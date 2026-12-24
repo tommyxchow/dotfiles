@@ -4,8 +4,17 @@ import { find, host, loadMod, text } from "../../test/fake-host.mjs";
 
 async function show(props) {
   host.reset({ props: { overlay: "o1", ...props } });
-  const { default: Notice } = await loadMod("tc-notice/main.js"), notice = new Notice(), copied = []; notice.init();
-  const cx = { notify() {}, stop_propagation() {}, spawn() {}, write_to_clipboard: (words) => copied.push(words), timer: { after() {}, every() {} } };
+  const { default: Notice } = await loadMod("tc-notice/main.js"),
+    notice = new Notice(),
+    copied = [];
+  notice.init();
+  const cx = {
+    notify() {},
+    stop_propagation() {},
+    spawn() {},
+    write_to_clipboard: (words) => copied.push(words),
+    timer: { after() {}, every() {} },
+  };
   const draw = () => notice.render(cx);
   return { draw, copied, press: (id) => find(draw(), id).handlers.on_click({}, cx) };
 }
@@ -15,7 +24,8 @@ test("a press runs its action and puts it away, and its × only puts it away", a
   const at = await show({ title: "nav needs you", body: "Push it?", action: ACTION });
   at.press("notice");
   assert.deepEqual([host.ran, host.state.closed], [[["tab.select", { id: "t1" }]], "o1"]);
-  const other = await show({ title: "nav needs you", action: ACTION }); other.press("notice-close");
+  const other = await show({ title: "nav needs you", action: ACTION });
+  other.press("notice-close");
   assert.deepEqual([host.ran, host.state.closed], [[], "o1"]);
 });
 
@@ -28,5 +38,8 @@ test("a computer that needs a login has a button that copies the command", async
   const at = await show({ title: "studio", body: "studio needs login; run hc machine login studio", level: "warning" });
   assert.match(text(at.draw()), /studio needs a login.*hc machine login studio.*Copy/);
   at.press("notice-copy");
-  assert.deepEqual([at.copied, text(at.draw()).includes("Copied"), host.state.closed], [["hc machine login studio"], true, undefined]);
+  assert.deepEqual(
+    [at.copied, text(at.draw()).includes("Copied"), host.state.closed],
+    [["hc machine login studio"], true, undefined],
+  );
 });

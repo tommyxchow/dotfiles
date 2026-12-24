@@ -20,13 +20,17 @@ export const RETRY_MS = 60_000;
 // Often enough that an ended session shows within about 15 seconds; a look only compares lists.
 export const TICK_MS = 5000;
 // A row's text starts after its icon and its gap; its padding and the list's take 16 a side.
-export const GAP = 8, INDENT_PX = ICON + GAP, SIDES_PX = 32;
+export const GAP = 8,
+  INDENT_PX = ICON + GAP,
+  SIDES_PX = 32;
 // A line of a row's words, as tall as an agent's status line.
 export const LINE_PX = 18;
 // The space around a heading, which a row's measured height leaves out.
-export const HEADING_TOP = 8, HEADING_BOTTOM = 2;
+export const HEADING_TOP = 8,
+  HEADING_BOTTOM = 2;
 // A heading inside a list, like Needs you: lower than a section's and nearer its own rows than the ones above.
-export const GROUP_TOP = 10, GROUP_H = 24;
+export const GROUP_TOP = 10,
+  GROUP_H = 24;
 export const CHROME = "mods/workspace-chrome";
 
 export const userHome = () => home().replace(/\\/g, "/");
@@ -35,26 +39,47 @@ export const hqDir = () => `${userHome()}/.local/state/hq`;
 export const isHq = (k) => k?.state === "live" && k.labels?.["tc.agent"] === "hq" && Boolean(k.program?.agent);
 export { nameOf } from "./shared/titles.js";
 // Status lines are read one under another, so each starts with a capital. A name like "hc" or "iPhone" is left as it's written.
-export const spoken = (says) => says?.replace(/^(?!(?:p?npm|git|node)\b)(?:[a-z]{3,}|an?|at|by|in|is|it|no|on|re(?=-)|to|up|we)(?=[ ,:;'’…!?-]|\.(?!\w)|$)/, capital) ?? null;
+export const spoken = (says) =>
+  says?.replace(
+    /^(?!(?:p?npm|git|node)\b)(?:[a-z]{3,}|an?|at|by|in|is|it|no|on|re(?=-)|to|up|we)(?=[ ,:;'’…!?-]|\.(?!\w)|$)/,
+    capital,
+  ) ?? null;
 // A session's last words, not Claude Code's count of the commands it left running.
-export const sayOf = (k) => { const msg = typeof k.report === "string" ? k.report : k.report?.msg; return msg && !SHELLS_ONLY.test(msg) ? spoken(msg) : null; };
+export const sayOf = (k) => {
+  const msg = typeof k.report === "string" ? k.report : k.report?.msg;
+  return msg && !SHELLS_ONLY.test(msg) ? spoken(msg) : null;
+};
 // Until when HQ starts nothing new, in its words, or null: the Inbox part reads it, and HQ's row is in the Agents part.
 export const HOLDING = "tc.side.holding";
 // What each session with something to push waits for first, by its name: YOU, or HQ's words for what has to land before it.
-export const HELD = "tc.side.held", YOU = "you";
+export const HELD = "tc.side.held",
+  YOU = "you";
 // While Herdr starts, or has lost this computer's terminals, there would seem to be no agents.
 export const loading = () => machines().some((m) => m.name === null && m.layout !== "ready");
 
 // Says how tall `el` is, in our px. Herdr knows an element by its id through a reload of the mod, and says nothing of one
 // that's still as tall, so what it's asked about is an unseen layer of the same size, new with each load.
 const LOAD = `load-${Date.now()}`;
-export const sized = (id, tell) => (el) => el.relative().child(div().id(LOAD).absolute().inset_0().child(div().id(`${id}-size`).size_full().on_size_change((size, cx) => tell(size.height / (settings().zoom ?? 1), cx))));
+export const sized = (id, tell) => (el) =>
+  el.relative().child(
+    div()
+      .id(LOAD)
+      .absolute()
+      .inset_0()
+      .child(
+        div()
+          .id(`${id}-size`)
+          .size_full()
+          .on_size_change((size, cx) => tell(size.height / (settings().zoom ?? 1), cx)),
+      ),
+  );
 
 export const line = (text) => div().h(LINE_PX).line_height(`${LINE_PX}px`).truncate().child(text);
 
 // Between the parts of a heading. A button that's always at its end stands further from the arrow, or the two would read as a
 // menu's own button.
-const BESIDE = 6, APART = 14;
+const BESIDE = 6,
+  APART = 14;
 export const ARROW_PX = APART + ICON;
 // The red dot in a heading, and what it takes of the line with the gap beside it.
 const DOT = 8;
@@ -64,12 +89,50 @@ export const DOT_PX = DOT + 6;
 // A heading like the Agents one. `title` takes `label`, `count` takes `color` and has a red `dot` before it while something needs you, `extra` follows it, and `end` sits at its end.
 // `copy` tells one drawn over or under the list from the one in it: each has a highlight of its own, or both would light
 // up, and the list's would stay lit once the copy went away under the pointer.
-export function heading(t, id, title, { count = 0, label = t.dim, color = t.dim, closed = null, onClick = null, extra = null, end = [], apart = APART, copy = "", dot = false, mark = null } = {}) {
-  return h_flex().id(`section-${id}`).h(ROW).px(8).gap(BESIDE).flex_none().items_center().rounded(lookOf(t).corner).font_medium().text_color(t.dim)
-    .when(Boolean(onClick), (el) => el.map(lights(t, `section-${id}${copy}`)).cursor_pointer().on_click((_e, cx) => onClick(cx)))
-    .child(div().min_w(0).truncate().text_color(label).child(title)).when(dot, (el) => el.child(needsDot(t))).when(count > 0, (el) => el.child(div().flex_none().text_color(color).child(figures(count, TEXT))))
-    .when(Boolean(extra), (el) => el.child(extra)).when(Boolean(mark), (el) => el.child(mark)).child(div().flex_1()).children(end.filter(Boolean))
-    .when(closed !== null, (el) => el.child(foldArrow(t, `arrow-${id}${copy}`, !closed).ml(end.some(Boolean) ? apart - BESIDE : 0)));
+export function heading(
+  t,
+  id,
+  title,
+  {
+    count = 0,
+    label = t.dim,
+    color = t.dim,
+    closed = null,
+    onClick = null,
+    extra = null,
+    end = [],
+    apart = APART,
+    copy = "",
+    dot = false,
+    mark = null,
+  } = {},
+) {
+  return h_flex()
+    .id(`section-${id}`)
+    .h(ROW)
+    .px(8)
+    .gap(BESIDE)
+    .flex_none()
+    .items_center()
+    .rounded(lookOf(t).corner)
+    .font_medium()
+    .text_color(t.dim)
+    .when(Boolean(onClick), (el) =>
+      el
+        .map(lights(t, `section-${id}${copy}`))
+        .cursor_pointer()
+        .on_click((_e, cx) => onClick(cx)),
+    )
+    .child(div().min_w(0).truncate().text_color(label).child(title))
+    .when(dot, (el) => el.child(needsDot(t)))
+    .when(count > 0, (el) => el.child(div().flex_none().text_color(color).child(figures(count, TEXT))))
+    .when(Boolean(extra), (el) => el.child(extra))
+    .when(Boolean(mark), (el) => el.child(mark))
+    .child(div().flex_1())
+    .children(end.filter(Boolean))
+    .when(closed !== null, (el) =>
+      el.child(foldArrow(t, `arrow-${id}${copy}`, !closed).ml(end.some(Boolean) ? apart - BESIDE : 0)),
+    );
 }
 // One whose count is today's, which says so where there's room, with the way to all of them at its end while it's open,
 // which shows while the pointer is on the heading, right beside the arrow. Too narrow for both, the count and that way share a spot.
@@ -77,43 +140,164 @@ export function heading(t, id, title, { count = 0, label = t.dim, color = t.dim,
 export const SEE_ALL = "See all";
 export function dayHeading(t, id, title, { today, width, closed, onClick, copy = "", all }) {
   const fits = (count) => textPx(`${title} ${count} ${SEE_ALL}`, TEXT) + 2 * GAP + BESIDE + ICON <= width - SIDES_PX;
-  const says = `${today} today`, by = `section-${id}${copy}`, whole = fits(says), shares = !closed && today > 0 && !fits(today);
-  const seeAll = () => shy(t, by, h_flex().id(`${id}-all`).h(ROW - 4).px(6).mr(-6).ml(shares ? -6 - textPx(SEE_ALL, TEXT) : -6).flex_none().items_center().rounded(lookOf(t).corner).cursor_pointer().font_normal().text_color(t.muted)
-    .when(Boolean(all), (el) => el.map(lights(t, `${id}-all${copy}`, { color: t.selected })).hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); all(cx); })).child(SEE_ALL));
-  return heading(t, id, title, { label: t.muted, count: whole || shares ? 0 : today, closed, onClick, copy, apart: BESIDE,
-    extra: shares ? shy(t, by, div().id(`${id}-today`).flex_none().child(figures(today, TEXT)), { gives: true }) : whole && today > 0 && div().id(`${id}-today`).font_normal().child(says),
-    end: closed ? [] : [seeAll()] });
+  const says = `${today} today`,
+    by = `section-${id}${copy}`,
+    whole = fits(says),
+    shares = !closed && today > 0 && !fits(today);
+  const seeAll = () =>
+    shy(
+      t,
+      by,
+      h_flex()
+        .id(`${id}-all`)
+        .h(ROW - 4)
+        .px(6)
+        .mr(-6)
+        .ml(shares ? -6 - textPx(SEE_ALL, TEXT) : -6)
+        .flex_none()
+        .items_center()
+        .rounded(lookOf(t).corner)
+        .cursor_pointer()
+        .font_normal()
+        .text_color(t.muted)
+        .when(Boolean(all), (el) =>
+          el
+            .map(lights(t, `${id}-all${copy}`, { color: t.selected }))
+            .hover((s) => s.text_color(t.foreground))
+            .on_click((_e, cx) => {
+              cx.stop_propagation();
+              all(cx);
+            }),
+        )
+        .child(SEE_ALL),
+    );
+  return heading(t, id, title, {
+    label: t.muted,
+    count: whole || shares ? 0 : today,
+    closed,
+    onClick,
+    copy,
+    apart: BESIDE,
+    extra: shares
+      ? shy(t, by, div().id(`${id}-today`).flex_none().child(figures(today, TEXT)), { gives: true })
+      : whole && today > 0 && div().id(`${id}-today`).font_normal().child(says),
+    end: closed ? [] : [seeAll()],
+  });
 }
 // One thing on the folded sidebar, over what's `under` it.
-export const railCell = (t, id, tip, child, under = null) => h_flex().id(id).relative().w(RAIL_W).h(CELL).flex_none().items_center().justify_center().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, id)).map(tipOn(t, id, tip)).children(under ? [under, child] : [child]);
+export const railCell = (t, id, tip, child, under = null) =>
+  h_flex()
+    .id(id)
+    .relative()
+    .w(RAIL_W)
+    .h(CELL)
+    .flex_none()
+    .items_center()
+    .justify_center()
+    .rounded(lookOf(t).corner)
+    .cursor_pointer()
+    .map(lights(t, id))
+    .map(tipOn(t, id, tip))
+    .children(under ? [under, child] : [child]);
 // What opens beside the folded sidebar, a gap past its edge: how wide it is, and its padding. It hangs
 // under what opened it, `high` px tall, and moves back up by that, so its top holds still as what's in it comes and goes. The kit leaves 4px of the gap itself.
-export const CARD_W = 372, CARD_PAD = 4;
-export const besideCard = (t, el, high) => floats(t, el.mt(-high).ml((railWidth() + RAIL_W + GAP) / 2).border_1().rounded(lookOf(t).box));
+export const CARD_W = 372,
+  CARD_PAD = 4;
+export const besideCard = (t, el, high) =>
+  floats(
+    t,
+    el
+      .mt(-high)
+      .ml((railWidth() + RAIL_W + GAP) / 2)
+      .border_1()
+      .rounded(lookOf(t).box),
+  );
 // The one a press opens grows out of its cell: the two are one surface with one line around both, so it's plain what it belongs
 // to. `grown` is the cell's half of it, drawn under what's in the cell. The card's line is two pieces, one beside the cell, which
 // is open at that end, and one from there down.
-export const grown = (t) => div().absolute().inset_0().bg(t.popover).border_t(1).border_l(1).border_b(1).border_color(lookOf(t).line).rounded_tl(lookOf(t).corner).rounded_bl(lookOf(t).corner);
+export const grown = (t) =>
+  div()
+    .absolute()
+    .inset_0()
+    .bg(t.popover)
+    .border_t(1)
+    .border_l(1)
+    .border_b(1)
+    .border_color(lookOf(t).line)
+    .rounded_tl(lookOf(t).corner)
+    .rounded_bl(lookOf(t).corner);
 export function grownCard(t, el) {
-  const { box, line } = lookOf(t), edge = () => div().absolute().left(0).right(0).border_r(1).border_color(line);
-  return floats(t, el.mt(-CELL).ml(RAIL_W - KIT_GAP).rounded(box).rounded_tl(0), 1)
-    .child(edge().top(0).h(CELL - 1).border_t(1).rounded_tr(box)).child(edge().top(CELL - 1).bottom(0).border_l(1).border_b(1).rounded_bl(box).rounded_br(box));
+  const { box, line } = lookOf(t),
+    edge = () => div().absolute().left(0).right(0).border_r(1).border_color(line);
+  return floats(
+    t,
+    el
+      .mt(-CELL)
+      .ml(RAIL_W - KIT_GAP)
+      .rounded(box)
+      .rounded_tl(0),
+    1,
+  )
+    .child(
+      edge()
+        .top(0)
+        .h(CELL - 1)
+        .border_t(1)
+        .rounded_tr(box),
+    )
+    .child(
+      edge()
+        .top(CELL - 1)
+        .bottom(0)
+        .border_l(1)
+        .border_b(1)
+        .rounded_bl(box)
+        .rounded_br(box),
+    );
 }
 const KIT_GAP = 4;
-const floats = (t, el, line = 0) => el.w(CARD_W).px(CARD_PAD + line).pt(CARD_PAD + line).pb(FLOAT_CLEAR + line).border_color(lookOf(t).line).bg(t.popover).map(raised.menu).map(tipRoom(t, "beside-card", CARD_PAD)).text_size(TEXT).text_color(t.foreground).on_scroll_wheel((_e, cx) => cx.stop_propagation());
+const floats = (t, el, line = 0) =>
+  el
+    .w(CARD_W)
+    .px(CARD_PAD + line)
+    .pt(CARD_PAD + line)
+    .pb(FLOAT_CLEAR + line)
+    .border_color(lookOf(t).line)
+    .bg(t.popover)
+    .map(raised.menu)
+    .map(tipRoom(t, "beside-card", CARD_PAD))
+    .text_size(TEXT)
+    .text_color(t.foreground)
+    .on_scroll_wheel((_e, cx) => cx.stop_propagation());
 // Its rows, which scroll past `room`, like the sidebar's own. They run on to the card's end, with the last of its padding under them.
 export class CardRows {
-  constructor() { this.scroll = ScrollHandle.new(); }
+  constructor() {
+    this.scroll = ScrollHandle.new();
+  }
   draw(t, id, room, rows) {
-    return div().relative().min_h(0)
-      .child(v_flex().id(id).max_h(room).pr(barRoom(t, this.scroll)).overflow_y_scroll().track_scroll(this.scroll).children(rows).child(div().h(FLOAT_ENDS).flex_none()))
-      // In the card's own padding, clear of what a row says at its end.
-      .children(scrollBar(t, id, this.scroll, { right: -CARD_PAD }));
+    return (
+      div()
+        .relative()
+        .min_h(0)
+        .child(
+          v_flex()
+            .id(id)
+            .max_h(room)
+            .pr(barRoom(t, this.scroll))
+            .overflow_y_scroll()
+            .track_scroll(this.scroll)
+            .children(rows)
+            .child(div().h(FLOAT_ENDS).flex_none()),
+        )
+        // In the card's own padding, clear of what a row says at its end.
+        .children(scrollBar(t, id, this.scroll, { right: -CARD_PAD }))
+    );
   }
 }
 // The rows in one measure their room as in a sidebar this wide, whose rows are 8px from its edges.
 export const CARD_AS = CARD_W - 2 * (CARD_PAD + 1) + 16;
 // Three name what it is without a tooltip taller than the rail's rows.
-export const firstFew = (names) => `${names.slice(0, 3).join(", ")}${names.length > 3 ? `, and ${names.length - 3} more` : ""}`;
+export const firstFew = (names) =>
+  `${names.slice(0, 3).join(", ")}${names.length > 3 ? `, and ${names.length - 3} more` : ""}`;
 
 export { goToSession as goTo } from "./shared/doc-session.js";

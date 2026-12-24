@@ -35,24 +35,39 @@ const needing = (many) => count(many, "doc needs you", "docs need you");
 
 // From ROOMY "Docs" has its word over an open doc too, and under SLIM Forward goes. Under BARE the tabs go, since each would show
 // under eight letters of a title.
-const ROOMY = 1000, SLIM = 420, BARE = 360, TIGHT = 560;
+const ROOMY = 1000,
+  SLIM = 420,
+  BARE = 360,
+  TIGHT = 560;
 // LEAST is an open doc's tab once there are too many to show in full. Of my 185 titles 134 looked like another's in a tab
 // of 90, half of them for their first word, "Report:". In one of 160 without that word, 2 do.
-const LEAST = 160, GAP = 4;
+const LEAST = 160,
+  GAP = 4;
 // After the last button, which puts the × of a half right under the window's.
 const END = 3;
-const TOOL = ROW + 2, APART = 6; // A tool with its gap, and what's clear between two groups of them.
+const TOOL = ROW + 2,
+  APART = 6; // A tool with its gap, and what's clear between two groups of them.
 // A tab's room beside its name: its ends and gaps, the dot or ×, and the arrow of one with a list.
-const TAB = 10 + 6 + 20 + 4, ARROW = ICON + 2;
+const TAB = 10 + 6 + 20 + 4,
+  ARROW = ICON + 2;
 // The docs that need you: one shape, with the count that lists them all and then Next, which in a very narrow row is only its arrow.
 // PAST is the clear room after it where the × is beside it, since Next is pressed over and over.
-const ARROWED = 480, PILE = 372, PAST = 12, DOT = 14;
+const ARROWED = 480,
+  PILE = 372,
+  PAST = 12,
+  DOT = 14;
 const countPx = (many) => 20 + DOT + figuresPx(many, TEXT);
 const nextPx = (width) => (width < ARROWED ? ROW : 20 + 6 + ICON + textPx("Next", TEXT));
-const pilePx = (many, next, width, half) => 2 + APART + countPx(many) + (next ? 1 + nextPx(width) : 0) + (half ? PAST : 0);
+const pilePx = (many, next, width, half) =>
+  2 + APART + countPx(many) + (next ? 1 + nextPx(width) : 0) + (half ? PAST : 0);
 // The button for the open docs that don't fit.
 const morePx = (many, asks) => 18 + (asks ? DOT : 0) + textPx(`+${many}`, TEXT);
-export const isZoomed = (tab) => Boolean(spaces().flatMap((s) => s.tabs).find((one) => one.id === tab)?.zoomed);
+export const isZoomed = (tab) =>
+  Boolean(
+    spaces()
+      .flatMap((s) => s.tabs)
+      .find((one) => one.id === tab)?.zoomed,
+  );
 // The fonts a doc can be read in, as Aa lists them.
 const FONTS = [{ value: "allo", label: "Sans", family: UI_FONT }, ...SERIFS];
 // How far up each name goes to share its row's line with the check mark, since every font sits at its own height (measured on Windows at 1x).
@@ -61,170 +76,583 @@ const UP = { literata: 2, plex: 1 };
 export const keepsKeys = (command) => command !== "find" && command !== "wide" && !command.startsWith("font=");
 // The page called Agents, since the sidebar has an Agents too.
 const PAGE_PARTS = { agents: "agents-page" };
-const ALL = "All projects", PROJECT = 160; // The most of a project's name the header has.
+const ALL = "All projects",
+  PROJECT = 160; // The most of a project's name the header has.
 // How far the end of the button for a doc's sections is from the row's, so their list opens under it: Find and Aa are after it.
 const HALF = TOOL + APART; // The × of a half.
 // Whether Next has its place: with other docs open, also over the only one that needs you, so going to another moves nothing.
 const nextStays = ({ pile, docs }) => Boolean(pile?.next) || docs.length > 1;
-export const pastContents = ({ pile, docs }, half, width, zoomed) => END + (zoomed ? TOOL : 0) + 2 * TOOL + (pile ? pilePx(pile.rows.length, nextStays({ pile, docs }), width - (half ? HALF : 0), half) : 0) + (half ? HALF : 0);
+export const pastContents = ({ pile, docs }, half, width, zoomed) =>
+  END +
+  (zoomed ? TOOL : 0) +
+  2 * TOOL +
+  (pile ? pilePx(pile.rows.length, nextStays({ pile, docs }), width - (half ? HALF : 0), half) : 0) +
+  (half ? HALF : 0);
 
 export class PageBar {
   constructor(cx) {
-    this.motion = new Motion(); this.motion.changed = new ChangeCards();
-    this.places = new Menu("place", cx); this.projects = new Menu("projects", cx); this.look = new Menu("aa", cx); this.list = new Menu("tab-list", cx); this.pile = new Menu("pile", cx); this.strip = new TabStrip(cx);
-    this.asks = new TabAsks(cx); this.asks.back = () => this.press("keys");
-    this.width = 0; this.room = 0;
+    this.motion = new Motion();
+    this.motion.changed = new ChangeCards();
+    this.places = new Menu("place", cx);
+    this.projects = new Menu("projects", cx);
+    this.look = new Menu("aa", cx);
+    this.list = new Menu("tab-list", cx);
+    this.pile = new Menu("pile", cx);
+    this.strip = new TabStrip(cx);
+    this.asks = new TabAsks(cx);
+    this.asks.back = () => this.press("keys");
+    this.width = 0;
+    this.room = 0;
   }
 
   // As a click in the page does, it gives the page the keyboard.
-  press(command) { if (keepsKeys(command)) run("pane.focus", { pane: this.pane }); run(`tc-docs.press=${command}`); }
+  press(command) {
+    if (keepsKeys(command)) run("pane.focus", { pane: this.pane });
+    run(`tc-docs.press=${command}`);
+  }
 
   // `pane` is Herdr's, with the page in it, and `bar` what the page says.
   draw(t, { pane, tab, zoomed }, bar, cx) {
     this.pane = pane;
-    this.watching ??= cx.timer.every(200, (cx) => { for (const one of [this.places, this.projects, this.look, this.list, this.pile, this.asks]) one.closeIfLeft(cx); });
-    const page = pageOf(bar.page), { back, forward, docs = [], tools: doc, pile, split } = bar, open = page.id === "docs" ? docs : [];
+    this.watching ??= cx.timer.every(200, (cx) => {
+      for (const one of [this.places, this.projects, this.look, this.list, this.pile, this.asks]) one.closeIfLeft(cx);
+    });
+    const page = pageOf(bar.page),
+      { back, forward, docs = [], tools: doc, pile, split } = bar,
+      open = page.id === "docs" ? docs : [];
     // The × of a half takes its own room.
-    const half = onHalf(tab), width = this.width - (half ? HALF : 0), moves = canOpen("beside");
-    const tool = (id, icon, tip, command, { on = false, off = false } = {}) => (on ? toggleButton(id, icon, on, tip, t, () => this.press(command)) : iconButton(id, icon, !off, t, () => this.press(command), tip));
-    const glyph = (name) => `${OWN}/${name}.svg`, tabs = open.length > 0 && !(doc && width < BARE);
+    const half = onHalf(tab),
+      width = this.width - (half ? HALF : 0),
+      moves = canOpen("beside");
+    const tool = (id, icon, tip, command, { on = false, off = false } = {}) =>
+      on
+        ? toggleButton(id, icon, on, tip, t, () => this.press(command))
+        : iconButton(id, icon, !off, t, () => this.press(command), tip);
+    const glyph = (name) => `${OWN}/${name}.svg`,
+      tabs = open.length > 0 && !(doc && width < BARE);
     if (!tabs) this.asks.only([]);
     // The least room the tools take is that of every one some open doc has, so going from one to another moves no tab.
-    const least = !doc || width < TIGHT || open.length < 2 ? 0 : (bar.marked ? 4 : 3) * TOOL - 2 + (pile ? pilePx(pile.rows.length, nextStays(bar), width, half) : 0);
-    const row = h_flex().flex_1().min_w(0).overflow_hidden().gap(2).items_center()
+    const least =
+      !doc || width < TIGHT || open.length < 2
+        ? 0
+        : (bar.marked ? 4 : 3) * TOOL - 2 + (pile ? pilePx(pile.rows.length, nextStays(bar), width, half) : 0);
+    const row = h_flex()
+      .flex_1()
+      .min_w(0)
+      .overflow_hidden()
+      .gap(2)
+      .items_center()
       .child(tool("back", glyph("arrow-left"), "Back", "back", { off: !back }))
       // Only once you've gone back. A mouse's own button for it works either way.
-      .when(Boolean(forward) && width >= SLIM, (e) => e.child(tool("forward", glyph("arrow-right"), "Forward", "forward")))
+      .when(Boolean(forward) && width >= SLIM, (e) =>
+        e.child(tool("forward", glyph("arrow-right"), "Forward", "forward")),
+      )
       .child(this.name(t, page, Boolean(doc), width < ROOMY))
-      .children([changedDot(t, PAGE_PARTS[page.id] ?? page.id)].filter(Boolean).map((dot) => div().flex_none().ml(-3).child(dot))) // As near its words as on a heading.
+      .children(
+        [changedDot(t, PAGE_PARTS[page.id] ?? page.id)]
+          .filter(Boolean)
+          .map((dot) => div().flex_none().ml(-3).child(dot)),
+      ) // As near its words as on a heading.
       .when(isMany() && !doc, (e) => e.child(this.project(t)))
       .child(tabs ? this.docs(t, open, cx) : div().flex_1())
-      .child(h_flex().id("doc-tools").flex_none().gap(2).ml(APART).items_center().justify_end().min_w(least)
-        // First, so nothing beside it moves as it comes and goes.
-        .when(doc?.changes != null, (e) => e.child(tool("changes", glyph("diff"), doc.changes ? "Hide what changed" : "Show what changed", "highlights", { on: doc.changes })))
-        // Not while the list is beside the text.
-        .when(doc?.contents != null && !doc.beside, (e) => e.child(tool("contents", glyph("list"), "On this page", "contents", { on: doc.contents })))
-        .when(Boolean(doc), (e) => e.child(tool("find-open", glyph("search"), `Find in this doc (${findKey()})`, "find", { on: doc.find })).child(this.aa(t, doc, moves && (split ?? "beside"))))
-        .when(moves && !doc, (e) => e.child(this.place(t, split ?? "beside")))
-        // Next is last, so it's under the pointer again on the next doc, whatever tools that one has.
-        .when(Boolean(pile && doc), (e) => e.child(this.needing(t, pile, width, half, nextStays(bar)))));
+      .child(
+        h_flex()
+          .id("doc-tools")
+          .flex_none()
+          .gap(2)
+          .ml(APART)
+          .items_center()
+          .justify_end()
+          .min_w(least)
+          // First, so nothing beside it moves as it comes and goes.
+          .when(doc?.changes != null, (e) =>
+            e.child(
+              tool("changes", glyph("diff"), doc.changes ? "Hide what changed" : "Show what changed", "highlights", {
+                on: doc.changes,
+              }),
+            ),
+          )
+          // Not while the list is beside the text.
+          .when(doc?.contents != null && !doc.beside, (e) =>
+            e.child(tool("contents", glyph("list"), "On this page", "contents", { on: doc.contents })),
+          )
+          .when(Boolean(doc), (e) =>
+            e
+              .child(tool("find-open", glyph("search"), `Find in this doc (${findKey()})`, "find", { on: doc.find }))
+              .child(this.aa(t, doc, moves && (split ?? "beside"))),
+          )
+          .when(moves && !doc, (e) => e.child(this.place(t, split ?? "beside")))
+          // Next is last, so it's under the pointer again on the next doc, whatever tools that one has.
+          .when(Boolean(pile && doc), (e) => e.child(this.needing(t, pile, width, half, nextStays(bar)))),
+      );
     // An even line height, or the words sit a pixel above their icons.
     const light = lampIn(tab);
-    return h_flex().id("page-bar").relative().map(tipRoom(t, "page-bar", 8, END)).size_full().pl(8).pr(END).gap(2).items_center().line_height("20px").bg(t.background)
-      .on_size_change((size, cx) => { this.width = size.width / (settings().zoom ?? 1); cx.notify(); }).children(light ? [headLamp(t, light)] : []).child(row)
-      .when(Boolean(zoomed), (e) => e.child(iconButton("unzoom", "mods/pane/unzoom.svg", true, t, () => run("pane.zoom", { pane }), "Show all panes")))
-      // At the end, where every × of a pane or a window is, and apart from the rest, so what runs over in a sliver never
-      // takes it along. A page in its own tab has the tab's.
-      .when(half, (e) => e.child(div().ml(APART).flex_none().child(iconButton("close-half", glyph("x"), true, t, () => closeHalf(), `Close ${page.name}`))));
+    return (
+      h_flex()
+        .id("page-bar")
+        .relative()
+        .map(tipRoom(t, "page-bar", 8, END))
+        .size_full()
+        .pl(8)
+        .pr(END)
+        .gap(2)
+        .items_center()
+        .line_height("20px")
+        .bg(t.background)
+        .on_size_change((size, cx) => {
+          this.width = size.width / (settings().zoom ?? 1);
+          cx.notify();
+        })
+        .children(light ? [headLamp(t, light)] : [])
+        .child(row)
+        .when(Boolean(zoomed), (e) =>
+          e.child(
+            iconButton("unzoom", "mods/pane/unzoom.svg", true, t, () => run("pane.zoom", { pane }), "Show all panes"),
+          ),
+        )
+        // At the end, where every × of a pane or a window is, and apart from the rest, so what runs over in a sliver never
+        // takes it along. A page in its own tab has the tab's.
+        .when(half, (e) =>
+          e.child(
+            div()
+              .ml(APART)
+              .flex_none()
+              .child(iconButton("close-half", glyph("x"), true, t, () => closeHalf(), `Close ${page.name}`)),
+          ),
+        )
+    );
   }
 
   // How many docs need you, which opens the pile of them, each with why it's where it is, and Next. Its rows stay as they were
   // while it's open, so none moves under the pointer. The red is only the dot, as everywhere.
   needing(t, { rows, unread, next }, width, half, stays) {
     if (!this.pile.open || !this.piled) this.piled = rows;
-    const many = rows.length, was = this.piled, mixed = was.some(({ stopped }) => stopped) && was.some(({ stopped }) => !stopped), { key, corner, line } = lookOf(t);
-    const face = h_flex().gap(DOT - 8).items_center().text_color(t.foreground).child(rowMark(t, "blocked")).child(figures(many, TEXT));
-    const title = h_flex().gap(12).justify_between().child(div().font_medium().text_color(t.foreground).child(needing(was.length))).when(mixed, (e) => e.child("Stopped work first"));
+    const many = rows.length,
+      was = this.piled,
+      mixed = was.some(({ stopped }) => stopped) && was.some(({ stopped }) => !stopped),
+      { key, corner, line } = lookOf(t);
+    const face = h_flex()
+      .gap(DOT - 8)
+      .items_center()
+      .text_color(t.foreground)
+      .child(rowMark(t, "blocked"))
+      .child(figures(many, TEXT));
+    const title = h_flex()
+      .gap(12)
+      .justify_between()
+      .child(div().font_medium().text_color(t.foreground).child(needing(was.length)))
+      .when(mixed, (e) => e.child("Stopped work first"));
     const lead = (stopped) => (stopped ? rowMark(t, "blocked") : div().size(6).rounded(3).bg(t.dim));
-    const under = ({ name, why }) => h_flex().min_w(0).gap(4).when(Boolean(name), (e) => e.child(div().min_w(0).truncate().child(name))).child(div().flex_none().child(why));
-    return h_flex().id("pile-shape").flex_none().ml(APART).mr(half ? PAST : 0).items_center().rounded(corner).bg(key).child(this.pile.render(t, face, [
-      ...was.map((row, i) => ({ id: `pile-${row.key}`, label: row.title, under: under(row), lead: lead(row.stopped), here: row.on, end: row.on ? "Open now" : null, title: i ? null : title, line: unread > 0 && i === was.length - 1, action: () => { if (!row.on) this.press(`next-ask=${row.key}`); } })),
-      ...(unread > 0 ? [{ id: "pile-reading", label: div().text_color(t.muted).child(`${unread} more to read, nothing to answer`), mark: svg(`${OWN}/arrow-right.svg`).size(ICON).text_color(t.muted), action: () => this.press("reading") }] : []),
-    ], { width: Math.min(PILE, Math.max(width - (stays ? nextPx(width) : 0) - 2 * END - GAP, 240)), align: "right", tip: needing(many), icon: countPx(many) }))
+    const under = ({ name, why }) =>
+      h_flex()
+        .min_w(0)
+        .gap(4)
+        .when(Boolean(name), (e) => e.child(div().min_w(0).truncate().child(name)))
+        .child(div().flex_none().child(why));
+    return h_flex()
+      .id("pile-shape")
+      .flex_none()
+      .ml(APART)
+      .mr(half ? PAST : 0)
+      .items_center()
+      .rounded(corner)
+      .bg(key)
+      .child(
+        this.pile.render(
+          t,
+          face,
+          [
+            ...was.map((row, i) => ({
+              id: `pile-${row.key}`,
+              label: row.title,
+              under: under(row),
+              lead: lead(row.stopped),
+              here: row.on,
+              end: row.on ? "Open now" : null,
+              title: i ? null : title,
+              line: unread > 0 && i === was.length - 1,
+              action: () => {
+                if (!row.on) this.press(`next-ask=${row.key}`);
+              },
+            })),
+            ...(unread > 0
+              ? [
+                  {
+                    id: "pile-reading",
+                    label: div().text_color(t.muted).child(`${unread} more to read, nothing to answer`),
+                    mark: svg(`${OWN}/arrow-right.svg`).size(ICON).text_color(t.muted),
+                    action: () => this.press("reading"),
+                  },
+                ]
+              : []),
+          ],
+          {
+            width: Math.min(PILE, Math.max(width - (stays ? nextPx(width) : 0) - 2 * END - GAP, 240)),
+            align: "right",
+            tip: needing(many),
+            icon: countPx(many),
+          },
+        ),
+      )
       .when(stays, (e) => e.child(div().w(1).h(14).flex_none().bg(line)).child(this.next(t, next, width)));
   }
   // `to` is where it goes, or null, and then it's dim.
   next(t, to, width) {
-    const arrow = svg(`${OWN}/arrow-right.svg`).size(ICON).flex_none(), says = to ? `${to.back ? "Back to one you skipped" : "Next"}: ${to.title}` : "No other doc needs you", short = width < ARROWED;
-    return (to ? lit(t, "next-ask", h_flex()).cursor_pointer().on_click(() => this.press("next-ask")) : h_flex().id("next-ask")).h(ROW).w(nextPx(width)).flex_none().gap(6).items_center().justify_center().text_size(TEXT).font_medium().text_color(to ? t.foreground : t.dim)
-      .accessibility_label(says).when(!short, (e) => e.child("Next")).child(arrow).map(tipOn(t, "next-ask", says));
+    const arrow = svg(`${OWN}/arrow-right.svg`).size(ICON).flex_none(),
+      says = to ? `${to.back ? "Back to one you skipped" : "Next"}: ${to.title}` : "No other doc needs you",
+      short = width < ARROWED;
+    return (
+      to
+        ? lit(t, "next-ask", h_flex())
+            .cursor_pointer()
+            .on_click(() => this.press("next-ask"))
+        : h_flex().id("next-ask")
+    )
+      .h(ROW)
+      .w(nextPx(width))
+      .flex_none()
+      .gap(6)
+      .items_center()
+      .justify_center()
+      .text_size(TEXT)
+      .font_medium()
+      .text_color(to ? t.foreground : t.dim)
+      .accessibility_label(says)
+      .when(!short, (e) => e.child("Next"))
+      .child(arrow)
+      .map(tipOn(t, "next-ask", says));
   }
 
   // Which project the pages and the Inbox show, over a page with no doc, once there's more than one (projects.js).
   project(t) {
-    const name = only(), row = (id, label, value) => ({ id: `project-${id}`, label, checked: name === value, action: () => showOnly(value) });
-    return this.projects.render(t, div().max_w(PROJECT).truncate().child(name ?? ALL), [{ ...row("all", ALL, null), line: true }, ...active().map((one) => row(one, one, one))], { width: 210, tint: name && t.selected, tip: "Which project the pages and the Inbox show" });
+    const name = only(),
+      row = (id, label, value) => ({
+        id: `project-${id}`,
+        label,
+        checked: name === value,
+        action: () => showOnly(value),
+      });
+    return this.projects.render(
+      t,
+      div()
+        .max_w(PROJECT)
+        .truncate()
+        .child(name ?? ALL),
+      [{ ...row("all", ALL, null), line: true }, ...active().map((one) => row(one, one, one))],
+      { width: 210, tint: name && t.selected, tip: "Which project the pages and the Inbox show" },
+    );
   }
 
   // Which page it is, and with a doc open the way back to all of them.
   name(t, page, reading, short) {
-    const el = h_flex().h(ROW).px(8).gap(7).flex_none().items_center().text_size(TEXT).font_medium().child(svg(page.icon).size(ICON).flex_none()).when(!(reading && short), (e) => e.child(page.name));
-    return !reading ? el.id("page-name").text_color(t.foreground)
-      : lit(t, "to-docs", el).text_color(t.muted).cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click(() => this.press("home")).accessibility_label("All docs").map(tipOn(t, "to-docs", short && "All docs"));
+    const el = h_flex()
+      .h(ROW)
+      .px(8)
+      .gap(7)
+      .flex_none()
+      .items_center()
+      .text_size(TEXT)
+      .font_medium()
+      .child(svg(page.icon).size(ICON).flex_none())
+      .when(!(reading && short), (e) => e.child(page.name));
+    return !reading
+      ? el.id("page-name").text_color(t.foreground)
+      : lit(t, "to-docs", el)
+          .text_color(t.muted)
+          .cursor_pointer()
+          .hover((s) => s.text_color(t.foreground))
+          .on_click(() => this.press("home"))
+          .accessibility_label("All docs")
+          .map(tipOn(t, "to-docs", short && "All docs"));
   }
 
   // The open docs. They all shrink alike, the one being read too, so going to another changes no width, and then the row goes
   // sideways (tab-strip.js) with the one being read in view. Where only one would fit, it's the one being read, and the others are in its list.
   docs(t, open, cx) {
-    const { strip, asks } = this, sizes = { least: LEAST, gap: GAP }, at = open.findIndex((doc) => doc.on), alone = open.length === 1, cap = this.width >= 900 ? 336 : 232, room = this.room || Infinity;
-    const fits = room === Infinity || open.length <= evenly(room, sizes).whole, some = fits ? null : evenly(room - GAP - morePx(open.length, true), sizes), solo = !fits && at >= 0 && some.whole < 2;
+    const { strip, asks } = this,
+      sizes = { least: LEAST, gap: GAP },
+      at = open.findIndex((doc) => doc.on),
+      alone = open.length === 1,
+      cap = this.width >= 900 ? 336 : 232,
+      room = this.room || Infinity;
+    const fits = room === Infinity || open.length <= evenly(room, sizes).whole,
+      some = fits ? null : evenly(room - GAP - morePx(open.length, true), sizes),
+      solo = !fits && at >= 0 && some.whole < 2;
     const { whole, each } = fits ? { whole: open.length, each: null } : some;
     strip.lay({ all: open.length, whole, pitch: fits || solo ? 0 : each + GAP });
     if (at >= 0) strip.keep(open[at].key, at, cx);
-    const lists = (doc) => doc.asks || (solo && doc.on), wants = (doc) => TAB + textPx(doc.name, TEXT) + (lists(doc) ? ARROW : 0);
-    const most = each ?? (alone ? room : Math.min(cap, widest(open.map((doc) => Math.max(LEAST, Math.min(cap, wants(doc)))), room, sizes) ?? LEAST));
-    const wide = (doc) => (solo ? Math.min(room, wants(doc)) : each ?? Math.min(most, Math.max(alone ? 0 : LEAST, wants(doc))));
+    const lists = (doc) => doc.asks || (solo && doc.on),
+      wants = (doc) => TAB + textPx(doc.name, TEXT) + (lists(doc) ? ARROW : 0);
+    const most =
+      each ??
+      (alone
+        ? room
+        : Math.min(
+            cap,
+            widest(
+              open.map((doc) => Math.max(LEAST, Math.min(cap, wants(doc)))),
+              room,
+              sizes,
+            ) ?? LEAST,
+          ));
+    const wide = (doc) =>
+      solo ? Math.min(room, wants(doc)) : (each ?? Math.min(most, Math.max(alone ? 0 : LEAST, wants(doc))));
     // Each press gives its own `cx`: Herdr refuses the draw's by then, and the press ended there, so it took a second one.
-    const go = (command, doc, cx) => { asks.close(cx); this.press(`${command}=${doc.key}`); strip.pressed(); };
+    const go = (command, doc, cx) => {
+      asks.close(cx);
+      this.press(`${command}=${doc.key}`);
+      strip.pressed();
+    };
     const tabOf = (doc, i) => {
-      const id = `tab-${doc.key}`, listed = lists(doc) && (solo || fits || strip.shows(i)), boxed = doc.on && !alone && !solo, over = this.motion.has(id);
-      const el = lit(t, id, h_flex(), { color: boxed ? NO_FILL : t.hover }).h(ROW).map((e) => (each && !solo ? e.w(each) : e.min_w(alone || solo ? 0 : LEAST).max_w(wide(doc)))).flex_none().pl(10).pr(4).gap(6).items_center().justify_between().cursor_pointer().text_size(TEXT).font_medium()
-        .text_color(doc.on || doc.asks ? t.foreground : t.muted).when(boxed, (e) => e.bg(t.selected)).hover((s) => s.text_color(t.foreground))
+      const id = `tab-${doc.key}`,
+        listed = lists(doc) && (solo || fits || strip.shows(i)),
+        boxed = doc.on && !alone && !solo,
+        over = this.motion.has(id);
+      const el = lit(t, id, h_flex(), { color: boxed ? NO_FILL : t.hover })
+        .h(ROW)
+        .map((e) => (each && !solo ? e.w(each) : e.min_w(alone || solo ? 0 : LEAST).max_w(wide(doc))))
+        .flex_none()
+        .pl(10)
+        .pr(4)
+        .gap(6)
+        .items_center()
+        .justify_between()
+        .cursor_pointer()
+        .text_size(TEXT)
+        .font_medium()
+        .text_color(doc.on || doc.asks ? t.foreground : t.muted)
+        .when(boxed, (e) => e.bg(t.selected))
+        .hover((s) => s.text_color(t.foreground))
         .when(!fits && !solo && !strip.moving && !strip.shows(i), (e) => e.invisible())
         .when(listed, (e) => e.accessibility_label(doc.title))
-        .on_click((_e, cx) => { if (doc.on && listed) asks.press(id, cx); else go("open", doc, cx); }).on_mouse_down("left", () => { this.lastTab = doc.key; }).on_mouse_down("middle", (_e, cx) => go("close", doc, cx))
+        .on_click((_e, cx) => {
+          if (doc.on && listed) asks.press(id, cx);
+          else go("open", doc, cx);
+        })
+        .on_mouse_down("left", () => {
+          this.lastTab = doc.key;
+        })
+        .on_mouse_down("middle", (_e, cx) => go("close", doc, cx))
         // Its list says a cut title in full. A tab with none has a tooltip, where its name is cut or shorter than the title.
-        .child(div().id(`tab-name-${doc.key}`).min_w(0).truncate().map((e) => (listed ? e : e.map(tipOn(t, `tab-name-${doc.key}`, doc.title, doc.name === doc.title ? { cut: TEXT } : {})))).child(doc.name))
-        .child(h_flex().flex_none().items_center()
-          // Its end is one size: the dot, or else its ×. The open one's dot gives way to the × under the pointer, and a closed one's
-          // doesn't, so a press meant to open what needs you never closes it, nor does the second press of two there.
-          .child(doc.asks && !(doc.on && over) ? h_flex().size(20).flex_none().items_center().justify_center().child(rowMark(t, "blocked"))
-            : lit(t, `close-${doc.key}`, div(), { radius: nested(lookOf(t).corner, 4) }).size(20).flex_none().flex().items_center().justify_center().text_color(t.dim).when(!over && !boxed, (e) => e.opacity(0))
-              .hover((s) => s.text_color(t.foreground)).on_mouse_down("left", (e) => { this.twice = e?.click_count > 1 && this.lastTab === doc.key; })
-              .on_click((_e, cx) => { cx.stop_propagation(); if (!this.twice) go("close", doc, cx); }).child(svg(`${OWN}/x.svg`).size(12)))
-          .when(doc.on && lists(doc), (e) => e.child(svg(`${OWN}/chevron-down.svg`).size(ICON).ml(2).flex_none().text_color(t.muted))));
-      return listed ? asks.under(t, id, el, this.listOf(t, doc, textPx(doc.name, TEXT) > wide(doc) - TAB - (doc.on ? ARROW : 0), solo ? open.filter((other) => !other.on) : []), this.width - 16) : div().id(`row-${id}`).flex_none().child(el);
+        .child(
+          div()
+            .id(`tab-name-${doc.key}`)
+            .min_w(0)
+            .truncate()
+            .map((e) =>
+              listed
+                ? e
+                : e.map(tipOn(t, `tab-name-${doc.key}`, doc.title, doc.name === doc.title ? { cut: TEXT } : {})),
+            )
+            .child(doc.name),
+        )
+        .child(
+          h_flex()
+            .flex_none()
+            .items_center()
+            // Its end is one size: the dot, or else its ×. The open one's dot gives way to the × under the pointer, and a closed one's
+            // doesn't, so a press meant to open what needs you never closes it, nor does the second press of two there.
+            .child(
+              doc.asks && !(doc.on && over)
+                ? h_flex().size(20).flex_none().items_center().justify_center().child(rowMark(t, "blocked"))
+                : lit(t, `close-${doc.key}`, div(), { radius: nested(lookOf(t).corner, 4) })
+                    .size(20)
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .text_color(t.dim)
+                    .when(!over && !boxed, (e) => e.opacity(0))
+                    .hover((s) => s.text_color(t.foreground))
+                    .on_mouse_down("left", (e) => {
+                      this.twice = e?.click_count > 1 && this.lastTab === doc.key;
+                    })
+                    .on_click((_e, cx) => {
+                      cx.stop_propagation();
+                      if (!this.twice) go("close", doc, cx);
+                    })
+                    .child(svg(`${OWN}/x.svg`).size(12)),
+            )
+            .when(doc.on && lists(doc), (e) =>
+              e.child(svg(`${OWN}/chevron-down.svg`).size(ICON).ml(2).flex_none().text_color(t.muted)),
+            ),
+        );
+      return listed
+        ? asks.under(
+            t,
+            id,
+            el,
+            this.listOf(
+              t,
+              doc,
+              textPx(doc.name, TEXT) > wide(doc) - TAB - (doc.on ? ARROW : 0),
+              solo ? open.filter((other) => !other.on) : [],
+            ),
+            this.width - 16,
+          )
+        : div().id(`row-${id}`).flex_none().child(el);
     };
     const drawn = solo ? [open[at]] : open;
     asks.only(drawn.filter(lists).map((doc) => `tab-${doc.key}`));
-    return h_flex().id("tab-room").flex_1().min_w(0).gap(GAP).on_size_change((size, cx) => { this.room = size.width / (settings().zoom ?? 1); cx.notify(); })
-      .on_scroll_wheel((e, cx) => { if (!solo && strip.wheel(e, cx, settings().zoom ?? 1)) asks.close(cx); })
-      .child(h_flex().id("open-docs").min_w(0).overflow_hidden().map((e) => (each && !solo ? e.flex_none().w(whole * (each + GAP) - GAP) : e))
-        // In the same boxes however many fit and whether or not they have a list, or Herdr takes a tab for a new one and never says the pointer left it.
-        .child(strip.draw(() => (each && !solo ? strip.place(h_flex().id("open-strip")).flex_none() : h_flex().id("open-strip").min_w(0)).gap(GAP).children(drawn.map((doc) => tabOf(doc, open.indexOf(doc)))))))
+    return h_flex()
+      .id("tab-room")
+      .flex_1()
+      .min_w(0)
+      .gap(GAP)
+      .on_size_change((size, cx) => {
+        this.room = size.width / (settings().zoom ?? 1);
+        cx.notify();
+      })
+      .on_scroll_wheel((e, cx) => {
+        if (!solo && strip.wheel(e, cx, settings().zoom ?? 1)) asks.close(cx);
+      })
+      .child(
+        h_flex()
+          .id("open-docs")
+          .min_w(0)
+          .overflow_hidden()
+          .map((e) => (each && !solo ? e.flex_none().w(whole * (each + GAP) - GAP) : e))
+          // In the same boxes however many fit and whether or not they have a list, or Herdr takes a tab for a new one and never says the pointer left it.
+          .child(
+            strip.draw(() =>
+              (each && !solo ? strip.place(h_flex().id("open-strip")).flex_none() : h_flex().id("open-strip").min_w(0))
+                .gap(GAP)
+                .children(drawn.map((doc) => tabOf(doc, open.indexOf(doc)))),
+            ),
+          ),
+      )
       .when(!fits && !solo, (e) => e.child(this.more(t, open)));
   }
 
   // What's to answer in an open doc: its questions, or what it asks where that's none of them.
   listOf(t, { key, title, asks, questions = [], ask }, cut, others) {
-    const heading = cut ? title : questions.length ? count(questions.length, "question open", "questions open") : asks ? "Needs you" : null;
+    const heading = cut
+      ? title
+      : questions.length
+        ? count(questions.length, "question open", "questions open")
+        : asks
+          ? "Needs you"
+          : null;
     const go = (command) => () => this.press(command);
     return {
-      heading, rows: questions.length ? questions.map((one) => ({ id: `ask-${one.key}`, ask: { id: one.id, title: one.title, options: one.pick ? [one.pick] : [] }, action: go(`ask=${key}#${one.key}`) })) : ask ? [{ id: "ask-doc", ask: { id: null, title: ask }, action: go(`open=${key}`) }] : [],
-      more: "Also open", others: others.map((doc) => ({ id: `also-${doc.key}`, action: go(`open=${doc.key}`), el: h_flex().gap(8).items_center().child(div().flex_1().min_w(0).truncate().child(doc.name))
-        .when(doc.asks, (e) => e.child(h_flex().flex_none().gap(6).items_center().text_color(t.muted).child(rowMark(t, "blocked")).when(doc.questions?.length > 0, (el) => el.child(count(doc.questions.length, "question"))))) })),
+      heading,
+      rows: questions.length
+        ? questions.map((one) => ({
+            id: `ask-${one.key}`,
+            ask: { id: one.id, title: one.title, options: one.pick ? [one.pick] : [] },
+            action: go(`ask=${key}#${one.key}`),
+          }))
+        : ask
+          ? [{ id: "ask-doc", ask: { id: null, title: ask }, action: go(`open=${key}`) }]
+          : [],
+      more: "Also open",
+      others: others.map((doc) => ({
+        id: `also-${doc.key}`,
+        action: go(`open=${doc.key}`),
+        el: h_flex()
+          .gap(8)
+          .items_center()
+          .child(div().flex_1().min_w(0).truncate().child(doc.name))
+          .when(doc.asks, (e) =>
+            e.child(
+              h_flex()
+                .flex_none()
+                .gap(6)
+                .items_center()
+                .text_color(t.muted)
+                .child(rowMark(t, "blocked"))
+                .when(doc.questions?.length > 0, (el) => el.child(count(doc.questions.length, "question"))),
+            ),
+          ),
+      })),
     };
   }
 
   // The open docs that don't fit, those that need you first, with a dot when there's one. They stay as they were while it's open.
   more(t, open) {
-    const out = open.filter((_doc, i) => !this.strip.shows(i)), asking = out.some((doc) => doc.asks);
-    if (!this.list.open) this.rest = [...out.filter((doc) => doc.asks), ...out.filter((doc) => !doc.asks)].map((doc) => doc.key);
+    const out = open.filter((_doc, i) => !this.strip.shows(i)),
+      asking = out.some((doc) => doc.asks);
+    if (!this.list.open)
+      this.rest = [...out.filter((doc) => doc.asks), ...out.filter((doc) => !doc.asks)].map((doc) => doc.key);
     const rows = this.rest.map((key) => open.find((doc) => doc.key === key)).filter(Boolean);
-    return this.list.render(t, h_flex().gap(6).items_center().when(asking, (e) => e.child(rowMark(t, "blocked"))).child(`+${out.length}`),
-      rows.map((doc) => ({ id: `tab-list-${doc.key}`, label: doc.name, mark: doc.asks ? rowMark(t, "blocked") : null, action: () => this.press(`open=${doc.key}`) })),
-      { width: 340, tip: [count(out.length, "more open doc"), asking && count(out.filter((doc) => doc.asks).length, "needs you", "need you")].filter(Boolean).join(", "), align: "right", icon: morePx(out.length, asking) });
+    return this.list.render(
+      t,
+      h_flex()
+        .gap(6)
+        .items_center()
+        .when(asking, (e) => e.child(rowMark(t, "blocked")))
+        .child(`+${out.length}`),
+      rows.map((doc) => ({
+        id: `tab-list-${doc.key}`,
+        label: doc.name,
+        mark: doc.asks ? rowMark(t, "blocked") : null,
+        action: () => this.press(`open=${doc.key}`),
+      })),
+      {
+        width: 340,
+        tip: [
+          count(out.length, "more open doc"),
+          asking && count(out.filter((doc) => doc.asks).length, "needs you", "need you"),
+        ]
+          .filter(Boolean)
+          .join(", "),
+        align: "right",
+        icon: morePx(out.length, asking),
+      },
+    );
   }
 
   // How the doc looks and where pages open, in one menu. Each font's name is in that font, and picking one or the width leaves it open, so
   // one press after another compares them on the doc under it. `split` is false where there's only one place.
   aa(t, { font: family, wide }, split) {
-    const fonts = FONTS.map((font, i) => ({ id: `font-${font.value}`, stays: true, checked: font.family === family, title: i ? null : "Font", line: i === FONTS.length - 1,
-      label: div().relative().top(-(UP[font.value] ?? 0)).text_size(15).line_height("20px").font_family(font.family).child(font.label), action: () => this.press(`font=${font.value}`) }));
-    const width = { id: "full-width", label: "Full width", line: Boolean(split), ...(wide == null ? { end: div().text_color(lookOf(t).faint).child("Needs a wider pane") } : { on: wide, action: () => this.press("wide") }) };
-    return this.look.render(t, div().text_size(14).line_height(1).font_family(family).child("Aa"), [...fonts, width, ...(split ? this.spots(split) : [])], { width: 260, tip: "Font, width and place", align: "right", icon: true });
+    const fonts = FONTS.map((font, i) => ({
+      id: `font-${font.value}`,
+      stays: true,
+      checked: font.family === family,
+      title: i ? null : "Font",
+      line: i === FONTS.length - 1,
+      label: div()
+        .relative()
+        .top(-(UP[font.value] ?? 0))
+        .text_size(15)
+        .line_height("20px")
+        .font_family(font.family)
+        .child(font.label),
+      action: () => this.press(`font=${font.value}`),
+    }));
+    const width = {
+      id: "full-width",
+      label: "Full width",
+      line: Boolean(split),
+      ...(wide == null
+        ? { end: div().text_color(lookOf(t).faint).child("Needs a wider pane") }
+        : { on: wide, action: () => this.press("wide") }),
+    };
+    return this.look.render(
+      t,
+      div().text_size(14).line_height(1).font_family(family).child("Aa"),
+      [...fonts, width, ...(split ? this.spots(split) : [])],
+      { width: 260, tip: "Font, width and place", align: "right", icon: true },
+    );
   }
   // Where the page is, and the other places it could be, over a page with no doc. In a space with no terminal there's only the one.
-  spots(split, led = false) { const at = shownPlace() ?? split; return Object.entries(PLACES).map(([place, [name, label]], i) => ({ id: `place-${place}`, label, ...(led && { lead: svg(`${OWN}/${name}.svg`).size(ICON) }), checked: place === at, title: i === 0 ? "Where pages open" : null, action: () => this.press(`move=${place}`) })); }
-  place(t, split) { return this.places.render(t, svg(`${OWN}/${PLACES[shownPlace() ?? split][0]}.svg`).size(ICON), this.spots(split, true), { width: 210, tip: "Where pages open", align: "right", icon: true }); }
+  spots(split, led = false) {
+    const at = shownPlace() ?? split;
+    return Object.entries(PLACES).map(([place, [name, label]], i) => ({
+      id: `place-${place}`,
+      label,
+      ...(led && { lead: svg(`${OWN}/${name}.svg`).size(ICON) }),
+      checked: place === at,
+      title: i === 0 ? "Where pages open" : null,
+      action: () => this.press(`move=${place}`),
+    }));
+  }
+  place(t, split) {
+    return this.places.render(
+      t,
+      svg(`${OWN}/${PLACES[shownPlace() ?? split][0]}.svg`).size(ICON),
+      this.spots(split, true),
+      { width: 210, tip: "Where pages open", align: "right", icon: true },
+    );
+  }
 }

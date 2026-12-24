@@ -14,11 +14,13 @@ const windows = process.platform === "win32";
 
 // Hex as its docs/cli.md describes it: it keeps its settings in state.json and answers in JSON.
 function fakeHex(file) {
-  const { basename } = require("node:path"), fs = require("node:fs");
+  const { basename } = require("node:path"),
+    fs = require("node:fs");
   if (!/^hex(\.com)?$/i.test(basename(process.argv0))) return;
   // Node reads the first word as a script to run, so it comes back as a full path.
   const [first, ...rest] = process.argv.slice(1).filter((arg) => arg !== "--json");
-  const args = [basename(first), ...rest], state = JSON.parse(fs.readFileSync(file, "utf8"));
+  const args = [basename(first), ...rest],
+    state = JSON.parse(fs.readFileSync(file, "utf8"));
   const answer = (reply, code = 0) => {
     fs.writeFileSync(file, JSON.stringify(state));
     process.stdout.write(JSON.stringify(reply));
@@ -27,12 +29,24 @@ function fakeHex(file) {
   const done = (changed) => answer({ status: "done", changed });
   if (!state.running) answer({ status: "error", code: "not-running", message: "Hex isn't running" }, 3);
   if (args[0] === "settings" && args[1] === "list") {
-    answer({ status: "settings", settings: Object.entries(state.settings).map(([key, value]) => ({ key, value, writable: !state.missing.includes(key) })) });
+    answer({
+      status: "settings",
+      settings: Object.entries(state.settings).map(([key, value]) => ({
+        key,
+        value,
+        writable: !state.missing.includes(key),
+      })),
+    });
   }
   if (args[0] === "settings" && args[1] === "set") {
-    if (state.quitsAt === args[2]) { state.running = false; answer({ status: "error", message: "Hex isn't running" }, 3); }
-    if (state.refuses === args[2]) answer({ status: "error", code: "shortcut-in-use", message: "another shortcut uses that" }, 1);
-    const value = args[3] === "true" ? true : args[3], changed = state.settings[args[2]] !== value;
+    if (state.quitsAt === args[2]) {
+      state.running = false;
+      answer({ status: "error", message: "Hex isn't running" }, 3);
+    }
+    if (state.refuses === args[2])
+      answer({ status: "error", code: "shortcut-in-use", message: "another shortcut uses that" }, 1);
+    const value = args[3] === "true" ? true : args[3],
+      changed = state.settings[args[2]] !== value;
     state.settings[args[2]] = value;
     done(changed);
   }
@@ -42,8 +56,10 @@ function fakeHex(file) {
     answer({ status: "done", changed, message: state.approval ?? "Launch at login is on" });
   }
   if (args[0] === "vocabulary" && args[1] === "add") {
-    const had = state.words[args[2]] ?? [], heard = args[3] === "--sounds-like" ? args[4].split(",") : [];
-    const added = heard.filter((spelling) => !had.includes(spelling)), changed = !state.words[args[2]] || added.length > 0;
+    const had = state.words[args[2]] ?? [],
+      heard = args[3] === "--sounds-like" ? args[4].split(",") : [];
+    const added = heard.filter((spelling) => !had.includes(spelling)),
+      changed = !state.words[args[2]] || added.length > 0;
     state.words[args[2]] = [...had, ...added];
     done(changed);
   }
@@ -52,7 +68,9 @@ function fakeHex(file) {
 
 // A computer with Hex freshly installed, apart from what `state` says is different.
 function computer(state = {}, { installed = true } = {}) {
-  const root = tempFolder("hex-setup-"), file = join(root, "state.json"), fake = join(root, "fake.cjs");
+  const root = tempFolder("hex-setup-"),
+    file = join(root, "state.json"),
+    fake = join(root, "fake.cjs");
   const program = join(root, windows ? "hex/bin/hex" : "hex");
   if (installed) {
     mkdirSync(dirname(program), { recursive: true });
@@ -60,10 +78,27 @@ function computer(state = {}, { installed = true } = {}) {
     if (windows) renameSync(`${program}.exe`, `${program}.com`);
   }
   const { settings, ...others } = state;
-  const fresh = Object.fromEntries(Object.entries(ours).map(([key, { default: fresh }]) => [key, fresh[process.platform] ?? fresh]));
-  writeFileSync(file, JSON.stringify({ running: true, missing: [], words: {}, login: false, ...others, settings: { ...fresh, ...settings } }));
+  const fresh = Object.fromEntries(
+    Object.entries(ours).map(([key, { default: fresh }]) => [key, fresh[process.platform] ?? fresh]),
+  );
+  writeFileSync(
+    file,
+    JSON.stringify({
+      running: true,
+      missing: [],
+      words: {},
+      login: false,
+      ...others,
+      settings: { ...fresh, ...settings },
+    }),
+  );
   writeFileSync(fake, `(${fakeHex})(${JSON.stringify(file)});`);
-  const env = { ...process.env, APPDATA: root, PATH: root, NODE_OPTIONS: `--require=${JSON.stringify(fake.replaceAll("\\", "/"))}` };
+  const env = {
+    ...process.env,
+    APPDATA: root,
+    PATH: root,
+    NODE_OPTIONS: `--require=${JSON.stringify(fake.replaceAll("\\", "/"))}`,
+  };
   delete env.Path;
   const now = () => JSON.parse(readFileSync(file, "utf8"));
   const run = () => spawnSync(process.execPath, [SCRIPT], { encoding: "utf8", env });
@@ -81,13 +116,17 @@ test("a fresh Hex gets every setting and word, and a second run changes nothing"
   assert.deepEqual(now().words, words);
   assert.equal(now().login, true);
 
-  const before = now(), second = run();
+  const before = now(),
+    second = run();
   assert.equal(second.stdout.trim(), "Hex: nothing to change");
   assert.deepEqual(now(), before);
 });
 
 test("what was picked on this computer stays: settings, extra words and extra spellings", () => {
-  const { run, now } = computer({ settings: { dictation_hotkey: "f8", indicator_position: "hidden" }, words: { Mine: ["mein"], Herdr: ["hoarder"] } });
+  const { run, now } = computer({
+    settings: { dictation_hotkey: "f8", indicator_position: "hidden" },
+    words: { Mine: ["mein"], Herdr: ["hoarder"] },
+  });
   const { status, stdout } = run();
   assert.equal(status, 0);
   assert.match(stdout, /kept {2}dictation_hotkey: f8/);
@@ -117,14 +156,16 @@ test("one setting Hex refuses is reported and fails the run, and the rest still 
 });
 
 test("Hex quitting partway doesn't read as nothing changed", () => {
-  const { run } = computer({ quitsAt: "indicator_position" }), { status, stdout } = run();
+  const { run } = computer({ quitsAt: "indicator_position" }),
+    { status, stdout } = run();
   assert.equal(status, 1);
   assert.match(stdout, /changed {2}dictation_hotkey/);
   assert.match(stdout, /the rest wasn't set up/);
 });
 
 test("with Hex closed it says so and changes nothing", () => {
-  const { run, now } = computer({ running: false }), before = now();
+  const { run, now } = computer({ running: false }),
+    before = now();
   const { status, stdout } = run();
   assert.equal(status, 1);
   assert.match(stdout, /isn't running/);

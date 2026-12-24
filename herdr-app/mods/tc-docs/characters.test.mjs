@@ -3,23 +3,40 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { findAll, loadMod, style, text, theme } from "../../test/fake-host.mjs";
 
-const { asleep, character, cheeredAt } = await loadMod("tc-docs/characters.js"), { Motion } = await import("../../shared/motion.js");
-const NOW = new Date(2026, 11, 22, 12).getTime(), MINUTE = 60_000;
+const { asleep, character, cheeredAt } = await loadMod("tc-docs/characters.js"),
+  { Motion } = await import("../../shared/motion.js");
+const NOW = new Date(2026, 11, 22, 12).getTime(),
+  MINUTE = 60_000;
 
 test("only an agent at rest falls asleep, after five minutes, and one whose work shipped counts from then", () => {
   assert.equal(asleep({ state: "idle", since: NOW - 6 * MINUTE }, NOW), true);
   assert.equal(asleep({ state: "idle", since: NOW - 4 * MINUTE }, NOW), false);
-  for (const state of ["working", "blocked", "wrong", "waiting", "done"]) assert.equal(asleep({ state, since: NOW - 60 * MINUTE }, NOW), false, state);
+  for (const state of ["working", "blocked", "wrong", "waiting", "done"])
+    assert.equal(asleep({ state, since: NOW - 60 * MINUTE }, NOW), false, state);
   assert.equal(asleep({ state: "idle" }, NOW), false, "since when isn't known");
   assert.equal(asleep({ state: "shipped", since: NOW - 60 * MINUTE, finished: { at: NOW - MINUTE } }, NOW), false);
 });
 
 test("a hop is for its own job of three hours or more", () => {
-  const shipped = (by, hours, at) => ({ kind: "shipped", by, at, took: { started: { at: at - hours * 60 * MINUTE }, live: { at } } });
-  const entries = [shipped("nav", 1, NOW), shipped("export", 5, NOW - MINUTE), { kind: "shipped", by: "nav", at: NOW - 2 * MINUTE }, shipped("nav", 3, NOW - 9 * MINUTE)];
+  const shipped = (by, hours, at) => ({
+    kind: "shipped",
+    by,
+    at,
+    took: { started: { at: at - hours * 60 * MINUTE }, live: { at } },
+  });
+  const entries = [
+    shipped("nav", 1, NOW),
+    shipped("export", 5, NOW - MINUTE),
+    { kind: "shipped", by: "nav", at: NOW - 2 * MINUTE },
+    shipped("nav", 3, NOW - 9 * MINUTE),
+  ];
   assert.equal(cheeredAt(entries, "Nav"), NOW - 9 * MINUTE);
   assert.equal(cheeredAt(entries, "other"), null);
-  assert.equal(cheeredAt([{ ...entries[3], at: NOW }], "nav"), NOW - 9 * MINUTE, "said again later, it's still the same job");
+  assert.equal(
+    cheeredAt([{ ...entries[3], at: NOW }], "nav"),
+    NOW - 9 * MINUTE,
+    "said again later, it's still the same job",
+  );
 });
 
 test("on a holiday each harness's character is dressed for it, awake or asleep, and an icon that isn't one stays as it is", (t) => {
@@ -27,15 +44,41 @@ test("on a holiday each harness's character is dressed for it, awake or asleep, 
   const drawn = (icon, state, date) => {
     t.mock.timers.setTime(date.getTime());
     const agent = { address: "t1", name: "nav", app: { icon }, state, since: date.getTime() - 60 * MINUTE };
-    return { children: [character(new Motion().on(theme(), null), agent, () => ({ children: [] }), { size: 24, id: "w", card: "c", turn: 0, entries: [] })] };
+    return {
+      children: [
+        character(new Motion().on(theme(), null), agent, () => ({ children: [] }), {
+          size: 24,
+          id: "w",
+          card: "c",
+          turn: 0,
+          entries: [],
+        }),
+      ],
+    };
   };
-  const drawings = (...of) => [...new Set(findAll(drawn(...of), (n) => n.kind === "image" || n.kind === "svg").map((n) => /([\w-]+)\.svg$/.exec(n.arg)?.[1]))], zs = (icon, date) => text(drawn(icon, "idle", date).children[0]).length;
-  const claude = "icons/claude.svg", opencode = "icons/opencode.svg", codex = "icons/codex.svg", eve = new Date(2026, 11, 31, 23, 59, 59), day = new Date(2027, 0, 1), after = new Date(2027, 0, 2), spooky = new Date(2027, 9, 31, 12);
+  const drawings = (...of) => [
+      ...new Set(
+        findAll(drawn(...of), (n) => n.kind === "image" || n.kind === "svg").map(
+          (n) => /([\w-]+)\.svg$/.exec(n.arg)?.[1],
+        ),
+      ),
+    ],
+    zs = (icon, date) => text(drawn(icon, "idle", date).children[0]).length;
+  const claude = "icons/claude.svg",
+    opencode = "icons/opencode.svg",
+    codex = "icons/codex.svg",
+    eve = new Date(2026, 11, 31, 23, 59, 59),
+    day = new Date(2027, 0, 1),
+    after = new Date(2027, 0, 2),
+    spooky = new Date(2027, 9, 31, 12);
   for (const date of [eve, day]) assert.ok(drawings(claude, "working", date).includes("party-hat"));
   assert.ok(!drawings(claude, "working", after).includes("party-hat"));
   assert.deepEqual(drawings(claude, "idle", eve), ["claude-nap", "party-hat"]);
   assert.deepEqual(drawings(claude, "idle", spooky), ["claude-ghost-nap"]);
-  assert.deepEqual([drawings(opencode, "working", eve), drawings(opencode, "idle", eve), drawings(opencode, "idle", spooky)], [["opencode", "party-hat", "opencode-cheer"], ["opencode-nap", "party-hat"], ["opencode-ghost-nap"]]);
+  assert.deepEqual(
+    [drawings(opencode, "working", eve), drawings(opencode, "idle", eve), drawings(opencode, "idle", spooky)],
+    [["opencode", "party-hat", "opencode-cheer"], ["opencode-nap", "party-hat"], ["opencode-ghost-nap"]],
+  );
   assert.deepEqual(drawings(codex, "working", eve), []);
   assert.equal(zs(codex, eve), 2, "its zs keep their places too");
 });
@@ -43,15 +86,58 @@ test("on a holiday each harness's character is dressed for it, awake or asleep, 
 test("it hops once it stands on its last step, whether its ship is logged before or after it gets there", (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: NOW });
   const page = () => {
-    const motion = new Motion(), log = [];
-    return { log, hops: (arrived) => { t.mock.timers.tick(500); motion.seen(); return findAll({ children: [character(motion.on(theme(), null), { name: "nav", app: { icon: "icons/claude.svg" }, state: "working" }, () => ({ children: [] }), { size: 24, id: "w", card: "c", turn: 0, entries: log, arrived })] }, (n) => n.elementId === "w-up-0").some((n) => style(n, "top") === -13); } };
-  }, ships = (log) => log.push({ kind: "shipped", by: "nav", took: { started: { at: Date.now() - 200 * MINUTE }, live: { at: Date.now() - MINUTE } } });
-  const settled = (one, arrived) => { for (let i = 0; i < 8; i++) assert.equal(one.hops(arrived), false); };
+      const motion = new Motion(),
+        log = [];
+      return {
+        log,
+        hops: (arrived) => {
+          t.mock.timers.tick(500);
+          motion.seen();
+          return findAll(
+            {
+              children: [
+                character(
+                  motion.on(theme(), null),
+                  { name: "nav", app: { icon: "icons/claude.svg" }, state: "working" },
+                  () => ({ children: [] }),
+                  { size: 24, id: "w", card: "c", turn: 0, entries: log, arrived },
+                ),
+              ],
+            },
+            (n) => n.elementId === "w-up-0",
+          ).some((n) => style(n, "top") === -13);
+        },
+      };
+    },
+    ships = (log) =>
+      log.push({
+        kind: "shipped",
+        by: "nav",
+        took: { started: { at: Date.now() - 200 * MINUTE }, live: { at: Date.now() - MINUTE } },
+      });
+  const settled = (one, arrived) => {
+    for (let i = 0; i < 8; i++) assert.equal(one.hops(arrived), false);
+  };
 
-  const first = page(); settled(first, false); ships(first.log);
-  assert.deepEqual([first.hops(false), first.hops(false), first.hops(true)], [false, false, true], "logged first, it waits");
-  const after = page(); settled(after, true); ships(after.log);
+  const first = page();
+  settled(first, false);
+  ships(first.log);
+  assert.deepEqual(
+    [first.hops(false), first.hops(false), first.hops(true)],
+    [false, false, true],
+    "logged first, it waits",
+  );
+  const after = page();
+  settled(after, true);
+  ships(after.log);
   assert.equal(after.hops(true), true, "there first");
-  const stays = page(); settled(stays, false); ships(stays.log); const seen = Array.from({ length: 30 }, () => stays.hops(false));
-  assert.deepEqual([seen.indexOf(true) > 15, seen.at(-1)], [true, false], "on to something else already, it hops where it stands");
+  const stays = page();
+  settled(stays, false);
+  ships(stays.log);
+  const seen = Array.from({ length: 30 }, () => stays.hops(false));
+  assert.deepEqual(
+    [seen.indexOf(true) > 15, seen.at(-1)],
+    [true, false],
+    "on to something else already, it hops where it stands",
+  );
 });

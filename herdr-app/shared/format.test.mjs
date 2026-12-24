@@ -6,13 +6,30 @@ import { clock, day, daysAgo } from "./format.js";
 const at = (...when) => new Date(...when).getTime();
 
 test("when something happened steps down with age", () => {
-  const now = at(2026, 11, 19, 0, 30), says = (when, more) => day(when, { now, ...more });
-  const today = at(2026, 11, 19, 0, 5), yesterday = at(2026, 11, 18, 23, 59), six = at(2026, 11, 13, 9, 0), seven = at(2026, 11, 12, 9, 0), old = at(2025, 11, 5, 15, 40);
+  const now = at(2026, 11, 19, 0, 30),
+    says = (when, more) => day(when, { now, ...more });
+  const today = at(2026, 11, 19, 0, 5),
+    yesterday = at(2026, 11, 18, 23, 59),
+    six = at(2026, 11, 13, 9, 0),
+    seven = at(2026, 11, 12, 9, 0),
+    old = at(2025, 11, 5, 15, 40);
   const all = [today, yesterday, six, seven, old];
-  assert.deepEqual(all.map((when) => says(when)), ["12:05am", "Yesterday", "Sun", "Dec 12", "Dec 5, 2025"]);
-  assert.deepEqual(all.map((when) => says(when, { time: true })), ["12:05am", "Yesterday 11:59pm", "Sun 9:00am", "Dec 12", "Dec 5, 2025"]);
-  assert.deepEqual(all.map((when) => says(when, { time: true, within: true })), ["12:05am", "yesterday 11:59pm", "Sun 9:00am", "Dec 12", "Dec 5, 2025"]);
-  assert.deepEqual(all.map((when) => says(when, { spelled: true })), ["12:05am", "yesterday", "Sunday", "December 12", "December 5, 2025"]);
+  assert.deepEqual(
+    all.map((when) => says(when)),
+    ["12:05am", "Yesterday", "Sun", "Dec 12", "Dec 5, 2025"],
+  );
+  assert.deepEqual(
+    all.map((when) => says(when, { time: true })),
+    ["12:05am", "Yesterday 11:59pm", "Sun 9:00am", "Dec 12", "Dec 5, 2025"],
+  );
+  assert.deepEqual(
+    all.map((when) => says(when, { time: true, within: true })),
+    ["12:05am", "yesterday 11:59pm", "Sun 9:00am", "Dec 12", "Dec 5, 2025"],
+  );
+  assert.deepEqual(
+    all.map((when) => says(when, { spelled: true })),
+    ["12:05am", "yesterday", "Sunday", "December 12", "December 5, 2025"],
+  );
   assert.equal(says(at(2026, 11, 20, 1, 0)), "1:00am", "a clock running ahead reads as today");
   assert.equal(daysAgo(at(2026, 10, 1, 0, 30), at(2026, 10, 2, 0, 0)), 1, "one day, though the clocks went back in it");
 });

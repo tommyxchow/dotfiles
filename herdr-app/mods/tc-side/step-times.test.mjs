@@ -3,13 +3,19 @@ import assert from "node:assert/strict";
 import { host, loadMod } from "../../test/fake-host.mjs";
 
 const { StepTimes, howLong, usualOf } = await loadMod("tc-side/step-times.js");
-const MIN = 60_000, T0 = 1_700_000_000_000;
+const MIN = 60_000,
+  T0 = 1_700_000_000_000;
 const agent = (step, busy = true, born = T0, more) => ({ address: "a", step, sure: true, busy, born, ...more });
 // As it is while nobody can tell its step.
 const unsure = (step, busy = true, more) => agent(step, busy, T0, { sure: false, ...more });
 // Looks every few seconds from one minute to another, as the sidebar does.
-const run = (times, one, from, to) => { for (let at = T0 + from * MIN; at <= T0 + to * MIN; at += 5000) times.look([one], at); };
-const fresh = (kept) => { host.reset({ localStorage: kept ? { "step.times": JSON.stringify(kept) } : {} }); return new StepTimes(true); };
+const run = (times, one, from, to) => {
+  for (let at = T0 + from * MIN; at <= T0 + to * MIN; at += 5000) times.look([one], at);
+};
+const fresh = (kept) => {
+  host.reset({ localStorage: kept ? { "step.times": JSON.stringify(kept) } : {} });
+  return new StepTimes(true);
+};
 const says = (times, step, at) => times.says("a", step, T0 + at * MIN);
 
 test("a step's time is said beside what's usual, and past that only that it's longer", () => {
@@ -24,22 +30,30 @@ test("a step's time is said beside what's usual, and past that only that it's lo
 
 test("time it waits for you isn't in it", () => {
   const times = fresh();
-  run(times, agent("build"), 0, 5); run(times, agent("build", false), 5, 45); run(times, agent("build"), 45, 48);
+  run(times, agent("build"), 0, 5);
+  run(times, agent("build", false), 5, 45);
+  run(times, agent("build"), 45, 48);
   assert.match(says(times, "build", 48), /^Build for 8m, usually/);
   assert.equal(says(times, "review", 48), null, "another step than the one it's known at");
 });
 
 test("a finished step joins the past ones, and a passing one doesn't", () => {
-  const times = fresh(), before = times.past.build;
-  run(times, agent("build"), 0, 12); run(times, agent("review"), 12, 12.5); run(times, agent(null), 12.5, 13);
+  const times = fresh(),
+    before = times.past.build;
+  run(times, agent("build"), 0, 12);
+  run(times, agent("review"), 12, 12.5);
+  run(times, agent(null), 12.5, 13);
   assert.deepEqual(times.past.build, [...before.slice(1), 12]);
-  assert.equal(times.past.review.length, 40); assert.ok(!times.past.review.includes(0));
+  assert.equal(times.past.review.length, 40);
+  assert.ok(!times.past.review.includes(0));
   assert.equal(says(times, "build", 13), null);
 });
 
 test("a reload goes on counting, and a computer asleep makes it unknown", () => {
-  const times = fresh(); run(times, agent("build"), 0, 5);
-  const again = new StepTimes(true); run(again, agent("build"), 5.2, 7);
+  const times = fresh();
+  run(times, agent("build"), 0, 5);
+  const again = new StepTimes(true);
+  run(again, agent("build"), 5.2, 7);
   assert.match(says(again, "build", 7), /^Build for 7m/);
   run(again, agent("build"), 90, 92);
   assert.equal(says(again, "build", 92), null);
@@ -48,19 +62,34 @@ test("a reload goes on counting, and a computer asleep makes it unknown", () => 
 });
 
 test("steps not known for a moment change nothing, and a broken record starts over", () => {
-  const times = fresh(); run(times, agent("build"), 0, 3); run(times, unsure(""), 3, 4); run(times, agent(""), 4, 4.5); run(times, agent("build"), 4, 6);
+  const times = fresh();
+  run(times, agent("build"), 0, 3);
+  run(times, unsure(""), 3, 4);
+  run(times, agent(""), 4, 4.5);
+  run(times, agent("build"), 4, 6);
   assert.match(says(times, "build", 6), /^Build for 6m/);
-  host.reset({ localStorage: { "step.times": "{nope" } }); assert.equal(new StepTimes(true).past.build.length, 40);
-  for (const kept of [{ on: 3, past: null }, { on: [1, null, ["a"], ["a", 5]], past: { build: 5, review: {} } }]) {
-    const odd = fresh(kept); run(odd, agent("build"), 0, 3); run(odd, agent("review"), 3, 4);
+  host.reset({ localStorage: { "step.times": "{nope" } });
+  assert.equal(new StepTimes(true).past.build.length, 40);
+  for (const kept of [
+    { on: 3, past: null },
+    { on: [1, null, ["a"], ["a", 5]], past: { build: 5, review: {} } },
+  ]) {
+    const odd = fresh(kept);
+    run(odd, agent("build"), 0, 3);
+    run(odd, agent("review"), 3, 4);
     assert.deepEqual([odd.past.build.length, odd.past.review.length], [40, 40]);
   }
 });
 
 test("while its step can't be told, only its time at work counts, and a step it reached unseen has no time", () => {
-  const times = fresh(), before = times.past.build;
-  run(times, agent("build"), 0, 4); run(times, unsure("", false), 4, 94); run(times, agent("build"), 94, 96);
+  const times = fresh(),
+    before = times.past.build;
+  run(times, agent("build"), 0, 4);
+  run(times, unsure("", false), 4, 94);
+  run(times, agent("build"), 94, 96);
   assert.match(says(times, "build", 96), /^Build for 6m/, "an idle hour and a half beside another agent isn't in it");
-  run(times, unsure("build"), 96, 280); run(times, agent("review"), 280, 283);
-  assert.equal(says(times, "review", 283), null); assert.deepEqual(times.past.build, before);
+  run(times, unsure("build"), 96, 280);
+  run(times, agent("review"), 280, 283);
+  assert.equal(says(times, "review", 283), null);
+  assert.deepEqual(times.past.build, before);
 });

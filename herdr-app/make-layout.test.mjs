@@ -9,14 +9,23 @@ test("the sidebar's top and its lists move to tc-side, the lists as one block, a
   const tc = tcLayout(main(), "0.1.20");
 
   assert.deepEqual(at(tc, 0, 0).content, { mod: "tc-side", props: { part: "top" } });
-  assert.deepEqual([at(tc, 0, 2).content, at(tc, 0, 2).children, at(tc, 0, 2).divider], [{ mod: "tc-side", props: { part: "lists" } }, undefined, undefined]);
+  assert.deepEqual(
+    [at(tc, 0, 2).content, at(tc, 0, 2).children, at(tc, 0, 2).divider],
+    [{ mod: "tc-side", props: { part: "lists" } }, undefined, undefined],
+  );
   assert.deepEqual(at(tc, 0, 3).content, { mod: "tc-side", props: { part: "foot" } });
 });
 
 test("the strip over each terminal is ours, and the rest of what shows a tab stays", () => {
   const from = main();
-  at(from, 1, 1).content = { kind: "workspace", pane: { gap: 1, header: { size: 30, content: { mod: "sheet-pane" } } } };
-  assert.deepEqual(at(tcLayout(from, "0.1.20"), 1, 1).content, { kind: "workspace", pane: { gap: 1, header: { size: 30, content: { mod: "tc-pane" } } } });
+  at(from, 1, 1).content = {
+    kind: "workspace",
+    pane: { gap: 1, header: { size: 30, content: { mod: "sheet-pane" } } },
+  };
+  assert.deepEqual(at(tcLayout(from, "0.1.20"), 1, 1).content, {
+    kind: "workspace",
+    pane: { gap: 1, header: { size: 30, content: { mod: "tc-pane" } } },
+  });
 });
 
 test("a right-click in a terminal opens our menu", () => {
@@ -48,5 +57,6 @@ test("a part Herdr renamed stops the build and says which panel lost its place",
     ["foot", "bottom", /: tc-side \(sidebar-footer\)\./],
     ["sheet-tabs", "sheet-strip", /: tc-tabs\./],
     ["changes", "review", /: tc-changes\./],
-  ]) assert.throws(() => tcLayout(renamed(from, to), "9.9.9"), lost, from);
+  ])
+    assert.throws(() => tcLayout(renamed(from, to), "9.9.9"), lost, from);
 });

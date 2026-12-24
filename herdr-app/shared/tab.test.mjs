@@ -2,8 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod } from "../test/fake-host.mjs";
 
-const { MARKS } = await loadMod("../shared/work-states.js"), { paneState, tabFace, tabMark, markPx, folderName, liveTerminals } = await loadMod("../shared/tab.js"), { ICON } = await loadMod("../shared/look.js");
-const claude = { name: "Claude Code", agent: true, icon: "claude.svg" }, shell = { name: "pwsh", shell: true, icon: "shell.svg", tint: true }, vim = { name: "vim", icon: "vim.svg" };
+const { MARKS } = await loadMod("../shared/work-states.js"),
+  { paneState, tabFace, tabMark, markPx, folderName, liveTerminals } = await loadMod("../shared/tab.js"),
+  { ICON } = await loadMod("../shared/look.js");
+const claude = { name: "Claude Code", agent: true, icon: "claude.svg" },
+  shell = { name: "pwsh", shell: true, icon: "shell.svg", tint: true },
+  vim = { name: "vim", icon: "vim.svg" };
 const pane = (over) => ({ tab: "t", terminal: "k1", program: claude, ...over });
 const face = (panes, { tab = {}, live = [], ...state } = {}) => {
   host.reset({ home: "C:\\Users\\sam", ...state });
@@ -13,11 +17,20 @@ const face = (panes, { tab = {}, live = [], ...state } = {}) => {
 test("a tab says what is open in it", () => {
   const live = [{ address: "k1", name: "nav-flicker" }];
   assert.equal(face([pane()], { live }).name, "nav-flicker", "an agent by the name its row has");
-  assert.equal(face([pane({ program: shell, cwd: "C:\\Users\\sam\\shop\\" })]).name, "shop", "a resting shell by its folder");
+  assert.equal(
+    face([pane({ program: shell, cwd: "C:\\Users\\sam\\shop\\" })]).name,
+    "shop",
+    "a resting shell by its folder",
+  );
   assert.equal(face([pane({ program: shell, cwd: "c:/users/sam" })]).name, "~");
   assert.equal(face([pane({ program: vim, cwd: "C:\\Users\\sam\\shop" })]).name, "vim", "anything else by its program");
-  const page = [pane({ program: null, mod: "tc-docs" })], shows = (id) => ({ panes: page, shared: { "tc.docs.shows": { t: id } } });
-  assert.deepEqual(["home", "agents", "docs", "activity"].map((id) => face(page, shows(id)).name), ["Home", "Agents", "Docs", "Activity"], "one of our pages by which it is");
+  const page = [pane({ program: null, mod: "tc-docs" })],
+    shows = (id) => ({ panes: page, shared: { "tc.docs.shows": { t: id } } });
+  assert.deepEqual(
+    ["home", "agents", "docs", "activity"].map((id) => face(page, shows(id)).name),
+    ["Home", "Agents", "Docs", "Activity"],
+    "one of our pages by which it is",
+  );
   assert.equal(face([]).name, "Terminal", "one with nothing in it yet");
 });
 
@@ -28,53 +41,138 @@ test("a name someone gave wins, and one Herdr made from the program doesn't", ()
 });
 
 test("two agents in one tab: it's named after the first and marked for the one that needs you", () => {
-  const two = face([pane({ program: shell, terminal: "k0", cwd: "/x/shop" }), pane({ status: "working" }), pane({ terminal: "k2", status: "blocked" })], { live: [{ address: "k1", name: "hq" }, { address: "k2", name: "invoices" }] });
-  assert.equal(two.name, "hq"); assert.equal(two.state, "blocked"); assert.equal(two.icon, "claude.svg");
+  const two = face(
+    [
+      pane({ program: shell, terminal: "k0", cwd: "/x/shop" }),
+      pane({ status: "working" }),
+      pane({ terminal: "k2", status: "blocked" }),
+    ],
+    {
+      live: [
+        { address: "k1", name: "hq" },
+        { address: "k2", name: "invoices" },
+      ],
+    },
+  );
+  assert.equal(two.name, "hq");
+  assert.equal(two.state, "blocked");
+  assert.equal(two.icon, "claude.svg");
   assert.equal(two.says, "hq, shop, invoices · Needs you");
 });
 
 test("a finished turn you've looked at is at rest in its tab, as in the sidebar, and hides no one else's mark", () => {
   // A terminal's own word stays "done"; Herdr's agents have been looked at.
-  host.reset({ terminals: [{ address: "k1", name: "nav", status: "done" }, { address: "k2", name: "menu", status: "working" }], agents: [{ address: "k1", status: "idle" }, { address: "k2", status: "working" }] });
+  host.reset({
+    terminals: [
+      { address: "k1", name: "nav", status: "done" },
+      { address: "k2", name: "menu", status: "working" },
+    ],
+    agents: [
+      { address: "k1", status: "idle" },
+      { address: "k2", status: "working" },
+    ],
+  });
   assert.equal(tabFace({ id: "t" }, [pane({ status: "idle" })], liveTerminals()).state, null);
-  assert.equal(tabFace({ id: "t" }, [pane({ status: "idle" }), pane({ terminal: "k2", status: "working" })], liveTerminals()).state, "working");
+  assert.equal(
+    tabFace({ id: "t" }, [pane({ status: "idle" }), pane({ terminal: "k2", status: "working" })], liveTerminals())
+      .state,
+    "working",
+  );
 });
 
-const DAY = 864e5, askDoc = (path, over) => ({ path: `/d/${path}.md`, title: `The ${path} doc`, ask: "Question 41", at: Date.now(), ...over });
+const DAY = 864e5,
+  askDoc = (path, over) => ({
+    path: `/d/${path}.md`,
+    title: `The ${path} doc`,
+    ask: "Question 41",
+    at: Date.now(),
+    ...over,
+  });
 // The Docs tab with `said` of the doc in it, and `needs` waiting.
-const docsTab = (said, needs = [], { tab = {}, name = "Docs", ...more } = {}) => { const page = [pane({ program: null, mod: "tc-docs", name: "Docs" })]; return face(page, { panes: page, tab: { named: true, name, ...tab }, shared: { "tc.docs.shows": { t: "docs" }, "tc.docs.needs": needs, ...(said && { "tc.docs.shown": { t: { path: null, title: null, away: false, left: {}, ...said } } }), ...more } }); };
+const docsTab = (said, needs = [], { tab = {}, name = "Docs", ...more } = {}) => {
+  const page = [pane({ program: null, mod: "tc-docs", name: "Docs" })];
+  return face(page, {
+    panes: page,
+    tab: { named: true, name, ...tab },
+    shared: {
+      "tc.docs.shows": { t: "docs" },
+      "tc.docs.needs": needs,
+      ...(said && { "tc.docs.shown": { t: { path: null, title: null, away: false, left: {}, ...said } } }),
+      ...more,
+    },
+  });
+};
 const says = ({ name, state, asks }) => [name, state, asks];
 const reading = { path: "/d/notes.md", title: "Release notes" };
 
 test("a doc that begins to ask while the tab is behind another names it and marks it", () => {
-  const font = askDoc("font"), away = { ...reading, away: true };
+  const font = askDoc("font"),
+    away = { ...reading, away: true };
   assert.deepEqual(says(docsTab(away, [font])), ["The font doc", "blocked", 1]);
   assert.match(docsTab(away, [font]).says, /The font doc · Needs you: Question 41$/);
-  assert.deepEqual(says(docsTab(away, [font, askDoc("tax", { at: Date.now() - 9 })])), ["The font doc", "blocked", 2], "the newest of several, and how many");
-  assert.match(docsTab(away, [font, askDoc("tax", { at: Date.now() - 9 })]).says, /The font doc · Needs you: Question 41, and 1 more doc needs you$/);
+  assert.deepEqual(
+    says(docsTab(away, [font, askDoc("tax", { at: Date.now() - 9 })])),
+    ["The font doc", "blocked", 2],
+    "the newest of several, and how many",
+  );
+  assert.match(
+    docsTab(away, [font, askDoc("tax", { at: Date.now() - 9 })]).says,
+    /The font doc · Needs you: Question 41, and 1 more doc needs you$/,
+  );
   assert.deepEqual(says(docsTab({ away: true }, [font])), ["The font doc", "blocked", 1], "over the list too");
-  assert.deepEqual(says(docsTab(away, [])), ["Release notes", null, 0], "answered meanwhile, it's the doc you were reading again");
-  assert.deepEqual(says(docsTab(away, [askDoc("old", { at: Date.now() - 9 * DAY })])), ["Release notes", null, 0], "one from days ago only stands in the list, as in the Inbox");
+  assert.deepEqual(
+    says(docsTab(away, [])),
+    ["Release notes", null, 0],
+    "answered meanwhile, it's the doc you were reading again",
+  );
+  assert.deepEqual(
+    says(docsTab(away, [askDoc("old", { at: Date.now() - 9 * DAY })])),
+    ["Release notes", null, 0],
+    "one from days ago only stands in the list, as in the Inbox",
+  );
 });
 
 test("behind another, one you left open while it asks keeps the tab, and one you went on from gives it up until it asks again", () => {
-  const font = askDoc("font"), tax = askDoc("tax", { at: Date.now() - 9 });
-  assert.equal(docsTab({ path: tax.path, title: tax.title, away: true }, [font, tax]).name, "The tax doc", "you come back to where you were");
+  const font = askDoc("font"),
+    tax = askDoc("tax", { at: Date.now() - 9 });
+  assert.equal(
+    docsTab({ path: tax.path, title: tax.title, away: true }, [font, tax]).name,
+    "The tax doc",
+    "you come back to where you were",
+  );
   const left = { [font.path]: font.at };
-  assert.deepEqual(says(docsTab({ ...reading, away: true, left }, [font])), ["Release notes", null, 1], "it's still counted");
+  assert.deepEqual(
+    says(docsTab({ ...reading, away: true, left }, [font])),
+    ["Release notes", null, 1],
+    "it's still counted",
+  );
   assert.equal(docsTab({ ...reading, away: true, left }, [{ ...font, at: font.at + 5 }]).name, "The font doc");
   assert.equal(docsTab({ away: true, left }, [font]).name, "The font doc", "the list has no place to lose");
 });
 
 test("a name you gave the Docs tab stays, with its mark", () => {
-  const font = askDoc("font"), mine = docsTab({ ...reading, away: true }, [font], { name: "Reading" });
+  const font = askDoc("font"),
+    mine = docsTab({ ...reading, away: true }, [font], { name: "Reading" });
   assert.deepEqual(says(mine), ["Reading", "blocked", 1]);
   assert.match(mine.says, /^Reading, The font doc · Needs you/, "its tooltip has which doc");
-  assert.equal(docsTab(reading, [], { name: "Docs", "tc.docs.named": { t: ["Home"] } }).name, "Docs", "even Docs, where the page had named it something else");
+  assert.equal(
+    docsTab(reading, [], { name: "Docs", "tc.docs.named": { t: ["Home"] } }).name,
+    "Docs",
+    "even Docs, where the page had named it something else",
+  );
 });
 
 test("an agent that only waits on a command shows what its work came to, like a failed run", () => {
-  const k = { address: "k1", told: "working", status: "working", report: { app: "claude-code", state: "done" }, records: { b1: { state: "working", app: "claude-code", title: "Watch CI" } } };
-  const as = (mark) => { host.reset({ shared: mark ? { [MARKS]: { k1: mark } } : {} }); return paneState(pane(), k); };
+  const k = {
+    address: "k1",
+    told: "working",
+    status: "working",
+    report: { app: "claude-code", state: "done" },
+    records: { b1: { state: "working", app: "claude-code", title: "Watch CI" } },
+  };
+  const as = (mark) => {
+    host.reset({ shared: mark ? { [MARKS]: { k1: mark } } : {} });
+    return paneState(pane(), k);
+  };
   assert.deepEqual([as(null), as("wrong"), as("shipped")], ["waiting", "wrong", "shipped"]);
 });

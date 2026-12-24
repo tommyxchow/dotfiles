@@ -201,9 +201,88 @@
 //   in a live window, so the check has no task left waiting to report as stranded.
 
 import { View, div, svg } from "gpui-kit";
-import { v_flex, h_flex, InputState, TextareaState, Textarea, v_virtual_list, VirtualListScrollHandle } from "gpui-base";
-import { spaces, panes, focused, terminals, exec, home, readTextFile, watchFolder, theme, settings, window, nextCommand, run, shared, setShared, props, layout, notify, checking } from "herdr";
-import { LIMITS, COMPARE, displayColumns, diffRows, changeOf, mark, tokenize, syntaxFor, hiddenReason, filterFiles, rowSpans, wrapBreaks, readWrap, WRAP_KEY, wrapText, cutLines, lineLabel, quoteRows, readOptions, OPTIONS_VERSION, diffFlags, changeStarts, stepChange, nextUnviewed, applyViewed, parseNameStatus, parseNumstat, changedFiles, defaultBranch, DEFAULT_BRANCH_REFS, DEFAULT_BRANCH_FORMAT, findMatches, drawnOffset, oldNumber, splitRows, splitSelection, splitSide, rowPitch, charWidth, lineNumberDigits, gutterWidth, numberColumns, withGaps, hunkLabel, closeRange, capLine, splitLines, lineView, followMarks, readsAs } from "./diff.js";
+import {
+  v_flex,
+  h_flex,
+  InputState,
+  TextareaState,
+  Textarea,
+  v_virtual_list,
+  VirtualListScrollHandle,
+} from "gpui-base";
+import {
+  spaces,
+  panes,
+  focused,
+  terminals,
+  exec,
+  home,
+  readTextFile,
+  watchFolder,
+  theme,
+  settings,
+  window,
+  nextCommand,
+  run,
+  shared,
+  setShared,
+  props,
+  layout,
+  notify,
+  checking,
+} from "herdr";
+import {
+  LIMITS,
+  COMPARE,
+  displayColumns,
+  diffRows,
+  changeOf,
+  mark,
+  tokenize,
+  syntaxFor,
+  hiddenReason,
+  filterFiles,
+  rowSpans,
+  wrapBreaks,
+  readWrap,
+  WRAP_KEY,
+  wrapText,
+  cutLines,
+  lineLabel,
+  quoteRows,
+  readOptions,
+  OPTIONS_VERSION,
+  diffFlags,
+  changeStarts,
+  stepChange,
+  nextUnviewed,
+  applyViewed,
+  parseNameStatus,
+  parseNumstat,
+  changedFiles,
+  defaultBranch,
+  DEFAULT_BRANCH_REFS,
+  DEFAULT_BRANCH_FORMAT,
+  findMatches,
+  drawnOffset,
+  oldNumber,
+  splitRows,
+  splitSelection,
+  splitSide,
+  rowPitch,
+  charWidth,
+  lineNumberDigits,
+  gutterWidth,
+  numberColumns,
+  withGaps,
+  hunkLabel,
+  closeRange,
+  capLine,
+  splitLines,
+  lineView,
+  followMarks,
+  readsAs,
+} from "./diff.js";
 import { Reader } from "./reader-view.js";
 import { DIFF_FORMAT, isLink, shortNames, splitDiff } from "./reader.js";
 import { rowText, rowTint } from "./row-text.js";
@@ -219,7 +298,21 @@ import { iconPx, namedLines, programAt, tipNaming } from "./shared/session-line.
 import { iconButton, sendWords, textButton, solidButton, switcher, switchPx, iconSwitchPx } from "./shared/buttons.js";
 import { Menu, MENU_BUTTON_PX } from "./shared/menu.js";
 import { statusColor } from "./shared/status.js";
-import { TEXT, ROW, BAR, BESIDE_AT, SIDE_WIDTH, SIDES_AT, listColumn, layoutAt, ICON, WORDS_TALL, dress, lookOf, nested } from "./shared/look.js";
+import {
+  TEXT,
+  ROW,
+  BAR,
+  BESIDE_AT,
+  SIDE_WIDTH,
+  SIDES_AT,
+  listColumn,
+  layoutAt,
+  ICON,
+  WORDS_TALL,
+  dress,
+  lookOf,
+  nested,
+} from "./shared/look.js";
 import { row as listRow } from "./shared/row.js";
 import { field } from "./shared/field.js";
 import { findSteps } from "./shared/float-bar.js";
@@ -228,12 +321,40 @@ import { isWide, setWide, widens, widthButton, widthRow } from "./shared/width-s
 import { Motion, PICK, foldArrow, gapArrow, lights, swap } from "./shared/motion.js";
 import { offersCopy } from "./shared/open-menu.js";
 import { reviewMessage } from "./review-message.js";
-import { BUBBLE, CLOSE, FILLED, LINE, MARK_IN, PAD, PENCIL, SIDE, TUCK, WORDS, WORDS_AT, commentBox, commentId, commentRow, markCorner, removedWords, tuckCorner } from "./shared/comments.js";
+import {
+  BUBBLE,
+  CLOSE,
+  FILLED,
+  LINE,
+  MARK_IN,
+  PAD,
+  PENCIL,
+  SIDE,
+  TUCK,
+  WORDS,
+  WORDS_AT,
+  commentBox,
+  commentId,
+  commentRow,
+  markCorner,
+  removedWords,
+  tuckCorner,
+} from "./shared/comments.js";
 import { deliver, heldTip, isLate, waitsIn } from "./shared/deliver.js";
 import { SEND_LIMIT } from "./shared/doc-answers.js";
 import { PLAN_LABEL, labelPath } from "./shared/plan-file.js";
 import { inDocs, openDoc, slash } from "./shared/docs-open.js";
-import { machineOf, basename, isAgent, rootKey, savedRoots, resolveRoots, sessionList, SessionPicker, PICKER_FLOOR } from "./shared/sessions.js";
+import {
+  machineOf,
+  basename,
+  isAgent,
+  rootKey,
+  savedRoots,
+  resolveRoots,
+  sessionList,
+  SessionPicker,
+  PICKER_FLOOR,
+} from "./shared/sessions.js";
 import { CHANGES_SENDING as SENDING, changesSending, nameTabPane, openedOn } from "./shared/panel-tab.js";
 import { findKey } from "./shared/shortcut.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
@@ -269,13 +390,15 @@ const FOLDER_GAP = 8;
 const NAME_TIGHT = 100;
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
-const scans = globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map();
+const scans = (globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map());
 // Every shown copy gets each command, so one that opens something acts only on the first in a
 // second, which takes care of a double click too. The times are shared by every copy.
-const tabToggle = globalThis[Symbol.for("tc-changes.tabToggle")] ??= {};
-const planCommand = globalThis[Symbol.for("tc-changes.planCommand")] ??= {}, widthCommand = globalThis[Symbol.for("tc-changes.widthCommand")] ??= {};
+const tabToggle = (globalThis[Symbol.for("tc-changes.tabToggle")] ??= {});
+const planCommand = (globalThis[Symbol.for("tc-changes.planCommand")] ??= {}),
+  widthCommand = (globalThis[Symbol.for("tc-changes.widthCommand")] ??= {});
 // One that flips a setting every copy shares only has to outlast the copies' turns, so a second press still counts.
-const wrapCommand = globalThis[Symbol.for("tc-changes.wrapCommand")] ??= {}, FLIP = 100;
+const wrapCommand = (globalThis[Symbol.for("tc-changes.wrapCommand")] ??= {}),
+  FLIP = 100;
 function firstCopy(last, within = 1000) {
   if (Date.now() - (last.at ?? 0) < within) return false;
   last.at = Date.now();
@@ -283,28 +406,45 @@ function firstCopy(last, within = 1000) {
 }
 
 async function repoStatus(root, on, { after, visiting, urgent, allowInactive }, cx, current) {
-  const repo = JSON.stringify([on, root]), now = Date.now();
+  const repo = JSON.stringify([on, root]),
+    now = Date.now();
   for (const [key, scan] of scans) {
     if (scan.pollAt <= now || (!scan.pollAt && scan.task.is_done())) scans.delete(key);
   }
   while (current()) {
     let scan = scans.get(repo);
     const pending = scan && !scan.pollAt && !scan.task.is_done();
-    const reusable = scan?.status?.code === 0 && Date.now() < scan.pollAt
-      && (scan.started >= after || (!urgent && Date.now() < scan.watchAt));
+    const reusable =
+      scan?.status?.code === 0 &&
+      Date.now() < scan.pollAt &&
+      (scan.started >= after || (!urgent && Date.now() < scan.watchAt));
     if (!reusable && (!pending || (visiting && scan.started !== undefined && scan.started < after))) {
       if (!allowInactive && window()?.active === false) return null;
       const next = {};
-      next.task = cx.spawn(async cx => {
+      next.task = cx.spawn(async (cx) => {
         await cx.sleep(25); // Let both listeners for a watch batch join before starting Git.
         if (!allowInactive && window()?.active === false) return;
         next.started = Date.now();
         try {
-          next.status = await exec("git", ["--no-optional-locks", "-c", "core.fsmonitor=false", "status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all"], { cwd: root, on });
+          next.status = await exec(
+            "git",
+            [
+              "--no-optional-locks",
+              "-c",
+              "core.fsmonitor=false",
+              "status",
+              "--porcelain=v1",
+              "-z",
+              "--no-renames",
+              "--untracked-files=all",
+            ],
+            { cwd: root, on },
+          );
         } catch (error) {
           next.error = error;
         } finally {
-          const finished = Date.now(), duration = finished - next.started;
+          const finished = Date.now(),
+            duration = finished - next.started;
           const delay = duration < 500 ? 0 : Math.min(60000, 5 * duration);
           next.watchAt = finished + delay;
           next.pollAt = finished + Math.max(10000, delay);
@@ -327,22 +467,24 @@ async function repoStatus(root, on, { after, visiting, urgent, allowInactive }, 
 const TOKEN_ROWS = 3000;
 // Over the diff, the list shrinks to five rows while a file is open, so the diff gets the height. A
 // longer list shows half of the next row, since one that ends between two looks like all there is.
-const LIST_ROWS = 10, OPEN_LIST_ROWS = 5, FILTER_AFTER = 8;
+const LIST_ROWS = 10,
+  OPEN_LIST_ROWS = 5,
+  FILTER_AFTER = 8;
 const listHeight = (count, most) => (count <= most ? Math.max(count, 1) * ROW + 12 : 6 + (most + 0.5) * ROW);
 
 // Reads write nothing under .git (no index refresh or lock, no fsmonitor cookie):
 // the folder watch would see it, and every refresh would start the next one.
 const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "diff.autoRefreshIndex=false"];
 // How the reload anchor compares rows: a hunk header by kind alone, since its numbers shift.
-const rowKey = (row) => row.kind === "@" ? "@" : row.kind + row.text;
-const countLines = (text) => text ? text.split("\n").length - Number(text.endsWith("\n")) : 0;
+const rowKey = (row) => (row.kind === "@" ? "@" : row.kind + row.text);
+const countLines = (text) => (text ? text.split("\n").length - Number(text.endsWith("\n")) : 0);
 // How many untracked files a refresh counts the lines of; past these, a file's count arrives
 // when it's opened. Each read stops at readTextFile's 1 MiB, about the sidebar's own bound.
 const UNTRACKED_COUNTED = 200;
 
 const BAR_IN = (BAR - 1 - ROW) / 2; // From Send to the edges of the row at the foot.
 // Diff rows sit as close as the terminal's; characters were measured at 7px for 11px text.
-const rowHeight = size => rowPitch(size, Number(settings().terminal_line_height) || 1);
+const rowHeight = (size) => rowPitch(size, Number(settings().terminal_line_height) || 1);
 // Kept clear at a wrapped line's right end, so its last characters don't sit under the scrollbar.
 const WRAP_MARGIN = 10;
 // How strong the blue on a picked line is, in hex: 25%. It takes the place of the green or red, since over them code fell to 3:1.
@@ -354,11 +496,17 @@ const codeCap = (size) => Math.round(116 * charWidth(size));
 // shows up to CARD_LINES of its text. The comment box's field grows with its text from one line to BOX_ROWS, then
 // scrolls. Its height is measured once drawn; BOX_HEIGHT is the empty box's, for the frame before that: a line, and a
 // row of buttons 6px under it, or two of them (see boxNarrow).
-const CARD_LINES = 12, INLINE_GAP = 10, INLINE_TOP = INLINE_GAP / 2, BOX_HEIGHT = PAD + LINE + 6 + ROW + TUCK, BOX_ROWS = 10, INLINE_MAX = 720;
+const CARD_LINES = 12,
+  INLINE_GAP = 10,
+  INLINE_TOP = INLINE_GAP / 2,
+  BOX_HEIGHT = PAD + LINE + 6 + ROW + TUCK,
+  BOX_ROWS = 10,
+  INLINE_MAX = 720;
 // The least width that fits the box's lines label beside Copy lines.
 const BOX_MIN_WIDTH = 300;
 // A card's two buttons, side by side at the end of its line, the last one this far from its edge, as on a doc.
-const CARD_BUTTON = 24, CARD_END = MARK_IN;
+const CARD_BUTTON = 24,
+  CARD_END = MARK_IN;
 // How wide a card's words can be, `width` being its own: beside its lines and buttons, and with those on a line under them. They
 // go there once the words are more than one line, since a column beside those would be empty but for its first line.
 const cardRoom = (label, width) => {
@@ -367,23 +515,38 @@ const cardRoom = (label, width) => {
 };
 const SEND_MOST = 174; // The most room the comments' Send gives who they go to.
 // What the box's first line of buttons takes, a quiet button being 10px wider than its words on each side.
-const COPY = "Copy lines", KEPT = "Your new comment is kept", px = (words) => Math.ceil(textPx(words, TEXT)), copiedWords = (n) => `Copied ${count(n, "line", "lines")}`;
+const COPY = "Copy lines",
+  KEPT = "Your new comment is kept",
+  px = (words) => Math.ceil(textPx(words, TEXT)),
+  copiedWords = (n) => `Copied ${count(n, "line", "lines")}`;
 const BOX_BUTTONS = px("Cancel") + 20 + 2 + 72;
 // A removed comment's strip: which one it was, then a 24px Undo button 8px after it.
-const REMOVED_HEIGHT = 2 * PAD + LINE, UNDO_GAP = 8, UNDO_PX = Math.ceil(textPx("Undo", TEXT)) + 20;
+const REMOVED_HEIGHT = 2 * PAD + LINE,
+  UNDO_GAP = 8,
+  UNDO_PX = Math.ceil(textPx("Undo", TEXT)) + 20;
 // How wide those words draw in a place `width` wide, cut to leave Undo its room and keep it left of
 // where the x was. Set rather than left to the layout, since a press finds Undo by where it sits.
-const removedPx = (c, width) => Math.max(0, Math.min(Math.ceil(textPx(removedWords(c.text), WORDS)) + 4, width - WORDS_AT - UNDO_GAP - UNDO_PX - CARD_BUTTON - CARD_END));
+const removedPx = (c, width) =>
+  Math.max(
+    0,
+    Math.min(
+      Math.ceil(textPx(removedWords(c.text), WORDS)) + 4,
+      width - WORDS_AT - UNDO_GAP - UNDO_PX - CARD_BUTTON - CARD_END,
+    ),
+  );
 // The line under a comment too long to show whole, as on a doc.
 const wholeWords = (whole) => (whole ? "Show less" : "Show more");
 // Whether that button needs a line of its own: in a narrow card it would push Edit and Remove past the card's edge.
-const ownLine = (label, width) => px(wholeWords(false)) + 8 + textPx(label, TEXT) + 8 + 2 * CARD_BUTTON > width - WORDS_AT - CARD_END;
-const cardHeight = ({ lines, stacked, own }) => INLINE_GAP + 2 * PAD + (lines.length + (own ? 1 : 0) + (stacked ? 1 : 0)) * LINE;
+const ownLine = (label, width) =>
+  px(wholeWords(false)) + 8 + textPx(label, TEXT) + 8 + 2 * CARD_BUTTON > width - WORDS_AT - CARD_END;
+const cardHeight = ({ lines, stacked, own }) =>
+  INLINE_GAP + 2 * PAD + (lines.length + (own ? 1 : 0) + (stacked ? 1 : 0)) * LINE;
 // What a card and the box call their lines: "Line 41", "Lines 41–43", "Old lines 3–5". The label
 // sent to the agent keeps its own wording; this is only how the panel shows it.
 const linesText = (label) => {
   const [, span, note] = /^(\S+)\s*(?:\((.*)\))?$/.exec(label) ?? [null, label, ""];
-  const many = span.includes("-"), old = /old numbering/.test(note ?? "");
+  const many = span.includes("-"),
+    old = /old numbering/.test(note ?? "");
   const words = `${old ? "Old l" : "L"}ine${many ? "s" : ""} ${span.replace("-", "–")}`;
   return /removed/.test(note ?? "") ? `${words}, removed` : words;
 };
@@ -438,7 +601,10 @@ async function compareBase(git, compare, head, memo) {
 const COMPARE_LABELS = { branch: "Branch", uncommitted: "Uncommitted", last: "Last commit" };
 // The two ways to see a change: to read what it is, or go through its lines. A session keeps the one
 // last used for it, in Herdr's shared state. Only List is stored, since Reader is what Changes opens in.
-const VIEWS = [{ id: "reader", label: "Reader", icon: "mods/tc-changes/book-open.svg" }, { id: "list", label: "List", icon: "mods/tc-changes/list.svg" }];
+const VIEWS = [
+  { id: "reader", label: "Reader", icon: "mods/tc-changes/book-open.svg" },
+  { id: "list", label: "List", icon: "mods/tc-changes/list.svg" },
+];
 const VIEW_KEY = "tc-changes.lists";
 // The gap between the header's parts.
 const HEADER_GAP = 8;
@@ -446,7 +612,8 @@ const HEADER_GAP = 8;
 const sinceTip = (baseLabel) => `Everything since ${baseLabel.slice(3)}`;
 // Fits "Whitespace changes" beside its switch, and with the compare choices in it, "Branch" beside
 // "origin/main · 12 commits".
-const VIEW_WIDTH = 220, MERGED_WIDTH = 264;
+const VIEW_WIDTH = 220,
+  MERGED_WIDTH = 264;
 // Fits "Find in changes" beside "Ctrl+F", and no more: it opens leftward from a button 194px in at the
 // panel's narrowest, and a wider one ran off the edge.
 const FILE_MENU_WIDTH = 180;
@@ -455,10 +622,19 @@ const FILE_MENU_WIDTH = 180;
 // button names the picked one, so it's always in sight; the plan's count goes, and last its button,
 // to a row of the same menu, as the width switch does before any of these. Reader and List turn into icons first, and go there last of all. The
 // readouts go as soon as the session's name would cut.
-const GIVE_WAY = ["base", "totals", "count", "width", "compare", "planCount", "viewWords", "plan", "view"], READOUTS = ["base", "totals", "count", "planCount"];
-const EMPTY_TEXT = { branch: "No changes on this branch", uncommitted: "No uncommitted changes", last: "The last commit changed no files" };
+const GIVE_WAY = ["base", "totals", "count", "width", "compare", "planCount", "viewWords", "plan", "view"],
+  READOUTS = ["base", "totals", "count", "planCount"];
+const EMPTY_TEXT = {
+  branch: "No changes on this branch",
+  uncommitted: "No uncommitted changes",
+  last: "The last commit changed no files",
+};
 // Where else to look when there's nothing in the picked one.
-const EMPTY_WAY = { branch: ["last", "See the last commit"], uncommitted: ["last", "See the last commit"], last: ["branch", "See the whole branch"] };
+const EMPTY_WAY = {
+  branch: ["last", "See the last commit"],
+  uncommitted: ["last", "See the last commit"],
+  last: ["branch", "See the whole branch"],
+};
 const NO_REPO = "This folder isn't in a git repository, so it has no changes to show";
 
 // Where plans live on this computer, and a file's folder.
@@ -472,35 +648,62 @@ async function planFiles(on) {
   if (!on && /^[a-z]:[\\/]/i.test(home())) {
     const dir = planDir().replace(/\//g, "\\");
     const r = await exec("cmd", ["/d", "/c", "dir", "/b", "/o-d", "/a-d", `${dir}\\*.md`]);
-    return r.code === 0 ? r.stdout.split(/\r?\n/).filter(Boolean).map(name => ({ path: `${dir}\\${name}` })) : [];
+    return r.code === 0
+      ? r.stdout
+          .split(/\r?\n/)
+          .filter(Boolean)
+          .map((name) => ({ path: `${dir}\\${name}` }))
+      : [];
   }
-  const r = await exec("sh", ["-c", 'cd "$HOME/.claude/plans" 2>/dev/null && pwd && ls -t -- *.md 2>/dev/null && echo / && cksum -- *.md 2>/dev/null'], { on });
-  const [dir, ...rest] = r.stdout.split("\n").filter(Boolean), end = rest.indexOf("/"), sums = new Map();
-  for (const line of end < 0 ? [] : rest.slice(end + 1)) { const m = /^(\d+ \d+) (.*)$/.exec(line); if (m) sums.set(m[2], m[1]); }
-  return dir ? rest.slice(0, end < 0 ? rest.length : end).map(name => ({ path: `${dir}/${name}`, sum: sums.get(name) })) : [];
+  const r = await exec(
+    "sh",
+    [
+      "-c",
+      'cd "$HOME/.claude/plans" 2>/dev/null && pwd && ls -t -- *.md 2>/dev/null && echo / && cksum -- *.md 2>/dev/null',
+    ],
+    { on },
+  );
+  const [dir, ...rest] = r.stdout.split("\n").filter(Boolean),
+    end = rest.indexOf("/"),
+    sums = new Map();
+  for (const line of end < 0 ? [] : rest.slice(end + 1)) {
+    const m = /^(\d+ \d+) (.*)$/.exec(line);
+    if (m) sums.set(m[2], m[1]);
+  }
+  return dir
+    ? rest.slice(0, end < 0 ? rest.length : end).map((name) => ({ path: `${dir}/${name}`, sum: sums.get(name) }))
+    : [];
 }
 
 // The plan in a task's own folder, which is named for the last part of its branch, with its
 // full path, or null. Another machine's home is only known to its shell.
 async function taskPlan(path, on) {
   if (!on) {
-    const file = labelPath(path, home()), text = await readTextFile(file).catch(() => null);
+    const file = labelPath(path, home()),
+      text = await readTextFile(file).catch(() => null);
     return text == null ? null : { path: file, text };
   }
-  const r = await exec("sh", ["-c", '[ -f "$HOME/$1" ] && printf "%s\\n" "$HOME/$1" && cat -- "$HOME/$1"', "plan", path.slice(2)], { on }).catch(() => null);
+  const r = await exec(
+    "sh",
+    ["-c", '[ -f "$HOME/$1" ] && printf "%s\\n" "$HOME/$1" && cat -- "$HOME/$1"', "plan", path.slice(2)],
+    { on },
+  ).catch(() => null);
   if (r?.code !== 0) return null;
   const end = r.stdout.indexOf("\n");
   return { path: r.stdout.slice(0, end), text: r.stdout.slice(end + 1) };
 }
 
-const GUESS_TIP = "This session has no tc.plan label, so this is plan.md in the ~/docs folder named for the last part of its branch, or the newest in ~/.claude/plans that names its folder or branch";
+const GUESS_TIP =
+  "This session has no tc.plan label, so this is plan.md in the ~/docs folder named for the last part of its branch, or the newest in ~/.claude/plans that names its folder or branch";
 
 const HIDDEN_TEXT = { lockfile: "Lockfile changes are hidden", generated: "Generated file changes are hidden" };
 
 // What the stepping commands do in Reader.
 const READER_STEPS = {
-  "next-file": (reader) => reader.stepFile(1), "prev-file": (reader) => reader.stepFile(-1),
-  "next-change": (reader) => reader.stepChange(1), "prev-change": (reader) => reader.stepChange(-1),
+  "next-file": (reader) => reader.stepFile(1),
+  "prev-file": (reader) => reader.stepFile(-1),
+  "next-change": (reader) => reader.stepChange(1),
+  "prev-change": (reader) => reader.stepChange(-1),
   "toggle-viewed": (reader, cx) => reader.viewedNext(cx),
 };
 
@@ -512,23 +715,63 @@ const DRAFT_RESTS = 500; // How long typing rests before it's kept as a draft to
 
 export default class Changes extends View {
   init(_props, cx) {
-    this.motion = new Motion(); this.codeFont = codeFont();
-    this.files = []; this.rows = []; this.numberColumns = numberColumns([]); this.longest = 0; this.longestCode = 0; this.gutterChars = 1; this.handle = cx.focus_handle();
-    this.roots = savedRoots(); this.picker = new SessionPicker(cx); this.viewMenu = new Menu("view-menu", cx); this.fileMenu = new Menu("file-menu", cx); this.pinned = null; this.sel = null; this.draft = ""; this.base = null;
+    this.motion = new Motion();
+    this.codeFont = codeFont();
+    this.files = [];
+    this.rows = [];
+    this.numberColumns = numberColumns([]);
+    this.longest = 0;
+    this.longestCode = 0;
+    this.gutterChars = 1;
+    this.handle = cx.focus_handle();
+    this.roots = savedRoots();
+    this.picker = new SessionPicker(cx);
+    this.viewMenu = new Menu("view-menu", cx);
+    this.fileMenu = new Menu("file-menu", cx);
+    this.pinned = null;
+    this.sel = null;
+    this.draft = "";
+    this.base = null;
     // The id of the pending comment open in the box for editing, and the selection and draft the box
     // held before, which come back once the edit is saved or cancelled.
-    this.editing = null; this.stash = null; this.boxHeight = null;
+    this.editing = null;
+    this.stash = null;
+    this.boxHeight = null;
     // What's typed here is kept as a draft beside the finished comments (keepDraft): its id there, when it was last typed in
     // since it was kept, the lines it's on, and whether it still has to be put back on them.
-    this.typedId = null; this.typedAt = 0; this.wordsOn = null; this.comesBack = false; this.kept = null; this.mine = false; this.restored = false;
+    this.typedId = null;
+    this.typedAt = 0;
+    this.wordsOn = null;
+    this.comesBack = false;
+    this.kept = null;
+    this.mine = false;
+    this.restored = false;
     this.outgoing = new Set(); // The sends this copy waits on, by their comments' key.
-    this.drawn = 0; this.quiet = false;
+    this.drawn = 0;
+    this.quiet = false;
     this.behind = new Map(); // What the next one from the same place goes right behind.
-    this.filter = ""; this.revealed = new Set(); this.whole = new Set(); this.commentLines = new Map(); this.gaps = closedGaps(); this.diffScroll = VirtualListScrollHandle.new(); this.fileScroll = VirtualListScrollHandle.new();
+    this.filter = "";
+    this.revealed = new Set();
+    this.whole = new Set();
+    this.commentLines = new Map();
+    this.gaps = closedGaps();
+    this.diffScroll = VirtualListScrollHandle.new();
+    this.fileScroll = VirtualListScrollHandle.new();
     this.options = readOptions(localStorage.getItem("options"));
-    this.plan = null; this.reader = new Reader(this); this.wantLine = null;
-    this.width = shared(this.widthKey()) ?? 0; this.widening = new Widths(); this.wasColumned = this.columned();
-    this.frameWidth = 0; this.splitOverride = null; this.split = false; this.diffX = 0; this.diffXPath = null; this.thumbDrag = null; this.cells = []; this.cellAt = [];
+    this.plan = null;
+    this.reader = new Reader(this);
+    this.wantLine = null;
+    this.width = shared(this.widthKey()) ?? 0;
+    this.widening = new Widths();
+    this.wasColumned = this.columned();
+    this.frameWidth = 0;
+    this.splitOverride = null;
+    this.split = false;
+    this.diffX = 0;
+    this.diffXPath = null;
+    this.thumbDrag = null;
+    this.cells = [];
+    this.cellAt = [];
     // A tab copy shares the sidebar's storage only with null props, so the session and file come through shared state.
     const handoff = shared(HANDOFF);
     if (handoff && Date.now() - handoff.at < 10000) {
@@ -537,8 +780,7 @@ export default class Changes extends View {
       this.lastFocus = handoff.location ?? null;
       this.wantOpen = handoff.open ? { path: handoff.open, line: handoff.line, revealed: handoff.revealed } : null;
       if (handoff.view) this.looseView = handoff.view;
-    }
-    else if (props()?.bare !== true) this.lastFocus = openedOn("tc-changes");
+    } else if (props()?.bare !== true) this.lastFocus = openedOn("tc-changes");
     // Pending comments start folded to their header row, so the list doesn't take the diff's height.
     this.commentsOpen = false;
     // Where the diff's rows sit with the inline comments and the comment box under their lines,
@@ -554,31 +796,86 @@ export default class Changes extends View {
     this.comment = TextareaState.new({ placeholder: "Comment on these lines" });
     this.comment.set_auto_grow(1, BOX_ROWS);
     this.comment.on("change", (_e, cx) => {
-      const hadDraft = Boolean(this.draft.trim()), words = this.comment.value();
+      const hadDraft = Boolean(this.draft.trim()),
+        words = this.comment.value();
       if (words === this.draft) return;
-      this.draft = words; this.typedAt = Date.now();
+      this.draft = words;
+      this.typedAt = Date.now();
       if (hadDraft !== Boolean(this.draft.trim())) cx.notify();
     });
     // The field sends submit on every Enter, after putting in the new line; only Ctrl/Cmd+Enter
     // (secondary) adds or saves.
-    this.comment.on("submit", (e, cx) => { if (e?.secondary) this.submitBox(cx); });
-    const typing = (input, box) => keeps.on(input, () => ({
-      box, pinned: this.pinned, lastFocus: this.lastFocus, path: this.open, revealed: this.revealed.has(this.open), gaps: this.gaps,
-      lines: this.linesOf(this.sel), editing: this.editing, stash: this.stash && { lines: this.linesOf(this.stash.sel), draft: this.stash.draft },
-      draft: this.draft, typedId: this.typedId, on: this.typedNow()?.on ?? null, query: this.query, findAt: this.findAt, root: this.root, machine: this.on,
-    }));
-    this.comment.on("focus", (_e, cx) => { this.commenting = true; typing(this.comment, "comment"); cx.notify(); });
-    this.comment.on("blur", (_e, cx) => { this.commenting = false; keeps.off(this.comment); this.keepDraft(); cx.notify(); });
-    this.query = ""; this.matches = []; this.matchesByRow = new Map(); this.findAt = -1;
+    this.comment.on("submit", (e, cx) => {
+      if (e?.secondary) this.submitBox(cx);
+    });
+    const typing = (input, box) =>
+      keeps.on(input, () => ({
+        box,
+        pinned: this.pinned,
+        lastFocus: this.lastFocus,
+        path: this.open,
+        revealed: this.revealed.has(this.open),
+        gaps: this.gaps,
+        lines: this.linesOf(this.sel),
+        editing: this.editing,
+        stash: this.stash && { lines: this.linesOf(this.stash.sel), draft: this.stash.draft },
+        draft: this.draft,
+        typedId: this.typedId,
+        on: this.typedNow()?.on ?? null,
+        query: this.query,
+        findAt: this.findAt,
+        root: this.root,
+        machine: this.on,
+      }));
+    this.comment.on("focus", (_e, cx) => {
+      this.commenting = true;
+      typing(this.comment, "comment");
+      cx.notify();
+    });
+    this.comment.on("blur", (_e, cx) => {
+      this.commenting = false;
+      keeps.off(this.comment);
+      this.keepDraft();
+      cx.notify();
+    });
+    this.query = "";
+    this.matches = [];
+    this.matchesByRow = new Map();
+    this.findAt = -1;
     this.findInput = InputState.new({ placeholder: "Find in changes" });
-    this.findInput.on("change", (_e, cx) => { this.setQuery(this.findInput.value()); cx.notify(); });
-    this.findInput.on("submit", (e, cx) => { this.stepFind(e?.shift ? -1 : 1); cx.notify(); });
-    this.findInput.on("focus", (_e, cx) => { this.finding = true; typing(this.findInput, "find"); cx.notify(); });
-    this.findInput.on("blur", (_e, cx) => { this.finding = false; keeps.off(this.findInput); cx.notify(); });
+    this.findInput.on("change", (_e, cx) => {
+      this.setQuery(this.findInput.value());
+      cx.notify();
+    });
+    this.findInput.on("submit", (e, cx) => {
+      this.stepFind(e?.shift ? -1 : 1);
+      cx.notify();
+    });
+    this.findInput.on("focus", (_e, cx) => {
+      this.finding = true;
+      typing(this.findInput, "find");
+      cx.notify();
+    });
+    this.findInput.on("blur", (_e, cx) => {
+      this.finding = false;
+      keeps.off(this.findInput);
+      cx.notify();
+    });
     this.filterInput = InputState.new({ placeholder: "Filter files" });
-    this.filterInput.on("change", (_e, cx) => { this.filter = this.filterInput.value(); cx.notify(); });
-    this.filterInput.on("focus", (_e, cx) => { this.filtering = true; typing(this.filterInput, "filter"); cx.notify(); });
-    this.filterInput.on("blur", (_e, cx) => { this.filtering = false; keeps.off(this.filterInput); cx.notify(); });
+    this.filterInput.on("change", (_e, cx) => {
+      this.filter = this.filterInput.value();
+      cx.notify();
+    });
+    this.filterInput.on("focus", (_e, cx) => {
+      this.filtering = true;
+      typing(this.filterInput, "filter");
+      cx.notify();
+    });
+    this.filterInput.on("blur", (_e, cx) => {
+      this.filtering = false;
+      keeps.off(this.filterInput);
+      cx.notify();
+    });
     this.wasTyping = checking() ? null : keeps.back();
     if (this.wasTyping && keeps.mine(this.wasTyping)) this.comeBack(this.wasTyping.was);
     if (this.wasTyping) cx.timer.after(OVERDUE_MS + 100, (cx) => this.typeOn(cx)); // Nothing draws it while a load hangs.
@@ -586,12 +883,34 @@ export default class Changes extends View {
     // herdr-app check tears the view down after its first render and reports a timer or
     // command loop still waiting as stranded, so a check renders the first load only.
     if (checking()) return;
-    cx.timer.every(500, cx => { resolveRoots(this, cx); this.refreshIfDue(cx); this.pollPlan(cx); this.nameTabPane(); this.picker.menu.closeIfLeft(cx); this.viewMenu.closeIfLeft(cx); this.fileMenu.closeIfLeft(cx); if (this.followDraft()) cx.notify(); this.renewSends(); if (this.bringBack()) cx.notify(); if (this.boxMoved() || this.sending !== this.drawnSending || this.lateComments().length !== this.drawnLate || (this.view() === "reader" && this.reader.moved())) cx.notify(); });
-    cx.spawn(async cx => {
+    cx.timer.every(500, (cx) => {
+      resolveRoots(this, cx);
+      this.refreshIfDue(cx);
+      this.pollPlan(cx);
+      this.nameTabPane();
+      this.picker.menu.closeIfLeft(cx);
+      this.viewMenu.closeIfLeft(cx);
+      this.fileMenu.closeIfLeft(cx);
+      if (this.followDraft()) cx.notify();
+      this.renewSends();
+      if (this.bringBack()) cx.notify();
+      if (
+        this.boxMoved() ||
+        this.sending !== this.drawnSending ||
+        this.lateComments().length !== this.drawnLate ||
+        (this.view() === "reader" && this.reader.moved())
+      )
+        cx.notify();
+    });
+    cx.spawn(async (cx) => {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-changes\./, "");
         // One that fails ends only itself, or the panel would hear no other until it's opened again.
-        try { this.hear(command, cx); } catch (e) { console.log(`tc-changes: ${command} failed: ${e?.message ?? e}`); }
+        try {
+          this.hear(command, cx);
+        } catch (e) {
+          console.log(`tc-changes: ${command} failed: ${e?.message ?? e}`);
+        }
         cx.notify();
       }
     });
@@ -610,38 +929,48 @@ export default class Changes extends View {
     else if (command === "find") this.openFind(undefined, cx);
     else if (command.startsWith("find=")) this.openFind(command.slice(5), cx);
     else if (command === "send") this.send(cx);
-    else if (command.startsWith("compare-") && COMPARE.includes(command.slice(8))) this.setOption("compare", command.slice(8), cx);
+    else if (command.startsWith("compare-") && COMPARE.includes(command.slice(8)))
+      this.setOption("compare", command.slice(8), cx);
     else if (command === "toggle-whitespace") this.setOption("hideWhitespace", !this.options.hideWhitespace, cx);
     else if (command === "toggle-whole-file") this.setOption("wholeFile", !this.options.wholeFile, cx);
     else if (command === "toggle-split") this.toggleSplit();
-    else if (command === "toggle-wrap") { if (firstCopy(wrapCommand, FLIP)) this.toggleWrap(); }
-    else if (command === "toggle-wide") { if (this.canWiden() && firstCopy(widthCommand, FLIP)) this.pickWide(!this.wide()); }
-    else if (command === "open-tab") this.toggleTab();
+    else if (command === "toggle-wrap") {
+      if (firstCopy(wrapCommand, FLIP)) this.toggleWrap();
+    } else if (command === "toggle-wide") {
+      if (this.canWiden() && firstCopy(widthCommand, FLIP)) this.pickWide(!this.wide());
+    } else if (command === "open-tab") this.toggleTab();
     // A copy with no plan to open leaves the turn to one that has it.
-    else if (command === "open-plan") { if (this.plan?.path && !this.plan.error && firstCopy(planCommand)) this.openPlan(); }
-    else if (command === "open-files") { if (this.view() === "list") this.openInFiles(); }
-    else if (command.startsWith("toggle-gap=")) this.toggleGap(this.rows.filter(row => row.gap)[Number(command.slice(11)) - 1]?.gap);
-    else if (command.startsWith("debug-delay=")) localStorage.setItem("tc.debug.delay", String(Number(command.slice(12)) || 0));
+    else if (command === "open-plan") {
+      if (this.plan?.path && !this.plan.error && firstCopy(planCommand)) this.openPlan();
+    } else if (command === "open-files") {
+      if (this.view() === "list") this.openInFiles();
+    } else if (command.startsWith("toggle-gap="))
+      this.toggleGap(this.rows.filter((row) => row.gap)[Number(command.slice(11)) - 1]?.gap);
+    else if (command.startsWith("debug-delay="))
+      localStorage.setItem("tc.debug.delay", String(Number(command.slice(12)) || 0));
   }
 
-  widthKey() { return props()?.bare === true ? SIDE_WIDTH : TAB_WIDTH; }
+  widthKey() {
+    return props()?.bare === true ? SIDE_WIDTH : TAB_WIDTH;
+  }
 
   // The folder shown: the pinned session's, else the focused pane's.
   location() {
     if (this.pinned) {
-      const t = terminals().find(t => t.address === this.pinned);
+      const t = terminals().find((t) => t.address === this.pinned);
       if (isAgent(t) && t.cwd) return { cwd: t.cwd, on: machineOf(t.address), target: t.address };
       this.pinned = null; // It ended: fall back to following focus.
     }
-    const space = spaces().find((s) => s.active), f = focused();
-    const pane = f?.pane ? panes().find(p => p.pane === f.pane) : null;
+    const space = spaces().find((s) => s.active),
+      f = focused();
+    const pane = f?.pane ? panes().find((p) => p.pane === f.pane) : null;
     // A mod pane, like this panel's own tab, has no folder: keep showing the terminal focused before it.
     if (pane?.mod && this.lastFocus) {
-      const alive = isAgent(terminals().find(t => t.address === this.lastFocus.target));
+      const alive = isAgent(terminals().find((t) => t.address === this.lastFocus.target));
       return alive ? this.lastFocus : { ...this.lastFocus, target: null };
     }
-    const on = f?.pane === null ? machineOf(f.terminal) : space?.machine ?? null;
-    const target = isAgent(terminals().find(t => t.address === f?.terminal)) ? f.terminal : null;
+    const on = f?.pane === null ? machineOf(f.terminal) : (space?.machine ?? null);
+    const target = isAgent(terminals().find((t) => t.address === f?.terminal)) ? f.terminal : null;
     this.lastFocus = { cwd: pane?.cwd || f?.cwd || space?.folder, on, target };
     return this.lastFocus;
   }
@@ -649,19 +978,26 @@ export default class Changes extends View {
   // Reader or List, as last picked for this session. A folder with no session keeps it while the panel is open.
   view() {
     const { target } = this.location();
-    return target ? ((shared(VIEW_KEY) ?? []).includes(target) ? "list" : "reader") : this.looseView ?? "reader";
+    return target ? ((shared(VIEW_KEY) ?? []).includes(target) ? "list" : "reader") : (this.looseView ?? "reader");
   }
   setView(view) {
     const { target } = this.location();
     this.shownView = view;
-    if (!target) { this.looseView = view; return; }
+    if (!target) {
+      this.looseView = view;
+      return;
+    }
     // Ones that ended are dropped here, so the list holds no more than the sessions there are.
-    const live = new Set(terminals().map((t) => t.address)), others = (shared(VIEW_KEY) ?? []).filter((address) => address !== target && live.has(address));
+    const live = new Set(terminals().map((t) => t.address)),
+      others = (shared(VIEW_KEY) ?? []).filter((address) => address !== target && live.has(address));
     setShared(VIEW_KEY, view === "list" ? [...others, target] : others);
   }
   showView(view, cx) {
     if (view === this.view()) return;
-    if (view === "reader") { this.toReader(cx); return; }
+    if (view === "reader") {
+      this.toReader(cx);
+      return;
+    }
     const place = this.reader.place();
     this.toList(place?.path ?? null, place?.line ?? null, cx);
   }
@@ -669,16 +1005,30 @@ export default class Changes extends View {
   // The open file's diff in List, where it was left. One read before Reader last refreshed is read
   // again in place, with its opened gaps.
   showOpen(cx) {
-    if (!this.drawnFrom) { this.pick(this.open, cx); return; }
-    if (!this.stale) { this.jumpToMark(); this.goToLine(); return; }
-    const { context, open: path } = this, shows = () => this.current(context) && this.open === path;
+    if (!this.drawnFrom) {
+      this.pick(this.open, cx);
+      return;
+    }
+    if (!this.stale) {
+      this.jumpToMark();
+      this.goToLine();
+      return;
+    }
+    const { context, open: path } = this,
+      shows = () => this.current(context) && this.open === path;
     if (this.rereading?.path === path && this.rereading.context === context) return; // It goes to whatever was asked for last.
-    const reading = this.rereading = { path, context };
+    const reading = (this.rereading = { path, context });
     cx.spawn(async (cx) => {
       try {
         await this.load(path, context);
-        if (shows() && this.view() === "list") { this.stale = false; this.jumpToMark(); this.goToLine(); }
-      } catch (e) { if (shows()) this.note = failed("Couldn't show these changes", e); }
+        if (shows() && this.view() === "list") {
+          this.stale = false;
+          this.jumpToMark();
+          this.goToLine();
+        }
+      } catch (e) {
+        if (shows()) this.note = failed("Couldn't show these changes", e);
+      }
       if (this.rereading === reading) this.rereading = null;
       cx.notify();
     });
@@ -696,8 +1046,10 @@ export default class Changes extends View {
 
   // List, at a file and a line of it as it is now, or as List was left.
   toList(path, line, cx) {
-    this.setView("list"); this.reader.want = null;
-    const file = this.files.find((f) => f.path === path) ?? this.files.find((f) => f.path === this.open) ?? this.files[0];
+    this.setView("list");
+    this.reader.want = null;
+    const file =
+      this.files.find((f) => f.path === path) ?? this.files.find((f) => f.path === this.open) ?? this.files[0];
     if (file) {
       this.wantLine = line && file.path === path ? { path, line } : null;
       // Reader leaves the open file's diff unread, or as old as List's last showing.
@@ -710,7 +1062,7 @@ export default class Changes extends View {
     const want = this.wantLine;
     if (!want || want.path !== this.open || !this.rows.length) return;
     this.wantLine = null;
-    const at = this.rows.findIndex((row) => row.kind === "+" || row.kind === " " ? row.number >= want.line : false);
+    const at = this.rows.findIndex((row) => (row.kind === "+" || row.kind === " " ? row.number >= want.line : false));
     if (at >= 0) this.scrollToRow(at, "center");
   }
 
@@ -718,20 +1070,28 @@ export default class Changes extends View {
   // being read in that file shows there too, as it does after only a look at List.
   toReader(cx) {
     if (this.view() === "reader") return;
-    const [first, last] = this.visibleRows(), line = first > 0 ? this.rows.slice(first).find((row) => row.kind === "+" || row.kind === " ")?.number ?? null : null;
-    const read = this.reader.place(), at = read?.line ? this.rows.findIndex((row) => row.kind !== "-" && row.number >= read.line) : -1;
+    const [first, last] = this.visibleRows(),
+      line =
+        first > 0 ? (this.rows.slice(first).find((row) => row.kind === "+" || row.kind === " ")?.number ?? null) : null;
+    const read = this.reader.place(),
+      at = read?.line ? this.rows.findIndex((row) => row.kind !== "-" && row.number >= read.line) : -1;
     this.setView("reader");
     if (this.open && (line !== null || this.open !== this.files[0]?.path)) this.reader.goTo(this.open, line);
     else if (read?.path !== this.open || at > last) this.reader.goToTop();
-    this.sel = null; this.dropStashedSelection(); this.comment.blur(); // Words typed for a comment stay.
+    this.sel = null;
+    this.dropStashedSelection();
+    this.comment.blur(); // Words typed for a comment stay.
     this.loadReader(this.context, cx);
     cx.notify();
   }
   loadReader(context, cx) {
     if (!this.root) return;
     cx.spawn(async (cx) => {
-      try { await this.reader.load(context, cx); }
-      catch (e) { if (this.current(context)) this.error = String(e); }
+      try {
+        await this.reader.load(context, cx);
+      } catch (e) {
+        if (this.current(context)) this.error = String(e);
+      }
       cx.notify();
     });
   }
@@ -741,18 +1101,22 @@ export default class Changes extends View {
     return JSON.stringify({ cwd, on });
   }
 
-  sessions() { return sessionList(this.roots); }
+  sessions() {
+    return sessionList(this.roots);
+  }
 
   // Who a send goes to: the agent in the folder the panel shows.
   target() {
     const { target } = this.location();
     if (!target || !this.root) return null;
-    const t = terminals().find(t => t.address === target);
-    const label = t?.name || this.sessions().find(s => s.address === target)?.label || target;
+    const t = terminals().find((t) => t.address === target);
+    const label = t?.name || this.sessions().find((s) => s.address === target)?.label || target;
     return { address: target, label };
   }
 
-  commentsKey(root = this.root, on = this.on) { return `comments:${on ?? ""}:${root}`; }
+  commentsKey(root = this.root, on = this.on) {
+    return `comments:${on ?? ""}:${root}`;
+  }
 
   // Pending comments live in Herdr's shared state, not localStorage, which Herdr keeps per mod
   // and props: the side panel's copy and a Changes tab's would each see only their own. Ones
@@ -761,21 +1125,31 @@ export default class Changes extends View {
     if (!root) return [];
     const key = this.commentsKey(root, on);
     let kept = [];
-    try { kept = JSON.parse(localStorage.getItem(key) ?? "[]"); } catch { /* unreadable: nothing to move */ }
+    try {
+      kept = JSON.parse(localStorage.getItem(key) ?? "[]");
+    } catch {
+      /* unreadable: nothing to move */
+    }
     const list = shared(key) ?? [];
     if (localStorage.getItem(key) == null) return list;
     localStorage.removeItem(key);
-    const merged = [...list, ...kept.filter(c => !list.some(d => d.id === c.id))];
+    const merged = [...list, ...kept.filter((c) => !list.some((d) => d.id === c.id))];
     if (merged.length) setShared(key, merged);
     return merged;
   }
 
   // The ones to show. One you sent looks gone from the press, and it's kept, with `goes` saying what went and when, until it has
   // arrived. A copy that opens meanwhile goes by that too, and shows it again once nobody waits on that send any more.
-  shownComments(root = this.root, on = this.on) { return this.pending(root, on).filter((c) => c.id === this.editing || !this.onWay(c, root, on)); }
-  onWay(c, root = this.root, on = this.on) { return c.goes?.text === c.text && this.isSending(this.commentsKey(root, on)); }
+  shownComments(root = this.root, on = this.on) {
+    return this.pending(root, on).filter((c) => c.id === this.editing || !this.onWay(c, root, on));
+  }
+  onWay(c, root = this.root, on = this.on) {
+    return c.goes?.text === c.text && this.isSending(this.commentsKey(root, on));
+  }
   // Those that should have arrived by now.
-  lateComments() { return this.pending().filter((c) => this.onWay(c) && isLate(c.goes.at)); }
+  lateComments() {
+    return this.pending().filter((c) => this.onWay(c) && isLate(c.goes.at));
+  }
 
   setPending(list, root = this.root, on = this.on) {
     setShared(this.commentsKey(root, on), list.length ? list : null);
@@ -783,7 +1157,9 @@ export default class Changes extends View {
 
   // The filter applies only while its box shows: text left over from a longer list would
   // otherwise empty a short one with no box to clear it in.
-  shownFiles() { return this.files.length > FILTER_AFTER ? filterFiles(this.files, this.filter) : this.files; }
+  shownFiles() {
+    return this.files.length > FILTER_AFTER ? filterFiles(this.files, this.filter) : this.files;
+  }
 
   selectedRows() {
     if (!this.sel || this.sel.path !== this.open) return [];
@@ -791,20 +1167,31 @@ export default class Changes extends View {
   }
   rowsIn(sel) {
     if (sel.side) return splitSelection(this.rows, this.cells, sel.a, sel.b, sel.side);
-    const lo = Math.min(sel.a, sel.b), hi = Math.max(sel.a, sel.b);
+    const lo = Math.min(sel.a, sel.b),
+      hi = Math.max(sel.a, sel.b);
     return this.rows.slice(lo, hi + 1).filter((row) => this.holds(sel, row));
   }
   // Whether a line between a selection's ends is in it: one made on one side leaves out the other's, in one column too.
-  holds(sel, row) { return row?.number !== undefined && (!sel.whole?.side || sel.whole.marks.has(mark(row))); }
+  holds(sel, row) {
+    return row?.number !== undefined && (!sel.whole?.side || sel.whole.marks.has(mark(row)));
+  }
 
   // The lines a selection in the open file is on, whichever way they're shown, and the selection on such lines, or null.
-  linesOf(sel) { return sel?.path === this.open ? sel.whole ?? { marks: new Set(this.rowsIn(sel).map(mark)), side: sel.side } : null; }
+  linesOf(sel) {
+    return sel?.path === this.open
+      ? (sel.whole ?? { marks: new Set(this.rowsIn(sel).map(mark)), side: sel.side })
+      : null;
+  }
   selectionOn(whole) {
     const at = whole ? [...this.rows.keys()].filter((i) => whole.marks.has(mark(this.rows[i]))) : [];
     if (!at.length) return null;
-    const side = whole.side ?? (this.rows[at.at(-1)].kind === "-" ? "before" : "after"), other = side === "before" ? "+" : "-";
-    const kept = at.filter((i) => !this.split || this.rows[i].kind !== other), [a, b] = [kept[0], kept.at(-1)];
-    return this.split ? { path: this.open, a: this.cellAt[a], b: this.cellAt[b], side, whole } : { path: this.open, a, b, side: undefined, whole };
+    const side = whole.side ?? (this.rows[at.at(-1)].kind === "-" ? "before" : "after"),
+      other = side === "before" ? "+" : "-";
+    const kept = at.filter((i) => !this.split || this.rows[i].kind !== other),
+      [a, b] = [kept[0], kept.at(-1)];
+    return this.split
+      ? { path: this.open, a: this.cellAt[a], b: this.cellAt[b], side, whole }
+      : { path: this.open, a, b, side: undefined, whole };
   }
 
   // The lines a selection is on, with their words, to find them again in the diff a reload draws.
@@ -817,15 +1204,19 @@ export default class Changes extends View {
   // The selection, and one set aside for an edit, on the same lines once the agent saves the file, so the box stays open and
   // a drag goes on. `held` are their quotedLines from `before`. A line that was rewritten keeps its place, as a comment does.
   followSelection(held, before) {
-    const after = lineView(this.diffLines, this.viewLines), beforeView = before.view();
+    const after = lineView(this.diffLines, this.viewLines),
+      beforeView = before.view();
     const find = (lines) => {
       if (!lines) return null;
-      const { marks } = followMarks(lines.marks, lines.quote, after, beforeView, before.base === this.diffBase), whole = { marks: new Set(marks), side: lines.side };
+      const { marks } = followMarks(lines.marks, lines.quote, after, beforeView, before.base === this.diffBase),
+        whole = { marks: new Set(marks), side: lines.side };
       // Put back as it was, a line is between the changes now, where a fold would hide it and the box with it.
       let found = this.selectionOn(whole);
       if (!found && this.openGapAt(marks[0])) found = this.selectionOn(whole);
       // A drag upward goes on from its lower end, and picks its lines anew.
-      return found && { ...found, ...(lines.up && { a: found.b, b: found.a }), ...(this.dragging && { whole: undefined }) };
+      return (
+        found && { ...found, ...(lines.up && { a: found.b, b: found.a }), ...(this.dragging && { whole: undefined }) }
+      );
     };
     // One after the other, since a gap opened for the second renumbers the first.
     if (this.stash) this.stash.sel = find(held[1]);
@@ -850,7 +1241,9 @@ export default class Changes extends View {
     return this.spans().at(event.local_position.y / (settings().zoom ?? 1) + this.diffScroll.offset().y);
   }
 
-  rowUnder(event) { return this.pointAt(event).index; }
+  rowUnder(event) {
+    return this.pointAt(event).index;
+  }
 
   // Whether a window mouse-up landed on the diff itself: its local position runs past the frame's
   // edges when it didn't, and a row lookup there would clamp to the first or last row.
@@ -861,11 +1254,13 @@ export default class Changes extends View {
   }
 
   // The diff list's rows: one per diff line, or one per side-by-side cell.
-  listCount() { return this.split ? this.cells.length : this.rows.length; }
+  listCount() {
+    return this.split ? this.cells.length : this.rows.length;
+  }
 
   // Scrolls to a diff line, wherever the current view shows it.
   scrollToRow(index, strategy) {
-    this.scrollFloating(this.split ? this.cellAt[index] ?? index : index, strategy);
+    this.scrollFloating(this.split ? (this.cellAt[index] ?? index) : index, strategy);
   }
 
   // A scroll asked for in code shows in offset() only once it has run, after the draw that
@@ -881,19 +1276,25 @@ export default class Changes extends View {
     if (!gap) return;
     // buildRows left this.gaps naming the open file and the diff on screen.
     const gaps = this.gaps;
-    if (gap.open) { gaps.old = closeRange(gaps.old, gap.old); gaps.keys.delete(gap.key); }
-    else { gaps.old = [...gaps.old, gap.old]; gaps.keys.add(gap.key); }
+    if (gap.open) {
+      gaps.old = closeRange(gaps.old, gap.old);
+      gaps.keys.delete(gap.key);
+    } else {
+      gaps.old = [...gaps.old, gap.old];
+      gaps.keys.add(gap.key);
+    }
     // Row indices move, so a selection stays by its lines, unless they're the ones hidden, and find keeps
     // its current match by line too, rather than by its place in the list. The view stays where it is.
     const held = [this.sel, this.stash?.sel].map((sel) => this.linesOf(sel));
     this.changeAt = undefined;
-    const current = this.matches?.[this.findAt], at = current && { key: mark(this.rows[current.row]), from: current.from };
+    const current = this.matches?.[this.findAt],
+      at = current && { key: mark(this.rows[current.row]), from: current.from };
     this.buildRows(false);
     const [sel, stashed] = held.map((whole) => this.selectionOn(whole));
     this.sel = sel;
     if (this.stash) this.stash.sel = stashed;
     if (at) {
-      const kept = this.matches.findIndex(m => mark(this.rows[m.row]) === at.key && m.from === at.from);
+      const kept = this.matches.findIndex((m) => mark(this.rows[m.row]) === at.key && m.from === at.from);
       if (kept >= 0) this.findAt = kept;
     }
   }
@@ -901,23 +1302,38 @@ export default class Changes extends View {
   pressRow(event, cx) {
     const { index, below } = this.pointAt(event);
     if (index < 0 || !this.open) return;
-    if (below !== null) { this.pressInline(index, below, event); return; }
+    if (below !== null) {
+      this.pressInline(index, below, event);
+      return;
+    }
     const hunk = this.split ? this.cells[index].hunk : index;
     // A gap row lights while pressed and shows or hides its lines on the release over it.
-    if (this.rows[hunk]?.gap) { this.pressedHunk = index; cx.notify(); return; }
+    if (this.rows[hunk]?.gap) {
+      this.pressedHunk = index;
+      cx.notify();
+      return;
+    }
     // Side by side, a selection stays on the side it started on.
     const side = this.split ? splitSide(event.local_position.x, this.frameWidth) : undefined;
     const row = this.split ? this.cells[index][side === "before" ? "left" : "right"] : index;
     if (row === undefined || row === null || this.rows[row].number === undefined) return;
     // Selecting lines ends an open edit and the box follows the selection. Until the release, the edit keeps its place, empty, and its card stays hidden,
     // so nothing moves under the pointer.
-    this.heldEdit = this.editing; this.heldHeight = this.boxHeight;
-    this.heldBox = this.editing ? null : this.inline.box ?? this.inline.held ?? null;
+    this.heldEdit = this.editing;
+    this.heldHeight = this.boxHeight;
+    this.heldBox = this.editing ? null : (this.inline.box ?? this.inline.held ?? null);
     // Only Cancel and Escape throw an edit away; a press elsewhere keeps its text, unless it's empty.
-    if (this.editing) { this.keepEdit(); this.endEdit(); }
-    if (event.modifiers.shift && this.sel?.path === this.open && this.sel.side === side) this.sel = { ...this.sel, b: index, whole: undefined };
+    if (this.editing) {
+      this.keepEdit();
+      this.endEdit();
+    }
+    if (event.modifiers.shift && this.sel?.path === this.open && this.sel.side === side)
+      this.sel = { ...this.sel, b: index, whole: undefined };
     else this.sel = { path: this.open, a: index, b: index, side };
-    this.dragging = true; this.sent = null; this.sendError = null; this.copied = null;
+    this.dragging = true;
+    this.sent = null;
+    this.sendError = null;
+    this.copied = null;
     cx.notify();
   }
 
@@ -925,26 +1341,48 @@ export default class Changes extends View {
     // The comment box floats over the list, so a scroll by its bar has to move it too.
     if (this.inline.box !== null && this.diffScroll.offset().y !== this.inline.drawnAt) cx.notify();
     if (this.thumbDrag) {
-      if (event.pressed_button !== "left") { this.releaseRow(cx); return; }
-      const { track, thumb } = this.thumbBox(), zoom = settings().zoom ?? 1;
-      this.scrollSideways(this.thumbDrag.from + (event.position.x - this.thumbDrag.x) / zoom * this.maxDiffX() / Math.max(1, track - thumb), cx);
+      if (event.pressed_button !== "left") {
+        this.releaseRow(cx);
+        return;
+      }
+      const { track, thumb } = this.thumbBox(),
+        zoom = settings().zoom ?? 1;
+      this.scrollSideways(
+        this.thumbDrag.from +
+          (((event.position.x - this.thumbDrag.x) / zoom) * this.maxDiffX()) / Math.max(1, track - thumb),
+        cx,
+      );
       return;
     }
     // A release outside the window sends no mouse-up, so a gap row's press ends on the next move without it.
-    if (this.pressedHunk !== undefined && event.pressed_button !== "left") { this.pressedHunk = undefined; cx.notify(); return; }
-    if (this.pressedButton && event.pressed_button !== "left") { this.pressedButton = null; return; }
+    if (this.pressedHunk !== undefined && event.pressed_button !== "left") {
+      this.pressedHunk = undefined;
+      cx.notify();
+      return;
+    }
+    if (this.pressedButton && event.pressed_button !== "left") {
+      this.pressedButton = null;
+      return;
+    }
     if (!this.dragging) return;
     // A release outside the window sends no mouse-up: the next move without the button ends the drag.
     // And with the lines it began on gone from the diff, there's nothing left to drag.
-    if (event.pressed_button !== "left" || !this.sel) { this.releaseRow(cx); return; }
+    if (event.pressed_button !== "left" || !this.sel) {
+      this.releaseRow(cx);
+      return;
+    }
     const index = this.rowUnder(event);
     if (index < 0 || index === this.sel.b) return;
     this.sel.b = index;
     // Keep the moving end on screen while dragging past the edge.
-    const top = this.diffScroll.offset().y, height = this.diffScroll.viewport_size().height, spans = this.spans();
+    const top = this.diffScroll.offset().y,
+      height = this.diffScroll.viewport_size().height,
+      spans = this.spans();
     // A wrapped row taller than the view can't fit, so it scrolls only once it is out of sight;
     // otherwise each move into it would snap the view to its edge under the pointer.
-    const at = spans.top(index), line = spans.line(index), seen = at < top + height && at + line > top;
+    const at = spans.top(index),
+      line = spans.line(index),
+      seen = at < top + height && at + line > top;
     if (line >= height ? !seen : at < top || at + line > top + height) this.diffScroll.scroll_to_item(index);
     cx.notify();
   }
@@ -960,7 +1398,8 @@ export default class Changes extends View {
 
   releaseRow(cx, event) {
     if (this.pressedButton) {
-      const pressed = this.pressedButton, { index, below } = event && this.releasedInside(event) ? this.pointAt(event) : { index: -1, below: null };
+      const pressed = this.pressedButton,
+        { index, below } = event && this.releasedInside(event) ? this.pointAt(event) : { index: -1, below: null };
       const at = index >= 0 && below !== null ? this.cardButtonAt(index, below, event) : null;
       this.pressedButton = null;
       if (at?.id !== pressed.id || at.action !== pressed.action) return;
@@ -971,15 +1410,23 @@ export default class Changes extends View {
       return;
     }
     if (this.pressedHunk !== undefined) {
-      const index = this.pressedHunk, hunk = this.split ? this.cells[index]?.hunk : index;
+      const index = this.pressedHunk,
+        hunk = this.split ? this.cells[index]?.hunk : index;
       this.pressedHunk = undefined;
-      if (event && this.releasedInside(event) && this.rowUnder(event) === index && this.rows[hunk]?.gap) this.toggleGap(this.rows[hunk].gap);
+      if (event && this.releasedInside(event) && this.rowUnder(event) === index && this.rows[hunk]?.gap)
+        this.toggleGap(this.rows[hunk].gap);
       cx.notify();
       return;
     }
-    if (this.thumbDrag) { this.thumbDrag = null; cx.notify(); return; }
+    if (this.thumbDrag) {
+      this.thumbDrag = null;
+      cx.notify();
+      return;
+    }
     if (!this.dragging) return;
-    this.dragging = false; this.heldBox = null; this.heldEdit = null;
+    this.dragging = false;
+    this.heldBox = null;
+    this.heldEdit = null;
     if (this.selectedRows().length) {
       if (this.kept) this.mine = true; // Its words are on these lines now.
       this.comment.focus();
@@ -987,8 +1434,7 @@ export default class Changes extends View {
       // The row's item now holds the box, so bringing the item into view shows it whole.
       const { box } = this.layoutInline();
       if (box !== null) this.scrollFloating(box);
-    }
-    else this.sel = null;
+    } else this.sel = null;
     cx.notify();
   }
 
@@ -1002,7 +1448,10 @@ export default class Changes extends View {
 
   maxDiffX() {
     if (!this.frameWidth || this.wrapping()) return 0;
-    return Math.max(0, Math.ceil(this.longestCode * charWidth(settings().font_size)) + 10 - Math.floor(this.codeWidth()));
+    return Math.max(
+      0,
+      Math.ceil(this.longestCode * charWidth(settings().font_size)) + 10 - Math.floor(this.codeWidth()),
+    );
   }
 
   scrollSideways(x, cx) {
@@ -1024,9 +1473,11 @@ export default class Changes extends View {
 
   // The sideways thumb's track, its width and its place along it, in written px.
   thumbBox() {
-    const track = this.frameWidth / (settings().zoom ?? 1) - 12, view = Math.max(1, this.codeWidth()), max = this.maxDiffX();
-    const thumb = Math.min(track, Math.max(24, Math.round(track * view / (view + max))));
-    return { track, thumb, left: max ? Math.round((track - thumb) * this.diffX / max) : 0 };
+    const track = this.frameWidth / (settings().zoom ?? 1) - 12,
+      view = Math.max(1, this.codeWidth()),
+      max = this.maxDiffX();
+    const thumb = Math.min(track, Math.max(24, Math.round((track * view) / (view + max))));
+    return { track, thumb, left: max ? Math.round(((track - thumb) * this.diffX) / max) : 0 };
   }
 
   // Shown whenever a line runs past its half, since the cut alone can read as the line's end.
@@ -1034,11 +1485,40 @@ export default class Changes extends View {
   // at the panel's foot otherwise. The bar is 6px, inside a 14px strip a pointer can catch.
   sideScrollbar(t, size) {
     const { thumb, left } = this.thumbBox();
-    const below = this.inline.spans.total, short = below + 14 <= this.diffScroll.viewport_size().height;
-    return div().id("changes-diff-track").absolute().left(6).right(6).h(14).when(short, (e) => e.top(below)).when(!short, (e) => e.bottom(0))
-      .child(div().id("changes-diff-thumb").absolute().top(0).left(left).w(thumb).h(14).flex().items_center().cursor_pointer()
-        .on_mouse_down("left", (event, cx) => { this.thumbDrag = { x: event.position.x, from: this.diffX }; cx.stop_propagation(); cx.notify(); })
-        .child(div().w_full().h(6).rounded(3).bg(this.thumbDrag ? t.muted : t.dim)));
+    const below = this.inline.spans.total,
+      short = below + 14 <= this.diffScroll.viewport_size().height;
+    return div()
+      .id("changes-diff-track")
+      .absolute()
+      .left(6)
+      .right(6)
+      .h(14)
+      .when(short, (e) => e.top(below))
+      .when(!short, (e) => e.bottom(0))
+      .child(
+        div()
+          .id("changes-diff-thumb")
+          .absolute()
+          .top(0)
+          .left(left)
+          .w(thumb)
+          .h(14)
+          .flex()
+          .items_center()
+          .cursor_pointer()
+          .on_mouse_down("left", (event, cx) => {
+            this.thumbDrag = { x: event.position.x, from: this.diffX };
+            cx.stop_propagation();
+            cx.notify();
+          })
+          .child(
+            div()
+              .w_full()
+              .h(6)
+              .rounded(3)
+              .bg(this.thumbDrag ? t.muted : t.dim),
+          ),
+      );
   }
 
   copySelection(cx) {
@@ -1050,7 +1530,12 @@ export default class Changes extends View {
   }
 
   clearSelection(cx) {
-    this.sel = null; this.copied = null; this.editing = null; this.stash = null; this.setDraft(""); this.comment.blur();
+    this.sel = null;
+    this.copied = null;
+    this.editing = null;
+    this.stash = null;
+    this.setDraft("");
+    this.comment.blur();
     // The next box opens empty, so it starts at the empty box's height rather than the last one's.
     this.boxHeight = null;
     cx.notify();
@@ -1067,11 +1552,24 @@ export default class Changes extends View {
   cancelBox(cx) {
     if (!this.editing) {
       const c = this.written(); // Its words leave Undo in its place, as a removed comment's do.
-      if (!c && this.draft.trim()) { this.comment.blur(); cx.notify(); return; } // Its lines went, so the words wait for the next box.
-      if (c) this.removed.push({ c, before: this.withRemoved(this.pending()).map((item) => item.c.id), key: this.commentsKey(), from: "card" });
-      this.clearSelection(cx); this.settleDraft(); return;
+      if (!c && this.draft.trim()) {
+        this.comment.blur();
+        cx.notify();
+        return;
+      } // Its lines went, so the words wait for the next box.
+      if (c)
+        this.removed.push({
+          c,
+          before: this.withRemoved(this.pending()).map((item) => item.c.id),
+          key: this.commentsKey(),
+          from: "card",
+        });
+      this.clearSelection(cx);
+      this.settleDraft();
+      return;
     }
-    this.endEdit(); this.settleDraft();
+    this.endEdit();
+    this.settleDraft();
     cx.notify();
   }
 
@@ -1085,11 +1583,15 @@ export default class Changes extends View {
   // being written meanwhile is set aside and comes back when the edit ends; another comment's
   // edit, if it still has text, is saved first rather than lost.
   editComment(id, cx) {
-    const c = this.pending().find(c => c.id === id);
+    const c = this.pending().find((c) => c.id === id);
     if (!c || id === this.editing) return;
-    if (this.editing) { if (this.keepEdit()) this.typedAt = 1; }
-    else this.stash = { sel: this.sel, draft: this.draft };
-    this.editing = id; this.editedWas = c.text; this.sel = null; this.copied = null;
+    if (this.editing) {
+      if (this.keepEdit()) this.typedAt = 1;
+    } else this.stash = { sel: this.sel, draft: this.draft };
+    this.editing = id;
+    this.editedWas = c.text;
+    this.sel = null;
+    this.copied = null;
     this.setDraft(c.text);
     this.comment.focus();
     const { box } = this.layoutInline();
@@ -1099,13 +1601,15 @@ export default class Changes extends View {
 
   saveEdit(cx) {
     if (!this.keepEdit()) return;
-    this.endEdit(); this.settleDraft();
+    this.endEdit();
+    this.settleDraft();
     cx.notify();
   }
 
   // The panel was reloaded while one of its boxes was typed in, so it goes back to that session and file.
   comeBack({ pinned, lastFocus, path, revealed, gaps }) {
-    Object.assign(this, { pinned, lastFocus }); this.setView("list"); // The only view with a box.
+    Object.assign(this, { pinned, lastFocus });
+    this.setView("list"); // The only view with a box.
     if (path) this.wantOpen = { path, revealed, gaps };
   }
   // And once its lines are there the typing goes on, on the same ones. With those gone, the next box opens with the words.
@@ -1113,43 +1617,80 @@ export default class Changes extends View {
     const typed = this.wasTyping;
     if (!typed) return;
     if (!keeps.mine(typed)) {
-      if (keeps.claim(typed)) { this.comeBack(typed.was); this.refresh(cx, true); }
-      else this.wasTyping = null; // It was in another tab.
+      if (keeps.claim(typed)) {
+        this.comeBack(typed.was);
+        this.refresh(cx, true);
+      } else this.wasTyping = null; // It was in another tab.
       return;
     }
     if (typed.to || (this.loading && !keeps.overdue(typed))) return;
     const { box, path, lines, editing, stash, query, findAt, root, machine, typedId, on } = typed.was;
     // Another checkout was gone to while it loaded, so the words wait in theirs, as `keepTyped` leaves them.
     if (root !== this.root || machine !== this.on) {
-      const words = box === "comment" ? typed.input.value() : typed.was.draft, list = this.pending(root, machine), edits = words.trim() && list.some((c) => c.id === editing);
-      if (edits) this.setPending(list.map((c) => (c.id === editing ? { ...c, text: words.trim() } : c)), root, machine);
-      const rest = [stash?.draft, edits ? "" : words].filter((part) => part?.trim()).join("\n\n"), others = this.drafts(root, machine).filter((d) => d.id !== typedId);
-      if (root) this.setDrafts(rest ? [...others, { id: typedId ?? commentId(), words: rest, on, edit: null }] : others, root, machine);
-      keeps.give(typed); cx.notify(); return;
+      const words = box === "comment" ? typed.input.value() : typed.was.draft,
+        list = this.pending(root, machine),
+        edits = words.trim() && list.some((c) => c.id === editing);
+      if (edits)
+        this.setPending(
+          list.map((c) => (c.id === editing ? { ...c, text: words.trim() } : c)),
+          root,
+          machine,
+        );
+      const rest = [stash?.draft, edits ? "" : words].filter((part) => part?.trim()).join("\n\n"),
+        others = this.drafts(root, machine).filter((d) => d.id !== typedId);
+      if (root)
+        this.setDrafts(
+          rest ? [...others, { id: typedId ?? commentId(), words: rest, on, edit: null }] : others,
+          root,
+          machine,
+        );
+      keeps.give(typed);
+      cx.notify();
+      return;
     }
     // All of it is newer than the draft kept of it, which this copy may have taken already.
     Object.assign(this, { editing: null, stash: null, typedId, wordsOn: on, comesBack: false, typedAt: 1 });
-    const here = this.open === path, edits = editing && this.pending().some((c) => c.id === editing);
+    const here = this.open === path,
+      edits = editing && this.pending().some((c) => c.id === editing);
     let words = box === "comment" ? typed.input.value() : typed.was.draft;
     if (edits) this.editing = editing;
     if (edits && here) this.stash = { sel: this.selectionOn(stash?.lines), draft: stash?.draft ?? "" };
     else {
       // With its file gone, an edit goes on its comment. With the comment gone too, its words wait with those set aside.
-      if (edits) { this.draft = words; this.keepEdit(); this.editing = null; words = stash?.draft ?? ""; }
-      else if (editing) {
+      if (edits) {
+        this.draft = words;
+        this.keepEdit();
+        this.editing = null;
+        words = stash?.draft ?? "";
+      } else if (editing) {
         words = [stash?.draft, words].filter(Boolean).join("\n\n");
-        if (box === "comment") { typed.input.set_value(words); typed.input.set_selected_range({ start: words.length, end: words.length }); }
+        if (box === "comment") {
+          typed.input.set_value(words);
+          typed.input.set_selected_range({ start: words.length, end: words.length });
+        }
       }
       this.sel = here ? this.selectionOn(editing ? stash?.lines : lines) : null;
     }
     this.setDraft(words);
-    if (box === "filter") keeps.give(typed, this.filterInput, (words) => { this.filter = words; });
+    if (box === "filter")
+      keeps.give(typed, this.filterInput, (words) => {
+        this.filter = words;
+      });
     else if (box === "find") {
-      this.findOpen = true; keeps.give(typed, this.findInput, (words) => { if (words !== this.query) this.setQuery(words); });
+      this.findOpen = true;
+      keeps.give(typed, this.findInput, (words) => {
+        if (words !== this.query) this.setQuery(words);
+      });
       const match = this.query === query ? this.matches[findAt] : null;
-      if (match) { this.findAt = findAt; this.scrollToRow(match.row, "center"); }
+      if (match) {
+        this.findAt = findAt;
+        this.scrollToRow(match.row, "center");
+      }
     } else {
-      keeps.give(typed, this.editing || this.sel ? this.comment : null, (words) => { this.draft = words; this.typedAt = Date.now(); });
+      keeps.give(typed, this.editing || this.sel ? this.comment : null, (words) => {
+        this.draft = words;
+        this.typedAt = Date.now();
+      });
       const { box } = this.layoutInline();
       if (box !== null) this.scrollFloating(box);
     }
@@ -1160,7 +1701,7 @@ export default class Changes extends View {
   keepEdit() {
     const text = this.draft.trim();
     if (!text) return false;
-    this.setPending(this.pending().map(c => c.id === this.editing ? { ...c, text } : c));
+    this.setPending(this.pending().map((c) => (c.id === this.editing ? { ...c, text } : c)));
     this.editedWas = text;
     return true;
   }
@@ -1180,28 +1721,45 @@ export default class Changes extends View {
 
   // The drafts of a checkout, { id, words, on, edit }, one for each panel something is typed in. They're in Herdr's shared state,
   // so they outlast a reload and a closed tab.
-  drafts(root = this.root, on = this.on) { return shared(`${this.commentsKey(root, on)}#drafts`) ?? []; }
-  setDrafts(list, root = this.root, on = this.on) { setShared(`${this.commentsKey(root, on)}#drafts`, list.length ? list : null); }
+  drafts(root = this.root, on = this.on) {
+    return shared(`${this.commentsKey(root, on)}#drafts`) ?? [];
+  }
+  setDrafts(list, root = this.root, on = this.on) {
+    setShared(`${this.commentsKey(root, on)}#drafts`, list.length ? list : null);
+  }
   // What's typed here and nowhere else yet: a new comment's words with the lines they're on, and an open edit's. Or null.
   typedNow() {
-    const { sel, draft: words } = this.editing ? this.stash ?? { sel: null, draft: "" } : this, text = this.draft.trim(), on = this.draftLines(sel);
-    const edit = this.editing && text && text !== this.pending().find((c) => c.id === this.editing)?.text ? { id: this.editing, text: this.draft } : null;
+    const { sel, draft: words } = this.editing ? (this.stash ?? { sel: null, draft: "" }) : this,
+      text = this.draft.trim(),
+      on = this.draftLines(sel);
+    const edit =
+      this.editing && text && text !== this.pending().find((c) => c.id === this.editing)?.text
+        ? { id: this.editing, text: this.draft }
+        : null;
     if (!words.trim() && !edit) return null;
     if (on) Object.assign(this, { wordsOn: on, comesBack: false });
-    return { id: this.typedId ??= commentId(), words, on: words.trim() ? this.wordsOn : null, edit };
+    return { id: (this.typedId ??= commentId()), words, on: words.trim() ? this.wordsOn : null, edit };
   }
   // The picked lines of the open file as a draft keeps them, or null.
-  draftLines(sel) { const lines = sel?.path === this.open ? this.quotedLines(sel) : null; return lines?.marks.length ? { path: sel.path, ...lines } : null; }
+  draftLines(sel) {
+    const lines = sel?.path === this.open ? this.quotedLines(sel) : null;
+    return lines?.marks.length ? { path: sel.path, ...lines } : null;
+  }
   // Every mod draws again when shared state changes, so it's kept once the typing has rested for `rested` ms.
   keepDraft(rested = 0) {
     if (!this.root || !this.typedAt || Date.now() - this.typedAt < rested) return;
     this.typedAt = 0;
-    const typed = this.typedNow(), list = this.drafts(), others = list.filter((d) => d.id !== this.typedId);
+    const typed = this.typedNow(),
+      list = this.drafts(),
+      others = list.filter((d) => d.id !== this.typedId);
     if (typed || others.length < list.length) this.setDrafts(typed ? [...others, typed] : others);
     if (typed) Object.assign(this, { kept: typed, mine: true });
     else Object.assign(this, { typedId: null, wordsOn: null, comesBack: false, kept: null, mine: false });
   }
-  settleDraft() { this.typedAt = 1; this.keepDraft(); }
+  settleDraft() {
+    this.typedAt = 1;
+    this.keepDraft();
+  }
   // Another copy of the panel can show the same draft. Only the one it was last typed in writes it (`mine`), and the others go
   // by what's kept (`kept`, as this copy last wrote or took it). One that came back (`restored`) has no such copy yet, so its
   // lines are kept from here too. Says whether this one took something new.
@@ -1211,27 +1769,52 @@ export default class Changes extends View {
     const kept = this.drafts().find((d) => d.id === this.typedId);
     if (JSON.stringify(kept) !== JSON.stringify(this.kept)) {
       // An edit opened here stays open when only the lines of the words set aside for it moved.
-      if (this.editing && kept && !kept.edit && !this.kept.edit && kept.words === this.kept.words) { Object.assign(this, { kept, wordsOn: kept.on, mine: false, restored: false }); return false; }
-      this.takeDraft(kept); return true;
+      if (this.editing && kept && !kept.edit && !this.kept.edit && kept.words === this.kept.words) {
+        Object.assign(this, { kept, wordsOn: kept.on, mine: false, restored: false });
+        return false;
+      }
+      this.takeDraft(kept);
+      return true;
     }
     // On other lines now: picked, or moved by a save.
-    const { mine } = this, on = (mine || this.restored) && !this.dragging && this.draftLines(this.editing ? this.stash?.sel : this.sel);
-    if (on && this.kept.words.trim() && JSON.stringify(on) !== JSON.stringify(this.kept.on)) { this.settleDraft(); this.mine = mine; }
+    const { mine } = this,
+      on = (mine || this.restored) && !this.dragging && this.draftLines(this.editing ? this.stash?.sel : this.sel);
+    if (on && this.kept.words.trim() && JSON.stringify(on) !== JSON.stringify(this.kept.on)) {
+      this.settleDraft();
+      this.mine = mine;
+    }
     return false;
   }
   // Whether an edit says anything its comment doesn't.
-  rewords({ id, text }) { return text.trim() !== this.pending().find((c) => c.id === id)?.text; }
+  rewords({ id, text }) {
+    return text.trim() !== this.pending().find((c) => c.id === id)?.text;
+  }
 
   restoreTyped() {
     if (this.editing || this.draft || this.typedId || this.sel || this.dragging) return; // Lines just picked keep their box.
     const kept = this.drafts().at(-1);
-    if (kept) { this.takeDraft(kept); this.restored = true; }
+    if (kept) {
+      this.takeDraft(kept);
+      this.restored = true;
+    }
   }
   takeDraft(kept) {
     const { id = null, words = "", on = null, edit = null } = kept ?? {};
     // With its comment sent or removed meanwhile, an edit's words wait with the new ones. One its comment says already is done.
-    const there = this.pending().find((c) => c.id === edit?.id), edits = there && this.rewords(edit);
-    Object.assign(this, { kept: kept ?? null, mine: false, restored: false, editedWas: there?.text, typedId: id, wordsOn: on, comesBack: Boolean(on), sel: null, editing: edits ? edit.id : null, stash: edits ? { sel: null, draft: words } : null });
+    const there = this.pending().find((c) => c.id === edit?.id),
+      edits = there && this.rewords(edit);
+    Object.assign(this, {
+      kept: kept ?? null,
+      mine: false,
+      restored: false,
+      editedWas: there?.text,
+      typedId: id,
+      wordsOn: on,
+      comesBack: Boolean(on),
+      sel: null,
+      editing: edits ? edit.id : null,
+      stash: edits ? { sel: null, draft: words } : null,
+    });
     this.setDraft(edits ? edit.text : [words, !there && edit?.text].filter(Boolean).join("\n\n"));
     if (edit && !edits) this.typedAt = 1; // Kept that way from here on.
     this.placeDraft();
@@ -1241,12 +1824,14 @@ export default class Changes extends View {
   placeDraft() {
     const on = this.wordsOn;
     if (!this.comesBack || !this.rows.length || this.commentFile(on) !== this.open) return;
-    const { marks, lines } = followMarks(on.marks, on.quote, lineView(this.diffLines, this.viewLines)), found = marks.filter((_, i) => lines[i]);
+    const { marks, lines } = followMarks(on.marks, on.quote, lineView(this.diffLines, this.viewLines)),
+      found = marks.filter((_, i) => lines[i]);
     const put = () => this.selectionOn({ marks: new Set(found), side: on.side });
     let sel = put();
     if (!sel && this.openGapAt(found[0])) sel = put();
     if (sel) this.comesBack = false;
-    if (this.editing) this.stash.sel ??= sel; else this.sel ??= sel;
+    if (this.editing) this.stash.sel ??= sel;
+    else this.sel ??= sel;
   }
 
   // A set-aside selection is row indices, so it goes wherever the live one does when the rows
@@ -1261,7 +1846,8 @@ export default class Changes extends View {
     const find = () => this.pending().find((c) => c.id === this.editing);
     if (this.editing && !find()) this.followDraft(); // It may have been this edit that ended.
     if (!this.editing) return;
-    const c = find(), same = this.draft.trim() === this.editedWas;
+    const c = find(),
+      same = this.draft.trim() === this.editedWas;
     if (c) {
       if (c.text !== this.editedWas && same) this.setDraft(c.text);
       this.editedWas = c.text;
@@ -1274,9 +1860,13 @@ export default class Changes extends View {
 
   endEdit() {
     const { sel = null, draft = "" } = this.stash ?? {};
-    if (this.pending().some(c => c.id === this.editing && c.went === c.text)) this.setPending(this.pending().filter(c => c.id !== this.editing));
-    this.editing = null; this.stash = null; this.sel = sel;
-    this.setDraft(draft); this.typedAt = 1; // The next tick keeps it as it is now.
+    if (this.pending().some((c) => c.id === this.editing && c.went === c.text))
+      this.setPending(this.pending().filter((c) => c.id !== this.editing));
+    this.editing = null;
+    this.stash = null;
+    this.sel = sel;
+    this.setDraft(draft);
+    this.typedAt = 1; // The next tick keeps it as it is now.
     this.comment.blur();
     // One that comes back as tall as the edit was isn't measured again, so it keeps that height.
     if (!draft) this.boxHeight = null;
@@ -1284,18 +1874,29 @@ export default class Changes extends View {
 
   // The comment in the box, on the lines picked, or null with no words or no lines.
   written() {
-    const rows = this.selectedRows(), text = this.draft.trim();
+    const rows = this.selectedRows(),
+      text = this.draft.trim();
     if (!rows.length || !text || !this.root) return null;
-    const id = commentId(), marks = rows.map(mark);
+    const id = commentId(),
+      marks = rows.map(mark);
     this.placedMarks.set(id, marks.join(","));
-    return { id, path: this.sel.path, side: sideOf(this.sel), lines: lineLabel(rows, sideOf(this.sel)), quote: quoteRows(rows), marks, text };
+    return {
+      id,
+      path: this.sel.path,
+      side: sideOf(this.sel),
+      lines: lineLabel(rows, sideOf(this.sel)),
+      quote: quoteRows(rows),
+      marks,
+      text,
+    };
   }
 
   addComment(cx) {
     const c = this.written();
     if (!c) return;
     this.setPending([...this.pending(), c]);
-    this.clearSelection(cx); this.settleDraft();
+    this.clearSelection(cx);
+    this.settleDraft();
   }
 
   // Removes a comment at once. It stays here, not in the shared list, until Undo, a send, another
@@ -1303,20 +1904,30 @@ export default class Changes extends View {
   // copy never brings back a removed one.
   removeComment(id, from, cx) {
     // With its edit open, what was typed goes with it, so Undo brings that back too.
-    if (this.editing === id) { this.keepEdit(); this.endEdit(); this.settleDraft(); }
-    const list = this.pending(), c = list.find(c => c.id === id);
+    if (this.editing === id) {
+      this.keepEdit();
+      this.endEdit();
+      this.settleDraft();
+    }
+    const list = this.pending(),
+      c = list.find((c) => c.id === id);
     if (!c) return;
-    const order = this.withRemoved(list).map(item => item.c.id);
+    const order = this.withRemoved(list).map((item) => item.c.id);
     this.removed.push({ c, before: order.slice(0, order.indexOf(id)), key: this.commentsKey(), from });
-    this.setPending(list.filter(c => c.id !== id));
+    this.setPending(list.filter((c) => c.id !== id));
     cx.notify();
   }
 
   undoRemove(id, cx) {
-    const back = this.removed.find(r => r.c.id === id);
+    const back = this.removed.find((r) => r.c.id === id);
     if (!back) return;
-    this.removed = this.removed.filter(r => r !== back);
-    this.setPending(putBack(this.pending().map(c => ({ c })), back).map(item => item.c));
+    this.removed = this.removed.filter((r) => r !== back);
+    this.setPending(
+      putBack(
+        this.pending().map((c) => ({ c })),
+        back,
+      ).map((item) => item.c),
+    );
     cx.notify();
   }
 
@@ -1324,7 +1935,12 @@ export default class Changes extends View {
   // removed from `from`, or all of them.
   withRemoved(comments, from = null) {
     const key = this.commentsKey();
-    return this.removed.filter(r => r.key === key && (!from || r.from === from)).reduce(putBack, comments.map(c => ({ c })));
+    return this.removed
+      .filter((r) => r.key === key && (!from || r.from === from))
+      .reduce(
+        putBack,
+        comments.map((c) => ({ c })),
+      );
   }
 
   openComment(c, cx) {
@@ -1342,17 +1958,20 @@ export default class Changes extends View {
   // Opens the closed gap an unchanged line is in. Says whether there was one.
   openGapAt(target) {
     const line = target?.startsWith(" ") ? Number(target.slice(1)) : NaN;
-    const gap = this.rows.find(row => row.gap && !row.gap.open && line >= row.gap.first && line < row.gap.first + row.gap.count)?.gap;
+    const gap = this.rows.find(
+      (row) => row.gap && !row.gap.open && line >= row.gap.first && line < row.gap.first + row.gap.count,
+    )?.gap;
     if (gap) this.toggleGap(gap);
     return Boolean(gap);
   }
 
   jumpToMark() {
     if (!this.jump) return;
-    const target = this.pending().find(c => c.id === this.jump)?.marks[0];
-    let index = target ? this.rows.findIndex(row => row.number !== undefined && mark(row) === target) : -1;
+    const target = this.pending().find((c) => c.id === this.jump)?.marks[0];
+    let index = target ? this.rows.findIndex((row) => row.number !== undefined && mark(row) === target) : -1;
     // A comment on a shown line whose gap is closed: open that gap first.
-    if (index < 0 && this.openGapAt(target)) index = this.rows.findIndex(row => row.number !== undefined && mark(row) === target);
+    if (index < 0 && this.openGapAt(target))
+      index = this.rows.findIndex((row) => row.number !== undefined && mark(row) === target);
     if (index >= 0) this.scrollToRow(index, "center");
     this.jump = null;
   }
@@ -1361,43 +1980,91 @@ export default class Changes extends View {
     // The comments belong to the folder on screen; a send before a refresh caught up would reach another repo's agent.
     if (this.context?.key !== this.key()) return;
     // An open edit goes out as typed, so it's saved first; an emptied one holds the send back.
-    if (this.editing) { if (!this.keepEdit()) return; this.settleDraft(); }
-    const target = this.target(), root = this.root, on = this.on;
+    if (this.editing) {
+      if (!this.keepEdit()) return;
+      this.settleDraft();
+    }
+    const target = this.target(),
+      root = this.root,
+      on = this.on;
     if (!target) return;
     // One whose words went while it was being edited, and that says them again, has nothing left to send.
-    const due = this.pending().filter(c => !this.onWay(c)), key = this.commentsKey(), at = Date.now();
-    let list = due.filter(c => c.went !== c.text);
-    if (list.length < due.length) { this.setPending(this.pending().filter(c => c.went !== c.text)); cx.notify(); }
+    const due = this.pending().filter((c) => !this.onWay(c)),
+      key = this.commentsKey(),
+      at = Date.now();
+    let list = due.filter((c) => c.went !== c.text);
+    if (list.length < due.length) {
+      this.setPending(this.pending().filter((c) => c.went !== c.text));
+      cx.notify();
+    }
     if (!list.length) return;
     // It looks sent from here on, and only comes back if it doesn't arrive.
-    const ids = new Set(list.map(c => c.id)), waits = this.sending, before = this.behind.get(key), turned = Promise.withResolvers(), gone = this.removed.filter(r => r.key === key);
-    this.setPending(this.pending().map(c => ids.has(c.id) ? { ...c, goes: { text: c.text, at, to: { label: target.label, address: target.address } } } : c));
+    const ids = new Set(list.map((c) => c.id)),
+      waits = this.sending,
+      before = this.behind.get(key),
+      turned = Promise.withResolvers(),
+      gone = this.removed.filter((r) => r.key === key);
+    this.setPending(
+      this.pending().map((c) =>
+        ids.has(c.id) ? { ...c, goes: { text: c.text, at, to: { label: target.label, address: target.address } } } : c,
+      ),
+    );
     if (!waits) this.noteSend(key, at);
-    this.behind.set(key, turned.promise); this.removed = this.removed.filter(r => r.key !== key);
-    this.sentTo = target; this.sent = `Sent ${count(list.length, "comment", "comments")} to ${called(target.label, target.address)}`; this.sendError = null;
+    this.behind.set(key, turned.promise);
+    this.removed = this.removed.filter((r) => r.key !== key);
+    this.sentTo = target;
+    this.sent = `Sent ${count(list.length, "comment", "comments")} to ${called(target.label, target.address)}`;
+    this.sendError = null;
     const here = () => this.root === root && this.on === on; // What came of it is said only where it was sent from.
-    cx.spawn(async cx => {
+    cx.spawn(async (cx) => {
       if (waits) {
         await before;
         while (this.isSending(key)) await cx.sleep(100); // Another copy's.
-        const now = new Map(this.pending(root, on).map(c => [c.id, c.text]));
-        list = list.filter(c => now.get(c.id) === c.text);
+        const now = new Map(this.pending(root, on).map((c) => [c.id, c.text]));
+        list = list.filter((c) => now.get(c.id) === c.text);
       }
-      this.outgoing.add(key); this.noteSend(key, Date.now());
+      this.outgoing.add(key);
+      this.noteSend(key, Date.now());
       try {
         if (list.length) await deliver(target.address, reviewMessage(list, root));
         // Comments added, removed or reworded while the send was out are left as they are. One being reworded now has gone too, unless it says something else once that edit ends.
-        const sent = new Map(list.map(c => [c.id, c.text]));
-        this.setPending(this.pending(root, on).flatMap(c => sent.get(c.id) !== c.text ? [c] : c.id === this.editing && this.draft.trim() !== c.text ? [{ ...c, went: c.text }] : []), root, on);
+        const sent = new Map(list.map((c) => [c.id, c.text]));
+        this.setPending(
+          this.pending(root, on).flatMap((c) =>
+            sent.get(c.id) !== c.text
+              ? [c]
+              : c.id === this.editing && this.draft.trim() !== c.text
+                ? [{ ...c, went: c.text }]
+                : [],
+          ),
+          root,
+          on,
+        );
       } catch (e) {
         const failed = `Couldn't send to ${called(target.label, target.address)}`;
-        this.setPending(this.pending(root, on).map(({ goes, ...c }) => goes && goes.at !== at ? { ...c, goes } : c), root, on);
-        if (here()) { this.removed.push(...gone); this.sentTo = target; this.sent = null; this.sendError = `${failed}: ${e?.message ?? e}. Your comments are still here.`; }
-        const drawn = this.drawn, tell = () => notify({ title: failed, body: `${e?.message ?? e}. Your comments are still in Changes.`, level: "error" });
+        this.setPending(
+          this.pending(root, on).map(({ goes, ...c }) => (goes && goes.at !== at ? { ...c, goes } : c)),
+          root,
+          on,
+        );
+        if (here()) {
+          this.removed.push(...gone);
+          this.sentTo = target;
+          this.sent = null;
+          this.sendError = `${failed}: ${e?.message ?? e}. Your comments are still here.`;
+        }
+        const drawn = this.drawn,
+          tell = () =>
+            notify({ title: failed, body: `${e?.message ?? e}. Your comments are still in Changes.`, level: "error" });
         if (!here()) tell();
-        else cx.spawn(async (cx) => { await cx.sleep(400); if (this.drawn === drawn) tell(); }); // One behind another tab isn't drawn, so its own words would go unseen.
+        else
+          cx.spawn(async (cx) => {
+            await cx.sleep(400);
+            if (this.drawn === drawn) tell();
+          }); // One behind another tab isn't drawn, so its own words would go unseen.
       } finally {
-        this.outgoing.delete(key); this.noteSend(key, null);
+        this.outgoing.delete(key);
+        this.noteSend(key, null);
         if (this.behind.get(key) === turned.promise) this.behind.delete(key);
         turned.resolve();
         cx.notify();
@@ -1409,24 +2076,48 @@ export default class Changes extends View {
   // Comments on their way when the copy that sent them closed or reloaded. Nothing can tell whether they arrived, so they come back
   // and say so. It has to be quiet twice, since a computer that wakes can run this before the copy that's still sending says so.
   bringBack() {
-    const key = this.commentsKey(), lost = this.outgoing.has(key) || this.behind.has(key) || this.isSending(key) ? [] : this.pending().filter((c) => c.goes?.to && c.goes.text === c.text);
-    if (!lost.length || !this.quiet) { this.quiet = lost.length > 0; return false; }
-    const { to } = lost[0].goes, it = lost.length === 1;
-    this.quiet = false; this.setPending(this.pending().map(({ goes, ...c }) => c));
-    this.sentTo = to; this.sent = null; this.sendError = `${called(to.label, to.address)} may have ${it ? "this" : "these"} already: Changes closed while ${it ? "it was" : "they were"} sending. Look there before you send again.`;
+    const key = this.commentsKey(),
+      lost =
+        this.outgoing.has(key) || this.behind.has(key) || this.isSending(key)
+          ? []
+          : this.pending().filter((c) => c.goes?.to && c.goes.text === c.text);
+    if (!lost.length || !this.quiet) {
+      this.quiet = lost.length > 0;
+      return false;
+    }
+    const { to } = lost[0].goes,
+      it = lost.length === 1;
+    this.quiet = false;
+    this.setPending(this.pending().map(({ goes, ...c }) => c));
+    this.sentTo = to;
+    this.sent = null;
+    this.sendError = `${called(to.label, to.address)} may have ${it ? "this" : "these"} already: Changes closed while ${it ? "it was" : "they were"} sending. Look there before you send again.`;
     return true;
   }
-  get sending() { return this.isSending(this.commentsKey()); }
-  isSending(key) { return Date.now() - (shared(SENDING)?.[key] ?? 0) < SEND_LIMIT; }
+  get sending() {
+    return this.isSending(this.commentsKey());
+  }
+  isSending(key) {
+    return Date.now() - (shared(SENDING)?.[key] ?? 0) < SEND_LIMIT;
+  }
   // A send can wait minutes for a session's box to be free, so the copy it's in says again now and then that it's still out.
   noteSend(key, at) {
-    const { [key]: _was, ...others } = shared(SENDING) ?? {}, now = Object.fromEntries(Object.entries({ ...others, ...(at && { [key]: at }) }).filter(([, at]) => Date.now() - at < SEND_LIMIT));
+    const { [key]: _was, ...others } = shared(SENDING) ?? {},
+      now = Object.fromEntries(
+        Object.entries({ ...others, ...(at && { [key]: at }) }).filter(([, at]) => Date.now() - at < SEND_LIMIT),
+      );
     setShared(SENDING, Object.keys(now).length ? now : null);
   }
-  renewSends() { for (const key of this.outgoing) if (Date.now() - (shared(SENDING)?.[key] ?? 0) > SEND_LIMIT / 3) this.noteSend(key, Date.now()); }
+  renewSends() {
+    for (const key of this.outgoing)
+      if (Date.now() - (shared(SENDING)?.[key] ?? 0) > SEND_LIMIT / 3) this.noteSend(key, Date.now());
+  }
 
   pin(address, cx) {
-    this.pinned = address; this.sent = null; this.sendError = null; this.removed = [];
+    this.pinned = address;
+    this.sent = null;
+    this.sendError = null;
+    this.removed = [];
     this.keepTyped();
     this.clearSelection(cx);
     this.refresh(cx);
@@ -1435,7 +2126,7 @@ export default class Changes extends View {
 
   // Moves through "Follow the active pane" and then each session, wrapping.
   step(by, cx) {
-    const order = [null, ...this.sessions().map(s => s.address)];
+    const order = [null, ...this.sessions().map((s) => s.address)];
     const at = Math.max(0, order.indexOf(this.pinned));
     this.pin(order[(at + by + order.length) % order.length], cx);
   }
@@ -1443,7 +2134,7 @@ export default class Changes extends View {
   stepFile(by, cx) {
     const shown = this.shownFiles();
     if (!shown.length) return;
-    const at = shown.findIndex(f => f.path === this.open);
+    const at = shown.findIndex((f) => f.path === this.open);
     const next = at < 0 ? (by > 0 ? 0 : shown.length - 1) : Math.max(0, Math.min(shown.length - 1, at + by));
     if (shown[next].path !== this.open) this.pick(shown[next].path, cx);
     else this.fileScroll.scroll_to_item(next);
@@ -1453,11 +2144,12 @@ export default class Changes extends View {
   // against the rows' places as placed now unless given others.
   visibleRows(top = this.diffScroll.offset().y, spans = this.spans()) {
     const height = this.diffScroll.viewport_size().height;
-    const first = spans.at(top).index, last = spans.at(top + height - 1).index;
+    const first = spans.at(top).index,
+      last = spans.at(top + height - 1).index;
     if (!this.split || !this.cells.length) return [first, last];
     const lines = (k) => {
       const cell = this.cells[Math.max(0, Math.min(this.cells.length - 1, k))];
-      return [cell.hunk, cell.note, cell.left, cell.right].filter(i => i !== undefined && i !== null);
+      return [cell.hunk, cell.note, cell.left, cell.right].filter((i) => i !== undefined && i !== null);
     };
     return [Math.min(...lines(first)), Math.max(...lines(last))];
   }
@@ -1470,19 +2162,26 @@ export default class Changes extends View {
     this.changeAt = stepChange(this.changes, anchor, by);
     this.scrollToRow(this.changeAt, "center");
     // A changed word past the half's edge, or the line's start when the whole line changed.
-    const [from, to] = this.rows[this.changeAt] ? changeOf(this.rows[this.changeAt]) ?? [0, 0] : [0, 0];
+    const [from, to] = this.rows[this.changeAt] ? (changeOf(this.rows[this.changeAt]) ?? [0, 0]) : [0, 0];
     this.revealSpan(this.changeAt, from, to);
   }
 
   openFind(text, cx) {
     if (this.view() === "reader" && cx) this.showView("list", cx);
     this.findOpen = true;
-    if (text !== undefined) { this.findInput.set_value(text); this.setQuery(text); }
+    if (text !== undefined) {
+      this.findInput.set_value(text);
+      this.setQuery(text);
+    }
     this.findInput.focus();
   }
 
   closeFind(cx) {
-    this.findOpen = false; this.findInput.set_value(""); this.setQuery(""); this.findInput.blur(); this.handle.focus();
+    this.findOpen = false;
+    this.findInput.set_value("");
+    this.setQuery("");
+    this.findInput.blur();
+    this.handle.focus();
     cx.notify();
   }
 
@@ -1497,7 +2196,10 @@ export default class Changes extends View {
   // leaves the sideways scroll alone too: only a new query reveals the match across.
   findFrom([top, bottom], reveal = true) {
     if (!this.matches.length) return;
-    this.findAt = Math.max(0, this.matches.findIndex(m => m.row >= top));
+    this.findAt = Math.max(
+      0,
+      this.matches.findIndex((m) => m.row >= top),
+    );
     const match = this.matches[this.findAt];
     if (match.row < top || match.row > bottom) this.scrollToRow(match.row, "center");
     if (reveal) this.revealMatch(match);
@@ -1508,8 +2210,11 @@ export default class Changes extends View {
   revealSpan(index, from, to) {
     const row = this.rows[index];
     if (!this.split || !row || this.wrapping()) return;
-    const cw = charWidth(settings().font_size), view = this.codeWidth(), margin = 40;
-    const start = displayColumns(row.text.slice(0, from)) * cw, end = displayColumns(row.text.slice(0, to)) * cw;
+    const cw = charWidth(settings().font_size),
+      view = this.codeWidth(),
+      margin = 40;
+    const start = displayColumns(row.text.slice(0, from)) * cw,
+      end = displayColumns(row.text.slice(0, to)) * cw;
     if (start < this.diffX) this.diffX = Math.max(0, Math.floor(start - margin));
     else if (end > this.diffX + view) this.diffX = Math.ceil(Math.min(start - margin, end - view + margin));
   }
@@ -1539,11 +2244,16 @@ export default class Changes extends View {
     if (row) this.revealSpan(match.row, drawnOffset(row, match.from), drawnOffset(row, match.to));
   }
 
-  viewedKey(root = this.root, on = this.on, compare = this.options.compare) { return `viewed:${on ?? ""}:${root}:${compare}`; }
+  viewedKey(root = this.root, on = this.on, compare = this.options.compare) {
+    return `viewed:${on ?? ""}:${root}:${compare}`;
+  }
 
   viewedStore(root = this.root, on = this.on, compare = this.options.compare) {
-    try { return JSON.parse(localStorage.getItem(this.viewedKey(root, on, compare)) ?? "{}") ?? {}; }
-    catch { return {}; }
+    try {
+      return JSON.parse(localStorage.getItem(this.viewedKey(root, on, compare)) ?? "{}") ?? {};
+    } catch {
+      return {};
+    }
   }
 
   setViewedStore(store, root = this.root, on = this.on, compare = this.options.compare) {
@@ -1553,8 +2263,11 @@ export default class Changes extends View {
   }
 
   // `next` runs once it's ticked, for a view with its own way on.
-  toggleViewed(cx, file = this.files.find(f => f.path === this.open), next = null) {
-    const root = this.root, on = this.on, context = this.context, { compare } = this.options;
+  toggleViewed(cx, file = this.files.find((f) => f.path === this.open), next = null) {
+    const root = this.root,
+      on = this.on,
+      context = this.context,
+      { compare } = this.options;
     if (!file || !root) return;
     if (file.viewed) {
       const store = this.viewedStore(root, on);
@@ -1569,16 +2282,28 @@ export default class Changes extends View {
       store[file.path] = sig;
       this.setViewedStore(store, root, on, compare);
       if (this.options.compare !== compare) return; // The file is another change there, with a tick of its own.
-      file.sig = sig; file.viewed = true;
-      if (next) { next(cx); return; }
+      file.sig = sig;
+      file.viewed = true;
+      if (next) {
+        next(cx);
+        return;
+      }
       // Ticking Viewed moves on to the next file not viewed yet, unless another file opened meanwhile.
       if (this.open !== file.path) return;
-      const shown = this.shownFiles(), at = nextUnviewed(shown, shown.findIndex(f => f.path === file.path));
+      const shown = this.shownFiles(),
+        at = nextUnviewed(
+          shown,
+          shown.findIndex((f) => f.path === file.path),
+        );
       if (at >= 0) this.pick(shown[at].path, cx);
     };
-    if (!file.fresh) { mark(file.sig, cx); cx.notify(); return; }
+    if (!file.fresh) {
+      mark(file.sig, cx);
+      cx.notify();
+      return;
+    }
     // An untracked file is remembered by its blob hash, so its text changing counts as a new diff.
-    cx.spawn(async cx => {
+    cx.spawn(async (cx) => {
       const r = await exec("git", [...READ, "hash-object", "--", file.path], { cwd: root, on });
       if (r.code !== 0 || !this.current(context)) return;
       mark(`blob:${r.stdout.trim()}`, cx);
@@ -1588,24 +2313,40 @@ export default class Changes extends View {
 
   // Whether the filter box and file list sit in a column beside the diff, or over it in a panel too
   // narrow for both.
-  columned() { return this.width >= BESIDE_AT; }
-  listWidth() { return this.columned() ? listColumn(this.width) : this.width; }
-  diffWidth() { return this.columned() ? this.width - this.listWidth() : this.width; }
+  columned() {
+    return this.width >= BESIDE_AT;
+  }
+  listWidth() {
+    return this.columned() ? listColumn(this.width) : this.width;
+  }
+  diffWidth() {
+    return this.columned() ? this.width - this.listWidth() : this.width;
+  }
 
-  wrapping() { return readWrap(shared(WRAP_KEY)); }
+  wrapping() {
+    return readWrap(shared(WRAP_KEY));
+  }
 
   // Whether each view takes the whole width: Reader is a page to read unless you say so, and List's
   // diff fills the panel unless you say so.
-  wide(view = this.view()) { return isWide(`changes.${view}`, view === "list"); }
+  wide(view = this.view()) {
+    return isWide(`changes.${view}`, view === "list");
+  }
   // Whether the two differ here. In List that's also where only the full width goes side by side. Lines that
   // don't wrap would run past a readable width, so there it changes nothing.
-  canWiden(view = this.view()) { return view === "reader" ? widens(this.reader.room()) : this.wrapping() && (this.diffWidth() >= SIDES_AT || widens(this.diffWidth(), codeCap(settings().font_size))); }
+  canWiden(view = this.view()) {
+    return view === "reader"
+      ? widens(this.reader.room())
+      : this.wrapping() && (this.diffWidth() >= SIDES_AT || widens(this.diffWidth(), codeCap(settings().font_size)));
+  }
   // Side by side is most of what List's full width gives, so picking its width also lets go of one picked by hand.
   pickWide(wide) {
     if (this.view() === "list") this.splitOverride = null;
     setWide(`changes.${this.view()}`, wide);
   }
-  autoSplit() { return this.diffWidth() >= SIDES_AT && (this.wide("list") || !this.wrapping()); }
+  autoSplit() {
+    return this.diffWidth() >= SIDES_AT && (this.wide("list") || !this.wrapping());
+  }
 
   // How many columns of code fit beside the numbers while wrapping, each half's side by side, with
   // WRAP_MARGIN clear at the right under the scrollbar; 0, so nothing wraps, while off or before
@@ -1615,7 +2356,9 @@ export default class Changes extends View {
     // At the readable width only the words stop short: the rows and their colors still run to the panel's edge, so
     // the space past the words reads as room left over rather than as a diff cut off.
     const room = this.split ? (this.diffWidth() - 1) / 2 : this.diffWidth();
-    const code = (this.wide("list") ? room : Math.min(room, codeCap(settings().font_size))) - this.codeInset(this.split ? 1 : this.numberColumns.length, size);
+    const code =
+      (this.wide("list") ? room : Math.min(room, codeCap(settings().font_size))) -
+      this.codeInset(this.split ? 1 : this.numberColumns.length, size);
     return Math.max(8, Math.floor((code - WRAP_MARGIN) / charWidth(size)));
   }
 
@@ -1623,16 +2366,19 @@ export default class Changes extends View {
   // cell as many as its taller half). Kept until the rows, the view or the width change, since a
   // long diff takes a while to measure.
   wrapped(size) {
-    const columns = this.wrapColumns(size), kept = this.wraps;
+    const columns = this.wrapColumns(size),
+      kept = this.wraps;
     if (kept && kept.rows === this.rows && kept.split === this.split && kept.columns === columns) return kept;
-    const breaks = new Map(), lines = new Map();
-    if (columns) this.rows.forEach((row, i) => {
-      if (row.number === undefined || row.columns <= columns) return;
-      const at = wrapBreaks(row.text, columns);
-      if (at.length) breaks.set(i, at);
-    });
+    const breaks = new Map(),
+      lines = new Map();
+    if (columns)
+      this.rows.forEach((row, i) => {
+        if (row.number === undefined || row.columns <= columns) return;
+        const at = wrapBreaks(row.text, columns);
+        if (at.length) breaks.set(i, at);
+      });
     for (const [i, at] of breaks) {
-      const k = this.split ? this.cellAt[i] ?? i : i;
+      const k = this.split ? (this.cellAt[i] ?? i) : i;
       lines.set(k, Math.max(lines.get(k) ?? 1, at.length + 1));
     }
     this.wraps = { rows: this.rows, split: this.split, columns, breaks, lines };
@@ -1646,44 +2392,76 @@ export default class Changes extends View {
   }
 
   // One setting for this panel, Files and every copy of each: setShared redraws them all.
-  toggleWrap() { setShared(WRAP_KEY, !this.wrapping()); }
+  toggleWrap() {
+    setShared(WRAP_KEY, !this.wrapping());
+  }
 
   // The tab on screen when it holds only copies of this panel, so closing it ends no terminal.
   reviewTab() {
-    const tab = spaces().find(s => s.active)?.tabs.find(t => t.active);
-    const inTab = tab ? panes().filter(p => p.tab === tab.id) : [];
-    return inTab.length && inTab.every(p => p.mod === "tc-changes") ? tab : null;
+    const tab = spaces()
+      .find((s) => s.active)
+      ?.tabs.find((t) => t.active);
+    const inTab = tab ? panes().filter((p) => p.tab === tab.id) : [];
+    return inTab.length && inTab.every((p) => p.mod === "tc-changes") ? tab : null;
   }
 
   // A Changes tab's pane says which checkout it shows.
-  nameTabPane() { if (!props()?.bare && this.root) nameTabPane("tc-changes", basename(this.root)); }
+  nameTabPane() {
+    if (!props()?.bare && this.root) nameTabPane("tc-changes", basename(this.root));
+  }
 
   // Opens the panel as a tab, or closes the Changes tab on screen.
   toggleTab() {
     if (!firstCopy(tabToggle)) return;
     const tab = this.reviewTab();
-    if (tab && changesSending()) { notify({ title: "Changes is still sending", body: "Close it once that's done.", level: "info" }); return; }
-    if (tab) { closeTab(tab.id); return; }
+    if (tab && changesSending()) {
+      notify({ title: "Changes is still sending", body: "Close it once that's done.", level: "info" });
+      return;
+    }
+    if (tab) {
+      closeTab(tab.id);
+      return;
+    }
     // Following focus, the new tab's own pane takes focus, so it starts from what's on screen now.
-    const view = this.view(), place = view === "reader" ? this.reader.place() : null, open = view === "reader" ? place?.path ?? null : this.open;
-    setShared(HANDOFF, { pinned: this.pinned, location: this.location(), view, open, line: place?.line ?? null, revealed: Boolean(open && this.revealed.has(open)), at: Date.now() });
+    const view = this.view(),
+      place = view === "reader" ? this.reader.place() : null,
+      open = view === "reader" ? (place?.path ?? null) : this.open;
+    setShared(HANDOFF, {
+      pinned: this.pinned,
+      location: this.location(),
+      view,
+      open,
+      line: place?.line ?? null,
+      revealed: Boolean(open && this.revealed.has(open)),
+      at: Date.now(),
+    });
     run("tab.new", { name: "Changes", mod: "tc-changes" });
   }
 
   // Shows the open file in the Files panel, on the same session, at the first line on
   // screen that the working tree has (a removed line's number is the old file's).
   openInFiles() {
-    const file = this.files.find(f => f.path === this.open);
+    const file = this.files.find((f) => f.path === this.open);
     if (!file || (file.status === "D" && !file.onDisk) || !this.root) return;
     const [first] = this.visibleRows();
-    const line = this.rows.slice(first).find(row => row.kind === "+" || row.kind === " ")?.number ?? null;
+    const line = this.rows.slice(first).find((row) => row.kind === "+" || row.kind === " ")?.number ?? null;
     this.showInFiles(this.root, file.path, line, this.revealed.has(file.path));
   }
 
   showInFiles(root, path, line = null, revealed = false) {
     // With its agent, which Files' header names while a Changes tab has the focus.
     const { cwd, on, target } = this.location();
-    setShared(FILES_HANDOFF, { pinned: this.pinned, location: { cwd, on, target }, root, path, line, from: "changes", tab: this.tabReturn(), revealed, at: Date.now() });
+    setShared(FILES_HANDOFF, {
+      pinned: this.pinned,
+      location: { cwd, on, target },
+      root,
+      path,
+      line,
+      from: "changes",
+      tab: this.tabReturn(),
+      revealed,
+      at: Date.now(),
+    });
     run("layout.select", { stack: "panel-body", child: "files" });
     run("layout.show", { id: "panel" });
   }
@@ -1693,11 +2471,14 @@ export default class Changes extends View {
   tabReturn() {
     if (props()?.bare === true) return null;
     const tab = this.reviewTab();
-    const pane = tab && panes().find(p => p.tab === tab.id && p.mod === "tc-changes");
+    const pane = tab && panes().find((p) => p.tab === tab.id && p.mod === "tc-changes");
     if (!pane) return null;
-    const node = (n, id) => n?.id === id ? n : (n?.children ?? []).map(c => node(c, id)).find(Boolean) ?? null;
+    const node = (n, id) => (n?.id === id ? n : ((n?.children ?? []).map((c) => node(c, id)).find(Boolean) ?? null));
     const root = layout();
-    return { pane: pane.pane, panel: { hidden: Boolean(node(root, "panel")?.hidden), active: node(root, "panel-body")?.active ?? "changes" } };
+    return {
+      pane: pane.pane,
+      panel: { hidden: Boolean(node(root, "panel")?.hidden), active: node(root, "panel-body")?.active ?? "changes" },
+    };
   }
 
   // tc-files' "Back to changes": show its session and file again. Only the copy in the side
@@ -1712,14 +2493,14 @@ export default class Changes extends View {
     if (back.revealed) this.revealed.add(back.path);
     // Already showing that folder with the file listed: open it now, else once refresh lists it.
     if (this.view() === "reader") this.reader.goTo(back.path);
-    else if (this.context?.key === this.key() && this.files.some(f => f.path === back.path)) this.pick(back.path, cx);
+    else if (this.context?.key === this.key() && this.files.some((f) => f.path === back.path)) this.pick(back.path, cx);
     else this.wantOpen = { path: back.path, revealed: back.revealed };
   }
 
   // What the Plan button looks for: the shown session's tc.plan label, else a plan naming its checkout.
   planWant() {
     const { cwd, on, target } = this.location();
-    const label = target ? terminals().find(t => t.address === target)?.labels?.[PLAN_LABEL] ?? null : null;
+    const label = target ? (terminals().find((t) => t.address === target)?.labels?.[PLAN_LABEL] ?? null) : null;
     if (label) return { key: JSON.stringify([on, target, label]), on, target, label, root: null };
     // A guess needs the checkout, which the changes refresh finds: until it has, keep looking.
     const caughtUp = this.context?.key === this.key() && !(this.loading && !this.root);
@@ -1729,46 +2510,83 @@ export default class Changes extends View {
 
   // Reads the plan again when what it looks for changed, or always when forced (its folder changed).
   loadPlan(cx, force = false) {
-    const want = this.planWant(), last = this.plan;
+    const want = this.planWant(),
+      last = this.plan;
     if (!force && last?.key === want.key) return;
-    if (last?.loading && last.key === want.key) { last.again = true; return; }
+    if (last?.loading && last.key === want.key) {
+      last.again = true;
+      return;
+    }
     // A reload of the same plan keeps its button as it was until the new count arrives.
     const same = last?.key === want.key ? last : null;
-    const state = { key: want.key, on: want.on, loading: true, path: same?.path ?? null, guessed: same?.guessed ?? false, progress: same?.progress ?? null, error: null };
+    const state = {
+      key: want.key,
+      on: want.on,
+      loading: true,
+      path: same?.path ?? null,
+      guessed: same?.guessed ?? false,
+      progress: same?.progress ?? null,
+      error: null,
+    };
     this.plan = state;
     if (want.on) this.stopPlanWatch();
     if (want.waiting) return;
-    cx.spawn(async cx => {
+    cx.spawn(async (cx) => {
       try {
         if (debugDelay()) await cx.sleep(debugDelay());
         // With nowhere to look this would end inside the draw that started it, where no redraw can be asked for.
         if (!want.root && !want.label && !checking()) await cx.sleep(0);
-        let path = labelPath(want.label, home(), Boolean(want.on)), text = null, guessed = false, named = Boolean(path);
+        let path = labelPath(want.label, home(), Boolean(want.on)),
+          text = null,
+          guessed = false,
+          named = Boolean(path);
         if (path) text = await readTextFile(path, { on: want.on }).catch(() => null);
         else if (want.root) {
-          const head = await exec("git", [...READ, "rev-parse", "--abbrev-ref", "HEAD"], { cwd: want.root, on: want.on }).catch(() => null);
-          const checkout = { root: want.root, home: want.on ? null : home(), branch: head?.code === 0 ? head.stdout.trim() : null };
-          const own = checkout.branch && `~/docs/${checkout.branch.split("/").at(-1)}/plan.md`, mine = own ? await taskPlan(own, want.on) : null;
+          const head = await exec("git", [...READ, "rev-parse", "--abbrev-ref", "HEAD"], {
+            cwd: want.root,
+            on: want.on,
+          }).catch(() => null);
+          const checkout = {
+            root: want.root,
+            home: want.on ? null : home(),
+            branch: head?.code === 0 ? head.stdout.trim() : null,
+          };
+          const own = checkout.branch && `~/docs/${checkout.branch.split("/").at(-1)}/plan.md`,
+            mine = own ? await taskPlan(own, want.on) : null;
           if (this.plan !== state) return;
           state.awaits = own && !mine ? own : null;
-          if (mine) { ({ path, text } = mine); guessed = named = true; }
+          if (mine) {
+            ({ path, text } = mine);
+            guessed = named = true;
+          }
           // The plans that don't name this checkout are kept, so a saved plan costs one read rather
           // than all of them. What's kept holds while the plans folder is watched, or on another
           // machine, which can't be, while the plan's checksum is the same.
           const key = JSON.stringify([want.on, checkout]);
           if (this.planNames?.key !== key) this.planNames = { key, on: want.on, others: new Map() };
           const { others } = this.planNames;
-          if (!mine) for (const { path: file, sum = "" } of (await planFiles(want.on).catch(() => [])).slice(0, GUESS_FILES)) {
-            if (others.get(file) === sum && (sum || !want.on)) continue;
-            const body = await readTextFile(file, { on: want.on }).catch(() => null);
-            if (this.plan !== state) return;
-            if (body === null) continue;
-            if (namesCheckout(body, checkout)) { path = file; text = body; guessed = true; break; }
-            others.set(file, sum);
-          }
+          if (!mine)
+            for (const { path: file, sum = "" } of (await planFiles(want.on).catch(() => [])).slice(0, GUESS_FILES)) {
+              if (others.get(file) === sum && (sum || !want.on)) continue;
+              const body = await readTextFile(file, { on: want.on }).catch(() => null);
+              if (this.plan !== state) return;
+              if (body === null) continue;
+              if (namesCheckout(body, checkout)) {
+                path = file;
+                text = body;
+                guessed = true;
+                break;
+              }
+              others.set(file, sum);
+            }
         }
         if (this.plan !== state) return;
-        Object.assign(state, { path, guessed, progress: text === null ? null : planProgress(text), error: path && text === null ? `Couldn't read ${path}` : null });
+        Object.assign(state, {
+          path,
+          guessed,
+          progress: text === null ? null : planProgress(text),
+          error: path && text === null ? `Couldn't read ${path}` : null,
+        });
         // Only this computer's folders can be watched; another machine's plan is polled. A labelled
         // plan's folder can be busy, so its watch reacts to the plan file alone; a guess watches the
         // whole plans folder.
@@ -1777,7 +2595,8 @@ export default class Changes extends View {
         if (this.plan === state) state.error = String(e?.message ?? e);
       } finally {
         if (this.plan === state) {
-          state.loading = false; state.loadedAt = Date.now();
+          state.loading = false;
+          state.loadedAt = Date.now();
           if (state.again) this.loadPlan(cx, true);
         }
         cx.notify();
@@ -1793,13 +2612,14 @@ export default class Changes extends View {
     const watch = { id };
     this.planWatch = watch;
     const same = (a, b) => a.replace(/\\/g, "/").toLowerCase() === b.replace(/\\/g, "/").toLowerCase();
-    cx.spawn(async cx => {
+    cx.spawn(async (cx) => {
       try {
         while (this.planWatch === watch) {
           watch.pending = watchFolder(dir);
           const paths = await watch.pending;
-          const relevant = file ? paths.some(p => same(p, file) || same(p, dir)) : paths.length > 0;
-          for (const plan of [...(this.planNames?.others.keys() ?? [])]) if (paths.some(p => same(p, plan) || same(p, dir))) this.planNames.others.delete(plan);
+          const relevant = file ? paths.some((p) => same(p, file) || same(p, dir)) : paths.length > 0;
+          for (const plan of [...(this.planNames?.others.keys() ?? [])])
+            if (paths.some((p) => same(p, plan) || same(p, dir))) this.planNames.others.delete(plan);
           if (relevant && this.planWatch === watch) this.loadPlan(cx, true);
         }
       } catch {
@@ -1820,18 +2640,25 @@ export default class Changes extends View {
   pollPlan(cx) {
     const plan = this.plan;
     if (!plan || plan.loading || window()?.active === false) return;
-    const now = Date.now(), loaded = now - (plan.loadedAt ?? 0);
-    if ((plan.on || !this.planWatch) && loaded >= 60000) { this.loadPlan(cx, true); return; }
+    const now = Date.now(),
+      loaded = now - (plan.loadedAt ?? 0);
+    if ((plan.on || !this.planWatch) && loaded >= 60000) {
+      this.loadPlan(cx, true);
+      return;
+    }
     if (plan.on || !plan.awaits || Math.min(loaded, now - (plan.lookedAt ?? 0)) < 10000) return;
     plan.lookedAt = now;
-    cx.spawn(async (cx) => { if (await taskPlan(plan.awaits) && this.plan === plan) this.loadPlan(cx, true); });
+    cx.spawn(async (cx) => {
+      if ((await taskPlan(plan.awaits)) && this.plan === plan) this.loadPlan(cx, true);
+    });
   }
 
   // In Docs, or as a page in Files when Docs doesn't list it.
   openPlan() {
     const { path, on, error } = this.plan ?? {};
     if (!path || error) return;
-    const file = slash(path), at = file.lastIndexOf("/");
+    const file = slash(path),
+      at = file.lastIndexOf("/");
     if (!on && inDocs(file)) openDoc(file);
     else this.showInFiles(file.slice(0, at), file.slice(at + 1));
   }
@@ -1853,7 +2680,8 @@ export default class Changes extends View {
   }
 
   refreshIfDue(cx) {
-    const active = window()?.active !== false, context = this.context;
+    const active = window()?.active !== false,
+      context = this.context;
     const refocused = active && this.windowActive === false;
     this.windowActive = active;
     if (!context) return;
@@ -1868,7 +2696,7 @@ export default class Changes extends View {
     context.watch?.pending?.cancel();
     const watch = { root };
     context.watch = watch;
-    cx.spawn(async cx => {
+    cx.spawn(async (cx) => {
       try {
         while (this.context === context && context.watch === watch) {
           watch.pending = watchFolder(root);
@@ -1889,7 +2717,8 @@ export default class Changes extends View {
   // refresh counts their lines again. The watch's paths are absolute, with either slash; a
   // batch naming the root itself means anything may have changed, so every count goes.
   noteChanged(context, root, paths) {
-    const base = root.replace(/\\/g, "/").replace(/\/$/, "").toLowerCase(), prefix = base + "/";
+    const base = root.replace(/\\/g, "/").replace(/\/$/, "").toLowerCase(),
+      prefix = base + "/";
     context.touched ??= new Set();
     for (const raw of paths) {
       const path = raw.replace(/\\/g, "/").replace(/\/$/, "");
@@ -1901,14 +2730,14 @@ export default class Changes extends View {
   // The untracked counts already read this visit, put on `files` now; returns the files still
   // to read, at most UNTRACKED_COUNTED. A count from opening a file past that cap is kept too.
   applyUntracked(files, context) {
-    const counts = context.untracked ??= new Map();
+    const counts = (context.untracked ??= new Map());
     if (context.touchedAll) counts.clear();
     for (const path of context.touched ?? []) counts.delete(path);
     context.touched = new Set();
     context.touchedAll = false;
-    const fresh = files.filter(f => f.fresh);
+    const fresh = files.filter((f) => f.fresh);
     for (const f of fresh) if (counts.has(f.path)) f.add = counts.get(f.path);
-    return fresh.filter(f => !counts.has(f.path)).slice(0, UNTRACKED_COUNTED);
+    return fresh.filter((f) => !counts.has(f.path)).slice(0, UNTRACKED_COUNTED);
   }
 
   // Each untracked file's line count, so the header's totals match the sidebar's before the
@@ -1917,15 +2746,17 @@ export default class Changes extends View {
   // too big to read or binary counts 0, as the sidebar leaves one over 1 MB out.
   // Returns how many files it read.
   async countUntracked(files, context, root) {
-    const counts = context.untracked ??= new Map();
+    const counts = (context.untracked ??= new Map());
     const unread = this.applyUntracked(files, context);
     // A few at a time: each is a read off the UI thread, and a new checkout can have hundreds.
     for (let i = 0; i < unread.length; i += 8) {
-      await Promise.all(unread.slice(i, i + 8).map(async f => {
-        const text = await readTextFile(under(root, f.path), { on: context.on }).catch(() => null);
-        counts.set(f.path, text === null || text.includes("\0") ? 0 : countLines(text));
-        f.add = counts.get(f.path);
-      }));
+      await Promise.all(
+        unread.slice(i, i + 8).map(async (f) => {
+          const text = await readTextFile(under(root, f.path), { on: context.on }).catch(() => null);
+          counts.set(f.path, text === null || text.includes("\0") ? 0 : countLines(text));
+          f.add = counts.get(f.path);
+        }),
+      );
     }
     return unread.length;
   }
@@ -1933,10 +2764,11 @@ export default class Changes extends View {
   // A refresh lists its files first and counts their untracked lines after, so a checkout with
   // hundreds of new files (or reads that go to another machine) doesn't hold the list back.
   showUntracked(files, context, root, cx) {
-    cx.spawn(async cx => {
+    cx.spawn(async (cx) => {
       const read = await this.countUntracked(files, context, root);
       if (!read || !this.current(context) || this.files !== files) return;
-      this.reader.holdPlace(); this.reader.compose(); // Its list goes by these counts.
+      this.reader.holdPlace();
+      this.reader.compose(); // Its list goes by these counts.
       cx.notify();
     });
   }
@@ -1947,15 +2779,39 @@ export default class Changes extends View {
   }
 
   refresh(cx, force = false) {
-    const { cwd, on } = this.location(), next = this.key();
+    const { cwd, on } = this.location(),
+      next = this.key();
     const visiting = next !== this.context?.key;
     if (visiting) {
       this.context?.watch?.pending?.cancel();
       this.keepTyped();
-      this.context = { key: next, on, dirtyAt: 0 }; this.root = null; this.files = []; this.open = null; this.base = null; this.hidden = null; this.truncated = false;
-      this.setLines([]); this.error = null; this.note = null; this.limited = false; this.sent = null; this.sendError = null;
-      this.sel = null; this.editing = null; this.stash = null; this.draft = ""; this.comment.set_value(""); this.filter = ""; this.filterInput.set_value(""); this.revealed = new Set(); this.gaps = closedGaps(); this.jump = null;
-      this.loading = false; this.reader.clear(); this.wantLine = null; this.loose = 0;
+      this.context = { key: next, on, dirtyAt: 0 };
+      this.root = null;
+      this.files = [];
+      this.open = null;
+      this.base = null;
+      this.hidden = null;
+      this.truncated = false;
+      this.setLines([]);
+      this.error = null;
+      this.note = null;
+      this.limited = false;
+      this.sent = null;
+      this.sendError = null;
+      this.sel = null;
+      this.editing = null;
+      this.stash = null;
+      this.draft = "";
+      this.comment.set_value("");
+      this.filter = "";
+      this.filterInput.set_value("");
+      this.revealed = new Set();
+      this.gaps = closedGaps();
+      this.jump = null;
+      this.loading = false;
+      this.reader.clear();
+      this.wantLine = null;
+      this.loose = 0;
     }
     // A load left behind in another folder (a slow git, a read that never ends) must not hold this one.
     const context = this.context;
@@ -1986,11 +2842,20 @@ export default class Changes extends View {
     cx.spawn(async (cx) => {
       try {
         if (debugDelay()) await cx.sleep(debugDelay());
-        const top = keptTop ?? await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on });
+        const top = keptTop ?? (await exec("git", ["rev-parse", "--show-toplevel"], { cwd, on }));
         if (!this.current(context)) return;
-        if (top.code !== 0) { this.root = null; this.base = null; this.files = []; this.setLines([]); this.open = null; this.error = NO_REPO; return; }
+        if (top.code !== 0) {
+          this.root = null;
+          this.base = null;
+          this.files = [];
+          this.setLines([]);
+          this.open = null;
+          this.error = NO_REPO;
+          return;
+        }
         context.top = top;
-        const root = top.stdout.trim(), git = (args) => exec("git", [...READ, ...args], { cwd: root, on });
+        const root = top.stdout.trim(),
+          git = (args) => exec("git", [...READ, ...args], { cwd: root, on });
         this.watch(root, context, cx);
         const scan = await repoStatus(root, on, request, cx, () => this.context === context);
         if (!scan || !this.current(context)) return;
@@ -2004,9 +2869,10 @@ export default class Changes extends View {
         if (status.code !== 0) throw new Error(status.stderr);
         if (request.urgent && request.after > started) context.catchUp = true;
         const entries = status.stdout.split("\0").filter(Boolean);
-        const head = await git(["rev-parse", "HEAD", "--abbrev-ref", "HEAD"]), hasHead = head.code === 0;
+        const head = await git(["rev-parse", "HEAD", "--abbrev-ref", "HEAD"]),
+          hasHead = head.code === 0;
         const [commit, branch] = head.stdout.trim().split(/\r?\n/);
-        const base = hasHead ? await compareBase(git, options.compare, commit, context.branchBase ??= {}) : null;
+        const base = hasHead ? await compareBase(git, options.compare, commit, (context.branchBase ??= {})) : null;
         const flags = diffFlags(options);
         // Tracked changes: from the base to the working tree, or with no commit yet, what's staged and not.
         const tracked = [];
@@ -2015,46 +2881,79 @@ export default class Changes extends View {
           if (names.code !== 0) throw new Error(names.stderr);
           tracked.push(...parseNameStatus(names.stdout));
         } else {
-          for (const entry of entries) if (!entry.startsWith("??")) tracked.push({ letter: entry.slice(0, 2).includes("D") ? "D" : "A", path: entry.slice(3) });
+          for (const entry of entries)
+            if (!entry.startsWith("??"))
+              tracked.push({ letter: entry.slice(0, 2).includes("D") ? "D" : "A", path: entry.slice(3) });
         }
         const stats = {};
-        const results = !tracked.length ? [] : base ? [await git(["diff", base.sha, "--numstat", "-z", ...flags])] : [await git(["diff", "--cached", "--numstat", "-z", "--no-renames", ...flags]), await git(["diff", "--numstat", "-z", "--no-renames", ...flags])];
+        const results = !tracked.length
+          ? []
+          : base
+            ? [await git(["diff", base.sha, "--numstat", "-z", ...flags])]
+            : [
+                await git(["diff", "--cached", "--numstat", "-z", "--no-renames", ...flags]),
+                await git(["diff", "--numstat", "-z", "--no-renames", ...flags]),
+              ];
         for (const result of results) {
           if (result.code !== 0) throw new Error(result.stderr);
           parseNumstat(result.stdout, stats);
         }
         // Git before 2.52 keeps files whose only changes are the hidden whitespace in the names, though not in the counts.
-        const spaceOnly = ({ path, status, fresh }) => options.hideWhitespace && base && status === "M" && !fresh && !stats[path];
+        const spaceOnly = ({ path, status, fresh }) =>
+          options.hideWhitespace && base && status === "M" && !fresh && !stats[path];
         const all = changedFiles(tracked, entries).filter((file) => !spaceOnly(file));
-        const files = all.slice(0, LIMITS.maxFiles).map(f => ({ ...f, ...(stats[f.path] ?? { add: 0, del: 0 }) }));
+        const files = all.slice(0, LIMITS.maxFiles).map((f) => ({ ...f, ...(stats[f.path] ?? { add: 0, del: 0 }) }));
         this.applyUntracked(files, context);
         // Untracked files are hashed only when they carry a viewed mark to check.
-        const stored = this.viewedStore(root, on), hashes = {};
-        const marked = files.filter(f => f.fresh && stored[f.path] !== undefined).map(f => f.path);
+        const stored = this.viewedStore(root, on),
+          hashes = {};
+        const marked = files.filter((f) => f.fresh && stored[f.path] !== undefined).map((f) => f.path);
         for (let i = 0; i < marked.length; i += 100) {
-          const chunk = marked.slice(i, i + 100), r = await git(["hash-object", "--", ...chunk]);
-          if (r.code === 0) r.stdout.trim().split("\n").forEach((sha, k) => { hashes[chunk[k]] = sha; });
+          const chunk = marked.slice(i, i + 100),
+            r = await git(["hash-object", "--", ...chunk]);
+          if (r.code === 0)
+            r.stdout
+              .trim()
+              .split("\n")
+              .forEach((sha, k) => {
+                hashes[chunk[k]] = sha;
+              });
         }
         // -w leaves out files whose only changes are whitespace, so their marks are pruned against
         // the list git gives without it, and kept for when whitespace shows again.
-        const unhidden = options.hideWhitespace && base && all.length <= LIMITS.maxFiles ? await git(["diff", base.sha, "--name-only", "-z"]) : null;
+        const unhidden =
+          options.hideWhitespace && base && all.length <= LIMITS.maxFiles
+            ? await git(["diff", base.sha, "--name-only", "-z"])
+            : null;
         if (!this.current(context)) return;
         if (this.options !== options) return;
         // Read again: a Viewed click during the hashing above wrote a newer copy.
-        const latest = this.viewedStore(root, on), kept = applyViewed(files, latest, hashes);
-        if (unhidden?.code === 0) for (const path of unhidden.stdout.split("\0").filter(Boolean)) if (latest[path] !== undefined) kept[path] ??= latest[path];
+        const latest = this.viewedStore(root, on),
+          kept = applyViewed(files, latest, hashes);
+        if (unhidden?.code === 0)
+          for (const path of unhidden.stdout.split("\0").filter(Boolean))
+            if (latest[path] !== undefined) kept[path] ??= latest[path];
         // Marks for unlisted files are dropped only from a full list: one past the cap isn't gone,
         // and with whitespace hidden, only once the list without -w has answered.
-        if (all.length <= LIMITS.maxFiles && (!options.hideWhitespace || unhidden?.code === 0)) this.setViewedStore(kept, root, on);
+        if (all.length <= LIMITS.maxFiles && (!options.hideWhitespace || unhidden?.code === 0))
+          this.setViewedStore(kept, root, on);
         // Whether whitespace is all that changed, which an empty list has to say.
         this.onlySpace = !files.length && unhidden?.code === 0 && Boolean(unhidden.stdout);
-        this.root = root; this.on = on; this.branch = branch; this.hasHead = hasHead; this.base = base; this.files = files; this.loose = entries.length; this.limited = all.length > LIMITS.maxFiles; this.error = null;
+        this.root = root;
+        this.on = on;
+        this.branch = branch;
+        this.hasHead = hasHead;
+        this.base = base;
+        this.files = files;
+        this.loose = entries.length;
+        this.limited = all.length > LIMITS.maxFiles;
+        this.error = null;
         this.restoreTyped();
         this.showUntracked(files, context, root, cx);
         const openBefore = this.open;
         // The file the sidebar showed when it opened this tab.
         if (this.wantOpen) {
-          if (files.some(f => f.path === this.wantOpen.path)) {
+          if (files.some((f) => f.path === this.wantOpen.path)) {
             this.open = this.wantOpen.path;
             if (this.wantOpen.revealed) this.revealed.add(this.open);
             if (this.wantOpen.gaps) this.gaps = this.wantOpen.gaps;
@@ -2069,17 +2968,20 @@ export default class Changes extends View {
         if (this.open !== openBefore) this.revealOpen();
         this.shownView = this.view();
         this.stale = this.shownView === "reader";
-        if (this.stale) { await this.reader.load(context, cx); }
-        else if (this.open) {
-          try { await this.load(this.open, context); }
-          catch { if (this.current(context)) this.setLines(["Couldn't show these changes. They may be too large."]); }
+        if (this.stale) {
+          await this.reader.load(context, cx);
+        } else if (this.open) {
+          try {
+            await this.load(this.open, context);
+          } catch {
+            if (this.current(context)) this.setLines(["Couldn't show these changes. They may be too large."]);
+          }
         }
       } catch (e) {
         context.top = null;
         if (keptTop && this.current(context)) lookAgain = true;
         else if (this.current(context)) this.error = String(e);
-      }
-      finally {
+      } finally {
         if (this.context === context) this.loading = false;
         if (lookAgain) this.refresh(cx, true);
         // An option changed at any point in this load (setOption's own refresh found it busy): run again under the new one.
@@ -2093,9 +2995,14 @@ export default class Changes extends View {
   // it stays open under its new name, with the gaps you opened, which count lines in the same
   // old file. Otherwise nothing is open.
   followOpenFile(files) {
-    if (!this.open || files.some(f => f.path === this.open)) return;
-    const renamed = files.find(f => f.oldPath === this.open);
-    if (!renamed) { this.open = null; this.hidden = null; this.setLines([]); return; }
+    if (!this.open || files.some((f) => f.path === this.open)) return;
+    const renamed = files.find((f) => f.oldPath === this.open);
+    if (!renamed) {
+      this.open = null;
+      this.hidden = null;
+      this.setLines([]);
+      return;
+    }
     if (this.gaps.path === this.open) this.gaps.path = renamed.path;
     if (this.revealed.has(this.open)) this.revealed.add(renamed.path);
     this.open = renamed.path;
@@ -2104,22 +3011,32 @@ export default class Changes extends View {
   // The listed file a comment is on: its own path, or once that's gone from the list, the file
   // it was renamed to. The comment itself, and what Send says, keep the path you commented on.
   commentFile(c) {
-    if (this.files.some(f => f.path === c.path)) return c.path;
-    return this.files.find(f => f.oldPath === c.path)?.path ?? c.path;
+    if (this.files.some((f) => f.path === c.path)) return c.path;
+    return this.files.find((f) => f.oldPath === c.path)?.path ?? c.path;
   }
 
   async load(path, context) {
-    const file = this.files.find((f) => f.path === path), root = this.root, on = this.on, options = this.options;
+    const file = this.files.find((f) => f.path === path),
+      root = this.root,
+      on = this.on,
+      options = this.options;
     if (!file) return;
     if (this.open === path) this.note = null; // What went wrong last time.
     const shown = this.revealed.has(path);
     // Known-heavy diffs wait for "Show changes" before any git work.
     const reason = shown ? null : hiddenReason(file);
     if (reason) {
-      if (this.current(context) && this.open === path) { this.hidden = reason; this.truncated = false; this.setLines([]); }
+      if (this.current(context) && this.open === path) {
+        this.hidden = reason;
+        this.truncated = false;
+        this.setLines([]);
+      }
       return;
     }
-    let lines, fileLines = null, textLines = null, answer = null;
+    let lines,
+      fileLines = null,
+      textLines = null,
+      answer = null;
     if (file.fresh || (!this.hasHead && file.status === "A")) {
       const text = await readTextFile(under(root, path), { on }).catch(() => null);
       if (text === null) lines = ["Couldn't show this file. It may be binary or too large."];
@@ -2129,27 +3046,61 @@ export default class Changes extends View {
         context.untracked?.set(path, file.add);
         // An untracked file's size is only known once read.
         if (!shown && hiddenReason(file)) {
-          if (this.current(context) && this.open === path) { this.hidden = hiddenReason(file); this.setLines([]); }
+          if (this.current(context) && this.open === path) {
+            this.hidden = hiddenReason(file);
+            this.setLines([]);
+          }
           return;
         }
         answer = { path, options, output: text };
         if (this.showsAnswer(answer)) return;
         // Not fileLines, which would add an end gap: only the comment re-find reads these.
         textLines = splitLines(text);
-        lines = [`@@ -0,0 +1,${file.add} @@`, ...textLines.slice(0, LIMITS.maxRows).map(l => `+${l}`)];
+        lines = [`@@ -0,0 +1,${file.add} @@`, ...textLines.slice(0, LIMITS.maxRows).map((l) => `+${l}`)];
       }
     } else {
-      const r = await exec("git", [...READ, "-c", "core.quotePath=false", "--literal-pathspecs", "diff", ...(this.base ? [this.base.sha] : []), ...diffFlags(options, { file: true }), ...DIFF_FORMAT, "--", ...(file.oldPath ? [file.oldPath, path] : [path])], { cwd: root, on, timeout: 120000 });
+      const r = await exec(
+        "git",
+        [
+          ...READ,
+          "-c",
+          "core.quotePath=false",
+          "--literal-pathspecs",
+          "diff",
+          ...(this.base ? [this.base.sha] : []),
+          ...diffFlags(options, { file: true }),
+          ...DIFF_FORMAT,
+          "--",
+          ...(file.oldPath ? [file.oldPath, path] : [path]),
+        ],
+        { cwd: root, on, timeout: 120000 },
+      );
       if (r.code !== 0) throw new Error(r.stderr);
       answer = { path, oldPath: file.oldPath, base: this.base?.sha, options, output: r.stdout };
       if (this.showsAnswer(answer)) return;
       // Only this file's part: where a folder took a file's name, git answers with what's in the folder too.
-      const versions = new Map(), own = splitDiff(r.stdout, [file], versions).get(path) ?? [];
-      lines = own.length ? own : [file.binary ? "Binary file changed" : file.oldPath ? `Moved from ${file.oldPath} with no changes` : "No text changed"];
+      const versions = new Map(),
+        own = splitDiff(r.stdout, [file], versions).get(path) ?? [];
+      lines = own.length
+        ? own
+        : [
+            file.binary
+              ? "Binary file changed"
+              : file.oldPath
+                ? `Moved from ${file.oldPath} with no changes`
+                : "No text changed",
+          ];
       // The lines between hunks are unchanged, so the working tree file, which every compare
       // option diffs against, has them. A deleted file has no new side, a conflict's diff
       // isn't two-sided, a cut-off diff's end isn't the file's, the whole file has no gaps, and a link reads as another file.
-      if (own.length && !isLink(versions.get(path)) && file.status !== "D" && file.status !== "U" && !options.wholeFile && lines.length <= LIMITS.maxRows) {
+      if (
+        own.length &&
+        !isLink(versions.get(path)) &&
+        file.status !== "D" &&
+        file.status !== "U" &&
+        !options.wholeFile &&
+        lines.length <= LIMITS.maxRows
+      ) {
         const text = await readTextFile(under(root, path), { on }).catch(() => null);
         if (text !== null && !text.includes("\0")) fileLines = splitLines(text);
       }
@@ -2160,7 +3111,10 @@ export default class Changes extends View {
       const anchor = this.topLine();
       // The view this file's comments were last placed in, when its diff, or its diff before a rename, is on screen.
       const { diffLines, viewLines } = this;
-      const before = this.drawnFrom && (this.drawnFrom.path === path || this.drawnFrom.path === file.oldPath) ? { view: () => lineView(diffLines, viewLines), base: this.diffBase } : null;
+      const before =
+        this.drawnFrom && (this.drawnFrom.path === path || this.drawnFrom.path === file.oldPath)
+          ? { view: () => lineView(diffLines, viewLines), base: this.diffBase }
+          : null;
       // The old file this diff starts from, which old-side line numbers count in.
       this.diffBase = `${this.base?.sha ?? ""}:${file.oldPath ?? path}`;
       const held = before && [this.sel, this.stash?.sel].map((sel) => this.quotedLines(sel));
@@ -2179,9 +3133,14 @@ export default class Changes extends View {
   // The marks of the open file's comments whose number turns blue: only where the row still reads as the
   // line quoted, so a comment whose line was rewritten never marks another line in its place.
   commentedMarks(comments) {
-    const marked = new Set(), mine = comments.filter(c => this.commentFile(c) === this.open);
+    const marked = new Set(),
+      mine = comments.filter((c) => this.commentFile(c) === this.open);
     if (!mine.length) return marked;
-    if (this.rowsByMark?.rows !== this.rows) this.rowsByMark = { rows: this.rows, map: new Map(this.rows.filter(row => row.number !== undefined).map(row => [mark(row), row])) };
+    if (this.rowsByMark?.rows !== this.rows)
+      this.rowsByMark = {
+        rows: this.rows,
+        map: new Map(this.rows.filter((row) => row.number !== undefined).map((row) => [mark(row), row])),
+      };
     for (const c of mine) {
       c.marks.forEach((m, i) => {
         const row = this.rowsByMark.map.get(m);
@@ -2196,14 +3155,23 @@ export default class Changes extends View {
   // above. When every line was found, its label (sent with it) names where they are now; one
   // with a line the agent rewrote keeps the label you commented on. Stored only when it changed.
   followComments(path, before) {
-    const list = this.pending(), key = this.commentsKey(), gone = this.removed.filter(r => r.key === key);
-    if (![...list, ...gone.map(r => r.c)].some(c => this.commentFile(c) === path)) return;
-    const after = lineView(this.diffLines, this.viewLines), beforeView = before?.view();
+    const list = this.pending(),
+      key = this.commentsKey(),
+      gone = this.removed.filter((r) => r.key === key);
+    if (![...list, ...gone.map((r) => r.c)].some((c) => this.commentFile(c) === path)) return;
+    const after = lineView(this.diffLines, this.viewLines),
+      beforeView = before?.view();
     const follow = (c) => {
       if (this.commentFile(c) !== path) return c;
       // Followed from this panel's last view only when that's where its marks were placed.
       const placedHere = this.placedMarks.get(c.id) === c.marks.join(",");
-      const { marks, lines, found } = followMarks(c.marks, c.quote, after, placedHere ? beforeView : null, before?.base === this.diffBase);
+      const { marks, lines, found } = followMarks(
+        c.marks,
+        c.quote,
+        after,
+        placedHere ? beforeView : null,
+        before?.base === this.diffBase,
+      );
       this.placedMarks.set(c.id, marks.join(","));
       const label = found && lines.length ? lineLabel(lines, c.side) : c.lines;
       return label === c.lines && marks.every((m, i) => m === c.marks[i]) ? c : { ...c, marks, lines: label };
@@ -2214,7 +3182,14 @@ export default class Changes extends View {
     for (const r of gone) {
       r.c = follow(r.c);
       // With its lines rewritten there's no place in the diff for its Undo, so that moves to the list.
-      if (r.from === "card" && this.commentFile(r.c) === path && !r.c.marks.some((m, i) => readsAs(after.at(m)?.text, r.c.quote[i]))) { r.from = "list"; this.commentsOpen = true; }
+      if (
+        r.from === "card" &&
+        this.commentFile(r.c) === path &&
+        !r.c.marks.some((m, i) => readsAs(after.at(m)?.text, r.c.quote[i]))
+      ) {
+        r.from = "list";
+        this.commentsOpen = true;
+      }
     }
   }
 
@@ -2224,8 +3199,16 @@ export default class Changes extends View {
   // An untracked file's text is its answer, so that one is still read, then not recolored.
   showsAnswer(answer) {
     const drawn = this.drawnFrom;
-    return Boolean(drawn) && !this.hidden && this.open === answer.path && drawn.path === answer.path && drawn.oldPath === answer.oldPath
-      && drawn.base === answer.base && drawn.options === answer.options && drawn.output === answer.output;
+    return (
+      Boolean(drawn) &&
+      !this.hidden &&
+      this.open === answer.path &&
+      drawn.path === answer.path &&
+      drawn.oldPath === answer.oldPath &&
+      drawn.base === answer.base &&
+      drawn.options === answer.options &&
+      drawn.output === answer.output
+    );
   }
 
   // `fileLines` is the new side's text by line, which the gaps between hunks show; null means no gaps.
@@ -2236,7 +3219,9 @@ export default class Changes extends View {
     const changed = text !== this.linesText;
     // Whatever drew the diff before, load() names the answer this one came from after this call.
     this.drawnFrom = null;
-    this.diffLines = diffRows(lines); this.fileLines = fileLines; this.family = family;
+    this.diffLines = diffRows(lines);
+    this.fileLines = fileLines;
+    this.family = family;
     this.buildRows(changed);
     if (lines.length) this.newFile = false;
     this.linesText = text;
@@ -2244,7 +3229,11 @@ export default class Changes extends View {
 
   // The rows drawn: the diff's, plus the lines of each open gap between hunks.
   buildRows(changed) {
-    if (changed) { this.sel = null; this.changeAt = undefined; this.dropStashedSelection(); }
+    if (changed) {
+      this.sel = null;
+      this.changeAt = undefined;
+      this.dropStashedSelection();
+    }
     // Gaps you opened are kept as the old-side lines they cover, which an edit to the working
     // tree never moves, so a hunk added above can't take an open gap's place. Another compare
     // option or a commit in the Uncommitted view changes the old file itself: for that one
@@ -2252,9 +3241,15 @@ export default class Changes extends View {
     const kept = this.gaps.path === this.open ? this.gaps : closedGaps(this.open);
     const sameOld = kept.base === this.diffBase;
     this.rows = withGaps(this.diffLines, this.fileLines, sameOld ? { old: kept.old } : kept.keys);
-    const shown = this.rows.filter(row => row.gap?.open).map(row => row.gap);
+    const shown = this.rows.filter((row) => row.gap?.open).map((row) => row.gap);
     // A diff with no gaps, like one still loading, leaves what you opened as it was.
-    if (this.rows.some(row => row.gap)) this.gaps = { path: this.open, base: this.diffBase, old: sameOld ? kept.old : shown.map(g => g.old), keys: new Set(shown.map(g => g.key)) };
+    if (this.rows.some((row) => row.gap))
+      this.gaps = {
+        path: this.open,
+        base: this.diffBase,
+        old: sameOld ? kept.old : shown.map((g) => g.old),
+        keys: new Set(shown.map((g) => g.key)),
+      };
     ({ cells: this.cells, at: this.cellAt } = splitRows(this.rows));
     this.changes = changeStarts(this.rows);
     if (this.query) {
@@ -2267,15 +3262,20 @@ export default class Changes extends View {
     if (family && this.rows.length <= TOKEN_ROWS) {
       let inBlock = false;
       for (const row of this.rows) {
-        if (row.number === undefined) { inBlock = false; continue; }
+        if (row.number === undefined) {
+          inBlock = false;
+          continue;
+        }
         const result = tokenize(row.text, family, inBlock);
-        row.tokens = result.tokens; inBlock = result.inBlock;
+        row.tokens = result.tokens;
+        inBlock = result.inBlock;
       }
     }
     // A loop, not Math.max(...rows): an open gap can hold more rows than a call takes arguments.
     // Side by side shifts only code, not hunk headers or notes, so its sideways range counts
     // numbered lines alone.
-    this.longest = 0; this.longestCode = 0;
+    this.longest = 0;
+    this.longestCode = 0;
     for (const row of this.rows) {
       const columns = displayColumns(row.text);
       row.columns = columns;
@@ -2292,13 +3292,14 @@ export default class Changes extends View {
   topLine() {
     if (this.newFile || !this.rows.length) return null;
     // The offset belongs to the rows as drawn, before a width change since rewrapped them.
-    const spans = this.drawnSpans(), [first] = this.visibleRows(undefined, spans);
+    const spans = this.drawnSpans(),
+      [first] = this.visibleRows(undefined, spans);
     const index = this.rows.findIndex((row, i) => i >= first && row.number !== undefined);
     if (index < 0) return null;
     // A run of lines, since one blank line or "}" matches too many places. A hunk header
     // counts by kind alone, since its line numbers change when lines are added above.
     const run = this.rows.slice(index, index + 5).map(rowKey);
-    const listIndex = (row) => this.split ? this.cellAt[row] ?? row : row;
+    const listIndex = (row) => (this.split ? (this.cellAt[row] ?? row) : row);
     return { index, run, offset: this.diffScroll.offset().y, at: listIndex(index), y: spans.top(listIndex(index)) };
   }
 
@@ -2318,29 +3319,38 @@ export default class Changes extends View {
     }
     if (best < 0) return;
     // Worked in list rows, which are side-by-side cells in that view.
-    const shift = (this.split ? this.cellAt[best] ?? best : best) - anchor.at;
+    const shift = (this.split ? (this.cellAt[best] ?? best) : best) - anchor.at;
     // Placed against the new rows, with their comments under them, before the next draw does it.
-    const spans = this.layoutInline().spans, row = rowHeight(settings().font_size), height = this.diffScroll.viewport_size().height;
+    const spans = this.layoutInline().spans,
+      row = rowHeight(settings().font_size),
+      height = this.diffScroll.viewport_size().height;
     const want = Math.max(0, anchor.offset + spans.top(anchor.at + shift) - anchor.y);
     // A comment above that came or went moves the lines with no change in rows, so it's px that count.
     if (want === anchor.offset) return;
     // scroll_to_item only brings a row to the nearer edge. Moving down, pick the row whose
     // bottom edge alignment lands closest to the wanted offset; moving up, the new top row.
-    if (want > anchor.offset) this.diffScroll.scroll_to_item(Math.min(this.listCount() - 1, spans.at(want + height - row / 2).index));
+    if (want > anchor.offset)
+      this.diffScroll.scroll_to_item(Math.min(this.listCount() - 1, spans.at(want + height - row / 2).index));
     else this.diffScroll.scroll_to_item(spans.at(want).index);
   }
 
   // The list is only five rows while a file is open, so it scrolls to keep that file in view.
   revealOpen() {
-    const at = this.shownFiles().findIndex(f => f.path === this.open);
+    const at = this.shownFiles().findIndex((f) => f.path === this.open);
     if (at >= 0) this.fileScroll.scroll_to_item(at);
   }
 
   pick(path, cx) {
     // The list at the foot covers every file, so only a card's Undo goes with its file.
-    if (path !== this.open) this.removed = this.removed.filter(r => r.from === "list");
-    this.open = path; this.hidden = null; this.truncated = false; this.setLines([]); this.note = null;
-    this.newFile = true; this.stale = false; this.gaps = closedGaps(path);
+    if (path !== this.open) this.removed = this.removed.filter((r) => r.from === "list");
+    this.open = path;
+    this.hidden = null;
+    this.truncated = false;
+    this.setLines([]);
+    this.note = null;
+    this.newFile = true;
+    this.stale = false;
+    this.gaps = closedGaps(path);
     this.diffScroll.scroll_to_item(0);
     this.revealOpen();
     const context = this.context;
@@ -2348,8 +3358,9 @@ export default class Changes extends View {
       try {
         if (debugDelay()) await cx.sleep(debugDelay());
         await this.load(path, context);
+      } catch (e) {
+        if (this.current(context) && this.open === path) this.note = failed("Couldn't show these changes", e);
       }
-      catch (e) { if (this.current(context) && this.open === path) this.note = failed("Couldn't show these changes", e); }
       cx.notify();
     });
     cx.notify();
@@ -2357,34 +3368,77 @@ export default class Changes extends View {
 
   emptyText() {
     const compare = this.options.compare;
-    return !this.hasHead ? "No changes yet. Files show here as they change." : this.onlySpace ? "Only whitespace changed, which is hidden" : EMPTY_TEXT[compare];
+    return !this.hasHead
+      ? "No changes yet. Files show here as they change."
+      : this.onlySpace
+        ? "Only whitespace changed, which is hidden"
+        : EMPTY_TEXT[compare];
   }
   // What the list says with no rows: loading, an error, no folder, or nothing changed, with the one way on from it.
   stateLine(t) {
-    if (this.error) return this.error === NO_REPO ? notice(NO_REPO, t.muted) : notice(failed("Couldn't load the changes", this.error), t.error, textButton("state-way", "Try again", t, (cx) => this.refresh(cx, true)));
+    if (this.error)
+      return this.error === NO_REPO
+        ? notice(NO_REPO, t.muted)
+        : notice(
+            failed("Couldn't load the changes", this.error),
+            t.error,
+            textButton("state-way", "Try again", t, (cx) => this.refresh(cx, true)),
+          );
     if (this.loading) return notice("Loading changes…", t.dim);
     if (!this.root) return notice("No folder to show changes for", t.muted);
-    const [to, label] = this.onlySpace ? [null, "Show whitespace changes"] : this.hasHead ? EMPTY_WAY[this.options.compare] : [];
-    return notice(this.emptyText(), t.muted, label && textButton("state-way", label, t, (cx) => (to ? this.setOption("compare", to, cx) : this.setOption("hideWhitespace", false, cx))));
+    const [to, label] = this.onlySpace
+      ? [null, "Show whitespace changes"]
+      : this.hasHead
+        ? EMPTY_WAY[this.options.compare]
+        : [];
+    return notice(
+      this.emptyText(),
+      t.muted,
+      label &&
+        textButton("state-way", label, t, (cx) =>
+          to ? this.setOption("compare", to, cx) : this.setOption("hideWhitespace", false, cx),
+        ),
+    );
   }
 
-  gutter(size) { return gutterWidth(this.gutterChars, size); }
+  gutter(size) {
+    return gutterWidth(this.gutterChars, size);
+  }
 
   // A row's code, with the find matches in it.
   rowText(row, index, t, breaks = null, picked = false) {
-    const marks = this.matchesByRow.get(index)?.map(m => ({ from: drawnOffset(row, m.from), to: drawnOffset(row, m.to), current: m.index === this.findAt })) ?? [];
-    return rowText(row, t, rowHeight(settings().font_size), { breaks, columns: this.wraps?.columns ?? 0, marks, picked });
+    const marks =
+      this.matchesByRow.get(index)?.map((m) => ({
+        from: drawnOffset(row, m.from),
+        to: drawnOffset(row, m.to),
+        current: m.index === this.findAt,
+      })) ?? [];
+    return rowText(row, t, rowHeight(settings().font_size), {
+      breaks,
+      columns: this.wraps?.columns ?? 0,
+      marks,
+      picked,
+    });
   }
 
   // Whether list row `listIndex` is selected; side by side, only on the selection's own side.
   inSelection(listIndex, side) {
     const sel = this.sel;
-    return Boolean(sel && sel.path === this.open && sel.side === side && listIndex >= Math.min(sel.a, sel.b) && listIndex <= Math.max(sel.a, sel.b) && (side || !sel.whole || this.holds(sel, this.rows[listIndex])));
+    return Boolean(
+      sel &&
+      sel.path === this.open &&
+      sel.side === side &&
+      listIndex >= Math.min(sel.a, sel.b) &&
+      listIndex <= Math.max(sel.a, sel.b) &&
+      (side || !sel.whole || this.holds(sel, this.rows[listIndex])),
+    );
   }
 
   // Where a line's code starts: after 10px, each number column with the
   // 10px that follows it, and the column of + and − signs.
-  codeInset(columns, size) { return 10 + columns * (this.gutter(size) + 10) + Math.ceil(charWidth(size)); }
+  codeInset(columns, size) {
+    return 10 + columns * (this.gutter(size) + 10) + Math.ceil(charWidth(size));
+  }
 
   // A hunk header, or the row after the last hunk, as a band inset from the rows around it: a
   // button for the lines hidden there ("Show 23 lines", with chevrons in the number margin)
@@ -2392,23 +3446,62 @@ export default class Changes extends View {
   // where the code does. A press lights it and the release over it shows or hides the lines.
   hunkRow(row, t, size, inset, index) {
     const height = rowHeight(size);
-    const { action, context: named, open } = hunkLabel(row), pressed = this.pressedHunk === index;
+    const { action, context: named, open } = hunkLabel(row),
+      pressed = this.pressedHunk === index;
     // Git names the function a hunk is in. In prose it's some sentence from above, cut off.
     const context = action && !syntaxFor(this.open ?? "") ? "" : named;
     // Nothing is hidden over a file's first lines, so their band would only repeat their numbers.
     if (!action && index === 0 && /^Lines? /.test(named)) return div().w_full().h(height).flex_none();
     // 4px in and 1px off each neighbor; the label keeps the code's start, inside it.
-    const band = h_flex().relative().h_full().w(Math.max(0, this.diffWidth() - 10)).rounded(lookOf(t).corner - 3).pl(inset - 4).pr(8).gap(10).items_center().line_height(`${height - 2}px`);
+    const band = h_flex()
+      .relative()
+      .h_full()
+      .w(Math.max(0, this.diffWidth() - 10))
+      .rounded(lookOf(t).corner - 3)
+      .pl(inset - 4)
+      .pr(8)
+      .gap(10)
+      .items_center()
+      .line_height(`${height - 2}px`);
     const tinted = action
-      // A gray fill, since a line filled blue is a picked one. Hover and press show in the fill alone: Herdr draws no hover text color on these rows.
-      ? band.cursor_pointer().text_color(t.link).bg(pressed ? t.selected : t.hover).hover((s) => s.bg(t.selected))
-        // The icon's right edge sits on the numbers' right edge, 10px before the code.
-        // Chevrons, since this opens one gap.
-        .child(div().absolute().left(inset - 4 - 10 - ICON).top((height - 2 - ICON) / 2).child(gapArrow(t, `gap-${row.gap.key}`, open)))
-        .text_size(size - 1.5).child(action)
+      ? // A gray fill, since a line filled blue is a picked one. Hover and press show in the fill alone: Herdr draws no hover text color on these rows.
+        band
+          .cursor_pointer()
+          .text_color(t.link)
+          .bg(pressed ? t.selected : t.hover)
+          .hover((s) => s.bg(t.selected))
+          // The icon's right edge sits on the numbers' right edge, 10px before the code.
+          // Chevrons, since this opens one gap.
+          .child(
+            div()
+              .absolute()
+              .left(inset - 4 - 10 - ICON)
+              .top((height - 2 - ICON) / 2)
+              .child(gapArrow(t, `gap-${row.gap.key}`, open)),
+          )
+          .text_size(size - 1.5)
+          .child(action)
       : band.bg(t.hover);
-    return div().w_full().h(height).flex_none().py(1).pl(4)
-      .child(tinted.when(Boolean(context), (e) => e.child(div().flex_1().min_w(0).truncate().map(this.codeFont).text_size(size - 2).text_color(t.muted).child(context))));
+    return div()
+      .w_full()
+      .h(height)
+      .flex_none()
+      .py(1)
+      .pl(4)
+      .child(
+        tinted.when(Boolean(context), (e) =>
+          e.child(
+            div()
+              .flex_1()
+              .min_w(0)
+              .truncate()
+              .map(this.codeFont)
+              .text_size(size - 2)
+              .text_color(t.muted)
+              .child(context),
+          ),
+        ),
+      );
   }
 
   // One diff line: its line numbers (one column side by side, where the before side shows the old
@@ -2416,17 +3509,56 @@ export default class Changes extends View {
   // sign still tells; one with a comment has only its number in bold blue, over the comment's card.
   // `lines` is how many lines the row draws while wrapping: its numbers stay on the first.
   lineCell(row, index, t, size, marked, selected, numbers, shift = null, lines = 1) {
-    const { kind } = row, numbered = row.number !== undefined, commented = numbered && marked.has(mark(row));
-    const breaks = this.wrapped(size).breaks.get(index) ?? null, fill = selected ? t.picked + PICKED : rowTint(kind, t), code = this.rowText(row, index, t, breaks, selected);
-    return h_flex().relative().h(rowHeight(size) * lines).flex_none().pl(10).gap(7).when(lines > 1, (e) => e.items_start()).map(this.codeFont).when(Boolean(fill), (e) => e.bg(fill))
-      .when(numbered, (e) => e.cursor_pointer()
-        .child(div().absolute().inset_0().hover((s) => s.bg(t.foreground + "14"))))
-      // mr(3) with the row's gap of 7: Herdr's 10px from the numbers to the code.
-      .children(numbers.map(number => div().w(this.gutter(size)).mr(3).flex_none().text_right().when(commented, (e) => e.font_bold()).text_color(selected ? t.foreground : commented ? t.picked : t.dim).child(number === undefined ? "" : String(number))))
-      // Without a sign of its own, a list's "- " in a line that didn't change reads as one taken out. It
-      // sits midway between the numbers and the code.
-      .child(div().w(Math.ceil(charWidth(size))).ml(-4).mr(-3).flex_none().text_color(kind === "+" ? t.added_words : t.removed).child(kind === "+" ? "+" : kind === "-" ? "−" : ""))
-      .child(shift === null ? code : h_flex().flex_1().min_w(0).overflow_hidden().child(code.ml(-shift)));
+    const { kind } = row,
+      numbered = row.number !== undefined,
+      commented = numbered && marked.has(mark(row));
+    const breaks = this.wrapped(size).breaks.get(index) ?? null,
+      fill = selected ? t.picked + PICKED : rowTint(kind, t),
+      code = this.rowText(row, index, t, breaks, selected);
+    return (
+      h_flex()
+        .relative()
+        .h(rowHeight(size) * lines)
+        .flex_none()
+        .pl(10)
+        .gap(7)
+        .when(lines > 1, (e) => e.items_start())
+        .map(this.codeFont)
+        .when(Boolean(fill), (e) => e.bg(fill))
+        .when(numbered, (e) =>
+          e.cursor_pointer().child(
+            div()
+              .absolute()
+              .inset_0()
+              .hover((s) => s.bg(t.foreground + "14")),
+          ),
+        )
+        // mr(3) with the row's gap of 7: Herdr's 10px from the numbers to the code.
+        .children(
+          numbers.map((number) =>
+            div()
+              .w(this.gutter(size))
+              .mr(3)
+              .flex_none()
+              .text_right()
+              .when(commented, (e) => e.font_bold())
+              .text_color(selected ? t.foreground : commented ? t.picked : t.dim)
+              .child(number === undefined ? "" : String(number)),
+          ),
+        )
+        // Without a sign of its own, a list's "- " in a line that didn't change reads as one taken out. It
+        // sits midway between the numbers and the code.
+        .child(
+          div()
+            .w(Math.ceil(charWidth(size)))
+            .ml(-4)
+            .mr(-3)
+            .flex_none()
+            .text_color(kind === "+" ? t.added_words : t.removed)
+            .child(kind === "+" ? "+" : kind === "-" ? "−" : ""),
+        )
+        .child(shift === null ? code : h_flex().flex_1().min_w(0).overflow_hidden().child(code.ml(-shift)))
+    );
   }
 
   // A comment's words in lines `width` em wide, kept until either changes, since every draw asks and a pasted log is long.
@@ -2444,22 +3576,35 @@ export default class Changes extends View {
   // or in place of the card it edits. Side by side, each goes under its own side's half. Also
   // places the rows around them. The box is a { box: true } entry among its row's cards.
   layoutInline(comments = this.shownComments(), selRows = this.selectedRows()) {
-    const size = settings().font_size, cards = new Map(), extras = new Map();
+    const size = settings().font_size,
+      cards = new Map(),
+      extras = new Map();
     const add = (index, height) => extras.set(index, (extras.get(index) ?? 0) + height);
-    let box = null, boxSide = null;
-    const mine = this.open ? this.withRemoved(comments, "card").filter(({ c }) => this.commentFile(c) === this.open) : [];
+    let box = null,
+      boxSide = null;
+    const mine = this.open
+      ? this.withRemoved(comments, "card").filter(({ c }) => this.commentFile(c) === this.open)
+      : [];
     if (mine.length && this.indexByMark?.rows !== this.rows) {
-      this.indexByMark = { rows: this.rows, map: new Map(this.rows.flatMap((row, i) => row.number === undefined ? [] : [[mark(row), i]])) };
+      this.indexByMark = {
+        rows: this.rows,
+        map: new Map(this.rows.flatMap((row, i) => (row.number === undefined ? [] : [[mark(row), i]]))),
+      };
     }
     for (const { c, removed } of mine) {
-      const found = c.marks.map(m => this.indexByMark.map.get(m))
+      const found = c.marks
+        .map((m) => this.indexByMark.map.get(m))
         // The one open in the box stays on a line rewritten under it, or the box would go while it's typed in.
-        .filter((index, i) => index !== undefined && (c.id === this.editing || readsAs(this.rows[index].raw ?? this.rows[index].text, c.quote[i])));
+        .filter(
+          (index, i) =>
+            index !== undefined &&
+            (c.id === this.editing || readsAs(this.rows[index].raw ?? this.rows[index].text, c.quote[i])),
+        );
       if (!found.length) continue;
       const last = Math.max(...found);
       // A comment made in one column has no side: a removed line's goes under the before half.
-      const side = this.split ? c.side ?? (this.rows[last].kind === "-" ? "before" : "after") : null;
-      const index = this.split ? this.cellAt[last] ?? last : last;
+      const side = this.split ? (c.side ?? (this.rows[last].kind === "-" ? "before" : "after")) : null;
+      const index = this.split ? (this.cellAt[last] ?? last) : last;
       if (removed) {
         cards.set(index, [...(cards.get(index) ?? []), { c, side, removed }]);
         add(index, INLINE_GAP + REMOVED_HEIGHT);
@@ -2469,7 +3614,8 @@ export default class Changes extends View {
         cards.set(index, [...(cards.get(index) ?? []), { box: true }]);
         this.boxHeight ??= this.emptyBox(size, side, selRows, c);
         add(index, INLINE_GAP + this.boxHeight);
-        box = index; boxSide = side;
+        box = index;
+        boxSide = side;
         continue;
       }
       if (this.dragging && c.id === this.heldEdit) {
@@ -2479,24 +3625,48 @@ export default class Changes extends View {
       }
       // Measured letter by letter, in em, since a line that ran past its card would lose its last words.
       const wide = this.inlineBox(side, size).width;
-      const { whole: room, beside } = cardRoom(linesText(c.lines), wide), every = this.wrappedComment(c, room / WORDS), stacked = every.length > 1 || textEm(every[0]) * WORDS > beside;
+      const { whole: room, beside } = cardRoom(linesText(c.lines), wide),
+        every = this.wrappedComment(c, room / WORDS),
+        stacked = every.length > 1 || textEm(every[0]) * WORDS > beside;
       // A line or two more just shows, since the button takes a line itself.
-      const long = every.length > CARD_LINES + 2, whole = long && this.whole.has(c.id), entry = { c, side, stacked, long, whole, own: long && ownLine(linesText(c.lines), wide), lines: long && !whole ? cutLines(every, room / WORDS, CARD_LINES, textEm) : every };
+      const long = every.length > CARD_LINES + 2,
+        whole = long && this.whole.has(c.id),
+        entry = {
+          c,
+          side,
+          stacked,
+          long,
+          whole,
+          own: long && ownLine(linesText(c.lines), wide),
+          lines: long && !whole ? cutLines(every, room / WORDS, CARD_LINES, textEm) : every,
+        };
       cards.set(index, [...(cards.get(index) ?? []), entry]);
       add(index, cardHeight(entry));
     }
     // While a press drags out a new selection, the box that was open keeps its space, empty, so no
     // line moves under the pointer; the box opens under the new selection on release.
     if (!this.editing && selRows.length && !this.dragging) {
-      box = Math.max(this.sel.a, this.sel.b); boxSide = this.split ? this.sel.side ?? null : null;
+      box = Math.max(this.sel.a, this.sel.b);
+      boxSide = this.split ? (this.sel.side ?? null) : null;
       cards.set(box, [...(cards.get(box) ?? []), { box: true }]);
       this.boxHeight ??= this.emptyBox(size, boxSide, selRows);
       add(box, INLINE_GAP + this.boxHeight);
     }
-    const held = this.dragging ? this.heldBox ?? null : null;
+    const held = this.dragging ? (this.heldBox ?? null) : null;
     if (box === null && held !== null && held < this.listCount()) add(held, INLINE_GAP + this.boxHeight);
     const { lines, columns } = this.wrapped(size);
-    this.inline = { cards, box, held, side: boxSide, spans: rowSpans(this.listCount(), rowHeight(size), extras, lines), drawnAt: this.inline.drawnAt, rows: this.rows, split: this.split, size, columns };
+    this.inline = {
+      cards,
+      box,
+      held,
+      side: boxSide,
+      spans: rowSpans(this.listCount(), rowHeight(size), extras, lines),
+      drawnAt: this.inline.drawnAt,
+      rows: this.rows,
+      split: this.split,
+      size,
+      columns,
+    };
     return this.inline;
   }
 
@@ -2504,7 +3674,10 @@ export default class Changes extends View {
   // Kept asking until the scroll has run, since a tick can land before it does.
   boxMoved() {
     if (!this.redrawSoon) return false;
-    if (this.inline.box === null) { this.redrawSoon = false; return false; }
+    if (this.inline.box === null) {
+      this.redrawSoon = false;
+      return false;
+    }
     if (this.diffScroll.offset().y === this.inline.drawnAt) return false;
     this.redrawSoon = false;
     return true;
@@ -2521,7 +3694,12 @@ export default class Changes extends View {
   // width changed since, as after a reload that hasn't been drawn yet.
   spans() {
     const { rows, split, size, spans, columns } = this.inline;
-    return rows === this.rows && split === this.split && size === settings().font_size && columns === this.wrapColumns(size) ? spans : this.layoutInline().spans;
+    return rows === this.rows &&
+      split === this.split &&
+      size === settings().font_size &&
+      columns === this.wrapColumns(size)
+      ? spans
+      : this.layoutInline().spans;
   }
 
   // An inline card's or the comment box's left edge and width in the diff's frame: from where the
@@ -2529,10 +3707,14 @@ export default class Changes extends View {
   // reads as part of those lines; at most INLINE_MAX, since a long line of prose is hard to read.
   inlineBox(side, size) {
     // Where that leaves under 160px, it starts over the numbers instead of running off the panel.
-    const fit = (left, right) => right - left >= 160 ? { left, width: Math.min(INLINE_MAX, right - left) } : { left: Math.max(6, right - 160), width: 160 };
+    const fit = (left, right) =>
+      right - left >= 160
+        ? { left, width: Math.min(INLINE_MAX, right - left) }
+        : { left: Math.max(6, right - 160), width: 160 };
     if (side) {
       const frame = this.frameWidth ? this.frameWidth / (settings().zoom ?? 1) : this.diffWidth() || 960;
-      const half = (frame - 1) / 2, inset = this.codeInset(1, size);
+      const half = (frame - 1) / 2,
+        inset = this.codeInset(1, size);
       const start = side === "after" ? half + 1 : 0;
       return fit(start + inset, start + half - 6);
     }
@@ -2543,20 +3725,29 @@ export default class Changes extends View {
   // for its buttons, as side by side in the side panel, where it spans both halves instead. Where
   // even the whole diff past its numbers is too narrow, it starts over the numbers.
   boxRect(size, side = this.inline.side) {
-    const rect = this.inlineBox(side, size), room = this.diffWidth() || 480, inset = this.codeInset(1, size);
+    const rect = this.inlineBox(side, size),
+      room = this.diffWidth() || 480,
+      inset = this.codeInset(1, size);
     if (rect.width >= BOX_MIN_WIDTH) return rect;
-    if (side && room - inset - 6 >= BOX_MIN_WIDTH) return { left: inset, width: Math.min(INLINE_MAX, room - inset - 6) };
+    if (side && room - inset - 6 >= BOX_MIN_WIDTH)
+      return { left: inset, width: Math.min(INLINE_MAX, room - inset - 6) };
     const width = Math.min(BOX_MIN_WIDTH, room - 12);
     return { left: room - 6 - width, width };
   }
 
   // Whether Cancel and Add go under what the box is on, for want of room beside it. `edited` is the comment it edits.
   boxNarrow(width, selRows, edited) {
-    const left = edited ? px(linesText(edited.lines)) + (this.stash?.draft?.trim() ? 8 + px(KEPT) : 0)
-      : Math.max(px(linesText(lineLabel(selRows, sideOf(this.sel)))), px(copiedWords(selRows.length))) + 4 + px(COPY) + 20;
+    const left = edited
+      ? px(linesText(edited.lines)) + (this.stash?.draft?.trim() ? 8 + px(KEPT) : 0)
+      : Math.max(px(linesText(lineLabel(selRows, sideOf(this.sel)))), px(copiedWords(selRows.length))) +
+        4 +
+        px(COPY) +
+        20;
     return left + 12 + BOX_BUTTONS > width - WORDS_AT - TUCK;
   }
-  emptyBox(size, side, selRows, edited) { return BOX_HEIGHT + (this.boxNarrow(this.boxRect(size, side).width, selRows, edited) ? ROW : 0); }
+  emptyBox(size, side, selRows, edited) {
+    return BOX_HEIGHT + (this.boxNarrow(this.boxRect(size, side).width, selRows, edited) ? ROW : 0);
+  }
 
   // How tall a card, or the comment box's place, is in its line's row.
   entryHeight(entry) {
@@ -2582,13 +3773,20 @@ export default class Changes extends View {
       const height = this.entryHeight(entry);
       if (y < height) {
         // The buttons are centered on the card's first line, or on the one under its words, as withInline draws them.
-        const top = INLINE_TOP + PAD - (CARD_BUTTON - LINE) / 2 + (entry.stacked ? (entry.lines.length + (entry.own ? 1 : 0)) * LINE : 0);
+        const top =
+          INLINE_TOP +
+          PAD -
+          (CARD_BUTTON - LINE) / 2 +
+          (entry.stacked ? (entry.lines.length + (entry.own ? 1 : 0)) * LINE : 0);
         if (entry.long) {
-          const under = INLINE_TOP + PAD + entry.lines.length * LINE, from = this.inlineBox(entry.side, settings().font_size).left + WORDS_AT;
-          if (y >= under && y < under + LINE && x >= from && x < from + px(wholeWords(entry.whole))) return { id: entry.c.id, action: "whole" };
+          const under = INLINE_TOP + PAD + entry.lines.length * LINE,
+            from = this.inlineBox(entry.side, settings().font_size).left + WORDS_AT;
+          if (y >= under && y < under + LINE && x >= from && x < from + px(wholeWords(entry.whole)))
+            return { id: entry.c.id, action: "whole" };
         }
         if (entry.box || entry.space || y < top || y >= top + CARD_BUTTON) return null;
-        const { left, width } = this.inlineBox(entry.side, settings().font_size), end = left + width - CARD_END;
+        const { left, width } = this.inlineBox(entry.side, settings().font_size),
+          end = left + width - CARD_END;
         if (entry.removed) {
           const undo = left + WORDS_AT + removedPx(entry.c, width) + UNDO_GAP;
           return x >= undo && x < undo + UNDO_PX ? { id: entry.c.id, action: "undo" } : null;
@@ -2604,114 +3802,398 @@ export default class Changes extends View {
 
   // A line's row, then the comments under it and the comment box's place, in one list item.
   withInline(line, index, t, size) {
-    const entries = this.inline.cards.get(index) ?? [], held = this.inline.held === index && this.inline.box === null;
+    const entries = this.inline.cards.get(index) ?? [],
+      held = this.inline.held === index && this.inline.box === null;
     if (!entries.length && !held) return line;
-    return v_flex().w_full().flex_none().child(line)
-      .children(entries.map(entry => entry.box ? this.boxPlace(t, size) : entry.space ? div().w_full().h(INLINE_GAP + this.heldHeight).flex_none() : entry.removed ? this.removedCard(entry, t, size) : this.commentCard(entry, t, size)))
-      .when(held, (e) => e.child(div().w_full().h(INLINE_GAP + this.boxHeight).flex_none()));
+    return v_flex()
+      .w_full()
+      .flex_none()
+      .child(line)
+      .children(
+        entries.map((entry) =>
+          entry.box
+            ? this.boxPlace(t, size)
+            : entry.space
+              ? div()
+                  .w_full()
+                  .h(INLINE_GAP + this.heldHeight)
+                  .flex_none()
+              : entry.removed
+                ? this.removedCard(entry, t, size)
+                : this.commentCard(entry, t, size),
+        ),
+      )
+      .when(held, (e) =>
+        e.child(
+          div()
+            .w_full()
+            .h(INLINE_GAP + this.boxHeight)
+            .flex_none(),
+        ),
+      );
   }
 
   // A pending comment under its lines, as one on a doc is drawn: its words first, and at the end of their line which lines
   // it's on, Edit and remove, or those on a line under more words than that. Every card is unsent, so none says so. Drawn inside the
   // list, so it holds no handlers: pressInline finds the buttons by where they sit.
   commentCard(entry, t, size) {
-    const { c, side, lines, long, whole, stacked, own } = entry, { left, width } = this.inlineBox(side, size), { over, box } = lookOf(t);
-    const button = (action, icon, tip) => div().id(`card-${action}-${c.id}`).tooltip(tip).size(CARD_BUTTON).flex_none().flex().items_center().justify_center().rounded(markCorner(t)).cursor_pointer().text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)).child(svg(icon).size(ICON));
-    const more = long && div().id(`card-whole-${c.id}`).flex_none().text_size(TEXT).font_medium().text_color(t.muted).cursor_pointer().hover((s) => s.text_color(t.foreground)).child(wholeWords(whole));
-    const ends = h_flex().h(LINE).flex_none().gap(8).items_center().mr(CARD_END - SIDE).text_size(TEXT).text_color(t.muted).when(long && !own, (e) => e.child(more)).child(div().when(stacked, (e) => e.flex_1().min_w(0).truncate().text_right()).child(linesText(c.lines)))
-      .child(h_flex().flex_none().child(button("edit", PENCIL, "Edit this comment")).child(button("remove", CLOSE, "Remove this comment")));
-    const words = v_flex().flex_1().min_w(0).child(div().h(lines.length * LINE).flex_none().overflow_hidden().whitespace_nowrap().text_color(t.foreground).child(lines.join("\n")))
+    const { c, side, lines, long, whole, stacked, own } = entry,
+      { left, width } = this.inlineBox(side, size),
+      { over, box } = lookOf(t);
+    const button = (action, icon, tip) =>
+      div()
+        .id(`card-${action}-${c.id}`)
+        .tooltip(tip)
+        .size(CARD_BUTTON)
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .rounded(markCorner(t))
+        .cursor_pointer()
+        .text_color(t.muted)
+        .hover((s) => s.bg(t.hover).text_color(t.foreground))
+        .child(svg(icon).size(ICON));
+    const more =
+      long &&
+      div()
+        .id(`card-whole-${c.id}`)
+        .flex_none()
+        .text_size(TEXT)
+        .font_medium()
+        .text_color(t.muted)
+        .cursor_pointer()
+        .hover((s) => s.text_color(t.foreground))
+        .child(wholeWords(whole));
+    const ends = h_flex()
+      .h(LINE)
+      .flex_none()
+      .gap(8)
+      .items_center()
+      .mr(CARD_END - SIDE)
+      .text_size(TEXT)
+      .text_color(t.muted)
+      .when(long && !own, (e) => e.child(more))
+      .child(
+        div()
+          .when(stacked, (e) => e.flex_1().min_w(0).truncate().text_right())
+          .child(linesText(c.lines)),
+      )
+      .child(
+        h_flex()
+          .flex_none()
+          .child(button("edit", PENCIL, "Edit this comment"))
+          .child(button("remove", CLOSE, "Remove this comment")),
+      );
+    const words = v_flex()
+      .flex_1()
+      .min_w(0)
+      .child(
+        div()
+          .h(lines.length * LINE)
+          .flex_none()
+          .overflow_hidden()
+          .whitespace_nowrap()
+          .text_color(t.foreground)
+          .child(lines.join("\n")),
+      )
       .when(own, (e) => e.child(h_flex().h(LINE).flex_none().child(more)));
-    return div().w_full().h(cardHeight(entry)).flex_none().pt(INLINE_TOP).pl(left)
-      .child(commentRow(h_flex().id(`comment-card-${c.id}`), FILLED, t.foreground).w(width).h(cardHeight(entry) - INLINE_GAP).rounded(box).bg(over)
-        .child(stacked ? words.child(ends) : h_flex().flex_1().min_w(0).gap(16).items_start().child(words).child(ends)));
+    return div()
+      .w_full()
+      .h(cardHeight(entry))
+      .flex_none()
+      .pt(INLINE_TOP)
+      .pl(left)
+      .child(
+        commentRow(h_flex().id(`comment-card-${c.id}`), FILLED, t.foreground)
+          .w(width)
+          .h(cardHeight(entry) - INLINE_GAP)
+          .rounded(box)
+          .bg(over)
+          .child(
+            stacked ? words.child(ends) : h_flex().flex_1().min_w(0).gap(16).items_start().child(words).child(ends),
+          ),
+      );
   }
 
   // What a card turns into once removed: its words, where the card's were, and Undo right after them.
   // Undo isn't where the x was, so a double click on that can't bring the comment straight back.
   removedCard({ c, side }, t, size) {
-    const { left, width } = this.inlineBox(side, size), { corner, box, over } = lookOf(t);
-    return div().w_full().h(INLINE_GAP + REMOVED_HEIGHT).flex_none().pt(INLINE_TOP).pl(left)
-      .child(commentRow(h_flex(), BUBBLE, t.dim).w(width).h(REMOVED_HEIGHT).rounded(box).bg(over)
-        .child(h_flex().h(LINE).gap(UNDO_GAP).items_center()
-          .child(div().w(removedPx(c, width)).flex_none().truncate().text_color(t.muted).child(removedWords(c.text)))
-          .child(div().id(`card-undo-${c.id}`).w(UNDO_PX).h(CARD_BUTTON).flex_none().flex().items_center().justify_center().text_size(TEXT).font_medium().rounded(corner).cursor_pointer().text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)).child("Undo"))));
+    const { left, width } = this.inlineBox(side, size),
+      { corner, box, over } = lookOf(t);
+    return div()
+      .w_full()
+      .h(INLINE_GAP + REMOVED_HEIGHT)
+      .flex_none()
+      .pt(INLINE_TOP)
+      .pl(left)
+      .child(
+        commentRow(h_flex(), BUBBLE, t.dim)
+          .w(width)
+          .h(REMOVED_HEIGHT)
+          .rounded(box)
+          .bg(over)
+          .child(
+            h_flex()
+              .h(LINE)
+              .gap(UNDO_GAP)
+              .items_center()
+              .child(
+                div().w(removedPx(c, width)).flex_none().truncate().text_color(t.muted).child(removedWords(c.text)),
+              )
+              .child(
+                div()
+                  .id(`card-undo-${c.id}`)
+                  .w(UNDO_PX)
+                  .h(CARD_BUTTON)
+                  .flex_none()
+                  .flex()
+                  .items_center()
+                  .justify_center()
+                  .text_size(TEXT)
+                  .font_medium()
+                  .rounded(corner)
+                  .cursor_pointer()
+                  .text_color(t.muted)
+                  .hover((s) => s.bg(t.hover).text_color(t.foreground))
+                  .child("Undo"),
+              ),
+          ),
+      );
   }
 
   // The comment box's place in the list, drawn like the box, so a frame where the box lags a
   // scroll still shows it there.
   boxPlace(t, size) {
     const { left, width } = this.boxRect(size);
-    return div().w_full().h(INLINE_GAP + this.boxHeight).flex_none().pt(INLINE_TOP).pl(left)
+    return div()
+      .w_full()
+      .h(INLINE_GAP + this.boxHeight)
+      .flex_none()
+      .pt(INLINE_TOP)
+      .pl(left)
       .child(commentBox(div().w(width).h(this.boxHeight), t, this.commenting, false));
   }
 
   // A removed comment's row in the list at the foot, as tall as it was so the rows under it stay put.
   removedRow(c, t) {
-    return v_flex().id(`removed-${c.id}`).h(2 * ROW - 8).flex_none().px(8).pt(4).text_size(TEXT).text_color(t.muted)
-      .child(div().flex_none().truncate().text_ellipsis_middle().child(commentPlace(c)))
-      // 2px up, so its words sit where the comment's were.
-      .child(h_flex().h(24).mt(-2).flex_none().gap(UNDO_GAP).items_center().line_height(WORDS_TALL).child(div().min_w(0).truncate().child(removedWords(c.text)))
-        .child(textButton(`comment-undo-${c.id}`, "Undo", t, (cx) => this.undoRemove(c.id, cx)).h(24)));
+    return (
+      v_flex()
+        .id(`removed-${c.id}`)
+        .h(2 * ROW - 8)
+        .flex_none()
+        .px(8)
+        .pt(4)
+        .text_size(TEXT)
+        .text_color(t.muted)
+        .child(div().flex_none().truncate().text_ellipsis_middle().child(commentPlace(c)))
+        // 2px up, so its words sit where the comment's were.
+        .child(
+          h_flex()
+            .h(24)
+            .mt(-2)
+            .flex_none()
+            .gap(UNDO_GAP)
+            .items_center()
+            .line_height(WORDS_TALL)
+            .child(div().min_w(0).truncate().child(removedWords(c.text)))
+            .child(textButton(`comment-undo-${c.id}`, "Undo", t, (cx) => this.undoRemove(c.id, cx)).h(24)),
+        )
+    );
   }
 
   // The comment box, right under the selected lines or in place of the card it edits. A text
   // field can't sit inside a list row, so it floats over its place there, moved with the list's
   // scroll. Its field grows with the text, so its height is measured and its place follows.
   commentBox(t, size, selRows, canAdd) {
-    const { left, width } = this.boxRect(size), offset = this.diffScroll.offset().y;
+    const { left, width } = this.boxRect(size),
+      offset = this.diffScroll.offset().y;
     this.inline.drawnAt = offset;
-    const entries = this.inline.cards.get(this.inline.box) ?? [], at = entries.findIndex(entry => entry.box);
+    const entries = this.inline.cards.get(this.inline.box) ?? [],
+      at = entries.findIndex((entry) => entry.box);
     const above = entries.slice(0, at).reduce((sum, entry) => sum + this.entryHeight(entry), 0);
-    const top = this.inline.spans.top(this.inline.box) + this.inline.spans.line(this.inline.box) + above + INLINE_TOP - offset;
-    const edited = this.editing ? this.pending().find(c => c.id === this.editing) : null, narrow = this.boxNarrow(width, selRows, edited), half = (el) => (narrow ? el.flex_1().px(0).justify_center() : el);
-    const label = edited ? linesText(edited.lines) : this.copied ?? linesText(lineLabel(selRows, sideOf(this.sel)));
-    return commentRow(commentBox(h_flex().id("comment-box").absolute().top(top).left(left).w(width).cursor_text(), t, this.commenting), FILLED, t.foreground, 1)
-      .on_click(() => this.comment.focus())
-      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      .on_size_change((box, cx) => {
-        const height = Math.round(box.height / (settings().zoom ?? 1));
-        if (height === this.boxHeight) return;
-        const grew = height > this.boxHeight;
-        this.boxHeight = height;
-        // A box growing near the diff's foot would run under it; its row's item holds the box, so
-        // bringing the item into view keeps the box whole.
-        if (grew && this.inline.box !== null) this.scrollFloating(this.inline.box);
-        cx.notify();
-      })
-      // Laid out as a card is, so its words stay where they are as it turns into the box. What it's on and its buttons are
-      // under them, in two parts. Where it's narrow the buttons have a line of their own, and share all of it.
-      .child(v_flex().flex_1().min_w(0)
-        .child(div().id("comment-text").flex_none().child(Textarea.new(this.comment).w_full().text_size(WORDS).text_color(t.foreground)))
-        .child((narrow ? v_flex().ml(TUCK - WORDS_AT) : h_flex().gap(12).justify_between().items_center()).mt(6).mb(TUCK - PAD).mr(TUCK - SIDE)
-          .child(h_flex().h(ROW).min_w(0).when(narrow, (e) => e.pl(WORDS_AT - TUCK)).gap(4).items_center()
-            .child(div().min_w(0).truncate().text_size(TEXT).text_color(!edited && this.copied ? t.finished_words : t.muted).child(label))
-            .when(!edited, (e) => e.child(textButton("selection-copy", COPY, t, (cx) => this.copySelection(cx), null, true).h(24)))
-            // A new comment set aside for this edit comes back when it ends; say so, or it reads as lost.
-            .when(Boolean(edited && this.stash?.draft?.trim()), (e) => e.child(div().id("draft-kept").flex_none().pl(4).text_size(TEXT).text_color(t.dim)
-              .map(tipOn(t, "draft-kept", "The comment you were writing comes back when you save or cancel this edit")).child(KEPT))))
-          .child(h_flex().h(ROW).flex_none().gap(narrow ? TUCK : 2).items_center()
-            .child(half(textButton("comment-cancel", "Cancel", t, (cx) => this.cancelBox(cx), null, !narrow, false, tuckCorner(t))))
-            .child(half(solidButton("comment-add", edited ? "Save" : "Add", t, (cx) => this.submitBox(cx), !canAdd, false, tuckCorner(t)))))));
+    const top =
+      this.inline.spans.top(this.inline.box) + this.inline.spans.line(this.inline.box) + above + INLINE_TOP - offset;
+    const edited = this.editing ? this.pending().find((c) => c.id === this.editing) : null,
+      narrow = this.boxNarrow(width, selRows, edited),
+      half = (el) => (narrow ? el.flex_1().px(0).justify_center() : el);
+    const label = edited ? linesText(edited.lines) : (this.copied ?? linesText(lineLabel(selRows, sideOf(this.sel))));
+    return (
+      commentRow(
+        commentBox(
+          h_flex().id("comment-box").absolute().top(top).left(left).w(width).cursor_text(),
+          t,
+          this.commenting,
+        ),
+        FILLED,
+        t.foreground,
+        1,
+      )
+        .on_click(() => this.comment.focus())
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_size_change((box, cx) => {
+          const height = Math.round(box.height / (settings().zoom ?? 1));
+          if (height === this.boxHeight) return;
+          const grew = height > this.boxHeight;
+          this.boxHeight = height;
+          // A box growing near the diff's foot would run under it; its row's item holds the box, so
+          // bringing the item into view keeps the box whole.
+          if (grew && this.inline.box !== null) this.scrollFloating(this.inline.box);
+          cx.notify();
+        })
+        // Laid out as a card is, so its words stay where they are as it turns into the box. What it's on and its buttons are
+        // under them, in two parts. Where it's narrow the buttons have a line of their own, and share all of it.
+        .child(
+          v_flex()
+            .flex_1()
+            .min_w(0)
+            .child(
+              div()
+                .id("comment-text")
+                .flex_none()
+                .child(Textarea.new(this.comment).w_full().text_size(WORDS).text_color(t.foreground)),
+            )
+            .child(
+              (narrow ? v_flex().ml(TUCK - WORDS_AT) : h_flex().gap(12).justify_between().items_center())
+                .mt(6)
+                .mb(TUCK - PAD)
+                .mr(TUCK - SIDE)
+                .child(
+                  h_flex()
+                    .h(ROW)
+                    .min_w(0)
+                    .when(narrow, (e) => e.pl(WORDS_AT - TUCK))
+                    .gap(4)
+                    .items_center()
+                    .child(
+                      div()
+                        .min_w(0)
+                        .truncate()
+                        .text_size(TEXT)
+                        .text_color(!edited && this.copied ? t.finished_words : t.muted)
+                        .child(label),
+                    )
+                    .when(!edited, (e) =>
+                      e.child(textButton("selection-copy", COPY, t, (cx) => this.copySelection(cx), null, true).h(24)),
+                    )
+                    // A new comment set aside for this edit comes back when it ends; say so, or it reads as lost.
+                    .when(Boolean(edited && this.stash?.draft?.trim()), (e) =>
+                      e.child(
+                        div()
+                          .id("draft-kept")
+                          .flex_none()
+                          .pl(4)
+                          .text_size(TEXT)
+                          .text_color(t.dim)
+                          .map(
+                            tipOn(
+                              t,
+                              "draft-kept",
+                              "The comment you were writing comes back when you save or cancel this edit",
+                            ),
+                          )
+                          .child(KEPT),
+                      ),
+                    ),
+                )
+                .child(
+                  h_flex()
+                    .h(ROW)
+                    .flex_none()
+                    .gap(narrow ? TUCK : 2)
+                    .items_center()
+                    .child(
+                      half(
+                        textButton(
+                          "comment-cancel",
+                          "Cancel",
+                          t,
+                          (cx) => this.cancelBox(cx),
+                          null,
+                          !narrow,
+                          false,
+                          tuckCorner(t),
+                        ),
+                      ),
+                    )
+                    .child(
+                      half(
+                        solidButton(
+                          "comment-add",
+                          edited ? "Save" : "Add",
+                          t,
+                          (cx) => this.submitBox(cx),
+                          !canAdd,
+                          false,
+                          tuckCorner(t),
+                        ),
+                      ),
+                    ),
+                ),
+            ),
+        )
+    );
   }
 
   diffRow(row, index, t, size, marked) {
     if (row.kind === "@") return this.hunkRow(row, t, size, this.codeInset(this.numberColumns.length, size), index);
-    const numbers = this.numberColumns.map(column => column === "old" ? (row.kind === "+" ? undefined : oldNumber(row)) : (row.kind === "-" ? undefined : row.number));
-    return this.lineCell(row, index, t, size, marked, this.inSelection(index, undefined), numbers, null, this.wrapped(size).lines.get(index) ?? 1).w_full();
+    const numbers = this.numberColumns.map((column) =>
+      column === "old" ? (row.kind === "+" ? undefined : oldNumber(row)) : row.kind === "-" ? undefined : row.number,
+    );
+    return this.lineCell(
+      row,
+      index,
+      t,
+      size,
+      marked,
+      this.inSelection(index, undefined),
+      numbers,
+      null,
+      this.wrapped(size).lines.get(index) ?? 1,
+    ).w_full();
   }
 
   // A side-by-side row: the old line on the left, the new on the right, a blank side tinted.
   splitRow(cell, k, t, size, marked) {
-    const lines = this.wrapped(size).lines.get(k) ?? 1, height = rowHeight(size) * lines;
+    const lines = this.wrapped(size).lines.get(k) ?? 1,
+      height = rowHeight(size) * lines;
     if (cell.hunk !== undefined) return this.hunkRow(this.rows[cell.hunk], t, size, this.codeInset(1, size), k);
-    if (cell.note !== undefined) return div().w_full().px(12).h(height).flex_none().truncate().map(this.codeFont).text_color(t.dim).child(this.rows[cell.note].text);
+    if (cell.note !== undefined)
+      return div()
+        .w_full()
+        .px(12)
+        .h(height)
+        .flex_none()
+        .truncate()
+        .map(this.codeFont)
+        .text_color(t.dim)
+        .child(this.rows[cell.note].text);
     const half = (index, side) => {
-      if (index === null) return div().flex_1().min_w(0).h_full().bg(t.raised + "80");
+      if (index === null)
+        return div()
+          .flex_1()
+          .min_w(0)
+          .h_full()
+          .bg(t.raised + "80");
       const row = this.rows[index];
-      return this.lineCell(row, index, t, size, marked, this.inSelection(k, side), [side === "before" ? oldNumber(row) : row.number], this.diffX, lines).flex_1().min_w(0);
+      return this.lineCell(
+        row,
+        index,
+        t,
+        size,
+        marked,
+        this.inSelection(k, side),
+        [side === "before" ? oldNumber(row) : row.number],
+        this.diffX,
+        lines,
+      )
+        .flex_1()
+        .min_w(0);
     };
-    return h_flex().w_full().h(height).flex_none()
+    return h_flex()
+      .w_full()
+      .h(height)
+      .flex_none()
       .child(half(cell.left, "before"))
       .child(div().w(1).h_full().flex_none().bg(t.border))
       .child(half(cell.right, "after"));
@@ -2722,7 +4204,10 @@ export default class Changes extends View {
   folderApart(f) {
     if (this.names?.files !== this.files) {
       const names = shortNames(this.files.map((file) => file.path));
-      this.names = { files: this.files, apart: new Map(this.files.map((file, i) => [file.path, names[i].slice(0, -basename(file.path).length - 1)])) };
+      this.names = {
+        files: this.files,
+        apart: new Map(this.files.map((file, i) => [file.path, names[i].slice(0, -basename(file.path).length - 1)])),
+      };
     }
     return this.names.apart.get(f.path) ?? "";
   }
@@ -2731,15 +4216,38 @@ export default class Changes extends View {
   // the same name apart always shows in the list: the name stays whole while that folder still has
   // FOLDER_MIN, else both cut at their ends. The whole path is a hover away.
   pathParts(f, room, t, tight = false, dim = t.dim) {
-    const px = tight ? codeWordsPx : (text) => textPx(text, TEXT), name = basename(f.path), folder = f.path.slice(0, -name.length - 1);
-    const left = room - px(name) - FOLDER_GAP, apart = !f.oldPath && (!this.width || px(folder) <= left) ? "" : this.folderApart(f);
-    const after = apart || (f.oldPath ? `from ${folderIn(f.oldPath, this.width ? left - px("from ") : 0, TEXT, px)}` : folderIn(folder, this.width ? left : 0, TEXT, px));
-    const shown = Boolean(after) && (!this.width || (Boolean(apart) && !tight) || left >= Math.min(FOLDER_MIN, px(after)));
-    const cut = tight && !shown && room < Math.min(NAME_TIGHT, px(name)), beside = left >= FOLDER_MIN ? left : Math.max(left, Math.min(px(after), Math.floor(room * 0.45)));
+    const px = tight ? codeWordsPx : (text) => textPx(text, TEXT),
+      name = basename(f.path),
+      folder = f.path.slice(0, -name.length - 1);
+    const left = room - px(name) - FOLDER_GAP,
+      apart = !f.oldPath && (!this.width || px(folder) <= left) ? "" : this.folderApart(f);
+    const after =
+      apart ||
+      (f.oldPath
+        ? `from ${folderIn(f.oldPath, this.width ? left - px("from ") : 0, TEXT, px)}`
+        : folderIn(folder, this.width ? left : 0, TEXT, px));
+    const shown =
+      Boolean(after) && (!this.width || (Boolean(apart) && !tight) || left >= Math.min(FOLDER_MIN, px(after)));
+    const cut = tight && !shown && room < Math.min(NAME_TIGHT, px(name)),
+      beside = left >= FOLDER_MIN ? left : Math.max(left, Math.min(px(after), Math.floor(room * 0.45)));
     // A name that fits takes no part in the squeeze: losing a fraction of a pixel would cut it by letters.
-    return [div().min_w(0).when(Boolean(shown && !apart) && this.width > 0, (e) => e.flex_none()).truncate().when(cut, (e) => e.text_ellipsis_start()).when(!cut && !apart, (e) => e.text_ellipsis_middle()).child(name),
-      shown && div().ml(FOLDER_GAP).truncate().text_color(dim).when(Boolean(apart), (e) => e.flex_none().when(this.width > 0, (e) => e.max_w(beside)))
-        .when(!apart, (e) => e.min_w(0).flex_shrink(1000).text_ellipsis_start()).child(after)].filter(Boolean);
+    return [
+      div()
+        .min_w(0)
+        .when(Boolean(shown && !apart) && this.width > 0, (e) => e.flex_none())
+        .truncate()
+        .when(cut, (e) => e.text_ellipsis_start())
+        .when(!cut && !apart, (e) => e.text_ellipsis_middle())
+        .child(name),
+      shown &&
+        div()
+          .ml(FOLDER_GAP)
+          .truncate()
+          .text_color(dim)
+          .when(Boolean(apart), (e) => e.flex_none().when(this.width > 0, (e) => e.max_w(beside)))
+          .when(!apart, (e) => e.min_w(0).flex_shrink(1000).text_ellipsis_start())
+          .child(after),
+    ].filter(Boolean);
   }
 
   // The widths of the file list's two count columns, each its longest "+n" or "−n" among the
@@ -2747,7 +4255,8 @@ export default class Changes extends View {
   // list or the filter changes, since a render reads them for every row.
   // Not cached: opening a new file fills in its line count in place, which would slip past a cache.
   countSlots(shown) {
-    let add = 0, del = 0;
+    let add = 0,
+      del = 0;
     for (const f of shown) {
       if (f.add > 0) add = Math.max(add, figuresPx(`+${compact(f.add)}`, TEXT));
       if (f.del > 0) del = Math.max(del, figuresPx(`−${compact(f.del)}`, TEXT));
@@ -2759,27 +4268,75 @@ export default class Changes extends View {
   // the list's and row's padding, the status letter, the count columns and the gaps between them.
   // A file with no lines added leaves that column to its path, and one with no counts both.
   pathRoom(slots, f) {
-    const besides = 12 + 16 + 14 + 8 + (f.add > 0 && 8 + slots.add) + ((f.add > 0 || f.del > 0) && slots.del && 8 + slots.del);
+    const besides =
+      12 + 16 + 14 + 8 + (f.add > 0 && 8 + slots.add) + ((f.add > 0 || f.del > 0) && slots.del && 8 + slots.del);
     return this.listWidth() - besides - Number(this.columned()); // The column's own line.
   }
 
   // What a file's row leaves out: its path where that isn't all there, and lines too many to write in full.
   rowTip(f, room) {
-    const name = basename(f.path), folder = f.path.slice(0, -name.length - 1), whole = !f.oldPath && (!this.width || textPx(name, TEXT) + (folder && FOLDER_GAP + textPx(folder, TEXT)) <= room);
-    return [!whole && `${f.oldPath ? `${f.oldPath} → ` : ""}${f.path}`, f.onDisk && "Removed from git, still on disk", Math.max(f.add, f.del) >= 1000 && `+${thousands(f.add)} −${thousands(f.del)}`].filter(Boolean).join("\n");
+    const name = basename(f.path),
+      folder = f.path.slice(0, -name.length - 1),
+      whole = !f.oldPath && (!this.width || textPx(name, TEXT) + (folder && FOLDER_GAP + textPx(folder, TEXT)) <= room);
+    return [
+      !whole && `${f.oldPath ? `${f.oldPath} → ` : ""}${f.path}`,
+      f.onDisk && "Removed from git, still on disk",
+      Math.max(f.add, f.del) >= 1000 && `+${thousands(f.add)} −${thousands(f.del)}`,
+    ]
+      .filter(Boolean)
+      .join("\n");
   }
 
   // One already viewed steps back, with a check in place of its letter.
   fileRow(f, t, slots) {
-    const open = this.open === f.path, viewed = Boolean(f.viewed), dim = open ? lookOf(t).faint : t.dim, room = this.pathRoom(slots, f), tip = this.rowTip(f, room);
-    const cell = (text, width, color) => h_flex().flex_none().min_w(width).justify_end().text_color(color).when(viewed, (e) => e.opacity(0.7)).when(Boolean(text), (e) => e.child(figures(text, TEXT)));
-    return listRow(t, open).id(`file-${f.path}`).gap(8)
-      .text_size(TEXT).when(Boolean(tip), (e) => e.tooltip(tip))
-      // The open row's stronger fill leaves the plain amber too faint in light, so its M takes the deeper one.
-      .child(h_flex().w(ICON).flex_none().text_color(viewed ? dim : open && f.status === "M" ? t.changed_words : statusColor(f.status, t)).child(swap(t, `seen-${f.path}`, viewed, div().child(f.status), svg("mods/workspace-chrome/check.svg").size(ICON))))
-      .child(h_flex().flex_1().min_w(0).overflow_hidden().text_color(!viewed ? t.foreground : open ? t.muted : t.dim).children(this.pathParts(f, room, t, false, dim)))
-      .when(f.add > 0, (e) => e.child(cell(`+${compact(f.add)}`, slots.add, t.added_words)))
-      .when(slots.del > 0 && (f.add > 0 || f.del > 0), (e) => e.child(cell(f.del > 0 && `−${compact(f.del)}`, slots.del, t.removed)));
+    const open = this.open === f.path,
+      viewed = Boolean(f.viewed),
+      dim = open ? lookOf(t).faint : t.dim,
+      room = this.pathRoom(slots, f),
+      tip = this.rowTip(f, room);
+    const cell = (text, width, color) =>
+      h_flex()
+        .flex_none()
+        .min_w(width)
+        .justify_end()
+        .text_color(color)
+        .when(viewed, (e) => e.opacity(0.7))
+        .when(Boolean(text), (e) => e.child(figures(text, TEXT)));
+    return (
+      listRow(t, open)
+        .id(`file-${f.path}`)
+        .gap(8)
+        .text_size(TEXT)
+        .when(Boolean(tip), (e) => e.tooltip(tip))
+        // The open row's stronger fill leaves the plain amber too faint in light, so its M takes the deeper one.
+        .child(
+          h_flex()
+            .w(ICON)
+            .flex_none()
+            .text_color(viewed ? dim : open && f.status === "M" ? t.changed_words : statusColor(f.status, t))
+            .child(
+              swap(
+                t,
+                `seen-${f.path}`,
+                viewed,
+                div().child(f.status),
+                svg("mods/workspace-chrome/check.svg").size(ICON),
+              ),
+            ),
+        )
+        .child(
+          h_flex()
+            .flex_1()
+            .min_w(0)
+            .overflow_hidden()
+            .text_color(!viewed ? t.foreground : open ? t.muted : t.dim)
+            .children(this.pathParts(f, room, t, false, dim)),
+        )
+        .when(f.add > 0, (e) => e.child(cell(`+${compact(f.add)}`, slots.add, t.added_words)))
+        .when(slots.del > 0 && (f.add > 0 || f.del > 0), (e) =>
+          e.child(cell(f.del > 0 && `−${compact(f.del)}`, slots.del, t.removed)),
+        )
+    );
   }
 
   // A session's comment count in the picker's menu. In the folder on screen it goes only on the session a
@@ -2796,10 +4353,16 @@ export default class Changes extends View {
   // PICKER_FLOOR. The View and expand buttons, `fixed` wide given what shows, always stay.
   headerFit(px, pickerPx, fixed) {
     const shown = Object.fromEntries(GIVE_WAY.map((part) => [part, px[part] > 0]));
-    const besides = () => 12 + [...fixed(shown), ...["base", "totals", "count", "width", "compare"].filter((part) => shown[part]).map((part) => px[part]),
-      ...(shown.view ? [px.view - (shown.viewWords ? 0 : px.viewWords)] : []),
-      ...(shown.plan ? [px.plan - (shown.planCount ? 0 : px.planCount)] : [])].reduce((sum, w) => sum + w + HEADER_GAP, 0);
-    const over = (part) => besides() + (READOUTS.includes(part) ? pickerPx : Math.min(pickerPx, PICKER_FLOOR)) > this.width;
+    const besides = () =>
+      12 +
+      [
+        ...fixed(shown),
+        ...["base", "totals", "count", "width", "compare"].filter((part) => shown[part]).map((part) => px[part]),
+        ...(shown.view ? [px.view - (shown.viewWords ? 0 : px.viewWords)] : []),
+        ...(shown.plan ? [px.plan - (shown.planCount ? 0 : px.planCount)] : []),
+      ].reduce((sum, w) => sum + w + HEADER_GAP, 0);
+    const over = (part) =>
+      besides() + (READOUTS.includes(part) ? pickerPx : Math.min(pickerPx, PICKER_FLOOR)) > this.width;
     if (!this.width) return { shown, room: undefined };
     for (const part of GIVE_WAY) if (over(part)) shown[part] = false;
     // A wide part leaving can make room again for a small one that left before it.
@@ -2814,159 +4377,455 @@ export default class Changes extends View {
   // The branch a comparison goes by and how far ahead of it this one is. The branch gives way when there's no room for all of it.
   baseWords(lead = "") {
     const { ref, ahead } = this.base;
-    return h_flex().min_w(0).items_baseline().when(Boolean(lead), (e) => e.child(div().flex_none().child(`${lead}\u00a0`))).child(div().min_w(0).truncate().text_ellipsis_middle().map(codeWords(1)).child(ref)).child(div().flex_none().child(`\u00a0· ${count(ahead, "commit", "commits")}`));
+    return h_flex()
+      .min_w(0)
+      .items_baseline()
+      .when(Boolean(lead), (e) => e.child(div().flex_none().child(`${lead}\u00a0`)))
+      .child(div().min_w(0).truncate().text_ellipsis_middle().map(codeWords(1)).child(ref))
+      .child(
+        div()
+          .flex_none()
+          .child(`\u00a0· ${count(ahead, "commit", "commits")}`),
+      );
   }
 
   // Everything that changes how a diff is drawn. While the header has no room for the compare
   // choices they head this menu, as the plan ends it once its button goes.
   viewRows(shown, canCompare, baseLabel, canWiden) {
     const o = this.options;
-    const flip = (id, label, on, action) => ({ id, label, on, action }), list = this.view() === "list";
+    const flip = (id, label, on, action) => ({ id, label, on, action }),
+      list = this.view() === "list";
     return [
-      ...(shown.view ? [] : VIEWS.map(({ id, label }, i) => ({ id: `view-${id}`, label, checked: this.view() === id, title: i ? undefined : "Show as", line: i === VIEWS.length - 1, action: (cx) => this.showView(id, cx) }))),
-      ...(canCompare && !shown.compare ? COMPARE.map((value, i) => ({
-        id: `compare-${value}`, label: COMPARE_LABELS[value], checked: o.compare === value, ...(value === "branch" && baseLabel ? { note: this.baseWords(), tip: sinceTip(baseLabel) } : {}), title: i ? undefined : "Compare", line: i === COMPARE.length - 1,
-        action: (cx) => this.setOption("compare", value, cx),
-      })) : []),
+      ...(shown.view
+        ? []
+        : VIEWS.map(({ id, label }, i) => ({
+            id: `view-${id}`,
+            label,
+            checked: this.view() === id,
+            title: i ? undefined : "Show as",
+            line: i === VIEWS.length - 1,
+            action: (cx) => this.showView(id, cx),
+          }))),
+      ...(canCompare && !shown.compare
+        ? COMPARE.map((value, i) => ({
+            id: `compare-${value}`,
+            label: COMPARE_LABELS[value],
+            checked: o.compare === value,
+            ...(value === "branch" && baseLabel ? { note: this.baseWords(), tip: sinceTip(baseLabel) } : {}),
+            title: i ? undefined : "Compare",
+            line: i === COMPARE.length - 1,
+            action: (cx) => this.setOption("compare", value, cx),
+          }))
+        : []),
       ...(canWiden && !shown.width ? [widthRow(this.wide(), (wide) => this.pickWide(wide))] : []),
       // Reader always wraps and shows only what changed.
-      ...(list ? [flip("split-view", "Side by side", this.split, () => this.toggleSplit()),
-        flip("wrap-lines", "Wrap long lines", this.wrapping(), () => this.toggleWrap()),
-        flip("whole-file", "Whole file", o.wholeFile, (cx) => this.setOption("wholeFile", !o.wholeFile, cx))] : []),
-      flip("show-whitespace", "Whitespace changes", !o.hideWhitespace, (cx) => this.setOption("hideWhitespace", !o.hideWhitespace, cx)),
-      ...(!this.plan?.path || shown.plan ? [] : this.plan.error ? [{ id: "plan-missing", label: PLAN_MISSING, tip: this.planTip() }]
-        : [{ id: "open-plan", label: "Open plan", tip: this.planTip(), action: () => this.openPlan() }]),
+      ...(list
+        ? [
+            flip("split-view", "Side by side", this.split, () => this.toggleSplit()),
+            flip("wrap-lines", "Wrap long lines", this.wrapping(), () => this.toggleWrap()),
+            flip("whole-file", "Whole file", o.wholeFile, (cx) => this.setOption("wholeFile", !o.wholeFile, cx)),
+          ]
+        : []),
+      flip("show-whitespace", "Whitespace changes", !o.hideWhitespace, (cx) =>
+        this.setOption("hideWhitespace", !o.hideWhitespace, cx),
+      ),
+      ...(!this.plan?.path || shown.plan
+        ? []
+        : this.plan.error
+          ? [{ id: "plan-missing", label: PLAN_MISSING, tip: this.planTip() }]
+          : [{ id: "open-plan", label: "Open plan", tip: this.planTip(), action: () => this.openPlan() }]),
     ];
   }
 
   // GitHub's per-file Viewed checkbox.
   viewedToggle(file, t, labeled, id = "file-viewed", radius = lookOf(t).corner) {
-    return h_flex().id(id).h(ROW).px(7).gap(5).flex_none().items_center().rounded(radius).cursor_pointer().map(lights(t, id, { radius }))
-      .text_size(TEXT).text_color(file.viewed ? t.foreground : t.muted).on_click((_e, cx) => (id === "file-viewed" ? this.toggleViewed(cx) : this.toggleViewed(cx, file, () => {})))
-      // The filled box fades in over the empty one. The next file has its own, so it opens as it is.
-      .child(div().relative().size(14).flex_none().child(div().absolute().inset_0().rounded(4).border_1().border_color(lookOf(t).faint).bg(t.background))
-        .child(div().id(`${id}-tick-${file.path}`).absolute().inset_0().rounded(4).bg(t.solid).flex().items_center().justify_center().opacity(file.viewed ? 1 : 0).transition("opacity", PICK)
-          .child(svg("mods/workspace-chrome/check.svg").size(10).text_color(t.solid_foreground))))
-      .when(labeled, (e) => e.child("Viewed"))
-      .when(!labeled, (e) => e.map(tipOn(t, id, file.viewed ? "Viewed" : "Mark as viewed")));
+    return (
+      h_flex()
+        .id(id)
+        .h(ROW)
+        .px(7)
+        .gap(5)
+        .flex_none()
+        .items_center()
+        .rounded(radius)
+        .cursor_pointer()
+        .map(lights(t, id, { radius }))
+        .text_size(TEXT)
+        .text_color(file.viewed ? t.foreground : t.muted)
+        .on_click((_e, cx) => (id === "file-viewed" ? this.toggleViewed(cx) : this.toggleViewed(cx, file, () => {})))
+        // The filled box fades in over the empty one. The next file has its own, so it opens as it is.
+        .child(
+          div()
+            .relative()
+            .size(14)
+            .flex_none()
+            .child(div().absolute().inset_0().rounded(4).border_1().border_color(lookOf(t).faint).bg(t.background))
+            .child(
+              div()
+                .id(`${id}-tick-${file.path}`)
+                .absolute()
+                .inset_0()
+                .rounded(4)
+                .bg(t.solid)
+                .flex()
+                .items_center()
+                .justify_center()
+                .opacity(file.viewed ? 1 : 0)
+                .transition("opacity", PICK)
+                .child(svg("mods/workspace-chrome/check.svg").size(10).text_color(t.solid_foreground)),
+            ),
+        )
+        .when(labeled, (e) => e.child("Viewed"))
+        .when(!labeled, (e) => e.map(tipOn(t, id, file.viewed ? "Viewed" : "Mark as viewed")))
+    );
   }
 
   // Over the diff: which file it is, then the steps through its changes, what opens or searches it,
   // and Viewed. With the list beside it, files are picked there, so the steps between them go.
   fileHeader(shown, t) {
-    const at = shown.findIndex(f => f.path === this.open), file = this.files.find(f => f.path === this.open);
+    const at = shown.findIndex((f) => f.path === this.open),
+      file = this.files.find((f) => f.path === this.open);
     if (!file) return null;
-    const gone = file.status === "D" && !file.onDisk, hasChanges = !this.hidden && this.changes?.length > 0;
+    const gone = file.status === "D" && !file.onDisk,
+      hasChanges = !this.hidden && this.changes?.length > 0;
     // "3 of 27" keeps the width of its longest value, so the arrow and path beside it don't shift as it ticks.
-    const counter = `${thousands(shown.length)} of ${thousands(shown.length)}`, counted = at >= 0 && shown.length > 1;
-    const px = { tools: ROW + 2, steps: this.columned() ? 0 : 2 * ROW + 2 + (counted ? figuresPx(counter, TEXT) + 2 : 0) + 2, word: VIEWED_WIDTH - ROW };
+    const counter = `${thousands(shown.length)} of ${thousands(shown.length)}`,
+      counted = at >= 0 && shown.length > 1;
+    const px = {
+      tools: ROW + 2,
+      steps: this.columned() ? 0 : 2 * ROW + 2 + (counted ? figuresPx(counter, TEXT) + 2 : 0) + 2,
+      word: VIEWED_WIDTH - ROW,
+    };
     const parts = { tools: true, steps: px.steps > 0, word: true };
     // The row's padding, the name's, the two change arrows, the first of the tools, Viewed's box and the gaps between them.
-    const room = () => this.diffWidth() - 12 - 2 * (parts.steps ? PATH_PAD : 8) - 4 * ROW - 4 * 2 - FILE_GIVE_WAY.reduce((sum, part) => sum + (parts[part] ? px[part] : 0), 0);
+    const room = () =>
+      this.diffWidth() -
+      12 -
+      2 * (parts.steps ? PATH_PAD : 8) -
+      4 * ROW -
+      4 * 2 -
+      FILE_GIVE_WAY.reduce((sum, part) => sum + (parts[part] ? px[part] : 0), 0);
     const keeps = Math.min(NAME_KEEPS, codeWordsPx(basename(file.path)));
     if (this.width) for (const part of FILE_GIVE_WAY) if (room() < keeps) parts[part] = false;
     // Over the whole path a tooltip would only repeat it. Of a moved file it shows where that was, and not where it is.
-    const whole = !this.width || codeWordsPx(basename(file.path)) + (file.path.includes("/") ? FOLDER_GAP + codeWordsPx(dirname(file.path)) : 0) <= room();
+    const whole =
+      !this.width ||
+      codeWordsPx(basename(file.path)) + (file.path.includes("/") ? FOLDER_GAP + codeWordsPx(dirname(file.path)) : 0) <=
+        room();
     const openTip = gone ? "This file was deleted" : "Open in Files";
-    return h_flex().h(BAR).flex_none().px(6).gap(2).items_center().border_b(1).border_color(t.border).text_size(TEXT).line_height(WORDS_TALL)
-      .when(parts.steps, (e) => e.child(h_flex().id("file-steps").flex_none().gap(2).items_center()
-        .child(iconButton("file-prev", "mods/workspace-chrome/chevron-left.svg", at > 0, t, (cx) => this.stepFile(-1, cx), "Previous file"))
-        .when(counted, (e) => e.child(h_flex().flex_none().min_w(figuresPx(counter, TEXT)).justify_center().text_color(t.dim).child(figures(`${thousands(at + 1)} of ${thousands(shown.length)}`, TEXT))))
-        .child(iconButton("file-next", "mods/workspace-chrome/chevron-right.svg", at >= 0 && at < shown.length - 1, t, (cx) => this.stepFile(1, cx), "Next file"))))
-      .child(h_flex().id("file-path").flex_1().min_w(0).px(parts.steps ? PATH_PAD : 8).overflow_hidden().map(codeWords(1)).font_medium().map(tipOn(t, "file-path", file.oldPath ? `${file.oldPath} → ${file.path}` : !whole && file.path)).map(offersCopy("Copy path", file.path))
-        .children(this.pathParts(file, room(), t, true)))
-      .when(parts.tools, (e) => e
-        .child(iconButton("open-files", "mods/workspace-chrome/file-text.svg", !gone, t, () => this.openInFiles(), openTip))
-        .child(iconButton("find-open", "mods/workspace-chrome/search.svg", true, t, () => this.openFind(), `Find in changes (${findKey()})`)))
-      .child(iconButton("change-prev", "mods/tc-changes/chevrons-up.svg", hasChanges, t, () => this.stepChange(-1), "Previous change"))
-      .child(iconButton("change-next", "mods/tc-changes/chevrons-down.svg", hasChanges, t, () => this.stepChange(1), "Next change"))
-      .when(!parts.tools, (e) => e.child(this.fileMenu.render(t, svg("mods/tc-changes/ellipsis.svg").size(ICON), [
-        gone ? { id: "menu-open-files", label: openTip } : { id: "menu-open-files", label: openTip, action: () => this.openInFiles() },
-        { id: "menu-find", label: "Find in changes", note: findKey(), action: () => this.openFind() },
-      ], { width: FILE_MENU_WIDTH, align: "right", tip: "More", icon: true })))
+    return h_flex()
+      .h(BAR)
+      .flex_none()
+      .px(6)
+      .gap(2)
+      .items_center()
+      .border_b(1)
+      .border_color(t.border)
+      .text_size(TEXT)
+      .line_height(WORDS_TALL)
+      .when(parts.steps, (e) =>
+        e.child(
+          h_flex()
+            .id("file-steps")
+            .flex_none()
+            .gap(2)
+            .items_center()
+            .child(
+              iconButton(
+                "file-prev",
+                "mods/workspace-chrome/chevron-left.svg",
+                at > 0,
+                t,
+                (cx) => this.stepFile(-1, cx),
+                "Previous file",
+              ),
+            )
+            .when(counted, (e) =>
+              e.child(
+                h_flex()
+                  .flex_none()
+                  .min_w(figuresPx(counter, TEXT))
+                  .justify_center()
+                  .text_color(t.dim)
+                  .child(figures(`${thousands(at + 1)} of ${thousands(shown.length)}`, TEXT)),
+              ),
+            )
+            .child(
+              iconButton(
+                "file-next",
+                "mods/workspace-chrome/chevron-right.svg",
+                at >= 0 && at < shown.length - 1,
+                t,
+                (cx) => this.stepFile(1, cx),
+                "Next file",
+              ),
+            ),
+        ),
+      )
+      .child(
+        h_flex()
+          .id("file-path")
+          .flex_1()
+          .min_w(0)
+          .px(parts.steps ? PATH_PAD : 8)
+          .overflow_hidden()
+          .map(codeWords(1))
+          .font_medium()
+          .map(tipOn(t, "file-path", file.oldPath ? `${file.oldPath} → ${file.path}` : !whole && file.path))
+          .map(offersCopy("Copy path", file.path))
+          .children(this.pathParts(file, room(), t, true)),
+      )
+      .when(parts.tools, (e) =>
+        e
+          .child(
+            iconButton(
+              "open-files",
+              "mods/workspace-chrome/file-text.svg",
+              !gone,
+              t,
+              () => this.openInFiles(),
+              openTip,
+            ),
+          )
+          .child(
+            iconButton(
+              "find-open",
+              "mods/workspace-chrome/search.svg",
+              true,
+              t,
+              () => this.openFind(),
+              `Find in changes (${findKey()})`,
+            ),
+          ),
+      )
+      .child(
+        iconButton(
+          "change-prev",
+          "mods/tc-changes/chevrons-up.svg",
+          hasChanges,
+          t,
+          () => this.stepChange(-1),
+          "Previous change",
+        ),
+      )
+      .child(
+        iconButton(
+          "change-next",
+          "mods/tc-changes/chevrons-down.svg",
+          hasChanges,
+          t,
+          () => this.stepChange(1),
+          "Next change",
+        ),
+      )
+      .when(!parts.tools, (e) =>
+        e.child(
+          this.fileMenu.render(
+            t,
+            svg("mods/tc-changes/ellipsis.svg").size(ICON),
+            [
+              gone
+                ? { id: "menu-open-files", label: openTip }
+                : { id: "menu-open-files", label: openTip, action: () => this.openInFiles() },
+              { id: "menu-find", label: "Find in changes", note: findKey(), action: () => this.openFind() },
+            ],
+            { width: FILE_MENU_WIDTH, align: "right", tip: "More", icon: true },
+          ),
+        ),
+      )
       .child(this.viewedToggle(file, t, parts.word));
   }
 
   findBar(t) {
-    const count = this.matches.length, limited = count >= 10000;
+    const count = this.matches.length,
+      limited = count >= 10000;
     // A press beside the box, like on the count, leaves the keyboard in it.
-    return h_flex().h(BAR).flex_none().px(6).gap(2).items_center().line_height(WORDS_TALL).border_b(1).border_color(t.border).on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    return h_flex()
+      .h(BAR)
+      .flex_none()
+      .px(6)
+      .gap(2)
+      .items_center()
+      .line_height(WORDS_TALL)
+      .border_b(1)
+      .border_color(t.border)
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .child(field(t, "find-text", this.findInput, this.finding).flex_1().min_w(0))
-      .child(findSteps(t, { typed: Boolean(this.query), at: this.findAt, count, more: limited ? "+" : "" },
-        iconButton("find-prev", "mods/tc-changes/chevron-up.svg", count > 0, t, (cx) => { this.stepFind(-1); cx.notify(); }, "Previous match (Shift+Enter)"),
-        iconButton("find-next", "mods/workspace-chrome/chevron-down.svg", count > 0, t, (cx) => { this.stepFind(1); cx.notify(); }, "Next match (Enter)"),
-        iconButton("find-close", "mods/workspace-chrome/x.svg", true, t, (cx) => this.closeFind(cx), "Close (Escape)")));
+      .child(
+        findSteps(
+          t,
+          { typed: Boolean(this.query), at: this.findAt, count, more: limited ? "+" : "" },
+          iconButton(
+            "find-prev",
+            "mods/tc-changes/chevron-up.svg",
+            count > 0,
+            t,
+            (cx) => {
+              this.stepFind(-1);
+              cx.notify();
+            },
+            "Previous match (Shift+Enter)",
+          ),
+          iconButton(
+            "find-next",
+            "mods/workspace-chrome/chevron-down.svg",
+            count > 0,
+            t,
+            (cx) => {
+              this.stepFind(1);
+              cx.notify();
+            },
+            "Next match (Enter)",
+          ),
+          iconButton(
+            "find-close",
+            "mods/workspace-chrome/x.svg",
+            true,
+            t,
+            (cx) => this.closeFind(cx),
+            "Close (Escape)",
+          ),
+        ),
+      );
   }
 
-  clearFilter(cx) { this.filter = ""; this.filterInput.set_value(""); cx.notify(); }
+  clearFilter(cx) {
+    this.filter = "";
+    this.filterInput.set_value("");
+    cx.notify();
+  }
 
   hiddenNotice(t) {
-    const file = this.files.find(f => f.path === this.open);
-    const text = this.hidden === "deleted" ? `${file?.onDisk ? "Removed from git" : "Deleted"}, ${count(file?.del ?? 0, "line")}`
-      : HIDDEN_TEXT[this.hidden] ?? `Large change hidden: +${thousands(file?.add ?? 0)} −${thousands(file?.del ?? 0)}`;
-    return h_flex().flex_1().min_h(0).pr(6).items_start()
+    const file = this.files.find((f) => f.path === this.open);
+    const text =
+      this.hidden === "deleted"
+        ? `${file?.onDisk ? "Removed from git" : "Deleted"}, ${count(file?.del ?? 0, "line")}`
+        : (HIDDEN_TEXT[this.hidden] ??
+          `Large change hidden: +${thousands(file?.add ?? 0)} −${thousands(file?.del ?? 0)}`);
+    return h_flex()
+      .flex_1()
+      .min_h(0)
+      .pr(6)
+      .items_start()
       .child(notice(text, t.muted).min_w(0).flex_shrink(1))
-      .child(div().flex_none().py(6).child(textButton("show-diff", "Show changes", t, (cx) => this.reveal(cx))));
+      .child(
+        div()
+          .flex_none()
+          .py(6)
+          .child(textButton("show-diff", "Show changes", t, (cx) => this.reveal(cx))),
+      );
   }
 
   planTip() {
     const { path, error, guessed } = this.plan;
-    return error ? `${error}. This session named it as its plan.` : `Open ${basename(path)}${guessed ? `. ${GUESS_TIP}` : ""}`;
+    return error
+      ? `${error}. This session named it as its plan.`
+      : `Open ${basename(path)}${guessed ? `. ${GUESS_TIP}` : ""}`;
   }
   // "Plan 7 of 12", with a green check once all of it is done, or "Plan" for one with no checklist. A label whose file can't be read says so.
   planButton(t, counted = true) {
     const { path, error, progress } = this.plan ?? {};
     if (!path) return null;
-    if (error) return div().id("plan-missing").flex_none().text_color(t.dim).map(tipOn(t, "plan-missing", this.planTip())).child(PLAN_MISSING);
+    if (error)
+      return div()
+        .id("plan-missing")
+        .flex_none()
+        .text_color(t.dim)
+        .map(tipOn(t, "plan-missing", this.planTip()))
+        .child(PLAN_MISSING);
     const count = counted && planCount(progress);
-    return textButton("open-plan", h_flex().gap(5).child("Plan").when(Boolean(count), (e) => e.when(count.finished, (e) => e.child(svg("mods/workspace-chrome/check.svg").size(PLAN_CHECK).flex_none().text_color(t.finished_words))).child(div().text_color(t.muted).child(figures(count.text, TEXT)))), t, () => this.openPlan())
-      .map(tipOn(t, "plan-missing", this.planTip()));
+    return textButton(
+      "open-plan",
+      h_flex()
+        .gap(5)
+        .child("Plan")
+        .when(Boolean(count), (e) =>
+          e
+            .when(count.finished, (e) =>
+              e.child(svg("mods/workspace-chrome/check.svg").size(PLAN_CHECK).flex_none().text_color(t.finished_words)),
+            )
+            .child(div().text_color(t.muted).child(figures(count.text, TEXT))),
+        ),
+      t,
+      () => this.openPlan(),
+    ).map(tipOn(t, "plan-missing", this.planTip()));
   }
   planPx() {
-    const { path, error, progress } = this.plan ?? {}, count = planCount(progress);
+    const { path, error, progress } = this.plan ?? {},
+      count = planCount(progress);
     if (!path) return { plan: 0, planCount: 0 };
     const planCountPx = !error && count ? 5 + figuresPx(count.text, TEXT) + (count.finished ? PLAN_CHECK + 5 : 0) : 0;
-    return { plan: error ? textPx(PLAN_MISSING, TEXT) : 22 + textPx("Plan", TEXT) + planCountPx, planCount: planCountPx };
+    return {
+      plan: error ? textPx(PLAN_MISSING, TEXT) : 22 + textPx("Plan", TEXT) + planCountPx,
+      planCount: planCountPx,
+    };
   }
 
-  render(cx) { return this.motion.drawing(cx, () => this.draw(cx)); }
+  render(cx) {
+    return this.motion.drawing(cx, () => this.draw(cx));
+  }
   draw(cx) {
     this.drawn++;
     this.widening.now();
     if (shared(BACK_HANDOFF)) this.takeBack(cx);
     if (this.wasTyping) cx.timer.after(0, (cx) => this.typeOn(cx));
     if (this.key() !== this.context?.key) this.refresh(cx);
-    else if (this.shownView && !this.loading && this.files.length && (this.view() !== this.shownView || (this.shownView === "reader" && this.reader.outdated()))) this.followView(cx);
+    else if (
+      this.shownView &&
+      !this.loading &&
+      this.files.length &&
+      (this.view() !== this.shownView || (this.shownView === "reader" && this.reader.outdated()))
+    )
+      this.followView(cx);
     else this.refreshIfDue(cx);
     // A switch between one column and side by side renumbers the list's rows: keep the top line in view.
     const split = this.splitOverride ?? this.autoSplit();
     if (split !== this.split) {
       const [top] = this.visibleRows(undefined, this.drawnSpans());
-      this.setSplit(split); this.dragging = false;
+      this.setSplit(split);
+      this.dragging = false;
       if (this.rows.length) this.scrollToRow(top, "top");
     }
-    if (!split || this.diffXPath !== this.open) { this.diffX = 0; this.diffXPath = this.open; }
-    else this.diffX = Math.min(this.diffX, this.maxDiffX());
+    if (!split || this.diffXPath !== this.open) {
+      this.diffX = 0;
+      this.diffXPath = this.open;
+    } else this.diffX = Math.min(this.diffX, this.maxDiffX());
     this.loadPlan(cx);
     const reviewTab = this.reviewTab();
-    const reading = this.view() === "reader", t = dress(this.motion.on(theme(), cx)), size = settings().font_size, add = this.files.reduce((n, f) => n + f.add, 0), del = this.files.reduce((n, f) => n + f.del, 0);
-    const sessions = this.sessions(), comments = this.shownComments(), target = this.target(), who = target && called(target.label, target.address), sendsTo = target && `Send to ${who}`, shown = this.shownFiles();
+    const reading = this.view() === "reader",
+      t = dress(this.motion.on(theme(), cx)),
+      size = settings().font_size,
+      add = this.files.reduce((n, f) => n + f.add, 0),
+      del = this.files.reduce((n, f) => n + f.del, 0);
+    const sessions = this.sessions(),
+      comments = this.shownComments(),
+      target = this.target(),
+      who = target && called(target.label, target.address),
+      sendsTo = target && `Send to ${who}`,
+      shown = this.shownFiles();
     const marked = this.commentedMarks(comments);
     this.followEdit();
-    const selRows = this.selectedRows(), viewedCount = this.files.filter(f => f.viewed).length;
+    const selRows = this.selectedRows(),
+      viewedCount = this.files.filter((f) => f.viewed).length;
     this.codeFont = codeFont();
     // Wrapping turned on or off, here or in another copy, or a new width while wrapping, changes
     // how tall the rows above the view are: keep the row at the view's top there, as a switch to
     // side by side does. Only for the rows last drawn, since a new file starts at its own top.
     const { rows: drawnRows, split: drawnSplit, spans: drawnSpans, columns: drawnColumns } = this.inline;
-    if (drawnRows === this.rows && drawnSplit === this.split && drawnColumns !== this.wrapColumns(size) && this.rows.length) {
+    if (
+      drawnRows === this.rows &&
+      drawnSplit === this.split &&
+      drawnColumns !== this.wrapColumns(size) &&
+      this.rows.length
+    ) {
       const top = drawnSpans.at(this.diffScroll.offset().y).index;
       if (top > 0) this.scrollFloating(top, "top");
     }
     this.layoutInline(comments, selRows);
     const canAdd = Boolean((this.editing || selRows.length) && this.draft.trim());
     this.drawnSending = this.sending;
-    const late = this.lateComments(); this.drawnLate = late.length;
+    const late = this.lateComments();
+    this.drawnLate = late.length;
     const canSend = Boolean(comments.length && target && !(this.editing && !this.draft.trim()));
     const branchDiff = this.options.compare === "branch" && this.base?.ahead > 0;
     // While a newly picked session loads, the sections keep the last one's sizes, so the
@@ -2984,151 +4843,556 @@ export default class Changes extends View {
     // folder uses backslashes.
     const { cwd, on } = this.location();
     const knownCheckout = counting && Boolean(cwd && this.roots.get(rootKey(on, cwd.replace(/\\/g, "/")))?.root);
-    const layout = settling ? { ...this.layout, options: this.layout.options || knownCheckout } : {
-      options: this.root ? Boolean(this.hasHead) : knownCheckout,
-      filter: this.files.length > FILTER_AFTER,
-      listHeight: listHeight(shown.length, this.open ? OPEN_LIST_ROWS : LIST_ROWS),
-      header: Boolean(this.open),
-    };
+    const layout = settling
+      ? { ...this.layout, options: this.layout.options || knownCheckout }
+      : {
+          options: this.root ? Boolean(this.hasHead) : knownCheckout,
+          filter: this.files.length > FILTER_AFTER,
+          listHeight: listHeight(shown.length, this.open ? OPEN_LIST_ROWS : LIST_ROWS),
+          header: Boolean(this.open),
+        };
     if (!settling) this.layout = layout;
     // Bare in the layout's sheet, as Herdr's own panels are; as a tab of its own, on a filled background.
     const bare = props()?.bare === true;
     // The file count's digits are tabular and its width follows its length, so the base beside
     // it holds still while digits tick ("12 files" to "13 files").
-    const countLabel = viewedCount ? `${thousands(viewedCount)} of ${thousands(this.files.length)} viewed` : count(this.files.length, "file", "files");
-    const addLabel = `+${thousands(add)}`, delLabel = `−${thousands(del)}`;
+    const countLabel = viewedCount
+      ? `${thousands(viewedCount)} of ${thousands(this.files.length)} viewed`
+      : count(this.files.length, "file", "files");
+    const addLabel = `+${thousands(add)}`,
+      delLabel = `−${thousands(del)}`;
     const baseLabel = branchDiff ? `vs ${this.base.ref} · ${count(this.base.ahead, "commit", "commits")}` : "";
-    const here = this.location(), following = { target: here.target, folder: this.root ?? here.cwd };
-    const picked = COMPARE_LABELS[this.options.compare], pickerPx = this.picker.px(sessions, this.pinned, following);
+    const here = this.location(),
+      following = { target: here.target, folder: this.root ?? here.cwd };
+    const picked = COMPARE_LABELS[this.options.compare],
+      pickerPx = this.picker.px(sessions, this.pinned, following);
     // A part with nothing to say, like the base on a branch with nothing ahead, is 0 wide.
     const viewPx = switchPx(VIEWS.map(({ label }) => label));
     const widening = layout.options && !empty && this.canWiden();
-    const { shown: parts, room } = this.headerFit({
-      base: baseLabel && layout.options ? textPx(baseLabel.replace(this.base.ref, ""), TEXT) + codeWordsPx(this.base.ref) : 0,
-      // Reader's page has both.
-      totals: reading ? 0 : figuresPx(addLabel, TEXT) + 8 + figuresPx(delLabel, TEXT), count: reading ? 0 : figuresPx(countLabel, TEXT), width: widening ? ROW : 0,
-      view: layout.options ? viewPx : 0, viewWords: layout.options ? viewPx - iconSwitchPx(VIEWS.length) : 0,
-      compare: layout.options ? switchPx(Object.values(COMPARE_LABELS)) : 0, ...this.planPx(),
-    }, pickerPx, (parts) => [MENU_BUTTON_PX + textPx(layout.options && !parts.compare ? picked : "View", TEXT), ROW]);
-    const merged = layout.options && !parts.compare, plan = parts.plan && this.planButton(t, parts.planCount);
+    const { shown: parts, room } = this.headerFit(
+      {
+        base:
+          baseLabel && layout.options
+            ? textPx(baseLabel.replace(this.base.ref, ""), TEXT) + codeWordsPx(this.base.ref)
+            : 0,
+        // Reader's page has both.
+        totals: reading ? 0 : figuresPx(addLabel, TEXT) + 8 + figuresPx(delLabel, TEXT),
+        count: reading ? 0 : figuresPx(countLabel, TEXT),
+        width: widening ? ROW : 0,
+        view: layout.options ? viewPx : 0,
+        viewWords: layout.options ? viewPx - iconSwitchPx(VIEWS.length) : 0,
+        compare: layout.options ? switchPx(Object.values(COMPARE_LABELS)) : 0,
+        ...this.planPx(),
+      },
+      pickerPx,
+      (parts) => [MENU_BUTTON_PX + textPx(layout.options && !parts.compare ? picked : "View", TEXT), ROW],
+    );
+    const merged = layout.options && !parts.compare,
+      plan = parts.plan && this.planButton(t, parts.planCount);
     const quiet = counting || empty;
-    const panel = v_flex().id("changes").map(tipRoom(t, "changes", 6)).size_full().min_h(0).overflow_hidden().when(!bare, (e) => e.bg(t.background)).text_color(t.foreground).text_size(TEXT).track_focus(this.handle)
-      .children(this.wasTyping ? [keeps.stand(this.wasTyping, cx, () => { this.wasTyping = null; })] : [])
+    const panel = v_flex()
+      .id("changes")
+      .map(tipRoom(t, "changes", 6))
+      .size_full()
+      .min_h(0)
+      .overflow_hidden()
+      .when(!bare, (e) => e.bg(t.background))
+      .text_color(t.foreground)
+      .text_size(TEXT)
+      .track_focus(this.handle)
+      .children(
+        this.wasTyping
+          ? [
+              keeps.stand(this.wasTyping, cx, () => {
+                this.wasTyping = null;
+              }),
+            ]
+          : [],
+      )
       .on_size_change((size, cx) => {
         const width = size.width / (settings().zoom ?? 1);
         if (width === this.width && !this.widening.next) return;
-        this.widening.change(cx, () => { this.width = width; }, (cx, drawn) => {
-          // Over the diff the list is five rows again, so the open file can be past its end.
-          const revealed = this.columned() !== this.wasColumned && this.open;
-          this.wasColumned = this.columned();
-          if (revealed) this.revealOpen();
-          // Shared state is saved to disk, so a window drag writes it only when the layout changes.
-          if (layoutAt(this.width) !== layoutAt(shared(this.widthKey()) ?? 0)) setShared(this.widthKey(), this.width);
-          if (!drawn || revealed) cx.notify();
-        });
+        this.widening.change(
+          cx,
+          () => {
+            this.width = width;
+          },
+          (cx, drawn) => {
+            // Over the diff the list is five rows again, so the open file can be past its end.
+            const revealed = this.columned() !== this.wasColumned && this.open;
+            this.wasColumned = this.columned();
+            if (revealed) this.revealOpen();
+            // Shared state is saved to disk, so a window drag writes it only when the layout changes.
+            if (layoutAt(this.width) !== layoutAt(shared(this.widthKey()) ?? 0)) setShared(this.widthKey(), this.width);
+            if (!drawn || revealed) cx.notify();
+          },
+        );
       })
       .on_key_down((e, cx) => {
-        if ((e.keystroke === "ctrl-c" || e.keystroke === "cmd-c") && !this.commenting && !this.filtering && !this.finding && selRows.length) { this.copySelection(cx); cx.stop_propagation(); return; }
-        if ((e.keystroke === "ctrl-f" || e.keystroke === "cmd-f") && this.open) { this.openFind(undefined, cx); cx.stop_propagation(); cx.notify(); return; }
+        if (
+          (e.keystroke === "ctrl-c" || e.keystroke === "cmd-c") &&
+          !this.commenting &&
+          !this.filtering &&
+          !this.finding &&
+          selRows.length
+        ) {
+          this.copySelection(cx);
+          cx.stop_propagation();
+          return;
+        }
+        if ((e.keystroke === "ctrl-f" || e.keystroke === "cmd-f") && this.open) {
+          this.openFind(undefined, cx);
+          cx.stop_propagation();
+          cx.notify();
+          return;
+        }
         if (e.key !== "escape") return;
-        if (this.finding) { this.closeFind(cx); cx.stop_propagation(); return; }
-        if (this.commenting || this.sel || this.editing) { this.cancelBox(cx); this.handle.focus(); cx.stop_propagation(); }
-        else if (this.filtering) { this.clearFilter(cx); this.filterInput.blur(); this.handle.focus(); cx.stop_propagation(); }
+        if (this.finding) {
+          this.closeFind(cx);
+          cx.stop_propagation();
+          return;
+        }
+        if (this.commenting || this.sel || this.editing) {
+          this.cancelBox(cx);
+          this.handle.focus();
+          cx.stop_propagation();
+        } else if (this.filtering) {
+          this.clearFilter(cx);
+          this.filterInput.blur();
+          this.handle.focus();
+          cx.stop_propagation();
+        }
       })
       // The one row over the change, padded 6px like the rows under it so its buttons line up with theirs.
-      .child(h_flex().id("changes-header").h(BAR).flex_none().px(6).gap(HEADER_GAP).items_center().border_b(1).border_color(t.border).text_size(TEXT).line_height(WORDS_TALL)
-        // Should a guess at text widths run short, this half clips; the buttons after it never do.
-        .child(h_flex().flex_1().min_w(0).overflow_hidden().gap(HEADER_GAP).items_center()
-          .child(this.picker.render(t, sessions, this.pinned, following, {
-            room, width: this.width,
-            onPin: (address, cx) => this.pin(address, cx), countOf: (s) => this.chipCount(s, comments, target),
-          }))
-          .when(parts.compare, (e) => e.child(switcher("compare", COMPARE.map((value) => ({ id: value, label: COMPARE_LABELS[value], tip: value === "branch" && baseLabel ? sinceTip(baseLabel) : undefined })), this.options.compare, t, (value, cx) => this.setOption("compare", value, cx))))
-          .when(parts.base, (e) => e.child(div().id("branch-base").min_w(0).overflow_hidden().text_color(t.dim).child(this.baseWords("vs")))))
-        .when(parts.count, (e) => e.child(h_flex().id("file-count").flex_none().text_color(t.dim).when(quiet, (e) => e.opacity(0)).child(figures(countLabel, TEXT))))
-        .when(parts.totals, (e) => e.child(h_flex().id("changes-totals").flex_none().gap(8).when(quiet, (e) => e.opacity(0))
-          .child(div().flex_none().text_color(t.added_words).child(figures(addLabel, TEXT)))
-          .child(div().flex_none().text_color(t.removed).child(figures(delLabel, TEXT)))))
-        .when(Boolean(plan), (e) => e.child(plan))
-        // Left of what's always there, so nothing moves as this comes and goes with the width.
-        .when(parts.width, (e) => e.child(widthButton(t, this.wide(), (wide) => this.pickWide(wide), "changes-width")))
-        .when(parts.view, (e) => e.child(switcher("view", VIEWS.map(({ icon, ...choice }) => (parts.viewWords ? choice : { ...choice, tip: choice.label, icon })), reading ? "reader" : "list", t, (view, cx) => this.showView(view, cx))))
-        .child(this.viewMenu.render(t, div().flex_none().child(merged ? picked : "View"), this.viewRows(parts, layout.options, baseLabel, widening), {
-          // Its right edge is the button's, so this much keeps its left edge inside the panel.
-          width: merged ? Math.max(VIEW_WIDTH, Math.min(MERGED_WIDTH, this.width - ROW - HEADER_GAP - 12)) : VIEW_WIDTH, align: "right", tip: merged ? "Compare and view options" : undefined,
-        }))
-        .child(reviewTab
-          ? iconButton("close-tab", "mods/tc-changes/minimize-2.svg", true, t, () => this.toggleTab(), "Close the Changes tab")
-          : iconButton("open-tab", "mods/tc-changes/maximize-2.svg", true, t, () => this.toggleTab(), "Open in a tab")));
+      .child(
+        h_flex()
+          .id("changes-header")
+          .h(BAR)
+          .flex_none()
+          .px(6)
+          .gap(HEADER_GAP)
+          .items_center()
+          .border_b(1)
+          .border_color(t.border)
+          .text_size(TEXT)
+          .line_height(WORDS_TALL)
+          // Should a guess at text widths run short, this half clips; the buttons after it never do.
+          .child(
+            h_flex()
+              .flex_1()
+              .min_w(0)
+              .overflow_hidden()
+              .gap(HEADER_GAP)
+              .items_center()
+              .child(
+                this.picker.render(t, sessions, this.pinned, following, {
+                  room,
+                  width: this.width,
+                  onPin: (address, cx) => this.pin(address, cx),
+                  countOf: (s) => this.chipCount(s, comments, target),
+                }),
+              )
+              .when(parts.compare, (e) =>
+                e.child(
+                  switcher(
+                    "compare",
+                    COMPARE.map((value) => ({
+                      id: value,
+                      label: COMPARE_LABELS[value],
+                      tip: value === "branch" && baseLabel ? sinceTip(baseLabel) : undefined,
+                    })),
+                    this.options.compare,
+                    t,
+                    (value, cx) => this.setOption("compare", value, cx),
+                  ),
+                ),
+              )
+              .when(parts.base, (e) =>
+                e.child(
+                  div().id("branch-base").min_w(0).overflow_hidden().text_color(t.dim).child(this.baseWords("vs")),
+                ),
+              ),
+          )
+          .when(parts.count, (e) =>
+            e.child(
+              h_flex()
+                .id("file-count")
+                .flex_none()
+                .text_color(t.dim)
+                .when(quiet, (e) => e.opacity(0))
+                .child(figures(countLabel, TEXT)),
+            ),
+          )
+          .when(parts.totals, (e) =>
+            e.child(
+              h_flex()
+                .id("changes-totals")
+                .flex_none()
+                .gap(8)
+                .when(quiet, (e) => e.opacity(0))
+                .child(div().flex_none().text_color(t.added_words).child(figures(addLabel, TEXT)))
+                .child(div().flex_none().text_color(t.removed).child(figures(delLabel, TEXT))),
+            ),
+          )
+          .when(Boolean(plan), (e) => e.child(plan))
+          // Left of what's always there, so nothing moves as this comes and goes with the width.
+          .when(parts.width, (e) =>
+            e.child(widthButton(t, this.wide(), (wide) => this.pickWide(wide), "changes-width")),
+          )
+          .when(parts.view, (e) =>
+            e.child(
+              switcher(
+                "view",
+                VIEWS.map(({ icon, ...choice }) => (parts.viewWords ? choice : { ...choice, tip: choice.label, icon })),
+                reading ? "reader" : "list",
+                t,
+                (view, cx) => this.showView(view, cx),
+              ),
+            ),
+          )
+          .child(
+            this.viewMenu.render(
+              t,
+              div()
+                .flex_none()
+                .child(merged ? picked : "View"),
+              this.viewRows(parts, layout.options, baseLabel, widening),
+              {
+                // Its right edge is the button's, so this much keeps its left edge inside the panel.
+                width: merged
+                  ? Math.max(VIEW_WIDTH, Math.min(MERGED_WIDTH, this.width - ROW - HEADER_GAP - 12))
+                  : VIEW_WIDTH,
+                align: "right",
+                tip: merged ? "Compare and view options" : undefined,
+              },
+            ),
+          )
+          .child(
+            reviewTab
+              ? iconButton(
+                  "close-tab",
+                  "mods/tc-changes/minimize-2.svg",
+                  true,
+                  t,
+                  () => this.toggleTab(),
+                  "Close the Changes tab",
+                )
+              : iconButton(
+                  "open-tab",
+                  "mods/tc-changes/maximize-2.svg",
+                  true,
+                  t,
+                  () => this.toggleTab(),
+                  "Open in a tab",
+                ),
+          ),
+      );
     // What the list says when it has no rows: empty, loading, an error or no folder. Beside the
     // column it sits over the diff, which would otherwise stand blank, rather than wrapping in
     // the column.
     // A filter that leaves none of them out says so under its box instead.
-    const filtered = this.filter.trim(), stateLine = !this.files.length && this.stateLine(t);
+    const filtered = this.filter.trim(),
+      stateLine = !this.files.length && this.stateLine(t);
     // Past BESIDE_AT the Filter box and file list become a column beside the diff, which gets the
     // full height; in a narrower panel they stack above it and the list shrinks while a file is open.
-    const columned = this.columned() && !reading, names = target && !columned && textPx(sendsTo, TEXT) + iconPx(programAt(target.address)) <= SEND_MOST, slots = this.countSlots(shown);
+    const columned = this.columned() && !reading,
+      names = target && !columned && textPx(sendsTo, TEXT) + iconPx(programAt(target.address)) <= SEND_MOST,
+      slots = this.countSlots(shown);
     // Removing the last comment keeps the header row while it can be undone, folded or not, so Undo stays where it was.
-    const got = this.sentTo, whoGot = got ? [{ name: called(got.label, got.address), app: programAt(got.address) }] : [], lateTo = whoGot[0] ?? (target ? { name: who, app: programAt(target.address) } : { name: "the session", app: null });
-    const kept = this.withRemoved(comments, "list"), drawer = this.motion.part("comments", "comments-drawer", this.commentsOpen, 6), listed = drawer ? kept : [], listing = kept.length > 0;
+    const got = this.sentTo,
+      whoGot = got ? [{ name: called(got.label, got.address), app: programAt(got.address) }] : [],
+      lateTo =
+        whoGot[0] ?? (target ? { name: who, app: programAt(target.address) } : { name: "the session", app: null });
+    const kept = this.withRemoved(comments, "list"),
+      drawer = this.motion.part("comments", "comments-drawer", this.commentsOpen, 6),
+      listed = drawer ? kept : [],
+      listing = kept.length > 0;
     const sendBar = [
-      (listing || Boolean(late.length || this.sent || this.sendError)) && v_flex().flex_none().px(6).pt(6).gap(2).border_t(1).border_color(t.border)
-        .when(listing, (e) => e
-          // Send is as far from the row's end as from its top, so it sits evenly in the fill under the pointer.
-          // pl(5): the chevron's glyph sits 3px inside its box, so its ink starts 14px in, on
-          // the file letters' column.
-          .child(h_flex().id("comments-toggle").h(BAR - 1).pl(5).pr(BAR_IN).gap(8).items_center().line_height(WORDS_TALL).rounded(lookOf(t).corner).cursor_pointer().map(lights(t, "comments-toggle"))
-            .on_click((_e, cx) => { this.commentsOpen = !this.commentsOpen; this.motion.fold("comments", this.commentsOpen, cx); cx.notify(); })
-            .child(div().flex_none().text_color(t.dim).child(foldArrow(t, "comments-arrow", this.commentsOpen)))
-            .child(div().flex_1().min_w(0).truncate().text_size(TEXT).font_medium().child(comments.length ? count(comments.length, "comment", "comments") : "No comments"))
-            .child(solidButton("comments-send", names ? sendWords(t, who, canSend, programAt(target.address)) : "Send", t, (cx) => this.send(cx), !canSend, false, nested(lookOf(t).corner, BAR_IN))
-              // A long session name, and any in the narrow column, is left to the tooltip.
-              .map(tipOn(t, "comments-send", target && !names && sendsTo, tipNaming(t, target ? [{ name: who, app: programAt(target.address) }] : []))))))
-        // Bottom padding inside the scroll, so the last comment meets the border when scrolled.
-        // Folded, the 6px under the row stays, so it grows from there.
-        .when(listing && !drawer, (e) => e.child(div().h(6)))
-        .when(listed.length > 0, (e) => e.child(drawer.box(div().id("comments-drawer").flex_none()).child(drawer.inside(drawer.fades(v_flex().id("comments-drawn"))).child(v_flex().id("comments-list").max_h(140).overflow_y_scroll().pb(6).gap(2).children(listed.map(({ c, removed }) => removed ? this.removedRow(c, t) : h_flex().id(`comment-${c.id}`).h(2 * ROW - 8).flex_none().pl(8).pr((ROW - 8) / 2).gap(8).items_center().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, `comment-${c.id}`)).text_size(TEXT)
-            .on_click((_e, cx) => this.openComment(c, cx))
-            // The words go under the lines they're about, as one row would cut both.
-            .child(v_flex().flex_1().min_w(0)
-              .child(div().truncate().text_ellipsis_middle().text_color(t.muted).child(commentPlace(c)))
-              .child(div().truncate().child(c.text.replace(/\s*\n\s*/g, " "))))
-            .child(div().id(`comment-remove-${c.id}`).size(ROW).flex_none().flex().items_center().justify_center().rounded(lookOf(t).corner).cursor_pointer().text_color(t.dim).map(tipOn(t, `comment-remove-${c.id}`, "Remove this comment")).map(lights(t, `comment-remove-${c.id}`, { color: t.selected })).hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.removeComment(c.id, "list", cx); }).child(svg("mods/workspace-chrome/x.svg").size(ICON)))))))))
-        .when(listing && !target, (e) => e.child(div().px(8).pb(6).text_size(TEXT).text_color(t.dim).child(`${sessions.some((s) => s.root === this.root && s.on === this.on) ? "" : "No agent runs in this folder. "}Pick a session above to send comments to.`)))
-        .when(late.length > 0, (e) => e.child(h_flex().id("comments-late").px(8).pb(6).gap(6).items_start().text_size(TEXT).text_color(t.muted).map(tipOn(t, "comments-late", heldTip(late.length === 1)))
-          .child(h_flex().h(WORDS_TALL).flex_none().items_center().child(svg("mods/tc-side/clock.svg").size(ICON))).child(div().flex_1().min_w(0).child(namedLines(t, waitsIn(lateTo.name, count(late.length, "comment", "comments"), late.length === 1), [lateTo])))))
-        .when(Boolean(this.sent) && !late.length, (e) => e.child(div().px(8).pb(6).text_size(TEXT).text_color(t.finished_words).child(namedLines(t, this.sent, whoGot))))
-        .when(Boolean(this.sendError), (e) => e.child(div().px(8).pb(6).text_size(TEXT).text_color(t.error).child(namedLines(t, this.sendError, whoGot)))),
+      (listing || Boolean(late.length || this.sent || this.sendError)) &&
+        v_flex()
+          .flex_none()
+          .px(6)
+          .pt(6)
+          .gap(2)
+          .border_t(1)
+          .border_color(t.border)
+          .when(listing, (e) =>
+            e
+              // Send is as far from the row's end as from its top, so it sits evenly in the fill under the pointer.
+              // pl(5): the chevron's glyph sits 3px inside its box, so its ink starts 14px in, on
+              // the file letters' column.
+              .child(
+                h_flex()
+                  .id("comments-toggle")
+                  .h(BAR - 1)
+                  .pl(5)
+                  .pr(BAR_IN)
+                  .gap(8)
+                  .items_center()
+                  .line_height(WORDS_TALL)
+                  .rounded(lookOf(t).corner)
+                  .cursor_pointer()
+                  .map(lights(t, "comments-toggle"))
+                  .on_click((_e, cx) => {
+                    this.commentsOpen = !this.commentsOpen;
+                    this.motion.fold("comments", this.commentsOpen, cx);
+                    cx.notify();
+                  })
+                  .child(
+                    div()
+                      .flex_none()
+                      .text_color(t.dim)
+                      .child(foldArrow(t, "comments-arrow", this.commentsOpen)),
+                  )
+                  .child(
+                    div()
+                      .flex_1()
+                      .min_w(0)
+                      .truncate()
+                      .text_size(TEXT)
+                      .font_medium()
+                      .child(comments.length ? count(comments.length, "comment", "comments") : "No comments"),
+                  )
+                  .child(
+                    solidButton(
+                      "comments-send",
+                      names ? sendWords(t, who, canSend, programAt(target.address)) : "Send",
+                      t,
+                      (cx) => this.send(cx),
+                      !canSend,
+                      false,
+                      nested(lookOf(t).corner, BAR_IN),
+                    )
+                      // A long session name, and any in the narrow column, is left to the tooltip.
+                      .map(
+                        tipOn(
+                          t,
+                          "comments-send",
+                          target && !names && sendsTo,
+                          tipNaming(t, target ? [{ name: who, app: programAt(target.address) }] : []),
+                        ),
+                      ),
+                  ),
+              ),
+          )
+          // Bottom padding inside the scroll, so the last comment meets the border when scrolled.
+          // Folded, the 6px under the row stays, so it grows from there.
+          .when(listing && !drawer, (e) => e.child(div().h(6)))
+          .when(listed.length > 0, (e) =>
+            e.child(
+              drawer.box(div().id("comments-drawer").flex_none()).child(
+                drawer.inside(drawer.fades(v_flex().id("comments-drawn"))).child(
+                  v_flex()
+                    .id("comments-list")
+                    .max_h(140)
+                    .overflow_y_scroll()
+                    .pb(6)
+                    .gap(2)
+                    .children(
+                      listed.map(({ c, removed }) =>
+                        removed
+                          ? this.removedRow(c, t)
+                          : h_flex()
+                              .id(`comment-${c.id}`)
+                              .h(2 * ROW - 8)
+                              .flex_none()
+                              .pl(8)
+                              .pr((ROW - 8) / 2)
+                              .gap(8)
+                              .items_center()
+                              .rounded(lookOf(t).corner)
+                              .cursor_pointer()
+                              .map(lights(t, `comment-${c.id}`))
+                              .text_size(TEXT)
+                              .on_click((_e, cx) => this.openComment(c, cx))
+                              // The words go under the lines they're about, as one row would cut both.
+                              .child(
+                                v_flex()
+                                  .flex_1()
+                                  .min_w(0)
+                                  .child(
+                                    div().truncate().text_ellipsis_middle().text_color(t.muted).child(commentPlace(c)),
+                                  )
+                                  .child(
+                                    div()
+                                      .truncate()
+                                      .child(c.text.replace(/\s*\n\s*/g, " ")),
+                                  ),
+                              )
+                              .child(
+                                div()
+                                  .id(`comment-remove-${c.id}`)
+                                  .size(ROW)
+                                  .flex_none()
+                                  .flex()
+                                  .items_center()
+                                  .justify_center()
+                                  .rounded(lookOf(t).corner)
+                                  .cursor_pointer()
+                                  .text_color(t.dim)
+                                  .map(tipOn(t, `comment-remove-${c.id}`, "Remove this comment"))
+                                  .map(lights(t, `comment-remove-${c.id}`, { color: t.selected }))
+                                  .hover((s) => s.text_color(t.foreground))
+                                  .on_click((_e, cx) => {
+                                    cx.stop_propagation();
+                                    this.removeComment(c.id, "list", cx);
+                                  })
+                                  .child(svg("mods/workspace-chrome/x.svg").size(ICON)),
+                              ),
+                      ),
+                    ),
+                ),
+              ),
+            ),
+          )
+          .when(listing && !target, (e) =>
+            e.child(
+              div()
+                .px(8)
+                .pb(6)
+                .text_size(TEXT)
+                .text_color(t.dim)
+                .child(
+                  `${sessions.some((s) => s.root === this.root && s.on === this.on) ? "" : "No agent runs in this folder. "}Pick a session above to send comments to.`,
+                ),
+            ),
+          )
+          .when(late.length > 0, (e) =>
+            e.child(
+              h_flex()
+                .id("comments-late")
+                .px(8)
+                .pb(6)
+                .gap(6)
+                .items_start()
+                .text_size(TEXT)
+                .text_color(t.muted)
+                .map(tipOn(t, "comments-late", heldTip(late.length === 1)))
+                .child(
+                  h_flex().h(WORDS_TALL).flex_none().items_center().child(svg("mods/tc-side/clock.svg").size(ICON)),
+                )
+                .child(
+                  div()
+                    .flex_1()
+                    .min_w(0)
+                    .child(
+                      namedLines(
+                        t,
+                        waitsIn(lateTo.name, count(late.length, "comment", "comments"), late.length === 1),
+                        [lateTo],
+                      ),
+                    ),
+                ),
+            ),
+          )
+          .when(Boolean(this.sent) && !late.length, (e) =>
+            e.child(
+              div()
+                .px(8)
+                .pb(6)
+                .text_size(TEXT)
+                .text_color(t.finished_words)
+                .child(namedLines(t, this.sent, whoGot)),
+            ),
+          )
+          .when(Boolean(this.sendError), (e) =>
+            e.child(
+              div()
+                .px(8)
+                .pb(6)
+                .text_size(TEXT)
+                .text_color(t.error)
+                .child(namedLines(t, this.sendError, whoGot)),
+            ),
+          ),
     ].filter(Boolean);
-    if (reading) return panel.children([this.reader.page?.items.length && this.files.length ? this.reader.render(t, cx) : div().flex_1().min_h(0).child(stateLine || (this.error ? this.stateLine(t) : notice("Loading changes…", t.dim))), ...sendBar]);
+    if (reading)
+      return panel.children([
+        this.reader.page?.items.length && this.files.length
+          ? this.reader.render(t, cx)
+          : div()
+              .flex_1()
+              .min_h(0)
+              .child(stateLine || (this.error ? this.stateLine(t) : notice("Loading changes…", t.dim))),
+        ...sendBar,
+      ]);
     const listSide = [
       // Like Files' Go to file and search boxes: the count inside at the right,
       // its icon and count 14px in, on the rows' inset.
       // In the column it sits in a band level with the file header, so the line under both runs
       // straight across, 4px above and below the box, which puts its text on the file name's baseline.
-      layout.filter && div().flex_none().px(6).pt(4).h(columned ? BAR : BAR - 1).when(columned, (e) => e.border_b(1).border_color(t.border))
-        .child(field(t, "file-filter", this.filterInput, this.filtering, {
-          note: filtered && shown.length ? count(shown.length, "match", "matches") : "",
-          clear: this.filter ? (cx) => this.clearFilter(cx) : undefined,
-        })),
+      layout.filter &&
+        div()
+          .flex_none()
+          .px(6)
+          .pt(4)
+          .h(columned ? BAR : BAR - 1)
+          .when(columned, (e) => e.border_b(1).border_color(t.border))
+          .child(
+            field(t, "file-filter", this.filterInput, this.filtering, {
+              note: filtered && shown.length ? count(shown.length, "match", "matches") : "",
+              clear: this.filter ? (cx) => this.clearFilter(cx) : undefined,
+            }),
+          ),
       // +1: the bottom line is inside the box, and the rows need all of listHeight, or one row
       // scrolls a pixel. A state line holds the same height, growing only
       // when a long error wraps. Once git says there are no files nothing sits under the box,
       // so no line; while a folder loads the line stays, so it doesn't blink on a switch.
-      div().relative().when(columned, (e) => e.flex_1().min_h(0))
-        .when(!columned, (e) => e.flex_none().when(shown.length > 0, (e) => e.h(layout.listHeight + 1)).when(!shown.length, (e) => e.min_h(layout.listHeight + 1))
-          .when(this.files.length > 0 || this.loading, (e) => e.border_b(1).border_color(t.border)))
-        .when(shown.length > 0, (e) => e
-          // The padding sits on the list, inside its scroll, so rows run to the border at both ends.
-          .child(div().absolute().inset_0()
-            .child(v_virtual_list("changes-list", shown.length, ROW, (i) => shown[i].path, (range) => shown.slice(range.start, range.end).map(f => this.fileRow(f, t, slots))).size_full().p(6).track_scroll(this.fileScroll)
-            // A click on the open file's row does nothing; nothing in the panel closes by a second click.
-            .on_item_click((path, cx) => { if (path !== this.open) this.pick(path, cx); })))
-          .children(scrollBar(t, "changes-list", this.fileScroll, { right: -1 })))
+      div()
+        .relative()
+        .when(columned, (e) => e.flex_1().min_h(0))
+        .when(!columned, (e) =>
+          e
+            .flex_none()
+            .when(shown.length > 0, (e) => e.h(layout.listHeight + 1))
+            .when(!shown.length, (e) => e.min_h(layout.listHeight + 1))
+            .when(this.files.length > 0 || this.loading, (e) => e.border_b(1).border_color(t.border)),
+        )
+        .when(shown.length > 0, (e) =>
+          e
+            // The padding sits on the list, inside its scroll, so rows run to the border at both ends.
+            .child(
+              div()
+                .absolute()
+                .inset_0()
+                .child(
+                  v_virtual_list(
+                    "changes-list",
+                    shown.length,
+                    ROW,
+                    (i) => shown[i].path,
+                    (range) => shown.slice(range.start, range.end).map((f) => this.fileRow(f, t, slots)),
+                  )
+                    .size_full()
+                    .p(6)
+                    .track_scroll(this.fileScroll)
+                    // A click on the open file's row does nothing; nothing in the panel closes by a second click.
+                    .on_item_click((path, cx) => {
+                      if (path !== this.open) this.pick(path, cx);
+                    }),
+                ),
+            )
+            .children(scrollBar(t, "changes-list", this.fileScroll, { right: -1 })),
+        )
         .when(!columned && stateLine, (e) => e.child(stateLine))
-        .when(this.files.length > 0 && !shown.length, (e) => e.child(notice(`No files match ${quoted(filtered)}`, t.muted, textButton("filter-none", "Clear the filter", t, (cx) => this.clearFilter(cx))))),
+        .when(this.files.length > 0 && !shown.length, (e) =>
+          e.child(
+            notice(
+              `No files match ${quoted(filtered)}`,
+              t.muted,
+              textButton("filter-none", "Clear the filter", t, (cx) => this.clearFilter(cx)),
+            ),
+          ),
+        ),
       // At the column's foot it gets the line the list's own bottom border draws in the stack.
-      this.limited && div().px(14).py(6).text_size(TEXT).text_color(t.dim).when(columned, (e) => e.border_t(1).border_color(t.border)).child(`Showing the first ${thousands(LIMITS.maxFiles)} changed files`),
+      this.limited &&
+        div()
+          .px(14)
+          .py(6)
+          .text_size(TEXT)
+          .text_color(t.dim)
+          .when(columned, (e) => e.border_t(1).border_color(t.border))
+          .child(`Showing the first ${thousands(LIMITS.maxFiles)} changed files`),
     ].filter(Boolean);
     const diffSide = [
       this.open && this.fileHeader(shown, t),
@@ -3136,34 +5400,114 @@ export default class Changes extends View {
       this.open && this.findOpen && this.findBar(t),
       this.hidden && this.open && this.hiddenNotice(t),
       // The code font goes on each line's row, so the inline comments and the hint keep the panel's.
-      !(this.hidden && this.open) && div().flex_1().min_h(0).relative().overflow_hidden()
-        .child(div().id("changes-diff-x").size_full().overflow_x_scrollbar().text_size(size).line_height(`${rowHeight(size)}px`)
-          .child(div().id("changes-diff-frame").relative().w_full().min_w(this.split || this.wrapping() ? 0 : Math.max(this.diffWidth(), this.longest * charWidth(size) + this.codeInset(this.numberColumns.length, size) + 20)).h_full()
-            .on_size_change((size) => { this.frameWidth = size.width; })
-            .on_scroll_wheel((e, cx) => {
-              this.wheelSideways(e, cx);
-              // The comment box floats over the list, so it moves with each scroll.
-              if (this.inline.box !== null) cx.notify();
-            })
-            .on_mouse_down("left", (e, cx) => this.pressRow(e, cx))
-            .on_window_mouse_move((e, cx) => this.dragRow(e, cx))
-            .on_window_mouse_up("left", (e, cx) => this.releaseRow(cx, e))
-            .child(v_virtual_list("changes-diff", this.listCount(), this.inline.spans.sizes, (i) => `${this.split ? "s" : "u"}${i}`,
-              (range) => this.split
-                ? this.cells.slice(range.start, range.end).map((cell, k) => this.withInline(this.splitRow(cell, range.start + k, t, size, marked), range.start + k, t, size))
-                : this.rows.slice(range.start, range.end).map((row, k) => this.withInline(this.diffRow(row, range.start + k, t, size, marked), range.start + k, t, size))).size_full().track_scroll(this.diffScroll))
-            .when(this.inline.box !== null, (e) => e.child(this.commentBox(t, size, selRows, canAdd)))))
-        .children(scrollBar(t, "changes-diff", this.diffScroll))
-        .when(this.split && this.maxDiffX() > 0, (e) => e.child(this.sideScrollbar(t, size)))
-        .when(!this.open && this.files.length > 0, (e) => e.child(div().absolute().top(0).left(0).right(0).child(notice("Select a file to view its changes", t.dim))))
-        .when(columned && stateLine, (e) => e.child(div().absolute().top(0).left(0).right(0).child(stateLine))),
-      this.truncated && div().px(14).py(6).text_size(TEXT).text_color(t.dim).border_t(1).border_color(t.border).child(`Showing the first ${thousands(LIMITS.maxRows)} lines of these changes`),
+      !(this.hidden && this.open) &&
+        div()
+          .flex_1()
+          .min_h(0)
+          .relative()
+          .overflow_hidden()
+          .child(
+            div()
+              .id("changes-diff-x")
+              .size_full()
+              .overflow_x_scrollbar()
+              .text_size(size)
+              .line_height(`${rowHeight(size)}px`)
+              .child(
+                div()
+                  .id("changes-diff-frame")
+                  .relative()
+                  .w_full()
+                  .min_w(
+                    this.split || this.wrapping()
+                      ? 0
+                      : Math.max(
+                          this.diffWidth(),
+                          this.longest * charWidth(size) + this.codeInset(this.numberColumns.length, size) + 20,
+                        ),
+                  )
+                  .h_full()
+                  .on_size_change((size) => {
+                    this.frameWidth = size.width;
+                  })
+                  .on_scroll_wheel((e, cx) => {
+                    this.wheelSideways(e, cx);
+                    // The comment box floats over the list, so it moves with each scroll.
+                    if (this.inline.box !== null) cx.notify();
+                  })
+                  .on_mouse_down("left", (e, cx) => this.pressRow(e, cx))
+                  .on_window_mouse_move((e, cx) => this.dragRow(e, cx))
+                  .on_window_mouse_up("left", (e, cx) => this.releaseRow(cx, e))
+                  .child(
+                    v_virtual_list(
+                      "changes-diff",
+                      this.listCount(),
+                      this.inline.spans.sizes,
+                      (i) => `${this.split ? "s" : "u"}${i}`,
+                      (range) =>
+                        this.split
+                          ? this.cells
+                              .slice(range.start, range.end)
+                              .map((cell, k) =>
+                                this.withInline(
+                                  this.splitRow(cell, range.start + k, t, size, marked),
+                                  range.start + k,
+                                  t,
+                                  size,
+                                ),
+                              )
+                          : this.rows
+                              .slice(range.start, range.end)
+                              .map((row, k) =>
+                                this.withInline(
+                                  this.diffRow(row, range.start + k, t, size, marked),
+                                  range.start + k,
+                                  t,
+                                  size,
+                                ),
+                              ),
+                    )
+                      .size_full()
+                      .track_scroll(this.diffScroll),
+                  )
+                  .when(this.inline.box !== null, (e) => e.child(this.commentBox(t, size, selRows, canAdd))),
+              ),
+          )
+          .children(scrollBar(t, "changes-diff", this.diffScroll))
+          .when(this.split && this.maxDiffX() > 0, (e) => e.child(this.sideScrollbar(t, size)))
+          .when(!this.open && this.files.length > 0, (e) =>
+            e.child(div().absolute().top(0).left(0).right(0).child(notice("Select a file to view its changes", t.dim))),
+          )
+          .when(columned && stateLine, (e) => e.child(div().absolute().top(0).left(0).right(0).child(stateLine))),
+      this.truncated &&
+        div()
+          .px(14)
+          .py(6)
+          .text_size(TEXT)
+          .text_color(t.dim)
+          .border_t(1)
+          .border_color(t.border)
+          .child(`Showing the first ${thousands(LIMITS.maxRows)} lines of these changes`),
       this.note && div().px(14).py(6).text_size(TEXT).text_color(t.error).child(this.note),
     ].filter(Boolean);
     if (!columned) return panel.children(listSide).children(diffSide).children(sendBar);
     // h_flex centers its children, so each side takes the full height itself.
-    return panel.child(h_flex().flex_1().min_h(0)
-      .child(v_flex().id("list-column").w(this.listWidth()).h_full().flex_none().border_r(1).border_color(t.border).children(listSide).children(sendBar))
-      .child(v_flex().flex_1().min_w(0).h_full().children(diffSide)));
+    return panel.child(
+      h_flex()
+        .flex_1()
+        .min_h(0)
+        .child(
+          v_flex()
+            .id("list-column")
+            .w(this.listWidth())
+            .h_full()
+            .flex_none()
+            .border_r(1)
+            .border_color(t.border)
+            .children(listSide)
+            .children(sendBar),
+        )
+        .child(v_flex().flex_1().min_w(0).h_full().children(diffSide)),
+    );
   }
 }

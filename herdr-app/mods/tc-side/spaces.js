@@ -27,7 +27,21 @@
 
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { spaces, machines, panes, run, openOverlay, exec, hc, shared, setShared, watchFolder, window, checking, settings } from "herdr";
+import {
+  spaces,
+  machines,
+  panes,
+  run,
+  openOverlay,
+  exec,
+  hc,
+  shared,
+  setShared,
+  watchFolder,
+  window,
+  checking,
+  settings,
+} from "herdr";
 import { badgeScript, badgeColor, badgeTip, warn } from "./tc.js";
 import { centered } from "./shared/centered.js";
 import { codeWords, codeWordsPx } from "./shared/code-font.js";
@@ -63,7 +77,8 @@ const NAME_FLOOR_PX = 40;
 
 // What a row's counts are, and in full where the row has them short, like "+12K".
 function notCommitted(b) {
-  const { added, removed } = countsOf(b), full = [added, removed].filter(Boolean).join(" ");
+  const { added, removed } = countsOf(b),
+    full = [added, removed].filter(Boolean).join(" ");
   return full === [b.added, b.removed].filter(Boolean).join(" ") ? "Not committed yet" : `Not committed yet: ${full}`;
 }
 
@@ -83,7 +98,7 @@ function spaceLocations(sp, ps) {
     const id = spaceByTab.get(pane.tab);
     if (id && pane.cwd && !cwdBySpace.has(id)) cwdBySpace.set(id, pane.cwd);
   }
-  const locations = sp.map(s => {
+  const locations = sp.map((s) => {
     const machine = s.machine ?? null;
     const cwd = cwdBySpace.get(s.id) ?? s.folder;
     return { machine, cwd, key: JSON.stringify([machine, cwd]) };
@@ -120,24 +135,37 @@ async function both(a, b) {
 }
 
 // A colored square with the space's first letter, or its leading emoji.
-const luminance = hex => {
-  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
-    .map(c => c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const luminance = (hex) => {
+  const [r, g, b] = [1, 3, 5]
+    .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
-const letterMark = (name, fill, size, text) => div().relative().size(size).flex_none().rounded(5).bg(fill).font_bold()
-  // White on the strong colors; on a custom color, whichever of white or near-black reads better.
-  .text_color(/^#[0-9a-f]{6}$/i.test(fill) && !Object.values(STRONG).includes(fill) && luminance(fill) > 0.18 ? "#1b1b1b" : "#ffffff")
-  .child(centered(EMOJI.exec(name)?.[0] ?? ([...name][0]?.toUpperCase() ?? "?"), size, text));
+const letterMark = (name, fill, size, text) =>
+  div()
+    .relative()
+    .size(size)
+    .flex_none()
+    .rounded(5)
+    .bg(fill)
+    .font_bold()
+    // White on the strong colors; on a custom color, whichever of white or near-black reads better.
+    .text_color(
+      /^#[0-9a-f]{6}$/i.test(fill) && !Object.values(STRONG).includes(fill) && luminance(fill) > 0.18
+        ? "#1b1b1b"
+        : "#ffffff",
+    )
+    .child(centered(EMOJI.exec(name)?.[0] ?? [...name][0]?.toUpperCase() ?? "?", size, text));
 
 // Keep the whole leading emoji in the avatar (same rule in spaces and picker).
 // Newer pictographs such as 🖥 may be drawn as emoji without VS16. A trailing
 // selector, modifier or joiner can signal that we matched only part of a glyph.
-const EMOJI = /^(?:[#*0-9]\uFE0F?\u20E3|\p{Regional_Indicator}{2}|(?:\p{Emoji_Presentation}|(?=[\u{1F000}-\u{1FFFF}])\p{Extended_Pictographic}|\p{Extended_Pictographic}(?=\uFE0F)|\p{Emoji_Modifier_Base}(?=\p{Emoji_Modifier}))\uFE0F?[\p{Emoji_Modifier}\u{E0020}-\u{E007F}]*(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*)(?![\p{Grapheme_Extend}\p{Emoji_Modifier}\u200D])/u;
+const EMOJI =
+  /^(?:[#*0-9]\uFE0F?\u20E3|\p{Regional_Indicator}{2}|(?:\p{Emoji_Presentation}|(?=[\u{1F000}-\u{1FFFF}])\p{Extended_Pictographic}|\p{Extended_Pictographic}(?=\uFE0F)|\p{Emoji_Modifier_Base}(?=\p{Emoji_Modifier}))\uFE0F?[\p{Emoji_Modifier}\u{E0020}-\u{E007F}]*(?:\u200D\p{Extended_Pictographic}\uFE0F?\p{Emoji_Modifier}?)*)(?![\p{Grapheme_Extend}\p{Emoji_Modifier}\u200D])/u;
 
 export async function coreMachines() {
   const result = await hc(["machine", "ls", "--json"]);
-  return result.code === 0 ? (JSON.parse(result.stdout).machines ?? []).filter(m => !m.temporary) : null;
+  return result.code === 0 ? (JSON.parse(result.stdout).machines ?? []).filter((m) => !m.temporary) : null;
 }
 
 // What git and the badge script last said, so a new copy of the list (app start, a
@@ -147,7 +175,9 @@ const remembered = (key) => {
   try {
     const value = JSON.parse(localStorage.getItem(key) ?? "{}");
     return value && typeof value === "object" && !Array.isArray(value) ? value : {};
-  } catch { return {}; }
+  } catch {
+    return {};
+  }
 };
 // The last hundred places, so folders long gone don't pile up in storage.
 const recent = (answers) => Object.fromEntries(Object.entries(answers).slice(-100));
@@ -180,17 +210,28 @@ export class SpaceList {
     this.machinesLoaded = false;
     try {
       this.reconnecting = JSON.parse(localStorage.getItem("machines.reconnecting") ?? "{}");
-      if (!this.reconnecting || typeof this.reconnecting !== "object" || Array.isArray(this.reconnecting)) this.reconnecting = {};
+      if (!this.reconnecting || typeof this.reconnecting !== "object" || Array.isArray(this.reconnecting))
+        this.reconnecting = {};
       for (const state of Object.values(this.reconnecting)) state.busy = false;
-    } catch { this.reconnecting = {}; }
+    } catch {
+      this.reconnecting = {};
+    }
     this.heightOf = () => ROW; // How tall a child of the list is, by its key, from the part that measures them.
     this.keys = []; // Of the children `rows` gave last, in order: what each one is, however many come before it.
-    try { this.folded = new Set(JSON.parse(localStorage.getItem("machines.folded") ?? "[]")); } catch { this.folded = new Set(); }
+    try {
+      this.folded = new Set(JSON.parse(localStorage.getItem("machines.folded") ?? "[]"));
+    } catch {
+      this.folded = new Set();
+    }
     if (checking()) return;
     this.refreshMachines(cx);
-    cx.timer.every(15000, cx => { if (window()?.visible) this.refreshMachines(cx); });
+    cx.timer.every(15000, (cx) => {
+      if (window()?.visible) this.refreshMachines(cx);
+    });
     // Refresh only when the refs could have changed (see `due`).
-    cx.timer.every(250, cx => { if (window()?.visible) this.checkNew(cx); });
+    cx.timer.every(250, (cx) => {
+      if (window()?.visible) this.checkNew(cx);
+    });
   }
 
   save(key, value) {
@@ -199,7 +240,8 @@ export class SpaceList {
 
   checkNew(cx) {
     const now = Date.now();
-    const sp = spaces(), ms = machines();
+    const sp = spaces(),
+      ms = machines();
     for (const s of sp) if (!this.shown.has(s.id)) this.born[s.id] ??= now;
     const due = this.due(now, sp, panes(), ms);
     if (due.size) this.refreshGit(due, cx);
@@ -216,16 +258,22 @@ export class SpaceList {
     const placeByKey = new Map();
     for (const loc of locations) if (loc.cwd) placeByKey.set(loc.key, loc.machine);
     const keys = new Set(placeByKey.keys());
-    for (const k of Object.keys(this.git)) if (!keys.has(k)) {
-      delete this.git[k];
-      delete this.checked[k];
-      this.unsure.delete(k);
-    }
-    const repos = new Set(Object.values(this.git).filter(Boolean).map((g) => g.repo));
-    for (const [repo, pending] of this.watching) if (!repos.has(JSON.stringify([null, repo]))) {
-      this.watching.delete(repo);
-      pending.cancel();
-    }
+    for (const k of Object.keys(this.git))
+      if (!keys.has(k)) {
+        delete this.git[k];
+        delete this.checked[k];
+        this.unsure.delete(k);
+      }
+    const repos = new Set(
+      Object.values(this.git)
+        .filter(Boolean)
+        .map((g) => g.repo),
+    );
+    for (const [repo, pending] of this.watching)
+      if (!repos.has(JSON.stringify([null, repo]))) {
+        this.watching.delete(repo);
+        pending.cancel();
+      }
     // A place this copy hasn't looked at yet, even one it remembers, is looked at now.
     const due = new Set([...keys].filter((k) => !(k in this.checked)));
     for (const [id, k] of Object.entries(at)) if (this.at[id] && this.at[id] !== k && keys.has(k)) due.add(k);
@@ -247,8 +295,13 @@ export class SpaceList {
     const active = window()?.active;
     for (const [key, machine] of placeByKey) {
       if (returned.has(machine)) due.add(key);
-      if (active && (this.git[key] || this.unsure.has(key)) && !this.folded.has(machine)
-        && now - (this.checked[key] ?? 0) > FALLBACK) due.add(key);
+      if (
+        active &&
+        (this.git[key] || this.unsure.has(key)) &&
+        !this.folded.has(machine) &&
+        now - (this.checked[key] ?? 0) > FALLBACK
+      )
+        due.add(key);
     }
     return due;
   }
@@ -260,7 +313,7 @@ export class SpaceList {
   }
 
   refreshMachines(cx) {
-    cx.spawn(async cx => {
+    cx.spawn(async (cx) => {
       try {
         const known = await coreMachines();
         if (known) {
@@ -288,18 +341,20 @@ export class SpaceList {
   reconnect(machine, cx) {
     const name = machine.name;
     if (this.reconnecting[name]?.busy) return;
-    const state = this.reconnecting[name] ??= { machine, removed: false };
+    const state = (this.reconnecting[name] ??= { machine, removed: false });
     state.busy = true;
     state.error = null;
     this.save("machines.reconnecting", this.reconnecting);
     cx.notify();
-    cx.spawn(async cx => {
+    cx.spawn(async (cx) => {
       try {
-        const ask = async args => {
+        const ask = async (args) => {
           const r = await hc([...args, "--json"]);
           if (r.code !== 0) {
             let error;
-            try { error = JSON.parse(r.stdout || r.stderr).error?.message; } catch {}
+            try {
+              error = JSON.parse(r.stdout || r.stderr).error?.message;
+            } catch {}
             throw new Error(error || r.stderr || r.stdout || "Couldn't connect.");
           }
         };
@@ -338,9 +393,11 @@ export class SpaceList {
         const keys = [...this.pending];
         this.pending.clear();
         let next = 0;
-        await Promise.all(Array.from({ length: Math.min(AT_ONCE, keys.length) }, async () => {
-          while (next < keys.length) await this.check(keys[next++], cx);
-        }));
+        await Promise.all(
+          Array.from({ length: Math.min(AT_ONCE, keys.length) }, async () => {
+            while (next < keys.length) await this.check(keys[next++], cx);
+          }),
+        );
       }
       this.refreshing = false;
       this.save("git", recent(this.git));
@@ -369,14 +426,22 @@ export class SpaceList {
         return;
       }
       // The repo's own .git folder names it; a worktree's top differs from it.
-      const top = r.stdout.replace(/\n$/, ""), repo = common.stdout.replace(/\n$/, "");
+      const top = r.stdout.replace(/\n$/, ""),
+        repo = common.stdout.replace(/\n$/, "");
       const [branch, counts] = await both(
         exec("git", ["symbolic-ref", "-q", "HEAD"], { cwd, on }),
         exec("git", ["rev-list", "--left-right", "--count", "HEAD...@{upstream}"], { cwd, on }),
       );
       const name = repoName(repo);
       const [ahead, behind] = counts.code === 0 ? counts.stdout.trim().split(/\s+/).map(Number) : [0, 0];
-      const info = { name, branch: branch.code === 0 ? branch.stdout.trim().replace(/^refs\/heads\//, "") : "(detached)", ahead, behind, repo: JSON.stringify([on, repo]), linked: repo !== `${top}/.git` };
+      const info = {
+        name,
+        branch: branch.code === 0 ? branch.stdout.trim().replace(/^refs\/heads\//, "") : "(detached)",
+        ahead,
+        behind,
+        repo: JSON.stringify([on, repo]),
+        linked: repo !== `${top}/.git`,
+      };
       this.git[key] = info;
       if (!on) {
         this.watch(repo, cx);
@@ -421,7 +486,9 @@ export class SpaceList {
           await this.runBadge(key);
           cx.notify();
         }
-      } finally { this.badgesRunning--; }
+      } finally {
+        this.badgesRunning--;
+      }
     });
   }
 
@@ -434,7 +501,7 @@ export class SpaceList {
       const values = JSON.parse(r.stdout);
       // gh signed out or offline: keep the last badge, but take the new counts.
       if (values.error) warn(`PR badge in ${cwd}`, values.error);
-      this.badge[key] = { ...values, pr: values.error ? this.badge[key]?.pr ?? null : values.pr };
+      this.badge[key] = { ...values, pr: values.error ? (this.badge[key]?.pr ?? null) : values.pr };
       this.save("badge", recent(this.badge));
     } catch (err) {
       warn(`badge.mjs output in ${cwd}`, err);
@@ -472,15 +539,31 @@ export class SpaceList {
     const width = 216;
     const zoom = settings().zoom ?? 1;
     const row = press?.bounds;
-    const at = row && this.area && popupSpot({ x: press.position.x, y: row.y, width: 0, height: row.height }, this.area,
-      { width: width * zoom, height: menuHeight(g) * zoom }, { gap: 4 * zoom, inset: 8 * zoom });
+    const at =
+      row &&
+      this.area &&
+      popupSpot(
+        { x: press.position.x, y: row.y, width: 0, height: row.height },
+        this.area,
+        { width: width * zoom, height: menuHeight(g) * zoom },
+        { gap: 4 * zoom, inset: 8 * zoom },
+      );
     // Tall enough for the colors, which open inside it.
-    openMenu(at, { width, height: menuHeight(g) + ROW + 4 }, { tab: "space", target: { id: w.id, git: g && (g.linked ? "linked" : "main") } }, undefined, { spot: Boolean(at) });
+    openMenu(
+      at,
+      { width, height: menuHeight(g) + ROW + 4 },
+      { tab: "space", target: { id: w.id, git: g && (g.linked ? "linked" : "main") } },
+      undefined,
+      { spot: Boolean(at) },
+    );
   }
 
   orderingDue(now, ms) {
-    return this.ordering && now - this.ordering.at >= 1000
-      && this.ordering.machines.every(name => ms.some(m => m.name === name && m.layout === "ready"));
+    return (
+      this.ordering &&
+      now - this.ordering.at >= 1000 &&
+      this.ordering.machines.every((name) => ms.some((m) => m.name === name && m.layout === "ready"))
+    );
   }
 
   // Spaces in order, each worktree space moved under its main checkout's.
@@ -489,8 +572,7 @@ export class SpaceList {
     const now = Date.now();
     const list = sp.map((w, i) => {
       const key = locations[i].key;
-      if (!this.shown.has(w.id) && (key in this.git || now - (this.born[w.id] ??= now) > 1500))
-        this.shown.add(w.id);
+      if (!this.shown.has(w.id) && (key in this.git || now - (this.born[w.id] ??= now) > 1500)) this.shown.add(w.id);
       // `known`: git has answered for this place, so a null `g` means it isn't a repo.
       return { w, i, g: this.git[key] ?? null, known: key in this.git, b: this.badge[key] ?? null };
     });
@@ -513,8 +595,8 @@ export class SpaceList {
     }
     // Simulate the batch so later indexes include earlier moves. An attempted
     // write can lose a sync conflict: allow the echo to settle before retrying.
-    const order = sp.map(w => w.id);
-    const target = out.map(r => r.w.id);
+    const order = sp.map((w) => w.id);
+    const target = out.map((r) => r.w.id);
     const key = JSON.stringify([order, target, ms]);
     if (order.every((id, i) => id === target[i])) {
       this.ordering = null;
@@ -530,14 +612,14 @@ export class SpaceList {
       }
       this.ordering.machines = [...moved];
     }
-    return out.filter(r => this.shown.has(r.w.id));
+    return out.filter((r) => this.shown.has(r.w.id));
   }
 
   // The rows, under a header per machine once one isn't this computer.
   grouped(t, collapsed, sp, ms, colors) {
     const rows = this.ordered(sp, ms);
-    const fromIndex = this.pressed === null ? -1 : sp.findIndex(s => s.id === this.pressed);
-    const draw = r => {
+    const fromIndex = this.pressed === null ? -1 : sp.findIndex((s) => s.id === this.pressed);
+    const draw = (r) => {
       const fill = markFill(t, colors[r.w.id]);
       return collapsed ? this.compact(r, t, fill) : this.row(r, t, fill, fromIndex, sp);
     };
@@ -546,85 +628,299 @@ export class SpaceList {
     this.activeAt = -1;
     this.keys = [];
     let before = 0;
-    const remote = [...new Set([...rows.map(r => r.w.machine).filter(Boolean), ...this.machines.map(m => m.name), ...Object.keys(this.reconnecting)])].sort();
-    const loading = m => {
-      const layout = ms.find(k => k.name === m)?.layout;
-      return layout === "loading" || (!layout && this.machines.some(k => k.name === m && k.state === "connected"))
-        || sp.some(s => (s.machine ?? null) === m && !this.shown.has(s.id));
+    const remote = [
+      ...new Set([
+        ...rows.map((r) => r.w.machine).filter(Boolean),
+        ...this.machines.map((m) => m.name),
+        ...Object.keys(this.reconnecting),
+      ]),
+    ].sort();
+    const loading = (m) => {
+      const layout = ms.find((k) => k.name === m)?.layout;
+      return (
+        layout === "loading" ||
+        (!layout && this.machines.some((k) => k.name === m && k.state === "connected")) ||
+        sp.some((s) => (s.machine ?? null) === m && !this.shown.has(s.id))
+      );
     };
-    const loadingRow = m => h_flex().id(`machine-loading-${m ?? "local"}`).h(ROW).flex_none().px(collapsed ? 0 : 8).items_center().when(collapsed, el => el.justify_center()).text_color(t.dim).child(collapsed ? "…" : "Loading…");
+    const loadingRow = (m) =>
+      h_flex()
+        .id(`machine-loading-${m ?? "local"}`)
+        .h(ROW)
+        .flex_none()
+        .px(collapsed ? 0 : 8)
+        .items_center()
+        .when(collapsed, (el) => el.justify_center())
+        .text_color(t.dim)
+        .child(collapsed ? "…" : "Loading…");
     if (!remote.length) {
       // The only one there is says nothing by its letter, and there's no other to go to.
       if (collapsed && rows.length < 2) return [];
-      if (loading(null) && !rows.length) { this.keys = ["loading"]; return [loadingRow(null)]; }
+      if (loading(null) && !rows.length) {
+        this.keys = ["loading"];
+        return [loadingRow(null)];
+      }
       this.keys = rows.map((r) => `space-${r.w.id}`);
-      this.activeAt = rows.findIndex(r => r.w.active);
+      this.activeAt = rows.findIndex((r) => r.w.active);
       return rows.map(draw);
     }
     const machineNames = [null, ...remote];
     return machineNames.flatMap((m) => {
       const mine = rows.filter((r) => (r.w.machine ?? null) === m);
       const repair = this.reconnecting[m];
-      const machine = this.machines.find(k => k.name === m) ?? repair?.machine;
+      const machine = this.machines.find((k) => k.name === m) ?? repair?.machine;
       const connected = !m || machine?.state === "connected";
       const rebuilt = this.rebuilt(machine) || !!repair;
       const login = machine?.state === "needs_login" ? `hc machine login ${m}` : null;
-      const folded = this.folded.has(m), under = `machine-under-${m ?? "local"}`;
-      const icon = svg(`mods/workspace-chrome/${m ? "server" : "monitor"}.svg`).size(ICON).flex_none();
-      const badge = div().absolute().right(-3).bottom(-2).size(6).rounded(3).border_1().border_color(t.chrome).bg(connected ? t.finished : t.dim);
-      const stops = machine?.keeps_running_after_logout === false, stopsSign = () => h_flex().id(`machine-logout-${m}`).h(ICON + 8).px(4).mx(-4).flex_none().items_center().rounded(4).cursor_pointer().text_color(t.needs)
-        .map(lights(t, `machine-logout-${m}`, { radius: 4 })).map(tipOn(t, `machine-logout-${m}`, "Agents stop when you disconnect. Click to see how to fix that."))
-        .on_click((_e, cx) => { cx.stop_propagation(); openOverlay({ mod: "machine-add", kind: "dialog", width: 560 }); }).child(svg("mods/tc-side/triangle-alert.svg").size(ICON));
-      const head = h_flex().id(`machine-${m ?? "local"}`).h(ROW).flex_none().px(collapsed ? 0 : 8).gap(GAP).items_center().text_color(t.dim)
-        .when(collapsed, el => el.mt(4).w(RAIL_W).justify_center().map(tipOn(t, `machine-${m ?? "local"}`, login ? `${m} needs a login: run ${login}. Click to open its settings.` : m ? `${m} · ${connected ? "connected" : (machine?.state ?? "asleep").replace(/_/g, " ")}` : "This computer")))
-        .cursor_pointer().map(lights(t, `machine-${m ?? "local"}`, { radius: lookOf(t).corner }))
+      const folded = this.folded.has(m),
+        under = `machine-under-${m ?? "local"}`;
+      const icon = svg(`mods/workspace-chrome/${m ? "server" : "monitor"}.svg`)
+        .size(ICON)
+        .flex_none();
+      const badge = div()
+        .absolute()
+        .right(-3)
+        .bottom(-2)
+        .size(6)
+        .rounded(3)
+        .border_1()
+        .border_color(t.chrome)
+        .bg(connected ? t.finished : t.dim);
+      const stops = machine?.keeps_running_after_logout === false,
+        stopsSign = () =>
+          h_flex()
+            .id(`machine-logout-${m}`)
+            .h(ICON + 8)
+            .px(4)
+            .mx(-4)
+            .flex_none()
+            .items_center()
+            .rounded(4)
+            .cursor_pointer()
+            .text_color(t.needs)
+            .map(lights(t, `machine-logout-${m}`, { radius: 4 }))
+            .map(tipOn(t, `machine-logout-${m}`, "Agents stop when you disconnect. Click to see how to fix that."))
+            .on_click((_e, cx) => {
+              cx.stop_propagation();
+              openOverlay({ mod: "machine-add", kind: "dialog", width: 560 });
+            })
+            .child(svg("mods/tc-side/triangle-alert.svg").size(ICON));
+      const head = h_flex()
+        .id(`machine-${m ?? "local"}`)
+        .h(ROW)
+        .flex_none()
+        .px(collapsed ? 0 : 8)
+        .gap(GAP)
+        .items_center()
+        .text_color(t.dim)
+        .when(collapsed, (el) =>
+          el
+            .mt(4)
+            .w(RAIL_W)
+            .justify_center()
+            .map(
+              tipOn(
+                t,
+                `machine-${m ?? "local"}`,
+                login
+                  ? `${m} needs a login: run ${login}. Click to open its settings.`
+                  : m
+                    ? `${m} · ${connected ? "connected" : (machine?.state ?? "asleep").replace(/_/g, " ")}`
+                    : "This computer",
+              ),
+            ),
+        )
+        .cursor_pointer()
+        .map(lights(t, `machine-${m ?? "local"}`, { radius: lookOf(t).corner }))
         .on_click((_e, cx) => {
-          if (collapsed && login) { run("app.settings", { section: "machines" }); return; }
+          if (collapsed && login) {
+            run("app.settings", { section: "machines" });
+            return;
+          }
           folded ? this.folded.delete(m) : this.folded.add(m);
           this.save("machines.folded", [...this.folded]);
           t.motion.fold(under, folded, cx, tallUnder());
           cx.notify();
         })
-        .when(collapsed && stops, el => el.child(stopsSign()))
-        .when(!collapsed, el => el.child(icon))
-        .when(collapsed, el => el.child(div().relative().flex_none().child(icon).when(Boolean(m), el => el.child(badge))))
-        .when(!collapsed, el => el.child(div().flex_1().truncate().child(m ?? "This computer"))
-          .when(!connected && !rebuilt && !login, el => el.child(div().flex_none().child((machine?.state ?? "asleep").replace(/_/g, " "))))
-          .when(rebuilt, el => el.child(h_flex().flex_none().gap(3).items_center()
-            .child(div().max_w(140).truncate().child(repair?.error || "rebuilt ·"))
-            .child(div().id(`machine-connect-${m}`).text_color(repair?.error ? t.error : t.muted)
-              .hover(s => s.text_color(t.foreground))
-              .map(tipOn(t, `machine-connect-${m}`, repair?.error || "This machine was rebuilt or replaced. Click to connect to the new one."))
-              .on_click((_e, cx) => { cx.stop_propagation(); this.reconnect(machine, cx); })
-              .child(repair?.busy ? "Connecting…" : "Connect"))))
-          .when(stops, el => el.child(stopsSign()))
-          .when(connected, el => el.child(h_flex().id(`machine-add-${m ?? "local"}`).h(ICON + 8).flex_none().px(4).items_center().rounded(4).map(lights(t, `machine-add-${m ?? "local"}`, { radius: 4 })).hover(s => s.text_color(t.foreground))
-            .on_click((_e, cx) => { cx.stop_propagation(); run("space.new", { machine: m ?? "" }); }).child(svg("mods/workspace-chrome/plus.svg").size(ICON))))
-          .child(div().size(6).rounded(3).flex_none().bg(connected ? t.finished : t.dim))
-          .child(foldArrow(t, `machine-arrow-${m ?? "local"}`, !folded)));
-      const empty = h_flex().id(`machine-new-${m ?? "local"}`).h(ROW).flex_none().px(collapsed ? 0 : 8).gap(GAP).items_center().rounded(lookOf(t).corner)
-        .text_color(t.dim).map(lights(t, `machine-new-${m ?? "local"}`, { radius: lookOf(t).corner })).hover(s => s.text_color(t.foreground))
+        .when(collapsed && stops, (el) => el.child(stopsSign()))
+        .when(!collapsed, (el) => el.child(icon))
+        .when(collapsed, (el) =>
+          el.child(
+            div()
+              .relative()
+              .flex_none()
+              .child(icon)
+              .when(Boolean(m), (el) => el.child(badge)),
+          ),
+        )
+        .when(!collapsed, (el) =>
+          el
+            .child(
+              div()
+                .flex_1()
+                .truncate()
+                .child(m ?? "This computer"),
+            )
+            .when(!connected && !rebuilt && !login, (el) =>
+              el.child(
+                div()
+                  .flex_none()
+                  .child((machine?.state ?? "asleep").replace(/_/g, " ")),
+              ),
+            )
+            .when(rebuilt, (el) =>
+              el.child(
+                h_flex()
+                  .flex_none()
+                  .gap(3)
+                  .items_center()
+                  .child(
+                    div()
+                      .max_w(140)
+                      .truncate()
+                      .child(repair?.error || "rebuilt ·"),
+                  )
+                  .child(
+                    div()
+                      .id(`machine-connect-${m}`)
+                      .text_color(repair?.error ? t.error : t.muted)
+                      .hover((s) => s.text_color(t.foreground))
+                      .map(
+                        tipOn(
+                          t,
+                          `machine-connect-${m}`,
+                          repair?.error || "This machine was rebuilt or replaced. Click to connect to the new one.",
+                        ),
+                      )
+                      .on_click((_e, cx) => {
+                        cx.stop_propagation();
+                        this.reconnect(machine, cx);
+                      })
+                      .child(repair?.busy ? "Connecting…" : "Connect"),
+                  ),
+              ),
+            )
+            .when(stops, (el) => el.child(stopsSign()))
+            .when(connected, (el) =>
+              el.child(
+                h_flex()
+                  .id(`machine-add-${m ?? "local"}`)
+                  .h(ICON + 8)
+                  .flex_none()
+                  .px(4)
+                  .items_center()
+                  .rounded(4)
+                  .map(lights(t, `machine-add-${m ?? "local"}`, { radius: 4 }))
+                  .hover((s) => s.text_color(t.foreground))
+                  .on_click((_e, cx) => {
+                    cx.stop_propagation();
+                    run("space.new", { machine: m ?? "" });
+                  })
+                  .child(svg("mods/workspace-chrome/plus.svg").size(ICON)),
+              ),
+            )
+            .child(
+              div()
+                .size(6)
+                .rounded(3)
+                .flex_none()
+                .bg(connected ? t.finished : t.dim),
+            )
+            .child(foldArrow(t, `machine-arrow-${m ?? "local"}`, !folded)),
+        );
+      const empty = h_flex()
+        .id(`machine-new-${m ?? "local"}`)
+        .h(ROW)
+        .flex_none()
+        .px(collapsed ? 0 : 8)
+        .gap(GAP)
+        .items_center()
+        .rounded(lookOf(t).corner)
+        .text_color(t.dim)
+        .map(lights(t, `machine-new-${m ?? "local"}`, { radius: lookOf(t).corner }))
+        .hover((s) => s.text_color(t.foreground))
         .on_click(() => run("space.new", { machine: m ?? "" }))
-        .when(collapsed, el => el.w(RAIL_W).justify_center().map(tipOn(t, `machine-new-${m ?? "local"}`, `New space on ${m ?? "this computer"}`))
-          .child(h_flex().size(18).rounded(5).border_1().border_color(t.dim).items_center().justify_center()
-            .child(svg("mods/workspace-chrome/plus.svg").size(10))))
-        .when(!collapsed, el => el.child(svg("mods/workspace-chrome/plus.svg").size(ICON)).child("New space there"));
+        .when(collapsed, (el) =>
+          el
+            .w(RAIL_W)
+            .justify_center()
+            .map(tipOn(t, `machine-new-${m ?? "local"}`, `New space on ${m ?? "this computer"}`))
+            .child(
+              h_flex()
+                .size(18)
+                .rounded(5)
+                .border_1()
+                .border_color(t.dim)
+                .items_center()
+                .justify_center()
+                .child(svg("mods/workspace-chrome/plus.svg").size(10)),
+            ),
+        )
+        .when(!collapsed, (el) => el.child(svg("mods/workspace-chrome/plus.svg").size(ICON)).child("New space there"));
       this.keys.push(`machine-${m ?? "local"}`);
-      if (!collapsed && rebuilt) { before += 1; return [head]; }
+      if (!collapsed && rebuilt) {
+        before += 1;
+        return [head];
+      }
       const cell = collapsed ? railCell : (el) => el;
-      const guidance = !collapsed && login ? [v_flex().px(8).pb(6).gap(3).flex_none()
-        .child(div().text_color(t.needs_words).child("needs a login: run"))
-        .child(h_flex().gap(5).items_center()
-          .child(div().flex_1().min_w(0).truncate().id(`machine-login-${m}`).map(tipOn(t, `machine-login-${m}`, login, { cut: TEXT, px: codeWordsPx(login) })).map(codeWords()).text_color(t.muted).child(login))
-          .child(div().id(`machine-login-copy-${m}`).flex_none().px(5).py(2).rounded(4)
-            .text_color(t.foreground).bg(t.raised).cursor_pointer().map(lights(t, `machine-login-copy-${m}`, { radius: 4 }))
-            .on_click((_e, cx) => { cx.stop_propagation(); cx.write_to_clipboard(login); this.copiedLogin = login; cx.notify(); })
-            .child(this.copiedLogin === login ? "Copied" : "Copy")))] : [];
-      const start = before + 1 + guidance.length, its = mine.length ? mine.map((r) => `space-${r.w.id}`) : [`empty-${m ?? "local"}`];
+      const guidance =
+        !collapsed && login
+          ? [
+              v_flex()
+                .px(8)
+                .pb(6)
+                .gap(3)
+                .flex_none()
+                .child(div().text_color(t.needs_words).child("needs a login: run"))
+                .child(
+                  h_flex()
+                    .gap(5)
+                    .items_center()
+                    .child(
+                      div()
+                        .flex_1()
+                        .min_w(0)
+                        .truncate()
+                        .id(`machine-login-${m}`)
+                        .map(tipOn(t, `machine-login-${m}`, login, { cut: TEXT, px: codeWordsPx(login) }))
+                        .map(codeWords())
+                        .text_color(t.muted)
+                        .child(login),
+                    )
+                    .child(
+                      div()
+                        .id(`machine-login-copy-${m}`)
+                        .flex_none()
+                        .px(5)
+                        .py(2)
+                        .rounded(4)
+                        .text_color(t.foreground)
+                        .bg(t.raised)
+                        .cursor_pointer()
+                        .map(lights(t, `machine-login-copy-${m}`, { radius: 4 }))
+                        .on_click((_e, cx) => {
+                          cx.stop_propagation();
+                          cx.write_to_clipboard(login);
+                          this.copiedLogin = login;
+                          cx.notify();
+                        })
+                        .child(this.copiedLogin === login ? "Copied" : "Copy"),
+                    ),
+                ),
+            ]
+          : [];
+      const start = before + 1 + guidance.length,
+        its = mine.length ? mine.map((r) => `space-${r.w.id}`) : [`empty-${m ?? "local"}`];
       const tallUnder = () => its.reduce((sum, key) => sum + this.heightOf(key), 0);
       this.keys.push(...guidance.map(() => `login-${m}`), ...(t.motion.folds.has(under) ? [under] : folded ? [] : its));
-      const items = [cell(head), ...guidance, ...t.motion.spread(under, !folded, () => (mine.length ? mine.map(draw) : [loading(m) ? loadingRow(m) : cell(empty)]))];
-      const first = folded ? -1 : mine.findIndex(r => r.w.active);
+      const items = [
+        cell(head),
+        ...guidance,
+        ...t.motion.spread(under, !folded, () =>
+          mine.length ? mine.map(draw) : [loading(m) ? loadingRow(m) : cell(empty)],
+        ),
+      ];
+      const first = folded ? -1 : mine.findIndex((r) => r.w.active);
       if (first >= 0) this.activeAt = start + first;
       before += items.length;
       return items;
@@ -646,18 +942,33 @@ export class SpaceList {
     };
     const branch = same(raw) || raw === "master" || raw === "main" ? "" : raw;
     const repo = tree || same(g.name) ? "" : g.name;
-    const place = [repo, branch].filter(Boolean).join(" \u00b7 "), before = repo && branch ? `${repo} \u00b7\u00a0` : repo, placePx = (before ? textPx(before, TEXT) : 0) + (branch ? codeWordsPx(branch) : 0);
+    const place = [repo, branch].filter(Boolean).join(" \u00b7 "),
+      before = repo && branch ? `${repo} \u00b7\u00a0` : repo,
+      placePx = (before ? textPx(before, TEXT) : 0) + (branch ? codeWordsPx(branch) : 0);
     // Under its width thresholds a mark goes; past them, ahead and behind give way and then the
     // line counts, whenever the name would get less than its floor. The badge never goes.
     // 32: the list's and the row's 8px on each side; then the name's gap, and the 5px between
     // the repo and branch and the marks, when they're there.
     const room = this.width - 32 - lead - (place ? GAP + 5 : GAP) - Math.min(NAME_FLOOR_PX, textPx(shown, TEXT));
     const parts = {
-      aheadBehind: [g.ahead > 0 && figuresPx(`↑${thousands(g.ahead)}`, TEXT), g.behind > 0 && figuresPx(`↓${thousands(g.behind)}`, TEXT)].filter(Boolean),
+      aheadBehind: [
+        g.ahead > 0 && figuresPx(`↑${thousands(g.ahead)}`, TEXT),
+        g.behind > 0 && figuresPx(`↓${thousands(g.behind)}`, TEXT),
+      ].filter(Boolean),
       badge: b?.pr ? [textPx(b.pr, TEXT)] : [],
-      lines: b?.added || b?.removed ? [[b.added && figuresPx(b.added, TEXT), b.removed && figuresPx(b.removed, TEXT)].filter(Boolean).reduce((sum, px) => sum + px + 5, -5)] : [],
+      lines:
+        b?.added || b?.removed
+          ? [
+              [b.added && figuresPx(b.added, TEXT), b.removed && figuresPx(b.removed, TEXT)]
+                .filter(Boolean)
+                .reduce((sum, px) => sum + px + 5, -5),
+            ]
+          : [],
     };
-    const marksPx = (kept) => { const all = kept.flatMap((part) => parts[part]); return all.reduce((sum, px) => sum + px, 0) + 5 * Math.max(0, all.length - 1); };
+    const marksPx = (kept) => {
+      const all = kept.flatMap((part) => parts[part]);
+      return all.reduce((sum, px) => sum + px, 0) + 5 * Math.max(0, all.length - 1);
+    };
     let aheadBehind = this.width >= AHEAD_BEHIND_MIN_PX;
     let lines = this.width >= LINES_MIN_PX && Boolean(b?.added || b?.removed);
     const kept = () => ["badge", aheadBehind && "aheadBehind", lines && "lines"].filter(Boolean);
@@ -675,30 +986,76 @@ export class SpaceList {
     // Cut at a slash or a dash, so what's left starts on a whole word: "…/move-saved-cards". It has a little more room than
     // the parts above were let in by: the name draws narrower than it's measured, and with no marks their 5px is free.
     const endRoom = placeRoom + (hasMarks ? 0 : 5) + Math.floor(textPx(shown, TEXT) * (1 - DRAWN));
-    const ends = [branch, ...[...(branch || "").matchAll(/[/-]/g)].map(({ index }) => `…${branch.slice(index)}`)], end = ends.find((part) => part && codeWordsPx(part) <= endRoom) ?? branch;
+    const ends = [branch, ...[...(branch || "").matchAll(/[/-]/g)].map(({ index }) => `…${branch.slice(index)}`)],
+      end = ends.find((part) => part && codeWordsPx(part) <= endRoom) ?? branch;
     // Two parts beside the name, so the repo and branch truncate first; an empty
     // part is left out, since the row's gap would still space it. mr(-3): the row's
     // 8px gap, less 3, leaves the marks' own 5px after the branch.
     // Cut at the start: branches share a long prefix like tommyxchow/ and differ at the end.
     const cut = () => div().min_w(0).truncate().text_ellipsis_start().text_right();
-    const whereText = h_flex().id(`where-${id}`).flex_1().min_w(0).justify_end().items_baseline().text_color(t.dim)
+    const whereText = h_flex()
+      .id(`where-${id}`)
+      .flex_1()
+      .min_w(0)
+      .justify_end()
+      .items_baseline()
+      .text_color(t.dim)
       // Said whole only where it's cut, or near it, since the width of its letters is an estimate.
-      .map(tipOn(t, `where-${id}`, placePx > placeRoom - 8 ? where : null)).when(hasMarks, (el) => el.mr(-3))
-      .when(Boolean(kin), (el) => el.child(cut().when(Boolean(branch), (e) => e.flex_none()).child(kin))).when(Boolean(branch), (el) => el.child(cut().map(codeWords()).child(end)));
+      .map(tipOn(t, `where-${id}`, placePx > placeRoom - 8 ? where : null))
+      .when(hasMarks, (el) => el.mr(-3))
+      .when(Boolean(kin), (el) =>
+        el.child(
+          cut()
+            .when(Boolean(branch), (e) => e.flex_none())
+            .child(kin),
+        ),
+      )
+      .when(Boolean(branch), (el) => el.child(cut().map(codeWords()).child(end)));
     const marks = h_flex()
       .flex_none()
       .when(!where, (el) => el.ml_auto())
       .gap(5)
       .items_center()
       .text_color(t.dim)
-      .when(aheadBehind && g.ahead > 0, (el) => el.child(div().id(`ahead-${id}`).flex_none()
-        .map(tipOn(t, `ahead-${id}`, `${count(g.ahead, "commit")} to push`)).child(figures(`\u2191${thousands(g.ahead)}`, TEXT))))
-      .when(aheadBehind && g.behind > 0, (el) => el.child(div().id(`behind-${id}`).flex_none()
-        .map(tipOn(t, `behind-${id}`, `${count(g.behind, "commit")} to pull`)).child(figures(`\u2193${thousands(g.behind)}`, TEXT))))
-      .when(Boolean(b?.pr), (el) => el.child(div().id(`badge-${id}`).flex_none().text_color(badgeColor(t, b.pr)).map(tipOn(t, `badge-${id}`, badgeTip(b.pr))).child(b.pr)))
-      .when(lines, (el) => el.child(h_flex().id(`lines-${id}`).flex_none().gap(5).map(tipOn(t, `lines-${id}`, notCommitted(b)))
-        .when(Boolean(b.added), (el) => el.child(div().text_color(t.added_words).child(figures(b.added, TEXT))))
-        .when(Boolean(b.removed), (el) => el.child(div().text_color(t.removed).child(figures(b.removed, TEXT))))));
+      .when(aheadBehind && g.ahead > 0, (el) =>
+        el.child(
+          div()
+            .id(`ahead-${id}`)
+            .flex_none()
+            .map(tipOn(t, `ahead-${id}`, `${count(g.ahead, "commit")} to push`))
+            .child(figures(`\u2191${thousands(g.ahead)}`, TEXT)),
+        ),
+      )
+      .when(aheadBehind && g.behind > 0, (el) =>
+        el.child(
+          div()
+            .id(`behind-${id}`)
+            .flex_none()
+            .map(tipOn(t, `behind-${id}`, `${count(g.behind, "commit")} to pull`))
+            .child(figures(`\u2193${thousands(g.behind)}`, TEXT)),
+        ),
+      )
+      .when(Boolean(b?.pr), (el) =>
+        el.child(
+          div()
+            .id(`badge-${id}`)
+            .flex_none()
+            .text_color(badgeColor(t, b.pr))
+            .map(tipOn(t, `badge-${id}`, badgeTip(b.pr)))
+            .child(b.pr),
+        ),
+      )
+      .when(lines, (el) =>
+        el.child(
+          h_flex()
+            .id(`lines-${id}`)
+            .flex_none()
+            .gap(5)
+            .map(tipOn(t, `lines-${id}`, notCommitted(b)))
+            .when(Boolean(b.added), (el) => el.child(div().text_color(t.added_words).child(figures(b.added, TEXT))))
+            .when(Boolean(b.removed), (el) => el.child(div().text_color(t.removed).child(figures(b.removed, TEXT)))),
+        ),
+      );
     return [where && whereText, hasMarks && marks].filter(Boolean);
   }
 
@@ -722,18 +1079,25 @@ export class SpaceList {
       .when(on, (el) => el.bg(t.selected))
       .when(!on, (el) => el.map(lights(t, `space-${w.id}`)))
       .when(this.pressed === w.id && this.over !== w.id, (el) => el.opacity(0.5))
-      .when(this.pressed !== null && this.over === w.id && this.pressed !== w.id, (el) => el.child(
-        div().absolute().left(0).right(0).h(2).bg(t.picked)
-          .when(fromIndex < i, line => line.bottom(0))
-          .when(fromIndex > i, line => line.top(0)),
-      ))
+      .when(this.pressed !== null && this.over === w.id && this.pressed !== w.id, (el) =>
+        el.child(
+          div()
+            .absolute()
+            .left(0)
+            .right(0)
+            .h(2)
+            .bg(t.picked)
+            .when(fromIndex < i, (line) => line.bottom(0))
+            .when(fromIndex > i, (line) => line.top(0)),
+        ),
+      )
       .on_mouse_down("left", () => {
         this.pressed = w.id;
         this.over = w.id;
       })
       .on_mouse_move((_e, cx) => {
         if (this.pressed === null) return;
-        const source = sp.find(s => s.id === this.pressed);
+        const source = sp.find((s) => s.id === this.pressed);
         const over = source && (source.machine ?? null) === (w.machine ?? null) ? w.id : null;
         if (this.over !== over) {
           this.over = over;
@@ -746,7 +1110,7 @@ export class SpaceList {
         this.pressed = null;
         this.over = null;
         if (from !== null && over === w.id && from !== w.id) {
-          const index = spaces().findIndex(s => s.id === w.id);
+          const index = spaces().findIndex((s) => s.id === w.id);
           if (index !== -1) run("space.move", { id: from, index: index + 1 });
         } else if (from === w.id) run("space.select", { id: w.id });
         cx.notify();
@@ -758,14 +1122,30 @@ export class SpaceList {
           // the agent titles' column.
           .gap(GAP)
           .items_center()
-          .when(Boolean(tree), el => el.pl(ICON + GAP).child(svg("mods/workspace-chrome/branch.svg").size(ICON).flex_none().text_color(t.dim)))
-          .when(!tree && letters, el => el.child(letterMark(w.name, fill, 18, 10.5)))
-          .when(!tree && !letters, el => el.child(h_flex().w(ICON).flex_none().items_center().justify_center()
-            .child(emoji ? div().child(emoji) : div().size(10).rounded(3).bg(fill))))
+          .when(Boolean(tree), (el) =>
+            el.pl(ICON + GAP).child(svg("mods/workspace-chrome/branch.svg").size(ICON).flex_none().text_color(t.dim)),
+          )
+          .when(!tree && letters, (el) => el.child(letterMark(w.name, fill, 18, 10.5)))
+          .when(!tree && !letters, (el) =>
+            el.child(
+              h_flex()
+                .w(ICON)
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .child(emoji ? div().child(emoji) : div().size(10).rounded(3).bg(fill)),
+            ),
+          )
           // The name takes the room its letters need before the repo and branch get any. Beside marks
           // it also keeps a floor, which gitTail leaves room for by dropping them.
-          .child(div().id(`name-${w.id}`).min_w(tail.length > 0 ? Math.min(NAME_FLOOR_PX, textPx(shown, TEXT)) : 0)
-            .truncate().text_color(on ? t.foreground : t.muted).child(shown))
+          .child(
+            div()
+              .id(`name-${w.id}`)
+              .min_w(tail.length > 0 ? Math.min(NAME_FLOOR_PX, textPx(shown, TEXT)) : 0)
+              .truncate()
+              .text_color(on ? t.foreground : t.muted)
+              .child(shown),
+          )
           .children(tail),
       );
   }
@@ -773,22 +1153,25 @@ export class SpaceList {
   // The folded sidebar's: its letter on its color, or its emoji, since the colors alone come round again after a few. How its
   // agents are is in the counts under it.
   compact({ w, g, known }, t, fill) {
-    const emoji = EMOJI.exec(w.name)?.[0], { corner } = lookOf(t);
-    return railCell(h_flex()
-      .id(`space-${w.id}`)
-      .w(RAIL_W)
-      .h(CELL)
-      .mb(BETWEEN)
-      .rounded(corner)
-      .justify_center()
-      .items_center()
-      .cursor_pointer()
-      .when(w.active, (el) => el.bg(t.selected))
-      .when(!w.active, (el) => el.map(lights(t, `space-${w.id}`)))
-      .on_click(() => run("space.select", { id: w.id }))
-      .on_mouse_down("right", (e) => this.menu(w, e, known ? g : undefined))
-      .map(tipOn(t, `space-${w.id}`, w.name))
-      .child(emoji && !lettersOn() ? div().text_size(14).child(emoji) : letterMark(w.name, fill, 18, 10.5)));
+    const emoji = EMOJI.exec(w.name)?.[0],
+      { corner } = lookOf(t);
+    return railCell(
+      h_flex()
+        .id(`space-${w.id}`)
+        .w(RAIL_W)
+        .h(CELL)
+        .mb(BETWEEN)
+        .rounded(corner)
+        .justify_center()
+        .items_center()
+        .cursor_pointer()
+        .when(w.active, (el) => el.bg(t.selected))
+        .when(!w.active, (el) => el.map(lights(t, `space-${w.id}`)))
+        .on_click(() => run("space.select", { id: w.id }))
+        .on_mouse_down("right", (e) => this.menu(w, e, known ? g : undefined))
+        .map(tipOn(t, `space-${w.id}`, w.name))
+        .child(emoji && !lettersOn() ? div().text_size(14).child(emoji) : letterMark(w.name, fill, 18, 10.5)),
+    );
   }
 
   rows(t, collapsed, sp) {
@@ -796,9 +1179,14 @@ export class SpaceList {
     const colors = { ...(shared("space.colors") ?? {}) };
     let changed = false;
     // Absent spaces can be on a machine whose layout has not loaded yet.
-    if (sp.length && this.machinesLoaded && ms.length && ms.every(m => m.layout === "ready")
-      && this.machines.every(m => m.state === "connected" && ms.some(slot => slot.name === m.name))) {
-      const ids = new Set(sp.map(p => p.id));
+    if (
+      sp.length &&
+      this.machinesLoaded &&
+      ms.length &&
+      ms.every((m) => m.layout === "ready") &&
+      this.machines.every((m) => m.state === "connected" && ms.some((slot) => slot.name === m.name))
+    ) {
+      const ids = new Set(sp.map((p) => p.id));
       for (const id of Object.keys(colors)) {
         if (ids.has(id)) continue;
         delete colors[id];

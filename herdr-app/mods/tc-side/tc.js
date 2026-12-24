@@ -22,7 +22,13 @@ export function badgeColor(t, text) {
 // The badge in words for its tooltip: "#12 approved ✓" reads "Pull request #12:
 // approved, CI passed", and "CI ✗" reads "Default branch: CI failed".
 export function badgeTip(text) {
-  const ci = { "✓": "CI passed", "✗": "CI failed", "◌": "CI running", "⊘": "CI cancelled", "–": "GitHub had no machine for CI" }[text.match(/[✓✗◌⊘–]/u)?.[0]];
+  const ci = {
+    "✓": "CI passed",
+    "✗": "CI failed",
+    "◌": "CI running",
+    "⊘": "CI cancelled",
+    "–": "GitHub had no machine for CI",
+  }[text.match(/[✓✗◌⊘–]/u)?.[0]];
   if (text.startsWith("CI")) return `Default branch: ${ci ?? "no CI"}`;
   const [, number, state] = text.match(/^#(\d+)(?: (\w+))?/) ?? [];
   if (!number) return text;

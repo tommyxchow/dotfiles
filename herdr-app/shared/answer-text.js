@@ -7,8 +7,17 @@ export const isAnswered = (answer) => Boolean(answer?.pick || answer?.words || a
 
 // Whether two lists word a choice the same, but for case, marks and a full stop. Words in common aren't
 // enough, since "Do not publish" and "Publish now" share one.
-export const alike = (words) => words.toLowerCase().replace(/[*`]/g, "").replace(/\s+/g, " ").trim().replace(/[.,;:!?]+$/, "");
-export const says = (options, letter) => { const option = options.find((o) => o.letter === letter); return option?.label || option?.why || ""; };
+export const alike = (words) =>
+  words
+    .toLowerCase()
+    .replace(/[*`]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/[.,;:!?]+$/, "");
+export const says = (options, letter) => {
+  const option = options.find((o) => o.letter === letter);
+  return option?.label || option?.why || "";
+};
 export function sameChoice(letter, from, to) {
   const words = alike(says(from, letter));
   return Boolean(words) && alike(says(to, letter)) === words;
@@ -18,15 +27,37 @@ export function sameChoice(letter, from, to) {
 // anything else is another question. One of those words with a capital past the title's start can be a name, like IT, and
 // "go" adds nothing only where it ends one, as in "which way should it go", since "go live" and "the go service" mean it.
 const ADDS_NOTHING = new Set(["the", "should", "we", "it"]);
-const wordsOf = (title) => (title ?? "").replace(/[\u2018\u2019]/g, "'").split(/\s+/).map((word) => word.replace(/^[*_`"\u201c\u201d'([]+|[*_`"\u201c\u201d')\],.;:!?\u2026]+$/g, "")).filter((word) => word && !/^[-\u2013\u2014]+$/.test(word));
+const wordsOf = (title) =>
+  (title ?? "")
+    .replace(/[\u2018\u2019]/g, "'")
+    .split(/\s+/)
+    .map((word) => word.replace(/^[*_`"\u201c\u201d'([]+|[*_`"\u201c\u201d')\],.;:!?\u2026]+$/g, ""))
+    .filter((word) => word && !/^[-\u2013\u2014]+$/.test(word));
 const allOf = (title) => wordsOf(title).join(" ").toLowerCase();
-const wordsIn = (title) => wordsOf(title).filter((word, i, all) => !(ADDS_NOTHING.has(i || /^[A-Z]{2}/.test(word) ? word : word.toLowerCase()) || (word === "go" && i === all.length - 1 && /^(?:it|we)$/i.test(all[i - 1] ?? "")))).join(" ").toLowerCase();
-export const sameQuestion = (one, other) => (wordsIn(one) ? wordsIn(one) === wordsIn(other) || allOf(one) === allOf(other) : Boolean(one) && alike(one) === alike(other ?? ""));
+const wordsIn = (title) =>
+  wordsOf(title)
+    .filter(
+      (word, i, all) =>
+        !(
+          ADDS_NOTHING.has(i || /^[A-Z]{2}/.test(word) ? word : word.toLowerCase()) ||
+          (word === "go" && i === all.length - 1 && /^(?:it|we)$/i.test(all[i - 1] ?? ""))
+        ),
+    )
+    .join(" ")
+    .toLowerCase();
+export const sameQuestion = (one, other) =>
+  wordsIn(one)
+    ? wordsIn(one) === wordsIn(other) || allOf(one) === allOf(other)
+    : Boolean(one) && alike(one) === alike(other ?? "");
 // An answer picked from the board's choices, as the doc keeps it: by its letter where that says the same
 // there. Elsewhere one that went stays as its words, and one that didn't is asked again.
 export function inDoc(answer, from, to) {
   if (!answer.pick || sameChoice(answer.pick, from, to)) return answer;
-  return { ...answer, pick: null, ...(answer.sent && { words: says(from, answer.pick) || `${answer.pick} on HQ's board` }) };
+  return {
+    ...answer,
+    pick: null,
+    ...(answer.sent && { words: says(from, answer.pick) || `${answer.pick} on HQ's board` }),
+  };
 }
 
 // What goes to the session: "20c 21a", as a reply typed in chat would, then each note. A name is
@@ -34,8 +65,14 @@ export function inDoc(answer, from, to) {
 // picked choice in words, where its letter alone could be read as another. `title` is the doc's,
 // or null when the questions aren't all from one.
 export function answerText(title, questions, said, where = "in Docs") {
-  const of = (q) => q.id ?? `"${q.title}"`, picked = questions.filter((q) => said[q.key]?.pick), noted = questions.filter((q) => said[q.key]?.note?.trim());
-  const picks = picked.map((q) => `${q.id ? `${q.id}${said[q.key].pick}` : `${of(q)} ${said[q.key].pick}`}${q.says ? ` (${q.says})` : ""}`).join(picked.every((q) => q.id) ? " " : "\n");
+  const of = (q) => q.id ?? `"${q.title}"`,
+    picked = questions.filter((q) => said[q.key]?.pick),
+    noted = questions.filter((q) => said[q.key]?.note?.trim());
+  const picks = picked
+    .map(
+      (q) => `${q.id ? `${q.id}${said[q.key].pick}` : `${of(q)} ${said[q.key].pick}`}${q.says ? ` (${q.says})` : ""}`,
+    )
+    .join(picked.every((q) => q.id) ? " " : "\n");
   const notes = noted.map((q) => `${of(q)}: ${said[q.key].note.trim().split(/\r?\n/).join("\n    ")}`);
   return `${[picks, ...notes].filter(Boolean).join("\n")}\n\nAnswered ${where}${title ? `, on "${title}"` : ""}.`;
 }

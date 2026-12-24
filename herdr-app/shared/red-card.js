@@ -5,35 +5,69 @@ import { twoLines } from "./lines.js";
 
 // An ask takes two lines at most, whatever it holds: a doc's questions run into each other, and a session can ask
 // about a whole command. Nine in ten asks fit, and a press opens the rest. Its tooltip has more of it, and ends too.
-const SIZE = 16, LINE = 22, SAID = 300;
+const SIZE = 16,
+  LINE = 22,
+  SAID = 300;
 // Herdr draws "…" only on a line that runs over, so words cut here bring their own.
-export const tipFor = (words) => { const letters = [...words]; return letters.length > SAID ? `${letters.slice(0, SAID).join("").trimEnd()}…` : words; };
+export const tipFor = (words) => {
+  const letters = [...words];
+  return letters.length > SAID ? `${letters.slice(0, SAID).join("").trimEnd()}…` : words;
+};
 // `room` is what a line has. `one` keeps it to one, for words that are only a list of questions.
 export function askIn(t, words, room, one = false) {
-  const { first, rest, cut } = twoLines(words, SIZE, room), line = (says) => div().text_size(SIZE).line_height(`${LINE}px`).font_medium().text_color(t.foreground).truncate().child(says);
-  return { lines: (one ? [words] : [first, rest]).filter(Boolean).map(line), tip: cut || (one && rest) ? tipFor(words) : null };
+  const { first, rest, cut } = twoLines(words, SIZE, room),
+    line = (says) =>
+      div().text_size(SIZE).line_height(`${LINE}px`).font_medium().text_color(t.foreground).truncate().child(says);
+  return {
+    lines: (one ? [words] : [first, rest]).filter(Boolean).map(line),
+    tip: cut || (one && rest) ? tipFor(words) : null,
+  };
 }
 
 // Where buttons beside the words sit: level with the middle of a one-line ask and the line under it, and no lower when
 // the ask is longer, so they're in one place on every card. `alone` is an ask with nothing under it.
-const UNDER = 20, BUTTON = 28;
-export const besideAsk = (row, alone = false) => { const down = (LINE + (alone ? 0 : UNDER) - BUTTON) / 2; return row.self_start().my(down); };
+const UNDER = 20,
+  BUTTON = 28;
+export const besideAsk = (row, alone = false) => {
+  const down = (LINE + (alone ? 0 : UNDER) - BUTTON) / 2;
+  return row.self_start().my(down);
+};
 
 // How many cards show before the rest fold behind a button, so what's under them stays in sight. It never folds
 // just one, since the button takes about its room. `leaving` is how many more are on their way out: the next card comes in once one
 // has gone, or it would push down what's under a pointer. `was` is how they were folded, which they stay: `more` is "" for a button with nothing left
 // behind it that keeps its room.
-const MOST = 4, SHORT_MOST = 2, TALL_MOST = 8;
+const MOST = 4,
+  SHORT_MOST = 2,
+  TALL_MOST = 8;
 export function cardsIn(items, { short, tall }, all, leaving = 0, was = null) {
-  const most = short ? SHORT_MOST : tall ? TALL_MOST : MOST, over = items.length + leaving > most + 1, room = Math.max(0, most - leaving);
-  if (was?.more != null) { const shown = all ? items : items.filter(({ key }) => !was.hidden.has(key)).slice(0, room), rest = items.length - shown.length; return { shown, more: all ? "Show fewer" : rest ? `Show ${rest} more` : "" }; }
-  return { shown: over && !all ? items.slice(0, room) : items, more: over && items.length > room ? (all ? "Show fewer" : `Show ${items.length - room} more`) : null };
+  const most = short ? SHORT_MOST : tall ? TALL_MOST : MOST,
+    over = items.length + leaving > most + 1,
+    room = Math.max(0, most - leaving);
+  if (was?.more != null) {
+    const shown = all ? items : items.filter(({ key }) => !was.hidden.has(key)).slice(0, room),
+      rest = items.length - shown.length;
+    return { shown, more: all ? "Show fewer" : rest ? `Show ${rest} more` : "" };
+  }
+  return {
+    shown: over && !all ? items.slice(0, room) : items,
+    more: over && items.length > room ? (all ? "Show fewer" : `Show ${items.length - room} more`) : null,
+  };
 }
 // The same for a list the pointer can be on (`Resting`): nothing comes out from behind the button, and the button stays, until it has gone.
 export function cardsUnder(rest, motion, name, items, size, all) {
-  const leaving = motion.leavers(name, items), was = rest.resting ? rest.behind : null, cards = cardsIn(items, size, all, leaving, was), shown = new Set(cards.shown);
+  const leaving = motion.leavers(name, items),
+    was = rest.resting ? rest.behind : null,
+    cards = cardsIn(items, size, all, leaving, was),
+    shown = new Set(cards.shown);
   const live = cardsIn(items, size, all, leaving);
-  if (was && (cards.more !== live.more || cards.shown.length !== live.shown.length || live.shown.some((item) => !shown.has(item)))) rest.waits = true;
+  if (
+    was &&
+    (cards.more !== live.more ||
+      cards.shown.length !== live.shown.length ||
+      live.shown.some((item) => !shown.has(item)))
+  )
+    rest.waits = true;
   rest.behind = { more: cards.more, hidden: new Set(items.filter((item) => !shown.has(item)).map(({ key }) => key)) };
   return cards;
 }

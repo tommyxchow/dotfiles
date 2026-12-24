@@ -27,7 +27,8 @@ import { emptyState, listTranscripts, minutes, scan, sessionLabel, stripMessages
 // The top-model role in hq's dispatch.md model list.
 const TOP_MODEL = /fable/i;
 // A description that opens with one of these is a gathering job.
-const GATHERING = /^\s*(find|survey|count|read|summari[sz]e|list|look ?up|lookup|search|map|measure|describe|gather|fetch|locate|scan)\b/i;
+const GATHERING =
+  /^\s*(find|survey|count|read|summari[sz]e|list|look ?up|lookup|search|map|measure|describe|gather|fetch|locate|scan)\b/i;
 // A push of one commit, like `git push origin 3da4a4f:main`, carries only
 // that commit even from a shared checkout. So does one whose source is read
 // from `git rev-parse`, directly or through a variable; `--abbrev-ref` and
@@ -51,12 +52,15 @@ const TEST_FOLDER = /scratchpad|[\\/](?:Temp|tmp)[\\/]/i;
 // Where a throwaway test session starts: a scratchpad or temp folder, a cache
 // folder like ~/.cache/screen-try, or a folder inside a worktree, like a
 // worktree's plugins/tc/skills/hq, which no real task starts in.
-const TEST_START = /scratchpad|[\\/](?:Temp|tmp)[\\/]|[\\/]\.cache[\\/]|[\\/]\.herdr[\\/]worktrees[\\/][^\\/]+[\\/][^\\/]+[\\/]|[\\/]\.claude[\\/]worktrees[\\/][^\\/]+[\\/]/i;
+const TEST_START =
+  /scratchpad|[\\/](?:Temp|tmp)[\\/]|[\\/]\.cache[\\/]|[\\/]\.herdr[\\/]worktrees[\\/][^\\/]+[\\/][^\\/]+[\\/]|[\\/]\.claude[\\/]worktrees[\\/][^\\/]+[\\/]/i;
 // HQ's one-command probes, like push-probe or bgprobe, owe no Checks: line.
 const PROBE = /probe$/;
-const POST = /(?:^|[;&|(\n]\s*)gh\s+(?:pr\s+(?:create|comment|edit|review)|issue\s+(?:create|comment|edit)|api\b[^\n]*(?:-X|--method)\s*(?:POST|PATCH|PUT))\b/;
+const POST =
+  /(?:^|[;&|(\n]\s*)gh\s+(?:pr\s+(?:create|comment|edit|review)|issue\s+(?:create|comment|edit)|api\b[^\n]*(?:-X|--method)\s*(?:POST|PATCH|PUT))\b/;
 // A prompt Tommy typed that pushes back on what a session did.
-const CORRECTION = /^(?:no\b|nope|wait\b|stop\b|why\b|don'?t\b|didn'?t\b|that'?s not|not what|wrong|again\b|still\b|you (?:missed|forgot|didn'?t)|i said|i asked)/i;
+const CORRECTION =
+  /^(?:no\b|nope|wait\b|stop\b|why\b|don'?t\b|didn'?t\b|that'?s not|not what|wrong|again\b|still\b|you (?:missed|forgot|didn'?t)|i said|i asked)/i;
 const DENIED = /^Permission for this (?:action|command) was denied\b/;
 // A PreToolUse hook that blocked the call, like the push guard, so the
 // command never ran.
@@ -66,7 +70,8 @@ const HOOK_BLOCKED = /^PreToolUse:\w+ hook error:(?: \[[^\]]*\]:)?\s*/;
 const LATE_WAKE_MINUTES = 15;
 // The end of a close saved while its worker still waits, like "still waiting
 // on the review" or "once the reviewer finishes".
-const WAITING = /\b(?:still (?:running|waiting)|waiting (?:on|for)|until (?:it|they|the \w+) (?:finish|finishes|is done|are done)|once (?:it|they|the \w+|its \w+) (?:finish|finishes|is done|are done)|stays unpushed until)\b/i;
+const WAITING =
+  /\b(?:still (?:running|waiting)|waiting (?:on|for)|until (?:it|they|the \w+) (?:finish|finishes|is done|are done)|once (?:it|they|the \w+|its \w+) (?:finish|finishes|is done|are done)|stays unpushed until)\b/i;
 const MAX_ROWS = 15;
 // When a day starts. By then the night's work has stopped and the next day's hasn't begun.
 const DAY_STARTS = 5;
@@ -87,7 +92,8 @@ export function localDay(arg = dayName(Date.now()), now = Date.now()) {
 }
 
 // How many things shipping makes a day busy, and how many days back a missed retro is still worth writing.
-const BUSY = 8, DAYS_BACK = 3;
+const BUSY = 8,
+  DAYS_BACK = 3;
 // The last thing a retro doc gets, so one without it was cut off and is written again.
 const LAST_PART = /^### This retro\s*\n+\s*\S/m;
 const retroDoc = (day) => path.join(os.homedir(), "docs", "retro", `Retro ${day}.md`);
@@ -97,7 +103,8 @@ export function dueDay(shipped, isDone, now = Date.now()) {
   for (let back = 1; back <= DAYS_BACK; back++) {
     const then = new Date(localDay(dayName(now), now).since);
     then.setDate(then.getDate() - back);
-    const day = dayName(then.getTime()), { since, until } = localDay(day, now);
+    const day = dayName(then.getTime()),
+      { since, until } = localDay(day, now);
     if (shipped.filter((at) => at >= since && at < until).length >= BUSY && !isDone(day)) return day;
   }
   return null;
@@ -107,8 +114,13 @@ export const isFinished = (text) => LAST_PART.test(text.replace(/\r/g, ""));
 // Groups errors that differ only in numbers, paths, or ids. A traceback is
 // keyed by its last line, which names the error, not its opening line.
 export function errorKey(text) {
-  const lines = String(text).split("\n").map((line) => line.trim()).filter(Boolean);
-  const traceback = lines[0] === "Traceback (most recent call last):" || (lines[0] === "Exit code 1" && lines[1] === "Traceback (most recent call last):");
+  const lines = String(text)
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const traceback =
+    lines[0] === "Traceback (most recent call last):" ||
+    (lines[0] === "Exit code 1" && lines[1] === "Traceback (most recent call last):");
   const first = traceback ? lines.at(-1) : (lines.find((line) => !/^Exit code \d+$/.test(line)) ?? "");
   return first
     .replace(/<\/?tool_use_error>/g, "")
@@ -135,7 +147,10 @@ function words(segment) {
     .map((word) => (word.length > 1 ? word.replace(/[\\/]+$/, "") : word));
 }
 function isGoneCheck(command, result) {
-  const lines = String(result).split("\n").map((line) => line.trim()).filter(Boolean);
+  const lines = String(result)
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
   const exit = lines.find((line) => /^Exit code \d+$/.test(line));
   if (exit && exit !== "Exit code 2") return false;
   const output = lines.filter((line) => line !== exit);
@@ -156,7 +171,7 @@ function isGoneCheck(command, result) {
 function textOf(content) {
   if (typeof content === "string") return content;
   if (!Array.isArray(content)) return "";
-  return content.map((block) => (typeof block === "string" ? block : block?.text ?? "")).join("\n");
+  return content.map((block) => (typeof block === "string" ? block : (block?.text ?? ""))).join("\n");
 }
 
 function short(text, max = 100) {
@@ -223,11 +238,15 @@ export function pushesBySha(command) {
     // Every word after the remote, past flags and redirections, is a refspec,
     // and a bare name like \`feat\` pushes that branch by name. One with an
     // empty source, like \`:old\`, deletes and publishes nothing.
-    const refspecs = push[1].trim().split(/\s+/)
+    const refspecs = push[1]
+      .trim()
+      .split(/\s+/)
       .map((arg) => arg.replace(/["']/g, ""))
       .filter((arg) => arg && !arg.startsWith("-") && !/^\d*[<>]/.test(arg))
       .slice(1);
-    const sources = refspecs.filter((refspec) => !refspec.startsWith(":")).map((refspec) => expand(refspec.split(":")[0], values));
+    const sources = refspecs
+      .filter((refspec) => !refspec.startsWith(":"))
+      .map((refspec) => expand(refspec.split(":")[0], values));
     if (refspecs.length && !sources.length) continue;
     if (!sources.length || !sources.every((source) => SHA.test(source))) return false;
     bySha = true;
@@ -238,7 +257,9 @@ export function pushesBySha(command) {
 // True when the command runs in a made-up home or PATH, even one set through
 // a variable, like `H="<scratchpad>/home"; HOME="$H"`.
 export function setsFakeMachine(command) {
-  return [...command.matchAll(SETS_MACHINE), ...command.matchAll(SETS_MACHINE_PS)].some((set) => FAKE_FOLDER.test(expand(set[1], valuesBefore(command, set.index))));
+  return [...command.matchAll(SETS_MACHINE), ...command.matchAll(SETS_MACHINE_PS)].some((set) =>
+    FAKE_FOLDER.test(expand(set[1], valuesBefore(command, set.index))),
+  );
 }
 
 // One spelling for a path, so `/c/Users/x`, `C:\Users\x`, and `C:/Users/y/../x`
@@ -320,10 +341,22 @@ function readMain(file, label, window, out, { isHq = false } = {}) {
   // prompt, so it leaves the next real finish alone.
   let lastEnd = null;
   const noteCorrection = (prompt, where) => {
-    if (!prompt.startsWith("<") && !prompt.startsWith("Stop hook feedback:") && prompt.length < 600 && CORRECTION.test(prompt)) out.corrections.push({ where, text: short(prompt, 140) });
+    if (
+      !prompt.startsWith("<") &&
+      !prompt.startsWith("Stop hook feedback:") &&
+      prompt.length < 600 &&
+      CORRECTION.test(prompt)
+    )
+      out.corrections.push({ where, text: short(prompt, 140) });
   };
   text.split("\n").forEach((line, index) => {
-    if (!line.includes('"type":"user"') && !line.includes('"type":"assistant"') && !line.includes('"subtype":"turn_duration"') && !line.includes('"queued_command"')) return;
+    if (
+      !line.includes('"type":"user"') &&
+      !line.includes('"type":"assistant"') &&
+      !line.includes('"subtype":"turn_duration"') &&
+      !line.includes('"queued_command"')
+    )
+      return;
     let entry;
     try {
       entry = JSON.parse(line);
@@ -371,7 +404,8 @@ function readMain(file, label, window, out, { isHq = false } = {}) {
     // What I type while a session works is kept as an attachment, not a prompt.
     if (entry.type === "attachment") {
       const queued = entry.attachment;
-      if (queued?.type === "queued_command" && queued.origin?.kind === "human") noteCorrection(textOf(queued.prompt).trim(), where);
+      if (queued?.type === "queued_command" && queued.origin?.kind === "human")
+        noteCorrection(textOf(queued.prompt).trim(), where);
       return;
     }
     if (entry.type !== "user") return;
@@ -382,7 +416,10 @@ function readMain(file, label, window, out, { isHq = false } = {}) {
       if (lastEnd) out.turnEnds.push(lastEnd);
       lastEnd = null;
       if (/^\[Request interrupted by user/.test(prompt)) {
-        out.interrupts.push({ where, text: short(prompt.replace(/^\[Request interrupted by user[^\]]*\]/, "").trim() || "(no words)", 120) });
+        out.interrupts.push({
+          where,
+          text: short(prompt.replace(/^\[Request interrupted by user[^\]]*\]/, "").trim() || "(no words)", 120),
+        });
       } else {
         noteCorrection(prompt, where);
       }
@@ -395,10 +432,14 @@ function readMain(file, label, window, out, { isHq = false } = {}) {
       const command = full ? short(full, 70) : "";
       const fakeMachine = setsFakeMachine(full) || readsBackFakeRun(full, fakeOutputs);
       if (DENIED.test(result)) out.denials.push({ where, command, text: short(result, 140) });
-      if (block.is_error && HOOK_BLOCKED.test(result)) out.hookBlocks.push({ where, command, text: short(result.replace(HOOK_BLOCKED, ""), 140) });
+      if (block.is_error && HOOK_BLOCKED.test(result))
+        out.hookBlocks.push({ where, command, text: short(result.replace(HOOK_BLOCKED, ""), 140) });
       // A push or post a hook blocked or a permission check denied never ran.
       if (block.is_error && (HOOK_BLOCKED.test(result) || DENIED.test(result))) {
-        for (const [ran, list] of [[pushes, out.pushes], [posts, out.posts]]) {
+        for (const [ran, list] of [
+          [pushes, out.pushes],
+          [posts, out.posts],
+        ]) {
           const call = ran[block.tool_use_id];
           if (!call) continue;
           list.splice(list.indexOf(call), 1);
@@ -459,7 +500,11 @@ function readSubagent(file, label, window, out) {
     const type = meta.agentType ?? "general";
     const key = `${model} ${type}`;
     out.subagents.set(key, (out.subagents.get(key) ?? 0) + 1);
-    if (TOP_MODEL.test(model) && !/review|critic/i.test(type) && (type === "lookup" || type === "Explore" || GATHERING.test(meta.description ?? ""))) {
+    if (
+      TOP_MODEL.test(model) &&
+      !/review|critic/i.test(type) &&
+      (type === "lookup" || type === "Explore" || GATHERING.test(meta.description ?? ""))
+    ) {
       out.topLookups.push({ label, type, description: short(meta.description ?? "", 80) });
     }
   } catch {}
@@ -467,12 +512,19 @@ function readSubagent(file, label, window, out) {
 
 // HQ archives a close as <name>-<date>-<time>.md, or as <name>-<time>.md once it
 // has read it, so that suffix goes to find the worker it belongs to.
-const closeWorker = (name) => name.slice(0, -".md".length).replace(/-(?:\d{4}-\d{2}-\d{2}(?:-[\w]+)?|(?:[01]\d|2[0-3])[0-5]\d(?:[0-5]\d)?)$/, "");
+const closeWorker = (name) =>
+  name.slice(0, -".md".length).replace(/-(?:\d{4}-\d{2}-\d{2}(?:-[\w]+)?|(?:[01]\d|2[0-3])[0-5]\d(?:[0-5]\d)?)$/, "");
 
 // Every agent with a saved close, whenever it was written: HQ's workers, since
 // save-close.sh saves one at each of their turn ends.
 function workersWithCloses(dirs) {
-  return new Set(dirs.filter((dir) => fs.existsSync(dir)).flatMap((dir) => fs.readdirSync(dir)).filter((name) => name.endsWith(".md")).flatMap((name) => [closeWorker(name), name.slice(0, -".md".length)])); // Its own name too, which can end like a time.
+  return new Set(
+    dirs
+      .filter((dir) => fs.existsSync(dir))
+      .flatMap((dir) => fs.readdirSync(dir))
+      .filter((name) => name.endsWith(".md"))
+      .flatMap((name) => [closeWorker(name), name.slice(0, -".md".length)]),
+  ); // Its own name too, which can end like a time.
 }
 
 export function readCloses(dirs, window) {
@@ -495,7 +547,14 @@ export function readCloses(dirs, window) {
       // line or the next, like a list under a bold label. The text itself may
       // open with a code span, as in "Checks: `./install.sh` ran".
       const checks = /^[^\p{L}\p{N}\n]*Checks[*_`]*:[*_`]*[ \t]*\r?\n?[ \t]*([^\s*_].*)$/mu.exec(text)?.[1];
-      closes.push({ name: name.slice(0, -3), dir: path.basename(dir), worker: closeWorker(name), mtimeMs: stat.mtimeMs, waiting: WAITING.test(text.trim().slice(-400)), checks: checks ? short(checks, 260) : null });
+      closes.push({
+        name: name.slice(0, -3),
+        dir: path.basename(dir),
+        worker: closeWorker(name),
+        mtimeMs: stat.mtimeMs,
+        waiting: WAITING.test(text.trim().slice(-400)),
+        checks: checks ? short(checks, 260) : null,
+      });
     }
   }
   // Only a worker's last close owes a Checks: line; an earlier one was a slice.
@@ -523,7 +582,9 @@ function repoRoots(cwds) {
   const roots = new Set();
   for (const cwd of cwds) {
     if (!cwd || !fs.existsSync(cwd)) continue;
-    const found = spawnSync("git", ["-C", cwd, "rev-parse", "--path-format=absolute", "--git-common-dir"], { encoding: "utf8" });
+    const found = spawnSync("git", ["-C", cwd, "rev-parse", "--path-format=absolute", "--git-common-dir"], {
+      encoding: "utf8",
+    });
     if (found.status === 0) roots.add(path.dirname(found.stdout.trim()));
   }
   return [...roots];
@@ -534,7 +595,16 @@ function gitCommits(roots, window) {
   for (const root of roots) {
     const log = spawnSync(
       "git",
-      ["-C", root, "log", "--all", "--no-merges", `--since=@${Math.floor(window.since / 1000)}`, `--until=@${Math.floor(window.until / 1000)}`, "--format=%h %s"],
+      [
+        "-C",
+        root,
+        "log",
+        "--all",
+        "--no-merges",
+        `--since=@${Math.floor(window.since / 1000)}`,
+        `--until=@${Math.floor(window.until / 1000)}`,
+        "--format=%h %s",
+      ],
       { encoding: "utf8" },
     );
     const lines = log.status === 0 ? log.stdout.trim().split("\n").filter(Boolean) : [];
@@ -549,7 +619,24 @@ const FIX_WINDOW_HOURS = 48;
 // The line ranges a commit removed or rewrote, by the path they had before it.
 function removedRanges(root, sha) {
   // Explicit prefixes, since a machine's diff.noprefix would drop the a/.
-  const diff = spawnSync("git", ["-C", root, "-c", "core.quotePath=false", "diff", "-U0", "--no-color", "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", `${sha}^`, sha], { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 });
+  const diff = spawnSync(
+    "git",
+    [
+      "-C",
+      root,
+      "-c",
+      "core.quotePath=false",
+      "diff",
+      "-U0",
+      "--no-color",
+      "--no-ext-diff",
+      "--src-prefix=a/",
+      "--dst-prefix=b/",
+      `${sha}^`,
+      sha,
+    ],
+    { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
+  );
   const ranges = new Map();
   if (diff.status !== 0) return ranges;
   let file = null;
@@ -583,7 +670,16 @@ export function recentFixes(root, window) {
   const since = Math.floor(window.since / 1000);
   const log = spawnSync(
     "git",
-    ["-C", root, "log", ref, "--no-merges", `--since=@${since - FIX_WINDOW_HOURS * 3600}`, `--until=@${Math.floor(window.until / 1000)}`, "--format=%H%x09%h%x09%ct%x09%s"],
+    [
+      "-C",
+      root,
+      "log",
+      ref,
+      "--no-merges",
+      `--since=@${since - FIX_WINDOW_HOURS * 3600}`,
+      `--until=@${Math.floor(window.until / 1000)}`,
+      "--format=%H%x09%h%x09%ct%x09%s",
+    ],
     { encoding: "utf8" },
   );
   const commits = new Map();
@@ -601,7 +697,17 @@ export function recentFixes(root, window) {
       // below drops.
       const blame = spawnSync(
         "git",
-        ["-C", root, "blame", "--porcelain", `--since=@${fix.time - FIX_WINDOW_HOURS * 3600}`, ...lines.flatMap((l) => ["-L", l]), `${sha}^`, "--", file],
+        [
+          "-C",
+          root,
+          "blame",
+          "--porcelain",
+          `--since=@${fix.time - FIX_WINDOW_HOURS * 3600}`,
+          ...lines.flatMap((l) => ["-L", l]),
+          `${sha}^`,
+          "--",
+          file,
+        ],
         { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 },
       );
       for (const m of blame.stdout?.matchAll(/^([0-9a-f]{40}) \d+ \d+/gm) ?? []) blamed.add(m[1]);
@@ -618,14 +724,35 @@ export function recentFixes(root, window) {
 
 function gitHistory(cwds, window) {
   const roots = repoRoots(cwds);
-  return { commits: gitCommits(roots, window), recentFixes: roots.map((root) => ({ repo: path.basename(root), ...recentFixes(root, window) })) };
+  return {
+    commits: gitCommits(roots, window),
+    recentFixes: roots.map((root) => ({ repo: path.basename(root), ...recentFixes(root, window) })),
+  };
 }
 
 export function collect({ projectsDir, closeDirs, window, commits = true }) {
   const state = emptyState();
-  const flags = scan({ projectsDir, state, listSince: window.since, windowStart: window.since, askGuard: () => false })
-    .filter((event) => event.ts >= window.since && event.ts < window.until);
-  const out = { pushes: [], posts: [], interrupts: [], corrections: [], denials: [], hookBlocks: [], errors: new Map(), warns: new Map(), subagents: new Map(), topLookups: [], turnEnds: [], hqCalls: [] };
+  const flags = scan({
+    projectsDir,
+    state,
+    listSince: window.since,
+    windowStart: window.since,
+    askGuard: () => false,
+  }).filter((event) => event.ts >= window.since && event.ts < window.until);
+  const out = {
+    pushes: [],
+    posts: [],
+    interrupts: [],
+    corrections: [],
+    denials: [],
+    hookBlocks: [],
+    errors: new Map(),
+    warns: new Map(),
+    subagents: new Map(),
+    topLookups: [],
+    turnEnds: [],
+    hqCalls: [],
+  };
   const sessions = [];
   const workers = workersWithCloses(closeDirs);
   const transcripts = listTranscripts(projectsDir, window.since).filter(({ id }) => state.sessions[id]);
@@ -654,7 +781,16 @@ export function collect({ projectsDir, closeDirs, window, commits = true }) {
     const models = readMain(file, label, window, out, { isHq: label === "hq" }) ?? [];
     // No model call inside the window means the session didn't run that day.
     if (!models.length) continue;
-    sessions.push({ label, id, cwd: session.cwd, models, minutes: Math.round(minutes(session)), tokens: session.tokens, calls: session.calls, reviews: session.reviews });
+    sessions.push({
+      label,
+      id,
+      cwd: session.cwd,
+      models,
+      minutes: Math.round(minutes(session)),
+      tokens: session.tokens,
+      calls: session.calls,
+      reviews: session.reviews,
+    });
   }
   sessions.sort((a, b) => b.tokens - a.tokens);
   const { turnEnds, hqCalls, ...rest } = out;
@@ -681,9 +817,16 @@ export function collect({ projectsDir, closeDirs, window, commits = true }) {
     ...rest,
     lateWakes,
     warns: [...out.warns.values()],
-    errors: [...out.errors.values()].filter((g) => g.sessions.size >= 2 || g.count >= 3).sort((a, b) => b.sessions.size - a.sessions.size || b.count - a.count),
+    errors: [...out.errors.values()]
+      .filter((g) => g.sessions.size >= 2 || g.count >= 3)
+      .sort((a, b) => b.sessions.size - a.sessions.size || b.count - a.count),
     closes: readCloses(closeDirs, window),
-    ...(commits ? gitHistory(sessions.map((s) => s.cwd), window) : { commits: [], recentFixes: [] }),
+    ...(commits
+      ? gitHistory(
+          sessions.map((s) => s.cwd),
+          window,
+        )
+      : { commits: [], recentFixes: [] }),
   };
 }
 
@@ -707,12 +850,16 @@ export function render(data) {
   ];
   data.sessions.slice(0, 25).forEach((s, i) => {
     const hq = s.label === "hq" ? `  <- HQ, #${i + 1} by tokens` : "";
-    lines.push(`  ${s.label.padEnd(18)} ${s.models.join("+").padEnd(16)} ${String(s.minutes).padStart(4)}m ${millions(s.tokens).padStart(6)} ${String(s.calls).padStart(4)} calls ${s.reviews} reviews${hq}`);
+    lines.push(
+      `  ${s.label.padEnd(18)} ${s.models.join("+").padEnd(16)} ${String(s.minutes).padStart(4)}m ${millions(s.tokens).padStart(6)} ${String(s.calls).padStart(4)} calls ${s.reviews} reviews${hq}`,
+    );
   });
   if (data.sessions.length > 25) lines.push(`  ...and ${data.sessions.length - 25} more`);
   if (data.leftOut?.length) {
     const more = data.leftOut.length > 8 ? `, and ${data.leftOut.length - 8} more` : "";
-    lines.push(`  Left out ${data.leftOut.length} test sessions, started in a scratchpad, cache, or worktree subfolder, or by a worker: ${data.leftOut.slice(0, 8).join(", ")}${more}`);
+    lines.push(
+      `  Left out ${data.leftOut.length} test sessions, started in a scratchpad, cache, or worktree subfolder, or by a worker: ${data.leftOut.slice(0, 8).join(", ")}${more}`,
+    );
   }
   // Flagged rows always print, first; the rest fill up to the row cap.
   const section = (title, items, format, flagged = () => false) => {
@@ -724,17 +871,49 @@ export function render(data) {
     if (items.length > shown.length) lines.push(`  ...and ${items.length - shown.length} more`);
   };
   section("Rule breaks", data.flags, (f) => `${clock(f.ts)} ${f.label} · ${f.text}`);
-  section("Subagents by model and type", [...data.subagents].sort((a, b) => b[1] - a[1]), ([key, count]) => `${count}x ${key}`);
+  section(
+    "Subagents by model and type",
+    [...data.subagents].sort((a, b) => b[1] - a[1]),
+    ([key, count]) => `${count}x ${key}`,
+  );
   section("Gathering subagents on Fable", data.topLookups, (s) => `${s.label} · ${s.type} · ${s.description}`);
-  section("Tool errors and hook blocks in 2+ sessions or 3+ times", data.errors, (g) => `${g.count}x in ${g.sessions.size} (${[...g.sessions].slice(0, 4).join(", ")}) · ${g.key}${g.command ? ` · cmd: ${g.command}` : ""} · first ${g.where}`);
+  section(
+    "Tool errors and hook blocks in 2+ sessions or 3+ times",
+    data.errors,
+    (g) =>
+      `${g.count}x in ${g.sessions.size} (${[...g.sessions].slice(0, 4).join(", ")}) · ${g.key}${g.command ? ` · cmd: ${g.command}` : ""} · first ${g.where}`,
+  );
   section("Denied by a permission or safety check", data.denials, (d) => `${d.where} · ${d.command} · ${d.text}`);
-  section("Hook blocks, each a miss caught or a false alarm", data.hookBlocks, (b) => `${b.where} · ${b.command} · ${b.text}`);
-  section("WARN lines in command output", data.warns, (w) => `${w.count}x in ${w.sessions.size} (${[...w.sessions].slice(0, 4).join(", ")}) · ${w.key} · first ${w.where}`);
-  section(`Worker turn ends HQ made no call after for ${LATE_WAKE_MINUTES}+ minutes`, data.lateWakes, (w) => `${clock(w.ts)} ${w.where} · HQ's next call ${w.minutes} minutes later${w.count > 1 ? ` · ${w.count} late in this session` : ""}`);
+  section(
+    "Hook blocks, each a miss caught or a false alarm",
+    data.hookBlocks,
+    (b) => `${b.where} · ${b.command} · ${b.text}`,
+  );
+  section(
+    "WARN lines in command output",
+    data.warns,
+    (w) =>
+      `${w.count}x in ${w.sessions.size} (${[...w.sessions].slice(0, 4).join(", ")}) · ${w.key} · first ${w.where}`,
+  );
+  section(
+    `Worker turn ends HQ made no call after for ${LATE_WAKE_MINUTES}+ minutes`,
+    data.lateWakes,
+    (w) =>
+      `${clock(w.ts)} ${w.where} · HQ's next call ${w.minutes} minutes later${w.count > 1 ? ` · ${w.count} late in this session` : ""}`,
+  );
   section("User interrupts", data.interrupts, (x) => `${x.where} · ${x.text}`);
   section("User corrections", data.corrections, (x) => `${x.where} · ${x.text}`);
-  lines.push("", `For the trend line: ${data.corrections.length} typed corrections, ${data.hookBlocks.length} hook blocks. Read both lists before you count, and add what reviews and checks caught.`);
-  section("Pushes", data.pushes, (p) => `${p.where} · ${p.shared ? (p.bySha ? "shared checkout, by sha" : "SHARED CHECKOUT, NOT BY SHA") : "worktree"} · ${p.command}`, (p) => p.shared && !p.bySha);
+  lines.push(
+    "",
+    `For the trend line: ${data.corrections.length} typed corrections, ${data.hookBlocks.length} hook blocks. Read both lists before you count, and add what reviews and checks caught.`,
+  );
+  section(
+    "Pushes",
+    data.pushes,
+    (p) =>
+      `${p.where} · ${p.shared ? (p.bySha ? "shared checkout, by sha" : "SHARED CHECKOUT, NOT BY SHA") : "worktree"} · ${p.command}`,
+    (p) => p.shared && !p.bySha,
+  );
   section("Posts outside the session", data.posts, (p) => `${p.where} · ${p.command}`);
   section("Closes", data.closes, (c) => `${c.name} (${c.dir}) · ${closeCell(c)}`, closeMissesChecks);
   lines.push("", `Fixes of a change from the ${FIX_WINDOW_HOURS} hours before`);
@@ -743,9 +922,16 @@ export function render(data) {
   for (const repo of fixed) {
     // git log doesn't record whether a change went through the full review or
     // a worker's one-pass push, so the count isn't split by route.
-    lines.push(`  ${repo.repo}: ${repo.rows.length} of ${repo.fixes} fix or revert commits changed lines another commit wrote in the ${FIX_WINDOW_HOURS} hours before; full review or one pass isn't told apart, since git log doesn't record it`);
+    lines.push(
+      `  ${repo.repo}: ${repo.rows.length} of ${repo.fixes} fix or revert commits changed lines another commit wrote in the ${FIX_WINDOW_HOURS} hours before; full review or one pass isn't told apart, since git log doesn't record it`,
+    );
     for (const row of repo.rows.slice(0, MAX_ROWS)) {
-      const before = row.earlier.map((e) => `${e.sha} ${short(e.subject, 60)}, ${e.minutes >= 120 ? `${Math.round(e.minutes / 60)}h` : `${e.minutes}m`} before`).join("; ");
+      const before = row.earlier
+        .map(
+          (e) =>
+            `${e.sha} ${short(e.subject, 60)}, ${e.minutes >= 120 ? `${Math.round(e.minutes / 60)}h` : `${e.minutes}m`} before`,
+        )
+        .join("; ");
       lines.push(`    ${row.sha} ${short(row.subject, 70)} <- ${before}`);
     }
     if (repo.rows.length > MAX_ROWS) lines.push(`    ...and ${repo.rows.length - MAX_ROWS} more`);
@@ -763,8 +949,19 @@ export function render(data) {
 async function main(argv) {
   if (argv.length === 1 && argv[0] === "due") {
     const { allEntries } = await import("../../../../bin/activity.mjs");
-    const done = (day) => { try { return isFinished(fs.readFileSync(retroDoc(day), "utf8")); } catch { return false; } };
-    const day = dueDay(allEntries().filter((entry) => entry.kind === "shipped").map((entry) => entry.at), done);
+    const done = (day) => {
+      try {
+        return isFinished(fs.readFileSync(retroDoc(day), "utf8"));
+      } catch {
+        return false;
+      }
+    };
+    const day = dueDay(
+      allEntries()
+        .filter((entry) => entry.kind === "shipped")
+        .map((entry) => entry.at),
+      done,
+    );
     if (day) console.log(day);
     return 0;
   }

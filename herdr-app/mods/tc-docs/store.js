@@ -6,7 +6,18 @@ import { aboutOf } from "./about.js";
 import { capital } from "./shared/decision.js";
 import { sameQuestion } from "./shared/answer-text.js";
 import { plain } from "./shared/markdown.js";
-import { brief, readingDoc, parseListing, lineKeys, changedLines, changedPieces, needsYou, isReport, findRepeats, lastAsked } from "./docs.js";
+import {
+  brief,
+  readingDoc,
+  parseListing,
+  lineKeys,
+  changedLines,
+  changedPieces,
+  needsYou,
+  isReport,
+  findRepeats,
+  lastAsked,
+} from "./docs.js";
 import { askOf, questionsIn } from "./questions.js";
 import { isAllOnWay } from "./answers.js";
 import { ANSWERS, answersTo, askedAt, keepAnswers } from "./shared/doc-answers.js";
@@ -28,7 +39,11 @@ const SAME_SECOND = 5000; // With room for a slow listing.
 // Windows. It gives the doc as it was read last, or null.
 export async function stillAsRead({ path }) {
   const known = parsed.get(path);
-  try { return known && (await readTextFile(path)) === known.text ? known.doc : null; } catch { return null; }
+  try {
+    return known && (await readTextFile(path)) === known.text ? known.doc : null;
+  } catch {
+    return null;
+  }
 }
 
 const windows = () => window()?.platform === "windows" || /^[a-z]:/i.test(home());
@@ -47,13 +62,16 @@ async function listing(dirs) {
     return listed(await exec("powershell", ["-NoProfile", "-Command", script]));
   }
   // BSD stat on macOS, GNU's elsewhere; both give whole seconds.
-  const script = 'for d; do for f in "$d"/*.md "$d"/*/*.md; do [ -f "$f" ] || continue; stat -f "%m000 %z %N" "$f" 2>/dev/null || stat -c "%Y000 %s %n" "$f"; done; done; exit 0';
+  const script =
+    'for d; do for f in "$d"/*.md "$d"/*/*.md; do [ -f "$f" ] || continue; stat -f "%m000 %z %N" "$f" 2>/dev/null || stat -c "%Y000 %s %n" "$f"; done; done; exit 0';
   return listed(await exec("sh", ["-c", script, "docs", ...dirs]));
 }
 
 // The last list any copy loaded. Listing takes up to a second on Windows, so a page that
 // opens starts from the sidebar row's.
-let latest = null, asked = 0, landed = 0;
+let latest = null,
+  asked = 0,
+  landed = 0;
 export const lastDocs = () => latest;
 
 // Herdr cuts off a step at about half a second, and then the list never loads. `rest` waits for real, which is what gives
@@ -65,7 +83,11 @@ async function readInSteps(path, text, rest) {
     const work = mine.work ?? readingDoc(path.slice(path.lastIndexOf("/") + 1), text);
     mine.work = null; // One that's cut off can't go on, so the next to wake starts again.
     const step = work.next();
-    if (step.done) mine.read = step.value; else { mine.work = work; await rest(); }
+    if (step.done) mine.read = step.value;
+    else {
+      mine.work = work;
+      await rest();
+    }
   }
   if (reading.get(path) === mine) reading.delete(path);
   return mine.read;
@@ -74,21 +96,27 @@ async function readInSteps(path, text, rest) {
 // Its questions and summary, kept from here on, since the sidebar asks for every doc's at once, which would be too long a step.
 async function whole(one, rest) {
   if (!one.whole) await rest();
-  if (!one.whole) { questionsIn(one.doc); aboutOf(one.doc); one.whole = true; }
+  if (!one.whole) {
+    questionsIn(one.doc);
+    aboutOf(one.doc);
+    one.whole = true;
+  }
   return one.doc;
 }
 
 // The window can't draw while docs are read, so they're read one after another, and once this much time has gone into it
 // there's a wait. One after every step would take far longer in all, since a wait can last a whole frame. The sidebar row and
 // each page load at once, so one whose wait ends right as another stops waits again, or they'd take turns with no gap.
-const BUSY = 8, GAP = 10;
+const BUSY = 8,
+  GAP = 10;
 let stopped = 0; // When the last of them stopped.
 function paced(wait) {
   let since = Date.now();
   return async () => {
     if (Date.now() - since < BUSY) return;
-    const mine = stopped = Date.now();
-    do await wait(); while (stopped !== mine && Date.now() - stopped < GAP);
+    const mine = (stopped = Date.now());
+    do await wait();
+    while (stopped !== mine && Date.now() - stopped < GAP);
     since = Date.now();
   };
 }
@@ -100,21 +128,38 @@ export async function loadDocs(wait = async () => {}) {
   // looks like no save at all. A file saved this lately is read again.
   const kept = (known, { at, size }) => known?.at === at && known.size === size && Date.now() - at > SAME_SECOND;
   // All asked for at once, since each takes a while to come and none of that holds the window up.
-  const texts = files.map((file) => { const text = kept(parsed.get(file.path)?.doc, file) ? null : (async () => readTextFile(file.path))(); text?.catch(() => {}); return text; });
-  const rest = paced(wait), docs = [];
+  const texts = files.map((file) => {
+    const text = kept(parsed.get(file.path)?.doc, file) ? null : (async () => readTextFile(file.path))();
+    text?.catch(() => {});
+    return text;
+  });
+  const rest = paced(wait),
+    docs = [];
   const load = async ({ path, at, size }, coming) => {
-    const last = parsed.get(path), known = last?.doc;
+    const last = parsed.get(path),
+      known = last?.doc;
     try {
-      if (!coming) { last.turn = Math.max(last.turn, turn); return await whole(last, rest); }
+      if (!coming) {
+        last.turn = Math.max(last.turn, turn);
+        return await whole(last, rest);
+      }
       const text = await coming;
       if (text == null) return null; // Deleted since the listing.
       // With the same text it keeps the same blocks, which is how a page knows that nothing changed, so what was read last
       // is asked for only now.
-      const same = () => { const one = parsed.get(path); return one?.text === text ? one.doc : null; };
-      const read = same() ?? await readInSteps(path, text, rest);
+      const same = () => {
+        const one = parsed.get(path);
+        return one?.text === text ? one.doc : null;
+      };
+      const read = same() ?? (await readInSteps(path, text, rest));
       const now = parsed.get(path);
       if (now?.text === text && now.doc.at === at && now.doc.size === size) return await whole(now, rest); // Another page's, from the same save.
-      const one = { doc: { ...read, path, key: keyOf(path), task: taskOf(path, slash(home())), at, size }, text, turn, whole: false };
+      const one = {
+        doc: { ...read, path, key: keyOf(path), task: taskOf(path, slash(home())), at, size },
+        text,
+        turn,
+        whole: false,
+      };
       if (!(now?.turn > turn)) parsed.set(path, one); // A newer load can have ended first, with what it says now.
       return await whole(one, rest);
     } catch (e) {
@@ -125,7 +170,15 @@ export async function loadDocs(wait = async () => {}) {
   for (const [i, file] of files.entries()) docs.push(await load(file, texts[i]));
   await rest();
   // Two saves close together list twice, and the older list can land last.
-  if (turn > landed) { landed = turn; latest = docs.filter(Boolean); findRepeats(latest); followMoves(latest); noteAsks(latest); publishNeeds(); publishList(); }
+  if (turn > landed) {
+    landed = turn;
+    latest = docs.filter(Boolean);
+    findRepeats(latest);
+    followMoves(latest);
+    noteAsks(latest);
+    publishNeeds();
+    publishList();
+  }
   return latest;
 }
 
@@ -152,45 +205,74 @@ export function firstRun() {
 const LISTED = "tc.docs.listed";
 // Where the docs that moved last went, { [from]: to }, for what a page has of one. Shared, since any window's page can be the
 // one that sees the move.
-const MOVED = "tc.docs.moved", MOST_MOVED = 50;
-export function keyNow(key) { const to = readShared(MOVED) ?? {}; while (to[key]) key = to[key]; return key; }
+const MOVED = "tc.docs.moved",
+  MOST_MOVED = 50;
+export function keyNow(key) {
+  const to = readShared(MOVED) ?? {};
+  while (to[key]) key = to[key];
+  return key;
+}
 function followMoves(docs) {
   // With no record yet, what was read stands in for it.
-  const was = shared(LISTED) ?? Object.fromEntries(Object.entries(state().seen).filter(([, read]) => read)), now = { ...was, ...Object.fromEntries(docs.map((doc) => [doc.key, doc.hash])) };
-  const here = new Set(docs.map((doc) => doc.key)), gone = new Set(Object.keys(was).filter((key) => !here.has(key)));
+  const was = shared(LISTED) ?? Object.fromEntries(Object.entries(state().seen).filter(([, read]) => read)),
+    now = { ...was, ...Object.fromEntries(docs.map((doc) => [doc.key, doc.hash])) };
+  const here = new Set(docs.map((doc) => doc.key)),
+    gone = new Set(Object.keys(was).filter((key) => !here.has(key)));
   const tail = (key, parts) => key.split("/").slice(-parts).join("/");
   const moved = new Map();
   for (const alike of [(a, b) => tail(a, 2) === tail(b, 2), (a, b) => tail(a, 1) === tail(b, 1), () => true]) {
     for (const doc of docs) {
       if ((doc.key in was && !was[doc.key].startsWith("-")) || moved.has(doc.key)) continue;
       const from = [...gone].find((key) => was[key] === doc.hash && alike(key, doc.key));
-      if (from) { moved.set(doc.key, from); gone.delete(from); now[from] = `-${was[from]}`; }
+      if (from) {
+        moved.set(doc.key, from);
+        gone.delete(from);
+        now[from] = `-${was[from]}`;
+      }
     }
   }
-  for (const doc of docs) if (was[doc.key]?.startsWith("-") && !moved.has(doc.key) && was[doc.key] !== `-${doc.hash}`) moved.set(doc.key, null);
+  for (const doc of docs)
+    if (was[doc.key]?.startsWith("-") && !moved.has(doc.key) && was[doc.key] !== `-${doc.hash}`)
+      moved.set(doc.key, null);
   // One that's listed is where it says.
-  const went = shared(MOVED) ?? {}, going = [...Object.entries(went).filter(([from]) => !here.has(from)).slice(-MOST_MOVED), ...[...moved].filter(([, from]) => from).map(([to, from]) => [from, to])];
+  const went = shared(MOVED) ?? {},
+    going = [
+      ...Object.entries(went)
+        .filter(([from]) => !here.has(from))
+        .slice(-MOST_MOVED),
+      ...[...moved].filter(([, from]) => from).map(([to, from]) => [from, to]),
+    ];
   if (JSON.stringify(Object.fromEntries(going)) !== JSON.stringify(went)) write(MOVED, Object.fromEntries(going));
   if (moved.size) {
-    const s = state(), carry = (all) => {
-      const next = { ...all };
-      for (const [to, from] of moved) { if (from in next) next[to] = next[from]; else delete next[to]; }
-      return next;
-    };
+    const s = state(),
+      carry = (all) => {
+        const next = { ...all };
+        for (const [to, from] of moved) {
+          if (from in next) next[to] = next[from];
+          else delete next[to];
+        }
+        return next;
+      };
     write(STATE, { ...s, seen: carry(s.seen), opened: carry(s.opened), done: carry(s.done), sent: carry(s.sent) });
     for (const key of [ANSWERS, COMMENTS]) if (readShared(key)) write(key, carry(readShared(key)));
     for (const [to, from] of moved) if (readLines[from]) keepLines(to, readLines[from]);
   }
   if (JSON.stringify(now) !== JSON.stringify(was)) setShared(LISTED, now);
 }
-export function setDone(doc, done) { setAllDone([doc], done); }
+export function setDone(doc, done) {
+  setAllDone([doc], done);
+}
 // Several at once are one write and one word to the sidebar, since each of those takes a few ms.
 export function setAllDone(docs, done) {
   if (done) markAllRead(docs); // Answered, so they aren't new either.
-  const s = state(), marks = { ...s.done };
+  const s = state(),
+    marks = { ...s.done };
   for (const doc of docs) {
     if (done) marks[doc.key] = doc.verdict.text;
-    else { delete marks[doc.key]; reopen(doc); }
+    else {
+      delete marks[doc.key];
+      reopen(doc);
+    }
   }
   write(STATE, { ...s, done: marks });
   publishNeeds();
@@ -198,7 +280,8 @@ export function setAllDone(docs, done) {
 
 // One marked done while an answer to it was still being typed.
 export function askAgain(doc) {
-  const s = state(), { [doc.key]: marked, ...done } = s.done;
+  const s = state(),
+    { [doc.key]: marked, ...done } = s.done;
   if (marked == null) return;
   write(STATE, { ...s, done });
   const { asks } = answersTo(doc);
@@ -209,10 +292,20 @@ export function askAgain(doc) {
 // Keeps when each doc asked. What it asks is its verdict and its questions, so another verdict or a question it didn't
 // have is a new one, and any other edit isn't. A number with another title is another question, as it is for an answer. One that asks nothing now starts over.
 function noteAsks(docs) {
-  const all = readShared(ANSWERS) ?? {}, changed = {};
+  const all = readShared(ANSWERS) ?? {},
+    changed = {};
   for (const doc of docs) {
-    const kept = all[doc.key]?.asks ?? null, text = doc.verdict?.kind === "needs" ? doc.verdict.text : null, questions = text == null ? [] : questionsIn(doc).map((q) => ({ id: q.id ?? null, title: plain(q.title) }));
-    if (doc.stale || (text ?? null) === (kept?.text ?? null) && questions.every(({ id, title }) => kept.questions.some((one) => one.id === id && (one.title === title || sameQuestion(one.title, title))))) continue;
+    const kept = all[doc.key]?.asks ?? null,
+      text = doc.verdict?.kind === "needs" ? doc.verdict.text : null,
+      questions = text == null ? [] : questionsIn(doc).map((q) => ({ id: q.id ?? null, title: plain(q.title) }));
+    if (
+      doc.stale ||
+      ((text ?? null) === (kept?.text ?? null) &&
+        questions.every(({ id, title }) =>
+          kept.questions.some((one) => one.id === id && (one.title === title || sameQuestion(one.title, title))),
+        ))
+    )
+      continue;
     changed[doc.key] = { ...all[doc.key], asks: text == null ? null : { text, questions, at: doc.at } };
   }
   if (Object.keys(changed).length) write(ANSWERS, { ...all, ...changed });
@@ -224,15 +317,30 @@ function noteAsks(docs) {
 const POINTS = 3;
 let leftOut = false;
 function publishNeeds() {
-  const s = state(), asking = (latest ?? []).filter((d) => needsYou(d, s)), left = oneRead(() => asking.filter((doc) => !isAllOnWay(doc)));
+  const s = state(),
+    asking = (latest ?? []).filter((d) => needsYou(d, s)),
+    left = oneRead(() => asking.filter((doc) => !isAllOnWay(doc)));
   leftOut = left.length < asking.length;
-  const needs = oneRead(() => lastAsked(left)
-    .map((doc) => ({ path: doc.path, title: doc.title, ask: askOf(doc), why: capital(brief(plain(doc.why))), at: doc.at, asked: askedAt(doc), points: aboutOf(doc).points.slice(0, POINTS).map((point) => brief(point)) })));
+  const needs = oneRead(() =>
+    lastAsked(left).map((doc) => ({
+      path: doc.path,
+      title: doc.title,
+      ask: askOf(doc),
+      why: capital(brief(plain(doc.why))),
+      at: doc.at,
+      asked: askedAt(doc),
+      points: aboutOf(doc)
+        .points.slice(0, POINTS)
+        .map((point) => brief(point)),
+    })),
+  );
   if (JSON.stringify(needs) !== JSON.stringify(shared(NEEDS_DOCS) ?? [])) setShared(NEEDS_DOCS, needs);
 }
 
 // As answers set off or come back, `now`, and while any are under way, since the page that sent them can be gone.
-export function followSends(now = false) { if (now || leftOut) publishNeeds(); }
+export function followSends(now = false) {
+  if (now || leftOut) publishNeeds();
+}
 
 // The search over the whole window finds docs by name without reading them all again.
 function publishList() {
@@ -244,23 +352,44 @@ function publishList() {
 // older words goes, since the question has its own by now, and it would come back as a pick nobody made. `corrects` says what
 // went, so its note isn't asked for again.
 function reopen(doc) {
-  const { said } = answersTo(doc), here = new Set(questionsIn(doc).map((q) => q.key));
-  if (Object.values(said).some((answer) => answer.sent)) keepAnswers(doc, { said: Object.fromEntries(Object.entries(said).filter(([key, answer]) => here.has(key) || !answer.sent).map(([key, answer]) => {
-    const { pick, note, asked } = answer, went = answer.sent ? answer : answer.was ?? answer.corrects;
-    return [key, { pick, note, asked, ...(went?.sent && { corrects: { sent: went.sent, note: went.note, copied: went.copied } }) }];
-  })) });
+  const { said } = answersTo(doc),
+    here = new Set(questionsIn(doc).map((q) => q.key));
+  if (Object.values(said).some((answer) => answer.sent))
+    keepAnswers(doc, {
+      said: Object.fromEntries(
+        Object.entries(said)
+          .filter(([key, answer]) => here.has(key) || !answer.sent)
+          .map(([key, answer]) => {
+            const { pick, note, asked } = answer,
+              went = answer.sent ? answer : (answer.was ?? answer.corrects);
+            return [
+              key,
+              {
+                pick,
+                note,
+                asked,
+                ...(went?.sent && { corrects: { sent: went.sent, note: went.note, copied: went.copied } }),
+              },
+            ];
+          }),
+      ),
+    });
 }
 
 // The lines each doc had when it was read (`lines`, at `at`) and the time before that (`before`, at `beforeAt`). They are
 // too long for the shared state, which every mod reads, and a page's own storage is kept by its
 // props, so a doc read in one page would look unread in another: they get a file.
 const LINES = "docs-read.json";
-let readLines = {}, linesHere = false;
+let readLines = {},
+  linesHere = false;
 // Herdr can drop a read when the mod starts over right after it began, and that one never ends. So every load asks for
 // itself until one has it, or all of them would wait for the first.
 const loadLines = async () => {
   if (linesHere) return;
-  try { const kept = JSON.parse((await readTextFile(`${slash(appHome())}/${LINES}`)) ?? "{}"); if (!linesHere) readLines = { ...kept, ...readLines }; } catch {} // None yet.
+  try {
+    const kept = JSON.parse((await readTextFile(`${slash(appHome())}/${LINES}`)) ?? "{}");
+    if (!linesHere) readLines = { ...kept, ...readLines };
+  } catch {} // None yet.
   linesHere = true;
 };
 // One write at a time, each with everything so far, so of those that queue only the last is made. A page that
@@ -268,27 +397,49 @@ const loadLines = async () => {
 // no timer without a page, so theirs asks for what waits (`next`).
 const STRANDED = 3000;
 export function inTurn() {
-  let busy = null, since = 0, waiting = null;
+  let busy = null,
+    since = 0,
+    waiting = null;
   const next = () => {
     if (!waiting || (busy && Date.now() - since < STRANDED)) return;
-    const work = waiting, turn = busy = {};
-    waiting = null; since = Date.now();
-    work().then(() => { if (busy === turn) { busy = null; next(); } });
+    const work = waiting,
+      turn = (busy = {});
+    waiting = null;
+    since = Date.now();
+    work().then(() => {
+      if (busy === turn) {
+        busy = null;
+        next();
+      }
+    });
   };
-  return Object.assign((work) => { waiting = work; next(); }, { next });
+  return Object.assign(
+    (work) => {
+      waiting = work;
+      next();
+    },
+    { next },
+  );
 }
 const saving = inTurn();
 export const saveNext = () => saving.next();
 function keepLines(key, lines) {
   readLines = { ...readLines, [key]: lines };
   const text = JSON.stringify(readLines);
-  saving(() => fs.writeFile(`${slash(appHome())}/${LINES}`, text).catch((e) => console.log(`tc-docs: can't save ${LINES}: ${e?.message ?? e}`)));
+  saving(() =>
+    fs
+      .writeFile(`${slash(appHome())}/${LINES}`, text)
+      .catch((e) => console.log(`tc-docs: can't save ${LINES}: ${e?.message ?? e}`)),
+  );
 }
 // Someone had the doc on screen. Its dot or Done in the list can mark it read before that, and
 // then nothing in it has been seen, so there's nothing for a change to be marked against.
 export function markOpened(doc) {
   const s = state();
-  if (s.opened[doc.key]) { if (s.opened[doc.key] !== doc.hash) write(STATE, { ...s, opened: { ...s.opened, [doc.key]: doc.hash } }); return; }
+  if (s.opened[doc.key]) {
+    if (s.opened[doc.key] !== doc.hash) write(STATE, { ...s, opened: { ...s.opened, [doc.key]: doc.hash } });
+    return;
+  }
   const seen = { ...s.seen };
   // A worker's report was read before this, so a glance doesn't make it new.
   if (isReport(doc) && seen[doc.key] !== null && !s.sent[doc.key]) seen[doc.key] = doc.hash;
@@ -297,11 +448,21 @@ export function markOpened(doc) {
   write(STATE, { ...s, seen, opened: { ...s.opened, [doc.key]: doc.hash } });
   if (seen[doc.key] === doc.hash) keepLines(doc.key, { lines: keysOf(doc), at: Date.now() });
 }
-export function markRead(doc) { return markAllRead([doc]); }
+export function markRead(doc) {
+  return markAllRead([doc]);
+}
 function markAllRead(all) {
-  const s = state(), docs = all.filter((doc) => s.seen[doc.key] !== doc.hash);
+  const s = state(),
+    docs = all.filter((doc) => s.seen[doc.key] !== doc.hash);
   if (!docs.length) return false;
-  for (const doc of docs) if (s.opened[doc.key]) keepLines(doc.key, { lines: keysOf(doc), at: Date.now(), before: readLines[doc.key]?.lines, beforeAt: readLines[doc.key]?.at });
+  for (const doc of docs)
+    if (s.opened[doc.key])
+      keepLines(doc.key, {
+        lines: keysOf(doc),
+        at: Date.now(),
+        before: readLines[doc.key]?.lines,
+        beforeAt: readLines[doc.key]?.at,
+      });
   const sent = { ...s.sent };
   for (const doc of docs) delete sent[doc.key];
   write(STATE, { ...s, sent, seen: { ...s.seen, ...Object.fromEntries(docs.map((doc) => [doc.key, doc.hash])) } });
@@ -317,16 +478,23 @@ export function markSent(doc) {
 const keysOf = (doc) => lineKeys(`${doc.body}\n${doc.news}`);
 // Undoes markRead, so what had changed is marked again too.
 export function markUnread(doc) {
-  const s = state(), read = readLines[doc.key], before = read?.before ?? read?.seenBefore;
+  const s = state(),
+    read = readLines[doc.key],
+    before = read?.before ?? read?.seenBefore;
   if (before != null) keepLines(doc.key, { lines: before, at: read.beforeAt });
   write(STATE, { ...s, seen: { ...s.seen, [doc.key]: null } });
 }
 // Opened again with nothing new: last time's marks have been seen. They're kept aside for markUnread.
-export const forgetMarks = (doc) => { const read = readLines[doc.key]; if (read?.before != null) keepLines(doc.key, { lines: read.lines, at: read.at, seenBefore: read.before, beforeAt: read.beforeAt }); };
+export const forgetMarks = (doc) => {
+  const read = readLines[doc.key];
+  if (read?.before != null)
+    keepLines(doc.key, { lines: read.lines, at: read.at, seenBefore: read.before, beforeAt: read.beforeAt });
+};
 
 // What changed since the doc was last read. Until this version counts as read, that is the
 // last version read; after, the one before it, so the marks stay while it's being read.
-const marked = new WeakMap(), seenAsIs = (doc) => state().seen[doc.key] === doc.hash;
+const marked = new WeakMap(),
+  seenAsIs = (doc) => state().seen[doc.key] === doc.hash;
 export function marks(doc) {
   const read = seenAsIs(doc);
   const before = readLines[doc.key]?.[read ? "before" : "lines"];
@@ -344,7 +512,8 @@ export const lastRead = (doc) => readLines[doc.key]?.[seenAsIs(doc) ? "beforeAt"
 
 // When you read the doc as it is now, or undefined while it's unread, or was marked read without this version being opened.
 // One opened before versions were kept is `true`.
-export const readAt = (doc, s = state()) => (s.seen[doc.key] === doc.hash && [true, doc.hash].includes(s.opened[doc.key]) ? readLines[doc.key]?.at : undefined);
+export const readAt = (doc, s = state()) =>
+  s.seen[doc.key] === doc.hash && [true, doc.hash].includes(s.opened[doc.key]) ? readLines[doc.key]?.at : undefined;
 
 // Which docs are open as tabs in the page. Herdr keeps a page's storage by its props, so a tab
 // that waits with one doc has a list of its own.
@@ -353,13 +522,18 @@ export const openDocs = () => JSON.parse(localStorage.getItem("open") ?? "[]");
 // One with no time yet, from before times were kept, starts from now.
 const STALE = DAY;
 export function staleDocs(docs, finished) {
-  const looked = JSON.parse(localStorage.getItem("looked") ?? "{}"), open = openDocs(), now = Date.now();
+  const looked = JSON.parse(localStorage.getItem("looked") ?? "{}"),
+    open = openDocs(),
+    now = Date.now();
   const times = Object.fromEntries(open.map((key) => [key, looked[key] ?? now]));
   localStorage.setItem("looked", JSON.stringify(times));
   return docs.filter((doc) => now - times[doc.key] > STALE && finished(doc)).map((doc) => doc.key);
 }
 export function lookedAt(key) {
-  localStorage.setItem("looked", JSON.stringify({ ...JSON.parse(localStorage.getItem("looked") ?? "{}"), [key]: Date.now() }));
+  localStorage.setItem(
+    "looked",
+    JSON.stringify({ ...JSON.parse(localStorage.getItem("looked") ?? "{}"), [key]: Date.now() }),
+  );
 }
 
 export const copyImage = imageCopier("docs-images");
@@ -369,7 +543,16 @@ export const copyImage = imageCopier("docs-images");
 // name, and with its accents written either way, as a Mac takes them.
 const sameName = (name) => name.normalize().toLowerCase();
 export async function isMissing(path) {
-  const bare = path.replace(/\/+$/, ""), at = bare.lastIndexOf("/") + 1;
-  try { return !(await fs.readdir(bare.slice(0, at))).some((name) => sameName(name) === sameName(bare.slice(at))); } catch (e) { return !/granted read root/.test(e?.message ?? e); }
+  const bare = path.replace(/\/+$/, ""),
+    at = bare.lastIndexOf("/") + 1;
+  try {
+    return !(await fs.readdir(bare.slice(0, at))).some((name) => sameName(name) === sameName(bare.slice(at)));
+  } catch (e) {
+    return !/granted read root/.test(e?.message ?? e);
+  }
 }
-export const folderThere = (dir) => fs.readdir(dir).then(() => true, () => false);
+export const folderThere = (dir) =>
+  fs.readdir(dir).then(
+    () => true,
+    () => false,
+  );

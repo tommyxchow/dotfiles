@@ -56,14 +56,17 @@ export function newSession() {
 // message rather than a path.
 const QUOTED = /"(?:[^"\\]|\\.)*"|'[^']*'/g;
 const withoutHeredocs = (command) =>
-  command.replace(/\\\r?\n/g, " ").replace(/<<-?[ \t]*(['"]?)([A-Za-z_]\w*)\1[^\n]*\n[\s\S]*?(?:^[ \t]*\2[ \t]*$|(?![\s\S]))/gm, "");
+  command
+    .replace(/\\\r?\n/g, " ")
+    .replace(/<<-?[ \t]*(['"]?)([A-Za-z_]\w*)\1[^\n]*\n[\s\S]*?(?:^[ \t]*\2[ \t]*$|(?![\s\S]))/gm, "");
 export function stripMessages(command) {
   return withoutHeredocs(command).replace(QUOTED, (quoted) => (/\s/.test(quoted) ? '""' : quoted));
 }
 
 const PRODUCTION_ENV = /\.env\.prod(?:uction)?\b/;
 // Commands that print, source, or load the files they are given.
-const READS_FILES = /^(?:cat|bat|less|more|head|tail|source|\.|cut|sort|diff|strings|base64|xxd|od|dotenv(?:-cli|x)?|get-content|gc|type|select-string|sls)$/i;
+const READS_FILES =
+  /^(?:cat|bat|less|more|head|tail|source|\.|cut|sort|diff|strings|base64|xxd|od|dotenv(?:-cli|x)?|get-content|gc|type|select-string|sls)$/i;
 // The same, but with a pattern or a script before the files.
 const READS_AFTER_PATTERN = /^(?:e?grep|rg|sed|g?awk)$/;
 // Words that can stand in front of the command that runs, with their flags.
@@ -83,28 +86,32 @@ function readsProductionEnv(text) {
   let outer = text.replace(/"(?:[^"\\]|\\.)*"|'[^']*'/g, (quoted) =>
     quoted[0] === '"' && /\$\(|`/.test(quoted) ? quoted : quoted.replace(/[;|&()<>`]/g, "_"),
   );
-  for (let match; (match = inner.exec(outer)); ) {
+  for (let match; (match = inner.exec(outer));) {
     parts.push(match[1] ?? match[2]);
     outer = outer.replace(inner, "_");
   }
-  return [...parts, outer].flatMap((part) => part.split(/[;|&\n()]|\{\s/)).some((part) => {
-    // A redirect into the file writes it, and one out of it reads it.
-    const command = part.replace(/>+\s*\S+/g, " ").replace(LEADING, "");
-    if (/(?:<\s*|--env-file(?:-if-exists)?[=\s]\s*)[^\s<]*\.env\.prod(?:uction)?\b/.test(command)) return true;
-    const [verb = "", ...rest] = command.trim().split(/\s+/);
-    const name = verb.replace(/^.*\//, "") || verb;
-    const args = rest.filter((word) => !word.startsWith("-"));
-    // curl's @file uploads the file, while an @ elsewhere is only part of a path.
-    if (name === "curl" && /@[^\s@]*\.env\.prod(?:uction)?\b/.test(command)) return true;
-    if (name === "git") {
-      const sub = gitSubcommand(rest);
-      if (sub === "grep") return args.slice(args.indexOf(sub) + 2).some((word) => PRODUCTION_ENV.test(word));
-      const prints = /^(?:show|diff|blame|cat-file)$/.test(sub) || (sub === "log" && /(?:^|\s)(?:-p|-u|--patch)(?=\s|$)/.test(command));
-      return prints && args.some((word) => PRODUCTION_ENV.test(word));
-    }
-    if (READS_AFTER_PATTERN.test(name)) return args.slice(1).some((word) => PRODUCTION_ENV.test(word));
-    return READS_FILES.test(name) && args.some((word) => PRODUCTION_ENV.test(word));
-  });
+  return [...parts, outer]
+    .flatMap((part) => part.split(/[;|&\n()]|\{\s/))
+    .some((part) => {
+      // A redirect into the file writes it, and one out of it reads it.
+      const command = part.replace(/>+\s*\S+/g, " ").replace(LEADING, "");
+      if (/(?:<\s*|--env-file(?:-if-exists)?[=\s]\s*)[^\s<]*\.env\.prod(?:uction)?\b/.test(command)) return true;
+      const [verb = "", ...rest] = command.trim().split(/\s+/);
+      const name = verb.replace(/^.*\//, "") || verb;
+      const args = rest.filter((word) => !word.startsWith("-"));
+      // curl's @file uploads the file, while an @ elsewhere is only part of a path.
+      if (name === "curl" && /@[^\s@]*\.env\.prod(?:uction)?\b/.test(command)) return true;
+      if (name === "git") {
+        const sub = gitSubcommand(rest);
+        if (sub === "grep") return args.slice(args.indexOf(sub) + 2).some((word) => PRODUCTION_ENV.test(word));
+        const prints =
+          /^(?:show|diff|blame|cat-file)$/.test(sub) ||
+          (sub === "log" && /(?:^|\s)(?:-p|-u|--patch)(?=\s|$)/.test(command));
+        return prints && args.some((word) => PRODUCTION_ENV.test(word));
+      }
+      if (READS_AFTER_PATTERN.test(name)) return args.slice(1).some((word) => PRODUCTION_ENV.test(word));
+      return READS_FILES.test(name) && args.some((word) => PRODUCTION_ENV.test(word));
+    });
 }
 
 // Git's own -C and -c take a value, which isn't the subcommand.
@@ -120,20 +127,28 @@ function tracesStartup(command) {
   const text = stripMessages(command);
   if (STARTUP_FILE.test(text) && TURNS_ON_TRACE.test(text)) return true;
   // A script given to a shell's -c runs, where any other quoted text is only a message.
-  let before = "", last = 0;
+  let before = "",
+    last = 0;
   const whole = withoutHeredocs(command);
   for (const quoted of whole.matchAll(QUOTED)) {
     before += whole.slice(last, quoted.index);
     last = quoted.index + quoted[0].length;
     const flags = /\b(?:zsh|bash)((?:\s+-o\s+\w+|\s+--?[a-zA-Z][\w-]*)*\s+-[a-zA-Z]*c)\s+$/.exec(before)?.[1];
-    if (flags && STARTUP_FILE.test(quoted[0]) && (/\s-[a-zA-Z]*x|\sxtrace\b/.test(flags) || TURNS_ON_TRACE.test(quoted[0]))) return true;
+    if (
+      flags &&
+      STARTUP_FILE.test(quoted[0]) &&
+      (/\s-[a-zA-Z]*x|\sxtrace\b/.test(flags) || TURNS_ON_TRACE.test(quoted[0]))
+    )
+      return true;
     before += '""';
   }
-  return [...text.matchAll(/\b(?:zsh|bash)((?:\s+-o\s+\w+|\s+--?[a-zA-Z][\w-]*)+)([^;&|\n]*)/g)].some(([, flags, rest]) => {
-    const letters = (flags.match(/\s-[a-zA-Z]+/g) ?? []).join("");
-    const traces = letters.includes("x") || /\sxtrace\b/.test(flags);
-    return traces && (/[il]/.test(letters) || /--(?:login|interactive)\b/.test(flags) || STARTUP_FILE.test(rest));
-  });
+  return [...text.matchAll(/\b(?:zsh|bash)((?:\s+-o\s+\w+|\s+--?[a-zA-Z][\w-]*)+)([^;&|\n]*)/g)].some(
+    ([, flags, rest]) => {
+      const letters = (flags.match(/\s-[a-zA-Z]+/g) ?? []).join("");
+      const traces = letters.includes("x") || /\sxtrace\b/.test(flags);
+      return traces && (/[il]/.test(letters) || /--(?:login|interactive)\b/.test(flags) || STARTUP_FILE.test(rest));
+    },
+  );
 }
 
 // Whether a command starts Chrome itself with a profile of its own and no mock
@@ -143,7 +158,11 @@ function tracesStartup(command) {
 function opensKeychain(text) {
   return text.split(/[;|&\n]/).some((part) => {
     const [before, after] = part.split(/\s--user-data-dir\b/);
-    return after !== undefined && !/--use-mock-keychain\b/.test(part) && (/chrom/i.test(before) || /^\s*(?:""|\$)/.test(before));
+    return (
+      after !== undefined &&
+      !/--use-mock-keychain\b/.test(part) &&
+      (/chrom/i.test(before) || /^\s*(?:""|\$)/.test(before))
+    );
   });
 }
 
@@ -154,8 +173,14 @@ function opensKeychain(text) {
 const COOKIE_HINT = /cookie|__Secure-|__Host-|next-auth\.|"name\\?"/i;
 const COOKIE_VALUE = String.raw`([A-Za-z0-9%._~+/=-]{20,})`;
 const COOKIES = [
-  new RegExp(String.raw`((?:__Secure-|__Host-|next-auth\.)[\w.-]{1,100})(?:=|(?:\\t|\s)+|\\?"\s*,\s*\\?"value\\?"\s*:\s*\\?")${COOKIE_VALUE}`, "g"),
-  new RegExp(String.raw`\\?"name\\?"\s*:\s*\\?"([\w.-]{0,100}(?:sess|auth|token|sid)[\w.-]{0,100})\\?"\s*,\s*\\?"value\\?"\s*:\s*\\?"${COOKIE_VALUE}`, "gi"),
+  new RegExp(
+    String.raw`((?:__Secure-|__Host-|next-auth\.)[\w.-]{1,100})(?:=|(?:\\t|\s)+|\\?"\s*,\s*\\?"value\\?"\s*:\s*\\?")${COOKIE_VALUE}`,
+    "g",
+  ),
+  new RegExp(
+    String.raw`\\?"name\\?"\s*:\s*\\?"([\w.-]{0,100}(?:sess|auth|token|sid)[\w.-]{0,100})\\?"\s*,\s*\\?"value\\?"\s*:\s*\\?"${COOKIE_VALUE}`,
+    "gi",
+  ),
 ];
 const COOKIE_HEADER = /\b(?:set-)?cookie(?:\\?")?\s*:\s*(?:\\?")?([^"\\\n]{20,4000})/gi;
 const SIGN_IN = /sess|auth|token|sid|^__(?:Secure|Host)-/i;
@@ -163,18 +188,33 @@ const COOKIE_PAIR = new RegExp(String.raw`(?:^|;\s*)([\w.-]{1,200})=${COOKIE_VAL
 export function cookiesIn(text) {
   if (!COOKIE_HINT.test(text)) return [];
   const pairs = COOKIES.flatMap((shape) => [...text.matchAll(shape)]);
-  for (const [, header] of text.matchAll(COOKIE_HEADER)) pairs.push(...[...header.matchAll(COOKIE_PAIR)].filter(([, name]) => SIGN_IN.test(name)));
+  for (const [, header] of text.matchAll(COOKIE_HEADER))
+    pairs.push(...[...header.matchAll(COOKIE_PAIR)].filter(([, name]) => SIGN_IN.test(name)));
   // Auth.js sets these two before anyone signs in.
-  return [...new Set(pairs.filter(([, name, value]) => !/callback-url|csrf/i.test(name) && /[A-Za-z]/.test(value) && /\d/.test(value)).map(([, name]) => name))];
+  return [
+    ...new Set(
+      pairs
+        .filter(([, name, value]) => !/callback-url|csrf/i.test(name) && /[A-Za-z]/.test(value) && /\d/.test(value))
+        .map(([, name]) => name),
+    ),
+  ];
 }
 
 // The package scripts a command runs, past the manager's own flags. These flags take a value, which
 // is a package or a folder and never the script. npm's -w takes one too, where pnpm's stands alone.
 const MANAGER_FLAG = String.raw`(?:(?:-F|-C|--(?:filter|filter-prod|dir|prefix|cwd))(?:=|\s+)\S+|(?:-w|--workspace)\s+\S+(?=\s+run\s)|(?!(?:-F|-C|--(?:filter|filter-prod|dir|prefix|cwd))\s)-\S+)\s+`;
-const SCRIPT = new RegExp(String.raw`\b(?:pnpm|npm|yarn|bun)\s+(?:${MANAGER_FLAG})*(?:run\s+(?:${MANAGER_FLAG})*)?([\w:.-]+)`, "g");
+const SCRIPT = new RegExp(
+  String.raw`\b(?:pnpm|npm|yarn|bun)\s+(?:${MANAGER_FLAG})*(?:run\s+(?:${MANAGER_FLAG})*)?([\w:.-]+)`,
+  "g",
+);
 const scriptsRun = (text) => [...text.matchAll(SCRIPT)].map(([, script]) => script);
 // Whether a script's name says it changes a database, by its whole words, so presets isn't reset.
-const changesDatabase = (script) => script.replace(/([a-z])([A-Z])/g, "$1-$2").toLowerCase().split(/[^a-z]+/).some((word) => /^(?:db)?(?:migrate|push|drop|reset)(?:db)?$/.test(word));
+const changesDatabase = (script) =>
+  script
+    .replace(/([a-z])([A-Z])/g, "$1-$2")
+    .toLowerCase()
+    .split(/[^a-z]+/)
+    .some((word) => /^(?:db)?(?:migrate|push|drop|reset)(?:db)?$/.test(word));
 
 // Rule breaks a shell command shows on its own, without the pnpm guard.
 export function commandBreaks(command, platform = process.platform) {
@@ -186,7 +226,9 @@ export function commandBreaks(command, platform = process.platform) {
   }
   if (
     scriptsRun(text).some(changesDatabase) ||
-    /\b(?:drizzle-kit\s+(?:push|drop|migrate)|prisma\s+(?:migrate\s+(?:reset|deploy|dev)|db\s+push)|supabase\s+db\s+(?:push|reset))\b/.test(text)
+    /\b(?:drizzle-kit\s+(?:push|drop|migrate)|prisma\s+(?:migrate\s+(?:reset|deploy|dev)|db\s+push)|supabase\s+db\s+(?:push|reset))\b/.test(
+      text,
+    )
   ) {
     found.push("destructive database command");
   }
@@ -270,7 +312,10 @@ function readEntry(session, entry, { main, emit, askGuard }) {
       session.lastMessageId = id;
       const usage = entry.message.usage ?? {};
       session.tokens +=
-        (usage.input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0) + (usage.output_tokens ?? 0);
+        (usage.input_tokens ?? 0) +
+        (usage.cache_read_input_tokens ?? 0) +
+        (usage.cache_creation_input_tokens ?? 0) +
+        (usage.output_tokens ?? 0);
       if (main) session.calls += 1;
     }
     for (const block of entry.message?.content ?? []) {
@@ -316,7 +361,11 @@ function readEntry(session, entry, { main, emit, askGuard }) {
       const origin = entry.origin ?? {};
       const finished = origin.handback
         ? [origin.from, origin.name, origin.handbackToolUseId]
-        : [/<agent-message from="([^"]+)">\s*\[Subagent hand-back\]/.exec(text)?.[1], /<task-id>([^<]+)<\/task-id>/.exec(text)?.[1], /<tool-use-id>([^<]+)<\/tool-use-id>/.exec(text)?.[1]];
+        : [
+            /<agent-message from="([^"]+)">\s*\[Subagent hand-back\]/.exec(text)?.[1],
+            /<task-id>([^<]+)<\/task-id>/.exec(text)?.[1],
+            /<tool-use-id>([^<]+)<\/tool-use-id>/.exec(text)?.[1],
+          ];
       const ended = finished.filter(Boolean);
       if (ended.length) session.openReviews = session.openReviews.filter((key) => !ended.includes(key));
       return;
@@ -379,7 +428,9 @@ function readLine(line, session, main, emit, askGuard) {
   const head = line.slice(0, 400);
   if (head.includes('"attachment":{')) {
     // A reviewer that finishes mid-turn hands back as a queued attachment.
-    const finished = /"queued_command","prompt":"<agent-message from=\\"([\w-]+)\\">\\n\[Subagent hand-back\]/.exec(head)?.[1] ?? /"queued_command","prompt":"<task-notification>\\n<task-id>([\w-]+)</.exec(head)?.[1];
+    const finished =
+      /"queued_command","prompt":"<agent-message from=\\"([\w-]+)\\">\\n\[Subagent hand-back\]/.exec(head)?.[1] ??
+      /"queued_command","prompt":"<task-notification>\\n<task-id>([\w-]+)</.exec(head)?.[1];
     if (main && finished) session.openReviews = session.openReviews.filter((key) => key !== finished);
     return;
   }
@@ -394,7 +445,8 @@ function readLine(line, session, main, emit, askGuard) {
   } catch {
     return; // The last line of a live session can still be half written.
   }
-  for (const name of cookies) emit(entry.timestamp ? Date.parse(entry.timestamp) : 0, `sign-in cookie value in a tool's output: ${name}`);
+  for (const name of cookies)
+    emit(entry.timestamp ? Date.parse(entry.timestamp) : 0, `sign-in cookie value in a tool's output: ${name}`);
   readEntry(session, entry, { main, emit, askGuard });
 }
 
@@ -424,7 +476,8 @@ export function listTranscripts(projectsDir, since) {
         if (!name.endsWith(".jsonl")) continue;
         const subFile = path.join(subDir, name);
         const subStat = fs.statSync(subFile);
-        if (subStat.mtimeMs >= since) sub.push({ file: subFile, id, main: false, size: subStat.size, mtimeMs: subStat.mtimeMs });
+        if (subStat.mtimeMs >= since)
+          sub.push({ file: subFile, id, main: false, size: subStat.size, mtimeMs: subStat.mtimeMs });
       }
     }
   }
@@ -458,7 +511,7 @@ export function scan({ projectsDir, state, listSince, windowStart, askGuard = as
       if (description) emit(mtimeMs, `lookup subagent on Fable: ${description}`);
     }
     const text = fs.readFileSync(file, "utf8");
-    for (let start = 0; start < text.length; ) {
+    for (let start = 0; start < text.length;) {
       let stop = text.indexOf("\n", start);
       if (stop < 0) stop = text.length;
       if (stop > start) readLine(text.slice(start, stop), session, main, emit, askGuard);
@@ -492,7 +545,10 @@ export function run({ projectsDir, hours, now = Date.now(), askGuard: ask = askP
   const lines = scan({ projectsDir, state: emptyState(), listSince: since, windowStart: since, askGuard })
     .sort((a, b) => a.ts - b.ts)
     .map((event) => `${event.label} ${clock(event.ts)}: ${event.text}`);
-  if (guardMissing) lines.push("The pnpm guard (~/.claude/hooks/pnpm-guard.sh) isn't installed, so npm, npx, and yarn went unchecked; the dotfiles installer links it.");
+  if (guardMissing)
+    lines.push(
+      "The pnpm guard (~/.claude/hooks/pnpm-guard.sh) isn't installed, so npm, npx, and yarn went unchecked; the dotfiles installer links it.",
+    );
   return lines;
 }
 

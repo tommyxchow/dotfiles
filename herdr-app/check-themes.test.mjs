@@ -19,8 +19,29 @@ export function theme(): Record<string, string>;
 
 test("reads every color name from Herdr 0.1.20's theme() comment", () => {
   assert.deepEqual(documentedColors(DTS_0_1_20), [
-    "background", "surface", "canvas", "chrome", "popover", "raised", "hover", "selected", "border", "input", "foreground",
-    "muted", "dim", "accent", "accent_foreground", "solid", "solid_foreground", "selection", "working", "blocked", "done", "idle", "unknown",
+    "background",
+    "surface",
+    "canvas",
+    "chrome",
+    "popover",
+    "raised",
+    "hover",
+    "selected",
+    "border",
+    "input",
+    "foreground",
+    "muted",
+    "dim",
+    "accent",
+    "accent_foreground",
+    "solid",
+    "solid_foreground",
+    "selection",
+    "working",
+    "blocked",
+    "done",
+    "idle",
+    "unknown",
   ]);
 });
 
@@ -37,14 +58,22 @@ test("a color Herdr adds shows as missing, and a renamed one as unknown", () => 
   const theme = JSON.parse(readFileSync(new URL("./themes/flexoki-dark.json", import.meta.url), "utf8"));
   const { chrome, ...rest } = theme.colors;
   const renamed = { ...theme, colors: { ...rest, sidebar: chrome } };
-  assert.deepEqual(themeGaps(documented, ["ring"], renamed), { missing: ["chrome", "scrollbar"], unknown: ["sidebar"], unset: [] });
+  assert.deepEqual(themeGaps(documented, ["ring"], renamed), {
+    missing: ["chrome", "scrollbar"],
+    unknown: ["sidebar"],
+    unset: [],
+  });
 });
 
 test("a theme file with a typo warns and exits cleanly, so the installer carries on", () => {
   const home = mkdtempSync(join(tmpdir(), "check-themes-"));
   writeFileSync(join(home, "herdr.d.ts"), DTS_0_1_20);
   writeFileSync(join(home, "flexoki-dark.json"), '{"colors": {');
-  const run = spawnSync(process.execPath, [fileURLToPath(new URL("./check-themes.mjs", import.meta.url)), home, "0.1.20", join(home, "flexoki-dark.json")], { encoding: "utf8" });
+  const run = spawnSync(
+    process.execPath,
+    [fileURLToPath(new URL("./check-themes.mjs", import.meta.url)), home, "0.1.20", join(home, "flexoki-dark.json")],
+    { encoding: "utf8" },
+  );
   rmSync(home, { recursive: true });
   assert.equal(run.status, 0, run.stderr);
   assert.equal(run.stdout.trim(), "WARN  herdr-app theme flexoki-dark.json is not valid JSON");

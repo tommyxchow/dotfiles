@@ -26,6 +26,16 @@ export const ACTION_WIDTH = Math.max(...Object.values(ACTIONS).map((label) => te
 // `kind` is one of ACTIONS. `does` is its tooltip, what a press does: "Sends nav “a. The list”". `now` stands in
 // for the label for a moment, like "Copied". `who` is the session `does` names (session-line.js). `quiet` is one under a card that has the solid one already.
 export function actionButton(t, id, kind, onClick, { does = null, now = null, quiet = false, who = [] } = {}) {
-  const color = quiet ? t : { ...t, foreground: t.solid_foreground }, says = now ?? ACTIONS[kind], label = kind === "hq" && !now ? h_flex().items_center().children(named(color, says, [{ name: "HQ", app: hqProgram() }])) : says;
-  return (quiet ? textButton : solidButton)(id, label, t, onClick).w(ACTION_WIDTH).justify_center().map(tipOn(t, id, does, tipNaming(t, who)));
+  const color = quiet ? t : { ...t, foreground: t.solid_foreground },
+    says = now ?? ACTIONS[kind],
+    label =
+      kind === "hq" && !now
+        ? h_flex()
+            .items_center()
+            .children(named(color, says, [{ name: "HQ", app: hqProgram() }]))
+        : says;
+  return (quiet ? textButton : solidButton)(id, label, t, onClick)
+    .w(ACTION_WIDTH)
+    .justify_center()
+    .map(tipOn(t, id, does, tipNaming(t, who)));
 }

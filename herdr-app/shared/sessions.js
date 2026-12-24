@@ -15,13 +15,18 @@ import { Menu, MENU_BUTTON_PX } from "./menu.js";
 import { shownStatus } from "./waiting.js";
 import { stateMark } from "./work-states.js";
 
-export const machineOf = (address) => address?.includes("/") ? address.split("/")[0] : null;
-export const basename = (path) => path.replace(/[\\/]+$/, "").split(/[\\/]/).pop();
+export const machineOf = (address) => (address?.includes("/") ? address.split("/")[0] : null);
+export const basename = (path) =>
+  path
+    .replace(/[\\/]+$/, "")
+    .split(/[\\/]/)
+    .pop();
 export const isAgent = (t) => t && t.state === "live" && Boolean(t.report || t.agent);
 export const rootKey = (on, cwd) => JSON.stringify([on, cwd]);
 // A session's name, as tc-side's agents list names a row: the terminal's name, else its
 // tc.agent label, else its title when that names the work, and its checkout's folder last.
-export const sessionName = (t, root) => t.name || t.labels?.["tc.agent"] || ownTitle(t.title, t.program, t.address) || basename(root);
+export const sessionName = (t, root) =>
+  t.name || t.labels?.["tc.agent"] || ownTitle(t.title, t.program, t.address) || basename(root);
 
 // A folder's root is looked up again after this long, in case the checkout moved.
 const ROOT_TTL = 60000;
@@ -30,26 +35,41 @@ const ROOT_TTL = 60000;
 // start, a layout switch) names its session on the first frame. Saved ones count as stale, so
 // each is checked again on the first tick.
 export function savedRoots() {
-  try { return new Map(JSON.parse(localStorage.getItem("roots") ?? "[]").map(([id, root]) => [id, { root, at: 0 }])); }
-  catch { return new Map(); }
+  try {
+    return new Map(JSON.parse(localStorage.getItem("roots") ?? "[]").map(([id, root]) => [id, { root, at: 0 }]));
+  } catch {
+    return new Map();
+  }
 }
-const saveRoots = (roots) => localStorage.setItem("roots", JSON.stringify([...roots].filter(([, v]) => v.root).slice(-100).map(([id, v]) => [id, v.root])));
+const saveRoots = (roots) =>
+  localStorage.setItem(
+    "roots",
+    JSON.stringify(
+      [...roots]
+        .filter(([, v]) => v.root)
+        .slice(-100)
+        .map(([id, v]) => [id, v.root]),
+    ),
+  );
 
 // Finds each live agent's checkout in the background into `panel.roots`; render reads the cache.
 export function resolveRoots(panel, cx) {
   if (panel.resolving) return;
   const now = Date.now();
-  const stale = terminals().filter(t => isAgent(t) && t.cwd).filter(t => {
-    const cached = panel.roots.get(rootKey(machineOf(t.address), t.cwd));
-    return !cached || now - cached.at > ROOT_TTL;
-  });
+  const stale = terminals()
+    .filter((t) => isAgent(t) && t.cwd)
+    .filter((t) => {
+      const cached = panel.roots.get(rootKey(machineOf(t.address), t.cwd));
+      return !cached || now - cached.at > ROOT_TTL;
+    });
   if (!stale.length) return;
   panel.resolving = true;
-  cx.spawn(async cx => {
+  cx.spawn(async (cx) => {
     let changed = false;
     try {
       for (const t of stale) {
-        const on = machineOf(t.address), id = rootKey(on, t.cwd);
+        const on = machineOf(t.address),
+          id = rootKey(on, t.cwd);
         const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd: t.cwd, on }).catch(() => null);
         const root = top?.code === 0 ? top.stdout.trim() : null;
         if (panel.roots.get(id)?.root !== root) changed = true;
@@ -57,7 +77,10 @@ export function resolveRoots(panel, cx) {
       }
     } finally {
       panel.resolving = false;
-      if (changed) { saveRoots(panel.roots); cx.notify(); }
+      if (changed) {
+        saveRoots(panel.roots);
+        cx.notify();
+      }
     }
   });
 }
@@ -69,9 +92,18 @@ export function sessionList(roots) {
   const list = [];
   for (const t of terminals()) {
     if (!isAgent(t) || !t.cwd) continue;
-    const on = machineOf(t.address), root = roots.get(rootKey(on, t.cwd))?.root;
+    const on = machineOf(t.address),
+      root = roots.get(rootKey(on, t.cwd))?.root;
     if (!root) continue;
-    list.push({ address: t.address, on, root, name: sessionName(t, root), status: shownStatus(t) || "idle", app: t.program ?? null, started: t.created_ms ?? 0 });
+    list.push({
+      address: t.address,
+      on,
+      root,
+      name: sessionName(t, root),
+      status: shownStatus(t) || "idle",
+      app: t.program ?? null,
+      started: t.created_ms ?? 0,
+    });
   }
   list.sort((a, b) => a.started - b.started);
   const uses = {};
@@ -93,7 +125,9 @@ const MENU_WIDTH = 360;
 // The button both panels' headers start with: the session the panel shows, and a menu of "Follow the
 // active pane" and every live agent whose folder is a checkout. A panel makes one in init().
 export class SessionPicker {
-  constructor(cx) { this.menu = new Menu("session-menu", cx); }
+  constructor(cx) {
+    this.menu = new Menu("session-menu", cx);
+  }
 
   // What the button shows: the picked session, else the focused pane's, else its folder.
   shown(sessions, pinned, { target, folder }) {
@@ -104,7 +138,14 @@ export class SessionPicker {
   // How wide the button draws when nothing cuts it.
   px(sessions, pinned, here) {
     const { session, name } = this.shown(sessions, pinned, here);
-    return Math.min(PICKER_MAX, MENU_BUTTON_PX + (session ? 14 + 6 : 0) + (session?.app?.icon ? ICON + 6 : 0) + textPx(name, TEXT) + (pinned ? 6 + PIN : 0));
+    return Math.min(
+      PICKER_MAX,
+      MENU_BUTTON_PX +
+        (session ? 14 + 6 : 0) +
+        (session?.app?.icon ? ICON + 6 : 0) +
+        textPx(name, TEXT) +
+        (pinned ? 6 + PIN : 0),
+    );
   }
 
   // `here` is what following focus shows: its agent's address and its folder. `room` is the most
@@ -113,27 +154,58 @@ export class SessionPicker {
   render(t, sessions, pinned, here, { room = PICKER_MAX, width = 0, onPin, countOf = () => 0 }) {
     const { session, name } = this.shown(sessions, pinned, here);
     // In a narrow header the icon gives way before the name is cut.
-    const left = Math.min(PICKER_MAX, room) - MENU_BUTTON_PX - (session ? 14 + 6 : 0) - (pinned ? 6 + PIN : 0) - ICON - 6, roomy = room >= PICKER_MAX || left >= textPx(name, TEXT);
-    const face = h_flex().min_w(0).max_w(Math.max(0, Math.min(PICKER_MAX, room) - MENU_BUTTON_PX)).gap(6).items_center()
+    const left =
+        Math.min(PICKER_MAX, room) - MENU_BUTTON_PX - (session ? 14 + 6 : 0) - (pinned ? 6 + PIN : 0) - ICON - 6,
+      roomy = room >= PICKER_MAX || left >= textPx(name, TEXT);
+    const face = h_flex()
+      .min_w(0)
+      .max_w(Math.max(0, Math.min(PICKER_MAX, room) - MENU_BUTTON_PX))
+      .gap(6)
+      .items_center()
       .children([roomy && appIcon(session?.app, ICON, t)].filter(Boolean))
       .child(div().min_w(0).truncate().text_color(t.foreground).child(name))
       // The mark the agents list has, none for one at rest. A fixed slot, so going from working to idle doesn't move what's after it.
       // It never turns: in a panel with a menu or a scroll bar in it, Herdr lays all of it out again at each step of one that does
       // (docs/mods.md, "What a drawing costs"), and the session's tab has one that turns.
-      .when(Boolean(session), (e) => e.child(h_flex().w(14).flex_none().items_center().justify_center().children([stateMark(t, session.status, true)].filter(Boolean))))
-      .when(Boolean(pinned), (e) => e.child(svg("mods/workspace-chrome/pin.svg").size(PIN).flex_none().text_color(t.dim)));
+      .when(Boolean(session), (e) =>
+        e.child(
+          h_flex()
+            .w(14)
+            .flex_none()
+            .items_center()
+            .justify_center()
+            .children([stateMark(t, session.status, true)].filter(Boolean)),
+        ),
+      )
+      .when(Boolean(pinned), (e) =>
+        e.child(svg("mods/workspace-chrome/pin.svg").size(PIN).flex_none().text_color(t.dim)),
+      );
     const rows = [
-      { id: "session-follow", label: "Follow the active pane", checked: !pinned, line: sessions.length > 0, action: (cx) => onPin(null, cx) },
+      {
+        id: "session-follow",
+        label: "Follow the active pane",
+        checked: !pinned,
+        line: sessions.length > 0,
+        action: (cx) => onPin(null, cx),
+      },
       ...sessions.map((s) => ({
-        id: `session-${s.address}`, label: s.label, lead: appIcon(s.app, ICON, t), mark: stateMark(t, s.status, true), checked: pinned === s.address,
-        note: basename(s.root) === s.label ? "" : basename(s.root), count: countOf(s) ? figures(countOf(s), TEXT) : null,
+        id: `session-${s.address}`,
+        label: s.label,
+        lead: appIcon(s.app, ICON, t),
+        mark: stateMark(t, s.status, true),
+        checked: pinned === s.address,
+        note: basename(s.root) === s.label ? "" : basename(s.root),
+        count: countOf(s) ? figures(countOf(s), TEXT) : null,
         action: (cx) => onPin(s.address, cx),
       })),
     ];
     const where = folderTip(name, session ? session.root : here.folder);
-    return this.menu.render(t, face, rows, { width: width ? Math.min(MENU_WIDTH, width - 12) : MENU_WIDTH, tip: pinned ? `Stays on ${where}` : `Following the active pane: ${where}` });
+    return this.menu.render(t, face, rows, {
+      width: width ? Math.min(MENU_WIDTH, width - 12) : MENU_WIDTH,
+      tip: pinned ? `Stays on ${where}` : `Following the active pane: ${where}`,
+    });
   }
 }
 
 // A session with its folder after it, unless they're one name.
-const folderTip = (name, folder) => !folder || basename(folder) === name ? name : `${name}, in ${basename(folder)}`;
+const folderTip = (name, folder) => (!folder || basename(folder) === name ? name : `${name}, in ${basename(folder)}`);

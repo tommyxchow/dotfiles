@@ -13,7 +13,8 @@ export const LIMITS = {
   tokenChars: 500,
 };
 
-const wideGlyph = /[\p{Ideographic}\p{Emoji_Presentation}\p{Extended_Pictographic}\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\ufe10-\ufe19\ufe30-\ufe6f\uff01-\uff60\uffe0-\uffe6]/gu;
+const wideGlyph =
+  /[\p{Ideographic}\p{Emoji_Presentation}\p{Extended_Pictographic}\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\ufe10-\ufe19\ufe30-\ufe6f\uff01-\uff60\uffe0-\uffe6]/gu;
 
 // Every wide glyph is outside ASCII, and this check costs a fraction of wideGlyph's inside Herdr.
 const ascii = /^[\x00-\x7f]*$/;
@@ -31,19 +32,27 @@ export function displayColumns(text) {
 // Text draws a tab as nothing: pad each to the next 4-column stop, counting wide glyphs as the
 // panel measures them. Most lines have no tab, and the pattern rescans the rest of a tabless
 // line from every position, so those return first. Each piece ends on a stop, so it counts alone.
-export const untab = (text) => !text.includes("\t") ? text : text.replace(/[^\t]*\t/g, (s) => {
-  const head = s.slice(0, -1);
-  return head + " ".repeat(4 - displayColumns(head) % 4);
-});
+export const untab = (text) =>
+  !text.includes("\t")
+    ? text
+    : text.replace(/[^\t]*\t/g, (s) => {
+        const head = s.slice(0, -1);
+        return head + " ".repeat(4 - (displayColumns(head) % 4));
+      });
 
 // Numbers each diff line once and pairs changed lines for their word marks,
 // so a frame only draws the rows on screen. A numbered row's `text` is what it draws, its tabs
 // padded and an empty line a space; `raw` is the file's own text, which copy, quotes and find use.
 export function diffRows(lines) {
-  let old = 0, next = 0;
+  let old = 0,
+    next = 0;
   const rows = lines.map((line) => {
     const match = line.startsWith("@@") ? /^@@ -(\d+)(?:,\d+)? \+(\d+)/.exec(line) : null;
-    if (match) { old = +match[1]; next = +match[2]; return { kind: "@", text: line }; }
+    if (match) {
+      old = +match[1];
+      next = +match[2];
+      return { kind: "@", text: line };
+    }
     // With diff.suppressBlankEmpty, git prints an empty context line as nothing at all.
     const kind = line === "" ? " " : line[0];
     const raw = line.slice(1);
@@ -101,23 +110,34 @@ export function capLine(line) {
 // - A Set of keys, for a reload whose old file changed. A gap's key is its hunk's heading and the
 //   context lines before its first change, plus a count that tells exact repeats apart.
 export function withGaps(rows, fileLines, open = new Set()) {
-  if (!fileLines || !rows.some(row => row.kind === "@")) return rows;
-  const out = [], seen = new Map();
-  let lastOld = 0, lastNew = 0;
+  if (!fileLines || !rows.some((row) => row.kind === "@")) return rows;
+  const out = [],
+    seen = new Map();
+  let lastOld = 0,
+    lastNew = 0;
   const reveal = (key, firstNew, lastShown) => {
     const count = Math.max(0, lastShown - firstNew + 1);
-    const firstOld = lastOld + 1, old = [firstOld, firstOld + count - 1];
+    const firstOld = lastOld + 1,
+      old = [firstOld, firstOld + count - 1];
     const shows = open.old ? open.old.some(([first, last]) => first <= old[1] && old[0] <= last) : open.has(key);
     const gap = count ? { key, count, open: shows, first: firstNew, old } : undefined;
     // Cut as a diff line is, prefix counted, so a long line reads the same opened from a gap.
-    return { gap, shown: gap?.open ? fileLines.slice(firstNew - 1, lastShown).map((line, k) => {
-      const raw = capLine(` ${line}`).slice(1);
-      return { kind: " ", number: firstNew + k, old: firstOld + k, text: untab(raw) || " ", raw, shown: true };
-    }) : [] };
+    return {
+      gap,
+      shown: gap?.open
+        ? fileLines.slice(firstNew - 1, lastShown).map((line, k) => {
+            const raw = capLine(` ${line}`).slice(1);
+            return { kind: " ", number: firstNew + k, old: firstOld + k, text: untab(raw) || " ", raw, shown: true };
+          })
+        : [],
+    };
   };
   rows.forEach((row, i) => {
     const range = row.kind === "@" ? hunkRange(row.text) : null;
-    if (!range) { out.push(row); return; }
+    if (!range) {
+      out.push(row);
+      return;
+    }
     const lead = [];
     for (let k = i + 1; k < rows.length && rows[k].kind === " " && lead.length < 3; k++) lead.push(rows[k].text);
     // The first removed line pins the hunk further; an added one is still being rewritten.
@@ -131,7 +151,8 @@ export function withGaps(rows, fileLines, open = new Set()) {
     out.push({ ...row, gap });
     // One at a time: a big gap holds more lines than one call takes arguments.
     for (const line of shown) out.push(line);
-    lastOld = range.old.last; lastNew = range.new.last;
+    lastOld = range.old.last;
+    lastNew = range.new.last;
   });
   const { gap, shown } = reveal("end", lastNew + 1, fileLines.length);
   if (gap) out.push({ kind: "@", text: "", end: true, gap });
@@ -144,20 +165,30 @@ export function withGaps(rows, fileLines, open = new Set()) {
 // function git names. A header with neither, like a new file's, says which lines it covers.
 export function hunkLabel(row) {
   const { gap } = row;
-  const action = !gap ? null : gap.open ? `Hide ${count(gap.count, "line")}` : `Show ${row.end ? count(gap.count, "more line") : count(gap.count, "line")}`;
+  const action = !gap
+    ? null
+    : gap.open
+      ? `Hide ${count(gap.count, "line")}`
+      : `Show ${row.end ? count(gap.count, "more line") : count(gap.count, "line")}`;
   const context = row.end ? "" : row.text.replace(/^@@[^@]*@@/, "").trim();
   if (action || context) return { action, context, open: Boolean(gap?.open) };
   const range = hunkRange(row.text);
   const side = range && (range.new.last >= range.new.first ? range.new : range.old);
-  const where = !side || side.last < side.first ? "" : side.first === side.last ? `Line ${thousands(side.first)}` : `Lines ${thousands(side.first)}–${thousands(side.last)}`;
+  const where =
+    !side || side.last < side.first
+      ? ""
+      : side.first === side.last
+        ? `Line ${thousands(side.first)}`
+        : `Lines ${thousands(side.first)}–${thousands(side.last)}`;
   return { action: null, context: where, open: false };
 }
 
 // Old-side ranges left open once a gap covering `[first, last]` closes. Only its own lines go, so
 // closing one half of a gap that an edit split in two leaves the other half open.
 export function closeRange(ranges, [first, last]) {
-  return ranges.flatMap(([a, b]) => b < first || a > last ? [[a, b]]
-    : [...(a < first ? [[a, first - 1]] : []), ...(b > last ? [[last + 1, b]] : [])]);
+  return ranges.flatMap(([a, b]) =>
+    b < first || a > last ? [[a, b]] : [...(a < first ? [[a, first - 1]] : []), ...(b > last ? [[last + 1, b]] : [])],
+  );
 }
 
 // A row's place in one diff: a removed line has its old number, others their new one. An edit
@@ -181,54 +212,81 @@ export function lineView(rows, fileLines) {
       if (row.kind !== "+") hunk.byOld.set(oldNumber(row), row);
     }
   }
-  const length = fileLines?.length, lastHunk = hunks[hunks.length - 1];
+  const length = fileLines?.length,
+    lastHunk = hunks[hunks.length - 1];
   // Below a hunk an old line sits this far from its new number; above the first, none.
-  const shift = (hunk) => hunk ? hunk.old.last - hunk.new.last : 0;
+  const shift = (hunk) => (hunk ? hunk.old.last - hunk.new.last : 0);
   const lastNew = Math.max(length ?? 0, lastHunk?.new.last ?? 0);
   const lastOld = Math.max(length === undefined ? 0 : length + shift(lastHunk), lastHunk?.old.last ?? 0);
   // The last hunk starting at or before line n on a side: n is inside it or in the gap below it.
   const hunkBefore = (side, n) => {
-    let lo = 0, hi = hunks.length - 1, found = null;
+    let lo = 0,
+      hi = hunks.length - 1,
+      found = null;
     while (lo <= hi) {
       const mid = (lo + hi) >> 1;
-      if (hunks[mid][side].first <= n) { found = hunks[mid]; lo = mid + 1; } else hi = mid - 1;
+      if (hunks[mid][side].first <= n) {
+        found = hunks[mid];
+        lo = mid + 1;
+      } else hi = mid - 1;
     }
     return found;
   };
-  const fromRow = (row) => ({ kind: row.kind, number: row.number, old: row.kind === "+" ? undefined : oldNumber(row), mark: mark(row), text: row.raw ?? row.text });
+  const fromRow = (row) => ({
+    kind: row.kind,
+    number: row.number,
+    old: row.kind === "+" ? undefined : oldNumber(row),
+    mark: mark(row),
+    text: row.raw ?? row.text,
+  });
   const between = (number, old) => {
     const line = fileLines?.[number - 1];
-    return { kind: " ", number, old, mark: ` ${number}`, text: line === undefined ? undefined : capLine(` ${line}`).slice(1) };
+    return {
+      kind: " ",
+      number,
+      old,
+      mark: ` ${number}`,
+      text: line === undefined ? undefined : capLine(` ${line}`).slice(1),
+    };
   };
   const atNew = (n) => {
     if (!(n >= 1 && n <= lastNew)) return null;
     const hunk = hunkBefore("new", n);
-    if (hunk && n <= hunk.new.last) { const row = hunk.byNew.get(n); return row ? fromRow(row) : null; }
+    if (hunk && n <= hunk.new.last) {
+      const row = hunk.byNew.get(n);
+      return row ? fromRow(row) : null;
+    }
     return between(n, n + shift(hunk));
   };
   const atOld = (o) => {
     if (!(o >= 1 && o <= lastOld)) return null;
     const hunk = hunkBefore("old", o);
-    if (hunk && o <= hunk.old.last) { const row = hunk.byOld.get(o); return row ? fromRow(row) : null; }
+    if (hunk && o <= hunk.old.last) {
+      const row = hunk.byOld.get(o);
+      return row ? fromRow(row) : null;
+    }
     return between(o - shift(hunk), o);
   };
-  const at = (m) => m[0] === "-" ? atOld(Number(m.slice(1))) : atNew(Number(m.slice(1)));
+  const at = (m) => (m[0] === "-" ? atOld(Number(m.slice(1))) : atNew(Number(m.slice(1))));
   // Each side's lines by drawn text, built the first time a lost line needs one: one pass over
   // the file per reload, however many comments look.
   const byText = {};
-  const index = (side) => byText[side] ??= (() => {
-    const lines = new Map(), last = side === "old" ? lastOld : lastNew, lineAt = side === "old" ? atOld : atNew;
-    for (let n = 1; n <= last; n++) {
-      const line = lineAt(n);
-      if (line?.text === undefined) continue;
-      const key = drawnText(line.text);
-      lines.set(key, lines.has(key) ? null : line);
-    }
-    return lines;
-  })();
+  const index = (side) =>
+    (byText[side] ??= (() => {
+      const lines = new Map(),
+        last = side === "old" ? lastOld : lastNew,
+        lineAt = side === "old" ? atOld : atNew;
+      for (let n = 1; n <= last; n++) {
+        const line = lineAt(n);
+        if (line?.text === undefined) continue;
+        const key = drawnText(line.text);
+        lines.set(key, lines.has(key) ? null : line);
+      }
+      return lines;
+    })());
   // The one line on a side with this text, or null when none or several have it.
-  const onlyText = (side, text) => text === undefined ? null : index(side).get(drawnText(text)) ?? null;
-  const onlyReading = (side, quoted) => quoted === undefined ? null : onlyText(side, quoted.slice(2));
+  const onlyText = (side, text) => (text === undefined ? null : (index(side).get(drawnText(text)) ?? null));
+  const onlyReading = (side, quoted) => (quoted === undefined ? null : onlyText(side, quoted.slice(2)));
   return { atNew, atOld, at, onlyText, onlyReading, length, lastNew, lastOld };
 }
 
@@ -236,7 +294,8 @@ const drawnText = (text) => untab(text) || " ";
 
 // Whether a line's own text reads as one of a comment's quoted lines ("+ text", as quoteRows
 // writes them). Both are compared as drawn, so a quote saved from the drawn row still matches.
-export const readsAs = (text, quoted) => text !== undefined && quoted !== undefined && drawnText(text) === drawnText(quoted.slice(2));
+export const readsAs = (text, quoted) =>
+  text !== undefined && quoted !== undefined && drawnText(text) === drawnText(quoted.slice(2));
 
 // The new-side lines two views of one file share at the start and the end, when both know the
 // file's length: an added line inside either run is the same line in both.
@@ -244,9 +303,11 @@ function commonEnds(before, after) {
   if (before.length === undefined || after.length === undefined) return null;
   const same = (a, b) => a?.text !== undefined && a.text === b?.text;
   const most = Math.min(before.length, after.length);
-  let prefix = 0, suffix = 0;
+  let prefix = 0,
+    suffix = 0;
   while (prefix < most && same(before.atNew(prefix + 1), after.atNew(prefix + 1))) prefix++;
-  while (suffix < most - prefix && same(before.atNew(before.length - suffix), after.atNew(after.length - suffix))) suffix++;
+  while (suffix < most - prefix && same(before.atNew(before.length - suffix), after.atNew(after.length - suffix)))
+    suffix++;
   return { prefix, suffix };
 }
 
@@ -254,7 +315,8 @@ function commonEnds(before, after) {
 // passes `accept`, or null.
 function nearestReading(view, side, center, quoted, { lo = 1, hi = Infinity, accept = () => true } = {}) {
   const lineAt = side === "old" ? view.atOld : view.atNew;
-  lo = Math.max(lo, 1); hi = Math.min(hi, side === "old" ? view.lastOld : view.lastNew);
+  lo = Math.max(lo, 1);
+  hi = Math.min(hi, side === "old" ? view.lastOld : view.lastNew);
   const reach = Math.max(center - lo, hi - center);
   for (let d = 0; d <= reach; d++) {
     for (const n of d ? [center - d, center + d] : [center]) {
@@ -311,13 +373,14 @@ export function followMarks(marks, quote, after, before = null, sameBase = false
     const expected = above ? above.now.number + n - above.k : n;
     const lo = above ? above.now.number + 1 : expected - NEAR_LINES;
     const hi = below ? below.now.number - 1 : expected + NEAR_LINES;
-    const near = nearestReading(after, "new", expected, quoted, { lo, hi, accept: (line) => line.kind === "+" })
-      ?? nearestReading(after, "new", expected, quoted, { lo, hi });
+    const near =
+      nearestReading(after, "new", expected, quoted, { lo, hi, accept: (line) => line.kind === "+" }) ??
+      nearestReading(after, "new", expected, quoted, { lo, hi });
     return { near, above, below, expected, lo, hi, sure: Boolean(above || below) };
   };
   // Elsewhere, an added line that no other line reads like: the agent moved it. A line the old
   // file has was there before, so it's another line.
-  const movedAdded = (line) => line?.kind === "+" ? line : null;
+  const movedAdded = (line) => (line?.kind === "+" ? line : null);
   const placed = marks.map((m, i) => {
     const quoted = quote[i];
     const was = before && sameBase ? before.at(m) : null;
@@ -327,37 +390,53 @@ export function followMarks(marks, quote, after, before = null, sameBase = false
       // It sat between the lines around it, wherever they are now. Lines placed by their text
       // may be ones the agent moved, so they count only as a pair, still in order, with exactly
       // one line between them that reads the same; otherwise it goes by unchanged lines only.
-      const textAbove = anchor(n, -1, true), textBelow = anchor(n, 1, true);
+      const textAbove = anchor(n, -1, true),
+        textBelow = anchor(n, 1, true);
       const onlyOneBetween = (lo, hi) => {
         let count = 0;
         for (let k = lo + 1; k < hi && count < 2; k++) if (readsAs(after.atNew(k)?.text, quoted)) count++;
         return count === 1;
       };
-      const pairHolds = textAbove && textBelow && (textAbove.byText || textBelow.byText)
-        && textAbove.now.number < textBelow.now.number && onlyOneBetween(textAbove.now.number, textBelow.now.number);
+      const pairHolds =
+        textAbove &&
+        textBelow &&
+        (textAbove.byText || textBelow.byText) &&
+        textAbove.now.number < textBelow.now.number &&
+        onlyOneBetween(textAbove.now.number, textBelow.now.number);
       let place = pairHolds ? within(n, quoted, textAbove, textBelow) : null;
       if (!place?.near) place = within(n, quoted, anchor(n, -1, false), anchor(n, 1, false));
       const { above, below, expected, lo, hi } = place;
-      const between = (line) => line && line.number > (above?.now.number ?? 0) && line.number < (below?.now.number ?? Infinity);
+      const between = (line) =>
+        line && line.number > (above?.now.number ?? 0) && line.number < (below?.now.number ?? Infinity);
       // The file's unchanged start and end hold it, unless a repeated line misled that text match.
       ends ??= commonEnds(before, after) ?? { prefix: 0, suffix: 0 };
-      const kept = n <= ends.prefix ? after.atNew(n) : n > before.length - ends.suffix ? after.atNew(n + after.length - before.length) : null;
+      const kept =
+        n <= ends.prefix
+          ? after.atNew(n)
+          : n > before.length - ends.suffix
+            ? after.atNew(n + after.length - before.length)
+            : null;
       if (between(kept)) return found(kept);
       // With nothing to place it by, a line nearby that reads the same is only a guess.
       if (place.near && place.sure) return found(place.near);
       const near = movedAdded(after.onlyReading("new", quoted));
       if (near) return found(near);
-      const first = Math.max(lo, 1), last = Math.min(hi, after.lastNew);
-      const at = first <= last ? Math.min(Math.max(expected, first), last) : Math.min(Math.max(expected, 1), after.lastNew);
+      const first = Math.max(lo, 1),
+        last = Math.min(hi, after.lastNew);
+      const at =
+        first <= last ? Math.min(Math.max(expected, first), last) : Math.min(Math.max(expected, 1), after.lastNew);
       return { line: after.atNew(at), found: false };
     }
-    const side = m[0] === "-" ? "old" : "new", n = Number(m.slice(1));
+    const side = m[0] === "-" ? "old" : "new",
+      n = Number(m.slice(1));
     const here = side === "old" ? after.atOld(n) : after.atNew(n);
     if (here && readsAs(here.text, quoted)) return found(here);
     const only = after.onlyReading(side, quoted);
     // A line on the new side found far off was the old file's own line unless it's added: one
     // the agent moved.
-    const near = nearestReading(after, side, n, quoted, { lo: n - NEAR_LINES, hi: n + NEAR_LINES }) ?? (side === "new" ? movedAdded(only) : only);
+    const near =
+      nearestReading(after, side, n, quoted, { lo: n - NEAR_LINES, hi: n + NEAR_LINES }) ??
+      (side === "new" ? movedAdded(only) : only);
     return near ? found(near) : { line: null, found: false };
   });
   // Lines found out of order, each by its own text, aren't the comment's run any more.
@@ -367,8 +446,11 @@ export function followMarks(marks, quote, after, before = null, sameBase = false
   };
   return {
     marks: placed.map((p, i) => p.line?.mark ?? marks[i]),
-    lines: placed.map((p) => p.found ? p.line : null),
-    found: placed.every((p) => p.found) && inOrder((line) => line.kind === "-" ? undefined : line.number) && inOrder((line) => line.old),
+    lines: placed.map((p) => (p.found ? p.line : null)),
+    found:
+      placed.every((p) => p.found) &&
+      inOrder((line) => (line.kind === "-" ? undefined : line.number)) &&
+      inOrder((line) => line.old),
   };
 }
 
@@ -380,8 +462,12 @@ export function changedRange(before, after) {
   let start = 0;
   while (start < before.length && start < after.length && before[start] === after[start]) start++;
   let end = 0;
-  while (end < before.length - start && end < after.length - start
-    && before[before.length - 1 - end] === after[after.length - 1 - end]) end++;
+  while (
+    end < before.length - start &&
+    end < after.length - start &&
+    before[before.length - 1 - end] === after[after.length - 1 - end]
+  )
+    end++;
   // Two astral characters can share a half: never mark from the middle of one.
   if (/[\ud800-\udbff]/.test(before[start - 1] ?? "")) start--;
   if (/[\udc00-\udfff]/.test(before[before.length - end] ?? "")) end--;
@@ -389,7 +475,12 @@ export function changedRange(before, after) {
   // just inside the shared start and end are the same on both lines; the ones next to them differ.
   const word = (ch) => ch !== undefined && /[\w$]/.test(ch);
   while (start > 0 && word(before[start - 1]) && (word(before[start]) || word(after[start]))) start--;
-  while (end > 0 && word(before[before.length - end]) && (word(before[before.length - end - 1]) || word(after[after.length - end - 1]))) end--;
+  while (
+    end > 0 &&
+    word(before[before.length - end]) &&
+    (word(before[before.length - end - 1]) || word(after[after.length - end - 1]))
+  )
+    end--;
   const shared = start + end;
   if (shared < Math.min(before.length, after.length) * 0.3) return null;
   return { before: [start, before.length - end], after: [start, after.length - end] };
@@ -401,7 +492,10 @@ const noNewline = (row) => row?.kind === "" && row.text.startsWith("\\");
 function pairChangedLines(rows) {
   let i = 0;
   while (i < rows.length) {
-    if (rows[i].kind !== "-") { i++; continue; }
+    if (rows[i].kind !== "-") {
+      i++;
+      continue;
+    }
     let removedEnd = i;
     while (removedEnd < rows.length && rows[removedEnd].kind === "-") removedEnd++;
     // A changed last line's note sits between the removed line and the one replacing it.
@@ -410,8 +504,10 @@ function pairChangedLines(rows) {
     while (addedEnd < rows.length && rows[addedEnd].kind === "+") addedEnd++;
     const pairs = Math.min(removedEnd - i, addedEnd - addedStart);
     for (let k = 0; k < pairs; k++) {
-      const removed = rows[i + k], added = rows[addedStart + k];
-      removed.partner = added; added.partner = removed;
+      const removed = rows[i + k],
+        added = rows[addedStart + k];
+      removed.partner = added;
+      added.partner = removed;
     }
     i = addedEnd;
   }
@@ -422,7 +518,8 @@ function pairChangedLines(rows) {
 // of a 12,000-line diff's load inside Herdr.
 export function changeOf(row) {
   if (row.change === undefined && row.partner) {
-    const removed = row.kind === "-" ? row : row.partner, added = removed.partner;
+    const removed = row.kind === "-" ? row : row.partner,
+      added = removed.partner;
     const range = changedRange(removed.text, added.text);
     removed.change = range ? range.before : null;
     added.change = range ? range.after : null;
@@ -432,8 +529,56 @@ export function changeOf(row) {
 
 // Which syntax a file gets, by extension; null means drawn plain.
 const FAMILY = {
-  slash: ["js", "jsx", "mjs", "cjs", "ts", "tsx", "mts", "cts", "java", "kt", "kts", "swift", "dart", "go", "rs", "c", "h", "cc", "cpp", "hpp", "cs", "scala", "php", "zig", "css", "scss", "less"],
-  hash: ["py", "rb", "sh", "bash", "zsh", "fish", "ps1", "yaml", "yml", "toml", "r", "pl", "nix", "tf", "dockerfile", "mk", "makefile", "ex", "exs"],
+  slash: [
+    "js",
+    "jsx",
+    "mjs",
+    "cjs",
+    "ts",
+    "tsx",
+    "mts",
+    "cts",
+    "java",
+    "kt",
+    "kts",
+    "swift",
+    "dart",
+    "go",
+    "rs",
+    "c",
+    "h",
+    "cc",
+    "cpp",
+    "hpp",
+    "cs",
+    "scala",
+    "php",
+    "zig",
+    "css",
+    "scss",
+    "less",
+  ],
+  hash: [
+    "py",
+    "rb",
+    "sh",
+    "bash",
+    "zsh",
+    "fish",
+    "ps1",
+    "yaml",
+    "yml",
+    "toml",
+    "r",
+    "pl",
+    "nix",
+    "tf",
+    "dockerfile",
+    "mk",
+    "makefile",
+    "ex",
+    "exs",
+  ],
   json: ["json", "jsonc", "json5"],
 };
 export function syntaxFor(path) {
@@ -443,11 +588,15 @@ export function syntaxFor(path) {
   return null;
 }
 
-const KEYWORDS = new Set(("abstract as async await break case catch class const continue default defer delete do else enum export extends "
-  + "final finally fn for from func function get go if impl implements import in instanceof interface is let loop match mod module move mut "
-  + "new override package private protected pub public readonly return set static struct super switch this throw throws trait try type "
-  + "typeof unsafe use var void where while with yield def elif except lambda pass raise not and or del global nonlocal assert then fi "
-  + "done esac echo local begin end unless until module require self").split(" "));
+const KEYWORDS = new Set(
+  (
+    "abstract as async await break case catch class const continue default defer delete do else enum export extends " +
+    "final finally fn for from func function get go if impl implements import in instanceof interface is let loop match mod module move mut " +
+    "new override package private protected pub public readonly return set static struct super switch this throw throws trait try type " +
+    "typeof unsafe use var void where while with yield def elif except lambda pass raise not and or del global nonlocal assert then fi " +
+    "done esac echo local begin end unless until module require self"
+  ).split(" "),
+);
 const CONSTANTS = new Set("true false null nil none undefined True False None NaN Infinity".split(" "));
 
 // One line's tokens, carrying "inside a block comment" from the line before.
@@ -471,32 +620,55 @@ export function tokenize(text, family, inBlock = false) {
   const lineComment = family === "slash" ? "//" : family === "hash" ? "#" : null;
   while (i < text.length) {
     const rest = text.slice(i);
-    if (lineComment && rest.startsWith(lineComment)) { push(rest, "comment"); break; }
+    if (lineComment && rest.startsWith(lineComment)) {
+      push(rest, "comment");
+      break;
+    }
     if (family === "slash" && rest.startsWith("/*")) {
       const close = rest.indexOf("*/", 2);
-      if (close < 0) { push(rest, "comment"); return { tokens, inBlock: true }; }
-      push(rest.slice(0, close + 2), "comment"); i += close + 2; continue;
+      if (close < 0) {
+        push(rest, "comment");
+        return { tokens, inBlock: true };
+      }
+      push(rest.slice(0, close + 2), "comment");
+      i += close + 2;
+      continue;
     }
     const quote = rest[0];
     if (quote === '"' || quote === "'" || (quote === "`" && family === "slash")) {
       let j = 1;
       while (j < rest.length && rest[j] !== quote) j += rest[j] === "\\" ? 2 : 1;
-      push(rest.slice(0, j + 1), "string"); i += j + 1; continue;
+      push(rest.slice(0, j + 1), "string");
+      i += j + 1;
+      continue;
     }
     const number = /^(?:0x[0-9a-fA-F_]+|\d[\d_]*(?:\.\d+)?(?:e[+-]?\d+)?)/.exec(rest);
-    if (number && !/[\w$]/.test(text[i - 1] ?? "")) { push(number[0], "number"); i += number[0].length; continue; }
+    if (number && !/[\w$]/.test(text[i - 1] ?? "")) {
+      push(number[0], "number");
+      i += number[0].length;
+      continue;
+    }
     const word = /^[A-Za-z_$][\w$]*/.exec(rest);
     if (word) {
-      const name = word[0], after = rest.slice(name.length);
-      const kind = CONSTANTS.has(name) ? "constant"
-        : family === "json" ? "plain"
-        : KEYWORDS.has(name) ? "keyword"
-        : /^\s*\(/.test(after) ? "function"
-        : /^[A-Z][a-z0-9]/.test(name) ? "type"
-        : "plain";
-      push(name, kind); i += name.length; continue;
+      const name = word[0],
+        after = rest.slice(name.length);
+      const kind = CONSTANTS.has(name)
+        ? "constant"
+        : family === "json"
+          ? "plain"
+          : KEYWORDS.has(name)
+            ? "keyword"
+            : /^\s*\(/.test(after)
+              ? "function"
+              : /^[A-Z][a-z0-9]/.test(name)
+                ? "type"
+                : "plain";
+      push(name, kind);
+      i += name.length;
+      continue;
     }
-    push(rest[0], "plain"); i++;
+    push(rest[0], "plain");
+    i++;
   }
   return { tokens, inBlock: false };
 }
@@ -505,20 +677,26 @@ export function tokenize(text, family, inBlock = false) {
 // match starts or ends. `marks` are find matches in the row's text as
 // { from, to, current }; a piece inside one gets match "match" or "current".
 export function segments(tokens, change, marks = []) {
-  const cuts = new Set(marks.flatMap(m => [m.from, m.to]));
-  if (change) { cuts.add(change[0]); cuts.add(change[1]); }
+  const cuts = new Set(marks.flatMap((m) => [m.from, m.to]));
+  if (change) {
+    cuts.add(change[0]);
+    cuts.add(change[1]);
+  }
   const out = [];
   let at = 0;
   for (const t of tokens) {
-    const start = at, end = at + t.text.length;
+    const start = at,
+      end = at + t.text.length;
     at = end;
-    const points = [start, ...[...cuts].filter(c => c > start && c < end).sort((a, b) => a - b), end];
+    const points = [start, ...[...cuts].filter((c) => c > start && c < end).sort((a, b) => a - b), end];
     for (let k = 0; k + 1 < points.length; k++) {
-      const from = points[k], to = points[k + 1];
+      const from = points[k],
+        to = points[k + 1];
       if (to <= from) continue;
-      const hit = marks.find(m => from >= m.from && to <= m.to);
+      const hit = marks.find((m) => from >= m.from && to <= m.to);
       out.push({
-        text: t.text.slice(from - start, to - start), kind: t.kind,
+        text: t.text.slice(from - start, to - start),
+        kind: t.kind,
         changed: Boolean(change) && from >= change[0] && to <= change[1],
         match: hit ? (hit.current ? "current" : "match") : null,
       });
@@ -553,8 +731,23 @@ export function drawnOffset(row, at) {
 }
 
 // Files a person almost never reads line by line.
-const GENERATED = new Set(["pnpm-lock.yaml", "package-lock.json", "yarn.lock", "bun.lockb", "bun.lock", "cargo.lock", "gemfile.lock",
-  "poetry.lock", "uv.lock", "composer.lock", "go.sum", "podfile.lock", "pubspec.lock", "flake.lock", "packages.lock.json"]);
+const GENERATED = new Set([
+  "pnpm-lock.yaml",
+  "package-lock.json",
+  "yarn.lock",
+  "bun.lockb",
+  "bun.lock",
+  "cargo.lock",
+  "gemfile.lock",
+  "poetry.lock",
+  "uv.lock",
+  "composer.lock",
+  "go.sum",
+  "podfile.lock",
+  "pubspec.lock",
+  "flake.lock",
+  "packages.lock.json",
+]);
 export function hiddenReason(file) {
   if (file.status === "D" && file.del > 0) return "deleted";
   const base = file.path.split("/").pop().toLowerCase();
@@ -568,16 +761,22 @@ export function hiddenReason(file) {
 export function filterFiles(files, query) {
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (!terms.length) return files;
-  return files.filter(f => {
+  return files.filter((f) => {
     const path = `${f.oldPath ?? ""}\n${f.path}`.toLowerCase();
-    return terms.every(term => path.includes(term));
+    return terms.every((term) => path.includes(term));
   });
 }
 
 // The branches a branch diff starts from, best first. One `git for-each-ref --format=
 // DEFAULT_BRANCH_FORMAT ...DEFAULT_BRANCH_REFS` lists those that exist; it skips an
 // origin/HEAD left naming a branch that a rename and a prune since removed.
-export const DEFAULT_BRANCH_REFS = ["refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/remotes/origin/master", "refs/heads/main", "refs/heads/master"];
+export const DEFAULT_BRANCH_REFS = [
+  "refs/remotes/origin/HEAD",
+  "refs/remotes/origin/main",
+  "refs/remotes/origin/master",
+  "refs/heads/main",
+  "refs/heads/master",
+];
 export const DEFAULT_BRANCH_FORMAT = "%(objectname) %(objecttype) %(refname) %(symref)";
 
 // The default branch from that listing, as { name, sha }, or null. origin/HEAD goes by the
@@ -599,11 +798,17 @@ export function defaultBranch(listing) {
 
 // `git diff --name-status -z`: "M\0path\0", and for a rename or copy "R087\0old\0new\0".
 export function parseNameStatus(stdout) {
-  const parts = stdout.split("\0"), entries = [];
-  for (let i = 0; i + 1 < parts.length && parts[i]; ) {
+  const parts = stdout.split("\0"),
+    entries = [];
+  for (let i = 0; i + 1 < parts.length && parts[i];) {
     const letter = parts[i][0];
-    if (letter === "R" || letter === "C") { entries.push({ letter, oldPath: parts[i + 1], path: parts[i + 2] }); i += 3; }
-    else { entries.push({ letter, path: parts[i + 1] }); i += 2; }
+    if (letter === "R" || letter === "C") {
+      entries.push({ letter, oldPath: parts[i + 1], path: parts[i + 2] });
+      i += 3;
+    } else {
+      entries.push({ letter, path: parts[i + 1] });
+      i += 2;
+    }
   }
   return entries;
 }
@@ -613,18 +818,22 @@ export function parseNameStatus(stdout) {
 // `git rm --cached`, a file is both a deletion and untracked: it's listed once, as the deletion a
 // commit would make, with `onDisk` since the file is still there.
 export function changedFiles(tracked, statusEntries) {
-  const conflicts = new Set(statusEntries.filter(entry => {
-    const xy = entry.slice(0, 2);
-    return xy.includes("U") || xy === "AA" || xy === "DD";
-  }).map(entry => entry.slice(3)));
-  const untracked = new Set(statusEntries.filter(entry => entry.startsWith("??")).map(entry => entry.slice(3)));
+  const conflicts = new Set(
+    statusEntries
+      .filter((entry) => {
+        const xy = entry.slice(0, 2);
+        return xy.includes("U") || xy === "AA" || xy === "DD";
+      })
+      .map((entry) => entry.slice(3)),
+  );
+  const untracked = new Set(statusEntries.filter((entry) => entry.startsWith("??")).map((entry) => entry.slice(3)));
   const files = tracked.map(({ letter, path, oldPath }) => {
     const status = conflicts.has(path) ? "U" : "DARC".includes(letter) ? letter : "M";
     return { path, oldPath, status, fresh: false, ...(status === "D" && untracked.has(path) ? { onDisk: true } : {}) };
   });
-  const listed = new Set(files.map(f => f.path));
+  const listed = new Set(files.map((f) => f.path));
   for (const path of untracked) if (!listed.has(path)) files.push({ path, status: "A", fresh: true });
-  return files.sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0);
+  return files.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
 }
 
 // `git diff --numstat -z`: "add\tdel\tpath\0", and for a rename "add\tdel\t\0old\0new\0",
@@ -636,7 +845,10 @@ export function parseNumstat(stdout, stats = {}) {
     const [add, del, ...rest] = parts[i].split("\t");
     if (del === undefined) continue;
     let path = rest.join("\t");
-    if (!path) { path = parts[i + 2]; i += 2; }
+    if (!path) {
+      path = parts[i + 2];
+      i += 2;
+    }
     if (!path) continue;
     const old = stats[path] ?? { add: 0, del: 0 };
     stats[path] = { add: old.add + (Number(add) || 0), del: old.del + (Number(del) || 0), binary: add === "-" };
@@ -656,14 +868,20 @@ export function parseNumstat(stdout, stats = {}) {
 export function rowSpans(count, row, extras = new Map(), lines = new Map()) {
   const lineOf = (i) => row * Math.max(1, lines.get(i) ?? 1);
   const keys = [...new Set([...extras.keys(), ...lines.keys()])]
-    .filter(i => i >= 0 && i < count && ((extras.get(i) ?? 0) > 0 || lineOf(i) > row)).sort((a, b) => a - b);
+    .filter((i) => i >= 0 && i < count && ((extras.get(i) ?? 0) > 0 || lineOf(i) > row))
+    .sort((a, b) => a - b);
   // added[j]: how much taller than plain rows the first j of those rows are, together.
   const added = [0];
   for (const k of keys) added.push(added[added.length - 1] + lineOf(k) - row + (extras.get(k) ?? 0));
   // How many of those rows come before row i.
   const before = (i) => {
-    let lo = 0, hi = keys.length;
-    while (lo < hi) { const mid = (lo + hi) >> 1; if (keys[mid] < i) lo = mid + 1; else hi = mid; }
+    let lo = 0,
+      hi = keys.length;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (keys[mid] < i) lo = mid + 1;
+      else hi = mid;
+    }
     return lo;
   };
   const top = (i) => i * row + added[before(i)];
@@ -671,13 +889,20 @@ export function rowSpans(count, row, extras = new Map(), lines = new Map()) {
   const at = (y) => {
     if (count <= 0) return { index: -1, below: null };
     // The last taller row starting at or above y; any row between it and the next is plain.
-    let lo = 0, hi = keys.length - 1, found = -1;
+    let lo = 0,
+      hi = keys.length - 1,
+      found = -1;
     while (lo <= hi) {
       const mid = (lo + hi) >> 1;
-      if (keys[mid] * row + added[mid] <= y) { found = mid; lo = mid + 1; } else hi = mid - 1;
+      if (keys[mid] * row + added[mid] <= y) {
+        found = mid;
+        lo = mid + 1;
+      } else hi = mid - 1;
     }
     if (found < 0) return { index: Math.max(0, Math.min(count - 1, Math.floor(y / row))), below: null };
-    const k = keys[found], lineEnd = k * row + added[found] + lineOf(k), extra = extras.get(k) ?? 0;
+    const k = keys[found],
+      lineEnd = k * row + added[found] + lineOf(k),
+      extra = extras.get(k) ?? 0;
     if (y < lineEnd) return { index: k, below: null };
     if (y < lineEnd + extra) return { index: k, below: y - lineEnd };
     return { index: Math.min(count - 1, k + 1 + Math.floor((y - lineEnd - extra) / row)), below: null };
@@ -729,12 +954,26 @@ export function wrapBreaks(text, columns, hang = 0, least = 0) {
   const breaks = [];
   if (!(columns >= 1) || displayColumns(text) <= columns) return breaks;
   const indent = wrapIndent(text, columns, hang, least);
-  let room = columns, at = 0, start = 0, used = 0, soft = -1, softUsed = 0;
-  const breakAt = (cut) => { breaks.push(cut); start = cut; soft = -1; room = columns - indent; };
+  let room = columns,
+    at = 0,
+    start = 0,
+    used = 0,
+    soft = -1,
+    softUsed = 0;
+  const breakAt = (cut) => {
+    breaks.push(cut);
+    start = cut;
+    soft = -1;
+    room = columns - indent;
+  };
   for (const glyph of text) {
     const width = glyphWidth(glyph);
     // Spaces after what hung at the last edge stay up there too, rather than indent the new line.
-    if (glyph === " " && at === start && breaks.length) { at += 1; breaks[breaks.length - 1] = start = at; continue; }
+    if (glyph === " " && at === start && breaks.length) {
+      at += 1;
+      breaks[breaks.length - 1] = start = at;
+      continue;
+    }
     // A second pass when what carried past a break point still leaves no room for this glyph.
     while (used + width > room && at > start && !HANGS.has(glyph)) {
       const bySoft = soft > start && softUsed * 2 >= room;
@@ -742,9 +981,18 @@ export function wrapBreaks(text, columns, hang = 0, least = 0) {
       used = bySoft ? used - softUsed : 0;
       breakAt(cut);
     }
-    if (HANGS.has(glyph) && used + width > room && at > start) { at += 1; breakAt(at); used = 0; continue; }
-    used += width; at += glyph.length;
-    if (BREAK_AFTER.has(glyph)) { soft = at; softUsed = used; }
+    if (HANGS.has(glyph) && used + width > room && at > start) {
+      at += 1;
+      breakAt(at);
+      used = 0;
+      continue;
+    }
+    used += width;
+    at += glyph.length;
+    if (BREAK_AFTER.has(glyph)) {
+      soft = at;
+      softUsed = used;
+    }
   }
   // A break at the very end, from a space hung there, leaves nothing to start a line.
   if (breaks[breaks.length - 1] === text.length) breaks.pop();
@@ -759,10 +1007,13 @@ export function wrapBreaks(text, columns, hang = 0, least = 0) {
 const WORD = /[\p{L}\p{N}]/u;
 function withWord(text, cut, start, room) {
   if (WORD.test(text.slice(cut))) return cut;
-  let at = cut, width = wrapWidth(text.slice(cut)), letter = cut;
+  let at = cut,
+    width = wrapWidth(text.slice(cut)),
+    letter = cut;
   for (const glyph of Array.from(text.slice(start, cut)).reverse()) {
     if (letter < cut && BREAK_AFTER.has(glyph)) return at;
-    at -= glyph.length; width += glyphWidth(glyph);
+    at -= glyph.length;
+    width += glyphWidth(glyph);
     if (width > room || at === start) break;
     if (letter === cut && WORD.test(glyph)) letter = at;
   }
@@ -772,15 +1023,19 @@ function withWord(text, cut, start, room) {
 // A row's drawn pieces (segments) cut into its wrapped lines at `breaks`, one array per line.
 export function breakPieces(pieces, breaks) {
   const lines = [[]];
-  let at = 0, next = 0;
+  let at = 0,
+    next = 0;
   for (const piece of pieces) {
-    let text = piece.text, from = at;
+    let text = piece.text,
+      from = at;
     at += text.length;
     while (next < breaks.length && breaks[next] < at) {
       const cut = breaks[next] - from;
       if (cut > 0) lines[lines.length - 1].push({ ...piece, text: text.slice(0, cut) });
       lines.push([]);
-      text = text.slice(cut); from = breaks[next]; next++;
+      text = text.slice(cut);
+      from = breaks[next];
+      next++;
     }
     if (text) lines[lines.length - 1].push({ ...piece, text });
   }
@@ -790,8 +1045,12 @@ export function breakPieces(pieces, breaks) {
   // across them would end the line in a tinted stub.
   for (const line of lines.slice(0, -1)) {
     while (line.length) {
-      const last = line[line.length - 1], kept = last.text.replace(/ +$/, "");
-      if (kept) { line[line.length - 1] = { ...last, text: kept }; break; }
+      const last = line[line.length - 1],
+        kept = last.text.replace(/ +$/, "");
+      if (kept) {
+        line[line.length - 1] = { ...last, text: kept };
+        break;
+      }
       line.pop();
     }
   }
@@ -800,8 +1059,12 @@ export function breakPieces(pieces, breaks) {
 
 // As many of the first letters as `most` holds.
 function firstOf(s, most, wide) {
-  let used = 0, end = 0;
-  for (const c of s) { if ((used += wide(c)) > most) break; end += c.length; }
+  let used = 0,
+    end = 0;
+  for (const c of s) {
+    if ((used += wide(c)) > most) break;
+    end += c.length;
+  }
   return s.slice(0, end);
 }
 
@@ -809,23 +1072,42 @@ function firstOf(s, most, wide) {
 // most `max` lines, the last ending in "…" when more was left out. `wide` says how wide some text
 // is, in `width`'s own unit: characters, unless told otherwise.
 export function wrapText(text, width, max, wide = (s) => s.length) {
-  const room = Math.max(8, width), gap = wide(" "), lines = [];
+  const room = Math.max(8, width),
+    gap = wide(" "),
+    lines = [];
   const start = (s, most) => firstOf(s, most, wide);
   for (const paragraph of String(text).split(/\r?\n/)) {
     // A line's own indent, as in a nested list item or a pasted snippet, stays on its first row.
-    let line = "", used = 0, indent = /^[ \t]*/.exec(paragraph)[0].replaceAll("\t", "  ");
+    let line = "",
+      used = 0,
+      indent = /^[ \t]*/.exec(paragraph)[0].replaceAll("\t", "  ");
     indent = start(indent, room / 2);
     for (let word of paragraph.split(/\s+/).filter(Boolean)) {
       // A word the indent would push past the edge goes in without it.
       if (wide(indent) + wide(word) > room) indent = "";
       if (wide(word) > room) {
-        if (line) { lines.push(line); line = ""; }
+        if (line) {
+          lines.push(line);
+          line = "";
+        }
         // Never measuring what's left of it again, which a long pasted blob would pay for at every line.
-        for (let piece = start(word, room); piece.length < word.length; piece = start(word, room)) { lines.push(piece); word = word.slice(piece.length); }
+        for (let piece = start(word, room); piece.length < word.length; piece = start(word, room)) {
+          lines.push(piece);
+          word = word.slice(piece.length);
+        }
       }
-      if (!line) { line = indent + word; used = wide(line); indent = ""; }
-      else if (used + gap + wide(word) <= room) { line += ` ${word}`; used += gap + wide(word); }
-      else { lines.push(line); line = word; used = wide(word); }
+      if (!line) {
+        line = indent + word;
+        used = wide(line);
+        indent = "";
+      } else if (used + gap + wide(word) <= room) {
+        line += ` ${word}`;
+        used += gap + wide(word);
+      } else {
+        lines.push(line);
+        line = word;
+        used = wide(word);
+      }
     }
     lines.push(line);
   }
@@ -836,7 +1118,8 @@ export function wrapText(text, width, max, wide = (s) => s.length) {
 // The first `max` of lines already wrapped to `width`, with "…" on the last when more follow.
 export function cutLines(lines, width, max, wide = (s) => s.length) {
   if (lines.length <= max) return lines;
-  const kept = lines.slice(0, max), last = firstOf(kept[max - 1], Math.max(8, width) - wide("…"), wide);
+  const kept = lines.slice(0, max),
+    last = firstOf(kept[max - 1], Math.max(8, width) - wide("…"), wide);
   kept[max - 1] = `${last.trimEnd()}…`;
   return kept;
 }
@@ -845,18 +1128,20 @@ export function cutLines(lines, width, max, wide = (s) => s.length) {
 // as does one made on the before side of the side-by-side view.
 export function lineLabel(rows, side = "after") {
   if (side === "before") {
-    const first = oldNumber(rows[0]), last = oldNumber(rows[rows.length - 1]);
+    const first = oldNumber(rows[0]),
+      last = oldNumber(rows[rows.length - 1]);
     return `${first === last ? first : `${first}-${last}`} (old numbering)`;
   }
-  const kept = rows.filter(r => r.kind !== "-");
+  const kept = rows.filter((r) => r.kind !== "-");
   const numbered = kept.length ? kept : rows;
-  const first = numbered[0].number, last = numbered[numbered.length - 1].number;
+  const first = numbered[0].number,
+    last = numbered[numbered.length - 1].number;
   const span = first === last ? `${first}` : `${first}-${last}`;
   return kept.length ? span : `${span} (removed lines, old numbering)`;
 }
 
 // A row's line number in the old file: a removed row's own, a context row's other one.
-export const oldNumber = (row) => row.kind === " " ? row.old : row.number;
+export const oldNumber = (row) => (row.kind === " " ? row.old : row.number);
 
 // The side-by-side layout: one cell per screen row, { left, right } as row
 // indices (null for the blank side), { hunk } for a hunk header, or { note }
@@ -864,26 +1149,43 @@ export const oldNumber = (row) => row.kind === " " ? row.old : row.number;
 // lines after it pair in order, like the changed-word marks; "\ No newline"
 // lines fold into the cell above. `at[row]` is each row's cell.
 export function splitRows(rows) {
-  const cells = [], at = new Array(rows.length);
+  const cells = [],
+    at = new Array(rows.length);
   const add = (cell) => cells.push(cell) - 1;
   let i = 0;
   while (i < rows.length) {
     const row = rows[i];
-    if (row.kind === "@") { at[i] = add({ hunk: i }); i++; continue; }
-    if (row.kind === " ") { at[i] = add({ left: i, right: i }); i++; continue; }
+    if (row.kind === "@") {
+      at[i] = add({ hunk: i });
+      i++;
+      continue;
+    }
+    if (row.kind === " ") {
+      at[i] = add({ left: i, right: i });
+      i++;
+      continue;
+    }
     if (row.kind !== "-" && row.kind !== "+") {
       at[i] = noNewline(row) && cells.length ? cells.length - 1 : add({ note: i });
-      i++; continue;
+      i++;
+      continue;
     }
-    const removed = [], added = [], folded = [];
-    for (const [kind, run] of [["-", removed], ["+", added]]) {
+    const removed = [],
+      added = [],
+      folded = [];
+    for (const [kind, run] of [
+      ["-", removed],
+      ["+", added],
+    ]) {
       while (i < rows.length && (rows[i].kind === kind || (run.length && noNewline(rows[i])))) {
         (rows[i].kind === kind ? run : folded).push(i);
         i++;
       }
     }
     for (let k = 0; k < Math.max(removed.length, added.length); k++) {
-      const left = removed[k] ?? null, right = added[k] ?? null, cell = add({ left, right });
+      const left = removed[k] ?? null,
+        right = added[k] ?? null,
+        cell = add({ left, right });
       if (left !== null) at[left] = cell;
       if (right !== null) at[right] = cell;
     }
@@ -896,7 +1198,8 @@ export function splitRows(rows) {
 // The rows a side-by-side selection covers: cells a through b on one side,
 // skipping blank cells and hunk headers.
 export function splitSelection(rows, cells, a, b, side) {
-  const key = side === "before" ? "left" : "right", picked = [];
+  const key = side === "before" ? "left" : "right",
+    picked = [];
   for (let k = Math.min(a, b); k <= Math.max(a, b); k++) {
     const index = cells[k]?.[key];
     if (index !== undefined && index !== null && rows[index].number !== undefined) picked.push(rows[index]);
@@ -905,7 +1208,7 @@ export function splitSelection(rows, cells, a, b, side) {
 }
 
 // The side of a side-by-side row under the pointer, from its x across the frame.
-export const splitSide = (x, width) => x < width / 2 ? "before" : "after";
+export const splitSide = (x, width) => (x < width / 2 ? "before" : "after");
 
 // A terminal row's height at a font size and line-height setting. Measured from
 // a Herdr screenshot: OpenMono at 14px with terminal_line_height 1 draws a row
@@ -927,10 +1230,10 @@ export function lineNumberDigits(rows) {
 // file has no lines at all, so the "-0,0" of the header the panel writes for it says it's
 // new. Anything else with no numbers, like "Binary file changed", keeps both.
 export function numberColumns(rows) {
-  const old = rows.some(row => row.kind === "-" || row.kind === " ");
-  const next = rows.some(row => row.kind === "+" || row.kind === " ");
+  const old = rows.some((row) => row.kind === "-" || row.kind === " ");
+  const next = rows.some((row) => row.kind === "+" || row.kind === " ");
   if (!old && !next) {
-    const hunk = rows.find(row => row.kind === "@")?.text ?? "";
+    const hunk = rows.find((row) => row.kind === "@")?.text ?? "";
     return /^@@ -0,0 /.test(hunk) ? ["new"] : ["old", "new"];
   }
   return [...(old ? ["old"] : []), ...(next ? ["new"] : [])];
@@ -939,7 +1242,7 @@ export function numberColumns(rows) {
 export const gutterWidth = (digits, size) => Math.ceil(digits * charWidth(size)) + 2;
 
 // The selected rows as diff text, for the clipboard and for a comment's quote.
-export const quoteRows = (rows) => rows.map(r => `${r.kind === " " ? " " : r.kind} ${r.raw ?? r.text}`);
+export const quoteRows = (rows) => rows.map((r) => `${r.kind === " " ? " " : r.kind} ${r.raw ?? r.text}`);
 
 // The view options: what the diff compares against, whether whitespace-only
 // changes are hidden, and whether a diff shows the whole file around its changes.
@@ -951,7 +1254,9 @@ export const OPTIONS_VERSION = 2;
 
 export function readOptions(text) {
   let saved = null;
-  try { saved = JSON.parse(text ?? "null"); } catch {}
+  try {
+    saved = JSON.parse(text ?? "null");
+  } catch {}
   if (typeof saved !== "object" || saved === null) saved = {};
   return {
     compare: COMPARE.includes(saved.compare) ? saved.compare : "branch",
@@ -987,7 +1292,9 @@ export function diffFlags(options, { file = false } = {}) {
 export function changeStarts(rows) {
   const changed = (row) => row?.kind === "+" || row?.kind === "-";
   const starts = [];
-  rows.forEach((row, i) => { if (changed(row) && !changed(noNewline(rows[i - 1]) ? rows[i - 2] : rows[i - 1])) starts.push(i); });
+  rows.forEach((row, i) => {
+    if (changed(row) && !changed(noNewline(rows[i - 1]) ? rows[i - 2] : rows[i - 1])) starts.push(i);
+  });
   return starts;
 }
 
@@ -995,7 +1302,7 @@ export function changeStarts(rows) {
 // the file like an editor's next-change key; -1 when the file has none.
 export function stepChange(starts, anchor, by) {
   if (!starts.length) return -1;
-  if (by > 0) return starts.find(start => start > anchor) ?? starts[0];
+  if (by > 0) return starts.find((start) => start > anchor) ?? starts[0];
   for (let k = starts.length - 1; k >= 0; k--) if (starts[k] < anchor) return starts[k];
   return starts[starts.length - 1];
 }

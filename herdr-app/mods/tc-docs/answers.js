@@ -14,11 +14,41 @@ import { plain, resolvePath } from "./shared/markdown.js";
 import { sessionFinder } from "./shared/doc-session.js";
 import { isAgent, sessionName } from "./shared/sessions.js";
 import { read } from "./shared/one-read.js";
-import { ANSWERS, BOARD_ANSWERS, answersTo, isAnothers, askedAt, correctsAt, goingSince, isChanged, keepAnswers, landed, say, sendUnderWay, merged, sentAs, takeEarly, unchanged, SEND_LIMIT } from "./shared/doc-answers.js";
+import {
+  ANSWERS,
+  BOARD_ANSWERS,
+  answersTo,
+  isAnothers,
+  askedAt,
+  correctsAt,
+  goingSince,
+  isChanged,
+  keepAnswers,
+  landed,
+  say,
+  sendUnderWay,
+  merged,
+  sentAs,
+  takeEarly,
+  unchanged,
+  SEND_LIMIT,
+} from "./shared/doc-answers.js";
 import { inDoc, sameQuestion } from "./shared/answer-text.js";
 import { DOC_QUESTIONS, PLANS } from "./shared/docs-page.js";
 import { logDecision } from "./shared/decided.js";
-import { askedAgain, cameBack, hasBegun, hasStopped, isOnIt, isOut, isReworded, isUnsent, knownBy, lastSaidOf, went as sentNow } from "./shared/sent-back.js";
+import {
+  askedAgain,
+  cameBack,
+  hasBegun,
+  hasStopped,
+  isOnIt,
+  isOut,
+  isReworded,
+  isUnsent,
+  knownBy,
+  lastSaidOf,
+  went as sentNow,
+} from "./shared/sent-back.js";
 import { LATE_MS, deliver, heldTip, isLate, lostSays, waitsIn } from "./shared/deliver.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { called } from "./shared/hq.js";
@@ -39,21 +69,30 @@ import { hushed } from "./shared/quiet.js";
 
 // A picked choice's fill, then a stronger one once it's sent: it's the answer now, so it reads from across the desk.
 const pickedFill = (t, sent) => (sent ? lookOf(t).on : lookOf(t).over);
-const CHECK = "mods/tc-docs/check.svg", CLOCK = "mods/tc-side/clock.svg";
-export const SEND_OVER = 92, COPY_OVER = 132; // As wide as "Sending…" and "Copy comments" need, whatever it says.
+const CHECK = "mods/tc-docs/check.svg",
+  CLOCK = "mods/tc-side/clock.svg";
+export const SEND_OVER = 92,
+  COPY_OVER = 132; // As wide as "Sending…" and "Copy comments" need, whatever it says.
 const LETTER_GAP = 10; // Between a choice's letter and its words.
 // In the bar: what's beside its words, the most "Send to" and a name take, how much wider that is in its weight, and how
 // wide a line over the buttons can be when they are narrower. NEXT_LEAST is what Next keeps beside a long name.
-const SEND_MOST = 220, BOLDER = 1.04, ASIDE = 360, NEXT_LEAST = 110;
-const NOTE_ROWS = 8, NOTE_IDLE = 500; // How long typing rests before a note is kept, in ms.
+const SEND_MOST = 220,
+  BOLDER = 1.04,
+  ASIDE = 360,
+  NEXT_LEAST = 110;
+const NOTE_ROWS = 8,
+  NOTE_IDLE = 500; // How long typing rests before a note is kept, in ms.
 const nameOf = (terminal) => sessionName(terminal, terminal.cwd ?? "") || terminal.address;
 
 // The session asking, as its terminal says it: what a wait command names is remembered, so the
 // bar can still say who it was once it has closed. One already closed is remembered too, or its
 // answers would go to another session that calls the doc its plan.
 export function askedBy(doc, address) {
-  const terminal = terminals().find((t) => t.address === address), known = answersTo(doc).from;
-  keepAnswers(doc, { from: { address, name: terminal ? nameOf(terminal) : known?.address === address ? known.name : null } });
+  const terminal = terminals().find((t) => t.address === address),
+    known = answersTo(doc).from;
+  keepAnswers(doc, {
+    from: { address, name: terminal ? nameOf(terminal) : known?.address === address ? known.name : null },
+  });
 }
 
 // Who the answers go to: the session that asked, or, when none said so, the one the doc's header
@@ -61,7 +100,10 @@ export function askedBy(doc, address) {
 // one found only by its name.
 export function asker(doc, sessions = null, all = terminals()) {
   const { from } = answersTo(doc);
-  if (!from) { const own = (sessions ?? sessionFinder()).of(doc, taskName(doc)); return own?.address ? own : { address: null, name: null }; }
+  if (!from) {
+    const own = (sessions ?? sessionFinder()).of(doc, taskName(doc));
+    return own?.address ? own : { address: null, name: null };
+  }
   const found = all.find((t) => t.address === from.address && isAgent(t));
   return found ? { address: found.address, name: nameOf(found) } : { address: null, name: from.name };
 }
@@ -69,7 +111,8 @@ export function asker(doc, sessions = null, all = terminals()) {
 // Who gets what you send from a doc: whoever its answers go to, which is the one its page names, or HQ when that one has closed
 // or was never known, since HQ can pass them on. `instead` says it's HQ for that reason. With no HQ here they're copied.
 export function sendsTo(doc, sessions = null, all = terminals()) {
-  const to = asker(doc, sessions, all), hq = to.address ? null : all.find((t) => isAgent(t) && !t.address.includes("/") && t.labels?.["tc.agent"] === "hq");
+  const to = asker(doc, sessions, all),
+    hq = to.address ? null : all.find((t) => isAgent(t) && !t.address.includes("/") && t.labels?.["tc.agent"] === "hq");
   return hq ? { address: hq.address, name: nameOf(hq), instead: true } : to;
 }
 
@@ -78,19 +121,36 @@ export function sendsTo(doc, sessions = null, all = terminals()) {
 // `goes` says what of it is on its way, for a tab you go on from yourself: that comes back without its tab.
 export function holdsWords(doc, goes = null) {
   if (!goes && sendUnderWay(doc)) return true;
-  const { list, drafts } = commentsOn(doc), asks = needsYou(doc, state());
-  return drafts.length > 0 || list.some((comment) => !comment.sent && !goes?.(wayOf(comment))) || Object.entries(answersTo(doc).said).some(([key, answer]) => isUnsent(answer) && !goes?.(key) && (asks || answer.note?.trim()));
+  const { list, drafts } = commentsOn(doc),
+    asks = needsYou(doc, state());
+  return (
+    drafts.length > 0 ||
+    list.some((comment) => !comment.sent && !goes?.(wayOf(comment))) ||
+    Object.entries(answersTo(doc).said).some(
+      ([key, answer]) => isUnsent(answer) && !goes?.(key) && (asks || answer.note?.trim()),
+    )
+  );
 }
 
 // The sidebar's row marks a doc done after reading it again, in case this page is closed first or can't.
-function tellRow(key, what = "answered") { try { run(`tc-docs.${what}=${key}`); } catch (e) { console.log(`tc-docs: no row to hear that answers went: ${e?.message ?? e}`); } }
+function tellRow(key, what = "answered") {
+  try {
+    run(`tc-docs.${what}=${key}`);
+  } catch (e) {
+    console.log(`tc-docs: no row to hear that answers went: ${e?.message ?? e}`);
+  }
+}
 
 // Takes the answers HQ got before this doc was read, so they can't be sent again from here. A number can have another
 // question by now, or one HQ words in its own way, which can't be told apart, so only one that asks the same takes it.
 export function adopt(doc) {
   const { early } = answersTo(doc);
   if (!early) return;
-  const questions = questionsIn(doc).filter((q) => sameQuestion(early[q.id]?.answer.asked?.title, plain(q.title))), taken = takeEarly(doc, questions.map((q) => q.id));
+  const questions = questionsIn(doc).filter((q) => sameQuestion(early[q.id]?.answer.asked?.title, plain(q.title))),
+    taken = takeEarly(
+      doc,
+      questions.map((q) => q.id),
+    );
   for (const [id, { answer, options }] of taken) {
     const q = questions.find((q) => q.id === id);
     say(doc, q, merged(answersTo(doc).said[q.key], inDoc(answer, options, choices(q))));
@@ -106,7 +166,11 @@ export function settle(doc) {
   if (questionsIn(doc).length && !left.any) finish(doc, left);
 }
 function finish(doc, { named, went }) {
-  keepAnswers(doc, { held: null, settled: { text: doc.verdict?.text, keys: questionsIn(doc).map((q) => q.key) }, ...(named && { named: { ...named, went } }) });
+  keepAnswers(doc, {
+    held: null,
+    settled: { text: doc.verdict?.text, keys: questionsIn(doc).map((q) => q.key) },
+    ...(named && { named: { ...named, went } }),
+  });
   // Its session can have taken the verdict out as it got the answers, which asks for nothing.
   if (doc.verdict) setDone(doc, true);
 }
@@ -119,41 +183,96 @@ function finish(doc, { named, went }) {
 // whether one was still missing a moment ago. One an earlier copy of the doc had, answered since this verdict,
 // needs no other answer.
 function leftIn(doc) {
-  const kept = answersTo(doc), questions = questionsIn(doc), own = questions.filter((q) => !kept.said[q.key]?.sent), missed = missedSome(doc), numbers = doc.verdict?.kind === "needs" ? asksFor(doc) : null;
+  const kept = answersTo(doc),
+    questions = questionsIn(doc),
+    own = questions.filter((q) => !kept.said[q.key]?.sent),
+    missed = missedSome(doc),
+    numbers = doc.verdict?.kind === "needs" ? asksFor(doc) : null;
   if (!numbers) return { own, board: [], missed, named: null, went: "", any: own.length > 0 || missed };
-  const text = doc.verdict.text, known = kept.named?.text === text ? kept.named : { text, at: doc.at, got: {}, went: null }, here = new Set(questions.map((q) => String(q.id))), ids = numbers.filter((id) => !here.has(id));
-  const stands = (one) => one.sent && !one.back && one.sent >= known.at && one.sent, find = (said, id) => Object.values(said ?? {}).filter((one) => one.asked?.id && String(one.asked.id) === id);
+  const text = doc.verdict.text,
+    known = kept.named?.text === text ? kept.named : { text, at: doc.at, got: {}, went: null },
+    here = new Set(questions.map((q) => String(q.id))),
+    ids = numbers.filter((id) => !here.has(id));
+  const stands = (one) => one.sent && !one.back && one.sent >= known.at && one.sent,
+    find = (said, id) => Object.values(said ?? {}).filter((one) => one.asked?.id && String(one.asked.id) === id);
   const { said: there, links, open = [] } = (ids.length && read(BOARD_ANSWERS)) || {};
-  const linked = (id) => Object.values(links ?? {}).filter((link) => link.doc && link.id === id).map((link) => answersTo({ key: link.doc }).said[link.key]).find(Boolean);
-  const sentAt = (id) => { const one = find(there, id)[0] ?? linked(id); return one ? stands(one) : known.got?.[id] ?? find(kept.said, id).map(stands).find(Boolean); };
-  const got = Object.fromEntries(ids.map((id) => [id, sentAt(id)]).filter(([, sent]) => sent)), board = ids.filter((id) => !got[id] && (!questions.length || open.includes(id)));
-  return { own, board, missed, named: { ...known, got, waits: board }, waited: Boolean(known.waits?.length), went: ids.map((id) => got[id]).filter(Boolean).join(), any: own.length > 0 || board.length > 0 || missed };
+  const linked = (id) =>
+    Object.values(links ?? {})
+      .filter((link) => link.doc && link.id === id)
+      .map((link) => answersTo({ key: link.doc }).said[link.key])
+      .find(Boolean);
+  const sentAt = (id) => {
+    const one = find(there, id)[0] ?? linked(id);
+    return one ? stands(one) : (known.got?.[id] ?? find(kept.said, id).map(stands).find(Boolean));
+  };
+  const got = Object.fromEntries(ids.map((id) => [id, sentAt(id)]).filter(([, sent]) => sent)),
+    board = ids.filter((id) => !got[id] && (!questions.length || open.includes(id)));
+  return {
+    own,
+    board,
+    missed,
+    named: { ...known, got, waits: board },
+    waited: Boolean(known.waits?.length),
+    went: ids
+      .map((id) => got[id])
+      .filter(Boolean)
+      .join(),
+    any: own.length > 0 || board.length > 0 || missed,
+  };
 }
 
 // Whether all a doc still asks is on its way, so the sidebar can leave it out.
 export function isAllOnWay(doc) {
-  const { said } = answersTo(doc), asks = questionsIn(doc).filter(({ key }) => !said[key]?.sent || said[key].returned);
+  const { said } = answersTo(doc),
+    asks = questionsIn(doc).filter(({ key }) => !said[key]?.sent || said[key].returned);
   if (!asks.length || !asks.every(({ key }) => goingSince(doc, key))) return false;
   const { board, missed } = leftIn(doc);
   return !board.length && !missed;
 }
 // A doc as it is where it was moved to.
-const whereNow = (doc) => { const key = keyNow(doc.key); return key === doc.key ? doc : { ...doc, key, path: key.replace(/^~(?=\/)/, slash(home())) }; };
+const whereNow = (doc) => {
+  const key = keyNow(doc.key);
+  return key === doc.key ? doc : { ...doc, key, path: key.replace(/^~(?=\/)/, slash(home())) };
+};
 
 // What a page was sending, or had waiting its turn, when it closed or reloaded. Nothing can tell whether it arrived, so it comes
 // back with `lost` saying so. Gives those words, or null when nothing of the doc's was cut short.
 const isOver = (at) => Date.now() - (at ?? 0) >= SEND_LIMIT;
-const cutShort = ({ sending, sendId, goes, goesTo, next }) => (isOver(sending) ? { left: goesTo && sendId?.startsWith("page-") ? goes : null, behind: next && isOver(next.at) ? next.goes : null } : {});
+const cutShort = ({ sending, sendId, goes, goesTo, next }) =>
+  isOver(sending)
+    ? { left: goesTo && sendId?.startsWith("page-") ? goes : null, behind: next && isOver(next.at) ? next.goes : null }
+    : {};
 function lose(key, doc) {
-  const kept = answersTo({ key }), { left, behind } = cutShort(kept), all = { ...left, ...behind };
+  const kept = answersTo({ key }),
+    { left, behind } = cutShort(kept),
+    all = { ...left, ...behind };
   if (!left && !behind) return null;
-  const isOpen = (one) => (kept.said[one] ? !kept.said[one].sent : commentsOn({ key }).list.some((c) => !c.sent && wayOf(c) === one)), to = kept.goesTo ?? (doc && sendsTo(doc)), who = called(to?.name, to?.address);
-  const back = Object.fromEntries(Object.keys(all).filter(isOpen).map((one) => [one, { to: who, maybe: Boolean(left?.[one]) }])), was = Object.fromEntries(Object.entries(kept.lost ?? {}).filter(([one]) => isOpen(one)));
-  keepAnswers({ key }, { ...(left && { sending: null, sendId: null, goes: null, goesTo: null }), ...(behind && { next: null }), lost: { ...back, ...was } });
+  const isOpen = (one) =>
+      kept.said[one] ? !kept.said[one].sent : commentsOn({ key }).list.some((c) => !c.sent && wayOf(c) === one),
+    to = kept.goesTo ?? (doc && sendsTo(doc)),
+    who = called(to?.name, to?.address);
+  const back = Object.fromEntries(
+      Object.keys(all)
+        .filter(isOpen)
+        .map((one) => [one, { to: who, maybe: Boolean(left?.[one]) }]),
+    ),
+    was = Object.fromEntries(Object.entries(kept.lost ?? {}).filter(([one]) => isOpen(one)));
+  keepAnswers(
+    { key },
+    {
+      ...(left && { sending: null, sendId: null, goes: null, goesTo: null }),
+      ...(behind && { next: null }),
+      lost: { ...back, ...was },
+    },
+  );
   return saysOfLost(Object.values(back));
 }
 // The ones that may have arrived come first, since sending those again would send them twice.
-function saysOfLost(ones) { const maybe = ones.filter((one) => one.maybe), some = maybe.length ? maybe : ones; return some.length ? lostSays(some) : null; }
+function saysOfLost(ones) {
+  const maybe = ones.filter((one) => one.maybe),
+    some = maybe.length ? maybe : ones;
+  return some.length ? lostSays(some) : null;
+}
 // Finds those, as { doc, says }. A doc has to be quiet twice, since a computer that wakes can run this before the page that's
 // still sending says so.
 const quiet = new Set();
@@ -161,9 +280,16 @@ export function bringBack(docs) {
   const back = [];
   for (const [key, kept] of Object.entries(read(ANSWERS) ?? {})) {
     const { left, behind } = cutShort(kept);
-    if (!left && !behind) { quiet.delete(key); continue; }
-    if (!quiet.delete(key)) { quiet.add(key); continue; }
-    const doc = docs.find((one) => one.key === key), says = lose(key, doc);
+    if (!left && !behind) {
+      quiet.delete(key);
+      continue;
+    }
+    if (!quiet.delete(key)) {
+      quiet.add(key);
+      continue;
+    }
+    const doc = docs.find((one) => one.key === key),
+      says = lose(key, doc);
     if (doc && says) back.push({ doc, says });
   }
   return back;
@@ -172,26 +298,34 @@ export function bringBack(docs) {
 // The question numbers a verdict asks for, as "answer question 164 in the HQ chat", "three left, questions 177, 178
 // and 179" or "four ideas (118 to 121)", or null when that isn't clearly all it asks: another number in it, a "then",
 // or a part that could be a second request, like "and say if it ships". Asking on is the safe way to be wrong.
-const GAP = "(?:,\\s*(?:and\\s+)?|\\s*(?:and|&|to|-|–)\\s*)", LIST = `\\d{1,4}(?:${GAP}\\d{1,4})*`;
+const GAP = "(?:,\\s*(?:and\\s+)?|\\s*(?:and|&|to|-|–)\\s*)",
+  LIST = `\\d{1,4}(?:${GAP}\\d{1,4})*`;
 const NAMES = new RegExp(`\\bquestions?\\s+(${LIST})\\b|\\((?:questions?\\s+)?(${LIST})\\)`, "gi");
-const STARTS = /^(?:#|questions?\b|(?:answer|pick|choose|decide)\b|\w+ picks?\b)/i, GOES_ON = /^(?:#|$|(?:questions?|how|which|what|whether|when|where|why|who|if|in the)\b)/i;
+const STARTS = /^(?:#|questions?\b|(?:answer|pick|choose|decide)\b|\w+ picks?\b)/i,
+  GOES_ON = /^(?:#|$|(?:questions?|how|which|what|whether|when|where|why|who|if|in the)\b)/i;
 // What joins another request, so what follows needs a number of its own. After a bare comma it can say more of the last.
-const JOINED = /\s*[()\u2014]\s*(?:and\s+)?|[;:.!?]\s+(?:and\s+)?|,\s+and\s+|\s+(?:and|&|plus|with|-|\u2013)\s+/, ORDERED = /\d|\b(?:then|before|after|once|also|as well)\b/i;
+const JOINED = /\s*[()\u2014]\s*(?:and\s+)?|[;:.!?]\s+(?:and\s+)?|,\s+and\s+|\s+(?:and|&|plus|with|-|\u2013)\s+/,
+  ORDERED = /\d|\b(?:then|before|after|once|also|as well)\b/i;
 const MOST_ASKED = 50; // A range past this is a year or a size.
 export function numbersIn(text) {
   let backwards = false; // As "118-20" writes 118 to 120.
-  const numbers = [], rest = text.replace(NAMES, (_all, bare, inside) => {
-    const parts = (bare ?? inside).match(/\d+|to|-|–/gi);
-    parts.forEach((part, i) => {
-      if (!/\d/.test(part)) return;
-      const from = /\d/.test(parts[i - 1] ?? "0") ? Number(part) : Number(parts[i - 2]) + 1;
-      if (from > Number(part)) backwards = true;
-      for (let id = from; id <= Number(part) && numbers.length <= MOST_ASKED; id++) numbers.push(String(id));
+  const numbers = [],
+    rest = text.replace(NAMES, (_all, bare, inside) => {
+      const parts = (bare ?? inside).match(/\d+|to|-|–/gi);
+      parts.forEach((part, i) => {
+        if (!/\d/.test(part)) return;
+        const from = /\d/.test(parts[i - 1] ?? "0") ? Number(part) : Number(parts[i - 2]) + 1;
+        if (from > Number(part)) backwards = true;
+        for (let id = from; id <= Number(part) && numbers.length <= MOST_ASKED; id++) numbers.push(String(id));
+      });
+      return "#";
     });
-    return "#";
-  });
-  const requests = rest.split(JOINED).filter((part) => part.trim()), parts = requests.flatMap((one) => one.split(/,\s+/)).map((part) => part.trim());
-  const clear = STARTS.test(parts[0]) && requests.every((one, i) => i === 0 || one.includes("#")) && parts.slice(1).every((part) => GOES_ON.test(part));
+  const requests = rest.split(JOINED).filter((part) => part.trim()),
+    parts = requests.flatMap((one) => one.split(/,\s+/)).map((part) => part.trim());
+  const clear =
+    STARTS.test(parts[0]) &&
+    requests.every((one, i) => i === 0 || one.includes("#")) &&
+    parts.slice(1).every((part) => GOES_ON.test(part));
   return !numbers.length || numbers.length > MOST_ASKED || backwards || ORDERED.test(rest) || !clear ? null : numbers;
 }
 
@@ -203,11 +337,23 @@ export function numbersIn(text) {
 export function settleNamed(docs) {
   for (const doc of docs) {
     if (doc.verdict?.kind !== "needs" || sendUnderWay(doc)) continue;
-    const left = leftIn(doc), { named, went } = left, asking = needsYou(doc, state());
+    const left = leftIn(doc),
+      { named, went } = left,
+      asking = needsYou(doc, state());
     if (!named || left.missed) continue;
     // One its own answers settled can have been done before HQ put the number up.
-    if (!asking && left.board.length && (named.went || answersTo(doc).settled?.text === named.text)) { named.went = null; keepAnswers(doc, { held: null, settled: null }); askAgain(doc); }
-    if (!left.any && went && went !== named.went) { if (asking) { finish(doc, left); continue; } named.went = went; }
+    if (!asking && left.board.length && (named.went || answersTo(doc).settled?.text === named.text)) {
+      named.went = null;
+      keepAnswers(doc, { held: null, settled: null });
+      askAgain(doc);
+    }
+    if (!left.any && went && went !== named.went) {
+      if (asking) {
+        finish(doc, left);
+        continue;
+      }
+      named.went = went;
+    }
     if (JSON.stringify(named) !== JSON.stringify(answersTo(doc).named)) keepAnswers(doc, { named });
   }
 }
@@ -222,32 +368,71 @@ function asksFor(doc) {
 // A choice's reason goes as its first sentence, `why`, which is what a sidebar row has room for, and
 // whole as `more` when there is more of it, for the card that resting on a question opens. Every mod
 // reads the shared state, so even that has an end.
-const JUST_SENT = 5 * 60000, WHY_MAX = 300, MORE_MAX = 1200;
+const JUST_SENT = 5 * 60000,
+  WHY_MAX = 300,
+  MORE_MAX = 1200;
 const reason = (words) => {
   const why = (/^.*?[.!?](?=\s|$)/.exec(words)?.[0] ?? words).slice(0, WHY_MAX);
-  return why === words ? { why } : { why, more: words.length > MORE_MAX ? `${words.slice(0, MORE_MAX).trimEnd()}…` : words };
+  return why === words
+    ? { why }
+    : { why, more: words.length > MORE_MAX ? `${words.slice(0, MORE_MAX).trimEnd()}…` : words };
 };
 const flat = (part) => plain(part.text).replace(/\s+/g, " ").trim();
-const choices = (q) => q.options.map((o) => ({ letter: o.letter, label: flat(o.label).replace(/\.$/, ""), ...reason(flat(o.body) || plain(o.shows ?? "").trim()), recommended: o.recommended }));
+const choices = (q) =>
+  q.options.map((o) => ({
+    letter: o.letter,
+    label: flat(o.label).replace(/\.$/, ""),
+    ...reason(flat(o.body) || plain(o.shows ?? "").trim()),
+    recommended: o.recommended,
+  }));
 export function publishQuestions(docs) {
   const now = Date.now();
-  const asking = docs.map((doc) => {
-    adopt(doc);
-    const questions = questionsIn(doc), needs = needsYou(doc, state());
-    if (!questions.length || (!needs && !questions.some((q) => { const answer = answersTo(doc).said[q.key]; return now - answer?.sent < JUST_SENT || isChanged(answer); }))) return null;
-    return { key: doc.key, path: doc.path, title: doc.title, at: doc.at, asked: askedAt(doc), needs, whole: !missedSome(doc), to: asker(doc),
-      questions: questions.map((q) => {
-        const index = pictureOf(doc, q), { src } = doc.blocks[index] ?? {};
-        return { key: q.key, id: q.id, title: plain(q.title), options: choices(q), ...(q.alone && { alone: true }), ...(src && { picture: { file: resolvePath(src, doc.path), index, at: doc.at } }) }; // `at` says when to look at the file again.
-      }) };
-  }).filter(Boolean);
+  const asking = docs
+    .map((doc) => {
+      adopt(doc);
+      const questions = questionsIn(doc),
+        needs = needsYou(doc, state());
+      if (
+        !questions.length ||
+        (!needs &&
+          !questions.some((q) => {
+            const answer = answersTo(doc).said[q.key];
+            return now - answer?.sent < JUST_SENT || isChanged(answer);
+          }))
+      )
+        return null;
+      return {
+        key: doc.key,
+        path: doc.path,
+        title: doc.title,
+        at: doc.at,
+        asked: askedAt(doc),
+        needs,
+        whole: !missedSome(doc),
+        to: asker(doc),
+        questions: questions.map((q) => {
+          const index = pictureOf(doc, q),
+            { src } = doc.blocks[index] ?? {};
+          return {
+            key: q.key,
+            id: q.id,
+            title: plain(q.title),
+            options: choices(q),
+            ...(q.alone && { alone: true }),
+            ...(src && { picture: { file: resolvePath(src, doc.path), index, at: doc.at } }),
+          }; // `at` says when to look at the file again.
+        }),
+      };
+    })
+    .filter(Boolean);
   if (JSON.stringify(asking) !== JSON.stringify(shared(DOC_QUESTIONS) ?? [])) setShared(DOC_QUESTIONS, asking);
 }
 
 // Whose plan each doc is, the newest where a session has two.
 const isPlan = ({ path }) => /\/(?:docs\/[^/]+\/plan|\.claude\/plans\/[^/]+)\.md$/i.test(path);
 export function publishPlans(docs) {
-  const found = new Map(), sessions = sessionFinder();
+  const found = new Map(),
+    sessions = sessionFinder();
   for (const doc of docs.filter(isPlan).sort((a, b) => b.at - a.at)) {
     const { address } = sessions.of(doc, taskName(doc)) ?? {};
     if (address && !found.has(address)) found.set(address, { address, path: doc.path, title: doc.title });
@@ -267,40 +452,88 @@ const asSidebar = (q) => ({ id: q.id, title: plain(q.title), options: choices(q)
 export function follow(docs, now = Date.now()) {
   const all = shared(ANSWERS) ?? {};
   // One doc that can't be followed never keeps the rest from asking.
-  for (const doc of docs) if (all[doc.key]?.said && !sendUnderWay(doc)) try { followOne(doc, now); } catch (e) { console.log(`tc-docs: couldn't follow ${doc.key}: ${e?.message ?? e}`); }
+  for (const doc of docs)
+    if (all[doc.key]?.said && !sendUnderWay(doc))
+      try {
+        followOne(doc, now);
+      } catch (e) {
+        console.log(`tc-docs: couldn't follow ${doc.key}: ${e?.message ?? e}`);
+      }
 }
 function followOne(doc, now) {
   reword(doc);
-  const questions = questionsIn(doc), asks = doc.verdict?.kind === "needs", text = doc.verdict?.text;
+  const questions = questionsIn(doc),
+    asks = doc.verdict?.kind === "needs",
+    text = doc.verdict?.text;
   noteOut(doc, questions);
   if (!asks || !questions.length) return;
-  const { said, held, ready, settled } = answersTo(doc), keys = questions.map((q) => q.key), left = leftIn(doc), { own: open, board, missed } = left;
-  const asking = needsYou(doc, state()), again = (change = {}) => { keepAnswers(doc, { held: null, settled: null, ...change }); askAgain(doc); };
+  const { said, held, ready, settled } = answersTo(doc),
+    keys = questions.map((q) => q.key),
+    left = leftIn(doc),
+    { own: open, board, missed } = left;
+  const asking = needsYou(doc, state()),
+    again = (change = {}) => {
+      keepAnswers(doc, { held: null, settled: null, ...change });
+      askAgain(doc);
+    };
   // Marked done by hand, a doc has nothing settled, and stays done.
-  const back = questions.filter((q) => (asking || settled) && isOut(said[q.key]) && !said[q.key].copied && hasStopped(said[q.key], now));
+  const back = questions.filter(
+    (q) => (asking || settled) && isOut(said[q.key]) && !said[q.key].copied && hasStopped(said[q.key], now),
+  );
   if (back.length) {
     for (const q of back) say(doc, q, cameBack(said[q.key]));
     again();
   } else if (asking) {
-    if (open.length || board.length || missed) { if (settled) keepAnswers(doc, { settled: null }); return; }
+    if (open.length || board.length || missed) {
+      if (settled) keepAnswers(doc, { settled: null });
+      return;
+    }
     if (left.waited) return finish(doc, left); // The last of it was answered on HQ's board, or taken off it, so this isn't a new request.
-    if (ready !== text && settled?.text !== text && isOnIt(lastOf(questions, said).asked)) { keepAnswers(doc, { held: text, settled: { text, keys } }); setDone(doc, true); }
+    if (ready !== text && settled?.text !== text && isOnIt(lastOf(questions, said).asked)) {
+      keepAnswers(doc, { held: text, settled: { text, keys } });
+      setDone(doc, true);
+    }
   } else if (settled && (missed || open.some((q) => !settled.keys.includes(q.key)))) again();
   // It has edited the doc since the answers went, so it has heard them.
-  else if (held === text && !open.length) { const last = lastOf(questions, said); if (hasStopped({ ...last, asked: { ...last.asked, begun: true } }, now)) again({ ready: text }); }
+  else if (held === text && !open.length) {
+    const last = lastOf(questions, said);
+    if (hasStopped({ ...last, asked: { ...last.asked, begun: true } }, now)) again({ ready: text });
+  }
 }
 const lastOf = (questions, said) => questions.map((q) => said[q.key]).reduce((a, b) => (b.sent > a.sent ? b : a));
 // Marks the questions sent back that the doc asks another way now, or doesn't ask while it's settled, as
 // `off`, and those passed on whose session has begun. They stay sent back, since the session can undo either.
 function noteOut(doc, questions) {
-  const { said } = answersTo(doc), here = new Set(questions.map((q) => q.key)), numbers = new Set(questions.map((q) => q.id)), settled = doc.verdict?.kind === "good";
-  const next = Object.entries(said).filter(([, answer]) => isOut(answer)).map(([key, answer]) => ({ key, answer, off: settled || (!here.has(key) && numbers.has(answer.asked?.id)), begun: hasBegun(answer) }))
+  const { said } = answersTo(doc),
+    here = new Set(questions.map((q) => q.key)),
+    numbers = new Set(questions.map((q) => q.id)),
+    settled = doc.verdict?.kind === "good";
+  const next = Object.entries(said)
+    .filter(([, answer]) => isOut(answer))
+    .map(([key, answer]) => ({
+      key,
+      answer,
+      off: settled || (!here.has(key) && numbers.has(answer.asked?.id)),
+      begun: hasBegun(answer),
+    }))
     .filter(({ answer, off, begun }) => off !== Boolean(answer.off) || begun !== Boolean(answer.asked?.begun));
-  if (next.length) keepAnswers(doc, { said: { ...said, ...Object.fromEntries(next.map(({ key, answer, off, begun }) => [key, { ...answer, off, asked: { ...answer.asked, begun } }])) } });
+  if (next.length)
+    keepAnswers(doc, {
+      said: {
+        ...said,
+        ...Object.fromEntries(
+          next.map(({ key, answer, off, begun }) => [key, { ...answer, off, asked: { ...answer.asked, begun } }]),
+        ),
+      },
+    });
 }
 function reword(doc) {
-  const { said } = answersTo(doc), questions = questionsIn(doc), here = new Set(questions.map((q) => q.key));
-  const all = Object.entries(said).filter(([key, answer]) => answer.asked && !here.has(key)), left = all.filter(([, answer]) => answer.sent && answer.asked.of), unsent = all.filter(([, answer]) => isUnsent(answer) || correctsAt(answer));
+  const { said } = answersTo(doc),
+    questions = questionsIn(doc),
+    here = new Set(questions.map((q) => q.key));
+  const all = Object.entries(said).filter(([key, answer]) => answer.asked && !here.has(key)),
+    left = all.filter(([, answer]) => answer.sent && answer.asked.of),
+    unsent = all.filter(([, answer]) => isUnsent(answer) || correctsAt(answer));
   // First, since a correction still to send comes before the answer it corrects, and a question that has one is settled by it.
   if (unsent.length) keepUnsent(doc, questions, unsent);
   if (!left.length) return;
@@ -312,30 +545,74 @@ function reword(doc) {
     // The old one stays too, since the sidebar may still know the question by it.
     if (answer) keepAnswers(doc, { said: { ...answersTo(doc).said, [q.key]: answer } });
   }
-  const { settled } = answersTo(doc), moved = questions.filter((q) => !now[q.key] && answersTo(doc).said[q.key]?.sent).map((q) => q.key);
+  const { settled } = answersTo(doc),
+    moved = questions.filter((q) => !now[q.key] && answersTo(doc).said[q.key]?.sent).map((q) => q.key);
   if (settled && moved.length) keepAnswers(doc, { settled: { ...settled, keys: [...settled.keys, ...moved] } });
 }
 // What was picked or written for the doc's questions as they no longer are, and never sent: { key, says, answer }, each to
 // show under question `q`. One whose number has gone from the doc is under the last question still open.
 // `of` is the ones to place, when they aren't what's kept.
 function leftFor(doc, q, of = answersTo(doc).said) {
-  const { said } = answersTo(doc), questions = questionsIn(doc), here = new Set(questions.map((one) => one.key)), last = questions.findLast((one) => !said[one.key]?.sent);
-  return Object.entries(of).filter(([key, answer]) => !here.has(key) && isUnsent(answer) && answer.asked?.title).map(([key, answer]) => {
-    const { id, title, of: choices } = answer.asked, own = (one) => (id ? one.id === id : !one.id && sameQuestion(title, plain(one.title))), words = answer.pick && choices?.split("|").find((part) => part.startsWith(`${answer.pick} `))?.slice(2);
-    const from = !own(q) ? `from ${id ? `question ${id}, ` : ""}“${title}”` : sameQuestion(title, plain(q.title)) ? "from before its choices changed" : `from when it asked “${title}”`;
-    return { key, answer, own: own(q), shown: questions.some(own) ? own(q) : q === last, from, pick: answer.pick && [shownLetter(answer.pick), words && words[0].toUpperCase() + words.slice(1)].filter(Boolean).join(": ") };
-  }).filter((one) => one.shown);
+  const { said } = answersTo(doc),
+    questions = questionsIn(doc),
+    here = new Set(questions.map((one) => one.key)),
+    last = questions.findLast((one) => !said[one.key]?.sent);
+  return Object.entries(of)
+    .filter(([key, answer]) => !here.has(key) && isUnsent(answer) && answer.asked?.title)
+    .map(([key, answer]) => {
+      const { id, title, of: choices } = answer.asked,
+        own = (one) => (id ? one.id === id : !one.id && sameQuestion(title, plain(one.title))),
+        words =
+          answer.pick &&
+          choices
+            ?.split("|")
+            .find((part) => part.startsWith(`${answer.pick} `))
+            ?.slice(2);
+      const from = !own(q)
+        ? `from ${id ? `question ${id}, ` : ""}“${title}”`
+        : sameQuestion(title, plain(q.title))
+          ? "from before its choices changed"
+          : `from when it asked “${title}”`;
+      return {
+        key,
+        answer,
+        own: own(q),
+        shown: questions.some(own) ? own(q) : q === last,
+        from,
+        pick:
+          answer.pick &&
+          [shownLetter(answer.pick), words && words[0].toUpperCase() + words.slice(1)].filter(Boolean).join(": "),
+      };
+    })
+    .filter((one) => one.shown);
 }
 // What you picked or wrote and haven't sent goes along with its question. A pick stays behind where a choice says
 // something else now, but the note is your own words, so it goes too, as long as the question still asks the same.
 function keepUnsent(doc, questions, unsent) {
   for (const [key, answer] of unsent) {
-    const { said } = answersTo(doc), { pick, note, told } = answer, { [key]: _old, ...rest } = said;
+    const { said } = answersTo(doc),
+      { pick, note, told } = answer,
+      { [key]: _old, ...rest } = said;
     // Where the question has an answer that went, this is a correction of it only if it began from that one or a later one.
-    const corrects = (q) => said[q.key]?.sent && correctsAt(answer) >= said[q.key].sent, same = questions.find((q) => (said[q.key]?.sent ? corrects(q) : !isAnswered(said[q.key])) && isReworded(answer.asked, asSidebar(q)));
-    if (same) { keepAnswers(doc, { said: { ...rest, [same.key]: corrects(same) ? answer : { ...said[same.key], ...answer } } }); continue; }
-    const q = note?.trim() && questions.find((q) => !said[q.key]?.sent && !said[q.key]?.note?.trim() && isAlike(answer.asked, q));
-    if (q) keepAnswers(doc, { said: { ...rest, ...(pick && { [key]: { ...answer, note: "" } }), [q.key]: { ...said[q.key], note, ...(told && { told }), asked: knownBy(asSidebar(q)) } } });
+    const corrects = (q) => said[q.key]?.sent && correctsAt(answer) >= said[q.key].sent,
+      same = questions.find(
+        (q) => (said[q.key]?.sent ? corrects(q) : !isAnswered(said[q.key])) && isReworded(answer.asked, asSidebar(q)),
+      );
+    if (same) {
+      keepAnswers(doc, { said: { ...rest, [same.key]: corrects(same) ? answer : { ...said[same.key], ...answer } } });
+      continue;
+    }
+    const q =
+      note?.trim() &&
+      questions.find((q) => !said[q.key]?.sent && !said[q.key]?.note?.trim() && isAlike(answer.asked, q));
+    if (q)
+      keepAnswers(doc, {
+        said: {
+          ...rest,
+          ...(pick && { [key]: { ...answer, note: "" } }),
+          [q.key]: { ...said[q.key], note, ...(told && { told }), asked: knownBy(asSidebar(q)) },
+        },
+      });
   }
 }
 // The number and what it asks. A number alone can be another question by now, and so can one that says more: "Approved for
@@ -343,10 +620,18 @@ function keepUnsent(doc, questions, unsent) {
 const isAlike = ({ id, title }, q) => (id ?? null) === (q.id ?? null) && sameQuestion(title, plain(q.title));
 // The session says its doc is ready, so what was sent back is asked afresh, and what waited for it to stop is asked now.
 export function askNow(doc) {
-  const { said, held } = answersTo(doc), text = doc.verdict?.text, questions = questionsIn(doc), back = questions.filter((q) => isOut(said[q.key]));
+  const { said, held } = answersTo(doc),
+    text = doc.verdict?.text,
+    questions = questionsIn(doc),
+    back = questions.filter((q) => isOut(said[q.key]));
   if (!text) return;
   const again = held === text || questions.some((q) => !said[q.key]?.sent || isOut(said[q.key]));
-  keepAnswers(doc, { ready: text, held: null, ...(again && { settled: null }), said: { ...said, ...Object.fromEntries(back.map((q) => [q.key, askedAgain(said[q.key])])) } });
+  keepAnswers(doc, {
+    ready: text,
+    held: null,
+    ...(again && { settled: null }),
+    said: { ...said, ...Object.fromEntries(back.map((q) => [q.key, askedAgain(said[q.key])])) },
+  });
   if (again) askAgain(doc);
 }
 
@@ -358,7 +643,12 @@ export const choicesOf = (doc, q) => `choices-${doc.key}|${q.key}`;
 // The line around a card. Its padding and this go on what's inside it, since Herdr won't draw a box shorter than its own.
 const edge = (round, color) => div().absolute().inset_0().rounded(round).border_1().border_color(color);
 // What that line says, and a name for its height with those words at that width.
-const saysOf = (option, answer) => [option && (plain(option.label.text).replace(/\.$/, "") || plain(option.body.text)), answer.words, answer.note?.trim()].filter(Boolean);
+const saysOf = (option, answer) =>
+  [
+    option && (plain(option.label.text).replace(/\.$/, "") || plain(option.body.text)),
+    answer.words,
+    answer.note?.trim(),
+  ].filter(Boolean);
 const lineId = (q, option, answer, width) => `line-${q.key}|${width}|${saysOf(option, answer).join("|")}`;
 
 // Each choice by the part of the doc it is, for a list of questions, since a page asks for every part it draws.
@@ -368,7 +658,10 @@ const choiceAtPart = new WeakMap();
 // the sidebar's row, since each of those draws the whole page again and takes a frame from the move.
 let goes = 0;
 // Nor while the sidebar's fill slides to another page. A clock set back in the middle doesn't make it longer.
-export const playing = () => { const left = goes - Date.now(); return Math.max(left > 0 && left <= GOES_MS ? left : 0, hushed()); };
+export const playing = () => {
+  const left = goes - Date.now();
+  return Math.max(left > 0 && left <= GOES_MS ? left : 0, hushed());
+};
 
 // A comment as a send has it. One edited meanwhile is another, since what goes is the old one.
 const wayOf = ({ id, text }) => `${id} ${text}`;
@@ -385,7 +678,26 @@ export class Answers {
   // `comments` are the ones on the doc's other parts (comments.js), which go in the same message.
   // `pressing` has the questions each doc's Send was just pressed with, drawn once more before they close, `closing` those the
   // sidebar sent, for the same, and `onWay` each send from its press until all that comes of it is done.
-  constructor(latest, comments) { this.latest = latest; this.comments = comments; comments.since = (doc, comment) => this.since(doc, wayOf(comment)); this.outgoing = new Map(); this.pressing = new Map(); this.closing = new Set(); this.closed = new Set(); this.onWay = new Map(); this.behind = new Map(); this.queued = new Map(); this.busy = 0; this.notes = new Map(); this.failed = null; this.told = null; this.unfolded = new Set(); this.justSent = new Set(); this.dropped = []; this.writing = null; } // `writing` is the note being typed: { key, question }.
+  constructor(latest, comments) {
+    this.latest = latest;
+    this.comments = comments;
+    comments.since = (doc, comment) => this.since(doc, wayOf(comment));
+    this.outgoing = new Map();
+    this.pressing = new Map();
+    this.closing = new Set();
+    this.closed = new Set();
+    this.onWay = new Map();
+    this.behind = new Map();
+    this.queued = new Map();
+    this.busy = 0;
+    this.notes = new Map();
+    this.failed = null;
+    this.told = null;
+    this.unfolded = new Set();
+    this.justSent = new Set();
+    this.dropped = [];
+    this.writing = null;
+  } // `writing` is the note being typed: { key, question }.
 
   // The questions to draw as cards: all of them while the doc asks, then only the answered ones.
   // One answered in chat instead goes back to the plain list it was written as.
@@ -398,58 +710,89 @@ export class Answers {
 
   // What you sent looks sent from the press, and what's kept says so only once it arrived. This is when the Send that has a
   // question's answer or a comment (`wayOf`) on its way was pressed, here or in the sidebar, or 0.
-  since(doc, key) { return [...this.onWay.values()].findLast((one) => one.key === doc.key && one.keys.includes(key))?.at ?? goingSince(doc, key); }
+  since(doc, key) {
+    return (
+      [...this.onWay.values()].findLast((one) => one.key === doc.key && one.keys.includes(key))?.at ??
+      goingSince(doc, key)
+    );
+  }
   // The answers as they show. One on its way has `going`, since it can still come back.
   seen(doc) {
     const said = this.said(doc);
-    for (const { key } of questionsIn(doc)) { const at = !said[key]?.sent && this.since(doc, key); if (at) said[key] = { ...said[key], sent: at, going: true }; }
+    for (const { key } of questionsIn(doc)) {
+      const at = !said[key]?.sent && this.since(doc, key);
+      if (at) said[key] = { ...said[key], sent: at, going: true };
+    }
     return said;
   }
   // The same for its choices, which are drawn open once more after the press, to close from.
   asDrawn(doc) {
-    const seen = this.seen(doc), said = this.said(doc);
+    const seen = this.seen(doc),
+      said = this.said(doc);
     for (const q of questionsIn(doc)) if (seen[q.key]?.going && this.holdsOpen(doc, q)) seen[q.key] = said[q.key];
     return seen;
   }
-  holdsOpen(doc, q) { return Boolean(this.pressing.get(doc.key)?.includes(q.key)) || this.closing.has(this.noteKey(doc, q)); }
+  holdsOpen(doc, q) {
+    return Boolean(this.pressing.get(doc.key)?.includes(q.key)) || this.closing.has(this.noteKey(doc, q));
+  }
   // Whether the doc still asks for something, as it shows, and what's kept of all the docs with that in it.
-  asking(doc) { return needsYou(doc, state()) && !this.allGone(doc); }
+  asking(doc) {
+    return needsYou(doc, state()) && !this.allGone(doc);
+  }
   allGone(doc) {
     const going = (q) => Boolean(this.since(doc, q.key));
-    if (![...this.onWay.values()].some((one) => one.key === doc.key && one.answers) && !questionsIn(doc).some(going)) return false;
+    if (![...this.onWay.values()].some((one) => one.key === doc.key && one.answers) && !questionsIn(doc).some(going))
+      return false;
     const { own, board, missed } = leftIn(doc);
     return !board.length && !missed && own.every(going);
   }
   stateOf(docs) {
-    const kept = state(), gone = docs.filter((doc) => needsYou(doc, kept) && this.allGone(doc));
-    return gone.length ? { ...kept, done: { ...kept.done, ...Object.fromEntries(gone.map((doc) => [doc.key, doc.verdict.text])) } } : kept;
+    const kept = state(),
+      gone = docs.filter((doc) => needsYou(doc, kept) && this.allGone(doc));
+    return gone.length
+      ? { ...kept, done: { ...kept.done, ...Object.fromEntries(gone.map((doc) => [doc.key, doc.verdict.text])) } }
+      : kept;
   }
   // Whether nothing more can go from here for now: a copy is being made, or another page is sending something it doesn't name.
-  blocked(doc) { const own = this.outgoing.get(doc.key); return own ? own.copies : sendUnderWay(doc) && !answersTo(doc).goes; }
+  blocked(doc) {
+    const own = this.outgoing.get(doc.key);
+    return own ? own.copies : sendUnderWay(doc) && !answersTo(doc).goes;
+  }
 
   // Shared, so a second page showing this doc can't send it again or change a pick on its way.
-  sending(doc) { return this.outgoing.has(doc.key) || sendUnderWay(doc); }
+  sending(doc) {
+    return this.outgoing.has(doc.key) || sendUnderWay(doc);
+  }
 
   renew() {
     const isOld = (at) => Date.now() - (at ?? 0) > SEND_LIMIT / 3;
-    for (const { doc, id } of this.outgoing.values()) for (const at of sentAs(doc, id)) {
-      if (isOld(answersTo(at).sending)) keepAnswers(at, { sending: Date.now() });
+    for (const { doc, id } of this.outgoing.values())
+      for (const at of sentAs(doc, id)) {
+        if (isOld(answersTo(at).sending)) keepAnswers(at, { sending: Date.now() });
+      }
+    for (const { doc, goes } of this.queued.values()) {
+      const at = whereNow(doc);
+      if (isOld(answersTo(at).next?.at)) this.queue(at, goes);
     }
-    for (const { doc, goes } of this.queued.values()) { const at = whereNow(doc); if (isOld(answersTo(at).next?.at)) this.queue(at, goes); }
   }
   // What waits its turn behind another send of the doc, kept beside that one for the sidebar, or taken out again.
   queue(doc, goes, waits = true) {
     const { next } = answersTo(doc);
     if (!waits && !next) return;
-    const left = waits ? { ...next?.goes, ...goes } : Object.fromEntries(Object.entries(next.goes).filter(([key]) => !(key in goes)));
+    const left = waits
+      ? { ...next?.goes, ...goes }
+      : Object.fromEntries(Object.entries(next.goes).filter(([key]) => !(key in goes)));
     keepAnswers(doc, { next: Object.keys(left).length ? { at: Date.now(), goes: left } : null });
   }
 
-  noteKey(doc, q) { return `${doc.key}|${q.key}`; }
+  noteKey(doc, q) {
+    return `${doc.key}|${q.key}`;
+  }
 
   // What was picked and written, with a note still being typed.
   said(doc) {
-    const { said } = answersTo(doc), now = { ...said };
+    const { said } = answersTo(doc),
+      now = { ...said };
     for (const q of questionsIn(doc)) {
       const note = this.notes.get(this.noteKey(doc, q));
       if (note?.typed) now[q.key] = { ...now[q.key], note: note.input.value() };
@@ -463,15 +806,32 @@ export class Answers {
     if (!needsYou(doc, state())) return;
     const { said } = answersTo(doc);
     for (const q of questionsIn(doc)) {
-      const key = this.noteKey(doc, q), kept = said[q.key]?.note ?? "", known = this.notes.get(key);
+      const key = this.noteKey(doc, q),
+        kept = said[q.key]?.note ?? "",
+        known = this.notes.get(key);
       // One that went leaves the box, though it was sent with the caret still in it.
-      if (known) { if (!known.typed && (!known.focused || known.input.value().trim() === said[q.key]?.told?.text) && known.input.value() !== kept) known.input.set_value(kept); continue; }
-      const input = TextareaState.new({ placeholder: "Add a note, or answer in your own words", value: kept }), note = { input, doc, q, key, focused: false, typed: 0, filled: Boolean(kept.trim()) };
+      if (known) {
+        if (
+          !known.typed &&
+          (!known.focused || known.input.value().trim() === said[q.key]?.told?.text) &&
+          known.input.value() !== kept
+        )
+          known.input.set_value(kept);
+        continue;
+      }
+      const input = TextareaState.new({ placeholder: "Add a note, or answer in your own words", value: kept }),
+        note = { input, doc, q, key, focused: false, typed: 0, filled: Boolean(kept.trim()) };
       input.set_auto_grow(1, NOTE_ROWS);
-      const typing = () => keeps.on(input, () => { this.keepNote(note.doc, note.q, note); return { page: note.doc.key, box: "note", key: note.q.key, words: input.value(), held: this.stands?.() }; });
+      const typing = () =>
+        keeps.on(input, () => {
+          this.keepNote(note.doc, note.q, note);
+          return { page: note.doc.key, box: "note", key: note.q.key, words: input.value(), held: this.stands?.() };
+        });
       input.on("change", (_e, cx) => {
-        const value = input.value(), filled = Boolean(value.trim());
-        if (!note.typed) { // What's kept can have changed since the last key.
+        const value = input.value(),
+          filled = Boolean(value.trim());
+        if (!note.typed) {
+          // What's kept can have changed since the last key.
           const kept = answersTo(note.doc).said[note.q.key]?.note ?? "";
           note.filled = Boolean(kept.trim());
           if (value === kept) return;
@@ -480,12 +840,25 @@ export class Answers {
         // The box draws its own words, and drawing a long doc again takes several frames, so a key does that
         // only when it changes something else: the first one, or whether there's a note at all.
         if (this.writing?.key === note.key && filled === note.filled && !this.failed) return;
-        note.filled = filled; this.failed = null;
+        note.filled = filled;
+        this.failed = null;
         if (this.writing?.key !== note.key) this.writing = { key: note.key, question: note.q.key };
         cx.notify();
       });
-      input.on("focus", (_e, cx) => { note.focused = true; typing(); this.grew?.(cx); cx.notify(); });
-      input.on("blur", (_e, cx) => { note.focused = false; keeps.off(input); this.writing = null; this.move(); this.keepNotes(note.doc); cx.notify(); });
+      input.on("focus", (_e, cx) => {
+        note.focused = true;
+        typing();
+        this.grew?.(cx);
+        cx.notify();
+      });
+      input.on("blur", (_e, cx) => {
+        note.focused = false;
+        keeps.off(input);
+        this.writing = null;
+        this.move();
+        this.keepNotes(note.doc);
+        cx.notify();
+      });
       this.notes.set(key, note);
     }
   }
@@ -493,18 +866,37 @@ export class Answers {
   // The note typed in as Docs was reloaded goes on. For a question that's gone meanwhile, what was kept stays with it.
   typeOn(doc, typed) {
     this.ready(doc);
-    const { key, words: had } = typed.was, note = this.notes.get(this.noteKey(doc, { key })), kept = answersTo(doc).said[key]?.note ?? "";
+    const { key, words: had } = typed.was,
+      note = this.notes.get(this.noteKey(doc, { key })),
+      kept = answersTo(doc).said[key]?.note ?? "";
     if (typed.input.value() === had && kept !== had) typed.input.set_value(kept); // It went, or was reworded elsewhere, meanwhile.
-    if (note) { this.writing = { key: note.key, question: key }; note.focused = keeps.has(typed); } // A box out of view is drawn only with the keyboard in it.
-    keeps.give(typed, note?.input, (words) => { if (words !== (answersTo(note.doc).said[key]?.note ?? "")) Object.assign(note, { typed: Date.now(), filled: Boolean(words.trim()) }); }, () => { note.focused = false; this.writing = null; this.keepNotes(note.doc); });
+    if (note) {
+      this.writing = { key: note.key, question: key };
+      note.focused = keeps.has(typed);
+    } // A box out of view is drawn only with the keyboard in it.
+    keeps.give(
+      typed,
+      note?.input,
+      (words) => {
+        if (words !== (answersTo(note.doc).said[key]?.note ?? ""))
+          Object.assign(note, { typed: Date.now(), filled: Boolean(words.trim()) });
+      },
+      () => {
+        note.focused = false;
+        this.writing = null;
+        this.keepNotes(note.doc);
+      },
+    );
   }
 
   // A doc can move while a note in it is being typed, after its answers went along, so its boxes go to where it is now.
   move() {
     for (const [from, note] of this.notes) {
-      const { doc, q } = note, now = keyNow(doc.key);
+      const { doc, q } = note,
+        now = keyNow(doc.key);
       if (now === doc.key) continue;
-      note.doc = { ...doc, key: now }; note.key = this.noteKey(note.doc, q);
+      note.doc = { ...doc, key: now };
+      note.key = this.noteKey(note.doc, q);
       this.notes.delete(from);
       if (note.typed || !this.notes.get(note.key)?.typed) this.notes.set(note.key, note);
       if (this.writing?.key === from) this.writing = { key: note.key, question: q.key };
@@ -513,13 +905,23 @@ export class Answers {
   // Takes what isn't sent along to a question its session just worded another way, with the box you may be typing in.
   catchUp(doc) {
     if (!sendUnderWay(doc)) reword(doc);
-    const questions = questionsIn(doc), here = new Set(questions.map((q) => this.noteKey(doc, q))), { said } = answersTo(doc);
+    const questions = questionsIn(doc),
+      here = new Set(questions.map((q) => this.noteKey(doc, q))),
+      { said } = answersTo(doc);
     for (const [from, note] of this.notes) {
-      if (!from.startsWith(`${doc.key}|`) || here.has(from) || !(note.typed || (note.focused && !said[note.q.key]?.sent))) continue; // Words that went stay behind.
-      const about = knownBy(asSidebar(note.q)), q = questions.find((q) => isReworded(about, asSidebar(q))) ?? questions.find((q) => isAlike(about, q)), key = q && this.noteKey(doc, q);
+      if (
+        !from.startsWith(`${doc.key}|`) ||
+        here.has(from) ||
+        !(note.typed || (note.focused && !said[note.q.key]?.sent))
+      )
+        continue; // Words that went stay behind.
+      const about = knownBy(asSidebar(note.q)),
+        q = questions.find((q) => isReworded(about, asSidebar(q))) ?? questions.find((q) => isAlike(about, q)),
+        key = q && this.noteKey(doc, q);
       if (!q) this.keepNote(doc, note.q, note); // Its box goes, so the words are kept under what they were for.
       if (!q || this.notes.get(key)?.typed) continue;
-      this.notes.delete(from); this.notes.set(key, Object.assign(note, { doc, q, key }));
+      this.notes.delete(from);
+      this.notes.set(key, Object.assign(note, { doc, q, key }));
       if (this.writing?.key === from) this.writing = { key, question: q.key };
     }
   }
@@ -534,10 +936,14 @@ export class Answers {
   keepNote(doc, q, note) {
     if (!note.typed) return;
     note.typed = 0;
-    const value = note.input.value(), kept = answersTo(doc).said[q.key];
+    const value = note.input.value(),
+      kept = answersTo(doc).said[q.key];
     if (!kept?.sent) say(doc, q, { note: value, returned: false, asked: this.about(doc, q) });
     // The sidebar sent the answer while this was being typed, so the note still has to go.
-    else if (value.trim() !== (kept.note ?? "").trim()) { say(doc, q, { note: value, words: null, sent: null, back: false }); askAgain(doc); }
+    else if (value.trim() !== (kept.note ?? "").trim()) {
+      say(doc, q, { note: value, words: null, sent: null, back: false });
+      askAgain(doc);
+    }
   }
   // Lets go of an answer that stayed behind. As with a comment, its place says so until Undo or the doc is left, and that
   // follows its question as the answer would have.
@@ -556,26 +962,50 @@ export class Answers {
   use(doc, q, { key, answer }) {
     if (this.sending(doc)) return;
     this.keepNotes(doc);
-    const { [key]: _old, ...said } = answersTo(doc).said, note = [said[q.key]?.note?.trim(), answer.note.trim()].filter(Boolean).join("\n");
-    keepAnswers(doc, { said: { ...said, ...(answer.pick && { [key]: { ...answer, note: "" } }), [q.key]: { ...said[q.key], note, returned: false, asked: this.about(doc, q) } } });
+    const { [key]: _old, ...said } = answersTo(doc).said,
+      note = [said[q.key]?.note?.trim(), answer.note.trim()].filter(Boolean).join("\n");
+    keepAnswers(doc, {
+      said: {
+        ...said,
+        ...(answer.pick && { [key]: { ...answer, note: "" } }),
+        [q.key]: { ...said[q.key], note, returned: false, asked: this.about(doc, q) },
+      },
+    });
     this.notes.get(this.noteKey(doc, q))?.input.set_value(note);
   }
   // Who was told of its last round stays with it.
-  about(doc, q) { return { ...answersTo(doc).said[q.key]?.asked, ...knownBy(asSidebar(q)) }; }
+  about(doc, q) {
+    return { ...answersTo(doc).said[q.key]?.asked, ...knownBy(asSidebar(q)) };
+  }
   // A note typed in a doc that isn't on screen any more, like one that moved, is kept all the same.
-  rest(here) { this.move(); for (const note of this.notes.values()) if (note.doc.key !== here?.key && note.typed && Date.now() - note.typed >= NOTE_IDLE) this.keepNote(note.doc, note.q, note); }
+  rest(here) {
+    this.move();
+    for (const note of this.notes.values())
+      if (note.doc.key !== here?.key && note.typed && Date.now() - note.typed >= NOTE_IDLE)
+        this.keepNote(note.doc, note.q, note);
+  }
   // Whether the session has only now begun on what was sent, which the bar then says.
-  heard(doc) { return this.told?.key === doc.key && !this.told.begun && begun(this.told); }
+  heard(doc) {
+    return this.told?.key === doc.key && !this.told.begun && begun(this.told);
+  }
   tick(doc) {
     this.move();
     if (keyNow(doc.key) !== doc.key) return; // The page finds out in a moment, and a blank box would take the place of the one that went.
-    adopt(doc); this.catchUp(doc); this.keepNotes(doc, NOTE_IDLE); this.ready(doc);
+    adopt(doc);
+    this.catchUp(doc);
+    this.keepNotes(doc, NOTE_IDLE);
+    this.ready(doc);
   }
 
   pick(doc, q, letter) {
-    if (this.blocked(doc) || this.holdsOpen(doc, q) || this.since(doc, q.key) || answersTo(doc).said[q.key]?.sent) return;
+    if (this.blocked(doc) || this.holdsOpen(doc, q) || this.since(doc, q.key) || answersTo(doc).said[q.key]?.sent)
+      return;
     this.failed = null;
-    say(doc, q, { pick: answersTo(doc).said[q.key]?.pick === letter ? null : letter, returned: false, asked: this.about(doc, q) });
+    say(doc, q, {
+      pick: answersTo(doc).said[q.key]?.pick === letter ? null : letter,
+      returned: false,
+      asked: this.about(doc, q),
+    });
   }
 
   // The recommended choice for each question with no answer yet, but not where it can't be undone.
@@ -583,9 +1013,14 @@ export class Answers {
     const said = this.seen(doc);
     return questionsIn(doc).filter((q) => !q.alone && !isAnswered(said[q.key]) && q.options.some((o) => o.recommended));
   }
-  recommend(doc) { for (const q of this.leftToRecommend(doc)) this.pick(doc, q, q.options.find((o) => o.recommended).letter); }
+  recommend(doc) {
+    for (const q of this.leftToRecommend(doc)) this.pick(doc, q, q.options.find((o) => o.recommended).letter);
+  }
 
-  waiting(doc) { const said = this.seen(doc); return questionsIn(doc).filter((q) => isAnswered(said[q.key]) && !said[q.key].sent); }
+  waiting(doc) {
+    const said = this.seen(doc);
+    return questionsIn(doc).filter((q) => isAnswered(said[q.key]) && !said[q.key].sent);
+  }
 
   // One message with every answer not sent yet, or a copy of it when nobody is there to get it.
   // The doc stops asking once nothing in it is left to answer. `only` leaves the comments, which may be half written.
@@ -594,103 +1029,235 @@ export class Answers {
   async send(doc, cx, { only = false } = {}) {
     if (this.blocked(doc) || this.pressing.has(doc.key)) return null;
     const asks = needsYou(doc, state());
-    if (asks) { adopt(doc); this.catchUp(doc); this.keepNotes(doc); }
-    let list = asks ? this.waiting(doc) : [], comments = only ? [] : this.comments.take(doc);
+    if (asks) {
+      adopt(doc);
+      this.catchUp(doc);
+      this.keepNotes(doc);
+    }
+    let list = asks ? this.waiting(doc) : [],
+      comments = only ? [] : this.comments.take(doc);
     const to = sendsTo(doc);
     if (!list.length && !comments.length) return null;
-    const went = this.said(doc), began = Date.now(), id = `page-${began}-${Math.random()}`, from = doc, before = this.behind.get(doc.key), waits = Boolean(before) || this.sending(doc), turned = Promise.withResolvers();
+    const went = this.said(doc),
+      began = Date.now(),
+      id = `page-${began}-${Math.random()}`,
+      from = doc,
+      before = this.behind.get(doc.key),
+      waits = Boolean(before) || this.sending(doc),
+      turned = Promise.withResolvers();
     // The doc can be moved during the send, so the send is kept, and ended, wherever it is by then.
-    const over = (change) => { this.outgoing.delete(doc.key); for (const at of sentAs(doc, id)) keepAnswers(at, { ...(!isAnothers(at, id) && { sending: null, sendId: null, goes: null, goesTo: null }), ...change(at) }); };
-    const ends = () => { this.onWay.delete(id); if (this.behind.get(from.key) === turned.promise) this.behind.delete(from.key); turned.resolve(); this.busy--; cx.notify(); };
-    this.failed = null; this.told = null; this.busy++; this.pressing.set(doc.key, list.map((q) => q.key)); this.behind.set(doc.key, turned.promise);
-    const told = { key: doc.key, text: to.address ? `Sent to ${called(to.name, to.address)}` : "Copied", at: began, to, turn: null, going: true, went: list.length > 0 };
-    const keys = [...list.map((q) => q.key), ...comments.map(wayOf)], goesAs = Object.fromEntries(keys.map((key) => [key, began]));
-    let back = false;
-    const says = () => { this.onWay.set(id, { key: doc.key, keys, at: began, answers: list.length > 0 }); if (to.address && list.length && !this.asking(doc)) told.text = `All sent to ${called(to.name, to.address)}`; this.told = told; };
-    // The choices get ready to move in the draw of the press. A copy says so only once it's made, since you paste it next.
-    const drawn = cx.sleep(2 * NEXT), shows = async () => {
-      says();
-      await drawn;
-      this.pressing.delete(from.key);
-      if (back) return;
-      if (!list.length) { cx.notify(); return; }
-      const ends = goes = Date.now() + GOES_MS;
-      cx.notify();
-      await cx.sleep(GOES_MS);
-      if (goes === ends) goes = 0; // Unless another was sent since.
-      followSends(true); // The sidebar's row and the tab's dot go once this has played, since that draws them all.
-      if (!back) this.wentBy?.(doc, list, cx);
+    const over = (change) => {
+      this.outgoing.delete(doc.key);
+      for (const at of sentAs(doc, id))
+        keepAnswers(at, {
+          ...(!isAnothers(at, id) && { sending: null, sendId: null, goes: null, goesTo: null }),
+          ...change(at),
+        });
     };
+    const ends = () => {
+      this.onWay.delete(id);
+      if (this.behind.get(from.key) === turned.promise) this.behind.delete(from.key);
+      turned.resolve();
+      this.busy--;
+      cx.notify();
+    };
+    this.failed = null;
+    this.told = null;
+    this.busy++;
+    this.pressing.set(
+      doc.key,
+      list.map((q) => q.key),
+    );
+    this.behind.set(doc.key, turned.promise);
+    const told = {
+      key: doc.key,
+      text: to.address ? `Sent to ${called(to.name, to.address)}` : "Copied",
+      at: began,
+      to,
+      turn: null,
+      going: true,
+      went: list.length > 0,
+    };
+    const keys = [...list.map((q) => q.key), ...comments.map(wayOf)],
+      goesAs = Object.fromEntries(keys.map((key) => [key, began]));
+    let back = false;
+    const says = () => {
+      this.onWay.set(id, { key: doc.key, keys, at: began, answers: list.length > 0 });
+      if (to.address && list.length && !this.asking(doc)) told.text = `All sent to ${called(to.name, to.address)}`;
+      this.told = told;
+    };
+    // The choices get ready to move in the draw of the press. A copy says so only once it's made, since you paste it next.
+    const drawn = cx.sleep(2 * NEXT),
+      shows = async () => {
+        says();
+        await drawn;
+        this.pressing.delete(from.key);
+        if (back) return;
+        if (!list.length) {
+          cx.notify();
+          return;
+        }
+        const ends = (goes = Date.now() + GOES_MS);
+        cx.notify();
+        await cx.sleep(GOES_MS);
+        if (goes === ends) goes = 0; // Unless another was sent since.
+        followSends(true); // The sidebar's row and the tab's dot go once this has played, since that draws them all.
+        if (!back) this.wentBy?.(doc, list, cx);
+      };
     let shown = to.address ? shows() : null;
-    if (waits) { this.queue(doc, goesAs); this.queued.set(id, { doc, goes: goesAs }); }
-    if (to.address) cx.spawn(async (cx) => { await cx.sleep(LATE_MS + NEXT); if (told.going) cx.notify(); });
+    if (waits) {
+      this.queue(doc, goesAs);
+      this.queued.set(id, { doc, goes: goesAs });
+    }
+    if (to.address)
+      cx.spawn(async (cx) => {
+        await cx.sleep(LATE_MS + NEXT);
+        if (told.going) cx.notify();
+      });
     if (before) await before;
-    while (this.sending(doc = whereNow(doc))) await cx.sleep(NEXT); // The sidebar, or another page, has some of it on its way.
+    while (this.sending((doc = whereNow(doc)))) await cx.sleep(NEXT); // The sidebar, or another page, has some of it on its way.
     // What waited its turn goes only as it was when it was sent, from wherever its doc is by then.
     if (waits) {
-      this.queued.delete(id); this.queue(from, goesAs, false); this.queue(doc, goesAs, false);
+      this.queued.delete(id);
+      this.queue(from, goesAs, false);
+      this.queue(doc, goesAs, false);
       if (asks) adopt(doc);
       told.key = doc.key;
       if (this.onWay.has(id)) this.onWay.get(id).key = doc.key;
-      const wanted = list, now = answersTo(doc).said, same = unchanged(went, this.said(doc)), here = new Set(this.comments.all(doc).filter((c) => !c.sent).map(wayOf)); list = list.filter((q) => !now[q.key]?.sent && same(q)); comments = comments.filter((c) => here.has(wayOf(c)));
+      const wanted = list,
+        now = answersTo(doc).said,
+        same = unchanged(went, this.said(doc)),
+        here = new Set(
+          this.comments
+            .all(doc)
+            .filter((c) => !c.sent)
+            .map(wayOf),
+        );
+      list = list.filter((q) => !now[q.key]?.sent && same(q));
+      comments = comments.filter((c) => here.has(wayOf(c)));
       // All of it went another way meanwhile, so nothing is left to send or to say.
-      if (!list.length && !comments.length && wanted.every((q) => now[q.key]?.sent)) { told.going = false; await (shown ?? drawn); this.pressing.delete(from.key); if (this.told === told) this.told = null; ends(); return null; }
+      if (!list.length && !comments.length && wanted.every((q) => now[q.key]?.sent)) {
+        told.going = false;
+        await (shown ?? drawn);
+        this.pressing.delete(from.key);
+        if (this.told === told) this.told = null;
+        ends();
+        return null;
+      }
     }
     this.outgoing.set(doc.key, { doc, id, copies: !to.address });
     lose(doc.key, doc); // One this waited out says so too.
-    keepAnswers(doc, { sending: Date.now(), sendId: id, goes: to.address ? goesAs : null, goesTo: to.address ? { address: to.address, name: to.name } : null });
+    keepAnswers(doc, {
+      sending: Date.now(),
+      sendId: id,
+      goes: to.address ? goesAs : null,
+      goesTo: to.address ? { address: to.address, name: to.name } : null,
+    });
     cx.notify();
     const turn = isOnIt({ to: to.address }) ? null : turnOf(to.address);
     try {
       // As it's sent, so the close-ups are of the spots the message names. It takes about a second with a pin, and no time without one.
-      const seen = await lookClose(doc, comments, (file) => this.copyOf(file, doc, cx)), text = [list.length && answerText(doc.title, list, went), comments.length && commentsText(doc, comments, list.length > 0, seen)].filter(Boolean).join("\n\n");
+      const seen = await lookClose(doc, comments, (file) => this.copyOf(file, doc, cx)),
+        text = [
+          list.length && answerText(doc.title, list, went),
+          comments.length && commentsText(doc, comments, list.length > 0, seen),
+        ]
+          .filter(Boolean)
+          .join("\n\n");
       if (!text) throw new Error("they changed before their turn came");
       if (to.address) await deliver(to.address, text);
       else cx.write_to_clipboard(text);
     } catch (e) {
-      back = true; told.going = false;
+      back = true;
+      told.going = false;
       await (shown ?? drawn);
       this.pressing.delete(from.key);
       over(() => ({}));
       if (this.told === told) this.told = null;
-      const failed = { key: doc.key, to: called(to.name, to.address), why: e?.message ?? String(e), text: `Couldn't send to ${called(to.name, to.address)}: ${e?.message ?? e}. Your ${list.length ? `answers${comments.length ? " and comments" : ""}` : "comments"} are still here.` };
+      const failed = {
+        key: doc.key,
+        to: called(to.name, to.address),
+        why: e?.message ?? String(e),
+        text: `Couldn't send to ${called(to.name, to.address)}: ${e?.message ?? e}. Your ${list.length ? `answers${comments.length ? " and comments" : ""}` : "comments"} are still here.`,
+      };
       this.failed = failed;
       followSends(true);
       ends();
       this.cameBack?.(doc, failed);
       return null;
     }
-    const gone = { to, said: list.map((q) => ({ letter: went[q.key].pick, words: plain(q.options.find((o) => o.letter === went[q.key].pick)?.label.text ?? "").replace(/\.$/, "") })) };
+    const gone = {
+      to,
+      said: list.map((q) => ({
+        letter: went[q.key].pick,
+        words: plain(q.options.find((o) => o.letter === went[q.key].pick)?.label.text ?? "").replace(/\.$/, ""),
+      })),
+    };
     // They have gone, so nothing past here can say they didn't.
     try {
       await drawn;
       // Read before it's said, so what's sent, done and told is one draw. The session may have added a question meanwhile, so
       // only a doc that's still as it was read is marked done at once.
       const known = list.length ? await stillAsRead(doc) : null;
-      const at = Date.now(), places = sentAs(doc, id).map(({ key }) => key);
+      const at = Date.now(),
+        places = sentAs(doc, id).map(({ key }) => key);
       for (const key of places) this.comments.went({ key }, comments, { at, to: to.address, copied: !to.address });
       over(({ key }) => {
         const now = key === doc.key ? this.said(doc) : answersTo({ key }).said;
-        const sent = Object.fromEntries(list.map((q) => [q.key, sentNow(asSidebar(q), went[q.key], { at, to: to.address, copied: !to.address, ...(to.instead && { who: asker(doc).name, via: true }) })])), same = unchanged(went, now);
-        return { said: { ...answersTo({ key }).said, ...Object.fromEntries(list.map((q) => [q.key, same(q) ? sent[q.key] : landed(now[q.key], went[q.key], sent[q.key], began)]).filter(([, answer]) => answer)) } };
+        const sent = Object.fromEntries(
+            list.map((q) => [
+              q.key,
+              sentNow(asSidebar(q), went[q.key], {
+                at,
+                to: to.address,
+                copied: !to.address,
+                ...(to.instead && { who: asker(doc).name, via: true }),
+              }),
+            ]),
+          ),
+          same = unchanged(went, now);
+        return {
+          said: {
+            ...answersTo({ key }).said,
+            ...Object.fromEntries(
+              list
+                .map((q) => [q.key, same(q) ? sent[q.key] : landed(now[q.key], went[q.key], sent[q.key], began)])
+                .filter(([, answer]) => answer),
+            ),
+          },
+        };
       });
       // At once, since the tab can be closed from here on, and that would end this.
       const path = known?.path ?? (places.at(-1) ?? doc.key).replace(/^~(?=\/)/, slash(home()));
-      const logged = list.length ? logDecision(list, went, { by: asker(doc).name ?? to.name ?? "", to: to.address, path }) : null;
+      const logged = list.length
+        ? logDecision(list, went, { by: asker(doc).name ?? to.name ?? "", to: to.address, path })
+        : null;
       // One that was held can't tell whose turn began meanwhile: that can be about what they typed there.
       Object.assign(told, { at, going: false, turn: isLate(began) ? null : turn });
       if (list.length && known?.key === doc.key) settle(known);
-      if (to.address && list.length && !needsYou(known ?? doc, state())) told.text = `All sent to ${called(to.name, to.address)}`;
+      if (to.address && list.length && !needsYou(known ?? doc, state()))
+        told.text = `All sent to ${called(to.name, to.address)}`;
       shown ??= shows();
       cx.notify();
-      if (!list.length) { await shown; ends(); return gone; } // Comments answer nothing, so the doc asks what it did.
+      if (!list.length) {
+        await shown;
+        ends();
+        return gone;
+      } // Comments answer nothing, so the doc asks what it did.
       // The rest draws the page again, so it waits until that has played.
       await shown;
       for (const key of places) tellRow(key);
       let now = null;
-      try { for (const key of places) now = (await this.latest(key, cx)) ?? now; settle(now); } catch (e) { console.log(`tc-docs: couldn't mark ${doc.key} answered: ${e?.message ?? e}`); }
+      try {
+        for (const key of places) now = (await this.latest(key, cx)) ?? now;
+        settle(now);
+      } catch (e) {
+        console.log(`tc-docs: couldn't mark ${doc.key} answered: ${e?.message ?? e}`);
+      }
       await logged;
-    } catch (e) { console.log(`tc-docs: the answers went, but not everything after: ${e?.message ?? e}`); }
+    } catch (e) {
+      console.log(`tc-docs: the answers went, but not everything after: ${e?.message ?? e}`);
+    }
     ends();
     return gone;
   }
@@ -698,64 +1265,199 @@ export class Answers {
   change(doc, q) {
     const { pick, note, sent, copied } = answersTo(doc).said[q.key];
     this.unfolded.delete(this.noteKey(doc, q));
-    keepAnswers(doc, { said: { ...answersTo(doc).said, [q.key]: { pick, note, asked: this.about(doc, q), corrects: { sent, note, copied } } } });
+    keepAnswers(doc, {
+      said: {
+        ...answersTo(doc).said,
+        [q.key]: { pick, note, asked: this.about(doc, q), corrects: { sent, note, copied } },
+      },
+    });
   }
 
   // ---- drawing
 
   // The question whose choices block `index` is one of, and which choice it is.
   at(doc, index, shown = this.shown(doc)) {
-    if (!choiceAtPart.has(shown)) choiceAtPart.set(shown, new Map(shown.flatMap((question) => question.options.map((o, nth) => [o.at, { question, nth }]))));
+    if (!choiceAtPart.has(shown))
+      choiceAtPart.set(
+        shown,
+        new Map(shown.flatMap((question) => question.options.map((o, nth) => [o.at, { question, nth }]))),
+      );
     return choiceAtPart.get(shown).get(index) ?? null;
   }
 
   // The block with the note box being typed in, which is the question's last choice, or -1.
   // One that went can still have the keyboard, and nothing is typed in it any more.
-  typingAt(doc) { return questionsIn(doc).find((q) => this.notes.get(this.noteKey(doc, q))?.focused && !this.seen(doc)[q.key]?.sent)?.options.at(-1).at ?? -1; }
+  typingAt(doc) {
+    return (
+      questionsIn(doc)
+        .find((q) => this.notes.get(this.noteKey(doc, q))?.focused && !this.seen(doc)[q.key]?.sent)
+        ?.options.at(-1).at ?? -1
+    );
+  }
 
   // An answered question is one line with what was picked, and a click shows its choices again.
   // Its first choice draws the line, and the others draw nothing.
-  folded(doc, q) { return Boolean(this.asDrawn(doc)[q.key]?.sent) && !this.unfolded.has(this.noteKey(doc, q)); }
+  folded(doc, q) {
+    return Boolean(this.asDrawn(doc)[q.key]?.sent) && !this.unfolded.has(this.noteKey(doc, q));
+  }
   // While they move, the picked one grows out of this line or shrinks back to it, and `bar` is the part over it that comes
   // in to hide them.
   line(t, doc, q, width, bar = null) {
-    const key = this.noteKey(doc, q), answer = this.asDrawn(doc)[q.key], open = this.unfolded.has(key), option = q.options.find((o) => o.letter === answer.pick);
+    const key = this.noteKey(doc, q),
+      answer = this.asDrawn(doc)[q.key],
+      open = this.unfolded.has(key),
+      option = q.options.find((o) => o.letter === answer.pick);
     // Open, the picked choice below has all of it.
-    const below = Boolean(option) && (open || Boolean(bar)), named = Boolean(option?.label.text), [says] = saysOf(option, answer);
-    const inside = (el) => (below ? bar?.inside(el) ?? el : t.motion instanceof Motion ? t.motion.measures(lineId(q, option, answer, width))(el) : el);
-    return (below && bar ? bar.box : (el) => el)(lit(t, `answered-${q.key}`, h_flex(), { radius: lookOf(t).box }).w_full().items_start().line_height(1.5).rounded(lookOf(t).box).child(edge(lookOf(t).box, below ? t.border : `${t.foreground}90`)).when(!below, (e) => e.bg(pickedFill(t, true))).cursor_pointer()
-      .on_click((_e, cx) => { if (open) this.unfolded.delete(key); else this.unfolded.add(key); cx.notify(); })
-      // Their own words show whole, under the pick they came with.
-      .child(inside(h_flex()).flex_1().min_w(0).px(14).py(12).gap(LETTER_GAP).items_start()
-        .when(below, (e) => e.child(div().flex_1().min_w(0).text_size(13).font_medium().text_color(t.muted).child("Hide the other choices")).children(this.changes(t, doc, q)))
-        .when(!below, (e) => e.children(option ? [this.letter(t, q, option, true)] : []).child(v_flex().flex_1().min_w(0).gap(2).child(div().text_color(t.foreground).when(named, (e) => e.font_semibold()).child(says)).child(this.foot(t, doc, q, option, answer))))));
+    const below = Boolean(option) && (open || Boolean(bar)),
+      named = Boolean(option?.label.text),
+      [says] = saysOf(option, answer);
+    const inside = (el) =>
+      below
+        ? (bar?.inside(el) ?? el)
+        : t.motion instanceof Motion
+          ? t.motion.measures(lineId(q, option, answer, width))(el)
+          : el;
+    return (below && bar ? bar.box : (el) => el)(
+      lit(t, `answered-${q.key}`, h_flex(), { radius: lookOf(t).box })
+        .w_full()
+        .items_start()
+        .line_height(1.5)
+        .rounded(lookOf(t).box)
+        .child(edge(lookOf(t).box, below ? t.border : `${t.foreground}90`))
+        .when(!below, (e) => e.bg(pickedFill(t, true)))
+        .cursor_pointer()
+        .on_click((_e, cx) => {
+          if (open) this.unfolded.delete(key);
+          else this.unfolded.add(key);
+          cx.notify();
+        })
+        // Their own words show whole, under the pick they came with.
+        .child(
+          inside(h_flex())
+            .flex_1()
+            .min_w(0)
+            .px(14)
+            .py(12)
+            .gap(LETTER_GAP)
+            .items_start()
+            .when(below, (e) =>
+              e
+                .child(
+                  div()
+                    .flex_1()
+                    .min_w(0)
+                    .text_size(13)
+                    .font_medium()
+                    .text_color(t.muted)
+                    .child("Hide the other choices"),
+                )
+                .children(this.changes(t, doc, q)),
+            )
+            .when(!below, (e) =>
+              e.children(option ? [this.letter(t, q, option, true)] : []).child(
+                v_flex()
+                  .flex_1()
+                  .min_w(0)
+                  .gap(2)
+                  .child(
+                    div()
+                      .text_color(t.foreground)
+                      .when(named, (e) => e.font_semibold())
+                      .child(says),
+                  )
+                  .child(this.foot(t, doc, q, option, answer)),
+              ),
+            ),
+        ),
+    );
   }
   // What's under the name of what was picked: when it went, the way to change it, and your own words with it.
   foot(t, doc, q, option, answer) {
-    return v_flex().gap(2).child(h_flex().gap(12).items_center().child(div().flex_1().min_w(0).child(this.went(t, { ...answer, sent: answer.sent ?? Date.now() }, this.check(t, q)))).children(answer.sent ? this.changes(t, doc, q) : []))
-      .children(saysOf(option, answer).slice(1).map((words) => div().text_color(t.foreground).child(words)));
+    return v_flex()
+      .gap(2)
+      .child(
+        h_flex()
+          .gap(12)
+          .items_center()
+          .child(
+            div()
+              .flex_1()
+              .min_w(0)
+              .child(this.went(t, { ...answer, sent: answer.sent ?? Date.now() }, this.check(t, q))),
+          )
+          .children(answer.sent ? this.changes(t, doc, q) : []),
+      )
+      .children(
+        saysOf(option, answer)
+          .slice(1)
+          .map((words) => div().text_color(t.foreground).child(words)),
+      );
   }
   // Not while it's on its way, since what arrives then would be another answer than the one that shows.
   changes(t, doc, q) {
-    return !needsYou(doc, state()) || !answersTo(doc).said[q.key]?.sent ? [] : [lit(t, `change-${q.key}`, h_flex(), { radius: nested(lookOf(t).box, 8), color: t.selected }).flex_none().h(28).px(8).my(-4.25).mr(-6).items_center().text_size(13).font_medium().text_color(t.muted)
-      .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { cx.stop_propagation(); this.change(doc, q); cx.notify(); }).child("Change")];
+    return !needsYou(doc, state()) || !answersTo(doc).said[q.key]?.sent
+      ? []
+      : [
+          lit(t, `change-${q.key}`, h_flex(), { radius: nested(lookOf(t).box, 8), color: t.selected })
+            .flex_none()
+            .h(28)
+            .px(8)
+            .my(-4.25)
+            .mr(-6)
+            .items_center()
+            .text_size(13)
+            .font_medium()
+            .text_color(t.muted)
+            .hover((s) => s.text_color(t.foreground))
+            .on_click((_e, cx) => {
+              cx.stop_propagation();
+              this.change(doc, q);
+              cx.notify();
+            })
+            .child("Change"),
+        ];
   }
   // How tall that line is, for the picked choice to end at. One not drawn yet is counted from its words.
   lineTall(t, doc, q, width) {
-    const answer = answersTo(doc).said[q.key] ?? {}, option = q.options.find((o) => o.letter === answer.pick), room = width - 28 - (option ? LETTER.box + LETTER_GAP : 0);
-    return t.motion?.sizes.get(lineId(q, option, answer, width)) ?? saysOf(option, answer).reduce((sum, words) => sum + 2 + 24 * words.split("\n").reduce((lines, line) => lines + Math.max(1, Math.ceil(textPx(line, 16) / room)), 0), 43.5);
+    const answer = answersTo(doc).said[q.key] ?? {},
+      option = q.options.find((o) => o.letter === answer.pick),
+      room = width - 28 - (option ? LETTER.box + LETTER_GAP : 0);
+    return (
+      t.motion?.sizes.get(lineId(q, option, answer, width)) ??
+      saysOf(option, answer).reduce(
+        (sum, words) =>
+          sum +
+          2 +
+          24 * words.split("\n").reduce((lines, line) => lines + Math.max(1, Math.ceil(textPx(line, 16) / room)), 0),
+        43.5,
+      )
+    );
   }
   // Green, as a sent answer is in the Inbox. With the letter and the words over it, it says what was picked and that it went.
-  check(t, q) { return checkOver(t, `check-${q.key}`, null, true, CHECK); }
+  check(t, q) {
+    return checkOver(t, `check-${q.key}`, null, true, CHECK);
+  }
   // `lead` is what stands before when it went.
   went(t, answer, lead) {
     const late = Boolean(answer.going) && isLate(answer.sent); // Then the bar says what it waits for.
-    return h_flex().gap(6).items_center().text_size(13).font_medium().text_color(t.foreground).child(late ? svg(CLOCK).size(ICON).flex_none().text_color(t.muted) : lead)
-      .child(div().text_color(t.muted).child(late ? "On its way" : `${answer.copied ? "Copied" : "Sent"} ${whenIn(answer.sent)}`));
+    return h_flex()
+      .gap(6)
+      .items_center()
+      .text_size(13)
+      .font_medium()
+      .text_color(t.foreground)
+      .child(late ? svg(CLOCK).size(ICON).flex_none().text_color(t.muted) : lead)
+      .child(
+        div()
+          .text_color(t.muted)
+          .child(late ? "On its way" : `${answer.copied ? "Copied" : "Sent"} ${whenIn(answer.sent)}`),
+      );
   }
 
   // In front of the choice's words, level with their first line. It stays once it's sent, since what you picked is still "B".
-  letter(t, q, option, on) { return letterAt(24, letterBox(t, `letter-${q.key}-${option.letter}`, option.letter, on)); }
+  letter(t, q, option, on) {
+    return letterAt(24, letterBox(t, `letter-${q.key}-${option.letter}`, option.letter, on));
+  }
 
   // Its choices fold away as it's sent, and open and close with a click on its line. `near(i)` says whether a block is
   // near the view: a question that isn't only changes, since nobody would see it move.
@@ -765,57 +1467,198 @@ export class Answers {
     for (const q of asks) {
       const id = this.noteKey(doc, q);
       if (!goingSince(doc, q.key)) this.closed.delete(id);
-      else if (!this.closed.has(id)) { this.closed.add(id); if (was?.get(q.key)?.sent === false && !this.outgoing.has(doc.key)) { this.closing.add(id); cx.timer.after(2 * NEXT, (cx) => { this.closing.delete(id); cx.notify(); }); } }
+      else if (!this.closed.has(id)) {
+        this.closed.add(id);
+        if (was?.get(q.key)?.sent === false && !this.outgoing.has(doc.key)) {
+          this.closing.add(id);
+          cx.timer.after(2 * NEXT, (cx) => {
+            this.closing.delete(id);
+            cx.notify();
+          });
+        }
+      }
     }
-    const seen = this.asDrawn(doc), now = new Map(asks.map((q) => [q.key, { shut: this.folded(doc, q), sent: Boolean(seen[q.key]?.sent) }]));
+    const seen = this.asDrawn(doc),
+      now = new Map(asks.map((q) => [q.key, { shut: this.folded(doc, q), sent: Boolean(seen[q.key]?.sent) }]));
     this.choices = { key: doc.key, now };
     const going = new Set(asks.filter((q) => this.holdsOpen(doc, q)).map((q) => q.key));
     for (const q of asks) {
-      const { shut } = now.get(q.key), before = was?.get(q.key), first = q.options[0].at, all = Array.from({ length: q.options.at(-1).at - first + 1 }, (_, i) => first + i);
-      const parts = [choicesOf(doc, q), ...all.filter((at) => !q.options.some((o) => o.at === at)).map((at) => choiceAt(doc, at))]; // With a picture between two of them.
+      const { shut } = now.get(q.key),
+        before = was?.get(q.key),
+        first = q.options[0].at,
+        all = Array.from({ length: q.options.at(-1).at - first + 1 }, (_, i) => first + i);
+      const parts = [
+        choicesOf(doc, q),
+        ...all.filter((at) => !q.options.some((o) => o.at === at)).map((at) => choiceAt(doc, at)),
+      ]; // With a picture between two of them.
       if (before && before.shut !== shut && all.some(near)) {
         // Sent just now, they had no line over them yet, and a note under them.
-        if (shut && !before.sent) this.justSent.add(q.key); else this.justSent.delete(q.key);
+        if (shut && !before.sent) this.justSent.add(q.key);
+        else this.justSent.delete(q.key);
         for (const id of parts) motion.fold(id, !shut, cx);
-      } else if (going.has(q.key)) { this.justSent.add(q.key); for (const id of parts) motion.ready(id); } else for (const id of parts) motion.stays(id);
+      } else if (going.has(q.key)) {
+        this.justSent.add(q.key);
+        for (const id of parts) motion.ready(id);
+      } else for (const id of parts) motion.stays(id);
     }
   }
 
   // A choice as a card. `marks` are [from, to, color] in the block's own source.
   // `part` is how it's moving, from Motion.
   card(t, doc, { question: q, nth, fresh = false, isNew = false }, id, marks, onLink, part, width) {
-    const answer = this.asDrawn(doc)[q.key] ?? {}, option = q.options[nth], on = answer.pick === option.letter, open = !answer.sent && !this.blocked(doc) && !this.holdsOpen(doc, q);
+    const answer = this.asDrawn(doc)[q.key] ?? {},
+      option = q.options[nth],
+      on = answer.pick === option.letter,
+      open = !answer.sent && !this.blocked(doc) && !this.holdsOpen(doc, q);
     // On its way to the line it closes to: what's under its name changes places with what became of it.
     const leaves = t.motion?.folds.has(choicesOf(doc, q)) && this.justSent.has(q.key);
-    const words = (part, name) => marks.reduce((el, [from, to, color]) => { const at = part.range(from, to), end = at && Math.min(at[1], part.text.length); return at && at[0] < end ? el.highlight_range(at[0], end, color) : el; },
-      TextView.markdown(`${id}-${name}`, part.text).on_link_click(onLink));
+    const words = (part, name) =>
+      marks.reduce(
+        (el, [from, to, color]) => {
+          const at = part.range(from, to),
+            end = at && Math.min(at[1], part.text.length);
+          return at && at[0] < end ? el.highlight_range(at[0], end, color) : el;
+        },
+        TextView.markdown(`${id}-${name}`, part.text).on_link_click(onLink),
+      );
     // A name over its reason ends without its full stop, so one doc's "**a. Yes.**" and another's "**a. Yes**" look the same.
-    const named = Boolean(option.label.text), name = option.body.text ? { ...option.label, text: option.label.text.replace(/([^.])\.$/, "$1") } : option.label;
+    const named = Boolean(option.label.text),
+      name = option.body.text ? { ...option.label, text: option.label.text.replace(/([^.])\.$/, "$1") } : option.label;
     // Find can land on the word the tag stands for.
-    const hit = option.tagAt && marks.find(([from, to, , found]) => found && from < option.tagAt[1] && to > option.tagAt[0]);
-    const tag = () => div().flex_none().mt(2).rounded(3).when(Boolean(hit), (e) => e.bg(hit[2])).text_size(13).font_medium().text_color(t.muted).child("Recommended");
+    const hit =
+      option.tagAt && marks.find(([from, to, , found]) => found && from < option.tagAt[1] && to > option.tagAt[0]);
+    const tag = () =>
+      div()
+        .flex_none()
+        .mt(2)
+        .rounded(3)
+        .when(Boolean(hit), (e) => e.bg(hit[2]))
+        .text_size(13)
+        .font_medium()
+        .text_color(t.muted)
+        .child("Recommended");
     // It ends the choice's first line, its name or else its only text, and goes over one that wouldn't fit beside it.
-    const tagged = option.recommended && (!(on && answer.sent) || leaves || Boolean(hit)), tags = [isNew && (!answer.sent || leaves) && "New", tagged && "Recommended"].filter(Boolean);
-    const over = tags.length > 0 && textPx(plain((named ? name : option.body).text), 16) > width - 2 * 14 - LETTER.box - LETTER_GAP - tags.reduce((sum, words) => sum + 10 + textPx(words, 13), 0);
+    const tagged = option.recommended && (!(on && answer.sent) || leaves || Boolean(hit)),
+      tags = [isNew && (!answer.sent || leaves) && "New", tagged && "Recommended"].filter(Boolean);
+    const over =
+      tags.length > 0 &&
+      textPx(plain((named ? name : option.body).text), 16) >
+        width - 2 * 14 - LETTER.box - LETTER_GAP - tags.reduce((sum, words) => sum + 10 + textPx(words, 13), 0);
     // A blue card alone among gray ones could pass for the picked one, so it says what the blue means.
-    const withTags = (el) => el.when(tags[0] === "New", (e) => e.child(div().flex_none().mt(2).text_size(13).font_medium().text_color(t.unread_words).child("New"))).when(tagged, (e) => e.child(tag()));
+    const withTags = (el) =>
+      el
+        .when(tags[0] === "New", (e) =>
+          e.child(div().flex_none().mt(2).text_size(13).font_medium().text_color(t.unread_words).child("New")),
+        )
+        .when(tagged, (e) => e.child(tag()));
     const tagRow = () => withTags(h_flex().flex_none().gap(10));
     // The picked one's fill and edge fade in over the plain card, since a color can't change slowly.
     // A fine line says a choice can be pressed, where the plain fill of the TL;DR's card can't. Herdr draws it over what's inside, so it goes once picked.
-    const spot = `choice-${q.key}-${option.letter}`, { box, card: own, fresh: blue, line } = lookOf(t), face = fresh ? blue : own, fill = pickedFill(t, answer.sent);
-    const card = part.box((open ? lit(t, spot, h_flex().bg(face), { radius: box, color: on ? NO_FILL : fill, press: t.hover }) : h_flex().id(spot).relative().bg(on && answer.sent ? NO_FILL : face)).w_full().items_start().rounded(box).child(edge(box, on ? NO_FILL : line)))
-      .child(div().id(`${spot}-picked`).absolute().inset_0().rounded(box).border_1().border_color(`${t.foreground}90`).bg(fill).opacity(on ? 1 : 0).transition("opacity", PICK))
+    const spot = `choice-${q.key}-${option.letter}`,
+      { box, card: own, fresh: blue, line } = lookOf(t),
+      face = fresh ? blue : own,
+      fill = pickedFill(t, answer.sent);
+    const card = part
+      .box(
+        (open
+          ? lit(t, spot, h_flex().bg(face), { radius: box, color: on ? NO_FILL : fill, press: t.hover })
+          : h_flex()
+              .id(spot)
+              .relative()
+              .bg(on && answer.sent ? NO_FILL : face)
+        )
+          .w_full()
+          .items_start()
+          .rounded(box)
+          .child(edge(box, on ? NO_FILL : line)),
+      )
+      .child(
+        div()
+          .id(`${spot}-picked`)
+          .absolute()
+          .inset_0()
+          .rounded(box)
+          .border_1()
+          .border_color(`${t.foreground}90`)
+          .bg(fill)
+          .opacity(on ? 1 : 0)
+          .transition("opacity", PICK),
+      )
       .when(Boolean(answer.sent) && !on && !leaves, (e) => e.opacity(0.6))
-      .when(open, (e) => e.cursor_pointer().on_click((_e, cx) => { this.pick(doc, q, option.letter); this.took?.(option.at, cx); cx.notify(); }))
-      .child(part.inside(h_flex()).flex_1().min_w(0).px(14).py(12).gap(LETTER_GAP).items_start().child(this.letter(t, q, option, on))
-      .child(v_flex().flex_1().min_w(0).gap(2).line_height(1.5)
-        .child(v_flex().when(over, (e) => e.child((on ? part.fades(part.gap(21.5, "tag")) : div().h(21.5)).overflow_hidden().child(tagRow()))).child(h_flex().gap(10).items_start()
-          .child(div().flex_1().min_w(0).text_color(t.foreground).when(named, (e) => e.font_semibold()).child(named ? words(name, "label") : words(option.body, "body")))
-          .when(tags.length > 0 && !over, (line) => line.child((on ? part.fades(tagRow()) : tagRow()).id(`${spot}-tag`)))))
-        .child(div().relative().when(named && Boolean(option.body.text), (e) => e.child((on ? part.fades(div()) : div()).id(`${spot}-more`).child(words(option.body, "body").text_color(t.muted))))
-          .when(on && leaves, (e) => e.child(part.comes(div()).id(`${spot}-went`).absolute().top(0).left(0).right(0).child(this.foot(t, doc, q, option, answer)))))
-        .when(on && Boolean(answer.sent) && !leaves, (e) => e.child(this.went(t, answer, this.check(t, q))))
-        .when(on && Boolean(answer.sent) && !leaves && Boolean(answer.note?.trim()), (e) => e.child(div().mt(6).text_color(t.foreground).child(`Your note: ${answer.note.trim()}`)))));
+      .when(open, (e) =>
+        e.cursor_pointer().on_click((_e, cx) => {
+          this.pick(doc, q, option.letter);
+          this.took?.(option.at, cx);
+          cx.notify();
+        }),
+      )
+      .child(
+        part
+          .inside(h_flex())
+          .flex_1()
+          .min_w(0)
+          .px(14)
+          .py(12)
+          .gap(LETTER_GAP)
+          .items_start()
+          .child(this.letter(t, q, option, on))
+          .child(
+            v_flex()
+              .flex_1()
+              .min_w(0)
+              .gap(2)
+              .line_height(1.5)
+              .child(
+                v_flex()
+                  .when(over, (e) =>
+                    e.child((on ? part.fades(part.gap(21.5, "tag")) : div().h(21.5)).overflow_hidden().child(tagRow())),
+                  )
+                  .child(
+                    h_flex()
+                      .gap(10)
+                      .items_start()
+                      .child(
+                        div()
+                          .flex_1()
+                          .min_w(0)
+                          .text_color(t.foreground)
+                          .when(named, (e) => e.font_semibold())
+                          .child(named ? words(name, "label") : words(option.body, "body")),
+                      )
+                      .when(tags.length > 0 && !over, (line) =>
+                        line.child((on ? part.fades(tagRow()) : tagRow()).id(`${spot}-tag`)),
+                      ),
+                  ),
+              )
+              .child(
+                div()
+                  .relative()
+                  .when(named && Boolean(option.body.text), (e) =>
+                    e.child(
+                      (on ? part.fades(div()) : div())
+                        .id(`${spot}-more`)
+                        .child(words(option.body, "body").text_color(t.muted)),
+                    ),
+                  )
+                  .when(on && leaves, (e) =>
+                    e.child(
+                      part
+                        .comes(div())
+                        .id(`${spot}-went`)
+                        .absolute()
+                        .top(0)
+                        .left(0)
+                        .right(0)
+                        .child(this.foot(t, doc, q, option, answer)),
+                    ),
+                  ),
+              )
+              .when(on && Boolean(answer.sent) && !leaves, (e) => e.child(this.went(t, answer, this.check(t, q))))
+              .when(on && Boolean(answer.sent) && !leaves && Boolean(answer.note?.trim()), (e) =>
+                e.child(div().mt(6).text_color(t.foreground).child(`Your note: ${answer.note.trim()}`)),
+              ),
+          ),
+      );
     // The picked one stays, all but what's under its name, since it's the line they fold to.
     return (on ? div() : part.fades(div())).id(`${spot}-comes`).w_full().child(card);
   }
@@ -823,44 +1666,163 @@ export class Answers {
   note(t, doc, q) {
     const note = this.notes.get(this.noteKey(doc, q));
     const { corner, field, fieldLine, fieldLineOver } = lookOf(t);
-    const box = div().id(`note-${q.key}`).w_full().min_h(38).px(13).py(8).rounded(corner).border_1().border_color(note?.focused ? t.focus : fieldLine).bg(field).cursor_text().when(!note?.focused, (e) => e.hover((s) => s.border_color(fieldLineOver)));
+    const box = div()
+      .id(`note-${q.key}`)
+      .w_full()
+      .min_h(38)
+      .px(13)
+      .py(8)
+      .rounded(corner)
+      .border_1()
+      .border_color(note?.focused ? t.focus : fieldLine)
+      .bg(field)
+      .cursor_text()
+      .when(!note?.focused, (e) => e.hover((s) => s.border_color(fieldLineOver)));
     const last = lastSaidOf(answersTo(doc).said, q.key, q.id);
     const left = leftFor(doc, q);
     // What you said last time, as a sent answer reads, so an empty box doesn't look like a note that got lost.
-    return v_flex().gap(8).when(Boolean(last), (e) => e.child(v_flex().id(`told-${q.key}`).px(13).pt(4).gap(2).line_height(1.5)
-      .child(this.went(t, { sent: last.at }, "Your last note")).child(div().text_color(t.foreground).child(last.text))))
-      .when(left.length > 0, (e) => e.child(v_flex().id(`left-${q.key}`).px(13).pt(4).gap(10).line_height(1.5).children(left.map((one) => v_flex().gap(2)
-        .child(div().text_size(13).font_medium().text_color(t.muted).child(`Not sent, ${one.from}`))
-        .children([one.pick, one.answer.note?.trim()].filter(Boolean).map((words) => div().text_color(t.foreground).child(words)))
-        .child(h_flex().pt(4).gap(8).when(one.own && Boolean(one.answer.note?.trim()), (e) => e.child(textButton(`use-${one.key}`, "Use the note here", t, () => this.use(doc, q, one))))
-          .child(textButton(`drop-${one.key}`, "Dismiss", t, () => this.drop(doc, one))))))))
-      .children(leftFor(doc, q, Object.fromEntries(this.dropped.map((one) => [one.key, one.answer]))).map((one) => h_flex().id(`dropped-${one.key}`).px(13).pt(4).gap(6).items_center().line_height(WORDS_TALL).text_size(13).font_medium().text_color(t.muted)
-        .child("Answer dismissed").child(textButton(`restore-${one.key}`, "Undo", t, () => this.restore(doc, one)))))
-      .child(note ? box.on_click((_e, _cx) => note.input.focus()).child(Textarea.new(note.input).w_full().text_size(14).text_color(t.foreground)) : box);
+    return v_flex()
+      .gap(8)
+      .when(Boolean(last), (e) =>
+        e.child(
+          v_flex()
+            .id(`told-${q.key}`)
+            .px(13)
+            .pt(4)
+            .gap(2)
+            .line_height(1.5)
+            .child(this.went(t, { sent: last.at }, "Your last note"))
+            .child(div().text_color(t.foreground).child(last.text)),
+        ),
+      )
+      .when(left.length > 0, (e) =>
+        e.child(
+          v_flex()
+            .id(`left-${q.key}`)
+            .px(13)
+            .pt(4)
+            .gap(10)
+            .line_height(1.5)
+            .children(
+              left.map((one) =>
+                v_flex()
+                  .gap(2)
+                  .child(div().text_size(13).font_medium().text_color(t.muted).child(`Not sent, ${one.from}`))
+                  .children(
+                    [one.pick, one.answer.note?.trim()]
+                      .filter(Boolean)
+                      .map((words) => div().text_color(t.foreground).child(words)),
+                  )
+                  .child(
+                    h_flex()
+                      .pt(4)
+                      .gap(8)
+                      .when(one.own && Boolean(one.answer.note?.trim()), (e) =>
+                        e.child(textButton(`use-${one.key}`, "Use the note here", t, () => this.use(doc, q, one))),
+                      )
+                      .child(textButton(`drop-${one.key}`, "Dismiss", t, () => this.drop(doc, one))),
+                  ),
+              ),
+            ),
+        ),
+      )
+      .children(
+        leftFor(doc, q, Object.fromEntries(this.dropped.map((one) => [one.key, one.answer]))).map((one) =>
+          h_flex()
+            .id(`dropped-${one.key}`)
+            .px(13)
+            .pt(4)
+            .gap(6)
+            .items_center()
+            .line_height(WORDS_TALL)
+            .text_size(13)
+            .font_medium()
+            .text_color(t.muted)
+            .child("Answer dismissed")
+            .child(textButton(`restore-${one.key}`, "Undo", t, () => this.restore(doc, one))),
+        ),
+      )
+      .child(
+        note
+          ? box
+              .on_click((_e, _cx) => note.input.focus())
+              .child(Textarea.new(note.input).w_full().text_size(14).text_color(t.foreground))
+          : box,
+      );
   }
 
   // The same Send in an enlarged picture's bar, for the comments written there. It goes with what's picked in the doc, as the doc's
   // own does, and its tooltip says so. It's there from the start, dim, so nothing in that bar moves as a comment is written.
-  copyOf(src, doc, cx) { return copyImage(src, doc.path, (ms) => cx.sleep(ms)); }
+  copyOf(src, doc, cx) {
+    return copyImage(src, doc.path, (ms) => cx.sleep(ms));
+  }
   // `writes` is while a box over the picture is open, whose own button is the loud one then.
   sendOver(t, doc, writes = false) {
-    const to = sendsTo(doc), who = called(to.name, to.address), comments = this.comments.waiting(doc).length, picks = this.asking(doc) ? this.waiting(doc).length : 0, sending = this.blocked(doc), ready = !sending && comments > 0;
-    const what = [comments && count(comments, "comment"), picks && count(picks, "answer")].filter(Boolean).join(" and "), verb = to.address ? "Send" : "Copy", label = to.address ? verb : "Copy comments", done = this.told?.key === doc.key && !comments, late = done && isHeld(this.told);
-    const says = sending ? "Sending…" : done ? (this.told.to.address ? "Sent" : "Copied") : label, press = (cx) => cx.spawn((cx) => this.send(doc, cx));
-    return (ready && writes ? textButton("zoomed-send", says, t, press, null, false, false, floatCorner(t)).px(0).justify_center() : solidButton("zoomed-send", says, t, press, !ready, false, floatCorner(t))).w(to.address ? SEND_OVER : COPY_OVER)
-      .map(tipOn(t, "zoomed-send", ready ? `${writes && this.comments.input.value().trim() ? "Add this and " + verb.toLowerCase() : verb} ${what}${to.address ? ` to ${who}` : ""}` : late ? `${waitsIn(who)}. ${heldTip()}` : done || sending ? null : "Click the picture to comment on a spot", tipNaming(t, [{ name: who, app: programAt(to.address) }])));
+    const to = sendsTo(doc),
+      who = called(to.name, to.address),
+      comments = this.comments.waiting(doc).length,
+      picks = this.asking(doc) ? this.waiting(doc).length : 0,
+      sending = this.blocked(doc),
+      ready = !sending && comments > 0;
+    const what = [comments && count(comments, "comment"), picks && count(picks, "answer")]
+        .filter(Boolean)
+        .join(" and "),
+      verb = to.address ? "Send" : "Copy",
+      label = to.address ? verb : "Copy comments",
+      done = this.told?.key === doc.key && !comments,
+      late = done && isHeld(this.told);
+    const says = sending ? "Sending…" : done ? (this.told.to.address ? "Sent" : "Copied") : label,
+      press = (cx) => cx.spawn((cx) => this.send(doc, cx));
+    return (
+      ready && writes
+        ? textButton("zoomed-send", says, t, press, null, false, false, floatCorner(t)).px(0).justify_center()
+        : solidButton("zoomed-send", says, t, press, !ready, false, floatCorner(t))
+    )
+      .w(to.address ? SEND_OVER : COPY_OVER)
+      .map(
+        tipOn(
+          t,
+          "zoomed-send",
+          ready
+            ? `${writes && this.comments.input.value().trim() ? "Add this and " + verb.toLowerCase() : verb} ${what}${to.address ? ` to ${who}` : ""}`
+            : late
+              ? `${waitsIn(who)}. ${heldTip()}`
+              : done || sending
+                ? null
+                : "Click the picture to comment on a spot",
+          tipNaming(t, [{ name: who, app: programAt(to.address) }]),
+        ),
+      );
   }
-  failedOn(doc) { return this.failed?.key === doc.key ? this.failed.text : this.lostOn(doc); }
+  failedOn(doc) {
+    return this.failed?.key === doc.key ? this.failed.text : this.lostOn(doc);
+  }
   // Only while some of it is still here to send.
   lostOn(doc) {
     const { lost, said } = answersTo(doc);
     if (!lost) return null;
-    const answers = needsYou(doc, state()) ? questionsIn(doc).filter(({ key }) => isAnswered(said[key]) && !said[key].sent).map(({ key }) => key) : [], words = this.comments.all(doc).filter((c) => !c.sent).map(wayOf);
-    return saysOfLost([...answers, ...words].filter((one) => lost[one] && !this.since(doc, one)).map((one) => lost[one]));
+    const answers = needsYou(doc, state())
+        ? questionsIn(doc)
+            .filter(({ key }) => isAnswered(said[key]) && !said[key].sent)
+            .map(({ key }) => key)
+        : [],
+      words = this.comments
+        .all(doc)
+        .filter((c) => !c.sent)
+        .map(wayOf);
+    return saysOfLost(
+      [...answers, ...words].filter((one) => lost[one] && !this.since(doc, one)).map((one) => lost[one]),
+    );
   }
 
   // Whether the bar has anything of theirs in it.
-  shows(doc) { return this.told?.key === doc.key || (questionsIn(doc).length > 0 && this.asking(doc)) || this.comments.waiting(doc).length > 0; }
+  shows(doc) {
+    return (
+      this.told?.key === doc.key ||
+      (questionsIn(doc).length > 0 && this.asking(doc)) ||
+      this.comments.waiting(doc).length > 0
+    );
+  }
   // Its rows in the bar that floats over the page, as { rows, wide, steps }, or null with nothing to say. It stays after everything
   // is sent, to say so, until the doc is left. `room` is how wide a row can be. The words and the buttons share a row while
   // they fit. Else the session's name gives way in a short pane and goes on the button's tooltip, and in any other the words
@@ -870,41 +1832,207 @@ export class Answers {
   // whether they're there.
   bar(t, doc, { room, short, above = false, arrows = null, next = () => ({}), comment, closed = null }, button) {
     if (!this.shows(doc)) return null;
-    const told = this.told?.key === doc.key ? this.told : null, questions = questionsIn(doc), asks = questions.length > 0 && this.asking(doc), late = isHeld(told), comments = this.comments.waiting(doc).length;
+    const told = this.told?.key === doc.key ? this.told : null,
+      questions = questionsIn(doc),
+      asks = questions.length > 0 && this.asking(doc),
+      late = isHeld(told),
+      comments = this.comments.waiting(doc).length;
     const words = (el) => el.px(FLOAT_WORDS).flex_none().whitespace_nowrap().font_medium().text_color(t.foreground);
     // Once the answers have all gone, the way on to the next doc that needs you, or that there's none.
     if (!asks && !comments) {
-      const its = told.to?.address ? [{ name: called(told.to.name, told.to.address), app: programAt(told.to.address) }] : [], twice = its.reduce((sum, { app }) => sum + iconPx(app), 0), px = (words) => namedPx(words, its) + ICON + 6 + 2 * FLOAT_WORDS, says = late ? waitsIn(its[0].name) : told.text, when = late ? "" : ` at ${clock(told.at)}`, way = told.went ? next(Math.max(room - px(says + when) - FLOAT_GAP, NEXT_LEAST)) : {}, on = way.el ? way : null;
+      const its = told.to?.address
+          ? [{ name: called(told.to.name, told.to.address), app: programAt(told.to.address) }]
+          : [],
+        twice = its.reduce((sum, { app }) => sum + iconPx(app), 0),
+        px = (words) => namedPx(words, its) + ICON + 6 + 2 * FLOAT_WORDS,
+        says = late ? waitsIn(its[0].name) : told.text,
+        when = late ? "" : ` at ${clock(told.at)}`,
+        way = told.went ? next(Math.max(room - px(says + when) - FLOAT_GAP, NEXT_LEAST)) : {},
+        on = way.el ? way : null;
       // What came of it only once that's so, and where there's room for all of it.
-      const most = room - (on ? on.wide + FLOAT_GAP : 0), ends = [begun(told) && `${called(told.to.name, told.to.address)} is on it.`, way.last && !late && "No other doc needs you."].filter(Boolean);
+      const most = room - (on ? on.wide + FLOAT_GAP : 0),
+        ends = [
+          begun(told) && `${called(told.to.name, told.to.address)} is on it.`,
+          way.last && !late && "No other doc needs you.",
+        ].filter(Boolean);
       while (ends.length > 1 && px(says + when + `. ${ends.join(" ")}`) + twice > most) ends.shift();
-      const after = when + (ends.length ? `. ${ends.join(" ")}` : ""), whole = says + after, full = px(whole) + (ends.length > 1 || begun(told) ? twice : 0), wide = Math.min(full, most);
-      return { wide: wide + (on ? on.wide + FLOAT_GAP : 0), rows: [floatRow().id("answer-bar").child(words(h_flex()).id("answer-told").h(ROW).max_w(most).gap(6).items_center().child(late ? svg(CLOCK).size(ICON).flex_none().text_color(t.muted) : checkOver(t, "told", null, t.motion?.here("told") ?? true)).child(full > most ? h_flex().min_w(0).children(naming(t, whole, its)) : h_flex().children(naming(t, says, its)).child(h_flex().whitespace_nowrap().font_normal().text_color(t.muted).children(naming(t, after, its)))).when(late || full > most, (e) => e.map(tipOn(t, "answer-told", late ? heldTip() : whole)))).children(on ? [on.el] : [])] };
+      const after = when + (ends.length ? `. ${ends.join(" ")}` : ""),
+        whole = says + after,
+        full = px(whole) + (ends.length > 1 || begun(told) ? twice : 0),
+        wide = Math.min(full, most);
+      return {
+        wide: wide + (on ? on.wide + FLOAT_GAP : 0),
+        rows: [
+          floatRow()
+            .id("answer-bar")
+            .child(
+              words(h_flex())
+                .id("answer-told")
+                .h(ROW)
+                .max_w(most)
+                .gap(6)
+                .items_center()
+                .child(
+                  late
+                    ? svg(CLOCK).size(ICON).flex_none().text_color(t.muted)
+                    : checkOver(t, "told", null, t.motion?.here("told") ?? true),
+                )
+                .child(
+                  full > most
+                    ? h_flex()
+                        .min_w(0)
+                        .children(naming(t, whole, its))
+                    : h_flex()
+                        .children(naming(t, says, its))
+                        .child(
+                          h_flex()
+                            .whitespace_nowrap()
+                            .font_normal()
+                            .text_color(t.muted)
+                            .children(naming(t, after, its)),
+                        ),
+                )
+                .when(late || full > most, (e) => e.map(tipOn(t, "answer-told", late ? heldTip() : whole))),
+            )
+            .children(on ? [on.el] : []),
+        ],
+      };
     }
-    const said = this.seen(doc), answered = questions.filter((q) => isAnswered(said[q.key])).length, sent = questions.filter((q) => said[q.key]?.sent).length, sending = this.blocked(doc), picked = asks && this.waiting(doc).length > 0, ready = !sending && (picked || comments > 0);
-    const asked = asker(doc), to = sendsTo(doc), who = called(to.name, to.address), app = programAt(to.address), failed = this.failedOn(doc);
-    const gone = asked.address ? null : asked.name ? `${called(asked.name)} has closed${to.instead ? `, so ${who} gets these` : ready ? ", so copy these instead" : ""}.` : `Can't tell which session ${asks ? "asked" : "wrote this"}${to.instead ? `, so ${who} gets these` : ready ? ", so copy these and paste them there" : ""}.`;
+    const said = this.seen(doc),
+      answered = questions.filter((q) => isAnswered(said[q.key])).length,
+      sent = questions.filter((q) => said[q.key]?.sent).length,
+      sending = this.blocked(doc),
+      picked = asks && this.waiting(doc).length > 0,
+      ready = !sending && (picked || comments > 0);
+    const asked = asker(doc),
+      to = sendsTo(doc),
+      who = called(to.name, to.address),
+      app = programAt(to.address),
+      failed = this.failedOn(doc);
+    const gone = asked.address
+      ? null
+      : asked.name
+        ? `${called(asked.name)} has closed${to.instead ? `, so ${who} gets these` : ready ? ", so copy these instead" : ""}.`
+        : `Can't tell which session ${asks ? "asked" : "wrote this"}${to.instead ? `, so ${who} gets these` : ready ? ", so copy these and paste them there" : ""}.`;
     // Not once it has closed: whoever gets these next isn't the one that stopped.
     const back = asked.address ? questions.filter((q) => said[q.key]?.returned) : [];
-    const stopped = back.length ? `${who} stopped with the same choices${back.every((q) => q.id) ? ` for ${back.map((q) => q.id).join(" and ")}` : ""}.` : null;
+    const stopped = back.length
+      ? `${who} stopped with the same choices${back.every((q) => q.id) ? ` for ${back.map((q) => q.id).join(" and ")}` : ""}.`
+      : null;
     // What went wrong or to look out for is on a line above, or on the button in a pane too short for one.
-    const rest = (asks && sent === questions.length && leftIn(doc).any ? "Answer the rest in chat." : null) ?? stopped, held = late ? waitsIn(called(told.to.name, told.to.address)) : null, aside = failed ?? held ?? rest ?? gone, hint = short && !failed && !held && !rest ? gone : null;
-    const counted = (does) => [asks && `${answered} of ${questions.length} ${does}`, comments && `${comments} unsent comment${comments === 1 ? "" : "s"}`].filter(Boolean).join(", "), counts = counted(sent && sent === answered ? "sent" : "answered");
-    const named = to.address && `Send to ${who}`, long = named && textPx(named, TEXT) + iconPx(app) > SEND_MOST - 26, name = long ? "Send" : named || (!comments ? "Copy answers" : picked ? "Copy both" : "Copy comments");
-    const recommends = asks && !sending && this.leftToRecommend(doc).length > 0 && (questions.length === 1 ? "Use recommended" : "Use all recommended");
-    const sendPx = (label) => Math.max(72, Math.ceil(textPx(label, TEXT) * BOLDER) + 26 + (label === named ? iconPx(app) : 0)), sayPx = figuresPx(counted("answered"), TEXT) + 2 * FLOAT_WORDS, px = (label) => sendPx(label) + (recommends ? textPx(recommends, TEXT) + 22 + FLOAT_GAP : 0) + (short ? 0 : ROW + FLOAT_GAP);
-    const led = sayPx + STEPS_ROOM - 2 * FLOAT_WORDS, over = sayPx + 2 * ROW + 4, steps = Boolean(arrows) && (short ? led + px(named ? "Send" : name) : over) <= room, lead = steps ? led : sayPx + FLOAT_GAP;
-    const fits = (label) => lead + px(label) <= room, whole = fits(name), cuts = !whole && ((short && fits("Send")) || px(name) > room), label = cuts && named ? "Send" : name, one = whole || (short && fits(label));
+    const rest = (asks && sent === questions.length && leftIn(doc).any ? "Answer the rest in chat." : null) ?? stopped,
+      held = late ? waitsIn(called(told.to.name, told.to.address)) : null,
+      aside = failed ?? held ?? rest ?? gone,
+      hint = short && !failed && !held && !rest ? gone : null;
+    const counted = (does) =>
+        [
+          asks && `${answered} of ${questions.length} ${does}`,
+          comments && `${comments} unsent comment${comments === 1 ? "" : "s"}`,
+        ]
+          .filter(Boolean)
+          .join(", "),
+      counts = counted(sent && sent === answered ? "sent" : "answered");
+    const named = to.address && `Send to ${who}`,
+      long = named && textPx(named, TEXT) + iconPx(app) > SEND_MOST - 26,
+      name = long ? "Send" : named || (!comments ? "Copy answers" : picked ? "Copy both" : "Copy comments");
+    const recommends =
+      asks &&
+      !sending &&
+      this.leftToRecommend(doc).length > 0 &&
+      (questions.length === 1 ? "Use recommended" : "Use all recommended");
+    const sendPx = (label) =>
+        Math.max(72, Math.ceil(textPx(label, TEXT) * BOLDER) + 26 + (label === named ? iconPx(app) : 0)),
+      sayPx = figuresPx(counted("answered"), TEXT) + 2 * FLOAT_WORDS,
+      px = (label) =>
+        sendPx(label) + (recommends ? textPx(recommends, TEXT) + 22 + FLOAT_GAP : 0) + (short ? 0 : ROW + FLOAT_GAP);
+    const led = sayPx + STEPS_ROOM - 2 * FLOAT_WORDS,
+      over = sayPx + 2 * ROW + 4,
+      steps = Boolean(arrows) && (short ? led + px(named ? "Send" : name) : over) <= room,
+      lead = steps ? led : sayPx + FLOAT_GAP;
+    const fits = (label) => lead + px(label) <= room,
+      whole = fits(name),
+      cuts = !whole && ((short && fits("Send")) || px(name) > room),
+      label = cuts && named ? "Send" : name,
+      one = whole || (short && fits(label));
     // Each as wide as it was before the send, so nothing beside it moves.
-    const count = figures(counts, TEXT), says = (ends) => (steps ? floatSteps(t, h_flex().id("answer-counts").child(count), sayPx - 2 * FLOAT_WORDS, ...arrows, ends, true) : floatRow().child(words(div()).id("answer-counts").min_w(sayPx).child(count)).children(ends ? [ends] : []));
-    const face = sending ? "Sending…" : told && !ready && named && sent && sent === answered ? "Sent" : label === named ? sendWords(t, who, ready, app) : label;
-    const go = solidButton("answers-send", face, t, (cx) => cx.spawn((cx) => this.send(doc, cx)), !ready).min_w(sendPx(label)).map(tipOn(t, "answers-send", [label === "Send" && named, hint].filter(Boolean).join(". ") || null, tipNaming(t, [{ name: who, app }])));
-    const buttons = () => floatRow().when(!one, (e) => e.w_full().justify_end()).when(Boolean(recommends), (e) => e.child(button("recommend", recommends, () => this.recommend(doc)).when(!one, (b) => b.flex_1().justify_center()).map(tipOn(t, "recommend", "Nothing goes out until you press Send"))))
-      .children(short || above ? [] : [iconButton("comment-end", BUBBLE, true, t, (cx) => comment(cx), "Comment on the whole doc", floatCorner(t))]).child(go);
+    const count = figures(counts, TEXT),
+      says = (ends) =>
+        steps
+          ? floatSteps(t, h_flex().id("answer-counts").child(count), sayPx - 2 * FLOAT_WORDS, ...arrows, ends, true)
+          : floatRow()
+              .child(words(div()).id("answer-counts").min_w(sayPx).child(count))
+              .children(ends ? [ends] : []);
+    const face = sending
+      ? "Sending…"
+      : told && !ready && named && sent && sent === answered
+        ? "Sent"
+        : label === named
+          ? sendWords(t, who, ready, app)
+          : label;
+    const go = solidButton("answers-send", face, t, (cx) => cx.spawn((cx) => this.send(doc, cx)), !ready)
+      .min_w(sendPx(label))
+      .map(
+        tipOn(
+          t,
+          "answers-send",
+          [label === "Send" && named, hint].filter(Boolean).join(". ") || null,
+          tipNaming(t, [{ name: who, app }]),
+        ),
+      );
+    const buttons = () =>
+      floatRow()
+        .when(!one, (e) => e.w_full().justify_end())
+        .when(Boolean(recommends), (e) =>
+          e.child(
+            button("recommend", recommends, () => this.recommend(doc))
+              .when(!one, (b) => b.flex_1().justify_center())
+              .map(tipOn(t, "recommend", "Nothing goes out until you press Send")),
+          ),
+        )
+        .children(
+          short || above
+            ? []
+            : [
+                iconButton(
+                  "comment-end",
+                  BUBBLE,
+                  true,
+                  t,
+                  (cx) => comment(cx),
+                  "Comment on the whole doc",
+                  floatCorner(t),
+                ),
+              ],
+        )
+        .child(go);
     const wide = one ? lead + px(label) : Math.max(steps ? over : sayPx, px(label));
-    return { wide, steps, rows: [
-      ...(aside && !hint ? [div().id("answer-aside").max_w(Math.min(room, Math.max(wide, ASIDE))).px(FLOAT_WORDS).pt(4).pb(6).font_medium().line_height(20 / 13).text_color(failed ? t.error_words : t.muted).child(namedLines(t, aside, [{ name: who, app }, { name: called(asked.name), app: closed }]))] : []),
-      ...(one ? [says(buttons()).id("answer-bar")] : [says().id("answer-says").h(ROW).mb(FLOAT_GAP), buttons().id("answer-bar")]),
-    ] };
+    return {
+      wide,
+      steps,
+      rows: [
+        ...(aside && !hint
+          ? [
+              div()
+                .id("answer-aside")
+                .max_w(Math.min(room, Math.max(wide, ASIDE)))
+                .px(FLOAT_WORDS)
+                .pt(4)
+                .pb(6)
+                .font_medium()
+                .line_height(20 / 13)
+                .text_color(failed ? t.error_words : t.muted)
+                .child(
+                  namedLines(t, aside, [
+                    { name: who, app },
+                    { name: called(asked.name), app: closed },
+                  ]),
+                ),
+            ]
+          : []),
+        ...(one
+          ? [says(buttons()).id("answer-bar")]
+          : [says().id("answer-says").h(ROW).mb(FLOAT_GAP), buttons().id("answer-bar")]),
+      ],
+    };
   }
 }

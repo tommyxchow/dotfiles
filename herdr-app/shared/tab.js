@@ -19,7 +19,8 @@ const pageOn = (pane) => (pane?.mod === MOD ? pageOf(pageIn(pane.tab)) : null);
 
 // A terminal's folder as a name: "~" at home, else its last part.
 export function folderName(cwd) {
-  const path = (cwd ?? "").replace(/[\\/]+/g, "/").replace(/(.)\/$/, "$1"), own = home().replace(/[\\/]+/g, "/");
+  const path = (cwd ?? "").replace(/[\\/]+/g, "/").replace(/(.)\/$/, "$1"),
+    own = home().replace(/[\\/]+/g, "/");
   return path.toLowerCase() === own.toLowerCase() ? "~" : path.split("/").pop() || path || null;
 }
 
@@ -27,9 +28,17 @@ export function folderName(cwd) {
 // running is called by where it is, since they're all the same shell.
 export function paneName(pane, k) {
   if (!pane) return "Terminal";
-  if (pane.mod) { const page = pageOn(pane); return page && (!pane.name || PAGES.some(({ name }) => name === pane.name)) ? page.name : pane.name ?? pane.title ?? pane.mod; }
+  if (pane.mod) {
+    const page = pageOn(pane);
+    return page && (!pane.name || PAGES.some(({ name }) => name === pane.name))
+      ? page.name
+      : (pane.name ?? pane.title ?? pane.mod);
+  }
   const { program } = pane;
-  if (program?.agent) return k?.name || k?.labels?.["tc.agent"] || pane.name || ownTitle(pane.title, program, pane.terminal) || program.name;
+  if (program?.agent)
+    return (
+      k?.name || k?.labels?.["tc.agent"] || pane.name || ownTitle(pane.title, program, pane.terminal) || program.name
+    );
   return pane.name || (program?.shell && folderName(pane.cwd)) || program?.name || "Terminal";
 }
 
@@ -49,11 +58,13 @@ export function liveTerminals() {
 
 // How the agent in a pane is doing, by its row's mark, or null for one at rest and for anything that's no agent.
 export function paneState(pane, k) {
-  const told = k?.told ?? pane.status, status = told === "working" && waitingOnly(k) ? "waiting" : told;
+  const told = k?.told ?? pane.status,
+    status = told === "working" && waitingOnly(k) ? "waiting" : told;
   // At rest by its own word, its work can still say more, and only the sidebar knows that (shared/work-states.js).
   // One that only waits on a command can have shipped, or its CI failed.
-  if (["done", "idle", "waiting"].includes(status)) return shared(MARKS)?.[pane.terminal] ?? (status === "idle" ? null : status);
-  return status === "error" ? "blocked" : status ?? null;
+  if (["done", "idle", "waiting"].includes(status))
+    return shared(MARKS)?.[pane.terminal] ?? (status === "idle" ? null : status);
+  return status === "error" ? "blocked" : (status ?? null);
 }
 
 // A pane's mark on its tab. A check there is news, that it finished and you haven't looked, so work that shipped keeps its
@@ -65,7 +76,10 @@ export function markOf(pane, k) {
 
 export const worst = (states) => states.reduce((top, next) => (urgency(next) > urgency(top) ? next : top), null);
 // What an agent says it's doing or asking, while it is.
-const report = (state, k) => { const says = state === "blocked" || state === "working" ? k?.report?.msg ?? k?.report ?? k?.says : null; return typeof says === "string" && says ? `: ${says.length > 140 ? `${says.slice(0, 139)}…` : says}` : ""; };
+const report = (state, k) => {
+  const says = state === "blocked" || state === "working" ? (k?.report?.msg ?? k?.report ?? k?.says) : null;
+  return typeof says === "string" && says ? `: ${says.length > 140 ? `${says.slice(0, 139)}…` : says}` : "";
+};
 
 // Everything a tab draws. The pane it's named after is its first agent's, else its first. `panes` and `live`
 // (liveTerminals) are looked up once a draw for all the tabs. `says` is its tooltip, and `about` what a card on it is about:
@@ -73,35 +87,72 @@ const report = (state, k) => { const says = state === "blocked" || state === "wo
 // Docs goes by the doc it's about (doc-tab.js), and needs you while that one does, as a session's does. `asks` is how many
 // docs need you in all, as the Inbox counts them. A session's with Docs beside it is about the session.
 export function tabFace(tab, panes, live) {
-  const own = panes.filter((pane) => pane.tab === tab.id), lead = own.find((pane) => pane.program?.agent) ?? own[0], program = lead?.program;
+  const own = panes.filter((pane) => pane.tab === tab.id),
+    lead = own.find((pane) => pane.program?.agent) ?? own[0],
+    program = lead?.program;
   const nameOf = (pane) => paneName(pane, live.get(pane?.terminal));
-  const doc = pageOn(lead)?.id === "docs" ? docIn(tab, own.length === 1) : null, asks = doc?.waits ?? 0;
+  const doc = pageOn(lead)?.id === "docs" ? docIn(tab, own.length === 1) : null,
+    asks = doc?.waits ?? 0;
   // One named after its program was named by Herdr, not by anyone, and one named after its page by the page.
-  const given = tab.named && tab.name !== program?.name && !(doc && gave(tab)), title = given ? null : doc?.title, name = given ? tab.name : title ? shortTitle(title) : nameOf(lead);
-  const states = own.map((pane) => markOf(pane, live.get(pane.terminal))), agents = worst(states), state = doc?.asks ? "blocked" : agents, others = own.filter((pane) => pane !== lead).map(nameOf);
-  const marked = agents ? own[states.indexOf(agents)] : lead, k = live.get(marked?.terminal);
-  const more = asks - (doc?.asks ? 1 : 0), other = doc?.asks ? "more " : doc?.path ? "other " : "";
+  const given = tab.named && tab.name !== program?.name && !(doc && gave(tab)),
+    title = given ? null : doc?.title,
+    name = given ? tab.name : title ? shortTitle(title) : nameOf(lead);
+  const states = own.map((pane) => markOf(pane, live.get(pane.terminal))),
+    agents = worst(states),
+    state = doc?.asks ? "blocked" : agents,
+    others = own.filter((pane) => pane !== lead).map(nameOf);
+  const marked = agents ? own[states.indexOf(agents)] : lead,
+    k = live.get(marked?.terminal);
+  const more = asks - (doc?.asks ? 1 : 0),
+    other = doc?.asks ? "more " : doc?.path ? "other " : "";
   const doing = stateName(state) && `${stateName(state)}${report(state, doc?.asks ? { says: doc.says } : k)}`;
   return {
-    name, state, asks, others, icon: program?.icon ?? (pageOn(lead) ?? PANELS.find(({ mod }) => mod === lead?.mod))?.icon ?? null, tint: program ? Boolean(program.tint) : true,
-    about: marked?.program?.agent && k ? { agent: { address: k.address, name: nameOf(marked), app: marked.program, says: report(state, k).slice(2) || null } } : null,
-    says: [[title || name, ...(given && doc?.asks ? [doc.title] : []), ...others].join(", "), [doing, more > 0 && count(more, `${other}doc needs you`, `${other}docs need you`)].filter(Boolean).join(", and ")].filter(Boolean).join(" · "),
+    name,
+    state,
+    asks,
+    others,
+    icon: program?.icon ?? (pageOn(lead) ?? PANELS.find(({ mod }) => mod === lead?.mod))?.icon ?? null,
+    tint: program ? Boolean(program.tint) : true,
+    about:
+      marked?.program?.agent && k
+        ? {
+            agent: {
+              address: k.address,
+              name: nameOf(marked),
+              app: marked.program,
+              says: report(state, k).slice(2) || null,
+            },
+          }
+        : null,
+    says: [
+      [title || name, ...(given && doc?.asks ? [doc.title] : []), ...others].join(", "),
+      [doing, more > 0 && count(more, `${other}doc needs you`, `${other}docs need you`)].filter(Boolean).join(", and "),
+    ]
+      .filter(Boolean)
+      .join(" · "),
   };
 }
 
 // What stands at its end: how its agent is doing, or whether its doc needs you, with how many docs do in all beside
 // the dot where that's more. With no dot, the number is other docs than the one it names.
-const COUNT = 12, BESIDE = 5;
+const COUNT = 12,
+  BESIDE = 5;
 const both = ({ asks, state }) => state === "blocked" && asks > 1;
 export const tabMark = (t, face, still = false) => {
-  const { asks, state } = face, many = (color) => div().text_color(color).child(figures(asks, COUNT));
-  return both(face) ? h_flex().gap(BESIDE).items_center().child(rowMark(t, state)).child(many(t.foreground)) : asks && state !== "blocked" ? many(t.needs_words) : rowMark(t, state, still);
+  const { asks, state } = face,
+    many = (color) => div().text_color(color).child(figures(asks, COUNT));
+  return both(face)
+    ? h_flex().gap(BESIDE).items_center().child(rowMark(t, state)).child(many(t.foreground))
+    : asks && state !== "blocked"
+      ? many(t.needs_words)
+      : rowMark(t, state, still);
 };
 // The room it takes, in a slot that otherwise is as wide for every tab.
 export const markPx = (face) => (both(face) ? ICON - 4 + BESIDE + figuresPx(face.asks, COUNT) : ICON);
 
 // Its picture: its program's own icon, or one of ours in the color of the words beside it.
-export const picture = ({ icon, tint }, ink) => (icon ? (tint ? svg(icon).text_color(ink) : image(icon)).size(ICON).flex_none() : null);
+export const picture = ({ icon, tint }, ink) =>
+  icon ? (tint ? svg(icon).text_color(ink) : image(icon)).size(ICON).flex_none() : null;
 
 // Where its name is cut when it's too long. A session's is one word with dashes, and those on one task start alike, so it
 // keeps both ends. Any other, like a doc's title, is a phrase, which reads on from its start and loses its end.

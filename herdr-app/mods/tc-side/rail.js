@@ -20,30 +20,122 @@ const COUNTED = ["wrong", "working", "waiting", "done", "shipped"];
 const OPEN = 200;
 
 export class Rail {
-  constructor(split) { this.split = split; this.cards = new HoverCards(undefined, OPEN); this.rows = new CardRows(); }
+  constructor(split) {
+    this.split = split;
+    this.cards = new HoverCards(undefined, OPEN);
+    this.rows = new CardRows();
+  }
 
   // `counts` are the agents by state, `face` is the first one's picture, `holding` whether HQ starts nothing new, and
   // `list` draws the card's rows, and `reviews` is how many wait. Null with nothing at all.
   render(t, counts, face, holding, reviews, list, unfold) {
-    const idle = counts.idle ?? 0, rows = COUNTED.map((state) => [state, counts[state]]).filter(([, count]) => count);
+    const idle = counts.idle ?? 0,
+      rows = COUNTED.map((state) => [state, counts[state]]).filter(([, count]) => count);
     const agents = Boolean(rows.length || idle || face);
     if (!agents && !reviews) return null;
     // They aren't agents, so they're a group of their own.
     const apart = agents && reviews > 0 ? GROUP : 0;
     // Every mark in one column and every number in the next, as wide as the widest.
-    const wide = Math.ceil(Math.max(...[...rows.map(([, count]) => count), ...(reviews ? [reviews] : [])].map((count) => figuresPx(count, TEXT)), 8));
-    const row = (id, mark, count) => h_flex().id(`count-${id}`).h(ROW).w_full().gap(5).items_center().justify_center().child(h_flex().w(14).flex_none().justify_center().children(mark ? [mark] : [])).child(div().w(wide).flex_none().children(count ? [count] : []));
+    const wide = Math.ceil(
+      Math.max(
+        ...[...rows.map(([, count]) => count), ...(reviews ? [reviews] : [])].map((count) => figuresPx(count, TEXT)),
+        8,
+      ),
+    );
+    const row = (id, mark, count) =>
+      h_flex()
+        .id(`count-${id}`)
+        .h(ROW)
+        .w_full()
+        .gap(5)
+        .items_center()
+        .justify_center()
+        .child(
+          h_flex()
+            .w(14)
+            .flex_none()
+            .justify_center()
+            .children(mark ? [mark] : []),
+        )
+        .child(
+          div()
+            .w(wide)
+            .flex_none()
+            .children(count ? [count] : []),
+        );
     // Lit by its card, which sees the pointer leave where Herdr doesn't say so (`offRow` in hover-card.js).
-    const group = v_flex().id("agents-counts").w(RAIL_W).flex_none().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, "agents-counts", { on: this.cards.live("agents-counts") })).on_click(() => { this.cards.reset(); unfold(); })
-      .children(rows.map(([state, count]) => row(state, stateMark(t, state), div().font_medium().text_color(state === "wrong" ? stateColor(t, "wrong") : t.foreground).child(figures(count, TEXT)))))
+    const group = v_flex()
+      .id("agents-counts")
+      .w(RAIL_W)
+      .flex_none()
+      .rounded(lookOf(t).corner)
+      .cursor_pointer()
+      .map(lights(t, "agents-counts", { on: this.cards.live("agents-counts") }))
+      .on_click(() => {
+        this.cards.reset();
+        unfold();
+      })
+      .children(
+        rows.map(([state, count]) =>
+          row(
+            state,
+            stateMark(t, state),
+            div()
+              .font_medium()
+              .text_color(state === "wrong" ? stateColor(t, "wrong") : t.foreground)
+              .child(figures(count, TEXT)),
+          ),
+        ),
+      )
       // With nothing going on, how many rest, or the one there is, like HQ on its own, so there's still a way to it.
-      .when(!rows.length && agents, (el) => el.child(h_flex().id(idle ? "count-idle" : "agents-face").h(ROW).items_center().justify_center().text_color(t.dim).child(idle ? figures(idle, TEXT) : face)))
-      .when(holding, (el) => el.child(row("holding", svg("mods/tc-side/circle-pause.svg").size(ICON).text_color(t.muted))))
-      .when(reviews > 0, (el) => el.child(row("reviews", svg(REVIEW_ICON).size(ICON).flex_none().text_color(t.muted), div().font_medium().text_color(t.foreground).child(figures(reviews, TEXT))).mt(apart)));
+      .when(!rows.length && agents, (el) =>
+        el.child(
+          h_flex()
+            .id(idle ? "count-idle" : "agents-face")
+            .h(ROW)
+            .items_center()
+            .justify_center()
+            .text_color(t.dim)
+            .child(idle ? figures(idle, TEXT) : face),
+        ),
+      )
+      .when(holding, (el) =>
+        el.child(row("holding", svg("mods/tc-side/circle-pause.svg").size(ICON).text_color(t.muted))),
+      )
+      .when(reviews > 0, (el) =>
+        el.child(
+          row(
+            "reviews",
+            svg(REVIEW_ICON).size(ICON).flex_none().text_color(t.muted),
+            div().font_medium().text_color(t.foreground).child(figures(reviews, TEXT)),
+          ).mt(apart),
+        ),
+      );
     const high = (Math.max(rows.length, agents ? 1 : 0) + (holding ? 1 : 0) + (reviews ? 1 : 0)) * ROW + apart;
-    return this.cards.float("agents-counts", group, "top_left", this.cards.live("agents-counts") && ((over) => besideCard(t, pop(v_flex(), this.cards.up, { left: -6 }).id("agents-card").on_mouse_move(() => this.split.still.moves("agents"))
-      .on_hover((on, cx) => { over(on, cx); if (on) this.split.still.moves("agents"); else this.split.still.leaves("agents", cx); }), high)
-      // In one block: Herdr leaves the room over a list's first row out of how far it scrolls, which cut its last row.
-      .child(this.rows.draw(t, "agents-card-list", grownRoom() - 2 * CARD_PAD, [v_flex().flex_none().children(list(CARD_AS))]))));
+    return this.cards.float(
+      "agents-counts",
+      group,
+      "top_left",
+      this.cards.live("agents-counts") &&
+        ((over) =>
+          besideCard(
+            t,
+            pop(v_flex(), this.cards.up, { left: -6 })
+              .id("agents-card")
+              .on_mouse_move(() => this.split.still.moves("agents"))
+              .on_hover((on, cx) => {
+                over(on, cx);
+                if (on) this.split.still.moves("agents");
+                else this.split.still.leaves("agents", cx);
+              }),
+            high,
+          )
+            // In one block: Herdr leaves the room over a list's first row out of how far it scrolls, which cut its last row.
+            .child(
+              this.rows.draw(t, "agents-card-list", grownRoom() - 2 * CARD_PAD, [
+                v_flex().flex_none().children(list(CARD_AS)),
+              ]),
+            )),
+    );
   }
 }

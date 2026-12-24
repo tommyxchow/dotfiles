@@ -7,9 +7,20 @@ import { host, loadMod, find, findAll, style, text, theme, focus_handle } from "
 // is a folder watch waiting for a change, which never comes in a test.
 function context() {
   const tasks = [];
-  const cx = { focus_handle, timer: { every() {}, after() {} }, notify() {}, stop_propagation() {}, spawn: (fn) => tasks.push(fn(cx)) };
+  const cx = {
+    focus_handle,
+    timer: { every() {}, after() {} },
+    notify() {},
+    stop_propagation() {},
+    spawn: (fn) => tasks.push(fn(cx)),
+  };
   const turn = () => new Promise((resolve) => setImmediate(resolve));
-  return { cx, settle: async () => { while (tasks.length) await Promise.race([tasks.shift(), turn()]); } };
+  return {
+    cx,
+    settle: async () => {
+      while (tasks.length) await Promise.race([tasks.shift(), turn()]);
+    },
+  };
 }
 
 const FOLDER = "C:/repos/api";
@@ -46,9 +57,17 @@ test("a space row shows its branch, ahead and behind, PR badge and uncommitted l
   const row = await spaceRow({ width: 420 });
 
   assert.equal(text(find(row, "where-s1")), "search-endpoint");
-  assert.equal(style(findAll(find(row, "where-s1"), (n) => text(n) === "search-endpoint").at(-1), "text_ellipsis_start"), true, "branches sharing a long prefix keep the end that differs");
+  assert.equal(
+    style(findAll(find(row, "where-s1"), (n) => text(n) === "search-endpoint").at(-1), "text_ellipsis_start"),
+    true,
+    "branches sharing a long prefix keep the end that differs",
+  );
   assert.ok(!find(row, "where-s1").tip, "it's all there already");
-  assert.equal(find(await spaceRow({ width: 380 }), "where-s1").tip, "search-endpoint", "and cut, resting on it says it whole");
+  assert.equal(
+    find(await spaceRow({ width: 380 }), "where-s1").tip,
+    "search-endpoint",
+    "and cut, resting on it says it whole",
+  );
   assert.equal(find(row, "ahead-s1").tip, "2 commits to push");
   assert.equal(find(row, "behind-s1").tip, "1 commit to pull");
   assert.equal(text(find(row, "badge-s1")), "#12 approved ✓");
@@ -60,19 +79,27 @@ test("a space row shows its branch, ahead and behind, PR badge and uncommitted l
 });
 
 test("a space not named for its repo says the repo before the branch, and the branch has the room alone where both don't fit", async () => {
-  const where = (row) => find(row, "where-s1"), wide = await spaceRow({ width: 500, name: "work" }), tight = await spaceRow({ width: 420, name: "work" });
+  const where = (row) => find(row, "where-s1"),
+    wide = await spaceRow({ width: 500, name: "work" }),
+    tight = await spaceRow({ width: 420, name: "work" });
 
   assert.equal(text(where(wide)), "api \u00b7\u00a0search-endpoint");
   assert.ok(!where(wide).tip, "it's all there already");
   assert.equal(text(where(tight)), "search-endpoint");
-  assert.equal(text(where(await spaceRow({ width: 380, name: "work" }))), "\u2026-endpoint", "cut at a dash, never inside a word");
+  assert.equal(
+    text(where(await spaceRow({ width: 380, name: "work" }))),
+    "\u2026-endpoint",
+    "cut at a dash, never inside a word",
+  );
   assert.equal(where(tight).tip, "api \u00b7 search-endpoint", "resting on it says the repo too");
 });
 
 test("a commit in a repo with twelve spaces runs three badge scripts at a time, and every space still gets its badge", async () => {
-  const folders = Array.from({ length: 12 }, (_, i) => `C:/repos/api-${i}`), answer = checkout();
+  const folders = Array.from({ length: 12 }, (_, i) => `C:/repos/api-${i}`),
+    answer = checkout();
   const waiting = [];
-  let running = 0, most = 0;
+  let running = 0,
+    most = 0;
   host.reset({
     spaces: folders.map((folder, i) => ({ id: `s${i}`, name: `api-${i}`, folder, tabs: [] })),
     exec: async (command, args) => {
@@ -87,7 +114,8 @@ test("a commit in a repo with twelve spaces runs three badge scripts at a time, 
   });
   const { SpaceList } = await loadMod("tc-side/spaces.js");
   const { cx, settle } = context();
-  const list = new SpaceList(cx, false), keys = folders.map((folder) => JSON.stringify([null, folder]));
+  const list = new SpaceList(cx, false),
+    keys = folders.map((folder) => JSON.stringify([null, folder]));
   list.refreshGit(keys, cx);
   await settle();
   assert.equal(keys.filter((key) => list.git[key]).length, 12, "the branches don't wait for the badges");
@@ -96,30 +124,74 @@ test("a commit in a repo with twelve spaces runs three badge scripts at a time, 
     await new Promise((resolve) => setImmediate(resolve));
   }
   assert.equal(most, 3);
-  assert.deepEqual(keys.filter((key) => !list.badge[key]), keys.slice(0, 1));
+  assert.deepEqual(
+    keys.filter((key) => !list.badge[key]),
+    keys.slice(0, 1),
+  );
 });
 
 // The Spaces part of a column `total` px high, with every row `row` px high once `lay` has measured them.
 async function spacesPart({ spaces = 1, total = 900, row = 30, zoom = 1, fit, inbox = 48, folded = false } = {}) {
-  const list = Array.from({ length: spaces }, (_, i) => ({ id: `s${i + 1}`, name: `space-${i + 1}`, folder: `${FOLDER}-${i}`, active: !i, tabs: [] }));
-  host.reset({ props: { part: "spaces" }, settings: { zoom }, spaces: list, localStorage: { "spaces.folded": String(folded) }, shared: { layout: "tc", ...(fit && { [FIT]: fit }) } });
-  const { default: SheetSide } = await loadMod("tc-side/main.js"), side = new SheetSide(), after = [];
-  const cx = { focus_handle, told: 0, timer: { every() {}, after: (_ms, fn) => after.push(fn) }, spawn() {}, notify() {}, stop_propagation() {} };
+  const list = Array.from({ length: spaces }, (_, i) => ({
+    id: `s${i + 1}`,
+    name: `space-${i + 1}`,
+    folder: `${FOLDER}-${i}`,
+    active: !i,
+    tabs: [],
+  }));
+  host.reset({
+    props: { part: "spaces" },
+    settings: { zoom },
+    spaces: list,
+    localStorage: { "spaces.folded": String(folded) },
+    shared: { layout: "tc", ...(fit && { [FIT]: fit }) },
+  });
+  const { default: SheetSide } = await loadMod("tc-side/main.js"),
+    side = new SheetSide(),
+    after = [];
+  const cx = {
+    focus_handle,
+    told: 0,
+    timer: { every() {}, after: (_ms, fn) => after.push(fn) },
+    spawn() {},
+    notify() {},
+    stop_propagation() {},
+  };
   side.init({ part: "spaces" }, cx);
-  side.told = () => { cx.told++; };
+  side.told = () => {
+    cx.told++;
+  };
   Object.assign(side.split, { total, inbox, alone: false });
   for (const { id } of list) side.spaces.shown.add(id); // as it is once git answers
-  const draw = () => side.render(cx), rows = () => findAll(draw(), (node) => node.elementId?.startsWith("space-fit-"));
-  const lay = () => { for (const one of rows()) one.handlers.on_size_change({ width: 252, height: (row + (style(one, "pb") ?? 0)) * zoom }, cx); };
-  const part = () => find(draw(), "sheet-spaces-part"), press = () => find(draw(), "section-spaces").handlers.on_click({}, cx);
-  return { side, cx, draw, rows, lay, part, press, over: () => after.splice(0).forEach((fn) => fn(cx)), most: () => style(part(), "max_h") };
+  const draw = () => side.render(cx),
+    rows = () => findAll(draw(), (node) => node.elementId?.startsWith("space-fit-"));
+  const lay = () => {
+    for (const one of rows())
+      one.handlers.on_size_change({ width: 252, height: (row + (style(one, "pb") ?? 0)) * zoom }, cx);
+  };
+  const part = () => find(draw(), "sheet-spaces-part"),
+    press = () => find(draw(), "section-spaces").handlers.on_click({}, cx);
+  return {
+    side,
+    cx,
+    draw,
+    rows,
+    lay,
+    part,
+    press,
+    over: () => after.splice(0).forEach((fn) => fn(cx)),
+    most: () => style(part(), "max_h"),
+  };
 }
-const FIT = JSON.stringify(["spaces.fit", "tc"]), saved = () => host.state.shared[FIT];
+const FIT = JSON.stringify(["spaces.fit", "tc"]),
+  saved = () => host.state.shared[FIT];
 
 test("the line under Spaces drags it taller or shorter, saved once it's let go", async () => {
-  const { draw, lay, most, cx, press, over } = await spacesPart({ spaces: 6, zoom: 2 }), grip = () => find(draw(), "spaces-grip");
+  const { draw, lay, most, cx, press, over } = await spacesPart({ spaces: 6, zoom: 2 }),
+    grip = () => find(draw(), "spaces-grip");
   lay();
-  const move = (y, pressed_button = "left") => find(draw(), "sheet-spaces-part").handlers.on_window_mouse_move({ position: { x: 0, y }, pressed_button }, cx);
+  const move = (y, pressed_button = "left") =>
+    find(draw(), "sheet-spaces-part").handlers.on_window_mouse_move({ position: { x: 0, y }, pressed_button }, cx);
   grip().handlers.on_mouse_down({ position: { x: 0, y: 500 } }, cx);
   move(400);
   assert.equal(most(), 225 - 50, "where the pointer is, in the layout's px");
@@ -131,12 +203,14 @@ test("the line under Spaces drags it taller or shorter, saved once it's let go",
   assert.deepEqual(saved(), { cap: 195 });
   move(100);
   assert.equal(most(), 195, "let go");
-  press(); over();
+  press();
+  over();
   assert.equal(grip(), null, "folded there is nothing to give room to");
 });
 
 test("a click on the Spaces heading folds its rows, remembered, and a second one halfway turns it around", async () => {
-  const { side, cx, draw, lay, press, over, rows } = await spacesPart({ spaces: 3 }), fold = () => find(draw(), "spaces-fold");
+  const { side, cx, draw, lay, press, over, rows } = await spacesPart({ spaces: 3 }),
+    fold = () => find(draw(), "spaces-fold");
   lay();
   const below = side.split.below();
   assert.equal(fold(), null, "at rest its rows are the list's own, so it can scroll to one");
@@ -148,7 +222,8 @@ test("a click on the Spaces heading folds its rows, remembered, and a second one
   assert.equal(localStorage.getItem("spaces.folded"), "false");
   over();
   assert.deepEqual([fold(), rows().length], [null, 3]);
-  press(); over();
+  press();
+  over();
   assert.equal(find(draw(), "space-s1"), null);
   assert.equal(text(find(draw(), "section-spaces")), "Spaces3");
   assert.ok(find(draw(), "sheet-new-space"), "a new space is still a click away");

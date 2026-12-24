@@ -33,40 +33,114 @@ import { fileURLToPath } from "node:url";
 // it is a public product's own site that a public setup would link to.
 export const PUBLIC_HOSTS = [
   // Source hosting anyone can use.
-  "github.com", "githubusercontent.com", "github.io", "gitlab.com", "bitbucket.org", "codeberg.org",
+  "github.com",
+  "githubusercontent.com",
+  "github.io",
+  "gitlab.com",
+  "bitbucket.org",
+  "codeberg.org",
   // Anthropic and the harnesses this repo configures.
-  "anthropic.com", "claude.ai", "claude.com", "opencode.ai", "artificialanalysis.ai",
+  "anthropic.com",
+  "claude.ai",
+  "claude.com",
+  "opencode.ai",
+  "artificialanalysis.ai",
   // Docs for the stacks and tools the repo's files name.
-  "nodejs.org", "npmjs.com", "pnpm.io", "nextjs.org", "vercel.com", "react.dev", "developer.mozilla.org",
-  "w3.org", "apache.org", "dart.dev", "flutter.dev", "expo.dev", "playwright.dev", "developers.cloudflare.com",
-  "schemastore.org", "fxtwitter.com", "shadcn.com", "ui.shadcn.com", "tailwindcss.com", "zod.dev",
-  "parallel.ai", "ghostty.org", "code.visualstudio.com", "microsoft.com", "apple.com",
-  "conventionalcommits.org", "cursor.com", "openai.com",
+  "nodejs.org",
+  "npmjs.com",
+  "pnpm.io",
+  "nextjs.org",
+  "vercel.com",
+  "react.dev",
+  "developer.mozilla.org",
+  "w3.org",
+  "apache.org",
+  "dart.dev",
+  "flutter.dev",
+  "expo.dev",
+  "playwright.dev",
+  "developers.cloudflare.com",
+  "schemastore.org",
+  "fxtwitter.com",
+  "shadcn.com",
+  "ui.shadcn.com",
+  "tailwindcss.com",
+  "zod.dev",
+  "parallel.ai",
+  "ghostty.org",
+  "code.visualstudio.com",
+  "microsoft.com",
+  "apple.com",
+  "conventionalcommits.org",
+  "cursor.com",
+  "openai.com",
   // The licence and the citations in the learn skill's copy of PRINCIPLES.md.
-  "creativecommons.org", "doi.org", "fightforthehuman.com",
+  "creativecommons.org",
+  "doi.org",
+  "fightforthehuman.com",
   // The licence link in the fonts' OFL.txt files, and Allo's author and Source Serif's in their copyright lines.
-  "scripts.sil.org", "joshpuckett.me", "www.adobe.com",
+  "scripts.sil.org",
+  "joshpuckett.me",
+  "www.adobe.com",
   // Python's public package index and its file host, in scan-skill.py.lock.
-  "pypi.org", "files.pythonhosted.org",
+  "pypi.org",
+  "files.pythonhosted.org",
   // RFC 2606 names reserved for examples.
-  "example.com", "example.org", "example.net", "example", "test", "invalid", "localhost",
+  "example.com",
+  "example.org",
+  "example.net",
+  "example",
+  "test",
+  "invalid",
+  "localhost",
 ];
 
 // Hosts whose first label names the customer: a company's own chat, tracker,
 // or wiki on a shared service. Matched in bare text too, not only in URLs.
 const TENANT_SERVICES = [
-  "atlassian.net", "jira.com", "slack.com", "okta.com", "oktapreview.com",
-  "sharepoint.com", "service-now.com", "servicenow.com", "zendesk.com", "pagerduty.com",
-  "datadoghq.com", "sentry.io", "notion.site", "monday.com", "webex.com",
-  "zoom.us", "ghe.com", "visualstudio.com", "awsapps.com",
+  "atlassian.net",
+  "jira.com",
+  "slack.com",
+  "okta.com",
+  "oktapreview.com",
+  "sharepoint.com",
+  "service-now.com",
+  "servicenow.com",
+  "zendesk.com",
+  "pagerduty.com",
+  "datadoghq.com",
+  "sentry.io",
+  "notion.site",
+  "monday.com",
+  "webex.com",
+  "zoom.us",
+  "ghe.com",
+  "visualstudio.com",
+  "awsapps.com",
 ];
 // Services that put the customer in the URL's path instead, like
 // dev.azure.com/<company>/<project>.
 const PATH_TENANT_SERVICES = ["dev.azure.com", "linear.app"];
 // First path segments that are the service's own public pages, not a customer.
 const PATH_TENANT_PUBLIC = new Set([
-  "docs", "pricing", "changelog", "about", "blog", "careers", "method", "features", "customers",
-  "contact", "security", "download", "integrations", "readme", "login", "signup", "privacy", "terms",
+  "docs",
+  "pricing",
+  "changelog",
+  "about",
+  "blog",
+  "careers",
+  "method",
+  "features",
+  "customers",
+  "contact",
+  "security",
+  "download",
+  "integrations",
+  "readme",
+  "login",
+  "signup",
+  "privacy",
+  "terms",
 ]);
 
 // Schemes that reach a server, where a host with no dot or a bare IP address
@@ -75,17 +149,60 @@ const PATH_TENANT_PUBLIC = new Set([
 const NETWORK_SCHEMES = new Set(["http", "https", "ssh", "git", "ftp", "ws", "wss"]);
 const LOOPBACK = /^(?:localhost|127(?:\.\d{1,3}){3}|0\.0\.0\.0)$/i;
 // Single words that tests and docs use as stand-in hosts.
-const PLACEHOLDER_HOSTS = new Set(["host", "hostname", "server", "remote", "foo", "bar", "baz", "example", "domain", "myhost", "yourhost"]);
+const PLACEHOLDER_HOSTS = new Set([
+  "host",
+  "hostname",
+  "server",
+  "remote",
+  "foo",
+  "bar",
+  "baz",
+  "example",
+  "domain",
+  "myhost",
+  "yourhost",
+]);
 
 // Top-level names only a private network resolves.
 const PRIVATE_TLDS = ["internal", "corp", "intranet", "intra", "lan", "local", "private", "home.arpa"];
 
 // Uppercase words before a dash and a number that are standards, not tickets.
 const NOT_TICKETS = new Set([
-  "UTF", "ISO", "SHA", "RFC", "CVE", "CWE", "AES", "RSA", "HTTP", "TLS", "SSL", "GPT", "ES", "ECMA",
-  "WCAG", "IPV", "MD", "BASE", "PEP", "ECMASCRIPT", "IEEE", "UTC", "GMT", "COVID", "LICENSE",
+  "UTF",
+  "ISO",
+  "SHA",
+  "RFC",
+  "CVE",
+  "CWE",
+  "AES",
+  "RSA",
+  "HTTP",
+  "TLS",
+  "SSL",
+  "GPT",
+  "ES",
+  "ECMA",
+  "WCAG",
+  "IPV",
+  "MD",
+  "BASE",
+  "PEP",
+  "ECMASCRIPT",
+  "IEEE",
+  "UTC",
+  "GMT",
+  "COVID",
+  "LICENSE",
   // License names.
-  "GPL", "LGPL", "AGPL", "MPL", "EPL", "BSD", "CC", "OFL", "EUPL",
+  "GPL",
+  "LGPL",
+  "AGPL",
+  "MPL",
+  "EPL",
+  "BSD",
+  "CC",
+  "OFL",
+  "EUPL",
 ]);
 // The docs and tests write example tickets as ABC-<number>.
 const EXAMPLE_TICKET_PREFIX = "ABC";
@@ -94,8 +211,21 @@ const EXAMPLE_TICKET_PREFIX = "ABC";
 // git/.gitconfig, coding agents in commit trailers, GitHub's no-reply forms, and
 // the reserved example names. The owner's is written out here rather than read
 // from that file, where a work fork may hold a work address.
-const PUBLIC_EMAILS = new Set(["tommyxchow@gmail.com", "noreply@anthropic.com", "cursoragent@cursor.com", "noreply@github.com"]);
-const PUBLIC_EMAIL_DOMAINS = ["users.noreply.github.com", "example.com", "example.org", "example.net", "example", "test", "invalid"];
+const PUBLIC_EMAILS = new Set([
+  "tommyxchow@gmail.com",
+  "noreply@anthropic.com",
+  "cursoragent@cursor.com",
+  "noreply@github.com",
+]);
+const PUBLIC_EMAIL_DOMAINS = [
+  "users.noreply.github.com",
+  "example.com",
+  "example.org",
+  "example.net",
+  "example",
+  "test",
+  "invalid",
+];
 // A placeholder value in a test or doc, not a secret.
 const PLACEHOLDER = /fake|example|placeholder|dummy|not-a-real|redacted|x{6,}/i;
 
@@ -128,7 +258,8 @@ const SELF_TEST_PATHS = new Set(["bin/leak-check.test.mjs", "git/hooks/pre-push.
 // Plain words with a short number in them, like a storage key's "panel-state-v2".
 const PLAIN_NAME = /^[a-z]+(?:[-_](?:[a-z]+|v?\d{1,3}))+$/;
 // Names whose value is a secret even when it is plain words, like a passphrase.
-const SURELY_SECRET = /(?:api|access|secret|private|account)[_-]?key|secret|token|passw|passphrase|pwd|[_-]pass|credential/i;
+const SURELY_SECRET =
+  /(?:api|access|secret|private|account)[_-]?key|secret|token|passw|passphrase|pwd|[_-]pass|credential/i;
 
 const HOST = String.raw`(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z][a-z0-9-]*[a-z0-9]`;
 const URL_RE = new RegExp(String.raw`\b[a-z][a-z0-9+.-]*://(?:[^\s/@]+@)?(${HOST})(?::\d+)?(/[\w.~%-]*[\w~%-])?`, "gi");
@@ -149,7 +280,11 @@ function hostMatches(host, list) {
 }
 
 function isGitHost(host) {
-  return host.toLowerCase().split(".").slice(0, -1).some((label) => GIT_LABEL.test(label));
+  return host
+    .toLowerCase()
+    .split(".")
+    .slice(0, -1)
+    .some((label) => GIT_LABEL.test(label));
 }
 
 function isPrivateHost(host) {
@@ -165,8 +300,28 @@ function isTenantHost(host) {
 // git.exe, so a host outside a URL counts only when it ends in a common
 // top-level domain or a private one.
 const BARE_TLDS = new Set([
-  "com", "net", "org", "io", "dev", "co", "ai", "app", "cloud", "tech", "biz", "info",
-  "us", "uk", "de", "ca", "au", "in", "eu", "jp", "xyz", ...PRIVATE_TLDS,
+  "com",
+  "net",
+  "org",
+  "io",
+  "dev",
+  "co",
+  "ai",
+  "app",
+  "cloud",
+  "tech",
+  "biz",
+  "info",
+  "us",
+  "uk",
+  "de",
+  "ca",
+  "au",
+  "in",
+  "eu",
+  "jp",
+  "xyz",
+  ...PRIVATE_TLDS,
 ]);
 
 // The kind of hit a host is, or null when it is fine to publish.
@@ -185,7 +340,9 @@ function escapeRegExp(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-export function readDenylist(file = process.env.LEAK_CHECK_DENYLIST || path.join(os.homedir(), ".config", "leak-check", "denylist.txt")) {
+export function readDenylist(
+  file = process.env.LEAK_CHECK_DENYLIST || path.join(os.homedir(), ".config", "leak-check", "denylist.txt"),
+) {
   if (!file || !fs.existsSync(file)) return { file: null, names: [] };
   const names = fs
     .readFileSync(file, "utf8")
@@ -227,7 +384,8 @@ export function scanLine(line, matchers = []) {
     const [, scheme, host] = m;
     if (!NETWORK_SCHEMES.has(scheme.toLowerCase()) || LOOPBACK.test(host)) continue;
     if (/^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) add("IP host", host);
-    else if (!host.includes(".") && host.length >= 3 && !PLACEHOLDER_HOSTS.has(host.toLowerCase())) add("single-word host", host);
+    else if (!host.includes(".") && host.length >= 3 && !PLACEHOLDER_HOSTS.has(host.toLowerCase()))
+      add("single-word host", host);
   }
   for (const m of line.matchAll(SSH_RE)) {
     hostsSeen.add(m[1].toLowerCase());
@@ -300,21 +458,36 @@ function scanPerson(name, email, source, matchers) {
 // Scans who made each listed commit, its message, the path of each file it adds
 // or changes, and the lines its diff adds.
 export function scanCommits(revArgs, matchers = [], cwd = process.cwd()) {
-  const shas = git(["rev-list", ...revArgs], cwd).split("\n").filter(Boolean);
+  const shas = git(["rev-list", ...revArgs], cwd)
+    .split("\n")
+    .filter(Boolean);
   const hits = [];
   for (const sha of shas) {
     const short = sha.slice(0, 7);
-    const [author, authorEmail, committer, committerEmail] = git(["log", "-1", "--format=%an%x00%ae%x00%cn%x00%ce", sha], cwd).trimEnd().split("\0");
+    const [author, authorEmail, committer, committerEmail] = git(
+      ["log", "-1", "--format=%an%x00%ae%x00%cn%x00%ce", sha],
+      cwd,
+    )
+      .trimEnd()
+      .split("\0");
     hits.push(...scanPerson(author, authorEmail, `${short} author`, matchers));
     hits.push(...scanPerson(committer, committerEmail, `${short} committer`, matchers));
     const message = git(["log", "-1", "--format=%B", sha], cwd);
     hits.push(...scanText(message, `${short} message`, matchers));
 
     // Listed apart from the diff below, which has no line naming an empty or a binary file.
-    const paths = git(["show", "--format=", "--name-only", "-z", "--no-renames", "--diff-filter=d", sha], cwd).split("\0").filter(Boolean);
+    const paths = git(["show", "--format=", "--name-only", "-z", "--no-renames", "--diff-filter=d", sha], cwd)
+      .split("\0")
+      .filter(Boolean);
     for (const file of paths) {
       if (DENYLIST_FILE.test(file)) {
-        hits.push({ source: `${short} ${file}`, line: 0, kind: "denylist file", match: file, text: "a file named like the leak-check denylist" });
+        hits.push({
+          source: `${short} ${file}`,
+          line: 0,
+          kind: "denylist file",
+          match: file,
+          text: "a file named like the leak-check denylist",
+        });
       }
       for (const hit of scanLine(file, matchers)) hits.push({ source: `${short} path`, line: 0, ...hit, text: file });
     }
@@ -357,7 +530,8 @@ export function formatHits(hits) {
 function clipboardCommand() {
   if (process.env.LEAK_CHECK_CLIPBOARD) return JSON.parse(process.env.LEAK_CHECK_CLIPBOARD);
   if (process.platform === "darwin") return ["pbcopy"];
-  if (process.platform === "win32") return ["powershell", "-NoProfile", "-Command", "[Console]::In.ReadToEnd() | Set-Clipboard"];
+  if (process.platform === "win32")
+    return ["powershell", "-NoProfile", "-Command", "[Console]::In.ReadToEnd() | Set-Clipboard"];
   return process.env.WAYLAND_DISPLAY ? ["wl-copy"] : ["xclip", "-selection", "clipboard"];
 }
 
@@ -365,20 +539,26 @@ function copyNote(file, matchers, denylistNote) {
   const text = fs.readFileSync(file, "utf8");
   const hits = scanText(text, file, matchers);
   if (hits.length) {
-    process.stdout.write(`leak-check: ${hits.length} hit${hits.length === 1 ? "" : "s"} in ${file} (${denylistNote}), so nothing was copied\n${formatHits(hits)}\n`);
+    process.stdout.write(
+      `leak-check: ${hits.length} hit${hits.length === 1 ? "" : "s"} in ${file} (${denylistNote}), so nothing was copied\n${formatHits(hits)}\n`,
+    );
     return 1;
   }
   process.stdout.write(text.endsWith("\n") ? text : `${text}\n`);
   // The clipboard belongs to whoever is at the computer, and a try with two
   // lines of test text once wiped what they had copied (2026-12-22).
   if (!/^\uFEFF?UPSTREAM NOTE\b/.test(text)) {
-    process.stdout.write(`leak-check: clean (${denylistNote}), but not copied, since it doesn't start with "UPSTREAM NOTE"\n`);
+    process.stdout.write(
+      `leak-check: clean (${denylistNote}), but not copied, since it doesn't start with "UPSTREAM NOTE"\n`,
+    );
     return 0;
   }
   const [command, ...args] = clipboardCommand();
   const copied = spawnSync(command, args, { input: text });
   if (copied.status !== 0) {
-    process.stderr.write(`leak-check: clean (${denylistNote}), but ${command} failed, so copy the note above by hand\n`);
+    process.stderr.write(
+      `leak-check: clean (${denylistNote}), but ${command} failed, so copy the note above by hand\n`,
+    );
     return 2;
   }
   process.stdout.write(`leak-check: clean (${denylistNote}), copied to the clipboard\n`);
@@ -424,7 +604,9 @@ function main(argv) {
     process.stdout.write(`leak-check: clean (${scanned}, ${denylistNote})\n`);
     return 0;
   }
-  process.stdout.write(`leak-check: ${hits.length} hit${hits.length === 1 ? "" : "s"} in ${scanned} (${denylistNote})\n${formatHits(hits)}\n`);
+  process.stdout.write(
+    `leak-check: ${hits.length} hit${hits.length === 1 ? "" : "s"} in ${scanned} (${denylistNote})\n${formatHits(hits)}\n`,
+  );
   return 1;
 }
 

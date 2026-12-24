@@ -39,32 +39,17 @@ import { changeKey } from "./shared/changed.js";
 import { Clicks } from "./shared/work-rows.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 
-export const HOME = "home", AGENTS = "agents";
+export const HOME = "home",
+  AGENTS = "agents";
 // Home's sections, in order. Each is drawn with (theme, view, cx) and is null with nothing to show. `main` is
 // the wide column and `side` the one beside it. On a narrower page that one comes after it, as the two of `halves` while
 // both fit, which are about as tall as each other. One a copy of this repo hides is left out of all of them.
 const kept = (parts) => parts.filter((part) => !CUSTOM.hide.home.includes(part.name));
 export const SECTIONS = {
-  main: kept([
-    needs,
-    asked,
-    agents,
-    reviews,
-    loose,
-  ]),
+  main: kept([needs, asked, agents, reviews, loose]),
   // Under those where there are two columns, and at the end where there's one, which keeps Today in sight.
-  more: kept([
-    shipped,
-  ]),
-  side: kept([
-    today,
-    wrong,
-    docs,
-    decided,
-    usage,
-    repos,
-    commits,
-  ]),
+  more: kept([shipped]),
+  side: kept([today, wrong, docs, decided, usage, repos, commits]),
   halves: [
     [today, wrong, docs, usage],
     [decided, repos, commits],
@@ -83,14 +68,31 @@ function logHere(log) {
   const name = only();
   if (!name) return log;
   const names = namesKey(); // Who's in it can change with neither.
-  if (scoped?.name !== name || scoped.names !== names || scoped.entries !== log.entries || scoped.asks !== log.asks) scoped = { name, names, entries: log.entries, asks: log.asks, log: Object.create(log, { entries: { value: here(log.entries, projectIn) }, asks: { value: here(log.asks, ({ by }) => projectOf({ name: by })) } }) };
+  if (scoped?.name !== name || scoped.names !== names || scoped.entries !== log.entries || scoped.asks !== log.asks)
+    scoped = {
+      name,
+      names,
+      entries: log.entries,
+      asks: log.asks,
+      log: Object.create(log, {
+        entries: { value: here(log.entries, projectIn) },
+        asks: { value: here(log.asks, ({ by }) => projectOf({ name: by })) },
+      }),
+    };
   return scoped.log;
 }
 const numbers = new WeakMap();
 let last = 0;
-const numberOf = (it) => { if (!numbers.has(it)) numbers.set(it, ++last); return numbers.get(it); };
-const VIEWS = [{ id: "cards", label: "Cards", draw: cards }, { id: "steps", label: "Steps", draw: steps }];
-const VIEW = "agents.view", viewOf = (id) => VIEWS.find((view) => view.id === id) ?? VIEWS[0];
+const numberOf = (it) => {
+  if (!numbers.has(it)) numbers.set(it, ++last);
+  return numbers.get(it);
+};
+const VIEWS = [
+  { id: "cards", label: "Cards", draw: cards },
+  { id: "steps", label: "Steps", draw: steps },
+];
+const VIEW = "agents.view",
+  viewOf = (id) => VIEWS.find((view) => view.id === id) ?? VIEWS[0];
 // How long the sidebar gets to share after the page comes on screen, which it does within a second, before what it
 // last said counts as old.
 const AWAKE_MS = 3000;
@@ -103,14 +105,32 @@ const HOLD_MOST = 30_000;
 
 // Whether the sidebar shows its lists beside the page, so Home doesn't say the same rows again. It's looked up at each draw, since the
 // sidebar shares nothing the moment it's folded.
-const sidebarOpen = () => { const it = findNode(layout(), SIDEBAR.id); return Boolean(it) && !it.hidden && expanded(it.size?.px); };
+const sidebarOpen = () => {
+  const it = findNode(layout(), SIDEBAR.id);
+  return Boolean(it) && !it.hidden && expanded(it.size?.px);
+};
 
 export class HomePage {
   // `log` is the activity log, which the Activity page reads too.
   constructor(log) {
-    this.log = log; this.data = new HomeData(); this.looks = new Looks(); this.pictures = new Pictures(); this.cards = new HoverCards(); this.views = new RowViews([...OWN.keys()].map((part) => part.name).concat([HOME, AGENTS].map((id) => `bar-${id}`))); this.parts = new Map(); this.clicks = new Clicks();
-    this.looked = new LastLook(); this.held = new HeldList(); this.heldRows = new HeldList(); this.rest = new Resting(); this.rest.cards.add(this.cards); this.asks = { were: new Map() }; this.allNeeds = this.allAsked = false; this.scrolls = new Map([HOME, AGENTS].map((id) => [id, ScrollHandle.new()]));
-    this.awake = this.ticked = Date.now(); this.parade = new Parade();
+    this.log = log;
+    this.data = new HomeData();
+    this.looks = new Looks();
+    this.pictures = new Pictures();
+    this.cards = new HoverCards();
+    this.views = new RowViews([...OWN.keys()].map((part) => part.name).concat([HOME, AGENTS].map((id) => `bar-${id}`)));
+    this.parts = new Map();
+    this.clicks = new Clicks();
+    this.looked = new LastLook();
+    this.held = new HeldList();
+    this.heldRows = new HeldList();
+    this.rest = new Resting();
+    this.rest.cards.add(this.cards);
+    this.asks = { were: new Map() };
+    this.allNeeds = this.allAsked = false;
+    this.scrolls = new Map([HOME, AGENTS].map((id) => [id, ScrollHandle.new()]));
+    this.awake = this.ticked = Date.now();
+    this.parade = new Parade();
   }
 
   // Once a second while `id` is the page on screen. `looking` is whether the window is in front too.
@@ -120,21 +140,36 @@ export class HomePage {
     if (id === HOME && this.parade.waits && this.atTop(looking)) cx.notify();
     if ([this.held, this.heldRows].filter((list) => list.tick()).length) cx.notify();
     this.data.tick(cx);
-    this.looks.tick(cx); this.pictures.tick(cx);
+    this.looks.tick(cx);
+    this.pictures.tick(cx);
     // Times to go and the day's strip move on by the minute.
     const minute = Math.floor(Date.now() / 60_000);
-    if (minute !== this.minute || this.isStale() !== this.staleDrawn) { this.minute = minute; cx.notify(); }
+    if (minute !== this.minute || this.isStale() !== this.staleDrawn) {
+      this.minute = minute;
+      cx.notify();
+    }
   }
   // Whether someone sees the room over Home's headline.
-  atTop(looking) { return looking && this.scrolls.get(HOME).offset().y < HIGH / 2; }
-  leave() { this.views.putOut(); this.held.drop(); this.heldRows.drop(); this.rest.here.clear(); this.cards.reset(); }
+  atTop(looking) {
+    return looking && this.scrolls.get(HOME).offset().y < HIGH / 2;
+  }
+  leave() {
+    this.views.putOut();
+    this.held.drop();
+    this.heldRows.drop();
+    this.rest.here.clear();
+    this.cards.reset();
+  }
   // A new review moves every row under it, and an agent that starts, closes or changes state every card after it, so while the pointer
   // moves over the page they stay as they were, as the sidebar's agents do. Never from old or missing facts, which would then stay up.
   holdRows(cx, now = Date.now()) {
-    const work = this.fresh(WORK, now), held = this.heldRows;
+    const work = this.fresh(WORK, now),
+      held = this.heldRows;
     if (!work || work.stale || now - this.awake < AWAKE_MS) return;
-    if (!held.asks) { this.holdFrom = now; held.hold({ reviews: work.reviews ?? [], agents: work.agents, loose: work.loose, listed: work.listed }, now); }
-    else if (now - this.holdFrom < HOLD_MOST) held.hold(held.asks, now);
+    if (!held.asks) {
+      this.holdFrom = now;
+      held.hold({ reviews: work.reviews ?? [], agents: work.agents, loose: work.loose, listed: work.listed }, now);
+    } else if (now - this.holdFrom < HOLD_MOST) held.hold(held.asks, now);
     else this.freeRows(cx);
   }
   freeRows(cx) {
@@ -142,35 +177,63 @@ export class HomePage {
     if (!held) return;
     this.heldRows.drop();
     // Drawn again only for what changed meanwhile, since the pointer goes on and off the page all through a drag of its edge.
-    const work = this.fresh(WORK), places = (agents = []) => agents.map((agent) => [agent.address, busy(agent)]);
-    if (JSON.stringify([held.reviews, places(held.agents), held.loose, held.listed]) !== JSON.stringify([work?.reviews ?? [], places(work?.agents), work?.loose, work?.listed])) cx.notify();
+    const work = this.fresh(WORK),
+      places = (agents = []) => agents.map((agent) => [agent.address, busy(agent)]);
+    if (
+      JSON.stringify([held.reviews, places(held.agents), held.loose, held.listed]) !==
+      JSON.stringify([work?.reviews ?? [], places(work?.agents), work?.loose, work?.listed])
+    )
+      cx.notify();
   }
-  pick(id) { localStorage.setItem(VIEW, id); this.cards.reset(); this.scrolls.get(AGENTS).scroll_to_item(0); }
+  pick(id) {
+    localStorage.setItem(VIEW, id);
+    this.cards.reset();
+    this.scrolls.get(AGENTS).scroll_to_item(0);
+  }
 
   // Notes that the page is on screen, and since when: nothing asks for it while it isn't, and it can be drawn meanwhile.
   look(now = Date.now()) {
-    if (now - this.ticked > AWAKE_MS) { this.awake = now; this.held.drop(); this.heldRows.drop(); this.cards.reset(); } // The pointer left while it was away.
+    if (now - this.ticked > AWAKE_MS) {
+      this.awake = now;
+      this.held.drop();
+      this.heldRows.drop();
+      this.cards.reset();
+    } // The pointer left while it was away.
     this.ticked = now;
   }
   // What the sidebar shared, or { stale } when it plainly stopped. Just back on screen, the last of it stays up until the
   // sidebar has had its moment to say it again.
   fresh(key, now = Date.now()) {
     const it = shared(key) ?? null;
-    return (it && now - it.at < STALE_MS) || now - this.awake < AWAKE_MS ? it : { stale: true, items: [], agents: [], loose: [], reviews: [] };
+    return (it && now - it.at < STALE_MS) || now - this.awake < AWAKE_MS
+      ? it
+      : { stale: true, items: [], agents: [], loose: [], reviews: [] };
   }
   // What the line under an all clear can be about (shared/day-facts.js), or null while a page that just came up reads the rest
   // of it. Only here is anything read, so `reads` is false on the other pages, which go by what there is.
   facts(reads, now = Date.now()) {
-    const commits = this.data.counted(now), work = shared(WORK), agents = work && now - work.at < SAID_MS ? work.agents : null;
+    const commits = this.data.counted(now),
+      work = shared(WORK),
+      agents = work && now - work.at < SAID_MS ? work.agents : null;
     if (!this.log.ready || (reads && !(commits && agents) && now - this.awake < AWAKE_MS)) return null;
     return factsOf({ commits, agents, entries: this.log.entries, windows: this.data.windows(now) }, now);
   }
-  isStale() { return [NEEDS, WORK].some((key) => this.fresh(key)?.stale); }
+  isStale() {
+    return [NEEDS, WORK].some((key) => this.fresh(key)?.stale);
+  }
 
   part(t, view, part, cx) {
     const own = OWN.get(part);
     if (!own) return part(t, view, cx);
-    const look = [view.at.side, dayOf(Date.now()), new Date().getHours(), changeKey(`home-${part.name}`), own.from(view), isMany() && namesKey(), only()].join(" ");
+    const look = [
+      view.at.side,
+      dayOf(Date.now()),
+      new Date().getHours(),
+      changeKey(`home-${part.name}`),
+      own.from(view),
+      isMany() && namesKey(),
+      only(),
+    ].join(" ");
     if (this.parts.get(part)?.look !== look) this.parts.set(part, { look, any: own.any(view) });
     return this.parts.get(part).any ? this.views.row(t, part.name, (t) => part(t, view, cx), { look }) : null;
   }
@@ -179,56 +242,223 @@ export class HomePage {
   // says less than it could, and in a full one a second line would push the rest out of sight. With one column all of it scrolls, so
   // only a short page has none. `sideAt` is how tall the column is without them, so what they add never changes the answer.
   spareIn({ two, short }, room) {
-    const left = !two ? (short ? 0 : Infinity) : this.sideAt === undefined ? 0 : Math.max(0, Math.floor((room - this.sideAt) / WORDS));
+    const left = !two
+      ? short
+        ? 0
+        : Infinity
+      : this.sideAt === undefined
+        ? 0
+        : Math.max(0, Math.floor((room - this.sideAt) / WORDS));
     return { left: this.rest.keep("side-lines", left, two), used: 0 };
   }
   sideIs(tall, used, cx) {
     const at = tall / (settings().zoom ?? 1) - used * WORDS;
     if (Math.abs(at - (this.sideAt ?? -Infinity)) <= 1) return; // Sizes come back rounded.
-    this.sideAt = at; cx.notify();
+    this.sideAt = at;
+    cx.notify();
   }
 
   home(t, view, cx) {
-    const { at } = view, draw = (sections) => sections.map((part) => this.part(t, view, part, cx)).filter(Boolean);
-    const column = (parts, width) => v_flex().w(width).flex_none().gap(at.short ? SECTION_SHORT : SECTION).children(parts);
-    const main = draw(SECTIONS.main), more = draw(SECTIONS.more), sides = (at.abreast ? SECTIONS.halves : [SECTIONS.side]).map(draw).filter((parts) => parts.length);
+    const { at } = view,
+      draw = (sections) => sections.map((part) => this.part(t, view, part, cx)).filter(Boolean);
+    const column = (parts, width) =>
+      v_flex()
+        .w(width)
+        .flex_none()
+        .gap(at.short ? SECTION_SHORT : SECTION)
+        .children(parts);
+    const main = draw(SECTIONS.main),
+      more = draw(SECTIONS.more),
+      sides = (at.abreast ? SECTIONS.halves : [SECTIONS.side]).map(draw).filter((parts) => parts.length);
     // With nothing for the other half, what there is takes both, so no half stands empty beside cut words.
     if (at.abreast && sides.length === 1) {
-      const [all] = sides, half = Math.ceil(all.length / 2);
+      const [all] = sides,
+        half = Math.ceil(all.length / 2);
       if (all.length > 1) sides.splice(0, 1, all.slice(0, half), all.slice(half));
-      else return column([...main, ...SECTIONS.halves.flat().map((part) => part(t, { ...view, at: { ...at, side: at.main } }, cx)).filter(Boolean), ...more], at.main);
+      else
+        return column(
+          [
+            ...main,
+            ...SECTIONS.halves
+              .flat()
+              .map((part) => part(t, { ...view, at: { ...at, side: at.main } }, cx))
+              .filter(Boolean),
+            ...more,
+          ],
+          at.main,
+        );
     }
     const side = sides.map((parts) => column(parts, at.side));
-    if (at.two) return h_flex().items_start().gap(at.gap).child(column([...main, ...more], at.main)).children(side.map((one) => one.pt(4).on_size_change((size, cx) => this.sideIs(size.height, view.spare.used, cx))));
-    return column([...main, ...(side.length ? [h_flex().items_start().gap(at.gap).children(side)] : []), ...more], at.main);
+    if (at.two)
+      return h_flex()
+        .items_start()
+        .gap(at.gap)
+        .child(column([...main, ...more], at.main))
+        .children(
+          side.map((one) => one.pt(4).on_size_change((size, cx) => this.sideIs(size.height, view.spare.used, cx))),
+        );
+    return column(
+      [...main, ...(side.length ? [h_flex().items_start().gap(at.gap).children(side)] : []), ...more],
+      at.main,
+    );
   }
 
   // Every agent, one way or the other, under how they stand. The switch isn't there with nothing to switch, and until the
   // sidebar has shared there's nothing said at all, since that would read as an answer.
   agents(t, view, cx) {
-    const { at, work, crew } = view, room = at.two ? at.main + at.gap + at.side : at.main, shown = viewOf(localStorage.getItem(VIEW)), any = crew.all.length > 0, under = { ...view, at: { ...at, main: room } };
-    const stands = !work ? "" : work.stale ? HIDDEN : agentsLine({ ...work, agents: here(work.agents, projectOf) }, true) || `No agents are running${inOnly()}.${only() ? "" : " Each one you start shows here."}`;
-    const fits = textPx("Agents", at.headline) + 18 + textPx(stands, LEAD) + 24 + switchPx(VIEWS.map((one) => one.label)) <= room, beside = this.rest.keep("agents-beside", fits, room), line = stands && div().id("agents-stand").min_w(0).when(beside, (e) => e.truncate()).text_size(LEAD).text_color(t.muted).child(stands);
-    return v_flex().w(room).gap(at.short ? 12 : 20)
-      .child(h_flex().gap(24).items_center().justify_between()
-        .child((beside ? h_flex().items_baseline().gap(18) : v_flex().gap(4)).min_w(0).child(div().flex_none().text_size(at.headline).line_height(1.2).font_semibold().text_color(t.foreground).child("Agents")).when(Boolean(line), (e) => e.child(line)))
-        .when(any, (e) => e.child(switcher("agents-view", VIEWS, shown.id, t, (id, cx) => { this.pick(id); cx.notify(); }))))
-      .child(v_flex().gap(SECTION).children([any && shown.draw(t, under, cx), loose(t, under)].filter(Boolean)));
+    const { at, work, crew } = view,
+      room = at.two ? at.main + at.gap + at.side : at.main,
+      shown = viewOf(localStorage.getItem(VIEW)),
+      any = crew.all.length > 0,
+      under = { ...view, at: { ...at, main: room } };
+    const stands = !work
+      ? ""
+      : work.stale
+        ? HIDDEN
+        : agentsLine({ ...work, agents: here(work.agents, projectOf) }, true) ||
+          `No agents are running${inOnly()}.${only() ? "" : " Each one you start shows here."}`;
+    const fits =
+        textPx("Agents", at.headline) + 18 + textPx(stands, LEAD) + 24 + switchPx(VIEWS.map((one) => one.label)) <=
+        room,
+      beside = this.rest.keep("agents-beside", fits, room),
+      line =
+        stands &&
+        div()
+          .id("agents-stand")
+          .min_w(0)
+          .when(beside, (e) => e.truncate())
+          .text_size(LEAD)
+          .text_color(t.muted)
+          .child(stands);
+    return v_flex()
+      .w(room)
+      .gap(at.short ? 12 : 20)
+      .child(
+        h_flex()
+          .gap(24)
+          .items_center()
+          .justify_between()
+          .child(
+            (beside ? h_flex().items_baseline().gap(18) : v_flex().gap(4))
+              .min_w(0)
+              .child(
+                div()
+                  .flex_none()
+                  .text_size(at.headline)
+                  .line_height(1.2)
+                  .font_semibold()
+                  .text_color(t.foreground)
+                  .child("Agents"),
+              )
+              .when(Boolean(line), (e) => e.child(line)),
+          )
+          .when(any, (e) =>
+            e.child(
+              switcher("agents-view", VIEWS, shown.id, t, (id, cx) => {
+                this.pick(id);
+                cx.notify();
+              }),
+            ),
+          ),
+      )
+      .child(
+        v_flex()
+          .gap(SECTION)
+          .children([any && shown.draw(t, under, cx), loose(t, under)].filter(Boolean)),
+      );
   }
 
   // `id` is which of the two, and `page` what the whole page has: { width, height, top, motion, docs, chip, show(id), actionOn(path), follow(link) }, where `top` is
   // how far under the bar a page starts and `docs` every doc, or null until they've been read, `cheer()` the line under an all clear, `chip(t, doc)` says what kind one is, and `looking` whether the page is on screen in the window in front.
-  draw(t, id, page, cx) { return this.views.drawing(cx, () => this.whole(t, id, page, cx)); }
-  whole(t, id, { width, height, top, motion, docs, chip, show, actionOn, follow, cheer, projectOf: ofDoc = () => null, looking = false }, cx) {
+  draw(t, id, page, cx) {
+    return this.views.drawing(cx, () => this.whole(t, id, page, cx));
+  }
+  whole(
+    t,
+    id,
+    {
+      width,
+      height,
+      top,
+      motion,
+      docs,
+      chip,
+      show,
+      actionOn,
+      follow,
+      cheer,
+      projectOf: ofDoc = () => null,
+      looking = false,
+    },
+    cx,
+  ) {
     if (window()?.visible) this.look();
-    this.staleDrawn = this.isStale(); this.minute = Math.floor(Date.now() / 60_000);
+    this.staleDrawn = this.isStale();
+    this.minute = Math.floor(Date.now() / 60_000);
     this.rest.waits = false;
-    const at = layoutOf(width, height), now = Date.now(), { data } = this, scroll = this.scrolls.get(id);
+    const at = layoutOf(width, height),
+      now = Date.now(),
+      { data } = this,
+      scroll = this.scrolls.get(id);
     motion.back = Math.max(motion.back, this.awake); // A step that changed while the page was away isn't walked to.
-    this.looks.want([]); this.looks.cx = cx; this.pictures.want([]); // For this draw only.
-    const work = this.fresh(WORK, now), kept = work && !work.stale ? this.heldRows.asks : null, reviews = kept?.reviews ?? work?.reviews ?? [], beside = new Set(sidebarOpen() ? (kept ?? work)?.listed : []), unlisted = (rows) => rows.filter(({ id }) => !beside.has(id)), crew = crewOf(work, kept?.agents), ours = (agents) => here(agents, projectOf);
-    const view = { at, spare: this.spareIn(at, height - top - SIDE_FOOT), motion, looks: this.looks, pictures: this.pictures, needs: this.fresh(NEEDS, now), work, reviews: unlisted(reviews), toReview: reviews.length, crew: { all: ours(crew.all), busy: ours(crew.busy) }, team: crew.all, projectOf: ofDoc, loose: unlisted(kept?.loose ?? work?.loose ?? []), log: logHere(this.log), docs, chip, commits: data.commits, cards: this.cards, clicks: this.clicks, day: () => this.day, point: (day, cx) => { this.day = day; cx.notify(); }, windows: data.windows(now), budget: data.budget, spent: data.spent, show, actionOn, follow, cheer, looked: this.looked, held: this.held, rest: this.rest, asks: this.asks, allAsked: this.allAsked, showAsked: (on) => { this.allAsked = on; }, allNeeds: this.allNeeds, showAll: (on) => { this.allNeeds = on; motion.forget(LEAVING); } };
-    const said = headlineOf(view.needs), light = view.needs?.light;
+    this.looks.want([]);
+    this.looks.cx = cx;
+    this.pictures.want([]); // For this draw only.
+    const work = this.fresh(WORK, now),
+      kept = work && !work.stale ? this.heldRows.asks : null,
+      reviews = kept?.reviews ?? work?.reviews ?? [],
+      beside = new Set(sidebarOpen() ? (kept ?? work)?.listed : []),
+      unlisted = (rows) => rows.filter(({ id }) => !beside.has(id)),
+      crew = crewOf(work, kept?.agents),
+      ours = (agents) => here(agents, projectOf);
+    const view = {
+      at,
+      spare: this.spareIn(at, height - top - SIDE_FOOT),
+      motion,
+      looks: this.looks,
+      pictures: this.pictures,
+      needs: this.fresh(NEEDS, now),
+      work,
+      reviews: unlisted(reviews),
+      toReview: reviews.length,
+      crew: { all: ours(crew.all), busy: ours(crew.busy) },
+      team: crew.all,
+      projectOf: ofDoc,
+      loose: unlisted(kept?.loose ?? work?.loose ?? []),
+      log: logHere(this.log),
+      docs,
+      chip,
+      commits: data.commits,
+      cards: this.cards,
+      clicks: this.clicks,
+      day: () => this.day,
+      point: (day, cx) => {
+        this.day = day;
+        cx.notify();
+      },
+      windows: data.windows(now),
+      budget: data.budget,
+      spent: data.spent,
+      show,
+      actionOn,
+      follow,
+      cheer,
+      looked: this.looked,
+      held: this.held,
+      rest: this.rest,
+      asks: this.asks,
+      allAsked: this.allAsked,
+      showAsked: (on) => {
+        this.allAsked = on;
+      },
+      allNeeds: this.allNeeds,
+      showAll: (on) => {
+        this.allNeeds = on;
+        motion.forget(LEAVING);
+      },
+    };
+    const said = headlineOf(view.needs),
+      light = view.needs?.light;
     // The Inbox's own light, unless it's for something Home has no line for.
     // Docs draws it, over the row above the page too.
     const hue = id === HOME && light?.hue && (light.hue === "needs" ? said.needs : said.clear) ? light.hue : null;
@@ -238,12 +468,62 @@ export class HomePage {
     // In the room over the headline, which a short page doesn't have. A view of its own, since what turns there would redraw the page.
     const marching = id === HOME && top >= HIGH ? this.parade.look(this.log, cx, this.atTop(looking), now) : null;
     this.parade.across(marching, width, cx);
-    return div().relative().size_full().text_size(TEXT).text_color(t.foreground).child(this.rest.on(div().id(`page-${id}`)).size_full().overflow_y_scroll().track_scroll(scroll)
-      .child(div().relative().w_full().flex_none()
-        .children(marching ? [this.views.part(t, "parade", (t) => parade(t, marching, { width, left: at.left }), div().absolute().top(top - HIGH - 2).left(0).right(0).h(HIGH).overflow_hidden())] : [])
-        .child(div().id("page-rows").pl(at.left).pt(top).pb(64)
-          .on_mouse_move((_e, cx) => this.holdRows(cx)).on_hover((over, cx) => (over ? this.holdRows(cx) : this.freeRows(cx)))
-          .child(id === HOME ? this.home(t, view, cx) : this.agents(t, view, cx)))))
-      .child(this.views.part(t, `bar-${id}`, (t) => div().size_full().children(scrollBar(t, `page-${id}`, scroll)), div().absolute().inset_0()));
+    return div()
+      .relative()
+      .size_full()
+      .text_size(TEXT)
+      .text_color(t.foreground)
+      .child(
+        this.rest
+          .on(div().id(`page-${id}`))
+          .size_full()
+          .overflow_y_scroll()
+          .track_scroll(scroll)
+          .child(
+            div()
+              .relative()
+              .w_full()
+              .flex_none()
+              .children(
+                marching
+                  ? [
+                      this.views.part(
+                        t,
+                        "parade",
+                        (t) => parade(t, marching, { width, left: at.left }),
+                        div()
+                          .absolute()
+                          .top(top - HIGH - 2)
+                          .left(0)
+                          .right(0)
+                          .h(HIGH)
+                          .overflow_hidden(),
+                      ),
+                    ]
+                  : [],
+              )
+              .child(
+                div()
+                  .id("page-rows")
+                  .pl(at.left)
+                  .pt(top)
+                  .pb(64)
+                  .on_mouse_move((_e, cx) => this.holdRows(cx))
+                  .on_hover((over, cx) => (over ? this.holdRows(cx) : this.freeRows(cx)))
+                  .child(id === HOME ? this.home(t, view, cx) : this.agents(t, view, cx)),
+              ),
+          ),
+      )
+      .child(
+        this.views.part(
+          t,
+          `bar-${id}`,
+          (t) =>
+            div()
+              .size_full()
+              .children(scrollBar(t, `page-${id}`, scroll)),
+          div().absolute().inset_0(),
+        ),
+      );
   }
 }

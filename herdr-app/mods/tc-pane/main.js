@@ -28,13 +28,14 @@ function icon(p, size, color) {
 function folder(cwd) {
   if (!cwd) return "";
   // Windows says a path with either slash and any case.
-  const [path, h] = [cwd, home()].map((one) => one.replace(/\\/g, "/")), inHome = `${path}/`.toLowerCase().startsWith(`${h}/`.toLowerCase());
+  const [path, h] = [cwd, home()].map((one) => one.replace(/\\/g, "/")),
+    inHome = `${path}/`.toLowerCase().startsWith(`${h}/`.toLowerCase());
   return inHome ? `~${path.slice(h.length)}` : cwd;
 }
 
 function programInk(theme, background) {
-  const rgb = [1, 3, 5].map(i => parseInt(background.slice(i, i + 2), 16));
-  const linear = channel => {
+  const rgb = [1, 3, 5].map((i) => parseInt(background.slice(i, i + 2), 16));
+  const linear = (channel) => {
     const srgb = channel / 255;
     return srgb <= 0.04045 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
   };
@@ -42,18 +43,36 @@ function programInk(theme, background) {
   const black = (light + 0.05) / 0.05;
   const white = 1.05 / (light + 0.05);
   const ink = black >= white ? 0 : 255;
-  const mix = weight => "#" + rgb.map(channel =>
-    Math.round(channel + (ink - channel) * weight).toString(16).padStart(2, "0")
-  ).join("");
+  const mix = (weight) =>
+    "#" +
+    rgb
+      .map((channel) =>
+        Math.round(channel + (ink - channel) * weight)
+          .toString(16)
+          .padStart(2, "0"),
+      )
+      .join("");
   const foreground = mix(1);
   return {
-    ...theme, foreground, muted: foreground, dim: mix(0.78), hover: mix(0.12),
-    picked: foreground, working: foreground, needs: foreground, needs_words: foreground, finished: foreground, wrong: foreground,
+    ...theme,
+    foreground,
+    muted: foreground,
+    dim: mix(0.78),
+    hover: mix(0.12),
+    picked: foreground,
+    working: foreground,
+    needs: foreground,
+    needs_words: foreground,
+    finished: foreground,
+    wrong: foreground,
   };
 }
 
 export default class Pane extends View {
-  init(_e, cx) { this.hovered = false; this.bar = new PageBar(cx); }
+  init(_e, cx) {
+    this.hovered = false;
+    this.bar = new PageBar(cx);
+  }
 
   button(t, id, icon, says, command, args, act = run) {
     return div()
@@ -72,48 +91,128 @@ export default class Pane extends View {
       .map(tipOn(this.dressed, id, says)); // In the theme's colors, whatever a program draws under the strip.
   }
 
-  render(cx) { return this.bar.motion.drawing(cx, () => this.draw(cx)); }
+  render(cx) {
+    return this.bar.motion.drawing(cx, () => this.draw(cx));
+  }
   draw(cx) {
     const pane = props()?.pane;
     const all = panes();
-    const p = all.find(p => p.pane === pane);
+    const p = all.find((p) => p.pane === pane);
     if (!p) return div();
     if (p.mod === "tc-docs") return this.bar.draw(dress(this.bar.motion.on(theme(), cx)), p, barIn(p.tab), cx);
-    const base = this.dressed = dress(this.bar.motion.on(theme(), cx));
+    const base = (this.dressed = dress(this.bar.motion.on(theme(), cx)));
     const background = p.program_background;
     const t = background ? programInk(base, background) : base;
     const name = stripName(p);
     const pic = icon(p.program, 14, p.focused ? t.foreground : t.dim);
     const st = markOf(p, liveTerminals().get(p.terminal));
     const inCode = codeWords();
-    return h_flex()
-      .id(`pane-head-${pane}`).map(tipRoom(this.dressed, `pane-head-${pane}`, 14))
-      .size_full()
-      .px(14)
-      .gap(8)
-      .items_center()
-      .when(!background, el => el.bg(t.background))
-      .text_size(12.5)
-      .on_hover((hovered, cx) => { this.hovered = hovered; cx.notify(); })
-      .on_click(() => run("pane.focus", { pane }))
-      .when(Boolean(pic), (el) => el.child(div().flex_none().opacity(p.focused || background ? 1 : 0.6).child(pic)))
-      .child(div().flex_none().truncate().max_w(260).font_medium().text_color(p.focused ? t.foreground : t.muted).child(name))
-      .when(p.zoomed, el => el.child(h_flex().id(`ph-zoomed-${pane}`).flex_none().h(20).px(7).gap(5).items_center().rounded(6)
-        .bg(t.picked + "24").text_size(11).font_medium().text_color(t.picked).cursor_pointer()
-        .hover(s => s.bg(t.picked + "38")).tooltip("Show all panes")
-        .on_click((_e, cx) => { cx.stop_propagation(); run("pane.zoom", { pane }); })
-        .child(svg("mods/pane/unzoom.svg").size(12))
-        .child(`Zoomed · ${all.filter(o => o.tab === p.tab).length} panes`)))
-      // The dot is a word's, not code's, so it keeps the app's font. The folder gives way before the branch, and each at its start.
-      .child(h_flex().flex_1().min_w(0).items_baseline().text_color(t.dim)
-        .child(div().min_w(0).flex_shrink(1000).truncate().text_ellipsis_start().map(inCode).child(folder(p.cwd)))
-        .when(Boolean(p.branch), (e) => e.child(div().flex_none().child("\u00a0·\u00a0")).child(div().min_w(0).truncate().text_ellipsis_start().map(inCode).child(p.branch))))
-      .when(Boolean(st) && st !== "blocked", el => el.child(stateMark(t, st)))
-      .when(st === "blocked", el => el.child(h_flex().flex_none().gap(6).items_center().font_medium().text_color(t.foreground).child(stateMark(t, st)).child(stateName(st))))
-      .when(this.hovered, el => el
-        .child(this.button(t, `ph-r-${pane}`, "split-right", "Split right", "pane.split", { direction: "right", pane }))
-        .child(this.button(t, `ph-d-${pane}`, "split-down", "Split down", "pane.split", { direction: "down", pane }))
-        .child(this.button(t, `ph-z-${pane}`, p.zoomed ? "unzoom" : "zoom", p.zoomed ? "Show all panes" : "Zoom", "pane.zoom", { pane }))
-        .child(this.button(t, `ph-x-${pane}`, "close", "Close pane", "pane.close", { pane }, () => closePane(pane))));
+    return (
+      h_flex()
+        .id(`pane-head-${pane}`)
+        .map(tipRoom(this.dressed, `pane-head-${pane}`, 14))
+        .size_full()
+        .px(14)
+        .gap(8)
+        .items_center()
+        .when(!background, (el) => el.bg(t.background))
+        .text_size(12.5)
+        .on_hover((hovered, cx) => {
+          this.hovered = hovered;
+          cx.notify();
+        })
+        .on_click(() => run("pane.focus", { pane }))
+        .when(Boolean(pic), (el) =>
+          el.child(
+            div()
+              .flex_none()
+              .opacity(p.focused || background ? 1 : 0.6)
+              .child(pic),
+          ),
+        )
+        .child(
+          div()
+            .flex_none()
+            .truncate()
+            .max_w(260)
+            .font_medium()
+            .text_color(p.focused ? t.foreground : t.muted)
+            .child(name),
+        )
+        .when(p.zoomed, (el) =>
+          el.child(
+            h_flex()
+              .id(`ph-zoomed-${pane}`)
+              .flex_none()
+              .h(20)
+              .px(7)
+              .gap(5)
+              .items_center()
+              .rounded(6)
+              .bg(t.picked + "24")
+              .text_size(11)
+              .font_medium()
+              .text_color(t.picked)
+              .cursor_pointer()
+              .hover((s) => s.bg(t.picked + "38"))
+              .tooltip("Show all panes")
+              .on_click((_e, cx) => {
+                cx.stop_propagation();
+                run("pane.zoom", { pane });
+              })
+              .child(svg("mods/pane/unzoom.svg").size(12))
+              .child(`Zoomed · ${all.filter((o) => o.tab === p.tab).length} panes`),
+          ),
+        )
+        // The dot is a word's, not code's, so it keeps the app's font. The folder gives way before the branch, and each at its start.
+        .child(
+          h_flex()
+            .flex_1()
+            .min_w(0)
+            .items_baseline()
+            .text_color(t.dim)
+            .child(div().min_w(0).flex_shrink(1000).truncate().text_ellipsis_start().map(inCode).child(folder(p.cwd)))
+            .when(Boolean(p.branch), (e) =>
+              e
+                .child(div().flex_none().child("\u00a0·\u00a0"))
+                .child(div().min_w(0).truncate().text_ellipsis_start().map(inCode).child(p.branch)),
+            ),
+        )
+        .when(Boolean(st) && st !== "blocked", (el) => el.child(stateMark(t, st)))
+        .when(st === "blocked", (el) =>
+          el.child(
+            h_flex()
+              .flex_none()
+              .gap(6)
+              .items_center()
+              .font_medium()
+              .text_color(t.foreground)
+              .child(stateMark(t, st))
+              .child(stateName(st)),
+          ),
+        )
+        .when(this.hovered, (el) =>
+          el
+            .child(
+              this.button(t, `ph-r-${pane}`, "split-right", "Split right", "pane.split", { direction: "right", pane }),
+            )
+            .child(
+              this.button(t, `ph-d-${pane}`, "split-down", "Split down", "pane.split", { direction: "down", pane }),
+            )
+            .child(
+              this.button(
+                t,
+                `ph-z-${pane}`,
+                p.zoomed ? "unzoom" : "zoom",
+                p.zoomed ? "Show all panes" : "Zoom",
+                "pane.zoom",
+                { pane },
+              ),
+            )
+            .child(
+              this.button(t, `ph-x-${pane}`, "close", "Close pane", "pane.close", { pane }, () => closePane(pane)),
+            ),
+        )
+    );
   }
 }

@@ -13,10 +13,20 @@ const { dayOf } = await loadMod("../shared/activity.js"); // The page looks a da
 const root = mkdtempSync(join(tmpdir(), "commits-"));
 after(() => rmSync(root, { recursive: true, force: true }));
 const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
-const git = (folder, args, more = {}) => execFileSync("git", ["-C", folder, ...args], { env: { ...env, ...more }, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
-const NOW = Date.now(), DAY = 86_400_000, at = (ms) => new Date(ms).toISOString();
+const git = (folder, args, more = {}) =>
+  execFileSync("git", ["-C", folder, ...args], {
+    env: { ...env, ...more },
+    encoding: "utf8",
+    stdio: ["ignore", "pipe", "ignore"],
+  });
+const NOW = Date.now(),
+  DAY = 86_400_000,
+  at = (ms) => new Date(ms).toISOString();
 function commit(folder, words, when, email = "me@example.test") {
-  git(folder, ["-c", `user.email=${email}`, "-c", "user.name=x", "commit", "--allow-empty", "-m", words], { GIT_AUTHOR_DATE: at(when), GIT_COMMITTER_DATE: at(NOW) });
+  git(folder, ["-c", `user.email=${email}`, "-c", "user.name=x", "commit", "--allow-empty", "-m", words], {
+    GIT_AUTHOR_DATE: at(when),
+    GIT_COMMITTER_DATE: at(NOW),
+  });
 }
 // The branch's last commit made again on this folder's branch, as a rebase does, with an ID of its own.
 function rebased(folder, branch) {
@@ -33,7 +43,9 @@ function repo(name) {
 }
 
 test("it counts your commits on every branch once, whatever folder of the repo it's given", async () => {
-  const one = repo("one"), two = repo("two"), tree = join(root, "one-tree");
+  const one = repo("one"),
+    two = repo("two"),
+    tree = join(root, "one-tree");
   commit(one, "feat: first", NOW - DAY);
   commit(one, "feat: theirs", NOW - DAY, "them@example.test");
   commit(one, "feat: long ago", NOW - 30 * DAY); // Made then and only rebased today.
@@ -47,12 +59,21 @@ test("it counts your commits on every branch once, whatever folder of the repo i
   const found = await commits(NOW - 7 * DAY, [one, tree, join(one, "deep"), two, root, join(root, "gone")]);
 
   assert.equal(found.repos, 2);
-  assert.deepEqual(await commits(NOW - 7 * DAY, [one, one.toUpperCase(), two]), found, "a path in another case is the same repo where the disk takes any");
-  assert.deepEqual(found.days, { [dayOf(NOW - DAY)]: { one: 1 }, [dayOf(NOW - 2 * DAY)]: { one: 1 }, [dayOf(NOW - 3 * DAY)]: { two: 1 } });
+  assert.deepEqual(
+    await commits(NOW - 7 * DAY, [one, one.toUpperCase(), two]),
+    found,
+    "a path in another case is the same repo where the disk takes any",
+  );
+  assert.deepEqual(found.days, {
+    [dayOf(NOW - DAY)]: { one: 1 },
+    [dayOf(NOW - 2 * DAY)]: { one: 1 },
+    [dayOf(NOW - 3 * DAY)]: { two: 1 },
+  });
 });
 
 test("one rebased in another clone counts once, though its ID is new", async () => {
-  const from = repo("before"), clone = join(root, "after");
+  const from = repo("before"),
+    clone = join(root, "after");
   commit(from, "feat: start", NOW - 30 * DAY);
   git(root, ["clone", "-q", from, clone]);
   git(clone, ["config", "user.email", "me@example.test"]);
@@ -65,7 +86,8 @@ test("one rebased in another clone counts once, though its ID is new", async () 
 });
 
 test("one amended in a shallow clone counts once, though that clone's history starts elsewhere", async () => {
-  const from = repo("deep-one"), clone = join(root, "shallow");
+  const from = repo("deep-one"),
+    clone = join(root, "shallow");
   commit(from, "feat: start", NOW - 30 * DAY);
   commit(from, "feat: one", NOW - DAY);
   git(root, ["clone", "-q", "--depth", "1", `file://${from.replace(/\\/g, "/").replace(/^(?!\/)/, "/")}`, clone]);
@@ -75,14 +97,17 @@ test("one amended in a shallow clone counts once, though that clone's history st
 });
 
 test("a line Git words oddly stops no other repo's count", async () => {
-  const odd = repo("odd"), fine = repo("plain");
-  commit(odd, "feat: pasted\u2028words", NOW - DAY); commit(fine, "feat: one", NOW - DAY);
+  const odd = repo("odd"),
+    fine = repo("plain");
+  commit(odd, "feat: pasted\u2028words", NOW - DAY);
+  commit(fine, "feat: one", NOW - DAY);
   git(odd, ["config", "log.showSignature", "true"]);
   assert.deepEqual((await commits(NOW - 7 * DAY, [odd, fine])).days, { [dayOf(NOW - DAY)]: { odd: 1, plain: 1 } });
 });
 
 test("a repo with no commits yet, or no email, has none and stops nothing", async () => {
-  const empty = repo("empty"), other = repo("other");
+  const empty = repo("empty"),
+    other = repo("other");
   commit(other, "feat: one", NOW - DAY);
   assert.deepEqual((await commits(NOW - 7 * DAY, [empty, other])).days, { [dayOf(NOW - DAY)]: { other: 1 } });
 });

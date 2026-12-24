@@ -9,17 +9,20 @@ export const SIDEBAR = { id: "sidebar" };
 export const DEFAULT_SIDEBAR_WIDTH = 268;
 // Narrower than this it's a strip of icons.
 export const OPENS_AT = 160;
-export const expanded = width => typeof width === "number" && width >= OPENS_AT;
+export const expanded = (width) => typeof width === "number" && width >= OPENS_AT;
 // On macOS its own close, minimize and expand buttons, 52 wide, with the 16 before them (make-layout.mjs) after them too.
-export const railWidth = () => window()?.platform === "macos" ? 84 : 48;
+export const railWidth = () => (window()?.platform === "macos" ? 84 : 48);
 // How far in from the window's left edge those buttons reach over the layout, with the 12 between two things on the row.
 // They're drawn 1 in from where the layout puts them. 0 where they aren't over it, which is on Windows, in full screen and
 // under a system title bar. They don't grow with the zoom, so zoomed in they take fewer of a mod's px.
 export function lightsRoom(root = layout()) {
-  const w = window(), at = root?.traffic_lights;
-  return w?.platform === "macos" && w.titlebar === "none" && !w.fullscreen && at ? (at[0] + 1 + 52) / (settings().zoom ?? 1) + 12 : 0;
+  const w = window(),
+    at = root?.traffic_lights;
+  return w?.platform === "macos" && w.titlebar === "none" && !w.fullscreen && at
+    ? (at[0] + 1 + 52) / (settings().zoom ?? 1) + 12
+    : 0;
 }
-export const sidebarMode = () => layoutOptions().sidebar_button === "hide" ? "hide" : "rail";
+export const sidebarMode = () => (layoutOptions().sidebar_button === "hide" ? "hide" : "rail");
 export const sidebarWidthKey = (name = shared("layout")) => JSON.stringify(["sidebar.width", name]);
 // The blocks in it that are another height with it folded go in the same go, or for a frame each would be drawn in the other's room.
 export function resizeSidebar(px) {
@@ -37,19 +40,23 @@ export function fitBlocks(width, only = null) {
 // A hidden sidebar leaves the sheet at the window's edge, so a margin takes its place.
 // Both changes go out together: one resize for the terminals, not two.
 const MARGIN = { id: "sheet-left-margin" };
-export const hideSidebar = () => { run("layout.hide", SIDEBAR); run("layout.show", MARGIN); };
-export const showSidebar = () => { run("layout.show", SIDEBAR); run("layout.hide", MARGIN); };
+export const hideSidebar = () => {
+  run("layout.hide", SIDEBAR);
+  run("layout.show", MARGIN);
+};
+export const showSidebar = () => {
+  run("layout.show", SIDEBAR);
+  run("layout.hide", MARGIN);
+};
 
 export function rememberWidth(root, sidebar) {
   if (!sidebar || (!sidebar.hidden && expanded(sidebar.size?.px))) return;
   const key = sidebarWidthKey();
   if (expanded(shared(key))) return;
   const source = root?.cloned_from?.name;
-  const inherited = [
-    sidebar.size?.px,
-    source ? shared(sidebarWidthKey(source)) : null,
-    shared("sidebar.width"),
-  ].find(expanded);
+  const inherited = [sidebar.size?.px, source ? shared(sidebarWidthKey(source)) : null, shared("sidebar.width")].find(
+    expanded,
+  );
   if (inherited !== undefined) setShared(key, inherited);
 }
 

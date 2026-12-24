@@ -16,5 +16,14 @@ export function appIcon(program, size, t) {
 // is the row it's in, as in tip.js.
 export function harnessIcon(t, id, app, runs, within) {
   const icon = appIcon(app, ICON, t);
-  return icon ? [div().id(`app-${id}`).flex_none().map(tipOn(t, `app-${id}`, runs ? app.name : `${app.name}, closed`, { within })).opacity(runs ? 1 : 0.65).child(icon)] : [];
+  return icon
+    ? [
+        div()
+          .id(`app-${id}`)
+          .flex_none()
+          .map(tipOn(t, `app-${id}`, runs ? app.name : `${app.name}, closed`, { within }))
+          .opacity(runs ? 1 : 0.65)
+          .child(icon),
+      ]
+    : [];
 }

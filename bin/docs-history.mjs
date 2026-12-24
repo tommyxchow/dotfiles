@@ -55,32 +55,61 @@ Object.assign(ENV, { GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1", G
 let gitKilled = false; // Whether a git command ran out of time, which on Windows leaves its lock behind.
 
 function run(args, { input = "", env = {}, cwd, encoding = "utf8", timeout = 60_000 } = {}) {
-  try { return execFileSync("git", args, { input, cwd, encoding, env: { ...ENV, ...env }, windowsHide: true, timeout, maxBuffer: 256 * 1024 * 1024, stdio: ["pipe", "pipe", "pipe"] }); } catch (err) {
+  try {
+    return execFileSync("git", args, {
+      input,
+      cwd,
+      encoding,
+      env: { ...ENV, ...env },
+      windowsHide: true,
+      timeout,
+      maxBuffer: 256 * 1024 * 1024,
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+  } catch (err) {
     if (err.code === "ETIMEDOUT") gitKilled = true;
     throw err;
   }
 }
 // Always from ~/docs, since git reads the paths a save hands it from the folder it runs in.
-const git = (args, input, options) => run(args, { ...options, input, cwd: DOCS, env: { GIT_DIR: HISTORY, GIT_WORK_TREE: DOCS, GIT_LITERAL_PATHSPECS: "1" } });
+const git = (args, input, options) =>
+  run(args, {
+    ...options,
+    input,
+    cwd: DOCS,
+    env: { GIT_DIR: HISTORY, GIT_WORK_TREE: DOCS, GIT_LITERAL_PATHSPECS: "1" },
+  });
 
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-const age = (file) => { try { return Date.now() - fs.statSync(file).mtimeMs; } catch { return 0; } };
+const age = (file) => {
+  try {
+    return Date.now() - fs.statSync(file).mtimeMs;
+  } catch {
+    return 0;
+  }
+};
 const isSetUp = () => fs.existsSync(path.join(HISTORY, "HEAD"));
 
 // Paths that differ from the last save, leaving out what is too big and, as a path ending in a
 // slash, a git repo someone put in ~/docs, which git can't store the files of.
 function changedPaths() {
   const entries = git(["status", "--porcelain", "-z", "--no-renames", "--untracked-files=all"]).split("\0");
-  return entries.filter(Boolean).map((entry) => entry.slice(3)).filter((file) => {
-    if (file.endsWith("/")) return false;
-    const stat = fs.statSync(path.join(DOCS, file), { throwIfNoEntry: false });
-    return !stat || stat.size <= MAX_BYTES; // No file there is one that was deleted.
-  });
+  return entries
+    .filter(Boolean)
+    .map((entry) => entry.slice(3))
+    .filter((file) => {
+      if (file.endsWith("/")) return false;
+      const stat = fs.statSync(path.join(DOCS, file), { throwIfNoEntry: false });
+      return !stat || stat.size <= MAX_BYTES; // No file there is one that was deleted.
+    });
 }
 
 // Makes a lock file holding `token`. False when there is one already.
 function take(file, token) {
-  try { fs.writeFileSync(file, token, { flag: "wx" }); return true; } catch (err) {
+  try {
+    fs.writeFileSync(file, token, { flag: "wx" });
+    return true;
+  } catch (err) {
     // Windows answers EPERM for a file another process is just deleting.
     if (err.code !== "EEXIST" && err.code !== "EPERM") throw err;
     return false;
@@ -90,9 +119,18 @@ function take(file, token) {
 // How long after its own lock a save can still make one of git's.
 const SAVE_MS = 2 * 60_000;
 
-const madeAt = (file) => { try { return fs.statSync(file).mtimeMs; } catch { return NaN; } };
-const GIT_LOCKS = ["index.lock", "HEAD.lock", "refs/heads/main.lock", "packed-refs.lock"].map((name) => path.join(HISTORY, name));
-const clearOlder = (files, ms) => files.filter((file) => age(file) > ms).forEach((file) => fs.rmSync(file, { force: true }));
+const madeAt = (file) => {
+  try {
+    return fs.statSync(file).mtimeMs;
+  } catch {
+    return NaN;
+  }
+};
+const GIT_LOCKS = ["index.lock", "HEAD.lock", "refs/heads/main.lock", "packed-refs.lock"].map((name) =>
+  path.join(HISTORY, name),
+);
+const clearOlder = (files, ms) =>
+  files.filter((file) => age(file) > ms).forEach((file) => fs.rmSync(file, { force: true }));
 
 // Clears the lock a killed save left, after the locks its git command left. Two saves can find the
 // same old one, and the slower would then remove the lock the faster has just made, so each looks
@@ -107,16 +145,22 @@ function clearOld(lock, token) {
     if (age(lock) <= STALE_MS) return;
     // The killed save made its git locks just after its own, which stays as the sign of it until they
     // go. Any other is a git command of the user's.
-    const its = GIT_LOCKS.filter((file) => { const after = madeAt(file) - madeAt(lock); return after > -1000 && after < SAVE_MS; });
+    const its = GIT_LOCKS.filter((file) => {
+      const after = madeAt(file) - madeAt(lock);
+      return after > -1000 && after < SAVE_MS;
+    });
     clearOlder(its, STALE_MS);
     if (its.some((file) => fs.existsSync(file))) return;
     fs.rmSync(lock, { force: true });
-  } finally { fs.rmSync(clearing, { force: true }); }
+  } finally {
+    fs.rmSync(clearing, { force: true });
+  }
 }
 
 // Runs `work` as the only save on this computer. False when another one held on for too long.
 function alone(work) {
-  const lock = path.join(HISTORY, "docs-history.lock"), token = randomUUID();
+  const lock = path.join(HISTORY, "docs-history.lock"),
+    token = randomUUID();
   for (const deadline = Date.now() + WAIT_MS; !take(lock, token); sleep(50)) {
     if (age(lock) > STALE_MS) clearOld(lock, token);
     if (Date.now() > deadline) return false;
@@ -128,7 +172,9 @@ function alone(work) {
   } finally {
     // One that took this long may have been cleared as old, and the lock is then another save's.
     let holder;
-    try { holder = fs.readFileSync(lock, "utf8"); } catch {}
+    try {
+      holder = fs.readFileSync(lock, "utf8");
+    } catch {}
     // Kept after a killed git command, so a later save clears that command's lock along with it.
     if (holder === token && !gitKilled) fs.rmSync(lock, { force: true });
   }
@@ -139,34 +185,48 @@ const locked = (err) => /\.lock'?: File exists/.test(err.stderr ?? "");
 // A git command of the user's holds git's own lock for a moment, so one that fails on it is tried again.
 function patiently(work) {
   for (const deadline = Date.now() + WAIT_MS; ; sleep(100)) {
-    try { return work(); } catch (err) {
+    try {
+      return work();
+    } catch (err) {
       if (!locked(err) || Date.now() > deadline) throw err;
     }
   }
 }
 
-const stage = (files) => patiently(() => git(["add", "--all", "--pathspec-from-file=-", "--pathspec-file-nul"], files.join("\0")));
+const stage = (files) =>
+  patiently(() => git(["add", "--all", "--pathspec-from-file=-", "--pathspec-file-nul"], files.join("\0")));
 
 // Whether a file is still there. Its folder says so even for one that can't be opened.
 function listed(file) {
   const full = path.join(DOCS, file);
-  try { return fs.readdirSync(path.dirname(full)).includes(path.basename(full)); } catch { return false; }
+  try {
+    return fs.readdirSync(path.dirname(full)).includes(path.basename(full));
+  } catch {
+    return false;
+  }
 }
 
 // Commits these files, and gives back the ones git couldn't read.
 function commit(files, message) {
   const unread = [];
-  try { stage(files); } catch (err) {
+  try {
+    stage(files);
+  } catch (err) {
     if (locked(err)) throw err;
     // One file can fail them all, like one that is gone again, one another program has locked, or
     // one named `nul` on Windows, so the rest go in one at a time.
     for (const file of files) {
-      try { stage([file]); } catch { if (listed(file)) unread.push(file); }
+      try {
+        stage([file]);
+      } catch {
+        if (listed(file)) unread.push(file);
+      }
     }
   }
   const fields = git(["diff", "--cached", "--name-status", "--no-renames", "-z"]).split("\0");
   const staged = [];
-  for (let i = 0; i + 1 < fields.length; i += 2) staged.push({ did: { A: "added", D: "deleted" }[fields[i]] ?? "changed", file: fields[i + 1] });
+  for (let i = 0; i + 1 < fields.length; i += 2)
+    staged.push({ did: { A: "added", D: "deleted" }[fields[i]] ?? "changed", file: fields[i + 1] });
   if (staged.length) patiently(() => git(["commit", "--quiet", "--file=-"], message(staged)));
   return unread;
 }
@@ -175,15 +235,23 @@ function commit(files, message) {
 function says(staged, by, session) {
   const did = staged.every((one) => one.did === staged[0].did) ? staged[0].did : "changed";
   const more = staged.length > 1 ? ` and ${staged.length - 1} more` : "";
-  return [`${staged[0].file}${more} ${did}${by}`, "", ...staged.map((one) => `${one.did} ${one.file}`), ...(session ? ["", session] : [])].join("\n");
+  return [
+    `${staged[0].file}${more} ${did}${by}`,
+    "",
+    ...staged.map((one) => `${one.did} ${one.file}`),
+    ...(session ? ["", session] : []),
+  ].join("\n");
 }
 
 // The hook's session: its name, a line to find it by, and whether it changed a doc in the turn that ended.
 function sessionOf(hook) {
   const lines = transcriptTail(hook.transcript_path);
   const title = hook.name || titleIn(lines);
-  const harness = hook.harness ?? "Claude Code", folder = hook.cwd ? path.basename(hook.cwd) : "";
-  const name = String(title || `a ${harness} session${folder ? ` in ${folder}` : ""}`).replace(/\s+/g, " ").slice(0, 60);
+  const harness = hook.harness ?? "Claude Code",
+    folder = hook.cwd ? path.basename(hook.cwd) : "";
+  const name = String(title || `a ${harness} session${folder ? ` in ${folder}` : ""}`)
+    .replace(/\s+/g, " ")
+    .slice(0, 60);
   const wrote = turnWrites(lines);
   return {
     name,
@@ -193,17 +261,25 @@ function sessionOf(hook) {
 }
 
 // One spelling for a path, since Windows takes either slash and any case.
-const key = (file) => { const full = path.resolve(file); return process.platform === "win32" ? full.toLowerCase() : full; };
+const key = (file) => {
+  const full = path.resolve(file);
+  return process.platform === "win32" ? full.toLowerCase() : full;
+};
 
 // The files the last turn wrote with an edit tool, by the edits whose result says they worked. A
 // command that names a doc may only read it, so what a script drew isn't in here.
 function turnWrites(lines) {
-  const wrote = new Set(), worked = new Set();
+  const wrote = new Set(),
+    worked = new Set();
   let opened = false;
   for (const line of lines.toReversed()) {
     if (!/"tool_use"|"type":"user"|"stop_reason":"(end_turn|stop_sequence)"/.test(line)) continue;
     let entry;
-    try { entry = JSON.parse(line); } catch { continue; } // The tail starts in the middle of a line.
+    try {
+      entry = JSON.parse(line);
+    } catch {
+      continue;
+    } // The tail starts in the middle of a line.
     const content = entry.message?.content;
     if (entry.type === "user" && startsTurn(entry, content)) break;
     // A system note can open a turn too, so a finished reply before any user entry ends the scan.
@@ -215,7 +291,13 @@ function turnWrites(lines) {
     if (entry.type !== "assistant") continue;
     for (const part of content) {
       const file = part.input?.file_path ?? part.input?.notebook_path;
-      if (part.type === "tool_use" && worked.has(part.id) && ["Write", "Edit", "NotebookEdit"].includes(part.name) && typeof file === "string") wrote.add(key(file));
+      if (
+        part.type === "tool_use" &&
+        worked.has(part.id) &&
+        ["Write", "Edit", "NotebookEdit"].includes(part.name) &&
+        typeof file === "string"
+      )
+        wrote.add(key(file));
     }
   }
   return wrote;
@@ -231,18 +313,35 @@ function startsTurn(entry, content) {
 // Saves what changed. `hook` is the session whose turn ended, or nothing when no session asked.
 function save(hook) {
   if (!changedPaths().length) return; // Nearly every turn ends here.
-  const session = hook && sessionOf(hook), unread = [];
+  const session = hook && sessionOf(hook),
+    unread = [];
   const done = alone(() => {
     // A save that was killed can leave files staged, which would go in under this session's name.
     patiently(() => git(["reset", "--quiet"]));
     const files = changedPaths(); // The save this one waited for may have taken them.
-    const first = !fs.existsSync(path.join(HISTORY, "refs", "heads", "main")) && !fs.existsSync(path.join(HISTORY, "packed-refs"));
-    if (!session) return files.length && unread.push(...commit(files, first ? () => "The docs as they were when this history began" : (staged) => says(staged, ", by hand or by a session that didn't save")));
-    const own = files.filter(session.changed), others = files.filter((file) => !session.changed(file));
+    const first =
+      !fs.existsSync(path.join(HISTORY, "refs", "heads", "main")) && !fs.existsSync(path.join(HISTORY, "packed-refs"));
+    if (!session)
+      return (
+        files.length &&
+        unread.push(
+          ...commit(
+            files,
+            first
+              ? () => "The docs as they were when this history began"
+              : (staged) => says(staged, ", by hand or by a session that didn't save"),
+          ),
+        )
+      );
+    const own = files.filter(session.changed),
+      others = files.filter((file) => !session.changed(file));
     if (own.length) unread.push(...commit(own, (staged) => says(staged, ` by ${session.name}`, session.line)));
     // Sessions work at once, so a turn that ends often finds a doc another one is still writing, and
     // OpenCode gives no transcript to tell by. This says only what is known.
-    if (others.length) unread.push(...commit(others, (staged) => says(staged, `, saved when ${session.name} finished a turn`, session.line)));
+    if (others.length)
+      unread.push(
+        ...commit(others, (staged) => says(staged, `, saved when ${session.name} finished a turn`, session.line)),
+      );
   });
   if (!done) throw new Error("another save is still running, so the next one takes these docs");
   if (unread.length) throw new Error(`everything is saved but ${unread.join(", ")}, which git can't read`);
@@ -251,16 +350,25 @@ function save(hook) {
 // Every commit as git's fast-export writes it, the oldest first: `text` up to its message, when it was
 // made, and a line for each file it changed. Read as latin1, so a message's length in bytes is its length here.
 function exported() {
-  const stream = git(["fast-export", "--no-data", `--refspec=refs/heads/main:${REWRITTEN}`, "refs/heads/main"], "", { encoding: "latin1" });
+  const stream = git(["fast-export", "--no-data", `--refspec=refs/heads/main:${REWRITTEN}`, "refs/heads/main"], "", {
+    encoding: "latin1",
+  });
   const commits = [];
   let first = "";
   for (let at = 0; at < stream.length;) {
-    const end = stream.indexOf("\n", at) + 1 || stream.length, line = stream.slice(at, end);
+    const end = stream.indexOf("\n", at) + 1 || stream.length,
+      line = stream.slice(at, end);
     at = end;
     if (line.startsWith("commit ")) commits.push({ text: first + line, at: 0, changes: [] });
     const commit = commits.at(-1);
-    if (!commit) { first += line; continue; }
-    if (/^[MD] /.test(line)) { commit.changes.push(line.trimEnd()); continue; }
+    if (!commit) {
+      first += line;
+      continue;
+    }
+    if (/^[MD] /.test(line)) {
+      commit.changes.push(line.trimEnd());
+      continue;
+    }
     if (line === "\n" || line.startsWith("commit ")) continue; // The blank one ends a commit.
     if (line.startsWith("merge ")) commit.merges = true;
     if (line.startsWith("committer ")) commit.at = Number(/ (\d+) [+-]\d{4}$/.exec(line.trimEnd())?.[1]) * 1000;
@@ -273,23 +381,41 @@ function exported() {
   return commits;
 }
 
-const added = (change) => { const [, blob, file] = /^M \d+ ([0-9a-f]+) (.+)$/.exec(change) ?? []; return blob ? { blob, file } : null; };
+const added = (change) => {
+  const [, blob, file] = /^M \d+ ([0-9a-f]+) (.+)$/.exec(change) ?? [];
+  return blob ? { blob, file } : null;
+};
 
 // The picture versions that were already replaced or deleted a month ago, each { blob, file, at }.
 function oldPictures(commits, now = Date.now()) {
   // A save never merges. In a history someone merged by hand, the docs of a month ago can't be read off in order.
   if (commits.some((commit) => commit.merges)) return [];
   // The docs as they were a month ago: up to the first newer commit, so one made with a wrong clock can't move it later.
-  const newer = commits.findIndex((commit) => !(commit.at <= now - PICTURE_MS)), then = (newer < 0 ? commits.length : newer) - 1;
-  const files = new Map(), old = [];
-  for (const { at, changes } of commits.slice(0, then + 1)) for (const change of changes) {
-    const one = added(change);
-    if (!one) files.delete(change.slice(2));
-    else { files.set(one.file, one.blob); if (PICTURE.test(one.file)) old.push({ ...one, at }); }
-  }
+  const newer = commits.findIndex((commit) => !(commit.at <= now - PICTURE_MS)),
+    then = (newer < 0 ? commits.length : newer) - 1;
+  const files = new Map(),
+    old = [];
+  for (const { at, changes } of commits.slice(0, then + 1))
+    for (const change of changes) {
+      const one = added(change);
+      if (!one) files.delete(change.slice(2));
+      else {
+        files.set(one.file, one.blob);
+        if (PICTURE.test(one.file)) old.push({ ...one, at });
+      }
+    }
   // Git keeps one copy of files with the same bytes, so a doc's words can be a picture's too, as two empty files are.
-  const words = commits.flatMap(({ changes }) => changes.map(added).filter((one) => one && !PICTURE.test(one.file)).map((one) => one.blob));
-  const kept = new Set([...files.values(), ...words, ...commits.slice(then + 1).flatMap(({ changes }) => changes.map((change) => added(change)?.blob))]);
+  const words = commits.flatMap(({ changes }) =>
+    changes
+      .map(added)
+      .filter((one) => one && !PICTURE.test(one.file))
+      .map((one) => one.blob),
+  );
+  const kept = new Set([
+    ...files.values(),
+    ...words,
+    ...commits.slice(then + 1).flatMap(({ changes }) => changes.map((change) => added(change)?.blob)),
+  ]);
   return old.filter((one) => !kept.has(one.blob));
 }
 
@@ -300,39 +426,83 @@ const REWRITTEN = "refs/docs-history/trimmed";
 // anywhere leaves a whole history behind.
 function rewriteWithout(commits, blobs) {
   // Deletes go first, since git deletes a file by its name even where a folder has just taken that name.
-  const rewritten = (changes) => changes.map((change) => { const one = added(change); return one && blobs.has(one.blob) ? `D ${one.file}` : change; }).sort((a, b) => (b[0] === "D") - (a[0] === "D"));
-  const text = commits.map(({ text, changes }) => `${text}${rewritten(changes).map((change) => `${change}\n`).join("")}\n`).join("");
-  const words = (of) => git(["log", "--raw", "--no-renames", "--no-abbrev", "--format=%ct", of]).split("\n").filter((line) => line && !PICTURE.test(line)).join("\n");
+  const rewritten = (changes) =>
+    changes
+      .map((change) => {
+        const one = added(change);
+        return one && blobs.has(one.blob) ? `D ${one.file}` : change;
+      })
+      .sort((a, b) => (b[0] === "D") - (a[0] === "D"));
+  const text = commits
+    .map(
+      ({ text, changes }) =>
+        `${text}${rewritten(changes)
+          .map((change) => `${change}\n`)
+          .join("")}\n`,
+    )
+    .join("");
+  const words = (of) =>
+    git(["log", "--raw", "--no-renames", "--no-abbrev", "--format=%ct", of])
+      .split("\n")
+      .filter((line) => line && !PICTURE.test(line))
+      .join("\n");
   const was = git(["rev-parse", "refs/heads/main"]).trim();
   try {
     git(["fast-import", "--quiet", "--force"], Buffer.from(text, "latin1"));
     const same = (what, of) => git([...what, REWRITTEN]) === git([...what, of]);
-    if (!same(["log", "-1", "--format=%T"], was) || !same(["rev-list", "--count"], was) || words(REWRITTEN) !== words(was)) throw new Error("the shorter history didn't match the docs, so nothing was dropped");
+    if (
+      !same(["log", "-1", "--format=%T"], was) ||
+      !same(["rev-list", "--count"], was) ||
+      words(REWRITTEN) !== words(was)
+    )
+      throw new Error("the shorter history didn't match the docs, so nothing was dropped");
     patiently(() => git(["update-ref", "-m", "trim", "refs/heads/main", REWRITTEN, was]));
     // Both would keep the old history, and the pictures with it.
     patiently(() => git(["reflog", "expire", "--expire=now", "HEAD", "refs/heads/main"]));
     fs.rmSync(path.join(HISTORY, "ORIG_HEAD"), { force: true });
-  } finally { patiently(() => git(["update-ref", "-d", REWRITTEN])); }
+  } finally {
+    patiently(() => git(["update-ref", "-d", REWRITTEN]));
+  }
 }
 
 const megabytes = (bytes) => `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 
 function trim(dry) {
   let old = [];
-  const look = () => { const commits = exported(); old = oldPictures(commits); return commits; };
+  const look = () => {
+    const commits = exported();
+    old = oldPictures(commits);
+    return commits;
+  };
   if (dry) look();
-  else if (!alone(() => { const commits = look(); if (old.length) rewriteWithout(commits, new Set(old.map((one) => one.blob))); })) throw new Error("a save is still running, so nothing was dropped");
+  else if (
+    !alone(() => {
+      const commits = look();
+      if (old.length) rewriteWithout(commits, new Set(old.map((one) => one.blob)));
+    })
+  )
+    throw new Error("a save is still running, so nothing was dropped");
   const blobs = [...new Set(old.map((one) => one.blob))];
   // The daily tidying a save no longer stops for. Git does it only once there are enough loose files to be worth it.
-  if (!dry && !blobs.length) git(["-c", "gc.autoDetach=false", "gc", "--quiet", "--auto"], "", { timeout: 15 * 60_000 });
+  if (!dry && !blobs.length)
+    git(["-c", "gc.autoDetach=false", "gc", "--quiet", "--auto"], "", { timeout: 15 * 60_000 });
   if (!blobs.length) return console.log("No picture was replaced or deleted over a month ago, so nothing goes.");
-  const size = new Map(git(["cat-file", "--batch-check=%(objectname) %(objectsize)"], blobs.join("\n")).trim().split("\n").map((line) => line.split(" ")));
-  if (dry) for (const { blob, file, at } of old) console.log(`${new Date(at).toLocaleDateString("en-CA")}  ${megabytes(size.get(blob)).padStart(8)}  ${file}`);
+  const size = new Map(
+    git(["cat-file", "--batch-check=%(objectname) %(objectsize)"], blobs.join("\n"))
+      .trim()
+      .split("\n")
+      .map((line) => line.split(" ")),
+  );
+  if (dry)
+    for (const { blob, file, at } of old)
+      console.log(`${new Date(at).toLocaleDateString("en-CA")}  ${megabytes(size.get(blob)).padStart(8)}  ${file}`);
   // Git frees the space itself. It passes over what is under an hour old, which a save may just be
   // writing, so this needs no lock, and it can take minutes.
   else git(["gc", "--quiet", "--prune=1.hour.ago"], "", { timeout: 15 * 60_000 });
   const total = megabytes(blobs.reduce((sum, blob) => sum + Number(size.get(blob)), 0));
-  console.log(`${dry ? "Would drop" : "Dropped"} ${blobs.length} picture${blobs.length === 1 ? "" : "s"} replaced or deleted over a month ago, ${total}.`);
+  console.log(
+    `${dry ? "Would drop" : "Dropped"} ${blobs.length} picture${blobs.length === 1 ? "" : "s"} replaced or deleted over a month ago, ${total}.`,
+  );
 }
 
 // Starts a trim of its own once a day, since a hook is stopped after a minute. The first comes a day
@@ -342,21 +512,33 @@ function trimDaily() {
   if (!isFirst && age(TRIMMED) < TRIM_EVERY_MS) return;
   fs.writeFileSync(TRIMMED, "");
   if (isFirst) return;
-  spawn(process.execPath, [fileURLToPath(import.meta.url), "trim"], { cwd: HISTORY, detached: true, stdio: "ignore", windowsHide: true }).unref(); // In its own folder, or the session's couldn't be removed.
+  spawn(process.execPath, [fileURLToPath(import.meta.url), "trim"], {
+    cwd: HISTORY,
+    detached: true,
+    stdio: "ignore",
+    windowsHide: true,
+  }).unref(); // In its own folder, or the session's couldn't be removed.
 }
 
 // A path with its links followed, as far down as it exists, since a history that was deleted still
 // has to match the way git wrote it.
 function real(file) {
-  const full = path.resolve(file), parent = path.dirname(full);
-  try { return fs.realpathSync.native(full); } catch { return parent === full ? full : path.join(real(parent), path.basename(full)); }
+  const full = path.resolve(file),
+    parent = path.dirname(full);
+  try {
+    return fs.realpathSync.native(full);
+  } catch {
+    return parent === full ? full : path.join(real(parent), path.basename(full));
+  }
 }
 
 // Whether ~/docs is a git repo other than this history's, whose files a save must not take. One with
 // no .git at all is still the docs, and the next init connects it again.
 function isAnotherRepo() {
   if (!fs.existsSync(POINTER)) return false;
-  const target = fs.statSync(POINTER).isFile() ? fs.readFileSync(POINTER, "utf8").match(/^gitdir: (.+?)\s*$/)?.[1] : null;
+  const target = fs.statSync(POINTER).isFile()
+    ? fs.readFileSync(POINTER, "utf8").match(/^gitdir: (.+?)\s*$/)?.[1]
+    : null;
   return !target || real(path.resolve(DOCS, target)) !== real(HISTORY);
 }
 
@@ -370,24 +552,49 @@ function init() {
   fs.mkdirSync(DOCS, { recursive: true });
   fs.mkdirSync(path.dirname(HISTORY), { recursive: true });
   const fresh = !isSetUp();
-  if (fresh || !fs.existsSync(POINTER)) run(["init", "--quiet", "--initial-branch=main", `--separate-git-dir=${HISTORY}`, DOCS]);
+  if (fresh || !fs.existsSync(POINTER))
+    run(["init", "--quiet", "--initial-branch=main", `--separate-git-dir=${HISTORY}`, DOCS]);
   // Kept in the history's own settings, so a git command typed in ~/docs sees the files the same way.
   // Git would tidy the history in the middle of a save once it has about 6,700 loose files. On Windows the save waits for
   // that, and at 80 seconds (2026-12-22) it outlasts the minute a save has, so the daily trim does it instead.
   // Git reads your ignore list from ~/.config/git/ignore even with no settings of yours, and would skip a doc it names.
-  const settings = { "core.autocrlf": "false", "core.excludesFile": "", "core.fsmonitor": "false", "core.longpaths": "true", "maintenance.auto": "false", "push.default": "nothing", "user.name": "docs-history", "user.email": "docs-history@localhost" };
+  const settings = {
+    "core.autocrlf": "false",
+    "core.excludesFile": "",
+    "core.fsmonitor": "false",
+    "core.longpaths": "true",
+    "maintenance.auto": "false",
+    "push.default": "nothing",
+    "user.name": "docs-history",
+    "user.email": "docs-history@localhost",
+  };
   for (const [key, value] of Object.entries(settings)) git(["config", key, value]);
   fs.mkdirSync(path.join(HISTORY, "info"), { recursive: true });
   fs.writeFileSync(path.join(HISTORY, "info", "exclude"), `# Written by docs-history init.\n${EXCLUDE.join("\n")}\n`);
   save();
-  if (git(["remote"]).trim()) console.log("  WARN  the history of ~/docs has a remote, and it is meant to stay on this computer; remove it with git -C ~/docs remote remove <name>");
+  if (git(["remote"]).trim())
+    console.log(
+      "  WARN  the history of ~/docs has a remote, and it is meant to stay on this computer; remove it with git -C ~/docs remote remove <name>",
+    );
   else console.log(`  ${fresh ? "SET " : "OK  "}  ~/docs keeps older versions in ~/.local/state/docs-history`);
 }
 
 function main(command, option) {
   if (command === "hook") {
     // A failed save must never reach the turn it follows, and the next one takes what it missed.
-    try { if (isSetUp() && fs.existsSync(DOCS) && !isAnotherRepo()) { try { save(JSON.parse(fs.readFileSync(0, "utf8"))); } finally { try { trimDaily(); } finally { backUpDaily(); } } } } catch {}
+    try {
+      if (isSetUp() && fs.existsSync(DOCS) && !isAnotherRepo()) {
+        try {
+          save(JSON.parse(fs.readFileSync(0, "utf8")));
+        } finally {
+          try {
+            trimDaily();
+          } finally {
+            backUpDaily();
+          }
+        }
+      }
+    } catch {}
     return 0;
   }
   const dry = command === "trim" && option === "--dry-run";
@@ -404,7 +611,10 @@ function main(command, option) {
     else save();
     return 0;
   } catch (err) {
-    const why = err.code === "ENOENT" && err.syscall?.startsWith("spawn") ? "git is missing" : (err.stderr || err.message).trim().split("\n")[0];
+    const why =
+      err.code === "ENOENT" && err.syscall?.startsWith("spawn")
+        ? "git is missing"
+        : (err.stderr || err.message).trim().split("\n")[0];
     if (command === "init") console.log(`  WARN  ~/docs history: ${why}`);
     else console.error(`docs-history: ${why}`);
     return 1;

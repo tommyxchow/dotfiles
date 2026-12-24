@@ -1,15 +1,24 @@
 // Fake "herdr": host functions that read from `host.state`, which a test sets
 // with host.reset({...}). Commands a mod runs land in `host.ran`.
 
-const STILL = { catchingUp: () => false, fold() {}, folded: (_id, open, rows) => (open ? rows() : []), spread: (_id, open, rows) => (open ? rows() : []) };
+const STILL = {
+  catchingUp: () => false,
+  fold() {},
+  folded: (_id, open, rows) => (open ? rows() : []),
+  spread: (_id, open, rows) => (open ? rows() : []),
+};
 // Two a mod mixes with others, so they need numbers in them, or every mix would come out the same.
 const MIXED = { unread: "#4385be", match: "#d0a215" };
-const THEME = new Proxy({}, {
-  // Each color is its own name after a "#", like "#dim", so a test can tell them apart
-  // and a mod's `+ "26"` alpha suffix still makes a string.
-  // A panel's look isn't a color: a theme has one only once a panel has dressed it. Its motion is one where nothing moves.
-  get: (_t, name) => (name === "motion" ? STILL : typeof name === "string" && name !== "look" ? MIXED[name] ?? `#${name}` : undefined),
-});
+const THEME = new Proxy(
+  {},
+  {
+    // Each color is its own name after a "#", like "#dim", so a test can tell them apart
+    // and a mod's `+ "26"` alpha suffix still makes a string.
+    // A panel's look isn't a color: a theme has one only once a panel has dressed it. Its motion is one where nothing moves.
+    get: (_t, name) =>
+      name === "motion" ? STILL : typeof name === "string" && name !== "look" ? (MIXED[name] ?? `#${name}`) : undefined,
+  },
+);
 
 function defaults() {
   return {
@@ -68,22 +77,38 @@ export const terminals = () => host.state.terminals.map((k) => ({ ...k }));
 export const spaces = () => host.state.spaces;
 // Herdr lists every pane in every tab, so an agent a test gives a pane is in one of them.
 export const panes = () => {
-  const { panes, agents } = host.state, more = agents.filter((a) => a.pane && !panes.some((p) => p.pane === a.pane));
-  return more.length ? [...panes, ...more.map(({ pane, address, tab = null }) => ({ pane, terminal: address, tab }))] : panes;
+  const { panes, agents } = host.state,
+    more = agents.filter((a) => a.pane && !panes.some((p) => p.pane === a.pane));
+  return more.length
+    ? [...panes, ...more.map(({ pane, address, tab = null }) => ({ pane, terminal: address, tab }))]
+    : panes;
 };
 export const machines = () => host.state.machines;
 export const focused = () => host.state.focused;
 // A test can give the whole tree as `layout`; otherwise only the sidebar, at sidebarWidth.
-export const layout = () => host.state.layout ?? ({ id: "root", children: [{ id: "sidebar", size: { px: host.state.sidebarWidth } }] });
+export const layout = () =>
+  host.state.layout ?? { id: "root", children: [{ id: "sidebar", size: { px: host.state.sidebarWidth } }] };
 export const layoutOptions = () => host.state.layoutOptions;
 export const layouts = () => host.state.layouts ?? [];
 export const shared = (key) => host.state.shared[key];
-export const setShared = (key, value) => { host.state.shared[key] = value; };
-export const setAgentOrder = (order) => { host.order = order; };
+export const setShared = (key, value) => {
+  host.state.shared[key] = value;
+};
+export const setAgentOrder = (order) => {
+  host.order = order;
+};
 // `host.refuse` says which commands throw, as Herdr does for a computer it cannot reach.
-export const run = (command, args) => { if (host.refuse?.(command)) throw new Error("refused"); host.ran.push([command, args]); };
-export const openOverlay = (spec) => { host.ran.push(["openOverlay", spec]); return `overlay-${host.ran.length}`; };
-export const closeOverlay = (id) => { host.state.closed = id; };
+export const run = (command, args) => {
+  if (host.refuse?.(command)) throw new Error("refused");
+  host.ran.push([command, args]);
+};
+export const openOverlay = (spec) => {
+  host.ran.push(["openOverlay", spec]);
+  return `overlay-${host.ran.length}`;
+};
+export const closeOverlay = (id) => {
+  host.state.closed = id;
+};
 export const props = () => host.state.props;
 export const theme = () => host.state.theme ?? THEME;
 export const themes = () => host.state.themes ?? [];
@@ -95,11 +120,17 @@ export const checking = () => Boolean(host.state.checking);
 export const appHome = () => host.state.appHome ?? "/fake/herdr-app";
 export const home = () => host.state.home ?? "/fake/home";
 // `hc` run that way is the same `hc`.
-export const exec = (command, args, ...more) => (command === "hc" ? host.state.hc(args, ...more) : host.state.exec(command, args, ...more));
+export const exec = (command, args, ...more) =>
+  command === "hc" ? host.state.hc(args, ...more) : host.state.exec(command, args, ...more);
 export const hc = (...args) => host.state.hc(...args);
 export const readTextFile = (...args) => host.state.readTextFile(...args);
 export const writeTextFile = async (...args) => host.state.writeTextFile?.(...args);
-export const watchFolder = (dir) => { if (host.state.watchFolder) return host.state.watchFolder(dir); const p = new Promise(() => {}); p.cancel = () => {}; return p; };
+export const watchFolder = (dir) => {
+  if (host.state.watchFolder) return host.state.watchFolder(dir);
+  const p = new Promise(() => {});
+  p.cancel = () => {};
+  return p;
+};
 // Waits forever, as the app does until a command comes, so a loop over it can be started.
 // Waits for host.command, which hands its words to whoever asked first.
 export const nextCommand = () => new Promise((resolve) => heard.push(resolve));

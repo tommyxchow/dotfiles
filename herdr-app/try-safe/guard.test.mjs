@@ -7,9 +7,23 @@ const { handleLink } = await import("./link.js");
 
 // A stand-in for Herdr's world, whose own functions must never be reached, and what the guard wrote.
 function start() {
-  const files = {}, ran = [], real = () => assert.fail("reached the real one");
-  host.reset({ writeTextFile: async (path, text) => { files[path.split("/").at(-1)] = text; } });
-  const world = { __open_url: real, __clipboard_write_text: real, __clipboard_read_text: real, __host_async_call: async (...args) => { ran.push(args); return { code: 0 }; } };
+  const files = {},
+    ran = [],
+    real = () => assert.fail("reached the real one");
+  host.reset({
+    writeTextFile: async (path, text) => {
+      files[path.split("/").at(-1)] = text;
+    },
+  });
+  const world = {
+    __open_url: real,
+    __clipboard_write_text: real,
+    __clipboard_read_text: real,
+    __host_async_call: async (...args) => {
+      ran.push(args);
+      return { code: 0 };
+    },
+  };
   return { world, files, ran, settle: () => new Promise((done) => setTimeout(done, 5)) };
 }
 
@@ -17,13 +31,19 @@ test("links and copies are written down, and the last copy reads back", async ()
   const { world, files, settle } = start();
   guard(world);
   assert.equal(world.__clipboard_read_text(), undefined, "it starts with nothing copied, not with what the person has");
-  world.__open_url("https://example.com/a"); world.__open_url("http://example.com/b");
-  world.__clipboard_write_text("one"); world.__clipboard_write_text("two\nlines");
+  world.__open_url("https://example.com/a");
+  world.__open_url("http://example.com/b");
+  world.__clipboard_write_text("one");
+  world.__clipboard_write_text("two\nlines");
   assert.equal(world.__clipboard_read_text(), "two\nlines");
   assert.throws(() => world.__open_url("https://"), /absolute HTTP/);
   assert.throws(() => world.__open_url("file:///C:/a"), /absolute HTTP/);
   await settle();
-  assert.deepEqual(files, { ready: "", "opened.log": "https://example.com/a\nhttp://example.com/b\n", "copied.txt": "two\nlines" });
+  assert.deepEqual(files, {
+    ready: "",
+    "opened.log": "https://example.com/a\nhttp://example.com/b\n",
+    "copied.txt": "two\nlines",
+  });
 });
 
 test("a tool that would copy isn't run, and every other program is", async () => {
@@ -34,7 +54,9 @@ test("a tool that would copy isn't run, and every other program is", async () =>
   await run("osascript", ["-e", "$.NSPasteboard.generalPasteboard"]);
   await run("pbcopy");
   assert.deepEqual(ran, []);
-  await run("rg", ["Set-Clipboard"]); await run("powershell", ["-Command", "Get-ChildItem"]); await world.__host_async_call("herdr", "hc", ["ls"]);
+  await run("rg", ["Set-Clipboard"]);
+  await run("powershell", ["-Command", "Get-ChildItem"]);
+  await world.__host_async_call("herdr", "hc", ["ls"]);
   assert.equal(ran.length, 3);
   await settle();
   assert.match(files["copied.txt"], /copied by pbcopy/);
@@ -49,12 +71,15 @@ test("with a function gone it says so and never says it's ready", async () => {
 });
 
 test("a link pressed in a terminal is written down with the rest", async () => {
-  const { world, files, settle } = start(), names = Object.keys(world);
+  const { world, files, settle } = start(),
+    names = Object.keys(world);
   Object.assign(globalThis, world);
   try {
     assert.equal(handleLink({ link: { kind: "url", raw: "x", url: "https://example.com/t" } }), "handled");
     assert.equal(handleLink({ link: { kind: "file", raw: "a.png:3", path: null } }), "handled");
     await settle();
     assert.equal(files["opened.log"], "https://example.com/t\na.png:3\n");
-  } finally { for (const name of [...names, "__trySafe"]) delete globalThis[name]; }
+  } finally {
+    for (const name of [...names, "__trySafe"]) delete globalThis[name];
+  }
 });

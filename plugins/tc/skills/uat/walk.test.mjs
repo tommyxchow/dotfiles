@@ -1,8 +1,8 @@
-import assert from 'node:assert/strict';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import os from 'node:os';
-import path from 'node:path';
-import { test } from 'node:test';
+import assert from "node:assert/strict";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { test } from "node:test";
 
 import {
   DEFAULTS,
@@ -14,7 +14,7 @@ import {
   pickScenes,
   planCut,
   toSrt,
-} from './walk.mjs';
+} from "./walk.mjs";
 
 // Thumbnails are 40x20 greyscale; the bottom 4 rows are the caption band.
 const opts = { ...DEFAULTS, thumbWidth: 40, thumbHeight: 20, captionBand: 0.2, maxTiles: 24 };
@@ -31,73 +31,80 @@ const spinnerAt = (x) => thumb(240, [[x, 3, 20]]);
 const panel = Array.from({ length: 80 }, (_, i) => [i % 40, 4 + Math.floor(i / 40), 30]);
 const reportShown = thumb(240, panel);
 
-test('a spinner turning through a long wait counts as static and the wait is cut', () => {
+test("a spinner turning through a long wait counts as static and the wait is cut", () => {
   const frames = [{ t: 0, thumb: spinnerAt(0) }];
   for (let i = 1; i <= 120; i++) frames.push({ t: 1000 + i * 100, thumb: spinnerAt(i % 4) });
   frames.push({ t: 13200, thumb: reportShown });
-  const steps = [{ n: 1, caption: 'Load the report', start: 0, end: 14000 }];
+  const steps = [{ n: 1, caption: "Load the report", start: 0, end: 14000 }];
 
-  const classified = classifyFrames(frames, [{ t: 0, kind: 'step' }], opts);
+  const classified = classifyFrames(frames, [{ t: 0, kind: "step" }], opts);
   const cut = planCut(classified, steps, 14000, opts);
 
-  assert.equal(classified.filter((f) => f.active).length, 2, 'only the first frame and the report frame are motion');
+  assert.equal(classified.filter((f) => f.active).length, 2, "only the first frame and the report frame are motion");
   assert.equal(cut.rawMs, 14000);
-  assert.equal(cut.cutMs, 1500 + 1500, 'caption hold on the first frame plus the end hold');
-  assert.equal(cut.deadCutShare, 1 - 1500 / 13200, '13.2s of waiting shrinks to the 1.5s caption hold');
+  assert.equal(cut.cutMs, 1500 + 1500, "caption hold on the first frame plus the end hold");
+  assert.equal(cut.deadCutShare, 1 - 1500 / 13200, "13.2s of waiting shrinks to the 1.5s caption hold");
 });
 
-test('a small toast that shows up late in a step stays in the video', () => {
-  const toast = thumb(240, [[30, 10, 20], [31, 10, 20]]);
+test("a small toast that shows up late in a step stays in the video", () => {
+  const toast = thumb(240, [
+    [30, 10, 20],
+    [31, 10, 20],
+  ]);
   const frames = [
     { t: 0, thumb: thumb(240) },
     { t: 3000, thumb: toast },
   ];
-  const steps = [{ n: 1, caption: 'Save the settings', start: 0, end: 3500 }];
-  const classified = classifyFrames(frames, [{ t: 0, kind: 'step' }], opts);
+  const steps = [{ n: 1, caption: "Save the settings", start: 0, end: 3500 }];
+  const classified = classifyFrames(frames, [{ t: 0, kind: "step" }], opts);
   const cut = planCut(classified, steps, 3600, opts);
 
-  assert.deepEqual(cut.items.map((item) => item.index), [0, 1], 'the toast frame is a video frame');
-  assert.deepEqual(pickScenes(classified, steps, opts), [0, 1], 'and the contact sheet shows the same frame');
+  assert.deepEqual(
+    cut.items.map((item) => item.index),
+    [0, 1],
+    "the toast frame is a video frame",
+  );
+  assert.deepEqual(pickScenes(classified, steps, opts), [0, 1], "and the contact sheet shows the same frame");
 });
 
-test('the contact sheet gets a tile for every step even when the screen barely moved', () => {
+test("the contact sheet gets a tile for every step even when the screen barely moved", () => {
   const frames = [
     { t: 0, thumb: thumb(240) },
     { t: 1000, thumb: reportShown },
     { t: 2000, thumb: thumb(240, [...panel, [0, 0, 0]]) },
   ];
   const steps = [
-    { n: 1, caption: 'Open', start: 0, end: 900 },
-    { n: 2, caption: 'Load', start: 900, end: 1900 },
-    { n: 3, caption: 'Tick the box', start: 1900, end: 2500 },
+    { n: 1, caption: "Open", start: 0, end: 900 },
+    { n: 2, caption: "Load", start: 900, end: 1900 },
+    { n: 3, caption: "Tick the box", start: 1900, end: 2500 },
   ];
 
   assert.deepEqual(pickScenes(frames, steps, opts), [0, 1, 2]);
 });
 
-test('a blank recording and a step where the page did nothing are both flagged', () => {
+test("a blank recording and a step where the page did nothing are both flagged", () => {
   const blank = [
     { t: 0, thumb: thumb(255) },
     { t: 500, thumb: thumb(255) },
   ];
-  const steps = [{ n: 1, caption: 'Open the dashboard', start: 0, end: 900, pageChanged: false }];
+  const steps = [{ n: 1, caption: "Open the dashboard", start: 0, end: 900, pageChanged: false }];
   const classified = classifyFrames(blank, [], opts);
   const cut = planCut(classified, steps, 1000, opts);
 
   assert.deepEqual(builtInChecks(classified, steps, cut, opts), [
-    'blank: 100% of the video is one flat color',
+    "blank: 100% of the video is one flat color",
     'step 1 "Open the dashboard": the page didn\'t change',
   ]);
 });
 
-test('a step where the page changed but no new frame arrived reads as a stalled recording', () => {
+test("a step where the page changed but no new frame arrived reads as a stalled recording", () => {
   const frames = [
     { t: 0, thumb: spinnerAt(0) },
     { t: 1000, thumb: reportShown },
   ];
   const steps = [
-    { n: 1, caption: 'Load the report', start: 500, end: 1900, pageChanged: true },
-    { n: 2, caption: 'Open settings', start: 1900, end: 3000, pageChanged: true },
+    { n: 1, caption: "Load the report", start: 500, end: 1900, pageChanged: true },
+    { n: 2, caption: "Open settings", start: 1900, end: 3000, pageChanged: true },
   ];
   const classified = classifyFrames(frames, [], opts);
   const cut = planCut(classified, steps, 3000, opts);
@@ -107,14 +114,14 @@ test('a step where the page changed but no new frame arrived reads as a stalled 
   ]);
 });
 
-test('ffmpeg blackdetect and freezedetect lines are read, including a freeze that runs to the end', () => {
+test("ffmpeg blackdetect and freezedetect lines are read, including a freeze that runs to the end", () => {
   const stderr = [
-    '[blackdetect @ 0000020a] black_start:0 black_end:2.5 black_duration:2.5',
-    '[freezedetect @ 0000020b] lavfi.freezedetect.freeze_start: 1.033',
-    '[freezedetect @ 0000020b] lavfi.freezedetect.freeze_duration: 4.1',
-    '[freezedetect @ 0000020b] lavfi.freezedetect.freeze_end: 5.133',
-    '[freezedetect @ 0000020b] lavfi.freezedetect.freeze_start: 9',
-  ].join('\n');
+    "[blackdetect @ 0000020a] black_start:0 black_end:2.5 black_duration:2.5",
+    "[freezedetect @ 0000020b] lavfi.freezedetect.freeze_start: 1.033",
+    "[freezedetect @ 0000020b] lavfi.freezedetect.freeze_duration: 4.1",
+    "[freezedetect @ 0000020b] lavfi.freezedetect.freeze_end: 5.133",
+    "[freezedetect @ 0000020b] lavfi.freezedetect.freeze_start: 9",
+  ].join("\n");
 
   assert.deepEqual(parseDetect(stderr, 12), {
     black: [{ start: 0, end: 2.5 }],
@@ -125,38 +132,41 @@ test('ffmpeg blackdetect and freezedetect lines are read, including a freeze tha
   });
 });
 
-test('captions come out as SRT cues', () => {
+test("captions come out as SRT cues", () => {
   assert.equal(
     toSrt([
-      { startMs: 0, endMs: 1500, text: '1. Open the page' },
-      { startMs: 1500, endMs: 63250, text: '2. Load the report' },
+      { startMs: 0, endMs: 1500, text: "1. Open the page" },
+      { startMs: 1500, endMs: 63250, text: "2. Load the report" },
     ]),
-    '1\n00:00:00,000 --> 00:00:01,500\n1. Open the page\n\n2\n00:00:01,500 --> 00:01:03,250\n2. Load the report\n',
+    "1\n00:00:00,000 --> 00:00:01,500\n1. Open the page\n\n2\n00:00:01,500 --> 00:01:03,250\n2. Load the report\n",
   );
 });
 
-test('side-by-side panes start once both have painted and keep each pane at its latest frame', () => {
-  const sam = [{ t: 100, name: 'a.jpg' }, { t: 300, name: 'b.jpg' }];
-  const alex = [{ t: 200, name: 'a.jpg' }];
+test("side-by-side panes start once both have painted and keep each pane at its latest frame", () => {
+  const sam = [
+    { t: 100, name: "a.jpg" },
+    { t: 300, name: "b.jpg" },
+  ];
+  const alex = [{ t: 200, name: "a.jpg" }];
   const steps = [
-    { n: 1, caption: 'Open the chat', start: 0, captionAt: 10, end: 250 },
-    { n: 2, caption: 'Sam writes', start: 250, captionAt: 260, end: 400 },
+    { n: 1, caption: "Open the chat", start: 0, captionAt: 10, end: 250 },
+    { n: 2, caption: "Sam writes", start: 250, captionAt: 260, end: 400 },
   ];
 
   assert.deepEqual(composeTimeline([sam, alex], steps), [
-    { name: '000000.jpg', t: 200, srcs: ['pane-1/frames/a.jpg', 'pane-2/frames/a.jpg'], caption: '1. Open the chat' },
-    { name: '000001.jpg', t: 260, srcs: ['pane-1/frames/a.jpg', 'pane-2/frames/a.jpg'], caption: '2. Sam writes' },
-    { name: '000002.jpg', t: 300, srcs: ['pane-1/frames/b.jpg', 'pane-2/frames/a.jpg'], caption: '2. Sam writes' },
+    { name: "000000.jpg", t: 200, srcs: ["pane-1/frames/a.jpg", "pane-2/frames/a.jpg"], caption: "1. Open the chat" },
+    { name: "000001.jpg", t: 260, srcs: ["pane-1/frames/a.jpg", "pane-2/frames/a.jpg"], caption: "2. Sam writes" },
+    { name: "000002.jpg", t: 300, srcs: ["pane-1/frames/b.jpg", "pane-2/frames/a.jpg"], caption: "2. Sam writes" },
   ]);
 });
 
 test("loadPlaywright uses the project's own Playwright", async (t) => {
-  const project = await mkdtemp(path.join(os.tmpdir(), 'walk-pw-'));
+  const project = await mkdtemp(path.join(os.tmpdir(), "walk-pw-"));
   t.after(() => rm(project, { recursive: true, force: true }));
-  const pkg = path.join(project, 'node_modules', 'playwright');
+  const pkg = path.join(project, "node_modules", "playwright");
   await mkdir(pkg, { recursive: true });
-  await writeFile(path.join(pkg, 'package.json'), '{"name":"playwright","main":"index.js"}');
-  await writeFile(path.join(pkg, 'index.js'), "module.exports = { chromium: 'the project copy' };");
+  await writeFile(path.join(pkg, "package.json"), '{"name":"playwright","main":"index.js"}');
+  await writeFile(path.join(pkg, "index.js"), "module.exports = { chromium: 'the project copy' };");
 
-  assert.equal(loadPlaywright(path.join(project, 'src')).chromium, 'the project copy');
+  assert.equal(loadPlaywright(path.join(project, "src")).chromium, "the project copy");
 });

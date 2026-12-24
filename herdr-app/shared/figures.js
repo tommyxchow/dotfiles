@@ -24,16 +24,33 @@ export function figuresPx(text, size) {
 // A window open since before the family was installed doesn't have it, and would draw a stand-in font.
 // Until it does, a number keeps the font around it. Asked again now and then, since the list of fonts is long.
 const AGAIN = 5000;
-let has = false, asked = -Infinity;
+let has = false,
+  asked = -Infinity;
 function installed() {
-  if (!has && Date.now() - asked > AGAIN) { asked = Date.now(); has = fonts().includes(TABULAR); }
+  if (!has && Date.now() - asked > AGAIN) {
+    asked = Date.now();
+    has = fonts().includes(TABULAR);
+  }
   return has;
 }
 
 // `text` in tabular digits, at `size`. Its weight and color are the ones around it.
-export const figures = (text, size) => h_flex().flex_none().text_size(size).when(installed(), (e) => e.font_family(TABULAR)).child(String(text));
+export const figures = (text, size) =>
+  h_flex()
+    .flex_none()
+    .text_size(size)
+    .when(installed(), (e) => e.font_family(TABULAR))
+    .child(String(text));
 
 // Changed lines as every row and card has them, "+16" in green and "−4" in red: a count and its color are read faster
 // than a sentence. Either can be missing.
-export const lineCounts = (t, { added, removed }, size) => h_flex().flex_none().gap(5)
-  .children([added && div().text_color(t.added_words).child(figures(added, size)), removed && div().text_color(t.removed).child(figures(removed, size))].filter(Boolean));
+export const lineCounts = (t, { added, removed }, size) =>
+  h_flex()
+    .flex_none()
+    .gap(5)
+    .children(
+      [
+        added && div().text_color(t.added_words).child(figures(added, size)),
+        removed && div().text_color(t.removed).child(figures(removed, size)),
+      ].filter(Boolean),
+    );

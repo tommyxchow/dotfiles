@@ -31,7 +31,11 @@ const bash = gitBash();
 // migration; hc puts t-worker under a terminal labeled tc.agent=hq; zsh calls
 // a script with BROKEN in it a parse error.
 const bin = fs.mkdtempSync(path.join(os.tmpdir(), "stdin-test-bin-"));
-fs.writeFileSync(path.join(bin, "gh"), "#!/bin/bash\n[ -z \"$GH_ASKED\" ] || : >\"$GH_ASKED\"\nprintf '## Migration\\nRun it after deploy.\\n'\n", { mode: 0o755 });
+fs.writeFileSync(
+  path.join(bin, "gh"),
+  '#!/bin/bash\n[ -z "$GH_ASKED" ] || : >"$GH_ASKED"\nprintf \'## Migration\\nRun it after deploy.\\n\'\n',
+  { mode: 0o755 },
+);
 fs.writeFileSync(
   path.join(bin, "hc"),
   `#!/usr/bin/env bash
@@ -44,7 +48,11 @@ fi
 `,
   { mode: 0o755 },
 );
-fs.writeFileSync(path.join(bin, "zsh"), "#!/usr/bin/env bash\ngrep -q BROKEN && echo 'zsh: parse error near BROKEN' >&2\nexit 0\n", { mode: 0o755 });
+fs.writeFileSync(
+  path.join(bin, "zsh"),
+  "#!/usr/bin/env bash\ngrep -q BROKEN && echo 'zsh: parse error near BROKEN' >&2\nexit 0\n",
+  { mode: 0o755 },
+);
 process.on("exit", () => fs.rmSync(bin, { recursive: true, force: true }));
 
 // The shell line settings.json runs before a command, with its hooks folder under
@@ -68,7 +76,15 @@ function feed(guard, command, env = {}, files = [], tool = "Bash") {
   const result = spawnSync(program, args, {
     input,
     encoding: "utf8",
-    env: { ...process.env, PATH: `${bin}${path.delimiter}${process.env.PATH}`, HOME: home.replaceAll("\\", "/"), HC_TERMINAL_ID: "", SHELL: "/bin/zsh", CLAUDE_CODE_SHELL: "", ...env },
+    env: {
+      ...process.env,
+      PATH: `${bin}${path.delimiter}${process.env.PATH}`,
+      HOME: home.replaceAll("\\", "/"),
+      HC_TERMINAL_ID: "",
+      SHELL: "/bin/zsh",
+      CLAUDE_CODE_SHELL: "",
+      ...env,
+    },
     timeout: 20000,
   });
   fs.rmSync(cwd, { recursive: true, force: true });
@@ -168,7 +184,9 @@ for (const tool of ["Bash", "PowerShell"]) {
 }
 
 test("settings: every guard a command trips is heard", () => {
-  const result = feed("settings", "npm install && git push origin main", { HC_TERMINAL_ID: "t-worker" }, ["pnpm-lock.yaml"]);
+  const result = feed("settings", "npm install && git push origin main", { HC_TERMINAL_ID: "t-worker" }, [
+    "pnpm-lock.yaml",
+  ]);
   assert.equal(result.status, 2, result.stderr);
   assert.match(result.stderr, /pnpm project/);
   assert.match(result.stderr, /git push origin <sha>:main/);
@@ -177,7 +195,10 @@ test("settings: every guard a command trips is heard", () => {
 // Claude Code drops all a hook said once its time is up, and gh waits on the network.
 test("settings: a blocked push is said without asking GitHub", () => {
   const asked = path.join(bin, "asked").replaceAll("\\", "/");
-  const result = feed("settings", "gh pr merge 7; git push origin main", { HC_TERMINAL_ID: "t-worker", GH_ASKED: asked });
+  const result = feed("settings", "gh pr merge 7; git push origin main", {
+    HC_TERMINAL_ID: "t-worker",
+    GH_ASKED: asked,
+  });
   assert.equal(result.status, 2, result.stderr);
   assert.match(result.stderr, /git push origin <sha>:main/);
   assert.ok(!fs.existsSync(asked), "it asked gh");

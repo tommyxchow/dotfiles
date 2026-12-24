@@ -24,40 +24,91 @@ function addChild(node, c, method) {
 export const rowsOf = { list: false };
 
 export function element(kind, arg) {
-  const node = { kind, arg, elementId: undefined, calls: [], children: [], hoverStyle: null, tip: undefined, tipLayer: null, tipRoom: null, handlers: {} };
+  const node = {
+    kind,
+    arg,
+    elementId: undefined,
+    calls: [],
+    children: [],
+    hoverStyle: null,
+    tip: undefined,
+    tipLayer: null,
+    tipRoom: null,
+    handlers: {},
+  };
   const proxy = new Proxy(node, {
     get(target, prop) {
       if (prop === RAW) return node;
       if (typeof prop === "symbol" || prop === "then") return undefined;
       switch (prop) {
-        case "id": return (id) => { node.elementId = id; return proxy; };
-        case "child": return (c) => {
-          addChild(node, c, "child");
-          // Our tooltip (shared/tip.js) is a layer that takes no room, so it's kept apart from what the control draws.
-          const said = (name) => c?.calls?.find?.(([call]) => call === name)?.[1][0];
-          if (said("role") === "tooltip") { node.tipLayer = node.children.pop(); node.tip = said("accessibility_label"); tipped(node); }
-          if (String(said("id") ?? c?.elementId ?? "").endsWith("-tips")) node.tipRoom = node.children.pop(); // And so is the one that says where a bar or a box is.
-          return proxy;
-        };
-        case "children": return (cs) => {
-          if (cs == null) throw new TypeError(`children(value) expects an array of elements, got ${cs}`);
-          for (const c of cs) addChild(node, c, "children");
-          return proxy;
-        };
+        case "id":
+          return (id) => {
+            node.elementId = id;
+            return proxy;
+          };
+        case "child":
+          return (c) => {
+            addChild(node, c, "child");
+            // Our tooltip (shared/tip.js) is a layer that takes no room, so it's kept apart from what the control draws.
+            const said = (name) => c?.calls?.find?.(([call]) => call === name)?.[1][0];
+            if (said("role") === "tooltip") {
+              node.tipLayer = node.children.pop();
+              node.tip = said("accessibility_label");
+              tipped(node);
+            }
+            if (String(said("id") ?? c?.elementId ?? "").endsWith("-tips")) node.tipRoom = node.children.pop(); // And so is the one that says where a bar or a box is.
+            return proxy;
+          };
+        case "children":
+          return (cs) => {
+            if (cs == null) throw new TypeError(`children(value) expects an array of elements, got ${cs}`);
+            for (const c of cs) addChild(node, c, "children");
+            return proxy;
+          };
         case "content":
-        case "trigger": return (c) => { addChild(node, c, prop); return proxy; };
-        case "when": return (cond, then) => (cond ? then(proxy) : proxy); // The kit takes no "otherwise".
-        case "map": return (change) => change(proxy);
-        case "when_some": return (value, then) => (value != null ? then(proxy, value) : proxy);
-        case "hover": return (fn) => { node.hoverStyle = element("hover"); fn(node.hoverStyle); return proxy; };
-        case "tooltip": return (tip) => { node.tip = tip; tipped(node); return proxy; };
+        case "trigger":
+          return (c) => {
+            addChild(node, c, prop);
+            return proxy;
+          };
+        case "when":
+          return (cond, then) => (cond ? then(proxy) : proxy); // The kit takes no "otherwise".
+        case "map":
+          return (change) => change(proxy);
+        case "when_some":
+          return (value, then) => (value != null ? then(proxy, value) : proxy);
+        case "hover":
+          return (fn) => {
+            node.hoverStyle = element("hover");
+            fn(node.hoverStyle);
+            return proxy;
+          };
+        case "tooltip":
+          return (tip) => {
+            node.tip = tip;
+            tipped(node);
+            return proxy;
+          };
         default:
           if (prop in target) return target[prop];
           if (prop.startsWith("on_") && rowsOf.list) throw new Error(`${prop} can't be set on a virtual list's row`);
-          if (prop.startsWith("on_")) return (...args) => { node.handlers[prop] = args.at(-1); if (args.length > 1) node.handlers[`${prop} ${args[0]}`] = args[1]; return proxy; };
+          if (prop.startsWith("on_"))
+            return (...args) => {
+              node.handlers[prop] = args.at(-1);
+              if (args.length > 1) node.handlers[`${prop} ${args[0]}`] = args[1];
+              return proxy;
+            };
           // Real Herdr stops the draw at a color that isn't there, "expected a string, got nil", as a misspelled name gives.
-          if (/^(bg|text_color|border_color)$/.test(prop)) return (...args) => { if (args[0] == null) throw new TypeError(`${prop} expected a string, got ${args[0]}`); node.calls.push([prop, args]); return proxy; };
-          return (...args) => { node.calls.push([prop, args]); return proxy; };
+          if (/^(bg|text_color|border_color)$/.test(prop))
+            return (...args) => {
+              if (args[0] == null) throw new TypeError(`${prop} expected a string, got ${args[0]}`);
+              node.calls.push([prop, args]);
+              return proxy;
+            };
+          return (...args) => {
+            node.calls.push([prop, args]);
+            return proxy;
+          };
       }
     },
   });
@@ -71,7 +122,8 @@ export const image = (path) => element("image", path);
 
 // Stand-ins for the painting helpers the color washes use. A path is only chained; a
 // gradient records its angle and stops, so a test can read a wash's colors.
-const chain = () => new Proxy(function () {}, { get: (_t, prop) => (prop === "then" ? undefined : () => chain()), apply: () => chain() });
+const chain = () =>
+  new Proxy(function () {}, { get: (_t, prop) => (prop === "then" ? undefined : () => chain()), apply: () => chain() });
 export const PathBuilder = chain();
 export const Background = {
   stop: (color, position) => ({ color, position }),

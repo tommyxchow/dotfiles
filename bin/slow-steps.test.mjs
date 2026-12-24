@@ -9,12 +9,17 @@ import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
 import { linesOf, runsOf, sayOf, slowOn, stillTold, unheard, week } from "./slow-steps.mjs";
 
 const at = (day, hour, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();
-const runs = (step, day, minutes, count = 10, hour = 9) => Array.from({ length: count }, (_, i) => ({ step, at: at(day, hour, i * 5), minutes }));
+const runs = (step, day, minutes, count = 10, hour = 9) =>
+  Array.from({ length: count }, (_, i) => ({ step, at: at(day, hour, i * 5), minutes }));
 const slow = (now, ...times) => slowOn(now, times.flat()).map(({ step }) => step);
 
 test("a step is slow once it takes clearly longer than its best day and that costs enough", () => {
   const usual = runs("CI check on me/app", 18, 3);
-  assert.deepEqual(slow(at(19, 12), usual, runs("CI check on me/app", 19, 3.5, 40)), [], "a little slower, however often");
+  assert.deepEqual(
+    slow(at(19, 12), usual, runs("CI check on me/app", 19, 3.5, 40)),
+    [],
+    "a little slower, however often",
+  );
   assert.deepEqual(slow(at(19, 12), usual, runs("CI check on me/app", 19, 9, 4)), [], "a few slow runs");
   assert.deepEqual(slow(at(19, 12), usual, runs("CI check on me/app", 19, 9, 11)), ["CI check on me/app"]);
 });
@@ -22,18 +27,22 @@ test("a step is slow once it takes clearly longer than its best day and that cos
 test("a step that gets slower bit by bit, or was always slow, is still slow", () => {
   const creeping = [3, 4, 5, 6, 7].flatMap((minutes, i) => runs("CI check on me/app", 15 + i, minutes, 20));
   assert.deepEqual(slow(at(19, 12), creeping), ["CI check on me/app"]);
-  assert.deepEqual(slow(at(19, 12), runs("CI check on me/app", 18, 30), runs("CI check on me/app", 19, 30)), ["CI check on me/app"]);
+  assert.deepEqual(slow(at(19, 12), runs("CI check on me/app", 18, 30), runs("CI check on me/app", 19, 30)), [
+    "CI check on me/app",
+  ]);
 });
 
 test("one fixed today goes quiet though the morning was slow, and work after midnight is still that day's", () => {
-  const usual = runs("CI check on me/app", 18, 3), morning = runs("CI check on me/app", 19, 15, 12);
+  const usual = runs("CI check on me/app", 18, 3),
+    morning = runs("CI check on me/app", 19, 15, 12);
   assert.deepEqual(slow(at(19, 20), usual, morning, runs("CI check on me/app", 19, 3, 8, 15)), []);
   assert.deepEqual(slow(at(20, 1), usual, morning), ["CI check on me/app"]);
   assert.deepEqual(slow(at(20, 6), usual, morning), []);
 });
 
 test("a slow step is told once a day at most, and again when it got worse or nobody fixed it", () => {
-  const one = [{ step: "install", took: 2 }], told = { install: { at: at(19, 12), took: 2 } };
+  const one = [{ step: "install", took: 2 }],
+    told = { install: { at: at(19, 12), took: 2 } };
   assert.equal(unheard(one, {}, at(19, 12)).length, 1);
   assert.equal(unheard([{ step: "install", took: 9 }], told, at(19, 22)).length, 0);
   assert.equal(unheard(one, told, at(20, 12)).length, 0);
@@ -42,14 +51,18 @@ test("a slow step is told once a day at most, and again when it got worse or nob
 });
 
 test("one that was fixed and gets slow again is told the same day, and one still slow isn't taken for fixed", () => {
-  const told = { install: { at: at(18, 12), took: 3 } }, usual = runs("install", 17, 0.5);
+  const told = { install: { at: at(18, 12), took: 3 } },
+    usual = runs("install", 17, 0.5);
   assert.deepEqual(stillTold(told, at(19, 12), [...usual, ...runs("install", 19, 0.5)]), {});
   assert.deepEqual(stillTold(told, at(19, 12), [...usual, ...runs("install", 19, 3, 5)]), told);
   assert.deepEqual(stillTold(told, at(18, 20), [...usual, ...runs("install", 18, 0.5)]), told);
 });
 
 test("a step that was always slow isn't called usually fast", () => {
-  assert.match(sayOf(slowOn(at(19, 12), [...runs("CI check on me/app", 18, 30), ...runs("CI check on me/app", 19, 30)])[0]), /30 min now, and should be at most 10 min/);
+  assert.match(
+    sayOf(slowOn(at(19, 12), [...runs("CI check on me/app", 18, 30), ...runs("CI check on me/app", 19, 30)])[0]),
+    /30 min now, and should be at most 10 min/,
+  );
 });
 
 test("the tests are held to their limit only, since how long they take goes by what changed", () => {
@@ -58,30 +71,72 @@ test("the tests are held to their limit only, since how long they take goes by w
 });
 
 test("CI counts only runs someone waited for that passed the first time", () => {
-  const run = { databaseId: 1, workflowName: "check", event: "push", attempt: 1, conclusion: "success", createdAt: "2026-12-19T10:00:00Z", updatedAt: "2026-12-19T10:04:00Z" };
-  assert.deepEqual(runsOf([run, { ...run, databaseId: 2, conclusion: "failure" }, { ...run, databaseId: 3, event: "schedule" }, { ...run, databaseId: 4, attempt: 2 }]), { 1: ["check", Date.parse(run.createdAt), 4] });
+  const run = {
+    databaseId: 1,
+    workflowName: "check",
+    event: "push",
+    attempt: 1,
+    conclusion: "success",
+    createdAt: "2026-12-19T10:00:00Z",
+    updatedAt: "2026-12-19T10:04:00Z",
+  };
+  assert.deepEqual(
+    runsOf([
+      run,
+      { ...run, databaseId: 2, conclusion: "failure" },
+      { ...run, databaseId: 3, event: "schedule" },
+      { ...run, databaseId: 4, attempt: 2 },
+    ]),
+    { 1: ["check", Date.parse(run.createdAt), 4] },
+  );
 });
 
 test("a line cut off by a full disk costs only itself, and the week stands beside the one before", () => {
-  assert.deepEqual(linesOf("1766150000 90 install\n17661\n1766150000 9 two words\n").map(({ step, minutes }) => [step, minutes]), [["install", 1.5], ["two words", 0.15]]);
-  assert.deepEqual(week([...runs("install", 10, 2), ...runs("install", 18, 1), ...runs("install", 1, 9)], at(19, 5)), ["The installer: 10 min in 10, usually 1 min, and 2 min the week before"]);
-  assert.equal(sayOf({ step: "install", took: 2, usual: 0.5, lost: 75, runs: 50, known: true }), "The installer: 2 min now, usually 30s, so 1h 15m lost over 50 times since 5am.");
+  assert.deepEqual(
+    linesOf("1766150000 90 install\n17661\n1766150000 9 two words\n").map(({ step, minutes }) => [step, minutes]),
+    [
+      ["install", 1.5],
+      ["two words", 0.15],
+    ],
+  );
+  assert.deepEqual(week([...runs("install", 10, 2), ...runs("install", 18, 1), ...runs("install", 1, 9)], at(19, 5)), [
+    "The installer: 10 min in 10, usually 1 min, and 2 min the week before",
+  ]);
+  assert.equal(
+    sayOf({ step: "install", took: 2, usual: 0.5, lost: 75, runs: 50, known: true }),
+    "The installer: 2 min now, usually 30s, so 1h 15m lost over 50 times since 5am.",
+  );
 });
 
 test("a tool that ran says what is slow once, stays quiet under HQ, and writes nothing in a private window", () => {
-  const home = tempFolder("slow-steps-"), dir = path.join(home, ".local/state/slow-steps"), script = fileURLToPath(new URL("slow-steps.mjs", import.meta.url));
-  const cli = (args, env = {}) => { const r = spawnSync(process.execPath, [script, ...args], { encoding: "utf8", env: { ...process.env, HOME: home, USERPROFILE: home, HC_TERMINAL_ID: "", HC_SESSION: "", ...env } }); return [r.status, r.stdout, r.stderr]; };
+  const home = tempFolder("slow-steps-"),
+    dir = path.join(home, ".local/state/slow-steps"),
+    script = fileURLToPath(new URL("slow-steps.mjs", import.meta.url));
+  const cli = (args, env = {}) => {
+    const r = spawnSync(process.execPath, [script, ...args], {
+      encoding: "utf8",
+      env: { ...process.env, HOME: home, USERPROFILE: home, HC_TERMINAL_ID: "", HC_SESSION: "", ...env },
+    });
+    return [r.status, r.stdout, r.stderr];
+  };
   assert.deepEqual(cli(["note", "install", "600"], { HC_SESSION: "try-1" }), [0, "", ""]);
   assert.ok(!existsSync(dir));
   assert.equal(cli(["note", "install", "soon"])[0], 64);
   for (let i = 0; i < 4; i++) assert.deepEqual(cli(["note", "install", "600"]), [0, "", ""]);
-  if (process.platform !== "win32") { // Node on Windows can't start a stub that is a shell script.
+  if (process.platform !== "win32") {
+    // Node on Windows can't start a stub that is a shell script.
     mkdirSync(path.join(home, "bin"));
     writeFileSync(path.join(home, "bin/hc"), "#!/bin/sh\necho '{\"terminals\":[{}]}'\n");
     chmodSync(path.join(home, "bin/hc"), 0o755);
-    assert.deepEqual(cli(["note", "install", "600"], { HC_TERMINAL_ID: "t1", PATH: `${path.join(home, "bin")}:${process.env.PATH}` }), [0, "", ""]);
+    assert.deepEqual(
+      cli(["note", "install", "600"], { HC_TERMINAL_ID: "t1", PATH: `${path.join(home, "bin")}:${process.env.PATH}` }),
+      [0, "", ""],
+    );
   }
-  assert.match(cli(["note", "install", "600"])[1], /^Slower than usual: The installer: 10 min now, and should be at most 1 min, so \d+ min lost over \d times since 5am[.] Tell the person, with a fix[.]\n$/);
+  assert.match(
+    cli(["note", "install", "600"])[1],
+    /^Slower than usual: The installer: 10 min now, and should be at most 1 min, so \d+ min lost over \d times since 5am[.] Tell the person, with a fix[.]\n$/,
+  );
   assert.deepEqual(cli(["note", "install", "600"]), [0, "", ""], "told already");
   assert.match(cli([])[1], /^The installer: 10 min now/);
   assert.match(cli(["look", "all"])[1], /^The installer: 10 min now/);

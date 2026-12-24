@@ -6,5 +6,9 @@ import { copyFileSync, linkSync, symlinkSync } from "node:fs";
 
 export function nodeAs(path) {
   if (process.platform !== "win32") return symlinkSync(process.execPath, path);
-  try { linkSync(process.execPath, `${path}.exe`); } catch { copyFileSync(process.execPath, `${path}.exe`); }
+  try {
+    linkSync(process.execPath, `${path}.exe`);
+  } catch {
+    copyFileSync(process.execPath, `${path}.exe`);
+  }
 }

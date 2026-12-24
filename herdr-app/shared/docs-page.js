@@ -25,7 +25,8 @@ export const NEEDS_DOCS = "tc.docs.needs";
 // Every doc the page lists, newest first, as { path, title, at }, for the search over the whole window.
 export const DOC_LIST = "tc.docs.list";
 // Whether a doc that was in the first of those was dealt with. One that was deleted or moved has left both.
-export const isDealtWith = (path, needs, list) => !(needs ?? []).some((doc) => doc.path === path) && (list ?? []).some((doc) => doc.path === path);
+export const isDealtWith = (path, needs, list) =>
+  !(needs ?? []).some((doc) => doc.path === path) && (list ?? []).some((doc) => doc.path === path);
 // The plans of sessions running now, for the sidebar's agents: { address, path, title } each.
 export const PLANS = "tc.docs.plans";
 

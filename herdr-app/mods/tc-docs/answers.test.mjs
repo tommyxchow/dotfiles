@@ -5,50 +5,130 @@ import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
-const PLANS = "/fake/home/.claude/plans", KEY = "~/.claude/plans/picks.md";
-const PICKS = "# Picks\n\nVerdict: needs you: two questions.\n\n## 20. Which direction?\n\n- **a. The list.** Recommended: it's quicker.\n- **b. The reader.** Nicest.\n\n## 21. Answer here?\n\n- **a. Yes.** Recommended: it's closer.\n- **b. No.** Stay in chat.\n";
-const HQ = { address: "t14", name: "hq", state: "live", labels: { "tc.agent": "hq" }, report: { app: "claude-code" }, cwd: "/work", created_ms: 1 };
+const PLANS = "/fake/home/.claude/plans",
+  KEY = "~/.claude/plans/picks.md";
+const PICKS =
+  "# Picks\n\nVerdict: needs you: two questions.\n\n## 20. Which direction?\n\n- **a. The list.** Recommended: it's quicker.\n- **b. The reader.** Nicest.\n\n## 21. Answer here?\n\n- **a. Yes.** Recommended: it's closer.\n- **b. No.** Stay in chat.\n";
+const HQ = {
+  address: "t14",
+  name: "hq",
+  state: "live",
+  labels: { "tc.agent": "hq" },
+  report: { app: "claude-code" },
+  cwd: "/work",
+  created_ms: 1,
+};
 
 // The page open on the doc, with HQ as the session that asked.
-async function open({ body = PICKS, terminals = [HQ], from = { address: "t14", name: "hq" }, hc, dir = PLANS, ...state } = {}) {
-  const files = { "picks.md": body }, sent = [], copied = [], KEY = `${dir.replace("/fake/home", "~")}/picks.md`;
+async function open({
+  body = PICKS,
+  terminals = [HQ],
+  from = { address: "t14", name: "hq" },
+  hc,
+  dir = PLANS,
+  ...state
+} = {}) {
+  const files = { "picks.md": body },
+    sent = [],
+    copied = [],
+    KEY = `${dir.replace("/fake/home", "~")}/picks.md`;
   host.reset({
     appHome: tempFolder("docs-answers-"),
     window: { platform: "macos", visible: true },
-    exec: async () => ({ code: 0, stdout: Object.entries(files).map(([name, b]) => `${Date.now()} ${b.length} ${dir}/${name}`).join("\n"), stderr: "" }),
+    exec: async () => ({
+      code: 0,
+      stdout: Object.entries(files)
+        .map(([name, b]) => `${Date.now()} ${b.length} ${dir}/${name}`)
+        .join("\n"),
+      stderr: "",
+    }),
     readTextFile: async (path) => files[path.slice(path.lastIndexOf("/") + 1)] ?? null,
-    hc: hc ?? (async (args) => { sent.push(args); return { code: 0, stdout: "", stderr: "" }; }),
+    hc:
+      hc ??
+      (async (args) => {
+        sent.push(args);
+        return { code: 0, stdout: "", stderr: "" };
+      }),
     terminals,
     shared: from ? { "tc.docs.answers": { [KEY]: { from, said: {} } } } : {},
     ...state,
   });
-  const cx = { notify() {}, theme: () => ({ typography: { mono: "Nordwand Mono", mono_md: { size: 13 } } }), stop_propagation() {}, sleep: () => Promise.resolve(), write_to_clipboard: (words) => copied.push(words), focus_handle: () => ({ focus() {} }), ticks: [], timer: { every: (_ms, fn) => cx.ticks.push(fn), after() {} } };
-  cx.spawn = (fn) => { fn(cx); };
-  const { default: Docs } = await loadMod("tc-docs/main.js"), docs = new Docs();
-  docs.init(null, cx); docs.born = Infinity; // As if made for whatever a test asks it.
+  const cx = {
+    notify() {},
+    theme: () => ({ typography: { mono: "Nordwand Mono", mono_md: { size: 13 } } }),
+    stop_propagation() {},
+    sleep: () => Promise.resolve(),
+    write_to_clipboard: (words) => copied.push(words),
+    focus_handle: () => ({ focus() {} }),
+    ticks: [],
+    timer: { every: (_ms, fn) => cx.ticks.push(fn), after() {} },
+  };
+  cx.spawn = (fn) => {
+    fn(cx);
+  };
+  const { default: Docs } = await loadMod("tc-docs/main.js"),
+    docs = new Docs();
+  docs.init(null, cx);
+  docs.born = Infinity; // As if made for whatever a test asks it.
   docs.pieces.ahead = Infinity; // The whole doc, so a test finds any piece of it.
   await settle();
   docs.width = 1400;
   docs.show(KEY, cx);
-  const q = docs.doc().blocks.length && (await loadMod("tc-docs/questions.js")).questionsIn(docs.doc()).map((found) => found.key);
-  const draw = () => docs.render(cx), at = (id) => find(draw(), id), click = async (id) => { at(id).handlers.on_click({}, cx); await settle(); };
-  const type = (nth, words) => { const { input } = docs.answers.notes.get(`${KEY}|${q[nth]}`); input.set_value(words); input.listeners.change({}, cx); return input; };
-  return { docs, cx, files, q, sent, copied, draw, at, click, type, choice: (nth, letter) => `choice-${q[nth]}-${letter}` };
+  const q =
+    docs.doc().blocks.length &&
+    (await loadMod("tc-docs/questions.js")).questionsIn(docs.doc()).map((found) => found.key);
+  const draw = () => docs.render(cx),
+    at = (id) => find(draw(), id),
+    click = async (id) => {
+      at(id).handlers.on_click({}, cx);
+      await settle();
+    };
+  const type = (nth, words) => {
+    const { input } = docs.answers.notes.get(`${KEY}|${q[nth]}`);
+    input.set_value(words);
+    input.listeners.change({}, cx);
+    return input;
+  };
+  return {
+    docs,
+    cx,
+    files,
+    q,
+    sent,
+    copied,
+    draw,
+    at,
+    click,
+    type,
+    choice: (nth, letter) => `choice-${q[nth]}-${letter}`,
+  };
 }
 // All the bar over the page says, line by line.
-const lines = (page) => page.at(`float-${page.docs.doc().key}-in`)[RAW].children.map((n) => text(n)), bar = (page) => lines(page).join("");
+const lines = (page) => page.at(`float-${page.docs.doc().key}-in`)[RAW].children.map((n) => text(n)),
+  bar = (page) => lines(page).join("");
 
 // Which piece the page has gone to, with each 100 tall: where the last step put what it scrolls to.
 function landing({ docs, cx }) {
-  const gone = [], scroll = docs.scrolls.get(KEY);
-  cx.notify = () => { const to = docs.glide.at.get(scroll); if (to) gone.push(Math.round(to.top / 100)); };
+  const gone = [],
+    scroll = docs.scrolls.get(KEY);
+  cx.notify = () => {
+    const to = docs.glide.at.get(scroll);
+    if (to) gone.push(Math.round(to.top / 100));
+  };
   return gone;
 }
 
 test("the sidebar's button opens the doc at its question, once the doc is drawn", async () => {
-  const page = await open(), { docs, cx, q } = page, scrolled = landing(page), { blocks } = docs.doc();
+  const page = await open(),
+    { docs, cx, q } = page,
+    scrolled = landing(page),
+    { blocks } = docs.doc();
   docs.scrolls.get(KEY).content = 1e4;
-  const ask = (question, at) => { host.state.shared["tc.docs.open"] = { path: `${PLANS}/picks.md`, question, at }; docs.takeHandoff(cx); docs.arrive(cx); };
+  const ask = (question, at) => {
+    host.state.shared["tc.docs.open"] = { path: `${PLANS}/picks.md`, question, at };
+    docs.takeHandoff(cx);
+    docs.arrive(cx);
+  };
   const title = (words) => blocks.findIndex((block) => block.text?.includes(words)) + 1;
   ask("21", Date.now());
   assert.deepEqual(scrolled, [], "where it is isn't known yet");
@@ -67,15 +147,35 @@ test("the sidebar's button opens the doc at its question, once the doc is drawn"
 });
 
 test("answers sent from the doc go in the activity log as one decision", async () => {
-  const page = await open(), list = host.state.exec, logged = [];
-  host.state.exec = async (command, args, ...more) => { if (args?.[2] === "decided") { logged.push(args.slice(3).filter((arg) => !arg.startsWith("--answers="))); return { code: 0, stdout: "", stderr: "" }; } return list(command, args, ...more); };
-  await page.click(page.choice(0, "b")); await page.click(page.choice(1, "a")); await page.click("answers-send"); await settle();
-  assert.deepEqual(logged, [["--more=20. Which direction? Picked b, The reader. Over a, The list.\n21. Answer here? Picked a, Yes. Over b, No.", "--by=hq", `--link=${PLANS}/picks.md`, "--", "20b and 21a: The reader; Yes"]]);
+  const page = await open(),
+    list = host.state.exec,
+    logged = [];
+  host.state.exec = async (command, args, ...more) => {
+    if (args?.[2] === "decided") {
+      logged.push(args.slice(3).filter((arg) => !arg.startsWith("--answers=")));
+      return { code: 0, stdout: "", stderr: "" };
+    }
+    return list(command, args, ...more);
+  };
+  await page.click(page.choice(0, "b"));
+  await page.click(page.choice(1, "a"));
+  await page.click("answers-send");
+  await settle();
+  assert.deepEqual(logged, [
+    [
+      "--more=20. Which direction? Picked b, The reader. Over a, The list.\n21. Answer here? Picked a, Yes. Over b, No.",
+      "--by=hq",
+      `--link=${PLANS}/picks.md`,
+      "--",
+      "20b and 21a: The reader; Yes",
+    ],
+  ]);
 });
 
 test("a second click on a choice takes it back, and Send does nothing with no answer", async () => {
   const page = await open();
-  await page.click(page.choice(0, "a")); await page.click(page.choice(0, "a"));
+  await page.click(page.choice(0, "a"));
+  await page.click(page.choice(0, "a"));
   assert.match(bar(page), /^0 of 2 answered/);
   await page.click("answers-send");
   assert.deepEqual(page.sent, []);
@@ -87,88 +187,165 @@ test("nothing is sent before Send, and then every answer goes as one message and
   page.type(1, "both, for now");
   assert.deepEqual(page.sent, []);
   await page.click("answers-send");
-  assert.deepEqual(page.sent, [["send", "t14", "20b\n21: both, for now\n\nAnswered in Docs, on \"Picks\"."]]);
+  assert.deepEqual(page.sent, [["send", "t14", '20b\n21: both, for now\n\nAnswered in Docs, on "Picks".']]);
   assert.match(text(page.draw()), /Done.*BThe readerSent \S+.*both, for nowSent \S+/s);
   assert.match(bar(page), /^All sent to HQ at \d+:\d\d[ap]m\. No other doc needs you\.$/);
   const hq = host.state.terminals.find((k) => k.address === "t14");
-  hq.turn = 1; assert.doesNotMatch(bar(page), /is on it/, "not known when it went, so nothing is claimed");
+  hq.turn = 1;
+  assert.doesNotMatch(bar(page), /is on it/, "not known when it went, so nothing is claimed");
 });
 
 test("it says HQ is on what was sent only once HQ has begun a turn since", async () => {
-  const page = await open({ body: PICKS }), hq = host.state.terminals.find((k) => k.address === "t14"); hq.turn = 4;
-  await page.click("recommend"); await page.click("answers-send");
+  const page = await open({ body: PICKS }),
+    hq = host.state.terminals.find((k) => k.address === "t14");
+  hq.turn = 4;
+  await page.click("recommend");
+  await page.click("answers-send");
   assert.doesNotMatch(bar(page), /on it/);
-  hq.turn = 5; assert.match(bar(page), /^All sent to HQ at \S+\. HQ is on it\. No other doc needs you\.$/);
+  hq.turn = 5;
+  assert.match(bar(page), /^All sent to HQ at \S+\. HQ is on it\. No other doc needs you\.$/);
 });
 
 test("sending some leaves the rest open, and what was sent can't change or go twice", async () => {
   const page = await open();
-  await page.click(page.choice(0, "b")); await page.click("answers-send");
+  await page.click(page.choice(0, "b"));
+  await page.click("answers-send");
   assert.equal(find(page.draw(), "undo-done"), null, "one question is still open");
   assert.equal(page.at(page.choice(0, "a")), null, "the answered one is folded to what was picked");
-  await page.click(page.choice(1, "a")); await page.click("answers-send");
-  assert.deepEqual(page.sent.map(([, , words]) => words.split("\n")[0]), ["20b", "21a"]);
+  await page.click(page.choice(1, "a"));
+  await page.click("answers-send");
+  assert.deepEqual(
+    page.sent.map(([, , words]) => words.split("\n")[0]),
+    ["20b", "21a"],
+  );
 });
 
 test("Use all recommended fills only what was left alone", async () => {
   const page = await open();
-  await page.click(page.choice(0, "b")); await page.click("recommend");
+  await page.click(page.choice(0, "b"));
+  await page.click("recommend");
   assert.equal(page.at("recommend"), null, "nothing is left for it");
   await page.click("answers-send");
   assert.equal(page.sent[0][2].split("\n")[0], "20b 21a");
 });
 
 test("Use all recommended leaves out one that can't be undone, and takes one that only removes something", async () => {
-  const ask = (n, about) => `## ${n}. Question ${n}?\n\n${about}\n\n- **a. Yes.** Recommended: it fits.\n- **b. No.** It stays.\n\n`;
-  const page = await open({ body: `# Picks\n\nVerdict: needs you: two questions.\n\n${ask(20, "**Takes away:** the old fonts.")}${ask(21, "**Takes away:** the old repo. It can't be undone.")}` });
+  const ask = (n, about) =>
+    `## ${n}. Question ${n}?\n\n${about}\n\n- **a. Yes.** Recommended: it fits.\n- **b. No.** It stays.\n\n`;
+  const page = await open({
+    body: `# Picks\n\nVerdict: needs you: two questions.\n\n${ask(20, "**Takes away:** the old fonts.")}${ask(21, "**Takes away:** the old repo. It can't be undone.")}`,
+  });
   await page.click("recommend");
   assert.equal(page.at("recommend"), null, "nothing is left for it");
   await page.click("answers-send");
   assert.equal(page.sent[0][2].split("\n")[0], "20a");
-  const { parseDoc } = await loadMod("tc-docs/docs.js"), { questionsIn } = await loadMod("tc-docs/questions.js"), under = parseDoc("t.md", `# T\n\n${ask(1, "Old.")}**Takes away:** the repo. It can't be undone.\n\n${ask(2, "New.")}## Notes\n\nThis can't be undone.\n`, 2026);
-  assert.deepEqual(questionsIn(under).map((q) => Boolean(q.alone)), [true, false], "said under its choices it counts, and past the question it doesn't");
+  const { parseDoc } = await loadMod("tc-docs/docs.js"),
+    { questionsIn } = await loadMod("tc-docs/questions.js"),
+    under = parseDoc(
+      "t.md",
+      `# T\n\n${ask(1, "Old.")}**Takes away:** the repo. It can't be undone.\n\n${ask(2, "New.")}## Notes\n\nThis can't be undone.\n`,
+      2026,
+    );
+  assert.deepEqual(
+    questionsIn(under).map((q) => Boolean(q.alone)),
+    [true, false],
+    "said under its choices it counts, and past the question it doesn't",
+  );
 });
 
 // A doc of three questions with words between them, each piece 100 tall in a view of `tall`, as a page that has been drawn.
 async function measured({ tall = 500, body, ...more } = {}) {
-  const ask = (n) => `## ${n}. Question ${n}?\n\n- **a. Yes.** Recommended: it fits.\n- **b. No.** It stays.\n\n`, words = "Words.\n\nMore words.\n\n".repeat(3);
-  const page = await open({ body: body ?? `# Picks\n\nVerdict: needs you: three questions.\n\n${words}${[1, 2, 3].map(ask).join(words)}${words}`, ...more }), { docs, cx } = page, scroll = docs.scrolls.get(KEY), { blocks } = docs.doc();
+  const ask = (n) => `## ${n}. Question ${n}?\n\n- **a. Yes.** Recommended: it fits.\n- **b. No.** It stays.\n\n`,
+    words = "Words.\n\nMore words.\n\n".repeat(3);
+  const page = await open({
+      body:
+        body ?? `# Picks\n\nVerdict: needs you: three questions.\n\n${words}${[1, 2, 3].map(ask).join(words)}${words}`,
+      ...more,
+    }),
+    { docs, cx } = page,
+    scroll = docs.scrolls.get(KEY),
+    { blocks } = docs.doc();
   let y = 0;
-  Object.assign(scroll, { content: 1e4, offset: () => ({ x: 0, y }), viewport_size: () => ({ width: 1400, height: tall }) });
+  Object.assign(scroll, {
+    content: 1e4,
+    offset: () => ({ x: 0, y }),
+    viewport_size: () => ({ width: 1400, height: tall }),
+  });
   [null, ...blocks].forEach((_block, i) => docs.heights.set(`${KEY}|${i}`, 100));
   page.draw();
   // Where a question's heading is, from the top of the view, and a click that goes where the page then scrolls to.
   const down = (words) => docs.tops(docs.doc())[blocks.findIndex((block) => block.text?.includes(words)) + 1] - y;
-  const step = async (id) => { await page.click(id); y = docs.heldAt(docs.doc(), docs.held).top; docs.held = null; };
+  const step = async (id) => {
+    await page.click(id);
+    y = docs.heldAt(docs.doc(), docs.held).top;
+    docs.held = null;
+  };
   const on = (id) => style(page.at(id), "cursor_pointer") !== undefined; // Dimmed, it has no hand.
   return { ...page, scroll, down, step, on };
 }
 
 test("a doc that ends over the foot has its bar right under the last line, and one that grows past it has the bar at the foot", async () => {
-  const page = await measured({ tall: 9000 }), { docs, cx } = page, doc = docs.doc(), at = () => { const bar = page.at(`float-${KEY}`); return [style(bar, "top"), style(bar, "bottom"), style(bar, "opacity")]; };
-  const end = docs.tops(doc).at(-1), [top, bottom] = at(); let drew = 0;
-  assert.ok(top > end && top < end + 60, `${top} is right under ${end}`); assert.equal(bottom, undefined);
-  assert.ok(end + docs.after(doc) <= 9000, "and it doesn't scroll"); assert.equal(page.at("comment-end"), null, "the box for a comment is right over it");
-  cx.notify = () => { drew++; };
-  page.at(`piece-${KEY}|3`).handlers.on_size_change({ height: 300 }, cx); assert.equal(drew, 1, "drawn again to go along");
+  const page = await measured({ tall: 9000 }),
+    { docs, cx } = page,
+    doc = docs.doc(),
+    at = () => {
+      const bar = page.at(`float-${KEY}`);
+      return [style(bar, "top"), style(bar, "bottom"), style(bar, "opacity")];
+    };
+  const end = docs.tops(doc).at(-1),
+    [top, bottom] = at();
+  let drew = 0;
+  assert.ok(top > end && top < end + 60, `${top} is right under ${end}`);
+  assert.equal(bottom, undefined);
+  assert.ok(end + docs.after(doc) <= 9000, "and it doesn't scroll");
+  assert.equal(page.at("comment-end"), null, "the box for a comment is right over it");
+  cx.notify = () => {
+    drew++;
+  };
+  page.at(`piece-${KEY}|3`).handlers.on_size_change({ height: 300 }, cx);
+  assert.equal(drew, 1, "drawn again to go along");
   assert.equal(at()[0], top + 200);
   page.at(`piece-${KEY}|3`).handlers.on_size_change({ height: 9000 }, cx);
-  const foot = at(); assert.equal(foot[0], undefined); assert.ok(foot[1] >= 0); assert.ok(page.at("comment-end"));
+  const foot = at();
+  assert.equal(foot[0], undefined);
+  assert.ok(foot[1] >= 0);
+  assert.ok(page.at("comment-end"));
 });
 
 test("the bar of a doc that has just opened isn't seen until it's known where it goes, and never stays unseen", async () => {
-  const page = await open(), { docs, cx } = page, seen = () => style(page.at(`float-${KEY}`), "opacity") !== 0, timers = [];
-  cx.timer = { ...cx.timer, after: (ms, fn) => timers.push([ms, fn]) }; docs.floated = {};
-  assert.equal(seen(), false); let drew = 0; cx.notify = () => { drew++; };
-  const due = timers.filter(([ms]) => ms === 1000); assert.equal(due.length, 1, "it's drawn again by itself"); page.at("answers-send"); assert.equal(timers.filter(([ms]) => ms === 1000).length, 1);
-  docs.floated.from -= 1000; due[0][1](cx); assert.equal(drew, 1); assert.equal(seen(), true);
+  const page = await open(),
+    { docs, cx } = page,
+    seen = () => style(page.at(`float-${KEY}`), "opacity") !== 0,
+    timers = [];
+  cx.timer = { ...cx.timer, after: (ms, fn) => timers.push([ms, fn]) };
+  docs.floated = {};
+  assert.equal(seen(), false);
+  let drew = 0;
+  cx.notify = () => {
+    drew++;
+  };
+  const due = timers.filter(([ms]) => ms === 1000);
+  assert.equal(due.length, 1, "it's drawn again by itself");
+  page.at("answers-send");
+  assert.equal(timers.filter(([ms]) => ms === 1000).length, 1);
+  docs.floated.from -= 1000;
+  due[0][1](cx);
+  assert.equal(drew, 1);
+  assert.equal(seen(), true);
 });
 
 test("the bar's arrows step through every question, the answered ones too, and stop at both ends", async () => {
-  const page = await measured(), shown = (n) => { const at = page.down(`Question ${n}`); return at >= 0 && at < 250; };
+  const page = await measured(),
+    shown = (n) => {
+      const at = page.down(`Question ${n}`);
+      return at >= 0 && at < 250;
+    };
   assert.deepEqual([page.on("answers-back"), page.on("answers-next")], [false, true]);
   await page.click(page.choice(1, "a"));
-  for (const n of [1, 2, 3]) { await page.step("answers-next"); assert.ok(shown(n), `question ${n}`); }
+  for (const n of [1, 2, 3]) {
+    await page.step("answers-next");
+    assert.ok(shown(n), `question ${n}`);
+  }
   assert.deepEqual([page.on("answers-back"), page.on("answers-next")], [true, false]);
   assert.match(bar(page), /^1 of 3 answered/, "it says what's left, wherever they are");
   await page.step("answers-back");
@@ -177,7 +354,8 @@ test("the bar's arrows step through every question, the answered ones too, and s
 
 test("a send that fails keeps every answer and says why", async () => {
   const page = await open({ hc: async () => ({ code: 9, stdout: "", stderr: '{"error":{"kind":"blocked"}}' }) });
-  await page.click(page.choice(0, "b")); await page.click("answers-send");
+  await page.click(page.choice(0, "b"));
+  await page.click("answers-send");
   assert.match(bar(page), /Couldn't send to HQ: it's waiting on a prompt.*1 of 2 answered/);
   assert.equal(find(page.draw(), "undo-done"), null);
   assert.ok(page.at(page.choice(0, "a")).handlers.on_click, "it can still change");
@@ -186,42 +364,75 @@ test("a send that fails keeps every answer and says why", async () => {
 test("with the session gone the bar says so and copies the answers", async () => {
   const page = await open({ terminals: [{ ...HQ, state: "finished" }] });
   assert.match(bar(page), /HQ has closed\.0 of 2/, "with nothing to copy yet");
-  await page.click(page.choice(0, "b")); assert.match(bar(page), /HQ has closed, so copy these instead/);
+  await page.click(page.choice(0, "b"));
+  assert.match(bar(page), /HQ has closed, so copy these instead/);
   await page.click("answers-send");
-  assert.deepEqual([page.sent, page.copied], [[], ["20b\n\nAnswered in Docs, on \"Picks\"."]]);
+  assert.deepEqual([page.sent, page.copied], [[], ['20b\n\nAnswered in Docs, on "Picks".']]);
 });
 
 test("a plan's answers go to the newest session that calls it its plan when none is named", async () => {
-  const label = { "tc.plan": "/fake/home/.claude/plans/picks.md" }, page = await open({ from: null, terminals: [{ ...HQ, labels: label }, { ...HQ, address: "t20", name: "panels", labels: label, created_ms: 5 }, { ...HQ, address: "t30", name: "other", created_ms: 9 }] });
-  await page.click(page.choice(0, "b")); await page.click("answers-send");
+  const label = { "tc.plan": "/fake/home/.claude/plans/picks.md" },
+    page = await open({
+      from: null,
+      terminals: [
+        { ...HQ, labels: label },
+        { ...HQ, address: "t20", name: "panels", labels: label, created_ms: 5 },
+        { ...HQ, address: "t30", name: "other", created_ms: 9 },
+      ],
+    });
+  await page.click(page.choice(0, "b"));
+  await page.click("answers-send");
   assert.equal(page.sent[0][1], "t20");
 });
 
 test("Undo opens the questions again with what was picked, to change and send again", async () => {
   const page = await open();
-  await page.click("recommend"); await page.click("answers-send");
+  await page.click("recommend");
+  await page.click("answers-send");
   await page.click("undo-done");
-  await page.click(page.choice(0, "b")); await page.click("answers-send");
-  assert.deepEqual(page.sent.map(([, , words]) => words.split("\n")[0]), ["20a 21a", "20b 21a"]);
+  await page.click(page.choice(0, "b"));
+  await page.click("answers-send");
+  assert.deepEqual(
+    page.sent.map(([, , words]) => words.split("\n")[0]),
+    ["20a 21a", "20b 21a"],
+  );
 });
 
 // Two questions a long way apart, with a picture between them. Every piece is 100 tall and the view 400.
-const LONG = PICKS.replace("## 21.", `${"Some words.\n\n".repeat(30)}![A picture](shot.png)\n\n${"More words.\n\n".repeat(30)}## 21.`);
+const LONG = PICKS.replace(
+  "## 21.",
+  `${"Some words.\n\n".repeat(30)}![A picture](shot.png)\n\n${"More words.\n\n".repeat(30)}## 21.`,
+);
 async function long() {
-  const page = await open({ body: LONG }), { docs, cx, draw } = page, scroll = docs.scrolls.get(KEY), pieces = () => [null, ...docs.doc().blocks];
+  const page = await open({ body: LONG }),
+    { docs, cx, draw } = page,
+    scroll = docs.scrolls.get(KEY),
+    pieces = () => [null, ...docs.doc().blocks];
   docs.loading = () => false; // The picture's file isn't there to read.
-  docs.pieces.ahead = 0.5; docs.pieces.enough = Infinity; // On a busy machine a draw runs out of time for what's off screen.
+  docs.pieces.ahead = 0.5;
+  docs.pieces.enough = Infinity; // On a busy machine a draw runs out of time for what's off screen.
   const tall = (i) => docs.heights.set(`${KEY}|${i}`, 100);
-  pieces().forEach((_b, i) => tall(i)); docs.held = null;
-  while (docs.sized.pieces.size < pieces().length) { docs.pieces.movedAt = 0; draw(); }
+  pieces().forEach((_b, i) => tall(i));
+  docs.held = null;
+  while (docs.sized.pieces.size < pieces().length) {
+    docs.pieces.movedAt = 0;
+    draw();
+  }
   scroll.content = pieces().length * 100;
-  const there = () => { const tree = draw(); return pieces().map((_b, i) => i).filter((i) => find(tree, `piece-${KEY}|${i}`)); };
+  const there = () => {
+    const tree = draw();
+    return pieces()
+      .map((_b, i) => i)
+      .filter((i) => find(tree, `piece-${KEY}|${i}`));
+  };
   const boxOf = (words) => docs.doc().blocks.findIndex((b) => words.test(b.text)) + 1;
   return { ...page, scroll, there, boxOf, last: pieces().length - 1 };
 }
 
 test("a long doc draws what's near the view, and an empty space as tall as the rest", async () => {
-  const page = await long(), { scroll, there, last } = page, gap = (i) => style(find(page.draw(), `gap-${KEY}|${i}`), "h");
+  const page = await long(),
+    { scroll, there, last } = page,
+    gap = (i) => style(find(page.draw(), `gap-${KEY}|${i}`), "h");
   assert.deepEqual(there(), [0, 1, 2, 3, 4, 5]);
   assert.equal(gap(6), (last - 5) * 100);
   scroll.y = 3000;
@@ -230,7 +441,9 @@ test("a long doc draws what's near the view, and an empty space as tall as the r
 });
 
 test("the box being typed in stays drawn wherever it is, or it would lose the keyboard", async () => {
-  const page = await long(), { docs, cx, scroll, there, boxOf } = page, input = page.type(0, "h");
+  const page = await long(),
+    { docs, cx, scroll, there, boxOf } = page,
+    input = page.type(0, "h");
   input.listeners.focus?.({}, cx);
   scroll.y = 3000;
   assert.ok(there().includes(boxOf(/The reader/)));
@@ -249,49 +462,80 @@ test("a note being typed isn't lost when another doc is opened, and comes back w
 test("the wait command remembers the session that asks", async () => {
   await open({ from: null });
   host.state.props = { part: "row" };
-  const { default: Docs } = await loadMod("tc-docs/main.js"), row = new Docs(), cx = { notify() {}, sleep: () => Promise.resolve(), timer: { every() {} } };
-  cx.spawn = (fn) => { fn(cx); };
+  const { default: Docs } = await loadMod("tc-docs/main.js"),
+    row = new Docs(),
+    cx = { notify() {}, sleep: () => Promise.resolve(), timer: { every() {} } };
+  cx.spawn = (fn) => {
+    fn(cx);
+  };
   row.init(null, cx);
   await settle();
-  host.command(`wait=${PLANS}/picks.md from t14`); host.command(`wait=${PLANS}/picks.md from t14`);
-  await settle(); await settle();
+  host.command(`wait=${PLANS}/picks.md from t14`);
+  host.command(`wait=${PLANS}/picks.md from t14`);
+  await settle();
+  await settle();
   assert.deepEqual(host.state.shared["tc.docs.answers"][KEY].from, { address: "t14", name: "hq" });
 });
 
 // A send that waits until `arrive` is called.
 function slow() {
-  const sent = [], waits = [];
-  return { sent, arrive: async () => { waits.shift()(); await settle(); await settle(); }, hc: (args) => { sent.push(args[2].split("\n\n")[0]); return new Promise((resolve) => waits.push(() => resolve({ code: 0, stdout: "", stderr: "" }))); } };
+  const sent = [],
+    waits = [];
+  return {
+    sent,
+    arrive: async () => {
+      waits.shift()();
+      await settle();
+      await settle();
+    },
+    hc: (args) => {
+      sent.push(args[2].split("\n\n")[0]);
+      return new Promise((resolve) => waits.push(() => resolve({ code: 0, stdout: "", stderr: "" })));
+    },
+  };
 }
 
 test("a note changed during a send stays open, since the message didn't have it", async () => {
-  const send = slow(), page = await open({ hc: send.hc });
-  await page.click(page.choice(0, "b")); await page.click("answers-send");
+  const send = slow(),
+    page = await open({ hc: send.hc });
+  await page.click(page.choice(0, "b"));
+  await page.click("answers-send");
   page.type(0, "but only for docs");
   await send.arrive();
   assert.equal(page.at(`answered-${page.q[0]}`), null);
-  await page.click("answers-send"); await send.arrive();
+  await page.click("answers-send");
+  await send.arrive();
   assert.deepEqual(send.sent, ["20b", "20b\n20: but only for docs"]);
   assert.ok(page.at(`answered-${page.q[0]}`));
 });
 
 test("a second page can't change or send what's already on its way", async () => {
-  const send = slow(), page = await open({ hc: send.hc });
-  await page.click(page.choice(0, "b")); await page.click("answers-send");
-  const { default: Docs } = await loadMod("tc-docs/main.js"), other = new Docs();
-  other.init(null, page.cx); await settle(); other.width = 1400; other.show(KEY, page.cx);
+  const send = slow(),
+    page = await open({ hc: send.hc });
+  await page.click(page.choice(0, "b"));
+  await page.click("answers-send");
+  const { default: Docs } = await loadMod("tc-docs/main.js"),
+    other = new Docs();
+  other.init(null, page.cx);
+  await settle();
+  other.width = 1400;
+  other.show(KEY, page.cx);
   assert.ok(find(other.render(page.cx), `answered-${page.q[0]}`), "it shows there as sent");
   assert.equal(find(other.render(page.cx), `change-${page.q[0]}`), null);
   other.answers.pick(other.doc(), other.answers.shown(other.doc())[0], "a");
   assert.equal(host.state.shared["tc.docs.answers"][KEY].said[page.q[0]].pick, "b");
-  find(other.render(page.cx), "answers-send").handlers.on_click({}, page.cx); await settle();
-  other.answers.send(other.doc(), page.cx); await settle(); // As the send command does.
+  find(other.render(page.cx), "answers-send").handlers.on_click({}, page.cx);
+  await settle();
+  other.answers.send(other.doc(), page.cx);
+  await settle(); // As the send command does.
   assert.deepEqual(send.sent, ["20b"]);
 });
 
 test("a question the session adds during the last send keeps the doc asking", async () => {
-  const send = slow(), page = await open({ hc: send.hc });
-  await page.click("recommend"); await page.click("answers-send");
+  const send = slow(),
+    page = await open({ hc: send.hc });
+  await page.click("recommend");
+  await page.click("answers-send");
   page.files["picks.md"] = `${PICKS}\n## 22. One more?\n\n- **a. Yes.**\n- **b. No.**\n`;
   await send.arrive();
   assert.equal(page.at("undo-done"), null);
@@ -300,30 +544,44 @@ test("a question the session adds during the last send keeps the doc asking", as
 
 test("a doc with choices that couldn't be read keeps asking and says where to answer them", async () => {
   const page = await open({ body: `${PICKS}\n## 22. One more?\n\n- **b. Yes.**\n- **c. No.**\n` });
-  await page.click("recommend"); await page.click("answers-send");
+  await page.click("recommend");
+  await page.click("answers-send");
   assert.equal(page.at("undo-done"), null);
   assert.match(bar(page), /Answer the rest in chat\./);
 });
 
 test("Change opens one sent answer again while the others stay sent", async () => {
   const page = await open({ body: `${PICKS}\n## 22. One more?\n\n- **a. Yes.**\n- **b. No.**\n` });
-  await page.click("recommend"); await page.click("answers-send");
+  await page.click("recommend");
+  await page.click("answers-send");
   await page.click(`change-${page.q[0]}`);
-  await page.click(page.choice(0, "b")); await page.click("answers-send");
-  assert.deepEqual(page.sent.map(([, , words]) => words.split("\n")[0]), ["20a 21a", "20b"]);
+  await page.click(page.choice(0, "b"));
+  await page.click("answers-send");
+  assert.deepEqual(
+    page.sent.map(([, , words]) => words.split("\n")[0]),
+    ["20a 21a", "20b"],
+  );
 });
 
 test("a doc that named its session never sends to another one that has it as its plan", async () => {
-  const page = await open({ terminals: [{ ...HQ, address: "t20", name: "panels", labels: { "tc.plan": "/fake/home/.claude/plans/picks.md" } }] });
-  await page.click(page.choice(0, "b")); await page.click("answers-send");
+  const page = await open({
+    terminals: [{ ...HQ, address: "t20", name: "panels", labels: { "tc.plan": "/fake/home/.claude/plans/picks.md" } }],
+  });
+  await page.click(page.choice(0, "b"));
+  await page.click("answers-send");
   assert.deepEqual([page.sent, page.copied.length], [[], 1]);
 });
 
 test("a send that takes minutes stays locked, here and on a second page", async (t) => {
-  const send = slow(), page = await open({ hc: send.hc });
-  await page.click(page.choice(0, "b")); await page.click("answers-send");
+  const send = slow(),
+    page = await open({ hc: send.hc });
+  await page.click(page.choice(0, "b"));
+  await page.click("answers-send");
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
-  for (let i = 0; i < 6; i++) { t.mock.timers.tick(30000); page.docs.answers.renew(); }
+  for (let i = 0; i < 6; i++) {
+    t.mock.timers.tick(30000);
+    page.docs.answers.renew();
+  }
   assert.ok(Date.now() - host.state.shared["tc.docs.answers"][KEY].sending < 60000, "a second page still sees it");
   t.mock.timers.tick(90000); // Even with the renewing held up.
   await page.click("answers-send");
@@ -333,71 +591,119 @@ test("a send that takes minutes stays locked, here and on a second page", async 
 
 const needing = () => (host.state.shared["tc.docs.needs"] ?? []).map(({ title }) => title); // What the sidebar and the tabs have as asking.
 test("a Send looks sent at once, and the next question can be answered and sent behind it", async () => {
-  const send = slow(), page = await open({ hc: send.hc }), kept = () => page.q.map((key) => Boolean(host.state.shared["tc.docs.answers"][KEY].said[key]?.sent));
-  await page.click(page.choice(0, "b")); await page.click("answers-send");
+  const send = slow(),
+    page = await open({ hc: send.hc }),
+    kept = () => page.q.map((key) => Boolean(host.state.shared["tc.docs.answers"][KEY].said[key]?.sent));
+  await page.click(page.choice(0, "b"));
+  await page.click("answers-send");
   assert.match(bar(page), /^1 of 2 sent.*Sent$/);
   assert.ok(page.at(`answered-${page.q[0]}`));
   assert.deepEqual(kept(), [false, false], "it's kept as sent only once it has arrived");
-  await page.click(page.choice(1, "a")); await page.click("answers-send");
+  await page.click(page.choice(1, "a"));
+  await page.click("answers-send");
   assert.match(bar(page), /^All sent to HQ/);
   assert.deepEqual(send.sent, ["20b"], "one at a time, in order");
   assert.equal(page.docs.answers.asking(page.docs.doc()), false, "and nothing in Docs says it still asks");
   assert.deepEqual(needing(), [], "nor does the sidebar, or the doc's tab");
   await send.arrive();
-  assert.deepEqual([send.sent, kept()], [["20b", "21a"], [true, false]]);
+  assert.deepEqual(
+    [send.sent, kept()],
+    [
+      ["20b", "21a"],
+      [true, false],
+    ],
+  );
   await send.arrive();
-  assert.deepEqual([send.sent, kept()], [["20b", "21a"], [true, true]]);
+  assert.deepEqual(
+    [send.sent, kept()],
+    [
+      ["20b", "21a"],
+      [true, true],
+    ],
+  );
   assert.match(bar(page), /^All sent to HQ/);
   assert.ok(host.state.shared["tc.docs"].done[KEY]);
 });
 
 test("a send that comes back once you're on another doc says so, and its doc asks again", async () => {
   let fail;
-  const page = await open({ hc: () => new Promise((resolve) => { fail = () => resolve({ code: 9, stdout: "", stderr: '{"error":{"kind":"blocked"}}' }); }) }), said = [];
+  const page = await open({
+      hc: () =>
+        new Promise((resolve) => {
+          fail = () => resolve({ code: 9, stdout: "", stderr: '{"error":{"kind":"blocked"}}' });
+        }),
+    }),
+    said = [];
   host.state.notify = (note) => said.push([note.title, note.body]);
   assert.deepEqual(needing(), ["Picks"]);
-  await page.click("recommend"); await page.click("answers-send");
-  assert.equal(page.docs.answers.asking(page.docs.doc()), false); assert.deepEqual(needing(), []);
-  page.docs.show(null, page.cx); fail(); await settle();
+  await page.click("recommend");
+  await page.click("answers-send");
+  assert.equal(page.docs.answers.asking(page.docs.doc()), false);
+  assert.deepEqual(needing(), []);
+  page.docs.show(null, page.cx);
+  fail();
+  await settle();
   assert.deepEqual(needing(), ["Picks"], "and the sidebar has it back");
-  assert.deepEqual(said, [["Couldn't send to HQ", "it's waiting on a prompt. Answer it there, then send again. What you sent is back on “Picks”."]]);
+  assert.deepEqual(said, [
+    [
+      "Couldn't send to HQ",
+      "it's waiting on a prompt. Answer it there, then send again. What you sent is back on “Picks”.",
+    ],
+  ]);
   page.docs.show(KEY, page.cx);
   assert.equal(page.docs.answers.asking(page.docs.doc()), true);
   assert.match(bar(page), /Couldn't send to HQ: it's waiting on a prompt.*2 of 2 answered/);
 });
 
 test("what hasn't arrived after four seconds says so in place of sent, until it does", async (t) => {
-  const send = slow(), page = await open({ hc: send.hc });
+  const send = slow(),
+    page = await open({ hc: send.hc });
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
-  await page.click(page.choice(0, "b")); await page.click("answers-send");
-  t.mock.timers.tick(3900); assert.doesNotMatch(bar(page), /draft/);
-  t.mock.timers.tick(100); assert.match(bar(page), /^Waiting for your draft in HQ1 of 2 sent/);
+  await page.click(page.choice(0, "b"));
+  await page.click("answers-send");
+  t.mock.timers.tick(3900);
+  assert.doesNotMatch(bar(page), /draft/);
+  t.mock.timers.tick(100);
+  assert.match(bar(page), /^Waiting for your draft in HQ1 of 2 sent/);
   assert.match(text(page.at(`answered-${page.q[0]}`)), /On its way$/, "nor does the answer itself say it went");
-  await page.click(page.choice(1, "a")); await page.click("answers-send");
+  await page.click(page.choice(1, "a"));
+  await page.click("answers-send");
   assert.match(bar(page), /^All sent to HQ/);
-  t.mock.timers.tick(4000); assert.equal(bar(page), "Waiting for your draft in HQ");
-  await send.arrive(); await send.arrive();
+  t.mock.timers.tick(4000);
+  assert.equal(bar(page), "Waiting for your draft in HQ");
+  await send.arrive();
+  await send.arrive();
   assert.match(bar(page), /^All sent to HQ at/);
 });
 
 test("sending from a second doc keeps the first one's send locked", async (t) => {
-  const send = slow(), page = await open({ hc: send.hc, terminals: [{ ...HQ, labels: {} }] });
+  const send = slow(),
+    page = await open({ hc: send.hc, terminals: [{ ...HQ, labels: {} }] });
   page.files["other.md"] = PICKS.replace("# Picks", "# Other");
   await page.docs.load(page.cx);
-  await page.click(page.choice(0, "b")); await page.click("answers-send");
+  await page.click(page.choice(0, "b"));
+  await page.click("answers-send");
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   page.docs.show("~/.claude/plans/other.md", page.cx);
-  await page.click(page.choice(0, "a")); await page.click("answers-send"); // Nobody named and no HQ, so it's copied at once.
-  for (let i = 0; i < 4; i++) { t.mock.timers.tick(30000); page.docs.answers.renew(); }
+  await page.click(page.choice(0, "a"));
+  await page.click("answers-send"); // Nobody named and no HQ, so it's copied at once.
+  for (let i = 0; i < 4; i++) {
+    t.mock.timers.tick(30000);
+    page.docs.answers.renew();
+  }
   page.docs.show(KEY, page.cx);
   await page.click("answers-send");
   assert.deepEqual([send.sent, page.copied.length], [["20b"], 1]);
 });
 
 test("a pick or a send in the sidebar shows on the page, and one made on the page shows in the sidebar", async () => {
-  const page = await open(), { publishQuestions, settle: finish } = await loadMod("tc-docs/answers.js"), { Answering } = await loadMod("tc-side/answering.js");
+  const page = await open(),
+    { publishQuestions, settle: finish } = await loadMod("tc-docs/answers.js"),
+    { Answering } = await loadMod("tc-side/answering.js");
   publishQuestions([page.docs.doc()]);
-  const side = new Answering(), group = () => side.groups([], null)[0], answers = () => group().asks.map((ask) => side.answer(ask).pick ?? null);
+  const side = new Answering(),
+    group = () => side.groups([], null)[0],
+    answers = () => group().asks.map((ask) => side.answer(ask).pick ?? null);
   assert.deepEqual(group().to, { address: "t14", name: "hq" });
 
   side.pick(group(), group().asks[0], "b");
@@ -411,13 +717,21 @@ test("a pick or a send in the sidebar shows on the page, and one made on the pag
   assert.equal(host.state.shared["tc.docs"].done[KEY], page.docs.doc().verdict.text, "the doc stops asking");
   assert.ok(page.at(`answered-${page.q[0]}`), "the page says it was answered");
   publishQuestions([page.docs.doc()]);
-  assert.ok(group().asks.every((ask) => side.answer(ask).sent), "and the sidebar says so for a moment");
+  assert.ok(
+    group().asks.every((ask) => side.answer(ask).sent),
+    "and the sidebar says so for a moment",
+  );
 });
 
 test("a note still being typed as the sidebar's send lands is kept, and waits to be sent", async () => {
-  const page = await open(), { settle: finish } = await loadMod("tc-docs/answers.js"), { keepAnswers } = await loadMod("../shared/doc-answers.js"), doc = page.docs.doc();
+  const page = await open(),
+    { settle: finish } = await loadMod("tc-docs/answers.js"),
+    { keepAnswers } = await loadMod("../shared/doc-answers.js"),
+    doc = page.docs.doc();
   page.type(0, "but not today");
-  keepAnswers(doc, { said: { [page.q[0]]: { pick: "a", sent: Date.now() }, [page.q[1]]: { pick: "a", sent: Date.now() } } });
+  keepAnswers(doc, {
+    said: { [page.q[0]]: { pick: "a", sent: Date.now() }, [page.q[1]]: { pick: "a", sent: Date.now() } },
+  });
   finish(doc);
   page.docs.answers.keepNotes(doc);
 
@@ -430,7 +744,12 @@ test("a note still being typed as the sidebar's send lands is kept, and waits to
 
 test("a doc told it needs nothing while its answers were going still counts as read and done", async () => {
   let finish;
-  const page = await open({ hc: () => new Promise((resolve) => { finish = resolve; }) });
+  const page = await open({
+    hc: () =>
+      new Promise((resolve) => {
+        finish = resolve;
+      }),
+  });
   await page.click(page.choice(0, "a"));
   await page.click(page.choice(1, "a"));
   const going = page.docs.answers.send(page.docs.doc(), page.cx);
@@ -444,18 +763,38 @@ test("a doc told it needs nothing while its answers were going still counts as r
 // The sidebar's row of the Docs page, which takes the commands, beside a page already open.
 async function rowOf() {
   host.state.props = { part: "row" };
-  const { default: Docs } = await loadMod("tc-docs/main.js"), row = new Docs(), cx = { notify() {}, sleep: () => Promise.resolve(), timer: { every() {} } };
-  cx.spawn = (fn) => { fn(cx); };
+  const { default: Docs } = await loadMod("tc-docs/main.js"),
+    row = new Docs(),
+    cx = { notify() {}, sleep: () => Promise.resolve(), timer: { every() {} } };
+  cx.spawn = (fn) => {
+    fn(cx);
+  };
   row.init(null, cx);
   await settle();
   // The open page hears commands too, and the two take turns, so the page is given an empty one first.
-  return { row, command: async (words) => { for (const one of ["", words]) { host.command(one); for (let i = 0; i < 4; i++) await settle(); } } };
+  return {
+    row,
+    command: async (words) => {
+      for (const one of ["", words]) {
+        host.command(one);
+        for (let i = 0; i < 4; i++) await settle();
+      }
+    },
+  };
 }
 const done = () => host.state.shared["tc.docs"]?.done?.[KEY];
 
 test("a wait from a session that has already closed keeps its address, so the answers don't go to another that calls the doc its plan", async () => {
-  const planned = { address: "t1", name: "other", state: "live", report: {}, labels: { "tc.plan": KEY }, created_ms: 1 };
-  const page = await open({ from: null, terminals: [planned] }), { command } = await rowOf();
+  const planned = {
+    address: "t1",
+    name: "other",
+    state: "live",
+    report: {},
+    labels: { "tc.plan": KEY },
+    created_ms: 1,
+  };
+  const page = await open({ from: null, terminals: [planned] }),
+    { command } = await rowOf();
   await command(`wait=${PLANS}/picks.md from t2`);
   assert.deepEqual(host.state.shared["tc.docs.answers"][KEY].from, { address: "t2", name: null });
   const { asker } = await loadMod("tc-docs/answers.js");
@@ -465,31 +804,58 @@ test("a wait from a session that has already closed keeps its address, so the an
 
 test("a session named like its doc's folder gets the answers, as the page says it's its doc, but no one-click one", async () => {
   const body = PICKS.replace(/\n## 21[\s\S]*$/, "\n");
-  const page = await open({ body, from: null, dir: "/fake/home/docs/nav", terminals: [{ ...HQ, address: "t3", name: "nav" }] });
+  const page = await open({
+    body,
+    from: null,
+    dir: "/fake/home/docs/nav",
+    terminals: [{ ...HQ, address: "t3", name: "nav" }],
+  });
   const { asker } = await loadMod("tc-docs/answers.js");
   assert.deepEqual(asker(page.docs.doc()), { name: "nav", address: "t3", guessed: true });
   assert.match(bar(page), /answered.*Send to nav$/, "the button says who gets it, and nothing asks you to check");
   assert.equal(page.docs.nextOf(page.docs.doc()), null);
-  const kept = await open({ body, from: null, dir: "/fake/home/docs/nav", terminals: [{ ...HQ, address: "t3", name: "nav", labels: {} }, { ...HQ, address: "t1", name: "hq", labels: { "tc.agent": "hq" } }] });
+  const kept = await open({
+    body,
+    from: null,
+    dir: "/fake/home/docs/nav",
+    terminals: [
+      { ...HQ, address: "t3", name: "nav", labels: {} },
+      { ...HQ, address: "t1", name: "hq", labels: { "tc.agent": "hq" } },
+    ],
+  });
   assert.match(bar(kept), /answered.*Send to nav$/, "with HQ here too");
 });
 
 test("with its session gone, or never known, a doc's answers go to HQ while that's here", async () => {
-  const keeper = { ...HQ, address: "t1", name: "keeper", labels: { "tc.agent": "hq" } }, words = "20b\n\nAnswered in Docs, on \"Picks\".";
+  const keeper = { ...HQ, address: "t1", name: "keeper", labels: { "tc.agent": "hq" } },
+    words = '20b\n\nAnswered in Docs, on "Picks".';
   const gone = await open({ from: { address: "t14", name: "nav" }, terminals: [keeper] });
   assert.match(bar(gone), /nav has closed, so keeper gets these\..*Send to keeper/);
-  await gone.click(gone.choice(0, "b")); await gone.click("answers-send");
+  await gone.click(gone.choice(0, "b"));
+  await gone.click("answers-send");
   assert.deepEqual([gone.sent, gone.copied], [[["send", "t1", words]], []]);
   const never = await open({ from: null, terminals: [keeper] });
   assert.match(bar(never), /Can't tell which session asked, so keeper gets these\..*Send to keeper/);
-  const asked = await open({ from: { address: "t2", name: "nav" }, terminals: [keeper, { ...HQ, address: "t2", name: "nav" }] });
+  const asked = await open({
+    from: { address: "t2", name: "nav" },
+    terminals: [keeper, { ...HQ, address: "t2", name: "nav" }],
+  });
   assert.match(bar(asked), /Send to nav/, "one that's still here gets its own");
-  for (const no of [{ address: "far-away/t1" }, { state: "finished" }]) assert.match(bar(await open({ from: null, terminals: [{ ...keeper, ...no }] })), /Copy answers/, JSON.stringify(no));
+  for (const no of [{ address: "far-away/t1" }, { state: "finished" }])
+    assert.match(
+      bar(await open({ from: null, terminals: [{ ...keeper, ...no }] })),
+      /Copy answers/,
+      JSON.stringify(no),
+    );
 });
 
 test("a send whose doc gets a new question while the list can't be read leaves the doc asking, and settles once it can be read", async () => {
-  const send = slow(), page = await open({ hc: send.hc }), list = host.state.exec;
-  await page.click(page.choice(0, "a")); await page.click(page.choice(1, "a")); await page.click("answers-send");
+  const send = slow(),
+    page = await open({ hc: send.hc }),
+    list = host.state.exec;
+  await page.click(page.choice(0, "a"));
+  await page.click(page.choice(1, "a"));
+  await page.click("answers-send");
   page.files["picks.md"] = `${PICKS}\n## 22. One more?\n\n- **a. Yes.**\n- **b. No.**\n`;
   host.state.exec = async () => ({ code: 1, stdout: "", stderr: "listing failed" });
   await send.arrive();
@@ -501,8 +867,13 @@ test("a send whose doc gets a new question while the list can't be read leaves t
 });
 
 test("the sidebar's answered command settles the doc only from a fresh read", async () => {
-  const page = await open(), doc = page.docs.doc(), { command } = await rowOf(), { keepAnswers } = await loadMod("../shared/doc-answers.js");
-  keepAnswers(doc, { said: { [page.q[0]]: { pick: "a", sent: Date.now() }, [page.q[1]]: { pick: "a", sent: Date.now() } } });
+  const page = await open(),
+    doc = page.docs.doc(),
+    { command } = await rowOf(),
+    { keepAnswers } = await loadMod("../shared/doc-answers.js");
+  keepAnswers(doc, {
+    said: { [page.q[0]]: { pick: "a", sent: Date.now() }, [page.q[1]]: { pick: "a", sent: Date.now() } },
+  });
   const list = host.state.exec;
   host.state.exec = async () => ({ code: 1, stdout: "", stderr: "listing failed" });
   await command(`answered=${PLANS}/picks.md`);
@@ -513,9 +884,13 @@ test("the sidebar's answered command settles the doc only from a fresh read", as
 });
 
 test("a doc moved during its send is marked sent where it went, and can't be sent again", async () => {
-  const send = slow(), page = await open({ hc: send.hc }), moved = "~/.claude/plans/moved.md";
-  await page.click(page.choice(0, "b")); await page.click("answers-send");
-  page.files["moved.md"] = page.files["picks.md"]; delete page.files["picks.md"];
+  const send = slow(),
+    page = await open({ hc: send.hc }),
+    moved = "~/.claude/plans/moved.md";
+  await page.click(page.choice(0, "b"));
+  await page.click("answers-send");
+  page.files["moved.md"] = page.files["picks.md"];
+  delete page.files["picks.md"];
   await page.docs.load(page.cx);
   await send.arrive();
   const kept = host.state.shared["tc.docs.answers"][moved];
@@ -524,19 +899,34 @@ test("a doc moved during its send is marked sent where it went, and can't be sen
 });
 
 test("the × of a page on half the window doesn't close it while its answers are going", async () => {
-  const send = slow(), page = await open({ hc: send.hc, panes: [{ pane: "p1", mod: "tc-docs", tab: "tab1" }, { pane: "p2", terminal: "t14", tab: "tab1" }], focused: { tab: "tab1", pane: "p1" } });
-  await page.click(page.choice(0, "b")); await page.click("answers-send");
+  const send = slow(),
+    page = await open({
+      hc: send.hc,
+      panes: [
+        { pane: "p1", mod: "tc-docs", tab: "tab1" },
+        { pane: "p2", terminal: "t14", tab: "tab1" },
+      ],
+      focused: { tab: "tab1", pane: "p1" },
+    });
+  await page.click(page.choice(0, "b"));
+  await page.click("answers-send");
   const { closeHalf } = await loadMod("../shared/docs-open.js");
   host.ran.length = 0;
   closeHalf();
   assert.ok(!host.ran.some(([name]) => name === "pane.close"));
   await send.arrive();
   closeHalf();
-  assert.ok(host.ran.some(([name]) => name === "pane.close"), "and does once they've gone");
+  assert.ok(
+    host.ran.some(([name]) => name === "pane.close"),
+    "and does once they've gone",
+  );
 });
 
 test("a pick changed in the sidebar after it went opens the doc again, and taking it back marks it done again", async () => {
-  const page = await open(), doc = page.docs.doc(), { command } = await rowOf(), { keepAnswers } = await loadMod("../shared/doc-answers.js");
+  const page = await open(),
+    doc = page.docs.doc(),
+    { command } = await rowOf(),
+    { keepAnswers } = await loadMod("../shared/doc-answers.js");
   const went = { [page.q[0]]: { pick: "a", sent: 1 }, [page.q[1]]: { pick: "a", sent: 1 } };
   keepAnswers(doc, { said: went });
   await command(`answered=${PLANS}/picks.md`);
@@ -551,8 +941,15 @@ test("a pick changed in the sidebar after it went opens the doc again, and takin
 });
 
 test("a doc saved twice in one second at the same size shows the second save, where the listing has only whole seconds", async () => {
-  const page = await open(), second = Math.floor(Date.now() / 1000) * 1000;
-  host.state.exec = async () => ({ code: 0, stdout: Object.entries(page.files).map(([name, b]) => `${second} ${b.length} ${PLANS}/${name}`).join("\n"), stderr: "" });
+  const page = await open(),
+    second = Math.floor(Date.now() / 1000) * 1000;
+  host.state.exec = async () => ({
+    code: 0,
+    stdout: Object.entries(page.files)
+      .map(([name, b]) => `${second} ${b.length} ${PLANS}/${name}`)
+      .join("\n"),
+    stderr: "",
+  });
   await page.docs.load(page.cx);
   page.files["picks.md"] = PICKS.replace("Which direction?", "Which placement?");
   await page.docs.load(page.cx);
@@ -560,7 +957,9 @@ test("a doc saved twice in one second at the same size shows the second save, wh
 });
 
 test("Enter pressed on a doc's step doesn't mark done a newer request saved since", async () => {
-  const body = "# Step\n\nVerdict: needs you: type `yes` in the `hq` session.\n", page = await open({ body }), { command } = await rowOf();
+  const body = "# Step\n\nVerdict: needs you: type `yes` in the `hq` session.\n",
+    page = await open({ body }),
+    { command } = await rowOf();
   const typed = { path: `${PLANS}/picks.md`, hash: page.docs.doc().hash };
   for (const newer of [body.replace("yes", "no, wait"), `${body}\nType \`publish it\` there too.\n`]) {
     page.files["picks.md"] = newer;
@@ -574,14 +973,16 @@ test("Enter pressed on a doc's step doesn't mark done a newer request saved sinc
 
 test("the row hears that answers went as soon as they do, so closing Docs right after still marks the doc done", async () => {
   const page = await open();
-  await page.click(page.choice(0, "a")); await page.click(page.choice(1, "a"));
+  await page.click(page.choice(0, "a"));
+  await page.click(page.choice(1, "a"));
   host.state.exec = () => new Promise(() => {}); // The page is closed before its list comes back.
   await page.click("answers-send");
   assert.ok(host.ran.some(([name]) => name === `tc-docs.answered=${KEY}`));
 });
 
 test("a step for the session that asked, which has closed, is copied and never typed into another with the same plan", async () => {
-  const body = "# Step\n\nVerdict: needs you: approve it.\n\nType `yes` in this session.\n", planned = { address: "t1", name: "other", state: "live", report: {}, labels: { "tc.plan": KEY }, created_ms: 1 };
+  const body = "# Step\n\nVerdict: needs you: approve it.\n\nType `yes` in this session.\n",
+    planned = { address: "t1", name: "other", state: "live", report: {}, labels: { "tc.plan": KEY }, created_ms: 1 };
   const page = await open({ body, from: { address: "t2", name: "gone" }, terminals: [planned] });
   page.draw();
   assert.equal(page.docs.nextOf(page.docs.doc()).kind, "copy");
@@ -590,7 +991,9 @@ test("a step for the session that asked, which has closed, is copied and never t
 // ---- a session that goes on editing its doc after the answers went
 
 const { follow, askNow } = await loadMod("tc-docs/answers.js");
-const MIN = 60_000, working = { ...HQ, status: "working" }, resting = { ...HQ, status: "idle" };
+const MIN = 60_000,
+  working = { ...HQ, status: "working" },
+  resting = { ...HQ, status: "idle" };
 const kept = () => host.state.shared["tc.docs.answers"][KEY].said;
 // Answers both questions, the first with what `first` gives, and has the doc settle.
 async function answered(first) {
@@ -599,10 +1002,20 @@ async function answered(first) {
   await page.click(page.choice(1, "a"));
   await page.click("answers-send");
   assert.ok(done(), "nothing in it is left to answer");
-  const edit = async (from, to) => { page.files["picks.md"] = page.files["picks.md"].replace(from, to); await page.docs.load(page.cx); };
-  return { ...page, edit, look: (minutes = 0) => follow([page.docs.doc()], Date.now() + minutes * MIN), asks: () => done() !== page.docs.doc().verdict.text };
+  const edit = async (from, to) => {
+    page.files["picks.md"] = page.files["picks.md"].replace(from, to);
+    await page.docs.load(page.cx);
+  };
+  return {
+    ...page,
+    edit,
+    look: (minutes = 0) => follow([page.docs.doc()], Date.now() + minutes * MIN),
+    asks: () => done() !== page.docs.doc().verdict.text,
+  };
 }
-const back = (page) => { page.type(0, "Show me two more."); };
+const back = (page) => {
+  page.type(0, "Show me two more.");
+};
 const picked = (page) => page.click(page.choice(0, "b"));
 
 test("a doc whose session is still working on the answers doesn't ask again, and does once that session stops", async () => {
@@ -634,11 +1047,17 @@ test("a question worded another way keeps its answer, and one with another choic
 });
 
 const keysNow = async (page) => (await loadMod("tc-docs/questions.js")).questionsIn(page.docs.doc()).map((q) => q.key);
-const saved = async (page, from, to) => { page.files["picks.md"] = page.files["picks.md"].replace(from, to); await page.docs.load(page.cx); page.docs.answers.tick(page.docs.doc()); };
+const saved = async (page, from, to) => {
+  page.files["picks.md"] = page.files["picks.md"].replace(from, to);
+  await page.docs.load(page.cx);
+  page.docs.answers.tick(page.docs.doc());
+};
 
 test("a pick not sent yet stays when its question is worded another way, and only the note when a choice changes", async () => {
   const page = await open();
-  await page.click(page.choice(0, "b")); page.type(0, "But smaller."); page.docs.answers.keepNotes(page.docs.doc());
+  await page.click(page.choice(0, "b"));
+  page.type(0, "But smaller.");
+  page.docs.answers.keepNotes(page.docs.doc());
   await saved(page, "Which direction?", "Which direction should it go?");
   let [first] = await keysNow(page);
   assert.notEqual(first, page.q[0]);
@@ -654,75 +1073,124 @@ test("a pick not sent yet stays when its question is worded another way, and onl
 
 test("a correction not sent yet stays ahead of the answer it corrects, however its question is worded next", async () => {
   const BODY = PICKS.replace("Which direction?", "Keep the tabs?");
-  for (const back of ["Keep tabs?", "Keep the tabs?"]) for (const letter of ["b", null]) {
-    const page = await open({ body: BODY }), name = `${back} ${letter}`;
-    await page.click(page.choice(0, "a")); await page.click("answers-send");
-    await saved(page, "Keep the tabs?", "Should we keep the tabs?");
-    let [first] = await keysNow(page);
-    assert.equal(kept()[first].pick, "a", "the answer comes along");
-    await page.click(`change-${first}`);
-    await page.click(`choice-${first}-${letter ?? "a"}`);
-    await saved(page, "Should we keep the tabs?", back);
-    [first] = await keysNow(page);
-    assert.deepEqual([kept()[first].pick ?? null, Boolean(kept()[first].sent)], [letter, false], name);
-    assert.match(bar(page), letter ? /^1 of 2 answered/ : /^0 of 2 answered/, name);
-    if (letter) { await page.click("answers-send"); assert.match(page.sent.at(-1)[2], /^20b\n/, name); }
-  }
+  for (const back of ["Keep tabs?", "Keep the tabs?"])
+    for (const letter of ["b", null]) {
+      const page = await open({ body: BODY }),
+        name = `${back} ${letter}`;
+      await page.click(page.choice(0, "a"));
+      await page.click("answers-send");
+      await saved(page, "Keep the tabs?", "Should we keep the tabs?");
+      let [first] = await keysNow(page);
+      assert.equal(kept()[first].pick, "a", "the answer comes along");
+      await page.click(`change-${first}`);
+      await page.click(`choice-${first}-${letter ?? "a"}`);
+      await saved(page, "Should we keep the tabs?", back);
+      [first] = await keysNow(page);
+      assert.deepEqual([kept()[first].pick ?? null, Boolean(kept()[first].sent)], [letter, false], name);
+      assert.match(bar(page), letter ? /^1 of 2 answered/ : /^0 of 2 answered/, name);
+      if (letter) {
+        await page.click("answers-send");
+        assert.match(page.sent.at(-1)[2], /^20b\n/, name);
+      }
+    }
 });
 
 test("an answer sent for a question stays, though a draft from before it is still kept under its old words", async () => {
   const page = await open({ body: PICKS.replace("Which direction?", "Keep the tabs?") });
   await page.click(page.choice(0, "b"));
-  page.files["picks.md"] = page.files["picks.md"].replace("Keep the tabs?", "Should we keep the tabs?"); await page.docs.load(page.cx);
-  const [first] = await keysNow(page), { said } = host.state.shared["tc.docs.answers"][KEY];
-  host.state.shared["tc.docs.answers"] = { [KEY]: { ...host.state.shared["tc.docs.answers"][KEY], said: { ...said, [first]: { pick: "a", note: "", sent: Date.now(), asked: { ...said[page.q[0]].asked, title: "Should we keep the tabs?" } } } } };
+  page.files["picks.md"] = page.files["picks.md"].replace("Keep the tabs?", "Should we keep the tabs?");
+  await page.docs.load(page.cx);
+  const [first] = await keysNow(page),
+    { said } = host.state.shared["tc.docs.answers"][KEY];
+  host.state.shared["tc.docs.answers"] = {
+    [KEY]: {
+      ...host.state.shared["tc.docs.answers"][KEY],
+      said: {
+        ...said,
+        [first]: {
+          pick: "a",
+          note: "",
+          sent: Date.now(),
+          asked: { ...said[page.q[0]].asked, title: "Should we keep the tabs?" },
+        },
+      },
+    },
+  };
   page.docs.answers.tick(page.docs.doc());
   assert.deepEqual([kept()[first].pick, Boolean(kept()[first].sent)], ["a", true]);
 });
 
 test("a note never becomes the answer to another question that takes its number", async () => {
   const page = await open();
-  page.type(0, "Yes, delete the old one"); page.docs.answers.keepNotes(page.docs.doc());
-  await saved(page, /## 20[\s\S]*?(?=## 21)/, ""); await saved(page, "## 21. Answer here?", "## 20. Answer here?");
+  page.type(0, "Yes, delete the old one");
+  page.docs.answers.keepNotes(page.docs.doc());
+  await saved(page, /## 20[\s\S]*?(?=## 21)/, "");
+  await saved(page, "## 21. Answer here?", "## 20. Answer here?");
   assert.match(bar(page), /^0 of 1 answered/);
   await page.click("answers-send");
   assert.deepEqual(page.sent, []);
 
-  const same = await open({ body: PICKS.replace(/(## 20\. Which direction\?\n)[\s\S]*?(?=## 21)/, (_all, head) => `${head}\n${PICKS.slice(PICKS.indexOf("- **", PICKS.indexOf("## 21")))}\n`) });
-  same.type(0, "Yes, delete it"); same.docs.answers.keepNotes(same.docs.doc());
-  await saved(same, /## 20[\s\S]*?(?=## 21)/, ""); await saved(same, "## 21. Answer here?", "## 20. Answer here?");
+  const same = await open({
+    body: PICKS.replace(
+      /(## 20\. Which direction\?\n)[\s\S]*?(?=## 21)/,
+      (_all, head) => `${head}\n${PICKS.slice(PICKS.indexOf("- **", PICKS.indexOf("## 21")))}\n`,
+    ),
+  });
+  same.type(0, "Yes, delete it");
+  same.docs.answers.keepNotes(same.docs.doc());
+  await saved(same, /## 20[\s\S]*?(?=## 21)/, "");
+  await saved(same, "## 21. Answer here?", "## 20. Answer here?");
   assert.match(bar(same), /^0 of 1 answered/, "though both are a yes or a no");
 });
 
 test("what you wrote stays with the words it was for when its question asks for more, in sight and never sent, until you take it over", async () => {
-  const BODY = PICKS.replace("Which direction?", "Deploy to staging?").replace("**a. The list.**", "**a. Today.**").replace("**b. The reader.**", "**b. Tomorrow.**");
+  const BODY = PICKS.replace("Which direction?", "Deploy to staging?")
+    .replace("**a. The list.**", "**a. Today.**")
+    .replace("**b. The reader.**", "**b. Tomorrow.**");
   for (const typing of [false, true]) {
     const page = await open({ body: BODY });
     if (!typing) await page.click(page.choice(0, "a"));
-    page.type(0, "Approved for tonight"); if (!typing) page.docs.answers.keepNotes(page.docs.doc());
+    page.type(0, "Approved for tonight");
+    if (!typing) page.docs.answers.keepNotes(page.docs.doc());
     await saved(page, "Deploy to staging?", "Deploy to staging and production?");
     const [first] = await keysNow(page);
     assert.match(bar(page), /^0 of 2 answered/);
     await page.click("answers-send");
     assert.deepEqual(page.sent, []);
-    assert.equal(text(page.at(`left-${first}`)), `Not sent, from when it asked “Deploy to staging?”${typing ? "" : "A: Today"}Approved for tonightUse the note hereDismiss`);
+    assert.equal(
+      text(page.at(`left-${first}`)),
+      `Not sent, from when it asked “Deploy to staging?”${typing ? "" : "A: Today"}Approved for tonightUse the note hereDismiss`,
+    );
     await page.click(`use-${page.q[0]}`);
     assert.equal(page.docs.answers.notes.get(`${KEY}|${first}`).input.value(), "Approved for tonight");
-    assert.equal(page.at(`left-${first}`) && text(page.at(`left-${first}`)), typing ? null : "Not sent, from when it asked “Deploy to staging?”A: TodayDismiss", "only the note moves");
+    assert.equal(
+      page.at(`left-${first}`) && text(page.at(`left-${first}`)),
+      typing ? null : "Not sent, from when it asked “Deploy to staging?”A: TodayDismiss",
+      "only the note moves",
+    );
     await page.click("answers-send");
-    assert.deepEqual(page.sent.map(([, , words]) => words.split("\n")[0]), ["20: Approved for tonight"]);
+    assert.deepEqual(
+      page.sent.map(([, , words]) => words.split("\n")[0]),
+      ["20: Approved for tonight"],
+    );
   }
 });
 
 test("what you wrote for a question that's gone shows under the last one, and what a pick was for when only its choices changed", async () => {
   const page = await open();
-  page.type(0, "Neither."); page.docs.answers.keepNotes(page.docs.doc());
+  page.type(0, "Neither.");
+  page.docs.answers.keepNotes(page.docs.doc());
   await page.click(page.choice(1, "b"));
-  await saved(page, /## 20[\s\S]*?(?=## 21)/, ""); await saved(page, "**b. No.**", "**b. Later.**");
+  await saved(page, /## 20[\s\S]*?(?=## 21)/, "");
+  await saved(page, "**b. No.**", "**b. Later.**");
   const [last] = await keysNow(page);
-  assert.equal(text(page.at(`left-${last}`)), "Not sent, from question 20, “Which direction?”Neither.DismissNot sent, from before its choices changedB: NoDismiss");
+  assert.equal(
+    text(page.at(`left-${last}`)),
+    "Not sent, from question 20, “Which direction?”Neither.DismissNot sent, from before its choices changedB: NoDismiss",
+  );
   assert.equal(page.at(`use-${page.q[0]}`), null, "it was for another question");
-  await page.click(`choice-${last}-a`); await page.click("answers-send");
+  await page.click(`choice-${last}-a`);
+  await page.click("answers-send");
   assert.equal(page.sent[0][2].split("\n")[0], "21a");
   assert.equal(page.at(`left-${last}`), null, "until that's answered");
 });
@@ -737,13 +1205,17 @@ test("a pick asked again with Undo goes along when its question is worded anothe
 });
 
 test("an older answer to other words of a question never comes back over a newer one", async () => {
-  const [ONE, TWO, THREE] = ["Keep the tabs?", "Should we keep the tabs?", "Should we keep tabs?"], { say } = await loadMod("../shared/doc-answers.js"), start = async (both) => {
-    const page = await open({ body: PICKS.replace("Which direction?", ONE) });
-    await page.click(page.choice(0, "a")); if (both) await page.click(page.choice(1, "a")); await page.click("answers-send");
-    say({ key: KEY }, { key: page.q[0] }, { words: "Said on the board" });
-    await saved(page, ONE, TWO);
-    return [page, (await keysNow(page))[0]];
-  };
+  const [ONE, TWO, THREE] = ["Keep the tabs?", "Should we keep the tabs?", "Should we keep tabs?"],
+    { say } = await loadMod("../shared/doc-answers.js"),
+    start = async (both) => {
+      const page = await open({ body: PICKS.replace("Which direction?", ONE) });
+      await page.click(page.choice(0, "a"));
+      if (both) await page.click(page.choice(1, "a"));
+      await page.click("answers-send");
+      say({ key: KEY }, { key: page.q[0] }, { words: "Said on the board" });
+      await saved(page, ONE, TWO);
+      return [page, (await keysNow(page))[0]];
+    };
   let [page, first] = await start(true);
   (await loadMod("tc-docs/store.js")).setDone(page.docs.doc(), false);
   await page.click(`choice-${first}-b`);
@@ -754,7 +1226,9 @@ test("an older answer to other words of a question never comes back over a newer
 
   for (const next of [THREE, ONE]) {
     [page, first] = await start();
-    await page.click(`change-${first}`); await page.click(`choice-${first}-b`); await page.click("answers-send");
+    await page.click(`change-${first}`);
+    await page.click(`choice-${first}-b`);
+    await page.click("answers-send");
     await saved(page, TWO, next);
     const now = kept()[(await keysNow(page))[0]];
     assert.deepEqual([now.pick, Boolean(now.sent), now.words ?? null], ["b", true, null], next);
@@ -763,7 +1237,8 @@ test("an older answer to other words of a question never comes back over a newer
 
 test("a note that stayed behind is still in sight after Undo, only under its own question, and Dismiss lets it go", async () => {
   const page = await open({ body: PICKS.replace("Which direction?", "Deploy to staging?") });
-  page.type(0, "Approved for tonight"); page.docs.answers.keepNotes(page.docs.doc());
+  page.type(0, "Approved for tonight");
+  page.docs.answers.keepNotes(page.docs.doc());
   await saved(page, "Deploy to staging?", "Deploy to staging and production?");
   const [one, two] = await keysNow(page);
   for (const key of [one, two]) await page.click(`choice-${key}-b`);
@@ -776,34 +1251,55 @@ test("a note that stayed behind is still in sight after Undo, only under its own
   await page.click(`restore-${page.q[0]}`);
   assert.match(text(page.at(`left-${one}`)), /Approved for tonight/, "Undo brings it back");
   assert.equal(page.at(`dropped-${page.q[0]}`), null);
-  await page.click(`drop-${page.q[0]}`); assert.ok(page.at(`restore-${page.q[0]}`));
+  await page.click(`drop-${page.q[0]}`);
+  assert.ok(page.at(`restore-${page.q[0]}`));
   await saved(page, "Deploy to staging and production?", "Deploy to staging and production tonight?");
   const [now] = await keysNow(page);
-  assert.notEqual(now, one); assert.ok(page.at(`restore-${page.q[0]}`), "it follows the question as it's worded again");
-  const { key } = page.docs.doc(); page.docs.show(null, page.cx); page.docs.show(key, page.cx);
+  assert.notEqual(now, one);
+  assert.ok(page.at(`restore-${page.q[0]}`), "it follows the question as it's worded again");
+  const { key } = page.docs.doc();
+  page.docs.show(null, page.cx);
+  page.docs.show(key, page.cx);
   assert.ok(page.at(`choice-${now}-b`) && !page.at(`restore-${page.q[0]}`), "until the doc is left");
 
-  const choices = "\n\n- **a. Yes.** Ok.\n- **b. No.** Ok.\n\n", many = await open({ body: `# P\n\nVerdict: needs you: three.\n\n## Rename the file?${choices}## Delete the old repo?${choices}## Ship it?${choices}` });
-  many.type(0, "Yes, go ahead"); many.docs.answers.keepNotes(many.docs.doc());
+  const choices = "\n\n- **a. Yes.** Ok.\n- **b. No.** Ok.\n\n",
+    many = await open({
+      body: `# P\n\nVerdict: needs you: three.\n\n## Rename the file?${choices}## Delete the old repo?${choices}## Ship it?${choices}`,
+    });
+  many.type(0, "Yes, go ahead");
+  many.docs.answers.keepNotes(many.docs.doc());
   await saved(many, "Rename the file?", "Rename the file and the folder?");
   const keys = await keysNow(many);
-  assert.deepEqual(keys.map((key) => many.at(`left-${key}`) && text(many.at(`left-${key}`))), [null, null, "Not sent, from “Rename the file?”Yes, go aheadDismiss"], "with no number, it's no other question's to use");
+  assert.deepEqual(
+    keys.map((key) => many.at(`left-${key}`) && text(many.at(`left-${key}`))),
+    [null, null, "Not sent, from “Rename the file?”Yes, go aheadDismiss"],
+    "with no number, it's no other question's to use",
+  );
 });
 
 test("a note that went before Undo isn't asked for again by an answer typed in chat", async () => {
   const page = await open();
-  await page.click(page.choice(0, "a")); page.type(0, "Until March"); await page.click(page.choice(1, "a")); await page.click("answers-send");
+  await page.click(page.choice(0, "a"));
+  page.type(0, "Until March");
+  await page.click(page.choice(1, "a"));
+  await page.click("answers-send");
   (await loadMod("tc-docs/store.js")).setDone(page.docs.doc(), false);
-  const { merged } = await loadMod("../shared/doc-answers.js"), heard = { pick: "b", note: "", sent: Date.now() + 1000 };
+  const { merged } = await loadMod("../shared/doc-answers.js"),
+    heard = { pick: "b", note: "", sent: Date.now() + 1000 };
   assert.deepEqual([merged(kept()[page.q[0]], heard).sent, merged(kept()[page.q[0]], heard).note], [heard.sent, ""]);
   assert.equal(merged({ ...kept()[page.q[0]], note: "Until April" }, heard).note, "Until April");
 });
 
 test("a note that went while its question was answered in chat isn't asked for again", async () => {
-  const send = slow(), page = await open({ hc: send.hc });
-  await page.click(page.choice(0, "a")); page.type(0, "Until March"); page.docs.answers.keepNotes(page.docs.doc());
+  const send = slow(),
+    page = await open({ hc: send.hc });
+  await page.click(page.choice(0, "a"));
+  page.type(0, "Until March");
+  page.docs.answers.keepNotes(page.docs.doc());
   await page.click("answers-send");
-  const { say, answersTo } = await loadMod("../shared/doc-answers.js"), doc = { key: KEY }, at = Date.now() + 5;
+  const { say, answersTo } = await loadMod("../shared/doc-answers.js"),
+    doc = { key: KEY },
+    at = Date.now() + 5;
   say(doc, { key: page.q[0] }, { pick: "b", note: "Until March", sent: null, was: { pick: "b", note: "", sent: at } });
   await send.arrive();
   const { pick, note, sent, was } = answersTo(doc).said[page.q[0]];
@@ -813,13 +1309,27 @@ test("a note that went while its question was answered in chat isn't asked for a
 test("what a send delivered stands over an answer typed in chat before it, that was heard meanwhile", async () => {
   const { merged } = await loadMod("../shared/doc-answers.js");
   for (const more of [null, "And tell Sam"]) {
-    const send = slow(), page = await open({ hc: send.hc }), [key] = page.q, set = (answer) => { const all = host.state.shared["tc.docs.answers"]; host.state.shared["tc.docs.answers"] = { ...all, [KEY]: { ...all[KEY], said: { ...all[KEY].said, [key]: answer } } }; };
-    await page.click(page.choice(0, "a")); page.type(0, "Until March"); page.docs.answers.keepNotes(page.docs.doc());
+    const send = slow(),
+      page = await open({ hc: send.hc }),
+      [key] = page.q,
+      set = (answer) => {
+        const all = host.state.shared["tc.docs.answers"];
+        host.state.shared["tc.docs.answers"] = {
+          ...all,
+          [KEY]: { ...all[KEY], said: { ...all[KEY].said, [key]: answer } },
+        };
+      };
+    await page.click(page.choice(0, "a"));
+    page.type(0, "Until March");
+    page.docs.answers.keepNotes(page.docs.doc());
     await page.click("answers-send");
     set(merged({ ...kept()[key], ...(more && { note: more }) }, { pick: "b", note: "", sent: Date.now() - 60_000 }));
     await send.arrive();
     const now = kept()[key];
-    assert.deepEqual([now.pick, now.note, Boolean(now.sent), now.was?.pick ?? null], more ? ["a", more, false, "a"] : ["a", "Until March", true, null]);
+    assert.deepEqual(
+      [now.pick, now.note, Boolean(now.sent), now.was?.pick ?? null],
+      more ? ["a", more, false, "a"] : ["a", "Until March", true, null],
+    );
   }
 });
 
@@ -827,19 +1337,28 @@ test("a note that was only copied still has to go after Undo or Change, whatever
   const { merged } = await loadMod("../shared/doc-answers.js");
   for (const how of ["Undo", "Change"]) {
     const page = await open({ terminals: [] });
-    await page.click(page.choice(0, "a")); page.type(0, "Until March"); if (how === "Undo") await page.click(page.choice(1, "a")); await page.click("answers-send");
+    await page.click(page.choice(0, "a"));
+    page.type(0, "Until March");
+    if (how === "Undo") await page.click(page.choice(1, "a"));
+    await page.click("answers-send");
     assert.equal(kept()[page.q[0]].copied, true);
-    if (how === "Undo") (await loadMod("tc-docs/store.js")).setDone(page.docs.doc(), false); else await page.click(`change-${page.q[0]}`);
+    if (how === "Undo") (await loadMod("tc-docs/store.js")).setDone(page.docs.doc(), false);
+    else await page.click(`change-${page.q[0]}`);
     const { pick, note, sent } = merged(kept()[page.q[0]], { pick: "b", note: "", sent: Date.now() + 1000 });
     assert.deepEqual([pick, note, sent], ["b", "Until March", null], how);
   }
 });
 
 test("every doc of a big folder that moves is followed", async () => {
-  const page = await open(), { keyNow } = await loadMod("tc-docs/store.js"), body = page.files["picks.md"];
+  const page = await open(),
+    { keyNow } = await loadMod("tc-docs/store.js"),
+    body = page.files["picks.md"];
   for (let i = 0; i < 60; i++) page.files[`d${i}.md`] = `# Doc ${i}\n`;
   await page.docs.load(page.cx);
-  for (const name of Object.keys(page.files)) { page.files[`new-${name}`] = page.files[name]; delete page.files[name]; }
+  for (const name of Object.keys(page.files)) {
+    page.files[`new-${name}`] = page.files[name];
+    delete page.files[name];
+  }
   await page.docs.load(page.cx);
   assert.equal(page.files["new-picks.md"], body);
   assert.equal(keyNow(KEY), KEY.replace("picks.md", "new-picks.md"));
@@ -847,7 +1366,9 @@ test("every doc of a big folder that moves is followed", async () => {
 });
 
 test("a note that went stays gone from its box when the question gets other choices", async () => {
-  const page = await open(), input = page.type(0, "Show me both."); input.listeners.focus({}, page.cx);
+  const page = await open(),
+    input = page.type(0, "Show me both.");
+  input.listeners.focus({}, page.cx);
   await page.click("answers-send");
   await saved(page, "- **b. The reader.** Nicest.", "- **b. The page.** Nicest.");
   const [first] = await keysNow(page);
@@ -856,7 +1377,8 @@ test("a note that went stays gone from its box when the question gets other choi
 
 test("a pick goes back with its question to a wording where one was taken back", async () => {
   const page = await open();
-  await page.click(page.choice(0, "b")); await page.click(page.choice(0, "b"));
+  await page.click(page.choice(0, "b"));
+  await page.click(page.choice(0, "b"));
   await saved(page, "Which direction?", "Which direction should it go?");
   await page.click(`choice-${(await keysNow(page))[0]}-a`);
   await saved(page, "Which direction should it go?", "Which direction?");
@@ -865,57 +1387,113 @@ test("a pick goes back with its question to a wording where one was taken back",
 });
 
 test("a note being typed as its question is worded another way goes on in the same box", async () => {
-  const page = await open(), input = page.type(0, "Make it sm");
+  const page = await open(),
+    input = page.type(0, "Make it sm");
   await saved(page, "Which direction?", "Which direction should it go?");
-  const [first] = await keysNow(page), box = page.docs.answers.notes.get(`${KEY}|${first}`);
+  const [first] = await keysNow(page),
+    box = page.docs.answers.notes.get(`${KEY}|${first}`);
   assert.equal(box.input, input);
-  input.set_value("Make it small."); input.listeners.change({}, page.cx); input.listeners.blur({}, page.cx);
+  input.set_value("Make it small.");
+  input.listeners.change({}, page.cx);
+  input.listeners.blur({}, page.cx);
   assert.equal(kept()[first].note, "Make it small.");
 });
 
 test("a note being typed as its doc moves is kept where the doc went, in the same box", async () => {
   // With "gap" the page hasn't read its folder since, and with "window" another window's page read it first.
   for (const how of ["blur", "rest", "page", "gap", "window"]) {
-    const page = await open(), moved = "~/.claude/plans/moved.md", { answers } = page.docs, input = page.type(0, "Only after tests");
+    const page = await open(),
+      moved = "~/.claude/plans/moved.md",
+      { answers } = page.docs,
+      input = page.type(0, "Only after tests");
     input.listeners.focus({}, page.cx);
-    page.files["moved.md"] = page.files["picks.md"]; delete page.files["picks.md"];
-    if (how === "window" || how === "gap") { for (const one of Object.values(globalThis[Symbol.for("tc.typing")] ?? {})) one.box = one.left = null; const row = new (await loadMod("tc-docs/main.js")).default(); row.init(null, { ...page.cx, ticks: [], timer: { every() {}, after() {} } }); await settle(); }
-    if (how === "gap") { const was = page.docs.doc(); answers.tick(was); assert.equal(answers.notes.get(`${KEY}|${page.q[0]}`)?.input ?? input, input, "no blank box in its place"); }
+    page.files["moved.md"] = page.files["picks.md"];
+    delete page.files["picks.md"];
+    if (how === "window" || how === "gap") {
+      for (const one of Object.values(globalThis[Symbol.for("tc.typing")] ?? {})) one.box = one.left = null;
+      const row = new (await loadMod("tc-docs/main.js")).default();
+      row.init(null, { ...page.cx, ticks: [], timer: { every() {}, after() {} } });
+      await settle();
+    }
+    if (how === "gap") {
+      const was = page.docs.doc();
+      answers.tick(was);
+      assert.equal(answers.notes.get(`${KEY}|${page.q[0]}`)?.input ?? input, input, "no blank box in its place");
+    }
     await page.docs.load(page.cx);
     if (how === "blur") input.listeners.blur({}, page.cx);
-    if (how === "page") { answers.notes.forEach((note) => { if (note.typed) note.typed = 1; }); page.cx.ticks[0](page.cx); assert.equal(host.state.shared["tc.docs.answers"][moved].said[page.q[0]]?.note, "Only after tests", "before the doc is opened again"); }
+    if (how === "page") {
+      answers.notes.forEach((note) => {
+        if (note.typed) note.typed = 1;
+      });
+      page.cx.ticks[0](page.cx);
+      assert.equal(
+        host.state.shared["tc.docs.answers"][moved].said[page.q[0]]?.note,
+        "Only after tests",
+        "before the doc is opened again",
+      );
+    }
     const doc = page.docs.docs.find((one) => one.key === moved);
-    answers.notes.forEach((note) => { if (note.typed) note.typed = 1; });
+    answers.notes.forEach((note) => {
+      if (note.typed) note.typed = 1;
+    });
     answers.tick(doc);
     const all = host.state.shared["tc.docs.answers"];
     assert.equal(all[moved].said[page.q[0]]?.note, "Only after tests", how);
     assert.equal(all[KEY]?.said[page.q[0]]?.note, undefined, "and not where it was");
     assert.equal(answers.notes.get(`${moved}|${page.q[0]}`).input, input);
-    input.set_value("Only after tests pass"); input.listeners.change({}, page.cx); input.listeners.blur({}, page.cx);
+    input.set_value("Only after tests pass");
+    input.listeners.change({}, page.cx);
+    input.listeners.blur({}, page.cx);
     assert.equal(host.state.shared["tc.docs.answers"][moved].said[page.q[0]].note, "Only after tests pass");
   }
 });
 
 test("an answer that was on its way when its session took the verdict out is still logged", async () => {
-  const page = await open(), list = host.state.exec, logged = [];
-  host.state.exec = async (command, args, ...more) => { if (args?.[2] === "decided") { logged.push(args.at(-1)); return { code: 0, stdout: "", stderr: "" }; } return list(command, args, ...more); };
-  host.state.hc = async () => { page.files["picks.md"] = page.files["picks.md"].replace(/^Verdict:.*$/m, ""); return { code: 0, stdout: "", stderr: "" }; };
-  await page.click(page.choice(0, "b")); await page.click(page.choice(1, "a")); await page.click("answers-send"); await settle();
+  const page = await open(),
+    list = host.state.exec,
+    logged = [];
+  host.state.exec = async (command, args, ...more) => {
+    if (args?.[2] === "decided") {
+      logged.push(args.at(-1));
+      return { code: 0, stdout: "", stderr: "" };
+    }
+    return list(command, args, ...more);
+  };
+  host.state.hc = async () => {
+    page.files["picks.md"] = page.files["picks.md"].replace(/^Verdict:.*$/m, "");
+    return { code: 0, stdout: "", stderr: "" };
+  };
+  await page.click(page.choice(0, "b"));
+  await page.click(page.choice(1, "a"));
+  await page.click("answers-send");
+  await settle();
   assert.deepEqual(logged, ["20b and 21a: The reader; Yes"]);
 });
 
 test("a note HQ passes on isn't asked again while a new session of that name works on it", async () => {
-  const keeper = { ...working, address: "t1", name: "keeper", labels: { "tc.agent": "hq" } }, nav = { ...working, address: "t30", name: "nav" };
+  const keeper = { ...working, address: "t1", name: "keeper", labels: { "tc.agent": "hq" } },
+    nav = { ...working, address: "t30", name: "nav" };
   const page = await open({ from: { address: "t14", name: "nav" }, terminals: [keeper] });
-  page.type(0, "Show me two more."); await page.click(page.choice(1, "a")); await page.click("answers-send");
-  const at = (m) => follow([page.docs.doc()], Date.now() + m * 60_000), returned = () => kept()[page.q[0]].returned;
+  page.type(0, "Show me two more.");
+  await page.click(page.choice(1, "a"));
+  await page.click("answers-send");
+  const at = (m) => follow([page.docs.doc()], Date.now() + m * 60_000),
+    returned = () => kept()[page.q[0]].returned;
   const { reworking } = await loadMod("../shared/sent-back.js");
   assert.deepEqual([kept()[page.q[0]].asked.who, kept()[page.q[0]].asked.via], ["nav", true]);
   assert.deepEqual([...reworking()], [["t1", ["20"]]], "HQ's row says what it's on until then");
-  host.state.terminals = [{ ...keeper, status: "idle" }, nav]; at(2); at(3);
+  host.state.terminals = [{ ...keeper, status: "idle" }, nav];
+  at(2);
+  at(3);
   assert.deepEqual([...reworking()], [["t30", ["20"]]]);
   assert.equal(returned(), false);
-  host.state.terminals = [{ ...keeper, status: "idle" }, { ...nav, status: "idle" }]; at(4); at(5);
+  host.state.terminals = [
+    { ...keeper, status: "idle" },
+    { ...nav, status: "idle" },
+  ];
+  at(4);
+  at(5);
   assert.equal(returned(), true);
 });
 
@@ -934,7 +1512,10 @@ test("a question sent back stays quiet while its session works, and asks again w
   assert.match(bar(page), /HQ stopped with the same choices for 20\./);
   // What was said went, so the box is empty and nothing would send it again.
   page.docs.answers.ready(page.docs.doc());
-  assert.equal(page.docs.answers.notes.get(page.docs.answers.noteKey(page.docs.doc(), { key: page.q[0] })).input.value(), "");
+  assert.equal(
+    page.docs.answers.notes.get(page.docs.answers.noteKey(page.docs.doc(), { key: page.q[0] })).input.value(),
+    "",
+  );
   assert.deepEqual(page.docs.answers.waiting(page.docs.doc()), []);
   assert.match(text(page.at("answer-bar")), /1 of 2 sent/);
   assert.match(text(page.at(`told-${page.q[0]}`)), /^Your last note.*Sent.*Show me two more\.$/);
@@ -943,10 +1524,18 @@ test("a question sent back stays quiet while its session works, and asks again w
 });
 
 test("the note being typed in stays on the page when it's scrolled away with no time to draw it", async () => {
-  const page = await open({ terminals: [working] }), { docs } = page, doc = docs.doc(), q = page.q[1];
+  const page = await open({ terminals: [working] }),
+    { docs } = page,
+    doc = docs.doc(),
+    q = page.q[1];
   [null, ...doc.blocks].forEach((_b, i) => docs.heights.set(`${doc.key}|${i}`, 900));
-  docs.scrolls.get(doc.key).viewport_size = () => ({ width: 1000, height: 400 }); docs.held = null; page.at("answer-bar");
-  docs.pieces.ahead = 0.5; docs.pieces.enough = 0; page.at("answer-bar"); assert.ok(!page.at(`note-${q}`));
+  docs.scrolls.get(doc.key).viewport_size = () => ({ width: 1000, height: 400 });
+  docs.held = null;
+  page.at("answer-bar");
+  docs.pieces.ahead = 0.5;
+  docs.pieces.enough = 0;
+  page.at("answer-bar");
+  assert.ok(!page.at(`note-${q}`));
   docs.answers.notes.get(docs.answers.noteKey(doc, { key: q })).focused = true;
   assert.ok(page.at(`note-${q}`));
 });
@@ -956,7 +1545,11 @@ test("a question sent back is asked afresh when its session says the new choices
   askNow(page.docs.doc());
   assert.ok(page.asks());
   const { note, sent, returned, told } = kept()[page.q[0]];
-  assert.deepEqual([note, sent, returned, told.text], ["", null, undefined, "Show me two more."], "the last round's note is only what was said");
+  assert.deepEqual(
+    [note, sent, returned, told.text],
+    ["", null, undefined, "Show me two more."],
+    "the last round's note is only what was said",
+  );
   // With other choices it's another question, which has the note too, until it's answered.
   await page.edit("- **b. The reader.** Nicest.", "- **b. The page.** Nicest.");
   page.look();
@@ -968,7 +1561,8 @@ test("a question sent back is asked afresh when its session says the new choices
 });
 
 test("an answer from before these were kept is left as it was", async () => {
-  const page = await answered(picked), old = Object.fromEntries(Object.entries(kept()).map(([key, { pick, note, sent }]) => [key, { pick, note, sent }]));
+  const page = await answered(picked),
+    old = Object.fromEntries(Object.entries(kept()).map(([key, { pick, note, sent }]) => [key, { pick, note, sent }]));
   host.state.shared["tc.docs.answers"][KEY].said = old;
   host.state.terminals = [resting];
   page.look();
@@ -1026,7 +1620,14 @@ test("a question sent back survives a pause: it asks again with the same choices
 
 test("a session with only its own background command left has stopped, after a few minutes", async () => {
   const page = await answered(back);
-  host.state.terminals = [{ ...HQ, status: "working", report: { app: "claude-code", state: "done", msg: "" }, records: { b1: { app: "claude-code", state: "working" } } }];
+  host.state.terminals = [
+    {
+      ...HQ,
+      status: "working",
+      report: { app: "claude-code", state: "done", msg: "" },
+      records: { b1: { app: "claude-code", state: "working" } },
+    },
+  ];
   page.look(2);
   page.look(4);
   assert.ok(!page.asks(), "it may be a test run");
@@ -1043,8 +1644,13 @@ test("a question sent to a session that has closed comes back, and keeps no othe
 });
 
 test("a doc you marked done with a question still open stays done when its session stops", async () => {
-  const page = await open({ terminals: [working] }), { say } = await loadMod("../shared/doc-answers.js");
-  say(page.docs.doc(), { key: page.q[0] }, { pick: null, note: "Show more", sent: Date.now(), back: true, asked: { id: "20", to: "t14" } });
+  const page = await open({ terminals: [working] }),
+    { say } = await loadMod("../shared/doc-answers.js");
+  say(
+    page.docs.doc(),
+    { key: page.q[0] },
+    { pick: null, note: "Show more", sent: Date.now(), back: true, asked: { id: "20", to: "t14" } },
+  );
   (await loadMod("tc-docs/store.js")).setDone(page.docs.doc(), true);
   host.state.terminals = [resting];
   for (const minutes of [5, 6, 7]) follow([page.docs.doc()], Date.now() + minutes * MIN);
@@ -1052,26 +1658,67 @@ test("a doc you marked done with a question still open stays done when its sessi
 });
 
 test("a title that only contains the old one is another question", async () => {
-  const { isReworded, sameAs } = await loadMod("../shared/sent-back.js"), of = (title) => ({ id: "21", title, options: [{ letter: "a", label: "Yes" }, { letter: "b", label: "No" }] });
+  const { isReworded, sameAs } = await loadMod("../shared/sent-back.js"),
+    of = (title) => ({
+      id: "21",
+      title,
+      options: [
+        { letter: "a", label: "Yes" },
+        { letter: "b", label: "No" },
+      ],
+    });
   const same = (one, other) => isReworded({ of: sameAs(of(one)), title: one }, of(other));
-  for (const [one, other] of [["Keep the tabs?", "Don't keep the tabs?"], ["The menu?", "Delete the menu?"], ["Archive the docs?", "Archive the docs, then delete the docs for good?"]]) assert.equal(same(one, other), false, other);
+  for (const [one, other] of [
+    ["Keep the tabs?", "Don't keep the tabs?"],
+    ["The menu?", "Delete the menu?"],
+    ["Archive the docs?", "Archive the docs, then delete the docs for good?"],
+  ])
+    assert.equal(same(one, other), false, other);
   assert.equal(same("Keep the tabs?", "Should we keep the tabs?"), true);
 });
 
 test("a yes never carries over to a question that says something else, however few words changed", async () => {
-  const { isReworded, sameAs } = await loadMod("../shared/sent-back.js"), of = (title) => ({ id: "21", title, options: [{ letter: "a", label: "Yes" }, { letter: "b", label: "No" }] });
+  const { isReworded, sameAs } = await loadMod("../shared/sent-back.js"),
+    of = (title) => ({
+      id: "21",
+      title,
+      options: [
+        { letter: "a", label: "Yes" },
+        { letter: "b", label: "No" },
+      ],
+    });
   const same = (one, other) => isReworded({ of: sameAs(of(one)), title: one }, of(other));
-  for (const [one, other] of [["Should we enable public file sharing?", "Should we disable public file sharing?"], ["Replace the old list with the new list?", "Replace the new list with the old list?"], ["Delete the old branch in each repo?", "Delete the old branches in each repo?"],
-    ["Keep the tabs and the menu?", "Keep the tabs or the menu?"], ["Write the helper in C++?", "Write the helper in C#?"], ["Keep docs for 5 days?", "Keep docs for 50 days?"], ["Move the docs, notes and plans to Home?", "Move the docs, notes and plans from Home?"],
-    ["Remove the Go service?", "Remove the service?"], ["Should we go live?", "Should we live?"], ["Delete the IT folder?", "Delete the folder?"], ["IT folder: delete it?", "Folder: delete it?"], ["Deploy to staging?", "Deploy to staging and production?"]]) assert.equal(same(one, other), false, other);
+  for (const [one, other] of [
+    ["Should we enable public file sharing?", "Should we disable public file sharing?"],
+    ["Replace the old list with the new list?", "Replace the new list with the old list?"],
+    ["Delete the old branch in each repo?", "Delete the old branches in each repo?"],
+    ["Keep the tabs and the menu?", "Keep the tabs or the menu?"],
+    ["Write the helper in C++?", "Write the helper in C#?"],
+    ["Keep docs for 5 days?", "Keep docs for 50 days?"],
+    ["Move the docs, notes and plans to Home?", "Move the docs, notes and plans from Home?"],
+    ["Remove the Go service?", "Remove the service?"],
+    ["Should we go live?", "Should we live?"],
+    ["Delete the IT folder?", "Delete the folder?"],
+    ["IT folder: delete it?", "Folder: delete it?"],
+    ["Deploy to staging?", "Deploy to staging and production?"],
+  ])
+    assert.equal(same(one, other), false, other);
   assert.equal(same("Which direction?", "Which direction should it go?"), true);
   assert.equal(same("Should We Keep It?", "Should we keep it?"), true);
-  for (const other of ["Enable **public** file sharing", "Should we enable \u201cpublic\u201d file sharing?", "Should we enable public file sharing \u2014 ?"]) assert.equal(same("Should we enable public file sharing?", other), true, other);
+  for (const other of [
+    "Enable **public** file sharing",
+    "Should we enable \u201cpublic\u201d file sharing?",
+    "Should we enable public file sharing \u2014 ?",
+  ])
+    assert.equal(same("Should we enable public file sharing?", other), true, other);
   assert.equal(same("Go?", "Should it?"), false, "with nothing left to compare it's asked again");
 });
 
 test("a doc whose question turns into its opposite asks again", async () => {
-  const page = await open({ terminals: [working], body: PICKS.replace("Which direction?", "Should we enable public file sharing?") });
+  const page = await open({
+    terminals: [working],
+    body: PICKS.replace("Which direction?", "Should we enable public file sharing?"),
+  });
   for (const nth of [0, 1]) await page.click(page.choice(nth, "a"));
   await page.click("answers-send");
   page.files["picks.md"] = page.files["picks.md"].replace("enable public", "disable public");
@@ -1083,31 +1730,62 @@ test("a doc whose question turns into its opposite asks again", async () => {
 });
 
 test("a doc that asks for a question on HQ's board stops asking once that's answered there", async () => {
-  const LATER = Date.now() + 1e9, board = (id, more = {}) => ({ [`board-${id}`]: { pick: "a", sent: LATER, back: false, asked: { id }, ...more } });
-  const { settleNamed } = await loadMod("tc-docs/answers.js"), { needsYou } = await loadMod("tc-docs/docs.js"), { state, setDone } = await loadMod("tc-docs/store.js");
+  const LATER = Date.now() + 1e9,
+    board = (id, more = {}) => ({ [`board-${id}`]: { pick: "a", sent: LATER, back: false, asked: { id }, ...more } });
+  const { settleNamed } = await loadMod("tc-docs/answers.js"),
+    { needsYou } = await loadMod("tc-docs/docs.js"),
+    { state, setDone } = await loadMod("tc-docs/store.js");
   const page = async (verdict, rest = "Text.\n") => {
-    const { docs } = await open({ body: `# Picks\n\nVerdict: needs you: ${verdict}\n\n${rest}` }), doc = docs.docs.find((one) => one.key === KEY);
-    return { doc, after: (said) => { host.state.shared["tc.side.answers"] = { said }; settleNamed(docs.docs); settleNamed(docs.docs); return needsYou(doc, state()); } };
+    const { docs } = await open({ body: `# Picks\n\nVerdict: needs you: ${verdict}\n\n${rest}` }),
+      doc = docs.docs.find((one) => one.key === KEY);
+    return {
+      doc,
+      after: (said) => {
+        host.state.shared["tc.side.answers"] = { said };
+        settleNamed(docs.docs);
+        settleNamed(docs.docs);
+        return needsYou(doc, state());
+      },
+    };
   };
   const needs = async (verdict, said, rest) => (await page(verdict, rest)).after(said);
   assert.equal(await needs("answer question 164 in the HQ chat, whether this goes live", board("164")), false);
   assert.equal(await needs("answer question 164 in the HQ chat", board("165")), true, "another one");
-  assert.equal(await needs("three picks left, questions 172, 174 and 177", { ...board("172"), ...board("174") }), true, "one still open");
-  assert.equal(await needs("three picks left, questions 172, 174 and 177", { ...board("172"), ...board("174"), ...board("177") }), false);
+  assert.equal(
+    await needs("three picks left, questions 172, 174 and 177", { ...board("172"), ...board("174") }),
+    true,
+    "one still open",
+  );
+  assert.equal(
+    await needs("three picks left, questions 172, 174 and 177", { ...board("172"), ...board("174"), ...board("177") }),
+    false,
+  );
   assert.equal(await needs("pick a width (196)", board("196", { back: true })), true, "sent back for another round");
   assert.equal(await needs("pick a width (196)", board("196", { sent: null })), true, "picked and not sent");
   assert.equal(await needs("pick a width (196)", board("196", { sent: 1 })), true, "answered before the doc asked");
   assert.equal(await needs("look at 164 pictures", board("164")), true, "a number that isn't a question");
   const own = "## 20. Which way?\n\n- **a. This.** It fits.\n- **b. That.** It stays.\n";
   assert.equal(await needs("answer question 164", board("164"), own), true, "the doc has a question of its own open");
-  assert.equal(await needs("answer question 164", board("164"), own.replace("- **b. That.** It stays.", "- **c. That.** It stays.")), true, "and one it couldn't read");
+  assert.equal(
+    await needs(
+      "answer question 164",
+      board("164"),
+      own.replace("- **b. That.** It stays.", "- **c. That.** It stays."),
+    ),
+    true,
+    "and one it couldn't read",
+  );
 
   const { doc, after } = await page("answer question 164 in the HQ chat");
   assert.equal(after(board("164")), false);
   setDone(doc, false);
   assert.equal(after(board("164")), true, "asked again with Undo, it stays");
   assert.equal(after(board("164", { sent: LATER + 5 })), false, "until there's a new answer");
-  assert.equal(after(board("164", { sent: null, was: { pick: "a", sent: LATER + 5 } })), true, "one changed since asks again");
+  assert.equal(
+    after(board("164", { sent: null, was: { pick: "a", sent: LATER + 5 } })),
+    true,
+    "one changed since asks again",
+  );
   assert.equal(after(board("164", { sent: LATER + 5 })), false, "and not once the change is taken back");
   assert.equal(after(board("164", { sent: LATER + 9, back: true })), true, "nor one sent back");
   assert.equal(after(board("164", { sent: LATER + 12 })), false);
@@ -1122,18 +1800,42 @@ test("a doc that asks for a question on HQ's board stops asking once that's answ
 
   const three = await page("three picks left, questions 172, 174 and 177");
   assert.equal(three.after(board("172")), true);
-  assert.equal(three.after({ ...board("172", { sent: null, was: { pick: "a", sent: LATER } }), ...board("174") }), true);
+  assert.equal(
+    three.after({ ...board("172", { sent: null, was: { pick: "a", sent: LATER } }), ...board("174") }),
+    true,
+  );
   assert.equal(three.after(board("177")), true, "172 was changed and never sent again");
-  assert.equal(three.after(board("172", { sent: LATER + 3 })), false, "HQ took each line off its board once it was answered");
+  assert.equal(
+    three.after(board("172", { sent: LATER + 3 })),
+    false,
+    "HQ took each line off its board once it was answered",
+  );
 });
 
 // A doc that asks for questions 20 and 21, with 20 in it and 21 on HQ's board.
-const MIXED = "# Picks\n\nVerdict: needs you: answer questions 20 and 21\n\n## 20. Which way?\n\n- **a. This.** It fits.\n- **b. That.** It stays.\n";
+const MIXED =
+  "# Picks\n\nVerdict: needs you: answer questions 20 and 21\n\n## 20. Which way?\n\n- **a. This.** It fits.\n- **b. That.** It stays.\n";
 async function mixed(body = MIXED) {
-  const { settleNamed } = await loadMod("tc-docs/answers.js"), { needsYou } = await loadMod("tc-docs/docs.js"), { state, setDone } = await loadMod("tc-docs/store.js");
-  const page = await open({ terminals: [working], body }), all = () => page.docs.docs, look = () => { follow(all()); settleNamed(all()); return needsYou(page.docs.doc(), state()); };
-  const onBoard = (id, more = {}) => { host.state.shared["tc.side.answers"] = { open: ["21"], said: { [id]: { pick: "a", sent: Date.now() + 1e9, back: false, asked: { id }, ...more } } }; };
-  const here = async () => { await page.click(page.choice(0, "a")); await page.click("answers-send"); };
+  const { settleNamed } = await loadMod("tc-docs/answers.js"),
+    { needsYou } = await loadMod("tc-docs/docs.js"),
+    { state, setDone } = await loadMod("tc-docs/store.js");
+  const page = await open({ terminals: [working], body }),
+    all = () => page.docs.docs,
+    look = () => {
+      follow(all());
+      settleNamed(all());
+      return needsYou(page.docs.doc(), state());
+    };
+  const onBoard = (id, more = {}) => {
+    host.state.shared["tc.side.answers"] = {
+      open: ["21"],
+      said: { [id]: { pick: "a", sent: Date.now() + 1e9, back: false, asked: { id }, ...more } },
+    };
+  };
+  const here = async () => {
+    await page.click(page.choice(0, "a"));
+    await page.click("answers-send");
+  };
   host.state.shared["tc.side.answers"] = { open: ["21"], said: {} };
   look();
   return { page, look, onBoard, here, setDone };
@@ -1161,8 +1863,15 @@ test("a doc that asks for a question of its own and one on HQ's board stays unti
 });
 
 test("a doc waits only for a number that's on HQ's board, and not once HQ takes it off", async () => {
-  for (const [verdict, title] of [["answer question 1", "Question 1: Which way?"], ["answer question 1", "Q1. Which way?"], ["pick a layout (2)", "Which layout?"], ["pick the roadmap (2026)", "3. Which roadmap?"]]) {
-    const { look, here } = await mixed(MIXED.replace("answer questions 20 and 21", verdict).replace("20. Which way?", title));
+  for (const [verdict, title] of [
+    ["answer question 1", "Question 1: Which way?"],
+    ["answer question 1", "Q1. Which way?"],
+    ["pick a layout (2)", "Which layout?"],
+    ["pick the roadmap (2026)", "3. Which roadmap?"],
+  ]) {
+    const { look, here } = await mixed(
+      MIXED.replace("answer questions 20 and 21", verdict).replace("20. Which way?", title),
+    );
     await here();
     assert.equal(look(), false, `${verdict}, ${title}`);
   }
@@ -1187,9 +1896,12 @@ test("a new request for numbers HQ's board doesn't have yet is still asked", asy
 });
 
 test("a doc that finished before its number was on HQ's board asks again once it is, unless it was marked done by hand", async () => {
-  const at = (open) => { host.state.shared["tc.side.answers"] = { open, said: {} }; };
+  const at = (open) => {
+    host.state.shared["tc.side.answers"] = { open, said: {} };
+  };
   const early = await mixed();
-  at([]); early.look();
+  at([]);
+  early.look();
   await early.here();
   assert.equal(early.look(), false);
   at(["21"]);
@@ -1201,7 +1913,8 @@ test("a doc that finished before its number was on HQ's board asks again once it
 
 test("a mixed doc asked again with Undo stays open until there's a new answer", async () => {
   const { page, look, onBoard, here, setDone } = await mixed();
-  onBoard("21"); look();
+  onBoard("21");
+  look();
   await here();
   assert.equal(look(), false);
   setDone(page.docs.doc(), false);
@@ -1210,7 +1923,8 @@ test("a mixed doc asked again with Undo stays open until there's a new answer", 
 });
 
 test("an answer from before the doc asked for that number again doesn't count", async () => {
-  const { page, look, here } = await mixed(MIXED.replace("questions 20 and 21", "question 20")), { say } = await loadMod("../shared/doc-answers.js");
+  const { page, look, here } = await mixed(MIXED.replace("questions 20 and 21", "question 20")),
+    { say } = await loadMod("../shared/doc-answers.js");
   say(page.docs.doc(), { key: "old" }, { pick: "a", sent: 1, asked: { id: "21" } });
   page.files["picks.md"] = MIXED;
   await page.docs.load(page.cx);
@@ -1220,142 +1934,416 @@ test("an answer from before the doc asked for that number again doesn't count", 
 });
 
 test("changing a board answer in the sidebar makes its doc ask again, until the change is taken back", async () => {
-  const page = await open({ body: "# Picks\n\nVerdict: needs you: answer question 164 in the HQ chat\n\nText.\n" }), doc = page.docs.docs.find((one) => one.key === KEY);
-  const { settleNamed } = await loadMod("tc-docs/answers.js"), { needsYou } = await loadMod("tc-docs/docs.js"), { state } = await loadMod("tc-docs/store.js"), { Answering } = await loadMod("tc-side/answering.js");
-  const side = new Answering(), board = [{ number: "164", who: "nav", text: "Go live?", doc: null, options: [{ letter: "a", label: "yes", why: "" }, { letter: "b", label: "wait", why: "" }] }], group = () => side.groups(board, { address: "t4", name: "hq" })[0];
-  const pick = (letter) => side.pick(group(), group().asks[0], letter), asks = () => { settleNamed(page.docs.docs); return needsYou(doc, state()); };
+  const page = await open({ body: "# Picks\n\nVerdict: needs you: answer question 164 in the HQ chat\n\nText.\n" }),
+    doc = page.docs.docs.find((one) => one.key === KEY);
+  const { settleNamed } = await loadMod("tc-docs/answers.js"),
+    { needsYou } = await loadMod("tc-docs/docs.js"),
+    { state } = await loadMod("tc-docs/store.js"),
+    { Answering } = await loadMod("tc-side/answering.js");
+  const side = new Answering(),
+    board = [
+      {
+        number: "164",
+        who: "nav",
+        text: "Go live?",
+        doc: null,
+        options: [
+          { letter: "a", label: "yes", why: "" },
+          { letter: "b", label: "wait", why: "" },
+        ],
+      },
+    ],
+    group = () => side.groups(board, { address: "t4", name: "hq" })[0];
+  const pick = (letter) => side.pick(group(), group().asks[0], letter),
+    asks = () => {
+      settleNamed(page.docs.docs);
+      return needsYou(doc, state());
+    };
   assert.equal(asks(), true);
-  pick("a"); assert.equal(asks(), true, "picked and not sent");
-  await side.send(group(), page.cx); assert.equal(asks(), false);
-  pick("b"); assert.equal(asks(), true);
-  pick("a"); assert.equal(asks(), false);
-  pick("b"); assert.equal(asks(), true);
-  await side.send(group(), page.cx); assert.equal(asks(), false);
-  board[0] = { ...board[0], options: [{ letter: "a", label: "tonight", why: "" }, { letter: "b", label: "tomorrow", why: "" }] };
-  side.forget(board); assert.equal(asks(), true, "asked again with other choices");
+  pick("a");
+  assert.equal(asks(), true, "picked and not sent");
+  await side.send(group(), page.cx);
+  assert.equal(asks(), false);
+  pick("b");
+  assert.equal(asks(), true);
+  pick("a");
+  assert.equal(asks(), false);
+  pick("b");
+  assert.equal(asks(), true);
+  await side.send(group(), page.cx);
+  assert.equal(asks(), false);
+  board[0] = {
+    ...board[0],
+    options: [
+      { letter: "a", label: "tonight", why: "" },
+      { letter: "b", label: "tomorrow", why: "" },
+    ],
+  };
+  side.forget(board);
+  assert.equal(asks(), true, "asked again with other choices");
   assert.equal(side.waiting(group()).length, 0);
-  board.length = 0; side.forget(board); assert.equal(asks(), true, "taken off the board with no answer");
+  board.length = 0;
+  side.forget(board);
+  assert.equal(asks(), true, "taken off the board with no answer");
 });
 
 test("a verdict names its questions only when they're clearly all it asks", async () => {
   const { numbersIn } = await loadMod("tc-docs/answers.js");
   for (const [verdict, numbers] of [
-    ["Pick on four ideas for your setup (118 to 121)", "118,119,120,121"], ["Answer questions 118-120", "118,119,120"], ["Answer questions 20 TO 22", "20,21,22"], ["Answer questions 118 & 119", "118,119"],
-    ["Pick the page's layout, question 168", "168"], ["Answer question 164 in the HQ chat, whether this goes live without a fourth review", "164"], ["Three picks left, questions 172, 174 and 177", "172,174,177"], ["Pick which of the six merged lines go in (91), and how long a spinner waits (92)", "91,92"],
-  ]) assert.equal(numbersIn(verdict)?.join(), numbers, verdict);
-  for (const verdict of ["Answer question 118, then 119", "Pick a width (118), then say go on the build", "Sign in to GitHub, then answer question 118 in the HQ chat", "Sign in to GitHub and answer question 118",
-    "Built as you picked (164), say if it ships", "Pick which of the lines go in (88), then two smaller questions (89, 90)", "The go to push steps 3 to 6, which are built and tested (12/20)", "Answer question 118. Sign in after", "Pick a name",
-    "Answer question 164 and the go to push", "Answer question 164, your go on the push", "Answer question 164 with your go on the push", "Answer question 164, a sign-in to GitHub", "Answer question 164 (and sign in to GitHub)",
-    "Answer question 164 - approve the push", "Answer question 164 — approve the push", "Answer question 164 & approve the push", "Answer question 164 plus sign in to GitHub", "Sign in to GitHub, question 164", "Approve the push (164)",
-    "Pick a width (118), and whether to push", "Pick which lines go in (91), and how long a spinner waits", "Answer question 164 and whether this goes live", "Answer question 164 as well as the push", "Answer question 164 after you sign in to GitHub", "Answer questions 118-20"]) assert.equal(numbersIn(verdict), null, verdict);
+    ["Pick on four ideas for your setup (118 to 121)", "118,119,120,121"],
+    ["Answer questions 118-120", "118,119,120"],
+    ["Answer questions 20 TO 22", "20,21,22"],
+    ["Answer questions 118 & 119", "118,119"],
+    ["Pick the page's layout, question 168", "168"],
+    ["Answer question 164 in the HQ chat, whether this goes live without a fourth review", "164"],
+    ["Three picks left, questions 172, 174 and 177", "172,174,177"],
+    ["Pick which of the six merged lines go in (91), and how long a spinner waits (92)", "91,92"],
+  ])
+    assert.equal(numbersIn(verdict)?.join(), numbers, verdict);
+  for (const verdict of [
+    "Answer question 118, then 119",
+    "Pick a width (118), then say go on the build",
+    "Sign in to GitHub, then answer question 118 in the HQ chat",
+    "Sign in to GitHub and answer question 118",
+    "Built as you picked (164), say if it ships",
+    "Pick which of the lines go in (88), then two smaller questions (89, 90)",
+    "The go to push steps 3 to 6, which are built and tested (12/20)",
+    "Answer question 118. Sign in after",
+    "Pick a name",
+    "Answer question 164 and the go to push",
+    "Answer question 164, your go on the push",
+    "Answer question 164 with your go on the push",
+    "Answer question 164, a sign-in to GitHub",
+    "Answer question 164 (and sign in to GitHub)",
+    "Answer question 164 - approve the push",
+    "Answer question 164 — approve the push",
+    "Answer question 164 & approve the push",
+    "Answer question 164 plus sign in to GitHub",
+    "Sign in to GitHub, question 164",
+    "Approve the push (164)",
+    "Pick a width (118), and whether to push",
+    "Pick which lines go in (91), and how long a spinner waits",
+    "Answer question 164 and whether this goes live",
+    "Answer question 164 as well as the push",
+    "Answer question 164 after you sign in to GitHub",
+    "Answer questions 118-20",
+  ])
+    assert.equal(numbersIn(verdict), null, verdict);
 });
 
 test("the Inbox gets the picture right above a question's choices, else the first among them, and none from anywhere else in its doc", async () => {
-  const ask = (n, over = "", among = "") => `## ${n}. Which ${n}?\n\n${over}- **a. One.** Recommended: it fits.\n\n${among}- **b. Two.**\n`;
-  const page = await open({ body: `# Picks\n\nVerdict: needs you: six.\n\n![Not one](not.png)\n\nWords.\n\n${ask(20, "![Over](over.png)\n\n")}\n${ask(21, "", "![Among](among.png)\n\n")}\n${ask(22)}\n${ask(23, "Today:\n\n![Today](today.png)\n\nThe looks:\n\n![Looks](looks.png)\n\n")}\n![Shared](shared.png)\n\n${ask(24)}\n${ask(25, "![Own](own.png)\n\n")}` });
-  const { publishQuestions } = await loadMod("tc-docs/answers.js"), { Answering } = await loadMod("tc-side/answering.js"), doc = page.docs.doc();
+  const ask = (n, over = "", among = "") =>
+    `## ${n}. Which ${n}?\n\n${over}- **a. One.** Recommended: it fits.\n\n${among}- **b. Two.**\n`;
+  const page = await open({
+    body: `# Picks\n\nVerdict: needs you: six.\n\n![Not one](not.png)\n\nWords.\n\n${ask(20, "![Over](over.png)\n\n")}\n${ask(21, "", "![Among](among.png)\n\n")}\n${ask(22)}\n${ask(23, "Today:\n\n![Today](today.png)\n\nThe looks:\n\n![Looks](looks.png)\n\n")}\n![Shared](shared.png)\n\n${ask(24)}\n${ask(25, "![Own](own.png)\n\n")}`,
+  });
+  const { publishQuestions } = await loadMod("tc-docs/answers.js"),
+    { Answering } = await loadMod("tc-side/answering.js"),
+    doc = page.docs.doc();
   publishQuestions([doc]);
-  const board = ["20", "21", "22", "23", "24", "25"].map((number) => ({ number, who: "picks", text: `Which ${number}`, pick: `${number}a`, options: [], doc: doc.path }));
-  const pictures = new Answering().groups(board, { address: "t14", name: "hq" })[0].asks.map(({ picture }) => picture && [picture.file.split("/").at(-1), doc.blocks[picture.index].alt, picture.at === doc.at]);
-  assert.deepEqual(pictures, [["over.png", "Over", true], ["among.png", "Among", true], undefined, ["looks.png", "Looks", true], ["shared.png", "Shared", true], ["own.png", "Own", true]]);
+  const board = ["20", "21", "22", "23", "24", "25"].map((number) => ({
+    number,
+    who: "picks",
+    text: `Which ${number}`,
+    pick: `${number}a`,
+    options: [],
+    doc: doc.path,
+  }));
+  const pictures = new Answering()
+    .groups(board, { address: "t14", name: "hq" })[0]
+    .asks.map(
+      ({ picture }) =>
+        picture && [picture.file.split("/").at(-1), doc.blocks[picture.index].alt, picture.at === doc.at],
+    );
+  assert.deepEqual(pictures, [
+    ["over.png", "Over", true],
+    ["among.png", "Among", true],
+    undefined,
+    ["looks.png", "Looks", true],
+    ["shared.png", "Shared", true],
+    ["own.png", "Own", true],
+  ]);
 });
 
 // ---- Docs and the sidebar sending from one doc
 
 async function together(opened = {}) {
-  const sent = [], ends = [], page = await open({ hc: (args) => { sent.push(args[2].split("\n")[0]); return new Promise((done) => ends.push(() => done({ code: 0, stdout: "", stderr: "" }))); }, ...opened });
-  const { publishQuestions } = await loadMod("tc-docs/answers.js"), { Answering } = await loadMod("tc-side/answering.js"), side = new Answering(() => side.groups([], null));
-  publishQuestions(page.docs.docs); page.cx.sleep = settle; // One that waits for the other looks again and again.
-  const lands = async (nth) => { ends[nth]?.(); for (let i = 0; i < 6; i++) await settle(); }, kept = () => host.state.shared["tc.docs.answers"];
-  return { ...page, asks: (await loadMod("tc-docs/questions.js")).questionsIn(page.docs.doc()), sent, side, lands, kept, group: () => side.groups([], null)[0] };
+  const sent = [],
+    ends = [],
+    page = await open({
+      hc: (args) => {
+        sent.push(args[2].split("\n")[0]);
+        return new Promise((done) => ends.push(() => done({ code: 0, stdout: "", stderr: "" })));
+      },
+      ...opened,
+    });
+  const { publishQuestions } = await loadMod("tc-docs/answers.js"),
+    { Answering } = await loadMod("tc-side/answering.js"),
+    side = new Answering(() => side.groups([], null));
+  publishQuestions(page.docs.docs);
+  page.cx.sleep = settle; // One that waits for the other looks again and again.
+  const lands = async (nth) => {
+      ends[nth]?.();
+      for (let i = 0; i < 6; i++) await settle();
+    },
+    kept = () => host.state.shared["tc.docs.answers"];
+  return {
+    ...page,
+    asks: (await loadMod("tc-docs/questions.js")).questionsIn(page.docs.doc()),
+    sent,
+    side,
+    lands,
+    kept,
+    group: () => side.groups([], null)[0],
+  };
 }
 
 test("a Send in Docs behind the sidebar's goes once, and the sidebar knows it's on its way", async () => {
-  const { docs, cx, side, group, sent, lands, asks } = await together(), { answers } = docs;
-  side.pick(group(), group().asks[0], "b"); side.send(group(), cx); await settle();
-  answers.pick(docs.doc(), asks[1], "a"); answers.send(docs.doc(), cx); await settle();
-  assert.deepEqual([sent, side.holds(group(), group().asks[1]), Boolean(side.shown(group(), group().asks[1]).going)], [["20b"], true, true]);
-  side.send(group(), cx); await settle();
-  await lands(0); await lands(1); await lands(2);
+  const { docs, cx, side, group, sent, lands, asks } = await together(),
+    { answers } = docs;
+  side.pick(group(), group().asks[0], "b");
+  side.send(group(), cx);
+  await settle();
+  answers.pick(docs.doc(), asks[1], "a");
+  answers.send(docs.doc(), cx);
+  await settle();
+  assert.deepEqual(
+    [sent, side.holds(group(), group().asks[1]), Boolean(side.shown(group(), group().asks[1]).going)],
+    [["20b"], true, true],
+  );
+  side.send(group(), cx);
+  await settle();
+  await lands(0);
+  await lands(1);
+  await lands(2);
   assert.deepEqual(sent, ["20b", "21a"]);
 });
 
 test("between one Docs send and the next, the next one still counts as on its way", async () => {
-  const { docs, cx, side, sent, lands, asks } = await together(), { answers } = docs, { latest } = answers;
-  let read; answers.latest = async (...args) => { await new Promise((done) => { read = done; }); return latest(...args); };
-  answers.pick(docs.doc(), asks[0], "b"); answers.send(docs.doc(), cx); await settle();
-  answers.pick(docs.doc(), asks[1], "a"); answers.send(docs.doc(), cx); await settle();
+  const { docs, cx, side, sent, lands, asks } = await together(),
+    { answers } = docs,
+    { latest } = answers;
+  let read;
+  answers.latest = async (...args) => {
+    await new Promise((done) => {
+      read = done;
+    });
+    return latest(...args);
+  };
+  answers.pick(docs.doc(), asks[0], "b");
+  answers.send(docs.doc(), cx);
+  await settle();
+  answers.pick(docs.doc(), asks[1], "a");
+  answers.send(docs.doc(), cx);
+  await settle();
   await lands(0);
   assert.deepEqual([sent, side.onWay()], [["20b"], true]);
-  read(); await settle();
+  read();
+  await settle();
 });
 
 test("one that waits its turn is kept as sent where its doc was moved to meanwhile", async () => {
-  const { docs, cx, files, sent, lands, kept, q, asks } = await together(), { answers } = docs;
-  answers.pick(docs.doc(), asks[0], "b"); answers.send(docs.doc(), cx); await settle();
-  answers.pick(docs.doc(), asks[1], "a"); answers.send(docs.doc(), cx); await settle();
-  files["moved.md"] = files["picks.md"]; delete files["picks.md"]; await docs.load(cx); await settle();
-  await lands(0); await lands(1);
+  const { docs, cx, files, sent, lands, kept, q, asks } = await together(),
+    { answers } = docs;
+  answers.pick(docs.doc(), asks[0], "b");
+  answers.send(docs.doc(), cx);
+  await settle();
+  answers.pick(docs.doc(), asks[1], "a");
+  answers.send(docs.doc(), cx);
+  await settle();
+  files["moved.md"] = files["picks.md"];
+  delete files["picks.md"];
+  await docs.load(cx);
+  await settle();
+  await lands(0);
+  await lands(1);
   const moved = Object.entries(kept()).find(([key]) => key.endsWith("moved.md"))[1];
-  assert.deepEqual([sent, q.slice(0, 2).map((key) => Boolean(moved.said[key].sent)), moved.next], [["20b", "21a"], [true, true], null]);
+  assert.deepEqual(
+    [sent, q.slice(0, 2).map((key) => Boolean(moved.said[key].sent)), moved.next],
+    [["20b", "21a"], [true, true], null],
+  );
 });
 
 test("a doc the sidebar sends from by its path alone can't be answered in Docs meanwhile", async () => {
-  const { docs, cx, side, sent, lands, asks } = await together(), { answers } = docs;
+  const { docs, cx, side, sent, lands, asks } = await together(),
+    { answers } = docs;
   host.state.shared["tc.docs.questions"] = [];
-  const board = [{ number: "20", who: "api", text: "Which direction?", doc: `${PLANS}/picks.md`, options: [{ letter: "a", label: "The list" }, { letter: "b", label: "The reader" }] }];
+  const board = [
+    {
+      number: "20",
+      who: "api",
+      text: "Which direction?",
+      doc: `${PLANS}/picks.md`,
+      options: [
+        { letter: "a", label: "The list" },
+        { letter: "b", label: "The reader" },
+      ],
+    },
+  ];
   side.now = () => side.groups(board, { address: "t14", name: "hq" });
-  const [group] = side.now(); side.pick(group, group.asks[0], "b"); side.send(group, cx); await settle();
+  const [group] = side.now();
+  side.pick(group, group.asks[0], "b");
+  side.send(group, cx);
+  await settle();
   assert.equal(answers.blocked(docs.doc()), true);
-  answers.pick(docs.doc(), asks[0], "a"); answers.send(docs.doc(), cx); await settle(); await lands(0); await lands(1);
+  answers.pick(docs.doc(), asks[0], "a");
+  answers.send(docs.doc(), cx);
+  await settle();
+  await lands(0);
+  await lands(1);
   assert.deepEqual(sent, ["20b"]);
 });
 
 test("what was on its way when Docs closed comes back saying it may have arrived, once it's surely over", async (t) => {
-  const { docs, cx, q, kept, asks } = await together(), { answers } = docs, [key] = Object.keys(kept()), at = Date.now(), said = []; host.state.notify = (note) => said.push(note.title);
-  const gone = (change) => { host.state.shared["tc.docs.answers"] = { [key]: { ...kept()[key], said: { [q[0]]: { pick: "b" } }, lost: null, ...change } }; };
+  const { docs, cx, q, kept, asks } = await together(),
+    { answers } = docs,
+    [key] = Object.keys(kept()),
+    at = Date.now(),
+    said = [];
+  host.state.notify = (note) => said.push(note.title);
+  const gone = (change) => {
+    host.state.shared["tc.docs.answers"] = {
+      [key]: { ...kept()[key], said: { [q[0]]: { pick: "b" } }, lost: null, ...change },
+    };
+  };
   gone({ sending: at, sendId: "page-old", goes: { [q[0]]: at }, goesTo: { address: "t14", name: "hq" } });
   host.state.props = { part: "row" };
-  const { default: Docs } = await loadMod("tc-docs/main.js"), row = new Docs(), ticks = [], live = { ...cx, timer: { every: (ms, fn) => ms === 1000 && ticks.push(fn), after() {} } };
-  live.spawn = (fn) => { fn(live); }; row.init(null, live); await settle(); await settle(); host.state.props = null;
-  const second = () => { for (const fn of ticks) fn(live); }, says = "HQ may have this already: Docs closed while it was sending. Look there before you send again.";
-  second(); second(); assert.equal(answers.failedOn(docs.doc()), null);
+  const { default: Docs } = await loadMod("tc-docs/main.js"),
+    row = new Docs(),
+    ticks = [],
+    live = { ...cx, timer: { every: (ms, fn) => ms === 1000 && ticks.push(fn), after() {} } };
+  live.spawn = (fn) => {
+    fn(live);
+  };
+  row.init(null, live);
+  await settle();
+  await settle();
+  host.state.props = null;
+  const second = () => {
+      for (const fn of ticks) fn(live);
+    },
+    says = "HQ may have this already: Docs closed while it was sending. Look there before you send again.";
+  second();
+  second();
+  assert.equal(answers.failedOn(docs.doc()), null);
   t.mock.timers.enable({ apis: ["Date"], now: at + 61_000 });
-  second(); assert.equal(answers.failedOn(docs.doc()), null, "it has to be quiet twice");
-  second(); assert.deepEqual([answers.failedOn(docs.doc()), kept()[key].sending, said], [says, null, ["Docs closed while it was sending"]]);
-  answers.pick(docs.doc(), asks[0], "b"); assert.equal(answers.failedOn(docs.doc()), null, "nothing is left to send again");
+  second();
+  assert.equal(answers.failedOn(docs.doc()), null, "it has to be quiet twice");
+  second();
+  assert.deepEqual(
+    [answers.failedOn(docs.doc()), kept()[key].sending, said],
+    [says, null, ["Docs closed while it was sending"]],
+  );
+  answers.pick(docs.doc(), asks[0], "b");
+  assert.equal(answers.failedOn(docs.doc()), null, "nothing is left to send again");
   gone({ next: { at, goes: { [q[0]]: at } }, sending: null });
-  second(); second();
-  assert.equal(answers.failedOn(docs.doc()), "Couldn't send to HQ: Docs closed before its turn came. What you sent is still here.");
+  second();
+  second();
+  assert.equal(
+    answers.failedOn(docs.doc()),
+    "Couldn't send to HQ: Docs closed before its turn came. What you sent is still here.",
+  );
 });
 
 test("another Send right after such a reload waits it out, and the one before it still says it may have arrived", async (t) => {
-  const { docs, cx, q, kept, asks, sent } = await together(), { answers } = docs, [key] = Object.keys(kept()), at = Date.now();
-  host.state.shared["tc.docs.answers"] = { [key]: { ...kept()[key], said: { [q[0]]: { pick: "b" } }, sending: at, sendId: "page-old", goes: { [q[0]]: at }, goesTo: { address: "t14", name: "hq" } } };
+  const { docs, cx, q, kept, asks, sent } = await together(),
+    { answers } = docs,
+    [key] = Object.keys(kept()),
+    at = Date.now();
+  host.state.shared["tc.docs.answers"] = {
+    [key]: {
+      ...kept()[key],
+      said: { [q[0]]: { pick: "b" } },
+      sending: at,
+      sendId: "page-old",
+      goes: { [q[0]]: at },
+      goesTo: { address: "t14", name: "hq" },
+    },
+  };
   t.mock.timers.enable({ apis: ["Date"], now: at + 5000 });
-  answers.pick(docs.doc(), asks[1], "a"); answers.send(docs.doc(), cx); await settle();
-  assert.deepEqual(sent, []);
-  for (let i = 0; i < 60; i++) { t.mock.timers.tick(1000); answers.renew(); await settle(); }
+  answers.pick(docs.doc(), asks[1], "a");
+  answers.send(docs.doc(), cx);
   await settle();
-  assert.deepEqual([sent, answers.failedOn(docs.doc())], [["21a"], "HQ may have this already: Docs closed while it was sending. Look there before you send again."]);
+  assert.deepEqual(sent, []);
+  for (let i = 0; i < 60; i++) {
+    t.mock.timers.tick(1000);
+    answers.renew();
+    await settle();
+  }
+  await settle();
+  assert.deepEqual(
+    [sent, answers.failedOn(docs.doc())],
+    [["21a"], "HQ may have this already: Docs closed while it was sending. Look there before you send again."],
+  );
 });
 
 test("the sidebar never takes over a doc Docs is sending from, though it has another answer out", async () => {
-  const { docs, cx, side, sent, lands, asks } = await together(), { answers } = docs, picks = `${PLANS}/picks.md`;
-  const board = [{ number: "9", who: "x", text: "Which font?", options: [{ letter: "a", label: "Inter" }] }, { number: "20", who: "api", text: "Which direction?", doc: picks, options: [{ letter: "a", label: "The list" }, { letter: "b", label: "The reader" }] }, { number: "21", who: "api", text: "Answer here?", doc: picks, options: [{ letter: "a", label: "Yes" }, { letter: "b", label: "No" }] }];
+  const { docs, cx, side, sent, lands, asks } = await together(),
+    { answers } = docs,
+    picks = `${PLANS}/picks.md`;
+  const board = [
+    { number: "9", who: "x", text: "Which font?", options: [{ letter: "a", label: "Inter" }] },
+    {
+      number: "20",
+      who: "api",
+      text: "Which direction?",
+      doc: picks,
+      options: [
+        { letter: "a", label: "The list" },
+        { letter: "b", label: "The reader" },
+      ],
+    },
+    {
+      number: "21",
+      who: "api",
+      text: "Answer here?",
+      doc: picks,
+      options: [
+        { letter: "a", label: "Yes" },
+        { letter: "b", label: "No" },
+      ],
+    },
+  ];
   side.now = () => side.groups(board, { address: "t14", name: "hq" });
-  const group = () => side.now()[0], ask = (id) => group().asks.find((one) => one.id === id), press = async (id, letter) => { side.pick(group(), ask(id), letter); side.send(group(), cx, [`hq|${ask(id).boardKey}`]); await settle(); };
-  await press("9", "a"); answers.pick(docs.doc(), asks[0], "b"); answers.send(docs.doc(), cx); await settle();
+  const group = () => side.now()[0],
+    ask = (id) => group().asks.find((one) => one.id === id),
+    press = async (id, letter) => {
+      side.pick(group(), ask(id), letter);
+      side.send(group(), cx, [`hq|${ask(id).boardKey}`]);
+      await settle();
+    };
+  await press("9", "a");
+  answers.pick(docs.doc(), asks[0], "b");
+  answers.send(docs.doc(), cx);
+  await settle();
   await press("21", "a");
-  assert.deepEqual([sent, Boolean(side.shown(group(), ask("20")).going), side.holds(group(), ask("21"))], [["9a", "20b"], true, true]);
-  await lands(0); assert.equal(side.holds(group(), ask("20")), true, "nor lets it go when its own lands");
-  await press("20", "b"); await lands(1);
+  assert.deepEqual(
+    [sent, Boolean(side.shown(group(), ask("20")).going), side.holds(group(), ask("21"))],
+    [["9a", "20b"], true, true],
+  );
+  await lands(0);
+  assert.equal(side.holds(group(), ask("20")), true, "nor lets it go when its own lands");
+  await press("20", "b");
+  await lands(1);
   assert.deepEqual(sent, ["9a", "20b"]);
 });
 
 test("a doc that also asks for a number on HQ's board stays in the sidebar while its own answers go", async () => {
-  const { docs, q, kept } = await together({ body: PICKS.replace(/^Verdict: .*$/m, "Verdict: needs you: answer questions 20, 21 and 30.") }), { isAllOnWay } = await loadMod("tc-docs/answers.js"), [key] = Object.keys(kept()), at = Date.now();
-  host.state.shared["tc.docs.answers"] = { [key]: { ...kept()[key], said: {}, sending: at, sendId: "page-1", goes: Object.fromEntries(q.map((one) => [one, at])) } };
+  const { docs, q, kept } = await together({
+      body: PICKS.replace(/^Verdict: .*$/m, "Verdict: needs you: answer questions 20, 21 and 30."),
+    }),
+    { isAllOnWay } = await loadMod("tc-docs/answers.js"),
+    [key] = Object.keys(kept()),
+    at = Date.now();
+  host.state.shared["tc.docs.answers"] = {
+    [key]: {
+      ...kept()[key],
+      said: {},
+      sending: at,
+      sendId: "page-1",
+      goes: Object.fromEntries(q.map((one) => [one, at])),
+    },
+  };
   host.state.shared["tc.side.answers"] = { said: {}, open: ["30"] };
   assert.equal(isAllOnWay(docs.doc()), false);
   host.state.shared["tc.side.answers"] = { said: { x: { pick: "a", sent: at + 1e6, asked: { id: "30" } } }, open: [] };
@@ -1363,24 +2351,72 @@ test("a doc that also asks for a number on HQ's board stays in the sidebar while
 });
 
 test("a doc's answer that waited behind another when the sidebar reloaded is free again with its reason", async (t) => {
-  const { side, cx } = await together(), board = [{ number: "9", who: "x", text: "Which font?", options: [{ letter: "a", label: "Inter" }] }, { number: "20", who: "api", text: "Which direction?", doc: `${PLANS}/picks.md`, options: [{ letter: "a", label: "The list" }, { letter: "b", label: "The reader" }] }];
+  const { side, cx } = await together(),
+    board = [
+      { number: "9", who: "x", text: "Which font?", options: [{ letter: "a", label: "Inter" }] },
+      {
+        number: "20",
+        who: "api",
+        text: "Which direction?",
+        doc: `${PLANS}/picks.md`,
+        options: [
+          { letter: "a", label: "The list" },
+          { letter: "b", label: "The reader" },
+        ],
+      },
+    ];
   side.now = () => side.groups(board, { address: "t14", name: "hq" });
-  const now = () => side.now()[0], ask = (id) => now().asks.find((one) => one.id === id);
-  for (const [id, letter] of [["9", "a"], ["20", "b"]]) { side.pick(now(), ask(id), letter); side.send(now(), cx, [`hq|${ask(id).boardKey}`]); await settle(); }
-  const { Answering } = await loadMod("tc-side/answering.js"), again = new Answering(side.now);
-  t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 13_000 }); again.resume(cx); again.resume(cx);
+  const now = () => side.now()[0],
+    ask = (id) => now().asks.find((one) => one.id === id);
+  for (const [id, letter] of [
+    ["9", "a"],
+    ["20", "b"],
+  ]) {
+    side.pick(now(), ask(id), letter);
+    side.send(now(), cx, [`hq|${ask(id).boardKey}`]);
+    await settle();
+  }
+  const { Answering } = await loadMod("tc-side/answering.js"),
+    again = new Answering(side.now);
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 13_000 });
+  again.resume(cx);
+  again.resume(cx);
   assert.deepEqual([again.holds(now(), ask("20")), Boolean(again.shown(now(), ask("20")).going)], [false, false]);
   assert.match(again.failure(now(), ask("20")), /before its turn came/);
 });
 
 test("each answer cut short keeps its own reason, whichever comes later, until it has gone from anywhere", async (t) => {
-  const { docs, q, kept, asks } = await together(), { answers } = docs, [key] = Object.keys(kept()), at = Date.now(), { bringBack } = await loadMod("tc-docs/answers.js"), { say } = await loadMod("../shared/doc-answers.js");
-  host.state.shared["tc.docs.answers"] = { [key]: { ...kept()[key], said: { [q[0]]: { pick: "b" }, [q[1]]: { pick: "a" } }, sending: at, sendId: "page-old", goes: { [q[0]]: at }, goesTo: { address: "t14", name: "hq" }, next: { at: at + 30_000, goes: { [q[1]]: at } } } };
+  const { docs, q, kept, asks } = await together(),
+    { answers } = docs,
+    [key] = Object.keys(kept()),
+    at = Date.now(),
+    { bringBack } = await loadMod("tc-docs/answers.js"),
+    { say } = await loadMod("../shared/doc-answers.js");
+  host.state.shared["tc.docs.answers"] = {
+    [key]: {
+      ...kept()[key],
+      said: { [q[0]]: { pick: "b" }, [q[1]]: { pick: "a" } },
+      sending: at,
+      sendId: "page-old",
+      goes: { [q[0]]: at },
+      goesTo: { address: "t14", name: "hq" },
+      next: { at: at + 30_000, goes: { [q[1]]: at } },
+    },
+  };
   const maybe = "HQ may have this already: Docs closed while it was sending. Look there before you send again.";
   t.mock.timers.enable({ apis: ["Date"], now: at + 61_000 });
-  for (const wait of [0, 60_000]) { t.mock.timers.tick(wait); bringBack(docs.docs); bringBack(docs.docs); assert.equal(answers.failedOn(docs.doc()), maybe); }
+  for (const wait of [0, 60_000]) {
+    t.mock.timers.tick(wait);
+    bringBack(docs.docs);
+    bringBack(docs.docs);
+    assert.equal(answers.failedOn(docs.doc()), maybe);
+  }
   say(docs.doc(), asks[0], { sent: Date.now() });
-  assert.equal(answers.failedOn(docs.doc()), "Couldn't send to HQ: Docs closed before its turn came. What you sent is still here.");
-  say(docs.doc(), asks[0], { sent: null }); say(docs.doc(), asks[1], { sent: Date.now() });
+  assert.equal(
+    answers.failedOn(docs.doc()),
+    "Couldn't send to HQ: Docs closed before its turn came. What you sent is still here.",
+  );
+  say(docs.doc(), asks[0], { sent: null });
+  say(docs.doc(), asks[1], { sent: Date.now() });
   assert.equal(answers.failedOn(docs.doc()), null, "nor once one that went is changed");
 });

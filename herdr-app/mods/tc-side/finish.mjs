@@ -9,7 +9,18 @@
 // file, branch or worktree, and leaves a shell the session was started from.
 
 import { execFile, spawn } from "node:child_process";
-import { closeSync, fstatSync, openSync, readFileSync, readSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  fstatSync,
+  openSync,
+  readFileSync,
+  readSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -23,33 +34,68 @@ const AT_ONCE = 4;
 // The end of a transcript, which holds the last turn and the folders worked in lately. A long session's runs to hundreds of megabytes.
 const TAIL = 4 * 1024 * 1024;
 
-const run = (command, args, { cwd, env = {}, timeout = ASK_MS } = {}) => new Promise((resolve, reject) => {
-  execFile(command, args, { cwd, timeout, encoding: "utf8", windowsHide: true, maxBuffer: 32 * 1024 * 1024, env: { ...process.env, ...env } }, (error, stdout, stderr) => (error ? reject(Object.assign(error, { stderr })) : resolve(stdout)));
-});
+const run = (command, args, { cwd, env = {}, timeout = ASK_MS } = {}) =>
+  new Promise((resolve, reject) => {
+    execFile(
+      command,
+      args,
+      {
+        cwd,
+        timeout,
+        encoding: "utf8",
+        windowsHide: true,
+        maxBuffer: 32 * 1024 * 1024,
+        env: { ...process.env, ...env },
+      },
+      (error, stdout, stderr) => (error ? reject(Object.assign(error, { stderr })) : resolve(stdout)),
+    );
+  });
 // A session's own git could be waiting on the index, so nothing here takes its lock.
-const git = async (folder, ...args) => (await run("git", ["-C", folder, ...args], { env: { GIT_OPTIONAL_LOCKS: "0", LC_ALL: "C" } })).trim();
-const says = (folder, ...args) => git(folder, ...args).then(() => true, () => false);
+const git = async (folder, ...args) =>
+  (await run("git", ["-C", folder, ...args], { env: { GIT_OPTIONAL_LOCKS: "0", LC_ALL: "C" } })).trim();
+const says = (folder, ...args) =>
+  git(folder, ...args).then(
+    () => true,
+    () => false,
+  );
 // What a test stands in for: every call to hc and to HQ's scripts, and the look at a terminal.
 // A session takes a second or two to quit on /exit, and longer on a busy computer, hence `quitMs`.
 export const io = { run, paintOf: (address) => paintOf(address), quitMs: 12_000 };
 const APP = fileURLToPath(new URL("../..", import.meta.url)); // The home of the window that ran this, two folders above its mod.
 const lines = (text) => text.split(/\r?\n/).filter(Boolean);
 const home = () => homedir().replace(/\\/g, "/");
-const isFolder = (path) => { try { return statSync(path).isDirectory(); } catch { return false; } };
+const isFolder = (path) => {
+  try {
+    return statSync(path).isDirectory();
+  } catch {
+    return false;
+  }
+};
 
 // ---- what it said last
 
 export function tailOf(file, most = TAIL) {
   const fd = openSync(file, "r");
   try {
-    const { size } = fstatSync(fd), length = Math.min(size, most), buffer = Buffer.alloc(length);
+    const { size } = fstatSync(fd),
+      length = Math.min(size, most),
+      buffer = Buffer.alloc(length);
     readSync(fd, buffer, 0, length, size - length);
     return buffer.toString("utf8").split("\n");
-  } finally { closeSync(fd); }
+  } finally {
+    closeSync(fd);
+  }
 }
 
-const parts = (one) => (typeof one.message?.content === "string" ? [{ type: "text", text: one.message.content }] : (one.message?.content ?? []));
-const words = (one) => parts(one).filter((part) => part.type === "text").map((part) => part.text).join("\n");
+const parts = (one) =>
+  typeof one.message?.content === "string"
+    ? [{ type: "text", text: one.message.content }]
+    : (one.message?.content ?? []);
+const words = (one) =>
+  parts(one)
+    .filter((part) => part.type === "text")
+    .map((part) => part.text)
+    .join("\n");
 
 // How a transcript's last turn ended: `fresh` with none yet, `cut` when it was interrupted, failed or never got an
 // answer, else all it `said` since a person last wrote, a message each.
@@ -59,8 +105,13 @@ export function lastTurn(transcript) {
   for (let i = transcript.length - 1; i >= 0; i--) {
     if (!/"type":"(assistant|user)"/.test(transcript[i])) continue;
     let one;
-    try { one = JSON.parse(transcript[i]); } catch { continue; } // The first line of a tail starts partway through.
-    if ((one.type !== "assistant" && one.type !== "user") || one.isSidechain || one.isMeta || one.isCompactSummary) continue; // A summary Claude Code wrote of what came before is stored as if you had.
+    try {
+      one = JSON.parse(transcript[i]);
+    } catch {
+      continue;
+    } // The first line of a tail starts partway through.
+    if ((one.type !== "assistant" && one.type !== "user") || one.isSidechain || one.isMeta || one.isCompactSummary)
+      continue; // A summary Claude Code wrote of what came before is stored as if you had.
     const text = words(one);
     if (one.type === "assistant") {
       if (!said.length && (one.isApiErrorMessage || !text.trim())) return { cut: true };
@@ -68,9 +119,22 @@ export function lastTurn(transcript) {
       continue;
     }
     // A background command that finished, or another session, writes here too, and answers nothing it asked you.
-    if (one.origin?.kind === "task-notification" || one.origin?.kind === "peer" || /^\s*<task-notification>/.test(text)) { if (!said.length) return { cut: true }; continue; }
-    if (/^\s*<(local-command|bash-)/.test(text)) { local = true; continue; }
-    if (local && /^\s*<command-/.test(text)) { local = false; continue; }
+    if (
+      one.origin?.kind === "task-notification" ||
+      one.origin?.kind === "peer" ||
+      /^\s*<task-notification>/.test(text)
+    ) {
+      if (!said.length) return { cut: true };
+      continue;
+    }
+    if (/^\s*<(local-command|bash-)/.test(text)) {
+      local = true;
+      continue;
+    }
+    if (local && /^\s*<command-/.test(text)) {
+      local = false;
+      continue;
+    }
     if (!said.length) return { cut: true };
     if (text.trim()) break; // An answer to a tool has no words of its own.
   }
@@ -79,29 +143,50 @@ export function lastTurn(transcript) {
 
 // Whether a turn asks something, as HQ judges a worker's close (close_asks in finished-workers.sh): a Next block, a
 // choice marked recommended, or a question at the end. In any of its messages, since a short note can follow the one that asks.
-export const asks = (said) => said.some((message) => {
-  const text = message.replace(/\r/g, ""), last = text.trim().split(/\n\s*\n/).at(-1) ?? "";
-  return /^[*_# ]*Next[*_]*( \(|:|[*_ ]*$)/m.test(text) || /(^|\s)[*_`]*a[.)][*_`]*\s.*recommended/im.test(text)
-    || /\?(["')*_\s]|$)|(^|[^a-z\d])(tell me|let me know|still open|want me to|should I|do you want|shall I)([^a-z\d]|$)/i.test(last);
-});
+export const asks = (said) =>
+  said.some((message) => {
+    const text = message.replace(/\r/g, ""),
+      last =
+        text
+          .trim()
+          .split(/\n\s*\n/)
+          .at(-1) ?? "";
+    return (
+      /^[*_# ]*Next[*_]*( \(|:|[*_ ]*$)/m.test(text) ||
+      /(^|\s)[*_`]*a[.)][*_`]*\s.*recommended/im.test(text) ||
+      /\?(["')*_\s]|$)|(^|[^a-z\d])(tell me|let me know|still open|want me to|should I|do you want|shall I)([^a-z\d]|$)/i.test(
+        last,
+      )
+    );
+  });
 
 // The lines of a whole transcript about a prompt it set itself for later, with the answers to those calls. They can be
 // anywhere in it, so it's read a piece at a time and only these are kept.
 export function timersIn(file, piece = TAIL) {
-  const fd = openSync(file, "r"), buffer = Buffer.alloc(piece), about = ["CronCreate", "CronDelete", "ScheduleWakeup"], found = [];
+  const fd = openSync(file, "r"),
+    buffer = Buffer.alloc(piece),
+    about = ["CronCreate", "CronDelete", "ScheduleWakeup"],
+    found = [];
   try {
     for (let rest = Buffer.alloc(0), read = piece; read > 0;) {
       read = readSync(fd, buffer, 0, piece, null);
-      const all = Buffer.concat([rest, buffer.subarray(0, read)]), end = read > 0 ? all.lastIndexOf(10) + 1 : all.length, whole = all.subarray(0, end);
+      const all = Buffer.concat([rest, buffer.subarray(0, read)]),
+        end = read > 0 ? all.lastIndexOf(10) + 1 : all.length,
+        whole = all.subarray(0, end);
       rest = all.subarray(end);
       if (!about.some((word) => whole.includes(word))) continue;
       for (const line of whole.toString("utf8").split("\n")) {
         if (!about.some((word) => line.includes(word))) continue;
         found.push(line);
-        try { for (const part of parts(JSON.parse(line))) if (part.type === "tool_use" && part.name.startsWith("Cron")) about.push(part.id); } catch {}
+        try {
+          for (const part of parts(JSON.parse(line)))
+            if (part.type === "tool_use" && part.name.startsWith("Cron")) about.push(part.id);
+        } catch {}
       }
     }
-  } finally { closeSync(fd); }
+  } finally {
+    closeSync(fd);
+  }
   return found;
 }
 
@@ -109,10 +194,28 @@ export function timersIn(file, piece = TAIL) {
 // One time on a day of the week isn't worked out, so that one counts for the 30 days too.
 const MONTH = 30 * 86_400_000;
 function lastRun({ cron, recurring }, at) {
-  const [minute, hour, day, month, weekday] = String(cron).trim().split(/\s+/), number = /^\d+$/;
-  if (recurring !== false || weekday !== "*" || ![minute, hour].every((part) => number.test(part)) || ![day, month].every((part) => number.test(part) || part === "*")) return at + MONTH;
-  const from = new Date(at), run = new Date(from.getFullYear(), month === "*" ? from.getMonth() : month - 1, day === "*" ? from.getDate() : day, hour, minute);
-  if (run < at - 120_000) { if (day === "*") run.setDate(run.getDate() + 1); else if (month === "*") run.setMonth(run.getMonth() + 1); else run.setFullYear(run.getFullYear() + 1); }
+  const [minute, hour, day, month, weekday] = String(cron).trim().split(/\s+/),
+    number = /^\d+$/;
+  if (
+    recurring !== false ||
+    weekday !== "*" ||
+    ![minute, hour].every((part) => number.test(part)) ||
+    ![day, month].every((part) => number.test(part) || part === "*")
+  )
+    return at + MONTH;
+  const from = new Date(at),
+    run = new Date(
+      from.getFullYear(),
+      month === "*" ? from.getMonth() : month - 1,
+      day === "*" ? from.getDate() : day,
+      hour,
+      minute,
+    );
+  if (run < at - 120_000) {
+    if (day === "*") run.setDate(run.getDate() + 1);
+    else if (month === "*") run.setMonth(run.getMonth() + 1);
+    else run.setFullYear(run.getFullYear() + 1);
+  }
   return +run + 10 * 60_000; // It waits for the session to be at rest.
 }
 
@@ -120,19 +223,30 @@ function lastRun({ cron, recurring }, at) {
 // asked for, and Claude Code can be a minute late with it. A schedule goes once it's taken back by its id, after 30 days, or
 // when it was for one time and that's past.
 export function scheduled(found, now = Date.now()) {
-  const jobs = new Map(), dropped = new Map();
+  const jobs = new Map(),
+    dropped = new Map();
   let due = 0;
   for (const line of found) {
     let one;
-    try { one = JSON.parse(line); } catch { continue; }
+    try {
+      one = JSON.parse(line);
+    } catch {
+      continue;
+    }
     const at = Date.parse(one.timestamp) || now;
     for (const { type, name, id, input, tool_use_id, content, is_error } of parts(one)) {
-      if (type === "tool_use" && name === "ScheduleWakeup") due = input?.stop ? 0 : at + ((input?.delaySeconds ?? 3600) + 120) * 1000;
-      else if (type === "tool_use" && name === "CronCreate") jobs.set(id, { until: lastRun(input ?? {}, at), says: "" });
+      if (type === "tool_use" && name === "ScheduleWakeup")
+        due = input?.stop ? 0 : at + ((input?.delaySeconds ?? 3600) + 120) * 1000;
+      else if (type === "tool_use" && name === "CronCreate")
+        jobs.set(id, { until: lastRun(input ?? {}, at), says: "" });
       else if (type === "tool_use" && name === "CronDelete") {
-        dropped.set(id, [...jobs].filter(([, { says }]) => input?.id && says.includes(input.id)));
+        dropped.set(
+          id,
+          [...jobs].filter(([, { says }]) => input?.id && says.includes(input.id)),
+        );
         for (const [key] of dropped.get(id)) jobs.delete(key);
-      } else if (type === "tool_result" && is_error) for (const [key, job] of dropped.get(tool_use_id) ?? []) jobs.set(key, job); // It was refused, so it still runs.
+      } else if (type === "tool_result" && is_error)
+        for (const [key, job] of dropped.get(tool_use_id) ?? []) jobs.set(key, job); // It was refused, so it still runs.
       else if (type === "tool_result" && jobs.has(tool_use_id)) jobs.get(tool_use_id).says = JSON.stringify(content);
     }
   }
@@ -145,32 +259,59 @@ export function scheduled(found, now = Date.now()) {
 // own suggestion sits in the box too, and only being dim tells it from typed words. A shell command keeps its !, so none reads
 // as nothing typed or as our own /exit.
 export function typedIn(paint) {
-  const rows = paint.split(/\r?\n/), plain = (row) => row.replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, "").replace(/\x1b\[[\d;:?<=>]*[ -/]*[@-~]/g, "").replace(/\xa0/g, " ");
+  const rows = paint.split(/\r?\n/),
+    plain = (row) =>
+      row
+        .replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, "")
+        .replace(/\x1b\[[\d;:?<=>]*[ -/]*[@-~]/g, "")
+        .replace(/\xa0/g, " ");
   // Every row of what's typed is indented, so a line drawn in it isn't an edge of the box.
-  const rules = rows.map((row, i) => (/^─{20,}/.test(plain(row)) ? i : -1)).filter((i) => i >= 0), [top, bottom] = rules.slice(-2);
+  const rules = rows.map((row, i) => (/^─{20,}/.test(plain(row)) ? i : -1)).filter((i) => i >= 0),
+    [top, bottom] = rules.slice(-2);
   const mark = bottom === undefined ? "" : plain(rows[top + 1])[0];
   if (mark !== "❯" && mark !== "!") return null;
-  const box = rows.slice(top + 1, bottom).join("\n").replace(/\x1b\[2m[\s\S]*?(\x1b\[(?:0|22)?m|$)/g, "");
-  return plain(box).slice(mark === "!" ? 0 : 1).trim();
+  const box = rows
+    .slice(top + 1, bottom)
+    .join("\n")
+    .replace(/\x1b\[2m[\s\S]*?(\x1b\[(?:0|22)?m|$)/g, "");
+  return plain(box)
+    .slice(mark === "!" ? 0 : 1)
+    .trim();
 }
 
 // Watches a terminal, without typing or resizing, until its first full picture is in.
-const paintOf = (address) => new Promise((resolve) => {
-  const watch = spawn("hc", ["attach", "--observe", address], { stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
-  let paint = "", quiet = null;
-  const end = () => { clearTimeout(quiet); clearTimeout(late); watch.kill(); resolve(paint); }, late = setTimeout(end, 5000);
-  watch.stdout.setEncoding("utf8").on("data", (more) => { paint += more; clearTimeout(quiet); quiet = setTimeout(end, 250); });
-  watch.on("error", end).on("close", end);
-});
+const paintOf = (address) =>
+  new Promise((resolve) => {
+    const watch = spawn("hc", ["attach", "--observe", address], {
+      stdio: ["ignore", "pipe", "ignore"],
+      windowsHide: true,
+    });
+    let paint = "",
+      quiet = null;
+    const end = () => {
+        clearTimeout(quiet);
+        clearTimeout(late);
+        watch.kill();
+        resolve(paint);
+      },
+      late = setTimeout(end, 5000);
+    watch.stdout.setEncoding("utf8").on("data", (more) => {
+      paint += more;
+      clearTimeout(quiet);
+      quiet = setTimeout(end, 250);
+    });
+    watch.on("error", end).on("close", end);
+  });
 
 // ---- where its work is
 
 // The branch everyone's work ends up on, as this checkout last saw it. With no remote, the local one.
 async function mainOf(folder) {
   const remote = Boolean(await git(folder, "remote").catch(() => ""));
-  const head = remote && await git(folder, "symbolic-ref", "--short", "refs/remotes/origin/HEAD").catch(() => "");
+  const head = remote && (await git(folder, "symbolic-ref", "--short", "refs/remotes/origin/HEAD").catch(() => ""));
   if (head) return { remote, main: head };
-  for (const name of remote ? ["origin/main", "origin/master"] : ["main", "master"]) if (await says(folder, "rev-parse", "--verify", "--quiet", name)) return { remote, main: name };
+  for (const name of remote ? ["origin/main", "origin/master"] : ["main", "master"])
+    if (await says(folder, "rev-parse", "--verify", "--quiet", name)) return { remote, main: name };
   return { remote, main: null };
 }
 
@@ -178,26 +319,45 @@ async function mainOf(folder) {
 // what the checkout did tells those from branches it only visited.
 async function leftBehind(folder, head, since) {
   const made = new Set();
-  for (const line of lines(await git(folder, "log", "-g", "-300", "--format=%H%x09%ct%x09%gs", "HEAD").catch(() => ""))) {
+  for (const line of lines(
+    await git(folder, "log", "-g", "-300", "--format=%H%x09%ct%x09%gs", "HEAD").catch(() => ""),
+  )) {
     const [sha, at, did] = line.split("\t");
-    if (Number(at) * 1000 >= since && /^(commit|cherry-pick|revert|am)\b|^(rebase|pull)\b.*\((pick|continue|reword|edit|squash|fixup)\)|Merge made by/.test(did)) made.add(sha);
+    if (
+      Number(at) * 1000 >= since &&
+      /^(commit|cherry-pick|revert|am)\b|^(rebase|pull)\b.*\((pick|continue|reword|edit|squash|fixup)\)|Merge made by/.test(
+        did,
+      )
+    )
+      made.add(sha);
   }
-  return lines(await git(folder, "for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads")).map((line) => [line.slice(0, 40), line.slice(41)]).filter(([sha]) => sha !== head && made.has(sha));
+  return lines(await git(folder, "for-each-ref", "--format=%(objectname) %(refname:short)", "refs/heads"))
+    .map((line) => [line.slice(0, 40), line.slice(41)])
+    .filter(([sha]) => sha !== head && made.has(sha));
 }
 
 // A squash merge leaves the branch's own commits off the main one, so only GitHub knows. Null when it can't say.
-const pullsOf = (folder, branch) => letFinish("gh", ["pr", "list", "--head", branch, "--state", "all", "--limit", "20", "--json", "number,state,headRefOid"], { cwd: folder }).then(JSON.parse).catch(() => null);
+const pullsOf = (folder, branch) =>
+  letFinish(
+    "gh",
+    ["pr", "list", "--head", branch, "--state", "all", "--limit", "20", "--json", "number,state,headRefOid"],
+    { cwd: folder },
+  )
+    .then(JSON.parse)
+    .catch(() => null);
 
 // { why, note } for one end of a branch.
 async function wentWhere(folder, sha, branch, { remote, main }, pulls) {
-  if (main && await says(folder, "merge-base", "--is-ancestor", sha, main)) return { why: null, note: `On ${main.replace(/^origin\//, "")}` };
+  if (main && (await says(folder, "merge-base", "--is-ancestor", sha, main)))
+    return { why: null, note: `On ${main.replace(/^origin\//, "")}` };
   if (!remote) return { why: main ? "unmerged" : "unsure" };
-  const unpushed = await git(folder, "rev-list", "--count", sha, "--not", "--remotes") !== "0";
+  const unpushed = (await git(folder, "rev-list", "--count", sha, "--not", "--remotes")) !== "0";
   const found = branch ? await pulls(folder, branch) : null;
   const open = found?.find((pr) => pr.state === "OPEN");
   if (open) return { why: "open", note: `#${open.number}` };
   for (const pr of found?.filter((one) => one.state === "MERGED") ?? []) {
-    if (pr.headRefOid === sha || await says(folder, "merge-base", "--is-ancestor", sha, pr.headRefOid)) return { why: null, note: `#${pr.number} merged` };
+    if (pr.headRefOid === sha || (await says(folder, "merge-base", "--is-ancestor", sha, pr.headRefOid)))
+      return { why: null, note: `#${pr.number} merged` };
   }
   const into = unpushed && joinedInto(folder, sha, branch);
   if (into) return branch && !found ? { why: "unsure" } : { why: null, note: `In ${into}` }; // GitHub couldn't say whether a pull request is open.
@@ -206,12 +366,15 @@ async function wentWhere(folder, sha, branch, { remote, main }, pulls) {
 
 export async function workIn(folder, since = 0, pulls = pullsOf) {
   if (!isFolder(folder)) return { why: "gone" };
-  if (!await says(folder, "rev-parse", "--show-toplevel")) return { why: "nogit" };
+  if (!(await says(folder, "rev-parse", "--show-toplevel"))) return { why: "nogit" };
   const head = await git(folder, "rev-parse", "--verify", "HEAD").catch(() => null);
   if (!head) return { why: "unsure" };
-  const loose = lines(await git(folder, "status", "--porcelain")).filter((line) => !/^\?\? (.*\/)?\.DS_Store$/.test(line));
+  const loose = lines(await git(folder, "status", "--porcelain")).filter(
+    (line) => !/^\?\? (.*\/)?\.DS_Store$/.test(line),
+  );
   if (loose.length) return { why: "edits" };
-  const at = await mainOf(folder), branch = await git(folder, "branch", "--show-current");
+  const at = await mainOf(folder),
+    branch = await git(folder, "branch", "--show-current");
   const here = await wentWhere(folder, head, branch, at, pulls);
   if (here.why) return here;
   for (const [sha, name] of await leftBehind(folder, head, since)) {
@@ -223,9 +386,25 @@ export async function workIn(folder, since = 0, pulls = pullsOf) {
 
 // The checkouts a session worked in, its own first, as { top, linked }: linked for a worktree, like one it made for itself.
 export async function placesOf(transcript, own) {
-  const seen = new Set([own, ...transcript.map((line) => /"cwd":("(?:[^"\\]|\\.)*")/.exec(line)?.[1]).filter(Boolean).map((text) => JSON.parse(text))]), found = new Map();
+  const seen = new Set([
+      own,
+      ...transcript
+        .map((line) => /"cwd":("(?:[^"\\]|\\.)*")/.exec(line)?.[1])
+        .filter(Boolean)
+        .map((text) => JSON.parse(text)),
+    ]),
+    found = new Map();
   for (const folder of [...seen].filter(isFolder)) {
-    const [top, dir, common] = await git(folder, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-dir", "--git-common-dir").then(lines).catch(() => []);
+    const [top, dir, common] = await git(
+      folder,
+      "rev-parse",
+      "--path-format=absolute",
+      "--show-toplevel",
+      "--git-dir",
+      "--git-common-dir",
+    )
+      .then(lines)
+      .catch(() => []);
     if (top) found.set(top, { top, linked: dir !== common });
   }
   return [...found.values()];
@@ -237,7 +416,8 @@ export const goesToo = ({ top, linked }) => linked && /[\\/]\.claude[\\/]worktre
 
 // HQ's own look for that. Its bash comes from Git, since a bare `bash` on Windows can be WSL's.
 const HQ = () => `${home()}/.claude/skills/hq`;
-const script = (name, args, env) => io.run("git", ["-c", "alias.tc-run=!bash", "tc-run", `${HQ()}/${name}`, ...args], { env, timeout: 30_000 });
+const script = (name, args, env) =>
+  io.run("git", ["-c", "alias.tc-run=!bash", "tc-run", `${HQ()}/${name}`, ...args], { env, timeout: 30_000 });
 // The list of processes takes a second to make, so the sessions share one.
 async function processTable() {
   const file = join(tmpdir(), `tc-finish-${process.pid}.table`);
@@ -250,34 +430,69 @@ async function processTable() {
 // Whether HQ is done with one it started: it has read its close, which it then moves to closes/seen, has no newer one, and
 // isn't leaving it open for a reason of its own, which it writes in `kept`. One whose HQ is gone but left a close is HQ's too.
 function hqHolds(k, above) {
-  const state = `${home()}/.local/state/hq`, name = k.name || k.labels?.["tc.agent"] || "", plain = /^[\w-]+$/.test(name);
-  const has = (folder) => { try { return plain && statSync(`${state}/${folder}/${name}.md`).mtimeMs >= k.created_ms; } catch { return false; } };
-  const kept = () => { try { return lines(readFileSync(`${state}/kept`, "utf8")).some((line) => line.split("\t")[0] === k.address); } catch { return false; } };
-  const unread = has("closes"), read = has("closes/seen");
+  const state = `${home()}/.local/state/hq`,
+    name = k.name || k.labels?.["tc.agent"] || "",
+    plain = /^[\w-]+$/.test(name);
+  const has = (folder) => {
+    try {
+      return plain && statSync(`${state}/${folder}/${name}.md`).mtimeMs >= k.created_ms;
+    } catch {
+      return false;
+    }
+  };
+  const kept = () => {
+    try {
+      return lines(readFileSync(`${state}/kept`, "utf8")).some((line) => line.split("\t")[0] === k.address);
+    } catch {
+      return false;
+    }
+  };
+  const unread = has("closes"),
+    read = has("closes/seen");
   return above?.labels?.["tc.agent"] === "hq" || unread || read ? unread || !read || kept() : false;
 }
-const planAsks = (path) => { try { return /^Verdict: needs you/im.test(readFileSync(path.replace(/^~/, home()), "utf8").slice(0, 2000)); } catch { return false; } };
+const planAsks = (path) => {
+  try {
+    return /^Verdict: needs you/im.test(readFileSync(path.replace(/^~/, home()), "utf8").slice(0, 2000));
+  } catch {
+    return false;
+  }
+};
 const transcriptOf = (id) => {
   const projects = `${home()}/.claude/projects`;
-  for (const folder of readdirSync(projects)) { const file = `${projects}/${folder}/${id}.jsonl`; try { statSync(file); return file; } catch {} }
+  for (const folder of readdirSync(projects)) {
+    const file = `${projects}/${folder}/${id}.jsonl`;
+    try {
+      statSync(file);
+      return file;
+    } catch {}
+  }
   return null;
 };
 const get = async (address) => JSON.parse(await io.run("hc", ["get", address, "--json"]));
-const resting = (k, turn) => k.state === "live" && k.turn === turn && ["idle", "done"].includes(k.status?.state) && !Object.values(k.records ?? {}).some((record) => record?.state === "working");
+const resting = (k, turn) =>
+  k.state === "live" &&
+  k.turn === turn &&
+  ["idle", "done"].includes(k.status?.state) &&
+  !Object.values(k.records ?? {}).some((record) => record?.state === "working");
 
 export async function judge({ address, turn }, all, table) {
   const k = await get(address);
   if (k.state !== "live" || k.turn !== turn || !["idle", "done"].includes(k.status?.state)) return { why: "working" };
   if (!resting(k, turn)) return { why: "running" };
   if (k.status.app !== "claude-code") return { why: "other" };
-  if (k.labels?.["tc.agent"] === "hq" || hqHolds(k, k.parent ? await get(k.parent).catch(() => null) : null)) return { why: "hq" };
+  if (k.labels?.["tc.agent"] === "hq" || hqHolds(k, k.parent ? await get(k.parent).catch(() => null) : null))
+    return { why: "hq" };
   if (all.some((one) => one.parent === address && (one.state ?? "live") === "live")) return { why: "running" };
 
   // Claude Code writes down which session each of its processes runs, and whether it's at rest.
-  const pid = k.foreground?.pid, session = JSON.parse(readFileSync(`${home()}/.claude/sessions/${pid}.json`, "utf8"));
+  const pid = k.foreground?.pid,
+    session = JSON.parse(readFileSync(`${home()}/.claude/sessions/${pid}.json`, "utf8"));
   if (session.status === "shell") return { why: "running" };
   if (session.status !== "idle") return { why: "working" };
-  const file = transcriptOf(session.sessionId), transcript = file ? tailOf(file) : [], last = lastTurn(transcript);
+  const file = transcriptOf(session.sessionId),
+    transcript = file ? tailOf(file) : [],
+    last = lastTurn(transcript);
   if (last.fresh) return { why: "fresh" };
   if (last.cut) return { why: "cut" };
   if (asks(last.said) || (k.labels?.["tc.plan"] && planAsks(k.labels["tc.plan"]))) return { why: "asks" };
@@ -288,7 +503,8 @@ export async function judge({ address, turn }, all, table) {
 
   const work = await workIn(session.cwd, k.created_ms);
   if (work.why) return work;
-  const places = await placesOf(transcript, session.cwd), [own] = places;
+  const places = await placesOf(transcript, session.cwd),
+    [own] = places;
   if (places.some(goesToo)) return { why: "itsown" };
   // A main checkout is shared, so what's loose in one it only visited could be anyone's.
   for (const { top } of places.filter((place) => place !== own && place.linked)) {
@@ -296,14 +512,26 @@ export async function judge({ address, turn }, all, table) {
     if (there.why) return there;
   }
   for (const folder of new Set([session.cwd.replace(/\\/g, "/"), ...places.map(({ top }) => top)])) {
-    if ((await script("orphans.sh", ["--started", folder, String(pid), "0"], { ORPHANS_TABLE: await table(), ORPHANS_ANYWHERE: "1" })).trim()) return { why: "running" };
+    if (
+      (
+        await script("orphans.sh", ["--started", folder, String(pid), "0"], {
+          ORPHANS_TABLE: await table(),
+          ORPHANS_ANYWHERE: "1",
+        })
+      ).trim()
+    )
+      return { why: "running" };
   }
   return work;
 }
 
 // Whether you're looking at it: closing many takes a minute, in which you can open one that's still to go.
-const onScreen = async (address) => JSON.parse(await io.run("herdr-app", ["ls"], { env: { HERDR_APP_HOME: APP } })).spaces
-  .some((space) => space.active && space.tabs.some((tab) => tab.active && tab.terminals.some(({ terminal }) => terminal === address)));
+const onScreen = async (address) =>
+  JSON.parse(await io.run("herdr-app", ["ls"], { env: { HERDR_APP_HOME: APP } })).spaces.some(
+    (space) =>
+      space.active &&
+      space.tabs.some((tab) => tab.active && tab.terminals.some(({ terminal }) => terminal === address)),
+  );
 
 // Ends one session the way a person would, with /exit, so Claude Code also closes its page on claude.ai. The looks before
 // it take seconds, in which someone can type, pin it or give it a turn, so all that is read again right before, and the
@@ -317,9 +545,11 @@ export async function quit({ address, turn }) {
   await io.run("hc", ["keys", address, "/", "e", "x", "i", "t"]);
   let box = "";
   // It's drawn a moment after it's typed.
-  for (let i = 0; i < 6 && box !== "/exit" && "/exit".startsWith(box ?? ""); i++) box = typedIn(await io.paintOf(address));
+  for (let i = 0; i < 6 && box !== "/exit" && "/exit".startsWith(box ?? ""); i++)
+    box = typedIn(await io.paintOf(address));
   if (box !== "/exit") {
-    if (!box || box.endsWith("/exit") || "/exit".startsWith(box)) await io.run("hc", ["keys", address, ...Array(5).fill("backspace")]);
+    if (!box || box.endsWith("/exit") || "/exit".startsWith(box))
+      await io.run("hc", ["keys", address, ...Array(5).fill("backspace")]);
     return { why: box ? "typed" : "stuck" };
   }
   await io.run("hc", ["keys", address, "enter"]);
@@ -341,24 +571,36 @@ export async function quit({ address, turn }) {
 let table = null;
 const each = async (list, does) => {
   const waiting = [...list];
-  await Promise.all(Array.from({ length: AT_ONCE }, async () => { for (let one = waiting.shift(); one; one = waiting.shift()) await does(one); }));
+  await Promise.all(
+    Array.from({ length: AT_ONCE }, async () => {
+      for (let one = waiting.shift(); one; one = waiting.shift()) await does(one);
+    }),
+  );
 };
 
 async function main(what, sessions) {
-  const all = JSON.parse(await io.run("hc", ["ls", "--json"])).terminals, out = {};
+  const all = JSON.parse(await io.run("hc", ["ls", "--json"])).terminals,
+    out = {};
   try {
     await each(sessions, async (one) => {
       try {
         out[one.address] = await judge(one, all, () => (table ??= processTable()));
         if (what === "close" && !out[one.address].why) out[one.address] = await quit(one);
-      } catch (error) { out[one.address] = { why: "unsure", note: String(error.message).split("\n")[0] }; }
+      } catch (error) {
+        out[one.address] = { why: "unsure", note: String(error.message).split("\n")[0] };
+      }
     });
-  } finally { if (table) rmSync(await table.catch(() => ""), { force: true }); }
+  } finally {
+    if (table) rmSync(await table.catch(() => ""), { force: true });
+  }
   console.log(JSON.stringify(out));
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   // HQ's quit.sh hands over a picture it took itself, and gets the words, or a failure when no box is on it.
-  if (process.argv[2] === "typed") { const typed = typedIn(readFileSync(0, "utf8")); if (typed === null) process.exitCode = 1; else console.log(typed); }
-  else await main(process.argv[2], JSON.parse(process.argv[3]));
+  if (process.argv[2] === "typed") {
+    const typed = typedIn(readFileSync(0, "utf8"));
+    if (typed === null) process.exitCode = 1;
+    else console.log(typed);
+  } else await main(process.argv[2], JSON.parse(process.argv[3]));
 }

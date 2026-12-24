@@ -47,8 +47,14 @@ function prState(pr) {
 // wants changes has been asked to. A comment since doesn't take their review back, so only the ones that decide count.
 const DECIDES = new Set(["CHANGES_REQUESTED", "APPROVED", "DISMISSED"]);
 function askedAgain({ reviews = [], reviewRequests = [] }) {
-  const last = new Map(reviews.filter((one) => DECIDES.has(one.state)).sort((a, b) => Date.parse(a.submittedAt) - Date.parse(b.submittedAt)).map((one) => [one.author?.login, one.state]));
-  const want = [...last].filter(([, state]) => state === "CHANGES_REQUESTED").map(([login]) => login), asked = new Set(reviewRequests.map((one) => one.login));
+  const last = new Map(
+    reviews
+      .filter((one) => DECIDES.has(one.state))
+      .sort((a, b) => Date.parse(a.submittedAt) - Date.parse(b.submittedAt))
+      .map((one) => [one.author?.login, one.state]),
+  );
+  const want = [...last].filter(([, state]) => state === "CHANGES_REQUESTED").map(([login]) => login),
+    asked = new Set(reviewRequests.map((one) => one.login));
   return want.length > 0 && want.every((login) => login && asked.has(login));
 }
 
@@ -58,7 +64,9 @@ function askedAgain({ reviews = [], reviewRequests = [] }) {
 function ciMark(checks) {
   if (checks.length === 0) return null;
   if (checks.some((check) => FAILED_CHECKS.has(check.conclusion ?? check.state))) return "✗";
-  const running = checks.some((check) => (check.status ? check.status !== "COMPLETED" : PENDING_STATES.has(check.state)));
+  const running = checks.some((check) =>
+    check.status ? check.status !== "COMPLETED" : PENDING_STATES.has(check.state),
+  );
   const cancelled = checks.filter((check) => check.conclusion === "CANCELLED");
   return running ? "◌" : !cancelled.length ? "✓" : cancelled.every((check) => check.lost) ? "–" : "⊘";
 }
@@ -79,7 +87,11 @@ export function formatBadge(pr) {
 export function runsBadge(runs) {
   const checks = runs
     .filter((run) => !run.workflowName.startsWith("Dependabot"))
-    .map((run) => ({ ...run, status: run.status.toUpperCase(), conclusion: (run.conclusion ?? "").toUpperCase() || null }));
+    .map((run) => ({
+      ...run,
+      status: run.status.toUpperCase(),
+      conclusion: (run.conclusion ?? "").toUpperCase() || null,
+    }));
   const mark = ciMark(standingChecks(checks));
   return mark ? `CI ${mark}` : null;
 }
@@ -95,7 +107,21 @@ function defaultBranch(checkout) {
 // this for every folder. `branch` is null on a detached HEAD. Null for a folder outside git, or in a
 // repo with no commits yet.
 function placeAt(folder) {
-  const found = spawnSync("git", ["-C", folder, "rev-parse", "--path-format=absolute", "--show-toplevel", "--git-common-dir", "HEAD", "--symbolic-full-name", "HEAD"], { encoding: "utf8" });
+  const found = spawnSync(
+    "git",
+    [
+      "-C",
+      folder,
+      "rev-parse",
+      "--path-format=absolute",
+      "--show-toplevel",
+      "--git-common-dir",
+      "HEAD",
+      "--symbolic-full-name",
+      "HEAD",
+    ],
+    { encoding: "utf8" },
+  );
   if (found.status !== 0) return null;
   const [checkout, gitFolder, sha, ref] = found.stdout.trim().split(/\r?\n/);
   return { checkout, gitFolder, sha, branch: ref.startsWith("refs/heads/") ? ref.slice("refs/heads/".length) : null };
@@ -106,17 +132,24 @@ function placeAt(folder) {
 async function defaultBranchBadge(checkout, sha) {
   // 100 so Dependabot and scheduled runs on the same commit can't push the real
   // CI out of the list.
-  const found = await ask(["run", "list", "--commit", sha, "--limit", "100", "--json", "status,conclusion,workflowName,startedAt,url"], checkout);
+  const found = await ask(
+    ["run", "list", "--commit", sha, "--limit", "100", "--json", "status,conclusion,workflowName,startedAt,url"],
+    checkout,
+  );
   return runsBadge(await excused(checkout, JSON.parse(found)));
 }
 
 // Returns the badge text, or null for a detached HEAD or a branch with no pull request.
 async function prBadge({ checkout, branch, sha }) {
   if (!branch || !sha) return null; // A detached HEAD, or no commits yet.
-  if (branch === "main" || branch === "master" || branch === defaultBranch(checkout)) return defaultBranchBadge(checkout, sha);
+  if (branch === "main" || branch === "master" || branch === defaultBranch(checkout))
+    return defaultBranchBadge(checkout, sha);
   const fields = "number,state,isDraft,reviewDecision,reviews,reviewRequests,statusCheckRollup";
   // gh reads the repository from its working directory, so run it in the checkout.
-  const found = await ask(["pr", "list", "--head", branch, "--state", "all", "--limit", "1", "--json", fields], checkout);
+  const found = await ask(
+    ["pr", "list", "--head", branch, "--state", "all", "--limit", "1", "--json", fields],
+    checkout,
+  );
   const [pr] = await lostChecks(checkout, JSON.parse(found));
   return pr ? formatBadge(pr) : null;
 }
@@ -143,7 +176,9 @@ export function compact(count) {
 function linesIn(checkout, ...what) {
   let added = 0;
   let removed = 0;
-  for (const line of run("git", ["-C", checkout, "diff", "--numstat", ...what]).split("\n").filter(Boolean)) {
+  for (const line of run("git", ["-C", checkout, "diff", "--numstat", ...what])
+    .split("\n")
+    .filter(Boolean)) {
     // A binary file reports "-" for both counts, which Number turns into NaN.
     const [plus, minus] = line.split("\t").map(Number);
     added += plus || 0;
@@ -159,10 +194,14 @@ function diffCounts({ checkout, sha }) {
   // Called directly because run() trims, which would cut a leading space off the
   // first line. The larger buffer fits a folder not ignored yet, like a fresh
   // node_modules, whose file list passes the 1 MB default.
-  const status = spawnSync("git", ["-C", checkout, "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all"], {
-    encoding: "utf8",
-    maxBuffer: 64 * 1024 * 1024,
-  });
+  const status = spawnSync(
+    "git",
+    ["-C", checkout, "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all"],
+    {
+      encoding: "utf8",
+      maxBuffer: 64 * 1024 * 1024,
+    },
+  );
   if (status.status !== 0) {
     throw new Error(`git status failed: ${status.error?.message ?? status.stderr.trim()}`);
   }
@@ -179,7 +218,9 @@ function diffCounts({ checkout, sha }) {
     // Anything big, like a dump or a video, is left out rather than read whole
     // on every refresh.
     // One another program holds locked, like an open database on Windows, can't be read.
-    try { if (stat?.isFile() && stat.size <= MAX_UNTRACKED_BYTES) added += lineCount(readFileSync(path)); } catch {}
+    try {
+      if (stat?.isFile() && stat.size <= MAX_UNTRACKED_BYTES) added += lineCount(readFileSync(path));
+    } catch {}
   }
   return {
     added: added ? `+${compact(added)}` : null,
@@ -234,9 +275,16 @@ const lines = (text) => text.split("\n").filter(Boolean);
 // someone else's push.
 function madeHere(checkout) {
   const made = new Map();
-  for (const line of lines(run("git", ["-C", checkout, "log", "-g", `-${MADE_HERE}`, "--format=%H%x09%ct%x09%gs", "HEAD"]))) {
+  for (const line of lines(
+    run("git", ["-C", checkout, "log", "-g", `-${MADE_HERE}`, "--format=%H%x09%ct%x09%gs", "HEAD"]),
+  )) {
     const [sha, at, did] = line.split("\t");
-    if (/^(commit|cherry-pick|revert|am)\b|^(rebase|pull)\b.*\((pick|continue|reword|edit|squash|fixup)\)|Merge made by/.test(did)) made.set(sha, Number(at));
+    if (
+      /^(commit|cherry-pick|revert|am)\b|^(rebase|pull)\b.*\((pick|continue|reword|edit|squash|fixup)\)|Merge made by/.test(
+        did,
+      )
+    )
+      made.set(sha, Number(at));
   }
   return [...made];
 }
@@ -249,8 +297,15 @@ function madeHere(checkout) {
 function toPush(checkout, branch, hasRemote) {
   const none = { ahead: 0, sending: null };
   if (!hasRemote) return none;
-  const found = lines(run("git", ["-C", checkout, "rev-list", "--boundary", "HEAD", "--not", "--remotes"])), starts = found.filter((sha) => sha.startsWith("-")), ahead = found.length - starts.length;
-  if (!ahead || (branch && run("git", ["-C", checkout, "for-each-ref", "--format=%(upstream:track)", `refs/heads/${branch}`]) === "[gone]")) return none;
+  const found = lines(run("git", ["-C", checkout, "rev-list", "--boundary", "HEAD", "--not", "--remotes"])),
+    starts = found.filter((sha) => sha.startsWith("-")),
+    ahead = found.length - starts.length;
+  if (
+    !ahead ||
+    (branch &&
+      run("git", ["-C", checkout, "for-each-ref", "--format=%(upstream:track)", `refs/heads/${branch}`]) === "[gone]")
+  )
+    return none;
   return { ahead, sending: starts.length === 1 ? linesIn(checkout, starts[0].slice(1), "HEAD") : null };
 }
 
@@ -263,7 +318,16 @@ function repoOf(checkout, gitFolder) {
 
 // "github.com/owner/name" for any way of writing a repo's address. Only one with a scheme can
 // have a port: in git@host:1234/app, 1234 is the owner.
-const placeOf = (url) => (/^\w+:\/\//.test(url) ? url.replace(/^\w+:\/\//, "").replace(/^[^@/]+@/, "").replace(/^([^/:]+):\d+\//, "$1/") : url.replace(/^[^@/]+@/, "").replace(/^([^/:]{2,}):/, "$1/")).replace(/(?:\.git)?\/?$/, "").toLowerCase();
+const placeOf = (url) =>
+  (/^\w+:\/\//.test(url)
+    ? url
+        .replace(/^\w+:\/\//, "")
+        .replace(/^[^@/]+@/, "")
+        .replace(/^([^/:]+):\d+\//, "$1/")
+    : url.replace(/^[^@/]+@/, "").replace(/^([^/:]{2,}):/, "$1/")
+  )
+    .replace(/(?:\.git)?\/?$/, "")
+    .toLowerCase();
 
 // The repo a push's runs are in.
 const runsIn = (push) => placeOf(push.url.replace(/\/actions\/runs\/.*/, ""));
@@ -276,35 +340,77 @@ export function folderState(folder, repos = new Map()) {
   const at = placeAt(folder);
   if (!at) return null;
   const { checkout, gitFolder, branch, sha } = at;
-  if (!repos.has(gitFolder)) repos.set(gitFolder, { repo: repoOf(checkout, gitFolder), hasRemote: run("git", ["-C", checkout, "remote"]) !== "" });
+  if (!repos.has(gitFolder))
+    repos.set(gitFolder, {
+      repo: repoOf(checkout, gitFolder),
+      hasRemote: run("git", ["-C", checkout, "remote"]) !== "",
+    });
   const { repo, hasRemote } = repos.get(gitFolder);
-  const { ahead, sending } = toPush(checkout, branch, hasRemote), joined = ahead ? joinedInto(checkout, sha, branch) : null;
+  const { ahead, sending } = toPush(checkout, branch, hasRemote),
+    joined = ahead ? joinedInto(checkout, sha, branch) : null;
   const made = madeHere(checkout);
   // `newest` is the last of them, which `made` loses when no run is known for it.
-  return { checkout, main: gitFolder.replace(/[\\/]\.git$/, ""), repo, branch, ...diffCounts(at), ahead, sending, joined, made, newest: made[0]?.[0] ?? null };
+  return {
+    checkout,
+    main: gitFolder.replace(/[\\/]\.git$/, ""),
+    repo,
+    branch,
+    ...diffCounts(at),
+    ahead,
+    sending,
+    joined,
+    made,
+    newest: made[0]?.[0] ?? null,
+  };
 }
 
 // A network that drops packets can hold a call for minutes, and the line counts wait with it, as do
 // the spaces waiting their turn for a badge. So past ten seconds this answers without it.
-const ask = (args, cwd) => letFinish("gh", args, { cwd }).then((said) => said.trim(), (error) => { throw new Error(`gh ${args.slice(0, 2).join(" ")} failed: ${error.message}`); });
+const ask = (args, cwd) =>
+  letFinish("gh", args, { cwd }).then(
+    (said) => said.trim(),
+    (error) => {
+      throw new Error(`gh ${args.slice(0, 2).join(" ")} failed: ${error.message}`);
+    },
+  );
 
 // gh keeps the name it signed in with, so this rarely asks GitHub; a token in the environment
 // has none kept.
 async function me(checkout) {
   const url = spawnSync("git", ["-C", checkout, "remote", "get-url", "origin"], { encoding: "utf8" }).stdout ?? "";
   const server = /^(?:\w+:\/\/)?(?:[^@/]+@)?([^:/\s]+)/.exec(url)?.[1] ?? "github.com";
-  return (await ask(["config", "get", "user", "-h", server], checkout).catch(() => "")) || ask(["api", "user", "-q", ".login"], checkout);
+  return (
+    (await ask(["config", "get", "user", "-h", server], checkout).catch(() => "")) ||
+    ask(["api", "user", "-q", ".login"], checkout)
+  );
 }
 
 // A run for a pull request isn't a push's. The last scheduled one, like a nightly run, counts against the push it tested, and only when it
 // failed and the same workflow hasn't passed on a push since.
 async function pushes(checkout) {
-  const fields = "headSha,headBranch,status,conclusion,displayTitle,createdAt,updatedAt,url,workflowName", who = await me(checkout);
-  const list = async (event, limit) => JSON.parse(await ask(["run", "list", "--user", who, "--event", event, "--limit", String(limit), "--json", fields], checkout));
-  const [runs, nights] = await Promise.all([list("push", RUNS), list("schedule", 1).catch(() => [])]), titled = (night) => runs.find((one) => one.headSha === night.headSha)?.displayTitle ?? night.displayTitle;
-  const since = (night) => runs.some((one) => one.workflowName === night.workflowName && one.headBranch === night.headBranch && one.conclusion === "success" && one.createdAt > night.createdAt);
-  const failed = nights.filter((one) => one.conclusion === "failure" && !since(one)).map((one) => ({ ...one, displayTitle: titled(one), nightly: true }));
-  return stillThere(checkout, pushesFrom((await excused(checkout, [...runs, ...failed])).filter((one) => !(one.nightly && one.lost))));
+  const fields = "headSha,headBranch,status,conclusion,displayTitle,createdAt,updatedAt,url,workflowName",
+    who = await me(checkout);
+  const list = async (event, limit) =>
+    JSON.parse(
+      await ask(["run", "list", "--user", who, "--event", event, "--limit", String(limit), "--json", fields], checkout),
+    );
+  const [runs, nights] = await Promise.all([list("push", RUNS), list("schedule", 1).catch(() => [])]),
+    titled = (night) => runs.find((one) => one.headSha === night.headSha)?.displayTitle ?? night.displayTitle;
+  const since = (night) =>
+    runs.some(
+      (one) =>
+        one.workflowName === night.workflowName &&
+        one.headBranch === night.headBranch &&
+        one.conclusion === "success" &&
+        one.createdAt > night.createdAt,
+    );
+  const failed = nights
+    .filter((one) => one.conclusion === "failure" && !since(one))
+    .map((one) => ({ ...one, displayTitle: titled(one), nightly: true }));
+  return stillThere(
+    checkout,
+    pushesFrom((await excused(checkout, [...runs, ...failed])).filter((one) => !(one.nightly && one.lost))),
+  );
 }
 
 // GitHub calls a run failed when it found no machine for one of its jobs, though nothing in it
@@ -319,40 +425,99 @@ const JOBS = 20;
 async function excused(checkout, runs) {
   const failed = runs.filter((one) => one.conclusion === "failure" || one.conclusion === "cancelled");
   if (!failed.length) return runs;
-  const bad = "conclusions: [ACTION_REQUIRED, CANCELLED, FAILURE, STALE, STARTUP_FAILURE, TIMED_OUT]", jobsOf = `checkRuns(first: ${JOBS}, filterBy: {${bad}}) { totalCount nodes { name conclusion steps(first: 1) { totalCount } } }`;
+  const bad = "conclusions: [ACTION_REQUIRED, CANCELLED, FAILURE, STALE, STARTUP_FAILURE, TIMED_OUT]",
+    jobsOf = `checkRuns(first: ${JOBS}, filterBy: {${bad}}) { totalCount nodes { name conclusion steps(first: 1) { totalCount } } }`;
   const query = `query(${failed.map((_, i) => `$u${i}: URI!`)}) { ${failed.map((_, i) => `r${i}: resource(url: $u${i}) { ... on WorkflowRun { checkSuite { conclusion ${jobsOf} } } }`).join(" ")} }`;
-  const answer = await ask(["api", "graphql", "--hostname", placeOf(failed[0].url).split("/")[0], "-f", `query=${query}`, ...failed.flatMap((one, i) => ["-f", `u${i}=${one.url}`])], checkout).then(JSON.parse).catch(() => null);
-  const known = new Map(failed.map((one, i) => {
-    const suite = answer?.data?.[`r${i}`]?.checkSuite, { totalCount, nodes: jobs = [] } = suite?.checkRuns ?? {}, off = (suite?.conclusion ?? one.conclusion).toLowerCase() === "cancelled", unmet = (job) => job.steps.totalCount === 0;
-    const lost = totalCount === jobs.length && jobs.some(unmet) && jobs.every((job) => job.conclusion === "CANCELLED" && (unmet(job) || off));
-    return [one, { ...one, where: systemsOf(jobs.filter((job) => (lost ? unmet(job) : job.conclusion !== "CANCELLED"))), ...(lost && { conclusion: "cancelled", lost }) }];
-  }));
+  const answer = await ask(
+    [
+      "api",
+      "graphql",
+      "--hostname",
+      placeOf(failed[0].url).split("/")[0],
+      "-f",
+      `query=${query}`,
+      ...failed.flatMap((one, i) => ["-f", `u${i}=${one.url}`]),
+    ],
+    checkout,
+  )
+    .then(JSON.parse)
+    .catch(() => null);
+  const known = new Map(
+    failed.map((one, i) => {
+      const suite = answer?.data?.[`r${i}`]?.checkSuite,
+        { totalCount, nodes: jobs = [] } = suite?.checkRuns ?? {},
+        off = (suite?.conclusion ?? one.conclusion).toLowerCase() === "cancelled",
+        unmet = (job) => job.steps.totalCount === 0;
+      const lost =
+        totalCount === jobs.length &&
+        jobs.some(unmet) &&
+        jobs.every((job) => job.conclusion === "CANCELLED" && (unmet(job) || off));
+      return [
+        one,
+        {
+          ...one,
+          where: systemsOf(jobs.filter((job) => (lost ? unmet(job) : job.conclusion !== "CANCELLED"))),
+          ...(lost && { conclusion: "cancelled", lost }),
+        },
+      ];
+    }),
+  );
   return runs.map((one) => known.get(one) ?? one);
 }
 
 // Pull requests with each check GitHub had no machine for marked `lost`, by the run it's in. Asked only for one whose checks were
 // cancelled and nothing worse, since a failed one says more.
 async function lostChecks(checkout, prs) {
-  const runOf = (check) => /^https?:.*\/actions\/runs\/\d+/.exec(check.detailsUrl ?? "")?.[0], cancelled = (check) => check.conclusion === "CANCELLED" && runOf(check);
-  const urls = new Set(prs.filter((pr) => pr.state === "OPEN").map((pr) => standingChecks(pr.statusCheckRollup ?? [])).filter((checks) => ciMark(checks) === "⊘").flatMap((checks) => checks.filter(cancelled).map(runOf)));
+  const runOf = (check) => /^https?:.*\/actions\/runs\/\d+/.exec(check.detailsUrl ?? "")?.[0],
+    cancelled = (check) => check.conclusion === "CANCELLED" && runOf(check);
+  const urls = new Set(
+    prs
+      .filter((pr) => pr.state === "OPEN")
+      .map((pr) => standingChecks(pr.statusCheckRollup ?? []))
+      .filter((checks) => ciMark(checks) === "⊘")
+      .flatMap((checks) => checks.filter(cancelled).map(runOf)),
+  );
   if (!urls.size) return prs;
-  const lost = new Set((await excused(checkout, [...urls].map((url) => ({ url, conclusion: "failure" })))).filter((one) => one.lost).map((one) => one.url));
-  return prs.map((pr) => ({ ...pr, statusCheckRollup: pr.statusCheckRollup?.map((check) => (cancelled(check) && lost.has(runOf(check)) ? { ...check, lost: true } : check)) }));
+  const lost = new Set(
+    (
+      await excused(
+        checkout,
+        [...urls].map((url) => ({ url, conclusion: "failure" })),
+      )
+    )
+      .filter((one) => one.lost)
+      .map((one) => one.url),
+  );
+  return prs.map((pr) => ({
+    ...pr,
+    statusCheckRollup: pr.statusCheckRollup?.map((check) =>
+      cancelled(check) && lost.has(runOf(check)) ? { ...check, lost: true } : check,
+    ),
+  }));
 }
 
 // The systems some jobs ran on, by what their names say, like "test (macos-latest)".
-const SYSTEMS = [["Mac", /\bmac(os)?\b/i], ["Windows", /windows/i], ["Linux", /ubuntu|linux/i]];
-const systemsOf = (jobs) => SYSTEMS.filter(([, named]) => jobs.some((job) => named.test(job.name ?? ""))).map(([system]) => system);
+const SYSTEMS = [
+  ["Mac", /\bmac(os)?\b/i],
+  ["Windows", /windows/i],
+  ["Linux", /ubuntu|linux/i],
+];
+const systemsOf = (jobs) =>
+  SYSTEMS.filter(([, named]) => jobs.some((job) => named.test(job.name ?? ""))).map(([system]) => system);
 
 // Without the failed pushes of branches since deleted, like one merged anyway: no later push there
 // can pass. A tag's push has the tag's name as its branch. Asked only when there is one, and with
 // no answer they stay.
 async function stillThere(checkout, all) {
-  const bad = (push) => ["failed", "stopped", "unrun"].includes(push.state), refs = (push) => [`refs/heads/${push.branch}`, `refs/tags/${push.branch}`], asked = all.filter(bad);
+  const bad = (push) => ["failed", "stopped", "unrun"].includes(push.state),
+    refs = (push) => [`refs/heads/${push.branch}`, `refs/tags/${push.branch}`],
+    asked = all.filter(bad);
   // In a fork's checkout GitHub can answer for the repo it was forked from, so the runs' own repo is the one to ask.
   const remote = asked.length && remoteAt(checkout, asked[0].from);
   if (!remote) return all;
-  const found = await letFinish("git", ["-C", checkout, "ls-remote", remote, ...new Set(asked.flatMap(refs))], { env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" } }).catch(() => null);
+  const found = await letFinish("git", ["-C", checkout, "ls-remote", remote, ...new Set(asked.flatMap(refs))], {
+    env: { ...process.env, GIT_TERMINAL_PROMPT: "0", GCM_INTERACTIVE: "never" },
+  }).catch(() => null);
   if (found === null) return all;
   const there = new Set(lines(found).map((line) => line.split("\t")[1].trim()));
   return all.filter((push) => !bad(push) || refs(push).some((ref) => there.has(ref)));
@@ -361,7 +526,12 @@ async function stillThere(checkout, all) {
 // The remote for a repo, or the only one there is, since an SSH alias hides the server's name.
 function remoteAt(checkout, place) {
   // One that is only a setting, like a fetch rule in the global config, has no address: git fails, or gives its name back.
-  const remotes = lines(run("git", ["-C", checkout, "remote"])).map((name) => [name, spawnSync("git", ["-C", checkout, "remote", "get-url", name], { encoding: "utf8" }).stdout?.trim()]).filter(([name, url]) => url && url !== name);
+  const remotes = lines(run("git", ["-C", checkout, "remote"]))
+    .map((name) => [
+      name,
+      spawnSync("git", ["-C", checkout, "remote", "get-url", name], { encoding: "utf8" }).stdout?.trim(),
+    ])
+    .filter(([name, url]) => url && url !== name);
   return (remotes.find(([, url]) => placeOf(url) === place) ?? (remotes.length === 1 ? remotes[0] : [null]))[0];
 }
 
@@ -378,73 +548,171 @@ export function pushesFrom(runs) {
     const key = `${one.headBranch} ${one.headSha}`;
     found.set(key, [...(found.get(key) ?? []), one]);
   }
-  return [...found.values()].map((all) => {
-    const checks = all.map((one) => ({ ...one, status: one.status.toUpperCase(), conclusion: (one.conclusion ?? "").toUpperCase() || null }));
-    const state = checksState(checks), stopped = checks.find((check) => check.conclusion === "CANCELLED" && !check.lost), lost = checks.find((check) => check.lost);
-    // The run to open is the one that says why.
-    const shown = { failed: checks.find((check) => FAILED_CHECKS.has(check.conclusion)), running: checks.find((check) => check.status !== "COMPLETED"), stopped, unrun: lost }[state] ?? checks[0];
-    return { sha: shown.headSha, from: runsIn(shown), branch: shown.headBranch, title: shown.displayTitle, state, ...(shown.where?.length && { where: shown.where }), ...(checks.some((check) => check.nightly && check.conclusion === "FAILURE") && { nightly: true }), url: shown.url, pushed: Math.min(...all.map((one) => Date.parse(one.createdAt))), at: Math.max(...all.map((one) => Date.parse(one.updatedAt))) };
-  }).sort((a, b) => b.pushed - a.pushed);
+  return [...found.values()]
+    .map((all) => {
+      const checks = all.map((one) => ({
+        ...one,
+        status: one.status.toUpperCase(),
+        conclusion: (one.conclusion ?? "").toUpperCase() || null,
+      }));
+      const state = checksState(checks),
+        stopped = checks.find((check) => check.conclusion === "CANCELLED" && !check.lost),
+        lost = checks.find((check) => check.lost);
+      // The run to open is the one that says why.
+      const shown =
+        {
+          failed: checks.find((check) => FAILED_CHECKS.has(check.conclusion)),
+          running: checks.find((check) => check.status !== "COMPLETED"),
+          stopped,
+          unrun: lost,
+        }[state] ?? checks[0];
+      return {
+        sha: shown.headSha,
+        from: runsIn(shown),
+        branch: shown.headBranch,
+        title: shown.displayTitle,
+        state,
+        ...(shown.where?.length && { where: shown.where }),
+        ...(checks.some((check) => check.nightly && check.conclusion === "FAILURE") && { nightly: true }),
+        url: shown.url,
+        pushed: Math.min(...all.map((one) => Date.parse(one.createdAt))),
+        at: Math.max(...all.map((one) => Date.parse(one.updatedAt))),
+      };
+    })
+    .sort((a, b) => b.pushed - a.pushed);
 }
 
 async function openPrs(checkout) {
-  const fields = "number,title,state,isDraft,reviewDecision,reviews,reviewRequests,statusCheckRollup,headRefName,url,updatedAt";
-  const found = await lostChecks(checkout, JSON.parse(await ask(["pr", "list", "--author", "@me", "--state", "open", "--limit", String(PRS), "--json", fields], checkout)));
+  const fields =
+    "number,title,state,isDraft,reviewDecision,reviews,reviewRequests,statusCheckRollup,headRefName,url,updatedAt";
+  const found = await lostChecks(
+    checkout,
+    JSON.parse(
+      await ask(
+        ["pr", "list", "--author", "@me", "--state", "open", "--limit", String(PRS), "--json", fields],
+        checkout,
+      ),
+    ),
+  );
   return found.map((pr) => {
-    const checks = standingChecks(pr.statusCheckRollup ?? []), ci = checksState(checks), where = systemsOf(checks.filter((check) => (ci === "unrun" ? check.lost : FAILED_CHECKS.has(check.conclusion ?? check.state))));
-    return { number: pr.number, title: pr.title, branch: pr.headRefName, review: prState(pr), ci, ...(where.length && { where }), url: pr.url, at: Date.parse(pr.updatedAt) };
+    const checks = standingChecks(pr.statusCheckRollup ?? []),
+      ci = checksState(checks),
+      where = systemsOf(
+        checks.filter((check) => (ci === "unrun" ? check.lost : FAILED_CHECKS.has(check.conclusion ?? check.state))),
+      );
+    return {
+      number: pr.number,
+      title: pr.title,
+      branch: pr.headRefName,
+      review: prState(pr),
+      ci,
+      ...(where.length && { where }),
+      url: pr.url,
+      at: Date.parse(pr.updatedAt),
+    };
   });
 }
 
 // The ones that went in, for the activity log. The newest by number, so one opened long before
 // thirty others and merged today is missed. A description can be pages, so only what the log shows of it goes on.
 async function mergedPrs(checkout) {
-  const found = JSON.parse(await ask(["pr", "list", "--author", "@me", "--state", "merged", "--limit", String(PRS), "--json", "title,body,headRefName,mergedAt,url"], checkout));
-  return found.map((pr) => ({ title: pr.title, about: summaryIn(pr.body), branch: pr.headRefName, url: pr.url, at: Date.parse(pr.mergedAt) }));
+  const found = JSON.parse(
+    await ask(
+      [
+        "pr",
+        "list",
+        "--author",
+        "@me",
+        "--state",
+        "merged",
+        "--limit",
+        String(PRS),
+        "--json",
+        "title,body,headRefName,mergedAt,url",
+      ],
+      checkout,
+    ),
+  );
+  return found.map((pr) => ({
+    title: pr.title,
+    about: summaryIn(pr.body),
+    branch: pr.headRefName,
+    url: pr.url,
+    at: Date.parse(pr.mergedAt),
+  }));
 }
 
 // GitHub lists every run of a check on the commit, so one cancelled for a newer run of itself is
 // still there beside it, and doesn't count. A failed one does: the newer check of its name can be
 // the same workflow run for another event, which GitHub's answer doesn't tell apart.
 export function standingChecks(checks) {
-  const key = (check) => `${check.workflowName ?? ""}|${check.name ?? check.context}`, began = (check) => Date.parse(check.startedAt ?? "") || 0;
-  return checks.filter((check) => check.conclusion !== "CANCELLED" || !checks.some((other) => other !== check && other.conclusion !== "CANCELLED" && key(other) === key(check) && began(other) >= began(check)));
+  const key = (check) => `${check.workflowName ?? ""}|${check.name ?? check.context}`,
+    began = (check) => Date.parse(check.startedAt ?? "") || 0;
+  return checks.filter(
+    (check) =>
+      check.conclusion !== "CANCELLED" ||
+      !checks.some(
+        (other) =>
+          other !== check &&
+          other.conclusion !== "CANCELLED" &&
+          key(other) === key(check) &&
+          began(other) >= began(check),
+      ),
+  );
 }
 
 // A repo GitHub can't be asked about, like one kept elsewhere or while offline, has its reason
 // in `error`, so the caller keeps what it knew.
 async function printPipeline(folders) {
   process.env.GIT_OPTIONAL_LOCKS = "0";
-  const out = { folders: {}, repos: {} }, byCheckout = new Map(), known = new Map();
+  const out = { folders: {}, repos: {} },
+    byCheckout = new Map(),
+    known = new Map();
   for (const folder of folders) {
-    try { out.folders[folder] = folderState(folder, known); } catch (error) { out.folders[folder] = { error: error.message }; }
+    try {
+      out.folders[folder] = folderState(folder, known);
+    } catch (error) {
+      out.folders[folder] = { error: error.message };
+    }
     const at = out.folders[folder];
     if (at?.repo) byCheckout.set(at.repo, at.checkout);
   }
-  await Promise.all([...byCheckout].map(async ([repo, checkout]) => {
-    if (!run("git", ["-C", checkout, "remote"])) { out.repos[repo] = { pushes: [], prs: [], merged: [] }; return; }
-    try {
-      const [listed, prs, merged] = await Promise.all([pushes(checkout), openPrs(checkout), mergedPrs(checkout)]);
-      // In a fork's checkout GitHub can list the pushes of the repo it was forked from. With that one asked about
-      // too, they are its own.
-      const asked = new Set([...byCheckout.keys()].map(ownerAndName));
-      const pushed = listed.filter((push) => { const from = ownerAndName(push.from); return from === ownerAndName(repo) || !asked.has(from); });
-      // A push that passed on the main branch is live; on any other it still has to get there.
-      const main = new Set(["main", "master", defaultBranch(checkout)]);
-      out.repos[repo] = { pushes: pushed.map((push) => ({ ...push, main: main.has(push.branch) })), prs, merged };
-      // Only the pushed ones matter, and the sidebar goes through the list on every draw.
-      const sent = new Set(pushed.map((push) => push.sha));
-      for (const at of Object.values(out.folders)) if (at?.repo === repo) at.made = at.made.filter(([sha]) => sent.has(sha));
-    } catch (error) { out.repos[repo] = { error: error.message }; }
-  }));
+  await Promise.all(
+    [...byCheckout].map(async ([repo, checkout]) => {
+      if (!run("git", ["-C", checkout, "remote"])) {
+        out.repos[repo] = { pushes: [], prs: [], merged: [] };
+        return;
+      }
+      try {
+        const [listed, prs, merged] = await Promise.all([pushes(checkout), openPrs(checkout), mergedPrs(checkout)]);
+        // In a fork's checkout GitHub can list the pushes of the repo it was forked from. With that one asked about
+        // too, they are its own.
+        const asked = new Set([...byCheckout.keys()].map(ownerAndName));
+        const pushed = listed.filter((push) => {
+          const from = ownerAndName(push.from);
+          return from === ownerAndName(repo) || !asked.has(from);
+        });
+        // A push that passed on the main branch is live; on any other it still has to get there.
+        const main = new Set(["main", "master", defaultBranch(checkout)]);
+        out.repos[repo] = { pushes: pushed.map((push) => ({ ...push, main: main.has(push.branch) })), prs, merged };
+        // Only the pushed ones matter, and the sidebar goes through the list on every draw.
+        const sent = new Set(pushed.map((push) => push.sha));
+        for (const at of Object.values(out.folders))
+          if (at?.repo === repo) at.made = at.made.filter(([sha]) => sent.has(sha));
+      } catch (error) {
+        out.repos[repo] = { error: error.message };
+      }
+    }),
+  );
   console.log(JSON.stringify(out));
 }
 
 // Run as a program, which may be through the installer's link, and not imported by its test.
-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) try {
-  if (process.argv[2] === "--pipeline") await printPipeline(process.argv.slice(3));
-  else await printJson(process.argv[2] ?? process.cwd());
-} catch (error) {
-  console.error(error.message);
-  process.exit(1);
-}
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)))
+  try {
+    if (process.argv[2] === "--pipeline") await printPipeline(process.argv.slice(3));
+    else await printJson(process.argv[2] ?? process.cwd());
+  } catch (error) {
+    console.error(error.message);
+    process.exit(1);
+  }

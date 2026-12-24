@@ -1,14 +1,40 @@
 // What a doc says and how it reads: its title, verdict and blocks, what changed since it was
 // last read, and where it goes on the Docs page. No host calls, so Node tests it directly.
 
-import { FENCE, hash, plain, splitFront, frontBlock, outsideCode, withoutComments, splitBlocks, codeOf, imagesIn, resolvePath, wordCount } from "./shared/markdown.js";
+import {
+  FENCE,
+  hash,
+  plain,
+  splitFront,
+  frontBlock,
+  outsideCode,
+  withoutComments,
+  splitBlocks,
+  codeOf,
+  imagesIn,
+  resolvePath,
+  wordCount,
+} from "./shared/markdown.js";
 import { aboutOf } from "./about.js";
 import { quotedIn, tldrOf, unquoted } from "./tldr.js";
 import { askedAt } from "./shared/doc-answers.js";
 import { DOC_FOLDERS } from "./shared/docs-page.js";
 import { count, day, daysAgo, moment } from "./shared/format.js";
 
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
 const LONG_DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -22,8 +48,12 @@ function dated(title, year) {
 }
 
 export function titleFromFile(file, year = new Date().getFullYear()) {
-  const name = file.replace(/\.md$/i, ""), date = /\d{4}-\d{2}-\d{2}$/.exec(name)?.[0] ?? "";
-  const words = name.slice(0, name.length - date.length).replace(/[-_\s]+/g, " ").trim();
+  const name = file.replace(/\.md$/i, ""),
+    date = /\d{4}-\d{2}-\d{2}$/.exec(name)?.[0] ?? "";
+  const words = name
+    .slice(0, name.length - date.length)
+    .replace(/[-_\s]+/g, " ")
+    .trim();
   return dated(capital(`${words} ${date}`.trim()), year);
 }
 
@@ -33,13 +63,21 @@ export function titleFromFile(file, year = new Date().getFullYear()) {
 // a click to clear and one wrongly off it is never seen, so anything else counts. Its words are what's asked, or the
 // whole verdict where taking "needs you" out would break the sentence or leave two asks reading the same.
 const ASK = /\bneeds? (?:(?:you|tommy)\b(?!'s|’s)[:;,.]?\s*|(?=your\b|tommy['’]s\b))/gi;
-const PART = /[;:.,()–]\s+|\s*—\s*|\s(?:and|but|so|though|yet)\s+/g, LEAD = /^(?:(?:and|but|so|though|yet|it|this|still|also|now|then|only|just|which|that|what)\s+)+/i, AFTER = /^(?:$|(?:before|by|for|to|on|in|at|with)\b)/i;
-const NOT_ASKED = /\b(?:no|not|none|nothing|nobody|never|neither|nor|without|\w+n['’]t|who|whoever|where|how|any\w*|every\w*|says?)\b|\w\W+what(?:ever)?\b/i;
+const PART = /[;:.,()–]\s+|\s*—\s*|\s(?:and|but|so|though|yet)\s+/g,
+  LEAD = /^(?:(?:and|but|so|though|yet|it|this|still|also|now|then|only|just|which|that|what)\s+)+/i,
+  AFTER = /^(?:$|(?:before|by|for|to|on|in|at|with)\b)/i;
+const NOT_ASKED =
+  /\b(?:no|not|none|nothing|nobody|never|neither|nor|without|\w+n['’]t|who|whoever|where|how|any\w*|every\w*|says?)\b|\w\W+what(?:ever)?\b/i;
 function askIn(s) {
   for (const m of s.matchAll(ASK)) {
-    const before = s.slice(0, m.index), part = before.slice([...before.matchAll(PART)].reduce((_, cut) => cut.index + cut[0].length, 0));
+    const before = s.slice(0, m.index),
+      part = before.slice([...before.matchAll(PART)].reduce((_, cut) => cut.index + cut[0].length, 0));
     if (NOT_ASKED.test(part)) continue;
-    const what = part.trimStart().replace(LEAD, "").replace(/\s+(?:that|which)\s*$/i, " "), rest = s.slice(m.index + m[0].length).trim();
+    const what = part
+        .trimStart()
+        .replace(LEAD, "")
+        .replace(/\s+(?:that|which)\s*$/i, " "),
+      rest = s.slice(m.index + m[0].length).trim();
     const apart = what.trim() ? AFTER.test(rest) && !/\b(?:it|this|they)\s*$/i.test(what) : rest || !before.trim();
     return apart ? `${what}${rest}`.trim() : s;
   }
@@ -49,22 +87,37 @@ function askIn(s) {
 // "needs you: pick one" is a needs verdict that says "Pick one".
 function parseVerdict(raw) {
   // Bold around its first words, or around the whole line, isn't part of what it says.
-  let s = raw.replace(/\s+/g, " ").trim().replace(/^\*\*(.+?)\*\*/, "$1");
+  let s = raw
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^\*\*(.+?)\*\*/, "$1");
   if ((s.match(/\*\*/g)?.length ?? 0) % 2) s = s.replace(/\*\*(?!.*\*\*)/, "");
   const ask = askIn(s);
   if (ask !== null) return { kind: "needs", label: "Needs you", text: capital(ask) };
   const word = /^(good|done|fixed|shipped|applied|adopt|paused)\b(?:\s*([:;,.])\s*|$)?(.*)$/i.exec(s);
   if (!word) return { kind: "other", label: "Verdict", text: capital(s) };
   const alone = Boolean(word[2]) || !word[3];
-  return { kind: word[1].toLowerCase() === "paused" ? "paused" : "good", label: capital(word[1].toLowerCase()), text: capital(alone ? word[3] : s) };
+  return {
+    kind: word[1].toLowerCase() === "paused" ? "paused" : "good",
+    label: capital(word[1].toLowerCase()),
+    text: capital(alone ? word[3] : s),
+  };
 }
 
 // Who a line hands words to, like "Paste this into the `nav` session:" or "Tell `nav`:", as
 // { session, sure }, or null for one that doesn't. `session` is null for "this session", the one the doc
 // is from. Only a line that says "session" is `sure`, since "Run this in `~/app`:" names a folder.
-const ASKS = /^(?:(?:first|then|next|now|or|and|to [^,`]+),? )?(?:answer|ask|copy|enter|give|paste|prompt|reply|run|say|send|start|tell|type)\b/i;
-const HANDS = /\b(?:in|into|to|with|ask|give|prompt|send|tell)\s+(?:the\s+|your\s+)?`([^`\n]+)`(\s+session\b)?(?!\s+(?:branch|checkout|directory|file|folder|repo|repository|space|tab|worktree)\b)/i, OWN = /\b(?:in|into|to)\s+(?:this|the same) session\b/i;
-const asSentences = (text) => text.replace(/\*\*/g, "").replace(/^\s*(?:[-*+]|\d+[.)])\s+/, "").trim().split(/(?<=[.!?])\s+/);
+const ASKS =
+  /^(?:(?:first|then|next|now|or|and|to [^,`]+),? )?(?:answer|ask|copy|enter|give|paste|prompt|reply|run|say|send|start|tell|type)\b/i;
+const HANDS =
+    /\b(?:in|into|to|with|ask|give|prompt|send|tell)\s+(?:the\s+|your\s+)?`([^`\n]+)`(\s+session\b)?(?!\s+(?:branch|checkout|directory|file|folder|repo|repository|space|tab|worktree)\b)/i,
+  OWN = /\b(?:in|into|to)\s+(?:this|the same) session\b/i;
+const asSentences = (text) =>
+  text
+    .replace(/\*\*/g, "")
+    .replace(/^\s*(?:[-*+]|\d+[.)])\s+/, "")
+    .trim()
+    .split(/(?<=[.!?])\s+/);
 export function handsTo(text) {
   const line = asSentences(text).at(-1);
   if (!ASKS.test(line)) return null;
@@ -76,18 +129,26 @@ export function handsTo(text) {
 // verdict: "Type `yes` in the `nav` session.", "Run `pnpm dev`.", or a line that ends in a colon and
 // the code block under it, which is its block `at`. A sentence that only starts like one, or that
 // asks for more than one, stays prose.
-const STEP = /^\**(?:(type) `([^`\n]+)` in (?:(this) session|(?:the )?`([^`\n]+)`( session)?)|(run) `([^`\n]+)`)\.?\**\.?$/i;
+const STEP =
+  /^\**(?:(type) `([^`\n]+)` in (?:(this) session|(?:the )?`([^`\n]+)`( session)?)|(run) `([^`\n]+)`)\.?\**\.?$/i;
 export function stepOf(blocks) {
-  const from = blocks.findIndex((b) => b.kind !== "front"), first = blocks[from], block = blocks[from + 1];
+  const from = blocks.findIndex((b) => b.kind !== "front"),
+    first = blocks[from],
+    block = blocks[from + 1];
   if (first?.kind !== "text") return null;
   const [, type, words, own, session, says, run, command] = STEP.exec(first.text.trim()) ?? [];
   if (type) return { kind: "type", words, session: own ? null : session, sure: Boolean(own || says) };
   if (run) return { kind: "run", words: command };
   const [line, more] = asSentences(first.text);
   if (block?.kind !== "code" || more || !/:$/.test(line) || !ASKS.test(line)) return null;
-  const to = handsTo(first.text), { code } = codeOf(block);
+  const to = handsTo(first.text),
+    { code } = codeOf(block);
   if (!code.trim()) return null;
-  return to ? { kind: "type", words: code, session: to.session, sure: to.sure, at: from + 1 } : /\brun\b/i.test(line) ? { kind: "run", words: code, at: from + 1 } : null;
+  return to
+    ? { kind: "type", words: code, session: to.session, sure: to.sure, at: from + 1 }
+    : /\brun\b/i.test(line)
+      ? { kind: "run", words: code, at: from + 1 }
+      : null;
 }
 
 // What a session writes over a doc's first section for the line at its top: why you have it, and what changed in it since.
@@ -95,7 +156,11 @@ const SAYS = /^\*\*(why you have this|what changed)(?::\*\*|\*\*:)\s+(\S.*)$/i;
 // Where a paragraph ends: at an empty line, or at one that starts something else, so a list or a heading right under it stays in the page.
 // A line that starts with any number but 1 is a sentence that wrapped there, as Markdown has it.
 const ENDS = /^\s*(?:$|#{1,6}\s|(?:[-*+]|1[.)])\s|>|\||`{3}|~{3})/;
-const paragraphEnd = (lines, i) => { let end = i + 1; while (end < lines.length && !ENDS.test(lines[end]) && !SAYS.test(lines[end])) end++; return end; };
+const paragraphEnd = (lines, i) => {
+  let end = i + 1;
+  while (end < lines.length && !ENDS.test(lines[end]) && !SAYS.test(lines[end])) end++;
+  return end;
+};
 
 // The verdict sits under the title, so a later line that starts with the word is prose.
 const VERDICT_WITHIN = 12;
@@ -104,22 +169,36 @@ const VERDICT_WITHIN = 12;
 function outOfQuote(top, lines) {
   const quote = quotedIn(lines, outsideCode(lines));
   if (!quote) return null;
-  const { from, to } = quote, own = lines.slice(from, to).map(unquoted), [before, inside, after] = [lines.slice(0, from), own, lines.slice(to)].map((some) => splitBlocks(some.join("\n")));
-  const at = top.length + before.length, blocks = [...top, ...before, ...inside, ...after], tldr = tldrOf(blocks, { at, to: at + inside.length });
+  const { from, to } = quote,
+    own = lines.slice(from, to).map(unquoted),
+    [before, inside, after] = [lines.slice(0, from), own, lines.slice(to)].map((some) => splitBlocks(some.join("\n")));
+  const at = top.length + before.length,
+    blocks = [...top, ...before, ...inside, ...after],
+    tldr = tldrOf(blocks, { at, to: at + inside.length });
   return tldr && { body: [...lines.slice(0, from), ...own, ...lines.slice(to)].join("\n"), blocks, tldr };
 }
 export function parseDoc(...args) {
   const work = readingDoc(...args);
-  for (;;) { const { done, value } = work.next(); if (done) return value; }
+  for (;;) {
+    const { done, value } = work.next();
+    if (done) return value;
+  }
 }
 // The same in parts, so a very long doc can be read over a few steps (store.js).
 export function* readingDoc(file, text, year) {
-  const { front, source } = splitFront(text), lines = withoutComments(source.split("\n"));
+  const { front, source } = splitFront(text),
+    lines = withoutComments(source.split("\n"));
   yield;
-  let title = null, verdict = null, early = true;
+  let title = null,
+    verdict = null,
+    early = true;
   const says = {};
   for (const i of outsideCode(lines)) {
-    if (title === null && /^# \S/.test(lines[i])) { title = dated(plain(lines[i].slice(2)), year ?? new Date().getFullYear()); lines[i] = ""; continue; }
+    if (title === null && /^# \S/.test(lines[i])) {
+      title = dated(plain(lines[i].slice(2)), year ?? new Date().getFullYear());
+      lines[i] = "";
+      continue;
+    }
     const v = verdict === null && i < VERDICT_WITHIN && /^\**verdict:?\**:?\s*(.*)$/i.exec(lines[i]);
     if (v && /^\**verdict\**:/i.test(lines[i].replace(/:\**/, ":"))) {
       const end = paragraphEnd(lines, i);
@@ -128,16 +207,19 @@ export function* readingDoc(file, text, year) {
       continue;
     }
     if (/^#{1,6}\s/.test(lines[i]) && !/^#+\s+\W*tl;?dr\b/i.test(lines[i])) early = false;
-    const [, name, first] = (early && SAYS.exec(lines[i])) || [], key = name && (/^why/i.test(name) ? "why" : "news");
+    const [, name, first] = (early && SAYS.exec(lines[i])) || [],
+      key = name && (/^why/i.test(name) ? "why" : "news");
     if (!key || says[key]) continue;
     const end = paragraphEnd(lines, i);
     says[key] = [first, ...lines.slice(i + 1, end)].map((line) => line.trim()).join(" ");
     lines.fill("", i, end);
   }
   yield;
-  const top = frontBlock(front, ["wide", "cssclasses"]), quoted = outOfQuote(top, lines);
+  const top = frontBlock(front, ["wide", "cssclasses"]),
+    quoted = outOfQuote(top, lines);
   yield;
-  const body = quoted?.body ?? lines.join("\n"), blocks = quoted?.blocks ?? [...top, ...splitBlocks(body)];
+  const body = quoted?.body ?? lines.join("\n"),
+    blocks = quoted?.blocks ?? [...top, ...splitBlocks(body)];
   yield;
   const tldr = quoted?.tldr ?? tldrOf(blocks);
   yield;
@@ -145,9 +227,17 @@ export function* readingDoc(file, text, year) {
   // It's drawn in the card at the top, so its heading is no section of the page.
   if (tldr) blocks[tldr.at] = { ...blocks[tldr.at], kind: "text" };
   return {
-    title: title || titleFromFile(file, year), verdict, step: verdict?.kind === "needs" ? stepOf(blocks) : null, body, hash: hash(source),
-    words, minutes: Math.max(1, Math.round(words / 230)),
-    blocks, tldr, why: says.why ?? "", news: says.news ?? "",
+    title: title || titleFromFile(file, year),
+    verdict,
+    step: verdict?.kind === "needs" ? stepOf(blocks) : null,
+    body,
+    hash: hash(source),
+    words,
+    minutes: Math.max(1, Math.round(words / 230)),
+    blocks,
+    tldr,
+    why: says.why ?? "",
+    news: says.news ?? "",
     // A doc asks to fill the page with `wide: true`, or with Obsidian's `cssclasses: wide`.
     wide: /^(?:wide:\s*true|cssclasses:(?:.*|(?:\n\s*-.*)*?\n\s*-\s*.*)\bwide\b.*)$/im.test(front),
   };
@@ -170,19 +260,29 @@ const MARKS = String.raw`${RULE}|^[ \t]*(?:(?:[-*+]|>)[ \t]+)+(?:\[[ xX]\][ \t]+
 // item or cell, so the stars in `src/**` and the one in `_private` stay words.
 const SIGN = /[\p{P}\p{S}]/u;
 function pairs(source, marks) {
-  const drop = new Map(), open = [];
+  const drop = new Map(),
+    open = [];
   for (const m of marks) {
     const { run, tick, kept } = m.groups;
-    if (!run) { if (!tick && !kept && !/^!?\[$|^\]\(/.test(m[0])) open.length = 0; continue; }
-    const before = source[m.index - 1] ?? " ", after = source[m.index + run.length] ?? " ";
+    if (!run) {
+      if (!tick && !kept && !/^!?\[$|^\]\(/.test(m[0])) open.length = 0;
+      continue;
+    }
+    const before = source[m.index - 1] ?? " ",
+      after = source[m.index + run.length] ?? " ";
     const left = !BLANK.test(after) && (!SIGN.test(after) || BLANK.test(before) || SIGN.test(before));
     const right = !BLANK.test(before) && (!SIGN.test(before) || BLANK.test(after) || SIGN.test(after));
-    const word = run[0] === "_", it = { kind: run[0], rest: run.length, front: 0, back: 0 };
+    const word = run[0] === "_",
+      it = { kind: run[0], rest: run.length, front: 0, back: 0 };
     drop.set(m.index, it);
     if (right && (!word || !left || SIGN.test(after))) {
       for (let at; it.rest && (at = open.findLastIndex((o) => o.kind === it.kind)) >= 0;) {
-        const from = open[at], n = Math.min(from.rest, it.rest);
-        from.rest -= n; from.back += n; it.rest -= n; it.front += n;
+        const from = open[at],
+          n = Math.min(from.rest, it.rest);
+        from.rest -= n;
+        from.back += n;
+        it.rest -= n;
+        it.front += n;
         open.length = from.rest ? at + 1 : at;
       }
     }
@@ -194,7 +294,8 @@ function pairs(source, marks) {
 // A piece's words as the page shows them, lowercase with each run of blanks as one, and where
 // in the source each character is.
 function shown(source, kind) {
-  let text = "", spaced = false;
+  let text = "",
+    spaced = false;
   const at = [];
   const add = (from, to) => {
     for (let i = from; i < to; i++) {
@@ -206,15 +307,18 @@ function shown(source, kind) {
     }
   };
   if (kind === "code") {
-    const first = source.indexOf("\n") + 1, last = source.lastIndexOf("\n");
+    const first = source.indexOf("\n") + 1,
+      last = source.lastIndexOf("\n");
     add(first || source.length, FENCE.test(source.slice(last + 1)) && last >= first ? last : source.length);
   } else if (kind !== "text" && kind !== "table") add(0, source.length);
   else {
     let from = 0;
-    const marks = [...source.matchAll(new RegExp(kind === "table" ? `${MARKS}|\\|` : MARKS, "gm"))], paired = pairs(source, marks);
+    const marks = [...source.matchAll(new RegExp(kind === "table" ? `${MARKS}|\\|` : MARKS, "gm"))],
+      paired = pairs(source, marks);
     for (const m of marks) {
       add(from, m.index);
-      const { tick, code, kept } = m.groups, end = m.index + m[0].length;
+      const { tick, code, kept } = m.groups,
+        end = m.index + m[0].length;
       if (code) add(m.index + tick.length, end - tick.length);
       else if (kept) add(end - 1, end);
       else if (paired.has(m.index)) add(m.index + paired.get(m.index).front, end - paired.get(m.index).back);
@@ -229,7 +333,8 @@ function shown(source, kind) {
 // A doc's pieces that can hold words, worked out once for each version of it, since every
 // letter typed searches them all again. Herdr cuts off work at about 50ms, and a very long doc takes several
 // times that, so it's read a slice at a time.
-const searched = new WeakMap(), SLICE = 12_000; // In characters, which is well under 10ms.
+const searched = new WeakMap(),
+  SLICE = 12_000; // In characters, which is well under 10ms.
 // Whether Find can search `doc`. The first ask reads one slice, which is all of most docs, and `readMore` the next.
 export function readyToFind(doc) {
   if (!searched.has(doc)) readMore(doc);
@@ -237,13 +342,15 @@ export function readyToFind(doc) {
 }
 export function readMore(doc) {
   if (!searched.has(doc)) searched.set(doc, { parts: partsIn(doc), done: 0 });
-  const read = searched.get(doc), { parts } = read;
+  const read = searched.get(doc),
+    { parts } = read;
   for (let left = SLICE; read.done < parts.length && left > 0; read.done++) {
     const part = parts[read.done];
     left -= part.text.length + 20;
     part.shown = shown(part.text, part.kind);
     if (part.piece !== doc.tldr?.at + 1) continue; // The card at the top leaves out its label.
-    const { text, at } = part.shown, from = at.findIndex((i) => i >= doc.tldr.skip);
+    const { text, at } = part.shown,
+      from = at.findIndex((i) => i >= doc.tldr.skip);
     part.shown = from < 0 ? { text: "", at: [] } : { text: text.slice(from), at: at.slice(from) };
   }
   return read.done === parts.length;
@@ -252,7 +359,9 @@ function partsIn(doc) {
   const parts = [{ piece: 0, in: "title", text: doc.title, kind: "plain" }];
   if (doc.verdict?.text) parts.push({ piece: 0, in: "verdict", text: verdictIn(doc.verdict).text, kind: "text" });
   for (const name of ["why", "news"]) if (doc[name]) parts.push({ piece: 0, in: name, text: doc[name], kind: "text" }); // The page shows one of them.
-  const page = doc.blocks.map((b, i) => ({ piece: i + 1, in: "block", text: b.text, kind: b.kind })).filter(({ kind }) => kind !== "image" && kind !== "front");
+  const page = doc.blocks
+    .map((b, i) => ({ piece: i + 1, in: "block", text: b.text, kind: b.kind }))
+    .filter(({ kind }) => kind !== "image" && kind !== "front");
   // The TL;DR is in the card at the top, so it comes before a line written over it.
   const inCard = ({ piece }) => piece > doc.tldr?.at && piece <= doc.tldr.to;
   parts.push(...page.filter(inCard), ...page.filter((part) => !inCard(part)));
@@ -265,7 +374,8 @@ export function findIn(doc, words) {
   const want = blanksAsOne(words).split("").map(lower).join("");
   if (!want || !readyToFind(doc)) return [];
   return searched.get(doc).parts.flatMap((part) => {
-    const { text, at } = part.shown, hits = [];
+    const { text, at } = part.shown,
+      hits = [];
     for (let i = text.indexOf(want); i >= 0; i = text.indexOf(want, i + want.length)) {
       hits.push({ piece: part.piece, in: part.in, text: part.text, from: at[i], to: at[i + want.length - 1] + 1 });
     }
@@ -277,29 +387,50 @@ export function findIn(doc, words) {
 // in a line that reads the same, else the same one in order when none came or went, else the
 // nearest.
 export function sameMatch(hits, old, at) {
-  const line = (h) => { const start = h.text.lastIndexOf("\n", h.from - 1) + 1, end = h.text.indexOf("\n", h.from); return [h.in, h.from - start, h.text.slice(start, end < 0 ? undefined : end)].join("|"); };
+  const line = (h) => {
+    const start = h.text.lastIndexOf("\n", h.from - 1) + 1,
+      end = h.text.indexOf("\n", h.from);
+    return [h.in, h.from - start, h.text.slice(start, end < 0 ? undefined : end)].join("|");
+  };
   const nearest = (list, far) => list.reduce((best, i) => (best < 0 || far(i) < far(best) ? i : best), -1);
-  const was = old[at], read = line(was), all = hits.map((_h, i) => i);
-  const same = all.filter((i) => line(hits[i]) === read), twins = old.map((_h, i) => i).filter((i) => line(old[i]) === read);
+  const was = old[at],
+    read = line(was),
+    all = hits.map((_h, i) => i);
+  const same = all.filter((i) => line(hits[i]) === read),
+    twins = old.map((_h, i) => i).filter((i) => line(old[i]) === read);
   if (same.length === twins.length) return same[twins.indexOf(at)];
   if (same.length) return nearest(same, (i) => Math.abs(i - at));
   if (hits.length === old.length) return at;
-  return Math.max(0, nearest(all, (i) => Math.abs(hits[i].piece - was.piece) * 1e6 + Math.abs(hits[i].from - was.from)));
+  return Math.max(
+    0,
+    nearest(all, (i) => Math.abs(hits[i].piece - was.piece) * 1e6 + Math.abs(hits[i].from - was.from)),
+  );
 }
 
 // About how far down its block an offset is drawn, from 0 to 1. A row of code or a table is
 // one line each; text wraps, so its paragraphs and list items count by their length.
 const LINE = 80;
 export function shareAbove(block, offset) {
-  const before = block.text.slice(0, offset).split("\n").length - 1, lines = block.text.split("\n");
+  const before = block.text.slice(0, offset).split("\n").length - 1,
+    lines = block.text.split("\n");
   if (block.kind === "code") return (Math.max(0, before - 1) + 0.5) / Math.max(1, lines.length - 2);
   if (block.kind === "table") return (Math.max(0, before - (before > 1 ? 1 : 0)) + 0.5) / Math.max(1, lines.length - 1);
-  let above = 0, total = 0, chars = 0, start = 0, hit = 0;
+  let above = 0,
+    total = 0,
+    chars = 0,
+    start = 0,
+    hit = 0;
   const rows = () => Math.ceil(chars / LINE);
   for (const line of lines) {
     const blank = !line.trim();
-    if (blank || /^\s*(?:[-*+]|\d+[.)])\s/.test(line)) { total += rows() + (blank ? 0.5 : 0); chars = 0; }
-    if (offset >= start && offset <= start + line.length) { above = total; hit = Math.floor((chars + offset - start) / LINE) + 0.5; }
+    if (blank || /^\s*(?:[-*+]|\d+[.)])\s/.test(line)) {
+      total += rows() + (blank ? 0.5 : 0);
+      chars = 0;
+    }
+    if (offset >= start && offset <= start + line.length) {
+      above = total;
+      hit = Math.floor((chars + offset - start) / LINE) + 0.5;
+    }
     if (!blank) chars += line.length + 1;
     start += line.length + 1;
   }
@@ -307,34 +438,62 @@ export function shareAbove(block, offset) {
 }
 
 // A line's sentences, as [from, to]. A dot after one letter or a list's number, like "a." or "12.", ends none.
-const sentences = (line) => [...line.matchAll(/\S.*?(?:(?<!\b\w|^\W*\d+)[.!?](?=["')\]*_`]*\s)["')\]*_`]*|$)/g)].map((m) => [m.index, m.index + m[0].trimEnd().length]);
+const sentences = (line) =>
+  [...line.matchAll(/\S.*?(?:(?<!\b\w|^\W*\d+)[.!?](?=["')\]*_`]*\s)["')\]*_`]*|$)/g)].map((m) => [
+    m.index,
+    m.index + m[0].trimEnd().length,
+  ]);
 const said = (text) => `~${hash(text)}`; // Apart from the lines' keys, so a line cut from a longer one still counts as changed.
 
 // A line with a picture in it is a few pieces on the page: the words before it, the picture and the words after.
 function cutAtPictures(line) {
-  const words = [], pictures = [];
+  const words = [],
+    pictures = [];
   let from = 0;
-  for (const m of imagesIn(line)) { words.push(line.slice(from, m.index).trim()); from = m.index + m[0].length; pictures.push(line.slice(m.index, from)); }
+  for (const m of imagesIn(line)) {
+    words.push(line.slice(from, m.index).trim());
+    from = m.index + m[0].length;
+    pictures.push(line.slice(m.index, from));
+  }
   return { words: [...words, line.slice(from).trim()].filter(Boolean), pictures };
 }
-const CUT = "!", pieceKey = (piece) => said(`${CUT}${piece}`); // The first says the keys below have these.
+const CUT = "!",
+  pieceKey = (piece) => said(`${CUT}${piece}`); // The first says the keys below have these.
 
 // Each line as a short key, and each of its sentences and of the pieces a picture cuts it into as another, so
 // what was last read can be kept without keeping the text.
-export const lineKeys = (body) => [...new Set([CUT, ...body.split("\n").map((l) => l.trim()).filter(Boolean).flatMap((l) => {
-  const { words, pictures } = cutAtPictures(l);
-  return [hash(l), ...words.flatMap((w) => sentences(w).map(([from, to]) => said(w.slice(from, to)))), ...(pictures.length ? [...words, ...pictures].map(pieceKey) : [])];
-})])].join(" ");
+export const lineKeys = (body) =>
+  [
+    ...new Set([
+      CUT,
+      ...body
+        .split("\n")
+        .map((l) => l.trim())
+        .filter(Boolean)
+        .flatMap((l) => {
+          const { words, pictures } = cutAtPictures(l);
+          return [
+            hash(l),
+            ...words.flatMap((w) => sentences(w).map(([from, to]) => said(w.slice(from, to)))),
+            ...(pictures.length ? [...words, ...pictures].map(pieceKey) : []),
+          ];
+        }),
+    ]),
+  ].join(" ");
 
 // Of the new lines with a picture in them, the words that are new, and the pieces that stayed.
 function cutLines(lines, known) {
-  const fresh = new Set(), stayed = new Set();
-  if (known.has(CUT)) for (const line of lines) {
-    const { words, pictures } = cutAtPictures(line), all = [...words, ...pictures], kept = all.filter((piece) => known.has(pieceKey(piece)));
-    if (!pictures.length) continue;
-    for (const piece of kept) stayed.add(piece);
-    for (const piece of words) if (!stayed.has(piece)) fresh.add(piece);
-  }
+  const fresh = new Set(),
+    stayed = new Set();
+  if (known.has(CUT))
+    for (const line of lines) {
+      const { words, pictures } = cutAtPictures(line),
+        all = [...words, ...pictures],
+        kept = all.filter((piece) => known.has(pieceKey(piece)));
+      if (!pictures.length) continue;
+      for (const piece of kept) stayed.add(piece);
+      for (const piece of words) if (!stayed.has(piece)) fresh.add(piece);
+    }
   return { fresh, stayed };
 }
 
@@ -343,7 +502,9 @@ function cutLines(lines, known) {
 // line of code or of a table. `before` from a doc read before sentences were kept can't say which are new.
 export function changedPieces(blocks, lines, before) {
   if (!lines.size) return [];
-  const known = new Set(before?.split(" ")), sentencesKept = before?.includes("~"), cut = cutLines(lines, known);
+  const known = new Set(before?.split(" ")),
+    sentencesKept = before?.includes("~"),
+    cut = cutLines(lines, known);
   return blocks.map((block) => changedIn(block, lines, known, sentencesKept, cut));
 }
 // The lines many code blocks and tables share, like a fence, a closing brace or a rule, which say nothing
@@ -351,12 +512,17 @@ export function changedPieces(blocks, lines, before) {
 const FRAME = /^(?:`{3,}.*|~{3,}.*|[^\p{L}\p{N}]+)$/u;
 function changedIn(block, lines, known, sentencesKept, cut) {
   if (block.line !== undefined) return lines.has(block.line.trim()) ? [] : null;
-  if (block.kind === "image") return !cut.stayed.has(block.text) && [...lines].some((l) => l.includes(block.text)) ? [] : null;
+  if (block.kind === "image")
+    return !cut.stayed.has(block.text) && [...lines].some((l) => l.includes(block.text)) ? [] : null;
   if (!block.text) return null;
-  const prose = block.kind === "text", fresh = [];
-  let at = 0, changed = false, kept = false;
+  const prose = block.kind === "text",
+    fresh = [];
+  let at = 0,
+    changed = false,
+    kept = false;
   for (const line of block.text.split("\n")) {
-    const isNew = lines.has(line.trim()) || (prose && cut.fresh.has(line.trim())), parts = prose ? sentences(line) : line.trim() && !FRAME.test(line.trim()) ? [[0, line.length]] : [];
+    const isNew = lines.has(line.trim()) || (prose && cut.fresh.has(line.trim())),
+      parts = prose ? sentences(line) : line.trim() && !FRAME.test(line.trim()) ? [[0, line.length]] : [];
     changed ||= isNew;
     for (const [from, to] of parts) {
       if (isNew && !(prose && known.has(said(line.slice(from, to))))) fresh.push([at + from, at + to]);
@@ -379,12 +545,18 @@ export function changedLines(body, before) {
   const lines = new Set();
   if (before == null) return { lines, parts: 0, rewritten: false };
   const known = new Set(before.split(" "));
-  let parts = 0, run = false, all = 0, changed = 0;
+  let parts = 0,
+    run = false,
+    all = 0,
+    changed = 0;
   for (const line of body.split("\n").map((l) => l.trim())) {
     if (!line) continue;
     const fresh = !known.has(hash(line));
     all += line.length;
-    if (fresh) { lines.add(line); changed += line.length; }
+    if (fresh) {
+      lines.add(line);
+      changed += line.length;
+    }
     if (fresh && !run) parts++;
     run = fresh;
   }
@@ -410,8 +582,14 @@ export const isGuide = (doc) => doc.key.toLowerCase().startsWith(GUIDES);
 // One with no verdict says no such thing, so a doc from any session still counts as news.
 // "Adopt" is an answer, so it's read like any other until it says "Applied".
 const NOTHING = /^nothing (?:is )?(?:left )?for you\b/i;
-const asksNothing = ({ kind, text }) => kind === "other" && (NOTHING.test(plain(text)) || plain(text).search(ALONE) >= 0);
-export const isFinished = (doc) => isGuide(doc) || (Boolean(doc.verdict) && (doc.verdict.kind === "paused" || (doc.verdict.kind === "good" && doc.verdict.label !== "Adopt") || asksNothing(doc.verdict)));
+const asksNothing = ({ kind, text }) =>
+  kind === "other" && (NOTHING.test(plain(text)) || plain(text).search(ALONE) >= 0);
+export const isFinished = (doc) =>
+  isGuide(doc) ||
+  (Boolean(doc.verdict) &&
+    (doc.verdict.kind === "paused" ||
+      (doc.verdict.kind === "good" && doc.verdict.label !== "Adopt") ||
+      asksNothing(doc.verdict)));
 
 // `state` is { since, seen: { key: hash last read, or null once marked unread by hand }, opened: { key: hash last on screen }, done: { key: verdict marked done } }.
 // One marked read from the list and never opened is new again when it's saved, not changed.
@@ -431,7 +609,11 @@ export function statusOf(doc, state) {
 export const needsYou = (doc, state) => doc.verdict?.kind === "needs" && state.done[doc.key] !== doc.verdict.text;
 
 // Those that need you, the last to ask first.
-export const lastAsked = (docs) => docs.map((doc) => [askedAt(doc), doc]).sort(([a], [b]) => b - a).map(([, doc]) => doc);
+export const lastAsked = (docs) =>
+  docs
+    .map((doc) => [askedAt(doc), doc])
+    .sort(([a], [b]) => b - a)
+    .map(([, doc]) => doc);
 
 export function groupDocs(docs, state) {
   const groups = { needs: [], updated: [], rest: [] };
@@ -446,16 +628,25 @@ export function groupDocs(docs, state) {
 // one row, and a doc with no other beside it as its own. A folder named with a session's id
 // isn't a task's, so its docs stand alone too.
 export function byTask(docs) {
-  const folders = Map.groupBy([...docs].sort((a, b) => b.at - a.at), (doc) => (taskName(doc) ? doc.path.slice(0, doc.path.lastIndexOf("/")) : doc.path));
-  return [...folders].map(([path, inside]) => (inside.length > 1 ? { folder: path, name: inside[0].task, docs: inside, at: inside[0].at } : { folder: null, docs: inside, at: inside[0].at }));
+  const folders = Map.groupBy(
+    [...docs].sort((a, b) => b.at - a.at),
+    (doc) => (taskName(doc) ? doc.path.slice(0, doc.path.lastIndexOf("/")) : doc.path),
+  );
+  return [...folders].map(([path, inside]) =>
+    inside.length > 1
+      ? { folder: path, name: inside[0].task, docs: inside, at: inside[0].at }
+      : { folder: null, docs: inside, at: inside[0].at },
+  );
 }
 
 // A task's name as the list shows it, or null for a folder a program named with a session's id.
-export const taskName = (doc) => (doc.task && !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/i.test(doc.task) ? doc.task : null);
+export const taskName = (doc) =>
+  doc.task && !/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}/i.test(doc.task) ? doc.task : null;
 
 // The doc that says what a task's folder is about: the one that needs you, or else its newest. A
 // worker's report only repeats the folder's name.
-export const faceOf = (docs, state) => docs.find((d) => needsYou(d, state)) ?? docs.find((d) => !isReport(d)) ?? docs[0];
+export const faceOf = (docs, state) =>
+  docs.find((d) => needsYou(d, state)) ?? docs.find((d) => !isReport(d)) ?? docs[0];
 
 // A verdict as its page says it, { label, text }. "Good" grades the doc and leaves open what it means for you, so it reads as
 // Home's own words for that, without a "nothing for you" after them that says it twice. One that asks only by number says it's a question.
@@ -468,8 +659,13 @@ export function verdictIn(verdict) {
 }
 // The phrase goes whole, with bold that's only around it, or the words stay as written. Bold that ends in it closes after its last word.
 function withoutNothing(text) {
-  const bare = text.replace(/(\*\*|__)(nothing (?:needs you|(?:is )?(?:left )?for you)(?: now| here)?[.:;]?)\1/gi, "$2");
-  const cut = bare.replace(TWICE, (match, before, next) => (/\S[*_]$/.test(match) ? before.trimEnd() + next : before + next.toUpperCase()));
+  const bare = text.replace(
+    /(\*\*|__)(nothing (?:needs you|(?:is )?(?:left )?for you)(?: now| here)?[.:;]?)\1/gi,
+    "$2",
+  );
+  const cut = bare.replace(TWICE, (match, before, next) =>
+    /\S[*_]$/.test(match) ? before.trimEnd() + next : before + next.toUpperCase(),
+  );
   return cut === bare ? text : cut.trim();
 }
 // "21" as "Question 21", and "41 and 42" as "Questions 41 and 42".
@@ -481,21 +677,35 @@ export function numbered(text) {
 // What a row says under a doc's title. A doc that needs you has a red dot, so a "Nothing for you" that
 // says no more than that is left out, down every row of the list. One with a comma after it, or a word
 // that turns it, like "nothing for you; but CI is red", says more and keeps its words.
-const saysNothing = (phrase) => new RegExp(`(^|[.!?] )nothing (?:${phrase})(?: now| here)?\\s*(?:[.:;]+(?!\\s*(?:until|till|unless|but|except|other than|apart from|if|though|although|once|when|after|before|only|yet|however|as long as|pending)\\b)\\s*|$)(.?)`, "gi"), FOR_YOU = "(?:is )?(?:left )?for you", ALONE = saysNothing(FOR_YOU);
+const saysNothing = (phrase) =>
+    new RegExp(
+      `(^|[.!?] )nothing (?:${phrase})(?: now| here)?\\s*(?:[.:;]+(?!\\s*(?:until|till|unless|but|except|other than|apart from|if|though|although|once|when|after|before|only|yet|however|as long as|pending)\\b)\\s*|$)(.?)`,
+      "gi",
+    ),
+  FOR_YOU = "(?:is )?(?:left )?for you",
+  ALONE = saysNothing(FOR_YOU);
 const TWICE = saysNothing(`needs you|${FOR_YOU}`); // Under "Nothing needs you", either says it again.
 // Words for a row, without the emoji they start with, like a review's ❌: Windows draws one wider than any letter, in colors
 // of its own, and the words after it say the same. The doc itself keeps it. Signs that are text, like ©, stay.
-const LEADS = /^(?:(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F|[⚠✔✖☑ℹ])[\uFE0F\u200D]*(?:[\s:]|[-–—](?=\s))*)+/u;
+const LEADS =
+  /^(?:(?:\p{Emoji_Presentation}|\p{Extended_Pictographic}\uFE0F|[⚠✔✖☑ℹ])[\uFE0F\u200D]*(?:[\s:]|[-–—](?=\s))*)+/u;
 // Text that's still Markdown can open with the marks of bold or code. They stay, unless they were around the emoji alone.
 export function withoutLead(text) {
-  const marks = /^[*_`]*/.exec(text)[0], rest = text.slice(marks.length), bare = rest.replace(LEADS, "");
+  const marks = /^[*_`]*/.exec(text)[0],
+    rest = text.slice(marks.length),
+    bare = rest.replace(LEADS, "");
   if (bare === rest) return text;
-  const alone = marks && bare.startsWith(marks), says = alone ? bare.slice(marks.length).replace(/^[\s:]+/, "") : bare;
+  const alone = marks && bare.startsWith(marks),
+    says = alone ? bare.slice(marks.length).replace(/^[\s:]+/, "") : bare;
   return `${alone ? "" : marks}${says.charAt(0).toUpperCase()}${says.slice(1)}`;
 }
 // What that emoji said, for the ones that say how something came out: "wrong", "careful" or "good", or null. A row draws it as
 // an icon of ours, in the color that has everywhere else.
-const SIGNS = [["wrong", /^[*_`]*(?:❌|✖|⛔|🚫|🔴)/u], ["careful", /^[*_`]*(?:⚠|🟠|🟡)/u], ["good", /^[*_`]*(?:✅|✔|☑|🟢)/u]];
+const SIGNS = [
+  ["wrong", /^[*_`]*(?:❌|✖|⛔|🚫|🔴)/u],
+  ["careful", /^[*_`]*(?:⚠|🟠|🟡)/u],
+  ["good", /^[*_`]*(?:✅|✔|☑|🟢)/u],
+];
 export const signIn = (text) => SIGNS.find(([, starts]) => starts.test(text))?.[0] ?? null;
 // Kept for each doc, since the list draws often and a doc saved again is a new one.
 const gists = new WeakMap();
@@ -505,28 +715,39 @@ export function gist(doc) {
 }
 function says({ verdict }) {
   if (!verdict) return "";
-  const text = withoutLead(plain(verdict.text)), good = verdict.kind === "good" || (verdict.kind !== "needs" && asksNothing({ kind: "other", text }));
+  const text = withoutLead(plain(verdict.text)),
+    good = verdict.kind === "good" || (verdict.kind !== "needs" && asksNothing({ kind: "other", text }));
   return good ? text.replace(ALONE, (_, before, next) => before + next.toUpperCase()).trim() : text || verdict.label;
 }
 
 // The name of a doc's session, unless its title has it word for word, so the two can always be matched.
 export function beside(doc, name) {
-  const words = name?.toLowerCase(), said = words && doc.title.toLowerCase().split(words);
+  const words = name?.toLowerCase(),
+    said = words && doc.title.toLowerCase().split(words);
   return name && !said.some((after, i) => i && !/[\w-]$/.test(said[i - 1]) && !/^[\w-]/.test(after)) ? name : null;
 }
 
 export function brief(text, max = 150) {
   if (text.length <= max) return text;
-  const head = text.slice(0, max + 1), stop = [...head.matchAll(/[.!?](?=\s)/g)].at(-1);
+  const head = text.slice(0, max + 1),
+    stop = [...head.matchAll(/[.!?](?=\s)/g)].at(-1);
   if (stop) return head.slice(0, stop.index + 1);
   return `${head.slice(0, Math.max(head.lastIndexOf(" "), 1)).replace(/[\s,;:]+$/, "")}…`;
 }
 
 // Docs under the day they were saved, as [name, docs] for each name that has any, keeping their order.
-const SPANS = [["Today", 0], ["Yesterday", 1], ["Last 7 days", 7], ["Last 30 days", 30], ["Older", Infinity]];
+const SPANS = [
+  ["Today", 0],
+  ["Yesterday", 1],
+  ["Last 7 days", 7],
+  ["Last 30 days", 30],
+  ["Older", Infinity],
+];
 export function byDay(docs, now = Date.now()) {
   const named = docs.map((doc) => [SPANS.find(([, days]) => daysAgo(doc.at, now) <= days)[0], doc]);
-  return SPANS.map(([name]) => [name, named.filter((n) => n[0] === name).map((n) => n[1])]).filter(([, of]) => of.length);
+  return SPANS.map(([name]) => [name, named.filter((n) => n[0] === name).map((n) => n[1])]).filter(
+    ([, of]) => of.length,
+  );
 }
 
 // What the bar under the search box draws, from groupDocs: every doc that needs you and every
@@ -539,7 +760,10 @@ export function tally({ needs, updated }) {
 
 // Every way a person would write the day a doc was saved.
 export function dayWords(at, now) {
-  const d = new Date(at), days = daysAgo(at, now), [month, date, year] = [d.getMonth(), d.getDate(), d.getFullYear()], two = (n) => String(n).padStart(2, "0");
+  const d = new Date(at),
+    days = daysAgo(at, now),
+    [month, date, year] = [d.getMonth(), d.getDate(), d.getFullYear()],
+    two = (n) => String(n).padStart(2, "0");
   return `${MONTHS[month]} ${date} ${LONG_DAYS[d.getDay()]} ${month + 1}/${date} ${year}-${two(month + 1)}-${two(date)} ${days <= 0 ? "today" : days === 1 ? "yesterday" : ""}`.toLowerCase();
 }
 
@@ -548,22 +772,53 @@ export function dayWords(at, now) {
 // It runs on every draw, over every doc, and Herdr stops a draw that takes too long, so it reads
 // the source as it is and leaves findIn to the doc that gets opened.
 const lowered = new WeakMap();
-export const searchWords = (query) => query.toLowerCase().split(/\s+/).map((w) => w.replace(/^[,.;:!?()"']+|[,.;:!?()"']+$/g, "")).filter(Boolean);
+export const searchWords = (query) =>
+  query
+    .toLowerCase()
+    .split(/\s+/)
+    .map((w) => w.replace(/^[,.;:!?()"']+|[,.;:!?()"']+$/g, ""))
+    .filter(Boolean);
 export function searchDocs(docs, query, state, now = Date.now()) {
   const words = searchWords(query);
   if (!words.length) return [];
-  return docs.map((doc) => {
-    if (!lowered.has(doc)) lowered.set(doc, doc.body.toLowerCase());
-    const { verdict } = doc, title = doc.title.toLowerCase(), body = lowered.get(doc), status = statusOf(doc, state);
-    const about = [aboutOf(doc).kind.one, doc.path.slice(doc.path.lastIndexOf("/") + 1), doc.task, verdict?.text, doc.why, doc.news, verdict && verdict.kind !== "needs" && `${verdict.label} ${words.some((w) => w.length > 3 && "nothing".startsWith(w)) ? verdictIn(verdict).label : ""}`, needsYou(doc, state) && "needs you", status !== "read" && `unread ${status}`, dayWords(doc.at, now)]
-      .filter(Boolean).join(" ").toLowerCase();
-    const scores = words.map((w) => (has(title, w) ? 8 : has(about, w) ? 4 : body.includes(w) ? 1 : 0)), weakest = Math.min(...scores);
-    if (!weakest) return null;
-    const asked = words.join(" "), inText = weakest === 1;
-    // The weakest word counts most, so "dec 2" finds December 2 before a title with "December" in it.
-    const score = weakest * 2 + scores.reduce((a, b) => a + b, 0) / words.length + (title.includes(asked) ? 8 : body.includes(asked) ? 1 : 0);
-    return { doc, score, inText, place: inText ? placeOf(doc.body, body, [asked, words[scores.indexOf(1)]]) : null };
-  }).filter(Boolean).sort((a, b) => b.score - a.score || b.doc.at - a.doc.at);
+  return docs
+    .map((doc) => {
+      if (!lowered.has(doc)) lowered.set(doc, doc.body.toLowerCase());
+      const { verdict } = doc,
+        title = doc.title.toLowerCase(),
+        body = lowered.get(doc),
+        status = statusOf(doc, state);
+      const about = [
+        aboutOf(doc).kind.one,
+        doc.path.slice(doc.path.lastIndexOf("/") + 1),
+        doc.task,
+        verdict?.text,
+        doc.why,
+        doc.news,
+        verdict &&
+          verdict.kind !== "needs" &&
+          `${verdict.label} ${words.some((w) => w.length > 3 && "nothing".startsWith(w)) ? verdictIn(verdict).label : ""}`,
+        needsYou(doc, state) && "needs you",
+        status !== "read" && `unread ${status}`,
+        dayWords(doc.at, now),
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
+      const scores = words.map((w) => (has(title, w) ? 8 : has(about, w) ? 4 : body.includes(w) ? 1 : 0)),
+        weakest = Math.min(...scores);
+      if (!weakest) return null;
+      const asked = words.join(" "),
+        inText = weakest === 1;
+      // The weakest word counts most, so "dec 2" finds December 2 before a title with "December" in it.
+      const score =
+        weakest * 2 +
+        scores.reduce((a, b) => a + b, 0) / words.length +
+        (title.includes(asked) ? 8 : body.includes(asked) ? 1 : 0);
+      return { doc, score, inText, place: inText ? placeOf(doc.body, body, [asked, words[scores.indexOf(1)]]) : null };
+    })
+    .filter(Boolean)
+    .sort((a, b) => b.score - a.score || b.doc.at - a.doc.at);
 }
 
 // Where `text` next holds `word`, with a number matched whole: 2 isn't in 12 or 2026.
@@ -578,28 +833,41 @@ export const has = (text, word) => indexOfWord(text, word) >= 0;
 
 // The parts of `text` that are a searched word, as [from, to], in order and never overlapping.
 export function spotsOf(text, words) {
-  const low = text.toLowerCase(), found = [];
+  const low = text.toLowerCase(),
+    found = [];
   if (low.length !== text.length) return []; // A letter that lowercases to two would move every place after it.
-  for (const word of words) for (let at = indexOfWord(low, word); at >= 0; at = indexOfWord(low, word, at + word.length)) found.push([at, at + word.length]);
-  return found.sort((a, b) => a[0] - b[0]).reduce((all, [from, to]) => {
-    const last = all.at(-1);
-    if (last && from <= last[1]) last[1] = Math.max(last[1], to); else all.push([from, to]);
-    return all;
-  }, []);
+  for (const word of words)
+    for (let at = indexOfWord(low, word); at >= 0; at = indexOfWord(low, word, at + word.length))
+      found.push([at, at + word.length]);
+  return found
+    .sort((a, b) => a[0] - b[0])
+    .reduce((all, [from, to]) => {
+      const last = all.at(-1);
+      if (last && from <= last[1]) last[1] = Math.max(last[1], to);
+      else all.push([from, to]);
+      return all;
+    }, []);
 }
 
 // Where the paragraph, list item, heading or table row around `at` starts and ends, since a file can
 // wrap one over several lines.
-const BLOCK = /^\s*(?:$|#+\s|[-*+]\s|\d+[.)]\s|>|\||```|~~~)/, ALONE_ON_LINE = /^\s*(?:#+\s|\||```|~~~)/;
+const BLOCK = /^\s*(?:$|#+\s|[-*+]\s|\d+[.)]\s|>|\||```|~~~)/,
+  ALONE_ON_LINE = /^\s*(?:#+\s|\||```|~~~)/;
 function around(body, at) {
-  const endOf = (from) => { const end = body.indexOf("\n", from); return end < 0 ? body.length : end; };
-  let top = body.lastIndexOf("\n", at - 1) + 1, end = endOf(at);
+  const endOf = (from) => {
+    const end = body.indexOf("\n", from);
+    return end < 0 ? body.length : end;
+  };
+  let top = body.lastIndexOf("\n", at - 1) + 1,
+    end = endOf(at);
   while (top > 0 && !BLOCK.test(body.slice(top, endOf(top)))) {
-    const above = body.lastIndexOf("\n", top - 2) + 1, line = body.slice(above, top - 1);
+    const above = body.lastIndexOf("\n", top - 2) + 1,
+      line = body.slice(above, top - 1);
     if (!line.trim() || ALONE_ON_LINE.test(line)) break;
     top = above;
   }
-  if (!ALONE_ON_LINE.test(body.slice(top, end))) while (end < body.length && !BLOCK.test(body.slice(end + 1, endOf(end + 1)))) end = endOf(end + 1);
+  if (!ALONE_ON_LINE.test(body.slice(top, end)))
+    while (end < body.length && !BLOCK.test(body.slice(end + 1, endOf(end + 1)))) end = endOf(end + 1);
   return [top, end];
 }
 
@@ -609,11 +877,23 @@ function around(body, at) {
 const AROUND = 1000;
 function placeOf(body, low, words) {
   for (const word of words) {
-    for (let at = indexOfWord(low, word), tries = 0; at >= 0 && tries < 5; at = indexOfWord(low, word, at + 1), tries++) {
-      const [top, end] = around(body, at), from = Math.max(top, at - AROUND);
-      const line = plain(body.slice(from, Math.min(end, at + AROUND)).replace(/\n\s*/g, " ").replace(/^\s*(?:#+|[-*+]|\d+[.)]|>|\|)\s+/, "")), hit = indexOfWord(line.toLowerCase(), word);
+    for (
+      let at = indexOfWord(low, word), tries = 0;
+      at >= 0 && tries < 5;
+      at = indexOfWord(low, word, at + 1), tries++
+    ) {
+      const [top, end] = around(body, at),
+        from = Math.max(top, at - AROUND);
+      const line = plain(
+          body
+            .slice(from, Math.min(end, at + AROUND))
+            .replace(/\n\s*/g, " ")
+            .replace(/^\s*(?:#+|[-*+]|\d+[.)]|>|\|)\s+/, ""),
+        ),
+        hit = indexOfWord(line.toLowerCase(), word);
       if (hit < 0) continue;
-      const space = hit > 40 ? line.indexOf(" ", hit - 40) : -1, start = hit <= 40 ? 0 : space >= 0 && space < hit ? space + 1 : hit;
+      const space = hit > 40 ? line.indexOf(" ", hit - 40) : -1,
+        start = hit <= 40 ? 0 : space >= 0 && space < hit ? space + 1 : hit;
       return `${start || from > top ? "…" : ""}${line.slice(start, start + 300)}`;
     }
   }
@@ -626,14 +906,23 @@ export const whenIn = (at) => day(at, { time: true, within: true });
 
 // A time in full with how long ago it was, for resting on one: "Saturday, December 20, 2026 at 12:52pm, 3 hours ago".
 export function inFull(at, now = Date.now()) {
-  const minutes = Math.floor((now - at) / 60000), hours = Math.floor(minutes / 60);
-  const ago = minutes < 1 ? "just now" : `${hours < 1 ? count(minutes, "minute") : hours < 24 ? count(hours, "hour") : count(daysAgo(at, now), "day")} ago`;
+  const minutes = Math.floor((now - at) / 60000),
+    hours = Math.floor(minutes / 60);
+  const ago =
+    minutes < 1
+      ? "just now"
+      : `${hours < 1 ? count(minutes, "minute") : hours < 24 ? count(hours, "hour") : count(daysAgo(at, now), "day")} ago`;
   return `${moment(at)}, ${ago}`;
 }
 
 // One "<ms since the epoch> <bytes> <path>" line per file.
-export const parseListing = (out) => out.replaceAll("\r\n", "\n").split("\n").map((l) => /^(\d+) (\d+) (.+\.md)$/i.exec(l)).filter(Boolean)
-  .map((m) => ({ at: Number(m[1]), size: Number(m[2]), path: m[3].replace(/\\/g, "/") }));
+export const parseListing = (out) =>
+  out
+    .replaceAll("\r\n", "\n")
+    .split("\n")
+    .map((l) => /^(\d+) (\d+) (.+\.md)$/i.exec(l))
+    .filter(Boolean)
+    .map((m) => ({ at: Number(m[1]), size: Number(m[2]), path: m[3].replace(/\\/g, "/") }));
 
 const same = (a, b) => (/^[a-z]:/i.test(a) ? a.toLowerCase() === b.toLowerCase() : a === b);
 

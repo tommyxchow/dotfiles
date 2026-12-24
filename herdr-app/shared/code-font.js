@@ -25,14 +25,21 @@ export const CODE_TEXT = CODE_WORDS ? TEXT - 1 : TEXT;
 export function codeWords(down = 0) {
   if (!CODE_WORDS) return (el) => el;
   const font = codeFont();
-  return (el) => el.map(font).text_size(CODE_TEXT).when(down > 0, (e) => e.relative().top(down));
+  return (el) =>
+    el
+      .map(font)
+      .text_size(CODE_TEXT)
+      .when(down > 0, (e) => e.relative().top(down));
 }
 // How wide they draw, a little over. A letter is 0.6em in nearly every such font, and Menlo's the widest at 0.602, and one it hasn't got is another font's.
 const LETTER_EM = 0.602;
 export const codeWordsPx = (text) => {
   if (!CODE_WORDS) return textPx(text, TEXT);
   const others = text.replace(/[ -~…·]/g, "");
-  return Math.ceil((text.length - others.length) * LETTER_EM * CODE_TEXT) + (others ? textPx(others, CODE_TEXT) + others.length : 0);
+  return (
+    Math.ceil((text.length - others.length) * LETTER_EM * CODE_TEXT) +
+    (others ? textPx(others, CODE_TEXT) + others.length : 0)
+  );
 };
 
 // Code in Markdown text takes no font from around it, only the window's code font, which Herdr leaves at the
@@ -47,7 +54,15 @@ export function followCodeFont(cx) {
     const now = cx.theme();
     if (now.typography.mono === family) return cx.notify(); // Another mod got there first, and only redrew itself.
     refused = family; // Until it has taken, in case this throws.
-    set_theme({ appearance: now.appearance, tokens: { colors: windowColors(now.colors), spacing: now.spacing, radius: now.radius, typography: { mono: family } } });
+    set_theme({
+      appearance: now.appearance,
+      tokens: {
+        colors: windowColors(now.colors),
+        spacing: now.spacing,
+        radius: now.radius,
+        typography: { mono: family },
+      },
+    });
     if (cx.theme().typography.mono === family) refused = null;
     cx.notify();
   });
@@ -58,8 +73,10 @@ export function followCodeFont(cx) {
 const WHOLE = { accent: "hover", secondary: "raised", muted: "raised", muted_foreground: "muted", primary: "accent" };
 export function windowColors(colors) {
   const t = theme();
-  return Object.fromEntries(Object.entries(colors).map(([role, color]) => {
-    const whole = t[WHOLE[role] ?? role];
-    return [role, whole?.startsWith(color) ? whole : color];
-  }));
+  return Object.fromEntries(
+    Object.entries(colors).map(([role, color]) => {
+      const whole = t[WHOLE[role] ?? role];
+      return [role, whole?.startsWith(color) ? whole : color];
+    }),
+  );
 }

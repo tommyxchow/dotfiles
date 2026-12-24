@@ -15,25 +15,36 @@ const known = () => read(PROJECTS) ?? NONE;
 export const active = () => known().active;
 export const isMany = () => active().length > 1;
 // One that's no longer on the go isn't held to, or its switch would be gone with the rest still hidden.
-export const only = () => { const name = read(ONLY) ?? null; return isMany() && active().includes(name) ? name : null; };
+export const only = () => {
+  const name = read(ONLY) ?? null;
+  return isMany() && active().includes(name) ? name : null;
+};
 export const showOnly = (name) => write(ONLY, name);
 
 // A session's: by its address while it runs, else by its name, which the log knows of a closed one.
-export const projectOf = ({ address = null, name = null }) => known().of[address] ?? known().names[name?.toLowerCase()] ?? null;
+export const projectOf = ({ address = null, name = null }) =>
+  known().of[address] ?? known().names[name?.toLowerCase()] ?? null;
 // An entry of the log's, whose repo is only there on what was pushed or shipped. The rest have the session's name.
-export const projectIn = ({ repo = null, by = null }) => (repo ? active().find((name) => name.toLowerCase() === repo.toLowerCase()) ?? repo : projectOf({ name: by }));
+export const projectIn = ({ repo = null, by = null }) =>
+  repo ? (active().find((name) => name.toLowerCase() === repo.toLowerCase()) ?? repo) : projectOf({ name: by });
 // What the names above go by, for what's kept until they change.
 export const namesKey = () => JSON.stringify([known().names, known().active]);
 export const spaceOf = (project) => known().spaces[project] ?? null;
 
 // A long name is cut in its middle, or it would push out the session's own, and two repos can start alike.
-const LONG = 16, cut = (name) => (name.length > LONG ? `${name.slice(0, 8)}…${name.slice(-7)}` : name);
+const LONG = 16,
+  cut = (name) => (name.length > LONG ? `${name.slice(0, 8)}…${name.slice(-7)}` : name);
 // What a row says of its project, or "" where that goes without saying. `whole` is for a list the switch leaves whole, like the sidebar's agents.
-export const inProject = (project, whole = false) => (project && isMany() && (whole || !only()) ? `in ${cut(project)}` : "");
+export const inProject = (project, whole = false) =>
+  project && isMany() && (whole || !only()) ? `in ${cut(project)}` : "";
 // The same for an entry of the log, whose title can have it already, as a failed push's does.
-export const inRepo = (entry, whole = false) => { const project = projectIn(entry); return entry.title?.endsWith(`in ${project}`) ? "" : inProject(project, whole); };
+export const inRepo = (entry, whole = false) => {
+  const project = projectIn(entry);
+  return entry.title?.endsWith(`in ${project}`) ? "" : inProject(project, whole);
+};
 // A session's name with it: "invoice-export in billing".
-export const withProject = (name, project, whole = false) => [name, inProject(project, whole)].filter(Boolean).join(" ");
+export const withProject = (name, project, whole = false) =>
+  [name, inProject(project, whole)].filter(Boolean).join(" ");
 
 // After words about the one shown, or "" with all: "No agents running in billing".
 export const inOnly = () => (only() ? ` in ${cut(only())}` : "");
@@ -43,10 +54,14 @@ export const noneHere = () => `Nothing${inOnly()} needs you`;
 // Whether the switch keeps it out of sight. What no project is known for always shows.
 export const isElsewhere = (project) => Boolean(project && only() && project !== only());
 // In one reading, since a click has a long list go through it too, and outside a draw each look copies what was shared.
-export const here = (list, projectOf) => oneRead(() => (only() ? list.filter((one) => !isElsewhere(projectOf(one))) : list));
+export const here = (list, projectOf) =>
+  oneRead(() => (only() ? list.filter((one) => !isElsewhere(projectOf(one))) : list));
 // What needs you in the others, for the line that brings it back: "3 more in billing and blog", without
 // the "more" where nothing else is listed, or null with none.
 export function elsewhere(list, projectOf) {
-  const names = [...new Set(list.map(projectOf).filter(isElsewhere))], many = list.filter((one) => isElsewhere(projectOf(one))).length;
-  return many ? `${many}${many < list.length ? " more" : ""} in ${names.length > 2 ? `${names.length} other projects` : names.join(" and ")}` : null;
+  const names = [...new Set(list.map(projectOf).filter(isElsewhere))],
+    many = list.filter((one) => isElsewhere(projectOf(one))).length;
+  return many
+    ? `${many}${many < list.length ? " more" : ""} in ${names.length > 2 ? `${names.length} other projects` : names.join(" and ")}`
+    : null;
 }

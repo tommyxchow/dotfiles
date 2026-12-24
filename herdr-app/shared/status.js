@@ -2,4 +2,10 @@
 // conflicted red, renamed or copied blue, and modified amber, as GitHub and VS Code draw it,
 // so a modified file never reads as a deleted one.
 export const statusColor = (status, t) =>
-  status === "A" ? t.added_words : status === "D" || status === "U" ? t.removed : status === "R" || status === "C" ? t.renamed : t.changed;
+  status === "A"
+    ? t.added_words
+    : status === "D" || status === "U"
+      ? t.removed
+      : status === "R" || status === "C"
+        ? t.renamed
+        : t.changed;

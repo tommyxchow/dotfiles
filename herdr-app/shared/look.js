@@ -23,15 +23,18 @@ export const raised = {
   menu: (el) => el.shadow_lg(), // Over everything: a menu, a card, a dialog, search and a floating bar.
 };
 // Corners: a control or a row, then a card or anything that floats.
-export const RADIUS = 7, CARD_RADIUS = 10;
+export const RADIUS = 7,
+  CARD_RADIUS = 10;
 // The corner of something `gap` inside a box whose own is `outer`, so the two curves run level. The gap is from edge to edge, the
 // box's line counted, and it's the same over it, under it and at its end, or no corner fits. Further in than the box's own corner, a thing keeps its own.
 export const nested = (outer, gap) => Math.max(0, outer - gap);
 // What floats pads its rows and buttons by FLOAT_PAD inside a 1px line.
-export const FLOAT_PAD = 4, FLOAT_RADIUS = nested(CARD_RADIUS, FLOAT_PAD + 1);
+export const FLOAT_PAD = 4,
+  FLOAT_RADIUS = nested(CARD_RADIUS, FLOAT_PAD + 1);
 // A list that scrolls in one runs on to this far from its top and bottom, where the square end of a cut row is still
 // clear of the round corners. The rest of FLOAT_PAD is inside it, over its first row and under its last.
-export const FLOAT_CLEAR = 2, FLOAT_ENDS = FLOAT_PAD - FLOAT_CLEAR;
+export const FLOAT_CLEAR = 2,
+  FLOAT_ENDS = FLOAT_PAD - FLOAT_CLEAR;
 // The line around a text box or a button with words, which have no fill of their own: clear
 // enough to find on either theme, where the theme's separator color all but vanishes.
 export const edge = (t) => `${t.dim}cc`;
@@ -73,8 +76,20 @@ export const RAIL_W = 40;
 
 // `over` laid on `under` at `part` of its strength, as a solid color.
 const parts = (color) => [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
-export const mix = (under, over, part) => { const top = parts(over); return `#${parts(under).map((a, i) => Math.round(a + (top[i] - a) * part).toString(16).padStart(2, "0")).join("")}`; };
-export const isDark = (t) => { const [page, words] = [t.background, t.foreground].map((c) => parts(c).reduce((sum, part) => sum + part)); return page < words; };
+export const mix = (under, over, part) => {
+  const top = parts(over);
+  return `#${parts(under)
+    .map((a, i) =>
+      Math.round(a + (top[i] - a) * part)
+        .toString(16)
+        .padStart(2, "0"),
+    )
+    .join("")}`;
+};
+export const isDark = (t) => {
+  const [page, words] = [t.background, t.foreground].map((c) => parts(c).reduce((sum, part) => sum + part));
+  return page < words;
+};
 
 // What's new since you last read it: one blue behind the words, the same on the page and on any card.
 // Dark takes the deep blue light has for its accent, since its own over near-black turns gray.
@@ -83,33 +98,54 @@ const freshOf = (t) => (isDark(t) ? mix(t.background, "#205ea6", 0.32) : mix(t.b
 // Picked as 185a, with flat buttons since 43b. Fills and lines lean toward the theme's own yellow and the page stays
 // neutral. What you press is a quiet fill, and what you type in is sunk into the page.
 const approved = (t) => {
-  const dark = isDark(t), tint = mix(t.foreground, t.working, dark ? 0.26 : 0.36), step = (part) => mix(t.background, tint, part);
-  const on = `${tint}${dark ? "1b" : "1d"}`, field = dark ? mix(t.background, "#000000", 0.45) : step(0.095);
+  const dark = isDark(t),
+    tint = mix(t.foreground, t.working, dark ? 0.26 : 0.36),
+    step = (part) => mix(t.background, tint, part);
+  const on = `${tint}${dark ? "1b" : "1d"}`,
+    field = dark ? mix(t.background, "#000000", 0.45) : step(0.095);
   return {
     // Under the pointer, then selected or open: far enough apart to tell at a glance. `picked` is a switch's chosen side.
-    over: `${tint}10`, on, picked: on,
+    over: `${tint}10`,
+    on,
+    picked: on,
     // The page you're on, at the sidebar's top: a step over what's open in a list, since it's the only fill in its row.
     page: `${tint}${dark ? "26" : "2a"}`,
     // A gray detail on any of these, where the theme's dim is too faint to read.
     faint: mix(t.dim, t.muted, 0.5),
     // The edge of what floats, and a fine line on the page, which is also a step still ahead.
-    line: `${tint}2e`, rule: step(dark ? 0.2 : 0.22),
+    line: `${tint}2e`,
+    rule: step(dark ? 0.2 : 0.22),
     // The line a timeline's icons sit on: a detail this thin needs more than a rule across the page does.
     thread: step(dark ? 0.34 : 0.36),
-    card: step(0.07), cardOver: step(0.11), cardPress: step(0.15),
+    card: step(0.07),
+    cardOver: step(0.11),
+    cardPress: step(0.15),
     fresh: freshOf(t),
     // The second button at rest, and what the pointer and a press lay over it. See-through, so it's as clear on a card as on the page.
-    key: `${tint}${dark ? "20" : "1f"}`, keyOver: `${tint}12`, keyPress: `${tint}1c`,
+    key: `${tint}${dark ? "20" : "1f"}`,
+    keyOver: `${tint}12`,
+    keyPress: `${tint}1c`,
     // A text box, resting and pointed at. In light it's a step past the card, or only its edge would tell the two apart.
-    field, fieldOver: field, fieldLine: `${tint}${dark ? "2e" : "5c"}`, fieldLineOver: edge(t),
+    field,
+    fieldOver: field,
+    fieldLine: `${tint}${dark ? "2e" : "5c"}`,
+    fieldLineOver: edge(t),
     // Corners: a control or a row, then what holds them. One set inside another is that much less, so the two curves run level.
-    corner: 9, box: 14,
+    corner: 9,
+    box: 14,
     // The page left between two rows, so a lit one beside the open one doesn't run into it, and how far under its button a menu opens.
-    apart: 1, drop: 4,
+    apart: 1,
+    drop: 4,
     // The five steps (steps-view.js): what's done, dots and line alike, in a quieter green than work that shipped,
     // the gray for what nothing proves, the line ahead, the dot on it for a step to come, and the
     // edge of one that was skipped. The one it's at has its state's color.
-    steps: { done: mix(t.background, t.finished, dark ? 0.74 : 0.88), plain: mix(t.background, t.muted, dark ? 0.62 : 0.66), ahead: step(0.26), next: mix(t.background, t.muted, 0.46), skipped: `${mix(t.dim, t.muted, 0.5)}b3` },
+    steps: {
+      done: mix(t.background, t.finished, dark ? 0.74 : 0.88),
+      plain: mix(t.background, t.muted, dark ? 0.62 : 0.66),
+      ahead: step(0.26),
+      next: mix(t.background, t.muted, 0.46),
+      skipped: `${mix(t.dim, t.muted, 0.5)}b3`,
+    },
     // The dot that says something needs you.
     dot: 10,
     // A closed tab in the window's top bar: how tall the fill under the pointer is, and how strong its icon.
@@ -123,17 +159,60 @@ const approved = (t) => {
 // and a text box that is only an outline. Every shared piece asks for it, so nothing here is worked out.
 const NONE = "#00000000";
 const today = (t) => ({
-  get fresh() { return freshOf(t); }, // Only when asked for.
-  over: t.hover, on: t.selected, picked: t.raised, page: t.selected, faint: t.dim, line: t.border, rule: t.border, thread: `${t.dim}80`, card: t.hover, cardOver: t.selected, cardPress: t.selected,
-  key: NONE, keyOver: t.hover, keyPress: t.selected, field: NONE, fieldOver: NONE, fieldLine: edge(t), fieldLineOver: edge(t),
-  corner: RADIUS, box: CARD_RADIUS, apart: 0, drop: 8, steps: { done: t.dim, plain: t.dim, ahead: `${t.dim}59`, next: `${t.dim}a6`, skipped: `${t.dim}66` },
-  dot: 8, tab: { tall: 35, icon: 0.6 }, clear: { icon: "mods/tc-docs/check.svg", of: 2 / 3 },
+  get fresh() {
+    return freshOf(t);
+  }, // Only when asked for.
+  over: t.hover,
+  on: t.selected,
+  picked: t.raised,
+  page: t.selected,
+  faint: t.dim,
+  line: t.border,
+  rule: t.border,
+  thread: `${t.dim}80`,
+  card: t.hover,
+  cardOver: t.selected,
+  cardPress: t.selected,
+  key: NONE,
+  keyOver: t.hover,
+  keyPress: t.selected,
+  field: NONE,
+  fieldOver: NONE,
+  fieldLine: edge(t),
+  fieldLineOver: edge(t),
+  corner: RADIUS,
+  box: CARD_RADIUS,
+  apart: 0,
+  drop: 8,
+  steps: { done: t.dim, plain: t.dim, ahead: `${t.dim}59`, next: `${t.dim}a6`, skipped: `${t.dim}66` },
+  dot: 8,
+  tab: { tall: 35, icon: 0.6 },
+  clear: { icon: "mods/tc-docs/check.svg", of: 2 / 3 },
 });
 
 // The style sheet as it was before 185a, kept so it can come back: plain grays, and buttons and boxes that are flat fills.
 const original = (t) => {
-  const over = `${t.foreground}0f`, on = `${t.foreground}1c`;
-  return { ...today(t), over, on, page: on, faint: mix(t.dim, t.muted, 0.5), rule: on, card: mix(t.background, t.foreground, 0.05), cardOver: mix(t.background, t.foreground, 0.08), cardPress: mix(t.background, t.foreground, 0.11), key: over, keyOver: over, keyPress: on, field: over, fieldOver: on, fieldLine: t.border, fieldLineOver: t.border, tab: { tall: ROW, icon: 1 } };
+  const over = `${t.foreground}0f`,
+    on = `${t.foreground}1c`;
+  return {
+    ...today(t),
+    over,
+    on,
+    page: on,
+    faint: mix(t.dim, t.muted, 0.5),
+    rule: on,
+    card: mix(t.background, t.foreground, 0.05),
+    cardOver: mix(t.background, t.foreground, 0.08),
+    cardPress: mix(t.background, t.foreground, 0.11),
+    key: over,
+    keyOver: over,
+    keyPress: on,
+    field: over,
+    fieldOver: on,
+    fieldLine: t.border,
+    fieldLineOver: t.border,
+    tab: { tall: ROW, icon: 1 },
+  };
 };
 
 // The one word to change to go back: `original`, or `today`.
@@ -146,40 +225,62 @@ const LOOK = approved;
 // Herdr's own (which already name the backgrounds, the words, and `working`). This is what each comes to in a theme
 // that doesn't, like Herdr's own ones: a color it does have. Code keeps the
 // terminal's colors, and so do the kinds of things told apart by hue alone: a space, a doc's kind and a file's icon.
-const lightness = (color) => parts(color).reduce((sum, part, i) => sum + [0.2126, 0.7152, 0.0722][i] * (part / 255) ** 2.2, 0);
+const lightness = (color) =>
+  parts(color).reduce((sum, part, i) => sum + [0.2126, 0.7152, 0.0722][i] * (part / 255) ** 2.2, 0);
 // Words need more than a mark does to be read, so some roles have a second color for them. For green it's the deeper of
 // the theme's two: in light the plain one is 3.9:1 on the sidebar, and in dark the bright one reads as glare.
 const deeper = (a, b) => (lightness(b) < lightness(a) ? b : a);
 export const ROLES = {
   // Something waits for you: its mark and its fills, then its words.
-  needs: (t) => t.blocked, needs_words: (t) => t.ansi9,
+  needs: (t) => t.blocked,
+  needs_words: (t) => t.ansi9,
   // How many, as a number alone on the folded sidebar: a deeper red, since it's on a wash of the same one.
   needs_count: (t) => t.ansi9,
   // An agent stopped with something wrong: halfway from the theme's red to its amber.
   wrong: (t) => mix(t.ansi1, t.ansi3, 0.5),
   working_words: (t) => t.ansi11,
   // Done, sent, copied, connected, all clear.
-  finished: (t) => t.ansi2, finished_words: (t) => deeper(t.ansi2, t.ansi10), verdict_words: (t) => t.ansi10,
+  finished: (t) => t.ansi2,
+  finished_words: (t) => deeper(t.ansi2, t.ansi10),
+  verdict_words: (t) => t.ansi10,
   // An answer you gave, in Activity.
   decided: (t) => t.ansi6,
   // New to you, or changed since you read it. Then what you picked or turned on, a link, and the box you type in.
-  unread: (t) => t.accent, unread_words: (t) => t.ansi12, picked: (t) => t.accent, link: (t) => t.accent, focus: (t) => t.accent,
+  unread: (t) => t.accent,
+  unread_words: (t) => t.ansi12,
+  picked: (t) => t.accent,
+  link: (t) => t.accent,
+  focus: (t) => t.accent,
   // Lines and files in Git.
-  added: (t) => t.ansi2, added_words: (t) => deeper(t.ansi2, t.ansi10), removed: (t) => t.ansi1,
-  changed: (t) => t.ansi3, changed_words: (t) => t.ansi11, renamed: (t) => t.ansi4, folder: (t) => t.accent,
+  added: (t) => t.ansi2,
+  added_words: (t) => deeper(t.ansi2, t.ansi10),
+  removed: (t) => t.ansi1,
+  changed: (t) => t.ansi3,
+  changed_words: (t) => t.ansi11,
+  renamed: (t) => t.ansi4,
+  folder: (t) => t.accent,
   // What a search found: behind the words, and the letters themselves in Files' quick list, on a plain row and on the picked one.
-  match: (t) => t.ansi3, match_words: (t) => t.accent, match_words_on: (t) => t.ansi12,
+  match: (t) => t.ansi3,
+  match_words: (t) => t.accent,
+  match_words_on: (t) => t.ansi12,
   // Usage or context close to its limit.
-  nearly_full: (t) => t.ansi3, nearly_full_words: (t) => t.ansi11,
+  nearly_full: (t) => t.ansi3,
+  nearly_full_words: (t) => t.ansi11,
   // Something didn't work.
-  error: (t) => t.ansi1, error_words: (t) => t.ansi9,
+  error: (t) => t.ansi1,
+  error_words: (t) => t.ansi9,
   // A button that ends work for good.
   ends: (t) => t.ansi1,
 };
 // The theme with every role in it, for a view that isn't dressed.
-export const named = (t) => Object.assign(Object.create(t), Object.fromEntries(Object.entries(ROLES).map(([role, from]) => [role, t[role] ?? from(t)])));
+export const named = (t) =>
+  Object.assign(
+    Object.create(t),
+    Object.fromEntries(Object.entries(ROLES).map(([role, from]) => [role, t[role] ?? from(t)])),
+  );
 
 // The theme wearing the look, with its roles. Its hover and selected fills are the look's, so all that lights up follows.
-export const dress = (t, look = LOOK(named(t))) => Object.assign(named(t), { hover: look.over, selected: look.on, look });
+export const dress = (t, look = LOOK(named(t))) =>
+  Object.assign(named(t), { hover: look.over, selected: look.on, look });
 export const lookOf = (t) => t.look ?? today(t);
 export const LOOKS = { approved, original, today };

@@ -13,15 +13,22 @@ const homeShown = () => ["home", "agents"].includes(shownPage());
 
 export class HomeShare {
   // `read` gives what `key` holds, or null while that can't be told, which leaves the last of it there.
-  constructor(key, read) { this.key = key; this.read = read; this.looked = 0; this.shared = 0; }
+  constructor(key, read) {
+    this.key = key;
+    this.read = read;
+    this.looked = 0;
+    this.shared = 0;
+  }
   // `soon` for what can't wait for its second.
   tick(now = Date.now(), soon = false) {
     if ((!soon && now - this.looked < EVERY_MS) || !homeShown()) return;
     this.looked = now;
-    const value = this.read(), said = JSON.stringify(value);
+    const value = this.read(),
+      said = JSON.stringify(value);
     if (value === null || (said === this.said && now - this.shared < AGAIN_MS)) return;
     setShared(this.key, { at: now, ...value });
-    this.said = said; this.shared = now;
+    this.said = said;
+    this.shared = now;
   }
 }
 
@@ -29,11 +36,17 @@ export class HomeShare {
 // sidebar itself is on screen, and only when it changed. `wanted` is for what's read only while something asks for it, and
 // says what: a new one is read at the next tick.
 export class MarkShare {
-  constructor(read, key = MARKS, wanted = () => key) { this.read = read; this.key = key; this.wanted = wanted; this.looked = 0; }
+  constructor(read, key = MARKS, wanted = () => key) {
+    this.read = read;
+    this.key = key;
+    this.wanted = wanted;
+    this.looked = 0;
+  }
   tick(now = Date.now()) {
     const wanted = this.wanted();
     if (!wanted || (wanted === this.last && now - this.looked < EVERY_MS)) return;
-    this.looked = now; this.last = wanted;
+    this.looked = now;
+    this.last = wanted;
     const marks = this.read();
     if (marks && JSON.stringify(marks) !== JSON.stringify(shared(this.key) ?? {})) setShared(this.key, marks);
   }

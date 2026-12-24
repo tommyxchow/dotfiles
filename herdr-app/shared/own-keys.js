@@ -2,9 +2,14 @@
 // which tc-tabs listens for, so it's asked in our own box (close-tab.js, rename.js). Another layout's keys keep running Herdr's own.
 // No Herdr imports, so Node can read it: set-keys.mjs writes them.
 
-export const LISTENS = "tc-tabs", LAYOUT_KEYS = "layout:tc";
+export const LISTENS = "tc-tabs",
+  LAYOUT_KEYS = "layout:tc";
 // Herdr's command, by ours.
 export const OWN_KEYS = {
-  "close-tab": "tab.close", "close-pane": "pane.close", "close-space": "space.close",
-  "rename-tab": "tab.rename", "rename-pane": "pane.rename", "rename-space": "space.rename",
+  "close-tab": "tab.close",
+  "close-pane": "pane.close",
+  "close-space": "space.close",
+  "rename-tab": "tab.rename",
+  "rename-pane": "pane.rename",
+  "rename-space": "space.rename",
 };

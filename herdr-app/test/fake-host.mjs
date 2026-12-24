@@ -14,7 +14,8 @@
 import { register } from "node:module";
 
 const fakes = new URL("./fake-modules/", import.meta.url).href;
-const modsDir = new URL("../mods/", import.meta.url).href, partsDir = new URL("../parts/", import.meta.url).href;
+const modsDir = new URL("../mods/", import.meta.url).href,
+  partsDir = new URL("../parts/", import.meta.url).href;
 const sharedDir = new URL("../shared/", import.meta.url).href;
 const resolver = `
 const map = { "gpui-kit": "${fakes}gpui-kit.mjs", "gpui-base": "${fakes}gpui-base.mjs", "herdr": "${fakes}herdr.mjs" };
@@ -69,8 +70,23 @@ export function style(node, method) {
 export function nested(ViewClass, props, cx) {
   const view = new ViewClass(props);
   view.init?.(props, cx);
-  const entity = { view, released: false, set_props: (next) => view.update?.(next), release() { entity.released = true; return true; } };
-  Object.defineProperty(entity, RAW, { value: { get children() { if (entity.released) throw new Error("a released view was drawn"); return [view.render(cx)]; } } });
+  const entity = {
+    view,
+    released: false,
+    set_props: (next) => view.update?.(next),
+    release() {
+      entity.released = true;
+      return true;
+    },
+  };
+  Object.defineProperty(entity, RAW, {
+    value: {
+      get children() {
+        if (entity.released) throw new Error("a released view was drawn");
+        return [view.render(cx)];
+      },
+    },
+  });
   return entity;
 }
 
@@ -88,14 +104,31 @@ export function restOn(cards, id, draw, cx) {
 // `draw()`, and says the words of every popup that shows.
 export function screen(draw, cx) {
   let had = new Set();
-  const told = new Set(), inside = (node) => [...(raw(node).children ?? []), ...(node.tipLayer ? [node.tipLayer] : [])];
-  const every = (node, accept, out = []) => { if (!node || typeof node !== "object") return out; if (accept(node)) out.push(node); for (const child of inside(node)) every(child, accept, out); return out; };
-  const seen = (node) => (node && typeof node === "object" ? (style(node, "opacity") === 0 ? "" : (raw(node).children ?? []).map(seen).join("") ) : text(node));
+  const told = new Set(),
+    inside = (node) => [...(raw(node).children ?? []), ...(node.tipLayer ? [node.tipLayer] : [])];
+  const every = (node, accept, out = []) => {
+    if (!node || typeof node !== "object") return out;
+    if (accept(node)) out.push(node);
+    for (const child of inside(node)) every(child, accept, out);
+    return out;
+  };
+  const seen = (node) =>
+    node && typeof node === "object"
+      ? style(node, "opacity") === 0
+        ? ""
+        : (raw(node).children ?? []).map(seen).join("")
+      : text(node);
   return () => {
-    const up = every(draw(), (n) => n.kind === "popup"), there = up.filter((n) => had.has(n.elementId)), shows = there.map(seen).filter(Boolean);
+    const up = every(draw(), (n) => n.kind === "popup"),
+      there = up.filter((n) => had.has(n.elementId)),
+      shows = there.map(seen).filter(Boolean);
     had = new Set(up.map((n) => n.elementId));
     for (const id of told) if (![...there].some((n) => every(n, (e) => e.elementId === id).length)) told.delete(id);
-    for (const one of there.flatMap((n) => every(n, (e) => Boolean(e.handlers?.on_size_change)))) if (!told.has(one.elementId)) { told.add(one.elementId); one.handlers.on_size_change({ width: 300, height: 200 }, cx); }
+    for (const one of there.flatMap((n) => every(n, (e) => Boolean(e.handlers?.on_size_change))))
+      if (!told.has(one.elementId)) {
+        told.add(one.elementId);
+        one.handlers.on_size_change({ width: 300, height: 200 }, cx);
+      }
     return shows;
   };
 }
@@ -114,8 +147,12 @@ export const FONT = "tc.docs.font";
 
 // The font these words come out in, set on the element that draws them or on one around it. Null when nothing draws them.
 export function fontOf(node, words, font) {
-  if (node == null || typeof node === "string" || typeof node === "number" || raw(node).kind === "text_view") return (words instanceof RegExp ? words.test(text(node)) : text(node).includes(words)) ? font : null;
-  for (const child of raw(node).children ?? []) { const found = fontOf(child, words, style(node, "font_family") ?? font); if (found) return found; }
+  if (node == null || typeof node === "string" || typeof node === "number" || raw(node).kind === "text_view")
+    return (words instanceof RegExp ? words.test(text(node)) : text(node).includes(words)) ? font : null;
+  for (const child of raw(node).children ?? []) {
+    const found = fontOf(child, words, style(node, "font_family") ?? font);
+    if (found) return found;
+  }
   return null;
 }
 
@@ -126,10 +163,24 @@ export { theme, storage } from "./fake-modules/herdr.mjs";
 
 // The same without what's drawn unseen, as a title is again to find where its last word ends (page.js), and what tells
 // it how tall each of those came out, so its button shows: one line, unless `lines` says. A card fading in is still read.
-export const seen = (node) => (node == null || typeof node !== "object" || raw(node).kind === "text_view" ? text(node) : kids(node).filter((el) => style(el, "opacity") !== 0).map(seen).join(""));
+export const seen = (node) =>
+  node == null || typeof node !== "object" || raw(node).kind === "text_view"
+    ? text(node)
+    : kids(node)
+        .filter((el) => style(el, "opacity") !== 0)
+        .map(seen)
+        .join("");
 // The icons that can be seen in it, by file name, which leaves out the ones an icon turns through.
-export const icons = (node) => (node == null || typeof node !== "object" || style(node, "opacity") === 0 ? [] : raw(node).kind === "svg" ? [raw(node).arg.split("/").at(-1)] : kids(node).flatMap(icons));
-export const layOut = (node, cx, lines = () => 1) => findAll(node, (el) => style(el, "opacity") === 0 && el.handlers.on_size_change).forEach((el) => el.handlers.on_size_change({ width: 300, height: 20 * lines(text(el)) }, cx));
+export const icons = (node) =>
+  node == null || typeof node !== "object" || style(node, "opacity") === 0
+    ? []
+    : raw(node).kind === "svg"
+      ? [raw(node).arg.split("/").at(-1)]
+      : kids(node).flatMap(icons);
+export const layOut = (node, cx, lines = () => 1) =>
+  findAll(node, (el) => style(el, "opacity") === 0 && el.handlers.on_size_change).forEach((el) =>
+    el.handlers.on_size_change({ width: 300, height: 20 * lines(text(el)) }, cx),
+  );
 
 // A context's keyboard, for a view that has a menu or a card to open.
 export const focus_handle = () => ({ focus() {}, is_focused: () => false });

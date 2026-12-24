@@ -30,7 +30,11 @@ export const THEME = { light: "tidy-light", dark: "tidy-dark" };
 
 // The font files the installer puts in the home's fonts/ folder. Herdr skips a key it doesn't know, but an open window
 // loads new fonts only when its layout changes, so naming them here is what gets it a new one without a restart.
-const FONT_FILES = ["allo-tt", ...SERIFS.map((serif) => serif.folder)].flatMap((family) => readdirSync(new URL(`../fonts/${family}/`, import.meta.url)).filter((name) => name.endsWith(".ttf")).sort());
+const FONT_FILES = ["allo-tt", ...SERIFS.map((serif) => serif.folder)].flatMap((family) =>
+  readdirSync(new URL(`../fonts/${family}/`, import.meta.url))
+    .filter((name) => name.endsWith(".ttf"))
+    .sort(),
+);
 
 const OURS = {
   files: () => "tc-files",
@@ -42,16 +46,35 @@ const OURS = {
 
 // The buttons for Home, Agents, Docs and Activity where the sidebar's top row has no room for them: a column with it folded,
 // and a line in a very narrow one. tc-docs gives it the height that takes (pages-row.js); this is the one with none in it.
-const PAGES = { id: "pages", type: "block", size: { px: 4 }, min: 1, content: { mod: "tc-docs", props: { part: "row" } } };
+const PAGES = {
+  id: "pages",
+  type: "block",
+  size: { px: 4 },
+  min: 1,
+  content: { mod: "tc-docs", props: { part: "row" } },
+};
 
 // Under it, all the sidebar's lists as one block: what waits on you, Spaces and Agents. Herdr's layout has a block for each of
 // the two it has, but a block's height can't move smoothly, and each change of one draws every panel again, so folding
 // one jumped what was under it a quarter second later. tc-side divides the height itself (sidebar.js).
 const LISTS = "sidebar-lists";
-const lists = ({ divider, children, ...node }) => ({ ...node, type: "block", content: { mod: "tc-side", props: { part: "lists" } } });
+const lists = ({ divider, children, ...node }) => ({
+  ...node,
+  type: "block",
+  content: { mod: "tc-side", props: { part: "lists" } },
+});
 
 // A panel of a copy's own, over or under those lists (docs/mods.md, "Customizing"). The sidebar keeps it at its height (shared/folded.js).
-const panelsAt = (panels, at) => panels.filter((panel) => panel.at === at).map((panel) => ({ id: panelId(panel), type: "block", size: { px: panel.height }, min: 0, content: { mod: panel.mod } }));
+const panelsAt = (panels, at) =>
+  panels
+    .filter((panel) => panel.at === at)
+    .map((panel) => ({
+      id: panelId(panel),
+      type: "block",
+      size: { px: panel.height },
+      min: 0,
+      content: { mod: panel.mod },
+    }));
 
 // Where macOS's own close, minimize and expand buttons sit. They're drawn 1 in from the left of this, so 15 starts them at 16,
 // where every heading under them starts and as far in as the fold icon is from the other side. They're 16 tall, so 20.5 puts
@@ -63,42 +86,87 @@ const LIGHTS = [15, 20.5];
 const DOCS_OPEN = {
   kind: "choice",
   label: "Pages open",
-  description: "Where Home, Agents, Docs and Activity open. The button at a page's top right moves it, and changes this too.",
+  description:
+    "Where Home, Agents, Docs and Activity open. The button at a page's top right moves it, and changes this too.",
   default: "tab",
-  choices: [{ value: "tab", label: "Own tab" }, { value: "below", label: "Below" }, { value: "beside", label: "Beside" }],
+  choices: [
+    { value: "tab", label: "Own tab" },
+    { value: "below", label: "Below" },
+    { value: "beside", label: "Beside" },
+  ],
 };
 
 export function tcLayout(main, version, { panels } = CUSTOM) {
   const swap = (node) => {
-    const ours = (content) => (content && OURS[content.mod] ? { ...content, mod: OURS[content.mod](content.props) } : content);
+    const ours = (content) =>
+      content && OURS[content.mod] ? { ...content, mod: OURS[content.mod](content.props) } : content;
     // The block that shows the open tab names what draws the strip over each of its panes.
     const strip = node.content?.pane?.header?.content;
-    const content = strip ? { ...node.content, pane: { ...node.content.pane, header: { ...node.content.pane.header, content: ours(strip) } } } : ours(node.content);
+    const content = strip
+      ? {
+          ...node.content,
+          pane: { ...node.content.pane, header: { ...node.content.pane.header, content: ours(strip) } },
+        }
+      : ours(node.content);
     return {
       ...node,
       ...(content ? { content } : {}),
-      ...(node.children ? { children: node.children.flatMap((child) => (child.id === "sidebar-top" ? [swap(child), PAGES] : child.id === LISTS ? [...panelsAt(panels, "top"), lists(child), ...panelsAt(panels, "bottom")] : [swap(child)])) } : {}),
+      ...(node.children
+        ? {
+            children: node.children.flatMap((child) =>
+              child.id === "sidebar-top"
+                ? [swap(child), PAGES]
+                : child.id === LISTS
+                  ? [...panelsAt(panels, "top"), lists(child), ...panelsAt(panels, "bottom")]
+                  : [swap(child)],
+            ),
+          }
+        : {}),
     };
   };
-  const tc = { ...swap(main), ...(main.traffic_lights ? { traffic_lights: LIGHTS } : {}), ui_font: UI_FONT, theme: THEME, terminal_menu: "tc-menu", toast: "tc-notice", tc_fonts: FONT_FILES, options: { ...main.options, docs_open: DOCS_OPEN }, link_handlers: ["tc-docs", ...(main.link_handlers ?? [])], cloned_from: { name: "main", version } };
+  const tc = {
+    ...swap(main),
+    ...(main.traffic_lights ? { traffic_lights: LIGHTS } : {}),
+    ui_font: UI_FONT,
+    theme: THEME,
+    terminal_menu: "tc-menu",
+    toast: "tc-notice",
+    tc_fonts: FONT_FILES,
+    options: { ...main.options, docs_open: DOCS_OPEN },
+    link_handlers: ["tc-docs", ...(main.link_handlers ?? [])],
+    cloned_from: { name: "main", version },
+  };
   const missing = missingFrom(tc);
-  if (missing.length) throw new Error(`Herdr ${version} has moved or renamed what these replace: ${missing.join(", ")}. The layout from before stays until make-layout.mjs knows the new names.`);
+  if (missing.length)
+    throw new Error(
+      `Herdr ${version} has moved or renamed what these replace: ${missing.join(", ")}. The layout from before stays until make-layout.mjs knows the new names.`,
+    );
   return tc;
 }
 
 // Our panels a layout has no place for. A part Herdr renamed would otherwise be left as Herdr's own, or as nothing, with
 // no word of it. Each has to be there by its mod, and one of the sidebar's by its part.
-const SIDEBAR = [["sidebar-top", "tc-side", "top"], ["pages", "tc-docs", "row"], [LISTS, "tc-side", "lists"], ["sidebar-footer", "tc-side", "foot"]];
+const SIDEBAR = [
+  ["sidebar-top", "tc-side", "top"],
+  ["pages", "tc-docs", "row"],
+  [LISTS, "tc-side", "lists"],
+  ["sidebar-footer", "tc-side", "foot"],
+];
 function missingFrom(layout) {
-  const found = [], look = (node, id) => {
-    if (!node || typeof node !== "object") return;
-    if (node.mod) found.push([id, node.mod, node.props?.part]);
-    for (const part of Object.values(node)) look(part, node.id ?? id);
-  };
+  const found = [],
+    look = (node, id) => {
+      if (!node || typeof node !== "object") return;
+      if (node.mod) found.push([id, node.mod, node.props?.part]);
+      for (const part of Object.values(node)) look(part, node.id ?? id);
+    };
   look(layout);
-  const mods = Object.values(OURS).map((ours) => ours()).filter((mod) => mod !== "tc-side");
+  const mods = Object.values(OURS)
+    .map((ours) => ours())
+    .filter((mod) => mod !== "tc-side");
   return [
-    ...SIDEBAR.filter((want) => !found.some((has) => want.every((part, i) => part === has[i]))).map(([id, mod]) => `${mod} (${id})`),
+    ...SIDEBAR.filter((want) => !found.some((has) => want.every((part, i) => part === has[i]))).map(
+      ([id, mod]) => `${mod} (${id})`,
+    ),
     ...mods.filter((mod) => !found.some((has) => has[1] === mod)),
   ];
 }
@@ -111,7 +179,9 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
   }
   const main = JSON.parse(readFileSync(mainPath, "utf8"));
   const { CUSTOM: custom } = customPath ? await import(pathToFileURL(customPath)) : {};
-  try { process.stdout.write(JSON.stringify(tcLayout(main, version, custom), null, 2) + "\n"); } catch (error) {
+  try {
+    process.stdout.write(JSON.stringify(tcLayout(main, version, custom), null, 2) + "\n");
+  } catch (error) {
     console.error(error.message);
     process.exit(1);
   }

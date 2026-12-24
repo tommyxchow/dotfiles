@@ -3,7 +3,8 @@
 
 import { shared, setShared } from "herdr";
 
-let held = null, since = 0; // What's been read in the stretch under way, by key, and when it began.
+let held = null,
+  since = 0; // What's been read in the stretch under way, by key, and when it began.
 // Less than Herdr lets a draw go on, which is about 50ms. One it cuts off never gets to its `finally`, and a click
 // after it has to find what's kept now, or it would write over an answer. Work that goes on longer reads afresh.
 const LONGEST = 40;
@@ -15,12 +16,20 @@ export function read(key) {
   if (!held.has(key)) held.set(key, shared(key));
   return held.get(key);
 }
-export function write(key, value) { held?.delete(key); setShared(key, value); }
+export function write(key, value) {
+  held?.delete(key);
+  setShared(key, value);
+}
 
 // Runs `work` with each key read at most once, and again after a `write`. It can't wait on anything,
 // since what another mod writes meanwhile wouldn't be seen.
 export function oneRead(work) {
   if (under()) return work();
-  held = new Map(); since = Date.now();
-  try { return work(); } finally { held = null; }
+  held = new Map();
+  since = Date.now();
+  try {
+    return work();
+  } finally {
+    held = null;
+  }
 }

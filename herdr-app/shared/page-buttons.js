@@ -25,7 +25,8 @@ import { tipOn } from "./tip.js";
 export const EDGE = 8;
 // Search and the fold button, right beside each other after the four, and what's between them and the last page. The four are
 // closer than that, so they read as one set with two tools after it.
-export const ENDS = 2, BREAK = 4;
+export const ENDS = 2,
+  BREAK = 4;
 const GAP = 2;
 // How tall a button in a row is, search and the fold button too: a step over every other one, since these are pressed all
 // day, and the row they're in has the room.
@@ -52,13 +53,21 @@ export function pagesPlace(width = sidebarWidth()) {
 // How many docs are unread, which only tc-docs can tell.
 const UNREAD = "tc.docs.unread";
 const unreadNow = () => shared(UNREAD) ?? 0;
-export function sayUnread(many) { if ((shared(UNREAD) ?? 0) !== many) setShared(UNREAD, many); }
+export function sayUnread(many) {
+  if ((shared(UNREAD) ?? 0) !== many) setShared(UNREAD, many);
+}
 
 // `room` shared out in whole pixels: each is as wide as what it holds, and what's left is the same for all.
 function shares(held, room) {
   const spare = (room - held.reduce((sum, px) => sum + px, 0)) / held.length;
-  let end = 0, from = 0;
-  return held.map((px) => { end += px + spare; const width = Math.round(end) - from; from += width; return width; });
+  let end = 0,
+    from = 0;
+  return held.map((px) => {
+    end += px + spare;
+    const width = Math.round(end) - from;
+    from += width;
+    return width;
+  });
 }
 
 // What a name's button holds, by what's drawn and not by its boxes, since an icon has some room of its own in its box and
@@ -72,11 +81,18 @@ export const DRAWN = {
   activity: { blank: 2, em: 3.526 },
 };
 // A tabular digit at Medium, and what a last letter or digit leaves blank after it.
-export const DIGIT_EM = 0.618, AFTER = 0.5;
+export const DIGIT_EM = 0.618,
+  AFTER = 0.5;
 const BESIDE = 5;
 const blankPx = (page) => (DRAWN[page.id].blank / 24) * ICON;
 const digits = (unread) => (unread > 0 ? String(unread).length : 0);
-const heldPx = (page, many) => ICON - blankPx(page) + BESIDE + DRAWN[page.id].em * TEXT - AFTER + (page.id === "docs" && many ? BESIDE + many * DIGIT_EM * TEXT : 0);
+const heldPx = (page, many) =>
+  ICON -
+  blankPx(page) +
+  BESIDE +
+  DRAWN[page.id].em * TEXT -
+  AFTER +
+  (page.id === "docs" && many ? BESIDE + many * DIGIT_EM * TEXT : 0);
 // The least beside a name. With less, four roomy icons look better than four tight names. It's asked for a number of two
 // digits however many are unread, so reading a doc never turns names into icons.
 const PAD = 7;
@@ -84,75 +100,259 @@ const PAD = 7;
 // Each page's button in a row of `room`: how wide it is and where its icon starts. With names they all have the same room
 // left and right of what they hold, and without they're all as wide.
 function spots(room, mayName = true) {
-  const free = room - (PAGES.length - 1) * GAP, all = (many) => PAGES.map((page) => heldPx(page, many));
-  const named = mayName && all(2).reduce((sum, px) => sum + px + 2 * PAD, 0) <= free, held = named ? all(digits(unreadNow())) : PAGES.map(() => 0);
-  return { named, all: shares(held, free).map((width, i) => ({ width, icon: named ? Math.round((width - held[i]) / 2 - blankPx(PAGES[i])) : Math.floor((width - ICON) / 2) })) };
+  const free = room - (PAGES.length - 1) * GAP,
+    all = (many) => PAGES.map((page) => heldPx(page, many));
+  const named = mayName && all(2).reduce((sum, px) => sum + px + 2 * PAD, 0) <= free,
+    held = named ? all(digits(unreadNow())) : PAGES.map(() => 0);
+  return {
+    named,
+    all: shares(held, free).map((width, i) => ({
+      width,
+      icon: named ? Math.round((width - held[i]) / 2 - blankPx(PAGES[i])) : Math.floor((width - ICON) / 2),
+    })),
+  };
 }
 
 // What a page's button is called, with how many are unread for Docs.
-const unreadOn = (page) => (page.id === "docs" ? unreadNow() : 0), unreadSays = (unread) => count(unread, "unread doc");
+const unreadOn = (page) => (page.id === "docs" ? unreadNow() : 0),
+  unreadSays = (unread) => count(unread, "unread doc");
 const wholeName = (page) => (unreadOn(page) ? `${page.name}, ${unreadSays(unreadOn(page))}` : page.name);
 
 // Where Tab stops for one page, `el` in its button's place and size: a ring while it has the keyboard, and Enter or Space
 // opens the page. It's drawn before the button, so a press gets to the button first and leaves the keyboard where it was.
-const pageStop = (t, page, el) => el.id(`page-${page.id}-stop`).rounded(lookOf(t).corner).border(2).border_color(NO_FILL).role("button").accessibility_label(wholeName(page)).tab_index(0).focus((s) => s.border_color(t.focus))
-  .on_key_down((e, cx) => { if (e.is_held || (e.key !== "enter" && e.key !== "space")) return; cx.stop_propagation(); pressPage(page.id); cx.notify(); });
+const pageStop = (t, page, el) =>
+  el
+    .id(`page-${page.id}-stop`)
+    .rounded(lookOf(t).corner)
+    .border(2)
+    .border_color(NO_FILL)
+    .role("button")
+    .accessibility_label(wholeName(page))
+    .tab_index(0)
+    .focus((s) => s.border_color(t.focus))
+    .on_key_down((e, cx) => {
+      if (e.is_held || (e.key !== "enter" && e.key !== "space")) return;
+      cx.stop_propagation();
+      pressPage(page.id);
+      cx.notify();
+    });
 
 // One page's button. `width` is how wide it is, `icon` where its icon starts, and `fades` what its name is drawn with while it
 // shows or is on its way out. `inRow` is for one in a row, whose fill is the row's own, `makesRoom` says the row is sharing
 // out its room again, and `moves` is how it gets from one width to the next. `glyph` is how large its icon is.
-function pageButton(t, page, { width = ROW, glyph = ICON, icon = (width - glyph) / 2, named = false, fades = null, inRow = false, makesRoom = false, moves = (el) => el } = {}) {
-  const tall = inRow ? TALL : CELL, id = `page-${page.id}`, here = page.id === shownPage(), unread = unreadOn(page), says = unreadSays(unread), whole = wholeName(page);
-  return lit(t, id, h_flex(), here ? more(t) : {}).relative().h(tall).w(width).flex_none().items_center().cursor_pointer().map((el) => moves(el, "width"))
-    .text_size(TEXT).font_medium().text_color(here ? t.foreground : t.muted).hover((s) => s.text_color(t.foreground)).when(here && !inRow, (e) => e.bg(lookOf(t).page))
-    // A press on one isn't the start of a drag of the window, and none gets to the stop under it, which would take the keyboard.
-    .map((el) => ["left", "right", "middle"].reduce((el, button) => el.on_mouse_down(button, (_e, cx) => cx.stop_propagation()), el)).on_click((_e, cx) => { pressPage(page.id); cx.notify(); })
-    .map(tipOn(t, id, !named ? whole : unread ? says : null)).accessibility_label(whole)
-    .child(moves(div().id(`${id}-face`).absolute().top(0).left(icon).h(tall), "left").flex().items_center().child(svg(page.icon).size(glyph).flex_none())
-      .when(Boolean(fades), (e) => e.child(fades(h_flex().id(`${id}-name`)).absolute().top(0).bottom(0).left(ICON + BESIDE).gap(BESIDE).items_center().whitespace_nowrap()
-        .child(page.name).when(unread > 0, (e) => e.child(comes(t, div().id(`${id}-count`), makesRoom).flex_none().text_color(t.unread_words).child(figures(unread, TEXT))))))
-      .when(unread > 0, (e) => e.child(div().id(`${id}-dot`).absolute().top((tall - glyph) / 2 - 2).left(glyph / 2 + 5).size(6).rounded(3).bg(t.unread).opacity(named ? 0 : 1).transition("opacity", LIT))));
+function pageButton(
+  t,
+  page,
+  {
+    width = ROW,
+    glyph = ICON,
+    icon = (width - glyph) / 2,
+    named = false,
+    fades = null,
+    inRow = false,
+    makesRoom = false,
+    moves = (el) => el,
+  } = {},
+) {
+  const tall = inRow ? TALL : CELL,
+    id = `page-${page.id}`,
+    here = page.id === shownPage(),
+    unread = unreadOn(page),
+    says = unreadSays(unread),
+    whole = wholeName(page);
+  return (
+    lit(t, id, h_flex(), here ? more(t) : {})
+      .relative()
+      .h(tall)
+      .w(width)
+      .flex_none()
+      .items_center()
+      .cursor_pointer()
+      .map((el) => moves(el, "width"))
+      .text_size(TEXT)
+      .font_medium()
+      .text_color(here ? t.foreground : t.muted)
+      .hover((s) => s.text_color(t.foreground))
+      .when(here && !inRow, (e) => e.bg(lookOf(t).page))
+      // A press on one isn't the start of a drag of the window, and none gets to the stop under it, which would take the keyboard.
+      .map((el) =>
+        ["left", "right", "middle"].reduce(
+          (el, button) => el.on_mouse_down(button, (_e, cx) => cx.stop_propagation()),
+          el,
+        ),
+      )
+      .on_click((_e, cx) => {
+        pressPage(page.id);
+        cx.notify();
+      })
+      .map(tipOn(t, id, !named ? whole : unread ? says : null))
+      .accessibility_label(whole)
+      .child(
+        moves(div().id(`${id}-face`).absolute().top(0).left(icon).h(tall), "left")
+          .flex()
+          .items_center()
+          .child(svg(page.icon).size(glyph).flex_none())
+          .when(Boolean(fades), (e) =>
+            e.child(
+              fades(h_flex().id(`${id}-name`))
+                .absolute()
+                .top(0)
+                .bottom(0)
+                .left(ICON + BESIDE)
+                .gap(BESIDE)
+                .items_center()
+                .whitespace_nowrap()
+                .child(page.name)
+                .when(unread > 0, (e) =>
+                  e.child(
+                    comes(t, div().id(`${id}-count`), makesRoom)
+                      .flex_none()
+                      .text_color(t.unread_words)
+                      .child(figures(unread, TEXT)),
+                  ),
+                ),
+            ),
+          )
+          .when(unread > 0, (e) =>
+            e.child(
+              div()
+                .id(`${id}-dot`)
+                .absolute()
+                .top((tall - glyph) / 2 - 2)
+                .left(glyph / 2 + 5)
+                .size(6)
+                .rounded(3)
+                .bg(t.unread)
+                .opacity(named ? 0 : 1)
+                .transition("opacity", LIT),
+            ),
+          ),
+      )
+  );
 }
 
 // A name has faded before its icon slides far, and comes once the icon is there, so none is read over the next button.
-const NAME_OUT = { duration: 80, easing: "ease-out" }, NAME_IN = { duration: 100, delay: 120, easing: "ease-out" };
+const NAME_OUT = { duration: 80, easing: "ease-out" },
+  NAME_IN = { duration: 100, delay: 120, easing: "ease-out" };
 // So does the number, once Docs has made room for it. Where the row makes none, like in a sidebar just opened, it's there at once.
-const comes = (t, el, room) => { const here = t.motion?.here?.("page-count") ?? true; return el.opacity(here || !room ? 1 : 0).transition("opacity", NAME_IN); };
+const comes = (t, el, room) => {
+  const here = t.motion?.here?.("page-count") ?? true;
+  return el.opacity(here || !room ? 1 : 0).transition("opacity", NAME_IN);
+};
 
 // The column under the folded top row, search first as it's over everything there is, and the line under a very narrow one.
-const searchCell = (t) => lit(t, "rail-search", h_flex()).h(CELL).w(RAIL_W).flex_none().items_center().justify_center().cursor_pointer().text_color(t.muted).hover((s) => s.text_color(t.foreground))
-  .map(tipOn(t, "rail-search", searchSays())).accessibility_label(searchSays()).on_click(() => run(SEARCH.name, SEARCH.args)).child(svg("mods/tc-docs/search.svg").size(GLYPH));
-export const pageColumn = (t) => [searchCell(t), ...PAGES.map((page) => div().relative().mt(BETWEEN).flex_none().child(pageStop(t, page, div().absolute().inset_0())).child(pageButton(t, page, { width: RAIL_W, glyph: GLYPH })))];
+const searchCell = (t) =>
+  lit(t, "rail-search", h_flex())
+    .h(CELL)
+    .w(RAIL_W)
+    .flex_none()
+    .items_center()
+    .justify_center()
+    .cursor_pointer()
+    .text_color(t.muted)
+    .hover((s) => s.text_color(t.foreground))
+    .map(tipOn(t, "rail-search", searchSays()))
+    .accessibility_label(searchSays())
+    .on_click(() => run(SEARCH.name, SEARCH.args))
+    .child(svg("mods/tc-docs/search.svg").size(GLYPH));
+export const pageColumn = (t) => [
+  searchCell(t),
+  ...PAGES.map((page) =>
+    div()
+      .relative()
+      .mt(BETWEEN)
+      .flex_none()
+      .child(pageStop(t, page, div().absolute().inset_0()))
+      .child(pageButton(t, page, { width: RAIL_W, glyph: GLYPH })),
+  ),
+];
 export const pageLine = (t, width = sidebarWidth()) => pagesAt(t, spots(width - 2 * EDGE - 1, false).all);
 
 // Which page was filled last, for each view, so its fill fades out where it was once no page is open.
-const filled = new WeakMap(), tabs = new WeakMap(); // And in which tab.
+const filled = new WeakMap(),
+  tabs = new WeakMap(); // And in which tab.
 // The four in a row, each at its own place, over the one fill, which moves to the page you're on.
 function pagesAt(t, all, { slides, named = false, fades } = {}) {
   const moves = isStill() ? undefined : (el, side) => el.transition(side, slides ?? { duration: 1 });
-  const page = PAGES.findIndex(({ id }) => id === shownPage()), open = page >= 0, was = filled.get(t.motion), { motion } = t;
+  const page = PAGES.findIndex(({ id }) => id === shownPage()),
+    open = page >= 0,
+    was = filled.get(t.motion),
+    { motion } = t;
   // The press draws the whole window, page and all, and a slide that began in that frame would be half over once it shows. So
   // the fill goes two frames later, and what can wait does until it's there.
-  const waits = open && was !== undefined && was !== page && Boolean(motion?.cx) && !isStill() && motion.asides.get("page-here")?.on;
+  const waits =
+    open &&
+    was !== undefined &&
+    was !== page &&
+    Boolean(motion?.cx) &&
+    !isStill() &&
+    motion.asides.get("page-here")?.on;
   // Going to another tab isn't only the fill's: the lists under it say which one you're on, and can't wait.
-  const here = focused()?.tab, stays = tabs.get(motion) === here;
+  const here = focused()?.tab,
+    stays = tabs.get(motion) === here;
   if (motion) tabs.set(motion, here);
-  if (waits) { if (stays) hush(SLIDES); motion.cx.timer.after(NEXT, (cx) => { if (PAGES[page].id !== shownPage()) return; filled.set(motion, page); cx.notify(); }); }
-  else if (open && motion) filled.set(motion, page);
-  const at = open && !waits ? page : was ?? 0, shows = (!isStill() && t.motion?.aside?.("page-here", open, "top")) || (open ? (el) => el : null);
-  const turns = t.motion?.asideMoves?.("page-here", at), steps = slides ?? turns, fill = (el, side) => (isStill() ? el : el.transition(side, steps ?? { duration: 1 }));
-  const lefts = all.map((_, i) => all.slice(0, i).reduce((sum, { width }) => sum + width + GAP, 0)), moved = (el, ...sides) => (moves ? sides.reduce(moves, el) : el);
-  return div().relative().flex_1().min_w(0).h(TALL)
-    .when(Boolean(shows), (e) => e.child(["left", "width"].reduce(fill, shows(div().id("page-here")).absolute().top(0).left(lefts[at]).w(all[at].width).h(TALL).rounded(lookOf(t).corner).bg(lookOf(t).page))))
-    .children(all.map((spot, i) => moved(pageStop(t, PAGES[i], div().absolute().top(0).left(lefts[i]).w(spot.width).h(TALL)), "left", "width")))
-    .children(all.map((spot, i) => moved(pageButton(t, PAGES[i], { ...spot, named, fades, inRow: true, makesRoom: Boolean(slides), moves }).absolute().top(0).left(lefts[i]), "left")));
+  if (waits) {
+    if (stays) hush(SLIDES);
+    motion.cx.timer.after(NEXT, (cx) => {
+      if (PAGES[page].id !== shownPage()) return;
+      filled.set(motion, page);
+      cx.notify();
+    });
+  } else if (open && motion) filled.set(motion, page);
+  const at = open && !waits ? page : (was ?? 0),
+    shows = (!isStill() && t.motion?.aside?.("page-here", open, "top")) || (open ? (el) => el : null);
+  const turns = t.motion?.asideMoves?.("page-here", at),
+    steps = slides ?? turns,
+    fill = (el, side) => (isStill() ? el : el.transition(side, steps ?? { duration: 1 }));
+  const lefts = all.map((_, i) => all.slice(0, i).reduce((sum, { width }) => sum + width + GAP, 0)),
+    moved = (el, ...sides) => (moves ? sides.reduce(moves, el) : el);
+  return div()
+    .relative()
+    .flex_1()
+    .min_w(0)
+    .h(TALL)
+    .when(Boolean(shows), (e) =>
+      e.child(
+        ["left", "width"].reduce(
+          fill,
+          shows(div().id("page-here"))
+            .absolute()
+            .top(0)
+            .left(lefts[at])
+            .w(all[at].width)
+            .h(TALL)
+            .rounded(lookOf(t).corner)
+            .bg(lookOf(t).page),
+        ),
+      ),
+    )
+    .children(
+      all.map((spot, i) =>
+        moved(pageStop(t, PAGES[i], div().absolute().top(0).left(lefts[i]).w(spot.width).h(TALL)), "left", "width"),
+      ),
+    )
+    .children(
+      all.map((spot, i) =>
+        moved(
+          pageButton(t, PAGES[i], { ...spot, named, fades, inRow: true, makesRoom: Boolean(slides), moves })
+            .absolute()
+            .top(0)
+            .left(lefts[i]),
+          "left",
+        ),
+      ),
+    );
 }
 // The top row's, each at its own place. They follow a drag of the sidebar at once. They slide where the names come or
 // go, since each icon goes to or from the middle of its button, and where the number of unread docs comes, goes or gets a
 // digit, since what it takes is shared among all four. The fill slides where you go to another page.
 export function pageRow(t, width) {
   const { named, all } = spots(width - rowStart() - EDGE - ENDS * buttonPx(width) - BREAK);
-  const put = t.motion?.aside?.("page-names", named, "top", (el, up) => el.opacity(up ? 1 : 0).transition("opacity", named ? NAME_IN : NAME_OUT)) ?? (named ? (el) => el : null), slides = t.motion?.asideMoves?.("page-names", digits(unreadNow()));
+  const put =
+      t.motion?.aside?.("page-names", named, "top", (el, up) =>
+        el.opacity(up ? 1 : 0).transition("opacity", named ? NAME_IN : NAME_OUT),
+      ) ?? (named ? (el) => el : null),
+    slides = t.motion?.asideMoves?.("page-names", digits(unreadNow()));
   // With less motion the icons are in the middle at once, so a name on its way out would lie over the next button.
   const fades = isStill() && !named ? null : put;
   return pagesAt(t, all, { slides, named, fades });

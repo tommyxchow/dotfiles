@@ -22,7 +22,9 @@ const CTX_HIGH_MIN_WINDOW = 1_000_000;
 function run(command, args) {
   return new Promise((resolve) =>
     execFile(command, args, { windowsHide: true, timeout: 20_000, maxBuffer: 64 * 1024 * 1024 }, (error, stdout) =>
-      resolve(error ? null : stdout)));
+      resolve(error ? null : stdout),
+    ),
+  );
 }
 
 // The TUI process is the opencode binary itself, so this reaches the same
@@ -64,7 +66,14 @@ async function labelsFor(sessionID) {
   // reply, whose token counts are the prompt's size. Anything more pulls in
   // whole tool outputs.
   const messages = await server(
-    "session.message.list", "--param", `sessionID=${sessionID}`, "--param", "order=desc", "--param", "limit=2");
+    "session.message.list",
+    "--param",
+    `sessionID=${sessionID}`,
+    "--param",
+    "order=desc",
+    "--param",
+    "limit=2",
+  );
   if (!messages) return null;
   const last = messages.find((m) => m.type === "assistant" && m.tokens);
   // No reply in a non-empty list means something newer is queued, so keep
@@ -102,9 +111,22 @@ async function closeName(terminal) {
 
 // Text only: reasoning and tool output would flood hq's context.
 async function lastReply(sessionID) {
-  const [last] = (await server("session.message.list", "--param", `sessionID=${sessionID}`,
-    "--param", "order=desc", "--param", "type=assistant", "--param", "limit=1")) ?? [];
-  return (last?.content ?? []).filter((part) => part.type === "text").map((part) => part.text).join("\n\n");
+  const [last] =
+    (await server(
+      "session.message.list",
+      "--param",
+      `sessionID=${sessionID}`,
+      "--param",
+      "order=desc",
+      "--param",
+      "type=assistant",
+      "--param",
+      "limit=1",
+    )) ?? [];
+  return (last?.content ?? [])
+    .filter((part) => part.type === "text")
+    .map((part) => part.text)
+    .join("\n\n");
 }
 
 // The folder a session works in, which is another than this window's once it was moved.
@@ -116,9 +138,22 @@ const folderOf = (session) => session?.location?.directory ?? process.cwd();
 async function logClose(sessionID, text) {
   if (!/Checks[^\n]*:/.test(text)) return;
   const session = await server("session.get", "--param", `sessionID=${sessionID}`);
-  const child = execFile("node", [join(homedir(), ".local", "bin", "activity"), "close"], { windowsHide: true, timeout: 20_000 }, () => {});
+  const child = execFile(
+    "node",
+    [join(homedir(), ".local", "bin", "activity"), "close"],
+    { windowsHide: true, timeout: 20_000 },
+    () => {},
+  );
   child.stdin?.on("error", () => {}); // No node, or no log on this machine.
-  child.stdin?.end(JSON.stringify({ hook_event_name: "Stop", session_id: sessionID, cwd: folderOf(session), name: session?.title, last_assistant_message: text }));
+  child.stdin?.end(
+    JSON.stringify({
+      hook_event_name: "Stop",
+      session_id: sessionID,
+      cwd: folderOf(session),
+      name: session?.title,
+      last_assistant_message: text,
+    }),
+  );
 }
 
 // The last message of each session the log has taken, by its id and time. Until there is one, only what is
@@ -129,8 +164,13 @@ let opened = 0;
 // The messages typed since then, the oldest first. A page is five, since most turns have one, and more
 // are read until the last one taken, or an older one, turns up.
 async function typedSince(sessionID) {
-  const list = (...params) => reply("session.message.list", ...[`sessionID=${sessionID}`, "type=user", ...params].flatMap((one) => ["--param", one]));
-  const last = heard.get(sessionID) ?? { at: opened }, since = [];
+  const list = (...params) =>
+    reply(
+      "session.message.list",
+      ...[`sessionID=${sessionID}`, "type=user", ...params].flatMap((one) => ["--param", one]),
+    );
+  const last = heard.get(sessionID) ?? { at: opened },
+    since = [];
   let page = await list("order=desc", "limit=5");
   while (page?.data) {
     // The last one isn't there once it was undone, and what is older was read before it.
@@ -143,29 +183,49 @@ async function typedSince(sessionID) {
 }
 
 // Whether the log took a message. It says no when it couldn't be reached or written.
-const taken = ({ text, time }, sessionID) => new Promise((resolve) => {
-  const child = execFile("node", [join(homedir(), ".local", "bin", "activity"), "said"], { windowsHide: true, timeout: 20_000 }, (error) => resolve(!error));
-  child.stdin?.on("error", () => {}); // No node, or no log on this machine.
-  child.stdin?.end(JSON.stringify({ hook_event_name: "UserPromptSubmit", session_id: sessionID, prompt: text, typed_at: time.created }));
-});
+const taken = ({ text, time }, sessionID) =>
+  new Promise((resolve) => {
+    const child = execFile(
+      "node",
+      [join(homedir(), ".local", "bin", "activity"), "said"],
+      { windowsHide: true, timeout: 20_000 },
+      (error) => resolve(!error),
+    );
+    child.stdin?.on("error", () => {}); // No node, or no log on this machine.
+    child.stdin?.end(
+      JSON.stringify({
+        hook_event_name: "UserPromptSubmit",
+        session_id: sessionID,
+        prompt: text,
+        typed_at: time.created,
+      }),
+    );
+  });
 
 // Each is told until the log takes it, one look at a time so none is told twice.
 let saying = Promise.resolve();
-const logSaid = (sessionID) => (saying = saying.then(async () => {
-  for (const message of await typedSince(sessionID)) {
-    // One with no digit answers nothing by number.
-    if (/\d/.test(message.text ?? "") && !(await taken(message, sessionID))) return;
-    heard.set(sessionID, { id: message.id, at: message.time.created });
-  }
-}).catch(() => {}));
+const logSaid = (sessionID) =>
+  (saying = saying
+    .then(async () => {
+      for (const message of await typedSince(sessionID)) {
+        // One with no digit answers nothing by number.
+        if (/\d/.test(message.text ?? "") && !(await taken(message, sessionID))) return;
+        heard.set(sessionID, { id: message.id, at: message.time.created });
+      }
+    })
+    .catch(() => {}));
 
 // A turn that failed, or that someone stopped, leaves no close, so a one-line notice in the shape save-close.sh gives it says
 // why. None for one another turn took over from, or that ended with the program.
 const NOTICE = /^Turn (stopped on [a-z_]+|interrupted \([a-z_]+, [a-z_]+\)), with no close/;
 const BEFORE = "\n\nThe close before it, still unread:\n";
 function noticeOf({ type, data }) {
-  if (type === "session.execution.failed") return `Turn stopped on ${data.error?.type?.match(/^[a-z_]+$/)?.[0] ?? "unknown"}, with no close: ${data.error?.message?.replace(/\s+/g, " ").slice(0, 300) || "no error text"}`;
-  return { user: "Turn interrupted (user, stop), with no close.", inactivity: "Turn interrupted (system, inactivity), with no close." }[data.reason];
+  if (type === "session.execution.failed")
+    return `Turn stopped on ${data.error?.type?.match(/^[a-z_]+$/)?.[0] ?? "unknown"}, with no close: ${data.error?.message?.replace(/\s+/g, " ").slice(0, 300) || "no error text"}`;
+  return {
+    user: "Turn interrupted (user, stop), with no close.",
+    inactivity: "Turn interrupted (system, inactivity), with no close.",
+  }[data.reason];
 }
 
 async function saveClose(terminal, sessionID, text) {
@@ -186,12 +246,18 @@ async function saveClose(terminal, sessionID, text) {
   await mkdir(join(dir, "seen"), { recursive: true }); // hq moves a read close into seen/
   // As in save-close.sh, a full close, with its Checks: line, is also kept in reports/, and what hq hasn't read
   // yet stays whole, with this below it. A stop notice goes on top instead, and comes off once the worker carries on.
-  if (/^[*_ ]*checks:/im.test(text)) await mkdir(join(dir, "reports"), { recursive: true }).then(() => writeFile(join(dir, "reports", `${name}-${terminal}.md`), text)).catch(() => {});
+  if (/^[*_ ]*checks:/im.test(text))
+    await mkdir(join(dir, "reports"), { recursive: true })
+      .then(() => writeFile(join(dir, "reports", `${name}-${terminal}.md`), text))
+      .catch(() => {});
   const there = (await readFile(join(dir, `${name}.md`), "utf8").catch(() => "")).trimEnd();
   const unread = NOTICE.test(there) ? there.split(BEFORE).slice(1).join(BEFORE) : there;
   // Written beside the close and renamed over it, so hq never reads half of one.
   const tmp = join(dir, `.${name}.${process.pid}-${sessionID}.tmp`);
-  await writeFile(tmp, !unread ? text : NOTICE.test(text) ? `${text}${BEFORE}${unread}` : `${unread}\n\n## After that\n\n${text}`);
+  await writeFile(
+    tmp,
+    !unread ? text : NOTICE.test(text) ? `${text}${BEFORE}${unread}` : `${unread}\n\n## After that\n\n${text}`,
+  );
   await keepRead(name).catch(() => {});
   await rename(tmp, join(dir, `${name}.md`));
 }
@@ -200,8 +266,12 @@ async function saveClose(terminal, sessionID, text) {
 // archive before the next is saved, with its time.
 async function keepRead(name) {
   if ((await stat(join(HQ_STATE, "closes", `${name}.md`)).catch(() => null))?.size) return;
-  const read = join(HQ_STATE, "closes", "seen", `${name}.md`), { atime, mtime } = await stat(read), now = new Date(), two = (n) => String(n).padStart(2, "0");
-  const when = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}-${two(now.getHours())}${two(now.getMinutes())}${two(now.getSeconds())}`, kept = join(HQ_STATE, "closes-archive", `${name}-${when}_earlier.md`);
+  const read = join(HQ_STATE, "closes", "seen", `${name}.md`),
+    { atime, mtime } = await stat(read),
+    now = new Date(),
+    two = (n) => String(n).padStart(2, "0");
+  const when = `${now.getFullYear()}-${two(now.getMonth() + 1)}-${two(now.getDate())}-${two(now.getHours())}${two(now.getMinutes())}${two(now.getSeconds())}`,
+    kept = join(HQ_STATE, "closes-archive", `${name}-${when}_earlier.md`);
   await mkdir(join(HQ_STATE, "closes-archive"), { recursive: true });
   await copyFile(read, kept);
   await utimes(kept, atime, mtime);
@@ -211,15 +281,22 @@ async function keepRead(name) {
 // the installer ran, there is simply no save.
 async function saveDocs(sessionID) {
   const session = await server("session.get", "--param", `sessionID=${sessionID}`);
-  const child = execFile("node", [join(homedir(), ".local", "bin", "docs-history"), "hook"], { windowsHide: true }, () => {});
+  const child = execFile(
+    "node",
+    [join(homedir(), ".local", "bin", "docs-history"), "hook"],
+    { windowsHide: true },
+    () => {},
+  );
   child.stdin.on("error", () => {}); // node is missing, so nothing reads this.
-  child.stdin.end(JSON.stringify({ harness: "OpenCode", session_id: sessionID, cwd: folderOf(session), name: session?.title }));
+  child.stdin.end(
+    JSON.stringify({ harness: "OpenCode", session_id: sessionID, cwd: folderOf(session), name: session?.title }),
+  );
 }
 
 // The session `-s` names, which its server can be working on before this window shows it.
 function askedFor(argv) {
   const at = argv.findIndex((arg) => /^(-s|--session)(=|$)/.test(arg));
-  return at < 0 ? undefined : argv[at].split("=")[1] ?? argv[at + 1];
+  return at < 0 ? undefined : (argv[at].split("=")[1] ?? argv[at + 1]);
 }
 
 // OpenCode 2's TUI calls `setup` and runs the function it returns on dispose.
@@ -235,17 +312,29 @@ function setup(api) {
   // it was started for, as with `-s`, since HQ starts a worker's first turn before its window opens. It shows
   // that one a moment after this runs, and with `-c` only that says which it is. They stay its own when another
   // is on screen, where a subagent that ends can wake one for one more turn. A subagent's reply is no close.
-  const own = new Set([askedFor(process.argv)].filter(Boolean)), startedFor = process.argv.some((arg) => /^(-s|--session|-c|--continue)(=|$)/.test(arg));
+  const own = new Set([askedFor(process.argv)].filter(Boolean)),
+    startedFor = process.argv.some((arg) => /^(-s|--session|-c|--continue)(=|$)/.test(arg));
   const ended = async (sessionID, notice) => {
     // Before one is on screen, only the server knows whose subagent it is.
-    if (!api.data.session.get(sessionID) && (await server("session.get", "--param", `sessionID=${sessionID}`))?.parentID) return;
-    const text = notice ?? await lastReply(sessionID);
+    if (
+      !api.data.session.get(sessionID) &&
+      (await server("session.get", "--param", `sessionID=${sessionID}`))?.parentID
+    )
+      return;
+    const text = notice ?? (await lastReply(sessionID));
     if (!notice) logClose(sessionID, text);
     if (terminal) await saveClose(terminal, sessionID, text);
   };
   const stopSaving = api.data.listen(({ details: event }) => {
-    const sessionID = event.data?.sessionID, shown = routeSession(), started = event.type === "session.execution.started";
-    if (shown && ((startedFor && !own.size) || (started && sessionID === shown)) && !api.data.session.get(shown)?.parentID) own.add(shown);
+    const sessionID = event.data?.sessionID,
+      shown = routeSession(),
+      started = event.type === "session.execution.started";
+    if (
+      shown &&
+      ((startedFor && !own.size) || (started && sessionID === shown)) &&
+      !api.data.session.get(shown)?.parentID
+    )
+      own.add(shown);
     if (!sessionID || (sessionID !== shown && !own.has(sessionID))) return;
     // One can be opened on screen, where what it says is still for its session and not for you.
     const isSubagent = Boolean(api.data.session.get(sessionID)?.parentID);
@@ -255,7 +344,8 @@ function setup(api) {
     // Only a turn that finished leaves a close; an interrupted or failed one
     // may end mid-sentence.
     const notice = event.type === "session.execution.succeeded" ? undefined : noticeOf(event);
-    if ((notice || event.type === "session.execution.succeeded") && !isSubagent) ended(sessionID, notice).catch(() => {});
+    if ((notice || event.type === "session.execution.succeeded") && !isSubagent)
+      ended(sessionID, notice).catch(() => {});
   });
 
   if (!terminal) return stopSaving;

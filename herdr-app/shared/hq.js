@@ -3,5 +3,7 @@
 
 import { terminals } from "herdr";
 
-const isAnother = (address) => terminals().some((k) => k.address === address && k.state === "live" && k.labels?.["tc.agent"] !== "hq");
-export const called = (name, address = null) => (name?.toLowerCase() === "hq" && !(address && isAnother(address)) ? "HQ" : name);
+const isAnother = (address) =>
+  terminals().some((k) => k.address === address && k.state === "live" && k.labels?.["tc.agent"] !== "hq");
+export const called = (name, address = null) =>
+  name?.toLowerCase() === "hq" && !(address && isAnother(address)) ? "HQ" : name;

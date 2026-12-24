@@ -5,7 +5,8 @@ import assert from "node:assert/strict";
 export function under(ms, work, says = "it") {
   const took = [];
   while (took.length < 5) {
-    const from = performance.now(), result = work();
+    const from = performance.now(),
+      result = work();
     took.push(Math.round(performance.now() - from));
     if (took.at(-1) < ms) return result;
   }

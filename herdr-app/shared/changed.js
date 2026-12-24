@@ -12,12 +12,19 @@ import { day } from "./format.js";
 import { HoverCards } from "./hover-card.js";
 import { WORDS_TALL } from "./look.js";
 
-export const CHANGED = "tc.changed", SEEN = "tc.changed.seen";
-const KEPT = 40, NEW = 8, HIT = 24, CARD = 280;
+export const CHANGED = "tc.changed",
+  SEEN = "tc.changed.seen";
+const KEPT = 40,
+  NEW = 8,
+  HIT = 24,
+  CARD = 280;
 
 const seen = () => shared(SEEN) ?? [];
 export const changesNow = (asks) => changesIn(asks, seen());
-const changeOn = (part) => { const one = shared(CHANGED)?.[part]; return one && !seen().includes(one.key) ? one : null; };
+const changeOn = (part) => {
+  const one = shared(CHANGED)?.[part];
+  return one && !seen().includes(one.key) ? one : null;
+};
 // Which it is, for a part that's drawn again only when something it says changes.
 export const changeKey = (part) => changeOn(part)?.key ?? "";
 
@@ -27,7 +34,8 @@ export class ChangeCards extends HoverCards {
   tell(cx, id = this.on) {
     super.tell(cx, id);
     const up = this.warm ? this.on : null;
-    if (this.was && this.was !== up) setShared(SEEN, [...seen().filter((key) => key !== this.was), this.was].slice(-KEPT));
+    if (this.was && this.was !== up)
+      setShared(SEEN, [...seen().filter((key) => key !== this.was), this.was].slice(-KEPT));
     this.was = up;
   }
 }
@@ -39,11 +47,52 @@ export function changedDot(t, part, still = false) {
   const cards = t.motion?.changed;
   if (!one || !cards) return null;
   if (still) return div().size(NEW).flex_none().rounded_full().bg(t.unread);
-  const dot = h_flex().id(`changed-${part}`).size(HIT).flex_none().items_center().justify_center().cursor_pointer().accessibility_label(`Changed: ${one.title}`)
-    .on_click((_e, cx) => { cx.stop_propagation(); cards.now(one.key, cx); }).child(div().size(NEW).rounded_full().bg(t.unread));
-  return cards.card(one.key, t, dot, () => v_flex().gap(2)
-    .child(div().text_color(t.muted).child("You asked"))
-    .child(div().font_medium().child(one.title))
-    .child(h_flex().mt(6).min_h(24).gap(12).items_center().justify_between().child(div().line_height(WORDS_TALL).text_color(t.muted).child(`Live since ${day(one.at, { time: true, within: true })}`))
-      .when(Boolean(one.picture), (e) => e.child(textButton(`before-${part}`, "See before", t, (cx) => { cards.hide(cx); openPicture(one.picture); })))), { width: CARD }).mx((NEW - HIT) / 2);
+  const dot = h_flex()
+    .id(`changed-${part}`)
+    .size(HIT)
+    .flex_none()
+    .items_center()
+    .justify_center()
+    .cursor_pointer()
+    .accessibility_label(`Changed: ${one.title}`)
+    .on_click((_e, cx) => {
+      cx.stop_propagation();
+      cards.now(one.key, cx);
+    })
+    .child(div().size(NEW).rounded_full().bg(t.unread));
+  return cards
+    .card(
+      one.key,
+      t,
+      dot,
+      () =>
+        v_flex()
+          .gap(2)
+          .child(div().text_color(t.muted).child("You asked"))
+          .child(div().font_medium().child(one.title))
+          .child(
+            h_flex()
+              .mt(6)
+              .min_h(24)
+              .gap(12)
+              .items_center()
+              .justify_between()
+              .child(
+                div()
+                  .line_height(WORDS_TALL)
+                  .text_color(t.muted)
+                  .child(`Live since ${day(one.at, { time: true, within: true })}`),
+              )
+              .when(Boolean(one.picture), (e) =>
+                e.child(
+                  textButton(`before-${part}`, "See before", t, (cx) => {
+                    cards.hide(cx);
+                    openPicture(one.picture);
+                  }),
+                ),
+              ),
+          ),
+      { width: CARD },
+    )
+    .mx((NEW - HIT) / 2);
 }

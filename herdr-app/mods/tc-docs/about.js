@@ -21,16 +21,24 @@ export const KINDS = [
   { id: "note", one: "Note", many: "Notes", color: "muted", ink: "muted" },
 ];
 
-const RESEARCH = /\b(?:research|survey|rankings?|toolkit|vet|second look|references?$)/i, ASKS = /^(?:what|which|how|why)\b/i;
+const RESEARCH = /\b(?:research|survey|rankings?|toolkit|vet|second look|references?$)/i,
+  ASKS = /^(?:what|which|how|why)\b/i;
 const REVIEW = /\b(?:reviews?|audits?|retro|checks?|triage|bugs|sweep|drive|calls|trials?|probe|findings)\b/i;
-const PLAN = /\bplan\b/i, PLAN_PARTS = /^(?:where it stands|done when|out of scope|what gets built|what is left|acceptance|for the next session)\b/i;
+const PLAN = /\bplan\b/i,
+  PLAN_PARTS =
+    /^(?:where it stands|done when|out of scope|what gets built|what is left|acceptance|for the next session)\b/i;
 // A doc that links to this many pages on the web looked things up. Of 118 docs on 12/20, those with
 // as many that no word named were all research, and plans link to a few.
 const LOOKED_UP = 8;
 const links = (body) => new Set([...body.matchAll(/\]\((https?:\/\/[^)\s]+)/g)].map((m) => m[1])).size;
 
 function sorted(doc) {
-  const parts = doc.key.split("/"), file = parts.at(-1).replace(/\.md$/i, "").replace(/[-_ ]*\d{4}-\d{2}-\d{2}$/, ""), words = [file, doc.task].map((s) => (s ?? "").replace(/[-_]/g, " "));
+  const parts = doc.key.split("/"),
+    file = parts
+      .at(-1)
+      .replace(/\.md$/i, "")
+      .replace(/[-_ ]*\d{4}-\d{2}-\d{2}$/, ""),
+    words = [file, doc.task].map((s) => (s ?? "").replace(/[-_]/g, " "));
   // Someone's own first, since they named what they look for and the rest of these guess. A name counts with its hyphens too.
   const own = CUSTOM.kinds.find(({ when }) => [file, doc.task ?? "", ...words, doc.title].some((s) => when.test(s)));
   if (own) return own.id;
@@ -39,7 +47,13 @@ function sorted(doc) {
   if (ASKS.test(doc.title) || [...words, doc.title].some((s) => RESEARCH.test(s))) return "research";
   if ([...words, doc.title].some((s) => REVIEW.test(s))) return "review";
   if (links(doc.body) >= LOOKED_UP) return "research";
-  if (PLAN.test(file) || PLAN.test(doc.title) || doc.key.includes("/.claude/plans/") || doc.blocks.some((b) => /^h[23]$/.test(b.kind) && PLAN_PARTS.test(b.text))) return "plan";
+  if (
+    PLAN.test(file) ||
+    PLAN.test(doc.title) ||
+    doc.key.includes("/.claude/plans/") ||
+    doc.blocks.some((b) => /^h[23]$/.test(b.kind) && PLAN_PARTS.test(b.text))
+  )
+    return "plan";
   return "note";
 }
 
@@ -49,26 +63,35 @@ const asText = (source) => withoutLead(plain(source.replace(/\s+/g, " ").trim())
 // A doc's TL;DR as plain words: its opening sentence, if it has one, and its items, whole.
 function summary({ blocks, tldr }) {
   if (!tldr) return [];
-  const { said, items } = pointsIn(blocks, tldr), first = asText(said);
+  const { said, items } = pointsIn(blocks, tldr),
+    first = asText(said);
   return [...(first && !(items.length && first.endsWith(":")) ? [first] : []), ...items.map(asText)]; // "In short:" only leads into the list.
 }
 
 // The first paragraph that isn't a list, like a report's opening sentence. A TL;DR label with nothing under it isn't one.
 const BARE = /^\W*tl;?dr\W*$/i;
-const opener = ({ blocks, tldr }) => blocks.find((b, i) => b.kind === "text" && !ITEM.test(b.text) && !(tldr && i >= tldr.at && i < tldr.to) && !BARE.test(b.text))?.text ?? "", opening = (doc) => asText(opener(doc));
+const opener = ({ blocks, tldr }) =>
+    blocks.find(
+      (b, i) => b.kind === "text" && !ITEM.test(b.text) && !(tldr && i >= tldr.at && i < tldr.to) && !BARE.test(b.text),
+    )?.text ?? "",
+  opening = (doc) => asText(opener(doc));
 
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 // A verdict of good says where the work stands, which the summary's first point doesn't, so that
 // leads. Any other verdict is the answer itself.
 function lineOf(doc, points) {
-  const says = gist(doc), kind = doc.verdict?.kind;
+  const says = gist(doc),
+    kind = doc.verdict?.kind;
   if (kind === "other" && says) return capital(brief(says));
   return capital(brief(points[0] || (kind === "needs" ? "" : opening(doc)) || (kind === "needs" ? "" : says)));
 }
 
 // How the line says something came out, by the emoji it had before `asText` took that off (`signIn`), or null.
 function signOf(doc, line) {
-  const { said = "", items = [] } = doc.tldr ? pointsIn(doc.blocks, doc.tldr) : {}, from = [doc.verdict?.text ?? "", said, ...items, opener(doc)].map((text) => text.trim()).find((text) => signIn(text) && capital(brief(asText(text))) === line);
+  const { said = "", items = [] } = doc.tldr ? pointsIn(doc.blocks, doc.tldr) : {},
+    from = [doc.verdict?.text ?? "", said, ...items, opener(doc)]
+      .map((text) => text.trim())
+      .find((text) => signIn(text) && capital(brief(asText(text))) === line);
   return from ? signIn(from) : null;
 }
 
@@ -80,6 +103,16 @@ const summaryOf = (doc, points) => capital(brief(points.join(" ") || opening(doc
 // kept for each version of a doc, and the page asks for all of them as they load.
 const known = new WeakMap();
 export function aboutOf(doc) {
-  if (!known.has(doc)) { const points = summary(doc), line = lineOf(doc, points); known.set(doc, { kind: KINDS.find(({ id }) => id === sorted(doc)), line, sign: signOf(doc, line), about: summaryOf(doc, points), points }); }
+  if (!known.has(doc)) {
+    const points = summary(doc),
+      line = lineOf(doc, points);
+    known.set(doc, {
+      kind: KINDS.find(({ id }) => id === sorted(doc)),
+      line,
+      sign: signOf(doc, line),
+      about: summaryOf(doc, points),
+      points,
+    });
+  }
   return known.get(doc);
 }

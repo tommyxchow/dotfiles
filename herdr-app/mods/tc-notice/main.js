@@ -35,30 +35,125 @@ const ROOM = 254;
 const CORNER = 6;
 
 export default class Notice extends View {
-  init() { this.motion = new Motion(); }
+  init() {
+    this.motion = new Motion();
+  }
 
   // What the agent said when this came. It can say something else while this is up, and this is still about the first.
   said(action) {
-    if (this.words === undefined) { const k = terminals().find((one) => one.address === action.args?.terminal), says = k?.report?.msg ?? k?.report; this.words = typeof says === "string" ? says : ""; }
+    if (this.words === undefined) {
+      const k = terminals().find((one) => one.address === action.args?.terminal),
+        says = k?.report?.msg ?? k?.report;
+      this.words = typeof says === "string" ? says : "";
+    }
     return this.words;
   }
 
-  render(cx) { return this.motion.drawing(cx, () => this.draw(cx)); }
+  render(cx) {
+    return this.motion.drawing(cx, () => this.draw(cx));
+  }
   draw(cx) {
-    const t = dress(this.motion.on(theme(), cx)), { level, icon, action, overlay, ...said } = props() ?? {}, title = said.title ?? "", told = said.body ?? "";
-    const state = action?.name === "agent.focus" ? AGENT[level] : null, body = (state && this.said(action)) || told, app = state && appIcon(panes().find((one) => one.terminal === action.args?.terminal)?.program, ICON, t);
-    const login = LOGIN.exec(body)?.[1], command = login && `hc machine login ${login}`, close = () => closeOverlay(overlay);
-    const [mark, color] = MARKS[level] ?? [], lines = wordLines(body.replace(/\s+/g, " "), TEXT, ROOM, 2), cut = !login && (textPx(title, TEXT) > ROOM - (app ? ICON + 6 : 0) || lines.at(-1)?.endsWith("…"));
-    return v_flex().id("notice").map(tipRoom(t, "notice", 8)).role("status").size_full().px(14).justify_center().rounded(CORNER).bg(t.popover).text_size(TEXT).line_height("18px").text_color(t.foreground)
-      .when(Boolean(action?.name), (el) => el.cursor_pointer().map(lights(t, "notice", { radius: CORNER }))).on_click(() => { close(); if (action?.name) run(action.name, action.args ?? {}); })
+    const t = dress(this.motion.on(theme(), cx)),
+      { level, icon, action, overlay, ...said } = props() ?? {},
+      title = said.title ?? "",
+      told = said.body ?? "";
+    const state = action?.name === "agent.focus" ? AGENT[level] : null,
+      body = (state && this.said(action)) || told,
+      app = state && appIcon(panes().find((one) => one.terminal === action.args?.terminal)?.program, ICON, t);
+    const login = LOGIN.exec(body)?.[1],
+      command = login && `hc machine login ${login}`,
+      close = () => closeOverlay(overlay);
+    const [mark, color] = MARKS[level] ?? [],
+      lines = wordLines(body.replace(/\s+/g, " "), TEXT, ROOM, 2),
+      cut = !login && (textPx(title, TEXT) > ROOM - (app ? ICON + 6 : 0) || lines.at(-1)?.endsWith("…"));
+    return v_flex()
+      .id("notice")
+      .map(tipRoom(t, "notice", 8))
+      .role("status")
+      .size_full()
+      .px(14)
+      .justify_center()
+      .rounded(CORNER)
+      .bg(t.popover)
+      .text_size(TEXT)
+      .line_height("18px")
+      .text_color(t.foreground)
+      .when(Boolean(action?.name), (el) => el.cursor_pointer().map(lights(t, "notice", { radius: CORNER })))
+      .on_click(() => {
+        close();
+        if (action?.name) run(action.name, action.args ?? {});
+      })
       .map(tipOn(t, "notice", cut ? [title, body].filter(Boolean).join("\n") : null))
-      .child(h_flex().gap(10).items_start()
-        .child(h_flex().h(18).w(ICON).flex_none().items_center().justify_center().child(state ? stateMark(t, state) : icon ? image(icon).size(ICON) : mark ? svg(mark).size(ICON).text_color(color(t)) : div().size(8).rounded_full().bg(t.unread)))
-        .child(v_flex().flex_1().min_w(0)
-          .child(h_flex().gap(6).children([app, div().flex_1().min_w(0).truncate().font_semibold().child(login ? `${login} needs a login` : title)].filter(Boolean)))
-          .when(Boolean(body) && !login, (el) => el.child(v_flex().text_color(t.muted).children(lines.map((line) => div().truncate().child(line)))))
-          .when(Boolean(login), (el) => el.child(h_flex().gap(8).child(div().flex_1().min_w(0).truncate().map(codeWords()).text_color(t.muted).child(command))
-            .child(textButton("notice-copy", this.copied ? "Copied" : "Copy", t, (cx) => { cx.write_to_clipboard(command); this.copied = true; cx.notify(); })))))
-        .child(h_flex().h(18).flex_none().items_center().mr(-6).child(iconButton("notice-close", "mods/tc-docs/x.svg", true, t, close, "Close"))));
+      .child(
+        h_flex()
+          .gap(10)
+          .items_start()
+          .child(
+            h_flex()
+              .h(18)
+              .w(ICON)
+              .flex_none()
+              .items_center()
+              .justify_center()
+              .child(
+                state
+                  ? stateMark(t, state)
+                  : icon
+                    ? image(icon).size(ICON)
+                    : mark
+                      ? svg(mark).size(ICON).text_color(color(t))
+                      : div().size(8).rounded_full().bg(t.unread),
+              ),
+          )
+          .child(
+            v_flex()
+              .flex_1()
+              .min_w(0)
+              .child(
+                h_flex()
+                  .gap(6)
+                  .children(
+                    [
+                      app,
+                      div()
+                        .flex_1()
+                        .min_w(0)
+                        .truncate()
+                        .font_semibold()
+                        .child(login ? `${login} needs a login` : title),
+                    ].filter(Boolean),
+                  ),
+              )
+              .when(Boolean(body) && !login, (el) =>
+                el.child(
+                  v_flex()
+                    .text_color(t.muted)
+                    .children(lines.map((line) => div().truncate().child(line))),
+                ),
+              )
+              .when(Boolean(login), (el) =>
+                el.child(
+                  h_flex()
+                    .gap(8)
+                    .child(div().flex_1().min_w(0).truncate().map(codeWords()).text_color(t.muted).child(command))
+                    .child(
+                      textButton("notice-copy", this.copied ? "Copied" : "Copy", t, (cx) => {
+                        cx.write_to_clipboard(command);
+                        this.copied = true;
+                        cx.notify();
+                      }),
+                    ),
+                ),
+              ),
+          )
+          .child(
+            h_flex()
+              .h(18)
+              .flex_none()
+              .items_center()
+              .mr(-6)
+              .child(iconButton("notice-close", "mods/tc-docs/x.svg", true, t, close, "Close")),
+          ),
+      );
   }
 }

@@ -23,10 +23,16 @@ export function harnessesIn(log) {
 }
 
 export class Harnesses {
-  constructor() { this.seen = JSON.parse(localStorage.getItem("harnesses") ?? "{}"); this.saves = new Map(); this.running = new Map(); }
+  constructor() {
+    this.seen = JSON.parse(localStorage.getItem("harnesses") ?? "{}");
+    this.saves = new Map();
+    this.running = new Map();
+  }
 
   // Once for a draw, since every row asks.
-  look() { this.running = new Map(terminals().map((k) => [k.address, k.program])); }
+  look() {
+    this.running = new Map(terminals().map((k) => [k.address, k.program]));
+  }
 
   // `own` is the doc's session, from sessionFinder.
   of(doc, own) {
@@ -38,15 +44,28 @@ export class Harnesses {
   // After the docs load: what the history says, and what runs now, kept for once it has closed.
   async learn(docs, sessionOf) {
     this.look();
-    const was = JSON.stringify(this.seen), now = {};
+    const was = JSON.stringify(this.seen),
+      now = {};
     for (const doc of docs) {
-      const program = this.running.get(sessionOf(doc)?.address), kept = program?.icon ? { name: program.name, icon: program.icon, tint: Boolean(program.tint) } : this.seen[doc.key];
+      const program = this.running.get(sessionOf(doc)?.address),
+        kept = program?.icon
+          ? { name: program.name, icon: program.icon, tint: Boolean(program.tint) }
+          : this.seen[doc.key];
       if (kept) now[doc.key] = kept;
     }
     this.seen = now;
     if (JSON.stringify(now) !== was) localStorage.setItem("harnesses", JSON.stringify(now));
     // With no history there is nothing to ask, and on a Mac without git the question opens an install window.
-    const history = `${home()}/.local/state/docs-history`, log = !(await folderThere(history)) ? null : await exec("git", [`--git-dir=${history}`, "log", "-n", String(SAVES), "--format=%s%x09%(trailers:key=Session,valueonly,separator=%x20)"]).catch(() => null);
+    const history = `${home()}/.local/state/docs-history`,
+      log = !(await folderThere(history))
+        ? null
+        : await exec("git", [
+            `--git-dir=${history}`,
+            "log",
+            "-n",
+            String(SAVES),
+            "--format=%s%x09%(trailers:key=Session,valueonly,separator=%x20)",
+          ]).catch(() => null);
     if (log?.code === 0) this.saves = harnessesIn(log.stdout);
   }
 }

@@ -22,15 +22,21 @@ import { LIVE, stateColor, stateMark, stateName, stateWords } from "./work-state
 const SMALL = { box: 10, done: 6, now: 10, next: 4, skipped: 6, ci: 10, edge: 2, icon: 16 };
 const LARGE = {
   icon: 12, // An odd one in an even box starts on half a pixel, which draws it up and to the left.
-  box: 16, done: 16, now: 16, next: 6, edge: 2,
-  skipped: 16, ci: 16,
+  box: 16,
+  done: 16,
+  now: 16,
+  next: 6,
+  edge: 2,
+  skipped: 16,
+  ci: 16,
 };
 const LINE = 2;
 // The ring's slide and the line behind it, together, and slow enough to catch from the corner of an eye.
 const MOVES = { duration: 260, easing: "ease-out" };
 
 // The room a row gives its five: under its status in words, and by themselves on a narrow sidebar. Both leave whole px between marks.
-export const STATUS_PX = 118, ROW_PX = 70;
+export const STATUS_PX = 118,
+  ROW_PX = 70;
 // How tall the small ones are, and where the middle of step `i` is in `room` px, which the first and the last mark fill to its edges.
 export const STEPS_H = SMALL.box;
 export const middleOf = (i, room, { box } = SMALL) => Math.round(box / 2 + (i * (room - box)) / (STEPS.length - 1));
@@ -39,95 +45,291 @@ export const isShipped = (steps) => steps.at(-1).at === "done";
 
 // The step as its name and count, or null where its state says more: with none known, and for one at it again after its work
 // shipped, since "Shipped" isn't what it's doing.
-export const whereIn = (steps, state) => (steps && !(isShipped(steps) && state !== "wrong" && LIVE.has(state)) ? whereOf(steps) : null);
+export const whereIn = (steps, state) =>
+  steps && !(isShipped(steps) && state !== "wrong" && LIVE.has(state)) ? whereOf(steps) : null;
 
 // Where an agent's work stands, in words, the same wherever it shows: its state's mark, the step it's at and which of the
 // five that is, "Review 3 of 5". With no steps it's the state by name.
 // This goes over the steps, so nobody has to know the marks by heart or point at one, and it reads without color. `width` is what the two share. `ring` false
 // leaves the ring's place empty, for a list that draws it there itself (row-views.js).
-export function statusWords(t, id, { state, steps, since = null }, { width = STATUS_PX, now = Date.now(), ring = true } = {}) {
-  const byStep = whereIn(steps, state), { name, count } = byStep ?? { name: stateName(state) ?? "", count: "" }, loud = !byStep && (state === "blocked" || state === "wrong");
+export function statusWords(
+  t,
+  id,
+  { state, steps, since = null },
+  { width = STATUS_PX, now = Date.now(), ring = true } = {},
+) {
+  const byStep = whereIn(steps, state),
+    { name, count } = byStep ?? { name: stateName(state) ?? "", count: "" },
+    loud = !byStep && (state === "blocked" || state === "wrong");
   // With no steps, how long it's been at it since `since`, once that's a minute: "1h" and never "1h 48m", which wouldn't fit.
-  const end = count || (!byStep && state === "working" && since && now - since >= 60_000 ? duration(now - since).split(" ")[0] : "");
-  return h_flex().id(`status-words-${id}`).w(width).flex_none().gap(4).items_center().whitespace_nowrap()
-    .child(h_flex().w(14).flex_none().justify_center().children([(ring || state !== "working") && stateMark(t, state)].filter(Boolean)))
-    // Quieter than the agent's name, so a list reads down its names.
-    .child(div().flex_1().min_w(0).truncate().text_color(loud ? stateWords(t, state) : state === "idle" || state === "shipped" ? lookOf(t).faint : t.muted).child(name))
-    .when(Boolean(end), (el) => el.child(figures(end, TEXT).text_color(lookOf(t).faint)));
+  const end =
+    count ||
+    (!byStep && state === "working" && since && now - since >= 60_000 ? duration(now - since).split(" ")[0] : "");
+  return (
+    h_flex()
+      .id(`status-words-${id}`)
+      .w(width)
+      .flex_none()
+      .gap(4)
+      .items_center()
+      .whitespace_nowrap()
+      .child(
+        h_flex()
+          .w(14)
+          .flex_none()
+          .justify_center()
+          .children([(ring || state !== "working") && stateMark(t, state)].filter(Boolean)),
+      )
+      // Quieter than the agent's name, so a list reads down its names.
+      .child(
+        div()
+          .flex_1()
+          .min_w(0)
+          .truncate()
+          .text_color(loud ? stateWords(t, state) : state === "idle" || state === "shipped" ? lookOf(t).faint : t.muted)
+          .child(name),
+      )
+      .when(Boolean(end), (el) => el.child(figures(end, TEXT).text_color(lookOf(t).faint)))
+  );
 }
 
 // Both, one over the other, `line` high each, where a row has them to itself. Without steps it's the words alone.
-export const statusBlock = (t, id, { state, steps, since, now }, { width = STATUS_PX, line = 18 } = {}) => v_flex().id(`status-block-${id}`).w(width).flex_none()
-  .child(h_flex().h(line).items_center().child(statusWords(t, id, { state, steps, since }, { width })))
-  .when(Boolean(steps), (el) => el.child(h_flex().h(line).items_center().child(stepLine(t, id, steps, now, width))));
+export const statusBlock = (t, id, { state, steps, since, now }, { width = STATUS_PX, line = 18 } = {}) =>
+  v_flex()
+    .id(`status-block-${id}`)
+    .w(width)
+    .flex_none()
+    .child(
+      h_flex()
+        .h(line)
+        .items_center()
+        .child(statusWords(t, id, { state, steps, since }, { width })),
+    )
+    .when(Boolean(steps), (el) =>
+      el.child(
+        h_flex()
+          .h(line)
+          .items_center()
+          .child(stepLine(t, id, steps, now, width)),
+      ),
+    );
 
 // The marks on their line, `room` px wide. `now` is how the work stands at its step, by a state's name (stepState in
 // work-states.js), which says its color and whether it's a ring or an ×, and none at rest, which is gray. `policy` is how it moves, where something else
 // moves with it.
 export function stepLine(t, id, steps, now, room = ROW_PX, { large = false, policy = MOVES } = {}) {
-  const size = large ? LARGE : SMALL, { done, plain, ahead, next, skipped } = lookOf(t).steps, at = steps.findIndex((step) => step.at === "now"), shipped = at < 0, on = shipped ? steps.length - 1 : at, behind = shipped ? t.finished : done, ink = large ? t.popover : null;
+  const size = large ? LARGE : SMALL,
+    { done, plain, ahead, next, skipped } = lookOf(t).steps,
+    at = steps.findIndex((step) => step.at === "now"),
+    shipped = at < 0,
+    on = shipped ? steps.length - 1 : at,
+    behind = shipped ? t.finished : done,
+    ink = large ? t.popover : null;
   // Only one it has passed says why, and until then it's a step ahead like the rest.
   // CI has the last one's place once the work is live, and before that only where it went wrong, so nothing ahead reads as passed.
-  const bad = badCi(steps), checks = bad ? "failed" : shipped ? steps.at(-1).ci?.state : null;
-  const kinds = steps.map(({ at, why }, i) => (checks && i === steps.length - 1 ? "ci" : at === "skipped" && !why ? "next" : at)), left = kinds.map((kind, i) => middleOf(i, room, size) - size[kind] / 2), right = left.map((x, i) => x + size[kinds[i]]);
+  const bad = badCi(steps),
+    checks = bad ? "failed" : shipped ? steps.at(-1).ci?.state : null;
+  const kinds = steps.map(({ at, why }, i) =>
+      checks && i === steps.length - 1 ? "ci" : at === "skipped" && !why ? "next" : at,
+    ),
+    left = kinds.map((kind, i) => middleOf(i, room, size) - size[kind] / 2),
+    right = left.map((x, i) => x + size[kinds[i]]);
   // Another width is another drawing, so the marks don't slide when a panel is resized.
-  const name = (what) => `${what}-${room}-${id}`, still = isStill(), pace = t.motion?.walks?.(name(large ? "large" : "small"), shipped ? "shipped" : on, policy) ?? HELD, moves = (el, side) => (still ? el : el.transition(side, pace)), icon = (path, color) => svg(path).size(size.icon).flex_none().text_color(color);
+  const name = (what) => `${what}-${room}-${id}`,
+    still = isStill(),
+    pace = t.motion?.walks?.(name(large ? "large" : "small"), shipped ? "shipped" : on, policy) ?? HELD,
+    moves = (el, side) => (still ? el : el.transition(side, pace)),
+    icon = (path, color) => svg(path).size(size.icon).flex_none().text_color(color);
   // Green says it's known, so the line out of a hollow one stays gray.
   const unsure = (i) => kinds[i] === "skipped";
   // A filled line and a faint one, under the dots. They stop at the ring and at a hollow one, which show what's behind them, and
   // start and end in the middle of a dot. Few pieces, since a list draws this on every row.
-  const mid = (i) => middleOf(i, room, size), line = (what, from, color) => div().id(name(what)).absolute().left(from).top((size.box - LINE) / 2).h(LINE).bg(color);
+  const mid = (i) => middleOf(i, room, size),
+    line = (what, from, color) =>
+      div()
+        .id(name(what))
+        .absolute()
+        .left(from)
+        .top((size.box - LINE) / 2)
+        .h(LINE)
+        .bg(color);
   // The first one is there at Plan too, 0px long, since only a piece that was there before can grow. The one past a step that has just
   // turned hollow is new, so that one is simply there.
   const stops = steps.map((_, i) => i).filter((i) => i === on || (i > 0 && i < on && (unsure(i) || unsure(i - 1))));
-  const filled = stops.map((stop, k) => { const start = k ? stops[k - 1] : 0, from = kinds[start] === "skipped" ? right[start] : mid(start); return moves(line(`fill-${steps[start].id}`, from, !shipped && unsure(start) ? plain : behind).w(Math.max(0, (kinds[stop] === "done" ? mid(stop) : left[stop]) - from)), "width"); });
+  const filled = stops.map((stop, k) => {
+    const start = k ? stops[k - 1] : 0,
+      from = kinds[start] === "skipped" ? right[start] : mid(start);
+    return moves(
+      line(`fill-${steps[start].id}`, from, !shipped && unsure(start) ? plain : behind).w(
+        Math.max(0, (kinds[stop] === "done" ? mid(stop) : left[stop]) - from),
+      ),
+      "width",
+    );
+  });
   // The next piece waits at the ring with no length, since only one that's already there can grow.
-  if (on > 0 && on < steps.length - 1 && unsure(on - 1)) filled.push(moves(line(`fill-${steps[on].id}`, mid(on), behind).w(0), "width"));
+  if (on > 0 && on < steps.length - 1 && unsure(on - 1))
+    filled.push(moves(line(`fill-${steps[on].id}`, mid(on), behind).w(0), "width"));
   const marks = steps.map(({ id: step }, i) => {
-    const kind = kinds[i], wide = size[kind];
+    const kind = kinds[i],
+      wide = size[kind];
     if (kind === "now") return null;
-    const mark = div().id(`step-${id}-${step}`).absolute().left(left[i]).top((size.box - wide) / 2).size(wide).rounded_full();
-    if (kind === "ci") return mark.flex().items_center().justify_center().map((el) => ciMark(t, el, checks, { large, size, ink, green: behind, plain, icon }));
-    return kind === "next" ? mark.bg(next) : kind === "skipped" ? (large ? mark.child(svg("mods/tc-side/circle-slash.svg").size(wide).text_color(skipped)) : mark.border_1().border_color(skipped)) : large ? mark.bg(behind).flex().items_center().justify_center().child(icon("mods/tc-side/check-bold.svg", ink)) : mark.bg(behind);
+    const mark = div()
+      .id(`step-${id}-${step}`)
+      .absolute()
+      .left(left[i])
+      .top((size.box - wide) / 2)
+      .size(wide)
+      .rounded_full();
+    if (kind === "ci")
+      return mark
+        .flex()
+        .items_center()
+        .justify_center()
+        .map((el) => ciMark(t, el, checks, { large, size, ink, green: behind, plain, icon }));
+    return kind === "next"
+      ? mark.bg(next)
+      : kind === "skipped"
+        ? large
+          ? mark.child(svg("mods/tc-side/circle-slash.svg").size(wide).text_color(skipped))
+          : mark.border_1().border_color(skipped)
+        : large
+          ? mark.bg(behind).flex().items_center().justify_center().child(icon("mods/tc-side/check-bold.svg", ink))
+          : mark.bg(behind);
   });
   // An × is where it went wrong, so one on Shipped leaves the step it's at a plain ring.
-  const wrong = now === "wrong" && !bad, color = stateColor(t, bad && now === "wrong" ? null : now) ?? t.muted, face = () => h_flex().id(`step-${id}-${steps[on].id}`).size_full().items_center().justify_center().rounded_full();
-  const here = () => (!wrong ? face().border(size.edge).border_color(color) : large ? face().bg(color).child(icon("mods/tc-side/x-bold.svg", ink)) : face().child(icon("mods/tc-side/x-bold.svg", color)));
-  return div().id(`steps-${id}`).relative().w(room).h(size.box).flex_none().children([
-    ...filled, on < steps.length - 1 && moves(line("ahead", right[on], ahead).right(room - (checks ? left.at(-1) : mid(steps.length - 1))), "left"), ...marks,
-    !shipped && kinds[on] !== "ci" && moves(div().id(name("now")).absolute().left(left[on]).top(0).size(size.now), "left").child(here()),
-  ].filter(Boolean));
+  const wrong = now === "wrong" && !bad,
+    color = stateColor(t, bad && now === "wrong" ? null : now) ?? t.muted,
+    face = () => h_flex().id(`step-${id}-${steps[on].id}`).size_full().items_center().justify_center().rounded_full();
+  const here = () =>
+    !wrong
+      ? face().border(size.edge).border_color(color)
+      : large
+        ? face().bg(color).child(icon("mods/tc-side/x-bold.svg", ink))
+        : face().child(icon("mods/tc-side/x-bold.svg", color));
+  return div()
+    .id(`steps-${id}`)
+    .relative()
+    .w(room)
+    .h(size.box)
+    .flex_none()
+    .children(
+      [
+        ...filled,
+        on < steps.length - 1 &&
+          moves(line("ahead", right[on], ahead).right(room - (checks ? left.at(-1) : mid(steps.length - 1))), "left"),
+        ...marks,
+        !shipped &&
+          kinds[on] !== "ci" &&
+          moves(div().id(name("now")).absolute().left(left[on]).top(0).size(size.now), "left").child(here()),
+      ].filter(Boolean),
+    );
 }
 
 // What CI came to, in the last one's place. Only a failure has a color that's loud. The large ones are full discs like the rest, but
 // for the ring, since nothing is known yet while it runs.
 function ciMark(t, el, state, { large, size, ink, green, plain, icon }) {
-  if (state === "running") return el.child(svg("mods/tc-side/circle-dashed.svg").size(large ? size.ci : 12).flex_none().text_color(green));
-  const [name, color] = { failed: ["tc-side/x-bold", stateColor(t, "wrong")], unrun: ["tc-docs/minus", plain] }[state] ?? ["tc-side/check-bold", green];
-  return large ? el.bg(color).child(icon(`mods/${name}.svg`, ink)) : el.child(state === "unrun" ? svg(`mods/${name}.svg`).size(12).flex_none().text_color(color) : icon(`mods/${name}.svg`, color));
+  if (state === "running")
+    return el.child(
+      svg("mods/tc-side/circle-dashed.svg")
+        .size(large ? size.ci : 12)
+        .flex_none()
+        .text_color(green),
+    );
+  const [name, color] = { failed: ["tc-side/x-bold", stateColor(t, "wrong")], unrun: ["tc-docs/minus", plain] }[
+    state
+  ] ?? ["tc-side/check-bold", green];
+  return large
+    ? el.bg(color).child(icon(`mods/${name}.svg`, ink))
+    : el.child(
+        state === "unrun"
+          ? svg(`mods/${name}.svg`).size(12).flex_none().text_color(color)
+          : icon(`mods/${name}.svg`, color),
+      );
 }
 
 // The large ones in a table: every mark is at the left of its column, `column` px wide, and `columnNames` has each name centered
 // over it. `each` can add to a step's own place, like a tooltip, since a mark alone is small to point at.
 export function stepColumns(t, id, steps, now, column, { tall = LARGE.box, each = null } = {}) {
-  return div().relative().w(STEPS.length * column).h(tall).flex_none().child(h_flex().h(tall).items_center().child(stepLine(t, id, steps, now, (STEPS.length - 1) * column + LARGE.box, { large: true })))
-    .when(Boolean(each), (el) => el.children(steps.map((step, i) => each(step, div().id(`cell-${id}-${step.id}`).absolute().left(i * column).top(0).w(column).h(tall)))));
+  return div()
+    .relative()
+    .w(STEPS.length * column)
+    .h(tall)
+    .flex_none()
+    .child(
+      h_flex()
+        .h(tall)
+        .items_center()
+        .child(stepLine(t, id, steps, now, (STEPS.length - 1) * column + LARGE.box, { large: true })),
+    )
+    .when(Boolean(each), (el) =>
+      el.children(
+        steps.map((step, i) =>
+          each(
+            step,
+            div()
+              .id(`cell-${id}-${step.id}`)
+              .absolute()
+              .left(i * column)
+              .top(0)
+              .w(column)
+              .h(tall),
+          ),
+        ),
+      ),
+    );
 }
 
 const NAME = 12;
 // A step's name, `middle` px from the left of what holds it.
-const named = (name, middle) => h_flex().absolute().top(0).left(middle - 40).w(80).justify_center().whitespace_nowrap().text_size(NAME).child(name);
-export const columnNames = (steps, column) => div().relative().w(STEPS.length * column).h(20).flex_none().children(steps.map(({ name }, i) => named(name, i * column + LARGE.box / 2)));
+const named = (name, middle) =>
+  h_flex()
+    .absolute()
+    .top(0)
+    .left(middle - 40)
+    .w(80)
+    .justify_center()
+    .whitespace_nowrap()
+    .text_size(NAME)
+    .child(name);
+export const columnNames = (steps, column) =>
+  div()
+    .relative()
+    .w(STEPS.length * column)
+    .h(20)
+    .flex_none()
+    .children(steps.map(({ name }, i) => named(name, i * column + LARGE.box / 2)));
 
 // The large ones with each step's name centered under its mark, in `room` px. The first name and the last end at its edges, so the
 // line starts and stops a little inside them.
 function endsOf(steps, room) {
-  const half = (step) => Math.round(textPx(step.name, NAME) / 2), left = half(steps[0]) - LARGE.box / 2;
+  const half = (step) => Math.round(textPx(step.name, NAME) / 2),
+    left = half(steps[0]) - LARGE.box / 2;
   return { left, long: room - left - half(steps.at(-1)) + LARGE.box / 2 };
 }
 export function namedSteps(t, id, steps, now, room) {
-  const { faint } = lookOf(t), { left, long } = endsOf(steps, room);
-  return v_flex().id(`named-${id}`).w(room).gap(4).pt(2).child(div().pl(left).child(stepLine(t, id, steps, now, long, { large: true })))
-    .child(div().relative().h(18).children(steps.map(({ id: step, name, at }, i) => named(nameOf({ id: step, name, at }), left + middleOf(i, long, LARGE)).id(`name-${id}-${step}`)
-      .text_color(at === "now" ? t.foreground : at === "done" ? t.muted : faint).when(at === "now", (el) => el.font_medium()))));
+  const { faint } = lookOf(t),
+    { left, long } = endsOf(steps, room);
+  return v_flex()
+    .id(`named-${id}`)
+    .w(room)
+    .gap(4)
+    .pt(2)
+    .child(
+      div()
+        .pl(left)
+        .child(stepLine(t, id, steps, now, long, { large: true })),
+    )
+    .child(
+      div()
+        .relative()
+        .h(18)
+        .children(
+          steps.map(({ id: step, name, at }, i) =>
+            named(nameOf({ id: step, name, at }), left + middleOf(i, long, LARGE))
+              .id(`name-${id}-${step}`)
+              .text_color(at === "now" ? t.foreground : at === "done" ? t.muted : faint)
+              .when(at === "now", (el) => el.font_medium()),
+          ),
+        ),
+    );
 }

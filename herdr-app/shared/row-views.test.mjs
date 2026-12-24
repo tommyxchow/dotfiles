@@ -2,22 +2,78 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod, find, nested, text } from "../test/fake-host.mjs";
 
-const { RowViews, onView } = await loadMod("../shared/row-views.js"), { HoverCards } = await loadMod("../shared/hover-card.js"), { tipOn } = await loadMod("../shared/tip.js");
-const { Motion } = await import("./motion.js"), { theme } = await import("herdr"), { div } = await import("gpui-kit");
+const { RowViews, onView } = await loadMod("../shared/row-views.js"),
+  { HoverCards } = await loadMod("../shared/hover-card.js"),
+  { tipOn } = await loadMod("../shared/tip.js");
+const { Motion } = await import("./motion.js"),
+  { theme } = await import("herdr"),
+  { div } = await import("gpui-kit");
 
 // A list whose rows are views of their own, except those in `inList`, and what each redraw is of.
 function list(ids, inList = []) {
-  const motion = new Motion(), views = new RowViews(), cards = new HoverCards(), told = [], drew = [], waits = [];
+  const motion = new Motion(),
+    views = new RowViews(),
+    cards = new HoverCards(),
+    told = [],
+    drew = [],
+    waits = [];
   let now = 0;
-  const cx = { new: (View, props) => nested(View, props, cx), notify: (one) => told.push(one ? [...views.views].find(([, own]) => own.entity === one)?.[0] ?? "gone" : "here"), spawn() {}, timer: { after: (ms, fn) => waits.push({ at: now + ms, fn }) } };
+  const cx = {
+    new: (View, props) => nested(View, props, cx),
+    notify: (one) => told.push(one ? ([...views.views].find(([, own]) => own.entity === one)?.[0] ?? "gone") : "here"),
+    spawn() {},
+    timer: { after: (ms, fn) => waits.push({ at: now + ms, fn }) },
+  };
   cards.redraw = () => told.push("list");
-  const row = (t, id) => { drew.push(id); return cards.card(id, t, div().id(`the-${id}`).child(id).map(tipOn(t, `icon-${id}`, "Pin")), () => `about ${id}`, { beside: true }); };
-  const it = { cx, ids, inList, cards, views, told, drew,
-    draw: () => views.drawing(cx, () => { const t = Object.assign(Object.create(theme()), motion.on(theme(), cx)); return div().children(it.ids.map((id) => (it.inList.includes(id) ? row(t, id) : views.row(t, id, (t) => row(t, id))))); }),
-    pass: (ms) => { const until = now + ms; for (;;) { const due = waits.filter((w) => w.at <= until).sort((a, b) => a.at - b.at)[0]; if (!due) break; waits.splice(waits.indexOf(due), 1); now = due.at; due.fn(cx); } now = until; },
+  const row = (t, id) => {
+    drew.push(id);
+    return cards.card(
+      id,
+      t,
+      div()
+        .id(`the-${id}`)
+        .child(id)
+        .map(tipOn(t, `icon-${id}`, "Pin")),
+      () => `about ${id}`,
+      { beside: true },
+    );
+  };
+  const it = {
+    cx,
+    ids,
+    inList,
+    cards,
+    views,
+    told,
+    drew,
+    draw: () =>
+      views.drawing(cx, () => {
+        const t = Object.assign(Object.create(theme()), motion.on(theme(), cx));
+        return div().children(
+          it.ids.map((id) => (it.inList.includes(id) ? row(t, id) : views.row(t, id, (t) => row(t, id)))),
+        );
+      }),
+    pass: (ms) => {
+      const until = now + ms;
+      for (;;) {
+        const due = waits.filter((w) => w.at <= until).sort((a, b) => a.at - b.at)[0];
+        if (!due) break;
+        waits.splice(waits.indexOf(due), 1);
+        now = due.at;
+        due.fn(cx);
+      }
+      now = until;
+    },
     over: (id, on = true) => find(it.draw(), `row-${id}`).handlers.on_hover(on, cx),
-    up: () => { const root = it.draw(); return ids.filter((id) => find(root, `${id}-inside`)).join(); } };
-  it.draw(); it.pass(0); told.length = 0; drew.length = 0;
+    up: () => {
+      const root = it.draw();
+      return ids.filter((id) => find(root, `${id}-inside`)).join();
+    },
+  };
+  it.draw();
+  it.pass(0);
+  told.length = 0;
+  drew.length = 0;
   return it;
 }
 
@@ -33,17 +89,49 @@ test("the list draws none of its rows again once each is a view of its own", () 
 
 test("what a press on the view puts off is run on the view too, and drawn", async () => {
   // As in Herdr: a timer started in a task redraws nothing by its own `cx`.
-  const timers = [], drawn = [], dead = { notify() {} }, task = { notify: (view) => drawn.push(view ?? "view"), timer: { after: (_ms, fn) => timers.push(fn) } };
-  const press = onView({ spawn: (fn) => fn(task) }), turn = async () => { for (let i = 0; i < 4; i++) await null; }, ran = [];
-  press((cx) => { ran.push("press"); cx.timer.after(200, (cx) => { ran.push("end"); cx.notify("marker"); }); });
+  const timers = [],
+    drawn = [],
+    dead = { notify() {} },
+    task = { notify: (view) => drawn.push(view ?? "view"), timer: { after: (_ms, fn) => timers.push(fn) } };
+  const press = onView({ spawn: (fn) => fn(task) }),
+    turn = async () => {
+      for (let i = 0; i < 4; i++) await null;
+    },
+    ran = [];
+  press((cx) => {
+    ran.push("press");
+    cx.timer.after(200, (cx) => {
+      ran.push("end");
+      cx.notify("marker");
+    });
+  });
   await turn();
   assert.deepEqual([ran, drawn], [["press"], ["view"]]);
-  timers.shift()(dead); await turn();
-  assert.deepEqual([ran, drawn], [["press", "end"], ["view", "marker", "view"]]);
+  timers.shift()(dead);
+  await turn();
+  assert.deepEqual(
+    [ran, drawn],
+    [
+      ["press", "end"],
+      ["view", "marker", "view"],
+    ],
+  );
 
-  let read; drawn.length = 0; task.spawn = (fn) => fn(dead);
-  press((cx) => cx.spawn(async (cx) => { await new Promise((done) => { read = done; }); cx.notify(); }));
-  await turn(); assert.deepEqual(drawn, ["view"]);
-  read(); await turn(); await turn();
+  let read;
+  drawn.length = 0;
+  task.spawn = (fn) => fn(dead);
+  press((cx) =>
+    cx.spawn(async (cx) => {
+      await new Promise((done) => {
+        read = done;
+      });
+      cx.notify();
+    }),
+  );
+  await turn();
+  assert.deepEqual(drawn, ["view"]);
+  read();
+  await turn();
+  await turn();
   assert.deepEqual(drawn, ["view", "view"], "and what it read shows");
 });

@@ -14,22 +14,30 @@ function crc32(buf) {
   return ~c >>> 0;
 }
 function chunk(type, body) {
-  const head = Buffer.alloc(8), tail = Buffer.alloc(4);
+  const head = Buffer.alloc(8),
+    tail = Buffer.alloc(4);
   head.writeUInt32BE(body.length, 0);
   head.write(type, 4, "ascii");
   tail.writeUInt32BE(crc32(Buffer.concat([Buffer.from(type, "ascii"), body])), 0);
   return Buffer.concat([head, body, tail]);
 }
 function encodePng(width, height, pixel, channels = 4) {
-  const stride = width * channels, raw = Buffer.alloc((stride + 1) * height);
+  const stride = width * channels,
+    raw = Buffer.alloc((stride + 1) * height);
   const at = (x, y) => (x < 0 || y < 0 ? 0 : pixel(Math.floor(x / channels), y)[x % channels]);
   for (let y = 0; y < height; y++) {
     const filter = y % 5;
     raw[y * (stride + 1)] = filter;
     for (let x = 0; x < stride; x++) {
-      const value = at(x, y), left = at(x - channels, y), up = at(x, y - 1), upLeft = at(x - channels, y - 1);
+      const value = at(x, y),
+        left = at(x - channels, y),
+        up = at(x, y - 1),
+        upLeft = at(x - channels, y - 1);
       const paeth = () => {
-        const p = left + up - upLeft, pa = Math.abs(p - left), pb = Math.abs(p - up), pc = Math.abs(p - upLeft);
+        const p = left + up - upLeft,
+          pa = Math.abs(p - left),
+          pb = Math.abs(p - up),
+          pc = Math.abs(p - upLeft);
         return pa <= pb && pa <= pc ? left : pb <= pc ? up : upLeft;
       };
       const predictor = [0, left, up, (left + up) >> 1, paeth()][filter];
@@ -43,12 +51,15 @@ function encodePng(width, height, pixel, channels = 4) {
   ihdr[9] = channels === 4 ? 6 : 2;
   return Buffer.concat([
     Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0)),
+    chunk("IHDR", ihdr),
+    chunk("IDAT", deflateSync(raw)),
+    chunk("IEND", Buffer.alloc(0)),
   ]);
 }
 
 // A 40 by 30 dark window; `lit` pixels in its top-left corner are drawn light.
-const W = 40, H = 30;
+const W = 40,
+  H = 30;
 const frame = (lit = 0) => encodePng(W, H, (x, y) => (y * W + x < lit ? [230, 230, 230, 255] : [16, 16, 16, 255]));
 
 test("reads the pixels back from rows that use every PNG filter", () => {
@@ -62,9 +73,13 @@ test("reads the pixels back from rows that use every PNG filter", () => {
 
 // A fake window: each shot advances the clock 50ms, as `herdr-app shot` takes about that long.
 function fakeWindow(frames) {
-  let t = 0, i = 0;
+  let t = 0,
+    i = 0;
   return {
-    shoot: () => { t += 50; return frames[Math.min(i++, frames.length - 1)]; },
+    shoot: () => {
+      t += 50;
+      return frames[Math.min(i++, frames.length - 1)];
+    },
     now: () => t,
     shots: () => i,
   };
@@ -87,7 +102,7 @@ test("a working agent's ring that keeps turning doesn't stop the frame settling"
 });
 
 test("a frame that never stops changing is returned unsettled at the deadline", () => {
-  const scrolling = Array.from({ length: 100 }, (_, i) => frame(i * 100 % (W * H)));
+  const scrolling = Array.from({ length: 100 }, (_, i) => frame((i * 100) % (W * H)));
   const result = settle({ ...fakeWindow(scrolling), tolerance: 20 / (W * H), timeoutMs: 1000 });
   assert.equal(result.settled, false);
   assert.equal(result.waited, 1000);

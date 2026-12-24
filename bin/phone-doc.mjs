@@ -18,32 +18,43 @@ import { fontCss } from "../plugins/tc/skills/uat/picture.mjs";
 import { isMain, launchChrome } from "../plugins/tc/skills/uat/walk.mjs";
 
 // Chrome rounds a page to a 300th of an inch, which leaves a white line down its side unless the size is a multiple of 8.
-const WIDTH = 432, EDGE = 22, INNER = WIDTH - 2 * EDGE;
+const WIDTH = 432,
+  EDGE = 22,
+  INNER = WIDTH - 2 * EDGE;
 // A PDF page can be at most 14,400 points tall, and a CSS pixel is three quarters of one.
 const TALLEST = 14400 / 0.75;
 const MOST_BYTES = 20e6;
 // Tried in turn on a file over that size: JPEG at full size first, then narrower. 900 is still twice the page's width.
 const PICTURE_WIDTHS = [16384, 2400, 1600, 900];
 
-const escape = (text) => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+const escape = (text) =>
+  String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
 // Tags a doc writes by hand, whose words stay. Anything else in angle brackets, like <slug>, is a word.
-const TAGS = /<\/?(?:a|b|i|u|s|em|strong|code|kbd|sub|sup|small|span|div|p|center|details|summary|img|picture|source|table|thead|tbody|tr|t[hd]|[uo]l|li|h[1-6])(?:\s+(?:open|[\w:-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'<>]+)))*\s*\/?>/gi;
+const TAGS =
+  /<\/?(?:a|b|i|u|s|em|strong|code|kbd|sub|sup|small|span|div|p|center|details|summary|img|picture|source|table|thead|tbody|tr|t[hd]|[uo]l|li|h[1-6])(?:\s+(?:open|[\w:-]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'<>]+)))*\s*\/?>/gi;
 const capital = (text) => text.replace(/^\s*\S/, (first) => first.toUpperCase());
 
 // Bold, italics, code, strikes and web links. A link to a file is only its words, since a phone can't open it.
 export function inline(text) {
-  const kept = [], keep = (html) => `\0${kept.push(html) - 1}\0`;
-  let out = text.replace(/\0/g, "")
-    .replace(/(?<!\\)(`+)(?!`)([\s\S]*?[^`])\1(?!`)/g, (_all, _marks, code) => keep(`<code>${escape(code.replace(/^ (.*) $/s, "$1"))}</code>`))
+  const kept = [],
+    keep = (html) => `\0${kept.push(html) - 1}\0`;
+  let out = text
+    .replace(/\0/g, "")
+    .replace(/(?<!\\)(`+)(?!`)([\s\S]*?[^`])\1(?!`)/g, (_all, _marks, code) =>
+      keep(`<code>${escape(code.replace(/^ (.*) $/s, "$1"))}</code>`),
+    )
     .replace(/\\([!-/:-@[-`{-~])/g, (_all, mark) => keep(escape(mark)))
     .replace(/<(https?:\/\/[^\s<>]+)>/g, (_all, url) => keep(`<a href="${escape(url)}">${escape(url)}</a>`))
     .replace(/<br\s*\/?>/gi, () => keep("<br>"))
     .replace(TAGS, "");
-  out = out.replace(/\[([^[\]]+)\]\((?:<([^<>]*)>|((?:[^()\s]|\([^()\s]*\))*))(?:\s+"[^"]*")?\)/g, (_all, words, spaced, bare) => {
-    const to = spaced ?? bare;
-    return /^(?:https?|mailto):/i.test(to) ? `${keep(`<a href="${escape(to)}">`)}${words}${keep("</a>")}` : words;
-  });
+  out = out.replace(
+    /\[([^[\]]+)\]\((?:<([^<>]*)>|((?:[^()\s]|\([^()\s]*\))*))(?:\s+"[^"]*")?\)/g,
+    (_all, words, spaced, bare) => {
+      const to = spaced ?? bare;
+      return /^(?:https?|mailto):/i.test(to) ? `${keep(`<a href="${escape(to)}">`)}${words}${keep("</a>")}` : words;
+    },
+  );
   out = escape(out)
     .replace(/\*\*(?=\S)([\s\S]*?\S)\*\*/g, "<b>$1</b>")
     .replace(/(^|[^\w*])([*_])(?=\S)([^*_]*[^\s*_])\2(?![\w*])/g, "$1<i>$3</i>")
@@ -63,8 +74,12 @@ export function prose(text) {
   const lines = text.split("\n");
   let out = "";
   for (let i = 0; i < lines.length;) {
-    const line = lines[i], item = ITEM.exec(line);
-    if (!line.trim()) { i++; continue; }
+    const line = lines[i],
+      item = ITEM.exec(line);
+    if (!line.trim()) {
+      i++;
+      continue;
+    }
     const fence = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/.exec(line)?.[1]; // One that starts on a bullet's own line.
     if (fence) {
       const from = i++;
@@ -72,37 +87,64 @@ export function prose(text) {
       out += code({ text: lines.slice(from, ++i).join("\n") });
       continue;
     }
-    if (/^\s*([-*_])(?:\s*\1){2,}\s*$/.test(line)) { out += "<hr>"; i++; continue; }
+    if (/^\s*([-*_])(?:\s*\1){2,}\s*$/.test(line)) {
+      out += "<hr>";
+      i++;
+      continue;
+    }
     if (/^\s*>/.test(line)) {
       const quoted = [];
-      while (i < lines.length && lines[i].trim() && !(quoted.length && ITEM.test(lines[i]))) quoted.push(lines[i++].replace(/^\s*> ?/, ""));
+      while (i < lines.length && lines[i].trim() && !(quoted.length && ITEM.test(lines[i])))
+        quoted.push(lines[i++].replace(/^\s*> ?/, ""));
       out += `<blockquote>${prose(quoted.join("\n"))}</blockquote>`;
       continue;
     }
     if (item) {
-      const edge = item[1].length, own = [item[4]];
+      const edge = item[1].length,
+        own = [item[4]];
       for (i++; i < lines.length; i++) {
         const next = ITEM.exec(lines[i]);
-        if (next ? next[1].length <= edge : lines[i].trim() && !lines[i - 1].trim() && /^\s*/.exec(lines[i])[0].length <= edge) break;
+        if (
+          next
+            ? next[1].length <= edge
+            : lines[i].trim() && !lines[i - 1].trim() && /^\s*/.exec(lines[i])[0].length <= edge
+        )
+          break;
         own.push(lines[i]);
       }
       const body = level(own.join("\n"), line.length - item[4].length);
       const [, box, rest] = /^\[([ xX])\]\s+([\s\S]*)$/.exec(body) ?? [null, null, body];
       const mark = box === null ? "" : `<span class="box">${box === " " ? "☐" : "☑"}</span> `;
-      const tag = item[3] ? "ol" : "ul", inner = prose(rest).replace(/^<p>([\s\S]*?)<\/p>/, "$1");
+      const tag = item[3] ? "ol" : "ul",
+        inner = prose(rest).replace(/^<p>([\s\S]*?)<\/p>/, "$1");
       const li = `<li${box === null ? "" : ' class="check"'}>${mark}${inner}</li>`;
       // Items come one at a time, so one of the same kind right before this joins it.
-      out = out.endsWith(`</${tag}>`) ? `${out.slice(0, -5)}${li}</${tag}>` : `${out}<${tag}${item[3] ? ` start="${item[3]}"` : ""}>${li}</${tag}>`;
+      out = out.endsWith(`</${tag}>`)
+        ? `${out.slice(0, -5)}${li}</${tag}>`
+        : `${out}<${tag}${item[3] ? ` start="${item[3]}"` : ""}>${li}</${tag}>`;
       continue;
     }
-    if (/^(?: {4}|\t)/.test(line)) { // Code set in by four, which no line of a paragraph gets here with.
+    if (/^(?: {4}|\t)/.test(line)) {
+      // Code set in by four, which no line of a paragraph gets here with.
       const from = i;
       while (i < lines.length && /^(?: {4}|\t|\s*$)/.test(lines[i])) i++;
-      out += code({ text: ["```", ...lines.slice(from, i).map((l) => l.replace(/^(?: {4}|\t)/, "")).join("\n").trimEnd().split("\n"), "```"].join("\n") });
+      out += code({
+        text: [
+          "```",
+          ...lines
+            .slice(from, i)
+            .map((l) => l.replace(/^(?: {4}|\t)/, ""))
+            .join("\n")
+            .trimEnd()
+            .split("\n"),
+          "```",
+        ].join("\n"),
+      });
       continue;
     }
     const words = [];
-    while (i < lines.length && lines[i].trim() && !(words.length && (ITEM.test(lines[i]) || /^\s*>/.test(lines[i])))) words.push(lines[i++]);
+    while (i < lines.length && lines[i].trim() && !(words.length && (ITEM.test(lines[i]) || /^\s*>/.test(lines[i]))))
+      words.push(lines[i++]);
     out += `<p>${inline(words.join("\n").trimStart())}</p>`;
   }
   return out;
@@ -112,13 +154,28 @@ export function prose(text) {
 const choice = ({ id, letter, recommended, label, body, shows = "" }) =>
   `<div class="choice${recommended ? " pick" : ""}"><div class="top"><span class="id">${id ?? ""}${shownLetter(letter)}</span><b>${inline(label.text || shows)}</b>${recommended ? '<span class="rec">Recommended</span>' : ""}</div>${prose(level(body.text, 2))}</div>`;
 
-const cellsOf = (line) => line.trim().replace(/^\||(?<!\\)\|$/g, "").split(/(?<!\\)\|/).map((cell) => cell.replace(/\\\|/g, "|").trim());
+const cellsOf = (line) =>
+  line
+    .trim()
+    .replace(/^\||(?<!\\)\|$/g, "")
+    .split(/(?<!\\)\|/)
+    .map((cell) => cell.replace(/\\\|/g, "|").trim());
 // Every cell carries its column's name, hidden until the table turns into stacked rows. The first row is hidden then,
 // unless it holds a picture or is all there is.
 export function table(block, shot) {
-  const [head, , ...rows] = block.text.split("\n").map(cellsOf), named = !headless(block);
-  const drawn = (words, draw = shot) => { let html = "", at = 0; for (const m of imagesIn(words)) { html += inline(words.slice(at, m.index)) + draw((m[2] ?? m[3]).trim(), m[1]); at = m.index + m[0].length; } return html + inline(words.slice(at)); };
-  const cell = (words, i) => `<td>${named && head[i] && words ? `<span class="col">${drawn(head[i], (_src, alt) => inline(alt))}</span>` : ""}${drawn(words)}</td>`;
+  const [head, , ...rows] = block.text.split("\n").map(cellsOf),
+    named = !headless(block);
+  const drawn = (words, draw = shot) => {
+    let html = "",
+      at = 0;
+    for (const m of imagesIn(words)) {
+      html += inline(words.slice(at, m.index)) + draw((m[2] ?? m[3]).trim(), m[1]);
+      at = m.index + m[0].length;
+    }
+    return html + inline(words.slice(at));
+  };
+  const cell = (words, i) =>
+    `<td>${named && head[i] && words ? `<span class="col">${drawn(head[i], (_src, alt) => inline(alt))}</span>` : ""}${drawn(words)}</td>`;
   return `<table>${named ? `<tr>${head.map((words) => `<th>${drawn(words)}</th>`).join("")}</tr>` : ""}${rows.map((row) => `<tr>${row.map(cell).join("")}</tr>`).join("")}</table>`;
 }
 
@@ -130,16 +187,28 @@ function code(block) {
 }
 
 const KINDS = { png: "png", jpg: "jpeg", jpeg: "jpeg", gif: "gif", webp: "webp", svg: "svg+xml", bmp: "bmp" };
-const within = (file, folder) => { const rest = path.relative(folder, file); return rest !== "" && !rest.startsWith("..") && !path.isAbsolute(rest); };
+const within = (file, folder) => {
+  const rest = path.relative(folder, file);
+  return rest !== "" && !rest.startsWith("..") && !path.isAbsolute(rest);
+};
 // A picture's bytes as an address the page can hold, or why it isn't there. The path is checked as written before
 // the disk is touched, and a link on the disk isn't followed, since only looking at //host/share signs in to that host.
 export function picture(src, doc, docs) {
-  const named = resolvePath(src, doc.replace(/\\/g, "/")), kind = KINDS[path.extname(named ?? "").slice(1).toLowerCase()];
-  const full = named && path.resolve(named), folder = named && [path.dirname(doc), docs].find((one) => within(full, one));
+  const named = resolvePath(src, doc.replace(/\\/g, "/")),
+    kind =
+      KINDS[
+        path
+          .extname(named ?? "")
+          .slice(1)
+          .toLowerCase()
+      ];
+  const full = named && path.resolve(named),
+    folder = named && [path.dirname(doc), docs].find((one) => within(full, one));
   if (!kind || !folder) return { why: "outside ~/docs and the doc's folder" };
   try {
     let at = folder;
-    for (const part of path.relative(folder, full).split(path.sep)) if (fs.lstatSync(at = path.join(at, part)).isSymbolicLink()) return { why: "behind a link to somewhere else" };
+    for (const part of path.relative(folder, full).split(path.sep))
+      if (fs.lstatSync((at = path.join(at, part))).isSymbolicLink()) return { why: "behind a link to somewhere else" };
     return { data: `data:image/${kind};base64,${fs.readFileSync(full).toString("base64")}` };
   } catch {
     return { why: "not found" };
@@ -176,10 +245,13 @@ table.stack,.stack tbody,.stack tr,.stack td{display:block}.stack{font-size:16px
 // The doc's title, its page, what was left out of it, and how many bytes its pictures take. One shown
 // twice counts once, as a PDF holds it, and only the kinds that are compressed already count.
 export function pageFor(file, { docs = path.join(os.homedir(), "docs"), fonts = "" } = {}) {
-  const { title: own, blocks } = pageOf(fs.readFileSync(file, "utf8")), title = own ?? path.basename(file, path.extname(file)), warnings = [];
+  const { title: own, blocks } = pageOf(fs.readFileSync(file, "utf8")),
+    title = own ?? path.basename(file, path.extname(file)),
+    warnings = [];
   const asked = new Map(questionsIn({ blocks }).flatMap(({ id, options }) => options.map((o) => [o.at, { ...o, id }])));
   const counted = new Set();
-  let verdict = false, pictures = 0;
+  let verdict = false,
+    pictures = 0;
   const shot = (src, alt) => {
     const { data, why } = picture(src, file, docs);
     if (/^data:image\/(?:png|jpeg|gif|webp);/.test(data ?? "") && !counted.has(data)) {
@@ -194,16 +266,20 @@ export function pageFor(file, { docs = path.join(os.homedir(), "docs"), fonts = 
   const parts = blocks.map((block, i) => {
     if (block.kind === "front") return ""; // Settings for a program that reads the file, not words of the doc.
     if (block.kind === "h2" || block.kind === "h3") {
-      const [, marks, words] = /^(#+)\s+(.*?)\s*#*$/.exec(block.line), level = Math.min(marks.length, 4);
+      const [, marks, words] = /^(#+)\s+(.*?)\s*#*$/.exec(block.line),
+        level = Math.min(marks.length, 4);
       return `<h${level}>${inline(words)}</h${level}>`;
     }
     if (block.kind === "code") return code(block);
     if (block.kind === "table") return table(block, (src, alt) => shot(src, alt) || `<i>${gone(alt)}</i>`);
     if (block.kind === "image") {
       const drawn = shot(block.src, block.alt);
-      return drawn ? `<figure>${drawn}${block.alt ? `<figcaption>${inline(block.alt)}</figcaption>` : ""}</figure>` : `<p class="gone">${gone(block.alt)}</p>`;
+      return drawn
+        ? `<figure>${drawn}${block.alt ? `<figcaption>${inline(block.alt)}</figcaption>` : ""}</figure>`
+        : `<p class="gone">${gone(block.alt)}</p>`;
     }
-    if (/<img\b/i.test(block.text.replace(/`[^`]*`/g, ""))) warnings.push("left out a picture written as HTML inside other HTML");
+    if (/<img\b/i.test(block.text.replace(/`[^`]*`/g, "")))
+      warnings.push("left out a picture written as HTML inside other HTML");
     if (asked.has(i)) return choice(asked.get(i));
     const says = !verdict && /^Verdict:\s*([\s\S]*)$/i.exec(block.text);
     if (says) {
@@ -226,7 +302,12 @@ ${body}</section></body></html>`;
 
 // The title as a file's name that Windows takes too.
 export function fileName(title) {
-  const name = title.replace(/[<>:"/\\|?*\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 100).replace(/[. ]+$/, "");
+  const name = title
+    .replace(/[<>:"/\\|?*\u0000-\u001f]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 100)
+    .replace(/[. ]+$/, "");
   return /^(?:con|prn|aux|nul|com\d|lpt\d)?$/i.test(name.split(".")[0]) ? `Doc ${name}`.trim() : name;
 }
 
@@ -293,7 +374,15 @@ const shrink = (width) => `(async () => {
 })()`;
 
 // Writes the PDF and returns its path and what to say about it. `docs`, `chrome` and `most` are for the tests.
-export async function phoneDoc(file, { docs = path.join(os.homedir(), "docs"), folder = path.join(os.homedir(), "docs", "phone"), chrome, most = MOST_BYTES } = {}) {
+export async function phoneDoc(
+  file,
+  {
+    docs = path.join(os.homedir(), "docs"),
+    folder = path.join(os.homedir(), "docs", "phone"),
+    chrome,
+    most = MOST_BYTES,
+  } = {},
+) {
   const { title, html, warnings, pictures } = pageFor(path.resolve(file), { docs, fonts: fontCss() });
   const browser = await launchChrome({ width: WIDTH, height: 932 }, chrome);
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "phone-doc-"));
@@ -303,12 +392,22 @@ export async function phoneDoc(file, { docs = path.join(os.homedir(), "docs"), f
     const { cdp } = await browser.newPage();
     await cdp.send("Page.enable");
     await cdp.send("Emulation.setEmulatedMedia", { media: "print" });
-    await cdp.send("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: 932, deviceScaleFactor: 1, mobile: false });
+    await cdp.send("Emulation.setDeviceMetricsOverride", {
+      width: WIDTH,
+      height: 932,
+      deviceScaleFactor: 1,
+      mobile: false,
+    });
     const loaded = cdp.once("Page.loadEventFired");
     await cdp.send("Page.navigate", { url: pathToFileURL(page).href });
     await loaded;
-    for (const words of await cdp.evaluate(LAY_OUT, 60000)) warnings.push(`left out a picture Chrome couldn't read: ${words}`);
-    const print = async () => Buffer.from((await cdp.send("Page.printToPDF", { printBackground: true, preferCSSPageSize: true }, 120000)).data, "base64");
+    for (const words of await cdp.evaluate(LAY_OUT, 60000))
+      warnings.push(`left out a picture Chrome couldn't read: ${words}`);
+    const print = async () =>
+      Buffer.from(
+        (await cdp.send("Page.printToPDF", { printBackground: true, preferCSSPageSize: true }, 120000)).data,
+        "base64",
+      );
     // Those rarely take less in the PDF, so with too many the first print would only be thrown away.
     let pdf = pictures > most ? null : await print();
     for (const width of PICTURE_WIDTHS) {
@@ -316,7 +415,10 @@ export async function phoneDoc(file, { docs = path.join(os.homedir(), "docs"), f
       await cdp.evaluate(shrink(width), 120000);
       pdf = await print();
     }
-    if (pdf.length > most) warnings.push(`the file is ${(pdf.length / 1e6).toFixed(1)} MB, over ${most / 1e6} MB, with its pictures already made smaller`);
+    if (pdf.length > most)
+      warnings.push(
+        `the file is ${(pdf.length / 1e6).toFixed(1)} MB, over ${most / 1e6} MB, with its pictures already made smaller`,
+      );
     cdp.close();
     fs.mkdirSync(folder, { recursive: true });
     const to = path.join(path.resolve(folder), `${fileName(title)}.pdf`);

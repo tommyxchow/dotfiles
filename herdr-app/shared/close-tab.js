@@ -15,57 +15,144 @@ import { liveTerminals, paneName, tabFace } from "./tab.js";
 
 // The most of a name the title takes, about two lines: a session's own title can be a whole sentence.
 const NAME = 60;
-const short = (name) => { const letters = [...name]; return letters.length > NAME ? `${letters.slice(0, NAME - 1).join("").replace(/\s+\S*$/, "")}…` : name; };
+const short = (name) => {
+  const letters = [...name];
+  return letters.length > NAME
+    ? `${letters
+        .slice(0, NAME - 1)
+        .join("")
+        .replace(/\s+\S*$/, "")}…`
+    : name;
+};
 
 const STATE = { working: "working", blocked: "blocked", error: "blocked" };
-const agentIn = (pane, k, state) => { const says = k?.report?.msg ?? k?.report; return { pane: pane.pane, name: paneName(pane, k), app: pane.program, state, says: typeof says === "string" && says ? says : null }; };
+const agentIn = (pane, k, state) => {
+  const says = k?.report?.msg ?? k?.report;
+  return {
+    pane: pane.pane,
+    name: paneName(pane, k),
+    app: pane.program,
+    state,
+    says: typeof says === "string" && says ? says : null,
+  };
+};
 
 // What closing it would come to, as { title, says, name, action, asks, panes, agents, command }, or null once it's gone. `agents` is
 // each one it would end in the middle of something, at work or waiting on you, and any of those makes it ask.
 export function closing(what, id) {
-  if (what === "worktree") { const it = closing("space", id); return it && { ...it, title: `Remove worktree “${short(it.name)}”?`, action: "Remove worktree…", asks: it.agents.length > 0, whole: false, command: { overlay: removal(id) } }; }
-  const all = panes(), live = liveTerminals(), pane = what === "pane" ? all.find((one) => one.pane === id) : null;
-  const space = spaces().find((one) => (what === "space" ? one.id === id : one.tabs?.some((tab) => tab.id === (pane?.tab ?? id)))), tabs = space?.tabs ?? [];
+  if (what === "worktree") {
+    const it = closing("space", id);
+    return (
+      it && {
+        ...it,
+        title: `Remove worktree “${short(it.name)}”?`,
+        action: "Remove worktree…",
+        asks: it.agents.length > 0,
+        whole: false,
+        command: { overlay: removal(id) },
+      }
+    );
+  }
+  const all = panes(),
+    live = liveTerminals(),
+    pane = what === "pane" ? all.find((one) => one.pane === id) : null;
+  const space = spaces().find((one) =>
+      what === "space" ? one.id === id : one.tabs?.some((tab) => tab.id === (pane?.tab ?? id)),
+    ),
+    tabs = space?.tabs ?? [];
   if (!(what === "pane" ? pane : space)) return null;
-  const own = pane ? [pane] : all.filter((one) => (what === "space" ? tabs.some((tab) => tab.id === one.tab) : one.tab === id));
-  const ends = own.filter((one) => one.terminal).length, agents = own.flatMap((one) => { const k = live.get(one.terminal), state = STATE[k?.told ?? one.status]; return state ? [agentIn(one, k, state)] : []; });
-  const n = agents.filter(({ state }) => state === "working").length, waits = agents.length - n;
+  const own = pane
+    ? [pane]
+    : all.filter((one) => (what === "space" ? tabs.some((tab) => tab.id === one.tab) : one.tab === id));
+  const ends = own.filter((one) => one.terminal).length,
+    agents = own.flatMap((one) => {
+      const k = live.get(one.terminal),
+        state = STATE[k?.told ?? one.status];
+      return state ? [agentIn(one, k, state)] : [];
+    });
+  const n = agents.filter(({ state }) => state === "working").length,
+    waits = agents.length - n;
   // The last tab takes the space with it, and so does the last pane in that one.
-  const tab = tabs.find((one) => one.id === (pane?.tab ?? id)), last = what !== "space" && tabs.length === 1 && (!pane || all.filter((one) => one.tab === pane.tab).length < 2);
-  const name = what === "space" ? space.name : pane ? paneName(pane, live.get(pane.terminal)) : tabFace(tab, all, live).name;
-  const work = n && `${n > 1 ? `${n} agents are` : "one agent is"} still working`, need = waits && `${waits > 1 ? `${waits}${n ? "" : " agents"} need` : `one${n ? "" : " agent"} needs`} you`;
-  const loses = ends < 2 ? (n || waits ? `Its agent ${n ? "is still working" : "needs you"}, and this ends it.` : ends ? "This ends its one terminal." : "Nothing is running in it.")
-    : `This ends ${count(ends, "terminal")}${work && need ? `. ${work[0].toUpperCase()}${work.slice(1)}, and ${need}` : work || need ? `, and ${work || need}` : ""}.`;
+  const tab = tabs.find((one) => one.id === (pane?.tab ?? id)),
+    last = what !== "space" && tabs.length === 1 && (!pane || all.filter((one) => one.tab === pane.tab).length < 2);
+  const name =
+    what === "space" ? space.name : pane ? paneName(pane, live.get(pane.terminal)) : tabFace(tab, all, live).name;
+  const work = n && `${n > 1 ? `${n} agents are` : "one agent is"} still working`,
+    need = waits && `${waits > 1 ? `${waits}${n ? "" : " agents"} need` : `one${n ? "" : " agent"} needs`} you`;
+  const loses =
+    ends < 2
+      ? n || waits
+        ? `Its agent ${n ? "is still working" : "needs you"}, and this ends it.`
+        : ends
+          ? "This ends its one terminal."
+          : "Nothing is running in it."
+      : `This ends ${count(ends, "terminal")}${work && need ? `. ${work[0].toUpperCase()}${work.slice(1)}, and ${need}` : work || need ? `, and ${work || need}` : ""}.`;
   return {
-    title: what === "space" ? `Close ${short(name)}?` : `Close ${what} “${short(name)}”?`, name, says: last ? `${loses} It's the last tab in ${short(space.name)}, so the space closes too.` : loses, action: last ? `Close ${what} and space` : `Close ${what}`, asks: agents.length > 0 || last || what === "space",
-    panes: own.map((one) => one.pane), agents,
-    command: pane && !last ? { name: "pane.close", args: { pane: id } } : { name: what === "space" ? "space.close" : "tab.close", args: { id: what === "pane" ? pane.tab : id, confirmed: true } },
-    whole: last || what === "space", space, // Whether the space goes with it, and which one that is.
+    title: what === "space" ? `Close ${short(name)}?` : `Close ${what} “${short(name)}”?`,
+    name,
+    says: last ? `${loses} It's the last tab in ${short(space.name)}, so the space closes too.` : loses,
+    action: last ? `Close ${what} and space` : `Close ${what}`,
+    asks: agents.length > 0 || last || what === "space",
+    panes: own.map((one) => one.pane),
+    agents,
+    command:
+      pane && !last
+        ? { name: "pane.close", args: { pane: id } }
+        : {
+            name: what === "space" ? "space.close" : "tab.close",
+            args: { id: what === "pane" ? pane.tab : id, confirmed: true },
+          },
+    whole: last || what === "space",
+    space, // Whether the space goes with it, and which one that is.
   };
 }
 
 // Closing one of these while it sends stops it before it notes what went, so the same could go again (closeHalf in docs-open.js
 // asks it for half a page).
-const SENDERS = [{ mod: MOD, name: "Docs", sending: pageSending }, { mod: "tc-changes", name: "Changes", sending: changesSending }];
+const SENDERS = [
+  { mod: MOD, name: "Docs", sending: pageSending },
+  { mod: "tc-changes", name: "Changes", sending: changesSending },
+];
 
 // The terminals a space would lose, when all that's plain from here says they're shells with nobody in them, else null.
 const PAGES = new Set([MOD, ...PANELS.map(({ mod }) => mod)]);
 function shellsIn({ space, panes: ids }) {
-  const own = panes().filter((one) => ids.includes(one.pane)), here = new Set(own.map((one) => one.terminal).filter(Boolean));
-  if (space.machine || !own.every((one) => (one.terminal ? one.program?.shell && !one.program.agent && !one.status : PAGES.has(one.mod)))) return null;
+  const own = panes().filter((one) => ids.includes(one.pane)),
+    here = new Set(own.map((one) => one.terminal).filter(Boolean));
+  if (
+    space.machine ||
+    !own.every((one) => (one.terminal ? one.program?.shell && !one.program.agent && !one.status : PAGES.has(one.mod)))
+  )
+    return null;
   // One with no pane can still belong to it: a helper a shell started, or one kept in the space out of sight.
-  return terminals().some((k) => (k.state ?? "live") === "live" && !here.has(k.address) && (here.has(k.parent) || k.labels?.["herdr.space"] === space.id)) ? null : [...here];
+  return terminals().some(
+    (k) =>
+      (k.state ?? "live") === "live" &&
+      !here.has(k.address) &&
+      (here.has(k.parent) || k.labels?.["herdr.space"] === space.id),
+  )
+    ? null
+    : [...here];
 }
 // The look takes about a second, and a menu or a list that closed has stopped by then, so tc-tabs does it, which stays. Without
 // it there's no telling, so it asks. A second press during a look is the same question.
 export const LOOK = "look=";
-const looking = new Map(), LOOK_MS = 10_000;
-function handOver(what, id) { try { run(`${LISTENS}.${LOOK}${what} ${id}`); } catch { openDialog({ close: what, id }); } }
+const looking = new Map(),
+  LOOK_MS = 10_000;
+function handOver(what, id) {
+  try {
+    run(`${LISTENS}.${LOOK}${what} ${id}`);
+  } catch {
+    openDialog({ close: what, id });
+  }
+}
 export async function look(asked, timer) {
-  const [, what, id] = /^(\w+) (.+)$/.exec(asked), it = closing(what, id), shells = it && shellsIn(it);
+  const [, what, id] = /^(\w+) (.+)$/.exec(asked),
+    it = closing(what, id),
+    shells = it && shellsIn(it);
   if (Date.now() - (looking.get(id) ?? 0) < LOOK_MS) return;
   looking.set(id, Date.now());
-  const idle = Boolean(shells) && await idleShells(shells, timer);
+  const idle = Boolean(shells) && (await idleShells(shells, timer));
   looking.delete(id);
   close(what, id, { idle, shells: shells?.join() });
 }
@@ -74,8 +161,15 @@ export async function look(asked, timer) {
 const close = (what, id, looked = null) => {
   const it = closing(what, id);
   if (!it && looked) return;
-  const busy = it && SENDERS.find(({ mod, sending }) => sending() && panes().some((one) => one.mod === mod && it.panes.includes(one.pane)));
-  if (busy) { notify({ title: `${busy.name} is still sending`, body: "Close it once that's done.", level: "info" }); return; }
+  const busy =
+    it &&
+    SENDERS.find(
+      ({ mod, sending }) => sending() && panes().some((one) => one.mod === mod && it.panes.includes(one.pane)),
+    );
+  if (busy) {
+    notify({ title: `${busy.name} is still sending`, body: "Close it once that's done.", level: "info" });
+    return;
+  }
   const shells = it?.whole && !it.agents.length ? shellsIn(it) : null;
   if (shells && !looked) handOver(what, id);
   else if (shells && looked.idle && looked.shells === shells.join()) run(it.command.name, it.command.args);
@@ -87,17 +181,33 @@ export const closeTab = (id) => close("tab", id);
 export const closeSpace = (id) => close("space", id);
 // Herdr's own box asks before it removes a worktree, and says nothing of the agents that ends. So ours comes first where there
 // are any, and leads on to that one, which still warns of changes that would be lost.
-const removal = (id) => ({ mod: "worktree", kind: "dialog", width: 440, height: 260, props: { space: id, action: "remove" } });
+const removal = (id) => ({
+  mod: "worktree",
+  kind: "dialog",
+  width: 440,
+  height: 260,
+  props: { space: id, action: "remove" },
+});
 export const removeWorktree = (id) => close("worktree", id);
 // Alone in its tab, a pane takes the tab with it, so that's what is asked about.
 export function closePane(id) {
-  const all = panes(), pane = all.find((one) => one.pane === id), alone = pane && all.filter((one) => one.tab === pane.tab).length < 2;
-  if (alone && closing("tab", pane.tab)?.asks) closeTab(pane.tab); else close("pane", id);
+  const all = panes(),
+    pane = all.find((one) => one.pane === id),
+    alone = pane && all.filter((one) => one.tab === pane.tab).length < 2;
+  if (alone && closing("tab", pane.tab)?.asks) closeTab(pane.tab);
+  else close("pane", id);
 }
 
 // The same for what's in front of you, by Herdr's command.
 export function closeHere(command) {
-  const space = spaces().find((one) => one.active), tab = space?.tabs.find((one) => one.active), pane = panes().find((one) => one.focused && one.tab === tab?.id);
-  const [close, id] = { "tab.close": [closeTab, tab?.id], "pane.close": [closePane, pane?.pane], "space.close": [closeSpace, space?.id] }[command];
-  if (id) close(id); else run(command, {});
+  const space = spaces().find((one) => one.active),
+    tab = space?.tabs.find((one) => one.active),
+    pane = panes().find((one) => one.focused && one.tab === tab?.id);
+  const [close, id] = {
+    "tab.close": [closeTab, tab?.id],
+    "pane.close": [closePane, pane?.pane],
+    "space.close": [closeSpace, space?.id],
+  }[command];
+  if (id) close(id);
+  else run(command, {});
 }

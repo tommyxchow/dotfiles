@@ -5,157 +5,477 @@ import { host, loadMod, find, findAll, focus_handle, nested, text } from "../../
 
 const { NEEDS, WORK } = await loadMod("../shared/home-data.js");
 const { cheer } = await loadMod("../shared/cheer.js");
-const REPO = "/code/app/.git", claude = { name: "Claude Code", key: "claude", agent: true, icon: "claude.svg", tint: "#d97757" };
-const hq = { address: "hq", name: "hq", state: "live", status: "working", program: claude, cwd: "/code/hq", labels: { "tc.agent": "hq" }, created_ms: 1 };
-const worker = (name, more = {}) => ({ address: name, name, parent: "hq", state: "live", status: "idle", program: claude, cwd: `/code/${name}`, created_ms: 1, ...more });
-const push = (sha, state, more) => ({ sha, branch: "main", main: true, title: `feat(app): add ${sha}`, state, url: `https://ci/${sha}`, pushed: Date.now(), at: Date.now(), ...more });
+const REPO = "/code/app/.git",
+  claude = { name: "Claude Code", key: "claude", agent: true, icon: "claude.svg", tint: "#d97757" };
+const hq = {
+  address: "hq",
+  name: "hq",
+  state: "live",
+  status: "working",
+  program: claude,
+  cwd: "/code/hq",
+  labels: { "tc.agent": "hq" },
+  created_ms: 1,
+};
+const worker = (name, more = {}) => ({
+  address: name,
+  name,
+  parent: "hq",
+  state: "live",
+  status: "idle",
+  program: claude,
+  cwd: `/code/${name}`,
+  created_ms: 1,
+  ...more,
+});
+const push = (sha, state, more) => ({
+  sha,
+  branch: "main",
+  main: true,
+  title: `feat(app): add ${sha}`,
+  state,
+  url: `https://ci/${sha}`,
+  pushed: Date.now(),
+  at: Date.now(),
+  ...more,
+});
 
 // One part of the sidebar with its timers in hand: `tick` is a second going by.
 async function part(name, { files = {}, pushes = [], workers = [], ...state } = {}) {
-  const every = [], tasks = [], all = [hq, ...workers];
-  const found = { folders: Object.fromEntries(all.map((k) => [k.cwd, { checkout: k.cwd, repo: REPO, branch: k.name, ahead: 0, made: [[k.name, Date.now() / 1000]] }])), repos: { [REPO]: { pushes, prs: [] } } };
+  const every = [],
+    tasks = [],
+    all = [hq, ...workers];
+  const found = {
+    folders: Object.fromEntries(
+      all.map((k) => [
+        k.cwd,
+        { checkout: k.cwd, repo: REPO, branch: k.name, ahead: 0, made: [[k.name, Date.now() / 1000]] },
+      ]),
+    ),
+    repos: { [REPO]: { pushes, prs: [] } },
+  };
   host.reset({
-    focused: { tab: "t9" }, panes: [{ pane: "p9", tab: "t9", mod: "tc-docs" }], shared: { "tc.docs.shows": { t9: "home" } }, props: { part: name }, sidebarWidth: 362, terminals: all, localStorage: { pipeline: JSON.stringify(found) },
-    agents: [{ address: "hq", status: "working", pane: "p1", tab: "t1", space: "s1", space_name: "app", tab_name: "1", title: "", program: claude, seq: 1, pinned: false, focused: false }],
-    spaces: [{ id: "s1", name: "app", tabs: [{ id: "t1", name: "1" }] }], exec: () => new Promise(() => {}),
-    readTextFile: async (path) => Object.entries(files).find(([end]) => path.endsWith(end))?.[1] ?? null, ...state,
+    focused: { tab: "t9" },
+    panes: [{ pane: "p9", tab: "t9", mod: "tc-docs" }],
+    shared: { "tc.docs.shows": { t9: "home" } },
+    props: { part: name },
+    sidebarWidth: 362,
+    terminals: all,
+    localStorage: { pipeline: JSON.stringify(found) },
+    agents: [
+      {
+        address: "hq",
+        status: "working",
+        pane: "p1",
+        tab: "t1",
+        space: "s1",
+        space_name: "app",
+        tab_name: "1",
+        title: "",
+        program: claude,
+        seq: 1,
+        pinned: false,
+        focused: false,
+      },
+    ],
+    spaces: [{ id: "s1", name: "app", tabs: [{ id: "t1", name: "1" }] }],
+    exec: () => new Promise(() => {}),
+    readTextFile: async (path) => Object.entries(files).find(([end]) => path.endsWith(end))?.[1] ?? null,
+    ...state,
   });
-  const cx = { new: (View, props) => nested(View, props, cx), focus_handle, timer: { every: (_ms, fn) => every.push(fn), after() {} }, notify() {}, stop_propagation() {}, sleep: () => new Promise(() => {}), spawn: (fn) => tasks.push(fn(cx)) };
-  const { default: SheetSide } = await loadMod("tc-side/main.js"), side = new SheetSide();
+  const cx = {
+    new: (View, props) => nested(View, props, cx),
+    focus_handle,
+    timer: { every: (_ms, fn) => every.push(fn), after() {} },
+    notify() {},
+    stop_propagation() {},
+    sleep: () => new Promise(() => {}),
+    spawn: (fn) => tasks.push(fn(cx)),
+  };
+  const { default: SheetSide } = await loadMod("tc-side/main.js"),
+    side = new SheetSide();
   side.init(null, cx);
   let now = Date.now();
-  const settle = () => new Promise((resolve) => setImmediate(resolve)), realNow = Date.now;
-  const tick = (ms = 1500) => { now += ms; Date.now = () => now; try { for (const fn of every) fn(cx); } finally { Date.now = realNow; } };
-  await settle(); await settle();
+  const settle = () => new Promise((resolve) => setImmediate(resolve)),
+    realNow = Date.now;
+  const tick = (ms = 1500) => {
+    now += ms;
+    Date.now = () => now;
+    try {
+      for (const fn of every) fn(cx);
+    } finally {
+      Date.now = realNow;
+    }
+  };
+  await settle();
+  await settle();
   return { side, cx, tick };
 }
 
 test("Home gets every agent but HQ with the state its own row shows, worst first, and the work no agent has", async () => {
-  const { side, cx, tick } = await part("agents", { workers: [worker("nav"), worker("menu", { status: "working" }), worker("docs", { status: "blocked" })], pushes: [push("nav", "failed"), push("gone", "failed", { branch: "gone" }), push("going", "running", { branch: "going" })] });
+  const { side, cx, tick } = await part("agents", {
+    workers: [worker("nav"), worker("menu", { status: "working" }), worker("docs", { status: "blocked" })],
+    pushes: [
+      push("nav", "failed"),
+      push("gone", "failed", { branch: "gone" }),
+      push("going", "running", { branch: "going" }),
+    ],
+  });
   tick();
   const { agents, loose } = host.state.shared[WORK];
-  assert.deepEqual(agents.map(({ address, state }) => [address, state]), [["docs", "blocked"], ["nav", "wrong"], ["menu", "working"]]);
+  assert.deepEqual(
+    agents.map(({ address, state }) => [address, state]),
+    [
+      ["docs", "blocked"],
+      ["nav", "wrong"],
+      ["menu", "working"],
+    ],
+  );
   assert.equal(agents[1].wrong, true);
   assert.deepEqual([agents[1].steps.at(-1).at, agents[1].steps.at(-1).ci.says], ["done", "CI failed"]);
   assert.deepEqual(agents[1].app, { icon: "claude.svg", tint: true });
-  assert.deepEqual(loose.map(({ state, says, url }) => [state, says, url]), [["wrong", "CI failed", "https://ci/gone"]], "and not one that only runs");
-  for (const { address } of agents) assert.ok(find(side.render(cx), `mark-${address}`), `${address} has a row in the sidebar too`);
+  assert.deepEqual(
+    loose.map(({ state, says, url }) => [state, says, url]),
+    [["wrong", "CI failed", "https://ci/gone"]],
+    "and not one that only runs",
+  );
+  for (const { address } of agents)
+    assert.ok(find(side.render(cx), `mark-${address}`), `${address} has a row in the sidebar too`);
 });
 
 test("Home is told which rows the sidebar has in sight: whole sections, wherever it's scrolled, and none folded, too far down, or on the rail", async () => {
-  const { side, cx, tick } = await part("agents", { workers: [worker("nav")], pushes: ["gone", "lost"].map((branch) => push(branch, "failed", { branch })) });
-  const listed = () => { side.render(cx); tick(); const { listed, loose } = host.state.shared[WORK]; assert.equal(loose.length, 2, "it has them either way"); return listed.length; };
-  side.render(cx); side.agentsHeight = 100; side.listHeight = 600;
+  const { side, cx, tick } = await part("agents", {
+    workers: [worker("nav")],
+    pushes: ["gone", "lost"].map((branch) => push(branch, "failed", { branch })),
+  });
+  const listed = () => {
+    side.render(cx);
+    tick();
+    const { listed, loose } = host.state.shared[WORK];
+    assert.equal(loose.length, 2, "it has them either way");
+    return listed.length;
+  };
+  side.render(cx);
+  side.agentsHeight = 100;
+  side.listHeight = 600;
   assert.equal(listed(), 2);
-  side.scroll.offset = () => ({ x: 0, y: 90 }); assert.equal(listed(), 2, "scrolled past them");
-  side.listHeight = 150; assert.equal(listed(), 0, "only its heading shows, at the bottom edge");
-  side.sections.heights.set("rows pushes", 900); side.listHeight = 300; assert.equal(listed(), 2, "a long one with its first few in sight"); side.sections.heights.delete("rows pushes");
-  side.listHeight = 600; localStorage.setItem("pushes.folded", "true"); assert.equal(listed(), 0, "folded");
-  localStorage.setItem("pushes.folded", "false"); assert.equal(listed(), 2);
-  host.state.sidebarWidth = 48; side.width = 48; assert.equal(listed(), 0, "on the rail");
-  host.state.sidebarWidth = 362; side.width = 362; side.agentsHeight = 100; side.listHeight = 600; side.render(cx); tick(250);
-  assert.equal(host.state.shared[WORK].listed.length, 2, "told at the next look once it's opened, not up to a second on");
+  side.scroll.offset = () => ({ x: 0, y: 90 });
+  assert.equal(listed(), 2, "scrolled past them");
+  side.listHeight = 150;
+  assert.equal(listed(), 0, "only its heading shows, at the bottom edge");
+  side.sections.heights.set("rows pushes", 900);
+  side.listHeight = 300;
+  assert.equal(listed(), 2, "a long one with its first few in sight");
+  side.sections.heights.delete("rows pushes");
+  side.listHeight = 600;
+  localStorage.setItem("pushes.folded", "true");
+  assert.equal(listed(), 0, "folded");
+  localStorage.setItem("pushes.folded", "false");
+  assert.equal(listed(), 2);
+  host.state.sidebarWidth = 48;
+  side.width = 48;
+  assert.equal(listed(), 0, "on the rail");
+  host.state.sidebarWidth = 362;
+  side.width = 362;
+  side.agentsHeight = 100;
+  side.listHeight = 600;
+  side.render(cx);
+  tick(250);
+  assert.equal(
+    host.state.shared[WORK].listed.length,
+    2,
+    "told at the next look once it's opened, not up to a second on",
+  );
 });
 
 test("a finished turn is only shipped once its work is pushed", async () => {
   const { side, cx, tick } = await part("agents", {
-    workers: ["nav", "menu"].map((name) => worker(name, { parent: null, status: "done" })), pushes: [push("menu", "passed")],
-    agents: ["nav", "menu"].map((name, i) => ({ address: name, status: "done", pane: name, tab: "t1", space: "s1", space_name: "app", tab_name: "1", title: "", program: claude, seq: i, pinned: false, focused: false })),
+    workers: ["nav", "menu"].map((name) => worker(name, { parent: null, status: "done" })),
+    pushes: [push("menu", "passed")],
+    agents: ["nav", "menu"].map((name, i) => ({
+      address: name,
+      status: "done",
+      pane: name,
+      tab: "t1",
+      space: "s1",
+      space_name: "app",
+      tab_name: "1",
+      title: "",
+      program: claude,
+      seq: i,
+      pinned: false,
+      focused: false,
+    })),
   });
   side.render(cx);
   tick();
-  assert.deepEqual(host.state.shared[WORK].agents.map(({ address, state }) => [address, state]).sort(), [["menu", "shipped"], ["nav", "done"]]);
+  assert.deepEqual(host.state.shared[WORK].agents.map(({ address, state }) => [address, state]).sort(), [
+    ["menu", "shipped"],
+    ["nav", "done"],
+  ]);
 });
 
 test("Home gets what Inbox lists: the stopped agent, HQ's question with its doc, and a doc that asks", async () => {
-  const at = Date.now(), board = "## Needs you\n- 10. nav: menu look (a, pick: sections / b: list). In ~/docs/nav/plan.md.\n";
-  const { tick } = await part("inbox", { workers: [worker("docs", { status: "blocked" })], files: { "board.md": board, "nav/plan.md": "# Nav plan" }, shared: { "tc.docs.shows": { t9: "home" }, "tc.docs.needs": [{ path: "/fake/home/docs/nav/plan.md", title: "Nav plan", ask: "pick a menu", at }, { path: "/fake/home/docs/cards/plan.md", title: "Cards", ask: "pick `a` width", at }] } });
+  const at = Date.now(),
+    board = "## Needs you\n- 10. nav: menu look (a, pick: sections / b: list). In ~/docs/nav/plan.md.\n";
+  const { tick } = await part("inbox", {
+    workers: [worker("docs", { status: "blocked" })],
+    files: { "board.md": board, "nav/plan.md": "# Nav plan" },
+    shared: {
+      "tc.docs.shows": { t9: "home" },
+      "tc.docs.needs": [
+        { path: "/fake/home/docs/nav/plan.md", title: "Nav plan", ask: "pick a menu", at },
+        { path: "/fake/home/docs/cards/plan.md", title: "Cards", ask: "pick `a` width", at },
+      ],
+    },
+  });
   tick();
   const { open, items, quiet } = host.state.shared[NEEDS];
-  assert.deepEqual(items.map(({ kind, title, path = null, question = null }) => [kind, title, path, question]), [
-    ["agent", "docs needs you", null, null],
-    ["question", "Menu look", "/fake/home/docs/nav/plan.md", "10"],
-    ["doc", "pick a width", "/fake/home/docs/cards/plan.md", null],
-  ]);
+  assert.deepEqual(
+    items.map(({ kind, title, path = null, question = null }) => [kind, title, path, question]),
+    [
+      ["agent", "docs needs you", null, null],
+      ["question", "Menu look", "/fake/home/docs/nav/plan.md", "10"],
+      ["doc", "pick a width", "/fake/home/docs/cards/plan.md", null],
+    ],
+  );
   assert.deepEqual([open, quiet, items[1].doc, items[1].letter, items[1].pick], [3, null, "Nav plan", "a", "sections"]);
-  assert.deepEqual([items[0].app?.icon, items[0].runs], [claude.icon, true], "with its harness, for the icon beside its name");
+  assert.deepEqual(
+    [items[0].app?.icon, items[0].runs],
+    [claude.icon, true],
+    "with its harness, for the icon beside its name",
+  );
 });
 
 test("with nothing open Home gets Inbox's own words, which don't call an HQ it can't read clear", async () => {
   const clear = await part("inbox", { files: { "board.md": "## Needs you\n\n## Workers\n" } });
   clear.tick();
   const { at: _at, went: _went, ...says } = host.state.shared[NEEDS];
-  assert.deepEqual(says, { open: 0, older: 0, light: { hue: "clear", waiting: 0 }, quiet: { kind: "clear", says: "Nothing needs you" }, items: [] });
+  assert.deepEqual(says, {
+    open: 0,
+    older: 0,
+    light: { hue: "clear", waiting: 0 },
+    quiet: { kind: "clear", says: "Nothing needs you" },
+    items: [],
+  });
   const none = await part("inbox");
   none.tick();
   assert.equal(host.state.shared[NEEDS].quiet.kind, "unknown");
 });
 
 test("Home hears of the Inbox's lamp turning at once, not at its next second", async () => {
-  const { side, tick } = await part("inbox", { files: { "board.md": "## Needs you\n\n- 41. nav: push it? (a, pick: yes / b: no)\n" } });
-  tick(); const before = host.state.shared[NEEDS]; assert.equal(before.open, 1);
+  const { side, tick } = await part("inbox", {
+    files: { "board.md": "## Needs you\n\n- 41. nav: push it? (a, pick: yes / b: no)\n" },
+  });
+  tick();
+  const before = host.state.shared[NEEDS];
+  assert.equal(before.open, 1);
   side.inbox.forHome = () => ({ open: 0, quiet: { kind: "clear" }, items: [] });
-  side.inbox.turned(); assert.equal(host.state.shared[NEEDS].open, 0);
+  side.inbox.turned();
+  assert.equal(host.state.shared[NEEDS].open, 0);
 });
 
 test("HQ's row and Home say you can go from HQ's file, and stay while a session waits on an answer", async () => {
-  const { LEAVE, leaveOf } = await loadMod("../shared/leave.js"), at = Date.now(), clear = "## Needs you\n\n## Workers\n", fact = JSON.stringify({ at: at / 1000, hq: "hq", after: null, busy: { nav: 0 }, sleeps: true });
-  const lead = { ...hq, status: "done", turn: 4 }, row = [{ address: "hq", status: "done", pane: "p1", tab: "t1", space: "s1", space_name: "app", tab_name: "1", title: "", program: claude, seq: 1, pinned: false, focused: false }];
+  const { LEAVE, leaveOf } = await loadMod("../shared/leave.js"),
+    at = Date.now(),
+    clear = "## Needs you\n\n## Workers\n",
+    fact = JSON.stringify({ at: at / 1000, hq: "hq", after: null, busy: { nav: 0 }, sleeps: true });
+  const lead = { ...hq, status: "done", turn: 4 },
+    row = [
+      {
+        address: "hq",
+        status: "done",
+        pane: "p1",
+        tab: "t1",
+        space: "s1",
+        space_name: "app",
+        tab_name: "1",
+        title: "",
+        program: claude,
+        seq: 1,
+        pinned: false,
+        focused: false,
+      },
+    ];
   const said = async (files, status, more = {}) => {
-    const terminals = [lead, worker("nav", { status, turn: status === "working" ? 0 : 1 })], inbox = await part("inbox", { files, terminals, ...more });
+    const terminals = [lead, worker("nav", { status, turn: status === "working" ? 0 : 1 })],
+      inbox = await part("inbox", { files, terminals, ...more });
     inbox.tick();
-    const leave = host.state.shared[LEAVE], { side, cx } = await part("agents", { terminals, agents: row, shared: { [LEAVE]: leave }, window: { platform: "windows" } });
+    const leave = host.state.shared[LEAVE],
+      { side, cx } = await part("agents", {
+        terminals,
+        agents: row,
+        shared: { [LEAVE]: leave },
+        window: { platform: "windows" },
+      });
     return [leaveOf(leave), text(find(side.render(cx), "hq-leave") ?? "")];
   };
-  assert.deepEqual(await said({ "board.md": clear, "can-go.json": fact }, "working"), [{ go: true, names: ["nav"], sleeps: true }, "You can go.nav finishes alone."]);
+  assert.deepEqual(await said({ "board.md": clear, "can-go.json": fact }, "working"), [
+    { go: true, names: ["nav"], sleeps: true },
+    "You can go.nav finishes alone.",
+  ]);
   assert.deepEqual(await said({ "board.md": clear }, "working"), [null, ""], "HQ wrote nothing");
-  const asks = { "board.md": "## Needs you\n- 10. nav: which menu? (a, pick: sections / b: list). In ~/docs/nav/plan.md.\n", "nav/plan.md": "# Nav", "can-go.json": fact };
-  assert.deepEqual(await said(asks, "idle"), [{ go: false, names: ["nav"], number: "10" }, "Stay a minute.nav is stuck until you answer 10."]);
-  const two = { ...asks, "board.md": asks["board.md"].replace("plan.md.\n", "plan.md.\n- 11. nav: which size? (a, pick: small / b: big). In ~/docs/nav/plan.md.\n") };
-  assert.deepEqual(await said(two, "idle"), [{ go: false, names: ["nav"], number: null }, "Stay a minute.nav is stuck until you answer."], "either answer alone leaves it stuck");
+  const asks = {
+    "board.md": "## Needs you\n- 10. nav: which menu? (a, pick: sections / b: list). In ~/docs/nav/plan.md.\n",
+    "nav/plan.md": "# Nav",
+    "can-go.json": fact,
+  };
+  assert.deepEqual(await said(asks, "idle"), [
+    { go: false, names: ["nav"], number: "10" },
+    "Stay a minute.nav is stuck until you answer 10.",
+  ]);
+  const two = {
+    ...asks,
+    "board.md": asks["board.md"].replace(
+      "plan.md.\n",
+      "plan.md.\n- 11. nav: which size? (a, pick: small / b: big). In ~/docs/nav/plan.md.\n",
+    ),
+  };
+  assert.deepEqual(
+    await said(two, "idle"),
+    [{ go: false, names: ["nav"], number: null }, "Stay a minute.nav is stuck until you answer."],
+    "either answer alone leaves it stuck",
+  );
   assert.deepEqual(await said(asks, "working"), [null, ""], "it has other work meanwhile");
 });
 
 test("a question's picture is under it in the Inbox, opens big beside the sidebar with the question open, and goes once that's answered", async () => {
-  const path = "/fake/home/docs/nav/plan.md", key = "~/docs/nav/plan.md", options = [{ letter: "a", label: "Sections", recommended: true, why: "" }, { letter: "b", label: "List", why: "" }];
-  const asks = [{ key, path, title: "Nav", at: 1, asked: Date.now(), needs: true, whole: true, to: { address: "hq", name: "hq" }, questions: [{ key: "q10", id: "10", title: "Which menu?", options, picture: { file: "/fake/home/docs/nav/two.png", index: 3, at: 1 } }] }];
-  const { side, cx, tick } = await part("inbox", { files: { "board.md": "## Needs you\n- 10. nav: which menu? (a, pick: sections / b: list). In ~/docs/nav/plan.md.\n", "nav/plan.md": "# Nav" }, focused: { tab: "t9", pane: "p9" }, shared: { "tc.docs.shows": { t9: "home" }, "tc.docs.questions": asks } });
-  const { inbox } = side, starts = (id) => findAll(side.render(cx), (n) => n.elementId?.startsWith(id))[0] ?? null;
-  inbox.pictures.known.set("/fake/home/docs/nav/two.png", { at: 1, path: "ask-images/two.png", size: { width: 2000, height: 900 } });
-  const row = () => starts("ask-picture-"), press = (el) => el.handlers.on_click({}, cx);
+  const path = "/fake/home/docs/nav/plan.md",
+    key = "~/docs/nav/plan.md",
+    options = [
+      { letter: "a", label: "Sections", recommended: true, why: "" },
+      { letter: "b", label: "List", why: "" },
+    ];
+  const asks = [
+    {
+      key,
+      path,
+      title: "Nav",
+      at: 1,
+      asked: Date.now(),
+      needs: true,
+      whole: true,
+      to: { address: "hq", name: "hq" },
+      questions: [
+        {
+          key: "q10",
+          id: "10",
+          title: "Which menu?",
+          options,
+          picture: { file: "/fake/home/docs/nav/two.png", index: 3, at: 1 },
+        },
+      ],
+    },
+  ];
+  const { side, cx, tick } = await part("inbox", {
+    files: {
+      "board.md": "## Needs you\n- 10. nav: which menu? (a, pick: sections / b: list). In ~/docs/nav/plan.md.\n",
+      "nav/plan.md": "# Nav",
+    },
+    focused: { tab: "t9", pane: "p9" },
+    shared: { "tc.docs.shows": { t9: "home" }, "tc.docs.questions": asks },
+  });
+  const { inbox } = side,
+    starts = (id) => findAll(side.render(cx), (n) => n.elementId?.startsWith(id))[0] ?? null;
+  inbox.pictures.known.set("/fake/home/docs/nav/two.png", {
+    at: 1,
+    path: "ask-images/two.png",
+    size: { width: 2000, height: 900 },
+  });
+  const row = () => starts("ask-picture-"),
+    press = (el) => el.handlers.on_click({}, cx);
   const { sayUnsent, takesKeys, bigPicture, goesOnAs } = await loadMod("../shared/ask-picture.js");
   assert.equal(row(), null, "not while it's closed");
-  press(starts("question-row-")); assert.ok(row());
-  press(row()); const opened = inbox.answering.opened;
+  press(starts("question-row-"));
+  assert.ok(row());
+  press(row());
+  const opened = inbox.answering.opened;
   const [, spec] = host.ran.find(([name]) => name === "openOverlay");
   assert.deepEqual([spec.props.doc, spec.props.index, host.state.closed], [{ key }, 3, undefined]);
-  tick(); assert.equal(host.state.closed, undefined, "it stays while the question is open");
-  host.state.shared["tc.docs.questions"] = []; inbox.answering.opened = "gone"; inbox.beside.id = "gone"; goesOnAs("gone"); tick(); assert.ok(host.state.closed, "and goes with one that's no longer asked");
-  host.state.shared["tc.docs.questions"] = asks; host.state.closed = undefined; inbox.answering.opened = null; press(starts("question-row-")); press(row());
-  sayUnsent(true); inbox.answering.opened = null; tick(); assert.equal(host.state.closed, undefined, "nor while a comment on it waits to be sent"); assert.equal(takesKeys(), true, "which it has the keyboard for");
-  sayUnsent(false); tick(); assert.deepEqual([bigPicture(), host.ran.at(-1)], [null, ["pane.focus", { pane: "p9" }]]);
+  tick();
+  assert.equal(host.state.closed, undefined, "it stays while the question is open");
+  host.state.shared["tc.docs.questions"] = [];
+  inbox.answering.opened = "gone";
+  inbox.beside.id = "gone";
+  goesOnAs("gone");
+  tick();
+  assert.ok(host.state.closed, "and goes with one that's no longer asked");
+  host.state.shared["tc.docs.questions"] = asks;
+  host.state.closed = undefined;
+  inbox.answering.opened = null;
+  press(starts("question-row-"));
+  press(row());
+  sayUnsent(true);
+  inbox.answering.opened = null;
+  tick();
+  assert.equal(host.state.closed, undefined, "nor while a comment on it waits to be sent");
+  assert.equal(takesKeys(), true, "which it has the keyboard for");
+  sayUnsent(false);
+  tick();
+  assert.deepEqual([bigPicture(), host.ran.at(-1)], [null, ["pane.focus", { pane: "p9" }]]);
   // In the folded sidebar's card, which has the keyboard again only where you still are.
-  let focuses = 0; inbox.card.handle = { focus: () => { focuses++; }, is_focused: () => false };
-  const again = () => { inbox.answering.opened = opened; inbox.card.open = true; inbox.beside = { id: null, tab: "t9", file: "" }; };
-  again(); tick(); assert.deepEqual([focuses, inbox.card.open], [1, true]);
-  again(); host.state.focused = { tab: "t2", pane: "p2" }; tick(); assert.deepEqual([focuses, inbox.card.open], [1, false]);
+  let focuses = 0;
+  inbox.card.handle = {
+    focus: () => {
+      focuses++;
+    },
+    is_focused: () => false,
+  };
+  const again = () => {
+    inbox.answering.opened = opened;
+    inbox.card.open = true;
+    inbox.beside = { id: null, tab: "t9", file: "" };
+  };
+  again();
+  tick();
+  assert.deepEqual([focuses, inbox.card.open], [1, true]);
+  again();
+  host.state.focused = { tab: "t2", pane: "p2" };
+  tick();
+  assert.deepEqual([focuses, inbox.card.open], [1, false]);
 });
 
 test("with two projects on the go the Inbox says whose each row is, and with one shown it keeps the rest a press away and still counts them", async () => {
-  const workers = [worker("docs", { status: "blocked" }), worker("export", { status: "blocked", cwd: "/code/billing" })];
-  const folder = (main, branch) => ({ checkout: main, main, repo: `${main}/.git`, branch, ahead: 0, made: [] }), found = { folders: { "/code/docs": folder("/code/app", "docs"), "/code/billing": folder("/code/billing", "export") }, repos: {} };
-  const board = "## Needs you\n- 10. export: which date? (a, pick: today / b: none)\n- 11. docs: which menu? (a, pick: sections / b: list)\n";
+  const workers = [
+    worker("docs", { status: "blocked" }),
+    worker("export", { status: "blocked", cwd: "/code/billing" }),
+  ];
+  const folder = (main, branch) => ({ checkout: main, main, repo: `${main}/.git`, branch, ahead: 0, made: [] }),
+    found = {
+      folders: { "/code/docs": folder("/code/app", "docs"), "/code/billing": folder("/code/billing", "export") },
+      repos: {},
+    };
+  const board =
+    "## Needs you\n- 10. export: which date? (a, pick: today / b: none)\n- 11. docs: which menu? (a, pick: sections / b: list)\n";
   const state = { workers, files: { "board.md": board }, localStorage: { pipeline: JSON.stringify(found) } };
   const agents = await part("agents", state);
   agents.tick();
   const known = host.state.shared["tc.projects"];
-  assert.deepEqual([known.active, known.of], [["app", "billing"], { docs: "app", export: "billing" }], "worked out from each session's folder");
-  const inbox = async (only) => { const its = await part("inbox", { ...state, shared: { "tc.docs.shows": { t9: "home" }, "tc.projects": known, "tc.projects.only": only } }); its.tick(); return { ...its, words: () => text(its.side.render(its.cx)).replaceAll("\u00a0", " ") }; };
+  assert.deepEqual(
+    [known.active, known.of],
+    [["app", "billing"], { docs: "app", export: "billing" }],
+    "worked out from each session's folder",
+  );
+  const inbox = async (only) => {
+    const its = await part("inbox", {
+      ...state,
+      shared: { "tc.docs.shows": { t9: "home" }, "tc.projects": known, "tc.projects.only": only },
+    });
+    its.tick();
+    return { ...its, words: () => text(its.side.render(its.cx)).replaceAll("\u00a0", " ") };
+  };
   const all = await inbox(null);
-  assert.match(all.words(), /export in billing · /); assert.match(all.words(), /docs in app · /);
-  assert.deepEqual(host.state.shared[NEEDS].items.map(({ project }) => project).sort(), ["app", "app", "billing", "billing"]);
+  assert.match(all.words(), /export in billing · /);
+  assert.match(all.words(), /docs in app · /);
+  assert.deepEqual(host.state.shared[NEEDS].items.map(({ project }) => project).sort(), [
+    "app",
+    "app",
+    "billing",
+    "billing",
+  ]);
   const { side, cx, words } = await inbox("app");
-  assert.match(words(), /Which menu/); assert.doesNotMatch(words(), /Which date/);
+  assert.match(words(), /Which menu/);
+  assert.doesNotMatch(words(), /Which date/);
   assert.equal(text(find(side.render(cx), "inbox-elsewhere")), "2 more in billing");
   assert.equal(host.state.shared[NEEDS].open, 4, "all that waits still counts");
   find(side.render(cx), "inbox-elsewhere").handlers.on_click({}, cx);

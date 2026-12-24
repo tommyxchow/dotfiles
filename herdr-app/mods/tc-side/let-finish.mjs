@@ -12,21 +12,46 @@ import { fileURLToPath } from "node:url";
 const SELF = fileURLToPath(import.meta.url);
 
 // Fails with what was printed in `out` and `stderr`.
-export const letFinish = (command, args, { cwd, env, ms = 10_000 } = {}) => new Promise((resolve, reject) => {
-  const [program, given] = process.platform === "win32" ? [process.execPath, [SELF, command, ...args]] : [command, args];
-  const child = spawn(program, given, { cwd, env, stdio: ["ignore", "pipe", "pipe"], detached: true, windowsHide: true }), said = ["", ""];
-  const fail = (message) => { clearTimeout(late); reject(Object.assign(new Error(message), { out: said[0], stderr: said[1] })); };
-  const late = setTimeout(() => {
-    for (const each of [child, child.stdout, child.stderr]) each.unref();
-    fail(`no answer in ${ms / 1000} seconds`);
-  }, ms);
-  [child.stdout, child.stderr].forEach((from, i) => from.setEncoding("utf8").on("data", (text) => { said[i] += text; }));
-  child.on("error", (error) => fail(error.message));
-  child.on("close", (code) => { if (code !== 0) return fail(said[1].trim() || `it ended with code ${code}`); clearTimeout(late); resolve(said[0]); });
-});
+export const letFinish = (command, args, { cwd, env, ms = 10_000 } = {}) =>
+  new Promise((resolve, reject) => {
+    const [program, given] =
+      process.platform === "win32" ? [process.execPath, [SELF, command, ...args]] : [command, args];
+    const child = spawn(program, given, {
+        cwd,
+        env,
+        stdio: ["ignore", "pipe", "pipe"],
+        detached: true,
+        windowsHide: true,
+      }),
+      said = ["", ""];
+    const fail = (message) => {
+      clearTimeout(late);
+      reject(Object.assign(new Error(message), { out: said[0], stderr: said[1] }));
+    };
+    const late = setTimeout(() => {
+      for (const each of [child, child.stdout, child.stderr]) each.unref();
+      fail(`no answer in ${ms / 1000} seconds`);
+    }, ms);
+    [child.stdout, child.stderr].forEach((from, i) =>
+      from.setEncoding("utf8").on("data", (text) => {
+        said[i] += text;
+      }),
+    );
+    child.on("error", (error) => fail(error.message));
+    child.on("close", (code) => {
+      if (code !== 0) return fail(said[1].trim() || `it ended with code ${code}`);
+      clearTimeout(late);
+      resolve(said[0]);
+    });
+  });
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(SELF)) {
   spawn(process.argv[2], process.argv.slice(3), { stdio: "inherit", windowsHide: true })
-    .on("error", (error) => { console.error(error.message); process.exitCode = 127; })
-    .on("close", (code) => { process.exitCode = code ?? 1; });
+    .on("error", (error) => {
+      console.error(error.message);
+      process.exitCode = 127;
+    })
+    .on("close", (code) => {
+      process.exitCode = code ?? 1;
+    });
 }

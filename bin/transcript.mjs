@@ -11,17 +11,26 @@ function read(file, piece) {
   try {
     const fd = fs.openSync(file, "r");
     try {
-      const [start, length] = piece(fs.fstatSync(fd).size), buffer = Buffer.alloc(length);
+      const [start, length] = piece(fs.fstatSync(fd).size),
+        buffer = Buffer.alloc(length);
       fs.readSync(fd, buffer, 0, length, start);
       return buffer.toString("utf8").split("\n");
-    } finally { fs.closeSync(fd); }
-  } catch { return []; } // OpenCode has no such file.
+    } finally {
+      fs.closeSync(fd);
+    }
+  } catch {
+    return [];
+  } // OpenCode has no such file.
 }
 
 // The session's name: the one it was started with, else the one it was given, else Claude's own title.
 export function titleIn(lines) {
-  const named = (key) => lines.findLast((line) => line.includes(`"${key}":`))?.match(new RegExp(`"${key}":("(?:[^"\\\\]|\\\\.)*")`))?.[1];
-  return ["agentName", "customTitle", "aiTitle"].map(named).filter(Boolean).map((text) => JSON.parse(text))[0];
+  const named = (key) =>
+    lines.findLast((line) => line.includes(`"${key}":`))?.match(new RegExp(`"${key}":("(?:[^"\\\\]|\\\\.)*")`))?.[1];
+  return ["agentName", "customTitle", "aiTitle"]
+    .map(named)
+    .filter(Boolean)
+    .map((text) => JSON.parse(text))[0];
 }
 
 // When the first message a person typed after `after` was sent, in ms, or null when that can't be told: a part of the file
@@ -33,9 +42,16 @@ export function firstTyped(file, after = 0) {
   for (const line of lines) {
     if (!line.includes('"timestamp"')) continue;
     let said;
-    try { said = JSON.parse(line); } catch { continue; } // The first and the last can be cut off.
+    try {
+      said = JSON.parse(line);
+    } catch {
+      continue;
+    } // The first and the last can be cut off.
     const at = Date.parse(said.timestamp);
-    if (at <= after) { covered = true; continue; }
+    if (at <= after) {
+      covered = true;
+      continue;
+    }
     if ((said.origin ?? said.attachment?.origin)?.kind === "human") return covered ? at : null;
   }
   return null;

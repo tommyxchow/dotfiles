@@ -4,8 +4,11 @@ import { test } from "node:test";
 import { findAll, host, loadMod, theme } from "../../test/fake-host.mjs";
 
 const { Parade, bigDay, parade } = await loadMod("tc-docs/parade.js");
-const NOON = new Date(2026, 11, 22, 12).getTime(), DAY = 86_400_000, cx = { timer: { after() {} }, notify() {} };
-const day = (back, n) => Array.from({ length: n }, (_, i) => ({ kind: "shipped", at: NOON - back * DAY - i * 1000, by: `job-${i % 4}` }));
+const NOON = new Date(2026, 11, 22, 12).getTime(),
+  DAY = 86_400_000,
+  cx = { timer: { after() {} }, notify() {} };
+const day = (back, n) =>
+  Array.from({ length: n }, (_, i) => ({ kind: "shipped", at: NOON - back * DAY - i * 1000, by: `job-${i % 4}` }));
 const log = (entries, ready = true) => ({ entries, ready, apps: { names: new Map() } });
 
 test("a day is big from twenty on, and only by half again as many as the best of the days before it", () => {
@@ -13,26 +16,51 @@ test("a day is big from twenty on, and only by half again as many as the best of
   assert.equal(bigDay([...day(0, 23), ...day(1, 16)], NOON), null);
   assert.equal(bigDay([...day(0, 19), ...day(1, 2)], NOON), null);
   assert.equal(bigDay(day(0, 40), NOON), null, "with no day before it there's nothing to beat");
-  assert.deepEqual(bigDay([...day(0, 24), ...day(1, 1)], NOON).crew, ["job-3", "job-2", "job-1", "job-0"], "each session once, the first to ship first");
+  assert.deepEqual(
+    bigDay([...day(0, 24), ...day(1, 1)], NOON).crew,
+    ["job-3", "job-2", "job-1", "job-0"],
+    "each session once, the first to ship first",
+  );
 });
 
 test("it comes once that day, also for a page that's started over, and not while something has gone wrong", () => {
-  host.reset({}); localStorage.removeItem("parade");
+  host.reset({});
+  localStorage.removeItem("parade");
   const big = [...day(0, 24), ...day(1, 3)];
   assert.equal(new Parade().look(log(big, false), cx, true, NOON), null, "the log isn't read yet");
   host.state.shared = { "tc.marks": { k1: "wrong" } };
   assert.equal(new Parade().look(log(big), cx, true, NOON), null);
   host.state.shared = {};
-  const one = new Parade(), other = new Parade();
-  assert.equal(one.look(log(big), cx, false, NOON), null, "nobody's looking"); assert.equal(one.waits, true);
-  assert.equal(one.look(log(big), cx, true, NOON).says, "24 shipped, the most in a week"); assert.equal(one.waits, false);
+  const one = new Parade(),
+    other = new Parade();
+  assert.equal(one.look(log(big), cx, false, NOON), null, "nobody's looking");
+  assert.equal(one.waits, true);
+  assert.equal(one.look(log(big), cx, true, NOON).says, "24 shipped, the most in a week");
+  assert.equal(one.waits, false);
   assert.equal(other.look(log(big), cx, true, NOON + 1000), null, "another Home that was open all along");
   assert.equal(new Parade().look(log(big), cx, true, NOON + 1000), null);
 });
 
 test("each walks as its own harness's character, one that isn't known as Claude's, and one without a character as its icon", () => {
-  const icon = (name) => ({ icon: `icons/${name}.svg` }), crew = [icon("claude"), icon("opencode"), null, icon("opencode"), icon("codex")];
-  const drawn = findAll({ children: [parade(theme(), { says: "24 shipped", crew, walks: true }, { width: 900, left: 0 })] }, (n) => n.kind === "image" || n.kind === "svg").map((n) => /([\w-]+)\.svg$/.exec(n.arg)[1]);
+  const icon = (name) => ({ icon: `icons/${name}.svg` }),
+    crew = [icon("claude"), icon("opencode"), null, icon("opencode"), icon("codex")];
+  const drawn = findAll(
+    { children: [parade(theme(), { says: "24 shipped", crew, walks: true }, { width: 900, left: 0 })] },
+    (n) => n.kind === "image" || n.kind === "svg",
+  ).map((n) => /([\w-]+)\.svg$/.exec(n.arg)[1]);
   const legs = (who) => [`${who}-legs-1`, `${who}-legs-2`];
-  assert.deepEqual(drawn.sort(), [...legs("claude"), "claude-body", ...legs("opencode"), "opencode-carries", ...legs("claude"), "claude-carries", ...legs("opencode"), "opencode-body", "codex"].sort());
+  assert.deepEqual(
+    drawn.sort(),
+    [
+      ...legs("claude"),
+      "claude-body",
+      ...legs("opencode"),
+      "opencode-carries",
+      ...legs("claude"),
+      "claude-carries",
+      ...legs("opencode"),
+      "opencode-body",
+      "codex",
+    ].sort(),
+  );
 });

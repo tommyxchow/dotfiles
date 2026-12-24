@@ -8,6 +8,17 @@ import { ROW, lookOf } from "./look.js";
 
 export function row(t, on = false, { hovers = true } = {}) {
   const { corner, apart } = lookOf(t);
-  return h_flex().h(ROW - apart).mb(apart).pt(apart).flex_none().px(8).gap(7).items_center().rounded(corner).cursor_pointer()
-    .when(on, (e) => e.bg(t.selected)).when(hovers, (e) => e.hover((s) => s.bg(on ? t.selected : t.hover))).active((s) => s.bg(t.selected));
+  return h_flex()
+    .h(ROW - apart)
+    .mb(apart)
+    .pt(apart)
+    .flex_none()
+    .px(8)
+    .gap(7)
+    .items_center()
+    .rounded(corner)
+    .cursor_pointer()
+    .when(on, (e) => e.bg(t.selected))
+    .when(hovers, (e) => e.hover((s) => s.bg(on ? t.selected : t.hover)))
+    .active((s) => s.bg(t.selected));
 }

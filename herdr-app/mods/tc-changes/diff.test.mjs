@@ -8,7 +8,19 @@ import { join } from "node:path";
 import { loadMod } from "../../test/fake-host.mjs";
 import { under } from "../../test/under.mjs";
 
-const { diffRows, hiddenReason, lineLabel, readOptions, parseNameStatus, changedFiles, defaultBranch, withGaps, untab, lineView, followMarks } = await loadMod("tc-changes/diff.js");
+const {
+  diffRows,
+  hiddenReason,
+  lineLabel,
+  readOptions,
+  parseNameStatus,
+  changedFiles,
+  defaultBranch,
+  withGaps,
+  untab,
+  lineView,
+  followMarks,
+} = await loadMod("tc-changes/diff.js");
 
 const { reviewMessage } = await loadMod("tc-changes/review-message.js");
 
@@ -17,8 +29,8 @@ const hunk = [
   " export function nav(status) {",
   '-  if (status === "loading") return null;',
   '+  if (status === "loading") return skeleton();',
-  "   return \"links\";",
-  "+function skeleton() { return \"...\"; }",
+  '   return "links";',
+  '+function skeleton() { return "..."; }',
   " }",
 ];
 
@@ -27,9 +39,21 @@ test("lockfiles, minified files, and very large diffs start hidden", () => {
   assert.equal(hiddenReason({ path: "web/dist/app.min.js", add: 1, del: 1 }), "generated");
   assert.equal(hiddenReason({ path: "src/huge.ts", add: 3000, del: 1500 }), "large");
   assert.equal(hiddenReason({ path: "src/nav.ts", add: 30, del: 4 }), null);
-  assert.equal(hiddenReason({ path: "src/old.ts", status: "D", add: 0, del: 4 }), "deleted", "a deleted file is one line");
-  assert.equal(hiddenReason({ path: "pnpm-lock.yaml", status: "D", add: 0, del: 5000 }), "deleted", "whatever its kind or size");
-  assert.equal(hiddenReason({ path: "src/empty.ts", status: "D", add: 0, del: 0 }), null, "with no lines, there is nothing to show");
+  assert.equal(
+    hiddenReason({ path: "src/old.ts", status: "D", add: 0, del: 4 }),
+    "deleted",
+    "a deleted file is one line",
+  );
+  assert.equal(
+    hiddenReason({ path: "pnpm-lock.yaml", status: "D", add: 0, del: 5000 }),
+    "deleted",
+    "whatever its kind or size",
+  );
+  assert.equal(
+    hiddenReason({ path: "src/empty.ts", status: "D", add: 0, del: 0 }),
+    null,
+    "with no lines, there is nothing to show",
+  );
 });
 
 test("a selection is labelled by new line numbers, or old ones when only removed lines are picked", () => {
@@ -40,10 +64,13 @@ test("a selection is labelled by new line numbers, or old ones when only removed
 
 test("the review message lists each comment with its place, quoted code, and note", () => {
   const quote = Array.from({ length: 14 }, (_, i) => `+ line ${i}`);
-  const message = reviewMessage([
-    { path: "src/nav.js", lines: "2", quote: ["+ return skeleton();"], text: "this hides the skeleton too" },
-    { path: "a.js", lines: "1-14", quote, text: "long one" },
-  ], "C:/work/review-demo");
+  const message = reviewMessage(
+    [
+      { path: "src/nav.js", lines: "2", quote: ["+ return skeleton();"], text: "this hides the skeleton too" },
+      { path: "a.js", lines: "1-14", quote, text: "long one" },
+    ],
+    "C:/work/review-demo",
+  );
   assert.match(message, /^My review comments on your changes in review-demo,/);
   assert.match(message, /1\. src\/nav\.js:2\n   > \+ return skeleton\(\);\n   this hides the skeleton too/);
   assert.match(message, /   > … 2 more lines\n   long one$/);
@@ -51,8 +78,14 @@ test("the review message lists each comment with its place, quoted code, and not
 
 test("a comment of several paragraphs keeps every line indented under its item in the message", () => {
   const text = "Two things here:\n\n- the guard runs after the fetch\n- and the retry never backs off";
-  const message = reviewMessage([{ path: "src/api.js", lines: "40-44", quote: ["+ await fetch(url);"], text }], "C:/work/api");
-  assert.match(message, /   > \+ await fetch\(url\);\n   Two things here:\n\n   - the guard runs after the fetch\n   - and the retry never backs off$/);
+  const message = reviewMessage(
+    [{ path: "src/api.js", lines: "40-44", quote: ["+ await fetch(url);"], text }],
+    "C:/work/api",
+  );
+  assert.match(
+    message,
+    /   > \+ await fetch\(url\);\n   Two things here:\n\n   - the guard runs after the fetch\n   - and the retry never backs off$/,
+  );
 });
 
 test("saved options read back, and anything unreadable falls back to the defaults", () => {
@@ -62,10 +95,21 @@ test("saved options read back, and anything unreadable falls back to the default
   assert.deepEqual(readOptions("{not json"), defaults);
   assert.deepEqual(readOptions("7"), defaults);
   assert.deepEqual(readOptions('{"compare":"yesterday","hideWhitespace":"yes"}'), defaults);
-  assert.deepEqual(readOptions('{"compare":"last","hideWhitespace":true,"wholeFile":true}'), { compare: "last", hideWhitespace: true, wholeFile: true });
-  assert.deepEqual(readOptions('{"compare":"last","hideWhitespace":false,"wholeFile":true}'), { compare: "last", hideWhitespace: true, wholeFile: true },
-    "before version 2 every change saved every option, so a stored false wasn't a choice: whitespace hides, the rest keep");
-  assert.deepEqual(readOptions('{"compare":"branch","hideWhitespace":false,"wholeFile":false,"v":2}'), { ...defaults, hideWhitespace: false }, "a choice to show whitespace made since keeps it shown");
+  assert.deepEqual(readOptions('{"compare":"last","hideWhitespace":true,"wholeFile":true}'), {
+    compare: "last",
+    hideWhitespace: true,
+    wholeFile: true,
+  });
+  assert.deepEqual(
+    readOptions('{"compare":"last","hideWhitespace":false,"wholeFile":true}'),
+    { compare: "last", hideWhitespace: true, wholeFile: true },
+    "before version 2 every change saved every option, so a stored false wasn't a choice: whitespace hides, the rest keep",
+  );
+  assert.deepEqual(
+    readOptions('{"compare":"branch","hideWhitespace":false,"wholeFile":false,"v":2}'),
+    { ...defaults, hideWhitespace: false },
+    "a choice to show whitespace made since keeps it shown",
+  );
 });
 
 test("with no origin/HEAD the default branch is origin/main, origin/master, main, then master", () => {
@@ -89,20 +133,34 @@ test("a very long unchanged line is cut like any other diff line when its gap op
   const key = withGaps(diffRows(["@@ -3,1 +3,1 @@", "-b", "+B"]), file)[0].gap.key;
   const opened = withGaps(diffRows(["@@ -3,1 +3,1 @@", "-b", "+B"]), file, new Set([key]));
 
-  assert.equal(opened[1].text, "x".repeat(3999) + "… (line truncated)", "as a diff line, whose +, - or space counts toward the cap");
+  assert.equal(
+    opened[1].text,
+    "x".repeat(3999) + "… (line truncated)",
+    "as a diff line, whose +, - or space counts toward the cap",
+  );
 });
 
 // Inside Herdr this code runs about 100 times slower than in Node: the old pattern spent
 // 80ms there on one such line, which froze the window on a Markdown file or a lockfile.
 test("a long line with no tab costs no more than a short one to expand", () => {
   const paragraph = "A long unwrapped paragraph in a Markdown file. ".repeat(85);
-  under(50, () => { for (let i = 0; i < 100; i++) untab(paragraph); }, `100 lines of ${paragraph.length} characters`);
+  under(
+    50,
+    () => {
+      for (let i = 0; i < 100; i++) untab(paragraph);
+    },
+    `100 lines of ${paragraph.length} characters`,
+  );
 });
 
 test("a file git rm --cached took out of the index but left on disk is listed once, as a deletion still on disk", (t) => {
   const repo = mkdtempSync(join(tmpdir(), "tc-changes-"));
   t.after(() => rmSync(repo, { recursive: true, force: true }));
-  const git = (...args) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "core.autocrlf=false", ...args], { cwd: repo, encoding: "utf8" }).stdout;
+  const git = (...args) =>
+    spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "core.autocrlf=false", ...args], {
+      cwd: repo,
+      encoding: "utf8",
+    }).stdout;
   git("init", "-q", "-b", "main");
   writeFileSync(join(repo, "config.json"), "{}\n");
   writeFileSync(join(repo, "app.js"), "let a = 1;\n");
@@ -113,33 +171,73 @@ test("a file git rm --cached took out of the index but left on disk is listed on
   writeFileSync(join(repo, "notes.md"), "new\n");
 
   const tracked = parseNameStatus(git("diff", "HEAD", "--name-status", "-z"));
-  const status = git("status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all").split("\0").filter(Boolean);
+  const status = git("status", "--porcelain=v1", "-z", "--no-renames", "--untracked-files=all")
+    .split("\0")
+    .filter(Boolean);
   const files = changedFiles(tracked, status);
 
-  assert.deepEqual(files.map(f => [f.path, f.status, Boolean(f.fresh), Boolean(f.onDisk)]), [
-    ["app.js", "M", false, false],
-    ["config.json", "D", false, true],
-    ["notes.md", "A", true, false],
-  ]);
+  assert.deepEqual(
+    files.map((f) => [f.path, f.status, Boolean(f.fresh), Boolean(f.onDisk)]),
+    [
+      ["app.js", "M", false, false],
+      ["config.json", "D", false, true],
+      ["notes.md", "A", true, false],
+    ],
+  );
 });
 
 test("a comment on a new file's last closing brace stays on it when the agent adds lines above", () => {
-  const draft = ["if a {", "}", "if b {", "}"], grown = ["package main", "", ...draft];
-  const untracked = (lines) => lineView(diffRows([`@@ -0,0 +1,${lines.length} @@`, ...lines.map((line) => `+${line}`)]), lines);
+  const draft = ["if a {", "}", "if b {", "}"],
+    grown = ["package main", "", ...draft];
+  const untracked = (lines) =>
+    lineView(diffRows([`@@ -0,0 +1,${lines.length} @@`, ...lines.map((line) => `+${line}`)]), lines);
   const { marks, found } = followMarks(["+4"], ["+ }"], untracked(grown), untracked(draft), true);
   assert.deepEqual(marks, ["+6"]);
   assert.equal(found, true);
 });
 
 test("an added line that repeats another's text lands on itself when the agent edits above and below it", () => {
-  const before = lineView(diffRows(["@@ -1,3 +1,5 @@", " one", "+}", " two", "+}", " three"]), ["one", "}", "two", "}", "three"]);
-  const after = lineView(diffRows(["@@ -1,3 +1,7 @@", "+zero", " one", "+}", " two", "+}", " three", "+four"]), ["zero", "one", "}", "two", "}", "three", "four"]);
+  const before = lineView(diffRows(["@@ -1,3 +1,5 @@", " one", "+}", " two", "+}", " three"]), [
+    "one",
+    "}",
+    "two",
+    "}",
+    "three",
+  ]);
+  const after = lineView(diffRows(["@@ -1,3 +1,7 @@", "+zero", " one", "+}", " two", "+}", " three", "+four"]), [
+    "zero",
+    "one",
+    "}",
+    "two",
+    "}",
+    "three",
+    "four",
+  ]);
   assert.deepEqual(followMarks(["+4"], ["+ }"], after, before, true).marks, ["+5"]);
 });
 
 test("a comment on an added brace the agent deleted stays where it was, not on another brace", () => {
-  const before = lineView(diffRows(["@@ -1,8 +1,9 @@", " }", "-a", "+A", " b", " c", " d", " e", " f", "+}", " g"]), ["}", "A", "b", "c", "d", "e", "f", "}", "g"]);
-  const after = lineView(diffRows(["@@ -1,5 +1,5 @@", " }", "-a", "+A", " b", " c", " d"]), ["}", "A", "b", "c", "d", "e", "f", "g"]);
+  const before = lineView(diffRows(["@@ -1,8 +1,9 @@", " }", "-a", "+A", " b", " c", " d", " e", " f", "+}", " g"]), [
+    "}",
+    "A",
+    "b",
+    "c",
+    "d",
+    "e",
+    "f",
+    "}",
+    "g",
+  ]);
+  const after = lineView(diffRows(["@@ -1,5 +1,5 @@", " }", "-a", "+A", " b", " c", " d"]), [
+    "}",
+    "A",
+    "b",
+    "c",
+    "d",
+    "e",
+    "f",
+    "g",
+  ]);
   const { marks, found } = followMarks(["+8"], ["+ }"], after, before, true);
   assert.deepEqual(marks, [" 8"], "next to where it was, not on the brace at line 1");
   assert.equal(found, false, "so its label stays as made");
@@ -152,16 +250,26 @@ test("in a new file the agent grows above and edits below, a comment on a repeat
   draft.push("// end");
   const grown = (above) => [...Array.from({ length: above }, (_, i) => `added ${i}`), ...draft.slice(0, -1), "// end!"];
 
-  assert.deepEqual(followMarks(["+6"], ["+ }"], newFile(grown(5)), newFile(draft), true).marks, ["+11"], "not the brace at 8");
+  assert.deepEqual(
+    followMarks(["+6"], ["+ }"], newFile(grown(5)), newFile(draft), true).marks,
+    ["+11"],
+    "not the brace at 8",
+  );
   const far = followMarks(["+6"], ["+ }"], newFile(grown(20)), newFile(draft), true);
   assert.deepEqual(far.marks, ["+26"], "20 lines above, past the near search, still found");
   assert.equal(far.found, true);
-  assert.deepEqual(followMarks(["+5", "+6"], ["+   work1()", "+ }"], newFile(grown(20)), newFile(draft), true).marks, ["+25", "+26"]);
+  assert.deepEqual(followMarks(["+5", "+6"], ["+   work1()", "+ }"], newFile(grown(20)), newFile(draft), true).marks, [
+    "+25",
+    "+26",
+  ]);
 });
 
 test("a comment on an added line the agent deleted, matched by text alone, doesn't move onto a far line the old file had", () => {
-  const base = Array.from({ length: 220 }, (_, i) => i === 199 ? "return nil" : `b${i + 1}`);
-  const after = lineView(diffRows(["@@ -218,3 +218,3 @@", " b218", " b219", "-b220", "+z"]), [...base.slice(0, 219), "z"]);
+  const base = Array.from({ length: 220 }, (_, i) => (i === 199 ? "return nil" : `b${i + 1}`));
+  const after = lineView(diffRows(["@@ -218,3 +218,3 @@", " b218", " b219", "-b220", "+z"]), [
+    ...base.slice(0, 219),
+    "z",
+  ]);
   const { marks, found } = followMarks(["+50"], ["+ return nil"], after, null, false);
   assert.deepEqual(marks, ["+50"], "not line 200, the only other return nil");
   assert.equal(found, false);
@@ -170,11 +278,33 @@ test("a comment on an added line the agent deleted, matched by text alone, doesn
 test("a comment beside a unique line the agent moved off doesn't follow it onto another brace", () => {
   const newFile = (lines) => lineView(diffRows([`@@ -0,0 +1,${lines.length} @@`, ...lines.map((l) => `+${l}`)]), lines);
   // In a new file: func b's y() moves up into func a.
-  const moved = followMarks(["+6"], ["+ }"], newFile(["func a() {", "  x()", "  y()", "}", "func b() {", "}", "end", "tail"]), newFile(["func a() {", "  x()", "}", "func b() {", "  y()", "}", "end"]), true);
+  const moved = followMarks(
+    ["+6"],
+    ["+ }"],
+    newFile(["func a() {", "  x()", "  y()", "}", "func b() {", "}", "end", "tail"]),
+    newFile(["func a() {", "  x()", "}", "func b() {", "  y()", "}", "end"]),
+    true,
+  );
   assert.deepEqual(moved.marks, ["+6"], "b's brace, not a's at 4");
   assert.equal(moved.found, false, "nothing placed it, so its label stays");
   // In a changed file, the unchanged lines around it still place it.
-  const before = lineView(diffRows(["@@ -1,6 +1,8 @@", " p1", " p2", " p3", "+  u()", "+}", " q1", " q2", " q3"]), ["p1", "p2", "p3", "  u()", "}", "q1", "q2", "q3"]);
-  const after = lineView(diffRows(["@@ -1,6 +1,8 @@", " p1", "+  u()", "+}", " p2", " p3", "+}", " q1", " q2", " q3"]), ["p1", "  u()", "}", "p2", "p3", "}", "q1", "q2", "q3"]);
-  assert.deepEqual(followMarks(["+5"], ["+ }"], after, before, true).marks, ["+6"], "between p3 and q1, not by u() at 2");
+  const before = lineView(diffRows(["@@ -1,6 +1,8 @@", " p1", " p2", " p3", "+  u()", "+}", " q1", " q2", " q3"]), [
+    "p1",
+    "p2",
+    "p3",
+    "  u()",
+    "}",
+    "q1",
+    "q2",
+    "q3",
+  ]);
+  const after = lineView(
+    diffRows(["@@ -1,6 +1,8 @@", " p1", "+  u()", "+}", " p2", " p3", "+}", " q1", " q2", " q3"]),
+    ["p1", "  u()", "}", "p2", "p3", "}", "q1", "q2", "q3"],
+  );
+  assert.deepEqual(
+    followMarks(["+5"], ["+ }"], after, before, true).marks,
+    ["+6"],
+    "between p3 and q1, not by u() at 2",
+  );
 });

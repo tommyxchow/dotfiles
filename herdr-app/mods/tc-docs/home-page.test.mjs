@@ -4,7 +4,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { host, find, findAll, kids, loadMod, style, text, theme } from "../../test/fake-host.mjs";
 import { homePage, later } from "../../test/home-pages.mjs";
-const { dress } = await loadMod("../shared/look.js"), { done, next: ahead, skipped } = dress(theme()).look.steps;
+const { dress } = await loadMod("../shared/look.js"),
+  { done, next: ahead, skipped } = dress(theme()).look.steps;
 
 const { mondayOf } = await loadMod("tc-docs/home-usage.js");
 const { NEEDS, WORK } = await loadMod("../shared/home-data.js");
@@ -12,19 +13,47 @@ const { stepsOf } = await loadMod("../shared/steps.js");
 const { stateColor } = await loadMod("../shared/work-states.js");
 const { dayOf } = await loadMod("../shared/activity.js");
 const claude = { icon: "claude.svg", tint: false };
-const agent = (name, state, more = {}) => ({ address: name, name, app: claude, state, since: null, says: null, task: null, steps: stepsOf({ now: "build", done: ["plan"] }), wrong: state === "wrong", ...more });
+const agent = (name, state, more = {}) => ({
+  address: name,
+  name,
+  app: claude,
+  state,
+  since: null,
+  says: null,
+  task: null,
+  steps: stepsOf({ now: "build", done: ["plan"] }),
+  wrong: state === "wrong",
+  ...more,
+});
 const work = (agents = [], loose = []) => ({ agents, loose });
 const CLEAR = { open: 0, older: 0, quiet: { kind: "clear", says: "Nothing needs you" }, items: [] };
 const asks = (items, more = {}) => ({ open: items.length, older: 0, quiet: null, items, ...more });
-const doc = (n) => ({ id: `doc ${n}`, kind: "doc", title: `Pick ${n}`, doc: `Doc ${n}`, at: Date.now(), path: `/docs/${n}.md` });
+const doc = (n) => ({
+  id: `doc ${n}`,
+  kind: "doc",
+  title: `Pick ${n}`,
+  doc: `Doc ${n}`,
+  at: Date.now(),
+  path: `/docs/${n}.md`,
+});
 // `execs` is what each script answers, and `entries` the activity log.
 async function mod({ entries = [], asked: list = [], execs = {}, ...state } = {}) {
-  const asked = [], page = await homePage({ exec: async (_node, args) => { const name = args[0].split("/").at(-1); if (args[0].endsWith(".mjs") || execs[name]) asked.push([name, ...args.slice(1)]); return { code: execs[name] ? 0 : 1, stdout: JSON.stringify(execs[name] ?? null), stderr: "no" }; }, ...state });
+  const asked = [],
+    page = await homePage({
+      exec: async (_node, args) => {
+        const name = args[0].split("/").at(-1);
+        if (args[0].endsWith(".mjs") || execs[name]) asked.push([name, ...args.slice(1)]);
+        return { code: execs[name] ? 0 : 1, stdout: JSON.stringify(execs[name] ?? null), stderr: "no" };
+      },
+      ...state,
+    });
   Object.defineProperty(page.it.log, "entries", { get: () => entries, set() {} });
   Object.defineProperty(page.it.log, "asks", { get: () => list, set() {} });
   return { ...page, asked };
 }
-const shared = (needs, its, more = {}) => ({ shared: { [NEEDS]: { at: Date.now(), ...needs }, [WORK]: { at: Date.now(), ...its }, ...more } });
+const shared = (needs, its, more = {}) => ({
+  shared: { [NEEDS]: { at: Date.now(), ...needs }, [WORK]: { at: Date.now(), ...its }, ...more },
+});
 const said = () => host.ran.map(([command, args]) => [command, args].filter(Boolean));
 
 test("the headline counts what waits by its kind, and says so when nothing can be known", async () => {
@@ -39,38 +68,97 @@ test("the headline counts what waits by its kind, and says so when nothing can b
 });
 
 test("Home's lamp is the Inbox's, and dark for what Home has no line for", async () => {
-  const lit = (page) => { page.cx.timer.after = (ms, then) => { if (!ms) then(page.cx); }; page.draw(); return ["needs", "clear"].filter((hue) => style(page.at(`lamp-home-${hue}`), "opacity") > 0); }, light = (hue, waiting = 0) => ({ light: { hue, waiting } });
+  const lit = (page) => {
+      page.cx.timer.after = (ms, then) => {
+        if (!ms) then(page.cx);
+      };
+      page.draw();
+      return ["needs", "clear"].filter((hue) => style(page.at(`lamp-home-${hue}`), "opacity") > 0);
+    },
+    light = (hue, waiting = 0) => ({ light: { hue, waiting } });
   assert.deepEqual(lit(await mod(shared(asks([doc(1)], light("needs", 1)), work()))), ["needs"]);
   assert.deepEqual(lit(await mod(shared({ ...CLEAR, ...light("clear") }, work()))), ["clear"]);
-  assert.deepEqual(lit(await mod(shared({ ...CLEAR, ...light("needs", 1) }, work()))), [], "a send that failed, which only the Inbox shows");
+  assert.deepEqual(
+    lit(await mod(shared({ ...CLEAR, ...light("needs", 1) }, work()))),
+    [],
+    "a send that failed, which only the Inbox shows",
+  );
   assert.deepEqual(lit(await mod(shared(asks([doc(1)], light(null)), work()))), [], "all of it is on its way");
 });
 
 test("whether you can go takes the counts' place only while Home agrees and it's true", async () => {
-  const { LEAVE } = await loadMod("../shared/leave.js"), program = { name: "Claude Code", key: "claude", agent: true }, its = work([agent("nav", "working")]);
-  const terminals = [{ address: "hq", state: "live", status: "done", turn: 3, program, labels: { "tc.agent": "hq" } }, { address: "nav", name: "nav", state: "live", status: "working", turn: 0, program, parent: "hq", labels: {} }];
-  const leave = { fact: { at: Date.now() / 1000, hq: "hq", after: null, busy: { nav: 0 }, sleeps: true }, clear: true, stops: [] };
-  const line = async (needs, more = {}, its2 = its) => { const page = await mod({ ...shared(needs, its2, { [LEAVE]: { ...leave, ...more } }), terminals, window: { platform: "windows" } }); return text(page.at("section-needs")); };
+  const { LEAVE } = await loadMod("../shared/leave.js"),
+    program = { name: "Claude Code", key: "claude", agent: true },
+    its = work([agent("nav", "working")]);
+  const terminals = [
+    { address: "hq", state: "live", status: "done", turn: 3, program, labels: { "tc.agent": "hq" } },
+    { address: "nav", name: "nav", state: "live", status: "working", turn: 0, program, parent: "hq", labels: {} },
+  ];
+  const leave = {
+    fact: { at: Date.now() / 1000, hq: "hq", after: null, busy: { nav: 0 }, sleeps: true },
+    clear: true,
+    stops: [],
+  };
+  const line = async (needs, more = {}, its2 = its) => {
+    const page = await mod({
+      ...shared(needs, its2, { [LEAVE]: { ...leave, ...more } }),
+      terminals,
+      window: { platform: "windows" },
+    });
+    return text(page.at("section-needs"));
+  };
   assert.match(await line(CLEAR), /You can go\.nav finishes alone, then this PC sleeps\./);
   assert.match(await line(CLEAR, { fact: null }), /1 agent working/);
   assert.doesNotMatch(await line(asks([doc(1)])), /You can go/, "Home knows of something the Inbox hasn't told of yet");
-  assert.match(await line(asks([doc(1)]), { clear: false, stops: [{ name: "nav", number: "7" }] }), /Stay a minute\.nav is stuck until you answer 7\./);
+  assert.match(
+    await line(asks([doc(1)]), { clear: false, stops: [{ name: "nav", number: "7" }] }),
+    /Stay a minute\.nav is stuck until you answer 7\./,
+  );
   host.state.layout = { id: "root", children: [{ id: "sidebar", size: { px: 268 } }] };
-  assert.match(await line(CLEAR, {}, { ...its, reviews: [{ id: "review-1", name: "Tax", number: 8, asked: Date.now(), state: "open" }], listed: ["review-1"] }), /1 to review/, "one only the sidebar lists still counts");
+  assert.match(
+    await line(
+      CLEAR,
+      {},
+      {
+        ...its,
+        reviews: [{ id: "review-1", name: "Tax", number: 8, asked: Date.now(), state: "open" }],
+        listed: ["review-1"],
+      },
+    ),
+    /1 to review/,
+    "one only the sidebar lists still counts",
+  );
 });
 
 test("a sidebar that stopped is said to be hidden, soon after, and its last facts are gone", async () => {
   const old = { at: Date.now() - 10 * 60_000 };
-  for (const facts of [shared({ ...asks([doc(1)]), ...old }, { ...work([agent("docs", "working")]), ...old }), { shared: {} }]) {
-    const page = await mod({ ...facts }); let drew = 0;
+  for (const facts of [
+    shared({ ...asks([doc(1)]), ...old }, { ...work([agent("docs", "working")]), ...old }),
+    { shared: {} },
+  ]) {
+    const page = await mod({ ...facts });
+    let drew = 0;
     page.cx.notify = () => drew++;
-    page.tick(); page.draw(); await page.settle(); drew = 0;
-    later(2000, () => { page.it.minute = Math.floor(Date.now() / 60_000); page.tick(); });
+    page.tick();
+    page.draw();
+    await page.settle();
+    drew = 0;
+    later(2000, () => {
+      page.it.minute = Math.floor(Date.now() / 60_000);
+      page.tick();
+    });
     assert.equal(drew, 0);
-    later(4000, () => { page.it.ticked = Date.now(); page.it.minute = Math.floor(Date.now() / 60_000); page.tick(); });
+    later(4000, () => {
+      page.it.ticked = Date.now();
+      page.it.minute = Math.floor(Date.now() / 60_000);
+      page.tick();
+    });
     assert.equal(drew, 1, "without waiting for the next minute");
     later(4000, () => {
-      assert.equal(text(page.at("section-needs")), "Can't tell what needs youThe sidebar checks that, and it's hidden. Show it to see.");
+      assert.equal(
+        text(page.at("section-needs")),
+        "Can't tell what needs youThe sidebar checks that, and it's hidden. Show it to see.",
+      );
       assert.equal(page.at("section-agents"), null);
       page.show("agents");
       assert.equal(text(page.at("page-agents")), "AgentsThe sidebar checks that, and it's hidden. Show it to see.");
@@ -81,64 +169,154 @@ test("a sidebar that stopped is said to be hidden, soon after, and its last fact
 });
 
 test("a card goes where its answer is given: the doc at its question, the agent, or HQ", async () => {
-  const items = [doc(1), { id: "q", kind: "question", number: "165", title: "Which red", path: "/docs/r.md", question: "165", address: "hq" }, { id: "a", kind: "agent", title: "Run this?", from: "nav", address: "nav" }, { id: "h", kind: "question", number: "9", title: "Now?", path: null, address: "hq" }];
+  const items = [
+    doc(1),
+    {
+      id: "q",
+      kind: "question",
+      number: "165",
+      title: "Which red",
+      path: "/docs/r.md",
+      question: "165",
+      address: "hq",
+    },
+    { id: "a", kind: "agent", title: "Run this?", from: "nav", address: "nav" },
+    { id: "h", kind: "question", number: "9", title: "Now?", path: null, address: "hq" },
+  ];
   const { click, at, cx } = await mod({ ...shared(asks(items), work()), agents: [{ address: "nav", pane: "p9" }] });
   for (const id of ["doc 1", "q", "a", "h"]) click(`needs-${id}-go`);
   click("needs-doc 1-done"); // Before it shows, a tap there is one on the card.
   assert.equal(style(at("needs-doc 1-done"), "opacity"), 0);
-  at("needs-doc 1-lift").handlers.on_hover(true, cx); click("needs-doc 1-done");
+  at("needs-doc 1-lift").handlers.on_hover(true, cx);
+  click("needs-doc 1-done");
   assert.equal(style(at("needs-doc 1-done"), "opacity"), 1);
-  assert.deepEqual(said(), [["tc-docs.read=/docs/1.md"], ["tc-docs.read=/docs/r.md#165"], ["pane.focus", { pane: "p9" }], ["terminal.peek", { terminal: "hq" }], ["tc-docs.read=/docs/1.md"], [`tc-docs.asked-done=${JSON.stringify({ path: "/docs/1.md", ask: "Pick 1" })}`]]);
+  assert.deepEqual(said(), [
+    ["tc-docs.read=/docs/1.md"],
+    ["tc-docs.read=/docs/r.md#165"],
+    ["pane.focus", { pane: "p9" }],
+    ["terminal.peek", { terminal: "hq" }],
+    ["tc-docs.read=/docs/1.md"],
+    [`tc-docs.asked-done=${JSON.stringify({ path: "/docs/1.md", ask: "Pick 1" })}`],
+  ]);
 });
 
 test("a stopped agent's card says what it has in hand, and nothing where that isn't known", async () => {
-  const item = { id: "agent nav", kind: "agent", title: "Push it to main?", from: "nav", address: "nav" }, card = async (holds, more) => { const page = await mod({ ...shared(asks([item]), work([agent("nav", "blocked", { holds })])), ...more }); return [text(page.at("needs-agent nav-card")), Boolean(page.at("needs-agent nav-holds"))]; };
-  const [says, under] = await card(["+20 −11 in 1 commit to push"]); assert.match(says, /Push it to main\?nav\+20 −11 in 1 commit to push/); assert.equal(under, false);
+  const item = { id: "agent nav", kind: "agent", title: "Push it to main?", from: "nav", address: "nav" },
+    card = async (holds, more) => {
+      const page = await mod({ ...shared(asks([item]), work([agent("nav", "blocked", { holds })])), ...more });
+      return [text(page.at("needs-agent nav-card")), Boolean(page.at("needs-agent nav-holds"))];
+    };
+  const [says, under] = await card(["+20 −11 in 1 commit to push"]);
+  assert.match(says, /Push it to main\?nav\+20 −11 in 1 commit to push/);
+  assert.equal(under, false);
   assert.match((await card([]))[0], /^Push it to main\?navGo to session$/);
   assert.equal((await card(undefined))[1], false, "a sidebar from before this");
   const long = ["+12,345 −6,789 in 12 commits to push", "+345 −67 not committed"];
-  assert.deepEqual([(await card(long, { width: 420 }))[1], (await card(long, { width: 420, height: 500 }))[1]], [true, false], "on its own line where the name's has no room, but for a short page");
+  assert.deepEqual(
+    [(await card(long, { width: 420 }))[1], (await card(long, { width: 420, height: 500 }))[1]],
+    [true, false],
+    "on its own line where the name's has no room, but for a short page",
+  );
 });
 
 test("what a stopped agent has in hand is as it is now under a resting pointer, and only its place waits", async () => {
-  const item = { id: "agent nav", kind: "agent", title: "Push it to main?", from: "nav", address: "nav" }, page = await mod(shared(asks([item]), work([agent("nav", "blocked", { holds: ["+20 −11 in 1 commit to push"] })])));
-  const says = (holds) => { host.state.shared[WORK] = { at: Date.now(), ...work([agent("nav", "blocked", { holds })]) }; return text(page.at("needs-agent nav-card")); };
-  assert.match(text(page.at("needs-agent nav-card")), /nav\+20 −11 in 1 commit to push/); page.at("page-rows").handlers.on_mouse_move({}, page.cx);
-  assert.match(says(["+900 −4 in 7 commits to push"]), /nav\+900 −4 in 7 commits to push/); assert.doesNotMatch(says([]), /commit/);
+  const item = { id: "agent nav", kind: "agent", title: "Push it to main?", from: "nav", address: "nav" },
+    page = await mod(shared(asks([item]), work([agent("nav", "blocked", { holds: ["+20 −11 in 1 commit to push"] })])));
+  const says = (holds) => {
+    host.state.shared[WORK] = { at: Date.now(), ...work([agent("nav", "blocked", { holds })]) };
+    return text(page.at("needs-agent nav-card"));
+  };
+  assert.match(text(page.at("needs-agent nav-card")), /nav\+20 −11 in 1 commit to push/);
+  page.at("page-rows").handlers.on_mouse_move({}, page.cx);
+  assert.match(says(["+900 −4 in 7 commits to push"]), /nav\+900 −4 in 7 commits to push/);
+  assert.doesNotMatch(says([]), /commit/);
 });
 
 test("what a stopped agent has in hand gets its own line on a narrow page, whether or not a doc's card is there too", async () => {
-  const item = { id: "agent nav", kind: "agent", title: "Push it to main?", from: "nav", address: "nav" }, holds = ["+345 −67 in 2 commits to push", "+3 −1 not committed"];
-  for (const more of [[], [doc(1)]]) { const page = await mod({ ...shared(asks([item, ...more]), work([agent("nav", "blocked", { holds })])), width: 460 }); assert.ok(page.at("needs-agent nav-holds"), `${more.length} docs`); }
+  const item = { id: "agent nav", kind: "agent", title: "Push it to main?", from: "nav", address: "nav" },
+    holds = ["+345 −67 in 2 commits to push", "+3 −1 not committed"];
+  for (const more of [[], [doc(1)]]) {
+    const page = await mod({
+      ...shared(asks([item, ...more]), work([agent("nav", "blocked", { holds })])),
+      width: 460,
+    });
+    assert.ok(page.at("needs-agent nav-holds"), `${more.length} docs`);
+  }
 });
 
 test("work several agents share names them only where the names fit whole", async () => {
-  const row = { id: "app", name: "shop", number: null, state: "idle", icon: "x.svg", url: null, address: "a", says: "not committed", counts: { added: "+20", removed: "−11" }, by: ["customer-email-verification", "invoice-export", "nav-flicker", "docs"] };
+  const row = {
+    id: "app",
+    name: "shop",
+    number: null,
+    state: "idle",
+    icon: "x.svg",
+    url: null,
+    address: "a",
+    says: "not committed",
+    counts: { added: "+20", removed: "−11" },
+    by: ["customer-email-verification", "invoice-export", "nav-flicker", "docs"],
+  };
   const says = async (width) => text((await mod({ ...shared(CLEAR, work([], [row])), width })).at("loose-app"));
   assert.match(await says(1490), /not committed, shared by customer-email-verification, invoice-export and 2 more$/);
   assert.match(await says(520), /not committed, 4 agents share it$/);
-  const { namedPx } = await loadMod("../shared/session-line.js"), who = ["nav", "docs", "tax"].map((name) => ({ name, app: { icon: "x.svg" } })), words = "shared by nav, docs and 6 more";
+  const { namedPx } = await loadMod("../shared/session-line.js"),
+    who = ["nav", "docs", "tax"].map((name) => ({ name, app: { icon: "x.svg" } })),
+    words = "shared by nav, docs and 6 more";
   assert.equal(namedPx(words, who), namedPx(words, who.slice(0, 2)), "only the names it says need room");
   const narrow = await mod({ ...shared(CLEAR, work([], [row])), width: 520 });
-  assert.equal(narrow.at("loose-stands-app").tip, "Shared by customer-email-verification, invoice-export, nav-flicker and docs");
+  assert.equal(
+    narrow.at("loose-stands-app").tip,
+    "Shared by customer-email-verification, invoice-export, nav-flicker and docs",
+  );
 });
 
-const PR = { id: "pr", name: "Fix uploads", number: 3, state: "idle", icon: "mods/tc-side/git-pull-request.svg", url: "https://x/pull/3", address: null, says: "#3 in review", by: [] };
+const PR = {
+  id: "pr",
+  name: "Fix uploads",
+  number: 3,
+  state: "idle",
+  icon: "mods/tc-side/git-pull-request.svg",
+  url: "https://x/pull/3",
+  address: null,
+  says: "#3 in review",
+  by: [],
+};
 
 // Docs as the page has them, read from their own words.
 const { parseDoc } = await loadMod("tc-docs/docs.js");
-const written = (n, text, at = Date.now()) => ({ ...parseDoc(`~/docs/${n}.md`, text, 2026), key: `~/docs/${n}.md`, path: `/docs/${n}.md`, at });
-const asking = (n, count, title = `Doc ${n}`) => written(n, `# ${title}\n\nVerdict: needs you: ${count} choices\n\n${Array.from({ length: count }, (_, i) => `## ${i + 1}. Which one is ${n}.${i + 1}?\n\n- **a. Keep ${i + 1}.** It stays.\n- **b. Drop ${i + 1}.** Recommended: it goes.\n`).join("\n")}`);
+const written = (n, text, at = Date.now()) => ({
+  ...parseDoc(`~/docs/${n}.md`, text, 2026),
+  key: `~/docs/${n}.md`,
+  path: `/docs/${n}.md`,
+  at,
+});
+const asking = (n, count, title = `Doc ${n}`) =>
+  written(
+    n,
+    `# ${title}\n\nVerdict: needs you: ${count} choices\n\n${Array.from({ length: count }, (_, i) => `## ${i + 1}. Which one is ${n}.${i + 1}?\n\n- **a. Keep ${i + 1}.** It stays.\n- **b. Drop ${i + 1}.** Recommended: it goes.\n`).join("\n")}`,
+  );
 
 test("a doc that needs you lists what it asks and what it recommends, and each goes to its question", async () => {
-  const page = await mod(shared(asks([doc(1)]), work())), one = asking(1, 3);
+  const page = await mod(shared(asks([doc(1)]), work())),
+    one = asking(1, 3);
   page.docs.docs = [one];
-  assert.equal(text(page.at("needs-doc 1-asks")), "Recommended1Which one is 1.1?B: Drop 12Which one is 1.2?B: Drop 23Which one is 1.3?B: Drop 3");
-  host.ran = []; page.click("needs-doc 1-ask-2");
+  assert.equal(
+    text(page.at("needs-doc 1-asks")),
+    "Recommended1Which one is 1.1?B: Drop 12Which one is 1.2?B: Drop 23Which one is 1.3?B: Drop 3",
+  );
+  host.ran = [];
+  page.click("needs-doc 1-ask-2");
   assert.deepEqual(said(), [["tc-docs.read=/docs/1.md#2"]]);
-  const { say } = await loadMod("../shared/doc-answers.js"), { questionsIn } = await loadMod("tc-docs/questions.js");
-  say(one, questionsIn(one)[0], { pick: "a", sent: Date.now() }); say(one, questionsIn(one)[1], { pick: "a" });
-  assert.equal(text(page.at("needs-doc 1-asks")), "Recommended2Which one is 1.2?B: Drop 23Which one is 1.3?B: Drop 3", "one that was sent is done with, and one only picked isn't");
+  const { say } = await loadMod("../shared/doc-answers.js"),
+    { questionsIn } = await loadMod("tc-docs/questions.js");
+  say(one, questionsIn(one)[0], { pick: "a", sent: Date.now() });
+  say(one, questionsIn(one)[1], { pick: "a" });
+  assert.equal(
+    text(page.at("needs-doc 1-asks")),
+    "Recommended2Which one is 1.2?B: Drop 23Which one is 1.3?B: Drop 3",
+    "one that was sent is done with, and one only picked isn't",
+  );
   page.docs.height = 500;
   assert.equal(page.at("needs-doc 1-asks"), null, "a short page has only the cards");
 });
@@ -147,86 +325,205 @@ test("a doc that needs you lists what it asks and what it recommends, and each g
 
 const HOUR = 3_600_000;
 const at = (ago, hour) => new Date(Date.now()).setHours(hour, 0, 0, 0) - ago * 24 * HOUR;
-const ship = (id, when, change, more = {}) => ({ id, at: when, kind: "shipped", title: `CI passed for ${id}`, more: "", by: "nav-menu", repo: "site", links: [], ...(change && { change }), ...more });
+const ship = (id, when, change, more = {}) => ({
+  id,
+  at: when,
+  kind: "shipped",
+  title: `CI passed for ${id}`,
+  more: "",
+  by: "nav-menu",
+  repo: "site",
+  links: [],
+  ...(change && { change }),
+  ...more,
+});
 
 test("what shipped reads as the change and not as its CI run, once each, and opens in Activity", async () => {
-  const noon = at(0, 0), page = await mod({ ...shared(CLEAR, work()), entries: [ship("a", noon + 3, "feat(nav): add a menu"), ship("b", noon + 2, "feat(nav): add a menu"), ship("c", noon + 1, null, { title: "The banner is live" })] });
-  assert.match(text(page.at("section-shipped")), /^Shipped todaySee allNavAdd a menu\d+:\d\d[ap]mSiteThe banner is live\d+:\d\d[ap]m$/);
+  const noon = at(0, 0),
+    page = await mod({
+      ...shared(CLEAR, work()),
+      entries: [
+        ship("a", noon + 3, "feat(nav): add a menu"),
+        ship("b", noon + 2, "feat(nav): add a menu"),
+        ship("c", noon + 1, null, { title: "The banner is live" }),
+      ],
+    });
+  assert.match(
+    text(page.at("section-shipped")),
+    /^Shipped todaySee allNavAdd a menu\d+:\d\d[ap]mSiteThe banner is live\d+:\d\d[ap]m$/,
+  );
   assert.equal(page.at("shipped-b"), null, "two sessions that closed on one commit are one change");
-  const took = { started: { at: noon, by: "typed" }, live: { at: noon + 90 * 60_000, by: "push" } }, timed = await mod({ ...shared(CLEAR, work()), entries: [ship("a", noon + 3, "feat(nav): add a menu", { took })] });
+  const took = { started: { at: noon, by: "typed" }, live: { at: noon + 90 * 60_000, by: "push" } },
+    timed = await mod({ ...shared(CLEAR, work()), entries: [ship("a", noon + 3, "feat(nav): add a menu", { took })] });
   assert.doesNotMatch(text(timed.at("section-shipped")), /Live in/, "a row at rest is as it was");
-  assert.equal(findAll(timed.at("shipped-a"), (n) => n.tip || style(n, "accessibility_label")).map((n) => n.tip ?? style(n, "accessibility_label"))[0], "Live in 1h 30m");
+  assert.equal(
+    findAll(timed.at("shipped-a"), (n) => n.tip || style(n, "accessibility_label")).map(
+      (n) => n.tip ?? style(n, "accessibility_label"),
+    )[0],
+    "Live in 1h 30m",
+  );
   page.click("shipped-a");
   assert.deepEqual(host.state.shared["tc.docs.open"].activity, { id: "a", report: false });
   for (const way of ["shipped-more", "shipped-name"]) {
-    host.state.shared["tc.docs.open"] = null; page.click(way);
+    host.state.shared["tc.docs.open"] = null;
+    page.click(way);
     assert.deepEqual(host.state.shared["tc.docs.open"].activity, { id: "shipped", report: false });
   }
 });
 
 test("what you decided leads with the pick, and a note alone stands for one", async () => {
-  const answers = [{ id: "4", key: "k4", title: "Which font?", pick: "a", says: "keep the serif", doc: "~/docs/f.md" }, { id: "5", key: "k5", title: "Which color?", pick: "", note: "something\nwarmer", doc: "~/docs/f.md" }];
-  const page = await mod({ ...shared(CLEAR, work()), entries: [{ id: "d", at: Date.now(), kind: "decided", title: "4a and 5", more: "", by: "hq", repo: "", links: [], answers }] });
-  assert.equal(text(page.at("section-decided")), "You decidedSee all4AKeep the serifWhich font?5Something warmerWhich color?");
+  const answers = [
+    { id: "4", key: "k4", title: "Which font?", pick: "a", says: "keep the serif", doc: "~/docs/f.md" },
+    { id: "5", key: "k5", title: "Which color?", pick: "", note: "something\nwarmer", doc: "~/docs/f.md" },
+  ];
+  const page = await mod({
+    ...shared(CLEAR, work()),
+    entries: [
+      { id: "d", at: Date.now(), kind: "decided", title: "4a and 5", more: "", by: "hq", repo: "", links: [], answers },
+    ],
+  });
+  assert.equal(
+    text(page.at("section-decided")),
+    "You decidedSee all4AKeep the serifWhich font?5Something warmerWhich color?",
+  );
   page.click("decided-~/docs/f.md#4");
   assert.equal(host.state.shared["tc.docs.open"].activity.id, "d");
 });
 
 test("a question answered twice shows the last answer, and one sent back since isn't decided", async () => {
-  const day = (id, ago, one) => ({ id, at: Date.now() - ago, kind: "decided", title: "4", more: "", by: "hq", repo: "", links: [], answers: [{ id: "4", key: "k4", title: "Which font?", doc: "~/docs/f.md", ...one }] });
-  const first = day("d1", 9000, { pick: "a", says: "keep the serif" }), later = async (one) => mod({ ...shared(CLEAR, work()), entries: [day("d2", 1000, one), first] });
-  assert.match(text((await later({ pick: "b", says: "use the sans" })).at("section-decided")), /4BUse the sansWhich font\?$/);
+  const day = (id, ago, one) => ({
+    id,
+    at: Date.now() - ago,
+    kind: "decided",
+    title: "4",
+    more: "",
+    by: "hq",
+    repo: "",
+    links: [],
+    answers: [{ id: "4", key: "k4", title: "Which font?", doc: "~/docs/f.md", ...one }],
+  });
+  const first = day("d1", 9000, { pick: "a", says: "keep the serif" }),
+    later = async (one) => mod({ ...shared(CLEAR, work()), entries: [day("d2", 1000, one), first] });
+  assert.match(
+    text((await later({ pick: "b", says: "use the sans" })).at("section-decided")),
+    /4BUse the sansWhich font\?$/,
+  );
   assert.equal((await later({ pick: "", note: "show me more", back: true })).at("section-decided"), null);
 });
 
 test("a failed push is there until one passes, and Today says so once all have", async () => {
-  const fail = (id, more) => ({ id: `failed-${id}`, at: at(2, 9), kind: "wrong", title: `CI failed on ${id}`, more: "", by: "", repo: "site", links: [], ...more });
+  const fail = (id, more) => ({
+    id: `failed-${id}`,
+    at: at(2, 9),
+    kind: "wrong",
+    title: `CI failed on ${id}`,
+    more: "",
+    by: "",
+    repo: "site",
+    links: [],
+    ...more,
+  });
   const open = await mod({ ...shared(CLEAR, work()), entries: [fail("one"), fail("two", { fixed: Date.now() })] });
   assert.match(text(open.at("section-wrong")), /^Went wrong1See allCI failed on one/);
   assert.equal(open.at("wrong-failed-two"), null);
-  const now = Date.now(), counts = async (...entries) => text((await mod({ ...shared(CLEAR, work()), entries })).at("section-today"));
+  const now = Date.now(),
+    counts = async (...entries) => text((await mod({ ...shared(CLEAR, work()), entries })).at("section-today"));
   assert.match(await counts(fail("a", { at: now, fixed: now }), fail("b", { at: now, fixed: now })), /2failed, fixed/);
   assert.match(await counts(fail("a", { at: now, fixed: now }), fail("b", { at: now })), /2went wrong/);
-  const old = await mod({ ...shared(CLEAR, work()), entries: [{ ...fail("x"), id: "limit-1", title: "The usage limit stopped work" }] });
+  const old = await mod({
+    ...shared(CLEAR, work()),
+    entries: [{ ...fail("x"), id: "limit-1", title: "The usage limit stopped work" }],
+  });
   assert.equal(old.at("section-wrong"), null, "anything else is over with its day");
 });
 
 test("the docs to read are the unread ones and then the newest, without the ones a card has or a report says again", async () => {
-  const day = 24 * HOUR, page = await mod(shared(asks([doc(1)]), work(), { "tc.docs": { since: Date.now() - day / 2, seen: {}, done: {}, opened: {} } }));
-  page.docs.docs = [asking(1, 2), written("plan", "# A plan\n\n## TL;DR\n\n- **It works.** The rest is detail.\n", Date.now() - day), written("new", "# Something new\n\nWords.\n", Date.now() - 1000), written("report-nav", "# Report: nav\n\nDone.\n", Date.now() - day)];
+  const day = 24 * HOUR,
+    page = await mod(
+      shared(asks([doc(1)]), work(), { "tc.docs": { since: Date.now() - day / 2, seen: {}, done: {}, opened: {} } }),
+    );
+  page.docs.docs = [
+    asking(1, 2),
+    written("plan", "# A plan\n\n## TL;DR\n\n- **It works.** The rest is detail.\n", Date.now() - day),
+    written("new", "# Something new\n\nWords.\n", Date.now() - 1000),
+    written("report-nav", "# Report: nav\n\nDone.\n", Date.now() - day),
+  ];
   const rows = findAll(page.at("section-docs"), (n) => /^read-/.test(n.elementId ?? "")).map((n) => n.elementId);
-  assert.deepEqual([...new Set(rows)].filter((id) => !/-(lit|tip)$/.test(id)), ["read-~/docs/new.md", "read-~/docs/plan.md"]);
+  assert.deepEqual(
+    [...new Set(rows)].filter((id) => !/-(lit|tip)$/.test(id)),
+    ["read-~/docs/new.md", "read-~/docs/plan.md"],
+  );
   assert.match(text(page.at("section-docs")), /^Docs1 unreadSee all/);
   page.click("read-~/docs/plan.md");
   assert.equal(page.docs.active, "~/docs/plan.md");
-  page.docs.show("home", page.cx); page.click("docs-more");
+  page.docs.show("home", page.cx);
+  page.click("docs-more");
   assert.equal(page.docs.active, null, "and the heading goes to all of them");
 });
 
 test("what went wrong takes a second line too, and its mark and time stay on the first", async () => {
-  const entry = { id: "w", kind: "wrong", at: Date.now(), title: "Move every saved card and billing address to the new checkout tables, one country at a time", more: "", by: "", repo: "site", links: [] }, page = await mod({ ...shared(CLEAR, work()), entries: [entry] });
-  const column = () => findAll(page.draw(), (n) => n.handlers?.on_size_change && find(n, "section-wrong")).at(-1), lines = () => findAll(page.at("wrong-w"), (n) => style(n, "line_height") === "20px" && !n.elementId).length;
-  page.draw(); const one = lines();
-  column().handlers.on_size_change({ height: 200 }, page.cx); assert.equal(lines(), one + 1);
-  const { spread } = await loadMod("tc-docs/home-parts.js"), says = "6 of 1,204 failed, all with no email on the customer.", broken = spread({ left: 1, used: 0 }, says, 14, 330).lines;
-  assert.equal(broken.join(" "), says); assert.match(broken[1], /^\S+ \S+$/, "no word is alone on the second");
+  const entry = {
+      id: "w",
+      kind: "wrong",
+      at: Date.now(),
+      title: "Move every saved card and billing address to the new checkout tables, one country at a time",
+      more: "",
+      by: "",
+      repo: "site",
+      links: [],
+    },
+    page = await mod({ ...shared(CLEAR, work()), entries: [entry] });
+  const column = () => findAll(page.draw(), (n) => n.handlers?.on_size_change && find(n, "section-wrong")).at(-1),
+    lines = () => findAll(page.at("wrong-w"), (n) => style(n, "line_height") === "20px" && !n.elementId).length;
+  page.draw();
+  const one = lines();
+  column().handlers.on_size_change({ height: 200 }, page.cx);
+  assert.equal(lines(), one + 1);
+  const { spread } = await loadMod("tc-docs/home-parts.js"),
+    says = "6 of 1,204 failed, all with no email on the customer.",
+    broken = spread({ left: 1, used: 0 }, says, 14, 330).lines;
+  assert.equal(broken.join(" "), says);
+  assert.match(broken[1], /^\S+ \S+$/, "no word is alone on the second");
 });
 
 test("a doc's words take a second line only while the side column has the room, and what's still cut is on hover", async () => {
-  const title = "How a release goes out, from the last commit to the notes every customer reads", page = await mod(shared(CLEAR, work()));
-  page.docs.docs = [written("a", `# ${title}\n\n## TL;DR\n\n- **${"Each step waits for the one before it and says so. ".repeat(6)}**\n`)];
+  const title = "How a release goes out, from the last commit to the notes every customer reads",
+    page = await mod(shared(CLEAR, work()));
+  page.docs.docs = [
+    written(
+      "a",
+      `# ${title}\n\n## TL;DR\n\n- **${"Each step waits for the one before it and says so. ".repeat(6)}**\n`,
+    ),
+  ];
   const column = () => findAll(page.draw(), (n) => n.handlers?.on_size_change && find(n, "section-docs")).at(-1);
   const lines = () => findAll(page.at("section-docs"), (n) => style(n, "line_height") === "20px").length;
-  page.draw(); assert.equal(lines(), 2, "until it's known how tall the rest is");
-  column().handlers.on_size_change({ height: 300 }, page.cx); assert.equal(lines(), 4);
-  column().handlers.on_size_change({ height: 340 }, page.cx); assert.equal(lines(), 4, "its own two lines take nothing from the room");
-  column().handlers.on_size_change({ height: page.docs.height }, page.cx); assert.equal(lines(), 2, "full");
+  page.draw();
+  assert.equal(lines(), 2, "until it's known how tall the rest is");
+  column().handlers.on_size_change({ height: 300 }, page.cx);
+  assert.equal(lines(), 4);
+  column().handlers.on_size_change({ height: 340 }, page.cx);
+  assert.equal(lines(), 4, "its own two lines take nothing from the room");
+  column().handlers.on_size_change({ height: page.docs.height }, page.cx);
+  assert.equal(lines(), 2, "full");
 });
 
 test("each repo has its week's commits and how its last push ended, which opens on GitHub", async () => {
-  const { reposIn } = await loadMod("tc-docs/home-repos.js"), now = Date.now(), day = (ago) => dayOf(now - ago * 24 * HOUR);
-  const pushes = new Map([["app", { repo: "app", at: now, passed: false, link: "https://github.com/x/app/actions/runs/1" }], ["quiet", { repo: "quiet", at: now - 9 * 24 * HOUR, passed: true, link: null }]]);
-  assert.deepEqual(reposIn({ [day(0)]: { site: 2 }, [day(6)]: { site: 1, app: 1 }, [day(8)]: { site: 50, old: 9 } }, pushes, now).map(({ repo, commits }) => [repo, commits]), [["site", 3], ["app", 1]]);
+  const { reposIn } = await loadMod("tc-docs/home-repos.js"),
+    now = Date.now(),
+    day = (ago) => dayOf(now - ago * 24 * HOUR);
+  const pushes = new Map([
+    ["app", { repo: "app", at: now, passed: false, link: "https://github.com/x/app/actions/runs/1" }],
+    ["quiet", { repo: "quiet", at: now - 9 * 24 * HOUR, passed: true, link: null }],
+  ]);
+  assert.deepEqual(
+    reposIn({ [day(0)]: { site: 2 }, [day(6)]: { site: 1, app: 1 }, [day(8)]: { site: 50, old: 9 } }, pushes, now).map(
+      ({ repo, commits }) => [repo, commits],
+    ),
+    [
+      ["site", 3],
+      ["app", 1],
+    ],
+  );
   const page = await withCommits({ [day(0)]: { site: 2 } });
   page.it.log.pushes = pushes;
   assert.match(text(page.at("section-repos")), /^Reposlast 7 daysCommitsLast pushsite2app0\d/);
@@ -236,13 +533,29 @@ test("each repo has its week's commits and how its last push ended, which opens 
 });
 
 test("Agents has every agent, as cards or by their steps, and is on the one it was left on", async () => {
-  const t = theme(), agents = [agent("docs", "blocked", { says: "Pick a red" }), agent("nav", "wrong", { says: "CI failed" }), agent("live", "shipped", { steps: stepsOf({ done: ["build", "shipped"] }) }), agent("scratch", "idle", { steps: null, task: "A look around" })];
-  const facts = { page: "agents", ...shared(CLEAR, work(agents, [PR])) }, page = await mod(facts);
+  const t = theme(),
+    agents = [
+      agent("docs", "blocked", { says: "Pick a red" }),
+      agent("nav", "wrong", { says: "CI failed" }),
+      agent("live", "shipped", { steps: stepsOf({ done: ["build", "shipped"] }) }),
+      agent("scratch", "idle", { steps: null, task: "A look around" }),
+    ];
+  const facts = { page: "agents", ...shared(CLEAR, work(agents, [PR])) },
+    page = await mod(facts);
   assert.match(text(page.at("agents-stand")), /^1 needs you, 1 went wrong, 1 shipped, 1 idle$/);
   assert.ok(page.at("agent-scratch-card"));
   page.click("agents-view-steps");
-  for (const [id, says] of [["docs", "Pick a red"], ["nav", "CI failed"], ["scratch", "Idle"]]) assert.equal(text(page.at(`now-${id}`)), says);
-  assert.deepEqual(["docs", "nav"].map((id) => style(page.at(`now-${id}`), "text_color")), [t.foreground, stateColor(t, "wrong")], "its dot has the red, so its words don't");
+  for (const [id, says] of [
+    ["docs", "Pick a red"],
+    ["nav", "CI failed"],
+    ["scratch", "Idle"],
+  ])
+    assert.equal(text(page.at(`now-${id}`)), says);
+  assert.deepEqual(
+    ["docs", "nav"].map((id) => style(page.at(`now-${id}`), "text_color")),
+    [t.foreground, stateColor(t, "wrong")],
+    "its dot has the red, so its words don't",
+  );
   assert.match(text(page.at("work-scratch")), /A look aroundNo steps yetIdle/);
   assert.equal(page.at("steps-scratch"), null, "and no bar, which would say none of them is done");
   assert.equal(page.at("work-pr"), null, "a pull request isn't one of the agents");
@@ -250,131 +563,270 @@ test("Agents has every agent, as cards or by their steps, and is on the one it w
   page.click("loose-pr");
   assert.deepEqual(page.opened, ["https://x/pull/3"]);
 
-  const kept = localStorage.getItem("agents.view"), again = await mod(facts);
+  const kept = localStorage.getItem("agents.view"),
+    again = await mod(facts);
   localStorage.setItem("agents.view", kept);
   assert.ok(again.at("work-docs"));
 });
 
 test("a card shows a check only for what was dealt with, never for a question that was taken back", async () => {
-  const ask = (id) => ({ id: `question ${id}`, kind: "question", title: `Which ${id}?`, number: id, onBoard: true }), page = await mod(shared(asks([ask("1"), ask("2"), ask("3")]), work()));
+  const ask = (id) => ({ id: `question ${id}`, kind: "question", title: `Which ${id}?`, number: id, onBoard: true }),
+    page = await mod(shared(asks([ask("1"), ask("2"), ask("3")]), work()));
   page.at("section-needs");
   host.state.shared[NEEDS] = { at: Date.now(), ...asks([ask("3")], { went: ["question 1"] }) };
-  const checked = (id) => { const mark = page.at(`needs-question ${id}-mark-check`); return mark ? style(mark, "w") > 0 : false; };
+  const checked = (id) => {
+    const mark = page.at(`needs-question ${id}-mark-check`);
+    return mark ? style(mark, "w") > 0 : false;
+  };
   assert.deepEqual(["1", "2", "3"].map(checked), [true, false, false]);
 });
 
 test("Home's cards don't close up while the pointer is on the page, however long it rests", async () => {
-  const ask = (id) => ({ id: `question ${id}`, kind: "question", title: `Which ${id}?`, number: id, onBoard: true }), page = await mod(shared(asks([ask("1"), ask("2")]), work()));
-  const card = (ms) => later(ms, () => { host.state.shared[NEEDS] = { at: Date.now(), ...asks([ask("2")], { went: ["question 1"] }) }; return page.at("needs-question 1-card"); });
-  page.at("section-needs"); card(0);
-  const over = pointer(page); later(1400, () => over(true));
-  for (const ms of [1600, 2200, 60_000]) { card(ms); assert.equal(page.docs.motion.folds.size, 0, `still there after ${ms}`); }
-  over(false); card(60_100);
+  const ask = (id) => ({ id: `question ${id}`, kind: "question", title: `Which ${id}?`, number: id, onBoard: true }),
+    page = await mod(shared(asks([ask("1"), ask("2")]), work()));
+  const card = (ms) =>
+    later(ms, () => {
+      host.state.shared[NEEDS] = { at: Date.now(), ...asks([ask("2")], { went: ["question 1"] }) };
+      return page.at("needs-question 1-card");
+    });
+  page.at("section-needs");
+  card(0);
+  const over = pointer(page);
+  later(1400, () => over(true));
+  for (const ms of [1600, 2200, 60_000]) {
+    card(ms);
+    assert.equal(page.docs.motion.folds.size, 0, `still there after ${ms}`);
+  }
+  over(false);
+  card(60_100);
   assert.equal(page.docs.motion.folds.size, 1, "once the pointer has gone, it goes");
 });
 
 // The pointer comes onto Home, or goes.
-const pointer = (page) => (on) => { const { handlers } = findAll(page.draw(), (el) => el.elementId === "page-home" && el.handlers.on_mouse_move)[0]; if (on) handlers.on_mouse_move({}, page.cx); else handlers.on_hover(false, page.cx); };
+const pointer = (page) => (on) => {
+  const { handlers } = findAll(page.draw(), (el) => el.elementId === "page-home" && el.handlers.on_mouse_move)[0];
+  if (on) handlers.on_mouse_move({}, page.cx);
+  else handlers.on_hover(false, page.cx);
+};
 
 test("under a pointer, nothing on Home moves when a card is dealt with or taken back: no card comes in, none grows, and no line comes over them", async () => {
-  const ask = (id) => ({ id: `question ${id}`, kind: "question", title: `Which ${id}?`, number: id, onBoard: true }), six = ["1", "2", "3", "4", "5", "6"].map(ask);
-  const page = await mod(shared(asks(six), work())), over = pointer(page), cards = () => findAll(page.draw(), (el) => /^needs-question \d-card$/.test(el.elementId ?? "")).map((el) => el.elementId.match(/\d/)[0]).join("");
-  const first = cards(), left = (items, more) => { host.state.shared[NEEDS] = { at: Date.now(), ...asks(items, more) }; };
+  const ask = (id) => ({ id: `question ${id}`, kind: "question", title: `Which ${id}?`, number: id, onBoard: true }),
+    six = ["1", "2", "3", "4", "5", "6"].map(ask);
+  const page = await mod(shared(asks(six), work())),
+    over = pointer(page),
+    cards = () =>
+      findAll(page.draw(), (el) => /^needs-question \d-card$/.test(el.elementId ?? ""))
+        .map((el) => el.elementId.match(/\d/)[0])
+        .join("");
+  const first = cards(),
+    left = (items, more) => {
+      host.state.shared[NEEDS] = { at: Date.now(), ...asks(items, more) };
+    };
   assert.ok(first.length < 6, "more than it shows");
-  over(true); left(six.slice(1), { went: ["question 1"] });
+  over(true);
+  left(six.slice(1), { went: ["question 1"] });
   assert.equal(cards(), first, "dealt with");
   const taken = () => left(six.slice(2), { went: ["question 1"] });
-  later(9000, () => { taken(); assert.equal(cards(), first, "and one taken back"); });
+  later(9000, () => {
+    taken();
+    assert.equal(cards(), first, "and one taken back");
+  });
   const clear = () => left([], { went: ["question 1"], quiet: { kind: "clear", says: "Nothing needs you" } });
-  later(9000, () => { clear(); assert.equal(cards(), first); assert.equal(page.at("cheer"), null, "the line under an all clear waits for the cards"); });
+  later(9000, () => {
+    clear();
+    assert.equal(cards(), first);
+    assert.equal(page.at("cheer"), null, "the line under an all clear waits for the cards");
+  });
 });
 
 test("a card on its way out under the pointer keeps the questions it had, and the ones under it keep theirs", async () => {
   const page = await mod(shared(asks([doc(1), doc(2)]), work()));
   page.docs.docs = [asking(1, 7), asking(2, 4)];
-  const rows = () => [1, 2].map((n) => findAll(page.draw(), (el) => new RegExp(`^needs-doc ${n}-ask-\\d$`).test(el.elementId ?? "")).length).join();
+  const rows = () =>
+    [1, 2]
+      .map((n) => findAll(page.draw(), (el) => new RegExp(`^needs-doc ${n}-ask-\\d$`).test(el.elementId ?? "")).length)
+      .join();
   const first = rows();
   assert.match(first, /^[1-9],[1-9]$/);
   pointer(page)(true);
   later(9000, () => {
-    page.docs.docs = [asking(1, 0), page.docs.docs[1]]; host.state.shared[NEEDS].at = Date.now();
+    page.docs.docs = [asking(1, 0), page.docs.docs[1]];
+    host.state.shared[NEEDS].at = Date.now();
     assert.equal(rows(), first, "the doc is read before what needs you is counted again");
-    host.state.shared[NEEDS] = { at: Date.now(), ...asks([doc(2)]) }; assert.equal(rows(), first);
+    host.state.shared[NEEDS] = { at: Date.now(), ...asks([doc(2)]) };
+    assert.equal(rows(), first);
   });
 });
 
-const question = (id, more = {}) => ({ id: `question ${id}`, kind: "question", title: `Which ${id}?`, number: id, onBoard: true, ...more });
-const cardsOf = (page) => findAll(page.draw(), (el) => /^needs-question \d-card$/.test(el.elementId ?? "")).map((el) => el.elementId.match(/\d/)[0]).join("");
-const need = (items, more) => { host.state.shared[NEEDS] = { at: Date.now(), ...asks(items, more) }; };
+const question = (id, more = {}) => ({
+  id: `question ${id}`,
+  kind: "question",
+  title: `Which ${id}?`,
+  number: id,
+  onBoard: true,
+  ...more,
+});
+const cardsOf = (page) =>
+  findAll(page.draw(), (el) => /^needs-question \d-card$/.test(el.elementId ?? ""))
+    .map((el) => el.elementId.match(/\d/)[0])
+    .join("");
+const need = (items, more) => {
+  host.state.shared[NEEDS] = { at: Date.now(), ...asks(items, more) };
+};
 
 test("under a pointer, no card comes out from behind the button and the button stays, whichever are settled", async () => {
-  const six = ["1", "2", "3", "4", "5", "6"].map((id) => question(id)), without = (...ids) => six.filter(({ number }) => !ids.includes(number));
-  for (const [gone, label] of [[["6"], "Show 1 more"], [["1", "5"], "Show 1 more"], [["1", "2", "3", "4", "5", "6"], "Show more"]]) {
-    const page = await mod(shared(asks(six), work())); assert.equal(cardsOf(page), "1234"); pointer(page)(true);
+  const six = ["1", "2", "3", "4", "5", "6"].map((id) => question(id)),
+    without = (...ids) => six.filter(({ number }) => !ids.includes(number));
+  for (const [gone, label] of [
+    [["6"], "Show 1 more"],
+    [["1", "5"], "Show 1 more"],
+    [["1", "2", "3", "4", "5", "6"], "Show more"],
+  ]) {
+    const page = await mod(shared(asks(six), work()));
+    assert.equal(cardsOf(page), "1234");
+    pointer(page)(true);
     need(without(...gone), { went: gone.map((id) => `question ${id}`) });
-    assert.equal(cardsOf(page), "1234", `${gone} settled`); assert.equal(text(page.at("needs-more")), label);
-    pointer(page)(false); if (gone[0] === "6") assert.equal(cardsOf(page), "12345", "and once it has gone the last comes in");
+    assert.equal(cardsOf(page), "1234", `${gone} settled`);
+    assert.equal(text(page.at("needs-more")), label);
+    pointer(page)(false);
+    if (gone[0] === "6") assert.equal(cardsOf(page), "12345", "and once it has gone the last comes in");
   }
 });
 
 test("under a pointer, the words over the cards change without the agents' line going under them or away", async () => {
   // How many lines are over the cards. One beside the headline takes none.
   const place = (page) => kids(kids(page.at("section-needs"))[0]).length;
-  const working = work([agent("a", "working"), agent("b", "working")]), say = (needs, its) => Object.assign(host.state.shared, { [NEEDS]: { at: Date.now(), ...needs }, [WORK]: { at: Date.now(), ...its } });
+  const working = work([agent("a", "working"), agent("b", "working")]),
+    say = (needs, its) =>
+      Object.assign(host.state.shared, { [NEEDS]: { at: Date.now(), ...needs }, [WORK]: { at: Date.now(), ...its } });
   // A longer headline, and an agents' line that's over: the ones that need you have a card each.
-  for (const [needs, its] of [[asks([], { older: 3, went: ["question 1"] }), working], [asks([question("1")]), work([agent("a", "blocked"), agent("b", "blocked")])]]) {
+  for (const [needs, its] of [
+    [asks([], { older: 3, went: ["question 1"] }), working],
+    [asks([question("1")]), work([agent("a", "blocked"), agent("b", "blocked")])],
+  ]) {
     let moved = 0;
     for (let width = 340; width <= 700; width += 10) {
-      const page = await mod({ width, ...shared(asks([question("1")]), working) }), first = place(page), under = () => kids(kids(page.at("section-needs"))[0]).filter((n) => n.elementId === "older-docs" || find(n, "older-docs")).length;
-      pointer(page)(true); say(needs, its); assert.equal(place(page), first, `${width}`);
-      pointer(page)(false); page.docs.motion.forget("needs"); if (place(page) - under() !== first) moved++;
+      const page = await mod({ width, ...shared(asks([question("1")]), working) }),
+        first = place(page),
+        under = () =>
+          kids(kids(page.at("section-needs"))[0]).filter((n) => n.elementId === "older-docs" || find(n, "older-docs"))
+            .length;
+      pointer(page)(true);
+      say(needs, its);
+      assert.equal(place(page), first, `${width}`);
+      pointer(page)(false);
+      page.docs.motion.forget("needs");
+      if (place(page) - under() !== first) moved++;
     }
     assert.ok(moved > 0, "some width would have moved it");
   }
 });
 
 test("a doc's card doesn't take in the question whose own card is on its way out", async () => {
-  const own = question("9", { path: "/docs/1.md", question: 1 }), page = await mod(shared(asks([own, doc(1)]), work())); page.docs.docs = [asking(1, 3)];
-  const rows = () => findAll(page.draw(), (el) => /^needs-doc 1-ask-\d$/.test(el.elementId ?? "")).length, first = rows();
-  assert.equal(first, 2); pointer(page)(true); need([doc(1)], { went: ["question 9"] });
+  const own = question("9", { path: "/docs/1.md", question: 1 }),
+    page = await mod(shared(asks([own, doc(1)]), work()));
+  page.docs.docs = [asking(1, 3)];
+  const rows = () => findAll(page.draw(), (el) => /^needs-doc 1-ask-\d$/.test(el.elementId ?? "")).length,
+    first = rows();
+  assert.equal(first, 2);
+  pointer(page)(true);
+  need([doc(1)], { went: ["question 9"] });
   assert.equal(rows(), first);
 });
 
 test("under a pointer, Home's own list of docs keeps its rows when one is deleted or read elsewhere", async () => {
-  const note = (n) => written(n, `# Note ${n}\n\nText.\n`, Date.now() - n * 1000), page = await mod(shared(CLEAR, work())), all = Array.from({ length: 9 }, (_, i) => note(i + 1)); page.docs.docs = all;
-  const listed = () => findAll(page.at("section-docs"), (n) => /^read-/.test(n.elementId ?? "")).map((n) => n.elementId).join(), first = listed();
-  pointer(page)(true); page.docs.docs = all.slice(1); assert.equal(listed(), first);
-  page.docs.docs = [all[2], all[1], ...all.slice(3)]; assert.equal(listed(), first, "nor in another order");
-  pointer(page)(false); assert.notEqual(listed(), first);
+  const note = (n) => written(n, `# Note ${n}\n\nText.\n`, Date.now() - n * 1000),
+    page = await mod(shared(CLEAR, work())),
+    all = Array.from({ length: 9 }, (_, i) => note(i + 1));
+  page.docs.docs = all;
+  const listed = () =>
+      findAll(page.at("section-docs"), (n) => /^read-/.test(n.elementId ?? ""))
+        .map((n) => n.elementId)
+        .join(),
+    first = listed();
+  pointer(page)(true);
+  page.docs.docs = all.slice(1);
+  assert.equal(listed(), first);
+  page.docs.docs = [all[2], all[1], ...all.slice(3)];
+  assert.equal(listed(), first, "nor in another order");
+  pointer(page)(false);
+  assert.notEqual(listed(), first);
 });
 
 test("a card asked again from behind the button comes out once the pointer has gone", async () => {
-  const six = ["1", "2", "3", "4", "5", "6"].map((id) => question(id)), page = await mod(shared(asks(six), work())); cardsOf(page); pointer(page)(true);
-  need([six[5], ...six.slice(0, 5)]); assert.equal(cardsOf(page), "1234"); assert.ok(page.it.rest.waits, "and it's drawn again then");
-  pointer(page)(false); assert.equal(cardsOf(page), "6123");
+  const six = ["1", "2", "3", "4", "5", "6"].map((id) => question(id)),
+    page = await mod(shared(asks(six), work()));
+  cardsOf(page);
+  pointer(page)(true);
+  need([six[5], ...six.slice(0, 5)]);
+  assert.equal(cardsOf(page), "1234");
+  assert.ok(page.it.rest.waits, "and it's drawn again then");
+  pointer(page)(false);
+  assert.equal(cardsOf(page), "6123");
 });
 
 test("under a pointer, a push that failed keeps its place once it's over", async () => {
-  const bad = (n) => ({ id: `failed-${n}`, kind: "wrong", title: `Push ${n} failed`, at: Date.now() - n * 1000, repo: "x" }), entries = [bad(1), bad(2)], page = await mod({ entries, ...shared(CLEAR, work()) });
-  const listed = () => new Set(findAll(page.draw(), (el) => /^wrong-failed-\d$/.test(el.elementId ?? "")).map((el) => el.elementId)).size;
-  assert.equal(listed(), 2); pointer(page)(true); entries.shift(); assert.equal(listed(), 2);
-  pointer(page)(false); assert.equal(listed(), 1);
+  const bad = (n) => ({
+      id: `failed-${n}`,
+      kind: "wrong",
+      title: `Push ${n} failed`,
+      at: Date.now() - n * 1000,
+      repo: "x",
+    }),
+    entries = [bad(1), bad(2)],
+    page = await mod({ entries, ...shared(CLEAR, work()) });
+  const listed = () =>
+    new Set(findAll(page.draw(), (el) => /^wrong-failed-\d$/.test(el.elementId ?? "")).map((el) => el.elementId)).size;
+  assert.equal(listed(), 2);
+  pointer(page)(true);
+  entries.shift();
+  assert.equal(listed(), 2);
+  pointer(page)(false);
+  assert.equal(listed(), 1);
 });
 
 test("a card waiting under a pointer that went without a word goes at the next look", async () => {
-  const ask = (id) => ({ id: `question ${id}`, kind: "question", title: `Which ${id}?`, number: id, onBoard: true }), page = await mod(shared(asks([ask("1"), ask("2")]), work()));
-  page.draw(); pointer(page)(true); host.state.shared[NEEDS] = { at: Date.now(), ...asks([ask("2")], { went: ["question 1"] }) };
+  const ask = (id) => ({ id: `question ${id}`, kind: "question", title: `Which ${id}?`, number: id, onBoard: true }),
+    page = await mod(shared(asks([ask("1"), ask("2")]), work()));
+  page.draw();
+  pointer(page)(true);
+  host.state.shared[NEEDS] = { at: Date.now(), ...asks([ask("2")], { went: ["question 1"] }) };
   later(100, () => page.draw());
-  later(2000, () => { page.draw(); assert.equal(page.docs.motion.folds.size, 0); const before = page.drew(); page.soon(); assert.equal(page.drew(), before, "nothing while it's there"); });
-  const was = host.state.window; host.state.window = { ...was, visible: true, active: false };
-  later(2100, () => { const before = page.drew(); page.soon(); assert.ok(page.drew() > before, "another window has it"); page.draw(); });
+  later(2000, () => {
+    page.draw();
+    assert.equal(page.docs.motion.folds.size, 0);
+    const before = page.drew();
+    page.soon();
+    assert.equal(page.drew(), before, "nothing while it's there");
+  });
+  const was = host.state.window;
+  host.state.window = { ...was, visible: true, active: false };
+  later(2100, () => {
+    const before = page.drew();
+    page.soon();
+    assert.ok(page.drew() > before, "another window has it");
+    page.draw();
+  });
   host.state.window = was;
   assert.equal(page.docs.motion.folds.size, 1);
 });
 
 test("work a helper has, or agents that share a folder, says whose it could be, with what isn't pushed under a heading of its own", async () => {
-  const here = { ...PR, id: "app", name: "app", number: null, url: null, address: "nav", says: "not committed", counts: { added: "+3", removed: "−1" }, by: ["nav", "menu", "docs", "side"] };
-  const page = await mod({ page: "home", ...shared(CLEAR, work([agent("nav", "working")], [{ ...PR, by: ["fix"] }, here])) });
+  const here = {
+    ...PR,
+    id: "app",
+    name: "app",
+    number: null,
+    url: null,
+    address: "nav",
+    says: "not committed",
+    counts: { added: "+3", removed: "−1" },
+    by: ["nav", "menu", "docs", "side"],
+  };
+  const page = await mod({
+    page: "home",
+    ...shared(CLEAR, work([agent("nav", "working")], [{ ...PR, by: ["fix"] }, here])),
+  });
   assert.equal(text(page.at("section-prs")), "Your pull requests1Fix uploads#3 in review, by fix");
   assert.equal(text(page.at("section-folder")), "Not pushed yet1app+3−1not committed, shared by nav, menu and 2 more");
   page.click("loose-app");
@@ -382,24 +834,43 @@ test("work a helper has, or agents that share a folder, says whose it could be, 
 });
 
 test("work no agent has is a line under the agents, on Home and on Agents, and opens where it is", async () => {
-  for (const name of ["home", "agents"]) for (const agents of [[agent("nav", "working")], []]) {
-    const page = await mod({ page: name, ...shared(CLEAR, work(agents, [PR])) });
-    assert.equal(text(page.at("section-loose")), "Your pull requests1Fix uploads#3 in review", name);
-    page.click("loose-pr");
-    assert.deepEqual(page.opened, ["https://x/pull/3"]);
-    assert.match(text(page.at("loose-pr")), /Opening…/, "or a browser behind the window looks like a dead click");
-  }
+  for (const name of ["home", "agents"])
+    for (const agents of [[agent("nav", "working")], []]) {
+      const page = await mod({ page: name, ...shared(CLEAR, work(agents, [PR])) });
+      assert.equal(text(page.at("section-loose")), "Your pull requests1Fix uploads#3 in review", name);
+      page.click("loose-pr");
+      assert.deepEqual(page.opened, ["https://x/pull/3"]);
+      assert.match(text(page.at("loose-pr")), /Opening…/, "or a browser behind the window looks like a dead click");
+    }
 });
 
 test("pull requests that wait for your review come over your own on Home, say what the sidebar's do, and aren't there with none", async () => {
-  const review = (n, more = {}) => ({ id: `review-${n}`, title: `feat: part ${n}`, name: `Part ${n}`, number: n, url: `https://x/pull/${n}`, repo: "shop", by: "Ada", added: 3, removed: 1, files: 2, mine: true, team: null, asked: Date.now() - 50 * 3_600_000, ci: { icon: "check.svg", hue: "finished", says: "CI passed" }, ...more });
-  const on = (reviews, more = {}) => mod({ page: "home", ...shared(CLEAR, { ...work([agent("nav", "working")], [PR]), reviews }), ...more });
+  const review = (n, more = {}) => ({
+    id: `review-${n}`,
+    title: `feat: part ${n}`,
+    name: `Part ${n}`,
+    number: n,
+    url: `https://x/pull/${n}`,
+    repo: "shop",
+    by: "Ada",
+    added: 3,
+    removed: 1,
+    files: 2,
+    mine: true,
+    team: null,
+    asked: Date.now() - 50 * 3_600_000,
+    ci: { icon: "check.svg", hue: "finished", says: "CI passed" },
+    ...more,
+  });
+  const on = (reviews, more = {}) =>
+    mod({ page: "home", ...shared(CLEAR, { ...work([agent("nav", "working")], [PR]), reviews }), ...more });
   for (const none of [[], undefined]) {
     const page = await on(none);
     assert.equal(page.at("section-reviews"), null);
     assert.doesNotMatch(text(page.at("page-home")), /to review/);
   }
-  const page = await on([review(1)]), whole = text(page.at("page-home"));
+  const page = await on([review(1)]),
+    whole = text(page.at("page-home"));
   assert.equal(text(page.at("section-reviews")), "Waiting for your review1Part 12 days");
   assert.ok(whole.indexOf("Waiting for your review") < whole.indexOf("Your pull requests"));
   assert.match(whole, /1 agent working, 1 to review/, "or Home says all is clear over them");
@@ -409,70 +880,124 @@ test("pull requests that wait for your review come over your own on Home, say wh
   page.show("agents");
   assert.equal(page.at("section-reviews"), null, "none of them is an agent's work");
 
-  const many = await on(Array.from({ length: 12 }, (_, i) => review(i))), listed = () => findAll(many.draw(), (n) => /^review-\d+$/.test(n.elementId ?? "")).length;
+  const many = await on(Array.from({ length: 12 }, (_, i) => review(i))),
+    listed = () => findAll(many.draw(), (n) => /^review-\d+$/.test(n.elementId ?? "")).length;
   assert.deepEqual([listed(), text(many.at("reviews-more"))], [5, "Show 7 more"]);
   many.click("reviews-more");
   assert.deepEqual([listed(), text(many.at("reviews-more"))], [12, "Show fewer"]);
 });
 
 test("under a moving pointer no agent's card or row moves on either page when one closes, starts or goes idle, and each still says how it is now", async () => {
-  for (const [page, view, row] of [["home", "cards", /^agent-(\w+)-card$/], ["agents", "cards", /^agent-(\w+)-card$/], ["agents", "steps", /^work-(\w+)$/]]) {
-    const share = (agents) => { host.state.shared["tc.home.work"] = { at: Date.now(), ...work(agents) }; }, first = [agent("a", "working"), agent("b", "working"), agent("c", "working", { says: "Reading" })];
-    const it = await mod({ page, ...shared(CLEAR, work(first)) }); localStorage.setItem("agents.view", view);
-    const listed = () => [...new Set(findAll(it.draw(), (n) => row.test(n.elementId ?? "")).map((n) => n.elementId.match(row)[1]))].join("");
-    assert.equal(listed(), "abc", `${page} ${view}`); it.it.awake = 0;
+  for (const [page, view, row] of [
+    ["home", "cards", /^agent-(\w+)-card$/],
+    ["agents", "cards", /^agent-(\w+)-card$/],
+    ["agents", "steps", /^work-(\w+)$/],
+  ]) {
+    const share = (agents) => {
+        host.state.shared["tc.home.work"] = { at: Date.now(), ...work(agents) };
+      },
+      first = [agent("a", "working"), agent("b", "working"), agent("c", "working", { says: "Reading" })];
+    const it = await mod({ page, ...shared(CLEAR, work(first)) });
+    localStorage.setItem("agents.view", view);
+    const listed = () =>
+      [...new Set(findAll(it.draw(), (n) => row.test(n.elementId ?? "")).map((n) => n.elementId.match(row)[1]))].join(
+        "",
+      );
+    assert.equal(listed(), "abc", `${page} ${view}`);
+    it.it.awake = 0;
     it.at("page-rows").handlers.on_mouse_move({}, it.cx);
-    share([agent("d", "blocked"), agent("b", "idle", { steps: null }), agent("c", "working", { says: "Writing it up" })]);
+    share([
+      agent("d", "blocked"),
+      agent("b", "idle", { steps: null }),
+      agent("c", "working", { says: "Writing it up" }),
+    ]);
     assert.equal(listed(), "abc", `${page} ${view} under the pointer`);
     assert.match(text(it.at("page-rows")), /Writing it up/);
-    const drew = it.drew(); it.at("page-rows").handlers.on_hover(false, it.cx);
-    assert.ok(it.drew() > drew); assert.equal(listed(), page === "home" ? "dc" : "dbc", `${page} ${view} once it has gone`);
+    const drew = it.drew();
+    it.at("page-rows").handlers.on_hover(false, it.cx);
+    assert.ok(it.drew() > drew);
+    assert.equal(listed(), page === "home" ? "dc" : "dbc", `${page} ${view} once it has gone`);
   }
 });
 
 test("what the open sidebar lists isn't said again on Home or Agents, and is there once it's folded, hidden or closed", async () => {
-  const pr = (n) => ({ ...PR, id: `pr${n}`, name: `Part ${n}`, number: n }), asked = { id: "review-1", name: "Tax on orders", number: 8, url: "https://x/pull/8", asked: Date.now(), state: "open" };
+  const pr = (n) => ({ ...PR, id: `pr${n}`, name: `Part ${n}`, number: n }),
+    asked = {
+      id: "review-1",
+      name: "Tax on orders",
+      number: 8,
+      url: "https://x/pull/8",
+      asked: Date.now(),
+      state: "open",
+    };
   const side = (more) => ({ id: "root", children: [{ id: "sidebar", size: { px: 268 }, ...more }] });
-  const page = await mod({ layout: side(), ...shared(CLEAR, { ...work([], [pr(1), pr(2)]), reviews: [asked], listed: ["review-1", "pr1"] }) });
+  const page = await mod({
+    layout: side(),
+    ...shared(CLEAR, { ...work([], [pr(1), pr(2)]), reviews: [asked], listed: ["review-1", "pr1"] }),
+  });
   const has = () => [/Tax on orders/, /Part 1/, /Part 2/].map((says) => says.test(text(page.at("page-rows")))).join();
   assert.equal(has(), "false,false,true", "one only Home has stays");
   assert.match(text(page.at("section-needs")), /1 to review/, "still counted beside the headline");
-  page.show("agents"); assert.equal(has(), "false,false,true"); page.show("home");
-  for (const more of [{ size: { px: 48 } }, { hidden: true }]) { host.state.layout = side(more); assert.equal(has(), "true,true,true", JSON.stringify(more)); }
-  host.state.layout = side(); page.it.awake = 0; page.at("page-rows").handlers.on_mouse_move({}, page.cx);
-  host.state.shared[WORK] = { ...host.state.shared[WORK], listed: [] }; assert.equal(has(), "false,false,true", "not under a moving pointer");
-  page.at("page-rows").handlers.on_hover(false, page.cx); assert.equal(has(), "true,true,true", "its section was closed");
+  page.show("agents");
+  assert.equal(has(), "false,false,true");
+  page.show("home");
+  for (const more of [{ size: { px: 48 } }, { hidden: true }]) {
+    host.state.layout = side(more);
+    assert.equal(has(), "true,true,true", JSON.stringify(more));
+  }
+  host.state.layout = side();
+  page.it.awake = 0;
+  page.at("page-rows").handlers.on_mouse_move({}, page.cx);
+  host.state.shared[WORK] = { ...host.state.shared[WORK], listed: [] };
+  assert.equal(has(), "false,false,true", "not under a moving pointer");
+  page.at("page-rows").handlers.on_hover(false, page.cx);
+  assert.equal(has(), "true,true,true", "its section was closed");
 });
 
 test("a pull request no agent has keeps its place under a moving pointer once it's merged", async () => {
-  const pr = (n) => ({ ...PR, id: `pr${n}`, name: `Part ${n}`, number: n }), page = await mod(shared(CLEAR, work([], [pr(1), pr(2)])));
-  const listed = () => new Set(findAll(page.draw(), (el) => /^loose-pr\d$/.test(el.elementId ?? "")).map((el) => el.elementId)).size;
-  assert.equal(listed(), 2); page.it.awake = 0; page.at("page-rows").handlers.on_mouse_move({}, page.cx);
-  host.state.shared[WORK] = { at: Date.now(), ...work([], [pr(2)]) }; assert.equal(listed(), 2);
-  page.at("page-rows").handlers.on_hover(false, page.cx); assert.equal(listed(), 1);
+  const pr = (n) => ({ ...PR, id: `pr${n}`, name: `Part ${n}`, number: n }),
+    page = await mod(shared(CLEAR, work([], [pr(1), pr(2)])));
+  const listed = () =>
+    new Set(findAll(page.draw(), (el) => /^loose-pr\d$/.test(el.elementId ?? "")).map((el) => el.elementId)).size;
+  assert.equal(listed(), 2);
+  page.it.awake = 0;
+  page.at("page-rows").handlers.on_mouse_move({}, page.cx);
+  host.state.shared[WORK] = { at: Date.now(), ...work([], [pr(2)]) };
+  assert.equal(listed(), 2);
+  page.at("page-rows").handlers.on_hover(false, page.cx);
+  assert.equal(listed(), 1);
 });
 
 test("the usage bars come from the sessions' labels, and with none from the week's dollars once there's a budget", async () => {
-  const live = (labels) => ({ address: "k1", state: "live", cwd: "/code", labels }), soon = Math.floor(Date.now() / 1000) + 9000;
+  const live = (labels) => ({ address: "k1", state: "live", cwd: "/code", labels }),
+    soon = Math.floor(Date.now() / 1000) + 9000;
   const both = await mod({ ...shared(CLEAR, work()), terminals: [live({ limits: `5h:81:${soon} 7d:12:${soon}` })] });
   assert.match(text(both.at("limit-5h")), /5 hours81%resets in 2h 30m/);
   assert.ok(both.at("limit-7d"));
   // The week is seven parts of the limit: 12% fills most of the first and nothing after it.
   const parts = [1, 2, 3, 4, 5, 6, 7].map((n) => style(both.at(`limit-7d-bar-${n}`), "w"));
-  assert.ok(parts[0] > 30 && parts.slice(1).every((w) => w === 0), JSON.stringify(parts)); assert.equal(both.at("limit-7d-bar-8"), null);
+  assert.ok(parts[0] > 30 && parts.slice(1).every((w) => w === 0), JSON.stringify(parts));
+  assert.equal(both.at("limit-7d-bar-8"), null);
 
   const none = await mod({ ...shared(CLEAR, work()), terminals: [live({ model: "Opus" })] });
-  none.tick(); await none.settle();
+  none.tick();
+  await none.settle();
   assert.equal(none.at("section-usage"), null);
   assert.ok(!none.asked.some(([name]) => name === "token-spend"), "no budget, so nothing is read");
 
-  const budget = await mod({ ...shared(CLEAR, work(), { "tc.home.budget": 250 }), terminals: [live({ model: "Opus" })], execs: { "token-spend": { dollars: 200 } } });
-  budget.tick(); await budget.settle();
+  const budget = await mod({
+    ...shared(CLEAR, work(), { "tc.home.budget": 250 }),
+    terminals: [live({ model: "Opus" })],
+    execs: { "token-spend": { dollars: 200 } },
+  });
+  budget.tick();
+  await budget.settle();
   assert.match(text(budget.at("section-usage")), /This week80%about \$200 of \$250/);
 });
 
 test("the older label counts only where a session still runs, and where none has the newer one", async () => {
-  const k = (labels, agent = true) => ({ address: "k1", state: "live", cwd: "/code", program: { agent }, labels }), bars = async (...all) => (await mod({ ...shared(CLEAR, work()), terminals: all })).at("section-usage");
+  const k = (labels, agent = true) => ({ address: "k1", state: "live", cwd: "/code", program: { agent }, labels }),
+    bars = async (...all) => (await mod({ ...shared(CLEAR, work()), terminals: all })).at("section-usage");
   assert.match(text(await bars(k({ usage: "7d 60%" }))), /7 days60%/);
   assert.equal(await bars(k({ usage: "5h 82%" }, false)), null, "a shell whose session quit");
   assert.equal(await bars(k({ usage: "5h 82%" }), k({ limits: "7d:12:1" })), null);
@@ -489,9 +1014,13 @@ async function withCommits(days, { now = Date.now(), ...more } = {}) {
 
 test("the grid has a square a day up to today, and the last seven days' total beside its name", async () => {
   const now = new Date(2026, 11, 23, 15).getTime();
-  const page = await withCommits({ "2026-12-21": { dotfiles: 1200 }, "2026-12-23": { dotfiles: 3, site: 1 }, "2026-12-20": { site: 7 } }, { now });
+  const page = await withCommits(
+    { "2026-12-21": { dotfiles: 1200 }, "2026-12-23": { dotfiles: 3, site: 1 }, "2026-12-20": { site: 7 } },
+    { now },
+  );
   later(now - Date.now(), () => {
-    const section = page.at("section-commits"), squares = findAll(section, (n) => /^day-\d{4}-\d\d-\d\d$/.test(n.elementId ?? ""));
+    const section = page.at("section-commits"),
+      squares = findAll(section, (n) => /^day-\d{4}-\d\d-\d\d$/.test(n.elementId ?? ""));
     assert.match(text(section), /^Commits1,211 in 7 days/);
     assert.equal(squares.length, 16 * 7);
     assert.notEqual(style(find(section, "square-2026-12-21"), "bg"), style(find(section, "square-2026-12-20"), "bg"));
@@ -500,9 +1029,14 @@ test("the grid has a square a day up to today, and the last seven days' total be
 });
 
 test("a Home closed before its answer came doesn't keep the next one from asking", async () => {
-  const page = await mod({ ...shared(CLEAR, work()), exec: () => new Promise(() => {}) }), { HomeData } = await loadMod("tc-docs/home-facts.js");
+  const page = await mod({ ...shared(CLEAR, work()), exec: () => new Promise(() => {}) }),
+    { HomeData } = await loadMod("tc-docs/home-facts.js");
   page.tick();
-  const asks = () => { let n = 0; new HomeData().tick({ notify() {}, spawn: () => n++ }); return n; };
+  const asks = () => {
+    let n = 0;
+    new HomeData().tick({ notify() {}, spawn: () => n++ });
+    return n;
+  };
   assert.equal(asks(), 0, "the first may still be at it");
   later(61_000, () => assert.equal(asks(), 1));
 });
@@ -510,92 +1044,249 @@ test("a Home closed before its answer came doesn't keep the next one from asking
 // A theme of ours as Herdr gives it. Some of its colors are see-through already, which the stand-in theme's aren't.
 function realTheme(name) {
   const { ansi, colors } = JSON.parse(readFileSync(new URL(`../../themes/${name}.json`, import.meta.url), "utf8"));
-  return new Proxy({ ...Object.fromEntries(ansi.map((color, i) => [`ansi${i}`, color])), ...colors }, { get: (all, key) => (key === "look" ? undefined : all[key] ?? "#808080") });
+  return new Proxy(
+    { ...Object.fromEntries(ansi.map((color, i) => [`ansi${i}`, color])), ...colors },
+    { get: (all, key) => (key === "look" ? undefined : (all[key] ?? "#808080")) },
+  );
 }
 
 test("every color on the page is one Herdr can read, on each day of the week, in the real themes", async () => {
-  const wrong = new Set(), states = ["blocked", "wrong", "working", "waiting", "done", "shipped"], resets = Math.floor(Date.now() / 1000) + 9_000_000;
-  const check = (node) => findAll(node, (n) => {
-    for (const [name, args] of n.calls ?? []) for (const arg of args) if (typeof arg === "string" && arg.startsWith("#") && !/^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(arg)) wrong.add(`${name} ${arg}`);
-    return false;
-  });
-  for (const look of ["tidy-dark", "tidy-light"].map(realTheme)) {
-    const page = await mod({ ...shared(asks([1, 2, 3, 4, 5, 6].map(doc)), work(states.map((state) => agent(state, state)))), theme: look, height: 2000, terminals: [{ address: "k", state: "live", labels: { limits: `5h:81:${resets} 7d:12:${resets}` } }] });
-    for (let day = 0; day < 7; day++) later(day * 86_400_000, () => {
-      localStorage.setItem("commits", JSON.stringify({ monday: mondayOf(Date.now()), repos: 1, days: Object.fromEntries([1, 2, 3, 4, 5].map((n) => [dayOf(Date.now() - (n - 1) * DAY), { one: n }])) }));
-      page.it.data.reload();
-      const drawn = page.draw();
-      for (const id of [`day-${dayOf(Date.now())}`, "needs-doc 1-card", "limit-5h", "agent-done-card"]) assert.ok(find(drawn, id), id);
-      check(drawn);
+  const wrong = new Set(),
+    states = ["blocked", "wrong", "working", "waiting", "done", "shipped"],
+    resets = Math.floor(Date.now() / 1000) + 9_000_000;
+  const check = (node) =>
+    findAll(node, (n) => {
+      for (const [name, args] of n.calls ?? [])
+        for (const arg of args)
+          if (typeof arg === "string" && arg.startsWith("#") && !/^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.test(arg))
+            wrong.add(`${name} ${arg}`);
+      return false;
     });
-    page.docs.width = 420; check(page.draw());
-    page.show("agents"); check(page.draw());
-    page.docs.width = 1490; page.it.pick("steps"); check(page.draw()); page.it.pick("cards");
+  for (const look of ["tidy-dark", "tidy-light"].map(realTheme)) {
+    const page = await mod({
+      ...shared(asks([1, 2, 3, 4, 5, 6].map(doc)), work(states.map((state) => agent(state, state)))),
+      theme: look,
+      height: 2000,
+      terminals: [{ address: "k", state: "live", labels: { limits: `5h:81:${resets} 7d:12:${resets}` } }],
+    });
+    for (let day = 0; day < 7; day++)
+      later(day * 86_400_000, () => {
+        localStorage.setItem(
+          "commits",
+          JSON.stringify({
+            monday: mondayOf(Date.now()),
+            repos: 1,
+            days: Object.fromEntries([1, 2, 3, 4, 5].map((n) => [dayOf(Date.now() - (n - 1) * DAY), { one: n }])),
+          }),
+        );
+        page.it.data.reload();
+        const drawn = page.draw();
+        for (const id of [`day-${dayOf(Date.now())}`, "needs-doc 1-card", "limit-5h", "agent-done-card"])
+          assert.ok(find(drawn, id), id);
+        check(drawn);
+      });
+    page.docs.width = 420;
+    check(page.draw());
+    page.show("agents");
+    check(page.draw());
+    page.docs.width = 1490;
+    page.it.pick("steps");
+    check(page.draw());
+    page.it.pick("cards");
   }
   assert.deepEqual([...wrong], []);
 });
 
 // What you asked for, as the log gives it. The last look was an hour ago.
-const want = (number, stands, ago = 2 * HOUR, more = {}) => ({ id: `ask-${number}`, number, stands, title: `Ask ${number}`, more: "", by: "", links: [], asked: Date.now() - 9 * HOUR, at: Date.now() - ago, ...more });
-const LOOKED = { "home.looked": JSON.stringify({ since: Date.now() - HOUR, at: Date.now() }) }, titles = (page) => findAll(page.at("section-asked"), (n) => /^asked-\d+$/.test(n.elementId ?? "")).map((n) => Number(n.elementId.slice(6)));
+const want = (number, stands, ago = 2 * HOUR, more = {}) => ({
+  id: `ask-${number}`,
+  number,
+  stands,
+  title: `Ask ${number}`,
+  more: "",
+  by: "",
+  links: [],
+  asked: Date.now() - 9 * HOUR,
+  at: Date.now() - ago,
+  ...more,
+});
+const LOOKED = { "home.looked": JSON.stringify({ since: Date.now() - HOUR, at: Date.now() }) },
+  titles = (page) =>
+    findAll(page.at("section-asked"), (n) => /^asked-\d+$/.test(n.elementId ?? "")).map((n) =>
+      Number(n.elementId.slice(6)),
+    );
 
 test("what you asked leads with what's new, then what's open, then what's finished lately, and isn't there with nothing kept", async () => {
   assert.equal((await mod(shared(CLEAR, work()))).at("section-asked"), null);
-  const list = [want(1, "live"), want(2, "next"), want(3, "working", 2 * HOUR, { by: "nav" }), want(4, "needs-you", 2 * HOUR, { more: "Pick a or b" }), want(5, "live", 60_000), want(6, "done", 9 * 24 * HOUR), want(7, "working", 1000, { asked: Date.now() - 1000 })];
+  const list = [
+    want(1, "live"),
+    want(2, "next"),
+    want(3, "working", 2 * HOUR, { by: "nav" }),
+    want(4, "needs-you", 2 * HOUR, { more: "Pick a or b" }),
+    want(5, "live", 60_000),
+    want(6, "done", 9 * 24 * HOUR),
+    want(7, "working", 1000, { asked: Date.now() - 1000 }),
+  ];
   const page = await mod({ ...shared(CLEAR, work()), asked: list, localStorage: LOOKED, height: 2100 });
-  assert.deepEqual(titles(page), [5, 4, 3, 7, 2, 1], "one you only just asked isn't news, and one from long ago waits under the button");
-  assert.match(text(page.at("section-asked")), /^What you asked1 new, 4 openAsk 5.*Needs youPick a or b.*Being worked on in nav.*Show 1 more$/);
+  assert.deepEqual(
+    titles(page),
+    [5, 4, 3, 7, 2, 1],
+    "one you only just asked isn't news, and one from long ago waits under the button",
+  );
+  assert.match(
+    text(page.at("section-asked")),
+    /^What you asked1 new, 4 openAsk 5.*Needs youPick a or b.*Being worked on in nav.*Show 1 more$/,
+  );
   page.click("asked-more");
   assert.deepEqual(titles(page), [5, 4, 3, 7, 2, 1, 6]);
   assert.match(text(page.at("section-asked")), /Show fewer$/);
-  const over = await mod({ ...shared(CLEAR, work()), asked: [want(1, "live"), want(2, "answered", 2 * HOUR, { more: "Yes" }), want(3, "not-doing", 2 * HOUR, { more: "Slower" })] });
+  const over = await mod({
+    ...shared(CLEAR, work()),
+    asked: [
+      want(1, "live"),
+      want(2, "answered", 2 * HOUR, { more: "Yes" }),
+      want(3, "not-doing", 2 * HOUR, { more: "Slower" }),
+    ],
+  });
   assert.match(text(over.at("section-asked")), /^What you askedall done.*AnsweredYes.*Not doingSlower/);
   const old = await mod({ ...shared(CLEAR, work()), asked: [want(1, "live", 72 * HOUR), want(2, "done", 96 * HOUR)] });
-  assert.equal(text(old.at("section-asked")), "What you askedall doneShow 2 more", "the ones from days ago stay in reach");
+  assert.equal(
+    text(old.at("section-asked")),
+    "What you askedall doneShow 2 more",
+    "the ones from days ago stay in reach",
+  );
 });
 
 test("one being worked on opens its session, and one with nothing to open isn't pressed", async () => {
-  const nav = { address: "t7", title: "nav", state: "live", labels: {}, program: { agent: true }, status: { app: "claude-code" } }, page = await mod({ ...shared(CLEAR, work()), terminals: [nav], asked: [want(1, "working", 2 * HOUR, { by: "nav" }), want(2, "working", 2 * HOUR, { by: "gone" }), want(3, "next")] });
+  const nav = {
+      address: "t7",
+      title: "nav",
+      state: "live",
+      labels: {},
+      program: { agent: true },
+      status: { app: "claude-code" },
+    },
+    page = await mod({
+      ...shared(CLEAR, work()),
+      terminals: [nav],
+      asked: [
+        want(1, "working", 2 * HOUR, { by: "nav" }),
+        want(2, "working", 2 * HOUR, { by: "gone" }),
+        want(3, "next"),
+      ],
+    });
   page.click("asked-1");
   assert.deepEqual(said().at(-1), ["terminal.peek", { terminal: "t7" }]);
   for (const n of [2, 3]) assert.equal(page.at(`asked-${n}`).handlers.on_click, undefined);
   // HQ keeps the list, so what no one is on yet opens it. One that's finished has nothing left to ask.
-  const hq = { address: "t9", title: "hq", state: "live", labels: { "tc.agent": "hq" }, program: { agent: true }, status: { app: "claude-code" } }, under = await mod({ ...shared(CLEAR, work()), terminals: [nav, hq], asked: [want(1, "working", 2 * HOUR, { by: "nav" }), want(2, "working", 2 * HOUR, { by: "gone" }), want(3, "next"), want(4, "answered")] });
-  for (const [n, to] of [[1, "t7"], [2, "t9"], [3, "t9"]]) { under.click(`asked-${n}`); assert.deepEqual(said().at(-1), ["terminal.peek", { terminal: to }]); }
+  const hq = {
+      address: "t9",
+      title: "hq",
+      state: "live",
+      labels: { "tc.agent": "hq" },
+      program: { agent: true },
+      status: { app: "claude-code" },
+    },
+    under = await mod({
+      ...shared(CLEAR, work()),
+      terminals: [nav, hq],
+      asked: [
+        want(1, "working", 2 * HOUR, { by: "nav" }),
+        want(2, "working", 2 * HOUR, { by: "gone" }),
+        want(3, "next"),
+        want(4, "answered"),
+      ],
+    });
+  for (const [n, to] of [
+    [1, "t7"],
+    [2, "t9"],
+    [3, "t9"],
+  ]) {
+    under.click(`asked-${n}`);
+    assert.deepEqual(said().at(-1), ["terminal.peek", { terminal: to }]);
+  }
   assert.equal(under.at("asked-4").handlers.on_click, undefined);
 });
 
-const projects = (active, only = null, more = {}) => ({ "tc.projects": { active, of: { export: "billing", nav: "shop", tax: "billing" }, names: {}, spaces: { billing: "s2" }, ...more }, "tc.projects.only": only });
-const inTwo = (only) => shared(asks([{ ...question("1"), from: "export", project: "billing" }, { ...question("2"), from: "nav", project: "shop" }, { ...question("3"), project: null }]), work([agent("export", "working"), agent("tax", "idle"), agent("nav", "blocked")]), projects(["shop", "billing"], only));
+const projects = (active, only = null, more = {}) => ({
+  "tc.projects": {
+    active,
+    of: { export: "billing", nav: "shop", tax: "billing" },
+    names: {},
+    spaces: { billing: "s2" },
+    ...more,
+  },
+  "tc.projects.only": only,
+});
+const inTwo = (only) =>
+  shared(
+    asks([
+      { ...question("1"), from: "export", project: "billing" },
+      { ...question("2"), from: "nav", project: "shop" },
+      { ...question("3"), project: null },
+    ]),
+    work([agent("export", "working"), agent("tax", "idle"), agent("nav", "blocked")]),
+    projects(["shop", "billing"], only),
+  );
 
 test("with two projects on the go a card, an agent and a row that shipped each say theirs, and with one nothing does", async () => {
-  const entries = [ship("dark", Date.now(), "feat(theme): go dark", { repo: "billing" })], page = await mod({ entries, ...inTwo() });
+  const entries = [ship("dark", Date.now(), "feat(theme): go dark", { repo: "billing" })],
+    page = await mod({ entries, ...inTwo() });
   assert.match(text(page.at("needs-question 1-card")), /export.*in billing/);
   assert.match(text(page.at("face-export")), /^in billing/, "its name is the title here");
   assert.match(text(page.at("shipped-dark")), /in billing/);
-  const alone = await mod({ entries, ...shared(asks([{ ...question("1"), from: "export", project: "billing" }]), work([agent("export", "working")]), projects(["billing"])) });
+  const alone = await mod({
+    entries,
+    ...shared(
+      asks([{ ...question("1"), from: "export", project: "billing" }]),
+      work([agent("export", "working")]),
+      projects(["billing"]),
+    ),
+  });
   assert.doesNotMatch(text(alone.draw()), /in billing/);
 });
 
 test("with one project shown, Home has its cards, agents and rows, still counts everything that needs you, and a press brings the rest back", async () => {
-  const page = await mod({ entries: [ship("a", Date.now(), null, { repo: "shop" }), ship("b", Date.now(), null, { repo: "billing" })], ...inTwo("shop") });
+  const page = await mod({
+    entries: [ship("a", Date.now(), null, { repo: "shop" }), ship("b", Date.now(), null, { repo: "billing" })],
+    ...inTwo("shop"),
+  });
   assert.equal(cardsOf(page), "23", "one of no known project is never hidden");
-  assert.match(text(page.draw()), /2questions need you/, "its number is of what's under it, and the line below has the rest");
+  assert.match(
+    text(page.draw()),
+    /2questions need you/,
+    "its number is of what's under it, and the line below has the rest",
+  );
   assert.equal(page.at("face-export"), null);
   assert.equal(page.at("shipped-b"), null);
   assert.equal(text(page.at("needs-elsewhere")), "1 more in billing");
   page.click("needs-elsewhere");
   assert.equal(host.state.shared["tc.projects.only"], null);
-  const quiet = await mod(shared(asks([{ ...question("1"), from: "export", project: "billing" }]), work([]), projects(["shop", "billing"], "shop")));
+  const quiet = await mod(
+    shared(
+      asks([{ ...question("1"), from: "export", project: "billing" }]),
+      work([]),
+      projects(["shop", "billing"], "shop"),
+    ),
+  );
   assert.match(text(quiet.draw()), /Nothing in shop needs you/);
   assert.equal(text(quiet.at("needs-elsewhere")), "1 in billing");
 });
 
 test("with one project shown, Commits has only its own, and a shipped row under its project's name doesn't say it twice", async () => {
-  const days = { [dayOf(Date.now())]: { shop: 2, billing: 5 } }, page = async (only) => { const its = await withCommits(days, { shared: { ...shared(CLEAR, work()).shared, ...projects(["shop", "billing"], only) } }); return text(its.at("section-commits")); };
-  assert.match(await page(null), /7 in 7 days/); assert.match(await page("shop"), /2 in 7 days/);
-  const row = async (title) => text((await mod({ entries: [ship("a", Date.now(), title, { repo: "billing" })], ...inTwo() })).at("shipped-a"));
-  assert.match(await row("feat(billing): retry"), /^Billing/); assert.doesNotMatch(await row("feat(billing): retry"), /in billing/);
+  const days = { [dayOf(Date.now())]: { shop: 2, billing: 5 } },
+    page = async (only) => {
+      const its = await withCommits(days, {
+        shared: { ...shared(CLEAR, work()).shared, ...projects(["shop", "billing"], only) },
+      });
+      return text(its.at("section-commits"));
+    };
+  assert.match(await page(null), /7 in 7 days/);
+  assert.match(await page("shop"), /2 in 7 days/);
+  const row = async (title) =>
+    text((await mod({ entries: [ship("a", Date.now(), title, { repo: "billing" })], ...inTwo() })).at("shipped-a"));
+  assert.match(await row("feat(billing): retry"), /^Billing/);
+  assert.doesNotMatch(await row("feat(billing): retry"), /in billing/);
 });
 
 test("Repos is the projects while there are two, with what needs you and what's working in each, and a press goes to its space", async () => {
@@ -609,11 +1300,16 @@ test("Repos is the projects while there are two, with what needs you and what's 
 });
 
 test("what you asked says the project its session is in", async () => {
-  const its = { ...shared(CLEAR, work()).shared, ...projects(["shop", "billing"], null, { names: { export: "billing" } }) }, page = await mod({ shared: its, asked: [want(1, "working", 2 * HOUR, { by: "export" })] });
+  const its = {
+      ...shared(CLEAR, work()).shared,
+      ...projects(["shop", "billing"], null, { names: { export: "billing" } }),
+    },
+    page = await mod({ shared: its, asked: [want(1, "working", 2 * HOUR, { by: "export" })] });
   assert.match(text(page.at("asked-1")), /Being worked on by export in billing/);
 });
 
 test("with a project shown that has no agents, Home says it's only there that none run", async () => {
-  const on = work([agent("export", "working")]), its = { ...shared(CLEAR, on).shared, ...projects(["shop", "billing"], "shop") };
+  const on = work([agent("export", "working")]),
+    its = { ...shared(CLEAR, on).shared, ...projects(["shop", "billing"], "shop") };
   assert.match(text((await mod({ shared: its })).draw()), /No agents running in shop/);
 });

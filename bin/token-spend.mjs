@@ -141,7 +141,8 @@ function readMeta(meta, line) {
 
 // The mods' own is in herdr-app/shared/format.js, whose test holds the two to the same strings.
 export function clock(at) {
-  const d = new Date(at), hour = d.getHours();
+  const d = new Date(at),
+    hour = d.getHours();
   return `${hour % 12 || 12}:${String(d.getMinutes()).padStart(2, "0")}${hour < 12 ? "am" : "pm"}`;
 }
 
@@ -158,7 +159,9 @@ export function report({ projectsDir, days, now = Date.now(), ids = null }) {
   const since = windowStart(days, now);
   // Oldest first, so a response a resumed transcript repeats is credited to the
   // session that made it.
-  const files = listTranscripts(projectsDir, since).filter(({ id }) => !ids || ids.has(id)).sort((a, b) => a.mtimeMs - b.mtimeMs);
+  const files = listTranscripts(projectsDir, since)
+    .filter(({ id }) => !ids || ids.has(id))
+    .sort((a, b) => a.mtimeMs - b.mtimeMs);
   const seen = new Set();
   const total = newTotal();
   const byDay = new Map();
@@ -256,7 +259,8 @@ function header(title, extra = "") {
 }
 
 export function render(data, top = 10) {
-  const span = data.days === 1 ? `today (${localDay(data.since)})` : `the last ${data.days} days (from ${localDay(data.since)})`;
+  const span =
+    data.days === 1 ? `today (${localDay(data.since)})` : `the last ${data.days} days (from ${localDay(data.since)})`;
   const lines = [`Token spend, ${span}`];
   lines.push("Dollars are API list prices, not what a subscription pays.");
   if (data.total.calls === 0) {
@@ -265,7 +269,9 @@ export function render(data, top = 10) {
   }
   lines.push("", header(""), row("Total", data.total));
   if (data.total.unpricedTokens) {
-    lines.push(`  plus ${compact(data.total.unpricedTokens)} tokens on models with no list price, left out of the dollars`);
+    lines.push(
+      `  plus ${compact(data.total.unpricedTokens)} tokens on models with no list price, left out of the dollars`,
+    );
   }
   if (data.days > 1) {
     lines.push("", "By day");
@@ -299,13 +305,17 @@ export function parseDays(arg) {
 }
 
 function main(argv) {
-  const json = argv.at(-1) === "--json", args = json ? argv.slice(0, -1) : argv, days = args.length > 1 ? null : parseDays(args[0]);
+  const json = argv.at(-1) === "--json",
+    args = json ? argv.slice(0, -1) : argv,
+    days = args.length > 1 ? null : parseDays(args[0]);
   if (days === null) {
     console.error("usage: token-spend [days|today] [--json]");
     return 2;
   }
   const data = report({ projectsDir: path.join(os.homedir(), ".claude", "projects"), days });
-  console.log(json ? JSON.stringify({ days, dollars: Number((data.total.units / UNITS_PER_DOLLAR).toFixed(2)) }) : render(data));
+  console.log(
+    json ? JSON.stringify({ days, dollars: Number((data.total.units / UNITS_PER_DOLLAR).toFixed(2)) }) : render(data),
+  );
   return 0;
 }
 

@@ -13,15 +13,22 @@ import { under } from "./test/under.mjs";
 const root = mkdtempSync(join(tmpdir(), "badge-test-"));
 process.on("exit", () => rmSync(root, { recursive: true, force: true, maxRetries: 3 }));
 const who = ["-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false"];
-const git = (cwd, ...args) => execFileSync("git", ["-C", cwd, ...who, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
-const commit = (cwd, file) => { writeFileSync(join(cwd, file), "one\n"); git(cwd, "add", file); git(cwd, "commit", "-m", `feat: ${file}`); return git(cwd, "rev-parse", "HEAD"); };
+const git = (cwd, ...args) =>
+  execFileSync("git", ["-C", cwd, ...who, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+const commit = (cwd, file) => {
+  writeFileSync(join(cwd, file), "one\n");
+  git(cwd, "add", file);
+  git(cwd, "commit", "-m", `feat: ${file}`);
+  return git(cwd, "rev-parse", "HEAD");
+};
 
 // A bare remote and two clones of it, `mine` and `theirs`.
 function repos(name) {
   const at = (part) => join(root, `${name}-${part}`);
   git(root, "init", "--bare", "-b", "main", at("remote"));
   git(root, "clone", at("remote"), at("mine"));
-  const mine = at("mine"), theirs = at("theirs");
+  const mine = at("mine"),
+    theirs = at("theirs");
   git(mine, "checkout", "-B", "main");
   commit(mine, "first");
   git(mine, "push", "-u", "origin", "main");
@@ -31,7 +38,8 @@ function repos(name) {
 const madeIn = (folder) => folderState(folder).made.map(([sha]) => sha);
 
 test("a commit counts as made in the checkout that made it, not in one that moved onto it", () => {
-  const { mine, theirs } = repos("made"), sha = commit(theirs, "second");
+  const { mine, theirs } = repos("made"),
+    sha = commit(theirs, "second");
   git(theirs, "push", "origin", "main");
   git(mine, "fetch");
   git(mine, "rebase", "origin/main");
@@ -42,7 +50,8 @@ test("a commit counts as made in the checkout that made it, not in one that move
   commit(theirs, "fourth");
   git(theirs, "push", "origin", "main");
   git(mine, "pull", "--rebase");
-  assert.ok(madeIn(mine).includes(git(mine, "rev-parse", "HEAD")), "a rebase makes the commit again under a new name"); assert.equal(folderState(mine).newest, git(mine, "rev-parse", "HEAD"));
+  assert.ok(madeIn(mine).includes(git(mine, "rev-parse", "HEAD")), "a rebase makes the commit again under a new name");
+  assert.equal(folderState(mine).newest, git(mine, "rev-parse", "HEAD"));
   git(theirs, "checkout", "-b", "side");
   commit(theirs, "fifth");
   git(theirs, "checkout", "main");
@@ -58,20 +67,37 @@ test("commits no remote has are the ones to push, and uncommitted lines count ap
   commit(mine, "third");
   writeFileSync(join(mine, "first"), "one\ntwo\nthree\n");
   const { ahead, sending, added, removed, lines, branch } = folderState(mine);
-  assert.deepEqual({ ahead, sending, added, removed, lines, branch }, { ahead: 2, sending: [2, 0], added: "+2", removed: null, lines: [2, 0], branch: "topic" });
+  assert.deepEqual(
+    { ahead, sending, added, removed, lines, branch },
+    { ahead: 2, sending: [2, 0], added: "+2", removed: null, lines: [2, 0], branch: "topic" },
+  );
   writeFileSync(join(mine, "long"), "line\n".repeat(12345));
-  assert.deepEqual([folderState(mine).added, folderState(mine).lines], ["+12K", [12347, 0]], "a big one is short for its row and exact for the tooltip");
+  assert.deepEqual(
+    [folderState(mine).added, folderState(mine).lines],
+    ["+12K", [12347, 0]],
+    "a big one is short for its row and exact for the tooltip",
+  );
 
-  git(mine, "checkout", "-f"); rmSync(join(mine, "long"));
+  git(mine, "checkout", "-f");
+  rmSync(join(mine, "long"));
   assert.equal(folderState(mine).loose, false);
   writeFileSync(join(mine, "empty"), "");
-  assert.deepEqual([folderState(mine).loose, folderState(mine).added], [true, null], "a new file with no lines is a change too");
-  rmSync(join(mine, "empty")); writeFileSync(join(mine, ".DS_Store"), "");
+  assert.deepEqual(
+    [folderState(mine).loose, folderState(mine).added],
+    [true, null],
+    "a new file with no lines is a change too",
+  );
+  rmSync(join(mine, "empty"));
+  writeFileSync(join(mine, ".DS_Store"), "");
   assert.equal(folderState(mine).loose, false, "but not the one macOS leaves");
   writeFileSync(join(mine, "first"), "staged\n");
   git(mine, "add", "first");
   writeFileSync(join(mine, "first"), git(mine, "show", "HEAD:first") + "\n");
-  assert.deepEqual([folderState(mine).loose, folderState(mine).added], [true, null], "an edit only staged, undone in the folder since");
+  assert.deepEqual(
+    [folderState(mine).loose, folderState(mine).added],
+    [true, null],
+    "an edit only staged, undone in the folder since",
+  );
   git(mine, "reset", "-q", "--hard");
 
   // push-watch sends a branch's work straight to main, with no branch of its own there.
@@ -80,8 +106,14 @@ test("commits no remote has are the ones to push, and uncommitted lines count ap
 });
 
 test("commits the session landing them has taken name its branch, until another is made", (t) => {
-  const { mine } = repos("joined"), home = join(root, "joined-home"), had = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
-  t.after(() => { for (const [name, value] of Object.entries(had)) if (value === undefined) delete process.env[name]; else process.env[name] = value; });
+  const { mine } = repos("joined"),
+    home = join(root, "joined-home"),
+    had = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE };
+  t.after(() => {
+    for (const [name, value] of Object.entries(had))
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+  });
   Object.assign(process.env, { HOME: home, USERPROFILE: home });
   mkdirSync(join(home, ".local/state/hq"), { recursive: true });
   git(mine, "checkout", "-b", "topic");
@@ -90,10 +122,23 @@ test("commits the session landing them has taken name its branch, until another 
   assert.equal(folderState(mine).joined, null);
   writeFileSync(join(home, ".local/state/hq/joined"), `${git(mine, "rev-parse", "HEAD")} landing\r\n`);
   assert.deepEqual([folderState(mine).joined, folderState(mine).ahead], ["landing", 1]);
-  const copied = join(root, "copied"), here = (file) => fileURLToPath(new URL(file, import.meta.url));
+  const copied = join(root, "copied"),
+    here = (file) => fileURLToPath(new URL(file, import.meta.url));
   mkdirSync(copied);
-  for (const [file, name] of [["./badge.mjs", "badge.mjs"], ["./mods/tc-side/joined.mjs", "joined.mjs"], ["./mods/tc-side/let-finish.mjs", "let-finish.mjs"], ["./mods/tc-side/summary.mjs", "summary.mjs"]]) copyFileSync(here(file), join(copied, name));
-  assert.equal(JSON.parse(execFileSync("node", [join(copied, "badge.mjs"), "--pipeline", mine], { encoding: "utf8" })).folders[mine].joined, "landing", "as a private window has it");
+  for (const [file, name] of [
+    ["./badge.mjs", "badge.mjs"],
+    ["./mods/tc-side/joined.mjs", "joined.mjs"],
+    ["./mods/tc-side/let-finish.mjs", "let-finish.mjs"],
+    ["./mods/tc-side/summary.mjs", "summary.mjs"],
+  ])
+    copyFileSync(here(file), join(copied, name));
+  assert.equal(
+    JSON.parse(execFileSync("node", [join(copied, "badge.mjs"), "--pipeline", mine], { encoding: "utf8" })).folders[
+      mine
+    ].joined,
+    "landing",
+    "as a private window has it",
+  );
   writeFileSync(join(mine, "loose"), "");
   assert.equal(folderState(mine).joined, null, "a file changed since is the session's own again");
   rmSync(join(mine, "loose"));
@@ -102,7 +147,8 @@ test("commits the session landing them has taken name its branch, until another 
 });
 
 test("a branch merged as one commit and deleted there has nothing to push, and neither has a repo with no remote", () => {
-  const { mine } = repos("gone"), alone = join(root, "alone");
+  const { mine } = repos("gone"),
+    alone = join(root, "alone");
   git(mine, "checkout", "-b", "topic");
   commit(mine, "second");
   git(mine, "push", "-u", "origin", "topic");
@@ -122,46 +168,98 @@ test("a branch merged as one commit and deleted there has nothing to push, and n
 
 test("commits to push say their lines from where they start, and nothing where a merge gives them two starts", () => {
   const { mine, theirs } = repos("sending");
-  writeFileSync(join(mine, "first"), "two\nthree\n"); git(mine, "commit", "-am", "fix: first");
+  writeFileSync(join(mine, "first"), "two\nthree\n");
+  git(mine, "commit", "-am", "fix: first");
   assert.deepEqual(folderState(mine).sending, [2, 1]);
-  commit(theirs, "theirs"); git(theirs, "push", "origin", "main"); git(mine, "fetch");
+  commit(theirs, "theirs");
+  git(theirs, "push", "origin", "main");
+  git(mine, "fetch");
   assert.deepEqual(folderState(mine).sending, [2, 1], "what others pushed since isn't taken for lines removed");
   git(mine, "merge", "origin/main", "-m", "merge");
   assert.deepEqual([folderState(mine).ahead, folderState(mine).sending], [2, null]);
 });
 
 test("two clones of one repo are one repo, however each was cloned", () => {
-  const { mine, theirs } = repos("clones"), at = (url, folder = mine) => { git(folder, "remote", "set-url", "origin", url); return folderState(folder).repo; };
+  const { mine, theirs } = repos("clones"),
+    at = (url, folder = mine) => {
+      git(folder, "remote", "set-url", "origin", url);
+      return folderState(folder).repo;
+    };
   assert.equal(folderState(mine).repo, folderState(theirs).repo);
   const name = "example.com/someone/app";
-  for (const url of ["https://example.com/Someone/app.git", "git@example.com:someone/app.git", "ssh://git@example.com/someone/app", "ssh://git@example.com:22/someone/app.git", "https://token@example.com/someone/app/"]) assert.equal(at(url), name, url);
+  for (const url of [
+    "https://example.com/Someone/app.git",
+    "git@example.com:someone/app.git",
+    "ssh://git@example.com/someone/app",
+    "ssh://git@example.com:22/someone/app.git",
+    "https://token@example.com/someone/app/",
+  ])
+    assert.equal(at(url), name, url);
   assert.equal(at("git@example.com:1234/app.git"), "example.com/1234/app");
 });
 
 test("a check cancelled for a newer run of itself doesn't count, and a failed one always does", () => {
-  const check = (name, conclusion, minute) => ({ workflowName: "ci", name, conclusion, startedAt: `2026-12-19T10:0${minute}:00Z` });
+  const check = (name, conclusion, minute) => ({
+    workflowName: "ci",
+    name,
+    conclusion,
+    startedAt: `2026-12-19T10:0${minute}:00Z`,
+  });
   const left = (...checks) => standingChecks(checks).map((one) => one.conclusion ?? one.state);
-  assert.deepEqual(left(check("test", "SUCCESS", 5), check("test", "CANCELLED", 0), check("lint", "SUCCESS", 0), { context: "deploy", state: "PENDING" }), ["SUCCESS", "SUCCESS", "PENDING"]);
+  assert.deepEqual(
+    left(check("test", "SUCCESS", 5), check("test", "CANCELLED", 0), check("lint", "SUCCESS", 0), {
+      context: "deploy",
+      state: "PENDING",
+    }),
+    ["SUCCESS", "SUCCESS", "PENDING"],
+  );
   assert.deepEqual(left(check("test", "SUCCESS", 0), check("test", "CANCELLED", 5)), ["SUCCESS", "CANCELLED"]);
   assert.deepEqual(left(check("test", "CANCELLED", 0), check("lint", "SUCCESS", 5)), ["CANCELLED", "SUCCESS"]);
   // The same workflow run for the push and for the pull request.
   assert.deepEqual(left(check("test", "FAILURE", 0), check("test", "SUCCESS", 2)), ["FAILURE", "SUCCESS"]);
 });
 
-const run = (headSha, status, conclusion, minute = 0, more = {}) => ({ headSha, headBranch: "main", status, conclusion, displayTitle: `feat: ${headSha}`, createdAt: `2026-12-19T10:0${minute}:00Z`, updatedAt: `2026-12-19T10:1${minute}:00Z`, url: `https://example.com/${headSha}/${conclusion || status}`, ...more });
+const run = (headSha, status, conclusion, minute = 0, more = {}) => ({
+  headSha,
+  headBranch: "main",
+  status,
+  conclusion,
+  displayTitle: `feat: ${headSha}`,
+  createdAt: `2026-12-19T10:0${minute}:00Z`,
+  updatedAt: `2026-12-19T10:1${minute}:00Z`,
+  url: `https://example.com/${headSha}/${conclusion || status}`,
+  ...more,
+});
 
 test("a pull request waits on a re-review once each reviewer who wants changes is asked again, and not before", () => {
-  const review = (login, state, minute) => ({ author: { login }, state, submittedAt: `2026-12-19T10:0${minute}:00Z` }), asked = (...logins) => logins.map((login) => ({ login }));
-  const says = (reviews, reviewRequests, more) => formatBadge({ number: 12, state: "OPEN", reviewDecision: "CHANGES_REQUESTED", reviews, reviewRequests, ...more }).split(" ")[1];
+  const review = (login, state, minute) => ({ author: { login }, state, submittedAt: `2026-12-19T10:0${minute}:00Z` }),
+    asked = (...logins) => logins.map((login) => ({ login }));
+  const says = (reviews, reviewRequests, more) =>
+    formatBadge({
+      number: 12,
+      state: "OPEN",
+      reviewDecision: "CHANGES_REQUESTED",
+      reviews,
+      reviewRequests,
+      ...more,
+    }).split(" ")[1];
   const wants = review("ann", "CHANGES_REQUESTED", 1);
   assert.equal(says([wants], asked("ann")), "rereview");
   assert.equal(says([wants], []), "changes", "nobody asked yet");
   assert.equal(says([wants], asked("bob")), "changes", "only someone else is asked");
-  assert.equal(says([wants, review("ann", "COMMENTED", 2)], asked("bob")), "changes", "a comment since doesn't take it back");
+  assert.equal(
+    says([wants, review("ann", "COMMENTED", 2)], asked("bob")),
+    "changes",
+    "a comment since doesn't take it back",
+  );
   assert.equal(says([wants, review("ann", "COMMENTED", 2)], asked("ann")), "rereview");
   assert.equal(says([wants, review("bob", "CHANGES_REQUESTED", 2)], asked("ann")), "changes", "one of two");
   assert.equal(says([wants, review("bob", "CHANGES_REQUESTED", 2)], asked("ann", "bob")), "rereview");
-  assert.equal(says([review("bob", "APPROVED", 3), wants, review("bob", "CHANGES_REQUESTED", 2)], asked("ann")), "rereview", "one who approved since, in any order");
+  assert.equal(
+    says([review("bob", "APPROVED", 3), wants, review("bob", "CHANGES_REQUESTED", 2)], asked("ann")),
+    "rereview",
+    "one who approved since, in any order",
+  );
   assert.equal(says([], asked("ann")), "changes", "with no review to go by");
   assert.equal(says([wants], [{ slug: "team" }]), "changes", "a team that was asked is nobody by name");
   assert.equal(says([wants], asked("ann"), { isDraft: true }), "draft");
@@ -170,31 +268,108 @@ test("a pull request waits on a re-review once each reviewer who wants changes i
 
 test("a push is as bad as its worst run, and opens that one", () => {
   const states = (...runs) => pushesFrom(runs).map(({ sha, state, url }) => [sha, state, url.split("/").at(-1)]);
-  assert.deepEqual(states(run("b", "in_progress", "", 2), run("b", "completed", "success", 2), run("a", "completed", "success", 1), run("a", "completed", "failure", 1), run("a", "queued", "", 1)),
-    [["b", "running", "in_progress"], ["a", "failed", "failure"]]);
-  assert.deepEqual(states(run("a", "completed", "cancelled"), run("a", "completed", "success")), [["a", "stopped", "cancelled"]]);
-  assert.deepEqual(states(run("a", "completed", "skipped"), run("a", "completed", "success")), [["a", "passed", "skipped"]]);
-  assert.equal(pushesFrom([run("a", "completed", "success"), run("a", "completed", "success", 0, { headBranch: "topic" })]).length, 2, "the same commit on two branches is two pushes");
+  assert.deepEqual(
+    states(
+      run("b", "in_progress", "", 2),
+      run("b", "completed", "success", 2),
+      run("a", "completed", "success", 1),
+      run("a", "completed", "failure", 1),
+      run("a", "queued", "", 1),
+    ),
+    [
+      ["b", "running", "in_progress"],
+      ["a", "failed", "failure"],
+    ],
+  );
+  assert.deepEqual(states(run("a", "completed", "cancelled"), run("a", "completed", "success")), [
+    ["a", "stopped", "cancelled"],
+  ]);
+  assert.deepEqual(states(run("a", "completed", "skipped"), run("a", "completed", "success")), [
+    ["a", "passed", "skipped"],
+  ]);
+  assert.equal(
+    pushesFrom([run("a", "completed", "success"), run("a", "completed", "success", 0, { headBranch: "topic" })]).length,
+    2,
+    "the same commit on two branches is two pushes",
+  );
 });
 
 test("a description is told by its first real paragraph, wherever its headings, lists and tickets are", () => {
   const says = (...parts) => summaryIn(parts.join("\n\n"));
-  assert.equal(says("## Jira ticket(s)", "- [ABC-1](https://a.test)", "Closes ABC-1.", "## Description", "The **nav** waits\nfor `session`.", "More."), "The nav waits for session.");
-  assert.equal(says("Not this one.", "### Summary of it", "<!-- say what -->", "| a | b |\n| --- | --- |", "- a list", "This one:\n- with **a** list.\n- and more"), "This one: with a list; and more.");
-  assert.equal(says("## Description", "It adds:", "1. a list\n2. after a gap", "More."), "It adds: a list; after a gap.");
-  assert.equal(says("It adds:", "- one", "  more of one", "- two\nwrapped", "* three."), "It adds: one more of one; two wrapped; three.", "with a gap between its items");
+  assert.equal(
+    says(
+      "## Jira ticket(s)",
+      "- [ABC-1](https://a.test)",
+      "Closes ABC-1.",
+      "## Description",
+      "The **nav** waits\nfor `session`.",
+      "More.",
+    ),
+    "The nav waits for session.",
+  );
+  assert.equal(
+    says(
+      "Not this one.",
+      "### Summary of it",
+      "<!-- say what -->",
+      "| a | b |\n| --- | --- |",
+      "- a list",
+      "This one:\n- with **a** list.\n- and more",
+    ),
+    "This one: with a list; and more.",
+  );
+  assert.equal(
+    says("## Description", "It adds:", "1. a list\n2. after a gap", "More."),
+    "It adds: a list; after a gap.",
+  );
+  assert.equal(
+    says("It adds:", "- one", "  more of one", "- two\nwrapped", "* three."),
+    "It adds: one more of one; two wrapped; three.",
+    "with a gap between its items",
+  );
   assert.equal(says("Run this:", "```\ncode\n```", "The nav waits."), "The nav waits.", "a lead-in with no list");
-  assert.deepEqual([says("The nav waits. To try it:", "```\ncode\n```", "Then sign in."), says("The nav waits. Before and after:", "| a |\n| --- |")], ["The nav waits.", "The nav waits."], "nor one that ends a paragraph");
-  assert.equal(says("It covers a few, e.g. this one:", "```\ncode\n```", "The nav waits."), "The nav waits.", "e.g. ends no sentence");
+  assert.deepEqual(
+    [
+      says("The nav waits. To try it:", "```\ncode\n```", "Then sign in."),
+      says("The nav waits. Before and after:", "| a |\n| --- |"),
+    ],
+    ["The nav waits.", "The nav waits."],
+    "nor one that ends a paragraph",
+  );
+  assert.equal(
+    says("It covers a few, e.g. this one:", "```\ncode\n```", "The nav waits."),
+    "The nav waits.",
+    "e.g. ends no sentence",
+  );
   assert.equal(says("It does:", "## Test plan", "- ran it"), "", "another heading's list isn't its own");
   assert.equal(says("The first.", "## Test plan", "Ran it."), "The first.", "with no such heading");
-  assert.equal(says("Before it.", "## Description", "- only a list", "## Test plan", "Ran it."), "Before it.", "nor a paragraph under it");
-  assert.equal(says("Closes #12, ABC-1 and https://a.test/1", "Ticket: ABC-2", "```\ncode here\n```", "Fixes the nav for good."), "Fixes the nav for good.");
-  assert.deepEqual([says("Closes ABC-1\nThe nav waits."), says("The nav waits.\nFixes [ABC-1](https://a.test), #2"), says("The nav waits\nCloses #12")], ["The nav waits.", "The nav waits.", "The nav waits"], "a ticket's line in the paragraph");
-  assert.equal(says("The nav waits now, which\nfixes #12.\nIt's faster."), "The nav waits now, which fixes #12. It's faster.", "but not the end of a sentence");
+  assert.equal(
+    says("Before it.", "## Description", "- only a list", "## Test plan", "Ran it."),
+    "Before it.",
+    "nor a paragraph under it",
+  );
+  assert.equal(
+    says("Closes #12, ABC-1 and https://a.test/1", "Ticket: ABC-2", "```\ncode here\n```", "Fixes the nav for good."),
+    "Fixes the nav for good.",
+  );
+  assert.deepEqual(
+    [
+      says("Closes ABC-1\nThe nav waits."),
+      says("The nav waits.\nFixes [ABC-1](https://a.test), #2"),
+      says("The nav waits\nCloses #12"),
+    ],
+    ["The nav waits.", "The nav waits.", "The nav waits"],
+    "a ticket's line in the paragraph",
+  );
+  assert.equal(
+    says("The nav waits now, which\nfixes #12.\nIt's faster."),
+    "The nav waits now, which fixes #12. It's faster.",
+    "but not the end of a sentence",
+  );
   // Many tickets on a line don't hold it up.
   under(1000, () => says(`Fixes ${Array.from({ length: 40 }, (_, i) => `#${1234 + i}`).join("/")} for ABC-12345 good`));
-  for (const one of ["app-2#12", "a-1/b#2", "https://a.test/r-1#2"]) under(1000, () => says(`Closes ${`${one} `.repeat(60)}and more words`), one);
+  for (const one of ["app-2#12", "a-1/b#2", "https://a.test/r-1#2"])
+    under(1000, () => says(`Closes ${`${one} `.repeat(60)}and more words`), one);
   assert.equal(says("The nav waits.\r\n\r\nMore."), "The nav waits.");
   assert.deepEqual([says(""), says("- a", "## Description"), summaryIn(null), summaryIn(undefined)], ["", "", "", ""]);
   const long = says("word ".repeat(300));
@@ -204,59 +379,129 @@ test("a description is told by its first real paragraph, wherever its headings, 
 // A `gh` that is node under another name, so it starts on Windows too, where only a real program
 // does. It notes what it was asked and gives the answer kept for it, after `slow` milliseconds.
 function withGh(name, answers, slow = 0) {
-  const bin = join(root, `${name}-bin`), log = join(bin, "log"), fake = join(bin, "fake.cjs");
+  const bin = join(root, `${name}-bin`),
+    log = join(bin, "log"),
+    fake = join(bin, "fake.cjs");
   mkdirSync(bin);
   nodeAs(join(bin, "gh"));
   writeFileSync(log, "");
-  writeFileSync(fake, `if (/(^|[\\\\/])gh(\\.exe)?$/.test(process.argv0)) {
+  writeFileSync(
+    fake,
+    `if (/(^|[\\\\/])gh(\\.exe)?$/.test(process.argv0)) {
     const args = process.execArgv.concat(process.argv.slice(1)).map((a, i) => (i ? a : require("path").basename(a)));
     require("fs").appendFileSync(${JSON.stringify(log)}, args.join(" ") + "\\n");
     if (${slow}) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${slow}); require("fs").appendFileSync(${JSON.stringify(log)}, "finished\\n"); }
     process.stdout.write(${JSON.stringify(answers)}[args.includes("schedule") ? "nights" : args.slice(0, 2).join(" ")] ?? (args.includes("schedule") ? "[]" : ""));
     process.exit(0);
-  }`);
-  const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}`, NODE_OPTIONS: `--require=${JSON.stringify(fake.replaceAll("\\", "/"))}` };
+  }`,
+  );
+  const env = {
+    ...process.env,
+    PATH: `${bin}${delimiter}${process.env.PATH}`,
+    NODE_OPTIONS: `--require=${JSON.stringify(fake.replaceAll("\\", "/"))}`,
+  };
   delete env.Path;
   const script = fileURLToPath(new URL("./badge.mjs", import.meta.url));
   const print = (...args) => JSON.parse(execFileSync(process.execPath, [script, ...args], { encoding: "utf8", env }));
-  return { env, look: (...folders) => print("--pipeline", ...folders), badge: (folder) => print(folder).pr, asked: () => readFileSync(log, "utf8").trim().split("\n") };
+  return {
+    env,
+    look: (...folders) => print("--pipeline", ...folders),
+    badge: (folder) => print(folder).pr,
+    asked: () => readFileSync(log, "utf8").trim().split("\n"),
+  };
 }
 
 test("GitHub is asked for my pushes and my open and merged pull requests only, once for a repo in two folders", () => {
-  const { mine, theirs } = repos("asks"), sha = git(mine, "rev-parse", "HEAD");
-  const { look, asked } = withGh("asks", { "config get": "someone", "run list": JSON.stringify([run(sha, "completed", "failure"), run("gone", "completed", "failure", 1, { headBranch: "deleted" })]),
-    "pr list": JSON.stringify([{ number: 7, title: "Seven", body: "## Summary\n\nIt adds up.\n\n- a list", state: "OPEN", isDraft: false, reviewDecision: "APPROVED", headRefName: "topic", url: "https://example.com/7", updatedAt: "2026-12-19T10:00:00Z", mergedAt: "2026-12-19T11:00:00Z", statusCheckRollup: [{ name: "test", status: "COMPLETED", conclusion: "CANCELLED" }] }]) });
-  const out = look(mine, theirs), [repo, ...others] = Object.values(out.repos);
+  const { mine, theirs } = repos("asks"),
+    sha = git(mine, "rev-parse", "HEAD");
+  const { look, asked } = withGh("asks", {
+    "config get": "someone",
+    "run list": JSON.stringify([
+      run(sha, "completed", "failure"),
+      run("gone", "completed", "failure", 1, { headBranch: "deleted" }),
+    ]),
+    "pr list": JSON.stringify([
+      {
+        number: 7,
+        title: "Seven",
+        body: "## Summary\n\nIt adds up.\n\n- a list",
+        state: "OPEN",
+        isDraft: false,
+        reviewDecision: "APPROVED",
+        headRefName: "topic",
+        url: "https://example.com/7",
+        updatedAt: "2026-12-19T10:00:00Z",
+        mergedAt: "2026-12-19T11:00:00Z",
+        statusCheckRollup: [{ name: "test", status: "COMPLETED", conclusion: "CANCELLED" }],
+      },
+    ]),
+  });
+  const out = look(mine, theirs),
+    [repo, ...others] = Object.values(out.repos);
 
   assert.equal(others.length, 0);
-  assert.deepEqual(repo.pushes.map((push) => [push.branch, push.state]), [["main", "failed"]], "a failed push on a branch deleted since is over");
-  assert.deepEqual(repo.prs.map((pr) => [pr.number, pr.review, pr.ci]), [[7, "approved", "stopped"]]);
-  assert.deepEqual(repo.merged, [{ title: "Seven", about: "It adds up.", branch: "topic", url: "https://example.com/7", at: Date.parse("2026-12-19T11:00:00Z") }]);
-  assert.deepEqual(out.folders[mine].made.map(([one]) => one), [sha]);
-  const runs = asked().filter((line) => /^run list.*--event push/.test(line)), prs = asked().filter((line) => line.startsWith("pr list"));
+  assert.deepEqual(
+    repo.pushes.map((push) => [push.branch, push.state]),
+    [["main", "failed"]],
+    "a failed push on a branch deleted since is over",
+  );
+  assert.deepEqual(
+    repo.prs.map((pr) => [pr.number, pr.review, pr.ci]),
+    [[7, "approved", "stopped"]],
+  );
+  assert.deepEqual(repo.merged, [
+    {
+      title: "Seven",
+      about: "It adds up.",
+      branch: "topic",
+      url: "https://example.com/7",
+      at: Date.parse("2026-12-19T11:00:00Z"),
+    },
+  ]);
+  assert.deepEqual(
+    out.folders[mine].made.map(([one]) => one),
+    [sha],
+  );
+  const runs = asked().filter((line) => /^run list.*--event push/.test(line)),
+    prs = asked().filter((line) => line.startsWith("pr list"));
   assert.equal(runs.length, 1);
-  assert.deepEqual(prs.map((line) => /--author @me --state \w+/.exec(line)?.[0]).sort(), ["--author @me --state merged", "--author @me --state open"]);
+  assert.deepEqual(prs.map((line) => /--author @me --state \w+/.exec(line)?.[0]).sort(), [
+    "--author @me --state merged",
+    "--author @me --state open",
+  ]);
   assert.match(runs[0], /--user someone --event push/);
 });
 
 test("a gh that takes too long is left to finish, since it may be renewing the sign-in, and nothing waits on it", async () => {
-  const { mine } = repos("slow"), began = Date.now();
+  const { mine } = repos("slow"),
+    began = Date.now();
   git(mine, "checkout", "-b", "topic");
-  const script = fileURLToPath(new URL("./badge.mjs", import.meta.url)), gh = withGh("slow", { "pr list": "[]" }, 14_000);
+  const script = fileURLToPath(new URL("./badge.mjs", import.meta.url)),
+    gh = withGh("slow", { "pr list": "[]" }, 14_000);
   const said = JSON.parse(execFileSync(process.execPath, [script, mine], { encoding: "utf8", env: gh.env }));
   assert.match(said.error, /^gh pr list failed: no answer in 10 seconds/);
   assert.equal(said.branch, "topic", "what git knows is still told");
   assert.ok(!gh.asked().includes("finished"), `the answer came before gh was done, after ${Date.now() - began}ms`);
-  for (const end = Date.now() + 30_000; !gh.asked().includes("finished") && Date.now() < end;) await new Promise((done) => setTimeout(done, 200));
+  for (const end = Date.now() + 30_000; !gh.asked().includes("finished") && Date.now() < end;)
+    await new Promise((done) => setTimeout(done, 200));
   assert.ok(gh.asked().includes("finished"));
 });
 
 test("a push GitHub lists for a fork's checkout as well is only its own repo's, while that one is asked about too", () => {
-  const source = repos("source").mine, fork = repos("forked").mine, [ours, theirs] = ["source", "forked"].map((name) => `https://example.com/me/${name}`);
+  const source = repos("source").mine,
+    fork = repos("forked").mine,
+    [ours, theirs] = ["source", "forked"].map((name) => `https://example.com/me/${name}`);
   git(source, "remote", "set-url", "origin", ours);
   git(fork, "remote", "set-url", "origin", theirs);
-  const { look } = withGh("both", { "config get": "someone", "pr list": "[]", "run list": JSON.stringify([run("a", "completed", "success", 0, { url: `${ours}/actions/runs/1` })]) });
-  const shas = (...folders) => Object.fromEntries(Object.entries(look(...folders).repos).map(([repo, { pushes }]) => [repo, pushes.map((push) => push.sha)]));
+  const { look } = withGh("both", {
+    "config get": "someone",
+    "pr list": "[]",
+    "run list": JSON.stringify([run("a", "completed", "success", 0, { url: `${ours}/actions/runs/1` })]),
+  });
+  const shas = (...folders) =>
+    Object.fromEntries(
+      Object.entries(look(...folders).repos).map(([repo, { pushes }]) => [repo, pushes.map((push) => push.sha)]),
+    );
   assert.deepEqual(shas(source, fork), { "example.com/me/source": ["a"], "example.com/me/forked": [] });
   assert.deepEqual(shas(fork), { "example.com/me/forked": ["a"] }, "with nobody else to list it, it's still shown");
   assert.equal(Object.values(look(fork).repos)[0].pushes[0].from, "example.com/me/source", "and says whose it is");
@@ -267,57 +512,165 @@ test("a push GitHub lists for a fork's checkout as well is only its own repo's, 
 });
 
 test("a push whose only trouble is a job GitHub found no machine for isn't failed, and one that failed says on what", () => {
-  const { mine } = repos("machine"), sha = git(mine, "rev-parse", "HEAD");
+  const { mine } = repos("machine"),
+    sha = git(mine, "rev-parse", "HEAD");
   const lost = { name: "test (macos-latest)", conclusion: "CANCELLED", steps: { totalCount: 0 } };
   const plain = (conclusion, name = "lint") => ({ name, conclusion, steps: { totalCount: 1 } });
-  const failed = (url) => run(sha, "completed", "failure", 0, { url, workflowName: "check" }), one = failed("https://example.com/me/app/actions/runs/1"), other = { ...failed("https://example.com/me/app/actions/runs/2"), headSha: "b" };
-  const answer = (...jobs) => JSON.stringify({ data: Object.fromEntries(jobs.map((nodes, i) => [`r${i}`, nodes && { checkSuite: { checkRuns: { totalCount: nodes.length, nodes } } }])) });
+  const failed = (url) => run(sha, "completed", "failure", 0, { url, workflowName: "check" }),
+    one = failed("https://example.com/me/app/actions/runs/1"),
+    other = { ...failed("https://example.com/me/app/actions/runs/2"), headSha: "b" };
+  const answer = (...jobs) =>
+    JSON.stringify({
+      data: Object.fromEntries(
+        jobs.map((nodes, i) => [`r${i}`, nodes && { checkSuite: { checkRuns: { totalCount: nodes.length, nodes } } }]),
+      ),
+    });
   const said = (name, runs, graphql) => {
-    const gh = withGh(`machine-${name}`, { "config get": "someone", "run list": JSON.stringify(runs), "pr list": "[]", "api graphql": graphql });
-    return [Object.values(gh.look(mine).repos)[0].pushes.map((push) => (push.where ? `${push.state} ${push.where}` : push.state)), gh.badge(mine), gh.asked().filter((line) => line.startsWith("api graphql"))];
+    const gh = withGh(`machine-${name}`, {
+      "config get": "someone",
+      "run list": JSON.stringify(runs),
+      "pr list": "[]",
+      "api graphql": graphql,
+    });
+    return [
+      Object.values(gh.look(mine).repos)[0].pushes.map((push) =>
+        push.where ? `${push.state} ${push.where}` : push.state,
+      ),
+      gh.badge(mine),
+      gh.asked().filter((line) => line.startsWith("api graphql")),
+    ];
   };
   const [states, badge, asked] = said("lost", [one], answer([lost]));
   assert.deepEqual([states, badge], [["unrun Mac"], "CI –"]);
   assert.match(asked[0], /--hostname example\.com .*actions\/runs\/1/);
-  assert.deepEqual(said("each", [other, one], answer([plain("FAILURE")], [lost]))[0], ["failed", "unrun Mac"], "each run has its own answer");
+  assert.deepEqual(
+    said("each", [other, one], answer([plain("FAILURE")], [lost]))[0],
+    ["failed", "unrun Mac"],
+    "each run has its own answer",
+  );
   assert.deepEqual(said("both", [one], answer([lost, plain("FAILURE")])).slice(0, 2), [["failed"], "CI ✗"]);
-  assert.deepEqual(said("named", [one], answer([lost, plain("FAILURE", "test (windows-latest)")]))[0], ["failed Windows"], "and not the one with no machine");
-  assert.deepEqual(said("fail-fast", [one], answer([plain("CANCELLED", "test (macos-latest)"), plain("FAILURE", "test (windows-latest)")]))[0], ["failed Windows"], "one cancelled because another failed didn't");
-  assert.deepEqual(said("called-off", [{ ...one, conclusion: "cancelled" }], answer([lost, plain("CANCELLED", "no-mac")])).slice(0, 2), [["unrun Mac"], "CI –"], "one that called itself off before GitHub gave up");
-  assert.deepEqual(said("time-limit", [one], answer([lost, plain("CANCELLED", "test (windows-latest)")]))[0], ["failed"], "a job stopped at its time limit isn't excused by one with no machine");
+  assert.deepEqual(
+    said("named", [one], answer([lost, plain("FAILURE", "test (windows-latest)")]))[0],
+    ["failed Windows"],
+    "and not the one with no machine",
+  );
+  assert.deepEqual(
+    said(
+      "fail-fast",
+      [one],
+      answer([plain("CANCELLED", "test (macos-latest)"), plain("FAILURE", "test (windows-latest)")]),
+    )[0],
+    ["failed Windows"],
+    "one cancelled because another failed didn't",
+  );
+  assert.deepEqual(
+    said("called-off", [{ ...one, conclusion: "cancelled" }], answer([lost, plain("CANCELLED", "no-mac")])).slice(0, 2),
+    [["unrun Mac"], "CI –"],
+    "one that called itself off before GitHub gave up",
+  );
+  assert.deepEqual(
+    said("time-limit", [one], answer([lost, plain("CANCELLED", "test (windows-latest)")]))[0],
+    ["failed"],
+    "a job stopped at its time limit isn't excused by one with no machine",
+  );
   assert.deepEqual(said("by-hand", [one], answer([plain("CANCELLED")]))[0], ["failed"]);
   assert.deepEqual(said("quoted", [one], answer([{ ...lost, conclusion: "FAILURE" }]))[0], ["failed Mac"]);
-  assert.deepEqual(said("no-jobs", [one], answer([]))[0], ["failed"], "a workflow that couldn't start has no job to excuse it");
-  assert.deepEqual(said("many", [one], answer([lost]).replace('"totalCount":1', '"totalCount":21'))[0], ["failed"], "one with more bad jobs than it read may hide a real failure");
+  assert.deepEqual(
+    said("no-jobs", [one], answer([]))[0],
+    ["failed"],
+    "a workflow that couldn't start has no job to excuse it",
+  );
+  assert.deepEqual(
+    said("many", [one], answer([lost]).replace('"totalCount":1', '"totalCount":21'))[0],
+    ["failed"],
+    "one with more bad jobs than it read may hide a real failure",
+  );
   assert.deepEqual(said("unknown", [one], answer(null))[0], ["failed"]);
   assert.deepEqual(said("silent", [one], "")[0], ["failed"], "with no answer the run's own word stands");
-  assert.deepEqual(said("folder", [failed("/kept/in/a/folder/actions/runs/1")], "")[0], ["failed"], "nor does an address with no server stop the look");
+  assert.deepEqual(
+    said("folder", [failed("/kept/in/a/folder/actions/runs/1")], "")[0],
+    ["failed"],
+    "nor does an address with no server stop the look",
+  );
   assert.deepEqual(said("fine", [{ ...one, conclusion: "success" }], "")[2], [], "asked only about a failed run");
 });
 
 test("a nightly run that failed counts against the push it tested, and one that passed or found no machine says nothing", () => {
-  const { mine } = repos("nights"), sha = git(mine, "rev-parse", "HEAD"), passed = run(sha, "completed", "success"), jobs = (conclusion, steps) => JSON.stringify({ data: { r0: { checkSuite: { checkRuns: { totalCount: 1, nodes: [{ name: "test (macos)", conclusion, steps: { totalCount: steps } }] } } } } });
-  const said = (name, conclusion, graphql, ...since) => Object.values(withGh(`nights-${name}`, { "config get": "someone", "run list": JSON.stringify([passed, ...since]), "pr list": "[]", "api graphql": graphql,
-    nights: JSON.stringify([run(sha, "completed", conclusion, 5, { displayTitle: "mac", workflowName: "mac", url: "https://example.com/me/app/actions/runs/9" })]) }).look(mine).repos)[0].pushes.map(({ state, title, where = [], nightly }) => [state, title, ...where, ...(nightly ? ["nightly"] : [])].join(" "));
+  const { mine } = repos("nights"),
+    sha = git(mine, "rev-parse", "HEAD"),
+    passed = run(sha, "completed", "success"),
+    jobs = (conclusion, steps) =>
+      JSON.stringify({
+        data: {
+          r0: {
+            checkSuite: {
+              checkRuns: { totalCount: 1, nodes: [{ name: "test (macos)", conclusion, steps: { totalCount: steps } }] },
+            },
+          },
+        },
+      });
+  const said = (name, conclusion, graphql, ...since) =>
+    Object.values(
+      withGh(`nights-${name}`, {
+        "config get": "someone",
+        "run list": JSON.stringify([passed, ...since]),
+        "pr list": "[]",
+        "api graphql": graphql,
+        nights: JSON.stringify([
+          run(sha, "completed", conclusion, 5, {
+            displayTitle: "mac",
+            workflowName: "mac",
+            url: "https://example.com/me/app/actions/runs/9",
+          }),
+        ]),
+      }).look(mine).repos,
+    )[0].pushes.map(({ state, title, where = [], nightly }) =>
+      [state, title, ...where, ...(nightly ? ["nightly"] : [])].join(" "),
+    );
   assert.deepEqual(said("failed", "failure", jobs("FAILURE", 4)), [`failed feat: ${sha} Mac nightly`]);
-  assert.deepEqual(said("other", "failure", jobs("FAILURE", 4), run("b", "completed", "success", 7, { workflowName: "check" })).at(-1), `failed feat: ${sha} Mac nightly`, "another workflow that passed since says nothing of it");
-  assert.deepEqual(said("fixed", "failure", jobs("FAILURE", 4), run("b", "completed", "success", 7, { workflowName: "mac" })).at(-1), `passed feat: ${sha}`);
-  for (const [name, conclusion] of [["none", "failure"], ["called-off", "cancelled"], ["passed", "success"]]) assert.deepEqual(said(name, conclusion, jobs("CANCELLED", 0)), [`passed feat: ${sha}`], name);
+  assert.deepEqual(
+    said("other", "failure", jobs("FAILURE", 4), run("b", "completed", "success", 7, { workflowName: "check" })).at(-1),
+    `failed feat: ${sha} Mac nightly`,
+    "another workflow that passed since says nothing of it",
+  );
+  assert.deepEqual(
+    said("fixed", "failure", jobs("FAILURE", 4), run("b", "completed", "success", 7, { workflowName: "mac" })).at(-1),
+    `passed feat: ${sha}`,
+  );
+  for (const [name, conclusion] of [
+    ["none", "failure"],
+    ["called-off", "cancelled"],
+    ["passed", "success"],
+  ])
+    assert.deepEqual(said(name, conclusion, jobs("CANCELLED", 0)), [`passed feat: ${sha}`], name);
 });
 
 test("a failed push stays while its branch or tag is there, asked of the repo its run was in", () => {
-  const { mine } = repos("tags"), up = join(root, "tags-upstream");
+  const { mine } = repos("tags"),
+    up = join(root, "tags-upstream");
   git(mine, "tag", "v1");
   git(mine, "push", "origin", "v1");
   git(root, "init", "--bare", "-b", "main", up);
-  const failed = (sha, headBranch, at) => run(sha, "completed", "failure", 0, { headBranch, url: `${at}/actions/runs/1` });
-  const left = (name, ...runs) => Object.values(withGh(name, { "config get": "someone", "run list": JSON.stringify(runs), "pr list": "[]" }).look(mine).repos)[0].pushes.map((push) => push.branch);
-  assert.deepEqual(left("tag", failed("a", "v1", "https://example.com/app"), failed("b", "v2", "https://example.com/app")), ["v1"], "the one remote is the one to ask");
+  const failed = (sha, headBranch, at) =>
+    run(sha, "completed", "failure", 0, { headBranch, url: `${at}/actions/runs/1` });
+  const left = (name, ...runs) =>
+    Object.values(
+      withGh(name, { "config get": "someone", "run list": JSON.stringify(runs), "pr list": "[]" }).look(mine).repos,
+    )[0].pushes.map((push) => push.branch);
+  assert.deepEqual(
+    left("tag", failed("a", "v1", "https://example.com/app"), failed("b", "v2", "https://example.com/app")),
+    ["v1"],
+    "the one remote is the one to ask",
+  );
 
   git(mine, "push", up, "main:theirs-only");
   git(mine, "remote", "add", "upstream", up);
   assert.deepEqual(left("fork", failed("a", "theirs-only", up), failed("b", "v1", up)), ["theirs-only"]);
-  assert.deepEqual(left("elsewhere", failed("a", "gone", "https://example.com/app")), ["gone"], "a repo that is neither can't say");
+  assert.deepEqual(
+    left("elsewhere", failed("a", "gone", "https://example.com/app")),
+    ["gone"],
+    "a repo that is neither can't say",
+  );
 
   // A repo can be called actions, like the part of a run's address after it.
   const named = `${root}/tags/actions`.replaceAll("\\", "/");
@@ -327,30 +680,70 @@ test("a failed push stays while its branch or tag is there, asked of the repo it
   for (const name of ["upstream", "named"]) git(mine, "remote", "remove", name);
 
   // Git also lists a remote that is only a setting, with no address: here, or in the global config.
-  const one = [failed("a", "v1", "https://example.com/app"), failed("b", "v2", "https://example.com/app")], rule = ["remote.nowhere.fetch", "+refs/pull/*/head:refs/pull/*"];
+  const one = [failed("a", "v1", "https://example.com/app"), failed("b", "v2", "https://example.com/app")],
+    rule = ["remote.nowhere.fetch", "+refs/pull/*/head:refs/pull/*"];
   git(mine, "config", ...rule);
   assert.match(git(mine, "remote"), /nowhere/);
   assert.deepEqual(left("nowhere", ...one), ["v1"]);
   git(mine, "config", "--unset", rule[0]);
-  const before = process.env.GIT_CONFIG_GLOBAL, config = join(root, "tags-gitconfig");
+  const before = process.env.GIT_CONFIG_GLOBAL,
+    config = join(root, "tags-gitconfig");
   git(mine, "config", "--file", config, ...rule);
   process.env.GIT_CONFIG_GLOBAL = config;
-  try { assert.match(git(mine, "remote"), /nowhere/); assert.deepEqual(left("global", ...one), ["v1"]); }
-  finally { if (before === undefined) delete process.env.GIT_CONFIG_GLOBAL; else process.env.GIT_CONFIG_GLOBAL = before; }
+  try {
+    assert.match(git(mine, "remote"), /nowhere/);
+    assert.deepEqual(left("global", ...one), ["v1"]);
+  } finally {
+    if (before === undefined) delete process.env.GIT_CONFIG_GLOBAL;
+    else process.env.GIT_CONFIG_GLOBAL = before;
+  }
 });
 
 test("a pull request whose only trouble is a check GitHub found no machine for isn't cancelled, on its row or its badge", () => {
   const { mine } = repos("pr-machine");
   git(mine, "checkout", "-b", "topic");
-  const check = (name, conclusion, id) => ({ name, workflowName: name, status: "COMPLETED", conclusion, startedAt: "2026-12-19T10:00:00Z", detailsUrl: `https://example.com/me/app/actions/runs/${id}/job/5` });
+  const check = (name, conclusion, id) => ({
+    name,
+    workflowName: name,
+    status: "COMPLETED",
+    conclusion,
+    startedAt: "2026-12-19T10:00:00Z",
+    detailsUrl: `https://example.com/me/app/actions/runs/${id}/job/5`,
+  });
   const said = (id, steps, ...more) => {
-    const list = JSON.stringify([{ number: 7, title: "Seven", state: "OPEN", isDraft: false, reviewDecision: "APPROVED", headRefName: "topic", url: "https://example.com/7", updatedAt: "2026-12-19T10:00:00Z", statusCheckRollup: [check("test (macos-latest)", "CANCELLED", 1), ...more] }]);
+    const list = JSON.stringify([
+      {
+        number: 7,
+        title: "Seven",
+        state: "OPEN",
+        isDraft: false,
+        reviewDecision: "APPROVED",
+        headRefName: "topic",
+        url: "https://example.com/7",
+        updatedAt: "2026-12-19T10:00:00Z",
+        statusCheckRollup: [check("test (macos-latest)", "CANCELLED", 1), ...more],
+      },
+    ]);
     const nodes = [{ name: "test (macos-latest)", conclusion: "CANCELLED", steps: { totalCount: steps } }];
-    const gh = withGh(`pr-machine-${id}`, { "config get": "someone", "run list": "[]", "pr list": list, "api graphql": JSON.stringify({ data: { r0: { checkSuite: { checkRuns: { totalCount: 1, nodes } } } } }) });
+    const gh = withGh(`pr-machine-${id}`, {
+      "config get": "someone",
+      "run list": "[]",
+      "pr list": list,
+      "api graphql": JSON.stringify({ data: { r0: { checkSuite: { checkRuns: { totalCount: 1, nodes } } } } }),
+    });
     const [pr] = Object.values(gh.look(mine).repos)[0].prs;
-    return [pr.ci, pr.where ?? null, gh.badge(mine), gh.asked().filter((line) => line.startsWith("api graphql")).length];
+    return [
+      pr.ci,
+      pr.where ?? null,
+      gh.badge(mine),
+      gh.asked().filter((line) => line.startsWith("api graphql")).length,
+    ];
   };
   assert.deepEqual(said("lost", 0), ["unrun", ["Mac"], "#7 approved –", 2]);
   assert.deepEqual(said("by-hand", 4), ["stopped", null, "#7 approved ⊘", 2]);
-  assert.deepEqual(said("failed", 0, check("lint", "FAILURE", 2)), ["failed", null, "#7 approved ✗", 0], "a real failure is said, and nothing is asked");
+  assert.deepEqual(
+    said("failed", 0, check("lint", "FAILURE", 2)),
+    ["failed", null, "#7 approved ✗", 0],
+    "a real failure is said, and nothing is asked",
+  );
 });

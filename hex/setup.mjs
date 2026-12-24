@@ -13,21 +13,32 @@ import { join } from "node:path";
 const { settings, launchAtLogin, words } = JSON.parse(readFileSync(new URL("setup.json", import.meta.url), "utf8"));
 
 // On a Mac, `hex` is on PATH only when Homebrew installed it.
-const PLACES = process.platform === "win32"
-  ? [join(process.env.APPDATA ?? "", "hex/bin/hex.com")]
-  : ["hex", "/Applications/Hex.app/Contents/MacOS/hex"];
+const PLACES =
+  process.platform === "win32"
+    ? [join(process.env.APPDATA ?? "", "hex/bin/hex.com")]
+    : ["hex", "/Applications/Hex.app/Contents/MacOS/hex"];
 
-let failed = false, changed = false;
+let failed = false,
+  changed = false;
 const say = (line) => console.log(`  ${line}`);
-const stop = (line, code) => { say(line); process.exit(code); };
+const stop = (line, code) => {
+  say(line);
+  process.exit(code);
+};
 
 // Hex's JSON reply, which names what went wrong when it refuses.
 function hex(...args) {
   for (const place of PLACES) {
     const run = spawnSync(place, [...args, "--json"], { encoding: "utf8", windowsHide: true });
     if (run.error?.code === "ENOENT") continue;
-    if (run.status === 3) stop(`Hex isn't running, so ${changed ? "the rest wasn't set up" : "nothing was changed"}. Open it and run this again.`, 1);
-    try { return JSON.parse(run.stdout); } catch {}
+    if (run.status === 3)
+      stop(
+        `Hex isn't running, so ${changed ? "the rest wasn't set up" : "nothing was changed"}. Open it and run this again.`,
+        1,
+      );
+    try {
+      return JSON.parse(run.stdout);
+    } catch {}
     return { status: "error", message: run.error?.message ?? (run.stderr.trim() || "Hex gave no answer") };
   }
   stop("Hex isn't installed here, so there is nothing to set up.", 0);
@@ -35,8 +46,13 @@ function hex(...args) {
 
 function change(what, ...args) {
   const reply = hex(...args);
-  if (reply.status === "error") { failed = true; say(`FAILED  ${what || args[0]}: ${reply.message}`); }
-  else if (reply.changed) { changed = true; if (what) say(`changed  ${what}`); }
+  if (reply.status === "error") {
+    failed = true;
+    say(`FAILED  ${what || args[0]}: ${reply.message}`);
+  } else if (reply.changed) {
+    changed = true;
+    if (what) say(`changed  ${what}`);
+  }
   return reply;
 }
 
@@ -57,7 +73,13 @@ if (launchAtLogin) {
   if (reply.status !== "error" && (reply.changed || !/ is on$/.test(reply.message))) say(reply.message);
 }
 for (const [word, soundsLike] of Object.entries(words)) {
-  change(`word: ${word}`, "vocabulary", "add", word, ...(soundsLike.length ? ["--sounds-like", soundsLike.join(",")] : []));
+  change(
+    `word: ${word}`,
+    "vocabulary",
+    "add",
+    word,
+    ...(soundsLike.length ? ["--sounds-like", soundsLike.join(",")] : []),
+  );
 }
 
 if (!changed && !failed) say("Hex: nothing to change");

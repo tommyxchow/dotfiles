@@ -89,7 +89,13 @@ const RUNS = [
   "The upload that isn't done is still running.",
   "The upload\nand the review are still running.",
   // A heading or a label above it isn't part of it.
-  ...["Verdict: good, nothing for you", "## Nothing left", "**No blockers**", "**Draft PR #12**", "Checks: local check ran, uat skipped because no screen"].map((said) => `${said}\nThe server is still up.`),
+  ...[
+    "Verdict: good, nothing for you",
+    "## Nothing left",
+    "**No blockers**",
+    "**Draft PR #12**",
+    "Checks: local check ran, uat skipped because no screen",
+  ].map((said) => `${said}\nThe server is still up.`),
 ];
 const NOTHING = [
   "CI is still running on main.",
@@ -135,6 +141,10 @@ const NOTHING = [
 ];
 
 test("a close that leaves something running is told from one where only CI, a test or a review runs", () => {
-  assert.deepEqual(RUNS.filter((said) => !saysRunning(said)), [], "these say something still runs");
+  assert.deepEqual(
+    RUNS.filter((said) => !saysRunning(said)),
+    [],
+    "these say something still runs",
+  );
   assert.deepEqual(NOTHING.filter(saysRunning), [], "these say nothing of mine runs");
 });

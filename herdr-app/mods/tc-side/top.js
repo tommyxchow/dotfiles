@@ -22,12 +22,25 @@ export function topRow(t, { narrow, width }) {
   // button is made, or its highlight would think it was still drawn, and be lit when the sidebar opens.
   if (narrow && lights) return h_flex().size_full();
   const label = narrow ? "Expand sidebar" : sidebarMode() === "hide" ? "Hide sidebar" : "Collapse sidebar";
-  const toggle = pressed(iconButton("sheet-sidebar-toggle", "mods/workspace-chrome/sidebar.svg", true, t, () => toggleSidebar(), label));
+  const toggle = pressed(
+    iconButton("sheet-sidebar-toggle", "mods/workspace-chrome/sidebar.svg", true, t, () => toggleSidebar(), label),
+  );
   if (narrow) return h_flex().size_full().justify_center().pt(11).items_center().child(toggle);
-  const find = () => pressed(iconButton("sheet-search", "mods/tc-docs/search.svg", true, t, () => run(SEARCH.name, SEARCH.args), searchSays()));
-  const top = pagesPlace(width) === "top", button = top ? buttonPx(width) : ROW;
+  const find = () =>
+    pressed(
+      iconButton("sheet-search", "mods/tc-docs/search.svg", true, t, () => run(SEARCH.name, SEARCH.args), searchSays()),
+    );
+  const top = pagesPlace(width) === "top",
+    button = top ? buttonPx(width) : ROW;
   // Zoomed far out beside macOS's buttons there's no room for both, and search would slide under them.
   const ends = top || width - rowStart() - EDGE >= ENDS * ROW ? [find(), toggle] : [toggle];
   // pt(11): the row's middle meets the tab labels' (46 - 35/2), one line across the top.
-  return h_flex().size_full().pt(11).pl(rowStart()).pr(EDGE).items_center().child(top ? pageRow(t, width) : div().flex_1()).children(ends.map((el) => el.w(button).h(TALL)));
+  return h_flex()
+    .size_full()
+    .pt(11)
+    .pl(rowStart())
+    .pr(EDGE)
+    .items_center()
+    .child(top ? pageRow(t, width) : div().flex_1())
+    .children(ends.map((el) => el.w(button).h(TALL)));
 }

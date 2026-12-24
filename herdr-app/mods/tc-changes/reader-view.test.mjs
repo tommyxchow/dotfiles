@@ -8,63 +8,176 @@ import { join } from "node:path";
 import { host, loadMod, find, findAll, style, text } from "../../test/fake-host.mjs";
 
 let root, home;
-const git = (...args) => execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "core.autocrlf=false", "-c", "commit.gpgsign=false", ...args], { cwd: root, encoding: "utf8" });
-const write = (path, body) => { mkdirSync(join(root, path, ".."), { recursive: true }); writeFileSync(join(root, path), body); };
-const guide = ["# Guide", "It opens in the list.", "## Setup", "Run the installer once.", ...Array.from({ length: 6 }, (_, i) => `Paragraph ${i} ${"stays the same ".repeat(20)}.`)].join("\n\n") + "\n";
-const code = Array.from({ length: 80 }, (_, i) => (i === 40 ? "export function save() {" : i > 40 && i < 50 ? `  step(${i});` : i === 50 ? "}" : `const a${i} = ${i};`)).join("\n") + "\n";
+const git = (...args) =>
+  execFileSync(
+    "git",
+    [
+      "-c",
+      "user.name=t",
+      "-c",
+      "user.email=t@example.com",
+      "-c",
+      "core.autocrlf=false",
+      "-c",
+      "commit.gpgsign=false",
+      ...args,
+    ],
+    { cwd: root, encoding: "utf8" },
+  );
+const write = (path, body) => {
+  mkdirSync(join(root, path, ".."), { recursive: true });
+  writeFileSync(join(root, path), body);
+};
+const guide =
+  [
+    "# Guide",
+    "It opens in the list.",
+    "## Setup",
+    "Run the installer once.",
+    ...Array.from({ length: 6 }, (_, i) => `Paragraph ${i} ${"stays the same ".repeat(20)}.`),
+  ].join("\n\n") + "\n";
+const code =
+  Array.from({ length: 80 }, (_, i) =>
+    i === 40 ? "export function save() {" : i > 40 && i < 50 ? `  step(${i});` : i === 50 ? "}" : `const a${i} = ${i};`,
+  ).join("\n") + "\n";
 
 before(() => {
   const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "reader-view-"))).replace(/\\/g, "/");
-  root = `${dir}/api`; home = `${dir}/home`;
+  root = `${dir}/api`;
+  home = `${dir}/home`;
   mkdirSync(root);
   git("init", "-q", "-b", "main");
-  write("guide.md", guide); write("save.js", code); write("old.js", "gone();\n");
-  git("add", "."); git("commit", "-qm", "start"); git("update-ref", "refs/remotes/origin/main", "HEAD");
+  write("guide.md", guide);
+  write("save.js", code);
+  write("old.js", "gone();\n");
+  git("add", ".");
+  git("commit", "-qm", "start");
+  git("update-ref", "refs/remotes/origin/main", "HEAD");
   git("switch", "-qc", "me/quick-save");
   write("guide.md", guide.replace("Run the installer once.", "Run the installer twice."));
   git("commit", "-qam", "docs: say to install twice\n\nOnce left a stale link.");
-  write("save.js", code.replace("step(45);", "step(45, now);")); unlinkSync(join(root, "old.js"));
+  write("save.js", code.replace("step(45);", "step(45, now);"));
+  unlinkSync(join(root, "old.js"));
   git("commit", "-qam", "feat: save at once");
   write("notes.md", "# Notes\n\nNot committed.\n");
 });
 // Windows won't remove a folder a git still runs in.
 const running = new Set();
-after(async () => { while (running.size) await Promise.all(running); rmSync(join(root, ".."), { recursive: true, force: true, maxRetries: 5 }); });
+after(async () => {
+  while (running.size) await Promise.all(running);
+  rmSync(join(root, ".."), { recursive: true, force: true, maxRetries: 5 });
+});
 
-const real = (_cmd, args, { cwd } = {}) => { const git = started(args, cwd); running.add(git); git.then(() => running.delete(git)); return git; };
-const started = (args, cwd) => new Promise((resolve) => execFile("git", args, { cwd, encoding: "utf8", maxBuffer: 1e8 }, (error, stdout, stderr) => resolve({ code: error ? error.code ?? 1 : 0, stdout, stderr })));
+const real = (_cmd, args, { cwd } = {}) => {
+  const git = started(args, cwd);
+  running.add(git);
+  git.then(() => running.delete(git));
+  return git;
+};
+const started = (args, cwd) =>
+  new Promise((resolve) =>
+    execFile("git", args, { cwd, encoding: "utf8", maxBuffer: 1e8 }, (error, stdout, stderr) =>
+      resolve({ code: error ? (error.code ?? 1) : 0, stdout, stderr }),
+    ),
+  );
 
 // The panel over the checkout once it has loaded, with `gh` answering as told.
-async function open({ width = 830, agent = {}, gh = async () => ({ code: 1, stdout: "", stderr: "" }), exec, ...state } = {}) {
+async function open({
+  width = 830,
+  agent = {},
+  gh = async () => ({ code: 1, stdout: "", stderr: "" }),
+  exec,
+  ...state
+} = {}) {
   const asked = [];
   let busy = 0;
-  const counted = async (work) => { busy++; try { return await work; } finally { busy--; } };
+  const counted = async (work) => {
+    busy++;
+    try {
+      return await work;
+    } finally {
+      busy--;
+    }
+  };
   host.reset({
-    props: { bare: true }, home, focused: { terminal: "t1", cwd: root },
-    terminals: [{ address: "t1", state: "live", agent: "claude-code", cwd: root, name: "quick-save", status: "idle", ...agent }],
-    exec: (cmd, args, options) => { asked.push([cmd, ...args].join(" ")); return counted(exec ? exec(cmd, args, options) : cmd === "git" ? real(cmd, args, options) : cmd === "gh" ? gh() : { code: 1, stdout: "", stderr: "" }); },
-    readTextFile: async (path) => { try { return readFileSync(path, "utf8"); } catch { return null; } },
+    props: { bare: true },
+    home,
+    focused: { terminal: "t1", cwd: root },
+    terminals: [
+      { address: "t1", state: "live", agent: "claude-code", cwd: root, name: "quick-save", status: "idle", ...agent },
+    ],
+    exec: (cmd, args, options) => {
+      asked.push([cmd, ...args].join(" "));
+      return counted(
+        exec
+          ? exec(cmd, args, options)
+          : cmd === "git"
+            ? real(cmd, args, options)
+            : cmd === "gh"
+              ? gh()
+              : { code: 1, stdout: "", stderr: "" },
+      );
+    },
+    readTextFile: async (path) => {
+      try {
+        return readFileSync(path, "utf8");
+      } catch {
+        return null;
+      }
+    },
     ...state,
   });
-  const { default: Changes } = await loadMod("tc-changes/main.js"), panel = new Changes();
-  const after = [], cx = { timer: { every() {}, after: (_ms, fn) => after.push(fn) }, notify() {}, stop_propagation() {}, focus_handle: () => ({ focus() {}, is_focused: () => false }), write_to_clipboard() {}, open_url: (url) => asked.push(`open ${url}`), sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms >= 1000 ? ms : Math.min(ms, 5)).unref()), spawn: (job) => { let done = false; Promise.resolve(job(cx)).finally(() => { done = true; }); return { is_done: () => done }; } };
+  const { default: Changes } = await loadMod("tc-changes/main.js"),
+    panel = new Changes();
+  const after = [],
+    cx = {
+      timer: { every() {}, after: (_ms, fn) => after.push(fn) },
+      notify() {},
+      stop_propagation() {},
+      focus_handle: () => ({ focus() {}, is_focused: () => false }),
+      write_to_clipboard() {},
+      open_url: (url) => asked.push(`open ${url}`),
+      sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms >= 1000 ? ms : Math.min(ms, 5)).unref()),
+      spawn: (job) => {
+        let done = false;
+        Promise.resolve(job(cx)).finally(() => {
+          done = true;
+        });
+        return { is_done: () => done };
+      },
+    };
   // Done once nothing has been out for a few turns: its loops for commands and the folder watch never end.
-  const settle = async () => { for (let quiet = 0, i = 0; quiet < 4 && i < 1000; i++) { quiet = busy || panel.loading || !panel.root ? 0 : quiet + 1; await new Promise((resolve) => setTimeout(resolve, 5)); } };
+  const settle = async () => {
+    for (let quiet = 0, i = 0; quiet < 4 && i < 1000; i++) {
+      quiet = busy || panel.loading || !panel.root ? 0 : quiet + 1;
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+  };
   panel.init({ bare: true }, cx);
-  panel.width = width; panel.reader.height = 1000;
+  panel.width = width;
+  panel.reader.height = 1000;
   await settle();
-  const draw = () => panel.render(cx), click = (id) => find(draw(), id).handlers.on_click({}, cx);
+  const draw = () => panel.render(cx),
+    click = (id) => find(draw(), id).handlers.on_click({}, cx);
   // The text of the page's Markdown pieces, which the fake kit keeps as their source.
-  const items = () => panel.reader.page.items, pieces = () => items().flatMap((item) => (item.blocks ? [item.blocks[item.index].text] : []));
-  const measure = () => { draw(); for (const item of items()) panel.reader.page.heights.set(item.key, 100); };
+  const items = () => panel.reader.page.items,
+    pieces = () => items().flatMap((item) => (item.blocks ? [item.blocks[item.index].text] : []));
+  const measure = () => {
+    draw();
+    for (const item of items()) panel.reader.page.heights.set(item.key, 100);
+  };
   // Lets a fold that has started finish.
-  const over = () => { after.splice(0).forEach((fn) => fn(cx)); draw(); };
+  const over = () => {
+    after.splice(0).forEach((fn) => fn(cx));
+    draw();
+  };
   return { panel, cx, asked, settle, draw, click, items, pieces, measure, over };
 }
 const lines = (node) => findAll(node, (n) => /^line-.*(?<!-lit)$/.test(n.elementId ?? "")).map(text);
 
 test("Changes opens in Reader, saying what the branch does and giving each file a line", async () => {
-  const { draw } = await open(), page = draw();
+  const { draw } = await open(),
+    page = draw();
 
   assert.match(text(page), /Quick save/);
   assert.match(text(find(page, "summary-source")), /^From 2 commit messages, and 1 file also has uncommitted changes$/);
@@ -74,7 +187,10 @@ test("Changes opens in Reader, saying what the branch does and giving each file 
 
 test("a doc's change shows as its page, old words above new, and code under the function it's in", async () => {
   const { items, draw } = await open();
-  const of = (path) => items().filter((item) => item.path === path).map((item) => item.kind);
+  const of = (path) =>
+    items()
+      .filter((item) => item.path === path)
+      .map((item) => item.kind);
 
   assert.deepEqual(of("guide.md"), ["file", "fold", "piece", "old", "piece", "fold"]);
   assert.deepEqual(of("old.js"), ["file"], "a deleted file is one line");
@@ -84,23 +200,40 @@ test("a doc's change shows as its page, old words above new, and code under the 
 });
 
 test("a pushed branch's pull request speaks for it, and a branch that was never pushed isn't asked about", async () => {
-  const gh = async () => ({ code: 0, stdout: JSON.stringify({ number: 12, title: "Quick save", body: "Saves without a dialog.", url: "https://example.com/pull/12" }), stderr: "" });
+  const gh = async () => ({
+    code: 0,
+    stdout: JSON.stringify({
+      number: 12,
+      title: "Quick save",
+      body: "Saves without a dialog.",
+      url: "https://example.com/pull/12",
+    }),
+    stderr: "",
+  });
   const loose = await open({ gh });
   assert.ok(!loose.asked.some((line) => line.startsWith("gh ")));
 
-  git("config", "branch.me/quick-save.remote", "origin"); git("config", "branch.me/quick-save.merge", "refs/heads/me/quick-save");
-  git("config", "remote.origin.url", "https://example.com/x.git"); git("config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*");
+  git("config", "branch.me/quick-save.remote", "origin");
+  git("config", "branch.me/quick-save.merge", "refs/heads/me/quick-save");
+  git("config", "remote.origin.url", "https://example.com/x.git");
+  git("config", "remote.origin.fetch", "+refs/heads/*:refs/remotes/origin/*");
   git("update-ref", "refs/remotes/origin/me/quick-save", "HEAD");
   try {
     git("config", "branch.me/quick-save.merge", "refs/heads/main");
-    assert.ok(!(await open({ gh })).asked.some((line) => line.startsWith("gh ")), "it tracks the branch it was cut from");
+    assert.ok(
+      !(await open({ gh })).asked.some((line) => line.startsWith("gh ")),
+      "it tracks the branch it was cut from",
+    );
     git("config", "branch.me/quick-save.merge", "refs/heads/me/quick-save");
     const { draw, click, asked, pieces } = await open({ gh });
     assert.match(text(draw()), /Quick saveFrom pull request #12/);
     assert.equal(pieces()[0], "Saves without a dialog.");
     click("summary-source");
     assert.equal(asked.at(-1), "open https://example.com/pull/12");
-  } finally { git("config", "--remove-section", "branch.me/quick-save"); git("update-ref", "-d", "refs/remotes/origin/me/quick-save"); }
+  } finally {
+    git("config", "--remove-section", "branch.me/quick-save");
+    git("update-ref", "-d", "refs/remotes/origin/me/quick-save");
+  }
 });
 
 test("uncommitted work is told by what its session last said, and by its files alone when that's older", async () => {
@@ -109,9 +242,23 @@ test("uncommitted work is told by what its session last said, and by its files a
     writeFileSync(`${home}/.claude/sessions/4242.json`, JSON.stringify({ sessionId: "abc-1", cwd: root }));
     const folder = `${home}/.claude/projects/${root.replace(/[^A-Za-z0-9]/g, "-")}`;
     mkdirSync(folder, { recursive: true });
-    writeFileSync(`${folder}/abc-1.jsonl`, JSON.stringify({ type: "assistant", timestamp: new Date(at).toISOString(), message: { stop_reason: "end_turn", content: [{ type: "text", text: "The notes are in. Nothing else changed." }] } }) + "\n");
+    writeFileSync(
+      `${folder}/abc-1.jsonl`,
+      JSON.stringify({
+        type: "assistant",
+        timestamp: new Date(at).toISOString(),
+        message: {
+          stop_reason: "end_turn",
+          content: [{ type: "text", text: "The notes are in. Nothing else changed." }],
+        },
+      }) + "\n",
+    );
   };
-  const shown = async () => (await open({ localStorage: { options: JSON.stringify({ compare: "uncommitted" }) }, hc: async () => ({ code: 0, stdout: JSON.stringify({ foreground: { pid: 4242 } }), stderr: "" }) }));
+  const shown = async () =>
+    await open({
+      localStorage: { options: JSON.stringify({ compare: "uncommitted" }) },
+      hc: async () => ({ code: 0, stdout: JSON.stringify({ foreground: { pid: 4242 } }), stderr: "" }),
+    });
 
   said(Date.now());
   const told = await shown();
@@ -123,71 +270,123 @@ test("uncommitted work is told by what its session last said, and by its files a
 
 test("focus moving to another session in the folder tells what that one said, though the first one's answer comes late", async () => {
   const folder = `${home}/.claude/projects/${root.replace(/[^A-Za-z0-9]/g, "-")}`;
-  mkdirSync(`${home}/.claude/sessions`, { recursive: true }); mkdirSync(folder, { recursive: true });
-  for (const [pid, id, words] of [[1, "one", "The first is in."], [2, "two", "The second is in."]]) {
+  mkdirSync(`${home}/.claude/sessions`, { recursive: true });
+  mkdirSync(folder, { recursive: true });
+  for (const [pid, id, words] of [
+    [1, "one", "The first is in."],
+    [2, "two", "The second is in."],
+  ]) {
     writeFileSync(`${home}/.claude/sessions/${pid}.json`, JSON.stringify({ sessionId: id, cwd: root }));
-    writeFileSync(`${folder}/${id}.jsonl`, JSON.stringify({ type: "assistant", timestamp: new Date().toISOString(), message: { stop_reason: "end_turn", content: [{ type: "text", text: words }] } }) + "\n");
+    writeFileSync(
+      `${folder}/${id}.jsonl`,
+      JSON.stringify({
+        type: "assistant",
+        timestamp: new Date().toISOString(),
+        message: { stop_reason: "end_turn", content: [{ type: "text", text: words }] },
+      }) + "\n",
+    );
   }
   let slow = null;
   const { panel, cx, draw, settle, pieces } = await open({
     localStorage: { options: JSON.stringify({ compare: "uncommitted" }) },
-    terminals: ["t1", "t2"].map((address) => ({ address, state: "live", agent: "claude-code", cwd: root, name: address, status: "idle" })),
-    hc: async ([, address]) => { if (address === "t1") await slow; return { code: 0, stdout: JSON.stringify({ foreground: { pid: Number(address.slice(1)) } }), stderr: "" }; },
+    terminals: ["t1", "t2"].map((address) => ({
+      address,
+      state: "live",
+      agent: "claude-code",
+      cwd: root,
+      name: address,
+      status: "idle",
+    })),
+    hc: async ([, address]) => {
+      if (address === "t1") await slow;
+      return { code: 0, stdout: JSON.stringify({ foreground: { pid: Number(address.slice(1)) } }), stderr: "" };
+    },
   });
-  const focus = async (terminal) => { host.state.focused = { terminal, cwd: root }; draw(); await settle(); draw(); };
+  const focus = async (terminal) => {
+    host.state.focused = { terminal, cwd: root };
+    draw();
+    await settle();
+    draw();
+  };
   assert.equal(pieces()[0], "The first is in.");
   await focus("t2");
   assert.equal(pieces()[0], "The second is in.");
   assert.match(text(find(draw(), "summary-source")), /^From what t2 last said/);
 
   let letGo;
-  slow = new Promise((resolve) => { letGo = resolve; });
-  await focus("t1"); panel.refresh(cx, true);
+  slow = new Promise((resolve) => {
+    letGo = resolve;
+  });
+  await focus("t1");
+  panel.refresh(cx, true);
   await new Promise((resolve) => setTimeout(resolve, 300));
-  host.state.focused = { terminal: "t2", cwd: root }; draw();
-  letGo(); await settle(); draw(); await settle();
+  host.state.focused = { terminal: "t2", cwd: root };
+  draw();
+  letGo();
+  await settle();
+  draw();
+  await settle();
   assert.equal(pieces()[0], "The second is in.", "the first one's late answer is dropped");
 });
 
 test("with every change taken back, Reader says so though a filter is left over from List, and List does too", async () => {
-  const names = Array.from({ length: 10 }, (_, i) => `n${i}.txt`), notes = readFileSync(join(root, "notes.md"), "utf8");
+  const names = Array.from({ length: 10 }, (_, i) => `n${i}.txt`),
+    notes = readFileSync(join(root, "notes.md"), "utf8");
   for (const name of names) write(name, "x\n");
   try {
-    const { panel, cx, settle, draw } = await open({ localStorage: { options: JSON.stringify({ compare: "uncommitted" }) } });
+    const { panel, cx, settle, draw } = await open({
+      localStorage: { options: JSON.stringify({ compare: "uncommitted" }) },
+    });
     panel.filter = "n1";
     for (const name of [...names, "notes.md"]) unlinkSync(join(root, name));
-    panel.refresh(cx, true); await settle();
+    panel.refresh(cx, true);
+    await settle();
     assert.match(text(draw()), /No uncommitted changes/);
     assert.doesNotMatch(text(draw()), /Loading changes/);
     panel.setView("list");
     assert.match(text(draw()), /No uncommitted changes/);
-  } finally { write("notes.md", notes); for (const name of names) rmSync(join(root, name), { force: true }); }
+  } finally {
+    write("notes.md", notes);
+    for (const name of names) rmSync(join(root, name), { force: true });
+  }
 });
 
 test("a page that couldn't be made says what went wrong rather than loading forever", async () => {
   const { panel, cx, settle, draw } = await open();
-  panel.reader.clear(); panel.reader.load = async () => { throw new Error("out of memory"); };
-  panel.loadReader(panel.context, cx); await settle();
+  panel.reader.clear();
+  panel.reader.load = async () => {
+    throw new Error("out of memory");
+  };
+  panel.loadReader(panel.context, cx);
+  await settle();
   assert.match(text(draw()), /out of memory/);
 });
 
 test("List opens the file being read at that line, and Reader comes back to it", async () => {
   const { panel, cx, click, settle, measure, items, draw } = await open();
   measure();
-  panel.reader.goTo("save.js", 46); draw();
-  click("view-list"); await settle();
+  panel.reader.goTo("save.js", 46);
+  draw();
+  click("view-list");
+  await settle();
 
   assert.equal(panel.open, "save.js");
   assert.equal(panel.rows.at(panel.diffScroll.scrolledTo.at(-1)).number, 44, "where the part starts");
   assert.deepEqual(host.state.shared["tc-changes.lists"], ["t1"], "this session keeps List");
 
-  click("view-reader"); await settle(); draw();
+  click("view-reader");
+  await settle();
+  draw();
   assert.deepEqual(host.state.shared["tc-changes.lists"], []);
   assert.equal(items()[panel.reader.reading()].path, "save.js");
 
-  click("view-list"); await settle();
-  panel.pick("notes.md", cx); await settle();
-  click("view-reader"); await settle(); draw();
+  click("view-list");
+  await settle();
+  panel.pick("notes.md", cx);
+  await settle();
+  click("view-reader");
+  await settle();
+  draw();
   assert.equal(items()[panel.reader.reading()].path, "notes.md", "a file picked in List is the one Reader opens at");
 });
 
@@ -199,11 +398,17 @@ test("the floating bar counts the changes, and ticking one off goes to the next 
   panel.reader.stepChange(1);
   assert.match(text(find(draw(), "reader-bar")), /^1 of 4 changesViewed, next file$/);
   const wide = style(find(draw(), "viewed-next"), "w");
-  click("viewed-next"); await settle(); draw();
+  click("viewed-next");
+  await settle();
+  draw();
 
   assert.equal(panel.files.find((file) => file.path === "guide.md").viewed, true);
   assert.equal(items()[panel.reader.reading()].path, "notes.md");
-  for (let i = 0; i < 3; i++) { click("viewed-next"); await settle(); draw(); }
+  for (let i = 0; i < 3; i++) {
+    click("viewed-next");
+    await settle();
+    draw();
+  }
   assert.ok(panel.files.every((file) => file.viewed));
   assert.match(text(find(draw(), "reader-bar")), /All viewed$/);
   panel.files.find((file) => file.path !== panel.reader.place().path).viewed = false;
@@ -215,55 +420,93 @@ test("the floating bar counts the changes, and ticking one off goes to the next 
 // A panel whose first hash of a new file waits until it's let go.
 async function openHashing(state) {
   let letGo;
-  const held = new Promise((resolve) => { letGo = resolve; });
-  const exec = async (cmd, args, options) => { if (cmd !== "git") return { code: 1, stdout: "", stderr: "" }; if (args.includes("hash-object")) await held; return real(cmd, args, options); };
-  return { ...await open({ exec, ...state }), letGo };
+  const held = new Promise((resolve) => {
+    letGo = resolve;
+  });
+  const exec = async (cmd, args, options) => {
+    if (cmd !== "git") return { code: 1, stdout: "", stderr: "" };
+    if (args.includes("hash-object")) await held;
+    return real(cmd, args, options);
+  };
+  return { ...(await open({ exec, ...state })), letGo };
 }
-const markedIn = (compare) => Object.keys(JSON.parse(host.state.localStorage?.[`viewed::${root}:${compare}`] ?? localStorage.getItem(`viewed::${root}:${compare}`) ?? "{}"));
+const markedIn = (compare) =>
+  Object.keys(
+    JSON.parse(
+      host.state.localStorage?.[`viewed::${root}:${compare}`] ??
+        localStorage.getItem(`viewed::${root}:${compare}`) ??
+        "{}",
+    ),
+  );
 
 test("a file ticked off just before a switch of what's compared is viewed in the comparison it was ticked in", async () => {
-  const { panel, cx, draw, click, measure, settle, letGo } = await openHashing(), { reader } = panel;
+  const { panel, cx, draw, click, measure, settle, letGo } = await openHashing(),
+    { reader } = panel;
   measure();
-  reader.goTo("notes.md"); draw(); click("viewed-next");
+  reader.goTo("notes.md");
+  draw();
+  click("viewed-next");
   panel.setOption("compare", "uncommitted", cx);
-  letGo(); await settle();
+  letGo();
+  await settle();
   assert.deepEqual([markedIn("branch"), markedIn("uncommitted")], [["notes.md"], []]);
   assert.equal(panel.files.find((file) => file.path === "notes.md").viewed, false);
 });
 
 test("a change made while reading leaves the words on screen where they are", async () => {
-  const { panel, cx, draw, measure, settle, items } = await open(), { reader } = panel;
+  const { panel, cx, draw, measure, settle, items } = await open(),
+    { reader } = panel;
   measure();
-  const { scroll } = reader.page, at = items().findIndex((item) => item.path === "guide.md" && item.kind === "old");
+  const { scroll } = reader.page,
+    at = items().findIndex((item) => item.path === "guide.md" && item.kind === "old");
   scroll.y = at * 100 - 100;
   write("aaa.md", "# First\n\nNow on top.\n");
   try {
-    panel.refresh(cx, true); await settle();
-    measure(); reader.held.moved = true;
-    const page = draw(), now = items().findIndex((item) => item.path === "guide.md" && item.kind === "old");
+    panel.refresh(cx, true);
+    await settle();
+    measure();
+    reader.held.moved = true;
+    const page = draw(),
+      now = items().findIndex((item) => item.path === "guide.md" && item.kind === "old");
     assert.ok(now > at, "there is more above it");
     assert.equal(style(find(page, "scroll-anchor"), "top"), now * 100 - 100);
-  } finally { unlinkSync(join(root, "aaa.md")); }
+  } finally {
+    unlinkSync(join(root, "aaa.md"));
+  }
 });
 
 test("a commit that changes only the words around what's left uncommitted shows them on the page", async () => {
-  const start = git("rev-parse", "HEAD").trim(), was = readFileSync(join(root, "guide.md"), "utf8"), edited = (text) => text.replace("Paragraph 5 stays", "Paragraph 5 now stays");
+  const start = git("rev-parse", "HEAD").trim(),
+    was = readFileSync(join(root, "guide.md"), "utf8"),
+    edited = (text) => text.replace("Paragraph 5 stays", "Paragraph 5 now stays");
   write("guide.md", edited(was));
   try {
-    const { panel, cx, settle, pieces } = await open({ localStorage: { options: JSON.stringify({ compare: "uncommitted" }) } });
-    panel.reader.page.opened.add(panel.reader.page.items.find((item) => item.kind === "fold").foldKey); panel.reader.compose();
+    const { panel, cx, settle, pieces } = await open({
+      localStorage: { options: JSON.stringify({ compare: "uncommitted" }) },
+    });
+    panel.reader.page.opened.add(panel.reader.page.items.find((item) => item.kind === "fold").foldKey);
+    panel.reader.compose();
     assert.ok(pieces().includes("Setup"));
     const renamed = was.replace("## Setup", "## Installing");
-    write("guide.md", renamed); git("commit", "-qam", "docs: rename a heading"); write("guide.md", edited(renamed));
-    panel.refresh(cx, true); await settle();
-    panel.reader.page.opened.add(panel.reader.page.items.find((item) => item.kind === "fold").foldKey); panel.reader.compose();
+    write("guide.md", renamed);
+    git("commit", "-qam", "docs: rename a heading");
+    write("guide.md", edited(renamed));
+    panel.refresh(cx, true);
+    await settle();
+    panel.reader.page.opened.add(panel.reader.page.items.find((item) => item.kind === "fold").foldKey);
+    panel.reader.compose();
     assert.ok(pieces().includes("Installing"), pieces().slice(0, 4).join(" | "));
-  } finally { git("reset", "-q", "--hard", start); }
+  } finally {
+    git("reset", "-q", "--hard", start);
+  }
 });
 
 test("a comment opens in List, where its card is", async () => {
   const { panel, cx, settle } = await open();
-  panel.openComment({ id: "c1", path: "save.js", lines: "46", marks: ["+46"], quote: ["+  step(45, now);"], text: "Why?" }, cx);
+  panel.openComment(
+    { id: "c1", path: "save.js", lines: "46", marks: ["+46"], quote: ["+  step(45, now);"], text: "Why?" },
+    cx,
+  );
   await settle();
 
   assert.equal(panel.view(), "list");
@@ -272,16 +515,28 @@ test("a comment opens in List, where its card is", async () => {
 
 test("a comment half typed in List is still there after a look at Reader", async () => {
   const { panel, cx, settle } = await open();
-  panel.showView("list", cx); await settle();
+  panel.showView("list", cx);
+  await settle();
   panel.setDraft("Half typed");
-  panel.showView("reader", cx); await settle();
+  panel.showView("reader", cx);
+  await settle();
   assert.equal(panel.draft, "Half typed");
 });
 
 test("a git answer that never came is said to be unread, and keeps what was there", async () => {
   let broken = true;
-  const exec = (cmd, args, options) => (cmd !== "git" ? Promise.resolve({ code: 1, stdout: "", stderr: "" }) : broken && args.includes("--src-prefix=a/") ? Promise.resolve({ code: 128, stdout: "", stderr: "" }) : real(cmd, args, options));
-  const { panel, cx, settle, draw } = await open({ exec }), refresh = async () => { panel.refresh(cx); await settle(); return lines(draw()).find((line) => line.includes("save.js")); };
+  const exec = (cmd, args, options) =>
+    cmd !== "git"
+      ? Promise.resolve({ code: 1, stdout: "", stderr: "" })
+      : broken && args.includes("--src-prefix=a/")
+        ? Promise.resolve({ code: 128, stdout: "", stderr: "" })
+        : real(cmd, args, options);
+  const { panel, cx, settle, draw } = await open({ exec }),
+    refresh = async () => {
+      panel.refresh(cx);
+      await settle();
+      return lines(draw()).find((line) => line.includes("save.js"));
+    };
 
   assert.match(await refresh(), /Couldn't be read/);
   broken = false;
@@ -293,55 +548,88 @@ test("a git answer that never came is said to be unread, and keeps what was ther
 test("a file added while reading neither breaks a draw nor moves which file gets ticked", async () => {
   const { panel, cx, settle, draw, measure } = await open();
   measure();
-  panel.reader.goTo("save.js"); draw();
+  panel.reader.goTo("save.js");
+  draw();
   write("a-first.md", "# First\n");
   try {
     panel.refresh(cx);
-    for (let i = 0; i < 40; i++) { draw(); await new Promise((resolve) => setTimeout(resolve, 5)); }
-    await settle(); draw();
+    for (let i = 0; i < 40; i++) {
+      draw();
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    await settle();
+    draw();
     assert.ok(panel.files.some((file) => file.path === "a-first.md"));
     assert.equal(panel.reader.place().path, "save.js");
-  } finally { unlinkSync(join(root, "a-first.md")); }
+  } finally {
+    unlinkSync(join(root, "a-first.md"));
+  }
 });
 
 test("past the files a page holds, the bar goes on to the rest in List", async () => {
-  const { panel, cx, settle, draw, click } = await open(), { page } = panel.reader;
+  const { panel, cx, settle, draw, click } = await open(),
+    { page } = panel.reader;
   page.shown = page.shown.slice(0, 1);
   for (const file of page.shown) file.viewed = true;
   panel.reader.goTo(page.shown[0].path);
   assert.match(text(find(draw(), "viewed-next")), /The rest in List/);
-  click("viewed-next"); await settle();
+  click("viewed-next");
+  await settle();
   assert.equal(panel.view(), "list");
   assert.equal(panel.files.find((file) => file.path === panel.open).viewed, false);
 });
 
 // A view over the page with every item 100 high, as if scrolled there.
-const scrollTo = (panel, y) => { panel.reader.page.scroll.offset = () => ({ x: 0, y }); };
+const scrollTo = (panel, y) => {
+  panel.reader.page.scroll.offset = () => ({ x: 0, y });
+};
 
 test("a page that moves under the file jumped to still ticks that file", async () => {
-  const { panel, cx, settle, draw, measure } = await open(), { reader } = panel;
+  const { panel, cx, settle, draw, measure } = await open(),
+    { reader } = panel;
   measure();
   const last = reader.page.shown.at(-1).path;
-  reader.goTo(last); draw();
-  reader.held = null; scrollTo(panel, 120); reader.reading();
+  reader.goTo(last);
+  draw();
+  reader.held = null;
+  scrollTo(panel, 120);
+  reader.reading();
   assert.equal(reader.place().path, last);
   write("a-first.md", "# First\n");
   try {
-    panel.refresh(cx); await settle();
-    reader.held = null; scrollTo(panel, 420);
+    panel.refresh(cx);
+    await settle();
+    reader.held = null;
+    scrollTo(panel, 420);
     assert.equal(reader.place().path, last);
-    reader.scrolled(cx); scrollTo(panel, 0); reader.reading();
+    reader.scrolled(cx);
+    scrollTo(panel, 0);
+    reader.reading();
     assert.equal(reader.landed, null);
-  } finally { unlinkSync(join(root, "a-first.md")); }
+  } finally {
+    unlinkSync(join(root, "a-first.md"));
+  }
 });
 
 test("one diff too big to print leaves the files beside it readable", async () => {
-  const exec = (cmd, args, options) => (cmd !== "git" ? Promise.resolve({ code: 1, stdout: "", stderr: "" }) : args.includes("--src-prefix=a/") && args.includes("save.js") ? Promise.resolve({ code: 1, stdout: "", stderr: "" }) : real(cmd, args, options));
+  const exec = (cmd, args, options) =>
+    cmd !== "git"
+      ? Promise.resolve({ code: 1, stdout: "", stderr: "" })
+      : args.includes("--src-prefix=a/") && args.includes("save.js")
+        ? Promise.resolve({ code: 1, stdout: "", stderr: "" })
+        : real(cmd, args, options);
   const { panel, cx, settle, draw } = await open({ exec });
-  panel.refresh(cx); await settle();
+  panel.refresh(cx);
+  await settle();
   const shown = lines(draw());
-  assert.match(shown.find((line) => line.includes("save.js")), /Couldn't be read/);
-  assert.match(shown.find((line) => line.includes("guide.md")), /Setup/);
+  assert.match(
+    shown.find((line) => line.includes("save.js")),
+    /Couldn't be read/,
+  );
+  assert.match(
+    shown.find((line) => line.includes("guide.md")),
+    /Setup/,
+  );
 });
 
 test("with nothing changed, Reader doesn't ask to be drawn again", async () => {
@@ -352,11 +640,19 @@ test("with nothing changed, Reader doesn't ask to be drawn again", async () => {
 
 test("when git itself fails, Reader soon stops asking", async () => {
   let asked = 0;
-  const exec = (cmd, args, options) => { if (args.includes("--src-prefix=a/")) { asked++; return Promise.resolve({ code: 1, stdout: "", stderr: "" }); } return cmd === "git" ? real(cmd, args, options) : Promise.resolve({ code: 1, stdout: "", stderr: "" }); };
+  const exec = (cmd, args, options) => {
+    if (args.includes("--src-prefix=a/")) {
+      asked++;
+      return Promise.resolve({ code: 1, stdout: "", stderr: "" });
+    }
+    return cmd === "git" ? real(cmd, args, options) : Promise.resolve({ code: 1, stdout: "", stderr: "" });
+  };
   const { panel } = await open({ exec });
   const files = Array.from({ length: 90 }, (_, i) => ({ path: `f${i}.js`, status: "M", add: 1, del: 1 }));
   asked = 0;
-  const sections = await panel.reader.readSections(files, new Map(), panel.options, () => true, { sleep: async () => {} });
+  const sections = await panel.reader.readSections(files, new Map(), panel.options, () => true, {
+    sleep: async () => {},
+  });
   assert.equal(sections.size, 90);
   assert.ok(asked <= 45, `${asked} calls`);
 });
@@ -364,25 +660,57 @@ test("when git itself fails, Reader soon stops asking", async () => {
 test("with whitespace hidden, a file with only that changed isn't listed, by an older git either", async () => {
   write("guide.md", readFileSync(join(root, "guide.md"), "utf8").replace("# Guide", "#  Guide"));
   // Before 2.52, git's names ignored -w while its counts didn't.
-  const exec = (cmd, args, options) => (cmd !== "git" ? Promise.resolve({ code: 1, stdout: "", stderr: "" }) : real(cmd, args.includes("--name-status") ? args.filter((arg) => arg !== "-w") : args, options));
+  const exec = (cmd, args, options) =>
+    cmd !== "git"
+      ? Promise.resolve({ code: 1, stdout: "", stderr: "" })
+      : real(cmd, args.includes("--name-status") ? args.filter((arg) => arg !== "-w") : args, options);
   try {
-    const { panel, cx, settle } = await open({ exec }), listed = () => panel.files.map((file) => file.path);
-    panel.setOption("compare", "uncommitted", cx); panel.setOption("hideWhitespace", false, cx); await settle();
+    const { panel, cx, settle } = await open({ exec }),
+      listed = () => panel.files.map((file) => file.path);
+    panel.setOption("compare", "uncommitted", cx);
+    panel.setOption("hideWhitespace", false, cx);
+    await settle();
     assert.ok(listed().includes("guide.md"));
-    panel.setOption("hideWhitespace", true, cx); await settle();
+    panel.setOption("hideWhitespace", true, cx);
+    await settle();
     assert.deepEqual(listed(), ["notes.md"]);
-  } finally { git("checkout", "-q", "--", "guide.md"); }
+  } finally {
+    git("checkout", "-q", "--", "guide.md");
+  }
 });
 
 test("ticking a new file off in Reader goes on once its hash is back", async () => {
-  const { panel, cx, draw, measure, settle, letGo } = await openHashing(), { reader } = panel;
-  measure(); reader.goTo("notes.md"); draw();
+  const { panel, cx, draw, measure, settle, letGo } = await openHashing(),
+    { reader } = panel;
+  measure();
+  reader.goTo("notes.md");
+  draw();
   // Herdr refuses the press's own `cx` by the time the hash is back.
-  let over = false, told = 0;
-  const failed = [], valid = () => { if (over) throw new Error("cx is no longer valid"); };
-  find(draw(), "viewed-next").handlers.on_click({}, { ...cx, notify: valid, spawn(task) { valid(); return task({ ...cx, notify() { told++; } }).catch((e) => failed.push(e.message)); } });
+  let over = false,
+    told = 0;
+  const failed = [],
+    valid = () => {
+      if (over) throw new Error("cx is no longer valid");
+    };
+  find(draw(), "viewed-next").handlers.on_click(
+    {},
+    {
+      ...cx,
+      notify: valid,
+      spawn(task) {
+        valid();
+        return task({
+          ...cx,
+          notify() {
+            told++;
+          },
+        }).catch((e) => failed.push(e.message));
+      },
+    },
+  );
   over = true;
-  letGo(); await settle();
+  letGo();
+  await settle();
   assert.deepEqual(failed, []);
   assert.ok(told > 0);
 });

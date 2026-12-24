@@ -12,7 +12,18 @@ import { tipOn } from "./tip.js";
 const RING = 3;
 
 // Its shape: the icon starts 8px in with the box's line, and what ends it stops 8px in, which is where a row's do.
-const box = (t, id) => h_flex().id(id).h(ROW).pl(7).pr(7).gap(7).items_center().line_height(WORDS_TALL).rounded(lookOf(t).corner).border_1().bg(lookOf(t).field);
+const box = (t, id) =>
+  h_flex()
+    .id(id)
+    .h(ROW)
+    .pl(7)
+    .pr(7)
+    .gap(7)
+    .items_center()
+    .line_height(WORDS_TALL)
+    .rounded(lookOf(t).corner)
+    .border_1()
+    .bg(lookOf(t).field);
 const glass = (color) => svg("mods/tc-docs/search.svg").size(ICON).flex_none().text_color(color);
 
 // `input` is its InputState and `focused` whether it has the keyboard. `note` is a word on what was found,
@@ -20,15 +31,64 @@ const glass = (color) => svg("mods/tc-docs/search.svg").size(ICON).flex_none().t
 // `search` off leaves out the icon, for a box that takes a name.
 export function field(t, id, input, focused, { note = "", clear, search = true } = {}) {
   const { corner, fieldOver, fieldLine, fieldLineOver, faint } = lookOf(t);
-  return div().relative().flex_none()
-    // Its own layer behind the box, since a box takes only the shadows the kit names.
-    .when(focused, (e) => e.child(div().absolute().top(-RING).bottom(-RING).left(-RING).right(-RING).rounded(corner + RING).border(RING).border_color(`${t.focus}38`)))
-    .child(box(t, id).when(Boolean(clear), (e) => e.pr(3)).when(!search, (e) => e.pl(9)).border_color(focused ? t.focus : fieldLine).cursor_text()
-      .when(!focused, (e) => e.hover((s) => s.border_color(fieldLineOver).bg(fieldOver)))
-      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      .when(search, (e) => e.child(glass(focused ? t.foreground : faint)))
-      .child(div().flex_1().min_w(0).h_full().child(Input.new(input).h_full().w_full().text_size(TEXT).text_color(t.foreground)))
-      .when(Boolean(note), (e) => e.child(div().id(`${id}-note`).flex_none().text_size(TEXT).text_color(faint).child(figures(note, TEXT))))
-      .when(Boolean(clear), (e) => e.child(lit(t, `${id}-clear`, div(), { radius: nested(corner, 4) }).size(20).flex_none().flex().items_center().justify_center().cursor_pointer().text_color(faint).hover((s) => s.text_color(t.foreground)).map(tipOn(t, `${id}-clear`, "Clear"))
-        .on_click((_e, cx) => { cx.stop_propagation(); clear(cx); input.focus(); cx.notify(); }).child(svg("mods/tc-docs/x.svg").size(12)))));
+  return (
+    div()
+      .relative()
+      .flex_none()
+      // Its own layer behind the box, since a box takes only the shadows the kit names.
+      .when(focused, (e) =>
+        e.child(
+          div()
+            .absolute()
+            .top(-RING)
+            .bottom(-RING)
+            .left(-RING)
+            .right(-RING)
+            .rounded(corner + RING)
+            .border(RING)
+            .border_color(`${t.focus}38`),
+        ),
+      )
+      .child(
+        box(t, id)
+          .when(Boolean(clear), (e) => e.pr(3))
+          .when(!search, (e) => e.pl(9))
+          .border_color(focused ? t.focus : fieldLine)
+          .cursor_text()
+          .when(!focused, (e) => e.hover((s) => s.border_color(fieldLineOver).bg(fieldOver)))
+          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+          .when(search, (e) => e.child(glass(focused ? t.foreground : faint)))
+          .child(
+            div()
+              .flex_1()
+              .min_w(0)
+              .h_full()
+              .child(Input.new(input).h_full().w_full().text_size(TEXT).text_color(t.foreground)),
+          )
+          .when(Boolean(note), (e) =>
+            e.child(div().id(`${id}-note`).flex_none().text_size(TEXT).text_color(faint).child(figures(note, TEXT))),
+          )
+          .when(Boolean(clear), (e) =>
+            e.child(
+              lit(t, `${id}-clear`, div(), { radius: nested(corner, 4) })
+                .size(20)
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .cursor_pointer()
+                .text_color(faint)
+                .hover((s) => s.text_color(t.foreground))
+                .map(tipOn(t, `${id}-clear`, "Clear"))
+                .on_click((_e, cx) => {
+                  cx.stop_propagation();
+                  clear(cx);
+                  input.focus();
+                  cx.notify();
+                })
+                .child(svg("mods/tc-docs/x.svg").size(12)),
+            ),
+          ),
+      )
+  );
 }

@@ -8,7 +8,14 @@ import { tempFolder } from "../../test/temp-folder.mjs";
 import { InputState } from "../../test/fake-modules/gpui-base.mjs";
 import { dress } from "../../shared/look.js";
 
-const cx = { timer: { every() {}, after() {} }, theme: () => ({ typography: { mono: "Nordwand Mono", mono_md: { size: 13 } } }), spawn() {}, notify() {}, stop_propagation() {}, focus_handle: () => ({}) };
+const cx = {
+  timer: { every() {}, after() {} },
+  theme: () => ({ typography: { mono: "Nordwand Mono", mono_md: { size: 13 } } }),
+  spawn() {},
+  notify() {},
+  stop_propagation() {},
+  focus_handle: () => ({}),
+};
 
 async function render(props, state = {}) {
   host.reset({ props, ...state });
@@ -19,20 +26,48 @@ async function render(props, state = {}) {
 }
 
 test("a tab starts on the folder it was opened from, once, and the panel at the side doesn't take that", async () => {
-  const given = () => ({ "tc-files.tabFrom": { cwd: "C:/repos/web", on: null, target: "k1", at: Date.now() } }), space = [{ id: "s1", name: "api", active: true, folder: "C:/repos/api", tabs: [{ id: "tb1" }] }];
-  const on = { spaces: space, panes: [{ pane: "p1", tab: "tb1", mod: "tc-files" }], focused: { tab: "tb1", pane: "p1" } };
-  const start = async (props, shared) => { host.reset({ props, ...on, shared }); const { default: Panel } = await loadMod("tc-files/main.js"), panel = new Panel(); panel.init(props, cx); return panel.location().cwd; };
+  const given = () => ({ "tc-files.tabFrom": { cwd: "C:/repos/web", on: null, target: "k1", at: Date.now() } }),
+    space = [{ id: "s1", name: "api", active: true, folder: "C:/repos/api", tabs: [{ id: "tb1" }] }];
+  const on = {
+    spaces: space,
+    panes: [{ pane: "p1", tab: "tb1", mod: "tc-files" }],
+    focused: { tab: "tb1", pane: "p1" },
+  };
+  const start = async (props, shared) => {
+    host.reset({ props, ...on, shared });
+    const { default: Panel } = await loadMod("tc-files/main.js"),
+      panel = new Panel();
+    panel.init(props, cx);
+    return panel.location().cwd;
+  };
   assert.equal(await start({}, given()), "C:/repos/web");
   assert.equal(host.state.shared["tc-files.tabFrom"], null);
   assert.equal(await start({ bare: true }, given()), "C:/repos/api");
-  assert.equal(await start({}, { "tc-files.tabFrom": { cwd: "C:/repos/web", at: Date.now() - 60_000 } }), "C:/repos/api", "one left over from a tab that never opened");
+  assert.equal(
+    await start({}, { "tc-files.tabFrom": { cwd: "C:/repos/web", at: Date.now() - 60_000 } }),
+    "C:/repos/api",
+    "one left over from a tab that never opened",
+  );
 });
 
 // Live agents, one per checkout under C:/repos, with each checkout already found.
 function agentsIn(...sessions) {
   return {
-    terminals: sessions.map(({ address, title, started, status = "idle" }) => ({ address, state: "live", report: {}, program: { key: "claude", name: "Claude Code" }, cwd: `C:/repos/${address}`, title, created_ms: started, status })),
-    localStorage: { roots: JSON.stringify(sessions.map(({ address }) => [JSON.stringify([null, `C:/repos/${address}`]), `C:/repos/${address}`])) },
+    terminals: sessions.map(({ address, title, started, status = "idle" }) => ({
+      address,
+      state: "live",
+      report: {},
+      program: { key: "claude", name: "Claude Code" },
+      cwd: `C:/repos/${address}`,
+      title,
+      created_ms: started,
+      status,
+    })),
+    localStorage: {
+      roots: JSON.stringify(
+        sessions.map(({ address }) => [JSON.stringify([null, `C:/repos/${address}`]), `C:/repos/${address}`]),
+      ),
+    },
   };
 }
 async function panelWith(state) {
@@ -43,14 +78,32 @@ async function panelWith(state) {
   return panel;
 }
 // Opened the way a press opens it, through the popover, then shut again.
-const openMenu = (panel, menu) => { find(panel.render(cx), menu.id).handlers.on_open_change(true, cx); const root = panel.render(cx); menu.open = false; return root; };
-const rowIds = (root, menu) => kids(find(root, `${menu}-rows`)).map((row) => kids(row).find((n) => n.elementId).elementId);
+const openMenu = (panel, menu) => {
+  find(panel.render(cx), menu.id).handlers.on_open_change(true, cx);
+  const root = panel.render(cx);
+  menu.open = false;
+  return root;
+};
+const rowIds = (root, menu) =>
+  kids(find(root, `${menu}-rows`)).map((row) => kids(row).find((n) => n.elementId).elementId);
 
 test("picking a session shows it with a pin and closes the menu, and Follow the active pane lets go", async () => {
-  const panel = await panelWith({ ...agentsIn({ address: "t1", title: "✳ First", started: 1 }, { address: "t2", title: "✳ Second", started: 2 }), focused: { terminal: "t1", cwd: "C:/repos/t1" } });
-  const checked = () => { const root = openMenu(panel, panel.picker.menu); return rowIds(root, "session-menu").filter((id) => findAll(find(root, id), (n) => n.kind === "svg" && n.arg.endsWith("/check.svg")).length); };
-  const button = () => find(panel.render(cx), "session-menu-button"), pinned = () => findAll(button(), (n) => n.kind === "svg" && n.arg.endsWith("/pin.svg")).length === 1;
-  const pick = (id) => { panel.picker.menu.open = true; find(panel.render(cx), id).handlers.on_click({}, cx); };
+  const panel = await panelWith({
+    ...agentsIn({ address: "t1", title: "✳ First", started: 1 }, { address: "t2", title: "✳ Second", started: 2 }),
+    focused: { terminal: "t1", cwd: "C:/repos/t1" },
+  });
+  const checked = () => {
+    const root = openMenu(panel, panel.picker.menu);
+    return rowIds(root, "session-menu").filter(
+      (id) => findAll(find(root, id), (n) => n.kind === "svg" && n.arg.endsWith("/check.svg")).length,
+    );
+  };
+  const button = () => find(panel.render(cx), "session-menu-button"),
+    pinned = () => findAll(button(), (n) => n.kind === "svg" && n.arg.endsWith("/pin.svg")).length === 1;
+  const pick = (id) => {
+    panel.picker.menu.open = true;
+    find(panel.render(cx), id).handlers.on_click({}, cx);
+  };
   assert.equal(text(button()), "First", "following the focused pane");
   assert.equal(pinned(), false);
   assert.deepEqual(checked(), ["session-follow"]);
@@ -70,7 +123,9 @@ test("picking a session shows it with a pin and closes the menu, and Follow the 
 });
 
 test("the arrow keys walk a menu's rows, wrapping at both ends, and Enter picks one", async () => {
-  const panel = await panelWith(agentsIn({ address: "t1", title: "✳ First", started: 1 }, { address: "t2", title: "✳ Second", started: 2 }));
+  const panel = await panelWith(
+    agentsIn({ address: "t1", title: "✳ First", started: 1 }, { address: "t2", title: "✳ Second", started: 2 }),
+  );
   const menu = panel.picker.menu;
   menu.setOpen(true, cx);
   const list = () => find(panel.render(cx), "session-menu-list");
@@ -80,8 +135,13 @@ test("the arrow keys walk a menu's rows, wrapping at both ends, and Enter picks 
   press("enter");
   assert.equal(menu.open, true, "with no row chosen, Enter does nothing");
   press("up");
-  assert.equal(style(find(panel.render(cx), "session-t2"), "bg"), dress(theme()).selected, "up starts from the last row");
-  press("down"); press("down");
+  assert.equal(
+    style(find(panel.render(cx), "session-t2"), "bg"),
+    dress(theme()).selected,
+    "up starts from the last row",
+  );
+  press("down");
+  press("down");
   press("enter");
 
   assert.equal(panel.pinned, "t1");
@@ -99,7 +159,8 @@ test("Ignored files is on while they show, and turning it off hides them", async
   assert.deepEqual([isOn(row()), panel.hideIgnored, localStorage.getItem("hideIgnored")], [false, true, "true"]);
 });
 // Whether a menu row's switch draws on: the knob at the right, on the accent color.
-const isOn = (row) => findAll(row, (n) => style(n, "bg") === theme().picked && style(n, "justify_end") === true).length === 1;
+const isOn = (row) =>
+  findAll(row, (n) => style(n, "bg") === theme().picked && style(n, "justify_end") === true).length === 1;
 
 // A panel showing C:/repos/api's tree, as a finished refresh leaves it.
 async function panelOnRepo(state = {}) {
@@ -112,21 +173,40 @@ async function panelOnRepo(state = {}) {
 }
 
 test("a list or a folder that couldn't be read can be tried again", async () => {
-  const panel = await panelOnRepo(), asked = [];
-  panel.quick = "mod"; panel.list = { context: panel.context, at: Date.now(), paths: [], failed: true }; panel.loadList = () => {};
+  const panel = await panelOnRepo(),
+    asked = [];
+  panel.quick = "mod";
+  panel.list = { context: panel.context, at: Date.now(), paths: [], failed: true };
+  panel.loadList = () => {};
   find(panel.render(cx), "quick-again").handlers.on_click({}, cx);
   assert.equal(panel.list, null, "or the wait between two tries would hold it");
-  panel.quick = ""; panel.entries = new Map(); panel.error = "Error: access is denied"; panel.refresh = () => asked.push("folder");
+  panel.quick = "";
+  panel.entries = new Map();
+  panel.error = "Error: access is denied";
+  panel.refresh = () => asked.push("folder");
   assert.ok(text(panel.render(cx)).includes("Couldn't read this folder. access is denied"));
   find(panel.render(cx), "files-again").handlers.on_click({}, cx);
   assert.deepEqual(asked, ["folder"]);
 });
 
 test("a file opened from Changes' file header goes back to Changes, on the same session and file", async () => {
-  const panel = await panelOnRepo({ terminals: [{ address: "t1", state: "live", agent: "claude", cwd: "C:/repos/api", name: "fix-nav", status: "idle" }] });
+  const panel = await panelOnRepo({
+    terminals: [
+      { address: "t1", state: "live", agent: "claude", cwd: "C:/repos/api", name: "fix-nav", status: "idle" },
+    ],
+  });
   panel.pinned = "t1";
   panel.context = { key: panel.key() };
-  host.state.shared["tc-files.open"] = { pinned: "t1", location: { cwd: "C:/repos/api", on: null }, root: "C:/repos/api", path: "src/a.js", line: 4, from: "changes", revealed: false, at: Date.now() };
+  host.state.shared["tc-files.open"] = {
+    pinned: "t1",
+    location: { cwd: "C:/repos/api", on: null },
+    root: "C:/repos/api",
+    path: "src/a.js",
+    line: 4,
+    from: "changes",
+    revealed: false,
+    at: Date.now(),
+  };
   const back = find(panel.render(cx), "file-back");
 
   assert.equal(back.tip, "Back to changes");
@@ -146,8 +226,11 @@ test("a file with more matches than the 20 a search lists reads 20+, and so does
   const lines = (path, n) => Array.from({ length: n }, (_, i) => `${path}\u0000${i + 1}\u0000an e here\n`).join("");
   const panel = await panelOnRepo({
     exec: async (_cmd, args) => ({
-      code: 0, stderr: "",
-      stdout: args.includes("--count") ? "big.txt\u00004200\nsmall.txt\u00003\n" : lines("big.txt", 20) + lines("small.txt", 3),
+      code: 0,
+      stderr: "",
+      stdout: args.includes("--count")
+        ? "big.txt\u00004200\nsmall.txt\u00003\n"
+        : lines("big.txt", 20) + lines("small.txt", 3),
     }),
   });
   const tasks = [];
@@ -167,10 +250,21 @@ test("a file with more matches than the 20 a search lists reads 20+, and so does
 
 // Opens src/app.min.js in the preview, running the read that show() starts.
 async function previewPanel(state = {}) {
-  const panel = await panelOnRepo({ readTextFile: async () => `export const a=1;${"function f(n){return n*2}".repeat(40)}\n`, ...state });
+  const panel = await panelOnRepo({
+    readTextFile: async () => `export const a=1;${"function f(n){return n*2}".repeat(40)}\n`,
+    ...state,
+  });
   panel.width = 440;
   let read;
-  panel.show({ path: "src/app.min.js" }, { ...cx, spawn: (task) => { read = task({ ...cx, sleep: async () => {} }); } });
+  panel.show(
+    { path: "src/app.min.js" },
+    {
+      ...cx,
+      spawn: (task) => {
+        read = task({ ...cx, sleep: async () => {} });
+      },
+    },
+  );
   await read;
   return panel;
 }
@@ -187,7 +281,11 @@ test("the preview wraps long lines by default, and the View menu turns it off fo
 
   assert.equal(host.state.shared["tc.wrapLines"], false, "the setting Changes reads too");
   assert.equal(isOn(row()), false);
-  assert.equal(panel.code.options.soft_wrap, false, "the open preview stops wrapping on the draw a shared change brings");
+  assert.equal(
+    panel.code.options.soft_wrap,
+    false,
+    "the open preview stops wrapping on the draw a shared change brings",
+  );
 });
 
 test("the path over a file has a tooltip only where it's cut", async () => {
@@ -201,16 +299,42 @@ test("the path over a file has a tooltip only where it's cut", async () => {
 
 // ---- a Markdown file as a page
 
-const README = ["# Api", "", "Start here, or see [the guide](docs/guide.md).", "", "## Install", "", "Run `pnpm i`.", "", "## Deploy", "", "Push to main."].join("\n");
+const README = [
+  "# Api",
+  "",
+  "Start here, or see [the guide](docs/guide.md).",
+  "",
+  "## Install",
+  "",
+  "Run `pnpm i`.",
+  "",
+  "## Deploy",
+  "",
+  "Push to main.",
+].join("\n");
 
 // A panel over C:/repos/api whose files are `files`, and `run` to wait for what a call started.
 async function docPanel(files) {
   const panel = await panelOnRepo({ readTextFile: async (path) => files[path.replaceAll("\\", "/")] ?? null });
-  panel.width = 440; sizes = new Map();
+  panel.width = 440;
+  sizes = new Map();
   const opened = [];
   const run = async (call) => {
-    const tasks = [], started = (task) => { const done = task(page); tasks.push(done); return done; };
-    const page = { ...cx, open_url: (url) => { if (!/^https?:\/\//.test(url)) throw new Error("expects an absolute HTTP(S) URL"); opened.push(url); }, sleep: async () => {}, spawn: started };
+    const tasks = [],
+      started = (task) => {
+        const done = task(page);
+        tasks.push(done);
+        return done;
+      };
+    const page = {
+      ...cx,
+      open_url: (url) => {
+        if (!/^https?:\/\//.test(url)) throw new Error("expects an absolute HTTP(S) URL");
+        opened.push(url);
+      },
+      sleep: async () => {},
+      spawn: started,
+    };
     call(page);
     for (let i = 0; i < tasks.length; i++) await tasks[i];
   };
@@ -218,71 +342,126 @@ async function docPanel(files) {
 }
 // The Markdown a page draws, piece by piece, after its title.
 // A page's text, without its headings.
-const pieces = (root) => findAll(root, (n) => n.kind === "text_view" && !n.arg.id.endsWith("-words")).map((n) => n.arg.text);
+const pieces = (root) =>
+  findAll(root, (n) => n.kind === "text_view" && !n.arg.id.endsWith("-words")).map((n) => n.arg.text);
 const pieceAt = (root, i) => find(root, findAll(root, (n) => String(n.elementId).startsWith("piece-"))[i].elementId);
 test("a real folder is listed by the program it's listed with here, on Windows with what's in its folders too", async () => {
-  const windows = process.platform === "win32", dir = tempFolder("tc-files-it's-"), names = (entries) => entries.map((entry) => entry.name);
+  const windows = process.platform === "win32",
+    dir = tempFolder("tc-files-it's-"),
+    names = (entries) => entries.map((entry) => entry.name);
   for (const folder of ["empty", "one", "it's [x]", ".git"]) mkdirSync(join(dir, folder));
   for (const file of ["a.js", "one/only.js", "it's [x]/b.js", "it's [x]/c.js"]) writeFileSync(join(dir, file), "");
-  const exec = (cmd, args) => new Promise((resolve) => execFile(cmd, args, (error, stdout, stderr) => resolve({ code: error ? 1 : 0, stdout, stderr })));
-  const panel = await panelOnRepo({ exec, window: { platform: windows ? "windows" : "macos", visible: true, active: true } }), context = { ...panel.context, cwd: dir.replaceAll("\\", "/"), on: null };
+  const exec = (cmd, args) =>
+    new Promise((resolve) =>
+      execFile(cmd, args, (error, stdout, stderr) => resolve({ code: error ? 1 : 0, stdout, stderr })),
+    );
+  const panel = await panelOnRepo({
+      exec,
+      window: { platform: windows ? "windows" : "macos", visible: true, active: true },
+    }),
+    context = { ...panel.context, cwd: dir.replaceAll("\\", "/"), on: null };
   panel.context = context;
   await panel.loadFolder("", context);
   const [first, ...rest] = panel.entries.get("");
   assert.deepEqual(names([first, ...rest]), ["empty", "it's [x]", "one", "a.js"]);
-  assert.deepEqual([first, ...rest].map((entry) => entry.dir), [true, true, true, false]);
-  assert.deepEqual([first, ...rest].map((entry) => entry.inside && names(entry.inside)), windows ? [[], ["b.js", "c.js"], ["only.js"], undefined] : [undefined, undefined, undefined, undefined]);
+  assert.deepEqual(
+    [first, ...rest].map((entry) => entry.dir),
+    [true, true, true, false],
+  );
+  assert.deepEqual(
+    [first, ...rest].map((entry) => entry.inside && names(entry.inside)),
+    windows ? [[], ["b.js", "c.js"], ["only.js"], undefined] : [undefined, undefined, undefined, undefined],
+  );
 });
 
 test("a folder whose files came with the listing it's in opens at the press, once, and then has its own", async () => {
-  const { panel } = await docPanel({}), after = [], own = { ...cx, timer: { every() {}, after: (_ms, fn) => after.push(fn) }, spawn: (fn) => fn(own) }, late = Promise.withResolvers();
-  const file = (name) => ({ name, dir: false }), under = () => panel.treeRows().map((row) => row.path);
+  const { panel } = await docPanel({}),
+    after = [],
+    own = { ...cx, timer: { every() {}, after: (_ms, fn) => after.push(fn) }, spawn: (fn) => fn(own) },
+    late = Promise.withResolvers();
+  const file = (name) => ({ name, dir: false }),
+    under = () => panel.treeRows().map((row) => row.path);
   panel.entries.set("", [{ name: "src", dir: true, inside: [file("b.js"), file("a.js")] }, file("z.js")]);
-  panel.loadFolder = async (path) => { await late.promise; panel.entries.set(path, [file("a.js"), file("b.js"), file("c.js")]); };
+  panel.loadFolder = async (path) => {
+    await late.promise;
+    panel.entries.set(path, [file("a.js"), file("b.js"), file("c.js")]);
+  };
   Object.assign(panel.treeScroll, { y: 0, viewport: 280 });
-  const t = panel.motion.on(theme(), null), opening = () => find(panel.filesView(t), "folder-src-fold");
+  const t = panel.motion.on(theme(), null),
+    opening = () => find(panel.filesView(t), "folder-src-fold");
 
   panel.toggle("src", own);
   assert.ok(opening(), "along with its arrow");
   assert.deepEqual(under(), ["src", "src/a.js", "src/b.js", "z.js"]);
   after.splice(0).forEach((fn) => fn(own));
-  late.resolve(); await new Promise((resolve) => setImmediate(resolve));
+  late.resolve();
+  await new Promise((resolve) => setImmediate(resolve));
   assert.equal(opening(), null, "it's open, so it doesn't open again");
   assert.deepEqual(under(), ["src", "src/a.js", "src/b.js", "src/c.js", "z.js"]);
 });
 
 // Tells the page how tall each of its pieces drew, as Herdr does: only when an id's size isn't what it last was.
 let sizes = new Map();
-const measure = (root, height) => findAll(root, (n) => String(n.elementId).startsWith("piece-")).forEach((n) => {
-  if (sizes.get(n.elementId) !== height) n.handlers.on_size_change({ width: 400, height }, cx);
-  sizes.set(n.elementId, height);
-});
+const measure = (root, height) =>
+  findAll(root, (n) => String(n.elementId).startsWith("piece-")).forEach((n) => {
+    if (sizes.get(n.elementId) !== height) n.handlers.on_size_change({ width: 400, height }, cx);
+    sizes.set(n.elementId, height);
+  });
 
 // The same folders as above, for a panel `width` wide, and the paths it read on the way to a file.
 async function treePanel(width) {
-  const made = await docPanel({ "C:/repos/api/src/deep/a.js": "a();", "C:/repos/api/src/z.js": "z();" }), { panel } = made, read = [];
-  const listing = { "": [{ name: "src", dir: true }], src: [{ name: "deep", dir: true }, { name: "z.js", dir: false }], "src/deep": [{ name: "a.js", dir: false }] };
-  panel.loadFolder = async (path) => { read.push(path); panel.entries.set(path, listing[path] ?? []); };
+  const made = await docPanel({ "C:/repos/api/src/deep/a.js": "a();", "C:/repos/api/src/z.js": "z();" }),
+    { panel } = made,
+    read = [];
+  const listing = {
+    "": [{ name: "src", dir: true }],
+    src: [
+      { name: "deep", dir: true },
+      { name: "z.js", dir: false },
+    ],
+    "src/deep": [{ name: "a.js", dir: false }],
+  };
+  panel.loadFolder = async (path) => {
+    read.push(path);
+    panel.entries.set(path, listing[path] ?? []);
+  };
   panel.width = width;
   return { ...made, read };
 }
 
 test("a folder that's gone closes with those in it, and git's letters still update", async () => {
-  const { panel, run, read } = await treePanel(830), load = panel.loadFolder, gone = new Set();
+  const { panel, run, read } = await treePanel(830),
+    load = panel.loadFolder,
+    gone = new Set();
   panel.loadFolder = async (path) => {
     if (gone.has(path)) throw new Error("Listing it ended with code 1.");
     await load(path);
     if (gone.has("src/deep") && path === "src") panel.entries.set("src", [{ name: "z.js", dir: false }]);
   };
-  host.state.exec = async (_cmd, args) => ({ code: 0, stdout: args.includes("rev-parse") ? "C:/repos/api\n\n" : "", stderr: "" });
+  host.state.exec = async (_cmd, args) => ({
+    code: 0,
+    stdout: args.includes("rev-parse") ? "C:/repos/api\n\n" : "",
+    stderr: "",
+  });
   host.state.spaces = [{ id: "s1", folder: "C:/repos/api", active: true, tabs: [] }];
   panel.context.key = panel.key();
   await run((cx) => panel.show({ path: "src/deep/a.js" }, cx));
   panel.folders.add("src/deep/er");
   // Git's answer, already in from another panel.
-  const scans = globalThis[Symbol.for("herdr.repoStatus.v2")], later = Date.now() + 60000;
-  scans.set(JSON.stringify([null, "C:/repos/api"]), { status: { code: 0, stdout: " M src/z.js\0" }, started: later, pollAt: later, watchAt: later });
-  const refresh = () => run((cx) => { panel.loading = false; Object.assign(panel.context, { dirtyAt: Date.now(), touched: undefined, watch: { root: panel.root } }); panel.refresh(cx); });
+  const scans = globalThis[Symbol.for("herdr.repoStatus.v2")],
+    later = Date.now() + 60000;
+  scans.set(JSON.stringify([null, "C:/repos/api"]), {
+    status: { code: 0, stdout: " M src/z.js\0" },
+    started: later,
+    pollAt: later,
+    watchAt: later,
+  });
+  const refresh = () =>
+    run((cx) => {
+      panel.loading = false;
+      Object.assign(panel.context, { dirtyAt: Date.now(), touched: undefined, watch: { root: panel.root } });
+      panel.refresh(cx);
+    });
   ["src/deep", "src/deep/er"].forEach((path) => gone.add(path));
 
   await refresh();
@@ -290,12 +469,19 @@ test("a folder that's gone closes with those in it, and git's letters still upda
   assert.deepEqual([...panel.folders], ["src"]);
   assert.deepEqual(panel.marks, { "src/z.js": "M" });
 
-  gone.clear(); gone.add("src"); read.length = 0;
+  gone.clear();
+  gone.add("src");
+  read.length = 0;
   await refresh();
   assert.deepEqual([...panel.folders], ["src"], "one still listed stays open, since it may only have failed this once");
 
-  gone.clear(); read.length = 0;
-  await run((cx) => { panel.loading = false; Object.assign(panel.context, { dirtyAt: 0, watch: { root: panel.root } }); panel.refresh(cx); });
+  gone.clear();
+  read.length = 0;
+  await run((cx) => {
+    panel.loading = false;
+    Object.assign(panel.context, { dirtyAt: 0, watch: { root: panel.root } });
+    panel.refresh(cx);
+  });
   assert.deepEqual(read, ["", "src"], "and the next poll lists it again, with nothing else changed");
   scans.clear();
 });
@@ -306,7 +492,11 @@ test("a Markdown file opens as a page, and Code shows its source until you pick 
 
   assert.equal(text(pieceAt(draw(), 0)), "Api");
   assert.equal(text(pieceAt(draw(), 2)), "Install");
-  assert.deepEqual(pieces(draw()), ["Start here, or see [the guide](docs/guide.md).", "Run `pnpm i`.", "Push to main."]);
+  assert.deepEqual(pieces(draw()), [
+    "Start here, or see [the guide](docs/guide.md).",
+    "Run `pnpm i`.",
+    "Push to main.",
+  ]);
 
   await run((cx) => find(draw(), "as-code").handlers.on_click({}, cx));
   assert.equal(panel.codeText, README);
@@ -321,16 +511,33 @@ test("a Markdown file opens as a page, and Code shows its source until you pick 
 });
 
 test("a page's block of code copies without its fences", async () => {
-  const { panel, run, draw } = await docPanel({ "C:/repos/api/README.md": "# Api\n\nRun:\n\n```bash\npnpm dev\n```\n" }); let copied = null;
+  const { panel, run, draw } = await docPanel({
+    "C:/repos/api/README.md": "# Api\n\nRun:\n\n```bash\npnpm dev\n```\n",
+  });
+  let copied = null;
   await run((cx) => panel.show({ path: "README.md" }, cx));
   const button = () => findAll(draw(), (n) => /^copy-.*\|\d+$/.test(String(n.elementId)))[0];
-  await run((cx) => button().handlers.on_click({}, { ...cx, write_to_clipboard: (words) => { copied = words; }, spawn() {} }));
+  await run((cx) =>
+    button().handlers.on_click(
+      {},
+      {
+        ...cx,
+        write_to_clipboard: (words) => {
+          copied = words;
+        },
+        spawn() {},
+      },
+    ),
+  );
   assert.equal(copied, "pnpm dev");
   assert.equal(button().tip, "Copied");
 });
 
 test("a file that isn't Markdown has no Page or Code switch, and one too long for a page opens as code", async () => {
-  const { panel, run, draw } = await docPanel({ "C:/repos/api/a.js": "let a;", "C:/repos/api/LOG.md": `# Log\n\n${"word ".repeat(40001)}` });
+  const { panel, run, draw } = await docPanel({
+    "C:/repos/api/a.js": "let a;",
+    "C:/repos/api/LOG.md": `# Log\n\n${"word ".repeat(40001)}`,
+  });
   await run((cx) => panel.show({ path: "a.js" }, cx));
   assert.equal(find(draw(), "as-page"), null);
 
@@ -345,13 +552,24 @@ test("a file that isn't Markdown has no Page or Code switch, and one too long fo
 });
 
 test("a page's link to a file opens it here with a way back to the same place, and only web and mail links leave", async () => {
-  const { panel, run, opened, draw } = await docPanel({ "C:/repos/api/README.md": README, "C:/repos/api/docs/guide.md": "# Guide\n\nHello.\n\n## Steps\n\nOne.", "C:/repos/api/setup.bat": "echo hi" });
+  const { panel, run, opened, draw } = await docPanel({
+    "C:/repos/api/README.md": README,
+    "C:/repos/api/docs/guide.md": "# Guide\n\nHello.\n\n## Steps\n\nOne.",
+    "C:/repos/api/setup.bat": "echo hi",
+  });
   await run((cx) => panel.show({ path: "README.md" }, cx));
   const scroll = panel.file.scroll;
-  scroll.y = 120; measure(draw(), 100);
+  scroll.y = 120;
+  measure(draw(), 100);
 
   let waits = 0;
-  await run((cx) => { cx.sleep = async () => { waits++; measure(draw(), 100); }; panel.followLink("docs/guide.md#steps", cx); });
+  await run((cx) => {
+    cx.sleep = async () => {
+      waits++;
+      measure(draw(), 100);
+    };
+    panel.followLink("docs/guide.md#steps", cx);
+  });
   assert.ok(waits < 100, "it heard every piece's height rather than giving up on one as tall as the last page's");
   assert.equal(panel.file.scroll.scrolledTo.at(-1), 2, "at the section it names, after the title and a paragraph");
   assert.equal(panel.page.title, "Guide");
@@ -365,7 +583,11 @@ test("a page's link to a file opens it here with a way back to the same place, a
 
   await run((cx) => panel.followLink("https://example.com", cx));
   await run((cx) => panel.followLink("//evil/share/a.md", cx));
-  assert.equal(panel.page.title, "Api", "a path on another computer's share isn't read, since reading it signs in there");
+  assert.equal(
+    panel.page.title,
+    "Api",
+    "a path on another computer's share isn't read, since reading it signs in there",
+  );
   await run((cx) => panel.followLink("setup.bat", cx));
   assert.deepEqual(opened, ["https://example.com"]);
   await run((cx) => panel.followLink("mailto:me@example.com", cx));
@@ -377,7 +599,8 @@ test("a page follows its file as it changes, and keeps its place", async () => {
   const files = { "C:/repos/api/README.md": README };
   const { panel, run, draw } = await docPanel(files);
   await run((cx) => panel.show({ path: "README.md" }, cx));
-  const scroll = panel.file.scroll, page = panel.page;
+  const scroll = panel.file.scroll,
+    page = panel.page;
   await panel.followPage(cx);
   assert.equal(panel.page, page, "an unchanged file isn't laid out again");
 
@@ -389,71 +612,153 @@ test("a page follows its file as it changes, and keeps its place", async () => {
 });
 
 test("a page whose file goes away, or turns into something else, says so, and is back once the file is", async () => {
-  const path = "C:/repos/api/README.md", files = { [path]: README }, { panel, run, draw } = await docPanel(files);
+  const path = "C:/repos/api/README.md",
+    files = { [path]: README },
+    { panel, run, draw } = await docPanel(files);
   await run((cx) => panel.show({ path: "README.md" }, cx));
-  const { scroll } = panel.file, follow = () => run((cx) => cx.spawn((cx) => panel.followPage(cx)));
-  for (const [body, says] of [[undefined, "This file is no longer available"], ["a\0b", "Binary file, no text to show"]]) {
-    files[path] = body; await follow();
+  const { scroll } = panel.file,
+    follow = () => run((cx) => cx.spawn((cx) => panel.followPage(cx)));
+  for (const [body, says] of [
+    [undefined, "This file is no longer available"],
+    ["a\0b", "Binary file, no text to show"],
+  ]) {
+    files[path] = body;
+    await follow();
     assert.ok(text(draw()).includes(says), says);
     assert.deepEqual(pieces(draw()), [], "without the old words");
-    files[path] = README; await follow();
+    files[path] = README;
+    await follow();
     assert.equal(pieces(draw()).at(-1), "Push to main.");
     assert.equal(panel.file.scroll, scroll, "where it was scrolled to");
   }
 
-  files[path] = `# Log\n\n${"word ".repeat(40001)}`; await follow();
+  files[path] = `# Log\n\n${"word ".repeat(40001)}`;
+  await follow();
   assert.equal(panel.page, null);
   assert.equal(panel.codeText, files[path], "too long for a page now, so it's code");
 });
 
 test("code whose file changed keeps its words until the button brings the new ones in, at the same line", async () => {
-  const path = "C:/repos/api/a.js", lines = Array.from({ length: 200 }, (_, i) => `let a${i + 1};`), old = lines.join("\n"), files = { [path]: old };
-  const { panel, run, draw } = await docPanel(files), follow = () => run((cx) => cx.spawn((cx) => panel.followPage(cx)));
+  const path = "C:/repos/api/a.js",
+    lines = Array.from({ length: 200 }, (_, i) => `let a${i + 1};`),
+    old = lines.join("\n"),
+    files = { [path]: old };
+  const { panel, run, draw } = await docPanel(files),
+    follow = () => run((cx) => cx.spawn((cx) => panel.followPage(cx)));
   await run((cx) => panel.show({ path: "a.js" }, cx));
   await follow();
   assert.ok(!find(draw(), "reload-file"));
 
-  files[path] = ["// new", ...lines, "// end"].join("\n"); await follow();
+  files[path] = ["// new", ...lines, "// end"].join("\n");
+  await follow();
   assert.equal(panel.codeText, old);
   assert.ok(text(find(draw(), "reload-file")).includes("Reload changed file"));
-  files[path] = old; await follow();
+  files[path] = old;
+  await follow();
   assert.ok(!find(draw(), "reload-file"), "put back as it was");
 
-  files[path] = ["// new", ...lines, "// end"].join("\n"); await follow();
+  files[path] = ["// new", ...lines, "// end"].join("\n");
+  await follow();
   const { code } = panel;
   code.set_selected_range({ start: old.indexOf("let a150;"), end: old.indexOf("let a150;") });
   const { readTextFile } = host.state;
-  host.state.readTextFile = async () => { throw new Error("timed out"); };
+  host.state.readTextFile = async () => {
+    throw new Error("timed out");
+  };
   await run((cx) => find(draw(), "reload-file").handlers.on_click({}, cx));
-  assert.deepEqual([panel.code, panel.codeText, Boolean(find(draw(), "reload-file"))], [code, old, true], "a press whose read failed keeps the words and the button");
+  assert.deepEqual(
+    [panel.code, panel.codeText, Boolean(find(draw(), "reload-file"))],
+    [code, old, true],
+    "a press whose read failed keeps the words and the button",
+  );
   host.state.readTextFile = readTextFile;
-  await run((cx) => { const { on_click } = find(draw(), "reload-file").handlers; on_click({}, cx); on_click({}, cx); });
-  assert.deepEqual([panel.code, code.options.value, panel.selectedLine()], [code, files[path], 151], "pressed twice, it still moves the place once");
+  await run((cx) => {
+    const { on_click } = find(draw(), "reload-file").handlers;
+    on_click({}, cx);
+    on_click({}, cx);
+  });
+  assert.deepEqual(
+    [panel.code, code.options.value, panel.selectedLine()],
+    [code, files[path], 151],
+    "pressed twice, it still moves the place once",
+  );
   assert.ok(!find(draw(), "reload-file"));
 
-  host.state.readTextFile = async () => { throw new Error("timed out"); }; await follow();
+  host.state.readTextFile = async () => {
+    throw new Error("timed out");
+  };
+  await follow();
   assert.ok(!find(draw(), "reload-file"), "a read that failed says nothing about the file");
   host.state.readTextFile = readTextFile;
 
-  files[path] = null; await follow();
+  files[path] = null;
+  await follow();
   await run((cx) => find(draw(), "reload-file").handlers.on_click({}, cx));
   assert.equal(panel.fileError, "This file is no longer available");
 });
 
 test("a search hit a page leaves out opens as code at its line, and one it shows opens the page", async () => {
-  const text = ["---", "owner: ana", "# hidden: needle", "---", "# The Title", "", "Shown words.", "", "<!-- needle -->", "", "More words <!-- needle -->", "", "See [it][ref].", "", "[ref]: needle.md"].join("\n");
+  const text = [
+    "---",
+    "owner: ana",
+    "# hidden: needle",
+    "---",
+    "# The Title",
+    "",
+    "Shown words.",
+    "",
+    "<!-- needle -->",
+    "",
+    "More words <!-- needle -->",
+    "",
+    "See [it][ref].",
+    "",
+    "[ref]: needle.md",
+  ].join("\n");
   const { panel, run, draw } = await docPanel({ "C:/repos/api/a.md": text });
   panel.view = "search";
   const open = async (line, query) => {
-    panel.results = { context: panel.context, query, groups: [], count: 1, numberChars: 1, rows: [{ path: "a.md", hit: { line, text: text.split("\n")[line - 1] } }] };
-    panel.file = null; panel.page = null;
+    panel.results = {
+      context: panel.context,
+      query,
+      groups: [],
+      count: 1,
+      numberChars: 1,
+      rows: [{ path: "a.md", hit: { line, text: text.split("\n")[line - 1] } }],
+    };
+    panel.file = null;
+    panel.page = null;
     const list = findAll(draw(), (n) => n.kind === "v_virtual_list")[0];
-    await run((cx) => { cx.sleep = async () => { if (panel.page) measure(draw(), 100); }; list.handlers.on_item_click(`h:a.md:${line}`, cx); });
+    await run((cx) => {
+      cx.sleep = async () => {
+        if (panel.page) measure(draw(), 100);
+      };
+      list.handlers.on_item_click(`h:a.md:${line}`, cx);
+    });
     return panel.page ? "page" : "code";
   };
   const shown = [];
-  for (const [line, query] of [[2, "Ana"], [3, "needle"], [5, "title"], [7, "shown"], [9, "needle"], [11, "needle"], [11, "more"], [15, "needle"]]) shown.push([line, await open(line, query)]);
-  assert.deepEqual(shown, [[2, "page"], [3, "code"], [5, "page"], [7, "page"], [9, "code"], [11, "code"], [11, "page"], [15, "code"]]);
+  for (const [line, query] of [
+    [2, "Ana"],
+    [3, "needle"],
+    [5, "title"],
+    [7, "shown"],
+    [9, "needle"],
+    [11, "needle"],
+    [11, "more"],
+    [15, "needle"],
+  ])
+    shown.push([line, await open(line, query)]);
+  assert.deepEqual(shown, [
+    [2, "page"],
+    [3, "code"],
+    [5, "page"],
+    [7, "page"],
+    [9, "code"],
+    [11, "code"],
+    [11, "page"],
+    [15, "code"],
+  ]);
   assert.equal(panel.file.line, 15);
 });
 
@@ -463,7 +768,12 @@ test("a page is read again on each refresh, though its folder's watch saw nothin
   host.state.spaces = [{ id: "s1", folder: "C:/repos/api", active: true, tabs: [] }];
   panel.context.key = panel.key();
   await run((cx) => panel.show({ abs: "C:/plans/p.md", path: "p.md" }, cx));
-  Object.assign(panel.context, { dirtyAt: 0, watch: { root: panel.root }, top: { code: 1, stdout: "" }, listedAt: Date.now() });
+  Object.assign(panel.context, {
+    dirtyAt: 0,
+    watch: { root: panel.root },
+    top: { code: 1, stdout: "" },
+    listedAt: Date.now(),
+  });
   files["C:/plans/p.md"] = "# Plan\n\nTwo.";
 
   await run((cx) => panel.refresh(cx));
@@ -472,14 +782,30 @@ test("a page is read again on each refresh, though its folder's watch saw nothin
 });
 
 test("what's typed in Go to file or Search goes on after a reload, in the same view and session", async () => {
-  const api = agentsIn({ address: "t2", title: "Api", started: 1 }), live = (waits) => ({ ...cx, timer: { every() {}, after: (_ms, fn) => waits.push(fn) } });
-  for (const [view, box] of [["files", "quickInput"], ["search", "searchInput"]]) {
+  const api = agentsIn({ address: "t2", title: "Api", started: 1 }),
+    live = (waits) => ({ ...cx, timer: { every() {}, after: (_ms, fn) => waits.push(fn) } });
+  for (const [view, box] of [
+    ["files", "quickInput"],
+    ["search", "searchInput"],
+  ]) {
     const was = await panelWith(api);
-    was.pinned = "t2"; was.setView(view); was[box].listeners.focus({}, cx); was[box].set_value("nav"); was[box].set_selected_range({ start: 1, end: 1 }); was[box].listeners.change({}, cx);
+    was.pinned = "t2";
+    was.setView(view);
+    was[box].listeners.focus({}, cx);
+    was[box].set_value("nav");
+    was[box].set_selected_range({ start: 1, end: 1 });
+    was[box].listeners.change({}, cx);
 
-    const now = await panelWith(api), waits = [];
-    for (let i = 0; i < 3; i++) { now.render(live(waits)); for (const fn of waits.splice(0)) fn(cx); }
-    assert.deepEqual([now.view, now.pinned, now[box].value(), now[box].selected_range()], [view, "t2", "nav", { start: 1, end: 1 }]);
+    const now = await panelWith(api),
+      waits = [];
+    for (let i = 0; i < 3; i++) {
+      now.render(live(waits));
+      for (const fn of waits.splice(0)) fn(cx);
+    }
+    assert.deepEqual(
+      [now.view, now.pinned, now[box].value(), now[box].selected_range()],
+      [view, "t2", "nav", { start: 1, end: 1 }],
+    );
     assert.equal(view === "files" ? now.quick : now.query, "nav");
     assert.equal(InputState.focused, now[box]);
   }

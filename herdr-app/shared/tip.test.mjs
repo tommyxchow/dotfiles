@@ -7,50 +7,111 @@ const { Motion } = await import("./motion.js");
 const { div } = await import("gpui-kit");
 const { theme } = await import("herdr");
 
-const BOX = { pin: { x: 200, y: 400, width: 30, height: 30 }, copy: { x: 240, y: 400, width: 30, height: 30 }, row: { x: 100, y: 380, width: 400, height: 60 } };
+const BOX = {
+  pin: { x: 200, y: 400, width: 30, height: 30 },
+  copy: { x: 240, y: 400, width: 30, height: 30 },
+  row: { x: 100, y: 380, width: 400, height: 60 },
+};
 
-const popups = (root) => findAll(root, (n) => Boolean(n.tipLayer)).flatMap((n) => findAll(n.tipLayer, (at) => at.kind === "popup"));
+const popups = (root) =>
+  findAll(root, (n) => Boolean(n.tipLayer)).flatMap((n) => findAll(n.tipLayer, (at) => at.kind === "popup"));
 
 // Controls under a pointer, drawn again on every read. `pass` lets time go by.
 function view({ boxes = BOX, ...more } = {}) {
-  const motion = new Motion(), waits = [];
+  const motion = new Motion(),
+    waits = [];
   let now = 0;
   // As Herdr's, each is good for the one call it's given to.
-  const given = (call) => { let over = false; const valid = () => assert.ok(!over, "cx is no longer valid"), own = { notify: valid, timer: { after: (ms, fn) => { valid(); waits.push({ at: now + ms, fn }); } } }; try { return call(own); } finally { over = true; } };
+  const given = (call) => {
+    let over = false;
+    const valid = () => assert.ok(!over, "cx is no longer valid"),
+      own = {
+        notify: valid,
+        timer: {
+          after: (ms, fn) => {
+            valid();
+            waits.push({ at: now + ms, fn });
+          },
+        },
+      };
+    try {
+      return call(own);
+    } finally {
+      over = true;
+    }
+  };
   const cx = { notify() {}, timer: { after: (ms, fn) => waits.push({ at: now + ms, fn }) } };
   const r = { motion, shown: Object.keys(boxes), words: {} };
   const draw = () => {
     const t = motion.on(theme(), null);
     motion.tipsWithin = "room" in more ? more.room : 1000;
-    return div().children(r.shown.map((id) => div().id(id).map(tipOn(t, id, r.words[id] ?? `${id} words`, more))));
+    return div().children(
+      r.shown.map((id) =>
+        div()
+          .id(id)
+          .map(tipOn(t, id, r.words[id] ?? `${id} words`, more)),
+      ),
+    );
   };
-  const layer = (root, id) => find(root, id)?.tipLayer, hears = (id, name, ...args) => given((cx) => layer(draw(), id)?.handlers[name]?.(...args, cx));
+  const layer = (root, id) => find(root, id)?.tipLayer,
+    hears = (id, name, ...args) => given((cx) => layer(draw(), id)?.handlers[name]?.(...args, cx));
   const inside = ({ x, y, width, height }, at) => at.x >= x && at.x <= x + width && at.y >= y && at.y <= y + height;
   let on = new Set();
   // As Herdr says it: what the pointer came onto hears it, and what it left hears that after.
   r.at = (x, y) => {
-    const position = { x, y }, next = new Set(r.shown.filter((id) => inside(boxes[id], position)));
+    const position = { x, y },
+      next = new Set(r.shown.filter((id) => inside(boxes[id], position)));
     for (const id of next) hears(id, "on_mouse_move", { position, bounds: boxes[id] });
     for (const id of on) if (!next.has(id)) hears(id, "on_hover", false);
     on = next;
   };
-  r.onto = (x, y) => { const up = r.popup(); r.at(x, y); findAll(up, (n) => n.handlers?.on_mouse_move)[0].handlers.on_mouse_move({ position: { x, y } }, cx); };
+  r.onto = (x, y) => {
+    const up = r.popup();
+    r.at(x, y);
+    findAll(up, (n) => n.handlers?.on_mouse_move)[0].handlers.on_mouse_move({ position: { x, y } }, cx);
+  };
   r.scroll = (id) => hears(id, "on_scroll_wheel", {});
   r.press = (id) => hears(id, "on_mouse_down left", {});
-  r.pass = (ms) => { const until = now + ms; for (;;) { const due = waits.filter((w) => w.at <= until).sort((a, b) => a.at - b.at)[0]; if (!due) break; waits.splice(waits.indexOf(due), 1); now = due.at; given(due.fn); } now = until; };
+  r.pass = (ms) => {
+    const until = now + ms;
+    for (;;) {
+      const due = waits.filter((w) => w.at <= until).sort((a, b) => a.at - b.at)[0];
+      if (!due) break;
+      waits.splice(waits.indexOf(due), 1);
+      now = due.at;
+      given(due.fn);
+    }
+    now = until;
+  };
   r.popup = () => popups(draw())[0];
   r.frame = screen(draw, cx);
   // Once the next one has taken the last one's place.
-  r.says = () => { if (motion.tips?.hand.last) { r.frame(); r.frame(); } const root = draw(), up = popups(root); assert.ok(up.length < 2, "one at a time"); return up.length ? text(up[0]) : ""; };
+  r.says = () => {
+    if (motion.tips?.hand.last) {
+      r.frame();
+      r.frame();
+    }
+    const root = draw(),
+      up = popups(root);
+    assert.ok(up.length < 2, "one at a time");
+    return up.length ? text(up[0]) : "";
+  };
   r.anchor = () => r.popup().calls.find(([call]) => call === "anchor")[1][0];
   return r;
 }
 
 test("the first one waits for the pointer to rest, and the next along a row is there at once", () => {
   const r = view();
-  r.at(210, 410); r.pass(599); assert.equal(r.says(), "");
-  r.pass(1); assert.equal(r.says(), "pin words");
-  r.at(250, 410); assert.equal(r.says(), "copy words");
-  r.at(0, 0); r.pass(1000); assert.equal(r.says(), "");
-  r.at(210, 410); assert.equal(r.says(), "", "and the wait is back once it has gone");
+  r.at(210, 410);
+  r.pass(599);
+  assert.equal(r.says(), "");
+  r.pass(1);
+  assert.equal(r.says(), "pin words");
+  r.at(250, 410);
+  assert.equal(r.says(), "copy words");
+  r.at(0, 0);
+  r.pass(1000);
+  assert.equal(r.says(), "");
+  r.at(210, 410);
+  assert.equal(r.says(), "", "and the wait is back once it has gone");
 });

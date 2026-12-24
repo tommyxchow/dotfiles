@@ -2,15 +2,36 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { find, loadMod, style } from "../test/fake-host.mjs";
 
-const { agentCard } = await loadMod("../shared/agent-card.js"), { dress } = await loadMod("../shared/look.js");
-const { Motion } = await import("./motion.js"), { literal } = await import("./markdown.js"), { theme } = await import("herdr");
-const FACTS = { id: "t1", name: "nav_fix", task: "Stop the *flicker*", state: "blocked", doing: "Push it?", said: "Fixed `a_b` in *one* place" };
+const { agentCard } = await loadMod("../shared/agent-card.js"),
+  { dress } = await loadMod("../shared/look.js");
+const { Motion } = await import("./motion.js"),
+  { literal } = await import("./markdown.js"),
+  { theme } = await import("herdr");
+const FACTS = {
+  id: "t1",
+  name: "nav_fix",
+  task: "Stop the *flicker*",
+  state: "blocked",
+  doing: "Push it?",
+  said: "Fixed `a_b` in *one* place",
+};
 
 test("the button over the last thing an agent said copies all of it, and shows a check for a moment", () => {
-  const motion = new Motion(), said = [], waits = [], cx = { notify() {}, spawn() {}, stop_propagation() {}, write_to_clipboard: (it) => said.push(it), timer: { after: (_ms, then) => waits.push(then) } };
-  const button = () => find(agentCard(dress(motion.on(theme(), cx)), FACTS), "card-said-t1-copy"), label = () => style(button(), "accessibility_label");
+  const motion = new Motion(),
+    said = [],
+    waits = [],
+    cx = {
+      notify() {},
+      spawn() {},
+      stop_propagation() {},
+      write_to_clipboard: (it) => said.push(it),
+      timer: { after: (_ms, then) => waits.push(then) },
+    };
+  const button = () => find(agentCard(dress(motion.on(theme(), cx)), FACTS), "card-said-t1-copy"),
+    label = () => style(button(), "accessibility_label");
   assert.equal(label(), "Copy");
   button().handlers.on_click({}, cx);
   assert.deepEqual([said, label()], [[FACTS.said], "Copied"]);
-  waits.splice(0).forEach((then) => then(cx)); assert.equal(label(), "Copy");
+  waits.splice(0).forEach((then) => then(cx));
+  assert.equal(label(), "Copy");
 });

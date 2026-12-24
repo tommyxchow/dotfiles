@@ -29,7 +29,9 @@ export function checkoutNames({ root, home, branch }) {
 // Whether a plan's text names the checkout, as a whole word: "dotfiles" isn't "dotfiles-work".
 export function namesCheckout(text, checkout) {
   const haystack = normalize(text);
-  return checkoutNames(checkout).some(name => new RegExp(`(?<![\\w./-])${escapeRegex(name)}(?![\\w-])`).test(haystack));
+  return checkoutNames(checkout).some((name) =>
+    new RegExp(`(?<![\\w./-])${escapeRegex(name)}(?![\\w-])`).test(haystack),
+  );
 }
 
 // How an item reads: done or dropped only when a status marker says so, like a leading
@@ -57,13 +59,28 @@ const LIST_ITEM = /^\s*(?:[-*+]|\d+[.)])\s/;
 // a heading that says acceptance or checklist, read as done or dropped by their words.
 export function planProgress(markdown) {
   const items = [];
-  let section = "", fenced = false, current = null;
-  for (const line of String(markdown ?? "").replaceAll("\r\n", "\n").split("\n")) {
-    if (/^\s*(```|~~~)/.test(line)) { fenced = !fenced; current = null; continue; }
+  let section = "",
+    fenced = false,
+    current = null;
+  for (const line of String(markdown ?? "")
+    .replaceAll("\r\n", "\n")
+    .split("\n")) {
+    if (/^\s*(```|~~~)/.test(line)) {
+      fenced = !fenced;
+      current = null;
+      continue;
+    }
     if (fenced) continue;
     const heading = line.match(HEADING);
-    if (heading) { section = heading[1]; current = null; continue; }
-    if (!line.trim()) { current = null; continue; }
+    if (heading) {
+      section = heading[1];
+      current = null;
+      continue;
+    }
+    if (!line.trim()) {
+      current = null;
+      continue;
+    }
     const box = line.match(CHECKBOX);
     if (box) {
       const done = box[1] !== " ";
@@ -94,5 +111,7 @@ export function planProgress(markdown) {
 // for one with nothing marked done, since most of those were finished without marking anything.
 export function planCount(progress) {
   const left = progress ? progress.total - progress.dropped : 0;
-  return progress?.done > 0 && left > 0 ? { text: `${thousands(progress.done)} of ${thousands(left)}`, finished: progress.done === left } : null;
+  return progress?.done > 0 && left > 0
+    ? { text: `${thousands(progress.done)} of ${thousands(left)}`, finished: progress.done === left }
+    : null;
 }

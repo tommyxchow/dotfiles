@@ -22,11 +22,15 @@ export const answersTo = (doc) => ({ from: null, said: {}, ...read(ANSWERS)?.[do
 // When a doc that needs you asked. The time it was saved moves with every small edit, and this one doesn't.
 export const askedAt = (doc) => answersTo(doc).asks?.at ?? doc.at;
 // The ones of a doc's questions still open, from what DOC_QUESTIONS has of it: not answered yet, or sent back.
-export const stillAsked = (asked) => { const said = asked ? answersTo(asked).said : {}; return (asked?.questions ?? []).filter(({ key }) => !said[key]?.sent || said[key].returned); };
+export const stillAsked = (asked) => {
+  const said = asked ? answersTo(asked).said : {};
+  return (asked?.questions ?? []).filter(({ key }) => !said[key]?.sent || said[key].returned);
+};
 export function keepAnswers(doc, change) {
   const now = { ...answersTo(doc), ...change };
   // One that has gone since, from wherever, has nothing left to say of a send that was cut short.
-  if (now.lost && Object.keys(now.lost).some((key) => now.said[key]?.sent)) now.lost = Object.fromEntries(Object.entries(now.lost).filter(([key]) => !now.said[key]?.sent));
+  if (now.lost && Object.keys(now.lost).some((key) => now.said[key]?.sent))
+    now.lost = Object.fromEntries(Object.entries(now.lost).filter(([key]) => !now.said[key]?.sent));
   write(ANSWERS, { ...read(ANSWERS), [doc.key]: now });
 }
 export function say(doc, question, change) {
@@ -38,52 +42,90 @@ export function say(doc, question, change) {
 // { [question's number]: { answer, options } }, with the board's own choices. It reads a doc within
 // seconds, so later one may be another question with that number.
 const EARLY_MS = 10 * 60000;
-export function leaveEarly(doc, id, answer, options) { keepAnswers(doc, { early: { ...answersTo(doc).early, [id]: { answer, options } } }); }
+export function leaveEarly(doc, id, answer, options) {
+  keepAnswers(doc, { early: { ...answersTo(doc).early, [id]: { answer, options } } });
+}
 // The ones for the questions numbered `ids`, which are taken for good. The rest wait: this can be a copy
 // of the doc from before a question was added or written another way.
 export function takeEarly(doc, ids) {
   const { early } = answersTo(doc);
   if (!early) return [];
-  const recent = Object.entries(early).filter(([, { answer }]) => Date.now() - answer.sent < EARLY_MS), left = recent.filter(([id]) => !ids.includes(id));
-  if (left.length !== Object.keys(early).length) keepAnswers(doc, { early: left.length ? Object.fromEntries(left) : undefined });
+  const recent = Object.entries(early).filter(([, { answer }]) => Date.now() - answer.sent < EARLY_MS),
+    left = recent.filter(([id]) => !ids.includes(id));
+  if (left.length !== Object.keys(early).length)
+    keepAnswers(doc, { early: left.length ? Object.fromEntries(left) : undefined });
   return recent.filter(([id]) => ids.includes(id));
 }
 
 // Whether a note has these words, as whole lines, since two notes are joined by a line break and a short one, like "no", can
 // stand inside another's word.
 export function hasWords(note, words) {
-  const lines = (text) => `\n${(text ?? "").trim().split("\n").map((line) => line.trim()).join("\n")}\n`;
+  const lines = (text) =>
+    `\n${(text ?? "")
+      .trim()
+      .split("\n")
+      .map((line) => line.trim())
+      .join("\n")}\n`;
   return Boolean(words?.trim()) && lines(note).includes(lines(words));
 }
 // One answer from the two kept for a question that HQ's board and a doc both ask: the doc's, and the
 // sidebar's from before Docs had read the doc. The newest that went is the one that stands, unless it
 // was changed since, and a note written in the doc meanwhile still has to go.
 // Two notes that both still have to go are both kept, the doc's first, unless one is the other with more typed after it.
-export const goesOn = (note, words) => Boolean(words) && note.startsWith(words) && !/[\p{L}\p{N}]/u.test(note[words.length] ?? "");
-const both = (there, early) => (!there?.trim() ? early : !early?.trim() || hasWords(there, early) || goesOn(there, early) ? there : hasWords(early, there) || goesOn(early, there) ? early : `${there}\n${early}`);
+export const goesOn = (note, words) =>
+  Boolean(words) && note.startsWith(words) && !/[\p{L}\p{N}]/u.test(note[words.length] ?? "");
+const both = (there, early) =>
+  !there?.trim()
+    ? early
+    : !early?.trim() || hasWords(there, early) || goesOn(there, early)
+      ? there
+      : hasWords(early, there) || goesOn(early, there)
+        ? early
+        : `${there}\n${early}`;
 export function merged(there, early) {
-  const words = (note) => (note ?? "").trim(), went = (answer) => (answer?.copied || answer?.corrects?.copied ? 0 : answer?.sent || correctsAt(answer));
-  if (!went(there) && !went(early)) return { ...early, ...there, pick: there?.pick ?? early.pick, note: both(there?.note, early.note) };
+  const words = (note) => (note ?? "").trim(),
+    went = (answer) => (answer?.copied || answer?.corrects?.copied ? 0 : answer?.sent || correctsAt(answer));
+  if (!went(there) && !went(early))
+    return { ...early, ...there, pick: there?.pick ?? early.pick, note: both(there?.note, early.note) };
   if (went(early) <= went(there)) return went(early) === went(there) && isChanged(early) && there.sent ? early : there;
   // One it was changed from went with that answer, unless that was only copied.
-  if (!words(there?.note) || [early, there.was, there.corrects].some((one) => one && !one.copied && words(there.note) === words(one.note)) || there.sent) return early;
+  if (
+    !words(there?.note) ||
+    [early, there.was, there.corrects].some((one) => one && !one.copied && words(there.note) === words(one.note)) ||
+    there.sent
+  )
+    return early;
   const { pick, note, words: said, sent } = early;
-  return { ...early, note: there.note, words: null, sent: null, was: sent ? { pick, note, words: said, sent } : early.was };
+  return {
+    ...early,
+    note: there.note,
+    words: null,
+    sent: null,
+    was: sent ? { pick, note, words: said, sent } : early.was,
+  };
 }
 
 // What stands once `went` has gone, as `sent`, where an answer typed in chat was heard during the send, which began at
 // `from`: one typed since does, with the note that went, and else what went, with any other note still to go. Null where
 // none was heard.
 export function landed(now, went, sent, from) {
-  const words = (note) => (note ?? "").trim(), heard = now?.sent || now?.was?.sent;
+  const words = (note) => (note ?? "").trim(),
+    heard = now?.sent || now?.was?.sent;
   if (heard && heard !== went.was?.sent && heard < from) return merged({ note: now.sent ? "" : now.note }, sent);
-  return now && !now.sent && now.was?.sent >= from && now.pick === now.was.pick && words(now.note) && words(now.note) === words(went.note) ? { ...now, sent: now.was.sent, words: now.was.words ?? null, was: null } : null;
+  return now &&
+    !now.sent &&
+    now.was?.sent >= from &&
+    now.pick === now.was.pick &&
+    words(now.note) &&
+    words(now.note) === words(went.note)
+    ? { ...now, sent: now.was.sent, words: now.was.words ?? null, was: null }
+    : null;
 }
 
 // Changed after it was sent, and not sent again yet.
 export const isChanged = (answer) => Boolean(answer?.was && !answer.sent);
 // When the answer went that one still to send corrects, or 0.
-export const correctsAt = (answer) => (!answer || answer.sent ? 0 : answer.was?.sent ?? answer.corrects?.sent ?? 0);
+export const correctsAt = (answer) => (!answer || answer.sent ? 0 : (answer.was?.sent ?? answer.corrects?.sent ?? 0));
 
 // hc holds a message while the session's box has a draft in it, so a send can take minutes. One
 // not renewed for this long belongs to a page that closed during it.
@@ -91,14 +133,30 @@ export const SEND_LIMIT = 60000;
 export const sendUnderWay = (doc) => Date.now() - (answersTo(doc).sending ?? 0) < SEND_LIMIT;
 // An answer looks sent from the press, while what's kept says so only once it has arrived. So each place that shows one asks
 // `goingSince` too, which is when its Send was pressed, or 0.
-export const goingSince = (doc, key) => { const { sending, goes, next } = answersTo(doc), isFresh = (at) => Date.now() - (at ?? 0) < SEND_LIMIT; return (isFresh(sending) && goes?.[key]) || (isFresh(next?.at) && next.goes[key]) || 0; };
+export const goingSince = (doc, key) => {
+  const { sending, goes, next } = answersTo(doc),
+    isFresh = (at) => Date.now() - (at ?? 0) < SEND_LIMIT;
+  return (isFresh(sending) && goes?.[key]) || (isFresh(next?.at) && next.goes[key]) || 0;
+};
 // Whether the Docs page is sending anything now, or has more waiting its turn, which closing the page would cut short.
-export const pageSending = () => Object.values(read(ANSWERS) ?? {}).some((kept) => [kept.sendId?.startsWith("page-") && kept.sending, kept.next?.at].some((at) => Date.now() - (at || 0) < SEND_LIMIT));
+export const pageSending = () =>
+  Object.values(read(ANSWERS) ?? {}).some((kept) =>
+    [kept.sendId?.startsWith("page-") && kept.sending, kept.next?.at].some((at) => Date.now() - (at || 0) < SEND_LIMIT),
+  );
 // Whether the send a doc is held by is another than `id`. That one's mark is its own, so nobody else writes over it or ends it.
 export const isAnothers = (doc, id) => sendUnderWay(doc) && answersTo(doc).sendId !== id;
 // Every place a doc's send is kept: its own, and where it was moved during the send, since the
 // answers and the send still under way go with it.
-export const sentAs = (doc, id) => [...new Set([doc.key, ...Object.entries(read(ANSWERS) ?? {}).filter(([, kept]) => kept.sendId === id).map(([key]) => key)])].map((key) => ({ key }));
+export const sentAs = (doc, id) =>
+  [
+    ...new Set([
+      doc.key,
+      ...Object.entries(read(ANSWERS) ?? {})
+        .filter(([, kept]) => kept.sendId === id)
+        .map(([key]) => key),
+    ]),
+  ].map((key) => ({ key }));
 
 // The answers in `went` that still say what the message said: a note can be typed during a send.
-export const unchanged = (went, now) => (q) => now[q.key]?.pick === went[q.key].pick && (now[q.key]?.note ?? "").trim() === (went[q.key].note ?? "").trim();
+export const unchanged = (went, now) => (q) =>
+  now[q.key]?.pick === went[q.key].pick && (now[q.key]?.note ?? "").trim() === (went[q.key].note ?? "").trim();

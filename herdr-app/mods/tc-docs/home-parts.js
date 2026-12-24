@@ -14,7 +14,11 @@ export const HIDDEN = "The sidebar checks that, and it's hidden. Show it to see.
 export const CHECK = "mods/tc-docs/check.svg";
 export const icon = (path, color, size = ICON) => svg(path).size(size).flex_none().text_color(color);
 // How a doc's line says something came out (about.js's `sign`), as the icon that has everywhere else, before its words.
-const SIGNS = { wrong: ["mods/tc-side/circle-x.svg", "wrong"], careful: ["mods/tc-docs/triangle-alert.svg", "wrong"], good: [CHECK, "finished"] };
+const SIGNS = {
+  wrong: ["mods/tc-side/circle-x.svg", "wrong"],
+  careful: ["mods/tc-docs/triangle-alert.svg", "wrong"],
+  good: [CHECK, "finished"],
+};
 export const signIcon = (t, sign) => (sign ? [icon(SIGNS[sign][0], t[SIGNS[sign][1]])] : []);
 
 export const leaves = (t) => icon("mods/tc-docs/arrow-up-right.svg", t.dim, 12);
@@ -23,34 +27,115 @@ export { goToSession as goTo } from "./shared/doc-session.js";
 
 // A section's name, how many it has, and a way to all of them at the end, there while the pointer is on the heading.
 export function heading(t, id, name, many = null, more = null) {
-  const words = [div().flex_none().font_semibold().text_color(t.foreground).child(name), many !== null && div().flex_none().text_color(t.dim).child(typeof many === "number" ? figures(many, LEAD) : many)].filter(Boolean);
+  const words = [
+    div().flex_none().font_semibold().text_color(t.foreground).child(name),
+    many !== null &&
+      div()
+        .flex_none()
+        .text_color(t.dim)
+        .child(typeof many === "number" ? figures(many, LEAD) : many),
+  ].filter(Boolean);
   // The name goes where "See all" does, since a page's own name is what's reached for first.
-  const lead = more ? lit(t, `${id}-name`, h_flex(), {}).h(ROW).px(REACH).ml(-REACH).cursor_pointer().on_click((_e, cx) => { more.go(cx); cx.notify(); }) : h_flex();
+  const lead = more
+    ? lit(t, `${id}-name`, h_flex(), {})
+        .h(ROW)
+        .px(REACH)
+        .ml(-REACH)
+        .cursor_pointer()
+        .on_click((_e, cx) => {
+          more.go(cx);
+          cx.notify();
+        })
+    : h_flex();
   // As wide as the highlights of its name and its link, which reach past the words, or the link would go under the pointer.
   const by = `${id}-heading`;
-  return h_flex().id(by).h(ROW).flex_none().items_center().text_size(LEAD).when(Boolean(more), (e) => e.mx(-REACH).px(REACH).on_hover(t.motion.hovering(by))).child(lead.gap(8).flex_none().items_center().children(words)).children([changedDot(t, `home-${id}`)].filter(Boolean).map((dot) => div().flex_none().ml(more ? -2 : 6).child(dot)))
-    .when(Boolean(more), (e) => e.child(div().flex_1()).child(shy(t, by, lit(t, `${id}-more`, h_flex(), {}).h(ROW).px(REACH).mr(-REACH).flex_none().items_center().cursor_pointer().text_size(TEXT).text_color(t.muted)
-      .hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => { more.go(cx); cx.notify(); }).child(more.says))));
+  return h_flex()
+    .id(by)
+    .h(ROW)
+    .flex_none()
+    .items_center()
+    .text_size(LEAD)
+    .when(Boolean(more), (e) => e.mx(-REACH).px(REACH).on_hover(t.motion.hovering(by)))
+    .child(lead.gap(8).flex_none().items_center().children(words))
+    .children(
+      [changedDot(t, `home-${id}`)].filter(Boolean).map((dot) =>
+        div()
+          .flex_none()
+          .ml(more ? -2 : 6)
+          .child(dot),
+      ),
+    )
+    .when(Boolean(more), (e) =>
+      e.child(div().flex_1()).child(
+        shy(
+          t,
+          by,
+          lit(t, `${id}-more`, h_flex(), {})
+            .h(ROW)
+            .px(REACH)
+            .mr(-REACH)
+            .flex_none()
+            .items_center()
+            .cursor_pointer()
+            .text_size(TEXT)
+            .text_color(t.muted)
+            .hover((s) => s.text_color(t.foreground))
+            .on_click((_e, cx) => {
+              more.go(cx);
+              cx.notify();
+            })
+            .child(more.says),
+        ),
+      ),
+    );
 }
 export const section = (id, ...children) => v_flex().id(`section-${id}`).w_full().flex_none().gap(8).children(children);
 
 // What's under a heading, in lines 20 high with `pad` over and under each. The first line sits as far under every heading, and the
 // room a row keeps for its highlight adds nothing to the gap before the next section.
-export const rows = (pad, ...children) => v_flex().mt(4 - pad).mb(-pad).children(children);
+export const rows = (pad, ...children) =>
+  v_flex()
+    .mt(4 - pad)
+    .mb(-pad)
+    .children(children);
 
 // A list's row: one line of words, with what's quieter at its end.
-export const LINE = 28, LINE_PAD = 4;
+export const LINE = 28,
+  LINE_PAD = 4;
 export const line = (t, id, onClick) => pressable(t, id, h_flex().h(LINE).flex_none().gap(10).items_center(), onClick);
 // Words that take a second line where one cuts them, for as long as `spare` has lines left (home-page.js), as { lines, cut }.
 export const WORDS = 20;
 export function spread(spare, text, size, room) {
   const { rest, cut } = twoLines(text, size, room);
   if (!rest || spare.left < 1) return { lines: [text], cut: Boolean(rest) };
-  spare.left--; spare.used++;
-  const lines = wordLines(text, size, room, 2), [first, last] = lines, space = first.lastIndexOf(" ");
+  spare.left--;
+  spare.used++;
+  const lines = wordLines(text, size, room, 2),
+    [first, last] = lines,
+    space = first.lastIndexOf(" ");
   // A word never ends up alone down there: the one before it goes along.
-  return { lines: !cut && space > 0 && last && !/\s/.test(last.trim()) && wide(`${first.slice(space + 1)} ${last}`, size) <= room ? [first.slice(0, space), `${first.slice(space + 1)} ${last}`] : lines, cut };
+  return {
+    lines:
+      !cut && space > 0 && last && !/\s/.test(last.trim()) && wide(`${first.slice(space + 1)} ${last}`, size) <= room
+        ? [first.slice(0, space), `${first.slice(space + 1)} ${last}`]
+        : lines,
+    cut,
+  };
 }
-export const spreadOut = (lines) => v_flex().min_w(0).children(lines.map((words) => div().h(WORDS).line_height(`${WORDS}px`).truncate().child(words)));
+export const spreadOut = (lines) =>
+  v_flex()
+    .min_w(0)
+    .children(lines.map((words) => div().h(WORDS).line_height(`${WORDS}px`).truncate().child(words)));
 // Something to press as wide as its section.
-export const pressable = (t, id, el, onClick) => el.id(id).mx(-REACH).px(REACH).rounded(lookOf(t).corner).cursor_pointer().map(lights(t, id)).on_click((_e, cx) => { onClick(cx); cx.notify(); });
+export const pressable = (t, id, el, onClick) =>
+  el
+    .id(id)
+    .mx(-REACH)
+    .px(REACH)
+    .rounded(lookOf(t).corner)
+    .cursor_pointer()
+    .map(lights(t, id))
+    .on_click((_e, cx) => {
+      onClick(cx);
+      cx.notify();
+    });

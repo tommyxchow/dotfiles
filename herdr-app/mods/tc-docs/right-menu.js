@@ -9,14 +9,37 @@ import { EDGE, placed } from "./shared/place.js";
 const WIDE = 150; // How wide it is.
 
 export class RightMenu extends Menu {
-  constructor(id, cx, back) { super(id, cx); this.back = back; this.rows = []; this.spot = null; }
-  setOpen(open, cx) { const held = this.handle.is_focused(); super.setOpen(open, cx); if (open) this.handle.focus(); else if (held) this.back(); }
+  constructor(id, cx, back) {
+    super(id, cx);
+    this.back = back;
+    this.rows = [];
+    this.spot = null;
+  }
+  setOpen(open, cx) {
+    const held = this.handle.is_focused();
+    super.setOpen(open, cx);
+    if (open) this.handle.focus();
+    else if (held) this.back();
+  }
 
-  ask(rows, e, cx) { this.rows = rows; this.spot = e.position; this.setOpen(true, cx); }
+  ask(rows, e, cx) {
+    this.rows = rows;
+    this.spot = e.position;
+    this.setOpen(true, cx);
+  }
   // `pane` is where the page is in the window, and `room` its size. It opens as every menu does (place.js), inside the page.
   place(theme, pane, room, zoom) {
-    const t = dress(theme), x = (this.spot.x - pane.x) / zoom, y = (this.spot.y - pane.y) / zoom, tall = this.rows.length * ROW + 2 * FLOAT_PAD + 2 + lookOf(t).drop;
-    const { side, end } = placed({ x, y, width: 0, height: 0 }, { width: WIDE, height: tall }, "below", { room: { left: EDGE, top: 0, right: room.width - EDGE, bottom: room.height - EDGE } });
-    return div().absolute().left(Math.max(EDGE, end ? x - WIDE : x)).top(Math.max(0, side === "above" ? y - tall : y)).child(this.list(t, this.rows, WIDE, { side, sure: true }));
+    const t = dress(theme),
+      x = (this.spot.x - pane.x) / zoom,
+      y = (this.spot.y - pane.y) / zoom,
+      tall = this.rows.length * ROW + 2 * FLOAT_PAD + 2 + lookOf(t).drop;
+    const { side, end } = placed({ x, y, width: 0, height: 0 }, { width: WIDE, height: tall }, "below", {
+      room: { left: EDGE, top: 0, right: room.width - EDGE, bottom: room.height - EDGE },
+    });
+    return div()
+      .absolute()
+      .left(Math.max(EDGE, end ? x - WIDE : x))
+      .top(Math.max(0, side === "above" ? y - tall : y))
+      .child(this.list(t, this.rows, WIDE, { side, sure: true }));
   }
 }

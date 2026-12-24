@@ -27,7 +27,10 @@ export function documentedColors(dts) {
     .replace(/^\s*\*/gm, " ")
     .replace(/\([^)]*\)/g, "")
     .split(/\.(?:\s|$)/)[0];
-  const names = list.split(/,|\band\b/).map((name) => name.trim()).filter((name) => /^[a-z][a-z0-9_]*$/.test(name));
+  const names = list
+    .split(/,|\band\b/)
+    .map((name) => name.trim())
+    .filter((name) => /^[a-z][a-z0-9_]*$/.test(name));
   return names.length ? names : null;
 }
 
@@ -71,12 +74,23 @@ function main([appHome, version, ...themeFiles]) {
       continue;
     }
     const { missing, unknown, unset } = themeGaps(documented, extraKnown, theme);
-    for (const color of missing) console.log(`  WARN  herdr-app theme ${name} has no colors.${color}, which Herdr ${version} reads; it falls back to Herdr's derived color`);
-    for (const color of unknown) console.log(`  WARN  herdr-app theme ${name} sets colors.${color}, which Herdr ${version} doesn't list in herdr.d.ts and our mods don't ask for; it was renamed or dropped`);
-    for (const role of unset) console.log(`  WARN  herdr-app theme ${name} has no colors.${role}, which our mods ask for; they use the nearest color Herdr has`);
+    for (const color of missing)
+      console.log(
+        `  WARN  herdr-app theme ${name} has no colors.${color}, which Herdr ${version} reads; it falls back to Herdr's derived color`,
+      );
+    for (const color of unknown)
+      console.log(
+        `  WARN  herdr-app theme ${name} sets colors.${color}, which Herdr ${version} doesn't list in herdr.d.ts and our mods don't ask for; it was renamed or dropped`,
+      );
+    for (const role of unset)
+      console.log(
+        `  WARN  herdr-app theme ${name} has no colors.${role}, which our mods ask for; they use the nearest color Herdr has`,
+      );
     gaps += missing.length + unknown.length + unset.length;
   }
-  if (!gaps) console.log(`  OK    herdr-app themes set each panel color Herdr ${version} lists and each one our mods ask for`);
+  if (!gaps)
+    console.log(`  OK    herdr-app themes set each panel color Herdr ${version} lists and each one our mods ask for`);
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) main(process.argv.slice(2));
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)))
+  main(process.argv.slice(2));

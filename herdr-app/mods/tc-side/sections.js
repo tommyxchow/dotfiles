@@ -6,7 +6,19 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { home, readTextFile, run } from "herdr";
-import { GAP, HEADING_BOTTOM, HEADING_TOP, INDENT_PX, SIDES_PX, dayHeading, goTo, heading, line, nameOf, sized } from "./parts.js";
+import {
+  GAP,
+  HEADING_BOTTOM,
+  HEADING_TOP,
+  INDENT_PX,
+  SIDES_PX,
+  dayHeading,
+  goTo,
+  heading,
+  line,
+  nameOf,
+  sized,
+} from "./parts.js";
 import { COLUMN, answeredCard, cardIcon, cardTop } from "./shared/inbox-cards.js";
 import { Pipeline, countsOf, spelled, stateOf, stepsFor, wordsOf } from "./pipeline.js";
 import { Reviews } from "./reviews.js";
@@ -15,7 +27,20 @@ import { dayOf } from "./shared/activity.js";
 import { CUSTOM } from "./shared/custom.js";
 import { toldIn } from "./shared/decision.js";
 import { day } from "./shared/format.js";
-import { ActivityLog, ChatCopy, appOf, credit, joint, kindIcon, linkRow, linkTo, linksOf, reportPath, running, story } from "./shared/activity-view.js";
+import {
+  ActivityLog,
+  ChatCopy,
+  appOf,
+  credit,
+  joint,
+  kindIcon,
+  linkRow,
+  linkTo,
+  linksOf,
+  reportPath,
+  running,
+  story,
+} from "./shared/activity-view.js";
 import { Gists } from "./shared/gist-view.js";
 import { CARD_SIDE, HoverCards } from "./shared/hover-card.js";
 import { agentCard } from "./shared/agent-card.js";
@@ -43,7 +68,8 @@ const hides = (id) => CUSTOM.hide.sidebar.includes(id);
 // How long the sidebar holds still before Activity takes its room or gives it back.
 const SETTLE_MS = 150;
 // How many from before today a day with nothing yet shows, and how many of a session's earlier ones its card lists.
-const BEFORE = 3, EARLIER = 6;
+const BEFORE = 3,
+  EARLIER = 6;
 // From this much room on, each entry says when.
 const TIMES_FROM = 200;
 // A section's rows say how they stand while the longest of that leaves a name this much, about a dozen letters.
@@ -66,7 +92,9 @@ const KEPT_SHARE = 1 / 3;
 const DAYS = 7;
 
 // Where work with no agent stands, as one of the states an agent has.
-const standing = ({ state }) => { return stateOf(state).loud ? "wrong" : state === "running" || state === "rereview" ? "waiting" : "idle"; };
+const standing = ({ state }) => {
+  return stateOf(state).loud ? "wrong" : state === "running" || state === "rereview" ? "waiting" : "idle";
+};
 
 // How it stands at its step, for the mark there in its card.
 const nowOf = ({ state }) => stepState(state === "running" ? "working" : null, stateOf(state).loud);
@@ -74,7 +102,9 @@ const nowOf = ({ state }) => stepState(state === "running" ? "working" : null, s
 // A pull request's number is in its card. One that waits for you says for how long.
 const isReview = (row) => Boolean(row.asked);
 const standsOf = (row) => (isReview(row) ? waitSays(row) : row.number ? stateOf(row.state).says : wordsOf(row));
-const roomFor = (rows, width) => width - SIDES_PX - INDENT_PX - 2 * GAP - ICON - Math.max(...rows.map((row) => textPx(standsOf(row), TEXT))) >= NAME_LEAST;
+const roomFor = (rows, width) =>
+  width - SIDES_PX - INDENT_PX - 2 * GAP - ICON - Math.max(...rows.map((row) => textPx(standsOf(row), TEXT))) >=
+  NAME_LEAST;
 
 const copyPicture = imageCopier("side-images");
 
@@ -94,7 +124,11 @@ export class Sections {
     this.top = null; // That strip, set by the view.
     this.pipeline = new Pipeline(cx, persist, nameOf);
     this.work = new Work(this.pipeline, this.log, persist);
-    this.reviews = new Reviews(cx, persist, () => this.motion?.has("reviews-more") || [this.cards, this.within].some((cards) => cards?.over.size > 0));
+    this.reviews = new Reviews(
+      cx,
+      persist,
+      () => this.motion?.has("reviews-more") || [this.cards, this.within].some((cards) => cards?.over.size > 0),
+    );
     if (!persist) return;
     cx.spawn((cx) => this.log.watch(cx));
     cx.spawn((cx) => this.gists.watch(cx));
@@ -104,21 +138,43 @@ export class Sections {
   // a helper's, which has no card there. `agents` is what the agents' own forHome gave, which also says whose is whose.
   forHome(agents) {
     return this.work.besides(new Set(agents.map(({ address }) => address))).map(({ row, by }) => {
-      return { id: row.id, name: row.name, number: row.number ?? null, icon: stateOf(row.state).icon, hue: hueName(row), state: standing(row), says: spelled(row), counts: row.state === "lines" ? countsOf(row) : null, url: row.url ?? null, address: row.address ?? null, by };
+      return {
+        id: row.id,
+        name: row.name,
+        number: row.number ?? null,
+        icon: stateOf(row.state).icon,
+        hue: hueName(row),
+        state: standing(row),
+        says: spelled(row),
+        counts: row.state === "lines" ? countsOf(row) : null,
+        url: row.url ?? null,
+        address: row.address ?? null,
+        by,
+      };
     });
   }
 
   // The lists of one line each, in order: the reviews, then the work, without what a copy of this repo hides.
   groups() {
     const { rows } = this.reviews;
-    return [...(rows.length ? [{ ...REVIEWS, tip: this.reviews.tip(), rows }] : []), ...grouped(this.work.loose)].filter(({ id }) => !hides(id));
+    return [
+      ...(rows.length ? [{ ...REVIEWS, tip: this.reviews.tip(), rows }] : []),
+      ...grouped(this.work.loose),
+    ].filter(({ id }) => !hides(id));
   }
   // How many reviews the folded sidebar counts.
-  waiting() { return this.groups().find(({ id }) => id === REVIEWS.id)?.rows.length ?? 0; }
+  waiting() {
+    return this.groups().find(({ id }) => id === REVIEWS.id)?.rows.length ?? 0;
+  }
 
   // How much of it there's to act on or wait for, for the folded sidebar's counts, where it's beside the agents'.
   counts() {
-    const rows = this.groups().filter(({ id }) => id !== REVIEWS.id).flatMap((group) => group.rows).map((row) => stateOf(row.state)).filter(({ folded }) => folded), wrong = rows.filter(({ loud }) => loud).length;
+    const rows = this.groups()
+        .filter(({ id }) => id !== REVIEWS.id)
+        .flatMap((group) => group.rows)
+        .map((row) => stateOf(row.state))
+        .filter(({ folded }) => folded),
+      wrong = rows.filter(({ loud }) => loud).length;
     return { wrong, waiting: rows.length - wrong };
   }
 
@@ -127,67 +183,169 @@ export class Sections {
   // `tall` is for what's always as tall.
   lay(section, id, el, { margin = 0, heading = false, tall = null } = {}) {
     this.laid.push({ section, id, margin, heading, tall });
-    return tall === null ? el.map(sized(id.replace(" ", "-"), (tall, cx) => { this.heights.set(id, tall); this.moved(cx); })) : el;
+    return tall === null
+      ? el.map(
+          sized(id.replace(" ", "-"), (tall, cx) => {
+            this.heights.set(id, tall);
+            this.moved(cx);
+          }),
+        )
+      : el;
   }
 
   // Work with no agent of its own here, like a pull request whose session has closed: a section for each kind, since
   // under the agents it read as more of them. Drawn once they are, since that's what says whose work is whose.
   inWork(t, width) {
-    return this.groups().flatMap(({ id, rows }) => this.section(t, id, true, rows.length, () => {
-      const fits = roomFor(rows, width), { shown, more } = this.cut(id, rows);
-      return [...shown.map((row) => this.own(t, `work-${row.id}`, (t) => this.loosely(t, row, fits))), ...(more ? [this.moreRow(t, id, more)] : [])];
-    }));
+    return this.groups().flatMap(({ id, rows }) =>
+      this.section(t, id, true, rows.length, () => {
+        const fits = roomFor(rows, width),
+          { shown, more } = this.cut(id, rows);
+        return [
+          ...shown.map((row) => this.own(t, `work-${row.id}`, (t) => this.loosely(t, row, fits))),
+          ...(more ? [this.moreRow(t, id, more)] : []),
+        ];
+      }),
+    );
   }
   // The same in the folded sidebar's card, where no heading folds. Each is under the same line, except the first one in a
   // card with nothing over it (`alone`).
   loose(t, width, alone = false) {
     return this.groups().flatMap(({ id, name, rows }, i) => {
-      const { shown, more } = this.cut(id, rows), first = alone && !i, fits = roomFor(rows, width);
-      return [...(first ? [] : [div().id(`rule-${id}`).flex_none().h(1).mx(-8).mt(RULE_TOP).bg(t.border)]),
-        heading(t, id, name, { label: t.muted, count: rows.length }).mt(first ? 0 : HEADING_TOP).mb(HEADING_BOTTOM),
-        ...shown.map((row) => this.loosely(t, row, fits)), ...(more ? [this.moreRow(t, id, more)] : [])];
+      const { shown, more } = this.cut(id, rows),
+        first = alone && !i,
+        fits = roomFor(rows, width);
+      return [
+        ...(first ? [] : [div().id(`rule-${id}`).flex_none().h(1).mx(-8).mt(RULE_TOP).bg(t.border)]),
+        heading(t, id, name, { label: t.muted, count: rows.length })
+          .mt(first ? 0 : HEADING_TOP)
+          .mb(HEADING_BOTTOM),
+        ...shown.map((row) => this.loosely(t, row, fits)),
+        ...(more ? [this.moreRow(t, id, more)] : []),
+      ];
     });
   }
 
   // A team can be asked for more than there's room for, and a busy day's Activity would bury the rest. It never folds
   // just one, since the button takes its room. `many` is how many things a row stands for, as the heading counts them.
   cut(id, rows, many = () => 1) {
-    const most = id === "activity" ? this.fit ?? MOST.activity : MOST[id] ?? Infinity;
+    const most = id === "activity" ? (this.fit ?? MOST.activity) : (MOST[id] ?? Infinity);
     if (rows.length <= most + 1) return { shown: rows, more: null };
     const all = localStorage.getItem(`${id}.all`) === allOf(id);
-    return { shown: all ? rows : rows.slice(0, most), more: all ? "Show fewer" : `Show ${rows.slice(most).reduce((sum, row) => sum + many(row), 0)} more` };
+    return {
+      shown: all ? rows : rows.slice(0, most),
+      more: all ? "Show fewer" : `Show ${rows.slice(most).reduce((sum, row) => sum + many(row), 0)} more`,
+    };
   }
   moreRow(t, section, says) {
-    const id = `${section}-more`, key = `${section}.all`;
+    const id = `${section}-more`,
+      key = `${section}.all`;
     this.motion = t.motion; // It knows when the pointer is on this.
-    return h_flex().id(id).h(ROW).flex_none().px(8).pl(8 + INDENT_PX).items_center().rounded(lookOf(t).corner).cursor_pointer().text_color(t.muted).map(lights(t, id)).hover((s) => s.text_color(t.foreground))
-      .on_click((_e, cx) => { localStorage.setItem(key, localStorage.getItem(key) === allOf(section) ? "" : allOf(section)); cx.notify(); }).child(says);
+    return h_flex()
+      .id(id)
+      .h(ROW)
+      .flex_none()
+      .px(8)
+      .pl(8 + INDENT_PX)
+      .items_center()
+      .rounded(lookOf(t).corner)
+      .cursor_pointer()
+      .text_color(t.muted)
+      .map(lights(t, id))
+      .hover((s) => s.text_color(t.foreground))
+      .on_click((_e, cx) => {
+        localStorage.setItem(key, localStorage.getItem(key) === allOf(section) ? "" : allOf(section));
+        cx.notify();
+      })
+      .child(says);
   }
 
   // A row as a view of its own, where the view has set that up (shared/row-views.js).
-  own(t, id, draw) { return this.views ? this.views.row(t, id, draw) : draw(t); }
+  own(t, id, draw) {
+    return this.views ? this.views.row(t, id, draw) : draw(t);
+  }
 
   // One line, as Activity's rows are and an agent's isn't: its mark, what it is, how it stands, and an arrow for where a
   // click goes: out to the browser for a run or a pull request, or on to the session while it's only here. The rest is in
   // its card.
   loosely(t, row, fits) {
-    const { icon, loud } = isReview(row) ? { icon: REVIEW_ICON } : stateOf(row.state), clicked = this.clicks.says(row.id);
-    const el = h_flex().id(`work-${row.id}`).h(ROW).px(8).gap(GAP).items_center().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, `work-${row.id}`))
-      .on_click((_e, cx) => { this.cards.hide(cx); this.clicks.press(row, cx, goTo); this.cards.redraw(cx); if (!row.url && !this.clicks.says(row.id)) this.within?.hide(cx); })
-      .child(svg(icon).size(ICON).flex_none().text_color(isReview(row) ? t.muted : hueOf(t, row))).child(line(row.name).flex_1().min_w(0))
+    const { icon, loud } = isReview(row) ? { icon: REVIEW_ICON } : stateOf(row.state),
+      clicked = this.clicks.says(row.id);
+    const el = h_flex()
+      .id(`work-${row.id}`)
+      .h(ROW)
+      .px(8)
+      .gap(GAP)
+      .items_center()
+      .rounded(lookOf(t).corner)
+      .cursor_pointer()
+      .map(lights(t, `work-${row.id}`))
+      .on_click((_e, cx) => {
+        this.cards.hide(cx);
+        this.clicks.press(row, cx, goTo);
+        this.cards.redraw(cx);
+        if (!row.url && !this.clicks.says(row.id)) this.within?.hide(cx);
+      })
+      .child(
+        svg(icon)
+          .size(ICON)
+          .flex_none()
+          .text_color(isReview(row) ? t.muted : hueOf(t, row)),
+      )
+      .child(line(row.name).flex_1().min_w(0))
       // Where there's no room for it, the mark's color and the card say it, and only what a click did takes the name's.
-      .when(fits || clicked, (e) => e.child(row.state === "lines" && (row.added || row.removed) && !clicked ? lineCounts(t, row, TEXT) : line(clicked ?? standsOf(row)).flex_none().text_color(loud && !clicked ? stateColor(t, "wrong") : lookOf(t).faint)))
-      .child(h_flex().w(ICON).flex_none().justify_center().child(svg(`mods/tc-docs/arrow-${row.url ? "up-right" : "right"}.svg`).size(12).text_color(t.dim)));
-    return div().id(`work-row-${row.id}`).flex_none().child(this.within ? el : this.cards.card(`work-${row.id}`, t, el, () => (isReview(row) ? reviewCard(t, row) : this.workCard(t, row, stepsFor(row))), { beside: true }));
+      .when(fits || clicked, (e) =>
+        e.child(
+          row.state === "lines" && (row.added || row.removed) && !clicked
+            ? lineCounts(t, row, TEXT)
+            : line(clicked ?? standsOf(row))
+                .flex_none()
+                .text_color(loud && !clicked ? stateColor(t, "wrong") : lookOf(t).faint),
+        ),
+      )
+      .child(
+        h_flex()
+          .w(ICON)
+          .flex_none()
+          .justify_center()
+          .child(
+            svg(`mods/tc-docs/arrow-${row.url ? "up-right" : "right"}.svg`)
+              .size(12)
+              .text_color(t.dim),
+          ),
+      );
+    return div()
+      .id(`work-row-${row.id}`)
+      .flex_none()
+      .child(
+        this.within
+          ? el
+          : this.cards.card(
+              `work-${row.id}`,
+              t,
+              el,
+              () => (isReview(row) ? reviewCard(t, row) : this.workCard(t, row, stepsFor(row))),
+              { beside: true },
+            ),
+      );
   }
 
   workCard(t, row, steps) {
-    return agentCard(t, { id: row.id, name: row.name, icon: svg(stateOf(row.state).icon).size(ICON).flex_none().text_color(hueOf(t, row)), who: whoAre(row.by), note: [byline(row.by), !row.url && row.opens && `opens ${row.opens}`].filter(Boolean).join(", ") || null, steps, now: nowOf(row),
-      work: linesOf(t, row, steps) });
+    return agentCard(t, {
+      id: row.id,
+      name: row.name,
+      icon: svg(stateOf(row.state).icon).size(ICON).flex_none().text_color(hueOf(t, row)),
+      who: whoAre(row.by),
+      note: [byline(row.by), !row.url && row.opens && `opens ${row.opens}`].filter(Boolean).join(", ") || null,
+      steps,
+      now: nowOf(row),
+      work: linesOf(t, row, steps),
+    });
   }
 
   rows(t, width) {
-    this.laid = []; this.motion = t.motion; this.faces.clear();
+    this.laid = [];
+    this.motion = t.motion;
+    this.faces.clear();
     this.width = width;
     return [...this.inWork(t, width), ...this.inActivity(t, width)];
   }
@@ -195,53 +353,115 @@ export class Sections {
   // Today, a row for each session, so one that did ten things is one row that says so. The newest few show, and the rest
   // are a press away. Before today has anything, the last few from before it.
   inActivity(t, width) {
-    const now = Date.now(), { entries } = this.log, room = width - SIDES_PX - INDENT_PX, today = entries.filter((entry) => dayOf(entry.at) === dayOf(now));
-    const groups = today.length ? [...Map.groupBy(today, (entry) => entry.by.toLowerCase() || entry.id).values()] : entries.slice(0, BEFORE).map((entry) => [entry]);
+    const now = Date.now(),
+      { entries } = this.log,
+      room = width - SIDES_PX - INDENT_PX,
+      today = entries.filter((entry) => dayOf(entry.at) === dayOf(now));
+    const groups = today.length
+      ? [...Map.groupBy(today, (entry) => entry.by.toLowerCase() || entry.id).values()]
+      : entries.slice(0, BEFORE).map((entry) => [entry]);
     const live = running();
     // A row says its time unless the one over it has the same, as many do that went live with one push, and a narrow sidebar has no room for any.
     const timeOf = (group) => group && day(group[0].at, { now });
     const { shown, more: rest } = this.cut("activity", groups, (entries) => entries.length);
     this.gists.want(shown.map(([entry]) => entry));
-    return this.section(t, "activity", entries.length > 0 && !hides("activity"), today.length, () => [...shown.map(([entry, ...more], i) => this.own(t, `activity-${entry.id}`, (t) => this.entry(t, entry, more, { now, time: room >= TIMES_FROM && timeOf(shown[i]) !== timeOf(shown[i - 1]) ? timeOf(shown[i]) : null, address: live.get(entry.by)?.address, app: appOf(this.log.apps, entry, live), first: !i, last: i === shown.length - 1 }))), ...(rest ? [this.moreRow(t, "activity", rest)] : [])]);
+    return this.section(t, "activity", entries.length > 0 && !hides("activity"), today.length, () => [
+      ...shown.map(([entry, ...more], i) =>
+        this.own(t, `activity-${entry.id}`, (t) =>
+          this.entry(t, entry, more, {
+            now,
+            time: room >= TIMES_FROM && timeOf(shown[i]) !== timeOf(shown[i - 1]) ? timeOf(shown[i]) : null,
+            address: live.get(entry.by)?.address,
+            app: appOf(this.log.apps, entry, live),
+            first: !i,
+            last: i === shown.length - 1,
+          }),
+        ),
+      ),
+      ...(rest ? [this.moreRow(t, "activity", rest)] : []),
+    ]);
   }
-  today() { const day = dayOf(Date.now()); return this.log.entries.filter((entry) => dayOf(entry.at) === day).length; }
+  today() {
+    const day = dayOf(Date.now());
+    return this.log.entries.filter((entry) => dayOf(entry.at) === day).length;
+  }
 
   // A heading under a line the sidebar's full width, that folds its rows.
   section(t, id, any, count, rows) {
     if (!any) return [];
-    const key = `${id}.folded`, folded = localStorage.getItem(key) === "true";
+    const key = `${id}.folded`,
+      folded = localStorage.getItem(key) === "true";
     const line = div().id(`rule-${id}`).flex_none().h(1).mx(-8).mt(RULE_TOP).bg(t.border);
-    const press = (cx) => { localStorage.setItem(key, String(!folded)); t.motion.fold(`rows-${id}`, folded, cx); cx.notify(); };
+    const press = (cx) => {
+      localStorage.setItem(key, String(!folded));
+      t.motion.fold(`rows-${id}`, folded, cx);
+      cx.notify();
+    };
     // Folded from over the list, its heading stays where it was pressed, with what's under the section right below it.
     // Drawn between two draws too, so what it says is settled here: its rows can all have gone since.
     const says = this.saying(id);
-    this.faces.set(id, { press: (cx) => { if (!folded) this.top.goes(this.spots().find((spot) => spot.id === id).at, cx); press(cx); }, draw: (live, t) => this.heading(t, id, count, folded, live ? (cx) => this.top.press(id, cx) : null, "-top", live, says) });
+    this.faces.set(id, {
+      press: (cx) => {
+        if (!folded) this.top.goes(this.spots().find((spot) => spot.id === id).at, cx);
+        press(cx);
+      },
+      draw: (live, t) =>
+        this.heading(t, id, count, folded, live ? (cx) => this.top.press(id, cx) : null, "-top", live, says),
+    });
     return [
       this.lay(id, `rule ${id}`, line, { margin: RULE_TOP, tall: 1 }),
-      this.lay(id, `heading ${id}`, this.heading(t, id, count, folded, press).mt(HEADING_TOP).mb(HEADING_BOTTOM), { margin: HEADING_TOP + HEADING_BOTTOM, heading: true, tall: ROW }),
+      this.lay(id, `heading ${id}`, this.heading(t, id, count, folded, press).mt(HEADING_TOP).mb(HEADING_BOTTOM), {
+        margin: HEADING_TOP + HEADING_BOTTOM,
+        heading: true,
+        tall: ROW,
+      }),
       // One thing to the list, so it's one to scroll to.
       ...t.motion.folded(`rows-${id}`, !folded, rows).map((el) => this.lay(id, `rows ${id}`, el)),
     ];
   }
 
-  saying(id) { return this.groups().find((group) => group.id === id) ?? {}; }
+  saying(id) {
+    return this.groups().find((group) => group.id === id) ?? {};
+  }
   // `live` is false for its look alone, where nothing can be pressed.
   heading(t, id, count, closed, onClick, copy = "", live = true, { name, tip } = this.saying(id)) {
     if (id !== "activity") {
-      return heading(t, id, name, { label: t.muted, count, closed, onClick, copy }).map(tipOn(t, `section-${id}${copy}`, live && tip)); // It can be in the list too.
+      return heading(t, id, name, { label: t.muted, count, closed, onClick, copy }).map(
+        tipOn(t, `section-${id}${copy}`, live && tip),
+      ); // It can be in the list too.
     }
-    return dayHeading(t, id, ACTIVITY, { today: count, width: this.width, closed, onClick, copy, all: live ? () => run("tc-docs.activity") : null });
+    return dayHeading(t, id, ACTIVITY, {
+      today: count,
+      width: this.width,
+      closed,
+      onClick,
+      copy,
+      all: live ? () => run("tc-docs.activity") : null,
+    });
   }
 
   // ---- a long list, or a short window
 
   // Each row the last draw put in the list, with where it ends. `above` is how tall the agents are.
-  placed(above) { let at = above; return this.laid.map((row) => ({ ...row, end: (at += (row.tall ?? this.heights.get(row.id) ?? ROW) + row.margin) })); }
+  placed(above) {
+    let at = above;
+    return this.laid.map((row) => ({
+      ...row,
+      end: (at += (row.tall ?? this.heights.get(row.id) ?? ROW) + row.margin),
+    }));
+  }
 
   // Where each section's rows start in the list, for the heading over it. Agents is first, and starts at its top.
   spots() {
     const { above } = this.look ?? {};
-    return [{ id: "agents", at: 0 }, ...(above === undefined ? [] : this.placed(above).filter((row) => row.heading).map((row) => ({ id: row.section, at: row.end })))];
+    return [
+      { id: "agents", at: 0 },
+      ...(above === undefined
+        ? []
+        : this.placed(above)
+            .filter((row) => row.heading)
+            .map((row) => ({ id: row.section, at: row.end }))),
+    ];
   }
 
   // The ids of the rows a section has in sight, which Home leaves out while this is open beside it. As the list is at its
@@ -251,9 +471,12 @@ export class Sections {
     const { above, room } = this.look ?? {};
     if (above === undefined || !room) return [];
     if (this.motion?.folds.size) return this.sighted ?? [];
-    const placed = this.placed(above), end = room + 1 - this.below({ offset: () => ({ y: 0 }) }, above, room).length * ROW;
+    const placed = this.placed(above),
+      end = room + 1 - this.below({ offset: () => ({ y: 0 }) }, above, room).length * ROW;
     const shows = (row) => Boolean(row) && row.end - Math.max(0, (this.heights.get(row.id) ?? ROW) - FEW * ROW) <= end;
-    return (this.sighted = this.groups().filter(({ id }) => shows(placed.find((row) => row.id === `rows ${id}`))).flatMap(({ rows }) => rows.map(({ id }) => id)));
+    return (this.sighted = this.groups()
+      .filter(({ id }) => shows(placed.find((row) => row.id === `rows ${id}`)))
+      .flatMap(({ rows }) => rows.map(({ id }) => id)));
   }
 
   // What stays at the list's bottom edge: each heading that is below it, so a section never goes
@@ -262,14 +485,21 @@ export class Sections {
   below(scroll, above, room) {
     if (above === undefined || !room) return [];
     // A pixel of give, since sizes come back rounded at a zoom like 110%.
-    const end = scroll.offset().y + room + 1, headings = [], all = this.placed(above).filter((one) => one.heading);
+    const end = scroll.offset().y + room + 1,
+      headings = [],
+      all = this.placed(above).filter((one) => one.heading);
     for (const row of [...all].reverse()) {
       if (row.end <= end - headings.length * ROW) break;
       headings.unshift(row.section);
     }
     // In a list too short for them all, the ones that come next, and never fewer than one.
     const most = Math.max(1, Math.floor(((room + TOP) * KEPT_SHARE - TOP) / ROW));
-    return headings.length <= most ? headings : all.filter((row) => row.end > end - most * ROW).slice(0, most).map((row) => row.section);
+    return headings.length <= most
+      ? headings
+      : all
+          .filter((row) => row.end > end - most * ROW)
+          .slice(0, most)
+          .map((row) => row.section);
   }
 
   // Draws it, and takes room from the list rather than covering its last rows.
@@ -278,14 +508,40 @@ export class Sections {
     this.look = { scroll, above, room };
     this.kept = headings.join("|");
     if (!headings.length) return null;
-    const counts = { activity: this.today(), ...Object.fromEntries(this.groups().map(({ id, rows }) => [id, rows.length])) };
-    return v_flex().id("sections-below").flex_none().px(8).border_t(1).border_color(t.border)
-      .children(headings.map((id) => this.heading(t, id, counts[id], true, (cx) => { localStorage.setItem(`${id}.folded`, "false"); t.motion.fold(`rows-${id}`, true, cx); this.reveal = id; cx.notify(); }, "-kept")));
+    const counts = {
+      activity: this.today(),
+      ...Object.fromEntries(this.groups().map(({ id, rows }) => [id, rows.length])),
+    };
+    return v_flex()
+      .id("sections-below")
+      .flex_none()
+      .px(8)
+      .border_t(1)
+      .border_color(t.border)
+      .children(
+        headings.map((id) =>
+          this.heading(
+            t,
+            id,
+            counts[id],
+            true,
+            (cx) => {
+              localStorage.setItem(`${id}.folded`, "false");
+              t.motion.fold(`rows-${id}`, true, cx);
+              this.reveal = id;
+              cx.notify();
+            },
+            "-kept",
+          ),
+        ),
+      );
   }
 
   // How many rows of Activity fill what's left of the list under everything over it, less the one that shows the rest.
   fits() {
-    const { above, room } = this.look ?? {}, start = above !== undefined && room && this.placed(above).find((row) => row.heading && row.section === "activity")?.end;
+    const { above, room } = this.look ?? {},
+      start =
+        above !== undefined && room && this.placed(above).find((row) => row.heading && row.section === "activity")?.end;
     return start ? Math.max(MOST.activity, Math.floor((room - start) / ROW) - 1) : null;
   }
   // Takes that on once it has held for a moment, so a fold or a drag over it adds no rows on the way, and never while the
@@ -293,14 +549,28 @@ export class Sections {
   settle(cx) {
     const start = this.fits();
     if (start === null || start === this.fit || this.settling) return;
-    if (this.fit === undefined) { this.fit = start; if (start !== MOST.activity) cx.notify(); return; }
+    if (this.fit === undefined) {
+      this.fit = start;
+      if (start !== MOST.activity) cx.notify();
+      return;
+    }
     this.settling = true;
-    const look = (cx, last) => cx.timer.after(SETTLE_MS, (cx) => { // Each look goes on from its own `cx`, since the one before is over.
-      const now = this.fits();
-      if (now !== null && now !== this.fit && (now !== last || this.motion?.has("activity-more") || this.cards.over.size > 0)) return look(cx, now);
-      this.settling = false;
-      if (now !== null && now !== this.fit) { this.fit = now; cx.notify(); }
-    });
+    const look = (cx, last) =>
+      cx.timer.after(SETTLE_MS, (cx) => {
+        // Each look goes on from its own `cx`, since the one before is over.
+        const now = this.fits();
+        if (
+          now !== null &&
+          now !== this.fit &&
+          (now !== last || this.motion?.has("activity-more") || this.cards.over.size > 0)
+        )
+          return look(cx, now);
+        this.settling = false;
+        if (now !== null && now !== this.fit) {
+          this.fit = now;
+          cx.notify();
+        }
+      });
     look(cx, start);
   }
 
@@ -323,9 +593,14 @@ export class Sections {
     scroll.scroll_to_item(end + first);
     // A request runs after layout, and only the last one made before it. While the rows fold in, it follows their end.
     const follow = (cx) => {
-      if (this.motion?.lasts(`rows-${want}`)) { scroll.scroll_to_item(this.laid.findLastIndex((row) => row.section === want) + first); cx.timer.after(NEXT, follow); return; }
+      if (this.motion?.lasts(`rows-${want}`)) {
+        scroll.scroll_to_item(this.laid.findLastIndex((row) => row.section === want) + first);
+        cx.timer.after(NEXT, follow);
+        return;
+      }
       const start = this.spots().find((spot) => spot.id === want)?.at;
-      if (start < scroll.offset().y + TOP) this.top.goes(start, cx); else cx.notify();
+      if (start < scroll.offset().y + TOP) this.top.goes(start, cx);
+      else cx.notify();
     };
     cx.timer.after(50, follow);
   }
@@ -335,32 +610,157 @@ export class Sections {
   // reads down as one. Whose it was is in the card. A click opens it on the Docs page.
   entry(t, entry, more, { now, time, address, app, first, last }) {
     const id = `activity-${entry.id}`;
-    const row = h_flex().id(id).h(ROW).px(8).gap(GAP).items_center().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, id)).on_click((_e, cx) => { this.cards.hide(cx); run(`tc-docs.activity=${entry.id}`); })
-      .child(h_flex().relative().h_full().w(ICON).flex_none().items_center().children(joint(t, { last, top: (ROW - ICON) / 2 })).child(kindIcon(t, entry.kind)))
+    const row = h_flex()
+      .id(id)
+      .h(ROW)
+      .px(8)
+      .gap(GAP)
+      .items_center()
+      .rounded(lookOf(t).corner)
+      .cursor_pointer()
+      .map(lights(t, id))
+      .on_click((_e, cx) => {
+        this.cards.hide(cx);
+        run(`tc-docs.activity=${entry.id}`);
+      })
+      .child(
+        h_flex()
+          .relative()
+          .h_full()
+          .w(ICON)
+          .flex_none()
+          .items_center()
+          .children(joint(t, { last, top: (ROW - ICON) / 2 }))
+          .child(kindIcon(t, entry.kind)),
+      )
       // The count goes with the title, whose it is, and stands off from the time: a title that's cut fills its place, so only
       // the two gaps say which of them it belongs to. The time is only as wide as it is, so a cut title ends right before it.
-      .child(h_flex().flex_1().min_w(0).gap(COUNT_GAP).items_center().child(line(this.gists.title(entry)).min_w(0)).when(Boolean(inRepo(entry, true)), (el) => el.child(line(inRepo(entry, true)).flex_none().text_color(lookOf(t).faint))).when(more.length > 0, (el) => el.child(div().id(`${id}-more`).flex_none().text_color(lookOf(t).faint).child(figures(`+${more.length}`, TEXT)))))
-      .when(Boolean(time), (el) => el.child(line(time).when(more.length > 0, (one) => one.ml(GAP)).flex_none().text_color(lookOf(t).faint)));
+      .child(
+        h_flex()
+          .flex_1()
+          .min_w(0)
+          .gap(COUNT_GAP)
+          .items_center()
+          .child(line(this.gists.title(entry)).min_w(0))
+          .when(Boolean(inRepo(entry, true)), (el) =>
+            el.child(line(inRepo(entry, true)).flex_none().text_color(lookOf(t).faint)),
+          )
+          .when(more.length > 0, (el) =>
+            el.child(
+              div()
+                .id(`${id}-more`)
+                .flex_none()
+                .text_color(lookOf(t).faint)
+                .child(figures(`+${more.length}`, TEXT)),
+            ),
+          ),
+      )
+      .when(Boolean(time), (el) =>
+        el.child(
+          line(time)
+            .when(more.length > 0, (one) => one.ml(GAP))
+            .flex_none()
+            .text_color(lookOf(t).faint),
+        ),
+      );
     // What's read while its card is up waits for the next one, since a card that grew would move what's under the pointer.
-    const gist = this.cards.asOpened(id, "gist", this.gists.of(entry)), title = this.cards.asOpened(id, "title", this.gists.title(entry));
+    const gist = this.cards.asOpened(id, "gist", this.gists.of(entry)),
+      title = this.cards.asOpened(id, "title", this.gists.title(entry));
     const picture = this.cards.asOpened(id, "picture", fitted(t, this.gists.picture(entry), PICTURED - 2));
-    const width = picture ? PICTURED : CARD, head = picture && { high: picture.high, el: drawn(picture).rounded_t(lookOf(t).box - 1) };
-    return div().id(`activity-row-${entry.id}`).flex_none().child(this.cards.card(id, t, row, () => this.entryCard(t, entry, more, { now, address, app, gist, title, width }), { beside: true, width, head }));
+    const width = picture ? PICTURED : CARD,
+      head = picture && { high: picture.high, el: drawn(picture).rounded_t(lookOf(t).box - 1) };
+    return div()
+      .id(`activity-row-${entry.id}`)
+      .flex_none()
+      .child(
+        this.cards.card(id, t, row, () => this.entryCard(t, entry, more, { now, address, app, gist, title, width }), {
+          beside: true,
+          width,
+          head,
+        }),
+      );
   }
 
   // The line that says whose it was goes to that session while it's live.
   entryCard(t, entry, more, { now, address, app, gist, title, width }) {
-    const id = `card-${entry.id}`, leave = (go) => (_e, cx) => { this.cards.hide(cx); go(); };
-    const report = entry.report && linkTo(t, `${id}-report`, "Open the report", "Open it in Docs", (cx) => { this.cards.hide(cx); run(`tc-docs.report=${entry.id}`); }).flex_none();
+    const id = `card-${entry.id}`,
+      leave = (go) => (_e, cx) => {
+        this.cards.hide(cx);
+        go();
+      };
+    const report =
+      entry.report &&
+      linkTo(t, `${id}-report`, "Open the report", "Open it in Docs", (cx) => {
+        this.cards.hide(cx);
+        run(`tc-docs.report=${entry.id}`);
+      }).flex_none();
     // One answer alone has its choices as the Inbox's card does, under its kind's icon as every card here.
-    const [one, another] = toldIn(entry) ?? [], alone = one && !another && !one.back, by = div().id(`${id}-by`).text_color(t.dim).when(Boolean(address), (el) => el.cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click(leave(() => goTo(address)))).child(credit(t, entry, now, app, Boolean(address)));
+    const [one, another] = toldIn(entry) ?? [],
+      alone = one && !another && !one.back,
+      by = div()
+        .id(`${id}-by`)
+        .text_color(t.dim)
+        .when(Boolean(address), (el) =>
+          el
+            .cursor_pointer()
+            .hover((s) => s.text_color(t.foreground))
+            .on_click(leave(() => goTo(address))),
+        )
+        .child(credit(t, entry, now, app, Boolean(address)));
     // Its words and links start where its title does.
-    const inset = (el) => el.pl(COLUMN), titled = (words) => this.copy.titled(t, `${id}-copy`, entry, words, { width: room, size: TEXT }), room = width - 2 * CARD_SIDE - COLUMN;
-    return v_flex().gap(8).child(alone ? answeredCard(t, one, { under: by, mark: kindIcon(t, entry.kind), titled }) : cardTop(t, cardIcon(kindIcon(t, entry.kind)), titled(title), by))
-      .children(alone ? [] : [...story(t, id, entry, gist, { room, past: title }), ...tookLine(t, id, entry, room).map((line) => div().child(line))].map(inset))
-      .children(linkRow([report, ...linksOf(t, id, entry, address, (cx) => this.cards.hide(cx))].filter(Boolean)).map(inset))
-      .when(more.length > 0, (el) => el.child(v_flex().mt(4).pt(8).border_t(1).border_color(t.border).child(div().text_color(t.dim).child("Earlier today")).children(more.slice(0, EARLIER).map((one) => h_flex().id(`${id}-${one.id}`).gap(GAP).items_center().cursor_pointer().text_color(t.muted).hover((s) => s.text_color(t.foreground))
-        .on_click(leave(() => run(`tc-docs.activity=${one.id}`))).child(kindIcon(t, one.kind)).child(line(this.gists.title(one)).flex_1().min_w(0)).child(line(day(one.at, { now })).flex_none().text_color(t.dim))))
-        .when(more.length > EARLIER, (list) => list.child(div().pl(INDENT_PX).text_color(t.dim).child(`and ${more.length - EARLIER} more in Activity`)))));
+    const inset = (el) => el.pl(COLUMN),
+      titled = (words) => this.copy.titled(t, `${id}-copy`, entry, words, { width: room, size: TEXT }),
+      room = width - 2 * CARD_SIDE - COLUMN;
+    return v_flex()
+      .gap(8)
+      .child(
+        alone
+          ? answeredCard(t, one, { under: by, mark: kindIcon(t, entry.kind), titled })
+          : cardTop(t, cardIcon(kindIcon(t, entry.kind)), titled(title), by),
+      )
+      .children(
+        alone
+          ? []
+          : [
+              ...story(t, id, entry, gist, { room, past: title }),
+              ...tookLine(t, id, entry, room).map((line) => div().child(line)),
+            ].map(inset),
+      )
+      .children(
+        linkRow([report, ...linksOf(t, id, entry, address, (cx) => this.cards.hide(cx))].filter(Boolean)).map(inset),
+      )
+      .when(more.length > 0, (el) =>
+        el.child(
+          v_flex()
+            .mt(4)
+            .pt(8)
+            .border_t(1)
+            .border_color(t.border)
+            .child(div().text_color(t.dim).child("Earlier today"))
+            .children(
+              more.slice(0, EARLIER).map((one) =>
+                h_flex()
+                  .id(`${id}-${one.id}`)
+                  .gap(GAP)
+                  .items_center()
+                  .cursor_pointer()
+                  .text_color(t.muted)
+                  .hover((s) => s.text_color(t.foreground))
+                  .on_click(leave(() => run(`tc-docs.activity=${one.id}`)))
+                  .child(kindIcon(t, one.kind))
+                  .child(line(this.gists.title(one)).flex_1().min_w(0))
+                  .child(line(day(one.at, { now })).flex_none().text_color(t.dim)),
+              ),
+            )
+            .when(more.length > EARLIER, (list) =>
+              list.child(
+                div()
+                  .pl(INDENT_PX)
+                  .text_color(t.dim)
+                  .child(`and ${more.length - EARLIER} more in Activity`),
+              ),
+            ),
+        ),
+      );
   }
 }

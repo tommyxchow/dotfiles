@@ -7,8 +7,33 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { exec, hc, home, readTextFile, settings, terminals } from "herdr";
-import { biggestFirst, CAPS, COMMIT_FORMAT, DIFF_FORMAT, lastSaid, oneLine, pageItems, parseCommits, piecesOf, readSteps, shortNames, shownHere, splitDiff, summaryOf, UNREAD } from "./reader.js";
-import { charWidth, diffFlags, displayColumns, nextUnviewed, rowPitch, syntaxFor, tokenize, wrapBreaks } from "./diff.js";
+import {
+  biggestFirst,
+  CAPS,
+  COMMIT_FORMAT,
+  DIFF_FORMAT,
+  lastSaid,
+  oneLine,
+  pageItems,
+  parseCommits,
+  piecesOf,
+  readSteps,
+  shortNames,
+  shownHere,
+  splitDiff,
+  summaryOf,
+  UNREAD,
+} from "./reader.js";
+import {
+  charWidth,
+  diffFlags,
+  displayColumns,
+  nextUnviewed,
+  rowPitch,
+  syntaxFor,
+  tokenize,
+  wrapBreaks,
+} from "./diff.js";
 import { rowText, rowTint } from "./row-text.js";
 import { Counted, drawPiece, pageFont, reading, titleSize, topsOf } from "./shared/page.js";
 import { hash, resolvePath, sectionAt } from "./shared/markdown.js";
@@ -31,18 +56,21 @@ import { scrollBar } from "./shared/scroll-bar.js";
 const copyImage = imageCopier("changes-images"); // Apart from the other mods' copies, since each starts by emptying its folder.
 
 const HOLD = 1000; // How long after a jump or a new width the place is kept while heights come in.
-const FILE_GAP = 44, CLOSE_GAP = 6; // Over a file's bar: a section's worth, and a list row's between two with nothing under them.
+const FILE_GAP = 44,
+  CLOSE_GAP = 6; // Over a file's bar: a section's worth, and a list row's between two with nothing under them.
 const HANG = 2; // Columns a wrapped line of code is set in by, as it has no line number to tell it from a new one.
 const AFTER = 96; // Under the last item, so the floating bar never covers it.
 const ABOVE = 72; // What a step to a change leaves above it, about two lines of what leads up to it.
-const PULL_WAIT = 1500, PULL_AGAIN = 10 * 60000; // GitHub answers in under a second, and its text rarely changes.
+const PULL_WAIT = 1500,
+  PULL_AGAIN = 10 * 60000; // GitHub answers in under a second, and its text rarely changes.
 const TAIL = 400000; // The end of a session's transcript: its last message, past a long run of tool output.
 const COMMAND_MOST = 8000; // Characters of paths in one git command. Windows stops at 32,767.
 const FAILS = 20; // Failed answers split before giving up. One bad file among a hundred takes seven.
 const SLICE = 12; // Milliseconds of work between letting Herdr draw.
 // How much is drawn past each end of what's in view: half a screen, as in Docs (shared/page.js), and at most this many px, since
 // on a tall window that was two screens of code at once, near the 50ms where Herdr cuts a draw off.
-const AHEAD = 0.5, AHEAD_MOST = 400;
+const AHEAD = 0.5,
+  AHEAD_MOST = 400;
 const RESTS = 150; // How long after the last turn of the wheel the page holds still.
 const isShort = ({ count, text }) => count <= 2 && text.length < 240; // Taken-out text that shows as it was, with nothing to open.
 const BATCH = 10; // Milliseconds of a draw spent on items out of sight, to learn their heights. Herdr stops a draw near 100.
@@ -51,7 +79,8 @@ const SUMMARY_PIECES = 8; // A commit's or a pull request's text shown before th
 const NEXT = 122; // The floating bar's last button, as wide as "Viewed, next file", so the arrows stay under the pointer.
 const LIST_INSET = 22; // Where the kit starts a list item's words, so what one used to say lines up with them.
 
-const BAND_PAD = 4, BAND = ROW + 2 * BAND_PAD; // A file's bar, with its buttons as far from its top as from its end.
+const BAND_PAD = 4,
+  BAND = ROW + 2 * BAND_PAD; // A file's bar, with its buttons as far from its top as from its end.
 const NARROW = 460; // Narrower than this, a row keeps only its name, its counts and a short note.
 
 const gapOver = ({ close }) => (close ? CLOSE_GAP : FILE_GAP);
@@ -63,21 +92,40 @@ let pagesMade = 0;
 export class Reader {
   // `panel` is the Changes view: it has the files and the options, and does what reaches past this page.
   constructor(panel) {
-    this.panel = panel; this.page = null; this.want = null; this.held = null; this.landed = null; this.moving = null; this.turn = 0; this.scrolledAt = 0; this.learning = false;
-    this.pulls = new Map(); this.tokens = new WeakSet(); this.height = 0;
+    this.panel = panel;
+    this.page = null;
+    this.want = null;
+    this.held = null;
+    this.landed = null;
+    this.moving = null;
+    this.turn = 0;
+    this.scrolledAt = 0;
+    this.learning = false;
+    this.pulls = new Map();
+    this.tokens = new WeakSet();
+    this.height = 0;
   }
 
   // Another folder's page.
-  clear() { this.page = null; this.held = null; this.landed = null; this.moving = null; }
+  clear() {
+    this.page = null;
+    this.held = null;
+    this.landed = null;
+    this.moving = null;
+  }
 
   // ---- reading the change
 
   // Lists the files at once, then fills in their changes. `context` is the visit it's for, and a file
   // whose diff is the one already here is left as it is.
   async load(context, cx) {
-    const { panel } = this, { files, options } = panel, turn = ++this.turn;
-    const still = () => panel.current(context) && panel.files === files && panel.options === options && this.turn === turn;
-    let page = this.page, summary;
+    const { panel } = this,
+      { files, options } = panel,
+      turn = ++this.turn;
+    const still = () =>
+      panel.current(context) && panel.files === files && panel.options === options && this.turn === turn;
+    let page = this.page,
+      summary;
     // Focus can move to another session here while this one's words are read, so then they're read again.
     do {
       this.askedOf = panel.location().target;
@@ -86,11 +134,23 @@ export class Reader {
     } while (this.quotesAnother(summary));
     this.askedOf = null; // Answered, by whichever session was the one shown by then.
     // Herdr reports a size only when it isn't what that id's last was, so a new page needs ids of its own.
-    if (!page) page = this.page = { id: pagesMade++, scroll: ScrollHandle.new(), heights: new Counted(), measured: new Set(), opened: new Set(), sections: new Map(), images: new Map(), items: [] };
+    if (!page)
+      page = this.page = {
+        id: pagesMade++,
+        scroll: ScrollHandle.new(),
+        heights: new Counted(),
+        measured: new Set(),
+        opened: new Set(),
+        sections: new Map(),
+        images: new Map(),
+        items: [],
+      };
     for (const picture of page.images.values()) picture.old = true;
     // A new file's size is only known once it's read, so until then it's what it was.
-    for (const file of files) if (file.fresh) file.add ||= page.files?.find((each) => each.path === file.path)?.add ?? 0;
-    page.summary = summary; page.files = files;
+    for (const file of files)
+      if (file.fresh) file.add ||= page.files?.find((each) => each.path === file.path)?.add ?? 0;
+    page.summary = summary;
+    page.files = files;
     this.holdPlace();
     this.compose();
     cx.notify();
@@ -102,7 +162,9 @@ export class Reader {
   }
 
   // Whether what a summary was read for, one session's last words, is about another than the one shown.
-  quotesAnother(summary) { return summary?.of !== undefined && summary.of !== this.panel.location().target; }
+  quotesAnother(summary) {
+    return summary?.of !== undefined && summary.of !== this.panel.location().target;
+  }
   // Whether to read it again for the session shown now, asked at each draw and true once for each move.
   outdated() {
     if (!this.quotesAnother(this.page?.summary) || this.askedOf === this.panel.location().target) return false;
@@ -111,24 +173,52 @@ export class Reader {
   }
 
   async readSections(files, before, options, still, cx) {
-    const { root, on, hasHead, base } = this.panel, out = new Map(), listed = shownHere(files);
+    const { root, on, hasHead, base } = this.panel,
+      out = new Map(),
+      listed = shownHere(files);
     const plainNew = (file) => file.fresh || (!hasHead && file.status === "A");
-    const chunks = [[]], diffs = new Map(), versions = new Map(), unread = new Set();
+    const chunks = [[]],
+      diffs = new Map(),
+      versions = new Map(),
+      unread = new Set();
     let length = 0;
     for (const file of listed.filter((file) => !plainNew(file))) {
       length += file.path.length + (file.oldPath?.length ?? 0);
-      if (length > COMMAND_MOST) { chunks.push([]); length = file.path.length; }
+      if (length > COMMAND_MOST) {
+        chunks.push([]);
+        length = file.path.length;
+      }
       chunks.at(-1).push(file);
     }
     const flags = diffFlags({ ...options, wholeFile: false }, { file: true });
     let failed = 0;
     const ask = async (chunk) => {
-      const r = await exec("git", ["--no-optional-locks", "--literal-pathspecs", "-c", "core.fsmonitor=false", "-c", "diff.autoRefreshIndex=false", "-c", "core.quotePath=false", "diff", ...(base ? [base.sha] : []), ...flags, ...DIFF_FORMAT, "--", ...chunk.flatMap((file) => (file.oldPath ? [file.oldPath, file.path] : [file.path]))], { cwd: root, on, timeout: 120000 }).catch(() => null);
+      const r = await exec(
+        "git",
+        [
+          "--no-optional-locks",
+          "--literal-pathspecs",
+          "-c",
+          "core.fsmonitor=false",
+          "-c",
+          "diff.autoRefreshIndex=false",
+          "-c",
+          "core.quotePath=false",
+          "diff",
+          ...(base ? [base.sha] : []),
+          ...flags,
+          ...DIFF_FORMAT,
+          "--",
+          ...chunk.flatMap((file) => (file.oldPath ? [file.oldPath, file.path] : [file.path])),
+        ],
+        { cwd: root, on, timeout: 120000 },
+      ).catch(() => null);
       // Past a few, it's git that fails and not a file.
-      if (r?.code === 0 || chunk.length === 1 || ++failed > FAILS || !still()) return [[chunk, r?.code === 0 ? r.stdout : null]];
+      if (r?.code === 0 || chunk.length === 1 || ++failed > FAILS || !still())
+        return [[chunk, r?.code === 0 ? r.stdout : null]];
       // One file too big for an answer fails all of them, so each half is asked for on its own.
       const half = chunk.length >> 1;
-      return [...await ask(chunk.slice(0, half)), ...await ask(chunk.slice(half))];
+      return [...(await ask(chunk.slice(0, half))), ...(await ask(chunk.slice(half)))];
     };
     const answers = (await Promise.all(chunks.filter((chunk) => chunk.length).map(ask))).flat();
     if (!still()) return null;
@@ -137,31 +227,53 @@ export class Reader {
       else for (const [path, lines] of splitDiff(output, chunk, versions)) diffs.set(path, lines);
     }
     // Where it came from counts too, since a file that only moved has no lines to tell by.
-    const signed = ({ path, status, oldPath = "" }) => `${status} ${oldPath}\n${versions.get(path) ?? ""}\n${diffs.get(path).join("\n")}`;
+    const signed = ({ path, status, oldPath = "" }) =>
+      `${status} ${oldPath}\n${versions.get(path) ?? ""}\n${diffs.get(path).join("\n")}`;
     // Herdr cuts off a script that runs too long at once, so a long read pauses to let it draw.
     let began = Date.now();
-    const pause = async () => { if (Date.now() - began > SLICE) { await cx.sleep(0); began = Date.now(); } return still(); };
+    const pause = async () => {
+      if (Date.now() - began > SLICE) {
+        await cx.sleep(0);
+        began = Date.now();
+      }
+      return still();
+    };
     for (let i = 0; i < listed.length; i += 8) {
       const some = listed.slice(i, i + 8);
-      const texts = await Promise.all(some.map((file) => {
-        return diffs.has(file.path) && before.get(file.path)?.sig === signed(file) ? undefined : readTextFile(under(root, file.path), { on }).catch(() => null);
-      }));
+      const texts = await Promise.all(
+        some.map((file) => {
+          return diffs.has(file.path) && before.get(file.path)?.sig === signed(file)
+            ? undefined
+            : readTextFile(under(root, file.path), { on }).catch(() => null);
+        }),
+      );
       if (!still()) return null;
       for (const [k, file] of some.entries()) {
         const known = before.get(file.path);
-        if (unread.has(file.path)) { out.set(file.path, known ?? { note: UNREAD }); continue; }
-        const lines = plainNew(file) ? null : diffs.get(file.path) ?? [], text = texts[k] ?? null;
+        if (unread.has(file.path)) {
+          out.set(file.path, known ?? { note: UNREAD });
+          continue;
+        }
+        const lines = plainNew(file) ? null : (diffs.get(file.path) ?? []),
+          text = texts[k] ?? null;
         // A file that couldn't be read has none, so the next refresh tries it again.
-        const sig = texts[k] === null ? null : lines ? diffs.has(file.path) ? signed(file) : "" : text;
-        if (lines === null && text !== null && !text.includes("\0")) file.add = text ? text.split("\n").length - Number(text.endsWith("\n")) : 0;
-        if (known && sig !== null && known.sig === sig) { out.set(file.path, known); continue; }
+        const sig = texts[k] === null ? null : lines ? (diffs.has(file.path) ? signed(file) : "") : text;
+        if (lines === null && text !== null && !text.includes("\0"))
+          file.add = text ? text.split("\n").length - Number(text.endsWith("\n")) : 0;
+        if (known && sig !== null && known.sig === sig) {
+          out.set(file.path, known);
+          continue;
+        }
         // An untracked file's size is only known once it's read.
-        if (oneLine(file)) { out.set(file.path, { sig }); continue; }
+        if (oneLine(file)) {
+          out.set(file.path, { sig });
+          continue;
+        }
         const steps = readSteps(file, lines, text, versions.get(file.path));
         let step = steps.next();
-        for (; !step.done; step = steps.next()) if (!await pause()) return null;
+        for (; !step.done; step = steps.next()) if (!(await pause())) return null;
         out.set(file.path, { sig, ...step.value });
-        if (!await pause()) return null;
+        if (!(await pause())) return null;
       }
     }
     return out;
@@ -169,30 +281,62 @@ export class Reader {
 
   // What the change does, from what's already written: no model is asked.
   async readSummary(first, cx) {
-    const { panel } = this, { root, on, base, branch, hasHead, options } = panel, { compare } = options;
+    const { panel } = this,
+      { root, on, base, branch, hasHead, options } = panel,
+      { compare } = options;
     const ahead = compare === "branch" && base?.ahead > 0;
-    const log = hasHead ? await exec("git", ["--no-optional-locks", "log", `--format=${COMMIT_FORMAT}`, ...(ahead ? [`${base.sha}..HEAD`] : ["-1"])], { cwd: root, on }).catch(() => null) : null;
-    const all = log?.code === 0 ? parseCommits(log.stdout) : [], commits = ahead || compare === "last" ? all : [];
+    const log = hasHead
+      ? await exec(
+          "git",
+          ["--no-optional-locks", "log", `--format=${COMMIT_FORMAT}`, ...(ahead ? [`${base.sha}..HEAD`] : ["-1"])],
+          { cwd: root, on },
+        ).catch(() => null)
+      : null;
+    const all = log?.code === 0 ? parseCommits(log.stdout) : [],
+      commits = ahead || compare === "last" ? all : [];
     const pull = ahead && !on ? await this.readPull(root, branch, first, cx) : null;
-    const { target } = panel.location(), said = commits.length ? null : await this.readSaid(target, all[0]?.at ?? 0);
-    return { ...summaryOf({ compare, branch, commits, pull, said: said?.said, session: said?.session, loose: panel.loose ?? 0 }), of: commits.length || pull ? undefined : target };
+    const { target } = panel.location(),
+      said = commits.length ? null : await this.readSaid(target, all[0]?.at ?? 0);
+    return {
+      ...summaryOf({
+        compare,
+        branch,
+        commits,
+        pull,
+        said: said?.said,
+        session: said?.session,
+        loose: panel.loose ?? 0,
+      }),
+      of: commits.length || pull ? undefined : target,
+    };
   }
 
   // The branch's pull request, or null. Only a branch pushed somewhere can have one. The first page
   // waits for it a moment, so the words don't change under a reader; a later answer shows at the next refresh.
   async readPull(root, branch, first, cx) {
-    const key = `${root}|${branch}`, known = this.pulls.get(key);
+    const key = `${root}|${branch}`,
+      known = this.pulls.get(key);
     if (known && Date.now() - known.at < PULL_AGAIN) return known.pull;
     const asked = { at: Date.now(), pull: known?.pull ?? null };
     this.pulls.set(key, asked);
     const ask = (async () => {
       const pushed = await exec("git", ["rev-parse", "--abbrev-ref", "@{upstream}"], { cwd: root }).catch(() => null);
       // A worktree's branch can track the default branch it was cut from, which has no request of its own.
-      if (pushed?.code !== 0 || !pushed.stdout.trim().endsWith(`/${branch}`)) { asked.pull = null; return; }
+      if (pushed?.code !== 0 || !pushed.stdout.trim().endsWith(`/${branch}`)) {
+        asked.pull = null;
+        return;
+      }
       // Long enough for gh to renew your sign-in first, since one stopped halfway signs you out. Only the first page waits, and not for all of it.
-      const r = await exec("gh", ["pr", "view", "--json", "number,title,body,url"], { cwd: root, timeout: 4 * 60_000 }).catch(() => null);
+      const r = await exec("gh", ["pr", "view", "--json", "number,title,body,url"], {
+        cwd: root,
+        timeout: 4 * 60_000,
+      }).catch(() => null);
       let pull = null;
-      try { pull = r?.code === 0 ? JSON.parse(r.stdout) : null; } catch { /* Not an answer. */ }
+      try {
+        pull = r?.code === 0 ? JSON.parse(r.stdout) : null;
+      } catch {
+        /* Not an answer. */
+      }
       asked.pull = pull?.title ? pull : null;
     })();
     if (first) await Promise.race([ask, cx.sleep(PULL_WAIT)]);
@@ -202,19 +346,34 @@ export class Reader {
   // What the shown session said when it finished, if that's newer than the last commit. Claude Code
   // keeps which session each of its processes runs, and each session's messages, in files.
   async readSaid(target, since) {
-    const { on } = this.panel.location(), t = target && !on ? terminals().find((each) => each.address === target) : null;
+    const { on } = this.panel.location(),
+      t = target && !on ? terminals().find((each) => each.address === target) : null;
     if (!t || (t.agent && t.agent !== "claude-code")) return null;
     try {
       const got = await hc(["get", target, "--json"]);
-      const pid = got.code === 0 ? JSON.parse(got.stdout).foreground?.pid : null, claude = `${home().replace(/[\\/]+$/, "").replace(/\\/g, "/")}/.claude`;
+      const pid = got.code === 0 ? JSON.parse(got.stdout).foreground?.pid : null,
+        claude = `${home()
+          .replace(/[\\/]+$/, "")
+          .replace(/\\/g, "/")}/.claude`;
       if (!Number.isInteger(pid)) return null;
-      const { sessionId, cwd } = JSON.parse(await readTextFile(`${claude}/sessions/${pid}.json`) ?? "{}");
+      const { sessionId, cwd } = JSON.parse((await readTextFile(`${claude}/sessions/${pid}.json`)) ?? "{}");
       if (!/^[\w-]+$/.test(sessionId ?? "") || !cwd) return null;
       // Read through git, which brings `tail` along on Windows too.
-      const tail = await exec("git", ["-c", `alias.tc-tail=!tail -c ${TAIL} --`, "tc-tail", `${claude}/projects/${cwd.replace(/[^A-Za-z0-9]/g, "-")}/${sessionId}.jsonl`], { cwd: this.panel.root });
+      const tail = await exec(
+        "git",
+        [
+          "-c",
+          `alias.tc-tail=!tail -c ${TAIL} --`,
+          "tc-tail",
+          `${claude}/projects/${cwd.replace(/[^A-Za-z0-9]/g, "-")}/${sessionId}.jsonl`,
+        ],
+        { cwd: this.panel.root },
+      );
       const said = tail.code === 0 ? lastSaid(tail.stdout) : null;
       return said && said.at > since ? { said, session: sessionName(t, this.panel.root) } : null;
-    } catch { return null; } // The files alone still say what changed.
+    } catch {
+      return null;
+    } // The files alone still say what changed.
   }
 
   // ---- the page's items
@@ -223,7 +382,9 @@ export class Reader {
     const { page } = this;
     this.moving = null; // What was moving is of the page before.
     if (!page) return;
-    const { files, summary, sections, opened } = page, items = [], used = new Map();
+    const { files, summary, sections, opened } = page,
+      items = [],
+      used = new Map();
     const add = (key, item) => {
       const nth = used.get(key) ?? 0;
       used.set(key, nth + 1);
@@ -231,33 +392,53 @@ export class Reader {
     };
     const body = (key, text) => {
       if (!text) return;
-      const { blocks } = piecesOf(text), foldKey = `${key}|rest`, long = blocks.length > SUMMARY_PIECES + 1, open = opened.has(foldKey);
-      blocks.forEach((block, index) => { if (!long || open || index < SUMMARY_PIECES) add(`${key}|${index}`, { kind: "piece", blocks, index, marks: [], path: null }); });
+      const { blocks } = piecesOf(text),
+        foldKey = `${key}|rest`,
+        long = blocks.length > SUMMARY_PIECES + 1,
+        open = opened.has(foldKey);
+      blocks.forEach((block, index) => {
+        if (!long || open || index < SUMMARY_PIECES)
+          add(`${key}|${index}`, { kind: "piece", blocks, index, marks: [], path: null });
+      });
       if (long) add(foldKey, { kind: "rest", foldKey, open });
     };
     add("title", { kind: "title" });
     body("summary", summary.body);
-    const commits = summary.commits.length <= CAPS.commits + 1 || opened.has("commits") ? summary.commits : summary.commits.slice(0, CAPS.commits);
+    const commits =
+      summary.commits.length <= CAPS.commits + 1 || opened.has("commits")
+        ? summary.commits
+        : summary.commits.slice(0, CAPS.commits);
     for (const commit of commits) {
-      const key = `commit|${commit.sha}`, open = opened.has(key);
+      const key = `commit|${commit.sha}`,
+        open = opened.has(key);
       add(key, { kind: "commit", commit, foldKey: key, open });
       if (open) body(`${key}|body`, commit.body);
     }
-    if (summary.commits.length > CAPS.commits + 1) add("commits", { kind: "commits", count: summary.commits.length - commits.length });
+    if (summary.commits.length > CAPS.commits + 1)
+      add("commits", { kind: "commits", count: summary.commits.length - commits.length });
     if (files.length) add("files", { kind: "files" });
     page.biggest = biggestFirst(files).slice(0, CAPS.listed); // Here and not as it draws, since there can be thousands.
-    const here = new Set(shownHere(files)), names = shortNames(files.map((file) => file.path));
+    const here = new Set(shownHere(files)),
+      names = shortNames(files.map((file) => file.path));
     this.names = new Map(files.map((file, i) => [file.path, names[i]]));
-    const onPage = page.shown = files.filter((file) => here.has(file) || oneLine(file)).slice(0, CAPS.files);
+    const onPage = (page.shown = files.filter((file) => here.has(file) || oneLine(file)).slice(0, CAPS.files));
     let before = false;
     for (const file of onPage) {
-      const { path } = file, section = sections.get(path), note = oneLine(file) ?? (section && !section.page && !section.items ? section.note : null), alone = note !== null;
+      const { path } = file,
+        section = sections.get(path),
+        note = oneLine(file) ?? (section && !section.page && !section.items ? section.note : null),
+        alone = note !== null;
       // Files with nothing under them sit together, like a list.
       add(`${path}|file`, { kind: "file", path, file, alone, close: alone && before, note, change: alone });
       before = alone;
-      for (const part of section?.page ? pageItems(section.page, { opened, path }) : section?.items ?? []) {
+      for (const part of section?.page ? pageItems(section.page, { opened, path }) : (section?.items ?? [])) {
         const block = part.kind === "piece" ? part.blocks[part.index] : null;
-        add(`${path}|${part.kind}|${block ? block.kind + hash(block.text) : part.key ?? part.id ?? part.line}`, { ...part, foldKey: part.key, path, file });
+        add(`${path}|${part.kind}|${block ? block.kind + hash(block.text) : (part.key ?? part.id ?? part.line)}`, {
+          ...part,
+          foldKey: part.key,
+          path,
+          file,
+        });
       }
     }
     if (onPage.length < files.length) add("past", { kind: "past", count: files.length - onPage.length });
@@ -268,16 +449,21 @@ export class Reader {
   // Opens or folds the page's list of files or commits. Folded, its button stays where it was, or a long list would
   // leave the page far down in code it had not reached yet.
   toggleList(kind, cx) {
-    const at = () => this.page.items.findIndex((item) => item.kind === kind), folds = this.page.opened.has(kind), i = at();
-    const under = folds && i >= 0 ? this.tops()[i] + this.heightOf(this.page.items[i]) - this.page.scroll.offset().y : null;
-    if (folds || kind === "files") this.flip(kind); else this.toggle(kind, cx); // Its button holds still, and files change their order, so neither can slide.
+    const at = () => this.page.items.findIndex((item) => item.kind === kind),
+      folds = this.page.opened.has(kind),
+      i = at();
+    const under =
+      folds && i >= 0 ? this.tops()[i] + this.heightOf(this.page.items[i]) - this.page.scroll.offset().y : null;
+    if (folds || kind === "files") this.flip(kind);
+    else this.toggle(kind, cx); // Its button holds still, and files change their order, so neither can slide.
     cx.notify();
     if (under !== null && at() >= 0) this.hold(this.page.items[at()], 1, under);
   }
 
   flip(key) {
     const { opened } = this.page;
-    if (opened.has(key)) opened.delete(key); else opened.add(key);
+    if (opened.has(key)) opened.delete(key);
+    else opened.add(key);
     this.landed = null;
     this.compose();
   }
@@ -285,11 +471,17 @@ export class Reader {
   // move as one, and stay on the page until they have closed.
   toggle(key, cx) {
     this.settle();
-    const { page } = this, { motion } = this.panel, name = `reader-${key}`, open = !page.opened.has(key), { items, changes } = page;
+    const { page } = this,
+      { motion } = this.panel,
+      name = `reader-${key}`,
+      open = !page.opened.has(key),
+      { items, changes } = page;
     cx.notify();
     this.flip(key);
     // One run of items, found by where the two pages part: a key can move on to a later item with the same words.
-    const [more, less] = open ? [page.items, items] : [items, page.items], from = more.findIndex((item, i) => item.key !== less[i]?.key), moves = more.slice(from, from + more.length - less.length);
+    const [more, less] = open ? [page.items, items] : [items, page.items],
+      from = more.findIndex((item, i) => item.key !== less[i]?.key),
+      moves = more.slice(from, from + more.length - less.length);
     if (from < 0 || !moves.length) return motion.fold(name, open, cx); // It opens inside an item.
     const tall = moves.reduce((sum, item) => sum + this.heightOf(item), 0);
     motion.fold(name, open, cx, tall);
@@ -298,14 +490,21 @@ export class Reader {
     if (!open) Object.assign(page, { items, changes });
   }
   // The page as it is once what was moving is done.
-  settle() { if (this.moving) this.compose(); }
+  settle() {
+    if (this.moving) this.compose();
+  }
 
   // ---- where the page is scrolled to
 
   // Asked for several times a draw, so it's added up again only once a height or the items have changed.
   tops() {
-    const { page } = this, { items, heights: { turn } } = page;
-    if (page.placed?.items !== items || page.placed.turn !== turn) page.placed = { items, turn, tops: topsOf(items.map((item) => this.heightOf(item))) };
+    const { page } = this,
+      {
+        items,
+        heights: { turn },
+      } = page;
+    if (page.placed?.items !== items || page.placed.turn !== turn)
+      page.placed = { items, turn, tops: topsOf(items.map((item) => this.heightOf(item))) };
     return page.placed.tops;
   }
   // What an item measured, or about what it will before its first draw.
@@ -319,19 +518,33 @@ export class Reader {
   }
 
   // Keeps the point `share` of the way into an item `down` from the view's top, while heights settle.
-  hold({ key, path, line }, share, down) { this.held = { key, path, line, share, down, until: Date.now() + HOLD, moved: true, anchor: null }; }
+  hold({ key, path, line }, share, down) {
+    this.held = { key, path, line, share, down, until: Date.now() + HOLD, moved: true, anchor: null };
+  }
 
   // New heights above would move the words being read, so what's a third of the way down the view,
   // about where the eyes are, stays there. The page's top stays its top.
   holdPlace() {
-    const { page } = this, now = Date.now();
+    const { page } = this,
+      now = Date.now();
     // A page that moves on its own is still at the item jumped to.
-    if (this.landed && page?.items.length) { this.reading(); if (this.landed) this.landed.y = null; }
-    if (this.held && now < this.held.until) { this.held.until = now + HOLD; return; }
+    if (this.landed && page?.items.length) {
+      this.reading();
+      if (this.landed) this.landed.y = null;
+    }
+    if (this.held && now < this.held.until) {
+      this.held.until = now + HOLD;
+      return;
+    }
     if (!page?.items.length) return;
-    const y = page.scroll.offset().y, down = page.scroll.viewport_size().height / 3;
+    const y = page.scroll.offset().y,
+      down = page.scroll.viewport_size().height / 3;
     if (y <= 0 || !down) return;
-    const tops = this.tops(), at = Math.min(page.items.length - 1, tops.findLastIndex((top) => top <= y + down));
+    const tops = this.tops(),
+      at = Math.min(
+        page.items.length - 1,
+        tops.findLastIndex((top) => top <= y + down),
+      );
     this.hold(page.items[at], (y + down - tops[at]) / (this.heightOf(page.items[at]) || 1), down);
   }
 
@@ -342,31 +555,46 @@ export class Reader {
     const { held } = this;
     if (!held) return null;
     if (held.moved) {
-      const at = this.find(held), tall = page.scroll.viewport_size().height;
-      if (at < 0) { this.held = null; return null; }
+      const at = this.find(held),
+        tall = page.scroll.viewport_size().height;
+      if (at < 0) {
+        this.held = null;
+        return null;
+      }
       if (!tall) return null;
-      const tops = this.tops(), top = tops[at] + this.heightOf(page.items[at]) * held.share - held.down;
+      const tops = this.tops(),
+        top = tops[at] + this.heightOf(page.items[at]) * held.share - held.down;
       held.anchor = { top: Math.max(0, Math.min(Math.round(top), tops.at(-1) + AFTER - tall)), tall };
       held.moved = false;
       page.scroll.scroll_to_item(0);
-    } else if (Date.now() > held.until) { this.held = null; return null; }
+    } else if (Date.now() > held.until) {
+      this.held = null;
+      return null;
+    }
     return held.anchor;
   }
 
   // Puts an item near the top, a file's bar right under the header.
   jump(at) {
-    const item = this.page.items[at], down = item?.kind === "file" ? 12 - gapOver(item) : ABOVE;
+    const item = this.page.items[at],
+      down = item?.kind === "file" ? 12 - gapOver(item) : ABOVE;
     if (!item) return;
     this.hold(item, 0, down);
     this.landed = { key: item.key, path: item.path, line: item.line, y: null };
   }
 
   // To a file, or the item nearest a line of it. Asked for before its changes are there, it waits.
-  goTo(path, line = null) { this.want = { path, line }; }
+  goTo(path, line = null) {
+    this.want = { path, line };
+  }
   // To the page's top.
-  goToTop() { this.want = null; if (this.page?.items.length) this.jump(0); }
+  goToTop() {
+    this.want = null;
+    if (this.page?.items.length) this.jump(0);
+  }
   goToWanted() {
-    const { path, line } = this.want, { sections, files } = this.page;
+    const { path, line } = this.want,
+      { sections, files } = this.page;
     if (line !== null && !sections.has(path) && shownHere(files).some((file) => file.path === path)) return;
     this.want = null;
     this.jump(this.nearest(path, line));
@@ -380,26 +608,43 @@ export class Reader {
   // isn't a place in the file.
   nearest(path, line) {
     const { items } = this.page;
-    let at = items.findIndex((item) => item.path === path), best = 0;
-    if (line) items.forEach((item, i) => { if (item.path === path && item.kind !== "more" && item.line > best && item.line <= line) { at = i; best = item.line; } });
+    let at = items.findIndex((item) => item.path === path),
+      best = 0;
+    if (line)
+      items.forEach((item, i) => {
+        if (item.path === path && item.kind !== "more" && item.line > best && item.line <= line) {
+          at = i;
+          best = item.line;
+        }
+      });
     return at;
   }
 
   // The item being read: the one jumped to, until the page is scrolled, else the last to start in
   // the top of the view.
   reading() {
-    const { page, landed } = this, y = page.scroll.offset().y, at = landed ? this.find(landed) : -1;
+    const { page, landed } = this,
+      y = page.scroll.offset().y,
+      at = landed ? this.find(landed) : -1;
     if (landed) {
       if (at >= 0 && this.held) return at;
       landed.y ??= y;
       if (at >= 0 && landed.y === y) return at;
       this.landed = null;
     }
-    return Math.min(page.items.length - 1, Math.max(0, this.tops().findLastIndex((top) => top <= y + ABOVE + 1)));
+    return Math.min(
+      page.items.length - 1,
+      Math.max(
+        0,
+        this.tops().findLastIndex((top) => top <= y + ABOVE + 1),
+      ),
+    );
   }
   // Which change that is, from 0, or -1 while still in the summary. A file's bar is its first one's.
   changeAt() {
-    const { items, changes } = this.page, at = this.reading(), first = items[at]?.kind === "file" ? changes.findIndex((i) => i >= at && items[i].path === items[at].path) : -1;
+    const { items, changes } = this.page,
+      at = this.reading(),
+      first = items[at]?.kind === "file" ? changes.findIndex((i) => i >= at && items[i].path === items[at].path) : -1;
     return first >= 0 ? first : changes.findLastIndex((i) => i <= at);
   }
   // The file and line being read, or null in the summary.
@@ -410,7 +655,9 @@ export class Reader {
 
   stepChange(by) {
     if (!this.page?.changes?.length) return;
-    const { changes } = this.page, now = this.changeAt(), next = now < 0 ? (by > 0 ? 0 : changes.length - 1) : (now + by + changes.length) % changes.length;
+    const { changes } = this.page,
+      now = this.changeAt(),
+      next = now < 0 ? (by > 0 ? 0 : changes.length - 1) : (now + by + changes.length) % changes.length;
     this.jump(changes[next]);
   }
   stepFile(by) {
@@ -422,42 +669,62 @@ export class Reader {
 
   // Ticks the file being read and goes to the next one still to look at.
   viewedNext(cx) {
-    const path = this.place()?.path, file = this.page?.files.find((each) => each.path === path);
+    const path = this.place()?.path,
+      file = this.page?.files.find((each) => each.path === path);
     if (!file) return;
-    const was = file.viewed, on = (cx) => {
-      // A new file is ticked a moment later, when you may have gone on by yourself.
-      if (!was && (this.want || this.place()?.path !== path)) { cx.notify(); return; }
-      const { files, shown } = this.page, next = nextUnviewed(shown, shown.findIndex((each) => each.path === path));
-      if (next >= 0) this.goTo(shown[next].path);
-      else if (file.viewed && was) this.panel.toList(files.find((each) => !each.viewed)?.path ?? null, null, cx);
-      cx.notify();
-    };
-    if (file.viewed) on(cx); else this.panel.toggleViewed(cx, file, on);
+    const was = file.viewed,
+      on = (cx) => {
+        // A new file is ticked a moment later, when you may have gone on by yourself.
+        if (!was && (this.want || this.place()?.path !== path)) {
+          cx.notify();
+          return;
+        }
+        const { files, shown } = this.page,
+          next = nextUnviewed(
+            shown,
+            shown.findIndex((each) => each.path === path),
+          );
+        if (next >= 0) this.goTo(shown[next].path);
+        else if (file.viewed && was) this.panel.toList(files.find((each) => !each.viewed)?.path ?? null, null, cx);
+        cx.notify();
+      };
+    if (file.viewed) on(cx);
+    else this.panel.toggleViewed(cx, file, on);
   }
 
   scrolled(cx) {
-    this.held = null; this.scrolledAt = Date.now();
+    this.held = null;
+    this.scrolledAt = Date.now();
     if (this.landed) this.landed.y ??= this.page.scroll.offset().y;
     if (this.watching) return;
     this.watching = true;
     // The wheel's own move shows in the offset only after the next frame.
-    cx.spawn(async (cx) => { await cx.sleep(30); this.watching = false; this.follow(cx); });
+    cx.spawn(async (cx) => {
+      await cx.sleep(30);
+      this.watching = false;
+      this.follow(cx);
+    });
   }
-  follow(cx) { if (this.moved()) cx.notify(); }
+  follow(cx) {
+    if (this.moved()) cx.notify();
+  }
   // Whether the page was scrolled past what's drawn, or the floating bar is out of date.
   moved() {
     if (!this.page?.files.length) return false; // Nothing of it is drawn.
     return Math.abs(this.page.scroll.offset().y - this.drawnAt) > this.ahead() / 2 || this.barState() !== this.drawnBar;
   }
   barState() {
-    const at = this.changeAt(), path = this.place()?.path;
+    const at = this.changeAt(),
+      path = this.place()?.path;
     return path ? `${Math.max(0, at)}|${path}` : "";
   }
 
   // ---- drawing
 
   picture(block, path, cx) {
-    const { page, panel } = this, id = `${path}|${block.src}`, known = page.images.get(id);
+    const { page, panel } = this,
+      id = `${path}|${block.src}`,
+      known = page.images.get(id);
     if (known && !known.old) return known;
     const asked = { ...known, old: false, loading: !known?.path };
     page.images.set(id, asked);
@@ -465,7 +732,10 @@ export class Reader {
       // Another machine's pictures can't be read from here. With nothing to wait for, this is still
       // the draw that asked, when a redraw can't be.
       if (panel.on || !path) await cx.sleep(0);
-      const copy = panel.on || !path ? null : await copyImage(block.src, under(panel.root, path), (ms) => cx.sleep(ms)).catch(() => null);
+      const copy =
+        panel.on || !path
+          ? null
+          : await copyImage(block.src, under(panel.root, path), (ms) => cx.sleep(ms)).catch(() => null);
       if (page.images.get(id) === asked) page.images.set(id, { ...copy, loading: false });
       cx.notify();
     });
@@ -476,93 +746,194 @@ export class Reader {
   openLink(url, path, cx) {
     if (!url) return;
     if (url.startsWith("#")) {
-      const pieces = this.page.sections.get(path)?.page?.pieces.filter((piece) => piece.block) ?? [], at = sectionAt(pieces.map((piece) => piece.block), url);
-      if (at >= 0) { this.unfold(path, pieces[at].line); this.goTo(path, pieces[at].line); cx.notify(); }
+      const pieces = this.page.sections.get(path)?.page?.pieces.filter((piece) => piece.block) ?? [],
+        at = sectionAt(
+          pieces.map((piece) => piece.block),
+          url,
+        );
+      if (at >= 0) {
+        this.unfold(path, pieces[at].line);
+        this.goTo(path, pieces[at].line);
+        cx.notify();
+      }
       return;
     }
-    if (/^https?:/i.test(url)) { cx.open_url(url); return; }
+    if (/^https?:/i.test(url)) {
+      cx.open_url(url);
+      return;
+    }
     if (!path || /^[a-z][a-z0-9+.-]+:/i.test(url)) return;
-    const { root } = this.panel, top = under(root, ""), abs = resolvePath(url.replace(/#.*$/, ""), under(root, path));
+    const { root } = this.panel,
+      top = under(root, ""),
+      abs = resolvePath(url.replace(/#.*$/, ""), under(root, path));
     if (abs?.toLowerCase().startsWith(top.toLowerCase())) this.panel.showInFiles(root, abs.slice(top.length));
   }
 
   // Opens the fold a line of a file is in, if any.
   unfold(path, line) {
-    const fold = this.page.items.find((item) => item.kind === "fold" && !item.open && item.path === path && item.line <= line && line < item.line + item.count);
-    if (fold) { this.page.opened.add(fold.foldKey); this.compose(); }
+    const fold = this.page.items.find(
+      (item) =>
+        item.kind === "fold" && !item.open && item.path === path && item.line <= line && line < item.line + item.count,
+    );
+    if (fold) {
+      this.page.opened.add(fold.foldKey);
+      this.compose();
+    }
   }
 
   // What's left of the panel inside the page's margins, which a page at full width takes all of.
-  pad() { return this.panel.width < 480 ? 18 : 36; }
-  room() { return this.panel.width - 2 * this.pad(); }
+  pad() {
+    return this.panel.width < 480 ? 18 : 36;
+  }
+  room() {
+    return this.panel.width - 2 * this.pad();
+  }
   across() {
-    const { width } = this.panel, pad = this.pad(), column = columnOf(this.room(), this.panel.wide("reader")), left = Math.round((width - column) / 2);
+    const { width } = this.panel,
+      pad = this.pad(),
+      column = columnOf(this.room(), this.panel.wide("reader")),
+      left = Math.round((width - column) / 2);
     return { left, column, reach: left - pad, past: left - pad, height: this.height };
   }
 
-  ahead() { return Math.min(AHEAD * (this.height || 1000), AHEAD_MOST); }
+  ahead() {
+    return Math.min(AHEAD * (this.height || 1000), AHEAD_MOST);
+  }
   // Only what's in view or near it is drawn, as a line of code takes 0.2ms and a page can
   // have thousands. The rest keep their place by height, and the ones never drawn at this width and font
   // take turns until each has been, so a jump lands where it should.
   nearby(column, at) {
-    const { page } = this, tops = this.tops(), tall = this.height || 1000, ahead = this.ahead(), size = `${column}|${pageFont()}|${settings().font_size}|${settings().terminal_line_height}`;
-    if (page.size !== size) { if (page.size) this.holdPlace(); page.size = size; page.measured.clear(); }
+    const { page } = this,
+      tops = this.tops(),
+      tall = this.height || 1000,
+      ahead = this.ahead(),
+      size = `${column}|${pageFont()}|${settings().font_size}|${settings().terminal_line_height}`;
+    if (page.size !== size) {
+      if (page.size) this.holdPlace();
+      page.size = size;
+      page.measured.clear();
+    }
     this.drawnAt = at;
     // What's under a fold is near for where it is while that's shut, too, but not what's in it, which can be a whole file.
     let shut = 0;
     return page.items.map((item, i) => {
       const inside = this.moving?.keys.has(item.key);
       if (inside) shut += tops[i + 1] - tops[i];
-      return (inside ? [0] : [0, shut]).some((less) => tops[i + 1] - less >= at - ahead && tops[i] - less <= at + tall + ahead);
+      return (inside ? [0] : [0, shut]).some(
+        (less) => tops[i + 1] - less >= at - ahead && tops[i] - less <= at + tall + ahead,
+      );
     });
   }
 
   render(t, cx) {
     if (this.moving && !this.panel.motion.folds.has(this.moving.name)) this.settle();
-    const { page, moving } = this, zoom = settings().zoom ?? 1, across = this.across(), anchor = this.anchor(), near = this.nearby(across.column, anchor?.top ?? page.scroll.offset().y);
+    const { page, moving } = this,
+      zoom = settings().zoom ?? 1,
+      across = this.across(),
+      anchor = this.anchor(),
+      near = this.nearby(across.column, anchor?.top ?? page.scroll.offset().y);
     this.drawnBar = this.barState();
     // Neighbors that aren't drawn share one empty child, since even that many empty ones take too long.
-    const all = [], inside = [], leave = () => { if (space) children.push(div().h(space).flex_none()); space = 0; };
+    const all = [],
+      inside = [],
+      leave = () => {
+        if (space) children.push(div().h(space).flex_none());
+        space = 0;
+      };
     // Learning heights waits until the page holds still, since each step of a scroll or a fold needs the time.
-    const tops = this.tops(), still = !moving && Date.now() - this.scrolledAt >= RESTS;
-    let spent = 0, waiting = false, space = 0, children = all, at = -1;
+    const tops = this.tops(),
+      still = !moving && Date.now() - this.scrolledAt >= RESTS;
+    let spent = 0,
+      waiting = false,
+      space = 0,
+      children = all,
+      at = -1;
     page.items.forEach((item, i) => {
       // What moves is in a box of its own.
       const into = moving?.keys.has(item.key) ? inside : all;
-      if (into !== children) { leave(); children = into; if (into === inside) at = all.length; }
+      if (into !== children) {
+        leave();
+        children = into;
+        if (into === inside) at = all.length;
+      }
       const known = page.measured.has(item.key);
-      if (!near[i] && (known || !still || spent > BATCH)) { waiting ||= !known; space += this.heightOf(item); return; }
+      if (!near[i] && (known || !still || spent > BATCH)) {
+        waiting ||= !known;
+        space += this.heightOf(item);
+        return;
+      }
       leave();
-      const began = performance.now(), drawn = this.draw(item, t, across, cx);
+      const began = performance.now(),
+        drawn = this.draw(item, t, across, cx);
       if (!near[i]) spent += performance.now() - began;
       page.measured.add(item.key);
-      children.push(div().id(`item-${page.id}|${item.key}`).pl(across.left).w_full().flex_none()
-        .on_size_change((size, cx) => {
-          const height = size.height / zoom;
-          if (height === page.heights.get(item.key)) return;
-          // One above the view that wasn't the height it was taken for would push the words down.
-          if (!this.held && tops[i] < page.scroll.offset().y) this.holdPlace();
-          page.heights.set(item.key, height);
-          if (this.held) { this.held.moved = true; cx.notify(); }
-        }).child(drawn));
+      children.push(
+        div()
+          .id(`item-${page.id}|${item.key}`)
+          .pl(across.left)
+          .w_full()
+          .flex_none()
+          .on_size_change((size, cx) => {
+            const height = size.height / zoom;
+            if (height === page.heights.get(item.key)) return;
+            // One above the view that wasn't the height it was taken for would push the words down.
+            if (!this.held && tops[i] < page.scroll.offset().y) this.holdPlace();
+            page.heights.set(item.key, height);
+            if (this.held) {
+              this.held.moved = true;
+              cx.notify();
+            }
+          })
+          .child(drawn),
+      );
     });
     leave();
     if (at >= 0) all.splice(at, 0, ...this.panel.motion.folded(moving.name, moving.open, () => inside));
-    if (waiting && !this.learning) { this.learning = true; cx.spawn(async (cx) => { await cx.sleep(still ? 16 : RESTS); this.learning = false; cx.notify(); }); }
-    return div().id("reader").flex_1().min_h(0).w_full().relative()
-      .on_size_change((size, cx) => { if (size.height / zoom !== this.height) { this.height = size.height / zoom; cx.notify(); } })
+    if (waiting && !this.learning) {
+      this.learning = true;
+      cx.spawn(async (cx) => {
+        await cx.sleep(still ? 16 : RESTS);
+        this.learning = false;
+        cx.notify();
+      });
+    }
+    return div()
+      .id("reader")
+      .flex_1()
+      .min_h(0)
+      .w_full()
+      .relative()
+      .on_size_change((size, cx) => {
+        if (size.height / zoom !== this.height) {
+          this.height = size.height / zoom;
+          cx.notify();
+        }
+      })
       .on_window_mouse_move((_e, cx) => this.follow(cx)) // A drag of the scrollbar.
-      .child(v_flex().id(`reader-${page.id}`).size_full().font_family(UI_FONT).overflow_y_scroll().track_scroll(page.scroll).on_scroll_wheel((_e, cx) => this.scrolled(cx))
-        .when(Boolean(anchor), (e) => e.child(div().id("scroll-anchor").absolute().left(0).w(1).top(anchor.top).h(anchor.tall)))
-        .children(all)
-        .child(div().h(AFTER).flex_none()))
+      .child(
+        v_flex()
+          .id(`reader-${page.id}`)
+          .size_full()
+          .font_family(UI_FONT)
+          .overflow_y_scroll()
+          .track_scroll(page.scroll)
+          .on_scroll_wheel((_e, cx) => this.scrolled(cx))
+          .when(Boolean(anchor), (e) =>
+            e.child(div().id("scroll-anchor").absolute().left(0).w(1).top(anchor.top).h(anchor.tall)),
+          )
+          .children(all)
+          .child(div().h(AFTER).flex_none()),
+      )
       .children(scrollBar(t, `reader-${page.id}`, page.scroll))
       .when(this.drawnBar !== "" && page.changes.length > 0, (e) => e.child(this.bar(t)));
   }
 
   draw(each, t, across, cx) {
-    const { moving } = this, item = moving && each.foldKey === moving.key ? { ...each, open: moving.open } : each; // Still the page from before it closed.
-    const { column } = across, box = () => div().w(column), { kind } = item;
+    const { moving } = this,
+      item = moving && each.foldKey === moving.key ? { ...each, open: moving.open } : each; // Still the page from before it closed.
+    const { column } = across,
+      box = () => div().w(column),
+      { kind } = item;
     if (kind === "title") return this.title(t, column);
     if (kind === "commit") return this.commit(item, t, column);
     if (kind === "files") return this.fileLines(t, column);
@@ -570,168 +941,631 @@ export class Reader {
     if (kind === "code") return this.code(item, t, column);
     if (kind === "gone") return this.gone(item, t, column);
     if (kind === "piece") {
-      const block = item.blocks[item.index], marks = item.marks.map(([from, to]) => [from, to, lookOf(t).fresh]), head = block.kind === "h2" || block.kind === "h3";
+      const block = item.blocks[item.index],
+        marks = item.marks.map(([from, to]) => [from, to, lookOf(t).fresh]),
+        head = block.kind === "h2" || block.kind === "h3";
       return drawPiece(t, `${this.page.id}|${item.key}`, item.blocks, item.index, across, {
-        onLink: (url, cx) => this.openLink(url, item.path, cx), picture: (b) => this.picture(b, item.path, cx),
-        fresh: item.fresh, marks: head || block.kind === "front" ? [] : marks, found: head ? marks : [], freshNames: item.names,
+        onLink: (url, cx) => this.openLink(url, item.path, cx),
+        picture: (b) => this.picture(b, item.path, cx),
+        fresh: item.fresh,
+        marks: head || block.kind === "front" ? [] : marks,
+        found: head ? marks : [],
+        freshNames: item.names,
       });
     }
-    if (kind === "old") return box().pt(9).map((e) => (["code", "table", "front"].includes(item.like) ? e.text_size(14) : e.text_size(16).map(reading))).line_height(1.6).text_color(t.dim).child(div().pl(item.inset ? LIST_INSET : 0).line_through().child(item.text));
-    if (kind === "fold") return box().py(10).child(this.band(`fold-${item.key}`, `${item.open ? "Hide" : "Show"} ${count(item.count, "line", "lines")}`, item, t));
-    if (kind === "rest") return box().pt(8).child(this.band("rest", item.open ? "Show less" : "Show the rest", item, t));
-    const button = (id, label, onClick, top) => box().pt(top).child(h_flex().child(quiet(id, label, t, onClick)));
-    if (kind === "commits") return button("more-commits", item.count ? `Show ${count(item.count, "earlier commit", "earlier commits")}` : "Show fewer commits", (cx) => this.toggleList("commits", cx), 6);
-    if (kind === "past") return button("past", `Open ${count(item.count, "more file", "more files")} in List`, (cx) => this.panel.toList(null, null, cx), 32);
-    return button(`more-${item.key}`, `Open ${item.lines ? count(item.lines, "more changed line", "more changed lines") : count(item.changes, "more change", "more changes")} in List`, (cx) => this.panel.toList(item.path, item.line, cx), 10);
+    if (kind === "old")
+      return box()
+        .pt(9)
+        .map((e) => (["code", "table", "front"].includes(item.like) ? e.text_size(14) : e.text_size(16).map(reading)))
+        .line_height(1.6)
+        .text_color(t.dim)
+        .child(
+          div()
+            .pl(item.inset ? LIST_INSET : 0)
+            .line_through()
+            .child(item.text),
+        );
+    if (kind === "fold")
+      return box()
+        .py(10)
+        .child(
+          this.band(
+            `fold-${item.key}`,
+            `${item.open ? "Hide" : "Show"} ${count(item.count, "line", "lines")}`,
+            item,
+            t,
+          ),
+        );
+    if (kind === "rest")
+      return box()
+        .pt(8)
+        .child(this.band("rest", item.open ? "Show less" : "Show the rest", item, t));
+    const button = (id, label, onClick, top) =>
+      box()
+        .pt(top)
+        .child(h_flex().child(quiet(id, label, t, onClick)));
+    if (kind === "commits")
+      return button(
+        "more-commits",
+        item.count ? `Show ${count(item.count, "earlier commit", "earlier commits")}` : "Show fewer commits",
+        (cx) => this.toggleList("commits", cx),
+        6,
+      );
+    if (kind === "past")
+      return button(
+        "past",
+        `Open ${count(item.count, "more file", "more files")} in List`,
+        (cx) => this.panel.toList(null, null, cx),
+        32,
+      );
+    return button(
+      `more-${item.key}`,
+      `Open ${item.lines ? count(item.lines, "more changed line", "more changed lines") : count(item.changes, "more change", "more changes")} in List`,
+      (cx) => this.panel.toList(item.path, item.line, cx),
+      10,
+    );
   }
 
   title(t, column) {
     const { title, from, number, url, commits, at, session, note } = this.page.summary;
-    const source = { pull: `From pull request #${number}`, commit: "From the commit message", commits: `From ${thousands(commits.length)} commit messages`, session: `From what ${session} last said` }[from] ?? "No commit or pull request describes this yet";
-    return div().w(column).pt(32).pb(12)
+    const source =
+      {
+        pull: `From pull request #${number}`,
+        commit: "From the commit message",
+        commits: `From ${thousands(commits.length)} commit messages`,
+        session: `From what ${session} last said`,
+      }[from] ?? "No commit or pull request describes this yet";
+    return div()
+      .w(column)
+      .pt(32)
+      .pb(12)
       .child(div().text_size(titleSize(column)).line_height(1.15).font_semibold().map(reading).child(title))
-      .child(h_flex().pt(8).text_size(TEXT).line_height(1.5).text_color(t.dim)
-        .child(div().id("summary-source").min_w(0).when(Boolean(url || at), (e) => e.map(tipOn(t, "summary-source", url ? "Open on GitHub" : moment(at)))).when(Boolean(url), (e) => e.cursor_pointer().hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => cx.open_url(url))).child(`${source}${at ? `, ${day(at, { spelled: true })}` : ""}${note}`)));
+      .child(
+        h_flex()
+          .pt(8)
+          .text_size(TEXT)
+          .line_height(1.5)
+          .text_color(t.dim)
+          .child(
+            div()
+              .id("summary-source")
+              .min_w(0)
+              .when(Boolean(url || at), (e) => e.map(tipOn(t, "summary-source", url ? "Open on GitHub" : moment(at))))
+              .when(Boolean(url), (e) =>
+                e
+                  .cursor_pointer()
+                  .hover((s) => s.text_color(t.foreground))
+                  .on_click((_e, cx) => cx.open_url(url)),
+              )
+              .child(`${source}${at ? `, ${day(at, { spelled: true })}` : ""}${note}`),
+          ),
+      );
   }
 
   commit({ commit, foldKey, open, key }, t, column) {
     const body = Boolean(commit.body);
-    return div().w(column).child(h_flex().id(`row-${key}`).ml(-8).mr(-8).px(8).py(4).gap(8).items_start().rounded(lookOf(t).corner)
-      .when(body, (e) => e.cursor_pointer().map(lights(t, `row-${key}`)).on_click((_e, cx) => this.toggle(foldKey, cx)))
-      .child(h_flex().h(24).w(ICON).flex_none().items_center().when(body, (e) => e.text_color(t.dim).child(foldArrow(t, `arrow-${key}`, open))))
-      .child(div().flex_1().min_w(0).text_size(16).line_height("24px").child(commit.title))
-      .when(Boolean(commit.area) && column >= NARROW, (e) => e.child(div().flex_none().max_w(140).truncate().text_size(TEXT).line_height("24px").text_color(t.dim).child(commit.area)))
-      .child(div().id(`when-${key}`).flex_none().text_size(TEXT).line_height("24px").text_color(t.dim).map(tipOn(t, `when-${key}`, moment(commit.at))).child(day(commit.at))));
+    return div()
+      .w(column)
+      .child(
+        h_flex()
+          .id(`row-${key}`)
+          .ml(-8)
+          .mr(-8)
+          .px(8)
+          .py(4)
+          .gap(8)
+          .items_start()
+          .rounded(lookOf(t).corner)
+          .when(body, (e) =>
+            e
+              .cursor_pointer()
+              .map(lights(t, `row-${key}`))
+              .on_click((_e, cx) => this.toggle(foldKey, cx)),
+          )
+          .child(
+            h_flex()
+              .h(24)
+              .w(ICON)
+              .flex_none()
+              .items_center()
+              .when(body, (e) => e.text_color(t.dim).child(foldArrow(t, `arrow-${key}`, open))),
+          )
+          .child(div().flex_1().min_w(0).text_size(16).line_height("24px").child(commit.title))
+          .when(Boolean(commit.area) && column >= NARROW, (e) =>
+            e.child(
+              div()
+                .flex_none()
+                .max_w(140)
+                .truncate()
+                .text_size(TEXT)
+                .line_height("24px")
+                .text_color(t.dim)
+                .child(commit.area),
+            ),
+          )
+          .child(
+            div()
+              .id(`when-${key}`)
+              .flex_none()
+              .text_size(TEXT)
+              .line_height("24px")
+              .text_color(t.dim)
+              .map(tipOn(t, `when-${key}`, moment(commit.at)))
+              .child(day(commit.at)),
+          ),
+      );
   }
 
   counts(file, t, slots = null) {
-    const one = (text, color, width) => h_flex().flex_none().when(Boolean(width), (e) => e.w(width)).justify_end().text_color(color).when(Boolean(text), (e) => e.child(figures(text, TEXT)));
-    return h_flex().flex_none().gap(8).text_size(TEXT)
-      .when(Boolean(file.add || slots?.add), (e) => e.child(one(file.add ? `+${thousands(file.add)}` : "", t.added_words, slots?.add)))
-      .when(Boolean(file.del || slots?.del), (e) => e.child(one(file.del ? `−${thousands(file.del)}` : "", t.removed, slots?.del)));
+    const one = (text, color, width) =>
+      h_flex()
+        .flex_none()
+        .when(Boolean(width), (e) => e.w(width))
+        .justify_end()
+        .text_color(color)
+        .when(Boolean(text), (e) => e.child(figures(text, TEXT)));
+    return h_flex()
+      .flex_none()
+      .gap(8)
+      .text_size(TEXT)
+      .when(Boolean(file.add || slots?.add), (e) =>
+        e.child(one(file.add ? `+${thousands(file.add)}` : "", t.added_words, slots?.add)),
+      )
+      .when(Boolean(file.del || slots?.del), (e) =>
+        e.child(one(file.del ? `−${thousands(file.del)}` : "", t.removed, slots?.del)),
+      );
   }
 
   // One line for each file: what it is, where in it the changes are, and how much. A click goes to it. A list too long
   // to show whole starts with the biggest changes, and opened it goes by path, as the page under it does.
   fileLines(t, column) {
-    const { files, sections, opened, items } = this.page, all = files.length <= CAPS.listed + 2 || opened.has("files"), listed = all ? files.slice(0, CAPS.files) : this.page.biggest;
-    const sum = (name) => files.reduce((n, file) => n + file[name], 0), viewed = files.filter((file) => file.viewed).length, onPage = new Set(items.map((item) => item.path));
-    const widest = (sign, name) => Math.max(0, ...listed.map((file) => (file[name] ? figuresPx(`${sign}${thousands(file[name])}`, TEXT) : 0)));
+    const { files, sections, opened, items } = this.page,
+      all = files.length <= CAPS.listed + 2 || opened.has("files"),
+      listed = all ? files.slice(0, CAPS.files) : this.page.biggest;
+    const sum = (name) => files.reduce((n, file) => n + file[name], 0),
+      viewed = files.filter((file) => file.viewed).length,
+      onPage = new Set(items.map((item) => item.path));
+    const widest = (sign, name) =>
+      Math.max(0, ...listed.map((file) => (file[name] ? figuresPx(`${sign}${thousands(file[name])}`, TEXT) : 0)));
     // The totals sit over the numbers they add up, so a column is as wide as the wider of the two.
-    const total = { add: sum("add"), del: sum("del") }, narrow = column < NARROW;
-    const slot = (sign, name) => Math.max(widest(sign, name), total[name] ? figuresPx(`${sign}${thousands(total[name])}`, TEXT) : 0), slots = { add: slot("+", "add"), del: slot("−", "del") };
+    const total = { add: sum("add"), del: sum("del") },
+      narrow = column < NARROW;
+    const slot = (sign, name) =>
+        Math.max(widest(sign, name), total[name] ? figuresPx(`${sign}${thousands(total[name])}`, TEXT) : 0),
+      slots = { add: slot("+", "add"), del: slot("−", "del") };
     // On a narrow panel a note shows only where it leaves the name whole, past the letter's and the row's own space.
-    const fits = (file, note) => note && textPx(this.names.get(file.path) + note, TEXT) + slots.add + slots.del + 70 <= column;
+    const fits = (file, note) =>
+      note && textPx(this.names.get(file.path) + note, TEXT) + slots.add + slots.del + 70 <= column;
     // On a narrow panel the viewed count leaves before it would push the totals out, and then how the list is sorted.
-    const label = `${this.panel.limited ? "First " : ""}${count(files.length, "file", "files")}`, notes = [!all && "Biggest first", viewed > 0 && `${thousands(viewed)} viewed`].filter(Boolean);
-    const roomy = () => textPx(label, 18) * 1.06 + notes.reduce((px, note) => px + textPx(note, TEXT) + 10, 0) + slots.add + slots.del + 8 + 2 * 10 <= column; // 18 is semibold, a little wider.
+    const label = `${this.panel.limited ? "First " : ""}${count(files.length, "file", "files")}`,
+      notes = [!all && "Biggest first", viewed > 0 && `${thousands(viewed)} viewed`].filter(Boolean);
+    const roomy = () =>
+      textPx(label, 18) * 1.06 +
+        notes.reduce((px, note) => px + textPx(note, TEXT) + 10, 0) +
+        slots.add +
+        slots.del +
+        8 +
+        2 * 10 <=
+      column; // 18 is semibold, a little wider.
     while (notes.length && !roomy()) notes.pop();
-    return div().w(column).pt(28)
-      .child(h_flex().h(ROW).mb(4).gap(10).items_center()
-        .child(div().text_size(18).font_semibold().child(label))
-        .children(notes.map((note) => div().flex_none().text_size(TEXT).text_color(t.dim).child(note)))
-        .child(div().flex_1()).child(this.counts(total, t, slots)))
-      .children(listed.map((file) => {
-        // A name keeps its whole self while its note does too, and past that at least 45% of the line.
-        const note = sections.get(file.path)?.note ?? oneLine(file) ?? "", path = file.oldPath ? `${file.oldPath} → ${file.path}` : file.path;
-        // The path only where the row doesn't have all of it, since most show the name alone, and the note where it's cut.
-        const name = this.names.get(file.path), nameMost = narrow ? column : Math.max(Math.round(column * 0.45), column - slots.add - slots.del - (file.viewed ? 90 : 64) - textPx(note, TEXT));
-        const noteRoom = narrow ? 0 : column - slots.add - slots.del - (file.viewed ? 90 : 64) - Math.min(textPx(name, TEXT), nameMost), noted = narrow ? fits(file, note) : textPx(note, TEXT) <= noteRoom;
-        const tip = [(name !== path || textPx(name, TEXT) > nameMost) && path, !noted && note].filter(Boolean).join("\n");
-        return h_flex().id(`line-${file.path}`).ml(-8).mr(-8).h(32).px(8).gap(10).items_center().rounded(lookOf(t).corner).cursor_pointer().map(lights(t, `line-${file.path}`))
-          .map(tipOn(t, `line-${file.path}`, tip)).when(Boolean(file.viewed), (e) => e.opacity(0.7))
-          .on_click((_e, cx) => { if (onPage.has(file.path)) this.goTo(file.path); else this.panel.toList(file.path, null, cx); cx.notify(); })
-          .child(this.letter(file, t))
-          .child(div().min_w(0).max_w(nameMost).truncate().text_ellipsis_middle().text_size(TEXT).font_medium().child(name))
-          .when(narrow && fits(file, note), (e) => e.child(div().flex_none().text_size(TEXT).text_color(t.muted).child(note)))
-          .child(div().flex_1().min_w(0).when(narrow, (e) => e.ml(-10)).truncate().text_size(TEXT).text_color(t.muted).child(narrow ? "" : note))
-          .when(Boolean(file.viewed), (e) => e.child(svg("mods/workspace-chrome/check.svg").size(ICON).flex_none().text_color(t.muted)))
-          .child(this.counts(file, t, slots));
-      }))
-      .when(files.length > CAPS.listed + 2, (e) => e.child(h_flex().pt(6)
-        .child(quiet("all-files", all ? "Show fewer files" : `Show ${count(files.length - listed.length, "more file", "more files")}`, t, (cx) => this.toggleList("files", cx)))
-        .when(all && listed.length < files.length, (row) => row.child(quiet("list-files", `Open all ${thousands(files.length)} files in List`, t, (cx) => this.panel.toList(null, null, cx))))));
+    return div()
+      .w(column)
+      .pt(28)
+      .child(
+        h_flex()
+          .h(ROW)
+          .mb(4)
+          .gap(10)
+          .items_center()
+          .child(div().text_size(18).font_semibold().child(label))
+          .children(notes.map((note) => div().flex_none().text_size(TEXT).text_color(t.dim).child(note)))
+          .child(div().flex_1())
+          .child(this.counts(total, t, slots)),
+      )
+      .children(
+        listed.map((file) => {
+          // A name keeps its whole self while its note does too, and past that at least 45% of the line.
+          const note = sections.get(file.path)?.note ?? oneLine(file) ?? "",
+            path = file.oldPath ? `${file.oldPath} → ${file.path}` : file.path;
+          // The path only where the row doesn't have all of it, since most show the name alone, and the note where it's cut.
+          const name = this.names.get(file.path),
+            nameMost = narrow
+              ? column
+              : Math.max(
+                  Math.round(column * 0.45),
+                  column - slots.add - slots.del - (file.viewed ? 90 : 64) - textPx(note, TEXT),
+                );
+          const noteRoom = narrow
+              ? 0
+              : column - slots.add - slots.del - (file.viewed ? 90 : 64) - Math.min(textPx(name, TEXT), nameMost),
+            noted = narrow ? fits(file, note) : textPx(note, TEXT) <= noteRoom;
+          const tip = [(name !== path || textPx(name, TEXT) > nameMost) && path, !noted && note]
+            .filter(Boolean)
+            .join("\n");
+          return h_flex()
+            .id(`line-${file.path}`)
+            .ml(-8)
+            .mr(-8)
+            .h(32)
+            .px(8)
+            .gap(10)
+            .items_center()
+            .rounded(lookOf(t).corner)
+            .cursor_pointer()
+            .map(lights(t, `line-${file.path}`))
+            .map(tipOn(t, `line-${file.path}`, tip))
+            .when(Boolean(file.viewed), (e) => e.opacity(0.7))
+            .on_click((_e, cx) => {
+              if (onPage.has(file.path)) this.goTo(file.path);
+              else this.panel.toList(file.path, null, cx);
+              cx.notify();
+            })
+            .child(this.letter(file, t))
+            .child(
+              div()
+                .min_w(0)
+                .max_w(nameMost)
+                .truncate()
+                .text_ellipsis_middle()
+                .text_size(TEXT)
+                .font_medium()
+                .child(name),
+            )
+            .when(narrow && fits(file, note), (e) =>
+              e.child(div().flex_none().text_size(TEXT).text_color(t.muted).child(note)),
+            )
+            .child(
+              div()
+                .flex_1()
+                .min_w(0)
+                .when(narrow, (e) => e.ml(-10))
+                .truncate()
+                .text_size(TEXT)
+                .text_color(t.muted)
+                .child(narrow ? "" : note),
+            )
+            .when(Boolean(file.viewed), (e) =>
+              e.child(svg("mods/workspace-chrome/check.svg").size(ICON).flex_none().text_color(t.muted)),
+            )
+            .child(this.counts(file, t, slots));
+        }),
+      )
+      .when(files.length > CAPS.listed + 2, (e) =>
+        e.child(
+          h_flex()
+            .pt(6)
+            .child(
+              quiet(
+                "all-files",
+                all ? "Show fewer files" : `Show ${count(files.length - listed.length, "more file", "more files")}`,
+                t,
+                (cx) => this.toggleList("files", cx),
+              ),
+            )
+            .when(all && listed.length < files.length, (row) =>
+              row.child(
+                quiet("list-files", `Open all ${thousands(files.length)} files in List`, t, (cx) =>
+                  this.panel.toList(null, null, cx),
+                ),
+              ),
+            ),
+        ),
+      );
   }
 
   // M, A or D in a slot of its own width, so the names after it line up.
-  letter(file, t) { return div().w(11).flex_none().text_color(statusColor(file.status, t)).child(file.status); }
+  letter(file, t) {
+    return div().w(11).flex_none().text_color(statusColor(file.status, t)).child(file.status);
+  }
 
   // A file's name over its changes, in a filled bar, so it never reads as one of a document's headings.
   fileBand({ path, file, alone, close, note }, t, column) {
-    const name = this.names.get(path), folder = path.slice(0, path.length - name.length).replace(/\/$/, ""), small = column < 420;
+    const name = this.names.get(path),
+      folder = path.slice(0, path.length - name.length).replace(/\/$/, ""),
+      small = column < 420;
     // A narrow bar keeps the counts, then the word Viewed, while the name still has its room, and its note cuts before its name.
-    const sizes = [file.add && `+${thousands(file.add)}`, file.del && `−${thousands(file.del)}`].filter(Boolean), counts = sizes.reduce((sum, text) => sum + 8 + figuresPx(text, TEXT), 0);
-    const spare = column - 110 - codeWordsPx(name), sized = !small || spare >= counts, labeled = !small || spare >= counts + 56 + (note ? 8 + textPx(note, TEXT) : 0);
+    const sizes = [file.add && `+${thousands(file.add)}`, file.del && `−${thousands(file.del)}`].filter(Boolean),
+      counts = sizes.reduce((sum, text) => sum + 8 + figuresPx(text, TEXT), 0);
+    const spare = column - 110 - codeWordsPx(name),
+      sized = !small || spare >= counts,
+      labeled = !small || spare >= counts + 56 + (note ? 8 + textPx(note, TEXT) : 0);
     const folderRoom = Math.max(1, spare - counts - 64 - (note ? 8 + textPx(note, TEXT) : 0));
     // Where not even the end of its folder fits, only the name shows, since a folder cut inside a word says nothing.
-    const inCode = codeWords(), said = folderIn(folder, folderRoom, TEXT, codeWordsPx), whole = folder ? !small && codeWordsPx(folder) <= folderRoom : spare >= (sized ? counts : 0) + (labeled ? 56 : 0);
-    return div().w(column).pt(gapOver({ close })).pb(alone ? 0 : 4).child(h_flex().map(tipRoom(t, `band-${path}`, BAND_PAD)).h(BAND).pl(12).pr(BAND_PAD).gap(8).items_center().rounded(lookOf(t).box).bg(lookOf(t).card).text_size(TEXT)
-      .child(this.letter(file, t))
-      .child(h_flex().id(`band-${path}`).flex_1().min_w(0).gap(8).items_center().overflow_hidden().map(tipOn(t, `band-${path}`, file.oldPath ? `${file.oldPath} → ${path}` : !whole && path)).map(offersCopy("Copy path", path))
-        .child(div().min_w(0).truncate().text_ellipsis_middle().map(inCode).font_semibold().child(name))
-        .when(!small && Boolean(folder) && codeWordsPx(said) <= folderRoom, (e) => e.child(div().min_w(0).flex_shrink(1000).truncate().text_ellipsis_start().map(inCode).text_color(t.dim).child(said)))
-        .when(Boolean(note), (e) => e.child(div().min_w(0).flex_shrink(1000).truncate().text_color(t.muted).child(note))))
-      .when(sized, (e) => e.child(this.counts(file, t)))
-      .child(h_flex().flex_none().gap(2)
-        .child(this.panel.viewedToggle(file, t, labeled, `viewed-${path}`, lookOf(t).box - BAND_PAD))
-        .child(iconButton(`list-${path}`, "mods/tc-changes/list.svg", true, t, (cx) => this.panel.toList(path, null, cx), "Open in List", lookOf(t).box - BAND_PAD))));
+    const inCode = codeWords(),
+      said = folderIn(folder, folderRoom, TEXT, codeWordsPx),
+      whole = folder ? !small && codeWordsPx(folder) <= folderRoom : spare >= (sized ? counts : 0) + (labeled ? 56 : 0);
+    return div()
+      .w(column)
+      .pt(gapOver({ close }))
+      .pb(alone ? 0 : 4)
+      .child(
+        h_flex()
+          .map(tipRoom(t, `band-${path}`, BAND_PAD))
+          .h(BAND)
+          .pl(12)
+          .pr(BAND_PAD)
+          .gap(8)
+          .items_center()
+          .rounded(lookOf(t).box)
+          .bg(lookOf(t).card)
+          .text_size(TEXT)
+          .child(this.letter(file, t))
+          .child(
+            h_flex()
+              .id(`band-${path}`)
+              .flex_1()
+              .min_w(0)
+              .gap(8)
+              .items_center()
+              .overflow_hidden()
+              .map(tipOn(t, `band-${path}`, file.oldPath ? `${file.oldPath} → ${path}` : !whole && path))
+              .map(offersCopy("Copy path", path))
+              .child(div().min_w(0).truncate().text_ellipsis_middle().map(inCode).font_semibold().child(name))
+              .when(!small && Boolean(folder) && codeWordsPx(said) <= folderRoom, (e) =>
+                e.child(
+                  div()
+                    .min_w(0)
+                    .flex_shrink(1000)
+                    .truncate()
+                    .text_ellipsis_start()
+                    .map(inCode)
+                    .text_color(t.dim)
+                    .child(said),
+                ),
+              )
+              .when(Boolean(note), (e) =>
+                e.child(div().min_w(0).flex_shrink(1000).truncate().text_color(t.muted).child(note)),
+              ),
+          )
+          .when(sized, (e) => e.child(this.counts(file, t)))
+          .child(
+            h_flex()
+              .flex_none()
+              .gap(2)
+              .child(this.panel.viewedToggle(file, t, labeled, `viewed-${path}`, lookOf(t).box - BAND_PAD))
+              .child(
+                iconButton(
+                  `list-${path}`,
+                  "mods/tc-changes/list.svg",
+                  true,
+                  t,
+                  (cx) => this.panel.toList(path, null, cx),
+                  "Open in List",
+                  lookOf(t).box - BAND_PAD,
+                ),
+              ),
+          ),
+      );
   }
 
   // What's folded: quieter than List's own bands, since what didn't change shouldn't read first.
   band(id, label, { open, foldKey }, t) {
-    return h_flex().id(id).h(ROW).ml(-8).mr(-8).px(8).gap(8).items_center().rounded(lookOf(t).corner).cursor_pointer().text_size(TEXT).text_color(t.dim)
-      .map(lights(t, id)).hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => this.toggle(foldKey, cx))
-      .child(gapArrow(t, `arrow-${id}`, open)).child(label);
+    return h_flex()
+      .id(id)
+      .h(ROW)
+      .ml(-8)
+      .mr(-8)
+      .px(8)
+      .gap(8)
+      .items_center()
+      .rounded(lookOf(t).corner)
+      .cursor_pointer()
+      .text_size(TEXT)
+      .text_color(t.dim)
+      .map(lights(t, id))
+      .hover((s) => s.text_color(t.foreground))
+      .on_click((_e, cx) => this.toggle(foldKey, cx))
+      .child(gapArrow(t, `arrow-${id}`, open))
+      .child(label);
   }
 
   // Text taken out with nothing in its place: a line or two as it was, more as one line to open.
   gone(item, t, column) {
-    const words = div().map(reading).pt(6).text_size(16).line_height(1.6).text_color(t.dim).line_through().child(item.text);
+    const words = div()
+      .map(reading)
+      .pt(6)
+      .text_size(16)
+      .line_height(1.6)
+      .text_color(t.dim)
+      .line_through()
+      .child(item.text);
     if (isShort(item)) return div().w(column).pt(3).pb(9).child(words);
-    return div().w(column).py(10)
-      .child(h_flex().id(`gone-${item.key}`).h(ROW).px(10).gap(8).items_center().rounded(lookOf(t).corner).cursor_pointer().bg(`${t.removed}14`).text_size(TEXT).text_color(t.muted)
-        .map(lights(t, `gone-${item.key}`, { color: `${t.removed}18`, press: `${t.removed}2c` })).on_click((_e, cx) => this.toggle(item.foldKey, cx))
-        .child(foldArrow(t, `gone-arrow-${item.key}`, item.open))
-        .child(div().flex_1().min_w(0).truncate().child(item.title ? `Removed “${item.title}”` : "Removed text"))
-        .child(div().flex_none().text_color(t.dim).child(count(item.count, "line", "lines"))))
+    return div()
+      .w(column)
+      .py(10)
+      .child(
+        h_flex()
+          .id(`gone-${item.key}`)
+          .h(ROW)
+          .px(10)
+          .gap(8)
+          .items_center()
+          .rounded(lookOf(t).corner)
+          .cursor_pointer()
+          .bg(`${t.removed}14`)
+          .text_size(TEXT)
+          .text_color(t.muted)
+          .map(lights(t, `gone-${item.key}`, { color: `${t.removed}18`, press: `${t.removed}2c` }))
+          .on_click((_e, cx) => this.toggle(item.foldKey, cx))
+          .child(foldArrow(t, `gone-arrow-${item.key}`, item.open))
+          .child(
+            div()
+              .flex_1()
+              .min_w(0)
+              .truncate()
+              .child(item.title ? `Removed “${item.title}”` : "Removed text"),
+          )
+          .child(
+            div()
+              .flex_none()
+              .text_color(t.dim)
+              .child(count(item.count, "line", "lines")),
+          ),
+      )
       .children(this.panel.motion.folded(`reader-${item.foldKey}`, Boolean(item.open), () => [words]));
   }
 
   // A run of changed lines in a box, under where it is. Its caption opens the same lines in List.
   code(item, t, column) {
-    const size = settings().font_size, height = rowPitch(size, Number(settings().terminal_line_height) || 1), wide = charWidth(size);
+    const size = settings().font_size,
+      height = rowPitch(size, Number(settings().terminal_line_height) || 1),
+      wide = charWidth(size);
     // The indent every line shares is cut, so code deep in a function gets the width back.
-    const insets = item.rows.filter((row) => row.text.trim()).map((row) => row.text.length - row.text.trimStart().length), inset = insets.length ? Math.min(...insets) : 0, columns = Math.max(8, Math.floor((column - 24) / wide)) + inset;
+    const insets = item.rows
+        .filter((row) => row.text.trim())
+        .map((row) => row.text.length - row.text.trimStart().length),
+      inset = insets.length ? Math.min(...insets) : 0,
+      columns = Math.max(8, Math.floor((column - 24) / wide)) + inset;
     const open = (cx) => this.panel.toList(item.path, item.line, cx);
     if (!this.tokens.has(item.rows)) {
       this.tokens.add(item.rows);
       const family = syntaxFor(item.path);
       let inBlock = false;
-      if (family) for (const row of item.rows) { const done = tokenize(row.text, family, inBlock); row.tokens = done.tokens; inBlock = done.inBlock; }
+      if (family)
+        for (const row of item.rows) {
+          const done = tokenize(row.text, family, inBlock);
+          row.tokens = done.tokens;
+          inBlock = done.inBlock;
+        }
     }
-    return div().w(column).pt(14)
-      .child(h_flex().child(h_flex().id(`part-${item.key}`).ml(-6).px(6).h(24).gap(8).min_w(0).items_center().rounded(lookOf(t).corner).cursor_pointer().text_size(TEXT).text_color(t.dim).map(tipOn(t, `part-${item.key}`, "Open in List"))
-        .map(lights(t, `part-${item.key}`)).hover((s) => s.text_color(t.foreground)).on_click((_e, cx) => open(cx))
-        .child(div().flex_none().child(`Line ${item.line}`))
-        .when(Boolean(item.name), (e) => e.child(div().min_w(0).truncate().text_color(t.muted).child(item.name)))))
-      .child(v_flex().mt(2).py(5).rounded(lookOf(t).corner).border_1().border_color(lookOf(t).line).overflow_hidden().map(this.panel.codeFont).text_size(size).line_height(`${height}px`)
-        .children(item.rows.map((row) => {
-          const breaks = displayColumns(row.text) > columns ? wrapBreaks(row.text, columns, HANG, inset) : [], tint = rowTint(row.kind, t);
-          return h_flex().min_h(height).flex_none().px(11).items_start().when(Boolean(tint), (e) => e.bg(tint)).child(rowText(row, t, height, { breaks: breaks.length ? breaks : null, columns, hang: HANG, least: inset }).ml(-inset * wide));
-        })))
-      .when(item.cut > 0, (e) => e.child(h_flex().pt(6).child(quiet(`cut-${item.key}`, `Open ${count(item.cut, "more changed line", "more changed lines")} in List`, t, open))));
+    return div()
+      .w(column)
+      .pt(14)
+      .child(
+        h_flex().child(
+          h_flex()
+            .id(`part-${item.key}`)
+            .ml(-6)
+            .px(6)
+            .h(24)
+            .gap(8)
+            .min_w(0)
+            .items_center()
+            .rounded(lookOf(t).corner)
+            .cursor_pointer()
+            .text_size(TEXT)
+            .text_color(t.dim)
+            .map(tipOn(t, `part-${item.key}`, "Open in List"))
+            .map(lights(t, `part-${item.key}`))
+            .hover((s) => s.text_color(t.foreground))
+            .on_click((_e, cx) => open(cx))
+            .child(div().flex_none().child(`Line ${item.line}`))
+            .when(Boolean(item.name), (e) => e.child(div().min_w(0).truncate().text_color(t.muted).child(item.name))),
+        ),
+      )
+      .child(
+        v_flex()
+          .mt(2)
+          .py(5)
+          .rounded(lookOf(t).corner)
+          .border_1()
+          .border_color(lookOf(t).line)
+          .overflow_hidden()
+          .map(this.panel.codeFont)
+          .text_size(size)
+          .line_height(`${height}px`)
+          .children(
+            item.rows.map((row) => {
+              const breaks = displayColumns(row.text) > columns ? wrapBreaks(row.text, columns, HANG, inset) : [],
+                tint = rowTint(row.kind, t);
+              return h_flex()
+                .min_h(height)
+                .flex_none()
+                .px(11)
+                .items_start()
+                .when(Boolean(tint), (e) => e.bg(tint))
+                .child(
+                  rowText(row, t, height, {
+                    breaks: breaks.length ? breaks : null,
+                    columns,
+                    hang: HANG,
+                    least: inset,
+                  }).ml(-inset * wide),
+                );
+            }),
+          ),
+      )
+      .when(item.cut > 0, (e) =>
+        e.child(
+          h_flex()
+            .pt(6)
+            .child(
+              quiet(
+                `cut-${item.key}`,
+                `Open ${count(item.cut, "more changed line", "more changed lines")} in List`,
+                t,
+                open,
+              ),
+            ),
+        ),
+      );
   }
 
   // Once past the summary, where you are and the way on.
   bar(t) {
-    const { changes, files, shown } = this.page, at = Math.max(0, this.changeAt()), path = this.place()?.path, file = files.find((each) => each.path === path), left = shown.some((each) => !each.viewed && each !== file), past = files.some((each) => !each.viewed && !shown.includes(each));
+    const { changes, files, shown } = this.page,
+      at = Math.max(0, this.changeAt()),
+      path = this.place()?.path,
+      file = files.find((each) => each.path === path),
+      left = shown.some((each) => !each.viewed && each !== file),
+      past = files.some((each) => !each.viewed && !shown.includes(each));
     const corner = floatCorner(t);
-    const total = thousands(changes.length), next = file?.viewed ? (left ? "Next file" : past ? "The rest in List" : null) : left ? "Viewed, next file" : "Viewed";
-    const says = (n) => `${n} of ${total}${this.panel.width < 360 ? "" : changes.length === 1 ? " change" : " changes"}`;
-    return floatBar(t, "reader-bar", [floatSteps(t, h_flex().child(figures(says(thousands(at + 1)), TEXT)), Math.ceil(figuresPx(says(total), TEXT)) + 2,
-        iconButton("reader-prev", "mods/tc-changes/chevron-up.svg", changes.length > 1, t, (cx) => { this.stepChange(-1); cx.notify(); }, "Previous change", corner),
-        iconButton("reader-next", "mods/workspace-chrome/chevron-down.svg", changes.length > 1, t, (cx) => { this.stepChange(1); cx.notify(); }, "Next change", corner),
-        next ? h_flex().id("viewed-next").h(ROW).w(NEXT).justify_center().items_center().rounded(corner).cursor_pointer().font_medium().map(lights(t, "viewed-next", { radius: corner })).on_click((_e, cx) => this.viewedNext(cx)).child(next)
-          : h_flex().w(NEXT).justify_center().text_color(t.dim).child("All viewed"))]);
+    const total = thousands(changes.length),
+      next = file?.viewed
+        ? left
+          ? "Next file"
+          : past
+            ? "The rest in List"
+            : null
+        : left
+          ? "Viewed, next file"
+          : "Viewed";
+    const says = (n) =>
+      `${n} of ${total}${this.panel.width < 360 ? "" : changes.length === 1 ? " change" : " changes"}`;
+    return floatBar(t, "reader-bar", [
+      floatSteps(
+        t,
+        h_flex().child(figures(says(thousands(at + 1)), TEXT)),
+        Math.ceil(figuresPx(says(total), TEXT)) + 2,
+        iconButton(
+          "reader-prev",
+          "mods/tc-changes/chevron-up.svg",
+          changes.length > 1,
+          t,
+          (cx) => {
+            this.stepChange(-1);
+            cx.notify();
+          },
+          "Previous change",
+          corner,
+        ),
+        iconButton(
+          "reader-next",
+          "mods/workspace-chrome/chevron-down.svg",
+          changes.length > 1,
+          t,
+          (cx) => {
+            this.stepChange(1);
+            cx.notify();
+          },
+          "Next change",
+          corner,
+        ),
+        next
+          ? h_flex()
+              .id("viewed-next")
+              .h(ROW)
+              .w(NEXT)
+              .justify_center()
+              .items_center()
+              .rounded(corner)
+              .cursor_pointer()
+              .font_medium()
+              .map(lights(t, "viewed-next", { radius: corner }))
+              .on_click((_e, cx) => this.viewedNext(cx))
+              .child(next)
+          : h_flex().w(NEXT).justify_center().text_color(t.dim).child("All viewed"),
+      ),
+    ]);
   }
 }

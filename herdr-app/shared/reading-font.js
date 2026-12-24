@@ -14,7 +14,12 @@ export const setReadingFont = (change) => write(KEY, { ...shared(KEY), ...change
 export async function takeOverFont() {
   if (shared(KEY)) return;
   try {
-    const { docs_font: font, docs_serif: serif } = JSON.parse((await readTextFile(`${appHome()}/settings.json`)) ?? "{}").layouts?.[shared("layout")] ?? {};
+    const { docs_font: font, docs_serif: serif } =
+      JSON.parse((await readTextFile(`${appHome()}/settings.json`)) ?? "{}").layouts?.[shared("layout")] ?? {};
     if (!shared(KEY)) setShared(KEY, { ...(font && { font }), ...(serif && { serif }) });
-  } catch (e) { console.log(`tc-docs: the reading font saved in Settings couldn't be read, so it's tried again next time: ${e?.message ?? e}`); }
+  } catch (e) {
+    console.log(
+      `tc-docs: the reading font saved in Settings couldn't be read, so it's tried again next time: ${e?.message ?? e}`,
+    );
+  }
 }

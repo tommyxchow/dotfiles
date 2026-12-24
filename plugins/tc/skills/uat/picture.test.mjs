@@ -1,25 +1,25 @@
-import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
-import os from 'node:os';
-import path from 'node:path';
-import { after, before, test } from 'node:test';
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { after, before, test } from "node:test";
 
-import { noteIn } from '../../../../herdr-app/mods/tc-docs/close-up.mjs';
-import { decodePng } from '../../../../herdr-app/settle.mjs';
-import { drawPicture, spotOf } from './picture.mjs';
+import { noteIn } from "../../../../herdr-app/mods/tc-docs/close-up.mjs";
+import { decodePng } from "../../../../herdr-app/settle.mjs";
+import { drawPicture, spotOf } from "./picture.mjs";
 
 // These open a real headless Chrome, which both CI runners have.
 let dir;
 before(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), 'picture-test-'));
+  dir = await mkdtemp(path.join(os.tmpdir(), "picture-test-"));
 });
 after(() => rm(dir, { recursive: true, force: true }));
 
-const box = (more = {}) => ({ html: '<p>Rough idea</p>', w: 300, h: 100, cap: 'A box', ...more });
+const box = (more = {}) => ({ html: "<p>Rough idea</p>", w: 300, h: 100, cap: "A box", ...more });
 async function spec(name, value) {
   const file = path.join(dir, `${name}.mjs`);
-  await writeFile(file, `export default ${JSON.stringify({ title: 'A picture', rows: [[box()]], ...value })};`);
+  await writeFile(file, `export default ${JSON.stringify({ title: "A picture", rows: [[box()]], ...value })};`);
   return file;
 }
 const pngSize = async (file) => {
@@ -27,31 +27,38 @@ const pngSize = async (file) => {
   return [png.readUInt32BE(16), png.readUInt32BE(20)];
 };
 
-test('a picture is written at twice its size, with a check copy at half that', async () => {
-  const out = path.join(dir, 'plain.png');
-  const { check, width, height, warnings } = await drawPicture(await spec('plain'), out);
+test("a picture is written at twice its size, with a check copy at half that", async () => {
+  const out = path.join(dir, "plain.png");
+  const { check, width, height, warnings } = await drawPicture(await spec("plain"), out);
   assert.deepEqual(warnings, []);
   assert.deepEqual(await pngSize(out), [width * 2, height * 2]);
   assert.deepEqual(await pngSize(check), [width, height]);
   await rm(check);
 });
 
-test('a card line saves its spot whole in both sizes and themes, and touches nothing else there', async () => {
-  const photo = await drawPicture(await spec('shot'), path.join(dir, 'shot.png'));
-  const own = path.join(dir, 'own');
-  await mkdir(path.join(own, 'card'), { recursive: true });
-  await writeFile(path.join(own, 'card', 'mine.txt'), 'kept');
-  const card = { img: 'shot.png', light: 'shot.png', crop: [10, 10, 400, 100] };
-  const { check, warnings, card: saved } = await drawPicture(await spec('card', { card }), path.join(own, 'out.png'));
+test("a card line saves its spot whole in both sizes and themes, and touches nothing else there", async () => {
+  const photo = await drawPicture(await spec("shot"), path.join(dir, "shot.png"));
+  const own = path.join(dir, "own");
+  await mkdir(path.join(own, "card"), { recursive: true });
+  await writeFile(path.join(own, "card", "mine.txt"), "kept");
+  const card = { img: "shot.png", light: "shot.png", crop: [10, 10, 400, 100] };
+  const { check, warnings, card: saved } = await drawPicture(await spec("card", { card }), path.join(own, "out.png"));
   assert.deepEqual(warnings, []);
-  assert.deepEqual(saved, { folder: path.join(own, 'card'), saved: true, before: false });
-  const facts = JSON.parse(await readFile(path.join(own, 'card', 'card.json'), 'utf8'));
+  assert.deepEqual(saved, { folder: path.join(own, "card"), saved: true, before: false });
+  const facts = JSON.parse(await readFile(path.join(own, "card", "card.json"), "utf8"));
   assert.deepEqual([facts.light, facts.big, facts.small], [true, [796, 198], [384, 304]]);
-  for (const theme of ['dark', 'light']) for (const size of ['big', 'small']) assert.deepEqual(await pngSize(path.join(own, 'card', `${theme}-${size}.png`)), facts[size]);
+  for (const theme of ["dark", "light"])
+    for (const size of ["big", "small"])
+      assert.deepEqual(await pngSize(path.join(own, "card", `${theme}-${size}.png`)), facts[size]);
   // Saved again with no light photo: the old light one is gone.
-  const again = await drawPicture(await spec('card-dark', { card: { img: 'shot.png' } }), path.join(own, 'out.png'));
+  const again = await drawPicture(await spec("card-dark", { card: { img: "shot.png" } }), path.join(own, "out.png"));
   assert.equal(again.card.before, true);
-  assert.deepEqual((await readdir(path.join(own, 'card'))).sort(), ['card.json', 'dark-big.png', 'dark-small.png', 'mine.txt']);
+  assert.deepEqual((await readdir(path.join(own, "card"))).sort(), [
+    "card.json",
+    "dark-big.png",
+    "dark-small.png",
+    "mine.txt",
+  ]);
   await rm(photo.check);
   await rm(check);
 });
@@ -59,104 +66,212 @@ test('a card line saves its spot whole in both sizes and themes, and touches not
 // A page of one color, drawn once for the tests below, so anything else on a saved picture is a row the spot didn't fill.
 let paper;
 async function paperPhoto() {
-  paper ??= drawPicture(await spec('paper', { rows: [[box({ html: '<div style="width:600px;height:500px;background:#fffcf0"></div>', w: 600, h: 500 })]] }), path.join(dir, 'paper.png')).then(({ check }) => rm(check));
+  paper ??= drawPicture(
+    await spec("paper", {
+      rows: [[box({ html: '<div style="width:600px;height:500px;background:#fffcf0"></div>', w: 600, h: 500 })]],
+    }),
+    path.join(dir, "paper.png"),
+  ).then(({ check }) => rm(check));
   await paper;
-  return 'paper.png';
+  return "paper.png";
 }
 
-test('a card.json from something else stops it before anything is written, and only with a card line', async () => {
-  const img = await paperPhoto(), own = path.join(dir, 'taken'), file = path.join(own, 'card', 'card.json');
-  await mkdir(path.join(own, 'card'), { recursive: true });
+test("a card.json from something else stops it before anything is written, and only with a card line", async () => {
+  const img = await paperPhoto(),
+    own = path.join(dir, "taken"),
+    file = path.join(own, "card", "card.json");
+  await mkdir(path.join(own, "card"), { recursive: true });
   for (const words of ['{"name":"Visa","at":5}', '{"at": 50', '{"at":5,"light":false,"big":"wide","small":[1,1]}']) {
     await writeFile(file, words);
-    await assert.rejects(drawPicture(await spec('taken', { card: { img } }), path.join(own, 'out.png')), /card\.json isn't a card this script saved/);
-    assert.equal(await readFile(file, 'utf8'), words);
+    await assert.rejects(
+      drawPicture(await spec("taken", { card: { img } }), path.join(own, "out.png")),
+      /card\.json isn't a card this script saved/,
+    );
+    assert.equal(await readFile(file, "utf8"), words);
   }
-  assert.deepEqual(await readdir(own), ['card']);
-  const plain = await drawPicture(await spec('taken-plain'), path.join(own, 'out.png'));
+  assert.deepEqual(await readdir(own), ["card"]);
+  const plain = await drawPicture(await spec("taken-plain"), path.join(own, "out.png"));
   assert.deepEqual([plain.card.saved, plain.card.before], [false, false]);
   await rm(plain.check);
 });
 
-test('a card photo Chrome cannot read is named, and what was there stays, until a good one replaces it', async () => {
-  const img = await paperPhoto(), own = path.join(dir, 'keeps'), out = path.join(own, 'out.png'), at = path.join(own, 'card', 'dark-big.png');
-  await mkdir(path.join(own, 'card'), { recursive: true });
-  await writeFile(path.join(dir, 'torn.png'), 'not a picture');
+test("a card photo Chrome cannot read is named, and what was there stays, until a good one replaces it", async () => {
+  const img = await paperPhoto(),
+    own = path.join(dir, "keeps"),
+    out = path.join(own, "out.png"),
+    at = path.join(own, "card", "dark-big.png");
+  await mkdir(path.join(own, "card"), { recursive: true });
+  await writeFile(path.join(dir, "torn.png"), "not a picture");
   // A save that stopped halfway leaves pictures and no card.json.
-  await writeFile(at, 'half');
-  for (const [name, card] of Object.entries({ dark: { img: 'torn.png' }, light: { img, light: 'torn.png' } })) {
-    await assert.rejects(drawPicture(await spec(`torn-${name}`, { card }), out), (error) => error.message === `Chrome couldn't read ${path.join(dir, 'torn.png')}`);
-    assert.equal(await readFile(at, 'utf8'), 'half');
+  await writeFile(at, "half");
+  for (const [name, card] of Object.entries({ dark: { img: "torn.png" }, light: { img, light: "torn.png" } })) {
+    await assert.rejects(
+      drawPicture(await spec(`torn-${name}`, { card }), out),
+      (error) => error.message === `Chrome couldn't read ${path.join(dir, "torn.png")}`,
+    );
+    assert.equal(await readFile(at, "utf8"), "half");
     assert.equal(existsSync(out), false);
   }
-  const { check } = await drawPicture(await spec('good', { card: { img } }), out);
+  const { check } = await drawPicture(await spec("good", { card: { img } }), out);
   assert.ok((await pngSize(at))[0] > 0);
   await rm(check);
 });
 
-test('a spot that runs past either photo stops it, and names the photo and its size', () => {
-  const dark = { file: 'd.png', size: [1200, 800] }, light = { file: 'l.png', size: [1200, 600] };
-  assert.deepEqual(spotOf([700, 400, 500, 400], [dark]), [700, 400, 500, 400], 'up to its edges');
+test("a spot that runs past either photo stops it, and names the photo and its size", () => {
+  const dark = { file: "d.png", size: [1200, 800] },
+    light = { file: "l.png", size: [1200, 600] };
+  assert.deepEqual(spotOf([700, 400, 500, 400], [dark]), [700, 400, 500, 400], "up to its edges");
   assert.deepEqual(spotOf(undefined, [dark]), [0, 0, 1200, 800]);
-  for (const crop of [[701, 0, 500, 400], [0, 401, 500, 400], [-1, 0, 9, 9], [0, -1, 9, 9]]) assert.throws(() => spotOf(crop, [dark]), /runs past d\.png, which is 1200x800$/);
+  for (const crop of [
+    [701, 0, 500, 400],
+    [0, 401, 500, 400],
+    [-1, 0, 9, 9],
+    [0, -1, 9, 9],
+  ])
+    assert.throws(() => spotOf(crop, [dark]), /runs past d\.png, which is 1200x800$/);
   assert.throws(() => spotOf(undefined, [dark, light]), /runs past l\.png, which is 1200x600$/);
   assert.throws(() => spotOf([0, 0, 0, 9], [dark]), /needs a width and a height/);
 });
 
-test('a missing photo stops it, names the photo, and writes nothing', async () => {
-  const out = path.join(dir, 'gone.png');
-  const file = await spec('gone', { rows: [[{ img: 'nowhere.png', crop: [0, 0, 10, 10] }]] });
-  await assert.rejects(drawPicture(file, out), (error) => error.message.includes(path.join(dir, 'nowhere.png')));
+test("a missing photo stops it, names the photo, and writes nothing", async () => {
+  const out = path.join(dir, "gone.png");
+  const file = await spec("gone", { rows: [[{ img: "nowhere.png", crop: [0, 0, 10, 10] }]] });
+  await assert.rejects(drawPicture(file, out), (error) => error.message.includes(path.join(dir, "nowhere.png")));
   assert.equal(existsSync(out), false);
 });
 
-test('it says when a mark has nothing in it or no box, and when a photo is too small to read with no close-up', async () => {
+test("it says when a mark has nothing in it or no box, and when a photo is too small to read with no close-up", async () => {
   const words = '<p style="position:absolute;left:20px;top:20px">Send</p>';
-  const photo = await drawPicture(await spec('far', { rows: [[box({ html: words, w: 700, h: 300 })]] }), path.join(dir, 'far.png'));
-  const say = async (name, value) => { const { check, warnings } = await drawPicture(await spec(name, value), path.join(dir, `${name}.png`)); await rm(check); return warnings; };
+  const photo = await drawPicture(
+    await spec("far", { rows: [[box({ html: words, w: 700, h: 300 })]] }),
+    path.join(dir, "far.png"),
+  );
+  const say = async (name, value) => {
+    const { check, warnings } = await drawPicture(await spec(name, value), path.join(dir, `${name}.png`));
+    await rm(check);
+    return warnings;
+  };
   const drawing = (marks) => ({ rows: [[box({ html: words, marks })]] });
-  assert.deepEqual(await say('on', drawing([[1, 20, 20, 40, 24]])), []);
-  assert.match((await say('blank', drawing([[1, 20, 20, 40, 24], [2, 200, 60, 40, 24]]))).join(), /^Mark 2 is around blank space/);
-  assert.match((await say('point', drawing([[1, 40, 30]]))).join(), /^Mark 1 has no box/);
-  assert.match((await say('off', drawing([[1, 20, 20, 40, 24], [2, 900, 20, 40, 24]]))).join(), /^Mark 2 is outside the crop/);
-  assert.deepEqual(await say('swatch', { rows: [[box({ html: '<div style="position:absolute;left:20px;top:20px;width:60px;height:40px;background:#d0a215"></div>', marks: [[1, 20, 20, 60, 40]] })]] }), []);
-  const pair = [{ img: 'far.png', cap: 'Before' }, { img: 'far.png', cap: 'After: whole' }];
-  assert.match((await say('small', { rows: [pair] })).join(), /^"Before", "After Whole" are drawn at \d+% of real size/);
-  assert.deepEqual(await say('close', { rows: [pair, [{ img: 'far.png', crop: [80, 200, 400, 100] }]] }), []);
+  assert.deepEqual(await say("on", drawing([[1, 20, 20, 40, 24]])), []);
+  assert.match(
+    (
+      await say(
+        "blank",
+        drawing([
+          [1, 20, 20, 40, 24],
+          [2, 200, 60, 40, 24],
+        ]),
+      )
+    ).join(),
+    /^Mark 2 is around blank space/,
+  );
+  assert.match((await say("point", drawing([[1, 40, 30]]))).join(), /^Mark 1 has no box/);
+  assert.match(
+    (
+      await say(
+        "off",
+        drawing([
+          [1, 20, 20, 40, 24],
+          [2, 900, 20, 40, 24],
+        ]),
+      )
+    ).join(),
+    /^Mark 2 is outside the crop/,
+  );
+  assert.deepEqual(
+    await say("swatch", {
+      rows: [
+        [
+          box({
+            html: '<div style="position:absolute;left:20px;top:20px;width:60px;height:40px;background:#d0a215"></div>',
+            marks: [[1, 20, 20, 60, 40]],
+          }),
+        ],
+      ],
+    }),
+    [],
+  );
+  const pair = [
+    { img: "far.png", cap: "Before" },
+    { img: "far.png", cap: "After: whole" },
+  ];
+  assert.match(
+    (await say("small", { rows: [pair] })).join(),
+    /^"Before", "After Whole" are drawn at \d+% of real size/,
+  );
+  assert.deepEqual(await say("close", { rows: [pair, [{ img: "far.png", crop: [80, 200, 400, 100] }]] }), []);
   await rm(photo.check);
 });
 
 // How many pixels of the marks' violet are in a box of a saved picture, [x, y, width, height].
 const violetIn = ({ width, height, data }, [left, top, wide, high]) => {
   let n = 0;
-  for (let y = Math.max(0, top); y < Math.min(height, top + high); y++) for (let x = Math.max(0, left); x < Math.min(width, left + wide); x++) { const i = (y * width + x) * 4; if (data[i] === 0xa2 && data[i + 1] === 0x59 && data[i + 2] === 0xff) n++; }
+  for (let y = Math.max(0, top); y < Math.min(height, top + high); y++)
+    for (let x = Math.max(0, left); x < Math.min(width, left + wide); x++) {
+      const i = (y * width + x) * 4;
+      if (data[i] === 0xa2 && data[i + 1] === 0x59 && data[i + 2] === 0xff) n++;
+    }
   return n;
 };
 // Two blocks with 8px between them, full of stripes so no spot in the panel is blank.
-const striped = '<div style="height:100%;background:linear-gradient(#111,#111) 0 20px/100% 8px no-repeat,repeating-linear-gradient(90deg,#999 0 3px,#333 3px 6px)"></div>';
+const striped =
+  '<div style="height:100%;background:linear-gradient(#111,#111) 0 20px/100% 8px no-repeat,repeating-linear-gradient(90deg,#999 0 3px,#333 3px 6px)"></div>';
 const measured = async (name, rows, more = {}) => {
-  const out = path.join(dir, `${name}.png`), { check, warnings } = await drawPicture(await spec(name, { rows, ...more }), out);
+  const out = path.join(dir, `${name}.png`),
+    { check, warnings } = await drawPicture(await spec(name, { rows, ...more }), out);
   await rm(check);
   const png = await readFile(out);
   return { warnings, note: noteIn(png), picture: decodePng(png) };
 };
 
-test('a size runs from edge to edge, is said in the screen’s own pixels, and is off a panel with no blank spot', async () => {
-  const { warnings, note, picture } = await measured('size', [[box({ html: striped, w: 100, h: 60, dpr: 2, measure: [['down', 50, 20, 8]] })]]);
+test("a size runs from edge to edge, is said in the screen’s own pixels, and is off a panel with no blank spot", async () => {
+  const { warnings, note, picture } = await measured("size", [
+    [box({ html: striped, w: 100, h: 60, dpr: 2, measure: [["down", 50, 20, 8]] })],
+  ]);
   assert.deepEqual(warnings, []);
-  const [{ box: [px, py, pw, ph] }] = note.panels, [{ box: [x, y, w, h], ...said }] = note.marks, scale = ph / 60;
-  assert.deepEqual(said, { n: '', says: '4px' }, 'a photo taken at 2x has two pixels for each of the screen’s');
+  const [
+      {
+        box: [px, py, pw, ph],
+      },
+    ] = note.panels,
+    [
+      {
+        box: [x, y, w, h],
+        ...said
+      },
+    ] = note.marks,
+    scale = ph / 60;
+  assert.deepEqual(said, { n: "", says: "4px" }, "a photo taken at 2x has two pixels for each of the screen’s");
   assert.deepEqual([(y - py) / scale, h / scale], [20, 8]);
-  assert.equal(violetIn(picture, [px, py, pw, y - py]) + violetIn(picture, [px, y + h, pw, py + ph - y - h]), 0, 'neither edge is covered, and nor is anything else');
-  assert.ok(violetIn(picture, [px + pw + 2, py, 200, ph]) > 500, 'its number is beside the panel');
+  assert.equal(
+    violetIn(picture, [px, py, pw, y - py]) + violetIn(picture, [px, y + h, pw, py + ph - y - h]),
+    0,
+    "neither edge is covered, and nor is anything else",
+  );
+  assert.ok(violetIn(picture, [px + pw + 2, py, 200, ph]) > 500, "its number is beside the panel");
 });
 
-test('it says when a size is outside the crop, ends at no edge, or meets a ring, and stops at one it can’t read', async () => {
-  const photo = await measured('block', [[box({ html: '<div style="height:100%;background:#ccc"></div>', w: 40, h: 20 })]]), [x, y, w, h] = photo.note.panels[0].box;
-  const close = async (name, measure, more) => (await measured(name, [[{ img: 'block.png', crop: [x - 20, y - 20, w + 40, h + 40], zoom: 4, measure, ...more }]])).warnings.join();
-  assert.equal(await close('exact', [['down', x + w / 2, y, h]]), '');
-  assert.match(await close('short', [['down', x + w / 2, y, h - 5]]), /^The \d+px line doesn't start and end at an edge/);
-  assert.match(await close('outside', [['down', x + w / 2, 0, 9]]), /^The 9px line runs past the crop/);
-  assert.match(await close('ringed', [['across', x - 10, y + h / 2, 10]], { marks: [[1, x, y, w, h]] }), /runs into a ring/);
-  await assert.rejects(measured('wrong', [[box({ measure: [['left', 0, 0, 4]] })]]), /A size is \['down' or 'across', x, y, how long\]: \["left",0,0,4\]/);
+test("it says when a size is outside the crop, ends at no edge, or meets a ring, and stops at one it can’t read", async () => {
+  const photo = await measured("block", [
+      [box({ html: '<div style="height:100%;background:#ccc"></div>', w: 40, h: 20 })],
+    ]),
+    [x, y, w, h] = photo.note.panels[0].box;
+  const close = async (name, measure, more) =>
+    (
+      await measured(name, [[{ img: "block.png", crop: [x - 20, y - 20, w + 40, h + 40], zoom: 4, measure, ...more }]])
+    ).warnings.join();
+  assert.equal(await close("exact", [["down", x + w / 2, y, h]]), "");
+  assert.match(
+    await close("short", [["down", x + w / 2, y, h - 5]]),
+    /^The \d+px line doesn't start and end at an edge/,
+  );
+  assert.match(await close("outside", [["down", x + w / 2, 0, 9]]), /^The 9px line runs past the crop/);
+  assert.match(
+    await close("ringed", [["across", x - 10, y + h / 2, 10]], { marks: [[1, x, y, w, h]] }),
+    /runs into a ring/,
+  );
+  await assert.rejects(
+    measured("wrong", [[box({ measure: [["left", 0, 0, 4]] })]]),
+    /A size is \['down' or 'across', x, y, how long\]: \["left",0,0,4\]/,
+  );
 });

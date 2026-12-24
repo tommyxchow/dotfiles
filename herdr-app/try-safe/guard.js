@@ -10,29 +10,47 @@ import { appHome, writeTextFile } from "herdr";
 
 const SWAPPED = ["__open_url", "__clipboard_write_text", "__clipboard_read_text", "__host_async_call"];
 // Herdr puts only words on the clipboard, so a mod copies a picture with one of the system's own tools.
-const TOOL = /(?:^|[\\/])(?:powershell|pwsh|osascript|pbcopy|clip)(?:\.exe)?$/i, COPIES = /Clipboard\]::Set|Set-Clipboard|NSPasteboard|set the clipboard/i;
+const TOOL = /(?:^|[\\/])(?:powershell|pwsh|osascript|pbcopy|clip)(?:\.exe)?$/i,
+  COPIES = /Clipboard\]::Set|Set-Clipboard|NSPasteboard|set the clipboard/i;
 
 export function guard(world = globalThis) {
   if (world.__trySafe) return world.__trySafe;
   const missing = SWAPPED.filter((name) => typeof world[name] !== "function");
-  if (missing.length) throw new Error(`try-safe: Herdr no longer has ${missing.join(", ")}, so links and copies here would be real`);
+  if (missing.length)
+    throw new Error(`try-safe: Herdr no longer has ${missing.join(", ")}, so links and copies here would be real`);
   const opened = [];
-  let copied, last = Promise.resolve();
+  let copied,
+    last = Promise.resolve();
   // One at a time, so an older write never lands on a newer one.
-  const write = (name, text) => (last = last.then(() => writeTextFile(`${appHome()}/try-safe/${name}`, text)).catch((error) => console.log(`try-safe: can't write ${name}: ${error?.message ?? error}`)));
-  const open = (what) => { opened.push(String(what)); write("opened.log", `${opened.join("\n")}\n`); };
-  const copy = (words) => { copied = String(words); write("copied.txt", copied); };
+  const write = (name, text) =>
+    (last = last
+      .then(() => writeTextFile(`${appHome()}/try-safe/${name}`, text))
+      .catch((error) => console.log(`try-safe: can't write ${name}: ${error?.message ?? error}`)));
+  const open = (what) => {
+    opened.push(String(what));
+    write("opened.log", `${opened.join("\n")}\n`);
+  };
+  const copy = (words) => {
+    copied = String(words);
+    write("copied.txt", copied);
+  };
 
   world.__open_url = (url) => {
     // The real one refuses these too, and mods say so when it does.
-    if (!/^https?:\/\/[^\s/?#]/i.test(url)) throw new TypeError("cx.open_url(url) expects an absolute HTTP(S) URL with a host");
+    if (!/^https?:\/\/[^\s/?#]/i.test(url))
+      throw new TypeError("cx.open_url(url) expects an absolute HTTP(S) URL with a host");
     open(url);
   };
   world.__clipboard_write_text = copy;
   world.__clipboard_read_text = () => copied;
   const call = world.__host_async_call;
   world.__host_async_call = (from, name, ...args) => {
-    if (from === "herdr" && name === "exec" && TOOL.test(args[0]) && (/(?:pbcopy|clip)(?:\.exe)?$/i.test(args[0]) || (args[1] ?? []).some((arg) => COPIES.test(arg)))) {
+    if (
+      from === "herdr" &&
+      name === "exec" &&
+      TOOL.test(args[0]) &&
+      (/(?:pbcopy|clip)(?:\.exe)?$/i.test(args[0]) || (args[1] ?? []).some((arg) => COPIES.test(arg)))
+    ) {
       copy(`[a picture, or words, copied by ${args[0]}]`);
       return Promise.resolve({ code: 0, stdout: "", stderr: "" });
     }

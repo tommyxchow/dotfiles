@@ -8,40 +8,88 @@ const theme = { hover: "#111", selected: "#222" };
 
 // A view's motion, with a clock that runs what is due when told to.
 function moving() {
-  const motion = new Motion(), waits = [], cx = { notify() {}, spawn() {}, timer: { after: (_ms, fn) => waits.push(fn) } };
+  const motion = new Motion(),
+    waits = [],
+    cx = { notify() {}, spawn() {}, timer: { after: (_ms, fn) => waits.push(fn) } };
   return { motion, cx, on: () => motion.on(theme, cx), next: () => waits.shift()(cx), waiting: () => waits.length };
 }
 
 test("a section opens to the height its rows measure, and its rows stay until it has closed", () => {
-  const m = moving(), draw = (open) => { m.on(); return div().children(m.motion.folded("s", open, () => ["row"])); };
+  const m = moving(),
+    draw = (open) => {
+      m.on();
+      return div().children(m.motion.folded("s", open, () => ["row"]));
+    };
   const tall = (el) => style(find(el, "s-fold"), "h");
   m.motion.fold("s", true, m.cx);
   assert.equal(tall(draw(true)), 0);
   find(draw(true), "s-folded").handlers.on_size_change({ height: 80 }, m.cx);
   assert.equal(tall(draw(true)), 80);
-  m.next(); assert.equal(tall(draw(true)), 80);
-  m.next(); assert.equal(tall(draw(true)), undefined, "then it's as tall as its rows are");
+  m.next();
+  assert.equal(tall(draw(true)), 80);
+  m.next();
+  assert.equal(tall(draw(true)), undefined, "then it's as tall as its rows are");
   m.motion.fold("s", false, m.cx);
-  assert.equal(tall(draw(false)), 80); m.next(); assert.equal(tall(draw(false)), 0); assert.equal(text(draw(false)), "row");
-  m.next(); assert.equal(text(draw(false)), "");
+  assert.equal(tall(draw(false)), 80);
+  m.next();
+  assert.equal(tall(draw(false)), 0);
+  assert.equal(text(draw(false)), "row");
+  m.next();
+  assert.equal(text(draw(false)), "");
 });
 
 // What an icon that turns shows: which of its drawings can be seen now, once every switch that was due has run.
-const drawings = (el) => kids(el).flatMap((layer) => (layer.elementId ? (style(layer, "opacity") && style(kids(layer)[0], "opacity") ? [kids(kids(layer)[0])[0].arg] : []) : [layer.arg])).map((path) => path.split("/").at(-1));
+const drawings = (el) =>
+  kids(el)
+    .flatMap((layer) =>
+      layer.elementId
+        ? style(layer, "opacity") && style(kids(layer)[0], "opacity")
+          ? [kids(kids(layer)[0])[0].arg]
+          : []
+        : [layer.arg],
+    )
+    .map((path) => path.split("/").at(-1));
 
 test("a draw Herdr cut off is drawn again a moment later, and one that finished isn't", () => {
-  const motion = new Motion(), waits = [];
+  const motion = new Motion(),
+    waits = [];
   let redrawn = 0;
-  const cx = { notify() { redrawn++; }, timer: { after: (ms, fn) => waits.push([ms, fn]) } }, look = () => waits.shift()[1](cx);
+  const cx = {
+      notify() {
+        redrawn++;
+      },
+      timer: { after: (ms, fn) => waits.push([ms, fn]) },
+    },
+    look = () => waits.shift()[1](cx);
   // A draw that's cut off never comes back, which a throw stands in for.
-  const cut = () => { try { motion.drawing(cx, () => { throw new Error("interrupted"); }); } catch { /* Herdr shows its bar */ } };
-  assert.equal(motion.drawing(cx, () => "page"), "page");
-  look(); assert.equal(redrawn, 0);
-  cut(); cut(); assert.equal(waits.length, 1, "one look, however many draws");
-  look(); assert.equal(redrawn, 1);
-  motion.drawing(cx, () => "page"); look(); assert.equal(redrawn, 1, "it made it, so nothing more");
+  const cut = () => {
+    try {
+      motion.drawing(cx, () => {
+        throw new Error("interrupted");
+      });
+    } catch {
+      /* Herdr shows its bar */
+    }
+  };
+  assert.equal(
+    motion.drawing(cx, () => "page"),
+    "page",
+  );
+  look();
+  assert.equal(redrawn, 0);
+  cut();
+  cut();
+  assert.equal(waits.length, 1, "one look, however many draws");
+  look();
+  assert.equal(redrawn, 1);
+  motion.drawing(cx, () => "page");
+  look();
+  assert.equal(redrawn, 1, "it made it, so nothing more");
   // One that goes on missing is tried less and less often, for as long as its bar would stay.
   const apart = [];
-  for (cut(); apart.length < 10; cut()) { apart.push(waits[0][0]); look(); }
+  for (cut(); apart.length < 10; cut()) {
+    apart.push(waits[0][0]);
+    look();
+  }
   assert.deepEqual(apart, [80, 160, 320, 640, 1280, 2560, 5120, 10_000, 10_000, 10_000]);
 });

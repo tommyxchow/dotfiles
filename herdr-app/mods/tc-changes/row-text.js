@@ -7,36 +7,88 @@ import { changeOf, segments, breakPieces, wrapIndent } from "./diff.js";
 
 // Files' syntax palette, so a diff reads like the file preview beside it.
 // On a tinted line a comment takes the next gray up and a string the deeper green, since theirs drop under 4.5:1 there.
-const tokenColor = (kind, t, tinted, green) => ({ keyword: t.ansi5, string: green, comment: tinted ? t.muted : t.dim, function: t.ansi4, type: t.ansi3, number: t.ansi1, constant: t.ansi6 }[kind] ?? t.foreground);
+const tokenColor = (kind, t, tinted, green) =>
+  ({
+    keyword: t.ansi5,
+    string: green,
+    comment: tinted ? t.muted : t.dim,
+    function: t.ansi4,
+    type: t.ansi3,
+    number: t.ansi1,
+    constant: t.ansi6,
+  })[kind] ?? t.foreground;
 
 // A wrapped row draws each of its lines (`breaks`, for `columns` of room) as a line of its own, cut
 // and colored as one line would be, the later ones after the line's own indent (wrapIndent's `hang` and `least`), drawn as spaces
 // so it lines up in any font. `marks` are find matches in the drawn text, and `picked` is a line on the picked blue.
-export function rowText(row, t, height, { breaks = null, columns = 0, hang = 0, least = 0, marks = [], picked = false } = {}) {
-  const tokens = row.tokens ?? [{ text: row.text, kind: "plain" }], change = changeOf(row);
+export function rowText(
+  row,
+  t,
+  height,
+  { breaks = null, columns = 0, hang = 0, least = 0, marks = [], picked = false } = {},
+) {
+  const tokens = row.tokens ?? [{ text: row.text, kind: "plain" }],
+    change = changeOf(row);
   if (tokens.length === 1 && tokens[0].kind === "plain" && !change && !marks.length) {
     // Cut without a "…", as a line with colors is: side by side it goes on, and the bar under it scrolls.
     if (!breaks) return div().flex_1().min_w(0).overflow_hidden().whitespace_nowrap().child(row.text);
-    const starts = [0, ...breaks], indent = " ".repeat(wrapIndent(row.text, columns, hang, least));
-    return v_flex().flex_1().min_w(0).children(starts.map((at, k) => div().h(height).flex_none().truncate().child((k ? indent : "") + row.text.slice(at, starts[k + 1]))));
+    const starts = [0, ...breaks],
+      indent = " ".repeat(wrapIndent(row.text, columns, hang, least));
+    return v_flex()
+      .flex_1()
+      .min_w(0)
+      .children(
+        starts.map((at, k) =>
+          div()
+            .h(height)
+            .flex_none()
+            .truncate()
+            .child((k ? indent : "") + row.text.slice(at, starts[k + 1])),
+        ),
+      );
   }
-  const tinted = picked || row.kind !== " ", green = tinted ? t.added_words : t.ansi2; // Once a line, since working it out is slow.
+  const tinted = picked || row.kind !== " ",
+    green = tinted ? t.added_words : t.ansi2; // Once a line, since working it out is slow.
   const strong = row.kind === "+" ? t.added + "66" : t.removed + "4d";
   // Find matches in the editor's yellow, over any word mark; the current one stronger, with its
   // text in ansi0, the theme's darkest, since the background color reads poorly on it in light.
   const found = { match: t.match + "55", current: t.match + "e0" };
   // A mark runs over several colors as several pieces, so only its two ends are round.
   const same = (a, b) => Boolean(b) && a.match === b.match && (Boolean(a.match) || a.changed === b.changed);
-  const ends = (e, piece, before, after) => e.when(!same(piece, before), (e) => e.rounded_l(2)).when(!same(piece, after), (e) => e.rounded_r(2));
+  const ends = (e, piece, before, after) =>
+    e.when(!same(piece, before), (e) => e.rounded_l(2)).when(!same(piece, after), (e) => e.rounded_r(2));
   // On a word's own mark no syntax color reads, 2 to 3:1 in both themes, so it takes the plain text color.
-  const draw = (piece, i, all) => div().flex_none().text_color(piece.match === "current" ? t.ansi0 : piece.changed && !piece.match ? t.foreground : tokenColor(piece.kind, t, tinted, green))
-    .when(Boolean(piece.changed || piece.match), (e) => ends(e.bg(piece.match ? found[piece.match] : strong), piece, all[i - 1], all[i + 1])).child(piece.text);
+  const draw = (piece, i, all) =>
+    div()
+      .flex_none()
+      .text_color(
+        piece.match === "current"
+          ? t.ansi0
+          : piece.changed && !piece.match
+            ? t.foreground
+            : tokenColor(piece.kind, t, tinted, green),
+      )
+      .when(Boolean(piece.changed || piece.match), (e) =>
+        ends(e.bg(piece.match ? found[piece.match] : strong), piece, all[i - 1], all[i + 1]),
+      )
+      .child(piece.text);
   const pieces = segments(tokens, change, marks);
   if (!breaks) return h_flex().flex_1().min_w(0).overflow_hidden().whitespace_nowrap().children(pieces.map(draw));
   const indent = " ".repeat(wrapIndent(row.text, columns, hang, least));
-  return v_flex().flex_1().min_w(0).children(breakPieces(pieces, breaks).map((line, k) =>
-    h_flex().h(height).flex_none().overflow_hidden().whitespace_nowrap()
-      .when(k > 0 && Boolean(indent), (e) => e.child(div().flex_none().child(indent))).children(line.map(draw))));
+  return v_flex()
+    .flex_1()
+    .min_w(0)
+    .children(
+      breakPieces(pieces, breaks).map((line, k) =>
+        h_flex()
+          .h(height)
+          .flex_none()
+          .overflow_hidden()
+          .whitespace_nowrap()
+          .when(k > 0 && Boolean(indent), (e) => e.child(div().flex_none().child(indent)))
+          .children(line.map(draw)),
+      ),
+    );
 }
 
 // The green or red behind a changed line.

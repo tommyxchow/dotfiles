@@ -13,20 +13,33 @@ export const PANELS = [
 // reloads during one never hears whether it went, and the next one would send the same comments again.
 export const CHANGES_SENDING = "tc.changes.sending";
 // Whichever checkout that is, since a tab can show another one than the copy that asks.
-export const changesSending = () => Object.values(shared(CHANGES_SENDING) ?? {}).some((at) => Date.now() - at < SEND_LIMIT);
+export const changesSending = () =>
+  Object.values(shared(CHANGES_SENDING) ?? {}).some((at) => Date.now() - at < SEND_LIMIT);
 
-const fromOf = (mod) => `${mod}.tabFrom`, FROM_MS = 10000;
+const fromOf = (mod) => `${mod}.tabFrom`,
+  FROM_MS = 10000;
 
 // The tab this space has with only that in it, or else a new one.
 export function openPanelTab(id) {
-  const { mod, name } = PANELS.find((panel) => panel.id === id), space = spaces().find((s) => s.active), all = panes();
-  const has = (space?.tabs ?? []).map((tab) => tab.id).filter((tab) => { const held = all.filter((p) => p.tab === tab); return held.length === 1 && held[0].mod === mod; });
+  const { mod, name } = PANELS.find((panel) => panel.id === id),
+    space = spaces().find((s) => s.active),
+    all = panes();
+  const has = (space?.tabs ?? [])
+    .map((tab) => tab.id)
+    .filter((tab) => {
+      const held = all.filter((p) => p.tab === tab);
+      return held.length === 1 && held[0].mod === mod;
+    });
   if (has.includes(focused()?.tab)) return;
-  if (has.length) { run("tab.select", { id: has[0] }); return; }
+  if (has.length) {
+    run("tab.select", { id: has[0] });
+    return;
+  }
   // A new tab's own pane has the focus by the time it asks which folder to show. Its props can't say, since a mod with
   // props keeps its settings apart.
   const from = all.find((p) => p.pane === focused()?.pane && p.terminal);
-  if (from?.cwd) setShared(fromOf(mod), { cwd: from.cwd, on: space?.machine ?? null, target: from.terminal, at: Date.now() });
+  if (from?.cwd)
+    setShared(fromOf(mod), { cwd: from.cwd, on: space?.machine ?? null, target: from.terminal, at: Date.now() });
   run("tab.new", { mod, name });
 }
 // What a tab just made was opened from, once, or null: { cwd, on, target }, as those two keep it.
@@ -45,7 +58,8 @@ export function openedOn(mod) {
 export function nameTabPane(mod, name) {
   const ours = panes().filter((p) => p.mod === mod);
   if (ours.length !== 1 || ours[0].name === name) return;
-  const [pane] = ours, given = JSON.parse(localStorage.getItem("pane-names") ?? "{}");
+  const [pane] = ours,
+    given = JSON.parse(localStorage.getItem("pane-names") ?? "{}");
   if (pane.name && pane.name !== given[pane.pane]) return;
   localStorage.setItem("pane-names", JSON.stringify({ [pane.pane]: name }));
   run("pane.rename", { pane: pane.pane, name });

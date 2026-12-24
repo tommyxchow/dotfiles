@@ -7,14 +7,14 @@
 // Playwright. ffmpeg is used only when it is on PATH. See
 // references/walkthrough.md.
 
-import { spawn, spawnSync } from 'node:child_process';
-import { createReadStream, existsSync, realpathSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
-import http from 'node:http';
-import { createRequire } from 'node:module';
-import os from 'node:os';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { spawn, spawnSync } from "node:child_process";
+import { createReadStream, existsSync, realpathSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import http from "node:http";
+import { createRequire } from "node:module";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 export const DEFAULTS = {
   width: 1280,
@@ -190,9 +190,10 @@ export function pickScenes(frames, steps, opts, events = []) {
     }
   });
   const required = new Set();
-  const pointed = events.filter((e) => e.kind === 'click' || e.kind === 'highlight').map((e) => e.t);
+  const pointed = events.filter((e) => e.kind === "click" || e.kind === "highlight").map((e) => e.t);
   // Click tiles are kept only while they fit under the cap with every step's tile.
-  const mustShow = steps.length + pointed.length <= opts.maxTiles ? [...steps.map((s) => s.end), ...pointed] : steps.map((s) => s.end);
+  const mustShow =
+    steps.length + pointed.length <= opts.maxTiles ? [...steps.map((s) => s.end), ...pointed] : steps.map((s) => s.end);
   for (const t of pointed) {
     const index = lastFrameBy(frames, t);
     if (index >= 0) picked.add(index);
@@ -228,7 +229,7 @@ export function stepAt(t, steps) {
 // didn't, which is what a stalled capture looks like.
 export function builtInChecks(frames, steps, cut, opts) {
   const problems = [];
-  if (frames.length < 2) problems.push('capture: fewer than two frames arrived');
+  if (frames.length < 2) problems.push("capture: fewer than two frames arrived");
   const geo = thumbGeometry(opts);
   const blankMs = cut.items
     .filter((item) => lumaStd(frames[item.index].thumb, geo) < opts.blankStd)
@@ -258,23 +259,21 @@ export function builtInChecks(frames, steps, cut, opts) {
 export function formatClock(ms) {
   const total = Math.max(0, Math.round(ms));
   const minutes = Math.floor(total / 60000);
-  const seconds = ((total % 60000) / 1000).toFixed(1).padStart(4, '0');
+  const seconds = ((total % 60000) / 1000).toFixed(1).padStart(4, "0");
   return `${minutes}:${seconds}`;
 }
 
 function srtTime(ms) {
   const total = Math.max(0, Math.round(ms));
-  const h = String(Math.floor(total / 3600000)).padStart(2, '0');
-  const m = String(Math.floor((total % 3600000) / 60000)).padStart(2, '0');
-  const s = String(Math.floor((total % 60000) / 1000)).padStart(2, '0');
-  const milli = String(total % 1000).padStart(3, '0');
+  const h = String(Math.floor(total / 3600000)).padStart(2, "0");
+  const m = String(Math.floor((total % 3600000) / 60000)).padStart(2, "0");
+  const s = String(Math.floor((total % 60000) / 1000)).padStart(2, "0");
+  const milli = String(total % 1000).padStart(3, "0");
   return `${h}:${m}:${s},${milli}`;
 }
 
 export function toSrt(cues) {
-  return cues
-    .map((cue, i) => `${i + 1}\n${srtTime(cue.startMs)} --> ${srtTime(cue.endMs)}\n${cue.text}\n`)
-    .join('\n');
+  return cues.map((cue, i) => `${i + 1}\n${srtTime(cue.startMs)} --> ${srtTime(cue.endMs)}\n${cue.text}\n`).join("\n");
 }
 
 // Reads ffmpeg's blackdetect and freezedetect lines from stderr.
@@ -301,16 +300,16 @@ export function parseDuration(stderr) {
 // ---------- ffmpeg ----------
 
 export function findFfmpeg() {
-  const probe = spawnSync('ffmpeg', ['-hide_banner', '-version'], { encoding: 'utf8' });
-  return probe.status === 0 ? 'ffmpeg' : null;
+  const probe = spawnSync("ffmpeg", ["-hide_banner", "-version"], { encoding: "utf8" });
+  return probe.status === 0 ? "ffmpeg" : null;
 }
 
 function runFfmpeg(args) {
-  const run = spawnSync('ffmpeg', ['-hide_banner', '-nostdin', ...args], {
-    encoding: 'utf8',
+  const run = spawnSync("ffmpeg", ["-hide_banner", "-nostdin", ...args], {
+    encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
   });
-  return { ok: run.status === 0, stderr: run.stderr ?? '' };
+  return { ok: run.status === 0, stderr: run.stderr ?? "" };
 }
 
 // blackdetect runs twice, once on the negated picture, because a blank page is
@@ -321,24 +320,24 @@ function runFfmpeg(args) {
 export function ffmpegChecks(video, opts = DEFAULTS) {
   if (!findFfmpeg()) return { ran: false, problems: [] };
   const crop = `crop=iw:trunc(ih*${1 - opts.captionBand}):0:0`;
-  const blank = 'blackdetect=d=1:pic_th=0.999:pix_th=0.10';
+  const blank = "blackdetect=d=1:pic_th=0.999:pix_th=0.10";
   const filters = [
-    ['black', `${crop},${blank}`],
-    ['white', `${crop},negate,${blank}`],
+    ["black", `${crop},${blank}`],
+    ["white", `${crop},negate,${blank}`],
   ];
   // A real-time video always freezes through a static wait, so only a cut one is checked.
-  if (opts.cut) filters.push(['frozen', `freezedetect=n=-60dB:d=${opts.freezeSeconds}`]);
+  if (opts.cut) filters.push(["frozen", `freezedetect=n=-60dB:d=${opts.freezeSeconds}`]);
   const problems = [];
   let durationS = null;
   for (const [label, filter] of filters) {
-    const { ok, stderr } = runFfmpeg(['-i', video, '-vf', filter, '-an', '-f', 'null', '-']);
+    const { ok, stderr } = runFfmpeg(["-i", video, "-vf", filter, "-an", "-f", "null", "-"]);
     if (!ok) {
       problems.push(`${label}: ffmpeg couldn't read the video`);
       continue;
     }
     durationS ??= parseDuration(stderr);
     const found = parseDetect(stderr, durationS ?? 0);
-    const spans = label === 'frozen' ? found.freeze : found.black;
+    const spans = label === "frozen" ? found.freeze : found.black;
     for (const span of spans) {
       problems.push(`${label} from ${span.start.toFixed(1)}s to ${span.end.toFixed(1)}s`);
     }
@@ -352,20 +351,20 @@ export function findChrome(env = process.env, platform = process.platform) {
   if (env.CHROME_PATH) return env.CHROME_PATH;
   const candidates = {
     win32: [
-      path.join(env.PROGRAMFILES ?? 'C:\\Program Files', 'Google/Chrome/Application/chrome.exe'),
-      path.join(env['PROGRAMFILES(X86)'] ?? 'C:\\Program Files (x86)', 'Google/Chrome/Application/chrome.exe'),
-      path.join(env.LOCALAPPDATA ?? '', 'Google/Chrome/Application/chrome.exe'),
-      path.join(env['PROGRAMFILES(X86)'] ?? 'C:\\Program Files (x86)', 'Microsoft/Edge/Application/msedge.exe'),
+      path.join(env.PROGRAMFILES ?? "C:\\Program Files", "Google/Chrome/Application/chrome.exe"),
+      path.join(env["PROGRAMFILES(X86)"] ?? "C:\\Program Files (x86)", "Google/Chrome/Application/chrome.exe"),
+      path.join(env.LOCALAPPDATA ?? "", "Google/Chrome/Application/chrome.exe"),
+      path.join(env["PROGRAMFILES(X86)"] ?? "C:\\Program Files (x86)", "Microsoft/Edge/Application/msedge.exe"),
     ],
     darwin: [
-      '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
-      '/Applications/Chromium.app/Contents/MacOS/Chromium',
-      '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+      "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+      "/Applications/Chromium.app/Contents/MacOS/Chromium",
+      "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge",
     ],
   }[platform];
   if (candidates) return candidates.find((p) => existsSync(p)) ?? null;
-  for (const name of ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser']) {
-    const which = spawnSync('which', [name], { encoding: 'utf8' });
+  for (const name of ["google-chrome", "google-chrome-stable", "chromium", "chromium-browser"]) {
+    const which = spawnSync("which", [name], { encoding: "utf8" });
     if (which.status === 0) return which.stdout.trim();
   }
   return null;
@@ -388,8 +387,8 @@ async function waitForFile(file, timeoutMs, stopped) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline && !stopped()) {
     try {
-      const text = await readFile(file, 'utf8');
-      if (text.includes('\n')) return text;
+      const text = await readFile(file, "utf8");
+      if (text.includes("\n")) return text;
     } catch {
       // not written yet
     }
@@ -406,27 +405,27 @@ const ANSWERS = 15000;
 // `waits` is how long a start can take, past which it's ended and cleaned up. A first start on a busy machine, like CI's Windows
 // runner with other tests going, can take over 15 seconds.
 export async function launchChrome({ width, height, waits = 60000 }, chrome = findChrome()) {
-  if (!chrome) throw new Error('No Chrome found. Install Chrome or set CHROME_PATH.');
-  const profile = await mkdtemp(path.join(os.tmpdir(), 'uat-walk-'));
+  if (!chrome) throw new Error("No Chrome found. Install Chrome or set CHROME_PATH.");
+  const profile = await mkdtemp(path.join(os.tmpdir(), "uat-walk-"));
   const proc = spawn(
     chrome,
     [
-      '--headless=new',
-      '--remote-debugging-port=0',
+      "--headless=new",
+      "--remote-debugging-port=0",
       `--user-data-dir=${profile}`,
       `--window-size=${width},${height}`,
-      '--no-first-run',
-      '--no-default-browser-check',
-      '--disable-extensions',
-      '--hide-scrollbars',
-      '--mute-audio',
+      "--no-first-run",
+      "--no-default-browser-check",
+      "--disable-extensions",
+      "--hide-scrollbars",
+      "--mute-audio",
       // The encoder tab plays frames in real time, so it can't be throttled.
-      '--disable-background-timer-throttling',
-      '--disable-renderer-backgrounding',
-      '--disable-backgrounding-occluded-windows',
-      'about:blank',
+      "--disable-background-timer-throttling",
+      "--disable-renderer-backgrounding",
+      "--disable-backgrounding-occluded-windows",
+      "about:blank",
     ],
-    { stdio: 'ignore' },
+    { stdio: "ignore" },
   );
   const removeProfile = () =>
     rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }).catch(() => {});
@@ -434,8 +433,10 @@ export async function launchChrome({ width, height, waits = 60000 }, chrome = fi
   let failed = false;
   try {
     portFile = await Promise.race([
-      waitForFile(path.join(profile, 'DevToolsActivePort'), waits, () => failed),
-      new Promise((_, reject) => proc.once('error', (error) => reject(new Error(`couldn't start ${chrome}: ${error.message}`)))),
+      waitForFile(path.join(profile, "DevToolsActivePort"), waits, () => failed),
+      new Promise((_, reject) =>
+        proc.once("error", (error) => reject(new Error(`couldn't start ${chrome}: ${error.message}`))),
+      ),
     ]);
   } catch (error) {
     failed = true;
@@ -443,19 +444,24 @@ export async function launchChrome({ width, height, waits = 60000 }, chrome = fi
     await removeProfile();
     throw error;
   }
-  const port = Number(portFile.split('\n')[0]);
+  const port = Number(portFile.split("\n")[0]);
   return {
     port,
     async newPage() {
-      const res = await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, { method: 'PUT', signal: AbortSignal.timeout(ANSWERS) });
+      const res = await fetch(`http://127.0.0.1:${port}/json/new?about:blank`, {
+        method: "PUT",
+        signal: AbortSignal.timeout(ANSWERS),
+      });
       const target = await res.json();
       return { id: target.id, cdp: await Cdp.connect(target.webSocketDebuggerUrl) };
     },
     async closePage(id) {
-      await fetch(`http://127.0.0.1:${port}/json/close/${id}`, { signal: AbortSignal.timeout(ANSWERS) }).catch(() => {});
+      await fetch(`http://127.0.0.1:${port}/json/close/${id}`, { signal: AbortSignal.timeout(ANSWERS) }).catch(
+        () => {},
+      );
     },
     async close() {
-      const exited = new Promise((resolve) => proc.once('exit', resolve));
+      const exited = new Promise((resolve) => proc.once("exit", resolve));
       proc.kill();
       await within(exited, 5000);
       await removeProfile();
@@ -482,7 +488,7 @@ class Cdp {
     this.#ws = ws;
     ws.onmessage = (event) => this.#receive(JSON.parse(event.data));
     ws.onclose = () => {
-      for (const { reject } of this.#pending.values()) reject(new Error('the browser connection closed'));
+      for (const { reject } of this.#pending.values()) reject(new Error("the browser connection closed"));
       this.#pending.clear();
     };
   }
@@ -538,11 +544,7 @@ class Cdp {
 }
 
 async function evaluateOver(cdp, expression, timeoutMs) {
-  const result = await cdp.send(
-    'Runtime.evaluate',
-    { expression, awaitPromise: true, returnByValue: true },
-    timeoutMs,
-  );
+  const result = await cdp.send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true }, timeoutMs);
   if (result.exceptionDetails) {
     const detail = result.exceptionDetails;
     throw new Error(detail.exception?.description ?? detail.text);
@@ -683,22 +685,22 @@ const FINGERPRINT = `(() => {
 })()`;
 
 const KEYS = {
-  Enter: { code: 'Enter', keyCode: 13, text: '\r' },
-  Tab: { code: 'Tab', keyCode: 9 },
-  Escape: { code: 'Escape', keyCode: 27 },
-  Backspace: { code: 'Backspace', keyCode: 8 },
-  ArrowDown: { code: 'ArrowDown', keyCode: 40 },
-  ArrowUp: { code: 'ArrowUp', keyCode: 38 },
-  ArrowLeft: { code: 'ArrowLeft', keyCode: 37 },
-  ArrowRight: { code: 'ArrowRight', keyCode: 39 },
-  ' ': { code: 'Space', keyCode: 32, text: ' ' },
+  Enter: { code: "Enter", keyCode: 13, text: "\r" },
+  Tab: { code: "Tab", keyCode: 9 },
+  Escape: { code: "Escape", keyCode: 27 },
+  Backspace: { code: "Backspace", keyCode: 8 },
+  ArrowDown: { code: "ArrowDown", keyCode: 40 },
+  ArrowUp: { code: "ArrowUp", keyCode: 38 },
+  ArrowLeft: { code: "ArrowLeft", keyCode: 37 },
+  ArrowRight: { code: "ArrowRight", keyCode: 39 },
+  " ": { code: "Space", keyCode: 32, text: " " },
 };
 
 // A Playwright locator, as opposed to a CSS selector or { text }.
-const isLocator = (target) => typeof target?.boundingBox === 'function';
+const isLocator = (target) => typeof target?.boundingBox === "function";
 
 const describe = (target) => {
-  if (typeof target === 'string') return target;
+  if (typeof target === "string") return target;
   return isLocator(target) ? String(target) : `"${target.text}"`;
 };
 
@@ -787,29 +789,33 @@ window.__compose = async (list, pw, ph) => {
 };
 </script>`;
 
-const UPLOADS = new Set(['contact-sheet.png', 'walk.webm']);
+const UPLOADS = new Set(["contact-sheet.png", "walk.webm"]);
 const COMPOSED_FRAME = /^frames\/\d{6}\.jpg$/;
 
 // Serves the frames to the processing page and takes its uploads, on loopback only.
 async function serveOutput(outDir) {
   const server = http.createServer(async (req, res) => {
-    const url = new URL(req.url, 'http://127.0.0.1');
-    if (req.method === 'GET' && url.pathname === '/') {
-      res.writeHead(200, { 'content-type': 'text/html' }).end(PROCESS_PAGE);
+    const url = new URL(req.url, "http://127.0.0.1");
+    if (req.method === "GET" && url.pathname === "/") {
+      res.writeHead(200, { "content-type": "text/html" }).end(PROCESS_PAGE);
       return;
     }
-    if (req.method === 'GET' && url.pathname.startsWith('/files/')) {
-      const file = path.resolve(outDir, decodeURIComponent(url.pathname.slice('/files/'.length)));
+    if (req.method === "GET" && url.pathname.startsWith("/files/")) {
+      const file = path.resolve(outDir, decodeURIComponent(url.pathname.slice("/files/".length)));
       if (!file.startsWith(path.resolve(outDir) + path.sep) || !existsSync(file)) {
         res.writeHead(404).end();
         return;
       }
-      res.writeHead(200, { 'content-type': 'image/jpeg' });
+      res.writeHead(200, { "content-type": "image/jpeg" });
       createReadStream(file).pipe(res);
       return;
     }
-    const name = url.pathname.slice('/upload/'.length);
-    if (req.method === 'POST' && url.pathname.startsWith('/upload/') && (UPLOADS.has(name) || COMPOSED_FRAME.test(name))) {
+    const name = url.pathname.slice("/upload/".length);
+    if (
+      req.method === "POST" &&
+      url.pathname.startsWith("/upload/") &&
+      (UPLOADS.has(name) || COMPOSED_FRAME.test(name))
+    ) {
       const chunks = [];
       for await (const chunk of req) chunks.push(chunk);
       await writeFile(path.join(outDir, name), Buffer.concat(chunks));
@@ -818,7 +824,7 @@ async function serveOutput(outDir) {
     }
     res.writeHead(404).end();
   });
-  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   return { url: `http://127.0.0.1:${server.address().port}/`, close: () => server.close() };
 }
 
@@ -831,7 +837,7 @@ class Walk {
     this.page = page;
     this.cdp = page?.cdp;
     // Says which pane an error came from in a side-by-side recording.
-    this.label = '';
+    this.label = "";
     this.t0 = Date.now();
     this.frames = [];
     this.writes = [];
@@ -840,7 +846,7 @@ class Walk {
     this.errors = [];
     this.requests = new Map();
     this.cursor = { x: opts.width / 2, y: opts.height / 2 };
-    this.caption = '';
+    this.caption = "";
   }
 
   now() {
@@ -849,50 +855,51 @@ class Walk {
 
   async start() {
     const { cdp, opts } = this;
-    await mkdir(path.join(opts.out, 'frames'), { recursive: true });
-    cdp.on('Page.screencastFrame', ({ data, metadata, sessionId }) => {
-      cdp.send('Page.screencastFrameAck', { sessionId }).catch(() => {});
-      const name = `${String(this.frames.length).padStart(6, '0')}.jpg`;
+    await mkdir(path.join(opts.out, "frames"), { recursive: true });
+    cdp.on("Page.screencastFrame", ({ data, metadata, sessionId }) => {
+      cdp.send("Page.screencastFrameAck", { sessionId }).catch(() => {});
+      const name = `${String(this.frames.length).padStart(6, "0")}.jpg`;
       const t = metadata.timestamp ? metadata.timestamp * 1000 - this.t0 : this.now();
       this.frames.push({ name, t });
-      this.writes.push(writeFile(path.join(opts.out, 'frames', name), Buffer.from(data, 'base64')));
+      this.writes.push(writeFile(path.join(opts.out, "frames", name), Buffer.from(data, "base64")));
     });
-    cdp.on('Runtime.consoleAPICalled', ({ type, args }) => {
-      if (type !== 'error' && type !== 'assert') return;
-      const text = args.map((a) => a.value ?? a.description ?? a.type).join(' ');
+    cdp.on("Runtime.consoleAPICalled", ({ type, args }) => {
+      if (type !== "error" && type !== "assert") return;
+      const text = args.map((a) => a.value ?? a.description ?? a.type).join(" ");
       this.logError(`console.${type}`, text);
     });
-    cdp.on('Runtime.exceptionThrown', ({ exceptionDetails }) => {
-      this.logError('uncaught', exceptionDetails.exception?.description ?? exceptionDetails.text);
+    cdp.on("Runtime.exceptionThrown", ({ exceptionDetails }) => {
+      this.logError("uncaught", exceptionDetails.exception?.description ?? exceptionDetails.text);
     });
-    cdp.on('Network.requestWillBeSent', ({ requestId, request }) => {
+    cdp.on("Network.requestWillBeSent", ({ requestId, request }) => {
       this.requests.set(requestId, `${request.method} ${request.url}`);
     });
-    cdp.on('Network.responseReceived', ({ requestId, response }) => {
+    cdp.on("Network.responseReceived", ({ requestId, response }) => {
       // Chrome asks every page for a favicon, and a dev server without one isn't a finding.
-      if (response.status >= 400 && new URL(response.url).pathname !== '/favicon.ico') {
-        this.logError('request', `${response.status} ${this.requests.get(requestId) ?? response.url}`);
+      if (response.status >= 400 && new URL(response.url).pathname !== "/favicon.ico") {
+        this.logError("request", `${response.status} ${this.requests.get(requestId) ?? response.url}`);
       }
     });
-    cdp.on('Network.loadingFailed', ({ requestId, errorText, canceled }) => {
-      if (!canceled) this.logError('request', `${errorText} ${this.requests.get(requestId) ?? ''}`.trim());
+    cdp.on("Network.loadingFailed", ({ requestId, errorText, canceled }) => {
+      if (!canceled) this.logError("request", `${errorText} ${this.requests.get(requestId) ?? ""}`.trim());
     });
-    cdp.on('Page.loadEventFired', () => {
+    cdp.on("Page.loadEventFired", () => {
       this.restoreOverlay().catch(() => {});
     });
-    await Promise.all([cdp.send('Page.enable'), cdp.send('Runtime.enable'), cdp.send('Network.enable')]);
+    await Promise.all([cdp.send("Page.enable"), cdp.send("Runtime.enable"), cdp.send("Network.enable")]);
     // A Playwright page is already sized by its context, with any device settings it was given.
-    if (!this.page.page) await cdp.send('Emulation.setDeviceMetricsOverride', {
-      width: opts.width,
-      height: opts.height,
-      deviceScaleFactor: 1,
-      mobile: false,
-    });
+    if (!this.page.page)
+      await cdp.send("Emulation.setDeviceMetricsOverride", {
+        width: opts.width,
+        height: opts.height,
+        deviceScaleFactor: 1,
+        mobile: false,
+      });
     // A strict style-src would block the overlay's inline styles.
-    await cdp.send('Page.setBypassCSP', { enabled: true });
-    await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: OVERLAY });
-    await cdp.send('Page.startScreencast', {
-      format: 'jpeg',
+    await cdp.send("Page.setBypassCSP", { enabled: true });
+    await cdp.send("Page.addScriptToEvaluateOnNewDocument", { source: OVERLAY });
+    await cdp.send("Page.startScreencast", {
+      format: "jpeg",
       quality: 80,
       maxWidth: opts.width,
       maxHeight: opts.height,
@@ -932,9 +939,9 @@ class Walk {
   }
 
   async goto(url) {
-    this.mark('goto', url);
-    const loaded = this.cdp.once('Page.loadEventFired');
-    const result = await this.cdp.send('Page.navigate', { url });
+    this.mark("goto", url);
+    const loaded = this.cdp.once("Page.loadEventFired");
+    const result = await this.cdp.send("Page.navigate", { url });
     if (result.errorText) throw new Error(`couldn't open ${url}: ${result.errorText}`);
     await within(loaded, 30000);
     await this.restoreOverlay();
@@ -956,7 +963,7 @@ class Walk {
     };
     this.steps.push(step);
     this.caption = `${step.n}. ${caption}`;
-    this.mark('step', caption);
+    this.mark("step", caption);
     await this.overlay(`__walk.caption(${JSON.stringify(this.caption)})`);
     step.captionAt = this.now();
     const before = await this.fingerprint();
@@ -973,7 +980,7 @@ class Walk {
       }
     } catch (error) {
       step.failed = error.message;
-      this.logError('step failed', `step ${step.n} "${caption}": ${error.message}`);
+      this.logError("step failed", `step ${step.n} "${caption}": ${error.message}`);
       throw error;
     } finally {
       step.end = this.now();
@@ -1006,8 +1013,8 @@ class Walk {
     const box = await this.locate(target, timeout);
     const x = Math.round(box.x + box.w / 2);
     const y = Math.round(box.y + box.h / 2);
-    this.mark('move', describe(target));
-    await this.overlay(`${withBox ? `__walk.box(${JSON.stringify(box)}); ` : ''}__walk.move(${x}, ${y})`);
+    this.mark("move", describe(target));
+    await this.overlay(`${withBox ? `__walk.box(${JSON.stringify(box)}); ` : ""}__walk.move(${x}, ${y})`);
     this.cursor = { x, y };
     await sleep(450);
     return { x, y };
@@ -1015,55 +1022,55 @@ class Walk {
 
   async click(target, { timeout = 10000 } = {}) {
     const { x, y } = await this.pointAt(target, timeout, { withBox: true });
-    this.flagStep('clicked');
-    this.mark('click', describe(target));
+    this.flagStep("clicked");
+    this.mark("click", describe(target));
     if (isLocator(target)) {
       // Playwright's own click, so its checks that the target is visible,
       // enabled, and not covered still apply.
       await target.click({ timeout });
     } else {
-      const mouse = { x, y, button: 'left', clickCount: 1 };
-      await this.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
-      await this.cdp.send('Input.dispatchMouseEvent', { type: 'mousePressed', ...mouse });
-      await this.cdp.send('Input.dispatchMouseEvent', { type: 'mouseReleased', ...mouse });
+      const mouse = { x, y, button: "left", clickCount: 1 };
+      await this.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+      await this.cdp.send("Input.dispatchMouseEvent", { type: "mousePressed", ...mouse });
+      await this.cdp.send("Input.dispatchMouseEvent", { type: "mouseReleased", ...mouse });
     }
     await this.overlay(`__walk.ripple(${x}, ${y})`);
     await sleep(400);
-    await this.overlay('__walk.box(null)');
+    await this.overlay("__walk.box(null)");
   }
 
   // Points at the target and hovers it, so hover states show, without clicking.
   async moveTo(target, { timeout = 10000 } = {}) {
-    this.flagStep('pointed');
+    this.flagStep("pointed");
     const { x, y } = await this.pointAt(target, timeout, { withBox: false });
     if (isLocator(target)) await target.hover({ timeout });
-    else await this.cdp.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+    else await this.cdp.send("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
   }
 
   // Boxes the target for a moment to show where to look, with no input at all.
   async highlight(target, { timeout = 10000, ms = 1200 } = {}) {
-    this.flagStep('pointed');
+    this.flagStep("pointed");
     await this.pointAt(target, timeout, { withBox: true });
-    this.mark('highlight', describe(target));
+    this.mark("highlight", describe(target));
     await sleep(ms);
-    await this.overlay('__walk.box(null)');
+    await this.overlay("__walk.box(null)");
   }
 
   async type(target, text, { timeout = 10000 } = {}) {
     await this.click(target, { timeout });
-    this.mark('type', describe(target));
+    this.mark("type", describe(target));
     // One character at a time reads like typing in the video; long text goes in at once.
     if (text.length > 40) {
       if (isLocator(target)) await target.page().keyboard.type(text);
-      else await this.cdp.send('Input.insertText', { text });
+      else await this.cdp.send("Input.insertText", { text });
     } else {
       // Each character is a few pixels, under the motion bar, so marking each
       // one keeps the whole word playing instead of jumping.
       for (const ch of text) {
-        this.mark('key', ch);
+        this.mark("key", ch);
         // Playwright types real key events, which an app listening for keydown needs.
         if (isLocator(target)) await target.page().keyboard.type(ch);
-        else await this.cdp.send('Input.insertText', { text: ch });
+        else await this.cdp.send("Input.insertText", { text: ch });
         await sleep(45);
       }
     }
@@ -1071,12 +1078,12 @@ class Walk {
 
   async press(key) {
     const spec = KEYS[key];
-    if (!spec) throw new Error(`press() knows ${Object.keys(KEYS).join(', ')}, not ${key}`);
-    this.mark('press', key);
+    if (!spec) throw new Error(`press() knows ${Object.keys(KEYS).join(", ")}, not ${key}`);
+    this.mark("press", key);
     if (this.steps.length) this.steps[this.steps.length - 1].pressedKeys = true;
     const base = { key, code: spec.code, windowsVirtualKeyCode: spec.keyCode, nativeVirtualKeyCode: spec.keyCode };
-    await this.cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', ...base, text: spec.text });
-    await this.cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
+    await this.cdp.send("Input.dispatchKeyEvent", { type: "keyDown", ...base, text: spec.text });
+    await this.cdp.send("Input.dispatchKeyEvent", { type: "keyUp", ...base });
   }
 
   async waitFor(target, { timeout = 30000 } = {}) {
@@ -1105,7 +1112,7 @@ class Walk {
   }
 
   async stopCapture() {
-    await this.cdp.send('Page.stopScreencast').catch(() => {});
+    await this.cdp.send("Page.stopScreencast").catch(() => {});
     await Promise.all(this.writes);
     this.cdp.close();
     await this.browser.closePage(this.page.id);
@@ -1127,9 +1134,9 @@ class Walk {
 
   async process(cdp, url, endT) {
     const { opts } = this;
-    await cdp.send('Page.enable');
-    const loaded = cdp.once('Page.loadEventFired');
-    await cdp.send('Page.navigate', { url });
+    await cdp.send("Page.enable");
+    const loaded = cdp.once("Page.loadEventFired");
+    await cdp.send("Page.navigate", { url });
     await loaded;
     await this.prepareFrames(cdp, endT);
 
@@ -1140,7 +1147,7 @@ class Walk {
         `__thumbs(${JSON.stringify(names)}, ${opts.thumbWidth}, ${opts.thumbHeight})`,
         120000,
       );
-      thumbs.push(...batch.map((b64) => new Uint8Array(Buffer.from(b64, 'base64'))));
+      thumbs.push(...batch.map((b64) => new Uint8Array(Buffer.from(b64, "base64"))));
     }
     const frames = classifyFrames(
       this.frames.map((f, i) => ({ ...f, thumb: thumbs[i] })),
@@ -1161,28 +1168,43 @@ class Walk {
 
     const timeline = cut.items.map((item) => ({ name: frames[item.index].name, ms: item.ms }));
     let video = null;
-    let encoder = 'none, no frames to encode';
+    let encoder = "none, no frames to encode";
     if (timeline.length === 0) {
       // Nothing to encode; walk.json still lists the capture problem.
     } else if (findFfmpeg()) {
-      video = path.join(opts.out, 'walk.mp4');
+      video = path.join(opts.out, "walk.mp4");
       const list = timeline.map((f) => `file 'frames/${f.name}'\nduration ${(f.ms / 1000).toFixed(3)}`);
       // The concat demuxer ignores the last duration unless the file repeats.
       list.push(`file 'frames/${timeline.at(-1).name}'`);
-      await writeFile(path.join(opts.out, 'frames.txt'), list.join('\n') + '\n');
+      await writeFile(path.join(opts.out, "frames.txt"), list.join("\n") + "\n");
       const run = runFfmpeg([
-        '-y', '-f', 'concat', '-safe', '0', '-i', path.join(opts.out, 'frames.txt'),
-        '-vf', `fps=${opts.fps},scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p`,
-        '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '28', '-movflags', '+faststart', video,
+        "-y",
+        "-f",
+        "concat",
+        "-safe",
+        "0",
+        "-i",
+        path.join(opts.out, "frames.txt"),
+        "-vf",
+        `fps=${opts.fps},scale=trunc(iw/2)*2:trunc(ih/2)*2,format=yuv420p`,
+        "-c:v",
+        "libx264",
+        "-preset",
+        "veryfast",
+        "-crf",
+        "28",
+        "-movflags",
+        "+faststart",
+        video,
       ]);
       if (!run.ok) throw new Error(`ffmpeg couldn't encode the video:\n${run.stderr.slice(-2000)}`);
-      encoder = 'ffmpeg (H.264)';
+      encoder = "ffmpeg (H.264)";
     } else {
       const result = await cdp.evaluate(
         `__encode(${JSON.stringify(timeline)}, ${opts.width}, ${opts.height}, ${opts.fps})`,
         cut.cutMs + 120000,
       );
-      video = path.join(opts.out, 'walk.webm');
+      video = path.join(opts.out, "walk.webm");
       encoder = `Chrome MediaRecorder (${result.mime})`;
     }
 
@@ -1196,23 +1218,23 @@ class Walk {
       return { ...step, video: { startMs, endMs } };
     });
     await writeFile(
-      path.join(opts.out, 'captions.srt'),
+      path.join(opts.out, "captions.srt"),
       toSrt(stepRows.map((s) => ({ startMs: s.video.startMs, endMs: s.video.endMs, text: `${s.n}. ${s.caption}` }))),
     );
     await writeFile(
-      path.join(opts.out, 'steps.log'),
+      path.join(opts.out, "steps.log"),
       stepRows
         .map((s) => {
           const line = `${s.n}. ${s.caption}  video ${formatClock(s.video.startMs)}  raw ${formatClock(s.start)}-${formatClock(s.end)}`;
           return s.failed ? `${line}  FAILED: ${s.failed}` : line;
         })
-        .join('\n') + '\n',
+        .join("\n") + "\n",
     );
     await writeFile(
-      path.join(opts.out, 'errors.log'),
+      path.join(opts.out, "errors.log"),
       this.errors
-        .map((e) => `${e.at}  +${(e.t / 1000).toFixed(1)}s  step ${e.step ?? '-'}  ${e.kind}  ${e.text}`)
-        .join('\n') + (this.errors.length ? '\n' : ''),
+        .map((e) => `${e.at}  +${(e.t / 1000).toFixed(1)}s  step ${e.step ?? "-"}  ${e.kind}  ${e.text}`)
+        .join("\n") + (this.errors.length ? "\n" : ""),
     );
 
     const summary = {
@@ -1223,15 +1245,23 @@ class Walk {
       cutMs: cut.cutMs,
       deadCutShare: cut.deadCutShare,
       frames: { captured: frames.length, kept: cut.items.length },
-      contactSheet: tiles.length ? path.join(opts.out, 'contact-sheet.png') : null,
-      steps: stepRows.map(({ n, caption, start, end, failed, pageChanged, video: v }) => ({ n, caption, start, end, failed, pageChanged, video: v })),
+      contactSheet: tiles.length ? path.join(opts.out, "contact-sheet.png") : null,
+      steps: stepRows.map(({ n, caption, start, end, failed, pageChanged, video: v }) => ({
+        n,
+        caption,
+        start,
+        end,
+        failed,
+        pageChanged,
+        video: v,
+      })),
       errors: this.errors,
       checks: { ffmpeg: ffmpeg.ran, ok: problems.length === 0, problems },
     };
-    await writeFile(path.join(opts.out, 'walk.json'), JSON.stringify(summary, null, 2) + '\n');
+    await writeFile(path.join(opts.out, "walk.json"), JSON.stringify(summary, null, 2) + "\n");
     if (!opts.keepFrames) {
-      await rm(path.join(opts.out, 'frames'), { recursive: true, force: true });
-      await rm(path.join(opts.out, 'frames.txt'), { force: true });
+      await rm(path.join(opts.out, "frames"), { recursive: true, force: true });
+      await rm(path.join(opts.out, "frames.txt"), { force: true });
     }
     return summary;
   }
@@ -1264,7 +1294,7 @@ export async function recordWalk(options, script) {
 }
 
 function resolveOptions(options) {
-  if (!options?.out) throw new Error('a walk needs an out folder for the video and logs');
+  if (!options?.out) throw new Error("a walk needs an out folder for the video and logs");
   return { ...DEFAULTS, ...options, out: path.resolve(options.out) };
 }
 
@@ -1274,13 +1304,13 @@ function resolveOptions(options) {
 // would find it, so this skill folder never carries a package.
 export function loadPlaywright(from = process.cwd()) {
   const dir = path.resolve(from);
-  const requireFrom = createRequire(path.join(dir, 'noop.js'));
-  for (const name of ['playwright', '@playwright/test', 'playwright-core']) {
+  const requireFrom = createRequire(path.join(dir, "noop.js"));
+  for (const name of ["playwright", "@playwright/test", "playwright-core"]) {
     try {
       return requireFrom(name);
     } catch (error) {
       // A package that is there but broken should say so, not read as missing.
-      if (error.code !== 'MODULE_NOT_FOUND' || !error.message.includes(`'${name}'`)) throw error;
+      if (error.code !== "MODULE_NOT_FOUND" || !error.message.includes(`'${name}'`)) throw error;
     }
   }
   throw new Error(
@@ -1308,13 +1338,16 @@ export function composeTimeline(paneFrames, steps, since = []) {
   for (const moment of moments) {
     if (moment.pane !== null) current[moment.pane] = moment.src;
     if (current.includes(null)) continue;
-    const step = stepAt(moment.t, steps.map((s) => ({ ...s, start: s.captionAt ?? s.start })));
-    const caption = step ? `${step.n}. ${step.caption}` : '';
+    const step = stepAt(
+      moment.t,
+      steps.map((s) => ({ ...s, start: s.captionAt ?? s.start })),
+    );
+    const caption = step ? `${step.n}. ${step.caption}` : "";
     const last = list.at(-1);
     if (last && last.t === moment.t) {
       Object.assign(last, { srcs: [...current], caption });
     } else {
-      list.push({ name: `${String(list.length).padStart(6, '0')}.jpg`, t: moment.t, srcs: [...current], caption });
+      list.push({ name: `${String(list.length).padStart(6, "0")}.jpg`, t: moment.t, srcs: [...current], caption });
     }
   }
   return list;
@@ -1327,12 +1360,18 @@ class PanesWalk extends Walk {
     super(opts, browser, null);
     this.panes = panes;
     panes.forEach((pane, i) => {
-      Object.assign(pane, { t0: this.t0, steps: this.steps, events: this.events, errors: this.errors, label: `pane ${i + 1} ` });
+      Object.assign(pane, {
+        t0: this.t0,
+        steps: this.steps,
+        events: this.events,
+        errors: this.errors,
+        label: `pane ${i + 1} `,
+      });
     });
   }
 
   async start() {
-    await mkdir(path.join(this.opts.out, 'frames'), { recursive: true });
+    await mkdir(path.join(this.opts.out, "frames"), { recursive: true });
     await Promise.all(this.panes.map((pane) => pane.start()));
   }
 
@@ -1389,10 +1428,10 @@ async function playwrightWalk(opts, context) {
   recordings.set(walk.page.page, walk);
   // The walk script navigates with Playwright, so the walk learns of each page
   // load here and keeps the frames after it in the cut.
-  walk.cdp.on('Page.frameNavigated', ({ frame }) => {
+  walk.cdp.on("Page.frameNavigated", ({ frame }) => {
     if (frame.parentId) return;
     walk.navigatedAt ??= walk.now();
-    walk.mark('goto', frame.url);
+    walk.mark("goto", frame.url);
   });
   return walk;
 }
@@ -1401,7 +1440,10 @@ async function playwrightWalk(opts, context) {
 // with the project's Playwright. finish() writes the same video, logs, contact
 // sheet, and checks as recordWalk, closes the context, and leaves the browser open.
 export async function startRecording(browser, { out, size, contextOptions, ...options } = {}) {
-  const viewport = contextOptions?.viewport ?? { width: size?.width ?? DEFAULTS.width, height: size?.height ?? DEFAULTS.height };
+  const viewport = contextOptions?.viewport ?? {
+    width: size?.width ?? DEFAULTS.width,
+    height: size?.height ?? DEFAULTS.height,
+  };
   const opts = resolveOptions({ ...options, ...viewport, out });
   const context = await browser.newContext({ ...contextOptions, viewport });
   try {
@@ -1421,17 +1463,21 @@ export async function startRecording(browser, { out, size, contextOptions, ...op
 // Records two or more pages side by side, each in a context of its own so
 // each can be a different signed-in user. panes holds each one's context options.
 export async function startPanes(browser, { out, panes = [{}, {}], size, ...options } = {}) {
-  if (panes.length < 2) throw new Error('startPanes records two or more pages; use startRecording for one');
+  if (panes.length < 2) throw new Error("startPanes records two or more pages; use startRecording for one");
   const pane = {
     width: size?.width ?? Math.round(DEFAULTS.width / panes.length),
     height: size?.height ?? DEFAULTS.height,
   };
   const opts = resolveOptions({ ...options, out, width: pane.width * panes.length, height: pane.height });
-  const contexts = await Promise.all(panes.map((contextOptions) => browser.newContext({ ...contextOptions, viewport: pane })));
+  const contexts = await Promise.all(
+    panes.map((contextOptions) => browser.newContext({ ...contextOptions, viewport: pane })),
+  );
   const closeAll = () => Promise.all(contexts.map((context) => context.close().catch(() => {})));
   try {
     const walks = await Promise.all(
-      contexts.map((context, i) => playwrightWalk({ ...opts, ...pane, out: path.join(opts.out, `pane-${i + 1}`) }, context)),
+      contexts.map((context, i) =>
+        playwrightWalk({ ...opts, ...pane, out: path.join(opts.out, `pane-${i + 1}`) }, context),
+      ),
     );
     const lead = new PanesWalk(opts, playwrightHost(contexts[0]), walks);
     await lead.start();
@@ -1467,8 +1513,8 @@ export async function highlight(page, locator, options) {
 
 export async function pressOn(page, key) {
   const walk = await recordingOf(page);
-  walk.flagStep('pressedKeys');
-  walk.mark('press', key);
+  walk.flagStep("pressedKeys");
+  walk.mark("press", key);
   await page.keyboard.press(key);
 }
 
@@ -1478,15 +1524,15 @@ export async function typeInto(page, locator, text, options) {
 
 export function formatSummary(s) {
   const lines = [
-    s.video ? `video: ${s.video} (${(s.bytes / 1024).toFixed(0)} KB, ${s.encoder})` : 'video: none, no frames arrived',
+    s.video ? `video: ${s.video} (${(s.bytes / 1024).toFixed(0)} KB, ${s.encoder})` : "video: none, no frames arrived",
     `length: ${formatClock(s.rawMs)} raw, ${formatClock(s.cutMs)} cut, ${Math.round(100 * s.deadCutShare)}% of the dead time removed`,
-    s.contactSheet ? `contact sheet: ${s.contactSheet}` : 'contact sheet: none (no frames)',
+    s.contactSheet ? `contact sheet: ${s.contactSheet}` : "contact sheet: none (no frames)",
     `errors: ${s.errors.length} logged`,
     s.checks.ok
-      ? `checks: clean${s.checks.ffmpeg ? '' : ' (built-in only, ffmpeg not on PATH)'}`
-      : `checks: ${s.checks.problems.length} problem(s)\n  ${s.checks.problems.join('\n  ')}`,
+      ? `checks: clean${s.checks.ffmpeg ? "" : " (built-in only, ffmpeg not on PATH)"}`
+      : `checks: ${s.checks.problems.length} problem(s)\n  ${s.checks.problems.join("\n  ")}`,
   ];
-  return lines.join('\n');
+  return lines.join("\n");
 }
 
 // `node walk.mjs check <video>` runs the ffmpeg checks on any video.
@@ -1503,15 +1549,17 @@ export function isMain(moduleUrl) {
 
 if (isMain(import.meta.url)) {
   const [command, video] = process.argv.slice(2);
-  if (command !== 'check' || !video) {
-    console.error('usage: node walk.mjs check <video>\nTo record a walk, import recordWalk; see references/walkthrough.md.');
+  if (command !== "check" || !video) {
+    console.error(
+      "usage: node walk.mjs check <video>\nTo record a walk, import recordWalk; see references/walkthrough.md.",
+    );
     process.exit(2);
   }
   const result = ffmpegChecks(video);
   if (!result.ran) {
-    console.error('ffmpeg is not on PATH, so the video checks cannot run.');
+    console.error("ffmpeg is not on PATH, so the video checks cannot run.");
     process.exit(2);
   }
-  console.log(result.problems.length ? result.problems.join('\n') : 'clean: no black, white, or frozen stretch');
+  console.log(result.problems.length ? result.problems.join("\n") : "clean: no black, white, or frozen stretch");
   process.exit(result.problems.length ? 1 : 0);
 }

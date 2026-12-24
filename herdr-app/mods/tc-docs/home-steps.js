@@ -25,8 +25,12 @@ export function nowOf(t, { state, says, since, finished }) {
   const time = (at) => (at && dayOf(at) === dayOf(Date.now()) ? ` ${clock(at)}` : "");
   if (state === "blocked") return [says || "Needs an answer", stateWords(t, state)];
   if (state === "wrong") return [says || stateName(state), stateWords(t, state)];
-  if (state === "shipped") return [`${stateName(state)}${finished?.kind === "shipped" ? time(finished.at) : ""}`, t.muted]; // `since` moves with a later turn.
-  return [says || (state === "done" ? `${stateName(state)}${time(since)}` : stateName(state) ?? stateName("idle")), t.muted];
+  if (state === "shipped")
+    return [`${stateName(state)}${finished?.kind === "shipped" ? time(finished.at) : ""}`, t.muted]; // `since` moves with a later turn.
+  return [
+    says || (state === "done" ? `${stateName(state)}${time(since)}` : (stateName(state) ?? stateName("idle"))),
+    t.muted,
+  ];
 }
 
 const NAME_LEAST = 90; // As in the sidebar.
@@ -34,30 +38,139 @@ const MEDIUM = 1.04; // How much wider the weight of a name is than plain words,
 const AFTER_STEPS = 16; // Between the last column and how it stands, so the two don't touch.
 // A mark under each of the table's columns, joined. A skipped one says why on hover, Shipped what CI came to, and the one it's at how long it's been. With no step known it says so,
 // since five empty marks would read as none of them done.
-const stepsOf = (t, row, step, now) => !row.steps ? div().w(STEPS.length * step).flex_none().text_color(t.dim).child("No steps yet") : stepColumns(t, row.id, row.steps, now, step, { tall: 20, each: ({ name, at, why, ci }, cell) => { const says = ci?.says ?? (at === "now" ? row.time : why && `${name} skipped: ${why}`); return cell.when(Boolean(says), (e) => e.map(tipOn(t, `why-${row.id}-${name}`, says))); } });
+const stepsOf = (t, row, step, now) =>
+  !row.steps
+    ? div()
+        .w(STEPS.length * step)
+        .flex_none()
+        .text_color(t.dim)
+        .child("No steps yet")
+    : stepColumns(t, row.id, row.steps, now, step, {
+        tall: 20,
+        each: ({ name, at, why, ci }, cell) => {
+          const says = ci?.says ?? (at === "now" ? row.time : why && `${name} skipped: ${why}`);
+          return cell.when(Boolean(says), (e) => e.map(tipOn(t, `why-${row.id}-${name}`, says)));
+        },
+      });
 
 function line(t, row, columns, table, room, clicks) {
-  const [stands, color] = nowOf(t, row), who = clicks.says(row.id) ?? stands, app = row.app && appIcon(row.app, ICON, t), under = columns.who > 0 ? row.task : who; // Never the same words twice on a row.
+  const [stands, color] = nowOf(t, row),
+    who = clicks.says(row.id) ?? stands,
+    app = row.app && appIcon(row.app, ICON, t),
+    under = columns.who > 0 ? row.task : who; // Never the same words twice on a row.
   const at = stepState(row.state, row.wrong);
   // What's cut has the whole of it on hover.
-  const own = (table ? columns.name : room - STATUS_PX) - 16 - ICON - 8, whole = (words, size, room) => (textPx(words, size) > room ? words : null);
+  const own = (table ? columns.name : room - STATUS_PX) - 16 - ICON - 8,
+    whole = (words, size, room) => (textPx(words, size) > room ? words : null);
   const quiet = columns.who > 0 ? t.muted : color === t.muted ? t.dim : color;
-  return pressable(t, `work-${row.id}`, h_flex(), (cx) => clicks.press(row, cx, goTo)).h(TABLE_ROW).flex_none().items_center()
-    .child(h_flex().when(table, (e) => e.w(columns.name).flex_none()).when(!table, (e) => e.flex_1().min_w(0)).pr(16).gap(8).items_start()
-      .child(h_flex().size(20).w(ICON).flex_none().items_center().children([app].filter(Boolean)))
-      .child(v_flex().flex_1().min_w(0).child(h_flex().gap(4).child(div().id(`name-${row.id}`).min_w(0).map(tipOn(t, `name-${row.id}`, whole(row.name, LEAD * MEDIUM, own))).h(20).line_height("20px").truncate().when(Boolean(row.app), (e) => e.text_ellipsis_middle()).text_size(LEAD).font_medium().text_color(t.foreground).child(row.name)).when(Boolean(row.where), (e) => e.child(div().flex_none().h(20).line_height("20px").text_size(LEAD).text_color(t.dim).child(row.where))))
-        .when(Boolean(under), (e) => e.child(div().id(`under-${row.id}`).h(18).line_height("18px").truncate().text_color(quiet).map(tipOn(t, `under-${row.id}`, whole(under, TEXT, own))).child(under)))))
-    .child(table ? stepsOf(t, row, columns.step, at) : statusBlock(t, row.id, { state: row.state, steps: row.steps, since: row.since, now: at }))
-    .when(columns.who > 0, (e) => e.child(h_flex().ml(AFTER_STEPS).flex_1().min_w(0).gap(8).items_center().child(h_flex().w(ICON).flex_none().justify_center().children([stateMark(t, row.state)].filter(Boolean)))
-      .child(div().id(`now-${row.id}`).flex_1().min_w(0).truncate().text_color(color).map(tipOn(t, `now-${row.id}`, whole(who, TEXT, columns.who - AFTER_STEPS - ICON - 8))).child(who))));
+  return pressable(t, `work-${row.id}`, h_flex(), (cx) => clicks.press(row, cx, goTo))
+    .h(TABLE_ROW)
+    .flex_none()
+    .items_center()
+    .child(
+      h_flex()
+        .when(table, (e) => e.w(columns.name).flex_none())
+        .when(!table, (e) => e.flex_1().min_w(0))
+        .pr(16)
+        .gap(8)
+        .items_start()
+        .child(h_flex().size(20).w(ICON).flex_none().items_center().children([app].filter(Boolean)))
+        .child(
+          v_flex()
+            .flex_1()
+            .min_w(0)
+            .child(
+              h_flex()
+                .gap(4)
+                .child(
+                  div()
+                    .id(`name-${row.id}`)
+                    .min_w(0)
+                    .map(tipOn(t, `name-${row.id}`, whole(row.name, LEAD * MEDIUM, own)))
+                    .h(20)
+                    .line_height("20px")
+                    .truncate()
+                    .when(Boolean(row.app), (e) => e.text_ellipsis_middle())
+                    .text_size(LEAD)
+                    .font_medium()
+                    .text_color(t.foreground)
+                    .child(row.name),
+                )
+                .when(Boolean(row.where), (e) =>
+                  e.child(
+                    div().flex_none().h(20).line_height("20px").text_size(LEAD).text_color(t.dim).child(row.where),
+                  ),
+                ),
+            )
+            .when(Boolean(under), (e) =>
+              e.child(
+                div()
+                  .id(`under-${row.id}`)
+                  .h(18)
+                  .line_height("18px")
+                  .truncate()
+                  .text_color(quiet)
+                  .map(tipOn(t, `under-${row.id}`, whole(under, TEXT, own)))
+                  .child(under),
+              ),
+            ),
+        ),
+    )
+    .child(
+      table
+        ? stepsOf(t, row, columns.step, at)
+        : statusBlock(t, row.id, { state: row.state, steps: row.steps, since: row.since, now: at }),
+    )
+    .when(columns.who > 0, (e) =>
+      e.child(
+        h_flex()
+          .ml(AFTER_STEPS)
+          .flex_1()
+          .min_w(0)
+          .gap(8)
+          .items_center()
+          .child(
+            h_flex()
+              .w(ICON)
+              .flex_none()
+              .justify_center()
+              .children([stateMark(t, row.state)].filter(Boolean)),
+          )
+          .child(
+            div()
+              .id(`now-${row.id}`)
+              .flex_1()
+              .min_w(0)
+              .truncate()
+              .text_color(color)
+              .map(tipOn(t, `now-${row.id}`, whole(who, TEXT, columns.who - AFTER_STEPS - ICON - 8)))
+              .child(who),
+          ),
+      ),
+    );
 }
 
 // Agents, by their steps: every one, a session that only sits there too, or the page would seem to have lost it.
 export function steps(t, { crew, at, clicks }) {
-  const rows = crew.all.map((agent) => ({ ...agent, id: agent.address, where: inProject(projectOf(agent)) })), table = at.main >= TABLE_AT, columns = table ? columnsOf(at.main) : { who: 0 };
-  return section("steps", v_flex().when(table, (el) => el.child(h_flex().h(20).text_size(SMALL).text_color(t.dim).child(div().w(columns.name).flex_none())
-    .child(columnNames(STEPS, columns.step))
-    .when(columns.who > 0, (e) => e.child(div().ml(AFTER_STEPS).child("Now"))))).children(rows.map((row) => line(t, row, columns, table, at.main, clicks))));
+  const rows = crew.all.map((agent) => ({ ...agent, id: agent.address, where: inProject(projectOf(agent)) })),
+    table = at.main >= TABLE_AT,
+    columns = table ? columnsOf(at.main) : { who: 0 };
+  return section(
+    "steps",
+    v_flex()
+      .when(table, (el) =>
+        el.child(
+          h_flex()
+            .h(20)
+            .text_size(SMALL)
+            .text_color(t.dim)
+            .child(div().w(columns.name).flex_none())
+            .child(columnNames(STEPS, columns.step))
+            .when(columns.who > 0, (e) => e.child(div().ml(AFTER_STEPS).child("Now"))),
+        ),
+      )
+      .children(rows.map((row) => line(t, row, columns, table, at.main, clicks))),
+  );
 }
 
 // The work no agent here has, as the sidebar has it: "Retry failed uploads  #37 in review", and which sessions it could be
@@ -66,19 +179,89 @@ export function loose(t, { loose: all, at, clicks }) {
   const groups = grouped(all);
   if (!groups.length) return null;
   const line = (row, room = at.main) => {
-    const [who, color] = nowOf(t, row), hue = color === t.muted ? t.dim : color, clicked = clicks.says(row.id), counts = !clicked && row.counts, said = (by) => [who, by].filter(Boolean).join(", ");
+    const [who, color] = nowOf(t, row),
+      hue = color === t.muted ? t.dim : color,
+      clicked = clicks.says(row.id),
+      counts = !clicked && row.counts,
+      said = (by) => [who, by].filter(Boolean).join(", ");
     // The whole line or none of the names: cut, they were pieces of three. All of them are on hover then.
-    const whole = said(byline(row.by)), left = room - 2 * (ICON + 8) - textPx(row.name, LEAD * MEDIUM) - 8 - (counts ? figuresPx(`${counts.added ?? ""}${counts.removed ?? ""}`, TEXT) + 10 : 0);
-    const short = !clicked && namedPx(whole, whoAre(row.by)) > left && shareline(row.by), stands = clicked ?? (short ? said(short) : whole);
-    const every = short && tipOn(t, `loose-stands-${row.id}`, byline(row.by, Infinity).replace(/^s/, "S"), tipNaming(t, whoAre(row.by)));
+    const whole = said(byline(row.by)),
+      left =
+        room -
+        2 * (ICON + 8) -
+        textPx(row.name, LEAD * MEDIUM) -
+        8 -
+        (counts ? figuresPx(`${counts.added ?? ""}${counts.removed ?? ""}`, TEXT) + 10 : 0);
+    const short = !clicked && namedPx(whole, whoAre(row.by)) > left && shareline(row.by),
+      stands = clicked ?? (short ? said(short) : whole);
+    const every =
+      short &&
+      tipOn(t, `loose-stands-${row.id}`, byline(row.by, Infinity).replace(/^s/, "S"), tipNaming(t, whoAre(row.by)));
     // The icon has the color it has in the sidebar. The name is larger than the words after it, so they share a baseline.
     // Sessions' names can be whole phrases, so those are cut first, then what isn't pushed. A pull request's
     // few words stay whole, and a name keeps a dozen letters.
-    return pressable(t, `loose-${row.id}`, h_flex(), (cx) => clicks.press(row, cx, goTo)).h(ROW).gap(8).items_center()
-      .child(icon(row.icon, hueIn(t, row.hue) ?? t.dim)).child(h_flex().flex_1().min_w(0).gap(8).items_baseline().child(div().id(`loose-name-${row.id}`).min_w(Math.min(NAME_LEAST, Math.ceil(textPx(row.name, LEAD)))).truncate().text_ellipsis_middle().map(tipOn(t, `loose-name-${row.id}`, row.name, { cut: LEAD })).text_size(LEAD).font_medium().text_color(t.foreground).child(row.name))
-      .when(Boolean(counts), (e) => e.child(lineCounts(t, counts, TEXT).mr(-3))) // As far from its words as from each other.
-      .child((row.by?.length && !clicked ? h_flex() : div()).id(`loose-stands-${row.id}`).map((e) => (row.url && !row.by?.length ? e.flex_none() : e.min_w(0).truncate())).map(every || tipOn(t, `loose-stands-${row.id}`, stands, { cut: TEXT })).text_color(hue).map((e) => (row.by?.length && !clicked ? e.children(naming(t, stands, whoAre(row.by))) : e.child(stands))))).child(row.url ? leaves(t) : icon("mods/tc-docs/arrow-right.svg", t.dim, 12));
+    return pressable(t, `loose-${row.id}`, h_flex(), (cx) => clicks.press(row, cx, goTo))
+      .h(ROW)
+      .gap(8)
+      .items_center()
+      .child(icon(row.icon, hueIn(t, row.hue) ?? t.dim))
+      .child(
+        h_flex()
+          .flex_1()
+          .min_w(0)
+          .gap(8)
+          .items_baseline()
+          .child(
+            div()
+              .id(`loose-name-${row.id}`)
+              .min_w(Math.min(NAME_LEAST, Math.ceil(textPx(row.name, LEAD))))
+              .truncate()
+              .text_ellipsis_middle()
+              .map(tipOn(t, `loose-name-${row.id}`, row.name, { cut: LEAD }))
+              .text_size(LEAD)
+              .font_medium()
+              .text_color(t.foreground)
+              .child(row.name),
+          )
+          .when(Boolean(counts), (e) => e.child(lineCounts(t, counts, TEXT).mr(-3))) // As far from its words as from each other.
+          .child(
+            (row.by?.length && !clicked ? h_flex() : div())
+              .id(`loose-stands-${row.id}`)
+              .map((e) => (row.url && !row.by?.length ? e.flex_none() : e.min_w(0).truncate()))
+              .map(every || tipOn(t, `loose-stands-${row.id}`, stands, { cut: TEXT }))
+              .text_color(hue)
+              .map((e) =>
+                row.by?.length && !clicked ? e.children(naming(t, stands, whoAre(row.by))) : e.child(stands),
+              ),
+          ),
+      )
+      .child(row.url ? leaves(t) : icon("mods/tc-docs/arrow-right.svg", t.dim, 12));
   };
-  if (all.length === 1 && at.abreast) return section("loose", h_flex().gap(20).items_center().child(heading(t, groups[0].id, groups[0].name)).child(line(all[0], at.main - textPx(groups[0].name, LEAD * MEDIUM) - 20).flex_1().min_w(0)));
-  return v_flex().id("section-loose").w_full().flex_none().gap(at.short ? SECTION_SHORT : SECTION).children(groups.map((group) => section(group.id, heading(t, group.id, group.name, group.rows.length), rows((ROW - 20) / 2, ...group.rows.map((row) => line(row))))));
+  if (all.length === 1 && at.abreast)
+    return section(
+      "loose",
+      h_flex()
+        .gap(20)
+        .items_center()
+        .child(heading(t, groups[0].id, groups[0].name))
+        .child(
+          line(all[0], at.main - textPx(groups[0].name, LEAD * MEDIUM) - 20)
+            .flex_1()
+            .min_w(0),
+        ),
+    );
+  return v_flex()
+    .id("section-loose")
+    .w_full()
+    .flex_none()
+    .gap(at.short ? SECTION_SHORT : SECTION)
+    .children(
+      groups.map((group) =>
+        section(
+          group.id,
+          heading(t, group.id, group.name, group.rows.length),
+          rows((ROW - 20) / 2, ...group.rows.map((row) => line(row))),
+        ),
+      ),
+    );
 }

@@ -12,8 +12,20 @@ const said = (text, more) => line("assistant", [{ type: "text", text }], more);
 const NOTICE = line("user", "<task-notification>done</task-notification>", { origin: { kind: "task-notification" } });
 
 test("a session's last turn is all it said since you last wrote, or nothing when it never finished one", () => {
-  const ended = (...lines) => { const { said, ...rest } = lastTurn(lines); return said ?? rest; };
-  assert.deepEqual(ended(said("Before."), line("user", "go"), said("Looking."), line("user", [{ type: "tool_result" }]), said("All done.")), ["Looking.", "All done."]);
+  const ended = (...lines) => {
+    const { said, ...rest } = lastTurn(lines);
+    return said ?? rest;
+  };
+  assert.deepEqual(
+    ended(
+      said("Before."),
+      line("user", "go"),
+      said("Looking."),
+      line("user", [{ type: "tool_result" }]),
+      said("All done."),
+    ),
+    ["Looking.", "All done."],
+  );
   assert.deepEqual(ended(), { fresh: true });
   assert.deepEqual(ended(said("Done."), line("user", "one more thing")), { cut: true }, "an ask with no answer");
   assert.deepEqual(ended(said("Done."), NOTICE), { cut: true }, "a notice it hasn't got to yet");
@@ -23,23 +35,58 @@ test("a session's last turn is all it said since you last wrote, or nothing when
 });
 
 test("a command with no answer of its own, like /model, is no turn, and one that was answered is", () => {
-  const model = [line("user", "<command-name>/model</command-name>"), line("user", "<local-command-stdout>Set model</local-command-stdout>")], skill = line("user", "<command-message>pass</command-message>\n<command-name>/pass</command-name>");
+  const model = [
+      line("user", "<command-name>/model</command-name>"),
+      line("user", "<local-command-stdout>Set model</local-command-stdout>"),
+    ],
+    skill = line("user", "<command-message>pass</command-message>\n<command-name>/pass</command-name>");
   assert.equal(asks(lastTurn([said("Want me to push?"), ...model]).said), true);
   assert.equal(asks(lastTurn([said("Want me to push?"), ...model, NOTICE, said("The tests passed.")]).said), true);
-  assert.equal(asks(lastTurn([said("Want me to push?"), skill, said("Committed and pushed.")]).said), false, "the skill was the answer");
+  assert.equal(
+    asks(lastTurn([said("Want me to push?"), skill, said("Committed and pushed.")]).said),
+    false,
+    "the skill was the answer",
+  );
 });
 
 test("a turn asks when a message in it ends on a question or leaves a choice, whatever came after", () => {
-  for (const text of ["Pushed.\n\nWant me to open the PR?", "**Next**\n\n1. Push\n\nThat's all.", "- **a.** Keep it (recommended)\n- **b.** Drop it\n\nChecks: ran.", "Done.\n\nLet me know which one."]) {
+  for (const text of [
+    "Pushed.\n\nWant me to open the PR?",
+    "**Next**\n\n1. Push\n\nThat's all.",
+    "- **a.** Keep it (recommended)\n- **b.** Drop it\n\nChecks: ran.",
+    "Done.\n\nLet me know which one.",
+  ]) {
     assert.equal(asks([text]), true, text);
-    assert.equal(asks(lastTurn([line("user", "go"), said(text), NOTICE, said("The tests passed.")]).said), true, "a background command finished since");
-    assert.equal(asks(lastTurn([line("user", "go"), said(text), line("assistant", [{ type: "tool_use" }]), line("user", [{ type: "tool_result" }]), said("Saved a note.")]).said), true, "a note after it");
+    assert.equal(
+      asks(lastTurn([line("user", "go"), said(text), NOTICE, said("The tests passed.")]).said),
+      true,
+      "a background command finished since",
+    );
+    assert.equal(
+      asks(
+        lastTurn([
+          line("user", "go"),
+          said(text),
+          line("assistant", [{ type: "tool_use" }]),
+          line("user", [{ type: "tool_result" }]),
+          said("Saved a note."),
+        ]).said,
+      ),
+      true,
+      "a note after it",
+    );
     assert.equal(asks(lastTurn([said(text), line("user", "yes"), said("Done.")]).said), false, "answered since");
   }
-  for (const text of ["All pushed.\n\nChecks: local check ran.", "Why did it fail? The cache was stale.\n\nFixed and pushed."]) assert.equal(asks([text]), false, text);
+  for (const text of [
+    "All pushed.\n\nChecks: local check ran.",
+    "Why did it fail? The cache was stale.\n\nFixed and pushed.",
+  ])
+    assert.equal(asks([text]), false, text);
 });
 
-const uses = (name, input = {}, id = name, more = {}) => line("assistant", [{ type: "tool_use", name, input, id }], more), answers = (id, content) => line("user", [{ type: "tool_result", tool_use_id: id, content }]);
+const uses = (name, input = {}, id = name, more = {}) =>
+    line("assistant", [{ type: "tool_use", name, input, id }], more),
+  answers = (id, content) => line("user", [{ type: "tool_result", tool_use_id: id, content }]);
 
 test("a summary written when the conversation was compacted isn't you answering", () => {
   const summary = line("user", "This session is being continued", { isCompactSummary: true });
@@ -48,19 +95,37 @@ test("a summary written when the conversation was compacted isn't you answering"
 });
 
 test("a session that set itself to go on later is told from one that took it back or already did", () => {
-  const at = Date.parse("2026-12-21T12:00:00Z"), wake = (input, minute = 0) => uses("ScheduleWakeup", input, "w", { timestamp: new Date(at + minute * 60_000).toISOString() });
+  const at = Date.parse("2026-12-21T12:00:00Z"),
+    wake = (input, minute = 0) =>
+      uses("ScheduleWakeup", input, "w", { timestamp: new Date(at + minute * 60_000).toISOString() });
   assert.equal(scheduled([wake({ delaySeconds: 3000 })], at + 60_000), true, "whatever you said to it since");
   assert.equal(scheduled([wake({ delaySeconds: 600 })], at + 3_600_000), false, "it went off");
   assert.equal(scheduled([wake({ delaySeconds: 3000 }), wake({ stop: true }, 1)], at + 120_000), false);
-  const first = [uses("CronCreate", {}, "c1"), answers("c1", "Scheduled job ab12")], second = [uses("CronCreate", {}, "c2"), answers("c2", "Scheduled job cd34")];
+  const first = [uses("CronCreate", {}, "c1"), answers("c1", "Scheduled job ab12")],
+    second = [uses("CronCreate", {}, "c2"), answers("c2", "Scheduled job cd34")];
   assert.equal(scheduled(first), true);
   assert.equal(scheduled([...first, uses("CronDelete", { id: "ab12" })]), false);
   assert.equal(scheduled([uses("CronDelete", { id: "ab12" }), ...second]), true, "one taken back that isn't in here");
   assert.equal(scheduled([...first, uses("CronDelete", { id: "ab12" }), ...second]), true, "replaced");
-  const refused = line("user", [{ type: "tool_result", tool_use_id: "d1", is_error: true, content: "Permission denied" }]);
-  assert.equal(scheduled([...first, uses("CronDelete", { id: "ab12" }, "d1"), refused]), true, "taking it back was refused");
-  const made = +new Date(2026, 11, 21, 12, 0), once = (cron, hours, recurring = false) => scheduled([uses("CronCreate", { cron, recurring }, "c", { timestamp: new Date(made).toISOString() })], made + hours * 3_600_000);
-  assert.deepEqual([once("30 14 21 12 *", 2), once("30 14 21 12 *", 3)], [true, false], "one time, before and after it");
+  const refused = line("user", [
+    { type: "tool_result", tool_use_id: "d1", is_error: true, content: "Permission denied" },
+  ]);
+  assert.equal(
+    scheduled([...first, uses("CronDelete", { id: "ab12" }, "d1"), refused]),
+    true,
+    "taking it back was refused",
+  );
+  const made = +new Date(2026, 11, 21, 12, 0),
+    once = (cron, hours, recurring = false) =>
+      scheduled(
+        [uses("CronCreate", { cron, recurring }, "c", { timestamp: new Date(made).toISOString() })],
+        made + hours * 3_600_000,
+      );
+  assert.deepEqual(
+    [once("30 14 21 12 *", 2), once("30 14 21 12 *", 3)],
+    [true, false],
+    "one time, before and after it",
+  );
   assert.deepEqual([once("0 9 * * *", 20), once("0 9 * * *", 22)], [true, false], "the next morning");
   assert.deepEqual([once("0 9 2 1 *", 24), once("0 9 2 1 *", 24 * 13)], [true, false], "into the next year");
   assert.equal(once("0 9 * * 5", 24 * 3), true, "a Friday, set on a Monday");
@@ -68,19 +133,41 @@ test("a session that set itself to go on later is told from one that took it bac
 });
 
 test("its timers are found anywhere in a long transcript, across the pieces it's read in", (t) => {
-  const { root } = repo(t), file = join(root, "long.jsonl"), filler = Array.from({ length: 40 }, (_, i) => said(`Step ${i} ünï.`));
-  writeFileSync(file, [uses("CronCreate", {}, "c1"), ...filler, answers("c1", "Scheduled job ab12"), ...filler, uses("CronDelete", { id: "ab12" }, "d1"), answers("d1", "No"), ...filler, uses("ScheduleWakeup", { stop: true })].join("\n"));
+  const { root } = repo(t),
+    file = join(root, "long.jsonl"),
+    filler = Array.from({ length: 40 }, (_, i) => said(`Step ${i} ünï.`));
+  writeFileSync(
+    file,
+    [
+      uses("CronCreate", {}, "c1"),
+      ...filler,
+      answers("c1", "Scheduled job ab12"),
+      ...filler,
+      uses("CronDelete", { id: "ab12" }, "d1"),
+      answers("d1", "No"),
+      ...filler,
+      uses("ScheduleWakeup", { stop: true }),
+    ].join("\n"),
+  );
   assert.equal(timersIn(file).length, 5);
   assert.equal(timersIn(file, 300).length, 5);
 });
 
 test("typed words are told from the suggestion Claude Code draws in their place", () => {
-  const box = (inside) => `earlier words\n\x1b[38;5;8m${"─".repeat(40)}\x1b[0m\n${inside}\n${"─".repeat(40)}\n  Opus 5.6 | 12%`;
+  const box = (inside) =>
+    `earlier words\n\x1b[38;5;8m${"─".repeat(40)}\x1b[0m\n${inside}\n${"─".repeat(40)}\n  Opus 5.6 | 12%`;
   assert.equal(typedIn(box("❯\xa0fix it")), "fix it");
   assert.equal(typedIn(box("❯\xa0first line\n  second line")), "first line\n  second line");
-  assert.equal(typedIn(box("❯\xa0\x1b[7mr\x1b[0m\x1b[2mun the tests\x1b[0m".replace("\x1b[7mr\x1b[0m", "\x1b[2mr\x1b[0m"))), "");
+  assert.equal(
+    typedIn(box("❯\xa0\x1b[7mr\x1b[0m\x1b[2mun the tests\x1b[0m".replace("\x1b[7mr\x1b[0m", "\x1b[2mr\x1b[0m"))),
+    "",
+  );
   assert.equal(typedIn(box("❯\xa0")), "");
-  assert.equal(typedIn(box(`❯\xa0draft one\n  ${"─".repeat(25)}\n\n`)), `draft one\n  ${"─".repeat(25)}`, "a line drawn in the words is one of them");
+  assert.equal(
+    typedIn(box(`❯\xa0draft one\n  ${"─".repeat(25)}\n\n`)),
+    `draft one\n  ${"─".repeat(25)}`,
+    "a line drawn in the words is one of them",
+  );
   assert.equal(typedIn("a menu with no box"), null, "what can't be read isn't taken for empty");
   assert.equal(typedIn(box("!\xa0pnpm build")), "! pnpm build", "an unsent shell command");
   assert.equal(typedIn(box("!\xa0")), "!", "nor is a box that would run /exit as a shell command");
@@ -90,22 +177,60 @@ test("typed words are told from the suggestion Claude Code draws in their place"
 // A repo with an origin and its first commit on main, made once and copied for each test, since Git takes a second to make one.
 const made = realpathSync.native(mkdtempSync(join(tmpdir(), "finish-made-")));
 after(() => rmSync(made, { recursive: true, force: true, maxRetries: 5 }));
-const gitIn = (dir) => (...args) => execFileSync("git", ["-C", dir, "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-c", "commit.gpgsign=false", ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+const gitIn =
+  (dir) =>
+  (...args) =>
+    execFileSync(
+      "git",
+      [
+        "-C",
+        dir,
+        "-c",
+        "user.name=Test",
+        "-c",
+        "user.email=test@example.invalid",
+        "-c",
+        "commit.gpgsign=false",
+        ...args,
+      ],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
+    ).trim();
 {
-  const dir = join(made, "work"), git = gitIn(dir);
+  const dir = join(made, "work"),
+    git = gitIn(dir);
   mkdirSync(dir);
-  git("init", "-q", "-b", "main"); writeFileSync(join(dir, "first"), "first"); git("add", "first"); git("commit", "-qm", "first");
+  git("init", "-q", "-b", "main");
+  writeFileSync(join(dir, "first"), "first");
+  git("add", "first");
+  git("commit", "-qm", "first");
   git("init", "-q", "--bare", "-b", "main", join(made, "origin.git"));
-  git("remote", "add", "origin", "../origin.git"); git("push", "-q", "-u", "origin", "main"); git("remote", "set-head", "origin", "main");
+  git("remote", "add", "origin", "../origin.git");
+  git("push", "-q", "-u", "origin", "main");
+  git("remote", "set-head", "origin", "main");
 }
 function repo(t, { remote = true } = {}) {
-  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "finish-"))), dir = join(root, "work"), git = gitIn(dir);
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "finish-"))),
+    dir = join(root, "work"),
+    git = gitIn(dir);
   t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 5 }));
   cpSync(made, root, { recursive: true });
   if (!remote) git("remote", "remove", "origin");
-  return { root, dir, git, commit: (name) => { writeFileSync(join(dir, name), name); git("add", name); git("commit", "-qm", name); return git("rev-parse", "HEAD"); } };
+  return {
+    root,
+    dir,
+    git,
+    commit: (name) => {
+      writeFileSync(join(dir, name), name);
+      git("add", name);
+      git("commit", "-qm", name);
+      return git("rev-parse", "HEAD");
+    },
+  };
 }
-const github = (...found) => async () => found;
+const github =
+  (...found) =>
+  async () =>
+    found;
 const none = async () => null;
 
 test("work is finished once it's on the default branch, and not with a change or a commit left behind", async (t) => {
@@ -125,31 +250,61 @@ test("a pull request finishes a branch only when it merged with everything on it
   git("switch", "-qc", "search");
   const merged = commit("search");
   git("push", "-q", "-u", "origin", "search");
-  assert.deepEqual(await workIn(dir, 0, github({ number: 7, state: "OPEN", headRefOid: merged })), { why: "open", note: "#7" });
-  assert.deepEqual(await workIn(dir, 0, github({ number: 7, state: "MERGED", headRefOid: merged })), { why: null, note: "#7 merged" });
-  assert.deepEqual(await workIn(dir, 0, github({ number: 7, state: "CLOSED", headRefOid: merged })), { why: "unmerged" });
+  assert.deepEqual(await workIn(dir, 0, github({ number: 7, state: "OPEN", headRefOid: merged })), {
+    why: "open",
+    note: "#7",
+  });
+  assert.deepEqual(await workIn(dir, 0, github({ number: 7, state: "MERGED", headRefOid: merged })), {
+    why: null,
+    note: "#7 merged",
+  });
+  assert.deepEqual(await workIn(dir, 0, github({ number: 7, state: "CLOSED", headRefOid: merged })), {
+    why: "unmerged",
+  });
   assert.deepEqual(await workIn(dir, 0, none), { why: "unsure" }, "GitHub couldn't be asked");
   commit("after the merge");
-  assert.deepEqual(await workIn(dir, 0, github({ number: 7, state: "MERGED", headRefOid: merged })), { why: "unpushed" });
+  assert.deepEqual(await workIn(dir, 0, github({ number: 7, state: "MERGED", headRefOid: merged })), {
+    why: "unpushed",
+  });
   git("push", "-q");
-  assert.deepEqual(await workIn(dir, 0, github({ number: 7, state: "MERGED", headRefOid: merged })), { why: "unmerged" });
+  assert.deepEqual(await workIn(dir, 0, github({ number: 7, state: "MERGED", headRefOid: merged })), {
+    why: "unmerged",
+  });
 });
 
 test("commits another session took to land are finished, as long as it's sure that it has them", async (t) => {
-  const { dir, git, commit, look, hq } = desk(t), note = (...lines) => writeFileSync(join(hq, "joined"), lines.map((line) => `${line}\n`).join(""));
+  const { dir, git, commit, look, hq } = desk(t),
+    note = (...lines) => writeFileSync(join(hq, "joined"), lines.map((line) => `${line}\n`).join(""));
   git("switch", "-qc", "search");
   const first = commit("search");
   git("branch", "landing");
   assert.deepEqual(await workIn(dir, 0, github()), { why: "unpushed" }, "nothing noted yet");
   note(`${first} landing`);
   assert.deepEqual(await workIn(dir, 0, github()), { why: null, note: "In landing" });
-  assert.deepEqual([await workIn(dir, 0, none), await look()], [{ why: "unsure" }, { why: "unsure" }], "GitHub can't say whether one is open");
-  assert.deepEqual(await workIn(dir, 0, github({ number: 7, state: "OPEN", headRefOid: first })), { why: "open", note: "#7" });
+  assert.deepEqual(
+    [await workIn(dir, 0, none), await look()],
+    [{ why: "unsure" }, { why: "unsure" }],
+    "GitHub can't say whether one is open",
+  );
+  assert.deepEqual(await workIn(dir, 0, github({ number: 7, state: "OPEN", headRefOid: first })), {
+    why: "open",
+    note: "#7",
+  });
   writeFileSync(join(dir, "loose"), "");
   assert.deepEqual(await workIn(dir, 0, github()), { why: "edits" }, "a file changed since");
   rmSync(join(dir, "loose"));
-  for (const lines of [[`${first} gone`], [`${first} search`], [`${first} landing`, `${first} gone`], [first], [`${first.slice(0, 12)} landing`]]) { note(...lines); assert.deepEqual(await workIn(dir, 0, github()), { why: "unpushed" }, lines.join()); }
-  note(`${first} landing`); commit("one more");
+  for (const lines of [
+    [`${first} gone`],
+    [`${first} search`],
+    [`${first} landing`, `${first} gone`],
+    [first],
+    [`${first.slice(0, 12)} landing`],
+  ]) {
+    note(...lines);
+    assert.deepEqual(await workIn(dir, 0, github()), { why: "unpushed" }, lines.join());
+  }
+  note(`${first} landing`);
+  commit("one more");
   assert.deepEqual(await workIn(dir, 0, github()), { why: "unpushed" }, "a commit made since");
 });
 
@@ -159,7 +314,11 @@ test("a branch it committed to and left still counts, and one it only visited do
   commit("left");
   git("switch", "-q", "main");
   assert.deepEqual(await workIn(dir, 0, none), { why: "unpushed" });
-  assert.deepEqual(await workIn(dir, Date.now() + 60_000, none), { why: null, note: "On main" }, "made before this session began");
+  assert.deepEqual(
+    await workIn(dir, Date.now() + 60_000, none),
+    { why: null, note: "On main" },
+    "made before this session began",
+  );
 });
 
 test("a repo with no remote goes by its own main branch", async (t) => {
@@ -167,7 +326,8 @@ test("a repo with no remote goes by its own main branch", async (t) => {
   git("switch", "-qc", "idea");
   commit("idea");
   assert.deepEqual(await workIn(dir, 0, none), { why: "unmerged" });
-  git("switch", "-q", "main"); git("merge", "-q", "idea");
+  git("switch", "-q", "main");
+  git("merge", "-q", "idea");
   assert.deepEqual(await workIn(dir, 0, none), { why: null, note: "On main" });
 });
 
@@ -179,10 +339,22 @@ test("a folder that's gone or in no repo is never called finished", async (t) =>
 });
 
 test("the checkouts it worked in are found, its own first, and one Claude Code would take along is told apart", async (t) => {
-  const { root, dir, git } = repo(t), side = join(root, "side"), own = join(dir, ".claude", "worktrees", "nav"), at = (cwd) => JSON.stringify({ type: "user", cwd });
-  git("worktree", "add", "-q", "--detach", side); git("worktree", "add", "-q", "--detach", own);
-  const places = (await placesOf([at(side), at(own), at(join(root, "gone"))], dir)).map((place) => [realpathSync.native(place.top), place.linked, goesToo(place)]);
-  assert.deepEqual(places, [[dir, false, false], [side, true, false], [own, true, true]]);
+  const { root, dir, git } = repo(t),
+    side = join(root, "side"),
+    own = join(dir, ".claude", "worktrees", "nav"),
+    at = (cwd) => JSON.stringify({ type: "user", cwd });
+  git("worktree", "add", "-q", "--detach", side);
+  git("worktree", "add", "-q", "--detach", own);
+  const places = (await placesOf([at(side), at(own), at(join(root, "gone"))], dir)).map((place) => [
+    realpathSync.native(place.top),
+    place.linked,
+    goesToo(place),
+  ]);
+  assert.deepEqual(places, [
+    [dir, false, false],
+    [side, true, false],
+    [own, true, true],
+  ]);
 });
 
 // ---- judging and closing, with a stand-in for hc and for HQ's scripts, in a home of its own
@@ -190,72 +362,188 @@ test("the checkouts it worked in are found, its own first, and one Claude Code w
 const BOX = (words) => `${"─".repeat(40)}\n❯\xa0${words}\n${"─".repeat(40)}`;
 // One session at rest in a clean checkout, and what a test changes about it. `box` is what's in its input, and `left` what the look for leftovers prints, by folder.
 function desk(t, { k = {}, transcript = [line("user", "go"), said("All pushed.")], session = {}, others = {} } = {}) {
-  const { root, dir, git, commit } = repo(t), had = { ...io }, env = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE }, home = join(root, "home");
-  const at = { k: { address: "t2", name: "nav", state: "live", turn: 3, pid: 50, created_ms: 1000, cwd: dir, labels: {}, foreground: { pid: 50 }, status: { app: "claude-code", state: "idle" }, ...k }, box: "", left: {}, keys: [], shown: "t9" };
-  for (const folder of [".claude/sessions", ".claude/projects/p", ".local/state/hq/closes/seen"]) mkdirSync(join(home, folder), { recursive: true });
-  writeFileSync(join(home, ".claude/sessions", `${at.k.foreground.pid}.json`), JSON.stringify({ sessionId: "s1", status: "idle", cwd: dir, ...session }));
+  const { root, dir, git, commit } = repo(t),
+    had = { ...io },
+    env = { HOME: process.env.HOME, USERPROFILE: process.env.USERPROFILE },
+    home = join(root, "home");
+  const at = {
+    k: {
+      address: "t2",
+      name: "nav",
+      state: "live",
+      turn: 3,
+      pid: 50,
+      created_ms: 1000,
+      cwd: dir,
+      labels: {},
+      foreground: { pid: 50 },
+      status: { app: "claude-code", state: "idle" },
+      ...k,
+    },
+    box: "",
+    left: {},
+    keys: [],
+    shown: "t9",
+  };
+  for (const folder of [".claude/sessions", ".claude/projects/p", ".local/state/hq/closes/seen"])
+    mkdirSync(join(home, folder), { recursive: true });
+  writeFileSync(
+    join(home, ".claude/sessions", `${at.k.foreground.pid}.json`),
+    JSON.stringify({ sessionId: "s1", status: "idle", cwd: dir, ...session }),
+  );
   writeFileSync(join(home, ".claude/projects/p/s1.jsonl"), transcript.join("\n"));
   Object.assign(process.env, { HOME: home, USERPROFILE: home });
-  t.after(() => { Object.assign(io, had); for (const [name, value] of Object.entries(env)) if (value === undefined) delete process.env[name]; else process.env[name] = value; });
+  t.after(() => {
+    Object.assign(io, had);
+    for (const [name, value] of Object.entries(env))
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+  });
   io.quitMs = 200;
-  io.paintOf = async () => { at.onPaint?.(); return BOX(at.box); };
+  io.paintOf = async () => {
+    at.onPaint?.();
+    return BOX(at.box);
+  };
   io.run = async (command, args, { env } = {}) => {
-    if (command === "git") return !env?.ORPHANS_ANYWHERE ? "" : at.left[Object.keys(at.left).find((folder) => args.some((arg) => arg.replace(/\\/g, "/") === folder.replace(/\\/g, "/")))] ?? "";
-    if (command === "herdr-app") return JSON.stringify({ spaces: [{ active: true, tabs: [{ active: true, terminals: [{ terminal: at.shown }] }, { active: false, terminals: [{ terminal: "t2" }] }] }] });
+    if (command === "git")
+      return !env?.ORPHANS_ANYWHERE
+        ? ""
+        : (at.left[
+            Object.keys(at.left).find((folder) =>
+              args.some((arg) => arg.replace(/\\/g, "/") === folder.replace(/\\/g, "/")),
+            )
+          ] ?? "");
+    if (command === "herdr-app")
+      return JSON.stringify({
+        spaces: [
+          {
+            active: true,
+            tabs: [
+              { active: true, terminals: [{ terminal: at.shown }] },
+              { active: false, terminals: [{ terminal: "t2" }] },
+            ],
+          },
+        ],
+      });
     const [what, address, ...keys] = args;
-    if (what === "get") { const one = address === "t2" ? at.k : others[address]; if (!one) throw new Error("no terminal"); return JSON.stringify(one); }
-    if (what === "kill") { throw new Error("never ends one by force"); }
+    if (what === "get") {
+      const one = address === "t2" ? at.k : others[address];
+      if (!one) throw new Error("no terminal");
+      return JSON.stringify(one);
+    }
+    if (what === "kill") {
+      throw new Error("never ends one by force");
+    }
     at.keys.push(...keys);
-    for (const key of keys) { if (key === "enter") { at.sent = at.box; at.box = ""; at.onEnter?.(); } else if (key === "backspace") at.box = at.box.slice(0, -1); else at.box += key; }
+    for (const key of keys) {
+      if (key === "enter") {
+        at.sent = at.box;
+        at.box = "";
+        at.onEnter?.();
+      } else if (key === "backspace") at.box = at.box.slice(0, -1);
+      else at.box += key;
+    }
     return "";
   };
   const look = (all = [at.k]) => judge({ address: "t2", turn: 3 }, all, async () => "table");
-  return { root, dir, git, commit, at, look, end: () => quit({ address: "t2", turn: 3 }), hq: join(home, ".local/state/hq") };
+  return {
+    root,
+    dir,
+    git,
+    commit,
+    at,
+    look,
+    end: () => quit({ address: "t2", turn: 3 }),
+    hq: join(home, ".local/state/hq"),
+  };
 }
-const leaves = (at) => () => { at.k.state = "finished"; };
+const leaves = (at) => () => {
+  at.k.state = "finished";
+};
 
 test("a session at rest with its work on main is finished", async (t) => {
   assert.deepEqual(await desk(t).look(), { why: null, note: "On main" });
 });
 
 test("anything that says it isn't done keeps it open, by its own reason", async (t) => {
-  const why = async (set, change = () => {}) => { const one = desk(t, set); await change(one); return (await one.look()).why; };
+  const why = async (set, change = () => {}) => {
+    const one = desk(t, set);
+    await change(one);
+    return (await one.look()).why;
+  };
   assert.equal(await why({ k: { turn: 4 } }), "working", "a turn since the sidebar looked");
   assert.equal(await why({ session: { status: "busy" } }), "working");
   assert.equal(await why({ session: { status: "shell" } }), "running");
   assert.equal(await why({ k: { status: { app: "opencode", state: "idle" } } }), "other");
   assert.equal(await why({ transcript: [said("Want me to push?")] }), "asks");
-  assert.equal(await why({ transcript: [uses("ScheduleWakeup", { delaySeconds: 3000 }), said("Later."), line("user", "what is this?"), said("A list.")] }), "timer");
-  assert.equal(await why({}, ({ at }) => { at.box = "fix it"; }), "typed");
-  assert.equal(await why({}, ({ at, dir }) => { at.left = { [dir]: "would stop node" }; }), "running");
+  assert.equal(
+    await why({
+      transcript: [
+        uses("ScheduleWakeup", { delaySeconds: 3000 }),
+        said("Later."),
+        line("user", "what is this?"),
+        said("A list."),
+      ],
+    }),
+    "timer",
+  );
+  assert.equal(
+    await why({}, ({ at }) => {
+      at.box = "fix it";
+    }),
+    "typed",
+  );
+  assert.equal(
+    await why({}, ({ at, dir }) => {
+      at.left = { [dir]: "would stop node" };
+    }),
+    "running",
+  );
   const one = desk(t);
-  assert.deepEqual(await one.look([one.at.k, { address: "t9", parent: "t2" }]), { why: "running" }, "a helper it started");
+  assert.deepEqual(
+    await one.look([one.at.k, { address: "t9", parent: "t2" }]),
+    { why: "running" },
+    "a helper it started",
+  );
 });
 
 test("a server it started in another worktree, or a worktree that would go with it, keeps it open", async (t) => {
-  const one = desk(t), side = join(one.root, "side");
+  const one = desk(t),
+    side = join(one.root, "side");
   one.git("worktree", "add", "-q", "--detach", side);
-  writeFileSync(join(one.root, "home/.claude/projects/p/s1.jsonl"), [JSON.stringify({ type: "system", cwd: side }), said("All pushed.")].join("\n"));
+  writeFileSync(
+    join(one.root, "home/.claude/projects/p/s1.jsonl"),
+    [JSON.stringify({ type: "system", cwd: side }), said("All pushed.")].join("\n"),
+  );
   assert.equal((await one.look()).why, null);
   one.at.left = { [side]: "would stop node vite.js" };
   assert.equal((await one.look()).why, "running");
   const made = join(one.dir, ".claude", "worktrees", "nav");
   one.at.left = {};
-  one.git("worktree", "add", "-q", "--detach", made); one.git("config", "core.excludesFile", join(one.root, "ignore")); writeFileSync(join(one.root, "ignore"), ".claude\n");
-  writeFileSync(join(one.root, "home/.claude/projects/p/s1.jsonl"), [JSON.stringify({ type: "system", cwd: made }), said("All pushed.")].join("\n"));
+  one.git("worktree", "add", "-q", "--detach", made);
+  one.git("config", "core.excludesFile", join(one.root, "ignore"));
+  writeFileSync(join(one.root, "ignore"), ".claude\n");
+  writeFileSync(
+    join(one.root, "home/.claude/projects/p/s1.jsonl"),
+    [JSON.stringify({ type: "system", cwd: made }), said("All pushed.")].join("\n"),
+  );
   assert.equal((await one.look()).why, "itsown");
 });
 
 test("one HQ started waits until HQ has read its close and isn't keeping it", async (t) => {
-  const hq = { t1: { address: "t1", labels: { "tc.agent": "hq" } } }, one = desk(t, { k: { parent: "t1" }, others: hq }), why = async () => (await one.look()).why;
+  const hq = { t1: { address: "t1", labels: { "tc.agent": "hq" } } },
+    one = desk(t, { k: { parent: "t1" }, others: hq }),
+    why = async () => (await one.look()).why;
   assert.equal(await why(), "hq", "no close yet");
   writeFileSync(join(one.hq, "closes/nav.md"), "done");
   assert.equal(await why(), "hq", "unread");
-  rmSync(join(one.hq, "closes/nav.md")); writeFileSync(join(one.hq, "closes/seen/nav.md"), "done");
+  rmSync(join(one.hq, "closes/nav.md"));
+  writeFileSync(join(one.hq, "closes/seen/nav.md"), "done");
   assert.equal(await why(), null, "read");
   writeFileSync(join(one.hq, "kept"), "t2\t3\t0\tuntil\twhy\n");
   assert.equal(await why(), "hq", "kept");
-  rmSync(join(one.hq, "kept")); utimesSync(join(one.hq, "closes/seen/nav.md"), 0, 0);
+  rmSync(join(one.hq, "kept"));
+  utimesSync(join(one.hq, "closes/seen/nav.md"), 0, 0);
   assert.equal(await why(), "hq", "an older worker's close, by the same name");
   one.at.k.parent = null;
   assert.equal(await why(), null, "one of your own");
@@ -268,10 +556,14 @@ test("closing types /exit, and one that stays anyway is left open, never ended b
   at.onEnter = leaves(at);
   assert.deepEqual([await end(), at.sent], [{ why: null }, "/exit"]);
   const asking = desk(t); // Claude Code's own warning that something would stop.
-  asking.at.onEnter = () => { io.paintOf = async () => "The following will stop when you exit"; };
+  asking.at.onEnter = () => {
+    io.paintOf = async () => "The following will stop when you exit";
+  };
   assert.deepEqual(await asking.end(), { why: "stuck" });
   const late = desk(t);
-  late.at.onEnter = () => { late.at.box = "wait, one more thing"; };
+  late.at.onEnter = () => {
+    late.at.box = "wait, one more thing";
+  };
   assert.deepEqual([await late.end(), late.at.box], [{ why: "typed" }, "wait, one more thing"]);
 });
 
@@ -282,7 +574,12 @@ test("words typed while it was being looked at are never sent, before /exit or i
   assert.deepEqual([before.at.keys, before.at.box], [[], "also fix the nav"]);
   const during = desk(t);
   let looks = 0;
-  during.at.onPaint = () => { if (++looks === 1) queueMicrotask(() => { during.at.box = "also fix"; }); };
+  during.at.onPaint = () => {
+    if (++looks === 1)
+      queueMicrotask(() => {
+        during.at.box = "also fix";
+      });
+  };
   assert.deepEqual(await during.end(), { why: "typed" });
   assert.deepEqual([during.at.sent, during.at.box], [undefined, "also fix"], "and /exit is taken back out");
 });
@@ -294,12 +591,16 @@ test("one you pinned, opened or gave a turn since isn't closed", async (t) => {
   open.at.shown = "t2";
   assert.deepEqual([await open.end(), open.at.keys], [{ why: "front" }, []]);
   const { at, end } = desk(t);
-  at.onEnter = () => { at.k.turn = 4; };
+  at.onEnter = () => {
+    at.k.turn = 4;
+  };
   assert.deepEqual(await end(), { why: "working" });
 });
 
 test("a session started from a shell is closed once the shell is back in front", async (t) => {
   const { at, end } = desk(t, { k: { foreground: { pid: 60 } } });
-  at.onEnter = () => { at.k.foreground = { pid: 50 }; };
+  at.onEnter = () => {
+    at.k.foreground = { pid: 50 };
+  };
   assert.deepEqual(await end(), { why: null });
 });

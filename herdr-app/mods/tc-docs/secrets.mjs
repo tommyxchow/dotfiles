@@ -14,11 +14,14 @@ const NAME = String.raw`(?:${SECRET_NAME}|(?<![\w-])(?:(?:[\w-]*[_-]|db|user|roo
 // after an equals sign, as in an .env file or an address; all that's left of a line or its braces, as in YAML; or the word
 // after an option like --password. A value that starts by reading another one, like `$API_KEY` or `{token}`, or by
 // calling something, and one that only names a type show nothing.
-const VALUE = String.raw`[^\s"'\x60{}()[\]$<>;,=]`, TYPE = String.raw`(?:string|str|number|int|boolean|bool|unknown|any|null|none|undefined|true|false)`;
+const VALUE = String.raw`[^\s"'\x60{}()[\]$<>;,=]`,
+  TYPE = String.raw`(?:string|str|number|int|boolean|bool|unknown|any|null|none|undefined|true|false)`;
 const GIVEN = [
   String.raw`["'\x60]?\s*(?::\s*\w+\s*=|:=|=>|[:=])\s*(["'\x60])(?!\1|\$[{(]|\$[a-z_]\w*(?:\1|[/:@.]))`,
   String.raw`=${VALUE}`,
   String.raw`["']?[ \t]*[:=][ \t]*(?!${TYPE}[ \t]*(?:[;,|)}]|\r?$)|[\w$.]+\()${VALUE}(?:[ \t]*[^\s"'\x60{}[\]$<>])*(?<![;,()])[ \t]*(?:\}[ \t]*,?[ \t]*)?\r?$`,
-].map((given) => new RegExp(NAME + given, "im")).concat(new RegExp(String.raw`(?<!\S)(?=--)${NAME}[ \t]+["']?${VALUE}`, "i"));
+]
+  .map((given) => new RegExp(NAME + given, "im"))
+  .concat(new RegExp(String.raw`(?<!\S)(?=--)${NAME}[ \t]+["']?${VALUE}`, "i"));
 const SIGNED_IN = /\bauthorization["'\x60]?\s*[:=,]\s*["'\x60]?(?:basic|bearer|token)\s+[\w.~+/-]{6}/i;
 export const secretIn = (text) => SIGNED_IN.test(text) || GIVEN.some((given) => given.test(text));

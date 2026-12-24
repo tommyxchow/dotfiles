@@ -22,13 +22,24 @@ export const headingOver = (blocks, at) => blocks.findLastIndex((block, i) => i 
 // which is in a card of its own. `pieces` is from marks() in store.js.
 export function stopsIn(blocks, pieces, tldr = null) {
   const stops = [];
-  let section = null, run = null;
+  let section = null,
+    run = null;
   blocks.forEach((block, at) => {
     if (at === tldr?.at) [section, run] = ["TL;DR", null];
     if (at === tldr?.to) section = run = null;
-    if (headed(block)) { section = block.text; if (run && !headed(blocks[at - 1])) run = null; }
-    if (!pieces[at]) { run = null; return; }
-    if (run) { run.end = at; run.name = section; return; }
+    if (headed(block)) {
+      section = block.text;
+      if (run && !headed(blocks[at - 1])) run = null;
+    }
+    if (!pieces[at]) {
+      run = null;
+      return;
+    }
+    if (run) {
+      run.end = at;
+      run.name = section;
+      return;
+    }
     run = { at, end: at, lead: headed(blocks[at - 1]) && !headed(block) ? at - 1 : at, name: section };
     stops.push(run);
   });
@@ -40,8 +51,13 @@ export function stopsIn(blocks, pieces, tldr = null) {
 const left = new WeakMap();
 export function sectionsLeft(blocks, stops, words) {
   if (left.has(stops)) return left.get(stops);
-  const linked = new Set([...words.matchAll(/\]\((#[^)\s]+)\)/g)].map(([, link]) => sectionAt(blocks, link)).filter((at) => at >= 0)), over = (at) => blocks.findLastIndex((block, i) => i <= at && block.kind === "h2");
-  const all = [...new Set(stops.map((stop) => headingOver(blocks, stop.end)))].filter((at) => at >= 0 && !linked.has(at) && !linked.has(over(at)));
+  const linked = new Set(
+      [...words.matchAll(/\]\((#[^)\s]+)\)/g)].map(([, link]) => sectionAt(blocks, link)).filter((at) => at >= 0),
+    ),
+    over = (at) => blocks.findLastIndex((block, i) => i <= at && block.kind === "h2");
+  const all = [...new Set(stops.map((stop) => headingOver(blocks, stop.end)))].filter(
+    (at) => at >= 0 && !linked.has(at) && !linked.has(over(at)),
+  );
   left.set(stops, all);
   return all;
 }
@@ -49,14 +65,21 @@ export function sectionsLeft(blocks, stops, words) {
 // Where each stop is on the page, given where its pieces start (`tops` has the doc's header first, so a
 // block is one further on), and `card`, which says where a block of the TL;DR is, as { top, tall }. One drawn
 // with no height, like a choice in a folded question, can't be gone to.
-export const placed = (stops, tops, card = () => null) => stops.map((stop) => {
-  const first = card(stop.at), last = card(stop.end);
-  return first ? { ...stop, top: first.top, from: first.top, bottom: last.top + last.tall } : { ...stop, top: tops[stop.at + 1], from: tops[stop.lead + 1], bottom: tops[stop.end + 2] };
-}).filter((stop) => stop.bottom > stop.top);
+export const placed = (stops, tops, card = () => null) =>
+  stops
+    .map((stop) => {
+      const first = card(stop.at),
+        last = card(stop.end);
+      return first
+        ? { ...stop, top: first.top, from: first.top, bottom: last.top + last.tall }
+        : { ...stop, top: tops[stop.at + 1], from: tops[stop.lead + 1], bottom: tops[stop.end + 2] };
+    })
+    .filter((stop) => stop.bottom > stop.top);
 
 // How much of a stop has to show for it to count as seen. A line of text is 26 tall.
 const SEEN = 26;
-const shows = ({ top, bottom }, y, tall) => Math.min(bottom, y + tall) - Math.max(top, y) >= Math.min(SEEN, bottom - top);
+const shows = ({ top, bottom }, y, tall) =>
+  Math.min(bottom, y + tall) - Math.max(top, y) >= Math.min(SEEN, bottom - top);
 
 // Where the arrows go with the page at `y`, as { at, next, back }. `at` is the stop it was stepped to, or -1, and
 // `next` and `back` are stops too, or -1. With none stepped to, the ones on the screen have been seen, so they go to the
@@ -65,12 +88,17 @@ export function barAt(stops, at, y, tall) {
   if (at >= 0) return { at, next: at + 1 < stops.length ? at + 1 : -1, back: at - 1 };
   const away = stops.map((stop) => !shows(stop, y, tall));
   if (!away.some(Boolean)) return { at, next: 0, back: -1 };
-  return { at, next: stops.findIndex((stop, i) => stop.top >= y && (away[i] || stop.bottom > y + tall)), back: stops.findLastIndex((stop, i) => away[i] && stop.top < y) };
+  return {
+    at,
+    next: stops.findIndex((stop, i) => stop.top >= y && (away[i] || stop.bottom > y + tall)),
+    back: stops.findLastIndex((stop, i) => away[i] && stop.top < y),
+  };
 }
 
 // How far down the view a stop lands: a quarter of the way, so there's something above it to read it by, or
 // higher for one so tall that its end would be cut off.
-export const landing = ({ from, bottom }, tall) => Math.round(Math.max(Math.min(24, tall / 4), Math.min(tall / 4, tall - (bottom - from) - 24)));
+export const landing = ({ from, bottom }, tall) =>
+  Math.round(Math.max(Math.min(24, tall / 4), Math.min(tall / 4, tall - (bottom - from) - 24)));
 
 // "10:49pm", or "yesterday 10:49pm" in the middle of a line.
 const since = (at) => (at ? whenIn(at) : "you read it");
@@ -81,27 +109,57 @@ const keyOf = (now) => now && [now.at, now.next, now.back, now.stops.length].joi
 // Where one bar's arrows are among its stops, `at` being the one it was stepped to, or -1. `on` is what the stops are of,
 // and another one starts over.
 export class Stepper {
-  constructor() { this.at = -1; this.on = null; this.now = null; }
+  constructor() {
+    this.at = -1;
+    this.on = null;
+    this.now = null;
+  }
 
   // What it says now, or null with nothing to step through. `view` is { y, tall }, or null before the page is
   // measured, `tall` being the room above the bar, and `going` whether the page is on its way somewhere. A stop scrolled
   // away from isn't where they are any more, and one still is while the heading it landed on shows, since a short pane may
   // have room for no more.
   among(on, stops, view, going) {
-    if (this.on !== on) { this.on = on; this.at = -1; }
+    if (this.on !== on) {
+      this.on = on;
+      this.at = -1;
+    }
     if (!stops.length) return null;
     if (!view) return { at: -1, next: -1, back: -1, stops };
     const { y, tall } = view;
-    if (this.at >= stops.length || (this.at >= 0 && !going && !shows({ ...stops[this.at], top: stops[this.at].from }, y, tall))) this.at = -1;
+    if (
+      this.at >= stops.length ||
+      (this.at >= 0 && !going && !shows({ ...stops[this.at], top: stops[this.at].from }, y, tall))
+    )
+      this.at = -1;
     return { ...barAt(stops, this.at, y, tall), stops };
   }
   // Whether it should be drawn again, since it says something else than the last draw did.
-  moved(now) { return keyOf(now) !== keyOf(this.now); }
+  moved(now) {
+    return keyOf(now) !== keyOf(this.now);
+  }
   // Goes to stop `to`, with the page's own `go(stop)`, which says so by forgetting the one before it.
-  step(stops, to, go) { if (stops[to]) { go(stops[to]); this.at = to; } }
+  step(stops, to, go) {
+    if (stops[to]) {
+      go(stops[to]);
+      this.at = to;
+    }
+  }
   // Its two arrows, for floatSteps. `what` is what one stop is called, and `go` as in step, with the click's context.
   arrows(t, id, { stops, next, back }, what, go) {
-    const one = (way, icon, to, tip) => iconButton(`${id}-${way}`, `mods/tc-docs/${icon}.svg`, to >= 0, t, (cx) => { this.step(stops, to, (stop) => go(stop, cx)); cx.notify(); }, tip, floatCorner(t));
+    const one = (way, icon, to, tip) =>
+      iconButton(
+        `${id}-${way}`,
+        `mods/tc-docs/${icon}.svg`,
+        to >= 0,
+        t,
+        (cx) => {
+          this.step(stops, to, (stop) => go(stop, cx));
+          cx.notify();
+        },
+        tip,
+        floatCorner(t),
+      );
     return [one("back", "chevron-up", back, `Previous ${what}`), one("next", "chevron-down", next, `Next ${what}`)];
   }
 }
@@ -109,26 +167,56 @@ export class Stepper {
 // One for each page. `pieces` below is what marks() in store.js says changed, the same list until the doc is
 // saved or counts as read again, or an empty one with the highlights off.
 export class ChangesBar extends Stepper {
-  constructor() { super(); this.kept = new WeakMap(); }
+  constructor() {
+    super();
+    this.kept = new WeakMap();
+  }
 
   // Every stop, or once the page is measured (`tops`) the ones that can be gone to.
   stops(doc, pieces, tops = null, card = undefined) {
     let stops = this.kept.get(pieces);
-    if (!stops) this.kept.set(pieces, stops = stopsIn(doc.blocks, pieces, doc.tldr));
+    if (!stops) this.kept.set(pieces, (stops = stopsIn(doc.blocks, pieces, doc.tldr)));
     return tops ? placed(stops, tops, card) : stops;
   }
   // The same as among(), of what changed. `view` has the page's `tops` and `card` too.
-  look(doc, pieces, view, going) { return this.among(pieces, this.stops(doc, pieces, view?.tops, view?.card), view, going); }
+  look(doc, pieces, view, going) {
+    return this.among(pieces, this.stops(doc, pieces, view?.tops, view?.card), view, going);
+  }
   // Its row in the bar that floats over the page, as { el, wide }, the same alone and over the answers' row. `read` is when
   // the doc was read, `hide` its x, `start` as for floatSteps, and `now` what it says, which stays as it fades out.
   row(t, now, { read, room, start = false, hide, go }) {
-    const { stops, at } = now, stop = stops[at], n = stops.length;
-    const when = ` since ${since(read)}`, buttons = STEPS_ROOM + ROW;
-    const says = (i, when) => (i === null ? counted(n) : `${thousands(i)} of ${when ? thousands(n) : counted(n)}`) + when, px = (when) => Math.max(figuresPx(says(null, when), TEXT), figuresPx(says(n, when), TEXT)) + 2;
+    const { stops, at } = now,
+      stop = stops[at],
+      n = stops.length;
+    const when = ` since ${since(read)}`,
+      buttons = STEPS_ROOM + ROW;
+    const says = (i, when) =>
+        (i === null ? counted(n) : `${thousands(i)} of ${when ? thousands(n) : counted(n)}`) + when,
+      px = (when) => Math.max(figuresPx(says(null, when), TEXT), figuresPx(says(n, when), TEXT)) + 2;
     // Both end with when, so they're about as long and leave no hole. With no room for it, neither has it.
-    const ends = px(when) + buttons > room ? "" : when, slot = px(ends);
-    const words = h_flex().id("changes-words").child(figures(says(stop ? at + 1 : null, ends), TEXT)).map(tipOn(t, "changes-words", stop?.name ?? null));
-    const close = iconButton("changes-close", "mods/tc-docs/x.svg", true, t, (cx) => { hide(cx); cx.notify(); }, "Hide what changed", floatCorner(t));
-    return { wide: slot + buttons, el: floatSteps(t, words, slot, ...this.arrows(t, "changes", now, "change", go), close, start).id("changes-bar").flex_none() };
+    const ends = px(when) + buttons > room ? "" : when,
+      slot = px(ends);
+    const words = h_flex()
+      .id("changes-words")
+      .child(figures(says(stop ? at + 1 : null, ends), TEXT))
+      .map(tipOn(t, "changes-words", stop?.name ?? null));
+    const close = iconButton(
+      "changes-close",
+      "mods/tc-docs/x.svg",
+      true,
+      t,
+      (cx) => {
+        hide(cx);
+        cx.notify();
+      },
+      "Hide what changed",
+      floatCorner(t),
+    );
+    return {
+      wide: slot + buttons,
+      el: floatSteps(t, words, slot, ...this.arrows(t, "changes", now, "change", go), close, start)
+        .id("changes-bar")
+        .flex_none(),
+    };
   }
 }

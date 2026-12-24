@@ -30,7 +30,9 @@ export class OwnWords {
     this.input = TextareaState.new({ value: "" });
     this.input.set_auto_grow(1, ROWS);
     this.input.on("change", (_e, cx) => this.changed(cx));
-    this.input.on("submit", (e, cx) => { if (!e?.shift) this.enter(cx); });
+    this.input.on("submit", (e, cx) => {
+      if (!e?.shift) this.enter(cx);
+    });
     this.input.on("focus", (_e, cx) => this.came(cx));
     this.input.on("blur", (_e, cx) => this.went(cx));
     answering.typing = this;
@@ -38,14 +40,24 @@ export class OwnWords {
 
   came(cx) {
     this.focused = true;
-    keeps.on(this.input, () => { this.keep(); return { id: this.at?.id, ask: this.at && briefly(this.at.ask), words: this.input.value(), ...this.where() }; });
+    keeps.on(this.input, () => {
+      this.keep();
+      return { id: this.at?.id, ask: this.at && briefly(this.at.ask), words: this.input.value(), ...this.where() };
+    });
     cx.notify();
   }
-  went(cx) { this.focused = false; keeps.off(this.input); this.keep(); cx.notify(); }
+  went(cx) {
+    this.focused = false;
+    keeps.off(this.input);
+    this.keep();
+    cx.notify();
+  }
   // Lets the keyboard go. Herdr says a box lost it only in the window that's in front, so this doesn't wait to hear of it.
   leave() {
     if (!this.focused) return;
-    this.input.blur(); this.focused = false; keeps.off(this.input);
+    this.input.blur();
+    this.focused = false;
+    keeps.off(this.input);
     this.gaveUp();
   }
   enter(cx) {
@@ -54,30 +66,43 @@ export class OwnWords {
     cx.notify();
   }
 
-  kept() { return this.answering.kept(this.at.ask).note ?? ""; }
+  kept() {
+    return this.answering.kept(this.at.ask).note ?? "";
+  }
   changed(cx) {
     const words = this.input.value();
     if (words === this.words) return;
-    this.before = this.words; this.words = words; this.untouched = !this.typed;
+    this.before = this.words;
+    this.words = words;
+    this.untouched = !this.typed;
     if (!this.typed) this.renew(this.groups());
     if (!this.at || (!this.typed && words === this.kept())) return;
     const first = !this.typed;
     this.typed = Date.now();
     // The box draws its own words, so the rest is drawn again only when they change what it says.
-    if (first || !words.trim() !== !this.before.trim() || this.answering.fails().length) { this.answering.unfail([this.at.ask]); cx.notify(); }
+    if (first || !words.trim() !== !this.before.trim() || this.answering.fails().length) {
+      this.answering.unfail([this.at.ask]);
+      cx.notify();
+    }
   }
   // Enter puts a line in before it says so. Where that took the place of words that were selected, they come back.
   undoLine() {
-    const words = this.input.value(), { start } = this.input.selected_range(), had = words === this.words ? this.before : this.words;
+    const words = this.input.value(),
+      { start } = this.input.selected_range(),
+      had = words === this.words ? this.before : this.words;
     if (words[start - 1] !== "\n") return;
-    const without = words.slice(0, start - 1) + words.slice(start), back = had.length > without.length ? had : without;
-    this.input.set_value(back); this.input.set_selected_range({ start: start - 1, end: start - 1 });
+    const without = words.slice(0, start - 1) + words.slice(start),
+      back = had.length > without.length ? had : without;
+    this.input.set_value(back);
+    this.input.set_selected_range({ start: start - 1, end: start - 1 });
     this.words = back;
     if (this.untouched && back === this.before) this.typed = 0; // Enter alone typed nothing.
   }
 
   // The words typed that aren't kept yet, for the question `id`, or null.
-  draft(id) { return this.typed && this.at?.id === id ? this.input.value() : null; }
+  draft(id) {
+    return this.typed && this.at?.id === id ? this.input.value() : null;
+  }
   // Not while its question's answer is on its way from somewhere else, since they're about what's asked after that.
   keep(always = true) {
     if (!this.typed || (!always && this.answering.sending(this.at.group, [this.at.ask]))) return;
@@ -88,10 +113,14 @@ export class OwnWords {
     this.had = words;
   }
   // Whether what it shows isn't what's kept, as for the moment after its doc or another window changed that.
-  get behind() { return Boolean(this.at) && !this.typed && this.input.value() !== this.kept(); }
+  get behind() {
+    return Boolean(this.at) && !this.typed && this.input.value() !== this.kept();
+  }
 
   // Whether a question opens in place. One that did stays so until it's closed, though its doc turned up meanwhile.
-  opens(id, ask) { return opens(ask) || this.resumes === id || (this.at?.id === id && this.answering.opened === id); }
+  opens(id, ask) {
+    return opens(ask) || this.resumes === id || (this.at?.id === id && this.answering.opened === id);
+  }
   // Its question as it's asked now: the doc that has it, the session it's for, and what else goes with it can all change
   // while it's open. Changes nothing in the box, so a draw can ask for it.
   renew(groups) {
@@ -99,45 +128,83 @@ export class OwnWords {
     if (this.at && moved?.from === this.at.id && moved.to === opened) this.at = { ...this.at, id: opened }; // The same one, in other words.
     if (!this.at) return;
     const now = this.found(groups, this.at.id);
-    if (now) { this.at = now; return; }
+    if (now) {
+      this.at = now;
+      return;
+    }
     // HQ or its doc has written it another way, given it other choices or moved the doc, and it's still the one you're in.
-    const ask = this.answering.heir(this.at.ask, groups), group = ask && groups.find(({ asks }) => asks.includes(ask));
+    const ask = this.answering.heir(this.at.ask, groups),
+      group = ask && groups.find(({ asks }) => asks.includes(ask));
     if (!ask) return;
     if (opened === this.at.id) this.answering.opened = idOf(group, ask);
     this.at = { id: idOf(group, ask), group, ask };
   }
-  found(groups, id) { return groups.flatMap((group) => group.asks.map((ask) => ({ id: idOf(group, ask), group, ask }))).find((one) => one.id === id && this.opens(id, one.ask)) ?? null; }
+  found(groups, id) {
+    return (
+      groups
+        .flatMap((group) => group.asks.map((ask) => ({ id: idOf(group, ask), group, ask })))
+        .find((one) => one.id === id && this.opens(id, one.ask)) ?? null
+    );
+  }
 
   // Keeps it on the question that's open, with that one's words, and says whether that changed anything. Not while
   // drawing, when Herdr takes no words for a box.
   follow(groups) {
-    const was = this.at?.id, words = this.input.value();
+    const was = this.at?.id,
+      words = this.input.value();
     this.renew(groups);
-    const { opened } = this.answering, now = opened ? this.found(groups, opened) : null;
+    const { opened } = this.answering,
+      now = opened ? this.found(groups, opened) : null;
     // With nobody asking it any more its words are kept all the same: `wrote` in answering.js has them.
-    if (this.at && this.at.id !== now?.id) { this.keep(); this.at = null; this.put(""); this.leave(); }
+    if (this.at && this.at.id !== now?.id) {
+      this.keep();
+      this.at = null;
+      this.put("");
+      this.leave();
+    }
     if (this.resumes !== opened) this.resumes = null;
-    if (now) { this.at = now; if (!this.typed) this.put(this.kept()); }
+    if (now) {
+      this.at = now;
+      if (!this.typed) this.put(this.kept());
+    }
     return this.at?.id !== was || this.input.value() !== words;
   }
   put(words) {
-    if (this.input.value() !== words) { this.input.set_value(words); this.input.set_selected_range({ start: words.length, end: words.length }); } // To go on at their end.
+    if (this.input.value() !== words) {
+      this.input.set_value(words);
+      this.input.set_selected_range({ start: words.length, end: words.length });
+    } // To go on at their end.
     this.words = this.before = this.had = words;
   }
   // Whether it needs a `follow`.
   strays(groups) {
     this.renew(groups);
-    const { opened } = this.answering, now = opened ? this.found(groups, opened) : null;
+    const { opened } = this.answering,
+      now = opened ? this.found(groups, opened) : null;
     return (this.at?.id ?? null) !== (now?.id ?? null) || this.behind;
   }
-  get rested() { return this.typed > 0 && Date.now() - this.typed >= REST_MS; }
-  rest(groups) { if (this.rested) this.keep(false); return this.strays(groups) && this.follow(groups); }
+  get rested() {
+    return this.typed > 0 && Date.now() - this.typed >= REST_MS;
+  }
+  rest(groups) {
+    if (this.rested) this.keep(false);
+    return this.strays(groups) && this.follow(groups);
+  }
 
   // The words typed as the sidebar was started over, once their question is there. `back` is keeps' own.
   comeBack(back) {
-    const { words: had } = back.was, kept = this.kept();
+    const { words: had } = back.was,
+      kept = this.kept();
     if (back.input.value() === had && kept !== had) back.input.set_value(kept); // It went, or was changed in its doc, meanwhile.
     this.had = had;
-    keeps.give(back, this.input, (words) => { this.words = words; if (words !== this.kept()) this.typed = Date.now(); }, () => this.keep());
+    keeps.give(
+      back,
+      this.input,
+      (words) => {
+        this.words = words;
+        if (words !== this.kept()) this.typed = Date.now();
+      },
+      () => this.keep(),
+    );
   }
 }

@@ -45,15 +45,23 @@ function transcript(name = "worker", start = START) {
       scan({ projectsDir, state, listSince: start, windowStart: start, askGuard: never });
       return state.sessions[id];
     },
-    prompt: (minute, text) => add({ type: "user", timestamp: at(minute), cwd: "C:/work/repo", message: { role: "user", content: text } }),
+    prompt: (minute, text) =>
+      add({ type: "user", timestamp: at(minute), cwd: "C:/work/repo", message: { role: "user", content: text } }),
     call: (minute, context, tool) => {
       calls += 1;
-      const content = tool ? [{ type: "tool_use", id: `toolu_${++tools}`, ...tool }] : [{ type: "text", text: "working" }];
+      const content = tool
+        ? [{ type: "tool_use", id: `toolu_${++tools}`, ...tool }]
+        : [{ type: "text", text: "working" }];
       add({
         type: "assistant",
         timestamp: at(minute),
         cwd: "C:/work/repo",
-        message: { id: `msg_${calls}`, model: "claude-opus-5-5", content, usage: { input_tokens: 2, cache_read_input_tokens: context, output_tokens: 300 } },
+        message: {
+          id: `msg_${calls}`,
+          model: "claude-opus-5-5",
+          content,
+          usage: { input_tokens: 2, cache_read_input_tokens: context, output_tokens: 300 },
+        },
       });
       return `toolu_${tools}`;
     },
@@ -66,7 +74,12 @@ function transcript(name = "worker", start = START) {
           type: "assistant",
           timestamp: at(minute),
           cwd: "C:/work/repo",
-          message: { id: `msg_${calls}`, model: "claude-opus-5-5", content: [{ type: "tool_use", id: `toolu_${++tools}`, ...tool }], usage: { input_tokens: 2, cache_read_input_tokens: context, output_tokens: 300 } },
+          message: {
+            id: `msg_${calls}`,
+            model: "claude-opus-5-5",
+            content: [{ type: "tool_use", id: `toolu_${++tools}`, ...tool }],
+            usage: { input_tokens: 2, cache_read_input_tokens: context, output_tokens: 300 },
+          },
         });
         return `toolu_${tools}`;
       });
@@ -77,11 +90,21 @@ function transcript(name = "worker", start = START) {
         type: "user",
         timestamp: at(minute),
         origin: { kind: "peer", from: agent, handback: true, ...(name ? { name } : {}) },
-        message: { role: "user", content: `Another Claude session sent a message:\n<agent-message from="${agent}">\n[Subagent hand-back] The report follows:\n  No findings.\n</agent-message>` },
+        message: {
+          role: "user",
+          content: `Another Claude session sent a message:\n<agent-message from="${agent}">\n[Subagent hand-back] The report follows:\n  No findings.\n</agent-message>`,
+        },
       }),
     // Keys in the order Claude Code writes them, which watch.mjs's quick filter reads.
     result: (minute, toolId, text, isError = false) =>
-      add({ type: "user", timestamp: at(minute), message: { role: "user", content: [{ tool_use_id: toolId, type: "tool_result", content: text, is_error: isError }] } }),
+      add({
+        type: "user",
+        timestamp: at(minute),
+        message: {
+          role: "user",
+          content: [{ tool_use_id: toolId, type: "tool_result", content: text, is_error: isError }],
+        },
+      }),
     shell: function (minute, command, output, isError = false) {
       this.result(minute, this.call(minute, 100_000, { name: "Bash", input: { command } }), output, isError);
     },
@@ -92,7 +115,11 @@ function transcript(name = "worker", start = START) {
       mkdirSync(folder, { recursive: true });
       writeFileSync(join(folder, `agent-${agent}.meta.json`), JSON.stringify(meta));
       for (let i = 0; i < calls; i++) {
-        const entry = { type: "assistant", timestamp: at(minute), message: { id: `${agent}_${i}`, content: [], usage: { cache_read_input_tokens: context } } };
+        const entry = {
+          type: "assistant",
+          timestamp: at(minute),
+          message: { id: `${agent}_${i}`, content: [], usage: { cache_read_input_tokens: context } },
+        };
         write(join(folder, `agent-${agent}.jsonl`), `${JSON.stringify(entry)}\n`, minute);
       }
     },
@@ -130,11 +157,25 @@ test("time after an interrupted turn doesn't count until the worker is sent its 
 test("a reviewer resumed with SendMessage counts a round each time, and a message to anyone else doesn't", () => {
   const session = transcript();
   session.prompt(0, "Fix the nav.");
-  const started = session.call(1, 50_000, { name: "Agent", input: { subagent_type: "reviewer", description: "Final review", run_in_background: true } });
-  session.result(1, started, "Async agent launched successfully.\nagentId: a1861ac84ee537ec5 (internal ID - do not mention to user. Use SendMessage with to: 'a1861ac84ee537ec5' to continue this agent.)");
-  const helper = session.call(2, 50_000, { name: "Agent", input: { subagent_type: "lookup", description: "Find the callers" } });
+  const started = session.call(1, 50_000, {
+    name: "Agent",
+    input: { subagent_type: "reviewer", description: "Final review", run_in_background: true },
+  });
+  session.result(
+    1,
+    started,
+    "Async agent launched successfully.\nagentId: a1861ac84ee537ec5 (internal ID - do not mention to user. Use SendMessage with to: 'a1861ac84ee537ec5' to continue this agent.)",
+  );
+  const helper = session.call(2, 50_000, {
+    name: "Agent",
+    input: { subagent_type: "lookup", description: "Find the callers" },
+  });
   session.result(2, helper, "Found three callers.\nagentId: b2222222222222222");
-  const resume = (minute, to) => session.call(minute, 50_000, { name: "SendMessage", input: { to, summary: "Re-review the fixes", message: "Please re-review." } });
+  const resume = (minute, to) =>
+    session.call(minute, 50_000, {
+      name: "SendMessage",
+      input: { to, summary: "Re-review the fixes", message: "Please re-review." },
+    });
   for (const minute of [3, 4]) resume(minute, "b2222222222222222");
   resume(5, "hq");
   session.handBack(5.5, "a1861ac84ee537ec5");
@@ -151,10 +192,20 @@ test("one deep review's parallel reviewers are one round, and the rounds after i
   // A deep review loads the review skill, then fans out to reviewers at once.
   session.call(1, 50_000, { name: "Skill", input: { skill: "review", args: "deep all" } });
   const lenses = ["correctness", "security", "tests", "callers", "docs"];
-  const fanned = session.parallel(2, 50_000, lenses.map((lens) => ({ name: "Agent", input: { subagent_type: "general-purpose", description: `Review the diff for ${lens}` } })));
+  const fanned = session.parallel(
+    2,
+    50_000,
+    lenses.map((lens) => ({
+      name: "Agent",
+      input: { subagent_type: "general-purpose", description: `Review the diff for ${lens}` },
+    })),
+  );
   for (const id of fanned) session.result(5, id, "No findings.");
   session.turnEnd(6);
-  const started = session.call(7, 50_000, { name: "Agent", input: { subagent_type: "reviewer", description: "Final review", run_in_background: true } });
+  const started = session.call(7, 50_000, {
+    name: "Agent",
+    input: { subagent_type: "reviewer", description: "Final review", run_in_background: true },
+  });
   session.result(7, started, "Async agent launched successfully.\nagentId: a4444444444444444 (internal ID)");
   session.handBack(9, "a4444444444444444");
   session.call(10, 50_000, { name: "SendMessage", input: { to: "a4444444444444444", message: "Please re-check." } });
@@ -166,7 +217,14 @@ test("a turn that ends with no background agent left closes any review still ope
   session.prompt(0, "Fix the nav.");
   // Reviewers whose finish the transcript never shows, like one stopped by hand.
   for (const minute of [1, 3, 5, 7]) {
-    session.result(minute, session.call(minute, 50_000, { name: "Agent", input: { subagent_type: "reviewer", description: "Final review", run_in_background: true } }), "Async agent launched successfully.\nagentId: a999999999999999" + minute);
+    session.result(
+      minute,
+      session.call(minute, 50_000, {
+        name: "Agent",
+        input: { subagent_type: "reviewer", description: "Final review", run_in_background: true },
+      }),
+      "Async agent launched successfully.\nagentId: a999999999999999" + minute,
+    );
     session.turnEnd(minute + 1);
   }
   assert.equal(session.totals().reviews, 4);
@@ -177,11 +235,18 @@ test("a reviewer started through the review skill doesn't hold the round open fo
   session.prompt(0, "Fix the nav.");
   const agent = "a1212121212121212";
   session.call(1, 50_000, { name: "Skill", input: { skill: "review" } });
-  session.result(1, session.call(1.5, 50_000, { name: "Agent", input: { subagent_type: "reviewer", description: "Final review" } }), `No findings.\nagentId: ${agent}`);
+  session.result(
+    1,
+    session.call(1.5, 50_000, { name: "Agent", input: { subagent_type: "reviewer", description: "Final review" } }),
+    `No findings.\nagentId: ${agent}`,
+  );
   // The rest of the turn: three resumes, each report arriving mid-turn.
   for (const minute of [2, 4, 6]) {
     session.call(minute, 50_000, { name: "SendMessage", input: { to: agent, message: "Please re-check." } });
-    session.raw(`${JSON.stringify({ parentUuid: "p", isSidechain: false, attachment: { type: "queued_command", prompt: `<agent-message from="${agent}">\n[Subagent hand-back] No findings.`, commandMode: "task-notification" }, timestamp: session.at(minute + 1) })}\n`, minute + 1);
+    session.raw(
+      `${JSON.stringify({ parentUuid: "p", isSidechain: false, attachment: { type: "queued_command", prompt: `<agent-message from="${agent}">\n[Subagent hand-back] No findings.`, commandMode: "task-notification" }, timestamp: session.at(minute + 1) })}\n`,
+      minute + 1,
+    );
   }
   assert.equal(session.totals().reviews, 4);
 });
@@ -189,7 +254,15 @@ test("a reviewer started through the review skill doesn't hold the round open fo
 test("a reviewer line written twice counts once", () => {
   const session = transcript();
   session.prompt(0, "Fix the nav.");
-  const review = (minute) => session.result(minute, session.call(minute, 50_000, { name: "Agent", input: { subagent_type: "reviewer", description: "Final review" } }), "No findings.");
+  const review = (minute) =>
+    session.result(
+      minute,
+      session.call(minute, 50_000, {
+        name: "Agent",
+        input: { subagent_type: "reviewer", description: "Final review" },
+      }),
+      "No findings.",
+    );
   review(1);
   const lines = readFileSync(session.file, "utf8").trimEnd().split("\n");
   // The reviewer's call, copied again below its result.
@@ -268,9 +341,21 @@ test("a shell command counts as reading a production env file only when it reads
 test("a lookup subagent on Fable is listed, but not a review on it or a lookup a Fable session sent to Haiku", () => {
   const session = transcript();
   session.call(1, 50_000);
-  session.subagent(1, "a1", 1, 10_000, { description: "Find every caller of the board parser", model: "fable", pickedEffortModel: "claude-fable-5-2" });
-  session.subagent(1, "a2", 1, 10_000, { description: "Review the fix", model: "fable", pickedEffortModel: "claude-fable-5-2" });
-  session.subagent(1, "a3", 1, 10_000, { description: "Read Claude Code docs", model: "claude-haiku-5-5", pickedEffortModel: "claude-fable-5-2" });
+  session.subagent(1, "a1", 1, 10_000, {
+    description: "Find every caller of the board parser",
+    model: "fable",
+    pickedEffortModel: "claude-fable-5-2",
+  });
+  session.subagent(1, "a2", 1, 10_000, {
+    description: "Review the fix",
+    model: "fable",
+    pickedEffortModel: "claude-fable-5-2",
+  });
+  session.subagent(1, "a3", 1, 10_000, {
+    description: "Read Claude Code docs",
+    model: "claude-haiku-5-5",
+    pickedEffortModel: "claude-fable-5-2",
+  });
   const lines = session.breaks(2);
   assert.equal(lines.length, 1);
   assert.match(lines[0], /lookup subagent on Fable: Find every caller of the board parser/);
@@ -310,30 +395,62 @@ test("force pushes and database scripts are found in the command, not in its mes
   assert.deepEqual(commandBreaks("git push -f origin main"), ["force push"]);
   assert.deepEqual(commandBreaks("git push --force-with-lease origin stack-2"), ["force push with lease"]);
   assert.deepEqual(commandBreaks("pnpm db:push && pnpm dev"), ["destructive database command"]);
-  for (const command of ["git push -uf origin nav", "git push -fu origin nav", "(cd app && git push -f)"]) assert.deepEqual(commandBreaks(command), ["force push"], command);
+  for (const command of ["git push -uf origin nav", "git push -fu origin nav", "(cd app && git push -f)"])
+    assert.deepEqual(commandBreaks(command), ["force push"], command);
   assert.deepEqual(commandBreaks("git push -u origin fix-f"), []);
   // The script comes after pnpm's own flags, which can take a value, and its name holds the word whole.
-  for (const command of ["pnpm --filter db db:push", "pnpm --filter=db run db:migrate:deploy", "pnpm -r db:reset", "pnpm -C apps/web dbPush", "npm run resetdb", "npm -w db run migrate", "npm --workspace db run migrate", "pnpm -w db:push"]) {
+  for (const command of [
+    "pnpm --filter db db:push",
+    "pnpm --filter=db run db:migrate:deploy",
+    "pnpm -r db:reset",
+    "pnpm -C apps/web dbPush",
+    "npm run resetdb",
+    "npm -w db run migrate",
+    "npm --workspace db run migrate",
+    "pnpm -w db:push",
+  ]) {
     assert.deepEqual(commandBreaks(command), ["destructive database command"], command);
   }
-  for (const command of ["pnpm run presets", "pnpm dropdown", "pnpm --filter push build", "pnpm -C reset dev"]) assert.deepEqual(commandBreaks(command), [], command);
+  for (const command of ["pnpm run presets", "pnpm dropdown", "pnpm --filter push build", "pnpm -C reset dev"])
+    assert.deepEqual(commandBreaks(command), [], command);
   assert.deepEqual(commandBreaks('git commit -m "never git push --force or pnpm db:push"'), []);
   assert.deepEqual(commandBreaks("hc send t3 \"$(cat <<'MSG'\nrun pnpm db:push, then git push --force\nMSG\n)\""), []);
 });
 
 test("tracing a shell's startup is found, and tracing a script isn't", () => {
   const traced = ["traced shell startup, which prints exported tokens"];
-  for (const command of ["zsh -ixc 'echo hi'", "bash -x -l -c true", "bash --login -x", "zsh -o xtrace -i -c exit", "bash -x ~/.bashrc", "set -x; source ~/.zshrc", "bash -x -c 'source ~/.zshrc'", "bash -c 'set -x; . ~/.bashrc'", "setopt xtrace && . ~/.zprofile"]) {
+  for (const command of [
+    "zsh -ixc 'echo hi'",
+    "bash -x -l -c true",
+    "bash --login -x",
+    "zsh -o xtrace -i -c exit",
+    "bash -x ~/.bashrc",
+    "set -x; source ~/.zshrc",
+    "bash -x -c 'source ~/.zshrc'",
+    "bash -c 'set -x; . ~/.bashrc'",
+    "setopt xtrace && . ~/.zprofile",
+  ]) {
     assert.deepEqual(commandBreaks(command), traced, command);
   }
-  for (const command of ["bash -x scripts/build.sh", "bash -ex -o pipefail deploy.sh", "bash -lc 'pnpm test'", "cat ~/.zshrc", "set -x; pnpm build", 'git commit -m "never run bash -lx again"', "bash --norc -x ./install.sh", "bash -c 'source ~/.zshrc && pnpm test'", 'git commit -m "say why" -m "set -x in ~/.zshrc leaks"']) {
+  for (const command of [
+    "bash -x scripts/build.sh",
+    "bash -ex -o pipefail deploy.sh",
+    "bash -lc 'pnpm test'",
+    "cat ~/.zshrc",
+    "set -x; pnpm build",
+    'git commit -m "never run bash -lx again"',
+    "bash --norc -x ./install.sh",
+    "bash -c 'source ~/.zshrc && pnpm test'",
+    'git commit -m "say why" -m "set -x in ~/.zshrc leaks"',
+  ]) {
     assert.deepEqual(commandBreaks(command), [], command);
   }
 });
 
 test("a browser started by hand without the mock keychain is found on a Mac only", () => {
   const found = ["browser started without --use-mock-keychain"];
-  const byPath = '"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless --user-data-dir=/tmp/p https://localhost:3001';
+  const byPath =
+    '"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless --user-data-dir=/tmp/p https://localhost:3001';
   assert.deepEqual(commandBreaks(byPath, "darwin"), found);
   assert.deepEqual(commandBreaks("$CHROME --headless --user-data-dir=/tmp/p", "darwin"), found);
   assert.deepEqual(commandBreaks(byPath, "win32"), []);
@@ -348,7 +465,11 @@ test("a sign-in cookie printed in a tool's output is listed by its name, never i
   const session = transcript();
   session.shell(1, "curl -sv localhost:3001", `< Set-Cookie: theme=dark; next-auth.session-token=${COOKIE}; Path=/`);
   // A Read isn't waited on, so its result is parsed only for the cookie.
-  session.result(2, session.call(2, 1000, { name: "Read", input: { file_path: "C:/work/cookies.json" } }), JSON.stringify([{ name: "app_session", value: COOKIE }]));
+  session.result(
+    2,
+    session.call(2, 1000, { name: "Read", input: { file_path: "C:/work/cookies.json" } }),
+    JSON.stringify([{ name: "app_session", value: COOKIE }]),
+  );
   const lines = session.breaks(3);
   assert.equal(lines.length, 2);
   assert.match(lines[0], /sign-in cookie value in a tool's output: next-auth\.session-token$/);
@@ -359,11 +480,28 @@ test("a sign-in cookie printed in a tool's output is listed by its name, never i
 test("a cookie counts only with a value that reads as a token", () => {
   assert.deepEqual(cookiesIn(`cookie: a=1; sid=${COOKIE}`), ["sid"]);
   assert.deepEqual(cookiesIn(`localhost\tFALSE\t/\tTRUE\t0\t__Host-token\t${COOKIE}`), ["__Host-token"]);
-  for (const text of ["Set-Cookie: session=abc123", "Cookie: session=your-session-token-goes-here", "Cookie: session=${token}", "Set-Cookie: session=[redacted]", `set-cookie: __cf_bm=${COOKIE}; _ga=${COOKIE}`, `set-cookie: __Host-next-auth.csrf-token=${COOKIE}`, "set-cookie: next-auth.callback-url=http%3A%2F%2Flocalhost%3A3000", `the cookie banner at commit ${COOKIE}`, JSON.stringify({ name: "theme", value: COOKIE })]) {
+  for (const text of [
+    "Set-Cookie: session=abc123",
+    "Cookie: session=your-session-token-goes-here",
+    "Cookie: session=${token}",
+    "Set-Cookie: session=[redacted]",
+    `set-cookie: __cf_bm=${COOKIE}; _ga=${COOKIE}`,
+    `set-cookie: __Host-next-auth.csrf-token=${COOKIE}`,
+    "set-cookie: next-auth.callback-url=http%3A%2F%2Flocalhost%3A3000",
+    `the cookie banner at commit ${COOKIE}`,
+    JSON.stringify({ name: "theme", value: COOKIE }),
+  ]) {
     assert.deepEqual(cookiesIn(text), [], text);
   }
   // Repetitive text once took the name patterns over ten seconds.
-  under(5000, () => { for (const text of [`"name":"${"sid_".repeat(100_000)}`, "next-auth.".repeat(40_000), `cookie: ${"sid;".repeat(100_000)}`]) assert.deepEqual(cookiesIn(text), []); });
+  under(5000, () => {
+    for (const text of [
+      `"name":"${"sid_".repeat(100_000)}`,
+      "next-auth.".repeat(40_000),
+      `cookie: ${"sid;".repeat(100_000)}`,
+    ])
+      assert.deepEqual(cookiesIn(text), []);
+  });
 });
 
 test("a line still being written is skipped, and the lines before it still count", () => {

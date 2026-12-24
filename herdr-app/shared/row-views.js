@@ -10,14 +10,24 @@ import { Motion, NEXT } from "./motion.js";
 import { Tips } from "./tip.js";
 
 class Row extends View {
-  init({ own }) { this.own = own; this.motion = own.motion = new Motion(); this.motion.own = own; } // Which is how a card knows its row's view.
-  render(cx) { return this.motion.drawing(cx, () => this.draw(cx)); }
+  init({ own }) {
+    this.own = own;
+    this.motion = own.motion = new Motion();
+    this.motion.own = own;
+  } // Which is how a card knows its row's view.
+  render(cx) {
+    return this.motion.drawing(cx, () => this.draw(cx));
+  }
   draw(cx) {
-    const { draw, list } = this.own, { motion } = this;
+    const { draw, list } = this.own,
+      { motion } = this;
     // Its tooltips are its own, but the cards that give way to them, the boxes around the row and which row shows one are the list's.
-    const { cards, rooms, group } = list.motion.tips ??= new Tips();
+    const { cards, rooms, group } = (list.motion.tips ??= new Tips());
     motion.tips ??= Object.assign(new Tips(), { cards, rooms, group, own: this.own });
-    motion.tipsWithin = list.motion.tipsWithin; motion.changed = list.motion.changed; motion.scrolling = list.motion.scrolling; motion.back = list.motion.back;
+    motion.tipsWithin = list.motion.tipsWithin;
+    motion.changed = list.motion.changed;
+    motion.scrolling = list.motion.scrolling;
+    motion.back = list.motion.back;
     return draw(dress(motion.on(theme(), cx)));
   }
 }
@@ -27,14 +37,32 @@ class Row extends View {
 // A timer or a task started in that one isn't, so what a press puts off, like the end of a fold or a file it reads, comes
 // back through here as well.
 export function onView(cx) {
-  const asked = []; let wake = null;
-  const run = (press) => { asked.push(press); wake?.(); };
+  const asked = [];
+  let wake = null;
+  const run = (press) => {
+    asked.push(press);
+    wake?.();
+  };
   cx.spawn(async (cx) => {
-    const as = (cx, drawn) => ({ notify: (view) => (view ? cx.notify(view) : drawn()), sleep: (ms) => cx.sleep(ms), timer: { after: (ms, then) => cx.timer.after(ms, () => run(then)) }, spawn: (task) => cx.spawn((cx) => task(as(cx, () => run(() => {})))) });
+    const as = (cx, drawn) => ({
+      notify: (view) => (view ? cx.notify(view) : drawn()),
+      sleep: (ms) => cx.sleep(ms),
+      timer: { after: (ms, then) => cx.timer.after(ms, () => run(then)) },
+      spawn: (task) => cx.spawn((cx) => task(as(cx, () => run(() => {})))),
+    });
     const own = as(cx, () => {}); // It's drawn after each press anyway.
     for (;;) {
-      if (!asked.length) await new Promise((resolve) => { wake = resolve; });
-      for (const press of asked.splice(0)) { try { press(own); } catch (e) { console.log(`a press on a row failed: ${e?.message ?? e}`); } }
+      if (!asked.length)
+        await new Promise((resolve) => {
+          wake = resolve;
+        });
+      for (const press of asked.splice(0)) {
+        try {
+          press(own);
+        } catch (e) {
+          console.log(`a press on a row failed: ${e?.message ?? e}`);
+        }
+      }
       cx.notify();
     }
   });
@@ -45,10 +73,15 @@ export function onView(cx) {
 export class RowViews {
   // `keeps` are ids whose views stay while the view shows something else, so coming back isn't drawn twice to make them again.
   // Herdr never says the pointer left one that went, so what was lit in it is put out, and it's drawn again as it comes back.
-  constructor(keeps = []) { this.views = new Map(); this.draws = new Map(); this.keeps = new Set(keeps); } // By a row's id: { entity, draw, list }, and what the last whole draw drew.
+  constructor(keeps = []) {
+    this.views = new Map();
+    this.draws = new Map();
+    this.keeps = new Set(keeps);
+  } // By a row's id: { entity, draw, list }, and what the last whole draw drew.
 
   drawing(cx, draw) {
-    this.now = new Map(); this.colors = JSON.stringify(theme()); // Part of every row's look.
+    this.now = new Map();
+    this.colors = JSON.stringify(theme()); // Part of every row's look.
     const el = draw();
     this.draws = this.now;
     // A view can't be made or told of a change in a draw. A cut-off one never gets here, and the rows stay as the last whole one had them.
@@ -65,7 +98,14 @@ export class RowViews {
     if (checking()) return draw(t);
     this.now.set(id, { draw, list: t, look: look === null ? null : `${this.colors}\n${look}` });
     const own = this.views.get(id);
-    return own ? v_flex().id(`view-${id}`).relative().flex_none().child(own.entity).children(over ? [over] : []) : draw(t);
+    return own
+      ? v_flex()
+          .id(`view-${id}`)
+          .relative()
+          .flex_none()
+          .child(own.entity)
+          .children(over ? [over] : [])
+      : draw(t);
   }
 
   // Any other part of the view as one of its own, in `box`, which says where it is: a scroll bar or a menu's button, beside a
@@ -78,25 +118,49 @@ export class RowViews {
 
   // For when the view shows something else in the rows' place. They're made again after it, since Herdr never says the pointer
   // left one, and it would come back lit.
-  leave(cx) { this.draws = new Map(); cx.timer.after(NEXT, (cx) => this.settle(cx)); }
+  leave(cx) {
+    this.draws = new Map();
+    cx.timer.after(NEXT, (cx) => this.settle(cx));
+  }
 
   // Puts out what's lit in the kept ones, drawn again as they come back. For when another page shows, which draws none of these.
-  putOut() { for (const id of this.keeps) { const own = this.views.get(id); if (own?.motion?.over.size) { own.motion.away(); own.look = null; } } }
+  putOut() {
+    for (const id of this.keeps) {
+      const own = this.views.get(id);
+      if (own?.motion?.over.size) {
+        own.motion.away();
+        own.look = null;
+      }
+    }
+  }
 
   settle(cx) {
     let made = false;
     for (const [id, now] of this.draws) {
       const own = this.views.get(id);
-      if (own) { const same = now.look !== null && now.look === own.look; Object.assign(own, now); if (!same) cx.notify(own.entity); continue; }
+      if (own) {
+        const same = now.look !== null && now.look === own.look;
+        Object.assign(own, now);
+        if (!same) cx.notify(own.entity);
+        continue;
+      }
       const next = { ...now };
-      next.entity = cx.new(Row, { own: next }); this.views.set(id, next); made = true;
+      next.entity = cx.new(Row, { own: next });
+      this.views.set(id, next);
+      made = true;
     }
     for (const [id, own] of this.views) {
       if (this.draws.has(id) || this.keeps.has(id)) continue;
       // Herdr never says the pointer left a row that went.
       own.gone = true;
-      for (const cards of own.list.motion.tips?.cards ?? []) { const left = cards.dropped(own); if (left === null) made = true; else if (left && !left.gone) cx.notify(left.entity); }
-      own.motion?.letGo(); own.entity.release(); this.views.delete(id);
+      for (const cards of own.list.motion.tips?.cards ?? []) {
+        const left = cards.dropped(own);
+        if (left === null) made = true;
+        else if (left && !left.gone) cx.notify(left.entity);
+      }
+      own.motion?.letGo();
+      own.entity.release();
+      this.views.delete(id);
     }
     if (made) cx.notify();
   }

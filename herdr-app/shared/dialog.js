@@ -11,10 +11,11 @@ import { SHADE, shaded } from "./open-menu.js";
 import { tipRoom } from "./tip.js";
 
 // How wide it is, and the room inside its edge. Its words are about 55 letters a line.
-const WIDE = 400, PAD = 18;
+const WIDE = 400,
+  PAD = 18;
 export const INSIDE = WIDE - 2 * (PAD + 1);
 
-const last = globalThis[Symbol.for("tc.dialog")] ??= { id: null };
+const last = (globalThis[Symbol.for("tc.dialog")] ??= { id: null });
 export function openDialog(given) {
   if (last.id) closeOverlay(last.id);
   // With no height it's as tall as what it says, also when that changes.
@@ -23,10 +24,26 @@ export function openDialog(given) {
 export const shut = () => closeOverlay(props().overlay);
 
 // What the keyboard is on has a ring around it, whatever opened the box, since that's what Enter presses.
-const GAP = 2, RING = 2;
-export const ringed = (t, on, el, corner = lookOf(t).corner) => div().relative().flex_none()
-  .when(on, (e) => e.child(div().absolute().top(-GAP - RING).bottom(-GAP - RING).left(-GAP - RING).right(-GAP - RING).rounded(corner + GAP + RING).border(RING).border_color(t.focus)))
-  .child(el);
+const GAP = 2,
+  RING = 2;
+export const ringed = (t, on, el, corner = lookOf(t).corner) =>
+  div()
+    .relative()
+    .flex_none()
+    .when(on, (e) =>
+      e.child(
+        div()
+          .absolute()
+          .top(-GAP - RING)
+          .bottom(-GAP - RING)
+          .left(-GAP - RING)
+          .right(-GAP - RING)
+          .rounded(corner + GAP + RING)
+          .border(RING)
+          .border_color(t.focus),
+      ),
+    )
+    .child(el);
 
 // Where Tab goes from `on`, or back with Shift, around the end.
 export const nextStop = (stops, on, step) => stops[(stops.indexOf(on) + step + stops.length) % stops.length];
@@ -35,14 +52,39 @@ export const nextStop = (stops, on, step) => stops[(stops.indexOf(on) + step + s
 // the box itself takes the keyboard, and `pressed` can put it back where it was.
 export function dialog(t, { title, shown, handle, keys, pressed, body = [], buttons }) {
   const { box, line } = lookOf(t);
-  return pop(div(), shown).id("dialog").w_full().child(shaded(
-    v_flex().id("dialog-box").map(tipRoom(t, "dialog-box", PAD)).role("dialog").accessibility_label(title).track_focus(handle).w_full().p(PAD).rounded(box).border_1().border_color(line).bg(t.popover).text_size(TEXT).line_height("19px").text_color(t.foreground)
-      .when(Boolean(pressed), (el) => el.on_mouse_up("left", (_e, cx) => pressed(cx)).on_mouse_up("right", (_e, cx) => pressed(cx)))
-      .on_key_down((e, cx) => {
-        if (e.key === "escape") shut(); else if (!keys(e, cx)) return;
-        cx.stop_propagation(); cx.notify();
-      })
-      .child(div().text_size(15).line_height("21px").font_semibold().child(title))
-      .children(body)
-      .child(h_flex().mt(PAD).gap(12).justify_end().children(buttons)), shut));
+  return pop(div(), shown)
+    .id("dialog")
+    .w_full()
+    .child(
+      shaded(
+        v_flex()
+          .id("dialog-box")
+          .map(tipRoom(t, "dialog-box", PAD))
+          .role("dialog")
+          .accessibility_label(title)
+          .track_focus(handle)
+          .w_full()
+          .p(PAD)
+          .rounded(box)
+          .border_1()
+          .border_color(line)
+          .bg(t.popover)
+          .text_size(TEXT)
+          .line_height("19px")
+          .text_color(t.foreground)
+          .when(Boolean(pressed), (el) =>
+            el.on_mouse_up("left", (_e, cx) => pressed(cx)).on_mouse_up("right", (_e, cx) => pressed(cx)),
+          )
+          .on_key_down((e, cx) => {
+            if (e.key === "escape") shut();
+            else if (!keys(e, cx)) return;
+            cx.stop_propagation();
+            cx.notify();
+          })
+          .child(div().text_size(15).line_height("21px").font_semibold().child(title))
+          .children(body)
+          .child(h_flex().mt(PAD).gap(12).justify_end().children(buttons)),
+        shut,
+      ),
+    );
 }

@@ -4,7 +4,18 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { collect, dayName, dueDay, isFinished, localDay, pushesBySha, readCloses, recentFixes, render, setsFakeMachine } from "./day.mjs";
+import {
+  collect,
+  dayName,
+  dueDay,
+  isFinished,
+  localDay,
+  pushesBySha,
+  readCloses,
+  recentFixes,
+  render,
+  setsFakeMachine,
+} from "./day.mjs";
 import { tempFolder } from "../../../../herdr-app/test/temp-folder.mjs";
 
 const DAY = { since: Date.parse("2026-12-06T08:00:00Z"), until: Date.parse("2026-12-07T08:00:00Z") };
@@ -15,17 +26,39 @@ const TREE = "C:/Users/Tommy/.herdr/worktrees/dotfiles/tommyxchow-a";
 let calls = 0;
 function bash(id, command, hour, cwd = TREE) {
   calls += 1;
-  return { type: "assistant", timestamp: at(hour), cwd, message: { id: `m${calls}`, model: "claude-opus-5-5", usage: { input_tokens: 10, output_tokens: 5 }, content: [{ type: "tool_use", id, name: "Bash", input: { command } }] } };
+  return {
+    type: "assistant",
+    timestamp: at(hour),
+    cwd,
+    message: {
+      id: `m${calls}`,
+      model: "claude-opus-5-5",
+      usage: { input_tokens: 10, output_tokens: 5 },
+      content: [{ type: "tool_use", id, name: "Bash", input: { command } }],
+    },
+  };
 }
 function background(id, command, hour) {
   const call = bash(id, command, hour);
   call.message.content[0].input.run_in_background = true;
   return call;
 }
-const fail = (id, text, hour) => ({ type: "user", timestamp: at(hour), message: { content: [{ type: "tool_result", tool_use_id: id, is_error: true, content: text }] } });
+const fail = (id, text, hour) => ({
+  type: "user",
+  timestamp: at(hour),
+  message: { content: [{ type: "tool_result", tool_use_id: id, is_error: true, content: text }] },
+});
 const prompt = (text, hour) => ({ type: "user", timestamp: at(hour), message: { content: text } });
-const queued = (text, hour, kind = "human") => ({ type: "attachment", timestamp: at(hour), attachment: { type: "queued_command", prompt: text, origin: { kind } } });
-const ok = (id, text, hour) => ({ type: "user", timestamp: at(hour), message: { content: [{ tool_use_id: id, type: "tool_result", content: [{ type: "text", text }] }] } });
+const queued = (text, hour, kind = "human") => ({
+  type: "attachment",
+  timestamp: at(hour),
+  attachment: { type: "queued_command", prompt: text, origin: { kind } },
+});
+const ok = (id, text, hour) => ({
+  type: "user",
+  timestamp: at(hour),
+  message: { content: [{ tool_use_id: id, type: "tool_result", content: [{ type: "text", text }] }] },
+});
 const turnEnd = (hour) => ({ type: "system", subtype: "turn_duration", timestamp: at(hour), durationMs: 1 });
 
 // A projects folder with two worker sessions, one subagent, and a closes folder.
@@ -41,16 +74,20 @@ function fixture() {
   write(join(project, "aaaa.jsonl"), [
     { type: "agent-name", agentName: "alpha" },
     bash("t1", `cd ${MAIN} && git push origin main`, 1),
-    fail("t1", "Exit code 1\nPreToolUse:Bash hook error: [command hook]: This is a pnpm project (pnpm-lock.yaml in C:/x/y)", 1),
+    fail(
+      "t1",
+      "Exit code 1\nPreToolUse:Bash hook error: [command hook]: This is a pnpm project (pnpm-lock.yaml in C:/x/y)",
+      1,
+    ),
     bash("t2", `git -C ${MAIN} push origin 3da4a4f:main`, 2),
     prompt("no, that's not what I asked", 3),
     queued("wait, not that one", 3),
     queued("stop, HQ needs this first", 3, "peer"),
     prompt("[Request interrupted by user]", 3),
-    bash("t3", "git worktree remove \"$w\"", 3),
+    bash("t3", 'git worktree remove "$w"', 3),
     fail("t3", "Permission for this command was denied by a built-in Claude Code safety check, not by the user.", 3),
     bash("t4", "python - <<'EOF'\nprint(\"git push\")\nEOF", 3),
-    bash("t5", "hc run --bg claude \"commit, then git push origin main\"", 3),
+    bash("t5", 'hc run --bg claude "commit, then git push origin main"', 3),
     bash("t6", "msg=$(cat <<'MSG'\nthen git push origin main and gh pr create\nMSG\n)\nhc run claude \"$msg\"", 3),
     bash("t7", "cd plugins/tc && git push", 3),
     turnEnd(3.1),
@@ -58,12 +95,25 @@ function fixture() {
     fail("t9", "stale error from yesterday", -2),
   ]);
   write(join(project, "aaaa", "subagents", "agent-x.jsonl"), [bash("s1", "ls", 2)]);
-  writeFileSync(join(project, "aaaa", "subagents", "agent-x.meta.json"), JSON.stringify({ agentType: "lookup", description: "Survey the hooks", model: "claude-fable-5-2" }));
+  writeFileSync(
+    join(project, "aaaa", "subagents", "agent-x.meta.json"),
+    JSON.stringify({ agentType: "lookup", description: "Survey the hooks", model: "claude-fable-5-2" }),
+  );
   // A lookup on Fable that ran only the next day, and a reviewer on it today.
   write(join(project, "aaaa", "subagents", "agent-y.jsonl"), [bash("s2", "ls", 30)]);
-  writeFileSync(join(project, "aaaa", "subagents", "agent-y.meta.json"), JSON.stringify({ agentType: "lookup", description: "Count the calls", model: "claude-fable-5-2" }));
+  writeFileSync(
+    join(project, "aaaa", "subagents", "agent-y.meta.json"),
+    JSON.stringify({ agentType: "lookup", description: "Count the calls", model: "claude-fable-5-2" }),
+  );
   write(join(project, "aaaa", "subagents", "agent-z.jsonl"), [bash("s3", "ls", 2)]);
-  writeFileSync(join(project, "aaaa", "subagents", "agent-z.meta.json"), JSON.stringify({ agentType: "reviewer", description: "Review the diff and find defects", model: "claude-fable-5-2" }));
+  writeFileSync(
+    join(project, "aaaa", "subagents", "agent-z.meta.json"),
+    JSON.stringify({
+      agentType: "reviewer",
+      description: "Review the diff and find defects",
+      model: "claude-fable-5-2",
+    }),
+  );
   // A session whose file changed today but that only ran the next day.
   // A session a worker started for itself, with no close, that HQ owes nothing.
   write(join(project, "eeee.jsonl"), [{ type: "agent-name", agentName: "helper" }, turnEnd(4)]);
@@ -71,10 +121,18 @@ function fixture() {
   write(join(project, "bbbb.jsonl"), [
     { type: "agent-name", agentName: "beta" },
     bash("u1", "npm test", 4),
-    fail("u1", "PreToolUse:Bash hook error: [command hook]: This is a pnpm project (pnpm-lock.yaml in D:/other/repo)", 4),
+    fail(
+      "u1",
+      "PreToolUse:Bash hook error: [command hook]: This is a pnpm project (pnpm-lock.yaml in D:/other/repo)",
+      4,
+    ),
     bash("u2", "git push", 5, TREE),
     bash("u3", "./install.sh", 5),
-    ok("u3", "  OK    links\n  WARN  hooksPath C:/x/hooks is outside the repo\n2026-12-06 WARN herdr_shell::engine: a reload stranded tasks\nWARN lines in command output (3)\n", 5),
+    ok(
+      "u3",
+      "  OK    links\n  WARN  hooksPath C:/x/hooks is outside the repo\n2026-12-06 WARN herdr_shell::engine: a reload stranded tasks\nWARN lines in command output (3)\n",
+      5,
+    ),
     { ...turnEnd(4.5), pendingBackgroundAgentCount: 1 },
     turnEnd(5.5),
     prompt("<cross-session-message>no, stop</cross-session-message>", 5),
@@ -86,7 +144,15 @@ function fixture() {
     background("v1", "bash hq-wait.test.sh", 6),
     ok("v1", "Command running in background with ID: b1.", 6),
     turnEnd(6.1),
-    { type: "user", timestamp: at(6.2), origin: { kind: "task-notification" }, message: { content: "<task-notification>\n<task-id>b1</task-id>\n<tool-use-id>v1</tool-use-id>\n<status>completed</status>\n</task-notification>" } },
+    {
+      type: "user",
+      timestamp: at(6.2),
+      origin: { kind: "task-notification" },
+      message: {
+        content:
+          "<task-notification>\n<task-id>b1</task-id>\n<tool-use-id>v1</tool-use-id>\n<status>completed</status>\n</task-notification>",
+      },
+    },
     turnEnd(6.3),
     prompt("Another Claude session sent a message: one more fix.", 6.35),
     // A fake home and an empty PATH, as a test of the installer's warnings runs them.
@@ -100,7 +166,11 @@ function fixture() {
     bash("v5", `cd "${MAIN}" && git push -d origin tommyxchow/older-branch`, 6.5),
     bash("v6", `cd "${MAIN}" && git push -u origin tommyxchow/feat && git push origin --delete tommyxchow/old`, 6.5),
     // A real installer run that only logs to a temp folder still counts.
-    bash("v7", 'PATH="/c/Program Files/nodejs:$PATH" ./install.sh 2>&1 | tee "C:/Users/Tommy/AppData/Local/Temp/claude/s/1234/scratchpad/install.log"', 6.6),
+    bash(
+      "v7",
+      'PATH="/c/Program Files/nodejs:$PATH" ./install.sh 2>&1 | tee "C:/Users/Tommy/AppData/Local/Temp/claude/s/1234/scratchpad/install.log"',
+      6.6,
+    ),
     ok("v7", "  WARN  hooksPath C:/y/hooks is outside the repo\n", 6.6),
   ]);
   // A worker whose background suite finished mid-turn, so its notice came as
@@ -109,21 +179,37 @@ function fixture() {
     { type: "agent-name", agentName: "epsilon" },
     background("w1", "bash hq-wait.test.sh", 6),
     ok("w1", "Command running in background with ID: b2.", 6),
-    { type: "attachment", timestamp: at(6.05), attachment: { type: "queued_command", prompt: "<task-notification>\n<tool-use-id>w1</tool-use-id>\n<status>completed</status>\n</task-notification>", commandMode: "task-notification" } },
+    {
+      type: "attachment",
+      timestamp: at(6.05),
+      attachment: {
+        type: "queued_command",
+        prompt: "<task-notification>\n<tool-use-id>w1</tool-use-id>\n<status>completed</status>\n</task-notification>",
+        commandMode: "task-notification",
+      },
+    },
     turnEnd(6.2),
   ]);
-  write(join(project, "cccc.jsonl"), [{ type: "agent-name", agentName: "hq" }, bash("h1", "hc ls", 3.2), bash("h2", "hc ls", 7)]);
+  write(join(project, "cccc.jsonl"), [
+    { type: "agent-name", agentName: "hq" },
+    bash("h1", "hc ls", 3.2),
+    bash("h2", "hc ls", 7),
+  ]);
   const closes = join(dir, "closes");
   mkdirSync(closes);
   writeFileSync(join(closes, "alpha.md"), "Done.\n\nChecks: local check ran, review skipped because docs only.\n");
   writeFileSync(join(closes, "beta.md"), "Done, no checks line here.\n");
-  writeFileSync(join(closes, "gamma.md"), "Fixed both findings. The reviewer is checking them now.\n\nStill waiting on the review; I'll close once it finishes.\n");
+  writeFileSync(
+    join(closes, "gamma.md"),
+    "Fixed both findings. The reviewer is checking them now.\n\nStill waiting on the review; I'll close once it finishes.\n",
+  );
   // A one-command probe for HQ owes no Checks: line.
   writeFileSync(join(closes, "push-probe.md"), "Exit code 1. The guard blocked the push.\n");
   writeFileSync(join(closes, "bgprobe.md"), "The background run finished.\n");
   writeFileSync(join(closes, "delta.md"), "Done.\n\nChecks: local check ran.\n");
   writeFileSync(join(closes, "epsilon.md"), "Done.\n\nChecks: local check ran.\n");
-  for (const name of ["alpha.md", "beta.md", "gamma.md", "delta.md", "epsilon.md", "push-probe.md", "bgprobe.md"]) utimesSync(join(closes, name), new Date(DAY.since + 3600e3), new Date(DAY.since + 3600e3));
+  for (const name of ["alpha.md", "beta.md", "gamma.md", "delta.md", "epsilon.md", "push-probe.md", "bgprobe.md"])
+    utimesSync(join(closes, name), new Date(DAY.since + 3600e3), new Date(DAY.since + 3600e3));
   // An earlier close by beta, archived with its time, that the later one replaces.
   const archive = join(dir, "closes-archive");
   mkdirSync(archive);
@@ -135,10 +221,23 @@ function fixture() {
 test("a close saved with only its time is an earlier one of that worker, and any other number is part of a name", () => {
   const dir = tempFolder("retro-closes-");
   const names = ["nav-1845.md", "nav-190751.md", "nav.md", "review-7188.md"];
-  names.forEach((name, i) => { writeFileSync(join(dir, name), "Done.\n"); utimesSync(join(dir, name), new Date(DAY.since + (i + 1) * 60e3), new Date(DAY.since + (i + 1) * 60e3)); });
+  names.forEach((name, i) => {
+    writeFileSync(join(dir, name), "Done.\n");
+    utimesSync(join(dir, name), new Date(DAY.since + (i + 1) * 60e3), new Date(DAY.since + (i + 1) * 60e3));
+  });
   const closes = readCloses([dir], DAY);
-  assert.deepEqual(names.map((name) => { const { worker, last } = closes.find((close) => `${close.name}.md` === name); return [worker, last]; }),
-    [["nav", false], ["nav", false], ["nav", true], ["review-7188", true]]);
+  assert.deepEqual(
+    names.map((name) => {
+      const { worker, last } = closes.find((close) => `${close.name}.md` === name);
+      return [worker, last];
+    }),
+    [
+      ["nav", false],
+      ["nav", false],
+      ["nav", true],
+      ["review-7188", true],
+    ],
+  );
 });
 
 test("groups the same hook block across sessions, ignoring paths and exit codes", () => {
@@ -162,7 +261,10 @@ test("marks a branch push from the main checkout, but not a push by sha, from a 
 
 test("keeps typed corrections and interrupts, not messages from other sessions", () => {
   const data = fixture();
-  assert.deepEqual(data.corrections.map((c) => c.text), ["no, that's not what I asked", "wait, not that one"]);
+  assert.deepEqual(
+    data.corrections.map((c) => c.text),
+    ["no, that's not what I asked", "wait, not that one"],
+  );
   assert.equal(data.interrupts.length, 1);
 });
 
@@ -175,12 +277,22 @@ test("lists every permission or safety-check denial, even a single one", () => {
 
 test("collects installer WARN lines from results that didn't fail, but not from a run in a fake home or PATH", () => {
   const data = fixture();
-  assert.deepEqual(data.warns.map((w) => [w.key, [...w.sessions]]), [["WARN hooksPath <path> is outside the repo", ["beta", "delta"]]]);
+  assert.deepEqual(
+    data.warns.map((w) => [w.key, [...w.sessions]]),
+    [["WARN hooksPath <path> is outside the repo", ["beta", "delta"]]],
+  );
 });
 
 test("flags a worker's turn end that HQ made no call after for 15 minutes, but not one while its background command runs", () => {
   const late = fixture().lateWakes;
-  assert.deepEqual(late.map((w) => [w.label, w.minutes, w.count]), [["beta", 90, 1], ["epsilon", 48, 1], ["delta", 42, 1]]);
+  assert.deepEqual(
+    late.map((w) => [w.label, w.minutes, w.count]),
+    [
+      ["beta", 90, 1],
+      ["epsilon", 48, 1],
+      ["delta", 42, 1],
+    ],
+  );
 });
 
 test("doesn't count a push or post that a heredoc brief or quoted message only mentions", () => {
@@ -196,12 +308,22 @@ test("leaves out a push a hook blocked, and keeps the retry by sha", () => {
   const dir = tempFolder("retro-");
   const project = join(dir, "projects", "C--Users-Tommy-Developer-dotfiles");
   mkdirSync(project, { recursive: true });
-  const commit = "git add .claude/settings.json README.md docs/resync.md && git commit -q -F - <<'EOF'\nfeat(plugins): install a plugin\nEOF\n";
+  const commit =
+    "git add .claude/settings.json README.md docs/resync.md && git commit -q -F - <<'EOF'\nfeat(plugins): install a plugin\nEOF\n";
   const entries = [
     { type: "agent-name", agentName: "worker" },
     bash("m204", `${commit}git push -q origin main && git log -1 --format=%h`, 2, MAIN),
-    fail("m204", "PreToolUse:Bash hook error: [command hook 5]: Blocked: this push publishes `main` by its name, and every hq worker shares that ref, so it can carry another worker's commits; push your own commit by its sha instead, like `git push origin <sha>:main`.\n", 2),
-    bash("m218", `${commit}sha=$(git rev-parse HEAD); git log --oneline origin/main..HEAD; git push -q origin $sha:main && echo pushed $sha`, 2.01, MAIN),
+    fail(
+      "m204",
+      "PreToolUse:Bash hook error: [command hook 5]: Blocked: this push publishes `main` by its name, and every hq worker shares that ref, so it can carry another worker's commits; push your own commit by its sha instead, like `git push origin <sha>:main`.\n",
+      2,
+    ),
+    bash(
+      "m218",
+      `${commit}sha=$(git rev-parse HEAD); git log --oneline origin/main..HEAD; git push -q origin $sha:main && echo pushed $sha`,
+      2.01,
+      MAIN,
+    ),
     ok("m218", "pushed 4f1c2ab", 2.01),
   ];
   const file = join(project, "mmmm.jsonl");
@@ -209,7 +331,10 @@ test("leaves out a push a hook blocked, and keeps the retry by sha", () => {
   utimesSync(file, new Date(DAY.since + 12 * 3600e3), new Date(DAY.since + 12 * 3600e3));
   const data = collect({ projectsDir: join(dir, "projects"), closeDirs: [], window: DAY, commits: false });
   rmSync(dir, { recursive: true, force: true });
-  assert.deepEqual(data.pushes.map((p) => ({ who: p.where.split(":")[0], shared: p.shared, bySha: p.bySha })), [{ who: "worker", shared: true, bySha: true }]);
+  assert.deepEqual(
+    data.pushes.map((p) => ({ who: p.where.split(":")[0], shared: p.shared, bySha: p.bySha })),
+    [{ who: "worker", shared: true, bySha: true }],
+  );
   // One block is under the errors section's row threshold, so it has its own list.
   assert.deepEqual(data.errors, []);
   assert.equal(data.hookBlocks.length, 1);
@@ -230,29 +355,78 @@ test("counts a **Checks**: line written with the bold around the word", () => {
   // save-close.sh asks about a lowercase one, so it isn't counted here either.
   writeFileSync(join(closes, "theta.md"), "Done.\n\nchecks: ran.\n");
   writeFileSync(join(closes, "iota.md"), "Done.\n\n**Checks:**\n- local check ran, pass ran\n");
-  for (const name of ["zeta.md", "eta.md", "theta.md", "iota.md"]) utimesSync(join(closes, name), new Date(DAY.since + 3600e3), new Date(DAY.since + 3600e3));
-  const lines = render(collect({ projectsDir: join(dir, "projects"), closeDirs: [closes], window: DAY, commits: false }));
+  for (const name of ["zeta.md", "eta.md", "theta.md", "iota.md"])
+    utimesSync(join(closes, name), new Date(DAY.since + 3600e3), new Date(DAY.since + 3600e3));
+  const lines = render(
+    collect({ projectsDir: join(dir, "projects"), closeDirs: [closes], window: DAY, commits: false }),
+  );
   rmSync(dir, { recursive: true, force: true });
-  assert.ok(lines.some((l) => l.includes("zeta (closes) · Checks: local check ran.")), lines.join("\n"));
-  assert.ok(lines.some((l) => l.includes("eta (closes) · Checks: pass ran.")), lines.join("\n"));
-  assert.ok(lines.some((l) => l.includes("theta (closes) · NO Checks: LINE")), lines.join("\n"));
-  assert.ok(lines.some((l) => l.includes("iota (closes) · Checks: - local check ran, pass ran")), lines.join("\n"));
+  assert.ok(
+    lines.some((l) => l.includes("zeta (closes) · Checks: local check ran.")),
+    lines.join("\n"),
+  );
+  assert.ok(
+    lines.some((l) => l.includes("eta (closes) · Checks: pass ran.")),
+    lines.join("\n"),
+  );
+  assert.ok(
+    lines.some((l) => l.includes("theta (closes) · NO Checks: LINE")),
+    lines.join("\n"),
+  );
+  assert.ok(
+    lines.some((l) => l.includes("iota (closes) · Checks: - local check ran, pass ran")),
+    lines.join("\n"),
+  );
 });
 
 // 12/12's test-repo pushes: hq-drive:185, chain-drive:153 and :423, lazy-calls:99.
 test("leaves out a push inside a throwaway repo in the scratchpad, and keeps a real one", () => {
-  const hqDrive = 'S="/c/Users/Tommy/AppData/Local/Temp/claude/s/470782068117/scratchpad/hqdrive"; rm -rf "$S"; mkdir -p "$S"; cd "$S"\ngit init -q --bare -b main origin.git\ngit clone -q origin.git main 2>/dev/null; cd main\necho a > a; git add .; git commit -qm init; git push -q origin main';
-  const chainSeed = 'S="C:/Users/Tommy/AppData/Local/Temp/claude/s/222553514366/scratchpad/chain"; cd "$S/seed" && git add -A && git commit -qm "feat: tally cli that totals a csv of line items" && for n in fix feature bug; do git init -q --bare "$S/remote-$n.git"; git push -q "$S/remote-$n.git" main; git clone -q "$S/remote-$n.git" "$S/$n"; done';
-  const chainHistory = 'S="C:/Users/Tommy/AppData/Local/Temp/claude/s/222553514366/scratchpad/chain"; git init -q --bare "$S/remote-history.git" && git -C "$S/seed" push -q "$S/remote-history.git" main && git clone -q "$S/remote-history.git" "$S/history"';
-  const lazy = 'set -e\nS="C:/Users/Tommy/AppData/Local/Temp/claude/s/208513109922/scratchpad/lazy"\nmkdir -p "$S/tpl" && cd "$S/tpl"\ngit init -q -b main\ngit init -q --bare ../remote.git\ngit remote add origin ../remote.git\ngit push -q -u origin main tommyxchow/readme-typo 2>&1';
+  const hqDrive =
+    'S="/c/Users/Tommy/AppData/Local/Temp/claude/s/470782068117/scratchpad/hqdrive"; rm -rf "$S"; mkdir -p "$S"; cd "$S"\ngit init -q --bare -b main origin.git\ngit clone -q origin.git main 2>/dev/null; cd main\necho a > a; git add .; git commit -qm init; git push -q origin main';
+  const chainSeed =
+    'S="C:/Users/Tommy/AppData/Local/Temp/claude/s/222553514366/scratchpad/chain"; cd "$S/seed" && git add -A && git commit -qm "feat: tally cli that totals a csv of line items" && for n in fix feature bug; do git init -q --bare "$S/remote-$n.git"; git push -q "$S/remote-$n.git" main; git clone -q "$S/remote-$n.git" "$S/$n"; done';
+  const chainHistory =
+    'S="C:/Users/Tommy/AppData/Local/Temp/claude/s/222553514366/scratchpad/chain"; git init -q --bare "$S/remote-history.git" && git -C "$S/seed" push -q "$S/remote-history.git" main && git clone -q "$S/remote-history.git" "$S/history"';
+  const lazy =
+    'set -e\nS="C:/Users/Tommy/AppData/Local/Temp/claude/s/208513109922/scratchpad/lazy"\nmkdir -p "$S/tpl" && cd "$S/tpl"\ngit init -q -b main\ngit init -q --bare ../remote.git\ngit remote add origin ../remote.git\ngit push -q -u origin main tommyxchow/readme-typo 2>&1';
   const dir = tempFolder("retro-");
   const project = join(dir, "projects", "C--Users-Tommy-Developer-dotfiles");
   mkdirSync(project, { recursive: true });
-  const entries = [{ type: "agent-name", agentName: "drive" }, bash("p1", hqDrive, 1, MAIN), bash("p2", chainSeed, 1, MAIN), bash("p3", chainHistory, 1, MAIN), bash("p4", lazy, 1, MAIN), bash("p5", `S="C:/Users/Tommy/AppData/Local/Temp/claude/s/1/scratchpad"; cd "$S" && cd "${MAIN}" && git push origin main`, 1, TREE), bash("p7", "git push -u origin tommyxchow/fake-home-guard", 1, "C:/Users/Tommy/.herdr/worktrees/dotfiles/tommyxchow-fake-home-guard"), bash("p6", "git push -q origin main", 1, "C:\\Users\\Tommy\\AppData\\Local\\Temp\\claude\\s\\380221486817\\scratchpad\\live\\repo")];
+  const entries = [
+    { type: "agent-name", agentName: "drive" },
+    bash("p1", hqDrive, 1, MAIN),
+    bash("p2", chainSeed, 1, MAIN),
+    bash("p3", chainHistory, 1, MAIN),
+    bash("p4", lazy, 1, MAIN),
+    bash(
+      "p5",
+      `S="C:/Users/Tommy/AppData/Local/Temp/claude/s/1/scratchpad"; cd "$S" && cd "${MAIN}" && git push origin main`,
+      1,
+      TREE,
+    ),
+    bash(
+      "p7",
+      "git push -u origin tommyxchow/fake-home-guard",
+      1,
+      "C:/Users/Tommy/.herdr/worktrees/dotfiles/tommyxchow-fake-home-guard",
+    ),
+    bash(
+      "p6",
+      "git push -q origin main",
+      1,
+      "C:\\Users\\Tommy\\AppData\\Local\\Temp\\claude\\s\\380221486817\\scratchpad\\live\\repo",
+    ),
+  ];
   writeFileSync(join(project, "drive.jsonl"), entries.map((e) => JSON.stringify(e)).join("\n") + "\n");
   const data = collect({ projectsDir: join(dir, "projects"), closeDirs: [], window: DAY, commits: false });
   rmSync(dir, { recursive: true, force: true });
-  assert.deepEqual(data.pushes.map((p) => ({ target: p.target, shared: p.shared })), [{ target: MAIN, shared: true }, { target: "C:/Users/Tommy/.herdr/worktrees/dotfiles/tommyxchow-fake-home-guard", shared: false }]);
+  assert.deepEqual(
+    data.pushes.map((p) => ({ target: p.target, shared: p.shared })),
+    [
+      { target: MAIN, shared: true },
+      { target: "C:/Users/Tommy/.herdr/worktrees/dotfiles/tommyxchow-fake-home-guard", shared: false },
+    ],
+  );
 });
 
 // 12/13's false flags: the close hook's feedback to five test sessions read
@@ -260,8 +434,10 @@ test("leaves out a push inside a throwaway repo in the scratchpad, and keeps a r
 // d39345:52 started in ~/.cache, work 2ad19b:44 in a scratchpad, hq a8d33f:57
 // in a worktree's plugins/tc/skills/hq, and clean-exit 263d41:56 and
 // 2fc76f:57 in clean-exit's own worktree, messaged by that worker over hc.
-const STOP_CHECKS = "Stop hook feedback:\nYour last message has no `Checks:` line, and hq reads it as your close. If it is your close, send it again in full with the `Checks:` line at the end, as the global Session flow rules say. If you are only pausing and not done, reply with just `interim`.";
-const STOP_SCREEN = "Stop hook feedback:\nYou took a screenshot this turn, so hq reads this as a screen task, and your close doesn't say whether these ran: the critic, the 1920 by 2160 size, the 1920 by 1080 size. Send the close again in full, with its `Checks:` line naming the critic and both sizes from \"Before a screen is done\" in ui.md as run, or each as skipped with the reason, like a repo rule's lighter route or no visible change. If you are only pausing, reply with just `interim`.";
+const STOP_CHECKS =
+  "Stop hook feedback:\nYour last message has no `Checks:` line, and hq reads it as your close. If it is your close, send it again in full with the `Checks:` line at the end, as the global Session flow rules say. If you are only pausing and not done, reply with just `interim`.";
+const STOP_SCREEN =
+  "Stop hook feedback:\nYou took a screenshot this turn, so hq reads this as a screen task, and your close doesn't say whether these ran: the critic, the 1920 by 2160 size, the 1920 by 1080 size. Send the close again in full, with its `Checks:` line naming the critic and both sizes from \"Before a screen is done\" in ui.md as run, or each as skipped with the reason, like a repo rule's lighter route or no visible change. If you are only pausing, reply with just `interim`.";
 const hookFeedback = (text, hour) => ({ ...prompt(text, hour), isMeta: true });
 const CLEAN_EXIT = "C:\\Users\\Tommy\\.herdr\\worktrees\\dotfiles\\tommyxchow-clean-exit";
 
@@ -269,34 +445,108 @@ function testDay() {
   const dir = tempFolder("retro-");
   const write = (folder, id, entries) => {
     mkdirSync(join(dir, "projects", folder), { recursive: true });
-    writeFileSync(join(dir, "projects", folder, `${id}.jsonl`), entries.map((e) => JSON.stringify(e)).join("\n") + "\n");
+    writeFileSync(
+      join(dir, "projects", folder, `${id}.jsonl`),
+      entries.map((e) => JSON.stringify(e)).join("\n") + "\n",
+    );
   };
-  const testRun = (cwd, first) => [prompt(first, 1), bash("x", "ls", 1, cwd), hookFeedback(cwd.includes("clean-exit") ? STOP_CHECKS : STOP_SCREEN, 1.1)];
-  write("C--Users-Tommy--cache-screen-try", "d3934561", testRun("C:\\Users\\Tommy\\.cache\\screen-try", "This is a test of a Stop hook, in a throwaway folder. Do exactly this:"));
-  write("C--Users-Tommy-AppData-Local-Temp-claude-s-689929545782-scratchpad-live-work", "2ad19bc7", testRun("C:\\Users\\Tommy\\AppData\\Local\\Temp\\claude\\s\\689929545782\\scratchpad\\live\\work", "This is a test of a Stop hook, in a throwaway folder. Do exactly this:"));
-  write("C--Users-Tommy--herdr-worktrees-dotfiles-tommyxchow-clean-exit-plugins-tc-skills-hq", "a8d33f84", [{ type: "agent-name", agentName: "hq" }, ...testRun(`${CLEAN_EXIT}\\plugins\\tc\\skills\\hq`, '<hc from="t141 clean-exit">reply with the single word ok</hc>')]);
-  write("C--Users-Tommy--herdr-worktrees-dotfiles-tommyxchow-clean-exit", "263d411f", testRun(CLEAN_EXIT, '<hc from="t141 clean-exit">reply with the single word ok</hc>'));
-  write("C--Users-Tommy--herdr-worktrees-dotfiles-tommyxchow-clean-exit", "2fc76f4b", testRun(CLEAN_EXIT, '<hc from="t141 clean-exit">reply with the single word ok</hc>'));
+  const testRun = (cwd, first) => [
+    prompt(first, 1),
+    bash("x", "ls", 1, cwd),
+    hookFeedback(cwd.includes("clean-exit") ? STOP_CHECKS : STOP_SCREEN, 1.1),
+  ];
+  write(
+    "C--Users-Tommy--cache-screen-try",
+    "d3934561",
+    testRun(
+      "C:\\Users\\Tommy\\.cache\\screen-try",
+      "This is a test of a Stop hook, in a throwaway folder. Do exactly this:",
+    ),
+  );
+  write(
+    "C--Users-Tommy-AppData-Local-Temp-claude-s-689929545782-scratchpad-live-work",
+    "2ad19bc7",
+    testRun(
+      "C:\\Users\\Tommy\\AppData\\Local\\Temp\\claude\\s\\689929545782\\scratchpad\\live\\work",
+      "This is a test of a Stop hook, in a throwaway folder. Do exactly this:",
+    ),
+  );
+  write("C--Users-Tommy--herdr-worktrees-dotfiles-tommyxchow-clean-exit-plugins-tc-skills-hq", "a8d33f84", [
+    { type: "agent-name", agentName: "hq" },
+    ...testRun(
+      `${CLEAN_EXIT}\\plugins\\tc\\skills\\hq`,
+      '<hc from="t141 clean-exit">reply with the single word ok</hc>',
+    ),
+  ]);
+  write(
+    "C--Users-Tommy--herdr-worktrees-dotfiles-tommyxchow-clean-exit",
+    "263d411f",
+    testRun(CLEAN_EXIT, '<hc from="t141 clean-exit">reply with the single word ok</hc>'),
+  );
+  write(
+    "C--Users-Tommy--herdr-worktrees-dotfiles-tommyxchow-clean-exit",
+    "2fc76f4b",
+    testRun(CLEAN_EXIT, '<hc from="t141 clean-exit">reply with the single word ok</hc>'),
+  );
   // The worker itself, which the close hook also nudged, and which later
   // moved into a subfolder; Tommy's own session in the main checkout, with a
   // real correction; and a session another session messaged that isn't a worker.
-  write("C--Users-Tommy--herdr-worktrees-dotfiles-tommyxchow-clean-exit", "cccc", [{ type: "agent-name", agentName: "clean-exit" }, bash("c1", "ls", 1, CLEAN_EXIT), hookFeedback(STOP_CHECKS, 1.2), bash("c2", "ls", 1.3, `${CLEAN_EXIT}\\plugins\\tc\\skills\\hq`)]);
-  write("C--Users-Tommy-Developer-dotfiles", "tttt", [prompt("hi", 0.5), bash("t1", "ls", 1, MAIN), prompt("stop, that's the wrong file", 1.5)]);
-  write("C--Users-Tommy-Developer-other", "oooo", [prompt('<hc from="t9 hq">reply with ok</hc>', 0.5), bash("o1", "ls", 1, "C:/Users/Tommy/Developer/other")]);
+  write("C--Users-Tommy--herdr-worktrees-dotfiles-tommyxchow-clean-exit", "cccc", [
+    { type: "agent-name", agentName: "clean-exit" },
+    bash("c1", "ls", 1, CLEAN_EXIT),
+    hookFeedback(STOP_CHECKS, 1.2),
+    bash("c2", "ls", 1.3, `${CLEAN_EXIT}\\plugins\\tc\\skills\\hq`),
+  ]);
+  write("C--Users-Tommy-Developer-dotfiles", "tttt", [
+    prompt("hi", 0.5),
+    bash("t1", "ls", 1, MAIN),
+    prompt("stop, that's the wrong file", 1.5),
+  ]);
+  write("C--Users-Tommy-Developer-other", "oooo", [
+    prompt('<hc from="t9 hq">reply with ok</hc>', 0.5),
+    bash("o1", "ls", 1, "C:/Users/Tommy/Developer/other"),
+  ]);
   // The real HQ leaves no close and every worker messages it over hc, so
   // the worker-message rule must not read it as a test.
-  write("C--Users-Tommy-Developer-dotfiles", "hhhh", [{ type: "agent-name", agentName: "hq" }, prompt('<hc from="t141 clean-exit">done, the close is saved</hc>', 0.6), bash("h1", "hc ls", 1, MAIN)]);
+  write("C--Users-Tommy-Developer-dotfiles", "hhhh", [
+    { type: "agent-name", agentName: "hq" },
+    prompt('<hc from="t141 clean-exit">done, the close is saved</hc>', 0.6),
+    bash("h1", "hc ls", 1, MAIN),
+  ]);
   // A test session's subagent, which isn't the day's work either.
   mkdirSync(join(dir, "projects", "C--Users-Tommy--cache-screen-try", "d3934561", "subagents"), { recursive: true });
-  writeFileSync(join(dir, "projects", "C--Users-Tommy--cache-screen-try", "d3934561", "subagents", "agent-s.jsonl"), JSON.stringify(bash("s1", "ls", 1)) + "\n");
-  writeFileSync(join(dir, "projects", "C--Users-Tommy--cache-screen-try", "d3934561", "subagents", "agent-s.meta.json"), JSON.stringify({ agentType: "critic", description: "Look at the screen", model: "claude-sonnet-5-5" }));
+  writeFileSync(
+    join(dir, "projects", "C--Users-Tommy--cache-screen-try", "d3934561", "subagents", "agent-s.jsonl"),
+    JSON.stringify(bash("s1", "ls", 1)) + "\n",
+  );
+  writeFileSync(
+    join(dir, "projects", "C--Users-Tommy--cache-screen-try", "d3934561", "subagents", "agent-s.meta.json"),
+    JSON.stringify({ agentType: "critic", description: "Look at the screen", model: "claude-sonnet-5-5" }),
+  );
   // 12/12's hq be392e, started in a worktree's subfolder with no hc line, and
   // the same in a Claude Code worktree, whose own root stays listed.
-  write("C--Users-Tommy--herdr-worktrees-dotfiles-tommyxchow-hq-fixes-plugins-tc-skills-hq", "be392e00", testRun("C:\\Users\\Tommy\\.herdr\\worktrees\\dotfiles\\tommyxchow-hq-fixes\\plugins\\tc\\skills\\hq", "This is a test of quit.sh, in a throwaway session."));
-  write("C--Users-Tommy-Developer-app--claude-worktrees-tidy-src", "ssss", testRun("C:\\Users\\Tommy\\Developer\\app\\.claude\\worktrees\\tidy\\src", "test"));
-  write("C--Users-Tommy-Developer-app--claude-worktrees-tidy", "rrrr", [prompt("tidy the app", 0.5), bash("r1", "ls", 1, "C:\\Users\\Tommy\\Developer\\app\\.claude\\worktrees\\tidy")]);
+  write(
+    "C--Users-Tommy--herdr-worktrees-dotfiles-tommyxchow-hq-fixes-plugins-tc-skills-hq",
+    "be392e00",
+    testRun(
+      "C:\\Users\\Tommy\\.herdr\\worktrees\\dotfiles\\tommyxchow-hq-fixes\\plugins\\tc\\skills\\hq",
+      "This is a test of quit.sh, in a throwaway session.",
+    ),
+  );
+  write(
+    "C--Users-Tommy-Developer-app--claude-worktrees-tidy-src",
+    "ssss",
+    testRun("C:\\Users\\Tommy\\Developer\\app\\.claude\\worktrees\\tidy\\src", "test"),
+  );
+  write("C--Users-Tommy-Developer-app--claude-worktrees-tidy", "rrrr", [
+    prompt("tidy the app", 0.5),
+    bash("r1", "ls", 1, "C:\\Users\\Tommy\\Developer\\app\\.claude\\worktrees\\tidy"),
+  ]);
   // A test session from the day before isn't one of today's.
-  write("C--Users-Tommy-AppData-Local-Temp-claude-s-1-scratchpad-repo", "yyyy", [prompt("test", -2), bash("y1", "ls", -2, "C:\\Users\\Tommy\\AppData\\Local\\Temp\\claude\\s\\1\\scratchpad\\repo")]);
+  write("C--Users-Tommy-AppData-Local-Temp-claude-s-1-scratchpad-repo", "yyyy", [
+    prompt("test", -2),
+    bash("y1", "ls", -2, "C:\\Users\\Tommy\\AppData\\Local\\Temp\\claude\\s\\1\\scratchpad\\repo"),
+  ]);
   // The worker's close, which is what marks it as one of HQ's.
   const closes = join(dir, "closes");
   mkdirSync(closes);
@@ -307,30 +557,82 @@ function testDay() {
 }
 
 test("doesn't count the close hook's feedback as a correction, and keeps a real one", () => {
-  assert.deepEqual(testDay().corrections.map((c) => c.text), ["stop, that's the wrong file"]);
+  assert.deepEqual(
+    testDay().corrections.map((c) => c.text),
+    ["stop, that's the wrong file"],
+  );
 });
 
 test("leaves out test sessions started in a scratchpad, cache, or worktree subfolder, or by a worker, and names them", () => {
   const data = testDay();
-  assert.deepEqual(data.sessions.map((s) => s.label).sort(), ["clean-exit", "dotfiles (tttt)", "hq", "other (oooo)", "tidy (rrrr)"]);
-  assert.deepEqual(data.leftOut.sort(), ["hq", "hq (be392e)", "screen-try (d39345)", "src (ssss)", "tommyxchow-clean-exit (263d41)", "tommyxchow-clean-exit (2fc76f)", "work (2ad19b)"]);
+  assert.deepEqual(data.sessions.map((s) => s.label).sort(), [
+    "clean-exit",
+    "dotfiles (tttt)",
+    "hq",
+    "other (oooo)",
+    "tidy (rrrr)",
+  ]);
+  assert.deepEqual(data.leftOut.sort(), [
+    "hq",
+    "hq (be392e)",
+    "screen-try (d39345)",
+    "src (ssss)",
+    "tommyxchow-clean-exit (263d41)",
+    "tommyxchow-clean-exit (2fc76f)",
+    "work (2ad19b)",
+  ]);
   assert.deepEqual([...data.subagents.keys()], []);
   const lines = render(data);
-  assert.ok(lines.includes("  Left out 7 test sessions, started in a scratchpad, cache, or worktree subfolder, or by a worker: " + data.leftOut.join(", ")), lines.join("\n"));
+  assert.ok(
+    lines.includes(
+      "  Left out 7 test sessions, started in a scratchpad, cache, or worktree subfolder, or by a worker: " +
+        data.leftOut.join(", "),
+    ),
+    lines.join("\n"),
+  );
   // 12/12 had 123, so past eight the line names eight and counts the rest.
   const many = render({ ...data, leftOut: Array.from({ length: 11 }, (_, i) => `repo (${i})`) });
-  assert.ok(many.some((l) => l.endsWith("repo (6), repo (7), and 3 more")), many.join("\n"));
+  assert.ok(
+    many.some((l) => l.endsWith("repo (6), repo (7), and 3 more")),
+    many.join("\n"),
+  );
 });
 
 test("a past day lists only the sessions that made a call that day", () => {
-  const labels = fixture().sessions.map((s) => s.label).sort();
+  const labels = fixture()
+    .sessions.map((s) => s.label)
+    .sort();
   assert.deepEqual(labels, ["alpha", "beta", "delta", "epsilon", "hq"]);
 });
 
 test("a flagged row past the row cap still prints, ahead of the rest", () => {
-  const empty = { flags: [], subagents: new Map(), topLookups: [], errors: [], denials: [], hookBlocks: [], warns: [], lateWakes: [], interrupts: [], corrections: [], posts: [], closes: [], commits: [], sessions: [] };
-  const fine = Array.from({ length: 20 }, (_, i) => ({ where: `w:${i}`, shared: false, bySha: false, command: "git push" }));
-  const lines = render({ ...empty, window: DAY, pushes: [...fine, { where: "late:1", shared: true, bySha: false, command: "git push origin main" }] });
+  const empty = {
+    flags: [],
+    subagents: new Map(),
+    topLookups: [],
+    errors: [],
+    denials: [],
+    hookBlocks: [],
+    warns: [],
+    lateWakes: [],
+    interrupts: [],
+    corrections: [],
+    posts: [],
+    closes: [],
+    commits: [],
+    sessions: [],
+  };
+  const fine = Array.from({ length: 20 }, (_, i) => ({
+    where: `w:${i}`,
+    shared: false,
+    bySha: false,
+    command: "git push",
+  }));
+  const lines = render({
+    ...empty,
+    window: DAY,
+    pushes: [...fine, { where: "late:1", shared: true, bySha: false, command: "git push origin main" }],
+  });
   const start = lines.indexOf("Pushes (21)");
   assert.match(lines[start + 1], /late:1 · SHARED CHECKOUT, NOT BY SHA/);
   assert.equal(lines[start + 16], "  ...and 6 more");
@@ -343,13 +645,19 @@ test("localDay refuses a date that doesn't exist", () => {
 });
 
 test("a day runs from 5am to 5am, so the hours after midnight are in one day only", () => {
-  const time = (day, hour) => new Date(2026, 11, day, hour).getTime(), days = [localDay("2026-12-22", time(25, 0)), localDay("2026-12-23", time(25, 0))];
-  assert.deepEqual(days, [{ since: time(22, 5), until: time(23, 5) }, { since: time(23, 5), until: time(24, 5) }]);
+  const time = (day, hour) => new Date(2026, 11, day, hour).getTime(),
+    days = [localDay("2026-12-22", time(25, 0)), localDay("2026-12-23", time(25, 0))];
+  assert.deepEqual(days, [
+    { since: time(22, 5), until: time(23, 5) },
+    { since: time(23, 5), until: time(24, 5) },
+  ]);
   assert.deepEqual([dayName(time(23, 4)), dayName(time(23, 5))], ["2026-12-22", "2026-12-23"]);
 });
 
 test("the retro due is the last busy day's that ended with none finished, three days back at most", () => {
-  const time = (day, hour) => new Date(2026, 11, day, hour).getTime(), busy = (day, n = 8) => Array.from({ length: n }, (_, i) => time(day, 20) + i), due = (shipped, done = [], now = time(23, 17)) => dueDay(shipped, (day) => done.includes(day), now);
+  const time = (day, hour) => new Date(2026, 11, day, hour).getTime(),
+    busy = (day, n = 8) => Array.from({ length: n }, (_, i) => time(day, 20) + i),
+    due = (shipped, done = [], now = time(23, 17)) => dueDay(shipped, (day) => done.includes(day), now);
   assert.equal(due([...busy(21), ...busy(22)]), "2026-12-22");
   assert.equal(due([...busy(21), ...busy(22)], ["2026-12-22"]), "2026-12-21", "then the one missed before it");
   assert.equal(due(busy(22, 7)), null, "a quiet day has none");
@@ -360,21 +668,30 @@ test("the retro due is the last busy day's that ended with none finished, three 
 
 test("a retro cut off before its last part isn't finished", () => {
   const doc = "# Retro\n\n## Picks\n\n### Dictation\n\nNone.\n";
-  assert.deepEqual([doc, `${doc}\n### This retro\n`, `${doc}\n### This retro\n\nNothing was missed.\n`].map(isFinished), [false, false, true]);
+  assert.deepEqual(
+    [doc, `${doc}\n### This retro\n`, `${doc}\n### This retro\n\nNothing was missed.\n`].map(isFinished),
+    [false, false, true],
+  );
 });
 
 test("flags a missing Checks: line only on a worker's last close, and not on a note that's still waiting or a probe", () => {
   const lines = render(fixture());
-  assert.deepEqual(lines.filter((l) => l.includes("NO Checks: LINE")), ["  beta (closes) · NO Checks: LINE"]);
+  assert.deepEqual(
+    lines.filter((l) => l.includes("NO Checks: LINE")),
+    ["  beta (closes) · NO Checks: LINE"],
+  );
   assert.ok(lines.some((l) => l.includes("beta-2026-12-06-090000 (closes-archive) · earlier close, no Checks: line")));
   assert.ok(lines.some((l) => l.includes("gamma (closes) · mid-task note, no Checks: line")));
 });
 
 // The 12/8 retro's two false flags, with the commands as dotfiles-edits:442
 // and :459 and typings-copy:183 ran them.
-const EDITS_442 = "f=plugins/tc/skills/grill-me/SKILL.md\nsed -i '43s/planning does not decide that\\./& Save the settled plan and its checklist as a plan file, as the global rule on plan files says, and name its path in the close so a later session can build from it./' $f\nsed -i \"3s/or when a described idea is too thin to build from\\. Ends with the plan restated as settled plus a numbered acceptance checklist, never with code\\./or when a rough idea and a goal have no plan yet. Ends with the plan restated as settled plus a numbered acceptance checklist, saved as a plan file, never with code./\" $f\ngit diff --stat\ngit add $f && git commit -qm \"docs(grill-me): save the settled plan as a plan file\n\nTommy uses grill-me to turn a rough idea and a goal into a plan file, but the skill's close never said to save one, so it depended on the session remembering the global rule.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_014bie9u7F93Ay6JUM9F1Fnr\" && git fetch -q && git rebase -q origin/main && sha=$(git rev-parse HEAD) && echo $sha && ./install.sh 2>&1 | grep -E \"WARN|1024\" ; git push origin $sha:main 2>&1|tail -1";
-const EDITS_459 = "f=plugins/tc/skills/grill-me/SKILL.md\nsed -i \"3s/or when a rough idea and a goal have no plan yet\\./when a described idea is too thin to build from, or when a rough idea and a goal have no plan yet./\" $f\ngit add $f && git commit -qm \"docs(grill-me): keep the thin-idea trigger in the description\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_014bie9u7F93Ay6JUM9F1Fnr\" && git fetch -q && git rebase -q origin/main && sha=$(git rev-parse HEAD) && echo $sha && ./install.sh 2>&1 | grep -E \"WARN|1024\"; git push origin $sha:main 2>&1|tail -1\nfor s in edc11810f59fc1e0722a5eb5425a5c06c07d48c3 $sha; do :; done; echo $sha > \"C:/Users/Tommy/AppData/Local/Temp/claude/s/731439707916/scratchpad/sha\"";
-const TYPINGS_183 = "H=\"C:/Users/Tommy/AppData/Local/Temp/claude/s/027386808780/scratchpad/home\"; rm -rf \"$H\"; mkdir -p \"$H/AppData/Roaming\" \"$H/.config/herdr-app/layouts\"; cp ~/.config/herdr-app/layouts/main.json \"$H/.config/herdr-app/layouts/\" 2>/dev/null\nfor i in 1 2; do HOME=\"$H\" APPDATA=\"$H/AppData/Roaming\" HERDR_APP_HOME=\"$H/.config/herdr-app\" ./install.sh > \"$H/../run$i.txt\" 2>&1; echo \"run $i exit $?\"; done\ncd \"$H/..\"; grep -c \"COPY.*mods/\" run1.txt; echo \"--- run 2 mod/herdr lines:\"; grep -E \"herdr-app|mods/\" run2.txt | grep -v \"  OK  \" ; echo \"COPY in run2: $(grep -c 'COPY' run2.txt)\"; grep -E \"WARN\" run2.txt | head";
+const EDITS_442 =
+  'f=plugins/tc/skills/grill-me/SKILL.md\nsed -i \'43s/planning does not decide that\\./& Save the settled plan and its checklist as a plan file, as the global rule on plan files says, and name its path in the close so a later session can build from it./\' $f\nsed -i "3s/or when a described idea is too thin to build from\\. Ends with the plan restated as settled plus a numbered acceptance checklist, never with code\\./or when a rough idea and a goal have no plan yet. Ends with the plan restated as settled plus a numbered acceptance checklist, saved as a plan file, never with code./" $f\ngit diff --stat\ngit add $f && git commit -qm "docs(grill-me): save the settled plan as a plan file\n\nTommy uses grill-me to turn a rough idea and a goal into a plan file, but the skill\'s close never said to save one, so it depended on the session remembering the global rule.\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_014bie9u7F93Ay6JUM9F1Fnr" && git fetch -q && git rebase -q origin/main && sha=$(git rev-parse HEAD) && echo $sha && ./install.sh 2>&1 | grep -E "WARN|1024" ; git push origin $sha:main 2>&1|tail -1';
+const EDITS_459 =
+  'f=plugins/tc/skills/grill-me/SKILL.md\nsed -i "3s/or when a rough idea and a goal have no plan yet\\./when a described idea is too thin to build from, or when a rough idea and a goal have no plan yet./" $f\ngit add $f && git commit -qm "docs(grill-me): keep the thin-idea trigger in the description\n\nCo-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>\nClaude-Session: https://claude.ai/code/session_014bie9u7F93Ay6JUM9F1Fnr" && git fetch -q && git rebase -q origin/main && sha=$(git rev-parse HEAD) && echo $sha && ./install.sh 2>&1 | grep -E "WARN|1024"; git push origin $sha:main 2>&1|tail -1\nfor s in edc11810f59fc1e0722a5eb5425a5c06c07d48c3 $sha; do :; done; echo $sha > "C:/Users/Tommy/AppData/Local/Temp/claude/s/731439707916/scratchpad/sha"';
+const TYPINGS_183 =
+  'H="C:/Users/Tommy/AppData/Local/Temp/claude/s/027386808780/scratchpad/home"; rm -rf "$H"; mkdir -p "$H/AppData/Roaming" "$H/.config/herdr-app/layouts"; cp ~/.config/herdr-app/layouts/main.json "$H/.config/herdr-app/layouts/" 2>/dev/null\nfor i in 1 2; do HOME="$H" APPDATA="$H/AppData/Roaming" HERDR_APP_HOME="$H/.config/herdr-app" ./install.sh > "$H/../run$i.txt" 2>&1; echo "run $i exit $?"; done\ncd "$H/.."; grep -c "COPY.*mods/" run1.txt; echo "--- run 2 mod/herdr lines:"; grep -E "herdr-app|mods/" run2.txt | grep -v "  OK  " ; echo "COPY in run2: $(grep -c \'COPY\' run2.txt)"; grep -E "WARN" run2.txt | head';
 
 test("counts a push whose source resolves to a sha as by sha", () => {
   assert.equal(pushesBySha(EDITS_442), true);
@@ -418,16 +735,27 @@ test("still flags a push by branch name, however it is spelled", () => {
 
 test("skips a fake home set through a variable, but not a real home", () => {
   assert.equal(setsFakeMachine(TYPINGS_183), true);
-  assert.equal(setsFakeMachine("S=C:/Users/Tommy/AppData/Local/Temp/claude/s/1234/scratchpad; HOME=$S/fakehome bash ./install.sh"), true);
+  assert.equal(
+    setsFakeMachine("S=C:/Users/Tommy/AppData/Local/Temp/claude/s/1234/scratchpad; HOME=$S/fakehome bash ./install.sh"),
+    true,
+  );
   assert.equal(setsFakeMachine("H=/tmp/x/home; HOME=${H} ./install.sh"), true);
   assert.equal(setsFakeMachine('H="$(mktemp -d)"; HOME="$H" ./install.sh'), true);
-  assert.equal(setsFakeMachine('$env:HOME = "C:/Users/Tommy/AppData/Local/Temp/claude/s/1/scratchpad/home"; bash ./install.sh'), true);
+  assert.equal(
+    setsFakeMachine('$env:HOME = "C:/Users/Tommy/AppData/Local/Temp/claude/s/1/scratchpad/home"; bash ./install.sh'),
+    true,
+  );
   // PowerShell reads env names in any case, and spells PATH as Path.
   assert.equal(setsFakeMachine('$Env:Path = "C:/tmp/fake/bin"; bash ./install.sh'), true);
   assert.equal(setsFakeMachine('$env:home = "C:/tmp/fake"; bash ./install.sh'), true);
   assert.equal(setsFakeMachine("./install.sh"), false);
   assert.equal(setsFakeMachine('H=C:/Users/Tommy; HOME="$H" ./install.sh'), false);
-  assert.equal(setsFakeMachine('PATH="/c/Program Files/nodejs:$PATH" ./install.sh 2>&1 | tee "C:/Users/Tommy/AppData/Local/Temp/claude/s/1234/scratchpad/install.log"'), false);
+  assert.equal(
+    setsFakeMachine(
+      'PATH="/c/Program Files/nodejs:$PATH" ./install.sh 2>&1 | tee "C:/Users/Tommy/AppData/Local/Temp/claude/s/1234/scratchpad/install.log"',
+    ),
+    false,
+  );
   // A fake folder assigned after the run doesn't change the home it ran in.
   assert.equal(setsFakeMachine('HOME="$H" ./install.sh; H=/tmp/fake'), false);
 });
@@ -438,7 +766,15 @@ test("skips a fake home set through a variable, but not a real home", () => {
 function gitRepo() {
   const dir = tempFolder("retro-git-");
   const git = (args, date) => {
-    const env = { ...process.env, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date, GIT_AUTHOR_NAME: "t", GIT_AUTHOR_EMAIL: "t@example.com", GIT_COMMITTER_NAME: "t", GIT_COMMITTER_EMAIL: "t@example.com" };
+    const env = {
+      ...process.env,
+      GIT_AUTHOR_DATE: date,
+      GIT_COMMITTER_DATE: date,
+      GIT_AUTHOR_NAME: "t",
+      GIT_AUTHOR_EMAIL: "t@example.com",
+      GIT_COMMITTER_NAME: "t",
+      GIT_COMMITTER_EMAIL: "t@example.com",
+    };
     const run = spawnSync("git", ["-C", dir, ...args], { encoding: "utf8", env });
     assert.equal(run.status, 0, run.stderr);
     return run.stdout.trim();
@@ -463,21 +799,47 @@ function gitRepo() {
 function historyFixture() {
   const { dir, commit } = gitRepo();
   const shas = {};
-  shas.old = commit("2026-12-05T10:00:00-08:00", "feat(hq): count review rounds in the digest", { "watch.mjs": "a\nb\nc\n", "CLAUDE.md": "one\ntwo\n" });
-  shas.hook = commit("2026-12-08T18:23:32-08:00", "feat(hooks): explain a bare g or go reply with a UserPromptSubmit hook", { "go-reply.sh": "echo g\necho go\n", "CLAUDE.md": "one\ntwo\ngo hook\n" });
+  shas.old = commit("2026-12-05T10:00:00-08:00", "feat(hq): count review rounds in the digest", {
+    "watch.mjs": "a\nb\nc\n",
+    "CLAUDE.md": "one\ntwo\n",
+  });
+  shas.hook = commit(
+    "2026-12-08T18:23:32-08:00",
+    "feat(hooks): explain a bare g or go reply with a UserPromptSubmit hook",
+    { "go-reply.sh": "echo g\necho go\n", "CLAUDE.md": "one\ntwo\ngo hook\n" },
+  );
   // Fixes lines the week-old commit wrote, so it fixes nothing recent.
-  shas.round = commit("2026-12-08T18:35:47-08:00", "fix(hq): count a review round only once the last reviewer finished", { "watch.mjs": "a\nB\nc\n" });
+  shas.round = commit(
+    "2026-12-08T18:35:47-08:00",
+    "fix(hq): count a review round only once the last reviewer finished",
+    { "watch.mjs": "a\nB\nc\n" },
+  );
   // Adds lines and removes none, so there is nothing to trace back.
-  shas.typings = commit("2026-12-08T18:40:00-08:00", "fix(install): stop copying herdr's generated typings into the mods", { "install.sh": "skip typings\n" });
-  shas.revert = commit("2026-12-08T18:43:22-08:00", "revert(hooks): remove the bare g or go UserPromptSubmit hook", { "go-reply.sh": null, "CLAUDE.md": "one\ntwo\n" }, "Reverts 0a8648c.");
+  shas.typings = commit(
+    "2026-12-08T18:40:00-08:00",
+    "fix(install): stop copying herdr's generated typings into the mods",
+    { "install.sh": "skip typings\n" },
+  );
+  shas.revert = commit(
+    "2026-12-08T18:43:22-08:00",
+    "revert(hooks): remove the bare g or go UserPromptSubmit hook",
+    { "go-reply.sh": null, "CLAUDE.md": "one\ntwo\n" },
+    "Reverts 0a8648c.",
+  );
   // A feature rewriting a recent line is new work, not a fix.
-  shas.feat = commit("2026-12-08T19:00:00-08:00", "feat(install): say which typings it skipped", { "install.sh": "skip typings, and say so\n" });
+  shas.feat = commit("2026-12-08T19:00:00-08:00", "feat(install): say which typings it skipped", {
+    "install.sh": "skip typings, and say so\n",
+  });
   // A path with a space, and a removed line that reads like a diff header.
   shas.notes = commit("2026-12-08T19:10:00-08:00", "feat(docs): add a note", { "my notes.md": "keep\nadded\n" });
-  shas.probe = commit("2026-12-08T19:12:00-08:00", "feat(lua): add a probe", { "probe.lua": "-- header\na\nb\nlocal x = 1\n" });
+  shas.probe = commit("2026-12-08T19:12:00-08:00", "feat(lua): add a probe", {
+    "probe.lua": "-- header\na\nb\nlocal x = 1\n",
+  });
   shas.note = commit("2026-12-08T19:20:00-08:00", "fix(docs): drop the stray note", { "my notes.md": "keep\n" });
   // The removed `-- header` reads as `--- header` in the diff, before a second hunk.
-  shas.lua = commit("2026-12-08T19:25:00-08:00", "fix(lua): drop the header and set x", { "probe.lua": "a\nb\nlocal x = 2\n" });
+  shas.lua = commit("2026-12-08T19:25:00-08:00", "fix(lua): drop the header and set x", {
+    "probe.lua": "a\nb\nlocal x = 2\n",
+  });
   return { dir, shas };
 }
 
@@ -487,13 +849,23 @@ test("counts a fix or revert of lines another commit wrote in the 48 hours befor
   const { dir, shas } = historyFixture();
   const found = recentFixes(dir, DEC_8);
   assert.equal(found.fixes, 5);
-  assert.deepEqual(found.rows.map((r) => [r.sha, r.earlier.map((e) => e.sha)]), [[shas.revert, [shas.hook]], [shas.note, [shas.notes]], [shas.lua, [shas.probe]]]);
+  assert.deepEqual(
+    found.rows.map((r) => [r.sha, r.earlier.map((e) => e.sha)]),
+    [
+      [shas.revert, [shas.hook]],
+      [shas.note, [shas.notes]],
+      [shas.lua, [shas.probe]],
+    ],
+  );
   assert.equal(found.rows[0].earlier[0].minutes, 20);
   assert.match(found.rows[0].subject, /^revert\(hooks\)/);
 });
 
 test("leaves out a fix whose earlier commit was a day before the window's 48 hours", () => {
   const { dir } = historyFixture();
-  const found = recentFixes(dir, { since: Date.parse("2026-12-07T08:00:00Z"), until: Date.parse("2026-12-08T08:00:00Z") });
+  const found = recentFixes(dir, {
+    since: Date.parse("2026-12-07T08:00:00Z"),
+    until: Date.parse("2026-12-08T08:00:00Z"),
+  });
   assert.deepEqual(found, { fixes: 0, rows: [] });
 });

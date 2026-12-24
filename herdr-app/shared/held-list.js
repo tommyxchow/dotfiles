@@ -8,11 +8,21 @@ import { NEXT } from "./motion.js";
 // go of it soon, and so does a window you aren't in.
 const HOLD_MS = 5000;
 export class HeldList {
-  asks = null; at = 0;
-  hold(asks, now = Date.now()) { this.asks = asks; this.at = now; }
-  drop() { this.asks = null; }
+  asks = null;
+  at = 0;
+  hold(asks, now = Date.now()) {
+    this.asks = asks;
+    this.at = now;
+  }
+  drop() {
+    this.asks = null;
+  }
   // Once a second. True when it just let go.
-  tick(now = Date.now()) { if (!this.asks || (window()?.active && now - this.at < HOLD_MS)) return false; this.drop(); return true; }
+  tick(now = Date.now()) {
+    if (!this.asks || (window()?.active && now - this.at < HOLD_MS)) return false;
+    this.drop();
+    return true;
+  }
 }
 
 // Whether the pointer is on a list, for a finished row that waits for it to go, however long it rests: everything under that
@@ -20,7 +30,13 @@ export class HeldList {
 // `cards` its hover cards, which count while one is up, since a card moves with its row. `waits` is whether a row does, noted
 // by the draw that kept it, which starts by clearing it. `told` draws the list again.
 export class Resting {
-  here = new Set(); cards = new Set(); box = null; waits = false; told = (cx) => cx.notify(); kept = new Map(); behind = null;
+  here = new Set();
+  cards = new Set();
+  box = null;
+  waits = false;
+  told = (cx) => cx.notify();
+  kept = new Map();
+  behind = null;
   get resting() {
     if (!window()?.active) return false;
     // Herdr doesn't tell the list that the pointer went from it into a card, so where it is says.
@@ -31,26 +47,52 @@ export class Resting {
   // `box` is where the list is, from a move over it.
   rests(name, on, cx, box) {
     if (box) this.box = box;
-    if (on) { this.here.add(name); return; }
+    if (on) {
+      this.here.add(name);
+      return;
+    }
     if (!this.here.delete(name)) return;
-    cx.timer.after(NEXT, (cx) => { if (this.waits && !this.resting) this.told(cx); });
+    cx.timer.after(NEXT, (cx) => {
+      if (this.waits && !this.resting) this.told(cx);
+    });
   }
   // Puts that on the element the whole list is in. `moved` is for what else a move there does.
-  on(el, moved = () => {}) { return el.on_hover((over, cx) => this.rests("lists", over, cx)).on_mouse_move(({ bounds }, cx) => { this.rests("lists", true, cx, bounds); moved(cx); }); }
+  on(el, moved = () => {}) {
+    return el
+      .on_hover((over, cx) => this.rests("lists", over, cx))
+      .on_mouse_move(({ bounds }, cx) => {
+        this.rests("lists", true, cx, bounds);
+        moved(cx);
+      });
+  }
   // How much longer such a row stays, for `leaving` in motion.js.
-  held() { const { resting } = this; if (resting) this.waits = true; return resting ? Infinity : 0; }
+  held() {
+    const { resting } = this;
+    if (resting) this.waits = true;
+    return resting ? Infinity : 0;
+  }
   // What else would move the rows, like whether a line is there: as it was last drawn while the pointer is on the list. `by` is what it goes
   // by apart from that, like the width, and with another it's as it is `now`.
   keep(name, now, by = null) {
     const was = this.kept.get(name);
-    if (was && was.by === by && was.now !== now && this.resting) { this.waits = true; return was.now; }
-    this.kept.set(name, { now, by }); return now;
+    if (was && was.by === by && was.now !== now && this.resting) {
+      this.waits = true;
+      return was.now;
+    }
+    this.kept.set(name, { now, by });
+    return now;
   }
   // A list that only lost some, or has them in another order, keeps each where it was, as it is now. With a new one it's the list as it is.
   keepAll(name, now, id) {
-    const was = this.kept.get(name)?.now, live = new Map(now.map((one) => [id(one), one])), had = new Set(was?.map(id));
-    if (had.size && now.every((one) => had.has(id(one))) && this.resting) { if (was.length !== now.length || was.some((one, i) => id(one) !== id(now[i]))) this.waits = true; return was.map((one) => live.get(id(one)) ?? one); }
-    this.kept.set(name, { now, by: null }); return now;
+    const was = this.kept.get(name)?.now,
+      live = new Map(now.map((one) => [id(one), one])),
+      had = new Set(was?.map(id));
+    if (had.size && now.every((one) => had.has(id(one))) && this.resting) {
+      if (was.length !== now.length || was.some((one, i) => id(one) !== id(now[i]))) this.waits = true;
+      return was.map((one) => live.get(id(one)) ?? one);
+    }
+    this.kept.set(name, { now, by: null });
+    return now;
   }
   // Over and over while the list is on screen. Past the window's edge Herdr never says the pointer left, so in another window
   // it's on nothing until it moves here again.

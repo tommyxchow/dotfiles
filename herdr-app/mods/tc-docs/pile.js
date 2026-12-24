@@ -21,7 +21,9 @@ const isStarting = () => machines().some((m) => m.name === null && m.layout !== 
 // How the agent a doc waits for is doing, as { name, is }: "stopped", "working" or "closed", and null where nobody knows
 // whose doc it is. While Herdr is starting it has no sessions yet, and none has closed for that, so then `is` is undefined.
 export function agentOf(doc, sessions, all = terminals(), starting = isStarting()) {
-  const { address, name: own } = asker(doc, sessions, all), name = called(own, address), at = address && all.find((one) => one.address === address);
+  const { address, name: own } = asker(doc, sessions, all),
+    name = called(own, address),
+    at = address && all.find((one) => one.address === address);
   if (at) return { name, is: ["working", "waiting"].includes(shownStatus(at)) ? "working" : "stopped" };
   if (starting) return { name: null, is: undefined };
   return { name, is: name ? "closed" : null };
@@ -31,8 +33,13 @@ export const inPile = (doc, kept = state()) => needsYou(doc, kept) && asksNow(as
 
 // Each is { doc, name, is, asked }. Herdr copies its lists each time they're asked for, so all the docs share one.
 export function pileOf(docs, sessions, kept = state()) {
-  const all = terminals(), starting = isStarting(), found = sessions ?? sessionFinder();
-  return docs.filter((doc) => inPile(doc, kept)).map((doc) => ({ doc, asked: askedAt(doc), ...agentOf(doc, found, all, starting) })).sort((a, b) => (RANK[a.is] ?? 2) - (RANK[b.is] ?? 2) || a.asked - b.asked || (a.doc.key < b.doc.key ? -1 : 1));
+  const all = terminals(),
+    starting = isStarting(),
+    found = sessions ?? sessionFinder();
+  return docs
+    .filter((doc) => inPile(doc, kept))
+    .map((doc) => ({ doc, asked: askedAt(doc), ...agentOf(doc, found, all, starting) }))
+    .sort((a, b) => (RANK[a.is] ?? 2) - (RANK[b.is] ?? 2) || a.asked - b.asked || (a.doc.key < b.doc.key ? -1 : 1));
 }
 
 // The rest of a row's line after the session's name, or all of it for one with none.
@@ -46,9 +53,15 @@ export function whyOf({ name, is, asked }) {
 // you've passed them all, simply the first. `passed` has when each one you passed had asked, so one that asks something new since
 // counts again. `back` is a skipped one from before this doc in the row it's in. Null with nowhere to go.
 export function nextIn(pile, key, passed, tabs = []) {
-  const from = (list, here) => { const at = list.indexOf(here); return [...list.slice(at + 1), ...list.slice(0, Math.max(at, 0))]; };
-  const keys = pile.map(({ doc }) => doc.key), row = from(tabs, key).filter((one) => keys.includes(one)), order = [...row, ...from(keys, key).filter((one) => !tabs.includes(one))].map((one) => pile[keys.indexOf(one)]);
-  const skipped = (one) => passed.get(one.doc.key) === one.asked, next = order.find((one) => !skipped(one)) ?? order[0];
+  const from = (list, here) => {
+    const at = list.indexOf(here);
+    return [...list.slice(at + 1), ...list.slice(0, Math.max(at, 0))];
+  };
+  const keys = pile.map(({ doc }) => doc.key),
+    row = from(tabs, key).filter((one) => keys.includes(one)),
+    order = [...row, ...from(keys, key).filter((one) => !tabs.includes(one))].map((one) => pile[keys.indexOf(one)]);
+  const skipped = (one) => passed.get(one.doc.key) === one.asked,
+    next = order.find((one) => !skipped(one)) ?? order[0];
   if (!next) return null;
   const within = row.includes(next.doc.key) ? tabs : keys;
   return { doc: next.doc, back: skipped(next) && within.indexOf(next.doc.key) < within.indexOf(key) };

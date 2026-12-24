@@ -19,7 +19,10 @@ import { stateSaid, stepState } from "./shared/work-states.js";
 
 // The color a row's state takes, by its name: trouble has the one that says something went wrong, everywhere.
 // By name, for Home to draw in its own theme.
-export const hueName = (row) => { const { color, loud } = stateOf(row.state); return loud ? "wrong" : color; };
+export const hueName = (row) => {
+  const { color, loud } = stateOf(row.state);
+  return loud ? "wrong" : color;
+};
 export const hueOf = (t, row) => hueIn(t, hueName(row));
 
 const counted = (counts) => (counts.added || counts.removed ? counts : null); // A renamed file or a changed picture has no lines.
@@ -27,9 +30,24 @@ const counted = (counts) => (counts.added || counts.removed ? counts : null); //
 // A row and the rest of its checkout's work, a line each, for a card. What CI came to is the first of them, as the last of its `steps`
 // says it, and a pull request's own line says the rest of it.
 function plainLines(row, steps) {
-  const ci = steps?.at(-1).ci, line = (one) => ({ icon: stateOf(one.state).icon, hue: hueName(one), says: spelled(one), code: one.state === "joined" ? one.into : null, counts: ["lines", "push"].includes(one.state) ? counted(countsOf(one)) : null, url: one.url });
-  const rest = (row ? [row, ...row.also] : []).filter((one) => !ci || one.number || one.url !== ci.url || !one.url).map((one) => (ci && one === row && one.number && one.review ? { ...one, state: one.review } : one));
-  return [...(ci ? [{ ...line({ state: row?.url && !row.number ? row.state : ci.state, also: [] }), says: ci.says, url: ci.url }] : []), ...rest.map(line)];
+  const ci = steps?.at(-1).ci,
+    line = (one) => ({
+      icon: stateOf(one.state).icon,
+      hue: hueName(one),
+      says: spelled(one),
+      code: one.state === "joined" ? one.into : null,
+      counts: ["lines", "push"].includes(one.state) ? counted(countsOf(one)) : null,
+      url: one.url,
+    });
+  const rest = (row ? [row, ...row.also] : [])
+    .filter((one) => !ci || one.number || one.url !== ci.url || !one.url)
+    .map((one) => (ci && one === row && one.number && one.review ? { ...one, state: one.review } : one));
+  return [
+    ...(ci
+      ? [{ ...line({ state: row?.url && !row.number ? row.state : ci.state, also: [] }), says: ci.says, url: ci.url }]
+      : []),
+    ...rest.map(line),
+  ];
 }
 export const linesOf = (t, row, steps) => drawn(t, { work: plainLines(row, steps) }).work;
 
@@ -41,11 +59,14 @@ export const goalOf = (k) => oneLine(k?.labels?.[GOAL_LABEL]);
 // What counts as something it finished, of what the log has.
 const FINISHED = new Set(["shipped", "read"]);
 // When each agent's step label last changed, kept for the next copy of the sidebar. More than run in a day.
-const LABELS = "work.labels", LABELS_MOST = 100, START = new Set(["plan", "build"]);
+const LABELS = "work.labels",
+  LABELS_MOST = 100,
+  START = new Set(["plan", "build"]);
 // How long after an agent stops or starts its words are read, for what it's still writing.
 const SETTLE_MS = 1000;
 const stepAt = (steps) => steps.find(({ at }) => at === "now")?.id ?? null;
-const LIVE = new Set(["working", "waiting", "blocked"]), turnOf = (k) => `${k.status}|${k.turn ?? ""}`;
+const LIVE = new Set(["working", "waiting", "blocked"]),
+  turnOf = (k) => `${k.status}|${k.turn ?? ""}`;
 
 // What is left to do of a row no session's own row has. A push whose CI runs or passed is nothing to act on, so only its
 // session says that one, and what else is in its folder stands in its place.
@@ -56,38 +77,62 @@ function toDo(row) {
 
 export class Work {
   constructor(pipeline, log, persist) {
-    this.pipeline = pipeline; this.log = log; this.persist = persist; this.words = new Map(); this.opened = new Map(); this.due = new Set(); this.live = new Map(); this.loose = []; this.times = new StepTimes(persist);
-    try { this.labels = new Map(JSON.parse(localStorage.getItem(LABELS)) ?? []); } catch { this.labels = new Map(); }
+    this.pipeline = pipeline;
+    this.log = log;
+    this.persist = persist;
+    this.words = new Map();
+    this.opened = new Map();
+    this.due = new Set();
+    this.live = new Map();
+    this.loose = [];
+    this.times = new StepTimes(persist);
+    try {
+      this.labels = new Map(JSON.parse(localStorage.getItem(LABELS)) ?? []);
+    } catch {
+      this.labels = new Map();
+    }
   }
 
   // Once a draw. A row that could be several sessions' is nobody's, since Git can't say which did it. HQ has no
   // task of its own, and a helper in its parent's folder is on its parent's.
   // `drawn` are the addresses with a row: work of one without has a row of its own.
   look(drawn, now = Date.now()) {
-    const running = new Map(terminals().filter((k) => k.state === "live").map((k) => [k.address, k])), live = this.live = new Map([...running].filter(([at]) => drawn.has(at)));
+    const running = new Map(
+        terminals()
+          .filter((k) => k.state === "live")
+          .map((k) => [k.address, k]),
+      ),
+      live = (this.live = new Map([...running].filter(([at]) => drawn.has(at))));
     this.owned = new Map();
     this.loose = [];
     this.all = []; // Every row with something to do, with its agent, or null, and the names of each it could be from, in the order they're shown.
     const ownerOf = ({ whose }) => {
-      const could = (whose ?? []).filter((at) => live.has(at) && !isHq(live.get(at))), own = could.filter((at) => !could.includes(live.get(at).parent));
+      const could = (whose ?? []).filter((at) => live.has(at) && !isHq(live.get(at))),
+        own = could.filter((at) => !could.includes(live.get(at).parent));
       return own.length === 1 && !this.owned.has(own[0]) ? own[0] : null;
     };
     for (const row of this.pipeline.rows(now)) {
       // Behind a push that's HQ's, the edits in its folder can be one session's.
-      const left = toDo(row), mine = [row, left].find((one) => one && ownerOf(one)), owner = mine ? ownerOf(mine) : null;
+      const left = toDo(row),
+        mine = [row, left].find((one) => one && ownerOf(one)),
+        owner = mine ? ownerOf(mine) : null;
       if (owner) this.owned.set(owner, mine);
       else if (loading()) continue; // Until Herdr knows every agent, whose it is can't be told.
       if (!left) continue;
-      const from = (left.whose ?? []).filter((at) => running.has(at) && !isHq(running.get(at))), whose = from.filter((at) => !from.includes(running.get(at).parent)), by = whose.map((at) => nameOf(running.get(at)));
+      const from = (left.whose ?? []).filter((at) => running.has(at) && !isHq(running.get(at))),
+        whose = from.filter((at) => !from.includes(running.get(at).parent)),
+        by = whose.map((at) => nameOf(running.get(at)));
       // A click goes to one its card names, and to HQ only when the work is nobody else's.
-      const address = left.url ? null : whose[0] ?? left.address;
-      if (!owner) this.loose.push({ ...left, address, by, opens: running.has(address) ? nameOf(running.get(address)) : null });
+      const address = left.url ? null : (whose[0] ?? left.address);
+      if (!owner)
+        this.loose.push({ ...left, address, by, opens: running.has(address) ? nameOf(running.get(address)) : null });
       this.all.push({ row: { ...left, address }, owner, by });
     }
     // When each one's step label last changed, and when it last went `back` to the start, which a later step keeps. One that was there from the start could be from any time.
     let changed = false;
     for (const [at, k] of live) {
-      const value = k.labels?.[STEP_LABEL] ?? "", had = this.labels.get(at);
+      const value = k.labels?.[STEP_LABEL] ?? "",
+        had = this.labels.get(at);
       if (had && had.value === value) continue;
       this.labels.delete(at); // Last, so the oldest go first.
       const since = had ? now : 0;
@@ -98,33 +143,67 @@ export class Work {
     this.plans = new Map((shared(PLANS) ?? []).map((plan) => [plan.address, plan]));
     const today = dayOf(now);
     const lately = this.log.entries.filter((entry) => dayOf(entry.at) === today);
-    this.did = Map.groupBy(lately.filter((entry) => entry.by), (entry) => entry.by);
+    this.did = Map.groupBy(
+      lately.filter((entry) => entry.by),
+      (entry) => entry.by,
+    );
     // How each one's work last came out, whichever day that was. What else it did since, like leaving a doc, doesn't undo it.
-    this.went = Map.groupBy(this.log.entries.filter((entry) => entry.by && ["shipped", "wrong"].includes(entry.kind)), (entry) => entry.by);
+    this.went = Map.groupBy(
+      this.log.entries.filter((entry) => entry.by && ["shipped", "wrong"].includes(entry.kind)),
+      (entry) => entry.by,
+    );
     // What each one finished, any day the log has.
-    this.ended = Map.groupBy(this.log.entries.filter((entry) => entry.by && FINISHED.has(entry.kind)), (entry) => entry.by);
+    this.ended = Map.groupBy(
+      this.log.entries.filter((entry) => entry.by && FINISHED.has(entry.kind)),
+      (entry) => entry.by,
+    );
     this.today = today;
     this.shipped = lately.filter((entry) => entry.kind === "shipped").length;
   }
 
   // { row, by } for each no agent in `shown` has, for a list that leaves some agents out, so none is lost between the two.
-  besides(shown) { return (this.all ?? []).filter(({ owner }) => !shown.has(owner)); }
+  besides(shown) {
+    return (this.all ?? []).filter(({ owner }) => !shown.has(owner));
+  }
 
   // { row, steps, wrong, ready, plan, did } for one agent.
   of(k) {
     if (!k || isHq(k)) return { did: this.did.get(k && nameOf(k)) ?? [] };
-    const row = this.owned.get(k.address) ?? null, plan = this.plans.get(k.address) ?? null, did = this.did.get(nameOf(k)) ?? [];
+    const row = this.owned.get(k.address) ?? null,
+      plan = this.plans.get(k.address) ?? null,
+      did = this.did.get(nameOf(k)) ?? [];
     // Another session can have had the name before this one started. One at work on another day than it shipped is on
     // the next thing, whether or not it has said so.
-    const last = this.went.get(nameOf(k))?.find((entry) => entry.at >= (k.created_ms ?? 0) && (k.status !== "working" || dayOf(entry.at) === this.today)), label = k.labels?.[STEP_LABEL];
+    const last = this.went
+        .get(nameOf(k))
+        ?.find(
+          (entry) => entry.at >= (k.created_ms ?? 0) && (k.status !== "working" || dayOf(entry.at) === this.today),
+        ),
+      label = k.labels?.[STEP_LABEL];
     // Back at the start since then, it's on the next thing, whether or not it has got further with that. A step marked done
     // later, as HQ does for a review it knows of, isn't that.
-    const back = this.labels.get(k.address)?.back, anew = row?.state !== "joined" && back > (row?.main ? row.pushed ?? row.at : last?.at);
+    const back = this.labels.get(k.address)?.back,
+      anew = row?.state !== "joined" && back > (row?.main ? (row.pushed ?? row.at) : last?.at);
     // Its turn is over and its commits only wait to be pushed. One that never had a turn made none of them.
     const ready = ["idle", "done"].includes(k.status) && k.turn > 0 && readyToPush(row);
     // Nor did it make the edits there, so they don't put it at Build.
-    const found = ["idle", "done"].includes(k.status ?? "idle") && k.turn === 0 && ["lines", "push"].includes(row?.state);
-    return { row, plan, did, ready, goal: goalOf(k), wrong: Boolean(row && stateOf(row.state).loud), steps: stepsFor(found ? null : row, { plan: Boolean(plan), label, ready, anew, shipped: last?.kind === "shipped" && !anew ? last : null }) };
+    const found =
+      ["idle", "done"].includes(k.status ?? "idle") && k.turn === 0 && ["lines", "push"].includes(row?.state);
+    return {
+      row,
+      plan,
+      did,
+      ready,
+      goal: goalOf(k),
+      wrong: Boolean(row && stateOf(row.state).loud),
+      steps: stepsFor(found ? null : row, {
+        plan: Boolean(plan),
+        label,
+        ready,
+        anew,
+        shipped: last?.kind === "shipped" && !anew ? last : null,
+      }),
+    };
   }
 
   // Which step each agent is at and whether it's at work on it, for how long that takes. A command left running is work too. While the
@@ -133,17 +212,32 @@ export class Work {
   time(now = Date.now()) {
     if (!this.did || loading()) return;
     const agents = terminals().filter((k) => k.state === "live" && k.program?.agent && !isHq(k));
-    this.shownAt = window()?.visible ? this.shownAt ?? now : null;
-    const fresh = this.shownAt != null && this.pipeline.answered > this.shownAt, shared = new Set(this.loose.flatMap(({ whose }) => whose ?? []));
-    this.times.look(agents.map((k) => {
-      const { steps, row } = this.of(k);
-      return { address: k.address, step: steps ? stepAt(steps) : "", said: labelled(k.labels?.[STEP_LABEL])?.now, sure: fresh && (Boolean(row) || !shared.has(k.address)), busy: k.status === "working", born: k.created_ms ?? 0 };
-    }), now);
+    this.shownAt = window()?.visible ? (this.shownAt ?? now) : null;
+    const fresh = this.shownAt != null && this.pipeline.answered > this.shownAt,
+      shared = new Set(this.loose.flatMap(({ whose }) => whose ?? []));
+    this.times.look(
+      agents.map((k) => {
+        const { steps, row } = this.of(k);
+        return {
+          address: k.address,
+          step: steps ? stepAt(steps) : "",
+          said: labelled(k.labels?.[STEP_LABEL])?.now,
+          sure: fresh && (Boolean(row) || !shared.has(k.address)),
+          busy: k.status === "working",
+          born: k.created_ms ?? 0,
+        };
+      }),
+      now,
+    );
   }
-  timeOn(k, steps) { return steps && LIVE.has(k.status) ? this.times.says(k.address, stepAt(steps)) : null; }
+  timeOn(k, steps) {
+    return steps && LIVE.has(k.status) ? this.times.says(k.address, stepAt(steps)) : null;
+  }
 
   // What it's for, by its label, else its plan's title, else its change's.
-  task({ goal, plan, row }) { return goal || (plan?.title ?? (row?.title ? bare(row.title) : null)); }
+  task({ goal, plan, row }) {
+    return goal || (plan?.title ?? (row?.title ? bare(row.title) : null));
+  }
 
   // Reads the last words of each agent once it's at another turn or status, before anyone points at it, since a card is up
   // at once when the pointer comes from another one. One terminal at a time.
@@ -152,42 +246,72 @@ export class Work {
     if (!this.due.size || this.reading) return;
     this.reading = true;
     cx.spawn(async (cx) => {
-      try { await cx.sleep(SETTLE_MS); for (const at of this.due) { this.due.delete(at); await this.read(at); } }
-      finally { this.reading = false; }
+      try {
+        await cx.sleep(SETTLE_MS);
+        for (const at of this.due) {
+          this.due.delete(at);
+          await this.read(at);
+        }
+      } finally {
+        this.reading = false;
+      }
     });
   }
   // With none in its terminal, the ones it had stay.
   async read(at) {
     const k = this.live.get(at);
     if (!k) return;
-    const turn = turnOf(k), r = await hc(["read", at]).catch(() => null);
+    const turn = turnOf(k),
+      r = await hc(["read", at]).catch(() => null);
     this.words.set(at, { turn, words: (r?.code === 0 && lastWords(r.stdout)) || (this.words.get(at)?.words ?? "") });
   }
   // Its last words as far as they're known. One at work says more as it goes, so it's read again when its card is about to
   // open, which `opened` counts (null until then), for each on its own, since two are drawn as one card takes another's place. Nothing is redrawn for that: the card draws as it comes up.
   said(k, cx, opened) {
-    if (opened != null && opened !== this.opened.get(k.address) && (LIVE.has(k.status) || !this.words.has(k.address))) { this.opened.set(k.address, opened); cx.spawn(() => this.read(k.address)); }
+    if (opened != null && opened !== this.opened.get(k.address) && (LIVE.has(k.status) || !this.words.has(k.address))) {
+      this.opened.set(k.address, opened);
+      cx.spawn(() => this.read(k.address));
+    }
     return this.words.get(k.address)?.words ?? "";
   }
 
   // The part of its card that has no words of its own: how full it is, where its work stands and what it did
   // lately, as plain data, since the Home page draws it too (shared/home-data.js).
   more(k, { row, did, steps } = this.of(k), now = Date.now()) {
-    const label = k.labels ?? {}, high = Boolean(label.ctxhigh), [, percent] = /^(\d+)% \S+\/\S+$/.exec(label.ctxhigh || label.ctx || "") ?? [];
+    const label = k.labels ?? {},
+      high = Boolean(label.ctxhigh),
+      [, percent] = /^(\d+)% \S+\/\S+$/.exec(label.ctxhigh || label.ctx || "") ?? [];
     const last = this.ended.get(nameOf(k))?.find((entry) => entry.at >= (k.created_ms ?? 0)); // A session of the same name before it can have finished others.
     return {
-      finished: last ? { title: last.title, at: last.at, kind: last.kind } : null, work: plainLines(row, steps), context: percent ? { percent: Number(percent), high, says: `Context ${percent}% full` } : null,
-      did: did.slice(0, LATELY).map((entry) => ({ id: entry.id, kind: entry.kind, title: titleOf(entry), at: day(entry.at, { now }) })),
+      finished: last ? { title: last.title, at: last.at, kind: last.kind } : null,
+      work: plainLines(row, steps),
+      context: percent ? { percent: Number(percent), high, says: `Context ${percent}% full` } : null,
+      did: did
+        .slice(0, LATELY)
+        .map((entry) => ({ id: entry.id, kind: entry.kind, title: titleOf(entry), at: day(entry.at, { now }) })),
     };
   }
 
   // What its card says (shared/agent-card.js).
   facts(t, k, { name, status, since, model, icon, opened }, cx) {
-    const work = this.of(k), { steps, wrong } = work, live = status === "idle" && steps && isShipped(steps), more = this.more(k, work);
+    const work = this.of(k),
+      { steps, wrong } = work,
+      live = status === "idle" && steps && isShipped(steps),
+      more = this.more(k, work);
     return {
-      id: k.address, name, icon, state: live ? "shipped" : status, says: stateSaid(live ? "shipped" : status, { since, finished: more.finished }), model, steps, time: this.timeOn(k, steps),
-      task: this.task(work), now: stepState(status, wrong),
-      doing: spoken((status === "waiting" && waitingOn(k)) || sayOf(k)), said: this.said(k, cx, opened), ...drawn(t, more),
+      id: k.address,
+      name,
+      icon,
+      state: live ? "shipped" : status,
+      says: stateSaid(live ? "shipped" : status, { since, finished: more.finished }),
+      model,
+      steps,
+      time: this.timeOn(k, steps),
+      task: this.task(work),
+      now: stepState(status, wrong),
+      doing: spoken((status === "waiting" && waitingOn(k)) || sayOf(k)),
+      said: this.said(k, cx, opened),
+      ...drawn(t, more),
     };
   }
 }

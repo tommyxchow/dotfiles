@@ -23,8 +23,16 @@ const FAKE_AWS = ["AKIA", "Q4FZ7XK2MW9TB3NP"].join("");
 // A note shaped like docs/upstream.md's, with one planted identifier per
 // line from 3 on. Each entry is [line, kind, the text it must catch].
 const PLANTED = [
-  ["   Change: clone from https://github.quillfeather-corp.com/platform/dotfiles first.", "git host", "github.quillfeather-corp.com"],
-  ["   Why: the runbook at https://wiki.qfcorp.net/display/ENG/agents says so.", "unlisted URL host", "wiki.qfcorp.net"],
+  [
+    "   Change: clone from https://github.quillfeather-corp.com/platform/dotfiles first.",
+    "git host",
+    "github.quillfeather-corp.com",
+  ],
+  [
+    "   Why: the runbook at https://wiki.qfcorp.net/display/ENG/agents says so.",
+    "unlisted URL host",
+    "wiki.qfcorp.net",
+  ],
   ["   Change: name the branch QFP-4821 like the tracker does.", "ticket id", "QFP-4821"],
   ["   Why: m.okafor@quillfeather.co asked for it.", "email", "m.okafor@quillfeather.co"],
   ["   Change: post the summary in #qf-platform-help when done.", "chat channel", "#qf-platform-help"],
@@ -33,7 +41,11 @@ const PLANTED = [
   [`   File: .claude/settings.json with GH_TOKEN=${FAKE_GITHUB}`, "GitHub token", FAKE_GITHUB],
   [`   Change: the bot uses ${FAKE_SLACK} to post.`, "Slack token", FAKE_SLACK],
   ["   Why: CI pulls with git@git.qfcorp.net:infra/tools.git over SSH.", "git host", "git.qfcorp.net"],
-  ["   Change: link tickets on quillfeather.atlassian.net from the PR body.", "tenant host", "quillfeather.atlassian.net"],
+  [
+    "   Change: link tickets on quillfeather.atlassian.net from the PR body.",
+    "tenant host",
+    "quillfeather.atlassian.net",
+  ],
   ["   Why: the cache lives on build-cache.qf.internal behind the VPN.", "private host", "build-cache.qf.internal"],
   [`   Change: export AWS_ACCESS_KEY_ID=${FAKE_AWS} for the deploy step.`, "AWS key", FAKE_AWS],
   ["   Why: mirrors from qfplatform.ghe.com run nightly.", "git host", "qfplatform.ghe.com"],
@@ -41,7 +53,13 @@ const PLANTED = [
 
 const DENYLIST = "# made-up work names\nQuillfeather\nMarisol Okafor\nBrannock\n";
 
-const NOTE = ["UPSTREAM NOTE 2026-12-06", "Based on: 2f115d6", ...PLANTED.map(([line]) => line), "Left out: 2 work-specific ideas", ""].join("\n");
+const NOTE = [
+  "UPSTREAM NOTE 2026-12-06",
+  "Based on: 2f115d6",
+  ...PLANTED.map(([line]) => line),
+  "Left out: 2 work-specific ideas",
+  "",
+].join("\n");
 
 function scratch(name, text) {
   const dir = tempFolder("leak-check-");
@@ -64,7 +82,11 @@ test("every planted identifier in the fixture note is caught, each as its own ki
   assert.equal(result.status, 1);
   PLANTED.forEach(([, kind, match], index) => {
     const lineNo = index + 3;
-    assert.match(result.stdout, new RegExp(`note\\.txt:${lineNo}  ${kind}: ${match.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\n`), `line ${lineNo}: ${kind}`);
+    assert.match(
+      result.stdout,
+      new RegExp(`note\\.txt:${lineNo}  ${kind}: ${match.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\n`),
+      `line ${lineNo}: ${kind}`,
+    );
   });
   assert.ok(PLANTED.length >= 12);
   assert.equal(new Set(PLANTED.map(([, kind]) => kind)).size >= 10, true);
@@ -72,7 +94,10 @@ test("every planted identifier in the fixture note is caught, each as its own ki
 
 test("without the denylist, the names it would add are not reported, and the shapes still are", () => {
   const hits = scanText(NOTE, "note");
-  assert.equal(hits.some((hit) => hit.kind === "denylisted name"), false);
+  assert.equal(
+    hits.some((hit) => hit.kind === "denylisted name"),
+    false,
+  );
   assert.equal(new Set(hits.map((hit) => hit.line)).size, PLANTED.length - 2);
 });
 
@@ -91,8 +116,8 @@ test("ordinary public text is clean", () => {
     "Times are UTF-8 text in ISO-8601, hashed with SHA-256 per RFC-9110 and the Apache LICENSE-2.0.",
     "See [the gotchas](#gotchas-and-fixes) and settings.local.json, git.exe, github.event.pull_request.",
     "# A heading",
-    "token = \"terminal_title_stripped\"",
-    "session.shell(2, \"cat .env\", \"SECRET=FAKE-not-a-real-secret\");",
+    'token = "terminal_title_stripped"',
+    'session.shell(2, "cat .env", "SECRET=FAKE-not-a-real-secret");',
     "Hosts like github.example.com and api.example stay reserved for docs.",
     "Push to gitlab.com or bitbucket.org, read pnpm.io and nextjs.org.",
   ].join("\n");
@@ -133,7 +158,11 @@ test("commits mode reports a leak in a message and in an added line, with sha an
   writeFileSync(join(dir, "README.md"), "base\nclone https://github.quillfeather-corp.com/x\n");
   git("commit", "-q", "-am", "docs: follow QFP-4821");
   const sha = git("rev-parse", "--short=7", "HEAD").trim();
-  const result = spawnSync(process.execPath, [script, "commits", "HEAD~1..HEAD"], { cwd: dir, encoding: "utf8", env: { ...process.env, LEAK_CHECK_DENYLIST: join(tmpdir(), "no-such-denylist.txt") } });
+  const result = spawnSync(process.execPath, [script, "commits", "HEAD~1..HEAD"], {
+    cwd: dir,
+    encoding: "utf8",
+    env: { ...process.env, LEAK_CHECK_DENYLIST: join(tmpdir(), "no-such-denylist.txt") },
+  });
   assert.equal(result.status, 1);
   assert.match(result.stdout, new RegExp(`${sha} message:1  ticket id: QFP-4821`));
   assert.match(result.stdout, new RegExp(`${sha} README\\.md:2  git host: github\\.quillfeather-corp\\.com`));
@@ -148,7 +177,11 @@ test("commits mode flags a committed denylist file and ignores removed lines", (
   writeFileSync(join(dir, "denylist.txt"), "nothing\n");
   git("add", ".");
   git("commit", "-q", "-m", "chore: tidy");
-  const result = spawnSync(process.execPath, [script, "commits", "HEAD~1..HEAD"], { cwd: dir, encoding: "utf8", env: { ...process.env, LEAK_CHECK_DENYLIST: join(tmpdir(), "no-such-denylist.txt") } });
+  const result = spawnSync(process.execPath, [script, "commits", "HEAD~1..HEAD"], {
+    cwd: dir,
+    encoding: "utf8",
+    env: { ...process.env, LEAK_CHECK_DENYLIST: join(tmpdir(), "no-such-denylist.txt") },
+  });
   assert.equal(result.status, 1);
   assert.match(result.stdout, /denylist file: denylist\.txt/);
   assert.doesNotMatch(result.stdout, /quillfeather/);
@@ -160,12 +193,19 @@ test("commits mode skips this test file's planted lines and nothing else", () =>
   const bin = join(dir, "bin");
   execFileSync("git", ["-C", dir, "rm", "-q", "README.md"]);
   writeFileSync(join(dir, "README.md"), "base\n");
-  execFileSync(process.platform === "win32" ? "cmd" : "mkdir", process.platform === "win32" ? ["/c", "mkdir", bin] : ["-p", bin]);
+  execFileSync(
+    process.platform === "win32" ? "cmd" : "mkdir",
+    process.platform === "win32" ? ["/c", "mkdir", bin] : ["-p", bin],
+  );
   writeFileSync(join(bin, "leak-check.test.mjs"), "const host = 'https://github.quillfeather-corp.com';\n");
   writeFileSync(join(bin, "other.mjs"), "const host = 'https://github.quillfeather-corp.com';\n");
   git("add", ".");
   git("commit", "-q", "-m", "test: plant");
-  const result = spawnSync(process.execPath, [script, "commits", "HEAD~1..HEAD"], { cwd: dir, encoding: "utf8", env: { ...process.env, LEAK_CHECK_DENYLIST: join(tmpdir(), "no-such-denylist.txt") } });
+  const result = spawnSync(process.execPath, [script, "commits", "HEAD~1..HEAD"], {
+    cwd: dir,
+    encoding: "utf8",
+    env: { ...process.env, LEAK_CHECK_DENYLIST: join(tmpdir(), "no-such-denylist.txt") },
+  });
   assert.equal(result.status, 1);
   assert.match(result.stdout, /bin\/other\.mjs:1/);
   assert.doesNotMatch(result.stdout, /bin\/leak-check\.test\.mjs/);
@@ -195,7 +235,8 @@ test("shapes from the review are caught: IP and single-word URL hosts, path tena
       [5, "ticket id", "QFP-4821"],
     ],
   );
-  const clean = "chrome://extensions, http://localhost:3000, http://127.0.0.1:5173, https://linear.app, https://linear.app/docs, http://x, http://host/path, GPL-3.0, MPL-2.0, CVE-2024-1234";
+  const clean =
+    "chrome://extensions, http://localhost:3000, http://127.0.0.1:5173, https://linear.app, https://linear.app/docs, http://x, http://host/path, GPL-3.0, MPL-2.0, CVE-2024-1234";
   assert.deepEqual(scanText(clean, "t"), []);
 });
 
@@ -218,7 +259,12 @@ test("a secret's value is caught under the names it usually has, whatever leads 
     // Words and a number are a plain name under a _KEY, and a passphrase here.
     "DB_PASSWORD=quiet-otter-paints-fences-7",
   ];
-  for (const line of caught) assert.deepEqual(scanText(line, "t").map((hit) => hit.kind), ["assigned secret"], line);
+  for (const line of caught)
+    assert.deepEqual(
+      scanText(line, "t").map((hit) => hit.kind),
+      ["assigned secret"],
+      line,
+    );
   const clean = [
     "OPENAI_API_KEY=FAKE-TEST-KEY-1-not-a-real-secret",
     "AWS_SECRET_ACCESS_KEY=$DEPLOY_SECRET_FROM_THE_VAULT_2",
@@ -231,7 +277,11 @@ test("a secret's value is caught under the names it usually has, whatever leads 
 });
 
 function scanLast(dir, denylist = join(tmpdir(), "no-such-denylist.txt")) {
-  return spawnSync(process.execPath, [script, "commits", "HEAD~1..HEAD"], { cwd: dir, encoding: "utf8", env: { ...process.env, LEAK_CHECK_DENYLIST: denylist } });
+  return spawnSync(process.execPath, [script, "commits", "HEAD~1..HEAD"], {
+    cwd: dir,
+    encoding: "utf8",
+    env: { ...process.env, LEAK_CHECK_DENYLIST: denylist },
+  });
 }
 
 test("commits mode checks who wrote and who committed, and passes the addresses this repo already shows", () => {
@@ -239,7 +289,13 @@ test("commits mode checks who wrote and who committed, and passes the addresses 
   const commit = (author, committer) => {
     execFileSync("git", ["commit", "-q", "--allow-empty", "-m", "docs: tidy"], {
       cwd: dir,
-      env: { ...process.env, GIT_AUTHOR_NAME: "Sam", GIT_AUTHOR_EMAIL: author, GIT_COMMITTER_NAME: "Sam", GIT_COMMITTER_EMAIL: committer },
+      env: {
+        ...process.env,
+        GIT_AUTHOR_NAME: "Sam",
+        GIT_AUTHOR_EMAIL: author,
+        GIT_COMMITTER_NAME: "Sam",
+        GIT_COMMITTER_EMAIL: committer,
+      },
     });
     return git("rev-parse", "--short=7", "HEAD").trim();
   };
@@ -258,7 +314,11 @@ test("commits mode checks who wrote and who committed, and passes the addresses 
   assert.match(result.stdout, new RegExp(`${sha} committer  email: sam@quillfeather-laptop`));
   assert.doesNotMatch(result.stdout, /author/);
 
-  for (const [author, committer] of [["tommyxchow@gmail.com", "noreply@github.com"], ["noreply@anthropic.com", "Tommyxchow@gmail.com"], ["1+sam@users.noreply.github.com", own]]) {
+  for (const [author, committer] of [
+    ["tommyxchow@gmail.com", "noreply@github.com"],
+    ["noreply@anthropic.com", "Tommyxchow@gmail.com"],
+    ["1+sam@users.noreply.github.com", own],
+  ]) {
     commit(author, committer);
     assert.equal(scanLast(dir).status, 0, `${author}, ${committer}`);
   }
@@ -267,7 +327,15 @@ test("commits mode checks who wrote and who committed, and passes the addresses 
 test("commits mode checks an author's name and address against the denylist", () => {
   const { dir, git } = repo();
   // A company-managed GitHub account carries the company in its name.
-  git("commit", "-q", "--allow-empty", "-m", "docs: tidy", "--author", "Sam <1+sam_quillfeather@users.noreply.github.com>");
+  git(
+    "commit",
+    "-q",
+    "--allow-empty",
+    "-m",
+    "docs: tidy",
+    "--author",
+    "Sam <1+sam_quillfeather@users.noreply.github.com>",
+  );
   assert.match(scanLast(dir, scratch("denylist.txt", DENYLIST)).stdout, /author  denylisted name: quillfeather/);
   git("commit", "-q", "--allow-empty", "-m", "docs: tidy", "--author", "Marisol Okafor <test@example.com>");
   assert.match(scanLast(dir, scratch("denylist.txt", DENYLIST)).stdout, /author  denylisted name: Marisol Okafor/);
@@ -325,7 +393,10 @@ test("copy checks and prints text that isn't a note, and leaves the clipboard al
     });
     assert.equal(result.status, 0, result.stderr);
     assert.equal(existsSync(out), false, "it wrote the clipboard");
-    assert.equal(result.stdout, `${body}leak-check: clean (denylist: none), but not copied, since it doesn't start with "UPSTREAM NOTE"\n`);
+    assert.equal(
+      result.stdout,
+      `${body}leak-check: clean (denylist: none), but not copied, since it doesn't start with "UPSTREAM NOTE"\n`,
+    );
   }
 });
 
@@ -348,7 +419,10 @@ test("the checker runs as one file, with nothing else from the repo beside it", 
   const env = { ...process.env, LEAK_CHECK_DENYLIST: `${alone}.none` };
   const clean = spawnSync(process.execPath, [alone], { input: "nothing private here", encoding: "utf8", env });
   assert.equal(clean.status, 0, clean.stderr);
-  assert.equal(spawnSync(process.execPath, [alone], { input: `API_KEY=${FAKE_VALUE}`, encoding: "utf8", env }).status, 1);
+  assert.equal(
+    spawnSync(process.execPath, [alone], { input: `API_KEY=${FAKE_VALUE}`, encoding: "utf8", env }).status,
+    1,
+  );
 });
 
 test("the checker and Docs call the same names secret", () => assert.equal(SECRET_NAME, NAME_IN_DOCS));

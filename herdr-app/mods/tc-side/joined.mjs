@@ -16,10 +16,19 @@ export function joinedInto(folder, sha, own) {
       const [taken, branch] = line.trim().split(/\s+/);
       if (taken === sha) into = branch;
     }
-  } catch { return null; } // Nothing was ever landed that way here.
+  } catch {
+    return null;
+  } // Nothing was ever landed that way here.
   if (!into || into === own) return null;
-  const git = (...args) => spawnSync("git", ["-C", folder, ...args], { encoding: "utf8", windowsHide: true, env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" } });
+  const git = (...args) =>
+    spawnSync("git", ["-C", folder, ...args], {
+      encoding: "utf8",
+      windowsHide: true,
+      env: { ...process.env, GIT_OPTIONAL_LOCKS: "0" },
+    });
   if (git("rev-parse", "--verify", "--quiet", `refs/heads/${into}`).status !== 0) return null;
   const { status, stdout } = git("status", "--porcelain");
-  return status === 0 && !stdout.split("\n").some((line) => line && !/^\?\? (.*\/)?\.DS_Store\r?$/.test(line)) ? into : null;
+  return status === 0 && !stdout.split("\n").some((line) => line && !/^\?\? (.*\/)?\.DS_Store\r?$/.test(line))
+    ? into
+    : null;
 }

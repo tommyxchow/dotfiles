@@ -1,15 +1,25 @@
 // What the sidebar's Inbox says: the questions on an HQ session's board. No host calls, so Node
 // tests it directly; inbox.js reads the files and draws.
 
-const plain = (s) => s.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/`([^`]+)`/g, "$1").replace(/\*\*([^*]+)\*\*/g, "$1").trim();
+const plain = (s) =>
+  s
+    .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .trim();
 const sentence = (s) => /^.*?[.!?](?=\s|$)/.exec(s)?.[0] ?? s;
 const capital = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 // The bracketed part that holds the pick, with any brackets inside it: where it starts, and its words.
 function optionsIn(says) {
   for (let i = says.indexOf("("); i >= 0; i = says.indexOf("(", i + 1)) {
-    let depth = 0, end = i;
-    do { if (says[end] === "(") depth++; else if (says[end] === ")") depth--; end++; } while (depth && end < says.length);
+    let depth = 0,
+      end = i;
+    do {
+      if (says[end] === "(") depth++;
+      else if (says[end] === ")") depth--;
+      end++;
+    } while (depth && end < says.length);
     const words = says.slice(i + 1, end - 1);
     if (!depth && /\bpick\b/.test(words) && words !== "pick") return { at: i, words };
   }
@@ -20,7 +30,8 @@ function optionsIn(says) {
 function pickOf(words) {
   const parts = words.split(/ \/ |;/).map((part) => part.trim());
   for (const part of parts) {
-    const [, letter, says] = /\b([a-z]), pick(?:: *(.*))?$/.exec(part) ?? /\bpick ([a-z])\b(?:: *(.*))?$/.exec(part) ?? [];
+    const [, letter, says] =
+      /\b([a-z]), pick(?:: *(.*))?$/.exec(part) ?? /\bpick ([a-z])\b(?:: *(.*))?$/.exec(part) ?? [];
     if (!letter) continue;
     const own = says || parts.map((p) => /^([a-z]): *(.*)$/.exec(p)).find((p) => p?.[1] === letter)?.[2];
     return own ? `${letter}, ${own}` : letter;
@@ -33,8 +44,12 @@ function pickOf(words) {
 function choicesOf(words, pick) {
   const found = new Map();
   for (const part of words.split(/(?: \/ |, |;\s*)(?=(?:pick )?[a-z](?:, pick)?\s*(?::|$|;| \/ |, pick\b))/)) {
-    const [, letter, says] = /^([a-z])(?:, pick)?\s*(?::\s*(.*))?$/.exec(part.trim()) ?? /^pick ([a-z])\s*(?::\s*(.*))?$/.exec(part.trim()) ?? [];
-    if (letter && !found.get(letter)?.label) found.set(letter, { letter, label: plain((says ?? "").split(";")[0]), why: "", recommended: letter === pick });
+    const [, letter, says] =
+      /^([a-z])(?:, pick)?\s*(?::\s*(.*))?$/.exec(part.trim()) ??
+      /^pick ([a-z])\s*(?::\s*(.*))?$/.exec(part.trim()) ??
+      [];
+    if (letter && !found.get(letter)?.label)
+      found.set(letter, { letter, label: plain((says ?? "").split(";")[0]), why: "", recommended: letter === pick });
   }
   return [...found.values()].sort((a, b) => a.letter.localeCompare(b.letter));
 }
@@ -44,23 +59,42 @@ function choicesOf(words, pick) {
 // the letters have to run from a with none left out, and the pick has to be one of them. Null for anything else, since no words
 // are better than ones nobody picked.
 function markedChoicesOf(words, pick) {
-  const parts = words.split(/(?: \/ |, |;\s*)(?=(?:pick )?[a-z](?:[.:=),;]|\s*[=–—-]\s|\s*$))|\s[-–—]\s+(?=pick [a-z]\s*$)/).map((part) => part.trim()).filter((part) => !/^(?:pick [a-z]|[a-z], pick)$/.test(part));
+  const parts = words
+    .split(/(?: \/ |, |;\s*)(?=(?:pick )?[a-z](?:[.:=),;]|\s*[=–—-]\s|\s*$))|\s[-–—]\s+(?=pick [a-z]\s*$)/)
+    .map((part) => part.trim())
+    .filter((part) => !/^(?:pick [a-z]|[a-z], pick)$/.test(part));
   const found = parts.map((part) => /^([a-z])(?:[.:=)]|\s*[=–—-](?=\s))\s+(.+)$/.exec(part));
-  if (found.length < 2 || !found.every((m, i) => m?.[1] === String.fromCharCode(97 + i)) || !found.some((m) => m[1] === pick)) return null;
-  const choices = found.map(([, letter, says]) => ({ letter, label: plain(says.split(";")[0]), why: "", recommended: letter === pick }));
+  if (
+    found.length < 2 ||
+    !found.every((m, i) => m?.[1] === String.fromCharCode(97 + i)) ||
+    !found.some((m) => m[1] === pick)
+  )
+    return null;
+  const choices = found.map(([, letter, says]) => ({
+    letter,
+    label: plain(says.split(";")[0]),
+    why: "",
+    recommended: letter === pick,
+  }));
   // A letter still among a choice's words can be the next one's, with no mark or after "or", or the pick's.
-  return choices.some((one) => /(?<![\p{L}\p{N}'’])(?:[b-z]|pick [a-z])(?![\p{L}\p{N}])/u.test(one.label)) ? null : choices;
+  return choices.some((one) => /(?<![\p{L}\p{N}'’])(?:[b-z]|pick [a-z])(?![\p{L}\p{N}])/u.test(one.label))
+    ? null
+    : choices;
 }
 function optionsOf(words, pick) {
-  const choices = choicesOf(words, pick), marked = markedChoicesOf(words, pick);
+  const choices = choicesOf(words, pick),
+    marked = markedChoicesOf(words, pick);
   // One mark after another, "a: one list / b. two lists", reads as fewer choices that way.
-  return marked && (!choices.find((one) => one.letter === pick)?.label || marked.length > choices.length) ? marked : choices;
+  return marked && (!choices.find((one) => one.letter === pick)?.label || marked.length > choices.length)
+    ? marked
+    : choices;
 }
 
 // One line each in the board's "## Needs you" section, like
 // "- 10. nav-menu: menu look (a, pick: one list / b: two lists). See ~/.claude/plans/menu.md".
 // A line with no number isn't waiting on an answer.
-const needsYou = (board) => (/^## Needs you\s*$([\s\S]*?)(?=^## |(?![\s\S]))/m.exec((board ?? "").replace(/\r/g, ""))?.[1] ?? "").split("\n");
+const needsYou = (board) =>
+  (/^## Needs you\s*$([\s\S]*?)(?=^## |(?![\s\S]))/m.exec((board ?? "").replace(/\r/g, ""))?.[1] ?? "").split("\n");
 // The number can be bold, as chat writes it.
 const QUESTION = /^- (?:\*\*(\d+)\.\*\*|(\d+)\.) ([^:\s]+): (.+)$/;
 
@@ -73,10 +107,20 @@ const CHOICES = /^(.*[?.:)]\s+)(a\s.*?\s\/\s+b\s.*)$/;
 // What only says when or why it was written, which isn't what it asks.
 const ASIDES = [/\s*\([^()]*\)(?=\s*(?::|, asked\b))/g, /^\s*\([^()]*\)/, /, asked \d{1,2}(?::\d\d)?\s?[ap]m\b[^:]*/];
 function looseOne(line) {
-  const [, number, all] = LOOSE.exec(line) ?? [], bracketed = all && optionsIn(all), [, before, after] = (!bracketed && all && CHOICES.exec(all)) || [];
-  const options = bracketed ? optionsOf(bracketed.words, pickOf(bracketed.words)?.[0]) : after ? spokenChoices(after) : [];
+  const [, number, all] = LOOSE.exec(line) ?? [],
+    bracketed = all && optionsIn(all),
+    [, before, after] = (!bracketed && all && CHOICES.exec(all)) || [];
+  const options = bracketed
+    ? optionsOf(bracketed.words, pickOf(bracketed.words)?.[0])
+    : after
+      ? spokenChoices(after)
+      : [];
   if (!options.some((one) => one.recommended)) return null;
-  const words = ASIDES.reduce((left, aside) => left.replace(aside, ""), bracketed ? all.slice(0, bracketed.at) : before).replace(/^\s*:\s*|\s*[:.]?\s*$/g, ""), [, who, says] = /^([a-z\d]+(?:-[a-z\d]+)*): (.+)$/.exec(words) ?? [];
+  const words = ASIDES.reduce(
+      (left, aside) => left.replace(aside, ""),
+      bracketed ? all.slice(0, bracketed.at) : before,
+    ).replace(/^\s*:\s*|\s*[:.]?\s*$/g, ""),
+    [, who, says] = /^([a-z\d]+(?:-[a-z\d]+)*): (.+)$/.exec(words) ?? [];
   return says || words ? { number, who: who ?? "hq", says: all, words: says ?? words, options } : null;
 }
 // "a (pick) yes, nothing is lost / b keep asking, as today. Picture …": each choice's name runs to its first comma, and the
@@ -85,8 +129,17 @@ function spokenChoices(words) {
   const parts = words.split(/\s\/\s+(?=[a-z]\s)/);
   if (!parts.every((part, i) => part.startsWith(`${String.fromCharCode(97 + i)} `))) return [];
   return parts.map((part, i) => {
-    const says = part.slice(2).replace(/\s*\(pick\)\s*/, " ").trim(), [name, ...why] = (i === parts.length - 1 ? sentence(says) : says).split(/(?<=[,;])\s+/);
-    return { letter: part[0], label: plain(name.replace(/[,;.]$/, "")), why: capital(plain(why.join(" ").replace(/\.$/, ""))), recommended: /\(pick\)/.test(part) };
+    const says = part
+        .slice(2)
+        .replace(/\s*\(pick\)\s*/, " ")
+        .trim(),
+      [name, ...why] = (i === parts.length - 1 ? sentence(says) : says).split(/(?<=[,;])\s+/);
+    return {
+      letter: part[0],
+      label: plain(name.replace(/[,;.]$/, "")),
+      why: capital(plain(why.join(" ").replace(/\.$/, ""))),
+      recommended: /\(pick\)/.test(part),
+    };
   });
 }
 
@@ -94,11 +147,23 @@ function spokenChoices(words) {
 // "- nav-flicker: tommychow.com, ... push held for the invoice export · worker". One that ends in "· me" waits on you.
 const HOLD = /\bpush (?:is )?held (for|until) ((?:[^.,;(·]|\.(?=\S))+)/i;
 export function heldOn(board) {
-  const lines = (/^## Workers\s*$([\s\S]*?)(?=^## |(?![\s\S]))/m.exec((board ?? "").replace(/\r/g, ""))?.[1] ?? "").split("\n");
-  return new Map(lines.map((line) => {
-    const [, name, says] = /^- ([^:\s]+?)(?: \([^)]*\))?: (.+)$/.exec(line) ?? [], [, word, what] = (says && HOLD.exec(plain(says))) || [];
-    return name && [name, / · me\s*$/.test(says) ? { you: true } : what && { says: `Waits ${word.toLowerCase()} ${what.trim()}` }];
-  }).filter((one) => one?.[1]));
+  const lines = (
+    /^## Workers\s*$([\s\S]*?)(?=^## |(?![\s\S]))/m.exec((board ?? "").replace(/\r/g, ""))?.[1] ?? ""
+  ).split("\n");
+  return new Map(
+    lines
+      .map((line) => {
+        const [, name, says] = /^- ([^:\s]+?)(?: \([^)]*\))?: (.+)$/.exec(line) ?? [],
+          [, word, what] = (says && HOLD.exec(plain(says))) || [];
+        return (
+          name && [
+            name,
+            / · me\s*$/.test(says) ? { you: true } : what && { says: `Waits ${word.toLowerCase()} ${what.trim()}` },
+          ]
+        );
+      })
+      .filter((one) => one?.[1]),
+  );
 }
 
 // Whether a numbered line there isn't in a shape it knows, so a question may be missing from the list. So is one written
@@ -107,21 +172,40 @@ export function heldOn(board) {
 const MARKED = /^\s*[-*] (?:OPEN \**|\*\*)(\d+)\b.*(?:\(pick\)|, pick\b)/;
 const known = (line) => QUESTION.test(line) || Boolean(looseOne(line));
 export const unreadable = (board) => {
-  const listed = needsYou(board), shown = new Set(questionsOn(board, "").map((ask) => ask.number));
-  return listed.some((line) => (/^\s*[-*] \**\d+\**[.)]/.test(line) || MARKED.test(line)) && !known(line)) ||
-    (board ?? "").replace(/\r/g, "").replace(/^## Parked\s*$[\s\S]*?(?=^## |(?![\s\S]))/m, "").split("\n")
-      .some((line) => MARKED.test(line) && !listed.includes(line) && !shown.has(MARKED.exec(line)[1]));
+  const listed = needsYou(board),
+    shown = new Set(questionsOn(board, "").map((ask) => ask.number));
+  return (
+    listed.some((line) => (/^\s*[-*] \**\d+\**[.)]/.test(line) || MARKED.test(line)) && !known(line)) ||
+    (board ?? "")
+      .replace(/\r/g, "")
+      .replace(/^## Parked\s*$[\s\S]*?(?=^## |(?![\s\S]))/m, "")
+      .split("\n")
+      .some((line) => MARKED.test(line) && !listed.includes(line) && !shown.has(MARKED.exec(line)[1]))
+  );
 };
 
 // For HQ's wait-guard.sh: which numbers in a message's Next block the Inbox doesn't show, and which it shows with no reason
 // under the recommended choice, or with none of the choices its line marks.
 export function notShown(message, board) {
-  const block = (message ?? "").replace(/\r/g, "").split(/^[#*\s]*Next\b/m).slice(1).join(""), asks = needsYou(board).flatMap((line) => questionsOn(`## Needs you\n${line}\n`, "").map((ask) => ({ ...ask, line })));
+  const block = (message ?? "")
+      .replace(/\r/g, "")
+      .split(/^[#*\s]*Next\b/m)
+      .slice(1)
+      .join(""),
+    asks = needsYou(board).flatMap((line) =>
+      questionsOn(`## Needs you\n${line}\n`, "").map((ask) => ({ ...ask, line })),
+    );
   const numbers = [...new Set([...block.matchAll(/^\s*[-*] \*\*(\d+)\.?\*\*/gm)].map(([, number]) => number))];
   return {
     missing: numbers.filter((number) => !asks.some((ask) => ask.number === number)),
-    bare: numbers.filter((number) => asks.some((ask) => ask.number === number && (ask.options.some((one) => one.recommended && !one.why) ||
-      (!ask.options.some((one) => one.recommended) && /\(pick\)|, pick\b|\bpick [a-z]\b/.test(ask.line))))),
+    bare: numbers.filter((number) =>
+      asks.some(
+        (ask) =>
+          ask.number === number &&
+          (ask.options.some((one) => one.recommended && !one.why) ||
+            (!ask.options.some((one) => one.recommended) && /\(pick\)|, pick\b|\bpick [a-z]\b/.test(ask.line))),
+      ),
+    ),
   };
 }
 
@@ -129,12 +213,32 @@ export function notShown(message, board) {
 const ALONE = /\b(?:can['’]t|cannot) be undone\b/i;
 // In the board's own order, since HQ keeps the most urgent first. Answers find theirs by number.
 export function questionsOn(board, home) {
-  return needsYou(board).map((line) => {
-    const [, bold, bare, name, rest] = QUESTION.exec(line) ?? [], loose = rest && optionsIn(rest) ? null : looseOne(line), { who, says } = loose ?? { who: name, says: rest }, number = loose?.number ?? bold ?? bare;
-    if (!number) return null;
-    const options = loose ? null : optionsIn(says), pick = options && pickOf(options.words), doc = /~(\/[^`;()]*?\.md)\b/.exec(says)?.[1], best = loose?.options.find((one) => one.recommended);
-    // A file it names reads by its name alone, as a path would take both lines.
-    const text = plain(loose ? loose.words : options ? says.slice(0, options.at) : sentence(says)).replace(/~\/[^;()]*?([^/;()]+\.md)\b/g, "$1").replace(/\.$/, "");
-    return { number, who, text: capital(text), pick: best ? `${number}${[best.letter, best.label].filter(Boolean).join(", ")}` : pick && plain(`${number}${pick}`), options: loose?.options ?? (pick ? optionsOf(options.words, pick[0]) : []), doc: doc ? home + doc : null, ...(ALONE.test(line) && { alone: true }) };
-  }).filter(Boolean);
+  return needsYou(board)
+    .map((line) => {
+      const [, bold, bare, name, rest] = QUESTION.exec(line) ?? [],
+        loose = rest && optionsIn(rest) ? null : looseOne(line),
+        { who, says } = loose ?? { who: name, says: rest },
+        number = loose?.number ?? bold ?? bare;
+      if (!number) return null;
+      const options = loose ? null : optionsIn(says),
+        pick = options && pickOf(options.words),
+        doc = /~(\/[^`;()]*?\.md)\b/.exec(says)?.[1],
+        best = loose?.options.find((one) => one.recommended);
+      // A file it names reads by its name alone, as a path would take both lines.
+      const text = plain(loose ? loose.words : options ? says.slice(0, options.at) : sentence(says))
+        .replace(/~\/[^;()]*?([^/;()]+\.md)\b/g, "$1")
+        .replace(/\.$/, "");
+      return {
+        number,
+        who,
+        text: capital(text),
+        pick: best
+          ? `${number}${[best.letter, best.label].filter(Boolean).join(", ")}`
+          : pick && plain(`${number}${pick}`),
+        options: loose?.options ?? (pick ? optionsOf(options.words, pick[0]) : []),
+        doc: doc ? home + doc : null,
+        ...(ALONE.test(line) && { alone: true }),
+      };
+    })
+    .filter(Boolean);
 }

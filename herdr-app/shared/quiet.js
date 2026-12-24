@@ -6,6 +6,11 @@
 export const SLIDES = 360;
 let until = 0;
 const MOST = 1000;
-export function hush(ms) { until = ms ? Math.max(until, Date.now() + ms) : 0; } // None ends it.
+export function hush(ms) {
+  until = ms ? Math.max(until, Date.now() + ms) : 0;
+} // None ends it.
 // How long is left of it, or 0. A clock set back in the middle doesn't make it longer.
-export const hushed = () => { const left = until - Date.now(); return left > 0 && left <= MOST ? left : 0; };
+export const hushed = () => {
+  const left = until - Date.now();
+  return left > 0 && left <= MOST ? left : 0;
+};

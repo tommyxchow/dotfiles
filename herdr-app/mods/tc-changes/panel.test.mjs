@@ -15,8 +15,19 @@ const loadMod = async (path) => {
 };
 // The rows a header menu lists, drawn open.
 // Opened the way a press opens it, through the popover, then shut again.
-const openMenu = (panel, menu) => { find(panel.render(cx), menu.id).handlers.on_open_change(true, cx); const root = panel.render(cx); menu.open = false; return root; };
-const cx = { timer: { every() {}, after() {} }, spawn() {}, notify() {}, stop_propagation() {}, focus_handle: () => ({}) };
+const openMenu = (panel, menu) => {
+  find(panel.render(cx), menu.id).handlers.on_open_change(true, cx);
+  const root = panel.render(cx);
+  menu.open = false;
+  return root;
+};
+const cx = {
+  timer: { every() {}, after() {} },
+  spawn() {},
+  notify() {},
+  stop_propagation() {},
+  focus_handle: () => ({}),
+};
 
 async function render(props, state = {}) {
   host.reset({ props, ...state });
@@ -40,7 +51,12 @@ async function panelShowing(path, width) {
   const { default: Panel } = await loadMod("tc-changes/main.js");
   const panel = new Panel();
   panel.init({ bare: true }, cx);
-  panel.files = Array.from({ length: 27 }, (_, i) => ({ path: i === 2 ? path : `src/file-${i}.js`, status: "M", add: 1, del: 0 }));
+  panel.files = Array.from({ length: 27 }, (_, i) => ({
+    path: i === 2 ? path : `src/file-${i}.js`,
+    status: "M",
+    add: 1,
+    del: 0,
+  }));
   panel.open = path;
   panel.width = width;
   return panel;
@@ -54,7 +70,11 @@ test("the header's menu opens the file in Files and finds in its diff, as the bu
   assert.equal(text(find(root, "menu-find")), "Find in changesCtrl+F");
   const windows = host.state.window;
   host.state.window = { ...windows, platform: "macos" };
-  assert.equal(text(find(openMenu(panel, panel.fileMenu), "menu-find")), "Find in changes⌘F", "a Mac's own key on a Mac");
+  assert.equal(
+    text(find(openMenu(panel, panel.fileMenu), "menu-find")),
+    "Find in changes⌘F",
+    "a Mac's own key on a Mac",
+  );
   host.state.window = windows;
   find(root, "menu-find").handlers.on_click(null, cx);
 
@@ -66,13 +86,24 @@ test("a refresh whose git answer hasn't changed leaves the open diff as it is, a
   const reads = [];
   host.reset({
     props: { bare: true },
-    exec: async (_command, args) => args.includes("diff") ? { code: 0, stdout: diff, stderr: "" } : { code: 1, stdout: "", stderr: "" },
-    readTextFile: async (path) => { reads.push(path); return "// a\nconst a = 2;\n"; },
+    exec: async (_command, args) =>
+      args.includes("diff") ? { code: 0, stdout: diff, stderr: "" } : { code: 1, stdout: "", stderr: "" },
+    readTextFile: async (path) => {
+      reads.push(path);
+      return "// a\nconst a = 2;\n";
+    },
   });
   const { default: Panel } = await loadMod("tc-changes/main.js");
   const panel = new Panel();
   panel.init({ bare: true }, cx);
-  Object.assign(panel, { root: "C:/repos/api", on: null, hasHead: true, base: { sha: "abc123" }, open: "src/a.js", context: { key: panel.key() } });
+  Object.assign(panel, {
+    root: "C:/repos/api",
+    on: null,
+    hasHead: true,
+    base: { sha: "abc123" },
+    open: "src/a.js",
+    context: { key: panel.key() },
+  });
   panel.files = [{ path: "src/a.js", status: "M", add: 1, del: 1, fresh: false }];
 
   await panel.load("src/a.js", panel.context);
@@ -95,25 +126,41 @@ async function panelOnRepo(files, state = {}) {
   const { default: Panel } = await loadMod("tc-changes/main.js");
   const panel = new Panel();
   panel.init({ bare: true }, cx);
-  Object.assign(panel, { root: "C:/repos/api", on: null, hasHead: true, base: { sha: "abc123" }, loading: false, files, context: { key: panel.key() } });
+  Object.assign(panel, {
+    root: "C:/repos/api",
+    on: null,
+    hasHead: true,
+    base: { sha: "abc123" },
+    loading: false,
+    files,
+    context: { key: panel.key() },
+  });
   return panel;
 }
 
 // Whether a View row's switch draws on: the knob at the right, on the accent color.
-const isOn = (row) => findAll(row, (n) => style(n, "bg") === theme().picked && style(n, "justify_end") === true).length === 1;
+const isOn = (row) =>
+  findAll(row, (n) => style(n, "bg") === theme().picked && style(n, "justify_end") === true).length === 1;
 
 test("the View menu's switches show what's on, and flipping one keeps the menu open", async () => {
   const panel = await panelOnRepo([{ path: "src/a.js", status: "M", add: 2, del: 1 }]);
   panel.viewMenu.open = true;
   const row = (id) => find(panel.render(cx), id);
 
-  assert.deepEqual(["split-view", "wrap-lines", "whole-file", "show-whitespace"].map((id) => isOn(row(id))), [false, true, false, false], "as they start out");
+  assert.deepEqual(
+    ["split-view", "wrap-lines", "whole-file", "show-whitespace"].map((id) => isOn(row(id))),
+    [false, true, false, false],
+    "as they start out",
+  );
   row("show-whitespace").handlers.on_click({}, cx);
   row("whole-file").handlers.on_click({}, cx);
   row("split-view").handlers.on_click({}, cx);
 
   assert.equal(panel.viewMenu.open, true);
-  assert.deepEqual(["split-view", "wrap-lines", "whole-file", "show-whitespace"].map((id) => isOn(row(id))), [true, true, true, true]);
+  assert.deepEqual(
+    ["split-view", "wrap-lines", "whole-file", "show-whitespace"].map((id) => isOn(row(id))),
+    [true, true, true, true],
+  );
   assert.equal(panel.options.hideWhitespace, false);
 });
 
@@ -131,11 +178,24 @@ test("a wide header says which branch the change is against, and a path that fit
 });
 
 // The big change from the narrow-panel report: 28 files, one of them 5,000 new lines.
-const bigChange = [{ path: "huge.txt", status: "A", add: 5000, del: 0 },
-  ...Array.from({ length: 27 }, (_, i) => ({ path: `src/file-${i}.js`, status: "M", add: 2, del: 4 }))];
+const bigChange = [
+  { path: "huge.txt", status: "A", add: 5000, del: 0 },
+  ...Array.from({ length: 27 }, (_, i) => ({ path: `src/file-${i}.js`, status: "M", add: 2, del: 4 })),
+];
 
 // As the panel is once it has read the shown session's plan.
-const withPlan = (panel, plan = {}) => Object.assign(panel, { plan: { key: panel.planWant().key, on: null, path: "C:\\Users\\me\\.claude\\plans\\fix-nav.md", guessed: false, error: null, progress: { done: 7, dropped: 0, total: 12 }, ...plan } });
+const withPlan = (panel, plan = {}) =>
+  Object.assign(panel, {
+    plan: {
+      key: panel.planWant().key,
+      on: null,
+      path: "C:\\Users\\me\\.claude\\plans\\fix-nav.md",
+      guessed: false,
+      error: null,
+      progress: { done: 7, dropped: 0, total: 12 },
+      ...plan,
+    },
+  });
 
 test("the Plan button opens a plan Docs lists in Docs, and any other as a file in Files", async () => {
   const opened = async (plan) => {
@@ -162,11 +222,26 @@ test("the Plan button opens a plan Docs lists in Docs, and any other as a file i
 test("one command Herdr refuses leaves the panel hearing the ones after it", async () => {
   host.reset({ props: { bare: true } });
   const { default: Panel } = await loadMod("tc-changes/main.js");
-  const opened = [], live = { ...cx, sleep: () => new Promise(() => {}), spawn: (task) => { task(live); } }, panel = new Panel(), turn = () => new Promise((resolve) => setImmediate(resolve));
-  panel.openInFiles = () => opened.push("files"); panel.view = () => "list"; panel.toggleTab = () => { throw new Error("refused"); };
+  const opened = [],
+    live = {
+      ...cx,
+      sleep: () => new Promise(() => {}),
+      spawn: (task) => {
+        task(live);
+      },
+    },
+    panel = new Panel(),
+    turn = () => new Promise((resolve) => setImmediate(resolve));
+  panel.openInFiles = () => opened.push("files");
+  panel.view = () => "list";
+  panel.toggleTab = () => {
+    throw new Error("refused");
+  };
   panel.init({ bare: true }, live);
-  host.command("tc-changes.open-tab"); await turn();
-  host.command("tc-changes.open-files"); await turn();
+  host.command("tc-changes.open-tab");
+  await turn();
+  host.command("tc-changes.open-files");
+  await turn();
   assert.deepEqual(opened, ["files"]);
 });
 
@@ -174,10 +249,22 @@ const manyFiles = Array.from({ length: 12 }, (_, i) => ({ path: `src/file-${i}.j
 
 test("the comment count shows only on the row of the session a send would reach", async () => {
   const roots = [[JSON.stringify([null, "C:/repos/api"]), "C:/repos/api"]];
-  const agent = (address, name) => ({ address, state: "live", agent: "claude", cwd: "C:/repos/api", name, status: "idle" });
+  const agent = (address, name) => ({
+    address,
+    state: "live",
+    agent: "claude",
+    cwd: "C:/repos/api",
+    name,
+    status: "idle",
+  });
   const panel = await panelOnRepo([{ path: "src/a.js", status: "M", add: 1, del: 0 }], {
     terminals: [agent("t1", "fix-nav"), agent("t2", "docs-pass")],
-    localStorage: { roots: JSON.stringify(roots), "comments::C:/repos/api": JSON.stringify([{ id: "c1", path: "src/a.js", lines: "1", quote: [], marks: [], text: "why?" }]) },
+    localStorage: {
+      roots: JSON.stringify(roots),
+      "comments::C:/repos/api": JSON.stringify([
+        { id: "c1", path: "src/a.js", lines: "1", quote: [], marks: [], text: "why?" },
+      ]),
+    },
   });
   panel.pinned = "t1";
   panel.context = { key: panel.key() };
@@ -185,18 +272,39 @@ test("the comment count shows only on the row of the session a send would reach"
   const root = openMenu(panel, panel.picker.menu);
 
   assert.equal(text(find(root, "session-t1")), "fix-navapi1");
-  assert.equal(text(find(root, "session-t2")), "docs-passapi", "the other session in the folder wouldn't get the comments");
-  assert.deepEqual([text(find(root, "comments-send")), find(root, "comments-send").tip], ["Send to fix-nav", undefined], "all there, so nothing to add");
+  assert.equal(
+    text(find(root, "session-t2")),
+    "docs-passapi",
+    "the other session in the folder wouldn't get the comments",
+  );
+  assert.deepEqual(
+    [text(find(root, "comments-send")), find(root, "comments-send").tip],
+    ["Send to fix-nav", undefined],
+    "all there, so nothing to add",
+  );
   host.state.terminals[0].name = "fix-the-nav-flicker-on-sign-in";
   const long = find(panel.render(cx), "comments-send");
-  assert.deepEqual([text(long), long.tip], ["Send", "Send to fix-the-nav-flicker-on-sign-in"], "never cut off in the button");
+  assert.deepEqual(
+    [text(long), long.tip],
+    ["Send", "Send to fix-the-nav-flicker-on-sign-in"],
+    "never cut off in the button",
+  );
 });
 
 test("Back to changes from Files opens that session and file in the side panel's Changes", async () => {
-  const files = [{ path: "src/a.js", status: "M", add: 1, del: 0 }, { path: "src/b.js", status: "M", add: 1, del: 0 }];
+  const files = [
+    { path: "src/a.js", status: "M", add: 1, del: 0 },
+    { path: "src/b.js", status: "M", add: 1, del: 0 },
+  ];
   const panel = await panelOnRepo(files);
   panel.open = "src/a.js";
-  host.state.shared["tc-changes.back"] = { pinned: null, location: null, path: "src/b.js", revealed: false, at: Date.now() };
+  host.state.shared["tc-changes.back"] = {
+    pinned: null,
+    location: null,
+    path: "src/b.js",
+    revealed: false,
+    at: Date.now(),
+  };
 
   panel.render(cx);
 
@@ -216,10 +324,22 @@ test("a filter left over from a longer list doesn't empty a short one that has n
 
 test("with no agent to receive the send, each session in the folder shows the count, so you can pick one", async () => {
   const roots = [[JSON.stringify([null, "C:/repos/api"]), "C:/repos/api"]];
-  const agent = (address, name) => ({ address, state: "live", agent: "claude", cwd: "C:/repos/api", name, status: "idle" });
+  const agent = (address, name) => ({
+    address,
+    state: "live",
+    agent: "claude",
+    cwd: "C:/repos/api",
+    name,
+    status: "idle",
+  });
   const panel = await panelOnRepo([{ path: "src/a.js", status: "M", add: 1, del: 0 }], {
     terminals: [agent("t1", "fix-nav"), agent("t2", "docs-pass")],
-    localStorage: { roots: JSON.stringify(roots), "comments::C:/repos/api": JSON.stringify([{ id: "c1", path: "src/a.js", lines: "1", quote: [], marks: [], text: "why?" }]) },
+    localStorage: {
+      roots: JSON.stringify(roots),
+      "comments::C:/repos/api": JSON.stringify([
+        { id: "c1", path: "src/a.js", lines: "1", quote: [], marks: [], text: "why?" },
+      ]),
+    },
   });
 
   const root = openMenu(panel, panel.picker.menu);
@@ -227,7 +347,8 @@ test("with no agent to receive the send, each session in the folder shows the co
   assert.equal(panel.target(), null, "following focus with no agent focused");
   assert.equal(text(find(root, "session-t1")), "fix-navapi1");
   assert.equal(text(find(root, "session-t2")), "docs-passapi1");
-  const said = () => /(No agent runs in this folder\. )?Pick a session above to send comments to\./.exec(text(panel.render(cx)))?.[0];
+  const said = () =>
+    /(No agent runs in this folder\. )?Pick a session above to send comments to\./.exec(text(panel.render(cx)))?.[0];
   assert.equal(said(), "Pick a session above to send comments to.", "a shell beside them has the focus");
   host.state.terminals = [];
   assert.equal(said(), "No agent runs in this folder. Pick a session above to send comments to.");
@@ -237,8 +358,10 @@ test("with no agent to receive the send, each session in the folder shows the co
 const stateLine = (root, words) => findAll(root, (node) => style(node, "min_h") === 28 && text(node) === words)[0];
 
 test("a git error says what failed in the error color, and tries again; a folder with no repo isn't an error", async () => {
-  const panel = await panelOnRepo([]), asked = [];
-  panel.error = "Error: fatal: unable to read index file"; panel.refresh = (_cx, force) => asked.push(force);
+  const panel = await panelOnRepo([]),
+    asked = [];
+  panel.error = "Error: fatal: unable to read index file";
+  panel.refresh = (_cx, force) => asked.push(force);
 
   const line = stateLine(panel.render(cx), "Couldn't load the changes. fatal: unable to read index file");
   assert.equal(style(line, "text_color"), theme().error);
@@ -267,11 +390,16 @@ test("ticking Viewed opens the next file you haven't viewed, skipping ones you h
 test("pending comments fold to one row with Send, and open on a click", async () => {
   const roots = [[JSON.stringify([null, "C:/repos/api"]), "C:/repos/api"]];
   const panel = await panelOnRepo([{ path: "src/a.js", status: "M", add: 1, del: 0 }], {
-    terminals: [{ address: "t1", state: "live", agent: "claude", cwd: "C:/repos/api", name: "fix-nav", status: "idle" }],
-    localStorage: { roots: JSON.stringify(roots), "comments::C:/repos/api": JSON.stringify([
-      { id: "c1", path: "src/a.js", lines: "1", quote: [], marks: [], text: "why?" },
-      { id: "c2", path: "src/a.js", lines: "4", quote: [], marks: [], text: "rename this" },
-    ]) },
+    terminals: [
+      { address: "t1", state: "live", agent: "claude", cwd: "C:/repos/api", name: "fix-nav", status: "idle" },
+    ],
+    localStorage: {
+      roots: JSON.stringify(roots),
+      "comments::C:/repos/api": JSON.stringify([
+        { id: "c1", path: "src/a.js", lines: "1", quote: [], marks: [], text: "why?" },
+        { id: "c2", path: "src/a.js", lines: "4", quote: [], marks: [], text: "rename this" },
+      ]),
+    },
   });
   panel.pinned = "t1";
   panel.context = { key: panel.key() };
@@ -283,8 +411,16 @@ test("pending comments fold to one row with Send, and open on a click", async ()
   find(folded, "comments-toggle").handlers.on_click(null, cx);
 
   const open = panel.render(cx);
-  assert.equal(text(find(open, "comment-c2")), "a.js \u00b7 line 4rename this", "which lines it's about, then its words under them");
-  assert.equal(style(find(open, "comment-remove-c1"), "size"), ROW, "easy to hit beside a row whose own click jumps the diff");
+  assert.equal(
+    text(find(open, "comment-c2")),
+    "a.js \u00b7 line 4rename this",
+    "which lines it's about, then its words under them",
+  );
+  assert.equal(
+    style(find(open, "comment-remove-c1"), "size"),
+    ROW,
+    "easy to hit beside a row whose own click jumps the diff",
+  );
 
   // At the foot of the file column there's room for the button's word alone.
   panel.width = 830;
@@ -296,20 +432,33 @@ test("pending comments fold to one row with Send, and open on a click", async ()
 // A cx whose spawn runs its task, so a test can wait for the async work a click starts.
 function runningCx() {
   const tasks = [];
-  const spawn = (task) => { tasks.push(task({ ...cx, spawn })); }, live = { ...cx, spawn, settle: () => Promise.all(tasks) };
+  const spawn = (task) => {
+      tasks.push(task({ ...cx, spawn }));
+    },
+    live = { ...cx, spawn, settle: () => Promise.all(tasks) };
   return live;
 }
 
 test("ticking Viewed on an untracked file moves on once its blob hash comes back", async () => {
-  const panel = await panelOnRepo([
-    { path: "notes/new.md", status: "U", add: 3, del: 0, fresh: true },
-    { path: "src/b.js", status: "M", add: 2, del: 0 },
-  ], { exec: async (_command, args) => args.includes("hash-object") ? { code: 0, stdout: "9f2c1e\n", stderr: "" } : { code: 1, stdout: "", stderr: "" } });
+  const panel = await panelOnRepo(
+    [
+      { path: "notes/new.md", status: "U", add: 3, del: 0, fresh: true },
+      { path: "src/b.js", status: "M", add: 2, del: 0 },
+    ],
+    {
+      exec: async (_command, args) =>
+        args.includes("hash-object")
+          ? { code: 0, stdout: "9f2c1e\n", stderr: "" }
+          : { code: 1, stdout: "", stderr: "" },
+    },
+  );
   panel.pick("notes/new.md", cx);
   const live = runningCx();
 
   panel.toggleViewed(live);
-  live.spawn = () => { throw new Error("cx is no longer valid"); }; // Herdr refuses the press's own by the time the hash is back.
+  live.spawn = () => {
+    throw new Error("cx is no longer valid");
+  }; // Herdr refuses the press's own by the time the hash is back.
   await live.settle();
 
   assert.equal(panel.files[0].viewed, true);
@@ -321,7 +470,10 @@ test("ticking Viewed on an untracked file moves on once its blob hash comes back
 // file column, side by side, with one line far longer than half of that. Long lines scroll
 // sideways only with wrapping off, so these panels turn it off; wrapPanel below leaves it on.
 const wideLine = `const message = "${"a much longer replacement line that runs well past the edge ".repeat(3)}";`;
-async function splitPanel(lines = ["@@ -1,3 +1,3 @@", " const a = 1;", "-const b = 2;", `+${wideLine}`, " const c = 3;"], wrap = false) {
+async function splitPanel(
+  lines = ["@@ -1,3 +1,3 @@", " const a = 1;", "-const b = 2;", `+${wideLine}`, " const c = 3;"],
+  wrap = false,
+) {
   const file = { path: "src/a.js", status: "M", add: 1, del: 1 };
   const panel = await panelOnRepo([file], { shared: { "tc.wrapLines": wrap } });
   panel.open = file.path;
@@ -334,10 +486,20 @@ async function splitPanel(lines = ["@@ -1,3 +1,3 @@", " const a = 1;", "-const b
 const frame = (panel) => find(panel.render(cx), "changes-diff-frame");
 const wheel = (panel, delta, modifiers = {}) => {
   let stopped = false;
-  frame(panel).handlers.on_scroll_wheel({ delta, modifiers, touch_phase: "moved" }, { ...cx, notify() {}, stop_propagation() { stopped = true; } });
+  frame(panel).handlers.on_scroll_wheel(
+    { delta, modifiers, touch_phase: "moved" },
+    {
+      ...cx,
+      notify() {},
+      stop_propagation() {
+        stopped = true;
+      },
+    },
+  );
   return stopped;
 };
-const changedCell = (panel) => panel.cells.findIndex((cell) => cell.left != null && cell.right != null && panel.rows[cell.right].kind === "+");
+const changedCell = (panel) =>
+  panel.cells.findIndex((cell) => cell.left != null && cell.right != null && panel.rows[cell.right].kind === "+");
 
 test("shift with a plain wheel scrolls the halves sideways, and a plain wheel still scrolls the diff down", async () => {
   const panel = await splitPanel();
@@ -361,19 +523,46 @@ test("in a half scrolled sideways, a press still picks its side by where it land
 });
 
 test("a gap row lights while pressed and shows its lines only when released over it", async () => {
-  const lines = Array.from({ length: 30 }, (_, k) => k + 1 === 20 ? "changed 20" : `line ${k + 1}`);
+  const lines = Array.from({ length: 30 }, (_, k) => (k + 1 === 20 ? "changed 20" : `line ${k + 1}`));
   host.reset({
     props: { bare: true },
-    exec: async (_command, args) => args.includes("diff") ? { code: 0, stdout: ["diff --git a/src/a.js b/src/a.js", "@@ -17,7 +17,7 @@ function load(path) {", " line 17", " line 18", " line 19", "-line 20", "+changed 20", " line 21", " line 22", " line 23", ""].join("\n"), stderr: "" } : { code: 1, stdout: "", stderr: "" },
+    exec: async (_command, args) =>
+      args.includes("diff")
+        ? {
+            code: 0,
+            stdout: [
+              "diff --git a/src/a.js b/src/a.js",
+              "@@ -17,7 +17,7 @@ function load(path) {",
+              " line 17",
+              " line 18",
+              " line 19",
+              "-line 20",
+              "+changed 20",
+              " line 21",
+              " line 22",
+              " line 23",
+              "",
+            ].join("\n"),
+            stderr: "",
+          }
+        : { code: 1, stdout: "", stderr: "" },
     readTextFile: async () => lines.join("\n") + "\n",
   });
   const { default: Panel } = await loadMod("tc-changes/main.js");
   const panel = new Panel();
   panel.init({ bare: true }, cx);
-  Object.assign(panel, { root: "C:/repos/api", on: null, hasHead: true, base: { sha: "abc123" }, open: "src/a.js", context: { key: panel.key() } });
+  Object.assign(panel, {
+    root: "C:/repos/api",
+    on: null,
+    hasHead: true,
+    base: { sha: "abc123" },
+    open: "src/a.js",
+    context: { key: panel.key() },
+  });
   panel.files = [{ path: "src/a.js", status: "M", add: 1, del: 1, fresh: false }];
   await panel.load("src/a.js", panel.context);
-  const row = rowPitch(14), header = (index) => panel.diffRow(panel.rows[index], index, theme(), 14, new Set());
+  const row = rowPitch(14),
+    header = (index) => panel.diffRow(panel.rows[index], index, theme(), 14, new Set());
   const at = (index) => ({ local_position: { x: 200, y: index * row + 4 }, modifiers: {} });
 
   assert.equal(text(header(0)), "Show 16 linesfunction load(path) {");
@@ -398,22 +587,43 @@ test("a gap row lights while pressed and shows its lines only when released over
 
 test("a comment's bar and click follow its lines when the agent adds lines above them", async () => {
   // Line 19 reads like the commented line 21, so finding it by text alone would pick line 19.
-  const base = Array.from({ length: 30 }, (_, k) => k === 18 || k === 20 ? "}" : `line ${k + 1}`);
+  const base = Array.from({ length: 30 }, (_, k) => (k === 18 || k === 20 ? "}" : `line ${k + 1}`));
   const changed = base.with(19, "changed 20");
-  const hunk = (at) => [`@@ -17,7 +${at},7 @@`, " line 17", " line 18", " }", "-line 20", "+changed 20", " }", " line 22", " line 23"];
-  let file = changed, diff = hunk(17);
+  const hunk = (at) => [
+    `@@ -17,7 +${at},7 @@`,
+    " line 17",
+    " line 18",
+    " }",
+    "-line 20",
+    "+changed 20",
+    " }",
+    " line 22",
+    " line 23",
+  ];
+  let file = changed,
+    diff = hunk(17);
   host.reset({
     props: { bare: true },
-    exec: async (_command, args) => args.includes("diff") ? { code: 0, stdout: ["diff --git a/src/a.js b/src/a.js", ...diff, ""].join("\n"), stderr: "" } : { code: 1, stdout: "", stderr: "" },
+    exec: async (_command, args) =>
+      args.includes("diff")
+        ? { code: 0, stdout: ["diff --git a/src/a.js b/src/a.js", ...diff, ""].join("\n"), stderr: "" }
+        : { code: 1, stdout: "", stderr: "" },
     readTextFile: async () => file.join("\n") + "\n",
   });
   const { default: Panel } = await loadMod("tc-changes/main.js");
   const panel = new Panel();
   panel.init({ bare: true }, cx);
-  Object.assign(panel, { root: "C:/repos/api", on: null, hasHead: true, base: { sha: "abc123" }, open: "src/a.js", context: { key: panel.key() } });
+  Object.assign(panel, {
+    root: "C:/repos/api",
+    on: null,
+    hasHead: true,
+    base: { sha: "abc123" },
+    open: "src/a.js",
+    context: { key: panel.key() },
+  });
   panel.files = [{ path: "src/a.js", status: "M", add: 1, del: 1, fresh: false }];
   await panel.load("src/a.js", panel.context);
-  const at = (text) => panel.rows.findIndex(row => row.text === text);
+  const at = (text) => panel.rows.findIndex((row) => row.text === text);
   panel.sel = { path: "src/a.js", a: at("changed 20"), b: at("changed 20") + 1 };
   panel.draft = "why a brace here?";
   panel.addComment(cx);
@@ -423,7 +633,9 @@ test("a comment's bar and click follow its lines when the agent adds lines above
   await panel.load("src/a.js", panel.context);
 
   const marked = panel.commentedMarks(panel.pending());
-  const mine = panel.rows.filter(row => row.number !== undefined && marked.has(row.kind + row.number)).map(row => `${row.number} ${row.text}`);
+  const mine = panel.rows
+    .filter((row) => row.number !== undefined && marked.has(row.kind + row.number))
+    .map((row) => `${row.number} ${row.text}`);
   assert.deepEqual(mine, ["22 changed 20", "23 }"], "the mark is on the lines commented, two lines further down");
   panel.diffScroll.scrolledTo = [];
   panel.openComment(panel.pending()[0], cx);
@@ -432,63 +644,130 @@ test("a comment's bar and click follow its lines when the agent adds lines above
 
 test("a comment's line label follows its lines, and one whose line the agent rewrote keeps its label", async () => {
   const base = Array.from({ length: 30 }, (_, k) => `line ${k + 1}`);
-  const hunk = (at, line, added) => [`@@ -${line - 3},7 +${at},7 @@`, ...[3, 2, 1].map(k => ` line ${line - k}`), `-line ${line}`, `+${added}`, ...[1, 2, 3].map(k => ` line ${line + k}`)];
+  const hunk = (at, line, added) => [
+    `@@ -${line - 3},7 +${at},7 @@`,
+    ...[3, 2, 1].map((k) => ` line ${line - k}`),
+    `-line ${line}`,
+    `+${added}`,
+    ...[1, 2, 3].map((k) => ` line ${line + k}`),
+  ];
   const changed = base.with(9, "changed 10").with(19, "changed 20");
-  let file = changed, diff = [...hunk(7, 10, "changed 10"), ...hunk(17, 20, "changed 20")];
+  let file = changed,
+    diff = [...hunk(7, 10, "changed 10"), ...hunk(17, 20, "changed 20")];
   host.reset({
     props: { bare: true },
-    exec: async (_command, args) => args.includes("diff") ? { code: 0, stdout: ["diff --git a/src/a.js b/src/a.js", ...diff, ""].join("\n"), stderr: "" } : { code: 1, stdout: "", stderr: "" },
+    exec: async (_command, args) =>
+      args.includes("diff")
+        ? { code: 0, stdout: ["diff --git a/src/a.js b/src/a.js", ...diff, ""].join("\n"), stderr: "" }
+        : { code: 1, stdout: "", stderr: "" },
     readTextFile: async () => file.join("\n") + "\n",
   });
   const { default: Panel } = await loadMod("tc-changes/main.js");
   const panel = new Panel();
   panel.init({ bare: true }, cx);
-  Object.assign(panel, { root: "C:/repos/api", on: null, hasHead: true, base: { sha: "abc123" }, open: "src/a.js", context: { key: panel.key() } });
+  Object.assign(panel, {
+    root: "C:/repos/api",
+    on: null,
+    hasHead: true,
+    base: { sha: "abc123" },
+    open: "src/a.js",
+    context: { key: panel.key() },
+  });
   panel.files = [{ path: "src/a.js", status: "M", add: 2, del: 2, fresh: false }];
   await panel.load("src/a.js", panel.context);
-  const at = (text) => panel.rows.findIndex(row => row.text === text);
-  for (const [first, last, note] of [["changed 20", "line 21", "why?"], ["changed 10", "changed 10", "rename"]]) {
+  const at = (text) => panel.rows.findIndex((row) => row.text === text);
+  for (const [first, last, note] of [
+    ["changed 20", "line 21", "why?"],
+    ["changed 10", "changed 10", "rename"],
+  ]) {
     panel.sel = { path: "src/a.js", a: at(first), b: at(last) };
     panel.draft = note;
     panel.addComment(cx);
   }
 
   file = ["// header", "import x;", ...changed.with(9, "rewritten 10")];
-  diff = ["@@ -1,3 +1,5 @@", "+// header", "+import x;", " line 1", " line 2", " line 3", ...hunk(9, 10, "rewritten 10"), ...hunk(19, 20, "changed 20")];
+  diff = [
+    "@@ -1,3 +1,5 @@",
+    "+// header",
+    "+import x;",
+    " line 1",
+    " line 2",
+    " line 3",
+    ...hunk(9, 10, "rewritten 10"),
+    ...hunk(19, 20, "changed 20"),
+  ];
   await panel.load("src/a.js", panel.context);
 
-  assert.deepEqual(panel.pending().map(c => `${c.lines} ${c.text}`), ["22-23 why?", "10 rename"]);
+  assert.deepEqual(
+    panel.pending().map((c) => `${c.lines} ${c.text}`),
+    ["22-23 why?", "10 rename"],
+  );
 });
 
 test("a renamed open file stays open under its new name, with its open gap, and its comments still mark and jump", async () => {
-  const changed = Array.from({ length: 30 }, (_, k) => k === 19 ? "changed 20" : `line ${k + 1}`);
-  const hunk = ["@@ -17,7 +17,7 @@", " line 17", " line 18", " line 19", "-line 20", "+changed 20", " line 21", " line 22", " line 23"];
+  const changed = Array.from({ length: 30 }, (_, k) => (k === 19 ? "changed 20" : `line ${k + 1}`));
+  const hunk = [
+    "@@ -17,7 +17,7 @@",
+    " line 17",
+    " line 18",
+    " line 19",
+    "-line 20",
+    "+changed 20",
+    " line 21",
+    " line 22",
+    " line 23",
+  ];
   let header = ["diff --git a/src/a.js b/src/a.js", "--- a/src/a.js", "+++ b/src/a.js"];
   host.reset({
     props: { bare: true },
-    exec: async (_command, args) => args.includes("diff") ? { code: 0, stdout: [...header, ...hunk, ""].join("\n"), stderr: "" } : { code: 1, stdout: "", stderr: "" },
+    exec: async (_command, args) =>
+      args.includes("diff")
+        ? { code: 0, stdout: [...header, ...hunk, ""].join("\n"), stderr: "" }
+        : { code: 1, stdout: "", stderr: "" },
     readTextFile: async () => changed.join("\n") + "\n",
   });
   const { default: Panel } = await loadMod("tc-changes/main.js");
   const panel = new Panel();
   panel.init({ bare: true }, cx);
-  Object.assign(panel, { root: "C:/repos/api", on: null, hasHead: true, base: { sha: "abc123" }, open: "src/a.js", context: { key: panel.key() } });
+  Object.assign(panel, {
+    root: "C:/repos/api",
+    on: null,
+    hasHead: true,
+    base: { sha: "abc123" },
+    open: "src/a.js",
+    context: { key: panel.key() },
+  });
   panel.files = [{ path: "src/a.js", status: "M", add: 1, del: 1, fresh: false }];
   await panel.load("src/a.js", panel.context);
-  panel.toggleGap(panel.rows.find(row => row.gap?.first === 1).gap);
-  const at = (text) => panel.rows.findIndex(row => row.text === text);
+  panel.toggleGap(panel.rows.find((row) => row.gap?.first === 1).gap);
+  const at = (text) => panel.rows.findIndex((row) => row.text === text);
   panel.sel = { path: "src/a.js", a: at("changed 20"), b: at("changed 20") };
   panel.draft = "why?";
   panel.addComment(cx);
 
-  header = ["diff --git a/src/a.js b/src/b.js", "similarity index 96%", "rename from src/a.js", "rename to src/b.js", "--- a/src/a.js", "+++ b/src/b.js"];
+  header = [
+    "diff --git a/src/a.js b/src/b.js",
+    "similarity index 96%",
+    "rename from src/a.js",
+    "rename to src/b.js",
+    "--- a/src/a.js",
+    "+++ b/src/b.js",
+  ];
   panel.files = [{ path: "src/b.js", oldPath: "src/a.js", status: "R", add: 1, del: 1, fresh: false }];
   panel.followOpenFile(panel.files);
   await panel.load(panel.open, panel.context);
 
   assert.equal(panel.open, "src/b.js");
-  assert.deepEqual(panel.rows.filter(row => row.kind === " " && row.number < 17).map(row => row.number), Array.from({ length: 16 }, (_, k) => k + 1), "the lines you opened above the change still show");
-  assert.deepEqual([...panel.commentedMarks(panel.pending())], ["+20"], "the comment made on src/a.js marks its line in src/b.js");
+  assert.deepEqual(
+    panel.rows.filter((row) => row.kind === " " && row.number < 17).map((row) => row.number),
+    Array.from({ length: 16 }, (_, k) => k + 1),
+    "the lines you opened above the change still show",
+  );
+  assert.deepEqual(
+    [...panel.commentedMarks(panel.pending())],
+    ["+20"],
+    "the comment made on src/a.js marks its line in src/b.js",
+  );
   panel.diffScroll.scrolledTo = [];
   panel.openComment(panel.pending()[0], cx);
   assert.equal(panel.open, "src/b.js", "clicking the comment stays on the renamed file");
@@ -498,26 +777,47 @@ test("a renamed open file stays open under its new name, with its open gap, and 
 
 test("with the side panel and a Changes tab on one file, a comment moves once when the agent adds lines above", async () => {
   // Line 13 reads like the commented line 10: a second move would land there.
-  const base = Array.from({ length: 20 }, (_, k) => k === 9 || k === 12 ? "}" : `line ${k + 1}`);
+  const base = Array.from({ length: 20 }, (_, k) => (k === 9 || k === 12 ? "}" : `line ${k + 1}`));
   const changed = base.with(11, "changed 12");
-  const hunk = (at) => [`@@ -9,7 +${at},7 @@`, " line 9", " }", " line 11", "-line 12", "+changed 12", " }", " line 14", " line 15"];
-  let file = changed, diff = hunk(9);
+  const hunk = (at) => [
+    `@@ -9,7 +${at},7 @@`,
+    " line 9",
+    " }",
+    " line 11",
+    "-line 12",
+    "+changed 12",
+    " }",
+    " line 14",
+    " line 15",
+  ];
+  let file = changed,
+    diff = hunk(9);
   host.reset({
     props: { bare: true },
-    exec: async (_command, args) => args.includes("diff") ? { code: 0, stdout: ["diff --git a/src/a.js b/src/a.js", ...diff, ""].join("\n"), stderr: "" } : { code: 1, stdout: "", stderr: "" },
+    exec: async (_command, args) =>
+      args.includes("diff")
+        ? { code: 0, stdout: ["diff --git a/src/a.js b/src/a.js", ...diff, ""].join("\n"), stderr: "" }
+        : { code: 1, stdout: "", stderr: "" },
     readTextFile: async () => file.join("\n") + "\n",
   });
   const { default: Panel } = await loadMod("tc-changes/main.js");
   const open = async () => {
     const panel = new Panel();
     panel.init({ bare: true }, cx);
-    Object.assign(panel, { root: "C:/repos/api", on: null, hasHead: true, base: { sha: "abc123" }, open: "src/a.js", context: { key: panel.key() } });
+    Object.assign(panel, {
+      root: "C:/repos/api",
+      on: null,
+      hasHead: true,
+      base: { sha: "abc123" },
+      open: "src/a.js",
+      context: { key: panel.key() },
+    });
     panel.files = [{ path: "src/a.js", status: "M", add: 1, del: 1, fresh: false }];
     await panel.load("src/a.js", panel.context);
     return panel;
   };
   const side = await open();
-  const at = side.rows.findIndex(row => row.text === "}");
+  const at = side.rows.findIndex((row) => row.text === "}");
   side.sel = { path: "src/a.js", a: at, b: at };
   side.draft = "why a brace here?";
   side.addComment(cx);
@@ -528,7 +828,11 @@ test("with the side panel and a Changes tab on one file, a comment moves once wh
   await side.load("src/a.js", side.context);
   await tab.load("src/a.js", tab.context);
 
-  assert.deepEqual(side.pending().map(c => `${c.lines} ${c.marks}`), ["13  13"], "line 10 is line 13 now, and the tab doesn't move it again to 16");
+  assert.deepEqual(
+    side.pending().map((c) => `${c.lines} ${c.marks}`),
+    ["13  13"],
+    "line 10 is line 13 now, and the tab doesn't move it again to 16",
+  );
 });
 
 test("a comment left in the side panel shows in the Changes tab, which has its own storage", async () => {
@@ -538,7 +842,14 @@ test("a comment left in the side panel shows in the Changes tab, which has its o
   const onRepo = (props) => {
     const panel = new Panel();
     panel.init(props, cx);
-    Object.assign(panel, { root: "C:/repos/api", on: null, hasHead: true, base: { sha: "abc123" }, open: "src/a.js", context: { key: panel.key() } });
+    Object.assign(panel, {
+      root: "C:/repos/api",
+      on: null,
+      hasHead: true,
+      base: { sha: "abc123" },
+      open: "src/a.js",
+      context: { key: panel.key() },
+    });
     panel.files = [{ path: "src/a.js", status: "M", add: 1, del: 0, fresh: false }];
     panel.setLines(["diff --git a/src/a.js b/src/a.js", "@@ -1,1 +1,2 @@", " one", "+two"]);
     return panel;
@@ -553,7 +864,10 @@ test("a comment left in the side panel shows in the Changes tab, which has its o
   host.state.props = {};
   const tab = onRepo({});
 
-  assert.deepEqual(tab.pending().map(c => c.text), ["why two?"]);
+  assert.deepEqual(
+    tab.pending().map((c) => c.text),
+    ["why two?"],
+  );
   tab.removeComment(tab.pending()[0].id, "list", cx);
   globalThis.localStorage = sideStore;
   host.state.props = { bare: true };
@@ -568,7 +882,7 @@ test("comments left before they were shared show in both copies, wherever they w
   const side = new Panel();
   side.init({ bare: true }, cx);
   Object.assign(side, { root: "C:/repos/api", on: null, context: { key: side.key() } });
-  const inSide = side.pending().map(c => c.text);
+  const inSide = side.pending().map((c) => c.text);
 
   globalThis.localStorage = storage();
   const tab = new Panel();
@@ -576,7 +890,10 @@ test("comments left before they were shared show in both copies, wherever they w
   Object.assign(tab, { root: "C:/repos/api", on: null, context: { key: tab.key() } });
 
   assert.deepEqual(inSide, ["why?"]);
-  assert.deepEqual(tab.pending().map(c => c.text), ["why?"]);
+  assert.deepEqual(
+    tab.pending().map((c) => c.text),
+    ["why?"],
+  );
 });
 
 test("an untracked file's lines count in the header's totals before it's opened, as the sidebar counts them", async () => {
@@ -584,7 +901,12 @@ test("an untracked file's lines count in the header's totals before it's opened,
   const notes = Array.from({ length: 121 }, (_, i) => `line ${i + 1}`).join("\n") + "\n";
   const reads = [];
   const panel = await panelOnRepo([], {
-    readTextFile: async (path) => { reads.push(path); return { "C:/repos/api/notes.md": notes, "C:/repos/api/logo.png": "PNG\0\0", "C:/repos/api/dump.sql": null }[path]; },
+    readTextFile: async (path) => {
+      reads.push(path);
+      return { "C:/repos/api/notes.md": notes, "C:/repos/api/logo.png": "PNG\0\0", "C:/repos/api/dump.sql": null }[
+        path
+      ];
+    },
   });
   const files = [
     { path: "a.js", status: "M", add: 65, del: 104, fresh: false },
@@ -598,8 +920,16 @@ test("an untracked file's lines count in the header's totals before it's opened,
   panel.open = "a.js";
 
   assert.equal(text(find(panel.render(cx), "changes-totals")), "+186−104");
-  assert.deepEqual(files.map(f => f.add), [65, 0, 0, 121], "a binary file and one too big to read count nothing");
-  assert.deepEqual(reads.sort(), ["C:/repos/api/dump.sql", "C:/repos/api/logo.png", "C:/repos/api/notes.md"], "the tracked file isn't read");
+  assert.deepEqual(
+    files.map((f) => f.add),
+    [65, 0, 0, 121],
+    "a binary file and one too big to read count nothing",
+  );
+  assert.deepEqual(
+    reads.sort(),
+    ["C:/repos/api/dump.sql", "C:/repos/api/logo.png", "C:/repos/api/notes.md"],
+    "the tracked file isn't read",
+  );
 });
 
 test("a watch batch naming only the checkout's root, Herdr's sign that everything may have changed, recounts every untracked file", async () => {
@@ -637,7 +967,11 @@ test("a Changes tab names its pane for the checkout it shows, follows it, and ke
   assert.equal(renames().length, 1, "once per checkout, however often the timer runs");
   tab.root = "C:/repos/web";
   tab.nameTabPane();
-  assert.deepEqual(renames().at(-1), ["pane.rename", { pane: "p-tab", name: "web" }], "following focus to another checkout renames it");
+  assert.deepEqual(
+    renames().at(-1),
+    ["pane.rename", { pane: "p-tab", name: "web" }],
+    "following focus to another checkout renames it",
+  );
 
   // After a restart, a new copy still knows "web" as the name it gave.
   const restarted = await open({}, [pane("web")], { "pane-names": JSON.stringify({ "p-tab": "web" }) });
@@ -658,11 +992,25 @@ test("a Changes tab names its pane for the checkout it shows, follows it, and ke
 // A panel on src/a.js in the api checkout, with these diff lines drawn and nothing scrolled.
 async function commentPanel(lines, width = 600) {
   const panel = await panelWithDiff(lines);
-  Object.assign(panel, { root: "C:/repos/api", on: null, open: "src/a.js", width, files: [{ path: "src/a.js", status: "M", add: 2, del: 1 }] });
+  Object.assign(panel, {
+    root: "C:/repos/api",
+    on: null,
+    open: "src/a.js",
+    width,
+    files: [{ path: "src/a.js", status: "M", add: 2, del: 1 }],
+  });
   return panel;
 }
 
-const HUNK = ["@@ -1,4 +1,5 @@", " const a = 1;", "-const b = 2;", "+const b = 3;", "+const c = b * 2;", " const d = 4;", " const e = 5;"];
+const HUNK = [
+  "@@ -1,4 +1,5 @@",
+  " const a = 1;",
+  "-const b = 2;",
+  "+const b = 3;",
+  "+const c = b * 2;",
+  " const d = 4;",
+  " const e = 5;",
+];
 
 test("an added comment shows under its last line with its text, and the box closes", async () => {
   const panel = await commentPanel(HUNK);
@@ -677,7 +1025,11 @@ test("an added comment shows under its last line with its text, and the box clos
   assert.ok(text(item).includes("double it in the helper instead"), "the card sits in the last line's row");
   assert.ok(text(item).includes("Lines 2–3"));
   assert.equal(text(item).includes("Pending"), false, "every card is unsent, so none says so");
-  assert.equal(panel.spans().top(5), 5 * rowPitch(14) + 10 + 40, "one line of text in a 40px strip, 5px over and 5px under");
+  assert.equal(
+    panel.spans().top(5),
+    5 * rowPitch(14) + 10 + 40,
+    "one line of text in a 40px strip, 5px over and 5px under",
+  );
 });
 
 test("the remove button on an inline comment removes it on release over it, and a press elsewhere on the card selects nothing", async () => {
@@ -686,7 +1038,8 @@ test("the remove button on an inline comment removes it on release over it, and 
   panel.draft = "why a constant?";
   panel.addComment(cx);
   panel.render(cx);
-  const row = rowPitch(14), { left, width } = panel.inlineBox(null, 14);
+  const row = rowPitch(14),
+    { left, width } = panel.inlineBox(null, 14);
 
   panel.pressRow({ local_position: { x: left + 40, y: 2 * row + 21 }, modifiers: {} }, cx);
   assert.equal(panel.sel, null, "a press on the card's text starts no selection");
@@ -707,14 +1060,18 @@ test("the remove button on an inline comment removes it on release over it, and 
 // `dy` is how far under the line the press lands.
 const pressCard = (panel, index, dx, dy = 17) => {
   const { left, width } = panel.inlineBox(null, 14);
-  const event = { local_position: { x: dx < 0 ? left + width + dx : left + dx, y: panel.spans().top(index) + rowPitch(14) + dy }, modifiers: {} };
+  const event = {
+    local_position: { x: dx < 0 ? left + width + dx : left + dx, y: panel.spans().top(index) + rowPitch(14) + dy },
+    modifiers: {},
+  };
   panel.pressRow(event, cx);
   panel.releaseRow(cx, event);
 };
 // The middle of Undo as it's drawn: after the words, which start where a card's do.
 const undoAt = (panel, index) => {
   const item = panel.withInline(panel.diffRow(panel.rows[index], index, theme(), 14, new Set()), index, theme(), 14);
-  const undo = findAll(item, (n) => String(n.elementId).startsWith("card-undo-"))[0], words = findAll(item, (n) => text(n).startsWith("Removed") && style(n, "truncate")).at(-1);
+  const undo = findAll(item, (n) => String(n.elementId).startsWith("card-undo-"))[0],
+    words = findAll(item, (n) => text(n).startsWith("Removed") && style(n, "truncate")).at(-1);
   return 40 + style(words, "w") + 8 + style(undo, "w") / 2;
 };
 const withComments = async (...notes) => {
@@ -727,7 +1084,7 @@ const withComments = async (...notes) => {
   panel.render(cx);
   return panel;
 };
-const texts = (panel) => panel.pending().map(c => c.text);
+const texts = (panel) => panel.pending().map((c) => c.text);
 
 test("a comment removed on its card leaves Undo there, which brings it back with its words, in its old place", async () => {
   const panel = await withComments([1, "first"], [1, "second"], [4, "third"]);
@@ -739,7 +1096,11 @@ test("a comment removed on its card leaves Undo there, which brings it back with
   assert.equal(panel.inline.cards.get(1)[0].removed, true, "its line stays where the card was, over the next one");
 
   pressCard(panel, 1, -17);
-  assert.deepEqual(texts(panel), ["second", "third"], "a second click where the x was does nothing, so a double click can't undo the first");
+  assert.deepEqual(
+    texts(panel),
+    ["second", "third"],
+    "a second click where the x was does nothing, so a double click can't undo the first",
+  );
 
   pressCard(panel, 1, 40);
   assert.deepEqual(texts(panel), ["second", "third"], "nor does one on its words");
@@ -747,7 +1108,10 @@ test("a comment removed on its card leaves Undo there, which brings it back with
   pressCard(panel, 1, undoAt(panel, 1));
   assert.deepEqual(panel.pending(), before);
   panel.render(cx);
-  assert.equal(panel.inline.cards.get(1).some(entry => entry.removed), false);
+  assert.equal(
+    panel.inline.cards.get(1).some((entry) => entry.removed),
+    false,
+  );
 });
 
 test("several removed comments each keep their own Undo, in any order", async () => {
@@ -773,9 +1137,12 @@ test("several removed comments each keep their own Undo, in any order", async ()
 });
 
 test("a comment removed in the list at the foot leaves Undo in its row, even when it was the last one", async (t) => {
-  const after = [], { timer } = cx;
+  const after = [],
+    { timer } = cx;
   cx.timer = { ...timer, after: (_ms, fn) => after.push(fn) };
-  t.after(() => { cx.timer = timer; });
+  t.after(() => {
+    cx.timer = timer;
+  });
   const panel = await withComments([1, "first"], [4, "second"]);
   panel.commentsOpen = true;
   const [first, second] = panel.pending();
@@ -787,7 +1154,10 @@ test("a comment removed in the list at the foot leaves Undo in its row, even whe
 
   click(root, `comment-remove-${second.id}`);
   root = panel.render(cx);
-  assert.ok(text(find(root, "comments-toggle")).startsWith("No comments"), "the rows around it stay, so its Undo doesn't move");
+  assert.ok(
+    text(find(root, "comments-toggle")).startsWith("No comments"),
+    "the rows around it stay, so its Undo doesn't move",
+  );
   assert.ok(text(root).includes("Pick a session above"));
   click(root, "comments-toggle");
   assert.ok(find(panel.render(cx), "comments-list"), "still there while it closes");
@@ -802,12 +1172,13 @@ test("a comment removed in the list at the foot leaves Undo in its row, even whe
 });
 
 test("when the agent rewrites a removed comment's line, its Undo moves to the list at the foot, opened", async () => {
-  const panel = await withComments([3, "first"]), { id } = panel.pending()[0];
+  const panel = await withComments([3, "first"]),
+    { id } = panel.pending()[0];
   panel.viewLines = null;
   panel.removeComment(id, "card", cx);
 
   const old = panel.diffLines;
-  panel.setLines(HUNK.map((line) => line === "+const b = 3;" ? "+const size = 30;" : line));
+  panel.setLines(HUNK.map((line) => (line === "+const b = 3;" ? "+const size = 30;" : line)));
   panel.followComments("src/a.js", { base: panel.diffBase, view: () => lineView(old, null) });
 
   click(panel.render(cx), `comment-undo-${id}`);
@@ -855,37 +1226,54 @@ test("a removed comment's Undo follows its line when the agent adds lines above 
 });
 
 test("a card's Undo goes away with another file, and every Undo with another session or a send", async () => {
-  const removed = async () => { const panel = await withComments([1, "first"], [4, "second"]); panel.removeComment(panel.pending()[0].id, "card", cx); return panel; };
+  const removed = async () => {
+    const panel = await withComments([1, "first"], [4, "second"]);
+    panel.removeComment(panel.pending()[0].id, "card", cx);
+    return panel;
+  };
 
   const picks = await removed();
   picks.pick("src/a.js", cx);
   assert.equal(picks.removed.length, 1);
   picks.removeComment(picks.pending()[0].id, "list", cx);
   picks.pick("src/b.js", cx);
-  assert.deepEqual(picks.removed.map(r => r.c.text), ["second"], "the list covers every file, so one removed there can still come back");
+  assert.deepEqual(
+    picks.removed.map((r) => r.c.text),
+    ["second"],
+    "the list covers every file, so one removed there can still come back",
+  );
 
   const pins = await removed();
   pins.refresh = () => {};
   pins.pin("t2", cx);
   assert.equal(pins.removed.length, 0);
 
-  for (const [code, left] of [[0, 0], [1, 1]]) {
+  for (const [code, left] of [
+    [0, 0],
+    [1, 1],
+  ]) {
     const sends = await removed();
     let sent;
     host.state.hc = async () => ({ code, stdout: "", stderr: "offline" });
     sends.removed.push({ ...sends.removed[0], key: "elsewhere" });
     sends.target = () => ({ address: "t1", label: "api" });
     sends.context = { key: sends.key() };
-    sends.send({ ...cx, spawn: (run) => { sent = run({ ...cx, sleep: async () => {} }); } });
+    sends.send({
+      ...cx,
+      spawn: (run) => {
+        sent = run({ ...cx, sleep: async () => {} });
+      },
+    });
     await sent;
-    assert.equal(sends.removed.filter(r => r.key === "elsewhere").length, 1, "another folder's Undo is left alone");
+    assert.equal(sends.removed.filter((r) => r.key === "elsewhere").length, 1, "another folder's Undo is left alone");
     assert.equal(sends.removed.length - 1, left, code ? "a send that failed keeps it" : "one that went out clears it");
   }
 });
 
 // A press on a card's Edit button: right before its remove button, on the card's first line.
 const pressEdit = (panel, index) => {
-  const { left, width } = panel.inlineBox(null, 14), y = panel.spans().top(index) + rowPitch(14) + 21;
+  const { left, width } = panel.inlineBox(null, 14),
+    y = panel.spans().top(index) + rowPitch(14) + 21;
   const event = { local_position: { x: left + width - 43, y }, modifiers: {} };
   panel.pressRow(event, cx);
   panel.releaseRow(cx, event);
@@ -900,10 +1288,15 @@ test("Edit on an inline comment opens its text in the box in place of the card, 
   panel.render(cx);
 
   pressEdit(panel, 1);
-  const root = panel.render(cx), box = find(root, "comment-box");
+  const root = panel.render(cx),
+    box = find(root, "comment-box");
   assert.equal(panel.comment.value(), "why a constant?", "the field holds the comment's text");
   assert.equal(style(box, "top"), 2 * rowPitch(14) + 5, "the box sits where the card was");
-  assert.equal(panel.inline.cards.get(1).some(entry => entry.c), false, "and the card itself is gone while it's edited");
+  assert.equal(
+    panel.inline.cards.get(1).some((entry) => entry.c),
+    false,
+    "and the card itself is gone while it's edited",
+  );
   assert.ok(text(box).includes("Line 1") && text(box).includes("Save"), text(box));
   assert.equal(find(root, "selection-copy"), null, "there's no selection to copy");
 
@@ -929,7 +1322,11 @@ test("cancelling an edit leaves the comment as it was and brings back a comment 
   click(panel.render(cx), "comment-cancel");
 
   assert.equal(panel.pending()[0].text, "why a constant?");
-  assert.deepEqual([panel.sel.a, panel.draft, panel.comment.value()], [4, "half a thought", "half a thought"], "the other box is back with its text");
+  assert.deepEqual(
+    [panel.sel.a, panel.draft, panel.comment.value()],
+    [4, "half a thought", "half a thought"],
+    "the other box is back with its text",
+  );
   assert.ok(text(find(panel.render(cx), "comment-box")).includes("CancelAdd"));
 });
 
@@ -951,9 +1348,12 @@ test("Escape in an edit leaves the comment as it was", async () => {
 });
 
 test("Escape on a new comment leaves its words with Undo, which puts it among the comments, and on an empty one nothing", async () => {
-  const panel = await withComments([1, "first"]); panel.handle = { focus() {} };
-  const escape = () => find(panel.render(cx), "changes").handlers.on_key_down({ key: "escape", keystroke: "escape" }, cx);
-  panel.sel = { path: "src/a.js", a: 3, b: 4 }; panel.setDraft("half a thought");
+  const panel = await withComments([1, "first"]);
+  panel.handle = { focus() {} };
+  const escape = () =>
+    find(panel.render(cx), "changes").handlers.on_key_down({ key: "escape", keystroke: "escape" }, cx);
+  panel.sel = { path: "src/a.js", a: 3, b: 4 };
+  panel.setDraft("half a thought");
   escape();
   assert.deepEqual([panel.sel, panel.draft, texts(panel)], [null, "", ["first"]]);
   panel.render(cx);
@@ -1008,11 +1408,15 @@ test("a press on a line below an edited comment keeps every line in place as the
 
   panel.releaseRow(cx, { local_position: { x: 200, y: y + 1 } });
   panel.render(cx);
-  assert.ok(panel.inline.cards.get(1).some(entry => entry.c), "the card is back once the press is over");
+  assert.ok(
+    panel.inline.cards.get(1).some((entry) => entry.c),
+    "the card is back once the press is over",
+  );
 });
 
 test("the comment box stays on its lines, with its words, through a switch to side by side and back", async () => {
-  const panel = await commentPanel(HUNK), marks = () => panel.selectedRows().map((row) => row.kind + row.text);
+  const panel = await commentPanel(HUNK),
+    marks = () => panel.selectedRows().map((row) => row.kind + row.text);
   panel.sel = { path: "src/a.js", a: 2, b: 3 };
   panel.setDraft("why three?");
   panel.render(cx);
@@ -1020,49 +1424,69 @@ test("the comment box stays on its lines, with its words, through a switch to si
   panel.splitOverride = true;
   let root = panel.render(cx);
   assert.equal(text(find(root, "comment-box")).includes("Line 2"), true);
-  assert.deepEqual([panel.sel.side, marks()], ["after", ["+const b = 3;"]], "a side at a time, the new one where the last line is new");
+  assert.deepEqual(
+    [panel.sel.side, marks()],
+    ["after", ["+const b = 3;"]],
+    "a side at a time, the new one where the last line is new",
+  );
   assert.equal(panel.inline.box, panel.cellAt[3], "under the same line");
   assert.equal(panel.comment.value(), "why three?");
 
   panel.splitOverride = null;
   root = panel.render(cx);
   assert.ok(find(root, "comment-box"));
-  assert.deepEqual([panel.sel.side, marks(), panel.inline.box], [undefined, ["-const b = 2;", "+const b = 3;"], 3], "back on every line it was opened on");
+  assert.deepEqual(
+    [panel.sel.side, marks(), panel.inline.box],
+    [undefined, ["-const b = 2;", "+const b = 3;"], 3],
+    "back on every line it was opened on",
+  );
   assert.equal(panel.draft, "why three?");
 });
 
 test("the comment box keeps its lines when the diff is read again between two switches", async () => {
   const panel = await commentPanel(HUNK);
   panel.sel = { path: "src/a.js", a: 2, b: 3 };
-  panel.splitOverride = true; panel.render(cx);
-  panel.diffLines = panel.diffLines.map((row) => ({ ...row })); panel.buildRows(false);
-  panel.splitOverride = null; panel.render(cx);
+  panel.splitOverride = true;
+  panel.render(cx);
+  panel.diffLines = panel.diffLines.map((row) => ({ ...row }));
+  panel.buildRows(false);
+  panel.splitOverride = null;
+  panel.render(cx);
   assert.deepEqual([panel.sel?.a, panel.sel?.b], [2, 3]);
 });
 
 test("a comment on old lines keeps their old numbers after a switch to one column", async () => {
   const panel = await commentPanel(HUNK);
-  panel.splitOverride = true; panel.render(cx);
+  panel.splitOverride = true;
+  panel.render(cx);
   const last = panel.rows.findLastIndex((row) => row.kind === " ");
   panel.sel = { path: "src/a.js", a: panel.cellAt[1], b: panel.cellAt[last], side: "before" };
   panel.render(cx);
   const label = "1-4 (old numbering)";
   panel.splitOverride = null;
   assert.ok(text(find(panel.render(cx), "comment-box")).includes("Old lines 1–4"));
-  panel.draft = "Why?"; panel.addComment(cx);
+  panel.draft = "Why?";
+  panel.addComment(cx);
   const [comment] = panel.pending();
   assert.deepEqual([comment.lines, comment.side], [label, "before"]);
 });
 
 test("a box opened on one side holds only that side's lines in one column too", async () => {
-  const panel = await commentPanel(HUNK), lines = () => panel.selectedRows().map((row) => row.kind + row.text);
-  panel.splitOverride = true; panel.render(cx);
+  const panel = await commentPanel(HUNK),
+    lines = () => panel.selectedRows().map((row) => row.kind + row.text);
+  panel.splitOverride = true;
+  panel.render(cx);
   panel.sel = { path: "src/a.js", a: panel.cellAt[1], b: panel.cellAt[3], side: "after" };
   panel.render(cx);
   const picked = lines();
-  panel.splitOverride = null; panel.render(cx);
+  panel.splitOverride = null;
+  panel.render(cx);
   assert.deepEqual(lines(), picked);
-  assert.deepEqual([1, 2, 3].map((i) => panel.inSelection(i, undefined)), [true, false, true], "the line taken out between them isn't tinted");
+  assert.deepEqual(
+    [1, 2, 3].map((i) => panel.inSelection(i, undefined)),
+    [true, false, true],
+    "the line taken out between them isn't tinted",
+  );
 });
 
 test("a comment set aside for an edit comes back on its lines after a switch to side by side", async () => {
@@ -1079,7 +1503,10 @@ test("a comment set aside for an edit comes back on its lines after a switch to 
   panel.render(cx);
   panel.cancelBox(cx);
 
-  assert.deepEqual(panel.selectedRows().map((row) => row.text), ["const c = b * 2;"]);
+  assert.deepEqual(
+    panel.selectedRows().map((row) => row.text),
+    ["const c = b * 2;"],
+  );
   assert.equal(panel.draft, "half a thought");
 });
 
@@ -1105,12 +1532,50 @@ test("Send while an edit is open sends the edited text, and an emptied edit hold
 
 // Two agents in two checkouts, with the panel following focus between them. `goTo` waits for the panel to load the one focused.
 async function followingPanel(shared = {}) {
-  const at = (args, cwd) => (args.includes("--show-toplevel") ? `${cwd.replace(/\/src$/, "")}\n` : args.includes("--abbrev-ref") ? "abc123\nmain\n" : args.includes("--name-status") ? "M\0src/a.js\0" : args.includes("--numstat") ? "2\t1\tsrc/a.js\0" : args.includes("--no-color") ? `diff --git a/src/a.js b/src/a.js\n${HUNK.join("\n")}\n` : "");
-  const terminals = ["api", "web"].map((name) => ({ address: name, agent: "claude-code", cwd: `C:/repos/${name}`, name, labels: {} }));
-  const panel = await panelOnRepo([], { shared, terminals, exec: async (_cmd, args, { cwd } = {}) => ({ code: 0, stdout: at(args, cwd), stderr: "" }) });
-  const live = { ...cx, sleep: async () => {}, spawn: (task) => { const run = { is_done: () => Boolean(run.over) }; Promise.resolve(task(live)).finally(() => { run.over = true; }); return run; } };
-  const settle = async () => { for (let i = 0; i < 60; i++) await new Promise((resolve) => setImmediate(resolve)); };
-  const goTo = async (name, folder = "") => { host.state.focused = { terminal: name, cwd: `C:/repos/${name}${folder}` }; panel.location = () => ({ cwd: `C:/repos/${name}${folder}`, on: null, target: name }); panel.refresh(live); await settle(); };
+  const at = (args, cwd) =>
+    args.includes("--show-toplevel")
+      ? `${cwd.replace(/\/src$/, "")}\n`
+      : args.includes("--abbrev-ref")
+        ? "abc123\nmain\n"
+        : args.includes("--name-status")
+          ? "M\0src/a.js\0"
+          : args.includes("--numstat")
+            ? "2\t1\tsrc/a.js\0"
+            : args.includes("--no-color")
+              ? `diff --git a/src/a.js b/src/a.js\n${HUNK.join("\n")}\n`
+              : "";
+  const terminals = ["api", "web"].map((name) => ({
+    address: name,
+    agent: "claude-code",
+    cwd: `C:/repos/${name}`,
+    name,
+    labels: {},
+  }));
+  const panel = await panelOnRepo([], {
+    shared,
+    terminals,
+    exec: async (_cmd, args, { cwd } = {}) => ({ code: 0, stdout: at(args, cwd), stderr: "" }),
+  });
+  const live = {
+    ...cx,
+    sleep: async () => {},
+    spawn: (task) => {
+      const run = { is_done: () => Boolean(run.over) };
+      Promise.resolve(task(live)).finally(() => {
+        run.over = true;
+      });
+      return run;
+    },
+  };
+  const settle = async () => {
+    for (let i = 0; i < 60; i++) await new Promise((resolve) => setImmediate(resolve));
+  };
+  const goTo = async (name, folder = "") => {
+    host.state.focused = { terminal: name, cwd: `C:/repos/${name}${folder}` };
+    panel.location = () => ({ cwd: `C:/repos/${name}${folder}`, on: null, target: name });
+    panel.refresh(live);
+    await settle();
+  };
   await goTo("api");
   assert.equal(panel.root, "C:/repos/api", panel.error);
   return { panel, goTo, settle, live };
@@ -1144,34 +1609,53 @@ test("a comment being written stays through a cd inside the same checkout, and p
 test("a comment added after its draft came back leaves nothing to come back again", async () => {
   const { panel, goTo } = await followingPanel();
   typed(panel, "half a thought");
-  await goTo("web"); await goTo("api");
+  await goTo("web");
+  await goTo("api");
   panel.sel = { path: "src/a.js", a: 1, b: 1 };
   panel.addComment(cx);
-  await goTo("web"); await goTo("api");
+  await goTo("web");
+  await goTo("api");
   assert.deepEqual([texts(panel), panel.draft], [["half a thought"], ""]);
 });
 
 // Clicked away from, which keeps what's typed, and then started again: after an install, or its tab closed and opened.
-const reopened = async (panel) => { panel.comment.listeners.blur({}, cx); return followingPanel(host.state.shared); };
-const typed = (panel, words) => { panel.comment.set_value(words); panel.comment.listeners.change({}, cx); };
+const reopened = async (panel) => {
+  panel.comment.listeners.blur({}, cx);
+  return followingPanel(host.state.shared);
+};
+const typed = (panel, words) => {
+  panel.comment.set_value(words);
+  panel.comment.listeners.change({}, cx);
+};
 
 test("a half-written comment you clicked away from is back in its box, on its lines, when Changes starts again", async () => {
   const { panel } = await followingPanel();
-  panel.sel = { path: "src/a.js", a: 3, b: 4 }; typed(panel, "half a thought");
+  panel.sel = { path: "src/a.js", a: 3, b: 4 };
+  typed(panel, "half a thought");
   const { panel: next } = await reopened(panel);
   assert.deepEqual([next.draft, next.comment.value()], ["half a thought", "half a thought"]);
-  assert.deepEqual(next.selectedRows().map((row) => row.text), ["const b = 3;", "const c = b * 2;"]);
+  assert.deepEqual(
+    next.selectedRows().map((row) => row.text),
+    ["const b = 3;", "const c = b * 2;"],
+  );
   assert.ok(find(next.render(cx), "comment-box"));
 
   next.addComment(cx);
   const { panel: last } = await reopened(next);
-  assert.deepEqual([texts(last), last.draft, last.sel], [["half a thought"], "", null], "added, it's a comment and no draft");
+  assert.deepEqual(
+    [texts(last), last.draft, last.sel],
+    [["half a thought"], "", null],
+    "added, it's a comment and no draft",
+  );
 });
 
 test("a half-written comment on lines that are gone waits in the next box, and never lands on another line", async () => {
   const { panel } = await followingPanel();
-  panel.sel = { path: "src/a.js", a: 3, b: 3 }; typed(panel, "half a thought"); panel.keepDraft();
-  const [key] = Object.keys(host.state.shared).filter((name) => name.endsWith("#drafts")), [draft] = host.state.shared[key];
+  panel.sel = { path: "src/a.js", a: 3, b: 3 };
+  typed(panel, "half a thought");
+  panel.keepDraft();
+  const [key] = Object.keys(host.state.shared).filter((name) => name.endsWith("#drafts")),
+    [draft] = host.state.shared[key];
   host.state.shared[key] = [{ ...draft, on: { ...draft.on, quote: ["+ const gone = true;"] } }];
   const { panel: next } = await reopened(panel);
   assert.deepEqual([next.draft, next.sel], ["half a thought", null]);
@@ -1179,50 +1663,77 @@ test("a half-written comment on lines that are gone waits in the next box, and n
 
 test("half-written comments set aside in other checkouts outlast a restart too, and one thrown away doesn't", async () => {
   const { panel, goTo } = await followingPanel();
-  panel.sel = { path: "src/a.js", a: 1, b: 1 }; typed(panel, "for api");
-  await goTo("web"); panel.sel = { path: "src/a.js", a: 1, b: 1 }; typed(panel, "for web");
+  panel.sel = { path: "src/a.js", a: 1, b: 1 };
+  typed(panel, "for api");
+  await goTo("web");
+  panel.sel = { path: "src/a.js", a: 1, b: 1 };
+  typed(panel, "for web");
   const { panel: next, goTo: go } = await reopened(panel);
   assert.equal(next.draft, "for api");
   await go("web");
   assert.equal(next.draft, "for web");
   next.cancelBox(cx);
-  await go("api"); await go("web");
+  await go("api");
+  await go("web");
   assert.equal(next.draft, "");
 });
 
 test("an edit you clicked away from goes on when Changes starts again, and Cancel still brings the old words back", async () => {
   const { panel } = await followingPanel();
-  panel.sel = { path: "src/a.js", a: 1, b: 1 }; panel.setDraft("first"); panel.addComment(cx);
-  panel.sel = { path: "src/a.js", a: 3, b: 3 }; typed(panel, "a new one");
-  panel.editComment(panel.pending()[0].id, cx); typed(panel, "first, and why");
+  panel.sel = { path: "src/a.js", a: 1, b: 1 };
+  panel.setDraft("first");
+  panel.addComment(cx);
+  panel.sel = { path: "src/a.js", a: 3, b: 3 };
+  typed(panel, "a new one");
+  panel.editComment(panel.pending()[0].id, cx);
+  typed(panel, "first, and why");
   const { panel: next } = await reopened(panel);
   assert.deepEqual([next.draft, texts(next)], ["first, and why", ["first"]]);
   next.cancelBox(cx);
   assert.deepEqual([next.editing, next.draft, texts(next)], [null, "a new one", ["first"]]);
-  assert.deepEqual(next.selectedRows().map((row) => row.text), ["const b = 3;"]);
+  assert.deepEqual(
+    next.selectedRows().map((row) => row.text),
+    ["const b = 3;"],
+  );
 });
 
 test("a draft open in the side panel and in a tab goes from both once it's added in one, and two of them both stay", async () => {
   const { panel } = await followingPanel();
-  panel.sel = { path: "src/a.js", a: 1, b: 1 }; typed(panel, "half a thought");
+  panel.sel = { path: "src/a.js", a: 1, b: 1 };
+  typed(panel, "half a thought");
   const { panel: tab } = await reopened(panel);
-  typed(tab, "half a thought, more"); tab.keepDraft();
+  typed(tab, "half a thought, more");
+  tab.keepDraft();
   panel.followDraft();
   assert.equal(panel.draft, "half a thought, more");
-  tab.addComment(cx); panel.followDraft();
+  tab.addComment(cx);
+  panel.followDraft();
   assert.deepEqual([panel.draft, panel.sel, texts(panel)], ["", null, ["half a thought, more"]]);
 
-  typed(panel, "one here"); panel.keepDraft(); typed(tab, "one there"); tab.keepDraft();
-  panel.followDraft(); tab.followDraft();
-  assert.deepEqual([panel.draft, tab.draft, tab.drafts().map((d) => d.words)], ["one here", "one there", ["one here", "one there"]]);
+  typed(panel, "one here");
+  panel.keepDraft();
+  typed(tab, "one there");
+  tab.keepDraft();
+  panel.followDraft();
+  tab.followDraft();
+  assert.deepEqual(
+    [panel.draft, tab.draft, tab.drafts().map((d) => d.words)],
+    ["one here", "one there", ["one here", "one there"]],
+  );
 });
 
 test("an edit's words wait with the new comment's when its comment went meanwhile", async () => {
   const { panel } = await followingPanel();
-  panel.sel = { path: "src/a.js", a: 1, b: 1 }; panel.setDraft("first"); panel.addComment(cx);
-  typed(panel, "a new one"); panel.editComment(panel.pending()[0].id, cx); typed(panel, "first, and why"); panel.keepDraft();
+  panel.sel = { path: "src/a.js", a: 1, b: 1 };
+  panel.setDraft("first");
+  panel.addComment(cx);
+  typed(panel, "a new one");
+  panel.editComment(panel.pending()[0].id, cx);
+  typed(panel, "first, and why");
+  panel.keepDraft();
   panel.setPending([]);
-  const { panel: next } = await followingPanel(host.state.shared); let draws = 0;
+  const { panel: next } = await followingPanel(host.state.shared);
+  let draws = 0;
   assert.equal(next.draft, "a new one\n\nfirst, and why");
   for (let i = 0; i < 3; i++) if (next.followDraft()) draws += 1;
   assert.equal(draws, 0, "it's settled");
@@ -1230,172 +1741,306 @@ test("an edit's words wait with the new comment's when its comment went meanwhil
 
 test("a draft on a file other than the one that opens, added or thrown away here, leaves the diff be", async () => {
   const { panel } = await followingPanel();
-  panel.sel = { path: "src/a.js", a: 1, b: 1 }; typed(panel, "half a thought"); panel.keepDraft();
-  const [key] = Object.keys(host.state.shared).filter((name) => name.endsWith("#drafts")), [draft] = host.state.shared[key];
+  panel.sel = { path: "src/a.js", a: 1, b: 1 };
+  typed(panel, "half a thought");
+  panel.keepDraft();
+  const [key] = Object.keys(host.state.shared).filter((name) => name.endsWith("#drafts")),
+    [draft] = host.state.shared[key];
   host.state.shared[key] = [{ ...draft, on: { ...draft.on, path: "src/other.js" } }];
-  const made = await reopened(panel), { panel: next } = made;
+  const made = await reopened(panel),
+    { panel: next } = made;
   assert.deepEqual([next.draft, next.sel], ["half a thought", null]);
-  next.sel = { path: "src/a.js", a: 1, b: 1 }; next.cancelBox(cx);
+  next.sel = { path: "src/a.js", a: 1, b: 1 };
+  next.cancelBox(cx);
   await agentSaves(made, MORE);
   assert.equal(next.rows.length, MORE.length, "the new diff is on screen");
 });
 
 // An edit both the side panel and a tab have open, with words typed in the first and not saved.
 async function editedInTwo() {
-  const one = await followingPanel(), { panel } = one;
-  panel.sel = { path: "src/a.js", a: 1, b: 1 }; panel.setDraft("first"); panel.addComment(cx);
-  panel.editComment(panel.pending()[0].id, cx); typed(panel, "first, and why"); panel.keepDraft();
-  const { panel: tab } = await reopened(panel); tab.render(cx);
+  const one = await followingPanel(),
+    { panel } = one;
+  panel.sel = { path: "src/a.js", a: 1, b: 1 };
+  panel.setDraft("first");
+  panel.addComment(cx);
+  panel.editComment(panel.pending()[0].id, cx);
+  typed(panel, "first, and why");
+  panel.keepDraft();
+  const { panel: tab } = await reopened(panel);
+  tab.render(cx);
   assert.deepEqual([tab.draft, tab.editing], ["first, and why", panel.editing]);
   return { ...one, tab };
 }
 
 test("Send with an edit open settles its draft, so nothing puts the field's words back again and again", async () => {
-  const { panel, tab, live, settle } = await editedInTwo(); let took = 0;
-  for (const each of [panel, tab]) { const take = each.takeDraft; each.takeDraft = function (...args) { took += 1; return take.apply(this, args); }; }
+  const { panel, tab, live, settle } = await editedInTwo();
+  let took = 0;
+  for (const each of [panel, tab]) {
+    const take = each.takeDraft;
+    each.takeDraft = function (...args) {
+      took += 1;
+      return take.apply(this, args);
+    };
+  }
   host.state.hc = async () => ({ code: 1, stdout: "", stderr: "no" });
   panel.target = () => ({ address: "api", label: "api" });
-  panel.send(live); await settle();
-  for (let i = 0; i < 5; i++) { panel.followDraft(); tab.followDraft(); }
-  assert.deepEqual([took, tab.editing, tab.draft, panel.drafts(), texts(panel)], [1, null, "", [], ["first, and why"]], "the tab's box closes, once");
+  panel.send(live);
+  await settle();
+  for (let i = 0; i < 5; i++) {
+    panel.followDraft();
+    tab.followDraft();
+  }
+  assert.deepEqual(
+    [took, tab.editing, tab.draft, panel.drafts(), texts(panel)],
+    [1, null, "", [], ["first, and why"]],
+    "the tab's box closes, once",
+  );
 });
 
 test("a copy behind on what's typed never writes over it as it leaves, or brings back what was added", async () => {
   const { panel, goTo } = await followingPanel();
-  panel.sel = { path: "src/a.js", a: 1, b: 1 }; typed(panel, "half");
+  panel.sel = { path: "src/a.js", a: 1, b: 1 };
+  typed(panel, "half");
   const { panel: tab } = await reopened(panel);
-  typed(tab, "half a thought, last words"); tab.keepDraft(); panel.keepTyped();
-  assert.deepEqual(tab.drafts().map((d) => d.words), ["half a thought, last words"]);
-  await goTo("web"); await goTo("api");
-  tab.addComment(cx); panel.keepTyped();
+  typed(tab, "half a thought, last words");
+  tab.keepDraft();
+  panel.keepTyped();
+  assert.deepEqual(
+    tab.drafts().map((d) => d.words),
+    ["half a thought, last words"],
+  );
+  await goTo("web");
+  await goTo("api");
+  tab.addComment(cx);
+  panel.keepTyped();
   assert.deepEqual([texts(tab), tab.drafts()], [["half a thought, last words"], []]);
 });
 
 test("lines just picked keep their box when a draft from elsewhere is waiting", async () => {
-  const made = await followingPanel(), { panel } = made;
+  const made = await followingPanel(),
+    { panel } = made;
   panel.sel = { path: "src/a.js", a: 3, b: 3 };
   panel.setDrafts([{ id: "other", words: "from a closed tab", on: null, edit: null }]);
   await agentSaves(made, MORE);
   assert.deepEqual([panel.selectedRows().map((row) => row.text), panel.draft], [["const b = 3;"], ""]);
-  panel.sel = null; panel.restoreTyped();
+  panel.sel = null;
+  panel.restoreTyped();
   assert.equal(panel.draft, "from a closed tab");
 });
 
 test("a draft is kept on the lines its box was moved to", async () => {
   const { panel } = await followingPanel();
-  panel.sel = { path: "src/a.js", a: 1, b: 1 }; typed(panel, "half a thought"); panel.keepDraft();
-  panel.sel = { path: "src/a.js", a: 3, b: 3 }; panel.followDraft();
-  const writes = panel.drafts(); panel.followDraft();
+  panel.sel = { path: "src/a.js", a: 1, b: 1 };
+  typed(panel, "half a thought");
+  panel.keepDraft();
+  panel.sel = { path: "src/a.js", a: 3, b: 3 };
+  panel.followDraft();
+  const writes = panel.drafts();
+  panel.followDraft();
   assert.equal(panel.drafts(), writes, "written once");
   const { panel: next } = await reopened(panel);
-  assert.deepEqual(next.selectedRows().map((row) => row.text), ["const b = 3;"]);
+  assert.deepEqual(
+    next.selectedRows().map((row) => row.text),
+    ["const b = 3;"],
+  );
 });
 
 test("words typed in an edit wait for the next box when another copy sent or removed its comment, and an unchanged one's don't", async () => {
   const { panel, tab } = await editedInTwo();
-  const other = tab.pending(); tab.setPending([]); panel.render(cx);
+  const other = tab.pending();
+  tab.setPending([]);
+  panel.render(cx);
   assert.deepEqual([panel.editing, panel.draft], [null, "first, and why"]);
 
-  panel.sel = { path: "src/a.js", a: 1, b: 1 }; panel.cancelBox(cx); panel.setPending(other);
-  panel.editComment(other[0].id, cx); panel.setPending([]); panel.render(cx);
+  panel.sel = { path: "src/a.js", a: 1, b: 1 };
+  panel.cancelBox(cx);
+  panel.setPending(other);
+  panel.editComment(other[0].id, cx);
+  panel.setPending([]);
+  panel.render(cx);
   assert.deepEqual([panel.editing, panel.draft], [null, ""]);
 });
 
 test("going from one edit to another settles the first, so removing its comment leaves the second be", async () => {
   const { panel } = await followingPanel();
-  for (const words of ["one", "two"]) { panel.sel = { path: "src/a.js", a: 1, b: 1 }; panel.setDraft(words); panel.addComment(cx); }
+  for (const words of ["one", "two"]) {
+    panel.sel = { path: "src/a.js", a: 1, b: 1 };
+    panel.setDraft(words);
+    panel.addComment(cx);
+  }
   const [one, two] = panel.pending();
-  panel.editComment(one.id, cx); typed(panel, "one, reworded"); panel.keepDraft();
-  panel.editComment(two.id, cx); panel.followDraft(); panel.removeComment(one.id, "list", cx); panel.followDraft(); panel.render(cx);
+  panel.editComment(one.id, cx);
+  typed(panel, "one, reworded");
+  panel.keepDraft();
+  panel.editComment(two.id, cx);
+  panel.followDraft();
+  panel.removeComment(one.id, "list", cx);
+  panel.followDraft();
+  panel.render(cx);
   assert.deepEqual([panel.editing, panel.draft, panel.drafts()], [two.id, "two", []]);
 });
 
 test("only the copy a draft is typed in writes it: a save, or the other copy leaving, changes nothing it says", async () => {
-  const one = await followingPanel(), { panel } = one;
-  panel.sel = { path: "src/a.js", a: 1, b: 1 }; typed(panel, "half a thought"); panel.keepDraft();
-  const made = await reopened(panel), { panel: tab } = made;
-  typed(tab, "half a thought, more"); tab.sel = { path: "src/a.js", a: 4, b: 4 }; tab.keepDraft();
+  const one = await followingPanel(),
+    { panel } = one;
+  panel.sel = { path: "src/a.js", a: 1, b: 1 };
+  typed(panel, "half a thought");
+  panel.keepDraft();
+  const made = await reopened(panel),
+    { panel: tab } = made;
+  typed(tab, "half a thought, more");
+  tab.sel = { path: "src/a.js", a: 4, b: 4 };
+  tab.keepDraft();
   panel.followDraft();
-  assert.deepEqual(panel.selectedRows().map((row) => row.text), ["const c = b * 2;"], "the box follows to the lines too");
-  await agentSaves(one, MORE); panel.followDraft();
+  assert.deepEqual(
+    panel.selectedRows().map((row) => row.text),
+    ["const c = b * 2;"],
+    "the box follows to the lines too",
+  );
+  await agentSaves(one, MORE);
+  panel.followDraft();
   assert.deepEqual(tab.drafts()[0].on.quote, ["+ const c = b * 2;"]);
   assert.deepEqual(tab.drafts()[0].on.marks, ["+3"], "as the tab last wrote it");
 
   const two = await editedInTwo();
-  typed(two.panel, "first, hal"); two.panel.keepDraft(); two.tab.followDraft(); two.tab.keepTyped(); two.panel.followDraft();
-  assert.deepEqual([texts(two.panel), two.panel.draft, Boolean(two.panel.editing)], [["first"], "first, hal", true], "still being typed, so Cancel can bring the old words back");
+  typed(two.panel, "first, hal");
+  two.panel.keepDraft();
+  two.tab.followDraft();
+  two.tab.keepTyped();
+  two.panel.followDraft();
+  assert.deepEqual(
+    [texts(two.panel), two.panel.draft, Boolean(two.panel.editing)],
+    [["first"], "first, hal", true],
+    "still being typed, so Cancel can bring the old words back",
+  );
 });
 
 test("an edit saved in one copy closes in the other, with a new comment set aside or not", async () => {
   const { panel } = await followingPanel();
-  panel.sel = { path: "src/a.js", a: 1, b: 1 }; panel.setDraft("first"); panel.addComment(cx);
-  panel.sel = { path: "src/a.js", a: 3, b: 3 }; typed(panel, "aside");
-  panel.editComment(panel.pending()[0].id, cx); typed(panel, "first, and why"); panel.keepDraft();
+  panel.sel = { path: "src/a.js", a: 1, b: 1 };
+  panel.setDraft("first");
+  panel.addComment(cx);
+  panel.sel = { path: "src/a.js", a: 3, b: 3 };
+  typed(panel, "aside");
+  panel.editComment(panel.pending()[0].id, cx);
+  typed(panel, "first, and why");
+  panel.keepDraft();
   const { panel: tab } = await reopened(panel);
   assert.equal(tab.draft, "first, and why");
-  panel.saveEdit(cx); tab.followDraft(); tab.render(cx);
+  panel.saveEdit(cx);
+  tab.followDraft();
+  tab.render(cx);
   assert.deepEqual([tab.editing, tab.draft, texts(tab)], [null, "aside", ["first, and why"]]);
 });
 
 test("an edit open with nothing changed goes by what another copy makes of its comment", async () => {
   const { panel, goTo } = await followingPanel();
-  panel.sel = { path: "src/a.js", a: 1, b: 1 }; panel.setDraft("first"); panel.addComment(cx);
+  panel.sel = { path: "src/a.js", a: 1, b: 1 };
+  panel.setDraft("first");
+  panel.addComment(cx);
   const [c] = panel.pending();
-  panel.editComment(c.id, cx); panel.setPending([{ ...c, text: "second" }]);
-  await goTo("web"); await goTo("api");
+  panel.editComment(c.id, cx);
+  panel.setPending([{ ...c, text: "second" }]);
+  await goTo("web");
+  await goTo("api");
   assert.deepEqual(texts(panel), ["second"]);
-  panel.editComment(c.id, cx); panel.setPending([{ ...c, text: "third" }]); panel.render(cx);
+  panel.editComment(c.id, cx);
+  panel.setPending([{ ...c, text: "third" }]);
+  panel.render(cx);
   assert.equal(panel.draft, "third");
-  panel.setPending([]); panel.render(cx);
+  panel.setPending([]);
+  panel.render(cx);
   assert.deepEqual([panel.editing, panel.draft], [null, ""]);
 });
 
 test("a copy that moved on to another edit keeps it when the first one's comment goes", async () => {
-  const { panel, tab } = await editedInTwo(), [first] = tab.pending(), other = { ...first, id: "other", text: "two" };
+  const { panel, tab } = await editedInTwo(),
+    [first] = tab.pending(),
+    other = { ...first, id: "other", text: "two" };
   tab.setPending([...tab.pending(), other]);
-  tab.editComment("other", cx); typed(tab, "two, reworded"); tab.keepDraft();
-  tab.setPending([other]); panel.render(cx); panel.keepDraft(); tab.followDraft();
+  tab.editComment("other", cx);
+  typed(tab, "two, reworded");
+  tab.keepDraft();
+  tab.setPending([other]);
+  panel.render(cx);
+  panel.keepDraft();
+  tab.followDraft();
   assert.deepEqual([tab.editing, tab.draft], ["other", "two, reworded"]);
 });
 
 test("a draft that came back stays on its line through a save and another start, with nobody typing", async () => {
   const { panel } = await followingPanel();
-  panel.sel = { path: "src/a.js", a: 3, b: 3 }; typed(panel, "half a thought");
-  const made = await reopened(panel), other = await followingPanel(host.state.shared), writes = [];
-  for (const { panel: each } of [made, other]) { const { setDrafts } = each; each.setDrafts = function (...args) { writes.push(args[0]); return setDrafts.apply(this, args); }; }
-  await agentSaves(made, MORE); await agentSaves(other, MORE);
-  for (let i = 0; i < 4; i++) { made.panel.followDraft(); other.panel.followDraft(); }
+  panel.sel = { path: "src/a.js", a: 3, b: 3 };
+  typed(panel, "half a thought");
+  const made = await reopened(panel),
+    other = await followingPanel(host.state.shared),
+    writes = [];
+  for (const { panel: each } of [made, other]) {
+    const { setDrafts } = each;
+    each.setDrafts = function (...args) {
+      writes.push(args[0]);
+      return setDrafts.apply(this, args);
+    };
+  }
+  await agentSaves(made, MORE);
+  await agentSaves(other, MORE);
+  for (let i = 0; i < 4; i++) {
+    made.panel.followDraft();
+    other.panel.followDraft();
+  }
   assert.deepEqual([writes.length, made.panel.drafts()[0].on.marks], [1, ["+4"]], "written once between the two");
-  assert.deepEqual([made, other].map(({ panel: each }) => each.selectedRows().map((row) => row.text)), [["const b = 3;"], ["const b = 3;"]]);
+  assert.deepEqual(
+    [made, other].map(({ panel: each }) => each.selectedRows().map((row) => row.text)),
+    [["const b = 3;"], ["const b = 3;"]],
+  );
 });
 
 test("a draft whose line isn't in the diff yet opens its box once it is", async () => {
-  const made = await followingPanel(), { panel } = made;
-  panel.setDrafts([{ id: "other", words: "why four?", on: { path: "src/a.js", marks: ["+7"], quote: ["+ const c = b * 4;"], side: null, up: false }, edit: null }]);
+  const made = await followingPanel(),
+    { panel } = made;
+  panel.setDrafts([
+    {
+      id: "other",
+      words: "why four?",
+      on: { path: "src/a.js", marks: ["+7"], quote: ["+ const c = b * 4;"], side: null, up: false },
+      edit: null,
+    },
+  ]);
   panel.restoreTyped();
   assert.equal(panel.sel, null);
   await agentSaves(made, MORE.with(6, "+const c = b * 4;"));
-  assert.deepEqual(panel.selectedRows().map((row) => row.text), ["const c = b * 4;"]);
+  assert.deepEqual(
+    panel.selectedRows().map((row) => row.text),
+    ["const c = b * 4;"],
+  );
 });
 
 test("an edit that was sent before the panel drew again doesn't come back as a draft", async () => {
   const { panel, live, settle } = await followingPanel();
-  panel.sel = { path: "src/a.js", a: 1, b: 1 }; panel.setDraft("first"); panel.addComment(cx);
-  panel.editComment(panel.pending()[0].id, cx); typed(panel, "first, and why");
-  host.state.hc = async () => ({ code: 0, stdout: "", stderr: "" }); panel.target = () => ({ address: "api", label: "api" });
-  panel.send(live); await settle(); panel.render(cx);
+  panel.sel = { path: "src/a.js", a: 1, b: 1 };
+  panel.setDraft("first");
+  panel.addComment(cx);
+  panel.editComment(panel.pending()[0].id, cx);
+  typed(panel, "first, and why");
+  host.state.hc = async () => ({ code: 0, stdout: "", stderr: "" });
+  panel.target = () => ({ address: "api", label: "api" });
+  panel.send(live);
+  await settle();
+  panel.render(cx);
   assert.deepEqual([texts(panel), panel.editing, panel.draft], [[], null, ""]);
 });
 
 test("a comment removed with its edit open is gone from the other copy too", async () => {
   const { panel, tab } = await editedInTwo();
-  panel.removeComment(panel.editing, "card", cx); tab.render(cx);
+  panel.removeComment(panel.editing, "card", cx);
+  tab.render(cx);
   assert.deepEqual([tab.editing, tab.draft, tab.drafts()], [null, "", []]);
 });
 
 test("Escape in a box whose lines went keeps the words for the next one", async () => {
   const { panel } = await followingPanel();
-  typed(panel, "half a thought"); panel.cancelBox(cx);
+  typed(panel, "half a thought");
+  panel.cancelBox(cx);
   assert.equal(panel.draft, "half a thought");
 });
 
@@ -1408,7 +2053,8 @@ test("an open edit is saved when focus moves to another checkout, with the comme
   panel.editComment(panel.pending()[0].id, cx);
   typed(panel, "first, and why");
 
-  await goTo("web"); await goTo("api");
+  await goTo("web");
+  await goTo("api");
   assert.deepEqual([texts(panel), panel.draft, panel.editing], [["first, and why"], "half a thought", null]);
 });
 
@@ -1419,12 +2065,19 @@ test("a comment changed while Send is out stays, since only its old words went",
     panel.setDraft(words);
     panel.addComment(cx);
   }
-  const [one, two] = panel.pending(); let answer;
-  host.state.hc = () => new Promise((resolve) => { answer = resolve; });
+  const [one, two] = panel.pending();
+  let answer;
+  host.state.hc = () =>
+    new Promise((resolve) => {
+      answer = resolve;
+    });
   panel.target = () => ({ address: "api", label: "api" });
   panel.send(live);
-  panel.editComment(one.id, cx); panel.setDraft("one, reworded"); panel.saveEdit(cx);
-  panel.editComment(two.id, cx); panel.setDraft("two, still typing");
+  panel.editComment(one.id, cx);
+  panel.setDraft("one, reworded");
+  panel.saveEdit(cx);
+  panel.editComment(two.id, cx);
+  panel.setDraft("two, still typing");
 
   answer({ code: 0, stdout: "", stderr: "" });
   await settle();
@@ -1434,37 +2087,73 @@ test("a comment changed while Send is out stays, since only its old words went",
 });
 
 test("what came of a send is said only in the checkout it was sent from, and one that failed says so wherever you are", async () => {
-  const { panel, goTo, live, settle } = await followingPanel(), said = []; let answer;
-  const send = () => { panel.sel = { path: "src/a.js", a: 1, b: 1 }; panel.setDraft("one"); panel.addComment(cx); panel.target = () => ({ address: "api", label: "api" }); panel.send(live); };
-  host.state.hc = () => new Promise((resolve) => { answer = resolve; }); host.state.notify = (note) => said.push(note);
+  const { panel, goTo, live, settle } = await followingPanel(),
+    said = [];
+  let answer;
+  const send = () => {
+    panel.sel = { path: "src/a.js", a: 1, b: 1 };
+    panel.setDraft("one");
+    panel.addComment(cx);
+    panel.target = () => ({ address: "api", label: "api" });
+    panel.send(live);
+  };
+  host.state.hc = () =>
+    new Promise((resolve) => {
+      answer = resolve;
+    });
+  host.state.notify = (note) => said.push(note);
 
-  send(); answer({ code: 0, stdout: "", stderr: "" }); await settle();
+  send();
+  answer({ code: 0, stdout: "", stderr: "" });
+  await settle();
   assert.equal(panel.sent, "Sent 1 comment to api");
   await goTo("web");
   assert.equal(panel.sent, null, "gone with the session it was for");
 
-  await goTo("api"); send(); await goTo("web"); answer({ code: 0, stdout: "", stderr: "" }); await settle();
+  await goTo("api");
+  send();
+  await goTo("web");
+  answer({ code: 0, stdout: "", stderr: "" });
+  await settle();
   assert.deepEqual([panel.sent, said], [null, []]);
 
-  await goTo("api"); send(); await goTo("web"); answer({ code: 1, stdout: "", stderr: "offline" }); await settle();
+  await goTo("api");
+  send();
+  await goTo("web");
+  answer({ code: 1, stdout: "", stderr: "offline" });
+  await settle();
   assert.deepEqual([panel.sendError, said.map((note) => note.title)], [null, ["Couldn't send to api"]]);
 });
 
 test("a panel closed while its comments go out doesn't let the next one send them again, until that send can't be out any more", async (t) => {
-  const { panel, live } = await followingPanel(), sent = [], to = () => ({ address: "api", label: "api" });
-  panel.sel = { path: "src/a.js", a: 1, b: 1 }; panel.setDraft("one"); panel.addComment(cx); panel.target = to;
-  host.state.hc = (args) => { sent.push(args[2]); return new Promise(() => {}); };
+  const { panel, live } = await followingPanel(),
+    sent = [],
+    to = () => ({ address: "api", label: "api" });
+  panel.sel = { path: "src/a.js", a: 1, b: 1 };
+  panel.setDraft("one");
+  panel.addComment(cx);
+  panel.target = to;
+  host.state.hc = (args) => {
+    sent.push(args[2]);
+    return new Promise(() => {});
+  };
   panel.send(live);
   assert.equal(sent.length, 1);
 
-  const { panel: next, live: own } = await reopened(panel); next.target = to;
-  host.state.hc = async (args) => { sent.push(args[2]); return { code: 0, stdout: "", stderr: "" }; };
+  const { panel: next, live: own } = await reopened(panel);
+  next.target = to;
+  host.state.hc = async (args) => {
+    sent.push(args[2]);
+    return { code: 0, stdout: "", stderr: "" };
+  };
   assert.equal(find(next.render(cx), "comments-send"), null, "it looks sent here too");
-  next.loading = false; next.send(own);
+  next.loading = false;
+  next.send(own);
   assert.equal(sent.length, 1);
 
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 30_000 });
-  panel.renewSends(); t.mock.timers.tick(45_000);
+  panel.renewSends();
+  t.mock.timers.tick(45_000);
   assert.equal(next.sending, true, "one still waited on says so again");
   t.mock.timers.tick(20_000);
   next.send(own);
@@ -1475,44 +2164,101 @@ test("a panel closed while its comments go out doesn't let the next one send the
 });
 
 test("comments look sent at once, the next ones go right behind them, and ones that don't arrive are back with why", async (t) => {
-  const { panel, live, settle } = await followingPanel(), sent = [], answers = [], foot = (id) => find(panel.render(cx), id);
-  const write = (words) => { panel.sel = { path: "src/a.js", a: 1, b: 1 }; panel.setDraft(words); panel.addComment(cx); }, shows = () => panel.shownComments().map((c) => c.text);
-  host.state.hc = (args) => { sent.push(args[2]); return new Promise((resolve) => answers.push(resolve)); }; panel.target = () => ({ address: "api", label: "api" });
+  const { panel, live, settle } = await followingPanel(),
+    sent = [],
+    answers = [],
+    foot = (id) => find(panel.render(cx), id);
+  const write = (words) => {
+      panel.sel = { path: "src/a.js", a: 1, b: 1 };
+      panel.setDraft(words);
+      panel.addComment(cx);
+    },
+    shows = () => panel.shownComments().map((c) => c.text);
+  host.state.hc = (args) => {
+    sent.push(args[2]);
+    return new Promise((resolve) => answers.push(resolve));
+  };
+  panel.target = () => ({ address: "api", label: "api" });
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
 
-  write("one"); panel.send(live); await settle();
-  assert.deepEqual([shows(), texts(panel), panel.sent, foot("comments-send")], [[], ["one"], "Sent 1 comment to api", null], "it's kept until it has arrived");
-  t.mock.timers.tick(3900); assert.equal(foot("comments-late"), null);
-  t.mock.timers.tick(100); assert.equal(text(foot("comments-late")), "1 comment waits for your draft in api");
+  write("one");
+  panel.send(live);
+  await settle();
+  assert.deepEqual(
+    [shows(), texts(panel), panel.sent, foot("comments-send")],
+    [[], ["one"], "Sent 1 comment to api", null],
+    "it's kept until it has arrived",
+  );
+  t.mock.timers.tick(3900);
+  assert.equal(foot("comments-late"), null);
+  t.mock.timers.tick(100);
+  assert.equal(text(foot("comments-late")), "1 comment waits for your draft in api");
 
-  write("two"); assert.equal(foot("comments-send").handlers.on_click !== undefined, true);
-  panel.send(live); await settle();
-  assert.deepEqual([shows(), sent.length, panel.sent], [[], 1, "Sent 1 comment to api"], "without the one already on its way");
-  answers[0]({ code: 0, stdout: "", stderr: "" }); await settle();
+  write("two");
+  assert.equal(foot("comments-send").handlers.on_click !== undefined, true);
+  panel.send(live);
+  await settle();
+  assert.deepEqual(
+    [shows(), sent.length, panel.sent],
+    [[], 1, "Sent 1 comment to api"],
+    "without the one already on its way",
+  );
+  answers[0]({ code: 0, stdout: "", stderr: "" });
+  await settle();
   assert.deepEqual([sent.length, texts(panel), shows(), foot("comments-late")], [2, ["two"], [], null]);
-  answers[1]({ code: 9, stdout: "", stderr: '{"error":{"kind":"blocked"}}' }); await settle();
+  answers[1]({ code: 9, stdout: "", stderr: '{"error":{"kind":"blocked"}}' });
+  await settle();
   assert.deepEqual([shows(), panel.sent], [["two"], null]);
   assert.match(panel.sendError, /^Couldn't send to api: it's waiting on a prompt.*Your comments are still here\.$/);
 });
 
 test("comments whose sender closed mid-send come back saying they may have arrived", async (t) => {
   const { panel } = await followingPanel();
-  panel.sel = { path: "src/a.js", a: 1, b: 1 }; panel.setDraft("one"); panel.addComment(cx);
-  panel.setPending(panel.pending().map((c) => ({ ...c, goes: { text: c.text, at: Date.now(), to: { label: "api", address: "api" } } }))); panel.noteSend(panel.commentsKey(), Date.now());
-  assert.deepEqual([panel.bringBack(), panel.bringBack(), panel.shownComments()], [false, false, []], "not while it's still going");
+  panel.sel = { path: "src/a.js", a: 1, b: 1 };
+  panel.setDraft("one");
+  panel.addComment(cx);
+  panel.setPending(
+    panel
+      .pending()
+      .map((c) => ({ ...c, goes: { text: c.text, at: Date.now(), to: { label: "api", address: "api" } } })),
+  );
+  panel.noteSend(panel.commentsKey(), Date.now());
+  assert.deepEqual(
+    [panel.bringBack(), panel.bringBack(), panel.shownComments()],
+    [false, false, []],
+    "not while it's still going",
+  );
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 61_000 });
   assert.deepEqual([panel.bringBack(), panel.bringBack()], [false, true], "and it has to be quiet twice");
-  assert.equal(panel.sendError, "api may have this already: Changes closed while it was sending. Look there before you send again.");
+  assert.equal(
+    panel.sendError,
+    "api may have this already: Changes closed while it was sending. Look there before you send again.",
+  );
   assert.equal(panel.pending()[0].goes, undefined);
 });
 
 test("comments that don't arrive notify when the copy that sent them is behind another tab", async () => {
-  const { panel } = await followingPanel(), said = [], waits = []; host.state.notify = (note) => said.push(note.title);
-  const live = { ...cx, sleep: () => new Promise((resolve) => waits.push(resolve)), spawn: (task) => { task(live); } }, turn = () => new Promise((resolve) => setImmediate(resolve));
-  host.state.hc = async () => ({ code: 1, stdout: "", stderr: "down" }); panel.target = () => ({ address: "api", label: "api" });
+  const { panel } = await followingPanel(),
+    said = [],
+    waits = [];
+  host.state.notify = (note) => said.push(note.title);
+  const live = {
+      ...cx,
+      sleep: () => new Promise((resolve) => waits.push(resolve)),
+      spawn: (task) => {
+        task(live);
+      },
+    },
+    turn = () => new Promise((resolve) => setImmediate(resolve));
+  host.state.hc = async () => ({ code: 1, stdout: "", stderr: "down" });
+  panel.target = () => ({ address: "api", label: "api" });
   for (const seen of [true, false]) {
-    panel.sel = { path: "src/a.js", a: 1, b: 1 }; panel.setDraft(`seen ${seen}`); panel.addComment(cx);
-    panel.send(live); await turn(); await turn();
+    panel.sel = { path: "src/a.js", a: 1, b: 1 };
+    panel.setDraft(`seen ${seen}`);
+    panel.addComment(cx);
+    panel.send(live);
+    await turn();
+    await turn();
     if (seen) panel.render(cx);
     for (const wake of waits.splice(0)) wake();
     await turn();
@@ -1521,43 +2267,74 @@ test("comments that don't arrive notify when the copy that sent them is behind a
 });
 
 test("the Changes tab says it's still sending rather than close over it", async () => {
-  const { panel } = await followingPanel(), said = [], ran = []; host.state.notify = (note) => said.push(note.title);
+  const { panel } = await followingPanel(),
+    said = [],
+    ran = [];
+  host.state.notify = (note) => said.push(note.title);
   globalThis[Symbol.for("tc-changes.tabToggle")].at = 0;
-  panel.reviewTab = () => ({ id: "tab" }); panel.noteSend(panel.commentsKey("C:/repos/web"), Date.now()); // Another checkout's, in the tab, while this copy shows this one.
+  panel.reviewTab = () => ({ id: "tab" });
+  panel.noteSend(panel.commentsKey("C:/repos/web"), Date.now()); // Another checkout's, in the tab, while this copy shows this one.
   panel.toggleTab();
   assert.deepEqual([said, host.ran.filter(([name]) => name === "tab.close")], [["Changes is still sending"], ran]);
 });
 
 test("a comment that went while you were editing it goes once you cancel, and stays once you reword it", async () => {
-  for (const [end, left] of [["cancelBox", []], ["saveEdit", ["one, hmm"]]]) {
-    const { panel, live, settle } = await followingPanel(); let answer;
-    panel.sel = { path: "src/a.js", a: 1, b: 1 }; panel.setDraft("one"); panel.addComment(cx);
-    host.state.hc = () => new Promise((resolve) => { answer = resolve; });
+  for (const [end, left] of [
+    ["cancelBox", []],
+    ["saveEdit", ["one, hmm"]],
+  ]) {
+    const { panel, live, settle } = await followingPanel();
+    let answer;
+    panel.sel = { path: "src/a.js", a: 1, b: 1 };
+    panel.setDraft("one");
+    panel.addComment(cx);
+    host.state.hc = () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      });
     panel.target = () => ({ address: "api", label: "api" });
     panel.send(live);
-    panel.editComment(panel.pending()[0].id, cx); panel.setDraft("one, hmm");
-    answer({ code: 0, stdout: "", stderr: "" }); await settle();
+    panel.editComment(panel.pending()[0].id, cx);
+    panel.setDraft("one, hmm");
+    answer({ code: 0, stdout: "", stderr: "" });
+    await settle();
     panel[end](cx);
     assert.deepEqual(texts(panel), left, end);
   }
 });
 
 test("a comment that went while you were editing it doesn't go twice when its old words are back, and no other edit ends it", async () => {
-  const { panel, live, settle } = await followingPanel(), sent = []; let answer;
-  for (const words of ["one", "two"]) { panel.sel = { path: "src/a.js", a: 1, b: 1 }; panel.setDraft(words); panel.addComment(cx); }
+  const { panel, live, settle } = await followingPanel(),
+    sent = [];
+  let answer;
+  for (const words of ["one", "two"]) {
+    panel.sel = { path: "src/a.js", a: 1, b: 1 };
+    panel.setDraft(words);
+    panel.addComment(cx);
+  }
   const [one, two] = panel.pending();
-  host.state.hc = (args) => { sent.push(args[2]); return new Promise((resolve) => { answer = resolve; }); };
+  host.state.hc = (args) => {
+    sent.push(args[2]);
+    return new Promise((resolve) => {
+      answer = resolve;
+    });
+  };
   panel.target = () => ({ address: "api", label: "api" });
   panel.send(live);
-  panel.editComment(one.id, cx); panel.setDraft("one, hmm");
-  answer({ code: 0, stdout: "", stderr: "" }); await settle();
+  panel.editComment(one.id, cx);
+  panel.setDraft("one, hmm");
+  answer({ code: 0, stdout: "", stderr: "" });
+  await settle();
   // Another panel on the same comments ends an edit of its own.
   panel.setPending([...panel.pending(), { ...two, id: "other" }]);
-  panel.editing = "other"; panel.setDraft("two"); panel.endEdit();
+  panel.editing = "other";
+  panel.setDraft("two");
+  panel.endEdit();
   assert.deepEqual(texts(panel), ["one", "two"]);
   panel.setPending(panel.pending().filter((c) => c.id !== "other"));
 
-  panel.editing = one.id; panel.setDraft("one");
+  panel.editing = one.id;
+  panel.setDraft("one");
   panel.send(live);
   assert.equal(sent.length, 1);
   assert.deepEqual(texts(panel), []);
@@ -1583,15 +2360,24 @@ test("a comment set aside for an edit lets go of its lines once a changed diff r
 // The open file as the agent leaves it: `change` turns the diff git gave into the one it gives now, and the panel reads it.
 async function agentSaves({ panel, live, settle }, change) {
   const { exec } = host.state;
-  host.state.exec = async (cmd, args, more) => { const said = await exec(cmd, args, more); return args.includes("--no-color") ? { ...said, stdout: `diff --git a/src/a.js b/src/a.js\n${change.join("\n")}\n` } : said; };
+  host.state.exec = async (cmd, args, more) => {
+    const said = await exec(cmd, args, more);
+    return args.includes("--no-color")
+      ? { ...said, stdout: `diff --git a/src/a.js b/src/a.js\n${change.join("\n")}\n` }
+      : said;
+  };
   panel.loading = false; // A draw since can have begun a read, which `cx` never ends.
-  panel.refresh(live, true); await settle();
+  panel.refresh(live, true);
+  await settle();
 }
 const MORE = ["@@ -1,4 +1,7 @@", " const a = 1;", "+// new", "+// and this", ...HUNK.slice(2)];
 
 test("the comment box stays open on its lines, with its words, when the agent saves the file", async () => {
-  const made = await followingPanel(), { panel } = made, picked = () => panel.selectedRows().map((row) => row.text);
-  panel.sel = { path: "src/a.js", a: 3, b: 4 }; panel.setDraft("half a thought");
+  const made = await followingPanel(),
+    { panel } = made,
+    picked = () => panel.selectedRows().map((row) => row.text);
+  panel.sel = { path: "src/a.js", a: 3, b: 4 };
+  panel.setDraft("half a thought");
   await agentSaves(made, MORE);
   assert.equal(panel.rows.length, MORE.length, "the new diff is on screen");
   assert.deepEqual([picked(), panel.draft], [["const b = 3;", "const c = b * 2;"], "half a thought"]);
@@ -1599,18 +2385,32 @@ test("the comment box stays open on its lines, with its words, when the agent sa
   assert.equal(panel.inline.box, 6, "under the same line, two rows down");
 
   await agentSaves(made, MORE.with(6, "+const c = b * 3;"));
-  assert.deepEqual([picked(), panel.draft], [["const b = 3;", "const c = b * 3;"], "half a thought"], "a line rewritten under it keeps its place");
+  assert.deepEqual(
+    [picked(), panel.draft],
+    [["const b = 3;", "const c = b * 3;"], "half a thought"],
+    "a line rewritten under it keeps its place",
+  );
 });
 
 test("showing hidden lines over a comment being written keeps its box open on its line", async () => {
-  const made = await followingPanel(), { panel } = made, lines = Array.from({ length: 40 }, (_, i) => `line(${i + 1});`);
+  const made = await followingPanel(),
+    { panel } = made,
+    lines = Array.from({ length: 40 }, (_, i) => `line(${i + 1});`);
   host.state.readTextFile = async () => `${lines.join("\n")}\n`;
   await agentSaves(made, ["@@ -30,2 +30,3 @@", " line(30);", "+line(31);", " line(32);"]);
-  panel.sel = { path: "src/a.js", a: panel.rows.findIndex((row) => row.kind === "+"), b: panel.rows.findIndex((row) => row.kind === "+") }; panel.setDraft("why?");
+  panel.sel = {
+    path: "src/a.js",
+    a: panel.rows.findIndex((row) => row.kind === "+"),
+    b: panel.rows.findIndex((row) => row.kind === "+"),
+  };
+  panel.setDraft("why?");
   const { gap } = panel.rows.find((row) => row.gap);
   panel.toggleGap(gap);
   assert.ok(panel.rows.length > 30, "they show");
-  assert.deepEqual(panel.selectedRows().map((row) => row.text), ["line(31);"]);
+  assert.deepEqual(
+    panel.selectedRows().map((row) => row.text),
+    ["line(31);"],
+  );
 
   panel.sel = { path: "src/a.js", a: 5, b: 5 };
   panel.toggleGap(panel.rows.find((row) => row.gap?.open).gap);
@@ -1618,25 +2418,45 @@ test("showing hidden lines over a comment being written keeps its box open on it
 });
 
 test("a comment being edited stays in its box when the agent rewrites the line it's on", async () => {
-  const made = await followingPanel(), { panel } = made;
-  panel.sel = { path: "src/a.js", a: 3, b: 3 }; panel.setDraft("why three?"); panel.addComment(cx);
-  panel.render(cx); panel.editComment(panel.pending()[0].id, cx); panel.setDraft("why three, not four?");
+  const made = await followingPanel(),
+    { panel } = made;
+  panel.sel = { path: "src/a.js", a: 3, b: 3 };
+  panel.setDraft("why three?");
+  panel.addComment(cx);
+  panel.render(cx);
+  panel.editComment(panel.pending()[0].id, cx);
+  panel.setDraft("why three, not four?");
   await agentSaves(made, HUNK.with(3, "+let total = sum(all);"));
   assert.ok(find(panel.render(cx), "comment-box"));
   assert.equal(panel.draft, "why three, not four?");
 });
 
 test("a file's diff is asked for by its exact name, brackets and all", async () => {
-  const { panel, goTo } = await followingPanel(), asked = [], { exec } = host.state;
-  host.state.exec = (cmd, args, more) => { if (args.includes("--no-color")) asked.push(args); return exec(cmd, args, more); };
+  const { panel, goTo } = await followingPanel(),
+    asked = [],
+    { exec } = host.state;
+  host.state.exec = (cmd, args, more) => {
+    if (args.includes("--no-color")) asked.push(args);
+    return exec(cmd, args, more);
+  };
   await goTo("web");
   assert.equal(panel.open, "src/a.js");
-  assert.ok(asked.length && asked.every((args) => args.indexOf("--literal-pathspecs") >= 0 && args.indexOf("--literal-pathspecs") < args.indexOf("diff")), JSON.stringify(asked));
+  assert.ok(
+    asked.length &&
+      asked.every(
+        (args) =>
+          args.indexOf("--literal-pathspecs") >= 0 && args.indexOf("--literal-pathspecs") < args.indexOf("diff"),
+      ),
+    JSON.stringify(asked),
+  );
 });
 
 test("Edit on another card saves the open edit rather than losing it", async () => {
   const panel = await commentPanel(HUNK);
-  for (const [line, note] of [[1, "first"], [4, "second"]]) {
+  for (const [line, note] of [
+    [1, "first"],
+    [4, "second"],
+  ]) {
     panel.sel = { path: "src/a.js", a: line, b: line };
     panel.draft = note;
     panel.addComment(cx);
@@ -1648,7 +2468,10 @@ test("Edit on another card saves the open edit rather than losing it", async () 
 
   pressEdit(panel, 4);
 
-  assert.deepEqual(panel.pending().map(c => c.text), ["first, reworded", "second"]);
+  assert.deepEqual(
+    panel.pending().map((c) => c.text),
+    ["first, reworded", "second"],
+  );
   assert.equal(panel.comment.value(), "second");
 });
 
@@ -1676,23 +2499,47 @@ test("Enter in the box starts a new line, and only Ctrl or Cmd+Enter adds the co
   assert.equal(panel.pending().length, 0, "the field already put in the new line; nothing is added");
 
   panel.comment.listeners.submit({ secondary: true, shift: false }, cx);
-  assert.deepEqual(panel.pending().map(c => c.text), ["first line"]);
+  assert.deepEqual(
+    panel.pending().map((c) => c.text),
+    ["first line"],
+  );
 });
 
 // The plan found for a session with no label, over these files by path. `shell` answers the listing and another machine's shell.
-async function planOf(plans, { on = null, shell = () => ({ code: 0, stdout: "/fake/home/.claude/plans\nold.md\n", stderr: "" }) } = {}) {
+async function planOf(
+  plans,
+  { on = null, shell = () => ({ code: 0, stdout: "/fake/home/.claude/plans\nold.md\n", stderr: "" }) } = {},
+) {
   const { default: Changes } = await loadMod("tc-changes/main.js");
   host.reset({
     readTextFile: async (path) => plans[path] ?? null,
-    exec: async (file, args) => (file === "git" ? { code: 0, stdout: "tommyxchow/doc-folders\n", stderr: "" } : shell(args)),
+    exec: async (file, args) =>
+      file === "git" ? { code: 0, stdout: "tommyxchow/doc-folders\n", stderr: "" } : shell(args),
   });
-  const tasks = [], live = { ...cx, spawn: (task) => { tasks.push(task(live)); } }, panel = new Changes();
-  Object.assign(panel, { planWant: () => ({ key: "k", on, target: "t1", label: null, root: "/code/app" }), watchPlan(dir, file) { this.planWatch = { dir, file }; } });
-  const settle = async () => { while (tasks.length) await tasks.shift(); return [panel.plan.path, panel.plan.guessed]; };
+  const tasks = [],
+    live = {
+      ...cx,
+      spawn: (task) => {
+        tasks.push(task(live));
+      },
+    },
+    panel = new Changes();
+  Object.assign(panel, {
+    planWant: () => ({ key: "k", on, target: "t1", label: null, root: "/code/app" }),
+    watchPlan(dir, file) {
+      this.planWatch = { dir, file };
+    },
+  });
+  const settle = async () => {
+    while (tasks.length) await tasks.shift();
+    return [panel.plan.path, panel.plan.guessed];
+  };
   panel.loadPlan(live);
   return { panel, live, settle };
 }
-const OWN = "/fake/home/docs/doc-folders/plan.md", OLD = "/fake/home/.claude/plans/old.md", OLD_TEXT = "# Old place\n\nIn /code/app.";
+const OWN = "/fake/home/docs/doc-folders/plan.md",
+  OLD = "/fake/home/.claude/plans/old.md",
+  OLD_TEXT = "# Old place\n\nIn /code/app.";
 
 test("the Plan button finds a session's plan in the docs folder named for its branch, else in the old plans folder", async () => {
   assert.deepEqual(await (await planOf({ [OWN]: "# New place", [OLD]: OLD_TEXT })).settle(), [OWN, true]);
@@ -1700,7 +2547,8 @@ test("the Plan button finds a session's plan in the docs folder named for its br
 });
 
 test("a task's plan written while the old guess shows takes its place", async () => {
-  const plans = { [OLD]: OLD_TEXT }, { panel, live, settle } = await planOf(plans);
+  const plans = { [OLD]: OLD_TEXT },
+    { panel, live, settle } = await planOf(plans);
   await settle();
   panel.plan.loadedAt -= 11000;
   panel.pollPlan(live);
@@ -1714,17 +2562,37 @@ test("a task's plan written while the old guess shows takes its place", async ()
 });
 
 test("on another machine the task's plan is read from that machine's home", async () => {
-  const shell = (args) => (args.at(-1) === "docs/doc-folders/plan.md" && args[1].includes('"$HOME/$1"') ? { code: 0, stdout: "/Users/me/docs/doc-folders/plan.md\n# There", stderr: "" } : { code: 1, stdout: "", stderr: "" });
-  assert.deepEqual(await (await planOf({}, { on: "mac", shell })).settle(), ["/Users/me/docs/doc-folders/plan.md", true], "the whole path, so Files can open it");
+  const shell = (args) =>
+    args.at(-1) === "docs/doc-folders/plan.md" && args[1].includes('"$HOME/$1"')
+      ? { code: 0, stdout: "/Users/me/docs/doc-folders/plan.md\n# There", stderr: "" }
+      : { code: 1, stdout: "", stderr: "" };
+  assert.deepEqual(
+    await (await planOf({}, { on: "mac", shell })).settle(),
+    ["/Users/me/docs/doc-folders/plan.md", true],
+    "the whole path, so Files can open it",
+  );
 });
 
 test("the command that opens the plan reaches the copy that has one", async () => {
   host.reset({ props: { bare: true } });
   const { default: Panel } = await loadMod("tc-changes/main.js");
-  const live = { ...cx, sleep: () => new Promise(() => {}), spawn: (task) => { task(live); } }, ps = [];
-  for (const path of [null, "C:/repos/api/docs/plan.md"]) { const p = new Panel(); p.init({ bare: true }, live); p.plan = { path }; ps.push(p); }
+  const live = {
+      ...cx,
+      sleep: () => new Promise(() => {}),
+      spawn: (task) => {
+        task(live);
+      },
+    },
+    ps = [];
+  for (const path of [null, "C:/repos/api/docs/plan.md"]) {
+    const p = new Panel();
+    p.init({ bare: true }, live);
+    p.plan = { path };
+    ps.push(p);
+  }
   globalThis[Symbol.for("tc-changes.planCommand")].at = 0; // The test above took this second's turn.
-  host.command("tc-changes.open-plan"); host.command("tc-changes.open-plan");
+  host.command("tc-changes.open-plan");
+  host.command("tc-changes.open-plan");
   await new Promise((r) => setImmediate(r));
   assert.equal(host.state.shared["tc-files.open"]?.path.split("/").at(-1), "plan.md");
 });
@@ -1733,17 +2601,36 @@ test("switching to another branch looks for that branch's plan", async () => {
   const { panel, settle } = await planOf({ [OWN]: "# Plan" });
   await settle();
   delete panel.planWant;
-  Object.assign(panel, { root: "C:/repos/api", location: () => ({ cwd: "C:/repos/api", on: null, target: null }), loading: false });
+  Object.assign(panel, {
+    root: "C:/repos/api",
+    location: () => ({ cwd: "C:/repos/api", on: null, target: null }),
+    loading: false,
+  });
   panel.context = { key: panel.key() };
-  panel.branch = "me/one"; const one = panel.planWant().key;
+  panel.branch = "me/one";
+  const one = panel.planWant().key;
   panel.branch = "me/two";
   assert.notEqual(panel.planWant().key, one);
 });
 
 test("a refresh learns the branch, which is what the plan is looked for by", async () => {
-  const git = (args) => (args.includes("--show-toplevel") ? "C:/repos/api\n" : args.includes("--abbrev-ref") ? "abc123\nme/two\n" : "");
-  const panel = await panelOnRepo([], { spaces: [{ id: "s1", folder: "C:/repos/api", active: true, tabs: [] }], exec: async (_cmd, args) => ({ code: 0, stdout: git(args), stderr: "" }) });
-  const live = { ...cx, sleep: async () => {}, spawn: (task) => { const run = { is_done: () => Boolean(run.over) }; task(live).finally(() => { run.over = true; }); return run; } };
+  const git = (args) =>
+    args.includes("--show-toplevel") ? "C:/repos/api\n" : args.includes("--abbrev-ref") ? "abc123\nme/two\n" : "";
+  const panel = await panelOnRepo([], {
+    spaces: [{ id: "s1", folder: "C:/repos/api", active: true, tabs: [] }],
+    exec: async (_cmd, args) => ({ code: 0, stdout: git(args), stderr: "" }),
+  });
+  const live = {
+    ...cx,
+    sleep: async () => {},
+    spawn: (task) => {
+      const run = { is_done: () => Boolean(run.over) };
+      task(live).finally(() => {
+        run.over = true;
+      });
+      return run;
+    },
+  };
   panel.context = null;
   panel.refresh(live);
   for (let i = 0; i < 40 && panel.branch === undefined; i++) await new Promise((resolve) => setImmediate(resolve));
@@ -1755,65 +2642,123 @@ test("a refresh learns the branch, which is what the plan is looked for by", asy
 test("with the panel open twice, a command flips the setting they share once, and again when it's sent again", async () => {
   host.reset({ props: { bare: true } });
   const { default: Panel } = await loadMod("tc-changes/main.js");
-  const live = { ...cx, sleep: () => new Promise(() => {}), spawn: (task) => { task(live); } }, panels = [];
-  for (let i = 0; i < 2; i++) { const p = new Panel(); p.init({ bare: true }, live); p.width = 1600; panels.push(p); }
+  const live = {
+      ...cx,
+      sleep: () => new Promise(() => {}),
+      spawn: (task) => {
+        task(live);
+      },
+    },
+    panels = [];
+  for (let i = 0; i < 2; i++) {
+    const p = new Panel();
+    p.init({ bare: true }, live);
+    p.width = 1600;
+    panels.push(p);
+  }
   const send = async (command) => {
-    for (const name of ["widthCommand", "wrapCommand"]) { const last = globalThis[Symbol.for(`tc-changes.${name}`)]; last.at = (last.at ?? 0) - 100; } // A tenth of a second goes by.
-    host.command(`tc-changes.${command}`); host.command(`tc-changes.${command}`);
+    for (const name of ["widthCommand", "wrapCommand"]) {
+      const last = globalThis[Symbol.for(`tc-changes.${name}`)];
+      last.at = (last.at ?? 0) - 100;
+    } // A tenth of a second goes by.
+    host.command(`tc-changes.${command}`);
+    host.command(`tc-changes.${command}`);
     await new Promise((r) => setImmediate(r));
   };
-  await send("toggle-wide"); assert.deepEqual(host.state.shared["tc.wide"], { "changes.list": false });
-  await send("toggle-wide"); assert.deepEqual(host.state.shared["tc.wide"], { "changes.list": true });
+  await send("toggle-wide");
+  assert.deepEqual(host.state.shared["tc.wide"], { "changes.list": false });
+  await send("toggle-wide");
+  assert.deepEqual(host.state.shared["tc.wide"], { "changes.list": true });
   const wrapped = panels[0].wrapping();
-  await send("toggle-wrap"); assert.equal(panels[0].wrapping(), !wrapped);
+  await send("toggle-wrap");
+  assert.equal(panels[0].wrapping(), !wrapped);
 });
 
 // Draws a panel that was just reloaded until what was being typed is back in its box.
 function settled(panel) {
-  const waits = [], live = { ...cx, timer: { every() {}, after: (_ms, fn) => waits.push(fn) } };
-  for (let i = 0; i < 4; i++) { panel.render(live); for (const fn of waits.splice(0)) fn(live); }
+  const waits = [],
+    live = { ...cx, timer: { every() {}, after: (_ms, fn) => waits.push(fn) } };
+  for (let i = 0; i < 4; i++) {
+    panel.render(live);
+    for (const fn of waits.splice(0)) fn(live);
+  }
   return panel;
 }
 // `change` types it as someone would: the box has the keyboard, and says so.
-const typeIn = (input, words) => { input.listeners.focus({}, cx); input.set_value(words); input.set_selected_range({ start: 4, end: 4 }); input.listeners.change({}, cx); };
+const typeIn = (input, words) => {
+  input.listeners.focus({}, cx);
+  input.set_value(words);
+  input.set_selected_range({ start: 4, end: 4 });
+  input.listeners.change({}, cx);
+};
 
 test("a comment being typed goes on after a reload, under the same lines wherever they are by then", async () => {
   const was = await commentPanel(HUNK);
-  was.sel = { path: "src/a.js", a: 3, b: 4 }; typeIn(was.comment, "double it here");
+  was.sel = { path: "src/a.js", a: 3, b: 4 };
+  typeIn(was.comment, "double it here");
 
   const now = settled(await commentPanel(HUNK.toSpliced(1, 0, " // One more line above.")));
-  assert.deepEqual([now.comment.value(), now.draft, now.comment.selected_range()], ["double it here", "double it here", { start: 4, end: 4 }]);
+  assert.deepEqual(
+    [now.comment.value(), now.draft, now.comment.selected_range()],
+    ["double it here", "double it here", { start: 4, end: 4 }],
+  );
   assert.equal(InputState.focused, now.comment);
   assert.equal(now.wantOpen.path, "src/a.js", "the file it's on is the one to open");
   assert.ok(now.sel && find(now.render(cx), "comment-box"));
 });
 
 test("an edit of a comment goes on after a reload, with the one set aside for it", async () => {
-  const kept = { id: "c1", path: "src/a.js", side: "new", lines: "2–3", quote: ["const b = 3;"], marks: ["n2"], text: "Old words" };
+  const kept = {
+    id: "c1",
+    path: "src/a.js",
+    side: "new",
+    lines: "2–3",
+    quote: ["const b = 3;"],
+    marks: ["n2"],
+    text: "Old words",
+  };
   const was = await commentPanel(HUNK);
-  was.setPending([kept]); was.sel = { path: "src/a.js", a: 5, b: 5 }; was.setDraft("half a"); was.editComment("c1", cx); typeIn(was.comment, "New words");
+  was.setPending([kept]);
+  was.sel = { path: "src/a.js", a: 5, b: 5 };
+  was.setDraft("half a");
+  was.editComment("c1", cx);
+  typeIn(was.comment, "New words");
 
-  const next = await commentPanel(HUNK); next.setPending([kept]); settled(next);
+  const next = await commentPanel(HUNK);
+  next.setPending([kept]);
+  settled(next);
   assert.deepEqual([next.editing, next.draft, next.stash.draft], ["c1", "New words", "half a"]);
   next.cancelBox(cx);
   assert.equal(next.pending()[0].text, "Old words", "nobody saved it");
-  assert.deepEqual([next.draft, next.selectedRows().map((row) => row.text)], ["half a", was.rows.slice(5, 6).map((row) => row.text)]);
+  assert.deepEqual(
+    [next.draft, next.selectedRows().map((row) => row.text)],
+    ["half a", was.rows.slice(5, 6).map((row) => row.text)],
+  );
 });
 
 test("with the lines gone after a reload, the words wait in the next box", async () => {
   const was = await commentPanel(HUNK);
-  was.sel = { path: "src/a.js", a: 3, b: 4 }; typeIn(was.comment, "double it here");
+  was.sel = { path: "src/a.js", a: 3, b: 4 };
+  typeIn(was.comment, "double it here");
   InputState.focused = null;
 
   const now = settled(await commentPanel(["@@ -90,1 +90,2 @@", " const y = 1;", "+const z = 2;"]));
-  assert.deepEqual([now.sel, now.draft, now.comment.value(), now.wasTyping], [null, "double it here", "double it here", null]);
+  assert.deepEqual(
+    [now.sel, now.draft, now.comment.value(), now.wasTyping],
+    [null, "double it here", "double it here", null],
+  );
   assert.notEqual(InputState.focused, now.comment, "a box that isn't drawn has no use for the keyboard");
 });
 
 test("a search of the changes and a filter go on after a reload", async () => {
-  const was = await commentPanel(HUNK); was.openFind(undefined, cx); typeIn(was.findInput, "const");
+  const was = await commentPanel(HUNK);
+  was.openFind(undefined, cx);
+  typeIn(was.findInput, "const");
   const now = settled(await commentPanel(HUNK));
-  assert.deepEqual([now.findOpen, now.query, now.matches.length, InputState.focused === now.findInput], [true, "const", was.matches.length, true]);
+  assert.deepEqual(
+    [now.findOpen, now.query, now.matches.length, InputState.focused === now.findInput],
+    [true, "const", was.matches.length, true],
+  );
 
   typeIn(now.filterInput, "a.js");
   const last = settled(await commentPanel(HUNK));
@@ -1822,45 +2767,103 @@ test("a search of the changes and a filter go on after a reload", async () => {
 
 test("a search goes on after a reload at the match it was on, with a comment half written beside it", async () => {
   const was = await commentPanel(HUNK);
-  was.sel = { path: "src/a.js", a: 3, b: 4 }; was.setDraft("half a comment"); was.openFind(undefined, cx); typeIn(was.findInput, "const"); was.stepFind(1); was.stepFind(1);
-  const at = was.findAt; assert.ok(at > 0);
+  was.sel = { path: "src/a.js", a: 3, b: 4 };
+  was.setDraft("half a comment");
+  was.openFind(undefined, cx);
+  typeIn(was.findInput, "const");
+  was.stepFind(1);
+  was.stepFind(1);
+  const at = was.findAt;
+  assert.ok(at > 0);
 
   const now = settled(await commentPanel(HUNK));
-  assert.deepEqual([now.query, now.findAt, now.draft, now.comment.value()], ["const", at, "half a comment", "half a comment"]);
-  assert.deepEqual(now.selectedRows().map((row) => row.text), was.selectedRows().map((row) => row.text));
+  assert.deepEqual(
+    [now.query, now.findAt, now.draft, now.comment.value()],
+    ["const", at, "half a comment", "half a comment"],
+  );
+  assert.deepEqual(
+    now.selectedRows().map((row) => row.text),
+    was.selectedRows().map((row) => row.text),
+  );
   assert.equal(InputState.focused, now.findInput);
 });
 
 test("an edit whose file has left the list by a reload goes on its comment, and what it set aside waits in the box", async () => {
-  const kept = { id: "c1", path: "src/a.js", side: "new", lines: "2–3", quote: ["const b = 3;"], marks: ["n2"], text: "Old words" };
-  const editing = async () => { const was = await commentPanel(HUNK); was.setPending([kept]); was.sel = { path: "src/a.js", a: 5, b: 5 }; was.setDraft("half a"); was.editComment("c1", cx); typeIn(was.comment, "New words"); };
+  const kept = {
+    id: "c1",
+    path: "src/a.js",
+    side: "new",
+    lines: "2–3",
+    quote: ["const b = 3;"],
+    marks: ["n2"],
+    text: "Old words",
+  };
+  const editing = async () => {
+    const was = await commentPanel(HUNK);
+    was.setPending([kept]);
+    was.sel = { path: "src/a.js", a: 5, b: 5 };
+    was.setDraft("half a");
+    was.editComment("c1", cx);
+    typeIn(was.comment, "New words");
+  };
   await editing();
-  const now = await commentPanel(HUNK); now.setPending([kept]); now.open = "src/b.js"; settled(now);
+  const now = await commentPanel(HUNK);
+  now.setPending([kept]);
+  now.open = "src/b.js";
+  settled(now);
   assert.deepEqual([now.editing, now.pending()[0].text, now.draft, now.sel], [null, "New words", "half a", null]);
 
   await editing(); // And with the comment gone too, neither is lost.
   const later = settled(await commentPanel(HUNK));
-  assert.deepEqual([later.editing, later.draft, later.comment.value()], [null, "half a\n\nNew words", "half a\n\nNew words"]);
+  assert.deepEqual(
+    [later.editing, later.draft, later.comment.value()],
+    [null, "half a\n\nNew words", "half a\n\nNew words"],
+  );
 });
 
 test("the box that stands in after a reload goes when the changes never load, and a comment waits in its box", async () => {
-  const was = await commentPanel(HUNK); was.sel = { path: "src/a.js", a: 3, b: 4 }; typeIn(was.comment, "double it here");
-  const now = await commentPanel(HUNK); now.loading = true; settled(now);
+  const was = await commentPanel(HUNK);
+  was.sel = { path: "src/a.js", a: 3, b: 4 };
+  typeIn(was.comment, "double it here");
+  const now = await commentPanel(HUNK);
+  now.loading = true;
+  settled(now);
   assert.ok(now.wasTyping, "it's still waited for");
-  now.wasTyping.left.at -= 60_000; settled(now);
+  now.wasTyping.left.at -= 60_000;
+  settled(now);
   assert.deepEqual([now.wasTyping, now.draft], [null, "double it here"]);
 });
 
 test("with another checkout gone to while Changes loads, what was typed waits in the one it's for", async () => {
-  const kept = { id: "c1", path: "src/a.js", side: "new", lines: "2–3", quote: ["const b = 3;"], marks: ["n2"], text: "Old words" };
+  const kept = {
+    id: "c1",
+    path: "src/a.js",
+    side: "new",
+    lines: "2–3",
+    quote: ["const b = 3;"],
+    marks: ["n2"],
+    text: "Old words",
+  };
   for (const editing of [false, true]) {
-    const was = await commentPanel(HUNK); was.setPending([kept]); was.sel = { path: "src/a.js", a: 3, b: 4 };
-    if (editing) { was.setDraft("half a"); was.editComment("c1", cx); }
+    const was = await commentPanel(HUNK);
+    was.setPending([kept]);
+    was.sel = { path: "src/a.js", a: 3, b: 4 };
+    if (editing) {
+      was.setDraft("half a");
+      was.editComment("c1", cx);
+    }
     typeIn(was.comment, "double it here");
 
-    const now = await commentPanel(HUNK); now.setPending([kept]); now.root = "C:/repos/web"; settled(now);
+    const now = await commentPanel(HUNK);
+    now.setPending([kept]);
+    now.root = "C:/repos/web";
+    settled(now);
     assert.deepEqual([now.draft, now.sel, now.editing, now.pending(), now.wasTyping], ["", null, null, [], null]);
-    now.root = "C:/repos/api"; now.restoreTyped();
-    assert.deepEqual([now.pending()[0].text, now.draft], editing ? ["double it here", "half a"] : ["Old words", "double it here"]);
+    now.root = "C:/repos/api";
+    now.restoreTyped();
+    assert.deepEqual(
+      [now.pending()[0].text, now.draft],
+      editing ? ["double it here", "half a"] : ["Old words", "double it here"],
+    );
   }
 });

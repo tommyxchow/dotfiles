@@ -10,12 +10,21 @@ const home = "C:\\Users\\Tommy";
 
 test("a label's ~ path opens under this computer's home folder", () => {
   assert.equal(labelPath("~/.claude/plans/nav-flicker.md", home), "C:\\Users\\Tommy/.claude/plans/nav-flicker.md");
-  assert.equal(labelPath("C:/Users/Tommy/.claude/plans/nav-flicker.md", home), "C:/Users/Tommy/.claude/plans/nav-flicker.md");
+  assert.equal(
+    labelPath("C:/Users/Tommy/.claude/plans/nav-flicker.md", home),
+    "C:/Users/Tommy/.claude/plans/nav-flicker.md",
+  );
 });
 
 test("a label written from Git Bash opens as a Windows path, and another machine's stays as written", () => {
-  assert.equal(labelPath("/c/Users/Tommy/.claude/plans/nav-flicker.md", home), "C:/Users/Tommy/.claude/plans/nav-flicker.md");
-  assert.equal(labelPath("/home/tommy/.claude/plans/nav-flicker.md", "/home/tommy"), "/home/tommy/.claude/plans/nav-flicker.md");
+  assert.equal(
+    labelPath("/c/Users/Tommy/.claude/plans/nav-flicker.md", home),
+    "C:/Users/Tommy/.claude/plans/nav-flicker.md",
+  );
+  assert.equal(
+    labelPath("/home/tommy/.claude/plans/nav-flicker.md", "/home/tommy"),
+    "/home/tommy/.claude/plans/nav-flicker.md",
+  );
   assert.equal(labelPath("~/.claude/plans/nav-flicker.md", home, true), "~/.claude/plans/nav-flicker.md");
 });
 
@@ -37,7 +46,11 @@ test("a plan naming a sibling folder doesn't count as naming this checkout", () 
 });
 
 test("a worktree is named by its folder or its own branch, but not by main", () => {
-  const worktree = { root: "C:/Users/Tommy/.herdr/worktrees/tommychow.com/tommyxchow-nav-flicker", home, branch: "tommyxchow/nav-flicker" };
+  const worktree = {
+    root: "C:/Users/Tommy/.herdr/worktrees/tommychow.com/tommyxchow-nav-flicker",
+    home,
+    branch: "tommyxchow/nav-flicker",
+  };
   assert.equal(namesCheckout("Worktree: tommyxchow-nav-flicker", worktree), true);
   assert.equal(namesCheckout("Branch `tommyxchow/nav-flicker`, then a draft PR.", worktree), true);
   const onMain = { root: "C:/Users/Tommy/Developer/tommychow.com", home, branch: "main" };
@@ -61,7 +74,11 @@ test("progress counts checkboxes anywhere and the acceptance list's numbered ite
     "   - sub-note that is done",
   ].join("\n");
   assert.deepEqual(planProgress(plan), { done: 3, dropped: 2, total: 7 });
-  assert.deepEqual(planCount(planProgress(plan)), { text: "3 of 5", finished: false }, "the two dropped aren't left to do");
+  assert.deepEqual(
+    planCount(planProgress(plan)),
+    { text: "3 of 5", finished: false },
+    "the two dropped aren't left to do",
+  );
 });
 
 test("ordinary wording about done or verified doesn't mark an item done", () => {

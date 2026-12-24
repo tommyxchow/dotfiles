@@ -7,44 +7,113 @@ import { find, findAll, focus_handle, host, loadMod, text } from "../../test/fak
 
 const arg = (name, required = false) => ({ name, required });
 const COMMANDS = [
-  { name: "tab.new", args: [arg("name"), arg("mod")] }, { name: "tab.close", args: [arg("id")] }, { name: "tab.rename", args: [arg("id"), arg("name")] },
-  { name: "pane.split", args: [arg("direction", true)] }, { name: "layout.switch", args: [arg("name")] }, { name: "layout.clone", args: [arg("name", true)] }, { name: "mod.clone", args: [arg("name", true)] },
-  { name: "mod.open", args: [arg("name", true)] }, { name: "app.theme", args: [arg("name", true)] }, { name: "app.palette", args: [] }, { name: "window.close", args: [] },
-  { name: "terminal.kill", args: [arg("terminal", true)] }, { name: "terminal.dance", args: [], about: "Something new." },
+  { name: "tab.new", args: [arg("name"), arg("mod")] },
+  { name: "tab.close", args: [arg("id")] },
+  { name: "tab.rename", args: [arg("id"), arg("name")] },
+  { name: "pane.split", args: [arg("direction", true)] },
+  { name: "layout.switch", args: [arg("name")] },
+  { name: "layout.clone", args: [arg("name", true)] },
+  { name: "mod.clone", args: [arg("name", true)] },
+  { name: "mod.open", args: [arg("name", true)] },
+  { name: "app.theme", args: [arg("name", true)] },
+  { name: "app.palette", args: [] },
+  { name: "window.close", args: [] },
+  { name: "terminal.kill", args: [arg("terminal", true)] },
+  { name: "terminal.dance", args: [], about: "Something new." },
 ];
-const claude = { name: "Claude Code", agent: true, icon: "claude.svg" }, shell = { name: "pwsh", shell: true, icon: "shell.svg" };
-const terminal = (address, over) => ({ address, state: "live", status: "idle", program: claude, cwd: "/code/shop", labels: {}, ...over });
-const DOCS = [["nav/plan.md", "Stop the nav flicker"], ["nav/report.md", "Report: nav"], ["bills/plan.md", "Which invoices fail"]].map(([path, title], i) => ({ path: `/fake/home/docs/${path}`, title, at: Date.now() - i * 1000 }));
+const claude = { name: "Claude Code", agent: true, icon: "claude.svg" },
+  shell = { name: "pwsh", shell: true, icon: "shell.svg" };
+const terminal = (address, over) => ({
+  address,
+  state: "live",
+  status: "idle",
+  program: claude,
+  cwd: "/code/shop",
+  labels: {},
+  ...over,
+});
+const DOCS = [
+  ["nav/plan.md", "Stop the nav flicker"],
+  ["nav/report.md", "Report: nav"],
+  ["bills/plan.md", "Which invoices fail"],
+].map(([path, title], i) => ({ path: `/fake/home/docs/${path}`, title, at: Date.now() - i * 1000 }));
 const STATE = {
-  commands: COMMANDS, layouts: ["main", "tc"], keys: [{ section: "global", keys: "ctrl-shift-t", action: "tab.new" }, { section: "terminal", keys: "ctrl-w", action: "tab.close" }],
-  shared: { "tc.docs.list": DOCS }, props: { overlay: "mod-tc-search" },
-  terminals: [terminal("k1", { name: "bills" }), terminal("k2", { name: "nav-flicker", status: "blocked", report: { msg: "Push it to main?" } }), terminal("k3", { program: shell, name: "logs" })],
-  agents: [{ address: "k1", space: "s1" }, { address: "k2", space: "s1" }],
+  commands: COMMANDS,
+  layouts: ["main", "tc"],
+  keys: [
+    { section: "global", keys: "ctrl-shift-t", action: "tab.new" },
+    { section: "terminal", keys: "ctrl-w", action: "tab.close" },
+  ],
+  shared: { "tc.docs.list": DOCS },
+  props: { overlay: "mod-tc-search" },
+  terminals: [
+    terminal("k1", { name: "bills" }),
+    terminal("k2", { name: "nav-flicker", status: "blocked", report: { msg: "Push it to main?" } }),
+    terminal("k3", { program: shell, name: "logs" }),
+  ],
+  agents: [
+    { address: "k1", space: "s1" },
+    { address: "k2", space: "s1" },
+  ],
   spaces: [{ id: "s1", name: "shop", tabs: [{ id: "t1" }, { id: "t2" }] }],
-  panes: [{ pane: "p1", tab: "t1", terminal: "k1", program: claude }, { pane: "p3", tab: "t2", terminal: "k3", program: shell, name: "logs" }],
+  panes: [
+    { pane: "p1", tab: "t1", terminal: "k1", program: claude },
+    { pane: "p3", tab: "t2", terminal: "k3", program: shell, name: "logs" },
+  ],
 };
 
 async function open(state = {}) {
   host.reset({ ...STATE, ...state });
-  const { default: Search } = await loadMod("tc-search/main.js"), search = new Search(), work = [];
-  const cx = { focus_handle, notify() {}, stop_propagation() {}, spawn: (fn) => work.push(fn(cx)), timer: { after() {} } };
+  const { default: Search } = await loadMod("tc-search/main.js"),
+    search = new Search(),
+    work = [];
+  const cx = {
+    focus_handle,
+    notify() {},
+    stop_propagation() {},
+    spawn: (fn) => work.push(fn(cx)),
+    timer: { after() {} },
+  };
   search.init(null, cx);
   await Promise.all(work);
   const draw = () => search.render(cx);
-  const isRow = (n) => /^search-(?:page|agent|doc|space|tab|pane|more|[\w-]+\.\w+):/.test(n.elementId ?? "") && !/-(lit|lift|tip)$/.test(n.elementId);
+  const isRow = (n) =>
+    /^search-(?:page|agent|doc|space|tab|pane|more|[\w-]+\.\w+):/.test(n.elementId ?? "") &&
+    !/-(lit|lift|tip)$/.test(n.elementId);
   // Read in a window so tall that every row is near enough to be drawn.
-  const rows = () => { const { tall } = search; search.tall = 1e5; const found = findAll(draw(), isRow); search.tall = tall; return found; };
+  const rows = () => {
+    const { tall } = search;
+    search.tall = 1e5;
+    const found = findAll(draw(), isRow);
+    search.tall = tall;
+    return found;
+  };
   return {
-    search, draw, rows: () => rows().map(text), ran: () => host.ran,
-    type: (words) => { search.input.set_value(words); search.input.listeners.change({}, cx); },
-    keys: (...keys) => { for (const key of keys) { find(draw(), "search").handlers.on_key_down({ key }, cx); } },
-    picked: () => search.picked()?.title, enter: () => { draw(); search.input.listeners.submit({}, cx); },
+    search,
+    draw,
+    rows: () => rows().map(text),
+    ran: () => host.ran,
+    type: (words) => {
+      search.input.set_value(words);
+      search.input.listeners.change({}, cx);
+    },
+    keys: (...keys) => {
+      for (const key of keys) {
+        find(draw(), "search").handlers.on_key_down({ key }, cx);
+      }
+    },
+    picked: () => search.picked()?.title,
+    enter: () => {
+      draw();
+      search.input.listeners.submit({}, cx);
+    },
     click: (at) => rows()[at].handlers.on_click({}, cx),
   };
 }
 
 test("with nothing typed it shows the pages, the agents that need you first, the docs and every command with its keys", async () => {
-  const search = await open(), rows = search.rows();
+  const search = await open(),
+    rows = search.rows();
   assert.deepEqual(rows.slice(0, 4), ["Home", "Agents", "Docs", "Activity"]);
   assert.match(rows[4], /^nav-flickerPush it to main\?Needs you/);
   assert.match(rows[5], /^bills/);
@@ -55,7 +124,8 @@ test("with nothing typed it shows the pages, the agents that need you first, the
 
 test("it lists what Herdr's own list does: a layout each, new commands, and none that needs a target", async () => {
   const rows = (await open()).rows();
-  for (const title of ["Layout: Herdr", "Layout: Tc", "Dance terminal", "Herdr's own command list", "Close window"]) assert.ok(rows.includes(title), title);
+  for (const title of ["Layout: Herdr", "Layout: Tc", "Dance terminal", "Herdr's own command list", "Close window"])
+    assert.ok(rows.includes(title), title);
   assert.ok(!rows.some((row) => /^Kill/.test(row)));
   const mac = (await open({ window: { platform: "macos" } })).rows();
   assert.ok(!mac.includes("Close window"), "macOS has it in the menu bar");
@@ -64,20 +134,41 @@ test("it lists what Herdr's own list does: a layout each, new commands, and none
 test("a mod's own commands are listed, once each, and not the ones that can't run", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "tc-search-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  const put = (mod, palette) => { mkdirSync(join(root, "mods", mod), { recursive: true }); writeFileSync(join(root, "mods", mod, "mod.json"), typeof palette === "string" ? palette : JSON.stringify({ palette })); };
-  put("notes", [{ title: "Take a note", command: "notes.take" }, { title: "Split again", command: "pane.split", args: { direction: "right" } }, { title: "No side", command: "pane.split" }, { title: "Gone", command: "mod.open", args: { name: "nowhere" } }, { command: "notes.untitled" }, null]);
+  const put = (mod, palette) => {
+    mkdirSync(join(root, "mods", mod), { recursive: true });
+    writeFileSync(
+      join(root, "mods", mod, "mod.json"),
+      typeof palette === "string" ? palette : JSON.stringify({ palette }),
+    );
+  };
+  put("notes", [
+    { title: "Take a note", command: "notes.take" },
+    { title: "Split again", command: "pane.split", args: { direction: "right" } },
+    { title: "No side", command: "pane.split" },
+    { title: "Gone", command: "mod.open", args: { name: "nowhere" } },
+    { command: "notes.untitled" },
+    null,
+  ]);
   put("broken", "{");
   put("tc-docs", [{ title: "Home", command: "tab.new", args: { mod: "tc-docs", name: "Home" } }]);
-  const search = await open({ appHome: root }), rows = search.rows();
+  const search = await open({ appHome: root }),
+    rows = search.rows();
   assert.ok(rows.includes("Take a note"));
   for (const title of ["Split again", "No side", "Gone"]) assert.ok(!rows.includes(title), title);
   assert.equal(rows.filter((row) => row === "Home").length, 1);
-  search.type("take a note"); search.enter();
+  search.type("take a note");
+  search.enter();
   assert.deepEqual(search.ran(), [["notes.take", {}]]);
 });
 
 test("Enter opens the best match: a page, an agent with a pane or without one, a doc, a tab, a space", async () => {
-  const goes = async (words) => { const search = await open(); search.type(words); search.enter(); assert.equal(host.state.closed, "mod-tc-search"); return search.ran(); };
+  const goes = async (words) => {
+    const search = await open();
+    search.type(words);
+    search.enter();
+    assert.equal(host.state.closed, "mod-tc-search");
+    return search.ran();
+  };
   assert.equal((await goes("home"))[0][0], "tab.new");
   assert.deepEqual(await goes("bills"), [["pane.focus", { pane: "p1" }]]);
   assert.deepEqual(await goes("nav-flicker"), [["terminal.peek", { terminal: "k2" }]]);
@@ -89,10 +180,12 @@ test("Enter opens the best match: a page, an agent with a pane or without one, a
 
 test("a command that needs a name asks for it", async () => {
   const search = await open();
-  search.type("duplicate mod"); search.enter();
+  search.type("duplicate mod");
+  search.enter();
   assert.equal(search.ran()[0][0], "openOverlay");
   const other = await open({ shared: { layout: "tc" } });
-  other.type("duplicate layout"); other.enter();
+  other.type("duplicate layout");
+  other.enter();
   assert.deepEqual(other.ran(), [["layout.clone", { name: "tc" }]]);
 });
 
@@ -100,13 +193,18 @@ test("the arrows and the page keys move the pick and stop at the ends, and Esc c
   const search = await open();
   search.draw();
   assert.equal(search.picked(), "Home");
-  search.keys("up"); assert.equal(search.picked(), "Home");
-  search.keys("down", "down"); assert.equal(search.picked(), "Docs");
-  search.keys("pagedown"); assert.equal(search.search.rows.indexOf(search.search.picked()), 12);
-  search.keys("pageup", "pageup"); assert.equal(search.picked(), "Home");
+  search.keys("up");
+  assert.equal(search.picked(), "Home");
+  search.keys("down", "down");
+  assert.equal(search.picked(), "Docs");
+  search.keys("pagedown");
+  assert.equal(search.search.rows.indexOf(search.search.picked()), 12);
+  search.keys("pageup", "pageup");
+  assert.equal(search.picked(), "Home");
   for (let i = 0; i < 20; i++) search.keys("pagedown");
   assert.equal(search.search.picked(), search.search.rows.at(-1));
-  search.keys("escape"); assert.equal(host.state.closed, "mod-tc-search");
+  search.keys("escape");
+  assert.equal(host.state.closed, "mod-tc-search");
 });
 
 test("the pick stays on its row when an agent starts above it, and goes back to the top on a new letter", async () => {
@@ -115,23 +213,34 @@ test("the pick stays on its row when an agent starts above it, and goes back to 
   for (let i = 0; i < 6; i++) search.keys("down");
   assert.equal(search.picked(), "Stop the nav flicker");
   host.state.terminals = [...host.state.terminals, terminal("k9", { name: "new-one", status: "working" })];
-  search.draw(); assert.equal(search.picked(), "Stop the nav flicker");
-  search.type("na"); search.draw(); assert.equal(search.search.picked(), search.search.rows[0]);
+  search.draw();
+  assert.equal(search.picked(), "Stop the nav flicker");
+  search.type("na");
+  search.draw();
+  assert.equal(search.search.picked(), search.search.rows[0]);
 });
 
 test("what was picked comes back first the next time, and nothing is lost when it's gone", async () => {
   const search = await open();
-  search.type("which invoices"); search.enter();
-  const again = await open({ localStorage: { recent: JSON.stringify(["agent:gone", ...JSON.parse(localStorage.getItem("recent"))]) } });
+  search.type("which invoices");
+  search.enter();
+  const again = await open({
+    localStorage: { recent: JSON.stringify(["agent:gone", ...JSON.parse(localStorage.getItem("recent"))]) },
+  });
   assert.match(again.rows()[0], /^Which invoices fail/);
   assert.equal(again.rows().filter((row) => row.startsWith("Which invoices fail")).length, 1);
 });
 
 test("a command that fails says which, since the search has closed by then", async (t) => {
-  const search = await open(), said = [];
-  host.state.notify = (note) => said.push(note.title); host.refuse = () => true;
-  t.after(() => { host.refuse = undefined; });
-  search.type("new tab"); search.enter();
+  const search = await open(),
+    said = [];
+  host.state.notify = (note) => said.push(note.title);
+  host.refuse = () => true;
+  t.after(() => {
+    host.refuse = undefined;
+  });
+  search.type("new tab");
+  search.enter();
   assert.deepEqual(said, ["Couldn't run New tab"]);
 });
 
@@ -140,7 +249,8 @@ test("scrolling away from the pick takes it along, so Enter never runs a row tha
   search.draw();
   Object.assign(search.search.scroll, { y: 200, viewport: 200 });
   search.search.scrolled({ notify() {} });
-  const { rows, tops } = search.search, at = rows.indexOf(search.search.picked());
+  const { rows, tops } = search.search,
+    at = rows.indexOf(search.search.picked());
   assert.ok(tops[at] >= 200 && tops[at - 1] < 200, `${tops[at]}`);
   search.search.scroll.y = 0;
   search.search.scrolled({ notify() {} });
@@ -150,69 +260,103 @@ test("scrolling away from the pick takes it along, so Enter never runs a row tha
 
 test("Enter right after a letter runs what that letter finds, not what was drawn before it", async () => {
   const search = await open({ localStorage: { recent: JSON.stringify(["app.palette:{}"]) } });
-  search.draw(); assert.equal(search.picked(), "Herdr's own command list");
-  search.type("new tab"); search.search.input.listeners.submit({}, {});
+  search.draw();
+  assert.equal(search.picked(), "Herdr's own command list");
+  search.type("new tab");
+  search.search.input.listeners.submit({}, {});
   assert.deepEqual(search.ran(), [["tab.new", {}]]);
 });
 
 test("an agent is found by the name you gave its tab, and so is a pane beside it", async () => {
   const beside = { pane: "p4", tab: "t1", terminal: "k3", program: shell, name: "server" };
-  const search = await open({ spaces: [{ id: "s1", name: "shop", tabs: [{ id: "t1", name: "Release", named: true }, { id: "t2" }] }], panes: [...STATE.panes, beside] });
+  const search = await open({
+    spaces: [{ id: "s1", name: "shop", tabs: [{ id: "t1", name: "Release", named: true }, { id: "t2" }] }],
+    panes: [...STATE.panes, beside],
+  });
   search.type("release");
-  assert.deepEqual(search.rows().map((row) => row.replace(/(shop|Release).*/, "")), ["bills", "server"]);
+  assert.deepEqual(
+    search.rows().map((row) => row.replace(/(shop|Release).*/, "")),
+    ["bills", "server"],
+  );
 });
 
 test("a command that ends something isn't first in the list next time", async () => {
   const search = await open();
-  search.type("close tab"); search.enter();
+  search.type("close tab");
+  search.enter();
   assert.deepEqual([search.ran()[0][0], localStorage.getItem("recent")], ["tab.close", undefined]);
 });
 
 test("Close tab closes the one on screen, and asks before it ends an agent at work", async () => {
-  const spaces = [{ id: "s1", name: "shop", active: true, tabs: [{ id: "t1", active: true }, { id: "t2" }] }], close = async (status) => {
-    const search = await open({ spaces, agents: [{ address: "k1", space: "s1", status }] });
-    search.type("close tab"); search.enter();
-    return search.ran()[0];
-  };
+  const spaces = [{ id: "s1", name: "shop", active: true, tabs: [{ id: "t1", active: true }, { id: "t2" }] }],
+    close = async (status) => {
+      const search = await open({ spaces, agents: [{ address: "k1", space: "s1", status }] });
+      search.type("close tab");
+      search.enter();
+      return search.ran()[0];
+    };
   assert.deepEqual(await close("idle"), ["tab.close", { id: "t1" }]);
   const [name, { props }] = await close("working");
   assert.deepEqual([name, props.close, props.id], ["openOverlay", "tab", "t1"]);
 });
 
 test("pointing at a row picks it, so one row is lit and it's the one Enter runs", async () => {
-  const search = await open(), at = (id) => find(search.draw(), id), lit = () => findAll(search.draw(), (n) => /^search-.*:/.test(n.elementId ?? "") && n.calls.some(([name]) => name === "bg")).map(text);
+  const search = await open(),
+    at = (id) => find(search.draw(), id),
+    lit = () =>
+      findAll(
+        search.draw(),
+        (n) => /^search-.*:/.test(n.elementId ?? "") && n.calls.some(([name]) => name === "bg"),
+      ).map(text);
   assert.deepEqual(lit(), ["Home"]);
   at("search-doc:/fake/home/docs/nav/report.md").handlers.on_mouse_move({}, { notify() {} });
   assert.equal(search.picked(), "Report: nav");
   assert.equal(lit().length, 1);
-  search.keys("up"); assert.equal(search.picked(), "Stop the nav flicker", "the arrows go on from there");
-  search.enter(); assert.ok(JSON.stringify([search.ran(), host.state.shared]).includes("nav/plan.md"));
+  search.keys("up");
+  assert.equal(search.picked(), "Stop the nav flicker", "the arrows go on from there");
+  search.enter();
+  assert.ok(JSON.stringify([search.ran(), host.state.shared]).includes("nav/plan.md"));
 
-  const again = await open(), old = find(again.draw(), "search-doc:/fake/home/docs/nav/report.md").handlers;
-  again.type("nav"); old.on_mouse_move({}, { notify() {} });
+  const again = await open(),
+    old = find(again.draw(), "search-doc:/fake/home/docs/nav/report.md").handlers;
+  again.type("nav");
+  old.on_mouse_move({}, { notify() {} });
   assert.notEqual(again.picked(), "Report: nav", "a pointer that moves before what was typed is drawn picks nothing");
-  again.type("tab"); const now = again.picked(); old.on_mouse_move({}, { notify() {} });
+  again.type("tab");
+  const now = again.picked();
+  old.on_mouse_move({}, { notify() {} });
   assert.equal(again.picked(), now, "nor does a row that's gone, once the arrows have listed the new ones");
 });
 
 test("a group with more than it shows ends in a row that shows them all, by a click or by Enter", async () => {
-  const docs = Array.from({ length: 12 }, (_, i) => ({ path: `/fake/home/docs/d${i}/plan.md`, title: `Doc number ${i}`, at: Date.now() - i * 1000 }));
-  const search = await open({ shared: { "tc.docs.list": docs } }), count = () => search.rows().filter((row) => row.startsWith("Doc number")).length, more = () => search.rows().findIndex((row) => row.startsWith("Show "));
+  const docs = Array.from({ length: 12 }, (_, i) => ({
+    path: `/fake/home/docs/d${i}/plan.md`,
+    title: `Doc number ${i}`,
+    at: Date.now() - i * 1000,
+  }));
+  const search = await open({ shared: { "tc.docs.list": docs } }),
+    count = () => search.rows().filter((row) => row.startsWith("Doc number")).length,
+    more = () => search.rows().findIndex((row) => row.startsWith("Show "));
   assert.deepEqual([count(), search.rows()[more()]], [5, "Show 7 more"]);
   search.click(more());
   assert.deepEqual([count(), more(), host.state.closed, search.ran()], [12, -1, undefined, []]);
   assert.equal(search.picked(), "Doc number 5", "the first of the ones that came in");
 
-  search.type("number"); assert.deepEqual([count(), search.rows()[more()]], [8, "Show 4 more"], "and another search starts short again");
-  search.draw(); for (let i = 0; i < 8; i++) search.keys("down");
+  search.type("number");
+  assert.deepEqual([count(), search.rows()[more()]], [8, "Show 4 more"], "and another search starts short again");
+  search.draw();
+  for (let i = 0; i < 8; i++) search.keys("down");
   assert.equal(search.picked(), "Show 4 more");
-  search.enter(); assert.deepEqual([count(), host.state.closed], [12, undefined]);
+  search.enter();
+  assert.deepEqual([count(), host.state.closed], [12, undefined]);
   assert.equal(localStorage.getItem("recent"), undefined, "it isn't something you picked");
 });
 
 test("what's typed goes on after a reload, on the list it had found", async () => {
-  const search = await open(); search.search.input.listeners.focus({}, null);
-  search.type("nav"); const found = search.rows();
+  const search = await open();
+  search.search.input.listeners.focus({}, null);
+  search.type("nav");
+  const found = search.rows();
 
   const again = await open();
   assert.equal(again.search.input.value(), "nav");

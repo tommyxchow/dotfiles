@@ -19,28 +19,48 @@ import { div } from "gpui-kit";
 import { focused, panes, props } from "herdr";
 
 // By mod. It outlives a reload, as nothing else of a mod's does.
-const kept = globalThis[Symbol.for("tc.typing")] ??= {};
+const kept = (globalThis[Symbol.for("tc.typing")] ??= {});
 // A reload is over in a moment. After this the keyboard stays where it is.
 const FRESH_MS = 5000;
 export const OVERDUE_MS = 10_000;
-const copy = () => JSON.stringify(props() ?? null), pane = () => focused()?.pane ?? null;
+const copy = () => JSON.stringify(props() ?? null),
+  pane = () => focused()?.pane ?? null;
 const several = (input) => typeof input.set_auto_grow === "function"; // Whether it's a box of several lines.
 const windowIsActive = () => globalThis.window?.is_window_active?.() !== false;
 
 const read = (input) => ({ words: input.value(), caret: input.selected_range() });
-const put = (input, { words, caret }) => { if (input.value() !== words) input.set_value(words); input.set_selected_range(caret); };
+const put = (input, { words, caret }) => {
+  if (input.value() !== words) input.set_value(words);
+  input.set_selected_range(caret);
+};
 // A box is gone with the copy that made it.
-const alive = (input) => { try { input.value(); return true; } catch { return false; } };
+const alive = (input) => {
+  try {
+    input.value();
+    return true;
+  } catch {
+    return false;
+  }
+};
 // Another program in front takes the keyboard only until this window is back, so its words then are remembered with the box.
 const awayNow = (words) => (windowIsActive() ? undefined : words);
 // If the window is back and nothing told the box so, it was left, as after a click somewhere else in the window.
 const cameBack = (away, words) => away === undefined || !windowIsActive() || words !== away;
 
 export class KeepTyping {
-  constructor(mod) { this.mod = mod; this.born = Date.now(); this.starts = 0; this.now = kept[mod] ??= { box: null, left: null }; }
+  constructor(mod) {
+    this.mod = mod;
+    this.born = Date.now();
+    this.starts = 0;
+    this.now = kept[mod] ??= { box: null, left: null };
+  }
 
-  tabs() { return panes().filter((p) => p.mod === this.mod).length; }
-  on(input, what) { this.now.box = { input, what, copy: copy(), pane: pane(), by: this, away: awayNow(input.value()) }; }
+  tabs() {
+    return panes().filter((p) => p.mod === this.mod).length;
+  }
+  on(input, what) {
+    this.now.box = { input, what, copy: copy(), pane: pane(), by: this, away: awayNow(input.value()) };
+  }
   off(input) {
     const { box } = this.now;
     if (box?.input === input) this.now.box = windowIsActive() ? null : { ...box, away: input.value() };
@@ -53,7 +73,10 @@ export class KeepTyping {
     if (!alive(box.input) || !cameBack(box.away, box.input.value())) return false;
     // One of this build is only for a copy that two reloads close together started again, after the first start had the words
     // back in their box. With several tabs it can be one out of sight, which would take the keyboard from the one in front.
-    return box.by !== this || (!this.now.left && box.copy === copy() && this.starts > 1 && this.tabs() < 2 && Date.now() - this.born < FRESH_MS);
+    return (
+      box.by !== this ||
+      (!this.now.left && box.copy === copy() && this.starts > 1 && this.tabs() < 2 && Date.now() - this.born < FRESH_MS)
+    );
   }
 
   back() {
@@ -65,25 +88,58 @@ export class KeepTyping {
       const holds = box.left ? this.has(box) : pane() === box.pane;
       this.now.box = this.now.left = null;
       const had = alive(box.input) ? read(box.input) : box.left.had;
-      const left = { was: box.left ? box.left.was : box.what(), copy: box.copy, pane: box.pane, several: several(box.input), at: Date.now(), turns: 0, by: 0 };
+      const left = {
+        was: box.left ? box.left.was : box.what(),
+        copy: box.copy,
+        pane: box.pane,
+        several: several(box.input),
+        at: Date.now(),
+        turns: 0,
+        by: 0,
+      };
       this.now.left = left;
       this.standIn(left, had, holds);
     } else if (box && box.by !== this) this.now.box = this.now.left = null; // It was left, or its tab has closed.
     const { left } = this.now;
     if (!left || left.copy !== copy() || Date.now() - left.at > FRESH_MS) return null;
-    const back = { left, was: left.was, get input() { return left.input; }, turn: left.turns += 1, to: null, over: false, next: null };
+    const back = {
+      left,
+      was: left.was,
+      get input() {
+        return left.input;
+      },
+      turn: (left.turns += 1),
+      to: null,
+      over: false,
+      next: null,
+    };
     // With one copy it can only be this one. Started twice, it takes the first start's stand-in with that one, so it makes its own.
-    if (this.tabs() < 2) { this.claim(back); if (back.turn > 1) this.again(back); }
+    if (this.tabs() < 2) {
+      this.claim(back);
+      if (back.turn > 1) this.again(back);
+    }
     return back;
   }
-  again(back) { const { left } = back; this.standIn(left, alive(left.input) ? read(left.input) : left.had, this.has(back)); }
+  again(back) {
+    const { left } = back;
+    this.standIn(left, alive(left.input) ? read(left.input) : left.had, this.has(back));
+  }
   standIn(left, had, holds) {
     const input = (left.several ? TextareaState : InputState).new({ value: had.words });
     input.set_selected_range(had.caret);
     Object.assign(left, { input, had, lost: !holds, away: awayNow(had.words) });
-    input.on("change", () => { if (left.input === input) left.had = read(input); });
-    input.on("focus", () => { if (left.input === input) Object.assign(left, { lost: false, away: undefined }); });
-    input.on("blur", () => { if (left.input === input && alive(input)) { left.away = awayNow(input.value()); left.lost ||= windowIsActive(); } });
+    input.on("change", () => {
+      if (left.input === input) left.had = read(input);
+    });
+    input.on("focus", () => {
+      if (left.input === input) Object.assign(left, { lost: false, away: undefined });
+    });
+    input.on("blur", () => {
+      if (left.input === input && alive(input)) {
+        left.away = awayNow(input.value());
+        left.lost ||= windowIsActive();
+      }
+    });
     this.now.box = { input, left, copy: left.copy, pane: left.pane, by: this };
     if (holds) input.focus();
   }
@@ -93,46 +149,102 @@ export class KeepTyping {
     left.by = turn;
     return true;
   }
-  mine({ left, turn }) { return left.by === turn; }
+  mine({ left, turn }) {
+    return left.by === turn;
+  }
   // Whether the stand-in still has the keyboard. Its own focus says so later than a click in another pane.
-  has({ left }) { return this.now.box?.left === left && pane() === left.pane && !left.lost && cameBack(left.away, left.had.words); }
-  overdue({ left }) { return Date.now() - left.at > OVERDUE_MS; }
+  has({ left }) {
+    return this.now.box?.left === left && pane() === left.pane && !left.lost && cameBack(left.away, left.had.words);
+  }
+  overdue({ left }) {
+    return Date.now() - left.at > OVERDUE_MS;
+  }
 
   // Out of sight, and still drawn, since a box that isn't gets no letters. For the same reason the real one is drawn beside it
   // once before it takes over.
   stand(back, cx, done) {
-    const { input, left } = back, gone = !back.over && !alive(input);
+    const { input, left } = back,
+      gone = !back.over && !alive(input);
     // It went with the copy that made it, one of several. Herdr makes no box while it draws.
-    if (gone) cx.timer.after(0, (cx) => { if (!alive(left.input)) this.again(back); cx.notify(); });
+    if (gone)
+      cx.timer.after(0, (cx) => {
+        if (!alive(left.input)) this.again(back);
+        cx.notify();
+      });
     // Each step follows the draw it needs, once, however often the mod is drawn meanwhile.
-    const next = !back.to || gone ? null : !back.over ? () => this.take(back) : () => { this.late(back); done(); };
-    if (next && back.next !== back.over) { back.next = back.over; cx.timer.after(0, (cx) => { if (this.mine(back)) next(); else done(); cx.notify(); }); }
-    return div().absolute().top(0).left(0).w(1).h(1).overflow_hidden().opacity(0).children(alive(input) ? [(left.several ? Textarea : Input).new(input)] : []);
+    const next =
+      !back.to || gone
+        ? null
+        : !back.over
+          ? () => this.take(back)
+          : () => {
+              this.late(back);
+              done();
+            };
+    if (next && back.next !== back.over) {
+      back.next = back.over;
+      cx.timer.after(0, (cx) => {
+        if (this.mine(back)) next();
+        else done();
+        cx.notify();
+      });
+    }
+    return div()
+      .absolute()
+      .top(0)
+      .left(0)
+      .w(1)
+      .h(1)
+      .overflow_hidden()
+      .opacity(0)
+      .children(alive(input) ? [(left.several ? Textarea : Input).new(input)] : []);
   }
   give(back, input = null, says = () => {}, left = () => {}) {
     back.to = { input, says, left };
-    if (input) { put(input, read(back.input)); says(input.value()); }
+    if (input) {
+      put(input, read(back.input));
+      says(input.value());
+    }
   }
   // The keyboard goes along only if nothing else has taken it since. The box's own focus says more, once Herdr tells it.
   take(back) {
-    const { input: stand, to: { input, says, left } } = back, typing = this.has(back);
+    const {
+        input: stand,
+        to: { input, says, left },
+      } = back,
+      typing = this.has(back);
     back.over = true;
     if (this.now.left === back.left) this.now.left = null;
     if (this.now.box?.left === back.left) this.now.box = null;
     if (!input) return;
     back.had = read(stand);
-    put(input, back.had); says(back.had.words);
-    if (typing) { this.on(input, () => back.was); input.focus(); } else left();
+    put(input, back.had);
+    says(back.had.words);
+    if (typing) {
+      this.on(input, () => back.was);
+      input.focus();
+    } else left();
   }
   // Herdr gives a letter to the box that had the keyboard as the window was last drawn, so one typed right after it moved went
   // to the stand-in. It belongs before what the real one got since.
   late(back) {
-    const { had, input: stand, to: { input, says } } = back;
+    const {
+      had,
+      input: stand,
+      to: { input, says },
+    } = back;
     if (!input || !alive(stand)) return;
-    const { words, caret } = read(stand), now = read(input), { start, end } = had.caret, typed = words.slice(start, caret.end);
+    const { words, caret } = read(stand),
+      now = read(input),
+      { start, end } = had.caret,
+      typed = words.slice(start, caret.end);
     if (words === had.words) return;
     if (now.words === had.words) put(input, { words, caret });
-    else if (words === had.words.slice(0, start) + typed + had.words.slice(end)) put(input, { words: now.words.slice(0, start) + typed + now.words.slice(start), caret: { start: now.caret.start + typed.length, end: now.caret.end + typed.length } });
+    else if (words === had.words.slice(0, start) + typed + had.words.slice(end))
+      put(input, {
+        words: now.words.slice(0, start) + typed + now.words.slice(start),
+        caret: { start: now.caret.start + typed.length, end: now.caret.end + typed.length },
+      });
     says(input.value());
   }
 }

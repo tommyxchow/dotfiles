@@ -4,46 +4,82 @@
 // load it and keep a few lines of their own. test/formats.json holds what they all have to print.
 
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+const MONTHS = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
 
 // "3:40pm"
 export function clock(at) {
-  const d = new Date(at), hour = d.getHours();
+  const d = new Date(at),
+    hour = d.getHours();
   return `${hour % 12 || 12}:${String(d.getMinutes()).padStart(2, "0")}${hour < 12 ? "am" : "pm"}`;
 }
 
 // Whole days between two times by the calendar, so 11pm to 1am is one. Rounded, since a day the clocks change isn't 24 hours.
-export const daysAgo = (at, now) => Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 86_400_000);
+export const daysAgo = (at, now) =>
+  Math.round((new Date(now).setHours(0, 0, 0, 0) - new Date(at).setHours(0, 0, 0, 0)) / 86_400_000);
 
 // When something happened, in fewer words the longer ago it was: "3:40pm" today, "Yesterday", "Fri" up to six days back,
 // then "Dec 5", with its year when that isn't this one. `time` puts the clock after a day, where there's room for it.
 // `within` is for the middle of a sentence, "yesterday", and `spelled` for one that has room, "yesterday", "Friday", "December 5".
 export function day(at, { now = Date.now(), time = false, within = false, spelled = false } = {}) {
-  const d = new Date(at), days = daysAgo(at, now), cut = (name) => (spelled ? name : name.slice(0, 3));
+  const d = new Date(at),
+    days = daysAgo(at, now),
+    cut = (name) => (spelled ? name : name.slice(0, 3));
   if (days <= 0) return clock(at);
-  if (days >= 7) return `${cut(MONTHS[d.getMonth()])} ${d.getDate()}${d.getFullYear() === new Date(now).getFullYear() ? "" : `, ${d.getFullYear()}`}`;
+  if (days >= 7)
+    return `${cut(MONTHS[d.getMonth()])} ${d.getDate()}${d.getFullYear() === new Date(now).getFullYear() ? "" : `, ${d.getFullYear()}`}`;
   const name = days > 1 ? cut(DAYS[d.getDay()]) : within || spelled ? "yesterday" : "Yesterday";
   return time ? `${name} ${clock(at)}` : name;
 }
 
 // "Friday, December 5", and the exact moment for a tooltip, "Friday, December 5, 2026 at 3:40pm".
-export const longDay = (at) => { const d = new Date(at); return `${DAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}`; };
+export const longDay = (at) => {
+  const d = new Date(at);
+  return `${DAYS[d.getDay()]}, ${MONTHS[d.getMonth()]} ${d.getDate()}`;
+};
 export const moment = (at) => `${longDay(at)}, ${new Date(at).getFullYear()} at ${clock(at)}`;
 
 // The same for a line that's read, like the end of a card: "today at 3:40pm", "yesterday at 3:40pm", and before that
 // "Friday, December 5 at 3:40pm", with its year when that isn't this one.
 export function dayAt(at, { now = Date.now() } = {}) {
-  const days = daysAgo(at, now), year = new Date(at).getFullYear();
+  const days = daysAgo(at, now),
+    year = new Date(at).getFullYear();
   return `${days <= 0 ? "today" : days === 1 ? "yesterday" : `${longDay(at)}${year === new Date(now).getFullYear() ? "" : `, ${year}`}`} at ${clock(at)}`;
 }
 // The last lines of a card on something saved, and read or not. The day is said once when both were today: "Updated today at
 // 5:57pm", "Read at 5:58pm".
-export const datesOf = (at, read, now = Date.now()) => [`Updated ${dayAt(at, { now })}`, ...(read ? [`Read ${[at, read].every((one) => daysAgo(one, now) <= 0) ? `at ${clock(read)}` : dayAt(read, { now })}`] : [])];
+export const datesOf = (at, read, now = Date.now()) => [
+  `Updated ${dayAt(at, { now })}`,
+  ...(read
+    ? [`Read ${[at, read].every((one) => daysAgo(one, now) <= 0) ? `at ${clock(read)}` : dayAt(read, { now })}`]
+    : []),
+];
 
 // "1h 48m" where it's tight, its two largest units. A sentence or a tooltip has `words`, one unit spelled out: "3 minutes".
 export function duration(ms, { words = false } = {}) {
-  const minutes = Math.max(0, Math.floor(ms / 60_000)), hours = Math.floor(minutes / 60), days = Math.floor(hours / 24);
-  if (words) return days ? count(days, "day") : hours ? count(hours, "hour") : minutes ? count(minutes, "minute") : "under a minute";
+  const minutes = Math.max(0, Math.floor(ms / 60_000)),
+    hours = Math.floor(minutes / 60),
+    days = Math.floor(hours / 24);
+  if (words)
+    return days
+      ? count(days, "day")
+      : hours
+        ? count(hours, "hour")
+        : minutes
+          ? count(minutes, "minute")
+          : "under a minute";
   const two = (n, unit, rest, less) => `${n}${unit}${rest ? ` ${rest}${less}` : ""}`;
   return days ? two(days, "d", hours % 24, "h") : hours ? two(hours, "h", minutes % 60, "m") : `${minutes}m`;
 }

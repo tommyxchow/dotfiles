@@ -7,36 +7,92 @@ const claude = { name: "Claude Code", agent: true, icon: "claude.svg" };
 const NAMES = ["one", "two", "three"];
 const MANY = ["one", "two", "three", "four", "five"];
 const color = (name) => `#${name}`; // As the stand-in theme gives it.
-const spacesOf = (names, active) => [{ id: "s", active: true, tabs: names.map((name) => ({ id: name, name, named: true, active: name === active })) }];
+const spacesOf = (names, active) => [
+  { id: "s", active: true, tabs: names.map((name) => ({ id: name, name, named: true, active: name === active })) },
+];
 
 // The row with three tabs, each 100 wide, the first one open, with a clock.
 async function open({ names = NAMES, active = "one", ...state } = {}) {
-  host.reset({ spaces: spacesOf(names, active), panes: names.map((tab) => ({ tab, terminal: `k-${tab}`, program: claude })), settings: { zoom: 1 }, ...state });
-  const { default: Tabs } = await loadMod("tc-tabs/main.js"), row = new Tabs(), waits = [];
-  const cx = { notify() {}, stop_propagation() {}, spawn() {}, timer: { after: (ms, fn) => { const wait = { ms, fn, cancel() {} }; waits.push(wait); return wait; } } };
+  host.reset({
+    spaces: spacesOf(names, active),
+    panes: names.map((tab) => ({ tab, terminal: `k-${tab}`, program: claude })),
+    settings: { zoom: 1 },
+    ...state,
+  });
+  const { default: Tabs } = await loadMod("tc-tabs/main.js"),
+    row = new Tabs(),
+    waits = [];
+  const cx = {
+    notify() {},
+    stop_propagation() {},
+    spawn() {},
+    timer: {
+      after: (ms, fn) => {
+        const wait = { ms, fn, cancel() {} };
+        waits.push(wait);
+        return wait;
+      },
+    },
+  };
   row.init(null, cx);
   const draw = () => row.render(cx);
-  const size = () => { for (const el of findAll(draw(), (n) => /^tab-slot-/.test(n.elementId ?? ""))) el.handlers.on_size_change({ width: 114 }, cx); }; // 7px of it on each side lie over its neighbors.
+  const size = () => {
+    for (const el of findAll(draw(), (n) => /^tab-slot-/.test(n.elementId ?? "")))
+      el.handlers.on_size_change({ width: 114 }, cx);
+  }; // 7px of it on each side lie over its neighbors.
   size();
   // As narrow as shows two of its tabs, each laid out at the one width they all have by then.
-  const narrow = () => { row.rowWidth = 720; draw(); const { whole, pitch } = row.strip; assert.equal(whole, 2); for (const el of findAll(draw(), (n) => /^tab-slot-/.test(n.elementId ?? ""))) el.handlers.on_size_change({ width: pitch + 14 }, cx); return pitch; };
-  const at = (x, y = 28, more = {}) => ({ position: { x, y }, local_position: { x, y }, pressed_button: "left", click_count: 1, bounds: { x, y, width: 28, height: 28 }, ...more });
-  const tab = (id) => find(draw(), `tab-${id}`), ran = (name) => host.ran.filter(([command]) => command === name).map(([, args]) => args);
+  const narrow = () => {
+    row.rowWidth = 720;
+    draw();
+    const { whole, pitch } = row.strip;
+    assert.equal(whole, 2);
+    for (const el of findAll(draw(), (n) => /^tab-slot-/.test(n.elementId ?? "")))
+      el.handlers.on_size_change({ width: pitch + 14 }, cx);
+    return pitch;
+  };
+  const at = (x, y = 28, more = {}) => ({
+    position: { x, y },
+    local_position: { x, y },
+    pressed_button: "left",
+    click_count: 1,
+    bounds: { x, y, width: 28, height: 28 },
+    ...more,
+  });
+  const tab = (id) => find(draw(), `tab-${id}`),
+    ran = (name) => host.ran.filter(([command]) => command === name).map(([, args]) => args);
   return {
-    row, cx, draw, size, narrow, tab, ran, at, bar: () => draw().handlers,
+    row,
+    cx,
+    draw,
+    size,
+    narrow,
+    tab,
+    ran,
+    at,
+    bar: () => draw().handlers,
     press: (id, x) => tab(id).handlers["on_mouse_down left"](at(x), cx),
     move: (x, y, more) => draw().handlers.on_window_mouse_move(at(x, y, more), cx),
     drop: () => draw().handlers["on_window_mouse_up left"](at(0), cx),
     // Where each tab is drawn, by how far it is from its own place.
-    aside: () => Object.fromEntries(findAll(draw(), (n) => /^tab-slot-/.test(n.elementId ?? "")).map((n) => [n.elementId.split("-").at(-1), style(n, "left")])),
+    aside: () =>
+      Object.fromEntries(
+        findAll(draw(), (n) => /^tab-slot-/.test(n.elementId ?? "")).map((n) => [
+          n.elementId.split("-").at(-1),
+          style(n, "left"),
+        ]),
+      ),
     lifted: () => find(draw(), "tab-lifted"),
-    settle: () => { for (const { fn } of waits.splice(0)) fn(cx); },
+    settle: () => {
+      for (const { fn } of waits.splice(0)) fn(cx);
+    },
   };
 }
 
 test("a dragged tab shows where it lands before the drop, and lands there", async () => {
   const r = await open();
-  r.press("one", 50); r.move(52);
+  r.press("one", 50);
+  r.move(52);
   assert.equal(r.lifted(), null, "a shaky click isn't a drag");
   r.move(120);
   assert.equal(style(r.lifted(), "left"), 70, "it follows the pointer");
@@ -48,18 +104,25 @@ test("a dragged tab shows where it lands before the drop, and lands there", asyn
 
 test("let go well below the row, or where it was, it moves nothing", async () => {
   const r = await open();
-  r.press("one", 50); r.move(250); r.move(250, 300);
+  r.press("one", 50);
+  r.move(250);
+  r.move(250, 300);
   assert.deepEqual(r.aside(), { one: 0, two: 0, three: 0 });
   r.drop();
-  r.press("two", 150); r.move(170); r.drop();
+  r.press("two", 150);
+  r.move(170);
+  r.drop();
   assert.deepEqual(r.ran("tab.move"), []);
 });
 
 test("a drag ends when the button was let go outside the window, and when its tab closes", async () => {
   const r = await open();
-  r.press("one", 50); r.move(150); r.move(160, 28, { pressed_button: null });
+  r.press("one", 50);
+  r.move(150);
+  r.move(160, 28, { pressed_button: null });
   assert.equal(r.lifted(), null);
-  r.press("one", 50); r.move(150);
+  r.press("one", 50);
+  r.move(150);
   host.state.spaces = spacesOf(["two", "three"], "two");
   assert.equal(r.lifted(), null);
   r.drop();
@@ -67,96 +130,200 @@ test("a drag ends when the button was let go outside the window, and when its ta
 });
 
 test("two quick presses on one tab rename it, and the second of two on a × doesn't rename the next", async () => {
-  const r = await open(), down = (id, click_count) => r.tab(id).handlers["on_mouse_down left"](r.at(150, 28, { click_count }), r.cx);
+  const r = await open(),
+    down = (id, click_count) => r.tab(id).handlers["on_mouse_down left"](r.at(150, 28, { click_count }), r.cx);
   const asked = () => r.ran("openOverlay").map(({ props }) => props.command);
-  down("two", 1); down("two", 2);
+  down("two", 1);
+  down("two", 2);
   assert.deepEqual(asked(), [{ name: "tab.rename", args: { id: "two" } }]);
-  r.row.down(r.cx); down("two", 2); down("three", 2);
+  r.row.down(r.cx);
+  down("two", 2);
+  down("three", 2);
   assert.equal(asked().length, 1);
 });
 
 test("a click opens a tab when it's let go on it, and a drag opens none", async () => {
   const r = await open();
-  r.press("two", 150); r.tab("two").handlers["on_mouse_up left"](r.at(150), r.cx); r.drop();
+  r.press("two", 150);
+  r.tab("two").handlers["on_mouse_up left"](r.at(150), r.cx);
+  r.drop();
   assert.deepEqual(r.ran("tab.select"), [{ id: "two" }]);
   // Herdr tells the row before the tab.
-  r.press("three", 250); r.drop(); r.tab("three").handlers["on_mouse_up left"](r.at(250), r.cx); r.settle();
+  r.press("three", 250);
+  r.drop();
+  r.tab("three").handlers["on_mouse_up left"](r.at(250), r.cx);
+  r.settle();
   assert.deepEqual(r.ran("tab.select"), [{ id: "two" }, { id: "three" }]);
-  r.press("three", 250); r.drop(); r.settle(); r.tab("three").handlers["on_mouse_up left"](r.at(250), r.cx);
+  r.press("three", 250);
+  r.drop();
+  r.settle();
+  r.tab("three").handlers["on_mouse_up left"](r.at(250), r.cx);
   assert.equal(r.ran("tab.select").length, 2, "let go somewhere else");
   for (const first of ["drop", "tab"]) {
-    r.press("three", 250); r.move(120);
+    r.press("three", 250);
+    r.move(120);
     if (first === "drop") r.drop();
     r.tab("three").handlers["on_mouse_up left"](r.at(120), r.cx);
-    r.drop(); r.settle(); r.settle();
+    r.drop();
+    r.settle();
+    r.settle();
   }
   assert.equal(r.ran("tab.select").length, 2);
 });
 
 test("the middle button closes the tab it was pressed and let go on", async () => {
-  const r = await open(), middle = (id, way) => r.tab(id).handlers[`on_mouse_${way} middle`](r.at(150), r.cx);
-  middle("two", "down"); middle("three", "up");
+  const r = await open(),
+    middle = (id, way) => r.tab(id).handlers[`on_mouse_${way} middle`](r.at(150), r.cx);
+  middle("two", "down");
+  middle("three", "up");
   assert.deepEqual(r.ran("tab.close"), [], "slid off it");
-  middle("two", "down"); r.draw().handlers["on_window_mouse_up middle"](r.at(900, 500), r.cx); r.settle(); middle("two", "up");
+  middle("two", "down");
+  r.draw().handlers["on_window_mouse_up middle"](r.at(900, 500), r.cx);
+  r.settle();
+  middle("two", "up");
   assert.deepEqual(r.ran("tab.close"), [], "let go in the terminal, and the next press began there");
-  middle("two", "down"); middle("two", "up");
+  middle("two", "down");
+  middle("two", "up");
   assert.deepEqual(r.ran("tab.close"), [{ id: "two" }]);
 });
 
 test("the ×, the middle button and the list of hidden tabs ask before they end an agent at work", async () => {
-  const r = await open(), working = (id) => { host.state.panes = [{ pane: "p", tab: id, terminal: "k", status: "working", program: { name: "Claude Code", agent: true } }]; }, asked = () => r.ran("openOverlay").map(({ props }) => [props.close, props.id]);
-  working("two"); r.settle();
-  r.tab("two").handlers["on_mouse_down middle"](r.at(150), r.cx); r.tab("two").handlers["on_mouse_up middle"](r.at(150), r.cx);
-  working("one"); r.settle();
+  const r = await open(),
+    working = (id) => {
+      host.state.panes = [
+        { pane: "p", tab: id, terminal: "k", status: "working", program: { name: "Claude Code", agent: true } },
+      ];
+    },
+    asked = () => r.ran("openOverlay").map(({ props }) => [props.close, props.id]);
+  working("two");
+  r.settle();
+  r.tab("two").handlers["on_mouse_down middle"](r.at(150), r.cx);
+  r.tab("two").handlers["on_mouse_up middle"](r.at(150), r.cx);
+  working("one");
+  r.settle();
   find(r.draw(), "close-one").handlers.on_click({}, r.cx);
-  assert.deepEqual([asked(), r.ran("tab.close")], [[["tab", "two"], ["tab", "one"]], []]);
+  assert.deepEqual(
+    [asked(), r.ran("tab.close")],
+    [
+      [
+        ["tab", "two"],
+        ["tab", "one"],
+      ],
+      [],
+    ],
+  );
 });
 
 test("two quick presses on a mark open its tab and don't close it, even when the first took the mark away", async () => {
   for (const after of ["blocked", null]) {
-    const r = await open(), shut = (id, click_count) => { const el = find(r.tab(id), `close-${id}`).handlers; el["on_mouse_down left"](r.at(150, 28, { click_count }), r.cx); el.on_click({}, r.cx); };
+    const r = await open(),
+      shut = (id, click_count) => {
+        const el = find(r.tab(id), `close-${id}`).handlers;
+        el["on_mouse_down left"](r.at(150, 28, { click_count }), r.cx);
+        el.on_click({}, r.cx);
+      };
     host.state.panes[1].status = after ?? "done";
-    r.press("two", 150); host.state.spaces = spacesOf(NAMES, "two"); host.state.panes[1].status = after;
-    shut("two", 2); shut("two", 3);
+    r.press("two", 150);
+    host.state.spaces = spacesOf(NAMES, "two");
+    host.state.panes[1].status = after;
+    shut("two", 2);
+    shut("two", 3);
     const asked = () => r.ran("openOverlay").map((spec) => spec.props);
     assert.deepEqual([r.ran("tab.close"), asked()], [[], []], String(after));
-    shut("two", 1); assert.deepEqual([r.ran("tab.close"), asked()], after ? [[], [{ close: "tab", id: "two" }]] : [[{ id: "two" }], []], "and a press of its own does, or asks where an agent waits on you");
+    shut("two", 1);
+    assert.deepEqual(
+      [r.ran("tab.close"), asked()],
+      after ? [[], [{ close: "tab", id: "two" }]] : [[{ id: "two" }], []],
+      "and a press of its own does, or asks where an agent waits on you",
+    );
   }
 });
 
 test("quick presses on the × close one tab after another, one with a mark too", async () => {
   const r = await open();
   for (const pane of host.state.panes) pane.status = "done";
-  NAMES.forEach((id, i) => { host.state.spaces = spacesOf(NAMES, id); const el = find(r.tab(id), `close-${id}`).handlers; el["on_mouse_down left"](r.at(150, 28, { click_count: i + 1 }), r.cx); el.on_click({}, r.cx); });
-  assert.deepEqual(r.ran("tab.close"), NAMES.map((id) => ({ id })));
+  NAMES.forEach((id, i) => {
+    host.state.spaces = spacesOf(NAMES, id);
+    const el = find(r.tab(id), `close-${id}`).handlers;
+    el["on_mouse_down left"](r.at(150, 28, { click_count: i + 1 }), r.cx);
+    el.on_click({}, r.cx);
+  });
+  assert.deepEqual(
+    r.ran("tab.close"),
+    NAMES.map((id) => ({ id })),
+  );
 });
 
 test("the count at the end lists every tab under itself, and turns red and says how many need you while one out of view does", async () => {
-  const r = await open({ names: MANY }); r.narrow();
-  const list = () => find(r.draw(), "tab-list"), look = () => [text(list()), style(list(), "bg"), findAll(list(), (n) => style(n, "bg") === color("needs_words")).length, list().tip], wide = r.row.strip.pitch;
-  host.state.panes[0].status = host.state.panes[1].status = "blocked"; assert.deepEqual(look(), ["5", undefined, 0, "5 open tabs"], "both of those show");
-  host.state.panes[2].status = "blocked"; assert.deepEqual(look(), ["2 of 5", `${color("needs_words")}29`, 1, "5 open tabs, 2 need you"], "all but the open one, as its list has them");
+  const r = await open({ names: MANY });
+  r.narrow();
+  const list = () => find(r.draw(), "tab-list"),
+    look = () => [
+      text(list()),
+      style(list(), "bg"),
+      findAll(list(), (n) => style(n, "bg") === color("needs_words")).length,
+      list().tip,
+    ],
+    wide = r.row.strip.pitch;
+  host.state.panes[0].status = host.state.panes[1].status = "blocked";
+  assert.deepEqual(look(), ["5", undefined, 0, "5 open tabs"], "both of those show");
+  host.state.panes[2].status = "blocked";
+  assert.deepEqual(
+    look(),
+    ["2 of 5", `${color("needs_words")}29`, 1, "5 open tabs, 2 need you"],
+    "all but the open one, as its list has them",
+  );
   assert.equal(r.row.strip.pitch, wide, "and no tab gets narrower for it");
-  list().handlers["on_mouse_down left"](r.at(400), r.cx); list().handlers.on_click(null, r.cx);
+  list().handlers["on_mouse_down left"](r.at(400), r.cx);
+  list().handlers.on_click(null, r.cx);
   const [spec] = r.ran("openOverlay");
-  assert.deepEqual(spec.props.hidden, MANY); assert.deepEqual(spec.at, { x: 400 - SHADE, y: 60 - SHADE }, "less the room its shadow takes");
+  assert.deepEqual(spec.props.hidden, MANY);
+  assert.deepEqual(spec.at, { x: 400 - SHADE, y: 60 - SHADE }, "less the room its shadow takes");
 });
 
 test("the keys that close or rename something ask too, since they come through the row of tabs", async () => {
   const r = await open({ agents: [{ address: "k-one", status: "working" }], terminals: [{ address: "k-one" }] });
-  let listen; r.row.init(null, { ...r.cx, spawn: (fn) => { listen ??= fn; } }); listen(r.cx);
-  host.command("close-tab"); await new Promise((done) => setImmediate(done));
-  host.command("tc-tabs.rename-tab"); await new Promise((done) => setImmediate(done));
-  assert.deepEqual(r.ran("openOverlay").map(({ props }) => props.close ?? props.command.name), ["tab", "tab.rename"]);
+  let listen;
+  r.row.init(null, {
+    ...r.cx,
+    spawn: (fn) => {
+      listen ??= fn;
+    },
+  });
+  listen(r.cx);
+  host.command("close-tab");
+  await new Promise((done) => setImmediate(done));
+  host.command("tc-tabs.rename-tab");
+  await new Promise((done) => setImmediate(done));
+  assert.deepEqual(
+    r.ran("openOverlay").map(({ props }) => props.close ?? props.command.name),
+    ["tab", "tab.rename"],
+  );
 });
 
 test("a close Herdr refuses leaves the keys working for the next press", async () => {
-  const r = await open({ agents: [{ address: "k-one", status: "working" }], terminals: [{ address: "k-one" }] }), { focused, spaces } = host.state;
-  let listen; r.row.init(null, { ...r.cx, spawn: (fn) => { listen ??= fn; } }); listen(r.cx);
-  Object.defineProperty(host.state, "spaces", { configurable: true, get() { throw new Error("refused"); } });
-  host.command("close-tab"); await new Promise((done) => setImmediate(done));
+  const r = await open({ agents: [{ address: "k-one", status: "working" }], terminals: [{ address: "k-one" }] }),
+    { focused, spaces } = host.state;
+  let listen;
+  r.row.init(null, {
+    ...r.cx,
+    spawn: (fn) => {
+      listen ??= fn;
+    },
+  });
+  listen(r.cx);
+  Object.defineProperty(host.state, "spaces", {
+    configurable: true,
+    get() {
+      throw new Error("refused");
+    },
+  });
+  host.command("close-tab");
+  await new Promise((done) => setImmediate(done));
   assert.equal(r.ran("openOverlay").length, 0);
-  Object.defineProperty(host.state, "spaces", { configurable: true, writable: true, value: spaces }); host.state.focused = focused;
-  host.command("close-tab"); await new Promise((done) => setImmediate(done));
+  Object.defineProperty(host.state, "spaces", { configurable: true, writable: true, value: spaces });
+  host.state.focused = focused;
+  host.command("close-tab");
+  await new Promise((done) => setImmediate(done));
   assert.equal(r.ran("openOverlay").length, 1);
 });

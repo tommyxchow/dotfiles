@@ -11,7 +11,8 @@ const GROUPS = [
   { id: "folder", name: "Not pushed yet", has: ({ url }) => !url },
 ];
 // The groups that have any of `rows`, each { id, name, rows }.
-export const grouped = (rows) => GROUPS.map(({ has, ...group }) => ({ ...group, rows: rows.filter(has) })).filter((group) => group.rows.length);
+export const grouped = (rows) =>
+  GROUPS.map(({ has, ...group }) => ({ ...group, rows: rows.filter(has) })).filter((group) => group.rows.length);
 
 // "shared by nav and menu": the sessions in one folder it could be from, since Git can't say which did it, or "by nav".
 // Null for one that's no session's here.
@@ -20,12 +21,16 @@ const known = (names = []) => names.filter(Boolean).map((name) => called(name));
 export function byline(names, most = NAMED) {
   const by = known(names);
   if (by.length < 2) return by.length ? `by ${by[0]}` : null;
-  const more = by.length - most, shown = more > 0 ? [...by.slice(0, most - 1), `${more + 1} more`] : by;
+  const more = by.length - most,
+    shown = more > 0 ? [...by.slice(0, most - 1), `${more + 1} more`] : by;
   return `shared by ${shown.slice(0, -1).join(", ")} and ${shown.at(-1)}`;
 }
 
 // The same where the names don't fit, "3 agents share it", since half of each says nothing. Null for fewer than two.
-export function shareline(names) { const { length } = known(names); return length > 1 ? `${length} agents share it` : null; }
+export function shareline(names) {
+  const { length } = known(names);
+  return length > 1 ? `${length} agents share it` : null;
+}
 
 // Long enough to read two words, and gone before the next click.
 const SAID_MS = 2500;
@@ -34,18 +39,35 @@ const SAID_MS = 2500;
 // this window or on another screen, and a session can be in front already, so without a word either looks like a click
 // that did nothing. `goTo(address)` shows a session.
 export class Clicks {
-  constructor() { this.last = null; }
-  says(id) { return this.last?.id === id ? this.last.words : null; }
+  constructor() {
+    this.last = null;
+  }
+  says(id) {
+    return this.last?.id === id ? this.last.words : null;
+  }
 
   press({ id, url, address }, cx, goTo) {
     // `shown` is one with no pane of its own, like a helper, over whatever has the focus.
-    const at = focused(), words = url ? this.open(url, cx) : (at?.shown ?? at?.terminal) === address ? "Already open" : null;
+    const at = focused(),
+      words = url ? this.open(url, cx) : (at?.shown ?? at?.terminal) === address ? "Already open" : null;
     if (!url && !words) goTo(address);
-    const last = this.last = words && { id, words };
-    if (last) cx.timer.after(SAID_MS, (cx) => { if (this.last !== last) return; this.last = null; cx.notify(); });
+    const last = (this.last = words && { id, words });
+    if (last)
+      cx.timer.after(SAID_MS, (cx) => {
+        if (this.last !== last) return;
+        this.last = null;
+        cx.notify();
+      });
     cx.notify();
   }
 
   // Herdr turns down an address that isn't a web page's.
-  open(url, cx) { try { cx.open_url(url); return "Opening…"; } catch { return "Couldn't open it"; } }
+  open(url, cx) {
+    try {
+      cx.open_url(url);
+      return "Opening…";
+    } catch {
+      return "Couldn't open it";
+    }
+  }
 }

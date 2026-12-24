@@ -9,11 +9,16 @@ import { hash, resolvePath, imageSize } from "./markdown.js";
 const STRANDED = 3000;
 export async function once(jobs, name, work, sleep) {
   const under = jobs.get(name);
-  if (under && await Promise.race([under.then(() => true), sleep(STRANDED)])) return;
+  if (under && (await Promise.race([under.then(() => true), sleep(STRANDED)]))) return;
   if (under && jobs.get(name) !== under) return once(jobs, name, work, sleep);
   const job = work();
   jobs.set(name, job);
-  try { await job; } catch (e) { if (jobs.get(name) === job) jobs.delete(name); throw e; }
+  try {
+    await job;
+  } catch (e) {
+    if (jobs.get(name) === job) jobs.delete(name);
+    throw e;
+  }
 }
 
 // A kind of picture Herdr can draw, as its file's ending, or null.
@@ -23,18 +28,22 @@ export const pictureKind = (path) => /\.(?:png|jpe?g|gif|webp|svg|bmp)$/i.exec(p
 // time Herdr does. Copies made since stay, because another open page may still be drawing one, and so do those `keeps` names,
 // for a page that draws what it had before a reload.
 export function imageCopier(name, keeps = () => []) {
-  const dir = () => `${appHome().replace(/\\/g, "/")}/${name}`, jobs = new Map();
+  const dir = () => `${appHome().replace(/\\/g, "/")}/${name}`,
+    jobs = new Map();
   const empty = async () => {
     await fs.mkdir(dir(), { recursive: true });
     const kept = new Set(keeps().map((path) => path.split("/").at(-1)));
-    for (const old of await fs.readdir(dir())) if (!jobs.has(old) && !kept.has(old)) await fs.unlink(`${dir()}/${old}`).catch(() => {});
+    for (const old of await fs.readdir(dir()))
+      if (!jobs.has(old) && !kept.has(old)) await fs.unlink(`${dir()}/${old}`).catch(() => {});
   };
   // The name carries a sample of the file, so a redrawn picture gets a new name.
   return async (src, from, sleep) => {
-    const path = resolvePath(src, from), ext = pictureKind(path);
+    const path = resolvePath(src, from),
+      ext = pictureKind(path);
     // Reading `//host/share` would sign in to that host, just from opening the page.
     if (!ext || path.startsWith("//")) return null;
-    const bytes = await fs.readFile(path), step = Math.max(1, Math.floor(bytes.length / 4096));
+    const bytes = await fs.readFile(path),
+      step = Math.max(1, Math.floor(bytes.length / 4096));
     let sample = `${bytes.length}`;
     for (let i = 0; i < bytes.length; i += step) sample += String.fromCharCode(bytes[i]);
     const file = `${hash(path)}-${hash(sample)}${ext}`;

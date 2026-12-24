@@ -4,7 +4,10 @@
 
 import { CUSTOM } from "./custom.js";
 
-export const CELL = 32, GLYPH = 16, BETWEEN = 1, GROUP = 12;
+export const CELL = 32,
+  GLYPH = 16,
+  BETWEEN = 1,
+  GROUP = 12;
 export const stacked = (cells) => cells * CELL + (cells - 1) * BETWEEN;
 
 // The blocks of the sidebar that are another height with it folded, by their ids in the layout: the pages, which are in the top
@@ -13,6 +16,8 @@ export const stacked = (cells) => cells * CELL + (cells - 1) * BETWEEN;
 // it would be an icon's width.
 export const panelId = ({ mod }) => `panel-${mod}`;
 const panels = (tall) => Object.fromEntries(CUSTOM.panels.map((panel) => [panelId(panel), tall(panel)]));
-export const PAGES_TOP = 2, PAGES_OPEN = 4;
-const FOLDED = { pages: PAGES_TOP + stacked(5) + GROUP, "sidebar-footer": stacked(2), ...panels(() => 0) }, OPEN = { pages: PAGES_OPEN, "sidebar-footer": 32, ...panels(({ height }) => height) };
+export const PAGES_TOP = 2,
+  PAGES_OPEN = 4;
+const FOLDED = { pages: PAGES_TOP + stacked(5) + GROUP, "sidebar-footer": stacked(2), ...panels(() => 0) },
+  OPEN = { pages: PAGES_OPEN, "sidebar-footer": 32, ...panels(({ height }) => height) };
 export const blocksTall = (folded) => (folded ? FOLDED : OPEN);

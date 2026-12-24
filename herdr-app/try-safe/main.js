@@ -4,6 +4,10 @@ import { checking } from "herdr";
 import { guard } from "./guard.js";
 
 export default class TrySafe extends View {
-  init() { if (!checking()) guard(); }
-  render() { return div(); }
+  init() {
+    if (!checking()) guard();
+  }
+  render() {
+    return div();
+  }
 }

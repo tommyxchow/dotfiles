@@ -54,7 +54,31 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { ACTIVITY_DIR, ASK_LINKS_MOST, ASK_OPEN, ASK_STANDS, KINDS, LEAVE_OUT, REPORTS, SAME_WORK_MS, askLine, askNumber, asksOf, dayFile, dayIn, dayOf, answersIn, entriesIn, entriesOf, firstDay, kindOf, linesIn, oneLine, startOf, weighed } from "../herdr-app/shared/activity.js";
+import {
+  ACTIVITY_DIR,
+  ASK_LINKS_MOST,
+  ASK_OPEN,
+  ASK_STANDS,
+  KINDS,
+  LEAVE_OUT,
+  REPORTS,
+  SAME_WORK_MS,
+  askLine,
+  askNumber,
+  asksOf,
+  dayFile,
+  dayIn,
+  dayOf,
+  answersIn,
+  entriesIn,
+  entriesOf,
+  firstDay,
+  kindOf,
+  linesIn,
+  oneLine,
+  startOf,
+  weighed,
+} from "../herdr-app/shared/activity.js";
 import { clock, count, duration } from "../herdr-app/shared/format.js";
 import { middle, usualOf } from "../herdr-app/shared/ship-times.js";
 import { alike, sameChoice, sameQuestion } from "../herdr-app/shared/answer-text.js";
@@ -86,27 +110,45 @@ export function append(line, now = Date.now(), dir = logDir(), { day = dayOf(now
     prune(dir, now);
   }
   // On a line of its own even after one that a full disk cut off.
-  fs.appendFileSync(file, `\n${[...before, { ...line, at: new Date(now).toISOString() }].map((one) => JSON.stringify(one)).join("\n")}\n`);
+  fs.appendFileSync(
+    file,
+    `\n${[...before, { ...line, at: new Date(now).toISOString() }].map((one) => JSON.stringify(one)).join("\n")}\n`,
+  );
 }
 
 function prune(dir, now) {
   const first = firstDay(now);
-  for (const [folder, type] of [[dir, ".jsonl"], [path.join(dir, REPORTS), ".md"]]) {
+  for (const [folder, type] of [
+    [dir, ".jsonl"],
+    [path.join(dir, REPORTS), ".md"],
+  ]) {
     for (const name of fs.readdirSync(folder)) {
       const day = name.endsWith(type) ? dayIn(name) : null;
       // Another writer may have just deleted it, or have it open.
-      if (day && day < first) try { fs.unlinkSync(path.join(folder, name)); } catch {}
+      if (day && day < first)
+        try {
+          fs.unlinkSync(path.join(folder, name));
+        } catch {}
     }
   }
 }
 
 // What `read` gives, or `none` when there is no such file or folder.
 function ifThere(read, none) {
-  try { return read(); } catch (err) { if (err.code === "ENOENT") return none; throw err; }
+  try {
+    return read();
+  } catch (err) {
+    if (err.code === "ENOENT") return none;
+    throw err;
+  }
 }
 
 // The files of the days kept, the oldest first.
-const dayFiles = (dir) => ifThere(() => fs.readdirSync(dir, { withFileTypes: true }), []).filter((file) => file.isFile() && file.name.endsWith(".jsonl") && dayIn(file.name)).map((file) => file.name).sort();
+const dayFiles = (dir) =>
+  ifThere(() => fs.readdirSync(dir, { withFileTypes: true }), [])
+    .filter((file) => file.isFile() && file.name.endsWith(".jsonl") && dayIn(file.name))
+    .map((file) => file.name)
+    .sort();
 // The text of each, of which one can go while this reads, when a new day begins.
 const dayTexts = (dir) => dayFiles(dir).map((name) => ifThere(() => fs.readFileSync(path.join(dir, name), "utf8"), ""));
 // What the sidebar sees later, like a merge while Herdr was closed, still counts, back to the day the
@@ -120,12 +162,24 @@ export const newId = (now = Date.now()) => `${now.toString(36)}-${randomBytes(3)
 
 // Who is writing: in Herdr the session's name there, as its lists say it. Elsewhere only a hook knows
 // its session, by its title.
-const nameOf = (me) => (me && (me.name || me.labels?.["tc.agent"] || ownTitle(me.title, { key: me.status?.app }, me.address))) || "";
+const nameOf = (me) =>
+  (me && (me.name || me.labels?.["tc.agent"] || ownTitle(me.title, { key: me.status?.app }, me.address))) || "";
 const whoami = () => nameOf(myTerminal());
 function myTerminal() {
   const terminal = process.env.HC_TERMINAL_ID;
   if (!terminal) return null;
-  try { return JSON.parse(execFileSync("hc", ["get", terminal, "--json"], { encoding: "utf8", timeout: 5000, windowsHide: true, stdio: ["ignore", "pipe", "ignore"] })); } catch { return null; }
+  try {
+    return JSON.parse(
+      execFileSync("hc", ["get", terminal, "--json"], {
+        encoding: "utf8",
+        timeout: 5000,
+        windowsHide: true,
+        stdio: ["ignore", "pipe", "ignore"],
+      }),
+    );
+  } catch {
+    return null;
+  }
 }
 
 const USAGE = `usage: activity [--json] [YYYY-MM-DD]
@@ -146,68 +200,155 @@ function linkFrom(value) {
 
 // Text as it was typed. Git Bash makes a path of what starts with a /, which can't be undone here.
 function typed(value, what) {
-  if (process.env.MSYSTEM && /^[A-Z]:\//.test(value)) throw new Misuse(`${what} starts with a path, "${value.slice(0, 40)}", which Git Bash makes of text that starts with a /: put a word before it`);
+  if (process.env.MSYSTEM && /^[A-Z]:\//.test(value))
+    throw new Misuse(
+      `${what} starts with a path, "${value.slice(0, 40)}", which Git Bash makes of text that starts with a /: put a word before it`,
+    );
   return value;
 }
 
 function add(args) {
-  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { more: { type: "string" }, link: { type: "string", multiple: true }, by: { type: "string" }, id: { type: "string" }, answers: { type: "string" } } });
-  const [kind, words, ...rest] = positionals, title = oneLine(typed(words, "the title"));
-  if (!kindOf(kind)) throw new Misuse(`${kind === undefined ? "a kind is missing" : `"${kind}" isn't a kind`}, use ${KINDS.map((k) => k.id).join(", ")}`);
+  const { values, positionals } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: {
+      more: { type: "string" },
+      link: { type: "string", multiple: true },
+      by: { type: "string" },
+      id: { type: "string" },
+      answers: { type: "string" },
+    },
+  });
+  const [kind, words, ...rest] = positionals,
+    title = oneLine(typed(words, "the title"));
+  if (!kindOf(kind))
+    throw new Misuse(
+      `${kind === undefined ? "a kind is missing" : `"${kind}" isn't a kind`}, use ${KINDS.map((k) => k.id).join(", ")}`,
+    );
   if (!title) throw new Misuse("a title is missing");
   if (rest.length) throw new Misuse(`one title, in quotes, not also "${rest[0]}"`);
-  if (title.length > TITLE_MAX) throw new Misuse(`the title has ${title.length} characters and ${TITLE_MAX} is the most: say it in one sentence and put the rest in --more`);
-  const more = values.more === "-" ? fs.readFileSync(0, "utf8") : typed(values.more, "--more"), links = values.link?.map(linkFrom);
+  if (title.length > TITLE_MAX)
+    throw new Misuse(
+      `the title has ${title.length} characters and ${TITLE_MAX} is the most: say it in one sentence and put the rest in --more`,
+    );
+  const more = values.more === "-" ? fs.readFileSync(0, "utf8") : typed(values.more, "--more"),
+    links = values.link?.map(linkFrom);
   if (more?.trim() === "") throw new Misuse("--more is empty");
   let answers;
-  try { answers = values.answers && JSON.parse(values.answers); } catch { throw new Misuse("--answers isn't JSON"); }
+  try {
+    answers = values.answers && JSON.parse(values.answers);
+  } catch {
+    throw new Misuse("--answers isn't JSON");
+  }
   // Changing an entry doesn't change whose it is.
-  const id = oneLine(values.id) || newId(), by = values.by ?? (values.id && allEntries().some((entry) => entry.id === id) ? "" : whoami());
+  const id = oneLine(values.id) || newId(),
+    by = values.by ?? (values.id && allEntries().some((entry) => entry.id === id) ? "" : whoami());
   if (kind === "decided" && !answers && !values.id) answers = answersNamed(title);
   // `over` is for words written over a session's own.
-  append({ id, kind, title, ...(more && { more, ...(values.id && { over: true }) }), ...(by && { by }), ...(links && { links }), ...(answers?.length && { answers }) });
+  append({
+    id,
+    kind,
+    title,
+    ...(more && { more, ...(values.id && { over: true }) }),
+    ...(by && { by }),
+    ...(links && { links }),
+    ...(answers?.length && { answers }),
+  });
   console.log(id);
 }
 
 // What the person asked for. The same words asked twice are one ask. A change writes only what it names (asksOf).
 const SAYS_WHY = ["needs-you", "answered", "not-doing"];
 function ask(args, now = Date.now()) {
-  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { link: { type: "string", multiple: true }, by: { type: "string" }, words: { type: "string" }, replaces: { type: "string" }, on: { type: "string" } } });
-  const [what, stands, more, ...rest] = positionals, asks = asksNow();
+  const { values, positionals } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: {
+      link: { type: "string", multiple: true },
+      by: { type: "string" },
+      words: { type: "string" },
+      replaces: { type: "string" },
+      on: { type: "string" },
+    },
+  });
+  const [what, stands, more, ...rest] = positionals,
+    asks = asksNow();
   if (what === undefined) {
     if (Object.keys(values).length) throw new Misuse("which ask? its number, or what they asked for in quotes");
     if (!asks.length) console.log("Nothing asked is kept.");
-    for (const one of asks) console.log(`${String(one.number).padStart(4)}  ${one.stands.padEnd(9)}  ${[`${one.title}${one.by ? ` (${one.by})` : ""}`, one.more, ...one.links].filter(Boolean).join(" | ")}`);
+    for (const one of asks)
+      console.log(
+        `${String(one.number).padStart(4)}  ${one.stands.padEnd(9)}  ${[`${one.title}${one.by ? ` (${one.by})` : ""}`, one.more, ...one.links].filter(Boolean).join(" | ")}`,
+      );
     return;
   }
-  const byNumber = (value) => { const one = asks.find((ask) => String(ask.number) === value); if (!one) throw new Misuse(`no ask is number ${value}: \`activity ask\` lists them`); return one; };
-  const numbered = /^\d+$/.test(what), words = numbered ? values.words : what, title = oneLine(typed(words, "what they asked for"));
-  if (!numbered && values.words !== undefined) throw new Misuse("--words changes an ask, so it takes the number: `activity ask` lists them");
+  const byNumber = (value) => {
+    const one = asks.find((ask) => String(ask.number) === value);
+    if (!one) throw new Misuse(`no ask is number ${value}: \`activity ask\` lists them`);
+    return one;
+  };
+  const numbered = /^\d+$/.test(what),
+    words = numbered ? values.words : what,
+    title = oneLine(typed(words, "what they asked for"));
+  if (!numbered && values.words !== undefined)
+    throw new Misuse("--words changes an ask, so it takes the number: `activity ask` lists them");
   if (words !== undefined && !title) throw new Misuse("what they asked for is empty");
-  if (title.length > TITLE_MAX) throw new Misuse(`what they asked for has ${title.length} characters and ${TITLE_MAX} is the most: say it in one sentence`);
-  if (stands !== undefined && !ASK_STANDS.includes(stands)) throw new Misuse(`"${stands}" isn't where an ask can stand, use ${ASK_STANDS.join(", ")}`);
-  if (values.on !== undefined && values.on !== "none" && !Object.hasOwn(PARTS, values.on)) throw new Misuse(`"${values.on}" isn't a part that can have a dot. Leave --on out when none of these is what changed: ${Object.entries(PARTS).map(([id, says]) => `${id} (${says})`).join(", ")}`);
+  if (title.length > TITLE_MAX)
+    throw new Misuse(
+      `what they asked for has ${title.length} characters and ${TITLE_MAX} is the most: say it in one sentence`,
+    );
+  if (stands !== undefined && !ASK_STANDS.includes(stands))
+    throw new Misuse(`"${stands}" isn't where an ask can stand, use ${ASK_STANDS.join(", ")}`);
+  if (values.on !== undefined && values.on !== "none" && !Object.hasOwn(PARTS, values.on))
+    throw new Misuse(
+      `"${values.on}" isn't a part that can have a dot. Leave --on out when none of these is what changed: ${Object.entries(
+        PARTS,
+      )
+        .map(([id, says]) => `${id} (${says})`)
+        .join(", ")}`,
+    );
   if (rest.length) throw new Misuse(`what came of it goes in one pair of quotes, not also "${rest[0]}"`);
-  const was = numbered ? byNumber(what) : asks.find((one) => alike(one.title) === alike(title)), old = values.replaces === undefined ? null : byNumber(values.replaces);
+  const was = numbered ? byNumber(what) : asks.find((one) => alike(one.title) === alike(title)),
+    old = values.replaces === undefined ? null : byNumber(values.replaces);
   if (old && old === was) throw new Misuse(`ask ${old.number} can't replace itself`);
-  if (was && stands === undefined && !Object.keys(values).length) throw new Misuse(`that is ask ${was.number} already: say where it stands`);
-  if (values.link?.length > ASK_LINKS_MOST) throw new Misuse(`${ASK_LINKS_MOST} links are the most, and the first is what the row opens`);
-  const at = stands ?? was?.stands ?? "next", says = oneLine(typed(more, "what came of it")), links = values.link?.map(linkFrom);
-  if (SAYS_WHY.includes(at) && !says && !(at === was?.stands && was.more)) throw new Misuse(`${at} needs a few words after it: ${{ "needs-you": "what they have to do", answered: "the answer", "not-doing": "why not" }[at]}`);
+  if (was && stands === undefined && !Object.keys(values).length)
+    throw new Misuse(`that is ask ${was.number} already: say where it stands`);
+  if (values.link?.length > ASK_LINKS_MOST)
+    throw new Misuse(`${ASK_LINKS_MOST} links are the most, and the first is what the row opens`);
+  const at = stands ?? was?.stands ?? "next",
+    says = oneLine(typed(more, "what came of it")),
+    links = values.link?.map(linkFrom);
+  if (SAYS_WHY.includes(at) && !says && !(at === was?.stands && was.more))
+    throw new Misuse(
+      `${at} needs a few words after it: ${{ "needs-you": "what they have to do", answered: "the answer", "not-doing": "why not" }[at]}`,
+    );
   // One a session writes down itself is that session's. HQ writes down everyone's, so its own name says nothing.
-  const me = was || values.by !== undefined ? null : myTerminal(), by = values.by ?? (me && me.labels?.["tc.agent"] !== "hq" ? nameOf(me) : "");
-  const said = { ...(says && { more: says }), ...(by && { by }), ...(links && { links }), ...(values.on && { on: values.on }) }, change = (one, fields) => appendAsk({ id: one.id, asked: new Date(one.asked).toISOString(), ...fields }, now, one);
+  const me = was || values.by !== undefined ? null : myTerminal(),
+    by = values.by ?? (me && me.labels?.["tc.agent"] !== "hq" ? nameOf(me) : "");
+  const said = {
+      ...(says && { more: says }),
+      ...(by && { by }),
+      ...(links && { links }),
+      ...(values.on && { on: values.on }),
+    },
+    change = (one, fields) => appendAsk({ id: one.id, asked: new Date(one.asked).toISOString(), ...fields }, now, one);
   const own = was?.number ?? newAsk({ ask: at, asked: new Date(now).toISOString(), title, ...said }, now);
   if (was) change(was, { ...(stands && { ask: stands }), ...(numbered && title && { title }), ...said });
   if (old) change(old, { ask: "dropped", more: `Replaced by ask ${own}` });
   console.log(own);
 }
 function ended(args, now = Date.now()) {
-  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { close: { type: "string" } } }), [by, stands, ...rest] = positionals;
-  if (!by || !["live", "done"].includes(stands) || rest.length || !values.close) throw new Misuse("ended takes a session's name, live or done, and --close <file>");
-  const saved = fs.statSync(values.close).mtimeMs, more = storyIn(fs.readFileSync(values.close, "utf8")).title;
+  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { close: { type: "string" } } }),
+    [by, stands, ...rest] = positionals;
+  if (!by || !["live", "done"].includes(stands) || rest.length || !values.close)
+    throw new Misuse("ended takes a session's name, live or done, and --close <file>");
+  const saved = fs.statSync(values.close).mtimeMs,
+    more = storyIn(fs.readFileSync(values.close, "utf8")).title;
   for (const one of asksNow().filter((ask) => ask.by === by && ask.stands === "working")) {
-    if (one.at > saved) { console.log(`ask ${one.number} still says working, since it changed after that close: ${one.title}`); continue; }
+    if (one.at > saved) {
+      console.log(`ask ${one.number} still says working, since it changed after that close: ${one.title}`);
+      continue;
+    }
     appendAsk({ id: one.id, asked: new Date(one.asked).toISOString(), ask: stands, ...(more && { more }) }, now, one);
     console.log(`ask ${one.number} is ${stands} now: ${one.title}`);
   }
@@ -215,7 +356,11 @@ function ended(args, now = Date.now()) {
 const isOpen = (one) => ASK_OPEN.includes(one.stands);
 // Asks are read in the order they're written, so a line never goes to a day before the newest there is, as it would once a
 // clock went back over midnight. One that was finished isn't in the last days Home reads, so the whole of it goes first.
-const appendAsk = (line, now, was = null) => append(line, now, logDir(), { day: [dayOf(now), dayIn(dayFiles(logDir()).at(-1) ?? "") ?? ""].sort().at(-1), before: was && !isOpen(was) ? [askLine(was)] : [] });
+const appendAsk = (line, now, was = null) =>
+  append(line, now, logDir(), {
+    day: [dayOf(now), dayIn(dayFiles(logDir()).at(-1) ?? "") ?? ""].sort().at(-1),
+    before: was && !isOpen(was) ? [askLine(was)] : [],
+  });
 const asksNow = (dir = logDir()) => asksOf(linesIn(dayTexts(dir)));
 // Two sessions can take the same number at once. The one whose line comes first has it (asksOf), and the other takes the next.
 // One that was dropped keeps its number, so a new ask never takes it over.
@@ -234,92 +379,193 @@ function newAsk(line, now) {
 const CHECKS = /^[^\p{L}\p{N}\n]*Checks[*_`]*:[*_`]*[ \t]*\r?\n?[ \t]*([^\s*_].*)$/mu;
 // A session started only to try something, by its name or its folder.
 const TRIAL_NAME = /^test-|probe$/;
-const real = (folder) => { try { return fs.realpathSync.native(folder); } catch { return path.resolve(folder); } };
-const inside = (folder, file) => { const to = path.relative(folder, file); return !to.startsWith("..") && !path.isAbsolute(to); };
-export const leaves = (cwd, by, repo, out = LEAVE_OUT) => isTrialFolder(cwd) || TRIAL_NAME.test(by) || out.includes(repo);
-const isTrialFolder = (cwd) => /[\\/]scratchpad(?:[\\/]|$)|^(?:\/private)?\/tmp\//.test(cwd) || inside(real(os.tmpdir()), real(cwd));
+const real = (folder) => {
+  try {
+    return fs.realpathSync.native(folder);
+  } catch {
+    return path.resolve(folder);
+  }
+};
+const inside = (folder, file) => {
+  const to = path.relative(folder, file);
+  return !to.startsWith("..") && !path.isAbsolute(to);
+};
+export const leaves = (cwd, by, repo, out = LEAVE_OUT) =>
+  isTrialFolder(cwd) || TRIAL_NAME.test(by) || out.includes(repo);
+const isTrialFolder = (cwd) =>
+  /[\\/]scratchpad(?:[\\/]|$)|^(?:\/private)?\/tmp\//.test(cwd) || inside(real(os.tmpdir()), real(cwd));
 
 // A closing message as its first sentence, the few after it, and what its first paragraph links. The
 // rules it was written under put the whole outcome first.
 export function storyIn(message) {
-  const parts = uncoded(message).replace(/^#{1,6} .*$/gm, "\n").split(/\n\s*\n/).map((part) => part.split(CHECKS)[0].trim());
-  const [first = "", ...rest] = parts.filter((part) => part && !/^(\||>|[-*] |\d+\. |!\[|-{3,}$)/.test(part)), words = plain(first);
+  const parts = uncoded(message)
+    .replace(/^#{1,6} .*$/gm, "\n")
+    .split(/\n\s*\n/)
+    .map((part) => part.split(CHECKS)[0].trim());
+  const [first = "", ...rest] = parts.filter((part) => part && !/^(\||>|[-*] |\d+\. |!\[|-{3,}$)/.test(part)),
+    words = plain(first);
   // A sentence ends at a mark before a capital or a digit, so "e.g. this" and "v2.1" don't end one.
-  const end = /[.!?]["')\]]?(?=\s+["'(]?[\p{Lu}\p{N}])/u.exec(words), whole = end ? words.slice(0, end.index + end[0].length) : words;
-  const title = cut(whole.replace(/[.:]$/, ""), TITLE_MAX - 1), after = words.slice(whole.length).trim();
-  return { title, more: cut([title.endsWith("…") ? words : after, ...rest.map(plain)].filter(Boolean).join("\n"), STORY_MAX), links: linksIn(first) };
+  const end = /[.!?]["')\]]?(?=\s+["'(]?[\p{Lu}\p{N}])/u.exec(words),
+    whole = end ? words.slice(0, end.index + end[0].length) : words;
+  const title = cut(whole.replace(/[.:]$/, ""), TITLE_MAX - 1),
+    after = words.slice(whole.length).trim();
+  return {
+    title,
+    more: cut([title.endsWith("…") ? words : after, ...rest.map(plain)].filter(Boolean).join("\n"), STORY_MAX),
+    links: linksIn(first),
+  };
 }
 // What a paragraph links, and the docs it names by their path in code, each as it can be opened.
 function linksIn(text) {
-  const linked = [...text.matchAll(/\]\((?:<([^<>\n]+)>|((?:[^()\s]|\([^()\n]*\))+))\)/g)].map(([, angled, bare]) => angled ?? bare);
+  const linked = [...text.matchAll(/\]\((?:<([^<>\n]+)>|((?:[^()\s]|\([^()\n]*\))+))\)/g)].map(
+    ([, angled, bare]) => angled ?? bare,
+  );
   const named = [...text.matchAll(/`((?:~|[A-Z]:|\/)[\\/]?[^`\n]+\.md)`/g)].map(([, file]) => file);
   return [...new Set([...linked.map((to) => (/^https?:/i.test(to) ? to : fileAt(to))), ...named.map(fileAt)])];
 }
 function fileAt(link) {
   let file = link.replace(/^file:\/\/\/?(?=[A-Z]:|\/)/i, "").replace(/(\.md)#.*$/i, "$1");
-  try { file = decodeURIComponent(file); } catch {}
+  try {
+    file = decodeURIComponent(file);
+  } catch {}
   return file.replace(/^~(?=[\\/])/, os.homedir()).replaceAll("\\", "/");
 }
 // A plan, research or report of the person's, in the folders they are kept in.
-const isDoc = (link) => /\.md$/i.test(link) && ["docs", ".claude/plans"].some((folder) => inside(path.join(os.homedir(), folder), path.resolve(link)));
+const isDoc = (link) =>
+  /\.md$/i.test(link) &&
+  ["docs", ".claude/plans"].some((folder) => inside(path.join(os.homedir(), folder), path.resolve(link)));
 
 const git = (cwd, ...args) => {
-  try { return execFileSync("git", args, { cwd, encoding: "utf8", timeout: 5000, windowsHide: true, stdio: ["ignore", "pipe", "ignore"] }).trim(); } catch { return ""; }
+  try {
+    return execFileSync("git", args, {
+      cwd,
+      encoding: "utf8",
+      timeout: 5000,
+      windowsHide: true,
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  } catch {
+    return "";
+  }
 };
 // A repo by the folder of its main checkout, which every worktree of it shares.
 function repoAt(cwd) {
   const common = git(cwd, "rev-parse", "--path-format=absolute", "--git-common-dir");
   return common ? path.basename(/[\\/]\.git$/.test(common) ? path.dirname(common) : common, ".git") : "";
 }
-const mainBranch = (cwd) => git(cwd, "symbolic-ref", "--short", "refs/remotes/origin/HEAD").replace(/^origin\//, "") || ["main", "master"].find((name) => git(cwd, "rev-parse", "-q", "--verify", `refs/remotes/origin/${name}`)) || "main";
+const mainBranch = (cwd) =>
+  git(cwd, "symbolic-ref", "--short", "refs/remotes/origin/HEAD").replace(/^origin\//, "") ||
+  ["main", "master"].find((name) => git(cwd, "rev-parse", "-q", "--verify", `refs/remotes/origin/${name}`)) ||
+  "main";
 
 // What a push and a closing message of one session share: the id that Claude Code and OpenCode each give
 // the commands a session runs, and its terminal's for anything else.
-const sessionHere = () => process.env.OPENCODE_SESSION_ID || process.env.CLAUDE_CODE_SESSION_ID || process.env.HC_TERMINAL_ID || "";
+const sessionHere = () =>
+  process.env.OPENCODE_SESSION_ID || process.env.CLAUDE_CODE_SESSION_ID || process.env.HC_TERMINAL_ID || "";
 
 function close(input, now = Date.now()) {
-  const said = JSON.parse(input), cwd = said.cwd || process.cwd(), message = said.last_assistant_message ?? "";
+  const said = JSON.parse(input),
+    cwd = said.cwd || process.cwd(),
+    message = said.last_assistant_message ?? "";
   // One entry a day, however many sessions it stops.
   const limit = said.hook_event_name === "StopFailure" && said.error === "rate_limit";
   if (!limit && (said.hook_event_name === "StopFailure" || !CHECKS.test(uncoded(message)))) return;
-  const by = whoami() || oneLine(said.name || titleIn(transcriptTail(said.transcript_path))), repo = repoAt(cwd);
+  const by = whoami() || oneLine(said.name || titleIn(transcriptTail(said.transcript_path))),
+    repo = repoAt(cwd);
   if (leaves(cwd, by, repo)) return;
-  if (limit) return append({ id: `limit-${dayOf(now)}`, kind: "wrong", title: "The usage limit stopped work", ...(message && { more: cut(oneLine(message), STORY_MAX) }), ...(by && { by }) }, now);
+  if (limit)
+    return append(
+      {
+        id: `limit-${dayOf(now)}`,
+        kind: "wrong",
+        title: "The usage limit stopped work",
+        ...(message && { more: cut(oneLine(message), STORY_MAX) }),
+        ...(by && { by }),
+      },
+      now,
+    );
 
-  const session = oneLine(said.session_id), { title, more, links } = storyIn(message);
+  const session = oneLine(said.session_id),
+    { title, more, links } = storyIn(message);
   if (!title) return;
-  const dir = logDir(), lines = session ? linesIn(dayTexts(dir).slice(-2)) : [], main = `origin/${mainBranch(cwd)}`;
+  const dir = logDir(),
+    lines = session ? linesIn(dayTexts(dir).slice(-2)) : [],
+    main = `origin/${mainBranch(cwd)}`;
   const missing = (at, commit) => Number(git(cwd, "rev-list", "--count", `${at}..${commit}`));
   // Whether `at` has a commit's work. A squash merge leaves the commit itself out, and then merging it changes nothing.
-  const has = (at, commit) => !missing(at, commit) || git(cwd, "merge-tree", "--write-tree", at, commit) === git(cwd, "rev-parse", `${at}^{tree}`);
-  const sha = git(cwd, "rev-parse", "-q", "--verify", "HEAD"), branch = git(cwd, "branch", "--show-current"), ahead = missing(main, "HEAD");
-  const recent = lines.filter((line) => line.closed && line.session === session && (line.repo ?? "") === repo && now - line.at < SAME_WORK_MS);
+  const has = (at, commit) =>
+    !missing(at, commit) ||
+    git(cwd, "merge-tree", "--write-tree", at, commit) === git(cwd, "rev-parse", `${at}^{tree}`);
+  const sha = git(cwd, "rev-parse", "-q", "--verify", "HEAD"),
+    branch = git(cwd, "branch", "--show-current"),
+    ahead = missing(main, "HEAD");
+  const recent = lines.filter(
+    (line) => line.closed && line.session === session && (line.repo ?? "") === repo && now - line.at < SAME_WORK_MS,
+  );
   // The message this one goes on from. While commits wait, that's one from this branch or on this very commit, so a
   // branch begun on top of another is work of its own. With none waiting, it's the last one whose work went out since
   // the session last spoke with none waiting.
   const goesOn = (line) => line.sha === sha || (branch && line.branch === branch);
-  const spoke = recent.findLast((line) => !line.ahead), wentOut = (line) => has("HEAD", line.sha) && !(spoke && has(spoke.sha, line.sha));
-  const before = ahead ? recent.findLast(goesOn) : recent.findLast(wentOut) ?? recent.at(-1);
+  const spoke = recent.findLast((line) => !line.ahead),
+    wentOut = (line) => has("HEAD", line.sha) && !(spoke && has(spoke.sha, line.sha));
+  const before = ahead ? recent.findLast(goesOn) : (recent.findLast(wentOut) ?? recent.at(-1));
   // A doc handed over while its work still waits to go out is that work's plan, not something new to read.
   const doc = !ahead && links.some(isDoc);
   // Commits that wait after the last message's own went out are other work, and so is a doc after one that isn't
   // still there to read. The log can know of a merge before a fetch does.
-  const waits = (commit) => !lines.some((line) => line.merged && line.sha === commit && (line.repo ?? "") === repo) && !has(main, commit);
-  const other = (ahead && before?.sha !== sha && !(before?.sha && waits(before.sha))) || (doc && entriesOf(lines).find((entry) => entry.id === before?.id)?.kind !== "read");
+  const waits = (commit) =>
+    !lines.some((line) => line.merged && line.sha === commit && (line.repo ?? "") === repo) && !has(main, commit);
+  const other =
+    (ahead && before?.sha !== sha && !(before?.sha && waits(before.sha))) ||
+    (doc && entriesOf(lines).find((entry) => entry.id === before?.id)?.kind !== "read");
   // Two OpenCode windows can tell of one message at once, so a session's new entry is named by what it said that day.
-  const same = before && !other, id = same ? before.id : session ? createHash("sha256").update([dayOf(now), session, sha, message].join("\n")).digest("hex").slice(0, 12) : newId(now);
+  const same = before && !other,
+    id = same
+      ? before.id
+      : session
+        ? createHash("sha256")
+            .update([dayOf(now), session, sha, message].join("\n"))
+            .digest("hex")
+            .slice(0, 12)
+        : newId(now);
   // On another commit it may never go live, and one with no doc doesn't take a doc's place. The entry
   // then still shows the last message and its report.
-  const report = (same && before.sha === sha && (doc || !before.doc?.is) && before.report) || `${dayOf(now)}-${same ? newId(now) : id}.md`;
+  const report =
+    (same && before.sha === sha && (doc || !before.doc?.is) && before.report) ||
+    `${dayOf(now)}-${same ? newId(now) : id}.md`;
   fs.mkdirSync(path.join(dir, REPORTS), { recursive: true });
   fs.writeFileSync(path.join(dir, REPORTS, report), message);
   // This work began after the last of the session's that went out, in any repo, by its own push or by one that carried it.
   const own = new Set(lines.filter((line) => line.closed && line.session === session).map((line) => line.sha));
-  const passed = weighed(lines).filter((line) => line.push === "passed" && line.sha !== sha), after = (failed) => passed.filter((line) => line.repo === failed.repo && startOf(line) > startOf(failed)).sort((a, b) => startOf(a) - startOf(b))[0];
+  const passed = weighed(lines).filter((line) => line.push === "passed" && line.sha !== sha),
+    after = (failed) =>
+      passed
+        .filter((line) => line.repo === failed.repo && startOf(line) > startOf(failed))
+        .sort((a, b) => startOf(a) - startOf(b))[0];
   const fixed = lines.filter((line) => line.push === "failed" && line.session === session).map(after); // Whoever's push passed after one of its own failed took that work live too.
-  const out = passed.filter((line) => (fixed.includes(line) || line.session === session || line.carries?.some((one) => own.has(one))));
+  const out = passed.filter(
+    (line) => fixed.includes(line) || line.session === session || line.carries?.some((one) => own.has(one)),
+  );
   const began = session && firstTyped(said.transcript_path, Math.max(0, ...out.map((line) => line.since || line.at)));
-  append({ id, closed: true, session, sha, branch, ahead, title, more, by, repo, links, report, doc, ...(began && { began: new Date(began).toISOString() }) }, now);
+  append(
+    {
+      id,
+      closed: true,
+      session,
+      sha,
+      branch,
+      ahead,
+      title,
+      more,
+      by,
+      repo,
+      links,
+      report,
+      doc,
+      ...(began && { began: new Date(began).toISOString() }),
+    },
+    now,
+  );
 }
 
 // The commits that closing messages waited on and this push took to main. A branch is often rebased on its way there, by its
@@ -327,23 +573,40 @@ function close(input, now = Date.now()) {
 // written and its subject through that. Only what's new since the last push CI passed counts, so one after a failed push
 // has what that one brought, and what was reverted on the way is left out.
 function carried(cwd, repo, branch, sha, since) {
-  const lines = linesIn(dayTexts(logDir()).slice(-3)), here = lines.filter((line) => (line.repo ?? "") === repo);
+  const lines = linesIn(dayTexts(logDir()).slice(-3)),
+    here = lines.filter((line) => (line.repo ?? "") === repo);
   const waited = [...new Set(here.filter((line) => line.closed && line.ahead && line.sha).map((line) => line.sha))];
-  const before = here.filter((line) => line.push === "passed" && line.branch === branch && line.sha !== sha && startOf(line) < since).sort((a, b) => startOf(a) - startOf(b)).at(-1);
+  const before = here
+    .filter((line) => line.push === "passed" && line.branch === branch && line.sha !== sha && startOf(line) < since)
+    .sort((a, b) => startOf(a) - startOf(b))
+    .at(-1);
   if (!waited.length || !before) return [];
-  const commits = (...args) => git(cwd, "log", "--format=%H%x09%at %s", ...args).split("\n").filter(Boolean).map((line) => line.split("\t"));
-  const undone = new Set(), arrived = new Set();
+  const commits = (...args) =>
+    git(cwd, "log", "--format=%H%x09%at %s", ...args)
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => line.split("\t"));
+  const undone = new Set(),
+    arrived = new Set();
   // Newest first, so a revert that was itself reverted undoes nothing.
-  for (const one of git(cwd, "log", "-z", "--topo-order", "--format=%H%x09%at %s%x09%b", `${before.sha}..${sha}`).split("\0").filter(Boolean)) {
+  for (const one of git(cwd, "log", "-z", "--topo-order", "--format=%H%x09%at %s%x09%b", `${before.sha}..${sha}`)
+    .split("\0")
+    .filter(Boolean)) {
     const [name, written, body = ""] = one.split("\t");
     if (undone.has(name)) continue;
-    for (const [, back, merge] of body.matchAll(/This reverts commit ([0-9a-f]{40})(?:, reversing\s+changes made to ([0-9a-f]{40}))?/g)) {
+    for (const [, back, merge] of body.matchAll(
+      /This reverts commit ([0-9a-f]{40})(?:, reversing\s+changes made to ([0-9a-f]{40}))?/g,
+    )) {
       undone.add(back);
       if (merge) for (const name of git(cwd, "rev-list", `${merge}..${back}`).split("\n")) undone.add(name);
     }
     arrived.add(written);
   }
-  return arrived.size ? commits("--no-walk", "--ignore-missing", ...waited).filter(([, written]) => arrived.has(written)).map(([name]) => name) : [];
+  return arrived.size
+    ? commits("--no-walk", "--ignore-missing", ...waited)
+        .filter(([, written]) => arrived.has(written))
+        .map(([name]) => name)
+    : [];
 }
 
 // The commits a push took to the main branch, the newest first, by Git's own note of where that branch was before it. Only
@@ -351,53 +614,163 @@ function carried(cwd, repo, branch, sha, since) {
 // it, says so by that `session`, since the entry of each is told by its own.
 const COMMITS_MOST = 30;
 function commitsOf(cwd, repo, branch, sha, carries) {
-  const moves = git(cwd, "reflog", "show", "--format=%H %gs", `refs/remotes/origin/${branch}`).split("\n"), i = moves.findIndex((line) => line === `${sha} update by push`), was = moves[i + 1]?.split(" ")[0];
+  const moves = git(cwd, "reflog", "show", "--format=%H %gs", `refs/remotes/origin/${branch}`).split("\n"),
+    i = moves.findIndex((line) => line === `${sha} update by push`),
+    was = moves[i + 1]?.split(" ")[0];
   if (i < 0 || !was) return [];
   // A rebase keeps when a commit was written and its subject. The session with the fewest names it, for one built on another's, this one's own too, and on a tie the one that closed first.
-  const mine = sessionHere(), theirs = new Map(), waited = !carries.length ? [] : linesIn(dayTexts(logDir()).slice(-3)).filter((line) => line.closed && line.ahead && line.session && line.repo === repo && carries.includes(line.sha));
-  const wrote = [...new Map(waited.toReversed().map((line) => [line.sha, line.session]))].map(([tip, session]) => ({ session, all: git(cwd, "log", "--no-merges", "--format=%at %s", `${was}..${tip}`).split("\n").filter(Boolean) }));
-  for (const { session, all } of wrote.sort((a, b) => b.all.length - a.all.length)) for (const one of all) theirs.set(one, session);
-  return git(cwd, "log", "--no-merges", `-${COMMITS_MOST}`, "--format=%H%x00%at %s%x00%s%x00%b%x01", `${was}..${sha}`).split("\x01").map((one) => one.trim()).filter(Boolean)
-    .map((one) => { const [sha, wrote, title, body] = one.split("\0"), session = theirs.get(wrote); return { sha, title: plain(title), more: summaryIn(untrailed(body)), ...(session && session !== mine && { session }) }; });
+  const mine = sessionHere(),
+    theirs = new Map(),
+    waited = !carries.length
+      ? []
+      : linesIn(dayTexts(logDir()).slice(-3)).filter(
+          (line) => line.closed && line.ahead && line.session && line.repo === repo && carries.includes(line.sha),
+        );
+  const wrote = [...new Map(waited.toReversed().map((line) => [line.sha, line.session]))].map(([tip, session]) => ({
+    session,
+    all: git(cwd, "log", "--no-merges", "--format=%at %s", `${was}..${tip}`).split("\n").filter(Boolean),
+  }));
+  for (const { session, all } of wrote.sort((a, b) => b.all.length - a.all.length))
+    for (const one of all) theirs.set(one, session);
+  return git(cwd, "log", "--no-merges", `-${COMMITS_MOST}`, "--format=%H%x00%at %s%x00%s%x00%b%x01", `${was}..${sha}`)
+    .split("\x01")
+    .map((one) => one.trim())
+    .filter(Boolean)
+    .map((one) => {
+      const [sha, wrote, title, body] = one.split("\0"),
+        session = theirs.get(wrote);
+      return {
+        sha,
+        title: plain(title),
+        more: summaryIn(untrailed(body)),
+        ...(session && session !== mine && { session }),
+      };
+    });
 }
 // A commit's message without the lines at its end that are for programs, like "Co-Authored-By: ".
 function untrailed(body) {
   const parts = body.trim().split(/\n\s*\n/);
-  while (parts.length && parts.at(-1).split("\n").every((line) => /^[A-Za-z][\w-]*: /.test(line))) parts.pop();
+  while (
+    parts.length &&
+    parts
+      .at(-1)
+      .split("\n")
+      .every((line) => /^[A-Za-z][\w-]*: /.test(line))
+  )
+    parts.pop();
   return parts.join("\n\n");
 }
 
 function pushed(args) {
-  const { values, positionals: [result] } = parseArgs({ args, allowPositionals: true, options: { branch: { type: "string" }, commit: { type: "string", default: "HEAD" }, since: { type: "string" }, at: { type: "string" }, by: { type: "string" }, title: { type: "string" }, link: { type: "string", multiple: true } } });
-  if (!["passed", "failed"].includes(result) || !values.branch) throw new Misuse("pushed takes passed or failed, and --branch");
-  const cwd = process.cwd(), repo = repoAt(cwd), by = values.by ?? whoami(), at = Number(values.at) || Date.now();
+  const {
+    values,
+    positionals: [result],
+  } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: {
+      branch: { type: "string" },
+      commit: { type: "string", default: "HEAD" },
+      since: { type: "string" },
+      at: { type: "string" },
+      by: { type: "string" },
+      title: { type: "string" },
+      link: { type: "string", multiple: true },
+    },
+  });
+  if (!["passed", "failed"].includes(result) || !values.branch)
+    throw new Misuse("pushed takes passed or failed, and --branch");
+  const cwd = process.cwd(),
+    repo = repoAt(cwd),
+    by = values.by ?? whoami(),
+    at = Number(values.at) || Date.now();
   if (values.branch !== mainBranch(cwd) || leaves(cwd, by, repo) || tooOld(at, logDir())) return;
-  const sha = git(cwd, "rev-parse", "-q", "--verify", `${values.commit}^{commit}`) || (values.by !== undefined && /^[0-9a-f]{40}$/.exec(values.commit)?.[0]);
+  const sha =
+    git(cwd, "rev-parse", "-q", "--verify", `${values.commit}^{commit}`) ||
+    (values.by !== undefined && /^[0-9a-f]{40}$/.exec(values.commit)?.[0]);
   if (!sha) throw new Misuse(`${values.commit} isn't a commit here`);
-  const since = Number(values.since) * 1000 || at, carries = carried(cwd, repo, values.branch, sha, since);
-  append({ id: `push-${sha.slice(0, 12)}`, push: result, sha, since: new Date(since).toISOString(), ...(carries.length && { carries }), ...(values.by === undefined && { session: sessionHere() }), branch: values.branch, repo, by, title: git(cwd, "log", "-1", "--format=%s", sha) || values.title, // GitHub cuts a long one, so that is for a commit that isn't here.
-    links: values.link ?? [], commits: commitsOf(cwd, repo, values.branch, sha, carries) }, at);
+  const since = Number(values.since) * 1000 || at,
+    carries = carried(cwd, repo, values.branch, sha, since);
+  append(
+    {
+      id: `push-${sha.slice(0, 12)}`,
+      push: result,
+      sha,
+      since: new Date(since).toISOString(),
+      ...(carries.length && { carries }),
+      ...(values.by === undefined && { session: sessionHere() }),
+      branch: values.branch,
+      repo,
+      by,
+      title: git(cwd, "log", "-1", "--format=%s", sha) || values.title, // GitHub cuts a long one, so that is for a commit that isn't here.
+      links: values.link ?? [],
+      commits: commitsOf(cwd, repo, values.branch, sha, carries),
+    },
+    at,
+  );
 }
 
 // A merged pull request is told by its own title and what its description says first, which are about all of it. The last
 // message of a session on its branch, since the one before it merged, is only its last step, and says whose it is.
 function merged(args) {
-  const { values, positionals: [url = ""] } = parseArgs({ args, allowPositionals: true, options: { branch: { type: "string" }, title: { type: "string" }, more: { type: "string" }, at: { type: "string" }, by: { type: "string" } } });
-  if (!/^https?:\/\/\S+$/i.test(url) || !values.branch || !oneLine(values.title)) throw new Misuse("merged takes the pull request's address, --branch and --title");
-  const cwd = process.cwd(), repo = repoAt(cwd), by = values.by ?? "", at = Number(values.at) || Date.now(), dir = logDir();
+  const {
+    values,
+    positionals: [url = ""],
+  } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: {
+      branch: { type: "string" },
+      title: { type: "string" },
+      more: { type: "string" },
+      at: { type: "string" },
+      by: { type: "string" },
+    },
+  });
+  if (!/^https?:\/\/\S+$/i.test(url) || !values.branch || !oneLine(values.title))
+    throw new Misuse("merged takes the pull request's address, --branch and --title");
+  const cwd = process.cwd(),
+    repo = repoAt(cwd),
+    by = values.by ?? "",
+    at = Number(values.at) || Date.now(),
+    dir = logDir();
   if (leaves(cwd, by, repo) || tooOld(at, dir)) return;
-  const lines = linesIn(dayTexts(dir)), here = lines.filter((line) => line.repo === repo && line.branch === values.branch);
+  const lines = linesIn(dayTexts(dir)),
+    here = lines.filter((line) => line.repo === repo && line.branch === values.branch);
   if (lines.some((line) => line.merged === url)) return;
   const before = Math.max(0, ...here.filter((line) => line.merged && line.at <= at).map((line) => line.at));
   // One that closes a little after the merge, like "it's merged", is still about it, unless it's on a later commit.
-  const about = here.filter((line) => line.closed && line.at > before && line.at < at + SAME_WORK_MS), was = about.findLast((line) => line.at <= at);
+  const about = here.filter((line) => line.closed && line.at > before && line.at < at + SAME_WORK_MS),
+    was = about.findLast((line) => line.at <= at);
   const last = about.findLast((line) => !was || line.at <= at || line.sha === was.sha);
-  const whole = plain(bare(oneLine(values.title))), title = cut(whole, TITLE_MAX - 1), more = [title !== whole && whole, values.more?.trim()].filter(Boolean).join("\n");
+  const whole = plain(bare(oneLine(values.title))),
+    title = cut(whole, TITLE_MAX - 1),
+    more = [title !== whole && whole, values.more?.trim()].filter(Boolean).join("\n");
   // Two windows can tell of one merge at once, so without a message its address names the entry. So it does
   // when another pull request has the message's entry, as when the last one from this branch was told of late.
-  const id = last && !lines.some((line) => line.merged && line.id === last.id) ? last.id : `merged-${createHash("sha256").update(url).digest("hex").slice(0, 12)}`;
+  const id =
+    last && !lines.some((line) => line.merged && line.id === last.id)
+      ? last.id
+      : `merged-${createHash("sha256").update(url).digest("hex").slice(0, 12)}`;
   const { title: step = "", links = [], report = "", sha = "", session = "" } = last ?? {};
-  append({ id, kind: "shipped", merged: url, title, more, last: step, by: last?.by ?? by, repo, branch: values.branch, sha, session, links, report }, at);
+  append(
+    {
+      id,
+      kind: "shipped",
+      merged: url,
+      title,
+      more,
+      last: step,
+      by: last?.by ?? by,
+      repo,
+      branch: values.branch,
+      sha,
+      session,
+      links,
+      report,
+    },
+    at,
+  );
 }
 
 // ---- answers typed in chat
@@ -406,8 +779,11 @@ function merged(args) {
 // lose the answer in a message: OpenCode's plugin tells it again at the next turn.
 function readJson(file) {
   for (let tries = 3; ; tries--) {
-    try { return JSON.parse(ifThere(() => fs.readFileSync(file, "utf8"), "null")); }
-    catch (err) { if (tries === 1) throw new Error(`the open questions couldn't be read: ${err.message}`); }
+    try {
+      return JSON.parse(ifThere(() => fs.readFileSync(file, "utf8"), "null"));
+    } catch (err) {
+      if (tries === 1) throw new Error(`the open questions couldn't be read: ${err.message}`);
+    }
     Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
   }
 }
@@ -417,18 +793,58 @@ const appHome = () => process.env.HERDR_APP_HOME || path.join(os.homedir(), ".co
 // board. One on both is the doc's, but where the board words it or a choice another way its own is there too, since HQ is
 // answered by its letters: see `heardOf`. Each is { id, key, title, options, path, to, who, board }.
 export function openQuestions(shared, board, home = os.homedir()) {
-  const docs = (shared?.["tc.docs.questions"] ?? []).filter((doc) => doc.needs)
-    .flatMap((doc) => doc.questions.map((q) => ({ ...q, path: doc.path, to: doc.to?.address ?? null, who: doc.to?.name ?? "", kept: shared["tc.docs.answers"]?.[doc.key]?.said?.[q.key] })));
+  const docs = (shared?.["tc.docs.questions"] ?? [])
+    .filter((doc) => doc.needs)
+    .flatMap((doc) =>
+      doc.questions.map((q) => ({
+        ...q,
+        path: doc.path,
+        to: doc.to?.address ?? null,
+        who: doc.to?.name ?? "",
+        kept: shared["tc.docs.answers"]?.[doc.key]?.said?.[q.key],
+      })),
+    );
   const own = Object.values(shared?.["tc.side.answers"]?.said ?? {});
   const listed = board ? questionsOn(board, home.replaceAll("\\", "/")) : [];
-  const inDocs = (q) => docs.find((doc) => doc.path === q.doc && doc.id === q.number), other = (q, doc) => !sameQuestion(q.text, plain(doc.title)) || q.options.some((one) => (one.label ? !sameChoice(one.letter, q.options, doc.options) : !doc.options.some((its) => its.letter === one.letter)));
-  return [...docs, ...listed.filter((q) => !inDocs(q) || other(q, inDocs(q))).map((q) => ({ id: q.number, key: `board-${q.number}`, title: q.text, options: q.options, path: q.doc, to: null, who: q.who, board: true, kept: inDocs(q)?.kept ?? own.find((one) => one.asked?.id === q.number) }))];
+  const inDocs = (q) => docs.find((doc) => doc.path === q.doc && doc.id === q.number),
+    other = (q, doc) =>
+      !sameQuestion(q.text, plain(doc.title)) ||
+      q.options.some((one) =>
+        one.label
+          ? !sameChoice(one.letter, q.options, doc.options)
+          : !doc.options.some((its) => its.letter === one.letter),
+      );
+  return [
+    ...docs,
+    ...listed
+      .filter((q) => !inDocs(q) || other(q, inDocs(q)))
+      .map((q) => ({
+        id: q.number,
+        key: `board-${q.number}`,
+        title: q.text,
+        options: q.options,
+        path: q.doc,
+        to: null,
+        who: q.who,
+        board: true,
+        kept: inDocs(q)?.kept ?? own.find((one) => one.asked?.id === q.number),
+      })),
+  ];
 }
-const questionsNow = () => openQuestions(readJson(path.join(appHome(), "shared.json")), ifThere(() => fs.readFileSync(path.join(os.homedir(), ".local/state/hq/board.md"), "utf8"), ""));
+const questionsNow = () =>
+  openQuestions(
+    readJson(path.join(appHome(), "shared.json")),
+    ifThere(() => fs.readFileSync(path.join(os.homedir(), ".local/state/hq/board.md"), "utf8"), ""),
+  );
 // Whose questions a session hears the answers to: HQ all of them, and any other its own.
 const heardBy = (me) => (ask) => me.labels?.["tc.agent"] === "hq" || (ask.to && ask.to === me.address);
 // The ones it hears, once each: what is said to HQ is of its board's choices, not the doc's.
-const heardOf = (asks, me) => asks.filter(heardBy(me)).filter((ask, _, heard) => ask.board || !heard.some((one) => one.board && one.path === ask.path && one.id === ask.id));
+const heardOf = (asks, me) =>
+  asks
+    .filter(heardBy(me))
+    .filter(
+      (ask, _, heard) => ask.board || !heard.some((one) => one.board && one.path === ask.path && one.id === ask.id),
+    );
 
 // Writes down `found`, each { ask, pick, note }, unless that is what stands. The same letter for a question that took over
 // the number, or for a choice in other words, is another answer. One that came back can be answered in the
@@ -438,24 +854,61 @@ const TAKEN_MS = 60_000;
 // Whether a logged answer was to the question `ask` is now, and gave the choice it has now. Docs logs all a choice without a
 // name says, and the questions here have its first sentence.
 function isTo(one, ask) {
-  const [now] = recorded([ask], { [ask.key]: { pick: one.pick, note: one.note } }, {}), [was, is] = [one.says, now.says ?? ""].map(alike);
-  return !(ask.board && one.who && one.who !== ask.who) && sameQuestion(one.title, now.title) && (was === is || (Boolean(is) && was.startsWith(`${is}. `)));
+  const [now] = recorded([ask], { [ask.key]: { pick: one.pick, note: one.note } }, {}),
+    [was, is] = [one.says, now.says ?? ""].map(alike);
+  return (
+    !(ask.board && one.who && one.who !== ask.who) &&
+    sameQuestion(one.title, now.title) &&
+    (was === is || (Boolean(is) && was.startsWith(`${is}. `)))
+  );
 }
 function unsaid(found, now, typedAt = now) {
-  const before = answersIn(dayTexts(logDir()).slice(-2)), same = ({ ask, pick, note }) => {
-    const last = before.findLast((one) => one.key === ask.key && one.doc === (ask.path ?? ""));
-    return last && ((last.typedAt ?? last.at) > typedAt || (isTo(last, ask) && (ask.kept?.sent || (!ask.kept?.returned && typedAt - last.at < TAKEN_MS)) && last.pick === (pick ?? "") && last.note === (note ?? "").trim()));
-  };
+  const before = answersIn(dayTexts(logDir()).slice(-2)),
+    same = ({ ask, pick, note }) => {
+      const last = before.findLast((one) => one.key === ask.key && one.doc === (ask.path ?? ""));
+      return (
+        last &&
+        ((last.typedAt ?? last.at) > typedAt ||
+          (isTo(last, ask) &&
+            (ask.kept?.sent || (!ask.kept?.returned && typedAt - last.at < TAKEN_MS)) &&
+            last.pick === (pick ?? "") &&
+            last.note === (note ?? "").trim()))
+      );
+    };
   return found.filter((one) => !same(one));
 }
 const saidIn = (fresh) => Object.fromEntries(fresh.map(({ ask, pick, note }) => [ask.key, { pick, note }]));
-const asAnswers = (fresh, me, typedAt) => recorded(fresh.map(({ ask }) => ask), saidIn(fresh), {}).map((answer, i) => ({ ...answer, ...(fresh[i].ask.board && fresh[i].ask.who && { who: fresh[i].ask.who }), ...(fresh[i].ask.to && { to: fresh[i].ask.to }), typed: me.address, ...(typedAt && { typedAt }) }));
+const asAnswers = (fresh, me, typedAt) =>
+  recorded(
+    fresh.map(({ ask }) => ask),
+    saidIn(fresh),
+    {},
+  ).map((answer, i) => ({
+    ...answer,
+    ...(fresh[i].ask.board && fresh[i].ask.who && { who: fresh[i].ask.who }),
+    ...(fresh[i].ask.to && { to: fresh[i].ask.to }),
+    typed: me.address,
+    ...(typedAt && { typedAt }),
+  }));
 function writeAnswers(found, me, now, typedAt) {
-  const fresh = unsaid(found, now, typedAt), asks = fresh.map(({ ask }) => ask);
+  const fresh = unsaid(found, now, typedAt),
+    asks = fresh.map(({ ask }) => ask);
   if (!asks.length) return [];
-  const said = saidIn(fresh), paths = [...new Set(asks.map((ask) => ask.path).filter(Boolean))], who = [...new Set(asks.map((ask) => ask.who).filter(Boolean))];
+  const said = saidIn(fresh),
+    paths = [...new Set(asks.map((ask) => ask.path).filter(Boolean))],
+    who = [...new Set(asks.map((ask) => ask.who).filter(Boolean))];
   const answers = asAnswers(fresh, me, typedAt);
-  append({ id: newId(now), kind: "decided", ...decision(asks, said), by: who.length === 1 ? who[0] : "", links: paths.filter((file) => fs.existsSync(file)), answers }, now);
+  append(
+    {
+      id: newId(now),
+      kind: "decided",
+      ...decision(asks, said),
+      by: who.length === 1 ? who[0] : "",
+      links: paths.filter((file) => fs.existsSync(file)),
+      answers,
+    },
+    now,
+  );
   return asks;
 }
 
@@ -469,16 +922,25 @@ function said(input, now = Date.now()) {
   if (!open.some((ask) => ask.id && message.toLowerCase().includes(String(ask.id).toLowerCase()))) return;
   const me = myTerminal();
   if (!me) throw new Error("hc didn't say which terminal this is, so what this message answers wasn't written down");
-  const before = lately(), found = answersTyped(message, heardOf(open, me));
-  writeAnswers(found.filter(({ ask }) => !mayMeanAnother(before, ask, me, now)), me, now, Number.isFinite(typedAt) ? typedAt : now);
+  const before = lately(),
+    found = answersTyped(message, heardOf(open, me));
+  writeAnswers(
+    found.filter(({ ask }) => !mayMeanAnother(before, ask, me, now)),
+    me,
+    now,
+    Number.isFinite(typedAt) ? typedAt : now,
+  );
 }
 
-const isNobodys = (ask) => !ask.to && !ask.board, sameId = (ask, id) => String(ask.id).toLowerCase() === id.toLowerCase();
+const isNobodys = (ask) => !ask.to && !ask.board,
+  sameId = (ask, id) => String(ask.id).toLowerCase() === id.toLowerCase();
 // The open questions numbered `id` that `me` can answer. Its own comes before a doc's whose session has closed or was
 // never known, which it can be with no other open question of that number. HQ hears every agent's, so none of those comes
 // first for it. Two docs often share a number, so `doc` says which where that isn't clear.
 function numbered(open, id, me, doc = null) {
-  const all = open.filter((ask) => sameId(ask, id) && (!doc || ask.path === doc)), heard = heardOf(all, me), own = heard.filter((ask) => ask.board || ask.to === me.address);
+  const all = open.filter((ask) => sameId(ask, id) && (!doc || ask.path === doc)),
+    heard = heardOf(all, me),
+    own = heard.filter((ask) => ask.board || ask.to === me.address);
   if (heard.length) return own.length && heard.every((ask) => own.includes(ask) || isNobodys(ask)) ? own : heard;
   // HQ's board can have a doc's question too, in words of its own, which only HQ answers by.
   const others = all.filter((ask) => !ask.board || !all.some((one) => !one.board && one.path === ask.path));
@@ -486,7 +948,8 @@ function numbered(open, id, me, doc = null) {
 }
 // Whether another doc's question with this number was answered lately, so the number may still mean that one. `told`
 // says whose answers count.
-const isTaken = (before, ask, told = () => true) => before.some((one) => one.id === String(ask.id) && one.doc !== (ask.path ?? "") && told(one));
+const isTaken = (before, ask, told = () => true) =>
+  before.some((one) => one.id === String(ask.id) && one.doc !== (ask.path ?? "") && told(one));
 const toldTo = (me) => (one) => one.to === me.address || one.typed === me.address;
 const lately = () => answersIn(dayTexts(logDir()).slice(-2));
 // Whether a number is a second thought on another doc's question, for one that isn't this session's own. Agents share low
@@ -502,40 +965,104 @@ function mayMeanAnother(before, ask, me, now) {
 // a session that logs what was decided in chat needn't mark them as well. A title is a weak word for an answer, so it
 // has to give the choice in the choice's own words, and never replaces an answer, or a pick or a note still to send. One with no
 // letter was answered in words, so that takes `activity answer`. A letter counts as a capital too, which is how it shows in the app.
-const TAG = "[A-Z]{0,2}\\d{1,4}[a-zA-Z]?", TAGGED = new RegExp(`^(${TAG}(?:(?:, | and |, and )${TAG})*): (.+)$`);
+const TAG = "[A-Z]{0,2}\\d{1,4}[a-zA-Z]?",
+  TAGGED = new RegExp(`^(${TAG}(?:(?:, | and |, and )${TAG})*): (.+)$`);
 // Each choice's words start the title or follow a ";", and end there, so "No" isn't in "Nothing moves".
-const says = (words, choice) => Boolean(choice) && words.toLowerCase().split("; ").some((_, i, parts) => {
-  const from = parts.slice(i).join("; ");
-  return from.startsWith(choice.toLowerCase()) && /^(?:$|[.,;…])/.test(from.slice(choice.length));
-});
+const says = (words, choice) =>
+  Boolean(choice) &&
+  words
+    .toLowerCase()
+    .split("; ")
+    .some((_, i, parts) => {
+      const from = parts.slice(i).join("; ");
+      return from.startsWith(choice.toLowerCase()) && /^(?:$|[.,;…])/.test(from.slice(choice.length));
+    });
 function answersNamed(title, now = Date.now()) {
-  const [, tags, words] = TAGGED.exec(title) ?? [], me = tags && process.env.HC_TERMINAL_ID && myTerminal();
+  const [, tags, words] = TAGGED.exec(title) ?? [],
+    me = tags && process.env.HC_TERMINAL_ID && myTerminal();
   if (!me) return null;
   let open;
-  try { open = questionsNow(); } catch { return null; } // The decision is still logged, and its question stays asked.
-  const before = lately(), named = [...tags.matchAll(/([A-Z]{0,2}\d{1,4})([a-z])?/gi)].map(([tag, id, pick]) => [tag, id, pick?.toLowerCase()]);
-  const answered = (ask) => ask.kept?.sent || ask.kept?.was || ask.kept?.corrects || ask.kept?.pick || (!ask.kept?.returned && (ask.kept?.note?.trim() || before.some((one) => one.key === ask.key && one.doc === (ask.path ?? "") && now - one.at < TAKEN_MS && isTo(one, ask))));
+  try {
+    open = questionsNow();
+  } catch {
+    return null;
+  } // The decision is still logged, and its question stays asked.
+  const before = lately(),
+    named = [...tags.matchAll(/([A-Z]{0,2}\d{1,4})([a-z])?/gi)].map(([tag, id, pick]) => [
+      tag,
+      id,
+      pick?.toLowerCase(),
+    ]);
+  const answered = (ask) =>
+    ask.kept?.sent ||
+    ask.kept?.was ||
+    ask.kept?.corrects ||
+    ask.kept?.pick ||
+    (!ask.kept?.returned &&
+      (ask.kept?.note?.trim() ||
+        before.some(
+          (one) => one.key === ask.key && one.doc === (ask.path ?? "") && now - one.at < TAKEN_MS && isTo(one, ask),
+        )));
   const found = named.flatMap(([, id, pick]) => {
-    const asks = numbered(open, id, me), [ask] = asks, option = ask?.options.find((one) => one.letter === pick);
-    if (asks.length !== 1 || !option || !says(words, optionWords(option)) || answered(ask) || isTaken(before, ask, ask.to === me.address ? toldTo(me) : undefined)) return [];
+    const asks = numbered(open, id, me),
+      [ask] = asks,
+      option = ask?.options.find((one) => one.letter === pick);
+    if (
+      asks.length !== 1 ||
+      !option ||
+      !says(words, optionWords(option)) ||
+      answered(ask) ||
+      isTaken(before, ask, ask.to === me.address ? toldTo(me) : undefined)
+    )
+      return [];
     return named.filter(([, other]) => other === id).length > 1 ? [] : [{ ask, pick, note: "" }];
   });
   return asAnswers(found, me);
 }
 
 function answer(args, now = Date.now()) {
-  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { note: { type: "string" }, doc: { type: "string" } } }), note = typed(values.note, "--note")?.trim() ?? "";
+  const { values, positionals } = parseArgs({
+      args,
+      allowPositionals: true,
+      options: { note: { type: "string" }, doc: { type: "string" } },
+    }),
+    note = typed(values.note, "--note")?.trim() ?? "";
   if (!positionals.length) throw new Misuse("which question? like 20c, or 170 with a --note");
   const me = myTerminal();
   if (!me) throw new Misuse("answer needs the Herdr desktop app, whose sidebar the questions are in");
-  const all = questionsNow(), open = all.filter((ask) => heardBy(me)(ask) || isNobodys(ask)), doc = values.doc ? path.resolve(values.doc).replaceAll("\\", "/") : null, before = doc ? [] : lately();
+  const all = questionsNow(),
+    open = all.filter((ask) => heardBy(me)(ask) || isNobodys(ask)),
+    doc = values.doc ? path.resolve(values.doc).replaceAll("\\", "/") : null,
+    before = doc ? [] : lately();
   const found = positionals.map((tag) => {
-    const [, id, pick] = /^([A-Z]{0,2}\d+)([a-z])?$/i.exec(tag) ?? [], asks = id ? numbered(all, id, me, doc) : [], [ask] = asks;
-    const others = id && all.some((one) => sameId(one, id) && !asks.includes(one)), taken = ask && (isNobodys(ask) ? isTaken(before, ask, toldTo(me)) : mayMeanAnother(before, ask, me, now));
-    if (taken) throw new Misuse(`question ${id} was just answered in another doc, so for the one still open say which with --doc <path>`);
-    if (!asks.length && others && !doc) throw new Misuse(`more than one doc has a question ${id}, or another session asked it, so say which with --doc <path>`);
-    if (asks.length !== 1) throw new Misuse(asks.length ? `two open questions are number ${id}, so say which with --doc <path>` : `${tag} isn't an open question here${open.length ? `, those are ${open.map((one) => one.id).filter(Boolean).join(", ")}` : ", and none is open"}`);
-    if (pick && !ask.options.some((option) => option.letter === pick.toLowerCase())) throw new Misuse(`${ask.id} has no choice ${pick}`);
+    const [, id, pick] = /^([A-Z]{0,2}\d+)([a-z])?$/i.exec(tag) ?? [],
+      asks = id ? numbered(all, id, me, doc) : [],
+      [ask] = asks;
+    const others = id && all.some((one) => sameId(one, id) && !asks.includes(one)),
+      taken = ask && (isNobodys(ask) ? isTaken(before, ask, toldTo(me)) : mayMeanAnother(before, ask, me, now));
+    if (taken)
+      throw new Misuse(
+        `question ${id} was just answered in another doc, so for the one still open say which with --doc <path>`,
+      );
+    if (!asks.length && others && !doc)
+      throw new Misuse(
+        `more than one doc has a question ${id}, or another session asked it, so say which with --doc <path>`,
+      );
+    if (asks.length !== 1)
+      throw new Misuse(
+        asks.length
+          ? `two open questions are number ${id}, so say which with --doc <path>`
+          : `${tag} isn't an open question here${
+              open.length
+                ? `, those are ${open
+                    .map((one) => one.id)
+                    .filter(Boolean)
+                    .join(", ")}`
+                : ", and none is open"
+            }`,
+      );
+    if (pick && !ask.options.some((option) => option.letter === pick.toLowerCase()))
+      throw new Misuse(`${ask.id} has no choice ${pick}`);
     if (!pick && !note) throw new Misuse(`${tag} needs a letter, or their words in --note`);
     return { ask, pick: pick?.toLowerCase() ?? null, note };
   });
@@ -548,43 +1075,79 @@ function answer(args, now = Date.now()) {
 const DAY_STARTS = 5; // The retro's day, from 5am, so the work after midnight is in the day it began.
 const SPENT_DAYS = 3; // The day itself, and those before it that work on it can have begun on. What a session spent later is other work.
 export function dayTimes(lines, day, projectsDir, now = Date.now()) {
-  const all = entriesOf(lines).filter((entry) => entry.kind === "shipped"), shipped = all.filter((entry) => dayOf(entry.at - DAY_STARTS * 3600_000) === day), tooks = shipped.map((entry) => entry.took).filter(Boolean);
+  const all = entriesOf(lines).filter((entry) => entry.kind === "shipped"),
+    shipped = all.filter((entry) => dayOf(entry.at - DAY_STARTS * 3600_000) === day),
+    tooks = shipped.map((entry) => entry.took).filter(Boolean);
   if (!shipped.length) return `Nothing shipped on ${day}.`;
-  const by = new Map(lines.filter((line) => (line.closed || line.merged) && line.session).map((line) => [line.id, line.session])), whose = ({ id }) => by.get(id) ?? by.get(id.slice(0, -13)), its = Map.groupBy(all, whose); // Work pushed after a pull request merged has the commit at the end of its id.
-  const ids = new Set(shipped.map(whose).filter((id) => id && its.get(id).length === 1)), end = Math.min(now, new Date(`${day}T00:00`).setHours(24 + DAY_STARTS) - 1);
-  const costs = (ids.size ? spent({ projectsDir, days: SPENT_DAYS, now: end, ids }).bySession : []).filter((one) => one.units && !one.unpricedTokens).map((one) => one.units / UNITS_PER_DOLLAR).sort((a, b) => a - b);
-  const usual = usualOf(tooks), took = usual && `usually live in ${duration(usual.usual)}, half of them in ${duration(usual.from)} to ${duration(usual.to)}`;
-  const went = usual?.parts.map(({ says, share }) => `${says} ${Math.round(share * 100)}%`).join(", "), cost = costs.length > 0 && `usually $${middle(costs).toFixed(2)} each`;
+  const by = new Map(
+      lines.filter((line) => (line.closed || line.merged) && line.session).map((line) => [line.id, line.session]),
+    ),
+    whose = ({ id }) => by.get(id) ?? by.get(id.slice(0, -13)),
+    its = Map.groupBy(all, whose); // Work pushed after a pull request merged has the commit at the end of its id.
+  const ids = new Set(shipped.map(whose).filter((id) => id && its.get(id).length === 1)),
+    end = Math.min(now, new Date(`${day}T00:00`).setHours(24 + DAY_STARTS) - 1);
+  const costs = (ids.size ? spent({ projectsDir, days: SPENT_DAYS, now: end, ids }).bySession : [])
+    .filter((one) => one.units && !one.unpricedTokens)
+    .map((one) => one.units / UNITS_PER_DOLLAR)
+    .sort((a, b) => a - b);
+  const usual = usualOf(tooks),
+    took =
+      usual &&
+      `usually live in ${duration(usual.usual)}, half of them in ${duration(usual.from)} to ${duration(usual.to)}`;
+  const went = usual?.parts.map(({ says, share }) => `${says} ${Math.round(share * 100)}%`).join(", "),
+    cost = costs.length > 0 && `usually $${middle(costs).toFixed(2)} each`;
   return [
     `${count(shipped.length, "thing")} shipped on ${day}`,
     `  Time: ${took ? `${took} (${tooks.length} have a time)` : "none has one"}`,
     went && `  Where the time went: ${went}`,
     `  Cost: ${cost ? `${cost} (${count(costs.length, "session")} that shipped one thing)` : "no session shipped one thing alone"}`,
     `For the trend line: ${[`shipped ${shipped.length}`, took, went, cost].filter(Boolean).join(" · ")}`,
-  ].filter(Boolean).join("\n");
+  ]
+    .filter(Boolean)
+    .join("\n");
 }
 
 function dayAsked(positionals) {
   const [day = dayOf(Date.now()), ...rest] = positionals;
-  if (rest.length || !/^\d{4}-\d\d-\d\d$/.test(day) || dayOf(Date.parse(`${day}T12:00`)) !== day) throw new Misuse(`"${positionals.join(" ")}" isn't a day like 2026-12-19`);
+  if (rest.length || !/^\d{4}-\d\d-\d\d$/.test(day) || dayOf(Date.parse(`${day}T12:00`)) !== day)
+    throw new Misuse(`"${positionals.join(" ")}" isn't a day like 2026-12-19`);
   return day;
 }
-const times = (args) => console.log(dayTimes(linesIn(dayTexts(logDir())), dayAsked(parseArgs({ args, allowPositionals: true }).positionals), path.join(os.homedir(), ".claude", "projects")));
+const times = (args) =>
+  console.log(
+    dayTimes(
+      linesIn(dayTexts(logDir())),
+      dayAsked(parseArgs({ args, allowPositionals: true }).positionals),
+      path.join(os.homedir(), ".claude", "projects"),
+    ),
+  );
 
 function list(args) {
-  const { values, positionals } = parseArgs({ args, allowPositionals: true, options: { json: { type: "boolean" }, help: { type: "boolean", short: "h" } } });
+  const { values, positionals } = parseArgs({
+    args,
+    allowPositionals: true,
+    options: { json: { type: "boolean" }, help: { type: "boolean", short: "h" } },
+  });
   if (values.help) return console.log(USAGE);
-  const day = dayAsked(positionals), entries = entriesOn(day);
+  const day = dayAsked(positionals),
+    entries = entriesOn(day);
   // `more` has the answers in words already.
   if (values.json) return entries.forEach(({ answers, ...entry }) => console.log(JSON.stringify(entry)));
   if (!entries.length) return console.log(`Nothing in the log for ${day}.`);
-  for (const entry of entries) console.log(`${clock(entry.at).padStart(7)}  ${kindOf(entry.kind).says.padEnd(10)}  ${entry.title}${entry.by ? `  (${entry.by})` : ""}`);
+  for (const entry of entries)
+    console.log(
+      `${clock(entry.at).padStart(7)}  ${kindOf(entry.kind).says.padEnd(10)}  ${entry.title}${entry.by ? `  (${entry.by})` : ""}`,
+    );
 }
 
 function main(argv) {
   try {
     // What is tried in a private window, which herdr-app/try.sh names like this, isn't work.
-    if (process.env.HC_SESSION?.startsWith("try-") && ["add", "answer", "ask", "ended", "said", "close", "pushed", "merged"].includes(argv[0])) return 0;
+    if (
+      process.env.HC_SESSION?.startsWith("try-") &&
+      ["add", "answer", "ask", "ended", "said", "close", "pushed", "merged"].includes(argv[0])
+    )
+      return 0;
     if (argv[0] === "add") add(argv.slice(1));
     else if (argv[0] === "times") times(argv.slice(1));
     else if (argv[0] === "answer") answer(argv.slice(1));

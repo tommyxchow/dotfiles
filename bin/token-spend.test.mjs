@@ -44,7 +44,8 @@ function projects() {
 }
 
 const dollars = (units) => units / UNITS_PER_DOLLAR;
-const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-9, `expected $${expected}, got $${actual}`);
+const close = (actual, expected) =>
+  assert.ok(Math.abs(actual - expected) < 1e-9, `expected $${expected}, got $${actual}`);
 
 test("a response a resumed transcript repeats counts once, for the session that made it", () => {
   const { dir, write } = projects();
@@ -56,7 +57,11 @@ test("a response a resumed transcript repeats counts once, for the session that 
     cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: 1000 },
   };
   const first = response({ id: "msg_A", ts: at(6, 9), usage });
-  write("aaaaaaaa-0000-0000-0000-000000000001.jsonl", '{"type":"agent-name","agentName":"original"}\n' + first, NOW - 3600_000);
+  write(
+    "aaaaaaaa-0000-0000-0000-000000000001.jsonl",
+    '{"type":"agent-name","agentName":"original"}\n' + first,
+    NOW - 3600_000,
+  );
   // The resumed session's file starts with the earlier history, then its own call.
   const resumed = first + response({ id: "msg_B", ts: at(6, 11), usage });
   write("bbbbbbbb-0000-0000-0000-000000000002.jsonl", '{"type":"agent-name","agentName":"resumed"}\n' + resumed, NOW);
@@ -78,7 +83,11 @@ test("a response a resumed transcript repeats counts once, for the session that 
 test("a subagent's calls roll up under its session, with their share", () => {
   const { dir, write } = projects();
   const id = "cccccccc-0000-0000-0000-000000000003";
-  write(`${id}.jsonl`, response({ id: "msg_main", ts: at(6, 9, 5), usage: { input_tokens: 0, output_tokens: 3000 } }), NOW);
+  write(
+    `${id}.jsonl`,
+    response({ id: "msg_main", ts: at(6, 9, 5), usage: { input_tokens: 0, output_tokens: 3000 } }),
+    NOW,
+  );
   write(
     `${id}/subagents/agent-1.jsonl`,
     response({ id: "msg_sub", ts: at(6, 9, 10), usage: { input_tokens: 0, output_tokens: 1000 } }),
@@ -150,8 +159,18 @@ test("Haiku 5.5 bills a prompt over 100,000 tokens at its higher prices", () => 
   const { dir, write } = projects();
   write(
     "22222222-0000-0000-0000-000000000008.jsonl",
-    response({ id: "short", ts: at(6, 9), model: "claude-haiku-5-5", usage: { input_tokens: 0, cache_read_input_tokens: 100_000, output_tokens: 0 } }) +
-      response({ id: "long", ts: at(6, 9, 1), model: "claude-haiku-5-5", usage: { input_tokens: 1, cache_read_input_tokens: 100_000, output_tokens: 0 } }),
+    response({
+      id: "short",
+      ts: at(6, 9),
+      model: "claude-haiku-5-5",
+      usage: { input_tokens: 0, cache_read_input_tokens: 100_000, output_tokens: 0 },
+    }) +
+      response({
+        id: "long",
+        ts: at(6, 9, 1),
+        model: "claude-haiku-5-5",
+        usage: { input_tokens: 1, cache_read_input_tokens: 100_000, output_tokens: 0 },
+      }),
     NOW,
   );
 
@@ -162,10 +181,19 @@ test("Haiku 5.5 bills a prompt over 100,000 tokens at its higher prices", () => 
 });
 
 test("--json prints only the days and the week's dollars, for Home to read", () => {
-  const { dir } = projects(), home = join(dir, "home"), folder = join(home, ".claude", "projects", "p");
+  const { dir } = projects(),
+    home = join(dir, "home"),
+    folder = join(home, ".claude", "projects", "p");
   mkdirSync(folder, { recursive: true });
-  writeFileSync(join(folder, "a.jsonl"), response({ id: "msg_now", ts: new Date().toISOString(), usage: { input_tokens: 0, output_tokens: 1_000_000 } }));
-  const run = (...args) => spawnSync(process.execPath, [join(here, "token-spend.mjs"), ...args], { encoding: "utf8", env: { ...process.env, HOME: home, USERPROFILE: home } });
+  writeFileSync(
+    join(folder, "a.jsonl"),
+    response({ id: "msg_now", ts: new Date().toISOString(), usage: { input_tokens: 0, output_tokens: 1_000_000 } }),
+  );
+  const run = (...args) =>
+    spawnSync(process.execPath, [join(here, "token-spend.mjs"), ...args], {
+      encoding: "utf8",
+      env: { ...process.env, HOME: home, USERPROFILE: home },
+    });
 
   const found = JSON.parse(run("7", "--json").stdout);
 
@@ -181,8 +209,18 @@ test("fast mode and US-only inference raise the price on the models they apply t
   write(
     "55555555-0000-0000-0000-000000000011.jsonl",
     response({ id: "fast-us", ts: at(6, 9), usage: { ...million, speed: "fast", inference_geo: "us" } }) +
-      response({ id: "us-new", ts: at(6, 9, 1), model: "claude-sonnet-4-6", usage: { ...million, inference_geo: "us" } }) +
-      response({ id: "us-old", ts: at(6, 9, 2), model: "claude-sonnet-4-5-20250929", usage: { ...million, inference_geo: "us" } }),
+      response({
+        id: "us-new",
+        ts: at(6, 9, 1),
+        model: "claude-sonnet-4-6",
+        usage: { ...million, inference_geo: "us" },
+      }) +
+      response({
+        id: "us-old",
+        ts: at(6, 9, 2),
+        model: "claude-sonnet-4-5-20250929",
+        usage: { ...million, inference_geo: "us" },
+      }),
     NOW,
   );
 
@@ -211,7 +249,12 @@ test("Opus 5.6, Sonnet 5.6 and Haiku 4.5 count toward the dollars", () => {
     response({ id: "opus", ts: at(6, 9), model: "claude-opus-5-6", usage }) +
       response({ id: "sonnet", ts: at(6, 9, 1), model: "claude-sonnet-5-6", usage }) +
       response({ id: "haiku", ts: at(6, 9, 2), model: "claude-haiku-4-5-20251001", usage }) +
-      response({ id: "opus-fast", ts: at(6, 9, 3), model: "us.anthropic.claude-opus-5-6", usage: { ...us, speed: "fast" } }) +
+      response({
+        id: "opus-fast",
+        ts: at(6, 9, 3),
+        model: "us.anthropic.claude-opus-5-6",
+        usage: { ...us, speed: "fast" },
+      }) +
       response({ id: "haiku-us", ts: at(6, 9, 4), model: "claude-haiku-4-5", usage: us }),
     NOW,
   );

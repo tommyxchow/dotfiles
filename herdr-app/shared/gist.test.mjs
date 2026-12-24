@@ -5,18 +5,40 @@ import { loadMod } from "../test/fake-host.mjs";
 import { under } from "../test/under.mjs";
 
 const { gistOf, isStatus } = await loadMod("../shared/gist.js");
-const of = (report, entry = {}) => gistOf({ kind: "shipped", title: "Logged", more: "", report: "a.md", ...entry }, report);
+const of = (report, entry = {}) =>
+  gistOf({ kind: "shipped", title: "Logged", more: "", report: "a.md", ...entry }, report);
 const said = ({ title, says }) => [title, ...says];
 
 test("a long first sentence is a short headline and what it means, and neither says the other's words", () => {
-  assert.deepEqual(said(of("Every card on the page is now the same height, and every picture on them is one size, so the empty corners are gone. It's five commits on me/cards, not pushed.")),
-    ["Every card on the page is now the same height", "Every picture on them is one size, so the empty corners are gone"]);
+  assert.deepEqual(
+    said(
+      of(
+        "Every card on the page is now the same height, and every picture on them is one size, so the empty corners are gone. It's five commits on me/cards, not pushed.",
+      ),
+    ),
+    [
+      "Every card on the page is now the same height",
+      "Every picture on them is one size, so the empty corners are gone",
+    ],
+  );
   assert.deepEqual(said(of("The menu is live.")), ["The menu is live"]);
 });
 
 test("how it got there isn't news: the headline is the part that says what happened, without commits, paths or CI", () => {
-  assert.deepEqual(said(of("CI passed on macOS and Windows for c0df6fff, so the speed work is finished: all twelve commits are on main.")), ["The speed work is finished"]);
-  assert.deepEqual(said(of("The new list is live on this PC and on main at 2f26c0ac.\n\nI pushed it as three commits. The list keeps its place now. The picture is C:/Users/me/docs/list/after.png.")), ["The new list is live", "The list keeps its place now"]);
+  assert.deepEqual(
+    said(
+      of("CI passed on macOS and Windows for c0df6fff, so the speed work is finished: all twelve commits are on main."),
+    ),
+    ["The speed work is finished"],
+  );
+  assert.deepEqual(
+    said(
+      of(
+        "The new list is live on this PC and on main at 2f26c0ac.\n\nI pushed it as three commits. The list keeps its place now. The picture is C:/Users/me/docs/list/after.png.",
+      ),
+    ),
+    ["The new list is live", "The list keeps its place now"],
+  );
   assert.equal(of("The review is written: C:\\Users\\me\\docs\\review\\plan.md").title, "The review is written");
 });
 
@@ -42,32 +64,85 @@ Checks: ran the tests.
 });
 
 test("what went wrong is each change that did, once, and whether it still is", () => {
-  const wrong = (more, rest) => gistOf({ id: "failed-a", kind: "wrong", title: "CI failed on 2 pushes to main in app", more, ...rest });
-  const { points, state, says } = wrong("fix(docs): clear the search for real, and spl…\nfix(docs): clear the search for real, and split long ones\nfeat: open on the list\nPassed again at 8:03pm.", { fixed: 1 });
-  assert.deepEqual(points.map(({ lead }) => lead), ["Clear the search for real, and split long ones", "Open on the list"]);
+  const wrong = (more, rest) =>
+    gistOf({ id: "failed-a", kind: "wrong", title: "CI failed on 2 pushes to main in app", more, ...rest });
+  const { points, state, says } = wrong(
+    "fix(docs): clear the search for real, and spl…\nfix(docs): clear the search for real, and split long ones\nfeat: open on the list\nPassed again at 8:03pm.",
+    { fixed: 1 },
+  );
+  assert.deepEqual(
+    points.map(({ lead }) => lead),
+    ["Clear the search for real, and split long ones", "Open on the list"],
+  );
   assert.deepEqual([state, says], [{ words: "Passed again at 8:03pm", good: true }, ["What was pushed:"]]);
   const one = wrong("fix(tabs): closing waits\nIt hasn't passed since.");
-  assert.deepEqual([one.points, one.says, one.state], [[], ["What was pushed: Closing waits"], { words: "It hasn't passed since", good: false }], "one alone needs no list");
+  assert.deepEqual(
+    [one.points, one.says, one.state],
+    [[], ["What was pushed: Closing waits"], { words: "It hasn't passed since", good: false }],
+    "one alone needs no list",
+  );
   assert.deepEqual([wrong("").state, wrong("").says], [null, []], "with nothing said there's no mark with no words");
-  const own = gistOf({ id: "a1", kind: "wrong", title: "The deploy failed", more: "The disk was full.\nIt's up again." });
-  assert.deepEqual([own.says, own.state], [["The disk was full.", "It's up again."], null], "one written down by hand isn't a push");
+  const own = gistOf({
+    id: "a1",
+    kind: "wrong",
+    title: "The deploy failed",
+    more: "The disk was full.\nIt's up again.",
+  });
+  assert.deepEqual(
+    [own.says, own.state],
+    [["The disk was full.", "It's up again."], null],
+    "one written down by hand isn't a push",
+  );
   assert.equal(wrong("one\ntwo\nthree\nfour\nfive\nIt hasn't passed since.").more, 2);
 });
 
 test("commits in a row, or a long run of anything, never hold it up", () => {
-  const sha = "0123456789abcdef0123456789abcdef01234567", list = (n) => Array(n).fill(sha).join(", ");
+  const sha = "0123456789abcdef0123456789abcdef01234567",
+    list = (n) => Array(n).fill(sha).join(", ");
   assert.equal(of(`The list keeps its place (${list(3)}).`).title, "The list keeps its place");
-  assert.equal(of(`The list keeps its place (${sha.slice(0, 8)} and [the second](https://a.test/x), ${sha}).`).title, "The list keeps its place");
-  for (const words of [`(${list(20)} on it)`, `(${sha.repeat(20)} x)`, `(${Array(40).fill("[a](https://a.test/b)").join(", ")} x)`, " ".repeat(20_000), ".".repeat(4000) + "x", "([".repeat(5000), "/a b".repeat(5000), "!\[".repeat(5000)]) under(250, () => of(`The list keeps ${words} its place.`), words.slice(0, 40));
+  assert.equal(
+    of(`The list keeps its place (${sha.slice(0, 8)} and [the second](https://a.test/x), ${sha}).`).title,
+    "The list keeps its place",
+  );
+  for (const words of [
+    `(${list(20)} on it)`,
+    `(${sha.repeat(20)} x)`,
+    `(${Array(40).fill("[a](https://a.test/b)").join(", ")} x)`,
+    " ".repeat(20_000),
+    ".".repeat(4000) + "x",
+    "([".repeat(5000),
+    "/a b".repeat(5000),
+    "!\[".repeat(5000),
+  ])
+    under(250, () => of(`The list keeps ${words} its place.`), words.slice(0, 40));
 });
 
 test("headlines are worked out a little at a time, and kept when the log is read again", async () => {
-  const { atFirst, ready, titleOf } = await loadMod("../shared/gist.js"), made = () => [...Array(400)].map((_, i) => ({ id: `r${i}`, kind: "shipped", title: `CI passed for 1a2b3c4, so step ${i} is quick`, more: "It waits for the session.", report: "r.md" }));
-  const slept = [], cx = { sleep: async (ms) => { slept.push(ms); } }, clock = Date.now; let at = clock();
+  const { atFirst, ready, titleOf } = await loadMod("../shared/gist.js"),
+    made = () =>
+      [...Array(400)].map((_, i) => ({
+        id: `r${i}`,
+        kind: "shipped",
+        title: `CI passed for 1a2b3c4, so step ${i} is quick`,
+        more: "It waits for the session.",
+        report: "r.md",
+      }));
+  const slept = [],
+    cx = {
+      sleep: async (ms) => {
+        slept.push(ms);
+      },
+    },
+    clock = Date.now;
+  let at = clock();
   const [one] = made();
   assert.equal(titleOf(one), one.title, "a row only looks");
   Date.now = () => (at += 1); // As if each took a while.
-  try { assert.equal(await ready(made(), cx), true); } finally { Date.now = clock; }
+  try {
+    assert.equal(await ready(made(), cx), true);
+  } finally {
+    Date.now = clock;
+  }
   assert.ok(slept.length > 20, "it lets go of the thread on the way");
   assert.equal(titleOf(made()[7]), "Step 7 is quick");
   assert.equal(atFirst(made()[7]), atFirst(made()[7]));
@@ -75,7 +150,33 @@ test("headlines are worked out a little at a time, and kept when the log is read
 });
 
 test("a message that only says how work went gives way to the news before it, and one with something wrong or open in it never does", () => {
-  for (const said of [["CI passed for 1a2b3c4, so nothing is left to do", "The rest of my close stands. Still slow: the first open of a long doc."], ["The fix is live"], ["Pushed"], ["I'm reverting nothing. main is green again"], ["CI passed on macOS and Windows for c0df6fff, so the speed work is finished: all twelve commits are on main"]]) assert.equal(isStatus(...said), true, said[0]);
-  for (const said of [["CI passed, but the page is slow on phones"], ["CI passed", "The deploy never finished."], ["It's live, but sign-in doesn't work on Safari"], ["Pushed, and the rollback needs your yes"], ["It's live. Sign-in now takes one click"], ["The change is that sign-in now remembers you"], ["Main is green, but the deploy timed out"], ["The fix is reverted"], ["Both picks are waiting for you"], ["3 findings are still open"],
-    ["The fix is live except on Windows"], ["Pushed, and it waits for your yes"], ["CI passed", "Two questions are open for you."], ["CI passed, and the page is blurry on phones"], ["Nothing is saved when you press Back"]]) assert.equal(isStatus(...said), false, said[0]);
+  for (const said of [
+    [
+      "CI passed for 1a2b3c4, so nothing is left to do",
+      "The rest of my close stands. Still slow: the first open of a long doc.",
+    ],
+    ["The fix is live"],
+    ["Pushed"],
+    ["I'm reverting nothing. main is green again"],
+    ["CI passed on macOS and Windows for c0df6fff, so the speed work is finished: all twelve commits are on main"],
+  ])
+    assert.equal(isStatus(...said), true, said[0]);
+  for (const said of [
+    ["CI passed, but the page is slow on phones"],
+    ["CI passed", "The deploy never finished."],
+    ["It's live, but sign-in doesn't work on Safari"],
+    ["Pushed, and the rollback needs your yes"],
+    ["It's live. Sign-in now takes one click"],
+    ["The change is that sign-in now remembers you"],
+    ["Main is green, but the deploy timed out"],
+    ["The fix is reverted"],
+    ["Both picks are waiting for you"],
+    ["3 findings are still open"],
+    ["The fix is live except on Windows"],
+    ["Pushed, and it waits for your yes"],
+    ["CI passed", "Two questions are open for you."],
+    ["CI passed, and the page is blurry on phones"],
+    ["Nothing is saved when you press Back"],
+  ])
+    assert.equal(isStatus(...said), false, said[0]);
 });

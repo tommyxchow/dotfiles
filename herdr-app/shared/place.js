@@ -11,21 +11,37 @@ export const EDGE = 8;
 const OTHER = { above: "below", below: "above", left: "right", right: "left" };
 
 // `room` is how far each side goes, and `need` how far it has to.
-export const sideOf = (wanted, need, room) => (room[wanted] >= need || room[wanted] >= room[OTHER[wanted]] ? wanted : OTHER[wanted]);
+export const sideOf = (wanted, need, room) =>
+  room[wanted] >= need || room[wanted] >= room[OTHER[wanted]] ? wanted : OTHER[wanted];
 
 // The window's edges at the person's zoom. A test has none, and then everything fits.
 export function windowRoom() {
-  const size = globalThis.window?.viewport_size?.(), zoom = settings()?.zoom ?? 1, edge = EDGE / zoom;
-  return { left: edge, top: edge, right: size?.width ? size.width / zoom - edge : Infinity, bottom: size?.height ? size.height / zoom - edge : Infinity };
+  const size = globalThis.window?.viewport_size?.(),
+    zoom = settings()?.zoom ?? 1,
+    edge = EDGE / zoom;
+  return {
+    left: edge,
+    top: edge,
+    right: size?.width ? size.width / zoom - edge : Infinity,
+    bottom: size?.height ? size.height / zoom - edge : Infinity,
+  };
 }
 
 // Where a box `size` goes that belongs to `box`, inside `room`: its `side`, and whether it ends where `box` does, for one
 // over or under it at the right edge and for one beside it at the bottom, from where it grows up. `end` asks for that where
 // both fit, and `gap` is what's kept between the two.
 export function placed(box, { width, height }, side, { gap = 0, end = false, room = windowRoom() } = {}) {
-  const over = side === "above" || side === "below", right = box.x + box.width, bottom = box.y + box.height;
-  const from = sideOf(side, (over ? height : width) + gap, { above: box.y - room.top, below: room.bottom - bottom, left: box.x - room.left, right: room.right - right });
-  const along = over ? sideOf(end ? "left" : "right", width, { right: room.right - box.x, left: right - room.left }) === "left"
+  const over = side === "above" || side === "below",
+    right = box.x + box.width,
+    bottom = box.y + box.height;
+  const from = sideOf(side, (over ? height : width) + gap, {
+    above: box.y - room.top,
+    below: room.bottom - bottom,
+    left: box.x - room.left,
+    right: room.right - right,
+  });
+  const along = over
+    ? sideOf(end ? "left" : "right", width, { right: room.right - box.x, left: right - room.left }) === "left"
     : sideOf(end ? "above" : "below", height, { below: room.bottom - box.y, above: bottom - room.top }) === "above";
   return { side: from, end: along };
 }
@@ -40,48 +56,89 @@ export function along(box, width, rooms, start = false) {
   const middle = box.x + box.width / 2;
   let at = start ? { hold: "left", x: box.x } : { hold: "center", x: middle };
   for (const { left, right } of rooms) {
-    const from = at.x - { left: 0, center: width / 2, right: width }[at.hold], near = (box.x - left) - (right - box.x - box.width);
-    if (width > right - left) { if (at.hold === "center" && Math.abs(near) >= 1) at = near < 0 ? { hold: "left", x: left } : { hold: "right", x: right }; }
-    else if (from < left) at = { hold: "left", x: left };
+    const from = at.x - { left: 0, center: width / 2, right: width }[at.hold],
+      near = box.x - left - (right - box.x - box.width);
+    if (width > right - left) {
+      if (at.hold === "center" && Math.abs(near) >= 1)
+        at = near < 0 ? { hold: "left", x: left } : { hold: "right", x: right };
+    } else if (from < left) at = { hold: "left", x: left };
     else if (from + width > right) at = { hold: "right", x: right };
   }
   return at;
 }
 
 // The corner of what opens that's held to what it belongs to, by Herdr's name for it.
-export const anchorOf = ({ side, end }) => ({ above: `bottom_${end ? "right" : "left"}`, below: `top_${end ? "right" : "left"}`, right: `${end ? "bottom" : "top"}_left`, left: `${end ? "bottom" : "top"}_right` })[side];
+export const anchorOf = ({ side, end }) =>
+  ({
+    above: `bottom_${end ? "right" : "left"}`,
+    below: `top_${end ? "right" : "left"}`,
+    right: `${end ? "bottom" : "top"}_left`,
+    left: `${end ? "bottom" : "top"}_right`,
+  })[side];
 // Where it slides in from, always out of what it belongs to.
-export const slideFrom = (side, px) => ({ above: { top: px }, below: { top: -px }, right: { left: -px }, left: { left: px } })[side];
+export const slideFrom = (side, px) =>
+  ({ above: { top: px }, below: { top: -px }, right: { left: -px }, left: { left: px } })[side];
 // The gap to what it belongs to, as padding, since Herdr doesn't count a margin on the side it holds.
 export const gapTo = (side, px) => (el) => el[{ above: "pb", below: "pt", right: "pl", left: "pr" }[side]](px);
 
 // A box as an event has it, in window px, which a person's zoom has grown.
-export const unzoomed = (box) => { const zoom = settings()?.zoom ?? 1; return box && { x: box.x / zoom, y: box.y / zoom, width: box.width / zoom, height: box.height / zoom }; };
+export const unzoomed = (box) => {
+  const zoom = settings()?.zoom ?? 1;
+  return box && { x: box.x / zoom, y: box.y / zoom, width: box.width / zoom, height: box.height / zoom };
+};
 
 // For what's only measured once it's drawn. It's settled as it opens and holds for as long as it's up, so nothing jumps
 // from side to side while it's read. Where even the tallest it can be fits, that takes no measuring.
 const LOAD = `tall-${Date.now()}`; // Herdr says a size only when it changes, and remembers it by the id through a reload.
 export class Placing {
-  constructor() { this.talls = new Map(); this.now = null; }
-  clear() { this.now = null; }
+  constructor() {
+    this.talls = new Map();
+    this.now = null;
+  }
+  clear() {
+    this.now = null;
+  }
   // For the draw after the first: whatever it went by is what it keeps, so nothing waits out of sight on a size that never
   // comes. Says whether that changed anything.
-  settle() { const { now } = this; if (!now || now.sure) return false; now.sure = true; return true; }
+  settle() {
+    const { now } = this;
+    if (!now || now.sure) return false;
+    now.sure = true;
+    return true;
+  }
   // `most` is the tallest it gets. `sure` is false for a draw it can't be told from yet, so keep that one out of sight.
   at(id, box, width, most, side, { end = false, gap = 0 } = {}) {
-    const want = `${id} ${side} ${end}`, { now } = this;
+    const want = `${id} ${side} ${end}`,
+      { now } = this;
     if (now?.want === want && now.sure) return now;
-    if (!box) return this.now = { id, want, side, end, sure: true };
-    const whole = placed(box, { width, height: most }, side, { end, gap }), tall = this.talls.get(id), fits = whole.side === side && whole.end === end;
-    return this.now = { id, want, ...(fits || tall === undefined ? whole : placed(box, { width, height: tall }, side, { end, gap })), sure: fits || tall !== undefined };
+    if (!box) return (this.now = { id, want, side, end, sure: true });
+    const whole = placed(box, { width, height: most }, side, { end, gap }),
+      tall = this.talls.get(id),
+      fits = whole.side === side && whole.end === end;
+    return (this.now = {
+      id,
+      want,
+      ...(fits || tall === undefined ? whole : placed(box, { width, height: tall }, side, { end, gap })),
+      sure: fits || tall !== undefined,
+    });
   }
   // Goes on what's drawn, and says how tall it came out. `early` is whether it can still move, since nobody has seen it.
   measures(id, early, redraw) {
-    return (el) => el.child(div().id(`${LOAD}-${id}`).absolute().inset_0().on_size_change(({ height }, cx) => {
-      const tall = height / (settings()?.zoom ?? 1) + 2; // Its line, which is around what's measured.
-      if (this.talls.get(id) === tall) return;
-      this.talls.set(id, tall);
-      if (this.now?.id === id && (!this.now.sure || early())) { this.now = null; redraw(cx); }
-    }));
+    return (el) =>
+      el.child(
+        div()
+          .id(`${LOAD}-${id}`)
+          .absolute()
+          .inset_0()
+          .on_size_change(({ height }, cx) => {
+            const tall = height / (settings()?.zoom ?? 1) + 2; // Its line, which is around what's measured.
+            if (this.talls.get(id) === tall) return;
+            this.talls.set(id, tall);
+            if (this.now?.id === id && (!this.now.sure || early())) {
+              this.now = null;
+              redraw(cx);
+            }
+          }),
+      );
   }
 }

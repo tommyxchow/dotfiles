@@ -16,17 +16,24 @@ export const REVIEW_ICON = "mods/tc-side/git-pull-request.svg";
 // those two are what tell you which to take first, and they're the order the list is in.
 const waited = ({ asked }, now = Date.now()) => duration(now - asked, { words: true });
 export const waitSays = (review, now) => `${review.mine ? "" : "your team, "}${waited(review, now)}`;
-const askedOf = ({ mine, team }) => (mine ? "you" : team ?? "your team");
+const askedOf = ({ mine, team }) => (mine ? "you" : (team ?? "your team"));
 
 // "+310 −41 in 12 files". One that only moves files or adds pictures has no lines.
-const size = ({ added, removed, files }) => (added || removed
-  ? { counts: { added: added ? `+${thousands(added)}` : null, removed: removed ? `−${thousands(removed)}` : null }, says: `in ${count(files, "file")}` }
-  : { says: count(files, "file") });
+const size = ({ added, removed, files }) =>
+  added || removed
+    ? {
+        counts: { added: added ? `+${thousands(added)}` : null, removed: removed ? `−${thousands(removed)}` : null },
+        says: `in ${count(files, "file")}`,
+      }
+    : { says: count(files, "file") };
 
 export function reviewCard(t, review) {
   const { id, name, number, repo, by, ci } = review;
   return agentCard(t, {
-    id, name, icon: svg(REVIEW_ICON).size(ICON).flex_none().text_color(t.muted), note: [`#${number} in ${repo}`, by && `by ${by}`].filter(Boolean).join(" "),
+    id,
+    name,
+    icon: svg(REVIEW_ICON).size(ICON).flex_none().text_color(t.muted),
+    note: [`#${number} in ${repo}`, by && `by ${by}`].filter(Boolean).join(" "),
     work: [
       { icon: "mods/tc-docs/diff.svg", color: t.muted, ...size(review) },
       ci && { icon: ci.icon, color: hueIn(t, ci.hue), says: ci.says },

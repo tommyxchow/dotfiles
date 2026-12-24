@@ -30,7 +30,13 @@ export const shownStatus = (k) => (waitingOnly(k) ? "waiting" : k?.status);
 // never ends, like a dev server, keeps it waiting for good, so its last words alone would never say why. HQ always has
 // a wait of its own running, so there its words say more.
 export function waitingOn(k) {
-  const msg = ownReport(k)?.msg, said = msg && !SHELLS_ONLY.test(msg) ? msg : null, commands = waitingOnly(k) ? running(k).map(([, record]) => record.title).filter(Boolean) : [];
+  const msg = ownReport(k)?.msg,
+    said = msg && !SHELLS_ONLY.test(msg) ? msg : null,
+    commands = waitingOnly(k)
+      ? running(k)
+          .map(([, record]) => record.title)
+          .filter(Boolean)
+      : [];
   if (!commands.length || (said && k.labels?.["tc.agent"] === "hq")) return said;
   return `Still running: ${commands[0]}${commands.length > 1 ? `, and ${commands.length - 1} more` : ""}`;
 }

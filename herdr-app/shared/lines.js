@@ -7,17 +7,36 @@
 
 // Allo's letter widths in em at Regular, rounded up, as [width, the letters that wide]. The
 // rounding covers Medium too, which runs under 2% wider.
-const WIDTHS = [[0.25, "ijl’"], [0.3, " !',.:;I`|·"], [0.35, "t{}"], [0.4, "()/1[\\]fr"], [0.45, "\"-_“”"], [0.5, "*?–"], [0.55, "^ksvxyz"],
-  [0.6, "25679FJLacehnou"], [0.65, "$+−0348<=>BEKPRSTYZbdgpq~"], [0.7, "#&AVX"], [0.75, "CDGHNU"], [0.8, "OQw"], [0.85, "↑↓…"], [0.9, "Mm✓✗"], [0.95, "%←→©"], [1, "@W"], [1.05, "—"]];
+const WIDTHS = [
+  [0.25, "ijl’"],
+  [0.3, " !',.:;I`|·"],
+  [0.35, "t{}"],
+  [0.4, "()/1[\\]fr"],
+  [0.45, '"-_“”'],
+  [0.5, "*?–"],
+  [0.55, "^ksvxyz"],
+  [0.6, "25679FJLacehnou"],
+  [0.65, "$+−0348<=>BEKPRSTYZbdgpq~"],
+  [0.7, "#&AVX"],
+  [0.75, "CDGHNU"],
+  [0.8, "OQw"],
+  [0.85, "↑↓…"],
+  [0.9, "Mm✓✗"],
+  [0.95, "%←→©"],
+  [1, "@W"],
+  [1.05, "—"],
+];
 const EM = new Map(WIDTHS.flatMap(([em, letters]) => [...letters].map((c) => [c, em])));
 // Latin letters with accents and dashes run like the rest; anything past them is drawn wide.
 // The rest go by kind: emoji, which Windows draws widest, then Chinese, Japanese and Korean, then
 // the capitals and the small letters of other alphabets.
-const letter = (c) => EM.get(c) ?? (/\p{Emoji_Presentation}/u.test(c) ? 1.4 : c >= "\u2e80" ? 1.1 : /\p{Lu}/u.test(c) ? 0.85 : 0.65);
+const letter = (c) =>
+  EM.get(c) ?? (/\p{Emoji_Presentation}/u.test(c) ? 1.4 : c >= "\u2e80" ? 1.1 : /\p{Lu}/u.test(c) ? 0.85 : 0.65);
 // Adding the letters up takes Herdr's engine about 0.02ms a name, 2 to 3ms a frame of a long file
 // list, and each draw asks about the same names again, so the answers are kept: far more than the
 // rows of every list on screen.
-const KEPT_EMS = 2000, ems = new Map();
+const KEPT_EMS = 2000,
+  ems = new Map();
 // A few percent over what it draws. Only a rare wide letter or symbol, like æ or Ю, draws wider.
 export function textEm(text) {
   let em = ems.get(text);
@@ -38,7 +57,8 @@ export const overflows = (text, room, size) => room > 0 && textPx(text, size) > 
 // it draws, where that isn't in the UI font.
 export function folderIn(folder, room, size, px = textPx) {
   let said = folder;
-  for (let at = folder.indexOf("/", 1); at > 0 && room > 0 && px(said, size) > room; at = folder.indexOf("/", at + 1)) said = `…${folder.slice(at)}`;
+  for (let at = folder.indexOf("/", 1); at > 0 && room > 0 && px(said, size) > room; at = folder.indexOf("/", at + 1))
+    said = `…${folder.slice(at)}`;
   return said;
 }
 // The rounding up makes a sentence measure about 5% long; taking 3% back leaves a little slack.
@@ -66,7 +86,8 @@ export function wordLines(text, size, room, most) {
   const out = [];
   for (let left = text; left && out.length < most;) {
     const { first, rest } = twoLines(left, size, room);
-    out.push(first); left = rest;
+    out.push(first);
+    left = rest;
     if (!left || out.length < most) continue;
     const short = twoLines(`${first} ${left}`, size, room - textPx("…", size)).first.replace(/[\s,.;:]+$/, "");
     out[out.length - 1] = `${short}…`;
@@ -77,7 +98,9 @@ export function wordLines(text, size, room, most) {
 function split(text, size, room, lead) {
   const all = text.replace(/\s+/g, " ").trim();
   if (!all || wide(all, size) <= room - lead) return { first: all, rest: "", cut: false };
-  let used = 0, end = 0, space = -1;
+  let used = 0,
+    end = 0,
+    space = -1;
   for (const c of all) {
     used += px(c, size);
     if (used > room - lead && c !== " ") break;
@@ -88,7 +111,9 @@ function split(text, size, room, lead) {
   if (space < 0 && lead) return { first: "", rest: all, cut: wide(all, size) > room };
   // One too long for any line, like a path, breaks where this line ends instead of leaving it half empty: after a slash
   // or a dash where it has one there, or else after a whole letter or emoji.
-  const next = space > 0 ? all.slice(space + 1).split(" ", 1)[0] : all, mark = Math.max(...["/", "\\", "-"].map((c) => all.lastIndexOf(c, end - 1))) + 1;
-  const at = space > 0 && wide(next, size) <= room ? space : mark > space + 1 ? mark : end || [...all][0].length, rest = all.slice(at).trimStart();
+  const next = space > 0 ? all.slice(space + 1).split(" ", 1)[0] : all,
+    mark = Math.max(...["/", "\\", "-"].map((c) => all.lastIndexOf(c, end - 1))) + 1;
+  const at = space > 0 && wide(next, size) <= room ? space : mark > space + 1 ? mark : end || [...all][0].length,
+    rest = all.slice(at).trimStart();
   return { first: all.slice(0, at), rest, cut: wide(rest, size) > room };
 }

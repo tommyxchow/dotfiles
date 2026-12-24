@@ -20,7 +20,12 @@ export const badCi = (steps) => ["failed", "stopped"].includes(steps.at(-1).ci?.
 // and one past it had nothing more to say of it than GitHub does.
 export const STEP_LABEL = "tc.step";
 export function labelled(value) {
-  const said = String(value ?? "").toLowerCase().split(",").map((id) => id.trim()).filter((id) => id === "ci" || indexOf.has(id)), ids = said.filter((id, i) => id !== "ci" || i === said.length - 1);
+  const said = String(value ?? "")
+      .toLowerCase()
+      .split(",")
+      .map((id) => id.trim())
+      .filter((id) => id === "ci" || indexOf.has(id)),
+    ids = said.filter((id, i) => id !== "ci" || i === said.length - 1);
   return ids.length ? { now: ids.at(-1) === "ci" ? "shipped" : ids.at(-1), done: ids.slice(0, -1) } : null;
 }
 
@@ -49,7 +54,12 @@ export const nameOf = ({ id, name, at }) => (at === "now" && id === "shipped" ? 
 // Where the work is, in words: { name: "Review", count: "3 of 5" }. "5 of 5" would say it has shipped, so work still to ship
 // has no count, and neither has live work.
 export function whereOf(steps) {
-  const at = steps.findIndex((step) => step.at === "now"), last = steps.length - 1;
+  const at = steps.findIndex((step) => step.at === "now"),
+    last = steps.length - 1;
   if (at === last && steps[last].ci?.state === "running") return { name: "Waiting on CI", count: "" };
-  return at < 0 ? { name: STEPS[last].name, count: "" } : at === last ? { name: nameOf(steps[at]), count: "" } : { name: steps[at].name, count: `${at + 1} of ${steps.length}` };
+  return at < 0
+    ? { name: STEPS[last].name, count: "" }
+    : at === last
+      ? { name: nameOf(steps[at]), count: "" }
+      : { name: steps[at].name, count: `${at + 1} of ${steps.length}` };
 }

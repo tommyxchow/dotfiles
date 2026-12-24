@@ -3,15 +3,28 @@
 
 import { daysAgo, duration, longDay, thousands } from "./shared/format.js";
 
-const HOUR = 3_600_000, WINDOWS = [{ id: "5h", name: "5 hours", whole: "the 5 hours", long: 5 * HOUR }, { id: "7d", name: "7 days", whole: "the week", long: 7 * 24 * HOUR }];
+const HOUR = 3_600_000,
+  WINDOWS = [
+    { id: "5h", name: "5 hours", whole: "the 5 hours", long: 5 * HOUR },
+    { id: "7d", name: "7 days", whole: "the week", long: 7 * 24 * HOUR },
+  ];
 // Two sessions can have read one window's reset a moment apart.
 const SAME_MS = 90_000;
 
 // A session's windows, as { id, used, resets }. The statusline writes `limits`, like "5h:82:1766273400 7d:40:", and
 // `usage`, in words, which a session started before that label has alone.
 export function readWindows({ limits, usage } = {}) {
-  if (limits) return limits.split(" ").map((part) => /^(5h|7d):(\d+):(\d*)$/.exec(part)).filter(Boolean).map(([, id, used, resets]) => ({ id, used: Number(used), resets: resets ? Number(resets) * 1000 : null }));
-  return [...String(usage ?? "").matchAll(/(5h|7d) (?:(\d+)%|(out))/g)].map(([, id, used, out]) => ({ id, used: out ? 100 : Number(used), resets: null }));
+  if (limits)
+    return limits
+      .split(" ")
+      .map((part) => /^(5h|7d):(\d+):(\d*)$/.exec(part))
+      .filter(Boolean)
+      .map(([, id, used, resets]) => ({ id, used: Number(used), resets: resets ? Number(resets) * 1000 : null }));
+  return [...String(usage ?? "").matchAll(/(5h|7d) (?:(\d+)%|(out))/g)].map(([, id, used, out]) => ({
+    id,
+    used: out ? 100 : Number(used),
+    resets: null,
+  }));
 }
 
 // The windows as they are now, out of every session's. Each reports the whole account as of its own last answer, so
@@ -19,9 +32,14 @@ export function readWindows({ limits, usage } = {}) {
 // and neither does one with no time once another has one.
 export function windowsNow(sessions, now) {
   return WINDOWS.flatMap(({ id, name }) => {
-    const all = sessions.flat().filter((one) => one.id === id), known = all.some((one) => one.resets !== null), dated = all.filter((one) => one.resets > now);
-    const newest = Math.max(...dated.map((one) => one.resets)), same = known ? dated.filter((one) => newest - one.resets <= SAME_MS) : all;
-    return same.length ? [{ id, name, used: Math.max(...same.map((one) => one.used)), resets: known ? newest : null }] : [];
+    const all = sessions.flat().filter((one) => one.id === id),
+      known = all.some((one) => one.resets !== null),
+      dated = all.filter((one) => one.resets > now);
+    const newest = Math.max(...dated.map((one) => one.resets)),
+      same = known ? dated.filter((one) => newest - one.resets <= SAME_MS) : all;
+    return same.length
+      ? [{ id, name, used: Math.max(...same.map((one) => one.used)), resets: known ? newest : null }]
+      : [];
   });
 }
 
@@ -40,7 +58,9 @@ const TELLS = 0.1;
 // From here to there the end is close enough to all of it that saying which side it's on would be a guess.
 const EVEN = [97, 103];
 export function paceOf({ used, from, to, weekdays = false, full = 100 }, now) {
-  const spans = weekdays ? weekdaysIn(from, to) : [[from, to]], sum = (until) => spans.reduce((all, [start, end]) => all + Math.max(0, Math.min(end, until) - start), 0), gone = sum(now) / sum(to);
+  const spans = weekdays ? weekdaysIn(from, to) : [[from, to]],
+    sum = (until) => spans.reduce((all, [start, end]) => all + Math.max(0, Math.min(end, until) - start), 0),
+    gone = sum(now) / sum(to);
   if (now < from || now > to || used >= full) return null;
   if (gone < TELLS) return { gone: gone * 100, ends: null, out: null };
   const ends = used / gone;
@@ -49,26 +69,39 @@ export function paceOf({ used, from, to, weekdays = false, full = 100 }, now) {
 // Each Monday to Friday between two midnights, as [start, end]. By the calendar, since a day the clocks change isn't 24 hours.
 function weekdaysIn(from, to) {
   const days = [];
-  for (let day = from; day < to;) { const d = new Date(day), next = d.setDate(d.getDate() + 1); if (dayIndex(day) < 5) days.push([day, next]); day = next; }
+  for (let day = from; day < to;) {
+    const d = new Date(day),
+      next = d.setDate(d.getDate() + 1);
+    if (dayIndex(day) < 5) days.push([day, next]);
+    day = next;
+  }
   return days;
 }
 // The moment that much of the spans' time has passed.
 function after(spans, time) {
-  for (const [start, end] of spans) { if (time < end - start) return start + time; time -= end - start; }
+  for (const [start, end] of spans) {
+    if (time < end - start) return start + time;
+    time -= end - start;
+  }
   return spans.at(-1)[1];
 }
 // "under", "even", "over", or null while it's too early to tell.
-export const sideOf = ({ ends }) => (ends === null ? null : ends < EVEN[0] ? "under" : ends > EVEN[1] ? "over" : "even");
+export const sideOf = ({ ends }) =>
+  ends === null ? null : ends < EVEN[0] ? "under" : ends > EVEN[1] ? "over" : "even";
 
 // The line under a window's bar. `soon` writes the moment it runs out.
 export function windowLine({ used }, pace, { whole }, soon) {
-  const passed = `${Math.floor(pace.gone)}% of ${whole} gone`, side = sideOf(pace);
+  const passed = `${Math.floor(pace.gone)}% of ${whole} gone`,
+    side = sideOf(pace);
   if (!used) return `${passed}, nothing used yet`;
-  return side === null ? passed : `${passed}, ${side === "over" ? `on pace to run out ${soon(pace.out)}` : side === "even" ? "about even" : `on pace to end at ${Math.round(pace.ends)}%`}`;
+  return side === null
+    ? passed
+    : `${passed}, ${side === "over" ? `on pace to run out ${soon(pace.out)}` : side === "even" ? "about even" : `on pace to end at ${Math.round(pace.ends)}%`}`;
 }
 // What the mark on a bar says, and how this one stands to it, where `uses` says how much is used. A tenth off is still "a little".
 export function markWords(passed, uses, pace) {
-  const side = sideOf(pace), little = pace.ends > 90 && pace.ends < 110;
+  const side = sideOf(pace),
+    little = pace.ends > 90 && pace.ends < 110;
   return `The line marks now: ${passed}.${!uses ? "" : side === null ? " It's too early to say where this ends." : ` ${uses}, so ${{ under: `you have ${little ? "a little" : "room"} to spare`, even: "you're about even", over: `you're going ${little ? "a little " : ""}too fast to last` }[side]}.`}`;
 }
 
@@ -91,33 +124,55 @@ export const dayIndex = (at) => (new Date(at).getDay() + 6) % 7;
 // One as someone types it, as { aim, limit, every }: "250" for a week, "300 month", or "300 500 month" with the most you may
 // spend after what you aim for. 0 takes it away, and null is no budget at all.
 export function budgetIn(words) {
-  const [, first, second, every = "week"] = /^\$?(\d[\d,]*(?:\.\d+)?)(?: +\$?(\d[\d,]*(?:\.\d+)?))?(?: +(week|month))?$/.exec(String(words).trim()) ?? [];
-  const [aim, limit] = [first, second].filter(Boolean).map((one) => Number(one.replaceAll(",", ""))).sort((a, b) => a - b);
-  return first === undefined || Number.isNaN(aim) || (aim === 0 && second) ? null : aim && { aim, limit: limit > aim ? limit : null, every };
+  const [, first, second, every = "week"] =
+    /^\$?(\d[\d,]*(?:\.\d+)?)(?: +\$?(\d[\d,]*(?:\.\d+)?))?(?: +(week|month))?$/.exec(String(words).trim()) ?? [];
+  const [aim, limit] = [first, second]
+    .filter(Boolean)
+    .map((one) => Number(one.replaceAll(",", "")))
+    .sort((a, b) => a - b);
+  return first === undefined || Number.isNaN(aim) || (aim === 0 && second)
+    ? null
+    : aim && { aim, limit: limit > aim ? limit : null, every };
 }
 // The week or month `now` is in, from its first midnight to the next one's.
 export function periodOf(every, now) {
-  const d = new Date(now), from = every === "month" ? new Date(d.getFullYear(), d.getMonth(), 1) : new Date(mondayOf(now)), to = new Date(from);
-  if (every === "month") to.setMonth(to.getMonth() + 1); else to.setDate(to.getDate() + 7);
+  const d = new Date(now),
+    from = every === "month" ? new Date(d.getFullYear(), d.getMonth(), 1) : new Date(mondayOf(now)),
+    to = new Date(from);
+  if (every === "month") to.setMonth(to.getMonth() + 1);
+  else to.setDate(to.getDate() + 7);
   return { from: from.getTime(), to: to.getTime() };
 }
 
 // How a budget stands: { used, over, beyond, pace, to }. `used` is in percent of the aim, and past it `over` is by how many dollars and
 // the pace is against the limit. `beyond` is how far it is from the aim to the limit, from 0 to 1.
 export function standing({ aim, limit, every }, spent, now) {
-  const time = periodOf(every, now), used = (spent / aim) * 100, past = spent >= aim, full = past && limit ? (limit / aim) * 100 : 100;
-  return { used, over: past ? spent - aim : null, beyond: past && limit ? Math.min(1, (spent - aim) / (limit - aim)) : 0, pace: paceOf({ used, ...time, weekdays: true, full }, now), to: time.to };
+  const time = periodOf(every, now),
+    used = (spent / aim) * 100,
+    past = spent >= aim,
+    full = past && limit ? (limit / aim) * 100 : 100;
+  return {
+    used,
+    over: past ? spent - aim : null,
+    beyond: past && limit ? Math.min(1, (spent - aim) / (limit - aim)) : 0,
+    pace: paceOf({ used, ...time, weekdays: true, full }, now),
+    to: time.to,
+  };
 }
 // The line under a budget's bar.
 export function budgetLine({ aim, limit }, spent, { over, pace, to }, now) {
   const again = `Starts again ${shortDay(to)}.`;
   if (limit && spent >= limit) return `${by(spent - limit, "over your", limit)} limit. ${again}`;
   if (over !== null && !limit) return `${by(over, "over your", aim)}. ${again}`;
-  const { gone, ends, out } = pace, began = over !== null ? by(over, "past your", aim) : `${Math.floor(gone)}% of weekdays gone`;
+  const { gone, ends, out } = pace,
+    began = over !== null ? by(over, "past your", aim) : `${Math.floor(gone)}% of weekdays gone`;
   if (!spent) return `${began}, nothing spent yet`;
-  return ends === null ? began : `${began}, on pace ${out ? `to reach ${dollars(limit && over !== null ? limit : aim)} ${soonDay(out, now)}` : `for about ${dollars((aim * ends) / 100)}`}`;
+  return ends === null
+    ? began
+    : `${began}, on pace ${out ? `to reach ${dollars(limit && over !== null ? limit : aim)} ${soonDay(out, now)}` : `for about ${dollars((aim * ends) / 100)}`}`;
 }
-const by = (over, words, of) => (Math.round(over) ? `About ${dollars(over)} ${words}` : "Right at your") + ` ${dollars(of)}`;
+const by = (over, words, of) =>
+  (Math.round(over) ? `About ${dollars(over)} ${words}` : "Right at your") + ` ${dollars(of)}`;
 // "Dec 23", and in a sentence "today", "tomorrow" or "on Dec 23".
 export const shortDay = (at) => longDay(at).replace(/^\w+, (\w{3})\w*/, "$1");
 const soonDay = (at, now) => ["today", "tomorrow"][-daysAgo(at, now)] ?? `on ${shortDay(at)}`;

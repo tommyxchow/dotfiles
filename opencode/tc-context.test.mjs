@@ -40,9 +40,15 @@ function turn(t, { type = "session.execution.succeeded", sessionID = "ses_shown"
   // The installer links this name to the script; an import stands in where links need a privilege.
   const bin = path.join(home, ".local", "bin");
   fs.mkdirSync(bin, { recursive: true });
-  fs.writeFileSync(path.join(bin, "docs-history"), `import(${JSON.stringify(new URL("../bin/docs-history.mjs", import.meta.url).href)});`);
+  fs.writeFileSync(
+    path.join(bin, "docs-history"),
+    `import(${JSON.stringify(new URL("../bin/docs-history.mjs", import.meta.url).href)});`,
+  );
   const add = new URL("./tc-context/tui.js", import.meta.url).href;
-  const result = spawnSync(process.execPath, ["--input-type=module", "--eval", DRIVE, add, type, sessionID], { env, encoding: "utf8" });
+  const result = spawnSync(process.execPath, ["--input-type=module", "--eval", DRIVE, add, type, sessionID], {
+    env,
+    encoding: "utf8",
+  });
   assert.equal(result.status, 0, result.stderr);
   return execFileSync("git", ["-C", path.join(home, "docs"), "log", "-1", "--format=%B"], { env, encoding: "utf8" });
 }
@@ -54,19 +60,28 @@ test("a finished turn outside the desktop app saves the docs", (t) => {
 });
 
 test("an interrupted turn inside the desktop app saves them too", (t) => {
-  assert.match(turn(t, { type: "session.execution.interrupted", terminal: "t-none" }), /^nav\/plan\.md changed, saved when /);
+  assert.match(
+    turn(t, { type: "session.execution.interrupted", terminal: "t-none" }),
+    /^nav\/plan\.md changed, saved when /,
+  );
 });
 
 // What the add-on hands to `activity said`, over rounds of [a session's messages newest first, steps, broken]. A
 // step is a page read or a message handed over, and the next round starts once that many were taken. In a round with
 // "log" broken it takes nothing, and with "api" no page can be read. Times count from when the window opened.
 function told(t, rounds, terminal = "t-none") {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), "tc-context-")), bin = path.join(home, ".local", "bin");
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "tc-context-")),
+    bin = path.join(home, ".local", "bin");
   t.after(() => fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   fs.mkdirSync(bin, { recursive: true });
-  fs.writeFileSync(path.join(bin, "activity"), `const fs = require("node:fs"); fs.appendFileSync("steps.txt", "."); if (fs.existsSync("log")) process.exit(1); fs.appendFileSync("said.txt", JSON.parse(fs.readFileSync(0, "utf8")).prompt + "\\n");`);
+  fs.writeFileSync(
+    path.join(bin, "activity"),
+    `const fs = require("node:fs"); fs.appendFileSync("steps.txt", "."); if (fs.existsSync("log")) process.exit(1); fs.appendFileSync("said.txt", JSON.parse(fs.readFileSync(0, "utf8")).prompt + "\\n");`,
+  );
   // The add-on asks its own program for the messages, which here is node, so a file named "api" answers.
-  fs.writeFileSync(path.join(home, "api"), `
+  fs.writeFileSync(
+    path.join(home, "api"),
+    `
     const params = Object.fromEntries(process.argv.filter((arg) => arg.includes("=")).map((arg) => arg.split("=")));
     if (params.order && params.cursor) process.exit(1); // As the server refuses the two together.
     const all = params.type === "user" ? JSON.parse(require("node:fs").readFileSync("messages.json", "utf8")) : [];
@@ -74,7 +89,8 @@ function told(t, rounds, terminal = "t-none") {
     const off = require("node:fs").existsSync("api-off");
     if (params.type === "user") require("node:fs").appendFileSync("steps.txt", ".");
     if (off) process.exit(1);
-    console.log(JSON.stringify({ data, cursor: { next: data.length ? String(from + data.length) : undefined } }));`);
+    console.log(JSON.stringify({ data, cursor: { next: data.length ? String(from + data.length) : undefined } }));`,
+  );
   const env = { ...process.env, HOME: home, USERPROFILE: home };
   delete env.HC_TERMINAL_ID;
   if (terminal) env.HC_TERMINAL_ID = terminal;
@@ -96,7 +112,11 @@ function told(t, rounds, terminal = "t-none") {
       }
     }
     stop();`;
-  const result = spawnSync(process.execPath, ["--input-type=module", "--eval", drive, new URL("./tc-context/tui.js", import.meta.url).href], { cwd: home, env, encoding: "utf8" });
+  const result = spawnSync(
+    process.execPath,
+    ["--input-type=module", "--eval", drive, new URL("./tc-context/tui.js", import.meta.url).href],
+    { cwd: home, env, encoding: "utf8" },
+  );
   assert.equal(result.status, 0, result.stderr);
   const said = path.join(home, "said.txt");
   return fs.existsSync(said) ? fs.readFileSync(said, "utf8").split("\n").filter(Boolean) : [];
@@ -105,30 +125,66 @@ const typed = (...texts) => texts.map((text, i) => ({ id: `m${i}`, type: "user",
 const older = (...texts) => typed(...texts).map((one, i) => ({ ...one, id: `old${i}`, time: { created: i - 60_000 } }));
 
 test("a message that starts a turn in the desktop app is read for answers once, with any typed since the last one", (t) => {
-  const [old] = older("9a"), [first, steered, next] = typed("20c please", "21b", "thanks, no 4");
-  assert.deepEqual(told(t, [[[first, old], 2], [[first, old], 1], [[next, steered, first, old], 3]]), ["20c please", "21b", "thanks, no 4"]);
+  const [old] = older("9a"),
+    [first, steered, next] = typed("20c please", "21b", "thanks, no 4");
+  assert.deepEqual(
+    told(t, [
+      [[first, old], 2],
+      [[first, old], 1],
+      [[next, steered, first, old], 3],
+    ]),
+    ["20c please", "21b", "thanks, no 4"],
+  );
   assert.deepEqual(told(t, [[[first], 0]], null), [], "outside the app there is no Inbox to clear");
 });
 
 test("every message since the last one is read, however many came in", (t) => {
   const all = typed("1a", "2a", "3a", "4a", "5a", "6a", "7a", "thanks");
-  assert.deepEqual(told(t, [[[all[0]], 3], [[...all].reverse(), 8]]), ["1a", "2a", "3a", "4a", "5a", "6a", "7a"]);
+  assert.deepEqual(
+    told(t, [
+      [[all[0]], 3],
+      [[...all].reverse(), 8],
+    ]),
+    ["1a", "2a", "3a", "4a", "5a", "6a", "7a"],
+  );
 });
 
 test("a message the log didn't take is read again at the next turn, the first one too", (t) => {
-  const [old] = older("9a"), [first, second, third] = typed("20a", "21a", "22a");
-  assert.deepEqual(told(t, [[[first, old], 2, "log"], [[second, first, old], 2, "log"], [[third, second, first, old], 4]]), ["20a", "21a", "22a"]);
+  const [old] = older("9a"),
+    [first, second, third] = typed("20a", "21a", "22a");
+  assert.deepEqual(
+    told(t, [
+      [[first, old], 2, "log"],
+      [[second, first, old], 2, "log"],
+      [[third, second, first, old], 4],
+    ]),
+    ["20a", "21a", "22a"],
+  );
 });
 
 test("after the last message read was undone, only newer ones are", (t) => {
-  const before = older("1a", "2a", "3a", "4a", "5a", "6a").reverse(), [undone, next] = typed("7a", "8a");
-  assert.deepEqual(told(t, [[[undone, ...before], 2], [[next, ...before], 2]]), ["7a", "8a"]);
+  const before = older("1a", "2a", "3a", "4a", "5a", "6a").reverse(),
+    [undone, next] = typed("7a", "8a");
+  assert.deepEqual(
+    told(t, [
+      [[undone, ...before], 2],
+      [[next, ...before], 2],
+    ]),
+    ["7a", "8a"],
+  );
 });
 
 test("the first look at a session takes every message typed since the window opened, after one that failed too", (t) => {
-  const [old] = older("9a"), [first, second] = typed("20a", "21b");
+  const [old] = older("9a"),
+    [first, second] = typed("20a", "21b");
   assert.deepEqual(told(t, [[[second, first, old], 3]]), ["20a", "21b"]);
-  assert.deepEqual(told(t, [[[first, old], 1, "api"], [[second, first, old], 3]]), ["20a", "21b"]);
+  assert.deepEqual(
+    told(t, [
+      [[first, old], 1, "api"],
+      [[second, first, old], 3],
+    ]),
+    ["20a", "21b"],
+  );
 });
 
 test("a turn still going, or one in a session this window doesn't show, saves nothing", (t) => {
@@ -142,22 +198,42 @@ test("a turn still going, or one in a session this window doesn't show, saves no
 // ends on a message with no Checks: line. An object first in `args` holds
 // closes that are there already, and its `seen` takes every close there at the end.
 function records(t, steps, ...args) {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), "tc-context-")), bin = path.join(home, ".local", "bin"), programs = path.join(home, "programs");
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "tc-context-")),
+    bin = path.join(home, ".local", "bin"),
+    programs = path.join(home, "programs");
   t.after(() => fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   for (const dir of [bin, programs, path.join(home, ".local", "state", "hq")]) fs.mkdirSync(dir, { recursive: true });
-  const closes = path.join(home, ".local/state/hq/closes"), { seen, ...there } = typeof args[0] === "object" ? args.shift() : {};
-  for (const [file, text] of Object.entries(there)) { fs.mkdirSync(path.dirname(path.join(closes, file)), { recursive: true }); fs.writeFileSync(path.join(closes, file), text); }
-  for (const name of ["activity", "docs-history"]) fs.writeFileSync(path.join(bin, name), `const fs = require("node:fs"); const { session_id, cwd } = JSON.parse(fs.readFileSync(0, "utf8")); fs.appendFileSync(${JSON.stringify(`${name}.txt`)}, session_id + " in " + cwd + "\\n");`);
+  const closes = path.join(home, ".local/state/hq/closes"),
+    { seen, ...there } = typeof args[0] === "object" ? args.shift() : {};
+  for (const [file, text] of Object.entries(there)) {
+    fs.mkdirSync(path.dirname(path.join(closes, file)), { recursive: true });
+    fs.writeFileSync(path.join(closes, file), text);
+  }
+  for (const name of ["activity", "docs-history"])
+    fs.writeFileSync(
+      path.join(bin, name),
+      `const fs = require("node:fs"); const { session_id, cwd } = JSON.parse(fs.readFileSync(0, "utf8")); fs.appendFileSync(${JSON.stringify(`${name}.txt`)}, session_id + " in " + cwd + "\\n");`,
+    );
   // Node stands in for OpenCode's own program and for hc, and runs the file named for what it's asked.
-  fs.writeFileSync(path.join(home, "api"), `
+  fs.writeFileSync(
+    path.join(home, "api"),
+    `
     const id = process.argv.find((arg) => arg.startsWith("sessionID=")).slice(10), list = process.argv[2] === "session.message.list";
     const reply = process.argv.includes("type=assistant") ? [{ type: "assistant", content: [{ type: "text", text: id === "note" ? "CI passed." : id + " is done.\\n\\nChecks: ran." }] }] : [];
-    console.log(JSON.stringify({ data: list ? reply : { title: id, location: { directory: "/moved/" + id }, parentID: id === "sub" ? "a" : undefined } }));`);
+    console.log(JSON.stringify({ data: list ? reply : { title: id, location: { directory: "/moved/" + id }, parentID: id === "sub" ? "a" : undefined } }));`,
+  );
   const named = JSON.stringify({ name: "nav" });
   fs.writeFileSync(path.join(home, "get"), `console.log(${JSON.stringify(named)})`);
   if (process.platform === "win32") nodeAs(path.join(programs, "hc"));
   else fs.writeFileSync(path.join(programs, "hc"), `#!/bin/sh\necho '${named}'\n`, { mode: 0o755 });
-  const env = { ...process.env, HOME: home, USERPROFILE: home, HC_TERMINAL_ID: "t1", HC_SESSION: "", PATH: `${programs}${path.delimiter}${process.env.PATH}` };
+  const env = {
+    ...process.env,
+    HOME: home,
+    USERPROFILE: home,
+    HC_TERMINAL_ID: "t1",
+    HC_SESSION: "",
+    PATH: `${programs}${path.delimiter}${process.env.PATH}`,
+  };
   const drive = `
     const { default: plugin } = await import(process.argv[1]);
     let shown;
@@ -165,65 +241,210 @@ function records(t, steps, ...args) {
     const stop = plugin.setup({ ui: { router: { current: () => (shown ? { type: "session", sessionID: shown } : { type: "home" }) } }, data: { listen: (fn) => { listeners.add(fn); return () => listeners.delete(fn); }, session: { get: (id) => (shown ? { id, parentID: id === "sub" ? "a" : undefined } : undefined) } } }); // It knows none until one is on screen.
     for (const [on, how, sessionID, more] of ${JSON.stringify(steps)}) { shown = on; for (const fn of listeners) fn({ details: { type: "session." + how, data: { sessionID, ...more } } }); }
     stop();`;
-  const result = spawnSync(process.execPath, ["--input-type=module", "--eval", drive, new URL("./tc-context/tui.js", import.meta.url).href, ...args], { cwd: home, env, encoding: "utf8", timeout: 60_000 });
+  const result = spawnSync(
+    process.execPath,
+    ["--input-type=module", "--eval", drive, new URL("./tc-context/tui.js", import.meta.url).href, ...args],
+    { cwd: home, env, encoding: "utf8", timeout: 60_000 },
+  );
   assert.equal(result.status, 0, result.stderr);
-  if (seen) for (const file of ["nav.md", "reports/nav-t1.md"]) if (fs.existsSync(path.join(closes, file))) seen[file] = fs.readFileSync(path.join(closes, file), "utf8");
+  if (seen)
+    for (const file of ["nav.md", "reports/nav-t1.md"])
+      if (fs.existsSync(path.join(closes, file))) seen[file] = fs.readFileSync(path.join(closes, file), "utf8");
   const archive = path.join(closes, "../closes-archive");
-  if (seen && fs.existsSync(archive)) seen.kept = fs.readdirSync(archive).map((file) => [file.replace(/\d/g, "0"), fs.readFileSync(path.join(archive, file), "utf8")]);
-  const lines = (file) => (fs.existsSync(path.join(home, file)) ? fs.readFileSync(path.join(home, file), "utf8").split("\n").filter(Boolean) : []);
-  return { docs: lines("docs-history.txt").sort(), log: lines("activity.txt").sort(), close: lines(".local/state/hq/closes/nav.md")[0] };
+  if (seen && fs.existsSync(archive))
+    seen.kept = fs
+      .readdirSync(archive)
+      .map((file) => [file.replace(/\d/g, "0"), fs.readFileSync(path.join(archive, file), "utf8")]);
+  const lines = (file) =>
+    fs.existsSync(path.join(home, file))
+      ? fs.readFileSync(path.join(home, file), "utf8").split("\n").filter(Boolean)
+      : [];
+  return {
+    docs: lines("docs-history.txt").sort(),
+    log: lines("activity.txt").sort(),
+    close: lines(".local/state/hq/closes/nav.md")[0],
+  };
 }
 const [started, succeeded, text] = ["execution.started", "execution.succeeded", "text.delta"];
 
 test("a turn that ends after you switched to another session is recorded like one on screen, in its session's folder", (t) => {
-  assert.deepEqual(records(t, [["a", started, "a"], ["b", succeeded, "a"]]), { docs: ["a in /moved/a"], log: ["a in /moved/a"], close: "a is done." });
-  assert.deepEqual(records(t, [["a", started, "a"], [undefined, succeeded, "a"]]).log, ["a in /moved/a"], "or went to the home screen");
+  assert.deepEqual(
+    records(t, [
+      ["a", started, "a"],
+      ["b", succeeded, "a"],
+    ]),
+    { docs: ["a in /moved/a"], log: ["a in /moved/a"], close: "a is done." },
+  );
+  assert.deepEqual(
+    records(t, [
+      ["a", started, "a"],
+      [undefined, succeeded, "a"],
+    ]).log,
+    ["a in /moved/a"],
+    "or went to the home screen",
+  );
 });
 
 test("a session this window was started for, or that a subagent wakes for one more turn, is recorded off screen too", (t) => {
-  for (const args of [["-s", "a"], ["--session=a"], ["--continue"]]) assert.deepEqual(records(t, [[undefined, text, "a"], ["a", text, "a"], ["b", succeeded, "a"]], ...args).log, ["a in /moved/a"], "HQ starts a worker's turn before its window opens");
-  assert.deepEqual(records(t, [["b", started, "b"], ["a", started, "a"], ["a", succeeded, "a"], ["b", started, "a"], ["b", succeeded, "a"]]).log, ["a in /moved/a", "a in /moved/a"]);
+  for (const args of [["-s", "a"], ["--session=a"], ["--continue"]])
+    assert.deepEqual(
+      records(
+        t,
+        [
+          [undefined, text, "a"],
+          ["a", text, "a"],
+          ["b", succeeded, "a"],
+        ],
+        ...args,
+      ).log,
+      ["a in /moved/a"],
+      "HQ starts a worker's turn before its window opens",
+    );
+  assert.deepEqual(
+    records(t, [
+      ["b", started, "b"],
+      ["a", started, "a"],
+      ["a", succeeded, "a"],
+      ["b", started, "a"],
+      ["b", succeeded, "a"],
+    ]).log,
+    ["a in /moved/a", "a in /moved/a"],
+  );
 });
 
 test("a session this window was started for is recorded when its turn ends before it's on screen", (t) => {
-  for (const args of [["-s", "a"], ["--session", "a"], ["--session=a"]]) assert.deepEqual(records(t, [[undefined, succeeded, "a"]], ...args), { docs: ["a in /moved/a"], log: ["a in /moved/a"], close: "a is done." });
-  assert.deepEqual(records(t, [[undefined, succeeded, "b"]], "-s", "a"), { docs: [], log: [], close: undefined }, "another window's isn't");
-  assert.deepEqual(records(t, [[undefined, succeeded, "sub"]], "-s", "sub"), { docs: ["sub in /moved/sub"], log: [], close: undefined }, "a subagent's reply is still no close");
+  for (const args of [["-s", "a"], ["--session", "a"], ["--session=a"]])
+    assert.deepEqual(records(t, [[undefined, succeeded, "a"]], ...args), {
+      docs: ["a in /moved/a"],
+      log: ["a in /moved/a"],
+      close: "a is done.",
+    });
+  assert.deepEqual(
+    records(t, [[undefined, succeeded, "b"]], "-s", "a"),
+    { docs: [], log: [], close: undefined },
+    "another window's isn't",
+  );
+  assert.deepEqual(
+    records(t, [[undefined, succeeded, "sub"]], "-s", "sub"),
+    { docs: ["sub in /moved/sub"], log: [], close: undefined },
+    "a subagent's reply is still no close",
+  );
 });
 
 test("another window's session, looked at here for a moment, isn't recorded, and neither is a subagent", (t) => {
-  assert.deepEqual(records(t, [["a", text, "a"], [undefined, succeeded, "a"]]), { docs: [], log: [], close: undefined });
-  assert.deepEqual(records(t, [["b", text, "b"], ["a", text, "a"], ["b", succeeded, "a"]], "-s", "b").log, []);
-  assert.deepEqual(records(t, [["a", started, "a"], ["sub", started, "sub"], ["a", succeeded, "sub"], ["a", succeeded, "a"]]), { docs: ["a in /moved/a"], log: ["a in /moved/a"], close: "a is done." });
-  assert.deepEqual(records(t, [["a", started, "a"], ["a", succeeded, "a"], ["sub", started, "sub"], ["sub", succeeded, "sub"]]), { docs: ["a in /moved/a", "sub in /moved/sub"], log: ["a in /moved/a"], close: "a is done." }, "opened on screen, its docs still count");
+  assert.deepEqual(
+    records(t, [
+      ["a", text, "a"],
+      [undefined, succeeded, "a"],
+    ]),
+    { docs: [], log: [], close: undefined },
+  );
+  assert.deepEqual(
+    records(
+      t,
+      [
+        ["b", text, "b"],
+        ["a", text, "a"],
+        ["b", succeeded, "a"],
+      ],
+      "-s",
+      "b",
+    ).log,
+    [],
+  );
+  assert.deepEqual(
+    records(t, [
+      ["a", started, "a"],
+      ["sub", started, "sub"],
+      ["a", succeeded, "sub"],
+      ["a", succeeded, "a"],
+    ]),
+    { docs: ["a in /moved/a"], log: ["a in /moved/a"], close: "a is done." },
+  );
+  assert.deepEqual(
+    records(t, [
+      ["a", started, "a"],
+      ["a", succeeded, "a"],
+      ["sub", started, "sub"],
+      ["sub", succeeded, "sub"],
+    ]),
+    { docs: ["a in /moved/a", "sub in /moved/sub"], log: ["a in /moved/a"], close: "a is done." },
+    "opened on screen, its docs still count",
+  );
 });
 
 test("a message after a close HQ hasn't read goes below it, and one after a read close stands alone", (t) => {
-  const note = [["note", started, "note"], ["note", succeeded, "note"]], full = "It works.\n\nPick a color?\n\nChecks: ran.";
-  const saved = (there) => { const seen = {}; records(t, note, { ...there, seen }); return seen; };
+  const note = [
+      ["note", started, "note"],
+      ["note", succeeded, "note"],
+    ],
+    full = "It works.\n\nPick a color?\n\nChecks: ran.";
+  const saved = (there) => {
+    const seen = {};
+    records(t, note, { ...there, seen });
+    return seen;
+  };
   const unread = `${full}\n\n## After that\n\nCI passed.`;
   assert.equal(saved({ "nav.md": full })["nav.md"], unread);
-  assert.equal(saved({ "nav.md": unread })["nav.md"], `${unread}\n\n## After that\n\nCI passed.`, "and an earlier note stays");
-  assert.equal(saved({ "nav.md": "Red or blue?" })["nav.md"], "Red or blue?\n\n## After that\n\nCI passed.", "also when that one had no Checks: line");
+  assert.equal(
+    saved({ "nav.md": unread })["nav.md"],
+    `${unread}\n\n## After that\n\nCI passed.`,
+    "and an earlier note stays",
+  );
+  assert.equal(
+    saved({ "nav.md": "Red or blue?" })["nav.md"],
+    "Red or blue?\n\n## After that\n\nCI passed.",
+    "also when that one had no Checks: line",
+  );
   const { kept, ...now } = saved({ "seen/nav.md": full, "reports/nav-t1.md": full });
   assert.equal(now["nav.md"], "CI passed.");
-  assert.deepEqual(kept, [["nav-0000-00-00-000000_earlier.md", full]], "and the read one is kept, since the next takes its place");
+  assert.deepEqual(
+    kept,
+    [["nav-0000-00-00-000000_earlier.md", full]],
+    "and the read one is kept, since the next takes its place",
+  );
   assert.equal(saved({ "nav.md": "Red or blue?", "seen/nav.md": full }).kept, undefined, "once, not at each message");
   const seen = {};
-  records(t, [["a", started, "a"], ["a", succeeded, "a"]], { seen });
+  records(
+    t,
+    [
+      ["a", started, "a"],
+      ["a", succeeded, "a"],
+    ],
+    { seen },
+  );
   assert.equal(seen["reports/nav-t1.md"], "a is done.\n\nChecks: ran.", "a full one is kept for the report");
 });
 
 test("a turn that failed or was stopped leaves HQ a notice over what it hasn't read, which comes off once the worker carries on", (t) => {
-  const saved = (step, there = {}) => { const seen = {}; records(t, [["note", started, "note"], ["note", ...step]], { ...there, seen }); return seen["nav.md"]; };
-  const failed = ["execution.failed", "note", { error: { type: "rate_limit", message: "Slow\n down" } }], notice = "Turn stopped on rate_limit, with no close: Slow down";
+  const saved = (step, there = {}) => {
+    const seen = {};
+    records(
+      t,
+      [
+        ["note", started, "note"],
+        ["note", ...step],
+      ],
+      { ...there, seen },
+    );
+    return seen["nav.md"];
+  };
+  const failed = ["execution.failed", "note", { error: { type: "rate_limit", message: "Slow\n down" } }],
+    notice = "Turn stopped on rate_limit, with no close: Slow down";
   assert.equal(saved(failed, { "seen/nav.md": "Pushed." }), notice, "though it has read the close before it");
   const both = `${notice}\n\nThe close before it, still unread:\nPushed.`;
   assert.equal(saved(failed, { "nav.md": "Pushed." }), both);
   assert.equal(saved(failed, { "nav.md": both }), both, "one notice at a time");
   assert.equal(saved([succeeded, "note"], { "nav.md": both }), "Pushed.\n\n## After that\n\nCI passed.");
   assert.equal(saved([succeeded, "note"], { "nav.md": notice }), "CI passed.");
-  assert.equal(saved(["execution.failed", "note", { error: { type: "Provider.Error" } }]), "Turn stopped on unknown, with no close: no error text");
-  assert.equal(saved(["execution.interrupted", "note", { reason: "user" }]), "Turn interrupted (user, stop), with no close.");
-  for (const reason of ["superseded", "shutdown"]) assert.equal(saved(["execution.interrupted", "note", { reason }]), undefined, reason);
+  assert.equal(
+    saved(["execution.failed", "note", { error: { type: "Provider.Error" } }]),
+    "Turn stopped on unknown, with no close: no error text",
+  );
+  assert.equal(
+    saved(["execution.interrupted", "note", { reason: "user" }]),
+    "Turn interrupted (user, stop), with no close.",
+  );
+  for (const reason of ["superseded", "shutdown"])
+    assert.equal(saved(["execution.interrupted", "note", { reason }]), undefined, reason);
 });

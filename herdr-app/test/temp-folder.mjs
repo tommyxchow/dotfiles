@@ -11,5 +11,8 @@ export function tempFolder(name) {
 }
 process.on("exit", () => {
   // One a program still holds open on Windows is left, since failing here would hide what the tests said.
-  for (const dir of made) try { rmSync(dir, { recursive: true, force: true, maxRetries: 3 }); } catch {}
+  for (const dir of made)
+    try {
+      rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+    } catch {}
 });

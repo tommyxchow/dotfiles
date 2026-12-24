@@ -25,15 +25,21 @@ export const TOLERANCE = 1500 / (1920 * 1080);
 // The 8-bit RGB and RGBA PNGs `herdr-app shot` writes, as RGBA pixels.
 export function decodePng(buf) {
   if (buf.readUInt32BE(0) !== 0x89504e47) throw new Error("not a PNG");
-  let pos = 8, width = 0, height = 0, channels = 0;
+  let pos = 8,
+    width = 0,
+    height = 0,
+    channels = 0;
   const idat = [];
   while (pos < buf.length) {
-    const len = buf.readUInt32BE(pos), type = buf.toString("ascii", pos + 4, pos + 8);
+    const len = buf.readUInt32BE(pos),
+      type = buf.toString("ascii", pos + 4, pos + 8);
     const body = buf.subarray(pos + 8, pos + 8 + len);
     if (type === "IHDR") {
       width = body.readUInt32BE(0);
       height = body.readUInt32BE(4);
-      const depth = body[8], color = body[9], interlace = body[12];
+      const depth = body[8],
+        color = body[9],
+        interlace = body[12];
       if (depth !== 8 || interlace !== 0 || (color !== 2 && color !== 6)) {
         throw new Error(`unsupported PNG: depth ${depth}, color type ${color}, interlace ${interlace}`);
       }
@@ -43,18 +49,26 @@ export function decodePng(buf) {
     pos += 12 + len;
   }
   const raw = inflateSync(Buffer.concat(idat));
-  const stride = width * channels, out = Buffer.alloc(width * height * 4, 255);
-  let prev = Buffer.alloc(stride), row = Buffer.alloc(stride);
+  const stride = width * channels,
+    out = Buffer.alloc(width * height * 4, 255);
+  let prev = Buffer.alloc(stride),
+    row = Buffer.alloc(stride);
   for (let y = 0; y < height; y++) {
-    const filter = raw[y * (stride + 1)], line = raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1));
+    const filter = raw[y * (stride + 1)],
+      line = raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1));
     for (let x = 0; x < stride; x++) {
-      const left = x >= channels ? row[x - channels] : 0, up = prev[x], upLeft = x >= channels ? prev[x - channels] : 0;
+      const left = x >= channels ? row[x - channels] : 0,
+        up = prev[x],
+        upLeft = x >= channels ? prev[x - channels] : 0;
       let predictor = 0;
       if (filter === 1) predictor = left;
       else if (filter === 2) predictor = up;
       else if (filter === 3) predictor = (left + up) >> 1;
       else if (filter === 4) {
-        const p = left + up - upLeft, pa = Math.abs(p - left), pb = Math.abs(p - up), pc = Math.abs(p - upLeft);
+        const p = left + up - upLeft,
+          pa = Math.abs(p - left),
+          pb = Math.abs(p - up),
+          pc = Math.abs(p - upLeft);
         predictor = pa <= pb && pa <= pc ? left : pb <= pc ? up : upLeft;
       }
       row[x] = (line[x] + predictor) & 255;
@@ -79,9 +93,13 @@ export function changedPixels(a, b) {
 // shoot() returns a PNG buffer and now() milliseconds, so a test can fake both.
 export function settle({ shoot, now, quietMs = QUIET_MS, timeoutMs = 10000, tolerance = TOLERANCE }) {
   const start = now();
-  let png = shoot(), frame = decodePng(png), quietSince = start;
+  let png = shoot(),
+    frame = decodePng(png),
+    quietSince = start;
   for (;;) {
-    const nextPng = shoot(), next = decodePng(nextPng), t = now();
+    const nextPng = shoot(),
+      next = decodePng(nextPng),
+      t = now();
     if (changedPixels(frame, next) > tolerance * next.width * next.height) quietSince = t;
     png = nextPng;
     frame = next;
@@ -96,7 +114,8 @@ function main([out, seconds = "10"]) {
     process.exit(2);
   }
   const app = process.env.HERDR_APP || "herdr-app";
-  const dir = mkdtempSync(join(tmpdir(), "herdr-settle-")), file = join(dir, "frame.png");
+  const dir = mkdtempSync(join(tmpdir(), "herdr-settle-")),
+    file = join(dir, "frame.png");
   try {
     const shoot = () => {
       execFileSync(app, ["shot", file], { stdio: ["ignore", "ignore", "inherit"] });
@@ -116,4 +135,5 @@ function main([out, seconds = "10"]) {
   }
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) main(process.argv.slice(2));
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)))
+  main(process.argv.slice(2));

@@ -10,12 +10,18 @@ export const HARNESSES = {
 
 // OpenCode's ids start with "ses_" and Claude Code's are UUIDs. Null for anything else, like the terminal's address
 // that stands in where a harness gave none, since a wrong icon is worse than none.
-export const harnessOf = (session) => (/^ses_/.test(session ?? "") ? HARNESSES.opencode : /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(session ?? "") ? HARNESSES.claude : null);
+export const harnessOf = (session) =>
+  /^ses_/.test(session ?? "")
+    ? HARNESSES.opencode
+    : /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(session ?? "")
+      ? HARNESSES.claude
+      : null;
 
 // What the activity log's lines say, given oldest first: each entry's harness by its id, and each session's by its
 // name in lowercase, the newest of a name winning.
 export function appsIn(lines) {
-  const entries = new Map(), names = new Map();
+  const entries = new Map(),
+    names = new Map();
   for (const { id, session, by } of lines) {
     const app = harnessOf(session);
     if (!app) continue;

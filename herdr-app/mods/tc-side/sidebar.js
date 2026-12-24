@@ -14,25 +14,49 @@ export * from "./shared/sidebar.js";
 // A question you sent also waits for the pointer to be off them (`Resting`): `here` is the column with all the lists, or the folded
 // sidebar's card.
 export class Still extends Resting {
-  constructor() { super(); this.lists = new Map(["inbox", "agents"].map((name) => [name, new HeldList()])); this.drawn = new Map(); this.over = new Set(); }
-  of(name) { return this.lists.get(name).asks; }
-  get held() { return [...this.lists.values()].some((list) => list.asks); }
+  constructor() {
+    super();
+    this.lists = new Map(["inbox", "agents"].map((name) => [name, new HeldList()]));
+    this.drawn = new Map();
+    this.over = new Set();
+  }
+  of(name) {
+    return this.lists.get(name).asks;
+  }
+  get held() {
+    return [...this.lists.values()].some((list) => list.asks);
+  }
   // Null for one with no rows in sight.
-  drew(name, what) { this.drawn.set(name, what); const list = this.lists.get(name); if (list.asks) list.asks = what; }
-  moves(name) { this.over.add(name); for (const [one, list] of this.lists) list.hold(list.asks ?? this.drawn.get(one) ?? null); }
+  drew(name, what) {
+    this.drawn.set(name, what);
+    const list = this.lists.get(name);
+    if (list.asks) list.asks = what;
+  }
+  moves(name) {
+    this.over.add(name);
+    for (const [one, list] of this.lists) list.hold(list.asks ?? this.drawn.get(one) ?? null);
+  }
   // On its way from one to the other it's on neither for a moment.
-  leaves(name, cx) { this.over.delete(name); cx.timer.after(NEXT, (cx) => { if (!this.over.size && this.held) this.free(cx); }); }
+  leaves(name, cx) {
+    this.over.delete(name);
+    cx.timer.after(NEXT, (cx) => {
+      if (!this.over.size && this.held) this.free(cx);
+    });
+  }
   // What was drawn goes too, or a move before the next draw would hold it again. So does what the pointer is on, since a card
   // that closes under it never says it left.
   free(cx) {
     const { held } = this;
     for (const list of this.lists.values()) list.drop();
-    this.drawn.clear(); this.over.clear();
+    this.drawn.clear();
+    this.over.clear();
     if (held && cx) this.told(cx);
   }
   tick(cx) {
-    if ([...this.lists.values()].filter((list) => list.tick()).length) { this.free(); this.told(cx); }
-    else this.left(cx);
+    if ([...this.lists.values()].filter((list) => list.tick()).length) {
+      this.free();
+      this.told(cx);
+    } else this.left(cx);
   }
 }
 
@@ -41,7 +65,8 @@ export class Still extends Resting {
 // up to half of what Spaces leaves (inbox.js), and Agents the rest.
 // Agents keeps room for its heading, one group's and an agent under it, however short the window is, and Spaces, open, for
 // most of a row, or a drag up to its heading would look folded.
-const AGENTS_ROOM = 148, OPEN_LEAST = 63;
+const AGENTS_ROOM = 148,
+  OPEN_LEAST = 63;
 // A saved ceiling of 90 isn't a drag: the part couldn't go under 90px before 2026-12-19, and stopping there was read as
 // one. It counts as no ceiling, so more spaces grow the part again.
 const OLD_LEAST = 90;
@@ -49,32 +74,66 @@ const spacesFitKey = (name = shared("layout")) => JSON.stringify(["spaces.fit", 
 // `alone` is for a list in a block of its own, as an older layout has them: that block says how tall it is, and this only
 // that it's no taller than the window.
 export class Split {
-  constructor(alone = false) { this.alone = alone; this.total = 0; this.spaces = 0; this.inbox = 0; this.dragged = null; this.other = null; this.narrow = false; this.still = new Still(); }
-  get own() { return this.alone && !this.total; }
-  cap() { if (this.dragged !== null) return this.dragged; const cap = shared(spacesFitKey())?.cap; return typeof cap !== "number" || cap === OLD_LEAST ? Infinity : cap; }
-  drag(px) { this.dragged = Math.round(Math.max(px, OPEN_LEAST)); }
+  constructor(alone = false) {
+    this.alone = alone;
+    this.total = 0;
+    this.spaces = 0;
+    this.inbox = 0;
+    this.dragged = null;
+    this.other = null;
+    this.narrow = false;
+    this.still = new Still();
+  }
+  get own() {
+    return this.alone && !this.total;
+  }
+  cap() {
+    if (this.dragged !== null) return this.dragged;
+    const cap = shared(spacesFitKey())?.cap;
+    return typeof cap !== "number" || cap === OLD_LEAST ? Infinity : cap;
+  }
+  drag(px) {
+    this.dragged = Math.round(Math.max(px, OPEN_LEAST));
+  }
   // Saved once it's let go, since saving draws every panel again.
-  drop() { if (this.dragged !== null) setShared(spacesFitKey(), { cap: this.dragged }); this.dragged = null; }
+  drop() {
+    if (this.dragged !== null) setShared(spacesFitKey(), { cap: this.dragged });
+    this.dragged = null;
+  }
   // Folded or open again, the blocks around the column are another height from that very draw on, and it says so only after.
   // The two lists are as tall as they last were that way.
   folds(narrow) {
-    if (this.total) for (const [id, px] of Object.entries(blocksTall(!narrow))) this.total += px - blocksTall(narrow)[id];
-    const { spaces, inbox } = this, then = this.other;
+    if (this.total)
+      for (const [id, px] of Object.entries(blocksTall(!narrow))) this.total += px - blocksTall(narrow)[id];
+    const { spaces, inbox } = this,
+      then = this.other;
     this.other = { spaces, inbox };
     if (then) Object.assign(this, then);
   }
   // Until the column has a size, only what it takes for sure.
   // Inbox counts as tall as it ends up, up to what Agents keeps: once Spaces is held here, half of what's left for the two is no more than that.
-  spacesMost() { return this.own ? windowTall() : Math.max(OPEN_LEAST, Math.min(this.cap(), this.total - Math.min(this.inbox, AGENTS_ROOM) - AGENTS_ROOM)); }
+  spacesMost() {
+    return this.own
+      ? windowTall()
+      : Math.max(OPEN_LEAST, Math.min(this.cap(), this.total - Math.min(this.inbox, AGENTS_ROOM) - AGENTS_ROOM));
+  }
   // What Inbox and Agents have between them. Spaces counts as tall as it is open, folded or not, so folding it gives
   // its room to Agents, and never moves its own heading from under the pointer.
-  below() { return this.own ? windowTall() : this.total ? Math.max(0, this.total - Math.min(this.spaces, this.spacesMost())) : 0; }
+  below() {
+    return this.own
+      ? windowTall()
+      : this.total
+        ? Math.max(0, this.total - Math.min(this.spaces, this.spacesMost()))
+        : 0;
+  }
 }
 
 // How tall a card beside the folded sidebar can be: from the Inbox's cell down to the window's end, less a margin. A taller one
 // would be moved up, and the Inbox's would come away from its cell.
-const ROW_TOP = 46, CLEAR = 16;
-export const grownRoom = () => windowTall() - (findNode(layout(), "sidebar-top")?.size?.px ?? ROW_TOP) - blocksTall(true).pages - CLEAR;
+const ROW_TOP = 46,
+  CLEAR = 16;
+export const grownRoom = () =>
+  windowTall() - (findNode(layout(), "sidebar-top")?.size?.px ?? ROW_TOP) - blocksTall(true).pages - CLEAR;
 
 // One folded at an older, narrower width, or dragged under it, gets the width what's in it is drawn for, and its foot the height.
 // So do panels of a copy's own, whose height can be another than the one Herdr kept.

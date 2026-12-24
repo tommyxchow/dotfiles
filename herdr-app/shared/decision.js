@@ -6,7 +6,10 @@ import { plain } from "./markdown.js";
 
 // As bin/activity.mjs allows.
 const TITLE_MAX = 140;
-export const flat = (text) => plain(text ?? "").replace(/\s+/g, " ").trim();
+export const flat = (text) =>
+  plain(text ?? "")
+    .replace(/\s+/g, " ")
+    .trim();
 const ended = (text) => (/[.!?…]$/.test(text) ? text : `${text}.`);
 const cut = (text, most) => (text.length > most ? `${text.slice(0, most - 1).replace(/\s+\S*$/, "")}…` : text);
 export const capital = (text) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -16,33 +19,70 @@ export const shownLetter = (letter) => (letter ?? "").toUpperCase();
 // The title of what was decided starts with what was picked, "41a and 42b: ...", in small letters.
 // They end there, so words that start with a number, like "2x zoom", aren't them.
 const TAGS = /^[A-Z]{0,2}\d+[a-z]?(?:(?:, | and )[A-Z]{0,2}\d+[a-z]?)*(?=: |, sent back|$)/i;
-export const shownTitle = ({ kind, title }) => (kind === "decided" ? title.replace(TAGS, (tags) => tags.replace(/\d[a-z]\b/g, shownLetter)) : title);
+export const shownTitle = ({ kind, title }) =>
+  kind === "decided" ? title.replace(TAGS, (tags) => tags.replace(/\d[a-z]\b/g, shownLetter)) : title;
 // A doc's choice has its words as { text } and a sidebar's as a string. One that is only a picture has what the picture shows.
-export const named = (option) => (flat(option?.label?.text ?? option?.label) || flat(option?.body?.text ?? option?.why) || flat(option?.shows)).replace(/\.$/, "");
+export const named = (option) =>
+  (
+    flat(option?.label?.text ?? option?.label) ||
+    flat(option?.body?.text ?? option?.why) ||
+    flat(option?.shows)
+  ).replace(/\.$/, "");
 
 // An answer with a note and no pick, to a question that had choices, asks for another round of it. The
 // question waits on its agent then, and nothing was decided.
-export const isSentBack = (ask, answer) => Boolean(ask.options?.length && !answer?.pick && !answer?.words && answer?.note?.trim());
+export const isSentBack = (ask, answer) =>
+  Boolean(ask.options?.length && !answer?.pick && !answer?.words && answer?.note?.trim());
 export const listOf = (tags) => (tags.length > 1 ? `${tags.slice(0, -1).join(", ")} and ${tags.at(-1)}` : tags[0]);
 
 // One answer as its line of the story, which `wordsOf` reads back.
-const lineOf = ({ id, title, pick, says, over, note }) => [`${id ? `${id}. ` : ""}${ended(flat(title))}`, pick && ended(`Picked ${[pick, says].filter(Boolean).join(", ")}`), over.length > 0 && ended(`Over ${over.join("; ")}`), note && ended(`Your note: ${note}`)].filter(Boolean).join(" ");
+const lineOf = ({ id, title, pick, says, over, note }) =>
+  [
+    `${id ? `${id}. ` : ""}${ended(flat(title))}`,
+    pick && ended(`Picked ${[pick, says].filter(Boolean).join(", ")}`),
+    over.length > 0 && ended(`Over ${over.join("; ")}`),
+    note && ended(`Your note: ${note}`),
+  ]
+    .filter(Boolean)
+    .join(" ");
 
 // `asks` are the questions answered, each { id, key, title, options }, and `answers` what was said to
 // each by its key, as { pick, note }.
 export function decision(asks, answers) {
   const all = asks.map((ask) => {
-    const { pick, note } = answers[ask.key], option = ask.options.find((o) => o.letter === pick), over = ask.options.filter((o) => option && o !== option);
-    return { ask, back: isSentBack(ask, answers[ask.key]), pick: option ? pick : "", says: named(option), note: flat(note), over: over.map((o) => [o.letter, named(o)].filter(Boolean).join(", ")) };
+    const { pick, note } = answers[ask.key],
+      option = ask.options.find((o) => o.letter === pick),
+      over = ask.options.filter((o) => option && o !== option);
+    return {
+      ask,
+      back: isSentBack(ask, answers[ask.key]),
+      pick: option ? pick : "",
+      says: named(option),
+      note: flat(note),
+      over: over.map((o) => [o.letter, named(o)].filter(Boolean).join(", ")),
+    };
   });
-  const back = all.filter((one) => one.back), rest = all.filter((one) => !one.back);
-  const tags = rest.map(({ ask, pick }) => `${ask.id ?? ""}${ask.id ? pick : ""}`).filter(Boolean), picked = rest.map(({ ask, says, note }) => says || note || flat(ask.title)).filter(Boolean);
+  const back = all.filter((one) => one.back),
+    rest = all.filter((one) => !one.back);
+  const tags = rest.map(({ ask, pick }) => `${ask.id ?? ""}${ask.id ? pick : ""}`).filter(Boolean),
+    picked = rest.map(({ ask, says, note }) => says || note || flat(ask.title)).filter(Boolean);
   // One answer has room for its question too, and one whose choice has no words has only that.
-  const words = rest.length === 1 && all.length === 1 && (rest[0].says || rest[0].note) ? `${ended(capital(picked[0]))} ${flat(asks[0].title)}` : capital(picked.join("; "));
-  const went = back.length ? `${rest.length ? "sent" : "Sent"} back ${listOf(back.map(({ ask }) => ask.id).filter(Boolean)) ?? (back.length > 1 ? `${back.length} questions` : "a question")}` : "";
+  const words =
+    rest.length === 1 && all.length === 1 && (rest[0].says || rest[0].note)
+      ? `${ended(capital(picked[0]))} ${flat(asks[0].title)}`
+      : capital(picked.join("; "));
+  const went = back.length
+    ? `${rest.length ? "sent" : "Sent"} back ${listOf(back.map(({ ask }) => ask.id).filter(Boolean)) ?? (back.length > 1 ? `${back.length} questions` : "a question")}`
+    : "";
   const decided = [listOf(tags), words].filter(Boolean).join(": ");
-  const title = !back.length ? cut(decided, TITLE_MAX) : rest.length ? `${cut(decided, TITLE_MAX - went.length - 2)}, ${went}`
-    : cut(`${went}: ${back.length === 1 ? back[0].note : back.map(({ ask }) => flat(ask.title)).join("; ")}`, TITLE_MAX);
+  const title = !back.length
+    ? cut(decided, TITLE_MAX)
+    : rest.length
+      ? `${cut(decided, TITLE_MAX - went.length - 2)}, ${went}`
+      : cut(
+          `${went}: ${back.length === 1 ? back[0].note : back.map(({ ask }) => flat(ask.title)).join("; ")}`,
+          TITLE_MAX,
+        );
   return {
     title,
     more: all.map(({ ask, ...one }) => lineOf({ id: ask.id, title: ask.title, ...one })).join("\n"),
@@ -52,10 +92,23 @@ export function decision(asks, answers) {
 // The same answers for a program, word for word: see `answers` in activity.js. `to` is the terminal of
 // the session that asked, and `doc` the file a question is in. `says` is the choice in words, since the
 // letter can be another choice by the time it's read.
-export const recorded = (asks, answers, { to = null, path = null }) => asks.map((ask) => {
-  const { pick, note } = answers[ask.key], doc = ask.path ?? path, says = pick && named(ask.options.find((o) => o.letter === pick));
-  return { ...(ask.id && { id: String(ask.id) }), key: ask.key, title: flat(ask.title), ...(pick && { pick }), ...(says && { says }), ...(note?.trim() && { note: note.trim() }), ...(isSentBack(ask, answers[ask.key]) && { back: true }), ...(doc && { doc }), ...(to && { to }) };
-});
+export const recorded = (asks, answers, { to = null, path = null }) =>
+  asks.map((ask) => {
+    const { pick, note } = answers[ask.key],
+      doc = ask.path ?? path,
+      says = pick && named(ask.options.find((o) => o.letter === pick));
+    return {
+      ...(ask.id && { id: String(ask.id) }),
+      key: ask.key,
+      title: flat(ask.title),
+      ...(pick && { pick }),
+      ...(says && { says }),
+      ...(note?.trim() && { note: note.trim() }),
+      ...(isSentBack(ask, answers[ask.key]) && { back: true }),
+      ...(doc && { doc }),
+      ...(to && { to }),
+    };
+  });
 
 // The same read back: each question answered in the log's lines (activity.js), the newest first and once each, with ones
 // answered together in the order they were asked, as
@@ -63,21 +116,51 @@ export const recorded = (asks, answers, { to = null, path = null }) => asks.map(
 // question's own, `over` is what lost, as { letter, says }, and `entry` the log's entry. One sent back since isn't in it, for nothing is decided until it's asked again.
 export function answered(lines) {
   const found = new Map();
-  for (const { answers = [], more = "", at, id: entry, by = "" } of lines) answers.forEach((one, i) => {
-    const row = `${one.doc}#${one.id || one.key}`, told = wordsOf(one, more.split("\n")[i] ?? "");
-    found.set(row, { row, key: one.key, id: one.id || null, title: one.title, pick: one.pick || null, says: one.says || told.says, over: told.over, note: one.note, at, entry, by, doc: one.doc || null, back: one.back });
-  });
+  for (const { answers = [], more = "", at, id: entry, by = "" } of lines)
+    answers.forEach((one, i) => {
+      const row = `${one.doc}#${one.id || one.key}`,
+        told = wordsOf(one, more.split("\n")[i] ?? "");
+      found.set(row, {
+        row,
+        key: one.key,
+        id: one.id || null,
+        title: one.title,
+        pick: one.pick || null,
+        says: one.says || told.says,
+        over: told.over,
+        note: one.note,
+        at,
+        entry,
+        by,
+        doc: one.doc || null,
+        back: one.back,
+      });
+    });
   return [...found.values()].filter((one) => !one.back).sort((a, b) => b.at - a.at);
 }
 // What `decision` wrote of one answer: "10. Menu look. Picked a, one list. Over b, two; c, none. Your note: ..."
 function wordsOf({ id, title, pick }, line) {
-  const lead = `${id ? `${id}. ` : ""}${ended(title)} Picked ${pick}`, [, says = "", over = "", end = "."] = (pick && line.startsWith(lead) && /^(?:, (.*?))?[.!?…](?: Over ([a-z](?:, .*?|; .*?)?)([.!?…]))?(?= Your note: |$)/.exec(line.slice(lead.length))) || [];
+  const lead = `${id ? `${id}. ` : ""}${ended(title)} Picked ${pick}`,
+    [, says = "", over = "", end = "."] =
+      (pick &&
+        line.startsWith(lead) &&
+        /^(?:, (.*?))?[.!?…](?: Over ([a-z](?:, .*?|; .*?)?)([.!?…]))?(?= Your note: |$)/.exec(
+          line.slice(lead.length),
+        )) ||
+      [];
   const lost = [];
   // A choice's own words can hold "; b, " too, but the letters only go up, never name the pick, and the last of one is it.
   for (const part of over ? `${over}${end === "." ? "" : end}`.split(/; (?=[a-z](?:, |;|$))/) : []) {
-    const last = lost.at(-1), again = part[0] === last?.letter && lost.length > 1;
-    if (last && !again && (part[0] === pick || part[0] <= last.letter)) { last.says += `; ${part}`; continue; }
-    if (again) { lost.pop(); lost.at(-1).says += `; ${last.letter}, ${last.says}`; }
+    const last = lost.at(-1),
+      again = part[0] === last?.letter && lost.length > 1;
+    if (last && !again && (part[0] === pick || part[0] <= last.letter)) {
+      last.says += `; ${part}`;
+      continue;
+    }
+    if (again) {
+      lost.pop();
+      lost.at(-1).says += `; ${last.letter}, ${last.says}`;
+    }
     lost.push({ letter: part[0], says: part.slice(3) });
   }
   return { says, over: lost };
@@ -89,5 +172,14 @@ export function toldIn({ answers = [], more = "" }) {
   const lines = more.split("\n");
   if (!answers.length || lines.length !== answers.length) return null;
   const told = answers.map((one, i) => ({ ...one, ...wordsOf(one, lines[i]), ...(one.says && { says: one.says }) }));
-  return told.every((one, i) => lineOf({ ...one, note: flat(one.note), over: one.over.map((o) => [o.letter, o.says].filter(Boolean).join(", ")) }) === lines[i]) ? told : null;
+  return told.every(
+    (one, i) =>
+      lineOf({
+        ...one,
+        note: flat(one.note),
+        over: one.over.map((o) => [o.letter, o.says].filter(Boolean).join(", ")),
+      }) === lines[i],
+  )
+    ? told
+    : null;
 }

@@ -19,64 +19,234 @@ import { namedSteps } from "./steps-view.js";
 import { stateColor, stateMark, stateSaid, stateWords, stepState } from "./work-states.js";
 
 // `LEAD` is the size of what an agent is for, a step over the words around it.
-const GAP = 8, METER_PX = 48, LEAD = 14;
+const GAP = 8,
+  METER_PX = 48,
+  LEAD = 14;
 
 // A color by the name plain data can carry: a theme color's, or "wrong" for the one trouble has.
 export const hueIn = (t, name) => (name === "wrong" ? stateColor(t, "wrong") : t[name]);
 // Facts another mod sent as plain data, with this theme's colors: `work` lines have a `hue` and `did` a `kind`.
-export const drawn = (t, { work = [], did = [], ...rest }) => ({ ...rest, work: work.map(({ hue, ...one }) => ({ ...one, color: hueIn(t, hue) })), did: did.map(({ kind, ...one }) => ({ ...one, icon: kindIcon(t, kind) })) });
+export const drawn = (t, { work = [], did = [], ...rest }) => ({
+  ...rest,
+  work: work.map(({ hue, ...one }) => ({ ...one, color: hueIn(t, hue) })),
+  did: did.map(({ kind, ...one }) => ({ ...one, icon: kindIcon(t, kind) })),
+});
 // The same for one agent as the sidebar shares it (home-data.js). `said` is its last words, where the view has them.
-export const cardFacts = (t, { address, name, app, state, wrong, says, task, steps, time, model, work, context, did, since, finished }, said) => ({ id: address, name, icon: app && appIcon(app, ICON, t), state, says: stateSaid(state, { since, finished }),
-  task, steps, time, model, now: stepState(state, wrong), doing: says, said, ...drawn(t, { work, context, did }) });
+export const cardFacts = (
+  t,
+  { address, name, app, state, wrong, says, task, steps, time, model, work, context, did, since, finished },
+  said,
+) => ({
+  id: address,
+  name,
+  icon: app && appIcon(app, ICON, t),
+  state,
+  says: stateSaid(state, { since, finished }),
+  task,
+  steps,
+  time,
+  model,
+  now: stepState(state, wrong),
+  doing: says,
+  said,
+  ...drawn(t, { work, context, did }),
+});
 const label = (t, words) => div().text_color(t.dim).child(words);
 
 // What it's for leads where that's known, with whose it is small above it, since that's what tells one agent from the
 // next to someone who doesn't follow them. Without it the name leads.
-export const goalOf = ({ task, name }) => (task && task.trim().toLowerCase() !== name.trim().toLowerCase() ? task : null);
+export const goalOf = ({ task, name }) =>
+  task && task.trim().toLowerCase() !== name.trim().toLowerCase() ? task : null;
 // In a card that opens, `picks` lets the words be selected. A card on the page is one button, which that would take the press from.
 export function cardHead(t, { id, name, icon, state, says, task, note, who = [] }, picks = false) {
-  const goal = goalOf({ task, name }), words = (what, said, color) => (picks ? selectable(`card-${what}-${id}`, said, color) : said);
-  return v_flex().id(`card-head-${id}`).gap(2)
-    .child(h_flex().gap(GAP).items_center().when(Boolean(icon), (el) => el.child(icon)).child(div().flex_1().min_w(0).when(Boolean(goal), (el) => el.text_color(t.muted)).when(!goal, (el) => el.font_semibold()).child(words("name", name, goal ? t.muted : null)))
-      .when(Boolean(says), (el) => el.child(h_flex().flex_none().gap(6).items_center().text_color(stateWords(t, state, t.muted)).children([stateMark(t, state), div().child(says)].filter(Boolean)))))
+  const goal = goalOf({ task, name }),
+    words = (what, said, color) => (picks ? selectable(`card-${what}-${id}`, said, color) : said);
+  return v_flex()
+    .id(`card-head-${id}`)
+    .gap(2)
+    .child(
+      h_flex()
+        .gap(GAP)
+        .items_center()
+        .when(Boolean(icon), (el) => el.child(icon))
+        .child(
+          div()
+            .flex_1()
+            .min_w(0)
+            .when(Boolean(goal), (el) => el.text_color(t.muted))
+            .when(!goal, (el) => el.font_semibold())
+            .child(words("name", name, goal ? t.muted : null)),
+        )
+        .when(Boolean(says), (el) =>
+          el.child(
+            h_flex()
+              .flex_none()
+              .gap(6)
+              .items_center()
+              .text_color(stateWords(t, state, t.muted))
+              .children([stateMark(t, state), div().child(says)].filter(Boolean)),
+          ),
+        ),
+    )
     .when(Boolean(goal), (el) => el.child(div().text_size(LEAD).font_semibold().child(words("goal", goal))))
-    .when(Boolean(note), (el) => el.child(div().text_color(t.muted).child(who.length ? namedLines(t, note, who) : words("note", note, t.muted))));
+    .when(Boolean(note), (el) =>
+      el.child(
+        div()
+          .text_color(t.muted)
+          .child(who.length ? namedLines(t, note, who) : words("note", note, t.muted)),
+      ),
+    );
 }
 
 // How full an agent is, as a bar.
-export const fullBar = (t, { percent, high, width = METER_PX }) => div().w(width).h(4).flex_none().rounded(2).bg(t.input)
-  .child(div().w(Math.round((width * Math.min(percent, 100)) / 100)).h_full().rounded(2).bg(high ? t.nearly_full : t.muted));
+export const fullBar = (t, { percent, high, width = METER_PX }) =>
+  div()
+    .w(width)
+    .h(4)
+    .flex_none()
+    .rounded(2)
+    .bg(t.input)
+    .child(
+      div()
+        .w(Math.round((width * Math.min(percent, 100)) / 100))
+        .h_full()
+        .rounded(2)
+        .bg(high ? t.nearly_full : t.muted),
+    );
 
-export const cardMeter = (t, { id, context, model }) => h_flex().id(`card-meter-${id}`).gap(GAP).items_center().text_color(t.dim)
-  .when(Boolean(context), (el) => el.child(fullBar(t, context))
-    .child(div().flex_none().when(context.high, (words) => words.text_color(t.nearly_full_words)).child(context.says)))
-  .when(Boolean(model), (el) => el.child(div().flex_1()).child(div().flex_none().child(model)));
+export const cardMeter = (t, { id, context, model }) =>
+  h_flex()
+    .id(`card-meter-${id}`)
+    .gap(GAP)
+    .items_center()
+    .text_color(t.dim)
+    .when(Boolean(context), (el) =>
+      el.child(fullBar(t, context)).child(
+        div()
+          .flex_none()
+          .when(context.high, (words) => words.text_color(t.nearly_full_words))
+          .child(context.says),
+      ),
+    )
+    .when(Boolean(model), (el) => el.child(div().flex_1()).child(div().flex_none().child(model)));
 
 // What its one line is, by its state. The head says that one needs you, so what it asks stands on its own.
 const DOING = { blocked: "", working: "Now", waiting: "Now" };
 // `id` is its own within the card, and with `copies` a button beside the title copies them all.
-export const cardWords = (t, id, title, words, { color = t.foreground, copies = false } = {}) => v_flex().when(Boolean(title), (el) => el.child(h_flex().justify_between().child(label(t, title)).children(copies ? copyMark(t, `${id}-copy`, words) : [])))
-  .child(selectable(id, words, color));
+export const cardWords = (t, id, title, words, { color = t.foreground, copies = false } = {}) =>
+  v_flex()
+    .when(Boolean(title), (el) =>
+      el.child(
+        h_flex()
+          .justify_between()
+          .child(label(t, title))
+          .children(copies ? copyMark(t, `${id}-copy`, words) : []),
+      ),
+    )
+    .child(selectable(id, words, color));
 
 // Each part of a branch up to a slash or a dash is its own, so a long one goes on to the next line there. 1.45 is the card's own line height
 // (hover-card.js), kept at the smaller size so the line stays as tall as the others.
 function withCode({ says, code }) {
   if (!code || !says.endsWith(code)) return says;
   const inCode = codeWords();
-  return h_flex().flex_wrap().items_baseline().child(div().flex_none().child(`${says.slice(0, -code.length).trimEnd()}\u00a0`))
-    .children(code.match(/[^/-]*[/-]?/g).filter(Boolean).map((part) => div().max_w("100%").map(inCode).line_height((1.45 * TEXT) / CODE_TEXT).child(part)));
+  return h_flex()
+    .flex_wrap()
+    .items_baseline()
+    .child(
+      div()
+        .flex_none()
+        .child(`${says.slice(0, -code.length).trimEnd()}\u00a0`),
+    )
+    .children(
+      code
+        .match(/[^/-]*[/-]?/g)
+        .filter(Boolean)
+        .map((part) =>
+          div()
+            .max_w("100%")
+            .map(inCode)
+            .line_height((1.45 * TEXT) / CODE_TEXT)
+            .child(part),
+        ),
+    );
 }
 
 export function agentCard(t, facts) {
-  const { id, state, steps, time, now, work = [], doing, said, model, context, did = [], shows, room = CARD_ROOM } = facts;
-  return v_flex().gap(10).children([
-    cardHead(t, facts, true),
-    doing && cardWords(t, `card-doing-${id}`, DOING[state] ?? "Status", doing),
-    steps && v_flex().gap(6).children([time && div().id(`time-${id}`).text_color(t.muted).child(time), namedSteps(t, id, steps, now, room)].filter(Boolean)),
-    work.length > 0 && v_flex().gap(2).children(work.map((one, i) => h_flex().id(`fact-${id}-${i}`).gap(GAP).items_center().when(Boolean(one.url), (el) => el.cursor_pointer().hover((s) => s.underline()).on_click((_e, cx) => cx.open_url(one.url))).child(svg(one.icon).size(ICON).flex_none().text_color(one.color)).when(Boolean(one.counts), (el) => el.child(lineCounts(t, one.counts, TEXT))).child(div().flex_1().min_w(0).when(Boolean(one.counts), (el) => el.text_color(t.muted)).child(withCode(one))))),
-    said && said !== doing && cardWords(t, `card-said-${id}`, "Last said", said, { copies: true }),
-    did.length > 0 && v_flex().gap(2).child(label(t, "Lately")).children(did.map((one) => h_flex().id(`did-${id}-${one.id}`).gap(GAP).items_center().child(one.icon).child(div().flex_1().min_w(0).truncate().child(one.title)).child(div().flex_none().text_color(t.dim).child(one.at)))),
+  const {
+    id,
+    state,
+    steps,
+    time,
+    now,
+    work = [],
+    doing,
+    said,
+    model,
+    context,
+    did = [],
     shows,
-    (context || model) && cardMeter(t, facts),
-  ].filter(Boolean));
+    room = CARD_ROOM,
+  } = facts;
+  return v_flex()
+    .gap(10)
+    .children(
+      [
+        cardHead(t, facts, true),
+        doing && cardWords(t, `card-doing-${id}`, DOING[state] ?? "Status", doing),
+        steps &&
+          v_flex()
+            .gap(6)
+            .children(
+              [
+                time && div().id(`time-${id}`).text_color(t.muted).child(time),
+                namedSteps(t, id, steps, now, room),
+              ].filter(Boolean),
+            ),
+        work.length > 0 &&
+          v_flex()
+            .gap(2)
+            .children(
+              work.map((one, i) =>
+                h_flex()
+                  .id(`fact-${id}-${i}`)
+                  .gap(GAP)
+                  .items_center()
+                  .when(Boolean(one.url), (el) =>
+                    el
+                      .cursor_pointer()
+                      .hover((s) => s.underline())
+                      .on_click((_e, cx) => cx.open_url(one.url)),
+                  )
+                  .child(svg(one.icon).size(ICON).flex_none().text_color(one.color))
+                  .when(Boolean(one.counts), (el) => el.child(lineCounts(t, one.counts, TEXT)))
+                  .child(
+                    div()
+                      .flex_1()
+                      .min_w(0)
+                      .when(Boolean(one.counts), (el) => el.text_color(t.muted))
+                      .child(withCode(one)),
+                  ),
+              ),
+            ),
+        said && said !== doing && cardWords(t, `card-said-${id}`, "Last said", said, { copies: true }),
+        did.length > 0 &&
+          v_flex()
+            .gap(2)
+            .child(label(t, "Lately"))
+            .children(
+              did.map((one) =>
+                h_flex()
+                  .id(`did-${id}-${one.id}`)
+                  .gap(GAP)
+                  .items_center()
+                  .child(one.icon)
+                  .child(div().flex_1().min_w(0).truncate().child(one.title))
+                  .child(div().flex_none().text_color(t.dim).child(one.at)),
+              ),
+            ),
+        shows,
+        (context || model) && cardMeter(t, facts),
+      ].filter(Boolean),
+    );
 }

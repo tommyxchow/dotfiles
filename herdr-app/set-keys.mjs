@@ -18,7 +18,9 @@ import { OWN_KEYS, LAYOUT_KEYS, LISTENS } from "./shared/own-keys.js";
 import { HERDRS, OURS, SEARCH, bindingOf } from "./shared/search.js";
 
 export function withSearch(keys, search = SEARCH) {
-  const want = bindingOf(search), other = bindingOf(search === OURS ? HERDRS : OURS), bound = Object.entries(keys.global ?? {});
+  const want = bindingOf(search),
+    other = bindingOf(search === OURS ? HERDRS : OURS),
+    bound = Object.entries(keys.global ?? {});
   if (bound.some(([, action]) => action === want) || !bound.some(([, action]) => action === other)) return null;
   return { ...keys, global: Object.fromEntries(bound.map(([key, action]) => [key, action === other ? want : action])) };
 }
@@ -28,15 +30,30 @@ const commandOf = (action) => (action?.command && Object.keys(action).length ===
 
 // A line of ours for a command that's gone goes too, or after a revert the key would do nothing.
 export function withOwn(keys) {
-  const ours = new Map(Object.entries(OWN_KEYS).map(([name, command]) => [command, `${LISTENS}.${name}`])), line = new RegExp(`^${LISTENS}\\.(close|rename)-`);
-  const had = keys[LAYOUT_KEYS] ?? {}, own = Object.entries(had).filter(([, action]) => !line.test(commandOf(action))), taken = new Set(own.map(([key]) => key));
-  const want = Object.fromEntries([...own, ...Object.entries(keys.global ?? {}).map(([key, action]) => [key, commandOf(action)]).filter(([key, command]) => ours.has(command) && !taken.has(key)).map(([key, command]) => [key, ours.get(command)])]);
-  if (Object.keys(want).length === Object.keys(had).length && Object.entries(want).every(([key, action]) => had[key] === action)) return null;
+  const ours = new Map(Object.entries(OWN_KEYS).map(([name, command]) => [command, `${LISTENS}.${name}`])),
+    line = new RegExp(`^${LISTENS}\\.(close|rename)-`);
+  const had = keys[LAYOUT_KEYS] ?? {},
+    own = Object.entries(had).filter(([, action]) => !line.test(commandOf(action))),
+    taken = new Set(own.map(([key]) => key));
+  const want = Object.fromEntries([
+    ...own,
+    ...Object.entries(keys.global ?? {})
+      .map(([key, action]) => [key, commandOf(action)])
+      .filter(([key, command]) => ours.has(command) && !taken.has(key))
+      .map(([key, command]) => [key, ours.get(command)]),
+  ]);
+  if (
+    Object.keys(want).length === Object.keys(had).length &&
+    Object.entries(want).every(([key, action]) => had[key] === action)
+  )
+    return null;
   const { [LAYOUT_KEYS]: _had, ...rest } = keys;
   return Object.keys(want).length ? { ...rest, [LAYOUT_KEYS]: want } : rest;
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
-  const keys = JSON.parse(readFileSync(process.argv[2], "utf8")), searched = withSearch(keys), changed = withOwn(searched ?? keys) ?? searched;
+  const keys = JSON.parse(readFileSync(process.argv[2], "utf8")),
+    searched = withSearch(keys),
+    changed = withOwn(searched ?? keys) ?? searched;
   if (changed) console.log(JSON.stringify(changed, null, 2));
 }

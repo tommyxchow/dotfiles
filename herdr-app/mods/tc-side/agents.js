@@ -54,7 +54,19 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { agents, terminals, focused, spaces, machines, hc, run, shared, setAgentOrder, window, layoutOptions } from "herdr";
+import {
+  agents,
+  terminals,
+  focused,
+  spaces,
+  machines,
+  hc,
+  run,
+  shared,
+  setAgentOrder,
+  window,
+  layoutOptions,
+} from "herdr";
 import { beingRedone } from "./answering.js";
 import { Finished, closePx } from "./finished.js";
 import { GROUP_H, GROUP_TOP, HELD, HOLDING, SIDES_PX, YOU, isHq, nameOf, spoken } from "./parts.js";
@@ -79,42 +91,79 @@ import { holdsOf, spelled, wordsOf } from "./pipeline.js";
 
 // A status's color as text: the darker amber, which reads at this size, and none for what needs you, which has a dot: on
 // its row, or in the group's heading while that's folded.
-const statusText = (t, status) => ({ blocked: t.foreground, wrong: stateColor(t, "wrong"), working: t.working_words, done: t.finished_words })[status] ?? t[status];
+const statusText = (t, status) =>
+  ({ blocked: t.foreground, wrong: stateColor(t, "wrong"), working: t.working_words, done: t.finished_words })[
+    status
+  ] ?? t[status];
 export const groupedBySpace = () => shared("agents.sort") === "grouped";
 
 // Null for this computer.
-const machineOf = address => address.includes("/") ? address.split("/")[0] : null;
+const machineOf = (address) => (address.includes("/") ? address.split("/")[0] : null);
 
 // Every agent with a row of its own: Herdr's, then those with no pane that would otherwise be
 // under nobody, since no agent above them has a row: the parent closed, or quit to a shell. One's `done` is idle, as a helper's is, since with no
 // pane nothing marks it as seen; a click peeks at it.
 export function listedAgents(all = terminals()) {
   // One that only just started has no state yet, which counts as idle.
-  const list = agents().map(a => (a.status ? a : { ...a, status: "idle" })), listed = new Set(list.map(a => a.address));
+  const list = agents().map((a) => (a.status ? a : { ...a, status: "idle" })),
+    listed = new Set(list.map((a) => a.address));
   // A machine has no panes here until its layout is read, so all its workers would look left behind.
-  const loading = new Set(machines().filter(m => m.layout === "loading").map(m => m.name));
-  const live = new Map(all.filter(k => k.state === "live").map(k => [k.address, k])), shown = focused()?.agent;
+  const loading = new Set(
+    machines()
+      .filter((m) => m.layout === "loading")
+      .map((m) => m.name),
+  );
+  const live = new Map(all.filter((k) => k.state === "live").map((k) => [k.address, k])),
+    shown = focused()?.agent;
   // An agent with a parent has a row itself or sits under one, so the look up stops there.
   // What HQ started is work of its own, so it sorts by its state like any other agent, rather than under HQ.
   // By space it stays there, having no space to sort by.
-  const out = k => !groupedBySpace() && isHq(live.get(k.parent));
-  const under = k => { const up = live.get(k.parent); return Boolean(up) && (listed.has(up.address) || Boolean(up.program?.agent && up.parent) || under(up)); };
-  return [...list, ...[...live.values()].filter(k => k.program?.agent && k.parent && !listed.has(k.address) && !loading.has(machineOf(k.address)) && (out(k) || !under(k))).map(k => ({
-    address: k.address, status: kidStatus(k) ?? "idle", pane: null, tab: null, space: null, space_name: null, tab_name: null, title: k.title,
-    program: k.program, seq: 0, pinned: Boolean(k.labels?.["herdr.pinned"]), focused: k.address === shown,
-  }))];
+  const out = (k) => !groupedBySpace() && isHq(live.get(k.parent));
+  const under = (k) => {
+    const up = live.get(k.parent);
+    return Boolean(up) && (listed.has(up.address) || Boolean(up.program?.agent && up.parent) || under(up));
+  };
+  return [
+    ...list,
+    ...[...live.values()]
+      .filter(
+        (k) =>
+          k.program?.agent &&
+          k.parent &&
+          !listed.has(k.address) &&
+          !loading.has(machineOf(k.address)) &&
+          (out(k) || !under(k)),
+      )
+      .map((k) => ({
+        address: k.address,
+        status: kidStatus(k) ?? "idle",
+        pane: null,
+        tab: null,
+        space: null,
+        space_name: null,
+        tab_name: null,
+        title: k.title,
+        program: k.program,
+        seq: 0,
+        pinned: Boolean(k.labels?.["herdr.pinned"]),
+        focused: k.address === shown,
+      })),
+  ];
 }
 
 // A helper's status as its row draws it.
-const kidStatus = k => { const s = shownStatus(k); return s === "error" ? "blocked" : s === "done" ? "idle" : s; };
+const kidStatus = (k) => {
+  const s = shownStatus(k);
+  return s === "error" ? "blocked" : s === "done" ? "idle" : s;
+};
 
 // Each listed agent's helper rows, nested: { terminal, status, depth } per helper, where
 // depth is how many helpers sit above it. A sub-agent with a pane has its own row, so
 // it isn't repeated under its parent.
 export function helperTrees(list, all, shownAs = (_k, status) => status) {
   // One that hasn't said how it is yet is idle, as it is among the listed agents.
-  const statusOf = k => shownAs(k, kidStatus(k) ?? (isPlain(k) ? null : "idle"));
-  const listed = new Set(list.map(a => a.address));
+  const statusOf = (k) => shownAs(k, kidStatus(k) ?? (isPlain(k) ? null : "idle"));
+  const listed = new Set(list.map((a) => a.address));
   const families = new Map();
   for (const k of all) {
     if (!k.parent || k.state !== "live" || listed.has(k.address)) continue;
@@ -122,17 +171,20 @@ export function helperTrees(list, all, shownAs = (_k, status) => status) {
     families.get(k.parent).push(k);
   }
   // Needs you first, then working, waiting and idle, so a helper that needs you is on top.
-  const tree = (parent, depth = 0) => [...(families.get(parent) ?? [])]
-    .sort((x, y) => urgency(statusOf(y)) - urgency(statusOf(x)))
-    .flatMap(k => [{ terminal: k, status: statusOf(k), depth }, ...tree(k.address, depth + 1)]);
-  return new Map(list.map(a => [a.address, tree(a.address)]));
+  const tree = (parent, depth = 0) =>
+    [...(families.get(parent) ?? [])]
+      .sort((x, y) => urgency(statusOf(y)) - urgency(statusOf(x)))
+      .flatMap((k) => [{ terminal: k, status: statusOf(k), depth }, ...tree(k.address, depth + 1)]);
+  return new Map(list.map((a) => [a.address, tree(a.address)]));
 }
 
 const STATUS_LINE_PX = 18;
 // The name starts this far in, after the icon and its gap, and the status lines up with it.
-const GAP = 8, INDENT_PX = ICON + GAP;
+const GAP = 8,
+  INDENT_PX = ICON + GAP;
 // Under this much room the words need the whole line, so the steps wait for the card.
-const STEPS_FROM_PX = 130, STEPS_BESIDE_PX = 230;
+const STEPS_FROM_PX = 130,
+  STEPS_BESIDE_PX = 230;
 // From this much its status is in words over the steps, a column of its own at the row's end (shared/steps-view.js).
 // Under it the mark and closer steps say it, and the card has the words.
 const WORDS_FROM_PX = 270;
@@ -150,13 +202,13 @@ function labelsFor(list, ownName) {
   const sps = spaces();
   const tabs = new Map();
   for (const s of sps) s.tabs.forEach((tab, i) => tabs.set(tab.id, { tab, at: i }));
-  const namedTab = a => {
+  const namedTab = (a) => {
     const tab = tabs.get(a.tab)?.tab;
     return tab?.named && tab.name !== a.program?.name ? tab.name : null;
   };
   // An unnamed tab's name is its position label, like "2"; a tab someone named
   // after the program gets its position instead, so two of them still differ.
-  const tabNumber = a => {
+  const tabNumber = (a) => {
     const entry = tabs.get(a.tab);
     if (!entry) return null;
     return entry.tab.named ? String(entry.at + 1) : entry.tab.name;
@@ -178,11 +230,14 @@ function labelsFor(list, ownName) {
 
 // How many of a folded Idle have work left, after its count.
 // `CLEAR` is what keeps those words off the button after them, or the two read as one phrase.
-const UNFINISHED = "unfinished", CLEAR = 8, leftOver = (t, n) => h_flex().flex_none().gap(4).text_color(t.dim).child(figures(n, TEXT)).child(UNFINISHED);
+const UNFINISHED = "unfinished",
+  CLEAR = 8,
+  leftOver = (t, n) => h_flex().flex_none().gap(4).text_color(t.dim).child(figures(n, TEXT)).child(UNFINISHED);
 // How many a folded group's card names, and one line of a card's words.
-const GROUP_MOST = 8, CARD_LINE = 19;
+const GROUP_MOST = 8,
+  CARD_LINE = 19;
 
-const activity = k => (typeof k?.report === "string" ? k.report : k?.report?.msg) || null;
+const activity = (k) => (typeof k?.report === "string" ? k.report : k?.report?.msg) || null;
 
 // "Fable · medium" from the model and effort labels the dotfiles status line
 // publishes (the OpenCode plugin too); either part drops out when unknown.
@@ -197,15 +252,25 @@ function modelLine(k) {
 // The states of its work whose CI run is worth looking into: one still going, and one that didn't pass.
 const RUNS = new Set(["running", "checking", "failed", "stopped"]);
 
-const open = a => a.pane ? run("pane.focus", { pane: a.pane }) : run("terminal.peek", { terminal: a.address });
+const open = (a) => (a.pane ? run("pane.focus", { pane: a.pane }) : run("terminal.peek", { terminal: a.address }));
 
-const helperName = k => k.name || k.template || k.program?.name || k.address;
+const helperName = (k) => k.name || k.template || k.program?.name || k.address;
 
 // Its state's mark (shared/work-states.js), in a slot as wide for all of them. Idle draws nothing in it, so the
 // name doesn't move when it changes. `ring` false leaves the working ring's place empty (ringOver).
-const MARK_PX = 14, RING_PX = 12, LINE_PX = 20, ROW_X = 8, ROW_Y = 7;
+const MARK_PX = 14,
+  RING_PX = 12,
+  LINE_PX = 20,
+  ROW_X = 8,
+  ROW_Y = 7;
 function mark(t, status, ring = true) {
-  return h_flex().w(MARK_PX).h(18).flex_none().items_center().justify_center().children([(ring || status !== "working") && stateMark(t, status)].filter(Boolean));
+  return h_flex()
+    .w(MARK_PX)
+    .h(18)
+    .flex_none()
+    .items_center()
+    .justify_center()
+    .children([(ring || status !== "working") && stateMark(t, status)].filter(Boolean));
 }
 
 // Agent address -> helpers folded (true) or shown (false), as the person last chose. Read fresh
@@ -214,25 +279,31 @@ function helperChoices() {
   try {
     const value = JSON.parse(localStorage.getItem("helpers.folded") ?? "{}");
     return value && typeof value === "object" && !Array.isArray(value) ? value : {};
-  } catch { return {}; }
+  } catch {
+    return {};
+  }
 }
 // The other groups folded, as Idle and Working are kept. What needs you or went wrong opens again with the
 // window, since those are the two not to miss.
 const REOPENS = new Set(["status-blocked", "status-wrong"]);
 const foldedGroups = () => {
-  try { const kept = JSON.parse(localStorage.getItem("groups.folded") ?? "[]"); return new Set(Array.isArray(kept) ? kept : []); }
-  catch { return new Set(); }
+  try {
+    const kept = JSON.parse(localStorage.getItem("groups.folded") ?? "[]");
+    return new Set(Array.isArray(kept) ? kept : []);
+  } catch {
+    return new Set();
+  }
 };
-const saveHelperChoices = choices => localStorage.setItem("helpers.folded", JSON.stringify(choices));
+const saveHelperChoices = (choices) => localStorage.setItem("helpers.folded", JSON.stringify(choices));
 
 // Until the person chooses, the layout's option decides; a helper that needs you always shows.
 function helpersFolded(address, kids, choices) {
-  const forced = kids.some(k => k.status === "blocked");
+  const forced = kids.some((k) => k.status === "blocked");
   return { forced, folded: (choices[address] ?? layoutOptions().helpers === "folded") && !forced };
 }
 
 // A helper that runs an ordinary program, like a shell, and reports nothing: not an agent.
-const isPlain = k => Boolean(k.program) && !k.program.agent && !k.status;
+const isPlain = (k) => Boolean(k.program) && !k.program.agent && !k.status;
 
 // The Agents heading's count: every agent, helpers included whether or not they're folded,
 // the same in both views. A folded parent's fold chip still counts its helpers, and a status
@@ -246,8 +317,11 @@ export function agentCount(list, all) {
 // The addresses of the agents that need you, helpers included: one for each Needs you mark. A helper
 // that needs you is never folded away, so each of these shows its mark.
 export function needingYou(list, all) {
-  const helpers = [...helperTrees(list, all).values()].flat().filter(k => k.status === "blocked").map(k => k.terminal.address);
-  return [...list.filter(a => a.status === "blocked").map(a => a.address), ...helpers];
+  const helpers = [...helperTrees(list, all).values()]
+    .flat()
+    .filter((k) => k.status === "blocked")
+    .map((k) => k.terminal.address);
+  return [...list.filter((a) => a.status === "blocked").map((a) => a.address), ...helpers];
 }
 export const needsYouCount = (list, all) => needingYou(list, all).length;
 
@@ -261,21 +335,27 @@ export class AgentList {
     this.folded = foldedGroups();
     this.pendingPins = new Map();
     this.writingPins = new Set();
-    try { this.changed = JSON.parse(localStorage.getItem("agents.changed") ?? "{}"); }
-    catch { this.changed = {}; }
+    try {
+      this.changed = JSON.parse(localStorage.getItem("agents.changed") ?? "{}");
+    } catch {
+      this.changed = {};
+    }
     if (!this.changed || typeof this.changed !== "object" || Array.isArray(this.changed)) this.changed = {};
     this.cards = new HoverCards();
     this.finished = new Finished();
     this.views = null; // each row's own (shared/row-views.js), set by the view
     this.finishes = new Finishes(); // which just finished, and which did without you
-    this.redraw = cx => cx.notify(); // for what a row changes in the list, set by the view
+    this.redraw = (cx) => cx.notify(); // for what a row changes in the list, set by the view
     this.still = null; // what holds the list still under the pointer (sidebar.js), set by the view
     this.work = null; // whose work is whose (work.js), set by the view before each draw
     this.git = {}; // folder -> { branch, added, removed }, the pipeline's (pipeline.js), set by the view before each draw
     this.width = Infinity; // the sidebar's, set by the view before each draw
     this.within = null; // the card it's drawn in (rail.js), with a `hide` for a click that goes to an agent
 
-    if (persist) cx.timer.every(30000, cx => { if (window()?.visible && listedAgents().length) cx.notify(); });
+    if (persist)
+      cx.timer.every(30000, (cx) => {
+        if (window()?.visible && listedAgents().length) cx.notify();
+      });
   }
 
   togglePin(agent, cx) {
@@ -290,7 +370,7 @@ export class AgentList {
     this.hovered = null;
     this.redraw(cx);
     // The feedback can expire while an older request still holds up this one.
-    cx.timer.after(4000, cx => {
+    cx.timer.after(4000, (cx) => {
       if (this.pendingPins.get(address) !== request) return;
       request.visible = false;
       if (request.accepted) this.pendingPins.delete(address);
@@ -301,7 +381,7 @@ export class AgentList {
     // Serialize clicks on one row so a slow pin cannot overwrite a newer unpin.
     if (this.writingPins.has(address)) return;
     this.writingPins.add(address);
-    cx.spawn(async cx => {
+    cx.spawn(async (cx) => {
       try {
         for (let next = this.pendingPins.get(address); next; next = this.pendingPins.get(address)) {
           let accepted = false;
@@ -331,7 +411,7 @@ export class AgentList {
       dirty = true;
     }
     if (!dirty) return;
-    const addresses = new Set(list.map(a => a.address));
+    const addresses = new Set(list.map((a) => a.address));
     for (const [address, entry] of Object.entries(this.changed)) {
       if (!addresses.has(address) && now - entry.at > 30 * 86400000) {
         delete this.changed[address];
@@ -340,13 +420,18 @@ export class AgentList {
     // A fold outlives its agent only as long as the agent's age record does.
     if (this.persist) {
       const choices = helperChoices();
-      const stale = Object.keys(choices).filter(a => !addresses.has(a) && !(a in this.changed));
-      if (stale.length) { for (const a of stale) delete choices[a]; saveHelperChoices(choices); }
+      const stale = Object.keys(choices).filter((a) => !addresses.has(a) && !(a in this.changed));
+      if (stale.length) {
+        for (const a of stale) delete choices[a];
+        saveHelperChoices(choices);
+      }
     }
     if (this.persist) localStorage.setItem("agents.changed", JSON.stringify(this.changed));
   }
 
-  isHq(a) { return isHq(this.byAddr.get(a.address)); }
+  isHq(a) {
+    return isHq(this.byAddr.get(a.address));
+  }
 
   // One that stopped with its work in trouble, like a failed CI run, isn't finished, and one whose CI or review is
   // still going, or that's approved and not merged, or whose commits only wait to be pushed, waits.
@@ -355,7 +440,11 @@ export class AgentList {
     if (!this.work || !["done", "idle", "waiting"].includes(status)) return status;
     const { row, steps, wrong, ready } = this.work.of(k);
     if (status === "waiting") return !steps || !isShipped(steps) ? status : wrong ? "wrong" : "idle";
-    return wrong ? "wrong" : ready || ["running", "open", "rereview", "approved"].includes(row?.state) ? "waiting" : status;
+    return wrong
+      ? "wrong"
+      : ready || ["running", "open", "rereview", "approved"].includes(row?.state)
+        ? "waiting"
+        : status;
   }
   // Its mark: work that's live keeps its check once the session rests.
   // One that just ended has it too until you've opened it, for the bead to leave and its light to stand behind.
@@ -366,7 +455,14 @@ export class AgentList {
   }
   // How it stands for its finish light. One with no tab, like what HQ runs, is listed as idle once it's done, since Herdr never
   // hears that you've seen it. So it's done until you open it.
-  ended(a) { return !a.tab && focused()?.terminal !== a.address && a.status === "idle" && shownStatus(this.byAddr.get(a.address)) === "done" ? "done" : a.status; }
+  ended(a) {
+    return !a.tab &&
+      focused()?.terminal !== a.address &&
+      a.status === "idle" &&
+      shownStatus(this.byAddr.get(a.address)) === "done"
+      ? "done"
+      : a.status;
+  }
 
   // Work it stopped partway through, in words, like "3 commits to push", or null: anything short of live.
   unfinished(k) {
@@ -380,40 +476,75 @@ export class AgentList {
   // What it says it's doing, after the question you sent back to it, while it's on that.
   says(k, status) {
     // At rest, where its work stands is newer than what it said last.
-    const { row = null, ready = false } = (status === "wrong" || (status === "waiting" && !waitingOnly(k))) && this.work ? this.work.of(k) : {};
+    const { row = null, ready = false } =
+      (status === "wrong" || (status === "waiting" && !waitingOnly(k))) && this.work ? this.work.of(k) : {};
     // HQ can be holding it, and only then is there more to say than that it's ready.
     const held = ready && shared(HELD)?.[nameOf(k)];
     if (ready) return held === YOU ? "Needs your yes" : held || "Ready to push";
     if (row) return row.state === "running" ? "Waiting on CI" : wordsOf(row);
-    const says = spoken((status === "waiting" && waitingOn(k)) || activity(k)), ids = status !== "blocked" && (this.redone?.get(k?.address) ?? this.redone?.get(k?.name || k?.labels?.["tc.agent"]));
-    return ids ? [`Reworking ${ids.length ? `${ids.length > 1 ? "questions" : "question"} ${ids.join(", ")}` : "your question"}`, says].filter(Boolean).join(" · ") : says;
+    const says = spoken((status === "waiting" && waitingOn(k)) || activity(k)),
+      ids =
+        status !== "blocked" && (this.redone?.get(k?.address) ?? this.redone?.get(k?.name || k?.labels?.["tc.agent"]));
+    return ids
+      ? [
+          `Reworking ${ids.length ? `${ids.length > 1 ? "questions" : "question"} ${ids.join(", ")}` : "your question"}`,
+          says,
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : says;
   }
 
   // How it stands, at the end of its name's line: in words where there's room, else its mark alone. One at rest that no
   // step is known of has neither, so a list of them stays quiet and the name has the line.
   // `beside` is what else its name shares the line with, and `since` when it began what it's doing, where that's known.
   stands(t, k, status, { room, beside = 0, since = null, ring = true }) {
-    const id = k?.address ?? "none", state = this.marked(k, status), steps = this.work?.of(k).steps;
-    return room - beside >= WORDS_FROM_PX && (steps || state !== "idle") ? statusWords(t, id, { state, steps, since }, { ring }) : mark(t, state, ring);
+    const id = k?.address ?? "none",
+      state = this.marked(k, status),
+      steps = this.work?.of(k).steps;
+    return room - beside >= WORDS_FROM_PX && (steps || state !== "idle")
+      ? statusWords(t, id, { state, steps, since }, { ring })
+      : mark(t, state, ring);
   }
   // The working ring of a row that's a view of its own, where `stands` or HQ's mark leaves its place empty, or null for one
   // that isn't at work.
   ringOver(t, a) {
     if (this.marked(this.byAddr.get(a.address), a.status) !== "working") return null;
-    const { room, beside } = this.roomIn(a, []), words = !this.isHq(a) && room - beside >= WORDS_FROM_PX;
-    return div().absolute().top(ROW_Y + (LINE_PX - RING_PX) / 2).right(ROW_X + (words ? STATUS_PX - MARK_PX : 0) + (MARK_PX - RING_PX) / 2).child(stateMark(t, "working"));
+    const { room, beside } = this.roomIn(a, []),
+      words = !this.isHq(a) && room - beside >= WORDS_FROM_PX;
+    return div()
+      .absolute()
+      .top(ROW_Y + (LINE_PX - RING_PX) / 2)
+      .right(ROW_X + (words ? STATUS_PX - MARK_PX : 0) + (MARK_PX - RING_PX) / 2)
+      .child(stateMark(t, "working"));
   }
   // What stands on the same mark once it finished (finish.js): the light left on goes under it, and the bead over it.
   finishOver(t, a, words, over) {
-    const phase = this.finishes.at(a.address), left = phase === "left" || phase === "seen";
+    const phase = this.finishes.at(a.address),
+      left = phase === "left" || phase === "seen";
     if (!phase || left === over) return [];
-    return [div().absolute().top(ROW_Y + (LINE_PX - MARK_PX) / 2).right(ROW_X + (words ? STATUS_PX - MARK_PX : 0)).size(MARK_PX).child((left ? leftOn : bead)(t, a.address, phase, MARK_PX / 2, MARK_PX / 2))];
+    return [
+      div()
+        .absolute()
+        .top(ROW_Y + (LINE_PX - MARK_PX) / 2)
+        .right(ROW_X + (words ? STATUS_PX - MARK_PX : 0))
+        .size(MARK_PX)
+        .child((left ? leftOn : bead)(t, a.address, phase, MARK_PX / 2, MARK_PX / 2)),
+    ];
   }
   // The room a row's words have, and what its name shares its line with, so the words for its step never leave it no room.
   roomIn(a, members) {
-    const machine = machineOf(a.address), indent = a.program?.icon ? INDENT_PX : 0;
+    const machine = machineOf(a.address),
+      indent = a.program?.icon ? INDENT_PX : 0;
     // The row's padding and the list's 8 on each side.
-    return { machine, indent, room: this.width - 32 - indent, beside: (machine ? Math.min(Math.ceil(textPx(machine, TEXT)), Math.round(this.width / 5)) + GAP : 0) + (members.length ? FOLD_PX + GAP : 0) };
+    return {
+      machine,
+      indent,
+      room: this.width - 32 - indent,
+      beside:
+        (machine ? Math.min(Math.ceil(textPx(machine, TEXT)), Math.round(this.width / 5)) + GAP : 0) +
+        (members.length ? FOLD_PX + GAP : 0),
+    };
   }
 
   // The line under the name: what the agent says it's doing, or last said, or what went wrong; failing that
@@ -421,60 +552,199 @@ export class AgentList {
   // Null with nothing to say, so the row is its name line alone. `room`: how wide it is, and `end`, as { el, px }, what goes in the steps' place on a row with none.
   // `leave` is whether you can go (shared/leave.js), which HQ's row says in place of its last words, as those are on its card too.
   status(t, k, status, { room, beside = 0, where = null, focused = false, end = null, leave = null }) {
-    const g = (k?.parent && this.git[k.cwd]) || {}, id = k?.address ?? "none", work = this.work?.of(k) ?? {};
-    const counts = [g.added && div().flex_none().text_color(t.added_words).child(figures(g.added, TEXT)), g.removed && div().flex_none().text_color(t.removed).child(figures(g.removed, TEXT))].filter(Boolean);
+    const g = (k?.parent && this.git[k.cwd]) || {},
+      id = k?.address ?? "none",
+      work = this.work?.of(k) ?? {};
+    const counts = [
+      g.added && div().flex_none().text_color(t.added_words).child(figures(g.added, TEXT)),
+      g.removed && div().flex_none().text_color(t.removed).child(figures(g.removed, TEXT)),
+    ].filter(Boolean);
     // The line counts follow the branch as they do on a space row; a tab or space after them takes a dot.
     // A branch cuts at the start: they share a long prefix like tommyxchow/ and differ at the end.
-    const git = [g.branch && div().min_w(0).truncate().text_ellipsis_start().map(codeWords()).child(g.branch), counts.length && h_flex().id(`lines-${id}`).flex_none().gap(4).children(counts)].filter(Boolean);
-    const place = [...git, where && git.length && div().flex_none().child("·"), where && div().min_w(0).truncate().child(where)].filter(Boolean);
-    const can = leave && leaveWords(leave, room - (end ? end.px + GAP : 0), TEXT), says = can ? `${can.lead} ${can.rest}` : this.says(k, status), model = !says && !place.length ? modelLine(k) : null;
+    const git = [
+      g.branch && div().min_w(0).truncate().text_ellipsis_start().map(codeWords()).child(g.branch),
+      counts.length && h_flex().id(`lines-${id}`).flex_none().gap(4).children(counts),
+    ].filter(Boolean);
+    const place = [
+      ...git,
+      where && git.length && div().flex_none().child("·"),
+      where && div().min_w(0).truncate().child(where),
+    ].filter(Boolean);
+    const can = leave && leaveWords(leave, room - (end ? end.px + GAP : 0), TEXT),
+      says = can ? `${can.lead} ${can.rest}` : this.says(k, status),
+      model = !says && !place.length ? modelLine(k) : null;
     // On a narrow sidebar what needs you or went wrong is said whole before anything is drawn beside it, `px` wide.
-    const fits = (px) => room >= STEPS_BESIDE_PX || !(status === "blocked" || status === "wrong") || !says || textPx(says, TEXT) <= room - px - GAP;
-    const inWords = room - beside >= WORDS_FROM_PX, steps = work.steps && room >= STEPS_FROM_PX && fits(ROW_PX) ? stepLine(t, id, work.steps, stepState(status, work.wrong), inWords ? STATUS_PX : ROW_PX) : end && fits(end.px) ? end.el : null;
+    const fits = (px) =>
+      room >= STEPS_BESIDE_PX ||
+      !(status === "blocked" || status === "wrong") ||
+      !says ||
+      textPx(says, TEXT) <= room - px - GAP;
+    const inWords = room - beside >= WORDS_FROM_PX,
+      steps =
+        work.steps && room >= STEPS_FROM_PX && fits(ROW_PX)
+          ? stepLine(t, id, work.steps, stepState(status, work.wrong), inWords ? STATUS_PX : ROW_PX)
+          : end && fits(end.px)
+            ? end.el
+            : null;
     if (!says && !model && !place.length && !steps) return null;
     const words = says || model;
-    return h_flex().id(`status-${id}`).flex_none().h(STATUS_LINE_PX).line_height(`${STATUS_LINE_PX}px`).gap(GAP).items_center()
+    return h_flex()
+      .id(`status-${id}`)
+      .flex_none()
+      .h(STATUS_LINE_PX)
+      .line_height(`${STATUS_LINE_PX}px`)
+      .gap(GAP)
+      .items_center()
       .text_color(status === "wrong" ? stateColor(t, "wrong") : says || focused ? t.muted : lookOf(t).faint)
-      .child(h_flex().flex_1().min_w(0).gap(5).items_center().children(can ? [h_flex().id("hq-leave").min_w(0).gap(LEAVE_GAP).child(div().flex_none().font_medium().text_color(t.foreground).child(can.lead)).child(div().min_w(0).truncate().child(can.rest))] : words ? [div().min_w(0).truncate().child(words)] : place))
-      .when(Boolean(steps), el => el.child(steps));
+      .child(
+        h_flex()
+          .flex_1()
+          .min_w(0)
+          .gap(5)
+          .items_center()
+          .children(
+            can
+              ? [
+                  h_flex()
+                    .id("hq-leave")
+                    .min_w(0)
+                    .gap(LEAVE_GAP)
+                    .child(div().flex_none().font_medium().text_color(t.foreground).child(can.lead))
+                    .child(div().min_w(0).truncate().child(can.rest)),
+                ]
+              : words
+                ? [div().min_w(0).truncate().child(words)]
+                : place,
+          ),
+      )
+      .when(Boolean(steps), (el) => el.child(steps));
   }
 
   // A row with the card that resting on it opens.
   carded(t, k, row, { name, status, since = null }) {
     if (!k || !this.work || this.within) return row; // A card in a card would cover it.
-    const facts = () => this.work.facts(t, k, { name, status, model: modelLine(k), since: since == null ? null : Date.now() - since, icon: appIcon(k.program, ICON, t), opened: this.cards.openingOf(`agent-${k.address}`) }, t.motion.cx);
-    const card = () => { const it = facts(); return agentCard(t, { ...it, said: this.cards.asOpened(`agent-${k.address}`, "said", it.said) }); };
+    const facts = () =>
+      this.work.facts(
+        t,
+        k,
+        {
+          name,
+          status,
+          model: modelLine(k),
+          since: since == null ? null : Date.now() - since,
+          icon: appIcon(k.program, ICON, t),
+          opened: this.cards.openingOf(`agent-${k.address}`),
+        },
+        t.motion.cx,
+      );
+    const card = () => {
+      const it = facts();
+      return agentCard(t, { ...it, said: this.cards.asOpened(`agent-${k.address}`, "said", it.said) });
+    };
     return this.cards.card(`agent-${k.address}`, t, row, card, { beside: true });
   }
 
   // What a folded group holds: who, and what each says, as its row would have it.
   groupCard(t, label, everyone) {
-    const more = everyone.length - GROUP_MOST, partway = (list) => list.filter(({ left }) => left).length, left = partway(everyone), whole = left === everyone.length, past = partway(everyone.slice(GROUP_MOST));
-    return v_flex().gap(10).child(h_flex().gap(6).child(div().font_semibold().child(label)).when(!whole, el => el.child(div().text_color(t.dim).child(figures(everyone.length, TEXT))).child(div().flex_1())).when(left > 0, el => el.child(leftOver(t, left))))
-      .children(everyone.slice(0, GROUP_MOST).map(({ k, address, program, status, name, since, left }) => {
-        const says = [left, this.says(k, status)].filter(Boolean).join(" · "), work = this.work?.of(k) ?? {}, state = this.marked(k, status);
-        return h_flex().id(`group-${address}`).gap(GAP).items_start().child(h_flex().w(ICON).h(CARD_LINE).flex_none().items_center().children([appIcon(program, ICON, t)].filter(Boolean)))
-          .child(v_flex().flex_1().min_w(0).child(div().truncate().child(name)).when(Boolean(says), el => el.child(div().truncate().text_color(t.muted).child(says))))
-          .when(Boolean(work.steps) || state !== "idle", el => el.child(statusBlock(t, `group-${address}`, { state, steps: work.steps, since, now: stepState(status, work.wrong) }, { line: CARD_LINE })));
-      }))
-      .when(more > 0, el => el.child(div().pl(ICON + GAP).text_color(t.dim).child(`and ${more} more${past ? `, ${past} unfinished` : ""}`)));
+    const more = everyone.length - GROUP_MOST,
+      partway = (list) => list.filter(({ left }) => left).length,
+      left = partway(everyone),
+      whole = left === everyone.length,
+      past = partway(everyone.slice(GROUP_MOST));
+    return v_flex()
+      .gap(10)
+      .child(
+        h_flex()
+          .gap(6)
+          .child(div().font_semibold().child(label))
+          .when(!whole, (el) =>
+            el.child(div().text_color(t.dim).child(figures(everyone.length, TEXT))).child(div().flex_1()),
+          )
+          .when(left > 0, (el) => el.child(leftOver(t, left))),
+      )
+      .children(
+        everyone.slice(0, GROUP_MOST).map(({ k, address, program, status, name, since, left }) => {
+          const says = [left, this.says(k, status)].filter(Boolean).join(" · "),
+            work = this.work?.of(k) ?? {},
+            state = this.marked(k, status);
+          return h_flex()
+            .id(`group-${address}`)
+            .gap(GAP)
+            .items_start()
+            .child(
+              h_flex()
+                .w(ICON)
+                .h(CARD_LINE)
+                .flex_none()
+                .items_center()
+                .children([appIcon(program, ICON, t)].filter(Boolean)),
+            )
+            .child(
+              v_flex()
+                .flex_1()
+                .min_w(0)
+                .child(div().truncate().child(name))
+                .when(Boolean(says), (el) => el.child(div().truncate().text_color(t.muted).child(says))),
+            )
+            .when(Boolean(work.steps) || state !== "idle", (el) =>
+              el.child(
+                statusBlock(
+                  t,
+                  `group-${address}`,
+                  { state, steps: work.steps, since, now: stepState(status, work.wrong) },
+                  { line: CARD_LINE },
+                ),
+              ),
+            );
+        }),
+      )
+      .when(more > 0, (el) =>
+        el.child(
+          div()
+            .pl(ICON + GAP)
+            .text_color(t.dim)
+            .child(`and ${more} more${past ? `, ${past} unfinished` : ""}`),
+        ),
+      );
   }
 
   // Shows an agent, and closes its row's card, or the one the row is in, which would cover it.
-  go(cx, show) { this.cards.hide(cx); show(); if (this.within) this.hovered = null; this.within?.hide(cx); } // Herdr won't say the pointer left a row that went.
+  go(cx, show) {
+    this.cards.hide(cx);
+    show();
+    if (this.within) this.hovered = null;
+    this.within?.hide(cx);
+  } // Herdr won't say the pointer left a row that went.
 
   // What HQ shipped today, at the end of its status line, where the rows under it have their steps. It says "today" where
   // that leaves what HQ is doing most of the line, and goes where the steps would.
   shippedToday(t, room) {
-    const { shipped } = this.work ?? {}, wide = (words) => ICON + 5 + textPx(words, TEXT), says = [`${shipped} shipped today`, `${shipped} shipped`].find((words, i) => i === 1 || room - wide(words) - GAP >= SAYS_PX);
-    return shipped > 0 && room >= STEPS_FROM_PX ? { px: wide(says), el: h_flex().id("hq-shipped").flex_none().gap(5).items_center().child(stateMark(t, "shipped")).child(says) } : null;
+    const { shipped } = this.work ?? {},
+      wide = (words) => ICON + 5 + textPx(words, TEXT),
+      says = [`${shipped} shipped today`, `${shipped} shipped`].find(
+        (words, i) => i === 1 || room - wide(words) - GAP >= SAYS_PX,
+      );
+    return shipped > 0 && room >= STEPS_FROM_PX
+      ? {
+          px: wide(says),
+          el: h_flex().id("hq-shipped").flex_none().gap(5).items_center().child(stateMark(t, "shipped")).child(says),
+        }
+      : null;
   }
   // A line of its own while HQ starts nothing new, shortened before it's cut.
   holding(t, room) {
     const until = shared(HOLDING);
     if (!until) return null;
-    const says = [`Holding new work ${until}`, `Holding ${until}`].find((words) => ICON + 6 + textPx(words, TEXT) <= room) ?? until;
-    return h_flex().id("hq-holding").h(STATUS_LINE_PX).gap(6).items_center().child(svg("mods/tc-side/circle-pause.svg").size(ICON).flex_none().text_color(t.muted)).child(div().min_w(0).truncate().text_color(t.foreground).child(says));
+    const says =
+      [`Holding new work ${until}`, `Holding ${until}`].find((words) => ICON + 6 + textPx(words, TEXT) <= room) ??
+      until;
+    return h_flex()
+      .id("hq-holding")
+      .h(STATUS_LINE_PX)
+      .gap(6)
+      .items_center()
+      .child(svg("mods/tc-side/circle-pause.svg").size(ICON).flex_none().text_color(t.muted))
+      .child(div().min_w(0).truncate().text_color(t.foreground).child(says));
   }
 
   row(t, a, { detail, tab }, members, now, byPriority, folded, forced, ring = true) {
@@ -486,56 +756,154 @@ export class AgentList {
     };
     const since = now - this.changed[a.address].at;
     const { machine, indent, room, beside } = this.roomIn(a, members);
-    const lead = this.isHq(a), look = lookOf(t);
+    const lead = this.isHq(a),
+      look = lookOf(t);
     const pic = appIcon(a.program, ICON, t);
     const full = byPriority || a.pinned || lead;
     const k = this.byAddr.get(a.address);
     const title = detail || a.program?.name || a.tab_name;
     // Without a space header above (priority, pinned), the space goes on the second
     // line, after a named tab so a narrow sidebar cuts the space first.
-    const place = full ? inProject(projectOf(a), true) : "", where = [tab !== title && tab, full && !place && a.space_name !== title && a.space_name].filter(Boolean).join(" · ");
-    const helperStatus = members.reduce((top, kid) => urgency(kid.status) > urgency(top) ? kid.status : top, null);
+    const place = full ? inProject(projectOf(a), true) : "",
+      where = [tab !== title && tab, full && !place && a.space_name !== title && a.space_name]
+        .filter(Boolean)
+        .join(" · ");
+    const helperStatus = members.reduce((top, kid) => (urgency(kid.status) > urgency(top) ? kid.status : top), null);
     const hovered = this.hovered === a.address;
-    const status = this.status(t, k, a.status, { room, beside, where, focused: a.focused, end: lead ? this.shippedToday(t, room) : null, leave: lead ? leaveOf(shared(LEAVE)) : null });
-    const under = lead ? this.holding(t, room) : null, inWords = !lead && room - beside >= WORDS_FROM_PX;
-    const pin = () => div().id(`pin-${a.address}`).p(2).rounded(4).flex_none().text_color(look.faint).cursor_pointer()
-      .map(lights(t, `pin-${a.address}`, { radius: 4 })).hover(s => s.text_color(t.foreground))
-      .map(tipOn(t, `pin-${a.address}`, a.pinned ? "Unpin" : "Pin to the top"))
-      .on_click((_e, cx) => {
-        cx.stop_propagation();
-        this.togglePin(a, cx);
-      })
-      .child(svg(`mods/workspace-chrome/${a.pinned ? "pin-off" : "pin"}.svg`).size(ICON));
-    const row = v_flex().id(`agent-${a.address}`).px(ROW_X).pt(ROW_Y).pb(8).mb(look.apart).gap(1).rounded(look.corner).flex_none()
-      .when(a.focused, el => el.bg(t.selected))
-      .map(lights(t, `agent-${a.address}`, { color: a.focused ? NO_FILL : t.hover })).cursor_pointer()
+    const status = this.status(t, k, a.status, {
+      room,
+      beside,
+      where,
+      focused: a.focused,
+      end: lead ? this.shippedToday(t, room) : null,
+      leave: lead ? leaveOf(shared(LEAVE)) : null,
+    });
+    const under = lead ? this.holding(t, room) : null,
+      inWords = !lead && room - beside >= WORDS_FROM_PX;
+    const pin = () =>
+      div()
+        .id(`pin-${a.address}`)
+        .p(2)
+        .rounded(4)
+        .flex_none()
+        .text_color(look.faint)
+        .cursor_pointer()
+        .map(lights(t, `pin-${a.address}`, { radius: 4 }))
+        .hover((s) => s.text_color(t.foreground))
+        .map(tipOn(t, `pin-${a.address}`, a.pinned ? "Unpin" : "Pin to the top"))
+        .on_click((_e, cx) => {
+          cx.stop_propagation();
+          this.togglePin(a, cx);
+        })
+        .child(svg(`mods/workspace-chrome/${a.pinned ? "pin-off" : "pin"}.svg`).size(ICON));
+    const row = v_flex()
+      .id(`agent-${a.address}`)
+      .px(ROW_X)
+      .pt(ROW_Y)
+      .pb(8)
+      .mb(look.apart)
+      .gap(1)
+      .rounded(look.corner)
+      .flex_none()
+      .when(a.focused, (el) => el.bg(t.selected))
+      .map(lights(t, `agent-${a.address}`, { color: a.focused ? NO_FILL : t.hover }))
+      .cursor_pointer()
       .on_hover((over, cx) => {
         if (over) this.hovered = a.address;
         else if (this.hovered === a.address) this.hovered = null;
         cx.notify();
       })
-      .on_click((_e, cx) => this.go(cx, () => open(a))).relative().children(this.finishOver(t, a, inWords, false))
-      .child(h_flex().h(LINE_PX).gap(GAP).items_center()
-        .when(Boolean(pic), el => el.child(div().id(`agent-icon-${a.address}`).flex_none().child(pic)
-          .when(members.length > 0 && !forced, icon => icon.on_click(toggle))))
-        .child(((name) => (place ? h_flex().min_w(0).gap(NAME_GAP).child(name).child(div().flex_none().text_color(look.faint).child(place)) : name).when(!members.length, el => el.flex_1()))(div().min_w(0).truncate().text_color(a.status === "idle" && !a.focused ? t.muted : t.foreground).child(title)))
-        .when(Boolean(machine), el => el.child(div().id(`machine-${a.address}`).max_w(Math.round(this.width / 5)).flex_none().truncate().text_color(look.faint).child(machine)))
-        .when(members.length > 0, el => el.child(h_flex().id(`helper-fold-${a.address}`).gap(2).flex_none().items_center()
-          .text_color(folded ? statusText(t, helperStatus) ?? look.faint : look.faint)
-          // A forced-open fold keeps the button's box, so its chevron lines up with the others.
-          .h(18).px(3).rounded(4)
-          .when(!forced, btn => btn.cursor_pointer()
-            .map(lights(t, `helper-fold-${a.address}`, { radius: 4 })).hover(s => s.text_color(t.foreground))
-            .on_click(toggle).accessibility_label(folded ? "Show helpers" : "Hide helpers"))
-          .child(foldArrow(t, `helper-arrow-${a.address}`, !folded))
-          .when(folded, btn => btn.child(figures(members.length, TEXT)))))
-        // The fold sits beside the name, so the free width comes after it.
-        .when(members.length > 0, el => el.child(div().flex_1()))
-        .when(!lead, el => el.child(h_flex().id(`pin-slot-${a.address}`).w(PIN_PX).flex_none().justify_end().children(hovered ? [pin()] : [])))
-        // HQ has no steps, so its state is the mark alone and its line has the room.
-        .child((lead ? mark(t, this.marked(k, a.status), ring) : this.stands(t, k, a.status, { room, beside, since: this.changed[a.address].at, ring })).id(`mark-${a.address}`)))
-      .when(Boolean(status), el => el.child(div().pl(indent).child(status)))
-      .when(Boolean(under), el => el.child(div().pl(indent).child(under)))
+      .on_click((_e, cx) => this.go(cx, () => open(a)))
+      .relative()
+      .children(this.finishOver(t, a, inWords, false))
+      .child(
+        h_flex()
+          .h(LINE_PX)
+          .gap(GAP)
+          .items_center()
+          .when(Boolean(pic), (el) =>
+            el.child(
+              div()
+                .id(`agent-icon-${a.address}`)
+                .flex_none()
+                .child(pic)
+                .when(members.length > 0 && !forced, (icon) => icon.on_click(toggle)),
+            ),
+          )
+          .child(
+            ((name) =>
+              (place
+                ? h_flex()
+                    .min_w(0)
+                    .gap(NAME_GAP)
+                    .child(name)
+                    .child(div().flex_none().text_color(look.faint).child(place))
+                : name
+              ).when(!members.length, (el) => el.flex_1()))(
+              div()
+                .min_w(0)
+                .truncate()
+                .text_color(a.status === "idle" && !a.focused ? t.muted : t.foreground)
+                .child(title),
+            ),
+          )
+          .when(Boolean(machine), (el) =>
+            el.child(
+              div()
+                .id(`machine-${a.address}`)
+                .max_w(Math.round(this.width / 5))
+                .flex_none()
+                .truncate()
+                .text_color(look.faint)
+                .child(machine),
+            ),
+          )
+          .when(members.length > 0, (el) =>
+            el.child(
+              h_flex()
+                .id(`helper-fold-${a.address}`)
+                .gap(2)
+                .flex_none()
+                .items_center()
+                .text_color(folded ? (statusText(t, helperStatus) ?? look.faint) : look.faint)
+                // A forced-open fold keeps the button's box, so its chevron lines up with the others.
+                .h(18)
+                .px(3)
+                .rounded(4)
+                .when(!forced, (btn) =>
+                  btn
+                    .cursor_pointer()
+                    .map(lights(t, `helper-fold-${a.address}`, { radius: 4 }))
+                    .hover((s) => s.text_color(t.foreground))
+                    .on_click(toggle)
+                    .accessibility_label(folded ? "Show helpers" : "Hide helpers"),
+                )
+                .child(foldArrow(t, `helper-arrow-${a.address}`, !folded))
+                .when(folded, (btn) => btn.child(figures(members.length, TEXT))),
+            ),
+          )
+          // The fold sits beside the name, so the free width comes after it.
+          .when(members.length > 0, (el) => el.child(div().flex_1()))
+          .when(!lead, (el) =>
+            el.child(
+              h_flex()
+                .id(`pin-slot-${a.address}`)
+                .w(PIN_PX)
+                .flex_none()
+                .justify_end()
+                .children(hovered ? [pin()] : []),
+            ),
+          )
+          // HQ has no steps, so its state is the mark alone and its line has the room.
+          .child(
+            (lead
+              ? mark(t, this.marked(k, a.status), ring)
+              : this.stands(t, k, a.status, { room, beside, since: this.changed[a.address].at, ring })
+            ).id(`mark-${a.address}`),
+          ),
+      )
+      .when(Boolean(status), (el) => el.child(div().pl(indent).child(status)))
+      .when(Boolean(under), (el) => el.child(div().pl(indent).child(under)))
       .children(this.finishOver(t, a, inWords, true));
     return this.carded(t, k, row, { name: title, status: a.status, since });
   }
@@ -545,31 +913,66 @@ export class AgentList {
   subRow(t, parent, { terminal: k, status, depth }, shown, listed, byPriority) {
     const pic = appIcon(k.program, ICON, t);
     const on = k.address === shown;
-    const left = 8 + INDENT_PX * (1 + Math.min(depth, 2)), indent = pic ? INDENT_PX : 0;
+    const left = 8 + INDENT_PX * (1 + Math.min(depth, 2)),
+      indent = pic ? INDENT_PX : 0;
     // 24: the row's 8 on the right, and the list's 8 on each side.
     const room = this.width - 24 - left - indent;
-    const plain = isPlain(k), says = plain ? null : this.status(t, k, status, { room, focused: on });
-    const row = v_flex().id(`helper-${parent}-${k.address}`).pl(left).pr(8).pt(7).pb(8).mb(lookOf(t).apart).gap(1).rounded(lookOf(t).corner).flex_none()
-      .when(on, el => el.bg(t.selected)).map(lights(t, `helper-${parent}-${k.address}`, { color: on ? NO_FILL : t.hover })).cursor_pointer()
-      .on_click((_e, cx) => this.go(cx, () => run(listed.has(k.address) ? "pane.focus" : "terminal.peek", { terminal: k.address })))
-      .child(h_flex().h(20).gap(GAP).items_center()
-        .when(Boolean(pic), el => el.child(div().w(ICON).flex_none().child(pic)))
-        .child(div().flex_1().min_w(0).truncate().text_color((status === "idle" || plain) && !on ? t.muted : t.foreground).child(helperName(k)))
-        // With no mark to come, the name has the whole line.
-        .when(!plain, el => el.child(this.stands(t, k, status, { room }))))
-      .when(Boolean(says), el => el.child(div().pl(indent).child(says)));
+    const plain = isPlain(k),
+      says = plain ? null : this.status(t, k, status, { room, focused: on });
+    const row = v_flex()
+      .id(`helper-${parent}-${k.address}`)
+      .pl(left)
+      .pr(8)
+      .pt(7)
+      .pb(8)
+      .mb(lookOf(t).apart)
+      .gap(1)
+      .rounded(lookOf(t).corner)
+      .flex_none()
+      .when(on, (el) => el.bg(t.selected))
+      .map(lights(t, `helper-${parent}-${k.address}`, { color: on ? NO_FILL : t.hover }))
+      .cursor_pointer()
+      .on_click((_e, cx) =>
+        this.go(cx, () => run(listed.has(k.address) ? "pane.focus" : "terminal.peek", { terminal: k.address })),
+      )
+      .child(
+        h_flex()
+          .h(20)
+          .gap(GAP)
+          .items_center()
+          .when(Boolean(pic), (el) => el.child(div().w(ICON).flex_none().child(pic)))
+          .child(
+            div()
+              .flex_1()
+              .min_w(0)
+              .truncate()
+              .text_color((status === "idle" || plain) && !on ? t.muted : t.foreground)
+              .child(helperName(k)),
+          )
+          // With no mark to come, the name has the whole line.
+          .when(!plain, (el) => el.child(this.stands(t, k, status, { room }))),
+      )
+      .when(Boolean(says), (el) => el.child(div().pl(indent).child(says)));
     return plain ? row : this.carded(t, k, row, { name: helperName(k), status });
   }
 
   // Every agent with a row as it's shown now, and the helpers of each.
   current(all) {
     this.redone = beingRedone();
-    this.byAddr = new Map(all.map(k => [k.address, k]));
+    this.byAddr = new Map(all.map((k) => [k.address, k]));
     const found = listedAgents(all);
-    this.work?.look(new Set([...helperTrees(found, all)].flatMap(([address, kids]) => [address, ...kids.map(kid => kid.terminal.address)])));
-    const list = found.map(agent => {
+    this.work?.look(
+      new Set(
+        [...helperTrees(found, all)].flatMap(([address, kids]) => [
+          address,
+          ...kids.map((kid) => kid.terminal.address),
+        ]),
+      ),
+    );
+    const list = found.map((agent) => {
       // Herdr counts a background command as work; a session out of its turn only waits.
-      if (agent.status === "working" && waitingOnly(this.byAddr.get(agent.address))) agent = { ...agent, status: "waiting" };
+      if (agent.status === "working" && waitingOnly(this.byAddr.get(agent.address)))
+        agent = { ...agent, status: "waiting" };
       agent = { ...agent, status: this.shownAs(this.byAddr.get(agent.address), agent.status) };
       const request = this.pendingPins.get(agent.address);
       if (!request?.visible) return agent;
@@ -584,60 +987,137 @@ export class AgentList {
 
   // What HQ started, as entries of `helpers`. It counts as an agent of its own in either view, and any other helper is on
   // its parent's work.
-  hqs({ list, helpers }) { return list.filter(a => this.isHq(a)).flatMap(a => helpers.get(a.address)).filter(({ terminal: k, depth }) => !depth && !isPlain(k)); }
+  hqs({ list, helpers }) {
+    return list
+      .filter((a) => this.isHq(a))
+      .flatMap((a) => helpers.get(a.address))
+      .filter(({ terminal: k, depth }) => !depth && !isPlain(k));
+  }
 
   // What the Home page shows of them (shared/home-data.js), worst first.
   forHome(some = () => true) {
-    const now = this.current(terminals()), { list } = now, titles = labelsFor(list, a => this.ownName(a));
-    const own = list.filter(a => !this.isHq(a)).map(a => ({ address: a.address, status: a.status, name: titles.get(a.address).detail || a.program?.name || a.tab_name }));
+    const now = this.current(terminals()),
+      { list } = now,
+      titles = labelsFor(list, (a) => this.ownName(a));
+    const own = list
+      .filter((a) => !this.isHq(a))
+      .map((a) => ({
+        address: a.address,
+        status: a.status,
+        name: titles.get(a.address).detail || a.program?.name || a.tab_name,
+      }));
     const hqs = this.hqs(now).map(({ terminal: k, status }) => ({ address: k.address, status, name: helperName(k) }));
-    return [...own, ...hqs].filter(some).map(({ address, status, name }) => {
-      const k = this.byAddr.get(address), work = this.work?.of(k) ?? {}, state = this.marked(k, status), { icon, tint } = k?.program ?? {};
-      return { address, name, app: icon ? { icon, tint: Boolean(tint) } : null, state: state === "done" && work.steps && isShipped(work.steps) ? "shipped" : state, since: this.changed[address]?.at ?? null, says: this.says(k, status)?.replace(/\s+/g, " ") ?? null,
-        task: this.work?.task(work) ?? null, steps: work.steps ?? null, time: (k && this.work?.timeOn(k, work.steps)) ?? null, wrong: Boolean(work.wrong), holds: holdsOf(work.row),
-        folder: k?.cwd ?? null, born: k?.created_ms ?? 0, plan: work.plan?.path ?? null, run: work.row?.url && RUNS.has(work.row.state) ? work.row.url : null, going: ["running", "checking"].includes(work.row?.state),
-        said: (k && this.work?.said(k)) || null, model: modelLine(k), ...(k && this.work ? this.work.more(k, work) : { finished: null, work: [], context: null, did: [] }) };
-    }).sort((a, b) => urgency(b.state) - urgency(a.state) || (b.since ?? 0) - (a.since ?? 0) || b.born - a.born);
+    return [...own, ...hqs]
+      .filter(some)
+      .map(({ address, status, name }) => {
+        const k = this.byAddr.get(address),
+          work = this.work?.of(k) ?? {},
+          state = this.marked(k, status),
+          { icon, tint } = k?.program ?? {};
+        return {
+          address,
+          name,
+          app: icon ? { icon, tint: Boolean(tint) } : null,
+          state: state === "done" && work.steps && isShipped(work.steps) ? "shipped" : state,
+          since: this.changed[address]?.at ?? null,
+          says: this.says(k, status)?.replace(/\s+/g, " ") ?? null,
+          task: this.work?.task(work) ?? null,
+          steps: work.steps ?? null,
+          time: (k && this.work?.timeOn(k, work.steps)) ?? null,
+          wrong: Boolean(work.wrong),
+          holds: holdsOf(work.row),
+          folder: k?.cwd ?? null,
+          born: k?.created_ms ?? 0,
+          plan: work.plan?.path ?? null,
+          run: work.row?.url && RUNS.has(work.row.state) ? work.row.url : null,
+          going: ["running", "checking"].includes(work.row?.state),
+          said: (k && this.work?.said(k)) || null,
+          model: modelLine(k),
+          ...(k && this.work ? this.work.more(k, work) : { finished: null, work: [], context: null, did: [] }),
+        };
+      })
+      .sort((a, b) => urgency(b.state) - urgency(a.state) || (b.since ?? 0) - (a.since ?? 0) || b.born - a.born);
   }
 
   // Those stopped on a prompt, for the Inbox's cards.
-  stopped() { return this.forHome(({ status }) => status === "blocked"); }
+  stopped() {
+    return this.forHome(({ status }) => status === "blocked");
+  }
 
   // For the tab bar (home.js): the marks it can't work out from what Herdr knows. One with no tab, as HQ's workers have
   // none, is there only once it went wrong, which the all clear's friendly line keeps quiet for (shared/cheer.js).
   tabMarks() {
-    const now = this.current(terminals()), marked = (address, status) => [address, this.marked(this.byAddr.get(address), status)];
-    const tabbed = now.list.filter(a => a.pane).map(a => marked(a.address, a.status)).filter(([, state]) => ["wrong", "waiting", "shipped"].includes(state));
-    const others = [...now.list.filter(a => !a.pane), ...this.hqs(now).map(({ terminal: k, status }) => ({ address: k.address, status }))].map(a => marked(a.address, a.status)).filter(([, state]) => state === "wrong");
+    const now = this.current(terminals()),
+      marked = (address, status) => [address, this.marked(this.byAddr.get(address), status)];
+    const tabbed = now.list
+      .filter((a) => a.pane)
+      .map((a) => marked(a.address, a.status))
+      .filter(([, state]) => ["wrong", "waiting", "shipped"].includes(state));
+    const others = [
+      ...now.list.filter((a) => !a.pane),
+      ...this.hqs(now).map(({ terminal: k, status }) => ({ address: k.address, status })),
+    ]
+      .map((a) => marked(a.address, a.status))
+      .filter(([, state]) => state === "wrong");
     return Object.fromEntries([...others, ...tabbed]);
   }
 
   // The agent's own name wins over its tab's: two sessions sharing a tab would otherwise read the same.
-  ownName(a) { const k = this.byAddr.get(a.address); return k?.name || k?.labels?.["tc.agent"] || null; }
+  ownName(a) {
+    const k = this.byAddr.get(a.address);
+    return k?.name || k?.labels?.["tc.agent"] || null;
+  }
 
   // Who's where in the list, worst first, with what keeps it told: pins, ages and the order the keys go in. Once a
   // draw, whether or not the rows are drawn after it.
   arrange(cx = null) {
     const all = terminals();
     this.cx = cx;
-    const { list, helpers } = this.current(all), listed = new Map(list.map(a => [a.address, a.status]));
-    const status = a => [a.status, ...helpers.get(a.address).map(k => k.status)]
-      .reduce((top, next) => urgency(next) > urgency(top) ? next : top, null);
+    const { list, helpers } = this.current(all),
+      listed = new Map(list.map((a) => [a.address, a.status]));
+    const status = (a) =>
+      [a.status, ...helpers.get(a.address).map((k) => k.status)].reduce(
+        (top, next) => (urgency(next) > urgency(top) ? next : top),
+        null,
+      );
     const now = Date.now();
     // HQ's workers have a row of their own only by status, and Home says how long each has been at it in either view. One
     // that hasn't said its status yet is idle, as in the list, or each draw would read as a change.
-    this.track([...list, ...this.hqs({ list, helpers }).filter(({ terminal: k }) => !listed.has(k.address)).map(({ terminal: k, status }) => ({ address: k.address, status: status ?? "idle" }))], now);
-    const top = list.map(a => ({ agent: a, state: status(a) }));
+    this.track(
+      [
+        ...list,
+        ...this.hqs({ list, helpers })
+          .filter(({ terminal: k }) => !listed.has(k.address))
+          .map(({ terminal: k, status }) => ({ address: k.address, status: status ?? "idle" })),
+      ],
+      now,
+    );
+    const top = list.map((a) => ({ agent: a, state: status(a) }));
     const byPriority = !groupedBySpace();
-    if (byPriority) top.sort((a, b) => urgency(b.state) - urgency(a.state)
-      || this.changed[b.agent.address].at - this.changed[a.agent.address].at
-      || b.agent.seq - a.agent.seq);
+    if (byPriority)
+      top.sort(
+        (a, b) =>
+          urgency(b.state) - urgency(a.state) ||
+          this.changed[b.agent.address].at - this.changed[a.agent.address].at ||
+          b.agent.seq - a.agent.seq,
+      );
     // HQ leads without being pinned, since everything else is what it's running.
-    const hq = top.filter(item => this.isHq(item.agent)), others = top.filter(item => !this.isHq(item.agent));
-    const live = { byPriority, leads: [...hq, ...others.filter(item => item.agent.pinned)], rest: others.filter(item => !item.agent.pinned) };
-    if (byPriority) this.lookFinished(cx, live.rest.filter(({ state }) => (state ?? "idle") === "idle").map(item => item.agent), helpers);
+    const hq = top.filter((item) => this.isHq(item.agent)),
+      others = top.filter((item) => !this.isHq(item.agent));
+    const live = {
+      byPriority,
+      leads: [...hq, ...others.filter((item) => item.agent.pinned)],
+      rest: others.filter((item) => !item.agent.pinned),
+    };
+    if (byPriority)
+      this.lookFinished(
+        cx,
+        live.rest.filter(({ state }) => (state ?? "idle") === "idle").map((item) => item.agent),
+        helpers,
+      );
     const counted = new Map(helpers); // As they are now, whatever is held.
-    const { leads, rest } = this.asHeld(live, helpers, now), ordered = [...leads, ...rest];
+    const { leads, rest } = this.asHeld(live, helpers, now),
+      ordered = [...leads, ...rest];
     this.still?.drew("agents", { byPriority, leads, rest, helpers });
     // Keys move between panes, so one without a pane isn't in the order.
     setAgentOrder(ordered.filter(({ agent, gone }) => agent.pane && !gone).map(({ agent }) => agent.address));
@@ -649,10 +1129,15 @@ export class AgentList {
   asHeld(live, helpers, now) {
     const held = this.still?.of("agents");
     if (!held || held.byPriority !== live.byPriority) return live;
-    const here = new Map([...live.leads, ...live.rest].map(item => [item.agent.address, item]));
+    const here = new Map([...live.leads, ...live.rest].map((item) => [item.agent.address, item]));
     const place = ({ agent, state }) => {
-      const { address } = agent, item = here.get(address), kids = new Map((helpers.get(address) ?? []).map(kid => [kid.terminal.address, kid]));
-      helpers.set(address, (held.helpers.get(address) ?? []).map(kid => kids.get(kid.terminal.address) ?? kid));
+      const { address } = agent,
+        item = here.get(address),
+        kids = new Map((helpers.get(address) ?? []).map((kid) => [kid.terminal.address, kid]));
+      helpers.set(
+        address,
+        (held.helpers.get(address) ?? []).map((kid) => kids.get(kid.terminal.address) ?? kid),
+      );
       if (item) return { ...item, state };
       this.changed[address] ??= { s: agent.status, at: now };
       return { agent: { ...agent, focused: false }, state, gone: true };
@@ -662,54 +1147,99 @@ export class AgentList {
 
   // Which of those under Idle are done with, for the heading's button. By space there's no Idle heading.
   lookFinished(cx, idle, helpers) {
-    const titles = labelsFor(idle, a => this.ownName(a));
-    this.finished.look(this.persist ? cx : null, idle.map(({ address, tab, tab_name, program }) => ({ address, tab, name: titles.get(address).detail || program?.name || tab_name, program, helpers: helpers.get(address).length })), this.byAddr, k => this.work?.of(k).row?.state);
+    const titles = labelsFor(idle, (a) => this.ownName(a));
+    this.finished.look(
+      this.persist ? cx : null,
+      idle.map(({ address, tab, tab_name, program }) => ({
+        address,
+        tab,
+        name: titles.get(address).detail || program?.name || tab_name,
+        program,
+        helpers: helpers.get(address).length,
+      })),
+      this.byAddr,
+      (k) => this.work?.of(k).row?.state,
+    );
   }
 
   // The picture of the first one listed, HQ if it's there, for the folded sidebar when it has nothing to count.
-  face(t, { ordered }) { const a = ordered[0]?.agent; return a ? appIcon(a.program, ICON, t) ?? svg("mods/workspace-chrome/terminal.svg").size(ICON).text_color(t.dim) : null; }
+  face(t, { ordered }) {
+    const a = ordered[0]?.agent;
+    return a
+      ? (appIcon(a.program, ICON, t) ?? svg("mods/workspace-chrome/terminal.svg").size(ICON).text_color(t.dim))
+      : null;
+  }
 
   // How many agents are in each state, helpers too, for the folded sidebar, by the mark each has in the list, so one
   // whose work is live counts among what's done. HQ isn't one: everything else is what it's running.
   counts({ list, counted: helpers }) {
     const counts = {};
-    for (const status of [...list.filter(a => !this.isHq(a)).map(a => this.marked(this.byAddr.get(a.address), a.status)), ...[...helpers.values()].flat().filter(({ terminal: k }) => !isPlain(k)).map(kid => this.marked(kid.terminal, kid.status))]) counts[status] = (counts[status] ?? 0) + 1;
+    for (const status of [
+      ...list.filter((a) => !this.isHq(a)).map((a) => this.marked(this.byAddr.get(a.address), a.status)),
+      ...[...helpers.values()]
+        .flat()
+        .filter(({ terminal: k }) => !isPlain(k))
+        .map((kid) => this.marked(kid.terminal, kid.status)),
+    ])
+      counts[status] = (counts[status] ?? 0) + 1;
     return counts;
   }
 
   // Folded, no row is drawn to say which of them you've opened.
-  folds({ ordered }) { this.finishes.folds(new Map(ordered.map(({ agent: a }) => [a.address, this.ended(a)]))); }
+  folds({ ordered }) {
+    this.finishes.folds(new Map(ordered.map(({ agent: a }) => [a.address, this.ended(a)])));
+  }
 
   rows(t, { helpers, listed, now, byPriority, leads, rest, ordered } = this.arrange()) {
-    const titles = labelsFor(ordered.map(({ agent }) => agent), a => this.ownName(a));
+    const titles = labelsFor(
+      ordered.map(({ agent }) => agent),
+      (a) => this.ownName(a),
+    );
     const shown = focused()?.agent;
     this.finishes.keep(new Set(ordered.map(({ agent }) => agent.address)));
     const missed = window()?.active === false || t.motion.catchingUp();
     for (const { agent: a } of ordered) this.finishes.see(a.address, this.ended(a), t.motion.cx, missed);
     // HQ and pinned agents lead with no heading over them: their place says it, and so does the pin on hover.
     const choices = helperChoices();
-    const foldedOf = a => helpersFolded(a.address, helpers.get(a.address), choices);
+    const foldedOf = (a) => helpersFolded(a.address, helpers.get(a.address), choices);
     const groups = leads.length ? [{ id: "leads", members: leads }] : [];
     for (const item of rest) {
       const { agent, state } = item;
       const section = state ?? "idle";
       const id = byPriority ? `status-${section}` : `space-${agent.space}`;
       if (groups.at(-1)?.id === id) groups.at(-1).members.push(item);
-      else groups.push({ id, label: byPriority ? stateName(section) : agent.space_name ?? "No space", members: [item], state: byPriority ? section : null });
+      else
+        groups.push({
+          id,
+          label: byPriority ? stateName(section) : (agent.space_name ?? "No space"),
+          members: [item],
+          state: byPriority ? section : null,
+        });
     }
     return groups.flatMap(({ id, label, members, state }) => {
-      const idle = state === "idle", working = state === "working", only = idle && groups.length === 1;
+      const idle = state === "idle",
+        working = state === "working",
+        only = idle && groups.length === 1;
       const rowsOf = ({ agent: a }) => {
         const kids = helpers.get(a.address);
         const { forced, folded } = foldedOf(a);
         // One with helpers folds them, which is the list's to draw, and so is a card's.
-        const list = t, draw = (t) => this.row(t, a, titles.get(a.address), kids, now, byPriority, folded, forced, t === list);
-        return [kids.length || this.within || !this.views ? draw(t) : this.views.row(t, `agent-${a.address}`, draw, { over: this.ringOver(t, a) }),
-          ...t.motion.folded(`helpers-${a.address}`, !folded, () => kids.map(k => this.subRow(t, a.address, k, shown, listed, byPriority)))];
+        const list = t,
+          draw = (t) => this.row(t, a, titles.get(a.address), kids, now, byPriority, folded, forced, t === list);
+        return [
+          kids.length || this.within || !this.views
+            ? draw(t)
+            : this.views.row(t, `agent-${a.address}`, draw, { over: this.ringOver(t, a) }),
+          ...t.motion.folded(`helpers-${a.address}`, !folded, () =>
+            kids.map((k) => this.subRow(t, a.address, k, shown, listed, byPriority)),
+          ),
+        ];
       };
       if (id === "leads") return members.flatMap(rowsOf);
       // The card is the whole list, so nothing in it is folded.
-      const all = Boolean(this.within), open = all || (only ? this.onlyIdleOpen : idle ? this.idleOpen : working ? this.workingOpen : !this.folded.has(id));
+      const all = Boolean(this.within),
+        open =
+          all || (only ? this.onlyIdleOpen : idle ? this.idleOpen : working ? this.workingOpen : !this.folded.has(id));
       const toggle = (_e, cx) => {
         this.cards.reset(); // Open, it has no card, and Herdr never says the pointer left the one it had.
         if (only) this.onlyIdleOpen = !open;
@@ -720,41 +1250,113 @@ export class AgentList {
           this.workingOpen = !open;
           if (this.persist) localStorage.setItem("working.open", String(this.workingOpen));
         } else {
-          if (open) this.folded.add(id); else this.folded.delete(id);
-          if (this.persist) localStorage.setItem("groups.folded", JSON.stringify([...this.folded].filter((one) => !REOPENS.has(one))));
+          if (open) this.folded.add(id);
+          else this.folded.delete(id);
+          if (this.persist)
+            localStorage.setItem("groups.folded", JSON.stringify([...this.folded].filter((one) => !REOPENS.has(one))));
         }
         t.motion.fold(`rows-${id}`, !open, cx);
         cx.notify();
       };
-      const top = members.reduce((top, { state: worst }) => urgency(worst) > urgency(top) ? worst : top, null);
+      const top = members.reduce((top, { state: worst }) => (urgency(worst) > urgency(top) ? worst : top), null);
       // A status section counts the agents in its state, helpers included, folded or not, so
       // "Needs you 2" means two Needs you marks; a space counts every agent in it.
-      const inState = a => (a.status === state ? 1 : 0) + helpers.get(a.address).filter(k => k.status === state).length;
-      const count = members.reduce((n, { agent: a }) => n + (state ? inState(a) : 1 + helpers.get(a.address).filter(k => !isPlain(k.terminal)).length), 0);
+      const inState = (a) =>
+        (a.status === state ? 1 : 0) + helpers.get(a.address).filter((k) => k.status === state).length;
+      const count = members.reduce(
+        (n, { agent: a }) =>
+          n + (state ? inState(a) : 1 + helpers.get(a.address).filter((k) => !isPlain(k.terminal)).length),
+        0,
+      );
       // Folded, the ones it counts are named on hover, helpers too.
       const counted = (status, k) => (state ? status === state : !k || !isPlain(k));
-      const everyone = open ? [] : members.flatMap(({ agent: a }) => [counted(a.status) && { k: this.byAddr.get(a.address), address: a.address, program: a.program, status: a.status, name: titles.get(a.address).detail || a.program?.name || a.tab_name, since: this.changed[a.address].at }, ...helpers.get(a.address).map(({ terminal: k, status }) => counted(status, k) && { k, address: k.address, program: k.program, status, name: helperName(k) })]).filter(Boolean).map((one) => ({ ...one, left: idle ? this.unfinished(one.k) : null }));
+      const everyone = open
+        ? []
+        : members
+            .flatMap(({ agent: a }) => [
+              counted(a.status) && {
+                k: this.byAddr.get(a.address),
+                address: a.address,
+                program: a.program,
+                status: a.status,
+                name: titles.get(a.address).detail || a.program?.name || a.tab_name,
+                since: this.changed[a.address].at,
+              },
+              ...helpers
+                .get(a.address)
+                .map(
+                  ({ terminal: k, status }) =>
+                    counted(status, k) && { k, address: k.address, program: k.program, status, name: helperName(k) },
+                ),
+            ])
+            .filter(Boolean)
+            .map((one) => ({ ...one, left: idle ? this.unfinished(one.k) : null }));
       const left = everyone.filter((one) => one.left).length;
       if (left) everyone.sort((a, b) => !a.left - !b.left);
       // How wide the heading is with `words` in it, and what it has.
-      const needs = (words) => figuresPx(words, TEXT) + ICON + 18, room = this.width - SIDES_PX, short = needs(`${label} ${count}`) > room - closePx() - CLEAR;
-      const close = idle ? this.finished.button(t, { arrow: !all, tip: !this.within, short, reset: () => this.cards.reset(), hide: cx => this.within?.hide(cx) }) : [];
+      const needs = (words) => figuresPx(words, TEXT) + ICON + 18,
+        room = this.width - SIDES_PX,
+        short = needs(`${label} ${count}`) > room - closePx() - CLEAR;
+      const close = idle
+        ? this.finished.button(t, {
+            arrow: !all,
+            tip: !this.within,
+            short,
+            reset: () => this.cards.reset(),
+            hide: (cx) => this.within?.hide(cx),
+          })
+        : [];
       // Beside that button on a narrow sidebar there's no room for it, and the card has it.
-      const fits = needs(`${label} ${left < count ? `${count} ` : ""}${left} ${UNFINISHED}`) <= room - (close.length ? closePx(short) + CLEAR : 0), says = left > 0 && fits && leftOver(t, left), whole = left === count;
-      const header = h_flex().id(`agent-section-${id}`).h(GROUP_H).px(8).gap(6).flex_none().items_center().rounded(lookOf(t).corner)
-        .text_color(t.dim).child(div().font_medium().truncate().child(label))
+      const fits =
+          needs(`${label} ${left < count ? `${count} ` : ""}${left} ${UNFINISHED}`) <=
+          room - (close.length ? closePx(short) + CLEAR : 0),
+        says = left > 0 && fits && leftOver(t, left),
+        whole = left === count;
+      const header = h_flex()
+        .id(`agent-section-${id}`)
+        .h(GROUP_H)
+        .px(8)
+        .gap(6)
+        .flex_none()
+        .items_center()
+        .rounded(lookOf(t).corner)
+        .text_color(t.dim)
+        .child(div().font_medium().truncate().child(label))
         // Quiet, since the rows' marks have the color. Only a count of what's yours to act on takes it.
-        .when(!open && state === "blocked", el => el.child(rowMark(t, state)))
-        .when((byPriority || !open) && !(says && whole), el => el.child(div().text_color(state === "blocked" || state === "wrong" ? statusText(t, state) : t.dim).child(figures(count, TEXT))))
-        .when(says && whole, el => el.child(says))
-        .when(!all, el => el.cursor_pointer().map(lights(t, `agent-section-${id}`, idle && this.finished.over ? { color: NO_FILL } : {})).on_click(toggle))
+        .when(!open && state === "blocked", (el) => el.child(rowMark(t, state)))
+        .when((byPriority || !open) && !(says && whole), (el) =>
+          el.child(
+            div()
+              .text_color(state === "blocked" || state === "wrong" ? statusText(t, state) : t.dim)
+              .child(figures(count, TEXT)),
+          ),
+        )
+        .when(says && whole, (el) => el.child(says))
+        .when(!all, (el) =>
+          el
+            .cursor_pointer()
+            .map(lights(t, `agent-section-${id}`, idle && this.finished.over ? { color: NO_FILL } : {}))
+            .on_click(toggle),
+        )
         .child(div().flex_1())
-        .when(says && !whole, el => el.child(says.when(close.length > 0, one => one.mr(CLEAR))))
+        .when(says && !whole, (el) => el.child(says.when(close.length > 0, (one) => one.mr(CLEAR))))
         .children(close)
         // A space's name doesn't say how its agents are, as a state's does.
-        .when(!open && !byPriority && top && top !== "idle", el => el.child(mark(t, top)))
-        .when(!all, el => el.child(foldArrow(t, `agent-section-arrow-${id}`, open)));
-      return [(everyone.length ? this.cards.card(`agent-section-${id}`, t, header, idle && this.finished.over ? null : () => this.groupCard(t, label, everyone), { beside: true }) : header).mt(GROUP_TOP), ...t.motion.folded(`rows-${id}`, open, () => members.flatMap(rowsOf))];
+        .when(!open && !byPriority && top && top !== "idle", (el) => el.child(mark(t, top)))
+        .when(!all, (el) => el.child(foldArrow(t, `agent-section-arrow-${id}`, open)));
+      return [
+        (everyone.length
+          ? this.cards.card(
+              `agent-section-${id}`,
+              t,
+              header,
+              idle && this.finished.over ? null : () => this.groupCard(t, label, everyone),
+              { beside: true },
+            )
+          : header
+        ).mt(GROUP_TOP),
+        ...t.motion.folded(`rows-${id}`, open, () => members.flatMap(rowsOf)),
+      ];
     });
   }
 }
