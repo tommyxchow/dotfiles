@@ -1109,6 +1109,28 @@ test("yesterday's town never stands for today's, and until today's is drawn the 
   assert.match(text(card), /^Shipped today3Add a menu/);
 });
 
+test("snow comes down once as the card opens, and with less motion asked for it only lies there", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(2027, 0, 15, 13).getTime() });
+  const { restOn, row, fire, side, cx, settle } = await sidebar(town({ fresh: [] })),
+    topOf = () => style(row("town-falls-2"), "top");
+  row("hq-shipped");
+  side.agents.town.tick(cx);
+  await settle();
+  restOn("hq-shipped");
+  const [, { duration }] = style(row("town-falls-2"), "transition");
+  assert.ok(topOf() < -40);
+  fire();
+  assert.equal(topOf(), 0);
+  assert.equal(topOf(), 0, "and rests from then on");
+  assert.ok(duration > 3000 && duration < 10_000, "a few seconds");
+  side.agents.cards.reset();
+  setStill(true);
+  t.after(() => setStill(false));
+  restOn("hq-shipped");
+  assert.equal(topOf(), 0);
+  assert.ok(!row("town-falls-2").calls.some(([name]) => name === "transition"));
+});
+
 test("the town is drawn a while after the last thing shipped, once, with nothing said of what it was, and later when the computer can't now", async (t) => {
   atOne(t);
   const asked = [],

@@ -54,9 +54,9 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   today, and the parade, so no two can disagree. It counts a change once however many sessions closed on it, where Activity lists each close.
 - **The town on that card** is a picture, since a panel can't run a shader. `tc-side/town.js` says where everything stands, for the picture and for
   what you point at over it. `tc-side/town-picture.js` runs `draw-town.mjs` with Node some seconds after something ships, which draws it in a hidden Chrome,
-  from blocks (`town-blocks.mjs`) lit by a shader (`town-light.mjs`), and leaves it in `shipped-town/` in Herdr's folder with `town.json`. It waits on
+  from blocks (`town-blocks.mjs`, with the characters in `town-crew.mjs` and the seasons in `town-seasons.mjs`) lit by a shader (`town-light.mjs`), and leaves it in `shipped-town/` in Herdr's folder with `town.json`. It waits on
   battery or while memory is short, and the card then has today's last one, or only its list. For a launch you haven't seen it also draws the town
-  before it and the rocket alone, and the card moves that one (`launched` in `shipped-card.js`), once a day for passing yesterday and once for the most in a week. After a change to how it's laid out or drawn, raise `DRAWING` in `town.js`.
+  before it and the rocket alone, and the card moves that one (`launched` in `shipped-card.js`), once a day for passing yesterday and once for the most in a week. The month picks the season. Snow, petals and leaves lie in the picture, and what still falls is three layers the panel moves once as the card opens (`fallsOf` in `town.js`). After a change to how it's laid out or drawn, raise `DRAWING` in `town.js`.
 - **The dot on a part that changed** comes from `activity ask <number> live "…" --on <part>`. `shared/changed-parts.js` lists the parts that can have
   one and picks which do, the sidebar shares them, and `shared/changed.js` draws the dot. Resting on it says what changed, and a press opens its
   picture, or else its entry in Activity, and takes the dot off. After 7 days it goes by itself. A new heading takes `changedDot` and a line in

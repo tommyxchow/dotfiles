@@ -1,143 +1,15 @@
-// Builds the shipped card's town (town.js) out of little blocks, the ones the characters are made of, for town-light.mjs to light.
-// Everything is a block of one color in a box of them: `x` to the right, `y` up from the ground and `z` away from you.
+// Builds the shipped card's town (town.js) out of little blocks, for town-light.mjs to light: the water and the hills, the houses, the bridge and
+// the rocket. Its characters are in town-crew.mjs, and what a season changes in town-seasons.mjs.
 
+import { BOX, Blocks, KIND, shade, times, warm } from "./town-box.mjs";
+import { character } from "./town-crew.mjs";
+import { SEASONS, litter, parasol, sillOf, snow } from "./town-seasons.mjs";
 import { GROUND, ROCKET_BASE, SLOPE, STEP, chance } from "./town.js";
-
-// The box, with room at the left and right for what's looked at from the side. Its depth goes by how deep the water and the quay are.
-export const BOX = { wide: 250, tall: 136, left: 26, under: GROUND + 1, behind: 62 };
-// What a block is, which says how light meets it (town-light.mjs).
-export const KIND = { air: 0, solid: 1, window: 2, flame: 3, water: 4, lamp: 5, smoke: 6, glows: 7, fresh: 8, far: 9 };
-
-// The characters. # is the body and o an eye, and Claude is all # but that.
-const CLAUDE = {
-  L: {
-    stands: [
-      "..############..",
-      "..############..",
-      "..##o######o##..",
-      "..##o######o##..",
-      "################",
-      "################",
-      "..############..",
-      "..############..",
-      "...#.#....#.#...",
-      "...#.#....#.#...",
-    ],
-    cheers: [
-      "##............##",
-      "##............##",
-      "##............##",
-      "##.##########.##",
-      "####ooo##ooo####",
-      "####o#o##o#o####",
-      "####o#o##o#o####",
-      "..############..",
-      "..############..",
-      "...#.#....#.#...",
-      "...#.#....#.#...",
-    ],
-    naps: [
-      "..############..",
-      "..############..",
-      "################",
-      "################",
-      "..#ooo####ooo#..",
-      "..############..",
-      "..############..",
-    ],
-  },
-  M: {
-    stands: [
-      ".##########.",
-      ".##########.",
-      ".##o####o##.",
-      ".##o####o##.",
-      "############",
-      ".##########.",
-      "..#.#..#.#..",
-      "..#.#..#.#..",
-    ],
-    cheers: [
-      "##........##",
-      "##........##",
-      "##.######.##",
-      "############",
-      "###o####o###",
-      "###o####o###",
-      ".##########.",
-      "..#.#..#.#..",
-      "..#.#..#.#..",
-    ],
-    naps: [".##########.", ".##########.", "############", ".#oo####oo#.", ".##########."],
-  },
-  S: {
-    stands: [".######.", ".#o##o#.", "########", ".######.", ".#.##.#."],
-    cheers: ["#......#", "#.####.#", "##o##o##", ".######.", ".######.", ".#.##.#."],
-    naps: [".######.", "########", ".oo##oo.", ".######."],
-  },
-};
-// OpenCode's face is the dark part, and its eyes are #.
-const OPENCODE = {
-  L: {
-    stands: [
-      "############",
-      "############",
-      "##oooooooo##",
-      "##oooooooo##",
-      "##oo#oo#oo##",
-      "##oo#oo#oo##",
-      "##oooooooo##",
-      "############",
-      "############",
-      "..##....##..",
-      "..##....##..",
-    ],
-    naps: [
-      "############",
-      "############",
-      "##oooooooo##",
-      "##o##oo##o##",
-      "##oooooooo##",
-      "############",
-      "############",
-    ],
-  },
-  M: {
-    stands: ["##########", "#oooooooo#", "#oo#oo#oo#", "#oo#oo#oo#", "#oooooooo#", "##########", ".##....##."],
-    naps: ["##########", "#oooooooo#", "#o##oo##o#", "#oooooooo#", "##########"],
-  },
-  S: {
-    stands: ["########", "#oooooo#", "#o#oo#o#", "#oooooo#", "########", ".##..##."],
-    naps: ["########", "#oooooo#", "#oo##oo#", "########"],
-  },
-};
-const DEEP = { L: 6, M: 4, S: 3 };
-// What they wear on a holiday, by its name in holidays.js: rows of a drawing with the colors of its letters, and how far in it sits.
-const HATS = {
-  Christmas: {
-    colors: { r: "#cf3f35", w: "#f6f3ea" },
-    L: ["...rrrr...", "..rrrrrrr.", ".rrrrrrrww", ".rrrrrr.ww", "wwwwwwww.."],
-    M: ["..rrr..", ".rrrrrw", "wwwwww."],
-    S: [".rr.", "wwww"],
-  },
-};
 
 const PLASTER = ["#a8604a", "#c7a478", "#6f8798", "#7f9a7d", "#d6c6a4", "#8a6f7d"],
   ROOFS = ["#7d4638", "#4d5a68", "#5e4a48"],
   STONE = "#b0aa9c",
-  SNOW = "#eef3f7",
   STEEL = "#c3432b";
-const shade = (color, by) =>
-  `#${[1, 3, 5]
-    .map((at) =>
-      Math.max(0, Math.min(255, Math.round(parseInt(color.slice(at, at + 2), 16) * by)))
-        .toString(16)
-        .padStart(2, "0"),
-    )
-    .join("")}`;
-// A window's light, a little different in each.
-const warm = (luck) => [1, 0.55 - luck * 0.14, 0.2 - luck * 0.09];
-const times = (color, by) => color.map((one) => one * by);
 
 // Cloudy numbers from 0 to 1 that change slowly, for smoke and fog.
 function cloudy(x, y, z) {
@@ -152,54 +24,8 @@ function cloudy(x, y, z) {
   return at(x / 7, y / 9, z / 7) * 0.5 + at(x / 3.1, y / 3.1, z / 3.1) * 0.34 + at(x / 1.3, y / 1.3, z / 1.3) * 0.16;
 }
 
-class Blocks {
-  constructor(deep, isDay) {
-    this.deep = deep;
-    this.isDay = isDay;
-    this.all = new Uint8Array(BOX.wide * BOX.tall * deep * 4);
-    this.lights = [];
-  }
-  // Where a block is in `all`, or -1 outside the box.
-  index(x, y, z) {
-    const [i, j, k] = [Math.round(x) + BOX.left, Math.round(y) + BOX.under, Math.round(z)];
-    return i < 0 || j < 0 || k < 0 || i >= BOX.wide || j >= BOX.tall || k >= this.deep
-      ? -1
-      : ((k * BOX.tall + j) * BOX.wide + i) * 4;
-  }
-  kindAt(x, y, z) {
-    const i = this.index(x, y, z);
-    return i < 0 ? KIND.air : this.all[i + 3];
-  }
-  put(x, y, z, color, kind = KIND.solid) {
-    const i = this.index(x, y, z);
-    if (i < 0) return;
-    if (kind !== KIND.air)
-      for (let c = 0; c < 3; c++) this.all[i + c] = parseInt(color.slice(1 + 2 * c, 3 + 2 * c), 16);
-    this.all[i + 3] = kind;
-  }
-  // `color` can be a function of where in the box a block is.
-  box([x, y, z], [wide, tall, deep], color, kind) {
-    for (let k = 0; k < deep; k++)
-      for (let j = 0; j < tall; j++)
-        for (let i = 0; i < wide; i++)
-          this.put(x + i, y + j, z + k, typeof color === "function" ? color(i, j, k) : color, kind);
-  }
-  // A light as big as a window, that shines toward you. `isFresh` is one that wasn't lit yet the last time you looked.
-  light([x, y, z], [wide, tall], color, isFresh = false) {
-    this.lights.push([
-      ...[x + BOX.left + wide / 2, y + BOX.under + tall / 2, z, wide / 2, tall / 2],
-      ...color,
-      isFresh ? 1 : 0,
-    ]);
-  }
-  topAt(x, z) {
-    for (let y = 70; y >= -BOX.under; y--) if (this.kindAt(x, y, z)) return y;
-    return -BOX.under;
-  }
-}
-
 // The water, the quay before the houses, and low hills with trees behind them.
-function land(b, { front, water, most }) {
+function land(b, { front, water, most }, { paving, hills }) {
   const all = (z, deep, color, kind, y = -1, tall = 1) => b.box([-BOX.left, y, z], [BOX.wide, tall, deep], color, kind),
     HILLS = 14,
     BACK = 46;
@@ -207,27 +33,17 @@ function land(b, { front, water, most }) {
   all(water, front + BACK - water, "#6b6d6b", KIND.solid, 1 - BOX.under, BOX.under - 1);
   all(water, 1, "#9a9a92");
   all(water + 1, front + HILLS - water - 1, (i, _j, k) =>
-    shade(most ? "#66686a" : "#77797a", 0.93 + chance(i >> 1, k >> 1) * 0.1),
+    shade(paving, (most ? 0.86 : 1) * (0.93 + chance(i >> 1, k >> 1) * 0.1)),
   );
   for (let z = front + HILLS; z < front + BACK; z++)
     for (let x = -BOX.left; x < BOX.wide - BOX.left; x++) {
       const far = (z - front - HILLS) / (BACK - HILLS),
         high = Math.round(far * far * 6 + 2.4 * Math.sin(x / 21 + 1) * far + 1.5 * Math.sin(x / 8 + z / 9) * far);
       for (let y = Math.min(-1, high - 3); y <= Math.max(-1, high); y++)
-        b.put(x, y, z, shade("#4a614b", 0.86 + chance(x, z) * 0.2));
+        b.put(x, y, z, shade(hills, 0.86 + chance(x, z) * 0.2));
     }
 }
 
-function pine(b, x, z, tall, y = b.topAt(x, z) + 1) {
-  b.box([x, y, z], [1, 2, 1], "#4a382c");
-  for (let j = 0; j < tall; j++) {
-    const r = Math.max(0.4, tall * 0.34 * (1 - j / tall) * [1.12, 0.92, 0.74][j % 3]);
-    for (let i = -5; i <= 5; i++)
-      for (let k = -5; k <= 5; k++)
-        if (i * i + k * k <= r * r + 0.4)
-          b.put(x + i, y + 2 + j, z + k, shade("#3f6a4c", 0.82 + chance(x + i, j * 7 + k) * 0.32));
-  }
-}
 function lamp(b, x, z) {
   b.box([x, 0, z], [1, 11, 1], "#2a2d30");
   b.box([x - 1, 11, z - 1], [3, 2, 3], b.isDay ? "#cfd3cf" : "#ffd48a", b.isDay ? KIND.solid : KIND.lamp);
@@ -237,6 +53,7 @@ function lamp(b, x, z) {
 
 // Far behind the town: a long red bridge, small and pale for how far it is, with low fog around its feet.
 const TOWERS = [112, 172];
+
 function bridge(b, front) {
   const z = front + 52,
     deck = 18,
@@ -272,6 +89,7 @@ function bridge(b, front) {
   }
   fog(b, front);
 }
+
 function fog(b, front) {
   for (let z = front + 47; z < b.deep; z++)
     for (let x = -BOX.left; x < BOX.wide - BOX.left; x++)
@@ -284,7 +102,7 @@ function fog(b, front) {
 }
 
 // A house or a tower for one hour, with a row of lit windows for each thing. `isTallest` gets a crown in steps.
-function building(b, one, { size, floor }, front, { fresh, isTallest }) {
+function building(b, one, { size, floor }, front, { fresh, isTallest, its: year }) {
   const { x, wide, hour, base, items, isLow } = one,
     luck = (n) => chance(hour, n),
     isHouse = size === "L",
@@ -340,6 +158,8 @@ function building(b, one, { size, floor }, front, { fresh, isTallest }) {
             [x + (wide > 10 ? 2 : 1), 3],
             [x + wide - (wide > 10 ? 5 : 4), 3],
           ];
+  const sill = (left, y, across) =>
+    b.box([left, y, front - 1], [across, 1, 1], (i) => sillOf(year, shade(wall, 1.3), left + i, y));
   items.forEach(({ id }, j) => {
     const newest = one.isLast && j === items.length - 1,
       isFresh = fresh.has(id),
@@ -359,8 +179,8 @@ function building(b, one, { size, floor }, front, { fresh, isTallest }) {
       if (isHouse) {
         b.box([left + 2, y, front], [1, high, 1], "#e8e0cc");
         b.box([left, y + 3, front], [across, 1, 1], "#e8e0cc");
-        b.box([left - 1, y - 1, front - 1], [across + 2, 1, 1], shade(wall, 1.3));
-      } else if (floor > 3) b.box([left, y - 1, front - 1], [across, 1, 1], shade(wall, 1.3));
+        sill(left - 1, y - 1, across + 2);
+      } else if (floor > 3) sill(left, y - 1, across);
     });
   });
   doorway(b, one, front, wall, isHouse);
@@ -423,6 +243,7 @@ function waterTower(b, x, y, z, size) {
           );
   }
 }
+
 function crown(b, x, y, z, wide, wall) {
   let up = y;
   for (let step = 1; wide - 2 * step >= STEP.least; step++) {
@@ -436,49 +257,13 @@ function crown(b, x, y, z, wide, wall) {
   b.box([x + Math.floor(wide / 2), up, z + 2], [1, STEP.mast, 1], "#c9cdd0");
 }
 
-function character(b, { app, pose, size, x, y, z, wears }) {
-  const isOpen = app === "opencode",
-    its = (isOpen ? OPENCODE : CLAUDE)[size],
-    art = its[pose] ?? its.stands,
-    left = Math.round(x - art[0].length / 2),
-    tone = isOpen ? "#e9e6da" : "#ee8a64",
-    legs = pose === "naps" ? 0 : 2;
-  art.forEach((row, j) => {
-    const high = y + art.length - 1 - j;
-    [...row].forEach((what, i) => {
-      if (what === ".") return;
-      for (let k = 0; k < DEEP[size]; k++) {
-        // Only its front and back legs, with air between them.
-        if (j >= art.length - legs && k > 0 && k < DEEP[size] - 1) continue;
-        const isEye = what === "o" && (isOpen || (k === 0 && pose !== "turned"));
-        b.put(left + i, high, z + k, isEye ? (isOpen ? "#2a2927" : "#17120f") : tone, isEye ? KIND.solid : KIND.glows);
-      }
-    });
-  });
-  // It's dark under it, or snow behind its legs looks like teeth.
-  if (legs) {
-    const feet = [...art.at(-1)].flatMap((what, i) => (what === "." ? [] : [i]));
-    b.box([left + feet[0], y, z + DEEP[size] - 1], [feet.at(-1) - feet[0] + 1, legs, 1], (i, j) =>
-      art[art.length - 1 - j][feet[0] + i] === "." ? "#3a2a26" : tone,
-    );
-  }
-  const hat = HATS[wears];
-  if (!hat) return;
-  const cheers = pose === "cheers" && !isOpen,
-    over = left + (size === "L" ? 5 : size === "M" ? (cheers ? 3 : 5) : cheers ? 2 : 3) - (isOpen ? 1 : 0),
-    on = y + art.length - (cheers ? (size === "L" ? 3 : size === "M" ? 2 : 1) : 0);
-  hat[size].forEach((row, j) =>
-    [...row].forEach((what, i) => {
-      if (what !== ".")
-        for (let k = 0; k < DEEP[size]; k++) b.put(over + i, on + hat[size].length - 1 - j, z + k, hat.colors[what]);
-    }),
-  );
-}
-
 // The rocket, with a character at its window. `base` is how high its nozzle is.
 const HULL = [0, 1, 1, 2, 2, 3, 3, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 3, 3];
+
 const FLAME = [2, 2.5, 3, 3, 2.8, 2.5, 2.2, 1.8, 1.5, 1.2, 1, 0.5];
+
 const GREEN = "#a9bf45";
+
 function rocket(b, x, base, z) {
   HULL.forEach((r, j) => {
     for (let i = -r; i <= r; i++)
@@ -519,6 +304,7 @@ function rocket(b, x, base, z) {
       }
   });
 }
+
 // Its smoke has no surface: each block holds how thick it is there and how near the flame, and the light scatters through it. `from`
 // is where the column starts, or null for only what lies on the ground.
 function smoke(b, x, z, from, size) {
@@ -574,67 +360,47 @@ function smoke(b, x, z, from, size) {
   }
 }
 
-// Snow lies on whatever faces the sky, and some is still falling.
-function snow(b, { front, water, ground, high, most, buildings }) {
-  const lies = [];
-  for (let z = water; z < front + 46; z++)
-    for (let x = -BOX.left; x < BOX.wide - BOX.left; x++) {
-      let y = 110;
-      while (y > -BOX.under && !b.kindAt(x, y, z)) y--;
-      if (b.kindAt(x, y, z) === KIND.solid) lies.push([x, y + 1, z, z > front + 13 && chance(x, z) > 0.6 ? 2 : 1]);
-    }
-  for (const [x, y, z, deep] of lies)
-    for (let j = 0; j < deep; j++) b.put(x, y + j, z, shade(SNOW, 0.97 + chance(x, z) * 0.04));
-  // It hangs over some edges.
-  for (const one of buildings)
-    for (let i = 0; i < one.wide; i++)
-      if (chance(one.hour * 9 + i, 5) > 0.45) b.put(one.x + i, one.top - 1, front - 2, SNOW);
-  // None is still in the air where a picture is taken over an hour.
-  for (let i = 0; i < (most ? 0 : 130); i++) {
-    const x = Math.floor(chance(i, 50) * 236) - 20,
-      y = 14 + Math.floor(chance(i, 51) * (high - 14)),
-      z = 2 + Math.floor(chance(i, 52) * (front + 40)),
-      up = y + GROUND + SLOPE[1] * z,
-      isInWords = up > high - 30 && x + SLOPE[0] * (z - front) < 120;
-    if (!b.kindAt(x, y, z) && up > ground + 6 && !isInWords) b.put(x, y, z, "#ffffff", KIND.glows);
-  }
-}
-
 // `scene` is what `townOf` made of the day, with the characters that did each thing. `fresh` is what shipped since you last looked,
 // `crew` the programs of the sessions that shipped, for the day they all come out, and `wears` a holiday's name. By day the lamps are off.
 // With `isReady` it's the town right before the launch, with nothing on the pad.
 export function build(
   scene,
-  { fresh = new Set(), crew = [], wears = null, isSnowy = false, isDay = false, isReady = false } = {},
+  { fresh = new Set(), crew = [], wears = null, season = "summer", isDay = false, isReady = false } = {},
 ) {
   const { size, buildings, crowned, parks, pad, water, front, most } = scene,
-    b = new Blocks(front + BOX.behind, isDay);
-  land(b, scene);
+    b = new Blocks(front + BOX.behind, isDay, front);
+  const its = SEASONS[season],
+    isSnowy = season === "winter",
+    { near } = its;
+  land(b, scene, its);
+  b.settle();
   bridge(b, front);
   for (let i = 0; i < 74; i++)
-    pine(
+    its.far[i % its.far.length](
       b,
       Math.round(-24 + chance(i, 80) * 246),
       Math.round(front + 19 + chance(i, 81) * 24),
       // Lower ones where the bridge and a low sun stand behind them.
       (chance(i, 80) > 0.45 ? 4 : 6) + Math.floor(chance(i, 82) * 5),
     );
-  for (const one of buildings) one.top = building(b, one, scene, front, { fresh, isTallest: one === crowned });
+  for (const one of buildings) one.top = building(b, one, scene, front, { fresh, isTallest: one === crowned, its });
 
   parks.forEach(({ x, wide }, i) => {
     const middle = Math.round(x + wide / 2),
       by = front - 3;
     if (wide > 24) {
       lamp(b, middle, by);
-      pine(b, middle - 11, front + 5, 16, 0);
-      pine(b, middle + 11, front + 6, 13, 0);
-      pine(b, middle + 4, front + 11, 10, 0);
+      near(b, middle - 11, front + 5, 16, 0);
+      near(b, middle + 11, front + 6, 13, 0);
+      near(b, middle + 4, front + 11, 10, 0);
+      if (season === "summer" && wide > 27) parasol(b, middle + 9, front - 1);
     } else if (wide > 11) {
       lamp(b, middle - 3, by);
-      pine(b, middle + 4, front + 5, 12, 0);
-    } else if (wide > 5) pine(b, middle, front + 5, 11 + Math.floor(chance(i, 90) * 3), 0);
+      near(b, middle + 4, front + 5, 12, 0);
+    } else if (wide > 5) near(b, middle, front + 5, 11 + Math.floor(chance(i, 90) * 3), 0);
   });
 
+  if (its.lies) litter(b, scene, its.lies);
   if (isSnowy) {
     snow(b, scene);
     for (const one of buildings) one.top += 1;
@@ -683,6 +449,7 @@ export function build(
   }
   return { blocks: b.all, deep: b.deep, lights: b.lights, flame };
 }
+
 // The rocket by itself, where `built` has it, for the card to move.
 export function rocketOf({ pad, front }, built) {
   const b = new Blocks(built.deep, false);

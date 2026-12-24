@@ -23,8 +23,9 @@ import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { HOLIDAYS } from "../tc-docs/holidays.js";
 import { memoryNow } from "./machine.mjs";
-import { BLOCK, DRAWING, SAYS, isSnowy, skyAt, townOf } from "./town.js";
-import { BOX, build, rocketOf } from "./town-blocks.mjs";
+import { BLOCK, DRAWING, SAYS, seasonOf, skyAt, townOf } from "./town.js";
+import { build, rocketOf } from "./town-blocks.mjs";
+import { BOX } from "./town-box.mjs";
 import { alone, heaven, packed, photograph, setting, shader } from "./town-light.mjs";
 
 export const LIST = "town.json";
@@ -123,7 +124,7 @@ export async function drawTown(
     const scene = townOf({ rows, now, beats, most }),
       sky = skyAt(now),
       wears = HOLIDAYS.find(({ on }) => on(new Date(now)))?.name ?? null,
-      how = { fresh: new Set(fresh), crew, wears, isSnowy: isSnowy(now), isDay: sky === "day" },
+      how = { fresh: new Set(fresh), crew, wears, season: seasonOf(now), isDay: sky === "day" },
       built = build(scene, how),
       goesUp = launches && scene.pad !== null;
     browser = await launch({ width: 800, height: 600, waits: 20_000 });

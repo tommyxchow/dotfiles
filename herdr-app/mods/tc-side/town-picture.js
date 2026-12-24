@@ -8,9 +8,9 @@ import { dayOf } from "./shared/activity.js";
 import { appOf } from "./shared/activity-view.js";
 import { isTyping } from "./shared/keep-typing.js";
 import { isDark } from "./shared/look.js";
-import { isStill } from "./shared/motion.js";
+import { NEXT, isStill } from "./shared/motion.js";
 import { shippedOn } from "./shared/shipped.js";
-import { DRAWING, floorsOf, happens, hoursOf, keyOf, launchOf, saysOf, stripsOf, townOf } from "./town.js";
+import { DRAWING, fallsOf, floorsOf, happens, hoursOf, keyOf, launchOf, saysOf, stripsOf, townOf } from "./town.js";
 
 const FOLDER = "shipped-town",
   LIST = `${FOLDER}/town.json`;
@@ -55,6 +55,7 @@ export class TownPicture {
     this.lookAt = this.after = 0;
     this.began = -Infinity; // When what runs now did.
     this.nth = null;
+    this.falls = null;
     this.night = null;
     this.scenes = new WeakMap();
     this.redraw = (cx) => cx.notify();
@@ -189,7 +190,7 @@ export class TownPicture {
     return today.find((one) => one.theme === theme) ?? today[0] ?? null;
   }
   // What it shows, for what lies over it, worked out once: its `floors`, its `hours`, and `strips`, one for each building with whether
-  // anything in it was new. `launch` says how the rocket goes up.
+  // anything in it was new. `launch` says how the rocket goes up, and `falls` what comes down.
   scene(picture) {
     if (!this.scenes.has(picture)) {
       const town = townOf(picture);
@@ -198,6 +199,7 @@ export class TownPicture {
         hours: hoursOf(town),
         strips: stripsOf(town, new Set(picture.fresh)),
         launch: launchOf(town),
+        falls: fallsOf({ ...town, now: picture.now }),
       });
     }
     return this.scenes.get(picture);
@@ -223,6 +225,18 @@ export class TownPicture {
         if (launch) cx.timer.after(LEFT_MS, () => this.nth === nth && isUp() && this.saw(now, picture, its));
       });
     return this.night;
+  }
+  // Whether what falls is still up there, as it is while the card's `nth` opening is first drawn. Then it comes down once and rests.
+  isFalling(nth, cx) {
+    if (nth !== this.falls?.nth && nth !== null) {
+      const falls = (this.falls = { nth, isUp: !isStill() });
+      if (falls.isUp)
+        cx.timer.after(NEXT, (cx) => {
+          falls.isUp = false;
+          this.redraw(cx);
+        });
+    }
+    return Boolean(this.falls?.isUp);
   }
   saw(now, picture, launch) {
     const seen = this.seen(now),

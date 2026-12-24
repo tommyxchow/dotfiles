@@ -7,7 +7,7 @@
 
 import { deflateRawSync } from "node:zlib";
 import { SLOPE, WIDE, streakTo } from "./town.js";
-import { BOX, KIND } from "./town-blocks.mjs";
+import { BOX, KIND } from "./town-box.mjs";
 
 // The light at each time, by theme. `sun` is where the sun or the moon stands and `beam` its light, `over` and `under` what comes from
 // the sky and from near the ground, `sky` its colors from the top down to the trees, `haze` the air's own color and `fog` how much of it

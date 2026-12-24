@@ -47,8 +47,9 @@ export const SAYS = { left: 14, top: 11, wide: 220, high: 36 };
 
 const isLate = (at) => new Date(at).getHours() >= 23 || new Date(at).getHours() < 5;
 const NAPS = 2.5 * HOUR;
-// Snow lies in these months.
-export const isSnowy = (at) => [11, 0, 1].includes(new Date(at).getMonth());
+// By the month alone, as the weather services count them.
+export const seasonOf = (at) =>
+  ["winter", "spring", "summer", "fall"][Math.floor(((new Date(at).getMonth() + 1) % 12) / 3)];
 
 // What happens in it, from today's count and the days' before it, the newest first. `known` is how many of those the log has whole.
 const WEEK = 6;
@@ -119,7 +120,7 @@ export function townOf({ rows, now, beats = false, most = false }) {
           .filter((one) => one.x >= WORDS.wide && one.items.length >= CROWNED)
           .reduce((a, b) => (a && a.items.length >= b.items.length ? a : b), null);
   // Tall enough for the words to stand over the roofs near them, and no taller, since the list is under it.
-  const over = (one) => (one === crowned ? crownTall(one.wide) : { L: 24, M: 15, S: 12 }[size]),
+  const over = (one) => (one === crowned ? crownTall(one.wide) : { L: 27, M: 15, S: 12 }[size]),
     roof = (one) => ground + one.base + one.items.length * floor + over(one),
     high = Math.ceil(
       Math.max(
@@ -240,6 +241,38 @@ export function launchOf(town) {
   };
 }
 
+// What falls in the open card, in the colors of what lies about in the town (town-seasons.mjs). Nothing does in summer.
+const FALLS = {
+  winter: ["#ffffff"],
+  spring: ["#f3b4c8", "#f8d3de", "#eb9bb6"],
+  fall: ["#d8702f", "#e2a03a", "#b5432c"],
+};
+// The nearer, the faster and the further: how far each comes down and to the side in px, and in how many ms.
+const LAYERS = [
+  { down: 24, aside: 6, ms: 7000, count: 34, shows: 0.6 },
+  { down: 42, aside: -10, ms: 6200, count: 24, shows: 0.8 },
+  { down: 64, aside: 14, ms: 5400, count: 15, shows: 0.95 },
+];
+const CORNER = 14; // A little more than the card's.
+// Each layer with its `flakes` where they come to rest, in px, never on the way over the words or past the card's round corner. The long photo
+// of the best day has none.
+export function fallsOf({ now, high, ground, most }) {
+  const colors = !most && FALLS[seasonOf(now)];
+  if (!colors) return [];
+  return LAYERS.map((layer, n) => ({
+    ...layer,
+    flakes: Array.from({ length: layer.count }, (_, i) => ({
+      x: Math.round(chance(i, 50 + n) * (WIDE - 1) * BLOCK),
+      y: Math.round(chance(i, 60 + n) * (high - ground) * BLOCK),
+      color: colors[Math.floor(chance(i, 70 + n) * colors.length)],
+    })).filter(
+      ({ x, y }) =>
+        (x > SAYS.left + SAYS.wide + 14 || y - layer.down > SAYS.top + SAYS.high) &&
+        (Math.max(x, x - layer.aside) + BLOCK < WIDE * BLOCK - CORNER || y - layer.down > CORNER),
+    ),
+  }));
+}
+
 // The hours under it, each as { at, wide, words } with its middle and its width in px. The newest, the first, and the first after noon say
 // which half of the day they're in. The rest are only a number, left out where there's no room.
 const DIGIT = 7.5,
@@ -262,7 +295,7 @@ export function hoursOf({ buildings }) {
 }
 
 // What makes a picture another one, the day's holiday with its date. Raise DRAWING when the drawing itself changes, or the old one stays.
-export const DRAWING = 6;
+export const DRAWING = 7;
 export const keyOf = ({ rows, now, theme, beats, most }) => {
   const words = [
     DRAWING,
