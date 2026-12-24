@@ -352,7 +352,12 @@ export function openAt(page, place) {
 }
 
 // A pane's header says the mod's own name until the pane has one, and then the page in it, unless someone named it.
-export function namePanes() {
+// Every page asks at each of its ticks, and one of them does it for all: with five open it was 80ms of each second.
+const naming = (globalThis.tcNaming ??= { at: 0 });
+const NAMES_MS = 190; // Just under a page's tick (tc-docs/main.js), so its own next one always gets through.
+export function namePanes(now = Date.now()) {
+  if (Math.abs(now - naming.at) < NAMES_MS) return;
+  naming.at = now;
   const ours = new Set(PAGES.map((page) => page.name));
   for (const { mod, name, pane } of panes())
     if (mod === MOD && (!name || ours.has(name))) {

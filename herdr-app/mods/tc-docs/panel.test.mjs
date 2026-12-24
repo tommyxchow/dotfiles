@@ -1102,9 +1102,15 @@ test("a name Herdr refuses holds nothing else up, and a computer still loading k
     { namePanes } = await loadMod("../shared/docs-open.js"),
     { sayPage } = await loadMod("../shared/pages.js");
   host.state.shared["tc.docs.shows"] = { tab1: "home", "mini/tab7": "agents", gone: "activity" };
-  host.refuse = (command) => command === "pane.rename";
+  let asks = 0;
+  host.refuse = (command) => command === "pane.rename" && ++asks > 0;
   try {
-    assert.doesNotThrow(namePanes);
+    assert.doesNotThrow(() => namePanes(1000));
+    const once = asks;
+    for (const at of [1050, 1120]) namePanes(at);
+    assert.ok(once > 0 && asks === once, "every page asks at each tick, and one of them does it for all");
+    namePanes(1200);
+    assert.equal(asks, 2 * once);
   } finally {
     host.refuse = null;
   }
