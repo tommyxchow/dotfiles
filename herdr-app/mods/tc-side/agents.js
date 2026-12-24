@@ -54,7 +54,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { agents, terminals, focused, spaces, machines, hc, run, shared, setAgentOrder, window } from "herdr";
+import { terminals, focused, spaces, machines, hc, run, shared, setAgentOrder, window } from "herdr";
 import { beingRedone } from "./answering.js";
 import { Finished, closePx } from "./finished.js";
 import { GROUP_H, GROUP_TOP, HELD, HOLDING, SHOW, SIDES_PX, isHq, nameOf, spoken } from "./parts.js";
@@ -68,7 +68,7 @@ import { TEXT, ICON, lookOf, nested } from "./shared/look.js";
 import { inProject, projectOf, showOnly, usualIn } from "./shared/projects.js";
 import { NAME_GAP } from "./shared/session-line.js";
 import { NO_FILL, foldArrow, lights } from "./shared/motion.js";
-import { shownStatus, waitingOn, waitingOnly } from "./shared/waiting.js";
+import { agentsNow, shownStatus, waitingOn, waitingOnly } from "./shared/waiting.js";
 import { agentCard } from "./shared/agent-card.js";
 import { appIcon } from "./shared/app-icon.js";
 import { CardParts, HoverCards } from "./shared/hover-card.js";
@@ -107,7 +107,7 @@ const machineOf = (address) => (address.includes("/") ? address.split("/")[0] : 
 // pane nothing marks it as seen; a click peeks at it.
 export function listedAgents(all = terminals()) {
   // One that only just started has no state yet, which counts as idle.
-  const list = agents().map((a) => (a.status ? a : { ...a, status: "idle" })),
+  const list = agentsNow(all).map((a) => (a.status ? a : { ...a, status: "idle" })),
     listed = new Set(list.map((a) => a.address));
   // A machine has no panes here until its layout is read, so all its workers would look left behind.
   const loading = new Set(

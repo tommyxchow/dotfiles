@@ -3,7 +3,7 @@
 
 import { div, image, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { agents, home, shared, terminals } from "herdr";
+import { home, shared, terminals } from "herdr";
 import { ICON } from "./look.js";
 import { docIn, shortTitle } from "./doc-tab.js";
 import { figures, figuresPx } from "./figures.js";
@@ -11,7 +11,7 @@ import { count } from "./format.js";
 import { MOD, PAGES, gave, pageIn, pageOf } from "./pages.js";
 import { PANELS } from "./panel-tab.js";
 import { ownTitle } from "./titles.js";
-import { waitingOnly } from "./waiting.js";
+import { agentsNow, waitingOnly } from "./waiting.js";
 import { MARKS, YOURS, rowMark, stateName, urgency, yoursOf } from "./work-states.js";
 
 // One of our pages, which has no program to take a name or a picture from, by what it shows. It names its own tab too.
@@ -52,8 +52,9 @@ export function stripName({ name, program, title, terminal }) {
 // Each terminal by its address, with `told`, its agent's status as the sidebar has it. The one a terminal reports itself
 // stays "done" after you've looked, and only this one goes back to rest.
 export function liveTerminals() {
-  const told = new Map(agents().map((agent) => [agent.address, agent.status]));
-  return new Map(terminals().map((k) => [k.address, { ...k, told: told.get(k.address) }]));
+  const all = terminals(),
+    told = new Map(agentsNow(all).map((agent) => [agent.address, agent.status]));
+  return new Map(all.map((k) => [k.address, { ...k, told: told.get(k.address) }]));
 }
 
 // How the agent in a pane is doing, by its row's mark, or null for one at rest and for anything that's no agent.

@@ -17,6 +17,19 @@ const face = (panes, { tab = {}, live = [], ...state } = {}) => {
   return tabFace({ id: "t", ...tab }, panes, new Map(live.map((k) => [k.address, k])));
 };
 
+test("only a turn that finished has a check, not one you stopped yourself", () => {
+  const state = (report) => {
+    host.reset({
+      agents: [{ address: "k1", status: "done" }],
+      terminals: [{ address: "k1", state: "live", status: report.state, report }],
+    });
+    return tabFace({ id: "t" }, [pane({ status: "done" })], liveTerminals()).state;
+  };
+  assert.equal(state({ app: "claude-code", state: "done" }), "done");
+  assert.equal(state({ app: "claude-code", state: "idle" }), null, "Claude Code says idle of one that was cut off");
+  assert.equal(state({ app: "opencode", state: "idle" }), "done", "OpenCode says it of every one");
+});
+
 test("a tab says what is open in it", () => {
   const live = [{ address: "k1", name: "nav-flicker" }];
   assert.equal(face([pane()], { live }).name, "nav-flicker", "an agent by the name its row has");

@@ -57,6 +57,19 @@ const space = (tabs) => [{ id: "s1", name: "api", tabs: tabs.map((id) => ({ id, 
 
 const WORKER = "C:/repos/api-search";
 
+test("a session you stopped partway is idle in the list, where Herdr says it finished", async () => {
+  const list = (state) => {
+    reset({
+      agents: [agent("t1", "done")],
+      terminals: [{ address: "t1", state: "live", status: state, turn: 1, report: { app: "claude-code", state } }],
+      spaces: space(["tab-t1"]),
+    });
+    return listedAgents()[0].status;
+  };
+  const { listedAgents } = await loadMod("tc-side/agents.js");
+  assert.deepEqual([list("done"), list("idle")], ["done", "idle"]);
+});
+
 test("rows are grouped by status, most urgent first, and that order drives agent navigation", async () => {
   reset({
     agents: [agent("t1", "working"), agent("t2", "blocked")],

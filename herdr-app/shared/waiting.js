@@ -7,6 +7,8 @@
 // still working is a shell command. A background subagent is model work, so it keeps
 // the spinner, and so does anything these checks don't recognize, like a new wording.
 
+import { agents, terminals } from "herdr";
+
 // Claude Code's task ids lead with their kind: b for a shell command, a for a subagent.
 const isShell = ([id, record]) => id.startsWith("b") && record?.app === "claude-code";
 export const SHELLS_ONLY = /^\d+ shells? still running$/;
@@ -21,6 +23,15 @@ export function waitingOnly(k) {
   const background = running(k);
   if (!background.length || !background.every(isShell)) return false;
   return own.state === "done" || (own.state === "working" && SHELLS_ONLY.test(own.msg ?? ""));
+}
+
+// One you stopped partway says it's idle, where one that finished says done, and Herdr calls both done until you've looked. So a
+// turn you cut off yourself would get the check of finished work. OpenCode says idle after every turn, so there it can't be told.
+const cutOff = (k) => k?.report?.app === "claude-code" && k.report.state === "idle";
+// agents(), with each status as its session means it.
+export function agentsNow(all = terminals()) {
+  const byAddress = new Map(all.map((k) => [k.address, k]));
+  return agents().map((a) => (a.status === "done" && cutOff(byAddress.get(a.address)) ? { ...a, status: "idle" } : a));
 }
 
 // A terminal's status as a row draws it: "waiting" in place of "working" when it only waits.
