@@ -5666,6 +5666,111 @@ test("Decided opens what you last answered, with every choice on its own line an
   assert.deepEqual([rows(), host.ran], [[], []]);
 });
 
+const READS = ["looks", "export", "nav"].map((task) => ({
+  path: `/home/docs/${task}/plan.md`,
+  title: `About ${task}`,
+  says: "One page wins.",
+  minutes: 4,
+  pictures: task === "looks" ? 3 : 0,
+  why: "",
+  at: NOW,
+  points: [],
+}));
+
+test("Worth a read stays as you left it, opens a doc, and isn't there while something waits on you", async () => {
+  const page = await inbox({ entries: () => [], none: true, shared: { "tc.docs.reads": READS } }),
+    { row, cx, side } = page,
+    shown = () => READS.filter(({ path }) => row(`read-${path}`)).map(({ title }) => title);
+  assert.deepEqual(
+    [text(row("section-reads")), shown()],
+    ["Worth a read", []],
+    "closed until you open it, with no count",
+  );
+  assert.deepEqual([side.inbox.answers().open, side.inbox.light(side.inbox.answers()).waiting], [0, 0]);
+  click(row("section-reads"), cx);
+  cx.after.splice(0).forEach((fn) => fn(cx));
+  assert.deepEqual(shown(), ["About looks", "About export"]);
+  assert.equal(localStorage.getItem("reads.open"), "true");
+  const pictures = (at) =>
+    findAll(row(`read-${READS[at].path}`), (el) => el.kind === "svg" && /image\.svg$/.test(el.arg)).length;
+  assert.match(text(row(`read-${READS[0].path}`)), /4 min readOne page wins\.$/);
+  assert.deepEqual([pictures(0), pictures(1)], [1, 0]);
+  click(row(`read-${READS[0].path}`), cx);
+  assert.deepEqual(host.ran.at(-1)[0], `tc-docs.read-worth=${READS[0].path}`);
+
+  host.state.shared["tc.docs.needs"] = [{ path: "/home/docs/a.md", title: "A", ask: "Choose.", at: Date.now() }];
+  assert.equal(
+    atNoonNow(() => row("section-reads")),
+    null,
+  );
+  host.state.shared["tc.docs.needs"] = [];
+  assert.deepEqual(shown(), ["About looks", "About export"], "and open again after");
+  const { board } = side.inbox;
+  side.inbox.board = { ...board, unreadable: true };
+  assert.equal(row("section-reads"), null, "a board nobody can read may be asking");
+  side.inbox.board = { ...board, found: true };
+  side.inbox.questions = [{ id: "9", title: "Save the rule", options: [] }];
+  assert.equal(row("section-reads"), null, "HQ closed with a question open");
+  Object.assign(side.inbox, { board, questions: [] });
+  assert.ok(row("section-reads"));
+  host.state.shared["tc.docs.reads"] = [];
+  assert.equal(row("section-reads"), null, "nothing worth reading");
+});
+
+test("Decided and Worth a read share the Inbox's height, and an open Decided keeps a row in sight", async () => {
+  const LINE = 66;
+  for (const decided of [null, "closed", "open"])
+    for (const reads of [null, "closed", "open"])
+      for (const total of [350, 1200]) {
+        const { side, draw, row, cx } = await inbox({
+            ...(decided ? {} : { entries: () => [], none: true }),
+            shared: { "tc.docs.reads": reads ? READS : [] },
+            localStorage: { "reads.open": String(reads === "open") },
+          }),
+          { inbox: box } = side;
+        if (decided === "open") click(row("section-decided"), cx);
+        cx.after.splice(0).forEach((fn) => fn(cx));
+        Object.assign(box.split, { total, spaces: 0 });
+        atNoonNow(draw);
+        for (const { id } of [...box.past.laid, ...box.reads.laid]) box.sizes.set(id, LINE);
+        const { past, reads: read } = box.most(),
+          which = JSON.stringify({ decided, reads, total }),
+          least = 40,
+          rows = [...box.past.laid, ...box.reads.laid].reduce((sum, { margin }) => sum + margin + LINE, 0);
+        assert.equal(box.past.laid.length > 0, decided === "open", which);
+        assert.equal(box.reads.laid.length, reads === "open" ? 2 : 0, which);
+        // The Inbox's own heading, one for each of the two that's there, and their rows.
+        const parts = 1 + Boolean(decided) + Boolean(reads);
+        assert.ok(Math.abs(box.need() - rows - parts * least) < 12, `${which} needs ${box.need()}`);
+        const share = decided === "open" ? (total * 2) / 3 : total / 2;
+        assert.ok(past + read + least <= share + 12, `${which} takes ${past} and ${read}`);
+        if (decided === "open") assert.ok(past >= least - 10 + LINE / 2, `${which} shows Decided in ${past}`);
+        if (reads === "open") assert.ok(read >= least - 10 + LINE / 2 || total < 400, `${which} shows it in ${read}`);
+        if (total > 1000 && reads === "open") assert.ok(read >= 2 * LINE + 30, `${which} cuts it at ${read}`);
+      }
+});
+
+test("a doc waved off keeps its place with an Undo until the pointer has left the list", async () => {
+  const { row, cx, side } = await inbox({
+      entries: () => [],
+      none: true,
+      shared: { "tc.docs.reads": READS },
+      localStorage: { "reads.open": "true" },
+    }),
+    [first, , third] = READS.map(({ path }) => `read-${path}`);
+  row(first);
+  side.inbox.pointed(true, cx);
+  click(row(`${first}-off`), cx);
+  assert.deepEqual(host.ran.at(-1)[0], `tc-docs.wave-off=${READS[0].path}`);
+  host.state.shared["tc.docs.reads"] = READS.slice(1);
+  assert.deepEqual([Boolean(row(`${first}-undo`)), row(third)], [true, null], "nothing comes in under the pointer");
+  click(row(`${first}-undo`), cx);
+  assert.deepEqual(host.ran.at(-1)[0], `tc-docs.wave-back=${READS[0].path}`);
+  assert.ok(row(`${first}-off`));
+  side.inbox.split.still.free();
+  assert.deepEqual([row(first), Boolean(row(third))], [null, true]);
+});
+
 test("a decided question the board still asks in no doc opens again in the list, to change what was sent", async () => {
   const board = "## Needs you\n- 7. gone: question 7 (a, pick: keep it / b: drop it).\n",
     page = await inbox({ ...OPENED, board, terminals: [hq], agents: [{ address: "t1", pane: "p1" }] }),

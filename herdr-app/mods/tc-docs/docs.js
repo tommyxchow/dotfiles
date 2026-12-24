@@ -152,7 +152,8 @@ export function stepOf(blocks) {
 }
 
 // What a session writes over a doc's first section for the line at its top: why you have it, and what changed in it since.
-const SAYS = /^\*\*(why you have this|what changed)(?::\*\*|\*\*:)\s+(\S.*)$/i;
+// And what's in it for a quiet moment, which only the Inbox's "Worth a read" says (reads.js).
+const SAYS = /^\*\*(why you have this|what changed|worth a read)(?::\*\*|\*\*:)\s+(\S.*)$/i;
 // Where a paragraph ends: at an empty line, or at one that starts something else, so a list or a heading right under it stays in the page.
 // A line that starts with any number but 1 is a sentence that wrapped there, as Markdown has it.
 const ENDS = /^\s*(?:$|#{1,6}\s|(?:[-*+]|1[.)])\s|>|\||`{3}|~{3})/;
@@ -208,7 +209,7 @@ export function* readingDoc(file, text, year) {
     }
     if (/^#{1,6}\s/.test(lines[i]) && !/^#+\s+\W*tl;?dr\b/i.test(lines[i])) early = false;
     const [, name, first] = (early && SAYS.exec(lines[i])) || [],
-      key = name && (/^why/i.test(name) ? "why" : "news");
+      key = name && (/^why/i.test(name) ? "why" : /^worth/i.test(name) ? "read" : "news");
     if (!key || says[key]) continue;
     const end = paragraphEnd(lines, i);
     says[key] = [first, ...lines.slice(i + 1, end)].map((line) => line.trim()).join(" ");
@@ -238,6 +239,7 @@ export function* readingDoc(file, text, year) {
     tldr,
     why: says.why ?? "",
     news: says.news ?? "",
+    read: says.read ?? "",
     // A doc asks to fill the page with `wide: true`, or with Obsidian's `cssclasses: wide`.
     wide: /^(?:wide:\s*true|cssclasses:(?:.*|(?:\n\s*-.*)*?\n\s*-\s*.*)\bwide\b.*)$/im.test(front),
   };

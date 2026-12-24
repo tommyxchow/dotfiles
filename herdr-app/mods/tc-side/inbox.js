@@ -1,6 +1,7 @@
 // The sidebar's Inbox, under the Docs row: the questions waiting on the person, each answered in
 // place, by a choice or in your own words (own-words.js), and the docs that need them otherwise. It's always there, and says when nothing needs you.
-// Its last row is Decided, with no line over it: the last few questions you answered, which starts closed.
+// Under that is Decided, with no line over it: the last few questions you answered, which starts closed. Then, while nothing
+// waits, up to two docs worth a read (reads-row.js).
 // HQ isn't needed: with none running the questions are those in the docs live sessions wrote, and
 // older docs are left to the Docs page.
 
@@ -59,6 +60,7 @@ import {
   userHome,
 } from "./parts.js";
 import { answeredCard, choiceWords, columnOf, docCard, questionCard } from "./shared/inbox-cards.js";
+import { READS_FOLD, READS_PX, ReadsRow } from "./reads-row.js";
 import { Split, grownRoom, toggleSidebar } from "./sidebar.js";
 import { CELL, GLYPH, GROUP } from "./shared/folded.js";
 import { openList, slash } from "./shared/docs-open.js";
@@ -131,8 +133,7 @@ const LEAST_PX = HEAD_PX + END_PX;
 const LAMP_X = 40,
   LAMP_WIDE = 210,
   LAMP_LOW = 100;
-// Decided closed: the same heading and room, which ends on the part's own line. It's the Inbox's last row, with no line over it, so
-// what waits ends right on it.
+// Decided closed: the same heading and room, which ends on the part's own line. It has no line over it, so what waits ends right on it.
 const PAST_PX = HEAD_PX + END_PX - 2;
 // Bolder than the icons around it, since it's the one that says you're done.
 const CHECK = "mods/tc-side/check-bold.svg",
@@ -218,6 +219,7 @@ export class Inbox {
     this.lately = []; // The last few answered (shared/decision.js).
     this.answered = []; // Every one of the last days.
     this.past = { rows: [], laid: [], scroll: ScrollHandle.new() }; // What the last draw had under Decided: none while it's closed, and null for `rows` with nothing in it at all.
+    this.reads = new ReadsRow(this);
     this.apps = appsIn([]);
     this.said = JSON.stringify([[], [], []]);
     this.goals = new Map(); // What each session a row names is for, by its name.
@@ -617,15 +619,25 @@ export class Inbox {
   // other out: past that its rows scroll.
   // Decided's heading comes out of that half, open or not, so it holds still as it's pressed. What it opens has the rest of
   // two thirds, since you asked to see it and it closes by itself.
-  // Its own and Decided's most: { own, past }.
+  // The most each takes: { own, past, reads }, what waits, Decided and what's worth a read.
   most() {
-    const past = this.past.rows ? PAST_PX : 0,
-      waits = HEAD_PX + this.tall() + (past ? 1 : END_PX),
+    const reads = this.reads.docs.length ? READS_PX : 0,
+      past = this.pastLeast(),
+      waits = HEAD_PX + this.tall() + (past || reads ? 1 : END_PX),
       both = this.split.below(),
       half = Math.floor(both / 2);
     // Until the column has a size, only the heading is sure to fit.
-    const own = Math.max(HEAD_PX + 1, half - past);
-    return { own, past: Math.max(PAST_PX, Math.floor(this.pastOpen() ? (both * 2) / 3 : half) - Math.min(waits, own)) };
+    const own = Math.max(HEAD_PX + 1, half - past - reads),
+      room = Math.floor(this.pastOpen() ? (both * 2) / 3 : half) - Math.min(waits, own);
+    // What's worth a read is at most two rows, so it takes what it needs of the room under what waits, and Decided scrolls in the
+    // rest. Open, Decided keeps half of that room if it needs it, since it's the one you just asked to see.
+    const kept = this.pastOpen() ? Math.min(past + this.tall(this.past.laid), Math.floor(room / 2)) : 0,
+      most = Math.max(reads, Math.min(this.reads.tall(), room - Math.max(past, kept)));
+    return { own, past: Math.max(past, room - most), reads: most };
+  }
+  // Decided closed. The room under it is the last part's, so it has none with one under it.
+  pastLeast() {
+    return this.past.rows ? PAST_PX - (this.reads.docs.length ? END_PX - 1 : 0) : 0;
   }
   // It has that room until it has closed.
   pastOpen() {
@@ -637,14 +649,20 @@ export class Inbox {
       ? this.railed
         ? CELL + GROUP
         : 0
-      : Math.ceil(HEAD_PX + this.tall() + (this.past.rows ? 1 + PAST_PX + this.tall(this.past.laid) : END_PX));
+      : Math.ceil(
+          HEAD_PX +
+            this.tall() +
+            (this.past.rows || this.reads.docs.length ? 1 : END_PX) +
+            (this.past.rows ? this.pastLeast() + this.tall(this.past.laid) : 0) +
+            this.reads.tall(),
+        );
   }
   // Only once what folds has, or Spaces would jump under it. The draw a fold ends with asks again.
   needs(cx) {
     if (this.persist && !this.folding() && this.split.inbox !== this.need()) this.fitSoon(cx);
   }
   folding() {
-    return Boolean(this.motion?.folds.has(ALL) || this.motion?.folds.has(PAST));
+    return [ALL, PAST, READS_FOLD].some((id) => this.motion?.folds.has(id));
   }
   // After rows changed size, once for all that did in one draw. Only what that divides is drawn again.
   fitSoon(cx) {
@@ -779,7 +797,9 @@ export class Inbox {
     motionOf(t)?.forget(CARD_LIST);
     const rows = this.rows(t, width, false, cx);
     if (this.reveal) this.scrollTo(cx);
-    const past = this.pastRows(t, width);
+    this.reads.look(t, this.answers());
+    const past = this.pastRows(t, width),
+      reads = this.reads.docs.length > 0;
     this.celebrate(cx);
     const most = this.most(); // How the two divide it.
     this.needs(cx);
@@ -808,7 +828,7 @@ export class Inbox {
                   .w_full()
                   .min_h(0)
                   .px(8)
-                  .pb(past ? 0 : END_PX - 1)
+                  .pb(past || reads ? 0 : END_PX - 1)
                   .overflow_y_scroll()
                   .track_scroll(this.scroll)
                   .children([...this.top, ...(motionOf(t)?.spread(ALL, !this.folded(), () => rows) ?? rows)]),
@@ -823,7 +843,7 @@ export class Inbox {
             .w_full()
             .max_h(most.past)
             .when(!this.split.own, (e) => e.flex_none())
-            .min_h(PAST_PX)
+            .min_h(this.pastLeast())
             .overflow_hidden()
             .child(this.pastHeading(t, width).mx(8).mt(HEADING_TOP).mb(HEADING_BOTTOM))
             .child(
@@ -837,15 +857,16 @@ export class Inbox {
                     .w_full()
                     .min_h(0)
                     .px(8)
-                    .pb(END_PX - 1)
+                    .pb(reads ? 0 : END_PX - 1)
                     .overflow_y_scroll()
                     .track_scroll(this.past.scroll)
                     .children(motionOf(t)?.folded(PAST, this.past.open, () => past) ?? past),
                 )
-                .children(scrollBar(t, "decided-list", this.past.scroll)),
+                .children(this.pastOpen() ? scrollBar(t, "decided-list", this.past.scroll) : []),
             ),
         ),
-      );
+      )
+      .children(this.reads.draw(t, most.reads));
   }
   // What the box for your own words does between draws: it keeps what was typed, follows the question that's open, and
   // after a reload goes on where it was, once its question is there.

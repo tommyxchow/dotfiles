@@ -4,6 +4,7 @@ import { exec, home, readTextFile, shared, setShared, window, appHome } from "he
 import * as fs from "fs/promises";
 import { aboutOf } from "./about.js";
 import { capital } from "./shared/decision.js";
+import { readsIn } from "./reads.js";
 import { sameQuestion } from "./shared/answer-text.js";
 import { plain } from "./shared/markdown.js";
 import {
@@ -22,7 +23,7 @@ import { askOf, questionsIn } from "./questions.js";
 import { isAllOnWay } from "./answers.js";
 import { ANSWERS, answersTo, askedAt, keepAnswers } from "./shared/doc-answers.js";
 import { COMMENTS } from "./comment-store.js";
-import { DOC_LIST, NEEDS_DOCS, taskOf } from "./shared/docs-page.js";
+import { DOC_LIST, NEEDS_DOCS, READS, taskOf } from "./shared/docs-page.js";
 import { oneRead, read as readShared, write } from "./shared/one-read.js";
 import { imageCopier } from "./shared/doc-images.js";
 import { folders, keyOf, slash } from "./shared/docs-open.js";
@@ -234,6 +235,7 @@ async function readDocs(wait, busy) {
     noteAsks(latest);
     publishNeeds();
     publishList();
+    publishReads();
   }
   return latest;
 }
@@ -244,7 +246,7 @@ async function readDocs(wait, busy) {
 const STATE = "tc.docs";
 const DAY = 86400000;
 export function state() {
-  const s = { since: 0, seen: {}, done: {}, sent: {}, ...readShared(STATE) };
+  const s = { since: 0, seen: {}, done: {}, sent: {}, waved: {}, ...readShared(STATE) };
   // Kept since 12/19. A doc read before then counts as opened.
   return s.opened ? s : { ...s, opened: Object.fromEntries(Object.keys(s.seen).map((key) => [key, true])) };
 }
@@ -309,7 +311,14 @@ function followMoves(docs) {
         }
         return next;
       };
-    write(STATE, { ...s, seen: carry(s.seen), opened: carry(s.opened), done: carry(s.done), sent: carry(s.sent) });
+    write(STATE, {
+      ...s,
+      seen: carry(s.seen),
+      opened: carry(s.opened),
+      done: carry(s.done),
+      sent: carry(s.sent),
+      waved: carry(s.waved),
+    });
     for (const key of [ANSWERS, COMMENTS]) if (readShared(key)) write(key, carry(readShared(key)));
     for (const [to, from] of moved) if (readLines[from]) keepLines(to, readLines[from]);
   }
@@ -405,6 +414,44 @@ function publishList() {
   if (JSON.stringify(list) !== JSON.stringify(shared(DOC_LIST) ?? [])) setShared(DOC_LIST, list);
 }
 
+// The docs worth a read (reads.js), for the Inbox's row and Home. As many as can matter: the Inbox shows two, of one project.
+const MOST_READS = 20;
+const rewritten = new WeakMap();
+function isRewritten(doc) {
+  const { saw, lines } = readLines[doc.key] ?? {},
+    before = saw ?? lines, // One opened before `saw` was kept has only what was read.
+    known = rewritten.get(doc);
+  if (known && known.before === before) return known.is;
+  const is = changedLines(doc.body, before).rewritten;
+  rewritten.set(doc, { before, is });
+  return is;
+}
+export const reads = (docs = latest ?? []) => readsIn(docs, state(), isRewritten);
+function publishReads() {
+  if (!latest) return; // A page can have a doc up before the list is read, and the Inbox would lose its row till then.
+  const list = reads()
+    .slice(0, MOST_READS)
+    .map(({ doc, pictures, says }) => ({
+      path: doc.path,
+      title: doc.title,
+      says,
+      minutes: doc.minutes,
+      pictures,
+      why: capital(brief(plain(doc.why))),
+      at: doc.at,
+      points: aboutOf(doc)
+        .points.slice(0, POINTS)
+        .map((point) => brief(point)),
+    }));
+  if (JSON.stringify(list) !== JSON.stringify(shared(READS) ?? [])) setShared(READS, list);
+}
+// Waved off in the Inbox, or taken back. It says nothing of whether the doc was read, so Docs has it as it was.
+export function setWaved(doc, away) {
+  const { [doc.key]: _was, ...waved } = state().waved;
+  write(STATE, { ...state(), waved: away ? { ...waved, [doc.key]: true } : waved });
+  publishReads();
+}
+
 // Asked again with Undo: what was picked stays, and can be changed and sent again. An answer that went to a question's
 // older words goes, since the question has its own by now, and it would come back as a pick nobody made. `corrects` says what
 // went, so its note isn't asked for again.
@@ -445,7 +492,9 @@ const loadLines = async () => {
   if (linesHere) return;
   try {
     const kept = JSON.parse((await readTextFile(`${slash(appHome())}/${LINES}`)) ?? "{}");
-    if (!linesHere) readLines = { ...kept, ...readLines };
+    if (!linesHere)
+      for (const key of new Set([...Object.keys(kept), ...Object.keys(readLines)]))
+        readLines[key] = { ...kept[key], ...readLines[key] };
   } catch {} // None yet.
   linesHere = true;
 };
@@ -480,8 +529,10 @@ export function inTurn() {
 }
 const saving = inTurn();
 export const saveNext = () => saving.next();
+// `saw` is the version last on screen, which a glance is enough for, so it's apart from those the change marks go by.
 function keepLines(key, lines) {
-  readLines = { ...readLines, [key]: lines };
+  const saw = readLines[key]?.saw;
+  readLines = { ...readLines, [key]: { ...(saw != null && { saw }), ...lines } };
   const text = JSON.stringify(readLines);
   saving(() =>
     fs
@@ -494,7 +545,11 @@ function keepLines(key, lines) {
 export function markOpened(doc) {
   const s = state();
   if (s.opened[doc.key]) {
-    if (s.opened[doc.key] !== doc.hash) write(STATE, { ...s, opened: { ...s.opened, [doc.key]: doc.hash } });
+    if (s.opened[doc.key] !== doc.hash) {
+      keepLines(doc.key, { ...readLines[doc.key], saw: keysOf(doc) });
+      write(STATE, { ...s, opened: { ...s.opened, [doc.key]: doc.hash } });
+      publishReads();
+    }
     return;
   }
   const seen = { ...s.seen };
@@ -503,6 +558,8 @@ export function markOpened(doc) {
   // Marked read as a version that has since been replaced, so this one is new, not changed.
   else if (seen[doc.key] != null && seen[doc.key] !== doc.hash) delete seen[doc.key];
   write(STATE, { ...s, seen, opened: { ...s.opened, [doc.key]: doc.hash } });
+  keepLines(doc.key, { ...readLines[doc.key], saw: keysOf(doc) });
+  publishReads();
   if (seen[doc.key] === doc.hash) keepLines(doc.key, { lines: keysOf(doc), at: Date.now() });
 }
 export function markRead(doc) {

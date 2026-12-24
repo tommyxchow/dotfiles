@@ -699,6 +699,40 @@ test("a command marks docs read or done by path, without showing them", async ()
   assert.deepEqual([status("asks.md"), host.ran], [[true, true], []]);
 });
 
+test("the sidebar hears which docs are worth a read, until one is opened or waved off", async () => {
+  const worth = (title) =>
+    `# ${title}\n\nVerdict: good, nothing for you\n\n**Worth knowing:** Wait for the session.\n\n![a](a.png)\n\n${"Some words on it. ".repeat(60)}\n`;
+  const { docs, cx } = await open({ "a.md": worth("A"), "b.md": worth("B") }, { props: ROW, ...here }),
+    listed = () => host.state.shared["tc.docs.reads"].map(({ title }) => title).sort(),
+    say = async (command) => {
+      host.command(`tc-docs.${command}`);
+      await settle();
+      await settle();
+    };
+  assert.deepEqual(listed(), ["A", "B"]);
+  await say(`wave-off=${PLANS}/a.md`);
+  await docs.load(cx);
+  assert.deepEqual(listed(), ["B"]);
+  await say(`wave-back=${PLANS}/a.md`);
+  assert.deepEqual(listed(), ["A", "B"]);
+  await say(`read-worth=${PLANS}/a.md`);
+  assert.deepEqual(listed(), ["B"], "a press there is enough");
+  const files = { "a.md": worth("A"), "b.md": worth("B") },
+    page = await open(files, here),
+    save = async (body) => {
+      files["b.md"] = body;
+      await page.docs.load(page.cx);
+    };
+  page.docs.runCommand("open=b.md", page.cx);
+  pass(2, page);
+  assert.deepEqual([listed(), statusOf(page, "b.md")], [["A"], "unread"], "a look is enough, and Docs keeps its dot");
+  page.docs.show(null, page.cx);
+  await save(`${worth("B")}\nOne more line.\n`);
+  assert.deepEqual(listed(), ["A"]);
+  await save(worth("B").replaceAll("Some words on it.", "All of it is new."));
+  assert.deepEqual(listed(), ["A", "B"], "most of it is new");
+});
+
 test("a short name that fits several docs marks none of them, and one that fits a single doc still works", async (t) => {
   const { docs } = await open(
     { "nav/plan.md": DOCS["asks.md"], "menu/plan.md": DOCS["asks.md"], "menu/report.md": DOCS["report.md"] },

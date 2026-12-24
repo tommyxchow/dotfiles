@@ -1,4 +1,4 @@
-// The docs to read next: the unread ones first, then the newest, each with what it says in a line, or two where the column has some to spare, and its kind where that has room. One
+// The docs to read next: the unread ones first, led by those worth a read, then the best two never opened and the newest (reads.js), each with what it says in a line, or two where the column has some to spare, and its kind where that has room. One
 // that needs you has a card of its own at the top, and Docs has them all. A report a session closed with says again what
 // shipped, and a guide is there to look up, so those are here only while they're unread.
 
@@ -12,7 +12,8 @@ import { TEXT } from "./shared/look.js";
 import { tipOn } from "./shared/tip.js";
 import { WORDS, heading, pressable, rows, section, signIcon, spread, spreadOut } from "./home-parts.js";
 import { KIND_AT, LEAD, REACH } from "./home-style.js";
-import { state } from "./store.js";
+import { readFirst } from "./reads.js";
+import { reads, state } from "./store.js";
 import { inProject, isElsewhere } from "./shared/projects.js";
 
 // The first line of a doc's own TL;DR, or where it stands for one with none.
@@ -22,8 +23,11 @@ const MARK = 8;
 export function docs(t, view) {
   if (!view.docs) return null;
   const { updated, rest } = groupDocs(view.docs, state()),
-    next = [...updated, ...rest.filter((doc) => !["report", "guide"].includes(aboutOf(doc).kind.id))].filter(
-      (doc) => !isElsewhere(view.projectOf(doc)),
+    here = (doc) => !isElsewhere(view.projectOf(doc)),
+    next = readFirst(
+      updated.filter(here),
+      rest.filter((doc) => here(doc) && !["report", "guide"].includes(aboutOf(doc).kind.id)),
+      reads(view.docs).filter(({ doc }) => here(doc)),
     );
   // One read or deleted elsewhere keeps its place while the pointer is on the page.
   const shown = view.rest.keepAll("docs", next, (doc) => doc.key).slice(0, view.at.rows.docs),

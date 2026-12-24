@@ -45,6 +45,8 @@
 //   decided, and `report=<id>` with its whole report.
 //   `mark-read=<path>` and `mark-done=<path>` mark a doc without showing it, several at once with a |
 //   between them; Herdr's log says which paths aren't docs, or fit more than one.
+//   `wave-off=<path>` keeps one out of the Inbox's "Worth a read" for good, and `wave-back=<path>` lets it in again.
+//   `read-worth=<path>` is a press there: `read`, and it won't be back.
 // - Icons are Lucide's (ISC).
 
 import { View, div, svg } from "gpui-kit";
@@ -108,6 +110,7 @@ import {
   askAgain,
   markRead,
   markUnread,
+  setWaved,
   markSent,
   markOpened,
   forgetMarks,
@@ -861,6 +864,21 @@ export default class Docs extends View {
       await this.load(cx);
       this.markAll(mark[2].split("|"), mark[1] === "done");
       cx.notify();
+      return;
+    }
+    // A press in the Inbox's "Worth a read". The page counts one as opened only once something moves over it, and a press is enough here.
+    if (command.startsWith("read-worth=")) {
+      const path = command.slice(11),
+        doc = this.named(path);
+      if (doc) markOpened(doc);
+      openDoc(path);
+      return;
+    }
+    // And one it waved off, or took back.
+    const waved = /^wave-(off|back)=(.+)$/.exec(command);
+    if (waved) {
+      const doc = this.named(waved[2]);
+      if (doc) setWaved(doc, waved[1] === "off");
       return;
     }
     const words = /^wait=(.+)$/.exec(command)?.[1];
