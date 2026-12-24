@@ -3510,6 +3510,39 @@ test("a doc left with words in it that haven't gone keeps its tab", async () => 
   assert.deepEqual(p.names(), ["one.md", "three.md", "two.md"]);
 });
 
+test("the open docs' tabs are one width whatever they say, and closing one changes none while the pointer is on the row", async () => {
+  const { DOC_MOST } = await loadMod("../shared/tab-strip.js"),
+    { PageBar } = await loadMod("../shared/page-bar.js"),
+    names = ["Short", "A title that is far too long for a tab of any width at all here", "Third", "Fourth", "Fifth"];
+  host.reset({});
+  const cx = context(),
+    row = new PageBar(cx);
+  row.width = 1200;
+  const widths = (many, room) => {
+    row.room = room;
+    const open = names.slice(0, many).map((name, i) => ({ key: name, name, path: name, on: i === 0 })),
+      el = row.docs(row.motion.on(theme(), cx), open, cx),
+      tabs = findAll(find(el, "open-strip"), (node) => names.some((name) => node.elementId === `tab-${name}`));
+    return [...new Set(tabs.map((node) => style(node, "w")))];
+  };
+  assert.deepEqual(widths(3, 1100), [DOC_MOST]);
+  const [tight] = widths(5, 1000);
+  assert.ok(tight < DOC_MOST);
+  row.strip.hover(true, cx);
+  assert.deepEqual(
+    [4, 3, 2, 1].map((many) => widths(many, 1000)),
+    Array(4).fill([tight]),
+  );
+  widths(3, 1000);
+  row.strip.hover(false, cx);
+  assert.deepEqual(widths(3, 1000), [DOC_MOST]);
+  // Closed down to none, the row goes from under the pointer, and the next doc alone is a title again.
+  row.strip.hover(true, cx);
+  assert.deepEqual([widths(2, 1000), widths(1, 1000)], [[DOC_MOST], [DOC_MOST]]);
+  row.draw(row.motion.on(theme(), cx), { pane: "p2", tab: "t1" }, { page: "home", tools: null }, cx);
+  assert.notDeepEqual(widths(1, 1000), [DOC_MOST]);
+});
+
 test("a press in the row over the page turns it before Herdr runs anything, and is Herdr's to pass on where no page hears it", async () => {
   const p = await stepping(),
     { PageBar } = await loadMod("../shared/page-bar.js"),

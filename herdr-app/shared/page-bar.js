@@ -22,7 +22,7 @@ import { active, isMany, only, showOnly } from "./projects.js";
 import { SERIFS, facesOf } from "./serifs.js";
 import { findKeys, isKept } from "./shortcut.js";
 import { TabAsks } from "./tab-asks.js";
-import { TabStrip, evenly, widest } from "./tab-strip.js";
+import { DOC_MOST, TabStrip } from "./tab-strip.js";
 import { tipOn, tipRoom } from "./tip.js";
 import { hear, tell, tellKept, toldKept, wake } from "./tell.js";
 import { rowMark } from "./work-states.js";
@@ -176,7 +176,10 @@ export class PageBar {
         : iconButton(id, icon, !off, t, () => this.press(command), tip);
     const glyph = (name) => `${OWN}/${name}.svg`,
       tabs = open.length > 0 && !(doc && width < BARE);
-    if (!tabs) this.asks.only([]);
+    if (!tabs) {
+      this.asks.only([]);
+      this.strip.gone();
+    }
     // The least room the tools take is that of every one some open doc has, so going from one to another moves no tab.
     const least =
       !doc || width < TIGHT || open.length < 2
@@ -423,37 +426,28 @@ export class PageBar {
     });
   }
 
-  // The open docs. They all shrink alike, the one being read too, so going to another changes no width, and then the row goes
-  // sideways (tab-strip.js) with the one being read in view. Where only one would fit, it's the one being read, and the others are in its list.
+  // The open docs, each tab as wide as the next (tab-strip.js), the one being read too, so going to another
+  // changes no width. Then the row goes sideways with that one in view. One open alone is a title, in all the room there is, and where only
+  // one would fit, it's the one being read, with the others in its list.
   docs(t, open, cx) {
     const { strip, asks } = this,
-      sizes = { least: LEAST, gap: GAP },
       at = open.findIndex((doc) => doc.on),
-      alone = open.length === 1,
-      cap = this.width >= 900 ? 336 : 232,
       room = this.room || Infinity;
-    const fits = room === Infinity || open.length <= evenly(room, sizes).whole,
-      some = fits ? null : evenly(room - GAP - morePx(open.length, true), sizes),
-      solo = !fits && at >= 0 && some.whole < 2;
-    const { whole, each } = fits ? { whole: open.length, each: null } : some;
+    const { fits, whole, each, kept } = strip.share(open.length, room, {
+        least: LEAST,
+        most: DOC_MOST,
+        gap: GAP,
+        button: GAP + morePx(open.length, true),
+        of: this.width,
+      }),
+      alone = open.length === 1 && !kept, // The last one keeps its tab until the pointer has left, so its × is still under it.
+      solo = !fits && at >= 0 && whole < 2,
+      title = alone || solo;
     strip.lay({ all: open.length, whole, pitch: fits || solo ? 0 : each + GAP });
     if (at >= 0) strip.keep(open[at].key, at, cx);
     const lists = (doc) => doc.asks || (solo && doc.on),
-      wants = (doc) => TAB + textPx(doc.name, TEXT) + (lists(doc) ? ARROW : 0) + (doc.unsent ? BUBBLED : 0);
-    const most =
-      each ??
-      (alone
-        ? room
-        : Math.min(
-            cap,
-            widest(
-              open.map((doc) => Math.max(LEAST, Math.min(cap, wants(doc)))),
-              room,
-              sizes,
-            ) ?? LEAST,
-          ));
-    const wide = (doc) =>
-      solo ? Math.min(room, wants(doc)) : (each ?? Math.min(most, Math.max(alone ? 0 : LEAST, wants(doc))));
+      wants = (doc) => TAB + textPx(doc.name, TEXT) + (lists(doc) ? ARROW : 0) + (doc.unsent ? BUBBLED : 0),
+      wide = (doc) => (title ? Math.min(room, wants(doc)) : each);
     // Each press gives its own `cx`: Herdr refuses the draw's by then, and the press ended there, so it took a second one.
     const go = (command, doc, cx) => {
       asks.close(cx);
@@ -467,7 +461,7 @@ export class PageBar {
         over = this.motion.has(id);
       const el = lit(t, id, h_flex(), { color: boxed ? NO_FILL : t.hover })
         .h(ROW)
-        .map((e) => (each && !solo ? e.w(each) : e.min_w(alone || solo ? 0 : LEAST).max_w(wide(doc))))
+        .map((e) => (title ? e.min_w(0).max_w(wide(doc)) : strip.sized(e, each)))
         .flex_none()
         .pl(10)
         .pr(4)
@@ -573,6 +567,8 @@ export class PageBar {
         this.room = size.width / (settings().zoom ?? 1);
         cx.notify();
       })
+      .on_hover((inside, cx) => strip.hover(inside, cx))
+      .on_mouse_move((_e, cx) => strip.moved(cx))
       .on_scroll_wheel((e, cx) => {
         if (!solo && strip.wheel(e, cx, settings().zoom ?? 1)) asks.close(cx);
       })
@@ -581,11 +577,11 @@ export class PageBar {
           .id("open-docs")
           .min_w(0)
           .overflow_hidden()
-          .map((e) => (each && !solo ? e.flex_none().w(whole * (each + GAP) - GAP) : e))
+          .map((e) => (fits || solo ? e : e.flex_none().w(whole * (each + GAP) - GAP)))
           // In the same boxes however many fit and whether or not they have a list, or Herdr takes a tab for a new one and never says the pointer left it.
           .child(
             strip.draw(() =>
-              (each && !solo ? strip.place(h_flex().id("open-strip")).flex_none() : h_flex().id("open-strip").min_w(0))
+              (fits || solo ? h_flex().id("open-strip").min_w(0) : strip.place(h_flex().id("open-strip")).flex_none())
                 .gap(GAP)
                 .children(drawn.map((doc) => tabOf(doc, open.indexOf(doc)))),
             ),

@@ -1,29 +1,31 @@
-// How a row of tabs shares its room, in the window's row and in Docs: they get narrower first, down to where names still
-// tell them apart, and then the row goes sideways. By then every tab has one width that divides the room evenly, so the
-// row always comes to rest with whole tabs at both ends.
+// How a row of tabs shares its room, in the window's row and in Docs: every tab is one width, whatever it says. As more open they all get
+// narrower together, down to where names still tell them apart, and then the row goes sideways, resting on whole tabs at both ends.
 
 import { View } from "gpui-kit";
-import { isStill } from "./motion.js";
+import { HELD, isStill } from "./motion.js";
 
-// The widest a tab can be for all of them to fit in `room`, each as wide as it wants or that. Infinity where they fit as
-// they are, and null where it would be under `least`. One alone takes what there is.
-export function widest(wants, room, { least, gap = 0 }) {
-  let left = room - gap * (wants.length - 1),
-    many = wants.length;
-  if (wants.reduce((sum, want) => sum + want, 0) <= left) return Infinity;
-  for (const want of [...wants].sort((a, b) => a - b)) {
-    if (want * many > left) break;
-    left -= want;
-    many--;
-  }
-  return left / many >= least || wants.length === 1 ? Math.max(0, Math.floor(left / many)) : null;
-}
+// The widest a tab gets: the narrowest where most names read whole and no two that differ early look alike (2026-12-24). Of 597 names my
+// sessions had, 99% do in 200. My 286 doc titles are longer, and 56% do in 232, which is Chrome's too.
+export const TAB_MOST = 200,
+  DOC_MOST = 232;
 
 // How many whole tabs of `least` or more show at once in `room`, and how wide each is.
-export function evenly(room, { least, gap = 0 }) {
+function evenly(room, { least, most, gap = 0 }) {
   const whole = Math.max(1, Math.floor((room + gap) / (least + gap)));
-  return { whole, each: Math.max(0, Math.floor((room + gap) / whole - gap)) };
+  return { whole, each: Math.max(0, Math.min(most, Math.floor((room + gap) / whole - gap))) };
 }
+// One width for `many` tabs in `room`, less `button` for the list of them all once the row goes sideways.
+function shared(many, room, { least, most, gap = 0, button = 0 }) {
+  const each = Math.floor((room + gap) / many - gap);
+  return each >= least || many === 1
+    ? { fits: true, whole: many, each: Math.max(0, Math.min(most, each)) }
+    : { fits: false, ...evenly(room - button, { least, most, gap }) };
+}
+
+// Tabs widening once the pointer has left the row. For anything else, like a window made smaller, they're the new width at once.
+const WIDEN = { duration: 160, easing: "ease-out" };
+// How long a pointer that doesn't move on the row still keeps the tabs as wide as they are, since Herdr doesn't say it left by the window's edge.
+const STILL = 8000;
 
 // The row follows the fingers over FOLLOW, so many small steps read as one movement, and comes to rest on whole tabs REST_MS
 // after the last one. A turn of the wheel under a whole line is one of many, and any other goes on by a tab.
@@ -64,6 +66,75 @@ export class TabStrip {
     this.moving = null;
     this.swipe = { at: 0, side: false };
     this.notched = 0;
+    this.last = null; // What the tabs last shared: { of, many, fits, each }.
+    this.over = false; // Whether the pointer is on the row, about to press,
+    this.inside = false; // and whether it was when Herdr last said.
+    this.movedAt = 0;
+    this.still = null;
+    this.waits = false; // Whether tabs would be another width without it.
+    this.widens = HELD;
+    this.busy = () => false; // Whether one is being dragged, which would jump off the pointer if it took another width.
+  }
+
+  // How wide each tab is, how many show whole, and whether that's all of them. While the pointer is on the row none changes width, so
+  // closing one after another stays under it. `of` is what else the width goes by, like the row's: with another one, or one more tab, they
+  // share it anew.
+  share(many, room, { of = "", ...sizes }) {
+    const { gap = 0, button = 0 } = sizes,
+      { last } = this,
+      next = shared(many, room, sizes);
+    let now = { ...next, kept: false }; // Kept for the pointer, after a tab closed under it.
+    if (this.over && last && last.of === of && many <= last.many) {
+      const { each } = last,
+        kept = many < last.many || last.kept;
+      if (many * (each + gap) - gap <= room) now = { fits: true, whole: many, each, kept };
+      else if (!last.fits && each <= room - button)
+        now = { fits: false, whole: Math.floor((room - button + gap) / (each + gap)), each, kept };
+    }
+    if (last && last.each !== now.each) this.widens = this.waits && !this.over ? WIDEN : HELD;
+    this.waits = this.over && (now.kept || now.each !== next.each);
+    this.last = { of, many, fits: now.fits, each: now.each, kept: now.kept };
+    return now;
+  }
+  // The row is gone, and Herdr doesn't say the pointer left what goes away under it.
+  gone() {
+    this.still?.cancel?.();
+    this.over = this.inside = this.waits = false;
+    this.last = null;
+  }
+  // A tab at that width.
+  sized(el, each) {
+    return el.w(each).transition("width", isStill() ? HELD : this.widens);
+  }
+  // Said as the pointer comes to the row and leaves it, and as it moves.
+  hover(inside, cx) {
+    this.inside = inside;
+    if (inside) this.moved(cx);
+    else this.letGo(cx);
+  }
+  moved(cx) {
+    this.movedAt = Date.now();
+    if (!this.inside || this.over) return;
+    this.over = true;
+    this.waitStill(cx, STILL);
+  }
+  waitStill(cx, ms) {
+    this.still?.cancel?.();
+    this.still = cx.timer.after(ms, (cx) => {
+      const left = this.movedAt + STILL - Date.now();
+      if (!this.over) return;
+      if (left > 0) this.waitStill(cx, left);
+      else this.letGo(cx);
+    });
+  }
+  letGo(cx) {
+    if (this.busy()) {
+      this.still?.cancel?.();
+      this.still = cx.timer.after(100, (cx) => (this.inside ? this.waitStill(cx, STILL) : this.letGo(cx)));
+      return;
+    }
+    this.over = false;
+    if (this.waits) cx.notify();
   }
 
   // The row as it's about to be drawn: `all` tabs, `whole` of them showing, each `pitch` from the next. With no pitch they all fit.

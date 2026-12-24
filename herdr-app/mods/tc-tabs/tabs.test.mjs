@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod, find, findAll, focus_handle, style, text, theme } from "../../test/fake-host.mjs";
 const { SHADE } = await loadMod("../shared/open-menu.js");
+const { TAB_MOST } = await loadMod("../shared/tab-strip.js");
 const { addNotice, dropNotice, notices } = await loadMod("../shared/notices.js");
 
 const claude = { name: "Claude Code", agent: true, icon: "claude.svg" };
@@ -12,7 +13,10 @@ const spacesOf = (names, active) => [
   { id: "s", active: true, tabs: names.map((name) => ({ id: name, name, named: true, active: name === active })) },
 ];
 
-// The row with three tabs, each 100 wide, the first one open, with a clock.
+// How far each tab is from the next with room to spare.
+const WIDE = TAB_MOST + 4;
+
+// The row with three tabs, the first one open, with a clock.
 async function open({ names = NAMES, active = "one", ...state } = {}) {
   host.reset({
     spaces: spacesOf(names, active),
@@ -38,19 +42,13 @@ async function open({ names = NAMES, active = "one", ...state } = {}) {
   };
   row.init(null, cx);
   const draw = () => row.render(cx);
-  const size = () => {
-    for (const el of findAll(draw(), (n) => /^tab-slot-/.test(n.elementId ?? "")))
-      el.handlers.on_size_change({ width: 114 }, cx);
-  }; // 7px of it on each side lie over its neighbors.
-  size();
-  // As narrow as shows two of its tabs, each laid out at the one width they all have by then.
+  draw();
+  // As narrow as shows two of its tabs.
   const narrow = () => {
     row.rowWidth = 720;
     draw();
     const { whole, pitch } = row.strip;
     assert.equal(whole, 2);
-    for (const el of findAll(draw(), (n) => /^tab-slot-/.test(n.elementId ?? "")))
-      el.handlers.on_size_change({ width: pitch + 14 }, cx);
     return pitch;
   };
   const at = (x, y = 28, more = {}) => ({
@@ -66,8 +64,8 @@ async function open({ names = NAMES, active = "one", ...state } = {}) {
   return {
     row,
     cx,
+    waits,
     draw,
-    size,
     narrow,
     tab,
     ran,
@@ -96,9 +94,9 @@ test("a dragged tab shows where it lands before the drop, and lands there", asyn
   r.press("one", 50);
   r.move(52);
   assert.equal(r.lifted(), null, "a shaky click isn't a drag");
-  r.move(120);
-  assert.equal(style(r.lifted(), "left"), 70, "it follows the pointer");
-  assert.deepEqual(r.aside(), { one: 100, two: -100, three: 0 }, "and the next one is out of its way");
+  r.move(170);
+  assert.equal(style(r.lifted(), "left"), 120, "it follows the pointer");
+  assert.deepEqual(r.aside(), { one: WIDE, two: -WIDE, three: 0 }, "and the next one is out of its way");
   assert.deepEqual(r.ran("tab.move"), []);
   r.drop();
   assert.deepEqual(r.ran("tab.move"), [{ id: "one", index: 2 }]);
@@ -214,12 +212,65 @@ test("a session alone in its tab says where it works beside the tabs, which give
   row.rowWidth = 1400;
   addNotice({ level: "error", title: "Couldn't send", body: "It stopped answering" });
   assert.equal(says(), "api · nav", "there's room for a notice too, which can be there for long");
-  row.rowWidth = 640;
+  row.rowWidth = 600;
   assert.deepEqual([says(), Boolean(find(draw(), "more"))], [null, true], "only its words give way to a notice");
   row.rowWidth = 1400;
   dropNotice(notices()[0].id);
   host.state.panes = [pane, { ...pane, pane: "p2", terminal: "k2" }];
   assert.ok(!find(draw(), "strap"));
+});
+
+// Closing one after another with the pointer where the × was needs the next one to come under it.
+test("every tab is one width whatever it says, and none changes while the pointer is on the row", async () => {
+  const long = "a name that is far too long for any tab in the row",
+    names = ["one", long, "three", "four", "five", "six"],
+    r = await open({ names }),
+    widths = () => {
+      r.draw();
+      const all = r.row.shown.map(({ id }) => style(r.tab(id), "w"));
+      assert.equal(new Set(all).size, 1, "all alike");
+      return all[0];
+    },
+    left = (n) => {
+      host.state.spaces = spacesOf(names.slice(0, n), "one");
+      return widths();
+    },
+    over = (on) => r.bar().on_hover(on, r.cx);
+  assert.equal(widths(), TAB_MOST);
+  r.row.rowWidth = 1400;
+  const tight = widths();
+  assert.ok(tight < TAB_MOST && r.row.strip.pitch === 0, "they all get narrower first");
+  over(true);
+  assert.deepEqual([left(5), left(4), left(3)], [tight, tight, tight]);
+  assert.equal(left(4), TAB_MOST, "a new one shares the room anew");
+  left(6);
+  left(3);
+  over(false);
+  assert.equal(widths(), TAB_MOST);
+  // Not in the middle of a drag either, which goes a little under the row: the dragged one would jump off the pointer.
+  over(true);
+  left(6);
+  left(4);
+  r.press("one", 50);
+  r.move(170);
+  over(false);
+  assert.ok(widths() < TAB_MOST);
+  r.drop();
+  for (const { ms, fn } of [...r.waits]) if (ms === 100) fn(r.cx);
+  assert.equal(widths(), TAB_MOST);
+  // Each is at its new place at once, or they'd lie apart until they got there.
+  over(false);
+  left(5);
+  assert.ok(left(6) < TAB_MOST);
+  assert.equal(r.row.slides, null);
+  // In a row that goes sideways too, until they'd all fit.
+  r.row.rowWidth = 900;
+  over(true);
+  const { pitch } = (left(6), r.row.strip);
+  assert.ok(pitch > 0);
+  assert.deepEqual([left(5), left(4), left(3), left(2)], Array(4).fill(pitch - 4));
+  r.row.rowWidth = 1400;
+  assert.equal(widths(), TAB_MOST, "a window made wider");
 });
 
 test("the middle button closes the tab it was pressed and let go on", async () => {

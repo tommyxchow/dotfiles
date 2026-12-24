@@ -131,7 +131,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   script in the private window's copy: `node herdr-app/photos-demo.mjs reviews heavy > <dir>/home/mods/tc-side/reviews.mjs`.
 - **`tc-tabs` is the row of tabs over the sheet**, our copy of Herdr's `sheet-tabs`. `shared/tab.js` says what a tab is called
   and which mark it has, there and in the search, `strip.js` works out where a dragged one lands, and `hidden.js` lists them all when they
-  don't fit. `shared/tab-strip.js` shares out the room and goes sideways, there and for the open docs in `tc-docs`. An agent's name and mark come from the same shared files as its row in `tc-side`, which also shares the marks only it
+  don't fit. `shared/tab-strip.js` shares out the room and goes sideways, there and for the open docs in `tc-docs`: every tab in a row is one width, and none changes it while the pointer is on the row. An agent's name and mark come from the same shared files as its row in `tc-side`, which also shares the marks only it
   knows, like a failed CI run, under `MARKS` in `shared/work-states.js`. Resting on a tab opens the card its row has there:
   the row of tabs asks for one agent under `TAB_ASKS` in `shared/home-data.js`, and `tc-side` answers with that one only.
   It's the only row over a session alone in its tab, so where that one works and a ⋯ button are in it too (`strap`).
