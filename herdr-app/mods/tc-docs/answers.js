@@ -72,6 +72,8 @@ import { figures, figuresPx } from "./shared/figures.js";
 import { called } from "./shared/hq.js";
 import { clock, count } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
+import { saysIn } from "./shared/link-says.js";
+import { linkTips } from "./shared/link-spots.js";
 import {
   FLOAT_GAP,
   FLOAT_WORDS,
@@ -1840,14 +1842,18 @@ export class Answers {
     // On its way to the line it closes to: what's under its name changes places with what became of it.
     const leaves = t.motion?.folds.has(choicesOf(doc, q)) && this.justSent.has(q.key);
     const words = (part, name) =>
-      marks.reduce(
-        (el, [from, to, color]) => {
-          const at = part.range(from, to),
-            end = at && Math.min(at[1], part.text.length);
-          return at && at[0] < end ? el.highlight_range(at[0], end, color) : el;
-        },
-        TextView.markdown(`${id}-${name}`, curly(part.text)).on_link_click(onLink),
-      );
+      div()
+        .child(
+          marks.reduce(
+            (el, [from, to, color]) => {
+              const at = part.range(from, to),
+                end = at && Math.min(at[1], part.text.length);
+              return at && at[0] < end ? el.highlight_range(at[0], end, color) : el;
+            },
+            TextView.markdown(`${id}-${name}`, curly(part.text)).on_link_click(onLink),
+          ),
+        )
+        .map(linkTips(t, `${id}-${name}`, curly(part.text), saysIn(t, doc)));
     // A name over its reason ends without its full stop, so one doc's "**a. Yes.**" and another's "**a. Yes**" look the same.
     const named = Boolean(option.label.text),
       name = option.body.text ? { ...option.label, text: option.label.text.replace(/([^.])\.$/, "$1") } : option.label;

@@ -195,6 +195,8 @@ import { answersTo, askedAt, isChanged } from "./shared/doc-answers.js";
 import { Widths } from "./shared/widths.js";
 import { oneRead, TIMER } from "./shared/one-read.js";
 import { openOut } from "./shared/outward.js";
+import { saysIn } from "./shared/link-says.js";
+import { linkTips } from "./shared/link-spots.js";
 import { SLIDES, hush, hushed } from "./shared/quiet.js";
 import { pastes } from "./shared/paste.js";
 import { pagesPlace } from "./shared/page-buttons.js";
@@ -5317,7 +5319,9 @@ export default class Docs extends View {
         .when(Boolean(picked?.text) && !hits.length, (e) =>
           e.child(copyable(`picked-${doc.key}`, picked.text, t.muted, this.selects(doc, HEAD.verdict))),
         )
-        .when(Boolean(read.text) && (!picked || hits.length > 0), (e) => e.child(says()));
+        .when(Boolean(read.text) && (!picked || hits.length > 0), (e) =>
+          e.child(says()).map(linkTips(t, `verdict-${doc.key}`, curly(read.text), saysIn(t, doc))),
+        );
     // A doc clears itself, by its answers, its step or its agent. One with no session left to do that is marked done from its menu,
     // in the row over the page or in the list, since a button for it here was more to read than what the card asks.
     const agent = asks ? agentOf(doc, this.sessions) : {},
@@ -5545,7 +5549,8 @@ export default class Docs extends View {
                 .on_link_click((url, cx) => this.openLink(url, doc)(cx))
                 .on_selection_change(exactly(this.selects(doc, HEAD.says), line, curly(line))),
             ),
-          ),
+          )
+          .map(linkTips(t, `says-${doc.key}`, curly(line), saysIn(t, doc))),
       )
       .when(Boolean(whole), (e) =>
         e.child(
@@ -5595,13 +5600,17 @@ export default class Docs extends View {
         .py(3)
         .when(Boolean(fresh), (e) => freshFill(t, fresh, 0, 0, { column: width - 2 * CARD_SIDE })(e))
         .child(
-          marks.reduce(
-            (el, mark) => el.highlight_range(...mark),
-            TextView.markdown(id, curly(text))
-              .selectable(true)
-              .on_link_click((url, cx) => this.openLink(url, doc)(cx))
-              .on_selection_change(exactly(this.selects(doc, HEAD.tldr(i)), text, curly(text))),
-          ),
+          div()
+            .child(
+              marks.reduce(
+                (el, mark) => el.highlight_range(...mark),
+                TextView.markdown(id, curly(text))
+                  .selectable(true)
+                  .on_link_click((url, cx) => this.openLink(url, doc)(cx))
+                  .on_selection_change(exactly(this.selects(doc, HEAD.tldr(i)), text, curly(text))),
+              ),
+            )
+            .map(linkTips(t, `tldr-${id}`, curly(text), saysIn(t, doc))),
         );
       return [
         div()
@@ -6043,6 +6052,7 @@ export default class Docs extends View {
         { ...across, height: this.height },
         {
           onLink,
+          linkSays: saysIn(t, doc),
           onSelect: this.selects(doc, index + 1),
           fresh,
           marks: changed,

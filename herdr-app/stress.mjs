@@ -5,7 +5,7 @@
 //   node herdr-app/stress.mjs --installs [--code <herdr-app folder>]
 //
 // `--pointer` takes about a minute and is for a change to a panel: it sweeps the pointer over the Inbox with confetti lying there, over
-// the agents, over Home, over the Agents page and over a picture with the marker down, and fails (exit 1) when one draw of ours takes over 16ms, which is a frame. Windows only, since a Mac asks
+// the agents, over Home, over the Agents page, over a page of links and over a picture with the marker down, and fails (exit 1) when one draw of ours takes over 16ms, which is a frame. Windows only, since a Mac asks
 // the person before a program may move the pointer.
 //
 // `--installs` takes about two minutes: it saves a shared file four times over, as installs do, and fails when that leaves too much in the
@@ -107,6 +107,14 @@ export function doc(title, parts, { asks = false, lines = 24 } = {}) {
   );
 }
 
+// A page of links, three to a paragraph: to a doc, to a commit and to a page nothing is known of.
+const links = (parts) =>
+  `# A page of links\n\n${Array.from(
+    { length: parts },
+    (_, i) =>
+      `${said(14, i)} [${said(3, i)}](../work-${i}/plan.md) ${said(12, i + 2)} [${said(2, i)}](https://github.com/me/shop/commit/${String(i).padStart(7, "a")}) ${said(9, i)} [${said(4, i)}](https://example.com/${i}).`,
+  ).join("\n\n")}\n`;
+
 // A plain PNG with a few blocks of color, so a big one is quick to make.
 function picture(width, height, at) {
   const table = Array.from({ length: 256 }, (_, n) => {
@@ -164,7 +172,8 @@ export function build(home, times, { asks: some = true } = {}) {
   });
   for (let i = 0; i < 4; i++)
     put(`small-${i}`, doc(`A small doc ${i}`, 1, { lines: 8, asks: some && i === 1 }), 60_000 * (i + 20));
-  const rest = REAL.docs * times - Object.keys(HEAVY).length - 4;
+  put("links", links(40), 60_000 * 30);
+  const rest = REAL.docs * times - Object.keys(HEAVY).length - 5;
   for (let i = 0; i < rest; i++)
     put(
       `work-${i}`,
@@ -576,6 +585,14 @@ const SWEEPS = [
     first: [{ name: "", what: "run", args: ["tc-docs.page=agents"], key: "agents" }],
   },
   {
+    name: "Over a page of links",
+    x: [840, 1550],
+    y: [150, 1000],
+    of: ["tc-docs", "tc-docs rows"],
+    first: [{ name: "", ...press("links") }],
+    whole: 14, // A doc is drawn whole for each paragraph the pointer lights, 9 or 10 a second here, so this only finds more than that.
+  },
+  {
     name: "Drawing on a picture",
     x: [800, 1500],
     y: [250, 800],
@@ -622,7 +639,7 @@ async function sweeps({ steps, command, app }) {
     command("space.select", "--index", "1");
     command("tab.new", "--mod", "tc-docs", "--name", "Docs");
     const out = [];
-    for (const { name, x, y, of, first = [], down = false } of SWEEPS) {
+    for (const { name, x, y, of, whole, first = [], down = false } of SWEEPS) {
       const missed = neverShown([await steps(first)]),
         tries = [];
       for (let i = 0; i < TRIES; i++) {
@@ -646,7 +663,7 @@ async function sweeps({ steps, command, app }) {
       out.push(
         missed
           ? { over: true, says: `MISS  ${name.padEnd(28)} what it's about never showed` }
-          : sweepOf({ name, of }, tries),
+          : sweepOf({ name, of, whole }, tries),
       );
     }
     return out;
@@ -658,7 +675,7 @@ async function sweeps({ steps, command, app }) {
 // What a sweep's line says, and whether it's too much. Only the panels under the pointer count, since what the others do has nothing to do
 // with it. The longest draw is the best try's, since anything else on the computer can make one long, and how often a panel is drawn whole
 // the worst's. A try the pointer never got to says nothing.
-export function sweepOf({ name, of }, tries) {
+export function sweepOf({ name, of, whole: most = WHOLE }, tries) {
   const all = tries
     .filter(({ moved }) => moved >= ARRIVED)
     .map(({ panels }) => {
@@ -671,10 +688,10 @@ export function sweepOf({ name, of }, tries) {
   if (!all.length) return { over: true, says: `MISS  ${name.padEnd(28)} the pointer never got to the window` };
   const best = all.sort((a, b) => a.cut - b.cut || a.longest - b.longest)[0],
     whole = Math.max(...all.map((one) => one.whole)),
-    over = best.longest > FRAME || best.cut || whole > WHOLE;
+    over = best.longest > FRAME || best.cut || whole > most;
   return {
     over,
-    says: `${over ? "OVER" : "ok  "}  ${name.padEnd(28)} longest draw ${best.longest}ms (${best.most})${best.cut ? ", one cut off" : ""}; drawn whole ${whole.toFixed(1)} times a second (at most ${WHOLE}); ${Math.round(best.ms)}ms a second in all`,
+    says: `${over ? "OVER" : "ok  "}  ${name.padEnd(28)} longest draw ${best.longest}ms (${best.most})${best.cut ? ", one cut off" : ""}; drawn whole ${whole.toFixed(1)} times a second (at most ${most}); ${Math.round(best.ms)}ms a second in all`,
   };
 }
 

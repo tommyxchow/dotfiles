@@ -51,6 +51,7 @@ import { TOOK_ROOM, tookLine } from "./shared/took-view.js";
 import { BESIDE_WORDS, Counted, Pieces, drawPiece, pieceAt, scrollAnchor, topsOf } from "./shared/page.js";
 import { hung, textButton } from "./shared/buttons.js";
 import { TEXT, ROW, RADIUS, ICON } from "./shared/look.js";
+import { saysIn } from "./shared/link-says.js";
 import { quoted } from "./shared/notice.js";
 import { NO_FILL, lit, more } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
@@ -1263,6 +1264,7 @@ export class ActivityPage {
         { column: width, left: 0, height },
         {
           onLink: (url, cx) => this.follow(url, docs, cx),
+          linkSays: saysIn(t, doc),
           picture: (b) => docs.picture(b, doc, cx),
           openPicture: (image, cx) => docs.openPicture(image, cx, { doc, blocks, index: i }),
           pressPicture: docs.pressPicture,

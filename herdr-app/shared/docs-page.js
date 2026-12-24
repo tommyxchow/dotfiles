@@ -25,7 +25,8 @@ export const NEEDS_DOCS = "tc.docs.needs";
 // Those worth a read in a quiet moment, best first, as { path, title, says, minutes, pictures, why, at, points }, where `says`
 // is why it's worth it and `pictures` how many it has. None of them needs anyone (tc-docs/reads.js).
 export const READS = "tc.docs.reads";
-// Every doc the page lists, newest first, as { path, title, at }, for the search over the whole window.
+// Every doc the page lists, newest first, as { path, title, at, says }, for the search over the whole window and for links to them (link-says.js). `says`
+// is how one stands by its verdict, if it has one, while it isn't in the first of those.
 export const DOC_LIST = "tc.docs.list";
 // Whether a doc that was in the first of those was dealt with. One that was deleted or moved has left both.
 export const isDealtWith = (path, needs, list) =>

@@ -9,7 +9,7 @@ import { dress } from "./look.js";
 import { Motion, NEXT } from "./motion.js";
 import { Tips } from "./tip.js";
 
-class Row extends View {
+export class Row extends View {
   init({ own }) {
     this.own = own;
     this.motion = own.motion = new Motion();

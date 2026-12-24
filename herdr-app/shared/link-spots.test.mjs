@@ -1,0 +1,130 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { findAll, host, loadMod, style, theme } from "../test/fake-host.mjs";
+
+const { linkTips, runsOf, spotsOf } = await loadMod("../shared/link-spots.js");
+
+// Every letter 10 wide and every line 20 high, in `wide` letters to a line, with a bullet 2 letters wide before the words.
+const bare = (words) => words.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\*\*|`/g, "");
+const layer = (wide) => async (list) =>
+  list.map((ask) => {
+    const inset = /^- /.test(ask.words) ? 2 : 0,
+      said = bare(ask.words.replace(/^- /, "")),
+      lines = [""];
+    for (const word of said.split(" ")) {
+      const longer = lines.at(-1) ? `${lines.at(-1)} ${word}` : word;
+      if (ask.wide || longer.length + inset <= wide) lines[lines.length - 1] = longer;
+      else lines.push(word);
+    }
+    return { width: 10 * (inset + Math.max(...lines.map((line) => line.length))), height: 20 * lines.length };
+  });
+const spots = async (source, wide = 20) =>
+  (await spotsOf(source, layer(wide))).map(({ url, x, y, width }) => [url, x, y, width]);
+
+test("a link's box is where its words are, with one for each line it's on", async () => {
+  assert.deepEqual(await spots("See [the plan](a.md) now."), [["a.md", 40, 0, 80]]);
+  // "Some words before a" / "long link here."
+  assert.deepEqual(await spots("Some words before a [long link](a.md) here."), [["a.md", 0, 20, 90]]);
+  // "Some words that go" / "before a link."
+  assert.deepEqual(await spots("Some words that go before [a link](a.md)."), [["a.md", 70, 20, 60]]);
+  // "One two [three" / "four five six] end."
+  assert.deepEqual(await spots("One two [three four five six](a.md) end.", 14), [
+    ["a.md", 80, 0, 50],
+    ["a.md", 0, 20, 130],
+  ]);
+});
+
+test("a bullet moves its words over, and marks around or in a link take no room", async () => {
+  assert.deepEqual(await spots("- In [a doc](a.md)."), [["a.md", 50, 0, 50]]);
+  assert.deepEqual(await spots("**Bold and [a `b` c](a.md)** too", 40), [["a.md", 90, 0, 50]]);
+  assert.deepEqual(await spots("At https://a.b/c, and on", 40), [["https://a.b/c", 30, 0, 130]]);
+});
+
+test("what can't be laid out in pieces has no boxes, and neither does code that only looks like a link", async () => {
+  for (const source of [
+    "![a picture](a.png)",
+    "[named][one]",
+    "> [a](b.md)",
+    "- [a](b.md)\n  - under it",
+    "`[a](b.md)`",
+  ])
+    assert.deepEqual(await spots(source), [], source);
+  assert.equal(runsOf("one\n\ntwo"), null);
+});
+
+test("a paragraph that is very long up to its last link is left alone", async () => {
+  assert.deepEqual(await spots(`${"word ".repeat(400)}[a](b.md)`), []);
+});
+
+// A page with one paragraph, drawn and rested on in a window that answers each timer at once.
+async function rested({ sizes = () => true } = {}) {
+  host.reset({ shared: {}, settings: { zoom: 1 } });
+  const { Motion } = await import("./motion.js"),
+    { div } = await import("../test/fake-modules/gpui-kit.mjs"),
+    t = { ...theme(), motion: new Motion() },
+    words = "See [the plan](a.md) now.",
+    asked = [];
+  const cx = {
+    notify() {},
+    timer: { after: (_ms, then) => then(cx) },
+    spawn: (run) => void run(cx),
+    new: (_view, { own }) => ({ own, release() {} }),
+    sleep: async () => {
+      for (const ask of sizes() ? (t.motion.links.views.get("p")?.asks ?? []) : [])
+        ask.size ??= { width: 10, height: 20 };
+    },
+  };
+  const draw = () => linkTips(t, "p", words, () => ({ title: "It", hue: "muted", color: "old" }))(div()),
+    rest = async () => {
+      const el = draw();
+      el.handlers.on_mouse_move({ bounds: { x: 0, y: 0, width: 300, height: 20 } }, cx);
+      const own = t.motion.links.views.get("p");
+      if (own?.asks.length) asked.push(own.draw(t));
+      for (let i = 0; i < 50; i++) {
+        for (const ask of sizes() ? (own?.asks ?? []) : []) ask.size ??= { width: 10, height: 20 };
+        await new Promise((done) => setImmediate(done));
+      }
+    };
+  draw();
+  return { rest, asked, own: () => t.motion.links.views.get("p") };
+}
+
+test("the words laid out unseen are nowhere near the pointer, since a press on them would go to the system", async () => {
+  const { rest, asked } = await rested();
+  await rest();
+  const copies = findAll(asked[0], (n) => style(n, "opacity") === 0);
+  assert.ok(copies.length > 0);
+  for (const copy of copies) assert.ok(style(copy, "left") <= -10_000, `at ${style(copy, "left")}`);
+});
+
+test("a new font or zoom has its links found again", async () => {
+  const { rest, asked } = await rested();
+  await rest();
+  await rest();
+  assert.equal(asked.length, 1, "the same words are laid out once");
+  host.state.shared["tc.docs.font"] = "plex";
+  await rest();
+  assert.equal(asked.length, 2);
+  host.state.settings = { zoom: 1.25 };
+  await rest();
+  assert.equal(asked.length, 3);
+});
+
+test("a tooltip's icon has the color of the theme it's drawn in, not of the one it was found in", async () => {
+  const { rest, own } = await rested();
+  await rest();
+  const { inTheme } = await loadMod("../shared/link-spots.js");
+  assert.equal(inTheme({ muted: "new" }, own().says.get("a.md")).color, "new");
+});
+
+test("a paragraph whose sizes never came is tried again when the pointer moves on it", async (t) => {
+  t.mock.method(console, "log", () => {});
+  let come = false;
+  const { rest, own } = await rested({ sizes: () => come });
+  await rest();
+  await new Promise((done) => setTimeout(done, 20));
+  assert.equal(own().spots, null);
+  come = true;
+  await rest();
+  assert.equal(own().spots?.length, 1);
+});

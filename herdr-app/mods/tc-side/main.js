@@ -250,6 +250,7 @@ export default class SheetSide extends View {
           if (this.agents) {
             fitRail();
             this.sections.work.ahead(cx);
+            this.sections.tellLinks();
             tellKept(TESTING, testedAgain(this.sections.pipeline.found));
             wantWhy(this.sections.failures(), cx);
           }

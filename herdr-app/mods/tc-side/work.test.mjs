@@ -1138,3 +1138,25 @@ test("what the log says is kept until it grows or the day turns, and a draw cut 
   look(noon + 24 * 60 * 60_000);
   assert.deepEqual([work.shipped.length, work.shippedAt(k)], [0, noon + 1], "a new day has none yet");
 });
+
+test("a link to a run or a pull request in the sidebar says it's on GitHub, as one from the log does", async () => {
+  const { Sections } = await loadMod("../mods/tc-side/sections.js"),
+    { LINKS } = await loadMod("../shared/links.js"),
+    { told } = await loadMod("../shared/tell.js"),
+    at = "https://github.com/me/app";
+  Sections.prototype.tellLinks.call({
+    log: { links: new Map() },
+    pipeline: {
+      found: [],
+      rows: () => [
+        { url: `${at}/pull/12`, number: 12, title: "One", state: "failed" },
+        { url: `${at}/actions/runs/34`, name: "nightly", state: "failed" },
+      ],
+    },
+    reviews: { found: [], rows: [] },
+  });
+  assert.deepEqual(
+    [...told(LINKS).values()].map(({ what }) => what),
+    ["Pull request #12 on GitHub", "CI run on GitHub"],
+  );
+});

@@ -14,7 +14,8 @@ import { clock, day, dayAt, daysAgo } from "./shared/format.js";
 import { called, isHq } from "./shared/hq.js";
 import { drawnPx, textPx, wordLines } from "./shared/lines.js";
 import { capital } from "./shared/decision.js";
-import { OUT_PX, isOut, outArrow } from "./shared/outward.js";
+import { linkTip } from "./shared/link-says.js";
+import { isOut, outArrow } from "./shared/outward.js";
 import { sentences } from "./shared/gist.js";
 import { namedLines, namedPx } from "./shared/session-line.js";
 import { ICON, TEXT } from "./shared/look.js";
@@ -249,9 +250,7 @@ export function asked(t, view) {
         ...links.flatMap((link, i) => {
           if (link === shown) return []; // It's in sight.
           const name = `${id}-link-${i}`,
-            says = found[i].opens ? found[i].name : `Copy the path of ${found[i].name}`,
-            repeats = labels[i].startsWith(says),
-            px = textPx(labels[i], TEXT) * MEDIUM + 22 + (isOut(link) ? OUT_PX + 6 : 0); // With the button's own room at both ends.
+            says = found[i].opens ? linkTip(t, link) : `Copy the path of ${found[i].name}`;
           return [
             textButton(
               name,
@@ -263,7 +262,7 @@ export function asked(t, view) {
             )
               .max_w(Math.min(words, BUTTON_MOST))
               .children(isOut(link) ? [outArrow(t)] : [])
-              .map(tipOn(t, name, repeats ? labels[i] : says, repeats ? { cut: TEXT, px } : {})),
+              .map(tipOn(t, name, says)),
           ];
         }),
         ...(its && !isHq(its) // HQ keeps this list, and has nothing more to say about it.

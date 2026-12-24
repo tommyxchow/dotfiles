@@ -25,6 +25,8 @@ import { gistLines } from "./gist-view.js";
 import { answersStory } from "./decided-view.js";
 import { goToSession, sessionFinder } from "./doc-session.js";
 import { called } from "./hq.js";
+import { linkTip } from "./link-says.js";
+import { linksIn } from "./links.js";
 import { codeWords } from "./code-font.js";
 import { inDocs } from "./docs-open.js";
 import { appsIn } from "./harness.js";
@@ -179,6 +181,7 @@ export class ActivityLog extends LogReader {
         asks,
         summaries,
         apps,
+        links: linksIn(lines),
         since: from,
         more: Boolean(before),
         told: JSON.stringify([...apps.names, ...pushes, ...asks, ...summaries]),
@@ -347,7 +350,7 @@ export function linksOf(t, id, entry, address = null, leaving = () => {}) {
         t,
         `${id}-link-${i}`,
         linkName(link),
-        isOut(link) || inDocs(link) ? link : `Copy ${link}`,
+        isOut(link) || inDocs(link) ? linkTip(t, link) : `Copy ${link}`,
         (cx) => follow(link, cx),
         { quiet: entry.kind !== "wrong" && proof.includes(link), out: isOut(link) },
       )

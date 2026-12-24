@@ -17,6 +17,7 @@ import {
   isReport,
   findRepeats,
   lastAsked,
+  verdictIn,
 } from "./docs.js";
 import { listing, trustNoMore } from "./listing.js";
 import { readForCard } from "./next.js";
@@ -523,9 +524,16 @@ export function followSends(now = false) {
   if (now || leftOut) publishNeeds();
 }
 
-// The search over the whole window finds docs by name without reading them all again.
+// Where a doc stands by its verdict, in the words its page has. One that asked for you is only called that while it's in the list of those.
+function standsOf(verdict) {
+  const { label } = verdictIn(verdict);
+  return verdict.kind === "needs" && label === verdict.label ? "Done" : label;
+}
+// The search over the whole window finds docs by name without reading them all again, and a link to one says how it stands.
 function publishList() {
-  const list = [...latest].sort((a, b) => b.at - a.at).map(({ path, title, at }) => ({ path, title, at }));
+  const list = [...latest]
+    .sort((a, b) => b.at - a.at)
+    .map(({ path, title, at, verdict }) => ({ path, title, at, ...(verdict && { says: standsOf(verdict) }) }));
   if (JSON.stringify(list) !== JSON.stringify(shared(DOC_LIST) ?? [])) setShared(DOC_LIST, list);
 }
 

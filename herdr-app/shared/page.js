@@ -14,6 +14,7 @@ import { folderIn, textPx } from "./lines.js";
 import { readingFont } from "./reading-font.js";
 import { curly, curlyHeading, exactly } from "./quotes.js";
 import { SERIFS, facesOf } from "./serifs.js";
+import { linkTips } from "./link-spots.js";
 import { lit, checkOver, isStill, loadedIn } from "./motion.js";
 import { TEXT, ROW, ICON, CARD_RADIUS, FLOAT_PAD, FLOAT_RADIUS, UI_FONT, lookOf, nested } from "./look.js";
 import { tipOn, tipRoom } from "./tip.js";
@@ -682,6 +683,7 @@ export function drawPiece(
     isNew = false,
     code = null,
     onSelect = null,
+    linkSays = null,
   },
 ) {
   const block = blocks[index],
@@ -881,7 +883,15 @@ export function drawPiece(
     .line_height(1.6)
     .text_color(t.foreground)
     .when(!wide, reading)
-    .child(block.kind === "table" ? table(t, id, block, text, page) : wide ? rounded(t, text, 1, page) : text);
+    .child(
+      block.kind === "table"
+        ? table(t, id, block, text, page)
+        : wide
+          ? rounded(t, text, 1, page)
+          : div()
+              .child(text)
+              .map(linkTips(t, id, words, linkSays)),
+    );
 }
 
 // Copies where something is, for pasting to a session: a doc, a section of one. It keeps its place while

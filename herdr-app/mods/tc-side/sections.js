@@ -50,7 +50,9 @@ import { drawn, finder, fitted, opens } from "./shared/saved-picture.js";
 import { stateColor, stepState } from "./shared/work-states.js";
 import { tookLine } from "./shared/took-view.js";
 import { figures, lineCounts } from "./shared/figures.js";
+import { LINKS, linkKey } from "./shared/links.js";
 import { OUT_PX, outArrow } from "./shared/outward.js";
+import { tell } from "./shared/tell.js";
 import { REVIEWS, REVIEW_ICON, reviewCard, waitSays } from "./shared/review-card.js";
 import { textPx } from "./shared/lines.js";
 import { TEXT, ROW, ICON, lookOf } from "./shared/look.js";
@@ -163,6 +165,26 @@ export class Sections {
         ...(row.failure && { failure: row.failure }),
       };
     });
+  }
+
+  // What's known of links to GitHub, told again when any of it changes (shared/links.js). What GitHub said last wins over the log.
+  tellLinks() {
+    const from = [this.log.links, this.pipeline.found, this.reviews.found];
+    if (from.every((one, i) => one === this.linksFrom?.[i])) return;
+    this.linksFrom = from;
+    const known = new Map(this.log.links);
+    for (const row of [...this.pipeline.rows(), ...this.reviews.rows]) {
+      const key = linkKey(row.url);
+      if (!key || (known.has(key) && !row.number)) continue;
+      known.set(key, {
+        what: row.number ? `Pull request #${row.number} on GitHub` : "CI run on GitHub",
+        title: row.title ?? row.name,
+        icon: isReview(row) ? REVIEW_ICON : stateOf(row.state).icon,
+        color: isReview(row) ? "muted" : hueName(row),
+        says: isReview(row) ? "waiting for your review" : stateOf(row.state).says,
+      });
+    }
+    tell(LINKS, known);
   }
 
   // The lists of one line each, in order: the reviews, then the work, without what a copy of this repo hides.
