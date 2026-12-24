@@ -139,6 +139,7 @@ import {
   only as onlyProject,
   projectIn,
   projectOf,
+  projectsKey,
   showOnly,
   withProject,
 } from "./shared/projects.js";
@@ -3331,10 +3332,23 @@ export default class Docs extends View {
     ]);
   }
 
-  // The project a doc is from: its session's, else the one the log had it under, which this keeps, since the page reads only the
-  // log's last days. One from before any of that has none, and always shows.
+  // The project a doc is from, worked out once and again only when the docs, sessions, projects or log change. Home asks for each
+  // doc's several times a draw, and with 270 docs that alone took longer than Herdr lets a draw go on.
   projectOf(doc) {
-    if (!isMany()) return null;
+    const { entries } = this.activity.log;
+    if (!this.projects || this.projects.sessions !== this.sessions || this.projects.entries !== entries) {
+      const key = isMany() ? `${this.sessions.key()}${projectsKey()}` : null,
+        kept = this.projects?.key === key && this.projects.entries === entries;
+      this.projects = { sessions: this.sessions, entries, key, of: kept ? this.projects.of : new WeakMap() };
+    }
+    const { key, of } = this.projects;
+    if (key === null) return null;
+    if (!of.has(doc)) of.set(doc, this.findProject(doc));
+    return of.get(doc);
+  }
+  // Its session's, else the one the log had it under, which this keeps, since the page reads only the log's last days. One from
+  // before any of that has none, and always shows.
+  findProject(doc) {
     const { entries } = this.activity.log;
     if (this.logged?.entries !== entries)
       this.logged = {

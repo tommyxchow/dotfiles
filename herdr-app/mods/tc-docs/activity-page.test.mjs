@@ -428,6 +428,25 @@ test("a doc is in the project the log had it under once its session has closed, 
   );
 });
 
+test("a doc's project is worked out once, and again when a session, a project or the log changes", async () => {
+  const projects = (of) => ({ active: ["shop", "billing"], of, names: {}, spaces: {} }),
+    nav = { address: "t1", name: "nav", state: "live", report: { app: "claude-code" }, created_ms: 1 };
+  const page = await open([], { terminals: [nav], shared: { "tc.projects": projects({ t1: "shop" }) } }),
+    { docs } = page,
+    doc = { path: `${page.home}/docs/nav/plan.md`, key: "~/docs/nav/plan.md", task: "nav", title: "Nav", at: 1 };
+  let worked = 0;
+  const { findProject } = docs;
+  docs.findProject = (doc) => (worked++, findProject.call(docs, doc));
+  const next = () => (page.draw(), docs.projectOf(doc), docs.projectOf(doc));
+  assert.deepEqual([next(), next(), worked], ["shop", "shop", 1]);
+  host.state.shared["tc.projects"] = projects({ t1: "billing" });
+  assert.deepEqual([next(), next(), worked], ["billing", "billing", 2]);
+  host.state.terminals = [{ ...nav, address: "t2" }];
+  assert.deepEqual([next(), worked], ["billing", 3], "closed, so where it was last");
+  docs.activity.log.entries = [];
+  assert.deepEqual([next(), worked], ["billing", 4]);
+});
+
 const inProjects = (only, names = {}) => ({
   shared: { "tc.projects": { active: ["shop", "billing"], of: {}, names, spaces: {} }, "tc.projects.only": only },
 });

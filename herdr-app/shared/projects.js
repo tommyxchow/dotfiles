@@ -27,7 +27,8 @@ export const projectOf = ({ address = null, name = null }) =>
 // An entry of the log's, whose repo is only there on what was pushed or shipped. The rest have the session's name.
 export const projectIn = ({ repo = null, by = null }) =>
   repo ? (active().find((name) => name.toLowerCase() === repo.toLowerCase()) ?? repo) : projectOf({ name: by });
-// What the names above go by, for what's kept until they change.
+// What a session's project goes by, for what's kept until it changes, and what only the names above do.
+export const projectsKey = () => JSON.stringify([known().active, known().of, known().names]);
 export const namesKey = () => JSON.stringify([known().names, known().active]);
 export const spaceOf = (project) => known().spaces[project] ?? null;
 

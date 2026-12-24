@@ -9,7 +9,15 @@ import { PLAN_LABEL, labelPath } from "./plan-file.js";
 import { isAgent, sessionName } from "./sessions.js";
 
 const named = (k) => sessionName(k, "");
-const same = (a, b) => Boolean(a && b) && a.toLowerCase() === b.toLowerCase();
+// The first of `list` under each name, in any letter case, since a page looks up hundreds of docs on every draw.
+const firsts = (list, nameOf) => {
+  const by = new Map();
+  for (const k of list) {
+    const name = nameOf(k)?.toLowerCase();
+    if (name && !by.has(name)) by.set(name, k);
+  }
+  return (name) => (name ? by.get(name.toLowerCase()) : undefined);
+};
 
 // Reads the sessions once, for many lookups, each giving { name, address }.
 // A session with no name goes by its folder's, then its address, so it can still be answered.
@@ -25,17 +33,24 @@ export function sessionFinder() {
       .sort((a, b) => (b.created_ms ?? 0) - (a.created_ms ?? 0)),
     here = live.filter((k) => !k.address.includes("/")),
     asked = read(ANSWERS) ?? {};
-  const plans = here
-    .map((k) => [labelPath(k.labels?.[PLAN_LABEL], home()), k])
-    .filter(([path]) => path)
-    .map(([path, k]) => [slash(path), k]);
-  const byName = (name) => live.find((k) => same(named(k), name));
+  const byPlan = firsts(here, (k) => {
+      const path = labelPath(k.labels?.[PLAN_LABEL], home());
+      return path && slash(path);
+    }),
+    byName = firsts(live, named),
+    hereByName = firsts(here, named),
+    byAddress = new Map(live.map((k) => [k.address, k]));
   return {
+    // What `of` goes by, for what's kept until it changes.
+    key: () =>
+      JSON.stringify([
+        live.map((k) => [k.address, named(k), k.cwd, k.labels?.[PLAN_LABEL]]),
+        Object.entries(asked).map(([doc, { from }]) => from && [doc, from.address, from.name]),
+      ]),
     of(doc, task) {
       const from = asked[doc.key]?.from;
-      const sure =
-        (from && live.find((k) => k.address === from.address)) || plans.find(([path]) => same(path, doc.path))?.[1];
-      const found = sure || here.find((k) => same(named(k), task));
+      const sure = (from && byAddress.get(from.address)) || byPlan(doc.path);
+      const found = sure || hereByName(task);
       const name =
         (found && named(found)) || task || (found ? sessionName(found, found.cwd ?? "") || found.address : from?.name);
       return name ? { name, address: found?.address ?? null, ...(found && !sure && { guessed: true }) } : null;

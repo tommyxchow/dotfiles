@@ -76,3 +76,14 @@ test("a session with no name that calls the doc its plan is still found, by its 
   assert.equal(found?.address, "t5");
   assert.ok(found.name);
 });
+
+test("looking up every doc goes through the sessions once, not once for each doc", async () => {
+  let asked = 0;
+  const terminals = Array.from({ length: 12 }, (_, i) =>
+    Object.defineProperty(agent(`t${i}`), "name", { enumerable: true, get: () => (asked++, `agent-${i}`) }),
+  );
+  host.reset({ terminals });
+  const sessions = (await loadMod("../shared/doc-session.js")).sessionFinder();
+  for (let i = 0; i < 270; i++) sessions.of({ key: `d${i}`, path: `/docs/${i}/plan.md` }, `work-${i}`);
+  assert.ok(asked < 100, `${asked} names read`);
+});
