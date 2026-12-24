@@ -3,6 +3,7 @@
 #        orphans.sh --end <worktree> <agent pid> [<address>...]
 #        orphans.sh --end-shared <checkout> <agent pid> [<address>...]
 #        orphans.sh --started <worktree> <agent pid> <seconds>
+#        orphans.sh --stop <pid>...
 #
 # Finds what a worker started outside hc and left behind: dev servers, test
 # runs, and headless browsers whose parents have ended. On its own it only
@@ -18,7 +19,8 @@
 # take it along. That is anything that traces to its agent, whatever program
 # it is, but for a bare shell and the helpers that serve only it, like its MCP
 # and language servers, and a dev tool up at least <seconds>, the age of its close, whose parent
-# has ended.
+# has ended. --stop is for the ones Tommy said yes to: it stops each <pid> the
+# listing would name right now, with what runs under it, and nothing beside it.
 #
 # A process counts when all of these hold:
 #   - it is a dev tool (node, bun, deno, a package manager, esbuild, dart,
@@ -45,7 +47,7 @@ self=${0//\\//}
 case "$self" in */*) here=$(cd "${self%/*}" && pwd) ;; *) here=$PWD ;; esac
 set -o pipefail
 
-mode=list area="" agent="" min_age=600 since=0
+mode=list area="" agent="" min_age=600 since=0 picked=""
 case "$1" in
   --end | --end-shared)
     [ -n "$2" ] && [ -n "$3" ] || { echo "usage: orphans.sh $1 <folder> <agent pid> [<address>...]" >&2; exit 2; }
@@ -72,9 +74,15 @@ case "$1" in
     area=${2//\\//} agent=$3 since=$4
     shift 4
     ;;
+  --stop)
+    shift
+    case "$*" in '' | *[!0-9\ ]*) echo "usage: orphans.sh --stop <pid>..." >&2; exit 2 ;; esac
+    mode=stop picked=" $* "
+    shift $#
+    ;;
   "") ;;
   *)
-    echo "usage: orphans.sh [--end | --end-shared <folder> <agent pid> [<address>...] | --started <folder> <agent pid> <seconds>]" >&2
+    echo "usage: orphans.sh [--end | --end-shared <folder> <agent pid> [<address>...] | --started <folder> <agent pid> <seconds> | --stop <pid>...]" >&2
     exit 2
     ;;
 esac
@@ -105,7 +113,7 @@ fi
 # agent alone, but still stops nothing while hc doesn't answer.
 live=""
 case "$mode" in
-  list | end | shared)
+  list | stop | end | shared)
     live=$(hc ls --json 2>/dev/null) || {
       echo "orphans: hc ls failed, so leftover processes weren't checked"
       exit 1
@@ -133,8 +141,9 @@ rows=$({
     case "$n" in (1) printf 'root\t%s\n' "$dir" ;; (2) printf 'home\t%s\n' "$dir" ;; (*) printf 'temp\t%s\n' "$dir" ;; esac
   done <<<"${places%$'\n'}"
   [ -n "$ORPHANS_TABLE" ] || bash "$here/process-table.sh" --full 2>/dev/null || :
-} | awk -v mode="$mode" -v area="$area" -v agent="$agent" -v min_age="$min_age" -v since="$since" -v anywhere="${ORPHANS_ANYWHERE:-}" -v fold="$fold" '
-  BEGIN { FS = OFS = "\t" }
+} | awk -v mode="$mode" -v area="$area" -v agent="$agent" -v min_age="$min_age" -v since="$since" -v picked="$picked" -v anywhere="${ORPHANS_ANYWHERE:-}" -v fold="$fold" '
+  # --stop goes by the rules of the listing, over every folder.
+  BEGIN { FS = OFS = "\t"; wide = mode == "list" || mode == "stop" }
   function norm(path) {
     gsub(/\\/, "/", path)
     if (path != "/") sub(/\/+$/, "", path)
@@ -152,7 +161,7 @@ rows=$({
   function area_of(p,   at, rest, t) {
     at = norm(cwd[p])
     if (at == "") return ""
-    if (mode != "list") return inside(at, area) ? area : ""
+    if (!wide) return inside(at, area) ? area : ""
     if (index(at, root "/") == 1) {
       rest = substr(at, length(root) + 2)
       return split(rest, seg, "/") >= 2 ? root "/" seg[1] "/" seg[2] : ""
@@ -287,7 +296,7 @@ rows=$({
   }
   END {
     if (!n) exit 3
-    if (mode != "list") area = norm(area)
+    if (!wide) area = norm(area)
     for (i = 1; i <= n; i++) {
       p = order[i]
       if (real_chrome(p)) continue
@@ -295,19 +304,19 @@ rows=$({
         if (own == 1) orphan[p] = 1
         continue
       }
-      if (!counts(p) || p == agent || age[p] < min_age) continue
+      if (!counts(p) || p == agent || (mode != "stop" && age[p] < min_age)) continue
       a = area_of(p)
       if (a == "") continue
       # In a shared checkout other sessions work beside the worker, so a live
       # terminal there proves nothing; only the walk to its agent counts.
       busy = 0
-      if (mode == "list" || mode == "end") for (l = 1; l <= nlive; l++) if (inside(live[l], a)) busy = 1
+      if (wide || mode == "end") for (l = 1; l <= nlive; l++) if (inside(live[l], a)) busy = 1
       if (busy) continue
       at = p
       left = 0
       for (step = 0; step < 30; step++) {
         up = parent[at]
-        if (mode != "list" && up == agent) { left = 1; break }
+        if (!wide && up == agent) { left = 1; break }
         if (ended(up)) { left = mode == "started" ? age[p] >= since + 0 : mode != "shared"; break }
         if (!(shell(up) || tool(up) || browser(up))) break
         at = up
@@ -325,11 +334,13 @@ rows=$({
       for (step = 0; step < 30 && (parent[head] in orphan); step++) { head = parent[head]; depth[p]++ }
       if (depth[p] > deepest) deepest = depth[p]
       if (head != p) under[head]++
+      # What runs under a picked one goes with it at any age, but the picked one has to be on the listing itself.
+      if (mode == "stop" && (!index(picked, " " head " ") || age[head] < min_age)) spared[p] = 1
     }
     if (mode != "list") {
       for (step = deepest + 0; step >= 0; step--) for (i = 1; i <= n; i++) {
         p = order[i]
-        if ((p in orphan) && depth[p] == step) print p, kind(p), shown(cwd[p]), substr(args[p], 1, 100)
+        if ((p in orphan) && !(p in spared) && depth[p] == step) print p, kind(p), shown(cwd[p]), substr(args[p], 1, 100)
       }
       exit
     }
@@ -351,6 +362,9 @@ case "$?" in
     exit 1
     ;;
 esac
+for pid in $picked; do
+  case $'\n'$rows in *$'\n'"$pid"$'\t'*) ;; *) echo "orphans: $pid isn't a leftover the listing would name now, so it was left alone" ;; esac
+done
 [ -n "$rows" ] || exit 0
 
 if [ "$mode" = list ]; then
@@ -365,7 +379,7 @@ if [ "$mode" = started ]; then
   exit 0
 fi
 
-# --end: stop each one, then say which are gone. On Windows taskkill takes
+# --end and --stop: stop each one, then say which are gone. On Windows taskkill takes
 # native pids, which Git Bash's kill doesn't know, and a parent's death
 # doesn't take its children with it, so each pid gets its own taskkill; one
 # that fails counts as stopped once tasklist no longer shows it. Elsewhere

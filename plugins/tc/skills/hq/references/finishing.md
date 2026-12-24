@@ -64,7 +64,7 @@ It is a worker like the retro's, with the brief "run the `retro` skill with `loo
 
 ## Leftovers and deletions
 
-An `orphan` line names a process a worker started outside `hc` and left running where no live terminal works. Tell me each one with its folder and age, and stop it only on my yes, with `taskkill //F //T //PID <pid>` on Windows or `kill <pid>` elsewhere.
+An `orphan` line names a process a worker started outside `hc` and left running where no live terminal works. Tell me each one with its folder and age, and stop it only on my yes, with `orphans.sh --stop <pid>`, which ends that one and what runs under it if the listing would still name it. Never use `taskkill //T`: it goes by the number of each program's parent, which Windows gives out again, and on 12/24 that would have closed my own window along with an old test core. A test window's leftover core ends by itself.
 
 **Idle leftovers go without asking (2026-12-13).** Once you have checked it is idle, remove an empty Herdr space a worker left, with no terminal running in it, and a dev server outside `hc` that has run over a day and that no live worker's close or board line names. Say once, in one line, what you removed.
 

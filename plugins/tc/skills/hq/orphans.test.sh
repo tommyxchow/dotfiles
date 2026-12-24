@@ -327,6 +327,31 @@ bash "$script" --end "$wt/gone" 999 >/dev/null
 [ "$(sort -n "$stub/killed" | tr '\n' ' ')" = "260 261 262 " ] ||
   fail "--end in a worktree with no live terminal stops its leftovers, test runs of any age included"
 
+# --stop ends one the listing names, with what runs under it at any age, and nothing else in or below its folder, where
+# another session's may be.
+cp "$stub/table" "$stub/table.before"
+printf '%s\n' \
+  "900|1|01:00:00|/usr/local/bin/node|$tmp/temp/left|node left.js" \
+  "901|900|00:30|/usr/local/bin/node|$tmp/temp/left|node child.js" \
+  "902|1|00:30|/usr/local/bin/node|$tmp/temp/left/other/work|node --test" \
+  "903|1|01:00:00|/usr/local/bin/node|$tmp/temp/left/other/work|node server.js" >>"$stub/table"
+stops() {
+  : >"$stub/killed"
+  out=$(bash "$script" --stop $1)
+  [ "$(tr '\n' ' ' <"$stub/killed")" = "$2" ] || fail "--stop $1 $3, wanted ${2:-nothing}, got $(tr '\n' ' ' <"$stub/killed")"
+}
+stops 900 "901 900 " "ends that one and its child, and no other session's"
+stops "260 903" "261 260 903 " "takes several"
+stops 902 "" "leaves one too young for the listing"
+printf '%s\n' "$out" | grep -q "^orphans: 902 isn't a leftover" || fail "--stop says what it left alone, got: $out"
+stops 901 "" "goes by the lines of the listing"
+stops 251 "" "leaves one where a live terminal works"
+stops 830 "" "leaves the helper on Tommy's real Chrome"
+stops 502 "" "leaves what runs in Tommy's own terminal"
+bash "$script" --stop >/dev/null 2>&1 && fail "--stop with no pid fails"
+bash "$script" --stop 900x >/dev/null 2>&1 && fail "--stop with something else fails"
+mv "$stub/table.before" "$stub/table"
+
 # No process table means no claims either way.
 mv "$stub/table" "$stub/table.off"
 : >"$stub/table"
@@ -361,7 +386,7 @@ EOF2
 cat >"$stub/bin/cygpath" <<'EOF2'
 #!/bin/bash
 shift
-printf '%s\n' "$@"
+printf '%s\n' "${@#/gitbash}"
 EOF2
 cat >"$stub/bin/taskkill" <<'EOF2'
 #!/bin/bash
@@ -382,11 +407,24 @@ printf '%s\n' "$out" | grep -q '^stopped headless browser 702 ' ||
   fail "on Windows a process already gone when taskkill reaches it counts as stopped, got: $out"
 printf '%s\n' "$out" | grep -q '^could not stop node 705 ' ||
   fail "on Windows a process still up after taskkill is said, got: $out"
+# On my yes to one, and then to one with a child the listing doesn't count yet.
+: >"$stub/killed"
+bash "$script" --stop 704 >/dev/null
+[ "$(tr '\n' ' ' <"$stub/killed")" = "704 " ] || fail "on Windows --stop ends only the one picked, got $(tr '\n' ' ' <"$stub/killed")"
 rm "$stub/bin/uname" "$stub/bin/powershell.exe" "$stub/bin/cygpath" "$stub/bin/taskkill" "$stub/bin/tasklist"
 
-# The real Windows table: a node process started in a folder shows that folder.
+# The real Windows table: a node process started in a folder shows that folder, and a parent whose number a newer program has by
+# now is no parent, since ending what's under that one would take a stranger along.
 case "$real_uname" in
   MINGW* | MSYS* | CYGWIN*)
+    table=$(cygpath -w "$here/process-table.ps1")
+    out=$(powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "function Get-CimInstance {
+      foreach (\$row in @(900001, 900000, 0), @(900002, 900001, 2), @(900003, 900001, -2)) {
+        [pscustomobject]@{ ProcessId = \$row[0]; ParentProcessId = \$row[1]; CreationDate = (Get-Date).AddMinutes(\$row[2] - 60); Name = 'x.exe'; CommandLine = 'x' }
+      }
+    }; . '$table'" | cut -f1,2 | tr '\t\r\n' ': ,' | tr -d ' ')
+    [ "$out" = "900001:0,900002:900001,900003:0," ] ||
+      fail "a program older than the one that has its parent's number has lost its parent, got $out"
     if command -v node >/dev/null; then
       rm -f "$stub/bin/uname" "$stub/bin/ps" "$stub/bin/lsof"
       mkdir -p "$tmp/real"
