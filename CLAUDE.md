@@ -109,7 +109,7 @@ or a paste into a web app, say so in the close.
   to `main`, and quoted word for word in the close under "Built this way, say
   if not", and I veto after reading it. Still asked first: anything hard to
   undo or outside the repo, spending, billing, or a paid resource, deletions,
-  posts, reversing something I chose, a change to how I use something daily,
+  posts, reversing something I chose, taking away something I use,
   a new dependency, and a new hook, script, or always-loaded rule, which waits
   until its problem has shown up twice.
 

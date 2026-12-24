@@ -75,7 +75,7 @@ Mark every pick with one of three routes, so HQ never has to judge it again:
 
 - **`cut`**: it takes away something overdone, in a repo of the user's, and one revert brings it back. HQ sends it to a worker without asking, and the user sees one plain line in Activity. Never use it for anything that protects data, security, permissions, or approvals, anything the user uses or sees, or anything they chose by name. Those are `ask`.
 - **`dispatch`**: clearly right and cheap, inside a repo of the user's, and touching nothing on the global ask list, like a bug fix in a script, a missing test, a false flag in a check, or new wording for an existing instruction rule. HQ sends it to a worker as written, without asking, and the user can veto it after.
-- **`ask`**: anything the global ask list names (a new dependency, a change to how the user works every day, reversing something the user chose, acting on something live outside the repo), a new hook or script, a gate that could block the user's own sessions, a new always-loaded rule, or a real taste call. HQ brings it to the user as a numbered question.
+- **`ask`**: anything the global ask list names (a new dependency, reversing something the user chose, taking away something they use, acting on something live outside the repo), a new hook or script, a gate that could block the user's own sessions, a new always-loaded rule, or a real taste call. HQ brings it to the user as a numbered question.
 
 ## Write
 
