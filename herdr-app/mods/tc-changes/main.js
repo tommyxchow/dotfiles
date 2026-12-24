@@ -663,7 +663,7 @@ const EMPTY_WAY = {
   uncommitted: ["last", "See the last commit"],
   last: ["branch", "See the whole branch"],
 };
-const NO_REPO = "This folder isn't in a git repository, so it has no changes to show";
+const NO_REPO = "This folder isn't in a Git repository, so it has no changes to show";
 
 // Where plans live on this computer, and a file's folder.
 const planDir = () => `${home().replace(/[\\/]+$/, "")}/.claude/plans`;
@@ -4404,7 +4404,7 @@ export default class Changes extends View {
       whole = !f.oldPath && (!this.width || textPx(name, TEXT) + (folder && FOLDER_GAP + textPx(folder, TEXT)) <= room);
     return [
       !whole && `${f.oldPath ? `${f.oldPath} → ` : ""}${f.path}`,
-      f.onDisk && "Removed from git, still on disk",
+      f.onDisk && "Removed from Git, still on disk",
       Math.max(f.add, f.del) >= 1000 && `+${thousands(f.add)} −${thousands(f.del)}`,
     ]
       .filter(Boolean)
@@ -4823,7 +4823,7 @@ export default class Changes extends View {
     const file = this.files.find((f) => f.path === this.open);
     const text =
       this.hidden === "deleted"
-        ? `${file?.onDisk ? "Removed from git" : "Deleted"}, ${count(file?.del ?? 0, "line")}`
+        ? `${file?.onDisk ? "Removed from Git" : "Deleted"}, ${count(file?.del ?? 0, "line")}`
         : (HIDDEN_TEXT[this.hidden] ??
           `Large change hidden: +${thousands(file?.add ?? 0)} −${thousands(file?.del ?? 0)}`);
     return h_flex()
@@ -5385,7 +5385,11 @@ export default class Changes extends View {
                 .text_size(TEXT)
                 .text_color(t.dim)
                 .child(
-                  `${sessions.some((s) => s.root === this.root && s.on === this.on) ? "" : "No agent runs in this folder. "}Pick a session above to send comments to.`,
+                  sessions.some((s) => s.root === this.root && s.on === this.on)
+                    ? comments.length
+                      ? `Pick a session above to send ${comments.length === 1 ? "this" : "these"} to.`
+                      : "Pick a session above."
+                    : `No agent is running in this folder.${comments.length ? ` Your ${comments.length === 1 ? "comment stays" : "comments stay"} here.` : ""}`,
                 ),
             ),
           )

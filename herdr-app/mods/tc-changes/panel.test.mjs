@@ -348,10 +348,16 @@ test("with no agent to receive the send, each session in the folder shows the co
   assert.equal(text(find(root, "session-t1")), "fix-navapi1");
   assert.equal(text(find(root, "session-t2")), "docs-passapi1");
   const said = () =>
-    /(No agent runs in this folder\. )?Pick a session above to send comments to\./.exec(text(panel.render(cx)))?.[0];
-  assert.equal(said(), "Pick a session above to send comments to.", "a shell beside them has the focus");
+    /Pick a session above to send this to\.|No agent is running in this folder\. Your comment stays here\./.exec(
+      text(panel.render(cx)),
+    )?.[0];
+  assert.equal(said(), "Pick a session above to send this to.", "a shell beside them has the focus");
   host.state.terminals = [];
-  assert.equal(said(), "No agent runs in this folder. Pick a session above to send comments to.");
+  assert.equal(
+    said(),
+    "No agent is running in this folder. Your comment stays here.",
+    "a session in another folder would show that folder, not send these",
+  );
 });
 
 // The element that draws a state line's text, like "No uncommitted changes".
@@ -368,7 +374,7 @@ test("a git error says what failed in the error color, and tries again; a folder
   find(panel.render(cx), "state-way").handlers.on_click({}, cx);
   assert.deepEqual(asked, [true]);
 
-  panel.error = "This folder isn't in a git repository, so it has no changes to show";
+  panel.error = "This folder isn't in a Git repository, so it has no changes to show";
   assert.equal(style(stateLine(panel.render(cx), panel.error), "text_color"), theme().muted);
   assert.equal(find(panel.render(cx), "state-way"), null, "trying again finds the same");
 });
@@ -1182,7 +1188,8 @@ test("a comment removed in the list at the foot leaves Undo in its row, even whe
     text(find(root, "comments-toggle")).startsWith("No comments"),
     "the rows around it stay, so its Undo doesn't move",
   );
-  assert.ok(text(root).includes("Pick a session above"));
+  assert.ok(text(root).includes("No agent is running in this folder."));
+  assert.ok(!/stays? here/.test(text(root)), "with none left, nothing is said to stay");
   click(root, "comments-toggle");
   assert.ok(find(panel.render(cx), "comments-list"), "still there while it closes");
   after.splice(0).forEach((fn) => fn(cx));
