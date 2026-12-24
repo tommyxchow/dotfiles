@@ -83,6 +83,9 @@ const APART = new Map([
   [needs, () => true],
   [asked, (view) => (view.held.asks ?? view.log.asks).length > 0],
   [agents, (view) => view.crew.busy.length > 0],
+  // The Agents page's, one or the other.
+  [cards, (view) => view.crew.all.length > 0],
+  [steps, (view) => view.crew.all.length > 0],
 ]);
 // And the lists. What each says is worked out with the page, by `part(view)`, since those in the side column share how many lines there
 // are to spare. That gives what draws it, with (theme, { show, clicks }), or null with nothing to show.
@@ -508,7 +511,7 @@ export class HomePage {
       .child(
         v_flex()
           .gap(SECTION)
-          .children([any && shown.draw(t, under, cx), this.part(t, under, loose, cx, ON_AGENTS)].filter(Boolean)),
+          .children([this.part(t, under, shown.draw, cx), this.part(t, under, loose, cx, ON_AGENTS)].filter(Boolean)),
       );
   }
 

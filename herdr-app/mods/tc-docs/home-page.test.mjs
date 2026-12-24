@@ -2003,6 +2003,24 @@ test("the pointer over anything on Home draws the section it's in and never the 
   assert.equal(page.pageDraws(), from);
 });
 
+test("the pointer over the Agents page's cards or steps draws those and never the page", async () => {
+  for (const shown of ["cards", "steps"]) {
+    const page = await everySection();
+    page.it.pick(shown);
+    page.show("agents");
+    assert.deepEqual(page.stale(), []);
+    const from = page.pageDraws();
+    const hears = pointAt(page, shown, true);
+    assert.ok(hears > 0, `${shown} hear the pointer`);
+    assert.equal(page.pageDraws(), from);
+    assert.deepEqual(
+      ownHovers(page).filter((id) => /nav|free/.test(id)),
+      [],
+      "no agent is in the page's own drawing",
+    );
+  }
+});
+
 test("a section drawn again on its own says the same, and one whose facts changed is drawn with the page", async () => {
   const page = await everySection(),
     says = () => PARTS.map((id) => text(page.views.get(id).entity)),

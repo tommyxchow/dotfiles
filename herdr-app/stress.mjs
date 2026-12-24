@@ -5,7 +5,7 @@
 //   node herdr-app/stress.mjs --installs [--code <herdr-app folder>]
 //
 // `--pointer` takes about a minute and is for a change to a panel: it sweeps the pointer over the Inbox with confetti lying there, over
-// the agents, over Home and over a picture with the marker down, and fails (exit 1) when one draw of ours takes over 16ms, which is a frame. Windows only, since a Mac asks
+// the agents, over Home, over the Agents page and over a picture with the marker down, and fails (exit 1) when one draw of ours takes over 16ms, which is a frame. Windows only, since a Mac asks
 // the person before a program may move the pointer.
 //
 // `--installs` takes about two minutes: it saves a shared file four times over, as installs do, and fails when that leaves too much in the
@@ -565,6 +565,13 @@ const SWEEPS = [
   { name: "Over the agents", x: [16, 420], y: [330, 800], of: ["tc-side agents", "tc-side rows"] },
   { name: "Over the list of docs", x: [840, 1550], y: [380, 1000], of: ["tc-docs", "tc-docs rows"] },
   { name: "Over Home", x: [470, 1880], y: [120, 1000], of: ["tc-docs", "tc-docs rows"], first: [HOME] },
+  {
+    name: "Over the Agents page",
+    x: [470, 1880],
+    y: [120, 1000],
+    of: ["tc-docs", "tc-docs rows"],
+    first: [{ name: "", what: "run", args: ["tc-docs.page=agents"], key: "agents" }],
+  },
   {
     name: "Drawing on a picture",
     x: [800, 1500],
