@@ -2,19 +2,17 @@
 // it finished, and the agent itself standing on the step its work is at. It walks to the next one when the work moves on.
 // Every card has its steps the same way, across its bottom from edge to edge, whatever else it says. Beside its words is the picture
 // the agent saved of its work, when it has one (home-pictures.js).
-// Resting on one opens the sidebar's own card with the rest, and with what the agent has in front of it, like its last
-// change (home-looks.js).
+// Resting on one opens the sidebar's own card with the rest, under the whole of that picture, and with the CI run it waits on (home-looks.js).
+// What's in that card is whole or isn't there, so it has no code and no part of a picture.
 
 import { div, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { agentCard, cardFacts, goalOf } from "./shared/agent-card.js";
 import { appIcon } from "./shared/app-icon.js";
-import { codeFont } from "./shared/code-font.js";
-import { forTheme } from "./shared/doc-images.js";
-import { figures } from "./shared/figures.js";
-import { day, thousands } from "./shared/format.js";
+import { day } from "./shared/format.js";
 import { laterThan } from "./shared/home-data.js";
 import { textPx, wordLines } from "./shared/lines.js";
+import { opens } from "./shared/saved-picture.js";
 import { isMany, placeOf, projectOf, withProject } from "./shared/projects.js";
 import { ICON, TEXT, isDark, lookOf } from "./shared/look.js";
 import { HELD, isStill, lifted, lit } from "./shared/motion.js";
@@ -29,8 +27,6 @@ import {
   AGENT_LEAST_TWO,
   AGENT_X,
   AGENT_Y,
-  CODE,
-  CODE_LINE,
   GOAL,
   LOOK,
   LOOK_NAME,
@@ -42,8 +38,6 @@ import {
   WALKER,
   WALKERS,
   WALK_ROOM,
-  addedLine,
-  removedLine,
 } from "./home-style.js";
 
 // How many rows of cards Home shows before the rest are one click away: one on a short page and three on a tall one.
@@ -54,7 +48,7 @@ const rowsOn = (at, across) => (at.short ? 1 : (at.tall ? 3 : 2) + (across === 1
 const WALK = { duration: 600, delay: CHECKED_MS, easing: "ease-in-out" },
   ARRIVED = { duration: 150, easing: "ease-out", delay: CHECKED_MS + 450 };
 
-// ---- what it has in front of it
+// ---- the CI run it waits on
 
 export function took(ms) {
   const minutes = Math.floor(ms / 60_000);
@@ -143,70 +137,11 @@ function jobs(t, { jobs: all }, tall, now) {
     );
 }
 
-const code = (t, { lines }, tall) =>
-  v_flex()
-    .size_full()
-    .overflow_hidden()
-    .map(codeFont())
-    .text_size(CODE)
-    .children(
-      lines.slice(0, Math.ceil(tall / CODE_LINE)).map(([sign, text]) =>
-        h_flex()
-          .h(CODE_LINE)
-          .flex_none()
-          .items_center()
-          .px(LOOK_X)
-          .gap(6)
-          .whitespace_nowrap()
-          .when(sign !== " ", (e) => e.bg(sign === "+" ? addedLine(t) : removedLine(t)))
-          .child(
-            div()
-              .w(8)
-              .flex_none()
-              .text_color(sign === "+" ? t.added_words : t.removed)
-              .child(sign === "-" ? "−" : sign),
-          )
-          .child(
-            div()
-              .text_color(sign === " " ? t.dim : t.foreground)
-              .child(text),
-          ),
-      ),
-    );
-
-// The top of it, as wide as the card, since a picture's title and its first panel are up there.
-const picturePx = ({ size }, wide) => (size ? Math.round((wide * size.height) / size.width) : wide);
-const picture = (t, it, _tall, _now, wide) =>
-  image(forTheme({ path: it.image, light: it.light }, t).path)
-    .w(wide)
-    .h(picturePx(it, wide))
-    .flex_none()
-    .rounded_t(lookOf(t).corner - 1);
-
-const DRAWS = { image: picture, change: code, run: jobs };
-// How tall each is whole, so a short one has no empty room under it.
-const WHOLE = {
-  image: picturePx,
-  change: ({ lines }) => lines.length * CODE_LINE,
-  run: ({ jobs: all }) => 12 + all.reduce((px, job) => px + jobPx(job), 0),
-};
-// Null with nothing in front of it, or nothing known yet.
-function look(t, id, it, wide) {
-  if (!it) return null;
-  const counts =
-    it.kind === "change"
-      ? [
-          it.added &&
-            div()
-              .text_color(t.added_words)
-              .child(figures(`+${thousands(it.added)}`, SMALL)),
-          it.removed &&
-            div()
-              .text_color(t.removed)
-              .child(figures(`−${thousands(it.removed)}`, SMALL)),
-        ].filter(Boolean)
-      : [];
-  const tall = Math.min(LOOK, WHOLE[it.kind](it, wide));
+// A CI run's jobs, or null with none. A short list has no empty room under it.
+const wholeJobs = ({ jobs: all }) => 12 + all.reduce((px, job) => px + jobPx(job), 0);
+function look(t, id, run) {
+  if (!run?.jobs.length) return null;
+  const tall = Math.min(LOOK, wholeJobs(run));
   return v_flex()
     .id(`look-${id}`)
     .w_full()
@@ -218,33 +153,23 @@ function look(t, id, it, wide) {
     .bg(t.background)
     .child(
       div()
-        .id(`look-room-${id}`)
         .h(tall)
         .w_full()
         .flex_none()
         .overflow_hidden()
-        .child(DRAWS[it.kind](t, it, tall, Date.now(), wide)),
+        .child(jobs(t, run, tall, Date.now())),
     )
     .child(
       h_flex()
         .h(LOOK_NAME)
         .flex_none()
         .px(LOOK_X)
-        .gap(8)
         .items_center()
         .border_t_1()
         .border_color(lookOf(t).rule)
         .text_size(SMALL)
         .text_color(t.muted)
-        .child(
-          div()
-            .flex_1()
-            .min_w(0)
-            .truncate()
-            .text_ellipsis_middle()
-            .child(it.name ?? ""),
-        )
-        .children(counts),
+        .child(div().flex_1().min_w(0).truncate().text_ellipsis_middle().child(run.name)),
     );
 }
 
@@ -530,29 +455,25 @@ function card(t, agent, view, width, { over, inFolder, title, picture, room, wor
   const drawn = view.pictures.across(t, agent, OPENED - 2, OPENED_PICTURE, box - 1),
     big = view.cards.asOpened(own, "picture", Boolean(drawn)) ? drawn : null,
     openWide = big ? OPENED : wide;
-  // Under a picture of the work, a change says little more, but the CI run it waits on does.
-  const newest = () => {
-    const it = view.looks.of(agent);
-    return big && it?.kind !== "run" ? null : it;
-  };
-  // A run's jobs go on under your eyes. Anything else that comes once the card is up is in the next one.
-  const seen = () => {
-    const it = newest(),
-      had = view.cards.asOpened(own, "seen", it);
-    return had?.kind === "run" && it?.url === had.url ? it : had;
+  // Its jobs go on under your eyes. A run that comes once the card is up is in the next one.
+  const run = () => {
+    const it = view.looks.of(agent),
+      had = view.cards.asOpened(own, "run", it);
+    return it?.url === had?.url ? it : had;
   };
   const more = () =>
     agentCard(t, {
       ...cardFacts(t, agent, view.cards.asOpened(own, "said", view.looks.said(agent, view.cards.openingOf(own)))),
-      shows: look(t, address, seen(), openWide - CARD_SIDES),
+      shows: look(t, address, run()),
       room: openWide - CARD_SIDES,
     });
-  // A line under the picture, since one of a page is as white as the card in light and its words would read as the card's.
+  // A line under the picture, since one of a page is as white as the card in light and its words would read as the card's. A press opens the
+  // one it's of, big.
   const head = big && {
     high: big.high + 1,
     el: v_flex()
       .flex_none()
-      .child(big.el.id(`opened-${address}`))
+      .child(opens(t, `opened-${address}`, view.pictures.whole(agent), big.el, (cx) => view.cards.hide(cx)))
       .child(div().h(1).w_full().bg(lookOf(t).rule)),
   };
   return lifted(
@@ -591,11 +512,11 @@ const acrossOf = ({ main }) => {
   return Math.max(1, fit(AGENT_LEAST), Math.min(2, fit(AGENT_LEAST_TWO)));
 };
 function grid(t, view, shown) {
-  const { at, work } = view,
+  const { at } = view,
     across = Math.min(acrossOf(at), shown.length || 1),
     width = Math.floor((at.main - AGENT_GAP * (across - 1)) / across);
   view.pictures.want(shown, view.looks.cx);
-  view.looks.want(shown, work.agents, ({ address }) => view.cards.live(`home-${address}`));
+  view.looks.want(shown, ({ address }) => view.cards.live(`home-${address}`));
   // One agent, or two where three fit, still fill the row.
   return h_flex()
     .flex_wrap()

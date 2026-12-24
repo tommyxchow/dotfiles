@@ -1,8 +1,12 @@
 // The picture an entry's agent saved for its card on Home (spot.js), for the entry's own card: where to find it, and how it's drawn.
 
-import { image } from "gpui-kit";
+import { div, image } from "gpui-kit";
+import { h_flex } from "gpui-base";
+import { showFile } from "./ask-picture.js";
+import { iconButton } from "./buttons.js";
 import { pictureKind } from "./doc-images.js";
-import { isDark } from "./look.js";
+import { isDark, lookOf, raised } from "./look.js";
+import { shy } from "./motion.js";
 import { drawnFrom, inTheme, savedIn } from "./spot.js";
 
 // Pictures a report names by where they are, in the order it does. The first is the one it says to look at. One on another machine is
@@ -47,3 +51,43 @@ export function fitted(t, saved, wide) {
 }
 // As an element, anew in each draw, since Herdr takes one only once.
 export const drawn = (it) => image(it.image).w(it.width).h(it.high).flex_none();
+
+// `el`, which has one in it, made something to press: that opens the whole picture it's of, big, where it zooms and Escape closes it. Under the
+// pointer the button that says so comes up in its corner, as on a picture in Docs. `before` is what goes first, like closing the card it's in.
+export function opens(t, id, saved, el, before = () => {}) {
+  const { corner, line } = lookOf(t),
+    size = ({ big }) => ({ width: 2 * big.width, height: 2 * big.height });
+  return div()
+    .id(id)
+    .relative()
+    .flex_none()
+    .cursor_pointer()
+    .on_hover(t.motion?.hovering?.(id) ?? (() => {}))
+    .on_click((_e, cx) => {
+      cx.stop_propagation();
+      before(cx);
+      showFile({
+        file: saved.full ?? null,
+        drawn: { path: saved.dark.big.image, light: saved.light?.big.image ?? null, size: size(saved.dark) },
+        alt: "",
+      });
+    })
+    .child(el)
+    .child(
+      shy(
+        t,
+        id,
+        h_flex()
+          .id(`${id}-mark`)
+          .absolute()
+          .top(6)
+          .right(6)
+          .rounded(corner)
+          .border_1()
+          .border_color(line)
+          .bg(t.popover)
+          .map(raised.tip)
+          .child(iconButton(`enlarge-${id}`, "mods/tc-docs/maximize-2.svg", true, t, () => {}, "Enlarge", corner - 1)),
+      ),
+    );
+}

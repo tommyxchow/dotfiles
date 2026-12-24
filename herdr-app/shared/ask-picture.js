@@ -1,6 +1,6 @@
-// A question's picture, big beside the sidebar it's asked in, so its choices and Send are there to press while you look. It's the
-// picture view of Docs (tc-docs, `part: "picture"`), over the page and nothing else, and closing it leaves everything as it was.
-// Every copy of the sidebar and of Docs shares which one is up: `of` is the question's id, and `unsent` whether a comment on it waits.
+// A picture big over the page: a question's, beside the sidebar it's asked in, so its choices and Send are there to press while you look,
+// or one an agent saved (saved-picture.js). It's the picture view of Docs (tc-docs, `part: "picture"`), and closing it leaves everything as it was.
+// Every copy of the sidebar and of Docs shares which one is up: `of` is the question's id or the file, and `unsent` whether a comment on it waits.
 
 import { closeOverlay, focused, layout, openOverlay, run, settings, shared } from "herdr";
 import { HANDOFF, shownPage } from "./pages.js";
@@ -81,7 +81,11 @@ export function shutForPaste() {
 export const wentForPaste = () => up.pasted;
 // `left` is where the sidebar ends, and `card` how much of the page the folded one's card is over, which the picture keeps clear of.
 // That card then has the keyboard back, and no pane. `doc` is { key }, and `index` the picture's place in it.
-export function showPicture(of, { left, card = 0 }, { doc, index }) {
+export const showPicture = (of, { left, card = 0 }, { doc, index }) => openBig(of, left, card, { doc, index });
+// One that's in no doc. `file` is where it is, or null, and `drawn` a smaller one Herdr has its own copy of, as { path, light, size }, for a file that's gone.
+export const showFile = ({ file, drawn, alt }) =>
+  openBig(file ?? drawn.path, px("sidebar", 0), 0, { file, drawn, alt });
+function openBig(of, left, card, picture) {
   shutPicture(false);
   const zoom = settings().zoom ?? 1,
     { width, height } = windowSize(),
@@ -95,7 +99,7 @@ export function showPicture(of, { left, card = 0 }, { doc, index }) {
     at: { x: left * zoom, y: top * zoom },
     width: width / zoom - left - margin,
     height: height / zoom - top - px("work-bottom", 8),
-    props: { part: "picture", doc, index, card },
+    props: { part: "picture", ...picture, card },
   });
   Object.assign(up, none, {
     id,

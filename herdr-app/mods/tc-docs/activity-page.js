@@ -45,7 +45,7 @@ import { Gists } from "./shared/gist-view.js";
 import { codeFont } from "./shared/code-font.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { imageCopier } from "./shared/doc-images.js";
-import { drawn, finder, fitted } from "./shared/saved-picture.js";
+import { drawn, finder, fitted, opens } from "./shared/saved-picture.js";
 import { pageOf } from "./shared/markdown.js";
 import { TOOK_ROOM, tookLine } from "./shared/took-view.js";
 import { BESIDE_WORDS, Counted, Pieces, drawPiece, pieceAt, scrollAnchor, topsOf } from "./shared/page.js";
@@ -892,7 +892,15 @@ export class ActivityPage {
       ? []
       : story(t, id, entry, gist, { size: ROW_TEXT, high: ROW_TEXT * 1.5, room: width, past: said });
     const picture = !reading && fitted(t, this.gists.picture(entry), width);
-    if (picture) says.push(drawn(picture).rounded(RADIUS).border_1().border_color(t.border));
+    if (picture)
+      says.push(
+        opens(
+          t,
+          `opened-${id}`,
+          this.gists.picture(entry),
+          drawn(picture).rounded(RADIUS).border_1().border_color(t.border),
+        ).w(picture.width),
+      );
     const links = linkRow([report, ...linksOf(t, id, entry, this.live.get(entry.by)?.address)].filter(Boolean)).map(
       (el) => el.text_size(TEXT),
     );

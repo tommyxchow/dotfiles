@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { lastAsk, lastWords } from "./last-words.js";
+import { lastAsk, lastWords, wholeSentences } from "./last-words.js";
 
 test("the last thing an agent said is read whole, past its tool calls and the input box", () => {
   const screen = [
@@ -255,4 +255,24 @@ test("a turn that goes on after its question, or that you've answered, asks noth
     assert.equal(lastAsk(closed(words, typed)), null, what);
   assert.equal(lastAsk(""), null);
   assert.equal(lastAsk(undefined), null);
+});
+
+test("a card has whole sentences, as many as fit, and never part of one", () => {
+  const long = `Word ${"word ".repeat(30)}end.`;
+  assert.equal(
+    wholeSentences("My mistake: I left out an import. So that run is worthless."),
+    "My mistake: I left out an import. So that run is worthless.",
+  );
+  assert.equal(wholeSentences(`It's live. ${long} ${long}`), `It's live. ${long}`);
+  assert.equal(wholeSentences("It's in v2.1 now. The rest of it is cut off at…"), "It's in v2.1 now.");
+  assert.equal(
+    wholeSentences(`${long.slice(0, -1).repeat(2)}.`),
+    `${long.slice(0, -1).repeat(2)}.`,
+    "a first one that's long is still whole",
+  );
+  assert.equal(wholeSentences(""), "");
+  const endless = `${"The footer and the badge ".repeat(16)}moved.`;
+  assert.equal(wholeSentences(lastWords(`● ${endless} Then more.`)), endless, "nor of one longer than what's read");
+  const machines = `It runs on fewer now, e.g. Windows and the Mac, vs. 12 before, i.e. ${"most of them ".repeat(12)}in all.`;
+  assert.equal(wholeSentences(`${machines} It's live.`), machines, "a short form's dot ends nothing");
 });

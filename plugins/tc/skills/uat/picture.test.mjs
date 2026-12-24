@@ -8,7 +8,8 @@ import { after, before, test } from "node:test";
 import { noteIn } from "../../../../herdr-app/mods/tc-docs/close-up.mjs";
 import { isLightCopy } from "../../../../herdr-app/shared/markdown.js";
 import { decodePng } from "../../../../herdr-app/settle.mjs";
-import { drawPicture, spotOf } from "./picture.mjs";
+import { cardSays, drawPicture, spotOf } from "./picture.mjs";
+import { wholeSpot } from "./whole-spot.mjs";
 
 // These open a real headless Chrome, which both CI runners have.
 let dir;
@@ -43,12 +44,12 @@ test("a card line saves its spot whole in both sizes and themes, and touches not
   const own = path.join(dir, "own");
   await mkdir(path.join(own, "card"), { recursive: true });
   await writeFile(path.join(own, "card", "mine.txt"), "kept");
-  const card = { img: "shot.png", light: "shot.png", crop: [10, 10, 400, 100] };
+  const card = { img: "shot.png", light: "shot.png", crop: [10, 10, 400, 50] };
   const { checks, warnings, card: saved } = await drawPicture(await spec("card", { card }), path.join(own, "out.png"));
   assert.deepEqual(warnings, []);
-  assert.deepEqual(saved, { folder: path.join(own, "card"), saved: true, before: false });
+  assert.deepEqual(saved, { folder: path.join(own, "card"), saved: true, before: false, cut: [] });
   const facts = JSON.parse(await readFile(path.join(own, "card", "card.json"), "utf8"));
-  assert.deepEqual([facts.light, facts.big, facts.small], [true, [796, 198], [384, 304]]);
+  assert.deepEqual([facts.light, facts.big, facts.small], [true, [796, 98], [384, 304]]);
   for (const theme of ["dark", "light"])
     for (const size of ["big", "small"])
       assert.deepEqual(await pngSize(path.join(own, "card", `${theme}-${size}.png`)), facts[size]);
@@ -336,4 +337,47 @@ test("a photo and a mock-up look the same in both copies, and a light photo that
   await clear(again.checks);
   assert.deepEqual([again.light, await readFile(light, "utf8")], [null, "a photo"]);
   assert.match(again.warnings.join(), /isn't a copy this script made/);
+});
+
+test("a card's spot that runs through a row is moved to where the row is whole, and one with nothing whole near it isn't saved and says which side", async () => {
+  const own = path.join(dir, "whole");
+  await mkdir(own, { recursive: true });
+  // Five rows of words 24px apart, and a line of them that goes on past the right.
+  const rows = [1, 2, 3, 4, 5].map((n) => `<p style="margin:0;height:24px;white-space:nowrap">Row ${n} says this</p>`),
+    html = `<div style="font:15px/24px sans-serif;width:900px">${rows.join("")}<p style="margin:0;font-size:10px;white-space:nowrap">${"It goes on and on. ".repeat(10)}</p></div>`,
+    photo = await drawPicture(
+      await spec("rows", { title: "", rows: [[box({ html, w: 900, h: 200, cap: "" })]] }),
+      path.join(dir, "rows.png"),
+    ),
+    size = await pngSize(path.join(dir, "rows.png"));
+  const { data } = decodePng(await readFile(path.join(dir, "rows.png"))),
+    page = { data, width: size[0], height: size[1] };
+  // Where the first row's words start and end, found by the ink itself.
+  const ground = data[4 * (4 * size[0] + 4)],
+    inked = (y) => {
+      for (let x = 80; x < 500; x++) if (Math.abs(data[4 * (y * size[0] + x)] - ground) > 60) return true;
+      return false;
+    };
+  const lines = [];
+  for (let y = 1; y < size[1]; y++) if (inked(y) !== inked(y - 1)) lines.push(y);
+  assert.ok(lines.length >= 10, "the rows are there");
+  const through = Math.round((lines[2] + lines[3]) / 2),
+    moved = wholeSpot(page, [40, 4, 460, through - 4]);
+  assert.deepEqual(moved.cut, []);
+  const end = moved.spot[1] + moved.spot[3];
+  assert.ok(!inked(end - 1) || !inked(end), `ends at ${end}, off the row at ${lines[2]} to ${lines[3]}`);
+  const right = wholeSpot(page, [40, 4, 700, size[1] - 8]);
+  assert.deepEqual(right.cut, ["right"]);
+  const { card, warnings } = await drawPicture(
+    await spec("cut", { card: { img: "rows.png", crop: [40, 4, 700, size[1] - 8] } }),
+    path.join(own, "out.png"),
+  );
+  assert.deepEqual([card.saved, card.cut, existsSync(path.join(own, "card"))], [false, ["right"], false]);
+  assert.match(warnings.join(), /runs through words at its right/);
+  assert.equal(cardSays(card), "No picture saved for your card on Home, since its spot is cut at the right.");
+  assert.match(
+    cardSays({ ...card, before: true, cut: ["left", "right"] }),
+    /^No new picture saved for your card, since its spot is cut at the left and right\. Home still shows the one saved earlier/,
+  );
+  await clear(photo.checks);
 });

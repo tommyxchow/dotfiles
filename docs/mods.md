@@ -59,8 +59,10 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   where each section goes, so that's where one is moved or taken out: the narrow column's are in it twice, in `side`
   and in `halves` for where they sit two abreast. `commits.mjs` reads
   your commits by day and repo, and `home-grid.js` turns them into the weeks of squares. An agent's card there says
-  what it's for, what it's doing, what it finished last and its step, and no code. `home-looks.js` keeps what an agent last had
-  in front of it, for the card that opens on hover, and `look.mjs` finds that with Git and GitHub only while the card is open.
+  what it's for, what it's doing, what it finished last and its step. The card that opens on it, and every hover card about an agent,
+  holds only whole things: whole sentences of what it said last, the whole of the picture it saved, and no code. `home-looks.js` keeps the CI
+  run an agent waits on for that card, and `look.mjs` asks GitHub for it only while the card is open. A press on the picture opens the one it
+  was saved with, big (`opens` in `shared/saved-picture.js`).
   `home-pictures.js` finds the picture an agent saved for its card, in `card/` in a folder of its own, which `picture.mjs`
   writes from a `card` line in its list. They work out no agent or Inbox facts themselves: `tc-side` shares what its lists show under the two keys in
   `shared/home-data.js`, so Home and the sidebar can't disagree. Rows the open sidebar has in sight aren't said again there:

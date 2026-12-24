@@ -118,14 +118,11 @@ export const AGENT_HIGH = 180,
   PICTURE_IN = 6,
   PICTURE = { wide: 158, high: 125 },
   SAVED = [384, 304];
-// What the agent has in front of it, on the card that opens on its own: how tall it is at most, with its name under it in a strip,
+// The CI run an agent waits on, on the card that opens on its own: how tall its jobs are at most, with its name under them in a strip,
 // and the room beside its words.
 export const LOOK = 126,
   LOOK_NAME = 26,
   LOOK_X = 9;
-// A line of code in it, small so about 50 letters fit.
-export const CODE = 12,
-  CODE_LINE = 18;
 // The agent on its steps: the room it walks in, its icon's square, and how far the drawing in it ends above the
 // square's bottom, so it stands on the line. Those with a character (characters.js) have feet that end there; the rest fill theirs.
 export const WALK_ROOM = 33,
@@ -159,9 +156,6 @@ export function gridOf(room, weeks) {
 // The least room a month's name takes under the grid.
 export const MONTH = 30;
 
-// A changed line of code, as strong as its words stay easy to read on.
-export const addedLine = (t) => `${t.added}1f`;
-export const removedLine = (t) => `${t.removed}1f`;
 // A day's square by how strong it is, from none to the most, and the edge of one still to come. Solid steps of the page
 // toward green, each about as far from the last, in light and in dark. The edge is one that shows on an OLED at night too.
 const SHADES = [0.4, 0.62, 0.82, 1];

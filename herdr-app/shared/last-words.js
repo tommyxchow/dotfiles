@@ -49,6 +49,8 @@ function lastSaid(lines) {
   return null;
 }
 
+// Between one sentence and the next, which the space in "e.g. Windows" isn't.
+const SENTENCES = /(?<=[.!?]["”’')\]]*)(?<!\b(?:[eE]\.g|[iI]\.e|[vV]s|[aA]pprox)\.)\s+(?=["“'(]?[A-Z\d~/])/;
 export function lastWords(screen, most = 320) {
   const words = (lastSaid(linesOf(screen))?.said ?? [])
     .join(" ")
@@ -56,7 +58,19 @@ export function lastWords(screen, most = 320) {
     .replace(/\s+/g, " ")
     .trim()
     .replace(/ · summary$/, "");
-  return words.length > most ? `${words.slice(0, most).replace(/\s+\S*$/, "")}…` : words;
+  if (words.length <= most) return words;
+  // A long first sentence goes on to its end, since a card shows only whole ones.
+  const [first] = words.split(SENTENCES);
+  return first.length >= most ? first : `${words.slice(0, most).replace(/\s+\S*$/, "")}…`;
+}
+
+// Those words as a card shows them: whole sentences, as many as fit in about four lines and always the first, since one cut partway tells you nothing.
+export function wholeSentences(words, most = 200) {
+  const all = words.split(SENTENCES);
+  if (all.length > 1 && all.at(-1).endsWith("…")) all.pop(); // The one `lastWords` cut.
+  let said = all.shift();
+  while (all.length && said.length + 1 + all[0].length <= most) said += ` ${all.shift()}`;
+  return said;
 }
 
 // What it asks you, when its last words are a question, or null. A close often has more under its question: the choices, what was checked,
@@ -99,10 +113,7 @@ export function lastAsk(screen) {
   while (last && !ASKS.test(last) && !TOOL.test(last) && under(last)) last = parts.pop();
   if (!last || !ASKS.test(last)) return null;
   // Only the question, with the sentence before it where it's too short to say what it's about.
-  const said = last
-    .replace(/\s+/g, " ")
-    .replace(BULLET, "")
-    .split(/(?<=[.!?]["”’')\]]*)\s+(?=["“'(]?[A-Z\d~/])/);
+  const said = last.replace(/\s+/g, " ").replace(BULLET, "").split(SENTENCES);
   let asks = said.pop();
   while (said.length && asks.length < 15) asks = `${said.pop()} ${asks}`;
   return asks.replace(/^Next: /, "").replace(/^./, (letter) => letter.toUpperCase());

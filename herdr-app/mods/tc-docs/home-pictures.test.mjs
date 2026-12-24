@@ -32,13 +32,13 @@ const agent = (name, more = {}) => ({
 
 const base = tempFolder("card-pictures-").replace(/\\/g, "/");
 // Saves a picture the way picture.mjs does.
-function save(folder, { at = 5000, light = false, big = [796, 600], small = [384, 304] } = {}) {
+function save(folder, { at = 5000, light = false, of, big = [796, 600], small = [384, 304] } = {}) {
   const to = join(base, "docs", folder, "card");
   mkdirSync(to, { recursive: true });
   for (const theme of light ? ["dark", "light"] : ["dark"])
     for (const size of ["big", "small"])
       writeFileSync(join(to, `${theme}-${size}.png`), `${folder} ${theme} ${size} ${at}`);
-  writeFileSync(join(to, "card.json"), JSON.stringify({ at, light, big, small }));
+  writeFileSync(join(to, "card.json"), JSON.stringify({ at, light, of, big, small }));
 }
 // Waits on the disk for as long as it takes, and gives up well before a test would hang.
 async function until(check) {
@@ -114,6 +114,23 @@ test("a load after this one draws the picture it had at once, and never on anoth
     existsSync(join(base, "app", next.of(agent("pic-kept"), "small", true).image)),
     "a copy that's gone is made again",
   );
+});
+
+test("a press on the picture opens the one it was saved with, big, and the card goes, and only a plain name is taken", async () => {
+  const page = await home([agent("pic-press"), agent("pic-old-kind"), agent("pic-sly")]);
+  save("pic-press", { of: "before-after.png" });
+  save("pic-old-kind");
+  save("pic-sly", { of: "../../secret.png" });
+  await page.looked();
+  const { bigPicture } = await loadMod("../shared/ask-picture.js"),
+    press = (name) => {
+      find(page.opened(name), `opened-${name}`).handlers.on_click({}, { ...page.cx, stop_propagation() {} });
+      return bigPicture();
+    };
+  assert.equal(press("pic-press"), `${base}/docs/pic-press/before-after.png`);
+  assert.equal(page.it.cards.on, null);
+  for (const name of ["pic-old-kind", "pic-sly"])
+    assert.match(press(name), /^card-images\//, `${name} opens what the card has`);
 });
 
 test("a newer picture takes the last one's place, one taken away goes, and an earlier session's isn't shown", async () => {

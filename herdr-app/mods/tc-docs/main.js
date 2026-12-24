@@ -53,6 +53,7 @@
 import { View, div, svg } from "gpui-kit";
 import { v_flex, h_flex, TextView, ScrollHandle, InputState } from "gpui-base";
 import {
+  appHome,
   closeOverlay,
   spaces,
   theme,
@@ -584,12 +585,14 @@ export default class Docs extends View {
     this.docs = lastDocs();
     this.error = null;
     if (!this.row) {
-      this.open = this.onlyPicture ? [this.onlyPicture.doc.key] : openDocs();
+      // Its doc's, for a question's picture, and an agent's own is in none.
+      const alone = this.onlyPicture && (this.onlyPicture.doc?.key ?? null);
+      this.open = this.onlyPicture ? [alone].filter(Boolean) : openDocs();
       // The pane it's in, and the tab that's in, once it can tell. Until then it's on what any page showed last.
       this.me = null;
       this.at = null;
       this.askedWho = 0; // How often it asked.
-      const active = this.onlyPicture ? this.onlyPicture.doc.key : localStorage.getItem("active");
+      const active = this.onlyPicture ? alone : localStorage.getItem("active");
       this.active = isPage(active) || this.open.includes(active) ? active : null;
       this.activity = new ActivityPage(cx);
       this.activity.pieces.waits = () => this.comingIn() && !this.activity.aim;
@@ -745,6 +748,11 @@ export default class Docs extends View {
     if (checking()) return;
     firstRun();
     this.wasTyping = this.row || this.onlyPicture ? null : keeps.back();
+    if (this.onlyPicture && !this.onlyPicture.doc) {
+      cx.spawn((cx) => this.openAlone(cx));
+      cx.timer.every(TICK, (cx) => this.aloneTick(cx));
+      return;
+    }
     cx.spawn((cx) => this.load(cx, true));
     if (!this.row && !this.docs) {
       cx.timer.after(SLOW, (cx) => {
@@ -2846,6 +2854,7 @@ export default class Docs extends View {
       this.glide.stop();
     }
     if (e.keystroke === "ctrl-f" || e.keystroke === "cmd-f") {
+      if (this.onlyPicture && !this.doc()) return; // There's nothing under it to search.
       if (this.doc()) this.openFind();
       else if (this.here() === null && this.docs?.length) this.openSearch(cx);
       else if (this.here() === ACTIVITY && this.activity.any()) {
@@ -6753,13 +6762,26 @@ export default class Docs extends View {
     ]);
   }
 
-  // ---- a question's picture, opened from the Inbox (shared/ask-picture.js): only the picture view, with no page under it
+  // ---- a picture by itself, a question's from the Inbox or one an agent saved (shared/ask-picture.js): only the picture view, with no page under it
 
+  // One that's in no doc. Its file can be gone, and then there's the smaller one its card had.
+  async openAlone(cx) {
+    const { file, drawn, alt } = this.onlyPicture,
+      found = file && (await copyImage(file, null, (ms) => cx.sleep(ms)).catch(() => null));
+    this.openImage({ ...(found ?? drawn), alt });
+    this.zoomed.file = found ? file : `${appHome().replace(/\\/g, "/")}/${drawn.path}`;
+    cx.notify();
+  }
   aloneTick(cx) {
     if (!isUp(props()?.overlay)) {
       closeOverlay(props()?.overlay);
       return;
     } // This mod was started over with it up.
+    if (!this.onlyPicture.doc) {
+      for (const menu of this.menus()) menu.closeIfLeft(cx);
+      if (strayed()) shutPicture();
+      return;
+    }
     this.loadAgain(cx);
     this.answers?.renew();
     if (strayed()) {
@@ -6811,7 +6833,7 @@ export default class Docs extends View {
       menu = this.menus().find((one) => one.open),
       zoom = settings().zoom ?? 1,
       { card = 0 } = this.onlyPicture;
-    if (view) this.readImage(view, cx);
+    if (view?.set) this.readImage(view, cx);
     view?.wear(t);
     // All of the page is its ground, and the folded sidebar's card stands on that. It has no line of its own, which would show the page behind its corners.
     return div()

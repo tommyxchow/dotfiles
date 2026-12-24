@@ -16,6 +16,7 @@ import { CARD_ROOM, CardParts, tooLong } from "./hover-card.js";
 import { ICON, TEXT } from "./look.js";
 import { forChat } from "./for-chat.js";
 import { called } from "./hq.js";
+import { wholeSentences } from "./last-words.js";
 import { projectOf, withProject } from "./projects.js";
 import { copyMark, selectable } from "./select.js";
 import { namedSteps } from "./steps-view.js";
@@ -263,7 +264,7 @@ export function agentCard(t, facts) {
       said &&
         said !== doing &&
         past(
-          cardWords(t, `card-said-${id}`, "Last said", said, {
+          cardWords(t, `card-said-${id}`, "Last said", wholeSentences(said), {
             copies: forChat(said, `${called(name, id)} (${id}), the last thing it said`),
           }),
           column,
@@ -277,16 +278,9 @@ export function agentCard(t, facts) {
               h_flex()
                 .id(`did-${id}-${one.id}`)
                 .gap(GAP)
-                .items_center()
-                .child(one.icon)
-                .child(
-                  div()
-                    .flex_1()
-                    .min_w(0)
-                    .truncate()
-                    .child(one.title)
-                    .map(tipOn(t, `did-${id}-${one.id}-name`, one.title, { cut: TEXT })),
-                )
+                .items_start() // By the first line of one that takes a few.
+                .child(h_flex().h(LINE).flex_none().items_center().child(one.icon))
+                .child(div().flex_1().min_w(0).child(one.title))
                 .child(div().flex_none().text_color(t.dim).child(one.at)),
             ),
           ),

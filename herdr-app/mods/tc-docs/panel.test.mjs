@@ -4754,6 +4754,45 @@ test("a question's picture, opened from the Inbox, is the picture view alone, an
   assert.ok(host.ran.some(([name]) => name === "tc-tabs.paste"));
 });
 
+test("a picture an agent saved opens big by itself, in no doc, as the smaller one its card had once the file is gone, and Escape closes it", async () => {
+  const { showFile, bigPicture } = await loadMod("../shared/ask-picture.js"),
+    folder = tempFolder("alone-"),
+    file = `${folder.replace(/\\/g, "/")}/after.png`,
+    drawn = { path: "card-images/spot.png", light: null, size: { width: 796, height: 360 } };
+  // Its size is in the header, which is all that's read of it here.
+  const header = Buffer.alloc(33);
+  header.set([137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13, 73, 72, 68, 82]);
+  header.writeUInt32BE(1200, 16);
+  header.writeUInt32BE(800, 20);
+  writeFileSync(file, header);
+  for (const [name, shows] of [
+    [file, 1200],
+    [`${file}.gone.png`, 796],
+    [null, 796],
+  ]) {
+    const { docs, cx } = await open(DOCS, {
+      props: { part: "picture", file: name, drawn, alt: "" },
+      localStorage: { open: '["other"]', active: "other" },
+      focused: { tab: "t1", pane: "p1" },
+    });
+    showFile({ file: name, drawn, alt: "" });
+    const at = host.ran.findLastIndex(([ran]) => ran === "openOverlay");
+    host.state.props = { ...host.ran[at][1].props, overlay: `overlay-${at + 1}` };
+    docs.height = 900;
+    for (let i = 0; !docs.zoomed && i < 400; i++) await new Promise((done) => setTimeout(done, 5)); // The disk's own time.
+    docs.aloneTick(cx);
+    const page = docs.render(cx);
+    assert.deepEqual([docs.zoomed.size.width, Boolean(find(page, "zoomed")), find(page, "docs")], [shows, true, null]);
+    assert.deepEqual([host.state.localStorage.open, host.state.localStorage.active], ['["other"]', "other"]);
+    assert.equal(bigPicture(), name ?? drawn.path);
+    docs.docs = [{ path: "C:/docs/other.md", title: "Other" }]; // The page before it had these.
+    for (const key of ["ctrl-f", "cmd-f"]) docs.key({ key: "f", keystroke: key }, cx);
+    assert.ok(docs.zoomed, "there's nothing under it to search");
+    docs.key({ key: "escape", keystroke: "escape" }, cx);
+    assert.equal(bigPicture(), null);
+  }
+});
+
 test("the header has a switch between the projects on the go from two up, on every page but over an open doc", async () => {
   const sharing = (active) => ({ "tc.projects": { active, of: {}, names: {}, spaces: {} } });
   const { PageBar } = await loadMod("../shared/page-bar.js");

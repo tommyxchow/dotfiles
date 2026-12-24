@@ -15,7 +15,7 @@ import { SAVED } from "./home-style.js";
 // A picture is saved a few times a day, and asking is one small file read for each folder.
 const EVERY_MS = 30_000;
 
-// Shared by every Home, so one opened later draws whole at once: address -> { from, born, dark, light }, each { small, big } of { image, width, height }.
+// Shared by every Home, so one opened later draws whole at once: address -> { from, born, dark, light, full }, as spot.js has them.
 // Kept for the next load too, or every card would lose its picture for a moment each time a file of ours is saved. Those are `unsure` until
 // their copy is found, and nobody else's: after a restart another agent can have the address, but not have begun at the same moment.
 const KEPT = "home.pictures";
@@ -53,10 +53,14 @@ export class Pictures {
     if (cx) this.tick(cx);
   }
 
-  // One agent's picture in this theme, { image, width, height } in the pixels it's drawn at, or null. One saved in the dark theme only is that in both.
-  of({ address, born }, size, dark) {
+  // One agent's picture as it was found, or null.
+  whole({ address, born }) {
     const it = known.get(address);
-    return it?.unsure && it.born !== born ? null : inTheme(it, size, dark);
+    return it && !(it.unsure && it.born !== born) ? it : null;
+  }
+  // And in this theme, { image, width, height } in the pixels it's drawn at. One saved in the dark theme only is that in both.
+  of(agent, size, dark) {
+    return inTheme(this.whole(agent), size, dark);
   }
 
   // One agent's big picture whole across the top of a card `wide` px wide, { el, high }, or null with none. The room is as tall as the picture,

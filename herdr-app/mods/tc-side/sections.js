@@ -46,7 +46,7 @@ import { Gists } from "./shared/gist-view.js";
 import { CARD_SIDE, CardParts, HoverCards, tooLong } from "./shared/hover-card.js";
 import { agentCard } from "./shared/agent-card.js";
 import { imageCopier } from "./shared/doc-images.js";
-import { drawn, finder, fitted } from "./shared/saved-picture.js";
+import { drawn, finder, fitted, opens } from "./shared/saved-picture.js";
 import { stateColor, stepState } from "./shared/work-states.js";
 import { tookLine } from "./shared/took-view.js";
 import { figures, lineCounts } from "./shared/figures.js";
@@ -674,9 +674,13 @@ export class Sections {
     // What's read while its card is up waits for the next one, since a card that grew would move what's under the pointer.
     const gist = this.cards.asOpened(id, "gist", this.gists.of(entry)),
       title = this.cards.asOpened(id, "title", this.gists.title(entry));
-    const picture = this.cards.asOpened(id, "picture", fitted(t, this.gists.picture(entry), PICTURED - 2));
+    const saved = this.cards.asOpened(id, "picture", this.gists.picture(entry)),
+      picture = fitted(t, saved, PICTURED - 2);
     const width = picture ? PICTURED : CARD,
-      head = picture && { high: picture.high, el: drawn(picture).rounded_t(lookOf(t).box - 1) };
+      head = picture && {
+        high: picture.high,
+        el: opens(t, `opened-${id}`, saved, drawn(picture).rounded_t(lookOf(t).box - 1), (cx) => this.cards.hide(cx)),
+      };
     return div()
       .id(`activity-row-${entry.id}`)
       .flex_none()

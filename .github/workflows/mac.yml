@@ -16,7 +16,6 @@ on:
       - 'herdr-app/set-keys.mjs'
       - 'herdr-app/mods/tc-menu/**'
       - 'herdr-app/mods/tc-tabs/**'
-      - 'herdr-app/mods/tc-docs/look.mjs'
       - 'herdr-app/mods/tc-docs/pictures.js'
       - 'herdr-app/mods/tc-side/let-finish.mjs'
       - 'herdr-app/mods/tc-side/leftovers.mjs'

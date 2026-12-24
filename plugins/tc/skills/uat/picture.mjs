@@ -90,8 +90,9 @@
 // and a crop, never one cut to the spot. A tall spot shows its top there and one past
 // 800px wide its left. Pick one thing with a shape or a color to know it by, like a chart,
 // a card, or a colored list, since a page of text is only gray lines at that size. Its edges go
-// around whole things: Herdr shows the spot as it's saved, and a row or a word cut in two reads
-// as broken. `light` is the same spot in the light theme. Without the line your card is words, which is fine.
+// around whole things, since a row or a word cut in two reads as broken: one that's a little off is moved, and with
+// nothing whole near it the spot isn't saved and this says which side. Show the thing after the change, by itself. A press on
+// it in Herdr opens the picture it was saved with. `light` is the same spot in the light theme. Without the line your card is words, which is fine.
 //
 // The picture also carries where each panel and each mark is, with their words, so when I click a spot on it in Docs
 // the agent is told which of them that is.
@@ -105,6 +106,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { crc32 } from "node:zlib";
 
 import { isMain, launchChrome } from "./walk.mjs";
+import { wholeSpot } from "./whole-spot.mjs";
 
 // Runs in the page, where it can measure words. A page opened from a file can't import one, so it goes in as a script.
 const DIAGRAM = readFileSync(new URL("./diagram.js", import.meta.url), "utf8").replace(/^export /gm, "");
@@ -888,8 +890,8 @@ export function aroundOf([x, y, width, height], size) {
 }
 
 // Saves the spot an agent's card on Home shows, in both sizes and each theme there's a photo of, with card.json saying
-// when and how big, since Herdr can't ask a file either. Gives back what the one at rest shows.
-async function saveCard(spot, photos, folder, shoot) {
+// when and how big, since Herdr can't ask a file either, and `of` as the name of the picture it goes with. Gives back what the one at rest shows.
+async function saveCard(spot, photos, folder, of, shoot) {
   // The light one is the same place in its photo, so both have to have it.
   const least = [0, 1].map((i) => Math.min(...photos.map(({ size }) => size[i]))),
     around = aroundOf(spot, least),
@@ -909,7 +911,7 @@ async function saveCard(spot, photos, folder, shoot) {
   const size = ({ width, height }) => [width, height];
   await writeFile(
     path.join(folder, "card.json"),
-    JSON.stringify({ at: Date.now(), light: photos.length > 1, big: size(sizes.big), small: size(sizes.small) }),
+    JSON.stringify({ at: Date.now(), of, light: photos.length > 1, big: size(sizes.big), small: size(sizes.small) }),
   );
   return around;
 }
@@ -979,7 +981,23 @@ export async function drawPicture(specFile, out, { chrome, fonts, page = PAGE } 
           throw new Error(`Chrome couldn't read ${file}`);
         });
     }
-    const spot = card && spotOf(card.crop, photos);
+    const asked = card && spotOf(card.crop, photos);
+    // A page that is a file can't read another one's pixels, so the photo goes in with its bytes.
+    const whole =
+      card &&
+      (await cdp.evaluate(
+        `(async () => {
+          const img = new Image();
+          img.src = ${JSON.stringify(`data:image/png;base64,${(await readFile(photos[0].file)).toString("base64")}`)};
+          await img.decode();
+          const page = new OffscreenCanvas(img.naturalWidth, img.naturalHeight).getContext("2d", { willReadFrequently: true });
+          page.drawImage(img, 0, 0);
+          return (${wholeSpot})(page.getImageData(0, 0, img.naturalWidth, img.naturalHeight), ${JSON.stringify(asked)});
+        })()`,
+        60000,
+      ));
+    const saves = card && !whole.cut.length,
+      { spot } = whole ?? {};
     const shoot = async (to, deviceScaleFactor) => {
       await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor, mobile: false });
       const { data } = await cdp.send("Page.captureScreenshot", { format: "png" }, 60000);
@@ -1065,21 +1083,31 @@ export async function drawPicture(specFile, out, { chrome, fonts, page = PAGE } 
     // The light one is there first, since Docs looks for it as soon as it finds the other.
     for (const [to, png] of taken.toReversed()) await writeFile(to, png);
     const checks = taken.map(([to]) => checkCopy(to));
-    if (card) {
+    if (card && !saves)
+      warnings.push(
+        `The card's spot runs through words at its ${whole.cut.join(" and ")}, so no picture was saved for the card. Crop around whole things, with a little room beside them.`,
+      );
+    if (saves) {
       const show = (html) =>
         cdp.evaluate(
           `document.body.innerHTML = ${JSON.stringify(html)}; document.images[0].decode().then(() => document.images[0].naturalWidth)`,
         );
-      const around = await saveCard(spot, photos, folder, async (file, [x, y], { scale, width, height }) => {
-        const src = pathToFileURL(file).href,
-          w = await show(`<img src="${src}">`);
-        await show(
-          `<div style="position:fixed;inset:0;overflow:hidden"><img src="${src}" style="position:absolute;max-width:none;width:${w * scale}px;left:${-x * scale}px;top:${-y * scale}px"></div>`,
-        );
-        await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
-        const { data } = await cdp.send("Page.captureScreenshot", { format: "png" }, 60000);
-        return Buffer.from(data, "base64");
-      });
+      const around = await saveCard(
+        spot,
+        photos,
+        folder,
+        path.basename(out),
+        async (file, [x, y], { scale, width, height }) => {
+          const src = pathToFileURL(file).href,
+            w = await show(`<img src="${src}">`);
+          await show(
+            `<div style="position:fixed;inset:0;overflow:hidden"><img src="${src}" style="position:absolute;max-width:none;width:${w * scale}px;left:${-x * scale}px;top:${-y * scale}px"></div>`,
+          );
+          await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+          const { data } = await cdp.send("Page.captureScreenshot", { format: "png" }, 60000);
+          return Buffer.from(data, "base64");
+        },
+      );
       if (spot[2] > CARD_WIDE)
         warnings.push(
           `The card's spot is ${spot[2]}px wide, so its words are too small to read there. Pick one thing, up to about ${CARD_WIDE}px.`,
@@ -1106,7 +1134,7 @@ export async function drawPicture(specFile, out, { chrome, fonts, page = PAGE } 
       checks,
       width,
       height,
-      card: { folder, saved: Boolean(card), before },
+      card: { folder, saved: Boolean(saves), before, cut: whole?.cut ?? [] },
       warnings,
     };
   } finally {
@@ -1116,9 +1144,13 @@ export async function drawPicture(specFile, out, { chrome, fonts, page = PAGE } 
 }
 
 // What it says about the agent's card. It can't tell whose folder this is, so it says which ones Home looks in.
-export function cardSays({ folder, saved, before }) {
+export function cardSays({ folder, saved, before, cut = [] }) {
   if (saved)
     return `Card picture saved in ${folder}. Home shows it on your card when that's directly in ~/docs/<your agent name>/ or in your plan's own folder in ~/docs.`;
+  if (cut.length)
+    return before
+      ? `No new picture saved for your card, since its spot is cut at the ${cut.join(" and ")}. Home still shows the one saved earlier in ${folder}.`
+      : `No picture saved for your card on Home, since its spot is cut at the ${cut.join(" and ")}.`;
   return before
     ? `The card picture saved earlier in ${folder} is unchanged. A \`card\` line in the spec replaces it.`
     : "No picture saved for your card on Home, since the spec has no `card` line. The top of picture.mjs says how to add one.";

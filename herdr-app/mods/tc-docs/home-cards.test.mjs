@@ -28,19 +28,6 @@ const agent = (name, state = "working", more = {}) => ({
   did: [],
   ...more,
 });
-const change = {
-  kind: "change",
-  key: "k",
-  at: 5,
-  name: "nav.js",
-  path: "src/nav.js",
-  lines: [
-    ["-", "old"],
-    ["+", "new"],
-  ],
-  added: 12,
-  removed: 3,
-};
 const RUN = "https://github.com/o/r/actions/runs/7",
   run = {
     url: RUN,
@@ -111,32 +98,35 @@ async function home(agents, { found = {}, words = {}, open = true, ...state } = 
 const walker = (page, id) => findAll(page.draw(), (n) => new RegExp(`^walker-\\d+-${id}$`).test(n.elementId ?? ""))[0];
 const cards = (page) => findAll(page.draw(), (n) => /^face-/.test(n.elementId ?? "")).map((n) => n.elementId.slice(5));
 
-test("a card says what its agent is for, what it's doing, what it finished and where it is, and no code", async () => {
+test("a card says what its agent is for, what it's doing, what it finished and where it is", async () => {
   const since = Date.now() - 65 * 60_000;
-  const page = await home(
-    [
-      agent("nav", "working", {
-        task: "A calmer menu",
-        says: "Moving the menu",
-        finished: { title: "The menu has a test", at: new Date().setHours(0, 33) },
-        since,
-      }),
-    ],
-    { found: { nav: { seen: change, run: null } } },
-  );
+  const page = await home([
+    agent("nav", "working", {
+      task: "A calmer menu",
+      says: "Moving the menu",
+      finished: { title: "The menu has a test", at: new Date().setHours(0, 33) },
+      since,
+    }),
+  ]);
   await page.tick();
   assert.equal(
     text(page.at("face-nav")),
     `navWorking${clock(since)}A calmer menuMoving the menuThe menu has a test12:33amBuild2 of 5`,
   );
-  assert.equal(text(page.at("look-nav")), "−old+newnav.js+12−3", "that's on the card that opens on it");
 });
 
-test("nothing is claimed of what an agent has in front of it before it's known, or with nothing there", async () => {
-  const page = await home([agent("new")]);
-  assert.equal(page.at("look-new"), null);
+test("the card that opens has the whole sentences of what the agent said last, and nothing asks GitHub for one with no run", async () => {
+  const page = await home([agent("talks")], {
+    words: {
+      talks: `● The menu keeps its place now. ${"It took a while to find out why it moved, ".repeat(9)}so it's slow.`,
+    },
+  });
+  page.it.cards.opens("home-talks");
+  page.opened("talks");
+  await page.settle();
+  assert.match(text(page.opened("talks")), /Last saidThe menu keeps its place now\.(?! It)/);
   await page.tick();
-  assert.equal(page.at("look-new"), null);
+  assert.deepEqual([page.asked.length, page.at("look-talks")], [0, null]);
 });
 
 test("one at it again after its work shipped says that, and doesn't call itself shipped", async () => {
@@ -147,9 +137,9 @@ test("one at it again after its work shipped says that, and doesn't call itself 
 });
 
 test("a page closed in the middle of a look doesn't hold up the next one", async () => {
-  const never = await home([agent("left")], { exec: () => new Promise(() => {}) });
+  const never = await home([agent("left", "waiting", { run: RUN })], { exec: () => new Promise(() => {}) });
   await never.tick();
-  const page = await home([agent("next")]);
+  const page = await home([agent("next", "waiting", { run: RUN })]);
   await page.tick();
   assert.deepEqual(
     page.asked.map((all) => all.map(({ id }) => id)),
@@ -157,44 +147,20 @@ test("a page closed in the middle of a look doesn't hold up the next one", async
   );
 });
 
-test("one at rest is asked about up to when it stopped, since a later change there is someone else's", async () => {
-  const page = await home(
-    [agent("stopped", "idle", { since: 5000 }), agent("going"), agent("no-pane", "idle", { since: 5000 })],
-    {
-      agents: [
-        { address: "stopped", since: 7000 },
-        { address: "going", since: 6000 },
-      ],
-    },
-  );
-  page.show("agents");
-  await page.tick();
-  assert.deepEqual(
-    page.asked[0].map(({ id, until }) => [id, until]),
-    [
-      ["stopped", 17_000],
-      ["going", undefined],
-      ["no-pane", 15_000],
-    ],
-    "by Herdr's own time where it has one",
-  );
-});
-
-test("an agent waiting on CI shows its jobs, the failed one first, and one back at work shows its newer change", async () => {
-  const later = { ...change, at: 5000 },
-    answer = { found: { waits: { seen: later, run } } };
-  const waits = await home([agent("waits", "waiting", { run: RUN })], answer);
+test("an agent waiting on CI shows its jobs, the failed one first, and one back at work shows none once they've ended", async () => {
+  const waits = await home([agent("waits", "waiting", { run: RUN })], { found: { waits: run } });
   await waits.tick();
   assert.match(text(waits.at("look-waits")), /^macosfailed in 6mShell testswindows.+ so farCI on main$/);
-  const works = await home([agent("works", "working", { run: RUN })], { found: { works: answer.found.waits } });
+  const over = { ...run, jobs: run.jobs.map((job) => ({ ...job, state: "passed", to: 9000 })) },
+    works = await home([agent("works", "working", { run: RUN })], { found: { works: over } });
   await works.tick();
-  assert.match(text(works.at("look-works")), /nav\.js/);
+  assert.equal(works.at("look-works"), null);
 });
 
 test("a CI run is asked for every thirty seconds, and never again once every job has ended", async () => {
   let jobs = run.jobs;
   const page = await home([agent("runs", "waiting", { run: RUN })], {
-      found: () => ({ runs: { seen: null, run: { ...run, jobs } } }),
+      found: () => ({ runs: { ...run, jobs } }),
     }),
     asks = () => page.asked.filter(([it]) => it.run).length;
   await page.tick();
@@ -204,7 +170,7 @@ test("a CI run is asked for every thirty seconds, and never again once every job
   await later(43_000, page.tick);
   assert.equal(asks(), 2);
   await later(90_000, page.tick);
-  assert.deepEqual([asks(), page.asked.length], [2, 4]);
+  assert.equal(asks(), 2);
 });
 
 test("more pushed to a pull request, or a run started again, is asked for though the last answer had ended", async () => {
@@ -212,7 +178,7 @@ test("more pushed to a pull request, or a run started again, is asked for though
     its = agent("again", "wrong", { run: PULL }),
     failed = { ...run, url: PULL, jobs: [{ name: "test", state: "failed", from: 1000, to: 61_000 }] };
   let answer = failed;
-  const page = await home([its], { found: () => ({ again: { seen: null, run: answer } }) }),
+  const page = await home([its], { found: () => ({ again: answer }) }),
     asks = () => page.asked.filter(([it]) => it.run).length;
   const turn = (more) => {
     host.state.shared = { ...host.state.shared, [WORK]: { at: Date.now(), loose: [], agents: [{ ...its, ...more }] } };
@@ -227,91 +193,15 @@ test("more pushed to a pull request, or a run started again, is asked for though
   assert.match(text(page.at("look-again")), /so far/);
 });
 
-test("with GitHub, Git or the finder not answering, the card keeps what it had and is owed another look", async () => {
-  let answer = { holds: { seen: change, run } };
-  const page = await home([agent("holds", "waiting", { run: RUN }), agent("rests", "shipped")], {
-      found: () => answer,
-    }),
-    who = () =>
-      page.asked
-        .at(-1)
-        .filter(({ skip }) => !skip)
-        .map(({ id }) => id);
-  await page.tick();
-  answer = { holds: {}, rests: { seen: change, run: null } };
-  await later(31_000, page.tick);
-  assert.deepEqual(who(), ["holds", "rests"], "one at rest too, since its first look failed");
-  assert.match(text(page.at("look-holds")), /CI on main/);
-  assert.match(text(page.at("look-rests")), /nav\.js/);
-  await later(52_000, page.tick);
-  assert.deepEqual(who(), ["holds"]);
-  assert.equal(page.asked.at(-1)[0].run, null, "and GitHub no sooner than its thirty seconds");
-});
-
 test("one whose look keeps failing is asked for ever more rarely", async () => {
-  const page = await home([agent("stuck", "shipped")], { found: { stuck: {} } }),
+  const page = await home([agent("stuck", "waiting", { run: RUN })]),
     at = [];
   for (let s = 0; s <= 900; s += 10) {
     const before = page.asked.length;
     await later(s * 1000, page.tick);
     if (page.asked.length > before) at.push(s);
   }
-  assert.deepEqual(at, [0, 20, 60, 140, 300, 600, 900]);
-});
-
-test("an agent at rest is looked at again once another joins or leaves, or moves folder, since its checkout may be shared now", async () => {
-  const its = agent("alone", "idle"),
-    other = agent("joins", "idle", { folder: "/code/alone/deep" }),
-    shares = (all) => all.filter(({ folder }) => folder.startsWith("/code/alone")).length > 1;
-  const page = await home([its], {
-    found: (all) => Object.fromEntries(all.map(({ id }) => [id, { seen: shares(all) ? null : change, run: null }])),
-  });
-  const turn = (...agents) => {
-    host.state.shared = { ...host.state.shared, [WORK]: { at: Date.now(), loose: [], agents } };
-  };
-  page.show("agents");
-  await page.tick();
-  assert.match(text(page.at("look-alone")), /nav\.js/);
-  turn(its, other);
-  await later(3000, page.tick);
-  assert.doesNotMatch(text(page.at("look-alone")), /nav\.js/, "nobody can say whose change it is");
-  turn(other, its);
-  await later(60_000, page.tick);
-  assert.equal(page.asked.length, 2, "the same agents in another order are no news");
-  turn(its, { ...other, folder: "/code/joins" });
-  await later(63_000, page.tick);
-  assert.match(text(page.at("look-alone")), /nav\.js/, "it moved away");
-  turn(its, other);
-  await later(66_000, page.tick);
-  turn(its);
-  await later(69_000, page.tick);
-  assert.match(text(page.at("look-alone")), /nav\.js/, "it left");
-});
-
-test("what another agent changed in a shared checkout isn't put down to one at rest once the other has left", async () => {
-  const mine = agent("mine", "idle"),
-    late = agent("late", "idle"),
-    guest = agent("guest", "working", { folder: "/code/mine" });
-  const theirs = { ...change, key: "g", at: 9, name: "guest.js", path: "src/guest.js" };
-  let answer = { mine: { seen: change }, late: { seen: null } };
-  const page = await home([mine, late], { found: () => answer }),
-    turn = (...agents) => {
-      host.state.shared = { ...host.state.shared, [WORK]: { at: Date.now(), loose: [], agents } };
-    };
-  page.show("agents");
-  await page.tick();
-  turn(mine, late, guest);
-  answer = { mine: { seen: null }, late: { seen: null }, guest: { seen: null } };
-  await later(3000, page.tick);
-  assert.doesNotMatch(text(page.at("look-mine")), /\.js/);
-  turn(mine, late);
-  answer = { mine: { seen: theirs }, late: { seen: theirs } };
-  await later(6000, page.tick);
-  assert.match(text(page.at("look-mine")), /nav\.js/, "its own is back");
-  assert.doesNotMatch(text(page.at("look-late")), /\.js/, "and one that had none has none");
-  turn({ ...mine, state: "working", since: 2 }, late);
-  await later(9000, page.tick);
-  assert.match(text(page.at("look-mine")), /guest\.js/, "back at work, the newest is its own again");
+  assert.deepEqual(at, [0, 30, 90, 210, 450, 750]);
 });
 
 test("a card opens its agent", async () => {
@@ -323,18 +213,14 @@ test("a card opens its agent", async () => {
 test("every color on the cards is one Herdr can read, in the real themes", async () => {
   const wrong = new Set(),
     found = {
-      a: { seen: change, run: null },
       b: {
-        seen: null,
-        run: {
-          ...run,
-          jobs: ["passed", "failed", "running", "waiting", "stopped", "skipped"].map((state) => ({
-            name: state,
-            state,
-            from: 0,
-            to: 1,
-          })),
-        },
+        ...run,
+        jobs: ["passed", "failed", "running", "waiting", "stopped", "skipped"].map((state) => ({
+          name: state,
+          state,
+          from: 0,
+          to: 1,
+        })),
       },
     };
   for (const name of ["tidy-dark", "tidy-light"]) {
@@ -371,7 +257,7 @@ test("an agent's pictures are looked for beside its plan and in the folder with 
 
 // Last, since the looks it leaves hanging would hold up the ones after it.
 test("while one look is under way no other starts, and one that never came back holds up nothing for good", async () => {
-  const page = await home([agent("slow")], {
+  const page = await home([agent("slow", "waiting", { run: RUN })], {
     exec: (_node, args) => {
       if (args[0].endsWith("/look.mjs")) asks++;
       return new Promise(() => {});
