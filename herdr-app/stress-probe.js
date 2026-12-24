@@ -6,10 +6,11 @@ import { ACTS, KEYS } from "./stress-acts.js";
 
 // One for the whole window: every mod's draws, the programs they start, and the gaps between the beats of a quick timer, which
 // stop while the window does.
-const all = (globalThis.stress ??= { n: 0, loadedAt: 0 });
+const all = (globalThis.stress ??= { n: 0, loadedAt: 0, pages: {}, todo: {} });
 // The draws cut off that no step has told of yet: between two of them, or while our panels start again.
 const untold = () => (all.draws ?? []).filter((one) => one.cut && !one.told);
-// Every mod loads its own copy of this. The first of them to in a while is our panels starting, again when they're reloaded.
+// Every mod loads its own copy of this. The first of them to in a while is our panels starting, again when they're reloaded. It can
+// also be one page opening late, so the other panels' pages stay: without its page a step is never done (2026-12-24).
 const AGAIN = 3000;
 if (Date.now() - all.loadedAt > AGAIN)
   Object.assign(all, {
@@ -18,8 +19,6 @@ if (Date.now() - all.loadedAt > AGAIN)
     execs: {},
     gaps: [],
     beat: Date.now(),
-    pages: {},
-    todo: {},
   });
 all.loadedAt = Date.now();
 // Windows wakes a timer every 16ms at best, so a shorter gap than two of those says nothing.
@@ -59,6 +58,7 @@ export function counts(view, mod, name = () => ` ${view.part ?? "rows"}`, key = 
     const el = render.call(view, cx);
     mark();
     Object.assign(one, { ms: Date.now() - one.at, cut: false, key: key() });
+    if (all.until?.()) Object.assign(all, { until: null, reached: one });
     all.under = null;
     return el;
   };
@@ -201,7 +201,12 @@ async function timed(
   if (what === "engine") return { name, engine: engine() };
   const counts = (one) => whole || one.mod === mod,
     its = () => all.draws.filter(counts),
-    hit = () => its().find((one) => !one.cut && (key === undefined || one.key === key));
+    act = ACTS[what];
+  let pressed = act ? null : 0; // When the page did it. A draw before that, or with no press at all, isn't its.
+  const hit = () =>
+    pressed === null || all.until
+      ? undefined
+      : (all.reached ?? its().find((one) => !one.cut && one.at >= pressed && (key === undefined || one.key === key)));
   // The step before has to be over, and what it left running with it.
   if (what !== "start" && !atOnce) await quiet(cx, Date.now(), counts);
   const from = what === "start" ? all.from : Date.now();
@@ -214,14 +219,21 @@ async function timed(
     all.execs = {};
     all.moved = 0;
   }
-  if (ACTS[what]) all.todo[on] = (view, cx) => ACTS[what](view, args, cx);
+  all.until = all.reached = null;
+  if (act)
+    all.todo[on] = (view, cx) => {
+      all.until = act(view, args, cx) ?? null;
+      pressed = Date.now();
+    };
   else DO[what]?.(args);
   if (wait) await cx.sleep(wait);
   else {
     while (!hit() && Date.now() - from < MOST) await cx.sleep(16);
     await quiet(cx, from, counts);
   }
-  const last = its().at(-1),
+  if (act) all.todo[on] = null; // One that never got to its page isn't done in the middle of a later step.
+  const shown = hit(),
+    last = [its().at(-1), shown].reduce((a, b) => (b && !(a?.at >= b.at) ? b : a)),
     gaps = all.gaps.filter((gap) => gap.at + gap.ms > from),
     by = {},
     panels = {};
@@ -245,7 +257,8 @@ async function timed(
   const drawing = Object.values(by).reduce((sum, ms) => sum + ms, 0);
   return {
     name,
-    shown: after(hit()),
+    shown: after(shown),
+    never: !wait && !shown,
     still: after(last),
     freeze: Math.max(0, ...gaps.map((gap) => gap.ms)),
     draws: its().length,

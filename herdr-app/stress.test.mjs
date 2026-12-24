@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clearedIn, counted, cutOff, doc, installsOf, sweepOf, tableOf, waitsOf } from "./stress.mjs";
+import { clearedIn, counted, cutOff, doc, installsOf, neverShown, sweepOf, tableOf, waitsOf } from "./stress.mjs";
 
 test("the made-up docs are the size of real ones, heavy ones too", () => {
   const kb = (parts, more) => doc("A doc", parts, more).length / 1024;
@@ -23,6 +23,15 @@ test("the table has a row for each step and a dash for one that never showed", (
   assert.match(head, /1x.*5x/);
   assert.match(row, /^Open it +\| +12 +34 +5 +6 +- +- +\| +12 +34 +5 +6/);
   assert.match(late, /^Late +\| +- +34/);
+});
+
+test("a step that never showed what it was for is named, at any size", () => {
+  const step = (name, never) => ({ name, never });
+  assert.equal(neverShown([[step("Open Home", false), { name: "Home at rest" }]]), null);
+  assert.equal(
+    neverShown([[step("Open Home", false)], [step("Open Home", true), step("Open a question", true)]]),
+    "NEVER SHOWN: Open Home, Open a question",
+  );
 });
 
 test("installs that leave too much fail, and so does an engine that filled up or was replaced meanwhile", () => {

@@ -12,7 +12,7 @@
 // memory all panels share, or too many things our panels still wait for. It's for a change to what a panel keeps at the top of a file, or
 // to what it asks for as it starts.
 //
-// A size is how many times my real one: 1 is 3 spaces, 12 agents in two projects, 270 docs and 300 asks (December 2026). With none it takes 1 and 5.
+// A size is how many times my real one: 1 is 3 spaces, 12 agents in two projects, 300 docs, 300 asks and 18 questions (December 2026). With none it takes 1 and 5.
 // `--lamp-off` draws no light over the pages, to see what it costs. `--keep` leaves the window open and prints how to close it.
 // `--code` times another checkout's panels, like main's in ~/Developer/dotfiles/herdr-app. How busy the computer is changes every
 // number here by up to twice, so a before and after are two runs one right after the other, and best two of each.
@@ -24,8 +24,8 @@
 //   drawing what all our panels' own code took
 //   longest the longest single draw of the page. Herdr cuts one off at about 50ms, and shows an error in the page's place.
 //   cut     how many draws were cut off or threw
-// Under the table is any panel that had a draw cut off at any step, since "This view could not be re-rendered" is what that shows,
-// and how busy the processor was. A computer with nothing else to do proves little about one that has ten sessions at work.
+// Under the table is any step that never showed what it was for, any panel that had a draw cut off at any step, since "This view could
+// not be re-rendered" is what that shows, and how busy the processor was. Either of the first two fails it (exit 1). A computer with nothing else to do proves little about one that has ten sessions at work.
 // Keys to a terminal are Herdr's own and aren't timed: what a key waits for at worst is the freeze of `At rest`.
 
 import { execFile, execFileSync, spawn } from "node:child_process";
@@ -49,7 +49,7 @@ import { ACTIVITY_DIR, dayFile, dayOf } from "./shared/activity.js";
 import { KINDS, coreOf, start, written } from "./stand-ins.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-export const REAL = { spaces: 3, agents: 4, docs: 270, asks: 300, questions: 4, changed: 34 }; // `agents` is for each space, `questions` are HQ's, and `changed` how many files a session has.
+export const REAL = { spaces: 3, agents: 4, docs: 300, asks: 300, questions: 18, changed: 34 }; // `agents` is for each space, `questions` are HQ's, and `changed` how many files a session has.
 const filter = (from) => !from.endsWith(".test.mjs");
 const slash = (path) => path.replaceAll("\\", "/");
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -285,7 +285,8 @@ function countIn(folder, up) {
 // window opened, or one of ACTS. `mod` is whose page it's about, tc-docs unless it says, `on` the page it's done to where that's another, and it's over once that page has drawn
 // with `key` up, as KEYS has it, and then nothing more. `whole` counts every mod's draws.
 
-// Done to a page itself, as text since it goes into the window, and what each mod's page has up: undefined until it can say.
+// Done to a page itself, as text since it goes into the window, and what each mod's page has up: undefined until it can say. One that
+// gives a function back is over with the draw after which that says so, whichever panel's it is.
 const ACTS = `export const ACTS = {
   type: (view, [words], cx) => { view.find.set_value(words); view.query = words; view.cards.reset(); cx.notify(); },
   find: (view, [words], cx) => { view.openFind(); view.search.input.set_value(words); view.look(words, cx); cx.notify(); },
@@ -296,6 +297,7 @@ const ACTS = `export const ACTS = {
     inbox.answering.opened = ids[at];
     for (const list of view.over) cx.notify(list);
     cx.notify();
+    return () => Boolean(ids[at]) && inbox.drawnOpen === ids[at];
   },
   marker: (view, _args, cx) => { view.marking = { on: true, shape: "ink" }; view.pen ??= view.penOut?.(cx); cx.notify(); },
   jump: (view, [share], cx) => { const doc = view.doc(), heads = doc.blocks.flatMap((b, i) => (b.kind === "h2" ? [i] : [])); view.jump(doc, heads[Math.floor((heads.length - 1) * share)], cx); },
@@ -344,7 +346,8 @@ const BESIDE = [
   { name: "Open the search", what: "run", args: ["mod.open", { name: "tc-search" }], mod: "tc-search" },
   { name: "Search everything, a letter", what: "search", args: ["i"], mod: "tc-search" },
   { name: "Search everything, a word", what: "search", args: ["invoice"], mod: "tc-search" },
-  { name: "Close the search", what: "run", args: ["mod.open", { name: "tc-search" }], whole: true },
+  // Closing it needn't draw any of ours, so this looks for a second and doesn't wait for one. Its freeze is what counts.
+  { name: "Close the search", what: "run", args: ["mod.open", { name: "tc-search" }], whole: true, wait: 1000 },
 ];
 
 // ---- the window
@@ -620,8 +623,8 @@ async function sweeps({ steps, command, app }) {
     command("tab.new", "--mod", "tc-docs", "--name", "Docs");
     const out = [];
     for (const { name, x, y, of, first = [], down = false } of SWEEPS) {
-      await steps(first);
-      const tries = [];
+      const missed = neverShown([await steps(first)]),
+        tries = [];
       for (let i = 0; i < TRIES; i++) {
         await say("active");
         if (down) await to(within(x, 0), within(y, 0), "down ");
@@ -640,7 +643,11 @@ async function sweeps({ steps, command, app }) {
         if (down) await to(within(x, 0), within(y, 0), "up ");
         tries.push(got);
       }
-      out.push(sweepOf({ name, of }, tries));
+      out.push(
+        missed
+          ? { over: true, says: `MISS  ${name.padEnd(28)} what it's about never showed` }
+          : sweepOf({ name, of }, tries),
+      );
     }
     return out;
   } finally {
@@ -684,7 +691,10 @@ const WAITS = 300,
 async function installs({ app, steps, command }) {
   command("space.select", "--index", "1");
   command("tab.new", "--mod", "tc-docs", "--name", "Docs");
-  await steps([{ name: "", what: "run", args: ["tc-docs.press=home"], key: null }]);
+  const missed = neverShown([
+    await steps([{ name: "The list of docs", what: "run", args: ["tc-docs.press=home"], key: null }]),
+  ]);
+  if (missed) throw new Error(missed);
   const held = async () => {
       const [memory, waits] = await steps([
         { name: "", what: "memory" },
@@ -736,6 +746,11 @@ export const cutOff = (results) => {
   return by.size
     ? [...by].map(([panel, steps]) => `CUT OFF: ${panel}, at ${steps.join(", ")}`).join("\n")
     : "No panel had a draw cut off.";
+};
+// The steps that never showed what they were for: the press didn't get there, or nothing came of it.
+export const neverShown = (results) => {
+  const names = results.flat().flatMap(({ name, never }) => (never ? [name] : []));
+  return names.length ? `NEVER SHOWN: ${names.join(", ")}` : null;
 };
 // How often the engine cleared its memory in the middle of a draw: none is what it has to be, since that gets any draw cut off.
 export function clearedIn(results) {
@@ -830,7 +845,7 @@ if (process.argv[1] && basename(process.argv[1]) === "stress.mjs") {
   const own = sizes.includes(1) && !code && !flags.includes("--lamp-off");
   for (const file of [own && SCREENS, json].filter(Boolean)) writeFileSync(file, JSON.stringify({ sizes, results }));
   console.log(
-    `${tableOf(sizes, results)}\n\n${cutOff(results)}\n${clearedIn(results)} The processor was ${busySince(began)}% busy.`,
+    `${tableOf(sizes, results)}\n\n${[neverShown(results), cutOff(results)].filter(Boolean).join("\n")}\n${clearedIn(results)} The processor was ${busySince(began)}% busy.`,
   );
-  if (results.flat().some(anyCut)) process.exitCode = 1;
+  if (results.flat().some(anyCut) || neverShown(results)) process.exitCode = 1;
 }
