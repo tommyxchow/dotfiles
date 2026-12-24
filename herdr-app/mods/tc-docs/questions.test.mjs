@@ -166,6 +166,31 @@ test("a choice may carry its question's number, and a second number starts a sec
   assert.deepEqual(shape("## Both\n\n- **1a. Yes.**\n- **1b. No.**\n- **2a. Yes.**\n- **2b. No.**\n"), ["1ab", "2ab"]);
 });
 
+test("a list with the one that was built isn't asked again, unless anything around it still asks", () => {
+  const dot = ({
+    title = "The blue dot",
+    lead = "It sat half on the edge.",
+    last = "Built: the left says how it stands.",
+    end = "",
+  }) =>
+    asks(
+      `## ${title}\n\n${lead}\n\n- **a. Past the dot.** Two marks at the left.\n- **b. By the time.** ${last}\n\n${end}\n\n## Next\n\nWhy?\n`,
+    ).length;
+  assert.equal(dot({}), 0);
+  for (const asking of [
+    { last: "Easy to miss." },
+    { last: "Built on the old one." },
+    { last: "Built, tested and live within a day." },
+    { last: "Built: it's live now. Keep it?" },
+    { title: "Where does the blue dot go?" },
+    { title: "Pick the dot's look" },
+    { lead: "Tell me what you'd like." },
+    { lead: "Which one do you want?\n\nIt sat half on the edge." },
+    { end: "Which one do you want?" },
+  ])
+    assert.equal(dot(asking), 1, JSON.stringify(asking));
+});
+
 test("a pick doesn't stay on a letter whose picture was swapped for another", () => {
   const key = (...pictures) =>
     asks(`## 5. Which look?\n\n${pictures.map((picture, i) => `- **${"ab"[i]}.**\n\n${picture}\n`).join("\n")}`)[0].key;

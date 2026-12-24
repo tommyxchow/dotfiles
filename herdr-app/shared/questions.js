@@ -135,6 +135,18 @@ function choicesAt(blocks, i) {
   return options;
 }
 
+// One of them that says it's the one that came of it, as "**b. By the time.** Built: the left says…".
+const CAME_OF_IT = /\*\*\s*(?:built|picked|chosen):/i;
+// What's live can still be asked about, as "Built: it's live now" beside two others is, so it's only settled where nothing in its section asks.
+const ASKS = /\?|\b(?:pick|choose|which|tell me|say|your call|do you|you want)\b/i;
+function asksNothing(blocks, items) {
+  const isHeading = (block) => /^h[1-6]$/.test(block?.kind ?? "");
+  let from = items[0],
+    to = items.at(-1) + 1;
+  while (from > 0 && !isHeading(blocks[from])) from--;
+  while (to < blocks.length && !isHeading(blocks[to])) to++;
+  return !blocks.slice(from, to).some((block) => ASKS.test(block.text ?? ""));
+}
 // Whether lettered bullets, `items` as block indexes, tell him what was built rather than ask him to pick one. Each is
 // its own item there, so drawn as choices, "no c" would have no place to go and a pick would drop the one before it.
 // Anything that sounds like asking keeps it a question, since one that's hidden never gets its answer.
@@ -145,7 +157,10 @@ function builtAlready(blocks, items, title) {
     lead = kind === "text" && !/^\s*(?:[-*+]|\d+[.)])\s/.test(text) ? text : "";
   if (`${title} ${lead}`.includes("?") || items.some((i) => choice(blocks[i])?.recommended)) return false;
   return (
-    BUILT.test(title) || LABEL.test(lead) || items.filter((i) => INSTEAD.test(blocks[i].text)).length * 2 > items.length
+    BUILT.test(title) ||
+    LABEL.test(lead) ||
+    (items.some((i) => CAME_OF_IT.test(blocks[i].text)) && asksNothing(blocks, items)) ||
+    items.filter((i) => INSTEAD.test(blocks[i].text)).length * 2 > items.length
   );
 }
 
