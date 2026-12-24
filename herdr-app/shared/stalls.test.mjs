@@ -1,0 +1,92 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { host, loadMod } from "../test/fake-host.mjs";
+
+const START = 1_000_000;
+// A window with its timer. `stands` holds a beat up, with what our panels drew meanwhile.
+async function watched(state = {}) {
+  const { BEAT_MS, beat, draws, drew } = await loadMod("../shared/stalls.js");
+  globalThis.tcErrors.by.clear();
+  host.reset(state);
+  // In place, since every copy of the file holds the same one.
+  Object.assign(globalThis.tcStood, { at: 0, draws: null, drew: new Map(), stalls: [], startedAt: START });
+  let now = START + 60_000;
+  beat(now);
+  return {
+    stands(ms, drawn = {}) {
+      for (const [panel, took] of Object.entries(drawn)) {
+        draws(panel);
+        if (took !== "cut") drew(panel, took);
+      }
+      beat((now += BEAT_MS + ms));
+    },
+    restarts: () => (globalThis.tcStood.startedAt = now),
+    said: () =>
+      [...globalThis.tcErrors.by.values()].map(({ panel, says, trace }) => [panel, says.split(", ")[1], trace[0]]),
+  };
+}
+const times = (n, does) => Array.from({ length: n }, does);
+
+test("a window that stands still again and again is told of, how fast they came and with the panel that was drawing", async () => {
+  const w = await watched();
+  times(19, () => w.stands(155, { "tc-docs": 120, "tc-tabs": 10 }));
+  times(50, () => w.stands(60, { "tc-tabs": 60 }));
+  assert.deepEqual(w.said(), []);
+  w.stands(700, { "tc-docs": 600 });
+  assert.deepEqual(w.said(), [
+    [
+      "tc-docs",
+      "mostly while this draws",
+      "a rate of 20 in 8 seconds, the longest 700ms and 3645ms in all: tc-docs drew for 2880ms, tc-tabs drew for 190ms, 575ms wasn't in our draws",
+    ],
+  ]);
+  times(19, () => w.stands(155, { "tc-docs": 120 }));
+  assert.equal([...globalThis.tcErrors.by.values()][0].count, 1, "it counts from the start again");
+});
+
+test("it names one panel only when that had most of the time, and counts a draw that was cut off", async () => {
+  const cause = async (ms, drawn) => {
+    const w = await watched();
+    times(20, () => w.stands(ms, drawn));
+    return w.said()[0].slice(0, 2);
+  };
+  assert.deepEqual(await cause(150, { a: 22, b: 20, c: 20, d: 20 }), ["window", "while several of our panels draw"]);
+  assert.deepEqual(await cause(150, { a: 30 }), ["window", "mostly not in our draws"]);
+  assert.deepEqual(await cause(90, { "tc-docs": "cut", "tc-side": 30 }), ["tc-docs", "mostly while this draws"]);
+  assert.deepEqual(await cause(90, { "tc-side": 30, "tc-docs": "cut" }), ["tc-docs", "mostly while this draws"]);
+});
+
+test("a few in a while, a computer that slept, panels that start and a window out of sight are no news", async () => {
+  const rare = await watched();
+  times(40, () => {
+    rare.stands(150);
+    rare.stands(60_000);
+  });
+  assert.deepEqual(rare.said(), []);
+  const again = await watched();
+  times(30, () => (again.restarts(), again.stands(900)));
+  assert.deepEqual(again.said(), []);
+  const hidden = await watched({ window: { platform: "windows", visible: false } });
+  times(30, () => hidden.stands(900));
+  assert.deepEqual(hidden.said(), []);
+});
+
+test("a panel that loads says so, and each draw says how long it took, one that throws too", async () => {
+  await watched();
+  await loadMod("../shared/stalls.js");
+  assert.ok(Date.now() - globalThis.tcStood.startedAt < 5000);
+  const { Motion } = await import("./motion.js"),
+    { beat } = await import("./stalls.js"),
+    cx = { timer: { after() {}, every() {} }, notify() {}, spawn() {} };
+  globalThis.tcStood.drew = new Map();
+  new Motion().drawing(cx, () => ({}));
+  assert.deepEqual([globalThis.tcStood.drew.size, globalThis.tcStood.draws], [1, null]);
+  assert.throws(() =>
+    new Motion().drawing(cx, () => {
+      throw new Error("boom");
+    }),
+  );
+  assert.ok(globalThis.tcStood.draws);
+  beat();
+  assert.equal(globalThis.tcStood.draws, null);
+});

@@ -54,6 +54,11 @@ export function failed({ panel, drawing, says, stack = "" }, now = Date.now()) {
     at = new Date(now).toISOString();
   add(all.by, { key, first: at, last: at, count: 1, ...one });
 }
+// Something else that's wrong with a panel, which goes in the same file (stalls.js). `says` is the same each time.
+export function noted({ panel, says, trace }, now = Date.now()) {
+  const at = new Date(now).toISOString();
+  add(all.by, { key: `${panel} | ${says}`, first: at, last: at, count: 1, panel, drawing: "", says, trace });
+}
 const add = (to, one) => {
   const was = to.get(one.key);
   if (!was) return to.set(one.key, one);

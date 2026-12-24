@@ -7,6 +7,7 @@ import { checking, exec, props, settings, window } from "herdr";
 import { ICON, lookOf, raised } from "./look.js";
 import { inDraw } from "./one-read.js";
 import { follow } from "./lists.js";
+import { draws, drew } from "./stalls.js";
 import { followCodeFont } from "./code-font.js";
 import { drawnBy } from "./counted.js";
 import { CUT, failed, panelIn } from "./error-log.js";
@@ -345,6 +346,7 @@ export class Motion {
       });
     }
     this.used = new Set();
+    draws((this.panel ??= panel()));
     let el;
     try {
       el = drawnBy(() => inDraw(draw, this.used));
@@ -354,6 +356,7 @@ export class Motion {
       throw e;
     }
     this.whole = true;
+    drew(this.panel, this.spent);
     follow(this, cx);
     if (this.turns) this.turnSoon();
     return el;
