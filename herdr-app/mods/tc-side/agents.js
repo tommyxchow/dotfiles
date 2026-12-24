@@ -65,7 +65,7 @@ import { LEAVE, LEAVE_GAP, leaveOf, leaveWords } from "./shared/leave.js";
 import { textPx } from "./shared/lines.js";
 import { Finishes, bead } from "./shared/finish.js";
 import { TEXT, ICON, lookOf, nested } from "./shared/look.js";
-import { inProject, projectOf, showOnly } from "./shared/projects.js";
+import { inProject, projectOf, showOnly, usualIn } from "./shared/projects.js";
 import { NAME_GAP } from "./shared/session-line.js";
 import { NO_FILL, foldArrow, lights } from "./shared/motion.js";
 import { shownStatus, waitingOn, waitingOnly } from "./shared/waiting.js";
@@ -819,7 +819,9 @@ export class AgentList {
     const title = detail || a.program?.name || a.tab_name;
     // Without a space header above (priority, pinned), the space goes on the second
     // line, after a named tab so a narrow sidebar cuts the space first.
+    // One in the project most of them share has neither that nor its space, so its words get the room.
     const place = full ? inProject(projectOf(a), true) : "",
+      says = place && inProject(projectOf(a), true, this.usual),
       where = [tab !== title && tab, full && !place && a.space_name !== title && a.space_name]
         .filter(Boolean)
         .join(" · ");
@@ -887,12 +889,12 @@ export class AgentList {
           )
           .child(
             ((name) =>
-              (place
+              (says
                 ? h_flex()
                     .min_w(0)
                     .gap(NAME_GAP)
                     .child(name)
-                    .child(div().flex_none().text_color(look.faint).child(place))
+                    .child(div().flex_none().text_color(look.faint).child(says))
                 : name
               ).when(!members.length, (el) => el.flex_1()))(
               div()
@@ -1249,6 +1251,13 @@ export class AgentList {
     const titles = labelsFor(
       ordered.map(({ agent }) => agent),
       (a) => this.ownName(a),
+    );
+    this.usual = usualIn(
+      this,
+      "agents",
+      ordered // Those with a space's heading over them say none.
+        .filter(({ agent: a }) => byPriority || a.pinned || this.isHq(a))
+        .map(({ agent }) => projectOf(agent)),
     );
     const shown = focused()?.agent;
     this.finishes.keep(new Set(ordered.map(({ agent }) => agent.address)));

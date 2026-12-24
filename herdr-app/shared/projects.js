@@ -1,7 +1,8 @@
 // Which project a thing is from, for every page and the Inbox. A project is a repo, by the folder of its main checkout,
 // as the activity log names one. The sidebar works it out (tc-side/projects.js) and shares it, and the rest reads it here.
-// With one project on the go nothing says its name. From two on a row does, always as "in billing", and one switch over
-// the pages (page-bar.js) shows all of them or one.
+// With one project on the go nothing says its name. From two on a row does where that tells you something, always as "in billing":
+// a list leaves out the one most of its rows share (`usualIn`), Docs always says it, and so does every hover card. One switch over the
+// pages (page-bar.js) shows all of them or one.
 
 import { oneRead, read, write } from "./one-read.js";
 
@@ -36,16 +37,47 @@ export const spaceOf = (project) => known().spaces[project] ?? null;
 const LONG = 16,
   cut = (name) => (name.length > LONG ? `${name.slice(0, 8)}…${name.slice(-7)}` : name);
 // What a row says of its project, or "" where that goes without saying. `whole` is for a list the switch leaves whole, like the sidebar's agents.
-export const inProject = (project, whole = false) =>
-  project && isMany() && (whole || !only()) ? `in ${cut(project)}` : "";
-// The same for an entry of the log, whose title can have it already, as a failed push's does.
-export const inRepo = (entry, whole = false) => {
+// `usual` is the one its list leaves out.
+export const inProject = (project, whole = false, usual = null) =>
+  project && project !== usual && isMany() && (whole || !only()) ? `in ${cut(project)}` : "";
+// What such a row leaves out, for resting on it: its project, or that none is known, or it would pass for one of the usual one's.
+export const leftOut = (project, whole = false, usual = null) => {
+  if (!usual || !isMany() || (only() && !whole)) return "";
+  if (!project) return "no project";
+  return project === usual ? `in ${project}` : "";
+};
+// `inProject` for an entry of the log, whose title can have it already, as a failed push's does.
+export const inRepo = (entry, whole = false, usual = null) => {
   const project = projectIn(entry);
-  return entry.title?.endsWith(`in ${project}`) ? "" : inProject(project, whole);
+  return entry.title?.endsWith(`in ${project}`) ? "" : inProject(project, whole, usual);
 };
 // A session's name with it: "invoice-export in billing".
-export const withProject = (name, project, whole = false) =>
-  [name, inProject(project, whole)].filter(Boolean).join(" ");
+export const withProject = (name, project, whole = false, usual = null) =>
+  [name, inProject(project, whole, usual)].filter(Boolean).join(" ");
+
+// The project most rows of a list share, which goes without saying there, or null where each row says its own: with a few rows, or
+// with no clear majority. It takes two thirds of them to become the one and half to stay it, so a session that starts or ends
+// doesn't turn every row's words on and off. `keeper` is what the list belongs to, like its page, and `projects` has one for each row.
+const ENOUGH = 4,
+  TAKES = 2 / 3,
+  KEEPS = 1 / 2;
+const usuals = new WeakMap();
+export function usualIn(keeper, list, projects) {
+  if (!usuals.has(keeper)) usuals.set(keeper, new Map());
+  const lists = usuals.get(keeper),
+    was = lists.get(list),
+    many = new Map();
+  let known = 0;
+  for (const project of projects)
+    if (project) {
+      many.set(project, (many.get(project) ?? 0) + 1);
+      known += 1;
+    }
+  const holds = (project, part, least) => isMany() && known >= least && many.get(project) >= known * part,
+    usual = holds(was, KEEPS, ENOUGH - 1) ? was : ([...many.keys()].find((one) => holds(one, TAKES, ENOUGH)) ?? null);
+  lists.set(list, usual);
+  return usual;
+}
 
 // After words about the one shown, or "" with all: "No agents running in billing".
 export const inOnly = () => (only() ? ` in ${cut(only())}` : "");

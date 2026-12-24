@@ -361,10 +361,10 @@ function same(one, other) {
 }
 
 // What a card has to say: { over, inFolder, title, lines }. `over` is the quiet words above the title: whose work it is, or the folder of
-// one with no goal known, whose own name is the title then. A line is there only when something said it: what the agent
+// one with no goal known, whose own name is the title then. `usual` is the project most cards share, which none of those says. A line is there only when something said it: what the agent
 // reports now, red or orange when that's what stops it, and what it finished last. One that ended has just the last, unless it did
 // something else since.
-export function saysOf(t, agent) {
+export function saysOf(t, agent, usual = null) {
   const { name, state, says, finished, folder } = agent,
     goal = goalOf(agent),
     color = stateWords(t, state);
@@ -372,7 +372,9 @@ export function saysOf(t, agent) {
     place = folder?.split(/[\\/]/).filter(Boolean).at(-1) ?? "",
     own = goal ? name : same(place, name) || (place === project && isMany()) ? "" : place,
     over =
-      project || state !== "blocked" ? withProject(own, project) : [own, placeOf(project)].filter(Boolean).join(", "),
+      project || state !== "blocked"
+        ? withProject(own, project, false, usual)
+        : [own, placeOf(project)].filter(Boolean).join(", "),
     doing = says ?? (state === "blocked" ? "Needs an answer" : null),
     told = finished && !same(finished.title, says),
     rested = says && { words: says, color: t.muted };
@@ -411,7 +413,7 @@ const TIMED_AT = 240;
 // have about half the card, so what it does now can take two lines, and what it's for (`words`) a third when that needs only one. `timed` says
 // whether one of the lines has its time.
 function laidOut(t, agent, view, width) {
-  const says = saysOf(t, agent),
+  const says = saysOf(t, agent, view.usual),
     picture = width >= PICTURE_AT ? view.pictures.of(agent, "small", isDark(t)) : null;
   const room = width - AGENT_X - (picture ? 12 + PICTURE.wide + PICTURE_IN : AGENT_X),
     long = says.lines.length > 0 && wordLines(says.lines[0].words, TEXT, room, 2).length > 1;

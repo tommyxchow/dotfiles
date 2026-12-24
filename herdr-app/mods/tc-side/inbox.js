@@ -70,7 +70,7 @@ import { asksStill, isDealtWith, taskOf, DOC_LIST, DOC_QUESTIONS, NEEDS_DOCS } f
 import { agentCard, cardFacts } from "./shared/agent-card.js";
 import { LogReader } from "./shared/activity-view.js";
 import { NAME_GAP, namedLines, namedPx, programAt, tipNaming } from "./shared/session-line.js";
-import { elsewhere, here, inProject, projectIn, projectOf, showOnly } from "./shared/projects.js";
+import { elsewhere, here, inProject, projectIn, projectOf, showOnly, usualIn } from "./shared/projects.js";
 import { answersOf, dayOf } from "./shared/activity.js";
 import { isAnswered, sameQuestion } from "./shared/answer-text.js";
 import { selectable } from "./shared/select.js";
@@ -1164,6 +1164,7 @@ export class Inbox {
       stopped = all && only ? [only] : many,
       place = (item) => this.projectOf(item),
       away = elsewhere(this.waits(answers), place); // The card's heading has no words of its own to press.
+    this.usual = usualIn(this, "inbox", this.waits(answers).map(place));
     const items = this.asHeld(
       here(
         [
@@ -1776,7 +1777,7 @@ export class Inbox {
       Math.max(
         room / 2,
         room -
-          (inProject(project) ? textPx(`\u00a0${inProject(project)}`, TEXT) : 0) -
+          (place.length ? textPx(`\u00a0${inProject(project)}`, TEXT) : 0) -
           (icon.length ? ICON + NAME_GAP : 0) -
           textPx(`${words ?? ""}\u00a0· `, TEXT) -
           4,
@@ -1826,9 +1827,9 @@ export class Inbox {
       )
       .when(Boolean(end), (el) => el.child(words ? div().w(GAP).flex_none() : div().flex_1().min_w(GAP)).child(end));
   }
-  // The project it's from, after the session's name, once there's more than one (shared/projects.js).
+  // The project it's from, after the session's name, once there's more than one and it isn't the usual one of the rows (shared/projects.js).
   place(t, project, after = true) {
-    const says = inProject(project);
+    const says = inProject(project, false, this.usual);
     return says
       ? [
           line(after ? `\u00a0${says}` : says)

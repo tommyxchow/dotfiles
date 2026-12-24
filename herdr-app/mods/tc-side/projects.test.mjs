@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { host, loadMod } from "../../test/fake-host.mjs";
 
 const { projectsIn } = await loadMod("tc-side/projects.js");
-const { ONLY, PROJECTS, elsewhere, here, inRepo, only, projectIn, projectOf, withProject } =
+const { ONLY, PROJECTS, elsewhere, here, inRepo, only, projectIn, projectOf, usualIn, withProject } =
   await loadMod("../shared/projects.js");
 
 const NOW = new Date(2026, 11, 23, 13).getTime(),
@@ -165,4 +165,36 @@ test("a long list goes through the switch in one reading, also at a click", (t) 
     150,
   );
   assert.equal(reads, 1);
+});
+
+const many = (shop, billing = 0, blog = 0) => [
+  ...Array(shop).fill("shop"),
+  ...Array(billing).fill("billing"),
+  ...Array(blog).fill("blog"),
+];
+test("a list leaves out the project two thirds of its rows share, and a few rows or an even mix each say their own", () => {
+  sharing(["shop", "billing", "blog"]);
+  const fresh = (projects) => usualIn({}, "rows", projects);
+  assert.equal(fresh(many(11, 1)), "shop");
+  assert.equal(fresh([...many(4), null, null, null]), "shop", "what has none counts for neither side");
+  assert.equal(fresh(many(3)), null);
+  assert.equal(fresh(many(5, 4)), null);
+  assert.equal(fresh(many(3, 2, 2)), null);
+  assert.equal(fresh([]), null);
+  assert.equal(withProject("nav", "shop", false, "shop"), "nav");
+  assert.equal(withProject("nav", "billing", false, "shop"), "nav in billing");
+  assert.equal(inRepo({ repo: "shop" }, false, "shop"), "");
+  sharing(["shop"]);
+  assert.equal(fresh(many(11, 1)), null, "with one project nothing says it anyway");
+});
+
+test("one session more or less doesn't change which project a list leaves out, and a clear change does", () => {
+  sharing(["shop", "billing"]);
+  const page = {},
+    at = (shop, billing) => usualIn(page, "agents", many(shop, billing));
+  const seen = [at(3, 1), at(3, 2), at(4, 2), at(3, 2), at(3, 3), at(2, 1), at(4, 2)];
+  assert.deepEqual(seen, ["shop", "shop", "shop", "shop", "shop", "shop", "shop"]);
+  assert.deepEqual([at(2, 3), at(3, 3), at(2, 4), at(3, 4)], [null, null, "billing", "billing"]);
+  assert.equal(at(1, 1), null, "with next to nothing left each says its own");
+  assert.equal(usualIn(page, "activity", many(1, 5)), "billing", "each list has its own");
 });

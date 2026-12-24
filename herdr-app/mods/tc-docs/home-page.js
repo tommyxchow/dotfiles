@@ -44,6 +44,7 @@ import {
   projectIn,
   projectOf,
   unplaced,
+  usualIn,
   withNone,
 } from "./shared/projects.js";
 import { RowViews } from "./shared/row-views.js";
@@ -516,6 +517,7 @@ export class HomePage {
       toReview: reviews.length,
       crew: { all: ours(crew.all), busy: ours(crew.busy) },
       team: crew.all,
+      usual: usualIn(this, id, ours(id === HOME ? crew.busy : crew.all).map(projectOf)),
       projectOf: ofDoc,
       scope: `${only() ?? ""} ${loose}`, // What's held under the pointer is held only for the same projects.
       isShown,

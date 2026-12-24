@@ -10,7 +10,7 @@ import { answered, capital, flat, shownLetter } from "./shared/decision.js";
 import { openActivity } from "./shared/docs-open.js";
 import { clock, day, daysAgo, longDay } from "./shared/format.js";
 import { textPx, wide } from "./shared/lines.js";
-import { inRepo } from "./shared/projects.js";
+import { inRepo, leftOut, projectIn, usualIn } from "./shared/projects.js";
 import { TEXT } from "./shared/look.js";
 import { shippedIn } from "./shared/shipped.js";
 import { tipOn } from "./shared/tip.js";
@@ -26,9 +26,15 @@ const byDay = (entries, most) =>
 // "Yesterday", or a day by its name and date.
 const dayName = (at, now) => (daysAgo(at, now) === 1 ? "Yesterday" : longDay(at));
 
-// The project a row is from, before its time.
-const from = (t, entry) => (inRepo(entry) ? [div().flex_none().text_color(t.dim).child(inRepo(entry))] : []),
-  fromPx = (entry) => (inRepo(entry) ? textPx(inRepo(entry), TEXT) + 10 : 0);
+// The project a row is from, before its time, but for the `usual` one of its list.
+const from = (t, entry, usual) => {
+    const place = inRepo(entry, false, usual);
+    return place ? [div().flex_none().text_color(t.dim).child(place)] : [];
+  },
+  fromPx = (entry, usual) => {
+    const place = inRepo(entry, false, usual);
+    return place ? textPx(place, TEXT) + 10 : 0;
+  };
 
 const AREA_MOST = 92;
 export function shipped(t, view) {
@@ -37,7 +43,12 @@ export function shipped(t, view) {
     days = byDay(view.log.entries, view.at.rows.shipped),
     room = view.at.main;
   if (!days.length) return null;
-  const today = daysAgo(days[0].at, now) <= 0;
+  const today = daysAgo(days[0].at, now) <= 0,
+    usual = usualIn(
+      view.rest,
+      "shipped",
+      days.flatMap(({ rows: some }) => some.map((row) => projectIn(row.entry))),
+    );
   const area = Math.min(
       AREA_MOST,
       Math.max(...days.flatMap(({ rows: some }) => some.map((row) => textPx(row.area, TEXT) + 2))),
@@ -46,19 +57,23 @@ export function shipped(t, view) {
   const row = ({ entry, area: about, words }) => {
     const id = `shipped-${entry.id}`,
       at = clock(entry.at);
+    // With the project where the row leaves it out.
+    const under = [entry.took && tookSays(entry.took), leftOut(projectIn(entry), false, usual)]
+      .filter(Boolean)
+      .join(", ");
     return line(t, id, () => openActivity(entry.id))
       .map(
         tipOn(
           t,
           id,
-          wide(words, TEXT) > left - wide(at, TEXT) - 10 - (told(entry, about) ? 0 : fromPx(entry))
-            ? { title: words, under: entry.took && tookSays(entry.took) }
-            : entry.took && tookSays(entry.took),
+          wide(words, TEXT) > left - wide(at, TEXT) - 10 - (told(entry, about) ? 0 : fromPx(entry, usual))
+            ? { title: words, under }
+            : under,
         ),
       )
       .child(div().w(area).flex_none().truncate().text_color(t.dim).child(about))
       .child(div().flex_1().min_w(0).truncate().text_color(t.foreground).child(words))
-      .children(told(entry, about) ? [] : from(t, entry))
+      .children(told(entry, about) ? [] : from(t, entry, usual))
       .child(div().flex_none().text_color(t.dim).child(at));
   };
   // No count: Today has it, right beside this.
@@ -114,6 +129,11 @@ export function decided(t, view) {
     entryOf = (one) => view.log.entries.find(({ id }) => id === one.entry) ?? {};
   if (!shown.length) return null;
   // No count: Today's is of the times you answered, and one of those can hold twenty answers.
+  const usual = usualIn(
+    view.rest,
+    "decided",
+    shown.map((one) => projectIn(entryOf(one))),
+  );
   const wideId = Math.max(...shown.map((one) => idPx(tagOf(one)))),
     room = view.at.side - wideId - 10;
   return section(
@@ -125,11 +145,18 @@ export function decided(t, view) {
         const id = `decided-${one.row}`,
           says = capital(flat(one.says || one.note)),
           [lead, under] = [says || one.title, says && one.title].map(
-            (text, i) => text && spread(view.spare, text, TEXT, room - (i ? fromPx(entryOf(one)) : 0)),
+            (text, i) => text && spread(view.spare, text, TEXT, room - (i ? fromPx(entryOf(one), usual) : 0)),
           ),
-          cut = lead.cut || under?.cut;
+          cut = lead.cut || under?.cut,
+          hidden = leftOut(projectIn(entryOf(one)), false, usual);
         return pressable(t, id, h_flex().py(6).gap(10).items_start(), () => openActivity(one.entry))
-          .map(tipOn(t, id, cut && { title: says || one.title, under: says && one.title }))
+          .map(
+            tipOn(
+              t,
+              id,
+              (cut || hidden) && { title: says || one.title, under: [says && one.title, hidden].filter(Boolean) },
+            ),
+          )
           .child(div().w(wideId).flex_none().whitespace_nowrap().text_color(t.dim).child(tagOf(one)))
           .child(
             v_flex()
@@ -143,7 +170,7 @@ export function decided(t, view) {
                     .items_start()
                     .text_color(t.dim)
                     .child(spreadOut(under.lines).flex_1())
-                    .children(from(t, entryOf(one)).map((el) => el.h(WORDS).line_height(`${WORDS}px`))),
+                    .children(from(t, entryOf(one), usual).map((el) => el.h(WORDS).line_height(`${WORDS}px`))),
                 ),
               ),
           );

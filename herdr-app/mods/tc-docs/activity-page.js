@@ -29,12 +29,14 @@ import {
   isElsewhere,
   isMany,
   isOurs,
+  leftOut,
   namesKey,
   only,
   ours,
   projectIn,
   showOnly,
   unplaced,
+  usualIn,
   withNone,
 } from "./shared/projects.js";
 import { harnessIcon } from "./shared/app-icon.js";
@@ -350,8 +352,12 @@ export class ActivityPage {
       { day: entries[0].at },
       ...entries,
     ]);
+    this.usual = usualIn(this, "activity", shown.map(projectIn));
     // As wide as the longest name on the page, so the icons before them are one column.
-    const namesPx = Math.min(NAME_MAX, Math.max(0, ...shown.map((entry) => textPx(whose(entry) ?? "", TEXT) + 2)));
+    const namesPx = Math.min(
+      NAME_MAX,
+      Math.max(0, ...shown.map((entry) => textPx(whose(entry, this.usual), TEXT) + 2)),
+    );
     // Its parts from the top: the page's head, each day's heading, each entry, and its foot. The entries under a day go in
     // blocks, counted from its end so a new entry leaves the full ones as they are.
     const parts = [
@@ -677,7 +683,7 @@ export class ActivityPage {
             entry.kind,
             entry.at,
             titleOf(entry),
-            whose(entry),
+            whose(entry, this.usual),
             appOf(this.log.apps, entry, this.live)?.name,
             this.live.has(entry.by),
             last,
@@ -764,7 +770,8 @@ export class ActivityPage {
   entry(t, entry, last, layout, docs, cx) {
     const { column, tight } = layout,
       open = this.opened === entry.id,
-      name = whose(entry),
+      name = whose(entry, this.usual),
+      hidden = leftOut(projectIn(entry), false, this.usual),
       id = `entry-${entry.id}`,
       text = ICON + GAP;
     const small = (el) => el.h(LINE).line_height(`${LINE}px`).flex_none().text_size(TEXT).text_color(t.dim),
@@ -781,13 +788,16 @@ export class ActivityPage {
             .when(!tight, (el) => el.w(this.namesPx))
             .truncate()
             .text_ellipsis_middle()
-            .when(textPx(name, TEXT) + 2 > NAME_MAX, (el) => el.map(tipOn(t, `${id}-by`, name, { within: id })))
+            .when(Boolean(hidden) || textPx(name, TEXT) + 2 > NAME_MAX, (el) =>
+              el.map(tipOn(t, `${id}-by`, hidden ? { title: name, under: hidden } : name, { within: id })),
+            )
             .child(name),
         ); // Cut in the middle, since names from one job start alike.
+    const moment = momentTip(entry.at); // One with no session has no name to say its project on.
     const time = () =>
       small(figures(clock(entry.at), TEXT))
         .id(`${id}-time`)
-        .map(tipOn(t, `${id}-time`, momentTip(entry.at), { within: id }));
+        .map(tipOn(t, `${id}-time`, name || !hidden ? moment : { title: moment, under: hidden }, { within: id }));
     // Where the log cut its title short, an open one has the rest of it, from its report.
     const gist = open && this.gists.ready(entry) ? this.gists.of(entry) : null,
       said = gist ? this.gists.title(entry) : titleOf(entry);

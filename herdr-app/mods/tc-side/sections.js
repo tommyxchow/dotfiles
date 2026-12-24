@@ -57,7 +57,7 @@ import { tipOn } from "./shared/tip.js";
 import { Clicks, byline, grouped } from "./shared/work-rows.js";
 import { whoAre } from "./shared/session-line.js";
 import { TOP } from "./top-heading.js";
-import { inRepo } from "./shared/projects.js";
+import { inRepo, projectIn, usualIn } from "./shared/projects.js";
 
 // From an Activity row's title to how much more its session did: about a space, so it reads as the title's.
 const COUNT_GAP = 5;
@@ -368,6 +368,11 @@ export class Sections {
     const timeOf = (group) => group && day(group[0].at, { now });
     const { shown, more: rest } = this.cut("activity", groups, (entries) => entries.length);
     this.gists.want(shown.map(([entry]) => entry));
+    const usual = usualIn(
+      this,
+      "activity",
+      groups.map(([entry]) => projectIn(entry)),
+    );
     return this.section(t, "activity", entries.length > 0 && !hides("activity"), today.length, () => [
       ...shown.map(([entry, ...more], i) =>
         this.own(t, `activity-${entry.id}`, (t) =>
@@ -377,6 +382,7 @@ export class Sections {
             address: live.get(entry.by)?.address,
             app: appOf(this.log.apps, entry, live),
             last: i === shown.length - 1,
+            usual,
           }),
         ),
       ),
@@ -611,8 +617,9 @@ export class Sections {
   // One line: what kind, what a session did last, how much more it did today, and when. It starts at the heading's edge and
   // has its time at the end, as every other list here does. The icons sit on a line that joins the day, so it
   // reads down as one. Whose it was is in the card. A click opens it on the Docs page.
-  entry(t, entry, more, { now, time, address, app, last }) {
-    const id = `activity-${entry.id}`;
+  entry(t, entry, more, { now, time, address, app, last, usual }) {
+    const id = `activity-${entry.id}`,
+      place = inRepo(entry, true, usual);
     const row = h_flex()
       .id(id)
       .h(ROW)
@@ -645,9 +652,7 @@ export class Sections {
           .gap(COUNT_GAP)
           .items_center()
           .child(line(this.gists.title(entry)).min_w(0))
-          .when(Boolean(inRepo(entry, true)), (el) =>
-            el.child(line(inRepo(entry, true)).flex_none().text_color(lookOf(t).faint)),
-          )
+          .when(Boolean(place), (el) => el.child(line(place).flex_none().text_color(lookOf(t).faint)))
           .when(more.length > 0, (el) =>
             el.child(
               div()

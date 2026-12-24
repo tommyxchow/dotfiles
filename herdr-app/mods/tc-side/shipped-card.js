@@ -10,7 +10,7 @@ import { CARD_SIDE } from "./shared/hover-card.js";
 import { noLoneWord, textPx, wordLines } from "./shared/lines.js";
 import { ICON, TEXT, lookOf } from "./shared/look.js";
 import { lights } from "./shared/motion.js";
-import { inRepo } from "./shared/projects.js";
+import { inRepo, leftOut, projectIn, usualIn } from "./shared/projects.js";
 import { tipOn } from "./shared/tip.js";
 
 // Wide enough that a title of about 45 letters takes one line, and most of the rest two.
@@ -22,16 +22,26 @@ const REACH = 6,
   PAD = 5,
   LINE = 19;
 
-// With several projects on the go each row names its own before the time, as Home's do, and the card is that much wider, so
+// With several projects on the go a row names its own before the time, as Home's do, and the card is that much wider, so
 // a title keeps its room.
-export const shippedWidth = (rows) =>
-  WIDTH + Math.max(0, ...shownOf(rows).map(({ entry }) => placePx(inRepo(entry, true))));
+const CARD = {};
+const usualOf = (rows) =>
+  usualIn(
+    CARD,
+    "shipped",
+    rows.map(({ entry }) => projectIn(entry)),
+  );
+export function shippedWidth(rows) {
+  const usual = usualOf(rows);
+  return WIDTH + Math.max(0, ...shownOf(rows).map(({ entry }) => placePx(inRepo(entry, true, usual))));
+}
 const placePx = (place) => (place ? textPx(place, TEXT) + GAP : 0);
 const shownOf = (rows) => (rows.length > MOST + 1 ? rows.slice(0, MOST) : rows);
 
 // `rows` are those of `shippedOn`, and `open` goes to Activity: to one entry by its id, or to all that shipped.
 export function shippedCard(t, rows, open) {
   const shown = shownOf(rows),
+    usual = usualOf(rows),
     more = rows.length - shown.length,
     { corner } = lookOf(t),
     // Every time gets the widest one's room, so the names before them line up.
@@ -60,12 +70,14 @@ export function shippedCard(t, rows, open) {
       shown.map(({ entry, words }) => {
         const id = `shipped-card-${entry.id}`,
           at = clock(entry.at),
-          place = inRepo(entry, true),
+          place = inRepo(entry, true, usual),
+          hidden = leftOut(projectIn(entry), true, usual),
           room = WIDTH - 2 * CARD_SIDE - GAP - timePx,
-          lines = noLoneWord(wordLines(words, TEXT, room, 2), TEXT, room);
+          lines = noLoneWord(wordLines(words, TEXT, room, 2), TEXT, room),
+          isCut = lines.at(-1).endsWith("…") && !words.endsWith("…");
         return pressed(id, entry.id)
           .items_start()
-          .map(tipOn(t, id, lines.at(-1).endsWith("…") && !words.endsWith("…") ? words : null))
+          .map(tipOn(t, id, isCut && hidden ? { title: words, under: hidden } : isCut ? words : hidden))
           .child(
             v_flex()
               .flex_1()

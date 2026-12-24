@@ -363,8 +363,12 @@ export const credit = (t, entry, now, app = null, runs = false) =>
           ]
         : [],
     );
-// Whose a row is: the session, or the repo for one no session is known for.
-export const whose = (entry) =>
-  entry.by ? [entry.by, inRepo(entry)].filter(Boolean).join(" ") : entry.repo ? `in ${entry.repo}` : "";
+// Whose a row is: the session, or the repo for one no session is known for. `usual` is the project its list leaves out.
+export const whose = (entry, usual = null) =>
+  entry.by
+    ? [entry.by, inRepo(entry, false, usual)].filter(Boolean).join(" ")
+    : entry.repo && !(usual && projectIn(entry) === usual)
+      ? `in ${entry.repo}`
+      : "";
 // Where an entry goes on to, on a row under its story, or no row at all with nowhere to go.
 export const linkRow = (links) => (links.length ? [h_flex().gap_x(14).flex_wrap().children(links)] : []);

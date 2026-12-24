@@ -16,6 +16,7 @@ import { CARD_ROOM } from "./hover-card.js";
 import { ICON, TEXT } from "./look.js";
 import { forChat } from "./for-chat.js";
 import { called } from "./hq.js";
+import { projectOf, withProject } from "./projects.js";
 import { copyMark, selectable } from "./select.js";
 import { namedSteps } from "./steps-view.js";
 import { stateColor, stateMark, stateSaid, stateWords, stepState } from "./work-states.js";
@@ -60,9 +61,10 @@ const label = (t, words) => div().text_color(t.dim).child(words);
 // next to someone who doesn't follow them. Without it the name leads.
 export const goalOf = ({ task, name }) =>
   task && task.trim().toLowerCase() !== name.trim().toLowerCase() ? task : null;
-// In a card that opens, `picks` lets the words be selected. A card on the page is one button, which that would take the press from.
+// In a card that opens, `picks` lets the words be selected, and its project is always said, since the row it opens from can leave that out. A card on the page is one button, which that would take the press from.
 export function cardHead(t, { id, name, icon, state, says, task, note, who = [] }, picks = false) {
   const goal = goalOf({ task, name }),
+    whose = picks ? withProject(name, projectOf({ address: id, name }), true) : name,
     words = (what, said, color) => (picks ? selectable(`card-${what}-${id}`, said, color) : said);
   return v_flex()
     .id(`card-head-${id}`)
@@ -78,7 +80,7 @@ export function cardHead(t, { id, name, icon, state, says, task, note, who = [] 
             .min_w(0)
             .when(Boolean(goal), (el) => el.text_color(t.muted))
             .when(!goal, (el) => el.font_semibold())
-            .child(words("name", name, goal ? t.muted : null)),
+            .child(words("name", whose, goal ? t.muted : null)),
         )
         .when(Boolean(says), (el) =>
           el.child(

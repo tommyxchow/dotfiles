@@ -15,7 +15,7 @@ import { named, namedPx } from "./shared/session-line.js";
 import { TEXT } from "./shared/look.js";
 import { lit } from "./shared/motion.js";
 import { stateMark } from "./shared/work-states.js";
-import { inProject, placeOf, projectOf } from "./shared/projects.js";
+import { inProject, leftOut, placeOf, projectOf, usualIn } from "./shared/projects.js";
 import { tipOn } from "./shared/tip.js";
 import { goTo, heading, icon, pressable, rows, section } from "./home-parts.js";
 import { LEAD, REACH } from "./home-style.js";
@@ -117,6 +117,12 @@ export function asked(t, view) {
   const { shown, open, every } = askedIn(asks, (ask) => view.looked.isNews(ask), most, view.allAsked),
     news = asks.filter((ask) => view.looked.isNew(ask)).length;
   if (!every) return null;
+  const isOn = (ask) => ask.stands === "working" && ask.by, // The only ones that say it.
+    usual = usualIn(
+      view.rest,
+      "asked",
+      shown.filter(isOn).map((ask) => projectOf({ name: ask.by })),
+    );
   const row = (ask) => {
     const id = `asked-${ask.number}`,
       { mark, says } = STANDS.get(ask.stands),
@@ -130,12 +136,13 @@ export function asked(t, view) {
       };
     const go = links.length ? follow((cx) => view.follow(links[0], cx)) : session ? follow(() => goTo(session)) : null,
       ends = links.length ? links.map(opens) : session ? ["arrow-right"] : [];
-    const place = ask.by ? inProject(projectOf({ name: ask.by })) : "",
-      whom = called(ask.by, sessions.get(ask.by)?.address);
+    const place = ask.by ? inProject(projectOf({ name: ask.by }), false, usual) : "",
+      whom = called(ask.by, sessions.get(ask.by)?.address),
+      hidden = isOn(ask) ? leftOut(projectOf({ name: ask.by }), false, usual) : "";
     const stands =
         ask.stands === "working" && ask.by
-          ? place
-            ? `${says} by ${whom} ${place}`
+          ? place || hidden
+            ? [says, "by", whom, place].filter(Boolean).join(" ") // The same word on every row of the list.
             : `${says} in ${whom}`
           : ask.stands === "needs-you" && !projectOf({ name: ask.by }) && placeOf(null)
             ? `${says}, ${placeOf(null)}`
@@ -178,7 +185,13 @@ export function asked(t, view) {
     return (
       own
         .relative()
-        .map(tipOn(t, id, cut && { title: ask.title, under: [stands, ask.more] }))
+        .map(
+          tipOn(
+            t,
+            id,
+            (cut || hidden) && { title: ask.title, under: [[stands, hidden].filter(Boolean).join(", "), ask.more] },
+          ),
+        )
         // In the margin, as a doc's in Docs is, so every mark starts at the heading's own edge.
         .when(isNew, (e) =>
           e.child(

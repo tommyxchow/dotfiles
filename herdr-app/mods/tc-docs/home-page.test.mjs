@@ -1391,6 +1391,34 @@ test("what has no project goes again at the press, under the pointer too, and a 
   assert.equal(page.at("page-unplaced"), null);
 });
 
+test("Home goes by the agents it shows, so a few busy ones each say theirs beside many idle ones", async () => {
+  const of = { nav: "shop", export: "billing" },
+    idle = ["a", "b", "c", "d", "e"].map((name) => ((of[name] = "shop"), agent(name, "idle", { steps: null })));
+  const page = await mod(
+    shared(
+      CLEAR,
+      work([agent("nav", "working"), agent("export", "working"), ...idle]),
+      projects(["shop", "billing"], null, { of }),
+    ),
+  );
+  assert.match(text(page.at("face-nav")), /in shop/);
+  assert.match(text(page.at("face-export")), /in billing/);
+});
+
+test("Home's agents leave out the project most of them share", async () => {
+  const names = ["a", "b", "c", "d", "export"],
+    page = await mod({
+      page: "agents",
+      ...shared(
+        CLEAR,
+        work(names.map((name) => agent(name, "working"))),
+        projects(["shop", "billing"], null, { of: { a: "shop", b: "shop", c: "shop", d: "shop", export: "billing" } }),
+      ),
+    });
+  assert.match(text(page.draw()), /in billing/);
+  assert.doesNotMatch(text(page.draw()), /in shop/);
+});
+
 test("with one project shown, Commits has only its own, and a shipped row under its project's name doesn't say it twice", async () => {
   const days = { [dayOf(Date.now())]: { shop: 2, billing: 5 } },
     page = async (only) => {

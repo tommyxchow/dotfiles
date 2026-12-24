@@ -407,6 +407,18 @@ test("Activity says each row's project from two up, and shows only one's where t
   assert.deepEqual(await rows(sharing(["shop", "billing"], "shop")), ["Work anav12:00pm"]);
 });
 
+test("Activity leaves out the project most of its rows share, and resting on the name says it", async () => {
+  const some = ["a", "b", "c", "d"].map((id, i) => ({ id, minutes: i, by: `s${id}`, repo: "shop" })),
+    page = await open([...some, { id: "e", minutes: 5, by: "export", repo: "billing" }], inProjects(null));
+  page.docs.showPage("activity", page.cx);
+  const said = lines(page).slice(1).join();
+  assert.match(said, /export in billing/);
+  assert.doesNotMatch(said, /in shop/);
+  for (const id of ["a", "e"]) page.at(`entry-${id}-lit`).handlers.on_hover(true, page.cx);
+  assert.match(page.at("entry-a-by").tip, /sa.*in shop/s);
+  assert.equal(page.at("entry-e-by").tip, undefined, "its row says it all");
+});
+
 test("with a project picked, what has none is behind one line, which opens and hides it, until another is picked", async () => {
   const page = await open(
     [

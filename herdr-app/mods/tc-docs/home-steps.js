@@ -9,7 +9,7 @@ import { clock } from "./shared/format.js";
 import { hueIn } from "./shared/agent-card.js";
 import { appIcon } from "./shared/app-icon.js";
 import { textPx } from "./shared/lines.js";
-import { inProject, placeOf, projectOf } from "./shared/projects.js";
+import { inProject, placeOf, leftOut, projectOf } from "./shared/projects.js";
 import { ICON, ROW, TEXT } from "./shared/look.js";
 import { STEPS } from "./shared/steps.js";
 import { STATUS_PX, columnNames, statusBlock, stepColumns } from "./shared/steps-view.js";
@@ -86,7 +86,13 @@ function line(t, row, columns, table, room, clicks) {
                   div()
                     .id(`name-${row.id}`)
                     .min_w(0)
-                    .map(tipOn(t, `name-${row.id}`, whole(row.name, LEAD * MEDIUM, own)))
+                    .map(
+                      tipOn(
+                        t,
+                        `name-${row.id}`,
+                        row.hidden ? { title: row.name, under: row.hidden } : whole(row.name, LEAD * MEDIUM, own),
+                      ),
+                    )
                     .h(20)
                     .line_height("20px")
                     .truncate()
@@ -151,12 +157,12 @@ function line(t, row, columns, table, room, clicks) {
 }
 
 // Agents, by their steps: every one, a session that only sits there too, or the page would seem to have lost it.
-export function steps(t, { crew, at, clicks }) {
-  const rows = crew.all.map((agent) => ({
-      ...agent,
-      id: agent.address,
-      where: agent.state === "blocked" && !projectOf(agent) ? placeOf(null) : inProject(projectOf(agent)),
-    })),
+export function steps(t, { crew, at, clicks, usual }) {
+  const rows = crew.all.map((agent) => {
+      const project = projectOf(agent),
+        where = agent.state === "blocked" && !project ? placeOf(null) : inProject(project, false, usual);
+      return { ...agent, id: agent.address, where, hidden: where ? "" : leftOut(project, false, usual) };
+    }),
     table = at.main >= TABLE_AT,
     columns = table ? columnsOf(at.main) : { who: 0 };
   return section(

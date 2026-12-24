@@ -10,6 +10,7 @@ import { harnessIcon } from "./app-icon.js";
 import { choiceRows, idBesideIcons } from "./decided-view.js";
 import { capital, shownLetter } from "./decision.js";
 import { called } from "./hq.js";
+import { withProject } from "./projects.js";
 import { SMALL_LETTER, letterAt, letterBox } from "./choice-letter.js";
 import { textPx, twoLines } from "./lines.js";
 import { ICON, TEXT, lookOf } from "./look.js";
@@ -43,9 +44,9 @@ export function reasonOf(text) {
   };
 }
 
-// Whose it is and the doc it's in, then when. A doc's name that would be cut goes on a line of its own, whole.
-function from(t, { name: own, address, app }, { doc, when } = {}, room = ROOM - COLUMN) {
-  const name = called(own, address),
+// Whose it is with its project, which the row can leave out, and the doc it's in, then when. A doc's name that would be cut goes on a line of its own, whole.
+function from(t, { name: own, address, app, project }, { doc, when } = {}, room = ROOM - COLUMN) {
+  const name = own && withProject(called(own, address), project, true),
     icon = harnessIcon(t, "card-from", app, Boolean(address)),
     end = when ? div().flex_none().text_color(lookOf(t).faint).child(when) : null;
   const who =
