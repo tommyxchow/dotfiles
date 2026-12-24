@@ -6,11 +6,13 @@ import { NEXT } from "./motion.js";
 
 // The list as it was when the pointer came onto it, so no row moves as you go to press it. A pointer left lying there lets
 // go of it soon, and so does a window you aren't in.
-const HOLD_MS = 5000;
+const HOLD_MS = 5000,
+  LOOK_MS = 100;
 export class HeldList {
   asks = null;
   at = 0;
   dueAt = null;
+  spent = false; // Whether the read that waited last went ahead under a pointer still on the list.
   hold(asks, now = Date.now()) {
     this.asks = asks;
     this.at = now;
@@ -30,10 +32,21 @@ export class HeldList {
     this.tick(now);
     this.dueAt = due && this.asks ? (this.dueAt ?? now) : null;
     if (this.dueAt === null || now - this.dueAt >= HOLD_MS) {
+      if (due) this.spent = this.dueAt !== null;
       this.dueAt = null;
       return false;
     }
     return true;
+  }
+  // The same for a read that had begun before the pointer came: what it found waits here until it may move the rows. One that
+  // waited before it began has had its time. `wanted` is false once nothing needs what it found.
+  async settles(cx, wanted = () => true) {
+    const from = Date.now();
+    while (!this.spent && wanted()) {
+      this.tick();
+      if (!this.asks || Date.now() - from >= HOLD_MS) return;
+      await cx.sleep(LOOK_MS);
+    }
   }
   // `el` is what such a list is in, and has an id.
   on(el) {

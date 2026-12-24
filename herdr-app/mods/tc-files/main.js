@@ -910,13 +910,16 @@ export default class Files extends View {
   // Puts a folder's files in the tree, up to the caps.
   fill(path, entries) {
     const used = [...this.entries.entries()].filter(([p]) => p !== path).reduce((n, [, e]) => n + e.length, 0);
-    this.entries.set(
-      path,
-      entries
-        .slice(0, Math.max(0, Math.min(PER_FOLDER, TOTAL - used)))
-        .sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name)),
-    );
-    if (entries.length > PER_FOLDER || used + entries.length > TOTAL) this.limited = true;
+    const shown = entries
+      .slice(0, Math.max(0, Math.min(PER_FOLDER, TOTAL - used)))
+      .sort((a, b) => Number(b.dir) - Number(a.dir) || a.name.localeCompare(b.name));
+    this.entries.set(path, shown);
+    if (shown.length < entries.length) this.cutOff.add(shown);
+  }
+  // The lists that don't have all of their folder, and whether one is in the tree.
+  cutOff = new WeakSet();
+  get limited() {
+    return [...this.entries.values()].some((entries) => this.cutOff.has(entries));
   }
 
   // Lists an open folder again, or closes one that's gone, which the folder around it no longer
@@ -970,7 +973,6 @@ export default class Files extends View {
       this.isRepo = false;
       this.show(null);
       this.error = null;
-      this.limited = false;
       this.list = null;
       this.results = null;
       this.quickAt = 0;
@@ -1032,22 +1034,37 @@ export default class Files extends View {
         // On each refresh, since a page can be of a file this folder's watch doesn't see.
         if (!visiting) await this.followPage(cx);
         if (relist) {
-          if (all) this.limited = false;
           // The checkout's root and where this folder sits in it, since status paths start at the root.
           const top = exec("git", ["rev-parse", "--show-toplevel", "--show-prefix"], { cwd, on }).catch(() => null);
           const due = ["", ...this.folders].filter(lists);
+          const place = async (some) => {
+            for (const { path, asked, had } of some) {
+              if (!this.current(context)) return;
+              // Closing a folder closes those in it, still ahead in this copy of the list. One opened again since has a newer listing.
+              if (!path || (this.folders.has(path) && this.entries.get(path) === had))
+                await this.relistFolder(path, context, asked);
+            }
+          };
+          const found = [];
           // A few asked for at a time, and put in the tree in order, so each comes after the folder it's in.
           for (let i = 0; i < due.length; i += LISTED_AT_ONCE) {
             const some = due.slice(i, i + LISTED_AT_ONCE).map((path) => {
               const asked = this.listFolder(path, context);
               asked.catch(() => {}); // Told where it's put in.
-              return { path, asked };
+              return { path, asked, had: this.entries.get(path) };
             });
-            for (const { path, asked } of some) {
-              if (!this.current(context)) return;
-              // Closing a folder closes those in it, still ahead in this copy of the list.
-              if (!path || this.folders.has(path)) await this.relistFolder(path, context, asked);
+            if (visiting) await place(some);
+            else {
+              await Promise.allSettled(some.map(({ asked }) => asked));
+              found.push(...some);
             }
+            if (!this.current(context)) return;
+          }
+          if (!visiting) {
+            // The pointer may have come to the tree since this look began.
+            await this.still.settles(cx, () => this.current(context));
+            await place(found);
+            if (!this.current(context)) return;
           }
           context.top = await top;
         }
@@ -1122,7 +1139,7 @@ export default class Files extends View {
           .map((folder) => [folder, this.entries.get(folder)])
           .filter(([, entries]) => entries);
       this.closeFolder(path);
-      // The cap note may have come from this folder: list what's left again to recount.
+      // What's cut off may fit now that this folder is closed: list what's left again.
       if (this.limited && this.context) this.context.catchUp = true;
     } else {
       this.folders.add(path);

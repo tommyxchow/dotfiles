@@ -2386,8 +2386,9 @@ export default class Changes extends View {
       store[file.path] = sig;
       this.setViewedStore(store, root, on, compare);
       if (this.options.compare !== compare) return; // The file is another change there, with a tick of its own.
-      file.sig = sig;
-      file.viewed = true;
+      // The list can have been read again since the page was, and the file changed: what you haven't seen isn't ticked.
+      const listed = this.files.find((f) => f.path === file.path && f.fresh === file.fresh && (f.sig ?? sig) === sig);
+      for (const one of [file, listed]) if (one) Object.assign(one, { sig, viewed: true });
       if (next) {
         next(cx);
         return;
@@ -3076,18 +3077,23 @@ export default class Changes extends View {
         // Untracked files are hashed only when they carry a viewed mark to check.
         const stored = this.viewedStore(root, on),
           hashes = {};
-        const marked = files.filter((f) => f.fresh && stored[f.path] !== undefined).map((f) => f.path);
-        for (let i = 0; i < marked.length; i += 100) {
-          const chunk = marked.slice(i, i + 100),
-            r = await git(["hash-object", "--", ...chunk]);
-          if (r.code === 0)
-            r.stdout
-              .trim()
-              .split("\n")
-              .forEach((sha, k) => {
-                hashes[chunk[k]] = sha;
-              });
-        }
+        const hashMarked = async (stored) => {
+          const marked = files
+            .filter((f) => f.fresh && stored[f.path] !== undefined && !hashes[f.path])
+            .map((f) => f.path);
+          for (let i = 0; i < marked.length; i += 100) {
+            const chunk = marked.slice(i, i + 100),
+              r = await git(["hash-object", "--", ...chunk]);
+            if (r.code === 0)
+              r.stdout
+                .trim()
+                .split("\n")
+                .forEach((sha, k) => {
+                  hashes[chunk[k]] = sha;
+                });
+          }
+        };
+        await hashMarked(stored);
         // -w leaves out files whose only changes are whitespace, so their marks are pruned against
         // the list git gives without it, and kept for when whitespace shows again. With no marks, that list is only
         // needed to tell whether whitespace is all that changed.
@@ -3095,8 +3101,12 @@ export default class Changes extends View {
           options.hideWhitespace && base && all.length <= LIMITS.maxFiles && (Object.keys(stored).length || !all.length)
             ? await git(["diff", base.sha, "--name-only", "-z"])
             : null;
-        if (!this.current(context)) return;
-        if (this.options !== options) return;
+        // The pointer may have come to the list since this look began.
+        const wanted = () => this.current(context) && this.options === options;
+        if (!visiting && !force) await this.still.settles(cx, wanted);
+        if (!wanted()) return;
+        await hashMarked(this.viewedStore(root, on)); // One ticked during that wait.
+        if (!wanted()) return;
         // Read again: a Viewed click during the hashing above wrote a newer copy.
         const latest = this.viewedStore(root, on),
           kept = applyViewed(files, latest, hashes);

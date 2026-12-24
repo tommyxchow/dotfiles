@@ -490,6 +490,76 @@ test("no file moves under the pointer when one is added or deleted: the tree is 
   assert.equal(due(), 1);
 });
 
+test("a file found by a look that was already under way comes once the pointer has left the tree", async () => {
+  const { panel, draw } = await treePanel(830),
+    load = panel.loadFolder;
+  await load("");
+  host.state.exec = async () => ({ code: 1, stdout: "", stderr: "" });
+  host.state.spaces = [{ id: "s1", folder: "C:/repos/api", active: true, tabs: [] }];
+  panel.context.key = panel.key();
+  let listed,
+    placed = 0;
+  panel.listFolder = () => new Promise((done) => (listed = done));
+  panel.loadFolder = async () => placed++;
+  const list = () => findAll(draw(), (n) => n.elementId?.endsWith("-rows") && n.handlers.on_mouse_move)[0].handlers,
+    turn = () => new Promise((done) => setTimeout(done, 5));
+  panel.loading = false;
+  Object.assign(panel.context, { dirtyAt: Date.now(), touched: undefined, watch: { root: panel.root } });
+  const looking = [];
+  const page = { ...cx, sleep: turn, spawn: (task) => looking.push(task(page)) };
+  panel.refresh(page);
+  while (!listed) await turn();
+  list().on_mouse_move({}, cx);
+  listed([]);
+  for (let i = 0; i < 10; i++) await turn();
+  assert.equal(placed, 0, "it would move the row under the pointer");
+  list().on_hover(false, cx);
+  await Promise.all(looking);
+  assert.equal(placed, 1);
+});
+
+test("a look at many open folders waits once under the pointer, and one opened again meanwhile keeps its newer files", async () => {
+  const { panel, draw } = await treePanel(830);
+  host.state.exec = async () => ({ code: 1, stdout: "", stderr: "" });
+  host.state.spaces = [{ id: "s1", folder: "C:/repos/api", active: true, tabs: [] }];
+  panel.context.key = panel.key();
+  delete panel.loadFolder; // The panel's own.
+  const folders = Array.from({ length: 20 }, (_, i) => `f${i}`),
+    file = (name) => [{ name, dir: false }];
+  panel.listFolder = async (path) => (path ? file("old.js") : folders.map((name) => ({ name, dir: true })));
+  panel.fill("", await panel.listFolder(""));
+  panel.folders = new Set(folders);
+  for (const path of folders) panel.fill(path, file("before.js"));
+  const list = () => findAll(draw(), (n) => n.elementId?.endsWith("-rows") && n.handlers.on_mouse_move)[0].handlers;
+  let slept = 0;
+  const many = Array.from({ length: 501 }, (_, i) => ({ name: `m${i}.js`, dir: false }));
+  panel.fill("f7", many);
+  const sleep = async () => {
+    slept++;
+    assert.ok(panel.limited, "the note that not all of it is shown stays until the tree is new");
+    panel.folders.add("big"); // Opened while it waits.
+    panel.fill("big", many);
+    panel.fill("f3", file("new.js"));
+    assert.equal(panel.entries.get("f19")[0].name, "before.js", "none of it is put in before all of it");
+    if (slept === 3) list().on_hover(false, cx);
+    await new Promise((done) => setTimeout(done, 1));
+    if (slept < 3) list().on_mouse_move({}, cx);
+  };
+  panel.loading = false;
+  Object.assign(panel.context, { dirtyAt: Date.now(), touched: undefined, watch: { root: panel.root } });
+  const looking = [];
+  const page = { ...cx, sleep, spawn: (task) => looking.push(task(page)) };
+  list().on_mouse_move({}, cx);
+  panel.refresh(page);
+  await Promise.all(looking);
+  assert.equal(slept, 3);
+  assert.ok(panel.limited, "the one opened meanwhile is still cut off");
+  panel.closeFolder("big");
+  assert.ok(!panel.limited);
+  assert.equal(panel.entries.get("f3")[0].name, "new.js");
+  for (const path of ["f0", "f7", "f19"]) assert.equal(panel.entries.get(path)[0].name, "old.js", path);
+});
+
 test("a folder that's gone closes with those in it, and git's letters still update", async () => {
   const { panel, run, read } = await treePanel(830),
     load = panel.loadFolder,

@@ -787,3 +787,67 @@ test("no file moves under the pointer when a session commits: the list is read a
     delete panel.refresh;
   }
 });
+
+test("a file found by a look that was already under way comes once the pointer has left the list", async (t) => {
+  const began = [];
+  let slow = null;
+  const exec = async (cmd, args, options) => {
+    if (cmd !== "git") return { code: 1, stdout: "", stderr: "" };
+    if (args.includes("--raw") && slow) {
+      began.push(args);
+      await slow;
+    }
+    return real(cmd, args, options);
+  };
+  const { panel, cx, draw, settle } = await open({ exec }),
+    listed = () => panel.files.map((file) => file.path),
+    turns = () => new Promise((done) => setTimeout(done, 300));
+  const list = () => find(draw(), "file-lines").handlers;
+  let goOn;
+  slow = new Promise((done) => {
+    goOn = done;
+  });
+  write("aaa.md", "# First\n");
+  t.after(() => rmSync(join(root, "aaa.md"), { force: true }));
+  panel.context.dirtyAt = Date.now();
+  panel.refresh(cx);
+  while (!began.length) await turns();
+  list().on_mouse_move({}, cx);
+  goOn();
+  await turns();
+  assert.ok(!listed().includes("aaa.md"), "it would move the row under the pointer");
+  // Ticked while it waits, and new to Git, which is what its hash is for.
+  const fresh = panel.files.find((file) => file.fresh);
+  assert.ok(fresh);
+  if (!fresh.viewed) panel.toggleViewed(cx, fresh);
+  list().on_hover(false, cx);
+  await settle();
+  assert.ok(listed().includes("aaa.md"));
+  assert.ok(panel.files.find((file) => file.path === fresh.path).viewed, "its tick stays");
+  // One that changed since the page you ticked it on was read isn't ticked with it.
+  const changed = panel.files.find((file) => !file.fresh && !file.viewed && file.sig);
+  assert.ok(changed);
+  panel.toggleViewed(cx, { ...changed, sig: "M:0:0" });
+  assert.ok(!changed.viewed && changed.sig !== "M:0:0", "you haven't seen what's new in it");
+  // Another option doesn't wait for the pointer.
+  slow = null;
+  began.length = 0;
+  write("aab.md", "# Second\n");
+  t.after(() => rmSync(join(root, "aab.md"), { force: true }));
+  slow = Promise.resolve();
+  panel.context.dirtyAt = Date.now();
+  panel.refresh(cx);
+  while (!began.length) await turns();
+  list().on_mouse_move({}, cx);
+  await turns();
+  const { hideWhitespace } = panel.options;
+  panel.setOption("hideWhitespace", !hideWhitespace, cx);
+  const from = Date.now();
+  while (panel.loading && Date.now() - from < 4000) {
+    list().on_mouse_move({}, cx);
+    await turns();
+  }
+  assert.ok(listed().includes("aab.md"));
+  panel.setOption("hideWhitespace", hideWhitespace, cx);
+  await settle();
+});
