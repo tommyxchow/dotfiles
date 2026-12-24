@@ -151,6 +151,17 @@ test("an area is cut out with its line around it, and one bigger than a session 
   cdp.close();
   await browser.close();
   const pin = (id, area, shape) => ({ id, files: [out], area, shape, of: [2400, 1000] });
+  const ink = [[1010, 450, 4, 1190, 450, 4]],
+    other = join(dir, "other.png"), // One the cutter leaves to a browser, as in the test above.
+    bytes = await readFile(out);
+  await writeFile(
+    other,
+    Buffer.concat([
+      bytes.subarray(0, 33),
+      Buffer.from("0000000674524e5300010002000300000000", "hex"),
+      bytes.subarray(33),
+    ]),
+  );
   const found = await closeUps(
     {
       folder: join(dir, "cut"),
@@ -158,10 +169,23 @@ test("an area is cut out with its line around it, and one bigger than a session 
         pin("p", [1000, 400, 1200, 500], "box"),
         pin("q", [100, 100, 2300, 900], "circle"),
         pin("r", [0, 0, 2400, 1000], "box"),
+        { ...pin("i", [1006, 446, 1194, 454], "ink"), ink },
+        { ...pin("j", [1006, 446, 1194, 454], "ink"), ink, files: [other] },
       ],
     },
     launchChrome,
   );
+  for (const { closeUp, crop, panels } of [found.i, found.j]) {
+    const { width, height, data } = decodePng(await readFile(closeUp)),
+      near = (x, y) => [
+        ...data.subarray(((y - crop[1]) * width + x - crop[0]) * (data.length / (width * height))).subarray(0, 3),
+      ],
+      apart = (one, two) => Math.max(...one.map((n, i) => Math.abs(n - two[i])));
+    assert.ok(apart(near(1100, 450), [0xf0, 0x26, 0x2e]) < 3, "the ink is on it, in red");
+    assert.ok(apart(near(1100, 455), [255, 255, 255]) < 80, "with a light edge");
+    assert.deepEqual(near(1100, 462), [0, 0, 255], "and what's in it isn't covered");
+    assert.equal(panels, undefined);
+  }
   const { width, height, data } = decodePng(await readFile(found.p.closeUp)),
     [left, top] = found.p.crop,
     at = (x, y) => [...data.subarray(((y - top) * width + x - left) * (data.length / (width * height))).subarray(0, 3)];

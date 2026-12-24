@@ -31,9 +31,11 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   message are in `shared/comments.js`, since Changes draws its comments the same way.
   A picture that `picture.mjs` drew has a light copy beside it, `<name>-light.png`. `shared/doc-images.js` finds it by the note in the file, so a photo
   a session saved under such a name is never taken for one, and `forTheme` picks between the two at each draw. A new place that draws a doc's picture goes through it.
-  A comment on one spot of a picture is a pin, and one on a part of it an area, a box or a circle drawn while commenting is on:
+  A comment on one spot of a picture is a pin, and one on a part of it an area, a box or ink from the marker, drawn while commenting is on:
   `pins.js` has how they look, where their box goes and what's asked of `close-up.mjs`,
   which cuts the close-up in headless Chrome as it's sent and reads the panels and marks `picture.mjs` notes in a picture it draws.
+  `ink.js` turns a hand's moves into a line, for the page and for the close-up alike, and `pen.js` draws it. While the button is down only `Pen`
+  is drawn again, a small view that holds just the ink, so keep anything that follows the marker in there and out of the page's own draw.
 - **A question's picture in the Inbox is the one right above its choices in its doc**, or the first among them. `pictureOf` in `tc-docs/questions.js`
   finds it and `tc-side/ask-picture.js` draws the small one. The big one is `tc-docs` itself with `part: "picture"`, in a window that
   `shared/ask-picture.js` opens over the page only, so the question's choices stay in reach beside it.

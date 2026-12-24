@@ -69,6 +69,7 @@ export class Comments {
     this.writing = false;
     this.over = null;
     this.removed = [];
+    this.strokes = null; // The strokes drawn on the open one since a word was typed there, as { id, count }.
     this.whole = new Set();
     this.seen = null;
     this.now = new Map();
@@ -93,11 +94,13 @@ export class Comments {
         box = this.box;
       if (!box || input !== this.input || text === box.text) return;
       const filled = Boolean(saysOf({ ...box, text })) !== Boolean(saysOf(box)),
-        turns = this.oneLine(text) !== this.oneLine(box.text);
+        turns = this.oneLine(text) !== this.oneLine(box.text),
+        drew = this.strokes;
+      this.strokes = null;
       Object.assign(box, { text, typed: Date.now() });
       // The box draws its own words, so a key draws the doc again only when it changes something else: whether there's
       // anything to add, or where the buttons go.
-      if (this.writing && !filled && !turns) return;
+      if (this.writing && !filled && !turns && !drew) return;
       this.writing = true;
       cx.notify();
     });
@@ -169,7 +172,8 @@ export class Comments {
     if (box && isUntouched(box) && !own) {
       // Another page can have saved the comment since it was opened here, or moved its area.
       const saved = commentsOn(doc).list.find((c) => c.id === box.id),
-        moved = String(saved?.on.spot?.area) !== String(box.on.spot?.area);
+        where = ({ on } = { on: {} }) => String([on.spot?.area, on.spot?.ink]),
+        moved = where(saved) !== where(box);
       if (!saved || (saved.text === box.text && !moved)) return false;
       if (moved) box.on = saved.on;
       box.text = saved.text;
@@ -365,7 +369,7 @@ export class Comments {
   pin(doc, index, spot) {
     this.start(doc, { id: commentId(), on: { ...anchorOf(doc, index), spot }, text: "" });
   }
-  // The area a comment is on was moved or resized. It can be in the box, among the comments, or both.
+  // The area a comment is on was moved or resized, or has another stroke. It can be in the box, among the comments, or both.
   reshape(doc, id, spot) {
     const { list, drafts } = commentsOn(doc),
       moved = (c) => (c.id === id && c.on.spot?.area ? { ...c, on: { ...c.on, spot: { ...c.on.spot, ...spot } } } : c),

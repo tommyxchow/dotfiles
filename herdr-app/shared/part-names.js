@@ -221,9 +221,10 @@ export const PARTS = {
     "small-pin-*": "Comment: a pin on a picture",
     "send-now": "Comments: send",
     "send-close": "Comments: close the bar",
-    "zoomed-comment": "A large picture: comment",
+    "zoomed-whole": "A large picture: comment",
+    "zoomed-draw": "A large picture: mark a part",
     "zoomed-box": "A large picture: draw a box",
-    "zoomed-circle": "A large picture: draw a circle",
+    "zoomed-marker": "A large picture: draw with the marker",
     "zoomed-send": "A large picture: send",
     "zoomed-x": "A large picture: close",
     "zoomed-*": "A large picture: zoom or step",
@@ -385,7 +386,7 @@ export const DOWN = {
 
 // Ones that switch something on or open it in place, so a second press a moment later takes the first one back.
 export const TOGGLES =
-  / (section-|agent-section-|helper-fold-|pin-|usage$|sheet-sidebar|panel-|contents$|highlights$|full-width$|changes(-width)?$|split-view$|whole-file$|show-|wrap-|mark-|read-mark$|note-|choice-|recommend|fold-|viewed-|file-viewed$|view-|agents-view-|zoomed-(comment|box|circle)|moving-|as-)/;
+  / (section-|agent-section-|helper-fold-|pin-|usage$|sheet-sidebar|panel-|contents$|highlights$|full-width$|changes(-width)?$|split-view$|whole-file$|show-|wrap-|mark-|read-mark$|note-|choice-|recommend|fold-|viewed-|file-viewed$|view-|agents-view-|zoomed-(whole|draw|box|marker)|moving-|as-)/;
 
 export const PANELS = {
   "tc-side": "Sidebar",

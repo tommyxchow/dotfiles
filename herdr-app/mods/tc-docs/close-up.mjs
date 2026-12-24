@@ -3,7 +3,8 @@
 //
 //   node close-up.mjs '{"folder": "<where close-ups go>", "pins": [{ "id", "files": [...], "x", "y", "of": [w, h] }]}'
 //
-// An area has "area", [x1, y1, x2, y2], and "shape", "box" or "circle", in place of x and y.
+// An area has "area", [x1, y1, x2, y2], and "shape", "box" or "circle", in place of x and y. With "ink", the marker's strokes (ink.js), those
+// are drawn on it in red, as they were on screen, in place of the orange line. What it's asked can also be in a file, which it deletes.
 //
 // `files` is the picture as it was on screen when the pin was put there, then the picture's own file. The first that's
 // still there is what's cut. It prints { [id]: { closeUp, panel, mark } }, and for
@@ -16,6 +17,7 @@ import { realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { curveOf, pointsOf } from "./ink.js";
 import { cutPng, openPng, tooBig } from "./png.mjs";
 
 const WAITS_MS = 14_000; // For the browser. The page waits a little longer than this for all of it (pins.js), so the names get there without the close-ups.
@@ -125,8 +127,31 @@ const edges = (area, [left, top, across, down], scale) =>
     return Math.max(0, Math.min((i % 2 ? down : across) * scale, out));
   });
 const kindOf = (file) => file.split(".").at(-1).toLowerCase().replace("jpg", "jpeg");
-function pageOf({ x, y, area, shape, of: [wide] }, [left, top, across, down], bytes, kind, scale = 1) {
+// The ink on a crop, as curves of [x, y, r], never so thin that a session can't see it.
+const INK = "#f0262e",
+  INK_LEAST = 2;
+const inkOn = (ink, [left, top], scale) =>
+  ink.map((stroke) =>
+    curveOf(
+      pointsOf(stroke).map(([x, y, r]) => [(x - left) * scale, (y - top) * scale, Math.max(INK_LEAST, r * scale)]),
+      0.1,
+    ),
+  );
+function pageOf({ x, y, area, shape, ink, of: [wide] }, [left, top, across, down], bytes, kind, scale = 1) {
   const shown = `<body style="margin:0;overflow:hidden"><img src="data:image/${kind};base64,${bytes.toString("base64")}" style="position:absolute;left:${-left * scale}px;top:${-top * scale}px;width:${wide * scale}px;max-width:none;image-orientation:none">`;
+  if (ink) {
+    const lines = inkOn(ink, [left, top], scale);
+    const drawn = (color, more) =>
+      lines
+        .flatMap((line) =>
+          line.map(([x, y, r], i) => {
+            const [toX, toY] = line[i + 1] ?? [x, y];
+            return `<path d="M${x} ${y}L${toX} ${toY}" stroke="${color}" stroke-width="${2 * (r + more)}"/>`;
+          }),
+        )
+        .join("");
+    return `${shown}<svg width="${across * scale}" height="${down * scale}" style="position:absolute;left:0;top:0" stroke-linecap="round">${drawn("#fff", 2)}${drawn(INK, 0)}</svg>`;
+  }
   if (area) {
     const [x1, y1, x2, y2] = edges(area, [left, top, across, down], scale);
     return `${shown}<div style="position:absolute;box-sizing:border-box;left:${x1}px;top:${y1}px;width:${x2 - x1}px;height:${y2 - y1}px;border:4px solid ${RING};border-radius:${shape === "circle" ? "50%" : "6px"};box-shadow:0 0 0 2px #fff,inset 0 0 0 2px #fff"></div>`;
@@ -137,7 +162,8 @@ function pageOf({ x, y, area, shape, of: [wide] }, [left, top, across, down], by
 }
 
 // The same line drawn on a crop's own pixels: `far` is how far a pixel is outside the shape's edge, below 0 within it.
-const ORANGE = [1, 3, 5].map((at) => parseInt(RING.slice(at, at + 2), 16)),
+const rgb = (color) => [1, 3, 5].map((at) => parseInt(color.slice(at, at + 2), 16)),
+  ORANGE = rgb(RING),
   WHITE = [255, 255, 255];
 function draws(pixels, [across, down], far, layers) {
   const upTo = (d, edge) => Math.max(0, Math.min(1, edge - d + 0.5));
@@ -157,9 +183,38 @@ const LINE = [
   [WHITE, -6, 2],
   [ORANGE, -4, 0],
 ];
+// How far each pixel is outside the ink. Only those around each piece of it are looked at, since a crop has half a million.
+function outside(lines, [across, down]) {
+  const far = new Float32Array(across * down).fill(Infinity),
+    FAR = 4;
+  for (const line of lines)
+    line.forEach(([x1, y1, r1], i) => {
+      const [x2, y2, r2] = line[i + 1] ?? line[i],
+        [dx, dy] = [x2 - x1, y2 - y1],
+        long = dx * dx + dy * dy,
+        out = Math.max(r1, r2) + FAR;
+      const from = (a, b) => Math.max(0, Math.floor(Math.min(a, b) - out)),
+        to = (a, b, most) => Math.min(most, Math.ceil(Math.max(a, b) + out));
+      for (let y = from(y1, y2); y < to(y1, y2, down); y++)
+        for (let x = from(x1, x2); x < to(x1, x2, across); x++) {
+          const [px, py] = [x + 0.5 - x1, y + 0.5 - y1],
+            part = long ? Math.max(0, Math.min(1, (px * dx + py * dy) / long)) : 0,
+            d = Math.hypot(px - part * dx, py - part * dy) - (r1 + (r2 - r1) * part);
+          if (d < far[y * across + x]) far[y * across + x] = d;
+        }
+    });
+  return (x, y) => far[Math.floor(y) * across + Math.floor(x)];
+}
 const lineOn =
-  ({ x, y, area, shape }, [left, top, across, down], scale) =>
+  ({ x, y, area, shape, ink }, [left, top, across, down], scale) =>
   (pixels, size) => {
+    if (ink) {
+      draws(pixels, size, outside(inkOn(ink, [left, top], scale), size), [
+        [WHITE, -Infinity, 2],
+        [rgb(INK), -Infinity, 0],
+      ]);
+      return;
+    }
     if (!area) {
       const from = (px, py) => Math.hypot(px - (x - left), py - (y - top));
       draws(pixels, size, (px, py) => from(px, py) - 36, LINE);
@@ -296,8 +351,10 @@ export async function closeUps({ folder, pins }, launch, waits = WAITS_MS) {
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(new URL(import.meta.url))) {
   const launch = async (size) =>
     (await import(pathToFileURL(join(homedir(), ".claude/skills/uat/walk.mjs")).href)).launchChrome(size);
+  const asked = process.argv[2],
+    inFile = !asked.startsWith("{"),
+    asks = inFile ? await readFile(asked, "utf8") : asked;
+  if (inFile) await unlink(asked).catch(() => {});
   // It ends here even while a browser that never came up is still being waited for.
-  process.stdout.write(`${JSON.stringify(await closeUps(JSON.parse(process.argv[2]), launch))}\n`, () =>
-    process.exit(),
-  );
+  process.stdout.write(`${JSON.stringify(await closeUps(JSON.parse(asks), launch))}\n`, () => process.exit());
 }

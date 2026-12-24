@@ -262,7 +262,7 @@ const markOf = ({ n, says }) => (n ? `mark ${n}${says ? `, "${says}"` : ""}` : `
 // A session gets a picture past this shrunk, so it's told which size the numbers are for.
 const shrinks = ([wide, high]) => Math.max(wide, high) > 1568 || Math.ceil(wide / 28) * Math.ceil(high / 28) > 1568;
 // Where an area is, in the way Claude reads places best: whole pixels from the top left, and a crop for what's small in it.
-function areaLines({ area, shape, of }, { panels = [], marks = [], mark, closeUp, crop, size } = {}) {
+function areaLines({ area, shape, ink, of }, { panels = [], marks = [], mark, closeUp, crop, size } = {}) {
   const at = panels.length
       ? `In the panel${panels.length > 1 ? "s" : ""} ${panels.map((cap) => `"${cap}"`).join(" and ")}`
       : "",
@@ -273,10 +273,10 @@ function areaLines({ area, shape, of }, { panels = [], marks = [], mark, closeUp
         : "";
   const cut = crop && [crop[2] - crop[0], crop[3] - crop[1]];
   return [
-    `Area: ${shape === "circle" ? "the circle in " : ""}[${area.join(", ")}], as [x1, y1, x2, y2] in pixels from the top left of the full picture, ${of[0]} × ${of[1]} px${shrinks(of) ? ". You may see it shrunk, so scale these to match" : ""}`,
+    `Area: ${ink ? `the freehand mark${ink.length > 1 ? `, ${ink.length} strokes,` : ""} I drew with a red marker, in ` : shape === "circle" ? "the circle in " : ""}[${area.join(", ")}], as [x1, y1, x2, y2] in pixels from the top left of the full picture, ${of[0]} × ${of[1]} px${shrinks(of) ? ". You may see it shrunk, so scale these to match" : ""}`,
     [at, what].filter(Boolean).join(", "),
     closeUp &&
-      `Close-up, the area outlined in orange${crop ? `, showing [${crop.join(", ")}] of the picture${size && size[0] < cut[0] ? ` at ${size[0]} × ${size[1]} px` : ""}` : ""}: ${closeUp}`,
+      `Close-up, ${ink ? "with my red mark on it" : "the area outlined in orange"}${crop ? `, showing [${crop.join(", ")}] of the picture${size && size[0] < cut[0] ? ` at ${size[0]} × ${size[1]} px` : ""}` : ""}: ${closeUp}`,
   ];
 }
 function spotLines({ text, spot }, { file, panel, mark, changed, closeUp, ...seen } = {}) {
@@ -290,7 +290,7 @@ function spotLines({ text, spot }, { file, panel, mark, changed, closeUp, ...see
       there,
       caption && `Caption: ${caption}`,
       cut,
-      changed && "The picture was changed or moved after I drew the area.",
+      changed && `The picture was changed or moved after I drew the ${spot.ink ? "mark" : "area"}.`,
     ].filter(Boolean);
   }
   return [
@@ -310,7 +310,7 @@ export function commentsText(doc, list, beside = false, seen = {}) {
   const items = inOrder.map(({ id, on, text, was, changed }, i) => {
     const place = on.section ? `in "${on.section}"` : null;
     const head = [
-      `Comment ${i + 1}${was ? `, sent before (${whenIn(was)}) and edited since` : ""}: on ${on.spot ? `one ${on.spot.area ? "area" : "spot"} of the` : "the"} ${nameOf(on)}`,
+      `Comment ${i + 1}${was ? `, sent before (${whenIn(was)}) and edited since` : ""}: on ${on.spot?.ink ? "what I marked by hand on the" : on.spot ? `one ${on.spot.area ? "area" : "spot"} of the` : "the"} ${nameOf(on)}`,
       on.kind === "verdict" ? null : place,
     ]
       .filter(Boolean)

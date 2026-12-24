@@ -2,25 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod } from "../../test/fake-host.mjs";
 
-const { areaFrom, areaMoved, areaSized, besidePin, lookClose, spotOn } = await loadMod("tc-docs/pins.js");
+const { areaFrom, areaMoved, areaOn, areaSized, besidePin, lookClose, spotOn } = await loadMod("tc-docs/pins.js");
 const SIZE = { width: 1000, height: 600 };
 
-test("an area drawn past an edge ends there, and a circle stays round", () => {
-  assert.deepEqual(areaFrom({ x: 900.4, y: 500.6 }, { x: 2000, y: 900 }, "box", SIZE), [900, 500, 1000, 600]);
-  assert.deepEqual(
-    areaFrom({ x: 1000, y: 600 }, { x: 1000, y: 600 }, "box", SIZE),
-    [999, 599, 1000, 600],
-    "never empty",
-  );
-  for (const to of [
-    { x: 5000, y: 700 },
-    { x: -50, y: 0 },
-    { x: 300, y: 9000 },
-  ]) {
-    const [x1, y1, x2, y2] = areaFrom({ x: 700, y: 400 }, to, "circle", SIZE);
-    assert.equal(x2 - x1, y2 - y1);
-    assert.ok(x1 >= 0 && y1 >= 0 && x2 <= 1000 && y2 <= 600);
-  }
+test("an area drawn past an edge ends there, and is never empty", () => {
+  assert.deepEqual(areaFrom({ x: 900.4, y: 500.6 }, { x: 2000, y: 900 }, SIZE), [900, 500, 1000, 600]);
+  assert.deepEqual(areaFrom({ x: 1000, y: 600 }, { x: 1000, y: 600 }, SIZE), [999, 599, 1000, 600]);
 });
 
 test("a moved area keeps its size, a box resizes from the corner across, and a circle from its middle", () => {
@@ -85,4 +72,49 @@ test("a spot put on a picture's light copy isn't on a changed picture", async ()
     [await changed("now.png"), await changed("now-light.png"), await changed("then.png")],
     [false, false, true],
   );
+});
+
+test("a lot of ink goes to the close-ups by a file, since a command holds only so much", async () => {
+  const line = Array.from({ length: 9000 }, (_, i) => i % 900),
+    doc = { path: "/d/plan.md", blocks: [{ kind: "image", src: "a.png", text: "![A](a.png)" }] },
+    spot = { shape: "ink", area: [0, 0, 900, 900], ink: [line], of: [1000, 1000], src: "a.png" },
+    asked = [],
+    written = [];
+  host.reset({
+    exec: async (_program, args) => (asked.push(args[1]), { code: 0, stdout: "{}", stderr: "" }),
+    writeTextFile: async (...given) => void written.push(given),
+  });
+  const look = (ink) =>
+    lookClose(doc, [{ id: "c", on: { index: 0, text: "![A](a.png)", spot: { ...spot, ink } } }], async () => null);
+  await look([line]);
+  await look([line.slice(0, 30)]);
+  assert.deepEqual([written.length, written[0][0], JSON.parse(written[0][1]).pins[0].ink], [1, asked[0], [line]]);
+  assert.deepEqual(JSON.parse(asked[1]).pins[0].ink, [line.slice(0, 30)]);
+});
+
+test("on a picture drawn again taller a mark's pin and area stay with its ink, which keeps its shape", () => {
+  const spot = { ink: [[100, 300, 4, 300, 320, 4, 500, 300, 4]], area: [96, 296, 504, 324], of: [1000, 600] },
+    taller = { width: 2000, height: 3000 };
+  assert.deepEqual(spotOn(spot, taller), { x: 192, y: 592, left: true });
+  assert.deepEqual(areaOn(spot, taller), { x: 192, y: 592, wide: 816, high: 56 });
+  assert.equal(spotOn(spot, { width: 1000, height: 200 }).y, 200, "one drawn again shorter still shows it");
+});
+
+test("a mark's pin and box stand at the start of an arrow, off what it points at, and at the upper right of a loop", () => {
+  const on = (ink) => spotOn({ ink, area: [0, 0, 1, 1], of: [1000, 600] }, SIZE),
+    arrow = on([[100, 300, 4, 300, 320, 4, 500, 300, 4]]);
+  assert.deepEqual(arrow, { x: 96, y: 296, left: true });
+  assert.equal(on([[500, 300, 4, 300, 320, 4, 100, 300, 4]]).left, false, "drawn the other way");
+  const loop = Array.from({ length: 13 }, (_, i) => [
+      300 + 100 * Math.cos((i / 6) * Math.PI),
+      300 + 100 * Math.sin((i / 6) * Math.PI),
+      4,
+    ]).flat(),
+    at = on([loop]);
+  assert.ok(at.x > 330 && at.y < 270 && !at.left);
+  assert.deepEqual(on([loop, [700, 500, 4, 800, 50, 4]]), at, "it stays there as more is drawn");
+  const pane = { left: 12, top: 12, right: 988, bottom: 700 },
+    area = { x: 400, y: 280, wide: 200, high: 60 },
+    { x } = besidePin({ x: 400, y: 300, left: true }, { wide: 320, tall: 84 }, pane, area);
+  assert.ok(x + 320 < 400);
 });

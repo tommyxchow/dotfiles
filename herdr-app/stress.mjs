@@ -5,7 +5,7 @@
 //   node herdr-app/stress.mjs --installs [--code <herdr-app folder>]
 //
 // `--pointer` takes about a minute and is for a change to a panel: it sweeps the pointer over the Inbox with confetti lying there, over
-// the agents and over Home, and fails (exit 1) when one draw of ours takes over 16ms, which is a frame. Windows only, since a Mac asks
+// the agents, over Home and over a picture with the marker down, and fails (exit 1) when one draw of ours takes over 16ms, which is a frame. Windows only, since a Mac asks
 // the person before a program may move the pointer.
 //
 // `--installs` takes about two minutes: it saves a shared file four times over, as installs do, and fails when that leaves too much in the
@@ -296,6 +296,7 @@ const ACTS = `export const ACTS = {
     for (const list of view.over) cx.notify(list);
     cx.notify();
   },
+  marker: (view, _args, cx) => { view.marking = { on: true, shape: "ink" }; view.pen ??= view.penOut?.(cx); cx.notify(); },
   jump: (view, [share], cx) => { const doc = view.doc(), heads = doc.blocks.flatMap((b, i) => (b.kind === "h2" ? [i] : [])); view.jump(doc, heads[Math.floor((heads.length - 1) * share)], cx); },
 };
 export const KEYS = { "tc-docs": (view) => (view.docs || view.early ? view.here() : undefined) };
@@ -556,12 +557,25 @@ async function docs({ steps, command, again }) {
 
 // Where the last run is kept, for the board (board.mjs) to show beside how long each part takes.
 export const SCREENS = join(process.env.XDG_STATE_HOME ?? join(homedir(), ".local/state"), "herdr-photos/stress.json");
-// Over what the pointer goes, in px of the window at zoom 1, `of` which panels, and what it opens first. `rows` are the small views in one.
+// Over what the pointer goes, in px of the window at zoom 1, `of` which panels, and what's done first. `rows` are the small views in one. `down` keeps the button down.
+const HOME = { name: "", what: "run", args: ["tc-docs.page=home"], key: "home" };
 const SWEEPS = [
   { name: "Over the Inbox's confetti", x: [16, 420], y: [112, 134], of: ["tc-side inbox", "tc-side rows"] },
   { name: "Over the agents", x: [16, 420], y: [330, 800], of: ["tc-side agents", "tc-side rows"] },
   { name: "Over the list of docs", x: [840, 1550], y: [380, 1000], of: ["tc-docs", "tc-docs rows"] },
-  { name: "Over Home", x: [470, 1880], y: [120, 1000], of: ["tc-docs", "tc-docs rows"], page: "home" },
+  { name: "Over Home", x: [470, 1880], y: [120, 1000], of: ["tc-docs", "tc-docs rows"], first: [HOME] },
+  {
+    name: "Drawing on a picture",
+    x: [800, 1500],
+    y: [250, 800],
+    of: ["tc-docs", "tc-docs rows"],
+    first: [
+      { name: "", ...press("heavy-a") },
+      { name: "", what: "run", args: ["tc-docs.image=1"], key: open("heavy-a") },
+      { name: "", what: "marker", key: open("heavy-a") },
+    ],
+    down: true,
+  },
 ];
 const FRAME = 16,
   SWEEP_MS = 3000,
@@ -590,18 +604,19 @@ async function sweeps({ steps, command, app }) {
       mover.stdin.write(`${line}\n`);
       return done;
     },
-    to = (x, y) => say(`${Math.round(x * zoom)} ${Math.round(y * zoom)}`);
+    to = (x, y, how = "") => say(`${how}${Math.round(x * zoom)} ${Math.round(y * zoom)}`);
   const within = ([from, end], share) => from + (end - from) * (0.5 + 0.5 * Math.sin(share));
   try {
     await heard();
     command("space.select", "--index", "1");
     command("tab.new", "--mod", "tc-docs", "--name", "Docs");
     const out = [];
-    for (const { name, x, y, of, page } of SWEEPS) {
-      if (page) await steps([{ name: "", what: "run", args: [`tc-docs.page=${page}`], key: page }]);
+    for (const { name, x, y, of, first = [], down = false } of SWEEPS) {
+      await steps(first);
       const tries = [];
       for (let i = 0; i < TRIES; i++) {
         await say("active");
+        if (down) await to(within(x, 0), within(y, 0), "down ");
         // It counts at once, since a step waits for the panels to go still first, and they don't while the pointer moves.
         let over = false;
         const counting = steps([{ name, what: "rest", wait: SWEEP_MS, whole: true, atOnce: true }]).finally(() => {
@@ -614,6 +629,7 @@ async function sweeps({ steps, command, app }) {
           }
         })();
         const [[got]] = await Promise.all([counting, moving]);
+        if (down) await to(within(x, 0), within(y, 0), "up ");
         tries.push(got);
       }
       out.push(sweepOf({ name, of }, tries));

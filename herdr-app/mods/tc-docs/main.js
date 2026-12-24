@@ -202,7 +202,9 @@ import { BESIDE, BUTTON, Comments, WIDEST } from "./comments.js";
 import { VERDICT, WHOLE, anchorOf, commentsOn, placeOf } from "./comment-store.js";
 import { BUBBLE, FILLED } from "./shared/comments.js";
 import { Pictures } from "./pictures.js";
-import { DRAGGED, PIN_OFF, SMALL_PIN, areaOn, pinAt, ringOf, spotOn } from "./pins.js";
+import { DRAGGED, PIN_OFF, SMALL_PIN, areaOn, pinAt, ringOf, spotOn, spotTo } from "./pins.js";
+import { inkArea, isBeside } from "./ink.js";
+import { Pen, RED, marksOf } from "./pen.js";
 import { RightMenu } from "./right-menu.js";
 import { switchMark, switchTip } from "./shared/changed.js";
 import { barIn, isZoomed, keepsKeys, pastContents, sayBar } from "./shared/page-bar.js";
@@ -481,6 +483,10 @@ const APART = 16,
   NAMED = 60; // Between two facts under a title, what a button there has around its words, and what a session's name with its icon keeps before the length goes, and before the time does.
 const factPx = (words) => textPx(words, 13); // How wide a fact there draws.
 // What commenting has on in the picture's bar is blue, like the area it draws: the fill alone is too faint for what changes a drag.
+// A text box takes undo before the page hears of it, so this takes it first, in a comment's box right after a stroke.
+const INKED = "DocsInked";
+const UNINK = "docs-take-back-stroke";
+const STROKES = 24; // The most in one comment, since every panel holds a copy of it.
 const blueIf = (t, on) => (e) => (on ? e.text_color(t.focus) : e);
 const HOLD = 1000; // How long a resize's new heights have to come in.
 // A handoff still waiting after this is from before a restart.
@@ -2862,6 +2868,9 @@ export default class Docs extends View {
         this.activity.openSearch(cx);
       } else return;
     } else if (e.key === "escape" && this.zoomed) this.backOut(cx);
+    else if ((e.keystroke === "ctrl-z" || e.keystroke === "cmd-z") && this.zoomed && this.unInk(cx)) {
+      /* a stroke went */
+    }
     // What's typed in the box over a picture is only words: no key there moves it or goes to the next. Asked of Herdr here,
     // since it says that the box has the keyboard only while its window is in front.
     else if (this.writesOn(this.zoomed) && !this.handle.is_focused()) return;
@@ -6853,6 +6862,7 @@ export default class Docs extends View {
           .bottom(0)
           .overflow_hidden()
           .track_focus(this.handle)
+          .on_action(UNINK, (_e, cx) => this.unInk(cx))
           .on_key_down((e, cx) => {
             if (e.key === "escape" || view?.size) this.key(e, cx);
             else this.pastes(e, cx);
@@ -6927,7 +6937,7 @@ export default class Docs extends View {
     return {
       ...(at && this.pinsOver(t, view, at)),
       back: (cx) => this.backOut(cx),
-      comment: this.commentButton(t, view),
+      comment: this.commentButtons(t, view),
       box: this.writesOn(view) ? this.boxOver(t) : null,
       ...(picture && {
         copy: this.pictures.button(t, picture, 7),
@@ -6959,87 +6969,93 @@ export default class Docs extends View {
   writesOnAll(view) {
     return this.writesOn(view) && !this.comments.box.on.spot;
   }
-  // The one beside a picture in the page, in the bar: it turns commenting on and off. It's filled once the picture has a comment, and bright until that was sent.
-  commentButton(t, view) {
-    const at = this.commentedAt(view),
-      last = at && this.comments.lastOn(at.doc, at.index),
-      { on } = this.marking;
-    if (!at) return null;
+  // A button in the enlarged picture's bar that has something on.
+  markButton(t, id, icon, on, tip, press) {
     return toggleButton(
-      "zoomed-comment",
-      swap(
-        t,
-        `zoomed-bubble-${at.index}`,
-        last,
-        BUBBLE,
-        svg(FILLED)
-          .size(ICON_PX)
-          .text_color(on ? t.focus : last?.sent ? t.muted : t.foreground),
-      ),
+      id,
+      icon,
       on,
-      on
-        ? { title: "Stop commenting", keys: ["Esc"] }
-        : { title: "Comment on part of the image", under: "Click a spot, or drag over an area", picture: DRAGGED },
+      tip,
       t,
       (cx) => {
         cx.stop_propagation();
-        if (on) this.stopMarking();
-        else this.marking.on = true;
+        press(cx);
         cx.notify();
       },
       false,
       7,
     ).map(blueIf(t, on));
   }
-  // Commenting stays on after a comment and on the next picture, until its button, Escape, or the picture closing ends it. The words in an open box wait as a draft.
-  stopMarking() {
-    this.marking.on = false;
-    if (this.writesOn(this.zoomed)) this.shutBox();
+  // What wet ink is drawn by, and its undo, from the first time the marker is picked.
+  penOut(cx) {
+    cx.bind_keys(["ctrl-z", "cmd-z"].map((keystroke) => ({ keystroke, action: UNINK, context: `${INKED} > Input` })));
+    return cx.new(Pen, { of: () => this.zoomed?.wet ?? null });
   }
-  // What the bar has while you're commenting: what a drag draws, and a comment on all of the picture.
-  markTools(t, view, { doc, index }) {
-    const { marking } = this,
-      last = this.comments.lastOn(doc, index),
-      open = this.writesOnAll(view);
-    const shape = (name) =>
-      toggleButton(
-        `zoomed-${name}`,
-        `${ICON}/${name === "box" ? "square" : name}.svg`,
-        marking.shape === name,
-        `Drag to draw a ${name}`,
-        t,
-        (cx) => {
-          cx.stop_propagation();
-          marking.shape = name;
-          cx.notify();
-        },
-        false,
-        7,
-      ).map(blueIf(t, marking.shape === name));
+  // The two in the bar: a comment on all of the picture, and the one that turns commenting on parts of it on and off. The first is filled once
+  // the picture has one, and bright until that was sent.
+  commentButtons(t, view) {
+    const at = this.commentedAt(view),
+      last = at && this.comments.lastOn(at.doc, at.index),
+      open = this.writesOnAll(view),
+      { on } = this.marking;
+    if (!at) return null;
     return [
-      shape("box"),
-      shape("circle"),
-      floatRule(t),
-      toggleButton(
+      this.markButton(
+        t,
         "zoomed-whole",
-        `${ICON}/image.svg`,
+        swap(
+          t,
+          `zoomed-bubble-${at.index}`,
+          last,
+          BUBBLE,
+          svg(FILLED)
+            .size(ICON_PX)
+            .text_color(open ? t.focus : last?.sent ? t.muted : t.foreground),
+        ),
         open,
         open
-          ? "Close the comment"
+          ? { title: "Close the comment", keys: ["Esc"] }
           : last
             ? last.sent
               ? "Edit the comment on the whole image"
               : "Edit the comment on the whole image, not sent yet"
             : "Comment on the whole image",
+        () => this.commentOver(),
+      ),
+      this.markButton(
         t,
-        (cx) => {
-          cx.stop_propagation();
-          this.commentOver();
-          cx.notify();
+        "zoomed-draw",
+        `${ICON}/pencil.svg`,
+        on,
+        on
+          ? { title: "Stop marking", keys: ["Esc"] }
+          : { title: "Mark part of the image", under: "Click a spot, drag over an area, or draw", picture: DRAGGED },
+        () => {
+          if (on) this.stopMarking();
+          else this.marking = { on: true, shape: "box" };
         },
-        false,
-        7,
-      ).map(blueIf(t, open)),
+      ),
+    ];
+  }
+  // Commenting stays on after a comment and on the next picture, until its button, Escape, or the picture closing ends it. The words in an open box wait as a draft.
+  stopMarking() {
+    this.marking.on = false;
+    if (this.writesOn(this.zoomed) && !this.writesOnAll(this.zoomed)) this.shutBox();
+  }
+  // What the bar has while you're commenting: what a drag draws. The marker is red while it's picked, like its ink.
+  markTools(t) {
+    const { marking } = this;
+    const tool = (shape, id, icon, tip) =>
+      this.markButton(t, id, `${ICON}/${icon}.svg`, marking.shape === shape, tip, (cx) => {
+        marking.shape = shape;
+        if (shape === "ink") this.pen ??= this.penOut(cx);
+      });
+    return [
+      tool("box", "zoomed-box", "square", "Drag to draw a box"),
+      tool("ink", "zoomed-marker", "scribble", {
+        title: "Draw with a marker",
+        under: `${window()?.platform === "macos" ? "Cmd" : "Ctrl"}+Z undoes a stroke`,
+      }).when(marking.shape === "ink", (e) => e.text_color(RED)),
     ];
   }
   // The pins and areas on the enlarged picture, what puts one there, moves it or opens it, and what sends them.
@@ -7061,10 +7077,15 @@ export default class Docs extends View {
       }),
       marks: {
         shape: this.marking.on ? this.marking.shape : null,
-        tools: this.marking.on ? this.markTools(t, view, { doc, index }) : [],
+        tools: this.markTools(t),
+        pen: this.pen ?? null,
         put: (spot) => this.putSpot(spot),
         draw: (area, shape) => this.putSpot({ area, shape }),
-        reshape: (id, area) => comments.reshape(doc, id, { area, ...this.seenOn(view, { doc, index }) }),
+        ink: (stroke, area, px) => this.putInk(stroke, area, px),
+        reshape: (id, area) => {
+          const { spot } = comments.pinsOn(doc, index).find((c) => c.id === id)?.on ?? {};
+          if (spot) comments.reshape(doc, id, { ...spotTo(spot, area), ...this.seenOn(view, { doc, index }) });
+        },
       },
       openPin: (id) => {
         if (id === open) this.shutBox();
@@ -7093,6 +7114,63 @@ export default class Docs extends View {
         view.fresh = this.comments.box.id;
       });
   }
+  // The open comment's own ink, while more can be added to it or taken back.
+  inkOpen(view = this.zoomed) {
+    const { box } = this.comments,
+      doc = this.doc();
+    // One on its way to the session is as good as sent.
+    return this.writesOn(view) && box.on.spot?.ink && !this.comments.asShown(doc).find((c) => c.id === box.id)?.sent
+      ? box
+      : null;
+  }
+  // A stroke with the marker. An arrow and its head, or two loops, are one comment: a stroke goes with the open one until you've typed something, and
+  // after that only where it's on what's drawn there or right beside it.
+  putInk(stroke, area, px) {
+    const view = this.zoomed,
+      at = view && this.commentedAt(view),
+      box = at && this.inkOpen(view),
+      { spot } = box?.on ?? {};
+    const joins =
+      spot &&
+      spot.ink.length < STROKES &&
+      String(spot.of) === String(this.seenOn(view, at).of) &&
+      (!this.comments.input.value().trim() || isBeside(spot.area, area, px));
+    const { strokes } = this.comments;
+    if (joins) {
+      const ink = [...spot.ink, stroke];
+      this.writeOver(view, at, () => {
+        this.comments.reshape(at.doc, box.id, { ink, area: inkArea(ink, view.size) });
+        this.comments.goOn();
+      });
+    } else this.putSpot({ shape: "ink", ink: [stroke], area });
+    const { id } = this.comments.box ?? {};
+    this.comments.strokes = { id, count: joins && strokes?.id === id ? strokes.count + 1 : 1 };
+  }
+  // Whether undo is for the last stroke. After a word is typed it's for the words, as anywhere.
+  canUnInk() {
+    const { strokes } = this.comments;
+    return Boolean(strokes?.count) && this.inkOpen()?.id === strokes.id;
+  }
+  // Takes the last stroke back, and with the only one its comment.
+  unInk(cx) {
+    const { wet } = this.zoomed ?? {};
+    if (wet && !wet.dries) {
+      this.zoomed.letGo(cx);
+      return true;
+    }
+    if (!this.canUnInk()) return false;
+    const box = this.inkOpen();
+    const ink = box.on.spot.ink.slice(0, -1);
+    this.zoomed.unwet(cx);
+    if (ink.length) this.comments.reshape(this.doc(), box.id, { ink, area: inkArea(ink, this.zoomed.size) });
+    else {
+      this.comments.cancel(this.doc());
+      this.handle.focus();
+    }
+    this.comments.strokes.count -= 1;
+    cx.notify();
+    return true;
+  }
   openPin(id) {
     const view = this.zoomed,
       at = view && this.commentedAt(view);
@@ -7106,8 +7184,16 @@ export default class Docs extends View {
   pinnedIn(t, el, { id, path, wide, high }, set) {
     const size = this.images.get(`${set.doc.key}|${set.blocks[set.index].src}`)?.size,
       pins = size && high ? this.comments.pinsOn(set.doc, set.index).filter((c) => c.text.trim()) : [];
+    // Only for a picture with ink, whose size is known then. One drawn again at another height can leave ink past its end.
+    const inked = pins
+        .filter((c) => c.on.spot.ink)
+        .map(({ on: { spot } }) => ({ ink: spot.ink, scale: wide / spot.of[0] })),
+      ink = marksOf("small-ink", inked, { x: 0, y: 0 }, true),
+      inks = inked.length
+        ? [div().absolute().left(0).top(0).w(wide).h(high).overflow_hidden().children([ink.edge, ink.red])]
+        : [];
     const areas = pins
-      .filter((c) => c.on.spot.area)
+      .filter((c) => c.on.spot.area && !c.on.spot.ink)
       .map((c) => {
         const at = areaOn(c.on.spot, size),
           across = wide / size.width,
@@ -7120,7 +7206,7 @@ export default class Docs extends View {
           true,
         );
       });
-    return el.children(areas).children(
+    return el.children([...inks, ...areas]).children(
       pins.map((c) => {
         const at = spotOn(c.on.spot, size),
           pin = `small-pin-${c.id}`,
@@ -7129,7 +7215,8 @@ export default class Docs extends View {
           t,
           pin,
           {
-            x: (at.x * wide) / size.width + off,
+            left: at.left,
+            x: (at.x * wide) / size.width + (at.left ? -off : off),
             y: (at.y * high) / size.height - off,
             sent: Boolean(c.sent),
             open: this.comments.points === c.id,
@@ -7189,6 +7276,7 @@ export default class Docs extends View {
       id: `over-${id}`,
       wide: WIDEST,
       at: on.spot,
+      keys: this.canUnInk() ? INKED : null,
       draw: (wide) =>
         comments.writer(
           t,
@@ -7220,7 +7308,7 @@ export default class Docs extends View {
   }
   // Escape, Back and a press beside the picture end what's on top: an area being drawn, then the box, whose words wait as a draft, then commenting, then the picture.
   backOut(cx) {
-    if (this.zoomed.letGo()) return;
+    if (this.zoomed.letGo(cx)) return;
     if (this.writesOn(this.zoomed)) this.shutBox();
     else if (this.marking.on && this.commentedAt(this.zoomed)) this.marking.on = false;
     else this.closeImage(cx);
@@ -7537,6 +7625,7 @@ export default class Docs extends View {
         .bg(t.background)
         .track_focus(this.handle)
         .on_key_down((e, cx) => this.key(e, cx))
+        .on_action(UNINK, (_e, cx) => this.unInk(cx))
         .on_mouse_down("left", (e) => {
           // A press that gets here isn't on the button by a selection. Herdr doesn't say so when that scrolled away from under the pointer.
           if (this.picked) this.picked.over = false;

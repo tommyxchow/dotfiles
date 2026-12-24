@@ -4739,6 +4739,10 @@ test("a question's picture, opened from the Inbox, is the picture view alone, an
   docs.aloneTick(cx);
   const drawn = docs.render(cx);
   assert.deepEqual([docs.zoomed.alt, Boolean(find(drawn, "zoomed")), find(drawn, "docs")], ["Two looks", true, null]);
+  assert.ok(
+    find(drawn, "docs-picture").handlers["on_action docs-take-back-stroke"],
+    "a text box there takes the undo key as its own, so the page has to hear it as an action",
+  );
   assert.deepEqual([host.state.localStorage.open, host.state.localStorage.active], ['["other"]', "other"]);
   docs.key({ key: "escape", keystroke: "escape" }, cx);
   assert.deepEqual(
