@@ -162,7 +162,7 @@ import {
   CodeButtons,
 } from "./shared/page.js";
 import { atMost } from "./shared/at-most.js";
-import { codeFont, codeWords, codeWordsPx } from "./shared/code-font.js";
+import { codeBeside, codeFont, codeWords, codeWordsPx } from "./shared/code-font.js";
 import { imageCopier } from "./shared/doc-images.js";
 import { floatBar } from "./shared/float-bar.js";
 import {
@@ -2134,7 +2134,7 @@ export default class Files extends View {
             .min_w(0)
             .px(goesBack ? 6 : 8)
             .overflow_hidden()
-            .map(codeWords(1))
+            .map(codeBeside())
             .map(tipOn(t, "file-path", !whole && pathTip(file.line > 1 ? `${file.path}:${file.line}` : file.path)))
             .map(offersCopy("Copy path", file.path))
             // Beside its folder the name fits whole, and takes no part in the squeeze, as in Changes' rows.

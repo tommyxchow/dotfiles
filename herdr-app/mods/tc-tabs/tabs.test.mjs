@@ -183,6 +183,13 @@ test("a session alone in its tab says where it works beside the tabs, which give
     };
   row.rowWidth = 1400;
   assert.equal(says(), "api · nav");
+  // Its letters' own middle is where the buttons' is, which takes one pixel of the screen whatever the zoom.
+  const lift = (zoom) => {
+    host.state.settings = { ...host.state.settings, zoom };
+    row.rowWidth = 1400 * zoom;
+    return style(find(draw(), "where"), "top");
+  };
+  assert.deepEqual([lift(2), lift(1)], [-0.5, -1]);
   // A right click on it and its button open the same menu.
   find(draw(), "more").handlers["on_mouse_down left"](
     { bounds: { x: 900, y: 10, width: 28, height: 28 } },

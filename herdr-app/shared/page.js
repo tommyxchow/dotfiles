@@ -9,7 +9,7 @@ import { listOf, columnsOf, headless, literal, cells, codeOf, plain, wordsOf, FI
 import { textButton, toggleButton } from "./buttons.js";
 import { forTheme } from "./doc-images.js";
 import { CodeColors, drawColors } from "./code-colors.js";
-import { codeFont, codeWords, codeWordsPx } from "./code-font.js";
+import { codeBeside, codeFont, codeWords, codeWordsPx } from "./code-font.js";
 import { folderIn, textPx } from "./lines.js";
 import { readingFont } from "./reading-font.js";
 import { curly, curlyHeading, exactly } from "./quotes.js";
@@ -456,7 +456,7 @@ function codeBox(
         .min_w(Math.min(NAME_LEAST, namePx(name, TEXT)))
         .truncate()
         .text_ellipsis_middle()
-        .when(Boolean(file), (e) => e.map(codeWords(1)))
+        .when(Boolean(file), (e) => e.map(codeBeside()))
         .font_medium()
         .text_color(t.dim)
         .map(tipOn(t, `name-${id}`, namePx(name, TEXT) > fits ? name : null))

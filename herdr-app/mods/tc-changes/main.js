@@ -298,7 +298,7 @@ import { figures, figuresPx } from "./shared/figures.js";
 import { called } from "./shared/hq.js";
 import { closeTab } from "./shared/close-tab.js";
 import { compact, count, thousands } from "./shared/format.js";
-import { codeFont, codeWords, codeWordsPx } from "./shared/code-font.js";
+import { codeBeside, codeFont, codeWords, codeWordsPx } from "./shared/code-font.js";
 import { folderIn, textEm, textPx } from "./shared/lines.js";
 import { failed, notice, quoted } from "./shared/notice.js";
 import { goingTo, iconPx, namedLines, programAt, tipNaming } from "./shared/session-line.js";
@@ -4815,7 +4815,7 @@ export default class Changes extends View {
           .min_w(0)
           .px(parts.steps ? PATH_PAD : 8)
           .overflow_hidden()
-          .map(codeWords(1))
+          .map(codeBeside())
           .font_medium()
           .map(tipOn(t, "file-path", (file.oldPath || !whole) && pathTip(file.path, file.oldPath)))
           .map(offersCopy("Copy path", file.path))

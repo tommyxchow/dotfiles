@@ -29,8 +29,11 @@ export function codeWords(down = 0) {
     el
       .map(font)
       .text_size(CODE_TEXT)
-      .when(down > 0, (e) => e.relative().top(down));
+      .when(down !== 0, (e) => e.relative().top(down));
 }
+// The same for words that stand by themselves among icons and buttons, and not in a line of other words, whose foot they'd share. A path or a branch
+// has hardly a capital, so its letters' own middle is under that of everything there, by about a pixel of the screen at any zoom.
+export const codeBeside = () => codeWords(-1 / (settings()?.zoom ?? 1));
 // How wide they draw, a little over. A letter is 0.6em in nearly every such font, and Menlo's the widest at 0.602, and one it hasn't got is another font's.
 const LETTER_EM = 0.602;
 export const codeWordsPx = (text) => {

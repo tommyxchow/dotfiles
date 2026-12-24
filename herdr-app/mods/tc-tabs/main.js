@@ -65,7 +65,7 @@ import { named } from "./shared/counted.js";
 import { COUNT, setCounting, startCounting } from "./shared/use-count.js";
 import { count } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
-import { codeWords, codeWordsPx } from "./shared/code-font.js";
+import { codeBeside, codeWords, codeWordsPx } from "./shared/code-font.js";
 import { LISTENS, OWN_KEYS } from "./shared/own-keys.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
 import { TEXT, ROW, ICON, dress, lookOf, mix, raised } from "./shared/look.js";
@@ -594,12 +594,19 @@ export default class Tabs extends View {
       })
       .when(says.length > 0, (el) =>
         el.child(
-          div()
+          h_flex()
             .id("where")
             .flex_none()
             .text_color(t.dim)
-            .map(codeWords())
-            .child(says.join(DOT))
+            .map(codeBeside())
+            // The branch is what tells two sessions on one project apart, so it's as bright as the buttons beside it.
+            .children(
+              says.map((one, i) =>
+                div()
+                  .when(one === pane.branch, (el) => el.text_color(t.muted))
+                  .child(i < says.length - 1 ? `${one}${DOT}` : one),
+              ),
+            )
             .map(
               tipOn(t, "where", {
                 title: folderPath(pane.cwd),
