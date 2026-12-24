@@ -1,4 +1,4 @@
-// A list that holds still under the pointer, on Home, in Docs and in the sidebar.
+// A list that holds still under the pointer, on Home, in Docs, in the sidebar, and in Changes and Files.
 
 import { window } from "herdr";
 import { within } from "./hover-card.js";
@@ -10,6 +10,7 @@ const HOLD_MS = 5000;
 export class HeldList {
   asks = null;
   at = 0;
+  dueAt = null;
   hold(asks, now = Date.now()) {
     this.asks = asks;
     this.at = now;
@@ -22,6 +23,26 @@ export class HeldList {
     if (!this.asks || (window()?.active && now - this.at < HOLD_MS)) return false;
     this.drop();
     return true;
+  }
+  // For a list read from disk again and again: whether that waits, now that it's `due` or not. It does while the list is held, and for
+  // HOLD_MS at most, however long the pointer goes on moving.
+  waits(due, now = Date.now()) {
+    this.tick(now);
+    this.dueAt = due && this.asks ? (this.dueAt ?? now) : null;
+    if (this.dueAt === null || now - this.dueAt >= HOLD_MS) {
+      this.dueAt = null;
+      return false;
+    }
+    return true;
+  }
+  // `el` is what such a list is in, and has an id.
+  on(el) {
+    return el
+      .on_mouse_move(() => this.hold(true))
+      .on_hover((over) => {
+        if (over) this.hold(true);
+        else this.drop();
+      });
   }
 }
 

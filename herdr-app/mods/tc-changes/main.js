@@ -370,6 +370,7 @@ import { findKey, findKeys } from "./shared/shortcut.js";
 import { copyButton } from "./shared/page.js";
 import { pathTip } from "./shared/tip-face.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
+import { HeldList } from "./shared/held-list.js";
 import { watchedPath } from "./shared/watched-path.js";
 import { Widths } from "./shared/widths.js";
 import { scrollBar } from "./shared/scroll-bar.js";
@@ -772,6 +773,7 @@ const DRAFT_RESTS = 500; // How long typing rests before it's kept as a draft to
 export default class Changes extends View {
   init(_props, cx) {
     this.motion = new Motion();
+    this.still = new HeldList();
     this.codeFont = codeFont();
     this.files = [];
     this.rows = [];
@@ -2829,8 +2831,10 @@ export default class Changes extends View {
     if (!context) return;
     if (refocused && (context.dirtyAt || !context.watch)) context.catchUp = true;
     if (!active || this.loading) return;
-    const now = Date.now();
-    if (context.catchUp || (context.dirtyAt && now >= context.watchAt) || now >= context.pollAt) this.refresh(cx);
+    const now = Date.now(),
+      due = context.catchUp || (context.dirtyAt && now >= context.watchAt) || now >= context.pollAt;
+    // A session's commit would move the rows as you go to press one.
+    if (!this.still.waits(due) && due) this.refresh(cx);
   }
 
   watch(root, context, cx) {
@@ -5605,8 +5609,10 @@ export default class Changes extends View {
             // The padding sits on the list, inside its scroll, so rows run to the border at both ends.
             .child(
               div()
+                .id("changes-rows")
                 .absolute()
                 .inset_0()
+                .map((el) => this.still.on(el))
                 .child(
                   v_virtual_list(
                     "changes-list",

@@ -470,6 +470,26 @@ async function treePanel(width) {
   return { ...made, read };
 }
 
+test("no file moves under the pointer when one is added or deleted: the tree is read again once it leaves", async () => {
+  const { panel, draw } = await treePanel(830);
+  await panel.loadFolder("");
+  let asked = 0;
+  panel.refresh = () => asked++;
+  panel.loading = false;
+  const list = () => findAll(draw(), (n) => n.elementId?.endsWith("-rows") && n.handlers.on_mouse_move)[0].handlers,
+    due = () => {
+      Object.assign(panel.context, { dirtyAt: 1, watchAt: 0 });
+      asked = 0;
+      panel.refreshIfDue(cx);
+      return asked;
+    };
+  assert.equal(due(), 1);
+  list().on_mouse_move({}, cx);
+  assert.equal(due(), 0);
+  list().on_hover(false, cx);
+  assert.equal(due(), 1);
+});
+
 test("a folder that's gone closes with those in it, and git's letters still update", async () => {
   const { panel, run, read } = await treePanel(830),
     load = panel.loadFolder,

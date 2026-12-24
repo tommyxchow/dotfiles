@@ -1161,8 +1161,10 @@ export class Reader {
       column; // 18 is semibold, a little wider.
     while (notes.length && !roomy()) notes.pop();
     return div()
+      .id("file-lines")
       .w(column)
       .pt(28)
+      .map((el) => this.panel.still.on(el))
       .child(
         h_flex()
           .h(ROW)

@@ -747,3 +747,43 @@ test("ticking a new file off in Reader goes on once its hash is back", async () 
   assert.deepEqual(failed, []);
   assert.ok(told > 0);
 });
+
+test("no file moves under the pointer when a session commits: the list is read again once it leaves or has rested", async (t) => {
+  t.after(() => t.mock.timers.reset());
+  const { panel, cx, settle, draw } = await open();
+  for (const [view, list] of [
+    ["reader", "file-lines"],
+    ["list", "changes-rows"],
+  ]) {
+    panel.showView(view, cx);
+    await settle();
+    const on = () => find(draw(), list).handlers;
+    let asked = 0;
+    panel.refresh = () => asked++;
+    const due = () => {
+      Object.assign(panel.context, { dirtyAt: 1, watchAt: 0 });
+      asked = 0;
+      panel.refreshIfDue(cx);
+      return asked;
+    };
+    assert.equal(due(), 1, view);
+    on().on_mouse_move({}, cx);
+    assert.equal(due(), 0, "on its way to a row");
+    on().on_hover(false, cx);
+    assert.equal(due(), 1);
+    on().on_mouse_move({}, cx);
+    t.mock.timers.enable({ apis: ["Date"], now: Date.now() + 5001 });
+    assert.equal(due(), 1, "left lying there");
+    const move = on().on_mouse_move; // Once, since a draw looks too.
+    let waited = 0;
+    for (; waited < 20; waited++) {
+      move({}, cx);
+      if (due()) break;
+      t.mock.timers.tick(1000);
+    }
+    assert.equal(waited, 5, "it goes on moving, and the files change all the same");
+    on().on_hover(false, cx);
+    t.mock.timers.reset();
+    delete panel.refresh;
+  }
+});

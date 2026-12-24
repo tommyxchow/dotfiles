@@ -182,6 +182,7 @@ import {
 import { row as listRow } from "./shared/row.js";
 import { field } from "./shared/field.js";
 import { KeepTyping } from "./shared/keep-typing.js";
+import { HeldList } from "./shared/held-list.js";
 import { Motion, NEXT, foldArrow, folderIcon, lights, pop } from "./shared/motion.js";
 import { offersCopy } from "./shared/open-menu.js";
 import { pathTip } from "./shared/tip-face.js";
@@ -456,6 +457,7 @@ const keeps = new KeepTyping("tc-files"); // What's typed stays through a reload
 export default class Files extends View {
   init(_props, cx) {
     this.motion = new Motion();
+    this.still = new HeldList();
     this.saved = new Map();
     this.repos = new Map();
     this.roots = savedRoots();
@@ -848,8 +850,10 @@ export default class Files extends View {
     if (!context) return;
     if (refocused && (context.dirtyAt || !context.watch)) context.catchUp = true;
     if (!active || this.loading) return;
-    const now = Date.now();
-    if (context.catchUp || (context.dirtyAt && now >= context.watchAt) || now >= context.pollAt) this.refresh(cx);
+    const now = Date.now(),
+      due = context.catchUp || (context.dirtyAt && now >= context.watchAt) || now >= context.pollAt;
+    // A session's commit would move the rows as you go to press one.
+    if (!this.still.waits(due) && due) this.refresh(cx);
   }
 
   watch(root, context, cx) {
@@ -2019,8 +2023,10 @@ export default class Files extends View {
       .relative()
       .child(
         div()
+          .id(`${id}-rows`)
           .absolute()
           .inset_0()
+          .map((el) => this.still.on(el))
           .child(
             v_virtual_list(id, count, ROW, keyOf, renderRange)
               .size_full()
