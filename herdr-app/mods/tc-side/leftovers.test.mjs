@@ -1,18 +1,27 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { inspect } from "node:util";
 import {
   claudesNow,
   end,
+  endedToday,
+  isMarked,
+  isServing,
   leftovers,
   named,
   programsNow,
   readFolders,
+  readLsof,
   readMac,
+  readNetstat,
   readWindows,
   run,
+  starterOf,
+  sweep,
 } from "./leftovers.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 
@@ -53,9 +62,11 @@ test("a server whose session has ended is one, with what it started, and says no
       what: "server.mjs",
       folder: "my-app",
       bytes: 2000,
+      near: false,
+      by: "s1",
       all: [
-        { pid: 10, at: NOW - 3 * HOUR },
-        { pid: 11, at: NOW - 2 * HOUR },
+        { pid: 10, at: NOW - 3 * HOUR, from: 400 },
+        { pid: 11, at: NOW - 2 * HOUR, from: 10 },
       ],
     },
   ]);
@@ -327,4 +338,315 @@ test("on this computer it finds this very program", async () => {
   const me = all.find(({ pid }) => pid === process.pid);
   assert.equal(me.from, process.ppid);
   assert.ok(Math.abs(Date.now() - process.uptime() * 1000 - me.at) < 2500, "started when it says");
+});
+
+test("on a Mac, one that lost what started it belongs to the first program of all, and still counts", () => {
+  const first = {
+    pid: 1,
+    from: 0,
+    at: 0,
+    bytes: 1,
+    name: "launchd",
+    folder: "",
+    command: "/sbin/launchd",
+    marks: null,
+  };
+  assert.deepEqual(pids([first, program(10, { from: 1 })]), [10]);
+});
+
+test("a command that's done in a moment counts when it froze, and Herdr's own that stay up never do", () => {
+  const hc = (command) => program(10, { name: "hc", command });
+  const [frozen] = find([hc('C:/x/herdr-core/hc.exe label t1 "usage=7d 6%"')]);
+  assert.equal(frozen.what, "stuck hc label");
+  assert.equal(
+    find([program(10, { name: "herdr-app", command: '"C:/x/herdr-app.exe" status' })])[0].what,
+    "stuck herdr-app status",
+  );
+  for (const command of ["hc.exe serve", "hc run --outlive-parent -- node label", "hc.exe wait label"])
+    assert.deepEqual(find([hc(command)]), [], command);
+  assert.deepEqual(find([program(10, { name: "herdr-app", command: '"C:/x/herdr-app.exe"' })]), []);
+});
+
+test("git's own watcher isn't part of what happened to start it", () => {
+  const git = program(11, { from: 10, name: "git", command: "git fsmonitor--daemon run --detach", at: NOW - HOUR });
+  const [found] = find([program(10), git, program(12, { from: 11, name: "conhost" })]);
+  assert.deepEqual(
+    found.all.map(({ pid }) => pid),
+    [10],
+  );
+});
+
+test("a test window's Herdr that lost its window counts once the session that opened it is over", () => {
+  const [, core, console, shell] = testWindow(),
+    serve = { ...core, command: "C:/x/hc.exe serve" },
+    all = [serve, console, shell],
+    look = (starter, programs = all, more) => find(programs, { starter: () => starter, ...more });
+  const [found, ...rest] = look(MARKS);
+  assert.deepEqual([found.what, found.by, found.all.map(({ pid }) => pid)], ["Test window", "s1", [21, 22, 23]]);
+  assert.deepEqual(rest, []);
+  assert.deepEqual(look(null), [], "nothing says who opened it");
+  assert.deepEqual(look(MARKS, all, { live: [["t1", "C:/x"]] }), [], "that session's terminal is up");
+  const up = { ...program(700), name: "claude", at: NOW - 5 * HOUR, marks: {} };
+  assert.deepEqual(
+    look(MARKS, [...all, up], { claudes: [{ pid: 700, sessionId: "s1" }] }),
+    [],
+    "and so is the session",
+  );
+  const window = program(20, { name: "herdr-app", marks: { ...WINDOW, CLAUDE_PID: "700" } });
+  assert.deepEqual(look(MARKS, [...all, window, up]), [], "its window is still there, and somebody's");
+  assert.equal(look(MARKS, [program(20, { name: "herdr-app", marks: WINDOW }), ...all]).length, 1, "it's listed once");
+  const agent = program(25, { from: 23, name: "claude", marks: { HC_SESSION: "try-10-1", HC_TERMINAL_ID: "t9" } });
+  assert.deepEqual(look(MARKS, [...all, agent]), [], "an agent works in it");
+  assert.deepEqual(look(MARKS, [{ ...serve, marks: {} }]), [], "the person's own Herdr");
+});
+
+test("who opened a test window is read from the folder its script was told to use", () => {
+  const [one, two] = [tempFolder("state-"), tempFolder("state-")],
+    at = join(two, "herdr-core", "try-1-2");
+  mkdirSync(at, { recursive: true });
+  writeFileSync(join(at, "started-by"), "CLAUDECODE=1\nCLAUDE_PID=500\nSECRET=x\n");
+  assert.deepEqual(starterOf("try-1-2", [undefined, one, two]), { CLAUDECODE: "1", CLAUDE_PID: "500" });
+  assert.equal(starterOf("try-1-3", [one, two]), null);
+});
+
+test("a server somebody is connected to is in use, and one only its own programs talk to isn't", () => {
+  const listens = "  TCP    0.0.0.0:3000    0.0.0.0:0    LISTENING    10\r\n",
+    asks = (text, ...all) =>
+      isServing(
+        all.map((pid) => ({ pid })),
+        readNetstat(text),
+        new Set([0, 10, 77]),
+      ),
+    tab =
+      "  TCP    [::1]:3000    [::1]:5123    ESTABLISHED    10\r\n  TCP    [::1]:5123    [::1]:3000    ESTABLISHED    77\r\n";
+  assert.equal(asks(listens, 10), false);
+  assert.equal(asks(listens + tab, 10), true);
+  assert.equal(asks(listens + tab, 10, 77), false, "its own test browser");
+  assert.equal(asks(listens + tab, 77), false, "the one that's connected serves nobody");
+  assert.equal(asks(`${listens}  TCP    127.0.0.1:3000    127.0.0.1:9    TIME_WAIT    0\r\n`, 10), true, "just now");
+  assert.equal(asks(`${listens}  TCP    127.0.0.1:4000    1.1.1.1:443    ESTABLISHED    10\r\n`, 10), false);
+  assert.equal(
+    asks((listens + tab).replace(/ 10\r/g, " 9\r"), 10),
+    true,
+    "the port is still under the number of what started it, which has ended",
+  );
+  assert.equal(
+    isServing([{ pid: 10, from: 9 }], readNetstat((listens + tab).replace(/ 10\r/g, " 9\r")), new Set([0, 9, 10, 77])),
+    true,
+    "and also once another program has that number",
+  );
+  assert.equal(isServing([{ pid: 10 }], null, new Set()), true, "when it can't be told");
+  const mac = "p10\nf21\nn*:3000\nf22\nn127.0.0.1:3000->127.0.0.1:5123\np77\nf9\nn127.0.0.1:5123->127.0.0.1:3000\n";
+  assert.equal(isServing([{ pid: 10 }], readLsof(mac), new Set([10, 77])), true);
+  assert.equal(isServing([{ pid: 10 }, { pid: 77 }], readLsof(mac), new Set([10, 77])), false);
+});
+
+// One sweep after another at the times given, each finding what `looks` says by then. A look right before an end is one too.
+function sweeping() {
+  const folder = tempFolder("sweep-"),
+    seen = join(folder, "seen.json"),
+    log = join(folder, "log.jsonl"),
+    killed = [];
+  const at = (minutes, ...looks) => {
+    let i = 0;
+    return sweep(async () => looks[Math.min(i++, looks.length - 1)], {
+      now: () => NOW + minutes * MIN,
+      kill: async (all) => killed.push(...all.map(({ pid }) => pid)),
+      wait: async () => {},
+      seen,
+      log,
+    });
+  };
+  return {
+    at,
+    killed,
+    log,
+    lines: () =>
+      readFileSync(log, "utf8")
+        .trim()
+        .split("\n")
+        .map((one) => JSON.parse(one)),
+    seen,
+  };
+}
+const one = (more = {}) => ({ ...find([program(10)])[0], serving: false, ...more });
+
+test("one ends by itself once it has been left over for half an hour, with a line that says which", async () => {
+  const { at, killed, lines } = sweeping();
+  assert.deepEqual((await at(0, [one()])).left.length, 1);
+  await at(29, [one()]);
+  assert.deepEqual(killed, []);
+  const { left, ended } = await at(30, [one()], [one()], []);
+  assert.deepEqual([killed, left], [[10], []]);
+  assert.deepEqual(ended, [{ at: NOW + 30 * MIN, what: "server.mjs", folder: "my-app" }]);
+  const [line] = lines();
+  assert.deepEqual([line.pid, line.by, line.since, line.gone], [10, "s1", NOW, true]);
+  assert.ok(!JSON.stringify(line).includes("hunter2"));
+});
+
+test("one that's used, or near a live session, stays, and half an hour starts over from there", async () => {
+  for (const used of [{ serving: true }, { near: true }]) {
+    const { at, killed } = sweeping();
+    await at(0, [one()]);
+    assert.equal((await at(31, [one(used)])).left.length, 1, "it's still in the card");
+    await at(40, [one()]);
+    await at(69, [one()]);
+    assert.deepEqual(killed, []);
+    // Used between the look that found it due and the one right before the end.
+    assert.equal((await at(70, [one()], [one(used)])).ended.length, 0);
+    assert.deepEqual(killed, []);
+  }
+  const { at, killed } = sweeping();
+  await at(0, [one()]);
+  await at(10, []); // Its session was picked up again.
+  await at(35, [one()]);
+  assert.deepEqual(killed, []);
+});
+
+test("one that wouldn't end is said to be there, and isn't tried again at each look", async () => {
+  const { at, killed, lines } = sweeping();
+  await at(0, [one()]);
+  const { left, ended } = await at(30, [one()]);
+  assert.deepEqual([killed, left.length, ended], [[10], 1, []]);
+  assert.deepEqual(
+    lines().map(({ gone }) => gone),
+    [true, false],
+  );
+  await at(40, [one()]);
+  assert.deepEqual(killed, [10]);
+});
+
+test("one that ended has its line also when nothing can be told right after", async () => {
+  const { at, killed, log } = sweeping();
+  await at(0, [one()]);
+  const folder = tempFolder("sweep-cut-");
+  writeFileSync(join(folder, "seen.json"), JSON.stringify({ [`10 ${NOW - 3 * HOUR}`]: NOW }));
+  let looks = 0;
+  const { left, ended } = await sweep(
+    async () => {
+      if (++looks > 2) throw new Error("hc failed");
+      return [one()];
+    },
+    {
+      now: () => NOW + 30 * MIN,
+      kill: async (all) => killed.push(...all),
+      wait: async () => {},
+      seen: join(folder, "seen.json"),
+      log,
+    },
+  );
+  assert.deepEqual([killed.length, left, ended.length], [1, [], 1]);
+});
+
+test("one whose end failed partway has a second line that it stayed", async () => {
+  const folder = tempFolder("sweep-fail-"),
+    log = join(folder, "log.jsonl");
+  writeFileSync(join(folder, "seen.json"), JSON.stringify({ [`10 ${NOW - 3 * HOUR}`]: NOW }));
+  const { left, ended } = await sweep(async () => [one()], {
+    now: () => NOW + 30 * MIN,
+    kill: async () => {
+      throw new Error("timed out");
+    },
+    wait: async () => {},
+    seen: join(folder, "seen.json"),
+    log,
+  });
+  assert.deepEqual([left.length, ended], [1, []]);
+});
+
+test("each that's left says when it may end, or that it's in use", async () => {
+  const { at } = sweeping();
+  const { left } = await at(0, [one(), { ...one(), pid: 11, near: true }]);
+  assert.deepEqual(
+    left.map(({ ends }) => ends),
+    [NOW + 30 * MIN, null],
+  );
+});
+
+test("in a test window it touches nothing of the person's, whose clocks it would start over", () => {
+  const state = tempFolder("state-test-"),
+    said = spawnSync(
+      process.execPath,
+      [fileURLToPath(new URL("leftovers.mjs", import.meta.url)), "sweep", '[["t1","/x"]]'],
+      {
+        env: { ...process.env, HC_SESSION: "try-1-1", XDG_STATE_HOME: state },
+        encoding: "utf8",
+      },
+    );
+  assert.deepEqual(JSON.parse(said.stdout), { left: [], ended: [] });
+  assert.deepEqual(readdirSync(state), []);
+});
+
+test("of two windows that look at once only one ends anything, and one cut off holds up nobody for long", async () => {
+  const { at, killed, seen } = sweeping();
+  // The lock's own age is by this computer's clock.
+  const real = (Date.now() - NOW) / MIN,
+    old = one({ at: Date.now() - 3 * HOUR });
+  await at(real - 60, [old]);
+  writeFileSync(`${seen}.lock`, "1");
+  assert.equal((await at(real, [old])).left.length, 1);
+  assert.deepEqual(killed, []);
+  assert.ok(existsSync(`${seen}.lock`), "it's the other one's");
+  await at(real + 3, [old], [old], []);
+  assert.deepEqual(killed, [10]);
+});
+
+test("a day's list starts at midnight, and half a line in the log is passed over", () => {
+  const day = new Date(2026, 11, 24, 9).getTime(),
+    line = (at, pid, gone = true) => JSON.stringify({ at, gone, what: "vite", folder: "x", pid, began: 1 });
+  const text = [line(day - 10 * HOUR, 1), line(day - HOUR, 2), line(day, 3), line(day, 3, false), '{"at":1'].join("\n");
+  assert.deepEqual(endedToday(text, day), [{ at: day - HOUR, what: "vite", folder: "x" }]);
+});
+
+test("on this computer a program whose session is over ends, and one beside it with no such marks stays", async (t) => {
+  if (!["win32", "darwin"].includes(process.platform)) return;
+  const folder = tempFolder("left-"),
+    gone = spawnSync(process.execPath, ["-e", ""]).pid,
+    bare = Object.fromEntries(
+      Object.entries(process.env).filter(([name]) => !/^(CLAUDE|OPENCODE|HC_|HERDR)/.test(name)),
+    ),
+    marks = { CLAUDECODE: "1", CLAUDE_PID: String(gone), CLAUDE_CODE_SESSION_ID: "over", HC_TERMINAL_ID: "t1" };
+  // Started by a program that ends right after, as an agent's shell does.
+  const starts = (env) =>
+    Number(
+      spawnSync(
+        process.execPath,
+        [
+          "-e",
+          `const c = require("child_process").spawn(process.execPath, ["-e", "setTimeout(() => {}, 90000)"], { detached: true, stdio: "ignore", windowsHide: true });
+           c.unref(); console.log(c.pid)`,
+        ],
+        { cwd: folder, env: { ...bare, ...env }, encoding: "utf8", windowsHide: true },
+      ).stdout,
+    );
+  const [left, theirs] = [starts(marks), starts({})];
+  const isUp = (pid) => {
+    try {
+      return process.kill(pid, 0);
+    } catch {
+      return false;
+    }
+  };
+  t.after(() => [left, theirs].filter(isUp).forEach((pid) => process.kill(pid)));
+  const look = async () =>
+    leftovers(await programsNow(), [["t9", homeless]], { old: 0, claudes: [], config: "", home: "/nowhere" }).filter(
+      ({ pid }) => pid === left || pid === theirs,
+    );
+  const homeless = join(folder, "..", "elsewhere"),
+    found = await look();
+  assert.deepEqual(
+    found.map(({ pid }) => pid),
+    [left],
+  );
+  assert.equal((await end(found, look)).length, 1);
+  assert.deepEqual([left, theirs].map(isUp), [false, true]);
+});
+
+test("a Mac is asked for the folder of a test window's own Herdr too, which says only its name", () => {
+  assert.deepEqual(
+    [{ HC_SESSION: "try-1-2" }, { CLAUDECODE: "1" }, { HC_SESSION: "mine" }, {}, null].map((marks) =>
+      isMarked({ marks }),
+    ),
+    [true, true, false, false, false],
+  );
 });

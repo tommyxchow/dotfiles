@@ -125,7 +125,7 @@ start_core() {
   # the terminal as this run's, on whichever core it lands.
   if private_hc "$session" run --bg --cwd "$folder" --label herdr.space=try --label "tc.try=$session" </dev/null >"$dir/core.log" 2>&1; then
     now="$(core_state "$session")"
-    save_own_id "$dir" "$session" "$now" && return 0
+    if save_own_id "$dir" "$session" "$now"; then note_starter "$session"; return 0; fi
     [ "$now" != unknown ] || { cant_tell "$session"; return 1; }
     # By its label, since the address up was given can be one of the person's on the
     # core that answers now. A core that did start under this name has the terminal
@@ -181,6 +181,15 @@ state_of() {
 # The id a core started under the name $1 wrote in its own state folder, or nothing when
 # none did. up makes the name up for each run, so this is the id of the core it started.
 own_id() { [ -f "$(state_of "$1")/core.json" ] && jq -r '.id // empty' 2>/dev/null < "$(state_of "$1")/core.json" | tr -d '\r'; }
+
+# Notes which session opened this window, with the core named $1. A core outlives a window that is stopped from outside and says
+# nothing of whose it is, so the sidebar's leftovers.mjs reads this to end it once that session is over.
+note_starter() {
+  local mark
+  for mark in CLAUDECODE CLAUDE_PID CLAUDE_CODE_SESSION_ID OPENCODE HC_TERMINAL_ID HC_SESSION CLAUDE_CONFIG_DIR; do
+    [ -z "${!mark:-}" ] || printf '%s=%s\n' "$mark" "${!mark}"
+  done > "$(state_of "$1")/started-by"
+}
 
 # Saves the id down checks before it ends anything in folder $1, and fails unless the core
 # in $3, an "up" from core_state, is the one that ran under the name $2. Answering to the

@@ -102,6 +102,7 @@ export class Usage {
     if (!window()?.visible) return;
     if (this.opened != null && this.cards.live(ID)) this.watch(cx); // It stops while the window can't be seen.
     this.tell(cx, now);
+    this.leftovers.tick(cx, now);
     if (now - this.asked < EVERY_MS && now >= this.asked) return;
     this.asked = now;
     cx.spawn((cx) => this.look(cx));

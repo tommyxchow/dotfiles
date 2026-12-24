@@ -48,6 +48,7 @@ async function foot({
   sessions = [session("t1", { labels: { limits: `5h:41:${hours(2)} 7d:62:${hours(80)}` } })],
   vitals = null,
   left = [],
+  ended = [],
   ends = (which) => which,
   ...state
 } = {}) {
@@ -76,7 +77,7 @@ async function foot({
       }
       if (path.endsWith("/leftovers.mjs")) {
         ran.push([what, ...args]);
-        return says(what === "end" ? ends(JSON.parse(args[1])) : left);
+        return says(what === "end" ? ends(JSON.parse(args[1])) : { left, ended });
       }
       ran.push([what, ...args]);
       // What finish.mjs says of each session it's asked about, null being done.
@@ -769,7 +770,7 @@ test("a leftover program says what it is, for how long and how much, and ends on
   await card();
   assert.deepEqual(rows(), ["next devmy-app3h1.2 GB", "jqherdr-app20m0.4 MB"]);
   assert.match(text(at("leftover-all")), /End all 2/);
-  assert.deepEqual(JSON.parse(ran.find(([what]) => what === "list")[1]), [["t1", "/code"]]);
+  assert.deepEqual(JSON.parse(ran.find(([what]) => what === "sweep")[1]), [["t1", "/code"]]);
 
   const one = `leftover-7-${left[0].at}-end`,
     real = Date.now;
@@ -802,4 +803,66 @@ test("one that wouldn't end, or that turned out to be somebody's, says it still 
   side.usage.leftovers.end(left, cx);
   await settle();
   assert.match(text(at("usage-inside")), /bashxStill running/);
+});
+
+test("one that's still there says why: when it ends, or that somebody uses it", async () => {
+  const now = Date.now(),
+    of = (pid, ends) => ({ pid, at: now - 3 * 3_600_000, what: "vite", folder: "shop", bytes: GB, ends }),
+    { at, card } = await foot({ left: [of(7, now + 11.5 * 60_000), of(8, null), of(9, now - 5)] });
+  await card();
+  assert.deepEqual(findAll(at("usage-inside"), (el) => /^leftover-\d+-\d+$/.test(el.elementId ?? "")).map(text), [
+    "viteshopends in 12m1.0 GB",
+    "viteshopin use1.0 GB",
+    "viteshopends in 1m1.0 GB",
+  ]);
+});
+
+test("the card says quietly what ended by itself today, and not what did yesterday", async () => {
+  const now = Date.now(),
+    one = (what, at = now) => ({ at, what, folder: "x" });
+  const said = async (ended) => {
+    const { at, card } = await foot({ ended });
+    await card();
+    return at("leftovers-ended") && text(at("leftovers-ended"));
+  };
+  assert.equal(await said([]), null);
+  assert.equal(await said([one("next dev", now - 24 * 3_600_000)]), null);
+  assert.equal(await said([one("next dev")]), "1 ended by itself todaynext dev in x");
+  assert.equal(
+    await said([one("hc label"), one("vite"), one("hc label")]),
+    "3 ended by themselves todayhc label in x ×2, vite in x",
+  );
+  assert.match(
+    await said(Array.from({ length: 12 }, (_, i) => one(`script-${i}.mjs`))),
+    /^12 ended by themselves todayscript-0\.mjs in x, .* and \d+ more$/,
+  );
+});
+
+test("it looks a moment after a session ended, and never while the card is up", async () => {
+  const sweeps = (ran) => ran.filter(([what]) => what === "sweep").length,
+    two = [session("t1"), session("t2")];
+  const { ran, later, card, side, cx } = await foot({ sessions: two });
+  await later(1000);
+  assert.equal(sweeps(ran), 0, "none ended");
+  host.state.terminals = [];
+  await later(2000); // Herdr is connecting again.
+  host.state.terminals = [two[0], { ...two[1], program: { key: "shell" } }];
+  await later(3000);
+  await later(12_000);
+  assert.equal(sweeps(ran), 0);
+  await later(13_001);
+  assert.equal(sweeps(ran), 1);
+  await later(60_000);
+  assert.equal(sweeps(ran), 1, "once for each");
+
+  await card();
+  const before = sweeps(ran);
+  host.state.terminals = [];
+  host.state.terminals = [{ ...two[0], program: { key: "shell" } }];
+  await later(70_000);
+  await later(90_000);
+  assert.equal(sweeps(ran), before);
+  side.usage.cards.hide(cx);
+  await later(91_000);
+  assert.equal(sweeps(ran), before + 1);
 });

@@ -307,6 +307,13 @@ else
   fail "TRY_SIZE: $(cat "$home/window.json")"
 fi
 try down "$dir" >/dev/null 2>&1
+CLAUDECODE=1 CLAUDE_PID=4242 try up "$dir" >/dev/null 2>&1
+if grep -qx 'CLAUDE_PID=4242' "$tmp/state/herdr-core/$(cat "$dir/core")/started-by"; then
+  pass "a window's own core has a note of the session that opened it"
+else
+  fail "who opened it: $(ls -R "$tmp/state/herdr-core" 2>&1)"
+fi
+try down "$dir" >/dev/null 2>&1
 opened="$(wc -l < "$tmp/opened")"
 if out="$(TRY_SIZE='1920 by 2160' try up "$dir" 2>&1)" || [ "$(wc -l < "$tmp/opened")" != "$opened" ]; then
   fail "a TRY_SIZE that isn't one: $out"

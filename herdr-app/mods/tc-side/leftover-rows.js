@@ -1,6 +1,7 @@
 // The programs that sessions left running when they ended, last in the card at the sidebar's foot (usage-foot.js), each with a ×
-// that ends it on a second press. What counts as one is leftovers.mjs's to say. It looks as the card opens and at no other time,
-// and looks again right before it ends one.
+// that ends it on a second press, and a quiet line for what ended by itself today. What counts as one, and which end by
+// themselves, is leftovers.mjs's to say. It looks as the card opens and just after a session ended, on the tick the meters have
+// anyway, and looks again right before it ends one.
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
@@ -11,16 +12,27 @@ import { iconButton } from "./shared/buttons.js";
 import { Twice } from "./shared/close-twice.js";
 import { figures } from "./shared/figures.js";
 import { duration } from "./shared/format.js";
+import { CARD_ROOM } from "./shared/hover-card.js";
+import { textPx } from "./shared/lines.js";
 import { ROW, TEXT } from "./shared/look.js";
 import { lights } from "./shared/motion.js";
 
 const LOOK_MS = 30_000;
 // What it found stands this long, so opening the card twice in a row looks once.
 const OLD_MS = 60_000;
+// A session that just ended still puts its own programs away, and several often end together.
+const AFTER_MS = 10_000;
 const COUNT = "leftovers",
+  ENDED = "leftovers-ended",
   ALL = "all";
 
 const keyOf = ({ pid, at }) => `${pid}-${at}`;
+
+// Why it's still there: somebody uses it, or its half hour isn't over. How old it is, when neither could be told.
+function stands({ ends, at }, now) {
+  if (ends === null) return "in use";
+  return ends === undefined ? duration(now - at) : `ends in ${Math.max(1, Math.ceil((ends - now) / 60_000))}m`;
+}
 
 export class LeftoverRows {
   // `cards` has the card `id` this is in, and `run` starts leftovers.mjs.
@@ -29,6 +41,13 @@ export class LeftoverRows {
     this.found = null; // Null before the first look, or { at, all }, where `all` is null when it couldn't look.
     this.looking = false;
     this.twice = new Twice();
+    this.agents = null; // The sessions that were up at the last tick.
+    this.due = null; // When to look, once one of them ended.
+    try {
+      this.ended = JSON.parse(localStorage.getItem(ENDED)) ?? [];
+    } catch {
+      this.ended = [];
+    }
     this.went = new Map(); // How each one you ended stands: "ending", "ended" or "stays".
   }
 
@@ -43,20 +62,42 @@ export class LeftoverRows {
 
   opened(cx, now) {
     this.twice.armed = null;
-    if (this.looking) return;
+    if (this.looking) {
+      this.found = null; // What it finds would push rows from under the pointer.
+      return;
+    }
     // What you ended the last time the card was up is gone from it.
     if (this.found?.all) this.found.all = this.found.all.filter((one) => this.went.get(keyOf(one)) !== "ended");
     if (!cx || now - (this.found?.at ?? 0) < OLD_MS) return;
     this.found = null;
+    this.look(cx);
+  }
+  look(cx) {
+    this.due = null;
     this.went.clear();
     this.looking = true;
     cx.spawn(async (cx) => {
-      const all = await this.run("list", [this.live()], LOOK_MS);
+      const said = await this.run("sweep", [this.live()], LOOK_MS);
       this.looking = false;
-      this.found = { at: Date.now(), all };
-      if (all) localStorage.setItem(COUNT, String(all.length));
+      this.found = { at: Date.now(), all: said?.left ?? null };
+      if (said) {
+        this.ended = said.ended;
+        localStorage.setItem(COUNT, String(said.left.length));
+        localStorage.setItem(ENDED, JSON.stringify(said.ended));
+      }
       cx.notify();
     });
+  }
+  // Each tick of the meters. With the card up it waits, or rows would move under the pointer.
+  tick(cx, now) {
+    const up = terminals();
+    if (!up.length) return; // Herdr is only just connecting.
+    const agents = new Set(
+      up.filter((k) => k.state === "live" && k.program?.agent && !k.address.includes("/")).map((k) => k.address),
+    );
+    if ([...(this.agents ?? [])].some((address) => !agents.has(address))) this.due = now + AFTER_MS;
+    this.agents = agents;
+    if (this.due !== null && now >= this.due && !this.looking && !this.cards.live(this.id)) this.look(cx);
   }
 
   // The first press asks, and the second ends them. `key` is one's own, or ALL.
@@ -110,7 +151,34 @@ export class LeftoverRows {
                     .child(!this.found ? "Looking…" : this.found.all ? "None" : "Couldn't look for any"),
                 ],
           ),
-      );
+      )
+      .children(this.endedToday(t, now));
+  }
+  // "3 ended by themselves today", and under it which, as many as fit whole.
+  endedToday(t, now) {
+    const from = new Date(now).setHours(0, 0, 0, 0),
+      times = new Map();
+    for (const { at, what, folder } of this.ended)
+      if (at >= from) times.set(what, [...(times.get(what) ?? []), folder]);
+    if (!times.size) return [];
+    const total = [...times.values()].flat().length,
+      names = [...times].map(
+        ([what, folders]) =>
+          what +
+          (folders[0] && new Set(folders).size === 1 ? ` in ${folders[0]}` : "") +
+          (folders.length > 1 ? ` ×${folders.length}` : ""),
+      ),
+      says = (n) => names.slice(0, n).join(", ") + (n < names.length ? ` and ${names.length - n} more` : "");
+    let n = names.length;
+    while (n > 1 && textPx(says(n), TEXT) > CARD_ROOM) n--;
+    return [
+      v_flex()
+        .id("leftovers-ended")
+        .mt(6)
+        .text_color(t.dim)
+        .child(line(`${total} ended by ${total === 1 ? "itself" : "themselves"} today`).text_color(t.muted))
+        .child(line(says(n)).min_w(0)),
+    ];
   }
 
   endAll(t, left) {
@@ -160,7 +228,7 @@ export class LeftoverRows {
           .h(LINE_PX)
           .line_height(`${LINE_PX}px`)
           .text_color(armed ? t.error_words : t.dim)
-          .child(says ?? (armed ? "Press again to end" : duration(now - one.at))),
+          .child(says ?? (armed ? "Press again to end" : stands(one, now))),
       )
       .children([
         h_flex()

@@ -110,7 +110,9 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **Leftover programs in that card are `leftover-rows.js`, and `leftovers.mjs` says which there are and ends them.** It goes by the names an agent leaves in the environment of what it starts,
   never by a program's name alone, and lists one only when its session is over, nothing alive started it, no live terminal works in its folder, and all of that holds for everything it started
   too. What it can't tell, it leaves out. Ending looks again and kills only the same number with the same start time. `leftovers.ps1` reads other programs' environments, which can hold keys,
-  so it hands on only the names in `MARKS`. Herdr's own `hc` is never listed.
+  so it hands on only the names in `MARKS`. Of Herdr's own `hc` only a frozen `hc label` is listed, and a test window's core that lost its window, which `try.sh` notes the session of (`started-by`).
+  One that has been left over for `LEFT_MS` (30 minutes) ends by itself, unless a live session works in its folder or something is connected to its server. That runs as the card opens and just after a
+  session ended, on the tick the meters have, so there is no timer for it. Each is a line in `~/.local/state/herdr-leftovers.jsonl` with the session that left it, which is where to look for a wrong one.
 - **"Close finished" on the sidebar's Nothing new heading is `finished.js` and `finish.mjs` in `tc-side`.** The script judges and closes, and
   the other draws. The reasons a session stays open are `WHY` in `shared/session-stands.js`, and what counts as finished is in the header of `finish.mjs`,
   which asks as `finished-workers.sh` in the `hq` skill does, so a change to one is worth making in both. Try it on sessions you start in a private window.

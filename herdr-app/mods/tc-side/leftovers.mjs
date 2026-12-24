@@ -3,6 +3,8 @@
 //
 //   node leftovers.mjs list <live>         [{ pid, at, what, folder, bytes }]
 //   node leftovers.mjs end <live> <which>  ends those of `which` ([{ pid, at }]) that it would still list, and says which are gone
+//   node leftovers.mjs sweep <live>        ends by itself what has been one for LEFT_MS, and says { left, ended }: the same list
+//                                          after that, and what ended by itself today
 //
 // `live` is the terminals that are up, as [[address, folder]]. What's listed gets ended on a press, so it lists only what it can
 // prove, and leaves out whatever it can't tell. Never by a name alone. A program carries its session's marks in its own
@@ -12,15 +14,31 @@
 // - all the marks it has are of something that's over, a number that another program has by now included;
 // - nothing that still runs started it, and everything it started is just as provably left over;
 // - no terminal that's up works in its folder, for one that may be a server that terminal uses.
+//
+// `sweep` runs as the card opens and just after a session ended, and asks for more, since nobody presses anything: every look
+// since LEFT_MS ago or longer found it left over, none of them found a live session's folder or a connection to a server of it,
+// and Herdr itself, asked again, says the same of the terminals that are up. What it ends is a line in LOG.
 
 import { execFile } from "node:child_process";
-import { existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
-const OLD_MS = 10 * 60_000;
+const OLD_MS = 10 * 60_000,
+  LEFT_MS = 30 * 60_000;
 const KINDS = /^(node|bun|deno|pythonw?[\d.]*|py|jq|bash|sh|zsh)$/i,
   SERVERS = /^(node|bun|deno|pythonw?[\d.]*|py)$/i,
   // What one of those starts for itself, and goes with it.
@@ -33,6 +51,11 @@ const KINDS = /^(node|bun|deno|pythonw?[\d.]*|py|jq|bash|sh|zsh)$/i,
   AGENTS = /^(claude|opencode|codex)/i,
   // The name try.sh gives a test window's own Herdr.
   TEST = /^try-\d+-\d+$/;
+// What only passes a word on and is done in a moment. One cancelled partway can stay frozen for good on Windows.
+const ONCE = /^("?|.*[\\/])(hc(\.exe)?"? label|herdr-app(\.exe)?"? (status|shot|check|ls|commands|do))\b/i;
+const isOnce = ({ name, command }) => /^(hc|herdr-app)$/i.test(name) && ONCE.test(command);
+// Git keeps this for every program in a repo, whichever of them happened to start it.
+const FSMONITOR = /fsmonitor--daemon/;
 // Agents themselves, where they run on Node, and the helper that's joined to the person's own Chrome.
 const NEVER = /[\\/@](claude-code|opencode|openai|codex)[\\/\s@"-]|chrome-devtools-mcp.*--auto-connect/i;
 const MARKS = [
@@ -139,6 +162,10 @@ export const readFolders = (text) =>
     ]),
   );
 
+// Whose folder is worth asking for: what an agent started, and a test window's own Herdr, which says only its name.
+export const isMarked = ({ marks }) =>
+  Boolean(marks?.CLAUDECODE || marks?.OPENCODE || TEST.test(marks?.HC_SESSION ?? ""));
+
 export async function programsNow() {
   if (process.platform === "win32") {
     const script = join(dirname(fileURLToPath(import.meta.url)), "leftovers.ps1");
@@ -153,7 +180,7 @@ export async function programsNow() {
       run("ps", ["-A", "-E", "-ww", "-o", fields]),
     ]),
     all = readMac(commands, whole),
-    marked = all.filter(({ marks }) => marks?.CLAUDECODE || marks?.OPENCODE);
+    marked = all.filter(isMarked);
   if (!marked.length) return all;
   // It says 1 where one of them ended meanwhile, and still says the rest.
   const folders = readFolders(
@@ -197,6 +224,8 @@ export function leftovers(
     config = claudeFolder(),
     isTest = (folder) => existsSync(join(folder, "try-safe")),
     real = realPath,
+    old = OLD_MS,
+    starter = () => null,
   } = {},
 ) {
   // With no terminal up there's no telling a list that's empty from one that couldn't be had, and a test window knows nothing of
@@ -205,7 +234,8 @@ export function leftovers(
   const by = new Map(programs.map((one) => [one.pid, one])),
     addresses = new Set(live.map(([address]) => address)),
     // A number is used again once its program has ended, so one that's newer than what it's said to have started isn't it.
-    alive = (pid, since) => Boolean(by.get(pid) && by.get(pid).at <= since),
+    // On a Mac, whatever has lost the one that started it is said to be started by the first program of all.
+    alive = (pid, since) => pid > 1 && Boolean(by.get(pid) && by.get(pid).at <= since),
     up = claudes.filter(({ pid }) => by.has(pid)),
     // OpenCode's sessions can share one service, whose terminal says nothing of who it works for.
     openCode = programs.some(
@@ -243,7 +273,7 @@ export function leftovers(
       !claimed(one, own),
     );
   const tree = (one, seen = new Set()) => {
-    if (seen.has(one.pid)) return [];
+    if (seen.has(one.pid) || FSMONITOR.test(one.command)) return [];
     seen.add(one.pid);
     return [one, ...(under.get(one.pid) ?? []).flatMap((next) => tree(next, seen))];
   };
@@ -260,7 +290,7 @@ export function leftovers(
     (over(one) &&
       !one.marks.HC_SESSION && // It's in a test window's own Herdr, and goes with that window.
       !inMods(one) &&
-      (KINDS.test(one.name) || HELPERS.test(one.name) || headless(one)));
+      (KINDS.test(one.name) || HELPERS.test(one.name) || isOnce(one) || headless(one)));
   // Whether a terminal or a session that's up works where it does, so what may be a server there is one it could be using.
   const both = (folder) => (folder ? [...new Set([plain(folder), plain(real(folder))])] : []),
     homes = both(home),
@@ -273,38 +303,69 @@ export function leftovers(
       ),
     );
 
+  // All that carries the name of a test window's own Herdr, which it and the terminals in it do apart from the window, with what
+  // they started. Null when any of it may be somebody's.
+  const wholeOf = (core, ...more) => {
+    const mine = ({ marks }) => marks?.HC_SESSION === core,
+      all = [...new Set([...more, ...programs.filter(mine)].flatMap((from) => tree(from)))],
+      // An editor or a browser that was first opened from one of its terminals is the person's.
+      kind = (each) => [INSIDE, KINDS, HELPERS].some((names) => names.test(each.name)) || headless(each);
+    return all.every(
+      (each) => CONSOLE.test(each.name) || naps(each) || (mine(each) && kind(each) && !claimed(each, core)),
+    )
+      ? all
+      : null;
+  };
+
   const found = [];
   for (const one of programs) {
-    if (!(now - one.at >= OLD_MS) || !over(one)) continue;
-    if (WINDOW.test(one.name)) {
-      const { HERDR_APP_HOME: folder, HC_SESSION: core } = one.marks;
-      if (!folder || plain(folder) === ours || !isTest(folder) || !TEST.test(core)) continue;
-      // Its own Herdr and the terminals in that run apart from it, and carry its name.
-      const mine = ({ marks }) => marks?.HC_SESSION === core,
-        all = [...new Set([one, ...programs.filter(mine)].flatMap((from) => tree(from)))],
-        // An editor or a browser that was first opened from one of its terminals is the person's.
-        kind = (each) => [INSIDE, KINDS, HELPERS].some((names) => names.test(each.name)) || headless(each);
+    if (!(now - one.at >= old)) continue;
+    // A test window's Herdr outlives the window when that is stopped from outside, and says only its own name, so try.sh notes
+    // the marks of who started it.
+    const own = one.marks?.HC_SESSION;
+    if (TEST.test(own ?? "") && /^(hc|herdr-core)$/i.test(one.name) && / serve\s*$/.test(one.command)) {
       if (
-        all.every((each) => CONSOLE.test(each.name) || naps(each) || (mine(each) && kind(each) && !claimed(each, core)))
+        alive(one.from, one.at) ||
+        programs.some((w) => WINDOW.test(w.name) && !isOnce(w) && (!w.marks || w.marks.HC_SESSION === own))
       )
-        found.push({ one, all, what: "Test window", folder: dirname(folder) });
+        continue;
+      const from = starter(own),
+        all = from && over({ ...one, marks: from }) && wholeOf(own, one);
+      if (all) found.push({ one, all, what: "Test window", folder: one.folder, from, near: inUse(one.folder) });
       continue;
     }
-    if (!KINDS.test(one.name) || alive(one.from, one.at)) continue;
+    if (!over(one)) continue;
+    if (WINDOW.test(one.name) && !isOnce(one)) {
+      const { HERDR_APP_HOME: folder, HC_SESSION: core } = one.marks;
+      if (!folder || plain(folder) === ours || !isTest(folder) || !TEST.test(core)) continue;
+      const all = wholeOf(core, one);
+      if (all) found.push({ one, all, what: "Test window", folder: dirname(folder), near: inUse(one.folder) });
+      continue;
+    }
+    if (!(KINDS.test(one.name) || isOnce(one)) || alive(one.from, one.at)) continue;
     const all = tree(one),
       servers = all.filter(({ name }) => SERVERS.test(name));
     if (!all.every((each) => goes(each))) continue;
     if (servers.some(({ folder }) => inUse(folder))) continue;
-    found.push({ one, all, what: named(servers[0] ?? one), folder: (servers[0] ?? one).folder });
+    found.push({
+      one,
+      all,
+      what: named(servers[0] ?? one),
+      folder: (servers[0] ?? one).folder,
+      near: all.some((each) => !CONSOLE.test(each.name) && !naps(each) && inUse(each.folder)),
+    });
   }
   return found
-    .map(({ one, all, what, folder }) => ({
+    .map(({ one, all, what, folder, near, from = one.marks }) => ({
       pid: one.pid,
       at: one.at,
       what,
       folder: basename(folder.replace(/\\/g, "/")),
       bytes: all.reduce((sum, { bytes }) => sum + bytes, 0),
-      all: all.map(({ pid, at }) => ({ pid, at })),
+      // Whether a session that's up works where it does, which every kind has to mind before it ends by itself, and who left it.
+      near,
+      by: from.CLAUDE_CODE_SESSION_ID ?? from.HC_TERMINAL_ID ?? "",
+      all: all.map(({ pid, at, from }) => ({ pid, at, from })),
     }))
     .sort((a, b) => b.bytes - a.bytes);
 }
@@ -316,6 +377,7 @@ export function named({ name, command }) {
     first = words.findIndex((word) => !word.startsWith("-")),
     script = (words[first] ?? "").replace(/\\/g, "/"),
     told = /^[a-z][a-z-]{1,14}$/.test(words[first + 1] ?? "") ? ` ${words[first + 1]}` : "";
+  if (isOnce({ name, command })) return `stuck ${name} ${script}`;
   if (!SERVERS.test(name) || words.slice(0, first).some((word) => /^(-e|-c|-p|--eval|--print)$/.test(word)))
     return name;
   if (/^(python|py)/i.test(name) && words[0] === "-m" && /^[\w.]+$/.test(words[1] ?? "")) return words[1];
@@ -371,15 +433,239 @@ export async function end(
   return due.filter((one) => !left.has(same(one))).map(({ pid, at }) => ({ pid, at }));
 }
 
+// ---- ending what has been one for a while, by itself
+
+const STATE = () => process.env.XDG_STATE_HOME || join(homedir(), ".local/state");
+const SEEN = () => join(STATE(), "herdr-leftovers.json"), // Since when each has been one.
+  LOG = () => join(STATE(), "herdr-leftovers.jsonl"),
+  BUSY_MS = 2 * 60_000;
+
+// Each connection as { pid, local, remote }, with no `remote` for one that only listens. One that was just closed has no pid.
+export const readNetstat = (text) =>
+  text.split(/\r?\n/).flatMap((line) => {
+    const words = line.trim().split(/\s+/);
+    if (words[0] !== "TCP" || words.length < 5) return [];
+    return [{ pid: Number(words.at(-1)), local: words[1], remote: /:0$/.test(words[2]) ? null : words[2] }];
+  });
+// "p12", "f21" and "n127.0.0.1:3000->127.0.0.1:5123" for each, or "n*:3000".
+export function readLsof(text) {
+  let pid = 0;
+  return text.split("\n").flatMap((line) => {
+    if (line[0] === "p") pid = Number(line.slice(1));
+    if (line[0] !== "n") return [];
+    const [local, remote = null] = line.slice(1).split("->");
+    return [{ pid, local, remote }];
+  });
+}
+// Null when it can't be told. No computer has none at all.
+async function socketsNow() {
+  const said = await (
+    process.platform === "win32"
+      ? run("netstat.exe", ["-ano"]).then(readNetstat)
+      : run("lsof", ["-nP", "-iTCP", "-Fn"], { some: true }).then(readLsof)
+  ).catch(() => []);
+  return said.length ? said : null;
+}
+// Whether anything outside of `all` is connected to a server in it, or just was. Windows keeps a port under the number of the
+// program that opened it, also once that has ended and one it started serves there, so a connection under a number that's none of
+// `running`, or that one of `all` was started by, could be to anyone's, and counts.
+export function isServing(all, sockets, running) {
+  if (!sockets) return true;
+  const own = new Set(all.map(({ pid }) => pid)),
+    starters = new Set(all.map(({ from }) => from)),
+    maybe = (pid) => own.has(pid) || starters.has(pid) || pid === 0 || !running.has(pid), // 0 is for one that was just closed.
+    port = (address) => address.slice(address.lastIndexOf(":") + 1),
+    serves = new Set(sockets.filter(({ pid, remote }) => maybe(pid) && !remote).map(({ local }) => port(local)));
+  return sockets.some(
+    ({ pid, local, remote }) =>
+      remote &&
+      serves.has(port(local)) &&
+      maybe(pid) &&
+      !sockets.some(({ pid, local: here, remote: there }) => own.has(pid) && here === remote && there === local),
+  );
+}
+
+const readJson = (path, otherwise) => {
+  try {
+    return JSON.parse(readFileSync(path, "utf8")) ?? otherwise;
+  } catch {
+    return otherwise;
+  }
+};
+const readLog = (log = LOG()) => {
+  try {
+    return readFileSync(log, "utf8");
+  } catch {
+    return ""; // None ever has.
+  }
+};
+// What ended by itself since midnight here. Each has its line before it's ended, and a second one if it stayed after all.
+export function endedToday(text, now = Date.now()) {
+  const from = new Date(now).setHours(0, 0, 0, 0),
+    ended = new Map();
+  for (const line of text.split("\n"))
+    try {
+      const { at, what, folder, pid, began, gone } = JSON.parse(line);
+      if (!gone) ended.delete(`${pid} ${began}`);
+      else if (at >= from) ended.set(`${pid} ${began}`, { at, what, folder });
+    } catch {
+      /* Half a line, or the empty one at the end. */
+    }
+  return [...ended.values()];
+}
+
+// `look` gives every leftover there is, however young, each with `serving` beside `near`. Two windows can come here at once, and then the
+// second only lists.
+export async function sweep(look, { now = Date.now, kill = stop, wait, seen = SEEN(), log = LOG() } = {}) {
+  const key = ({ pid, at }) => `${pid} ${at}`,
+    free = (one) => !one.near && !one.serving,
+    keep = (since) => {
+      writeFileSync(`${seen}.new`, JSON.stringify(since));
+      renameSync(`${seen}.new`, seen);
+    },
+    lock = `${seen}.lock`;
+  mkdirSync(dirname(seen), { recursive: true });
+  let mine = false;
+  try {
+    if (now() - statSync(lock).mtimeMs > BUSY_MS) rmSync(lock); // Its sweep was cut off.
+  } catch {
+    /* Nobody is at it. */
+  }
+  try {
+    writeFileSync(lock, String(process.pid), { flag: "wx" });
+    mine = true;
+  } catch {
+    /* Another window is. */
+  }
+  try {
+    let all = await look(),
+      since = null;
+    if (mine) {
+      const was = readJson(seen, {});
+      // One that somebody used meanwhile starts over.
+      since = Object.fromEntries(all.filter(free).map((one) => [key(one), Math.min(was[key(one)] ?? now(), now())]));
+      const due = all.filter((one) => now() - since[key(one)] >= LEFT_MS);
+      keep(since);
+      if (due.length) {
+        const say = (one, gone) => {
+          const { pid, at: began, what, folder, bytes, by } = one,
+            line = {
+              at: now(),
+              gone,
+              what,
+              folder,
+              pid,
+              began,
+              since: since[key(one)],
+              bytes,
+              programs: one.all.length,
+              by,
+            };
+          appendFileSync(log, `${JSON.stringify(line)}\n`);
+        };
+        // Only the look right before the end leaves out what's in use: one that's still there after it did not end. The end can't
+        // be taken back, so its line comes first, and a look that fails from then on changes nothing.
+        let ending = null;
+        const again = async () => {
+          if (!ending) return (await look()).filter(free);
+          return look().catch(() => []);
+        };
+        const gone = new Set(
+          (
+            await end(due, again, {
+              wait,
+              kill: async (all) => {
+                const them = new Set(all.map(key));
+                ending = due.filter((one) => them.has(key(one)));
+                for (const one of ending) say(one, true);
+                // Whether it did is for the look after it to say.
+                try {
+                  await kill(all);
+                } catch (error) {
+                  console.error(String(error));
+                }
+              },
+            })
+          ).map(key),
+        );
+        for (const one of due) {
+          if (ending?.includes(one) && !gone.has(key(one))) say(one, false);
+          since[key(one)] = now(); // One that stayed isn't tried again at each look.
+        }
+        keep(since);
+        all = all.filter((one) => !gone.has(key(one)));
+      }
+    }
+    // When each may end, null for one that's in use, and nothing when another window is at it and would know.
+    const ends = (one) => (since ? (key(one) in since ? since[key(one)] + LEFT_MS : null) : undefined);
+    return {
+      left: all.filter((one) => now() - one.at >= OLD_MS).map((one) => ({ ...one, ends: ends(one) })),
+      ended: endedToday(readLog(log), now()),
+    };
+  } finally {
+    if (mine) rmSync(lock, { force: true });
+  }
+}
+
+// The marks of who opened a test window, as try.sh notes them in the state folder of that window's own Herdr. That is one of three
+// places, and the window's script can have been told another than this one.
+export function starterOf(
+  core,
+  states = [process.env.XDG_STATE_HOME, process.env.LOCALAPPDATA, join(homedir(), ".local/state")],
+) {
+  const at = states
+    .map((state) => state && join(state, "herdr-core", core, "started-by"))
+    .find((path) => path && existsSync(path));
+  try {
+    const text = readFileSync(at, "utf8");
+    return Object.fromEntries(
+      text.split(/\r?\n/).flatMap((line) => {
+        const cut = line.indexOf("=");
+        return cut > 0 && MARKS.includes(line.slice(0, cut))
+          ? [[line.slice(0, cut), line.slice(cut + 1)]]
+          : [];
+      }),
+    );
+  } catch {
+    return null;
+  }
+}
+
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const [what, live, which] = process.argv.slice(2),
-    look = async () =>
-      leftovers(await programsNow(), JSON.parse(live), {
+    look = async (up = JSON.parse(live), { programs, ...more } = {}) =>
+      leftovers(programs ?? (await programsNow()), up, {
         claudes: claudesNow(),
         own: process.env.HC_SESSION ?? "",
         // It's run from its copy in there: <home>/mods/tc-side.
         appHome: process.env.HERDR_APP_HOME || dirname(dirname(dirname(fileURLToPath(import.meta.url)))),
+        starter: starterOf,
+        ...more,
       }),
-    said = what === "end" ? await end(JSON.parse(which), look) : (await look()).map(({ all: _all, ...one }) => one);
+    // The sidebar's list of terminals can be a moment old, so Herdr is asked as well, and with no answer nothing ends.
+    lookHard = async () => {
+      const up = JSON.parse(await run("hc", ["ls", "--json"]))
+        .terminals.filter(({ state = "live" }) => state === "live")
+        .map(({ address, cwd }) => [address, cwd ?? ""]);
+      if (!up.length) throw new Error("no terminal is up");
+      const [programs, sockets] = await Promise.all([programsNow(), socketsNow()]),
+        running = new Set(programs.map(({ pid }) => pid));
+      return (await look([...JSON.parse(live), ...up], { old: 0, programs })).map((one) => ({
+        ...one,
+        serving: isServing(one.all, sockets, running),
+      }));
+    },
+    bare = (all) => all.map(({ pid, at, what, folder, bytes, ends }) => ({ pid, at, what, folder, bytes, ends }));
+  let said;
+  if (what === "end") said = await end(JSON.parse(which), () => look());
+  // A test window has the person's own state folder and knows none of their terminals, so it would start every clock over.
+  else if (what === "sweep" && TEST.test(process.env.HC_SESSION ?? "")) said = { left: [], ended: [] };
+  else if (what === "sweep") {
+    const { left, ended } = await sweep(lookHard).catch(async (error) => {
+      console.error(String(error));
+      return { left: await look(), ended: endedToday(readLog()) };
+    });
+    said = { left: bare(left), ended };
+  } else said = bare(await look());
   process.stdout.write(JSON.stringify(said));
 }
