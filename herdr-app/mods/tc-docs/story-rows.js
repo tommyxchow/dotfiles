@@ -154,8 +154,8 @@ const shortDay = (at, now) => {
   const d = new Date(at);
   return daysAgo(at, now) < 7 ? longDay(at).slice(0, 3) : `${d.getMonth() + 1}/${d.getDate()}`;
 };
-// What happened, in order: when, what it was, and its words. `under` gives what else goes under one, and one that isn't the `main`
-// entry can be pressed to read that one instead.
+// What happened, in order: when, what it was, and its words. `under` gives what else goes under one, and one with
+// nothing there that isn't the `main` entry can be pressed to read that one instead.
 export function storyEvents(t, id, story, main, under, onEntry) {
   const events = eventsOf(story);
   return v_flex()
@@ -163,7 +163,8 @@ export function storyEvents(t, id, story, main, under, onEntry) {
     .children(
       events.map(({ at, what, words, ask, decision, entry }, i) => {
         const key = `${id}-event-${i}`,
-          other = entry && entry !== main;
+          told = entry ? under({ entry }) : [],
+          other = entry && entry !== main && !told.length;
         const row = (
           other
             ? lit(t, key, h_flex(), { ...more(t) })
@@ -205,7 +206,7 @@ export function storyEvents(t, id, story, main, under, onEntry) {
                 )
                 .when(!same, (el) => el.child(div().flex_1().min_w(0).text_color(t.foreground).child(words))),
             )
-            .children(entry ? under({ entry }) : [])
+            .children(told)
             .when(Boolean(outcome), (el) => el.child(div().text_color(t.muted).child(outcome)))
             .children(ask ? under({ ask }) : [])
             .children(choices ?? [])

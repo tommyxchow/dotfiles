@@ -345,7 +345,23 @@ export function entriesOf(given) {
       // `change` is the subject of the commit its title is from, or of the one that push ended on, and `fixed` when CI passed again after one that went wrong.
       .map((entry) => (entry.live ? { ...entry, title: nowLive(entry.title) } : entry))
       .map(
-        ({ id, at, kind, title, more = "", by = "", repo = "", links, report = "", last, live, answers, fixed }) => ({
+        ({
+          id,
+          at,
+          kind,
+          title,
+          more = "",
+          by = "",
+          repo = "",
+          links,
+          report = "",
+          last,
+          live,
+          answers,
+          fixed,
+          branch,
+          newest,
+        }) => ({
           id,
           at,
           kind,
@@ -362,6 +378,8 @@ export function entriesOf(given) {
           ...(live && { areas: areasOf(live) }),
           ...(live?.took && { took: live.took }),
           ...(fixed && { fixed }),
+          ...(branch && { branch }),
+          ...(newest && { newest }),
         }),
       )
   );
@@ -732,15 +750,19 @@ function failures(lines) {
       own = pushOf(first),
       nth = (ids.get(own) ?? 0) + 1,
       names = [...new Set(pushes.map((push) => push.title).filter(Boolean))],
-      count = new Set(pushes.map((push) => push.id)).size;
+      count = new Set(pushes.map((push) => push.id)).size,
+      // The one made last, whichever run ended last.
+      newest = pushes.reduce((last, push) => (began.get(pushOf(push)) >= began.get(pushOf(last)) ? push : last));
     ids.set(own, nth);
     return {
       id: `failed-${[first.repo, first.branch, first.id, nth > 1 && nth].filter(Boolean).join("-")}`,
       at,
       kind: "wrong",
       repo: first.repo,
-      by: pushes.at(-1).by,
+      branch: first.branch,
+      by: newest.by,
       links: [...new Set(pushes.flatMap((push) => push.links ?? []))],
+      newest: { title: newest.title, links: newest.links ?? [] }, // With every run it had, those that passed too.
       title: `CI failed on ${count === 1 ? "a push" : `${count} pushes`} to ${first.branch || "main"}${first.repo ? ` in ${first.repo}` : ""}`,
       ...(passed && { fixed: passed }),
       more: [

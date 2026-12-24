@@ -2,6 +2,7 @@
 // (tc-docs). What they're headed, whose they are and what a click on one does is here, so both say and do the same.
 
 import { focused } from "herdr";
+import { whoHas } from "./failures.js";
 import { called } from "./hq.js";
 
 // In order. They never go by "agent", since under that they read as sessions that had closed.
@@ -46,7 +47,11 @@ export class Clicks {
     return this.last?.id === id ? this.last.words : null;
   }
 
-  press({ id, url, address }, cx, goTo) {
+  // One that CI failed goes to whoever has it by now.
+  press({ id, url: page, address: at0, failure }, cx, goTo) {
+    const has = failure && whoHas(failure),
+      url = has?.on && has.to?.address ? null : page,
+      address = url || !has ? at0 : has.to.address;
     // `shown` is one with no pane of its own, like a helper, over whatever has the focus.
     const at = focused(),
       words = url ? this.open(url, cx) : (at?.shown ?? at?.terminal) === address ? "Already open" : null;

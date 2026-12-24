@@ -78,6 +78,9 @@ import { PageBar } from "./shared/page-bar.js";
 import { pageColumn, pageLine, pageRow } from "./shared/page-buttons.js";
 import { PAGES } from "./shared/pages.js";
 import { askIn } from "./shared/red-card.js";
+import { DONE, WHY } from "./shared/failures.js";
+import { dismissMark, failureCard, failureFoot, failureLine, failureStory, rowButton } from "./shared/failure-view.js";
+import { tellKept } from "./shared/tell.js";
 import { reviewCard } from "./shared/review-card.js";
 import { row } from "./shared/row.js";
 import { copyMark } from "./shared/select.js";
@@ -107,6 +110,30 @@ import { WORK_STATES, rowMark, stateMark, stepState } from "./shared/work-states
 
 // What `hc send` says of a session at a permission prompt.
 const BLOCKED = { stderr: '{"error":{"kind":"blocked"}}', stdout: "" };
+// A push that CI failed, each with a run of its own, since that's what it's known by.
+const failureOf = (n, more = {}) => ({
+  runs: [`https://github.com/example/shop/actions/runs/${n}`],
+  url: `https://github.com/example/shop/actions/runs/${n}`,
+  state: "failed",
+  title: "Round each line before adding them up",
+  branch: "main",
+  main: true,
+  repo: "shop",
+  folder: null,
+  number: null,
+  where: ["Windows"],
+  by: ["round-totals"],
+  from: [],
+  testing: false,
+  ...more,
+});
+const REASON = {
+  job: "test (windows)",
+  step: "Run pnpm test",
+  others: 1,
+  lines: ["src/total.test.js: a total of three lines", "Expected: 24.99", "Received: 25"],
+  more: 2,
+};
 const none = () => {},
   own = (name) => `mods/tc-docs/${name}.svg`,
   FILE = own("file-text");
@@ -1042,6 +1069,64 @@ const WORKERS = {
       },
       { make: (cx) => new Usage(cx, false) },
     ),
+    part("A push that failed", (t) => {
+      const at = Date.now(),
+        on = failureOf(2),
+        gone = failureOf(3),
+        could = failureOf(4);
+      setShared(DONE, {
+        [on.url]: { at, to: { name: "round-totals", address: null }, state: "going" },
+        [gone.url]: { at, dismissed: true, fresh: true },
+        [could.url]: { at, to: { name: "round-totals", address: "t9" }, why: "it's at a permission prompt" },
+      });
+      tellKept(WHY, { [failureOf(1).url]: { ...REASON, at }, [on.url]: { ...REASON, others: 0, more: 0, at } });
+      const row = (failure, id) =>
+          h_flex()
+            .w(420)
+            .gap(8)
+            .items_center()
+            .child(h_flex().flex_1().min_w(0).text_color(t.muted).children(failureLine(t, failure)))
+            .children([dismissMark(t, id, failure), rowButton(t, id, failure)].filter(Boolean)),
+        icon = "mods/tc-side/circle-x.svg";
+      return [
+        ["Its row", row(failureOf(1), "failure-1")],
+        ["Someone's on it", row(on, "failure-2")],
+        ["Dismissed", row(gone, "failure-3")],
+        ["It didn't go", row(could, "failure-4")],
+        [
+          "Its card",
+          surface(
+            t,
+            failureCard(
+              t,
+              { id: "f1", icon, title: "Round each line before adding them up", failure: failureOf(1) },
+              none,
+            ),
+          ),
+        ],
+        [
+          "GitHub isn't asked yet",
+          surface(
+            t,
+            failureCard(
+              t,
+              { id: "f5", icon, title: "Timing try", failure: failureOf(5, { branch: "timing-try", main: false }) },
+              none,
+            ),
+          ),
+        ],
+        [
+          "In Activity",
+          v_flex()
+            .w(420)
+            .gap(8)
+            .children([
+              ...failureStory(t, "f6", on, { more: "Round each line before adding them up\nCI failed" }),
+              failureFoot(t, "f6", on, { reads: false }),
+            ]),
+        ],
+      ];
+    }),
     part("Card about a review", (t) => [
       ["Asked of you", surface(t, reviewCard(t, REVIEW))],
       [

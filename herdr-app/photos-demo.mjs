@@ -2,8 +2,8 @@
 // and nothing real is ever in one. Run: node photos-demo.mjs <empty folder>
 //
 // It holds docs of each kind, and a repo with a change of each kind in it. With
-// `parts`, `heavy` or `few` and the same folder it adds what those sets of photos.sh need. With `reviews <set>` it prints a stand-in
-// for tc-side/reviews.mjs, whose answer is made up, so your own pull requests are never asked for or in a photo. The sessions in it
+// `parts`, `heavy` or `few` and the same folder it adds what those sets of photos.sh need. With `reviews <set>`, `pushes <set>` or `why` it prints a stand-in
+// for tc-side's reviews.mjs, badge.mjs or failure.mjs, whose answer is made up, so your own pull requests are never asked for or in a photo. The sessions in it
 // are stand-ins.mjs.
 
 import { execFileSync } from "node:child_process";
@@ -354,8 +354,51 @@ function reviews(set) {
   );
 }
 
+// Stand-ins for tc-side/badge.mjs and failure.mjs, since GitHub is never asked here: the real one's answer, with a push to main and a
+// pull request that failed, and why.
+const RUNS = "https://github.com/example/shop/actions/runs",
+  LONGEST = "feat(customer-email-address-verification): ask again when a customer changes their email address twice";
+function pushes(set) {
+  const at = (minutes) => `Date.now() - ${minutes} * 60_000`,
+    title = set === "heavy" ? LONGEST : "fix(totals): round each line before adding them up";
+  console.log(`import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+const args = process.argv.slice(2),
+  said = execFileSync(process.execPath, [fileURLToPath(new URL("./badge-real.mjs", import.meta.url)), ...args], { encoding: "utf8" });
+if (args[0] !== "--pipeline") process.stdout.write(said);
+else {
+  const all = JSON.parse(said);
+  if (all.repos["example.com/shop"])
+    all.repos["example.com/shop"] = {
+      pushes: [
+        { sha: "5b1c", branch: "main", title: ${JSON.stringify(title)}, state: "failed", where: ["Windows"], main: true, from: "github.com/example/shop", url: "${RUNS}/11", pushed: ${at(48)}, at: ${at(41)} },
+        { sha: "77aa", branch: "timing-try", title: "test: time the export", state: "failed", main: false, away: true, from: "github.com/example/shop", url: "${RUNS}/12", pushed: ${at(95)}, at: ${at(90)} },
+      ],
+      prs: [
+        { number: 231, title: "feat(orders): show who placed an order", branch: "order-owner", review: "open", ci: "failed", run: "${RUNS}/13", url: "https://example.com/shop/pull/231", at: ${at(130)} },
+      ],
+      merged: [],
+    };
+  console.log(JSON.stringify(all));
+}`);
+}
+const whyFailed = () =>
+  console.log(
+    `console.log(${JSON.stringify(
+      JSON.stringify({
+        job: "test (windows)",
+        step: "Run pnpm test",
+        others: 1,
+        lines: ["src/total.test.js: a total of three lines", "Expected: 24.99", "Received: 25"],
+        more: 0,
+      }),
+    )});`,
+  );
+
 const [first, state] = process.argv.slice(2);
 if (first === "reviews") reviews(state);
+else if (first === "pushes") pushes(state);
+else if (first === "why") whyFailed();
 else if (first === "parts") addParts(state);
 else if (first === "heavy") addHeavy(state);
 else if (first === "few") addFew(state);

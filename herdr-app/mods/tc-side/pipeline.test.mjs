@@ -48,7 +48,8 @@ const pr = (number, review, more = {}) => ({
   ...more,
 });
 
-const { STATES, holdsOf, newsOf, pipelineRows, stepsFor, untold, wordsOf } = await loadMod("tc-side/pipeline.js");
+const { STATES, holdsOf, newsOf, pipelineRows, stepsFor, testedAgain, untold, wordsOf } =
+  await loadMod("tc-side/pipeline.js");
 // Each row as "whose: words", or by what it is when it's no session's. With no folders given, one session sits in the repo with nothing to show.
 const told = ({
   folders = { "/code/idle": folder("/code/idle") },
@@ -459,9 +460,13 @@ test("a title or a name that starts with a dash reaches the log as words", () =>
 
 test("work of a session with no row of its own has one after the agents, and a click opens the run, or the session while the work is only here", async () => {
   const { row, cx } = await sidebar(() => answer([fresh("a", "failed")]));
-  assert.equal(text(row("work-push-/code/app/.git-main-a")), "Add aCI failed");
+  assert.equal(text(row("work-push-/code/app/.git-main-a")), "Add anav is on it · CI failed on main");
   row("work-push-/code/app/.git-main-a").handlers.on_click({}, cx);
-  assert.deepEqual(cx.opened, ["https://ci/a"]);
+  assert.deepEqual(cx.opened, []);
+  assert.match(JSON.stringify(host.ran.at(-1)), /"terminal":"t2"/, "to the session that has it");
+  host.state.terminals = [{ ...nav, status: "done" }];
+  row("work-push-/code/app/.git-main-a").handlers.on_click({}, cx);
+  assert.deepEqual(cx.opened, ["https://ci/a"], "to the run once nobody has");
 
   const local = await sidebar(() => answer([], { ahead: 1 }));
   local.row("work-to-push-/code/nav").handlers.on_click({}, local.cx);
@@ -560,7 +565,7 @@ test("while GitHub can't be asked, what it said last stays beside the new counts
   says = answer(null, { added: "+9" });
   minute();
   await settle();
-  assert.equal(text(row("work-push-/code/app/.git-main-a")), "Add aCI failed");
+  assert.equal(text(row("work-push-/code/app/.git-main-a")), "Add anav is on it · CI failed on main");
   assert.match(text(rest(page, "work-push-/code/app/.git-main-a")), /\+9not committed/);
 });
 
@@ -646,6 +651,72 @@ test("the log hears of one commit again when it reaches another branch or anothe
   host.state.terminals = [nav, fork];
   pushes = [{ ...fresh("old", "passed"), at }];
   assert.deepEqual(await look(), [], "nor is a week of old news told again");
+});
+
+test("only the last failure on a branch that's no open session's shows, and none on a branch only tried out", () => {
+  const names = (...pushes) => told({ pushes }).map((row) => row.name);
+  assert.deepEqual(names(push("b", "failed", 1), push("a", "failed", 9)), ["Add b"]);
+  assert.deepEqual(names(push("b", "failed", 1), push("a", "failed", 9, { branch: "other" })), ["Add b", "Add a"]);
+  assert.deepEqual(names(push("a", "failed", 1, { branch: "timing", away: true })), []);
+  const own = told({
+    folders: { "/code/nav": folder("/code/nav", { made: made("a") }) },
+    pushes: [push("a", "failed", 1, { branch: "timing", away: true })],
+  });
+  assert.equal(own[0].state, "failed", "the session that pushed it is still here, so it's its to know");
+});
+
+test("a failure you dismissed is off the list for that run only, and takes the older ones on its branch with it", async () => {
+  host.reset({ shared: { "tc.failures": { "https://ci/b": { at: NOW, dismissed: true } } } });
+  const names = (...pushes) => told({ pushes }).map((row) => row.name);
+  assert.deepEqual(names(push("b", "failed", 1), push("a", "failed", 9)), []);
+  assert.deepEqual(names(push("c", "failed", 0), push("b", "failed", 1)), ["Add c"], "a newer run is news");
+  const folders = { "/code/nav": folder("/code/nav", { made: made("a", "b") }) };
+  assert.deepEqual(
+    told({ folders, pushes: [push("b", "failed", 1), push("a", "failed", 9)] }),
+    [],
+    "an open session's too",
+  );
+  host.reset({ shared: { "tc.failures": { "https://ci/run-1": { at: NOW, dismissed: true } } } });
+  const prs = [pr(1, "open", { ci: "failed", run: "https://ci/run-1" })];
+  assert.deepEqual(told({ prs }).map(wordsOf), ["#1 in review"], "a pull request goes back to its review");
+  host.reset();
+  assert.deepEqual(told({ prs }).map(wordsOf), ["#1 CI failed"]);
+});
+
+test("the failed runs with a newer push of their branch in CI are told", () => {
+  const pushes = [
+    push("d", "failed", 0, { branch: "other" }),
+    push("c", "running", 1),
+    push("b", "failed", 2, { branch: "other" }),
+    push("a", "failed", 3),
+  ];
+  assert.deepEqual(testedAgain({ repos: { app: { pushes } } }), ["https://ci/a"]);
+  assert.deepEqual(testedAgain({}), []);
+});
+
+test("a failure knows its run, its folder here, and whether a newer push is being tested", () => {
+  const [row] = told({
+    folders: { "/code/idle": folder("/code/idle", { main: "/code/app", branch: "x" }) },
+    pushes: [push("b", "running", 1), push("a", "failed", 9, { main: true, where: ["Windows"] })],
+  }).filter(({ failure }) => failure);
+  const { url, repo, folder: at, branch, main, testing, where } = row.failure;
+  assert.deepEqual(
+    [url, repo, at, branch, main, testing, where],
+    ["https://ci/a", "app", "/code/app", "main", true, true, ["Windows"]],
+  );
+  const [one] = told({ prs: [pr(1, "open", { ci: "failed", run: "https://ci/run-1" })] });
+  assert.deepEqual([one.failure.url, one.failure.number, one.failure.main], ["https://ci/run-1", 1, false]);
+});
+
+test("a session that closed is still named as the one that pushed it", async () => {
+  const { row, minute, settle } = await sidebar(() => answer([fresh("a", "failed")])),
+    id = "work-push-/code/app/.git-main-a";
+  text(row(id));
+  host.state.terminals = [{ ...nav, address: "t3", name: "docs" }];
+  minute();
+  await settle();
+  const all = JSON.parse(localStorage.getItem("work.pushed"));
+  assert.deepEqual(all, [["push-/code/app/.git-main-a", "nav"]]);
 });
 
 test("a folder git can't read this time keeps its counts and its repo's rows", async () => {

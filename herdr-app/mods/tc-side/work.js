@@ -1,6 +1,7 @@
 // Whose work is whose, and how far along: what joins the pipeline (pipeline.js), the plans Docs found and the
 // activity log to one agent, for its row and its card.
 
+import { whoHas } from "./shared/failures.js";
 import { hc, shared, window } from "herdr";
 import { terminals } from "./shared/one-read.js";
 import { isHq, loading, nameOf, sayOf, spoken } from "./parts.js";
@@ -68,6 +69,9 @@ const LABELS = "work.labels",
 // How long after an agent stops or starts its words are read, for what it's still writing.
 const SETTLE_MS = 1000,
   READS = 3; // How often a terminal that can't be read is tried.
+// Which session pushed what, by the row's id, kept for when it has closed, since Git only tells it of the ones that run.
+const PUSHED = "work.pushed",
+  PUSHED_MOST = 200;
 const stepAt = (steps) => steps.find(({ at }) => at === "now")?.id ?? null;
 const LIVE = new Set(["working", "waiting", "blocked"]),
   turnOf = (k) => `${k.status}|${k.turn ?? ""}`;
@@ -108,6 +112,31 @@ export class Work {
     } catch {
       this.labels = new Map();
     }
+    try {
+      this.pushed = new Map(JSON.parse(localStorage.getItem(PUSHED)) ?? []);
+    } catch {
+      this.pushed = new Map();
+    }
+  }
+
+  // Puts on a row's failure the sessions it could be from: the open ones, else the one that pushed it, by what this knew then or the log does.
+  signed(row, running) {
+    if (!row.url) return;
+    const all = (row.whose ?? []).filter((at) => running.has(at)),
+      others = all.filter((at) => !isHq(running.get(at))),
+      from = others.length ? others : all, // HQ's only when it's nobody else's, since it sits in the same folder as some.
+      own = from.filter((at) => !from.includes(running.get(at).parent)),
+      names = own.map((at) => nameOf(running.get(at)));
+    if (own.length === 1 && names[0] && this.pushed.get(row.id) !== names[0]) {
+      this.pushed.delete(row.id);
+      this.pushed.set(row.id, names[0]);
+      if (this.persist) localStorage.setItem(PUSHED, JSON.stringify([...this.pushed].slice(-PUSHED_MOST)));
+    }
+    if (!row.failure) return;
+    const was = own.length
+      ? null
+      : (this.pushed.get(row.id) ?? this.log.entries.find((entry) => entry.links?.includes(row.failure.url))?.by);
+    Object.assign(row.failure, { from: own, by: own.length ? names : [was].filter(Boolean) });
   }
 
   // Once a draw. A row that could be several sessions' is nobody's, since Git can't say which did it. HQ has no
@@ -129,6 +158,7 @@ export class Work {
       return own.length === 1 && !this.owned.has(own[0]) ? own[0] : null;
     };
     for (const row of this.pipeline.rows(now)) {
+      for (const one of [row, ...row.also]) this.signed(one, running);
       // Behind a push that's HQ's, the edits in its folder can be one session's.
       const left = toDo(row),
         mine = [row, left].find((one) => one && ownerOf(one)),
@@ -185,6 +215,11 @@ export class Work {
     this.lately = lately; // Last, since a draw can be cut off on the way.
   }
 
+  // Every row's failure, for what's worth knowing before anyone looks.
+  failures() {
+    return (this.all ?? []).flatMap(({ row }) => row.failure ?? []);
+  }
+
   // { row, by } for each no agent in `shown` has, for a list that leaves some agents out, so none is lost between the two.
   besides(shown) {
     return (this.all ?? []).filter(({ owner }) => !shown.has(owner));
@@ -229,7 +264,9 @@ export class Work {
     // Nor did it make the edits there, so they don't put it at Build.
     const found =
       ["idle", "done"].includes(k.status ?? "idle") && k.turn === 0 && ["lines", "push"].includes(row?.state);
-    const wrong = Boolean(row && stateOf(row.state).loud),
+    // A failure someone else is on, or that a newer push may have mended.
+    const seenTo = Boolean(row?.failure) && whoHas(row.failure).on,
+      wrong = Boolean(row && stateOf(row.state).loud) && !seenTo,
       steps = stepsFor(found ? null : row, {
         plan: Boolean(plan),
         settled: Boolean(plan?.settled),
@@ -246,7 +283,8 @@ export class Work {
       ready,
       goal: goalOf(k),
       wrong,
-      steps: again && !wrong && steps && isShipped(steps) ? null : steps,
+      seenTo,
+      steps: again && !wrong && !seenTo && steps && isShipped(steps) ? null : steps,
     };
   }
 

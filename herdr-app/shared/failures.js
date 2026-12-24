@@ -1,0 +1,278 @@
+// A push or a pull request that CI failed: who has it, and what you can do about it. The sidebar, Home and Activity all say it and do
+// it from here, and failure-view.js draws it.
+//
+// A failure is plain data: { runs, url, state, title, branch, main, repo, folder, number, where, by, from, testing }. `runs` are the
+// addresses of its runs, by which it's known, and `url` the page to read on. `state` is "failed" or "stopped", `repo` its name, `folder` a checkout of it here or
+// null, `number` the pull request's or null, `where` the systems it failed on, `by` the names of the sessions that could have
+// pushed it, open or closed, `from` the addresses of those that are open, and `testing` is set while CI runs on a newer push there.
+
+import { appHome, exec, setShared, shared } from "herdr";
+import { deliver, isHeld, isLate, onItsWay, waitsIn } from "./deliver.js";
+import { called, isHq } from "./hq.js";
+import { panes, read, spaces, terminals } from "./one-read.js";
+import { projectIn, projectOf, spaceOf } from "./projects.js";
+import { sessionName } from "./sessions.js";
+import { startAgent } from "./start-agent.js";
+import { tellKept, toldKept } from "./tell.js";
+import { waitingOnly } from "./waiting.js";
+
+// What you did about each, by the address of its run, so a newer run starts afresh: { at, runs, dismissed, fresh } or
+// { at, runs, to, state, why }, where `runs` are all it's kept under and `to` is { name, address }, with no address until a new session is up. Herdr keeps it past a restart.
+export const DONE = "tc.failures";
+const KEEP_MS = 14 * 86400_000; // Twice as long as the sidebar lists one.
+// How long Undo stays in the place of one you dismissed.
+export const UNDO_MS = 6000;
+// Longer than a send can take (deliver.js). One still going then went with the panel that sent it, so nobody has it.
+const GOING_MS = 11 * 60_000;
+// A session takes a moment to start on what it's sent, and is at rest until then.
+const STARTS_MS = 60_000;
+export const WHY = "tc.failures.why";
+// The runs with a newer push of their branch in CI, which only the sidebar knows (pipeline.js), for a failure read from the log.
+export const TESTING = "tc.failures.testing";
+// Why a send didn't go says less than who has it by then.
+const COULDNT_MS = 3600_000;
+
+const doneTo = ({ runs }, all = read(DONE) ?? {}) =>
+  runs.flatMap((run) => all[run] ?? []).reduce((last, one) => (last?.at >= one.at ? last : one), null);
+// The sidebar knows a push by one of its runs and the log by all of them, so what's done from either counts for every run the other
+// kept it under.
+function note({ runs }, what) {
+  const now = Date.now(),
+    was = shared(DONE) ?? {},
+    its = new Set(runs.flatMap((run) => [run, ...(was[run]?.runs ?? [])])),
+    all = Object.entries(was).filter(([url, { at }]) => now - at < KEEP_MS && !its.has(url));
+  setShared(DONE, {
+    ...Object.fromEntries(all),
+    ...(what && Object.fromEntries([...its].map((run) => [run, { ...what, runs: [...its] }]))),
+  });
+}
+
+// Whether you dismissed the one with this run, for good: for as long as Undo is there it still shows.
+export function isDismissed(url, now = Date.now()) {
+  const done = (read(DONE) ?? {})[url];
+  return Boolean(done?.dismissed) && !(done.fresh && now - done.at < 2 * UNDO_MS);
+}
+export function dismiss(failure, cx) {
+  const at = Date.now();
+  note(failure, { at, dismissed: true, fresh: true });
+  // Written again, since that's what has every panel draw without it, also once the page it was pressed on has closed.
+  cx.timer.after(
+    UNDO_MS,
+    () => {
+      const done = doneTo(failure, shared(DONE) ?? {});
+      if (done?.fresh && done.at === at) note(failure, { at, dismissed: true });
+    },
+    { owner: null },
+  );
+}
+export const undismiss = (failure) => note(failure, null);
+
+// Only while its agent runs: a terminal goes on as a shell after that, where the words would be run as commands.
+const sessionAt = (address) =>
+    address && terminals().find((k) => k.address === address && k.state === "live" && k.program?.agent),
+  nameAt = (k) => called(sessionName(k, k.cwd ?? "") || k.address, k.address),
+  isBusy = (k) => ["working", "blocked"].includes(k.status) || waitingOnly(k);
+export const NEW = "a new session";
+
+// Who Fix it gives it to: whoever had it last, else a session that pushed it, else HQ, else a new one, which has no address.
+export function takerOf(failure) {
+  const last = sessionAt(doneTo(failure)?.to?.address),
+    pushed = failure.from.map(sessionAt).filter(Boolean),
+    to = last || (pushed.find(isBusy) ?? pushed[0]) || terminals().find((k) => isHq(k) && !k.address.includes("/"));
+  return to ? { name: nameAt(to), address: to.address } : { name: NEW, address: null };
+}
+
+// Who has it, as { says, to, on, can, undo, going }: the words, the session they name as { name, address } or null, whether
+// it's being seen to, and whether Fix it or Undo is there to press. `failed` is a press of Fix it that came to nothing.
+export function whoHas(failure, now = Date.now()) {
+  const done = doneTo(failure),
+    has = (says, to = null, more = {}) => ({ says, to, on: false, can: true, undo: false, ...more });
+  // A list leaves it out once Undo has been there a while (`isDismissed`). The log keeps it, with its Undo.
+  if (done?.dismissed) return has("Dismissed", null, { on: true, can: false, undo: true });
+  const isOn = { on: true, can: false },
+    { to, at, state, why } = done ?? {};
+  if (state === "going" && now - at < GOING_MS) {
+    if (!to.address) return has("Starting a session for it", null, { ...isOn, going: at });
+    const says = isHeld(to.address, at) ? waitsIn(to.name) : isLate(at) ? onItsWay(to.name) : `${to.name} is on it`;
+    return has(says, to, { ...isOn, going: at });
+  }
+  // A push after the one that failed says most, whoever made it.
+  if (failure.testing) return has("A newer push is being tested", null, isOn);
+  const last = state === "gone" && sessionAt(to.address),
+    pushed = failure.from.map(sessionAt).filter(Boolean),
+    busy = pushed.find(isBusy),
+    who = (k) => ({ name: nameAt(k), address: k.address }),
+    // At a prompt it's still that session's, but it gets no further without you.
+    onIt = (k) =>
+      has(k.status === "blocked" ? `${nameAt(k)} has it and needs you` : `${nameAt(k)} is on it`, who(k), isOn);
+  if (last) {
+    const one = who(last);
+    return isBusy(last) || now - at < STARTS_MS ? onIt(last) : has(`${one.name} stopped, and it still fails`, one);
+  }
+  if (busy) return onIt(busy);
+  if (why && now - at < COULDNT_MS)
+    return has(to.address ? `Couldn't give it to ${to.name}: ${why}` : `Couldn't start a session: ${why}`, to, {
+      failed: true,
+    });
+  if (pushed.length === 1) return has(`${who(pushed[0]).name} pushed it and has stopped`, who(pushed[0]));
+  return has("Nobody's on it");
+}
+
+// The same for an entry of the activity log, a stretch of pushes to a main branch that none has passed since, or null for any other.
+// `address` is its session's, while that runs.
+export function failureIn(entry, address = null) {
+  const runs = (entry.newest?.links ?? []).filter((link) => /\/actions\/runs\/\d+/.test(link));
+  if (entry.kind !== "wrong" || entry.fixed || !entry.id.startsWith("failed-") || !runs.length) return null;
+  return {
+    runs,
+    url: runs.at(-1),
+    state: "failed",
+    title: entry.newest.title,
+    branch: entry.branch || "main",
+    main: true,
+    repo: projectIn(entry),
+    folder: null,
+    number: null,
+    where: [],
+    by: entry.by ? [entry.by] : [],
+    from: address ? [address] : [],
+    testing: runs.some((run) => (toldKept(TESTING) ?? []).includes(run)),
+  };
+}
+
+// "CI failed on Windows, on main", or "CI failed on main", as a row says it.
+export function whatFailed({ state, where = [], branch, number }) {
+  const place = number ? `#${number}` : branch?.split("/").at(-1);
+  const on = where?.length ? ` on ${where.join(" and ")}` : "";
+  return `${state === "stopped" ? "CI was cancelled" : `CI failed${on}`}${place ? `${on ? "," : ""} on ${place}` : ""}`;
+}
+
+// ---- why it failed (tc-side/failure.mjs), which never changes, so each is asked once
+
+const TRIES = 3,
+  ASK_MS = 45_000;
+// By run, since all our panels run in one script engine: { it, since, tries }. A panel that closed or was built again can take its
+// question along, so one that's past its time is asked again.
+const asking = (globalThis.tcWhy ??= new Map());
+const underWay = (url) => {
+  const { it, since } = asking.get(url) ?? {};
+  return it && Date.now() - since < ASK_MS + 5000 ? it : null;
+};
+export const whyOf = ({ url }) => (toldKept(WHY) ?? {})[url] ?? null;
+const canAsk = ({ url }) => /\/actions\/runs\/\d+/.test(url ?? "");
+export const isAsked = (failure) =>
+  !canAsk(failure) ||
+  Boolean(whyOf(failure)) ||
+  (!underWay(failure.url) && (asking.get(failure.url)?.tries ?? 0) >= TRIES);
+async function askWhy(failure) {
+  const { url, runs } = failure;
+  if (!canAsk(failure) || whyOf(failure)) return whyOf(failure);
+  if (underWay(url)) return underWay(url);
+  const tries = (asking.get(url)?.tries ?? 0) + 1;
+  const it = (async () => {
+    let said = null;
+    try {
+      const r = await exec("node", [`${appHome()}/mods/tc-side/failure.mjs`, ...runs], { timeout: ASK_MS });
+      if (r.code === 0) said = JSON.parse(r.stdout);
+    } catch {}
+    if (said) {
+      const now = Date.now(),
+        kept = Object.entries(toldKept(WHY) ?? {}).filter(([, { at }]) => now - at < KEEP_MS);
+      tellKept(WHY, { ...Object.fromEntries(kept), [url]: { ...said, at: now } });
+    }
+    asking.set(url, { it: null, tries });
+    return said;
+  })();
+  asking.set(url, { it, since: Date.now(), tries });
+  return it;
+}
+// Whether it's still to be asked, and nobody is.
+export const needsWhy = (failure) => !isAsked(failure) && !underWay(failure.url);
+// Asks why each of these failed, before anyone looks, and draws once it's known.
+export function wantWhy(failures, cx) {
+  for (const failure of failures)
+    if (needsWhy(failure))
+      cx.spawn(async (cx) => {
+        if (await askWhy(failure)) cx.notify();
+      });
+}
+
+// ---- Fix it
+
+const BRIEF_MS = 15_000; // Past this it goes without why: the address says that too.
+export function fixWords(failure, why) {
+  const { state, title, branch, main, repo, number, url, where = [] } = failure,
+    what = number ? `pull request #${number}` : `a push to ${branch}`,
+    lines = why?.lines ?? [];
+  return [
+    `CI ${state === "stopped" ? "was cancelled" : "failed"}${where?.length ? ` on ${where.join(" and ")}` : ""} for ${what} in ${repo}. ${state === "stopped" ? "Please find out why, and get it to pass." : "Please fix it."}`,
+    "",
+    `What was pushed: ${title}`,
+    `Branch: ${branch}${main || number ? "" : " (no pull request)"}`,
+    `The run: ${why?.run ?? url}`,
+    ...(why?.job
+      ? [`${state === "stopped" ? "Stopped" : "Failed"} at: ${[why.job, why.step].filter(Boolean).join(", step ")}`]
+      : []),
+    ...(why?.others ? [`${why.others} more ${why.others === 1 ? "job" : "jobs"} failed too.`] : []),
+    ...(lines.length ? ["", "The last lines of its log:", ...lines.map((line) => `> ${line}`)] : []),
+    "",
+    "If there's nothing to fix, say why in a line.",
+  ]
+    .map((line) => line.replace(/\p{Cc}/gu, " ")) // One in a title or a log could press a key there.
+    .join("\n");
+}
+// What a new session is called: its branch, or the repo for one on main, and a number after it when there's one called that.
+export function newName(failure) {
+  const name = plainName(failure),
+    taken = new Set(terminals().map((k) => k.state === "live" && nameAt(k)));
+  let n = 1;
+  while (taken.has(n > 1 ? `${name}-${n}` : name)) n++;
+  return n > 1 ? `${name}-${n}` : name;
+}
+const plainName = ({ branch, main, repo, number }) =>
+  `fix-${number ? `pr-${number}` : main ? repo : branch.split("/").at(-1)}`
+    .toLowerCase()
+    .replace(/[^a-z0-9-]+/g, "-")
+    .slice(0, 24)
+    .replace(/-+$/, "");
+
+// Where a repo is here, for one only the log knows of: the folder of its space or of a session in it, its own before a worktree's. With
+// its sessions closed it's a pane's on the way to which there's a folder of its name, as its space was found (tc-side/projects.js).
+function folderOf(repo) {
+  const space = spaces().find(({ id }) => id === spaceOf(repo)),
+    tabs = new Set(space?.tabs?.map(({ id }) => id)),
+    parts = (folder) => folder?.toLowerCase().split(/[\\/]/).filter(Boolean) ?? [],
+    name = repo?.toLowerCase(),
+    pane = () => panes().find(({ tab, cwd }) => tabs.has(tab) && parts(cwd).includes(name)),
+    at = terminals().filter((k) => k.state === "live" && projectOf({ address: k.address }) === repo),
+    isOwn = (folder) => parts(folder).at(-1) === name;
+  return [space?.folder, ...at.map((k) => k.cwd)].find(isOwn) ?? at[0]?.cwd ?? pane()?.cwd ?? null;
+}
+// It's no view's, since a row that scrolls away or folds takes what it started along. What it notes has every panel draw.
+export const startFix = (failure, cx) => cx.spawn((cx) => fixIt(failure, cx), { owner: null });
+export async function fixIt(failure, cx) {
+  if (!whoHas(failure).can) return;
+  const at = Date.now(),
+    to = takerOf(failure);
+  note(failure, { at, to, state: "going" });
+  // Only this press's own, since it can have been dismissed meanwhile.
+  const ends = (what) => doneTo(failure, shared(DONE) ?? {})?.at === at && note(failure, { at, to, ...what });
+  try {
+    const why = await Promise.race([askWhy(failure), cx.sleep(BRIEF_MS).then(() => null)]),
+      words = fixWords(failure, why);
+    if (to.address) {
+      if (!sessionAt(to.address)) throw new Error("it has closed");
+      await deliver(to.address, words, cx);
+    } else {
+      const name = newName(failure),
+        folder = failure.folder ?? folderOf(failure.repo);
+      if (!folder) throw new Error(`${failure.repo} isn't open here`);
+      to.address = await startAgent({ name, folder, space: spaceOf(failure.repo), task: words }, cx);
+      to.name = name;
+    }
+    // It has it from now, however long a draft of yours was in the way.
+    ends({ at: Date.now(), state: "gone" });
+  } catch (e) {
+    ends({ why: e?.message ?? String(e) });
+  }
+}

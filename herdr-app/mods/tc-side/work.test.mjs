@@ -205,12 +205,60 @@ test("work in a checkout two agents share is neither's, and has a row that goes 
   });
   assert.deepEqual([row("steps-nav"), row("steps-menu")], [null, null]);
   const id = `work-push-${REPO}-main-shared`;
-  assert.match(text(row(id)), /^Add sharedCI failed/);
-  assert.match(text(restOn(id)), /^Add sharedshared by (nav and menu|menu and nav)/);
+  assert.equal(text(row(id)), "Add sharedFix itNobody's on it · CI failed on main");
+  assert.match(text(restOn(id)), /^Add sharedPushed to main in app by (nav or menu|menu or nav)/);
   assert.equal(
     text(find(side.render(cx), "agents-block")).includes("Add shared"),
     false,
     "it isn't in the agents' list",
+  );
+});
+
+test("the card of an agent that stopped while its push fails can give it that again, and one at work can't", async () => {
+  const card = async (status) => {
+    const { rest } = await sidebar({
+      workers: [worker("nav", { status })],
+      folders: { nav: { made: [["nav", Date.now() / 1000]] } },
+      pushes: [push("nav", "failed")],
+    });
+    return text(rest("nav"));
+  };
+  assert.match(await card("done"), /nav\spushed\sit\sand\shas\sstoppedFix itDismiss/);
+  assert.doesNotMatch(await card("working"), /Fix it/);
+});
+
+test("an agent whose failed push someone else has, or a newer push may have mended, waits and isn't wrong", async () => {
+  const state = async (pushes, more) => {
+    const { side, rest } = await sidebar({
+      workers: [worker("nav")],
+      folders: { nav: { made: [["nav", Date.now() / 1000]] } },
+      pushes: [...pushes, push("nav", "failed")],
+      ...more,
+    });
+    const k = host.state.terminals.find(({ address }) => address === "nav");
+    const card = text(rest("nav"));
+    return [side.agents.shownAs(k, "done"), card];
+  };
+  assert.equal((await state([]))[0], "wrong");
+  const [stands, card] = await state([push("menu", "running")]);
+  assert.equal(stands, "waiting");
+  assert.match(card, /A newer push is being tested/);
+});
+
+test("the sidebar knows of today's failures in the log too, and not of older ones", async () => {
+  const { side } = await sidebar({ workers: [worker("nav")] }),
+    entry = (at, id) => ({
+      id: `failed-${id}`,
+      kind: "wrong",
+      at,
+      repo: "app",
+      newest: { title: "Drop it", links: [`https://github.com/me/app/actions/runs/${id}`] },
+    });
+  const entries = [entry(Date.now(), 1), entry(Date.now() - 3 * 86400_000, 2)];
+  Object.defineProperty(side.sections.log, "entries", { get: () => entries });
+  assert.deepEqual(
+    side.sections.failures().map(({ url }) => url.at(-1)),
+    ["1"],
   );
 });
 

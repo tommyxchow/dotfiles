@@ -58,6 +58,8 @@ import { dayWords, has, searchWords } from "./docs.js";
 import { clock, daysAgo, longDay, momentTip } from "./shared/format.js";
 import { FoldField } from "./shared/fold-field.js";
 import { findKeys } from "./shared/shortcut.js";
+import { failureIn, needsWhy, takerOf, wantWhy, whoHas, whyOf } from "./shared/failures.js";
+import { failureFoot, failureStory } from "./shared/failure-view.js";
 import { RowViews, onView } from "./shared/row-views.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { firstOf, holds, placesOf, shippedAs, storiesSoon } from "./shared/stories.js";
@@ -755,7 +757,7 @@ export class ActivityPage {
           open = this.isOpen(row),
           said = isStory(row) ? storyKey(row) : `${row.change}|${titleOf(row)}|${row.more}`;
         return open
-          ? `${this.opened}|${this.reading === entry?.id}|${entry && this.gists.ready(entry)}|open|${said}`
+          ? `${this.opened}|${this.reading === entry?.id}|${entry && this.gists.ready(entry)}|open|${said}|${this.failing(row)}`
           : said;
       },
       known = (i) => drawnAs.get(parts[i].key) === as(parts[i]) && heights.has(parts[i].key);
@@ -1090,15 +1092,24 @@ export class ActivityPage {
     // The report says the same at length, so it takes the story's place, but not how long it took.
     const reading = this.reading === entry.id;
     const took = tookLine(t, id, entry, Math.min(TOOK_ROOM, width));
+    const failure = this.failureOf(entry);
     const says = reading
       ? []
-      : story(t, id, entry, gist, { size: ROW_TEXT, high: ROW_TEXT * 1.5, room: width, past: said });
+      : failure
+        ? failureStory(t, id, failure, entry)
+        : story(t, id, entry, gist, { size: ROW_TEXT, high: ROW_TEXT * 1.5, room: width, past: said });
     const picture = !reading && fitted(t, this.gists.picture(entry), width);
     if (picture) says.push(this.saved(t, id, entry, picture));
     const links = linkRow([report, ...linksOf(t, id, entry, this.live.get(entry.by)?.address)].filter(Boolean)).map(
       (el) => el.text_size(TEXT),
     );
-    const inside = [...says, ...took, ...links, ...(reading ? [this.report(t, entry, width, layout, docs, cx)] : [])];
+    const inside = [
+      ...says,
+      ...took,
+      ...links,
+      ...(failure ? [failureFoot(t, id, failure, { reads: false })] : []),
+      ...(reading ? [this.report(t, entry, width, layout, docs, cx)] : []),
+    ];
     return box
       .bg(t.hover)
       .child(row)
@@ -1149,6 +1160,18 @@ export class ActivityPage {
       saved = !asked && main && fitted(t, this.gists.picture(main), width),
       room = width - EVENT_IN;
     const under = ({ entry, ask }) => {
+      // Whichever entry is the main one, since it's what's left to do.
+      const failure = entry && this.failureOf(entry),
+        own = failure && `${id}-${entry.id}`;
+      if (failure)
+        return [
+          v_flex()
+            .gap(8)
+            .children([
+              ...failureStory(t, own, failure, entry),
+              failureFoot(t, own, failure, { reads: entry !== main }),
+            ]),
+        ];
       if (reading) return [];
       if (ask) return asked && ask.links.includes(asked) ? [this.picture(t, tale, asked, room, layout, docs, cx)] : [];
       return entry === main && gist
@@ -1188,6 +1211,21 @@ export class ActivityPage {
     return v_flex()
       .w(wide)
       .children(this.blocks(t, doc, blocks, wide, height, docs, cx));
+  }
+  // An entry's push that CI failed and none has passed since (shared/failures.js), once it's open, so why is asked.
+  failureOf(entry) {
+    const failure = failureIn(entry, this.live.get(entry.by)?.address);
+    if (failure && needsWhy(failure)) this.onPage((cx) => wantWhy([failure], cx));
+    return failure;
+  }
+  // What an open row says of those in it, for its look.
+  failing(row) {
+    const all = (isStory(row) ? row.entries : [row])
+      .map((entry) => failureIn(entry, this.live.get(entry.by)?.address))
+      .filter(Boolean);
+    return all.length
+      ? JSON.stringify(all.map((failure) => [whoHas(failure), takerOf(failure), whyOf(failure)?.at]))
+      : "";
   }
 
   // A report is kept without the sections a link to one needs. A file that's no doc does what it does in one.

@@ -11,6 +11,7 @@ import { called } from "./shared/hq.js";
 import { PAGES, pageAt, pageOf } from "./shared/pages.js";
 import { PANELS, openPanelTab } from "./shared/panel-tab.js";
 import { rename } from "./shared/rename.js";
+import { STARTS } from "./shared/start-agent.js";
 import { shortcutFor } from "./shared/shortcut.js";
 import { ICON } from "./shared/look.js";
 import { paneName } from "./shared/tab.js";
@@ -141,10 +142,6 @@ const pages = [
   ...PAGES.map((page) => ({ ...page, go: openPageTab })),
   ...PANELS.map((panel) => ({ ...panel, go: openPanelTab })),
 ];
-
-// The agents the + menu can start, by Herdr's own name for each (`key` in what knownAgents gives). Herdr knows about
-// twenty and has no setting to leave one out, so this is that list: to have one back, add its name.
-const STARTS = ["claude", "opencode"];
 
 // The + button's: only what fills a tab, since the sidebar makes a space or a worktree. `known` is every agent Herdr knows, most picked first. One that isn't installed shows only when none is,
 // so it's plain what's missing.

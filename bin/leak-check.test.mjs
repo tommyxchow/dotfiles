@@ -8,7 +8,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { scanText } from "./leak-check.mjs";
+import { SECRET_NAME, scanText } from "./leak-check.mjs";
+import { SECRET_NAME as NAME_IN_HERDR } from "../herdr-app/mods/tc-side/secrets.mjs";
 import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
 
 const script = fileURLToPath(new URL("./leak-check.mjs", import.meta.url));
@@ -423,3 +424,5 @@ test("the checker runs as one file, with nothing else from the repo beside it", 
     1,
   );
 });
+
+test("the checker and Herdr call the same names secret", () => assert.equal(SECRET_NAME, NAME_IN_HERDR));

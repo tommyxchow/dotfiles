@@ -1,0 +1,33 @@
+// Starting an agent from one of our panels, behind the tab you're in.
+
+import { hc, knownAgents, run, spaces } from "herdr";
+import { panes, terminals } from "./one-read.js";
+
+// The agents we offer to start, by Herdr's own name for each (`key` in what knownAgents gives). Herdr knows about
+// twenty and has no setting to leave one out, so this is that list: to have one back, add its name.
+export const STARTS = ["claude", "opencode"];
+
+// How long one gets to show up, and between one look and the next.
+const UP_MS = 30_000,
+  LOOK_MS = 250;
+const tabs = () => spaces().flatMap((space) => space.tabs ?? []);
+
+// The one you start most, in `folder`, in a tab of `space` or else of the one showing, with `task` as its first message and called `name`. Gives its address. Fails with why, in words to put
+// after "Couldn't start a session:".
+export async function startAgent({ name, folder, space = null, task }, cx) {
+  const agent = (await knownAgents()).find((one) => one.installed && STARTS.includes(one.key));
+  if (!agent) throw new Error("no agent is installed here");
+  const before = new Set(tabs().map(({ id }) => id));
+  run("tab.new", { name, argv: agent.run, task, focus: false, folder, ...(space && { space }) });
+  for (let waited = 0; waited < UP_MS; waited += LOOK_MS) {
+    await cx.sleep(LOOK_MS);
+    // By its own new tab, since another session can start meanwhile.
+    const tab = tabs().find(({ id, name: called }) => !before.has(id) && called === name),
+      at = tab && panes().find((pane) => pane.tab === tab.id)?.terminal,
+      up = at && terminals().find((k) => k.address === at && k.state === "live" && k.program?.key === agent.key);
+    if (!up) continue;
+    await hc(["label", up.address, `tc.agent=${name}`]).catch(() => null); // Only what it's called.
+    return up.address;
+  }
+  throw new Error("it didn't come up. Look for its tab before you try again");
+}

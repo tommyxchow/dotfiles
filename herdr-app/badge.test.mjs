@@ -432,7 +432,14 @@ test("GitHub is asked for my pushes and my open and merged pull requests only, o
         url: "https://example.com/7",
         updatedAt: "2026-12-19T10:00:00Z",
         mergedAt: "2026-12-19T11:00:00Z",
-        statusCheckRollup: [{ name: "test", status: "COMPLETED", conclusion: "CANCELLED" }],
+        statusCheckRollup: [
+          {
+            name: "test",
+            status: "COMPLETED",
+            conclusion: "CANCELLED",
+            detailsUrl: "https://github.com/me/app/actions/runs/5/job/9",
+          },
+        ],
       },
     ]),
   });
@@ -446,8 +453,8 @@ test("GitHub is asked for my pushes and my open and merged pull requests only, o
     "a failed push on a branch deleted since is over",
   );
   assert.deepEqual(
-    repo.prs.map((pr) => [pr.number, pr.review, pr.ci]),
-    [[7, "approved", "stopped"]],
+    repo.prs.map((pr) => [pr.number, pr.review, pr.ci, pr.run]),
+    [[7, "approved", "stopped", "https://github.com/me/app/actions/runs/5"]],
   );
   assert.deepEqual(repo.merged, [
     {

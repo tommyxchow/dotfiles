@@ -71,7 +71,8 @@ import { NAME_GAP } from "./shared/session-line.js";
 import { openSession } from "./shared/session-window.js";
 import { NO_FILL, foldArrow, lights } from "./shared/motion.js";
 import { agentsNow, isLimited, shownStatus, waitingOn, waitingOnly } from "./shared/waiting.js";
-import { agentCard } from "./shared/agent-card.js";
+import { failureFoot } from "./shared/failure-view.js";
+import { COLUMN, agentCard } from "./shared/agent-card.js";
 import { appIcon } from "./shared/app-icon.js";
 import { CardParts, HoverCards } from "./shared/hover-card.js";
 import {
@@ -466,11 +467,11 @@ export class AgentList {
     if (yoursOf(this.yours, k?.address, status)) return "blocked";
     if (isLimited(k)) return status; // It stopped partway, so where its work stood is no news.
     if (!this.work || !["done", "idle", "waiting"].includes(status)) return status;
-    const { row, steps, wrong, ready } = this.work.of(k);
+    const { row, steps, wrong, seenTo, ready } = this.work.of(k);
     if (status === "waiting") return !steps || !isShipped(steps) ? status : wrong ? "wrong" : "idle";
     return wrong
       ? "wrong"
-      : ready || ["running", "open", "rereview", "approved"].includes(row?.state)
+      : ready || seenTo || ["running", "open", "rereview", "approved"].includes(row?.state)
         ? "waiting"
         : status;
   }
@@ -726,7 +727,23 @@ export class AgentList {
       );
     const card = () => {
       const it = facts();
-      return agentCard(t, { ...it, said: this.cards.asOpened(`agent-${k.address}`, "said", it.said) });
+      const parts = agentCard(t, { ...it, said: this.cards.asOpened(`agent-${k.address}`, "said", it.said) }),
+        { failure } = this.work.of(k).row ?? {};
+      // At rest with its push still failing, who has that. At work it does itself.
+      if (failure && ["wrong", "waiting"].includes(status))
+        parts.foot = v_flex()
+          .gap(8)
+          .children(
+            [
+              div()
+                .pl(COLUMN)
+                .child(
+                  failureFoot(t, `agent-${k.address}`, failure, { leaving: (cx) => this.cards.hide(cx), reads: false }),
+                ),
+              parts.foot,
+            ].filter(Boolean),
+          );
+      return parts;
     };
     return this.cards.card(`agent-${k.address}`, t, row, card, { beside: true });
   }

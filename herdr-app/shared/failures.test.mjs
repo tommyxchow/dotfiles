@@ -1,0 +1,368 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { host, loadMod } from "../test/fake-host.mjs";
+
+const {
+  UNDO_MS,
+  dismiss,
+  failureIn,
+  fixIt,
+  fixWords,
+  isAsked,
+  isDismissed,
+  newName,
+  startFix,
+  takerOf,
+  undismiss,
+  wantWhy,
+  whatFailed,
+  whoHas,
+} = await loadMod("../shared/failures.js");
+const { entriesIn } = await loadMod("../shared/activity.js");
+
+const RUN = "https://github.com/me/app/actions/runs/7";
+let runs = 0;
+// Each has a run of its own, since why one failed is only asked once.
+const failure = (more = {}) => {
+  const url = `https://github.com/me/app/actions/runs/${100 + runs++}`;
+  return {
+    runs: [url],
+    url,
+    state: "failed",
+    title: "Drop the nav",
+    branch: "main",
+    main: true,
+    repo: "app",
+    folder: "/code/app",
+    number: null,
+    where: [],
+    by: ["nav"],
+    from: [],
+    testing: false,
+    ...more,
+  };
+};
+const claude = { name: "Claude Code", key: "claude", agent: true };
+const live = (address, name, status = "done", more = {}) => ({
+  address,
+  name,
+  status,
+  state: "live",
+  program: claude,
+  cwd: `/code/${name}`,
+  labels: { "tc.agent": name },
+  ...more,
+});
+const WHY = { job: "test (windows)", step: "Run pnpm test", others: 2, lines: ["Expected: 1", "Received: 2"], more: 0 };
+function start(state = {}) {
+  const sent = [],
+    timers = [];
+  host.reset({
+    exec: async () => ({ code: 0, stdout: JSON.stringify(WHY), stderr: "" }),
+    hc: async (args) => {
+      sent.push(args);
+      return { code: 0, stdout: "", stderr: "" };
+    },
+    ...state,
+  });
+  const cx = {
+    notify() {},
+    sleep: (ms) => new Promise((resolve) => (ms > 1000 ? null : setImmediate(resolve))),
+    spawn: (fn) => fn(cx),
+    timer: { after: (ms, fn, { owner }) => timers.push([ms, fn, owner]) },
+  };
+  return { cx, sent, timers };
+}
+const sends = (sent) => sent.filter(([what]) => what === "send");
+
+test("who has it: the session that pushed it while it works, a newer push, or nobody", () => {
+  const says = (terminals, more) => {
+    start({ terminals });
+    const { says, on, can } = whoHas(failure(more));
+    return [says, on, can];
+  };
+  assert.deepEqual(says([]), ["Nobody's on it", false, true]);
+  assert.deepEqual(says([live("t1", "nav", "working")], { from: ["t1"] }), ["nav is on it", true, false]);
+  assert.deepEqual(says([live("t1", "nav")], { from: ["t1"] }), ["nav pushed it and has stopped", false, true]);
+  assert.deepEqual(says([], { testing: true }), ["A newer push is being tested", true, false]);
+  assert.deepEqual(says([live("t1", "nav", "blocked")], { from: ["t1"] }), ["nav has it and needs you", true, false]);
+  assert.deepEqual(says([], { from: ["t1"] }), ["Nobody's on it", false, true], "one that closed has nothing in hand");
+});
+
+test("Fix it goes to the session that pushed it, else to HQ, else to a new one", () => {
+  const to = (terminals, from = []) => {
+    start({ terminals });
+    return takerOf(failure({ from })).address;
+  };
+  const hq = live("t9", "hq");
+  assert.equal(to([hq, live("t1", "nav")], ["t1"]), "t1");
+  assert.equal(to([hq]), "t9");
+  assert.equal(to([live("t1", "nav")]), null, "a session that had nothing to do with it isn't handed it");
+});
+
+test("Fix it sends what failed, where and why, then says who has it", async () => {
+  const { cx, sent } = start({ terminals: [live("t1", "nav")] }),
+    it = failure({ from: ["t1"], where: ["Windows"] });
+  await fixIt(it, cx);
+  const [[, to, words]] = sends(sent);
+  assert.equal(to, "t1");
+  assert.match(words, /^CI failed on Windows for a push to main in app\. Please fix it\./);
+  assert.match(words, new RegExp(`The run: ${it.url}\nFailed at: test \\(windows\\), step Run pnpm test\n2 more jobs`));
+  assert.match(words, /> Expected: 1\n> Received: 2/);
+  assert.deepEqual([whoHas(it).says, whoHas(it).can], ["nav is on it", false]);
+  await fixIt(it, cx);
+  assert.equal(sends(sent).length, 1, "a second press while someone has it sends nothing");
+  assert.equal(whoHas(it, Date.now() + 5 * 60_000).says, "nav stopped, and it still fails");
+  assert.equal(whoHas(it, Date.now() + 5 * 60_000).can, true);
+});
+
+test("one that couldn't be sent says why, and can be pressed again", async () => {
+  const { cx } = start({
+      terminals: [live("t1", "nav", "blocked")],
+      hc: async () => ({ code: 1, stdout: "", stderr: '{"error":{"kind":"blocked"}}' }),
+    }),
+    it = failure({ from: ["t1"] });
+  host.state.terminals[0].status = "done";
+  await fixIt(it, cx);
+  assert.match(whoHas(it).says, /^Couldn't give it to nav: ./);
+  assert.equal(whoHas(it).can, true);
+});
+
+test("with neither open it starts a session in the repo, with the words as its first message", async () => {
+  const { cx, sent } = start({ knownAgents: [{ key: "claude", installed: true, run: ["claude"] }] }),
+    it = failure({ branch: "topic/new-nav", main: false });
+  const going = fixIt(it, cx);
+  assert.equal(whoHas(it).says, "Starting a session for it");
+  while (!host.ran.length) await new Promise((resolve) => setImmediate(resolve));
+  const [command, args] = host.ran[0];
+  assert.deepEqual([command, args.name, args.folder, args.focus], ["tab.new", "fix-new-nav", "/code/app", false]);
+  assert.match(args.task, /^CI failed for a push to topic\/new-nav in app/);
+  // One you start yourself meanwhile isn't it.
+  host.state.spaces = [
+    {
+      id: "s1",
+      tabs: [
+        { id: "b", name: "mine" },
+        { id: "c", name: "fix-new-nav" },
+      ],
+    },
+  ];
+  host.state.panes = [
+    { pane: "p6", tab: "b", terminal: "t6" },
+    { pane: "p5", tab: "c", terminal: "t5" },
+  ];
+  host.state.terminals = [live("t6", "mine", "working"), live("t5", "fix-new-nav", "working")];
+  await going;
+  assert.deepEqual([whoHas(it).says, whoHas(it).to.address], ["fix-new-nav is on it", "t5"]);
+  assert.equal(sends(sent).length, 0, "nothing is typed into it");
+});
+
+test("with no agent installed it says so instead of waiting", async () => {
+  const { cx } = start({ knownAgents: [] }),
+    it = failure();
+  await fixIt(it, cx);
+  assert.equal(whoHas(it).says, "Couldn't start a session: no agent is installed here");
+});
+
+test("a new session starts in its repo and that one's space, also for one only the log knows of", async () => {
+  const goes = async (more, state) => {
+    const { cx } = start({ knownAgents: [{ key: "claude", installed: true, run: ["claude"] }], ...state });
+    host.state.shared["tc.projects"] = { active: ["app"], of: { t1: "app" }, names: {}, spaces: { app: "s2" } };
+    fixIt(failure(more), cx);
+    for (let i = 0; i < 20 && !host.ran.length; i++) await new Promise((resolve) => setImmediate(resolve));
+    const { folder, space, name } = host.ran[0][1];
+    return [folder, space, name];
+  };
+  const space = (folder) => ({ spaces: [{ id: "s2", folder, tabs: [] }] });
+  assert.deepEqual(await goes({}, space("/code")), ["/code/app", "s2", "fix-app"]);
+  assert.deepEqual(await goes({ folder: null }, space("C:\\code\\App\\")), ["C:\\code\\App\\", "s2", "fix-app"]);
+  const nav = live("t1", "fix-app", "done", { cwd: "/trees/nav" });
+  assert.deepEqual(
+    await goes({ folder: null }, { ...space("/code"), terminals: [nav] }),
+    ["/trees/nav", "s2", "fix-app-2"],
+    "in a session's folder there, and by a name of its own",
+  );
+  const closed = { spaces: [{ id: "s2", folder: "/home/me", tabs: [{ id: "w2" }] }] };
+  assert.deepEqual(
+    await goes(
+      { folder: null },
+      {
+        ...closed,
+        panes: [
+          { tab: "w1", cwd: "/x/app" },
+          { tab: "w2", cwd: "/trees/App/nav" },
+        ],
+      },
+    ),
+    ["/trees/App/nav", "s2", "fix-app"],
+    "in a pane's of its space, with its sessions closed",
+  );
+});
+
+test("a new session isn't started where its repo isn't open", async () => {
+  const { cx } = start({ knownAgents: [{ key: "claude", installed: true, run: ["claude"] }] }),
+    it = failure({ folder: null });
+  await fixIt(it, cx);
+  assert.equal(host.ran.length, 0);
+  assert.equal(whoHas(it).says, "Couldn't start a session: app isn't open here");
+});
+
+test("a terminal whose agent has quit is only a shell, so nothing is typed into it", async () => {
+  const { cx, sent } = start({ terminals: [live("t1", "nav")] }),
+    it = failure({ from: ["t1"] });
+  await fixIt(it, cx);
+  const shell = { name: "bash", key: "shell", shell: true, agent: false };
+  host.state.terminals = [live("t1", "nav", null, { program: shell })];
+  assert.equal(takerOf(it).address, null);
+  assert.equal(whoHas(it).says, "Nobody's on it");
+  // It quits after the press, while why it failed is still being asked.
+  const other = failure({ from: ["t2"] });
+  host.state.terminals = [live("t2", "menu")];
+  const going = fixIt(other, cx);
+  host.state.terminals = [live("t2", "menu", null, { program: shell })];
+  await going;
+  assert.equal(sends(sent).length, 1);
+  assert.match(whoHas(other).says, /^Couldn't give it to menu: it has closed/);
+});
+
+test("a send goes on without the row it was pressed in", () => {
+  const owners = [];
+  startFix(failure(), { spawn: (_fn, { owner }) => owners.push(owner) });
+  assert.deepEqual(owners, [null]);
+});
+
+test("why it couldn't be sent gives way to who has it by now, and is gone after a while", async () => {
+  const { cx } = start({
+      terminals: [live("t1", "nav")],
+      hc: async () => ({ code: 1, stdout: "", stderr: '{"error":{"kind":"blocked"}}' }),
+    }),
+    it = failure({ from: ["t1"] });
+  await fixIt(it, cx);
+  assert.equal(whoHas({ ...it, testing: true }).says, "A newer push is being tested");
+  assert.match(whoHas(it).says, /^Couldn't/);
+  assert.equal(whoHas(it, Date.now() + 2 * 3600_000).says, "nav pushed it and has stopped");
+  host.state.terminals[0].status = "working";
+  assert.equal(whoHas(it).says, "nav is on it");
+});
+
+test("why one failed is asked again when a panel took the question along", async () => {
+  const { cx } = start(),
+    it = failure();
+  let asked = 0;
+  host.state.exec = async () => (asked++, new Promise(() => {}));
+  wantWhy([it], cx);
+  wantWhy([it], cx);
+  assert.equal(asked, 1);
+  globalThis.tcWhy.get(it.url).since -= 60_000;
+  wantWhy([it], cx);
+  assert.equal(asked, 2);
+  Object.assign(globalThis.tcWhy.get(it.url), { tries: 3 });
+  assert.equal(isAsked(it), false, "the last try can still say it");
+  globalThis.tcWhy.get(it.url).it = null;
+  assert.equal(isAsked(it), true);
+});
+
+test("one you dismiss has an Undo for a moment, then goes for that run only", () => {
+  const { cx, timers } = start(),
+    it = failure();
+  dismiss(it, cx);
+  assert.deepEqual([whoHas(it).says, whoHas(it).undo, isDismissed(it.url)], ["Dismissed", true, false]);
+  undismiss(it);
+  assert.equal(whoHas(it).says, "Nobody's on it");
+  timers.shift()[1]();
+  assert.equal(isDismissed(it.url), false, "the first press's timer leaves one you took back");
+  dismiss(it, cx);
+  assert.deepEqual([timers[0][0], timers[0][2]], [UNDO_MS, null], "also when its page has closed by then");
+  timers[0][1]();
+  assert.equal(isDismissed(it.url), true);
+  assert.deepEqual(
+    [whoHas(it).says, whoHas(it).can, whoHas(it).undo],
+    ["Dismissed", false, true],
+    "the log still has it",
+  );
+  const newer = { ...it, runs: [RUN], url: RUN };
+  assert.equal(whoHas(newer).says, "Nobody's on it", "a newer run of the same stretch starts afresh");
+  assert.equal(isDismissed(failure().url), false, "the next run on that branch shows");
+});
+
+test("an entry of the log is one only while nothing passed since", () => {
+  const entry = {
+    id: "failed-main",
+    kind: "wrong",
+    newest: { title: "Drop the nav", links: ["https://github.com/me/app/commit/1", RUN] },
+    repo: "app",
+    by: "nav",
+  };
+  const it = failureIn(entry, "t1");
+  assert.deepEqual([it.url, it.title, it.branch, it.by, it.from], [RUN, "Drop the nav", "main", ["nav"], ["t1"]]);
+  host.reset({ shared: { "tc.failures.testing": [RUN] } });
+  assert.equal(whoHas(failureIn(entry)).says, "A newer push is being tested");
+  host.reset();
+  assert.equal(failureIn({ ...entry, fixed: true }), null);
+  assert.equal(failureIn({ ...entry, newest: { title: "Drop the nav", links: [] } }), null);
+  assert.equal(failureIn({ ...entry, id: "note-1" }), null, "one written by hand has no run to fix");
+});
+
+test("one push with a run that failed and one that passed is known by either", () => {
+  const passed = "https://github.com/me/app/actions/runs/8",
+    entry = {
+      id: "failed-main",
+      kind: "wrong",
+      repo: "app",
+      branch: "master",
+      newest: { title: "b", links: ["https://x", RUN, passed] },
+    };
+  host.reset({ shared: { "tc.failures": { [RUN]: { at: 1, dismissed: true } } } });
+  const it = failureIn(entry);
+  assert.deepEqual([whoHas(it).says, it.branch, it.title], ["Dismissed", "master", "b"]);
+  host.reset({ shared: { "tc.failures.testing": [RUN] } });
+  assert.equal(whoHas(failureIn(entry)).says, "A newer push is being tested");
+  assert.match(fixWords(it, { run: RUN, lines: [] }), new RegExp(`The run: ${RUN}\n`));
+});
+
+test("what you do about one in the sidebar and in the log is the same, whichever was first", async () => {
+  const { cx, timers } = start({ knownAgents: [] }),
+    inLog = failure({ runs: [`${RUN}1`, `${RUN}2`], url: `${RUN}2` }),
+    inSidebar = { ...inLog, runs: [`${RUN}2`] },
+    says = () => [whoHas(inLog).says, whoHas(inSidebar).says];
+  dismiss(inLog, cx);
+  timers.shift()[1]();
+  undismiss(inSidebar);
+  assert.deepEqual(says(), ["Nobody's on it", "Nobody's on it"]);
+  await fixIt(inLog, cx);
+  assert.match(whoHas(inLog).says, /^Couldn't start/);
+  host.state.terminals = [live("t9", "hq")];
+  await fixIt(inSidebar, cx);
+  assert.deepEqual(says(), ["HQ is on it", "HQ is on it"]);
+  assert.equal(whoHas({ ...inLog, runs: [`${RUN}3`] }).says, "Nobody's on it", "another push isn't touched");
+});
+
+test("the log says which branch failed and which runs are the newest push's, whichever ended last", () => {
+  const push = (id, since, minute, title, links) =>
+      JSON.stringify({
+        ...{ id, title, links, at: `2026-12-24T08:${minute}:00Z`, push: "failed" },
+        ...{ since: `2026-12-24T08:0${since}:00Z`, branch: "master", repo: "app", by: `by-${id}` },
+      }),
+    [entry] = entriesIn([
+      [push("b", 2, 13, "Try again", [`${RUN}1`, `${RUN}2`]), push("a", 1, 20, "Drop the nav", [RUN])].join("\n"),
+    ]),
+    it = failureIn(entry);
+  assert.deepEqual([it.branch, it.title, it.by, it.runs], ["master", "Try again", ["by-b"], [`${RUN}1`, `${RUN}2`]]);
+  host.state.shared["tc.projects"] = { active: ["App"], of: {}, names: {}, spaces: {} };
+  assert.equal(failureIn(entry).repo, "App", "as the rest of the pages spell it");
+});
+
+test("the words hold for a pull request, a cancelled run and one with no reason", () => {
+  assert.equal(
+    whatFailed(failure({ where: ["Mac", "Windows"], branch: "me/nav" })),
+    "CI failed on Mac and Windows, on nav",
+  );
+  assert.equal(whatFailed(failure({ state: "stopped" })), "CI was cancelled on main");
+  const words = fixWords(failure({ number: 8, branch: "nav", main: false, state: "stopped" }), null);
+  assert.match(words, /^CI was cancelled for pull request #8 in app\./);
+  assert.doesNotMatch(words, /Failed at|last lines|undefined|null/);
+  const keys = fixWords(failure({ title: "a\u001b[201~\rb" }), { ...WHY, lines: ["x\u0003y"] });
+  assert.doesNotMatch(keys.replaceAll("\n", ""), /\p{Cc}/u, "no key is pressed by what a log says");
+  assert.equal(newName(failure({ number: 8 })), "fix-pr-8");
+  assert.equal(newName(failure({ main: false, branch: "me/a very long branch name_that goes on" })).length <= 24, true);
+});

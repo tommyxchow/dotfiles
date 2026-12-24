@@ -183,6 +183,76 @@ test("an entry opens in place with its story and its whole report, and closes ag
   assert.equal(page.at("entry-b-box") && text(page.at("entry-b-box")), "Work b12:01pm");
 });
 
+test("an open entry CI failed says why, who has it, and gives it to a session from there, until a push passes", async () => {
+  const run = "https://github.com/me/app/actions/runs/1",
+    failed = {
+      id: "f",
+      push: "failed",
+      kind: undefined,
+      title: "Drop the nav",
+      branch: "main",
+      repo: "app",
+      by: "nav",
+      links: [run],
+    },
+    exec = async (_node, args) => ({
+      code: 0,
+      stderr: "",
+      stdout: args[0].endsWith("/failure.mjs")
+        ? JSON.stringify({ job: "lint", step: "Run pnpm lint", others: 0, lines: ["no-undef"], more: 0 })
+        : "",
+    });
+  const page = await open([failed], { exec }),
+    id = "entry-failed-app-main-f";
+  page.docs.showPage("activity", page.cx);
+  await page.click(id);
+  for (let i = 0; i < 2; i++) {
+    seen(page.at(`${id}-box`)); // A row draws only once something looks at it.
+    page.ended();
+    await settle();
+  }
+  const box = () => seen(page.at(`${id}-box`));
+  assert.match(
+    box(),
+    /What was pushed: Drop the navlint failedpnpm lintno-undefCI runNobody's on it\. Fix it starts a session in app\.Fix itDismiss$/,
+  );
+  await page.click(`${id}-dismiss`);
+  assert.match(box(), /DismissedUndo$/);
+  await page.click(`${id}-undo`);
+  assert.match(box(), /Nobody's on it\. Fix it starts a session in app\.Fix itDismiss$/);
+
+  const over = await open([failed, { ...failed, id: "g", push: "passed", minutes: 5 }], { exec });
+  over.docs.showPage("activity", over.cx);
+  await over.click(id);
+  assert.equal(over.at(`${id}-fix`), null, "nothing to fix once one passed");
+});
+
+test("a push CI failed is said and acted on inside its session's story, under what that shipped before", async () => {
+  const run = "https://github.com/me/app/actions/runs/1",
+    link = { repo: "app", by: "nav", branch: "main", links: [run] },
+    page = await open([
+      { id: "s", title: "A new nav", by: "nav", repo: "app" },
+      { ...link, id: "f", push: "failed", kind: undefined, title: "Drop the nav", minutes: 5 },
+    ]);
+  page.docs.showPage("activity", page.cx);
+  const story = page.docs.activity.told().stories.find(({ entries }) => entries.length === 2),
+    id = `entry-${story.id}`,
+    own = `${id}-failed-app-main-f`;
+  await page.click(id);
+  const box = () => seen(page.at(`${id}-box`));
+  assert.match(
+    box(),
+    /Went wrong.*What was pushed: Drop the nav.*Nobody's on it\. Fix it starts a session in app\.Fix itDismiss/,
+  );
+  assert.equal(
+    findAll(page.at(`${id}-box`), (n) => n.elementId === `${own}-run`).length,
+    1,
+    "with its run linked once",
+  );
+  await page.click(`${own}-dismiss`);
+  assert.match(box(), /DismissedUndo/);
+});
+
 test("a link in a report opens only a web address or a doc, and does what a doc's link does with any other file", async () => {
   const page = await open(),
     { activity } = page.docs;

@@ -296,6 +296,7 @@ import {
 import { ACTION_WIDTH, actionButton } from "./shared/actions.js";
 import { iconButton, solidButton, textButton, toggleButton, switcher } from "./shared/buttons.js";
 import { codeFont } from "./shared/code-font.js";
+import { TESTING, WHY } from "./shared/failures.js";
 import { field } from "./shared/field.js";
 import { FoldField } from "./shared/fold-field.js";
 import { findKeys } from "./shared/shortcut.js";
@@ -785,7 +786,7 @@ export default class Docs extends View {
       this.tidyOpen(cx);
       this.takeHandoff(cx);
     } // The row's list is here already, so no other doc flashes by.
-    hear(this, cx, [LAMPS], (cx) => cx.notify());
+    hear(this, cx, [LAMPS, WHY, TESTING], (cx) => cx.notify());
     hear(this, cx, [HANDOFF], (cx) => {
       cx.notify(); // First, since it ends a copy that was replaced, which would open what it had open again.
       this.takeHandoff(cx);

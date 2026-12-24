@@ -1,0 +1,211 @@
+// What a push or a pull request CI failed looks like wherever it shows, over failures.js: the line that says who has it, the buttons,
+// and the card with why it failed.
+
+import { div, svg } from "gpui-kit";
+import { h_flex, v_flex } from "gpui-base";
+import { COLUMN, cardHead } from "./agent-card.js";
+import { linkTo } from "./activity-view.js";
+import { hung, solidButton, textButton, iconButton } from "./buttons.js";
+import { CODE_TEXT, codeFont, codeWords } from "./code-font.js";
+import { lineCounts } from "./figures.js";
+import { goToSession } from "./doc-session.js";
+import { dismiss, isAsked, startFix, takerOf, undismiss, whatFailed, whoHas, whyOf } from "./failures.js";
+import { CARD_ROOM, CardParts, tooLong } from "./hover-card.js";
+import { textPx } from "./lines.js";
+import { ICON, TEXT, lookOf } from "./look.js";
+import { selectable } from "./select.js";
+import { inProject } from "./projects.js";
+import { goingTo, named, namedLines, programAt } from "./session-line.js";
+import { tipOn } from "./tip.js";
+
+const FIX = "Fix it";
+// Shorter than a row, so its fill has the row's highlight around it.
+export const FIX_TALL = 24;
+export const FIX_PX = Math.ceil(textPx(FIX, TEXT)) + 22;
+
+const whoIn = (id, { to }, linked) =>
+  !to?.address ? [] : [linked ? goingTo(id, to.name, to.address) : { name: to.name, app: programAt(to.address) }];
+// "Nobody's on it · CI failed on Windows, on main", in the pieces of one line. Who has it leads, since the end is what gets cut.
+// `what` is said in place of what failed, where the row's own words are that.
+export const failureLine = (t, failure, has = whoHas(failure), what = placed(failure)) =>
+  named(t, `${has.says} · ${what}`, whoIn("", has, false)).map((el) =>
+    has.failed ? el.text_color(t.error_words) : el,
+  );
+const placed = (failure) => [whatFailed(failure), inProject(failure.repo, true)].filter(Boolean).join(" ");
+
+// Where Fix it sends it, for its tooltip, since that's not the same each time.
+const goesTo = (failure, { name, address } = takerOf(failure)) =>
+  address ? `Gives it to ${name}, with what failed` : `Starts a session in ${failure.repo} that has what failed`;
+// The same in the card, where there's room to say it, unless the words before name who gets it already.
+function andFix(failure, has) {
+  const to = takerOf(failure);
+  return !has.can || has.to
+    ? { words: "", to: null }
+    : to.address
+      ? { words: `. Fix it gives it to ${to.name}.`, to }
+      : { words: `. Fix it starts a session in ${failure.repo}.`, to: null };
+}
+// The one thing to press on a row: Fix it, then Undo for a moment on one you dismissed, or nothing while someone has it.
+export function rowButton(t, id, failure, leaving = () => {}) {
+  const has = whoHas(failure);
+  if (has.undo) return textButton(`${id}-undo`, "Undo", t, () => undismiss(failure)).h(FIX_TALL);
+  return has.can
+    ? textButton(`${id}-fix`, FIX, t, (cx) => {
+        leaving(cx);
+        startFix(failure, cx);
+      })
+        .h(FIX_TALL)
+        .map(tipOn(t, `${id}-fix`, goesTo(failure)))
+    : null;
+}
+// Dismiss as an icon, for a row whose card can't open, like one in a card.
+export const dismissMark = (t, id, failure) =>
+  whoHas(failure).undo
+    ? null
+    : iconButton(`${id}-dismiss`, "mods/tc-docs/x.svg", true, t, (cx) => dismiss(failure, cx), "Dismiss");
+
+// To where it's read: a run of GitHub's, the pull request itself, or the page of another service that checks it.
+function runLink(t, id, { url }) {
+  const [says, tip] = /\/actions\/runs\//.test(url)
+    ? ["CI run", "Open it on GitHub"]
+    : /\/pull\/\d+/.test(url)
+      ? ["Pull request", "Open it on GitHub"]
+      : ["Failed check", "Open its page"];
+  return linkTo(t, `${id}-run`, says, tip, (cx) => cx.open_url(url)).flex_none();
+}
+
+// Under all it says: who has it, and what you can do. `reads` is whether it links to the run, for a place that doesn't do so itself.
+export function failureFoot(t, id, failure, { leaving = () => {}, reads = true } = {}) {
+  const has = whoHas(failure),
+    go = has.to?.address && has.on,
+    { words, to } = andFix(failure, has),
+    says = namedLines(t, `${has.says}${words}`, [...whoIn(id, has, true), ...whoIn(id, { to }, false)]);
+  const does = has.undo
+    ? textButton(`${id}-undo`, "Undo", t, () => undismiss(failure))
+    : has.can
+      ? solidButton(`${id}-fix`, FIX, t, (cx) => {
+          startFix(failure, cx);
+          cx.notify();
+        }).map(tipOn(t, `${id}-fix`, goesTo(failure)))
+      : go
+        ? textButton(`${id}-go`, "Go to session", t, (cx) => {
+            leaving(cx);
+            goToSession(has.to.address);
+          })
+        : null;
+  const dismissal = textButton(`${id}-dismiss`, "Dismiss", t, (cx) => dismiss(failure, cx), null, true);
+  const read = reads && runLink(t, id, failure);
+  // Two words and a button are one line.
+  if (has.undo) return h_flex().gap(8).items_center().children([says, does, div().flex_1(), read].filter(Boolean));
+  return v_flex()
+    .gap(8)
+    .child(says)
+    .child(
+      h_flex()
+        .gap(8)
+        .items_center()
+        .children([does, does ? dismissal : hung(dismissal), div().flex_1(), read].filter(Boolean)),
+    );
+}
+
+// Why it failed: the job, the step in the terminal's font where it's a command, and the last lines of its log, each of them whole.
+function failureSays(t, id, failure) {
+  const why = whyOf(failure);
+  if (!why?.job)
+    return [
+      div()
+        .text_color(t.muted)
+        .child(isAsked(failure) ? "GitHub doesn't say why. The run may." : "Asking GitHub why…"),
+    ];
+  const { job, others, lines, more, hidden } = why,
+    [, command] = /^Run (.+)$/s.exec(why.step ?? "") ?? [],
+    quiet = (words) => div().text_color(t.dim).child(words);
+  return [
+    v_flex()
+      .child(
+        div()
+          .font_medium()
+          .child(`${job} ${failure.state === "stopped" ? "was cancelled" : "failed"}`),
+      )
+      .when(Boolean(why.step), (el) =>
+        el.child(
+          div()
+            .text_color(t.muted)
+            .when(Boolean(command), (e) => e.map(codeWords()))
+            .child(command ?? why.step),
+        ),
+      )
+      .when(others > 0, (el) => el.child(quiet(`and ${others} more ${others === 1 ? "job" : "jobs"} failed`))),
+    lines.length > 0 &&
+      v_flex()
+        .px(10)
+        .py(8)
+        .gap(4)
+        .rounded(lookOf(t).corner)
+        .bg(t.hover)
+        .map(codeFont())
+        .text_size(CODE_TEXT)
+        .children([
+          ...(more ? [quiet(`${more} ${more === 1 ? "line" : "lines"} before these`)] : []),
+          ...lines.map((line, i) => selectable(`${id}-line-${i}`, line)),
+        ]),
+    hidden && quiet("What it said may have a password in it, so it's only on GitHub."),
+  ].filter(Boolean);
+}
+
+// The same for an entry of the log, which only names what was pushed.
+export const failureStory = (t, id, failure, entry) => [
+  div()
+    .text_color(t.muted)
+    .child(`What was pushed: ${entry.more.split("\n").slice(0, -1).join(", ")}`),
+  ...failureSays(t, id, failure),
+];
+
+const pushedBy = ({ by, from }) =>
+  !by.length
+    ? ""
+    : ` by ${by.length > 2 ? `one of ${by.length} sessions` : by.join(" or ")}${from.length ? "" : ", which has closed"}`;
+// The card on its row. `leaving` is done before a press goes elsewhere.
+// `rest` is what else its folder holds, as an agent's card lists its work.
+export function failureCard(t, { id, icon, title, failure, rest = [] }, leaving) {
+  const { number, branch, repo, main, by, from } = failure,
+    note = number ? `#${number} in ${repo}, on ${branch}` : `Pushed to ${branch} in ${repo}${pushedBy(failure)}`;
+  return new CardParts({
+    long: tooLong(title, TEXT, CARD_ROOM - COLUMN),
+    top: cardHead(
+      t,
+      {
+        id,
+        name: title,
+        icon: svg(icon)
+          .size(ICON)
+          .flex_none()
+          .text_color(whoHas(failure).on ? t.muted : t.wrong),
+        note,
+        who: from.map((address, i) => ({ name: by[i], app: programAt(address) })),
+      },
+      false,
+    ),
+    body: [
+      ...failureSays(t, `why-${id}`, failure),
+      rest.length > 0 &&
+        v_flex()
+          .gap(2)
+          .children(
+            rest.map((one) =>
+              h_flex()
+                .gap(8)
+                .text_color(t.muted)
+                .child(one.counts ? lineCounts(t, one.counts, TEXT) : "")
+                .child(one.says),
+            ),
+          ),
+      !main && !number && div().text_color(t.muted).child("Nothing waits on it: its branch has no pull request."),
+    ]
+      .filter(Boolean)
+      .map((el) => div().pl(COLUMN).child(el)),
+    foot: div()
+      .pl(COLUMN)
+      .child(failureFoot(t, `do-${id}`, failure, { leaving })),
+  });
+}

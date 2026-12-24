@@ -554,6 +554,81 @@ test("work several agents share names them only where the names fit whole", asyn
   );
 });
 
+const FAILED = {
+  id: "push-1",
+  name: "Drop the nav",
+  state: "wrong",
+  icon: "mods/tc-side/circle-x.svg",
+  url: "https://ci/1",
+  address: null,
+  says: "CI failed",
+  by: [],
+  failure: {
+    runs: ["https://ci/1"],
+    url: "https://ci/1",
+    state: "failed",
+    title: "Drop the nav",
+    branch: "main",
+    main: true,
+    repo: "app",
+    folder: "/code/app",
+    number: null,
+    where: [],
+    by: ["nav"],
+    from: [],
+    testing: false,
+  },
+};
+test("a push that failed says who has it, and Fix it gives it to HQ from here", async () => {
+  const sent = [],
+    hq = {
+      address: "h1",
+      state: "live",
+      status: "done",
+      name: "hq",
+      labels: { "tc.agent": "hq" },
+      program: { ...claude, agent: true },
+    },
+    page = await mod({
+      ...shared(CLEAR, work([], [FAILED])),
+      terminals: [hq],
+      hc: async (args) => {
+        sent.push(args);
+        return { code: 0, stdout: "", stderr: "" };
+      },
+    });
+  assert.equal(text(page.at("loose-push-1")), "Drop the navNobody's on it · CI failed on mainFix it");
+  page.click("loose-push-1-fix");
+  for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
+  const [send] = sent.filter(([what]) => what === "send");
+  assert.equal(send[1], "h1");
+  assert.match(send[2], /^CI failed for a push to main in app\. Please fix it\./);
+  assert.equal(text(page.at("loose-push-1")).replace("\u200b", ""), "Drop the navHQ is on it · CI failed on main");
+});
+test("one the log has too is said once, and one you dismissed not at all", async () => {
+  const run = "https://github.com/me/app/actions/runs/1",
+    entry = {
+      id: "failed-main",
+      kind: "wrong",
+      title: "CI failed",
+      more: "Drop it",
+      at: Date.now(),
+      repo: "app",
+      links: [run],
+      newest: { title: "Drop it", links: [run] },
+    },
+    rows = async (loose, more) => {
+      const page = await mod({ entries: [entry], ...shared(CLEAR, work([], loose), more) });
+      return Boolean(find(page.draw(), "wrong-failed-main"));
+    };
+  assert.equal(await rows([]), true);
+  assert.equal(await rows([{ ...FAILED, failure: { ...FAILED.failure, runs: [run] } }]), false);
+  const off = { "tc.failures": { [run]: { at: Date.now(), dismissed: true } } };
+  assert.equal(await rows([], off), false);
+  entry.newest = { title: "Again", links: ["https://github.com/me/app/actions/runs/2"] };
+  assert.equal(await rows([], off), true, "a newer run that failed is news");
+});
+
 const PR = {
   id: "pr",
   name: "Fix uploads",

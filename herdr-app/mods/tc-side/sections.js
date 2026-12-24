@@ -58,6 +58,8 @@ import { tipOn } from "./shared/tip.js";
 import { Clicks, byline, grouped } from "./shared/work-rows.js";
 import { whoAre } from "./shared/session-line.js";
 import { TOP } from "./top-heading.js";
+import { failureIn, whoHas } from "./shared/failures.js";
+import { dismissMark, failureCard, failureFoot, failureLine, failureStory, rowButton } from "./shared/failure-view.js";
 import { inRepo, projectIn, usualIn } from "./shared/projects.js";
 
 // From an Activity row's title to how much more its session did: about a space, so it reads as the title's.
@@ -96,7 +98,10 @@ const keptTall = (count) => (count ? count * ROW + HEADING_TOP : 0);
 const DAYS = 7;
 
 // Where work with no agent stands, as one of the states an agent has.
-const standing = ({ state }) => {
+const isOn = ({ failure }) => Boolean(failure) && whoHas(failure).on;
+const standing = (row) => {
+  const { state } = row;
+  if (isOn(row)) return "waiting";
   return stateOf(state).loud ? "wrong" : state === "running" || state === "rereview" ? "waiting" : "idle";
 };
 
@@ -147,13 +152,14 @@ export class Sections {
         name: row.name,
         number: row.number ?? null,
         icon: stateOf(row.state).icon,
-        hue: hueName(row),
+        hue: isOn(row) ? "muted" : hueName(row),
         state: standing(row),
         says: spelled(row),
         counts: row.state === "lines" ? countsOf(row) : null,
         url: row.url ?? null,
         address: row.address ?? null,
         by,
+        ...(row.failure && { failure: row.failure }),
       };
     });
   }
@@ -176,9 +182,8 @@ export class Sections {
     const rows = this.groups()
         .filter(({ id }) => id !== REVIEWS.id)
         .flatMap((group) => group.rows)
-        .map((row) => stateOf(row.state))
-        .filter(({ folded }) => folded),
-      wrong = rows.filter(({ loud }) => loud).length;
+        .filter((row) => stateOf(row.state).folded),
+      wrong = rows.filter((row) => stateOf(row.state).loud && !isOn(row)).length;
     return { wrong, waiting: rows.length - wrong };
   }
 
@@ -272,6 +277,7 @@ export class Sections {
   // click goes: out to the browser for a run or a pull request, or on to the session while it's only here. The rest is in
   // its card.
   loosely(t, row, fits) {
+    if (row.failure) return this.failed(t, row);
     const { icon, loud } = isReview(row) ? { icon: REVIEW_ICON } : stateOf(row.state),
       clicked = this.clicks.says(row.id);
     const el = h_flex()
@@ -328,6 +334,99 @@ export class Sections {
               t,
               el,
               () => (isReview(row) ? reviewCard(t, row) : this.workCard(t, row, stepsFor(row))),
+              { beside: true },
+            ),
+      );
+  }
+
+  // Every failure there's a card for, to know why before one is opened: the rows', and today's in the log.
+  failures() {
+    const now = Date.now(),
+      today = ofToday(this.log.entries, now);
+    return [...this.work.failures(), ...today.flatMap((entry) => failureIn(entry) ?? [])];
+  }
+
+  // One that CI failed, over two lines: what it is with Fix it at its end, and under it who has it and what failed.
+  failed(t, row) {
+    const id = `work-${row.id}`,
+      { failure } = row,
+      has = whoHas(failure),
+      leaving = (cx) => this.cards.hide(cx),
+      goes = has.on && has.to?.address;
+    const does = [this.within && dismissMark(t, id, failure), rowButton(t, id, failure, leaving)].filter(Boolean);
+    const el = v_flex()
+      .id(id)
+      .px(8)
+      .pb(6)
+      .rounded(lookOf(t).corner)
+      .cursor_pointer()
+      .map(lights(t, id))
+      .on_click((_e, cx) => {
+        this.cards.hide(cx);
+        this.clicks.press(row, cx, goTo);
+        this.cards.redraw(cx);
+        if (goes) this.within?.hide(cx);
+      })
+      .child(
+        h_flex()
+          .h(ROW + 2)
+          .gap(GAP)
+          .items_center()
+          .child(
+            svg(stateOf(row.state).icon)
+              .size(ICON)
+              .flex_none()
+              .text_color(has.on ? t.muted : hueOf(t, row)),
+          )
+          .child(line(row.name).flex_1().min_w(0))
+          .children(does)
+          .children(
+            does.length && !goes
+              ? []
+              : [
+                  h_flex()
+                    .w(ICON)
+                    .flex_none()
+                    .justify_center()
+                    .child(
+                      svg(`mods/tc-docs/arrow-${goes ? "right" : "up-right"}.svg`)
+                        .size(12)
+                        .text_color(t.dim),
+                    ),
+                ],
+          ),
+      )
+      .child(
+        h_flex()
+          .h(18)
+          .line_height("18px")
+          .pl(ICON + GAP)
+          .min_w(0)
+          .text_color(t.muted)
+          .children(this.clicks.says(row.id) ? [line(this.clicks.says(row.id))] : failureLine(t, failure, has)),
+      );
+    return div()
+      .id(`work-row-${row.id}`)
+      .flex_none()
+      .child(
+        this.within
+          ? el
+          : this.cards.card(
+              id,
+              t,
+              el,
+              () =>
+                failureCard(
+                  t,
+                  {
+                    id: row.id,
+                    icon: stateOf(row.state).icon,
+                    title: row.name,
+                    failure,
+                    rest: row.also.flatMap((one) => linesOf(t, { ...one, also: [] }, null)),
+                  },
+                  (cx) => this.cards.hide(cx),
+                ),
               { beside: true },
             ),
       );
@@ -434,7 +533,10 @@ export class Sections {
   // `live` is false for its look alone, where nothing can be pressed.
   heading(t, id, count, closed, onClick, copy = "", live = true, { name, tip } = this.saying(id)) {
     if (id !== "activity") {
-      return heading(t, id, name, { label: t.muted, count, closed, onClick, copy }).map(
+      // One nobody has is still told while its row is out of sight.
+      const isLeft = (closed || copy) && this.saying(id).rows?.some((row) => row.failure && !isOn(row)),
+        mark = isLeft ? svg(stateOf("failed").icon).size(ICON).flex_none().text_color(t.wrong) : null;
+      return heading(t, id, name, { label: t.muted, count, closed, onClick, copy, mark }).map(
         tipOn(t, `section-${id}${copy}`, live && tip),
       ); // It can be in the list too.
     }
@@ -725,6 +827,8 @@ export class Sections {
     const inset = (el) => el.pl(COLUMN),
       titled = (words) => this.copy.titled(t, `${id}-copy`, entry, words, { width: room, size: TEXT }),
       room = width - 2 * CARD_SIDE - COLUMN;
+    const failure = failureIn(entry, address),
+      does = failure && inset(failureFoot(t, id, failure, { leaving: (cx) => this.cards.hide(cx), reads: false }));
     const answered = alone && answeredCard(t, one, { under: by, mark: kindIcon(t, entry.kind), titled }),
       links = linkRow([report, ...linksOf(t, id, entry, address, (cx) => this.cards.hide(cx))].filter(Boolean)).map(
         (row) => inset(row).my(-LINK_PAD), // As far off what's around them as words are.
@@ -734,15 +838,21 @@ export class Sections {
     return new CardParts({
       long: answered ? answered.long : tooLong(title, TEXT, room),
       top: answered ? answered.top : cardTop(t, cardIcon(kindIcon(t, entry.kind)), titled(title), by),
-      foot: last && links.length > 0 && v_flex().children(links),
+      foot:
+        last &&
+        (links.length > 0 || failure) &&
+        v_flex()
+          .when(Boolean(does), (el) => el.gap(12))
+          .children(links.length ? [v_flex().children(links)] : [])
+          .children(does ? [does] : []),
       body: [
         ...(answered
           ? answered.body
           : [
-              ...story(t, id, entry, gist, { room, past: title }),
-              ...tookLine(t, id, entry, room).map((line) => div().child(line)),
-            ].map(inset)),
-        ...(last ? [] : links),
+              ...(failure ? failureStory(t, id, failure, entry) : story(t, id, entry, gist, { room, past: title })),
+              ...tookLine(t, id, entry, room),
+            ].map((el) => inset(div().child(el)))),
+        ...(last ? [] : [...links, does].filter(Boolean)),
         more.length > 0 &&
           v_flex()
             .pt(8)

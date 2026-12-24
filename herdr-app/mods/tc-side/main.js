@@ -49,6 +49,9 @@ import { HomeShare, MarkShare } from "./home.js";
 import { CHANGED, changedDot, changesNow } from "./shared/changed.js";
 import { projectsIn } from "./projects.js";
 import { PROJECTS } from "./shared/projects.js";
+import { TESTING, wantWhy } from "./shared/failures.js";
+import { tellKept } from "./shared/tell.js";
+import { testedAgain } from "./pipeline.js";
 import { Inbox } from "./inbox.js";
 import { SORT_GLYPHS, icon } from "./menus.js";
 import { CARD_AS, HEADING_TOP, HOLDING, isHq, loading, nameOf, sized } from "./parts.js";
@@ -246,6 +249,8 @@ export default class SheetSide extends View {
           if (this.agents) {
             fitRail();
             this.sections.work.ahead(cx);
+            tellKept(TESTING, testedAgain(this.sections.pipeline.found));
+            wantWhy(this.sections.failures(), cx);
           }
           this.sortMenu?.closeIfLeft(cx);
           this.sections?.moved(cx);

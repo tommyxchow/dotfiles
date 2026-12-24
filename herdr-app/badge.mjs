@@ -607,11 +607,32 @@ async function openPrs(checkout) {
       review: prState(pr),
       ci,
       ...(where.length && { where }),
+      ...failedRun(checks, ci),
       url: pr.url,
       at: Date.parse(pr.updatedAt),
     };
   });
 }
+
+// The page of the check that failed or was cancelled, as `run`: the run it's in, which tells why, or another service's own page.
+function failedRun(checks, ci) {
+  if (!["failed", "stopped"].includes(ci)) return {};
+  const bad = checks.filter((check) =>
+      ci === "failed" ? FAILED_CHECKS.has(check.conclusion ?? check.state) : check.conclusion === "CANCELLED",
+    ),
+    pages = bad.map((check) => check.detailsUrl ?? check.targetUrl).filter(Boolean),
+    run = pages.find((page) => /\/actions\/runs\/\d+/.test(page)) ?? pages[0];
+  return run ? { run: run.replace(/(\/actions\/runs\/\d+).*/, "$1") } : {};
+}
+
+// The branches that have a folder here, a worktree each. One without was only pushed to, as for trying something in CI, or its
+// work is over.
+const branchesHere = (checkout) =>
+  new Set(
+    lines(run("git", ["-C", checkout, "worktree", "list", "--porcelain"]))
+      .filter((line) => line.startsWith("branch refs/heads/"))
+      .map((line) => line.slice("branch refs/heads/".length)),
+  );
 
 // The ones that went in, for the activity log. The newest by number, so one opened long before
 // thirty others and merged today is missed. A description can be pages, so only what the log shows of it goes on.
@@ -693,8 +714,17 @@ async function printPipeline(folders) {
           return from === ownerAndName(repo) || !asked.has(from);
         });
         // A push that passed on the main branch is live; on any other it still has to get there.
-        const main = new Set(["main", "master", defaultBranch(checkout)]);
-        out.repos[repo] = { pushes: pushed.map((push) => ({ ...push, main: main.has(push.branch) })), prs, merged };
+        const main = new Set(["main", "master", defaultBranch(checkout)]),
+          here = branchesHere(checkout);
+        out.repos[repo] = {
+          pushes: pushed.map((push) => ({
+            ...push,
+            main: main.has(push.branch),
+            ...(!main.has(push.branch) && !here.has(push.branch) && { away: true }),
+          })),
+          prs,
+          merged,
+        };
         // Only the pushed ones matter, and the sidebar goes through the list on every draw.
         const sent = new Set(pushed.map((push) => push.sha));
         for (const at of Object.values(out.folders))

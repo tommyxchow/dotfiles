@@ -13,6 +13,8 @@ import { count, thousands } from "./shared/format.js";
 import { bare } from "./shared/titles.js";
 import { labelled, laterOf, stepsOf } from "./shared/steps.js";
 import { waitingOnly } from "./shared/waiting.js";
+import { isDismissed } from "./shared/failures.js";
+import { projectNamed } from "./projects.js";
 
 const OWN = "mods/tc-side";
 // Worst first. `color` is a theme color's name, for the icon; `loud` gives it to the words too, and
@@ -106,16 +108,28 @@ const commitIn = (repo, sha) => `${repo.replace(/^[^/]+\//, "")} ${sha}`;
 const rankOf = new Map(STATES.map((state, i) => [state.id, i]));
 export const stateOf = (id) => STATES[rankOf.get(id)];
 
-// A pull request's state: its CI counts over a review only when that is worse.
-function prStateOf(pr) {
-  if (pr.ci === "failed" || pr.ci === "stopped") return pr.ci;
+// The ones that are a failure (shared/failures.js), with someone to have it.
+const FAILURES = new Set(["failed", "stopped"]);
+// A pull request's state: its CI counts over a review only when that is worse, and you haven't dismissed it.
+function prStateOf(pr, now) {
+  if (FAILURES.has(pr.ci) && !isDismissed(pr.run ?? pr.url, now)) return pr.ci;
   if (pr.review === "changes" || pr.review === "approved" || pr.ci !== "running") return pr.review;
   return "running";
 }
 
+// The failed runs with a newer push of their branch in CI, by address. Each repo's pushes are the newest first.
+export const testedAgain = ({ repos = {} } = {}) =>
+  Object.values(repos).flatMap(({ pushes = [] }) => {
+    const testing = new Set();
+    return pushes.flatMap(({ state, branch, url }) => {
+      if (state === "running") testing.add(branch);
+      return FAILURES.has(state) && testing.has(branch) ? [url] : [];
+    });
+  });
+
 // What the script answered, as rows: { id, state, name, title, number, count, added, removed, url,
-// address, whose, also }, where `name` is what the work is, its title or the folder it's in, and `whose` are the addresses it could belong to, the newest first. `sessions` are the agents as { address, name, folder, since }. The work in one
-// checkout is one row, its worst state, with the rest of it in `also`.
+// address, whose, also, failure }, where `name` is what the work is, its title or the folder it's in, and `whose` are the addresses it could belong to, the newest first. `sessions` are the agents as { address, name, folder, since }. The work in one
+// checkout is one row, its worst state, with the rest of it in `also`. `failure` is what shared/failures.js takes, on a row CI failed.
 export function pipelineRows({ folders = {}, repos = {} }, sessions, now) {
   const byFolder = new Map();
   for (const s of [...sessions].sort((a, b) => b.since - a.since)) {
@@ -135,19 +149,38 @@ export function pipelineRows({ folders = {}, repos = {} }, sessions, now) {
 
   const rows = [],
     live = new Set(checkouts.map(({ at }) => at.repo));
+  // `where` it is here: the folder its own branch is in, else the repo's main one.
+  const failureOf = (repo, { branch, title, state, where, run, url, main = false, number = null, testing }, own) => {
+    const at = (own ?? checkouts.find((one) => one.at.repo === repo)).at;
+    return {
+      runs: [run ?? url],
+      url: run ?? url,
+      state,
+      title: bare(title),
+      branch,
+      main,
+      repo: projectNamed(at.main) ?? projectNamed(repo.replace(/[\\/]\.git$/, "")),
+      folder: (at.branch === branch ? at.checkout : at.main) ?? at.checkout,
+      number,
+      where,
+      testing: Boolean(testing),
+    };
+  };
   for (const [repo, { pushes = [], prs = [], merged = [] }] of Object.entries(repos)) {
     if (!live.has(repo)) continue;
     for (const pr of prs) {
       const checkout = checkouts.find(({ at }) => at.repo === repo && at.branch === pr.branch);
+      const state = prStateOf(pr, now);
       rows.push({
         id: `pr-${repo}-${pr.number}`,
-        state: prStateOf(pr),
+        state,
+        ...(FAILURES.has(state) && { failure: failureOf(repo, { ...pr, state }, checkout) }),
         checkout,
         whose: checkout?.sessions.map((s) => s.address),
         title: pr.title,
         number: pr.number,
         review: pr.review,
-        ci: pr.ci,
+        ci: FAILURES.has(pr.ci) && !FAILURES.has(state) ? null : pr.ci, // One you dismissed is off its steps too.
         where: pr.where,
         url: pr.url,
         at: pr.at,
@@ -160,6 +193,8 @@ export function pipelineRows({ folders = {}, repos = {} }, sessions, now) {
       pushes.some((one) => one.main && one.sha === push.sha);
     // A pull request says what its branch's pushes would.
     const inReview = new Set(prs.map((pr) => pr.branch)),
+      testing = new Set(),
+      settledBy = new Set(),
       passed = new Set(),
       later = new Set(),
       told = new Set();
@@ -185,12 +220,20 @@ export function pipelineRows({ folders = {}, repos = {} }, sessions, now) {
         (settled || old || (["stopped", "unrun"].includes(push.state) && later.has(push.branch)));
       if (push.state === "passed") passed.add(push.branch);
       later.add(push.branch);
+      if (push.state === "running") testing.add(push.branch);
+      // The last failure on a branch says how it stands, so one before it that's no session's here goes with it, dismissed or not. And one on
+      // a branch with no folder here was only to try something, unless a session here pushed it.
+      const isFailure = FAILURES.has(push.state) && !settled;
+      if (isFailure && !own && !push.nightly && (push.away || settledBy.has(push.branch))) continue;
+      if (isFailure && !push.nightly) settledBy.add(push.branch);
       // A checkout's newest push is the one that tells where its work stands. One whose CI never ran proves nothing of those before it,
       // so a failure there still shows.
       const tells = mine && (push.state === "unrun" || (stands && replaced) ? `${mine} unrun` : mine),
         said = told.has(mine) || told.has(tells);
       if (tells) told.add(tells);
       if (over || (said && !push.nightly)) continue;
+      // Only now, so what it told of its folder isn't told by an older one.
+      if (isFailure && !(stands && replaced) && isDismissed(push.url, now)) continue;
       rows.push({
         id: `push-${repo}-${push.branch}-${push.sha}`,
         state:
@@ -211,6 +254,13 @@ export function pipelineRows({ folders = {}, repos = {} }, sessions, now) {
         main: onMain(push),
         older: Boolean(own?.checkout.at.newest) && own.checkout.at.newest !== push.sha,
       });
+      const row = rows.at(-1);
+      if (FAILURES.has(row.state))
+        row.failure = failureOf(
+          repo,
+          { ...push, main: onMain(push), testing: testing.has(push.branch) },
+          own?.checkout,
+        );
     }
   }
   for (const checkout of checkouts) {

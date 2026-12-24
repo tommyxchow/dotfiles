@@ -237,8 +237,9 @@ const PUBLIC_EMAIL_DOMAINS = [
 // A placeholder value in a test or doc, not a secret.
 const PLACEHOLDER = /fake|example|placeholder|dummy|not-a-real|redacted|x{6,}/i;
 
-// The shape of a secret's name.
-const SECRET_NAME = String.raw`(?<![\w-])[\w-]*(?:(?:api|access|secret|private|account)key|[_-]key|secret|token|password|passwd|passphrase|pwd|[_-]pass|credential)s?(?:[_-][\w-]*)?`;
+// The shape of a secret's name. The sidebar has the same line in its secrets.mjs. It's copied and not imported because this file also
+// runs alone, saved out of a clone as docs/upstream.md says, and the tests fail when the two differ.
+export const SECRET_NAME = String.raw`(?<![\w-])[\w-]*(?:(?:api|access|secret|private|account)key|[_-]key|secret|token|password|passwd|passphrase|pwd|[_-]pass|credential)s?(?:[_-][\w-]*)?`;
 
 const SECRETS = [
   ["GitHub token", /\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,})/g],

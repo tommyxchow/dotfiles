@@ -17,6 +17,8 @@ import { tipOn } from "./shared/tip.js";
 import { stateMark, stateName, stateWords, stepState } from "./shared/work-states.js";
 import { byline, grouped, shareline } from "./shared/work-rows.js";
 import { named as naming, namedPx, tipNaming, whoAre } from "./shared/session-line.js";
+import { whoHas } from "./shared/failures.js";
+import { failureCard, failureLine, rowButton } from "./shared/failure-view.js";
 import { goTo, heading, icon, leaves, pressable, rows, section } from "./home-parts.js";
 import { LEAD, SECTION, SECTION_SHORT, SMALL, TABLE_AT, TABLE_ROW, columnsOf } from "./home-style.js";
 
@@ -188,14 +190,61 @@ export function steps(t, { crew, at, clicks, usual }) {
   );
 }
 
+// One that CI failed: what it is, who has it and what failed, and Fix it at its end. Resting on it opens the card the sidebar has.
+function failed(t, row, clicks, cards) {
+  const id = `loose-${row.id}`,
+    { failure } = row,
+    has = whoHas(failure),
+    leaving = (cx) => cards.hide(cx),
+    clicked = clicks.says(row.id);
+  const el = pressable(t, id, h_flex(), (cx) => {
+    leaving(cx);
+    clicks.press(row, cx, goTo);
+  })
+    .h(ROW)
+    .gap(8)
+    .items_center()
+    .child(icon(row.icon, has.on ? t.dim : hueIn(t, "wrong")))
+    .child(
+      h_flex()
+        .flex_1()
+        .min_w(0)
+        .gap(8)
+        .items_baseline()
+        .child(
+          div()
+            .min_w(Math.min(NAME_LEAST, Math.ceil(textPx(row.name, LEAD))))
+            .truncate()
+            .text_size(LEAD)
+            .font_medium()
+            .text_color(t.foreground)
+            .child(row.name),
+        )
+        .child(
+          h_flex()
+            .min_w(0)
+            .text_color(t.muted)
+            // Words come first, though none show, or the line would stand on the bottom of the icon a session has.
+            .children(has.to?.address ? [div().w(0).overflow_hidden().child("\u200b")] : [])
+            .children(clicked ? [div().child(clicked)] : failureLine(t, failure, has)),
+        ),
+    )
+    .child(
+      rowButton(t, id, failure, leaving) ??
+        (has.on && has.to?.address ? icon("mods/tc-docs/arrow-right.svg", t.dim, 12) : leaves(t)),
+    );
+  return cards.card(id, t, el, () => failureCard(t, { id: row.id, icon: row.icon, title: row.name, failure }, leaving));
+}
+
 // The work no agent here has, as the sidebar has it: "Retry failed uploads  #37 in review", and which sessions it could be
 // from. The only row has its heading beside it on a page with one column, so Home's Today stays in sight under it.
 export function loose({ loose: all, at }) {
   const groups = grouped(all);
-  return groups.length ? (t, { clicks }) => looseIn(t, { all, groups, at, clicks }) : null;
+  return groups.length ? (t, { clicks, cards }) => looseIn(t, { all, groups, at, clicks, cards }) : null;
 }
-function looseIn(t, { all, groups, at, clicks }) {
+function looseIn(t, { all, groups, at, clicks, cards }) {
   const line = (row, room = at.main) => {
+    if (row.failure) return failed(t, row, clicks, cards);
     const [who, color] = nowOf(t, row),
       hue = color === t.muted ? t.dim : color,
       clicked = clicks.says(row.id),

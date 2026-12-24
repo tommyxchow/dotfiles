@@ -198,6 +198,11 @@ JS
   [ ! -d "$home/mods/tc-notice" ] || cp "$home/mods/toast/main.js" "$home/mods/tc-notice/main.js" || die "couldn't turn the notices off"
   # The sidebar asks GitHub for the pull requests that wait for you, and a photo has only made-up ones.
   [ ! -f "$home/mods/tc-side/reviews.mjs" ] || node "$here/photos-demo.mjs" reviews "$set_name" > "$home/mods/tc-side/reviews.mjs" || die "couldn't put the made-up reviews in"
+  # Nor for how your pushes went. The real one is kept beside the stand-in, which asks it for what the made-up repos hold.
+  if [ "$set_name" != few ] && [ -f "$home/mods/tc-side/badge.mjs" ]; then
+    [ -f "$home/mods/tc-side/badge-real.mjs" ] || cp "$home/mods/tc-side/badge.mjs" "$home/mods/tc-side/badge-real.mjs" || die "couldn't keep the real badge.mjs"
+    { node "$here/photos-demo.mjs" pushes "$set_name" > "$home/mods/tc-side/badge.mjs" && node "$here/photos-demo.mjs" why > "$home/mods/tc-side/failure.mjs"; } || die "couldn't put the made-up pushes in"
+  fi
   cp "$tree"/herdr-app/themes/*.json "$home/themes/" || die "couldn't copy the themes"
   cp "$tree"/fonts/*/*.ttf "$home/fonts/" || die "couldn't copy the fonts"
   version="$(herdr-app --version | tr -d '\r' | awk '{print $NF}')"
