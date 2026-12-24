@@ -16,15 +16,15 @@ test("the sidebar's top and its lists move to tc-side, the lists as one block, a
   assert.deepEqual(at(tc, 0, 3).content, { mod: "tc-side", props: { part: "foot" } });
 });
 
-test("the strip over each terminal is ours, and the rest of what shows a tab stays", () => {
+test("the strip over each terminal is ours, the line around the one you're in is gray, and the rest of what shows a tab stays", () => {
   const from = main();
   at(from, 1, 1).content = {
     kind: "workspace",
-    pane: { gap: 1, header: { size: 30, content: { mod: "sheet-pane" } } },
+    pane: { gap: 1, focus: { width: 1, color: "accent" }, header: { size: 30, content: { mod: "sheet-pane" } } },
   };
   assert.deepEqual(at(tcLayout(from, "0.1.20"), 1, 1).content, {
     kind: "workspace",
-    pane: { gap: 1, header: { size: 30, content: { mod: "tc-pane" } } },
+    pane: { gap: 1, focus: { width: 1, color: "input" }, header: { size: 30, content: { mod: "tc-pane" } } },
   });
 });
 

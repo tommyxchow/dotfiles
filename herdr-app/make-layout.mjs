@@ -96,6 +96,9 @@ const DOCS_OPEN = {
   ],
 };
 
+// The line around the pane you're in. Herdr's is a full blue frame, which ran along a page's light and cut it. Gray says it too, with the others dimmed.
+const FOCUS = { width: 1, color: "input" };
+
 export function tcLayout(main, version, { panels } = CUSTOM) {
   const swap = (node) => {
     const ours = (content) =>
@@ -105,7 +108,7 @@ export function tcLayout(main, version, { panels } = CUSTOM) {
     const content = strip
       ? {
           ...node.content,
-          pane: { ...node.content.pane, header: { ...node.content.pane.header, content: ours(strip) } },
+          pane: { ...node.content.pane, focus: FOCUS, header: { ...node.content.pane.header, content: ours(strip) } },
         }
       : ours(node.content);
     return {

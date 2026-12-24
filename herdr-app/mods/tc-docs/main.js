@@ -321,6 +321,7 @@ const TICK = 200,
   IDLE = 5000,
   NEAR_END = 160; // Reading, in ms and px.
 const BESIDE_BAR = 12; // What the fade over the page's foot leaves to the scroll bar.
+const STACKED = 120; // How much shorter than the window a page is, at 100%, with another pane over or under it. The row and the tabs take 86.
 const DOWN = 8; // How far a page is scrolled, in px, for its lamp to go out.
 const RESTED = 1000; // How long a page holds still before other sessions are told where in it you are.
 const HOUR = 3_600_000; // How often tabs that have grown old are looked for.
@@ -6883,14 +6884,21 @@ export default class Docs extends View {
   // lamp says that it's scrolled too. Both draw what was said and not what the page has just worked out, so they change in the same
   // frame: with the page first, the light was cut at the row for a moment each time it turned.
   lamp(t, cx) {
-    const says = { ...this.light, off: this.isDown() },
+    const now = () => ({ ...this.light, off: this.isDown(), inside: this.isStacked() }),
+      says = now(),
       said = this.at ? (lampIn(this.at) ?? says) : says;
     if (this.at && JSON.stringify(says) !== JSON.stringify(lampIn(this.at)))
-      cx.timer.after(0, () => sayLamp(this.at, says)); // Not in a draw, since every mod draws again.
+      cx.timer.after(0, () => sayLamp(this.at, now())); // Not in a draw, since every mod draws again. Asked again, since the window's new height comes a draw before the page's.
     return {
       lamp: said.id ? [pageLamp(t, said, this.width)] : [],
       shade: pageShade(Boolean(said.off), isDark(t), this.width),
     };
+  }
+  // Whether something is over or under it in its tab, which only its height says: nothing tells a pane where it is before a pointer is on it.
+  isStacked() {
+    const zoom = settings().zoom ?? 1,
+      all = globalThis.window?.viewport_size?.().height ?? 0;
+    return !shownDocs()?.alone && this.height > 0 && all / zoom - this.height > STACKED;
   }
   // An enlarged picture covers the page, so there's nothing under the row then.
   isDown() {

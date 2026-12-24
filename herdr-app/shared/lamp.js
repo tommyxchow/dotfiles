@@ -26,6 +26,10 @@ export const levelOf = (waiting) => LEVELS[Math.min(LEVELS.length, Math.max(1, w
 // comes down into it there. And how far a page's light fades toward each side, or it would end there in one straight cut.
 const LIP = 0.5,
   FADES = 120;
+// With another pane over the page, the light is gone before the edge between them, or it's cut there: a cover from the top down, this tall. Two
+// steeper ones kept more light and ended in a band. It's BRIGHTER for what the cover takes.
+const COVER = 104,
+  BRIGHTER = 1.6;
 // The red is gone soon after the words say so, and the green takes its time, which happens once, as the last thing is answered. Any
 // other change is quicker. What comes waits for the most of what goes, either way around.
 const GOES = { duration: 400, easing: "ease-in-out" },
@@ -38,7 +42,8 @@ const QUICK = { duration: 250, easing: "ease-out" },
 
 // `hue` is "needs", "clear" or null for no light. `x` is where the lamp stands, over the page's first words, `reach` how
 // far it lights to each side, `calm` how far the green does where that's less, `up` how far over its box the lamp is, and `page`
-// whether it's over a page `wide` px wide, which it fades into on both sides. `flares` is for a green that comes all at once, as the confetti does,
+// whether it's over a page `wide` px wide, which it fades into on both sides. `inside` is for one with
+// another pane over it. `flares` is for a green that comes all at once, as the confetti does,
 // since the red is mostly out by then. `off` puts it out for now, whatever its color, or down to `dimmed` of its strength.
 export function lamp(
   t,
@@ -53,13 +58,14 @@ export function lamp(
     strong = 1,
     page = false,
     wide = 0,
+    inside = false,
     flares = false,
     off = false,
     dimmed = 0,
   },
 ) {
   const dark = isDark(t),
-    by = (dark ? 1 : 0.8) * strong,
+    by = (dark ? 1 : 0.8) * strong * (inside ? BRIGHTER : 1),
     high = Math.ceil(2.1 * reach * TALL);
   const pool = (color, part, middle, wide) =>
     svg(LAMP)
@@ -112,7 +118,8 @@ export function lamp(
     .when(page, (el) =>
       el
         .child(solid(box(0, 0, FADES, high, 0), across(t.background, at(t.background, 0))))
-        .child(solid(box(wide - FADES, 0, FADES, high, 0), across(at(t.background, 0), t.background))),
+        .child(solid(box(wide - FADES, 0, FADES, high, 0), across(at(t.background, 0), t.background)))
+        .children(inside ? [solid(box(0, 0, wide, COVER, 0), down(t.background, at(t.background, 0)))] : []),
     );
 }
 
@@ -128,7 +135,7 @@ const overPage = (wide) => ({
   wide,
 });
 // The row over a page is another mod's (page-bar.js), so each draws its own part of the one lamp, which stands at the pane's top edge.
-// `light` is what the page says of it, as { id, hue, waiting, flares, off }, `wide` how wide both are, and HEAD how tall that row is. Once
+// `light` is what the page says of it, as { id, hue, waiting, flares, off, inside }, `wide` how wide both are, and HEAD how tall that row is. Once
 // the page is scrolled, its own part goes out from behind the words, and the row, which has an edge then, keeps KEPT of its light.
 const HEAD = 32,
   KEPT = 0.7;

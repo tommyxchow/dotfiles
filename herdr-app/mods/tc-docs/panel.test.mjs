@@ -1245,6 +1245,33 @@ test("the half the page is already in does nothing, unless it was dragged to loo
   assert.equal(split(), true);
 });
 
+test("the light is inside a page with a pane over it, and goes by the page's own height once that has come", async (t) => {
+  const { docs, draw, cx } = await open(DOCS, UNDER),
+    was = globalThis.window;
+  t.after(() => {
+    globalThis.window = was;
+  });
+  globalThis.window = { ...was, viewport_size: () => ({ width: 1920, height: 1080 }) };
+  docs.at = "tab1";
+  const later = [];
+  cx.timer = { ...cx.timer, after: (ms, fn) => ms === 0 && later.push(fn) };
+  const said = () => host.state.shared["tc.docs.lamp"]?.tab1?.inside,
+    drawn = (height) => {
+      docs.height = height;
+      draw();
+    };
+  drawn(500);
+  for (const fn of later.splice(0)) fn(cx);
+  assert.equal(said(), true);
+  drawn(1000);
+  for (const fn of later.splice(0)) fn(cx);
+  assert.equal(said(), false, "as tall as the window: nothing is over it");
+  drawn(700); // The window grew, and the page's own size comes a draw later.
+  docs.height = 1000;
+  for (const fn of later.splice(0)) fn(cx);
+  assert.equal(said(), false);
+});
+
 test("the doc's menu sets the font docs are read in, and it's kept with everything else that is", async () => {
   const { docs, row, draw, cx } = await open(DOCS, { ...here, shared: { layout: "tc" } });
   docs.show(key("asks.md"), cx);
