@@ -992,6 +992,39 @@ test("the side column says nothing of its spare lines while the log is read, so 
   }
 });
 
+test("the docs' room is there from the first draw, so nothing under it moves as they come", async () => {
+  const { HomeSkeleton } = await loadMod("tc-docs/home-skeleton.js"),
+    its = [written("a", "# How a release goes out\n\n## TL;DR\n\n- **Each step waits for the one before it.**\n")],
+    first = await mod(shared(CLEAR, work()));
+  first.it.log.ready = true;
+  first.docs.docs = its;
+  first.at("late-docs").handlers.on_size_change({ height: 120 }, first.cx);
+  first.it.skeleton.tick();
+  const kept = localStorage.getItem("home.shapes");
+  assert.doesNotMatch(kept, /release|step/i);
+
+  const start = async () => {
+      const next = await mod(shared(CLEAR, work()));
+      localStorage.setItem("home.shapes", kept);
+      next.it.skeleton = new HomeSkeleton();
+      next.it.log.ready = true;
+      Object.assign(next.docs, { docs: null, error: null });
+      return next;
+    },
+    next = await start(),
+    held = () => style(next.at("late-docs"), "h");
+  assert.equal(held(), 120, "with the log there already");
+  assert.equal(text(next.at("late-docs")), "Docs");
+  next.docs.docs = its;
+  assert.equal(held(), undefined);
+  assert.match(text(next.at("late-docs")), /How a release goes out/);
+  next.docs.docs = [];
+  assert.equal(next.at("late-docs"), null, "with none to show it lets go of the room");
+  const gave = await start();
+  gave.it.skeleton.over = true;
+  assert.equal(gave.at("late-docs"), null, "and so it does when they never come");
+});
+
 test("a doc's words take a second line only while the side column has the room, and what's still cut is on hover", async () => {
   const title = "How a release goes out, from the last commit to the notes every customer reads",
     page = await mod(shared(CLEAR, work()));
@@ -1001,7 +1034,11 @@ test("a doc's words take a second line only while the side column has the room, 
       `# ${title}\n\n## TL;DR\n\n- **${"Each step waits for the one before it and says so. ".repeat(6)}**\n`,
     ),
   ];
-  const column = () => findAll(page.draw(), (n) => n.handlers?.on_size_change && find(n, "section-docs")).at(-1);
+  const column = () =>
+    findAll(
+      page.draw(),
+      (n) => n.handlers?.on_size_change && n.elementId !== "late-docs" && find(n, "section-docs"),
+    ).at(-1);
   const lines = () => findAll(page.at("section-docs"), (n) => style(n, "line_height") === "20px").length;
   page.it.log.ready = false; // A first visit on a busy computer: sizes come in before the log is read.
   page.draw();

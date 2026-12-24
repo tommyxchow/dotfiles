@@ -325,7 +325,7 @@ export class HomePage {
     return [NEEDS, WORK].some((key) => this.fresh(key)?.stale);
   }
 
-  // `id` is its view's name. One out of the activity log has a skeleton over it until that's read.
+  // `id` is its view's name. One out of the activity log or the docs has a skeleton over it until those are read.
   part(t, view, part, cx, id = part.name) {
     const el = this.drawn(t, view, part, cx, id);
     if (!isLate(part.name)) return el;
@@ -413,7 +413,7 @@ export class HomePage {
   // How many more lines the words in the side column can have before it runs past the page's bottom edge: a cut line over an empty column
   // says less than it could, and in a full one a second line would push the rest out of sight. With one column all of it scrolls, so
   // only a short page has none. `sideAt` is how tall the column is without them, so what they add never changes the answer.
-  // While the log is read its parts have the room they had last time, second lines and all, so the column says nothing new until then.
+  // While the log and the docs are read their parts have the room they had last time, second lines and all, so the column says nothing new until then.
   spareIn({ two, short }, room) {
     this.sideAt ??= this.skeleton.kept.side;
     const left = !two
@@ -423,13 +423,16 @@ export class HomePage {
       : this.sideAt === undefined
         ? 0
         : Math.max(0, Math.floor((room - this.sideAt) / WORDS));
-    return { left: this.log.ready ? this.rest.keep("side-lines", left, two) : left, used: 0 };
+    return { left: this.isRead ? this.rest.keep("side-lines", left, two) : left, used: 0 };
+  }
+  get isRead() {
+    return this.log.ready && !this.skeleton.awaitsDocs;
   }
   sideIs(tall, used, cx) {
-    if (!this.log.ready && this.skeleton.kept.side !== undefined) return;
+    if (!this.isRead && this.skeleton.kept.side !== undefined) return;
     const at = tall / (settings().zoom ?? 1) - used * WORDS;
-    // Kept while the log is still read, it would shut out every size after it.
-    if (this.log.ready) this.skeleton.isSide(Math.round(at));
+    // Kept while those are still read, it would shut out every size after it.
+    if (this.isRead) this.skeleton.isSide(Math.round(at));
     if (Math.abs(at - (this.sideAt ?? -Infinity)) <= 1) return; // Sizes come back rounded.
     this.sideAt = at;
     cx.notify();

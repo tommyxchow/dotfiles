@@ -804,7 +804,11 @@ export default class Docs extends View {
     });
     hear(this, cx, [STOOD], (cx) => !this.doc() && cx.notify()); // A list says how much of each is left.
     cx.spawn((cx) => this.activity.log.watch(cx));
-    this.home.skeleton.start(cx, () => this.activity.log.ready);
+    this.home.skeleton.start(
+      cx,
+      () => this.activity.log.ready,
+      () => Boolean(this.docs || this.error),
+    );
     cx.spawn((cx) => this.activity.gists.watch(cx));
     cx.timer.every(TICK, (cx) => {
       if (playing()) {
@@ -7774,7 +7778,7 @@ export default class Docs extends View {
     this.lookUp(cx);
     // Whichever page is up, so neither shows its skeleton once it's no longer waiting.
     this.wait.look(Boolean(this.docs || this.error), cx);
-    this.home.skeleton.look(this.activity.log.ready, cx);
+    this.home.skeleton.look(this.activity.log.ready, Boolean(this.docs || this.error), cx);
     const want = shared(HANDOFF);
     if (want?.at > this.taken && this.isMine(want) !== false) {
       if (this.turnsNow(want)) this.takeHandoff({ notify() {}, timer: cx.timer, spawn: (task) => cx.spawn(task) });

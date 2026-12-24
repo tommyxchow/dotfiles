@@ -7,7 +7,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { aboutOf } from "./about.js";
 import { gist, groupDocs, isReport } from "./docs.js";
 import { count, day } from "./shared/format.js";
-import { textPx, wide } from "./shared/lines.js";
+import { drawnPx, textPx, wide } from "./shared/lines.js";
 import { TEXT } from "./shared/look.js";
 import { tipOn } from "./shared/tip.js";
 import {
@@ -119,6 +119,14 @@ export function docs(view) {
       );
   };
   const words = shown.map(worded);
+  view.lists?.("docs", () =>
+    words.map(({ named, said }) => ({
+      lines: [...named.lines.map((line) => drawnPx(line, LEAD)), ...said.lines.map((line) => drawnPx(line, TEXT))],
+      titles: named.lines.length,
+      size: LEAD,
+      up: 6,
+    })),
+  );
   return (t, { show }) =>
     section(
       "docs",

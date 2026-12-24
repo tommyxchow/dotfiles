@@ -1,4 +1,4 @@
-// Home's parts that come out of the activity log, which takes a second to read after a start. Each keeps the room it had last
+// Home's parts that come out of the activity log or the docs, which take a second to read after a start. Each keeps the room it had last
 // time from the first draw, so nothing under it jumps, and shows bars for its words if the wait is long enough to see.
 
 import { div } from "gpui-kit";
@@ -90,13 +90,14 @@ const dayOfDots = (t, { px }) =>
     )
     .child(div().absolute().left(0).right(0).bottom(23).h(1).bg(lookOf(t).rule));
 
-// By the name of the part's function: what it's headed, and what stands for its rows.
+// By the name of the part's function: what it's headed, and what stands for its rows. All but the docs come out of the log.
 const LATE = {
   asked: ["Your requests", listOf(8)],
   today: ["Today", dayOfDots],
   shipped: ["Shipped today", listOf(LINE_PAD)],
   decided: ["You decided", listOf(6)],
   wrong: ["Went wrong", listOf(LINE_PAD)],
+  docs: ["Docs", listOf(6)],
 };
 export const isLate = (name) => Object.hasOwn(LATE, name);
 
@@ -110,7 +111,9 @@ function keptPanes() {
 
 export class HomeSkeleton {
   constructor() {
-    this.wait = new Wait();
+    this.wait = new Wait(); // For the log, and one for the docs, since either can be there first.
+    this.docsWait = new Wait();
+    this.hasDocs = false;
     this.sizes = new Map();
     this.kept = {};
   }
@@ -128,17 +131,24 @@ export class HomeSkeleton {
     this.kept = { ...this.kept, side: px };
     this.changed = true;
   }
-  // `ready` says whether the log has been read.
-  start(cx, ready) {
+  // `ready` says whether the log has been read, and `docs` whether they have.
+  start(cx, ready, docs) {
     this.wait.start(cx, () => !ready());
+    this.docsWait.start(cx, () => !docs());
     cx.timer.after(GIVES_UP, (cx) => {
       this.over = true;
-      if (!ready()) cx.notify();
+      if (!ready() || !docs()) cx.notify();
     });
   }
   // Each draw, before any of its parts.
-  look(ready, cx) {
+  look(ready, docs, cx) {
+    this.hasDocs = docs;
     this.wait.look(ready || this.over, cx);
+    this.docsWait.look(docs || this.over, cx);
+  }
+  // Whether the docs' room is only held so far.
+  get awaitsDocs() {
+    return !this.hasDocs && !this.over && this.tall("docs") > 0;
   }
   // How tall a part was, once it's all there. What only today has is nothing to wait for tomorrow.
   note(name, tall) {
@@ -174,8 +184,10 @@ export class HomeSkeleton {
   }
   // `el` is the part, or null while there's none, and `whole` says no for one opened to show more than it does at first. It's asked as a size
   // comes, since a press can draw only the part itself.
-  part(t, name, el, { ready: read, whole = () => true }) {
-    const ready = read || Boolean(el) || Boolean(this.over),
+  part(t, name, el, { ready: log, whole = () => true }) {
+    const read = name === "docs" ? this.hasDocs : log,
+      wait = this.waitOf(name),
+      ready = read || Boolean(el) || Boolean(this.over),
       px = this.tall(name);
     if (read && !el && px) this.note(name, 0);
     if (ready ? !el : !px) return null;
@@ -186,17 +198,21 @@ export class HomeSkeleton {
       .flex_none()
       .when(!ready, (e) => e.h(px))
       .when(ready, (e) => e.on_size_change((size) => whole() && this.note(name, size.height)))
-      .children(ready ? [this.wait.real(div().id(`late-${name}-words`)).child(el)] : [])
+      .children(ready ? [wait.real(div().id(`late-${name}-words`)).child(el)] : [])
       .children(px ? this.bars(t, name, ready) : []);
+  }
+  waitOf(name) {
+    return name === "docs" ? this.docsWait : this.wait;
   }
   // Its heading is known, so that's there from the first draw and never fades.
   bars(t, name, ready) {
     const [head, draw] = LATE[name],
       kept = this.kept[name],
+      wait = this.waitOf(name),
       id = `${name}-loading`;
     return [
-      ...this.wait.layer(id, () => section(`${id}-rows`, div().h(ROW + (kept.under ?? 0)), draw(t, kept))),
-      ...(ready && this.wait.bars === null
+      ...wait.layer(id, () => section(`${id}-rows`, div().h(ROW + (kept.under ?? 0)), draw(t, kept))),
+      ...(ready && wait.bars === null
         ? []
         : [
             div()
