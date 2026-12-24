@@ -13,7 +13,7 @@
 //
 // The root also sets `ui_font` to Allo, whose files the installer copies into the
 // home's fonts/ folder, and `theme` to our two themes, unless the theme menu picked others. A layout's own look wins over settings.json, so the mods, Settings and
-// Herdr's own menus draw in Allo; the terminals keep settings.json's font.
+// Herdr's own menus draw in Allo. `font` is Nordwand Mono, for the terminals and for the code in Files and Changes.
 
 import { readFileSync, readdirSync, realpathSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -24,6 +24,10 @@ import { SERIFS } from "./shared/serifs.js";
 
 // The family name of the Allo files in fonts/allo-tt.
 export const UI_FONT = "Allo TT";
+
+// The mono VS Code and Ghostty use too, from the user's fonts (install-fonts.sh). Herdr falls back to JetBrains Mono without
+// it, and has no setting for a stylistic set (0.1.21), so l, m, r and f have the font's own shapes here, not ss01's.
+const FONT = "Nordwand Mono";
 
 // Our two themes, in themes/.
 export const THEME = { light: "tidy-light", dark: "tidy-dark" };
@@ -136,6 +140,7 @@ export function tcLayout(main, version, { panels } = CUSTOM) {
   const tc = {
     ...swap(main),
     ...(main.traffic_lights ? { traffic_lights: LIGHTS } : {}),
+    font: FONT,
     ui_font: UI_FONT,
     theme: THEME,
     terminal_menu: "tc-menu",
