@@ -1,7 +1,8 @@
 // What Home shows that isn't the sidebar's to tell: the last weeks' commits and the plan's limits.
 // It asks only while a page is on screen, and keeps the last answer so the next page draws whole at once.
 
-import { appHome, exec, home, setShared, shared, spaces, terminals } from "herdr";
+import { appHome, exec, home, setShared, shared } from "herdr";
+import { spaces, terminals } from "./shared/one-read.js";
 import { dayOf } from "./shared/activity.js";
 import { daysAgo } from "./shared/format.js";
 import { firstMonday } from "./home-grid.js";

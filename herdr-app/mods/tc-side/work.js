@@ -1,7 +1,8 @@
 // Whose work is whose, and how far along: what joins the pipeline (pipeline.js), the plans Docs found and the
 // activity log to one agent, for its row and its card.
 
-import { hc, shared, terminals, window } from "herdr";
+import { hc, shared, window } from "herdr";
+import { terminals } from "./shared/one-read.js";
 import { isHq, loading, nameOf, sayOf, spoken } from "./parts.js";
 import { countsOf, readyToPush, spelled, stateOf, stepsFor } from "./pipeline.js";
 import { dayOf, oneLine } from "./shared/activity.js";

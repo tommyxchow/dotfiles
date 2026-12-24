@@ -1,7 +1,7 @@
 // HQ in a line about it is in capitals, though its session is called "hq". Lists of sessions show each one's own name, and
 // so does a line about another session that someone named that.
 
-import { terminals } from "herdr";
+import { terminals } from "./one-read.js";
 
 const isAnother = (address) =>
   terminals().some((k) => k.address === address && k.state === "live" && k.labels?.["tc.agent"] !== "hq");

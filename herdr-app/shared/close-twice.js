@@ -2,7 +2,7 @@
 // asks as it always did (close-tab.js). Any other ends on a second press in the same spot, and after the first the × says what
 // closing it would lose, or only to press again. A slip is then harmless, and nothing has to be undone.
 
-import { panes, terminals } from "herdr";
+import { panes, terminals } from "./one-read.js";
 import { closePane, closeTab, paneAsks, short, tabAsks } from "./close-tab.js";
 import { keeps, lookAt, shortWhy } from "./session-stands.js";
 import { liveTerminals, paneName } from "./tab.js";

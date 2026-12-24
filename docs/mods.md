@@ -216,7 +216,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   script engine is far slower than Node, so time heavy work in the window, and do work over
   every doc or file once, not on each draw. Herdr also copies a shared value whole each time
   `shared()` is called, so work that asks for one again for each doc or piece goes inside `oneRead` from
-  `shared/one-read.js`. The limit is about 50ms, and a busy computer uses some of it. A view draws
+  `shared/one-read.js`. `terminals()`, `panes()`, `agents()` and `spaces()` copy a whole list as well, so what a draw asks comes
+  from that file too, which asks Herdr once a draw. The limit is about 50ms, and a busy computer uses some of it. A view draws
   inside `this.motion.drawing(cx, …)`, which reads that way and tries a draw that was cut off again,
   and a long page draws its pieces through `Pieces` in `shared/page.js`. That stops by the clock,
   so a page that only notes what `Pieces` picks and draws it after sets `most`, or its first draw takes everything. A headline

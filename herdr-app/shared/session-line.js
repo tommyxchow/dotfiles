@@ -5,7 +5,7 @@
 
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { terminals } from "herdr";
+import { terminals } from "./one-read.js";
 import { appIcon } from "./app-icon.js";
 import { goToSession } from "./doc-session.js";
 import { called } from "./hq.js";

@@ -54,7 +54,8 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { terminals, focused, spaces, machines, hc, run, shared, setAgentOrder, window } from "herdr";
+import { focused, machines, hc, run, shared, setAgentOrder, window } from "herdr";
+import { terminals, spaces } from "./shared/one-read.js";
 import { beingRedone } from "./answering.js";
 import { Finished, closePx } from "./finished.js";
 import { GROUP_H, GROUP_TOP, HELD, HOLDING, SHOW, SIDES_PX, isHq, nameOf, spoken } from "./parts.js";

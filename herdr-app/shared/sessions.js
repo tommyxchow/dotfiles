@@ -5,7 +5,8 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { terminals, exec } from "herdr";
+import { exec } from "herdr";
+import { terminals } from "./one-read.js";
 import { ownTitle } from "./titles.js";
 import { appIcon } from "./app-icon.js";
 import { figures } from "./figures.js";

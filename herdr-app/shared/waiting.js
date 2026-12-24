@@ -7,7 +7,7 @@
 // still working is a shell command. A background subagent is model work, so it keeps
 // the spinner, and so does anything these checks don't recognize, like a new wording.
 
-import { agents, terminals } from "herdr";
+import { agents, terminals } from "./one-read.js";
 
 // Claude Code's task ids lead with their kind: b for a shell command, a for a subagent.
 const isShell = ([id, record]) => id.startsWith("b") && record?.app === "claude-code";

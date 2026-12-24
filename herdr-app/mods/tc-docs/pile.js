@@ -2,7 +2,8 @@
 // the sidebar's Inbox. An agent that stopped to wait for you comes first, then one that still works, and last a doc no
 // agent waits on any more, each with the one that has waited longest first.
 
-import { machines, terminals } from "herdr";
+import { machines } from "herdr";
+import { terminals } from "./shared/one-read.js";
 import { asker } from "./answers.js";
 import { needsYou } from "./docs.js";
 import { askedAt } from "./shared/doc-answers.js";

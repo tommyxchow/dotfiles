@@ -3,7 +3,8 @@
 // place. The page itself says what it shows, so the sidebar can light its button and tell it what only it knows, and a tab
 // can take its name and icon.
 
-import { focused, machines, panes, setShared, shared, spaces } from "herdr";
+import { focused, machines, setShared, shared } from "herdr";
+import { panes, spaces } from "./one-read.js";
 import { tellKept, toldKept } from "./tell.js";
 
 export const MOD = "tc-docs";

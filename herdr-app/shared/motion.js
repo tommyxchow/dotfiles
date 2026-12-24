@@ -5,7 +5,7 @@
 import { div, svg } from "gpui-kit";
 import { checking, exec, props, settings, window } from "herdr";
 import { ICON, lookOf, raised } from "./look.js";
-import { oneRead } from "./one-read.js";
+import { inDraw } from "./one-read.js";
 import { followCodeFont } from "./code-font.js";
 import { drawnBy } from "./counted.js";
 import { CUT, failed, panelIn } from "./error-log.js";
@@ -315,7 +315,7 @@ export class Motion {
     }
     let el;
     try {
-      el = drawnBy(() => oneRead(draw));
+      el = drawnBy(() => inDraw(draw));
     } catch (e) {
       this.told = true;
       if (!checking()) failed({ panel: panel(), drawing: this.last, says: e?.message ?? e, stack: e?.stack });

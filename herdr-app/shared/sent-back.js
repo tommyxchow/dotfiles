@@ -2,7 +2,8 @@
 // is off your list from then on. It comes back when what it asks changes, when its session says it's
 // ready, or when that session stops with the same choices, since then nobody is on it.
 
-import { shared, terminals } from "herdr";
+import { shared } from "herdr";
+import { terminals } from "./one-read.js";
 import { alike, sameQuestion } from "./answer-text.js";
 import { isSentBack } from "./decision.js";
 import { ANSWERS } from "./doc-answers.js";

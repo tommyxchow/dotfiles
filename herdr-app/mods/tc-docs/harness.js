@@ -4,7 +4,8 @@
 // - what this page saw while the session ran, which needs nothing but Herdr;
 // - the docs history (bin/docs-history.mjs), where it's set up, whose saves name the session and its harness.
 
-import { exec, home, terminals } from "herdr";
+import { exec, home } from "herdr";
+import { terminals } from "./shared/one-read.js";
 import { HARNESSES } from "./shared/harness.js";
 import { folderThere } from "./store.js";
 

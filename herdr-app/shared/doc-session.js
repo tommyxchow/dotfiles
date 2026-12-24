@@ -1,9 +1,9 @@
 // Which session a doc belongs to, or a name in it means, as the sidebar's agents list names them, so
 // a doc and its session can be told to be the same thing at a glance.
 
-import { terminals, home, panes, run } from "herdr";
+import { home, run } from "herdr";
 import { ANSWERS } from "./doc-answers.js";
-import { read } from "./one-read.js";
+import { panes, read, terminals } from "./one-read.js";
 import { slash } from "./docs-open.js";
 import { PLAN_LABEL, labelPath } from "./plan-file.js";
 import { isAgent, sessionName } from "./sessions.js";

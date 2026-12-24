@@ -68,3 +68,30 @@ test("a timer's longer stretch still copies each thing once, and ends before Her
   }, TIMER);
   assert.ok(TIMER < 500);
 });
+
+test("a draw asks Herdr for a list once, and a press, a timer or the next draw has it as it is then", async (t) => {
+  let asked = 0;
+  host.reset();
+  Object.defineProperty(host.state, "terminals", {
+    get() {
+      asked++;
+      return [{ address: "t1" }];
+    },
+  });
+  const { inDraw, oneRead, terminals } = await loadMod("../shared/one-read.js");
+  t.mock.timers.enable({ apis: ["Date"], now: 1000 });
+  const times = (work) => {
+    asked = 0;
+    work(() => (terminals(), terminals()));
+    return asked;
+  };
+  assert.deepEqual([times(inDraw), times((twice) => twice()), times(oneRead), times(inDraw)], [1, 2, 2, 1]);
+  // Cut off, a draw never says it's over, which here is one that nothing comes back from.
+  let went;
+  inDraw(() => {
+    terminals();
+    t.mock.timers.tick(41);
+    went = times(oneRead);
+  });
+  assert.equal(went, 2);
+});

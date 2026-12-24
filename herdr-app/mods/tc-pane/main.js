@@ -12,7 +12,8 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { checking, panes, props, run, theme, home } from "herdr";
+import { checking, props, run, theme, home } from "herdr";
+import { panes } from "./shared/one-read.js";
 import { CloseTwice } from "./shared/close-twice.js";
 import { codeWords } from "./shared/code-font.js";
 import { dress } from "./shared/look.js";

@@ -1,7 +1,14 @@
 // Reads Herdr's shared state once for a stretch of work. Herdr copies a value whole each time it's
 // asked for, so a draw or a timer that asks again for each doc or piece spends most of its time copying.
 
-import { shared, setShared } from "herdr";
+import {
+  agents as agentsNow,
+  panes as panesNow,
+  setShared,
+  shared,
+  spaces as spacesNow,
+  terminals as terminalsNow,
+} from "herdr";
 
 let held = null,
   since = 0, // What's been read in the stretch under way, by key, and when it began.
@@ -37,3 +44,21 @@ export function oneRead(work, longest = LONGEST) {
     held = null;
   }
 }
+
+// The same for the lists Herdr hands out whole at each asking, over a tenth of a millisecond apiece with a few sessions open: in
+// one draw they can't change, so it asks once. In a press or a timer each asking is a new one, since a command may just have run.
+// They're to read and never to change.
+export const inDraw = (draw) =>
+  oneRead(() => {
+    held.drawn = true;
+    return draw();
+  });
+const once = (now) => () => {
+  if (!under() || !held.drawn) return now();
+  if (!held.has(now)) held.set(now, now());
+  return held.get(now);
+};
+export const terminals = once(terminalsNow),
+  agents = once(agentsNow),
+  panes = once(panesNow),
+  spaces = once(spacesNow);

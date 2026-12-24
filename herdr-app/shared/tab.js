@@ -3,7 +3,8 @@
 
 import { div, image, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { home, shared, terminals } from "herdr";
+import { home, shared } from "herdr";
+import { terminals } from "./one-read.js";
 import { ICON } from "./look.js";
 import { docIn, shortTitle } from "./doc-tab.js";
 import { figures, figuresPx } from "./figures.js";

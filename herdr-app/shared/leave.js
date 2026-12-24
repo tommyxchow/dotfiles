@@ -6,7 +6,8 @@
 // about, like a session that blocked, ended its turn or was started since, takes the words away at once. Without HQ nobody
 // picks up what a session ends with, so nothing is said and the usual counts stay.
 
-import { shared, terminals, window } from "herdr";
+import { shared, window } from "herdr";
+import { terminals } from "./one-read.js";
 import { textPx } from "./lines.js";
 import { nameOf } from "./titles.js";
 import { shownStatus } from "./waiting.js";

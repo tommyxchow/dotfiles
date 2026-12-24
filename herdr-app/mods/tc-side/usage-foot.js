@@ -9,7 +9,8 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { appHome, checking, exec, home, readTextFile, shared, terminals, window } from "herdr";
+import { appHome, checking, exec, home, readTextFile, shared, window } from "herdr";
+import { terminals } from "./shared/one-read.js";
 import { HeavySessions, OLD_MS, gigabytes } from "./heavy-sessions.js";
 import { LeftoverRows } from "./leftover-rows.js";
 import { Easing, RING, meter } from "./meters.js";

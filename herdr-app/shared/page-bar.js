@@ -4,7 +4,8 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { run, settings, spaces } from "herdr";
+import { run, settings } from "herdr";
+import { spaces } from "./one-read.js";
 import { iconButton, toggleButton } from "./buttons.js";
 import { changedDot, switchMark, switchTip } from "./changed.js";
 import { PLACES, amongMany, closeHalf, onHalf, placeOf, usual, whyNot } from "./docs-open.js";
