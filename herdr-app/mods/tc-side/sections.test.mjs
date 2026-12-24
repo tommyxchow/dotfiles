@@ -16,6 +16,7 @@ import {
   focus_handle,
   nested,
 } from "../../test/fake-host.mjs";
+import { keepRows } from "../../test/kept-rows.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 
 // What is drawn, with the space that keeps a name and its words apart as a plain one.
@@ -2503,6 +2504,88 @@ test("an answer that waits has Send both now on its own row while the pointer ke
   assert.equal(text(row("both-10")), "Send both now");
 });
 
+test("a row of the Inbox draws again only when what's on it changed, and its Send still goes", async (t) => {
+  const sent = [],
+    hc = async (args) => (sent.push(args), { code: 0, stdout: "", stderr: "" }),
+    page = await moving(t, { hc }),
+    { row, later, press, cx } = page,
+    { inbox } = page.side,
+    { notify } = cx,
+    told = [];
+  cx.notify = (one) => {
+    if (one) told.push([...inbox.parts.views].find(([, own]) => own.entity === one)?.[0]);
+    return notify(one);
+  };
+  for (let i = 0; i < 3; i++) row("inbox-list");
+  told.length = 0;
+  row("inbox-list");
+  assert.deepEqual(told, [], "nothing changed");
+
+  press("question-row-10", "choice-10-b", "question-row-10");
+  assert.match(text(row("question-10")), /Your pick 10B/);
+  assert.deepEqual([...new Set(told)], ["question-10"], "the one that was pressed");
+  press("send-10");
+  later(1000);
+  await settle();
+  assert.equal(sent.length, 1);
+});
+
+test("a row of the Inbox that's kept shows what it would if it were drawn again, whatever changed", async (t) => {
+  const files = { [BOARD]: board, [PICKS]: "# Picks" },
+    page = await moving(t, {
+      hc: () => new Promise(() => {}),
+      readTextFile: async (path) => files[path] ?? null,
+      window: { visible: true, active: true },
+      terminals: [hq, { address: "t2", state: "live", program: claude, name: "nav-menu", labels: {} }],
+    }),
+    { row, press, later, cx, side } = page,
+    { inbox } = side;
+  const { state } = host;
+  const stale = keepRows(cx, inbox.parts, () => {
+    page.draw();
+    later(300); // What moves has come to rest.
+  });
+  inbox.parts.leave(cx); // Those made before it.
+  later(50);
+  assert.deepEqual(stale(), []);
+  assert.ok(inbox.parts.views.has("question-10") && inbox.parts.views.has(`needs-${needs[1].path}`));
+  const save = async (text) => {
+    files[BOARD] = text;
+    await inbox.load(cx);
+  };
+  const changes = {
+    "a question opens": () => press("question-row-10"),
+    "one is picked": () => press("choice-10-b"),
+    "it closes": () => press("question-row-10"),
+    "the pointer is on the list": () => row("sheet-inbox-part").handlers.on_hover(true, cx),
+    "HQ words it another way": () => save(board.replace("save the rule", "save the longer rule")),
+    "a new one comes": () => save(`${board}- 11. nav-menu: which font? (a, pick: serif / b: sans).\n`),
+    "its session closes": () => (state.terminals = [hq]),
+    "its session is back and stops": () =>
+      (state.terminals = [hq, { address: "t2", state: "live", program: claude, name: "nav-menu", status: "blocked" }]),
+    "a doc has another title": () =>
+      (state.shared["tc.docs.needs"] = [needs[0], { ...needs[1], title: "Audit two", ask: "Choose one of these." }]),
+    "a day goes by": () => later(86_400_000),
+    "the sidebar gets wider": () => (state.sidebarWidth = 480),
+    "it's sent": () => press("send-10"),
+    "a slow one": () => later(5000),
+    "someone types where it goes": () => (state.shared["tc.send.drafts"] = { t1: Date.now() }),
+    "it takes long": () => later(60_000),
+    "a second project starts": () =>
+      (state.shared["tc.projects"] = {
+        active: ["billing", "shop"],
+        of: {},
+        names: { "nav-menu": "billing" },
+        spaces: {},
+      }),
+    "one of them is picked": () => (state.shared["tc.projects.only"] = "billing"),
+  };
+  for (const [what, change] of Object.entries(changes)) {
+    await change();
+    assert.deepEqual(stale(), [], what);
+  }
+});
+
 test("what a doc's page sent and hasn't arrived is in the Inbox too, to who it's for, so leaving the page doesn't hide it", async (t) => {
   const {
       side: {
@@ -4467,8 +4550,19 @@ async function sidebar(width, { room = 900, ...state } = {}, part = "agents") {
   const side = new SheetSide();
   side.init(null, cx);
   if (side.split) Object.assign(side.split, { total: room, alone: false }); // As in the column.
+  if (side.inbox) side.inbox.onList = (press) => press(cx); // A press on a row runs at once.
   await (side.inbox ?? side.sections.log).load(cx);
-  return { side, cx, tick, draw: () => side.render(cx) };
+  // The Inbox's rows are views of their own, which the list tells what changed just after its own draw.
+  const draw = () => {
+    if (!side.inbox) return side.render(cx);
+    side.render(cx);
+    for (const fn of cx.after.filter(({ ms }) => ms === 0)) {
+      cx.after.splice(cx.after.indexOf(fn), 1);
+      fn(cx);
+    }
+    return side.render(cx);
+  };
+  return { side, cx, tick, draw };
 }
 
 test("folded, the sidebar keeps the count of what waits on you, and names the first few on hover", async () => {
