@@ -11,7 +11,7 @@ import { lightsRoom, sidebarMode, toggleSidebar } from "./sidebar.js";
 import { iconButton } from "./shared/buttons.js";
 import { ROW } from "./shared/look.js";
 import { SEARCH } from "./shared/search.js";
-import { searchTip } from "./shared/shortcut.js";
+import { keysFor, searchTip } from "./shared/shortcut.js";
 
 // A press on a button isn't the start of a drag of the window.
 const pressed = (el) => el.on_mouse_down("left", (_e, cx) => cx.stop_propagation());
@@ -23,7 +23,10 @@ export function topRow(t, { narrow, width }) {
   if (narrow && lights) return h_flex().size_full();
   const label = narrow ? "Expand sidebar" : sidebarMode() === "hide" ? "Hide sidebar" : "Collapse sidebar";
   const toggle = pressed(
-    iconButton("sheet-sidebar-toggle", "mods/workspace-chrome/sidebar.svg", true, t, () => toggleSidebar(), label),
+    iconButton("sheet-sidebar-toggle", "mods/workspace-chrome/sidebar.svg", true, t, () => toggleSidebar(), {
+      title: label,
+      keys: keysFor("layout.toggle", "sidebar"),
+    }),
   );
   if (narrow) return h_flex().size_full().justify_center().pt(11).items_center().child(toggle);
   const find = () =>

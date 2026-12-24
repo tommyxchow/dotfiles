@@ -78,6 +78,7 @@ import { LEAVE } from "./shared/leave.js";
 import { TEXT, ROW, ICON, RAIL_W, dress, lookOf } from "./shared/look.js";
 import { Menu } from "./shared/menu.js";
 import { Motion, afterScroll, foldArrow, lights, swap } from "./shared/motion.js";
+import { keysFor } from "./shared/shortcut.js";
 import { tipOn } from "./shared/tip.js";
 import { rowMark } from "./shared/work-states.js";
 import { RowViews, onView } from "./shared/row-views.js";
@@ -232,7 +233,7 @@ export default class SheetSide extends View {
   }
 
   // `glyph` is a workspace-chrome icon's name, or the path of one of this mod's own svgs.
-  button(t, id, glyph, label, action, size = ICON) {
+  button(t, id, glyph, label, action, size = ICON, keys = []) {
     return h_flex()
       .id(id)
       .size(ROW)
@@ -244,22 +245,23 @@ export default class SheetSide extends View {
       .map(lights(t, id))
       .hover((s) => s.text_color(t.foreground))
       .cursor_pointer()
-      .map(tipOn(t, id, label))
+      .map(tipOn(t, id, { title: label, keys }))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click(action)
       .child(icon(glyph, size));
   }
   // One on the folded sidebar.
-  cell(t, id, glyph, label, action) {
-    return this.button(t, id, glyph, label, action, GLYPH).w(RAIL_W).h(CELL);
+  cell(t, id, glyph, label, action, _size, keys) {
+    return this.button(t, id, glyph, label, action, GLYPH, keys).w(RAIL_W).h(CELL);
   }
 
   // A list heading's button, beside its arrow.
-  headingButton(t, id, glyph, label, action) {
-    return this.button(t, id, glyph, label, (e, cx) => {
+  headingButton(t, id, glyph, label, action, keys) {
+    const press = (e, cx) => {
       cx?.stop_propagation();
       action(e, cx);
-    });
+    };
+    return this.button(t, id, glyph, label, press, ICON, keys);
   }
 
   // "Agents 12": the window has no status row to count them. Grouped by space, no
@@ -336,7 +338,7 @@ export default class SheetSide extends View {
       openOverlay({ mod: "sheet-side", kind: "popup", width: 220, height: 320, props: { menu: "machines" } });
     const { app, mode } = updates();
     const settings = (narrow ? this.cell : this.button)
-      .call(this, t, "sheet-settings", "settings", "Settings", () => run("app.settings"))
+      .call(this, t, "sheet-settings", "settings", "Settings", () => run("app.settings"), ICON, keysFor("app.settings"))
       .relative()
       .when(Boolean(app.ready || (app.available && !(mode === "auto" && app.downloading))), (el) =>
         el.child(
@@ -580,7 +582,14 @@ export default class SheetSide extends View {
                 .gap(6)
                 .child(div().text_color(t.muted).child("Spaces"))
                 .when(folded, (el) => el.child(figures(allSpaces.length, TEXT))),
-              this.headingButton(t, "sheet-new-space", "plus", "New space", () => run("space.new")),
+              this.headingButton(
+                t,
+                "sheet-new-space",
+                "plus",
+                "New space",
+                () => run("space.new"),
+                keysFor("space.new"),
+              ),
             )
               .mt(HEADING_TOP)
               .mx(8),

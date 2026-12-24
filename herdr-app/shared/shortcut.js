@@ -76,6 +76,7 @@ function strokesOf(keys, mac) {
 
 // How the find key reads in a tooltip or a menu, for the pages that listen for it themselves.
 export const findKey = () => (window()?.platform === "macos" ? "⌘F" : "Ctrl+F");
+export const findKeys = () => (window()?.platform === "macos" ? ["⌘", "F"] : ["Ctrl", "F"]);
 
 // The keys for a command, or "" with none. A binding can name its first argument too, as `pane.split:right` does.
 export const shortcutFor = (name, value) => formatShortcut(boundTo(name, value), window()?.platform === "macos");

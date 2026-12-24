@@ -363,7 +363,7 @@ import {
 } from "./shared/sessions.js";
 import { CHANGES_SENDING as SENDING, changesSending, nameTabPane, openedOn } from "./shared/panel-tab.js";
 import { pastes } from "./shared/paste.js";
-import { findKey } from "./shared/shortcut.js";
+import { findKey, findKeys } from "./shared/shortcut.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 import { watchedPath } from "./shared/watched-path.js";
 import { Widths } from "./shared/widths.js";
@@ -4712,14 +4712,10 @@ export default class Changes extends View {
             ),
           )
           .child(
-            iconButton(
-              "find-open",
-              "mods/workspace-chrome/search.svg",
-              true,
-              t,
-              () => this.openFind(),
-              `Find in changes (${findKey()})`,
-            ),
+            iconButton("find-open", "mods/workspace-chrome/search.svg", true, t, () => this.openFind(), {
+              title: "Find in changes",
+              keys: findKeys(),
+            }),
           ),
       )
       .child(
@@ -4788,7 +4784,7 @@ export default class Changes extends View {
               this.stepFind(-1);
               cx.notify();
             },
-            "Previous match (Shift+Enter)",
+            { title: "Previous match", keys: ["⇧", "Enter"] },
           ),
           iconButton(
             "find-next",
@@ -4799,16 +4795,12 @@ export default class Changes extends View {
               this.stepFind(1);
               cx.notify();
             },
-            "Next match (Enter)",
+            { title: "Next match", keys: ["Enter"] },
           ),
-          iconButton(
-            "find-close",
-            "mods/workspace-chrome/x.svg",
-            true,
-            t,
-            (cx) => this.closeFind(cx),
-            "Close (Escape)",
-          ),
+          iconButton("find-close", "mods/workspace-chrome/x.svg", true, t, (cx) => this.closeFind(cx), {
+            title: "Close",
+            keys: ["Esc"],
+          }),
         ),
       );
   }

@@ -19,6 +19,7 @@ import { dress } from "./shared/look.js";
 import { PageBar, barIn } from "./shared/page-bar.js";
 import { stripDrawn } from "./shared/pages.js";
 import { liveTerminals, markOf, stripName } from "./shared/tab.js";
+import { keysFor } from "./shared/shortcut.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 import { stateMark, stateName } from "./shared/work-states.js";
 
@@ -92,7 +93,7 @@ export default class Pane extends View {
         act(command, args, cx);
       })
       .child(svg(`mods/pane/${icon}.svg`).size(14))
-      .map(tipOn(this.dressed, id, says)); // In the theme's colors, whatever a program draws under the strip.
+      .map(tipOn(this.dressed, id, { title: says, keys: keysFor(command, args?.direction) })); // In the theme's colors, whatever a program draws under the strip.
   }
 
   // After its first press it says so in red, or as strongly as the colors a program paints under it let it.
@@ -108,7 +109,7 @@ export default class Pane extends View {
       id,
       "close",
       armed ?? "Close pane",
-      null,
+      armed ? null : "pane.close",
       null,
       press,
       !armed ? t.dim : painted ? t.foreground : t.error_words,
@@ -182,7 +183,7 @@ export default class Pane extends View {
               .text_color(t.picked)
               .cursor_pointer()
               .hover((s) => s.bg(t.picked + "38"))
-              .tooltip("Show all panes")
+              .map(tipOn(base, `ph-zoomed-${pane}`, { title: "Show all panes", keys: keysFor("pane.zoom") }))
               .on_click((_e, cx) => {
                 cx.stop_propagation();
                 run("pane.zoom", { pane });

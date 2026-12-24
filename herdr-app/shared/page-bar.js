@@ -18,7 +18,7 @@ import { Motion, NO_FILL, lit } from "./motion.js";
 import { BAR, PAGES, lampIn, pageIn, pageOf, stillThere } from "./pages.js";
 import { active, isMany, only, showOnly } from "./projects.js";
 import { SERIFS } from "./serifs.js";
-import { findKey } from "./shortcut.js";
+import { findKeys } from "./shortcut.js";
 import { TabAsks } from "./tab-asks.js";
 import { TabStrip, evenly, widest } from "./tab-strip.js";
 import { tipOn, tipRoom } from "./tip.js";
@@ -175,7 +175,11 @@ export class PageBar {
             e.child(tool("contents", glyph("list"), "On this page", "contents", { on: doc.contents })),
           )
           .when(Boolean(doc), (e) =>
-            e.child(tool("find-open", glyph("search"), `Find in this doc (${findKey()})`, "find", { on: doc.find })),
+            e.child(
+              tool("find-open", glyph("search"), { title: "Find in this doc", keys: findKeys() }, "find", {
+                on: doc.find,
+              }),
+            ),
           )
           .child(this.place(t, split ?? "beside"))
           .when(Boolean(doc), (e) => e.child(this.more(t, doc)))

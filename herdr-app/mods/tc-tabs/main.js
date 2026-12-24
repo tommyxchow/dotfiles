@@ -62,6 +62,7 @@ import { LISTENS, OWN_KEYS } from "./shared/own-keys.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
 import { TEXT, ROW, ICON, dress, lookOf, mix, raised } from "./shared/look.js";
 import { Motion, NEXT, NO_FILL, PICK, isStill, lights, lit } from "./shared/motion.js";
+import { keysFor } from "./shared/shortcut.js";
 import { tipOn } from "./shared/tip.js";
 import { rename, renameHere } from "./shared/rename.js";
 import { TabStrip, evenly, widest } from "./shared/tab-strip.js";
@@ -523,7 +524,7 @@ export default class Tabs extends View {
     openMenu(this.under, size, given, mod, { gap: 4 });
   }
 
-  button(t, id, icon, label, action, { size = ROW, round = false } = {}) {
+  button(t, id, icon, label, action, { size = ROW, round = false, keys = [] } = {}) {
     const el = lit(t, id, div(), { radius: round ? size / 2 : lookOf(t).corner })
       .size(size)
       .flex_none()
@@ -541,7 +542,7 @@ export default class Tabs extends View {
       })
       .on_click(action)
       .child(icon);
-    return el.map(tipOn(t, id, label));
+    return el.map(tipOn(t, id, { title: label, keys }));
   }
 
   // What resting on a tab opens: its agent's card. The sidebar works out what an agent is for and how far it
@@ -605,7 +606,13 @@ export default class Tabs extends View {
                 .justify_center()
                 .cursor_pointer()
                 .accessibility_label(armed ?? "Close tab")
-                .map(tipOn(t, `close-${tab.id}`, this.dragging() ? null : (armed ?? "Close tab")))
+                .map(
+                  tipOn(
+                    t,
+                    `close-${tab.id}`,
+                    this.dragging() ? null : (armed ?? { title: "Close tab", keys: keysFor("tab.close") }),
+                  ),
+                )
                 .when(Boolean(armed), (el) => el.bg(open && sheet ? mix(sheet.color, sheet.ink, 0.12) : t.selected))
                 // The second press of two on a mark, which opened the tab and brought the × up under the pointer, closes nothing. The
                 // first can have taken the mark away, so it goes by what that one was on.
@@ -1072,7 +1079,9 @@ export default class Tabs extends View {
                   .on_mouse_down("left", (_e, cx) => this.down(cx))
                   .on_click(toggleSidebar)
                   .child(svg("mods/workspace-chrome/sidebar.svg").size(ICON))
-                  .map(tipOn(t, "restore-sidebar", "Show sidebar")),
+                  .map(
+                    tipOn(t, "restore-sidebar", { title: "Show sidebar", keys: keysFor("layout.toggle", "sidebar") }),
+                  ),
               ),
           ),
         )
@@ -1106,8 +1115,13 @@ export default class Tabs extends View {
             .flex()
             .items_center()
             .child(
-              this.button(t, "tab-new", svg("mods/workspace-chrome/plus.svg").size(ICON), "New tab", () =>
-                this.hang({ width: 250, height: 640 }, { tab: "new" }),
+              this.button(
+                t,
+                "tab-new",
+                svg("mods/workspace-chrome/plus.svg").size(ICON),
+                "New tab",
+                () => this.hang({ width: 250, height: 640 }, { tab: "new" }),
+                { keys: keysFor("tab.new") },
               ),
             ),
         )

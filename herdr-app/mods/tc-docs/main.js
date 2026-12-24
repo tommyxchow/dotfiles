@@ -2743,9 +2743,12 @@ export default class Docs extends View {
         findSteps(
           t,
           { typed: Boolean(words.trim()), ready: !doc || readyToFind(doc), at, count: hits.length },
-          button("find-prev", "chevron-up", some, (cx) => this.step(-1, cx), "Previous match (Shift+Enter)"),
-          button("find-next", "chevron-down", some, (cx) => this.step(1, cx), "Next match (Enter)"),
-          button("find-close", "x", true, () => this.closeFind(), "Close (Escape)"),
+          button("find-prev", "chevron-up", some, (cx) => this.step(-1, cx), {
+            title: "Previous match",
+            keys: ["⇧", "Enter"],
+          }),
+          button("find-next", "chevron-down", some, (cx) => this.step(1, cx), { title: "Next match", keys: ["Enter"] }),
+          button("find-close", "x", true, () => this.closeFind(), { title: "Close", keys: ["Esc"] }),
         ),
       );
   }
@@ -6695,7 +6698,7 @@ export default class Docs extends View {
           .text_color(on ? t.focus : last?.sent ? t.muted : t.foreground),
       ),
       on,
-      on ? "Stop commenting (Escape)" : "Comment on a spot or an area",
+      on ? { title: "Stop commenting", keys: ["Esc"] } : "Comment on a spot or an area",
       t,
       (cx) => {
         cx.stop_propagation();
