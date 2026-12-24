@@ -270,3 +270,22 @@ test("while one look is under way no other starts, and one that never came back 
   await later(31_000, page.tick);
   assert.equal(asks, 2);
 });
+
+test("a card is as tall as what it says and as the one beside it, and the agent holds what its step takes, but not asleep", async () => {
+  const page = await home([
+      agent("short", "working", { says: "Moving the menu" }),
+      agent("beside", "working", {
+        task: "A calmer menu that keeps its place while you sign in, on every page and at every size",
+        says: "Go on",
+      }),
+      agent("bare", "blocked", { steps: null, says: "Which one?" }),
+      agent("naps", "idle", { steps: stepsOf({ now: "review", done: ["build"] }) }),
+    ]),
+    tall = (name) => find(page.draw(), `face-${name}`).calls.find(([call]) => call === "h")[1][0],
+    holds = (name) => [
+      ...new Set(findAll(walker(page, name), (n) => /tool-/.test(n.arg ?? "")).map((n) => /tool-(\w+)/.exec(n.arg)[1])),
+    ];
+  assert.equal(tall("short"), tall("beside"));
+  assert.ok(tall("bare") < tall("short"), "no empty band");
+  assert.deepEqual([holds("short"), holds("bare"), holds("naps")], [["hammer"], [], []]);
+});

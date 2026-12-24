@@ -49,7 +49,7 @@ test("a card line saves its spot whole in both sizes and themes, and touches not
   assert.deepEqual(warnings, []);
   assert.deepEqual(saved, { folder: path.join(own, "card"), saved: true, before: false, cut: [] });
   const facts = JSON.parse(await readFile(path.join(own, "card", "card.json"), "utf8"));
-  assert.deepEqual([facts.light, facts.big, facts.small], [true, [796, 98], [384, 304]]);
+  assert.deepEqual([facts.light, facts.big, facts.small], [true, [796, 98], [344, 42]]);
   for (const theme of ["dark", "light"])
     for (const size of ["big", "small"])
       assert.deepEqual(await pngSize(path.join(own, "card", `${theme}-${size}.png`)), facts[size]);

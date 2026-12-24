@@ -110,14 +110,13 @@ export const AGENT_LEAST = 320,
   AGENT_X = 16,
   AGENT_Y = 12,
   GOAL = 15;
-// Every one is this tall, room for the most it has to say over its steps, so a page of them is one shape and their steps are level. The picture its
-// agent saved is at its right end over the steps, `PICTURE_IN` from the edges, on a card at least `PICTURE_AT` wide: under that the words have no room.
-// It's one size too, as large as fits there in the shape picture.mjs in the uat skill saves (CARD.small), which is `SAVED`.
-export const AGENT_HIGH = 180,
-  PICTURE_AT = 400,
-  PICTURE_IN = 6,
-  PICTURE = { wide: 158, high: 125 },
-  SAVED = [384, 304];
+// A card is as tall as what it says, and as the tallest beside it. The picture its agent saved is whole at its
+// right end, under how it stands and over the steps, on a card at least `PICTURE_AT` wide: under that the words have no room. `PICTURE` is
+// half of what picture.mjs in the uat skill fits it in (CARD.small), and one flatter than `least` there is a sliver that shows nothing.
+export const PICTURE_AT = 400,
+  PICTURE_GAP = 14,
+  PICTURE_ROUND = 6, // On the card that opens too.
+  PICTURE = { wide: 172, high: 76, least: 36 };
 // The CI run an agent waits on, on the card that opens on its own: how tall its jobs are at most, with its name under them in a strip,
 // and the room beside its words.
 export const LOOK = 126,
@@ -125,8 +124,9 @@ export const LOOK = 126,
   LOOK_X = 9;
 // The agent on its steps: the room it walks in, its icon's square, and how far the drawing in it ends above the
 // square's bottom, so it stands on the line. Those with a character (characters.js) have feet that end there; the rest fill theirs.
-export const WALK_ROOM = 33,
-  WALKERS = { "icons/claude.svg": { size: 24, under: 4 }, "icons/opencode.svg": { size: 24, under: 4 } },
+export const WALK_ROOM = 40,
+  WALK_BARE = 27, // With no steps to stand on.
+  WALKERS = { "icons/claude.svg": { size: 30, under: 5 }, "icons/opencode.svg": { size: 30, under: 5 } },
   WALKER = { size: 18, under: 0 };
 // Today's strip: a dot, how far apart they stack, and how tall the stacks run before they close up.
 export const DOT = 6,

@@ -32,7 +32,7 @@ const agent = (name, more = {}) => ({
 
 const base = tempFolder("card-pictures-").replace(/\\/g, "/");
 // Saves a picture the way picture.mjs does.
-function save(folder, { at = 5000, light = false, of, big = [796, 600], small = [384, 304] } = {}) {
+function save(folder, { at = 5000, light = false, of, big = [796, 600], small = [200, 152] } = {}) {
   const to = join(base, "docs", folder, "card");
   mkdirSync(to, { recursive: true });
   for (const theme of light ? ["dark", "light"] : ["dark"])
@@ -133,6 +133,22 @@ test("a press on the picture opens the one it was saved with, big, and the card 
     assert.match(press(name), /^card-images\//, `${name} opens what the card has`);
 });
 
+test("a card at rest has the whole picture beside its words, and none for one from before that or a sliver", async () => {
+  const page = await home([agent("pic-whole"), agent("pic-cropped"), agent("pic-flat"), agent("pic-tall")]);
+  save("pic-whole", { small: [344, 150] });
+  save("pic-cropped", { small: [384, 304] });
+  save("pic-flat", { big: [796, 64], small: [344, 26] });
+  save("pic-tall", { big: [160, 600], small: [40, 152] });
+  await page.looked();
+  const page2 = page.draw(),
+    has = (name) => Boolean(find(page2, `picture-${name}`));
+  assert.deepEqual(
+    [has("pic-whole"), has("pic-cropped"), has("pic-flat"), has("pic-tall")],
+    [true, false, false, false],
+  );
+  assert.ok(find(page.opened("pic-flat"), "opened-pic-flat"), "it's on the card that opens");
+});
+
 test("a newer picture takes the last one's place, one taken away goes, and an earlier session's isn't shown", async () => {
   save("pic-again");
   const page = await home([agent("pic-again")]),
@@ -160,8 +176,7 @@ test("a card.json that's half written or odd, or a picture that isn't there, lea
     "null",
     '{"at":5000,"big":[0,1],"small":[1,1]}',
     '{"at":5000,"big":"wide","small":[1,1]}',
-    '{"at":5000,"big":[796,600],"small":[384,146]}',
-    '{"at":5000,"big":[796,600],"small":[384,304]}',
+    '{"at":5000,"big":[796,600],"small":[200,152]}',
   ]) {
     mkdirSync(to, { recursive: true });
     writeFileSync(join(to, "card.json"), bad);

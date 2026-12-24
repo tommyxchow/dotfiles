@@ -26,6 +26,7 @@ export const CHARACTERS = {
     art: "opencode",
     stands: true,
     tinted: true,
+    slim: 2,
     head: 2,
     low: 5,
     // It has no arm to hold the lantern with until it cheers, and its beak goes inside its face.
@@ -40,7 +41,15 @@ export const drawing = (t, { art, tinted }, name, size) => {
   const file = `mods/tc-docs/${art}${name === "stands" ? "" : `-${name}`}.svg`;
   return (tinted ? svg(file).text_color(t.foreground) : image(file)).size(size);
 };
+// What it has in hand at each step (steps.js), drawn over it in a square half as wide again and reaching 4 of its 24px above it. It's as
+// close to one as to the other: OpenCode is slimmer by `slim`.
+const TOOLS = { plan: "pencil", build: "hammer", review: "glass", uat: "pointer", shipped: "box" };
+// As it comes to a step it uses that twice, down and up again, and then holds it still.
+const USES = { low: 4, ms: 130, from: 480, apart: 300 };
 const RESTS = new Set(["idle", "shipped"]);
+// A walk to the next step. Slower than a control's motion, since nobody is waiting on it and it should be seen. The step it
+// leaves gets its check first.
+export const WALK = { duration: 600, delay: CHECKED_MS, easing: "ease-in-out" };
 // After the walk to its last step, in ms from there: up and down, then a smaller one. Then its arms come down.
 const AFTER_WALK = CHECKED_MS + 620,
   APART = 90,
@@ -85,7 +94,8 @@ const between = (id, on, from, to, el) => {
 function dressed(t, who, name, body, size, today) {
   const { is, wears = [] } = today ?? {},
     pose = name === "stands" ? "" : `-${name}`,
-    lies = name === "nap" || name === "peek";
+    lies = name === "nap" || name === "peek",
+    px = size / 24; // What it wears is placed on a square of 24.
   const own = is
     ? image(`mods/tc-docs/${who.art}-${is}${pose}.svg`).size(size)
     : name === "stands" && !who.stands
@@ -100,9 +110,13 @@ function dressed(t, who, name, body, size, today) {
           at = { left, top, ...(name === "cheer" ? cheering : lies ? asleep : null) };
         return div()
           .absolute()
-          .left(at.left)
-          .top(at.top + who.head - HEAD + (lies ? who.low : 0))
-          .child(image(`mods/tc-docs/${art}.svg`).w(w).h(h));
+          .left(at.left * px)
+          .top((at.top + who.head - HEAD + (lies ? who.low : 0)) * px)
+          .child(
+            image(`mods/tc-docs/${art}.svg`)
+              .w(w * px)
+              .h(h * px),
+          );
       });
   return div()
     .relative()
@@ -110,14 +124,57 @@ function dressed(t, who, name, body, size, today) {
     .children([...put(true), div().absolute().inset_0().child(own), ...put(false)]);
 }
 
-// `body()` draws its icon as it is, `size` its square, `id` its own on this page, `card` its card's, and `turn` its place among them.
-export function character(t, agent, body, { size, id, card, turn, entries, arrived = true }) {
+function holds(t, tool, { slim = 0 }, { size, id }) {
+  const px = size / 24,
+    pace = t.motion?.walks?.(`tool-${id}`, tool, { duration: USES.from + 2 * USES.apart }) ?? HELD,
+    uses = pace !== HELD && !isStill();
+  // Each use is two moves on two boxes, one down and one up again, as a hop is.
+  const moved = (name, to, delay, easing, el) =>
+    div()
+      .id(`${id}-tool-${name}`)
+      .absolute()
+      .left(0)
+      .top(uses ? to : 0)
+      .transition("top", uses ? { duration: USES.ms, delay, easing } : HELD)
+      .child(el);
+  const own = image(`mods/tc-docs/tool-${TOOLS[tool]}.svg`)
+    .w(36 * px)
+    .h(28 * px);
+  return div()
+    .absolute()
+    .left(-slim * px)
+    .top(-4 * px)
+    .child(
+      [0, 1].reduce((el, i) => {
+        const from = USES.from + i * USES.apart;
+        return moved(
+          `up-${i}`,
+          -USES.low,
+          from + USES.ms,
+          "ease-out",
+          moved(`down-${i}`, USES.low, from, "ease-in", el),
+        );
+      }, own),
+    );
+}
+
+// `body()` draws its icon as it is, `size` its square, `id` its own on this page, `card` its card's, and `turn` its place among them. `tool` is the step it works on, by its id, or null.
+export function character(t, agent, body, { size, id, card, turn, entries, arrived = true, tool = null }) {
   const who = CHARACTERS[agent.app?.icon],
     faced = Boolean(who),
     box = div().relative().size(size).flex_none(),
     today = faced ? holiday() : null,
     drawn = (name) => dressed(t, who, name, body, size, today),
-    stands = () => drawn("stands");
+    stands = () => {
+      const own = drawn("stands");
+      return tool && faced
+        ? div()
+            .relative()
+            .size_full()
+            .child(own)
+            .child(holds(t, tool, who, { size, id }))
+        : own;
+    };
   const hop = `hop-${id}`,
     live = cheeredAt(entries, agent.name),
     fresh = (t.motion?.walks?.(`live-${id}`, live, { duration: WAITS }) ?? HELD) !== HELD;

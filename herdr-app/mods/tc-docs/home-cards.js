@@ -2,183 +2,53 @@
 // it finished, and the agent itself standing on the step its work is at. It walks to the next one when the work moves on.
 // Every card has its steps the same way, across its bottom from edge to edge, whatever else it says. Beside its words is the picture
 // the agent saved of its work, when it has one (home-pictures.js).
-// Resting on one opens the sidebar's own card with the rest, under the whole of that picture, and with the CI run it waits on (home-looks.js).
-// What's in that card is whole or isn't there, so it has no code and no part of a picture.
+// Resting on one opens the sidebar's own card with the rest (home-opened.js).
 
 import { div, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { agentCard, cardFacts, goalOf } from "./shared/agent-card.js";
+import { goalOf } from "./shared/agent-card.js";
 import { appIcon } from "./shared/app-icon.js";
 import { day } from "./shared/format.js";
 import { laterThan } from "./shared/home-data.js";
 import { textPx, wordLines } from "./shared/lines.js";
-import { opens } from "./shared/saved-picture.js";
 import { isMany, placeOf, projectOf, withProject } from "./shared/projects.js";
-import { ICON, TEXT, isDark, lookOf } from "./shared/look.js";
+import { TEXT, isDark, lookOf } from "./shared/look.js";
 import { HELD, isStill, lifted, lit } from "./shared/motion.js";
 import { CHECKED_MS, STEPS_H, middleOf, stepLine, whenOf, whereIn } from "./shared/steps-view.js";
-import { LIVE, stateColor, stateMark, stateName, stateWords, stepState } from "./shared/work-states.js";
-import { character } from "./characters.js";
+import { LIVE, stateMark, stateName, stateWords, stepState } from "./shared/work-states.js";
+import { CHARACTERS, WALK, asleep, character } from "./characters.js";
+import { openedCard } from "./home-opened.js";
 import { goTo, heading, icon, section } from "./home-parts.js";
 import {
   AGENT_GAP,
-  AGENT_HIGH,
   AGENT_LEAST,
   AGENT_LEAST_TWO,
   AGENT_X,
   AGENT_Y,
   GOAL,
-  LOOK,
-  LOOK_NAME,
-  LOOK_X,
   PICTURE,
   PICTURE_AT,
-  PICTURE_IN,
+  PICTURE_GAP,
+  PICTURE_ROUND,
   SMALL,
   WALKER,
   WALKERS,
+  WALK_BARE,
   WALK_ROOM,
 } from "./home-style.js";
 
 // How many rows of cards Home shows before the rest are one click away: one on a short page and three on a tall one.
 // In one column a row is a single card, so it takes one more.
 const rowsOn = (at, across) => (at.short ? 1 : (at.tall ? 3 : 2) + (across === 1 ? 1 : 0));
-// A walk to the next step. Slower than a control's motion, since nobody is waiting on it and it should be seen. The step it
-// leaves gets its check first.
-const WALK = { duration: 600, delay: CHECKED_MS, easing: "ease-in-out" },
-  ARRIVED = { duration: 150, easing: "ease-out", delay: CHECKED_MS + 450 };
-
-// ---- the CI run it waits on
-
-export function took(ms) {
-  const minutes = Math.floor(ms / 60_000);
-  return minutes < 1 ? "under 1m" : minutes < 60 ? `${minutes}m` : `${Math.floor(minutes / 60)}h ${minutes % 60}m`;
-}
-const JOB = {
-  passed: ["done", "passed"],
-  failed: ["wrong", "failed"],
-  running: ["waiting", ""],
-  waiting: ["next", "not started"],
-  stopped: ["wrong", "cancelled"],
-  skipped: [null, "skipped"],
-};
-const RANK = ["failed", "stopped", "running", "waiting", "passed", "skipped"];
-export function jobSays({ state, from, to }, now) {
-  const [, word] = JOB[state];
-  if (state === "running") return `${took(now - from)} so far`;
-  return ["passed", "failed"].includes(state) && from && to ? `${word} in ${took(to - from)}` : word;
-}
-
-const JOB_H = 24,
-  STEP_H = 18,
-  jobPx = (job) => JOB_H + (job.step ? STEP_H : 0);
-function jobs(t, { jobs: all }, tall, now) {
-  const sorted = [...all].sort((a, b) => RANK.indexOf(a.state) - RANK.indexOf(b.state)),
-    rows = [];
-  let left = tall - 12;
-  for (const [i, job] of sorted.entries()) {
-    if (left < jobPx(job) + (i < sorted.length - 1 ? JOB_H : 0)) break;
-    left -= jobPx(job);
-    rows.push(job);
-  }
-  return v_flex()
-    .size_full()
-    .px(LOOK_X)
-    .py(6)
-    .children(
-      rows.map((job) =>
-        v_flex()
-          .child(
-            h_flex()
-              .h(JOB_H)
-              .gap(8)
-              .items_center()
-              .child(
-                h_flex()
-                  .w(ICON)
-                  .flex_none()
-                  .justify_center()
-                  .child(
-                    JOB[job.state][0]
-                      ? stateMark(t, JOB[job.state][0])
-                      : icon("mods/tc-docs/minus.svg", lookOf(t).steps.skipped, 10),
-                  ),
-              )
-              .child(div().flex_1().min_w(0).truncate().child(job.name))
-              .child(
-                div()
-                  .flex_none()
-                  .text_color(job.state === "failed" ? stateColor(t, "wrong") : t.dim)
-                  .child(jobSays(job, now)),
-              ),
-          )
-          .when(Boolean(job.step), (e) =>
-            e.child(
-              div()
-                .h(STEP_H)
-                .line_height(`${STEP_H}px`)
-                .pl(ICON + 8)
-                .truncate()
-                .text_color(t.muted)
-                .child(job.step),
-            ),
-          ),
-      ),
-    )
-    .when(rows.length < all.length, (e) =>
-      e.child(
-        h_flex()
-          .h(JOB_H)
-          .items_center()
-          .pl(ICON + 8)
-          .text_color(t.dim)
-          .child(`${all.length - rows.length} more`),
-      ),
-    );
-}
-
-// A CI run's jobs, or null with none. A short list has no empty room under it.
-const wholeJobs = ({ jobs: all }) => 12 + all.reduce((px, job) => px + jobPx(job), 0);
-function look(t, id, run) {
-  if (!run?.jobs.length) return null;
-  const tall = Math.min(LOOK, wholeJobs(run));
-  return v_flex()
-    .id(`look-${id}`)
-    .w_full()
-    .flex_none()
-    .overflow_hidden()
-    .rounded(lookOf(t).corner)
-    .border_1()
-    .border_color(lookOf(t).rule)
-    .bg(t.background)
-    .child(
-      div()
-        .h(tall)
-        .w_full()
-        .flex_none()
-        .overflow_hidden()
-        .child(jobs(t, run, tall, Date.now())),
-    )
-    .child(
-      h_flex()
-        .h(LOOK_NAME)
-        .flex_none()
-        .px(LOOK_X)
-        .items_center()
-        .border_t_1()
-        .border_color(lookOf(t).rule)
-        .text_size(SMALL)
-        .text_color(t.muted)
-        .child(div().flex_1().min_w(0).truncate().text_ellipsis_middle().child(run.name)),
-    );
-}
+// Its words come up where it stops.
+const ARRIVED = { duration: 150, easing: "ease-out", delay: CHECKED_MS + 450 };
 
 // ---- the agent on its steps
 
-// Nothing is known of its work, so there are no steps: five empty marks would read as none of them done.
-const UNKNOWN = { name: "No steps", count: "" },
-  NOTHING = { name: "", count: "" };
-const BESIDE = 6; // Between it and the words.
+// What it says beside itself with nothing known of its work, where five empty marks would read as none of them done.
+const NOTHING = { name: "", count: "" };
+const BESIDE = 6, // Between it and the words.
+  TOOL_ROOM = 0.45; // How far what it holds reaches past it, of its size.
 const CLEAR = 3; // Between its feet and the mark, which can stand a px over the line's box, or an × reads as part of them.
 
 // It walks with its ring, so only when its step has just changed (`walks` in motion.js). The five names are on the card that opens.
@@ -188,14 +58,16 @@ function walk(t, agent, room, view) {
     body = Boolean(agent.app?.icon);
   const now = steps ? steps.findIndex(({ at }) => at === "now") : -1,
     at = !steps ? 0 : now < 0 ? steps.length - 1 : now,
-    stand = STEPS_H + CLEAR - under,
+    stand = (steps ? STEPS_H + CLEAR : 0) - under,
     middle = middleOf(at, room);
-  const { name, count } = steps ? (whereIn(steps, state) ?? NOTHING) : UNKNOWN; // At it again after it shipped: its state is at the card's top.
+  const { name, count } = (steps && whereIn(steps, state)) || NOTHING; // At it again after it shipped: its state is at the card's top.
   // It stands over the middle of its step's mark, and within the card at both ends. Its words go ahead of it on the last step, and wherever they don't fit after it.
   const x = Math.round(Math.max(0, Math.min(room - size, middle - size / 2))),
-    ahead = x + size + BESIDE + textPx(`${name} ${count}`, SMALL) > room,
+    ahead = x + size + BESIDE + size * TOOL_ROOM + textPx(`${name} ${count}`, SMALL) > room,
     moves = !isStill(),
-    id = `${room}-${address}`;
+    id = `${room}-${address}`,
+    tool = CHARACTERS[agent.app?.icon] && now >= 0 && !asleep(agent) ? steps[now].id : null, // One past its steps has nothing in hand.
+    beside = BESIDE + (tool ? Math.round(size * TOOL_ROOM) : 0);
   const pace = steps ? (t.motion?.walks?.(`walker-${id}`, at, WALK) ?? HELD) : HELD;
   const says = (id, on) =>
     h_flex()
@@ -207,10 +79,7 @@ function walk(t, agent, room, view) {
       .children(
         on
           ? [
-              div()
-                .font_medium()
-                .text_color(steps ? t.foreground : t.muted)
-                .child(name),
+              div().font_medium().text_color(t.foreground).child(name),
               count && div().text_color(t.muted).child(count),
             ].filter(Boolean)
           : [],
@@ -245,7 +114,7 @@ function walk(t, agent, room, view) {
         .absolute()
         .bottom(stand)
         .left(x)
-        .gap(BESIDE)
+        .gap(beside)
         .items_center()
         .when(moves, (e) => e.transition("left", pace))
         .children(
@@ -257,6 +126,7 @@ function walk(t, agent, room, view) {
                   card: `agent-${address}`,
                   turn: view.crew.busy.indexOf(agent),
                   entries: view.log.entries,
+                  tool,
                   arrived: at === (steps?.length ?? 1) - 1,
                 }),
                 says("step", !ahead),
@@ -268,13 +138,6 @@ function walk(t, agent, room, view) {
 
 // ---- the card
 
-// The one that opens on it is as wide as it is, where that leaves its lines room, and never so wide its lines are hard to follow.
-const CARD_LEAST = 300,
-  CARD_MOST = 340,
-  CARD_SIDES = 2 * 14 + 2;
-// With a picture it's wider, so the picture can be read, and it runs across the top, inside the card's edge.
-const OPENED = 400,
-  OPENED_PICTURE = { least: 120, most: 300 };
 const LINE = 20;
 // Whether two lines say the same: the log cuts a long one and drops its full stop.
 const plain = (words) => words.trim().toLowerCase().replace(/[.:]$/, "");
@@ -328,6 +191,10 @@ function sinceOf(agent, now, timed) {
 
 const titled = (t, words) =>
   div().h(LINE).truncate().text_size(GOAL).line_height(`${LINE}px`).font_medium().text_color(t.foreground).child(words);
+// Over the lines, under the state on a card with a picture, and between the words and the one that walks.
+const LINES_GAP = 6,
+  UNDER_STATE = 8,
+  WALK_GAP = 6;
 // How many lines a card has under its first, in all, and how many of them what it's for may take.
 const LINES = 4,
   TITLE = 2,
@@ -339,8 +206,15 @@ const TIMED_AT = 240;
 // whether one of the lines has its time.
 function laidOut(t, agent, view, width) {
   const says = saysOf(t, agent, view.usual),
-    picture = width >= PICTURE_AT ? view.pictures.of(agent, "small", isDark(t)) : null;
-  const room = width - AGENT_X - (picture ? 12 + PICTURE.wide + PICTURE_IN : AGENT_X),
+    small = width >= PICTURE_AT ? view.pictures.of(agent, "small", isDark(t)) : null,
+    picture =
+      small &&
+      small.width <= PICTURE.wide &&
+      small.height <= PICTURE.high &&
+      Math.min(small.width, small.height) >= PICTURE.least
+        ? small
+        : null;
+  const room = width - 2 * AGENT_X - (picture ? picture.width + PICTURE_GAP : 0),
     long = says.lines.length > 0 && wordLines(says.lines[0].words, TEXT, room, 2).length > 1;
   const title = says.over ? wordLines(says.title, GOAL, room, picture && !long ? TITLE_NARROW : TITLE) : [],
     roomy = !picture || room >= TIMED_AT;
@@ -353,13 +227,24 @@ function laidOut(t, agent, view, width) {
     left -= shown.length;
     return shown.map((words) => ({ words, color: line.color, at, mark: line.mark }));
   });
-  return { ...says, picture, room, words: title, lines, timed: lines.some(({ at }) => at) };
+  const tall = Math.max(
+    (says.over ? LINE : 0) + (title.length || 1) * LINE + (lines.length ? LINES_GAP + lines.length * LINE : 0),
+    picture ? LINE + UNDER_STATE + picture.height : 0,
+  );
+  return {
+    ...says,
+    picture,
+    room,
+    words: title,
+    lines,
+    tall: tall + WALK_GAP + (agent.steps ? WALK_ROOM : WALK_BARE),
+    timed: lines.some(({ at }) => at),
+  };
 }
 
-// `over` is empty where the title would only say it again, and the title goes up to its line then.
-function card(t, agent, view, width, { over, inFolder, title, picture, room, words, lines, timed }) {
-  const { box, card: fill, cardOver, cardPress } = lookOf(t),
-    wide = Math.min(CARD_MOST, Math.max(CARD_LEAST, width)),
+// `over` is empty where the title would only say it again, and the title goes up to its line then. `tall` is its row's.
+function card(t, agent, view, width, tall, { over, inFolder, title, picture, room, words, lines, timed }) {
+  const { box, card: fill, cardOver, cardPress, line } = lookOf(t),
     now = Date.now();
   const { address, state } = agent,
     go = () => goTo(address),
@@ -372,6 +257,7 @@ function card(t, agent, view, width, { over, inFolder, title, picture, room, wor
     .pt(AGENT_Y)
     .child(
       h_flex()
+        .w(width - 2 * AGENT_X) // Over the picture too, so how it stands is in one place on every card.
         .h(LINE)
         .flex_none()
         .gap(6)
@@ -408,7 +294,7 @@ function card(t, agent, view, width, { over, inFolder, title, picture, room, wor
     .child(
       v_flex()
         .id(`lines-${address}`)
-        .pt(6)
+        .pt(LINES_GAP)
         .children(
           lines.map(({ words, color, at, mark }) =>
             h_flex()
@@ -429,7 +315,7 @@ function card(t, agent, view, width, { over, inFolder, title, picture, room, wor
     .relative()
     .id(`face-${address}`)
     .w(width)
-    .h(AGENT_HIGH)
+    .h(AGENT_Y + tall + AGENT_Y)
     .pl(AGENT_X)
     .child(side)
     .child(
@@ -444,38 +330,16 @@ function card(t, agent, view, width, { over, inFolder, title, picture, room, wor
         image(picture.image)
           .id(`picture-${address}`)
           .absolute()
-          .right(PICTURE_IN)
-          .top(PICTURE_IN)
-          .w(PICTURE.wide)
-          .h(PICTURE.high)
-          .rounded(box - PICTURE_IN),
+          .right(AGENT_X)
+          .top(AGENT_Y + LINE + UNDER_STATE)
+          .w(picture.width)
+          .h(picture.height)
+          .rounded(PICTURE_ROUND)
+          .border_1()
+          .border_color(line),
       ),
     );
-  // The card that opens on it.
-  const drawn = view.pictures.across(t, agent, OPENED - 2, OPENED_PICTURE, box - 1),
-    big = view.cards.asOpened(own, "picture", Boolean(drawn)) ? drawn : null,
-    openWide = big ? OPENED : wide;
-  // Its jobs go on under your eyes. A run that comes once the card is up is in the next one.
-  const run = () => {
-    const it = view.looks.of(agent),
-      had = view.cards.asOpened(own, "run", it);
-    return it?.url === had?.url ? it : had;
-  };
-  const more = () =>
-    agentCard(t, {
-      ...cardFacts(t, agent, view.cards.asOpened(own, "said", view.looks.said(agent, view.cards.openingOf(own)))),
-      shows: look(t, address, run()),
-      room: openWide - CARD_SIDES,
-    });
-  // A line under the picture, since one of a page is as white as the card in light and its words would read as the card's. A press opens the
-  // one it's of, big.
-  const head = big && {
-    high: big.high + 1,
-    el: v_flex()
-      .flex_none()
-      .child(opens(t, `opened-${address}`, view.pictures.whole(agent), big.el, (cx) => view.cards.hide(cx)))
-      .child(div().h(1).w_full().bg(lookOf(t).rule)),
-  };
+  const { more, wide, head } = openedCard(t, agent, view, own, width);
   return lifted(
     t,
     id,
@@ -491,7 +355,7 @@ function card(t, agent, view, width, { over, inFolder, title, picture, room, wor
         go();
         cx.notify();
       })
-      .child(view.cards.card(own, t, face, more, { below: true, width: openWide, head, lights: id })),
+      .child(view.cards.card(own, t, face, more, { below: true, width: wide, head, lights: id })),
     go,
   );
 }
@@ -517,12 +381,14 @@ function grid(t, view, shown) {
     width = Math.floor((at.main - AGENT_GAP * (across - 1)) / across);
   view.pictures.want(shown, view.looks.cx);
   view.looks.want(shown, ({ address }) => view.cards.live(`home-${address}`));
+  const laid = shown.map((agent) => laidOut(t, agent, view, width)),
+    tallOf = (i) => Math.max(...laid.slice(i - (i % across), i - (i % across) + across).map(({ tall }) => tall));
   // One agent, or two where three fit, still fill the row.
   return h_flex()
     .flex_wrap()
     .items_start()
     .gap(AGENT_GAP)
-    .children(shown.map((agent) => card(t, agent, view, width, laidOut(t, agent, view, width))));
+    .children(shown.map((agent, i) => card(t, agent, view, width, tallOf(i), laid[i])));
 }
 
 // Home's: a few of them, and the way to the page with every one and its steps.

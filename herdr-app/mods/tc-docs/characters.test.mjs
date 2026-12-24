@@ -63,6 +63,17 @@ test("on a holiday each harness's character is dressed for it, awake or asleep, 
         ),
       ),
     ],
+    hatAt = (size) => {
+      t.mock.timers.setTime(new Date(2026, 11, 24, 12).getTime());
+      const el = character(
+          new Motion().on(theme(), null),
+          { address: "t1", name: "nav", app: { icon: "icons/claude.svg" }, state: "working", since: Date.now() },
+          () => ({ children: [] }),
+          { size, id: "w", card: "c", turn: 0, entries: [] },
+        ),
+        [hat] = findAll({ children: [el] }, (n) => /santa-hat/.test(n.arg ?? ""));
+      return [style(hat, "w"), style(hat, "h")];
+    },
     zs = (icon, date) => text(drawn(icon, "idle", date).children[0]).length;
   const claude = "icons/claude.svg",
     opencode = "icons/opencode.svg",
@@ -71,6 +82,11 @@ test("on a holiday each harness's character is dressed for it, awake or asleep, 
     day = new Date(2027, 0, 1),
     after = new Date(2027, 0, 2),
     spooky = new Date(2027, 9, 31, 12);
+  assert.deepEqual(
+    hatAt(36),
+    hatAt(24).map((px) => px * 1.5),
+    "it grows with who wears it",
+  );
   for (const date of [eve, day]) assert.ok(drawings(claude, "working", date).includes("party-hat"));
   assert.ok(!drawings(claude, "working", after).includes("party-hat"));
   assert.deepEqual(drawings(claude, "idle", eve), ["claude-nap", "party-hat"]);

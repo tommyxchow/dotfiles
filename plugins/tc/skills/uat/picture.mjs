@@ -85,10 +85,9 @@
 //
 // `card` is the spot worth a glance, saved in card/ beside the picture, where Herdr's
 // Home finds it when that folder is ~/docs/<your agent name>/ or your plan's in ~/docs. The
-// card that opens shows the spot whole. At rest every card's picture is one size, 158 by
-// 125, so it shows the spot with what's around it in the photo: give a photo of the screen
-// and a crop, never one cut to the spot. A tall spot shows its top there and one past
-// 800px wide its left. Pick one thing with a shape or a color to know it by, like a chart,
+// card that opens shows the spot whole, and so does the card at rest, in at most 172 by 76,
+// so a spot about twice as wide as it's tall shows biggest, and a thin strip, flat or tall, shows only on
+// the card that opens. Give a photo of the screen and a crop, never one cut to the spot. Pick one thing with a shape or a color to know it by, like a chart,
 // a card, or a colored list, since a page of text is only gray lines at that size. Its edges go
 // around whole things, since a row or a word cut in two reads as broken: one that's a little off is moved, and with
 // nothing whole near it the spot isn't saved and this says which side. Show the thing after the change, by itself. A press on
@@ -128,13 +127,11 @@ const DRAWN = { least: 0.85, most: 1 };
 const PIN = { size: 24, clear: 8, margin: 40 };
 // A size's label: how tall it is, how far from its line, and the least it keeps from the frame. CAP is how wide a line's ends are.
 const TAG = { tall: 20, off: 4, inset: 4, cap: 8 };
-// A card's picture on Home at double density: the most the opened one takes, and the one size of the one at rest, which
+// A card's picture on Home at double density, whole in each: the most the opened one takes, and the one at rest, which
 // herdr-app/mods/tc-docs draws at half of what's saved, so no row of pixels is left out.
-export const CARD = { big: [796, 600], small: [384, 304] };
-// The least and the most of the photo the one at rest shows across. Under the least a small spot is blown up past telling what
-// it is. Past the most its shapes are too small to, and so are the words on the card that opens.
-const CARD_LEAST = 360,
-  CARD_WIDE = 800;
+export const CARD = { big: [796, 600], small: [344, 152] };
+// The most of the photo it shows across. Past that the words on the card that opens are too small to read.
+const CARD_WIDE = 800;
 const WEIGHTS = { Regular: 400, Medium: 500, SemiBold: 600, Bold: 700 };
 // This repo's own copy, found from the real file, since sessions run it through a link.
 const FONTS = path.join(path.dirname(realpathSync(fileURLToPath(import.meta.url))), "../../../../fonts/allo-tt");
@@ -874,35 +871,15 @@ export function spotOf(crop, photos) {
   return spot;
 }
 
-// What the picture at rest shows: the spot, made the one shape every card's has with what's around it in the photo. The room it
-// gains is mostly under it, so its own top is what's at the top. `size` is the photo's, and it never runs past that.
-export function aroundOf([x, y, width, height], size) {
-  const [w, h] = CARD.small,
-    wide = Math.min(Math.max(CARD_LEAST, Math.min(CARD_WIDE, width)), size[0], (size[1] * w) / h),
-    high = (wide * h) / w;
-  const within = (at, room, most) => Math.max(0, Math.min(most - room, at));
-  return [
-    within(x - Math.max(0, wide - width) / 2, wide, size[0]),
-    within(y - Math.min(12, Math.max(0, high - height) / 2), high, size[1]),
-    wide,
-    high,
-  ];
-}
-
 // Saves the spot an agent's card on Home shows, in both sizes and each theme there's a photo of, with card.json saying
-// when and how big, since Herdr can't ask a file either, and `of` as the name of the picture it goes with. Gives back what the one at rest shows.
+// when and how big, since Herdr can't ask a file either, and `of` as the name of the picture it goes with.
 async function saveCard(spot, photos, folder, of, shoot) {
-  // The light one is the same place in its photo, so both have to have it.
-  const least = [0, 1].map((i) => Math.min(...photos.map(({ size }) => size[i]))),
-    around = aroundOf(spot, least),
-    [width, height] = CARD.small;
-  const sizes = { big: fitted(spot.slice(2), CARD.big), small: { scale: width / around[2], width, height } },
-    spots = { big: spot, small: around };
+  const sizes = { big: fitted(spot.slice(2), CARD.big), small: fitted(spot.slice(2), CARD.small) };
   // All taken before the last ones go, so Chrome failing leaves those, and there's none for a moment instead of seconds.
   const taken = [];
   for (const { theme, file } of photos)
     for (const [name, size] of Object.entries(sizes))
-      taken.push([`${theme}-${name}.png`, await shoot(file, spots[name], size)]);
+      taken.push([`${theme}-${name}.png`, await shoot(file, spot, size)]);
   await mkdir(folder, { recursive: true });
   // Only its own files go, and card.json first, so a save that stops halfway leaves no picture rather than half of one.
   for (const name of ["card.json", "light-big.png", "light-small.png"])
@@ -913,7 +890,6 @@ async function saveCard(spot, photos, folder, of, shoot) {
     path.join(folder, "card.json"),
     JSON.stringify({ at: Date.now(), of, light: photos.length > 1, big: size(sizes.big), small: size(sizes.small) }),
   );
-  return around;
 }
 
 // Writes the picture and its half-size copy, and returns their paths, the copy's
@@ -990,9 +966,10 @@ export async function drawPicture(specFile, out, { chrome, fonts, page = PAGE } 
           const img = new Image();
           img.src = ${JSON.stringify(`data:image/png;base64,${(await readFile(photos[0].file)).toString("base64")}`)};
           await img.decode();
-          const page = new OffscreenCanvas(img.naturalWidth, img.naturalHeight).getContext("2d", { willReadFrequently: true });
+          const [width, height] = ${JSON.stringify([0, 1].map((i) => Math.min(...photos.map(({ size }) => size[i]))))}; // Both themes have to have it.
+          const page = new OffscreenCanvas(width, height).getContext("2d", { willReadFrequently: true });
           page.drawImage(img, 0, 0);
-          return (${wholeSpot})(page.getImageData(0, 0, img.naturalWidth, img.naturalHeight), ${JSON.stringify(asked)});
+          return (${wholeSpot})(page.getImageData(0, 0, width, height), ${JSON.stringify(asked)});
         })()`,
         60000,
       ));
@@ -1092,29 +1069,19 @@ export async function drawPicture(specFile, out, { chrome, fonts, page = PAGE } 
         cdp.evaluate(
           `document.body.innerHTML = ${JSON.stringify(html)}; document.images[0].decode().then(() => document.images[0].naturalWidth)`,
         );
-      const around = await saveCard(
-        spot,
-        photos,
-        folder,
-        path.basename(out),
-        async (file, [x, y], { scale, width, height }) => {
-          const src = pathToFileURL(file).href,
-            w = await show(`<img src="${src}">`);
-          await show(
-            `<div style="position:fixed;inset:0;overflow:hidden"><img src="${src}" style="position:absolute;max-width:none;width:${w * scale}px;left:${-x * scale}px;top:${-y * scale}px"></div>`,
-          );
-          await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
-          const { data } = await cdp.send("Page.captureScreenshot", { format: "png" }, 60000);
-          return Buffer.from(data, "base64");
-        },
-      );
+      await saveCard(spot, photos, folder, path.basename(out), async (file, [x, y], { scale, width, height }) => {
+        const src = pathToFileURL(file).href,
+          w = await show(`<img src="${src}">`);
+        await show(
+          `<div style="position:fixed;inset:0;overflow:hidden"><img src="${src}" style="position:absolute;max-width:none;width:${w * scale}px;left:${-x * scale}px;top:${-y * scale}px"></div>`,
+        );
+        await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+        const { data } = await cdp.send("Page.captureScreenshot", { format: "png" }, 60000);
+        return Buffer.from(data, "base64");
+      });
       if (spot[2] > CARD_WIDE)
         warnings.push(
           `The card's spot is ${spot[2]}px wide, so its words are too small to read there. Pick one thing, up to about ${CARD_WIDE}px.`,
-        );
-      else if (around[2] < spot[2])
-        warnings.push(
-          `At rest the card shows only the left ${Math.floor(around[2])}px of its ${spot[2]}px spot, since the photo is too short to show more in its shape. Use a photo of the whole screen.`,
         );
     }
     cdp.close();
