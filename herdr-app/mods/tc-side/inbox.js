@@ -55,7 +55,7 @@ import {
 import { answeredCard, choiceWords, columnOf, docCard, givesUp, questionCard, reasonOf } from "./shared/inbox-cards.js";
 import { READS_FOLD, READS_PX, ReadsRow } from "./reads-row.js";
 import { Split, grownRoom, toggleSidebar } from "./sidebar.js";
-import { CELL, GLYPH, GROUP } from "./shared/folded.js";
+import { BETWEEN, CELL, GLYPH } from "./shared/folded.js";
 import { openList, slash } from "./shared/docs-open.js";
 import { CARD_ROOM, HoverCards, ROWS_OVER, ROWS_UNDER } from "./shared/hover-card.js";
 import { asksStill, isDealtWith, taskOf, DOC_LIST, DOC_QUESTIONS, NEEDS_DOCS } from "./shared/docs-page.js";
@@ -865,7 +865,7 @@ export class Inbox {
   need() {
     return this.narrow
       ? this.railed
-        ? CELL + GROUP
+        ? CELL + BETWEEN
         : 0
       : Math.ceil(
           HEAD_PX +
@@ -889,10 +889,12 @@ export class Inbox {
     cx.timer.after(0, (cx) => {
       this.fitting = false;
       const spaces = this.split.spacesMost(),
+        cell = Boolean(this.split.inbox),
         was = this.fits;
       if (!this.folding()) this.split.inbox = this.need();
       this.fits = JSON.stringify(this.most());
-      if (this.split.spacesMost() !== spaces) this.told(cx);
+      // Folded, the letters under it have their gap by whether it's there.
+      if (this.split.spacesMost() !== spaces || (this.narrow && Boolean(this.split.inbox) !== cell)) this.told(cx);
       else if (this.fits !== was) cx.notify();
     });
   }
@@ -1055,7 +1057,7 @@ export class Inbox {
       if (this.parts.views.size) this.parts.leave(cx);
       this.railed = Boolean(cell);
       this.needs(cx);
-      return part.when(this.railed, (el) => el.items_center().pb(GROUP).child(cell));
+      return part.when(this.railed, (el) => el.items_center().pb(BETWEEN).child(cell));
     }
     motionOf(t)?.forget(CARD_LIST);
     const rows = this.rows(t, width, false, cx);

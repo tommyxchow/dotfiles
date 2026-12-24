@@ -1,6 +1,6 @@
 import { layout, setShared, shared } from "herdr";
 import { CUSTOM } from "./shared/custom.js";
-import { blocksTall, panelId } from "./shared/folded.js";
+import { BETWEEN, CELL, GROUP, blocksTall, panelId, stacked } from "./shared/folded.js";
 import { HeldList, Resting } from "./shared/held-list.js";
 import { NEXT, windowTall } from "./shared/motion.js";
 import { SIDEBAR, findNode, fitBlocks, railWidth, resizeSidebar } from "./shared/sidebar.js";
@@ -80,6 +80,7 @@ export class Split {
     this.total = 0;
     this.spaces = 0;
     this.inbox = 0;
+    this.counts = stacked(5) + BETWEEN; // How tall the folded counts are, until they've been drawn.
     this.dragged = null;
     this.other = null;
     this.narrow = false;
@@ -113,7 +114,10 @@ export class Split {
   }
   // Until the column has a size, only what it takes for sure.
   // Inbox counts as tall as it ends up, up to what Agents keeps: once Spaces is held here, half of what's left for the two is no more than that.
+  // Folded, the letters scroll and what's under them can't, so that has all its room, and they the rest, with one in sight at
+  // least. A drag is of the open list, and nothing folded could take it back.
   spacesMost() {
+    if (!this.own && this.narrow) return Math.max(CELL + 2 * GROUP, this.total - this.inbox - this.counts);
     return this.own
       ? windowTall()
       : Math.max(OPEN_LEAST, Math.min(this.cap(), this.total - Math.min(this.inbox, AGENTS_ROOM) - AGENTS_ROOM));

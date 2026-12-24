@@ -201,6 +201,7 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Won:** 146b, the quietest of five: no lines, one gap between the groups, spaces by their letter, search on top, and the red number and its card as one shape.
 - **Lost:** lines between groups, a tray behind each, and words under the icons.
 - **Why:** "it doesn't need to go that crazy, just do whatever's recommended, good, optimal, consistent." The gap under the red number felt weird: lists with nothing in them still took their space, so now one that's empty takes none.
+- **Since:** 12/24, "doesn't the gaps feel a bit weird here". The check was 44 under the pages and 42 over the counts, so it belonged to neither. The Inbox's number or check, the counts and the reviews are one group now, 33 apart like the page icons, with 50 over it. 46 read as a slip and 56 made the check float again.
 - **Source:** 12/22, `folded-side`. Live.
 
 ### Home shows a bit of everything

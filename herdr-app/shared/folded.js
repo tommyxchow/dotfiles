@@ -1,5 +1,6 @@
 // How the folded sidebar is laid out: icons, numbers and letters in cells of one size, one under the other, in groups with one gap
-// between them and no lines. A group has the gap under it, so one that isn't there takes no room at all. No Herdr imports, so
+// between them and no lines: the pages, the spaces if there are two, and how things stand, which is the Inbox's number or check, how
+// many agents are in each state and the reviews. A group that isn't there takes no room at all. No Herdr imports, so
 // Node can read it.
 
 import { CUSTOM } from "./custom.js";
@@ -7,7 +8,7 @@ import { CUSTOM } from "./custom.js";
 export const CELL = 32,
   GLYPH = 16,
   BETWEEN = 1,
-  GROUP = 12;
+  GROUP = 18;
 export const stacked = (cells) => cells * CELL + (cells - 1) * BETWEEN;
 
 // The blocks of the sidebar that are another height with it folded, by their ids in the layout: the pages, which are in the top

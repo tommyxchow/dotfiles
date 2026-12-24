@@ -24,6 +24,7 @@ import { InputState, ScrollHandle } from "../../test/fake-modules/gpui-base.mjs"
 import { keepRows } from "../../test/kept-rows.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 import { hush } from "../../shared/quiet.js";
+import { blocksTall } from "../../shared/folded.js";
 
 // Runs what the page starts in the background until it waits on something the test doesn't give.
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -74,7 +75,7 @@ const here = { spaces: [{ id: "s1", active: true, tabs: [{ id: "tab1" }, { id: "
 
 // The part of the sidebar for the page buttons, which hears the commands too.
 const ROW = { part: "row" };
-const sidebarAt = (width, px = 178) => ({
+const sidebarAt = (width, px = blocksTall(true).pages) => ({
   id: "root",
   children: [{ id: "sidebar", size: { px: width }, children: [{ id: "pages", size: { px } }] }],
 });

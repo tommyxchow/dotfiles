@@ -4622,6 +4622,17 @@ test("folded, the sidebar keeps the count of what waits on you, and names the fi
   assert.equal(find(draw(), "answer-clear"), null);
 });
 
+test("the letters under the folded count hear when it comes, also where their room stays the same", async () => {
+  const { side, draw } = await sidebar(48, { room: 100 }, "inbox");
+  let told = 0;
+  side.inbox.told = () => told++;
+  side.split.inbox = 0;
+  draw();
+  assert.deepEqual([side.split.inbox, told], [33, 1]);
+  draw();
+  assert.equal(told, 1);
+});
+
 test("the folded count opens what waits on you beside it, at the first question left, to answer there", async () => {
   const sent = [],
     { cx, draw } = await sidebar(

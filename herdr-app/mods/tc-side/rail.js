@@ -8,8 +8,8 @@ import { besideCard, CardRows, CARD_AS, CARD_PAD } from "./parts.js";
 import { grownRoom } from "./sidebar.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { figures, figuresPx } from "./shared/figures.js";
-import { GROUP } from "./shared/folded.js";
-import { ICON, RAIL_W, ROW, TEXT, lookOf } from "./shared/look.js";
+import { BETWEEN, CELL, stacked } from "./shared/folded.js";
+import { ICON, RAIL_W, TEXT, lookOf } from "./shared/look.js";
 import { lights, pop } from "./shared/motion.js";
 import { REVIEW_ICON } from "./shared/review-card.js";
 import { stateColor, stateMark } from "./shared/work-states.js";
@@ -32,9 +32,8 @@ export class Rail {
     const idle = counts.idle ?? 0,
       rows = COUNTED.map((state) => [state, counts[state]]).filter(([, count]) => count);
     const agents = Boolean(rows.length || idle || face);
+    this.tall = 0;
     if (!agents && !reviews) return null;
-    // They aren't agents, so they're a group of their own.
-    const apart = agents && reviews > 0 ? GROUP : 0;
     // Every mark in one column and every number in the next, as wide as the widest.
     const wide = Math.ceil(
       Math.max(
@@ -45,7 +44,7 @@ export class Rail {
     const row = (id, mark, count) =>
       h_flex()
         .id(`count-${id}`)
-        .h(ROW)
+        .h(CELL)
         .w_full()
         .gap(5)
         .items_center()
@@ -68,6 +67,7 @@ export class Rail {
       .id("agents-counts")
       .w(RAIL_W)
       .flex_none()
+      .gap(BETWEEN)
       .rounded(lookOf(t).corner)
       .cursor_pointer()
       .map(lights(t, "agents-counts", { on: this.cards.live("agents-counts") }))
@@ -92,7 +92,7 @@ export class Rail {
         el.child(
           h_flex()
             .id(idle ? "count-idle" : "agents-face")
-            .h(ROW)
+            .h(CELL)
             .items_center()
             .justify_center()
             .text_color(t.dim)
@@ -108,10 +108,10 @@ export class Rail {
             "reviews",
             svg(REVIEW_ICON).size(ICON).flex_none().text_color(t.muted),
             div().font_medium().text_color(t.foreground).child(figures(reviews, TEXT)),
-          ).mt(apart),
+          ),
         ),
       );
-    const high = (Math.max(rows.length, agents ? 1 : 0) + (holding ? 1 : 0) + (reviews ? 1 : 0)) * ROW + apart;
+    const high = (this.tall = stacked(Math.max(rows.length, agents ? 1 : 0) + (holding ? 1 : 0) + (reviews ? 1 : 0)));
     return this.cards.float(
       "agents-counts",
       group,

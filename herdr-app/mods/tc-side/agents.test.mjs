@@ -305,6 +305,17 @@ test("pointing at the folded counts opens the whole list, and a click there goes
   assert.equal(find(list(), "pin-t2"), null, "no pin is left on the row that was pressed");
 });
 
+test("folded, the counts are as far apart as the page icons over them, and the card starts where they do", async () => {
+  const { BETWEEN, CELL, stacked } = await import("../../shared/folded.js"),
+    { at, over, list } = await folded([agent("t1", "working"), agent("t2", "wrong"), agent("t3", "idle")]),
+    counts = findAll(at("agents-counts"), (n) => /^count-/.test(n.elementId ?? ""));
+  assert.ok(counts.length > 1);
+  assert.deepEqual(new Set(counts.map((n) => style(n, "h"))), new Set([CELL]));
+  assert.equal(style(at("agents-counts"), "gap"), BETWEEN);
+  over(true);
+  assert.equal(style(list(), "mt"), -stacked(counts.length));
+});
+
 // A worker its parent left behind, with no pane of its own.
 const LEFT = {
   address: "t9",

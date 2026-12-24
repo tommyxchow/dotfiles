@@ -99,7 +99,7 @@ import { told } from "./shared/tell.js";
 // padding on the list, scrolling to the last row would stop short of it.
 // Spaces folded to its heading has no rows, so its part holds it.
 const LIST_END = HEADING_TOP;
-// Folded, each space has what's between two under it, the last one too.
+// Folded, each space has what's between two under it, the last one too, and so has the Inbox's cell over them.
 const UNDER = GROUP - BETWEEN;
 // A list's heading with the space around it, which its rows' heights leave out.
 const HEADING = HEADING_TOP + ROW + 2;
@@ -505,8 +505,15 @@ export default class SheetSide extends View {
       0,
     );
   }
+  overSpaces() {
+    return this.split.inbox ? UNDER : 0; // Folded, that is the Inbox's cell or nothing.
+  }
   spacesTall() {
-    return this.narrow ? (this.rowKeys.length ? this.rowsTall() + UNDER : 0) : HEADING + this.rowsTall() + LIST_END + 1;
+    return this.narrow
+      ? this.rowKeys.length
+        ? this.overSpaces() + this.rowsTall() + UNDER
+        : 0
+      : HEADING + this.rowsTall() + LIST_END + 1;
   } // The line under it is the 1.
   measured(cx, soon = false) {
     const tall = this.spacesTall();
@@ -618,6 +625,7 @@ export default class SheetSide extends View {
         .min_h(0)
         .max_h(most)
         .when(narrow || !cut, (el) => el.pb(end))
+        .when(narrow, (el) => el.pt(this.overSpaces()))
         .when(!narrow, (el) => el.border_b(1).border_color(t.border))
         .text_size(TEXT)
         // The part's box, for a space's menu to stay inside; the pointer crosses it to reach a row.
@@ -771,6 +779,10 @@ export default class SheetSide extends View {
       },
       () => toggleSidebar(),
     );
+    const { split } = this,
+      most = split.spacesMost();
+    split.counts = this.rail.tall + BETWEEN;
+    if (this.persist && split.spacesMost() !== most) cx.timer.after(0, (cx) => this.told(cx));
     return (
       v_flex()
         .id("sheet-agents-part")

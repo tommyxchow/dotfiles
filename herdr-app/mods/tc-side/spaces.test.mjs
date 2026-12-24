@@ -191,7 +191,16 @@ test("a change in one worktree is looked at there alone, and one that could be a
 });
 
 // The Spaces part of a column `total` px high, with every row `row` px high once `lay` has measured them.
-async function spacesPart({ spaces = 1, total = 900, row = 30, zoom = 1, fit, inbox = 48, folded = false } = {}) {
+async function spacesPart({
+  spaces = 1,
+  total = 900,
+  row = 30,
+  zoom = 1,
+  fit,
+  inbox = 48,
+  folded = false,
+  width,
+} = {}) {
   const list = Array.from({ length: spaces }, (_, i) => ({
     id: `s${i + 1}`,
     name: `space-${i + 1}`,
@@ -202,6 +211,7 @@ async function spacesPart({ spaces = 1, total = 900, row = 30, zoom = 1, fit, in
   host.reset({
     props: { part: "spaces" },
     settings: { zoom },
+    ...(width && { sidebarWidth: width }),
     spaces: list,
     localStorage: { "spaces.folded": String(folded) },
     shared: { layout: "tc", ...(fit && { [FIT]: fit }) },
@@ -266,6 +276,18 @@ test("the line under Spaces drags it taller or shorter, saved once it's let go",
   press();
   over();
   assert.equal(grip(), null, "folded there is nothing to give room to");
+});
+
+test("folded, the letters have the same gap over and under them, and give way before the counts do", async () => {
+  const rail = async (more) => {
+    const { side, part } = await spacesPart({ spaces: 2, width: 48, inbox: 33, fit: { cap: 63 }, ...more });
+    part();
+    side.split.counts = 5 * 33;
+    return [style(part(), "pt"), style(part(), "pb"), style(part(), "max_h")];
+  };
+  assert.deepEqual(await rail(), [17, 17, 900 - 33 - 165], "a drag of the open list doesn't count");
+  assert.deepEqual(await rail({ inbox: 0 }), [0, 17, 900 - 165], "with no Inbox cell the gap over them is the pages'");
+  assert.deepEqual(await rail({ total: 240 }), [17, 17, 32 + 2 * 18], "one letter stays in sight");
 });
 
 test("the highlight on the last space is as far from the line under it as from the sides", async () => {
