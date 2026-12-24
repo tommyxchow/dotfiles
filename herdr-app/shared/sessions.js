@@ -178,9 +178,7 @@ export class SessionPicker {
             .children([stateMark(t, session.status, true)].filter(Boolean)),
         ),
       )
-      .when(Boolean(pinned), (e) =>
-        e.child(svg("mods/workspace-chrome/pin.svg").size(PIN).flex_none().text_color(t.dim)),
-      );
+      .when(Boolean(pinned), (e) => e.child(svg("mods/tc-docs/pin-fill.svg").size(PIN).flex_none().text_color(t.dim)));
     const rows = [
       {
         id: "session-follow",

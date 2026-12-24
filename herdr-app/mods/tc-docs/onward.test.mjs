@@ -208,16 +208,24 @@ test("once every question has a pick the bar takes you on, then sends them all a
 });
 
 test("Next takes over the tab of a doc you're through with, and leaves one that still asks, or that you ask it to keep", async () => {
-  const after = async (event, does = (p) => p.click("recommend")) => {
+  const after = async (event, does = (p) => p.click("recommend"), byKeys = false) => {
     const p = await open();
     await does(p);
-    if (p.at("answers-on")) await p.click("answers-on", event);
+    p.docs.answers.turnedAt = 0;
+    if (p.at("answers-on") && !byKeys) await p.click("answers-on", event);
     else p.docs.runCommand(event ? "next-ask-keep" : "next-ask", p.cx);
     await settle();
     return [p.title(), p.tabs()];
   };
   assert.deepEqual(await after(), ["Three", ["three"]]);
   assert.deepEqual(await after({ modifiers: { control: true } }), ["Three", ["one", "three"]]);
+  assert.deepEqual(JSON.parse(localStorage.getItem("tabs.kept")), [key("one")], "as its pin would");
+  assert.deepEqual(await after(true, undefined, true), ["Three", ["one", "three"]]);
+  const pinned = async (p) => {
+    await p.click("recommend");
+    p.docs.runCommand(`keep=${key("one")}`, p.cx);
+  };
+  assert.deepEqual(await after(undefined, pinned), ["Three", ["one", "three"]]);
   assert.deepEqual(await after(undefined, () => {}), ["Three", ["one", "three"]], "nothing picked yet");
   assert.deepEqual(await after(undefined, (p) => p.docs.runCommand("answer=10b", p.cx)), ["Three", ["three"]]);
 });
@@ -505,4 +513,25 @@ test("an answer picked in the Inbox counts in the bar's Send at once", async () 
   await hears();
   assert.equal(draws, 1);
   assert.equal(p.says("answers-all"), "Send 3");
+});
+
+test("what the sidebar tells reads nothing of the kept tabs, since that would be from the sidebar's own storage", async () => {
+  const p = await open(),
+    { wake } = await loadMod("../shared/tell.js"),
+    { TO_SEND } = await loadMod("../shared/home-data.js");
+  p.docs.runCommand(`keep=${key("one")}`, p.cx);
+  await p.click("recommend");
+  assert.equal(p.says("answers-on"), "Next");
+  let draws = 0;
+  p.cx.notify = () => draws++;
+  const { getItem } = localStorage;
+  localStorage.getItem = (name) => (name === "tabs.kept" ? null : getItem.call(localStorage, name));
+  try {
+    p.sidebar();
+    wake(TO_SEND);
+    await settle();
+  } finally {
+    localStorage.getItem = getItem;
+  }
+  assert.equal(draws, 0);
 });

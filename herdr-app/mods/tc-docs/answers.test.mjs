@@ -1537,6 +1537,18 @@ test("a note that was only copied still has to go after Undo or Change, whatever
   }
 });
 
+test("a note being typed as its doc moves keeps its box, with no moment without one", async () => {
+  const page = await open(),
+    input = page.type(0, "Make it sm");
+  input.listeners.focus({}, page.cx);
+  page.files["moved.md"] = page.files["picks.md"];
+  delete page.files["picks.md"];
+  await page.docs.load(page.cx);
+  const moved = KEY.replace("picks.md", "moved.md");
+  assert.equal(page.docs.active, moved);
+  assert.equal(page.docs.answers.notes.get(`${moved}|${page.q[0]}`)?.input.value(), "Make it sm");
+});
+
 test("every doc of a big folder that moves is followed", async () => {
   const page = await open(),
     { keyNow } = await loadMod("tc-docs/store.js"),

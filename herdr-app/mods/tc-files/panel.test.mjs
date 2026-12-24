@@ -101,7 +101,7 @@ test("picking a session shows it with a pin and closes the menu, and Follow the 
     );
   };
   const button = () => find(panel.render(cx), "session-menu-button"),
-    pinned = () => findAll(button(), (n) => n.kind === "svg" && n.arg.endsWith("/pin.svg")).length === 1;
+    pinned = () => findAll(button(), (n) => n.kind === "svg" && n.arg.endsWith("/pin-fill.svg")).length === 1;
   const pick = (id) => {
     panel.picker.menu.open = true;
     find(panel.render(cx), id).handlers.on_click({}, cx);

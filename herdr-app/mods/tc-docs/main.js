@@ -30,8 +30,8 @@
 //   each belongs once the doc is saved again in comment-store.js).
 // - A doc that says it has nothing for you starts out read, so what's left unread is worth reading.
 // - Commands for keys.json or `herdr-app do tc-docs.<command>`: home for the docs list, search=<words>, back, forward,
-//   open=<file name or path>, folder=<name> to open or close one in the list, project=<name, or all> for the one the pages and the Inbox show, view=<day or kind>, unfold=<reading, day:Older, kind:plan or older:plan> to fold a section or open it, go=<the same> to go to one, only=<kind> for a search, close, close=<file name or path>, jump=<n>, top, done, unread and highlights, which all go either way, wide, find, find=<words>, find-next, find-prev, image and
-//   image=<scale> for the first image enlarged, next-image and prev-image; picture=<over, menu, copy or path> for the pointer on the first image, a right click on it and what that offers; next-change and prev-change for what changed since you read it; next-question and prev-question for what the doc asks; next-ask for the next doc that needs you, next-ask-keep for the same with this one's tab left open, next-ask=<path> for that one, and reading for the list at Worth reading; answer=<number and letter, like 20c>,
+//   open=<file name or path>, folder=<name> to open or close one in the list, project=<name, or all> for the one the pages and the Inbox show, view=<day or kind>, unfold=<reading, day:Older, kind:plan or older:plan> to fold a section or open it, go=<the same> to go to one, only=<kind> for a search, close, close=<file name or path>, keep=<key> to keep a doc's tab or let it go again, bring-back for the tabs that closed at once, jump=<n>, top, done, unread and highlights, which all go either way, wide, find, find=<words>, find-next, find-prev, image and
+//   image=<scale> for the first image enlarged, next-image and prev-image; picture=<over, menu, copy or path> for the pointer on the first image, a right click on it and what that offers; next-change and prev-change for what changed since you read it; next-question and prev-question for what the doc asks; next-ask for the next doc that needs you, next-ask-keep for the same with this one's tab kept, next-ask=<path> for that one, and reading for the list at Worth reading; answer=<number and letter, like 20c>,
 //   recommended and send for a doc's questions; comment=<over, open, add, edit, remove, undo, cancel or whole> <part, from 1, or 0 for the verdict> <words> for a comment on it; font=<allo, literata, plex, source or roboto> for the reading font; ask=<path>#<question> for an open doc at that question; press=keys to give the page the keyboard back;
 //   step for the doc's button when it types or copies, and copy=<n>, wrap=<n> and type=<n> for the nth block of code;
 //   agents=<cards or steps>; move=<below, beside, left, above or tab> for where the page goes, this time only.
@@ -134,11 +134,27 @@ import {
   folderThere,
   openDocs,
   staleDocs,
+  keyNow,
   lookedAt,
+  lookedTimes,
   picturesNew,
   saveNext,
   saveRead,
 } from "./store.js";
+import {
+  IN_MENU,
+  MANY,
+  closedTabs,
+  isFirstTidy,
+  isKeptTab,
+  keepTab,
+  keptTabs,
+  sayClosed,
+  sayOpened,
+  sayTogether,
+  spentTabs,
+  wentTogether,
+} from "./tidy-tabs.js";
 import { nextOf } from "./next.js";
 import { named as naming, programAt } from "./shared/session-line.js";
 import { agentOf, inPile, nextIn, pileOf, whyOf } from "./pile.js";
@@ -200,6 +216,7 @@ import {
 } from "./answers.js";
 import { capital, named, shownLetter } from "./shared/decision.js";
 import { answersTo, askedAt, isChanged } from "./shared/doc-answers.js";
+import { isUnsent } from "./shared/sent-back.js";
 import { Widths } from "./shared/widths.js";
 import { oneRead, read, terminals, TIMER } from "./shared/one-read.js";
 import { isMissing, partsOf, openFile, openOutside } from "./shared/open-file.js";
@@ -241,6 +258,7 @@ import {
   openActivity,
   openDoc,
   openPage,
+  openTabsBack,
   onHalf,
   tidyTwins,
   turnTo,
@@ -250,6 +268,7 @@ import {
 import { docIn, docShown, leftIn, sayDoc } from "./shared/doc-tab.js";
 import {
   HANDOFF,
+  MOD,
   PAGES,
   keptPage,
   LAMPS,
@@ -1016,6 +1035,7 @@ export default class Docs extends View {
       openDoc(path, question);
       return;
     }
+    if (command === "bring-back") return openTabsBack();
     const [, view, entry] = /^(activity|report)(?:=(.+))?$/.exec(command) ?? [];
     if (view) {
       openActivity(entry, view === "report");
@@ -1198,6 +1218,7 @@ export default class Docs extends View {
         up = open && this.changed.now && this.changed.on === marks(open).pieces,
         first = !this.docs;
       this.docs = docs;
+      if (!this.row && !this.onlyPicture) this.followMoved(); // Before what's typed is looked after, which is by the open doc.
       // A box being typed in goes over to its question as it is now before the next draw, which would leave it out and take its keyboard.
       if (open && this.answers.typingAt(open) >= 0 && this.doc()) this.answers.tick(this.doc());
       if (up && this.doc()) this.keepShown(this.doc());
@@ -1341,7 +1362,11 @@ export default class Docs extends View {
     else if (command === "back" || command === "forward") this.go(command, cx, clicked);
     else if (command === "close" && isPage(this.active)) this.show(null, cx);
     else if (/^agents=(cards|steps)$/.test(command)) this.home.pick(command.slice(7));
-    else if (command === "close" && this.active) this.close(this.active, cx);
+    else if (command === "close" && this.active) this.closeByHand(this.active, cx);
+    else if (command.startsWith("keep=")) {
+      const key = command.slice(5);
+      if (this.open.includes(key)) keepTab(key, !isKeptTab(key));
+    } else if (command === "bring-back") this.reopen(wentTogether());
     else if (command === "done" && this.doc()) setDone(this.doc(), needsYou(this.doc(), state()));
     else if (command === "unread" && this.doc()) this.toggleRead(this.doc());
     else if (command === "highlights" && this.doc()) this.setHighlighted(this.doc(), !this.highlighted(this.doc()));
@@ -1358,7 +1383,8 @@ export default class Docs extends View {
       this.stepChange(this.doc(), command === "next-change", cx);
     else if ((command === "next-ask" || command === "next-ask-keep") && this.doc()) {
       const next = this.nextUp(this.doc());
-      if (next) this.answers.turns((cx) => this.goUp(this.doc(), next, cx, clicked, command === "next-ask-keep"))(cx);
+      if (command === "next-ask-keep") keepTab(this.doc().key);
+      if (next) this.answers.turns((cx) => this.goUp(this.doc(), next, cx, clicked))(cx);
     } else if (command.startsWith("ask=") && command.includes("#")) {
       const at = command.lastIndexOf("#"),
         doc = this.named(command.slice(4, at));
@@ -1404,7 +1430,7 @@ export default class Docs extends View {
       else this.openFind();
     } else if (command.startsWith("close=")) {
       const doc = this.doc(command.slice(6)) ?? this.named(command.slice(6));
-      if (doc) this.close(doc.key, cx);
+      if (doc) this.closeByHand(doc.key, cx);
     } else if (command.startsWith("find=") && this.doc()) {
       this.openFind();
       this.search.input.set_value(command.slice(5));
@@ -1528,6 +1554,12 @@ export default class Docs extends View {
       cx.notify();
       return;
     }
+    if (want.back) {
+      this.reopen(wentTogether());
+      if (this.pageId() !== "docs") this.show(null, cx);
+      cx.notify();
+      return;
+    }
     if (want.activity) {
       this.show(ACTIVITY, cx);
       if (want.activity.id) this.activity.ask(want.activity.id, want.activity.report, cx);
@@ -1590,6 +1622,7 @@ export default class Docs extends View {
       !want.path &&
       !want.picture &&
       want.page !== "docs" &&
+      !want.back &&
       !want.activity?.id &&
       !this.doc() &&
       !this.zoomed &&
@@ -1658,8 +1691,19 @@ export default class Docs extends View {
     return many > 1 ? `${path} fits ${many} docs, so it needs its full path` : `${path} isn't one of the docs`;
   }
 
+  // An open doc that moved on disk keeps its tab, its place and its turn in Back.
+  followMoved() {
+    const now = (key) => key && keyNow(key);
+    if (![this.active, ...this.open, ...this.past, ...this.future].some((key) => now(key) !== key)) return;
+    for (const key of this.open) if (this.scrolls.has(key)) this.scrolls.set(now(key), this.scrolls.get(key));
+    this.active = now(this.active);
+    for (const keys of ["open", "past", "future"]) this[keys] = this[keys].map(now);
+    this.sync();
+    this.save();
+  }
   // Docs read and left alone since are closed.
   tidyOpen(cx) {
+    this.followMoved();
     if (this.doc()) this.resume(this.doc());
     this.closeStale(cx);
   }
@@ -1669,8 +1713,72 @@ export default class Docs extends View {
   closeStale(cx) {
     this.tidied = Date.now();
     const s = state(),
-      finished = (d) => d.key !== this.active && statusOf(d, s) === "read" && !needsYou(d, s) && !holdsWords(d);
+      finished = (d) => d.key !== this.active && statusOf(d, s) === "read" && this.isDone(d, s);
     for (const key of staleDocs(this.docs, finished)) this.close(key, cx);
+  }
+
+  // Whether nothing in it waits for you or is still to go, and you don't keep its tab.
+  isDone(doc, s) {
+    return !needsYou(doc, s) && !holdsWords(doc) && !isKeptTab(doc.key);
+  }
+  // Closes the tabs that have nothing left to say (tidy-tabs.js), as another doc has opened. One that's up in another tab of Herdr's stays.
+  tidy(cx) {
+    const s = state(),
+      up = new Set(
+        panes()
+          .filter((p) => p.mod === MOD && p.pane !== this.me)
+          .map((p) => docShown(p.pane)?.path),
+      );
+    const spent = spentTabs(this.open, this.active, (key) => {
+      const doc = this.doc(key);
+      return Boolean(doc) && this.isDone(doc, s) && !up.has(doc.path);
+    });
+    const looked = lookedTimes(); // The one you had last closes last, so it's on top of those closed.
+    for (const key of spent.toSorted((a, b) => (looked[a] ?? 0) - (looked[b] ?? 0))) this.close(key, cx);
+    if (spent.length < MANY) return;
+    sayTogether(spent);
+    notify({
+      title: `Closed ${spent.length} docs that don’t need you`,
+      body: "Press to bring them back",
+      action: { name: "tc-docs.bring-back" },
+      timeout: 12000, // It's said once, and you may be reading the doc you just opened.
+    });
+  }
+  // Puts tabs back where the row begins, and keeps them, since the next doc you open would close them again.
+  reopen(keys) {
+    this.sync();
+    const back = keys.filter((key) => this.doc(key) && !this.open.includes(key));
+    this.open.unshift(...back);
+    this.save();
+    for (const key of back) {
+      sayOpened(key);
+      keepTab(key);
+    }
+    this.sync();
+  }
+  // Says so when what you wrote in it hasn't gone, since a tab that closes over it looks as if it took it along.
+  closeByHand(key, cx) {
+    this.close(key, cx);
+    const doc = this.doc(key),
+      says = doc && this.keptIn(doc);
+    if (says)
+      notify({
+        title: says,
+        body: `It’s on “${doc.title}”, in Docs`,
+        level: "success",
+        action: { name: `tc-docs.read=${doc.path}` },
+      });
+  }
+  keptIn(doc) {
+    const comments = unsentOn(doc).length + commentsOn(doc).drafts.length,
+      answers = Object.values(answersTo(doc).said).filter(isUnsent),
+      asks = needsYou(doc, state()),
+      notes = answers.filter((answer) => answer.note?.trim()),
+      picks = asks ? answers.length - notes.length : 0;
+    if (comments && !notes.length && !picks) return comments > 1 ? "Your comments are kept" : "Your comment is kept";
+    if (notes.length && !comments && !picks) return notes.length > 1 ? "Your notes are kept" : "Your note is kept";
+    if (picks && !comments && !notes.length) return picks > 1 ? "Your answers are kept" : "Your answer is kept";
+    return comments || notes.length || picks ? "What you wrote is kept" : null;
   }
 
   doc(key = this.active) {
@@ -1687,7 +1795,14 @@ export default class Docs extends View {
         this.open.splice(this.open.indexOf(was.slice(0, i).findLast((one) => this.open.includes(one))) + 1, 0, key);
     });
     // Another page may have closed the doc this one shows; here it stays until it's closed too.
-    if (this.active && !isPage(this.active) && !this.open.includes(this.active)) this.open.push(this.active);
+    // It can have moved too, which that page read first.
+    if (
+      this.active &&
+      !isPage(this.active) &&
+      !this.open.includes(this.active) &&
+      !this.open.includes(keyNow(this.active))
+    )
+      this.open.push(this.active);
     for (const key of this.open) if (!this.scrolls.has(key)) this.scrolls.set(key, ScrollHandle.new());
   }
 
@@ -1758,7 +1873,8 @@ export default class Docs extends View {
     this.said.leave();
     this.opening = null;
     this.closeImage();
-    if (doc && !this.open.includes(key)) {
+    const opens = doc && !this.open.includes(key);
+    if (opens) {
       this.open.push(key);
       if (!this.scrolls.has(key)) this.scrolls.set(key, ScrollHandle.new());
       if (state().seen[key] === doc.hash) forgetMarks(doc);
@@ -1777,6 +1893,10 @@ export default class Docs extends View {
       for (const id of this.images.keys()) if (id.startsWith(`${key}|`)) this.lookAgain(id);
     }
     this.save();
+    if (opens) {
+      sayOpened(key);
+      if (!this.goesOn) this.tidy(cx);
+    }
     // For a press on a page's button the row has it already (`turnBar`), and the rest is the tick's, once the fill has slid over.
     if (this.turning) {
       this.owes = true;
@@ -1895,10 +2015,14 @@ export default class Docs extends View {
       pictureGone(props()?.overlay);
     }
     if (this.sender || this.row || this.onlyPicture) return;
+    if (this.active === key && this.doc()) this.answers.keepNotes(this.doc()); // What was typed a moment ago too.
     this.sync();
     const at = this.open.indexOf(key),
       next = this.open[at + 1] ?? this.open[at - 1] ?? null;
-    if (at >= 0) this.open.splice(at, 1);
+    if (at >= 0) {
+      this.open.splice(at, 1);
+      sayClosed(key);
+    }
     this.save();
     if (this.active === key) {
       if (this.owes) this.comeBack(); // What the press before this one left to say is about the page before it.
@@ -1965,17 +2089,25 @@ export default class Docs extends View {
       known = this.open.includes(to.key),
       through = this.isThrough(doc);
     if (needsYou(doc, state())) this.passed.set(doc.key, askedAt(doc));
-    if (clicked) this.turn(1, to.key, cx);
-    else this.show(to.key, cx);
+    this.goesOn = true; // The row is tidied once this doc's own tab is settled.
+    try {
+      if (clicked) this.turn(1, to.key, cx);
+      else this.show(to.key, cx);
+    } finally {
+      this.goesOn = false;
+    }
     const first = questionsIn(to).find(({ key }) => !isAnswered(answersTo(to).said[key]));
     if (first) this.arriving = { question: first.key, until: Date.now() + HANDOFF_MS };
-    if (keep || !through || this.holdsMore(doc)) return; // Looked at now, since what was in an open box is kept as you leave.
-    this.close(doc.key, cx);
-    if (!known && at >= 0) {
-      this.open.splice(this.open.indexOf(to.key), 1);
-      this.open.splice(at, 0, to.key);
-      this.save();
+    // Looked at now, since what was in an open box is kept as you leave.
+    if (!keep && through && !this.holdsMore(doc) && !isKeptTab(doc.key)) {
+      this.close(doc.key, cx);
+      if (!known && at >= 0) {
+        this.open.splice(this.open.indexOf(to.key), 1);
+        this.open.splice(at, 0, to.key);
+        this.save();
+      }
     }
+    if (!known) this.tidy(cx);
   }
   // Beside what was just sent, where your hand is by then: the way on, saying where it goes in the room there is. Null with
   // nowhere to go, and `last` once no doc at all is left that needs you.
@@ -2004,7 +2136,10 @@ export default class Docs extends View {
         .child(div().min_w(0).truncate().child(label))
         .child(svg("mods/tc-docs/arrow-right.svg").size(ICON_PX).flex_none()),
       t,
-      this.answers.turns((cx, e) => this.goUp(doc, next, cx, true, isKept(e))),
+      this.answers.turns((cx, e) => {
+        if (isKept(e)) keepTab(doc.key);
+        this.goUp(doc, next, cx, true);
+      }),
     )
       .max_w(wide)
       .when(wide < px(whole), (e) => e.map(tipOn(t, "next-after", whole)));
@@ -2012,8 +2147,9 @@ export default class Docs extends View {
   }
 
   // As the bar draws it, kept to see when it would say something else.
-  drawsOn(doc, how) {
-    const on = this.onward(doc, how);
+  drawsOn(doc, about) {
+    const how = { ...about, kept: isKeptTab(doc.key) },
+      on = this.onward(doc, how);
     this.on = { doc, how, says: saysOn(on) };
     return on;
   }
@@ -2021,7 +2157,8 @@ export default class Docs extends View {
   // the answers there are. Null when only this doc's own are left to send. One whose answers the Inbox can't send, or that `failed`,
   // has to send them from here, so its way on is the quieter button (`aside`) and it keeps its tab. So has one whose bar has nothing
   // to take, like something to try (`open`).
-  onward(doc, { failed = false, open = false } = {}) {
+  // `kept` says whether you keep its tab, for what another panel wakes, whose storage isn't this page's.
+  onward(doc, { failed = false, open = false, kept = isKeptTab(doc.key) } = {}) {
     const asks = inboxAsks(),
       its = needsYou(doc, state()) && this.answers.asking(doc),
       aside = failed || open || (its && !this.answers.carried(doc, asks));
@@ -2047,12 +2184,15 @@ export default class Docs extends View {
                 ? its && !failed && !open
                   ? "Send this one from here: it can't go with the others"
                   : null
-                : this.isThrough(doc) && !this.holdsMore(doc)
+                : this.isThrough(doc) && !this.holdsMore(doc) && !kept
                   ? `Closes this one. ${keepKey()} keeps it open.`
                   : null,
             },
         aside,
-        press: this.answers.turns((cx, e) => this.goUp(doc, next, cx, true, aside || isKept(e))),
+        press: this.answers.turns((cx, e) => {
+          if (isKept(e)) keepTab(doc.key);
+          this.goUp(doc, next, cx, true, aside);
+        }),
       };
     }
     if ((aside && !open) || this.answers.sendsAll) return null;
@@ -3832,6 +3972,12 @@ export default class Docs extends View {
       turned = this.today && this.today !== today;
     this.today = today;
     if (turned && !this.doc()) cx.notify();
+    // Once, for what was open before the row tidied itself, and in sight, so you see what the line about it says.
+    if (!this.tidiedFirst && this.docs && this.onScreen() && this.pageId() === "docs") {
+      this.tidiedFirst = true;
+      if (isFirstTidy()) this.tidy(cx);
+      cx.notify();
+    }
     if (this.docs && Date.now() - this.tidied > HOUR) {
       const many = this.open.length;
       this.closeStale(cx);
@@ -5457,6 +5603,7 @@ export default class Docs extends View {
     const doc = this.doc(),
       open = this.tabbed(),
       s = this.kept(),
+      keeps = keptTabs(),
       pile = doc ? this.pile() : [],
       next = pile.length ? this.nextUp(doc, pile) : null,
       { sections, widens } = this.across(doc);
@@ -5471,11 +5618,14 @@ export default class Docs extends View {
       back: this.ahead("back") >= 0 || Boolean(doc),
       toList: Boolean(doc) && !this.zoomed && (this.past[this.ahead("back")] ?? null) === null,
       forward: this.ahead("forward") >= 0,
+      closed: this.closed(),
+      together: wentTogether().length,
       docs: open.map((one) => ({
         key: one.key,
         title: one.title,
         name: nameOf(one),
         on: one === doc,
+        kept: keeps.includes(one.key),
         unsent: one.hash ? unsentOn(one).length + commentsOn(one).drafts.length : 0,
         ...(one.hash && needsYou(one, s) ? { asks: true, ...this.toAnswer(one) } : { asks: false }),
       })),
@@ -5512,6 +5662,17 @@ export default class Docs extends View {
             },
           },
     };
+  }
+  // The docs whose tab closed last, for the menu of pages, each with how much is left of one you were partway through.
+  closed() {
+    const docs = [];
+    for (const key of closedTabs()) {
+      const doc = this.open.includes(key) ? null : this.doc(key),
+        left = doc && minutesLeft(doc);
+      if (doc) docs.push({ key, title: doc.title, left: left ? `${left} min left` : null });
+      if (docs.length === IN_MENU) break;
+    }
+    return docs;
   }
   // What's left to answer in a doc that needs you, for the list under its tab: its questions with no answer picked yet, or its own words where it has none.
   toAnswer(doc) {

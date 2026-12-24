@@ -814,12 +814,13 @@ export const readAt = (doc, s = state()) =>
 
 // Which docs are open as tabs in the page. Herdr keeps a page's storage by its props, so a tab
 // that waits with one doc has a list of its own.
-export const openDocs = () => JSON.parse(localStorage.getItem("open") ?? "[]");
+export const openDocs = () => JSON.parse(localStorage.getItem("open") ?? "[]").map(keyNow);
 // The open docs nobody has looked at for a day, with nothing left in them to read or answer.
 // One with no time yet, from before times were kept, starts from now.
 const STALE = DAY;
+export const lookedTimes = () => JSON.parse(localStorage.getItem("looked") ?? "{}");
 export function staleDocs(docs, finished) {
-  const looked = JSON.parse(localStorage.getItem("looked") ?? "{}"),
+  const looked = lookedTimes(),
     open = openDocs(),
     now = Date.now();
   const times = Object.fromEntries(open.map((key) => [key, looked[key] ?? now]));
@@ -827,10 +828,7 @@ export function staleDocs(docs, finished) {
   return docs.filter((doc) => now - times[doc.key] > STALE && finished(doc)).map((doc) => doc.key);
 }
 export function lookedAt(key) {
-  localStorage.setItem(
-    "looked",
-    JSON.stringify({ ...JSON.parse(localStorage.getItem("looked") ?? "{}"), [key]: Date.now() }),
-  );
+  localStorage.setItem("looked", JSON.stringify({ ...lookedTimes(), [key]: Date.now() }));
 }
 
 export const copyImage = imageCopier("docs-images");

@@ -16,7 +16,7 @@ import { textPx } from "./lines.js";
 import { ICON, ROW, TEXT, UI_FONT, dress, lookOf, nested } from "./look.js";
 import { headLamp } from "./lamp.js";
 import { Menu } from "./menu.js";
-import { Motion, NO_FILL, lit } from "./motion.js";
+import { Motion, NO_FILL, lit, swap } from "./motion.js";
 import { BAR, LAMPS, PAGES, aloneShown, lampIn, pageIn, pageOf, stillThere } from "./pages.js";
 import { active, isMany, only, showOnly } from "./projects.js";
 import { SERIFS, facesOf } from "./serifs.js";
@@ -51,7 +51,8 @@ const TOOL = ROW + 2,
 // A tab's room beside its name: its ends and gaps, the dot or ×, and the arrow of one with a list.
 const TAB = 10 + 6 + 20 + 4,
   ARROW = ICON + 2,
-  BUBBLED = ICON + 2; // The mark of comments that haven't gone.
+  BUBBLED = ICON + 2, // The mark of comments that haven't gone.
+  PINNED = 24; // The pin that keeps a tab, no smaller, as the × beside it does the opposite.
 // The docs that need you: one shape, with the count that lists them all and then Next, which in a very narrow row is only its arrow.
 // PAST is the clear room after it where the × is beside it, since Next is pressed over and over.
 const ARROWED = 480,
@@ -83,7 +84,8 @@ const ALL = "All projects",
   PROJECT = 160; // The most of a project's name the header has.
 // How far the end of the button for a doc's sections is from the row's, so their list opens under it: Find, where the page is and the doc's menu are after it.
 const HALF = TOOL + APART; // The × of a half.
-const PAGES_WIDE = 168; // The menu of pages.
+const PAGES_WIDE = 168, // The menu of pages,
+  CLOSED_WIDE = 320; // and with the docs you closed under them: about 40 letters of a title, and how much is left.
 // Whether Next has its place: with other docs open, also over the only one that needs you, so going to another moves nothing.
 const nextStays = ({ pile, docs }) => Boolean(pile?.next) || docs.length > 1;
 export const pastContents = ({ pile, docs }, half, width, zoomed) =>
@@ -188,7 +190,7 @@ export class PageBar {
       .child(tool("back", glyph("arrow-left"), toList ? "Back to all docs" : "Back", "back", { off: !back }))
       // There with nowhere to go too, dimmed as Back is, so the row never shifts under the pointer.
       .child(tool("forward", glyph("arrow-right"), "Forward", "forward", { off: !forward }))
-      .child(this.name(t, page, Boolean(doc), width < ROOMY))
+      .child(this.name(t, page, Boolean(doc), width < ROOMY, bar))
       .children(
         [changedDot(t, PAGE_PARTS[page.id] ?? page.id)].filter(Boolean).map((dot) =>
           div()
@@ -415,8 +417,8 @@ export class PageBar {
     return docs.filter(stays).map((doc) => (doc.on === (doc === next) ? doc : { ...doc, on: doc === next }));
   }
 
-  // Which page it is, and the menu that goes to the others.
-  name(t, page, reading, short) {
+  // Which page it is, and the menu that goes to the others and to the docs whose tab closed, the last one first.
+  name(t, page, reading, short, { closed = [], together = 0 }) {
     const face = (el) =>
       el
         .gap(7)
@@ -432,10 +434,27 @@ export class PageBar {
         if (reading || id !== page.id) this.press(`page=${id}`);
       },
     }));
+    if (closed.length) rows.at(-1).line = true;
+    const back = closed.map((doc, i) => ({
+      id: `closed-${doc.key}`,
+      title: i ? null : together > closed.length ? `Last ${closed.length} closed docs` : "Closed docs",
+      label: doc.title,
+      end: doc.left,
+      action: () => this.press(`open=${doc.key}`),
+    }));
+    if (together > 1) {
+      back.at(-1).line = true;
+      back.push({
+        id: "bring-back",
+        label: `Bring back all ${together}`,
+        lead: svg(`${OWN}/undo.svg`).size(ICON),
+        action: () => this.press("bring-back"),
+      });
+    }
     // The same button on every page, a doc's too, so it never moves or changes what a press does.
-    return this.pages.render(t, face(h_flex()).id("page-name").text_color(t.foreground), rows, {
-      width: PAGES_WIDE,
-      tip: "Go to another page",
+    return this.pages.render(t, face(h_flex()).id("page-name").text_color(t.foreground), [...rows, ...back], {
+      width: closed.length ? Math.min(CLOSED_WIDE, this.width - 16) : PAGES_WIDE,
+      tip: closed.length ? "Other pages, and docs you closed" : "Go to another page",
     });
   }
 
@@ -459,7 +478,10 @@ export class PageBar {
     strip.lay({ all: open.length, whole, pitch: fits || solo ? 0 : each + GAP });
     if (at >= 0) strip.keep(open[at].key, at, cx);
     const lists = (doc) => doc.asks || (solo && doc.on),
-      wants = (doc) => TAB + textPx(doc.name, TEXT) + (lists(doc) ? ARROW : 0) + (doc.unsent ? BUBBLED : 0),
+      // A tab that stays by itself needs no pin, unless it has one.
+      pins = (doc) => !doc.unsent && (doc.kept || (doc.on && !doc.asks)),
+      marked = (doc) => (doc.unsent ? BUBBLED : pins(doc) ? PINNED : 0),
+      wants = (doc) => TAB + textPx(doc.name, TEXT) + (lists(doc) ? ARROW : 0) + marked(doc),
       wide = (doc) => (title ? Math.min(room, wants(doc)) : each);
     // Each press gives its own `cx`: Herdr refuses the draw's by then, and the press ended there, so it took a second one.
     const go = (command, doc, cx) => {
@@ -529,6 +551,7 @@ export class PageBar {
                   .child(svg(`${OWN}/message-square.svg`).size(ICON)),
               ),
             )
+            .when(pins(doc), (e) => e.child(this.pin(t, doc)))
             // Its end is one size: the dot, or else its ×. The open one's dot gives way to the × under the pointer, and a closed one's
             // doesn't, so a press meant to open what needs you never closes it, nor does the second press of two there.
             .child(
@@ -566,7 +589,7 @@ export class PageBar {
             this.listOf(
               t,
               doc,
-              textPx(doc.name, TEXT) > wide(doc) - TAB - (doc.on ? ARROW : 0) - (doc.unsent ? BUBBLED : 0),
+              textPx(doc.name, TEXT) > wide(doc) - TAB - (doc.on ? ARROW : 0) - marked(doc),
               solo ? open.filter((other) => !other.on) : [],
             ),
             this.width - 16,
@@ -605,6 +628,33 @@ export class PageBar {
           ),
       )
       .when(!fits && !solo, (e) => e.child(this.rest(t, open)));
+  }
+
+  // Keeps the open doc's tab, and lets it go again. On another tab it only says that one is kept, and a press there opens it as any does.
+  pin(t, { key, on, kept }) {
+    const id = `keep-${key}`,
+      free = `${OWN}/pin.svg`,
+      held = `${OWN}/pin-fill.svg`,
+      slot = (el) => el.size(PINNED).flex_none().items_center().justify_center();
+    if (!on) return slot(h_flex()).text_color(t.muted).child(svg(held).size(12).flex_none());
+    return slot(lit(t, id, h_flex(), { radius: nested(lookOf(t).corner, 2) }))
+      .text_color(kept ? t.foreground : t.dim)
+      .hover((s) => s.text_color(t.foreground))
+      .accessibility_label(kept ? "Kept" : "Keep this tab")
+      .map(
+        tipOn(
+          t,
+          id,
+          kept
+            ? { title: "You keep this tab", under: "Press to let it close by itself again" }
+            : { title: "Keep this tab", under: "Others close by themselves when they don’t need you" },
+        ),
+      )
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        this.press(`keep=${key}`);
+      })
+      .child(swap(t, `${id}-icon`, kept, free, held, 12));
   }
 
   // What's to answer in an open doc: its questions, or what it asks where that's none of them.

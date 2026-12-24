@@ -42,6 +42,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **A question's picture in the Inbox is the one right above its choices in its doc**, or the first among them. `pictureOf` in `tc-docs/questions.js`
   finds it and `tc-side/ask-picture.js` draws the small one. The big one is `tc-docs` itself with `part: "picture"`, in a window that
   `shared/ask-picture.js` opens over the page only, so the question's choices stay in reach beside it.
+- **The row of open docs looks after itself** (12/24): it holds the doc you're reading, the one before it, and any that still needs you, has something you haven't sent, or that you keep with its pin. `tc-docs/tidy-tabs.js` has the rule and why, and `tidy` in `tc-docs/main.js` runs it only as a doc with no tab opens, never on a timer or between tabs. What closed is in the menu of pages (`closed` in what `shared/page-bar.js` is told). To take the rule out, have `spentTabs` return none.
 - **"Worth a read"**, the Inbox's last row, and the order of Home's Docs list are one rule, `tc-docs/reads.js`, which picks from what each doc already has.
   `tc-side/reads-row.js` draws the row. It never counts as something that needs you, so keep it out of `answers()`, the lamp and the folded sidebar.
 - **What needs you, when a session has stopped**: a session of yours whose last words are a question (`lastAsk` in `shared/last-words.js`), but never HQ or

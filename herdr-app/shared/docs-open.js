@@ -421,6 +421,11 @@ export function nameTab(pane, page) {
 
 // Docs at its list, whatever it was left on: what needs you leads it.
 export const openList = () => show({ path: null });
+// The tabs that closed at once. A Docs page on screen brings them back by itself, and with none its list opens with them.
+export const openTabsBack = () => {
+  const page = pageAt("docs", focused()?.tab);
+  if (!page || within(tabOf(page)).some((p) => p.zoomed && p.pane !== page)) show({ path: null, back: true });
+};
 
 // The activity log, with one entry open when `id` names it, and its whole report too.
 export const openActivity = (id = null, report = false) => show({ activity: { id, report } });

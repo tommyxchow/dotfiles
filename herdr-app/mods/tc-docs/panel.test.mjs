@@ -3615,6 +3615,7 @@ test("a middle click on a doc's tab closes that doc and no other, once or four t
     theirs = storage({ open: JSON.stringify([key("d1.md")]) }), // What an older press left in the storage of the row's panel.
     click = (name) => row.press(`close=${key(name)}`);
   p.docs.me = row.pane = "clicked"; // No other test's page has this name: one that's still in memory would take the press.
+  localStorage.setItem("tabs.kept", JSON.stringify(Object.keys(files).map(key))); // Or they'd close as the next one opens.
   for (const name of Object.keys(files)) p.docs.show(key(name), p.cx);
   const all = p.names();
   await fromElsewhere(() => click("d3.md"), theirs);
@@ -3850,6 +3851,54 @@ test("a press on a page's button does nothing in its draw that no draw may, what
   }
 });
 
+test("tabs brought back from a session are there in the page's first draw, on Docs, wherever the page was left", async () => {
+  const { openTabsBack } = await loadMod("../shared/docs-open.js"),
+    gone = ["report.md", "b.md"].map(key),
+    files = { ...DOCS, "b.md": "# B\n\nWords.\n" };
+  for (const left of ["home", null, key("asks.md")]) {
+    const w = await tabbed(files, [
+        { id: "tab1", name: "Docs", named: true },
+        { id: "tab2", name: "Shell", named: true },
+      ]),
+      [{ page, cx }] = w.pages;
+    w.tick(4);
+    await later();
+    if (left === "home") page.showPage("home", cx);
+    else page.show(left, cx);
+    page.open = page.open.filter((one) => !gone.includes(one));
+    page.save();
+    localStorage.setItem("tabs.closed", JSON.stringify(gone));
+    localStorage.setItem("tabs.together", JSON.stringify(gone));
+    host.state.panes = host.state.panes.map((p) => (p.pane === "p2" ? { pane: "p2", terminal: "t9", tab: "tab2" } : p));
+    host.state.focused = { tab: "tab2", pane: "p2" };
+    strict(page);
+    openTabsBack();
+    pressed(page, cx);
+    await later();
+    assert.deepEqual([page.pageId(), page.open.filter((one) => gone.includes(one))], ["docs", gone], `left on ${left}`);
+  }
+});
+
+test("tabs come back past a pane that's zoomed over the page too, and stay on the doc it shows", async () => {
+  const p = await day(),
+    { openTabsBack } = await loadMod("../shared/docs-open.js");
+  p.docs.me = "p1";
+  host.state.panes = [
+    { pane: "p1", mod: "tc-docs", tab: "tab1", name: "Docs" },
+    { pane: "p2", terminal: "t9", tab: "tab1", zoomed: true },
+  ];
+  host.state.focused = { tab: "tab1", pane: "p2" };
+  host.ran.length = 0;
+  openTabsBack();
+  assert.ok(host.ran.some(([command]) => command === "pane.zoom"));
+  p.read(1);
+  p.docs.close(key("d4.md"), p.cx);
+  localStorage.setItem("tabs.closed", JSON.stringify([key("d4.md")]));
+  localStorage.setItem("tabs.together", JSON.stringify([key("d4.md")]));
+  p.docs.takes({ path: null, back: true }, p.cx);
+  assert.deepEqual([p.row(), p.docs.doc().title], [[4, 1], "Doc 1"]);
+});
+
 test("a tab someone names after another page, or back to an earlier one, keeps that", async () => {
   const w = await tabbed(DOCS, [{ id: "tab1", name: "Docs", named: true }]),
     [{ page, cx }] = w.pages;
@@ -3879,6 +3928,260 @@ test("a page out of sight doesn't keep asking to be drawn, nor one on screen", a
   assert.equal(asked, 0);
 });
 
+// A day of docs, d1 to d12, where d3 and d6 ask something. `said` is what the notices said.
+async function day(more = {}) {
+  const files = Object.fromEntries(
+      Array.from({ length: 12 }, (_, i) => [
+        `d${i + 1}.md`,
+        i === 2 || i === 5
+          ? `# Doc ${i + 1}\n\nVerdict: needs you: pick.\n\n## 1. Which?\n\n- **a. This.** Recommended: it fits.\n- **b. That.** It lasts.\n`
+          : `# Doc ${i + 1}\n\nWords.\n\n[on](d${i + 2}.md)\n`,
+      ]),
+    ),
+    said = [],
+    p = await open(files, { ...here, notify: (note) => said.push(note), ...more });
+  let at = Date.now();
+  const real = Date.now;
+  return {
+    ...p,
+    bar: p.row,
+    files,
+    said,
+    // Each a minute after the last, as nobody reads two docs in one millisecond.
+    read: (...all) => {
+      for (const n of all) {
+        at += 60000;
+        Date.now = () => at;
+        try {
+          p.docs.show(key(`d${n}.md`), p.cx);
+        } finally {
+          Date.now = real;
+        }
+      }
+    },
+    row: () => p.docs.open.map((one) => Number(/d(\d+)\.md$/.exec(one)[1])),
+    closed: () => p.docs.bar().closed.map(({ title }) => Number(title.slice(4))),
+  };
+}
+
+test("over a day the row keeps the doc you read, the one before it, and those that ask, hold words or are kept", async () => {
+  const p = await day(),
+    rows = [];
+  for (let n = 1; n <= 12; n++) {
+    p.read(n);
+    if (n === 2) click(find(p.draw(), `keep-${key("d2.md")}`), p.cx);
+    if (n === 8) {
+      p.docs.runCommand("comment=open 1", p.cx);
+      p.docs.comments.input.set_value("Half a thought");
+      p.docs.comments.input.listeners.change?.({}, p.cx);
+    }
+    rows.push(p.row());
+  }
+  assert.deepEqual(rows.slice(0, 5), [[1], [1, 2], [1, 2, 3], [1, 2, 3, 4], [2, 3, 4, 5]]);
+  assert.deepEqual(rows.at(-1), [2, 3, 6, 8, 11, 12]);
+  assert.deepEqual(p.closed(), [10, 9, 7, 5, 4, 1], "the last one first");
+  assert.deepEqual(p.said, [], "one at a time goes without a word");
+});
+
+test("a doc you followed a link from stays, Back opens one that closed, and going between tabs closes none", async () => {
+  const p = await day();
+  p.read(1, 2);
+  assert.deepEqual(p.row(), [1, 2]);
+  p.read(1, 4);
+  assert.deepEqual(p.row(), [1, 4], "back to the first and on by its next link");
+  p.read(1, 4, 1, 4);
+  assert.deepEqual(p.row(), [1, 4]);
+  p.read(5, 7);
+  assert.deepEqual(
+    [p.row(), p.closed()],
+    [
+      [5, 7],
+      [4, 1, 2],
+    ],
+  );
+  p.docs.go("back", p.cx);
+  p.docs.go("back", p.cx);
+  assert.equal(p.docs.doc().title, "Doc 4");
+  assert.ok(p.row().includes(4) && !p.closed().includes(4));
+});
+
+test("the doc you were in as a question came is still there once Next took you on from it", async () => {
+  const p = await day();
+  p.read(1, 3);
+  p.docs.cameIn = true;
+  p.docs.runCommand("done", p.cx);
+  localStorage.setItem("looked", JSON.stringify({ [key("d1.md")]: 1, [key("d3.md")]: 2 }));
+  p.docs.goNext(p.docs.doc(), p.docs.doc(key("d6.md")), p.cx, true);
+  assert.deepEqual([...p.row()].sort(), [1, 6]);
+});
+
+test("a file from outside the docs gives up its tab too, and a kept doc that moves keeps its pin", async () => {
+  const p = await day();
+  const file = { ...p.docs.doc(key("d1.md")), key: "C:/notes/a.md", path: "C:/notes/a.md", title: "Doc 99" };
+  p.docs.visitors.set(file.key, file);
+  p.docs.show(file.key, p.cx);
+  localStorage.setItem("looked", JSON.stringify({ [file.key]: 1 }));
+  p.read(1, 2);
+  assert.deepEqual([p.docs.open, p.closed()], [[key("d1.md"), key("d2.md")], [99]]);
+
+  localStorage.setItem("tabs.kept", JSON.stringify(["~/docs/old/plan.md"]));
+  localStorage.setItem("tabs.closed", JSON.stringify(["~/docs/older/plan.md"]));
+  host.state.shared["tc.docs.moved"] = { "~/docs/old/plan.md": key("d1.md"), "~/docs/older/plan.md": key("d4.md") };
+  p.read(7, 8);
+  assert.deepEqual([p.row(), p.docs.bar().docs[0].kept], [[1, 7, 8], true]);
+  assert.ok(p.closed().includes(4));
+});
+
+test("a doc that moves while its tab is open keeps the tab and its pin, and stays on screen", async () => {
+  const p = await day();
+  p.read(1);
+  p.docs.runCommand(`keep=${key("d1.md")}`, p.cx);
+  p.read(2);
+  const place = p.docs.scrolls.get(key("d2.md"));
+  for (const n of [1, 2]) {
+    p.files[`moved-${n}.md`] = p.files[`d${n}.md`];
+    delete p.files[`d${n}.md`];
+  }
+  await p.docs.load(p.cx);
+  assert.deepEqual(
+    p.docs.bar().docs.map(({ title, on, kept }) => [title, on, kept]),
+    [
+      ["Doc 1", false, true],
+      ["Doc 2", true, false],
+    ],
+  );
+  assert.equal(p.docs.scrolls.get(key("moved-2.md")), place);
+  p.docs.go("back", p.cx);
+  assert.equal(p.docs.doc().title, "Doc 1");
+});
+
+test("a doc that's up in another tab of Herdr's keeps its tab here", async () => {
+  const p = await day();
+  p.read(1, 2);
+  host.state.panes = [...(host.state.panes ?? []), { pane: "other", mod: "tc-docs", tab: "tab9" }];
+  host.state.shared["tc.docs.shown"] = { other: { path: p.docs.doc(key("d1.md")).path } };
+  p.read(4, 5);
+  assert.deepEqual(p.row(), [1, 4, 5]);
+});
+
+test("the tabs open from before go at once, with a line that brings them all back, and then they stay", async () => {
+  const p = await day();
+  for (const n of [1, 2, 3, 4, 5, 7, 8]) p.docs.open.push(key(`d${n}.md`));
+  p.docs.save();
+  localStorage.removeItem("tabs.kept");
+  p.docs.tidiedFirst = false;
+  p.docs.settled = true;
+  p.docs.onScreen = () => false;
+  p.docs.newDay(p.cx);
+  assert.equal(p.row().length, 7, "never out of your sight");
+  p.docs.onScreen = () => true;
+  p.docs.newDay(p.cx);
+  assert.deepEqual(p.row(), [3, 8]);
+  assert.deepEqual(
+    p.said.map(({ title, action }) => [title, action.name]),
+    [["Closed 5 docs that don’t need you", "tc-docs.bring-back"]],
+  );
+  assert.equal(p.docs.bar().together, 5);
+  p.docs.runCommand("bring-back", p.cx);
+  assert.deepEqual([p.row(), p.closed()], [[1, 2, 4, 5, 7, 3, 8], []]);
+  p.read(9);
+  assert.deepEqual(p.row(), [1, 2, 4, 5, 7, 3, 8, 9]);
+
+  // Pressed from a session, with no page on screen: Docs opens with them.
+  for (const n of [1, 2, 4]) p.docs.close(key(`d${n}.md`), p.cx);
+  localStorage.setItem("tabs.together", JSON.stringify([1, 2, 4].map((n) => key(`d${n}.md`))));
+  p.docs.takes({ path: null, back: true }, p.cx);
+  assert.deepEqual(p.row(), [1, 2, 4, 5, 7, 3, 8, 9]);
+  p.docs.newDay(p.cx);
+  assert.equal(p.said.length, 1, "it's said once");
+  for (const n of [1, 2, 4]) p.docs.close(key(`d${n}.md`), p.cx);
+  p.read(1);
+  p.docs.runCommand("bring-back", p.cx);
+  assert.ok(
+    [1, 2, 4].every((n) => p.row().includes(n)),
+    "with one of them open already, the line brings back the rest",
+  );
+  p.docs.open = [1, 2, 4, 5, 7, 3, 8, 9].map((n) => key(`d${n}.md`));
+  p.docs.save();
+  localStorage.setItem("tabs.kept", "[]");
+  p.docs.tidiedFirst = false; // As after a reload.
+  p.docs.newDay(p.cx);
+  assert.equal(p.row().length, 8, "and only the first time");
+  localStorage.setItem("tabs.kept", JSON.stringify(p.docs.open));
+});
+
+test("closing a doc by hand says what you wrote is kept, and it's still there when it opens again", async () => {
+  const p = await day();
+  p.read(1);
+  p.docs.runCommand("comment=open 1", p.cx);
+  p.docs.comments.input.set_value("Half a thought");
+  p.docs.comments.input.listeners.change?.({}, p.cx);
+  p.docs.runCommand("close", p.cx);
+  assert.deepEqual([p.row(), p.said.map(({ title }) => title)], [[], ["Your comment is kept"]]);
+  assert.equal(host.state.shared["tc.docs.comments"][key("d1.md")].drafts[0].text, "Half a thought");
+  p.read(3);
+  p.docs.runCommand("answer=1a", p.cx);
+  p.docs.runCommand(`close=${key("d3.md")}`, p.cx);
+  assert.equal(p.said.at(-1).title, "Your answer is kept");
+  p.read(4);
+  p.docs.runCommand("close", p.cx);
+  assert.equal(p.said.length, 2, "nothing to say of one with nothing in it");
+});
+
+test("a doc you keep outlives a day alone and a reload, and closing it by hand lets it go", async () => {
+  const p = await day();
+  p.read(1);
+  p.docs.runCommand(`keep=${key("d1.md")}`, p.cx);
+  p.read(2, 4, 5);
+  localStorage.setItem("looked", JSON.stringify({ [key("d1.md")]: 1 }));
+  p.docs.closeStale(p.cx);
+  assert.ok(p.row().includes(1));
+  const again = await page();
+  assert.ok(again.docs.open.includes(key("d1.md")));
+  again.docs.runCommand(`close=${key("d1.md")}`, again.cx);
+  again.docs.show(key("d1.md"), again.cx);
+  assert.equal(again.docs.bar().docs.find((one) => one.key === key("d1.md")).kept, false);
+});
+
+test("a doc that moved, as another page read first, has one tab in a page that hasn't read it yet", async () => {
+  const p = await day(),
+    other = new (await docsMod()).default(),
+    cx = context();
+  p.read(1, 2);
+  other.init(null, cx);
+  await settle();
+  p.files["moved-2.md"] = p.files["d2.md"];
+  delete p.files["d2.md"];
+  await other.load(cx);
+  p.read(4);
+  await p.docs.load(p.cx);
+  assert.deepEqual(
+    p.docs.bar().docs.map(({ title }) => title), // Doc 1 stays one doc longer, as this page can't tell of the moved one yet.
+    ["Doc 1", "Doc 2", "Doc 4"],
+  );
+  assert.equal(new Set(p.docs.open).size, p.docs.open.length);
+});
+
+test("the menu of pages lists the docs you closed on every page, and a press there opens one", async () => {
+  const p = await day();
+  p.read(1, 2, 4);
+  p.docs.show(null, p.cx);
+  const bar = new p.bar.constructor(p.cx);
+  bar.pages.setOpen(true, p.cx);
+  bar.width = 1000;
+  const el = bar.draw(bar.motion.on(theme(), p.cx), { pane: "p1", tab: "tab1" }, p.docs.bar(), p.cx);
+  assert.match(text(el), /Closed docs.*Doc 1/s);
+  assert.ok(find(el, `closed-${key("d1.md")}`));
+  const closed = Array.from({ length: 7 }, (_, i) => ({ key: `k${i}`, title: `Gone ${i}` })),
+    nine = bar.draw(
+      bar.motion.on(theme(), p.cx),
+      { pane: "p1", tab: "tab1" },
+      { ...p.docs.bar(), closed, together: 9 },
+      p.cx,
+    );
+  assert.match(text(nine), /Last 7 closed docs.*Bring back all 9/s, "it says why nine come back from a list of seven");
+});
+
 const good = (files, name) => {
   files[name] = files[name].replace(/needs you: .*/, "good, that's settled");
 };
@@ -3886,7 +4189,9 @@ const good = (files, name) => {
 test("tidying up never closes the doc being read, one that changed since, or one with no time kept yet", async () => {
   const files = { "a.md": "# A\n\na\n", "b.md": "# B\n\nb\n", "c.md": "# C\n\nc\n" };
   const { docs, cx } = await open(files, here);
-  for (const name of ["a.md", "b.md", "c.md"]) docs.show(key(name), cx);
+  docs.show(key("c.md"), cx);
+  docs.open = ["a.md", "b.md", "c.md"].map(key);
+  docs.save();
   const old = Date.now() - 9 * 86400000;
   localStorage.setItem("looked", JSON.stringify({ [key("b.md")]: old, [key("c.md")]: old }));
 

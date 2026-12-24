@@ -834,6 +834,8 @@ const ROWS = {
             doc("b", "Words for the banner", { asks: true, questions: [], ask: "" }),
             doc("c", TASK),
           ],
+          kept = [doc("a", "Which date goes on an invoice", { on: true }), doc("b", TASK, { kept: true })],
+          held = [doc("a", "Words for the banner", { on: true, kept: true }), doc("b", TASK, { unsent: true })],
           tools = { changes: true, find: false, contents: false, beside: false, wide: false, font: null },
           pile = {
             rows: open.slice(0, 2).map(({ key, title, on }) => ({ key, title, name: LONG, why: "2 questions", on })),
@@ -845,6 +847,8 @@ const ROWS = {
           ["A doc, with others open", 1040, v.made[0], own("docs", { docs: open, tools, pile })],
           ["In half a window", 640, v.made[1], own("docs", { docs: open, tools, pile })],
           ["Nothing to go back to, and no doc", 420, v.made[2], own("home", { back: false })],
+          ["Beside one you keep", 640, v.made[3], own("docs", { docs: kept, tools })],
+          ["On one you keep, beside a comment not sent", 640, v.made[4], own("docs", { docs: held, tools })],
         ].map(([says, w, bar, what]) => {
           bar.width = w;
           return [
@@ -858,7 +862,7 @@ const ROWS = {
         });
       },
       {
-        make: (cx) => [1, 2, 3].map(() => new PageBar(cx)),
+        make: (cx) => [1, 2, 3, 4, 5].map(() => new PageBar(cx)),
         not: { over: "its buttons are the ones above", down: "its buttons are the ones above" },
       },
     ),
