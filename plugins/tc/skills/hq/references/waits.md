@@ -1,5 +1,7 @@
 # When a wait returns
 
+Any lines about my Inbox come from `inbox-check.sh`, run as the wait started. Settle each that still holds.
+
 Message me only for a finished result, a question I have to answer, or a failure that needs me. These returns aren't news, so start the next wait while a child still works and say nothing:
 
 - `reason: timeout`, or a worker whose `turn` hasn't moved since you last looked.
@@ -14,7 +16,7 @@ Message me only for a finished result, a question I have to answer, or a failure
 
 `reason: slow` names each step that got slower than usual today, with the minutes it lost. In a repo of mine, start a worker that day, unasked, to fix the cause with no check dropped, and tell me once it's live. Elsewhere, bring me the numbers and a proposed fix.
 
-`reason: error` names each way one of our Herdr panels failed to draw, which I saw as a red bar over it, told once a day each. `~/.local/state/herdr-errors.jsonl` has the counts and traces. Give it to the worker on that panel, or start one, unasked, and tell me once it's fixed. It has only failed draws: a press that did nothing or a row missing from a list of files isn't in it, and a panel that couldn't start is in `herdr-app status`.
+`reason: error` names each way one of our Herdr panels failed to draw, which I saw as a red bar over it. `~/.local/state/herdr-errors.jsonl` has the counts and traces. Give it to the worker on that panel, or start one, unasked, and tell me once it's fixed. It has only failed draws: a press that did nothing or a row missing from a list of files isn't in it, and a panel that couldn't start is in `herdr-app status`.
 
 `reason: moved` lists children whose turn or status changed while the wait itself stayed silent. Treat each as a return for that worker. Check a worker between waits with `hc ls --json`, since `hc get` marks its news seen and the wait then misses it.
 

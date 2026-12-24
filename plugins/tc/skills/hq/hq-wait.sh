@@ -10,7 +10,8 @@
 # work that got slower than usual today, looked at once an hour, "reason: error"
 # with each way one of our Herdr panels failed to draw, once a day, "reason: idle"
 # when no child is working, blocked, or starting and none has a question open
-# in Docs, or the wait's own `"reason":"timeout"` after two hours. Herdr lists a session
+# in Docs, or the wait's own `"reason":"timeout"` after two hours. As it starts it
+# also prints what inbox-check.sh finds, which ends no wait. Herdr lists a session
 # that only holds a background shell under Waiting, so a wait held with
 # nothing to hear would show HQ waiting all day; that is why it returns
 # idle, at the start after a short grace and at any check after. The checks
@@ -401,6 +402,10 @@ keep_since() {
 # wait starts can't leave it running to take the next news.
 trap 'kill "$!" "$watch_pid" 2>/dev/null; rm -f "$can_go" "$can_go.$$"; hand_off; rm -f "$answers.at"; keep_since; cleanup; exit 143' TERM INT HUP
 
+# Beside the wait, so it starts no later for it.
+bash "$(dirname "$0")/inbox-check.sh" &
+inbox_pid=$!
+
 say_can_go
 
 # An answer from between two runs needs no wait. A child that moved then too is
@@ -595,6 +600,7 @@ say_can_go ended
 answered
 keep_since
 
+wait "$inbox_pid"
 [ -n "$news" ] && cat "$out"
 if [ -s "$answers" ]; then
   echo "reason: answered"

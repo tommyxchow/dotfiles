@@ -5,9 +5,10 @@
 # settled in one and left in the other keeps asking. It also names a question
 # whose first option or whose pick isn't a, since a is the pick everywhere else,
 # and one with a picture its doc doesn't have over the choices, where the Inbox
-# takes it from. It says so when it couldn't compare. It only reads: the board, what
-# Docs shares in Herdr's shared.json, and the docs that ask. pickup.sh runs
-# it, and HQ runs it on a status. Portable to Git Bash on Windows and bash 3.2
+# takes it from, and one none of its docs has a heading for, with choices under
+# it, so there is nothing to pick. It says so when it couldn't compare. It only
+# reads: the board, what Docs shares in Herdr's shared.json, and the docs. hq-wait.sh
+# and pickup.sh run it, and HQ runs it on a status. Portable to Git Bash on Windows and bash 3.2
 # on macOS.
 here="$(cd "$(dirname "$0")" && pwd)"
 . "$here/board.sh" || exit 0
@@ -19,7 +20,8 @@ shared="${HERDR_APP_HOME:-$HOME/.config/herdr-app}/shared.json"
 home="$HOME"
 command -v cygpath >/dev/null 2>&1 && home=$(cygpath -m "$HOME")
 
-# A line that starts with a tab names a doc in the Inbox, for the loop below.
+# A line that starts with a tab names a doc in the Inbox, for the loop below, and
+# one that starts with # a question on the board with each doc its line names.
 found=$(needs_you=$(section "Needs you" | tr -d '\r') jq -r --arg home "$home" '
   def short: if ascii_downcase | startswith(($home | ascii_downcase) + "/") then "~" + .[($home | length):] else . end;
   # From the start of yesterday on, as asksNow in docs-page.js has it.
@@ -34,11 +36,12 @@ found=$(needs_you=$(section "Needs you" | tr -d '\r') jq -r --arg home "$home" '
       | select(any($lines[]; contains($path)) | not)
       | "\"\(.title)\" asks in the Inbox, but no Needs you line names it. If its choice is settled, run: herdr-app do \"tc-docs.mark-done=\(.path)\". If it is still open, name \($path) on its line there; if it is another session'"'"'s, leave it.")),
     ($lines[] | . as $line
-      | (capture("^- (?:\\*\\*)?(?<number>[0-9]+)\\.") // empty).number as $number
+      | (capture("^- (?:\\*\\*)?(?<number>[0-9]+)(?:\\.|\\*\\*|(?= \\())") // empty).number as $number
       | (select(any($asking[]; . as $path | $line | contains($path)) | not)
           # A path can hold spaces, so one that began before another file is cut back to the last.
           | (capture("(?<path>~/[^`;()]*?\\.md)") // empty).path | "~/" + (split("~/") | last)
           | "Question \($number) on the board names \(.), whose verdict doesn'"'"'t say it needs Tommy. Drop the line if it is answered, or fix the verdict."),
+        ([scan("~/[^`;()]*?\\.md\\b") | "~/" + (split("~/") | last)] | select(. != []) | "#\($number)\t" + join("\t")),
         ((capture("\\b(?<letter>[b-z]), pick\\b") // capture("\\bpick (?<letter>[b-z])\\b") // empty).letter
           | "Question \($number) on the board has \(.) as its pick. Put the pick first, as a."),
         (select(test("\\.(png|jpe?g|gif|webp|svg)\\b"; "i"))
@@ -56,7 +59,7 @@ found=$(needs_you=$(section "Needs you" | tr -d '\r') jq -r --arg home "$home" '
 # on from other letters on purpose.
 printf '%s\n' "$found" | tr -d '\r' | while IFS= read -r line; do
   case "$line" in
-    "") continue ;;
+    "" | "#"*) continue ;;
     $'\t'*) ;;
     *) printf '%s\n' "$line"; continue ;;
   esac
@@ -81,4 +84,21 @@ printf '%s\n' "$found" | tr -d '\r' | while IFS= read -r line; do
     count && tolower($0) ~ /recommended:|\(recommended\)/ { asks = 1 }
     END { told() }'
 done
+
+# Read with Docs' own reader, so this finds a question exactly where Docs offers one.
+shared_js="$(cd "$(dirname "$0")" && pwd -P)/../../../../herdr-app/shared"
+asked=$(printf '%s\n' "$found" | tr -d '\r' | grep '^#') || exit 0
+printf '%s\n' "$asked" | node --input-type=module -e '
+  import { existsSync, readFileSync } from "node:fs";
+  import { pathToFileURL } from "node:url";
+  const [folder, home] = process.argv.slice(1);
+  const { pageOf } = await import(pathToFileURL(`${folder}/markdown.js`));
+  const { questionsIn } = await import(pathToFileURL(`${folder}/questions.js`));
+  const numbers = (path) => questionsIn(pageOf(readFileSync(path, "utf8"))).map((question) => question.id);
+  for (const line of readFileSync(0, "utf8").split("\n").filter(Boolean)) {
+    const [number, ...named] = line.slice(1).split("\t");
+    const docs = named.filter((path) => existsSync(home + path.slice(1)));
+    if (docs.length && !docs.some((path) => numbers(home + path.slice(1)).includes(number)))
+      console.log(`Question ${number} on the board names ${docs.join(" and ")}, which has no heading with that number and choices under it, so there is nothing to pick. Add it there as "## ${number}. <the question>", or drop the line if it is answered.`);
+  }' "$shared_js" "$home" 2>/dev/null || echo "The docs the board names couldn't be read for their questions."
 exit 0

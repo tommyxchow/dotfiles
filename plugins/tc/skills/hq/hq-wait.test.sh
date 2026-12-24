@@ -29,6 +29,8 @@ hq="$tmp/hq"
 stub="$tmp/stub"
 mkdir -p "$hq" "$stub/bin"
 cp "$here/hq-wait.sh" "$hq/"
+real_check() { printf 'exec bash "%s/inbox-check.sh"\n' "$here" >"$hq/inbox-check.sh"; }
+real_check
 # hc get answers with HQ's foreground pid from $STUB/fg, 100 by default, and
 # hc ls with $STUB/ls, or one working child when there is none, or fails when
 # $STUB/ls-fails exists. $STUB/on-ls runs first, for what happens just then.
@@ -697,6 +699,29 @@ quiet_for 2 "a list from an earlier HQ process in this terminal read as moves"
 rm -f "$handoff"
 children t7g stuck-watch 5 working t8a sidebar-tidy 2 done >"$stub/ls"
 quiet_for 2 "the first run of an HQ read its workers as moves"
+
+# It says what the Inbox can't offer while it goes on waiting.
+reset
+board="$HOME/.local/state/hq/board.md"
+mkdir -p "$HOME/docs"
+printf '# Hold\nVerdict: good, nothing for you: with HQ\n' >"$HOME/docs/hold.md"
+printf '## Needs you\n- **9.** hold: go live? a (pick) yes / b no. See ~/docs/hold.md\n' >"$board"
+echo '{ "tc.docs.needs": [], "tc.docs.questions": [] }' >"$HOME/.config/herdr-app/shared.json"
+named() { grep -q "^Question 9 on the board names ~/docs/hold.md, which has no heading" "$stub/quiet.out"; }
+quiet_for 2 "a question its doc doesn't have ended the wait" named
+named || { echo "FAIL  a question its doc doesn't have should be named: $(cat "$stub/quiet.out")"; failed=1; }
+rm -f "$board"
+# A slow look at the Inbox doesn't hold up the wait's start, and what it finds is still told once news ends it.
+reset
+cat >"$hq/inbox-check.sh" <<'EOF'
+for _ in {1..200}; do [ -e "$STUB/hc.pid" ] && break; sleep 0.1; done
+[ -e "$STUB/hc.pid" ] && sleep 1 && echo "found late"
+EOF
+echo '{"children":[{"status":"done","terminal":"t3","turn":2}],"ended":true,"reason":"children"}' >"$stub/news"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "a slow look at the Inbox doesn't hold up the wait, and is still told" 0 "^found late$" "$code" "$out"
+check "beside the news" 0 '"terminal":"t3"' "$code" "$out"
+real_check
 
 # With no child working or blocked, nothing can bring news, so the wait
 # returns rather than keep HQ's row busy for two hours.

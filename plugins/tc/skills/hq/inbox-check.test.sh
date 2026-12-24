@@ -28,7 +28,14 @@ cat >"$board" <<'BOARD'
 - 6. words: Three lines (a, pick: yes / b: no). Picture ~/docs/words/before-after.png, options in ~/docs/words/plan.md
 - 7. feed: Which feed (a, pick: new / b: old). Built from ~/docs/feed/plan.md, options in ~/docs/feed/picks.md
 - 8. gone: Which gone (a, pick: x / b: y). Picture ~/docs/gone/one.png, options in ~/docs/gone/plan.md
-Last question this session: 8
+- **9.** hold: does it go live (a, pick: yes / b: no). See ~/docs/hold/plan.md
+- **10.** retro: does it push (a, pick: yes / b: no). Built from ~/docs/hold/plan.md, options in ~/docs/retro/Retro 1.md
+- **11.** retro: does it build (a, pick: yes / b: no). See ~/docs/retro/Retro 1.md
+- **12.** retro: does it wait (a, pick: yes / b: no). See ~/docs/retro/Retro 1.md
+- **13.** retro: does it stay (a, pick: yes / b: no). See ~/docs/retro/Retro 1.md
+- **14.** retro: does it go (a, pick: yes / b: no). See ~/docs/retro/Retro 1.md
+- 15 (12/24): retro: does it end? a (pick) yes / b no. See ~/docs/retro/Retro 1.md
+Last question this session: 15
 
 ## Workers
 - old: its choice was settled, ~/docs/old/plan.md · worker
@@ -64,9 +71,47 @@ cat >"$home/docs/nav/plan.md" <<'DOC'
 - **4a. Blue.** Recommended: ours.
 - **4b. Green.**
 DOC
+# A worker's doc HQ named on the board without adding the question to it.
+mkdir -p "$home/docs/hold" "$home/docs/retro"
+cat >"$home/docs/hold/plan.md" <<'DOC'
+# Hold
+Verdict: good, nothing for you: with HQ
+## 1. What was built
+```
+## 9. Does it go live?
+- **a. Yes.** Recommended: it works.
+```
+- **a. Yes.** Recommended: it works.
+- **b. No.**
+DOC
+cat >"$home/docs/retro/Retro 1.md" <<'DOC'
+# Retro
+### 10. Does it push?
+#### Choices
+- **a. Yes.** Recommended: it works.
+- **b. No.**
+
+**11. Does it build?**
+- **11a (recommended): yes.** It works.
+- **11b. No.**
+## 12. Does it wait?
+Nobody wrote the choices.
+## Details
+- **a. Yes.** Recommended: it works.
+- **b. No.**
+## 13. Does it stay?
+### Built this way, say if not
+- **a.** A blue button. You'd get green instead.
+- **b.** A short label. You'd get a long one instead.
+### 14. Does it go?
+### Options
+- **a. Yes.** Recommended: it works.
+- **b. No.**
+DOC
 cat >"$shared" <<JSON
 {
   "tc.docs.needs": [
+    { "path": "$native/docs/retro/Retro 1.md", "title": "Retro", "at": $now },
     { "path": "$native/docs/nav/plan.md", "title": "The menu", "at": $now },
     { "path": "$native/docs/words/plan.md", "title": "Words", "at": $now },
     { "path": "$native/docs/feed/picks.md", "title": "Feed", "at": $now },
@@ -110,10 +155,24 @@ lacks 'Question 6' "a line that names a picture and then the doc that asks is no
 lacks 'Question 7' "nor one that names another doc before it"
 has 'Question 8 on the board names ~/docs/gone/plan.md,' "a path after a picture's is named alone"
 has 'Question 8 on the board names a picture' "and a picture its doc's question doesn't have is listed"
+has 'Question 9 on the board names ~/docs/hold/plan.md, which has no heading with that number' "a question its doc doesn't have is listed"
+lacks 'Question 10 ' "one whose doc has it as ### is not, though the line names another doc first"
+lacks 'Question 11 ' "nor one titled in bold"
+has 'Question 12 on the board names ~/docs/retro/Retro 1.md, which has no heading with that number' "a heading with no choices of its own is listed"
+has 'Question 13 on the board' "so is one over a list of what was built"
+lacks 'Question 14 ' "one with its choices under a heading of their own is not"
+has 'Question 15 on the board' "a number with no dot after it is a question too"
 lacks 'Last week' "a doc saved before yesterday isn't in the Inbox, so it is not listed"
 lacks 'Edited since' "nor is one that asked before yesterday and was only saved again since"
 lacks 'Answered' "a doc that asks nothing now is not listed"
-[ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" = 8 ] || { echo "FAIL  each finding is one line, got: $out"; failed=1; }
+[ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" = 13 ] || { echo "FAIL  each finding is one line, got: $out"; failed=1; }
+# HQ reaches it through a link to the skill's folder, and Docs' reader is found from where it really is.
+MSYS=winsymlinks:nativestrict ln -s "$here" "$tmp/skill" || { echo "FAIL  no link could be made"; failed=1; }
+[ "$(HOME="$home" HERDR_APP_HOME="" bash "$tmp/skill/inbox-check.sh")" = "$out" ] || { echo "FAIL  through a link it should find the same"; failed=1; }
+mkdir "$tmp/alone"
+cp "$here/inbox-check.sh" "$here/board.sh" "$tmp/alone/"
+out=$(HOME="$home" HERDR_APP_HOME="" bash "$tmp/alone/inbox-check.sh")
+has "The docs the board names couldn't be read" "without Docs' reader it says so"
 
 printf '## Needs you\nNothing open.\n' >"$board"
 echo '{ "tc.docs.needs": [], "tc.docs.questions": [] }' >"$shared"
