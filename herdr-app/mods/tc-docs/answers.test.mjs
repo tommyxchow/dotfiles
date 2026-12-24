@@ -841,13 +841,14 @@ test("a wait from a session that has already closed keeps its address, so the an
   assert.match(bar(page), /Copy answers/);
 });
 
-test("a session named like its doc's folder gets the answers, as the page says it's its doc, but no one-click one", async () => {
+test("a session named like its doc's folder gets the answers, but no one-click one where it started after the doc was saved", async () => {
+  const later = Date.now() + 60_000;
   const body = PICKS.replace(/\n## 21[\s\S]*$/, "\n");
   const page = await open({
     body,
     from: null,
     dir: "/fake/home/docs/nav",
-    terminals: [{ ...HQ, address: "t3", name: "nav" }],
+    terminals: [{ ...HQ, address: "t3", name: "nav", created_ms: later }],
   });
   const { asker } = await loadMod("tc-docs/answers.js");
   assert.deepEqual(asker(page.docs.doc()), { name: "nav", address: "t3", guessed: true });
@@ -858,11 +859,18 @@ test("a session named like its doc's folder gets the answers, as the page says i
     from: null,
     dir: "/fake/home/docs/nav",
     terminals: [
-      { ...HQ, address: "t3", name: "nav", labels: {} },
+      { ...HQ, address: "t3", name: "nav", labels: {}, created_ms: later },
       { ...HQ, address: "t1", name: "hq", labels: { "tc.agent": "hq" } },
     ],
   });
   assert.match(bar(kept), /answered.*Send to nav$/, "with HQ here too");
+  const since = await open({
+    body,
+    from: null,
+    dir: "/fake/home/docs/nav",
+    terminals: [{ ...HQ, address: "t3", name: "nav" }],
+  });
+  assert.deepEqual(asker(since.docs.doc()), { name: "nav", address: "t3" }, "one that was there as it was saved is it");
 });
 
 test("with its session gone, or never known, a doc's answers go to HQ while that's here", async () => {

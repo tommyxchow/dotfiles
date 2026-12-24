@@ -2764,6 +2764,59 @@ test("with no HQ, a doc's questions are answered here and go to the session that
   assert.deepEqual(host.ran, [[`tc-docs.answered=${PICKS}`, undefined]]);
 });
 
+const TWO = (n, title) => ({ ...asking().questions[0], id: String(n), key: `${title}${n}`, title: `${title} ${n}?` });
+test("with HQ here too, a doc's own questions have their choices, each doc's under its title, and go to its session", async () => {
+  const other = `${HOME}/docs/export/plan.md`,
+    docs = [
+      asking({ questions: [TWO(1, "Name"), TWO(2, "Name")] }),
+      asking({
+        key: "~/docs/export/plan.md",
+        path: other,
+        title: "Export",
+        to: { address: "t6", name: "export" },
+        questions: [TWO(1, "Date")],
+      }),
+    ];
+  const { ids, row, cx, sent, sections } = await answerHQ({
+    files: { [BOARD]: "## Needs you\n" },
+    shared: { "tc.docs.needs": [needs[0], { ...needs[0], path: other, title: "Export" }], "tc.docs.questions": docs },
+  });
+  const asks = sections.inbox.answers().groups.map(({ to, title, asks }) => [to.address, title, asks.length]);
+  assert.deepEqual(asks, [
+    ["t5", "Picks", 2],
+    ["t6", "Export", 1],
+  ]);
+  assert.deepEqual(
+    ids().filter((id) => /^(question|row-needs)/.test(id)),
+    [`question-${PICKS}-Name1`, `question-${PICKS}-Name2`, `question-${other}-Date1`],
+  );
+  click(row(`question-row-${other}-Date1`), cx);
+  click(row(`choice-${other}-Date1-a`), cx);
+  click(row(`send-${other}-Date1`), cx);
+  await settle();
+  assert.deepEqual(sent, [["send", "t6", '1a\n\nAnswered in the sidebar, on "Export".']]);
+});
+
+test("a doc's question that HQ puts on its board shows once, there, with what was picked in the doc", async () => {
+  const files = { [BOARD]: "## Needs you\n", [PICKS]: "# Picks" },
+    { ids, row, cx, sections } = await answerHQ({
+      files,
+      shared: { "tc.docs.needs": [needs[0]], "tc.docs.questions": docWith([LOOK]) },
+    });
+  click(row(`question-row-${PICKS}-k10`), cx);
+  click(row(`choice-${PICKS}-k10-b`), cx);
+  files[BOARD] = board;
+  await sections.load(cx);
+  redraw(sections.inbox, cx);
+  assert.deepEqual(
+    ids().filter((id) => /k10|question-10|row-needs/.test(id)),
+    ["question-10"],
+  );
+  const { groups } = sections.inbox.answers(),
+    ask = groups[0].asks.find(({ id }) => id === "10");
+  assert.equal(sections.answering.answer(ask).pick, "b");
+});
+
 test("a doc whose session has closed, with more than four questions, or with choices that can't be read stays one row", async () => {
   const [one] = asking().questions,
     five = [1, 2, 3, 4, 5].map((n) => ({ ...one, id: String(n), key: `k${n}` }));
@@ -4918,8 +4971,12 @@ test("a doc moved while its answers go from here is marked sent where it went", 
 
 test("a doc whose session was found only by its name is left to the Docs page, which says who would get the answers", async () => {
   const doc = asking({ to: { address: "t5", name: "fix-sign-in", guessed: true } });
-  const { ids } = await open({ terminals: [], shared: { "tc.docs.needs": [needs[0]], "tc.docs.questions": [doc] } });
+  const { ids, row } = await open({
+    terminals: [],
+    shared: { "tc.docs.needs": [needs[0]], "tc.docs.questions": [doc] },
+  });
   assert.deepEqual(ids(), [...EMPTY, `row-needs-${PICKS}`]);
+  assert.match(text(row(`row-needs-${PICKS}`)), /Not sure it's theirs, so answer in the doc/);
 });
 
 // ---- answers typed in chat, and questions sent back

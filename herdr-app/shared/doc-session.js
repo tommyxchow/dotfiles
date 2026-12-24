@@ -22,10 +22,11 @@ const firsts = (list, nameOf) => {
 // Reads the sessions once, for many lookups, each giving { name, address }.
 // A session with no name goes by its folder's, then its address, so it can still be answered.
 // - `of(doc, its task's folder)` is the session that asked, else the newest here that calls the doc its
-//   plan, else the one here its folder is named for, marked `guessed`, since another session can have
-//   the same name. `address` is null once that has closed, and the folder's name stands, since that's
-//   what the session was called. Null for a doc with neither. Another computer's sessions are never
-//   guessed at: a plan there has the same path as one here.
+//   plan, else the one here its folder is named for. That one is marked `guessed` unless it's the
+//   only one here with the name and the doc was saved since it started, as another session can have, or
+//   have had, the same name. `address` is null once that has closed, and the folder's name stands, since
+//   that's what the session was called. Null for a doc with neither. Another computer's sessions are
+//   never guessed at: a plan there has the same path as one here.
 // - `named(name)` is the newest running one with that name, or null.
 export function sessionFinder() {
   const live = terminals()
@@ -39,6 +40,8 @@ export function sessionFinder() {
     }),
     byName = firsts(live, named),
     hereByName = firsts(here, named),
+    names = here.map((k) => named(k)?.toLowerCase()),
+    isOnly = (name) => names.indexOf(name.toLowerCase()) === names.lastIndexOf(name.toLowerCase()),
     byAddress = new Map(live.map((k) => [k.address, k]));
   return {
     // What `of` goes by, for what's kept until it changes.
@@ -50,10 +53,11 @@ export function sessionFinder() {
     of(doc, task) {
       const from = asked[doc.key]?.from;
       const sure = (from && byAddress.get(from.address)) || byPlan(doc.path);
-      const found = sure || hereByName(task);
+      const found = sure || hereByName(task),
+        isKnown = sure || (found?.created_ms && doc.at > found.created_ms && isOnly(task));
       const name =
         (found && named(found)) || task || (found ? sessionName(found, found.cwd ?? "") || found.address : from?.name);
-      return name ? { name, address: found?.address ?? null, ...(found && !sure && { guessed: true }) } : null;
+      return name ? { name, address: found?.address ?? null, ...(found && !isKnown && { guessed: true }) } : null;
     },
     named(name) {
       const found = byName(name);

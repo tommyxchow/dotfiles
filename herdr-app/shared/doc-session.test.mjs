@@ -47,6 +47,19 @@ test("then the newest that calls the doc its plan, then the one its folder is na
   });
 });
 
+test("its folder's name is enough when one session here has it and the doc was saved since that started", async () => {
+  const one = agent("t3", { name: "Next-Action", created_ms: 100 }),
+    who = { name: "Next-Action", address: "t3" },
+    at = (when, list) => find(list, null, { ...DOC, at: when });
+  assert.deepEqual(await at(200, [one, agent("t4", { name: "other" })]), who);
+  assert.deepEqual(await at(50, [one]), { ...who, guessed: true }, "a doc from before it is another's");
+  assert.deepEqual(
+    await at(200, [one, agent("t4", { name: "next-action", created_ms: 60 })]),
+    { ...who, guessed: true },
+    "either of two with the name can have saved it",
+  );
+});
+
 test("another computer's session is only ever the one that asked, since a plan there has the same path as one here", async () => {
   const far = [agent("vps/t1", { name: "next-action", labels: { "tc.plan": "~/docs/next-action/plan.md" } })];
   assert.deepEqual(await find(far), { name: "next-action", address: null });
