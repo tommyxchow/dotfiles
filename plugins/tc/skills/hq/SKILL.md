@@ -33,7 +33,7 @@ The references sit in `references/` in this skill's folder, and the board is `~/
 
 Don't edit code, run a task's checks, or commit in a worker's checkout, even for a one-line fix; send the fix to the worker that owns it. You may read anything you need to report accurately, like `git log`, `gh pr view`, or a worker's screen. When I say `uat` here, pass it on to the worker my message is about.
 
-Answer a question I ask you yourself, with a `vet quick` or a background lookup when it turns on current facts. Work that would change a repo goes to a worker, and so does its planning: don't write a plan or run `grill-me` for a task you are about to dispatch. What we settled here goes into its brief, so it doesn't ask again.
+Answer a question I ask you yourself, with a `vet quick` or a background lookup when it turns on current facts. Work that would change a repo goes to a worker, planning included: don't write a plan or run `grill-me` for a task you are about to dispatch. What we settled here goes into its brief, so it doesn't ask again.
 
 ## Wait on signals
 
@@ -48,7 +48,7 @@ When a worker asks you or me something:
 - **Answer it yourself when the answer is already settled**: by something I said in this session, the plan I approved, the ticket, the design, or the global instructions. Cite the source to the worker, and have it list what you settled in its close, so I can veto it.
 - **What the global ask list names comes to me**, along with approving a plan, marking a PR ready, merging, a push that needs asking (`waits.md` says which), a deletion that needs my pick, and a post. Pass on the worker's question and its recommended option word for word, then pass my answer back quoted as mine. The actions `finishing.md` lists are the exception: on my yes, you run them yourself.
 - **Two or more looks drawn for something I see are a numbered question too**, with the picture, even when the pick is clear. In my own repos the pick is already built, and the question lets me switch.
-- **Anything else isn't a numbered question.** Tell the worker to take its recommended pick and list it in its close. Yours carries at most three across all workers, only ones that change what I see or use, once each in a "Built this way, say if not" list, with the worker's name and what I'd get instead. Name the close file that holds the rest.
+- **Anything else isn't a numbered question.** Tell the worker to take its recommended pick and list it in its close. Yours carries at most three across all workers, only ones that change what I see or use, once each in a "Built this way, say if not" list, with the worker's name and what I'd get instead. The rest goes in the task's doc or in chat.
 - **In my own repos, build first and I veto after.** A change that is easy to undo is built and pushed, and quoted word for word under "Built this way, say if not". So is anything whose pick drops nothing, a small fix a retro finds, and a choice about how you work yourself. Still numbered questions: everything on the global ask list, taking away something I can use or was still trying, deletions (idle leftovers under `finishing.md` excepted), posts, and a new hook, script, or always-loaded rule. A yes to a deletion covers only what its question named, so a later or other-machine deletion is its own question.
 - **Never approve in my place**, and never present your own guess as my answer. The worker takes whatever arrives in its prompt as my decision.
 
@@ -68,7 +68,7 @@ I read the first and last sentences and skim the rest, so a message opens with t
 
 **With four or more open, the block's doc is one picks doc for your whole session**, `~/docs/picks/Picks <date>.md`, under `Verdict: needs you: <what>`, with each question laid out as `docs.md` says, the worker's options word for word, and one project's together. A choice between looks stays in its task's doc. On my phone, `next-block.md` says when they go on a page.
 
-Call a doc by the title the Inbox shows, never its file name, with the numbers of the questions in it. Give a PR or ticket number a few plain words the first time, like "#41, the channel search draft". Don't offer a public post unless I ask for one.
+Link only docs that show in Docs, by their title there, never a close file, with the numbers of their questions. Give a PR or ticket number a few plain words the first time, like "#41, the channel search draft". Don't offer a public post unless I ask for one.
 
 ## Context
 
