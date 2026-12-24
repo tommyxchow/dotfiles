@@ -12,6 +12,9 @@
 	fsmonitor = false
 	untrackedCache = false
 	autocrlf = input
+	# Windows only, and ignored elsewhere. Without it, removing a worktree that holds
+	# installed packages or a build stops with "Filename too long".
+	longpaths = true
 [index]
 	skipHash = true
 [init]
