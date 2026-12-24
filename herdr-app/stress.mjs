@@ -1,6 +1,15 @@
 // Times our Herdr panels on made-up data at my real size and at several times that, in a private window (try.sh).
 //
 //   node herdr-app/stress.mjs [size...] [--code <herdr-app folder>] [--lamp-off] [--keep] [--json <file>]
+//   node herdr-app/stress.mjs --pointer [--code <herdr-app folder>]
+//   node herdr-app/stress.mjs --installs [--code <herdr-app folder>]
+//
+// `--pointer` takes about a minute and is for a change to a panel: it sweeps the pointer over the Inbox with confetti lying there, over
+// the agents and over Home, and fails (exit 1) when one draw of ours takes over 16ms, which is a frame. Windows only, since a Mac asks
+// the person before a program may move the pointer.
+//
+// `--installs` takes about two minutes: it saves a shared file four times over, as installs do, and fails when that leaves too much in the
+// memory all panels share. It's for a change to what a panel keeps at the top of a file.
 //
 // A size is how many times my real one: 1 is 3 spaces, 12 agents in two projects, 270 docs and 300 asks (December 2026). With none it takes 1 and 5.
 // `--lamp-off` draws no light over the pages, to see what it costs. `--keep` leaves the window open and prints how to close it.
@@ -16,7 +25,7 @@
 //   cut     how many draws were cut off or threw
 // Keys to a terminal are Herdr's own and aren't timed: what a key waits for at worst is the freeze of `At rest`.
 
-import { execFile, execFileSync } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import {
   cpSync,
   existsSync,
@@ -136,7 +145,7 @@ function picture(width, height, at) {
 
 // The docs named here are the ones the steps open. Real docs are about 5 KB in the middle, 20 at the ninetieth percent, and 250 at most.
 const HEAVY = { "heavy-a": 24, "heavy-b": 24, "huge-a": 90 };
-export function build(home, times) {
+export function build(home, times, { asks: some = true } = {}) {
   const pictures = Array.from({ length: 6 }, (_, i) => picture(1600, 900, i)),
     now = Date.now();
   const put = (name, text, at) => {
@@ -150,19 +159,19 @@ export function build(home, times) {
     pictures.forEach((png, k) => writeFileSync(join(home, "docs", name, `shot-${k}.png`), png));
   });
   for (let i = 0; i < 4; i++)
-    put(`small-${i}`, doc(`A small doc ${i}`, 1, { lines: 8, asks: i === 1 }), 60_000 * (i + 20));
+    put(`small-${i}`, doc(`A small doc ${i}`, 1, { lines: 8, asks: some && i === 1 }), 60_000 * (i + 20));
   const rest = REAL.docs * times - Object.keys(HEAVY).length - 4;
   for (let i = 0; i < rest; i++)
     put(
       `work-${i}`,
-      doc(`Work ${i}: ${said(5, i)}`, i % 10 ? 2 : 6, { asks: i % 40 === 0 }).replace(/!\[[^\n]*\n/g, ""),
+      doc(`Work ${i}: ${said(5, i)}`, i % 10 ? 2 : 6, { asks: some && i % 40 === 0 }).replace(/!\[[^\n]*\n/g, ""),
       3_600_000 * (2 + i * 2),
     );
   // Two projects, since with one on the go the pages never ask which one a doc is from.
   for (const project of PROJECTS) repo(join(home, "Developer", project));
   // HQ's board, with questions as long as real ones.
   const hq = join(home, ".local/state/hq"),
-    asks = Array.from({ length: REAL.questions * times }, (_, i) => {
+    asks = Array.from({ length: some ? REAL.questions * times : 0 }, (_, i) => {
       const [a, b, c] = [1, 2, 3].map((k) => said(24, i + k));
       return `- ${i + 1}. agent-${i + 1}: ${said(22, i)}? (a, pick: ${a} / b: ${b} / c: ${c}).`;
     });
@@ -226,10 +235,11 @@ function repo(code) {
 
 // ---- what goes into the private window's copy of each of our mods, beside stress-probe.js
 
-const OWN = (mod) => `import { probe } from "./stress-probe.js";
+// `first` runs before the panel starts, as text.
+const OWN = (mod, first = "") => `import { probe } from "./stress-probe.js";
 import Own from "./own.js";
 export default class Probed extends Own {
-  init(props, cx) { super.init?.(props, cx); probe(this, cx, "${mod}"); }
+  init(props, cx) { ${first}super.init?.(props, cx); probe(this, cx, "${mod}"); }
 }
 `;
 // What a mod gets as "herdr": the same, and each program it starts is counted.
@@ -241,7 +251,18 @@ export const exec = (program, ...rest) => {
   return herdr.exec(program, ...rest);
 };
 `;
-export const counted = (text, up) => text.replace(/ from "herdr";/g, ` from "${up}/stress-herdr.js";`);
+// And as "gpui-kit": the same, and the draws of a view inside another are counted too. The panel itself is `Probed`, above.
+const KIT = (mod) => `import * as kit from "gpui-kit";
+import { counts } from "./stress-probe.js";
+export * from "gpui-kit";
+export class View extends kit.View {
+  constructor(...args) { super(...args); if (new.target.name !== "Probed") counts(this, "${mod}"); }
+}
+`;
+export const counted = (text, up) =>
+  text
+    .replace(/ from "herdr";/g, ` from "${up}/stress-herdr.js";`)
+    .replace(/ from "gpui-kit";/g, ` from "${up}/stress-kit.js";`);
 function countIn(folder, up) {
   for (const name of readdirSync(folder).filter((name) => name.endsWith(".js"))) {
     const file = join(folder, name);
@@ -294,7 +315,7 @@ const bash = process.platform === "win32" ? "C:/Program Files/Git/bin/bash.exe" 
 // Opens the window on what `build(home, times)` writes and gives what `scenes` measured there. `scenes` is handed the window: its
 // `steps(list)` does some and gives what each took, `command(...)` is a window command, `again()` loads our panels anew,
 // `shot(file)` saves a picture, and `app` is its Herdr folder.
-// `states` are what the made-up agents are at, one after the other.
+// `states` are what the made-up agents are at, one after the other, and `first` is run in each mod it names before that starts.
 const STATES = ["working", "idle", "blocked", "working", "done", "working"];
 export async function measure({
   times,
@@ -305,6 +326,7 @@ export async function measure({
   lampOff = false,
   keep = false,
   states = STATES,
+  first = {},
 }) {
   // The real path, since macOS links /tmp to another folder and Herdr checks what a mod reads by the real one.
   const temp = realpathSync(process.platform === "win32" ? tmpdir() : "/tmp"),
@@ -419,7 +441,8 @@ export async function measure({
       for (const [file, text] of [
         ["stress-acts.js", acts],
         ["stress-herdr.js", COUNTED],
-        ["main.js", OWN(name)],
+        ["stress-kit.js", KIT(name)],
+        ["main.js", OWN(name, first[name])],
       ])
         writeFileSync(join(at, file), text);
     }
@@ -461,7 +484,7 @@ export async function measure({
     const again = async () => {
       for (const name of ours) {
         const main = join(app, "mods", name, "main.js");
-        writeFileSync(main, `${OWN(name)}// ${n}\n`);
+        writeFileSync(main, `${OWN(name, first[name])}// ${n}\n`);
       }
       await sleep(1000);
     };
@@ -497,6 +520,125 @@ async function docs({ steps, command, again }) {
 
 // Where the last run is kept, for the board (board.mjs) to show beside how long each part takes.
 export const SCREENS = join(process.env.XDG_STATE_HOME ?? join(homedir(), ".local/state"), "herdr-photos/stress.json");
+// Over what the pointer goes, in px of the window at zoom 1, `of` which panels, and what it opens first. `rows` are the small views in one.
+const SWEEPS = [
+  { name: "Over the Inbox's confetti", x: [16, 420], y: [112, 134], of: ["tc-side inbox", "tc-side rows"] },
+  { name: "Over the agents", x: [16, 420], y: [330, 800], of: ["tc-side agents", "tc-side rows"] },
+  { name: "Over Home", x: [470, 1880], y: [120, 1000], of: ["tc-docs", "tc-docs rows"], page: "home" },
+];
+const FRAME = 16,
+  SWEEP_MS = 3000,
+  TRIES = 3,
+  WHOLE = 3, // How often a second a panel may be drawn whole meanwhile. That says the same on a busy computer, and what lags is that.
+  ARRIVED = 20;
+// The day's confetti, already thrown and lying there.
+const LIES = `localStorage.setItem("confetti", '${JSON.stringify({ day: dayOf(Date.now()), swept: false })}'); `;
+async function sweeps({ steps, command, app }) {
+  const pid = readFileSync(join(app, "../app.pid"), "utf8").match(/\d+/)[0],
+    { zoom = 1 } = JSON.parse(readFileSync(join(app, "settings.json"), "utf8")),
+    mover = spawn(
+      "powershell.exe",
+      ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(here, "pointer.ps1"), "-ProcessId", pid],
+      { stdio: ["pipe", "pipe", "inherit"] },
+    );
+  // One that ends has to be heard too, or this would wait for good and the window would stay open.
+  const ended = new Promise((_, fail) => {
+    for (const from of [mover, mover.stdin]) from.once("error", fail);
+    mover.once("exit", () => fail(new Error("the pointer's script ended")));
+  });
+  ended.catch(() => {});
+  const heard = () => Promise.race([ended, new Promise((done) => mover.stdout.once("data", done))]),
+    say = (line) => {
+      const done = heard();
+      mover.stdin.write(`${line}\n`);
+      return done;
+    },
+    to = (x, y) => say(`${Math.round(x * zoom)} ${Math.round(y * zoom)}`);
+  const within = ([from, end], share) => from + (end - from) * (0.5 + 0.5 * Math.sin(share));
+  try {
+    await heard();
+    command("space.select", "--index", "1");
+    command("tab.new", "--mod", "tc-docs", "--name", "Docs");
+    const out = [];
+    for (const { name, x, y, of, page } of SWEEPS) {
+      if (page) await steps([{ name: "", what: "run", args: [`tc-docs.page=${page}`], key: page }]);
+      const tries = [];
+      for (let i = 0; i < TRIES; i++) {
+        await say("active");
+        const until = Date.now() + SWEEP_MS + 300;
+        const moving = (async () => {
+          for (let n = 0; Date.now() < until; n++) {
+            await to(within(x, n / 9), within(y, n / 23));
+            await sleep(10);
+          }
+        })();
+        const [[got]] = await Promise.all([steps([{ name, what: "rest", wait: SWEEP_MS, whole: true }]), moving]);
+        tries.push(got);
+      }
+      out.push(sweepOf({ name, of }, tries));
+    }
+    return out;
+  } finally {
+    mover.stdin.end();
+    mover.kill();
+  }
+}
+// What a sweep's line says, and whether it's too much. Only the panels under the pointer count, since what the others do has nothing to do
+// with it. The longest draw is the best try's, since anything else on the computer can make one long, and how often a panel is drawn whole
+// the worst's. A try the pointer never got to says nothing.
+export function sweepOf({ name, of }, tries) {
+  const all = tries
+    .filter(({ moved }) => moved >= ARRIVED)
+    .map(({ panels }) => {
+      const its = Object.entries(panels).filter(([panel]) => of.includes(panel)),
+        [most, { longest }] = its.sort(([, a], [, b]) => b.longest - a.longest)[0] ?? ["nothing", { longest: 0 }],
+        sum = (key, those = its) => those.reduce((all, [, one]) => all + one[key], 0) / (SWEEP_MS / 1000),
+        whole = its.filter(([panel]) => !panel.endsWith(" rows"));
+      return { most, longest, cut: its.some(([, one]) => one.cut), whole: sum("draws", whole), ms: sum("ms") };
+    });
+  if (!all.length) return { over: true, says: `MISS  ${name.padEnd(28)} the pointer never got to the window` };
+  const best = all.sort((a, b) => a.cut - b.cut || a.longest - b.longest)[0],
+    whole = Math.max(...all.map((one) => one.whole)),
+    over = best.longest > FRAME || best.cut || whole > WHOLE;
+  return {
+    over,
+    says: `${over ? "OVER" : "ok  "}  ${name.padEnd(28)} longest draw ${best.longest}ms (${best.most})${best.cut ? ", one cut off" : ""}; drawn whole ${whole.toFixed(1)} times a second (at most ${WHOLE}); ${Math.round(best.ms)}ms a second in all`,
+  };
+}
+
+// ---- what installs leave behind
+
+// Herdr's engine keeps the code of every load, and has 256 MB for all panels. Past about 171 in use it stops collecting rubbish, and then
+// every panel can fail at once, as on 2026-12-24. So an install of a shared file, which loads each panel again, may leave this much.
+const INSTALLS = 4,
+  KEPT_MB = 18; // It was 15 on that day, nearly all of it the code itself.
+async function installs({ app, steps, command }) {
+  command("space.select", "--index", "1");
+  command("tab.new", "--mod", "tc-docs", "--name", "Docs");
+  await steps([{ name: "", what: "run", args: ["tc-docs.press=home"], key: null }]);
+  const held = async () => (await steps([{ name: "", what: "memory" }]))[0],
+    from = await held();
+  for (let i = 0; i < INSTALLS; i++) {
+    for (const name of readdirSync(join(app, "mods"))) {
+      const file = join(app, "mods", name, "shared/look.js");
+      if (existsSync(file)) writeFileSync(file, `${readFileSync(file, "utf8")}// ${i}\n`);
+    }
+    await sleep(6000);
+  }
+  return [from, await held()];
+}
+// What it says of the two, and whether that's too much. Only one engine can be compared with itself.
+export function installsOf([from, to]) {
+  if (from.mb === null || to.mb === null || from.engine !== to.engine)
+    return { over: true, says: "OVER  the engine filled up on the way" };
+  const each = (to.mb - from.mb) / INSTALLS,
+    over = each > KEPT_MB;
+  return {
+    over,
+    says: `${over ? "OVER" : "ok  "}  each install of a shared file keeps ${each.toFixed(1)} MB (at most ${KEPT_MB}); ${from.mb} MB in use before, ${to.mb} after ${INSTALLS}`,
+  };
+}
+
 const COLUMNS = ["shown", "still", "freeze", "drawing", "longest", "cut"];
 export function tableOf(sizes, results) {
   const names = [...new Set(results.flat().map((one) => one.name))],
@@ -521,11 +663,40 @@ if (process.argv[1] && basename(process.argv[1]) === "stress.mjs") {
     flags = args.filter((arg) => arg.startsWith("--")),
     sizes = args.filter((arg) => !arg.startsWith("--")).map(Number),
     results = [];
-  if (sizes.some((size) => !(size >= 1)) || flags.some((flag) => !["--lamp-off", "--keep"].includes(flag))) {
+  if (
+    sizes.some((size) => !(size >= 1)) ||
+    flags.some((flag) => !["--lamp-off", "--keep", "--pointer", "--installs"].includes(flag))
+  ) {
     console.error(
-      "usage: node herdr-app/stress.mjs [size...] [--code <herdr-app folder>] [--lamp-off] [--keep] [--json <file>]",
+      "usage: node herdr-app/stress.mjs [size...] [--code <herdr-app folder>] [--lamp-off] [--keep] [--json <file>]\n       node herdr-app/stress.mjs --pointer [--code <herdr-app folder>]\n       node herdr-app/stress.mjs --installs [--code <herdr-app folder>]",
     );
     process.exit(2);
+  }
+  if (flags.includes("--installs")) {
+    const { over, says } = installsOf(await measure({ times: 1, build, scenes: installs, code, states: ["working"] }));
+    console.log(says);
+    process.exit(over ? 1 : 0);
+  }
+  if (flags.includes("--pointer")) {
+    if (process.platform !== "win32") {
+      console.error("--pointer runs on Windows only: a Mac asks the person before a program may move the pointer.");
+      process.exit(2);
+    }
+    const lines = await measure({
+      times: 1,
+      build: (home, times) => build(home, times, { asks: false }), // The confetti lies there while nothing asks for you.
+      scenes: sweeps,
+      code,
+      states: ["working"],
+      first: { "tc-side": LIES },
+    });
+    for (const { says } of lines) console.log(says);
+    const over = lines.some((line) => line.over);
+    if (over)
+      console.log(
+        `A draw over ${FRAME}ms is a dropped frame. On a busy computer, run main's right beside it (--code ~/Developer/dotfiles/herdr-app): if that one is under, it's the change.`,
+      );
+    process.exit(over ? 1 : 0);
   }
   if (!sizes.length) sizes.push(1, 5);
   for (const size of sizes)

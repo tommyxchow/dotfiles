@@ -224,8 +224,23 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   Herdr's letters see-through and draws colored ones in the same places, so selecting, finding and commenting still work on Herdr's. It wraps lines
   by the same rules as Herdr, and at every zoom, as Herdr's code doesn't grow with the window. After a Herdr update, compare a wrapped block with and
   without the colors: letters that moved mean its rules or spacing changed. `shared/syntax.js` finds the words, for Files and Changes too.
-- **What a drawing costs.** Measured in a private window with seven agents at work (2026-12-22):
-  - **A mark that turns is cheap in one place only**, about 3ms a step: in the mod's own view, with no `Popup` (a closed one counts),
+- **What a drawing costs.** Read this before you design a change to a panel (Herdr 0.1.21, its source and private windows, 2026-12-24):
+  - **A redraw runs a view's whole script, and then Herdr lays out the whole panel around it**, about 11ms for the sidebar. So what
+    follows the pointer, a scroll or typing gets the smallest view that can redraw by itself (`RowViews.part` or `row`), and asks for a
+    redraw only when something it shows changed. A push of the Inbox's confetti drew all of the Inbox, up to 34ms; in its own view it's 7.
+  - **Herdr's own motion doesn't run the script, and still isn't free.** Until a `transition` or a `spring` is still, Herdr lays out the
+    whole panel on every frame, the views in it too; at rest it costs nothing, and other panels are left alone.
+  - **Run `node herdr-app/stress.mjs --pointer` before and after a change to a panel** (a minute, Windows), and the plain run for a page's
+    opening. A miss holds the push, on a busy PC too: run main's right beside it with `--code`, and if that one is under, it's the change. A
+    cheaper way that needs another session's file is a message to that session, never a reason to ship the slow one.
+  - **Every load of a panel's code stays in memory, and all it keeps at the top of a file.** All panels share one script engine of 256 MB.
+    Past about 171 in use it stops clearing rubbish, and then every panel fails at once ("could not be re-rendered", as on 12/24). An
+    install of a shared file loads every panel again and leaves about 15 MB, nearly all of it code. So new code empties what the old
+    held, as `takeOverDocs` in tc-docs does, and `node herdr-app/stress.mjs --installs` fails when an install leaves over 18. Herdr
+    starts a new engine once a panel on screen has a changed file, its time alone too, while over 75% is in use or a load runs out.
+    The installer gets there on purpose after about five of those, once you've paused for a minute: `herdr-app/fresh-engine.mjs`, whose
+    `--now` does it at once. It says how to take it out when Herdr fixes #1681, #1578 and #1643.
+  - **A mark that turns is cheap in one place only**, about 3ms a step (seven agents at work, 2026-12-22): in the mod's own view, with no `Popup` (a closed one counts),
     `Popover`, `Menu`, `scrollBar` or `.hover()` that changes opacity anywhere in that view. With one of those, or in a view inside
     another, Herdr lays out the whole mod at each step, eight times a second for as long as an agent works: 21ms for the sidebar, 27ms
     for Files. So put the other thing in a view of its own with `RowViews.part`, and draw a row's mark over it from the list, with

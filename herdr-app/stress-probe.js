@@ -18,7 +18,6 @@ if (Date.now() - all.loadedAt > AGAIN)
     beat: Date.now(),
     pages: {},
     todo: {},
-    busy: false,
   });
 all.loadedAt = Date.now();
 // Windows wakes a timer every 16ms at best, so a shorter gap than two of those says nothing.
@@ -27,20 +26,30 @@ const BEAT = 8,
   QUIET = 220,
   MOST = 30_000; // Then the step counts as never done, and the table has a dash for it.
 
-export function probe(view, cx, mod) {
+// Counts the draws of a view, under the name it has by then.
+export function counts(view, mod, name = () => ` ${view.part ?? "rows"}`, key = () => undefined) {
   if (checking()) return;
-  const { render } = view,
-    row = Boolean(view.row),
-    part = view.part ? ` ${view.part}` : "", // The sidebar's lists are a view each.
-    page = !row && !view.sender && !view.onlyPicture;
+  const { render } = view;
   view.render = (cx) => {
     // Kept before it's done, since nothing of ours runs again in a draw Herdr cuts off.
-    const one = { mod: row ? `${mod} row` : `${mod}${part}`, at: Date.now(), ms: 0, cut: true };
+    const one = { mod: `${mod}${name()}`, at: Date.now(), ms: 0, cut: true };
     all.draws.push(one);
     const el = render.call(view, cx);
-    Object.assign(one, { ms: Date.now() - one.at, cut: false, key: page ? KEYS[mod]?.(view) : undefined });
+    Object.assign(one, { ms: Date.now() - one.at, cut: false, key: key() });
     return el;
   };
+}
+
+export function probe(view, cx, mod) {
+  if (checking()) return;
+  const row = Boolean(view.row),
+    page = !row && !view.sender && !view.onlyPicture;
+  counts(
+    view,
+    mod,
+    () => (row ? " row" : view.part ? ` ${view.part}` : ""),
+    () => (page ? KEYS[mod]?.(view) : undefined),
+  );
   // What's done to a page needs a handle of the page's own, which its timer has.
   if (page) {
     all.pages[mod] = view;
@@ -54,14 +63,18 @@ export function probe(view, cx, mod) {
   }
   // The sidebar's row for Docs does the steps, since it's there in every space, where a page isn't.
   if (mod !== "tc-docs" || !row) return;
+  let busy = false; // Each copy's own, since a reload strands what the old one was waiting for.
   cx.timer.every(BEAT, () => {
     const now = Date.now();
     if (now - all.beat >= STOOD) all.gaps.push({ at: all.beat, ms: now - all.beat });
     all.beat = now;
+    const at = JSON.stringify(globalThis.window?.mouse_position?.() ?? null);
+    if (at !== all.pointer) all.moved = (all.moved ?? 0) + 1;
+    all.pointer = at;
   });
   cx.timer.every(100, (cx) => {
-    if (all.busy) return;
-    all.busy = true;
+    if (busy) return;
+    busy = true;
     cx.spawn(async (cx) => {
       try {
         const steps = JSON.parse(await readTextFile(`${appHome()}/stress.json`));
@@ -73,13 +86,51 @@ export function probe(view, cx, mod) {
       } catch (e) {
         if (all.n) console.log(`STRESS ${e?.message ?? e} ${e?.stack ?? ""}`); // Before the first steps there's no file yet.
       } finally {
-        all.busy = false;
+        busy = false;
       }
     });
   });
 }
 
+// How much of the one script engine all panels share is in use for good, in MB of its 256. Herdr doesn't say, so this makes rubbish
+// until it's collected, twice: the engine collects once it has half as much again as was left the last time. Null when it never
+// does, since the engine is too full for that by then.
+const MB = 1 << 20;
+async function memory(cx) {
+  const rubbish = () => {
+    const one = { held: new ArrayBuffer(MB) };
+    one.self = one;
+    return new WeakRef(one);
+  };
+  let first = rubbish(),
+    made = 0,
+    collected = 0;
+  while (made < 200) {
+    try {
+      for (let i = 0; i < 2; i++, made++) rubbish();
+    } catch {
+      return null;
+    }
+    await cx.sleep(1);
+    if (first.deref()) continue;
+    if (++collected === 2) return made * 2;
+    first = rubbish();
+    made = 0;
+  }
+  return null;
+}
+// Which engine this is. A new one starts without it.
+const engine = () => (globalThis.stressEngine ??= Math.random().toString(36).slice(2, 7));
+
 const DO = {
+  fill: ([mb]) => {
+    const held = (globalThis.stressHeld ??= []);
+    try {
+      for (let i = 0; i < mb; i++) held.push(new ArrayBuffer(MB));
+    } catch (e) {
+      console.log(`STRESS full: ${e?.message ?? e}`);
+    }
+  },
   run: ([command, args]) => run(command, args),
   space: ([at]) => run("space.select", { index: at + 1 }),
   // A page that starts within ten seconds of a press elsewhere, as Agents' was here, would go where that one asked.
@@ -87,6 +138,8 @@ const DO = {
 };
 
 async function timed({ name, what, args = [], key, wait = 0, mod = "tc-docs", whole = false }, cx) {
+  if (what === "memory") return { name, mb: await memory(cx), engine: engine() };
+  if (what === "engine") return { name, engine: engine() };
   const counts = (one) => whole || one.mod === mod,
     its = () => all.draws.filter(counts),
     hit = () => its().find((one) => !one.cut && (key === undefined || one.key === key));
@@ -97,6 +150,7 @@ async function timed({ name, what, args = [], key, wait = 0, mod = "tc-docs", wh
     all.draws = [];
     all.gaps = [];
     all.execs = {};
+    all.moved = 0;
   }
   if (ACTS[what]) all.todo[mod] = (view, cx) => ACTS[what](view, args, cx);
   else DO[what]?.(args);
@@ -111,8 +165,9 @@ async function timed({ name, what, args = [], key, wait = 0, mod = "tc-docs", wh
     panels = {};
   for (const one of all.draws) {
     by[one.mod] = (by[one.mod] ?? 0) + one.ms;
-    const its = (panels[one.mod] ??= { draws: 0, longest: 0, cut: 0 });
+    const its = (panels[one.mod] ??= { draws: 0, ms: 0, longest: 0, cut: 0 });
     its.draws++;
+    its.ms += one.ms;
     its.longest = Math.max(its.longest, one.ms);
     if (one.cut) its.cut++;
   }
@@ -136,6 +191,7 @@ async function timed({ name, what, args = [], key, wait = 0, mod = "tc-docs", wh
     cut: its().filter((one) => one.cut).length,
     by,
     panels,
+    moved: all.moved ?? 0, // How often the pointer was somewhere else than a beat before.
     execs: all.execs,
     saw: [...new Set(its().map((one) => String(one.key)))],
   };

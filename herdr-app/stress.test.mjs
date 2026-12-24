@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { counted, doc, tableOf } from "./stress.mjs";
+import { counted, doc, installsOf, sweepOf, tableOf } from "./stress.mjs";
 
 test("the made-up docs are the size of real ones, heavy ones too", () => {
   const kb = (parts, more) => doc("A doc", parts, more).length / 1024;
@@ -9,9 +9,12 @@ test("the made-up docs are the size of real ones, heavy ones too", () => {
   assert.match(doc("A doc", 1, { asks: true }), /Verdict: needs you/);
 });
 
-test("what a mod starts is counted wherever it takes it from, and nothing else in the file changes", () => {
+test("what a mod starts and draws is counted wherever it takes it from, and nothing else in the file changes", () => {
   const file = 'import { exec, home } from "herdr";\nimport { div } from "gpui-kit";\nconst says = "from herdr";\n';
-  assert.equal(counted(file, ".."), file.replace('from "herdr"', 'from "../stress-herdr.js"'));
+  assert.equal(
+    counted(file, ".."),
+    file.replace('from "herdr"', 'from "../stress-herdr.js"').replace('from "gpui-kit"', 'from "../stress-kit.js"'),
+  );
 });
 
 test("the table has a row for each step and a dash for one that never showed", () => {
@@ -20,4 +23,31 @@ test("the table has a row for each step and a dash for one that never showed", (
   assert.match(head, /1x.*5x/);
   assert.match(row, /^Open it +\| +12 +34 +5 +6 +- +- +\| +12 +34 +5 +6/);
   assert.match(late, /^Late +\| +- +34/);
+});
+
+test("installs that leave too much fail, and so does an engine that filled up or was replaced meanwhile", () => {
+  const at = (mb, engine = "a") => ({ mb, engine });
+  assert.equal(installsOf([at(52), at(112)]).over, false);
+  assert.equal(installsOf([at(52), at(140)]).over, true);
+  assert.equal(installsOf([at(52), at(null)]).over, true);
+  assert.equal(installsOf([at(52), at(60, "b")]).over, true);
+});
+
+test("a sweep fails on a long draw or a cut-off one in every try, on a panel drawn whole in any, and when the pointer never got there", () => {
+  const draws = (longest, more) => ({ draws: 6, ms: 40, longest, cut: 0, ...more }),
+    of = ["tc-side inbox", "tc-side rows"],
+    sweep = (...tries) =>
+      sweepOf(
+        { name: "Over it", of },
+        tries.map((panels) => ({ moved: 90, panels })),
+      ),
+    fine = { "tc-side inbox": draws(9) };
+  assert.equal(sweep(fine).over, false);
+  assert.equal(sweep({ ...fine, "tc-side spaces": draws(30) }).over, false, "another's is not its doing");
+  assert.equal(sweep({ "tc-side inbox": draws(30) }, fine).over, false, "the computer was at something else");
+  assert.match(sweep({ "tc-side rows": draws(9), "tc-side inbox": draws(30) }).says, /^OVER .*30ms \(tc-side inbox\)/);
+  assert.match(sweep({ "tc-side inbox": draws(9, { cut: 1 }) }).says, /^OVER .*one cut off/);
+  assert.match(sweep(fine, { "tc-side inbox": draws(9, { draws: 24 }) }).says, /^OVER .*whole 8.0 times/);
+  assert.equal(sweep({ "tc-side rows": draws(9, { draws: 90 }) }).over, false, "only its small views are");
+  assert.match(sweepOf({ name: "Over it", of }, [{ moved: 0, panels: fine }]).says, /^MISS/);
 });
