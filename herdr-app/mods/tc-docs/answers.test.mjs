@@ -624,6 +624,36 @@ test("a send that takes minutes stays locked, here and on a second page", async 
   assert.deepEqual(send.sent, ["20b"]);
 });
 
+test("a glow behind the check says a batch has arrived, once, and one answer alone has only its check", async () => {
+  const send = slow(),
+    page = await open({ hc: send.hc }),
+    shines = () => page.docs.answers.shine.at();
+  await page.click(page.choice(0, "b"));
+  await page.click(page.choice(1, "a"));
+  await page.click("answers-send");
+  assert.match(bar(page), /^All sent to HQ/);
+  assert.equal(shines(), null, "not before it has really gone");
+  await send.arrive();
+  assert.ok(shines());
+  assert.ok(find(page.draw(), "told-shine"));
+
+  const other = slow(),
+    single = await open({ hc: other.hc });
+  await single.click(single.choice(0, "b"));
+  await single.click("answers-send");
+  await other.arrive();
+  assert.equal(single.docs.answers.shine.at(), null);
+
+  const late = slow(),
+    left = await open({ hc: late.hc });
+  await left.click(left.choice(0, "b"));
+  await left.click(left.choice(1, "a"));
+  await left.click("answers-send");
+  left.docs.answers.told = { key: "another doc's", going: true };
+  await late.arrive();
+  assert.equal(left.docs.answers.shine.at(), null, "the bar is about another send by now");
+});
+
 const needing = () => (host.state.shared["tc.docs.needs"] ?? []).map(({ title }) => title); // What the sidebar and the tabs have as asking.
 test("a Send looks sent at once, and the next question can be answered and sent behind it", async () => {
   const send = slow(),

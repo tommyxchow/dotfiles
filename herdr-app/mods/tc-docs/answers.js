@@ -79,6 +79,7 @@ import { slash } from "./shared/docs-open.js";
 import { GOES_MS, NEXT, NO_FILL, PICK, Motion, checkOver, lit } from "./shared/motion.js";
 import { LETTER, letterAt, letterBox } from "./shared/choice-letter.js";
 import { listOf, shownLetter } from "./shared/decision.js";
+import { Shine } from "./shared/finish.js";
 import { ICON, ROW, TEXT, WORDS_TALL, lookOf, nested } from "./shared/look.js";
 import { sendWords, solidButton, textButton } from "./shared/buttons.js";
 import { goingTo, iconPx, named as naming, namedLines, namedPx, programAt, tipNaming } from "./shared/session-line.js";
@@ -712,6 +713,7 @@ export class Answers {
     this.notes = new Map();
     this.failed = null;
     this.told = null;
+    this.shine = new Shine(); // Behind the check that says so, once more than one answer has really gone and nothing is left to ask.
     this.unfolded = new Set();
     this.justSent = new Set();
     this.dropped = [];
@@ -1261,8 +1263,10 @@ export class Answers {
       // One that was held can't tell whose turn began meanwhile: that can be about what they typed there.
       Object.assign(told, { at, going: false, turn: isLate(began) ? null : turn });
       if (list.length && known?.key === doc.key) settle(known);
-      if (to.address && list.length && !needsYou(known ?? doc, state()))
+      if (to.address && list.length && !needsYou(known ?? doc, state())) {
         told.text = `All sent to ${called(to.name, to.address)}`;
+        if (list.length > 1 && this.told === told) this.shine.starts(); // The bar may be about a later send by now.
+      }
       shown ??= shows();
       cx.notify();
       if (!list.length) {
@@ -1926,7 +1930,12 @@ export class Answers {
                   .child(
                     late || slow
                       ? svg(CLOCK).size(ICON).flex_none().text_color(t.muted)
-                      : checkOver(t, "told", null, t.motion?.here("told") ?? true),
+                      : div()
+                          .relative()
+                          .size(ICON)
+                          .flex_none()
+                          .children(this.shine.draw(t, "told", ICON / 2, ICON / 2, t.motion?.cx))
+                          .child(checkOver(t, "told", null, t.motion?.here("told") ?? true)),
                   )
                   .child(
                     full > most
