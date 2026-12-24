@@ -299,6 +299,19 @@ test("a session's card keeps its icon on its line and on what folds away under i
   assert.deepEqual([icons("a"), icons("b")], [2, 1], "the one that closes draws its line and what folds at once");
 });
 
+test("a card's words, its dot and its edges are as wide as the card, so a short name isn't cut", async () => {
+  const page = await mod(shared(asks([doc(1)]), work())),
+    card = page.at("needs-doc 1-card"),
+    [mark, words] = kids(card).slice(-2),
+    dot = kids(mark)[0],
+    line = kids(kids(words)[0])[0],
+    column = findAll(page.draw(), (el) => style(el, "w") > 0 && find(el, "needs-doc 1-card")).at(-1);
+  assert.equal(
+    2 * (1 + style(card, "px")) + style(dot, "size") + 2 * style(dot, "mx") + style(card, "gap") + style(line, "w"),
+    style(column, "w"),
+  );
+});
+
 test("a line says what you picked or wrote, and what's recommended only until then", async () => {
   const line = async (more) =>
     text((await mod(shared(asks([answered("7"), answered("8", more)]), work()))).at("needs-question 8-card"));

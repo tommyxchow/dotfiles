@@ -246,6 +246,9 @@ const ENDS = 0.45,
   ENDS_GAP = 14,
   ARROW = ICON + 12;
 const RECOMMENDED = "Recommended";
+// What the dot at the left takes: its box is as wide as the check that comes over it, and MARK_IN of it hangs out on each side.
+const MARK_IN = 3,
+  MARK_PX = ICON - 2 * MARK_IN;
 // What a line says once you've picked or written something on its card or in the Inbox, in the Inbox's words: { tag, says }, or null before that.
 function yoursOf(answer) {
   const { letter, name } = answer?.options.find((option) => option.letter === answer.picked) ?? {},
@@ -287,7 +290,7 @@ function card(t, item, room, tight, done, open, { action: actionOn, still, holds
   const { box } = lookOf(t),
     red = (part) => mix(t.background, t.needs, part),
     narrow = room < BESIDE_AT,
-    words = room - 2 * CARD_X - 2 - 2 - 12; // Beside the dot.
+    words = room - 2 * CARD_X - 2 - MARK_PX - 12;
   const told = item.pick ? item : still, // What's recommended, where that's one thing.
     toldSays = told?.pick ? `${advised(told)}: ${sentence(told)}` : "";
   // Made anew for each place it's drawn, since a card that folds draws its line and what's under it at once, and Herdr takes an element once.
@@ -533,7 +536,7 @@ function card(t, item, room, tight, done, open, { action: actionOn, still, holds
           .h(ASK_LINE)
           .flex_none()
           .items_center()
-          .child(checkOver(t, `${name}-mark`, div().size(8).rounded_full().bg(t.needs), done, CHECK).mx(-3)),
+          .child(checkOver(t, `${name}-mark`, div().size(8).rounded_full().bg(t.needs), done, CHECK).mx(-MARK_IN)),
       )
       .child(
         v_flex()
