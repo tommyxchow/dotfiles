@@ -112,6 +112,7 @@ export const props = () => host.state.props;
 export const theme = () => host.state.theme ?? THEME;
 export const themes = () => host.state.themes ?? [];
 export const settings = () => host.state.settings;
+export const layoutOptions = () => host.state.layoutOptions ?? {};
 export const window = () => host.state.window;
 export const keys = () => host.state.keys;
 export const updates = () => ({ app: {} });

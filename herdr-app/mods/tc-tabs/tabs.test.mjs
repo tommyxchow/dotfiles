@@ -273,6 +273,24 @@ test("every tab is one width whatever it says, and none changes while the pointe
   assert.equal(widths(), TAB_MOST, "a window made wider");
 });
 
+test("with gaps between panes the open tab stands clear of its pane, and without them it joins it", async () => {
+  const feet = (r) => findAll(r.draw(), (n) => n.kind === "svg" && n.arg.includes("/foot-")).length,
+    tall = (r, id) => style(r.tab(id), "h"),
+    edges = (r) => findAll(r.tab("one"), (n) => style(n, "border_1")).length,
+    wide = (r) => style(r.tab("one"), "w");
+  const joined = await open(),
+    was = wide(joined);
+  assert.deepEqual([feet(joined), tall(joined, "one"), edges(joined)], [2, 35, 0]);
+  // Changed in Settings with the window open, it follows in the next draw.
+  host.state.layoutOptions = { pane_gaps: "off" };
+  assert.deepEqual([feet(joined), tall(joined, "one"), edges(joined)], [2, 35, 0]);
+  for (const pane_gaps of ["4", "8", "12"]) {
+    host.state.layoutOptions = { pane_gaps };
+    assert.deepEqual([feet(joined), tall(joined, "one"), edges(joined)], [0, tall(joined, "two"), 1]);
+    assert.equal(wide(joined), was);
+  }
+});
+
 test("the middle button closes the tab it was pressed and let go on", async () => {
   const r = await open(),
     middle = (id, way) => r.tab(id).handlers[`on_mouse_${way} middle`](r.at(150), r.cx);

@@ -49,6 +49,7 @@ import {
   shared,
   setShared,
   layout,
+  layoutOptions,
   settings,
 } from "herdr";
 import { HIDDEN_WIDTH, HiddenTabs, hiddenHeight } from "./hidden.js";
@@ -82,6 +83,10 @@ import { needsTint, rowMark } from "./shared/work-states.js";
 const TAB_HEIGHT = 35;
 // The open tab's corners, and the two curves at its feet that join it to the sheet.
 const FOOT = 9;
+// With Pane gaps on, under Settings > Look, the panes are islands, and the ones of a split have an edge that Herdr draws and a tab can't
+// open. So the open tab is an island too, clear of the pane, and has no feet: they'd curve right beside the pane's own round corner. It
+// is one over a pane alone in its tab too, which has no edge, so the tab keeps its shape as you go from one to another.
+const islands = () => Number(layoutOptions().pane_gaps) > 0;
 // Files and Changes at the row's end, and how wide each is, with its name or as an icon alone.
 const PANEL_SIDES = [
     ["files", "Files", "mods/files/file.svg"],
@@ -664,7 +669,7 @@ export default class Tabs extends View {
   }
 
   // A tab as the row has it and, `lifted`, as it is under the pointer.
-  tab(t, tab, face, { open, sheet, squeeze, wide }, lifted = false) {
+  tab(t, tab, face, { open, sheet, squeeze, wide, island }, lifted = false) {
     const {
         corner,
         line,
@@ -673,7 +678,7 @@ export default class Tabs extends View {
       needs = !open && !lifted && face.state === "blocked",
       ink = open ? (sheet?.ink ?? t.foreground) : lifted || needs ? t.foreground : t.muted;
     const pic = picture(face, ink),
-      full = open || tall === TAB_HEIGHT;
+      full = (open && !island) || tall === TAB_HEIGHT;
     return (
       this.strip
         .sized(h_flex().id(`tab-${tab.id}`), wide)
@@ -683,12 +688,15 @@ export default class Tabs extends View {
         .text_size(TEXT)
         .text_color(ink)
         .font_medium()
-        .h(open ? TAB_HEIGHT : tall)
+        .h(open ? (island ? ROW : TAB_HEIGHT) : tall)
         .pl(squeeze ? 4 : START)
         .pr(squeeze ? 4 : END)
         .when(full, (el) => el.rounded_t(FOOT))
         .when(!full, (el) => el.rounded(corner))
         .when(open, (el) => el.bg(sheet?.color ?? t.background))
+        .when(open && island, (el) =>
+          el.child(div().absolute().inset_0().rounded(corner).border_1().border_color(t.border)),
+        )
         .when(needs, (el) => el.bg(needsTint(t)))
         // The open one stays as it is under the pointer, which only brings its × up.
         .when(!lifted && !this.dragging(), (el) =>
@@ -724,7 +732,7 @@ export default class Tabs extends View {
   }
 
   // A tab in its room, the open one with its feet.
-  slot(t, el, { open, sheet, compact }) {
+  slot(t, el, { open, sheet, compact, island }) {
     const foot = (side) =>
       svg(`mods/tc-tabs/foot-${side}.svg`)
         .size(FOOT)
@@ -738,7 +746,7 @@ export default class Tabs extends View {
       .flex_none()
       .px(compact ? SIDE : FOOT)
       .child(el)
-      .when(open && !compact, (el) => el.child(foot("left").left(0)).child(foot("right").right(0)));
+      .when(open && !compact && !island, (el) => el.child(foot("left").left(0)).child(foot("right").right(0)));
   }
 
   render(cx) {
@@ -816,7 +824,15 @@ export default class Tabs extends View {
       }),
       pitch = each + gap;
     this.squeezed = pitch < NARROW - 10;
-    const lookFor = ({ active: open }) => ({ open, sheet: open && sheet, squeeze: this.squeezed, compact, wide: each });
+    const island = islands();
+    const lookFor = ({ active: open }) => ({
+      open,
+      sheet: open && sheet,
+      squeeze: this.squeezed,
+      compact,
+      wide: each,
+      island,
+    });
     this.strip.lay(fits ? { all: shown.length } : { all: shown.length, whole, pitch });
     if (!this.dragging() && !this.rest) this.strip.keep(selected, active, cx);
     // A card goes when the row starts to move, and when its tab goes or has no more to say, like an agent's that ended.
