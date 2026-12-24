@@ -100,10 +100,14 @@ function subsequence(text, query, from = 0) {
 const normalize = (query) => query.toLowerCase().replace(/\s+/g, "");
 const run = (start, length) => Array.from({ length }, (_v, i) => start + i);
 
+// A path that fits, but not well enough to be kept.
+const LOW = { score: -Infinity };
+
 // How a lowercased path fits a normalized query: its score, and either the matched
 // characters or where a whole-query run starts (made into hits only for the winners).
+// `least` is the score it takes to be worth working out, and
 // `length` is the path's own length, which lowercasing can change (İ becomes two).
-function match(lower, q, length) {
+function match(lower, q, length, least) {
   const nameStart = lower.lastIndexOf("/") + 1;
   const inName = lower.indexOf(q, nameStart);
   if (inName >= 0) {
@@ -118,6 +122,8 @@ function match(lower, q, length) {
   // the file name are marked there, not on the first match in a folder.
   const anywhere = subsequence(lower, q);
   if (!anywhere) return null;
+  // The most it could score, where the ones kept all do better.
+  if (1200 - length + 30 * q.length < least) return LOW;
   const inNameHits = anywhere[0] >= nameStart ? anywhere : subsequence(lower, q, nameStart);
   const hits = inNameHits ?? anywhere;
   let score = 1000 - length + (inNameHits ? 200 : 0);
@@ -138,6 +144,10 @@ function lowerPaths(paths) {
   return lower;
 }
 
+// The paths the last query fitted, by list. A longer query that starts with it can only fit some of those, so typing on
+// looks at those alone.
+const fitted = new WeakMap();
+
 const ahead = (a, b) => a.score > b.score || (a.score === b.score && a.path < b.path);
 
 // The best quick-open matches for a query, best first, with the matched characters for
@@ -149,10 +159,17 @@ export function rankFiles(paths, query, limit = LIMITS.matches) {
   const q = normalize(query);
   if (!q || limit < 1) return [];
   const lower = lowerPaths(paths),
+    last = fitted.get(paths),
+    among = last && q.startsWith(last.q) ? last.fits : null,
+    count = among ? among.length : paths.length,
+    fits = [],
     best = [];
-  for (let i = 0; i < paths.length; i++) {
-    const m = match(lower[i], q, paths[i].length);
+  for (let k = 0; k < count; k++) {
+    const i = among ? among[k] : k,
+      m = match(lower[i], q, paths[i].length, best.length === limit ? best[limit - 1].score : -Infinity);
     if (!m) continue;
+    fits.push(i);
+    if (m === LOW) continue;
     m.path = paths[i];
     if (best.length === limit && !ahead(m, best[limit - 1])) continue;
     let lo = 0,
@@ -165,6 +182,7 @@ export function rankFiles(paths, query, limit = LIMITS.matches) {
     best.splice(lo, 0, m);
     if (best.length > limit) best.pop();
   }
+  fitted.set(paths, { q, fits });
   return best.map((m) => ({ path: m.path, score: m.score, hits: m.hits ?? run(m.start, q.length) }));
 }
 

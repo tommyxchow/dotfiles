@@ -105,3 +105,24 @@ test("a line is found again after its file changed above it, below it, on both s
   assert.equal(at(["a", "b", "same", "d", "e", "end"], 4), 4, "its own line gone, it's where that was");
   assert.equal(at(["z"], 6), 1, "never past the end");
 });
+
+test("what Go to file finds doesn't depend on what was typed before it", () => {
+  const paths = [];
+  for (let i = 0; i < 40; i++)
+    paths.push(
+      `src/cart/item${i}.js`,
+      `docs/card-${i}.md`,
+      `lib/c/a/r/t${i}.ts`,
+      `cart${i}/index.js`,
+      `Cargo${i}.toml`,
+    );
+  for (const typed of [
+    ["c", "ca", "cart", "cart1", "ca", "x", "cat"],
+    ["t", "ts", "i", "it", "item3"],
+  ])
+    for (const query of typed) {
+      const best = rankFiles([...paths], query, 7);
+      assert.deepEqual(rankFiles(paths, query, 7), best, query);
+      assert.deepEqual(best, rankFiles([...paths], query, paths.length).slice(0, 7), `${query}, among all it fits`);
+    }
+});

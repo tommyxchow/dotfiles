@@ -684,6 +684,7 @@ export default class Files extends View {
     this.quickAt = 0;
     this.matchScroll.scroll_to_item(0);
     if (text.trim()) this.loadList(cx);
+    this.matches(); // Ranked here, since in a big checkout it takes longer than a draw may.
   }
 
   // Empty again, a box shows what it did before anything was typed: the tree, or what Search looks through.
@@ -710,12 +711,15 @@ export default class Files extends View {
           cwd: context.cwd,
           on: context.on,
         });
+        if (!this.current(context)) return;
+        const said = r.code === 0 ? r.stdout : null;
+        // The same files as last time keep their list, and what was worked out from it.
+        if (said !== null && this.list?.context === context && this.list.said === said) this.list.at = Date.now();
         // A file in a merge conflict is listed once for each side.
-        if (this.current(context))
-          this.list =
-            r.code === 0
-              ? { context, at: Date.now(), paths: [...new Set(r.stdout.split("\0").filter(Boolean))] }
-              : { context, at: Date.now(), paths: [], failed: true };
+        else if (said !== null)
+          this.list = { context, at: Date.now(), said, paths: [...new Set(said.split("\0").filter(Boolean))] };
+        else this.list = { context, at: Date.now(), paths: [], failed: true };
+        this.matches();
       } catch {
         // Recorded like a list, so the retry waits out LIST_TTL instead of running every frame.
         if (this.current(context)) this.list = { context, at: Date.now(), paths: [], failed: true };
