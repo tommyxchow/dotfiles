@@ -305,6 +305,9 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
     it changed. `cx.notify()` draws one view.
     A fact only one or two panels draw, and that changes while you read or scroll, goes through `tellKept` in `shared/tell.js`: it wakes the
     panels that `hear` it at once and is in shared state within a minute.
+    Where the write has to be shared, `wake` its key too: the panel does it before the draw the write brings, and not after it. The
+    Inbox's doc button drew the doc you were leaving once more first, 196ms where it's 95 now (`ask` in `shared/docs-open.js`). What `hear` runs calls `cx.notify()` before anything else: a copy that an
+    install replaced still hears until it's cleared away, and that call is what stops it.
   - **Herdr draws no mod while an edge is dragged**, only all of them once it's let go. A mod that's drawn at each step asked for it
     in its own `on_size_change`: ask only when the side that matters changed, since Herdr fits what's drawn to a new width by itself.
     A page whose draw needs the width takes it through `Widths` (`shared/widths.js`), once the edge holds still.

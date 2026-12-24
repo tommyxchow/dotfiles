@@ -9,6 +9,7 @@ import { DOC_FOLDERS, taskOf } from "./docs-page.js";
 import { pageSending } from "./doc-answers.js";
 import { leftIn, sayDoc, titleAt } from "./doc-tab.js";
 import { takeOver } from "./once-in-settings.js";
+import { wake } from "./tell.js";
 import {
   HANDOFF,
   MOD,
@@ -77,6 +78,7 @@ const upFor = (page) => pageAt(page, focused()?.tab) ?? usedIn(focused()?.tab);
 const ask = (want, { pane = null, key = null }) => {
   setShared(HANDOFF, { ...want, pane, key, at: Math.max(Date.now(), (shared(HANDOFF)?.at ?? 0) + 1) });
   if (!pane) return;
+  wake(HANDOFF); // It turns before the draw that write brings, which would show the doc you leave once more.
   sayUsed(pane);
   if (want.stays) return;
   sayPage(pane, askedFor(want));

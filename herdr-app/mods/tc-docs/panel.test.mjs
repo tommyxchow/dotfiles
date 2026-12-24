@@ -346,6 +346,39 @@ test("a doc pressed anywhere after the docs couldn't be read reads them again, o
   assert.equal(docs.doc()?.title, "The report");
 });
 
+test("a page on screen turns to a doc asked for elsewhere before it's drawn again, and one it isn't for stays", async () => {
+  const { openDoc } = await loadMod("../shared/docs-open.js"),
+    tab = { id: "tab1", active: true },
+    { docs } = await open(DOCS, {
+      spaces: [{ id: "s1", active: true, tabs: [tab] }],
+      panes: [{ pane: "p2", mod: "tc-docs", tab: "tab1" }],
+      focused: { space: "s1", tab: "tab1", pane: "p2" },
+    });
+  openDoc(`${PLANS}/report.md`);
+  assert.equal(host.state.shared["tc.docs.open"].pane, "p2");
+  await settle();
+  assert.equal(docs.doc()?.title, "The report", "with no draw and no tick");
+  docs.me = "p3";
+  openDoc(`${PLANS}/asks.md`);
+  await settle();
+  assert.equal(docs.doc()?.title, "The report");
+});
+
+test("a page asked for a doc uses its cx before it takes it, which is where a copy that an install replaced ends", async () => {
+  const { openDoc } = await loadMod("../shared/docs-open.js"),
+    { docs, cx } = await open(DOCS, {
+      spaces: [{ id: "s1", active: true, tabs: [{ id: "tab1", active: true }] }],
+      panes: [{ pane: "p2", mod: "tc-docs", tab: "tab1" }],
+      focused: { space: "s1", tab: "tab1", pane: "p2" },
+    }),
+    order = [];
+  cx.notify = () => order.push("cx");
+  docs.takeHandoff = () => order.push("takes it");
+  openDoc(`${PLANS}/report.md`);
+  await settle();
+  assert.deepEqual(order, ["cx", "takes it"]);
+});
+
 test("a doc pressed while the first list loads opens however long that takes, and an old request doesn't", async (t) => {
   const { docs, cx } = await open(),
     all = docs.docs,

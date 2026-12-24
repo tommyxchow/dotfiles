@@ -786,6 +786,10 @@ export default class Docs extends View {
       this.takeHandoff(cx);
     } // The row's list is here already, so no other doc flashes by.
     hear(this, cx, [LAMPS], (cx) => cx.notify());
+    hear(this, cx, [HANDOFF], (cx) => {
+      cx.notify(); // First, since it ends a copy that was replaced, which would open what it had open again.
+      this.takeHandoff(cx);
+    });
     hear(this, cx, [STOOD], (cx) => !this.doc() && cx.notify()); // A list says how much of each is left.
     cx.spawn((cx) => this.activity.log.watch(cx));
     cx.spawn((cx) => this.activity.gists.watch(cx));
