@@ -11,7 +11,7 @@ import { drawn, hueIn } from "./shared/agent-card.js";
 import { titleOf } from "./shared/gist.js";
 import { PLANS } from "./shared/docs-page.js";
 import { bare } from "./shared/titles.js";
-import { lastWords } from "./shared/last-words.js";
+import { lastAsk, lastWords } from "./shared/last-words.js";
 import { STEP_LABEL, labelled } from "./shared/steps.js";
 import { waitingOn } from "./shared/waiting.js";
 import { shippedOn } from "./shared/shipped.js";
@@ -65,7 +65,8 @@ const LABELS = "work.labels",
   LABELS_MOST = 100,
   START = new Set(["plan", "build"]);
 // How long after an agent stops or starts its words are read, for what it's still writing.
-const SETTLE_MS = 1000;
+const SETTLE_MS = 1000,
+  READS = 3; // How often a terminal that can't be read is tried.
 const stepAt = (steps) => steps.find(({ at }) => at === "now")?.id ?? null;
 const LIVE = new Set(["working", "waiting", "blocked"]),
   turnOf = (k) => `${k.status}|${k.turn ?? ""}`;
@@ -264,13 +265,28 @@ export class Work {
       }
     });
   }
-  // With none in its terminal, the ones it had stay.
+  // With none in its terminal, the ones it had stay. One that couldn't be read is read again, a few times, or what it asked would be missed.
   async read(at) {
     const k = this.live.get(at);
     if (!k) return;
     const turn = turnOf(k),
-      r = await hc(["read", at]).catch(() => null);
-    this.words.set(at, { turn, words: (r?.code === 0 && lastWords(r.stdout)) || (this.words.get(at)?.words ?? "") });
+      r = await hc(["read", at]).catch(() => null),
+      ok = r?.code === 0,
+      was = this.words.get(at),
+      failed = ok ? 0 : was?.of === turn ? was.failed + 1 : 1;
+    this.words.set(at, {
+      turn: ok || failed >= READS ? turn : null,
+      of: turn,
+      failed,
+      words: (ok && lastWords(r.stdout)) || (was?.words ?? ""),
+      // Only Claude Code marks which words are its own.
+      asks: ok ? { of: k.turn ?? 0, says: k.program?.key === "claude" ? lastAsk(r.stdout) : null } : null,
+    });
+  }
+  // The question the turn it's at rest after ended on, null for one that asked nothing, or undefined while that isn't read.
+  asks(k) {
+    const it = this.words.get(k.address)?.asks;
+    return it?.of === (k.turn ?? 0) ? it.says : undefined;
   }
   // Its last words as far as they're known. One at work says more as it goes, so it's read again when its card is about to
   // open, which `opened` counts (null until then), for each on its own, since two are drawn as one card takes another's place. Nothing is redrawn for that: the card draws as it comes up.

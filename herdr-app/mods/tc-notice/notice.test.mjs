@@ -39,6 +39,15 @@ test("a permission an agent waits on starts with a capital, as in the sidebar", 
   host.state.terminals = [{ address: "k1", report: { msg: "approve Bash: git push" } }];
   host.state.panes = [];
   assert.match(text(at.draw()), /Approve Bash: git push/);
+  const limited = await show({
+    title: "nav",
+    level: "error",
+    action: { name: "agent.focus", args: { terminal: "k1" } },
+  });
+  const msg = "You've hit your 5-hour limit · resets 7pm (America/Los_Angeles)";
+  host.state.terminals = [{ address: "k1", status: "error", report: { state: "error", msg } }];
+  host.state.panes = [];
+  assert.match(text(limited.draw()), /Resets 7pm/);
 });
 
 test("a computer that needs a login has a button that copies the command", async () => {

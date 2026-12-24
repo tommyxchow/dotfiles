@@ -73,6 +73,14 @@ export const KINDS = [
     where: "footer-year",
     labels: { ...OPUS, effort: "medium", ctx: "9% 36K/400K" },
   },
+  // Yours, and its turn ended on a question in the chat.
+  {
+    title: "✳ Round the totals",
+    says: ["working", "done"],
+    line: "Every total rounds the same way now. Want me to push it to main?",
+    where: "billing",
+    labels: OPUS,
+  },
   { app: "opencode", title: "OC | Rename the total", says: ["working"], line: "", where: "billing" },
   // Just opened, in a folder with no repo.
   { title: "✳ Claude Code", says: ["idle"], line: "", where: "notes", labels: { model: "Opus 5.6", ...LIMITS } },

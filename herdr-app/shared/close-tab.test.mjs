@@ -95,6 +95,20 @@ test("one whose agent waits on your answer asks too, however it's closed", () =>
     [says, action, agents.map((one) => one.says)],
     ["Its agent needs you, and this ends it.", "Close tab", ["Approve Bash: git push"]],
   );
+  setUp(two);
+  Object.assign(
+    host.state.terminals.find((k) => k.address === "k0"),
+    {
+      status: "error",
+      report: { state: "error", msg: "You've hit your 5-hour limit · resets 7pm (America/Los_Angeles)" },
+    },
+  );
+  const limited = closing("tab", "t1");
+  assert.deepEqual(
+    [limited.says, limited.agents.map((one) => one.says)],
+    ["Its agent is at its usage limit, and this ends it.", ["Resets 7pm"]],
+    "it stopped partway, so it still asks",
+  );
   waits("k1");
   assert.deepEqual(
     did(() => closePane("p-k1")),

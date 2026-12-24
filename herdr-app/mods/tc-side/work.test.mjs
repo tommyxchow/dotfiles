@@ -895,3 +895,75 @@ test("with several projects on the go each thing says its own, and a press on th
 test("with nothing shipped today HQ's row has no count", async () => {
   assert.equal((await sidebar({ log: [] })).row("hq-shipped"), null);
 });
+
+// Tommy, 12/24: nothing he answers gets it going before the limit resets.
+test("a session at its usage limit waits, saying when that resets, and any other error still needs you", async () => {
+  const NEEDS = "agent-section-status-blocked",
+    WAITS = "agent-section-status-waiting",
+    failed = (msg, more = {}) =>
+      worker("nav", { status: "error", report: { app: "claude-code", state: "error", msg }, ...more });
+  const at = async (state, folders = {}) => {
+    const { row, side } = await sidebar({ workers: [state], folders });
+    return {
+      heads: [row(NEEDS), row(WAITS)].map(Boolean),
+      says: text(row("says-nav")),
+      needs: side.agentsSays(true).needs,
+      stopped: side.agents.stopped().length,
+      marks: side.agents.tabMarks(),
+      home: side.agents.forHome().find(({ address }) => address === "nav").says,
+    };
+  };
+  const waits = (says) => ({ heads: [false, true], says, needs: 0, stopped: 0, marks: {}, home: says });
+  for (const [msg, says] of [
+    ["You've hit your 5-hour limit · resets 7pm (America/Los_Angeles)", "Resets 7pm"],
+    ["You've hit your 5-hour limit · resets 1:20am (America/Los_Angeles) · out of usage credits", "Resets 1:20am"],
+    ["You've hit your weekly limit · resets Dec 27, 9am (America/Los_Angeles)", "Resets Dec 27, 9am"],
+    ["You've hit your Opus limit · resets Dec 27, 9am (America/Los_Angeles)", "Resets Dec 27, 9am"],
+  ])
+    assert.deepEqual(await at(failed(msg)), waits(says), msg);
+  const msg = "You've hit your 5-hour limit · resets 7pm (America/Los_Angeles)",
+    second = Math.round(Date.now() / 1000);
+  assert.deepEqual(await at(failed(msg), { nav: { ahead: 3 } }), waits("Resets 7pm"), "whatever its work is at");
+  for (const [resets, says] of [
+    [second + 60, "Resets 7pm"],
+    [second - 60, "Limit reset at 7pm"],
+  ])
+    assert.equal((await at(failed(msg, { labels: { limits: `5h:100:${resets} 7d:40:` } }))).says, says);
+  const opus = failed("You've hit your Opus limit · resets 9am", { labels: { limits: `5h:12:${second - 60} 7d:40:` } });
+  assert.equal((await at(opus)).says, "Resets 9am", "the 5-hour one's reset isn't its own");
+  for (const other of [
+    "You've hit your monthly spend limit · /usage-credits to raise it",
+    "You've hit your org's monthly spend limit · contact your admin to increase it",
+    "API Error: Connection lost mid-response.",
+    "API Error: Request rejected (429) · This request would exceed your account's rate limit. Please try again later.",
+  ]) {
+    const { heads, needs, stopped } = await at(failed(other));
+    assert.deepEqual([heads, needs, stopped], [[true, false], 1, 1], other);
+  }
+  const working = await at(worker("nav", { status: "working", report: { msg: "Fixing it" } }));
+  assert.deepEqual([working.heads, working.says], [[false, false], "Fixing it"], "back at work");
+});
+
+test("what a session's last words ask is read off its terminal once a turn", async () => {
+  const screen = (words) => ({ code: 0, stdout: `● ${words}\n\n✻ Baked for 2s\n` }),
+    reads = { nav: screen("It's ready. Want me to push it?") };
+  const { side, cx, row, settle } = await sidebar({ workers: [worker("nav", { status: "done", turn: 3 })], reads });
+  cx.sleep = async () => {};
+  const k = host.state.terminals.find(({ address }) => address === "nav"),
+    read = async () => {
+      row("says-nav");
+      side.sections.work.ahead(cx);
+      for (let i = 0; i < 6; i++) await settle();
+      return side.sections.work.asks(k);
+    };
+  assert.equal(side.sections.work.asks(k), undefined, "not read yet");
+  const screenNow = reads.nav;
+  reads.nav = { code: 1, stdout: "" };
+  assert.equal(await read(), undefined, "a read that failed is tried again");
+  reads.nav = screenNow;
+  assert.equal(await read(), "Want me to push it?");
+  k.turn = 4;
+  assert.equal(side.sections.work.asks(k), undefined, "another turn");
+  reads.nav = screen("Pushed.");
+  assert.equal(await read(), null);
+});

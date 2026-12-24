@@ -39,6 +39,9 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   `shared/ask-picture.js` opens over the page only, so the question's choices stay in reach beside it.
 - **"Worth a read"**, the Inbox's last row, and the order of Home's Docs list are one rule, `tc-docs/reads.js`, which picks from what each doc already has.
   `tc-side/reads-row.js` draws the row. It never counts as something that needs you, so keep it out of `answers()`, the lamp and the folded sidebar.
+- **What needs you, when a session has stopped**: a session of yours whose last words are a question (`lastAsk` in `shared/last-words.js`), but never HQ or
+  what it started, since HQ reads those, and never one whose question is in a doc or on HQ's board already. One at its usage limit waits instead
+  (`isLimited` in `shared/waiting.js`), and any other error needs you.
 - **"You can go"** on Home and in HQ's row is one rule, `shared/leave.js`. HQ's `hq-wait.sh` writes which sessions it listens
   for to `~/.local/state/hq/can-go.json`, and each draw holds that against the live ones, so whatever the file didn't expect takes the
   words away. With no HQ nothing is said. To see it in a private window, write that file there with the sessions' addresses.

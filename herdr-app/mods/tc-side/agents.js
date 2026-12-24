@@ -45,7 +45,7 @@
 // - Idle draws no mark, in a slot of Herdr's width (Tommy's choice in 37d5f71), except a rocket on work that's live.
 // - A session out of its turn that only waits on a background shell command, like HQ's
 //   wait or a CI watch, or whose work waits on CI, a review, a merge or a push, draws a still, dashed ring between Working and Idle,
-//   and its line says what it waits on (shared/waiting.js).
+//   and its line says what it waits on (shared/waiting.js). So does one at its usage limit, which says when that resets, where Herdr says it's blocked.
 //   Herdr spins it, since Claude Code still reports it working.
 // - No row moves, comes or goes while the pointer is on the list, for up to five seconds after its last move (sidebar.js).
 // - The Nothing new heading has "Close finished" once a session under it is done with (finished.js).
@@ -69,7 +69,7 @@ import { TEXT, ICON, lookOf, nested } from "./shared/look.js";
 import { inProject, projectOf, showOnly, usualIn } from "./shared/projects.js";
 import { NAME_GAP } from "./shared/session-line.js";
 import { NO_FILL, foldArrow, lights } from "./shared/motion.js";
-import { agentsNow, shownStatus, waitingOn, waitingOnly } from "./shared/waiting.js";
+import { agentsNow, isLimited, shownStatus, waitingOn, waitingOnly } from "./shared/waiting.js";
 import { agentCard } from "./shared/agent-card.js";
 import { appIcon } from "./shared/app-icon.js";
 import { CardParts, HoverCards } from "./shared/hover-card.js";
@@ -324,7 +324,7 @@ export function agentCount(list, all) {
 
 // The addresses of the agents that need you, helpers included: one for each Needs you mark. A helper
 // that needs you is never folded away, so each of these shows its mark. One that waits on you with no question or doc of
-// its own (`alone` in YOURS) is one of them, since nothing else in the Inbox would say so.
+// its own, like one that ended its turn by asking in its chat (`alone` in YOURS), is one of them, since nothing else in the Inbox would say so.
 export const needingYou = (list, all) =>
   statusesOf(list, all)
     .filter(({ status, yours }) => status === "blocked" || yours?.alone)
@@ -461,6 +461,7 @@ export class AgentList {
   // One at rest that something open is asked for needs you, whatever its commits are.
   shownAs(k, status) {
     if (yoursOf(this.yours, k?.address, status)) return "blocked";
+    if (isLimited(k)) return status; // It stopped partway, so where its work stood is no news.
     if (!this.work || !["done", "idle", "waiting"].includes(status)) return status;
     const { row, steps, wrong, ready } = this.work.of(k);
     if (status === "waiting") return !steps || !isShipped(steps) ? status : wrong ? "wrong" : "idle";
@@ -507,7 +508,9 @@ export class AgentList {
     if (yours) return yours.says;
     // At rest, where its work stands is newer than what it said last.
     const { row = null, ready = false } =
-      (status === "wrong" || (status === "waiting" && !waitingOnly(k))) && this.work ? this.work.of(k) : {};
+      (status === "wrong" || (status === "waiting" && !waitingOnly(k) && !isLimited(k))) && this.work
+        ? this.work.of(k)
+        : {};
     // HQ can be holding it, and only then is there more to say than that it's ready.
     if (ready) return shared(HELD)?.[nameOf(k)] || "Ready to push";
     if (row) return row.state === "running" ? "Waiting on CI" : wordsOf(row);
@@ -668,7 +671,7 @@ export class AgentList {
                       .id(`says-${id}`)
                       .min_w(0)
                       .truncate()
-                      .when(Boolean(yours), (el) => el.text_color(t.foreground))
+                      .when(Boolean(yours && !yours.alone), (el) => el.text_color(t.foreground))
                       .when(Boolean(yours?.question || yours?.path), (el) =>
                         el
                           .cursor_pointer()

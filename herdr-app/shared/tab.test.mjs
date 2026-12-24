@@ -217,4 +217,15 @@ test("a session at rest that waits on you is marked so, and says what for unless
   assert.deepEqual(is({ status: "idle" }), ["blocked", "Try it on your phone"]);
   assert.deepEqual(is({ status: "error" }), ["blocked", null]);
   assert.equal(is({ status: "working" })[0], "working");
+  host.reset({});
+  const limited = {
+    address: "t1",
+    status: "error",
+    report: {
+      app: "claude-code",
+      state: "error",
+      msg: "You've hit your 5-hour limit · resets 7pm (America/Los_Angeles)",
+    },
+  };
+  assert.deepEqual([paneState({ terminal: "t1", status: "error" }, limited), askedOf(limited)], ["waiting", null]);
 });

@@ -6843,3 +6843,35 @@ test("each session at rest hears what's open for it, from HQ's board or its own 
   const two = await answerHQ({ files: { [BOARD]: board(TYPE) }, terminals: [hq, nav, { ...nav, address: "t8" }] });
   assert.deepEqual(two.sections.inbox.answeredAt(two.sections.inbox.questions[0]), {}, "two have the name");
 });
+
+// Tommy, 12/24: it goes under Needs you with that question as its line, and leaves once it's answered.
+test("a session whose turn ended on a question in its chat waits on you, unless HQ reads it or its question is in the Inbox already", async () => {
+  const nav = { address: "t7", state: "live", program: claude, name: "nav", status: "done", turn: 3 },
+    asks = "Want me to push it?",
+    entry = { says: asks, path: null, question: null, alone: true, turn: 3 };
+  const of = async (terminals, { says = { t7: asks }, text = null, shared = {} } = {}) => {
+    const { inbox } = (await answerHQ({ files: { [BOARD]: text }, terminals, shared })).sections;
+    inbox.split.asks = (k) => says[k.address];
+    return inbox.forYou();
+  };
+  for (const status of ["done", "idle"]) assert.deepEqual(await of([{ ...nav, status }]), { t7: entry }, status);
+  for (const status of ["working", "blocked", "error"]) assert.deepEqual(await of([{ ...nav, status }]), {}, status);
+  assert.deepEqual(await of([nav], { says: { t7: null } }), {}, "it asked nothing");
+
+  const board = "## Needs you\n\n## Workers\n",
+    helper = { ...nav, address: "t8", name: "helper", parent: "t7" };
+  assert.deepEqual(await of([hq, nav], { text: board }), { t7: entry }, "one of your own beside HQ");
+  const says = { t7: asks, t8: asks, [hq.address]: asks };
+  assert.deepEqual(await of([hq, { ...nav, parent: hq.address }, helper], { text: board, says }), {}, "HQ's own");
+
+  const ten = "## Needs you\n- 10. nav: menu look (a, pick: x one / b: y one)\n## Workers\n";
+  assert.equal((await of([hq, nav], { text: ten })).t7.says, "Answer 10: Menu look");
+  const fix = { ...nav, address: "t5", name: "fix-sign-in" },
+    doc = asking(),
+    inDoc = (to = doc.to) => ({ "tc.docs.needs": [needs[0]], "tc.docs.questions": [{ ...doc, to }] });
+  assert.match((await of([fix], { says: { t5: asks }, shared: inDoc() })).t5.says, /^Answer 1: /);
+
+  const kept = { "tc.yours": { t7: entry } };
+  assert.deepEqual(await of([nav], { says: {}, shared: kept }), { t7: entry }, "after a reload, until it's read again");
+  assert.deepEqual(await of([{ ...nav, turn: 4 }], { says: {}, shared: kept }), {}, "and not for the next turn");
+});

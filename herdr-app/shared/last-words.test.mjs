@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { lastWords } from "./last-words.js";
+import { lastAsk, lastWords } from "./last-words.js";
 
 test("the last thing an agent said is read whole, past its tool calls and the input box", () => {
   const screen = [
@@ -174,4 +174,85 @@ test("a drawing in an answer is neither the list of subagents nor the input box"
     ),
     "Next is the test.",
   );
+});
+
+// A close as Claude Code draws it: its words, how long it took, and the box to type in.
+const closed = (words, typed = []) =>
+  [
+    "❯ Fix the nav",
+    "",
+    ...words,
+    "",
+    "✻ Baked for 11s · done 12:47 AM",
+    "",
+    ...typed,
+    "─".repeat(40),
+    "❯ ",
+    "─".repeat(40),
+    "  Opus 5.6",
+  ].join("\n");
+
+test("a turn that ends by asking you something gives that question, whatever stands under it", () => {
+  const asks = "Want me to push these two commits to main?";
+  for (const [what, words] of [
+    ["alone", [`● ${asks}`]],
+    [
+      "after more in the same paragraph",
+      ["● Both are committed and the tests pass. Want me to push these", "  two commits to main?"],
+    ],
+    ["over a link", ["● It's ready.", "", `  ${asks}`, "", "  Pull request 12"]],
+    ["over a command", ["● It's ready.", "", `  **${asks}**`, "", "  git push origin main"]],
+    [
+      "over its choices",
+      [`● ${asks}`, "", "  - a. Yes, both (recommended). They only touch the docs.", "  - b. Only the first."],
+    ],
+    ["over numbered choices", [`● ${asks}`, "", "  1. Push it now", "  2. Wait for CI"]],
+    [
+      "over lettered ones of other kinds",
+      [`● ${asks}`, "", "  - (a) Push it now.", "  - B. Wait for CI.", "  - Option C: Neither."],
+    ],
+    [
+      "over what was checked",
+      [`● ${asks}`, "", "  Checks: the local check ran. The final review is skipped, since it's docs only."],
+    ],
+    ["as the last of a list", ["● Two things are left:", "", "  1. The nav is done.", `  2. ${asks}`]],
+    [
+      "beside the pet's bubble",
+      [
+        "● It's ready.",
+        "",
+        `  ${asks}          ╭──────────╮`,
+        "                                                      │ Ship it. │",
+      ],
+    ],
+    ["before a tool that ran with no words after it", [`● ${asks}`, "", "● Bash(git status)", "  ⎿  clean"]],
+    ["under the top of a long message", ["  the end of a line above the screen.", "", `  ${asks}`]],
+  ])
+    assert.equal(
+      lastAsk(what.includes("long") ? closed(words).split("\n").slice(2).join("\n") : closed(words)),
+      asks,
+      what,
+    );
+  assert.equal(
+    lastAsk(closed(["● Which one did you mean? A or B?"])),
+    "Which one did you mean? A or B?",
+    "too short alone",
+  );
+});
+
+test("a turn that goes on after its question, or that you've answered, asks nothing", () => {
+  for (const [what, words, typed] of [
+    ["no question", ["● Both are pushed."]],
+    ["it goes on talking", ["● Want me to push it? I'd wait for CI first, since main is red."]],
+    ["in a paragraph of its own", ["● Want me to push it?", "", "  I'd wait for CI first."]],
+    ["you wrote since", ["● Want me to push it?"], ["❯ yes", ""]],
+    ["an older message asked", ["● Want me to push it?", "", "● Pushed. CI is green."]],
+    [
+      "its last list isn't choices",
+      ["● Why did it fail?", "", "  - The cache was stale.", "  - The key had no folder in it."],
+    ],
+  ])
+    assert.equal(lastAsk(closed(words, typed)), null, what);
+  assert.equal(lastAsk(""), null);
+  assert.equal(lastAsk(undefined), null);
 });

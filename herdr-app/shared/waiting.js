@@ -28,22 +28,46 @@ export function waitingOnly(k) {
 // One you stopped partway says it's idle, where one that finished says done, and Herdr calls both done until you've looked. So a
 // turn you cut off yourself would get the check of finished work. OpenCode says idle after every turn, so there it can't be told.
 const cutOff = (k) => k?.report?.app === "claude-code" && k.report.state === "idle";
-// agents(), with each status as its session means it.
-export function agentsNow(all = terminals()) {
-  const byAddress = new Map(all.map((k) => [k.address, k]));
-  return agents().map((a) => (a.status === "done" && cutOff(byAddress.get(a.address)) ? { ...a, status: "idle" } : a));
+
+// One that stopped at a limit of its plan: "You've hit your 5-hour limit · resets 7pm (America/Los_Angeles)". It's an error to Claude Code,
+// but nothing you answer gets it going before that resets, so it waits. Any other error needs you, and so does a limit on what you spend,
+// which stays until someone raises it.
+const LIMIT = /\bhit your\b(?!.*\bspend\b).*\blimit\b.*\bresets?\b/i,
+  RESETS = /\bresets? (?:at )?([^·(]*[^·(\s])/i;
+export const isLimited = (k) => k?.status === "error" && LIMIT.test(ownReport(k)?.msg ?? "");
+// When it can go on, "Resets 7pm". Past that it still waits until something starts it, so it says that in the past. Its `limits` label has
+// the moment itself for two of them, like "5h:100:1766273400 7d:40:", and one of another kind, like Opus's own, only says when.
+function resetSays(k, now = Date.now()) {
+  const { msg } = ownReport(k),
+    [, at] = RESETS.exec(msg) ?? [],
+    which = /\b5-hour limit/i.test(msg)
+      ? /\b5h:[\d.]+:(\d+)/
+      : /\bweekly limit/i.test(msg)
+        ? /\b7d:[\d.]+:(\d+)/
+        : null,
+    [, resets] = which?.exec(k.labels?.limits ?? "") ?? [];
+  if (!at) return "At its usage limit";
+  return resets && Number(resets) * 1000 <= now ? `Limit reset at ${at}` : `Resets ${at}`;
 }
 
-// A terminal's status as a row draws it: "waiting" in place of "working" when it only waits.
-export const shownStatus = (k) => (waitingOnly(k) ? "waiting" : k?.status);
+// agents(), with each status as its session means it.
+export function agentsNow(all = terminals()) {
+  const byAddress = new Map(all.map((k) => [k.address, k])),
+    means = (a, k) => (isLimited(k) ? "waiting" : a.status === "done" && cutOff(k) ? "idle" : a.status);
+  return agents().map((a) => {
+    const status = means(a, byAddress.get(a.address));
+    return status === a.status ? a : { ...a, status };
+  });
+}
 
-// One that stopped at a limit of its plan, by what it says: "You've hit your 5-hour limit · resets 7pm (America/Los_Angeles)".
-export const atLimit = ({ says }) => /\bhit your\b.*\blimit\b/i.test(says ?? "");
+// A terminal's status as a row draws it: "waiting" in place of "working" when it only waits, and in place of "error" at its plan's limit.
+export const shownStatus = (k) => (waitingOnly(k) || isLimited(k) ? "waiting" : k?.status);
 
 // What a waiting session waits on: the commands it left running, by the description each was started with. One that
 // never ends, like a dev server, keeps it waiting for good, so its last words alone would never say why. HQ always has
 // a wait of its own running, so there its words say more.
 export function waitingOn(k) {
+  if (isLimited(k)) return resetSays(k);
   const msg = ownReport(k)?.msg,
     said = msg && !SHELLS_ONLY.test(msg) ? msg : null,
     commands = waitingOnly(k)

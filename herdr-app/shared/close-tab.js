@@ -13,6 +13,7 @@ import { MOD } from "./pages.js";
 import { PANELS, changesSending } from "./panel-tab.js";
 import { liveTerminals, paneName, tabFace } from "./tab.js";
 import { spoken } from "./titles.js";
+import { isLimited, waitingOn } from "./waiting.js";
 
 // The most of a name the title takes, about two lines: a session's own title can be a whole sentence.
 const NAME = 60;
@@ -27,8 +28,10 @@ export const short = (name) => {
 };
 
 const STATE = { working: "working", blocked: "blocked", error: "blocked" };
+// One at its usage limit stopped partway, so closing it ends work too. It says that and not that it needs you.
+const stateOf = (k, status) => (isLimited(k) ? "waiting" : STATE[status]);
 const agentIn = (pane, k, state) => {
-  const says = k?.report?.msg ?? k?.report;
+  const says = isLimited(k) ? waitingOn(k) : (k?.report?.msg ?? k?.report);
   return {
     pane: pane.pane,
     name: paneName(pane, k),
@@ -71,26 +74,31 @@ export function closing(what, id) {
   const ends = own.filter((one) => one.terminal).length,
     agents = own.flatMap((one) => {
       const k = live.get(one.terminal),
-        state = STATE[k?.told ?? one.status];
+        state = stateOf(k, k?.told ?? one.status);
       return state ? [agentIn(one, k, state)] : [];
     });
   const n = agents.filter(({ state }) => state === "working").length,
-    waits = agents.length - n;
+    limited = agents.filter(({ state }) => state === "waiting").length,
+    waits = agents.length - n - limited;
   // The last tab takes the space with it, and so does the last pane in that one.
   const tab = tabs.find((one) => one.id === (pane?.tab ?? id)),
     last = what !== "space" && tabs.length === 1 && (!pane || all.filter((one) => one.tab === pane.tab).length < 2);
   const name =
     what === "space" ? space.name : pane ? paneName(pane, live.get(pane.terminal)) : tabFace(tab, all, live).name;
   const work = n && `${n > 1 ? `${n} agents are` : "one agent is"} still working`,
-    need = waits && `${waits > 1 ? `${waits}${n ? "" : " agents"} need` : `one${n ? "" : " agent"} needs`} you`;
+    need = waits && `${waits > 1 ? `${waits}${n ? "" : " agents"} need` : `one${n ? "" : " agent"} needs`} you`,
+    stopped =
+      limited &&
+      `${limited > 1 ? `${limited}${n || waits ? "" : " agents"} are` : `one${n || waits ? "" : " agent"} is`} at the usage limit`,
+    said = [work, need, stopped].filter(Boolean);
   const loses =
     ends < 2
-      ? n || waits
-        ? `Its agent ${n ? "is still working" : "needs you"}, and this ends it.`
+      ? said.length
+        ? `Its agent ${n ? "is still working" : waits ? "needs you" : "is at its usage limit"}, and this ends it.`
         : ends
           ? "This ends its terminal."
           : "Nothing is running in it."
-      : `This ends ${count(ends, "terminal")}${work && need ? `. ${work[0].toUpperCase()}${work.slice(1)}, and ${need}` : work || need ? `, and ${work || need}` : ""}.`;
+      : `This ends ${count(ends, "terminal")}${said.length > 1 ? `. ${said[0][0].toUpperCase()}${said.slice(0, -1).join(", ").slice(1)}` : ""}${said.length ? `, and ${said.at(-1)}` : ""}.`;
   return {
     title: `Close ${what} “${short(name)}”?`,
     name,
@@ -117,13 +125,13 @@ function closingSession(address) {
   const k = liveTerminals().get(address);
   if (!k || !isLive(k)) return null;
   const bare = { pane: address, terminal: address, program: k.program },
-    state = STATE[k.told ?? k.status],
+    state = stateOf(k, k.told ?? k.status),
     others = terminals().some((one) => one.parent === address && isLive(one)),
     name = paneName(bare, k);
   return {
     title: `Close session “${short(name)}”?`,
     name,
-    says: `${state ? `It ${state === "working" ? "is still working" : "needs you"}, and this ends it.` : "This ends it."}${others ? " Anything it started may end too." : ""}`,
+    says: `${state ? `It ${{ working: "is still working", waiting: "is at its usage limit" }[state] ?? "needs you"}, and this ends it.` : "This ends it."}${others ? " Anything it started may end too." : ""}`,
     action: "Close session",
     asks: Boolean(state) || others,
     panes: [address],

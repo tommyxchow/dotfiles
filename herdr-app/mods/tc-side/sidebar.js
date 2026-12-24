@@ -76,6 +76,7 @@ const spacesFitKey = (name = shared("layout")) => JSON.stringify(["spaces.fit", 
 export class Split {
   constructor(alone = false) {
     this.alone = alone;
+    this.asks = () => undefined; // What a session's last words ask you (work.js), for the Inbox, set by the part that reads them.
     this.total = 0;
     this.spaces = 0;
     this.inbox = 0;

@@ -2,7 +2,7 @@
 // The notices in the corner, Herdr's own and any mod's notify(). Herdr places each one, frames it and takes it away. Changes here:
 // - It's in the look our mods share (shared/look.js), and says how it went with the marks our lists use, so a color never says it alone.
 // - One about an agent has the mark its row has and says what the agent said. Herdr's says its space and tab, and gives a question
-//   the look of an error.
+//   the look of an error, and so one that stopped at its usage limit, which waits.
 // - A command to run is in the terminal's font.
 // - A × puts it away. A press anywhere else runs its action, like going to the agent, and Herdr's has no way to only close one.
 
@@ -17,6 +17,7 @@ import { ICON, TEXT, dress } from "./shared/look.js";
 import { Motion, lights } from "./shared/motion.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 import { spoken } from "./shared/titles.js";
+import { isLimited, waitingOn } from "./shared/waiting.js";
 import { stateMark } from "./shared/work-states.js";
 
 const MARKS = {
@@ -40,14 +41,16 @@ export default class Notice extends View {
     this.motion = new Motion();
   }
 
-  // What the agent said when this came. It can say something else while this is up, and this is still about the first.
+  // What the agent said when this came, and whether that was its usage limit. It can say something else while this is up, and this is
+  // still about the first.
   said(action) {
-    if (this.words === undefined) {
+    if (!this.first) {
       const k = terminals().find((one) => one.address === action.args?.terminal),
-        says = k?.report?.msg ?? k?.report;
-      this.words = typeof says === "string" ? spoken(says) : "";
+        limited = isLimited(k),
+        says = limited ? waitingOn(k) : (k?.report?.msg ?? k?.report);
+      this.first = { limited, words: typeof says === "string" ? spoken(says) : "" };
     }
-    return this.words;
+    return this.first;
   }
 
   render(cx) {
@@ -58,8 +61,9 @@ export default class Notice extends View {
       { level, icon, action, overlay, ...said } = props() ?? {},
       title = said.title ?? "",
       told = said.body ?? "";
-    const state = action?.name === "agent.focus" ? AGENT[level] : null,
-      body = (state && this.said(action)) || told,
+    const about = action?.name === "agent.focus" ? AGENT[level] : null,
+      state = about && this.said(action).limited ? "waiting" : about,
+      body = (state && this.said(action).words) || told,
       app = state && appIcon(panes().find((one) => one.terminal === action.args?.terminal)?.program, ICON, t);
     const login = LOGIN.exec(body)?.[1],
       command = login && `hc machine login ${login}`,

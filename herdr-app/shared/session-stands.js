@@ -7,7 +7,7 @@ import { DOC_QUESTIONS, NEEDS_DOCS, PLANS } from "./docs-page.js";
 import { isHq } from "./hq.js";
 import { idleShells } from "./idle-shells.js";
 import { read, spaces } from "./one-read.js";
-import { waitingOnly } from "./waiting.js";
+import { isLimited, waitingOnly } from "./waiting.js";
 import { YOURS, yoursOf } from "./work-states.js";
 
 // Why one stays open, by what finish.mjs answers and by what's plain from here, with a short one for a narrow row and beside a ×.
@@ -108,6 +108,7 @@ export function plainly(k, { tab, helpers = 0, seen = false }) {
 // The same for one that needn't be at rest, among `all` of them: one that's at work, needs you or has others under it says that first.
 export function keeps(k, all, given = {}) {
   const state = k.told ?? k.status;
+  if (isLimited(k)) return "cut";
   if (state === "blocked" || state === "error") return "needs";
   if (![undefined, null, "idle", "done"].includes(state)) return waitingOnly(k) ? "running" : "working";
   if (all.some((one) => one.parent === k.address && (one.state ?? "live") === "live")) return "others";

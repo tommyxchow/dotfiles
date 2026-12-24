@@ -94,9 +94,9 @@ export const urgency = (status) => RANK[status] ?? 0;
 // ended. The sidebar keeps it in Herdr's shared state, so an agent's tab has the mark its row has. One with no tab is in
 // it only as "wrong".
 export const MARKS = "tc.marks";
-// { address: { says, path, question, alone } } for each session at rest that something open is asked for: a question on HQ's board, one in its
-// own doc, or its line there that ends in "me". `says` is what to do, `path` the doc to answer in, if it's in one, and `alone` is set when the Inbox has no other row for it. The Inbox keeps it
-// in Herdr's shared state (inbox.js), and only what's certain is in it, never what a session's last words sound like.
+// { address: { says, path, question, alone, turn } } for each session at rest that something open is asked for: a question on HQ's board, one in its
+// own doc, its line there that ends in "me", or the question its last words end on (lastAsk in last-words.js), of the `turn` it's from. `says` is
+// what to do, `path` the doc to answer in, if it's in one, and `alone` is set when the Inbox has no other row for it. The Inbox keeps it in Herdr's shared state (inbox.js).
 export const YOURS = "tc.yours";
 // What one has for you while it's at rest, or null. One at work has something else to do, so it isn't stopped yet.
 const AT_REST = new Set(["done", "idle", "waiting"]);

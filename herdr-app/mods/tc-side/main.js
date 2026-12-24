@@ -173,6 +173,7 @@ export default class SheetSide extends View {
       this.sections = new Sections(cx, persist);
       this.agents.work = this.sections.work;
       this.agents.still = this.split.still;
+      this.split.asks = (k) => this.sections.work.asks(k);
       for (const { cards } of [this.agents, this.sections]) this.split.still.cards.add(cards);
       this.views = this.agents.views = this.sections.views = new RowViews();
       onList = onView(cx);

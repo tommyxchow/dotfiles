@@ -10,7 +10,7 @@ import { shared, window } from "herdr";
 import { terminals } from "./one-read.js";
 import { textPx } from "./lines.js";
 import { nameOf } from "./titles.js";
-import { shownStatus } from "./waiting.js";
+import { shownStatus, waitingOnly } from "./waiting.js";
 import { MARKS } from "./work-states.js";
 
 // What the sidebar shares for it: { fact, clear, stops }. `fact` is HQ's file, `clear` whether the Inbox has nothing at all for you, and
@@ -68,7 +68,7 @@ export function leaveOf(said, all = terminals(), marks = shared(MARKS) ?? {}, no
     others = running.filter((k) => k !== hq);
   if (!clear || !fact || fact.hq !== hq.address || Object.values(marks).includes("wrong")) return null;
   // HQ at work can be about to ask you something.
-  if (!RESTS.has(hq.status) && shownStatus(hq) !== "waiting") return null;
+  if (!RESTS.has(hq.status) && !waitingOnly(hq)) return null;
   const age = now / 1000 - fact.at,
     busy = Object.keys(fact.busy);
   if (

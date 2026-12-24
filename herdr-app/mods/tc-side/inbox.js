@@ -69,7 +69,7 @@ import { changedDot } from "./shared/changed.js";
 import { count, day, momentTip } from "./shared/format.js";
 import { HOME_ANSWERS, PRESS_LASTS, STOPPED } from "./shared/home-data.js";
 import { tell, told } from "./shared/tell.js";
-import { atLimit } from "./shared/waiting.js";
+import { isLimited, shownStatus } from "./shared/waiting.js";
 import { appIcon, harnessIcon } from "./shared/app-icon.js";
 import { answered, capital, listOf, named, shownLetter } from "./shared/decision.js";
 import { SMALL_LETTER, letterAt, letterBox } from "./shared/choice-letter.js";
@@ -368,16 +368,19 @@ export class Inbox {
     if (JSON.stringify(held) !== JSON.stringify(shared(HELD) ?? {})) setShared(HELD, held);
   }
 
-  // What each session at rest waits on you for (`YOURS` in shared/work-states.js), until it's answered or HQ takes it off. Only what's
-  // certain: a name on HQ's board counts when one session here has it, and a doc only where it's known whose it is. HQ itself is never
-  // one, since what it waits on is all of the Inbox. Null while that can't be told.
+  // What each session at rest waits on you for (`YOURS` in shared/work-states.js), until it's answered or HQ takes it off.
+  // A name on HQ's board counts when one session here has it, and a doc only where it's known whose it is. HQ itself is never
+  // one, since what it waits on is all of the Inbox: its questions are on its board, and each worker that wakes it would clear one from its chat
+  // or ask it again (218 of a week's turns). One at its usage limit can't go on with an answer yet, so its question is only its own row in the Inbox.
+  // Null while that can't be told.
   forYou() {
     if (loading() || (hqTerminal() && this.board === undefined)) return null;
     const { groups, waiting, docs } = this.answers(),
       live = workers(),
       out = {};
     const add = (address, it) => {
-      if (live.some((k) => k.address === address) && !out[address]) out[address] = it;
+      const k = live.find((one) => one.address === address);
+      if (k && !out[address] && (it.alone || !isLimited(k))) out[address] = it;
     };
     const whose = ({ group, ask }) => (ask.boardKey ? oneNamed(ask.who) : group.to?.address);
     // What it's told to type goes in the session itself, which its row opens.
@@ -416,6 +419,21 @@ export class Inbox {
           );
       }
     }
+    // Last, what it asked in its chat, unless something of its own is in the Inbox or was just answered there, so nothing counts twice. HQ
+    // reads what its own sessions end with.
+    const has = new Set([...all.map(whose), ...docs.map((doc) => from.get(doc.path)?.address)]),
+      was = shared(YOURS) ?? {},
+      asked = [];
+    for (const k of live) {
+      if (out[k.address] || has.has(k.address) || isLimited(k) || !RESTS.has(shownStatus(k))) continue;
+      const turn = k.turn ?? 0;
+      let says = this.split.asks(k);
+      // Not read yet, as just after a reload, so what was known of this turn holds.
+      if (says === undefined && was[k.address]?.turn === turn) ({ says } = was[k.address]);
+      if (says) asked.push([k, { says, path: null, question: null, alone: true, turn }]);
+    }
+    const byAddress = asked.length ? new Map(terminals().map((one) => [one.address, one])) : null;
+    for (const [k, it] of asked) if (!isUnderHq(k, byAddress)) add(k.address, it);
     return out;
   }
   // Opens the question a session's row was pressed for.
@@ -734,7 +752,7 @@ export class Inbox {
     this.turned();
   }
 
-  // What says whether you can leave (shared/leave.js). One at its plan's limit can't go on before that resets, whatever you say to it. A question only stops its session once that has nothing else to do.
+  // What says whether you can leave (shared/leave.js). A question only stops its session once that has nothing else to do.
   forLeave() {
     if (loading() || this.board === undefined) return null;
     const answers = this.answers(),
@@ -742,7 +760,7 @@ export class Inbox {
       clear = this.quiet(answers)?.kind === "clear";
     this.sessions = this.agents();
     const stops = [
-      ...[only, ...stopped].filter((one) => one && !atLimit(one)).map(({ name }) => ({ name, number: null })),
+      ...[only, ...stopped].filter(Boolean).map(({ name }) => ({ name, number: null })),
       ...waiting.flatMap((ask) => {
         const owner = this.owner(ask.path, ask.who),
           k = owner?.address && terminals().find((one) => one.address === owner.address);
@@ -3078,6 +3096,12 @@ const place = () => {
 
 // The sessions but HQ, and the address of the one with this name, or null when none or two have it.
 const workers = () => terminals().filter((k) => k.state === "live" && k.program?.agent && !isHq(k));
+const RESTS = new Set(["done", "idle", "waiting"]);
+// Started by HQ, or by a session HQ started.
+const isUnderHq = (k, byAddress) => {
+  for (let up = byAddress.get(k.parent); up; up = byAddress.get(up.parent)) if (isHq(up)) return true;
+  return false;
+};
 const oneNamed = (name) => {
   const its = workers().filter((k) => name && nameOf(k)?.toLowerCase() === name.toLowerCase());
   return its.length === 1 ? its[0].address : null;

@@ -10,7 +10,7 @@ import { askedAt } from "./shared/doc-answers.js";
 import { sessionFinder } from "./shared/doc-session.js";
 import { asksNow } from "./shared/docs-page.js";
 import { daysAgo, clock } from "./shared/format.js";
-import { shownStatus } from "./shared/waiting.js";
+import { isLimited, shownStatus } from "./shared/waiting.js";
 import { called } from "./shared/hq.js";
 import { state } from "./store.js";
 
@@ -25,7 +25,8 @@ export function agentOf(doc, sessions, all = terminals(), starting = isStarting(
   const { address, name: own } = asker(doc, sessions, all),
     name = called(own, address),
     at = address && all.find((one) => one.address === address);
-  if (at) return { name, is: ["working", "waiting"].includes(shownStatus(at)) ? "working" : "stopped" };
+  if (at)
+    return { name, is: ["working", "waiting"].includes(shownStatus(at)) && !isLimited(at) ? "working" : "stopped" };
   if (starting) return { name: null, is: undefined };
   return { name, is: name ? "closed" : null };
 }

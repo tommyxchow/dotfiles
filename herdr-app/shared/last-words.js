@@ -18,10 +18,15 @@ const LOOKS = /^Reading (?:[A-Za-z]:|~)?[\\/].*\.(?:png|jpe?g|gif|webp|bmp|svg|p
 // How it quotes what you wrote.
 const QUOTE = /^\s*▎/;
 
-export function lastWords(screen, most = 320) {
-  const lines = String(screen ?? "")
+// The bubble of Claude Code's /buddy pet stands at the end of the same lines, and a table's edge looks the same.
+const BUBBLE = /(?:^|\s{2,})[╭│╰┌└├].*$/;
+const linesOf = (screen) =>
+  String(screen ?? "")
     .replace(/\r/g, "")
     .split("\n");
+
+// Where the last thing it said starts, and its first paragraph as lines, or null with none in sight.
+function lastSaid(lines) {
   for (let i = lines.length - 1; i >= 0; i--) {
     const first = SAID.exec(lines[i])?.[1];
     if (!first || TOOL.test(first)) continue;
@@ -39,13 +44,66 @@ export function lastWords(screen, most = 320) {
       rest();
       if (!said.length) continue;
     }
-    const words = said
-      .join(" ")
-      .replace(/[*`]+/g, "")
-      .replace(/\s+/g, " ")
-      .trim()
-      .replace(/ · summary$/, "");
-    return words.length > most ? `${words.slice(0, most).replace(/\s+\S*$/, "")}…` : words;
+    return { from: i, said };
   }
-  return "";
+  return null;
+}
+
+export function lastWords(screen, most = 320) {
+  const words = (lastSaid(linesOf(screen))?.said ?? [])
+    .join(" ")
+    .replace(/[*`]+/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/ · summary$/, "");
+  return words.length > most ? `${words.slice(0, most).replace(/\s+\S*$/, "")}…` : words;
+}
+
+// What it asks you, when its last words are a question, or null. A close often has more under its question: the choices, what was checked,
+// a link, or a command to run. None of those is a sentence it says after it, so the question still counts as its last words. One that goes
+// on talking doesn't ask, whatever it asked before.
+const BULLET = /^\s*(?:[-•]|\d{1,3}\.)\s+/,
+  // "a. Yes", "(A) Yes", "a (recommended): yes" and "Option A: yes".
+  CHOICE = /^(?:option\s+)?\(?[a-z](?:[.):]|\s\()/i,
+  CHECKS = /^Checks:/,
+  SENTENCE = /[.!:;…]["”’')\]]*$|[.!?]["”’')\]]*\s+["“'(]?[A-Z]/,
+  ASKS = /\?["”’')\]]*$/;
+const PROMPT = /^❯\s*\S/,
+  RULE = /^─{10}/;
+export function lastAsk(screen) {
+  const lines = linesOf(screen).map((line) => line.replace(BUBBLE, "").replace(/[*`]+/g, "")),
+    // A message longer than the screen starts above it.
+    from = lastSaid(lines)?.from ?? (lines.some((line) => SAID.test(line)) ? -1 : 0);
+  if (from < 0) return null;
+  // Its paragraphs, and each item of a list as one.
+  const parts = [];
+  let at = from,
+    fresh = true;
+  for (; at < lines.length; at++) {
+    const line = at === from ? lines[at].replace(SAID, "  $1") : lines[at];
+    if (line.trim() && (!/^\s/.test(line) || /^\s*⎿/.test(line))) break;
+    if (!line.trim()) fresh = true;
+    else {
+      if (fresh || BULLET.test(line)) parts.push(line.trim());
+      else parts[parts.length - 1] += ` ${line.trim()}`;
+      fresh = false;
+    }
+  }
+  // You wrote something since, over the line its input box starts with.
+  for (; at < lines.length && !RULE.test(lines[at]); at++) if (PROMPT.test(lines[at])) return null;
+  let last = parts.pop();
+  const under = (part) => {
+    const words = part.replace(BULLET, "");
+    return CHECKS.test(words) || CHOICE.test(words) || !SENTENCE.test(words);
+  };
+  while (last && !ASKS.test(last) && !TOOL.test(last) && under(last)) last = parts.pop();
+  if (!last || !ASKS.test(last)) return null;
+  // Only the question, with the sentence before it where it's too short to say what it's about.
+  const said = last
+    .replace(/\s+/g, " ")
+    .replace(BULLET, "")
+    .split(/(?<=[.!?]["”’')\]]*)\s+(?=["“'(]?[A-Z\d~/])/);
+  let asks = said.pop();
+  while (said.length && asks.length < 15) asks = `${said.pop()} ${asks}`;
+  return asks.replace(/^Next: /, "").replace(/^./, (letter) => letter.toUpperCase());
 }

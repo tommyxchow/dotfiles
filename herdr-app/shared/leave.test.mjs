@@ -49,6 +49,14 @@ test("anything it can't vouch for takes it away", () => {
     "two HQs": [lead, hq({ address: "hq2", labels: { "tc.agent": "hq", "herdr.seen": "9" } }), nav, menu],
     "HQ at work": [hq({ status: "working" }), nav, menu],
     "HQ blocked": [hq({ status: "blocked" }), nav, menu],
+    "HQ at its usage limit": [
+      hq({
+        status: "error",
+        report: { state: "error", msg: "You've hit your 5-hour limit · resets 7pm (America/Los_Angeles)" },
+      }),
+      nav,
+      menu,
+    ],
     "one blocked": [lead, { ...nav, status: "blocked" }, menu],
     "one failed": [lead, { ...nav, status: "error" }, menu],
     "one ended": [lead, { ...nav, status: "done", turn: 1 }, menu],
