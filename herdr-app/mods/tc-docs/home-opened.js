@@ -5,10 +5,11 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { agentCard, cardFacts } from "./shared/agent-card.js";
+import { openDoc } from "./shared/docs-open.js";
 import { ICON, lookOf } from "./shared/look.js";
 import { opens } from "./shared/saved-picture.js";
 import { stateColor, stateMark } from "./shared/work-states.js";
-import { icon } from "./home-parts.js";
+import { goTo, icon } from "./home-parts.js";
 import { LOOK, LOOK_NAME, LOOK_X, PICTURE_OPENED, SMALL } from "./home-style.js";
 
 // ---- the CI run it waits on
@@ -162,6 +163,8 @@ export function openedCard(t, agent, view, own, width) {
   const more = () =>
     agentCard(t, {
       ...cardFacts(t, agent, view.cards.asOpened(own, "said", view.looks.said(agent, view.cards.openingOf(own)))),
+      doc: view.cards.asOpened(own, "doc", agent.doc),
+      leaving: (cx) => view.cards.hide(cx),
       shows: look(t, address, run()),
       room: wide - CARD_SIDES,
     });
@@ -176,3 +179,9 @@ export function openedCard(t, agent, view, own, width) {
   };
   return { more, wide, head };
 }
+
+// A right click on an agent, as on its row in the sidebar.
+export const menuOf = ({ address, doc }) => [
+  { id: "agent-session", label: "Go to session", action: () => goTo(address) },
+  ...(doc ? [{ id: "agent-doc", label: "Open its doc", action: () => openDoc(doc.path) }] : []),
+];

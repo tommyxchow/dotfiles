@@ -509,6 +509,8 @@ export default class Tabs extends View {
       known = this.cards.asOpened(id, "known", Boolean(found)) ? found : null;
     return agentCard(t, {
       ...cardFacts(t, known ?? { ...agent, state: state ?? "idle" }),
+      doc: this.cards.asOpened(id, "doc", known?.doc ?? null),
+      leaving: (cx) => this.cards.hide(cx),
       note: others.length ? `Also here: ${others.join(", ")}` : null,
     });
   }

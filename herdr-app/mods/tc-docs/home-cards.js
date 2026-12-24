@@ -18,7 +18,7 @@ import { CHECKED_MS, STEPS_H, middleOf, stepLine, whenOf, whereIn } from "./shar
 import { LIVE, stateMark, stateName, stateWords, stepState } from "./shared/work-states.js";
 import { CHARACTERS, WALK, asleep, character, reaches } from "./characters.js";
 import { hqCard, hqLine } from "./home-hq.js";
-import { openedCard } from "./home-opened.js";
+import { menuOf, openedCard } from "./home-opened.js";
 import { goTo, heading, icon, section } from "./home-parts.js";
 import {
   AGENT_GAP,
@@ -348,8 +348,13 @@ function card(t, agent, view, width, tall, { over, inFolder, title, picture, roo
       .rounded(box)
       .cursor_pointer()
       .on_click((_e, cx) => {
+        view.cards.hide(cx); // One about to open would come up over the session.
         go();
         cx.notify();
+      })
+      .on_mouse_down("right", (e, cx) => {
+        view.cards.hide(cx);
+        view.menu(menuOf(agent), e, cx);
       })
       .child(view.cards.card(own, t, face, more, { below: true, width: wide, head, lights: id })),
     go,

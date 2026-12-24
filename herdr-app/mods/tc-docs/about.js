@@ -99,7 +99,23 @@ function signOf(doc, line) {
 // its first paragraph. Where it stands is its verdict's to say.
 const summaryOf = (doc, points) => capital(brief(points.join(" ") || opening(doc), 180));
 
-// { kind, line, sign, about, points } for a doc. Reading one takes longer than a draw allows for a whole list, so it's
+// Where its work stands, for a doc of work that's still going: the first sentence under that heading, or else the first thing left to do
+// there. Empty in a doc that doesn't say.
+const STANDS = /^where it stands\b/i,
+  LEFT = /^\s*[-*+]\s+\[ \]\s+/;
+function standsOf({ blocks }) {
+  const from = blocks.findIndex(({ kind, text }) => /^h[23]$/.test(kind) && STANDS.test(text));
+  if (from < 0) return "";
+  const rest = blocks.slice(from + 1),
+    to = rest.findIndex(({ kind }) => /^h[1-6]$/.test(kind)),
+    said = rest.slice(0, to < 0 ? rest.length : to).filter(({ kind }) => kind === "text"),
+    words = said.find(({ text }) => !ITEM.test(text)),
+    left = said.find(({ text }) => LEFT.test(text));
+  if (words) return capital(brief(asText(words.text), 180));
+  return left ? `Next: ${brief(asText(left.text.replace(LEFT, "")), 170)}` : "";
+}
+
+// { kind, line, sign, about, points, stands } for a doc. Reading one takes longer than a draw allows for a whole list, so it's
 // kept for each version of a doc, and the page asks for all of them as they load.
 const known = new WeakMap();
 // The same to save and to take back later (saved-docs.js), with the kind by its name.
@@ -116,6 +132,7 @@ export function aboutOf(doc) {
       sign: signOf(doc, line),
       about: summaryOf(doc, points),
       points,
+      stands: standsOf(doc),
     });
   }
   return known.get(doc);

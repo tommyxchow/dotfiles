@@ -316,6 +316,11 @@ export class Work {
     return steps && LIVE.has(k.status) ? this.times.says(k.address, stepAt(steps)) : null;
   }
 
+  // The one doc it's written up in, for its card, or null.
+  docOf({ plan }) {
+    return plan ? { path: plan.path, title: plan.title, says: plan.says ?? "", at: plan.at ?? null } : null;
+  }
+
   // What it's for, by its label, else its plan's title, else its change's.
   task({ goal, plan, row }) {
     return goal || (plan?.title ?? (row?.title ? bare(row.title) : null));
@@ -413,6 +418,7 @@ export class Work {
       time: this.timeOn(k, steps),
       task: this.task(work),
       now: stepState(status, wrong),
+      doc: this.docOf(work),
       doing: asks ?? spoken((status === "waiting" && waitingOn(k)) || sayOf(k)),
       said: this.said(k, cx, opened),
       ...drawn(t, more),

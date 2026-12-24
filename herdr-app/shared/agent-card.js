@@ -3,6 +3,7 @@
 // page's cards are made of the same parts. `facts` is plain data, so any view can fill it in:
 // { id, name, icon, state, says, task, note, steps, time, now, work: [{ icon, color, says, code, counts, url }], doing, said, model, context: { percent, says, high },
 //   did: [{ id, icon, title, at }] }, and every one but `id` and `name` can be missing.
+// `doc` is the one doc its work is written up in, { path, title, says, at }: `says` is where it stands there and `at` when it was saved. A press opens it, after `leaving(cx)`, which takes the card down.
 // `code` is the end of what `says` says that's typed as it is, like a branch. `counts` are the lines a change has, drawn before what `says` of them. `task` is what it's for, `time` how long it's been at its step, `note` a quiet line under the name, like whose work it is, with the sessions it names in `who` (session-line.js), and `shows` an element of the view's own.
 
 import { div, svg } from "gpui-kit";
@@ -17,6 +18,9 @@ import { ICON, TEXT } from "./look.js";
 import { forChat } from "./for-chat.js";
 import { called } from "./hq.js";
 import { wholeSentences } from "./last-words.js";
+import { openDoc } from "./docs-open.js";
+import { day } from "./format.js";
+import { lights } from "./motion.js";
 import { openOut, outArrow } from "./outward.js";
 import { projectOf, withProject } from "./projects.js";
 import { copyMark, selectable } from "./select.js";
@@ -44,7 +48,7 @@ export const drawn = (t, { work = [], did = [], ...rest }) => ({
 // The same for one agent as the sidebar shares it (home-data.js). `said` is its last words, where the view has them.
 export const cardFacts = (
   t,
-  { address, name, app, state, wrong, says, task, steps, time, model, work, context, did, since, finished },
+  { address, name, app, state, wrong, says, task, steps, time, model, work, context, did, since, finished, doc },
   said,
 ) => ({
   id: address,
@@ -58,6 +62,7 @@ export const cardFacts = (
   model,
   now: stepState(state, wrong),
   doing: says,
+  doc,
   said,
   ...drawn(t, { work, context, did }),
 });
@@ -200,6 +205,67 @@ function withCode({ says, code }) {
     );
 }
 
+// Its doc: where the work stands in the doc's own words, and when that was saved. Its title is left out where the card's head has said it.
+const DOC_CORNER = 6,
+  DOC_X = 6,
+  DOC_Y = 4;
+const ARROW = 12;
+function docPart(t, { id, name, task, doc, leaving = () => {} }) {
+  const { path, title, says, at } = doc,
+    same = (words) => words?.trim().toLowerCase() === title.trim().toLowerCase(),
+    named = !same(task) && !same(name),
+    part = `agent-doc-${id}`;
+  return h_flex()
+    .id(part)
+    .mx(-DOC_X)
+    .px(DOC_X)
+    .py(DOC_Y)
+    .gap(GAP)
+    .items_start()
+    .rounded(DOC_CORNER)
+    .cursor_pointer()
+    .map(lights(t, part, { radius: DOC_CORNER }))
+    .on_click((_e, cx) => {
+      cx.stop_propagation();
+      leaving(cx);
+      openDoc(path);
+    })
+    .child(
+      h_flex()
+        .h(LINE)
+        .flex_none()
+        .items_center()
+        .child(svg("mods/tc-docs/file-text.svg").size(ICON).text_color(t.muted)),
+    )
+    .child(
+      v_flex()
+        .flex_1()
+        .min_w(0)
+        // The time stands on the first line, and the second has the card's whole width.
+        .child(
+          h_flex()
+            .gap(GAP)
+            .items_start()
+            .child(
+              div()
+                .flex_1()
+                .min_w(0)
+                .child(named ? title : says || "Its doc"),
+            )
+            .when(Boolean(at), (el) => el.child(div().flex_none().text_color(t.dim).child(day(at))))
+            // It goes somewhere, which the card's other lines don't.
+            .child(
+              h_flex()
+                .h(LINE)
+                .flex_none()
+                .items_center()
+                .child(svg("mods/tc-docs/arrow-right.svg").size(ARROW).text_color(t.dim)),
+            ),
+        )
+        .when(Boolean(named && says), (el) => el.child(div().text_color(t.muted).child(says))),
+    );
+}
+
 export function agentCard(t, facts) {
   const {
     id,
@@ -210,6 +276,7 @@ export function agentCard(t, facts) {
     now,
     work = [],
     doing,
+    doc,
     said,
     model,
     context,
@@ -225,6 +292,7 @@ export function agentCard(t, facts) {
     long: tooLong(goalOf(facts) ?? name, LEAD, wide),
     foot: (context || model) && past(cardMeter(t, facts), column),
     body: [
+      doc && docPart(t, facts),
       doing && past(cardWords(t, `card-doing-${id}`, DOING[state] ?? "Status", doing), column),
       steps &&
         v_flex()

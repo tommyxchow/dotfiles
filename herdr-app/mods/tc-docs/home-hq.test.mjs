@@ -1,7 +1,7 @@
 // HQ's card over the agents on Home, through the whole page.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { find, findAll, host, loadMod, text } from "../../test/fake-host.mjs";
+import { find, findAll, host, loadMod, text, focus_handle } from "../../test/fake-host.mjs";
 import { PAGE, homePage, later } from "../../test/home-pages.mjs";
 
 const { NEEDS, WORK } = await loadMod("../shared/home-data.js"),
@@ -83,6 +83,24 @@ test("a press on HQ's card goes to HQ, and one on a session in its line goes the
     };
   assert.deepEqual(goes("agent-hq-card"), ["pane-boss", false]);
   assert.deepEqual(goes("crew-one"), ["pane-one", true]);
+});
+
+test("a right click on one in HQ's line offers its session and its doc, with the card over it gone", async () => {
+  const doc = { path: "/fake/home/docs/one/plan.md", title: "One", at: 1, says: "Drawing it." },
+    page = await home([agent("one", "working", { doc }), agent("none")]);
+  page.docs.rowMenu.handle = focus_handle();
+  const labels = (name) => {
+    find(page.draw(), `crew-${name}`).handlers["on_mouse_down right"]({ position: { x: 500, y: 300 } }, page.cx);
+    page.draw();
+    Object.assign(page.docs, { pane: { x: 0, y: 0, width: 1400, height: 900 }, height: 900 });
+    return ["agent-session", "agent-doc"]
+      .map((id) => find(page.draw(), id))
+      .filter(Boolean)
+      .map((item) => text(item).trim());
+  };
+  assert.deepEqual(labels("one"), ["Go to session", "Open its doc"]);
+  assert.equal(page.docs.cards.on, null);
+  assert.deepEqual(labels("none"), ["Go to session"]);
 });
 
 test("with more sessions than fit, those with nothing new are the first left out, and the last place says how many and opens them all", async () => {

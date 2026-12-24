@@ -54,8 +54,16 @@ const to = invoice.customer.email.trim();
 \`\`\`
 `;
 const guide = `# How a release goes out, from the last commit to the note customers read\n\nVerdict: good, nothing for you\n\nEach step waits for the one before it.\n`;
+// The one doc of a session at work, as its worker started it and as it goes on.
+const going = (title, stands, more = "") =>
+  `# ${title}\n\nVerdict: good, nothing for you: with HQ\n\n**Why you have this:** you said "six invoices never went out".\n\n## Where it stands\n\n${stands}\n${more}\n## Details\n`;
 const DOCS = {
   "nav-flicker/plan.md": plan,
+  "invoice-export/plan.md": going(
+    "Every invoice exports, also one with no email",
+    "The six that failed go out now, and the tests run. Next, a review by someone who hasn't seen it.",
+  ),
+  "tax-rules/plan.md": going("How each country rounds its tax", "Just started, reading what you asked for."),
   "invoice-export/report-failed-invoices.md": report,
   "releases/guide.md": guide,
 };

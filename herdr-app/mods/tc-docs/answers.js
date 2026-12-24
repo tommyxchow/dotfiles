@@ -36,6 +36,7 @@ import {
   SEND_LIMIT,
 } from "./shared/doc-answers.js";
 import { OWN_ANSWER, inDoc, ownAnswers, sameQuestion, useWords } from "./shared/answer-text.js";
+import { aboutOf } from "./about.js";
 import { DOC_QUESTIONS, PLANS } from "./shared/docs-page.js";
 import { logDecision } from "./shared/decided.js";
 import {
@@ -71,7 +72,7 @@ import {
 import { figures, figuresPx } from "./shared/figures.js";
 import { PRESS_SHOWS } from "./shared/home-data.js";
 import { inboxAsks, isGoing, isGone, sendAll, toSend } from "./onward.js";
-import { called } from "./shared/hq.js";
+import { called, isHq } from "./shared/hq.js";
 import { clock, count } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
 import { saysIn } from "./shared/link-says.js";
@@ -477,16 +478,33 @@ export function publishQuestions(docs, sessions = sessionFinder()) {
   if (JSON.stringify(asking) !== JSON.stringify(shared(DOC_QUESTIONS) ?? [])) setShared(DOC_QUESTIONS, asking);
 }
 
-// Whose plan each doc is, the newest where a session has two.
+// The one doc each session has: the one it named (`tc.plan`), or else its newest plan. With where its work stands and when it was
+// saved, for the session's card (shared/agent-card.js).
 const isPlan = ({ path }) => /\/(?:docs\/[^/]+\/plan|\.claude\/plans\/[^/]+)\.md$/i.test(path);
 export function publishPlans(docs, sessions = sessionFinder()) {
-  const found = new Map();
+  const found = new Map(),
+    has = (address, doc) =>
+      found.set(address, {
+        address,
+        path: doc.path,
+        title: doc.title,
+        at: doc.at,
+        says: aboutOf(doc).stands || aboutOf(doc).line,
+        ...(isFinished(doc) && { settled: true }),
+      });
+  for (const doc of docs) for (const address of sessions.naming(doc)) has(address, doc);
+  // One that named its doc has no other. HQ, also one that was replaced (restart.sh), sends its workers' docs, which aren't its own.
+  const known = new Set([
+    ...found.keys(),
+    ...terminals()
+      .filter((k) => isHq(k) || k.labels?.["tc.agent"] === "hq-retired")
+      .map((k) => k.address),
+  ]);
   // Settled only once all of its plans are: a write-up it finished since doesn't end the plan it's still on.
   for (const doc of docs.filter(isPlan).sort((a, b) => b.at - a.at)) {
-    const { address } = sessions.of(doc, taskName(doc)) ?? {};
-    if (!address) continue;
-    if (!found.has(address))
-      found.set(address, { address, path: doc.path, title: doc.title, ...(isFinished(doc) && { settled: true }) });
+    const address = sessions.of(doc, taskName(doc))?.address;
+    if (!address || known.has(address)) continue;
+    if (!found.has(address)) has(address, doc);
     else if (!isFinished(doc)) delete found.get(address).settled;
   }
   const plans = [...found.values()];

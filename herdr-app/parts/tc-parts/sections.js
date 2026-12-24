@@ -1048,6 +1048,39 @@ const WORKERS = {
         return [
           ["Everything known", surface(t, agentCard(t, facts))],
           ["Only a name", surface(t, agentCard(t, { id: "bare", name: "nav-flicker" }))],
+          ...[
+            [
+              "With its doc",
+              {
+                title: "The nav waits for the session",
+                says: "Building it: the nav waits for the sign-in check. Next, the test that opens it twice.",
+              },
+            ],
+            [
+              "Its doc, just started",
+              {
+                title: "The nav no longer flickers when you sign in",
+                says: "Just started, reading what you asked for.",
+              },
+            ],
+            ["Its doc, which says nothing", { title: "The nav no longer flickers when you sign in", says: "" }],
+          ].map(([says, doc], i) => [
+            says,
+            surface(
+              t,
+              agentCard(t, {
+                id: `doc${i}`,
+                name: "nav-flicker",
+                icon: picture(CLAUDE),
+                state: "working",
+                says: "Working",
+                task: "The nav no longer flickers when you sign in",
+                doing: "Running the tests",
+                doc: { path: "/docs/nav-flicker/plan.md", at: Date.now() - 240_000, ...doc },
+                context: { percent: 12, says: "Context 12% full" },
+              }),
+            ),
+          ]),
           [
             "At work",
             surface(

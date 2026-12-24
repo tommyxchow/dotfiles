@@ -591,3 +591,24 @@ test("a press on Files or Changes fills that button at once, where it is, and th
   host.state.layout = panel(null);
   assert.deepEqual(filled(), []);
 });
+
+test("the card over a tab keeps the doc it opened with, so a save meanwhile doesn't move it under the pointer", async () => {
+  const { row, cx, draw } = await open();
+  const { TAB_AGENTS } = await loadMod("../shared/home-data.js");
+  const doc = (says) => ({ path: "/docs/nav/plan.md", title: "Nav", at: 1, says }),
+    knows = (says) => {
+      host.state.shared[TAB_AGENTS] = [{ address: "t1", name: "nav", state: "working", doc: doc(says) }];
+    },
+    card = () =>
+      text(row.cardFor(theme(), "a", { about: { agent: { address: "t1", name: "nav" } }, others: [] }).whole());
+  draw();
+  Object.assign(row.cards, { on: "a", warm: true });
+  knows("Short.");
+  assert.match(card(), /Short\./);
+  knows("Much longer than it was, on three lines.");
+  assert.match(card(), /Short\./);
+  row.cards.opens("a");
+  assert.match(card(), /Much longer/, "the next time it opens");
+  row.cards.reset();
+  cx.notify();
+});

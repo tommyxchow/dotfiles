@@ -329,3 +329,11 @@ test("a tooltip's words and a space's branch are copied as they are, and with no
   );
   assert.deepEqual([names.slice(0, 2), said], [["Rename", "Copy branch name"], ["me/nav_fix"]]);
 });
+
+test("a right click on an agent goes to its session or its doc, and says when it has none yet", async () => {
+  const at = (doc) => ({ tab: "agent", target: { address: "k1", doc } });
+  assert.deepEqual((await open(at("/fake/home/docs/nav/plan.md"))).names(), ["Go to session", "Open its doc"]);
+  const none = await open(at(null));
+  assert.ok(text(find(none.draw(), "menu-agent-doc")).includes("none yet"));
+  assert.equal(find(none.draw(), "menu-agent-doc").handlers?.on_click, undefined);
+});

@@ -2180,7 +2180,20 @@ export class Inbox {
     });
     return this.card.open
       ? row
-      : this.cards.card(`stopped-${address}`, t, row, () => agentCard(t, cardFacts(t, facts())), { beside: true });
+      : this.cards.card(
+          `stopped-${address}`,
+          t,
+          row,
+          () => {
+            const it = cardFacts(t, facts());
+            return agentCard(t, {
+              ...it,
+              doc: this.cards.asOpened(`stopped-${address}`, "doc", it.doc),
+              leaving: (cx) => this.cards.hide(cx),
+            });
+          },
+          { beside: true },
+        );
   }
 
   agents() {

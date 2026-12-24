@@ -3138,3 +3138,54 @@ test("the top of an answered doc says what you picked, in those words for one an
   (await loadMod("tc-docs/store.js")).setDone(by.docs.doc(), true);
   assert.match(top(by), /Done.*Undo/s, "one you cleared yourself");
 });
+
+test("a session's one doc is the one it named, whatever the file, else its newest plan, with where it stands", async () => {
+  const { publishPlans } = await loadMod("tc-docs/answers.js"),
+    { parseDoc } = await loadMod("tc-docs/docs.js");
+  const doc = (path, at, stands = "") => ({
+    ...parseDoc(path, `# ${path}\n\nWords.\n\n${stands && `## Where it stands\n\n${stands}\n`}`, at),
+    path: `/fake/home/docs/${path}`,
+    key: `~/docs/${path}`,
+    task: path.split("/")[0],
+    at,
+  });
+  const nav = { ...HQ, address: "t5", name: "nav" },
+    docs = [doc("nav/plan.md", 9, "Drawing it."), doc("fonts/survey.md", 3, "Reading.")];
+  const its = (labels) => {
+    host.reset({ terminals: [{ ...nav, labels }] });
+    publishPlans(docs);
+    return host.state.shared["tc.docs.plans"].map(({ path, at, says }) => [path, at, says]);
+  };
+  assert.deepEqual(its({}), [["/fake/home/docs/nav/plan.md", 9, "Drawing it."]]);
+  assert.deepEqual(its({ "tc.plan": "~/docs/fonts/survey.md" }), [["/fake/home/docs/fonts/survey.md", 3, "Reading."]]);
+  const on = { "tc.plan": "~/docs/fonts/survey.md" };
+  host.reset({
+    terminals: [
+      { ...nav, labels: on },
+      { ...nav, address: "t6", name: "fonts", labels: on, created_ms: 9 },
+    ],
+  });
+  publishPlans(docs);
+  const plans = host.state.shared["tc.docs.plans"].map(({ address, path }) => [address, path.split("/").at(-1)]);
+  assert.deepEqual(
+    plans.sort(),
+    [
+      ["t5", "survey.md"],
+      ["t6", "survey.md"],
+    ],
+    "two on one subject both have its doc",
+  );
+  const hq = { ...HQ, program: { agent: true } },
+    from = { address: hq.address, name: "hq" };
+  host.reset({ terminals: [hq], shared: { "tc.docs.answers": { [docs[0].key]: { from, said: {} } } } });
+  publishPlans(docs);
+  assert.deepEqual(host.state.shared["tc.docs.plans"] ?? [], [], "a doc HQ sent for one that has closed isn't HQ's");
+  host.state.terminals = [{ ...hq, name: "hq-old", labels: { "tc.agent": "hq-retired" } }];
+  publishPlans(docs);
+  assert.deepEqual(host.state.shared["tc.docs.plans"] ?? [], [], "nor one it was before it was replaced");
+  const over = { ...docs[1], verdict: { kind: "good", text: "applied.", label: "Applied" } };
+  host.reset({ terminals: [{ ...nav, labels: on }] });
+  publishPlans([docs[0], over]);
+  const [{ path, settled }] = host.state.shared["tc.docs.plans"];
+  assert.deepEqual([path, settled], [over.path, true], "an open doc that only has its name doesn't keep its own open");
+});

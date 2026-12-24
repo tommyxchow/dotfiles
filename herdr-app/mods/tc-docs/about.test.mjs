@@ -81,3 +81,21 @@ test("searching finds docs by their kind", () => {
     ["stars"],
   );
 });
+
+test("where a doc's work stands is the first sentence under that heading, or else the first thing left there", () => {
+  const stands = (part) => aboutOf(doc("docs/nav/plan.md", `# Nav\n\nVerdict: good.\n\nIntro.\n\n${part}`)).stands;
+  assert.equal(
+    stands("## Where it stands\n\nNow drawing it. **Next:** the test.\n\n- [ ] one\n\n## Details\n\nx\n"),
+    "Now drawing it. Next: the test.",
+  );
+  assert.equal(
+    stands("## Where it stands\n\n- [x] one\n- [ ] the `menu` opens\n- [ ] three\n"),
+    "Next: the menu opens",
+  );
+  assert.equal(
+    stands("## Where it stands\n\n- [x] one\n\n## Details\n\nNot this.\n"),
+    "",
+    "another part's words aren't it",
+  );
+  assert.equal(stands("## Details\n\nx\n"), "");
+});

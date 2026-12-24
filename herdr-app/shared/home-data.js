@@ -16,7 +16,7 @@ export const homeData = (key) => told(key) ?? shared(key) ?? null;
 // where `state` is one of the six (work-states.js), "done" for a finished turn nobody has looked at, or "idle", `app` is { icon, tint }, `since` when it came to
 // that state, `task` what it's on, `said` its last words, and `steps` the five (steps.js), or null while nothing is known of its work. HQ
 // isn't one of them: it has no work of its own. An agent also has what its card needs (tc-docs/home-cards.js): `folder` it runs in, `born`
-// when it started, `holds` what it has in hand in a few words each, like "+20 −11 in 2 commits to push", `plan` its plan file, `run` the page of a CI run or pull request still going or failed (`going` while it is), and `model`,
+// when it started, `holds` what it has in hand in a few words each, like "+20 −11 in 2 commits to push", `plan` its plan file, `doc` that as its card has it (agent-card.js), `run` the page of a CI run or pull request still going or failed (`going` while it is), and `model`,
 // `context`, `work` and `did` as shared/agent-card.js's `drawn` takes them. `finished` is the last thing it finished since it started, { title, at, kind }, or null, with `kind` "shipped" or "read", a doc. `loose` is work none of these agents has, a helper's too: { id, name, number, icon, hue, state, says, counts, url, address, by }, where `counts` are the lines one not committed has and `by` names the sessions it could be from, like a helper or the agents sharing a folder (work-rows.js).
 export const WORK = "tc.home.work";
 

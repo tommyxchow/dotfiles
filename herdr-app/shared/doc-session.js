@@ -28,6 +28,7 @@ const firsts = (list, nameOf) => {
 //   have had, the same name. `address` is null once that has closed, and the folder's name stands, since
 //   that's what the session was called. Null for a doc with neither. Another computer's sessions are
 //   never guessed at: a plan there has the same path as one here.
+// - `naming(doc)` is the addresses of those here that call the doc their plan, the newest first: two can be on one subject.
 // - `named(name)` is the newest running one with that name, or null.
 export function sessionFinder() {
   const live = terminals()
@@ -35,10 +36,12 @@ export function sessionFinder() {
       .sort((a, b) => (b.created_ms ?? 0) - (a.created_ms ?? 0)),
     here = live.filter((k) => !k.address.includes("/")),
     asked = read(ANSWERS) ?? {};
-  const byPlan = firsts(here, (k) => {
+  const planOf = (k) => {
       const path = labelPath(k.labels?.[PLAN_LABEL], home());
-      return path && slash(path);
-    }),
+      return path && slash(path).toLowerCase();
+    },
+    onPlan = Map.groupBy(here, planOf),
+    byPlan = (path) => onPlan.get(path.toLowerCase())?.[0],
     byName = firsts(live, named),
     hereByName = firsts(here, named),
     names = here.map((k) => named(k)?.toLowerCase()),
@@ -60,6 +63,7 @@ export function sessionFinder() {
         (found && named(found)) || task || (found ? sessionName(found, found.cwd ?? "") || found.address : from?.name);
       return name ? { name, address: found?.address ?? null, ...(found && !isKnown && { guessed: true }) } : null;
     },
+    naming: (doc) => (onPlan.get(doc.path.toLowerCase()) ?? []).map((k) => k.address),
     named(name) {
       const found = byName(name);
       return found ? { name: named(found), address: found.address } : null;

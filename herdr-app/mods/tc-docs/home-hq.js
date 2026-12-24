@@ -6,7 +6,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { WALK, character } from "./characters.js";
-import { openedCard } from "./home-opened.js";
+import { menuOf, openedCard } from "./home-opened.js";
 import { goTo } from "./home-parts.js";
 import { AGENT_X, AGENT_Y, GOAL, SMALL, WALKER, WALKERS } from "./home-style.js";
 import { appIcon } from "./shared/app-icon.js";
@@ -109,8 +109,14 @@ function one(t, view, agent, i, wide) {
         .cursor_pointer()
         .on_click((_e, cx) => {
           cx.stop_propagation();
+          view.cards.hide(cx); // One about to open would come up over the session.
           goTo(address);
           cx.notify();
+        })
+        .on_mouse_down("right", (e, cx) => {
+          cx.stop_propagation();
+          view.cards.hide(cx);
+          view.menu(menuOf(agent), e, cx);
         })
         .child(view.cards.card(id, t, face, card.more, { below: true, width: card.wide, head: card.head, lights: id })),
     );

@@ -68,6 +68,7 @@ import { Finishes, bead } from "./shared/finish.js";
 import { TEXT, ICON, lookOf, nested } from "./shared/look.js";
 import { inProject, isMany, projectOf, showOnly, usualIn } from "./shared/projects.js";
 import { NAME_GAP } from "./shared/session-line.js";
+import { menuTall, openMenu } from "./shared/open-menu.js";
 import { openSession } from "./shared/session-window.js";
 import { Slides } from "./shared/slides.js";
 import { NO_FILL, foldArrow, lights } from "./shared/motion.js";
@@ -715,6 +716,21 @@ export class AgentList {
       .when(Boolean(steps), (el) => el.child(steps));
   }
 
+  // A right click on an agent's row: its session, and its doc.
+  menuOf(t, k, e, cx) {
+    if (!k) return;
+    cx.stop_propagation();
+    t.motion.away();
+    this.hovered = null;
+    this.cards.hide(cx);
+    cx.notify();
+    openMenu(
+      e.position,
+      { width: 190, height: menuTall(2) },
+      { tab: "agent", target: { address: k.address, doc: this.work?.of(k).plan?.path ?? null } },
+    );
+  }
+
   // A row with the card that resting on it opens.
   carded(t, k, row, { name, status, since = null }) {
     if (!k || !this.work || this.within) return row; // A card in a card would cover it.
@@ -734,8 +750,14 @@ export class AgentList {
         t.motion.cx,
       );
     const card = () => {
-      const it = facts();
-      const parts = agentCard(t, { ...it, said: this.cards.asOpened(`agent-${k.address}`, "said", it.said) }),
+      const it = facts(),
+        asOpened = (name) => this.cards.asOpened(`agent-${k.address}`, name, it[name]);
+      const parts = agentCard(t, {
+          ...it,
+          said: asOpened("said"),
+          doc: asOpened("doc"),
+          leaving: (cx) => this.cards.hide(cx),
+        }),
         { failure } = this.work.of(k).row ?? {};
       // At rest with its push still failing, who has that. At work it does itself.
       if (failure && ["wrong", "waiting"].includes(status))
@@ -1006,6 +1028,7 @@ export class AgentList {
         cx.notify();
       })
       .on_click((_e, cx) => this.go(cx, () => open(a)))
+      .on_mouse_down("right", (e, cx) => this.menuOf(t, k, e, cx))
       .relative()
       .child(
         h_flex()
@@ -1128,6 +1151,7 @@ export class AgentList {
           listed.has(k.address) ? run("pane.focus", { terminal: k.address }) : openSession(k.address),
         ),
       )
+      .on_mouse_down("right", (e, cx) => this.menuOf(t, k, e, cx))
       .child(
         h_flex()
           .h(20)
@@ -1230,6 +1254,7 @@ export class AgentList {
           folder: k?.cwd ?? null,
           born: k?.created_ms ?? 0,
           plan: work.plan?.path ?? null,
+          doc: this.work?.docOf(work) ?? null,
           run: work.row?.url && RUNS.has(work.row.state) ? work.row.url : null,
           going: ["running", "checking"].includes(work.row?.state),
           said: (k && this.work?.said(k)) || null,

@@ -6,7 +6,8 @@
 import { image, svg } from "gpui-kit";
 import { exec, focused, openOverlay, panes, run, spaces, terminals } from "herdr";
 import { closePane, closeSpace, closeTab, removeWorktree } from "./shared/close-tab.js";
-import { PLACES, besideWhat, isThere, openAt, openPageTab, whyNot } from "./shared/docs-open.js";
+import { PLACES, besideWhat, isThere, openAt, openDoc, openPageTab, whyNot } from "./shared/docs-open.js";
+import { goToSession } from "./shared/doc-session.js";
 import { called } from "./shared/hq.js";
 import { PAGES, pageAt, pageOf } from "./shared/pages.js";
 import { PANELS, openPanelTab } from "./shared/panel-tab.js";
@@ -76,6 +77,18 @@ export function strapRows({ pane }) {
     branch && { ...copies("Copy branch name", branch), id: "copy-branch", line: !cwd },
   ].filter(Boolean);
 }
+
+// An agent's row in the sidebar.
+export const agentRows = ({ address, doc }) => [
+  { id: "agent-session", label: "Go to session", icon: "terminal", go: () => goToSession(address) },
+  {
+    id: "agent-doc",
+    label: "Open its doc",
+    icon: "mods/tc-docs/file-text.svg",
+    go: () => openDoc(doc),
+    ...(!doc && { off: true, hint: "none yet" }),
+  },
+];
 
 export const tabRows = ({ id }) => [
   command("Rename", "square-pen", "tab.rename", { id }, { go: () => rename("tab", id) }),
