@@ -31,9 +31,6 @@ export function goingTo(id, name, address, go = () => goToSession(address)) {
   return { name: called(name, address), app: programAt(address), ...(up && { link: { id: `${id}-session`, go } }) };
 }
 
-export const hqProgram = () =>
-  terminals().find((k) => k.state === "live" && k.program?.agent && k.labels?.["tc.agent"] === "hq")?.program ?? null;
-
 const letters = /[\p{L}\p{N}_-]/u;
 function found(words, name) {
   const isQuoted = (at) => words.lastIndexOf("\u201c", at) > words.lastIndexOf("\u201d", at); // What's typed or asked isn't a session.

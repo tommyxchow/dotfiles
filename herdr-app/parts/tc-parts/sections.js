@@ -310,6 +310,11 @@ const BUTTONS = {
     part("Main button of a card", (t, v) => [
       ...v.held((end) => actionButton(t, `act${end}`, "answer", none), { key: "act", w: ACTION_WIDTH }),
       ...Object.keys(ACTIONS).map((kind) => [kind, actionButton(t, `act-${kind}`, kind, none)]),
+      ["To a session", actionButton(t, "act-to", "session", none, { to: { name: "nav-flicker", app: CLAUDE } })],
+      [
+        "The longest name",
+        actionButton(t, "session-long", "session", none, { to: { name: LONG, app: CLAUDE }, room: 240 }),
+      ],
       ["Under another", actionButton(t, "act-quiet", "session", none, { quiet: true })],
       ["Just pressed", actionButton(t, "act-now", "copy", none, { now: "Copied" })],
     ]),

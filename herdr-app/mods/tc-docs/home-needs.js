@@ -6,7 +6,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { run, shared } from "herdr";
 import { glow, edgeRed } from "./glow.js";
 import { answerRows } from "./answer-rows.js";
-import { ACTION_WIDTH, actionButton } from "./shared/actions.js";
+import { actionButton, actionWidth } from "./shared/actions.js";
 import { hung, textButton } from "./shared/buttons.js";
 import { BLANK } from "./shared/cheer.js";
 import { openList } from "./shared/docs-open.js";
@@ -19,6 +19,8 @@ import { DRIFT, PICK, checkOver, lifted, lit } from "./shared/motion.js";
 import { askIn, cardsUnder } from "./shared/red-card.js";
 import { tipOn } from "./shared/tip.js";
 import { count, day } from "./shared/format.js";
+import { HOME_ANSWERS } from "./shared/home-data.js";
+import { tell, told } from "./shared/tell.js";
 import { CHECK, HIDDEN, goTo } from "./home-parts.js";
 import { ASK, BESIDE_AT, CARD_X, CARD_Y, CARD_Y_SHORT, LEAD, SMALL } from "./home-style.js";
 import { questionsIn } from "./questions.js";
@@ -85,21 +87,21 @@ const standsIn = (work, toReview) =>
 // What pressing a card opens, and its button's action. That's the one the doc's own card has in Docs, on a doc's card and on
 // one for a doc's only question. Any other answer goes where the question is asked in full, and so does one to a doc that was
 // saved since the sidebar listed it, so a button never answers what its card doesn't ask, or sends another pick than it says.
-function actOf({ kind, path, question, address, there, title, onBoard, asks, pick }, actionOn) {
-  const go =
-    kind === "agent" || there
-      ? () => goTo(address)
-      : path
-        ? () => run(`tc-docs.read=${path}${question ? `#${question}` : ""}`)
-        : () => address && goTo(address);
+const GOES = new Set(["type", "session"]);
+function actOf({ id, kind, path, question, address, there, title, onBoard, asks, pick, from, app }, actionOn) {
+  const inside = kind === "agent" || there; // What it asks is in that session's terminal.
+  const go = inside
+    ? () => goTo(address)
+    : path
+      ? () => run(`tc-docs.read=${path}${question ? `#${question}` : ""}`)
+      : () => tell(HOME_ANSWERS, [...(told(HOME_ANSWERS) ?? []), { id, show: true, at: Date.now() }]); // The Inbox opens it.
   const own = path && !onBoard ? actionOn?.(path) : null;
   const same =
     own &&
     (kind === "doc" ? own.ask === title : own.kind === "send" && own.asks === asks && (!pick || own.pick === pick));
-  return {
-    go,
-    action: same ? own : { kind: kind === "agent" || there ? "session" : path ? "answer" : "hq", press: go },
-  };
+  const action = same ? own : { kind: inside ? "session" : "answer", press: go },
+    [who] = GOES.has(action.kind) ? (action.who ?? []) : [];
+  return { go, action: { ...action, to: inside && from ? { name: from, app } : (who ?? null) } };
 }
 
 // Several of a doc's questions in one title, "41. When? 42. Which?".
@@ -395,8 +397,9 @@ function card(t, item, room, tight, done, open, { action: actionOn, still, holds
             .child(more),
         ),
       );
+  const wide = actionWidth(action.to, words);
   const buttons = () =>
-    (item.kind === "doc" && words < ACTION_WIDTH + ACTS_GAP + MARK
+    (item.kind === "doc" && words < wide + ACTS_GAP + MARK
       ? v_flex().gap(4).items_start()
       : h_flex().gap(ACTS_GAP).items_center()
     )
@@ -415,7 +418,7 @@ function card(t, item, room, tight, done, open, { action: actionOn, still, holds
             }
             cx.notify();
           },
-          action,
+          { ...action, room: words },
         ),
       )
       .when(item.kind === "doc", (row) =>
@@ -434,7 +437,7 @@ function card(t, item, room, tight, done, open, { action: actionOn, still, holds
           ).ml(-4),
         ),
       )
-      .when(Boolean(action.does) && words >= ACTION_WIDTH + 120 + LEAST, (row) =>
+      .when(Boolean(action.does) && words >= wide + 120 + LEAST, (row) =>
         row.child(
           h_flex()
             .flex_1()

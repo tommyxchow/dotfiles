@@ -9,7 +9,7 @@ import { HOME_ANSWERS, PRESS_SHOWS } from "./shared/home-data.js";
 import { textPx, wordLines } from "./shared/lines.js";
 import { TEXT, lookOf, mix, nested } from "./shared/look.js";
 import { NO_FILL, PICK, lights } from "./shared/motion.js";
-import { iconPx } from "./shared/session-line.js";
+import { goingTo, iconPx, namedLines } from "./shared/session-line.js";
 import { tell, told } from "./shared/tell.js";
 import { tipOn } from "./shared/tip.js";
 import { edgeRed } from "./glow.js";
@@ -70,7 +70,7 @@ export class Pressed {
 
 // `answer` is one of Pressed's, `room` how wide the rows are, and `press(letter, send, cx)` what a press does, or null while none counts.
 export function answerRows(t, name, answer, room, press) {
-  const { options, picked, note, to, app, failed, busy, sending } = answer,
+  const { options, picked, note, to, at, app, failed, busy, sending } = answer,
     { corner } = lookOf(t),
     fill = mix(t.background, t.needs, 0.03),
     inner = room - 2 * PAD - 2 - LETTER.box - 10 - 12,
@@ -167,5 +167,11 @@ export function answerRows(t, name, answer, room, press) {
       }),
     )
     .when(Boolean(note), (el) => el.child(div().text_color(t.foreground).child(`Your note: ${note}`)))
-    .when(Boolean(failed), (el) => el.child(div().text_color(t.error_words).child(failed)));
+    .when(Boolean(failed), (el) =>
+      el.child(
+        div()
+          .text_color(t.error_words)
+          .child(namedLines(t, failed, [goingTo(`${name}-failed`, to, at)])),
+      ),
+    );
 }

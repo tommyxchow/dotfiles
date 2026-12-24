@@ -3689,7 +3689,7 @@ const aSecondOn = (t, act) => {
   act();
   clock.mock.restore();
 };
-test("a doc's card on Home has the button it has in Docs, and one question on HQ's board keeps Answer", async (t) => {
+test("a doc's card on Home does what it does in Docs and names the session it goes to, and one question on HQ's board keeps Answer", async (t) => {
   const ONE =
       "# Menu\n\nVerdict: needs you: answer question 20.\n\n## 20. Which menu?\n\n- **a. The list.** Recommended: it's quicker.\n- **b. The grid.** Nicer.\n",
     LONG = `# Long\n\nVerdict: needs you: start it.\n\nPaste this into the \`nav\` session:\n\n\`\`\`text\n${"word ".repeat(500)}\n\`\`\`\n`;
@@ -3733,7 +3733,7 @@ test("a doc's card on Home has the button it has in Docs, and one question on HQ
   };
   assert.deepEqual(
     items.map(({ id }) => alone(id)),
-    ["Go to session", "Open", "Send answer", "Answer", "Go to session"],
+    ["Go to nav", "Open", "Send answer", "Answer", "Go to nav"],
   );
   assert.equal(find(draw(), "needs-d-go").tip.length, 301, "a long prompt's tooltip ends");
   alone("a");

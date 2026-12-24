@@ -4,38 +4,49 @@ import { h_flex } from "gpui-base";
 import { solidButton, textButton } from "./buttons.js";
 import { textPx } from "./lines.js";
 import { TEXT } from "./look.js";
-import { hqProgram, named, tipNaming } from "./session-line.js";
+import { iconPx, named, tipNaming } from "./session-line.js";
 import { tipOn } from "./tip.js";
 
 // One label for each kind of action. For a new kind, add a line: two or three words, and never what it acts on, like a
-// command or a session's name, since those can be any length. The card and the button's tooltip say that.
+// command, since that can be any length. The card and the button's tooltip say that. Only Home has room to name a session (`to`).
 export const ACTIONS = {
-  answer: "Answer", // Opens the doc at its question.
+  answer: "Answer", // Opens the doc at its question, or the Inbox at one that's in no doc.
   open: "Open", // Opens a doc that asks for something with no choices to pick from.
   send: "Send answer", // Sends the recommended answer to a doc's only question.
   fill: "Use recommended", // Picks the recommended answers, and leaves sending them to you.
   type: "Go to session", // Types the words there, and leaves sending them to you.
   session: "Go to session",
-  hq: "Go to HQ",
   copy: "Copy", // Copies a command, or words for a session that has closed.
 };
 
 // As wide as the longest label, so the buttons down a list line up and none is ever cut.
 export const ACTION_WIDTH = Math.max(...Object.values(ACTIONS).map((label) => textPx(label, TEXT))) + 26;
+// One that says which session it goes to is as wide as that takes, up to the `room` there is.
+const goes = (to) => `Go to ${to.name}`,
+  goesPx = (to) => textPx(goes(to), TEXT) + iconPx(to.app) + 26;
+export const actionWidth = (to, room = Infinity) =>
+  to ? Math.min(room, Math.max(ACTION_WIDTH, goesPx(to))) : ACTION_WIDTH;
 
 // `kind` is one of ACTIONS. `does` is its tooltip, what a press does: "Sends nav “a. The list”". `now` stands in
-// for the label for a moment, like "Copied". `who` is the session `does` names (session-line.js). `quiet` is one under a card that has the solid one already.
-export function actionButton(t, id, kind, onClick, { does = null, now = null, quiet = false, who = [] } = {}) {
+// for the label for a moment, like "Copied". `to` is the session a press goes to, { name, app }, where that's said, and `room` the most it can take. `who` is the session `does` names (session-line.js). `quiet` is one under a card that has the solid one already.
+export function actionButton(
+  t,
+  id,
+  kind,
+  onClick,
+  { does = null, now = null, quiet = false, who = [], to = null, room = Infinity } = {},
+) {
   const color = quiet ? t : { ...t, foreground: t.solid_foreground },
     says = now ?? ACTIONS[kind],
     label =
-      kind === "hq" && !now
+      to && !now
         ? h_flex()
+            .min_w(0)
             .items_center()
-            .children(named(color, says, [{ name: "HQ", app: hqProgram() }]))
+            .children(named(color, goes(to), [to]))
         : says;
   return (quiet ? textButton : solidButton)(id, label, t, onClick)
-    .w(ACTION_WIDTH)
+    .w(actionWidth(to, room))
     .justify_center()
-    .map(tipOn(t, id, does, tipNaming(t, who)));
+    .map(tipOn(t, id, does ?? (to && goesPx(to) > room ? goes(to) : null), tipNaming(t, does ? who : [to])));
 }

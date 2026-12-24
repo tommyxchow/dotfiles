@@ -2782,6 +2782,33 @@ test("an answer pressed on Home's card is kept and sent as one from here, and on
   assert.equal(sent.length, 1, "it goes once");
 });
 
+test("a question pressed on Home opens in the Inbox, in the folded sidebar's card too, and nothing about it says where HQ is", async (t) => {
+  const { HOME_ANSWERS } = await loadMod("../shared/home-data.js"),
+    { tell } = await loadMod("../shared/tell.js"),
+    { side, cx, row } = await moving(t, {
+      files: { [BOARD]: board, [PICKS]: "# Picks" },
+      shared: { "tc.docs.needs": [] },
+    }),
+    { inbox } = side;
+  row("inbox-list");
+  const items = inbox.forHome().items.filter(({ kind }) => kind === "question"),
+    { id, address } = items.find(({ number }) => number === "10");
+  assert.equal(address, undefined);
+  const show = () => {
+    tell(HOME_ANSWERS, [{ id, show: true, at: Date.now() }]);
+    inbox.fromHome(cx);
+  };
+  inbox.answering.opened = null;
+  show();
+  assert.match(inbox.answering.opened, /10/);
+  assert.ok(row("choice-10-b"), "with its choices");
+  inbox.narrow = true;
+  inbox.answering.opened = null;
+  show();
+  assert.ok(inbox.card.open);
+  assert.match(inbox.answering.opened, /10/);
+});
+
 test("a page sending one answer of a group leaves the light on for the rest of it", async (t) => {
   const { side, row } = await moving(t, {
       files: { [BOARD]: board, [PICKS]: "# Picks" },
@@ -6687,7 +6714,7 @@ test("each session at rest hears what's open for it, from HQ's board or its own 
     [["t7", true, undefined]],
     "what's to be typed there is one press from Home, with no answers to press",
   );
-  assert.deepEqual(await onHome(board(LOOK_AT)), [[hq.address, undefined, "HQ"]]);
+  assert.deepEqual(await onHome(board(LOOK_AT)), [[undefined, undefined, "HQ"]]);
   assert.deepEqual(await of(board(LOOK_AT), [nav]), {}, "with no HQ its board is old");
   assert.deepEqual(await of(board(LOOK_AT), [hq, nav, { ...nav, address: "t8" }]), {}, "two have the name");
   assert.deepEqual(
@@ -6814,5 +6841,5 @@ test("each session at rest hears what's open for it, from HQ's board or its own 
     "an answer that only sounds like something to do",
   );
   const two = await answerHQ({ files: { [BOARD]: board(TYPE) }, terminals: [hq, nav, { ...nav, address: "t8" }] });
-  assert.equal(two.sections.inbox.answeredAt(two.sections.inbox.questions[0]).address, hq.address, "two have the name");
+  assert.deepEqual(two.sections.inbox.answeredAt(two.sections.inbox.questions[0]), {}, "two have the name");
 });

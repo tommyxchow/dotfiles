@@ -670,10 +670,10 @@ export class Inbox {
     };
   }
 
-  // Where Home's button for one goes: HQ, or for what's to be typed in a session, there (`there`).
+  // Where Home's button for what's to be typed in a session goes: there (`there`). Any other is answered on its card, in its doc, or here.
   answeredAt(ask) {
     const its = ask.boardKey && doesOf(ask) && oneNamed(ask.who);
-    return its ? { address: its, there: true, pick: doesOf(ask) } : { address: hqTerminal()?.address ?? null };
+    return its ? { address: its, there: true, pick: doesOf(ask) } : {};
   }
   // What its card on Home is answered with, where it has choices.
   forCard(groups, ask) {
@@ -699,24 +699,30 @@ export class Inbox {
         note: note?.trim() ?? "",
         busy: answering.holds(group, ask),
         to: called(name, address) || "An agent",
+        at: address,
         app: programAt(address),
         failed: answering.failure(group, ask),
       },
     };
   }
   // Takes what was pressed there. A pick is kept as one made here is, and Send sends just what its card said, so one whose choices or
-  // words have changed since waits for another press.
+  // words have changed since waits for another press. `show` is for one that's in no doc: it opens here.
   fromHome(cx) {
     const pressed = told(HOME_ANSWERS);
     if (!pressed?.length || loading() || this.board === undefined) return; // Kept until there's something to find them in.
     tell(HOME_ANSWERS, []);
     const { groups } = this.answers(),
       { answering } = this;
-    for (const { id, name, letter, note, send, at } of pressed) {
+    for (const { id, name, letter, note, send, show, at } of pressed) {
       const group = groups.find(({ asks }) => asks.some((ask) => homeId(ask) === id)),
         ask = group?.asks.find((one) => homeId(one) === id),
         option = ask?.options.find((one) => one.letter === letter);
       if (!ask || Date.now() - at > PRESS_LASTS || (letter && (!option || capital(named(option)) !== name))) continue;
+      if (show) {
+        this.openAsk({ group, ask }, cx);
+        if (this.narrow && !this.card.open) this.showCard(true, cx);
+        continue;
+      }
       const { pick, note: words } = answering.answer(ask);
       if ((pick ?? null) !== letter) answering.pick(group, ask, letter ?? pick);
       const goes = send && !answering.holds(group, ask) && answering.waiting(group).includes(ask);

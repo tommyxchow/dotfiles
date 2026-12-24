@@ -169,7 +169,10 @@ test("a sidebar that stopped is said to be hidden, soon after, and its last fact
   }
 });
 
-test("a card goes where its answer is given: the doc at its question, the agent, or HQ", async () => {
+test("a card goes where its answer is given: the doc at its question, the session that asks in its own terminal, or the Inbox, and never to HQ", async () => {
+  const { HOME_ANSWERS } = await loadMod("../shared/home-data.js"),
+    { told, tell } = await loadMod("../shared/tell.js");
+  tell(HOME_ANSWERS, []);
   const items = [
     doc(1),
     {
@@ -179,21 +182,32 @@ test("a card goes where its answer is given: the doc at its question, the agent,
       title: "Which red",
       path: "/docs/r.md",
       question: "165",
-      address: "hq",
     },
     { id: "a", kind: "agent", title: "Run this?", from: "nav", address: "nav" },
-    { id: "h", kind: "question", number: "9", title: "Now?", path: null, address: "hq" },
+    { id: "h", kind: "question", number: "9", title: "Now?", path: null },
+    { id: "t", kind: "question", number: "10", title: "Sign in?", from: "tax", address: "tax", there: true },
   ];
-  const { click, at } = await mod({ ...shared(asks(items), work()), agents: [{ address: "nav", pane: "p9" }] });
+  const { click, at } = await mod({
+      ...shared(asks(items), work()),
+      agents: [
+        { address: "nav", pane: "p9" },
+        { address: "tax", pane: "p10" },
+      ],
+    }),
+    says = [];
   assert.equal(at("needs-q-go"), null, "only the first is open");
   click("needs-doc 1-go");
   click("needs-doc 1-card");
   click("needs-doc 1-done");
-  ["q", "a", "h"].forEach((id, i) =>
+  ["q", "a", "h", "t"].forEach((id, i) =>
     later((i + 1) * 1000, () => {
       click(`needs-${id}-card`);
       click(`needs-${id}-go`); // The rest of a double press on the line.
-      return later((i + 1) * 1000 + 500, () => click(`needs-${id}-go`));
+      return later((i + 1) * 1000 + 500, () => {
+        says.push(text(at(`needs-${id}-go`)));
+        click(`needs-${id}-go`);
+        if (id === "h") click("needs-h-card"); // The question itself does the same.
+      });
     }),
   );
   assert.deepEqual(said(), [
@@ -202,8 +216,17 @@ test("a card goes where its answer is given: the doc at its question, the agent,
     [`tc-docs.asked-done=${JSON.stringify({ path: "/docs/1.md", ask: "Pick 1" })}`],
     ["tc-docs.read=/docs/r.md#165"],
     ["pane.focus", { pane: "p9" }],
-    ["terminal.peek", { terminal: "hq" }],
+    ["pane.focus", { pane: "p10" }],
   ]);
+  assert.deepEqual(says, ["Answer", "Go to nav", "Answer", "Go to tax"]);
+  assert.deepEqual(
+    told(HOME_ANSWERS).map(({ id, show }) => [id, show]),
+    [
+      ["h", true],
+      ["h", true],
+    ],
+  );
+  tell(HOME_ANSWERS, []);
 });
 
 test("a question's card names its session right under the question, and what's recommended comes after it", async () => {
@@ -370,6 +393,19 @@ test("an answer that didn't go says so on its line, and a line has a tooltip onl
   assert.match(tip("9").join(), /^9\. Which of these many words .*\nRecommended A: The first$/s);
 });
 
+test("the session a failed send names is a link to it on the open card, while it runs", async () => {
+  const program = { name: "Claude Code", key: "claude", agent: true },
+    failed = "Couldn't send to nav: it's waiting on a prompt. Answer it there first.",
+    items = [answered("7", { to: "nav", at: "nav", app: program, failed })],
+    page = await mod({
+      ...shared(asks(items), work()),
+      agents: [{ address: "nav", pane: "p9" }],
+      terminals: [{ address: "nav", name: "nav", state: "live", program, labels: {}, pane: "p9" }],
+    });
+  page.click("needs-question 7-failed-session");
+  assert.deepEqual(said().at(-1), ["pane.focus", { pane: "p9" }]);
+});
+
 test("in a narrow pane the answers keep room for their words, and a doc's two buttons stand under each other", async () => {
   const wideName = answered("7", { to: "invoice-export", picked: "a" }),
     page = await mod({ ...shared(asks([wideName, { ...doc(1) }]), work()), width: 340 }),
@@ -381,6 +417,21 @@ test("in a narrow pane the answers keep room for their words, and a doc's two bu
   assert.equal(style(row(), "h"), tall, "a pick moves nothing");
   page.click("needs-doc 1-card");
   assert.notEqual(style(page.at("needs-doc 1-acts"), "items_start"), undefined);
+});
+
+test("a button that names a session is as wide as the name takes, and no wider than its card", async () => {
+  const name = "tommyxchow-home-cards-again",
+    page = await mod({
+      ...shared(asks([{ id: "a", kind: "agent", title: "Run this?", from: name, address: "nav" }]), work()),
+      width: 300,
+    }),
+    go = () => page.at("needs-a-go"),
+    narrow = style(go(), "w");
+  assert.ok(narrow <= 218, `${narrow}px of its card's 218`);
+  assert.equal(go().tip, `Go to ${name}`);
+  page.docs.width = 1200;
+  assert.ok(style(go(), "w") > narrow);
+  assert.equal(go().tip, undefined, "whole, so there's nothing to add");
 });
 
 test("a doc marked as done on its card makes room for the next one at once", async () => {
@@ -400,7 +451,7 @@ test("a stopped agent's card says what it has in hand, and nothing where that is
   const [says, under] = await card(["+20 −11 in 1 commit to push"]);
   assert.match(says, /Push it to main\?nav\+20 −11 in 1 commit to push/);
   assert.equal(under, false);
-  assert.match((await card([]))[0], /^Push it to main\?navGo to session$/);
+  assert.match((await card([]))[0], /^Push it to main\?navGo to nav$/);
   assert.equal((await card(undefined))[1], false, "a sidebar from before this");
   const long = ["+12,345 −6,789 in 12 commits to push", "+345 −67 not committed"];
   assert.deepEqual(
