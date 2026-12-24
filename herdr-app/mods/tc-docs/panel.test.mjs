@@ -2601,6 +2601,40 @@ async function gallery(name = "a.md") {
   };
 }
 
+test("a picture with a light copy follows the theme in the page and enlarged, and a comment's spot stays where it is", async () => {
+  const { docs, draw, k, cx } = await gallery();
+  const worn = (background, foreground) => {
+    const was = theme();
+    host.state.theme = new Proxy(was, { get: (_t, name) => ({ background, foreground })[name] ?? was[name] });
+  };
+  Object.assign(docs.images.get(`${k}|one.png`), { light: "docs-images/one-light.png" });
+  const shown = () => {
+    const tree = draw();
+    return [docs.zoomed?.path, docs.zoomed && find(tree, "zoomed-picture").calls.filter(([name]) => name === "left")];
+  };
+  worn("#100f0f", "#e6e4d9");
+  const [dark, place] = shown();
+  worn("#faf9f7", "#100f0f");
+  const [light, after] = shown();
+  assert.deepEqual([dark, light], ["docs-images/one.png", "docs-images/one-light.png"]);
+  assert.deepEqual(after, place);
+  assert.equal(docs.seenOn(docs.zoomed, { doc: docs.doc(), index: docs.zoomed.set.index }).file, "one-light.png");
+  docs.openImage({
+    path: "docs-images/linked.png",
+    light: "docs-images/linked-light.png",
+    size: { width: 9, height: 9 },
+  });
+  assert.equal(shown()[0], "docs-images/linked-light.png", "one a link opened too");
+  docs.closeImage(cx);
+  worn("#100f0f", "#e6e4d9");
+  docs.openImage({
+    path: "docs-images/linked.png",
+    light: "docs-images/linked-light.png",
+    size: { width: 9, height: 9 },
+  });
+  assert.equal(shown()[0], "docs-images/linked.png");
+});
+
 test("the enlarged picture steps through the doc's pictures by button and by key, and stops at both ends", async () => {
   const { docs, draw, press, keys, says } = await gallery();
   assert.deepEqual(says(), ["1 of 4", "Caption 1"]);

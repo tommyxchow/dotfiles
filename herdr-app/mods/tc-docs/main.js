@@ -2739,7 +2739,11 @@ export default class Docs extends View {
       if (this.images.get(id)?.hash !== doc.hash) return; // Saved again since.
       const held = this.holding();
       this.images.set(id, { hash: doc.hash, ...copy });
-      if (known?.path && JSON.stringify([known.path, known.size]) === JSON.stringify([copy?.path, copy?.size])) return; // As it was, so nothing changes.
+      if (
+        known?.path &&
+        JSON.stringify([known.path, known.light, known.size]) === JSON.stringify([copy?.path, copy?.light, copy?.size])
+      )
+        return; // As it was, so nothing changes.
       if (waiting.loading) this.motion.arrive(`picture-${id}`, cx);
       const now = this.doc()?.key === doc.key ? this.doc() : doc;
       now.blocks.forEach((b, i) => {
@@ -6368,6 +6372,7 @@ export default class Docs extends View {
       zoom = settings().zoom ?? 1,
       { card = 0 } = this.onlyPicture;
     if (view) this.readImage(view, cx);
+    view?.wear(t);
     // All of the page is its ground, and the folded sidebar's card stands on that. It has no line of its own, which would show the page behind its corners.
     return div()
       .size_full()
@@ -6834,8 +6839,12 @@ export default class Docs extends View {
     const { all, at } = this.among(set),
       block = all[at]?.block;
     if (block) {
-      const { path = null, size = null, loading = false } = this.imageOf(block, set.doc, cx);
-      Object.assign(view, { path, size, loading, src: block.src, alt: block.alt }, !size && { goal: null, view: null });
+      const { path = null, light = null, size = null, loading = false } = this.imageOf(block, set.doc, cx);
+      Object.assign(
+        view,
+        { dark: path, light, size, loading, src: block.src, alt: block.alt },
+        !size && { goal: null, view: null },
+      );
     }
     view.among =
       at >= 0 && all.length > 1 ? { at: at + 1, of: all.length, step: (by, cx) => this.stepImage(by, cx) } : null;
@@ -6988,6 +6997,7 @@ export default class Docs extends View {
       covered = this.zoomed?.phase === "open"; // While it flies the page shows around it.
     this.takeOff(this.zoomed, cx);
     if (this.zoomed?.set) this.readImage(this.zoomed, cx);
+    this.zoomed?.wear(t);
     if (this.here() !== null || this.query.trim())
       for (const name of ["needs", "older", "section"]) this.motion.forget(name); // Only one seen going folds away.
     if (this.here() !== null) {

@@ -1,7 +1,7 @@
 // What the sidebar shares with the Home page (shared/home-data.js), out of the real parts.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, find, findAll, focus_handle, nested, text } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, focus_handle, nested, text, theme } from "../../test/fake-host.mjs";
 
 const { NEEDS, WORK } = await loadMod("../shared/home-data.js");
 const { cheer } = await loadMod("../shared/cheer.js");
@@ -388,6 +388,15 @@ test("a question's picture is under it in the Inbox, opens big beside the sideba
   assert.equal(row(), null, "not while it's closed");
   press(starts("question-row-"));
   assert.ok(row());
+  inbox.pictures.known.get("/fake/home/docs/nav/two.png").light = "ask-images/two-light.png";
+  const was = theme(),
+    drawnIn = (background, foreground) => {
+      host.state.theme = new Proxy(was, { get: (_t, name) => ({ background, foreground })[name] ?? was[name] });
+      return findAll(row(), (n) => n.kind === "image").map((n) => n.arg);
+    };
+  assert.deepEqual(drawnIn("#100f0f", "#e6e4d9"), ["ask-images/two.png"]);
+  assert.deepEqual(drawnIn("#faf9f7", "#100f0f"), ["ask-images/two-light.png"], "it follows the theme");
+  host.state.theme = was;
   press(row());
   const opened = inbox.answering.opened;
   const [, spec] = host.ran.find(([name]) => name === "openOverlay");

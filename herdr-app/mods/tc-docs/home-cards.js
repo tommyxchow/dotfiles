@@ -10,6 +10,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { agentCard, cardFacts, goalOf } from "./shared/agent-card.js";
 import { appIcon } from "./shared/app-icon.js";
 import { codeFont } from "./shared/code-font.js";
+import { forTheme } from "./shared/doc-images.js";
 import { figures } from "./shared/figures.js";
 import { day, duration, thousands } from "./shared/format.js";
 import { laterThan } from "./shared/home-data.js";
@@ -175,7 +176,7 @@ const code = (t, { lines }, tall) =>
 // The top of it, as wide as the card, since a picture's title and its first panel are up there.
 const picturePx = ({ size }, wide) => (size ? Math.round((wide * size.height) / size.width) : wide);
 const picture = (t, it, _tall, _now, wide) =>
-  image(it.image)
+  image(forTheme({ path: it.image, light: it.light }, t).path)
     .w(wide)
     .h(picturePx(it, wide))
     .flex_none()

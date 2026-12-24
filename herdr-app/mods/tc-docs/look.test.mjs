@@ -73,6 +73,47 @@ test("the newest of a change and a picture is what it's looking at, and the same
   assert.deepEqual(await one({ folder, docs: [docs], known: picture.key }), { same: true });
 });
 
+test("a drawn picture is shown with its light copy, which is never the newest itself, and a photo with such a name is one of its own", async () => {
+  const docs = join(root, "drawn"),
+    folder = repo("drawn-repo");
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type), data]),
+      out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length);
+    body.copy(out, 4);
+    out.writeUInt32BE(crc32(body), body.length + 4);
+    return out;
+  };
+  const png = (wide, note) => {
+    const head = Buffer.alloc(13);
+    head.writeUInt32BE(wide);
+    head.writeUInt32BE(1, 4);
+    head.set([8, 2], 8);
+    return Buffer.concat([
+      Buffer.from("89504e470d0a1a0a", "hex"),
+      chunk("IHDR", head),
+      chunk("iTXt", Buffer.from(`herdr\0\0\0\0\0${JSON.stringify(note)}`)),
+      chunk("IDAT", deflateSync(Buffer.alloc(1 + wide * 3))),
+      chunk("IEND", Buffer.alloc(0)),
+    ]);
+  };
+  const light = { theme: "light", panels: [] };
+  put(join(docs, "plan.png"), png(1200, { panels: [] }), 100);
+  put(join(docs, "plan-light.png"), png(1200, light), 101);
+  const it = await one({ folder: null, docs: [docs] });
+  assert.equal(it.name, "plan.png");
+  if (["win32", "darwin"].includes(process.platform)) {
+    assert.match(it.light, /herdr-home-pictures/);
+    assert.notEqual(it.light, it.path);
+  }
+  put(join(docs, "plan-light.png"), png(1200, { panels: [] }), 102);
+  const photo = await one({ folder: null, docs: [docs] });
+  assert.deepEqual([photo.name, photo.light], ["plan-light.png", undefined]);
+  put(join(folder, "a.png"), png(40, { panels: [] }), 100);
+  put(join(folder, "a-light.png"), png(40, light), 101);
+  assert.equal((await one({ folder })).name, "a.png", "in its checkout too");
+});
+
 test("a new file shows its first lines, a picture in the checkout is a picture, and secrets and lock files never show", async () => {
   const folder = repo("new-files");
   put(join(folder, "src", "nav.js"), "\n  a\n    b\n", 100);

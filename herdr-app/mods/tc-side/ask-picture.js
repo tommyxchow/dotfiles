@@ -6,7 +6,7 @@ import { div, image, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import * as fs from "fs/promises";
 import { bigPicture } from "./shared/ask-picture.js";
-import { imageCopier } from "./shared/doc-images.js";
+import { forTheme, imageCopier } from "./shared/doc-images.js";
 import { ICON, lookOf, raised } from "./shared/look.js";
 
 // How tall it can be, so the choices under it stay in sight: less of a window that's short, as one with a larger interface is.
@@ -74,18 +74,20 @@ export class AskPictures {
           ...(await copy(file, file, (ms) => cx.sleep(ms)).catch(() => null)),
         })),
       );
-      await shrink(found.filter(({ path, size }) => path && size)).catch((e) =>
+      const lights = found.filter(({ light }) => light).map((of) => ({ of, path: of.light, size: of.size }));
+      await shrink([...found.filter(({ path, size }) => path && size), ...lights]).catch((e) =>
         console.log(`tc-side: no small pictures: ${e?.message ?? e}`),
       );
-      const was = fresh.map(({ file }) => this.known.get(file).path);
+      for (const { of, path } of lights) of.light = path;
+      const was = fresh.map(({ file }) => this.known.get(file));
       fresh.forEach(({ file, at }, i) => this.known.set(file, { ...found[i], at }));
-      if (found.some(({ path }, i) => path !== was[i])) cx.notify();
+      if (found.some(({ path, light }, i) => path !== was[i].path || light !== was[i].light)) cx.notify();
     });
   }
 
   // In a list, for none while it isn't read or is gone. `room` is how wide it can be, and `of` the question's id.
   draw(t, name, of, { picture }, room, press) {
-    const { path, size } = this.known.get(picture?.file) ?? {};
+    const { path, size } = forTheme(this.known.get(picture?.file), t) ?? {};
     if (!path || !size) return [];
     const id = `ask-picture-${name}`,
       up = bigPicture() === of,

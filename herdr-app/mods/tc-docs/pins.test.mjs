@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { loadMod } from "../../test/fake-host.mjs";
+import { host, loadMod } from "../../test/fake-host.mjs";
 
-const { areaFrom, areaMoved, areaSized, besidePin, spotOn } = await loadMod("tc-docs/pins.js");
+const { areaFrom, areaMoved, areaSized, besidePin, lookClose, spotOn } = await loadMod("tc-docs/pins.js");
 const SIZE = { width: 1000, height: 600 };
 
 test("an area drawn past an edge ends there, and a circle stays round", () => {
@@ -70,4 +70,19 @@ test("an area's pin stands on its edge, also once the picture was drawn at anoth
   );
   const { x, y } = spotOn({ area: [100, 100, 300, 300], shape: "circle", of: [1000, 600] }, SIZE);
   assert.ok(Math.abs(Math.hypot(x - 200, y - 200) - 100) < 1e-6 && x > 200 && y < 200);
+});
+
+test("a spot put on a picture's light copy isn't on a changed picture", async () => {
+  const doc = { path: "/d/plan.md", blocks: [{ kind: "image", src: "a.png", text: "![A](a.png)" }] },
+    on = { index: 0, text: "![A](a.png)", spot: { x: 1, y: 1, of: [9, 9], src: "a.png" } };
+  const changed = async (file) => {
+    host.reset({ exec: async () => ({ code: 1, stdout: "", stderr: "" }) });
+    const comments = [{ id: "c", on: { ...on, spot: { ...on.spot, file } } }];
+    const copy = async () => ({ path: "docs-images/now.png", light: "docs-images/now-light.png" });
+    return (await lookClose(doc, comments, copy)).c.changed;
+  };
+  assert.deepEqual(
+    [await changed("now.png"), await changed("now-light.png"), await changed("then.png")],
+    [false, false, true],
+  );
 });

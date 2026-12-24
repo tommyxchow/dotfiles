@@ -22,6 +22,7 @@ import { textPx } from "./shared/lines.js";
 import { floatRule } from "./shared/float-bar.js";
 import { FLOAT_PAD, ROW, TEXT, isDark, lookOf, raised } from "./shared/look.js";
 import { fadedIn, lit, pop } from "./shared/motion.js";
+import { forTheme } from "./shared/doc-images.js";
 import { plain } from "./shared/markdown.js";
 import { noPicture } from "./shared/page.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
@@ -72,9 +73,11 @@ export class ImageView {
   // `view` is null while it's fitted, so it stays fitted when the pane changes size. `focus`
   // gives the page the keyboard, so Escape closes the image.
   // `from` is its place in the doc, in the pane, for one that flies; the rest just show.
-  constructor({ path, size, alt, id = null, from = null, phase = "open" }, focus) {
+  constructor({ path, light = null, size, alt, id = null, from = null, phase = "open" }, focus) {
     Object.assign(this, {
       path,
+      dark: path,
+      light,
       size,
       alt,
       id,
@@ -95,6 +98,10 @@ export class ImageView {
     });
   }
 
+  // `path` is the one on screen: the light copy in a light theme, when there is one. Each draw asks, so it follows the theme.
+  wear(t) {
+    this.path = forTheme({ path: this.dark, light: this.light }, t).path;
+  }
   fit() {
     return fitted(this.size, this.room);
   }

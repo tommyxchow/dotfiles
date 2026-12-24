@@ -23,6 +23,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   folder in `~/docs` is one task. `comments.js` draws the comments on a doc's parts, and on all of it at its end, where each is written in place but that last kind, which is written in the floating bar, and `comment-store.js` keeps them
   and finds each one's part again once the doc is saved. The strip one sits in, the box it's written in and how it reads in a
   message are in `shared/comments.js`, since Changes draws its comments the same way.
+  A picture that `picture.mjs` drew has a light copy beside it, `<name>-light.png`. `shared/doc-images.js` finds it by the note in the file, so a photo
+  a session saved under such a name is never taken for one, and `forTheme` picks between the two at each draw. A new place that draws a doc's picture goes through it.
   A comment on one spot of a picture is a pin, and one on a part of it an area, a box or a circle drawn while commenting is on:
   `pins.js` has how they look, where their box goes and what's asked of `close-up.mjs`,
   which cuts the close-up in headless Chrome as it's sent and reads the panels and marks `picture.mjs` notes in a picture it draws.

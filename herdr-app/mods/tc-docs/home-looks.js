@@ -191,8 +191,9 @@ export class Looks {
 
   // Herdr draws pictures only from its own folder.
   async picture(seen, cx) {
-    const { path, size } = (await copy(seen.path, null, (ms) => cx.sleep(ms)).catch(() => null)) ?? {};
-    return path ? { ...seen, image: path, size: size ?? null } : null;
+    const copied = (path) => path && copy(path, null, (ms) => cx.sleep(ms)).catch(() => null),
+      [it, light] = await Promise.all([copied(seen.path), copied(seen.light)]);
+    return it?.path ? { ...seen, image: it.path, light: it.light ?? light?.path, size: it.size ?? null } : null;
   }
 
   async ask(agents) {

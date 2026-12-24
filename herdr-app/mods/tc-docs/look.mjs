@@ -7,7 +7,17 @@
 
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, statSync } from "node:fs";
+import {
+  closeSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  readSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  statSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { repoAt } from "./commits.mjs";
@@ -76,6 +86,32 @@ const newest = (paths, since) =>
 
 // ---- pictures
 
+const startOf = (path) => {
+  let file;
+  try {
+    file = openSync(path);
+    const start = Buffer.alloc(80);
+    readSync(file, start);
+    return start;
+  } catch {
+    return null;
+  } finally {
+    if (file !== undefined) closeSync(file);
+  }
+};
+// The light copy picture.mjs writes beside a picture, by its note as shared/markdown.js has it. It's never the newest picture itself, since
+// it goes with the other one.
+const isLight = (path) =>
+  /-light\.png$/i.test(path) &&
+  Boolean(startOf(path)?.toString("latin1", 37).startsWith('iTXtherdr\0\0\0\0\0{"theme":"light"'));
+// Where a picture's is, or null. One of another size is of an older drawing.
+function lightOf(path) {
+  const light = path.replace(/\.png$/i, "-light$&");
+  if (light === path || !isLight(light)) return null;
+  const [its, size] = [light, path].map((one) => startOf(one)?.toString("latin1", 16, 24));
+  return its === size ? light : null;
+}
+
 export function pictureIn(folders, since) {
   const paths = folders.flatMap((folder) => {
     try {
@@ -86,15 +122,21 @@ export function pictureIn(folders, since) {
       return [];
     }
   });
-  return newest(paths, since)[0] ?? null;
+  return newest(paths, since).find(({ path }) => !isLight(path)) ?? null;
 }
-const picture = async ({ path, at }) => ({
-  kind: "image",
-  key: `${path} ${at}`,
-  at,
-  name: basename(path),
-  path: ((await copyOf(path)) ?? path).replace(/\\/g, "/"),
-});
+async function picture({ path, at }) {
+  const light = lightOf(path),
+    [small, smallLight] = await Promise.all([copyOf(path), light && copyOf(light)]);
+  return {
+    kind: "image",
+    key: `${path} ${at}`,
+    at,
+    name: basename(path),
+    path: (small ?? path).replace(/\\/g, "/"),
+    // One drawn as it is has its light copy beside it, where Home finds it.
+    ...(small && smallLight && { light: smallLight.replace(/\\/g, "/") }),
+  };
+}
 
 // Herdr shrinks a picture by leaving rows out, which breaks up the words in one, so a card gets a copy made with the
 // system's own tool: about as wide as two cards, which is what a card takes on a screen of double density.
@@ -269,7 +311,8 @@ async function changeIn(root, since, until, before, known) {
     filesIn(status)
       .slice(0, FILES)
       .filter((path) => !dull(path))
-      .map((path) => join(root, path)),
+      .map((path) => join(root, path))
+      .filter((path) => !isLight(path)),
     Math.max(since, commit?.at ?? 0),
   ).filter(({ at }) => at <= until);
   for (const { path, at } of files.slice(0, 5)) {

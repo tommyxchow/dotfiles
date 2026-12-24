@@ -190,17 +190,22 @@ export async function lookClose(doc, comments, copy) {
         };
       });
   if (!pins.length) return {};
-  // A copy is named by what's in it, so another name now is another picture.
+  // A copy is named by what's in it, so another name now is another picture. It was the light one in a light theme.
   const copies = new Map(
     await Promise.all(
       [...new Set(pins.map((pin) => pin.files[1]))].map(async (file) => [
         file,
-        (await copy(file).catch(() => null))?.path.split("/").at(-1),
+        [await copy(file).catch(() => null)]
+          .flatMap((now) => [now?.path, now?.light])
+          .map((path) => path?.split("/").at(-1)),
       ]),
     ),
   );
   const files = Object.fromEntries(
-    pins.map(({ id, files: [seen, file] }) => [id, { file, changed: copies.get(file) !== seen.split("/").at(-1) }]),
+    pins.map(({ id, files: [seen, file] }) => [
+      id,
+      { file, changed: !copies.get(file).includes(seen.split("/").at(-1)) },
+    ]),
   );
   try {
     const { code, stdout, stderr } = await exec(

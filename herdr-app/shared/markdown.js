@@ -779,6 +779,11 @@ export function sectionAt(blocks, link) {
   return slugsOf(blocks).indexOf(want.toLowerCase());
 }
 
+// Whether a PNG is the light copy picture.mjs (plugins/tc/skills/uat) writes beside a picture, by the words its note opens with. A photo of
+// the light theme that a session saved under such a name isn't one, and its doc can show both.
+export const isLightCopy = (b) =>
+  String.fromCharCode(...b.slice(37, 72)).startsWith('iTXtherdr\0\0\0\0\0{"theme":"light"');
+
 // An image's size in pixels from the start of its file, or null for a kind it can't read.
 // Herdr gives an image no height until it has decoded it, so the page reserves the space.
 export function imageSize(b) {

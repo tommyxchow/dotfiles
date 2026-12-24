@@ -1,8 +1,10 @@
-// Copies a page's pictures to where Herdr can draw them: it draws images only from its own folder.
+// Copies a page's pictures to where Herdr can draw them: it draws images only from its own folder. One that picture.mjs drew has a
+// light copy beside it, `<name>-light.png`, which goes with it, and `forTheme` says which of the two to show.
 
 import { appHome } from "herdr";
 import * as fs from "fs/promises";
-import { hash, resolvePath, imageSize } from "./markdown.js";
+import { isDark } from "./look.js";
+import { hash, resolvePath, imageSize, isLightCopy } from "./markdown.js";
 
 // Pages share each job. One that closes stops its script midway and the job never ends, so another
 // page waits for it only this long and then does it itself.
@@ -24,6 +26,9 @@ export async function once(jobs, name, work, sleep) {
 // A kind of picture Herdr can draw, as its file's ending, or null.
 export const pictureKind = (path) => /\.(?:png|jpe?g|gif|webp|svg|bmp)$/i.exec(path ?? "")?.[0].toLowerCase() ?? null;
 
+// The same picture, with the light copy's `path` in a light theme. They're one size, so nothing moves when the theme changes.
+export const forTheme = (picture, t) => (picture?.light && !isDark(t) ? { ...picture, path: picture.light } : picture);
+
 // Copies go to `name` in Herdr's folder, which each mod has one of, since it starts empty each
 // time Herdr does. Copies made since stay, because another open page may still be drawing one, and so do those `keeps` names,
 // for a page that draws what it had before a reload.
@@ -37,18 +42,35 @@ export function imageCopier(name, keeps = () => []) {
       if (!jobs.has(old) && !kept.has(old)) await fs.unlink(`${dir()}/${old}`).catch(() => {});
   };
   // The name carries a sample of the file, so a redrawn picture gets a new name.
+  const put = async (path, bytes, ext, sleep) => {
+    const step = Math.max(1, Math.floor(bytes.length / 4096));
+    let sample = `${bytes.length}`;
+    for (let i = 0; i < bytes.length; i += step) sample += String.fromCharCode(bytes[i]);
+    const file = `${hash(path)}-${hash(sample)}${ext}`;
+    await once(jobs, "", empty, sleep);
+    await once(jobs, file, () => fs.writeFile(`${dir()}/${file}`, bytes), sleep);
+    return `${name}/${file}`;
+  };
+  // Null with none. One of another size is of an older drawing.
+  const lightOf = async (path, size, sleep) => {
+    const light = path.replace(/\.png$/i, "-light$&");
+    if (light === path || !size) return null;
+    try {
+      const bytes = await fs.readFile(light),
+        its = isLightCopy(bytes) && imageSize(bytes);
+      return its?.width === size.width && its.height === size.height ? await put(light, bytes, ".png", sleep) : null;
+    } catch {
+      return null;
+    }
+  };
   return async (src, from, sleep) => {
     const path = resolvePath(src, from),
       ext = pictureKind(path);
     // Reading `//host/share` would sign in to that host, just from opening the page.
     if (!ext || path.startsWith("//")) return null;
     const bytes = await fs.readFile(path),
-      step = Math.max(1, Math.floor(bytes.length / 4096));
-    let sample = `${bytes.length}`;
-    for (let i = 0; i < bytes.length; i += step) sample += String.fromCharCode(bytes[i]);
-    const file = `${hash(path)}-${hash(sample)}${ext}`;
-    await once(jobs, "", empty, sleep);
-    await once(jobs, file, () => fs.writeFile(`${dir()}/${file}`, bytes), sleep);
-    return { path: `${name}/${file}`, size: imageSize(bytes) };
+      size = imageSize(bytes),
+      light = await lightOf(path, size, sleep);
+    return { path: await put(path, bytes, ext, sleep), size, ...(light && { light }) };
   };
 }

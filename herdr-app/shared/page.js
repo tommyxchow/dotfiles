@@ -7,6 +7,7 @@ import { h_flex, v_flex, TextView, Scrollbar } from "gpui-base";
 import { checking, settings, theme } from "herdr";
 import { listOf, columnsOf, headless, literal, cells, codeOf, plain, wordsOf, FILLER } from "./markdown.js";
 import { textButton, toggleButton } from "./buttons.js";
+import { forTheme } from "./doc-images.js";
 import { codeFont, codeWords, codeWordsPx } from "./code-font.js";
 import { folderIn, textPx } from "./lines.js";
 import { readingFont } from "./reading-font.js";
@@ -617,7 +618,7 @@ export function spaceAround(blocks, index) {
 // go past it, `reach` to the left and `past` to the right, and the pane's `height`, which a picture has to
 // fit in. A table too wide for all that scrolls sideways, from `left` before the text, the pane's edge, to
 // `bleed` after it. The last argument is what the mod adds:
-// - `onLink(url, cx)`, and `picture(block)` with an image's { path, size, loading }, which a click opens with `openPicture`. It fades in as its `came` turns true
+// - `onLink(url, cx)`, and `picture(block)` with an image's { path, light, size, loading }, which a click opens with `openPicture`. It fades in as its `came` turns true
 //   (its `id` says which), after `pressPicture` hears where on screen it is. `away` hides one that is flying,
 //   and `framed(el, { id, path, src, wide, high, opens })` adds to the box it's in, like a button. `high` is null where the file's size can't be read
 // - `fresh` puts the blue of what's new behind the whole piece, as freshFill has it. `freshNames` are the names in a header block whose values are new. `marks` and `found` are [from, to, color] in the piece's text
@@ -713,7 +714,7 @@ export function drawPiece(
     );
   }
   if (block.kind === "image") {
-    const { path, size, loading, came = true } = picture(block);
+    const { path, size, loading, came = true } = forTheme(picture(block), t);
     if (!path)
       return div()
         .w(width)
