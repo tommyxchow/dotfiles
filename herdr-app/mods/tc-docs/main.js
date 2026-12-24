@@ -6319,8 +6319,9 @@ export default class Docs extends View {
       part = motion.part(all, choiceAt(doc, index), open, picked ? answers.lineTall(t, doc, q, width) : 0);
     const bar = moving && Boolean(answer.pick) ? motion.part(all, `bar-${all}`, open) : null,
       line = !nth && Boolean(answer.sent) && !(bar && just);
-    // An answer in your own words picked nothing that could close up to the line, so the line opens as the choices close.
-    const own = !nth && moving && just && !answer.pick ? motion.part(all, `own-${all}`, open) : null;
+    // An answer in your own words picked nothing that could close up to the line, so the line opens as the choices close. A note that went
+    // back to its session (`out`) leaves them open.
+    const own = !nth && moving && just && !answer.pick && !answer.out ? motion.part(all, `own-${all}`, open) : null;
     const top = nth ? 4 : 8,
       bottom = last ? 12 : 4,
       note = last && (!answer.sent || (moving && just)) ? motion.part(all, `note-${all}`, open) : null;

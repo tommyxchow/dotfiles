@@ -730,13 +730,20 @@ export const choicesOf = (doc, q) => `choices-${doc.key}|${q.key}`;
 
 // The line around a card. Its padding and this go on what's inside it, since Herdr won't draw a box shorter than its own.
 const edge = (round, color) => div().absolute().inset_0().rounded(round).border_1().border_color(color);
-// What that line says, and a name for its height with those words at that width.
-const saysOf = (option, answer) =>
-  [
-    option && (plain(curly(option.label.text)).replace(/\.$/, "") || plain(curly(option.body.text))),
+// What that line says, and a name for its height with those words at that width. It always says something, since Herdr won't draw an empty
+// child and lays its error over the whole page: a choice that's only a picture may have no words.
+const saysOf = (option, answer) => {
+  const says = [
+    option &&
+      (plain(curly(option.label.text)).replace(/\.$/, "") ||
+        plain(curly(option.body.text)) ||
+        curly(option.shows) ||
+        `Choice ${shownLetter(option.letter)}`),
     curly(answer.words),
     curly(answer.note?.trim()),
   ].filter(Boolean);
+  return says.length ? says : ["Answered"];
+};
 const lineId = (q, option, answer, width) => `line-${q.key}|${width}|${saysOf(option, answer).join("|")}`;
 
 // Each choice by the part of the doc it is, for a list of questions, since a page asks for every part it draws.

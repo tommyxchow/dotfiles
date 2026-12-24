@@ -1879,6 +1879,34 @@ test("a note on its way is over an empty box that takes nothing until it has gon
   assert.equal(kept()[q].note, "Show me two more.");
 });
 
+test("as you press Send, a note with no pick is drawn beside a pick that closes up, each with its own words", async () => {
+  const page = await open({ hc: slow().hc }),
+    [noted, picked] = page.q;
+  page.type(0, "Show me two more.");
+  await page.click(page.choice(1, "b"));
+  page.type(1, "And in blue.");
+  page.draw();
+  page.cx.sleep = () => new Promise(() => {}); // Held at the draw the press brings.
+  await page.click("answers-send");
+  page.draw();
+  assert.match(text(page.at(`told-${noted}`)), /^With HQsince \S+.*Show me two more\.$/);
+  assert.equal(page.at(`answered-${noted}`), null, "nothing was picked, so it doesn't close up");
+  assert.match(text(page.at(page.choice(1, "b"))), /No.*And in blue\./);
+});
+
+test("a pick that's only a picture is named by what it shows or by its letter, with your note after it", async () => {
+  const ask = (number, a, b) =>
+      `## ${number}. Which look?\n\n- **a.**\n\n![${a}](a${number}.png)\n\n- **b.**\n\n![${b}](b${number}.png)\n`,
+    page = await open({
+      body: `# Picks\n\nVerdict: needs you: two.\n\n${ask(20, "A light page", "A dark page")}\n${ask(21, "Screenshot", "Screenshot")}`,
+    });
+  for (const nth of [0, 1]) await page.click(page.choice(nth, "b"));
+  page.type(1, "But bluer.");
+  await page.click("answers-send");
+  assert.match(text(page.at(`answered-${page.q[0]}`)), /A dark page/);
+  assert.match(text(page.at(`answered-${page.q[1]}`)), /Choice B.*But bluer\./);
+});
+
 test("the top says nothing's picked until each of two questions with no number has its answer", async () => {
   const send = slow(),
     page = await open({ hc: send.hc, body: PICKS.replace("## 20. ", "## ").replace("## 21. ", "## ") });
