@@ -231,7 +231,16 @@ export class HomePage {
     if (!work || work.stale || now - this.awake < AWAKE_MS) return;
     if (!held.asks) {
       this.holdFrom = now;
-      held.hold({ reviews: work.reviews ?? [], agents: work.agents, loose: work.loose, listed: work.listed }, now);
+      held.hold(
+        {
+          reviews: work.reviews ?? [],
+          agents: work.agents,
+          loose: work.loose,
+          listed: work.listed,
+          needs: this.fresh(NEEDS, now)?.items,
+        },
+        now,
+      );
     } else if (now - this.holdFrom < HOLD_MOST) held.hold(held.asks, now);
     else this.freeRows(cx);
   }
@@ -241,10 +250,17 @@ export class HomePage {
     this.heldRows.drop();
     // Drawn again only for what changed meanwhile, since the pointer goes on and off the page all through a drag of its edge.
     const work = this.fresh(WORK),
-      places = (agents = []) => agents.map((agent) => [agent.address, busy(agent)]);
+      places = (agents = []) => agents.map((agent) => [agent.address, busy(agent)]),
+      turns = (needs = []) => needs.map(({ address }) => address);
     if (
-      JSON.stringify([held.reviews, places(held.agents), held.loose, held.listed]) !==
-      JSON.stringify([work?.reviews ?? [], places(work?.agents), work?.loose, work?.listed])
+      JSON.stringify([held.reviews, places(held.agents), held.loose, held.listed, turns(held.needs)]) !==
+      JSON.stringify([
+        work?.reviews ?? [],
+        places(work?.agents),
+        work?.loose,
+        work?.listed,
+        turns(this.fresh(NEEDS)?.items),
+      ])
     )
       cx.notify();
   }
@@ -501,7 +517,7 @@ export class HomePage {
       kept = work && !work.stale ? this.heldRows.asks : null,
       beside = new Set(sidebarOpen() ? (kept ?? work)?.listed : []),
       unlisted = (rows) => rows.filter(({ id }) => !beside.has(id)),
-      crew = crewOf(work, kept?.agents, this.fresh(NEEDS, now)?.items),
+      crew = crewOf(work, kept?.agents, kept ? kept.needs : this.fresh(NEEDS, now)?.items),
       loose = Boolean(only()) && this.looseIn === only(),
       isShown = (project) => isOurs(project, loose),
       isStuck = (agent) => agent.state === "blocked",

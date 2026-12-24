@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { find, findAll, host, loadMod, text } from "../../test/fake-host.mjs";
-import { PAGE, homePage } from "../../test/home-pages.mjs";
+import { PAGE, homePage, later } from "../../test/home-pages.mjs";
 
 const { NEEDS, WORK } = await loadMod("../shared/home-data.js"),
   { stepsOf } = await loadMod("../shared/steps.js"),
@@ -133,4 +133,19 @@ test("resting on any in HQ's line has its picture, also one with no card of its 
     shown = line(page),
     wanted = page.it.pictures.wanted.map(({ name }) => name);
   assert.ok(shown.length > 0 && shown.every((name) => wanted.includes(name)), `${shown} of ${wanted}`);
+});
+
+test("under the pointer those that need you keep their places in the line when one of their asks is dealt with", async () => {
+  const ask = (address) => ({ id: `agent ${address}`, kind: "agent", title: `Push ${address}?`, address }),
+    needs = (...items) => ({ at: Date.now() + 60_000, open: items.length, older: 0, quiet: null, items }),
+    agents = [agent("first", "blocked"), agent("second", "blocked"), agent("c")],
+    page = await home(agents);
+  host.state.shared[NEEDS] = needs(ask("second"), ask("first"));
+  assert.deepEqual(line(page), ["second", "first", "c"]);
+  const { handlers } = page.at("page-rows");
+  later(5000, () => handlers.on_mouse_move({}, page.cx));
+  host.state.shared[NEEDS] = needs(ask("first"));
+  assert.deepEqual(line(page), ["second", "first", "c"]);
+  handlers.on_hover(false, page.cx);
+  assert.deepEqual(line(page), ["first", "second", "c"], "once the pointer has gone, they do");
 });
