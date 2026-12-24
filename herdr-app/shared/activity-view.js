@@ -189,12 +189,16 @@ export function linkName(link) {
     name = (file ?? folder).replace(/\.md$/i, "");
   return /\.md$/i.test(link) && folder && file && !/[\s_-]/.test(name) ? `${folder}/${name}` : name;
 }
+const pathIn = (link) =>
+  link
+    .replace(/^file:\/\/\/?(?=[A-Z]:|\/)/i, "")
+    .replace(/^~(?=[\\/])/, home())
+    .replaceAll("\\", "/");
+// The file a link is to, without the heading it's to in a doc.
+export const fileOf = (link) => pathIn(link).replace(/(\.md)#.*$/i, "$1");
 // The kit opens web addresses only, so a file that isn't a doc is copied by its path, unless whoever asks has its own way.
 export function follow(link, cx, other = () => cx.write_to_clipboard(link)) {
-  const file = link
-      .replace(/^file:\/\/\/?(?=[A-Z]:|\/)/i, "")
-      .replace(/^~(?=[\\/])/, home())
-      .replaceAll("\\", "/"),
+  const file = pathIn(link),
     [, doc = file, section = ""] = /^(.+\.md)(#.*)$/i.exec(file) ?? [];
   if (/^https?:/i.test(link)) cx.open_url(link);
   else if (inDocs(doc)) run(`tc-docs.read=${doc}${section.length > 1 ? section : ""}`);

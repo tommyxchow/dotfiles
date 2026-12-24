@@ -314,7 +314,7 @@ function ask(args, now = Date.now()) {
   if (was && stands === undefined && !Object.keys(values).length)
     throw new Misuse(`that is ask ${was.number} already: say where it stands`);
   if (values.link?.length > ASK_LINKS_MOST)
-    throw new Misuse(`${ASK_LINKS_MOST} links are the most, and the first is what the row opens`);
+    throw new Misuse(`${ASK_LINKS_MOST} links are the most, since each is a button on Home`);
   const at = stands ?? was?.stands ?? "next",
     says = oneLine(typed(more, "what came of it")),
     links = values.link?.map(linkFrom);

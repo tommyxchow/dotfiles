@@ -244,7 +244,7 @@ export const askLine = ({ id, stands, title, more, by, links, on, asked, at }) =
   ...(on && { on }),
   at: new Date(at).toISOString(),
 });
-export const ASK_LINKS_MOST = 4; // A row on Home has an icon for each.
+export const ASK_LINKS_MOST = 4; // A row on Home has a button for each.
 
 // The entries in the text of some day files, given oldest first, as the newest first. An entry's
 // time is its last change, so work that keeps growing stays near the top.

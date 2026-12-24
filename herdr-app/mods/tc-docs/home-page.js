@@ -180,7 +180,17 @@ export class HomePage {
     this.rest = new Resting();
     this.rest.cards.add(this.cards);
     this.asks = { were: new Map(), open: null, openedAt: 0, pressed: new Pressed() };
-    this.allNeeds = this.allAsked = false;
+    this.allNeeds = false;
+    // Your requests: how many show past the first few, and the numbers of those unfolded.
+    this.list = {
+      more: 0,
+      open: new Set(),
+      turn: (number, on) => this.list.open[on ? "add" : "delete"](number),
+      show: (more) => {
+        this.list.more = more;
+        this.onPage(() => {});
+      },
+    };
     this.scrolls = new Map([HOME, AGENTS].map((id) => [id, ScrollHandle.new()]));
     this.awake = this.ticked = Date.now();
     this.parade = new Parade();
@@ -546,11 +556,7 @@ export class HomePage {
       held: this.held,
       rest: this.rest,
       asks: this.asks,
-      allAsked: this.allAsked,
-      showAsked: (on) => {
-        this.allAsked = on;
-        this.onPage(() => {});
-      },
+      list: this.list,
       allNeeds: this.allNeeds,
       showAll: (on) => {
         this.allNeeds = on;

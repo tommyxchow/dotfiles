@@ -31,7 +31,7 @@ export const SECTION = 32,
 // How many rows Home's lists have before the rest are a press away, on a short page, a usual one and a tall one. A tall
 // window has the room to read down, and on a usual one the last list still starts in sight.
 //   asks: the questions listed inside the docs that need you, all of them together.
-//   asked: what you asked for.
+//   asked: your requests.
 //   reviews: a team can be asked for dozens, and your own work comes under them.
 const ROWS = {
   asks: [0, 5, 10],

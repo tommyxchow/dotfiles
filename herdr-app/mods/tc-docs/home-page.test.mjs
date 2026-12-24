@@ -1385,6 +1385,7 @@ const want = (number, stands, ago = 2 * HOUR, more = {}) => ({
   links: [],
   asked: Date.now() - 9 * HOUR,
   at: Date.now() - ago,
+  went: Date.now() - ago,
   ...more,
 });
 const LOOKED = { "home.looked": JSON.stringify({ since: Date.now() - HOUR, at: Date.now() }) },
@@ -1393,96 +1394,148 @@ const LOOKED = { "home.looked": JSON.stringify({ since: Date.now() - HOUR, at: D
       Number(n.elementId.slice(6)),
     );
 
-test("what you asked leads with what's new, then what's open, then what's finished lately, and isn't there with nothing kept", async () => {
+test("your requests lead with what needs you, then what's new, what's open and what finished today, and aren't there with none kept", async () => {
   assert.equal((await mod(shared(CLEAR, work()))).at("section-asked"), null);
   const list = [
     want(1, "live"),
     want(2, "next"),
     want(3, "working", 2 * HOUR, { by: "nav" }),
     want(4, "needs-you", 2 * HOUR, { more: "Pick a or b" }),
-    want(5, "live", 60_000),
+    want(5, "live", 60_000, { more: "It folds when it's empty" }),
     want(6, "done", 9 * 24 * HOUR),
     want(7, "working", 1000, { asked: Date.now() - 1000 }),
   ];
-  const page = await mod({ ...shared(CLEAR, work()), asked: list, localStorage: LOOKED, height: 2100 });
+  const page = await mod({ ...shared(CLEAR, work()), asked: list, localStorage: LOOKED, height: 2100 }),
+    says = () => text(page.at("section-asked"));
   assert.deepEqual(
     titles(page),
-    [5, 4, 3, 7, 2, 1],
+    [4, 5, 3, 7, 2, 1],
     "one you only just asked isn't news, and one from long ago waits under the button",
   );
   assert.match(
-    text(page.at("section-asked")),
-    /^What you asked1 new, 4 openAsk 5.*Needs youPick a or b.*Being worked on in nav.*Show 1 more$/,
+    says(),
+    /^Your requests1 needs you, 2 being worked on, 1 up next, 2 finished todayAsk 4Needs you: Pick a or bAsk 5Live: It folds when it's emptyAsk 3Being worked on by nav.*Show older ones$/,
   );
   page.click("asked-more");
-  assert.deepEqual(titles(page), [5, 4, 3, 7, 2, 1, 6]);
-  assert.match(text(page.at("section-asked")), /Show fewer$/);
+  assert.deepEqual(titles(page), [4, 5, 3, 7, 2, 1, 6]);
+  assert.match(says(), /Show fewer$/);
+  page.click("asked-fewer");
+  assert.deepEqual(titles(page), [4, 5, 3, 7, 2, 1]);
   const over = await mod({
     ...shared(CLEAR, work()),
-    asked: [
-      want(1, "live"),
-      want(2, "answered", 2 * HOUR, { more: "Yes" }),
-      want(3, "not-doing", 2 * HOUR, { more: "Slower" }),
-    ],
+    asked: [want(3, "not-doing", 2 * HOUR, { more: "Slower" }), want(1, "live", 72 * HOUR)],
   });
-  assert.match(text(over.at("section-asked")), /^What you askedall done.*AnsweredYes.*Not doingSlower/);
-  const old = await mod({ ...shared(CLEAR, work()), asked: [want(1, "live", 72 * HOUR), want(2, "done", 96 * HOUR)] });
-  assert.equal(
-    text(old.at("section-asked")),
-    "What you askedall doneShow 2 more",
-    "the ones from days ago stay in reach",
-  );
+  assert.match(text(over.at("section-asked")), /^Your requests1 finished todayAsk 3Not doing: SlowerShow older ones$/);
 });
 
-test("one being worked on opens its session, and one with nothing to open isn't pressed", async () => {
+test("your requests show a few more with each press, today's first and then the older ones", async () => {
+  const { askedIn, standing } = await loadMod("tc-docs/home-asked.js"),
+    today = Array.from({ length: 9 }, (_, i) => want(i + 1, "next")),
+    old = Array.from({ length: 50 }, (_, i) => want(i + 100, "live", (3 + i) * 24 * HOUR)),
+    page = await mod({ ...shared(CLEAR, work()), asked: [...today, ...old], height: 900 }),
+    many = () => titles(page).length;
+  const first = many();
+  assert.ok(first < 8);
+  assert.equal(text(page.at("asked-more")), `Show ${9 - first} more`);
+  page.click("asked-more");
+  assert.equal(many(), 9);
+  assert.equal(text(page.at("asked-more")), "Show older ones", "after the ones from today");
+  page.click("asked-more");
+  page.click("asked-more");
+  assert.equal(many(), 49);
+  page.click("asked-more");
+  assert.deepEqual([many(), page.at("asked-more")], [59, null]);
+  page.click("asked-fewer");
+  assert.equal(many(), first);
+  const none = () => false;
+  const lots = Array.from({ length: 48 }, (_, i) => want(i + 1, "next")),
+    at = (more) => askedIn(lots, none, 5, more);
+  assert.deepEqual([at(0).next, at(20).next, at(40).next, at(43).next], [20, 20, 3, 0], "a few at a time");
+  assert.equal(askedIn(lots.slice(0, 26), none, 5).next, 21, "and never one left over");
+  assert.equal(askedIn(today, none, 8).shown.length, 9, "a button never holds back just one");
+  assert.equal(askedIn(today, none, 5, 4).folds, true);
+  assert.equal(askedIn(today.slice(0, 3), none, 5, 20).folds, false, "nor is there one that would hide nothing");
+  assert.equal(askedIn([...today.slice(0, 3), old[0]], none, 5, 20).folds, true);
+  const late = { ...want(8, "live", HOUR), went: Date.now() - 72 * HOUR };
+  assert.equal(askedIn([late], none, 5).shown.length, 0, "one noted again today is still as old as when it went live");
+  const mixed = [want(1, "needs-you"), want(2, "needs-you"), want(3, "working"), want(4, "next")];
+  assert.equal(standing(mixed), "2 need you, 1 being worked on, 1 up next");
+  assert.equal(standing([want(1, "live", 72 * HOUR)]), "all done");
+  page.docs.width = 320;
+  assert.equal(text(page.at("asked-heading")), "Your requests9 up next", "all of it in a narrow pane too");
+});
+
+test("a request unfolds where it is, with all that came of it, when, and a button for each place it can take you", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 24, 15, 0) });
   const nav = {
       address: "t7",
-      title: "nav",
+      name: "nav",
       state: "live",
       labels: {},
       program: { agent: true },
       status: { app: "claude-code" },
     },
+    long = `${"It opens when it's pressed and folds when it's empty. ".repeat(6)}The end.`,
+    asked = Date.now() - 9 * HOUR,
     page = await mod({
       ...shared(CLEAR, work()),
-      terminals: [nav],
+      terminals: [nav, { ...nav, address: "t9", name: "hq", labels: { "tc.agent": "hq" } }],
+      localStorage: { "home.looked": JSON.stringify({ since: Date.now() - 3 * HOUR, at: Date.now() }) },
       asked: [
-        want(1, "working", 2 * HOUR, { by: "nav" }),
-        want(2, "working", 2 * HOUR, { by: "gone" }),
-        want(3, "next"),
+        want(1, "working", 2 * HOUR, { by: "nav", more: long, asked, went: Date.now() - 2 * HOUR }),
+        want(2, "next", 2 * HOUR, { asked, went: asked }),
+        want(3, "live", HOUR, {
+          asked,
+          went: Date.now() - HOUR,
+          links: ["/docs/a.md", "/docs/a.png", "/docs/b.md#c", "https://github.com/a/b/commit/1234567890"],
+        }),
+        want(4, "working", HOUR, { by: "hq", asked, went: asked, links: ["/clips/a-film-of-it.mp4"] }),
+        want(5, "working", HOUR, {
+          by: "a-session-whose-name-is-long",
+          links: ["/docs/long.md#one", "/docs/long.md#two"],
+        }),
       ],
-    });
-  page.click("asked-1");
+    }),
+    row = (n) => text(page.at(`asked-${n}`));
+  page.docs.docs = [
+    { ...written("a", "# Menu colours\n\nWords.\n", 0), path: "/docs/a.md" },
+    written("long", "# How the sidebar keeps its folded sections\n\nWords.\n", 0),
+  ];
+  assert.ok(page.at("new-asked-3"));
+  assert.equal(page.at("asked-1-session"), null);
+  const before = host.ran.length;
+  for (const n of [1, 2, 3, 4, 5]) page.click(`asked-${n}`);
+  assert.equal(host.ran.length, before, "a press takes you nowhere");
+  assert.equal(page.at("new-asked-3"), null, "it's been read");
+  assert.match(
+    row(1),
+    /^Ask 1Being worked on by nav: It opens.*The end\.Asked today at 6:00am, being worked on since 1:00pmSession$/,
+  );
+  assert.equal(row(2), "Ask 2Up nextAsked today at 6:00am");
+  assert.equal(
+    row(3),
+    "Ask 3LiveAsked today at 6:00am, live since 2:00pmMenu coloursPicturedocs/bWhat changed",
+    "each doc by its title",
+  );
+  assert.equal(
+    row(4),
+    "Ask 4Being worked on by HQAsked today at 6:00ama-film-of-it.mp4",
+    "and none to HQ, which has no more to say",
+  );
+  assert.equal(page.at("asked-4-link-0").tip, "Copy the path of a-film-of-it.mp4");
+  page.docs.width = 300;
+  assert.match(row(1), /The end\./);
+  assert.match(
+    row(5),
+    /being worked on since 2:00pm, by a-session-whose-name-is-longHow the sidebar keeps its folded sections 1How the sidebar keeps its folded sections 2$/,
+    "what the line above cuts off",
+  );
+  page.docs.width = 1490;
+  page.click("asked-1-session");
   assert.deepEqual(said().at(-1), ["terminal.peek", { terminal: "t7" }]);
-  for (const n of [2, 3]) assert.equal(page.at(`asked-${n}`).handlers.on_click, undefined);
-  // HQ keeps the list, so what no one is on yet opens it. One that's finished has nothing left to ask.
-  const hq = {
-      address: "t9",
-      title: "hq",
-      state: "live",
-      labels: { "tc.agent": "hq" },
-      program: { agent: true },
-      status: { app: "claude-code" },
-    },
-    under = await mod({
-      ...shared(CLEAR, work()),
-      terminals: [nav, hq],
-      asked: [
-        want(1, "working", 2 * HOUR, { by: "nav" }),
-        want(2, "working", 2 * HOUR, { by: "gone" }),
-        want(3, "next"),
-        want(4, "answered"),
-      ],
-    });
-  for (const [n, to] of [
-    [1, "t7"],
-    [2, "t9"],
-    [3, "t9"],
-  ]) {
-    under.click(`asked-${n}`);
-    assert.deepEqual(said().at(-1), ["terminal.peek", { terminal: to }]);
-  }
-  assert.equal(under.at("asked-4").handlers.on_click, undefined);
+  assert.match(row(1), /Session$/, "and its button leaves it open");
+  page.click("asked-1");
+  assert.ok(!page.it.list.open.has(1), "a second press folds it");
 });
 
 const projects = (active, only = null, more = {}) => ({
@@ -1674,13 +1727,15 @@ test("Repos is the projects while there are two, with what needs you and what's 
   assert.equal(page.at("project-shop").handlers.on_click, undefined, "one with no space and no push opens nothing");
 });
 
-test("what you asked says the project its session is in", async () => {
+test("a request says the project its session is in", async () => {
   const its = {
       ...shared(CLEAR, work()).shared,
       ...projects(["shop", "billing"], null, { names: { export: "billing" } }),
     },
     page = await mod({ shared: its, asked: [want(1, "working", 2 * HOUR, { by: "export" })] });
-  assert.match(text(page.at("asked-1")), /Being worked on by export in billing/);
+  assert.equal(text(page.at("asked-1")), "Ask 1Being worked on by export");
+  page.click("asked-1");
+  assert.match(text(page.at("asked-1")), /, in billing$/, "once it's unfolded");
 });
 
 test("with a project shown that has no agents, Home says it's only there that none run", async () => {
@@ -1730,7 +1785,7 @@ test("a press in a section with a view of its own reaches the page", async () =>
   assert.equal(page.docs.active, "agents");
 });
 
-test("a link in what you asked opens or copies from its own view", async () => {
+test("a link of a request opens or copies from its own view", async () => {
   const at = Date.now() - 1000,
     row = (number, link) => ({
       id: `ask ${number}`,
@@ -1740,6 +1795,7 @@ test("a link in what you asked opens or copies from its own view", async () => {
       stands: "done",
       links: [link],
       at,
+      went: at,
       asked: at,
     }),
     page = await apart({
@@ -1750,8 +1806,11 @@ test("a link in what you asked opens or copies from its own view", async () => {
   page.cx.write_to_clipboard = (text) => copied.push(text);
   page.cx.read_from_clipboard = () => copied.at(-1);
   assert.ok(page.views.has("asked"));
-  page.click("asked-1");
-  page.click("asked-2");
+  for (const n of [1, 2]) {
+    page.click(`asked-${n}`);
+    await page.settle();
+    page.click(`asked-${n}-link-0`);
+  }
   await page.settle();
   assert.deepEqual(page.opened, ["https://example.com/pr/1"]);
   assert.equal(copied.length, 1);

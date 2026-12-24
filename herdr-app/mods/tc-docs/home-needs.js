@@ -339,7 +339,7 @@ function card(t, item, room, tight, done, open, { action: actionOn, still, holds
                 .child(div().min_w(0).truncate().text_color(t.muted).child(who)),
             ),
           )
-          .child(svg("mods/tc-docs/chevron-down.svg").size(ICON).flex_none().ml(4).text_color(t.dim)),
+          .child(svg("mods/tc-docs/chevron-right.svg").size(ICON).flex_none().ml(4).text_color(t.dim)),
       ),
     );
 
