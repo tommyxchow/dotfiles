@@ -1107,11 +1107,16 @@ export class Pieces {
     };
     // One with no height yet, above where the page is going, would push that down, so it's measured out of sight instead.
     const before = (i) => !known(i) && tops[i + 1] === tops[i] && aim.some((to) => to > i);
+    // GUESS is low, so a page nobody has drawn yet would draw about twice what fits. Those stop once there's no time left, and the next
+    // draw knows how tall they are and goes on. One that had a height before a save or a new width was on screen already, so it stays.
+    let guessed = 0;
     const fill = (top, bottom) => {
       let i = start(top),
         at = tops[i];
       for (; i < all && at < bottom; i++)
         if (!before(i)) {
+          if (!known(i) && tops[i + 1] === tops[i] && !made.has(i) && guessed++ >= FEW && motion.spent >= this.enough)
+            break;
           take(i);
           at += high(i);
         }
@@ -1134,7 +1139,8 @@ export class Pieces {
       } else take(--from);
     }
     const unseen = [];
-    if (rest && this.rests()) {
+    const full = to >= all || end >= y + tall; // What the screen has no time for isn't drawn out of sight either.
+    if (rest && full && this.rests()) {
       let few = FEW;
       const measure = (i) => {
         if (known(i) || made.has(i)) return true;

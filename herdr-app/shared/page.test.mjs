@@ -138,6 +138,35 @@ test("with no time left a page still draws all that's on screen", (t) => {
   assert.deepEqual(p.draw(), ["0-10", "p10", "p11", "p12", "13-30"]);
 });
 
+test("with no time left a page nobody has drawn yet draws a few pieces at a time until the screen is full", (t) => {
+  const tall = new Set(),
+    heights = Array(60).fill(0),
+    p = paged(t, 60, { heights, known: (i) => tall.has(i), rest: true, tall: 1600 });
+  const drawn = (spent) => {
+    const { rows, unseen } = p.pieces.draw(
+      p.cx,
+      { spent },
+      { now: () => topsOf(heights), known: (i) => tall.has(i), rest: true, views: [0], tall: 1600, where: () => 0 },
+      (i) => `p${i}`,
+    );
+    if (rows.filter((row) => row.el).length < 16)
+      assert.equal(unseen.length, 0, "none out of sight before the screen is full");
+    const made = rows.filter((row) => row.el).map((row) => row.i);
+    for (const i of made) {
+      tall.add(i);
+      heights[i] = 100;
+    }
+    return made.length;
+  };
+  assert.equal(drawn(99), 8);
+  p.look();
+  assert.equal(p.at.redrawn, 1, "it goes on by itself");
+  assert.equal(drawn(99), 16);
+  assert.equal(drawn(99), 16, "a full screen is all of it");
+  tall.clear();
+  assert.equal(drawn(99), 16, "a save or a new width takes nothing off the screen");
+});
+
 test("a scroll draws again only as what was left out comes near, and never the whole page", (t) => {
   for (const count of [100, 1000]) {
     const p = paged(t, count);
