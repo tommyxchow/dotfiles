@@ -77,6 +77,27 @@ function list(ids, inList = []) {
   return it;
 }
 
+test("two rows called the same both show, the second drawn in the list", () => {
+  const later = [],
+    views = new RowViews();
+  const cx = {
+    new: (View, props) => nested(View, props, cx),
+    notify() {},
+    spawn() {},
+    timer: { after: (_ms, fn) => later.push(fn), every() {} },
+  };
+  const draw = () => {
+    const at = new Motion().on(theme(), cx);
+    const el = views.drawing(cx, () =>
+      div().children(["one", "two"].map((words) => views.row(at, "same", () => div().child(words)))),
+    );
+    for (const fn of later.splice(0)) fn(cx);
+    return text(el);
+  };
+  assert.match(draw(), /one.*two/s);
+  assert.match(draw(), /one.*two/s, "once the first has its view");
+});
+
 test("the list draws none of its rows again once each is a view of its own", () => {
   host.reset({});
   const it = list(["a", "b"]);

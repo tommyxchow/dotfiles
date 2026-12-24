@@ -98,6 +98,7 @@ export class RowViews {
   // so a page that adds rows as it's scrolled draws only those. Without one, it's drawn each time the list is.
   row(t, id, draw, { look = null, over = null } = {}) {
     if (checking()) return draw(t);
+    if (this.now.has(id)) return draw(t); // A second one called the same: a view is one row's.
     this.now.set(id, { draw, list: t, look: look === null ? null : `${this.colors}\n${look}` });
     const own = this.views.get(id);
     return own

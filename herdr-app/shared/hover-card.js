@@ -530,6 +530,8 @@ export class HoverCards {
   // For a row that goes away or loses its card under the pointer, which Herdr then never says has left it.
   reset() {
     if (this.offRow()) this.lost.add(this.on);
+    const row = this.homeOf(this.on);
+    if (row) row.look = null; // Its row has the card, which the list that's drawn next doesn't know (row-views.js).
     this.on = null;
     this.over.clear();
     this.warm = false;
