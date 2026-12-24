@@ -1,6 +1,6 @@
 // What a doc's outline lists: every main heading, with the sub-headings of the section being read
 // under it, since all of them at once would run longer than the page. A heading says when something
-// under it changed since the doc was read, or that its questions are answered.
+// under it changed since the doc was read, and where its questions stand.
 
 const levelOf = ({ kind }) => (kind === "h2" ? 2 : kind === "h3" ? 3 : null);
 
@@ -42,8 +42,15 @@ export function isNewSection(blocks, at, isNew) {
   return over.length > 0 && over[0].at === at;
 }
 
-// Each row is { at, sub, under, fresh, asks, answered }, `at` its heading's piece and `under` a sub-heading's main one.
-// `opens` says which main headings list theirs, `changed` whether a piece did, and `questions` are { at, answered }.
+const STATES = ["open", "picked", null, "sent"];
+// What a heading says of the questions under it, as { state, letter }: the one furthest from done, and a letter only where there's one.
+export const standsFor = (asked) => ({
+  state: STATES.find((state) => asked.some((q) => q.state === state)) ?? null,
+  letter: asked.length === 1 ? asked[0].letter : null,
+});
+// Each row is { at, sub, under, fresh, asks, state, letter }, `at` its heading's piece and `under` a sub-heading's main one.
+// `opens` says which main headings list theirs, `changed` whether a piece did, and `questions` are { at, state, letter },
+// as `Answers.standings` has them.
 export function outlineOf(blocks, opens, { changed = () => false, questions = [] } = {}) {
   let under = -1,
     open = false;
@@ -64,7 +71,7 @@ export function outlineOf(blocks, opens, { changed = () => false, questions = []
         under,
         fresh: anyChanged(at, end),
         asks: asked.length > 0,
-        answered: asked.length > 0 && asked.every((q) => q.answered),
+        ...standsFor(asked),
       },
     ];
   });

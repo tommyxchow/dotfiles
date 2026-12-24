@@ -7,24 +7,34 @@ const { outlineOf, readingAt } = await loadMod("tc-docs/outline.js");
 const blocks = [..."2.3.3.2.3.2."].map((c) => ({ kind: { 2: "h2", 3: "h3" }[c] ?? "text" }));
 const rows = (section, ...of) =>
   outlineOf(blocks, (at) => at === section, ...of).map(
-    ({ at, sub, fresh, answered }) =>
-      `${at}${sub ? " sub" : ""}${fresh ? " changed" : ""}${answered ? " answered" : ""}`,
+    ({ at, sub, fresh, state, letter }) =>
+      `${at}${sub ? " sub" : ""}${fresh ? " changed" : ""}${state ? ` ${state}` : ""}${letter ? ` ${letter}` : ""}`,
   );
 
-test("a check means every question under it is answered, and it says so beside a change", () => {
+test("a heading says where its questions stand, by the one furthest from done, beside a change", () => {
   const questions = [
-    { at: 0, answered: true },
-    { at: 4, answered: false },
-    { at: 6, answered: true },
+    { at: 0, state: "sent" },
+    { at: 4, state: "open" },
+    { at: 6, state: "picked", letter: "B" },
   ];
-  assert.deepEqual(rows(0, { questions }), ["0", "2 sub", "4 sub", "6 answered", "10"]);
-  assert.deepEqual(rows(0, { questions: questions.map((q) => ({ ...q, answered: true })), changed: (i) => i === 7 }), [
-    "0 answered",
+  assert.deepEqual(rows(0, { questions }), ["0 open", "2 sub", "4 sub open", "6 picked B", "10"]);
+  const picked = questions.map((q) => (q.at === 4 ? { ...q, state: "picked", letter: "A" } : q));
+  assert.deepEqual(rows(0, { questions: picked, changed: (i) => i === 7 }), [
+    "0 picked",
     "2 sub",
-    "4 sub answered",
-    "6 changed answered",
+    "4 sub picked A",
+    "6 changed picked B",
     "10",
   ]);
+  assert.deepEqual(
+    rows(6, {
+      questions: [
+        { at: 0, state: null },
+        { at: 6, state: "sent" },
+      ],
+    }),
+    ["0", "6 sent", "8 sub", "10"],
+  );
 });
 
 test("the place being read is the last headings passed, and the first section before any", () => {

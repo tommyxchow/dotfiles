@@ -826,6 +826,17 @@ export class Answers {
     }
     return said;
   }
+  // Where each question stands, as { at, state, letter }: "open" while it needs an answer, "picked" with one that hasn't gone, "sent" once
+  // it has, or null for one with none in a doc that asks for nothing now. All at once, since each look goes through the whole doc.
+  standings(doc, asks = this.asking(doc)) {
+    const said = this.seen(doc);
+    return questionsIn(doc).map(({ at, key }) => {
+      const answer = said[key];
+      if (answer?.sent) return { at, state: "sent", letter: null };
+      if (isAnswered(answer)) return { at, state: "picked", letter: answer.pick ? shownLetter(answer.pick) : null };
+      return { at, state: asks ? "open" : null, letter: null };
+    });
+  }
   // The same for its choices, which are drawn open once more after the press, to close from.
   asDrawn(doc) {
     const seen = this.seen(doc),

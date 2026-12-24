@@ -346,7 +346,7 @@ import { docsSkeleton, headFrame, rowFrame, saysFrame, shapeFrom, shorten, sideF
 import { HEAD as HEAD_TALL, MELTS, pageEdge, pageLamp, turned } from "./shared/lamp.js";
 import { quoted } from "./shared/notice.js";
 import { glow } from "./glow.js";
-import { isNewSection, outlineOf, readingAt } from "./outline.js";
+import { isNewSection, outlineOf, readingAt, standsFor } from "./outline.js";
 import { headingOver, sectionsLeft, ChangesBar, Stepper, counted, landing, placed } from "./changes.js";
 import { keeps } from "./keeps.js";
 import { PLACES as STOOD, keepPlace, placeIn, minutesLeft } from "./places.js";
@@ -563,6 +563,25 @@ const SIGN_PX = ICON_PX + 6;
 const COPY_WIDE = ICON_PX + 20;
 const COMMENT_WIDE = Math.ceil(textPx("Comment", TEXT_PX)) + ICON_PX + 26;
 
+// Where a question stands, in "On this page" and at its heading: red needs you, as everywhere, a green check has the letter you picked until
+// that goes, and a gray one is done.
+const STANDS = 26;
+const standingMark = (t, id, state, letter) =>
+  h_flex()
+    .id(id)
+    .flex_none()
+    .gap(3)
+    .items_center()
+    .when(state === "open", (e) => e.child(div().size(8).mr(2).flex_none().rounded_full().bg(t.needs)))
+    .when(state === "picked" || state === "sent", (e) =>
+      e.child(
+        svg(`${ICON}/check.svg`)
+          .size(12)
+          .flex_none()
+          .text_color(state === "sent" ? t.dim : t.finished),
+      ),
+    )
+    .when(Boolean(letter), (e) => e.child(div().text_size(13).line_height("18px").font_medium().child(letter)));
 const tone = (t, kind) => (kind === "needs" ? t.needs : kind === "good" ? t.finished : t.muted);
 const updatedAt = (doc) => `Updated ${whenIn(doc.at)}`;
 const TO_READ = "Mark as read",
@@ -2271,7 +2290,7 @@ export default class Docs extends View {
     // As sectionLinks draws them: a heading takes as many lines as it wraps to, and a little more is counted for the words
     // that don't fill theirs.
     const high = ({ at, sub, asks }) => {
-      const room = OUTLINE - (sub ? 28 : 16) - (asks ? 22 : 10),
+      const room = OUTLINE - (sub ? 28 : 16) - (asks ? 10 + STANDS : 10),
         px = textPx(curlyHeading(doc.blocks[at]), 13);
       return 18 * (px > room ? Math.ceil(px / (room - 24)) : 1) + (sub ? 8 : 12);
     };
@@ -6204,6 +6223,11 @@ export default class Docs extends View {
       (!moving && !this.search.open && this.answers.folded(doc, q))
     );
   }
+  // What a question's own heading says of it. Its answer says the rest once that has gone.
+  standsAt(t, doc, index) {
+    const { state, letter } = standsFor(this.standings.filter(({ at }) => at === index));
+    return state && state !== "sent" ? { el: standingMark(t, `asks-${index}`, state, letter), wide: STANDS + 4 } : null;
+  }
   piece(t, doc, block, index, across, cx) {
     const inCard = (i) => i >= doc.tldr?.at && i < doc.tldr.to;
     if (inCard(index)) return div(); // At the top, with the verdict.
@@ -6264,6 +6288,7 @@ export default class Docs extends View {
           found,
           copy: this.links.at(id, { doc, block }),
           isNew: /^h\d$/.test(block.kind) && this.saysNew(doc, index),
+          says: this.standsAt(t, doc, index),
           code: block.kind === "code" ? this.codeAt(doc, index) : null,
           picture: (b) => ({ ...this.imageOf(b, doc, cx), came: this.motion.arrived(`picture-${doc.key}|${b.src}`) }),
           openPicture: (image, cx) => this.openImage(image, cx, { doc, blocks: doc.blocks, index }),
@@ -6527,7 +6552,6 @@ export default class Docs extends View {
 
   // With no `onPick` they are only words, for a list on its way out.
   sectionLinks(t, doc, onPick, { section, sub: reading } = this.drawnSection) {
-    const said = this.answers.said(doc);
     // The sub-headings of the section being read open under it as the ones before fold away.
     const was = this.unrolled,
       name = (at) => `under-${doc.key}|${at}`;
@@ -6536,10 +6560,10 @@ export default class Docs extends View {
     this.unrolled = { key: doc.key, hash: doc.hash, section }; // A save gives the pieces new numbers.
     const rows = outlineOf(doc.blocks, (at) => at === section || this.motion.folds.has(name(at)), {
       changed: (i) => Boolean(this.tinted[i]),
-      questions: questionsIn(doc).map((q) => ({ at: q.at, answered: isAnswered(said[q.key]) })),
+      questions: this.answers.standings(doc),
     });
     // A dot for a change hangs before the name, so the changed ones can be counted down the left edge.
-    const row = ({ at, sub, fresh, asks, answered }) => {
+    const row = ({ at, sub, fresh, asks, state, letter }) => {
       const here = !sub && at === section,
         now = here || at === reading;
       return (
@@ -6564,7 +6588,7 @@ export default class Docs extends View {
           .text_size(13)
           .line_height("18px")
           .when(!sub, (e) => e.font_medium())
-          .text_color(now || (fresh && !sub) ? t.foreground : t.muted)
+          .text_color(now || state === "open" || (fresh && !sub) ? t.foreground : t.muted)
           // It fades from one to the next as the page scrolls.
           .when(!sub, (e) =>
             e.child(
@@ -6595,21 +6619,8 @@ export default class Docs extends View {
             ),
           )
           .child(div().flex_1().min_w(0).child(curlyHeading(doc.blocks[at])))
-          // A question's check has its room from the start, or answering would wrap the heading again.
-          .when(asks && !answered, (e) => e.child(div().w(12).flex_none()))
-          .when(answered, (e) =>
-            e.child(
-              div()
-                .id(`answered-${at}`)
-                .w(12)
-                .h(18)
-                .flex_none()
-                .flex()
-                .items_center()
-                .justify_center()
-                .child(svg(`${ICON}/check.svg`).size(12).text_color(t.dim)),
-            ),
-          )
+          // It has its room from the start, or answering would wrap the heading again.
+          .when(asks, (e) => e.child(standingMark(t, `stands-${at}`, state, letter).w(STANDS).h(18).justify_end()))
       );
     };
     const under = Map.groupBy(
@@ -6905,8 +6916,9 @@ export default class Docs extends View {
     this.foldAnswers(doc, cx);
     this.comments.look(doc, this.tight()); // Asked once a draw, not for every piece.
     // An ask marked done has nothing left to say, so its color goes, slowly: both are there, and one fades as the other comes.
-    const needs = this.answers.asking(doc),
-      hue = !doc.verdict ? null : needs ? "needs" : doc.verdict.kind === "good" ? "clear" : null;
+    const needs = this.answers.asking(doc);
+    this.standings = this.answers.standings(doc, needs);
+    const hue = !doc.verdict ? null : needs ? "needs" : doc.verdict.kind === "good" ? "clear" : null;
     const child = (i, el) =>
       div()
         .id(`piece-${doc.key}|${i}`)

@@ -1,7 +1,7 @@
 import { InputState } from "../../test/fake-modules/gpui-base.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, nested, find, text, style } from "../../test/fake-host.mjs";
+import { host, loadMod, nested, find, icons, text, style } from "../../test/fake-host.mjs";
 import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 
@@ -223,6 +223,82 @@ test("sending some leaves the rest open, and what was sent can't change or go tw
     page.sent.map(([, , words]) => words.split("\n")[0]),
     ["20b", "21a"],
   );
+});
+
+test("a question says where it stands at its heading and in On this page", async () => {
+  const page = await open({ body: `${PICKS}\n## Notes\n\nMore.\n` }),
+    { docs } = page,
+    { theme } = await loadMod("../test/fake-modules/herdr.mjs"),
+    marks = () => {
+      page.draw();
+      return docs.asks.map(({ at }) => {
+        const row = page.at(`stands-${at}`),
+          head = docs.standsAt(theme(), docs.doc(), at)?.el;
+        return [row, head].map((el) => el && [...icons(el).map(() => "check"), text(el)].filter(Boolean).join(" "));
+      });
+    };
+  assert.deepEqual(marks(), [
+    ["", ""],
+    ["", ""],
+  ]);
+  await page.click(page.choice(1, "b"));
+  assert.deepEqual(marks()[1], ["check B", "check B"]);
+  await page.click(page.choice(0, "a"));
+  await page.click("answers-send");
+  assert.deepEqual(marks(), [
+    ["check", undefined],
+    ["check", undefined],
+  ]);
+});
+
+test("a heading over two questions says the one furthest from done, as On this page does", async () => {
+  const two = PICKS.replace("## 20. Which direction?\n\n- **a.", "## Picks\n\n- **1a.")
+      .replace("- **b. The reader", "- **1b. The reader")
+      .replace("## 21. Answer here?\n\n- **a.", "- **2a.")
+      .replace("- **b. No", "- **2b. No"),
+    page = await open({ body: `${two}\n## Notes\n\nMore.\n\n## Later\n\nMore.\n` }),
+    { docs } = page,
+    { theme } = await loadMod("../test/fake-modules/herdr.mjs"),
+    says = () => {
+      page.draw();
+      const { at } = docs.asks[0];
+      return [page.at(`stands-${at}`), docs.standsAt(theme(), docs.doc(), at)?.el].map(
+        (el) => el && icons(el).length > 0,
+      );
+    };
+  page.draw();
+  assert.deepEqual(
+    docs.asks.map(({ at }) => at),
+    [docs.asks[0].at, docs.asks[0].at],
+    "both are under one heading",
+  );
+  await page.click(page.choice(0, "a"));
+  assert.deepEqual(says(), [false, false], "the second is still open");
+  await page.click(page.choice(1, "a"));
+  assert.deepEqual(says(), [true, true]);
+});
+
+// Counted, not timed, so a busy computer can't fail it: 3,325 when each mark went through every question again, and 2,600 since.
+test("a long doc's marks don't look up every answer again for each question", async () => {
+  const asks = Array.from(
+      { length: 25 },
+      (_, i) => `## ${i + 20}. Which one?\n\n- **a. This.** Recommended: why.\n- **b. That.** No.\n`,
+    ),
+    page = await open({ body: `# Picks\n\nVerdict: needs you: pick.\n\n${asks.join("\n")}` }),
+    { answers } = page.docs,
+    { since } = answers;
+  page.docs.pieces.ahead = 0; // With no time left either, it draws the same pieces on any computer.
+  page.docs.pieces.enough = 0;
+  for (let i = 0; i < 30; i++) page.draw();
+  let looks = 0;
+  answers.since = function (...asked) {
+    looks++;
+    return since.apply(this, asked);
+  };
+  page.draw();
+  answers.since = since; // Finding a mark below draws again.
+  assert.ok(looks > 0 && looks < 2900, `${looks} look-ups in one draw`);
+  assert.ok(page.at(`stands-${page.docs.asks[24].at}`), "the last of the 25 has its mark in the list");
 });
 
 test("Use all recommended fills only what was left alone", async () => {

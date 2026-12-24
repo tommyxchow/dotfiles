@@ -658,7 +658,8 @@ export function spaceAround(blocks, index) {
 //   (its `id` says which), after `pressPicture` hears where on screen it is. `away` hides one that is flying,
 //   and `framed(el, { id, path, src, wide, high, opens })` adds to the box it's in, like a button. `high` is null where the file's size can't be read
 // - `fresh` puts the blue of what's new behind the whole piece, as freshFill has it. `freshNames` are the names in a header block whose values are new. `marks` and `found` are [from, to, color] in the piece's text
-// - `copy`, { on, done, over, click } draws a heading's copy button, and `isNew` the word New before it
+// - `copy`, { on, done, over, click } draws a heading's copy button, and `isNew` the word New before it. `says`, as { el, wide }, goes
+//   right after its words
 // - `onSelect(selection, cx)` hears what's selected in its text, or null once nothing is. Only a page that has it draws quote marks curly,
 //   since it's how a copy gets the doc's own (quotes.js)
 // - `code`, what codeBox takes, with `step` on one stepRow draws, puts buttons on a block of code; without it the block has only its name
@@ -681,6 +682,7 @@ export function drawPiece(
     found = [],
     copy = null,
     isNew = false,
+    says = null,
     code = null,
     onSelect = null,
     linkSays = null,
@@ -730,11 +732,22 @@ export function drawPiece(
               width,
               size: big ? 22 : 18,
               onSelect: heard,
-              on: isNew || copy.on || copy.done,
-              box: isNew ? NEW + BUTTON : BUTTON,
+              on: isNew || Boolean(says) || copy.on || copy.done,
+              box: (isNew ? NEW : 0) + (says ? says.wide + 6 : 0) + BUTTON,
             },
             h_flex()
               .items_center()
+              .when(Boolean(says), (e) =>
+                e.child(
+                  div()
+                    .relative()
+                    .top(big ? 2 : 1)
+                    .w(says.wide)
+                    .ml(6)
+                    .font_family(UI_FONT)
+                    .child(says.el),
+                ),
+              )
               .when(isNew, (e) =>
                 e.child(
                   div()
