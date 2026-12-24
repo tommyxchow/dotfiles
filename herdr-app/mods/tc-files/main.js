@@ -2369,7 +2369,7 @@ export default class Files extends View {
             .text_color(t.dim)
             .border_t(1)
             .border_color(t.border)
-            .child("Showing up to 500 entries per folder and 5,000 in all"),
+            .child("Showing up to 500 items in each folder and 5,000 in all"),
         ),
       );
   }
@@ -2436,9 +2436,9 @@ export default class Files extends View {
               : notice(
                   !r
                     ? this.isRepo
-                      ? "Searches every file git doesn't ignore. Capitals don't matter."
+                      ? "Searches every file Git doesn't ignore. Capitals don't matter."
                       : this.root
-                        ? "Search only works in a git repository"
+                        ? "Search only works in a Git repository"
                         : "No folder to search"
                     : "",
                   t.dim,
@@ -2454,7 +2454,7 @@ export default class Files extends View {
             .text_color(t.dim)
             .border_t(1)
             .border_color(t.border)
-            .child(`Showing the first ${thousands(LIMITS.searchHits)} results; narrow the search to see the rest`),
+            .child(`Showing the first ${thousands(LIMITS.searchHits)} results. Narrow the search to see the rest.`),
         ),
       );
   }

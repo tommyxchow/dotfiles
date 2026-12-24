@@ -1544,7 +1544,7 @@ test("a question sent back stays quiet while its session works, and asks again w
   assert.ok(page.asks());
   assert.equal(kept()[page.q[0]].returned, true);
   assert.ok(kept()[page.q[1]].sent, "the other stays answered");
-  assert.match(bar(page), /HQ stopped with the same choices for 20\./);
+  assert.match(bar(page), /HQ still asks 20 after your answer\./);
   // What was said went, so the box is empty and nothing would send it again.
   page.docs.answers.ready(page.docs.doc());
   assert.equal(
@@ -1555,7 +1555,7 @@ test("a question sent back stays quiet while its session works, and asks again w
   assert.match(text(page.at("answer-bar")), /1 of 2 sent/);
   assert.match(text(page.at(`told-${page.q[0]}`)), /^Your last note.*Sent.*Show me two more\.$/);
   await page.click(page.choice(0, "a"));
-  assert.doesNotMatch(bar(page), /stopped/);
+  assert.doesNotMatch(bar(page), /still asks/);
 });
 
 test("the note being typed in stays on the page when it's scrolled away with no time to draw it", async () => {

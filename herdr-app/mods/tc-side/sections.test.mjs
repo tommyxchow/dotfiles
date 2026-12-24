@@ -5319,7 +5319,7 @@ test("a question sent back to HQ is off the count, on its worker's row, and back
     Date.now = real;
   }
   assert.equal(sections.inbox.answers().open, open);
-  assert.match(text(row("question-row-10")), /nav-menu · Stopped with the same choices/);
+  assert.match(text(row("question-row-10")), /nav-menu · Still asked after your answer/);
   assert.equal(status(), "Drawing three more");
 });
 

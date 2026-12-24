@@ -76,7 +76,7 @@ import {
 import { slash } from "./shared/docs-open.js";
 import { GOES_MS, NEXT, NO_FILL, PICK, Motion, checkOver, lit } from "./shared/motion.js";
 import { LETTER, letterAt, letterBox } from "./shared/choice-letter.js";
-import { shownLetter } from "./shared/decision.js";
+import { listOf, shownLetter } from "./shared/decision.js";
 import { ICON, ROW, TEXT, WORDS_TALL, lookOf, nested } from "./shared/look.js";
 import { sendWords, solidButton, textButton } from "./shared/buttons.js";
 import { iconPx, named as naming, namedLines, namedPx, programAt, tipNaming } from "./shared/session-line.js";
@@ -1185,7 +1185,7 @@ export class Answers {
         ]
           .filter(Boolean)
           .join("\n\n");
-      if (!text) throw new Error("they changed before their turn came");
+      if (!text) throw new Error("what you were sending changed before its turn came");
       if (to.address) await deliver(to.address, text);
       else cx.write_to_clipboard(text);
     } catch (e) {
@@ -1958,7 +1958,7 @@ export class Answers {
     // Not once it has closed: whoever gets these next isn't the one that stopped.
     const back = asked.address ? questions.filter((q) => said[q.key]?.returned) : [];
     const stopped = back.length
-      ? `${who} stopped with the same choices${back.every((q) => q.id) ? ` for ${back.map((q) => q.id).join(" and ")}` : ""}.`
+      ? `${who} still asks ${back.every((q) => q.id) ? listOf(back.map((q) => q.id)) : "the same"} after your answer.`
       : null;
     // What went wrong or to look out for is on a line above, or on the button in a pane too short for one.
     const rest = (asks && sent === questions.length && leftIn(doc).any ? "Answer the rest in chat." : null) ?? stopped,

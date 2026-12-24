@@ -130,7 +130,7 @@ export function leaveWords(leave, room = Infinity, size = 13, reviews = 0) {
       ? [`${names[0]} finishes alone`, "1 agent finishes alone"]
       : n
         ? [`${n} agents finish alone`]
-        : ["Nothing is running"];
+        : ["No agent is working"];
   const it = computer(),
     then =
       leave.sleeps === true

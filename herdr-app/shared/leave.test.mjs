@@ -156,7 +156,7 @@ test("it says the most that fits whole, and the rest is on hover", () => {
     };
   assert.equal(says(go(["nav", "menu"])), "You can go. 2 agents finish alone, then this PC sleeps.");
   assert.equal(says(go(["nav"], false)), "You can go. nav finishes alone, and this PC stays on.");
-  assert.equal(says(go([])), "You can go. Nothing is running, and this PC sleeps by itself.");
+  assert.equal(says(go([])), "You can go. No agent is working, and this PC sleeps by itself.");
   assert.equal(says(go(["nav", "menu"], null), Infinity, 3), "You can go. 2 agents finish alone. 3 to review.");
   assert.equal(says({ go: false, names: ["nav"], number: "7" }), "Stay a minute. nav is stuck until you answer 7.");
   assert.equal(

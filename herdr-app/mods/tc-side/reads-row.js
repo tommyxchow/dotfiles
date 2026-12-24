@@ -24,7 +24,7 @@ export const READS_PX = HEADING_TOP + ROW + HEADING_BOTTOM + UNDER;
 
 const LINES = 2; // A row's: its title with how long it takes, and why it's worth it.
 const lengthOf = ({ minutes, pictures }) =>
-  `${minutes} min read${pictures ? ` with ${pictures > 1 ? "pictures" : "a picture"}` : ""}`;
+  `${minutes} min read${pictures ? ` with ${pictures > 1 ? "images" : "an image"}` : ""}`;
 
 export class ReadsRow {
   docs = [];

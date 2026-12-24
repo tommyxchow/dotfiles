@@ -77,7 +77,7 @@ import { changedDot } from "./shared/changed.js";
 import { count, day, moment } from "./shared/format.js";
 import { STOPPED } from "./shared/home-data.js";
 import { harnessIcon } from "./shared/app-icon.js";
-import { answered, capital, named, shownLetter } from "./shared/decision.js";
+import { answered, capital, listOf, named, shownLetter } from "./shared/decision.js";
 import { SMALL_LETTER, letterAt, letterBox } from "./shared/choice-letter.js";
 import { choiceRows, idBesideIcons, letterPx } from "./shared/decided-view.js";
 import { BOTH_PX, LATE_MS, bothButton, bothFailed, heldTip, isLate, waitsIn } from "./shared/deliver.js";
@@ -1835,7 +1835,7 @@ export class Inbox {
         : open
           ? ""
           : answer.returned
-            ? "Stopped with the same choices"
+            ? "Still asked after your answer"
             : again
               ? `Asked again after you picked ${again.id}${shownLetter(again.pick)}${again.says ? `: ${again.says}` : ""}`
               : answer.pick
@@ -2614,7 +2614,7 @@ export class Inbox {
       ? asked.questions.filter((q) => q.id && answersTo(asked).said[q.key]?.returned).map((q) => q.id)
       : [];
     const ask = back.length
-      ? `Stopped with the same choices for ${back.join(" and ")}`
+      ? `Still asks ${listOf(back)} after your answer`
       : doc.ask
           .replaceAll("`", "")
           .slice(ids.length === 1 && doc.ask.startsWith(`${ids[0]}. `) ? ids[0].length + 2 : 0);
