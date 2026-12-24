@@ -212,6 +212,9 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
     another, Herdr lays out the whole mod at each step, eight times a second for as long as an agent works: 21ms for the sidebar, 27ms
     for Files. So put the other thing in a view of its own with `RowViews.part`, and draw a row's mark over it from the list, with
     `row`'s `over`. Where neither fits, the mark stands still, as in the menu of sessions.
+  - **`spin` is the only motion that never stops and is cheap** (Herdr 0.1.21). Any `loop`, opacity too, draws its whole panel 30 times a second, and `frames`
+    at each of its steps: a working ring that also faded took the window from a tenth of one core to over a third. `gpui-kit.d.ts` says `spin` runs at 30 a second
+    too, and it's ten. Herdr's main branch had made an opacity `loop` on a plain icon cheap by 12/21, and no other loop, so look again after an update. Judge motion by a recording at real size, never by frames.
   - **Don't draw what's closed.** `HoverCards` adds its card only while it's open. One closed `Popup` for each row took more
     than half the time of a hover in the sidebar.
   - **`setShared` draws every mod in the window**, so tell the others once something settles, never at each step of it, and only when

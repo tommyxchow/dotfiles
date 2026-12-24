@@ -5,8 +5,13 @@ import { div, svg } from "gpui-kit";
 import { clock, day, duration } from "./format.js";
 import { lookOf } from "./look.js";
 
-const CHROME = "mods/workspace-chrome",
-  OWN = "mods/tc-side";
+const OWN = "mods/tc-side";
+// Herdr's own spinner.svg with room around it. The edges of a turning icon pick up specks of the one Herdr keeps beside it, so the drawing is
+// larger than the ring's box, which cuts them off. Herdr turns it in ten steps a second, so a slower turn has smaller ones. A `loop`, which goes
+// faster, draws the whole panel at each step (Herdr 0.1.21).
+const RING = 12,
+  DRAWN = 20,
+  TURN = 1200;
 export const WORK_STATES = [
   {
     id: "blocked",
@@ -20,11 +25,20 @@ export const WORK_STATES = [
     name: "Working",
     color: (t) => t.working,
     draw: (color, _t, still) =>
-      svg(`${CHROME}/spinner.svg`)
-        .size(12)
+      div()
+        .relative()
+        .size(RING)
         .flex_none()
-        .text_color(color)
-        .when(!still, (el) => el.spin(900)),
+        .overflow_hidden()
+        .child(
+          svg(`${OWN}/ring.svg`)
+            .absolute()
+            .top((RING - DRAWN) / 2)
+            .left((RING - DRAWN) / 2)
+            .size(DRAWN)
+            .text_color(color)
+            .when(!still, (el) => el.spin(TURN)),
+        ),
   },
   { id: "waiting", name: "Waiting", color: (t) => t.working, icon: `${OWN}/circle-dashed.svg` },
   {
