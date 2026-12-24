@@ -12,7 +12,7 @@ import { LastLook, asked } from "./home-asked.js";
 import { HeldList, Resting } from "./shared/held-list.js";
 import { agents, busy, cards, crewOf } from "./home-cards.js";
 import { decided, shipped, wrong } from "./home-day.js";
-import { docs } from "./home-docs.js";
+import { canList, docs } from "./home-docs.js";
 import { HomeData } from "./home-facts.js";
 import { Looks } from "./home-looks.js";
 import { Pictures } from "./home-pictures.js";
@@ -24,7 +24,7 @@ import { reviews } from "./home-reviews.js";
 import { loose, steps } from "./home-steps.js";
 import { commits, hasCommits, hasToday, today, usage } from "./home-side.js";
 import { LEAD, SECTION, SECTION_SHORT, layoutOf } from "./home-style.js";
-import { switchPx, switcher } from "./shared/buttons.js";
+import { switchPx, switcher, textButton } from "./shared/buttons.js";
 import { CUSTOM } from "./shared/custom.js";
 import { factsOf } from "./shared/day-facts.js";
 import { dayOf } from "./shared/activity.js";
@@ -32,8 +32,20 @@ import { NEEDS, STALE_MS, WORK, homeData } from "./shared/home-data.js";
 import { textPx } from "./shared/lines.js";
 import { TEXT } from "./shared/look.js";
 import { HoverCards } from "./shared/hover-card.js";
+import { oneRead } from "./shared/one-read.js";
 import { SIDEBAR, expanded, findNode } from "./shared/sidebar.js";
-import { here, inOnly, isMany, namesKey, only, projectIn, projectOf } from "./shared/projects.js";
+import {
+  inOnly,
+  isMany,
+  isOurs,
+  namesKey,
+  only,
+  ours as oursOf,
+  projectIn,
+  projectOf,
+  unplaced,
+  withNone,
+} from "./shared/projects.js";
 import { RowViews } from "./shared/row-views.js";
 import { changeKey } from "./shared/changed.js";
 import { Clicks } from "./shared/work-rows.js";
@@ -73,19 +85,44 @@ const APART = new Map([
 // The log as the project that's shown has it, the same one until either is another, since what's drawn goes by that. An ask is where
 // the session that has it is.
 let scoped = null;
-function logHere(log) {
+const askIn = ({ by }) => projectOf({ name: by }),
+  asksYou = ({ stands }) => stands === "needs-you";
+// A pull request's repo is in its address. Other work is where the sessions it could be from are.
+const workIn = ({ url, address, by }) => {
+  const repo = /github[^/]*\/[^/]+\/([^/]+)\/pull\//.exec(url ?? "")?.[1];
+  return projectIn({ repo }) ?? projectOf({ address, name: by?.[0] });
+};
+// A list as the project shown has it. One that needs you shows with no project known too, and says so.
+function shownIn(list, projectOf, loose, needsYou) {
+  if (!only()) return list;
+  return oneRead(() =>
+    list.filter((one) => {
+      const project = projectOf(one);
+      return isOurs(project, loose) || (!project && needsYou(one));
+    }),
+  );
+}
+function logHere(log, loose) {
   const name = only();
   if (!name) return log;
   const names = namesKey(); // Who's in it can change with neither.
-  if (scoped?.name !== name || scoped.names !== names || scoped.entries !== log.entries || scoped.asks !== log.asks)
+  if (
+    scoped?.name !== name ||
+    scoped.loose !== loose ||
+    scoped.names !== names ||
+    scoped.entries !== log.entries ||
+    scoped.asks !== log.asks
+  )
     scoped = {
       name,
+      loose,
       names,
       entries: log.entries,
       asks: log.asks,
+      none: unplaced(log.entries, projectIn).length > 0 || unplaced(log.asks, askIn).some((ask) => !asksYou(ask)),
       log: Object.create(log, {
-        entries: { value: here(log.entries, projectIn) },
-        asks: { value: here(log.asks, ({ by }) => projectOf({ name: by })) },
+        entries: { value: oursOf(log.entries, projectIn, loose) },
+        asks: { value: shownIn(log.asks, askIn, loose, asksYou) },
       }),
     };
   return scoped.log;
@@ -361,7 +398,7 @@ export class HomePage {
       ? ""
       : work.stale
         ? HIDDEN
-        : agentsLine({ ...work, agents: here(work.agents, projectOf) }, true) ||
+        : agentsLine({ ...work, agents: view.ours(work.agents) }, true) ||
           `No agents are running${inOnly()}.${only() ? "" : " Each one you start shows here."}`;
     const both = textPx("Agents", at.headline) + 24 + switchPx(VIEWS.map((one) => one.label)),
       fits = both + 18 + textPx(stands, LEAD) <= room,
@@ -450,11 +487,23 @@ export class HomePage {
     this.pictures.want([]); // For this draw only.
     const work = this.fresh(WORK, now),
       kept = work && !work.stale ? this.heldRows.asks : null,
-      reviews = kept?.reviews ?? work?.reviews ?? [],
       beside = new Set(sidebarOpen() ? (kept ?? work)?.listed : []),
       unlisted = (rows) => rows.filter(({ id }) => !beside.has(id)),
       crew = crewOf(work, kept?.agents),
-      ours = (agents) => here(agents, projectOf);
+      loose = Boolean(only()) && this.looseIn === only(),
+      isShown = (project) => isOurs(project, loose),
+      isStuck = (agent) => agent.state === "blocked",
+      ours = (agents) => shownIn(agents, projectOf, loose, isStuck),
+      reviews = shownIn(kept?.reviews ?? work?.reviews ?? [], workIn, loose, () => true), // Each waits for you.
+      unowned = unlisted(kept?.loose ?? work?.loose ?? []),
+      log = logHere(this.log, loose);
+    // Home's line has no number, since agents, work and docs would be counted together.
+    const none =
+        unplaced(id === HOME ? crew.busy : crew.all, projectOf).filter((agent) => !isStuck(agent)).length +
+        unplaced(unowned, workIn).length,
+      anyNone =
+        none > 0 || (id === HOME && Boolean(only()) && (scoped.none || canList(docs ?? [], (doc) => !ofDoc(doc)))),
+      what = id === HOME ? "what has no project" : loose ? `the ${withNone(none)}` : withNone(none);
     const view = {
       at,
       spare: this.spareIn(at, height - top - SIDE_FOOT),
@@ -468,8 +517,11 @@ export class HomePage {
       crew: { all: ours(crew.all), busy: ours(crew.busy) },
       team: crew.all,
       projectOf: ofDoc,
-      loose: unlisted(kept?.loose ?? work?.loose ?? []),
-      log: logHere(this.log),
+      scope: `${only() ?? ""} ${loose}`, // What's held under the pointer is held only for the same projects.
+      isShown,
+      ours,
+      loose: oursOf(unowned, workIn, loose),
+      log,
       docs,
       chip,
       commits: data.commits,
@@ -557,7 +609,27 @@ export class HomePage {
                   .pb(64)
                   .on_mouse_move((_e, cx) => this.holdRows(cx))
                   .on_hover((over, cx) => (over ? this.holdRows(cx) : this.freeRows(cx)))
-                  .child(id === HOME ? this.home(t, view, cx) : this.agents(t, view, cx)),
+                  .child(id === HOME ? this.home(t, view, cx) : this.agents(t, view, cx))
+                  .when(anyNone, (e) =>
+                    e.child(
+                      h_flex()
+                        .pt(SECTION)
+                        .ml(-10) // So its words start at the column's edge.
+                        .child(
+                          textButton(
+                            "page-unplaced",
+                            loose ? `Hide ${what}` : id === HOME ? `Show ${what}` : what,
+                            t,
+                            (cx) => {
+                              this.looseIn = loose ? null : only();
+                              cx.notify();
+                            },
+                            null,
+                            true,
+                          ),
+                        ),
+                    ),
+                  ),
               ),
           ),
       )

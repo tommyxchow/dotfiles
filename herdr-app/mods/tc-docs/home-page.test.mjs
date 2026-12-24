@@ -1321,6 +1321,76 @@ test("with one project shown, Home has its cards, agents and rows, still counts 
   assert.equal(text(quiet.at("needs-elsewhere")), "1 in billing");
 });
 
+test("with one project shown, what has none waits behind one line, but an ask or an agent that needs you says so", async () => {
+  const pull = (id, repo) => ({
+    ...PR,
+    id,
+    name: `Pull ${id}`,
+    url: repo && `https://github.com/me/${repo}/pull/1`,
+    address: null,
+    by: [],
+  });
+  const on = work(
+    [agent("lost", "blocked"), agent("free", "working"), agent("nav", "working")],
+    [pull("w1", "shop"), pull("w2", "billing"), pull("w3", null)],
+  );
+  const page = await mod({
+    entries: [ship("a", Date.now(), null, { repo: "shop" }), ship("b", Date.now(), null, { repo: null, by: null })],
+    asked: [want(1, "needs-you", HOUR, { by: "hq" }), want(2, "next", HOUR), want(3, "working", HOUR, { by: "nav" })],
+    shared: {
+      ...shared(CLEAR, on).shared,
+      ...projects(["shop", "billing"], "shop", { names: { nav: "shop" } }),
+    },
+  });
+  const there = () =>
+    ["asked-1", "asked-2", "asked-3", "face-lost", "face-free", "face-nav", "shipped-a", "shipped-b"].filter((id) =>
+      page.at(id),
+    );
+  assert.deepEqual(there(), ["asked-1", "asked-3", "face-lost", "face-nav", "shipped-a"]);
+  assert.match(text(page.at("asked-1")), /no project/);
+  assert.match(text(page.at("face-lost")), /no project/);
+  assert.match(text(page.draw()), /Pull w1/);
+  assert.doesNotMatch(text(page.draw()), /Pull w[23]/);
+  assert.equal(text(page.at("page-unplaced")), "Show what has no project");
+  page.click("page-unplaced");
+  assert.deepEqual(there(), [
+    "asked-1",
+    "asked-2",
+    "asked-3",
+    "face-lost",
+    "face-free",
+    "face-nav",
+    "shipped-a",
+    "shipped-b",
+  ]);
+  assert.match(text(page.draw()), /Pull w3/);
+  assert.doesNotMatch(text(page.draw()), /Pull w2/);
+  assert.equal(text(page.at("page-unplaced")), "Hide what has no project");
+  host.state.shared["tc.projects.only"] = null;
+  assert.equal(page.at("page-unplaced"), null);
+});
+
+test("what has no project goes again at the press, under the pointer too, and a doc that needs you isn't part of it", async () => {
+  const its = {
+      ...shared(CLEAR, work([agent("nav", "working")])).shared,
+      ...projects(["shop", "billing"], "shop", { names: { nav: "shop" } }),
+    },
+    note = (n) => written(n, `# Note ${n}\n\nText.\n`, Date.now() - n * 1000),
+    page = await mod({ shared: its });
+  page.docs.docs = [note(1), note(2), note(3)];
+  page.docs.origins = new Map([[note(1).path.replaceAll("\\", "/").toLowerCase(), "shop"]]);
+  const many = () =>
+    new Set(findAll(page.draw(), (n) => /^read-[^ ]*\.md$/.test(n.elementId ?? "")).map((n) => n.elementId)).size;
+  assert.equal(many(), 1);
+  pointer(page)(true);
+  page.click("page-unplaced");
+  assert.equal(many(), 3);
+  page.click("page-unplaced");
+  assert.equal(many(), 1);
+  page.docs.docs = [asking(1, 2)];
+  assert.equal(page.at("page-unplaced"), null);
+});
+
 test("with one project shown, Commits has only its own, and a shipped row under its project's name doesn't say it twice", async () => {
   const days = { [dayOf(Date.now())]: { shop: 2, billing: 5 } },
     page = async (only) => {

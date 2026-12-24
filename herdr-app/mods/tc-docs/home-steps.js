@@ -9,7 +9,7 @@ import { clock } from "./shared/format.js";
 import { hueIn } from "./shared/agent-card.js";
 import { appIcon } from "./shared/app-icon.js";
 import { textPx } from "./shared/lines.js";
-import { inProject, projectOf } from "./shared/projects.js";
+import { inProject, placeOf, projectOf } from "./shared/projects.js";
 import { ICON, ROW, TEXT } from "./shared/look.js";
 import { STEPS } from "./shared/steps.js";
 import { STATUS_PX, columnNames, statusBlock, stepColumns } from "./shared/steps-view.js";
@@ -152,7 +152,11 @@ function line(t, row, columns, table, room, clicks) {
 
 // Agents, by their steps: every one, a session that only sits there too, or the page would seem to have lost it.
 export function steps(t, { crew, at, clicks }) {
-  const rows = crew.all.map((agent) => ({ ...agent, id: agent.address, where: inProject(projectOf(agent)) })),
+  const rows = crew.all.map((agent) => ({
+      ...agent,
+      id: agent.address,
+      where: agent.state === "blocked" && !projectOf(agent) ? placeOf(null) : inProject(projectOf(agent)),
+    })),
     table = at.main >= TABLE_AT,
     columns = table ? columnsOf(at.main) : { who: 0 };
   return section(

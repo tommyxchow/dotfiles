@@ -404,7 +404,27 @@ test("Activity says each row's project from two up, and shows only one's where t
     "Work bexport in billing12:01pm",
     "Work anav in shop12:00pm",
   ]);
-  assert.deepEqual(await rows(sharing(["shop", "billing"], "shop")), ["Work cold12:02pm", "Work anav12:00pm"]);
+  assert.deepEqual(await rows(sharing(["shop", "billing"], "shop")), ["Work anav12:00pm"]);
+});
+
+test("with a project picked, what has none is behind one line, which opens and hides it, until another is picked", async () => {
+  const page = await open(
+    [
+      { id: "a", by: "nav", repo: "shop" },
+      { id: "b", minutes: 1, by: "export", repo: "billing" },
+      { id: "c", minutes: 2, by: "old" },
+    ],
+    inProjects("shop"),
+  );
+  page.docs.showPage("activity", page.cx);
+  assert.equal(text(page.at("activity-unplaced")), "1 with no project");
+  await page.click("activity-unplaced");
+  assert.deepEqual(lines(page).slice(1), ["Work cold12:02pm", "Work anav12:00pm"]);
+  assert.equal(text(page.at("activity-unplaced")), "Hide the 1 with no project");
+  host.state.shared["tc.projects.only"] = "billing";
+  assert.equal(text(page.at("activity-unplaced")), "1 with no project");
+  host.state.shared["tc.projects.only"] = null;
+  assert.ok(!page.at("activity-unplaced"));
 });
 
 test("a doc is in the project the log had it under once its session has closed, also after the log has let that day go", async () => {

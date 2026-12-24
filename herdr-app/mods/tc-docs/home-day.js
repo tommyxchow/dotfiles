@@ -161,7 +161,7 @@ const isPush = ({ id }) => id.startsWith("failed-");
 export function wrong(t, view) {
   const now = Date.now(),
     open = view.rest.keepAll(
-      "wrong",
+      `wrong ${view.scope}`,
       view.log.entries.filter(
         (entry) => entry.kind === "wrong" && !entry.fixed && (isPush(entry) || daysAgo(entry.at, now) <= 0),
       ),

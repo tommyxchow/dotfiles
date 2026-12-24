@@ -15,7 +15,7 @@ import { figures } from "./shared/figures.js";
 import { day, duration, thousands } from "./shared/format.js";
 import { laterThan } from "./shared/home-data.js";
 import { textPx, wordLines } from "./shared/lines.js";
-import { isMany, projectOf, withProject } from "./shared/projects.js";
+import { isMany, placeOf, projectOf, withProject } from "./shared/projects.js";
 import { ICON, TEXT, isDark, lookOf } from "./shared/look.js";
 import { HELD, isStill, lifted, lit } from "./shared/motion.js";
 import { CHECKED_MS, STEPS_H, middleOf, stepLine, whereIn } from "./shared/steps-view.js";
@@ -371,7 +371,8 @@ export function saysOf(t, agent) {
   const project = projectOf(agent),
     place = folder?.split(/[\\/]/).filter(Boolean).at(-1) ?? "",
     own = goal ? name : same(place, name) || (place === project && isMany()) ? "" : place,
-    over = withProject(own, project),
+    over =
+      project || state !== "blocked" ? withProject(own, project) : [own, placeOf(project)].filter(Boolean).join(", "),
     doing = says ?? (state === "blocked" ? "Needs an answer" : null),
     told = finished && !same(finished.title, says),
     rested = says && { words: says, color: t.muted };

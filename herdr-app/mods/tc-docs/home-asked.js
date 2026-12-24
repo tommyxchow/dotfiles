@@ -15,7 +15,7 @@ import { named, namedPx } from "./shared/session-line.js";
 import { TEXT } from "./shared/look.js";
 import { lit } from "./shared/motion.js";
 import { stateMark } from "./shared/work-states.js";
-import { inProject, projectOf } from "./shared/projects.js";
+import { inProject, placeOf, projectOf } from "./shared/projects.js";
 import { tipOn } from "./shared/tip.js";
 import { goTo, heading, icon, pressable, rows, section } from "./home-parts.js";
 import { LEAD, REACH } from "./home-style.js";
@@ -133,7 +133,13 @@ export function asked(t, view) {
     const place = ask.by ? inProject(projectOf({ name: ask.by })) : "",
       whom = called(ask.by, sessions.get(ask.by)?.address);
     const stands =
-        ask.stands === "working" && ask.by ? (place ? `${says} by ${whom} ${place}` : `${says} in ${whom}`) : says,
+        ask.stands === "working" && ask.by
+          ? place
+            ? `${says} by ${whom} ${place}`
+            : `${says} in ${whom}`
+          : ask.stands === "needs-you" && !projectOf({ name: ask.by }) && placeOf(null)
+            ? `${says}, ${placeOf(null)}`
+            : says,
       who =
         ask.stands === "working" && ask.by
           ? [

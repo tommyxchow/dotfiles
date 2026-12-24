@@ -14,29 +14,40 @@ import { WORDS, heading, pressable, rows, section, signIcon, spread, spreadOut }
 import { KIND_AT, LEAD, REACH } from "./home-style.js";
 import { readFirst } from "./reads.js";
 import { reads, state } from "./store.js";
-import { inProject, isElsewhere } from "./shared/projects.js";
+import { inProject } from "./shared/projects.js";
 
 // The first line of a doc's own TL;DR, or where it stands for one with none.
 const saysOf = (doc) => aboutOf(doc).line || gist(doc);
 
+// What Home can list of `docs`: the unread ones, and the rest without those only there to look up.
+const listed = (docs) => {
+  const { updated, rest } = groupDocs(docs, state());
+  return { updated, rest: rest.filter((doc) => !["report", "guide"].includes(aboutOf(doc).kind.id)) };
+};
+export const canList = (docs, one) => {
+  const { updated, rest } = listed(docs);
+  return updated.some(one) || rest.some(one);
+};
+
 const MARK = 8;
 export function docs(t, view) {
   if (!view.docs) return null;
-  const { updated, rest } = groupDocs(view.docs, state()),
-    here = (doc) => !isElsewhere(view.projectOf(doc)),
+  const { updated, rest } = listed(view.docs),
+    here = (doc) => view.isShown(view.projectOf(doc)),
+    unread = updated.filter(here),
     next = readFirst(
-      updated.filter(here),
-      rest.filter((doc) => here(doc) && !["report", "guide"].includes(aboutOf(doc).kind.id)),
+      unread,
+      rest.filter(here),
       reads(view.docs).filter(({ doc }) => here(doc)),
     );
   // One read or deleted elsewhere keeps its place while the pointer is on the page.
-  const shown = view.rest.keepAll("docs", next, (doc) => doc.key).slice(0, view.at.rows.docs),
+  const shown = view.rest.keepAll(`docs ${view.scope}`, next, (doc) => doc.key).slice(0, view.at.rows.docs),
     room = view.at.side,
     kinds = room >= KIND_AT;
   if (!shown.length) return null;
   const row = (doc) => {
     const id = `read-${doc.key}`,
-      unread = updated.includes(doc),
+      isNew = unread.includes(doc),
       says = saysOf(doc),
       title = isReport(doc) ? doc.title.slice("Report: ".length) : doc.title,
       chip = kinds && view.chip(t, doc);
@@ -52,7 +63,7 @@ export function docs(t, view) {
         .map(tipOn(t, id, tip))
         // In the margin, so every title starts at the heading's own edge.
         .relative()
-        .when(unread, (e) =>
+        .when(isNew, (e) =>
           e.child(
             div()
               .absolute()
@@ -74,7 +85,7 @@ export function docs(t, view) {
                 .child(
                   spreadOut(named.lines)
                     .text_size(LEAD)
-                    .when(unread, (e) => e.font_medium())
+                    .when(isNew, (e) => e.font_medium())
                     .text_color(t.foreground),
                 )
                 .when(kinds, (e) => e.child(h_flex().h(WORDS).flex_none().items_center().child(chip))),
@@ -105,7 +116,7 @@ export function docs(t, view) {
   };
   return section(
     "docs",
-    heading(t, "docs", "Docs", updated.length ? count(updated.length, "unread", "unread") : null, {
+    heading(t, "docs", "Docs", unread.length ? count(unread.length, "unread", "unread") : null, {
       says: "See all",
       go: (cx) => view.show(null, cx),
     }),

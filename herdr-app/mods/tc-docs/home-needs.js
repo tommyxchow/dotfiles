@@ -24,7 +24,7 @@ import { questionsIn } from "./questions.js";
 import { DOC_LIST, NEEDS_DOCS, isDealtWith } from "./shared/docs-page.js";
 import { flat, named, shownLetter } from "./shared/decision.js";
 import { answersTo } from "./shared/doc-answers.js";
-import { elsewhere, here as kept, inProject, inOnly, noneHere, projectOf, showOnly } from "./shared/projects.js";
+import { elsewhere, here as kept, inOnly, noneHere, placeOf, showOnly } from "./shared/projects.js";
 
 // The list of cards that fold away, by a name of its own, since the Docs list has one too.
 export const LEAVING = "home-needs";
@@ -242,7 +242,7 @@ const DOES = 160;
 
 // How wide what a session's card is from is.
 const fromPx = (item) =>
-  [item.from, inProject(item.project)]
+  [item.from, placeOf(item.project)]
     .filter(Boolean)
     .reduce((sum, fact) => sum + textPx(fact, TEXT) + 10 + (item.app && fact === item.from ? ICON + NAME_GAP : 0), -8);
 
@@ -300,7 +300,7 @@ function card(t, item, room, tight, done, one, actionOn, still, first, marked, l
     words = runs ? whole : apart;
   const most = Math.round(words * 0.4); // Of its line, for a doc's title beside what the button does.
   const slim = Boolean(lean && led && item.doc),
-    placed = inProject(item.project),
+    placed = placeOf(item.project),
     factsWith = (does, timed, place = placed) => {
       const facts = [
           item.kind === "question" && !does ? item.from : null,
@@ -524,7 +524,7 @@ export function needs(t, view, cx) {
     ? HIDDEN
     : can
       ? [can.lead, can.rest].filter(Boolean).join(" ")
-      : standsIn(work && { ...work, agents: kept(work.agents, projectOf) }, view.toReview);
+      : standsIn(work && { ...work, agents: view.ours(work.agents) }, view.toReview);
   const away = elsewhere(needs?.items ?? [], (item) => item.project),
     items = kept(needs?.items ?? [], (item) => item.project).map((item) => ({ key: item.id, ...item })),
     { shown, more } = cardsUnder(rest, motion, LEAVING, items, at, view.allNeeds);

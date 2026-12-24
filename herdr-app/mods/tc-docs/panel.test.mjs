@@ -4598,6 +4598,71 @@ test("the header has a switch between the projects on the go from two up, on eve
   }
 });
 
+test("with a project picked, docs of no known project are behind one line at the end, but for one that needs you", async () => {
+  const { docs, draw, cx } = await open(
+    {
+      "nav/plan.md": "# Nav\n\nText.\n",
+      "old/plan.md": "# Old\n\nText.\n",
+      "older/plan.md": "# Older\n\nText about Nav.\n",
+      "lost/plan.md": "# Lost\n\nVerdict: needs you: pick one\n",
+    },
+    {
+      shared: {
+        "tc.projects": { active: ["shop", "billing"], of: {}, names: {}, spaces: {} },
+        "tc.projects.only": "shop",
+      },
+    },
+  );
+  docs.origins = new Map(
+    docs.docs
+      .filter(({ path }) => path.includes("nav"))
+      .map(({ path }) => [path.replaceAll("\\", "/").toLowerCase(), "shop"]),
+  );
+  docs.showPage("docs", cx);
+  const has = (name) => Boolean(find(draw(), `doc-${key(`${name}/plan.md`)}`));
+  assert.deepEqual(["nav", "old", "older", "lost"].map(has), [true, false, false, true]);
+  assert.match(text(draw()), /no project/, "the one that needs you says why it's here");
+  assert.equal(text(find(draw(), "more-unplaced")), "2 with no project");
+  click(find(draw(), "more-unplaced"), cx);
+  assert.deepEqual(["old", "older"].map(has), [true, true]);
+  docs.query = "older";
+  assert.match(text(draw()), /No docs match .older. in shop/);
+  assert.equal(text(find(draw(), "more-unplaced")), "1 with no project");
+  docs.query = "lost";
+  assert.ok(has("lost"), "one that needs you is found like any other");
+  assert.ok(!find(draw(), "more-unplaced"));
+  docs.query = "";
+  host.state.shared["tc.projects.only"] = "billing";
+  assert.ok(!docs.isOpen("unplaced"), "the line is closed again under another project");
+  host.state.shared["tc.projects.only"] = null;
+  docs.query = "";
+  assert.ok(!find(draw(), "more-unplaced"));
+  assert.ok(has("old"));
+});
+
+test("a doc whose project was looked up before has it from the first draw", async () => {
+  const { docs, draw, cx } = await open(
+    { "nav/plan.md": "# Nav\n\nText.\n", "old/plan.md": "# Old\n\nText.\n" },
+    {
+      shared: {
+        "tc.projects": { active: ["shop", "billing"], of: {}, names: {}, spaces: {} },
+        "tc.projects.only": "shop",
+      },
+    },
+  );
+  const [nav] = docs.docs.filter(({ path }) => path.includes("nav"));
+  localStorage.setItem(
+    "docs.projects.looked-up",
+    JSON.stringify([[nav.path.replaceAll("\\", "/").toLowerCase(), "shop"]]),
+  );
+  docs.lookedUp = null;
+  docs.projects = null;
+  docs.showPage("docs", cx);
+  assert.ok(find(draw(), `doc-${key("nav/plan.md")}`));
+  assert.equal(text(find(draw(), "more-unplaced")), "1 with no project");
+  localStorage.setItem("docs.projects.looked-up", "[]");
+});
+
 test("Docs has the shown project's docs, and a line for what needs you in the rest", async () => {
   const asks = (title) => `# ${title}\n\nVerdict: needs you: pick one\n`,
     projects = { active: ["shop", "billing"], of: {}, names: {}, spaces: {} };

@@ -25,7 +25,18 @@ import {
   whose,
 } from "./shared/activity-view.js";
 import { NAME_GAP } from "./shared/session-line.js";
-import { here, isElsewhere, isMany, namesKey, only, projectIn, showOnly } from "./shared/projects.js";
+import {
+  isElsewhere,
+  isMany,
+  isOurs,
+  namesKey,
+  only,
+  ours,
+  projectIn,
+  showOnly,
+  unplaced,
+  withNone,
+} from "./shared/projects.js";
 import { harnessIcon } from "./shared/app-icon.js";
 import { ready, titleOf } from "./shared/gist.js";
 import { Gists } from "./shared/gist-view.js";
@@ -160,6 +171,7 @@ export class ActivityPage {
     if (!entry) return;
     this.latest();
     if (isElsewhere(projectIn(entry))) showOnly(null); // The sidebar lists every project's.
+    if (!isOurs(projectIn(entry))) this.looseIn = only();
     if (this.kind !== entry.kind) this.pick(null);
     this.open(id);
     if (report) this.read(entry, cx);
@@ -257,16 +269,20 @@ export class ActivityPage {
     cx.notify();
   }
 
+  // The project shown's, and what none is known for once its line was pressed, until another is picked.
+  ours(entries) {
+    return ours(entries, projectIn, this.looseIn === only());
+  }
   // What of the log the page lists, from its top.
   listing(entries, before = this.before) {
-    return here(entries, projectIn).filter(
+    return this.ours(entries).filter(
       (entry) => (before === null || entry.at < before) && (!this.kind || entry.kind === this.kind),
     );
   }
   // The entries on this page, as whole days, and whether any are older. What a search finds takes as
   // many days as fit.
   week() {
-    const all = here(this.hits ?? this.log.entries, projectIn),
+    const all = this.ours(this.hits ?? this.log.entries),
       first = this.before ? all.findIndex((entry) => entry.at < this.before) : 0,
       from = first < 0 ? all.length : first,
       shown = [];
@@ -292,7 +308,7 @@ export class ActivityPage {
   earlier(cx) {
     const last = this.week().shown.at(-1),
       before = last ? new Date(last.at).setHours(0, 0, 0, 0) : this.before;
-    const older = () => here(this.log.entries, projectIn).some((entry) => before === null || entry.at < before);
+    const older = () => this.ours(this.log.entries).some((entry) => before === null || entry.at < before);
     cx.spawn(async (cx) => {
       do {
         this.log.days += DAYS;
@@ -313,7 +329,16 @@ export class ActivityPage {
 
   // What the page lists, worked out again only once something it's from has changed, since a page being scrolled is drawn often.
   listed() {
-    const from = [this.log.entries, this.log.more, this.hits, this.before, this.kind, isMany() && namesKey(), only()];
+    const from = [
+      this.log.entries,
+      this.log.more,
+      this.hits,
+      this.before,
+      this.kind,
+      isMany() && namesKey(),
+      only(),
+      this.looseIn,
+    ];
     if (this.list?.from.every((one, i) => one === from[i])) return this.list;
     const { shown: all, more } = this.week(),
       kinds = KINDS.map((kind) => [kind, all.filter((entry) => entry.kind === kind.id).length]).filter(
@@ -347,7 +372,14 @@ export class ActivityPage {
       block.unshift(i);
       parts[i].block = block;
     }
-    return (this.list = { from, all, more, kinds, kind, rows, namesPx, parts, keys: parts.map((part) => part.key) });
+    // Of the same days, and of the kind that's picked.
+    const first = all.length && more ? new Date(all.at(-1).at).setHours(0, 0, 0, 0) : 0,
+      loose = unplaced(this.hits ?? this.log.entries, projectIn).filter(
+        (entry) =>
+          entry.at >= first && (this.before === null || entry.at < this.before) && (!kind || entry.kind === kind),
+      ).length;
+    const keys = parts.map((part) => part.key);
+    return (this.list = { from, all, more, kinds, kind, rows, namesPx, parts, loose, keys });
   }
 
   // `layout` is { left, column, tight, top, height } and `docs` has what the page does for a doc's
@@ -357,7 +389,7 @@ export class ActivityPage {
   }
   draw(t, scroll, layout, docs, cx) {
     const { left, column, tight, top, height } = layout,
-      { all, more, kinds, kind, rows, namesPx, parts } = this.listed(),
+      { all, more, kinds, kind, rows, namesPx, parts, loose } = this.listed(),
       searching = Boolean(this.hits);
     this.live = running();
     this.namesPx = namesPx;
@@ -388,7 +420,7 @@ export class ActivityPage {
                   this.box,
                   this.finding,
                   searching && this.hits
-                    ? { note: String(here(this.hits, projectIn).length || ""), clear: (cx) => this.clear(cx) }
+                    ? { note: String(this.ours(this.hits).length || ""), clear: (cx) => this.clear(cx) }
                     : {},
                 ).w(tight ? column : 210),
               ),
@@ -442,6 +474,23 @@ export class ActivityPage {
         .w(column)
         .pt(20)
         .pb(64)
+        .gap(12)
+        .when(loose > 0, (el) => {
+          const shown = this.looseIn === only();
+          return el.child(
+            textButton(
+              "activity-unplaced",
+              shown ? `Hide the ${withNone(loose)}` : withNone(loose),
+              t,
+              (cx) => {
+                this.looseIn = shown ? null : only();
+                cx.notify();
+              },
+              null,
+              true,
+            ),
+          );
+        })
         .when(more, (el) =>
           el.child(
             textButton("activity-earlier", searching ? "Show earlier ones" : "Show the week before", t, (cx) =>

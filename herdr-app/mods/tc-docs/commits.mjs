@@ -9,7 +9,7 @@ import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 
 const GIT_MS = 20_000;
-const git = (folder, args) =>
+export const git = (folder, args) =>
   new Promise((done) =>
     execFile(
       "git",
@@ -125,7 +125,8 @@ function relatives(repos) {
   return (a, b) => once(`${a} ${b}`, async () => (await holds(a, b)) || holds(b, a));
 }
 
-function known() {
+// The folders Claude Code has been used in.
+export function known() {
   try {
     return Object.keys(JSON.parse(readFileSync(join(homedir(), ".claude.json"), "utf8")).projects ?? {});
   } catch {

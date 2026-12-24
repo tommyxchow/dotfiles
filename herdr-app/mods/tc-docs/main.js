@@ -141,12 +141,16 @@ import {
   isMany,
   noneHere,
   only as onlyProject,
+  ours as oursOf,
+  placeOf as placeSaid,
   projectIn,
   projectOf,
   projectsKey,
   showOnly,
-  withProject,
+  unplaced,
+  withNone,
 } from "./shared/projects.js";
+import { findPlaces, isDue as isPlacingDue } from "./placing.js";
 import { SERIFS } from "./shared/serifs.js";
 import { ACTIVITY, ActivityPage } from "./activity-page.js";
 import { AGENTS, HOME, HomePage } from "./home-page.js";
@@ -357,6 +361,7 @@ const DROPPED = 8000; // A first read that takes this long isn't coming. On a fu
 const SCROLLED = 30; // How long reading the docs waits between two steps while the page is on its way, in ms.
 const BETWEEN = 14; // The space before what sits at the far end of a row.
 const PLACED = "docs.projects",
+  LOOKED_UP = "docs.projects.looked-up", // What the background look found last.
   PLACED_MOST = 1000,
   docPath = (path) =>
     path
@@ -366,6 +371,11 @@ const PLACED = "docs.projects",
       .toLowerCase();
 const ICON = "mods/tc-docs",
   NAME = 180; // The most room a session's name takes in a row.
+const foundLast = () => {
+  const text = localStorage.getItem(LOOKED_UP) ?? null;
+  return { text, of: new Map(JSON.parse(text ?? "[]")) };
+};
+const UNPLACED = "unplaced"; // The fold of what no project is known for.
 const TWICE = 500; // A second press this soon is a double click, as Windows counts one, and doesn't take the first one back.
 // Whether a question's heading comes close under its own picture, which would otherwise be as near to the line over the question. It has no
 // room over its words, so a jump there stops a little short, or they'd be under the page's faded edge.
@@ -765,7 +775,10 @@ export default class Docs extends View {
     cx.timer.every(1000, (cx) => {
       if (this.onScreen() && [HOME, AGENTS].includes(this.active)) this.home.tick(cx, this.active, this.looking());
     });
-    cx.timer.every(1000, () => this.keepPlaces());
+    cx.timer.every(1000, (cx) => {
+      this.keepPlaces();
+      this.placeDocs(cx);
+    });
     cx.timer.every(1000, (cx) => {
       if (this.cheers && this.looking() && seeing()) cx.notify();
     });
@@ -3033,7 +3046,7 @@ export default class Docs extends View {
       { pad, gap, text } = this.rowEdge(),
       { name } = this.whose(doc),
       { column } = this.across(),
-      place = inProject(this.projectOf(doc));
+      place = placeSaid(this.projectOf(doc));
     const open = (cx) => {
         this.turn(1, doc.key, cx);
         cx.notify();
@@ -3264,8 +3277,12 @@ export default class Docs extends View {
     };
   }
 
+  // The docs of the project shown, and those that no project is known for.
   docsHere() {
-    return here(this.docs ?? [], (doc) => this.projectOf(doc));
+    return oursOf(this.docs ?? [], (doc) => this.projectOf(doc));
+  }
+  docsUnplaced() {
+    return unplaced(this.docs ?? [], (doc) => this.projectOf(doc));
   }
   // Gets every doc ready to be searched, a little at a time, before the first letter is typed. A thousand are too many for one draw.
   readySearch(cx) {
@@ -3285,7 +3302,11 @@ export default class Docs extends View {
   }
   // What the search found, how many of each kind, and what's left once only one kind is asked for.
   foundDocs() {
-    const all = searchDocs(this.docsHere(), this.query, state()),
+    const all = searchDocs(
+        [...this.docsHere(), ...this.docsUnplaced().filter((d) => needsYou(d, state()))],
+        this.query,
+        state(),
+      ),
       of = Map.groupBy(all, ({ doc }) => aboutOf(doc).kind),
       kinds = KINDS.filter((kind) => of.has(kind)).map((kind) => ({ kind, many: of.get(kind).length }));
     const only = kinds.find(({ kind }) => kind.id === this.only)?.kind ?? null;
@@ -3322,6 +3343,12 @@ export default class Docs extends View {
   }
 
   fold(path, cx = null) {
+    if (path === UNPLACED) {
+      this.looseIn = this.isOpen(path) ? null : onlyProject(); // Until another project is picked, as on the other pages.
+      this.motion.fold(path, this.isOpen(path), cx);
+      this.cards.reset();
+      return;
+    }
     this.unfolded = new Set(JSON.parse(localStorage.getItem("unfolded") ?? "[]")); // Another page may have opened one since.
     const kept = opensFirst(path) ? `shut:${path}` : path;
     if (!this.unfolded.delete(kept)) this.unfolded.add(kept);
@@ -3528,8 +3555,8 @@ export default class Docs extends View {
     if (!of.has(doc)) of.set(doc, this.findProject(doc));
     return of.get(doc);
   }
-  // Its session's, else the one the log had it under, which this keeps, since the page reads only the log's last days. One from
-  // before any of that has none, and always shows.
+  // Its session's, else the one the log had it under, which this keeps, since the page reads only the log's last days. For the
+  // rest placeDocs looks further, and one it finds nothing certain for has none.
   findProject(doc) {
     const { entries } = this.activity.log;
     if (this.logged?.entries !== entries)
@@ -3543,29 +3570,49 @@ export default class Docs extends View {
     const own = this.sessionOf(doc),
       path = docPath(doc.path),
       found = (own && projectOf(own)) ?? asKnown(this.logged.of.get(path));
-    this.origins ??= new Map(JSON.parse(localStorage.getItem(PLACED) ?? "[]"));
+    this.origins ??= this.places();
+    this.lookedUp ??= foundLast(); // From the first draw on, or its docs would move as the first second is up.
     if (found && this.origins.get(path) !== found) {
       this.origins.set(path, found);
       this.placing = true;
     }
-    return found ?? asKnown(this.origins.get(path));
+    return found ?? asKnown(this.origins.get(path) ?? this.lookedUp.of.get(path));
+  }
+  // The docs none of that tells of are looked up in the background, by one page for all of them. What's known already stays.
+  placeDocs(cx) {
+    if (!this.docs?.length || !this.onScreen()) return;
+    const found = localStorage.getItem(LOOKED_UP) ?? null;
+    if (this.lookedUp?.text !== found) {
+      this.lookedUp = foundLast();
+      this.projects = null;
+      cx.notify();
+    }
+    const hasPlace = ({ path }) => Boolean(this.origins?.has(docPath(path)) || this.lookedUp.of.has(docPath(path)));
+    if (isPlacingDue(this.docs, hasPlace))
+      cx.spawn(async () => {
+        const places = await findPlaces();
+        if (places) localStorage.setItem(LOOKED_UP, JSON.stringify(places)); // Whole, so a surer answer takes the place of an older one.
+      }); // Every page reads it on its next second, this one too.
+  }
+  places() {
+    return new Map(JSON.parse(localStorage.getItem(PLACED) ?? "[]"));
   }
   // Not in a draw, which would write it once for each doc, and with what another page has kept since.
   keepPlaces() {
     if (this.placing)
       localStorage.setItem(
         PLACED,
-        JSON.stringify(
-          [...new Map([...JSON.parse(localStorage.getItem(PLACED) ?? "[]"), ...this.origins])].slice(-PLACED_MOST),
-        ),
+        JSON.stringify([...new Map([...this.places(), ...this.origins])].slice(-PLACED_MOST)),
       );
     this.placing = false;
   }
   // How a doc's session shows beside its title: its name, unless the title says it, and its harness.
   whose(doc) {
-    const own = this.sessionOf(doc);
+    const own = this.sessionOf(doc),
+      project = this.projectOf(doc),
+      place = this.keptNow && needsYou(doc, this.keptNow) ? placeSaid(project) : inProject(project);
     return {
-      name: withProject(beside(doc, own?.name), this.projectOf(doc)) || null,
+      name: [beside(doc, own?.name), place].filter(Boolean).join(" ") || null,
       app: this.harnesses.of(doc, own),
       address: own?.address ?? null,
     };
@@ -3958,7 +4005,22 @@ export default class Docs extends View {
     return many ? this.foldable(t, key, name, many, rows, { strong: false, tint: t.dim }) : [];
   }
   isOpen(key) {
+    if (key === UNPLACED) return this.looseIn === onlyProject();
     return opensFirst(key) ? !this.unfolded.has(`shut:${key}`) : this.unfolded.has(key);
+  }
+
+  // What no project is known for, behind one quiet line at the end, since it may or may not be the one shown.
+  unplacedRows(t, hits, searching) {
+    const draw = (hits) => hits.map((hit) => this.line(t, hit.doc, searching ? { asks: false, hit } : { asks: false })),
+      [first, more] = newest(hits, IN_DAY);
+    return this.foldable(
+      t,
+      UNPLACED,
+      withNone(hits.length),
+      null,
+      () => [...draw(first), ...this.rest(t, "rest:unplaced", "Earlier", more.length, () => draw(more))],
+      { strong: false, tint: t.dim },
+    );
   }
 
   // Everything that isn't already above, as { key, name, many, body }: a day at a time with each task as one
@@ -4271,24 +4333,22 @@ export default class Docs extends View {
       now = groupDocs(this.docs ?? [], kept),
       searching = Boolean(this.query.trim()),
       of = (doc) => this.projectOf(doc),
-      ours = (docs) => here(docs, of),
+      ours = (docs) => oursOf(docs, of),
+      asking = here(now.needs, of), // One with no project known shows too, since it needs you.
       away = searching ? null : saysElsewhere(now.needs, of);
-    const { needs, updated } = searching
-        ? { needs: [], updated: [] }
-        : { needs: ours(now.needs), updated: ours(now.updated) },
-      listed = searching ? [] : ours(this.docs ?? []);
+    const { needs, updated } = searching ? { needs: [], updated: [] } : { needs: asking, updated: ours(now.updated) },
+      listed = searching ? [] : this.docsHere();
     // One dealt with shows its check, then folds away once the pointer is off the list, or a click on a row under it could open the next one.
     // One that only moved on, like an ask that grew old or gave its place to a new one, goes at once.
     const settled = {
-      done: (doc) => listed.some((d) => d.key === doc.key && !needsYou(d, kept)),
+      done: (doc) => (this.docs ?? []).some((d) => d.key === doc.key && !needsYou(d, kept)),
       held: (doc) => (now.needs.some((d) => d.key === doc.key) ? 0 : this.resting.held()),
       all: true,
     };
     // What was asked today or yesterday is large; older asks take a line each, so today's work stays
     // in view, and the title counts them only when nothing newer asks, as Home does. Until the last card has folded away the page still counts it, so the all clear comes after it, but not
     // for as long as the pointer keeps that card there.
-    const asking = ours(now.needs),
-      recent = asking.filter((d) => asksNow(askedAt(d))),
+    const recent = asking.filter((d) => asksNow(askedAt(d))),
       olds = asking.length - recent.length,
       hidden = now.needs.length > asking.length,
       fresh = searching ? [] : recent,
@@ -4398,7 +4458,17 @@ export default class Docs extends View {
       ].map(([id, label]) => ({ id, label })),
       space = short ? 22 : 32;
     const lines = (docs, asks) => docs.map((d) => this.line(t, d, { asks })),
-      { all: matched, shown: found, kinds, only } = this.foundDocs();
+      { all: matched, shown: found, kinds, only } = this.foundDocs(),
+      loose = searching
+        ? searchDocs(
+            this.docsUnplaced().filter((d) => !needsYou(d, kept)),
+            this.query,
+            state(),
+          ).filter(({ doc }) => !only || aboutOf(doc).kind.id === only)
+        : this.docsUnplaced()
+            .filter((d) => !needsYou(d, kept) && still(d))
+            .sort((a, b) => b.at - a.at)
+            .map((doc) => ({ doc }));
     const [best, others] = newest(found, IN_DAY);
     const search = () =>
       field(
@@ -4603,6 +4673,16 @@ export default class Docs extends View {
         : []),
       ...everything,
       ...results,
+      ...(loose.length
+        ? [
+            {
+              key: "unplaced",
+              body: v_flex()
+                .pt(space)
+                .children(this.unplacedRows(t, loose, searching)),
+            },
+          ]
+        : []),
     ];
     // Each is a child of its own in the scroll area, which is what it takes to go to one.
     const part = (i, el) =>
