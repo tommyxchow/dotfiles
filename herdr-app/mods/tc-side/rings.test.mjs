@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod } from "../../test/fake-host.mjs";
 
-const { Rings } = await loadMod("tc-side/rings.js");
+const { Rings } = await loadMod("tc-side/rings.js"),
+  { sayAway } = await loadMod("../shared/tell-outside.js");
 const START = 1e6,
   LATER = START + 120_000;
 const isSame = (a, b) => Boolean(a.ask && a.ask === b.ask);
@@ -21,6 +22,7 @@ function start(state = {}) {
     ...state,
   });
   host.sounds = 0;
+  globalThis.tcTold?.by.clear(); // Whether the test before had HQ on autopilot.
   const rings = new Rings(START);
   return (items, now = LATER) => {
     const before = [host.sounds, told];
@@ -39,6 +41,18 @@ test("a question that comes in rings once, and none that was there as Herdr star
   assert.deepEqual(look([one("a"), one("b")]), [0, 0], "one taken back and put again");
   assert.deepEqual(look([one("c"), one("d")]), [1, 1], "two at once are one ring");
   assert.deepEqual(host.said, ["2 questions for you", "c? · d?"]);
+});
+
+test("while HQ is on autopilot nothing rings, and what came in then doesn't ring once it's off", () => {
+  const look = start(),
+    doc = one("doc plan Approve", { path: "plan" });
+  sayAway(true);
+  assert.deepEqual(look([one("a")]), [0, 0]);
+  sayAway(false, LATER);
+  // The docs are listed a moment after they're saved, so this one is seen only now.
+  assert.deepEqual(look([one("a"), doc], LATER + 5000), [0, 0]);
+  assert.deepEqual(look([one("a"), doc], LATER + 60_000), [0, 0]);
+  assert.deepEqual(look([one("a"), doc, one("b")], LATER + 60_000), [1, 1]);
 });
 
 test("the same question in a doc and then on the board rings once", () => {

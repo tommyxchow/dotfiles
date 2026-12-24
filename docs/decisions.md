@@ -476,7 +476,8 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   there was already in the Inbox. An agent that needs you is in the Inbox with
   Herdr's sound, and a Windows or macOS notification while another app is in
   front. A question on HQ's board or in a doc rings the same way, unless you're
-  looking at the chat that asks it. One that finished has its check and its sound. What's left
+  looking at the chat that asks it. While HQ is on autopilot none of it rings,
+  then or later. One that finished has its check and its sound. What's left
   is one line in the empty stretch of the row of tabs: a failure stays until
   it's closed, the rest goes after 5 to 8 seconds. In a full row it's short, and
   its tooltip has the rest.

@@ -2,6 +2,16 @@
 // sound, since Herdr's own is played either way. Herdr has no way for a mod to send one, so the system's own tools do it.
 
 import { exec, window } from "herdr";
+import { tell, told } from "./tell.js";
+
+// HQ is on autopilot, so the person is away or asleep: what comes in waits in the Inbox with no sound and no notification. The Inbox
+// says so, since it reads HQ's folder (mods/tc-side/inbox.js).
+const AWAY = "tc.autopilot";
+export const sayAway = (on, now = Date.now()) => tell(AWAY, { on, ended: on ? null : now });
+export const isAway = () => told(AWAY)?.on === true;
+// Or was until just now: the board and the docs are each read a moment after they change, so what came in while it was on can be new after.
+const LATE_MS = 15_000;
+export const wasAway = (now = Date.now()) => isAway() || now - (told(AWAY)?.ended ?? -Infinity) < LATE_MS;
 
 // A newer one takes the place of the last, so the system's list never has more than one of ours: the Inbox has them all.
 // The words are given as numbers, since PowerShell takes several kinds of quote for the end of one.
@@ -32,7 +42,7 @@ const plain = (words) =>
 
 export async function tellOutside(title, body = "") {
   const { active, platform } = window() ?? {};
-  if (active !== false) return;
+  if (active !== false || isAway()) return;
   const words = [plain(title), plain(body)];
   try {
     const { code, stderr } =

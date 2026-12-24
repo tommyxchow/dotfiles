@@ -3,7 +3,7 @@
 
 import { focused, playSound, settings, window } from "herdr";
 import { called } from "./shared/hq.js";
-import { tellOutside } from "./shared/tell-outside.js";
+import { tellOutside, wasAway } from "./shared/tell-outside.js";
 
 // The board, the docs and the answers already sent are each read a moment after Herdr starts, and nothing in them is new.
 const SETTLES_MS = 60_000;
@@ -25,7 +25,8 @@ export class Rings {
     );
     for (const item of items) this.known.set(item.key, item);
     this.last = items;
-    if (now < this.from || !fresh.length) return;
+    // What comes in while HQ is on autopilot is known from then on, so it doesn't ring once you're back either.
+    if (now < this.from || !fresh.length || wasAway(now)) return;
     // You're in the chat that asks, so you see it there.
     const at = focused();
     if (window()?.active !== false && fresh.every(({ address }) => address && address === (at?.shown ?? at?.terminal)))

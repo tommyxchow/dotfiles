@@ -80,6 +80,7 @@ import { selectable } from "./shared/select.js";
 import { changedDot } from "./shared/changed.js";
 import { count, day, momentTip } from "./shared/format.js";
 import { HOME_ANSWERS, PRESS_LASTS, STOPPED } from "./shared/home-data.js";
+import { isAway, sayAway } from "./shared/tell-outside.js";
 import { tell, told } from "./shared/tell.js";
 import { isLimited, shownStatus } from "./shared/waiting.js";
 import { appIcon, harnessIcon } from "./shared/app-icon.js";
@@ -343,13 +344,18 @@ export class Inbox {
     // nothing newer to say, so it's dropped rather than undoing the newer one and its picks.
     const turn = (this.loads = (this.loads ?? 0) + 1),
       stale = () => turn !== this.loads;
+    // Before the board, so a question that came with it is quiet too. One that can't be read changes nothing.
+    const autopilot = await readTextFile(`${hqDir()}/autopilot`).catch(() => undefined);
+    if (stale()) return;
+    if (autopilot !== undefined && (autopilot !== null) !== isAway()) sayAway(autopilot !== null);
     // Null is no board at all, which is fine without HQ. One that can't be read says nothing new, so
     // the questions stay as they were until it can.
     const board = await readTextFile(`${hqDir()}/board.md`).catch(() => undefined);
     if (stale()) return;
+    if (board === undefined || autopilot === undefined)
+      cx.timer.after(TICK_MS, (cx) => cx.spawn((cx) => this.load(cx)));
     if (board === undefined) {
       this.board = null;
-      cx.timer.after(TICK_MS, (cx) => cx.spawn((cx) => this.load(cx)));
       return cx.notify();
     }
     const questions = questionsOn(board, userHome());

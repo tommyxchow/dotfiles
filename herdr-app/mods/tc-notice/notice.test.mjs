@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { host, loadMod } from "../../test/fake-host.mjs";
 
 const { notices, dropNotice } = await loadMod("../shared/notices.js"),
-  { default: Notice } = await loadMod("tc-notice/main.js");
+  { default: Notice } = await loadMod("tc-notice/main.js"),
+  { sayAway } = await loadMod("../shared/tell-outside.js");
 
 // What one toast of Herdr's comes to: what the row of tabs has to say, and what the system was asked to.
 function open(props, state = {}) {
@@ -45,6 +46,9 @@ test("with another app in front the system says an agent needs you, and no quote
   assert.doesNotMatch(args.at(-1), /git push|it's/);
   const [[, bare]] = open(agent("error"), { window: { platform: "windows", active: false } }).ran;
   assert.match(bare.at(-1), /Escape\(''\)/, "one that says nothing");
+  sayAway(true);
+  assert.deepEqual(open(agent("error"), away("windows")).ran, [], "nobody is there while HQ is on autopilot");
+  sayAway(false);
   // A name that starts like an option is still only a word.
   const [[, dashed]] = open({ ...agent("error"), title: "-e do shell script" }, away("macos")).ran;
   assert.deepEqual(dashed.slice(2, 4), ["herdr", "-e do shell script"]);

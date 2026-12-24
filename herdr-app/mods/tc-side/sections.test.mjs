@@ -3707,6 +3707,42 @@ test("a board that can't be read for a moment keeps its questions, and is read a
   assert.equal(text(failed.row("section-answer")), "InboxCouldn't read HQ's questions", "not known yet");
 });
 
+test("a question that comes in while HQ is on autopilot is in the Inbox without a sound, and doesn't ring later", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const on = `${HOME}/.local/state/hq/autopilot`,
+    one = (n) => `- ${n}. nav-menu: question ${n} (a, pick: yes / b: no).\n`,
+    files = { [BOARD]: "## Needs you\n" + one(1) };
+  const { sections, cx, tick, row } = await open({ files, shared: {}, window: { platform: "windows", active: false } });
+  sections.inbox.rings.from = 0; // It has been open a while.
+  let told = 0;
+  host.state.exec = async () => (told++, { code: 0, stdout: "", stderr: "" });
+  tick();
+  const rang = async (change) => {
+    const before = [(host.sounds ??= 0), told];
+    change();
+    await sections.load(cx);
+    tick();
+    return [host.sounds - before[0], told - before[1]];
+  };
+  const ask = (n) => () => (files[BOARD] += one(n));
+  assert.deepEqual(await rang(ask(2)), [1, 1]);
+  assert.deepEqual(await rang(() => (ask(3)(), (files[on] = "1798130114\n"))), [0, 0], "one that came with the file");
+  assert.deepEqual(await rang(ask(4)), [0, 0]);
+  assert.ok(row("question-row-4"), "it's there all the same");
+  assert.deepEqual(await rang(() => (ask(5)(), delete files[on])), [0, 0], "one saved as the file went");
+  t.mock.timers.tick(60_000);
+  assert.deepEqual(await rang(ask(6)), [1, 1]);
+  // Whether it's on couldn't be read, so that's asked again, once.
+  const read = host.state.readTextFile,
+    waits = cx.after.length;
+  host.state.readTextFile = async (path) => {
+    if (path === on) throw new Error("busy");
+    return read(path);
+  };
+  await sections.load(cx);
+  assert.equal(cx.after.length, waits + 1);
+});
+
 test("a second answer sent while the first is on its way goes right after it, once, and waits where the first didn't go", async () => {
   for (const code of [0, 1]) {
     const went = [],
