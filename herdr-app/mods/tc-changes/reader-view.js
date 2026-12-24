@@ -50,6 +50,7 @@ import { floatBar, floatCorner, floatSteps } from "./shared/float-bar.js";
 import { TEXT, ROW, ICON, UI_FONT, lookOf } from "./shared/look.js";
 import { foldArrow, gapArrow, lights } from "./shared/motion.js";
 import { offersCopy } from "./shared/open-menu.js";
+import { pathTip } from "./shared/tip-face.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 
@@ -1190,9 +1191,10 @@ export class Reader {
               ? 0
               : column - slots.add - slots.del - (file.viewed ? 90 : 64) - Math.min(textPx(name, TEXT), nameMost),
             noted = narrow ? fits(file, note) : textPx(note, TEXT) <= noteRoom;
-          const tip = [(name !== path || textPx(name, TEXT) > nameMost) && path, !noted && note]
-            .filter(Boolean)
-            .join("\n");
+          const tip =
+            name !== path || textPx(name, TEXT) > nameMost
+              ? pathTip(file.path, file.oldPath, !noted && note)
+              : !noted && note;
           return h_flex()
             .id(`line-${file.path}`)
             .ml(-8)
@@ -1309,7 +1311,7 @@ export class Reader {
               .gap(8)
               .items_center()
               .overflow_hidden()
-              .map(tipOn(t, `band-${path}`, file.oldPath ? `${file.oldPath} → ${path}` : !whole && path))
+              .map(tipOn(t, `band-${path}`, (file.oldPath || !whole) && pathTip(path, file.oldPath)))
               .map(offersCopy("Copy path", path))
               .child(div().min_w(0).truncate().text_ellipsis_middle().map(inCode).font_semibold().child(name))
               .when(!small && Boolean(folder) && codeWordsPx(said) <= folderRoom, (e) =>

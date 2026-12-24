@@ -183,6 +183,7 @@ import { field } from "./shared/field.js";
 import { KeepTyping } from "./shared/keep-typing.js";
 import { Motion, NEXT, foldArrow, folderIcon, lights, pop } from "./shared/motion.js";
 import { offersCopy } from "./shared/open-menu.js";
+import { pathTip } from "./shared/tip-face.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 import { Widths } from "./shared/widths.js";
 import { watchedPath } from "./shared/watched-path.js";
@@ -2093,7 +2094,7 @@ export default class Files extends View {
             .px(goesBack ? 6 : 8)
             .overflow_hidden()
             .map(codeWords(1))
-            .map(tipOn(t, "file-path", !whole && (file.line > 1 ? `${file.path}:${file.line}` : file.path)))
+            .map(tipOn(t, "file-path", !whole && pathTip(file.line > 1 ? `${file.path}:${file.line}` : file.path)))
             .map(offersCopy("Copy path", file.path))
             // Beside its folder the name fits whole, and takes no part in the squeeze, as in Changes' rows.
             .child(

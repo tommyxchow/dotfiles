@@ -364,6 +364,7 @@ import {
 import { CHANGES_SENDING as SENDING, changesSending, nameTabPane, openedOn } from "./shared/panel-tab.js";
 import { pastes } from "./shared/paste.js";
 import { findKey, findKeys } from "./shared/shortcut.js";
+import { pathTip } from "./shared/tip-face.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 import { watchedPath } from "./shared/watched-path.js";
 import { Widths } from "./shared/widths.js";
@@ -4396,7 +4397,8 @@ export default class Changes extends View {
       folder = f.path.slice(0, -name.length - 1),
       whole = !f.oldPath && (!this.width || textPx(name, TEXT) + (folder && FOLDER_GAP + textPx(folder, TEXT)) <= room);
     return [
-      !whole && `${f.oldPath ? `${f.oldPath} → ` : ""}${f.path}`,
+      !whole && f.path,
+      f.oldPath && `Was ${f.oldPath}`,
       f.onDisk && "Removed from Git, still on disk",
       Math.max(f.add, f.del) >= 1000 && `+${thousands(f.add)} −${thousands(f.del)}`,
     ]
@@ -4688,7 +4690,7 @@ export default class Changes extends View {
           .overflow_hidden()
           .map(codeWords(1))
           .font_medium()
-          .map(tipOn(t, "file-path", file.oldPath ? `${file.oldPath} → ${file.path}` : !whole && file.path))
+          .map(tipOn(t, "file-path", (file.oldPath || !whole) && pathTip(file.path, file.oldPath)))
           .map(offersCopy("Copy path", file.path))
           .children(this.pathParts(file, room(), t, true)),
       )

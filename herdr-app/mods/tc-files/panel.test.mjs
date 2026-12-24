@@ -294,7 +294,7 @@ test("the path over a file has a tooltip only where it's cut", async () => {
   assert.ok(!find(panel.render(cx), "file-path").tip);
 
   panel.width = 200;
-  assert.equal(find(panel.render(cx), "file-path").tip, "src/app.min.js");
+  assert.equal(find(panel.render(cx), "file-path").tip, "app.min.js\nsrc");
 });
 
 // ---- a Markdown file as a page
