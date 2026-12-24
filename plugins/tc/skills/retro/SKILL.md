@@ -69,7 +69,7 @@ Drill into a pointer with a narrow grep, like `sed -n '<line>p' <file> | cut -c1
 
 **Spend and effort** says what HQ can act on, not the table again. It opens with the usual time to ship, its slowest part and what one thing cost, beside the last days' trend. Then, from `slow-steps week <date>`: what lost the most time, whether it's faster or slower than the week before, and what was done. Look for a session whose model or effort was above what its job needed (a lookup on Fable, a docs edit on the daily driver at high), HQ itself as the day's most expensive session and why (its model, a long context, reading worker screens instead of close files), subagents that cost more than their session, and the cost of each red flag where you can count it.
 
-**A pick** fixes a red flag or a repeat at the strongest level that works: a hook (name its event and matcher), a test, a type, an installer check, or a script, and a written rule last, since a written rule is what was already broken. A miss that already has a written rule gets a check as its pick, never more wording. A check pick names the real instance it must catch, by its `session:line` in the digest, so the worker that builds it runs the check against that case and shows it fails there before it lands. A rule pick names the file and the line it replaces or sits beside. Before proposing, check the day's commits and the queues: a fix that already landed goes under Already handled. A new hook, script, or always-loaded rule lands only when the problem has shown up twice, here or at work; a first occurrence gets a one-line note, and what it costs every session is named beside it. So a red flag seen once, with no earlier line in a past retro doc, stays a row in the Red flags table, which is that note, and is listed, never dispatched as one of those; a pick that adds one names both occurrences and its cost per session.
+**A pick** fixes a red flag or a repeat at the strongest level that works: a hook (name its event and matcher), a test, a type, an installer check, or a script, and a written rule last, since a written rule is what was already broken. A miss that already has a written rule gets a check as its pick, never more wording. A check pick names the real instance it must catch, by its time, with its `session:line` in the list at the end, so the worker that builds it runs the check against that case and shows it fails there before it lands. A rule pick names the file and the line it replaces or sits beside. Before proposing, check the day's commits and the queues: a fix that already landed goes under Already handled. A new hook, script, or always-loaded rule lands only when the problem has shown up twice, here or at work; a first occurrence gets a one-line note, and what it costs every session is named beside it. So a red flag seen once, with no earlier line in a past retro doc, stays a row in the Red flags table, which is that note, and is listed, never dispatched as one of those; a pick that adds one names both occurrences and its cost per session.
 
 Mark every pick with one of three routes, so HQ never has to judge it again:
 
@@ -79,7 +79,7 @@ Mark every pick with one of three routes, so HQ never has to judge it again:
 
 ## Write
 
-Write one doc, `~/docs/retro/Retro <YYYY-MM-DD>.md`. A second run the same day rewrites it rather than adding a second file. Write it for the user skimming it in a minute: plain sentences, one name per thing, `session:line` pointers instead of quotes longer than a line. A quiet day says so in one line under the summary and skips the empty sections.
+Write one doc, `~/docs/retro/Retro <YYYY-MM-DD>.md`. A second run the same day rewrites it rather than adding a second file. Write it for the user skimming it in a minute: plain sentences, one name per thing, and no quote longer than a line. **A `session:line` pointer never goes in the parts the user reads**, since it looks like a broken link: say when it happened instead, like "at 11:39am". The ones the next session needs go in one list at the very end, as the shape shows. A quiet day says so in one line under the summary and skips the empty sections.
 
 Also keep the trend: one line per day in `~/.local/state/retro/trend.md` with the date, the corrections (the user saying a result was wrong), and the catches (a guard, review, or check that stopped a miss first), and what `activity times` prints for this line, replacing that day's line on a rerun. Write it as soon as the digest is in, from the counts it prints for this line, and correct it once you have judged the day, so a run that is cut short still leaves one. On a Friday, show the week's lines under the summary. A Scorecard section follows the summary: one line per fix that shipped in the last seven days, saying whether its pattern dropped, stayed, or came back, since a fix that didn't move its pattern is the next pick.
 
@@ -101,7 +101,7 @@ One line per fix shipped in the last seven days: its pattern dropped, stayed, or
 ## Picks
 
 **R1. Block a branch push from the main checkout** · `ask`
-Two workers pushed `main` from the shared checkout today (alpha:266, beta:1557), and either push could carry another session's commits.
+Two workers pushed `main` from the shared checkout, at 2:10pm and 6:45pm, and either push could carry another session's commits.
 - **a (recommended):** a `PreToolUse` hook on `Bash` that blocks `git push` without a `<sha>:` refspec when the folder isn't a worktree. It rests on the two pushes above and the existing pnpm guard's pattern. It is `ask` because it would also stop the user's own pushes to `main` from that checkout.
 - **b:** leave it. A push carrying an unfinished commit from another worker stays possible on any busy day.
 
@@ -111,7 +111,7 @@ Two workers pushed `main` from the shared checkout today (alpha:266, beta:1557),
 
 | Rule | Where | What | Count |
 |---|---|---|---|
-| push by sha from a shared checkout | beta:1557 | pushed `main` by name | 1 |
+| push by sha from a shared checkout | `beta`, 6:45pm | pushed `main` by name | 1 |
 
 ### Repeated friction
 
@@ -144,9 +144,15 @@ One line each: the word as heard and as meant, and whether it was added. Never a
 ### This retro
 
 Whether its earlier cuts held, what the last retro missed or got wrong, and the pick that changes this skill for it.
+
+### For the next session
+
+Each is a session's name and the line in its transcript, so a session can find the moment. Nothing here is for you.
+
+- R1: alpha:266 at 2:10pm, beta:1557 at 6:45pm
 ```
 
-Write This retro last, since a doc without it counts as cut off and is written again. It says whether each earlier cut held, covers misses the user found since the last one that it should have caught, and picks that turned out wrong or were turned down. Each edit to this skill it calls for is a pick like any other, with the line it changes, and a check here that keeps finding nothing, or whose warning was wrong in two retros, is a pick to delete, never to repair again, as is a number `overkill.mjs` says never led to one in two weeks. When nothing was missed, say so in one line.
+Write This retro last, with only that list after it, since a doc without it counts as cut off and is written again. It says whether each earlier cut held, covers misses the user found since the last one that it should have caught, and picks that turned out wrong or were turned down. Each edit to this skill it calls for is a pick like any other, with the line it changes, and a check here that keeps finding nothing, or whose warning was wrong in two retros, is a pick to delete, never to repair again, as is a number `overkill.mjs` says never led to one in two weeks. When nothing was missed, say so in one line.
 
 Picks go worst first, weighing each pattern by what it took to recover as well as its count, and number `R1`, `R2`, and so on. Each has a recommended `a` that says what it rests on and a `b`, usually leaving it and what that costs. Keep the doc under about 120 lines; past that, cut the weakest picks.
 
