@@ -187,6 +187,10 @@ export function textButton(
     .child(label);
 }
 
+// A quiet link under a list or a text: its words start where the rows' do, and its highlight reaches as far out as theirs.
+const REACH = 8;
+export const hung = (link) => link.px(REACH).ml(-REACH);
+
 // A few choices of which one holds, side by side in one track, like Branch, Uncommitted and Last
 // commit. Only the picked one is filled and a pointed-at one just brightens its words, since two
 // filled ones read as two picks. Pressing the picked one does nothing, so it doesn't light up either. Each choice is { id, label } and maybe a `tip`, or an `icon` to draw

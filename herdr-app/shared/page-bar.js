@@ -41,7 +41,7 @@ const ROOMY = 1000,
 // of 90, half of them for their first word, "Report:". In one of 160 without that word, 2 do.
 const LEAST = 160,
   GAP = 4;
-// After the last button, which puts the × of a half right under the window's.
+// Before the first button and after the last, as much as is over and under them. It also puts the × of a half right under the window's.
 const END = 3;
 const TOOL = ROW + 2,
   APART = 6; // A tool with its gap, and what's clear between two groups of them.
@@ -192,10 +192,9 @@ export class PageBar {
       h_flex()
         .id("page-bar")
         .relative()
-        .map(tipRoom(t, "page-bar", 8, END))
+        .map(tipRoom(t, "page-bar", END, END))
         .size_full()
-        .pl(8)
-        .pr(END)
+        .px(END)
         .gap(2)
         .items_center()
         .line_height("20px")

@@ -88,6 +88,9 @@ const FEW = 3;
 const allOf = (id) => (id === "activity" ? String(dayOf(Date.now())) : "true");
 // How much of the list its headings take at most, the one over it and the ones under it together, since the rows matter more.
 const KEPT_SHARE = 1 / 3;
+// How much of the list `count` headings at its bottom take, with the same space over the first and under the last as a
+// heading has under a line. The room the list is told of leaves out the space under its last row, which they cover too.
+const keptTall = (count) => (count ? count * ROW + HEADING_TOP : 0);
 // A week, so Monday still has Friday's.
 const DAYS = 7;
 
@@ -472,7 +475,7 @@ export class Sections {
     if (above === undefined || !room) return [];
     if (this.motion?.folds.size) return this.sighted ?? [];
     const placed = this.placed(above),
-      end = room + 1 - this.below({ offset: () => ({ y: 0 }) }, above, room).length * ROW;
+      end = room + 1 - keptTall(this.below({ offset: () => ({ y: 0 }) }, above, room).length);
     const shows = (row) => Boolean(row) && row.end - Math.max(0, (this.heights.get(row.id) ?? ROW) - FEW * ROW) <= end;
     return (this.sighted = this.groups()
       .filter(({ id }) => shows(placed.find((row) => row.id === `rows ${id}`)))
@@ -489,15 +492,15 @@ export class Sections {
       headings = [],
       all = this.placed(above).filter((one) => one.heading);
     for (const row of [...all].reverse()) {
-      if (row.end <= end - headings.length * ROW) break;
+      if (row.end <= end - keptTall(headings.length)) break;
       headings.unshift(row.section);
     }
     // In a list too short for them all, the ones that come next, and never fewer than one.
-    const most = Math.max(1, Math.floor(((room + TOP) * KEPT_SHARE - TOP) / ROW));
+    const most = Math.max(1, Math.floor(((room + TOP) * KEPT_SHARE - TOP - keptTall(1) + ROW) / ROW));
     return headings.length <= most
       ? headings
       : all
-          .filter((row) => row.end > end - most * ROW)
+          .filter((row) => row.end > end - keptTall(most))
           .slice(0, most)
           .map((row) => row.section);
   }
@@ -516,6 +519,7 @@ export class Sections {
       .id("sections-below")
       .flex_none()
       .px(8)
+      .py(HEADING_TOP)
       .border_t(1)
       .border_color(t.border)
       .children(

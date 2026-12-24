@@ -18,6 +18,9 @@ export const panelId = ({ mod }) => `panel-${mod}`;
 const panels = (tall) => Object.fromEntries(CUSTOM.panels.map((panel) => [panelId(panel), tall(panel)]));
 export const PAGES_TOP = 2,
   PAGES_OPEN = 4;
-const FOLDED = { pages: PAGES_TOP + stacked(5) + GROUP, "sidebar-footer": stacked(2), ...panels(() => 0) },
-  OPEN = { pages: PAGES_OPEN, "sidebar-footer": 32, ...panels(({ height }) => height) };
+// The foot: its row with the line over it and the same space on every side, and folded what a cell has at its sides under the last one.
+const FOOT_OPEN = 1 + 8 + 28 + 8,
+  FOOT_UNDER = 4;
+const FOLDED = { pages: PAGES_TOP + stacked(5) + GROUP, "sidebar-footer": stacked(2) + FOOT_UNDER, ...panels(() => 0) },
+  OPEN = { pages: PAGES_OPEN, "sidebar-footer": FOOT_OPEN, ...panels(({ height }) => height) };
 export const blocksTall = (folded) => (folded ? FOLDED : OPEN);

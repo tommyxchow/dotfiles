@@ -41,7 +41,7 @@ import { imageCopier } from "./shared/doc-images.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { count, day, moment, thousands } from "./shared/format.js";
 import { folderIn, textPx } from "./shared/lines.js";
-import { iconButton, textButton } from "./shared/buttons.js";
+import { hung, iconButton, textButton } from "./shared/buttons.js";
 import { columnOf } from "./shared/width-switch.js";
 import { statusColor } from "./shared/status.js";
 import { sessionName } from "./shared/sessions.js";
@@ -85,7 +85,7 @@ const NARROW = 460; // Narrower than this, a row keeps only its name, its counts
 
 const gapOver = ({ close }) => (close ? CLOSE_GAP : FILE_GAP);
 // A way to more, quieter than what it's under, with its words level with the column's.
-const quiet = (id, label, t, onClick) => textButton(id, label, t, onClick, null, true).ml(-10);
+const quiet = (id, label, t, onClick) => hung(textButton(id, label, t, onClick, null, true));
 const under = (root, path) => `${root.endsWith("/") ? root : root + "/"}${path}`;
 let pagesMade = 0;
 

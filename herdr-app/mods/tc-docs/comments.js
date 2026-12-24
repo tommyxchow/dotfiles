@@ -27,7 +27,7 @@ import {
   markCorner,
   tuckCorner,
 } from "./shared/comments.js";
-import { solidButton, textButton } from "./shared/buttons.js";
+import { hung, solidButton, textButton } from "./shared/buttons.js";
 import { tipOn } from "./shared/tip.js";
 import { ICON, TEXT, lookOf } from "./shared/look.js";
 import { textPx, wide } from "./shared/lines.js";
@@ -659,17 +659,19 @@ export class Comments {
       all = this.whole.has(c.id);
     const more =
       long &&
-      textButton(
-        `whole-${c.id}`,
-        all ? "Show less" : "Show more",
-        t,
-        () => {
-          if (all) this.whole.delete(c.id);
-          else this.whole.add(c.id);
-        },
-        null,
-        true,
-      ).ml(-10);
+      hung(
+        textButton(
+          `whole-${c.id}`,
+          all ? "Show less" : "Show more",
+          t,
+          () => {
+            if (all) this.whole.delete(c.id);
+            else this.whole.add(c.id);
+          },
+          null,
+          true,
+        ),
+      );
     // In a narrow pane Show more has a line of its own too, or it would push the buttons past the card's edge.
     const own = Boolean(more) && textPx("Show more", TEXT) + 20 - 10 + FOOT_GAP + ends > inside,
       beside = !own && more;

@@ -1,5 +1,5 @@
 // The strip over the Agents list, which holds the heading of the section whose rows are at the list's top edge, so a long
-// list always says what it's in. It isn't laid over the rows: Herdr has no way to keep the pointer from what's under
+// list always says what it's in. But for the few px of space under it, it isn't laid over the rows: Herdr has no way to keep the pointer from what's under
 // something, and a hidden row would open its card there. So the list starts under it, and what scrolls out of the list goes
 // on through the strip: the next heading rises into it and pushes the last one out, as if both were one page.
 
@@ -12,13 +12,17 @@ import { afterScroll } from "./shared/motion.js";
 
 // As tall as a heading with the space around it, which is what the Agents heading took while it scrolled with its rows.
 export const TOP = HEADING_TOP + ROW + HEADING_BOTTOM;
+// How much further down it reaches once rows have gone under it, over the top of the list, so a heading's highlight then
+// has the same space on every side. With the list at its top the first row is right under the heading, as in every section.
+export const UNDER = HEADING_TOP - HEADING_BOTTOM + 1; // The line is the 1.
 // The line under it comes in over this much scrolling, so it's there once a row is cut and not before.
 const LINE_IN = 8;
 // How long the list has been still before what's pressed in the strip is drawn where it now shows.
 const REST = 140;
 
 // `spots` are the sections in order as { id, at }: how far down the list its rows start. Which one the top edge is in at
-// `y`, how far `past` its start that is, and the `next` one once it's coming in, with how far its rows still have to go.
+// `y`, how far `past` its start that is, and the `next` one once it's coming in, with how far its rows still have to go. `end` is where
+// the strip ends: further down as rows go under it, and never past the next section's own line.
 export function headingAt(spots, y) {
   const i = Math.max(
       0,
@@ -26,7 +30,12 @@ export function headingAt(spots, y) {
     ),
     next = spots[i + 1],
     to = next ? next.at - y : TOP;
-  return { id: spots[i].id, past: Math.max(0, y - spots[i].at), next: to < TOP ? { id: next.id, to } : null };
+  return {
+    id: spots[i].id,
+    past: Math.max(0, y - spots[i].at),
+    next: to < TOP ? { id: next.id, to } : null,
+    end: Math.min(TOP + Math.min(UNDER, Math.max(0, y - spots[i].at)), next ? to : Infinity),
+  };
 }
 const shape = ({ id, next }) => (next ? `${id}|${next.id}|${Math.round(next.to)}` : id);
 
@@ -84,53 +93,95 @@ export class TopHeading {
     const both = ({ id, next }, live) =>
       next ? [heading(id, next.to - TOP, live), heading(next.id, next.to, live)] : [heading(id, 0, live)];
     // The next section's own line, once it's here.
-    const line = ({ past, next }) =>
+    const line = ({ past, next, end }) =>
       div()
         .absolute()
         .left(0)
         .right(0)
         .h(1)
-        .top(next ? next.to - 1 : TOP - 1)
+        .top(end - 1)
         .bg(t.border)
         .opacity(next ? 1 : Math.min(1, past / LINE_IN));
+    // What it covers of the list.
+    const cover = ({ end }) =>
+      div()
+        .absolute()
+        .left(0)
+        .right(0)
+        .top(TOP)
+        .h(end - TOP)
+        .bg(t.chrome);
+    const stops = (e, cx) => {
+      if (TOP + e.local_position.y / (settings().zoom ?? 1) < this.now().end) cx.stop_propagation();
+    };
     const at = this.now();
     this.drawn = shape(at);
-    return div()
-      .id("sheet-agents-top")
-      .absolute()
-      .top(0)
-      .left(0)
-      .right(0)
-      .h(TOP)
-      .overflow_hidden()
-      .on_scroll_wheel((e, cx) => this.wheel(e, cx))
-      .children(both(at, true))
-      .child(
-        div()
-          .absolute()
-          .inset_0()
-          .child(
-            v_virtual_list(
-              "sheet-agents-top-now",
-              1,
-              TOP,
-              () => "now",
-              () => {
-                const at = this.now();
-                return [
-                  div()
-                    .relative()
-                    .w_full()
-                    .h(TOP)
-                    .when(shape(at) !== this.drawn, (el) =>
-                      el.child(div().absolute().inset_0().bg(t.chrome)).children(both(at, false)),
-                    )
-                    .child(line(at)),
-                ];
-              },
-            ).size_full(),
-          ),
-      );
+    return (
+      div()
+        .absolute()
+        .inset_0()
+        .child(
+          div()
+            .id("sheet-agents-top")
+            .absolute()
+            .top(0)
+            .left(0)
+            .right(0)
+            .h(TOP)
+            .overflow_hidden()
+            .on_scroll_wheel((e, cx) => this.wheel(e, cx))
+            .children(both(at, true)),
+        )
+        .child(
+          div()
+            .absolute()
+            .inset_0()
+            .child(
+              v_virtual_list(
+                "sheet-agents-top-now",
+                1,
+                TOP + UNDER,
+                () => "now",
+                () => {
+                  const at = this.now();
+                  return [
+                    div()
+                      .relative()
+                      .w_full()
+                      .h(TOP + UNDER)
+                      .when(at.end > TOP, (el) => el.child(cover(at)))
+                      .when(shape(at) !== this.drawn, (el) =>
+                        el.child(
+                          div()
+                            .absolute()
+                            .top(0)
+                            .left(0)
+                            .right(0)
+                            .h(TOP)
+                            .overflow_hidden()
+                            .bg(t.chrome)
+                            .children(both(at, false)),
+                        ),
+                      )
+                      .child(line(at)),
+                  ];
+                },
+              ).size_full(),
+            ),
+        )
+        // A press on what's covered is on neither, or it would open a row nobody sees. It's out here since a list's row takes no presses.
+        .child(
+          div()
+            .id("sheet-agents-top-cover")
+            .absolute()
+            .left(0)
+            .right(0)
+            .top(TOP)
+            .h(UNDER)
+            .on_mouse_down("left", stops)
+            .on_mouse_down("right", stops),
+        )
+    );
   }
 
   // A press on the heading of `id`. Right after a scroll that can still be the one that was here before, so it counts for the

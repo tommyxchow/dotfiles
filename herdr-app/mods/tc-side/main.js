@@ -55,7 +55,7 @@ import { CARD_AS, HEADING_TOP, HOLDING, isHq, loading, nameOf, sized } from "./p
 import { Rail } from "./rail.js";
 import { EVERY_MS } from "./step-times.js";
 import { Sections } from "./sections.js";
-import { TOP, TopHeading } from "./top-heading.js";
+import { TOP, TopHeading, UNDER as TOP_UNDER } from "./top-heading.js";
 import { SpaceList } from "./spaces.js";
 import {
   DEFAULT_SIDEBAR_WIDTH,
@@ -85,7 +85,7 @@ import { scrollBar } from "./shared/scroll-bar.js";
 // scrolls with the rows and a cut list runs right to the edge, with no empty strip under it. As
 // padding on the list, scrolling to the last row would stop short of it.
 // Spaces folded to its heading has no rows, so its part holds it.
-const LIST_END = 6;
+const LIST_END = HEADING_TOP;
 // Folded, each space has what's between two under it, the last one too.
 const UNDER = GROUP - BETWEEN;
 // A list's heading with the space around it, which its rows' heights leave out.
@@ -848,7 +848,7 @@ export default class SheetSide extends View {
                   ),
                 ),
             )
-            .when(Boolean(below), (el) => el.child(below.pb(LIST_END))),
+            .when(Boolean(below), (el) => el.child(below)),
         )
         // After the list, since Herdr then places it once the list has moved, or it'd be a step behind.
         .child(
@@ -856,7 +856,12 @@ export default class SheetSide extends View {
             t,
             "top",
             (t) => this.top.draw(t, this.sections.faces),
-            div().absolute().top(0).left(0).right(0).h(TOP),
+            div()
+              .absolute()
+              .top(0)
+              .left(0)
+              .right(0)
+              .h(TOP + TOP_UNDER),
           ),
         )
     );

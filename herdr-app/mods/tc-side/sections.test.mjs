@@ -3854,6 +3854,69 @@ const strip = (root) => {
   };
 };
 
+// The space from a heading's highlight to whatever it stands in, on its four sides.
+const EVEN = { over: 8, under: 8, left: 8, right: 8 };
+
+test("a heading held over the list or under it has the same space on every side of its highlight", async () => {
+  const { lay } = await short(300);
+  // Over the list, once rows have gone under it: down to the line, which reaches over the list's first pixels.
+  const held = (y) => {
+    const root = lay({ y }),
+      [now] = findAll(root, (el) => el.arg?.id === "sheet-agents-top-now"),
+      head = find(root, "top-agents") ?? find(root, "top-pipeline"),
+      fill = find(head, head.elementId.replace("top-", "section-"));
+    const line = findAll(now, (el) => style(el, "h") === 1)[0],
+      over = style(head, "top");
+    return {
+      over,
+      under: style(line, "top") - over - style(fill, "h"),
+      left: style(head, "px"),
+      right: style(head, "px"),
+      line: style(line, "opacity"),
+    };
+  };
+  for (const y of [8, 60, 250]) assert.deepEqual(held(y), { ...EVEN, line: 1 }, `scrolled ${y}`);
+  assert.deepEqual(
+    [held(0).under, held(0).line],
+    [1, 0],
+    "with nothing under it the first row is right below, and there's no line",
+  );
+  assert.equal(held(3).under, 4, "it comes down with the rows that go under it");
+
+  const box = find(lay({ y: 0 }), "sections-below"),
+    [first] = kids(box);
+  assert.deepEqual(
+    {
+      over: style(box, "py") + (style(first, "mt") ?? 0),
+      under: style(box, "py") + (style(box, "pb") ?? 0),
+      left: style(box, "px"),
+      right: style(box, "px"),
+    },
+    EVEN,
+  );
+  assert.ok(
+    kids(box).every((el) => style(el, "h") === 28 && !style(el, "mt") && !style(el, "mb")),
+    "one right under another, like rows",
+  );
+});
+
+test("a press on what the held heading covers opens no row", async () => {
+  const { lay } = await short(300),
+    press = (y, at) => {
+      let stopped = false;
+      find(lay({ y }), "sheet-agents-top-cover").handlers.on_mouse_down(
+        { local_position: { x: 40, y: at } },
+        {
+          stop_propagation() {
+            stopped = true;
+          },
+        },
+      );
+      return stopped;
+    };
+  assert.deepEqual([press(0, 1), press(3, 1), press(3, 5), press(60, 5)], [false, true, false, true]);
+});
+
 test("a heading over the list can still be drawn once the last of its rows is gone", async () => {
   const at = Date.now(),
     push = {

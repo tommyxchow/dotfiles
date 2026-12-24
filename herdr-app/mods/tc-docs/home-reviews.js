@@ -4,7 +4,7 @@
 
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { textButton } from "./shared/buttons.js";
+import { hung, textButton } from "./shared/buttons.js";
 import { ROW } from "./shared/look.js";
 import { REVIEWS, REVIEW_ICON, reviewCard, waitSays } from "./shared/review-card.js";
 import { heading, icon, leaves, pressable, rows, section } from "./home-parts.js";
@@ -62,16 +62,16 @@ export function reviews(t, { reviews: list, at, cards, clicks }) {
   ).when(over, (e) =>
     e.child(
       h_flex().child(
-        textButton(
-          "reviews-more",
-          all ? "Show fewer" : `Show ${list.length - most} more`,
-          t,
-          () => localStorage.setItem(ALL, String(!all)),
-          null,
-          true,
-        )
-          .ml(-10)
-          .mb(-4),
+        hung(
+          textButton(
+            "reviews-more",
+            all ? "Show fewer" : `Show ${list.length - most} more`,
+            t,
+            () => localStorage.setItem(ALL, String(!all)),
+            null,
+            true,
+          ),
+        ).mb(-4),
       ),
     ),
   );

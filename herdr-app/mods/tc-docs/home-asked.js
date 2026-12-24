@@ -7,7 +7,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { window } from "herdr";
 import { ASK_LINKS_MOST } from "./shared/activity.js";
 import { running } from "./shared/activity-view.js";
-import { textButton } from "./shared/buttons.js";
+import { hung, textButton } from "./shared/buttons.js";
 import { day, daysAgo } from "./shared/format.js";
 import { called } from "./shared/hq.js";
 import { textPx, wide } from "./shared/lines.js";
@@ -241,9 +241,7 @@ export function asked(t, view) {
     .when(Boolean(more), (e) =>
       e.child(
         h_flex().child(
-          textButton("asked-more", more, t, () => view.showAsked(!view.allAsked), null, true)
-            .ml(-10)
-            .mb(-4),
+          hung(textButton("asked-more", more, t, () => view.showAsked(!view.allAsked), null, true)).mb(-4),
         ),
       ),
     )

@@ -6,7 +6,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { run, shared } from "herdr";
 import { glow, edgeRed } from "./glow.js";
 import { ACTION_WIDTH, actionButton } from "./shared/actions.js";
-import { textButton } from "./shared/buttons.js";
+import { hung, textButton } from "./shared/buttons.js";
 import { BLANK } from "./shared/cheer.js";
 import { openList } from "./shared/docs-open.js";
 import { NAME_GAP, named as naming } from "./shared/session-line.js";
@@ -688,36 +688,39 @@ export function needs(t, view, cx) {
       e.child(
         h_flex()
           .pt(8)
-          .ml(-10)
           .mb(-4)
           .when(more !== null, (row) =>
             row.child(
               div()
                 .opacity(more ? 1 : 0)
                 .child(
-                  textButton(
-                    "needs-more",
-                    more || "Show more",
-                    t,
-                    () => more && view.showAll(!view.allNeeds),
-                    null,
-                    true,
+                  hung(
+                    textButton(
+                      "needs-more",
+                      more || "Show more",
+                      t,
+                      () => more && view.showAll(!view.allNeeds),
+                      null,
+                      true,
+                    ),
                   ),
                 ),
             ),
           )
           .when(Boolean(away), (row) =>
             row.child(
-              textButton(
-                "needs-elsewhere",
-                away,
-                t,
-                (cx) => {
-                  showOnly(null);
-                  cx.notify();
-                },
-                null,
-                true,
+              ((link) => (more === null ? hung(link) : link))(
+                textButton(
+                  "needs-elsewhere",
+                  away,
+                  t,
+                  (cx) => {
+                    showOnly(null);
+                    cx.notify();
+                  },
+                  null,
+                  true,
+                ),
               ),
             ),
           ),
