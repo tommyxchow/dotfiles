@@ -226,7 +226,8 @@ export const markedWords = (id, text, found, onSelect = null) =>
 // over the middle of its letters, so it goes down to between that of the capitals and that of the rest.
 export const BUTTON = 24;
 const AFTER_WORDS = 4,
-  NEW = textPx("New", TEXT) + 10;
+  DOT = 8,
+  DOT_HIT = 24;
 export const BESIDE_WORDS = BUTTON + AFTER_WORDS; // What the button takes of its title's width.
 // Where Herdr breaks a line, by the Unicode rules it follows: after a space, after these marks inside a word, and
 // beside a Chinese or Japanese letter or an emoji.
@@ -651,6 +652,21 @@ export function spaceAround(blocks, index) {
   return [space(blocks[index - 1]), space(blocks[index + 1])];
 }
 
+// The dot in the margin before a heading, the one an unread doc has in a list, level with its first line however many there are.
+const newDot = (t, id, says, top, big) =>
+  div()
+    .id(`new-in-${id}`)
+    .absolute()
+    .left(-HANG - DOT_HIT / 2)
+    .top(top + (big ? 3 : 1))
+    .size(DOT_HIT)
+    .flex()
+    .items_center()
+    .justify_center()
+    .accessibility_label(says)
+    .map(tipOn(t, `new-in-${id}`, says))
+    .child(div().size(DOT).flex_none().rounded_full().bg(t.unread));
+
 // One piece of a page. `across` is the text's `column`, how far a wide picture or table may
 // go past it, `reach` to the left and `past` to the right, and the pane's `height`, which a picture has to
 // fit in. A table too wide for all that scrolls sideways, from `left` before the text, the pane's edge, to
@@ -659,8 +675,8 @@ export function spaceAround(blocks, index) {
 //   (its `id` says which), after `pressPicture` hears where on screen it is. `away` hides one that is flying,
 //   and `framed(el, { id, path, src, wide, high, opens })` adds to the box it's in, like a button. `high` is null where the file's size can't be read
 // - `fresh` puts the blue of what's new behind the whole piece, as freshFill has it. `freshNames` are the names in a header block whose values are new. `marks` and `found` are [from, to, color] in the piece's text
-// - `copy`, { on, done, over, click } draws a heading's copy button, and `isNew` the word New before it. `says`, as { el, wide }, goes
-//   right after its words
+// - `copy`, { on, done, over, click } draws a heading's copy button, and `says`, as { el, wide }, goes right after its words.
+//   `newSince` is what resting on the blue dot before it says, which is there where all of its section is new
 // - `onSelect(selection, cx)` hears what's selected in its text, or null once nothing is. Only a page that has it draws quote marks curly,
 //   since it's how a copy gets the doc's own (quotes.js)
 // - `code`, what codeBox takes, with `step` on one stepRow draws, puts buttons on a block of code; without it the block has only its name
@@ -682,7 +698,7 @@ export function drawPiece(
     marks = [],
     found = [],
     copy = null,
-    isNew = false,
+    newSince = null,
     says = null,
     code = null,
     onSelect = null,
@@ -718,7 +734,8 @@ export function drawPiece(
       .font_semibold()
       .text_color(t.foreground)
       .map(headed)
-      .map(behind(top, bottom));
+      .map(behind(top, bottom))
+      .when(Boolean(newSince), (e) => e.relative().child(newDot(t, id, newSince, top, big)));
     if (!copy) return el.child(markedWords(id, words, found, heard));
     return el.child(
       div()
@@ -733,8 +750,8 @@ export function drawPiece(
               width,
               size: big ? 22 : 18,
               onSelect: heard,
-              on: isNew || Boolean(says) || copy.on || copy.done,
-              box: (isNew ? NEW : 0) + (says ? says.wide + 6 : 0) + BUTTON,
+              on: Boolean(says) || copy.on || copy.done,
+              box: (says ? says.wide + 6 : 0) + BUTTON,
             },
             h_flex()
               .items_center()
@@ -747,20 +764,6 @@ export function drawPiece(
                     .ml(6)
                     .font_family(UI_FONT)
                     .child(says.el),
-                ),
-              )
-              .when(isNew, (e) =>
-                e.child(
-                  div()
-                    .relative()
-                    .top(big ? 2 : 1)
-                    .w(NEW)
-                    .pl(6)
-                    .text_size(TEXT)
-                    .font_family(UI_FONT)
-                    .font_medium()
-                    .text_color(t.unread_words)
-                    .child("New"),
                 ),
               )
               .child(copyButton(t, `link-${id}`, copy, "Copy a link to this section")),

@@ -1,7 +1,7 @@
 // One page in Herdr that changes in place: Home, Agents, Docs or Activity (shared/pages.js), in a tab of its own or in a
 // split beside a session. This file is what holds them, and Docs itself: the plans and reports agents write. The list opens with the docs that need you, each with what it asks, then what is
 // unread, then the rest by day, each task a row that opens on its docs, or by kind (about.js). A doc opens as a page
-// of its own, with blue behind what's new since you read it
+// of its own, with a blue dot before each section that's new since you read it, blue behind what's new among older words,
 // and a small one at the bottom that steps through those (changes.js).
 //
 // - `{ part: "row" }` is the sidebar's place for the four page buttons where its top row has no room for them (pages-row.js). Anything else is the page.
@@ -352,7 +352,7 @@ import { docsSkeleton, headFrame, rowFrame, saysFrame, shapeFrom, shorten, sideF
 import { HEAD as HEAD_TALL, MELTS, pageEdge, pageLamp, turned } from "./shared/lamp.js";
 import { quoted } from "./shared/notice.js";
 import { glow } from "./glow.js";
-import { isNewSection, outlineOf, readingAt, standsFor } from "./outline.js";
+import { newSections, outlineOf, readingAt, standsFor } from "./outline.js";
 import { headingOver, sectionsLeft, ChangesBar, Stepper, counted, landing, placed } from "./changes.js";
 import { keeps } from "./keeps.js";
 import { PLACES as STOOD, keepPlace, placeIn, minutesLeft } from "./places.js";
@@ -6283,9 +6283,16 @@ export default class Docs extends View {
   isNew(index) {
     return this.tinted[index]?.length === 0;
   }
-  // Whether a heading says its section is new. In a rewritten doc nearly every one would, and the top says so once.
-  saysNew(doc, index) {
-    return !marks(doc).rewritten && isNewSection(doc.blocks, index, (i) => this.isNew(i));
+  // Whether a piece has the blue of what's new behind it. In a section that's all new the dots before its headings say so, and with
+  // blue there too a doc that changed a lot was blue all over, and no longer showed what's new among the old.
+  isBlue(index) {
+    return this.isNew(index) && !this.newIn.inside.has(index);
+  }
+  // What resting on the dot before a heading says, or null for one with none.
+  newSince(doc, index) {
+    if (!this.newIn.heads.has(index)) return null;
+    const read = lastRead(doc);
+    return `New since ${read ? whenIn(read) : "you read it"}`;
   }
   // Whether a new choice says so: only among old ones, since a question that's all new needs no word on each.
   newInOld(doc, q) {
@@ -6305,7 +6312,13 @@ export default class Docs extends View {
   // What a question's own heading says of it. Its answer says the rest once that has gone.
   standsAt(t, doc, index) {
     const { state, letter } = standsFor(this.standings.filter(({ at }) => at === index));
-    return state && state !== "sent" ? { el: standingMark(t, `asks-${index}`, state, letter), wide: STANDS + 4 } : null;
+    if (!state || state === "sent") return null;
+    const el = standingMark(t, `asks-${index}`, state, letter);
+    // Its red dot is level with the blue one before the heading.
+    return {
+      el: state === "open" ? el.relative().top(doc.blocks[index].kind === "h2" ? -2 : -1) : el,
+      wide: STANDS + 4,
+    };
   }
   piece(t, doc, block, index, across, cx) {
     const inCard = (i) => i >= doc.tldr?.at && i < doc.tldr.to;
@@ -6314,13 +6327,13 @@ export default class Docs extends View {
       width = across.column,
       parts = this.tinted[index];
     const runs = (i) =>
-        this.isNew(i - 1) &&
+        this.isBlue(i - 1) &&
         !inCard(i - 1) &&
-        this.isNew(i) &&
+        this.isBlue(i) &&
         !inCard(i) &&
         !breaksIn(doc).has(i) &&
         !this.lineBetween(doc, i),
-      fresh = this.isNew(index)
+      fresh = this.isBlue(index)
         ? { above: runs(index), below: runs(index + 1), lit: this.comments.marks(t, index) }
         : null;
     const changed = (parts ?? []).map(([from, to]) => [from, to, lookOf(t).fresh]);
@@ -6366,7 +6379,7 @@ export default class Docs extends View {
           marks: changed,
           found,
           copy: this.links.at(id, { doc, block }),
-          isNew: /^h\d$/.test(block.kind) && this.saysNew(doc, index),
+          newSince: this.newSince(doc, index),
           says: this.standsAt(t, doc, index),
           code: block.kind === "code" ? this.codeAt(doc, index) : null,
           picture: (b) => ({ ...this.imageOf(b, doc, cx), came: this.motion.arrived(`picture-${doc.key}|${b.src}`) }),
@@ -6992,6 +7005,7 @@ export default class Docs extends View {
     } // It keeps its rows and its place on its way out.
     if (!put) this.unrolled = null; // Back, it's as it should be from the start.
     this.tinted = this.tintedIn(doc);
+    this.newIn = newSections(doc.blocks, (i) => this.isNew(i)); // Once a draw, not for every piece.
     this.asks = this.answers.shown(doc);
     this.foldAnswers(doc, cx);
     this.comments.look(doc, this.tight()); // Asked once a draw, not for every piece.

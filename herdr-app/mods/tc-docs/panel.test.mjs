@@ -747,6 +747,38 @@ function laysOut(page, words, cx, lines = () => 1) {
 }
 const LONGER = LONG.replace("\n\nb\n", "\n\nb!\n").replace("\n\nc\n", "\n\nc!\n").replace("\n\nf", "\n\nf!");
 
+test("a section that's all new has a dot before its heading and no blue, and new words among old ones keep theirs", async () => {
+  const was = ["# Long", "Top.", "## One", "a", "b", "## Two", "c", "d", "## Three", "e", "f"].join("\n\n"),
+    now = was
+      .replace("\n\nb\n", "\n\nb\n\nadded here\n")
+      .replace("## Three", "## Fresh\n\nall of it\n\n### Under it\n\nthis too\n\n## Three"),
+    { docs, draw, press } = await reread("dots.md", was, now),
+    dots = () => findAll(draw(), (n) => String(n.elementId ?? "").startsWith("new-in-")),
+    at = (words) => docs.doc().blocks.findIndex(({ text }) => text === words) + 1;
+  assert.deepEqual(
+    dots().map((n) => n.elementId),
+    ["Fresh", "Under it"].map((words) => `new-in-${key("dots.md")}|${at(words)}`),
+    "a heading inside a new section has its own, or it would look like an old one",
+  );
+  assert.match(style(dots()[0], "accessibility_label"), /^New since /);
+  assert.equal(findAll(draw(), (n) => text(n) === "New").length, 0);
+  assert.deepEqual(
+    filled(draw()).map((n) => n.elementId.split("|").at(-1)),
+    [String(at("added here"))],
+  );
+  assert.equal(docs.changesIn(docs.doc()) > 1, true, "both are still there to step to");
+  press("highlights");
+  assert.equal(dots().length, 0, "the switch hides it with the rest");
+});
+
+test("a line under a new section doesn't make it an old one", async () => {
+  const was = ["# Long", "Top.", "## One", "a", "---", "## Two", "b"].join("\n\n"),
+    now = was.replace("## Two", "## Fresh\n\nall of it\n\n---\n\n## Two"),
+    { draw } = await reread("ruled.md", was, now);
+  assert.equal(findAll(draw(), (n) => String(n.elementId ?? "").startsWith("new-in-")).length, 1);
+  assert.equal(filled(draw()).length, 0);
+});
+
 test("the bar's blue switch hides what changed and brings it back, in the same place", async () => {
   const { docs, draw, press, bar } = await reread("long.md", LONG, LONGER),
     doc = docs.doc(),

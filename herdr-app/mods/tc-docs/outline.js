@@ -32,14 +32,21 @@ function headsOf(blocks) {
   return all;
 }
 
-// Whether the section under the heading `at` is new down to its last piece. One inside another that is says nothing of its own.
-export function isNewSection(blocks, at, isNew) {
-  const all = (head) => {
-    for (let i = head.at; i < head.end; i++) if (!isNew(i) && blocks[i].text) return false;
-    return true;
-  };
-  const over = headsOf(blocks).filter((head) => head.at <= at && at < head.end && all(head));
-  return over.length > 0 && over[0].at === at;
+// A line between two parts, or a piece with nothing in it. One like it can be anywhere in the doc, so it's neither new nor old.
+const saysNothing = ({ kind, text }) => !text || (kind === "text" && !/[\p{L}\p{N}]/u.test(text));
+// The sections that are new down to their last piece, small ones inside another too, as { heads, inside }: where the heading of each is,
+// and every piece in one.
+export function newSections(blocks, isNew) {
+  const heads = new Set(),
+    inside = new Set();
+  for (const { at, end } of headsOf(blocks)) {
+    let i = at;
+    while (i < end && (isNew(i) || saysNothing(blocks[i]))) i++;
+    if (i < end) continue;
+    heads.add(at);
+    for (i = at; i < end; i++) inside.add(i);
+  }
+  return { heads, inside };
 }
 
 const STATES = ["open", "picked", null, "sent"];
