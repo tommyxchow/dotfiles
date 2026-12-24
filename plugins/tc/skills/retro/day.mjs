@@ -62,6 +62,8 @@ const POST =
 const CORRECTION =
   /^(?:no\b|nope|wait\b|stop\b|why\b|don'?t\b|didn'?t\b|that'?s not|not what|wrong|again\b|still\b|you (?:missed|forgot|didn'?t)|i said|i asked)/i;
 const DENIED = /^Permission for this (?:action|command) was denied\b/;
+// It opens the same way when Claude Code only stops a call to read a file first, which didn't run either.
+const PAUSED = /\bThis is not a denial\b|\bReason: Auto mode (?:paused|did not run) this call\b/;
 // A PreToolUse hook that blocked the call, like the push guard, so the
 // command never ran.
 const HOOK_BLOCKED = /^PreToolUse:\w+ hook error:(?: \[[^\]]*\]:)?\s*/;
@@ -431,7 +433,7 @@ function readMain(file, label, window, out, { isHq = false } = {}) {
       const full = commands[block.tool_use_id] ?? "";
       const command = full ? short(full, 70) : "";
       const fakeMachine = setsFakeMachine(full) || readsBackFakeRun(full, fakeOutputs);
-      if (DENIED.test(result)) out.denials.push({ where, command, text: short(result, 140) });
+      if (DENIED.test(result) && !PAUSED.test(result)) out.denials.push({ where, command, text: short(result, 140) });
       if (block.is_error && HOOK_BLOCKED.test(result))
         out.hookBlocks.push({ where, command, text: short(result.replace(HOOK_BLOCKED, ""), 140) });
       // A push or post a hook blocked or a permission check denied never ran.

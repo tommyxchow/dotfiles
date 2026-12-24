@@ -86,6 +86,24 @@ function fixture() {
     prompt("[Request interrupted by user]", 3),
     bash("t3", 'git worktree remove "$w"', 3),
     fail("t3", "Permission for this command was denied by a built-in Claude Code safety check, not by the user.", 3),
+    bash("t8", "git worktree remove notes", 3),
+    fail(
+      "t8",
+      "Permission for this action was denied by the Claude Code auto mode classifier. Reason: Auto mode paused this call because it needs to see a file to judge it. No part of it ran. This is not a denial: auto mode hasn't decided yet.",
+      3,
+    ),
+    bash("t11", "node notes.mjs", 3),
+    fail(
+      "t11",
+      "Permission for this action was denied by the Claude Code auto mode classifier. Reason: Auto mode did not run this call because it needs to see a file to judge it.",
+      3,
+    ),
+    bash("t10", "gh pr merge 7", 3),
+    fail(
+      "t10",
+      "Permission for this action was denied by the Claude Code auto mode classifier. Reason: [Merging Without Review]. If you have other tasks that don't depend on this action, continue working on those.",
+      3,
+    ),
     bash("t4", "python - <<'EOF'\nprint(\"git push\")\nEOF", 3),
     bash("t5", 'hc run --bg claude "commit, then git push origin main"', 3),
     bash("t6", "msg=$(cat <<'MSG'\nthen git push origin main and gh pr create\nMSG\n)\nhc run claude \"$msg\"", 3),
@@ -268,11 +286,13 @@ test("keeps typed corrections and interrupts, not messages from other sessions",
   assert.equal(data.interrupts.length, 1);
 });
 
-test("lists every permission or safety-check denial, even a single one", () => {
+test("lists every permission or safety-check denial, but not a pause to read a file first", () => {
   const data = fixture();
-  assert.equal(data.denials.length, 1);
+  assert.deepEqual(
+    data.denials.map((d) => d.command),
+    ['git worktree remove "$w"', "gh pr merge 7"],
+  );
   assert.match(data.denials[0].where, /^alpha:/);
-  assert.match(data.denials[0].command, /git worktree remove/);
 });
 
 test("collects installer WARN lines from results that didn't fail, but not from a run in a fake home or PATH", () => {
