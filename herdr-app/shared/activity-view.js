@@ -17,7 +17,7 @@ import { called } from "./hq.js";
 import { codeWords } from "./code-font.js";
 import { inDocs } from "./docs-open.js";
 import { appsIn } from "./harness.js";
-import { ICON, lookOf } from "./look.js";
+import { ICON, TEXT, lookOf } from "./look.js";
 import { TWO_BUTTONS, copyButton, withButton } from "./page.js";
 import { NAME_GAP } from "./session-line.js";
 import { inRepo, projectIn, withProject } from "./projects.js";
@@ -354,7 +354,12 @@ export const credit = (t, entry, now, app = null, runs = false) =>
             div()
               .min_w(0)
               .truncate()
-              .child(withProject(called(entry.by), projectIn(entry), true)),
+              .child(withProject(called(entry.by), projectIn(entry), true))
+              .map(
+                tipOn(t, `credit-name-${entry.id}`, withProject(called(entry.by), projectIn(entry), true), {
+                  cut: TEXT,
+                }),
+              ),
           ]
         : [],
     );

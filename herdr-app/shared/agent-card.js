@@ -19,6 +19,7 @@ import { called } from "./hq.js";
 import { copyMark, selectable } from "./select.js";
 import { namedSteps } from "./steps-view.js";
 import { stateColor, stateMark, stateSaid, stateWords, stepState } from "./work-states.js";
+import { tipOn } from "./tip.js";
 
 // `LEAD` is the size of what an agent is for, a step over the words around it.
 const GAP = 8,
@@ -254,7 +255,14 @@ export function agentCard(t, facts) {
                   .gap(GAP)
                   .items_center()
                   .child(one.icon)
-                  .child(div().flex_1().min_w(0).truncate().child(one.title))
+                  .child(
+                    div()
+                      .flex_1()
+                      .min_w(0)
+                      .truncate()
+                      .child(one.title)
+                      .map(tipOn(t, `did-${id}-${one.id}-name`, one.title, { cut: TEXT })),
+                  )
                   .child(div().flex_none().text_color(t.dim).child(one.at)),
               ),
             ),

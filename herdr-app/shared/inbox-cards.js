@@ -49,7 +49,13 @@ function from(t, { name: own, address, app }, { doc, when } = {}, room = ROOM - 
     icon = harnessIcon(t, "card-from", app, Boolean(address)),
     end = when ? div().flex_none().text_color(lookOf(t).faint).child(when) : null;
   const who =
-    name && h_flex().min_w(0).gap(5).items_center().children(icon).child(div().min_w(0).truncate().child(name));
+    name &&
+    h_flex()
+      .min_w(0)
+      .gap(5)
+      .items_start()
+      .children(icon.length ? [h_flex().h(LINE).flex_none().items_center().children(icon)] : [])
+      .child(div().min_w(0).child(name));
   const its =
     doc &&
     h_flex()
@@ -70,9 +76,10 @@ function from(t, { name: own, address, app }, { doc, when } = {}, room = ROOM - 
     .child(
       h_flex()
         .gap(14)
-        .items_center()
+        .items_start()
         .children(first)
-        .when(Boolean(end), (el) => el.child(div().flex_1()).child(end)),
+        // Alone it starts where the title does, since at the far end it would be by nothing.
+        .when(Boolean(end), (el) => el.children(first.length ? [div().flex_1(), end] : [end])),
     )
     .when(!beside, (el) => el.child(its));
 }

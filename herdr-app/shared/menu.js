@@ -5,11 +5,12 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, Popover, ScrollHandle } from "gpui-base";
 import { TEXT, ROW, FLOAT_CLEAR, FLOAT_ENDS, FLOAT_PAD, ICON, edge, lookOf, nested, raised } from "./look.js";
+import { textEm } from "./lines.js";
 import { NO_FILL, lit, pop, NEXT } from "./motion.js";
 import { pastes } from "./paste.js";
 import { Placing, anchorOf, slideFrom, unzoomed } from "./place.js";
 import { barRoom, scrollBar } from "./scroll-bar.js";
-import { tipOn } from "./tip.js";
+import { DRAWN, tipOn } from "./tip.js";
 
 // The most a menu shows before it scrolls: 18 rows, about half of a 1080px-tall window.
 const LIST_MAX = 18 * ROW;
@@ -18,6 +19,10 @@ const TALL_MAX = 17 * ROW;
 
 // The room a menu's button takes besides its words: 8px each side, a 4px gap and the chevron.
 export const MENU_BUTTON_PX = 2 * 8 + 4 + ICON;
+
+// Whether a row's words open in full where they're cut, and whether its note is with them.
+const tells = (row) => Boolean(row.action) && typeof row.label === "string" && !row.tip,
+  both = (row) => typeof row.note === "string" && row.note !== "" && !row.end;
 
 // An on or off switch, drawn only: the whole row it sits in is what's pressed. Drawn as Herdr's
 // own settings draw one, at a row's size, with an outline so one that's off still reads as a switch.
@@ -246,7 +251,26 @@ export class Menu {
                             h_flex()
                               .min_w(0)
                               .gap(8)
-                              .child(div().min_w(0).truncate().child(row.label))
+                              // A long label pushes its note out altogether, so then one tooltip has both.
+                              .when(tells(row) && both(row), (e) =>
+                                e.map(
+                                  tipOn(
+                                    t,
+                                    `${row.id}-label`,
+                                    { title: row.label, under: row.note },
+                                    { cut: TEXT, px: (textEm(row.label) + textEm(row.note)) * TEXT * DRAWN + 8 },
+                                  ),
+                                ),
+                              )
+                              .child(
+                                div()
+                                  .min_w(0)
+                                  .truncate()
+                                  .child(row.label)
+                                  .when(tells(row) && !both(row), (e) =>
+                                    e.map(tipOn(t, `${row.id}-label`, row.label, { cut: TEXT })),
+                                  ),
+                              )
                               .when(Boolean(row.note), (e) =>
                                 e.child(
                                   div()
