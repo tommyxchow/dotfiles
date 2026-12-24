@@ -240,8 +240,9 @@ waits_on_me() {
 
 # What the worker started that still runs in the worktree it shares with a
 # live session, as a few words, or nothing. On Windows a session's end stops
-# all of it, detached or not (tried 2026-12-19), so it can't end by itself
-# then. One thing is missed: a server whose parent has ended and that isn't a
+# its programs, detached ones too, so it can't end by itself then. Only what
+# it had Windows itself start goes on, like the shared Chrome helper (tried
+# 2026-12-24). One thing is missed: a server whose parent has ended and that isn't a
 # dev tool orphans.sh knows, since that could be anyone's daemon. A lookup
 # that fails counts as something running.
 still_holds() {
