@@ -259,7 +259,7 @@ export default class SessionHead extends View {
                   ),
                 (home || space) &&
                   (label
-                    ? textButton("session-keep", keep, t, keeps)
+                    ? textButton("session-keep", keep, t, keeps, null, true)
                     : iconButton("session-keep", "mods/tc-docs/app-window.svg", true, t, keeps, keep)),
                 iconButton("session-close", "mods/tc-docs/x.svg", true, t, close, {
                   title: "Close this window",
