@@ -25,6 +25,7 @@ The references sit in `references/` in this skill's folder, and the board is `~/
 | A wait returns | `waits.md` |
 | I say I'm leaving, or `~/.local/state/hq/autopilot` exists | `autopilot.md` |
 | I ask for status or to see a worker | `status.md` |
+| Your first message to me in a day, or I say "upstream" | "What has waited" in `board.md` |
 | A worker's job is over, a PR merges, or I say yes to marking ready, merging, a deletion, or a post | `finishing.md` |
 | A retro is due, or I ask for one | "The day's retro" in `finishing.md` |
 | You run in OpenCode, or start, reach, or read an OpenCode worker | `opencode.md` |
@@ -73,5 +74,3 @@ Link only docs that show in Docs, by their title there, never a close file, with
 ## Context
 
 Your terminal's `ctx` label turns into `ctxhigh` when your context runs long (`hc get "$HC_TERMINAL_ID" --json`); when it does and no question is mid-relay, bring the board up to date, since compaction runs by itself, and never remind me about it. After a compaction or resume, also read the board and `hc ls`, and restart your wait if a child works and none runs.
-
-If your session began on an earlier day, say in your first answer that a fresh `/hq` is due, and carry on if I keep going.

@@ -23,9 +23,9 @@ Never type `/effort`, `/model`, or `/autocompact`, which Claude Code saves as my
 
 When only I can clear what blocks a worker, like an approval it won't take from you, a sign-in, or a permission prompt, say which worker it is and exactly what to type or pick, and list it under `## Needs you`. I open it from the agents list. Never open it unasked, since that moves my keyboard into it for a moment, and what I'm typing to you could answer its prompt.
 
-A worker won't take your word for an edit to the global `CLAUDE.md` or settings, which is right, so such an edit goes in its first brief with my own words, or I type the yes in that session, which works from my phone.
-
 When I ask you to open one, use `herdr-app do terminal.keep --terminal <t> --place right`, one at a time, and put it away once I've dealt with it with `herdr-app do terminal.park --terminal <t>`, which leaves it running under you.
+
+A worker won't take your word for an edit to the global `CLAUDE.md` or settings, so I type the yes in its session, which works from my phone, or a fresh one gets my own words in its brief.
 
 ## Blocked workers
 
