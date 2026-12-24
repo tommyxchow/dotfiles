@@ -937,7 +937,12 @@ export class Answers {
       const about = knownBy(asSidebar(note.q)),
         q = questions.find((q) => isReworded(about, asSidebar(q))) ?? questions.find((q) => isAlike(about, q)),
         key = q && this.noteKey(doc, q);
-      if (!q) this.keepNote(doc, note.q, note); // Its box goes, so the words are kept under what they were for.
+      if (!q) {
+        this.keepNote(doc, note.q, note); // Its box goes, so the words are kept under what they were for.
+        // What you go on typing is about the question with its number now, and with no box to go to it would be lost.
+        const next = note.focused && note.q.id && questions.find((q) => q.id === note.q.id);
+        if (next) this.typesNext = this.noteKey(doc, next);
+      }
       if (!q || this.notes.get(key)?.typed) continue;
       this.notes.delete(from);
       this.notes.set(key, Object.assign(note, { doc, q, key }));
@@ -1014,6 +1019,8 @@ export class Answers {
     this.catchUp(doc);
     this.keepNotes(doc, NOTE_IDLE);
     this.ready(doc);
+    if (this.typesNext) this.notes.get(this.typesNext)?.input.focus();
+    this.typesNext = null;
   }
 
   pick(doc, q, letter) {

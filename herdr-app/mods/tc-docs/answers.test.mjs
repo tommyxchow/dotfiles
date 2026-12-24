@@ -1,3 +1,4 @@
+import { InputState } from "../../test/fake-modules/gpui-base.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod, find, text, style } from "../../test/fake-host.mjs";
@@ -1466,6 +1467,21 @@ test("a note being typed as its question is worded another way goes on in the sa
   input.listeners.change({}, page.cx);
   input.listeners.blur({}, page.cx);
   assert.equal(kept()[first].note, "Make it small.");
+});
+
+test("a note being typed as its number comes to ask something else is kept, and what's typed next goes in the new box", async () => {
+  const page = await open(),
+    input = page.type(0, "Make it sm");
+  input.listeners.focus({}, page.cx);
+  page.files["picks.md"] = page.files["picks.md"]
+    .replace("Which direction?", "Delete the old rows?")
+    .replace("- **b. The reader.** Nicest.", "- **b. Never.** Safest.");
+  await page.docs.load(page.cx); // By the draw that follows it, since that one leaves the old box out.
+  const [first] = await keysNow(page),
+    box = page.docs.answers.notes.get(`${KEY}|${first}`).input;
+  assert.notEqual(box, input);
+  assert.deepEqual([box.value(), InputState.focused], ["", box]);
+  assert.equal(kept()[page.q[0]].note, "Make it sm");
 });
 
 test("a note being typed as its doc moves is kept where the doc went, in the same box", async () => {

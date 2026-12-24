@@ -1061,6 +1061,8 @@ export default class Docs extends View {
       const open = this.row ? null : this.doc(),
         up = open && this.changed.now && this.changed.on === marks(open).pieces;
       this.docs = docs;
+      // A box being typed in goes over to its question as it is now before the next draw, which would leave it out and take its keyboard.
+      if (open && this.answers.typingAt(open) >= 0 && this.doc()) this.answers.tick(this.doc());
       if (up && this.doc()) this.keepShown(this.doc());
       this.error = null;
       read = true;
