@@ -329,13 +329,17 @@ function ciOf(row, holds = false) {
   };
 }
 
-// The five steps for a row, or for a session with no row of its own (null). `plan` is whether it has a plan
-// file, `label` what its session said of itself, and `shipped` what it did last, when that's live, as its log entry.
+// The five steps for a row, or for a session with no row of its own (null), and null for one with nothing to say it's on a piece of
+// work: no row, no step it named, nothing shipped. A session's write-up is saved as plan.md too, so a plan file says that only until
+// it's `settled`, with nothing left in it for you. `plan` is whether it has one, `label` what its session said of itself, and `shipped` what it did last, when that's live, as its log entry.
 // Any row is proof of a change, and one on the main branch has shipped, whatever CI says of it: that goes on the last step. A step
 // its session named is behind it once the work has got past it.
 // `ready` is work at rest that's only left to push, which is at the last step, as an approved pull request is, and not still at Build.
 // `anew` is a session that went back to the start since it pushed the row, so that's behind it, and only a failure there still counts.
-export function stepsFor(given, { plan = false, label = null, shipped = null, ready = false, anew = false } = {}) {
+export function stepsFor(
+  given,
+  { plan = false, settled = false, label = null, shipped = null, ready = false, anew = false } = {},
+) {
   const row = anew && given?.main ? (given.also?.find((one) => !one.url) ?? null) : given,
     kept = anew && given?.main && !stateOf(given.state).loud ? null : given;
   const said = labelled(label),
@@ -348,7 +352,7 @@ export function stepsFor(given, { plan = false, label = null, shipped = null, re
           done: [...done, said?.now, shipped.live && "build"],
           ci: shipped.live === "passed" ? { state: "passed", says: stateOf("passed").says } : null,
         })
-      : said || plan
+      : said || (plan && !settled)
         ? stepsOf({ now: said?.now ?? "plan", done, ci: ciOf(kept) })
         : null;
   const { state, number, main } = row,

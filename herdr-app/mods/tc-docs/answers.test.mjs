@@ -2423,3 +2423,28 @@ test("each answer cut short keeps its own reason, whichever comes later, until i
   say(docs.doc(), asks[1], { sent: Date.now() });
   assert.equal(answers.failedOn(docs.doc()), null, "nor once one that went is changed");
 });
+
+test("a session's plan stands as finished only once none of its plans needs you, for the steps on its row", async () => {
+  const { publishPlans } = await loadMod("tc-docs/answers.js"),
+    { parseDoc } = await loadMod("tc-docs/docs.js");
+  const doc = (name, verdict, at) => ({
+    ...parseDoc(`${PLANS}/${name}.md`, `# ${name}\n\nVerdict: ${verdict}\n`, at),
+    path: `${PLANS}/${name}.md`,
+    key: `~/.claude/plans/${name}.md`,
+    at,
+  });
+  const from = { address: "t14", name: "hq" },
+    open = doc("open", "needs you: one question.", 1),
+    done = doc("done", "applied. It builds.", 2);
+  const settled = (...docs) => {
+    host.reset({
+      terminals: [HQ],
+      shared: { "tc.docs.answers": Object.fromEntries(docs.map(({ key }) => [key, { from, said: {} }])) },
+    });
+    publishPlans(docs);
+    return host.state.shared["tc.docs.plans"].map((plan) => [plan.title, Boolean(plan.settled)]);
+  };
+  assert.deepEqual(settled(done), [["done", true]]);
+  assert.deepEqual(settled(open), [["open", false]]);
+  assert.deepEqual(settled(open, done), [["done", false]], "a write-up finished since doesn't end the plan it's on");
+});

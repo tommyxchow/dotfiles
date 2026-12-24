@@ -44,7 +44,7 @@ const stepsOf = (t, row, step, now) =>
         .w(STEPS.length * step)
         .flex_none()
         .text_color(t.dim)
-        .child("No steps yet")
+        .child("No steps")
     : stepColumns(t, row.id, row.steps, now, step, {
         tall: 20,
         each: ({ name, at, why, ci }, cell) => {

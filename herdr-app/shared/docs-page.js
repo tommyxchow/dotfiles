@@ -27,7 +27,7 @@ export const DOC_LIST = "tc.docs.list";
 // Whether a doc that was in the first of those was dealt with. One that was deleted or moved has left both.
 export const isDealtWith = (path, needs, list) =>
   !(needs ?? []).some((doc) => doc.path === path) && (list ?? []).some((doc) => doc.path === path);
-// The plans of sessions running now, for the sidebar's agents: { address, path, title } each.
+// The plans of sessions running now, for the sidebar's agents: { address, path, title } each, with `settled` on one whose verdict leaves nothing for you.
 export const PLANS = "tc.docs.plans";
 
 // And under this one, what those docs ask, for the sidebar to answer: { key, path, title, at, asked,

@@ -547,6 +547,9 @@ test("what a session says of itself counts unless GitHub says something worse, o
   assert.equal(drawn(null, { shipped: { live: "merged" } }), "–✓––✓");
   assert.equal(drawn(null, { shipped: {} }), "––––✓", "one written by hand says only that it shipped");
   assert.equal(drawn(null, { label: "plan,build,review,uat", shipped: { live: "passed" } }), "✓✓✓✓✓");
+  assert.equal(drawn(null, { plan: true, settled: true }), undefined, "a finished write-up is no plan under way");
+  assert.equal(drawn(null, { plan: true, settled: true, label: "build" }), "✓●––○");
+  assert.equal(drawn({ state: "lines" }, { plan: true, settled: true }), "✓●––○");
   assert.equal(drawn(null), undefined, "nothing is known, so there's no bar");
 });
 

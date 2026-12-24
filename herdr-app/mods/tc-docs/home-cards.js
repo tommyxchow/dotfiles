@@ -249,7 +249,7 @@ function look(t, id, it, wide) {
 // ---- the agent on its steps
 
 // Nothing is known of its work, so there are no steps: five empty marks would read as none of them done.
-const UNKNOWN = { name: "No steps yet", count: "" },
+const UNKNOWN = { name: "No steps", count: "" },
   NOTHING = { name: "", count: "" };
 const BESIDE = 6; // Between it and the words.
 const CLEAR = 2; // Between its feet and the mark, or an × reads as part of them.

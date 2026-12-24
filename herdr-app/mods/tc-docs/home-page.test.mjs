@@ -556,7 +556,7 @@ test("Agents has every agent, as cards or by their steps, and is on the one it w
     [t.foreground, stateColor(t, "wrong")],
     "its dot has the red, so its words don't",
   );
-  assert.match(text(page.at("work-scratch")), /A look aroundNo steps yetIdle/);
+  assert.match(text(page.at("work-scratch")), /A look aroundNo stepsIdle/);
   assert.equal(page.at("steps-scratch"), null, "and no bar, which would say none of them is done");
   assert.equal(page.at("work-pr"), null, "a pull request isn't one of the agents");
   assert.equal(text(page.at("section-loose")), "Your pull requests1Fix uploads#3 in review");

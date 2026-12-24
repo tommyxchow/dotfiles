@@ -198,6 +198,7 @@ export class Work {
       wrong: Boolean(row && stateOf(row.state).loud),
       steps: stepsFor(found ? null : row, {
         plan: Boolean(plan),
+        settled: Boolean(plan?.settled),
         label,
         ready,
         anew,

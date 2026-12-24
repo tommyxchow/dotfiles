@@ -5,7 +5,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, TextView, Textarea, TextareaState } from "gpui-base";
 import { home, run, shared, setShared, terminals } from "herdr";
-import { needsYou, taskName, whenIn } from "./docs.js";
+import { isFinished, needsYou, taskName, whenIn } from "./docs.js";
 import { questionsIn, missedSome, pictureOf, isAnswered, answerText } from "./questions.js";
 import { commentsOn, commentsText } from "./comment-store.js";
 import { lookClose } from "./pins.js";
@@ -442,7 +442,10 @@ export function publishPlans(docs) {
     sessions = sessionFinder();
   for (const doc of docs.filter(isPlan).sort((a, b) => b.at - a.at)) {
     const { address } = sessions.of(doc, taskName(doc)) ?? {};
-    if (address && !found.has(address)) found.set(address, { address, path: doc.path, title: doc.title });
+    if (!address) continue;
+    if (!found.has(address))
+      found.set(address, { address, path: doc.path, title: doc.title, ...(isFinished(doc) && { settled: true }) });
+    else if (!isFinished(doc)) delete found.get(address).settled;
   }
   const plans = [...found.values()];
   if (JSON.stringify(plans) !== JSON.stringify(shared(PLANS) ?? [])) setShared(PLANS, plans);
@@ -450,6 +453,7 @@ export function publishPlans(docs) {
 
 const asSidebar = (q) => ({ id: q.id, title: plain(q.title), options: choices(q) });
 
+  // Settled only once all of its plans are: a write-up it finished since doesn't end the plan it's still on.
 // Keeps each doc's answers in step with its session, which edits the doc as it works on them:
 // - A question that asks the same, written another way, keeps its answer (isReworded), sent or not.
 // - A new verdict over questions that are all answered waits until that session stops, so its edits on
