@@ -37,6 +37,9 @@ export function agentsNow(all = terminals()) {
 // A terminal's status as a row draws it: "waiting" in place of "working" when it only waits.
 export const shownStatus = (k) => (waitingOnly(k) ? "waiting" : k?.status);
 
+// One that stopped at a limit of its plan, by what it says: "You've hit your 5-hour limit · resets 7pm (America/Los_Angeles)".
+export const atLimit = ({ says }) => /\bhit your\b.*\blimit\b/i.test(says ?? "");
+
 // What a waiting session waits on: the commands it left running, by the description each was started with. One that
 // never ends, like a dev server, keeps it waiting for good, so its last words alone would never say why. HQ always has
 // a wait of its own running, so there its words say more.

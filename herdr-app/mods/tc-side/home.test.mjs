@@ -315,7 +315,8 @@ test("HQ's row and Home say you can go from HQ's file, and stay while a session 
       },
     ];
   const said = async (files, status, more = {}) => {
-    const terminals = [lead, worker("nav", { status, turn: status === "working" ? 0 : 1 })],
+    const report = more.says && { app: "claude-code", state: status, msg: more.says },
+      terminals = [lead, worker("nav", { status, turn: status === "working" ? 0 : 1, ...(report && { report }) })],
       inbox = await part("inbox", { files, terminals, ...more });
     inbox.tick();
     const leave = host.state.shared[LEAVE],
@@ -354,6 +355,16 @@ test("HQ's row and Home say you can go from HQ's file, and stay while a session 
     "either answer alone leaves it stuck",
   );
   assert.deepEqual(await said(asks, "working"), [null, ""], "it has other work meanwhile");
+  const stopped = (says) => said({ "board.md": clear, "can-go.json": fact }, "error", { says });
+  assert.equal(
+    (await stopped("API Error: Connection lost mid-response."))[1],
+    "Stay a minute.nav is stuck until you answer.",
+  );
+  assert.deepEqual(
+    await stopped("You've hit your 5-hour limit · resets 7pm (America/Los_Angeles)"),
+    [null, ""],
+    "nothing you say gets it past its limit",
+  );
 });
 
 test("a question's picture is under it in the Inbox, opens big beside the sidebar with the question open, and goes once that's answered", async () => {

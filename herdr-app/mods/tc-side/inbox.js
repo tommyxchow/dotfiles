@@ -77,6 +77,7 @@ import { selectable } from "./shared/select.js";
 import { changedDot } from "./shared/changed.js";
 import { count, day, momentTip } from "./shared/format.js";
 import { STOPPED } from "./shared/home-data.js";
+import { atLimit } from "./shared/waiting.js";
 import { appIcon, harnessIcon } from "./shared/app-icon.js";
 import { answered, capital, listOf, named, shownLetter } from "./shared/decision.js";
 import { SMALL_LETTER, letterAt, letterBox } from "./shared/choice-letter.js";
@@ -679,7 +680,7 @@ export class Inbox {
     return its ? { address: its, there: true, pick: doesOf(ask) } : { address: hqTerminal()?.address ?? null };
   }
 
-  // What says whether you can leave (shared/leave.js). A question only stops its session once that has nothing else to do.
+  // What says whether you can leave (shared/leave.js). One at its plan's limit can't go on before that resets, whatever you say to it. A question only stops its session once that has nothing else to do.
   forLeave() {
     if (loading() || this.board === undefined) return null;
     const answers = this.answers(),
@@ -687,7 +688,7 @@ export class Inbox {
       clear = this.quiet(answers)?.kind === "clear";
     this.sessions = this.agents();
     const stops = [
-      ...[only, ...stopped].filter(Boolean).map(({ name }) => ({ name, number: null })),
+      ...[only, ...stopped].filter((one) => one && !atLimit(one)).map(({ name }) => ({ name, number: null })),
       ...waiting.flatMap((ask) => {
         const owner = this.owner(ask.path, ask.who),
           k = owner?.address && terminals().find((one) => one.address === owner.address);
