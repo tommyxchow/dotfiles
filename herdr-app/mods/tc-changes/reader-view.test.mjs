@@ -148,7 +148,9 @@ async function open({
     };
   // Done once nothing has been out for a few turns: its loops for commands and the folder watch never end.
   const settle = async () => {
-    for (let quiet = 0, i = 0; quiet < 4 && i < 1000; i++) {
+    // GitHub's Windows machines once took over five seconds to load it.
+    for (let quiet = 0, end = Date.now() + 30_000; quiet < 4;) {
+      assert.ok(Date.now() < end, "the panel never finished loading");
       quiet = busy || panel.loading || !panel.root ? 0 : quiet + 1;
       await new Promise((resolve) => setTimeout(resolve, 5));
     }
