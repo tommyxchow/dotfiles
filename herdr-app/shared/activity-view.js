@@ -31,42 +31,64 @@ export const reportPath = (entry) => `${dir()}/${REPORTS}/${entry.report}`;
 // With no log yet there's no folder to watch, and its first entry should show within a few seconds.
 const RETRY_MS = 5000;
 
+// A turn's end or a push writes several lines one after the other, and working out what the log says takes our panels' engine over
+// a tenth of a second, so it's read once no more has come for a moment, or after a few seconds of them.
+const SETTLED_MS = 600,
+  SETTLED_MOST = 3000;
+
+// The days read so far and what they came to, for every page and list that has this copy of the file.
+const read = new Map(), // By a day file's path: { text, lines }.
+  worked = new Map(), // By how many days: { days, said }, the few asked for last.
+  WORKED_MOST = 3;
+let most = 0; // The most days any of them has read.
+
 // The log's lines, read again as it grows.
 export class LogReader {
   // `days` is how many of the newest days that have anything are read, and one more, since a push in
   // the night can be about the day before's work.
   constructor(days) {
     this.days = days;
-    this.known = new Map();
   }
 
   async lines() {
+    return (await this.byDay()).days.flat();
+  }
+
+  // The lines of each day, which are the very same list as long as nothing was added to that day, and the oldest day's file, which
+  // `days` leaves out, or null. A page can ask for more days while it reads, so how many is settled first.
+  async byDay() {
+    const asked = this.days;
+    most = Math.max(most, asked);
     const files = (await fs.readdir(dir()).catch(() => []))
       .map((file) => (typeof file === "string" ? file : file.name))
       .filter((name) => name.endsWith(".jsonl") && dayIn(name))
       .sort();
-    const names = files.slice(-this.days - 1),
-      lines = [];
-    this.before = files.length > this.days ? names[0] : null;
-    for (const name of names) lines.push(...(await this.linesOf(name)));
-    for (const name of this.known.keys()) if (!names.includes(name)) this.known.delete(name);
-    return lines;
+    const names = files.slice(-asked - 1),
+      before = files.length > asked ? names[0] : null,
+      days = [];
+    for (const name of names) days.push(await this.linesOf(name));
+    const kept = new Set(files.slice(-most - 1).map((name) => `${dir()}/${name}`));
+    for (const path of read.keys()) if (!kept.has(path)) read.delete(path);
+    this.before = before;
+    return { asked, days, before };
   }
 
   // When the days asked for start, since `lines` has the one before too. Null when that's all there is.
-  from() {
-    return this.before && new Date(`${dayIn(this.before)}T00:00`).setHours(24);
+  from(before = this.before) {
+    return before && new Date(`${dayIn(before)}T00:00`).setHours(24);
   }
 
   // A day's file only ever grows, so each look reads what was added.
   async linesOf(name) {
-    const text = await readTextFile(`${dir()}/${name}`).catch(() => null);
-    if (text == null) return this.known.get(name)?.lines ?? [];
-    const was = this.known.get(name),
-      end = text.lastIndexOf("\n") + 1,
-      grew = was && text.startsWith(was.text);
-    const lines = grew ? [...was.lines, ...linesIn([text.slice(was.text.length, end)])] : linesIn([text.slice(0, end)]);
-    this.known.set(name, { text: text.slice(0, end), lines });
+    const path = `${dir()}/${name}`,
+      text = await readTextFile(path).catch(() => null),
+      was = read.get(path);
+    if (text == null) return was?.lines ?? [];
+    const now = text.slice(0, text.lastIndexOf("\n") + 1);
+    if (was?.text.startsWith(now)) return was.lines; // Another look may already have more.
+    const grew = was && now.startsWith(was.text),
+      lines = grew ? [...was.lines, ...linesIn([now.slice(was.text.length)])] : linesIn([now]);
+    read.set(path, { text: now, lines });
     return lines;
   }
 
@@ -79,9 +101,12 @@ export class LogReader {
         await load(cx);
         for (;;) {
           await next;
-          next = watchFolder(dir());
-          next.catch(() => {});
-          await cx.sleep(150); // Two sessions often write at once.
+          const until = Date.now() + SETTLED_MOST;
+          for (let more = true; more && Date.now() < until;) {
+            next = watchFolder(dir());
+            next.catch(() => {});
+            more = await Promise.race([next.then(() => true), cx.sleep(SETTLED_MS).then(() => false)]);
+          }
           await load(cx);
         }
       } catch {
@@ -105,21 +130,38 @@ export class ActivityLog extends LogReader {
     this.ready = false;
   }
 
-  async load(cx) {
-    const lines = await this.lines(),
-      from = this.from(),
-      entries = entriesOf(lines).filter((entry) => !from || entry.at >= from),
-      more = Boolean(this.before);
-    // A session's closing line can say its harness and add no entry.
-    const apps = appsIn(lines),
+  // What the log says, worked out once for all who read as many days of it.
+  async said() {
+    const { asked, days, before } = await this.byDay(),
+      was = worked.get(asked);
+    if (was?.days.length === days.length && was.days.every((lines, i) => lines === days[i])) return was.said;
+    const lines = days.flat(),
+      from = this.from(before),
+      apps = appsIn(lines), // A session's closing line can say its harness and add no entry.
       pushes = pushesIn(lines),
       asks = asksOf(lines),
-      told = JSON.stringify([...apps.names, ...pushes, ...asks]);
+      said = {
+        entries: entriesOf(lines).filter((entry) => !from || entry.at >= from),
+        pushes,
+        asks,
+        apps,
+        more: Boolean(before),
+        told: JSON.stringify([...apps.names, ...pushes, ...asks]),
+      };
+    worked.delete(asked);
+    worked.set(asked, { days, said });
+    if (worked.size > WORKED_MOST) worked.delete(worked.keys().next().value);
+    return said;
+  }
+
+  async load(cx) {
+    const said = await this.said(),
+      { entries } = said;
     if (
       this.ready &&
-      this.more === more &&
-      this.told === told &&
-      JSON.stringify(entries) === JSON.stringify(this.entries)
+      this.more === said.more &&
+      this.told === said.told &&
+      (entries === this.entries || JSON.stringify(entries) === JSON.stringify(this.entries))
     )
       return;
     // The headlines a screen can show are there before its rows are, and the rest follow (gist.js).
@@ -127,7 +169,7 @@ export class ActivityLog extends LogReader {
     await ready(this.shows(entries).slice(0, SCREENFUL), cx);
     if (turn < this.shown) return; // A later load was done first.
     this.shown = turn;
-    Object.assign(this, { entries, pushes, asks, more, apps, told, ready: true });
+    Object.assign(this, said, { ready: true });
     cx.notify();
     cx.spawn(async (cx) => {
       const any = await ready(entries, cx);
