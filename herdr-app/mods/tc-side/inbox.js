@@ -80,7 +80,17 @@ import { appIcon, harnessIcon } from "./shared/app-icon.js";
 import { answered, capital, listOf, named, shownLetter } from "./shared/decision.js";
 import { SMALL_LETTER, letterAt, letterBox } from "./shared/choice-letter.js";
 import { choiceRows, idBesideIcons, letterPx } from "./shared/decided-view.js";
-import { BOTH_PX, LATE_MS, bothButton, bothFailed, heldTip, isHeld, isLate, waitsIn } from "./shared/deliver.js";
+import {
+  BOTH_PX,
+  LATE_MS,
+  bothButton,
+  bothFailed,
+  heldTip,
+  isHeld,
+  isLate,
+  onItsWay,
+  waitsIn,
+} from "./shared/deliver.js";
 import { answersTo, stillAsked } from "./shared/doc-answers.js";
 import { figures } from "./shared/figures.js";
 import {
@@ -93,7 +103,7 @@ import {
   shutPicture,
   wentForPaste,
 } from "./shared/ask-picture.js";
-import { faced, iconButton } from "./shared/buttons.js";
+import { faced, iconButton, textButton } from "./shared/buttons.js";
 import { sidebarWidth } from "./shared/page-buttons.js";
 import { appsIn } from "./shared/harness.js";
 import { called } from "./shared/hq.js";
@@ -191,6 +201,7 @@ const recommends = ({ options = [] }) => {
   return { letter: best?.letter ?? null, pick: named(best) || null, why: best?.label ? best.why || null : null };
 };
 
+const COPIED_MS = 1500; // Long enough to see that it was.
 const LEFT = {
   gone: () => "No longer asked, never sent",
   maybe: ({ to }) => `No longer asked. ${to} may have this already: the sidebar reloaded while it was sending.`,
@@ -234,6 +245,11 @@ export class Inbox {
     this.on = new Set(); // What of this the pointer is on: its list, or the card you answer in over it.
     this.cardAt = 0; // When it came onto that card.
     this.answering = new Answering(() => this.answers().groups);
+    this.answering.hq = () => {
+      const hq = hqTerminal();
+      return hq ? { address: hq.address, name: nameOf(hq) } : null;
+    };
+    this.copied = null; // The words just copied off a row whose question is gone, for the check on its button.
     this.answering.went = (group, ask) => this.confetti.sent(rowOf(group, ask));
     this.own = new OwnWords(this.answering, {
       groups: () => this.answers().groups,
@@ -2577,62 +2593,108 @@ export class Inbox {
 
   // What you wrote for a line HQ took away before it went, with those (`left` in answering.js).
   leftOvers(t) {
-    return this.answers().left.map((one, i) =>
-      this.lay(
-        `left-${i}`,
-        h_flex()
-          .id(`left-over-${i}`)
-          .px(8)
-          .py(6)
-          .gap(6)
-          .flex_none()
-          .items_start()
-          .line_height(`${LINE_PX}px`)
-          .child(
-            h_flex()
-              .w(this.lead || ICON + 2)
-              .h(LINE_PX)
-              .flex_none()
-              .items_center()
-              .child(svg(PENCIL).size(ICON).text_color(t.muted)),
-          )
-          .child(
-            v_flex()
-              .flex_1()
-              .min_w(0)
-              .child(div().text_color(t.muted).child(capital(one.title)))
-              .child(
-                div()
-                  .text_color(lookOf(t).faint)
-                  .child(
-                    namedLines(t, LEFT[one.why](one), [
-                      { name: one.why === "hq" ? "HQ" : one.to, app: programAt(one.at) },
-                    ]),
-                  ),
-              )
-              .child(selectable(`left-over-${i}-says`, one.note.trim(), t.foreground)),
-          )
-          .child(
-            h_flex()
-              .h(LINE_PX)
-              .flex_none()
-              .items_center()
-              .child(
-                iconButton(
-                  `put-away-${i}`,
-                  "mods/tc-docs/x.svg",
-                  true,
-                  t,
-                  (cx, e) => {
-                    if (isTwice(e)) return;
-                    this.answering.putAway(one);
-                    cx.notify();
-                  },
-                  "Dismiss",
+    return this.answers().left.map((one, i) => this.leftOver(t, one, i));
+  }
+  // An × alone would throw your words away, so they can be sent or copied from here too. One that may have arrived, or that
+  // something still asks, is only copied.
+  leftOver(t, one, i) {
+    const to = one.why === "gone" ? this.answering.takes(one) : null,
+      sent = this.answering.leavingOf(one),
+      name = to && called(to.name, to.address),
+      isGoing = Boolean(sent?.at);
+    const says = isGoing
+        ? isHeld(sent.to.address, sent.at)
+          ? (bothFailed(sent.to.address, sent.at) ?? waitsIn(sent.to.name))
+          : onItsWay(sent.to.name)
+        : sent?.why
+          ? `Couldn't send to ${called(sent.to.name, sent.to.address)}: ${sent.why}.`
+          : LEFT[one.why](one),
+      who = sent ? { name: called(sent.to.name, sent.to.address), app: programAt(sent.to.address) } : null;
+    const isCopied = this.copied === one.note;
+    const copy = textButton(
+      `copy-left-${i}`,
+      isCopied ? "Copied" : "Copy",
+      t,
+      (cx) => {
+        cx.write_to_clipboard(one.note.trim());
+        this.copied = one.note;
+        cx.spawn(async (cx) => {
+          await cx.sleep(COPIED_MS);
+          if (this.copied === one.note) this.copied = null;
+          cx.notify();
+        });
+      },
+      null,
+      true,
+    );
+    const actions = isGoing
+      ? isHeld(sent.to.address, sent.at)
+        ? [bothButton(t, `both-left-${i}`, sent.to.address, sent.at)]
+        : []
+      : [
+          ...(to
+            ? [
+                textButton(`send-left-${i}`, `Send to ${name}`, t, (cx) =>
+                  cx.spawn((cx) => this.answering.sendLeft(one, to, cx)),
                 ),
+              ]
+            : []),
+          copy,
+        ];
+    return this.lay(
+      `left-${i}`,
+      h_flex()
+        .id(`left-over-${i}`)
+        .px(8)
+        .py(6)
+        .gap(6)
+        .flex_none()
+        .items_start()
+        .line_height(`${LINE_PX}px`)
+        .child(
+          h_flex()
+            .w(this.lead || ICON + 2)
+            .h(LINE_PX)
+            .flex_none()
+            .items_center()
+            .child(svg(PENCIL).size(ICON).text_color(t.muted)),
+        )
+        .child(
+          v_flex()
+            .flex_1()
+            .min_w(0)
+            .child(div().text_color(t.muted).child(capital(one.title)))
+            .child(
+              div()
+                .text_color(lookOf(t).faint)
+                .child(
+                  namedLines(t, says, [who ?? { name: one.why === "hq" ? "HQ" : one.to, app: programAt(one.at) }]),
+                ),
+            )
+            .child(selectable(`left-over-${i}-says`, one.note.trim(), t.foreground))
+            .when(actions.length > 0, (el) => el.child(h_flex().mt(6).gap(6).children(actions))),
+        )
+        .child(
+          h_flex()
+            .h(LINE_PX)
+            .flex_none()
+            .items_center()
+            .when(isGoing, (el) => el.invisible())
+            .child(
+              iconButton(
+                `put-away-${i}`,
+                "mods/tc-docs/x.svg",
+                true,
+                t,
+                (cx, e) => {
+                  if (isTwice(e)) return;
+                  this.answering.putAway(one);
+                  cx.notify();
+                },
+                "Dismiss",
               ),
-          ),
-      ),
+            ),
+        ),
     );
   }
 

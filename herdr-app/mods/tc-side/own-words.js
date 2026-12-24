@@ -133,7 +133,7 @@ export class OwnWords {
       return;
     }
     // HQ or its doc has written it another way, given it other choices or moved the doc, and it's still the one you're in.
-    const ask = this.answering.heir(this.at.ask, groups),
+    const ask = this.answering.heir(this.at.ask, groups, false),
       group = ask && groups.find(({ asks }) => asks.includes(ask));
     if (!ask) return;
     if (opened === this.at.id) this.answering.opened = idOf(group, ask);

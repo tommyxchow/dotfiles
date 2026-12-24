@@ -3,7 +3,7 @@
 // page's row and go to the session that asked. A doc question's answer is kept where Docs keeps
 // it, so either place shows what the other picked. inbox.js draws them.
 
-import { run, setShared, shared } from "herdr";
+import { run, setShared, shared, terminals } from "herdr";
 import { alike, answerText, inDoc, isAnswered, sameChoice, sameQuestion, says } from "./shared/answer-text.js";
 import {
   ANSWERS,
@@ -13,6 +13,7 @@ import {
   goesOn,
   goingSince,
   hasWords,
+  withoutWords,
   isChanged,
   keepAnswers,
   landed,
@@ -73,7 +74,7 @@ const SENT_SHOWN_MS = 60000;
 // question out of the doc: { said: { [board key]: { pick, note, sent, was } }, links: { [board key]:
 // { doc, key, options, title, asked, id } }, sending: { [group]: when it began }, out: { [group]: what is on its way, for a
 // sidebar that reloads meanwhile (`resume`) }, lost: what that left unsaid, kept as `failed` is, open: the numbers on the board,
-// wrote: what you wrote in your own words and haven't sent, as [{ ask, pick, note, inDoc }], with whether its doc has the note too (`track`) }.
+// lines: the board's own, with those gone for less than a day (`pair`), wrote: what you wrote in your own words and haven't sent, as [{ ask, pick, note, inDoc }], with whether its doc has the note too (`track`) }.
 // A link's `title` is the doc's, and `asked` is the board's line as an answer keeps it. One with `apart` and no doc
 // is a line HQ turned into another question, `apart` being the key of the doc's old one, whose answer isn't this one's.
 const own = () => ({ said: {}, links: {}, sending: {}, out: {}, lost: [], wrote: [], ...shared(OWN) });
@@ -91,7 +92,8 @@ const without = (all, key) => {
 // the doc, since two of them can ask the same thing under one number.
 const boardKeyOf = (q) =>
   [q.number, q.who, q.doc && slash(q.doc), q.text, ...q.options.map((o) => o.letter + o.label)].join("|");
-const asBoard = (q) => ({ id: q.number, title: q.text, options: q.options });
+const asBoard = (q) => ({ id: q.number, title: q.text, options: q.options }),
+  asLine = (q) => ({ ...asBoard(q), boardKey: boardKeyOf(q), who: q.who, path: q.doc });
 // Whether an answer was given to `who`'s question in the doc at `path`. HQ can name the doc later than the question, or
 // one can't be found for a moment, so a doc is another only where both are known. One kept before 12/21 says neither.
 const isTheirs = (asked, { who, path }) =>
@@ -107,6 +109,44 @@ const goesTo = (answer, q) =>
     String(answer.asked.id) === String(q.number) &&
     sameQuestion(answer.asked.title, q.text) &&
     isTheirs(answer.asked, { who: q.who, path: q.doc }));
+// How a line of the board's is told to be one it had before (`pair`), for an answer that hasn't gone: HQ words a line again as it learns
+// more, often while you're answering it, and what you typed is in sight there before you send it. Its words go first, since they
+// say more than a number that another question can have by now. An answer that went is `isSameLine`'s, as nobody looks at it again.
+const byWords = (line, q) => sameQuestion(line.title, q.text),
+  byNumber = (line, q) => String(line.id) === String(q.number),
+  SAME = [(line, q) => byNumber(line, q) && byWords(line, q), byWords, byNumber];
+// Whether a pick still says there what it did, by the choices it was made from (`sameAs`).
+// Whether an answer is the one that went as `sent`: the same words, or with none the same choice. A letter alone can mean another by now.
+const isWhatWent = (sent, { pick = null, note = null, asked } = {}) =>
+  note?.trim()
+    ? sent.note?.trim() === note.trim()
+    : Boolean(pick) &&
+      sent.picked === pick &&
+      !sent.note?.trim() &&
+      (!asked?.of || pickStays(pick, asked, sent.options));
+// Whether a pick still means the same under other words. "Yes" says nothing without what it was to, so it goes only with those.
+const holdsUp = (pick, options, was, now) =>
+  sameQuestion(was, now) || !/^(?:yes|no|ok|go|skip)\b/i.test(options.find((o) => o.letter === pick)?.label ?? "");
+const pickStays = (pick, asked, options) => {
+  const option = options.find((o) => o.letter === pick);
+  return Boolean(
+    option &&
+    asked?.of
+      ?.split("|")
+      .slice(1)
+      .includes(`${pick} ${alike(option.label || option.why || "")}`),
+  );
+};
+// An unsent answer on a line HQ has worded another way or given other choices, or null with nothing of it left. What it was a
+// correction of went to the old line, so this is a first answer.
+function movedTo(q, answer) {
+  const pick =
+    pickStays(answer.pick, answer.asked, q.options) && holdsUp(answer.pick, q.options, answer.asked.title, q.text)
+      ? answer.pick
+      : null;
+  const moved = { ...answer, pick, words: null, sent: null, was: null };
+  return isUnsent(moved) ? { ...moved, asked: { ...answer.asked, ...knownBy(asLine(q)) } } : null;
+}
 // What each session is on another round of, by its address or its name.
 export const beingRedone = () => reworking(own().said);
 // Where a question is answered: open in the list, or in the card over its row.
@@ -115,6 +155,10 @@ const recommended = (ask) => ask.options.find((o) => o.recommended);
 // What was just picked and isn't kept yet, as { id, group, ask, letter, value } (`press`). It outlives a reload, as nothing else of
 // a mod's does but what's shared, which is what takes long.
 const pressed = () => (globalThis[Symbol.for("tc.side.pressed")] ??= []);
+
+const leftId = ({ ask, note }) => `left|${JSON.stringify([ask.boardKey ?? ask.key, note])}`;
+export const leftText = ({ ask, note }) =>
+  `${ask.id ? `On question ${ask.id}, ` : "On "}"${ask.title}", which isn't asked any more: ${note.trim()}\n\nAnswered in the sidebar.`;
 
 export class Answering {
   // `now` gives the groups as they are at that moment, for one that waited its turn.
@@ -129,6 +173,8 @@ export class Answering {
     this.pressedAt = new Map();
     this.queued = new Map();
     this.failed = [];
+    this.hq = () => null; // { address, name } while it runs, which inbox.js says.
+    this.leaving = new Map(); // Why words sent on their own didn't go (`sendLeft`): { why, to }.
     this.quiet = new Set();
     this.opened = this.carded = null;
     this.seen = {};
@@ -278,13 +324,13 @@ export class Answering {
   told(ask) {
     return lastSaidOf((ask.doc ? answersTo(ask.doc) : own()).said, ask.key, ask.id);
   }
-  keep(ask, value, before = null) {
+  keep(ask, value, before = null, from = null) {
     // One the board asks too is joined to its doc's question at once, so it stays with that one if HQ gives its number to another.
     if (ask.doc) {
       say(ask.doc, ask, value);
       if (ask.boardKey) this.join(ask);
     } else keepOwn({ said: { ...own().said, [ask.key]: value } });
-    this.track(ask, value, before);
+    this.track(ask, value, before, from);
   }
   // Keeps what you wrote with a question's answer. One that went is changed by it, as by another pick, and Docs has to hear of
   // that, since its doc may count as done.
@@ -337,11 +383,17 @@ export class Answering {
   }
   // What is kept for the board, without the questions it no longer asks.
   forget(questions) {
-    this.typing?.keep();
+    // Where another window read the board first, what you're typing goes on its line in its new words, in place of what was kept.
+    const from = this.opened,
+      at = this.typing?.at?.ask.boardKey,
+      ahead = Boolean(at) && from === `hq|${at}` && (own().lines ?? []).some(({ was }) => was.includes(at));
+    if (!ahead) this.typing?.keep();
     this.catchUp();
-    this.stay(questions);
-    this.reword(questions);
-    this.part(questions);
+    const went = this.pair(questions);
+    this.stay(questions, went);
+    if (ahead && this.opened === from) this.typing.keep();
+    this.reword(questions, went);
+    this.part(questions, went);
     const asked = new Set(questions.map(boardKeyOf)),
       open = questions.map((q) => q.number),
       { said, links, open: before } = own(),
@@ -386,21 +438,118 @@ export class Answering {
       });
   }
 
+  // Which line each one that's gone went on as, as a Map of its old key to that question. No two go on as one, nor one as two, and
+  // one that's still there goes nowhere. The board's lines are kept for it, with the keys each had before (`was`), and those that
+  // left it for a day, since HQ can take one off and put it back in other words.
+  pair(questions) {
+    const now = Date.now(),
+      { said, links, lines = [] } = own(),
+      keys = new Set(questions.map(boardKeyOf)),
+      known = new Map(lines.map((line) => [line.key, line]));
+    // Answers from before lines were kept.
+    for (const [key, { asked, id }] of [...Object.entries(said), ...Object.entries(links)])
+      if (asked?.who && !known.has(key) && !lines.some((line) => line.was.includes(key)))
+        known.set(key, {
+          key,
+          id: asked.id ?? id,
+          title: asked.title,
+          who: asked.who,
+          path: asked.path ?? null,
+          was: [],
+        });
+    const left = [...known.values()]
+        .filter((line) => !keys.has(line.key) && now - (line.gone ?? now) < GONE_MS)
+        .sort((a, b) => (b.gone ?? now) - (a.gone ?? now)),
+      fresh = questions.filter((q) => !known.has(boardKeyOf(q))),
+      went = new Map();
+    for (const isIt of SAME)
+      for (const q of fresh) {
+        if ([...went.values()].includes(q)) continue;
+        const line = left.find(
+          (one) => !went.has(one.key) && one.who && isTheirs(one, { who: q.who, path: q.doc }) && isIt(one, q),
+        );
+        if (line) went.set(line.key, q);
+      }
+    const next = questions.map((q) => {
+      const key = boardKeyOf(q),
+        from = [...went].find(([, one]) => one === q)?.[0],
+        was = from ? [...known.get(from).was, from] : (known.get(key)?.was ?? []);
+      return {
+        key,
+        id: q.number,
+        title: q.text,
+        who: q.who,
+        path: q.doc ?? null,
+        was: was.filter((old) => !keys.has(old)),
+      };
+    });
+    next.push(
+      ...left
+        .filter(({ key }) => !went.has(key))
+        .map((line) => ({
+          ...line,
+          was: line.was.filter((old) => !keys.has(old)),
+          gone: line.gone ?? now,
+        })),
+    );
+    if (JSON.stringify(next) !== JSON.stringify(lines)) keepOwn({ lines: next });
+    // Another window can have read the board first, and paired them.
+    for (const { key, was } of next)
+      for (const old of was) {
+        const q = !went.has(old) && questions.find((q) => boardKeyOf(q) === key);
+        if (q) went.set(old, q);
+      }
+    return went;
+  }
+  // Every key the line with this one has had.
+  keysOf(key) {
+    const line = (own().lines ?? []).find((one) => one.key === key || one.was.includes(key));
+    return line ? [line.key, ...line.was] : [key];
+  }
+  // Whether this answer to the line with this key is on its way, or may have arrived, under any wording the line has had. It stays
+  // where it is then. One written since is another answer.
+  isOut(key, answer) {
+    const { out, lost } = own(),
+      keys = this.keysOf(key),
+      its = (sent) => keys.includes(sent.boardKey) && isWhatWent(sent, answer);
+    return (
+      this.pressing.has(`hq|${key}`) ||
+      Object.values(out).some(({ asks, next }) => [...asks, ...next].some(its)) ||
+      lost.some(({ maybe, asks }) => maybe && asks.some(its))
+    );
+  }
+
   // A line HQ turned into another question under its number, while the doc still has the one that was answered, is
   // asked on its own until the doc has it too.
-  part(questions) {
+  // An answer that hasn't gone stays with its line instead (`pair`).
+  part(questions, went = new Map()) {
     const asked = new Set(questions.map(boardKeyOf)),
       { links } = own(),
-      gone = Object.entries(links)
-        .filter(
-          ([key, link]) =>
-            !asked.has(key) &&
-            (link.apart || (link.asked && (sentIn(link) || isAnswered(answersTo({ key: link.doc }).said[link.key])))),
-        )
-        .map(([, link]) => link);
+      stays = (key, link, q) => {
+        const answer = !link.apart && answersTo({ key: link.doc }).said[link.key];
+        return (
+          went.get(key) === q &&
+          isUnsent(answer) &&
+          !answer.was &&
+          !this.isOut(key, answer) &&
+          (!answer.pick ||
+            (pickStays(answer.pick, link.asked, q.options) &&
+              holdsUp(answer.pick, q.options, link.asked.title, q.text)))
+        );
+      },
+      gone = Object.entries(links).filter(
+        ([key, link]) =>
+          !asked.has(key) &&
+          (link.apart || (link.asked && (sentIn(link) || isAnswered(answersTo({ key: link.doc }).said[link.key])))),
+      );
     const apart = questions
       .filter((q) => !links[boardKeyOf(q)])
-      .map((q) => [q, gone.find((link) => link.id === q.number && !isReworded(link.asked, asBoard(q)))])
+      .map((q) => [
+        q,
+        gone.find(
+          ([key, link]) => link.id === q.number && !isReworded(link.asked, asBoard(q)) && !stays(key, link, q),
+        )?.[1],
+      ])
       .filter(([, link]) => link);
     if (apart.length)
       keepOwn({
@@ -423,10 +572,12 @@ export class Answering {
 
   // Everything you wrote in your own words and haven't sent is also in `wrote`, whatever becomes of its question and whichever
   // place keeps its answer, so it can always be shown. Every answer kept here goes through this. `before` is what it said till now.
-  track(ask, value, before = null) {
+  track(ask, value, before = null, from = null) {
     const { wrote } = own(),
       note = isUnsent(value) && value.note?.trim() ? value.note : null,
-      its = (one) => (one.note === before || hasWords(value.note, one.note)) && follows(one.ask, ask);
+      its = (one) =>
+        (one.note === before || hasWords(value.note, one.note)) &&
+        (follows(one.ask, ask) || Boolean(from && isSameAsk(one.ask, from)));
     const at = wrote.findIndex(its),
       left = wrote.filter((one) => !its(one));
     if (note !== null)
@@ -442,10 +593,22 @@ export class Answering {
     if (JSON.stringify(wrote) !== JSON.stringify(own().wrote)) keepOwn({ wrote });
   }
   // The question that goes on with what was written for `ask`: the same one, or with no pick to lose the same with other choices.
-  heir(ask, groups) {
+  // Or HQ's line that its own went on as, once `reword` has moved what it could: `onLine` is for the box you're in, which waits for that.
+  heir(ask, groups, onLine = true) {
     const asks = groups.flatMap((group) => group.asks),
-      pick = (own().wrote.find((one) => isSameAsk(one.ask, ask)) ?? this.kept(ask)).pick;
-    return asks.find((one) => isSameAsk(ask, one)) ?? (pick ? null : asks.find((one) => follows(ask, one))) ?? null;
+      wrote = own().wrote.find((one) => isSameAsk(one.ask, ask)),
+      { pick } = wrote ?? this.kept(ask);
+    return (
+      asks.find((one) => isSameAsk(ask, one)) ??
+      (pick ? null : asks.find((one) => follows(ask, one))) ??
+      (onLine ? this.wentOnAs(ask, asks, wrote ?? this.kept(ask)) : null) ??
+      null
+    );
+  }
+  wentOnAs(ask, asks, answer) {
+    if (!ask.boardKey || this.isOut(ask.boardKey, answer)) return null;
+    const line = (own().lines ?? []).find(({ was }) => was.includes(ask.boardKey));
+    return line ? asks.find((one) => one.boardKey === line.key) : null;
   }
   // Whether one waits, since its question's answer, or its own words, are on the way somewhere.
   isBusy(one, ask, groups) {
@@ -477,20 +640,29 @@ export class Answering {
       const ask = this.heir(one.ask, groups);
       if (!ask || this.isBusy(one, ask, groups)) continue;
       const now = this.kept(ask);
-      if (this.lacks(ask, one))
+      if (this.lacks(ask, one)) {
         this.keep(
           ask,
           {
             ...now,
-            pick: now.pick ?? one.pick,
+            pick:
+              now.pick ??
+              (isSameAsk(one.ask, ask) ||
+              (sameChoice(one.pick, one.ask.options, ask.options) &&
+                holdsUp(one.pick, ask.options, one.ask.title, ask.title))
+                ? one.pick
+                : null),
             note: one.note,
             words: null,
             sent: null,
             asked: { ...now.asked, ...knownBy(asAsked(ask)) },
           },
           one.note,
+          one.ask,
         );
-      else if (hasWords(now.note, one.note)) this.track(ask, now, one.note);
+        // They went with HQ's line, so its doc doesn't have them to send too.
+        if (!ask.doc) dropThere(one, this.kept(ask).pick);
+      } else if (hasWords(now.note, one.note)) this.track(ask, now, one.note, one.ask);
     }
   }
   // What you wrote that no question on screen has, as { ask, note, why }: "gone", "maybe" where it can have arrived, "hq" while HQ
@@ -500,14 +672,16 @@ export class Answering {
     const { lost } = own(),
       asks = groups.flatMap((group) => group.asks);
     return inDocs(own().wrote).flatMap((one) => {
-      const { ask, note } = one,
-        onBoard = Boolean(ask.boardKey),
+      const { ask, note } = one;
+      if (this.leavingOf(one)?.at) return [{ ask, note, title: ask.title, why: "gone" }];
+      const onBoard = Boolean(ask.boardKey),
         its = (now) => hasWords(this.kept(now).note, note) || hasWords(this.answer(now).note, note);
       const same = asks.find((now) => isSameAsk(ask, now)),
         heir = this.heir(ask, groups);
       if (
         isOnWay(one) ||
         (heir && this.lacks(heir, one) && !this.isBusy(one, heir, groups)) ||
+        (heir && its(heir)) ||
         asks.some((now) => (follows(ask, now) || isInDoc(ask, now)) && its(now)) ||
         (onBoard ? there.hq && !there.board : !there.docs)
       )
@@ -534,6 +708,51 @@ export class Answering {
       ];
     });
   }
+  // Who can still take those words: HQ for its own questions, and the session a doc's are for. Null with that one closed.
+  takes({ ask }) {
+    if (ask.boardKey) return this.hq();
+    const to =
+      (shared(DOC_QUESTIONS) ?? []).find(({ key }) => key === ask.doc?.key)?.to ?? answersTo(ask.doc ?? {}).from;
+    return to?.address && !to.guessed && terminals().some((k) => k.address === to.address && k.state !== "exited")
+      ? to
+      : null;
+  }
+  // Sends them on their own, with what they were about, since that's no longer asked and its number may be another question's.
+  // It's kept as any other send is, so a reload or another window doesn't offer it again.
+  async sendLeft(one, to, cx) {
+    const id = leftId(one),
+      at = Date.now(),
+      going = { group: { id, asks: [] }, id: `side-${at}-${Math.random()}` };
+    if (this.leavingOf(one)?.at) return;
+    this.leaving.delete(id);
+    this.outgoing.set(id, going);
+    this.remember(id, {
+      id: going.id,
+      to: called(to.name, to.address),
+      at: to.address,
+      asks: [{ ...one.ask, picked: null, note: one.note, at }],
+      next: [],
+    });
+    this.markSending(going, at);
+    cx.notify();
+    try {
+      await deliver(to.address, leftText(one), cx);
+      this.putAway(one);
+      dropThere(one);
+    } catch (e) {
+      this.leaving.set(id, { why: e?.message ?? String(e), to });
+    }
+    this.outgoing.delete(id);
+    this.remember(id, null);
+    this.markSending(going, null);
+    cx.notify();
+  }
+  // { at, to } for one on its way, { why, to } for one that didn't go, or null.
+  leavingOf(one) {
+    const id = leftId(one),
+      out = own().out[id];
+    return out ? { at: out.asks[0].at, to: { address: out.at, name: out.to } } : (this.leaving.get(id) ?? null);
+  }
   putAway({ ask, note }) {
     this.setWrote(own().wrote.filter((one) => one.note !== note || !isSameAsk(one.ask, ask)));
     this.unfail([ask]);
@@ -544,14 +763,15 @@ export class Answering {
   }
 
   // The open one stays open in its new words, with the keyboard in its box.
-  stay(questions) {
+  stay(questions, went = new Map()) {
     const from = this.opened,
       key = from?.startsWith("hq|") ? from.slice(3) : null,
       { said, links } = own();
     if (!key || questions.some((q) => boardKeyOf(q) === key)) return;
-    const now = questions.find(
-      (q) => (said[key]?.asked && goesTo(said[key], q)) || (links[key]?.asked && isSameLine(links[key].asked, q)),
-    );
+    const now =
+      questions.find(
+        (q) => (said[key]?.asked && goesTo(said[key], q)) || (links[key]?.asked && isSameLine(links[key].asked, q)),
+      ) ?? (said[key]?.sent || (isUnsent(said[key]) && this.isOut(key, said[key])) ? null : went.get(key));
     if (now) {
       this.opened = `hq|${boardKeyOf(now)}`;
       this.moved = { from, to: this.opened };
@@ -559,7 +779,7 @@ export class Answering {
   }
   // One HQ writes another way keeps its answer, sent or not, while its number, its choices, what it asks and whose it is
   // are the same. So it does with the doc question it was joined to, where the answer can be.
-  reword(questions) {
+  reword(questions, went = new Map()) {
     const { said, links } = own(),
       kept = Object.values(said).filter((answer) => (answer.sent || isUnsent(answer)) && answer.asked?.of),
       joined = Object.values(links).filter((link) => link.doc && link.asked);
@@ -570,7 +790,13 @@ export class Answering {
           .map((q) => [boardKeyOf(q), find(q)])
           .filter(([, one]) => one),
       );
-    const answers = again(said, (q) => kept.find((answer) => goesTo(answer, q))),
+    const moved = (q) => {
+      const key = [...went.keys()].find(
+        (old) => went.get(old) === q && isUnsent(said[old]) && !this.isOut(old, said[old]),
+      );
+      return key ? movedTo(q, said[key]) : null;
+    };
+    const answers = again(said, (q) => kept.find((answer) => goesTo(answer, q)) ?? moved(q)),
       docs = again(links, (q) => joined.find((link) => isSameLine(link.asked, q)));
     if (Object.keys(answers).length || Object.keys(docs).length)
       keepOwn({ said: { ...said, ...answers }, links: { ...links, ...docs } });
@@ -740,7 +966,7 @@ export class Answering {
       at && mine(doc).every((ask) => ask.doc)
         ? Object.fromEntries(mine(doc).map((ask) => [ask.key, ask.pressed ?? ask.at]))
         : null;
-    keepOwn({ sending: { ...own().sending, [group.id]: at } });
+    keepOwn({ sending: at ? { ...own().sending, [group.id]: at } : without(own().sending, group.id) });
     for (const doc of docsOf(group))
       for (const place of sentAs(doc, idIn(id, doc)))
         if (at ? mine(doc).length && !isAnothers(place, idIn(id, doc)) : answersTo(place).sendId === idIn(id, doc))
@@ -874,11 +1100,23 @@ export class Answering {
   fails() {
     return [...this.failed, ...own().lost];
   }
+  // Whether `ask` is the line `was` went from, in other words now, and still has what went.
+  isLeftOn(was, ask) {
+    return (
+      Boolean(was.boardKey && ask.boardKey) &&
+      this.keysOf(ask.boardKey).includes(was.boardKey) &&
+      isWhatWent(was, { ...this.answer(ask), asked: { of: sameAs({ id: ask.id, options: ask.options }) } })
+    );
+  }
   // Why a send didn't go, under the first of its questions that still has that answer to send, with how many do.
   failure(group, ask) {
     for (const { to, asks, why, maybe } of this.fails()) {
       const left = this.waiting(group).filter((one) =>
-        asks.some((was) => isOne(whereNow(was), one) && (was.picked ?? null) === (this.answer(one).pick ?? null)),
+        asks.some(
+          (was) =>
+            this.isLeftOn(was, one) ||
+            (isOne(whereNow(was), one) && (was.picked ?? null) === (this.answer(one).pick ?? null)),
+        ),
       );
       if (maybe && left[0] && isOne(left[0], ask))
         return `${to} may have ${left.length > 1 ? (this.tagsOf(left) ?? `these ${left.length}`) : "this"} already: the sidebar reloaded while it was sending. Look there before you send again.`;
@@ -901,8 +1139,9 @@ export class Answering {
     return this.fails()
       .filter((one) => !one.maybe)
       .flatMap(({ to, at, asks, why }) =>
-        asks.map(whereNow).flatMap((was) => {
-          const ask = asked.find((one) => isOne(was, one)),
+        asks.flatMap((old) => {
+          const was = whereNow(old),
+            ask = asked.find((one) => isOne(was, one) || this.isLeftOn(old, one)),
             kept = was.doc && answersTo(was.doc).said[was.key],
             answer = ask ? this.answer(ask) : kept;
           // Sent another way since the press, like in Docs or in chat, or it has another answer now.
@@ -952,7 +1191,7 @@ export class Answering {
             ...one,
             asks: one.asks.filter((old) => {
               const was = whereNow(old);
-              return !asks.some((ask) => isOne(was, ask) || isAskedAgain(was, ask));
+              return !asks.some((ask) => isOne(was, ask) || isAskedAgain(was, ask) || this.isLeftOn(old, ask));
             }),
           }))
           .filter((one) => one.asks.length),
@@ -1170,7 +1409,7 @@ export class Answering {
       why = e?.message ?? String(e);
       this.fail(
         group,
-        list.map((ask) => ({ ...ask, picked: went[ask.key].pick, at: began })),
+        list.map((ask) => ({ ...ask, picked: went[ask.key].pick, note: went[ask.key].note, at: began })),
         why,
       );
     }
@@ -1279,6 +1518,16 @@ const follows = (a, b) =>
     isTheirs(a, b) &&
     !(a.doc && b.doc && a.doc.key !== b.doc.key)) ||
   hasMoved(a, b);
+// Takes words that went elsewhere out of their doc's answer, and the pick with them where that went too (`picked`). What else it
+// says stays, and with nothing left it's what was sent there before, or none.
+function dropThere({ ask, note }, picked = null) {
+  const there = ask.doc && answersTo(ask.doc).said[ask.key];
+  if (!isUnsent(there) || !hasWords(there.note, note)) return;
+  const pick = there.pick === picked ? null : there.pick,
+    rest = withoutWords(there.note, note);
+  const changed = rest || (pick && pick !== there.was?.pick);
+  say(ask.doc, ask, there.was && !changed ? { ...there.was, copied: null, was: null } : { ...there, pick, note: rest });
+}
 const fileOf = (key) => key.split("/").at(-1);
 const hasMoved = (a, b) =>
   Boolean(a.doc && b.doc) &&

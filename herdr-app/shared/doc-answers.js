@@ -68,6 +68,15 @@ export function hasWords(note, words) {
       .join("\n")}\n`;
   return Boolean(words?.trim()) && lines(note).includes(lines(words));
 }
+// `note` with the lines `hasWords` found taken out, or null with nothing left.
+export function withoutWords(note, words) {
+  const cut = (text) => text.trim().split("\n"),
+    lines = cut(note),
+    went = cut(words).map((line) => line.trim()),
+    at = lines.findIndex((_line, i) => went.every((line, n) => lines[i + n]?.trim() === line));
+  if (at >= 0) lines.splice(at, went.length);
+  return lines.join("\n").trim() || null;
+}
 // One answer from the two kept for a question that HQ's board and a doc both ask: the doc's, and the
 // sidebar's from before Docs had read the doc. The newest that went is the one that stands, unless it
 // was changed since, and a note written in the doc meanwhile still has to go.
