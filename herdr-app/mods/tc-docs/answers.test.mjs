@@ -317,8 +317,6 @@ test("a doc that ends over the foot has its bar right under the last line, and o
   const after = () => docs.after(docs.doc()),
     room = after();
   docs.floated.tall = 40;
-  docs.floated.at = { top: 100 }; // As it was before the doc grew.
-  assert.ok(page.at(`foot-${KEY}`), "the page fades behind it in the same draw");
   docs.floated.tall = 250; // The box to write in, grown.
   assert.ok(after() >= 250, "the last lines scroll clear of a tall box");
   docs.floated.tall = 40;

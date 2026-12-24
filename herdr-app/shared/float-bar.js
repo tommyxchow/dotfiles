@@ -7,24 +7,11 @@ import { figures, figuresPx } from "./figures.js";
 import { thousands } from "./format.js";
 import { textPx } from "./lines.js";
 import { WORDS_TALL, FLOAT_PAD, ROW, TEXT, lookOf, nested, raised } from "./look.js";
-import { at, box, down, solid } from "./shapes.js";
 import { tipRoom } from "./tip.js";
 
 // How far it is over the page's end, and how tall it is with one row in it.
 export const FLOAT_UP = 14,
   FLOAT_TALL = ROW + 2 * FLOAT_PAD + 2;
-// The page goes out under a bar `tall` px tall at its foot, so no line of text is cut in two by it. For the page to draw before the bar.
-export function floatFade(t, id, wide, tall) {
-  const high = FLOAT_UP + tall + 24;
-  return div()
-    .id(id)
-    .absolute()
-    .left(0)
-    .bottom(0)
-    .w(wide)
-    .h(high)
-    .child(solid(box(0, 0, wide, high, 0), down(at(t.background, 0), t.background)));
-}
 // Around words in it, so they start at one line in every row.
 export const FLOAT_WORDS = 8;
 // What sits side by side in it. Two filled buttons are as far apart as they are from the bar's own edge, so the space around

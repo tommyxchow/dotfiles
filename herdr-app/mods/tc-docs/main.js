@@ -301,7 +301,6 @@ import {
   findSteps,
   floatBar,
   floatCorner,
-  floatFade,
   floatRow,
   floatRule,
 } from "./shared/float-bar.js";
@@ -326,7 +325,6 @@ const TICK = 200,
   AT_END = 5000,
   IDLE = 5000,
   NEAR_END = 160; // Reading, in ms and px.
-const BESIDE_BAR = 12; // What the fade over the page's foot leaves to the scroll bar.
 const STACKED = 120; // How much shorter than the window a page is, at 100%, with another pane over or under it. The row and the tabs take 86.
 const DOWN = 8; // How far a page is scrolled, in px, for its lamp to go out.
 const RESTED = 1000; // How long a page holds still before other sessions are told where in it you are.
@@ -6201,21 +6199,9 @@ export default class Docs extends View {
           )
           .children(scrollBar(t, `scroll-${doc.key}`, this.scrolls.get(doc.key))),
       )
-      .children(this.foot(t, doc, across, this.floats(t, doc, now, across, cx)))
+      .children(this.floats(t, doc, now, across, cx))
       .children(this.quoteButton(t, doc))
       .when(this.search.open, (e) => e.child(this.findBar(t, doc)));
-  }
-
-  // The bar with the fade behind it, which goes by where the bar was just put. It ends before the sections beside the text and before the scroll bar.
-  foot(t, doc, { list, outlined }, bar) {
-    const { at, tall } = this.floated,
-      fades = bar.length > 0 && tall > 0 && at && at.top == null && !this.short();
-    return [
-      ...(fades
-        ? [floatFade(t, `foot-${doc.key}`, outlined && !this.listAway ? list : this.width - BESIDE_BAR, tall)]
-        : []),
-      ...bar,
-    ];
   }
 
   // The one bar of a doc, over the page's foot or right under a short doc's last line. It's there as long as the doc is, and changes with what
