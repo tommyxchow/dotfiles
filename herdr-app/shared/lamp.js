@@ -37,14 +37,14 @@ const GOES = { duration: 400, easing: "ease-in-out" },
   STEPS = { duration: 500, easing: "ease-out" };
 const QUICK = { duration: 250, easing: "ease-out" },
   RISES = { ...STEPS, delay: 180 },
-  OUT = { duration: 160, easing: "ease-out" },
   FLARES = { duration: 1100, delay: 80, easing: "ease-out" };
+const highOf = (reach) => Math.ceil(2.1 * reach * TALL);
 
 // `hue` is "needs", "clear" or null for no light. `x` is where the lamp stands, over the page's first words, `reach` how
 // far it lights to each side, `calm` how far the green does where that's less, `up` how far over its box the lamp is, and `page`
 // whether it's over a page `wide` px wide, which it fades into on both sides. `inside` is for one with
 // another pane over it. `flares` is for a green that comes all at once, as the confetti does,
-// since the red is mostly out by then. `off` puts it out for now, whatever its color, or down to `dimmed` of its strength.
+// since the red is mostly out by then.
 export function lamp(
   t,
   id,
@@ -60,13 +60,11 @@ export function lamp(
     wide = 0,
     inside = false,
     flares = false,
-    off = false,
-    dimmed = 0,
   },
 ) {
   const dark = isDark(t),
     by = (dark ? 1 : 0.8) * strong * (inside ? BRIGHTER : 1),
-    high = Math.ceil(2.1 * reach * TALL);
+    high = highOf(reach);
   const pool = (color, part, middle, wide) =>
     svg(LAMP)
       .absolute()
@@ -104,8 +102,6 @@ export function lamp(
     .right(0)
     .h(high)
     .overflow_hidden()
-    .opacity(off ? dimmed : 1)
-    .transition("opacity", off ? OUT : STEPS)
     .child(
       shown(
         "needs",
@@ -135,27 +131,32 @@ const overPage = (wide) => ({
   wide,
 });
 // The row over a page is another mod's (page-bar.js), so each draws its own part of the one lamp, which stands at the pane's top edge.
-// `light` is what the page says of it, as { id, hue, waiting, flares, off, inside }, `wide` how wide both are, and HEAD how tall that row is. Once
-// the page is scrolled, its own part goes out from behind the words, and the row keeps KEPT of its light.
-const HEAD = 32,
-  KEPT = 0.7;
-export const pageLamp = (t, { id, ...light }, wide) => lamp(t, id, { ...light, ...overPage(wide), up: HEAD });
-// Herdr fades a pane you aren't in by its layout's `veil`, and not the row over it, so the row's light does it itself, or it's cut in two there.
-const VEIL = 0.15;
-export const headLamp = (t, { id, ...light }, wide, veiled = false) =>
-  div()
-    .absolute()
-    .inset_0()
-    .overflow_hidden()
-    .child(lamp(t, id, { ...light, ...overPage(wide), dimmed: KEPT }))
-    .when(veiled, (el) => el.child(div().id("head-veil").absolute().inset_0().bg(at(t.background, VEIL))));
-
-// Once the page has scrolled, it melts into the row over it, with no line between them: the row's light is gone by its foot, and the
-// last few px of the page come up out of the same color. A line there read as a border, and with nothing the light ended in one. Short,
-// so a small label just under the row is never faded whole. Both are there from the start, so they can fade in. Herdr has no blur, so the row can't be glass.
-export const MELTS = 8;
-const EDGE = { duration: 160, easing: "ease-out" };
-const edge = (id, on, wide, high, paint) =>
+// `light` is what the page says of it, as { id, hue, waiting, flares, off, at, inside }, `wide` how wide both are, and HEAD how tall that row is.
+const HEAD = 32;
+// Once the page is scrolled (`off`), it melts into that row with no line between them, since one there read as a border: a cover in the page's
+// color takes the light out from behind the words, and one in the row leaves KEPT of it at the top and none at its foot. The light itself
+// never changes, and both covers are as strong where they meet and take as long, so no moment of the way there or back has a cut. A light
+// that fades by itself can't do that: its pools lie over each other, so half as strong isn't half as bright.
+const KEPT = 0.7,
+  COVERS = { duration: 100, easing: "linear" },
+  CLEARS = { duration: 500, easing: "linear" };
+// Herdr starts a fade as the draw that asked for it ends, and the page's ends 20 to 45ms after the row's. So the page says when both
+// start, `at`, far enough ahead for a slow draw, and each waits for that: less on the way down, where words soon come under the row.
+// They go at an even pace, so what lag is left hardly shows, since eased they'd be fastest in the middle.
+const AHEAD = 120,
+  AHEAD_DOWN = 80;
+const startsAt = (off) => Date.now() + (off ? AHEAD_DOWN : AHEAD);
+const waitFor = (at = 0) => Math.min(AHEAD, Math.max(0, at - Date.now()));
+// Which way the light goes and since when, from what was `last` said of it and whether the page is scrolled now. One going out is let go out
+// before it turns back: each half would turn at its own strength, a step apart. The other way that step is too small to see.
+export function turned(last, off) {
+  const goes = last?.off && !off && Math.abs(Date.now() - (last.at ?? 0)) < COVERS.duration + 40; // Either way, since a clock can be set back.
+  return last && (goes || last.off === off) ? { off: last.off, at: last.at } : { off, at: startsAt(off) };
+}
+const cover = (id, { off, at }, wide, high, paint) =>
+  faded(id, off, { ...(off ? COVERS : CLEARS), delay: waitFor(at) }, wide, high, paint);
+// They're there from the start, so they can fade in.
+const faded = (id, on, policy, wide, high, paint) =>
   div()
     .id(id)
     .absolute()
@@ -164,7 +165,33 @@ const edge = (id, on, wide, high, paint) =>
     .right(0)
     .h(high)
     .opacity(on ? 1 : 0)
-    .transition("opacity", EDGE)
+    .transition("opacity", policy)
     .child(solid(box(0, 0, wide, high, 0), paint));
-export const headEdge = (t, on, wide) => edge("head-edge", on, wide, HEAD, down(at(t.background, 0), t.background));
-export const pageEdge = (t, on, wide) => edge("page-edge", on, wide, MELTS, down(t.background, at(t.background, 0)));
+export const pageLamp = (t, { id, off, at, ...light }, wide) => {
+  const place = overPage(wide);
+  return div()
+    .absolute()
+    .inset_0()
+    .overflow_hidden()
+    .child(lamp(t, id, { ...light, ...place, up: HEAD }))
+    .child(cover("page-cover", { off, at }, wide, highOf(place.reach), t.background));
+};
+// Herdr fades a pane you aren't in by its layout's `veil`, and not the row over it, so the row's light does it itself, or it's cut in two there.
+const VEIL = 0.15;
+export const headLamp = (t, { id, off, at: starts, ...light }, wide, veiled = false) =>
+  div()
+    .absolute()
+    .inset_0()
+    .overflow_hidden()
+    .child(lamp(t, id, { ...light, ...overPage(wide) }))
+    .child(cover("head-cover", { off, at: starts }, wide, HEAD, down(at(t.background, 1 - KEPT), t.background)))
+    .when(veiled, (el) => el.child(div().id("head-veil").absolute().inset_0().bg(at(t.background, VEIL))));
+
+// The last few px of a scrolled page come up out of the row's color, short, so a small label just under the row is never faded whole.
+// It lies over the light too, so it comes once that's out and goes before it's back, when a page at its top has no words there to show it.
+// Herdr has no blur, so the row can't be glass.
+export const MELTS = 8;
+const MELT = { duration: 120, delay: AHEAD_DOWN + COVERS.duration, easing: "ease-out" },
+  AT_ONCE = { duration: 1 };
+export const pageEdge = (t, on, wide) =>
+  faded("page-edge", on, on ? MELT : AT_ONCE, wide, MELTS, down(t.background, at(t.background, 0)));

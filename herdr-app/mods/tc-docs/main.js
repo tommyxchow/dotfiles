@@ -311,7 +311,7 @@ import { figures, figuresPx } from "./shared/figures.js";
 import { called } from "./shared/hq.js";
 import { clock, count, datesOf, day, daysAgo, momentTip, thousands } from "./shared/format.js";
 import { textPx, twoLines, wide } from "./shared/lines.js";
-import { MELTS, pageEdge, pageLamp } from "./shared/lamp.js";
+import { MELTS, pageEdge, pageLamp, turned } from "./shared/lamp.js";
 import { quoted } from "./shared/notice.js";
 import { glow, edgeRed } from "./glow.js";
 import { isNewSection, outlineOf, readingAt } from "./outline.js";
@@ -746,7 +746,7 @@ export default class Docs extends View {
       for (const menu of this.menus()) menu.closeIfLeft(cx);
       this.arrive(cx);
       this.followScroll(cx);
-      this.followLamp(cx);
+      this.followLamp();
       this.reading(cx);
       this.notePlace();
       this.lookOnceDrawn(cx);
@@ -7147,11 +7147,10 @@ export default class Docs extends View {
   // lamp says that it's scrolled too. Both draw what was said and not what the page has just worked out, so they change in the same
   // frame: with the page first, the light was cut at the row for a moment each time it turned.
   lamp(t, cx) {
-    const now = () => ({ ...this.light, off: this.isDown(), inside: this.isStacked() }),
-      says = now(),
+    const says = this.lampNow(),
       said = this.me ? (lampIn(this.me) ?? says) : says;
     if (this.me && JSON.stringify(says) !== JSON.stringify(lampIn(this.me)))
-      cx.timer.after(0, () => sayLamp(this.me, now())); // Not in a draw, since every mod draws again. Asked again, since the window's new height comes a draw before the page's.
+      cx.timer.after(0, () => sayLamp(this.me, this.lampNow())); // Not in a draw, since every mod draws again. Asked again, since the window's new height comes a draw before the page's.
     return {
       lamp: said.id ? [pageLamp(t, said, this.width)] : [],
       edge: pageEdge(t, Boolean(said.off), this.width),
@@ -7168,8 +7167,13 @@ export default class Docs extends View {
     const scroll = this.scrollOf(this.here());
     return this.zoomed?.phase !== "open" && (scroll?.offset().y ?? 0) > DOWN;
   }
-  followLamp(cx) {
-    if (this.me && this.isDown() !== Boolean(lampIn(this.me)?.off)) cx.notify();
+  lampNow() {
+    return { ...this.light, ...turned(this.me && lampIn(this.me), this.isDown()), inside: this.isStacked() };
+  }
+  // Saying it draws both parts, so the page isn't drawn for it before that.
+  followLamp() {
+    const last = this.me && lampIn(this.me); // Its light stays as said, since a draw that was cut off can have left none here.
+    if (last && this.isDown() !== Boolean(last.off)) sayLamp(this.me, { ...last, ...turned(last, this.isDown()) });
   }
 
   render(cx) {
@@ -7316,6 +7320,8 @@ export default class Docs extends View {
           this.go("forward", cx, true);
           cx.notify();
         })
+        // At once and not at the next tick, or the light stays over words already gone under the row. The page has moved a moment later.
+        .on_scroll_wheel((_e, cx) => cx.timer.after(0, () => this.followLamp()))
         // A page under an enlarged image isn't drawn, so a long doc doesn't slow the zoom.
         .on_mouse_move(() => {
           if (this.glance) this.glance.idle = 0;

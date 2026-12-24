@@ -62,7 +62,7 @@ import { gistLines } from "./shared/gist-view.js";
 import { NEEDS, WORK } from "./shared/home-data.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { answeredCard, docCard, questionCard } from "./shared/inbox-cards.js";
-import { headEdge, headLamp, lamp, pageEdge, pageLamp } from "./shared/lamp.js";
+import { headLamp, lamp, pageEdge, pageLamp } from "./shared/lamp.js";
 import { CARD_RADIUS, ICON, RADIUS, TEXT, WORDS_TALL, isDark, lookOf, nested, raised } from "./shared/look.js";
 import { pageOf as docOf } from "./shared/markdown.js";
 import { Menu } from "./shared/menu.js";
@@ -1309,16 +1309,9 @@ const LIGHT = {
           div()
             .relative()
             .w(270)
-            .h(60)
+            .h(34)
             .overflow_hidden()
-            .child(
-              div()
-                .absolute()
-                .left(10)
-                .top(26)
-                .children(["A line on its way under it", "The next one"].map((line) => div().child(line))),
-            )
-            .child(headEdge(t, true, 270)),
+            .child(headLamp(t, { id: "lamp-head-off", hue: "needs", waiting: 2, off: true }, 270)),
         ],
       ];
     }),

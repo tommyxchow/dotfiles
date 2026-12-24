@@ -12,7 +12,7 @@ import { figures, figuresPx } from "./figures.js";
 import { count } from "./format.js";
 import { textPx } from "./lines.js";
 import { ICON, ROW, TEXT, UI_FONT, lookOf, nested } from "./look.js";
-import { headEdge, headLamp } from "./lamp.js";
+import { headLamp } from "./lamp.js";
 import { Menu } from "./menu.js";
 import { Motion, NO_FILL, lit } from "./motion.js";
 import { BAR, PAGES, lampIn, pageIn, pageOf, stillThere } from "./pages.js";
@@ -204,7 +204,6 @@ export class PageBar {
           cx.notify();
         })
         .children(light?.id && this.width > 0 ? [headLamp(t, light, this.width, !focused && !zoomed)] : [])
-        .child(headEdge(t, Boolean(light?.off), this.width))
         .child(row)
         .when(Boolean(zoomed), (e) =>
           e.child(

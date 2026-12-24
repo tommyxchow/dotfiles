@@ -151,7 +151,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   group has one, and where many show at once the first has it and the rest are flat, as on Home. Its width is its words', so it's drawn from pieces that stretch (`stretched` in `shapes.js`).
 - **The lamp means something waits on you** (`lamp.js`): over the Inbox, Home and Docs, red, a little stronger the more that waits, and green once nothing does. No other page has it,
   and it never moves unless that changes. A page and the row over it are two mods, so each draws its part of the one lamp, from what `sayLamp` says. It stands over the middle and lights most of the page's top. Scrolled down, the page's part goes out, and the row keeps some of it, gone by its foot, where
-  the page melts into the same color with no line. A page with no lamp does that too, so each one says when it's scrolled.
+  the page melts into the same color with no line. A page with no lamp does that too, so each one says when it's scrolled. The two draws
+  never end together, so both fades start at one moment the page names. Judge a change there by a recording: photos missed a cut that showed each time the light came back.
 - **An agent that finishes has a moment, and only from the real event** (`finish.js`): in front of you, its ring turns into a bead that cools to green, once. One that ended
   while Herdr wasn't in front has only its check, since Tommy found a light that stays on too much (12/23). The check stays until you've opened it. The agent you have open has neither, since you're watching it. Herdr says "done" of one with
   no tab, like what HQ runs, for as long as it rests, so there `focused().terminal` is what says you've opened it. A private window is never in front, so there none plays.

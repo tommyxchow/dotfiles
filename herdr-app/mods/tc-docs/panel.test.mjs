@@ -2406,7 +2406,7 @@ test("the title and the bar count only what was asked today or yesterday, and ol
   assert.deepEqual([red(), green()], [false, true]);
 });
 
-test("the row over a page has the page's own lamp, on the list, on a doc and on none, and scrolled down the page's goes out and the row keeps some of it", async () => {
+test("the row over a page has the page's own lamp, on the list, on a doc and on none, and scrolled down both are covered in the same draw", async () => {
   const files = {
       "ask.md": "# Ask\n\nVerdict: needs you: pick one.\n\nWords.\n",
       "good.md": "# Good\n\nVerdict: good, nothing for you.\n",
@@ -2421,40 +2421,50 @@ test("the row over a page has the page's own lamp, on the list, on a doc and on 
       hurry(cx);
       draw();
     };
-  const lamps = (id) => {
-    const page = find(docs.render(cx), `${id}-lamp`),
-      head = find(row.draw(row.motion.on(theme(), cx), { pane: "p2", tab: docs.at }, docs.bar(), cx), `${id}-lamp`);
-    return [page, head].map((one) => one && style(one, "opacity"));
+  // How much of each half is covered, or null where there's no light.
+  const covered = (id) => {
+    const page = docs.render(cx),
+      head = row.draw(row.motion.on(theme(), cx), { pane: "p2", tab: docs.at }, docs.bar(), cx);
+    return [
+      [page, "page-cover"],
+      [head, "head-cover"],
+    ].map(([half, cover]) => find(half, `${id}-lamp`) && style(find(half, cover), "opacity"));
   };
   settled();
-  assert.deepEqual(lamps("lamp-docs"), [1, 1]);
+  assert.deepEqual(covered("lamp-docs"), [0, 0]);
   const waits = keeps(cx);
   docs.scrolls.get("list").y = 300;
   docs.render(cx);
-  assert.deepEqual(lamps("lamp-docs"), [1, 1], "neither before the other");
+  assert.deepEqual(covered("lamp-docs"), [0, 0], "neither before the other");
   for (const then of waits.splice(0)) then(cx);
-  const [page, head] = lamps("lamp-docs");
-  assert.ok(page === 0 && head > 0 && head < 1, "and both at once");
+  assert.deepEqual(covered("lamp-docs"), [1, 1], "and both at once");
+  const said = JSON.stringify(host.state.shared["tc.docs.lamp"]);
+  docs.scrolls.get("list").y = 400;
+  docs.followLamp();
+  docs.render(cx);
+  for (const then of waits.splice(0)) then(cx);
+  assert.equal(JSON.stringify(host.state.shared["tc.docs.lamp"]), said, "scrolled on, nothing is said again");
   docs.scrolls.get("list").y = 300;
   tick();
   settled();
-  assert.equal(lamps("lamp-docs")[0], 0);
+  assert.deepEqual(covered("lamp-docs"), [1, 1]);
+  host.state.shared["tc.docs.lamp"].p2.at = 0; // Its light went out a while ago.
   docs.scrolls.get("list").y = 0;
   tick();
   settled();
-  assert.deepEqual(lamps("lamp-docs"), [1, 1]);
+  assert.deepEqual(covered("lamp-docs"), [0, 0]);
   docs.show(key("ask.md"), cx);
   settled();
   assert.deepEqual(
-    [lamps(`lamp-${key("ask.md")}`), lamps("lamp-docs")],
+    [covered(`lamp-${key("ask.md")}`), covered("lamp-docs")],
     [
-      [1, 1],
+      [0, 0],
       [null, null],
     ],
   );
   docs.show("activity", cx);
   settled();
-  assert.deepEqual(lamps(`lamp-${key("ask.md")}`), [null, null]);
+  assert.deepEqual(covered(`lamp-${key("ask.md")}`), [null, null]);
 });
 
 test("Mark all as done clears what still waits into one line, whose Undo brings back just those", async () => {
