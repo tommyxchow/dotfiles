@@ -209,12 +209,35 @@ export function notShown(message, board) {
   };
 }
 
+// What's quoted is one piece: a comma or a slash in it never ends a choice, nor a full stop a sentence. Those marks are swapped for
+// stand-ins while a line is taken apart (`hide`) and put back in what's shown (`show`). A quote opens after a space and closes
+// before one, so the ' in "HQ's" does neither, and one that never closes, or would close in the next choice, hides nothing.
+const QUOTED = [
+  ["`", "`"],
+  ['"', '"'],
+  ["\u201c", "\u201d"],
+  ["\u2018", "\u2019"],
+  ["'", "'"],
+].map(([open, close]) => {
+  const inside = `(?:(?!\\s/\\s+[a-z](?:[\\s:,.)=]))${close === "'" || close === "\u2019" ? "." : `[^${open}${close}]`})`;
+  return `(?<=^|[\\s(\\[*])${open}(?=\\S)${inside}+?(?<=\\S)${close}(?![\\p{L}\\p{N}])`;
+});
+const IN_QUOTES = new RegExp(QUOTED.join("|"), "gu"),
+  MARKS = ",;/.:?!()",
+  STAND_IN = 0xe100;
+const hide = (line) =>
+    line.replace(IN_QUOTES, (quoted) =>
+      quoted.replace(/[,;/.:?!()]/g, (mark) => String.fromCharCode(STAND_IN + MARKS.indexOf(mark))),
+    ),
+  show = (words) => words.replace(/[\ue100-\ue108]/g, (mark) => MARKS[mark.charCodeAt(0) - STAND_IN]);
+
 // One that says so needs an answer of its own. The words are shared/questions.js's, written again since scripts run this file from the repo, where it has no shared folder.
 const ALONE = /\b(?:can['’]t|cannot) be undone\b/i;
 // In the board's own order, since HQ keeps the most urgent first. Answers find theirs by number.
 export function questionsOn(board, home) {
   return needsYou(board)
-    .map((line) => {
+    .map((written) => {
+      const line = hide(written);
       const [, bold, bare, name, rest] = QUESTION.exec(line) ?? [],
         loose = rest && optionsIn(rest) ? null : looseOne(line),
         { who, says } = loose ?? { who: name, says: rest },
@@ -222,22 +245,26 @@ export function questionsOn(board, home) {
       if (!number) return null;
       const options = loose ? null : optionsIn(says),
         pick = options && pickOf(options.words),
-        doc = /~(\/[^`;()]*?\.md)\b/.exec(says)?.[1],
+        doc = /~(\/[^`;()]*?\.md)\b/.exec(show(says))?.[1],
         best = loose?.options.find((one) => one.recommended);
       // A file it names reads by its name alone, as a path would take both lines.
-      const text = plain(loose ? loose.words : options ? says.slice(0, options.at) : sentence(says))
+      const text = plain(show(loose ? loose.words : options ? says.slice(0, options.at) : sentence(says)))
         .replace(/~\/[^;()]*?([^/;()]+\.md)\b/g, "$1")
         .replace(/\.$/, "");
       return {
         number,
-        who,
+        who: show(who),
         text: capital(text),
         pick: best
-          ? `${number}${[best.letter, best.label].filter(Boolean).join(", ")}`
-          : pick && plain(`${number}${pick}`),
-        options: loose?.options ?? (pick ? optionsOf(options.words, pick[0]) : []),
+          ? show(`${number}${[best.letter, best.label].filter(Boolean).join(", ")}`)
+          : pick && plain(show(`${number}${pick}`)),
+        options: (loose?.options ?? (pick ? optionsOf(options.words, pick[0]) : [])).map((one) => ({
+          ...one,
+          label: plain(show(one.label)), // Again, for a link in quotes, whose brackets were hidden.
+          why: plain(show(one.why)),
+        })),
         doc: doc ? home + doc : null,
-        ...(ALONE.test(line) && { alone: true }),
+        ...(ALONE.test(written) && { alone: true }),
       };
     })
     .filter(Boolean);

@@ -179,6 +179,42 @@ test("a question HQ writes as it says it in chat is read too, and a line that on
         ]
       : null;
   };
+  // A choice whose name quotes a sentence, as HQ's board had it on 2026-12-23. What's in the quotes is one piece.
+  assert.deepEqual(
+    read(
+      `**197.** dotfiles-edits: go ahead with your answer to 196? It takes this only from you, typed in that session. a (pick) Type "Yes, HQ's last message is my answer. Do all four steps without asking again.", since every Herdr install waits on it; drops nothing / b Leave it, and new fixes stay out of your window until it is pushed.`,
+    ).slice(3),
+    [
+      `a* Type "Yes, HQ's last message is my answer. Do all four steps without asking again." | Since every Herdr install waits on it; drops nothing`,
+      "b Leave it | And new fixes stay out of your window until it is pushed",
+    ],
+  );
+  for (const [open, close] of ["''", '""', "\u2018\u2019", "\u201c\u201d"])
+    assert.deepEqual(
+      read(
+        `7. hq: which words? a (pick) Say ${open}yes, it's a / b; ok${close}, as now / b don't, users' own win`,
+      ).slice(3),
+      [`a* Say ${open}yes, it's a / b; ok${close} | As now`, "b don't | Users' own win"],
+      open,
+    );
+  assert.deepEqual(
+    read('7. hq: which words? a (pick) Say "yes, now / b Say "no", as before').slice(3),
+    ['a* Say "yes | Now', 'b Say "no" | As before'],
+    "a quote that never closes splits as before",
+  );
+  assert.deepEqual(read('7. hq: which words (a, pick: say "yes; or / no" / b: say no)').slice(3), [
+    'a* say "yes; or / no"',
+    "b say no",
+  ]);
+  assert.deepEqual(read("7. hq: which one? a (pick) `one, two`, short / b `x/y`").slice(3), [
+    "a* one, two | Short",
+    "b x/y",
+  ]);
+  const [ask] = questionsOn(
+    '## Needs you\n- 7. `v1.2-bump`: which one (a, pick: say "read [the plan](~/docs/x.md), then go" / b: y)\n',
+    "",
+  );
+  assert.deepEqual([ask.who, ask.options[0].label], ["`v1.2-bump`", 'say "read the plan, then go"']);
   // The shapes HQ's board had on 2026-12-21, when the Inbox showed none of them and said nothing needs you.
   assert.deepEqual(
     read(
