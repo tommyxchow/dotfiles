@@ -44,7 +44,10 @@
 #                                     on the person's claude.ai list
 #   try.sh down <dir>                 close the window, wait until it's gone,
 #                                     and stop the app process and the private
-#                                     core up started, with its terminals
+#                                     core up started, with its terminals. A
+#                                     window nobody used for 30 minutes does
+#                                     this by itself (try-safe/idle.mjs), and
+#                                     every command here then says so
 #
 # A link pressed in the window is a line in <dir>/home/try-safe/opened.log and never opens, and
 # what a mod copies is in copied.txt beside it, never on the clipboard. What the system would notify is in told.txt. A drag or a program in a
@@ -75,7 +78,7 @@ poll="${TRY_POLL:-0.2}"
 here="$(cd "$(dirname "$0")" && pwd)"
 
 usage() {
-  sed -n '6,67p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '6,70p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit 2
 }
 
@@ -125,7 +128,7 @@ start_core() {
   # the terminal as this run's, on whichever core it lands.
   if private_hc "$session" run --bg --cwd "$folder" --label herdr.space=try --label "tc.try=$session" </dev/null >"$dir/core.log" 2>&1; then
     now="$(core_state "$session")"
-    if save_own_id "$dir" "$session" "$now"; then note_starter "$session"; return 0; fi
+    if save_own_id "$dir" "$session" "$now"; then note_starter "$session" "$dir"; return 0; fi
     [ "$now" != unknown ] || { cant_tell "$session"; return 1; }
     # By its label, since the address up was given can be one of the person's on the
     # core that answers now. A core that did start under this name has the terminal
@@ -189,6 +192,18 @@ note_starter() {
   for mark in CLAUDECODE CLAUDE_PID CLAUDE_CODE_SESSION_ID OPENCODE HC_TERMINAL_ID HC_SESSION CLAUDE_CONFIG_DIR; do
     [ -z "${!mark:-}" ] || printf '%s=%s\n' "$mark" "${!mark}"
   done > "$(state_of "$1")/started-by"
+  # Where its folder is, for a core that lost its window while that session goes on.
+  mark="$2"
+  ! command -v cygpath >/dev/null 2>&1 || mark="$(cygpath -m "$2")"
+  printf 'TRY_DIR=%s\n' "$mark" >> "$(state_of "$1")/started-by"
+}
+
+# Says that the window of folder $1 closed by itself, and then $2, and fails unless it did.
+told_closed() {
+  local at=""
+  [ -s "$1/closed" ] && read -r at < "$1/closed" || [ -n "$at" ] || return 1
+  at="$(date -d "@$at" +%I:%M%p 2>/dev/null || date -r "$at" +%I:%M%p)"
+  printf 'try.sh: this window closed by itself at %s, after 30 minutes unused. %s\n' "$(printf '%s' "${at#0}" | tr APM apm)" "$2" >&2
 }
 
 # Saves the id down checks before it ends anything in folder $1, and fails unless the core
@@ -366,7 +381,7 @@ copy_mod() {
 # mods open and copy, and Herdr's settings and keys turn
 # off what a terminal copies by itself. Run each time the window opens, since a check can put its own layout in.
 make_safe() {
-  mkdir -p "$1/mods/try-safe" "$1/try-safe" && cp "$here"/try-safe/*.js* "$1/mods/try-safe/" && node "$here/try-home.mjs" "$1"
+  mkdir -p "$1/mods/try-safe" "$1/try-safe" && cp "$here"/try-safe/*.js* "$here/try-safe/idle.mjs" "$here/try.sh" "$1/mods/try-safe/" && node "$here/try-home.mjs" "$1"
 }
 
 cmd_up() {
@@ -421,7 +436,9 @@ cmd_up() {
     fi
     printf 'opening the window (log: %s)\n' "$dir/app.log"
   fi
+  : > "$dir/used"
   printf 'other commands: HERDR_APP_HOME=%s herdr-app ...\n' "$home"
+  printf 'when you are done: try.sh down %s (left alone, it closes after 30 minutes unused)\n' "$dir"
   if session="$(core_of "$dir")"; then
     printf 'its terminals: try.sh hc %s run --bg --no-parent --label herdr.space=try ...\n' "$dir"
   else
@@ -647,6 +664,15 @@ stop_app() {
 
 command="${1:-}"
 [ $# -gt 0 ] && shift
+case "$command" in up | wait | shot | hc)
+  # Each use starts the half hour over. A window that has closed says so in place of a failure nobody can read.
+  if [ -n "${1:-}" ] && [ -d "$1" ]; then
+    if [ "$command" = up ]; then told_closed "$1" "It opens again now."
+    elif told_closed "$1" "Open it again the way it was opened, with: try.sh up $1"; then exit 1; fi
+    rm -f "$1/closed"
+    : > "$1/used"
+  fi ;;
+esac
 case "$command" in
   up) cmd_up "$@" ;;
   wait) cmd_wait "$@" ;;

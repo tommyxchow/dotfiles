@@ -15,6 +15,8 @@
 // - nothing that still runs started it, and everything it started is just as provably left over;
 // - no terminal that's up works in its folder, for one that may be a server that terminal uses.
 //
+// The one thing a live session can have here is the Herdr of a test window whose window is gone, once nobody used it for LEFT_MS.
+//
 // `sweep` runs as the card opens and just after a session ended, and asks for more, since nobody presses anything: every look
 // since LEFT_MS ago or longer found it left over, none of them found a live session's folder or a connection to a server of it,
 // and Herdr itself, asked again, says the same of the terminals that are up. What it ends is a line in LOG.
@@ -226,6 +228,7 @@ export function leftovers(
     real = realPath,
     old = OLD_MS,
     starter = () => null,
+    lastUse = (folder) => statSync(join(folder, "used")).mtimeMs,
   } = {},
 ) {
   // With no terminal up there's no telling a list that's empty from one that couldn't be had, and a test window knows nothing of
@@ -317,6 +320,16 @@ export function leftovers(
       : null;
   };
 
+  // Without its window only try.sh still reaches it, which notes each time, so one that has rested for as long as a window may
+  // goes also while the session that opened it is up (try-safe/idle.mjs closes the ones with a window).
+  const isUnused = (folder) => {
+    try {
+      return Boolean(folder) && now - lastUse(folder) >= LEFT_MS;
+    } catch {
+      return false;
+    }
+  };
+
   const found = [];
   for (const one of programs) {
     if (!(now - one.at >= old)) continue;
@@ -330,8 +343,18 @@ export function leftovers(
       )
         continue;
       const from = starter(own),
-        all = from && over({ ...one, marks: from }) && wholeOf(own, one);
-      if (all) found.push({ one, all, what: "Test window", folder: one.folder, from, near: inUse(one.folder) });
+        isOver = from && over({ ...one, marks: from }),
+        rests = from && isUnused(from.TRY_DIR),
+        all = (isOver || rests) && wholeOf(own, one);
+      if (all)
+        found.push({
+          one,
+          all,
+          what: "Test window",
+          folder: one.folder,
+          from,
+          near: isOver && (!rests || inUse(one.folder)),
+        });
       continue;
     }
     if (!over(one)) continue;
@@ -339,7 +362,8 @@ export function leftovers(
       const { HERDR_APP_HOME: folder, HC_SESSION: core } = one.marks;
       if (!folder || plain(folder) === ours || !isTest(folder) || !TEST.test(core)) continue;
       const all = wholeOf(core, one);
-      if (all) found.push({ one, all, what: "Test window", folder: dirname(folder), near: inUse(one.folder) });
+      // It closes by itself (try-safe/idle.mjs), which can tell that another session has it, as nothing here can.
+      if (all) found.push({ one, all, what: "Test window", folder: dirname(folder), near: true });
       continue;
     }
     if (!(KINDS.test(one.name) || isOnce(one)) || alive(one.from, one.at)) continue;
@@ -621,7 +645,7 @@ export function starterOf(
     return Object.fromEntries(
       text.split(/\r?\n/).flatMap((line) => {
         const cut = line.indexOf("=");
-        return cut > 0 && MARKS.includes(line.slice(0, cut))
+        return cut > 0 && [...MARKS, "TRY_DIR"].includes(line.slice(0, cut))
           ? [[line.slice(0, cut), line.slice(cut + 1)]]
           : [];
       }),

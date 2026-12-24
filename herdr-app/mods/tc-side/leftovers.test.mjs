@@ -398,6 +398,47 @@ test("a test window's Herdr that lost its window counts once the session that op
   const agent = program(25, { from: 23, name: "claude", marks: { HC_SESSION: "try-10-1", HC_TERMINAL_ID: "t9" } });
   assert.deepEqual(look(MARKS, [...all, agent]), [], "an agent works in it");
   assert.deepEqual(look(MARKS, [{ ...serve, marks: {} }]), [], "the person's own Herdr");
+
+  // That session goes on, and left it alone for half an hour.
+  const mine = { ...MARKS, TRY_DIR: "C:/tmp/look" },
+    upStill = { live: [["t1", serve.folder]] },
+    rested = (minutes, programs = all) => look(mine, programs, { ...upStill, lastUse: () => NOW - minutes * MIN });
+  assert.deepEqual([rested(30).length, rested(30)[0].near], [1, false]);
+  assert.deepEqual(rested(29), []);
+  assert.deepEqual(rested(30, [...all, agent]), [], "an agent works in it");
+  assert.deepEqual(rested(300, [...all, window, up]), [], "with a window, that closes by itself");
+  for (const other of [{ name: "Herdr" }, { marks: null }])
+    assert.deepEqual(rested(300, [...all, { ...window, ...other }, up]), [], "one that can't be told apart counts");
+  assert.deepEqual(look(mine, all, upStill), [], "nothing says when it was used");
+  assert.deepEqual(rested(300, [{ ...serve, marks: {} }]), [], "the person's own Herdr, however old");
+
+  // Its session is over, and another one may have been given it.
+  const ended = (minutes) => look({ ...MARKS, TRY_DIR: "C:/tmp/look" }, all, { lastUse: () => NOW - minutes * MIN });
+  assert.deepEqual([ended(29)[0].near, ended(30)[0].near], [true, false], "used since, so it's only yours to end");
+  assert.equal(look(MARKS, all)[0].near, true, "nothing says when it was used");
+});
+
+test("the person's window stays when its parent's number belongs to a younger program that ends", () => {
+  // The program that opened the window has ended, and Windows gave its number to a shell in a test window's Herdr.
+  const [, core, console, shell] = testWindow(),
+    serve = { ...core, command: "C:/x/hc.exe serve" },
+    window = program(30, {
+      from: shell.pid,
+      at: shell.at - 38 * MIN,
+      name: "herdr-app",
+      command: "herdr-app.exe",
+      marks: {},
+    }),
+    inIt = program(31, { from: 30, at: NOW - HOUR, name: "pwsh", marks: { HC_TERMINAL_ID: "t9" } });
+  const [found, ...rest] = find([serve, console, shell, window, inIt], { starter: () => MARKS });
+  assert.deepEqual([found.all.map(({ pid }) => pid), rest], [[21, 22, 23], []]);
+  // The same with a leftover server.
+  const server = program(10, { at: window.at + 38 * MIN }),
+    [one, ...more] = find([server, { ...window, from: 10 }, inIt]);
+  assert.deepEqual([one.all.map(({ pid }) => pid), more], [[10], []]);
+  // One it did start is younger than it, and then nothing of the lot goes.
+  const own = { ...window, at: shell.at + MIN };
+  assert.deepEqual(find([serve, console, shell, own, inIt], { starter: () => MARKS }), []);
 });
 
 test("who opened a test window is read from the folder its script was told to use", () => {

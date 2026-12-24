@@ -1,0 +1,241 @@
+// Closes this private window once nobody has used it for UNUSED_MS. main.js beside this runs it every few minutes for as long as the
+// window is up, so nothing of it is left once the window is gone:
+//
+//   node <dir>/home/mods/try-safe/idle.mjs <when somebody last had it in front, or 0>
+//
+// Herdr says nowhere that a command or a shot reached it, so used is the newest of what does tell, and what can't be told is use too:
+//
+// - a try.sh command for it, which leaves `<dir>/used`;
+// - a change to its settings, layouts, mods or what it shows, as an edit, a key and most window commands make;
+// - an agent at work in its own Herdr, or a new turn or terminal there;
+// - somebody who has it in front;
+// - a herdr-app command by any session, off the transcripts. One that doesn't say which window it's for counts for each window of the
+//   session that opened it. With no transcript of that one, as for a window opened by hand or from OpenCode, it stays open.
+
+import { spawn, execFileSync } from "node:child_process";
+import {
+  closeSync,
+  existsSync,
+  fstatSync,
+  openSync,
+  readFileSync,
+  readSync,
+  readdirSync,
+  realpathSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { homedir } from "node:os";
+import { basename, dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const UNUSED_MS = 30 * 60_000;
+const USED = ["layouts", "mods", "themes", "settings.json", "keys.json", "view.json", "window.json"];
+const CHUNK = 4 * 1024 * 1024;
+
+const plain = (path) =>
+  path
+    .replace(/\\+/g, "/")
+    .replace(/^\/([a-z])\//i, "$1:/")
+    .replace(/\/+$/, "")
+    .toLowerCase();
+const real = (path) => {
+  try {
+    return plain(realpathSync.native(path));
+  } catch {
+    return plain(path);
+  }
+};
+const read = (path) => {
+  try {
+    return readFileSync(path, "utf8").trim();
+  } catch {
+    return "";
+  }
+};
+
+// Whether the window whose home folder this is, run with these marks, is one that try.sh opened. The person's own is in none of the
+// folders try.sh writes, and its Herdr has no such name.
+export function isPrivate(home, { HERDR_APP_HOME = "", HC_SESSION = "" }, own = join(homedir(), ".config/herdr-app")) {
+  const dir = dirname(home),
+    core = read(join(dir, "core"));
+  return (
+    basename(home) === "home" &&
+    real(HERDR_APP_HOME) === real(home) &&
+    real(home) !== real(own) &&
+    existsSync(join(dir, "app.pid")) &&
+    existsSync(join(home, "try-safe/ready")) &&
+    // With no core of its own it's open on the person's spaces, and only the window goes.
+    (core ? /^try-\d+-\d+$/.test(core) && core === HC_SESSION : !HC_SESSION)
+  );
+}
+
+export function newest(path) {
+  let at = 0;
+  try {
+    const it = statSync(path);
+    at = it.mtimeMs;
+    if (it.isDirectory()) for (const name of readdirSync(path)) at = Math.max(at, newest(join(path, name)));
+  } catch {
+    /* It isn't there, or went just now. */
+  }
+  return at;
+}
+
+// Whether a command can have reached the window with this home folder: it names its folder, or it's one for a window and doesn't
+// say which. What it sets first, like `S=C:/x; HERDR_APP_HOME=$S/home`, is filled in.
+// Then it's `unsaid` that comes back.
+export function reaches(command, home, unsaid = true) {
+  const set = new Map(),
+    fill = (text) => text.replace(/\$\{?(\w+)\}?/g, (all, name) => set.get(name) ?? all);
+  for (const [, name, quoted, bare] of command.matchAll(
+    /(?:^|[\s;&(])(?:\$env:)?(\w+) ?= ?(?:["']([^"'\n]*)["']|([^\s;&)]+))/g,
+  ))
+    set.set(name, fill(quoted ?? bare));
+  const said = plain(fill(command)).replace(/\/([a-z])\//g, (all, drive, at, text) =>
+    /[\s"'=]/.test(text[at - 1] ?? " ") ? `${drive}:/` : all,
+  );
+  const dir = plain(dirname(home)),
+    ends = (from) => !/[\w.-]/.test(said[from] ?? " ");
+  for (let at = said.indexOf(dir); at >= 0; at = said.indexOf(dir, at + 1)) if (ends(at + dir.length)) return true;
+  // One in the temp folder has another name there: /tmp/look in Git Bash, and /private/tmp/look or /var/folders/x/look on a Mac.
+  for (const [path] of said.matchAll(/\/(?:tmp|var)\/[^\s"';&|)]+/g))
+    if (`${path}/`.includes(`/${basename(dir)}/`)) return true;
+  if (!/herdr_app_home|pointer\.ps1|try-safe/.test(said)) return false;
+  const named = set.get("HERDR_APP_HOME");
+  return unsaid && (!named || named.includes("$") || !/^([a-z]:)?[\\/]/i.test(named));
+}
+
+// When any session, or a helper of one, last ran one, 0 for not since `since`, or null when the one that opened it has no transcript
+// to tell by.
+export function lastCommand(session, home, since, projects) {
+  let files;
+  try {
+    files = readdirSync(projects, { recursive: true }).filter((name) => name.endsWith(".jsonl"));
+  } catch {
+    return null;
+  }
+  const isOwn = (name) =>
+    name
+      .replace(/\\/g, "/")
+      .split("/")
+      .some((part) => part === session || part === `${session}.jsonl`);
+  if (!session || !files.some(isOwn)) return null;
+  return Math.max(
+    0,
+    ...files.map((name) => {
+      try {
+        const file = join(projects, name);
+        return statSync(file).mtimeMs < since ? 0 : lastIn(file, home, since, isOwn(name));
+      } catch {
+        return Date.now(); // It went, or can't be read.
+      }
+    }),
+  );
+}
+function lastIn(file, home, since, own) {
+  for (const line of backwards(file)) {
+    try {
+      const { type, timestamp, message } = JSON.parse(line),
+        at = Date.parse(timestamp);
+      if (type !== "assistant") continue; // Its commands are all in these, and a summary carries an earlier time than what's over it.
+      if (at < since) return 0;
+      if (
+        Array.isArray(message?.content) &&
+        message.content.some(
+          (part) => part.type === "tool_use" && reaches(String(part.input?.command ?? ""), home, own),
+        )
+      )
+        return at;
+    } catch {
+      /* The last line can be half written. */
+    }
+  }
+  return 0;
+}
+// The lines of a file from the last one up. A picture a session looked at is megabytes, so there's no telling how far back half an
+// hour is.
+function* backwards(file) {
+  const from = openSync(file, "r");
+  try {
+    let end = fstatSync(from).size,
+      pieces = []; // What's read of the line that starts further up.
+    while (end > 0) {
+      const chunk = Buffer.alloc(Math.min(end, CHUNK));
+      end -= chunk.length;
+      readSync(from, chunk, 0, chunk.length, end);
+      const first = chunk.indexOf(10);
+      if (first < 0) {
+        pieces.unshift(chunk);
+        continue;
+      }
+      const lines = Buffer.concat([chunk.subarray(first + 1), ...pieces])
+        .toString("utf8")
+        .split("\n");
+      pieces = [chunk.subarray(0, first)];
+      yield* lines.reverse();
+    }
+    yield Buffer.concat(pieces).toString("utf8");
+  } finally {
+    closeSync(from);
+  }
+}
+
+// What its own Herdr holds, which is kept beside the time it was last something else. Null when that's use by itself, or Herdr doesn't answer.
+export function lastTurn(kept, holds, now) {
+  if (holds === null) return now;
+  const was = JSON.parse(read(kept) || "{}");
+  if (was.holds === holds) return was.at;
+  writeFileSync(kept, JSON.stringify({ holds, at: now }));
+  return now;
+}
+// Null while an agent works in it, however long its turn.
+export const holds = ({ terminals }) =>
+  terminals.some(({ status }) => status === "working")
+    ? null
+    : JSON.stringify(terminals.map(({ address, state, status, turn }) => [address, state, status, turn]));
+function holdsNow() {
+  try {
+    return holds(
+      JSON.parse(execFileSync("hc", ["ls", "--json"], { encoding: "utf8", windowsHide: true, timeout: 20_000 })),
+    );
+  } catch {
+    return null;
+  }
+}
+
+if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+  const here = dirname(fileURLToPath(import.meta.url)),
+    home = dirname(dirname(here)),
+    dir = dirname(home),
+    now = Date.now(),
+    idle = (at) => at !== null && Date.now() - at >= UNUSED_MS,
+    untouched = () =>
+      idle(Math.max(...["used", ...USED.map((name) => `home/${name}`)].map((name) => newest(join(dir, name)))));
+  if (
+    isPrivate(home, process.env) &&
+    idle(Number(process.argv[2]) || 0) &&
+    untouched() &&
+    (!process.env.HC_SESSION || idle(lastTurn(join(home, "try-safe/holds.json"), holdsNow(), now))) &&
+    idle(
+      lastCommand(
+        process.env.CLAUDE_CODE_SESSION_ID,
+        home,
+        now - UNUSED_MS,
+        join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"), "projects"),
+      ),
+    ) &&
+    untouched() // Once more, since the two before it take seconds.
+  ) {
+    writeFileSync(join(dir, "closed"), String(Math.floor(now / 1000)));
+    // It has to outlast the window that ran this.
+    const bash = process.platform === "win32" ? "C:/Program Files/Git/bin/bash.exe" : "bash",
+      down = spawn(bash, [join(here, "try.sh").replace(/\\/g, "/"), "down", dir.replace(/\\/g, "/")], {
+        cwd: homedir(),
+        detached: true,
+        stdio: "ignore",
+        windowsHide: true,
+      });
+    down.unref();
+  }
+}

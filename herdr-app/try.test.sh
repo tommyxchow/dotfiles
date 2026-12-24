@@ -314,6 +314,24 @@ else
   fail "who opened it: $(ls -R "$tmp/state/herdr-core" 2>&1)"
 fi
 try down "$dir" >/dev/null 2>&1
+
+# As idle.mjs leaves it.
+opened="$(wc -l < "$tmp/opened")"
+printf 1798138800 > "$dir/closed"
+rm -f "$dir/used"
+out="$(try shot "$dir" "$tmp/none.png" 2>&1)" && fail "a shot of a window that closed by itself works"
+if printf '%s' "$out" | grep -q 'closed by itself at .*m, after 30 minutes unused.*try.sh up' && [ "$(printf '%s\n' "$out" | wc -l)" -eq 1 ] && [ ! -e "$dir/used" ]; then
+  pass "a window that closed by itself says so, and how to open it again"
+else
+  fail "a window that closed by itself: $out"
+fi
+if try up "$dir" 2>&1 | grep -q 'closed by itself' && [ ! -e "$dir/closed" ] && [ -e "$dir/used" ] && [ "$(wc -l < "$tmp/opened")" -gt "$opened" ] &&
+  [ -f "$home/mods/try-safe/idle.mjs" ] && [ -f "$home/mods/try-safe/try.sh" ]; then
+  pass "up opens it again, with what closes it an unused half hour later"
+else
+  fail "up after a window closed by itself: $(ls "$dir" "$home/mods/try-safe")"
+fi
+try down "$dir" >/dev/null 2>&1
 opened="$(wc -l < "$tmp/opened")"
 if out="$(TRY_SIZE='1920 by 2160' try up "$dir" 2>&1)" || [ "$(wc -l < "$tmp/opened")" != "$opened" ]; then
   fail "a TRY_SIZE that isn't one: $out"
