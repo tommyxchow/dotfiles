@@ -4,6 +4,18 @@ import { host, loadMod } from "../test/fake-host.mjs";
 
 const { tendEngine } = await loadMod("../shared/fresh-engine.js");
 
+// Herdr refuses the 1025th thing waited for, and `waits` is what our panels wait for already.
+let waits = 160;
+const cx = {
+  timer: {
+    after: () => {
+      if (waits >= 1024) throw new Error("exceeded the per-runtime outstanding host task limit of 1024");
+      waits++;
+      return { cancel: () => waits-- };
+    },
+  },
+};
+
 test("it says how much has piled up once, and fills the engine and reloads the sidebar only when this one is asked", async (t) => {
   const Buffer = globalThis.ArrayBuffer;
   t.after(() => (globalThis.ArrayBuffer = Buffer));
@@ -26,26 +38,26 @@ test("it says how much has piled up once, and fills the engine and reloads the s
     },
   });
   const loads = all.loads;
-  await tendEngine(1_001_000);
-  await tendEngine(1_003_000);
+  await tendEngine(cx, 1_001_000);
+  await tendEngine(cx, 1_003_000);
   assert.deepEqual(JSON.parse(disk["panel-engine.json"]), { id: all.id, loads });
   assert.equal(writes.length, 1);
 
   disk["panel-engine-ask.json"] = JSON.stringify({ id: "another", at: 1_005_000 });
-  await tendEngine(1_005_000);
+  await tendEngine(cx, 1_005_000);
   disk["panel-engine-ask.json"] = JSON.stringify({ id: all.id, at: 1_005_000 });
-  await tendEngine(1_500_000);
+  await tendEngine(cx, 1_500_000);
   assert.equal(all.held.length, 0, "one for another engine, and one long past");
 
-  await tendEngine(1_006_000);
+  await tendEngine(cx, 1_006_000);
   assert.equal(all.held.length, 31, "it gives some back, so the panels can draw");
   assert.match(writes.at(-1), /\/mods\/tc-side\/engine\.json$/);
-  await tendEngine(1_008_000);
+  await tendEngine(cx, 1_008_000);
   assert.equal(all.held.length, 31);
   assert.equal(writes.length, 3, "it's saved again until the new engine is there");
 
   delete disk["panel-engine-ask.json"];
-  await tendEngine(1_060_000);
+  await tendEngine(cx, 1_060_000);
   assert.equal(all.held.length, 0, "the installer gave up, so the engine isn't left full");
 });
 
@@ -76,7 +88,7 @@ test("with little room left it starts afresh by itself: once the pointer rests, 
   });
   const look = async (now) => {
     saved = 0;
-    await tendEngine(now);
+    await tendEngine(cx, now);
     return saved;
   };
   let now = 5_000_000;
@@ -108,4 +120,46 @@ test("with little room left it starts afresh by itself: once the pointer rests, 
   at = { x: 3, y: 1 };
   typing["tc-docs"].box.input.value = () => "half a comm";
   assert.equal(await look((now += 2000)), 1, "nearly full, so at once: the box would fail with its panel");
+});
+
+test("it starts afresh before so much is waited for that every panel would be refused, and not for a moment's work", async (t) => {
+  const Buffer = globalThis.ArrayBuffer;
+  t.after(() => ((globalThis.ArrayBuffer = Buffer), (waits = 160)));
+  globalThis.ArrayBuffer = class {
+    constructor() {
+      if (all.held.length >= 40) throw new Error("out of memory");
+    }
+  };
+  const all = globalThis.tcEngine;
+  delete globalThis[Symbol.for("tc.typing")]["tc-docs"]; // The words in a box above.
+  let saved = 0;
+  host.reset({
+    window: { active: false },
+    readTextFile: async () => null,
+    writeTextFile: async (path) => void (saved += path.endsWith("/tc-side/engine.json")),
+  });
+  Object.assign(all, { held: [], busy: 0, ownAt: undefined, countedAt: undefined, short: false, crowded: false });
+  const look = async (now, open) => {
+    waits = open;
+    saved = 0;
+    await tendEngine(cx, now);
+    assert.equal(waits, open, "what it tried is given back");
+    return saved;
+  };
+  let now = 90_000_000;
+  assert.equal(await look(now, 160), 0);
+  assert.equal(await look((now += 60_000), 900), 0, "a big read, once");
+  assert.equal(await look((now += 2000), 900), 0, "and it's counted once a minute");
+  assert.equal(await look((now += 60_000), 160), 0, "which is over");
+  assert.equal(await look((now += 60_000), 800), 0);
+  assert.equal(await look((now += 60_000), 810), 1, "still there a minute later");
+
+  Object.assign(all, { held: [], ownAt: undefined, countedAt: undefined, short: false, crowded: false });
+  host.state.window = { active: true };
+  let x = 0;
+  globalThis.window = { mouse_position: () => ({ x: x++, y: 1 }) };
+  t.after(() => delete globalThis.window);
+  assert.equal(await look((now += 700_000), 800), 0);
+  assert.equal(await look((now += 60_000), 800), 0, "someone is at it, and there's still some room");
+  assert.equal(await look((now += 2000), 980), 1, "nearly full, so at once");
 });

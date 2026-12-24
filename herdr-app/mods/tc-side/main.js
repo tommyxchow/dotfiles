@@ -169,9 +169,9 @@ export default class SheetSide extends View {
       this.usage = new Usage(cx, persist);
       if (persist) {
         cx.timer.every(CLEAR_MS, clearBetween);
-        cx.timer.every(ERRORS_MS, () => {
+        cx.timer.every(ERRORS_MS, (cx) => {
           saveErrors();
-          tendEngine();
+          tendEngine(cx);
         });
       }
     }

@@ -1,7 +1,7 @@
 // All panels run in one script engine of 256MB, and every load of a panel's code stays in it until the engine is replaced, so installs
 // fill it until every panel fails (docs/mods.md, "Every load of a panel's code stays in memory"). Herdr starts a new one by itself only
 // when a panel on screen reloads while the engine is three quarters full, so this gets there on purpose: asked by the installer
-// (fresh-engine.mjs), or once there's little room left, it fills the engine and saves a file of its own.
+// (fresh-engine.mjs), or once there's little room left for memory or tasks, it fills the engine and saves a file of its own.
 // Take it out once Herdr fixes #1681, #1578 and #1643: this file and its test, fresh-engine.mjs and its test, and the lines that name
 // them in shared/motion.js, mods/tc-side/main.js and install.sh.
 
@@ -19,6 +19,11 @@ const LOW = 40, // MB. Then it starts afresh once nobody has moved the pointer f
   LAST = 16, // and with this little left, at once.
   STILL_MS = 60_000,
   AGAIN_MS = 600_000; // Where a new engine didn't come of it, or it was full as soon as it had loaded.
+// Herdr also refuses the 1025th thing our panels wait for, and then none of them can load or read. At rest they wait for about 160.
+// With no room for this many more at two looks in a row it's a leak, not a moment's work, and there's still room to save the file.
+const ROOM = 300,
+  LAST_ROOM = 60, // With no room for even these it's at once, as with memory, since soon it couldn't save the file either.
+  COUNT_MS = 60_000;
 
 // Every panel's own copy of this file adds one as it loads. A new engine starts without it.
 const all = (globalThis.tcEngine ??= {
@@ -47,17 +52,34 @@ const fits = (mb) => {
     return false;
   }
 };
-const isTight = (now) => {
+const hasRoom = (cx, room) => {
+  const made = [];
+  try {
+    while (made.length < room) made.push(cx.timer.after(1, () => {}));
+  } catch {} // Refused: that's what is asked here.
+  for (const one of made) one.cancel();
+  return made.length === room;
+};
+const isCrowded = (cx, now) => {
+  if (now - (all.countedAt ?? -Infinity) >= COUNT_MS) {
+    const short = !hasRoom(cx, ROOM);
+    Object.assign(all, { countedAt: now, short, crowded: short && all.short });
+  }
+  return all.crowded && !hasRoom(cx, ROOM); // It may be over since.
+};
+const isTight = (cx, now) => {
   const at = JSON.stringify(globalThis.window?.mouse_position?.() ?? null);
   if (at !== all.pointer) Object.assign(all, { pointer: at, movedAt: now });
-  if (now - (all.ownAt ?? -Infinity) < AGAIN_MS || fits(LOW)) return false;
+  if (now - (all.ownAt ?? -Infinity) < AGAIN_MS) return false;
+  if (!hasRoom(cx, LAST_ROOM)) return true;
+  if (!isCrowded(cx, now) && fits(LOW)) return false;
   return !fits(LAST) || (!isTyping() && (window()?.active === false || now - all.movedAt >= STILL_MS));
 };
 
 const save = async (path, what) => writeTextFile(path, `${JSON.stringify(what)}\n`, await readTextFile(path));
 
 // The sidebar's foot looks every other second. It says how much has piled up, and does what the installer asks for.
-export async function tendEngine(now = Date.now()) {
+export async function tendEngine(cx, now = Date.now()) {
   if (now - all.busy < GOOD_MS) return; // A reload strands a look under way, so one that old is over.
   all.busy = now;
   try {
@@ -70,7 +92,7 @@ export async function tendEngine(now = Date.now()) {
     const asked = JSON.parse((await readTextFile(`${app}/panel-engine-ask.json`)) ?? "{}");
     // Each engine starts with none of what the one before knew, so when the last one began is read from what began it.
     const began = `${app}/mods/tc-side/engine.json`;
-    if (isTight(now) && !(now - JSON.parse((await readTextFile(began)) ?? "{}").at < AGAIN_MS)) all.ownAt = now;
+    if (isTight(cx, now) && !(now - JSON.parse((await readTextFile(began)) ?? "{}").at < AGAIN_MS)) all.ownAt = now;
     if (!(asked.id === all.id && now - asked.at < GOOD_MS) && !(now - all.ownAt < GOOD_MS)) {
       all.held.length = 0; // Nobody waits for it anymore, and an engine left full would fail.
       return;
