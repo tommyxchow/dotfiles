@@ -55,7 +55,7 @@ export function docs(t, view) {
     room = view.at.side,
     kinds = room >= KIND_AT;
   if (!shown.length) return null;
-  const widest = Math.max(0, ...shown.map((doc) => wide(day(doc.at), TEXT)));
+  const widest = Math.max(0, ...shown.filter((doc) => unread.includes(doc)).map((doc) => wide(day(doc.at), TEXT)));
   const row = (doc) => {
     const id = `read-${doc.key}`,
       isNew = unread.includes(doc),

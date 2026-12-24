@@ -119,7 +119,7 @@ export const spreadOut = (lines) =>
     .children(lines.map((words) => div().h(WORDS).line_height(`${WORDS}px`).truncate().child(words)));
 // When a row's thing was, with the dot of one you haven't opened before it. In the margin the dot lay half on the row's highlight, and beside
 // a status mark it read as a second one: how it stands is at the left, and that it's new, and since when, at the right. `widest` is how wide the
-// list's widest time is, so its dots stand in one column.
+// widest time of the new ones is, so their dots stand in one column, no further off than that takes.
 const NEW = 8,
   NEW_GAP = 6;
 export const NEW_ROOM = NEW + NEW_GAP;

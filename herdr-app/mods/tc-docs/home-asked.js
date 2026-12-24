@@ -122,7 +122,8 @@ export function asked(t, view) {
       "asked",
       shown.filter(isOn).map((ask) => projectOf({ name: ask.by })),
     );
-  const widest = Math.max(0, ...shown.map((ask) => wide(day(ask.at), TEXT)));
+  // One you open still counts, so the others' dots stay where they are.
+  const widest = Math.max(0, ...shown.filter((ask) => view.looked.isNews(ask)).map((ask) => wide(day(ask.at), TEXT)));
   const row = (ask) => {
     const id = `asked-${ask.number}`,
       { mark, says } = STANDS.get(ask.stands),

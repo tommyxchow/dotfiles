@@ -785,7 +785,7 @@ test("a doc's card doesn't take in the question whose own card is on its way out
   assert.equal(rows(), first);
 });
 
-test("an unread doc's words end before its dot, however short its own time is beside the list's widest", async () => {
+test("an unread doc's words end before its dot, however short its own time is beside the widest of the unread", async () => {
   const day = 24 * HOUR,
     said =
       "The export writes every invoice once and keeps the dates in the order the shop first sent them, with the totals under it.",
@@ -794,6 +794,7 @@ test("an unread doc's words end before its dot, however short its own time is be
     );
   page.docs.docs = [
     written("new", `# New\n\n${said}\n`, Date.now() - 4 * day),
+    written("newer", `# Newer\n\n${said}\n`, Date.now() - day),
     written("old", `# Old\n\n${said}\n`, Date.now() - 400 * day),
   ];
   let side = 0;
@@ -809,7 +810,7 @@ test("an unread doc's words end before its dot, however short its own time is be
     const row = page.at("read-~/docs/new.md"),
       time = findAll(row, (n) => style(n, "justify_between") !== undefined && find(n, "new-read-~/docs/new.md")).at(-1),
       [, ...lines] = findAll(row, (n) => style(n, "truncate") !== undefined && style(n, "h") === 20).map(text);
-    assert.ok(style(time, "w") > wide(text(time), 13) + 14 + 5, "as wide as the other's");
+    assert.equal(style(time, "w"), wide("Yesterday", 13) + 14, "as wide as the other's, and not the read one's");
     for (const line of lines) assert.ok(wide(line, 13) + 10 + style(time, "w") <= side, `${line} at ${width}`);
   }
 });
