@@ -12,13 +12,13 @@ import { appIcon } from "./shared/app-icon.js";
 import { codeFont } from "./shared/code-font.js";
 import { forTheme } from "./shared/doc-images.js";
 import { figures } from "./shared/figures.js";
-import { day, duration, thousands } from "./shared/format.js";
+import { day, thousands } from "./shared/format.js";
 import { laterThan } from "./shared/home-data.js";
 import { textPx, wordLines } from "./shared/lines.js";
 import { isMany, placeOf, projectOf, withProject } from "./shared/projects.js";
 import { ICON, TEXT, isDark, lookOf } from "./shared/look.js";
 import { HELD, isStill, lifted, lit } from "./shared/motion.js";
-import { CHECKED_MS, STEPS_H, middleOf, stepLine, whereIn } from "./shared/steps-view.js";
+import { CHECKED_MS, STEPS_H, middleOf, stepLine, whenOf, whereIn } from "./shared/steps-view.js";
 import { LIVE, stateColor, stateMark, stateName, stateWords, stepState } from "./shared/work-states.js";
 import { character } from "./characters.js";
 import { goTo, heading, icon, section } from "./home-parts.js";
@@ -391,14 +391,14 @@ export function saysOf(t, agent, usual = null) {
       : [done || rested];
   return { over, inFolder: !goal && Boolean(own), title: goal ?? name, lines: lines.filter(Boolean) };
 }
-// How long it has been that way, or when it ended, which what it finished says for itself when its line has its
+// Since when it has been that way, as the sidebar says it, or when it ended, which what it finished says for itself when its line has its
 // time (`timed`). One whose work shipped goes back to that after a later turn, so when it came to rest isn't when it shipped.
 function sinceOf(agent, now, timed) {
   const { state, since, finished } = agent;
   if (finished && (state === "shipped" || (!LIVE.has(state) && !laterThan(agent, finished))))
     return timed ? null : day(finished.at, { now });
   if (!since || state === "shipped") return null;
-  return !LIVE.has(state) ? day(since, { now }) : now - since < 60_000 ? null : duration(now - since);
+  return LIVE.has(state) ? whenOf(since, now) : day(since, { now });
 }
 
 const titled = (t, words) =>

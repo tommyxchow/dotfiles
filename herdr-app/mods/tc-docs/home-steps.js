@@ -12,7 +12,7 @@ import { textPx } from "./shared/lines.js";
 import { inProject, placeOf, leftOut, projectOf } from "./shared/projects.js";
 import { ICON, ROW, TEXT } from "./shared/look.js";
 import { STEPS } from "./shared/steps.js";
-import { STATUS_PX, columnNames, statusBlock, stepColumns } from "./shared/steps-view.js";
+import { columnNames, sinceOf, statusBlock, statusPx, stepColumns } from "./shared/steps-view.js";
 import { tipOn } from "./shared/tip.js";
 import { stateMark, stateName, stateWords, stepState } from "./shared/work-states.js";
 import { byline, grouped, shareline } from "./shared/work-rows.js";
@@ -60,7 +60,7 @@ function line(t, row, columns, table, room, clicks) {
     under = columns.who > 0 ? row.task : who; // Never the same words twice on a row.
   const at = stepState(row.state, row.wrong);
   // What's cut has the whole of it on hover.
-  const own = (table ? columns.name : room - STATUS_PX) - 16 - ICON - 8,
+  const own = (table ? columns.name : room - statusPx(room)) - 16 - ICON - 8,
     whole = (words, size, room) => (textPx(words, size) > room ? words : null);
   const quiet = columns.who > 0 ? t.muted : color === t.muted ? t.dim : color;
   return pressable(t, `work-${row.id}`, h_flex(), (cx) => clicks.press(row, cx, goTo))
@@ -125,7 +125,12 @@ function line(t, row, columns, table, room, clicks) {
     .child(
       table
         ? stepsOf(t, row, columns.step, at)
-        : statusBlock(t, row.id, { state: row.state, steps: row.steps, since: row.since, now: at }),
+        : statusBlock(
+            t,
+            row.id,
+            { state: row.state, steps: row.steps, since: sinceOf(row), now: at },
+            { width: statusPx(room) },
+          ),
     )
     .when(columns.who > 0, (e) =>
       e.child(

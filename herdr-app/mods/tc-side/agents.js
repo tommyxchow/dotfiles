@@ -75,10 +75,11 @@ import { appIcon } from "./shared/app-icon.js";
 import { CardParts, HoverCards } from "./shared/hover-card.js";
 import {
   ROW_PX,
-  STATUS_PX,
   STEPS_H,
   isShipped,
+  sinceOf,
   statusBlock,
+  statusPx,
   statusWords,
   stepLight,
   stepLine,
@@ -190,7 +191,7 @@ const STEPS_FROM_PX = 130,
   STEPS_BESIDE_PX = 230;
 // From this much its status is in words over the steps, a column of its own at the row's end (shared/steps-view.js).
 // Under it the mark and closer steps say it, and the card has the words.
-const WORDS_FROM_PX = 270;
+const WORDS_FROM_PX = 280;
 // What HQ is doing keeps this much of its line, about five words, before "shipped today" is shortened to fit beside it.
 const SAYS_PX = 200;
 // Its id, and how far its press area reaches past its words: as near the row's edge as its bottom, short of HQ's own mark over it.
@@ -529,14 +530,25 @@ export class AgentList {
 
   // How it stands, at the end of its name's line: in words where there's room, else its mark alone. One at rest that no
   // step is known of has neither, so a list of them stays quiet and the name has the line.
-  // `beside` is what else its name shares the line with, and `since` when it began what it's doing, where that's known.
-  stands(t, k, status, { room, beside = 0, since = null, ring = true }) {
+  // `beside` is what else its name shares the line with.
+  stands(t, k, status, { room, beside = 0, ring = true }) {
     const id = k?.address ?? "none",
       state = this.marked(k, status),
       steps = this.work?.of(k).steps;
     return room - beside >= WORDS_FROM_PX && (steps || state !== "idle")
-      ? statusWords(t, id, { state, steps, since }, { ring })
+      ? statusWords(
+          t,
+          id,
+          { state, steps, since: this.since(k, state, steps) },
+          { width: statusPx(room - beside), ring },
+        )
       : mark(t, state, ring);
+  }
+  // When it began what it's doing, as its status says it.
+  since(k, state, steps) {
+    return k
+      ? sinceOf({ state, steps, since: this.changed[k.address]?.at ?? null, shippedAt: this.work?.shippedAt(k) })
+      : null;
   }
   // The working ring of a row that's a view of its own, where `stands` or HQ's mark leaves its place empty, or null for one
   // that isn't at work.
@@ -547,7 +559,7 @@ export class AgentList {
     return div()
       .absolute()
       .top(ROW_Y + (LINE_PX - RING_PX) / 2)
-      .right(ROW_X + (words ? STATUS_PX - MARK_PX : 0) + (MARK_PX - RING_PX) / 2)
+      .right(ROW_X + (words ? statusPx(room - beside) - MARK_PX : 0) + (MARK_PX - RING_PX) / 2)
       .child(stateMark(t, "working"));
   }
   // The light that travels along its steps, on the place `status` has them: at the end of the line under the name.
@@ -555,7 +567,7 @@ export class AgentList {
     const work = this.work?.of(this.byAddr.get(a.address)) ?? {},
       { room, beside } = this.roomIn(a, []);
     if (!work.steps || room < STEPS_FROM_PX) return null;
-    const wide = room - beside >= WORDS_FROM_PX ? STATUS_PX : ROW_PX,
+    const wide = room - beside >= WORDS_FROM_PX ? statusPx(room - beside) : ROW_PX,
       light = stepLight(t, a.address, work.steps, stepState(a.status, work.wrong), wide);
     return (
       light &&
@@ -569,6 +581,7 @@ export class AgentList {
     );
   }
   // The bead over the same mark, as it finishes in front of you (finish.js).
+  // `words` is how wide its status in words is, or 0 with its mark alone.
   finishOver(t, a, words) {
     const phase = this.finishes.at(a.address);
     if (!phase) return [];
@@ -577,7 +590,7 @@ export class AgentList {
         .id(`finish-${a.address}`)
         .absolute()
         .top(ROW_Y + (LINE_PX - MARK_PX) / 2)
-        .right(ROW_X + (words ? STATUS_PX - MARK_PX : 0))
+        .right(ROW_X + (words && words - MARK_PX))
         .size(MARK_PX)
         .child(bead(t, a.address, phase, MARK_PX / 2, MARK_PX / 2)),
     ];
@@ -635,7 +648,9 @@ export class AgentList {
     const inWords = room - beside >= WORDS_FROM_PX,
       steps =
         work.steps && room >= STEPS_FROM_PX && fits(ROW_PX)
-          ? stepLine(t, id, work.steps, stepState(status, work.wrong), inWords ? STATUS_PX : ROW_PX, { light: ring })
+          ? stepLine(t, id, work.steps, stepState(status, work.wrong), inWords ? statusPx(room - beside) : ROW_PX, {
+              light: ring,
+            })
           : end && fits(end.px)
             ? end.el
             : null;
@@ -729,7 +744,7 @@ export class AgentList {
           el.child(div().text_color(t.dim).child(figures(everyone.length, TEXT))).child(div().flex_1()),
         )
         .when(left > 0, (el) => el.child(leftOver(t, left))),
-      body: everyone.slice(0, GROUP_MOST).map(({ k, address, program, status, name, since, left }) => {
+      body: everyone.slice(0, GROUP_MOST).map(({ k, address, program, status, name, left }) => {
         const says = [left, this.says(k, status)].filter(Boolean).join(" · "),
           work = this.work?.of(k) ?? {},
           state = this.marked(k, status);
@@ -757,8 +772,13 @@ export class AgentList {
               statusBlock(
                 t,
                 `group-${address}`,
-                { state, steps: work.steps, since, now: stepState(status, work.wrong) },
-                { line: CARD_LINE },
+                {
+                  state,
+                  steps: work.steps,
+                  since: this.since(k, state, work.steps),
+                  now: stepState(status, work.wrong),
+                },
+                { line: CARD_LINE, width: statusPx(0) }, // The names are most of what this card is for.
               ),
             ),
           );
@@ -887,7 +907,7 @@ export class AgentList {
       ring,
     });
     const under = lead ? this.holding(t, room) : null,
-      inWords = !lead && room - beside >= WORDS_FROM_PX;
+      inWords = !lead && room - beside >= WORDS_FROM_PX && statusPx(room - beside);
     const pin = () =>
       div()
         .id(`pin-${a.address}`)
@@ -1004,10 +1024,9 @@ export class AgentList {
           )
           // HQ has no steps, so its state is the mark alone and its line has the room.
           .child(
-            (lead
-              ? mark(t, this.marked(k, a.status), ring)
-              : this.stands(t, k, a.status, { room, beside, since: this.changed[a.address].at, ring })
-            ).id(`mark-${a.address}`),
+            (lead ? mark(t, this.marked(k, a.status), ring) : this.stands(t, k, a.status, { room, beside, ring })).id(
+              `mark-${a.address}`,
+            ),
           ),
       )
       .when(Boolean(status), (el) => el.child(div().pl(indent).child(status)))
@@ -1061,7 +1080,8 @@ export class AgentList {
           .when(!plain, (el) => el.child(this.stands(t, k, status, { room }))),
       )
       .when(Boolean(says), (el) => el.child(div().pl(indent).child(says)));
-    return plain ? row : this.carded(t, k, row, { name: helperName(k), status });
+    const at = this.changed[k.address]?.at;
+    return plain ? row : this.carded(t, k, row, { name: helperName(k), status, since: at ? Date.now() - at : null });
   }
 
   // Every agent with a row as it's shown now, and the helpers of each.
@@ -1129,6 +1149,7 @@ export class AgentList {
           app: icon ? { icon, tint: Boolean(tint) } : null,
           state: state === "done" && work.steps && isShipped(work.steps) ? "shipped" : state,
           since: this.changed[address]?.at ?? null,
+          shippedAt: (k && this.work?.shippedAt(k)) ?? null,
           says: this.says(k, status)?.replace(/\s+/g, " ") ?? null,
           task: this.work?.task(work) ?? null,
           steps: work.steps ?? null,
@@ -1196,13 +1217,14 @@ export class AgentList {
         null,
       );
     const now = Date.now();
-    // HQ's workers have a row of their own only by status, and Home says how long each has been at it in either view. One
-    // that hasn't said its status yet is idle, as in the list, or each draw would read as a change.
+    // Each helper's row says since when, and so does Home of HQ's workers. One that hasn't said its status yet is idle, as in the
+    // list, or each draw would read as a change.
     this.track(
       [
         ...list,
-        ...this.hqs({ list, helpers })
-          .filter(({ terminal: k }) => !listed.has(k.address))
+        ...[...helpers.values()]
+          .flat()
+          .filter(({ terminal: k }) => !listed.has(k.address) && !isPlain(k))
           .map(({ terminal: k, status }) => ({ address: k.address, status: status ?? "idle" })),
       ],
       now,
@@ -1402,7 +1424,6 @@ export class AgentList {
                 program: a.program,
                 status: a.status,
                 name: titles.get(a.address).detail || a.program?.name || a.tab_name,
-                since: this.changed[a.address].at,
               },
               ...helpers
                 .get(a.address)

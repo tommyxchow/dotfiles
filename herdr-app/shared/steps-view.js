@@ -11,7 +11,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { figures } from "./figures.js";
-import { duration } from "./format.js";
+import { clock, day } from "./format.js";
 import { textPx } from "./lines.js";
 import { TEXT, lookOf } from "./look.js";
 import { HELD, isStill } from "./motion.js";
@@ -49,9 +49,14 @@ const WHEEL = "mods/tc-side/step-light.svg",
   RIM = 0.8, // How far out the lights are, as a share of the drawing's half (step-light.svg).
   HALF_ARC = Math.tan((23 * Math.PI) / 180); // Half the slot against how far the rim is: a light is in it for three quarters of the time.
 
-// The room a row gives its five: under its status in words, and by themselves on a narrow sidebar. Both leave whole px between marks.
-export const STATUS_PX = 118,
+// The room a row gives its five: under its status in words, and by themselves on a narrow sidebar. All leave whole px between marks.
+// STATUS_PX holds the longest status with the longest time, "Waiting on CI 12:47am". The name comes first, so in a row where it would have
+// less than NAME_PX the status has less: enough for "Needs you 12:47am", then for "Finished 12:47am".
+export const STATUS_PX = 162,
   ROW_PX = 70;
+const LESS = [STATUS_PX, 146, 130],
+  NAME_PX = 225;
+export const statusPx = (room) => LESS.find((px) => room - px >= NAME_PX) ?? LESS.at(-1);
 // How tall the small ones are, and where the middle of step `i` is in `room` px, which the first and the last mark fill to its edges.
 export const STEPS_H = SMALL.box;
 export const middleOf = (i, room, { box } = SMALL) => Math.round(box / 2 + (i * (room - box)) / (STEPS.length - 1));
@@ -63,10 +68,22 @@ export const isShipped = (steps) => steps.at(-1).at === "done";
 export const whereIn = (steps, state) =>
   steps && !(isShipped(steps) && state !== "wrong" && LIVE.has(state)) ? whereOf(steps) : null;
 
+// Since when it stands as it does: the clock for half a day, past midnight too, then the day. It's a moment and not how long ago, so it never
+// ticks. For work that's live that's when it went live, `shippedAt`, or nothing where that isn't known, since a session's own time moves with
+// every later turn.
+const CLOCK_MS = 12 * 3_600_000;
+export const sinceOf = ({ state, steps, since, shippedAt }) =>
+  steps && isShipped(steps) && state !== "wrong" && !LIVE.has(state) ? (shippedAt ?? null) : since;
+// A clock time, and after half a day the day.
+export const whenOf = (at, now) => (now - at < CLOCK_MS ? clock(at) : day(at, { now }));
+
 // Where an agent's work stands, in words, the same wherever it shows: its state's mark, the step it's at and which of the
-// five that is, "Review 3 of 5". With no steps it's the state by name.
+// five that is, "Review 3 of 5". With no steps it's the state by name. Where there's no count, its place says since when, "Finished 2:12am",
+// so it's never an empty one, except where the two don't fit.
 // This goes over the steps, so nobody has to know the marks by heart or point at one, and it reads without color. `width` is what the two share. `ring` false
 // leaves the ring's place empty, for a list that draws it there itself (row-views.js).
+const MARK = 14,
+  APART = 4;
 export function statusWords(
   t,
   id,
@@ -76,21 +93,19 @@ export function statusWords(
   const byStep = whereIn(steps, state),
     { name, count } = byStep ?? { name: stateName(state) ?? "", count: "" },
     loud = !byStep && (state === "blocked" || state === "wrong");
-  // With no steps, how long it's been at it since `since`, once that's a minute: "1h" and never "1h 48m", which wouldn't fit.
-  const end =
-    count ||
-    (!byStep && state === "working" && since && now - since >= 60_000 ? duration(now - since).split(" ")[0] : "");
+  const when = !count && since ? whenOf(since, now) : "",
+    end = count || (when && MARK + 2 * APART + textPx(name, TEXT) + textPx(when, TEXT) <= width ? when : "");
   return (
     h_flex()
       .id(`status-words-${id}`)
       .w(width)
       .flex_none()
-      .gap(4)
+      .gap(APART)
       .items_center()
       .whitespace_nowrap()
       .child(
         h_flex()
-          .w(14)
+          .w(MARK)
           .flex_none()
           .justify_center()
           .children([(ring || state !== "working") && stateMark(t, state)].filter(Boolean)),

@@ -92,6 +92,7 @@ import {
   columnNames,
   namedSteps,
   statusBlock,
+  statusPx,
   statusWords,
   stepColumns,
   stepLine,
@@ -965,11 +966,22 @@ const WORKERS = {
     ]),
     part("Where it stands, in a word", (t) =>
       [
-        ["At work, no steps", { state: "working", steps: null, since: Date.now() - 6_480_000 }],
-        ["At a step", { state: "working", steps: STEPS[1][1] }],
-        ["Needs you", { state: "blocked", steps: null }],
-        ["Went wrong", { state: "wrong", steps: null }],
-      ].map(([says, given], i) => [says, statusWords(t, `sw${i}`, given)]),
+        ["At a step", "working", STEPS[1][1]],
+        ["At work, no steps", "working", null],
+        ["Needs you", "blocked", null],
+        ["Went wrong", "wrong", null],
+        ["Waiting", "waiting", null],
+        ["Finished", "done", null],
+        ["Shipped", "shipped", STEPS[7][1]],
+      ].flatMap(([says, state, steps], i) =>
+        [
+          [says, STATUS_PX],
+          [`${says}, less room`, statusPx(0)],
+        ].map(([says, width]) => [
+          says,
+          statusWords(t, `sw${i}-${width}`, { state, steps, since: Date.now() - 6_480_000 }, { width }),
+        ]),
+      ),
     ),
     part("Where it stands", (t) =>
       [

@@ -6,6 +6,8 @@ const { stateColor, workState } = await loadMod("../shared/work-states.js"),
   { dress } = await loadMod("../shared/look.js");
 // A step still ahead and one that's done, as the sidebar's look has them.
 const { next: ahead, done, skipped } = dress(theme()).look.steps;
+// What a status says without its time, which is when the test ran.
+const stands = (el) => text(el).replace(/\d+:\d\d[ap]m$/, "");
 const REPO = "/code/app/.git",
   claude = { name: "Claude Code", key: "claude", agent: true };
 const push = (sha, state, more = {}) => ({
@@ -187,7 +189,7 @@ test("work shows on its own agent's row, as the five steps and what went wrong, 
     "it went in all the same, and what failed is on Shipped",
   );
   assert.match(text(row("status-nav")), /^CI failed/);
-  assert.equal(text(row("mark-nav")), "Shipped", "it went in, and the line under its name says what failed");
+  assert.equal(stands(row("mark-nav")), "Shipped", "it went in, and the line under its name says what failed");
   assert.deepEqual(markOf("nav"), [workState("wrong").icon, stateColor(t, "wrong")]);
   assert.equal(row(`work-push-${REPO}-main-nav`), null);
   assert.equal(row("steps-hq"), null, "HQ has no task of its own");
@@ -273,7 +275,7 @@ test("work another session took to land has nothing left, so it rests under Idle
     page = await sidebar(some),
     idle = "agent-section-status-idle";
   assert.deepEqual([page.row("agent-section-status-waiting"), text(page.row(idle))], [null, "Nothing new1"]);
-  assert.equal(text(page.row("mark-nav")), "To ship");
+  assert.equal(stands(page.row("mark-nav")), "To ship");
   assert.match(text(page.rest("nav")), /3 commits in\slanding/);
   // It went through its steps while the sidebar ran, as nearly every one does.
   const labels = JSON.stringify([["nav", { value: "build,review", at: 9, back: 5 }]]),
@@ -282,7 +284,7 @@ test("work another session took to land has nothing left, so it rests under Idle
       workers: [worker("nav", { turn: 1, labels: { "tc.step": "build,review" } })],
       localStorageMore: { "work.labels": labels },
     });
-  assert.equal(text(been.row("mark-nav")), "To ship");
+  assert.equal(stands(been.row("mark-nav")), "To ship");
   assert.equal(
     text((await sidebar({ ...some, localStorageMore: { "idle.open": "false" } })).row(idle)),
     "Nothing new1",
@@ -572,7 +574,9 @@ const rested = (name, more = {}) => worker(name, { turn: 1, ...more }),
 // A row in a view of its own can't draw what turns, or its whole mod is drawn again ten times a second (docs/mods.md, "What a drawing costs").
 test("the light on a row's steps is drawn over the row by the list, right on the row's own line, and only while it works", async () => {
   for (const [width, line] of [
-    [362, 118],
+    [455, 162],
+    [415, 146], // With no picture of its program, the row has a little more room.
+    [362, 130],
     [260, 70],
   ]) {
     const open = async (status) => {
@@ -614,7 +618,7 @@ test("a session whose turn is over and whose commits only wait to be pushed says
   assert.deepEqual([text(row(WAITING)), text(row("agent-section-status-idle"))], ["Waiting1", "Nothing new1"]);
   assert.equal(text(row("status-nav")), READY);
   assert.equal(markOf("nav")[0], "mods/tc-side/circle-dashed.svg");
-  assert.equal(text(row("mark-nav")), "To ship");
+  assert.equal(stands(row("mark-nav")), "To ship");
   assert.equal(slots("nav")[1], done, "Build is behind it");
   assert.equal(slots("nav")[4], stateColor(t, "waiting"));
   const working = await sidebar({ workers: [rested("nav", { status: "working" })], folders: { nav: { ahead: 3 } } });
@@ -799,7 +803,7 @@ test("a session nobody planned shows only the steps it does, and one HQ started 
       ...state,
     });
     return [
-      text(row("mark-nav")),
+      stands(row("mark-nav")),
       slots("nav").map(Boolean),
       findAll(rest("nav"), (n) => text(n) === "UAT").length > 0,
     ];
@@ -966,4 +970,42 @@ test("what a session's last words ask is read off its terminal once a turn", asy
   assert.equal(side.sections.work.asks(k), undefined, "another turn");
   reads.nav = screen("Pushed.");
   assert.equal(await read(), null);
+});
+
+test("a status with no count says since when, for live work when it shipped, and leaves out a time that doesn't fit", async () => {
+  const { clock, day } = await loadMod("../shared/format.js"),
+    MIN = 60_000,
+    now = Date.now(),
+    at = async (s, ago, more = {}, width = 455) => {
+      const changed = JSON.stringify({ nav: { s, at: now - ago } }),
+        { row } = await sidebar({
+          workers: [worker("nav", more)],
+          width,
+          localStorageMore: { "agents.changed": changed },
+        });
+      return text(row("mark-nav"));
+    };
+  const stopped = { status: "blocked", report: { msg: "Run this?" } };
+  assert.equal(await at("blocked", 65 * MIN, stopped), `Needs you${clock(now - 65 * MIN)}`);
+  assert.equal(await at("working", 65 * MIN, { status: "working" }), `Working${clock(now - 65 * MIN)}`);
+  assert.equal(
+    await at("blocked", 11 * 60 * MIN, stopped),
+    `Needs you${clock(now - 11 * 60 * MIN)}`,
+    "past midnight too",
+  );
+  assert.equal(await at("blocked", 72 * 60 * MIN, stopped), `Needs you${day(now - 72 * 60 * MIN)}`);
+  assert.equal(await at("blocked", 24 * 60 * MIN, stopped, 362), "Needs you", "Yesterday has no room there");
+  const live = {
+    log: [
+      { id: "e2", at: now - 80 * MIN, kind: "read", title: "How the nav waits", by: "nav", links: [] },
+      { id: "e1", at: now - 90 * MIN, kind: "shipped", title: "The nav waits", by: "nav", links: [] },
+    ],
+    pushes: [push("nav", "passed")],
+    localStorageMore: { "agents.changed": JSON.stringify({ nav: { s: "idle", at: now - 5 * MIN } }) },
+    width: 455,
+  };
+  const { row } = await sidebar({ workers: [worker("nav")], ...live });
+  assert.equal(text(row("mark-nav")), `Shipped${clock(now - 90 * MIN)}`, "neither a later turn nor a doc moves it");
+  const unknown = await sidebar({ workers: [worker("nav")], ...live, log: [] });
+  assert.equal(text(unknown.row("mark-nav")), "Shipped", "and one that isn't in the log says no time");
 });

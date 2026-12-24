@@ -298,6 +298,13 @@ export class Work {
     return this.words.get(k.address)?.words ?? "";
   }
 
+  // When it last shipped, or null.
+  shippedAt(k) {
+    return (
+      this.went.get(nameOf(k))?.find(({ kind, at }) => kind === "shipped" && at >= (k.created_ms ?? 0))?.at ?? null
+    );
+  }
+
   // The part of its card that has no words of its own: how full it is, where its work stands and what it did
   // lately, as plain data, since the Home page draws it too (shared/home-data.js).
   more(k, { row, did, steps } = this.of(k), now = Date.now()) {

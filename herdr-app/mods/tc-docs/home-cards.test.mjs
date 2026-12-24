@@ -7,6 +7,7 @@ import { PAGE, homePage, later } from "../../test/home-pages.mjs";
 
 const { NEEDS, WORK } = await loadMod("../shared/home-data.js");
 const { stepsOf } = await loadMod("../shared/steps.js");
+const { clock } = await loadMod("../shared/format.js");
 const agent = (name, state = "working", more = {}) => ({
   address: name,
   name,
@@ -111,13 +112,14 @@ const walker = (page, id) => findAll(page.draw(), (n) => new RegExp(`^walker-\\d
 const cards = (page) => findAll(page.draw(), (n) => /^face-/.test(n.elementId ?? "")).map((n) => n.elementId.slice(5));
 
 test("a card says what its agent is for, what it's doing, what it finished and where it is, and no code", async () => {
+  const since = Date.now() - 65 * 60_000;
   const page = await home(
     [
       agent("nav", "working", {
         task: "A calmer menu",
         says: "Moving the menu",
         finished: { title: "The menu has a test", at: new Date().setHours(0, 33) },
-        since: Date.now() - 65 * 60_000,
+        since,
       }),
     ],
     { found: { nav: { seen: change, run: null } } },
@@ -125,7 +127,7 @@ test("a card says what its agent is for, what it's doing, what it finished and w
   await page.tick();
   assert.equal(
     text(page.at("face-nav")),
-    "navWorking1h 5mA calmer menuMoving the menuThe menu has a test12:33amBuild2 of 5",
+    `navWorking${clock(since)}A calmer menuMoving the menuThe menu has a test12:33amBuild2 of 5`,
   );
   assert.equal(text(page.at("look-nav")), "−old+newnav.js+12−3", "that's on the card that opens on it");
 });
