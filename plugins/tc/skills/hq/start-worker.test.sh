@@ -34,17 +34,19 @@ EOF
 fake claude <<'EOF'
 #!/bin/bash
 [ "$1" = agents ] && [ ! -f "$FAKE/claude.down" ] || exit 1
+[ ! -f "$FAKE/sessions" ] || { cat "$FAKE/sessions"; exit 0; }
 echo '[{"pid": 1, "name": "renamed", "cwd": "/x/other"}, {"pid": 2, "cwd": "/x/none"}]'
 EOF
 fake gh <<'EOF'
 #!/bin/bash
 echo me
 EOF
-# The load comes from $FAKE/load, as "<busy> <free>", in each system's own shape.
+# The load comes from $FAKE/load, as "<busy> <free>", in each system's own shape, on
+# a computer with 32000 MB, where each worker's room is 5%.
 echo "20 60" >"$tmp/load"
 fake powershell.exe <<'EOF'
 #!/bin/bash
-case "$*" in *Get-Counter*) cat "$FAKE/load" ;; *) echo "$*" >>"$FAKE/priority" ;; esac
+case "$*" in *Get-Counter*) read -r load <"$FAKE/load"; echo "$load${load:+ 32000}" ;; *) echo "$*" >>"$FAKE/priority" ;; esac
 EOF
 fake top <<'EOF'
 #!/bin/bash
@@ -55,6 +57,7 @@ echo "CPU usage: $busy.0% user, 0.0% sys, $((100 - busy)).0% idle"
 EOF
 fake sysctl <<'EOF'
 #!/bin/bash
+case "$*" in *hw.memsize*) echo $((32000 * 1048576)); exit ;; esac
 read -r _ free <"$FAKE/load"
 echo "$free"
 EOF
@@ -179,6 +182,34 @@ refused 3 "couldn't read how busy" "a load it can't read" new "$tmp/brief.md" hi
 echo "99 1" >"$tmp/load"
 start --anyway pushy "$tmp/brief.md" high g
 [ "$code" = 0 ] && [ -n "$ran" ] || fail "--anyway starts on a full computer: $said"
+# Nine started in nine minutes on 12/24, each on a computer that looked fine, since
+# the ones before it had opened nothing yet, and 30 minutes later its memory was full.
+# began <name>=<minutes ago>...: the live sessions
+began() {
+  local one
+  for one in "$@"; do printf '{"pid": 7, "name": "%s", "cwd": "/x", "startedAt": %s000}\n' "${one%=*}" "$(($(date +%s) - ${one#*=} * 60))"; done | jq -s . >"$tmp/sessions"
+}
+loads() { said=$(bash "$script" --load 2>&1); code=$?; }
+echo "20 43" >"$tmp/load"
+began list-a=1 list-b=4 list-c=12 list-d=19 hq=2 test-quit=3 older=25
+refused 3 "43% of the memory is free, 23% once room is left for what started in the last 20 minutes (list-a, list-b, list-c, list-d)" "room is left for each worker that just started" new "$tmp/brief.md" high g
+loads
+[ "$code" = 0 ] && case "$said" in "the computer is full: "*"23% once room"*"(list-a, list-b, list-c, list-d)"*) ;; *) false ;; esac || fail "--load judges the same way: $code $said"
+start --anyway pushy-two "$tmp/brief.md" high g
+[ "$code" = 0 ] && [ -n "$ran" ] || fail "--anyway starts one whatever just started: $said"
+began list-a=1 list-b=4 list-c=12 list-d=21 hq=2 test-quit=3
+loads
+[ "$code" = 0 ] && case "$said" in "there is room for a worker: "*"28% once room"*"(list-a, list-b, list-c)"*) ;; *) false ;; esac || fail "after 20 minutes a worker's use shows by itself: $code $said"
+start fits "$tmp/brief.md" high g
+[ "$code" = 0 ] && [ -n "$ran" ] || fail "one more starts while the room lasts: $said"
+began hq=2 test-quit=3 older=25
+loads
+[ "$said" = "there is room for a worker: the processor is 20% busy and 43% of the memory is free" ] || fail "HQ, a throwaway session and an older worker need no room: $said"
+rm "$tmp/sessions"
+touch "$tmp/claude.down"
+loads
+case "$said" in *"didn't say which workers just started"*) ;; *) fail "--load says when it can't tell what started: $said" ;; esac
+rm "$tmp/claude.down"
 echo "20 60" >"$tmp/load"
 refused 1 "t1 already has the name" "a live name" taken "$tmp/brief.md" high g
 # A session outside hc, or renamed since, which hc doesn't know by that name.

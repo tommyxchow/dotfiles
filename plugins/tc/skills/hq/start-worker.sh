@@ -19,13 +19,20 @@
 #   --anyway           start even when the computer is full
 #
 # Prints the worker's address, like t7n. Exit 1 means nothing was started, 3
-# that the computer is full, and 4 that hc didn't say, so look for it first. --load only prints the five-second sample.
+# that the computer is full, and 4 that hc didn't say, so look for it first. --load only prints how full the computer is, judged the same way.
 here="$(cd "$(dirname "$0")" && pwd -P)"
 state="$HOME/.local/state/hq"
 # A worker slows the rest once less than this is left. Percentages, so one pair
 # fits a small Mac and a big PC.
 max_busy=80
 min_free=25
+# What a worker comes to use, in MB, with its share of its windows and of the Linux
+# that runs tests. Measured 12/24: free memory went from 51% to 3.5 GB of 31.1 while
+# eight worked, 1.55 GB each. It takes about this many minutes to show in the free
+# memory, so until then each one's room is kept. That counts what it already
+# uses twice, which errs toward starting one later.
+worker_mb=1600
+settles=20
 
 usage() { sed -n '/^#   start-worker/,/^# Prints/p' "$here/start-worker.sh" | sed '$d; s/^# \{0,3\}//' >&2; exit 2; }
 stop() { echo "start-worker: $1" >&2; exit "${2:-1}"; }
@@ -34,23 +41,46 @@ windows=
 case "$(uname -s)" in MINGW* | MSYS* | CYGWIN*) windows=1 ;; esac
 
 # Reads the processor over five seconds into $busy and the memory left into
-# $free, as whole percentages, empty when they can't be read.
+# $free, as whole percentages, empty when they can't be read, and all the memory
+# there is into $total, in MB.
 sample() {
-  busy="" free=""
+  busy="" free="" total=""
   if [ -n "$windows" ]; then
-    read -r busy free <<<"$(powershell.exe -NoProfile -NonInteractive -Command '
+    read -r busy free total <<<"$(powershell.exe -NoProfile -NonInteractive -Command '
       $busy = (Get-Counter "\Processor(_Total)\% Processor Time" -SampleInterval 5).CounterSamples[0].CookedValue
       $os = Get-CimInstance Win32_OperatingSystem
-      "{0:0} {1:0}" -f $busy, (100 * $os.FreePhysicalMemory / $os.TotalVisibleMemorySize)' </dev/null 2>/dev/null | tr -d '\r')"
+      "{0:0} {1:0} {2:0}" -f $busy, (100 * $os.FreePhysicalMemory / $os.TotalVisibleMemorySize), ($os.TotalVisibleMemorySize / 1024)' </dev/null 2>/dev/null | tr -d '\r')"
   else
     # The first reading covers the time since the Mac started.
     busy=$(LC_ALL=C top -l 2 -s 5 -n 0 2>/dev/null | awk '/^CPU usage/ { idle = $(NF - 1) } END { if (idle != "") printf "%.0f", 100 - idle }')
     free=$(sysctl -n kern.memorystatus_level 2>/dev/null)
+    total=$(sysctl -n hw.memsize 2>/dev/null | awk '{ printf "%.0f", $1 / 1048576 }')
   fi
   case "$busy" in *[!0-9]*) busy="" ;; esac
   case "$free" in *[!0-9]*) free="" ;; esac
+  case "$total" in "" | 0 | *[!0-9]*) total=16384 ;; esac
 }
-say_load() { echo "the processor is ${busy:-?}% busy and ${free:-?}% of the memory is free"; }
+# Every live Claude Code session, as JSON, empty when Claude Code doesn't answer.
+list_sessions() { listed=$(claude agents --json 2>/dev/null </dev/null | tr -d '\r'); }
+# Samples, then says in $load how full the computer is. It fails when that is too
+# full for one more worker. HQ and throwaway sessions aren't workers.
+has_room() {
+  local new count names
+  sample
+  load="the processor is ${busy:-?}% busy and ${free:-?}% of the memory is free"
+  new=$(printf '%s' "$listed" | jq -r --argjson since "$((($(date +%s) - settles * 60) * 1000))" '[.[]
+    | select((.startedAt // 0) > $since and (.name // "" | test("^(hq|hq-old|test-.*)$") | not)) | .name // "a session with no name"]
+    | "\(length) \(join(", "))"' 2>/dev/null | tr -d '\r')
+  count=${new%% *} names=${new#* }
+  if [ -z "$new" ]; then
+    load="$load, but Claude Code didn't say which workers just started"
+  elif [ "$count" -gt 0 ] && [ -n "$free" ]; then
+    free=$((free - (count * worker_mb * 100 + total - 1) / total))
+    [ "$free" -ge 0 ] || free=0
+    load="$load, $free% once room is left for what started in the last $settles minutes ($names)"
+  fi
+  [ -n "$busy" ] && [ "$busy" -lt "$max_busy" ] && [ "${free:-100}" -ge "$min_free" ]
+}
 
 from="" branch="" repo=. folder="" model=opus chrome="" workflow="" continue="" anyway=""
 while :; do
@@ -58,7 +88,12 @@ while :; do
     --from | --branch | --repo | --in | --model) [ $# -gt 1 ] && [ -n "$2" ] || usage ;;
   esac
   case "$1" in
-    --load) sample; say_load; exit 0 ;;
+    --load)
+      list_sessions
+      if has_room; then echo "there is room for a worker: $load"
+      elif [ -n "$busy" ]; then echo "the computer is full: $load"
+      else echo "couldn't read how busy the computer is: $load"; fi
+      exit 0 ;;
     --from) from=$2; shift 2 ;;
     --branch) branch=$2; shift 2 ;;
     --repo) repo=$2; shift 2 ;;
@@ -104,7 +139,8 @@ live=$(address_of_name)
 [ "$live" = none ] || stop "$live already has the name $name"
 # Messages go by Claude Code's own name, which a session outside hc, or one
 # renamed since, holds without hc knowing.
-sessions=$(claude agents --json 2>/dev/null </dev/null | jq -r --arg name "$name" '[.[] | select(.name == $name) | .cwd // "a folder it does not name"][0] // "none"' 2>/dev/null | tr -d '\r')
+list_sessions
+sessions=$(printf '%s' "$listed" | jq -r --arg name "$name" '[.[] | select(.name == $name) | .cwd // "a folder it does not name"][0] // "none"' 2>/dev/null | tr -d '\r')
 [ -n "$sessions" ] || stop "Claude Code didn't answer, so I can't tell whether the name is free"
 [ "$sessions" = none ] || stop "a live Claude Code session in $sessions already has the name $name, so messages could reach the wrong one"
 
@@ -115,11 +151,9 @@ trusted=$(jq --arg p "$main" '($p | ascii_downcase | gsub("\\\\"; "/") | rtrimst
   "$HOME/.claude.json" 2>/dev/null | tr -d '\r')
 [ "$trusted" != false ] || stop "Claude Code doesn't trust $main yet. Ask Tommy to open it there once and trust it"
 
-if [ -z "$anyway" ]; then
-  sample
+if [ -z "$anyway" ] && ! has_room; then
   [ -n "$busy" ] || stop "couldn't read how busy the computer is; --anyway starts it without looking" 3
-  [ "$busy" -lt "$max_busy" ] && [ "${free:-100}" -ge "$min_free" ] ||
-    stop "the computer is full: $(say_load), and a worker needs under $max_busy% and at least $min_free%. Wait, or use --anyway" 3
+  stop "the computer is full: $load, and a worker needs under $max_busy% and at least $min_free%. Wait, or use --anyway" 3
 fi
 
 if [ -z "$folder" ]; then
