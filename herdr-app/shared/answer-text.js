@@ -5,6 +5,17 @@
 // doc words another way.
 export const isAnswered = (answer) => Boolean(answer?.pick || answer?.words || answer?.note?.trim());
 
+// What the button that takes `n` recommended choices at once says, `skips` being whether it leaves one that needs an answer of its own.
+// Then it never says "all", since a question it left read as one it had missed.
+export const useWords = (n, skips) =>
+  skips ? `Use ${n} recommended` : n > 1 ? "Use all recommended" : "Use recommended";
+export const OWN_ANSWER = "Can't be undone, so it needs its own answer"; // Why it's left.
+// The same in that button's tooltip, for the questions with these numbers.
+export const ownAnswers = (ids) =>
+  ids.length > 1
+    ? `${ids.join(", ")} can't be undone, so they need their own answers`
+    : `${ids[0]} can't be undone, so it needs its own answer`;
+
 // Whether two lists word a choice the same, but for case, marks and a full stop. Words in common aren't
 // enough, since "Do not publish" and "Publish now" share one.
 export const alike = (words) =>

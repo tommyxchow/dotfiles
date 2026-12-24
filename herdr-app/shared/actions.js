@@ -26,6 +26,11 @@ const goes = (to) => `Go to ${to.name}`,
   goesPx = (to) => textPx(goes(to), TEXT) + iconPx(to.app) + 26;
 export const actionWidth = (to, room = Infinity) =>
   to ? Math.min(room, Math.max(ACTION_WIDTH, goesPx(to))) : ACTION_WIDTH;
+// `label` is one that says more than its kind, like how many answers it takes. It gives up some of its padding before it's wider than the
+// buttons over and under it.
+const LABEL_PAD = 8;
+export const labelWidth = ({ to = null, label = null }, room = Infinity) =>
+  Math.max(actionWidth(to, room), label ? textPx(label, TEXT) + 2 * LABEL_PAD : 0);
 
 // `kind` is one of ACTIONS. `does` is its tooltip, what a press does: "Sends nav “a. The list”". `now` stands in
 // for the label for a moment, like "Copied". `to` is the session a press goes to, { name, app }, where that's said, and `room` the most it can take. `who` is the session `does` names (session-line.js). `quiet` is one under a card that has the solid one already.
@@ -34,10 +39,10 @@ export function actionButton(
   id,
   kind,
   onClick,
-  { does = null, now = null, quiet = false, who = [], to = null, room = Infinity } = {},
+  { does = null, now = null, label: own = null, quiet = false, who = [], to = null, room = Infinity } = {},
 ) {
   const color = quiet ? t : { ...t, foreground: t.solid_foreground },
-    says = now ?? ACTIONS[kind],
+    says = now ?? own ?? ACTIONS[kind],
     label =
       to && !now
         ? h_flex()
@@ -46,7 +51,8 @@ export function actionButton(
             .children(named(color, goes(to), [to]))
         : says;
   return (quiet ? textButton : solidButton)(id, label, t, onClick)
-    .w(actionWidth(to, room))
+    .w(labelWidth({ to, label: own }, room))
+    .when(Boolean(own), (b) => b.px(LABEL_PAD))
     .justify_center()
     .map(tipOn(t, id, does ?? (to && goesPx(to) > room ? goes(to) : null), tipNaming(t, does ? who : [to])));
 }

@@ -240,6 +240,13 @@ test("Use all recommended leaves out one that can't be undone, and takes one tha
   const page = await open({
     body: `# Picks\n\nVerdict: needs you: two questions.\n\n${ask(20, "**Takes away:** the old fonts.")}${ask(21, "**Takes away:** the old repo. It can't be undone.")}`,
   });
+  assert.equal(text(page.at("recommend")), "Use 1 recommended", "never all, with one it leaves");
+  assert.match(page.at("recommend").tip, /^21 can't be undone, so it needs its own answer/);
+  assert.equal(
+    text(page.draw()).split("needs its own answer").length,
+    2,
+    "said under the one it leaves, and only there",
+  );
   await page.click("recommend");
   assert.equal(page.at("recommend"), null, "nothing is left for it");
   await page.click("answers-send");

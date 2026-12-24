@@ -76,7 +76,7 @@ import {
   usualIn,
 } from "./shared/projects.js";
 import { Heard, answersOf, asksOf, dayOf, uncarded } from "./shared/activity.js";
-import { isAnswered, sameQuestion } from "./shared/answer-text.js";
+import { OWN_ANSWER, isAnswered, ownAnswers, sameQuestion, useWords } from "./shared/answer-text.js";
 import { selectable } from "./shared/select.js";
 import { changedDot } from "./shared/changed.js";
 import { count, day, momentTip } from "./shared/format.js";
@@ -2019,6 +2019,14 @@ export class Inbox {
       ),
     };
   }
+  // Whether it's what's left once the button has taken every recommended choice it takes, or there was none for it.
+  isLeft(ask) {
+    return (
+      ask.alone &&
+      ask.options.some((o) => o.recommended) &&
+      !this.answers().groups.some((group) => this.answering.leftToRecommend(group).length)
+    );
+  }
   // What "g" is in chat: it picks the recommended choice wherever there's no answer yet, and each then has its Send.
   // Not for one that can't be undone, nor for one that waits out of sight until the pointer goes, which would be answered unread.
   recommendAll(t, groups, open, room, beside) {
@@ -2031,9 +2039,12 @@ export class Inbox {
       asks = left.flatMap(([, some]) => some);
     if (!asks.length) return null;
     const fits = (label) => !twoLines(`${TITLE} ${open} ${label}`, TEXT, room).rest;
-    const label = [
-      ...(asks.length > 1 ? ["Use all recommended", "Use recommended", "Use all"] : ["Use recommended", "Use pick"]),
-    ].find((words, i, all) => fits(words) || (!beside && i === all.length - 1));
+    const n = asks.length,
+      own = groups.flatMap((group) => this.answering.leftOut(group)),
+      label = [
+        useWords(n, own.length > 0),
+        ...(own.length ? [`Use ${n}`] : n > 1 ? ["Use recommended", "Use all"] : ["Use pick"]),
+      ].find((words, i, all) => fits(words) || (!beside && i === all.length - 1));
     if (!label) return null; // On a narrow sidebar what's picked goes first.
     const picks = asks
       .map((ask) => `${ask.id ?? ""}${shownLetter(ask.options.find((o) => o.recommended).letter)}`)
@@ -2051,7 +2062,17 @@ export class Inbox {
       .text_color(t.muted)
       .map(lights(t, "recommend-all", { color: t.selected }))
       .hover((s) => s.text_color(t.foreground))
-      .map(tipOn(t, "recommend-all", { title: `Pick ${picks}`, under: "Nothing goes out until you press Send" }))
+      .map(
+        tipOn(t, "recommend-all", {
+          title: `Pick ${picks}`,
+          under: [
+            own.length && ownAnswers(own.map(({ id, title }) => id ?? `“${title}”`)),
+            "Nothing goes out until you press Send",
+          ]
+            .filter(Boolean)
+            .join(". "),
+        }),
+      )
       .on_click((e, cx) => {
         cx.stop_propagation();
         if (isTwice(e)) return;
@@ -2333,7 +2354,9 @@ export class Inbox {
                 ? `${picked} ${named}${note ? `. ${note}` : ""}`
                 : note
                   ? `Your ${wrote}: ${note}`
-                  : "";
+                  : this.isLeft(ask)
+                    ? OWN_ANSWER
+                    : "";
     const says = gone ? "No longer asked" : state || task || (open || !chosen ? "" : `${advised} ${named}`);
     const click = (cx) => {
       if (gone && can && !open) return;

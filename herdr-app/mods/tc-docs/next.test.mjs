@@ -11,7 +11,7 @@ const NAV = { name: "nav", address: "t7" },
 const ONE = "## 20. Which?\n\n- **a. The list.** Recommended: quicker.\n- **b. The grid.** Nicer.\n",
   TWO = "\n## 21. When?\n\n- **a. Now.** Recommended: ready.\n- **b. Later.**\n";
 
-function next(body, { running = [NAV], own = null, to = NAV, left } = {}) {
+function next(body, { running = [NAV], own = null, to = NAV, left, isDone } = {}) {
   const doc = {
     key: "~/docs/t/plan.md",
     path: "/docs/t/plan.md",
@@ -23,6 +23,7 @@ function next(body, { running = [NAV], own = null, to = NAV, left } = {}) {
     own,
     to,
     left: left ?? questionsIn(doc),
+    isDone,
   });
 }
 
@@ -57,7 +58,15 @@ test("one question sends its recommended answer, several fill theirs in, and a s
   assert.deepEqual([next(ONE + TWO).kind, next(ONE + TWO).does], ["fill", "Picks both recommended answers, unsent"]);
   const left = [{}],
     third = TWO.replace("21", "22").replace("ready", "it can't be undone");
-  assert.equal(next(ONE + third, { left }).does, "Picks 1 recommended answer, unsent");
+  assert.deepEqual(
+    [next(ONE + third, { left }).label, next(ONE + third, { left }).does],
+    ["Use 1 recommended", "Picks 1 recommended answer, unsent. 22 can't be undone, so it needs its own answer"],
+  );
+  assert.equal(
+    next(ONE + third, { left, isDone: ({ id }) => id === "22" }).does,
+    "Picks 1 recommended answer, unsent",
+    "you've answered 22 already",
+  );
   assert.equal(next(`Type \`20a\` in the \`nav\` session.\n\n${ONE}`).kind, "type");
 });
 

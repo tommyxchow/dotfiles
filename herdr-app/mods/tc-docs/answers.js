@@ -6,7 +6,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, TextView, Textarea, TextareaState } from "gpui-base";
 import { home, run, shared, setShared, terminals } from "herdr";
 import { isFinished, needsYou, taskName, whenIn } from "./docs.js";
-import { questionsIn, missedSome, pictureOf, isAnswered, answerText } from "./questions.js";
+import { questionsIn, missedSome, pictureOf, isAnswered, leavesOut, answerText } from "./questions.js";
 import { commentsText } from "./comment-store.js";
 import { COMMENTED, COMMENTS, commentsOn, commentsWent, countOf, unsentOn, wayOf } from "./shared/doc-comments.js";
 import { lookClose } from "./pins.js";
@@ -35,7 +35,7 @@ import {
   unchanged,
   SEND_LIMIT,
 } from "./shared/doc-answers.js";
-import { inDoc, sameQuestion } from "./shared/answer-text.js";
+import { OWN_ANSWER, inDoc, ownAnswers, sameQuestion, useWords } from "./shared/answer-text.js";
 import { DOC_QUESTIONS, PLANS } from "./shared/docs-page.js";
 import { logDecision } from "./shared/decided.js";
 import {
@@ -2174,9 +2174,23 @@ export class Answers {
       .when(!note?.focused && !drawn?.going, (e) => e.hover((s) => s.border_color(fieldLineOver)));
     const last = drawn?.out ? drawn.told : lastSaidOf(answersTo(doc).said, q.key, q.id);
     const left = leftFor(doc, q);
+    // To say why the button that takes the others' recommended choices leaves this one.
+    const leaves = leavesOut(questionsIn(doc)).includes(q) && !drawn?.going && !drawn?.sent;
     // What you said last time, as a sent answer reads, so an empty box doesn't look like a note that got lost.
     return v_flex()
       .gap(8)
+      .when(leaves, (e) =>
+        e.child(
+          div()
+            .id(`own-${q.key}`)
+            .px(13)
+            .pt(4)
+            .text_size(13)
+            .text_color(t.muted)
+            .opacity(isAnswered(this.seen(doc)[q.key]) ? 0 : 1) // It keeps its room, so a pick moves nothing.
+            .child(OWN_ANSWER),
+        ),
+      )
       .when(Boolean(last), (e) =>
         e.child(
           v_flex()
@@ -2509,15 +2523,17 @@ export class Answers {
     const named = to.address && `Send to ${who}`,
       long = named && textPx(named, TEXT) + iconPx(app) > SEND_MOST - 26,
       name = long ? "Send" : named || (!comments ? "Copy answers" : picked ? "Copy both" : "Copy comments");
+    const alone = leavesOut(questions),
+      skips = alone.length > 0,
+      theirs = alone.filter((q) => !isAnswered(this.seen(doc)[q.key]));
     const recommends =
       asks &&
       !sending &&
       this.leftToRecommend(doc).length > 0 &&
-      (questions.length === 1 ? "Use recommended" : "Use all recommended");
+      useWords(skips ? this.leftToRecommend(doc).length : questions.length, skips);
     const on = asks && !sending && answered === questions.length ? onward(Boolean(failed)) : null,
-      took = questions.some((q) => !q.alone && q.options.some((o) => o.recommended))
-        ? textPx(questions.length === 1 ? "Use recommended" : "Use all recommended", TEXT) + 22
-        : 0,
+      takes = questions.filter((q) => !q.alone && q.options.some((o) => o.recommended)).length,
+      took = takes ? textPx(useWords(skips ? takes : questions.length, skips), TEXT) + 22 : 0,
       beforePx = recommends ? took : on ? (on.sends ? took : Math.max(took, on.wide)) : 0;
     const sendPx = (label) =>
         Math.max(
@@ -2598,7 +2614,18 @@ export class Answers {
               .min_w(took)
               .justify_center()
               .when(!one, (b) => b.flex_1())
-              .map(tipOn(t, "recommend", "Nothing goes out until you press Send")),
+              .map(
+                tipOn(
+                  t,
+                  "recommend",
+                  theirs.length
+                    ? {
+                        title: ownAnswers(theirs.map(({ id, title }) => id ?? `“${title}”`)),
+                        under: "Nothing goes out until you press Send",
+                      }
+                    : "Nothing goes out until you press Send",
+                ),
+              ),
           ),
         )
         .when(Boolean(on), (e) =>

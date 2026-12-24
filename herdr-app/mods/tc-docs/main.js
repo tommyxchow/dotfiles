@@ -307,7 +307,7 @@ import {
   SectionLinks,
   CodeButtons,
 } from "./shared/page.js";
-import { ACTION_WIDTH, actionButton } from "./shared/actions.js";
+import { ACTION_WIDTH, actionButton, labelWidth } from "./shared/actions.js";
 import { iconButton, solidButton, textButton, toggleButton, switcher, switchPx } from "./shared/buttons.js";
 import { codeFont } from "./shared/code-font.js";
 import { TESTING, WHY } from "./shared/failures.js";
@@ -3472,8 +3472,9 @@ export default class Docs extends View {
         .opacity(done ? 0 : 1)
         .transition("opacity", PICK);
     // Under the words in a narrow pane, where beside them they'd wrap every word or two.
-    const under = tight || column - ACTION_WIDTH - gap < ASK;
-    const room = column - gap - (under ? 2 : ACTION_WIDTH),
+    const wide = labelWidth({ label: action.label }),
+      under = tight || column - wide - gap < ASK;
+    const room = column - gap - (under ? 2 : wide),
       { lines, tip } = askIn(t, plain(askOf(doc)) || "Open it to see what it asks.", room);
     return lifted(
       t,
@@ -3567,10 +3568,11 @@ export default class Docs extends View {
       own: this.ownOf(doc),
       to: sendsTo(doc, this.sessions),
       left: this.answers.leftToRecommend(doc),
+      isDone: (q) => isAnswered(this.answers.seen(doc)[q.key]),
       comments: unsentOn(doc).length,
     });
   }
-  // What a doc's main button does, here and on Home: { kind, does, now, press }, for actionButton. With no next step it opens
+  // What a doc's main button does, here and on Home: { kind, label, does, now, press }, for actionButton. With no next step it opens
   // the doc. `ask`, `asks` and `pick` are the doc's words, its first question's key and what that recommends, for a card drawn from an older list.
   actionOf(doc) {
     const next = this.nextOf(doc),
@@ -3588,13 +3590,14 @@ export default class Docs extends View {
     return {
       ...of,
       kind: next.kind,
+      label: next.label,
       does: tipFor(next.does),
       who: next.to ? [{ name: called(next.to.name, next.to.address), app: programAt(next.to.address) }] : [],
       now: copied ? "Copied" : null,
       press: (cx) => this.doNext(doc, next, cx),
     };
   }
-  mainButton(t, doc, { kind, does, now, press, who }, off = false) {
+  mainButton(t, doc, { kind, label, does, now, press, who }, off = false) {
     return actionButton(
       t,
       `act-${doc.key}`,
@@ -3603,7 +3606,7 @@ export default class Docs extends View {
         if (!off) press(cx);
         cx.notify();
       },
-      { does, now, who },
+      { does, now, who, label },
     );
   }
   doNext(doc, next, cx) {
@@ -4067,7 +4070,7 @@ export default class Docs extends View {
     if (kept !== this.shaped) localStorage.setItem(SHAPE, (this.shaped = kept));
   }
   cardShape(doc) {
-    const { does, who } = this.actionOf(doc),
+    const { does, who, label } = this.actionOf(doc),
       place = inProject(this.projectOf(doc));
     const line = [doc.title, place, !(does && place) && this.dated(doc.at)]
       .filter(Boolean)
@@ -4075,7 +4078,7 @@ export default class Docs extends View {
     return {
       ask: drawnPx(plain(askOf(doc)) || "Open it to see what it asks.", 16),
       line: line.reduce((sum, px) => sum + px + 10, does ? drawnPx(does, 13) + (who?.length ? ICON_PX + 6 : 0) : -10),
-      button: { wide: ACTION_WIDTH, least: ASK },
+      button: { wide: labelWidth({ label }), least: ASK },
     };
   }
   rowShape({ docs, folder = null, at = docs[0].at, asks, day, chip }) {

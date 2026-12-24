@@ -8,6 +8,11 @@ import { BARE_ASK, numbered, withoutLead } from "./docs.js";
 export { isAnswered, answerText } from "./shared/answer-text.js";
 export { questionsIn, missedSome, questionsToSave, recallQuestions } from "./shared/questions.js";
 
+// The questions left for you by the button that takes every recommended choice at once, where it takes any.
+const recommends = (q) => q.options.some((o) => o.recommended);
+export const leavesOut = (questions) =>
+  questions.some((q) => !q.alone && recommends(q)) ? questions.filter((q) => q.alone && recommends(q)) : [];
+
 // Where a question's own words are: at its title, or at its first choice where the title is over the
 // question before it too, as one "## Picks" is over 1a, 1b, 2a and 2b.
 const wordsAt = (all, q) => (q.at <= (all[all.indexOf(q) - 1]?.options.at(-1).at ?? -1) ? q.options[0].at : q.at);

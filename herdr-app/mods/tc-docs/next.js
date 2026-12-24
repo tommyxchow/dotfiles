@@ -9,6 +9,7 @@
 
 import { needsYou } from "./docs.js";
 import { questionsIn, missedSome } from "./questions.js";
+import { ownAnswers, useWords } from "./shared/answer-text.js";
 import { shownLetter } from "./shared/decision.js";
 import { count } from "./shared/format.js";
 import { called } from "./shared/hq.js";
@@ -51,7 +52,8 @@ const said = (words) => `“${words.trim().replace(/\s+/g, " ")}”`;
 // matters most first, since a card cuts what has no room: who gets an answer, or else the words. A step also has its `words`, and `to` is the session that gets them or the answer. Null when all there is to do
 // is open the doc. `sessions` is doc-session.js's finder, `own` the doc's session and `to` the one its answers go to, each
 // { name, address } or null. `left` is which questions "Use recommended" would still answer, and `comments` how many of yours go with an answer.
-export function nextOf(doc, state, { sessions, own, to, left, comments = 0 }) {
+// `isDone` says whether a question has its answer.
+export function nextOf(doc, state, { sessions, own, to, left, comments = 0, isDone = () => false }) {
   if (!needsYou(doc, state)) return null;
   const { step } = doc;
   if (step?.kind === "run") return { kind: "copy", words: step.words, does: `Copies ${said(step.words)}` };
@@ -78,8 +80,14 @@ export function nextOf(doc, state, { sessions, own, to, left, comments = 0 }) {
   )
     return null;
   const n = left.length;
-  if (questions.some((q) => q.alone) && questions.length > 1)
-    return { kind: "fill", does: `Picks ${n} recommended answer${n === 1 ? "" : "s"}, unsent` };
+  const alone = questions.filter((q) => q.alone),
+    theirs = alone.filter((q) => !isDone(q));
+  if (alone.length && questions.length > 1)
+    return {
+      kind: "fill",
+      label: useWords(n, true),
+      does: `Picks ${n} recommended answer${n === 1 ? "" : "s"}, unsent${theirs.length ? `. ${ownAnswers(theirs.map(({ id, title }) => id ?? said(title)))}` : ""}`,
+    };
   if (questions.length > 1)
     return {
       kind: "fill",

@@ -1115,6 +1115,10 @@ export class Answering {
       (ask) => !ask.alone && !this.holds(group, ask) && !isAnswered(this.answer(ask)) && recommended(ask),
     );
   }
+  // Those it leaves, since each needs an answer of its own.
+  leftOut(group) {
+    return group.asks.filter((ask) => ask.alone && !isAnswered(this.answer(ask)) && recommended(ask));
+  }
   recommend(groups, cx) {
     this.press(
       groups.flatMap(([group, asks]) => asks.map((ask) => ({ group, ask, letter: recommended(ask).letter }))),

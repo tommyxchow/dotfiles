@@ -3252,8 +3252,14 @@ test("Use all recommended leaves out a question that can't be undone", async (t)
   later(50);
   assert.ok(row("question-row-12"));
   assert.match(row("recommend-all").tip, /^Pick 9A, 10A$/m);
+  assert.match(row("recommend-all").tip, /12 can't be undone, so it needs its own answer/);
+  assert.equal(text(row("recommend-all")), "Use 2 recommended", "never all, with one it leaves");
+  assert.doesNotMatch(text(row("question-row-12")), /its own answer/);
   press("recommend-all");
   assert.equal(row("send-all").tip, "Sends 9A, 10A to HQ");
+  assert.match(text(row("question-row-12")), /Can't be undone, so it needs its own answer/, "and then it says why");
+  press("question-row-12", "choice-12-a");
+  assert.doesNotMatch(text(row("question-row-12")), /its own answer/);
 });
 
 test("a sent question holds its place while the pointer is on the Inbox, however long it rests, so a click lands where it was aimed", async (t) => {

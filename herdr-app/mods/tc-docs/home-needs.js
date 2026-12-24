@@ -6,7 +6,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { run, shared } from "herdr";
 import { glow } from "./glow.js";
 import { answerRows } from "./answer-rows.js";
-import { actionButton, actionWidth } from "./shared/actions.js";
+import { actionButton, labelWidth } from "./shared/actions.js";
 import { hung, textButton } from "./shared/buttons.js";
 import { BLANK } from "./shared/cheer.js";
 import { openList } from "./shared/docs-open.js";
@@ -411,7 +411,7 @@ function card(t, item, room, tight, done, open, { action: actionOn, still, holds
             .child(more),
         ),
       );
-  const wide = actionWidth(action.to, words);
+  const wide = labelWidth(action, words);
   const buttons = () =>
     h_flex()
       .gap(ACTS_GAP)
