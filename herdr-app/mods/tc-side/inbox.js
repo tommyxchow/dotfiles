@@ -150,7 +150,7 @@ const CHECK = "mods/tc-side/check-bold.svg",
 // What a question's row and the parts of it are named after.
 const nameOfAsk = (group, ask) => (ask.boardKey ? ask.id : `${group.id}-${ask.key}`);
 // A Send in the box of what it sends: how tall it is, and how far from the box's edge, the same over it, under it and at its end.
-// The choices and the box under them are as tall as that makes them (BOX_Y), with a Send or without, and a closed question has SEND_UNDER below its last line. SEND_ROOM is what it takes of its line with the gap before it.
+// The choices and the box under them are as tall as that makes them (BOX_Y), with a Send or without. SEND_ROOM is what it takes of its line with the gap before it.
 const SEND = "Send",
   SEND_PX = 22,
   SEND_X = 9,
@@ -159,6 +159,11 @@ const SEND = "Send",
   BOX_X = 7,
   BOX_Y = SEND_UNDER - 1;
 const SEND_OUT = SEND_GAP - BOX_X - 1; // From the end of the words out to there.
+// A row's second line stands this far under its first, so the button on a closed question's is clear of the ones over it. That one
+// is a little less tall, ends where they do, and has SEND_GAP under it.
+const UNDER = 4,
+  ROW_SEND_PX = 20,
+  ROW_SEND_UNDER = SEND_GAP + (ROW_SEND_PX - LINE_PX) / 2;
 const SEND_ROOM = Math.ceil(textPx(SEND, TEXT)) + 2 * SEND_X + GAP;
 // In the empty box under the choices: with nothing picked, on a pick, and with no choices to read.
 const OWN = "Write your own answer",
@@ -1864,7 +1869,7 @@ export class Inbox {
             line(says ?? "Needs you")
               .id(`stopped-says-${address}`)
               .map(this.whole(t, `stopped-says-${address}`, says))
-              .mt(2)
+              .mt(UNDER)
               .text_color(t.muted),
           ),
       );
@@ -1939,7 +1944,7 @@ export class Inbox {
         );
     return h_flex()
       .id(`says-${id}`)
-      .mt(2)
+      .mt(UNDER)
       .h(LINE_PX)
       .line_height(`${LINE_PX}px`)
       .text_color(color)
@@ -2058,7 +2063,7 @@ export class Inbox {
       .id(`question-row-${name}`)
       .px(8)
       .pt(6)
-      .pb(open ? 4 : SEND_UNDER)
+      .pb(open ? 4 : ROW_SEND_UNDER)
       .gap(6)
       .items_start()
       .rounded(lookOf(t).corner)
@@ -2112,9 +2117,11 @@ export class Inbox {
               // Not while its card has it, on the one you picked, or there'd be two of them side by side.
               end:
                 late && !open
-                  ? bothButton(t, `both-${name}`, group.to.address, answer.sent).my((LINE_PX - ROW) / 2)
+                  ? bothButton(t, `both-${name}`, group.to.address, answer.sent)
+                      .h(ROW_SEND_PX)
+                      .my((LINE_PX - ROW_SEND_PX) / 2)
                   : waits && !open && !(answering.carded === id && answer.pick)
-                    ? this.sendButton(t, `send-${name}`, id, { sending }).mr(SEND_OUT)
+                    ? this.sendButton(t, `send-${name}`, id, { sending, tall: ROW_SEND_PX })
                     : null,
             }),
           ),
@@ -2673,14 +2680,14 @@ export class Inbox {
   // Send, right beside what it sends: the question `of`, or all of them. It's dim while that can't go, and as it closes with
   // what went, and as wide, so nothing moves. A board's question goes to HQ whoever asked it, which its tooltip says. A row's is
   // flat while two or more wait, since the heading's sends them all.
-  sendButton(t, id, of, { label = SEND, sending = false, card = null, tip = null } = {}) {
+  sendButton(t, id, of, { label = SEND, sending = false, card = null, tip = null, tall = SEND_PX } = {}) {
     const radius = nested(lookOf(t).corner, SEND_GAP),
       parts = this.takes(of);
     if (parts.length) this.saysIt.set(of, this.saysOf(parts));
     const el = h_flex()
       .id(id)
-      .h(SEND_PX)
-      .my((LINE_PX - SEND_PX) / 2)
+      .h(tall)
+      .my((LINE_PX - tall) / 2)
       .px(SEND_X)
       .flex_none()
       .items_center()
@@ -2692,7 +2699,7 @@ export class Inbox {
         ? faced(t, id, el, { face: lookOf(t).key, over: lookOf(t).keyOver, press: lookOf(t).keyPress }, radius)
             .text_color(t.foreground)
             .child(label)
-        : metal(t, id, el, label, { color: t.solid, words: t.solid_foreground, tall: SEND_PX, radius, held: sending })
+        : metal(t, id, el, label, { color: t.solid, words: t.solid_foreground, tall, radius, held: sending })
     )
       .when(sending, (el) => el.opacity(0.6).on_click((_e, cx) => cx.stop_propagation()))
       .when(!sending, (el) =>
