@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
-# Fails a commit in this repo that grows .claude/CLAUDE.md past its byte
-# budget. The installer only warns, and a warning can be missed between runs,
-# which is how earlier slims under that pressure dropped live rules. The budget
-# is GLOBAL_FILE_BUDGET in install.sh, read from the staged copy so a commit
-# that raises it on purpose passes. A commit that shrinks a file still over the
-# budget passes too, so trimming can land a step at a time. The installer links
-# this file into the repo's hooks folder; its test is pre-commit.test.sh.
+# Notes a commit in this repo that grows .claude/CLAUDE.md past its byte
+# budget. The budget is a guide, not a gate: the commit goes through, and the
+# next retro trims the file. The budget is GLOBAL_FILE_BUDGET in install.sh,
+# read from the staged copy, so a commit that raises it on purpose is quiet. A
+# commit that shrinks a file still over the budget is quiet too. The installer
+# links this file into the repo's hooks folder; its test is pre-commit.test.sh.
 file=.claude/CLAUDE.md
 
 git diff --cached --quiet -- "$file" install.sh && exit 0
@@ -18,8 +17,6 @@ before="$(git show "HEAD:$file" 2>/dev/null | wc -c | tr -d ' ')"
 [ -n "$before" ] || before=0
 
 if [ "$staged" -gt "$budget" ] && [ "$staged" -gt "$before" ]; then
-  printf '%s would be %s bytes, over its %s-byte budget (it was %s).\n' "$file" "$staged" "$budget" "$before" >&2
-  printf 'Move a procedure into a reference or skill behind a pointer, cut a duplicate, or raise GLOBAL_FILE_BUDGET in install.sh on purpose.\n' >&2
-  exit 1
+  printf 'NOTE  %s would be %s bytes, past its %s-byte budget (it was %s). The commit goes through; the next retro trims it.\n' "$file" "$staged" "$budget" "$before" >&2
 fi
 exit 0

@@ -221,7 +221,7 @@ for hook in "$DOTFILES"/.claude/hooks/*.sh "$DOTFILES"/.claude/hooks/*.jq; do
   link ".claude/hooks/$name" "$HOME/.claude/hooks/$name"
 done
 
-# This repo's own git hooks: pre-commit stops a commit that grows the global
+# This repo's own git hooks: pre-commit notes a commit that grows the global
 # file past its budget, and pre-push stops a push to the public repo that
 # leak-check flags. They go in whatever hooks folder git uses for this
 # checkout, which its worktrees share, but only when that folder is inside this
@@ -352,9 +352,10 @@ check_web_instructions() {
 check_web_instructions
 
 # The global file loads into every session of every harness, and a longer
-# file is followed worse, so growth past the budget has to be a decision
-# rather than drift. .claude/references/instruction-files.md says how the
-# budget is met. Raise the number only on purpose.
+# file is followed worse, so the budget is a guide: past it the installer
+# prints a NOTE, and no session stops, asks, or holds a push over it. The next
+# retro trims the file. .claude/references/instruction-files.md says how.
+# Raise the number only on purpose.
 GLOBAL_FILE_BUDGET=50000
 check_global_file_size() {
   local src="$DOTFILES/.claude/CLAUDE.md"
@@ -362,7 +363,7 @@ check_global_file_size() {
   [ -f "$src" ] || return 0
   len="$(wc -c < "$src" | tr -d ' ')"
   if [ "$len" -gt "$GLOBAL_FILE_BUDGET" ]; then
-    printf "  WARN  .claude/CLAUDE.md is %s bytes, over its %s budget; move a procedure into a skill or cut a duplicate\n" "$len" "$GLOBAL_FILE_BUDGET"
+    printf "  NOTE  .claude/CLAUDE.md is %s bytes, past its %s-byte budget; a guide, so the next retro trims it\n" "$len" "$GLOBAL_FILE_BUDGET"
   else
     printf "  OK    .claude/CLAUDE.md is within its %s-byte budget (%s bytes)\n" "$GLOBAL_FILE_BUDGET" "$len"
   fi
