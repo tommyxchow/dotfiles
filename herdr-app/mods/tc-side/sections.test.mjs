@@ -6641,6 +6641,27 @@ test("Worth a read stays as you left it, opens a doc, and isn't there while some
   assert.equal(row("section-reads"), null, "nothing worth reading");
 });
 
+test("the confetti bursts from the check in the heading, whatever closed lines are under it", async () => {
+  for (const [name, more] of [
+    ["nothing under it", { entries: () => [] }],
+    ["Worth a read", { entries: () => [], shared: { "tc.docs.reads": READS } }],
+    ["Decided", {}],
+    ["both", { shared: { "tc.docs.reads": READS } }],
+  ]) {
+    const { row, side } = await inbox({ none: true, ...more }),
+      { confetti } = side.inbox,
+      boxes = [],
+      looks = confetti.looks.bind(confetti);
+    confetti.looks = (box, ...rest) => (boxes.push(box), looks(box, ...rest));
+    atNoonNow(() => row("inbox-list"));
+    assert.equal(
+      boxes.at(-1).high,
+      side.inbox.need() - 1,
+      `with ${name}, it's as tall as the Inbox over its bottom line`,
+    );
+  }
+});
+
 test("Decided and Worth a read share the Inbox's height, and an open Decided keeps a row in sight", async () => {
   const LINE = 66;
   for (const decided of [null, "closed", "open"])

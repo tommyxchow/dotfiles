@@ -4,7 +4,7 @@
 
 import { div, svg } from "gpui-kit";
 import { isDark, mix } from "./look.js";
-import { NEXT } from "./motion.js";
+import { NEXT, isStill } from "./motion.js";
 import { at, box, down, solid } from "./shapes.js";
 
 const BEAD = "mods/tc-side/bead.svg",
@@ -112,4 +112,43 @@ export function bead(t, id, phase, x, y) {
         part(`${id}-hot`, starts, COOLS).children([glow(at(hot, dark ? 0.6 : 0.42), 42, x, y), ...ball(hot)]),
       ]),
     );
+}
+
+// The small one of the family, for something of yours that's really done: its check stands as it is, and behind it green light goes,
+// from the middle out. `starts()` as it's done, and `draw` wherever its check is, in a box the light may shine out of.
+const MIDDLE = { duration: 300, easing: "ease-out" },
+  AROUND = { duration: 520, delay: 120, easing: "ease-out" },
+  LATEST = 1000; // One nobody drew by then has nobody to play to, and never plays as you come back.
+export function shine(t, id, phase, x, y) {
+  const starts = phase === "before",
+    dark = isDark(t);
+  return [
+    part(`${id}-shine`, starts, AROUND).child(glow(at(t.finished, dark ? 0.55 : 0.36), 52, x, y)),
+    part(`${id}-shine-middle`, starts, MIDDLE).child(glow(at(t.finished, dark ? 0.45 : 0.3), 28, x, y)),
+  ];
+}
+export class Shine {
+  constructor() {
+    this.one = null;
+  }
+  starts(now = Date.now()) {
+    this.one = isStill() ? null : { phase: "before", at: now, runs: false };
+  }
+  at(now = Date.now()) {
+    if (this.one && now - this.one.at > LATEST) this.one = null;
+    return this.one?.phase ?? null;
+  }
+  // `cx` is the view's that draws it. Nothing is drawn again at its end, since by then there's nothing to see.
+  draw(t, id, x, y, cx, now = Date.now()) {
+    if (!this.at(now)) return [];
+    const { one } = this;
+    if (one.phase === "before" && cx && !one.runs) {
+      one.runs = true;
+      cx.timer.after(NEXT, (cx) => {
+        one.phase = "after";
+        cx.notify();
+      });
+    }
+    return shine(t, id, one.phase, x, y);
+  }
 }

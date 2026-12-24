@@ -60,7 +60,7 @@ import { dialog, ringed } from "./shared/dialog.js";
 import { field } from "./shared/field.js";
 import { FoldField } from "./shared/fold-field.js";
 import { figures, lineCounts } from "./shared/figures.js";
-import { bead } from "./shared/finish.js";
+import { bead, shine } from "./shared/finish.js";
 import { FLOAT_TALL, findSteps, floatBar, floatCorner, floatRow, floatRule, floatSteps } from "./shared/float-bar.js";
 import { clock, compact, count, day, duration, moment, thousands } from "./shared/format.js";
 import { gistLines } from "./shared/gist-view.js";
@@ -864,6 +864,14 @@ const ROWS = {
           .relative()
           .size(20)
           .child(bead(t, "bead", "before", 10, 10)),
+      ],
+      [
+        "Answers arrived",
+        div()
+          .relative()
+          .size(20)
+          .children(shine(t, "sent", "before", 10, 10))
+          .child(checkOver(t, "sent", null, true).absolute().left(3).top(3)),
       ],
     ]),
     part("Letter of a choice", (t) => [

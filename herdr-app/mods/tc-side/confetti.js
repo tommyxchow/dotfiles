@@ -1,6 +1,7 @@
 // Confetti as the Inbox clears, once a day: it bursts out of the check beside "Nothing needs you", behind the words, and
 // lands on the Inbox's bottom line. There it stays, still, until something needs you again, which sweeps it up for the day.
-// One question that came alone is no pile to be proud of: clearing it leaves the check, and the day's confetti for later.
+// One question that came alone is no pile to be proud of: clearing it leaves the day's confetti for later. That one, and every time
+// after the confetti, has a glow behind the check instead (Shine in finish.js).
 // It isn't thrown while an agent's work has gone wrong. With the sidebar folded, another app in front or less motion asked for,
 // it's just lying there.
 //
@@ -12,6 +13,7 @@
 import { div, svg } from "gpui-kit";
 import { shared, window } from "herdr";
 import { dayOf } from "./shared/activity.js";
+import { Shine } from "./shared/finish.js";
 import { DRIFT, HELD, NEXT, isStill } from "./shared/motion.js";
 import { MARKS } from "./shared/work-states.js";
 
@@ -100,6 +102,8 @@ export class Confetti {
     this.pointer = this.laid = null;
     this.here = new Map();
     this.gone = new Map(); // What asks for you, and what stopped without it being known yet whether you dealt with it, by key.
+    this.shine = new Shine();
+    this.yours = false; // Whether you dealt with what went last, or it went by itself.
     this.went = new Set(); // Whose answer is known to have gone, since its question can be off the board by then with nothing left to ask.
     this.dealt = new Map(kept(DEALT) ?? []); // What you have since the Inbox was last empty, as key -> its doc's path. It outlives a reload.
   }
@@ -124,8 +128,9 @@ export class Confetti {
       this.went.delete(key);
     }
     if (!going) {
-      for (const [key, item] of this.gone)
-        if (this.went.has(key) || isDealtWith(item)) this.dealt.set(key, item.path ?? null);
+      const dealt = [...this.gone].filter(([key, item]) => this.went.has(key) || isDealtWith(item));
+      for (const [key, item] of dealt) this.dealt.set(key, item.path ?? null);
+      if (this.gone.size) this.yours = dealt.length > 0;
       this.gone.clear();
       this.went.clear();
     }
@@ -161,11 +166,15 @@ export class Confetti {
       this.dealt.clear();
       localStorage.removeItem(DEALT);
     }
-    if (!asked || many < AT_LEAST) return;
+    if (!asked || !many) return;
     this.kept = saved(); // Another window may have thrown it.
-    if (this.kept?.day === day || Object.values(shared(MARKS) ?? {}).includes("wrong")) return;
+    if (Object.values(shared(MARKS) ?? {}).includes("wrong")) return;
     const { visible, active } = window() ?? {},
       seen = shows && visible && active !== false;
+    if (this.kept?.day === day || many < AT_LEAST) {
+      if (seen && this.yours) this.shine.starts(now);
+      return;
+    }
     if (!STAYS && !seen) return;
     this.keep({ day, swept: false });
     this.thrownAt = now;

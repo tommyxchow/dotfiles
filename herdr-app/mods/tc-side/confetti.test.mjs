@@ -210,3 +210,54 @@ test("it's drawn in the check before it flies, and what's drawn with the Inbox s
   assert.notEqual(one.looks(box, NOON + 70_001), thrown, "swept up");
   assert.equal(one.looks(box, NOON + 80_000), none);
 });
+
+test("a clearing with no confetti has a glow behind the check: one question alone, or the day's second time", () => {
+  const clears = (one, items, now, more = {}) => {
+    one.look(items, now);
+    one.look({ ...clear, ...more }, now);
+    return one.shine.at(now);
+  };
+  const one = fresh();
+  assert.equal(clears(one, waits("question a"), NOON), "before");
+  assert.equal(lies(one), false, "and the day's confetti is still to come");
+  const timers = [],
+    cx = { timer: { after: (_ms, run) => timers.push(run) }, notify() {} },
+    drawn = (now) => one.shine.draw(theme(), "inbox", 60, 20, cx, now)[0];
+  assert.equal(style(drawn(NOON), "opacity"), 1);
+  drawn(NOON);
+  assert.equal(timers.length, 1, "drawn twice, it still starts once");
+  timers[0](cx);
+  assert.equal(style(drawn(NOON), "opacity"), 0);
+  assert.equal(one.shine.at(NOON + 5000), null);
+  assert.equal(drawn(NOON + 5000), undefined);
+
+  assert.equal(clears(one, asks, NOON + 6000), null, "the confetti is the bigger one, so it's alone");
+  assert.equal(lies(one), true);
+  assert.equal(clears(one, asks, NOON + 9000), "before");
+});
+
+test("there's no glow for what went by itself, out of sight, beside work gone wrong or with less motion asked for", () => {
+  const plays = (one, more, before = waits("question a")) => {
+    one.look({ ...before, ...more }, NOON);
+    one.look({ ...clear, ...more }, NOON);
+    return one.shine.at(NOON);
+  };
+  assert.equal(plays(fresh(), {}), "before");
+  assert.equal(plays(fresh(), { isDealtWith: () => false }), null);
+  const one = fresh(),
+    both = waits("question a", "question b"),
+    isDealtWith = ({ key }) => key === "question a";
+  one.look({ ...both, isDealtWith }, NOON);
+  one.look({ ...waits("question b"), isDealtWith }, NOON);
+  one.look({ ...clear, isDealtWith }, NOON);
+  assert.equal(one.shine.at(NOON), null, "the last one was taken back");
+  assert.equal(plays(fresh(), { shows: false }), null);
+  assert.equal(plays(fresh({ window: { visible: true, active: false } }), {}), null);
+  assert.equal(plays(fresh({ shared: { "tc.marks": { k1: "wrong" } } }), {}), null);
+  setStill(true);
+  try {
+    assert.equal(plays(fresh(), {}), null);
+  } finally {
+    setStill(false);
+  }
+});

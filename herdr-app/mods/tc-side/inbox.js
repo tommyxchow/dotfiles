@@ -128,6 +128,7 @@ import { metal } from "./shared/metal.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 
 const TITLE = "Inbox",
+  TITLE_PX = textPx(TITLE, TEXT) - 4, // As it's drawn: this short, the guess is that much too wide.
   FOLDED = "answer.folded";
 // What you answered lately, as Activity calls it: how many it lists, and from how many days, as Activity's page looks back.
 const DECIDED = "Decided",
@@ -1057,7 +1058,7 @@ export class Inbox {
       .border_b(1)
       .border_color(t.border)
       .child(this.rule(t, cx))
-      .child(this.thrown(t, width, past))
+      .children(this.thrown(t, width))
       .child(this.heading(t, width))
       .child(
         v_flex()
@@ -1687,25 +1688,27 @@ export class Inbox {
       shows: !this.narrow,
     });
   }
-  // In a view of its own, there also before it's thrown, so what the pointer pushes draws the confetti and not the Inbox.
-  thrown(t, width, past) {
+  // In views of their own, there also before anything plays, so what the pointer pushes draws the confetti and not the Inbox. The
+  // glow hangs from the top and the confetti stands on the bottom line, with Decided and what's worth a read closed under the heading.
+  thrown(t, width) {
+    const reads = this.reads.docs.length > 0;
     const box = {
       width,
-      high: HEAD_PX + (past ? PAST_PX : END_PX) - 1,
-      x: SIDES_PX / 2 + textPx(TITLE, TEXT) + GAP + ICON / 2,
+      high: HEAD_PX + (this.past.rows || reads ? this.pastLeast() + (reads ? READS_PX : 0) : END_PX - 1),
+      x: SIDES_PX / 2 + TITLE_PX + GAP + ICON / 2,
       y: 1 + HEADING_TOP + ROW / 2,
     };
-    return this.parts.part(
-      t,
-      "confetti",
-      (t, cx) =>
-        div()
-          .relative()
-          .size_full()
-          .children(this.confetti.draw(t, box, Date.now(), cx)),
-      div().absolute().left(0).right(0).bottom(0).h(box.high),
-      { look: this.confetti.looks(box) },
-    );
+    const wide = () => div().absolute().left(0).right(0),
+      part = (id, at, look, draw) =>
+        this.parts.part(t, id, (t, cx) => div().relative().size_full().children(draw(t, cx)), at, { look });
+    return [
+      part("shine", wide().top(0).h(HEAD_PX), `${this.confetti.shine.at()} ${box.x}`, (t, cx) =>
+        this.confetti.shine.draw(t, "inbox", box.x, box.y, cx),
+      ),
+      part("confetti", wide().bottom(0).h(box.high), this.confetti.looks(box), (t, cx) =>
+        this.confetti.draw(t, box, Date.now(), cx),
+      ),
+    ];
   }
 
   // In the card it only names it, with no fold.
