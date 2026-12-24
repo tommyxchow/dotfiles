@@ -66,7 +66,7 @@ import { CARD_ROOM, HoverCards } from "./shared/hover-card.js";
 import { asksStill, isDealtWith, taskOf, DOC_LIST, DOC_QUESTIONS, NEEDS_DOCS } from "./shared/docs-page.js";
 import { agentCard, cardFacts } from "./shared/agent-card.js";
 import { LogReader } from "./shared/activity-view.js";
-import { NAME_GAP, namedLines, programAt, tipNaming } from "./shared/session-line.js";
+import { NAME_GAP, namedLines, namedPx, programAt, tipNaming } from "./shared/session-line.js";
 import { elsewhere, here, inProject, projectIn, projectOf, showOnly } from "./shared/projects.js";
 import { answersOf, dayOf } from "./shared/activity.js";
 import { isAnswered, sameQuestion } from "./shared/answer-text.js";
@@ -78,7 +78,7 @@ import { harnessIcon } from "./shared/app-icon.js";
 import { answered, capital, named, shownLetter } from "./shared/decision.js";
 import { SMALL_LETTER, letterAt, letterBox } from "./shared/choice-letter.js";
 import { choiceRows, idBesideIcons, letterPx } from "./shared/decided-view.js";
-import { LATE_MS, heldTip, isLate, waitsIn } from "./shared/deliver.js";
+import { BOTH_PX, LATE_MS, bothButton, bothFailed, heldTip, isLate, waitsIn } from "./shared/deliver.js";
 import { answersTo, stillAsked } from "./shared/doc-answers.js";
 import { figures } from "./shared/figures.js";
 import {
@@ -1165,7 +1165,19 @@ export class Inbox {
           { margin: apart ? APART : 0 },
         );
       }),
-      ...late.map(({ group, asks }) => row(`late-${group.id}`, this.lateRow(t, group, asks))),
+      ...late.map(({ group, asks }, i) =>
+        row(
+          `late-${group.id}`,
+          this.lateRow(
+            t,
+            group,
+            asks,
+            room,
+            !late.slice(0, i).some((one) => one.group.to.address === group.to.address),
+          ),
+          { margin: i || !drawn.length ? 0 : APART }, // Or its button reads as the last question's.
+        ),
+      ),
       ...(away ? [row("elsewhere", this.away(t, away))] : []),
       ...(older ? [row("older", this.older(t, older))] : []),
       // In the card it goes on under what waits, in one list.
@@ -1793,7 +1805,7 @@ export class Inbox {
     // One line, always as tall: what you said or what became of it, else what the task is for, and what's recommended only
     // where nothing says that. Its choices and its card have the reasons.
     const state = late
-      ? waitsIn(called(group.to.name, group.to.address))
+      ? (bothFailed(group.to.address, answer.sent) ?? waitsIn(called(group.to.name, group.to.address)))
       : answer.sent
         ? open && !pressed
           ? `Sent ${day(answer.sent, { within: true })}${!answer.pick && answer.words ? `: ${answer.words}` : ""}`
@@ -1879,9 +1891,11 @@ export class Inbox {
               color: state && !gone && !late && (done || answer.sent) ? t.foreground : t.muted,
               // Not while its card has it, on the one you picked, or there'd be two of them side by side.
               end:
-                waits && !open && !(answering.carded === id && answer.pick)
-                  ? this.sendButton(t, `send-${name}`, id, { sending }).mr(SEND_OUT)
-                  : null,
+                late && !open
+                  ? bothButton(t, `both-${name}`, group.to.address, answer.sent).my((LINE_PX - ROW) / 2)
+                  : waits && !open && !(answering.carded === id && answer.pick)
+                    ? this.sendButton(t, `send-${name}`, id, { sending }).mr(SEND_OUT)
+                    : null,
             }),
           ),
       );
@@ -2647,12 +2661,18 @@ export class Inbox {
   }
 
   // Answers that look sent and haven't arrived, in one quiet line for each session, which a click goes to. Nothing is wrong yet
-  // and there's nothing you have to do, so it isn't red and the count leaves it out.
-  lateRow(t, group, asks) {
+  // and there's nothing you have to do, so it isn't red and the count leaves it out. Its button ends the line, or goes under words
+  // too long for that. One press sends all that waits for a session, so only the `first` line for it has one.
+  lateRow(t, group, asks, room, first) {
     const { to } = group,
       name = called(to.name, to.address),
       id = `late-${group.id}`,
-      it = asks.length === 1;
+      it = asks.length === 1,
+      who = [{ name, app: programAt(to.address) }],
+      since = Math.min(...asks.map((ask) => this.answering.since(group, ask))),
+      says = bothFailed(to.address, since) ?? this.lateSays(name, asks);
+    const beside = !first || namedPx(says, who) + GAP + BOTH_PX <= room,
+      both = bothButton(t, `${id}-both`, to.address, since);
     return h_flex()
       .id(id)
       .px(8)
@@ -2675,11 +2695,17 @@ export class Inbox {
           .child(svg(CLOCK).size(ICON).text_color(lookOf(t).faint)),
       )
       .child(
-        div()
+        (beside ? h_flex().items_center() : v_flex().items_start())
           .flex_1()
           .min_w(0)
-          .line_height(`${LINE_PX}px`)
-          .child(namedLines(t, this.lateSays(name, asks), [{ name, app: programAt(to.address) }])),
+          .gap(beside ? GAP : 6)
+          .child(
+            div()
+              .map((el) => (beside ? el.flex_1().min_w(0) : el.w_full()))
+              .line_height(`${LINE_PX}px`)
+              .child(namedLines(t, says, who)),
+          )
+          .children(first ? [beside ? both.my((LINE_PX - ROW) / 2) : both] : []),
       );
   }
   lateSays(name, asks) {

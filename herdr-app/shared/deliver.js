@@ -5,8 +5,12 @@
 // Herdr's own `hc()` stops after 30 seconds, and what it was still holding then never goes. So this one waits as long as
 // Herdr lets a command run.
 
-import { exec, hc } from "herdr";
+import { exec, hc, setShared, shared, terminals } from "herdr";
+import { textButton } from "./buttons.js";
+import { textPx } from "./lines.js";
+import { TEXT } from "./look.js";
 import { sendFailure } from "./send.js";
+import { tipOn } from "./tip.js";
 
 const LONGEST_MS = 600_000;
 
@@ -20,6 +24,70 @@ export const waitsIn = (name, which = null, one = true) =>
 // What ends it. A box emptied with Esc or Ctrl+W can't be told from one with a draft, and herdr-core pastes after a draft that's a minute old.
 export const heldTip = (one = true) =>
   `${one ? "It goes" : "They go"} once you send or clear what you typed there. After a minute without a key ${one ? "it goes" : "they go"} in behind your draft, and both are sent.`;
+
+// "Send both now", for one that waits. It never happens by itself, since a draft can be half written.
+//
+// What waits stays with herdr-core, so nothing can go twice. This only ends the draft: the keys go to its end, leave a blank line, and
+// on the empty line under that press Ctrl+U, which herdr-core takes for a box that was cleared. So it pastes what it held right there and
+// presses Enter, and both are one message. The space is what Ctrl+U takes away: on a line with nothing on it, it would take the line.
+// `end` is for OpenCode and `ctrl+end` for Claude Code, and each does nothing in the other.
+const TO_END = ["end", "ctrl+end"],
+  END_DRAFT = ["ctrl+j", "ctrl+j", "space", "ctrl+u"];
+const BLOCKED = "it's waiting on a prompt. Answer it there first";
+// It has arrived well before this, so past it the button is there to press again.
+const JOINS_MS = 10_000;
+// The last press for each session, by its address: when, and why it didn't work if it didn't. The Inbox, Docs and Changes can all show
+// the line for one answer, and each has a copy of this file, so it's where all of them see it. `since` is when what waits was sent: a
+// press from before that was for something else.
+const PRESSES = "tc.send.both";
+const pressOf = (address, since) => {
+  const press = shared(PRESSES)?.[address];
+  return press && press.at >= since ? press : null;
+};
+const isJoining = (address, since) => {
+  const press = pressOf(address, since);
+  return Boolean(press && !press.why && Date.now() - press.at < JOINS_MS);
+};
+const note = (address, press) => setShared(PRESSES, { ...shared(PRESSES), [address]: press });
+export async function sendBoth(address, since) {
+  if (isJoining(address, since)) return;
+  const at = Date.now();
+  note(address, { at });
+  // Keys go into a prompt too, where these could answer it. The first two answer nothing, and herdr-core holds them until nobody has
+  // typed there for three seconds, so a prompt that came up meanwhile is seen before the rest go.
+  const press = async (keys) => {
+    if (terminals().find((k) => k.address === address)?.status === "blocked") throw new Error(BLOCKED);
+    const result = await hc(["keys", address, ...keys]);
+    if (result.code !== 0) throw new Error(sendFailure(result));
+  };
+  try {
+    await press(TO_END);
+    await press(END_DRAFT);
+  } catch (e) {
+    note(address, { at, why: e?.message ?? String(e) });
+  }
+}
+// Why the last press didn't, to say in place of what waits, or null.
+export const bothFailed = (address, since) => {
+  const why = pressOf(address, since)?.why;
+  return why ? `Couldn't send both: ${why}.` : null;
+};
+const BOTH = "Send both now",
+  SENDING_BOTH = "Sending both…";
+export const BOTH_PX = Math.ceil(textPx(SENDING_BOTH, TEXT)) + 24;
+// The button for it, at the end of the line that says what waits. It keeps its width as its words change.
+export const bothButton = (t, id, address, since) =>
+  textButton(id, isJoining(address, since) ? SENDING_BOTH : BOTH, t, (cx) =>
+    cx.spawn(async (cx) => {
+      const sent = sendBoth(address, since);
+      cx.notify();
+      await sent;
+      cx.notify();
+    }),
+  )
+    .w(BOTH_PX)
+    .justify_center()
+    .map(tipOn(t, id, "One message: your draft, a blank line, then this"));
 
 // Why what Docs was sending when it closed is back, for a few that ended the same way: each is { to, maybe }, `maybe` for one that may
 // have arrived all the same, which nothing here can tell.

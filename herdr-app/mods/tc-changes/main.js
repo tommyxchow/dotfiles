@@ -341,7 +341,7 @@ import {
   removedWords,
   tuckCorner,
 } from "./shared/comments.js";
-import { deliver, heldTip, isLate, waitsIn } from "./shared/deliver.js";
+import { bothButton, bothFailed, deliver, heldTip, isLate, waitsIn } from "./shared/deliver.js";
 import { SEND_LIMIT } from "./shared/doc-answers.js";
 import { PLAN_LABEL, labelPath } from "./shared/plan-file.js";
 import { inDocs, openDoc, slash } from "./shared/docs-open.js";
@@ -1147,9 +1147,12 @@ export default class Changes extends View {
   onWay(c, root = this.root, on = this.on) {
     return c.goes?.text === c.text && this.isSending(this.commentsKey(root, on));
   }
-  // Those that should have arrived by now.
+  // Those that should have arrived by now, for the session that has the first of them: a send to another one starts only after that.
   lateComments() {
-    return this.pending().filter((c) => this.onWay(c) && isLate(c.goes.at));
+    const late = this.pending()
+      .filter((c) => this.onWay(c) && isLate(c.goes.at))
+      .sort((a, b) => a.goes.at - b.goes.at);
+    return late.filter((c) => c.goes.to?.address === late[0].goes.to?.address);
   }
 
   setPending(list, root = this.root, on = this.on) {
@@ -5107,8 +5110,10 @@ export default class Changes extends View {
     // Removing the last comment keeps the header row while it can be undone, folded or not, so Undo stays where it was.
     const got = this.sentTo,
       whoGot = got ? [{ name: called(got.label, got.address), app: programAt(got.address) }] : [],
-      lateTo =
-        whoGot[0] ?? (target ? { name: who, app: programAt(target.address) } : { name: "the session", app: null });
+      waits = late[0]?.goes,
+      lateTo = waits?.to
+        ? { name: called(waits.to.label, waits.to.address), app: programAt(waits.to.address) }
+        : { name: "the session", app: null };
     const kept = this.withRemoved(comments, "list"),
       drawer = this.motion.part("comments", "comments-drawer", this.commentsOpen, 6),
       listed = drawer ? kept : [],
@@ -5267,28 +5272,38 @@ export default class Changes extends View {
             e.child(
               h_flex()
                 .id("comments-late")
-                .px(8)
+                .pl(8)
+                .pr(BAR_IN)
                 .pb(6)
                 .gap(6)
-                .items_start()
+                .items_center()
                 .text_size(TEXT)
                 .text_color(t.muted)
                 .map(tipOn(t, "comments-late", heldTip(late.length === 1)))
                 .child(
-                  h_flex().h(WORDS_TALL).flex_none().items_center().child(svg("mods/tc-side/clock.svg").size(ICON)),
-                )
-                .child(
-                  div()
+                  h_flex()
                     .flex_1()
                     .min_w(0)
+                    .gap(6)
+                    .items_start()
                     .child(
-                      namedLines(
-                        t,
-                        waitsIn(lateTo.name, count(late.length, "comment", "comments"), late.length === 1),
-                        [lateTo],
-                      ),
+                      h_flex().h(WORDS_TALL).flex_none().items_center().child(svg("mods/tc-side/clock.svg").size(ICON)),
+                    )
+                    .child(
+                      div()
+                        .flex_1()
+                        .min_w(0)
+                        .child(
+                          namedLines(
+                            t,
+                            (waits.to && bothFailed(waits.to.address, waits.at)) ??
+                              waitsIn(lateTo.name, count(late.length, "comment", "comments"), late.length === 1),
+                            [lateTo],
+                          ),
+                        ),
                     ),
-                ),
+                )
+                .children(waits.to ? [bothButton(t, "comments-both", waits.to.address, waits.at)] : []),
             ),
           )
           .when(Boolean(this.sent) && !late.length, (e) =>

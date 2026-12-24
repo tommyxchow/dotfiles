@@ -49,7 +49,17 @@ import {
   lastSaidOf,
   went as sentNow,
 } from "./shared/sent-back.js";
-import { LATE_MS, deliver, heldTip, isLate, lostSays, waitsIn } from "./shared/deliver.js";
+import {
+  BOTH_PX,
+  LATE_MS,
+  bothButton,
+  bothFailed,
+  deliver,
+  heldTip,
+  isLate,
+  lostSays,
+  waitsIn,
+} from "./shared/deliver.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { called } from "./shared/hq.js";
 import { clock, count } from "./shared/format.js";
@@ -440,6 +450,7 @@ const isPlan = ({ path }) => /\/(?:docs\/[^/]+\/plan|\.claude\/plans\/[^/]+)\.md
 export function publishPlans(docs) {
   const found = new Map(),
     sessions = sessionFinder();
+  // Settled only once all of its plans are: a write-up it finished since doesn't end the plan it's still on.
   for (const doc of docs.filter(isPlan).sort((a, b) => b.at - a.at)) {
     const { address } = sessions.of(doc, taskName(doc)) ?? {};
     if (!address) continue;
@@ -453,7 +464,6 @@ export function publishPlans(docs) {
 
 const asSidebar = (q) => ({ id: q.id, title: plain(q.title), options: choices(q) });
 
-  // Settled only once all of its plans are: a write-up it finished since doesn't end the plan it's still on.
 // Keeps each doc's answers in step with its session, which edits the doc as it works on them:
 // - A question that asks the same, written another way, keeps its answer (isReworded), sent or not.
 // - A new verdict over questions that are all answered waits until that session stops, so its edits on
@@ -1859,12 +1869,13 @@ export class Answers {
           : [],
         twice = its.reduce((sum, { app }) => sum + iconPx(app), 0),
         px = (words) => namedPx(words, its) + ICON + 6 + 2 * FLOAT_WORDS,
-        says = late ? waitsIn(its[0].name) : told.text,
+        says = late ? (bothFailed(told.to.address, told.at) ?? waitsIn(its[0].name)) : told.text,
         when = late ? "" : ` at ${clock(told.at)}`,
-        led = Boolean(tools) && px(says + when) + tools.wide <= room,
-        free = room - (led ? tools.wide : 0),
+        both = late ? BOTH_PX + FLOAT_GAP : 0,
+        led = Boolean(tools) && px(says + when) + both + tools.wide <= room,
+        free = room - both - (led ? tools.wide : 0),
         way = told.went ? next(Math.max(free - px(says + when) - FLOAT_GAP, NEXT_LEAST)) : {},
-        on = way.el ? way : null;
+        on = way.el && !(late && px(says) + FLOAT_GAP + way.wide > free) ? way : null;
       // What came of it only once that's so, and where there's room for all of it.
       const most = free - (on ? on.wide + FLOAT_GAP : 0),
         ends = [
@@ -1877,7 +1888,7 @@ export class Answers {
         full = px(whole) + (ends.length > 1 || begun(told) ? twice : 0),
         wide = Math.min(full, most);
       return {
-        wide: wide + (on ? on.wide + FLOAT_GAP : 0),
+        wide: wide + both + (on ? on.wide + FLOAT_GAP : 0),
         led,
         one: true,
         rows: [
@@ -1914,7 +1925,12 @@ export class Answers {
                   )
                   .when(late || full > most, (e) => e.map(tipOn(t, "answer-told", late ? heldTip() : whole))),
               )
-              .children(on ? [on.el] : []),
+              .child(
+                h_flex()
+                  .flex_none()
+                  .gap(FLOAT_GAP)
+                  .children([late && bothButton(t, "answer-both", told.to.address, told.at), on?.el].filter(Boolean)),
+              ),
           ).id("answer-bar"),
         ],
       };
@@ -1944,7 +1960,7 @@ export class Answers {
       : null;
     // What went wrong or to look out for is on a line above, or on the button in a pane too short for one.
     const rest = (asks && sent === questions.length && leftIn(doc).any ? "Answer the rest in chat." : null) ?? stopped,
-      held = late ? waitsIn(called(told.to.name, told.to.address)) : null,
+      held = late ? (bothFailed(told.to.address, told.at) ?? waitsIn(called(told.to.name, told.to.address))) : null,
       aside = failed ?? held ?? rest;
     const counted = (does) =>
         [
@@ -2042,16 +2058,25 @@ export class Answers {
       rows: [
         ...(aside
           ? [
-              div()
+              h_flex()
                 .id("answer-aside")
                 .max_w(Math.min(room, Math.max(wide, ASIDE)))
-                .px(FLOAT_WORDS)
+                .pl(FLOAT_WORDS)
                 .pt(4)
                 .pb(6)
+                .gap(FLOAT_GAP)
+                .items_start()
                 .font_medium()
                 .line_height(20 / 13)
                 .text_color(failed ? t.error_words : t.muted)
-                .child(namedLines(t, aside, [{ name: who, app }])),
+                .child(
+                  div()
+                    .flex_1()
+                    .min_w(0)
+                    .pr(FLOAT_WORDS)
+                    .child(namedLines(t, aside, [{ name: who, app }])),
+                )
+                .children(held && !failed ? [bothButton(t, "answer-both", told.to.address, told.at)] : []),
             ]
           : []),
         ...(one

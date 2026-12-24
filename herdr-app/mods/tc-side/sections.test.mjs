@@ -1919,6 +1919,16 @@ async function moving(t, more = {}, width = 362) {
   return { ...page, row, later, says, checked, press: (...ids) => ids.forEach((id) => click(row(id), cx)) };
 }
 
+test("an answer that waits has Send both now on its own row while the pointer keeps that row there", async (t) => {
+  const { row, later, press, cx } = await moving(t, { hc: () => new Promise(() => {}) });
+  host.state.window = { visible: true, active: true };
+  row("sheet-inbox-part").handlers.on_hover(true, cx);
+  press("question-row-10", "choice-10-b", "send-10");
+  later(5000);
+  assert.equal(row("late-hq"), null);
+  assert.equal(text(row("both-10")), "Send both now");
+});
+
 test("what a doc's page sent and hasn't arrived is in the Inbox too, to who it's for, so leaving the page doesn't hide it", async (t) => {
   const {
       side: {
@@ -2004,7 +2014,7 @@ test("an answer that hasn't arrived after four seconds says so in one quiet line
     { row, later, says, press } = await moving(t, { hc: () => new Promise((resolve) => waits.push(resolve)) }),
     line = () => {
       const el = row("late-hq");
-      return el && seen(el);
+      return el && seen(el).replace(/Send both now$/, "");
     };
   press("question-row-10", "choice-10-b", "send-10");
   assert.ok(says().some((words) => /Sent 10B/.test(words)));

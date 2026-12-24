@@ -667,14 +667,37 @@ test("what hasn't arrived after four seconds says so in place of sent, until it 
   t.mock.timers.tick(3900);
   assert.doesNotMatch(bar(page), /draft/);
   t.mock.timers.tick(100);
-  assert.match(bar(page), /^Waiting for your draft in HQ1 of 2 sent/);
+  assert.match(bar(page), /^Waiting for your draft in HQSend both now1 of 2 sent/);
   assert.match(text(page.at(`answered-${page.q[0]}`)), /On its way$/, "nor does the answer itself say it went");
   await page.click(page.choice(1, "a"));
   await page.click("answers-send");
   assert.match(bar(page), /^All sent to HQ/);
   t.mock.timers.tick(4000);
-  assert.equal(bar(page), "Waiting for your draft in HQ");
+  assert.equal(bar(page), "Waiting for your draft in HQSend both now");
   await send.arrive();
+  await send.arrive();
+  assert.match(bar(page), /^All sent to HQ at/);
+});
+
+test("Send both now ends the draft in the session the answer waits for, once, and sends nothing itself", async (t) => {
+  const send = slow(),
+    pressed = [],
+    page = await open({
+      hc: (args) =>
+        args[0] === "keys" ? (pressed.push(args), Promise.resolve({ code: 0, stdout: "", stderr: "" })) : send.hc(args),
+    });
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  await page.click(page.choice(0, "b"));
+  await page.click(page.choice(1, "a"));
+  await page.click("answers-send");
+  t.mock.timers.tick(4000);
+  await page.click("answer-both");
+  await page.click("answer-both");
+  assert.deepEqual(
+    pressed.map(([, to]) => to),
+    ["t14", "t14"],
+  );
+  assert.equal(text(page.at("answer-both")), "Sending both…");
   await send.arrive();
   assert.match(bar(page), /^All sent to HQ at/);
 });

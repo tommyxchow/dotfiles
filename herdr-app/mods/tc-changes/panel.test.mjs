@@ -2192,7 +2192,7 @@ test("comments look sent at once, the next ones go right behind them, and ones t
   t.mock.timers.tick(3900);
   assert.equal(foot("comments-late"), null);
   t.mock.timers.tick(100);
-  assert.equal(text(foot("comments-late")), "1 comment waits for your draft in api");
+  assert.equal(text(foot("comments-late")), "1 comment waits for your draft in apiSend both now");
 
   write("two");
   assert.equal(foot("comments-send").handlers.on_click !== undefined, true);
@@ -2210,6 +2210,31 @@ test("comments look sent at once, the next ones go right behind them, and ones t
   await settle();
   assert.deepEqual([shows(), panel.sent], [["two"], null]);
   assert.match(panel.sendError, /^Couldn't send to api: it's waiting on a prompt.*Your comments are still here\.$/);
+});
+
+test("Send both now goes to the session with the first comment that waits, not the one picked since", async (t) => {
+  const { panel, live, settle } = await followingPanel(),
+    pressed = [],
+    foot = (id) => find(panel.render(cx), id);
+  host.state.hc = (args) => {
+    if (args[0] !== "keys") return new Promise(() => {});
+    pressed.push(args[1]);
+    return Promise.resolve({ code: 0, stdout: "", stderr: "" });
+  };
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  for (const name of ["api", "web"]) {
+    panel.sel = { path: "src/a.js", a: 1, b: 1 };
+    panel.setDraft(name);
+    panel.addComment(cx);
+    panel.target = () => ({ address: name, label: name });
+    panel.send(live);
+    await settle();
+    t.mock.timers.tick(5000);
+  }
+  assert.match(text(foot("comments-late")), /^1 comment waits for your draft in api/);
+  foot("comments-both").handlers.on_click({}, { ...live, stop_propagation() {} });
+  await settle();
+  assert.deepEqual([...new Set(pressed)], ["api"]);
 });
 
 test("comments whose sender closed mid-send come back saying they may have arrived", async (t) => {
