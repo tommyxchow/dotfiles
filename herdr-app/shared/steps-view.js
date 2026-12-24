@@ -1,9 +1,9 @@
 // The five steps (steps.js) as one drawing wherever they show: five marks on a line, which fills in up to the step the work is at
 // and stays faint past it. A step that's done is a filled dot in a quiet green. The
-// one it's at is a ring in the work's color, one that went wrong an ×, and one ahead a faint small dot, planned or not, so "2 of 5"
-// has five to count. What CI came to is the last one's own mark, once the work is live: a check once it passed, a dashed ring while it
-// runs and a dash where GitHub had no machine for it. Where it failed that's an ×, whatever step the work is at. A step it went past without doing is a hollow dot, so it's never taken for done. A list has them small.
-// The hover card and the table on Agents have them large, with a check or an × inside, a slash through one it skipped, and each one's name with it. Only the size and
+// one it's at is a ring in the work's color, one that went wrong a disc with an ×, and one ahead a faint small dot, planned or not, so "2 of 5"
+// has five to count. What CI came to is the last one's own mark, once the work is live: a disc with a check in it once it passed, a dashed ring while it
+// runs and a dash where GitHub had no machine for it. A bare check there ran on from the line, and the two read as one bent line. Where it failed that's an ×, whatever step the work is at. A step it went past without doing is a hollow dot, so it's never taken for done. A list has them small.
+// The hover card and the table on Agents have them large, with a check inside each one that's done, a slash through one it skipped, and each one's name with it. Only the size and
 // the room between them differ, so marks learned in one place read the same in the next. A one-off's small ones
 // leave out each step it skipped (`omit` in steps.js), and the rest keep their places, so a step is in line down a list and a review that starts moves nothing. When the work moves on under your eyes, the ring slides to
 // its new step and the line fills in behind it. Any other time it's simply there (`walks` in motion.js). The colors are the look's (look.js).
@@ -18,9 +18,9 @@ import { HELD, isStill } from "./motion.js";
 import { STEPS, badCi, nameOf, whereOf } from "./steps.js";
 import { LIVE, stateColor, stateMark, stateName, stateWords } from "./work-states.js";
 
-// How wide each mark is, in even px so none is blurred: `box` holds the largest, `edge` is the ring's own line, and `icon` the
-// × of a small one, or what's inside a large one.
-const SMALL = { box: 10, done: 6, now: 10, next: 4, skipped: 6, ci: 10, edge: 2, icon: 16 };
+// How wide each mark is, in even px so none is blurred: `box` holds the largest, `edge` is the ring's own line, `sign` a disc
+// with something in it, a little over the small ones' box so that can be read, and `icon` what's in it.
+const SMALL = { box: 10, done: 6, now: 10, next: 4, skipped: 6, ci: 12, sign: 12, edge: 2, icon: 10 };
 const LARGE = {
   icon: 12, // An odd one in an even box starts on half a pixel, which draws it up and to the left.
   box: 16,
@@ -30,6 +30,7 @@ const LARGE = {
   edge: 2,
   skipped: 16,
   ci: 16,
+  sign: 16,
 };
 const LINE = 2;
 // The ring's slide and the line behind it, together, and slow enough to catch from the corner of an eye.
@@ -127,7 +128,7 @@ export function stepLine(t, id, steps, now, room = ROW_PX, { large = false, poli
     omitted = (i) => !large && Boolean(steps[i].omit),
     first = steps.findIndex((_, i) => !omitted(i)),
     behind = shipped ? t.finished : done,
-    ink = large ? t.popover : null;
+    ink = large ? t.popover : t.background;
   // Only one it has passed says why, and until then it's a step ahead like the rest.
   // CI has the last one's place once the work is live, and before that only where it went wrong, so nothing ahead reads as passed.
   const bad = badCi(steps),
@@ -188,7 +189,7 @@ export function stepLine(t, id, steps, now, room = ROW_PX, { large = false, poli
         .flex()
         .items_center()
         .justify_center()
-        .map((el) => ciMark(t, el, checks, { large, size, ink, green: behind, plain, icon }));
+        .map((el) => ciMark(t, el, checks, { size, ink, green: behind, plain, icon }));
     return kind === "next"
       ? mark.bg(next)
       : kind === "skipped"
@@ -204,11 +205,10 @@ export function stepLine(t, id, steps, now, room = ROW_PX, { large = false, poli
     color = stateColor(t, bad && now === "wrong" ? null : now) ?? t.muted,
     face = () => h_flex().id(`step-${id}-${steps[on].id}`).size_full().items_center().justify_center().rounded_full();
   const here = () =>
-    !wrong
-      ? face().border(size.edge).border_color(color)
-      : large
-        ? face().bg(color).child(icon("mods/tc-side/x-bold.svg", ink))
-        : face().child(icon("mods/tc-side/x-bold.svg", color));
+      !wrong
+        ? face().border(size.edge).border_color(color)
+        : face().bg(color).child(icon("mods/tc-side/x-bold.svg", ink)),
+    hereWide = wrong ? size.sign : size.now;
   return div()
     .id(`steps-${id}`)
     .relative()
@@ -223,31 +223,29 @@ export function stepLine(t, id, steps, now, room = ROW_PX, { large = false, poli
         ...marks,
         !shipped &&
           kinds[on] !== "ci" &&
-          moves(div().id(name("now")).absolute().left(left[on]).top(0).size(size.now), "left").child(here()),
+          moves(
+            div()
+              .id(name("now"))
+              .absolute()
+              .left(mid(on) - hereWide / 2)
+              .top((size.box - hereWide) / 2)
+              .size(hereWide),
+            "left",
+          ).child(here()),
       ].filter(Boolean),
     );
 }
 
-// What CI came to, in the last one's place. Only a failure has a color that's loud. The large ones are full discs like the rest, but
-// for the ring, since nothing is known yet while it runs.
-function ciMark(t, el, state, { large, size, ink, green, plain, icon }) {
+// What CI came to, in the last one's place. Only a failure has a color that's loud. All are full discs but the ring, since nothing
+// is known yet while it runs.
+function ciMark(t, el, state, { size, ink, green, plain, icon }) {
   if (state === "running")
-    return el.child(
-      svg("mods/tc-side/circle-dashed.svg")
-        .size(large ? size.ci : 12)
-        .flex_none()
-        .text_color(green),
-    );
-  const [name, color] = { failed: ["tc-side/x-bold", stateColor(t, "wrong")], unrun: ["tc-docs/minus", plain] }[
-    state
-  ] ?? ["tc-side/check-bold", green];
-  return large
-    ? el.bg(color).child(icon(`mods/${name}.svg`, ink))
-    : el.child(
-        state === "unrun"
-          ? svg(`mods/${name}.svg`).size(12).flex_none().text_color(color)
-          : icon(`mods/${name}.svg`, color),
-      );
+    return el.child(svg("mods/tc-side/circle-dashed.svg").size(size.ci).flex_none().text_color(green));
+  const [sign, color] = { failed: ["x-bold", stateColor(t, "wrong")], unrun: ["minus-bold", plain] }[state] ?? [
+    "check-bold",
+    green,
+  ];
+  return el.bg(color).child(icon(`mods/tc-side/${sign}.svg`, ink));
 }
 
 // The large ones in a table: every mark is at the left of its column, `column` px wide, and `columnNames` has each name centered

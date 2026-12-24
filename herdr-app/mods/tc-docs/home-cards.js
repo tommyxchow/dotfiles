@@ -253,7 +253,7 @@ function look(t, id, it, wide) {
 const UNKNOWN = { name: "No steps", count: "" },
   NOTHING = { name: "", count: "" };
 const BESIDE = 6; // Between it and the words.
-const CLEAR = 2; // Between its feet and the mark, or an × reads as part of them.
+const CLEAR = 3; // Between its feet and the mark, which can stand a px over the line's box, or an × reads as part of them.
 
 // It walks with its ring, so only when its step has just changed (`walks` in motion.js). The five names are on the card that opens.
 function walk(t, agent, room, view) {

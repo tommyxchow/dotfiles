@@ -152,9 +152,9 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   file icons and a doc's kind keep the terminal's colors.
 - **A step of the work has one set of names and one drawing.** The names are in `shared/steps.js`, and `shared/steps-view.js`
   draws them wherever they show: five marks on a line that fills in up to the one the work is at. A green dot is done, a ring in the
-  state's color is where it's at, an × is where it went wrong, a small faint dot is ahead, planned or not, and a hollow one was
+  state's color is where it's at, a disc with an × is where it went wrong, a small faint dot is ahead, planned or not, and a hollow one was
   passed without being done, which on the large one is a gray circle with a slash. CI is no step: work has shipped once it's live, and
-  the mark on Shipped is what CI came to, a check, a dashed ring while it runs, a red × or a gray dash where GitHub had no machine for it. It's `ci` on
+  the mark on Shipped is what CI came to: a disc with a check, an × or a dash cut into it, or a dashed ring while it runs. It's `ci` on
   the last step, with the words for it, and before the work is live only a failure shows there. `stepLine` is the small one for a row and for every card on Home, `stepColumns` and `namedSteps` the large
   one with names, for the table and the card that opens. Its ring slides only when the step changed while it was on screen (`walks` in `shared/motion.js`), so anything
   else that stands on a step moves by that too. Hand them a state from `stepState`, never a color, and never draw steps by hand.

@@ -121,7 +121,7 @@ test("what CI came to is the mark on Shipped, with a shape for each, and only a 
     return {
       t,
       icon: icon.arg.split("/").at(-1),
-      color: large && state !== "running" ? style(mark, "bg") : style(icon, "text_color"),
+      color: state !== "running" ? style(mark, "bg") : style(icon, "text_color"),
     };
   };
   const shapes = {
@@ -129,7 +129,7 @@ test("what CI came to is the mark on Shipped, with a shape for each, and only a 
     running: "circle-dashed.svg",
     failed: "x-bold.svg",
     stopped: "x-bold.svg",
-    unrun: "minus.svg",
+    unrun: "minus-bold.svg",
   };
   for (const large of [false, true])
     for (const [state, shape] of Object.entries(shapes)) {
