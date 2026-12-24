@@ -239,6 +239,10 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   - **A redraw runs a view's whole script, and then Herdr lays out the whole panel around it**, about 11ms for the sidebar. So what
     follows the pointer, a scroll or typing gets the smallest view that can redraw by itself (`RowViews.part` or `row`), and asks for a
     redraw only when something it shows changed. A push of the Inbox's confetti drew all of the Inbox, up to 34ms; in its own view it's 7.
+  - **In a list of rows in views of their own, give each a `look`** (`shared/row-views.js`): one string of everything the row is drawn from.
+    While it stays the same the row isn't drawn again with the list. What's missing from it goes stale without an error, so the list
+    gets a test with `keepRows` (`test/kept-rows.mjs`), which compares every kept row with a fresh one after each change you list.
+    The Inbox, the agents and the list of docs all have one.
   - **Herdr's own motion doesn't run the script, and still isn't free.** Until a `transition` or a `spring` is still, Herdr lays out the
     whole panel on every frame, the views in it too; at rest it costs nothing, and other panels are left alone.
   - **Run `node herdr-app/stress.mjs --pointer` before and after a change to a panel** (a minute, Windows), and the plain run for a page's
