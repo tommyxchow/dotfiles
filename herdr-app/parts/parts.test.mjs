@@ -49,7 +49,7 @@ const NOT_ALONE = {
   // Only ever inside a part that's on the board.
   "cardHead, cardWords, cardTop, cardIcon, askLine": "in the cards",
   "choiceRows, choiceWords, checkMark, letterAt": "in a question's card",
-  "Pieces, withButton, freshFill": "in a doc",
+  "Pieces, withButton, freshFill, Colored, CodeColors, drawColors": "in a doc",
   "appIcon, centered, faced, metal": "in the buttons and the icons",
   // Only how something moves, waits or is put in its place.
   "Glide, Finishes, HandOver, Placing, RowViews, KeepTyping, lights, shaded, tipRoom, scrollAnchor": "nothing to see",

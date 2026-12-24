@@ -1,6 +1,9 @@
 // The Changes panel's pure diff logic: no Herdr imports, so Node can test it (diff.test.mjs).
 
 import { count, thousands } from "./shared/format.js";
+import { tokenize } from "./shared/syntax.js";
+
+export { syntaxFor, tokenize } from "./shared/syntax.js";
 
 export const LIMITS = {
   // A diff with more changed lines than this starts hidden behind "Show diff".
@@ -9,8 +12,6 @@ export const LIMITS = {
   maxRows: 20000,
   // The most changed files listed.
   maxFiles: 5000,
-  // Longer lines are drawn plain: thousands of colored pieces per row would cost every frame.
-  tokenChars: 500,
 };
 
 const wideGlyph =
@@ -525,137 +526,6 @@ export function changeOf(row) {
     added.change = range ? range.after : null;
   }
   return row.change ?? undefined;
-}
-
-// Which syntax a file gets, by extension; null means drawn plain.
-const FAMILY = {
-  slash: [
-    "js",
-    "jsx",
-    "mjs",
-    "cjs",
-    "ts",
-    "tsx",
-    "mts",
-    "cts",
-    "java",
-    "kt",
-    "kts",
-    "swift",
-    "dart",
-    "go",
-    "rs",
-    "c",
-    "h",
-    "cc",
-    "cpp",
-    "hpp",
-    "cs",
-    "scala",
-    "php",
-    "zig",
-    "css",
-    "scss",
-    "less",
-  ],
-  hash: [
-    "py",
-    "rb",
-    "sh",
-    "bash",
-    "zsh",
-    "fish",
-    "ps1",
-    "yaml",
-    "yml",
-    "toml",
-    "r",
-    "pl",
-    "nix",
-    "tf",
-    "dockerfile",
-    "mk",
-    "makefile",
-    "ex",
-    "exs",
-  ],
-  json: ["json", "jsonc", "json5"],
-};
-export function syntaxFor(path) {
-  const base = path.split("/").pop().toLowerCase();
-  const ext = base.includes(".") ? base.split(".").pop() : base;
-  for (const [family, exts] of Object.entries(FAMILY)) if (exts.includes(ext)) return family;
-  return null;
-}
-
-const KEYWORDS = new Set(
-  (
-    "abstract as async await break case catch class const continue default defer delete do else enum export extends " +
-    "final finally fn for from func function get go if impl implements import in instanceof interface is let loop match mod module move mut " +
-    "new override package private protected pub public readonly return set static struct super switch this throw throws trait try type " +
-    "typeof unsafe use var void where while with yield def elif except lambda pass raise not and or del global nonlocal assert then fi " +
-    "done esac echo local begin end unless until module require self"
-  ).split(" "),
-);
-const CONSTANTS = new Set("true false null nil none undefined True False None NaN Infinity".split(" "));
-
-// One pattern finds each piece where the last one ended, since cutting off the rest of the line for every word took
-// longer the longer the line was. Its groups: a comment that ends, one that goes on, a string, a number, a word, and
-// what makes the word a call.
-const pieces = (comment, open, quotes, rest) => {
-  const strings = [...quotes].map((q) => `${q}(?:[^${q}\\\\]|\\\\[^]?)*${q}?`).join("|");
-  const number = "0x[0-9a-fA-F_]+|\\d[\\d_]*(?:\\.\\d+)?(?:e[+-]?\\d+)?",
-    word = "([A-Za-z_$][\\w$]*)(?=(\\s*\\()?)";
-  return new RegExp(`(${comment})|(${open})|(${strings})|(${number})|${word}|[^${rest}${quotes}\\w$]+|[^]`, "y");
-};
-const NEVER = "$^";
-const PIECES = {
-  slash: pieces("//[^]*|/\\*[^]*?\\*/", "/\\*[^]*", "\"'`", "/"),
-  hash: pieces("#[^]*", NEVER, "\"'", "#"),
-  json: pieces(NEVER, NEVER, "\"'", ""),
-};
-
-// One line's tokens, carrying "inside a block comment" from the line before.
-// Returns { tokens: [{ text, kind }], inBlock } with kind one of plain, keyword,
-// string, comment, number, type, function, constant.
-export function tokenize(text, family, inBlock = false) {
-  if (!family || text.length > LIMITS.tokenChars) return { tokens: [{ text, kind: "plain" }], inBlock: false };
-  const tokens = [],
-    pattern = PIECES[family];
-  let last = null,
-    at = 0;
-  if (inBlock) {
-    const close = text.indexOf("*/");
-    if (close < 0) return { tokens: [{ text, kind: "comment" }], inBlock: true };
-    at = close + 2;
-    tokens.push((last = { text: text.slice(0, at), kind: "comment" }));
-  }
-  while (at < text.length) {
-    pattern.lastIndex = at;
-    const [part, comment, open, string, number, word, call] = pattern.exec(text);
-    const kind =
-      comment || open
-        ? "comment"
-        : string
-          ? "string"
-          : number
-            ? "number"
-            : word
-              ? wordKind(word, call, family)
-              : "plain";
-    if (last?.kind === kind) last.text += part;
-    else tokens.push((last = { text: part, kind }));
-    if (open) return { tokens, inBlock: true };
-    at += part.length;
-  }
-  return { tokens, inBlock: false };
-}
-function wordKind(word, call, family) {
-  if (CONSTANTS.has(word)) return "constant";
-  if (family === "json") return "plain";
-  if (KEYWORDS.has(word)) return "keyword";
-  if (call) return "function";
-  return /^[A-Z][a-z0-9]/.test(word) ? "type" : "plain";
 }
 
 // Gets `rows` ready to be colored one at a time, as each is first drawn (tokensOf). All a line needs from those before

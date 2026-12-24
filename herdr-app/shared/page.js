@@ -8,6 +8,7 @@ import { checking, settings, theme } from "herdr";
 import { listOf, columnsOf, headless, literal, cells, codeOf, plain, wordsOf, FILLER } from "./markdown.js";
 import { textButton, toggleButton } from "./buttons.js";
 import { forTheme } from "./doc-images.js";
+import { CodeColors, drawColors } from "./code-colors.js";
 import { codeFont, codeWords, codeWordsPx } from "./code-font.js";
 import { folderIn, textPx } from "./lines.js";
 import { readingFont } from "./reading-font.js";
@@ -325,7 +326,13 @@ export function withButton(id, text, found, { width, size, onSelect, fixed = fal
 // - `act`, { label, tip, click }, is what else its code is for, like typing it into a session.
 // - `side`, { handle, from, to }, is the part of the piece's text to show where it scrolls, like a match far along a line.
 //   The handle's `scroll_to_item(1)` goes to it.
+// - `colors` gives its code's colors for how many letters a line has room for, and null while there are none.
 const CODE_PAD = 13,
+  CODE_ABOVE = 15, // What Herdr has above its code, past its own edge, and the size it sets it in: neither grows with the window's zoom.
+  CODE_SIZE = 13,
+  CODE_CUT = 12, // How much of that space is cut off.
+  CODE_LINE = 1.6,
+  CLEAR = "#00000000",
   STRIP_IN = 4,
   STRIP = ROW + 2 * STRIP_IN,
   STRIP_ROUND = nested(ROUND, STRIP_IN), // How far its buttons are in from its top and end, and their corners.
@@ -339,7 +346,7 @@ function codeBox(
   block,
   width,
   page,
-  { copy = null, wrap = { on: true }, act = null, side = null, char = CHAR },
+  { copy = null, wrap = { on: true }, act = null, side = null, char = CHAR, colors = null },
   marks,
   onLink,
   onSelect,
@@ -362,8 +369,32 @@ function codeBox(
     long = longest > width,
     sideways = long && !wrap.on;
   const fill = theme().hover; // What Herdr puts under the code, which our look's own hover is a few shades off.
+  const zoom = settings().zoom ?? 1,
+    size = CODE_SIZE / zoom;
+  const shades = colors?.(sideways ? Infinity : Math.floor((width - 2 * CODE_PAD) / char));
   // Herdr's own edge around the code is cut off, and some of the space above it, which the row has.
-  const body = div().map(codeFont()).overflow_hidden().child(div().m(-1).mt(-11).child(text));
+  const body = div()
+    .map(codeFont())
+    .relative()
+    .overflow_hidden()
+    .child(
+      div()
+        .m(-1)
+        .mt(1 - CODE_CUT)
+        .child(shades ? text.text_color(CLEAR) : text),
+    )
+    .when(Boolean(shades), (e) =>
+      e.child(
+        div()
+          .absolute()
+          .top(CODE_ABOVE / zoom + 1 - CODE_CUT)
+          .left(CODE_PAD)
+          .right(CODE_PAD)
+          .text_size(size)
+          .line_height(CODE_LINE)
+          .child(drawColors(t, shades)),
+      ),
+    );
   // Both ways are its own to scroll, as a wide table's are. It ends inside the box's line, which is see-through, so
   // letters passing under that would show in it.
   const under = () => div().absolute().top(0).bottom(0).w(1).bg(fill);
@@ -905,15 +936,20 @@ export class SectionLinks {
 // block that reads as words wraps. Only one set the other way is kept, by its text: words that run on in
 // `unwrapped`, code that wraps in `wrapped`. `copies` is a SectionLinks of plain words, and `hold` is what keeps
 // the reader's place as a block changes height.
-const RULER = "0".repeat(50),
+const RULER = "0".repeat(2000), // So many that rounding its width to a pixel says nothing about one letter's.
   CHAR = 7.8; // Near enough for the first frame.
 const keptAs = (list) => JSON.parse(localStorage.getItem(list) ?? "[]");
 export class CodeButtons {
   constructor(copies, hold = () => {}) {
     this.copies = copies;
     this.hold = hold;
-    this.char = CHAR;
+    this.letter = CHAR; // At no zoom.
+    this.colors = new CodeColors();
     this.other = { unwrapped: keptAs("unwrapped"), wrapped: keptAs("wrapped") };
+  }
+  // Herdr's code doesn't grow with the window's zoom, as every width here does.
+  get char() {
+    return this.letter / (settings().zoom ?? 1);
   }
   at(key, block) {
     const { code, reads, id: text } = codeOf(block),
@@ -922,6 +958,7 @@ export class CodeButtons {
       turned = this.other[list].includes(id);
     return {
       char: this.char,
+      colors: (columns) => this.colors.at(block, columns),
       copy: this.copies.at(id, code),
       // The newest hundred are kept, far more than anyone would set by hand.
       wrap: {
@@ -935,25 +972,35 @@ export class CodeButtons {
       },
     };
   }
-  // How wide a letter of code is, which only drawing some says. It's out of sight.
+  // How wide a letter of code is, which only drawing some says. It's out of sight. A page has it in each draw, so the colors
+  // hear of the draw from it too.
   ruler(cx) {
+    this.colors.draws(cx);
     const { mono, mono_md } = cx.theme().typography;
     return div()
       .absolute()
       .top(0)
       .left(0)
+      .size(1)
+      .overflow_hidden()
       .opacity(0)
-      .whitespace_nowrap()
-      .font_family(mono)
-      .text_size(mono_md.size)
-      .on_size_change((size, cx) => {
-        const char = size.width / (settings().zoom ?? 1) / RULER.length;
-        if (Math.abs(char - this.char) > 0.01) {
-          this.char = char;
-          cx.notify();
-        }
-      })
-      .child(RULER);
+      .child(
+        div()
+          .absolute()
+          .top(0)
+          .left(0)
+          .whitespace_nowrap()
+          .font_family(mono)
+          .text_size(mono_md.size)
+          .on_size_change((size, cx) => {
+            const letter = size.width / (settings().zoom ?? 1) / RULER.length;
+            if (Math.abs(letter - this.letter) > 0.001) {
+              this.letter = letter;
+              cx.notify();
+            }
+          })
+          .child(RULER),
+      );
   }
 }
 

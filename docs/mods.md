@@ -214,6 +214,10 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   side, and measures the rest a few at a time, out of sight, while the page holds still. On each draw, work out nothing from the whole
   doc: keep what comes from it until it changes, like `tops` in tc-docs. A scroll area only scrolls to
   its own children, so a page scrolls to an unseen first child, whose number never changes.
+- **The colors in a doc's code are our own drawing over Herdr's text**, since a mod can't color part of a `TextView`. `shared/code-colors.js` makes
+  Herdr's letters see-through and draws colored ones in the same places, so selecting, finding and commenting still work on Herdr's. It wraps lines
+  by the same rules as Herdr, and at every zoom, as Herdr's code doesn't grow with the window. After a Herdr update, compare a wrapped block with and
+  without the colors: letters that moved mean its rules or spacing changed. `shared/syntax.js` finds the words, for Files and Changes too.
 - **What a drawing costs.** Measured in a private window with seven agents at work (2026-12-22):
   - **A mark that turns is cheap in one place only**, about 3ms a step: in the mod's own view, with no `Popup` (a closed one counts),
     `Popover`, `Menu`, `scrollBar` or `.hover()` that changes opacity anywhere in that view. With one of those, or in a view inside
