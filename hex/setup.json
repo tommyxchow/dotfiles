@@ -8,7 +8,8 @@
     "labs.hold_through_keys": { "value": true, "default": false },
     "labs.cancel_any_mode": { "value": true, "default": false },
     "labs.sound_alike_vocabulary": { "value": true, "default": false },
-    "labs.annotate_agent_tools": { "value": true, "default": false }
+    "labs.annotate_agent_tools": { "value": true, "default": false },
+    "labs.speakers_only": { "value": true, "default": false }
   },
   "launchAtLogin": true,
   "words": {
