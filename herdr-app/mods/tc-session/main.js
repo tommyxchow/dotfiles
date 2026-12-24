@@ -2,9 +2,11 @@
 // The row over a session with no tab of its own, in the window it opens in (shared/session-window.js). What's changed:
 // - It says what the agents list says of it: its name, what it's for, where its work stands and since when, or what it needs from you, from the
 //   same facts (tc-side) and with the same marks. Herdr's says its state, and whose helper it is.
+// - One that needs you says "Needs you" and what for, right after its name, in place of its step, which is in the tooltip on that.
 // - Its plan and its changes are a press away, where it has them.
 // - What its own screen says at the bottom, like the model or how full its context is, isn't said here again. Its folder and branch are in the tooltip on its name.
-// - With less room the line of steps goes, then the time, then the button's words. The name and what it needs from you are the last to be cut.
+// - With less room the line of steps goes, then the time, then the button's words, then "Needs you", which leaves its dot. The name and what it needs
+//   from you are the last to be cut.
 
 import { View, div } from "gpui-kit";
 import { h_flex } from "gpui-base";
@@ -26,12 +28,13 @@ import { folderPath } from "./shared/tab.js";
 import { tell } from "./shared/tell.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 import { nameOf, spoken } from "./shared/titles.js";
-import { LIVE, stateName, stateSaid, stateWords, stepState } from "./shared/work-states.js";
+import { LIVE, stateColor, stateMark, stateName, stateSaid, stateWords, stepState } from "./shared/work-states.js";
 
 const PAD = 14,
   GAP = 10,
   STEPS = 104,
-  TIME = 44;
+  TIME = 44,
+  NEEDS_GAP = 7;
 // The least a name and what it's on have before the rest gives way to them.
 const WORDS = 260;
 const NAME_MOST = 260;
@@ -111,10 +114,12 @@ export default class SessionHead extends View {
       from = sinceOf({ state, steps, since, shippedAt }),
       time = from && LIVE.has(state) && Date.now() - from >= 60_000 ? duration(Date.now() - from) : "";
     // What it needs from you is said, or else what it's for, which its own screen doesn't say as it does what it's at now.
-    const loud = state === "blocked" || state === "wrong",
+    const needs = state === "blocked",
+      loud = needs || state === "wrong",
       doing = (loud ? says || task : task || says) || "",
-      { name: at, count } = whereIn(steps, state) ?? { name: stateName(state) ?? "", count: "" },
-      stands = ICON + 4 + textPx(at, TEXT) + (count ? GAP + textPx(count, TEXT) : 0) + 2,
+      step = whereIn(steps, state),
+      { name: at, count } = (!needs && step) || { name: stateName(state) ?? "", count: "" },
+      stands = ICON + 4 + textPx(at, TEXT) + (count ? GAP + textPx(count, TEXT) : 0) + (needs ? 8 : 2),
       app = appIcon(k?.program, ICON, t),
       where = [
         k?.cwd && folderPath(k.cwd),
@@ -136,11 +141,19 @@ export default class SessionHead extends View {
     const status = Boolean(state) && fits(stands),
       label = (home || space) && fits(textPx(keep, TEXT)),
       timed = Boolean(time) && fits(TIME),
-      line = Boolean(steps) && status && fits(STEPS);
+      line = Boolean(steps) && !needs && status && fits(STEPS);
     const named = called(name, terminal),
       nameMost = Math.min(NAME_MOST, (this.width ?? Infinity) * 0.36),
       nameWide = textPx(named, TEXT) * 1.06, // It's semibold.
       isCut = nameWide > nameMost || nameWide + GAP + textPx(doing, TEXT) > room + WORDS - 8;
+    // What the step it's at was before it gave way to that.
+    const standing = (el) =>
+      el.map(
+        tipOn(t, "session-stands", {
+          title: stateSaid(state, { since: from }),
+          under: needs && step ? [step.name, step.count].filter(Boolean).join(" ") : null,
+        }),
+      );
     const keeps = go(() => {
       if (space && !space.active) run("space.select", { id: space.id });
       run(home ? "pane.focus" : "terminal.keep", { terminal });
@@ -173,6 +186,20 @@ export default class SessionHead extends View {
             .gap(GAP)
             .items_center()
             .child(div().flex_none().max_w(nameMost).truncate().font_semibold().text_color(t.foreground).child(named))
+            .when(needs, (el) =>
+              el.child(
+                h_flex()
+                  .id("session-needs")
+                  .px(3) // Three parts, and not one run of words.
+                  .flex_none()
+                  .gap(NEEDS_GAP)
+                  .items_center()
+                  .child(stateMark(t, state))
+                  .when(status, (el) =>
+                    el.child(div().font_medium().text_color(stateColor(t, state)).child(at)).map(standing),
+                  ),
+              ),
+            )
             .when(Boolean(doing), (el) =>
               el.child(
                 div()
@@ -191,7 +218,8 @@ export default class SessionHead extends View {
               }),
             ),
         )
-        .when(status, (el) =>
+        .when(needs && timed, (el) => el.child(figures(time, TEXT).text_color(lookOf(t).faint)))
+        .when(status && !needs, (el) =>
           el.child(
             h_flex()
               .id("session-stands")
@@ -201,7 +229,7 @@ export default class SessionHead extends View {
               .child(statusWords(t, terminal, { state, steps }, { width: stands }))
               .when(line, (el) => el.child(stepLine(t, `session-${terminal}`, steps, stepState(state, wrong), STEPS)))
               .when(timed, (el) => el.child(figures(time, TEXT).text_color(lookOf(t).faint)))
-              .map(tipOn(t, "session-stands", stateSaid(state, { since: from }))),
+              .map(standing),
           ),
         )
         .child(

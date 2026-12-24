@@ -72,10 +72,22 @@ test("Keep as tab keeps it on its own machine: in its ancestor's space there, an
 
 test("in a narrow window its name and what it needs from you are still there", () => {
   const facts = { state: "blocked", says: "Push it to main?", since: Date.now() - 3_600_000 };
-  assert.match(open({ facts }).says(), /nav.*Push it to main\?.*Needs you.*Keep as tab/);
+  assert.match(open({ facts }).says(), /nav.*Needs you.*Push it to main\?.*1h.*Keep as tab/);
   const small = open({ facts, wide: 360 }).says();
   assert.match(small, /nav.*Push it to main\?/);
   assert.doesNotMatch(small, /Keep as tab/);
+});
+
+test("one that needs you says so in place of its step, and any other says its step", () => {
+  const steps = ["Plan", "Build", "Test", "Review", "Shipped"].map((name, i) => ({
+      name,
+      at: ["done", "done", "done", "now", "ahead"][i],
+    })),
+    at = (state) => open({ facts: { state, says: "Push it to main?", steps } }).says();
+  assert.match(at("blocked"), /nav.*Needs you.*Push it to main\?/);
+  assert.doesNotMatch(at("blocked"), /Review/);
+  assert.match(at("working"), /Review/);
+  assert.doesNotMatch(at("working"), /Needs you/);
 });
 
 test("before the sidebar has said, and for a helper it never lists, it says what Herdr knows", () => {
