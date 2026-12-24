@@ -15,6 +15,7 @@ import { lastAsk, lastWords } from "./shared/last-words.js";
 import { STEP_LABEL, labelled } from "./shared/steps.js";
 import { waitingOn } from "./shared/waiting.js";
 import { shippedOn } from "./shared/shipped.js";
+import { laterThan } from "./shared/home-data.js";
 import { isShipped } from "./shared/steps-view.js";
 import { StepTimes } from "./step-times.js";
 import { stateSaid, stepState } from "./shared/work-states.js";
@@ -209,6 +210,11 @@ export class Work {
       label = k.labels?.[STEP_LABEL],
       { now: at, done = [] } = labelled(label) ?? {},
       said = [at, ...done];
+    // At work a good while after it shipped it's on something new, and until it says what, its last job's check isn't where that stands.
+    // A push since then is the next job's own, whose line in the log comes only once its CI is done.
+    const shipped = this.shippedAt(k),
+      went = Math.max(shipped ?? 0, row?.main ? (row.pushed ?? row.at) : 0),
+      again = k.status === "working" && shipped != null && laterThan({ since: Date.now() }, { at: went });
     // Back at the start since then, it's on the next thing, whether or not it has got further with that. A step marked done
     // later, as HQ does for a review it knows of, isn't that.
     const back = this.labels.get(k.address)?.back,
@@ -218,14 +224,8 @@ export class Work {
     // Nor did it make the edits there, so they don't put it at Build.
     const found =
       ["idle", "done"].includes(k.status ?? "idle") && k.turn === 0 && ["lines", "push"].includes(row?.state);
-    return {
-      row,
-      plan,
-      did,
-      ready,
-      goal: goalOf(k),
-      wrong: Boolean(row && stateOf(row.state).loud),
-      steps: stepsFor(found ? null : row, {
+    const wrong = Boolean(row && stateOf(row.state).loud),
+      steps = stepsFor(found ? null : row, {
         plan: Boolean(plan),
         settled: Boolean(plan?.settled),
         label,
@@ -233,7 +233,15 @@ export class Work {
         anew,
         oneOff: !plan && !goalOf(k) && !isHq(this.running.get(k.parent)) && !said.includes("plan"),
         shipped: last?.kind === "shipped" && !anew ? last : null,
-      }),
+      });
+    return {
+      row,
+      plan,
+      did,
+      ready,
+      goal: goalOf(k),
+      wrong,
+      steps: again && !wrong && steps && isShipped(steps) ? null : steps,
     };
   }
 

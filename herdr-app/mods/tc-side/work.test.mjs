@@ -359,6 +359,37 @@ test("a session that went back to the start after a push is on the next thing, a
   );
 });
 
+test("one at work long after it shipped stands on no steps until it says what it's on, and one that only just shipped or went wrong keeps them", async () => {
+  const MINUTE = 60_000,
+    steps = async (ago, { state = "passed", then = null, pushed = ago, ...more } = {}) => {
+      const at = Date.now() - ago * MINUTE,
+        nav = worker("nav", { status: "working", labels: { "tc.step": "build,review,shipped" }, ...more }),
+        { side, row } = await sidebar({
+          workers: [nav],
+          pushes: [push("nav", state, { pushed: Date.now() - pushed * MINUTE, at: Date.now() - pushed * MINUTE })],
+          log: [{ id: "a", kind: "shipped", at, by: "nav", title: "The menu keeps its place" }],
+        });
+      row("agent-nav");
+      if (then) {
+        nav.labels["tc.step"] = then;
+        row("agent-nav");
+      }
+      return (
+        side.agents
+          .forHome()
+          .find(({ address }) => address === "nav")
+          .steps?.at(-1).at ?? null
+      );
+    };
+  assert.equal(await steps(5), "done", "still finishing up");
+  assert.equal(await steps(45), null);
+  assert.equal(await steps(45, { pushed: 2 }), "done", "its next job has just gone out");
+  assert.equal(await steps(45, { pushed: 2, state: "running" }), "done", "nor while its CI runs");
+  assert.equal(await steps(45, { status: "idle" }), "done", "at rest, that's what it did");
+  assert.equal(await steps(45, { state: "failed" }), "done", "a failed CI is still its own");
+  assert.equal(await steps(45, { then: "build" }), "next", "it says what it's on");
+});
+
 test("an agent at rest whose fixes are in waits on the re-review, and one with changes still to make went wrong", async () => {
   const look = async (review) => {
     const { row, markOf } = await sidebar({ workers: [worker("nav")], prs: [PR("nav", review)] });
