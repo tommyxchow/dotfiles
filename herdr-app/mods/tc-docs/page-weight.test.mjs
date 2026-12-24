@@ -145,9 +145,14 @@ for (const [name, page, most = MOST] of [
       heaviest <= most,
       `one draw makes ${heaviest} pieces, over ${most}: give a part of it a view of its own (shared/row-views.js)`,
     );
-    const [once, big] = quickest(it.draw, (await full(page, 4)).draw),
+    // Now and then Node speeds up only the small page for good, so a pair that looks over is made afresh and timed again.
+    // A page that goes through them all is nearly always over, and more tries than three let one by.
+    let more = Infinity;
+    for (let tries = 0; tries < 3 && more >= 3; tries++) {
+      const [once, big] = quickest((await full(page, 1)).draw, (await full(page, 4)).draw);
       more = big / once;
-    if (process.env.SAY) console.log(name, weights(it.draw()).join(), once.toFixed(2), more.toFixed(2));
+      if (process.env.SAY) console.log(name, weights(it.draw()).join(), once.toFixed(2), more.toFixed(2));
+    }
     assert.ok(
       more < 3,
       `four times the docs and asks take ${more.toFixed(1)} times as long: something goes through them all on each draw`,
