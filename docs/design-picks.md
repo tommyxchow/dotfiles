@@ -182,7 +182,8 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Lost:** the whole doc going wide, and staying narrow until I press a button.
 - **Why:** the reason I was given and took: a wide table gets its room even in a doc that is mostly text, and lines stay short enough to read.
 - **Since:** 12/23, "being different widths... Is there something we can do about that... more consistent". A table is now as wide as the text or 880px, and a cell or two wraps before it takes the second. Only one that needs more than both goes past them.
-- **Source:** 12/20, `docs-cards`. Live, centered.
+- **Since, some docs open wide:** 12/24, "I'm happy if it can do full width genuinely... So basically readable width by default, but like full width when it's highly recommended, and you could just do it for me automatically." A doc that's mostly pictures or wide tables, at least three with 180 words or fewer for each, now opens wide by itself: they take the pane, the list of sections steps aside for them, and the text keeps its 640px on the same left edge. In a short window a tall picture still gets 1120px there, the width ours are laid out for, where any other doc shrinks it until all of it fits. It was 10 of 285 docs that morning. Any other doc keeps the column, however many tables it has, and so does one with fewer than three sections, since nothing holds its pictures back. Full width in the … menu wins both ways and is remembered.
+- **Source:** 12/20, `docs-cards`, and 12/24, `doc-type`. Live, centered.
 
 ### Folded, the sidebar counts
 

@@ -128,14 +128,14 @@ const drawn = (path, size, width) => {
 };
 
 // How wide an image's box is, and how far it starts before the text. A wide one goes up to its real
-// size, and as far as all of it still fits in the pane.
+// size, and as far as all of it still fits in the pane, or up to `least` where the page has that.
 // It's centered on the text, and moves off that only as far as the pane's edge makes it. One with only a little more
 // room stays as wide as the text, since edges that nearly line up look like a slip.
 const WIDER_LEAST = 48;
 export function imageBox(size, across) {
-  const { column, reach = 0, past = 0, height } = across;
+  const { column, reach = 0, past = 0, height, least = 0 } = across;
   if (!size || size.width <= WIDE_IMAGE) return { wide: column, out: 0 };
-  const fits = Math.floor(((height - AROUND_IMAGE) * size.width) / size.height);
+  const fits = Math.max(least, Math.floor(((height - AROUND_IMAGE) * size.width) / size.height));
   const wide = Math.min(reach + column + past, size.width + 2, fits);
   return centered(wide < column + WIDER_LEAST ? column : wide, across);
 }
@@ -149,8 +149,8 @@ const centered = (wide, { column, reach = 0, past = 0 }) => ({
 // both goes on past them, as far on both sides where there's room on both or else to the right, and off that only where its columns would get
 // too narrow. Code stays in the text's column, where it scrolls or wraps. `full` is how wide a table is that no room is enough for: it scrolls
 // sideways, from edge to edge of the pane.
-const STEADY = 880,
-  WRAPS = 1.7;
+export const STEADY = 880;
+const WRAPS = 1.7;
 const wanted = new WeakMap(); // Only the longest cell of each column is measured, since a letter at a time is slow in Herdr.
 const tableWants = (block) => {
   if (!wanted.has(block))

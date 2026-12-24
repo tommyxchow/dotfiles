@@ -1582,6 +1582,50 @@ test("a jump lets go of find's match, and a save on the way never leaves the pag
   assert.deepEqual([scroll.scrolledTo.at(-1), first()], [0, "scroll-anchor"]);
 });
 
+const LOOKS = (words, more = "") =>
+  `# Before and after\n\n${["One", "Two", "Three"].map((name, i) => `## ${name}\n\n${"word ".repeat(words)}\n\n![It](${i}.png)\n`).join("\n")}${more}`;
+test("a doc that's mostly pictures opens wide with its text at its width, until it's opened again after a save that makes it one to read", async () => {
+  const files = { "looks.md": LOOKS(150), "reads.md": LOOKS(200), "plain.md": "# Plain\n\nText.\n" },
+    { docs, cx, draw } = await open(files, here);
+  docs.width = 1490;
+  docs.height = 1000;
+  const at = (name) => docs.across(docs.doc(key(name)));
+  docs.show(key("looks.md"), cx);
+  draw();
+  const { left, column, past, reach } = at("looks.md");
+  assert.deepEqual([column, reach], [640, 0]);
+  assert.ok(left + column + past > 1400, "a picture has the rest of the pane");
+  assert.ok(at("reads.md").left > left, "one to read is as it always was");
+  for (const width of [600, 1000, 1100, 1490, 1920, 3000]) {
+    docs.width = width;
+    const { left, column, past, choices, list, outlined } = at("looks.md");
+    assert.ok(left + column + past <= width);
+    if (outlined) assert.ok(left + choices < list, `a question's choices end before the list of sections at ${width}`);
+  }
+  docs.width = 1490;
+  files["looks.md"] = LOOKS(150, "\n## Four\n\n" + "word ".repeat(1500));
+  await docs.load(cx);
+  draw();
+  assert.equal(at("looks.md").left, left, "nothing moves while it's open");
+  docs.show(key("plain.md"), cx);
+  docs.show(key("looks.md"), cx);
+  assert.equal(at("looks.md").left, at("reads.md").left);
+  docs.setWide(docs.doc(key("reads.md")), true);
+  assert.ok(at("reads.md").column > 1000, "the menu still fills the page with a doc to read");
+});
+test("the Comment bar of a doc of pictures is in the middle of the room they have, not of its text", async () => {
+  const { docs, cx, draw } = await open({ "looks.md": LOOKS(20) }, here);
+  docs.width = 1490;
+  docs.height = 1000;
+  docs.show(key("looks.md"), cx);
+  const { left, clear, column } = docs.across(docs.doc()),
+    bar = find(draw(), `float-${key("looks.md")}`);
+  assert.ok(clear > column);
+  assert.deepEqual(
+    ["left", "w"].map((name) => bar.calls.find(([call]) => call === name)?.[1][0]),
+    [left, clear],
+  );
+});
 test("code in the choice you picked keeps its quote marks on the line it folds to", async () => {
   const ask =
       '# Ask\n\nVerdict: needs you: 1\n\n## 1. Which?\n\n- **a. Use `"a"` for "b".** Recommended: it fits.\n- **b. No.** Late.\n',
@@ -1594,6 +1638,50 @@ test("code in the choice you picked keeps its quote marks on the line it folds t
   docs.answers.asDrawn = () => ({ [q]: { ...said, sent: Date.now() } });
   const drawn = text(draw());
   assert.ok(drawn.includes('Use "a" for “b”'), drawn);
+});
+test("a tall picture in a doc of pictures keeps a width it can be read at, where all of it wouldn't fit the window", async () => {
+  const { docs, cx } = await open({ "looks.md": LOOKS(20), "reads.md": LOOKS(200) }, here);
+  const { imageBox } = await loadMod("../shared/page.js");
+  docs.width = 1490;
+  docs.height = 1000;
+  const wide = (name) => {
+    docs.show(key(name), cx);
+    return imageBox({ width: 2240, height: 3200 }, { ...docs.across(docs.doc(key(name))), height: 1000 }).wide;
+  };
+  assert.equal(wide("looks.md"), 1120);
+  assert.equal(wide("reads.md"), 640);
+  docs.width = 700;
+  assert.ok(wide("looks.md") <= 700);
+});
+test("a doc with small tables between its words isn't one to look at", async () => {
+  const table = (words) => `${`| ${words} `.repeat(6)}|\n${"|-".repeat(6)}|\n${`| ${words} `.repeat(6)}|\n`,
+    { docs } = await open(
+      {
+        "small.md": `# S\n\n${["a", "b", "c", "d"].map((n) => `## ${n}\n\nText.\n\n${table("a")}`).join("\n")}`,
+        "wide.md": `# W\n\n${["a", "b", "c", "d"].map((n) => `## ${n}\n\nText.\n\n${table("many words here ".repeat(30))}`).join("\n")}`,
+      },
+      here,
+    );
+  docs.width = 1490;
+  assert.deepEqual(
+    ["small.md", "wide.md"].map((name) => docs.isWide(docs.doc(key(name)))),
+    [false, true],
+  );
+});
+test("the menu makes a doc of pictures readable for good, and wide again as it opened", async () => {
+  const { docs, cx, draw } = await open({ "looks.md": LOOKS(20), "plain.md": "# Plain\n\nText.\n" }, here);
+  docs.width = 1490;
+  const doc = () => docs.doc(key("looks.md"));
+  docs.show(key("looks.md"), cx);
+  draw();
+  const wide = docs.across(doc());
+  docs.runCommand("wide", cx);
+  assert.equal(docs.isWide(doc()), false);
+  docs.show(key("plain.md"), cx);
+  docs.show(key("looks.md"), cx);
+  assert.equal(docs.isWide(doc()), false);
+  docs.runCommand("wide", cx);
+  assert.deepEqual(docs.across(doc()), wide);
 });
 
 const ASKING = {

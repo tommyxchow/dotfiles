@@ -98,6 +98,7 @@ import {
   isReport,
   verdictIn,
 } from "./docs.js";
+import { forLooking } from "./looking.js";
 import { readAt } from "./store.js";
 import { aboutOf, KINDS } from "./about.js";
 import { Harnesses } from "./harness.js";
@@ -269,6 +270,7 @@ import {
 } from "./shared/markdown.js";
 import { setReadingFont, takeOverFont } from "./shared/reading-font.js";
 import {
+  STEADY,
   TEXT_WIDTH,
   pageFont,
   reading,
@@ -408,7 +410,9 @@ const COLUMN = 720,
   TEXT = TEXT_WIDTH,
   OUTLINE = 220,
   OUTLINE_GAP = 44,
-  OUTLINE_AWAY = 240; // The most a wide picture gets before the list.
+  OUTLINE_AWAY = 240, // The most a wide picture gets before the list.
+  LOOKED_AT = 1120, // As wide as our pictures are laid out for (uat's picture.mjs). In a doc to look at one is this wide even where it's then too tall to be seen whole.
+  SPREAD = 1440; // A doc to look at is about this wide in the middle of a very wide pane, so its text isn't in the corner.
 const BAR = 12,
   EDGE = BESIDE + BUTTON + BAR + 2; // The scroll bar, and the least room beside a doc.
 // Herdr lets a pane be dragged down to a sliver, so there's no least size to lay out for. Half of
@@ -629,6 +633,7 @@ export default class Docs extends View {
       this.heights = new Counted();
       this.images = new Counted();
       this.placed = new WeakMap();
+      this.spread = new Map(); // Which open docs are mostly to look at, by key.
       this.wides = new WeakMap(); // How tall each piece is, the pictures read so far, and what's worked out from them.
       this.width = 0;
       this.height = 0;
@@ -1624,6 +1629,7 @@ export default class Docs extends View {
     if (this.rowMenu.open) this.rowMenu.setOpen(false, cx); // What it was on goes with the page, and Herdr doesn't say the pointer left it.
     this.unrolled = null; // Its list is as it is from the start.
     this.pieces.of = null; // Another place on it isn't someone scrolling there.
+    if (doc && to !== this.active) this.spread.delete(key);
     if (to !== this.active) this.picked = null; // On the one that's up, what's selected stays selected.
     if (to !== this.active) this.cameIn = Boolean(doc) && inPile(doc); // Whether Next took you here, or could have.
     this.active = to;
@@ -1841,10 +1847,19 @@ export default class Docs extends View {
     return { el, wide };
   }
 
-  // Text keeps a readable line length unless the doc asks to be wide or the button says so.
+  // Text keeps a readable line length unless the doc asks to be wide or the button says so. One that's mostly pictures and
+  // wide tables is wide by itself.
   isWide(doc) {
     const set = localStorage.getItem(`wide:${doc.key}`);
-    return set == null ? doc.wide : set === "1";
+    return set == null ? doc.wide || this.spreads(doc) : set === "1";
+  }
+  // Whether wide means that only its pictures, tables and choices are, beside text that keeps its line. Without the list of its
+  // sections, which holds those back, they have all the room they need already. It's settled as the doc opens, so a save while
+  // it's open moves nothing.
+  spreads(doc) {
+    if (!this.spread.has(doc.key))
+      this.spread.set(doc.key, !doc.wide && headings(doc.blocks) >= OUTLINE_FROM && forLooking(doc.blocks));
+    return this.spread.get(doc.key);
   }
   setWide(doc, wide) {
     this.holdPlace();
@@ -1951,16 +1966,23 @@ export default class Docs extends View {
       sections = doc ? headings(doc.blocks) >= OUTLINE_FROM : false;
     if (doc && this.isWide(doc)) {
       const outlined = sections && width >= 1000,
-        column = width - (outlined ? pad + beside : edge) - edge;
+        spreads = this.spreads(doc),
+        room = spreads ? SPREAD : Infinity,
+        left = spreads ? Math.max(edge, Math.round((width - SPREAD) / 2)) : edge,
+        clear = Math.min(room, width - (outlined ? pad + beside : edge) - left),
+        column = spreads ? Math.min(TEXT, clear) : clear;
       // The text fills the pane up to the list, and a wide picture or table takes the list's place too, which steps aside.
-      const past = width - 2 * edge - column;
+      const past = Math.min(room, width - edge - left) - column;
       return {
-        left: edge,
+        left,
         column,
-        bleed: past + edge,
+        bleed: width - left - column,
+        least: spreads ? LOOKED_AT : 0,
         reach: 0,
         past,
-        list: edge + column + OUTLINE_GAP,
+        clear,
+        choices: spreads ? Math.min(Math.max(column, STEADY), clear) : column,
+        list: left + clear + OUTLINE_GAP,
         sections,
         outlined,
         widens,
@@ -2039,7 +2061,7 @@ export default class Docs extends View {
         b.kind === "image"
           ? imageBox(this.images.get(`${doc.key}|${b.src}`)?.size, { ...across, height: this.height })
           : blockBox(b, across);
-      return full || wide - column > OUTLINE_GAP / 2 ? [i] : [];
+      return full || wide - (across.clear ?? column) > OUTLINE_GAP / 2 ? [i] : [];
     });
     const unread = doc.blocks.flatMap((b, i) => {
       const image = b.kind === "image" && (this.images.get(`${doc.key}|${b.src}`) ?? { loading: true });
@@ -5993,7 +6015,7 @@ export default class Docs extends View {
         id,
         index,
         open,
-        width,
+        width: across.choices ?? width,
         fresh,
         marks: [...changed, ...found.map((hit) => [...hit, true])],
         onLink,
@@ -6759,7 +6781,7 @@ export default class Docs extends View {
   // The one bar of a doc, over the page's foot or right under a short doc's last line. It's there as long as the doc is, and changes with what
   // they're at: reading, it's only its two tools, a comment on the whole doc and back to the top. Then the way through what changed (`now`) and
   // your answers come after those, on one row where they fit and else one over the other. While that comment is written, the box for it is all of the bar.
-  floats(t, doc, now, { left, column }, cx) {
+  floats(t, doc, now, { left, column: text, clear: column = text }, cx) {
     const writes = this.comments.onAll(doc);
     if (this.height > 0 && this.height < FLAT && !writes) return [];
     const room = column - 2 * FLOAT_PAD - 2,
