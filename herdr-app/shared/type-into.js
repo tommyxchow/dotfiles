@@ -61,7 +61,7 @@ async function type(to, words, doc, cx) {
       body: blocked
         ? "Answer it first. The words are copied, so you can paste them after."
         : "The words are copied, so you can paste them there.",
-      level: "warning",
+      level: "error", // It stays until it's closed, since the words are only in the clipboard.
     });
     return false;
   }

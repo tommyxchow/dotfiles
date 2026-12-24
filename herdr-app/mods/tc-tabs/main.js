@@ -930,7 +930,7 @@ export default class Tabs extends View {
       // A name that fits and has nothing to add needs no tooltip, and one with a card has that.
       const onClose = this.closer.on(id) || this.motion.has(`close-${id}`), // Its × says what it does.
         says =
-          drag || onClose || face.about || this.noticeOver
+          drag || onClose || face.about
             ? null
             : look.squeeze || cut(tab, face, look) || face.state || face.asks || face.others.length
               ? face.says
@@ -973,7 +973,7 @@ export default class Tabs extends View {
               card,
               t,
               tipped,
-              drag || onClose || this.noticeOver || this.strip.moving ? null : () => this.cardFor(t, card, face),
+              drag || onClose || this.strip.moving ? null : () => this.cardFor(t, card, face),
               { below: true, lights: `tab-${id}` },
             )
           : tipped,
@@ -1080,8 +1080,9 @@ export default class Tabs extends View {
       strapped = Boolean(alone?.terminal) && panelLabels && this.widths.size === ids.length,
       noticeRoom =
         rest + grab + (panelLabels && !labelled ? panelWidths - iconWidths : 0) - (strapped ? MORE : 0) - 2 * APART,
-      noticeOver = (this.noticeOver = this.notice.isOver(noticeRoom)),
-      notice = this.notice.draw(t, noticeOver ? tabsWide + ROW + Math.max(0, noticeRoom) : noticeRoom);
+      // What follows it in the row, up to the window's side, which its card lines up with.
+      after = 2 * APART + (strapped ? MORE : 0) + (panelLabels || panelIcons ? sidesPx(labelled) : 0) + captions,
+      notice = this.notice.draw(t, noticeRoom, { end: after, top: (findNode(root, "tabs")?.size?.px ?? 46) + 4 });
     // Files and Changes, over the one fill of whichever is open. It slides from one to the other when you press, and only fades as
     // the panel opens and closes.
     const sides = panelIcons ? mySides : [],
@@ -1133,7 +1134,9 @@ export default class Tabs extends View {
     };
     // Its button stays however many tabs there are, on room lent by the stretch beside it, and only its words give way to a notice.
     const lent = Math.max(0, Math.min(MORE - rest, grab - grabLeast));
-    const strap = strapped && this.strap(t, alone, faces.get(selected)?.name, notice ? MORE : rest + lent);
+    // Its words are back beside a notice that leaves room for both, since a failure can be there for long.
+    const beside = Math.max(MORE, noticeRoom + MORE - this.notice.takes - 2 * APART),
+      strap = strapped && this.strap(t, alone, faces.get(selected)?.name, notice ? beside : rest + lent);
     const windowIcon = (name) => svg(`mods/tabs/win-${name}.svg`).size(windows && !compact ? 16 : 14);
     const caption = { size: compact ? 20 : windows ? 28 : 22, round: !windows };
     return (
@@ -1239,19 +1242,7 @@ export default class Tabs extends View {
             .h(TAB_HEIGHT)
             .self_end()
             .justify_center()
-            .when(Boolean(notice), (el) =>
-              noticeOver
-                ? el.relative().child(
-                    h_flex()
-                      .absolute()
-                      .top(0)
-                      .right(0)
-                      .h(TAB_HEIGHT)
-                      .items_center()
-                      .child(div().rounded(lookOf(t).corner).bg(t.popover).child(notice)),
-                  )
-                : el.px(noticeRoom < ROW ? 0 : APART).child(notice),
-            ),
+            .when(Boolean(notice), (el) => el.px(noticeRoom < ROW ? 0 : APART).child(notice)),
         )
         .children([strap].filter(Boolean))
         .child(

@@ -354,6 +354,11 @@ export const PARTS = {
     maximize: "Maximize the window",
     close: "Close the window",
   },
+  "tc-notice": {
+    "notice-close": "Close a notice",
+    "notice-copy": "Copy the command in a notice",
+    "notice-*": "A notice",
+  },
   "tc-pane": {
     back: "Back",
     forward: "Forward",

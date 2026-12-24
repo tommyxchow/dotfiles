@@ -100,7 +100,7 @@ export class Pictures {
         notify({
           title: "Couldn't copy the image",
           body: "Its path is copied, so you can paste that.",
-          level: "warning",
+          level: "error",
         });
       }
     });

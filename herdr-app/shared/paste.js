@@ -43,7 +43,7 @@ export function pasteHere() {
     notify({
       title: "No chat in this tab to paste into",
       body: "It's still copied. Click a chat and paste again.",
-      level: "warning",
+      level: "error",
     });
     return;
   }

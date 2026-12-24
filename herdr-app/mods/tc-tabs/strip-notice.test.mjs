@@ -3,12 +3,13 @@ import assert from "node:assert/strict";
 import { find, host, loadMod, style, text } from "../../test/fake-host.mjs";
 
 const { LOOKS_MS, StripNotice } = await loadMod("tc-tabs/strip-notice.js"),
-  { addNotice, dropNotice, notices } = await loadMod("../shared/notices.js"),
+  { addNotice, cardIsUp, closeCard, dropNotice, notices } = await loadMod("../shared/notices.js"),
   // The very one the strip checks for, or it would draw no light to hear the pointer with.
   { Motion } = await import("../../shared/motion.js"),
   { theme } = await import("../../test/fake-host.mjs");
 
 function start(...said) {
+  closeCard();
   for (const { id } of notices()) dropNotice(id);
   host.reset();
   const motion = new Motion(),
@@ -92,33 +93,101 @@ test("a press runs what it's about, and a sign-in's button copies its command", 
   assert.deepEqual(login.copied, ["hc machine login studio"]);
 });
 
-test("in a full row it's only its mark, and a press on that shows its words, with their ×", (t) => {
-  const leave = gone(t),
-    at = start(failed);
-  assert.equal(text(at.draw(60)).trim(), "");
-  find(at.draw(60), "notice-" + notices()[0].id).handlers.on_click({}, { notify() {} });
-  assert.ok(at.strip.isOver(60));
-  assert.match(text(at.draw(300)), /Couldn't send/);
-  assert.ok(find(at.draw(300), "notice-close"));
-  assert.equal(notices().length, 1);
-  // As wide as its room, or its start runs off the row.
-  const id = "notice-" + notices()[0].id;
-  const widest = style(find(at.draw(300), id), "max_w");
-  assert.equal(widest, 300);
-  // With no room even over the tabs, one more press puts it away.
-  find(at.draw(60), id).handlers.on_click({}, { notify() {}, stop_propagation() {} });
-  leave(at);
-  assert.equal(notices().length, 0);
+test("started over by an install, the row has what was in it, with no second light or card", () => {
+  const first = start(failed);
+  for (let i = 0; i < 5; i++) {
+    first.draw(60);
+    first.strip.look({ notify() {} });
+  }
+  closeCard();
+  const one = notices()[0].id,
+    again = new StripNotice(new Motion()),
+    t = again.motion.on(theme(), { notify() {}, spawn() {} });
+  for (let i = 0; i < 5; i++) {
+    const drawn = again.draw(t, 60);
+    assert.equal(style(find(drawn, `notice-flare-${one}`), "opacity"), 0);
+    again.look({ notify() {} });
+  }
+  assert.ok(!cardIsUp(one));
 });
 
-test("a press on it stays its own: the × runs nothing, and no tab under it hears it", () => {
+test("in a tight row a sign-in's button is in its card, so the × stays in the notice", () => {
+  const login = { title: "", body: "scout needs login; run hc machine login scout", level: "warning" },
+    at = start(login);
+  assert.ok(find(at.draw(400), "notice-copy"));
+  assert.ok(!find(at.draw(165), "notice-copy"));
+  assert.ok(find(at.draw(165), "notice-close"));
+});
+
+test("a failure the row has no room for opens in a card under it, once, and a press on it there opens it again", () => {
+  const at = start(failed);
+  at.pass(5 * LOOKS_MS);
+  assert.ok(!cardIsUp(notices()[0].id), "its words fit");
+  const tight = start(failed);
+  for (let i = 0; i < 5; i++) {
+    tight.draw(60);
+    tight.strip.look({ notify() {} });
+  }
+  const one = notices()[0].id,
+    press = () => find(tight.draw(60), `notice-${one}`).handlers.on_click({}, { notify() {}, stop_propagation() {} });
+  assert.ok(cardIsUp(one));
+  assert.equal(text(tight.draw(60)).trim(), "", "the row has its mark");
+  press();
+  assert.ok(!cardIsUp(one));
+  for (let i = 0; i < 5; i++) tight.strip.look({ notify() {} });
+  assert.ok(!cardIsUp(one), "it doesn't come back by itself");
+  press();
+  assert.ok(cardIsUp(one));
+  const drawn = find(tight.draw(60), `notice-${one}`).handlers;
+  closeCard();
+  drawn.on_click({}, { notify() {}, stop_propagation() {} });
+  assert.ok(cardIsUp(one), "a press opens it again too when it went by itself, which draws no row");
+  assert.equal(notices().length, 1, "and it isn't put away by any of that");
+  tight.strip.close(notices()[0], { notify() {} });
+  assert.ok(!cardIsUp(one), "its card goes with it");
+});
+
+test("passing news opens no card, and a failure's light waits until the window is in front", () => {
+  const at = start(info);
+  for (let i = 0; i < 5; i++) {
+    at.draw(60);
+    at.strip.look({ notify() {} });
+  }
+  assert.ok(!cardIsUp(notices()[0].id));
+  assert.ok(!find(at.draw(), `notice-flare-${notices()[0].id}`));
+  const failure = start(failed),
+    light = () => style(find(failure.draw(), `notice-flare-${notices()[0].id}`), "opacity");
+  host.state.window.active = false;
+  failure.pass(5000);
+  assert.equal(light(), 1);
+  host.state.window.active = true;
+  failure.pass(2 * LOOKS_MS);
+  assert.equal(light(), 0);
+  // One that was under a newer one comes back lit no more, and opens no card again.
+  const [{ id }] = notices();
+  addNotice({ ...failed, title: "Couldn't save" });
+  for (let i = 0; i < 5; i++) {
+    failure.draw(60);
+    failure.strip.look({ notify() {} });
+  }
+  closeCard();
+  dropNotice(notices()[1].id);
+  for (let i = 0; i < 5; i++) {
+    failure.draw(60);
+    failure.strip.look({ notify() {} });
+  }
+  assert.ok(!cardIsUp(id));
+  assert.equal(light(), 0);
+});
+
+test("a press on it stays its own: the × runs nothing, and the bare row under it doesn't move the window", () => {
   const at = start({ ...info, action: { name: "tab.select", args: { id: "t1" } } }),
     id = "notice-" + notices()[0].id;
   let stopped = 0;
   const cx = { notify() {}, stop_propagation: () => stopped++ };
-  for (const button of ["left", "middle", "right"]) find(at.draw(400), id).handlers[`on_mouse_down ${button}`]({}, cx);
-  assert.equal(stopped, 3);
+  find(at.draw(400), id).handlers["on_mouse_down left"]({}, cx);
+  assert.equal(stopped, 1);
   find(at.draw(400), "notice-close").handlers.on_click({}, cx);
-  assert.equal(stopped, 4);
+  assert.equal(stopped, 2);
   assert.deepEqual(host.ran, []);
 });

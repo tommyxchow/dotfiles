@@ -18,6 +18,10 @@ export const LIT = { duration: 90, easing: "ease-out" },
 // What floats: in, then out. Leaving is quicker, since the reader is done with it.
 const POP = { duration: 150, easing: "ease-out" },
   GONE = { duration: 100, easing: "ease-out" };
+// Something that failed, a little slower and from further off than what only floats, and the light on it as it comes: long enough to look up
+// from the foot of a tall window, and then it's over.
+export const FAILED = { duration: 260, easing: "ease-out" },
+  FLARE = { duration: 1200, delay: 900, easing: "ease-out" };
 // A pick filling in, quick enough to feel like the press itself.
 export const PICK = { duration: 120, easing: "ease-out" };
 // A section that opens in place. All of its room is there before what's in it fades in, and as it shuts that has faded before
@@ -131,8 +135,8 @@ async function askOnce() {
 
 // Fades `el` in with a small slide, or out: `from` is where it comes from, like { top: 6 } for a card
 // that rises out of the row under it.
-export function pop(el, shown, from = { top: RISE }) {
-  const policy = shown ? POP : GONE;
+export function pop(el, shown, from = { top: RISE }, come = POP) {
+  const policy = shown ? come : GONE;
   let moved = el
     .relative()
     .opacity(shown ? 1 : 0)

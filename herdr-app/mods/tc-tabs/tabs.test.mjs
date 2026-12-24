@@ -213,7 +213,10 @@ test("a session alone in its tab says where it works beside the tabs, which give
   );
   row.rowWidth = 1400;
   addNotice({ level: "error", title: "Couldn't send", body: "It stopped answering" });
+  assert.equal(says(), "api · nav", "there's room for a notice too, which can be there for long");
+  row.rowWidth = 640;
   assert.deepEqual([says(), Boolean(find(draw(), "more"))], [null, true], "only its words give way to a notice");
+  row.rowWidth = 1400;
   dropNotice(notices()[0].id);
   host.state.panes = [pane, { ...pane, pane: "p2", terminal: "k2" }];
   assert.ok(!find(draw(), "strap"));

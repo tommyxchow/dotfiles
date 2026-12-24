@@ -1,8 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod } from "../../test/fake-host.mjs";
+import { find, host, loadMod, text } from "../../test/fake-host.mjs";
 
-const { notices, dropNotice } = await loadMod("../shared/notices.js"),
+const { addNotice, cardIsUp, notices, dropNotice, openCard } = await loadMod("../shared/notices.js"),
   { default: Notice } = await loadMod("tc-notice/main.js"),
   { sayAway } = await loadMod("../shared/tell-outside.js");
 
@@ -52,4 +52,67 @@ test("with another app in front the system says an agent needs you, and no quote
   // A name that starts like an option is still only a word.
   const [[, dashed]] = open({ ...agent("error"), title: "-e do shell script" }, away("macos")).ran;
   assert.deepEqual(dashed.slice(2, 4), ["herdr", "-e do shell script"]);
+});
+
+test("a card says its notice whole, goes back into the row by itself, and its × puts the notice away", () => {
+  const LOOKS = 8000 / 100 + 5,
+    up = (lit) => {
+      for (const { id } of notices()) dropNotice(id);
+      host.reset();
+      addNotice({ title: "Couldn't send to nav", body: "What you sent is back in its box.", level: "error" });
+      const [one] = notices();
+      openCard(one, { end: 100, top: 50 }, lit);
+      host.state.props = { overlay: `overlay-${host.ran.length}`, card: one.id };
+      const view = new Notice(),
+        looks = [],
+        cx = {
+          notify() {},
+          spawn() {},
+          stop_propagation() {},
+          timer: { every: (_ms, look) => looks.push(look), after() {} },
+        };
+      view.init(null, cx);
+      const pass = (times) => {
+        for (let i = 0; i < times; i++) looks[0](cx);
+      };
+      return { one, view, cx, pass, draw: () => view.render(cx) };
+    };
+  const at = up(true);
+  at.pass(2);
+  assert.ok(find(at.draw(), `notice-flare-${at.one.id}`), "news lights up");
+  assert.match(text(at.draw()), /Couldn't send to nav.*What you sent is back in its box\./s);
+  host.state.window.active = false;
+  at.pass(LOOKS);
+  assert.ok(cardIsUp(at.one.id), "nobody has seen it behind another app");
+  host.state.window.active = true;
+  at.pass(LOOKS);
+  assert.ok(!cardIsUp(at.one.id));
+  assert.equal(notices().length, 1, "it's still in the row");
+  // Herdr closes it with a change of layout, and says so, and our panels can start over under one that's open.
+  const shut = up(true);
+  shut.view.close();
+  assert.ok(!cardIsUp(shut.one.id));
+  shut.pass(3);
+  assert.match(host.state.closed, /^overlay-/, "one nobody knows of goes");
+  const long = up();
+  dropNotice(long.one.id);
+  addNotice({ title: "Couldn't send", body: "word ".repeat(300), level: "error" });
+  openCard(notices()[0], { end: 0, top: 0 });
+  host.state.props = { overlay: "o1", card: notices()[0].id };
+  const cut = new Notice();
+  cut.init(null, long.cx);
+  assert.match(text(cut.render(long.cx)), /word…/, "a very long one says it was cut");
+  dropNotice(notices()[0].id);
+  addNotice({ title: "Couldn't push", body: Array(40).fill("a line").join("\n"), level: "error" });
+  host.state.props = { overlay: "o1", card: notices()[0].id };
+  const many = new Notice();
+  many.init(null, long.cx);
+  const lines = text(many.render(long.cx)).split("\n");
+  assert.ok(lines.length <= 10 && lines.at(-1).endsWith("…"), "and so does one of many short lines");
+  const again = up();
+  again.pass(2);
+  assert.ok(!find(again.draw(), `notice-flare-${again.one.id}`), "one you open yourself doesn't");
+  find(again.draw(), "notice-close").handlers.on_click({}, again.cx);
+  assert.ok(!cardIsUp(again.one.id));
+  assert.equal(notices().length, 0);
 });

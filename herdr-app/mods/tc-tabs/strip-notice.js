@@ -2,6 +2,10 @@
 // its own and covers nothing, so nothing moves for it but the words of Files and Changes, where the row is full.
 // - One that says something failed stays until you close it, and so does one that asks for a sign-in. Any other goes by itself, and not
 //   while the pointer is on it or another app is in front.
+// - A failure slides in with a light in its own color, once. The light waits for the window to be in front, so one that comes while you're
+//   elsewhere still draws your eye. Then nothing on it moves.
+// - Where a failure's words would be cut, they open in a card under the row (mods/tc-notice/card.js) as it comes, and with a press on it here
+//   after that. Over the tabs, they'd cover one.
 // - A press runs its action, like opening what it's about, and puts it away.
 
 import { div, image, svg } from "gpui-kit";
@@ -10,27 +14,30 @@ import { run, window } from "herdr";
 import { iconButton, textButton } from "./shared/buttons.js";
 import { textPx } from "./shared/lines.js";
 import { ICON, ROW, TEXT, lookOf } from "./shared/look.js";
-import { GONE_MS, NO_FILL, lights, pop } from "./shared/motion.js";
-import { dropNotice, notices } from "./shared/notices.js";
+import { FAILED, GONE_MS, NO_FILL, lights, pop } from "./shared/motion.js";
+import {
+  cardIsUp,
+  closeCard,
+  dropNotice,
+  flare,
+  isLit,
+  lightUp,
+  markOf,
+  notices,
+  openCard,
+  saysOf,
+  stays,
+} from "./shared/notices.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 
-const MARKS = {
-  error: ["mods/tc-side/triangle-alert.svg", (t) => t.error],
-  warning: ["mods/tc-side/triangle-alert.svg", (t) => t.wrong],
-  success: ["mods/tc-docs/check.svg", (t) => t.finished],
-};
-// Herdr words this one for a terminal, so its command gets a button that copies it.
-const LOGIN = /^([a-z0-9][a-z0-9_.-]{0,31}) needs login; run hc machine login \1$/;
-const loginOf = ({ body }) => LOGIN.exec(body)?.[1];
-const stays = (one) => one.level === "error" || Boolean(loginOf(one));
 const lasts = ({ level, timeout }) => timeout ?? (level === "warning" ? 8000 : 5000);
 
 export const LOOKS_MS = 100;
-const MOST = 560,
+const MOST = 720,
   GAP = 8,
   PAD = 9;
 // With less room than this a notice says too little, so the words of Files and Changes give way to it, and with less than the second it's only
-// its mark. A press on that lays the words over the tabs, with their ×, since a failure put away unread is lost.
+// its mark. A press on that opens its card, which has the ×, since a failure put away unread is lost.
 export const NOTICE_PX = 260;
 const WORDS_PX = 110,
   BODY_PX = 130; // The least of what comes after its title that says anything.
@@ -38,12 +45,15 @@ const WORDS_PX = 110,
 export class StripNotice {
   constructor(motion) {
     this.motion = motion;
-    this.up = null; // The one that has come in, by its id.
+    // The one that has come in, by its id: after an install, the one that was here before it.
+    this.up = isLit(this.one?.id) ? this.one.id : null;
     this.left = new Map(); // How much longer each stays, by its id.
     this.closing = new Map(); // Until when each one on its way out is drawn, by its id.
     this.drawn = null; // The one last drawn, by its id.
     this.copied = null;
-    this.opened = null; // The one whose mark was pressed, by its id.
+    this.at = null; // Where a card under it goes, once the row has said (`place`).
+    this.takes = 0; // How wide the last one drawn is at most.
+    this.isCut = false; // Whether the row had no room for what the last one drawn is about.
   }
   get one() {
     return notices().at(-1) ?? null;
@@ -60,13 +70,18 @@ export class StripNotice {
       dropNotice(one.id);
       this.closing.delete(one.id);
       this.left.delete(one.id);
-      this.motion.over.delete("notice"); // Herdr doesn't say the pointer left what goes away under it.
+      for (const part of ["notice", "notice-close", "notice-copy"]) this.motion.over.delete(part); // Herdr doesn't say the pointer left what goes away under it.
       cx.notify();
     } else if (this.up !== one.id) {
       if (this.drawn !== one.id) return cx.notify(); // Drawn once where it comes from, or it would just be there.
       this.up = one.id;
+      if (stays(one) && this.isCut && !isLit(one.id)) openCard(one, this.at, true);
       cx.notify();
-    } else if (!stays(one) && !this.motion.has("notice") && window()?.active !== false) {
+    } else if (stays(one)) {
+      if (isLit(one.id) || window()?.active === false) return;
+      lightUp(one.id);
+      cx.notify();
+    } else if (!this.motion.has("notice") && !cardIsUp(one.id) && window()?.active !== false) {
       const left = (this.left.get(one.id) ?? lasts(one)) - LOOKS_MS;
       this.left.set(one.id, left);
       if (left <= 0) this.close(one, cx);
@@ -75,29 +90,29 @@ export class StripNotice {
   close(one, cx) {
     this.closing.set(one.id, Date.now() + GONE_MS);
     if (this.up === one.id) this.up = null;
+    if (cardIsUp(one.id)) closeCard();
     cx.notify();
   }
 
-  // Whether its words lie over the tabs, which is for the row to place.
-  isOver(room) {
-    return room < WORDS_PX && this.one?.id === this.opened;
-  }
-  // In `room` px, or null with nothing to say.
-  draw(t, room) {
+  // In `room` px, or null with nothing to say. `at` is where a card under it goes.
+  draw(t, room, at = { end: 0, top: 0 }) {
     const { one } = this;
+    this.at = at;
     this.drawn = one?.id ?? null;
     if (!one) return null;
-    const login = loginOf(one),
-      title = login ? `${login} needs a login` : one.title || one.body,
-      body = login || !one.title ? "" : one.body.replace(/\s+/g, " "),
-      command = login && `hc machine login ${login}`,
+    const { title, command, ...said } = saysOf(one),
+      body = said.body.replace(/\s+/g, " "),
       more = notices().length - 1,
       small = room < WORDS_PX;
-    const [mark, color] = MARKS[one.level] ?? ["mods/tc-search/info.svg", (t) => t.muted],
+    const [mark, color] = markOf(one),
+      shut = cardIsUp(one.id),
       wide = textPx(title, TEXT) + (body ? GAP + textPx(body, TEXT) : 0),
-      around = 2 * PAD + ICON + GAP + ROW + (login ? 130 : 0) + (more ? 34 : 0),
+      around = 2 + 2 * PAD + ICON + GAP + ROW + (command ? 130 : 0) + (more ? 34 : 0),
       cut = small || wide + around > Math.min(room, MOST),
+      whole = !small && textPx(title, TEXT) + around <= Math.min(room, MOST),
       says = body && (!cut || Math.min(room, MOST) - around - GAP - textPx(title, TEXT) >= BODY_PX);
+    this.isCut = !whole;
+    this.takes = small ? ROW : Math.min(room, MOST, wide + around);
     // The × is in the notice, whose own press would run what it's about.
     const close = (cx) => {
       cx.stop_propagation();
@@ -118,20 +133,20 @@ export class StripNotice {
         .when(small, (el) => el.w(ROW).flex_none().justify_center())
         .rounded(lookOf(t).corner)
         .bg(stays(one) ? t.selected : t.hover)
+        // A thin edge in its color, which no tab has, tells it from one more tab in a full row.
+        .when(stays(one), (el) => el.border_1().border_color(`${color(t)}80`))
         .text_size(TEXT)
         .text_color(t.foreground)
-        // Laid over the tabs, it keeps every press from the one under it.
+        // On the bare row a press would start to move the window.
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-        .on_mouse_down("middle", (_e, cx) => cx.stop_propagation())
-        .on_mouse_down("right", (_e, cx) => cx.stop_propagation())
+        .when(stays(one), (el) => el.child(flare(t, one, isLit(one.id), lookOf(t).corner)))
         // It hears the pointer either way, since its time stands still under it.
-        .map(lights(t, "notice", { color: one.action?.name || small ? t.hover : NO_FILL }))
-        .when(Boolean(one.action?.name) || small, (el) => el.cursor_pointer())
+        .map(lights(t, "notice", { color: one.action?.name || !whole ? t.hover : NO_FILL }))
+        .when(Boolean(one.action?.name) || !whole, (el) => el.cursor_pointer())
         .on_click((_e, cx) => {
-          if (small) {
-            // Opened with no room for its words, even over the tabs: they're in its tooltip, and a press puts it away.
-            if (this.opened === one.id) return close(cx);
-            this.opened = one.id;
+          if (!whole) {
+            if (cardIsUp(one.id)) closeCard(); // Asked now, since a card that goes by itself doesn't draw the row.
+            else openCard(one, at);
             return cx.notify();
           }
           if (!one.action?.name) return;
@@ -139,16 +154,18 @@ export class StripNotice {
           run(one.action.name, one.action.args ?? {});
         }),
       this.up === one.id,
-      { top: -6 },
+      stays(one) ? { left: 14 } : { top: -6 },
+      stays(one) ? FAILED : undefined,
     )
-      .map(tipOn(t, "notice", cut && { title, under: command || body }))
+      .map(tipOn(t, "notice", cut && !shut && { title, under: command || body }))
       .child(one.icon ? image(one.icon).size(ICON).flex_none() : svg(mark).size(ICON).flex_none().text_color(color(t)))
       .when(!small, (el) =>
         el
           .child(div().flex_initial().min_w(0).truncate().child(title))
           .when(Boolean(says), (el) => el.child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(body)))
           .when(more > 0, (el) => el.child(div().flex_none().text_color(t.dim).child(`+${more}`)))
-          .when(Boolean(login), (el) =>
+          // In a tight row its card has the button.
+          .when(Boolean(command) && whole, (el) =>
             el.child(
               textButton(
                 "notice-copy",
