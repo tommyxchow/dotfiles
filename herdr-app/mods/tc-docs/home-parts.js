@@ -10,7 +10,7 @@ import { lights, lit, shy } from "./shared/motion.js";
 import { LEAD, REACH } from "./home-style.js";
 
 // What the page says in place of the sidebar's facts, once those are known to be old.
-export const HIDDEN = "The sidebar checks that, and it's hidden. Show it to see.";
+export const HIDDEN = "This comes from the sidebar, which is hidden. Show the sidebar to see it.";
 export const CHECK = "mods/tc-docs/check.svg";
 export const icon = (path, color, size = ICON) => svg(path).size(size).flex_none().text_color(color);
 // How a doc's line says something came out (about.js's `sign`), as the icon that has everywhere else, before its words.

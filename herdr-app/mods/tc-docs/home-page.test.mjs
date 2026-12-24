@@ -167,11 +167,14 @@ test("a sidebar that stopped is said to be hidden, soon after, and its last fact
     later(4000, () => {
       assert.equal(
         text(page.at("section-needs")),
-        "Can't tell what needs youThe sidebar checks that, and it's hidden. Show it to see.",
+        "Can't tell what needs youThis comes from the sidebar, which is hidden. Show the sidebar to see it.",
       );
       assert.equal(page.at("section-agents"), null);
       page.show("agents");
-      assert.equal(text(page.at("page-agents")), "AgentsThe sidebar checks that, and it's hidden. Show it to see.");
+      assert.equal(
+        text(page.at("page-agents")),
+        "AgentsThis comes from the sidebar, which is hidden. Show the sidebar to see it.",
+      );
       assert.equal(page.at("agents-view"), null, "nothing to switch");
       page.show("home");
     });
