@@ -14,7 +14,9 @@ import {
   imagesIn,
   resolvePath,
   wordCount,
+  withCode,
 } from "./shared/markdown.js";
+import { curlyHeading } from "./shared/quotes.js";
 import { aboutOf } from "./about.js";
 import { quotedIn, tldrOf, unquoted } from "./tldr.js";
 import { askedAt } from "./shared/doc-answers.js";
@@ -191,12 +193,16 @@ export function* readingDoc(file, text, year) {
     lines = withoutComments(source.split("\n"));
   yield;
   let title = null,
+    titled = null, // With its quote marks as they're drawn, when only its Markdown can tell which are in code.
     verdict = null,
     early = true;
   const says = {};
   for (const i of outsideCode(lines)) {
     if (title === null && /^# \S/.test(lines[i])) {
-      title = dated(plain(lines[i].slice(2)), year ?? new Date().getFullYear());
+      const written = lines[i].slice(2),
+        now = year ?? new Date().getFullYear();
+      title = dated(plain(written), now);
+      if (withCode(written)) titled = dated(curlyHeading({ written }), now);
       lines[i] = "";
       continue;
     }
@@ -229,6 +235,7 @@ export function* readingDoc(file, text, year) {
   if (tldr) blocks[tldr.at] = { ...blocks[tldr.at], kind: "text" };
   return {
     title: title || titleFromFile(file, year),
+    ...(titled && { titled }),
     verdict,
     step: verdict?.kind === "needs" ? stepOf(blocks) : null,
     body,

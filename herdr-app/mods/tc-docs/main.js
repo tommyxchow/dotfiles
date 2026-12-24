@@ -302,6 +302,7 @@ import { field } from "./shared/field.js";
 import { FoldField } from "./shared/fold-field.js";
 import { findKeys } from "./shared/shortcut.js";
 import { BLANK, cheer, seeing } from "./shared/cheer.js";
+import { bindCopy, copiesExactly, curly, curlyHeading, exactly } from "./shared/quotes.js";
 import { selectable } from "./shared/select.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 import { CardParts, HoverCards, tooLong } from "./shared/hover-card.js";
@@ -566,6 +567,7 @@ export default class Docs extends View {
     this.row = props()?.part === "row";
     this.onlyPicture = props()?.part === "picture" ? props() : null;
     if (!checking()) {
+      if (!this.row) bindCopy(cx);
       takeOverFont();
       takeOverPlace();
       let life = lives();
@@ -1622,9 +1624,9 @@ export default class Docs extends View {
     if (this.rowMenu.open) this.rowMenu.setOpen(false, cx); // What it was on goes with the page, and Herdr doesn't say the pointer left it.
     this.unrolled = null; // Its list is as it is from the start.
     this.pieces.of = null; // Another place on it isn't someone scrolling there.
+    if (to !== this.active) this.picked = null; // On the one that's up, what's selected stays selected.
     if (to !== this.active) this.cameIn = Boolean(doc) && inPile(doc); // Whether Next took you here, or could have.
     this.active = to;
-    this.picked = null;
     this.jumpedTo = null;
     this.held = null;
     this.glide.stop();
@@ -2047,7 +2049,7 @@ export default class Docs extends View {
     // that don't fill theirs.
     const high = ({ at, sub, asks }) => {
       const room = OUTLINE - (sub ? 28 : 16) - (asks ? 22 : 10),
-        px = textPx(doc.blocks[at].text, 13);
+        px = textPx(curlyHeading(doc.blocks[at]), 13);
       return 18 * (px > room ? Math.ceil(px / (room - 24)) : 1) + (sub ? 8 : 12);
     };
     const rows = outlineOf(doc.blocks, () => true, { questions: questionsIn(doc) }),
@@ -5270,10 +5272,10 @@ export default class Docs extends View {
     const says = () =>
       this.found(t, doc, 0, "verdict").reduce(
         (el, hit) => el.highlight_range(...hit),
-        TextView.markdown(`verdict-${doc.key}`, read.text)
+        TextView.markdown(`verdict-${doc.key}`, curly(read.text))
           .selectable(true)
           .on_link_click((url, cx) => this.openLink(url, doc)(cx))
-          .on_selection_change(this.selects(doc, HEAD.verdict)),
+          .on_selection_change(exactly(this.selects(doc, HEAD.verdict), read.text, curly(read.text))),
       );
     const text = () =>
       div()
@@ -5372,7 +5374,8 @@ export default class Docs extends View {
     // Under the title in a doc with nothing else left to be on.
     const bare = !v && !doc.blocks.length;
     // Its copy button shows while the pointer is on its line, as a section's does, and keeps its place meanwhile.
-    const copy = this.copies.at(`title-${doc.key}`);
+    const copy = this.copies.at(`title-${doc.key}`),
+      title = doc.titled ?? curly(doc.title);
     return v_flex()
       .gap(short ? 10 : 14)
       .pb(HEAD_FOOT)
@@ -5391,9 +5394,14 @@ export default class Docs extends View {
               .child(
                 withButton(
                   `title-${doc.key}`,
-                  doc.title,
+                  title,
                   this.found(t, doc, 0, "title"),
-                  { width, size, onSelect: this.selects(doc, HEAD.title), box: besideTitle(size).box },
+                  {
+                    width,
+                    size,
+                    onSelect: exactly(this.selects(doc, HEAD.title), doc.title, title, literal(title)),
+                    box: besideTitle(size).box,
+                  },
                   this.copyDoc(t, doc, "title", { on: copy.on, ...besideTitle(size) }),
                 ),
               ),
@@ -5451,9 +5459,12 @@ export default class Docs extends View {
         : { of: "news", label: "What changed:", words: doc.news };
     const words = news ? doc.news : "",
       left = sectionsLeft(doc.blocks, stops, words),
-      names = left
-        .slice(0, LISTED)
-        .map((i) => `[${literal(doc.blocks[i].text.replace(/^\d+\.\s+/, ""))}](#${slugsOf(doc.blocks)[i]})`);
+      names = left.slice(0, LISTED).map((i) => {
+        const { text, written } = doc.blocks[i],
+          words = literal(text.replace(/^\d+\.\s+/, ""));
+        // Its quote marks need no backslash, and with one they'd stay straight, as those in code do.
+        return `[${written ? words : words.replace(/\\(["'])/g, "$1")}](#${slugsOf(doc.blocks)[i]})`;
+      });
     if (left.length > LISTED) names.push(`${left.length - LISTED} more`);
     const rest = names.length
       ? `${names.length > 1 ? `${names.slice(0, -1).join(", ")} and ` : ""}${names.at(-1)} ${words ? "also " : ""}changed.`
@@ -5473,6 +5484,7 @@ export default class Docs extends View {
   }
   says(t, doc, { of, whole, label, words }, above) {
     const lead = `**${label}** `,
+      line = lead + words,
       shows = this.highlighted(doc),
       hits = of ? this.found(t, doc, 0, of) : [];
     return h_flex()
@@ -5492,10 +5504,10 @@ export default class Docs extends View {
           .child(
             hits.reduce(
               (el, [from, to, color]) => el.highlight_range(from + lead.length, to + lead.length, color),
-              TextView.markdown(`says-${doc.key}`, lead + words)
+              TextView.markdown(`says-${doc.key}`, curly(line))
                 .selectable(true)
                 .on_link_click((url, cx) => this.openLink(url, doc)(cx))
-                .on_selection_change(this.selects(doc, HEAD.says)),
+                .on_selection_change(exactly(this.selects(doc, HEAD.says), line, curly(line))),
             ),
           ),
       )
@@ -5549,10 +5561,10 @@ export default class Docs extends View {
         .child(
           marks.reduce(
             (el, mark) => el.highlight_range(...mark),
-            TextView.markdown(id, text)
+            TextView.markdown(id, curly(text))
               .selectable(true)
               .on_link_click((url, cx) => this.openLink(url, doc)(cx))
-              .on_selection_change(this.selects(doc, HEAD.tldr(i))),
+              .on_selection_change(exactly(this.selects(doc, HEAD.tldr(i)), text, curly(text))),
           ),
         );
       return [
@@ -6093,7 +6105,8 @@ export default class Docs extends View {
   selects(doc, piece) {
     return (found, cx) => {
       const was = this.picked?.hash === doc.hash && !(this.picked.gone && found) ? this.picked : null,
-        parts = new Map(was?.parts);
+        parts = new Map(was?.parts),
+        differs = new Set(was?.differs);
       // A press on the button clears the selection first, and the button has to be there for the release.
       if (!found && was?.over) {
         was.gone = true;
@@ -6102,11 +6115,15 @@ export default class Docs extends View {
       }
       if (found) parts.set(piece, found.text);
       else parts.delete(piece);
+      if (found && (found.drawn ?? found.text) !== found.text) differs.add(piece);
+      else differs.delete(piece);
       // The pointer can be on the button already, as it is for a select all, and then nothing says so again.
       this.picked = parts.size
         ? {
+            doc,
             hash: doc.hash,
             parts,
+            differs,
             over: this.picked?.hash === doc.hash && this.picked.over,
             at: found?.position ?? was?.at,
             y: found?.position ? this.scrolls.get(doc.key).offset().y : was?.y,
@@ -6114,6 +6131,24 @@ export default class Docs extends View {
         : null;
       cx.notify();
     };
+  }
+  // What Ctrl+C copies on a page: what's selected, one line for each piece, as Herdr has it. Null where that's Herdr's to do,
+  // since nothing selected is drawn with other marks than the doc has. A save elsewhere in the doc doesn't end it.
+  copied() {
+    const { doc: from, parts, differs, gone } = this.picked ?? {},
+      doc = this.doc();
+    if (gone || !differs?.size || from.key !== doc?.key) return null;
+    // A piece under 1 is in the card at the top or the title (HEAD).
+    const top = ({ title, verdict, why, news, tldr, blocks }) =>
+        JSON.stringify([title, verdict?.text, why, news, tldr && blocks.slice(tldr.at, tldr.to).map((b) => b.text)]),
+      stays = (piece) =>
+        piece >= 1 ? from.blocks[piece - 1]?.text === doc.blocks[piece - 1]?.text : top(from) === top(doc);
+    if (from.hash !== doc.hash && ![...parts.keys()].every(stays)) return null;
+    return [...parts]
+      .sort(([a], [b]) => a - b)
+      .map(([, words]) => words.trim())
+      .filter(Boolean)
+      .join("\n");
   }
   // Where the button for what's selected goes and what it copies, or null with nothing selected on the page.
   quoteAt(doc) {
@@ -6308,7 +6343,7 @@ export default class Docs extends View {
                 .child(div().size(6).rounded(3).bg(t.unread)),
             ),
           )
-          .child(div().flex_1().min_w(0).child(doc.blocks[at].text))
+          .child(div().flex_1().min_w(0).child(curlyHeading(doc.blocks[at])))
           // A question's check has its room from the start, or answering would wrap the heading again.
           .when(asks && !answered, (e) => e.child(div().w(12).flex_none()))
           .when(answered, (e) =>
@@ -6542,7 +6577,7 @@ export default class Docs extends View {
         Array.from({ length: q.options.at(-1).at - q.options[0].at + 1 }, (_, i) => q.options[0].at + i + 1),
       );
     const picked =
-      this.picked?.hash === doc.hash ? [...this.picked.parts.keys()].map((piece) => (piece < 1 ? 0 : piece)) : [];
+      this.picked?.doc.key === doc.key ? [...this.picked.parts.keys()].map((piece) => (piece < 1 ? 0 : piece)) : [];
     const sweeping = this.sweeping?.hash === doc.hash ? this.sweeping.pieces : null;
     const { rows, unseen } = this.pieces.draw(
       cx,
@@ -7723,6 +7758,7 @@ export default class Docs extends View {
         .overflow_hidden()
         .bg(t.background)
         .track_focus(this.handle)
+        .map(copiesExactly(() => this.copied()))
         .on_key_down((e, cx) => this.key(e, cx))
         .on_action(UNINK, (_e, cx) => this.unInk(cx))
         .on_mouse_down("left", (e) => {

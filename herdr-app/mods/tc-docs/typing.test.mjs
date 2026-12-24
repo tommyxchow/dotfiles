@@ -17,6 +17,7 @@ async function start({ status = "idle", shown = true, clipboard = "mine" } = {})
   });
   let slept = 0;
   const cx = {
+    bind_keys() {},
     ticks: [],
     timer: { every: (_ms, fn) => cx.ticks.push(fn) },
     notify() {},

@@ -70,6 +70,7 @@ async function open(entries = SOME, { width = 1400, height = 1000, ...state } = 
       soon = [],
       ticks = [],
       cx = {
+        bind_keys() {},
         new: (View, props) => nested(View, props, cx),
         notify() {},
         theme: () => ({ typography: { mono: "Nordwand Mono", mono_md: { size: 13 } } }),

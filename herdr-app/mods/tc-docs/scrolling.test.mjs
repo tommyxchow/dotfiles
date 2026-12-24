@@ -48,6 +48,7 @@ async function open(lines, shared = {}) {
     tops = [];
   const cx = {
     new: (View, props) => nested(View, props, cx),
+    bind_keys() {},
     notify() {
       dirty = true;
     },

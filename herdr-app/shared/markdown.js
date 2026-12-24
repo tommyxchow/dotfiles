@@ -28,6 +28,10 @@ export const plain = (s) =>
     .replace(/(^|[\s(])([*_])(\S(?:[^*_]*\S)?)\2(?=$|[\s.,;:!?)])/g, "$1$3")
     .trim();
 
+// For a heading or title with both code and quote marks in it, `written`: what's code there can't be told once it's plain, and
+// marks in it are drawn as they are (quotes.js).
+export const withCode = (written) => (/`/.test(written) && /["']/.test(written) ? { written } : null);
+
 // Plain words as Markdown that draws them unchanged.
 export const literal = (s) => s.replace(/[!-/:-@[-`{-~]/g, "\\$&");
 
@@ -135,7 +139,7 @@ function codeSpans(line) {
   }
   return spans;
 }
-const overSpans = (line, put) => {
+export const overSpans = (line, put) => {
   let out = "",
     at = 0;
   for (const [from, to] of codeSpans(line)) {
@@ -197,7 +201,7 @@ export function withoutComments(lines, gone = new Set()) {
 // - A picture on the web is a link with its words, since nothing is fetched just by opening a file,
 //   and one that is itself a link, like a README's badges, keeps the link.
 // A line past LONG is data, not writing, and is too slow to search.
-const LONG = 4000,
+export const LONG = 4000,
   LABEL_MAX = 1001; // Markdown's own limit on a name, and its brackets.
 const NAME = /^ {0,3}\[([^[\]^][^[\]]*)\]:\s+(?:<([^<>]*)>|([^\s<]\S*))(?:\s+(?:"[^"]*"|'[^']*'|\([^()]*\)))?\s*$/;
 const nameKey = (name) => name.trim().replace(/\s+/g, " ").toLowerCase();
@@ -604,7 +608,12 @@ export function splitBlocks(body) {
     const heading = /^(#{1,6})\s+(.+?)(?:\s+#+)?\s*$/.exec(line);
     if (heading) {
       push();
-      blocks.push({ kind: heading[1].length <= 2 ? "h2" : "h3", text: plain(heading[2]), line });
+      blocks.push({
+        kind: heading[1].length <= 2 ? "h2" : "h3",
+        text: plain(heading[2]),
+        line,
+        ...withCode(heading[2]),
+      });
       continue;
     }
     if (line.startsWith("|")) {

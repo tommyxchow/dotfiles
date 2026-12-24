@@ -10,6 +10,7 @@ const PLANS = "/fake/home/.claude/plans";
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 const cx = {
   new: (View, props) => nested(View, props, cx),
+  bind_keys() {},
   notify() {},
   spawn: (fn) => void fn(cx),
   sleep: settle, // It lets the other page go on.

@@ -29,6 +29,7 @@ import { hush } from "../../shared/quiet.js";
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 function context() {
   const cx = {
+    bind_keys() {},
     new: (View, props) => nested(View, props, cx),
     notify() {},
     theme: () => ({ typography: { mono: "Nordwand Mono", mono_md: { size: 13 } } }),
@@ -1579,6 +1580,20 @@ test("a jump lets go of find's match, and a save on the way never leaves the pag
   draw();
   assert.equal(docs.doc().blocks.length, 3);
   assert.deepEqual([scroll.scrolledTo.at(-1), first()], [0, "scroll-anchor"]);
+});
+
+test("code in the choice you picked keeps its quote marks on the line it folds to", async () => {
+  const ask =
+      '# Ask\n\nVerdict: needs you: 1\n\n## 1. Which?\n\n- **a. Use `"a"` for "b".** Recommended: it fits.\n- **b. No.** Late.\n',
+    { docs, cx, draw } = await open({ "ask.md": ask }, here);
+  docs.show(key("ask.md"), cx);
+  docs.width = 1200;
+  docs.height = 1000;
+  docs.runCommand("answer=1a", cx);
+  const [[q, said]] = Object.entries(docs.answers.asDrawn(docs.doc()));
+  docs.answers.asDrawn = () => ({ [q]: { ...said, sent: Date.now() } });
+  const drawn = text(draw());
+  assert.ok(drawn.includes('Use "a" for “b”'), drawn);
 });
 
 const ASKING = {
@@ -3681,6 +3696,80 @@ test("a heading's button copies the doc's title, the section and the path, then 
   assert.equal(button().tip, "Copy a link to this section");
 });
 
+test("code in a title or a heading keeps its quote marks, there and in the list of sections", async () => {
+  const { docs, draw, cx } = await open({
+    "a.md": '# "Say" `echo "hi"`\n\n## Set `"model"` in "it"\n\na\n\n## Two\n\nb\n\n## Three\n\nc\n',
+  });
+  docs.show(key("a.md"), cx);
+  docs.width = 1490;
+  docs.height = 900;
+  const drawn = text(draw());
+  assert.ok(drawn.includes('“Say” echo "hi"'), "the title");
+  assert.equal(drawn.split('Set "model" in “it”').length - 1, 2, "the heading and its line in the list");
+});
+test("quote marks are drawn curly, and a copy of them, by Ctrl+C or the button, has the doc's own", async () => {
+  const body = 'It\'s "quick" and `it\'s "code"`.';
+  const files = { "a.md": `# Tom's "plan"\n\nVerdict: good, it's done.\n\n## Why\n\n${body}\n\nPlain.\n` },
+    { docs, draw, cx } = await open(files);
+  docs.show(key("a.md"), cx);
+  docs.pane = { x: 0, y: 0 };
+  docs.height = 900;
+  const drawn = (words) => findAll(draw(), (e) => e.kind === "text_view" && e.arg.text.includes(words))[0];
+  assert.ok(drawn("Tom’s “plan”"));
+  const words = drawn("“quick”");
+  assert.equal(words.arg.text, 'It’s “quick” and `it\'s "code"`.');
+  assert.equal(
+    docs.doc().blocks.some((b) => b.text === body),
+    true,
+    "the doc itself is as it was",
+  );
+  let copied = null,
+    passed = 0;
+  const press = () =>
+    find(draw(), "docs").handlers["on_action tc-copy-exact"](null, {
+      ...cx,
+      write_to_clipboard: (words) => {
+        copied = words;
+      },
+      propagate: () => passed++,
+    });
+  const select = (el, words) => {
+    const start = el.arg.text.indexOf(words);
+    el.handlers.on_selection_change(
+      words ? { text: words, range: { start, end: start + words.length }, position: { x: 200, y: 300 } } : null,
+      cx,
+    );
+  };
+  select(words, "“quick” and");
+  press();
+  assert.equal(copied, '"quick" and');
+  click(quoted(draw()), { ...cx, write_to_clipboard: (words) => (copied = words) });
+  assert.equal(copied, `"'quick' and" (${key("a.md")}, "Why")`);
+  copied = null;
+  docs.show(key("a.md"), cx);
+  files["a.md"] += "\n## More\n\nAdded.\n";
+  await docs.load(cx);
+  press();
+  assert.equal(copied, '"quick" and', "it's still selected after an agent saves the doc");
+  files["a.md"] = files["a.md"].replace("quick", "slow");
+  await docs.load(cx);
+  press();
+  assert.equal(passed--, 1, "what was selected isn't there any more, so Herdr says what to copy");
+  select(words, "");
+  select(drawn("Tom’s “plan”"), "Tom");
+  select(drawn("Tom’s “plan”"), drawn("Tom’s “plan”").arg.text);
+  files["a.md"] += "\nMore.\n";
+  await docs.load(cx);
+  press();
+  assert.equal(copied, `Tom's "plan"`, "the title is as it was");
+  select(drawn("Tom’s “plan”"), "");
+  assert.equal(passed, 0);
+  select(words, "");
+  select(drawn("Plain."), "Plain");
+  press();
+  assert.equal(passed, 1, "with no such mark in it, Herdr copies it by itself");
+});
+
 // The button by a selection, while it can be pressed: one on its way out is still drawn for a moment.
 const quoted = (root, id = "copy-quote") => (find(root, "quote")?.handlers.on_hover ? find(root, id) : null);
 
@@ -4381,7 +4470,7 @@ test("a doc's top line is why you have it, until it changes after you read it, a
   page.docs.show(key("one.md"), page.cx);
   assert.match(
     topLine(page),
-    /^\*\*Why you have this:\*\* you said "people drop off"\.$/,
+    /^\*\*Why you have this:\*\* you said “people drop off”\.$/,
     "read again, so it's back to why",
   );
 });

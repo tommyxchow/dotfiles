@@ -20,6 +20,7 @@ export const READERS = [
   "reads.js",
   "saved-docs.js",
   "shared/markdown.js",
+  "shared/quotes.js",
   "shared/questions.js",
   "shared/answer-text.js",
   "shared/custom.js",

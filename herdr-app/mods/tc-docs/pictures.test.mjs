@@ -24,6 +24,7 @@ function board({ platform = "windows", code = 0, ...picture } = {}) {
     },
   });
   const cx = {
+    bind_keys() {},
     notify() {},
     stop_propagation() {},
     write_to_clipboard: (words) => {

@@ -85,6 +85,7 @@ async function desk(panes = [{ pane: "k", tab: "t", terminal: "session" }], { op
     const page = new Docs(),
       soon = [],
       cx = {
+        bind_keys() {},
         new: (View, props) => nested(View, props, cx),
         timer: { every() {}, after: (ms, fn) => ms || soon.push(fn) },
         notify() {},

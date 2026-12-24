@@ -42,6 +42,7 @@ export async function homePage({ page = "home", width = 1490, height = 1000, ...
   });
   localStorage.setItem("active", page);
   const cx = {
+    bind_keys() {},
     new: (View, props) => nested(View, props, cx),
     timer: { every: (ms, fn) => every.push([ms, fn]), after() {} },
     notify() {

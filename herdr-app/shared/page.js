@@ -12,6 +12,7 @@ import { CodeColors, drawColors } from "./code-colors.js";
 import { codeFont, codeWords, codeWordsPx } from "./code-font.js";
 import { folderIn, textPx } from "./lines.js";
 import { readingFont } from "./reading-font.js";
+import { curly, curlyHeading, exactly } from "./quotes.js";
 import { SERIFS, facesOf } from "./serifs.js";
 import { lit, checkOver, isStill, loadedIn } from "./motion.js";
 import { TEXT, ROW, ICON, CARD_RADIUS, FLOAT_PAD, FLOAT_RADIUS, UI_FONT, lookOf, nested } from "./look.js";
@@ -35,9 +36,9 @@ const faceFor = (part) =>
     : UI_FONT;
 export const pageFont = () => faceFor("text");
 export const reading = (el) => el.font_family(pageFont());
-// A table column on average narrower than LEAST breaks ten-letter words, so the table takes FAIR
 export const headed = (el) => el.font_family(faceFor("headings"));
 export const titled = (el) => el.font_family(faceFor("title"));
+// A table column on average narrower than LEAST breaks ten-letter words, so the table takes FAIR
 // for each, what six get beside a session on half of the 4K screen, and scrolls sideways.
 const COLUMN_LEAST = 90,
   COLUMN_FAIR = 120;
@@ -657,7 +658,8 @@ export function spaceAround(blocks, index) {
 //   and `framed(el, { id, path, src, wide, high, opens })` adds to the box it's in, like a button. `high` is null where the file's size can't be read
 // - `fresh` puts the blue of what's new behind the whole piece, as freshFill has it. `freshNames` are the names in a header block whose values are new. `marks` and `found` are [from, to, color] in the piece's text
 // - `copy`, { on, done, over, click } draws a heading's copy button, and `isNew` the word New before it
-// - `onSelect(selection, cx)` hears what's selected in its text, or null once nothing is
+// - `onSelect(selection, cx)` hears what's selected in its text, or null once nothing is. Only a page that has it draws quote marks curly,
+//   since it's how a copy gets the doc's own (quotes.js)
 // - `code`, what codeBox takes, with `step` on one stepRow draws, puts buttons on a block of code; without it the block has only its name
 export function drawPiece(
   t,
@@ -684,7 +686,8 @@ export function drawPiece(
 ) {
   const block = blocks[index],
     { column: width, reach = 0, left = reach, bleed = left } = across,
-    box = blockBox(block, across);
+    box = blockBox(block, across),
+    neat = onSelect ? curly : (text) => text;
   const behind = (top, bottom, at) => (e) =>
       fresh ? freshFill(t, fresh, top, bottom, { column: width, ...at })(e) : e,
     page = fresh ? lookOf(t).fresh : t.background;
@@ -698,6 +701,8 @@ export function drawPiece(
   if (headless(block) && block.text.split("\n").length < 3) return div(); // A table with nothing in it at all.
   if (block.kind === "h2" || block.kind === "h3") {
     const big = block.kind === "h2",
+      words = onSelect ? curlyHeading(block) : block.text,
+      heard = exactly(onSelect, block.text, words, literal(words)),
       [top, bottom] = spaceAround(blocks, index);
     const el = div()
       .w(width)
@@ -709,7 +714,7 @@ export function drawPiece(
       .text_color(t.foreground)
       .map(headed)
       .map(behind(top, bottom));
-    if (!copy) return el.child(markedWords(id, block.text, found, onSelect));
+    if (!copy) return el.child(markedWords(id, words, found, heard));
     return el.child(
       div()
         .id(`heading-${id}`)
@@ -717,12 +722,12 @@ export function drawPiece(
         .child(
           withButton(
             id,
-            block.text,
+            words,
             found,
             {
               width,
               size: big ? 22 : 18,
-              onSelect,
+              onSelect: heard,
               on: isNew || copy.on || copy.done,
               box: isNew ? NEW + BUTTON : BUTTON,
             },
@@ -758,7 +763,8 @@ export function drawPiece(
         .text_color(t.dim)
         .child(noPicture(block.alt, block.src, loading));
     const { wide, out } = imageBox(size, across),
-      caption = captionOf(blocks, index, size),
+      said = captionOf(blocks, index, size),
+      caption = said && plain(neat(block.alt)),
       shown = size ? Math.min(size.width, wide - 2) : wide;
     return (
       div()
@@ -804,7 +810,14 @@ export function drawPiece(
               .w(width)
               .text_size(13)
               .line_height(1.45)
-              .child(copyable(`${id}-caption`, caption, fresh ? t.muted : t.dim, onSelect)),
+              .child(
+                copyable(
+                  `${id}-caption`,
+                  caption,
+                  fresh ? t.muted : t.dim,
+                  exactly(onSelect, said, caption, literal(caption)),
+                ),
+              ),
           ),
         )
     );
@@ -821,12 +834,13 @@ export function drawPiece(
       .line_height(1.6)
       .text_color(t.foreground)
       .child(codeBox(t, id, block, width, page, code ?? {}, [...marks, ...found], onLink, onSelect));
+  const words = neat(block.text);
   const text = [...marks, ...found].reduce(
     (el, mark) => el.highlight_range(...mark),
-    TextView.markdown(id, block.text)
+    TextView.markdown(id, words)
       .selectable(true)
       .on_link_click(onLink)
-      .when(Boolean(onSelect), (e) => e.on_selection_change(onSelect)),
+      .when(Boolean(onSelect), (e) => e.on_selection_change(exactly(onSelect, block.text, words))),
   );
   const wide = block.kind !== "text";
   const edge = left - reach;

@@ -77,6 +77,7 @@ import {
 } from "./shared/float-bar.js";
 import { slash } from "./shared/docs-open.js";
 import { GOES_MS, NEXT, NO_FILL, PICK, Motion, checkOver, lit } from "./shared/motion.js";
+import { curly } from "./shared/quotes.js";
 import { LETTER, letterAt, letterBox } from "./shared/choice-letter.js";
 import { listOf, shownLetter } from "./shared/decision.js";
 import { Shine } from "./shared/finish.js";
@@ -663,9 +664,9 @@ const edge = (round, color) => div().absolute().inset_0().rounded(round).border_
 // What that line says, and a name for its height with those words at that width.
 const saysOf = (option, answer) =>
   [
-    option && (plain(option.label.text).replace(/\.$/, "") || plain(option.body.text)),
-    answer.words,
-    answer.note?.trim(),
+    option && (plain(curly(option.label.text)).replace(/\.$/, "") || plain(curly(option.body.text))),
+    curly(answer.words),
+    curly(answer.note?.trim()),
   ].filter(Boolean);
 const lineId = (q, option, answer, width) => `line-${q.key}|${width}|${saysOf(option, answer).join("|")}`;
 
@@ -1549,7 +1550,7 @@ export class Answers {
             end = at && Math.min(at[1], part.text.length);
           return at && at[0] < end ? el.highlight_range(at[0], end, color) : el;
         },
-        TextView.markdown(`${id}-${name}`, part.text).on_link_click(onLink),
+        TextView.markdown(`${id}-${name}`, curly(part.text)).on_link_click(onLink),
       );
     // A name over its reason ends without its full stop, so one doc's "**a. Yes.**" and another's "**a. Yes**" look the same.
     const named = Boolean(option.label.text),

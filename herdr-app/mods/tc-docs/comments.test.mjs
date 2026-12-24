@@ -23,6 +23,7 @@ const HQ = {
 function context(copied) {
   const cx = {
     new: (View, props) => nested(View, props, cx),
+    bind_keys() {},
     notify() {},
     theme: () => ({ typography: { mono: "Nordwand Mono", mono_md: { size: 13 } } }),
     stop_propagation() {},
@@ -1035,6 +1036,7 @@ test("each spot has its own comment, apart from the one on the whole image, and 
 function wheelOver(page, id) {
   let kept = false;
   const cx = {
+      bind_keys() {},
       ...page.cx,
       stop_propagation() {
         kept = true;

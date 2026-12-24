@@ -56,6 +56,7 @@ async function open({
   });
   const cx = {
     new: (View, props) => nested(View, props, cx),
+    bind_keys() {},
     notify() {},
     theme: () => ({ typography: { mono: "Nordwand Mono", mono_md: { size: 13 } } }),
     stop_propagation() {},
