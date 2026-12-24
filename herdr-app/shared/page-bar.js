@@ -14,10 +14,10 @@ import { figures, figuresPx } from "./figures.js";
 import { count } from "./format.js";
 import { textPx } from "./lines.js";
 import { ICON, ROW, TEXT, UI_FONT, dress, lookOf, nested } from "./look.js";
-import { headLamp } from "./lamp.js";
+import { HEAD, Wave } from "./lamp.js";
 import { Menu } from "./menu.js";
 import { Motion, NO_FILL, lit, swap } from "./motion.js";
-import { BAR, LAMPS, PAGES, aloneShown, lampIn, pageIn, pageOf, stillThere } from "./pages.js";
+import { BAR, PAGES, aloneShown, pageIn, pageOf, stillThere } from "./pages.js";
 import { active, isMany, only, showOnly } from "./projects.js";
 import { SERIFS, facesOf } from "./serifs.js";
 import { findKeys, isKept } from "./shortcut.js";
@@ -101,16 +101,14 @@ export class PageRow extends View {
   init({ own }, cx) {
     this.own = own;
     this.bar = new PageBar(cx);
-    if (!checking()) hear(this, cx, [BAR, LAMPS], (cx) => cx.notify());
+    if (!checking()) hear(this, cx, [BAR], (cx) => cx.notify());
   }
   render(cx) {
     return this.bar.motion.drawing(cx, () => {
       const t = dress(this.bar.motion.on(theme(), cx)),
         me = this.own.me ?? aloneShown(),
         pane = panes().find((one) => one.pane === me);
-      return pane
-        ? this.bar.draw(t, pane, barIn(me), cx, lampIn(me) ?? this.own.lampSaid)
-        : div().size_full().bg(t.background);
+      return pane ? this.bar.draw(t, pane, barIn(me), cx) : div().size_full().bg(t.background);
     });
   }
 }
@@ -133,6 +131,7 @@ export class PageBar {
   constructor(cx) {
     this.closing = new Map(); // The docs whose tab was just closed here, by key, as { at, on }: when, and whether it was the one up.
     this.motion = new Motion();
+    this.wave = checking() ? div() : cx.new(Wave, { own: { pane: () => this.pane, down: HEAD } });
     this.pages = new Menu("pages", cx);
     this.places = new Menu("place", cx);
     this.projects = new Menu("projects", cx);
@@ -153,8 +152,8 @@ export class PageBar {
     run(`tc-docs.to=${this.pane} press=${command}`);
   }
 
-  // `pane` is Herdr's, with the page in it, `bar` what the page says, and `light` its lamp.
-  draw(t, { pane, tab, zoomed, focused = true }, bar, cx, light = lampIn(pane)) {
+  // `pane` is Herdr's, with the page in it, and `bar` what the page says.
+  draw(t, { pane, tab, zoomed }, bar, cx) {
     this.pane = pane;
     this.watching ??= cx.timer.every(200, (cx) => {
       for (const one of [this.pages, this.places, this.projects, this.look, this.list, this.pile, this.asks])
@@ -251,7 +250,7 @@ export class PageBar {
           this.width = size.width / (settings().zoom ?? 1);
           cx.notify();
         })
-        .children(light?.id && this.width > 0 ? [headLamp(t, light, this.width, !focused && !zoomed)] : [])
+        .child(this.wave)
         .child(row)
         .when(Boolean(zoomed), (e) =>
           e.child(

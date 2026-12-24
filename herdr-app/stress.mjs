@@ -1,6 +1,6 @@
 // Times our Herdr panels on made-up data at my real size and at several times that, in a private window (try.sh).
 //
-//   node herdr-app/stress.mjs [size...] [--code <herdr-app folder>] [--lamp-off] [--keep] [--json <file>]
+//   node herdr-app/stress.mjs [size...] [--code <herdr-app folder>] [--keep] [--json <file>]
 //   node herdr-app/stress.mjs --pointer [--code <herdr-app folder>]
 //   node herdr-app/stress.mjs --installs [--code <herdr-app folder>]
 //   node herdr-app/stress.mjs --talk [--code <herdr-app folder>]
@@ -19,7 +19,7 @@
 // such change has our panels draw for too long. It's for a change to what a panel reads of the sessions, or to how it's told of them.
 //
 // A size is how many times my real one: 1 is 3 spaces, 12 agents in two projects, 300 docs, 300 asks and 18 questions (December 2026). With none it takes 1 and 5.
-// `--lamp-off` draws no light over the pages, to see what it costs. `--keep` leaves the window open and prints how to close it.
+// `--keep` leaves the window open and prints how to close it.
 // `--code` times another checkout's panels, like main's in ~/Developer/dotfiles/herdr-app. How busy the computer is changes every
 // number here by up to twice, so a before and after are two runs one right after the other, and best two of each.
 //
@@ -407,7 +407,6 @@ export async function measure({
   acts = ACTS,
   scenes,
   code = here,
-  lampOff = false,
   keep = false,
   busy = false,
   first = {},
@@ -509,13 +508,6 @@ export async function measure({
       if (!ours.includes(name)) copy(join(own, "mods", name), join(app, "mods", name));
     copy(join(code, "shared"), shared);
     countIn(shared, "..");
-    if (lampOff) {
-      const lamp = join(shared, "lamp.js");
-      writeFileSync(
-        lamp,
-        `${readFileSync(lamp, "utf8").replace("export function lamp(", "function lampOnce(")}\nexport const lamp = () => div();\n`,
-      );
-    }
     for (const name of ours) {
       const at = join(app, "mods", name);
       copy(join(code, "mods", name), at);
@@ -972,10 +964,10 @@ if (process.argv[1] && basename(process.argv[1]) === "stress.mjs") {
     results = [];
   if (
     sizes.some((size) => !(size >= 1)) ||
-    flags.some((flag) => !["--lamp-off", "--keep", "--pointer", "--installs", "--talk"].includes(flag))
+    flags.some((flag) => !["--keep", "--pointer", "--installs", "--talk"].includes(flag))
   ) {
     console.error(
-      "usage: node herdr-app/stress.mjs [size...] [--code <herdr-app folder>] [--lamp-off] [--keep] [--json <file>]\n       node herdr-app/stress.mjs --pointer [--code <herdr-app folder>]\n       node herdr-app/stress.mjs --installs [--code <herdr-app folder>]\n       node herdr-app/stress.mjs --talk [--code <herdr-app folder>]",
+      "usage: node herdr-app/stress.mjs [size...] [--code <herdr-app folder>] [--keep] [--json <file>]\n       node herdr-app/stress.mjs --pointer [--code <herdr-app folder>]\n       node herdr-app/stress.mjs --installs [--code <herdr-app folder>]\n       node herdr-app/stress.mjs --talk [--code <herdr-app folder>]",
     );
     process.exit(2);
   }
@@ -1019,7 +1011,6 @@ if (process.argv[1] && basename(process.argv[1]) === "stress.mjs") {
         acts: ACTS,
         scenes: docs,
         code,
-        lampOff: flags.includes("--lamp-off"),
         keep: flags.includes("--keep"),
       }),
     );

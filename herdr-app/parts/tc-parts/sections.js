@@ -71,7 +71,7 @@ import { gistLines } from "./shared/gist-view.js";
 import { NEEDS, WORK } from "./shared/home-data.js";
 import { CARD_ENDS, CARD_SIDE, CardParts, HoverCards } from "./shared/hover-card.js";
 import { answeredCard, docCard, questionCard } from "./shared/inbox-cards.js";
-import { HEAD, headLamp, lamp, pageEdge, pageLamp } from "./shared/lamp.js";
+import { pageEdge, wave } from "./shared/lamp.js";
 import { CARD_RADIUS, ICON, RADIUS, TEXT, WORDS_TALL, isDark, lookOf, nested, raised } from "./shared/look.js";
 import { pageOf as docOf } from "./shared/markdown.js";
 import { Menu } from "./shared/menu.js";
@@ -1597,42 +1597,23 @@ const LIGHT = {
   name: "Light, and a page to read",
   parts: [
     part(
-      "The lamp",
+      "The wave of light as the last thing is dealt with, all of it at once",
       (t) => {
-        const light = (id, hue, waiting) =>
+        const light = (id, many) =>
           div()
             .relative()
             .w(270)
-            .h(96)
+            .h(150)
             .overflow_hidden()
             .rounded(lookOf(t).corner)
             .border_1()
             .border_color(lookOf(t).rule)
-            .child(lamp(t, id, { hue, waiting, x: 60, reach: 130 }))
-            .child(div().p(10).child("Words on it"));
+            .children(wave(t, id, { x: 22, y: 24, many }, "lit"))
+            .child(div().pl(36).pt(14).child("Nothing needs you"));
         return [
-          ["One waits", light("lamp-one", "needs", 1)],
-          ["Five wait", light("lamp-five", "needs", 5)],
-          ["All clear", light("lamp-clear", "clear")],
-          ["No light", light("lamp-none", null)],
-          [
-            "In the row over a page",
-            div()
-              .relative()
-              .w(270)
-              .h(HEAD)
-              .overflow_hidden()
-              .child(headLamp(t, { id: "lamp-head", hue: "needs", waiting: 2, x: 60 }, 270)),
-          ],
-          [
-            "At the top of the page itself",
-            div()
-              .relative()
-              .w(270)
-              .h(64)
-              .overflow_hidden()
-              .child(pageLamp(t, { id: "lamp-page", hue: "needs", waiting: 2 }, 270)),
-          ],
+          ["One was dealt with", light("wave-one", 1)],
+          ["Two", light("wave-two", 2)],
+          ["Three or more", light("wave-three", 3)],
           [
             "The top of a scrolled page",
             div()
@@ -1643,18 +1624,9 @@ const LIGHT = {
               .child(div().absolute().left(10).top(-6).child("A line on its way under the row"))
               .child(pageEdge(t, true, 270)),
           ],
-          [
-            "The row over a scrolled page, fading off",
-            div()
-              .relative()
-              .w(270)
-              .h(HEAD)
-              .overflow_hidden()
-              .child(headLamp(t, { id: "lamp-head-off", hue: "needs", waiting: 2, off: true }, 270)),
-          ],
         ];
       },
-      { not: { chosen: "its colors are its states" } },
+      { not: { chosen: "its reach is its state" } },
     ),
     part(
       "A doc",

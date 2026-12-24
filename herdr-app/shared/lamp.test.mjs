@@ -1,136 +1,178 @@
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { findAll, style } from "../test/fake-host.mjs";
+import { findAll, nested, style } from "../test/fake-host.mjs";
 
 const { theme } = await import("herdr"),
   { dress } = await import("./look.js"),
-  { headLamp, lamp, levelOf, pageEdge, pageLamp, turned } = await import("./lamp.js");
+  { setStill } = await import("./motion.js"),
+  { HEAD, PLAYS, PageEdge, Wave, ringColor, ringsOf, sayWave, wave } = await import("./lamp.js");
 
-test("more waiting is a stronger light, up to five", () => {
-  const levels = [1, 2, 3, 4, 5, 6, 40].map(levelOf);
-  assert.ok(levels.slice(1, 5).every((level, i) => level > levels[i]));
-  assert.deepEqual(levels.slice(4), [1, 1, 1]);
-  assert.equal(levelOf(0), levelOf(1));
-});
-
-test("each light is there before it's lit, so one can go as the other comes", () => {
-  const drawn = (hue) =>
-    Object.fromEntries(
-      findAll(lamp(dress(theme()), "l", { hue, x: 40, reach: 100 }), (one) =>
-        /^l-(needs|clear)$/.test(one.elementId),
-      ).map((one) => [one.elementId, style(one, "opacity")]),
-    );
-  assert.deepEqual(drawn(null), { "l-needs": 0, "l-clear": 0 });
-  const red = drawn("needs"),
-    green = drawn("clear");
-  assert.ok(red["l-needs"] > 0 && red["l-clear"] === 0 && green["l-needs"] === 0 && green["l-clear"] > 0);
-});
-
-test("red and green never mix: what comes waits for what goes, either way around", () => {
-  const policy = (hue, flares) =>
-    Object.fromEntries(
-      findAll(lamp(dress(theme()), "l", { hue, flares, x: 40, reach: 100 }), (one) =>
-        /^l-(needs|clear)$/.test(one.elementId),
-      ).map((one) => [one.elementId.slice(2), style(one, "transition")[1]]),
-    );
-  for (const [hue, other] of [
-    ["needs", "clear"],
-    ["clear", "needs"],
-  ])
-    for (const flares of [false, true]) {
-      const its = policy(hue, flares);
-      assert.ok(its[hue].delay > 0 && !its[other].delay && its[other].duration <= 400, `${hue} ${flares}`);
-    }
-});
-
-test("a page and the row over it draw one lamp between them, from the row's top, and neither has a lit line where they meet", () => {
-  const light = { id: "l", hue: "needs", waiting: 2 },
-    t = dress(theme()),
-    page = pageLamp(t, light, 900),
-    head = headLamp(t, light, 900);
-  const box = (el) => findAll(el, (one) => one.elementId === "l-lamp")[0],
-    places = (el) =>
-      findAll(box(el), (one) => style(one, "w") !== undefined).map((one) =>
-        ["left", "top", "w", "h", "opacity"].map((name) => style(one, name)),
-      );
-  assert.deepEqual(places(page), places(head));
-  assert.ok(places(page).length > 3 && places(page).every(([left, , w]) => Number.isFinite(left ?? 0) && w > 0));
-  assert.equal(style(box(head), "top"), -0);
-  assert.ok(style(box(page), "top") < 0, "it starts over the page");
-  assert.ok(!places(page).some(([, , , h]) => h === 1), "a line there would cut the light in two");
-});
-
-test("a scrolled page melts into the row over it, and both parts of the light are as strong where they meet all the way there and back", (it) => {
-  const t = dress(theme()),
-    paints = it.mock.method(globalThis.window, "paint_path");
-  const coverOf = (draw, name, off) => {
-    const [cover] = findAll(draw(t, { id: "l", hue: "needs", off }, 900), (one) => one.elementId === name);
-    const paint = paints.mock.calls.at(-1).arguments[1];
-    return {
-      opacity: style(cover, "opacity"),
-      moves: style(cover, "transition"),
-      foot: paint.stops?.at(-1).color ?? paint,
-    };
-  };
-  for (const off of [true, false]) {
-    const page = coverOf(pageLamp, "page-cover", off),
-      head = coverOf(headLamp, "head-cover", off);
-    assert.deepEqual(page, head, "the same color, strength and time");
-    assert.deepEqual([page.opacity, page.foot], [off ? 1 : 0, t.background]);
-  }
-  const lit = (draw, off) =>
-    findAll(draw(t, { id: "l", hue: "needs", off }, 900), (one) => one.elementId === "l-lamp").map((one) =>
-      style(one, "opacity"),
-    );
-  for (const draw of [pageLamp, headLamp]) assert.deepEqual(lit(draw, true), lit(draw, false), "only the covers move");
-});
-
-test("both halves start at the moment the page said, however late or often each is drawn, and one going out goes out first", () => {
-  const t = dress(theme()),
-    real = Date.now;
-  let now = 5_000;
-  Date.now = () => now;
-  try {
-    const down = turned(null, true),
-      startOf = (draw, name) => {
-        const [cover] = findAll(draw(t, { id: "l", hue: "needs", ...down }, 900), (one) => one.elementId === name);
-        return now + style(cover, "transition")[1].delay;
+const FROM = { x: 22, y: 71, many: 3 };
+// Each light of a wave: how it stands and what Herdr is told of its two fades.
+const lights = (els) =>
+  [els].flat().flatMap((el) =>
+    findAll(el, (one) => /-in$/.test(one.elementId)).map((one) => {
+      const id = one.elementId.slice(0, -3),
+        [out] = findAll(el, (one) => one.elementId === `${id}-out`),
+        [mask] = findAll(one, (one) => style(one, "size") !== undefined);
+      return {
+        id,
+        shown: style(one, "opacity") * style(out, "opacity"),
+        comes: style(one, "transition")[1],
+        goes: style(out, "transition")[1],
+        middle: [style(mask, "left") + style(mask, "size") / 2, style(mask, "top") + style(mask, "size") / 2].map(
+          Math.round,
+        ),
+        size: style(mask, "size"),
       };
-    for (const late of [0, 28, 40]) {
-      now = 5_000 + late;
-      assert.deepEqual([startOf(headLamp, "head-cover"), startOf(pageLamp, "page-cover")], [down.at, down.at]);
-    }
-    assert.deepEqual(turned(down, true), down, "scrolled on, it's the same turn");
-    now = down.at + 50;
-    assert.deepEqual(turned(down, false), down, "still going out");
-    now = down.at - 3_600_000;
-    assert.ok(!turned(down, false).off, "nor is it kept out by a clock that was set back");
-    now = down.at + 400;
-    const back = turned(down, false);
-    assert.ok(!back.off && back.at > now);
-    now += 10;
-    assert.ok(turned(back, true).off, "it goes out at once");
+    }),
+  );
+// A page and the row over it, each with its own part of the wave, on a clock of the test's own.
+function views(t, pane = "p1") {
+  const clock = { now: 50_000 },
+    waits = [],
+    cx = { notify() {}, spawn() {}, timer: { after: (ms, then) => waits.push([clock.now + ms, then]) } };
+  t.mock.method(Date, "now", () => clock.now);
+  const [page, head] = [0, HEAD].map((down) => nested(Wave, { own: { pane: () => pane, down } }, cx).view);
+  const drawn = (view) => lights(view.render(cx));
+  const passes = (ms) => {
+    clock.now += ms;
+    for (const one of waits.splice(0)) one[0] <= clock.now ? one[1](cx) : waits.push(one);
+  };
+  return { clock, page, head, drawn, passes };
+}
+
+test("nothing is lit before a wave or after it, each of its lights comes and only then goes, and it leaves from the check", () => {
+  const t = dress(theme()),
+    before = lights(wave(t, "w", FROM, "before")),
+    after = lights(wave(t, "w", FROM, "after"));
+  assert.ok(before.length > 3 && [...before, ...after].every(({ shown }) => shown === 0));
+  for (const { id, comes, goes, middle } of after) {
+    assert.ok(goes.delay >= comes.delay + comes.duration, id);
+    assert.ok(goes.delay + goes.duration <= PLAYS, id);
+    assert.ok(Math.abs(middle[0] - FROM.x) <= 1 && Math.abs(middle[1] - FROM.y) <= 1, id);
+  }
+  const [heart, spark, ...rings] = after;
+  assert.ok(
+    rings.every(({ comes }) => comes.delay > spark.comes.delay),
+    "the check lights up first",
+  );
+  assert.ok(heart.goes.delay >= rings.at(-1).comes.delay, "and stays lit until the last ring has left");
+  assert.ok(
+    rings.every((one, i) => !i || (one.size > rings[i - 1].size && one.comes.delay > rings[i - 1].comes.delay)),
+  );
+});
+
+test("the more you dealt with, the further it goes, up to three", () => {
+  const [one, two, three, many] = [1, 2, 3, 40].map(ringsOf);
+  assert.ok(one < two && two < three && three === many);
+  assert.equal(ringsOf(0), one);
+});
+
+test("a computer that asks for less motion has the glow at the check and nothing that spreads", () => {
+  setStill(true);
+  try {
+    assert.equal(lights(wave(dress(theme()), "w", FROM, "before")).length, 2);
   } finally {
-    Date.now = real;
+    setStill(false);
   }
 });
 
-test("the page's faded edge comes once the light is out, and is gone before it's back", () => {
-  const t = dress(theme()),
-    policy = (el) => style(el, "transition")[1],
-    [cover] = findAll(pageLamp(t, { id: "l", hue: "needs", off: true }, 900), (one) => one.elementId === "page-cover");
-  assert.ok(policy(pageEdge(t, true, 900)).delay >= policy(cover).duration);
-  assert.ok(policy(pageEdge(t, false, 900)).duration <= 16);
+test("a page and the row over it draw one wave, from one place and one moment, however late each is drawn", (t) => {
+  const { page, head, drawn, passes, clock } = views(t);
+  sayWave("p1", FROM);
+  const starts = clock.now + drawn(page)[0].comes.delay;
+  passes(45);
+  const [over] = drawn(head);
+  assert.equal(clock.now + over.comes.delay, starts);
+  assert.equal(over.middle[1], drawn(page)[0].middle[1] + HEAD);
+  assert.equal(drawn(page)[0].goes.delay + clock.now >= starts, true);
+});
+
+test("a wave plays once, only on the page it's for, and never on one that's looked at later", (t) => {
+  const { page, drawn, passes } = views(t),
+    other = nested(
+      Wave,
+      { own: { pane: () => "p2", down: 0 } },
+      { notify() {}, spawn() {}, timer: { after() {} } },
+    ).view;
+  sayWave("p1", FROM);
+  assert.deepEqual(drawn(other), []);
+  assert.ok(drawn(page).length);
+  passes(500);
+  drawn(page);
+  passes(PLAYS + 1);
+  assert.deepEqual(drawn(page), []);
+  sayWave("p1", FROM);
+  passes(5000);
+  assert.deepEqual(drawn(page), [], "nobody saw it start");
+});
+
+test("a second wave has pieces of its own, since the first one's have gone out and Herdr would keep them so", (t) => {
+  const { page, drawn, passes } = views(t),
+    ids = () => {
+      sayWave("p1", FROM);
+      const all = drawn(page).map(({ id }) => id);
+      passes(PLAYS + 500);
+      return all;
+    },
+    [first, second] = [ids(), ids()];
+  assert.ok(first.length && first.length === second.length);
   assert.deepEqual(
-    [true, false].map((on) => style(pageEdge(t, on, 900), "opacity")),
-    [1, 0],
+    first.filter((id) => second.includes(id)),
+    [],
   );
 });
 
-test("what needs you with nothing to count is still lit", () => {
-  const [red] = findAll(
-    lamp(dress(theme()), "l", { hue: "needs", waiting: undefined, x: 40, reach: 100 }),
-    (one) => one.elementId === "l-needs",
-  );
-  assert.ok(style(red, "opacity") > 0);
+test("a busy computer that draws a page late still shows the whole wave, from then on", (t) => {
+  const { page, drawn, passes } = views(t);
+  sayWave("p1", FROM);
+  passes(1200);
+  assert.ok(drawn(page).length, "drawn after its moment");
+  passes(900); // What turns it on came late as well.
+  const [, spark] = drawn(page);
+  assert.deepEqual([spark.shown, spark.comes.delay], [0, 0]);
+  assert.ok(spark.goes.delay > 0, "it still comes before it goes");
+  passes(PLAYS + 1);
+  assert.deepEqual(drawn(page), []);
+});
+
+test("with two pages side by side each has a wave of its own", (t) => {
+  const { page, head, drawn } = views(t),
+    { view: beside } = nested(
+      Wave,
+      { own: { pane: () => "p2", down: 0 } },
+      { notify() {}, spawn() {}, timer: { after() {} } },
+    );
+  sayWave("p1", FROM);
+  sayWave("p2", { ...FROM, x: 40 });
+  assert.equal(drawn(page)[0].middle[0], FROM.x);
+  assert.ok(drawn(head).length);
+  assert.equal(drawn(beside)[0].middle[0], 40);
+});
+
+test("a page has its faded edge only while it's scrolled", () => {
+  const own = { down: () => false, width: 900 },
+    { view } = nested(PageEdge, { own }, {});
+  const shown = () => style(findAll(view.render(), (one) => one.elementId === "page-edge")[0], "opacity");
+  assert.equal(shown(), 0);
+  own.down = () => true;
+  assert.equal(shown(), 1);
+});
+
+test("the rings' pictures have the themes' own colors, since a full-color picture can't take one as it's drawn", () => {
+  for (const name of ["dark", "light"]) {
+    const { background, colors } = JSON.parse(
+        readFileSync(new URL(`../themes/tidy-${name}.json`, import.meta.url), "utf8"),
+      ),
+      t = { ...dress(theme()), ...colors, background };
+    for (const [part, isFar] of [
+      ["near", false],
+      ["far", true],
+    ]) {
+      const picture = readFileSync(new URL(`../mods/tc-docs/wave-${part}-${name}.svg`, import.meta.url), "utf8");
+      assert.equal(/ color="(#\w+)"/.exec(picture)?.[1], ringColor(t, isFar), `wave-${part}-${name}.svg`);
+    }
+  }
 });

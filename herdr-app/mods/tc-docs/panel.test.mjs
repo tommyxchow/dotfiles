@@ -1542,32 +1542,6 @@ test("the half the page is already in does nothing, unless it was dragged to loo
   assert.equal(split(), true);
 });
 
-test("the light is inside a page with a pane over it, and goes by the page's own height once that has come", async (t) => {
-  const { docs, draw, cx } = await open(DOCS, UNDER),
-    was = globalThis.window;
-  t.after(() => {
-    globalThis.window = was;
-  });
-  globalThis.window = { ...was, viewport_size: () => ({ width: 1920, height: 1080 }) };
-  const later = [];
-  cx.timer = { ...cx.timer, after: (ms, fn) => ms === 0 && later.push(fn) };
-  const said = () => saidOf("tc.docs.lamp")?.p2?.inside,
-    drawn = (height) => {
-      docs.height = height;
-      draw();
-    };
-  drawn(500);
-  for (const fn of later.splice(0)) fn(cx);
-  assert.equal(said(), true);
-  drawn(1000);
-  for (const fn of later.splice(0)) fn(cx);
-  assert.equal(said(), false, "as tall as the window: nothing is over it");
-  drawn(700); // The window grew, and the page's own size comes a draw later.
-  docs.height = 1000;
-  for (const fn of later.splice(0)) fn(cx);
-  assert.equal(said(), false);
-});
-
 test("the doc's menu sets the font docs are read in, and it's kept with everything else that is", async () => {
   const { docs, row, draw, cx } = await open(DOCS, { ...here, shared: { layout: "tc" } });
   docs.show(key("asks.md"), cx);
@@ -2714,18 +2688,17 @@ test("the title and the bar count only what was asked today or yesterday, and ol
     "read.md": "# Read\n",
   };
   const { docs, draw, cx } = await waiting(files),
-    green = () => style(find(draw(), "lamp-docs-clear"), "opacity") > 0,
-    red = () => style(find(draw(), "lamp-docs-needs"), "opacity") > 0;
+    clear = () => (draw(), Boolean(docs.light)); // Whether it has a check for the wave of light to leave from.
   docs.doc(key("new.md")).at = docs.doc(key("read.md")).at = Date.now();
   askedThen(docs);
   assert.ok(says(draw(), "1 doc needs you"));
-  assert.deepEqual([red(), green()], [true, false]);
+  assert.equal(clear(), false);
   assert.ok(find(draw(), "day-needs"));
   hurry(cx);
   markDone(draw, key("new.md"), cx);
   over(draw);
   assert.ok(says(draw(), "2 older docs are waiting"));
-  assert.deepEqual([red(), green()], [false, false]);
+  assert.equal(clear(), false);
   docs.finding = true;
   const box = () => style(find(draw(), "find-fold"), "w"),
     at = (width) => {
@@ -2740,7 +2713,7 @@ test("the title and the bar count only what was asked today or yesterday, and ol
   docs.width = 1400;
   for (const name of ["old.md", "older.md"]) docs.docs = docs.docs.filter((doc) => doc.key !== key(name));
   assert.ok(says(draw(), "Nothing needs you"));
-  assert.deepEqual([red(), green()], [false, true]);
+  assert.equal(clear(), true);
 });
 
 test("the search on the list is an icon that opens where it is, and folds once it's left empty, cleared or escaped", async () => {
@@ -2803,65 +2776,52 @@ test("the search on the list is an icon that opens where it is, and folds once i
   assert.equal(docs.zoomed, null);
 });
 
-test("the row over a page has the page's own lamp, on the list, on a doc and on none, and scrolled down both are covered in the same draw", async () => {
-  const files = {
-      "ask.md": "# Ask\n\nVerdict: needs you: pick one.\n\nWords.\n",
-      "good.md": "# Good\n\nVerdict: good, nothing for you.\n",
-    },
-    { docs, draw, cx, row } = await open(files, { ...here, panes: [{ pane: "p2", mod: "tc-docs", tab: "tab1" }] });
-  const tick = () => {
-      for (const fn of cx.ticks) fn(cx);
-    },
-    settled = () => {
+test("the last thing dealt with sends one wave from the list's check, and none from a doc, a scrolled page, or on coming back later", async () => {
+  const { docs, draw, cx } = await open(
+      { "good.md": "# Good\n\nVerdict: good, nothing for you.\n" },
+      { ...here, panes: [{ pane: "p2", mod: "tc-docs", tab: "tab1" }] },
+    ),
+    { tell, told } = await loadMod("../shared/tell.js"),
+    says = () => told("tc.docs.wave")?.p2,
+    deals = (at) => {
+      tell("tc.side.to-send", { asks: [], last: { at, many: 3 } });
       hurry(cx);
       draw();
-      hurry(cx);
-      draw();
+      return says()?.at;
     };
-  // How much of each half is covered, or null where there's no light.
-  const covered = (id) => {
-    const page = docs.render(cx),
-      head = row.draw(row.motion.on(theme(), cx), { pane: "p2", tab: docs.at }, docs.bar(), cx);
-    return [
-      [page, "page-cover"],
-      [head, "head-cover"],
-    ].map(([half, cover]) => find(half, `${id}-lamp`) && style(find(half, cover), "opacity"));
-  };
-  settled();
-  assert.deepEqual(covered("lamp-docs"), [0, 0]);
-  const waits = keeps(cx);
+  const first = deals(Date.now());
+  assert.ok(first);
+  assert.equal(says().many, 3);
+  draw();
+  assert.equal(says().at, first, "drawn again, it isn't sent again");
+  assert.equal(deals(Date.now() - 60_000), first, "that one was over before the page was looked at");
   docs.scrolls.get("list").y = 300;
-  docs.render(cx);
-  assert.deepEqual(covered("lamp-docs"), [0, 0], "neither before the other");
-  for (const then of waits.splice(0)) then(cx);
-  assert.deepEqual(covered("lamp-docs"), [1, 1], "and both at once");
-  const said = JSON.stringify(saidOf("tc.docs.lamp"));
-  docs.scrolls.get("list").y = 400;
-  docs.followLamp();
-  docs.render(cx);
-  for (const then of waits.splice(0)) then(cx);
-  assert.equal(JSON.stringify(saidOf("tc.docs.lamp")), said, "scrolled on, nothing is said again");
-  docs.scrolls.get("list").y = 300;
-  tick();
-  settled();
-  assert.deepEqual(covered("lamp-docs"), [1, 1]);
-  saidOf("tc.docs.lamp").p2.at = 0; // Its light went out a while ago.
+  assert.equal(deals(Date.now() + 1), first, "its check is out of sight");
   docs.scrolls.get("list").y = 0;
-  tick();
-  settled();
-  assert.deepEqual(covered("lamp-docs"), [0, 0]);
-  docs.show(key("ask.md"), cx);
-  settled();
-  assert.deepEqual(
-    [covered(`lamp-${key("ask.md")}`), covered("lamp-docs")],
-    [
-      [0, 0],
-      [null, null],
-    ],
-  );
-  docs.show("activity", cx);
-  settled();
-  assert.deepEqual(covered(`lamp-${key("ask.md")}`), [null, null]);
+  docs.show(key("good.md"), cx);
+  assert.equal(deals(Date.now() + 2), first);
+  tell("tc.side.to-send", undefined);
+});
+
+test("a page's edge comes as it leaves its top, which draws the edge and not the list, and a doc too, for its way back to the top", async () => {
+  const { docs, draw, cx } = await open({ "good.md": "# Good\n\nWords.\n" }, here),
+    { notify } = cx,
+    drawn = [];
+  cx.notify = (one) => (drawn.push(one === docs.edge ? "edge" : one ? "other" : "page"), notify(one));
+  const goes = (y) => {
+    docs.scrollOf(docs.doc()?.key).y = y;
+    drawn.length = 0;
+    hurry(cx);
+    docs.followEdge(cx);
+    return [...drawn];
+  };
+  hurry(cx);
+  draw();
+  assert.deepEqual([goes(300), goes(400), goes(0)], [["edge"], [], ["edge"]]);
+  docs.show(key("good.md"), cx);
+  draw();
+  goes(0);
+  assert.deepEqual([goes(300), goes(400)], [["edge", "page"], []]);
 });
 
 test("Mark all as done clears what still waits into one line, whose Undo brings back just those", async () => {

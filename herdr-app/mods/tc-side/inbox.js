@@ -80,7 +80,7 @@ import { OWN_ANSWER, isAnswered, ownAnswers, sameQuestion, useWords } from "./sh
 import { selectable } from "./shared/select.js";
 import { changedDot } from "./shared/changed.js";
 import { count, day, momentTip } from "./shared/format.js";
-import { lineInset, sideLine, sidebarLine } from "./shared/gaps.js";
+import { sideLine, sidebarLine } from "./shared/gaps.js";
 import { HOME_ANSWERS, PRESS_LASTS, STOPPED } from "./shared/home-data.js";
 import { isAway, sayAway } from "./shared/tell-outside.js";
 import { tell, told } from "./shared/tell.js";
@@ -128,7 +128,7 @@ import { TEXT, ROW, ICON, lookOf, nested } from "./shared/look.js";
 import { Motion, NEXT, NO_FILL, PICK, SEEN_IN_A_ROW, checkOver, foldArrow, lights, pop } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { YOURS } from "./shared/work-states.js";
-import { lamp, needsHue } from "./shared/lamp.js";
+import { needsHue } from "./shared/lamp.js";
 import { metal } from "./shared/metal.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 
@@ -154,10 +154,6 @@ const HEAD_PX = 1 + HEADING_TOP + ROW + HEADING_BOTTOM,
   END_PX = 8 + 1;
 // How tall an Inbox with nothing in it is.
 const LEAST_PX = HEAD_PX + END_PX;
-// Where its lamp stands, over the word Inbox, and how far it lights to each side: over rows, and with only the heading to light.
-const LAMP_X = 40,
-  LAMP_WIDE = 210,
-  LAMP_LOW = 100;
 // Decided closed: the same heading and room, which ends on the part's own line. It has no line over it, so what waits ends right on it.
 const PAST_PX = HEAD_PX + END_PX - 2;
 // Bolder than the icons around it, since it's the one that says you're done.
@@ -276,7 +272,7 @@ export class Inbox {
     this.laid = []; // What the last draw put in the list, in order: { id, margin }.
     this.heights = this.sizes = new Map(); // A row's id -> how tall it was laid out.
     this.scroll = ScrollHandle.new();
-    this.turned = () => {}; // Told once its lamp has changed, which main.js sets.
+    this.turned = () => {}; // Told once whether anything needs you has changed, which main.js sets.
     this.look = null; // Where you were just after you opened Decided, "" until that's known, or null while it's closed, as it always starts.
     this.on = new Set(); // What of this the pointer is on: its list, or the card you answer in over it.
     this.cardAt = 0; // When it came onto that card.
@@ -739,7 +735,7 @@ export class Inbox {
       requests: requests.map((ask) => ({ project: askIn(ask) })),
       older,
       went,
-      light: this.light(answers),
+      last: this.confetti.last,
       quiet: quiet && quiet.kind !== "agent" ? { kind: quiet.kind, says: quiet.says } : null,
       items,
     };
@@ -750,6 +746,7 @@ export class Inbox {
     if (loading() || this.board === undefined) return null;
     const { answering } = this;
     return {
+      last: this.confetti.last,
       asks: this.answers().groups.flatMap((group) =>
         group.asks.map((ask) => {
           const { address, name } = group.to,
@@ -1137,7 +1134,7 @@ export class Inbox {
       );
     if (narrow) {
       const cell = this.rail(t, cx);
-      this.celebrate();
+      this.celebrate(cx);
       if (this.parts.views.size) this.parts.leave(cx);
       this.railed = Boolean(cell);
       this.needs(cx);
@@ -1149,7 +1146,7 @@ export class Inbox {
     this.reads.look(t, this.answers());
     const past = this.pastRows(t, width),
       reads = this.reads.docs.length > 0;
-    this.celebrate();
+    this.celebrate(cx);
     const most = this.most(); // How the two divide it.
     this.needs(cx);
     this.fits = JSON.stringify(most);
@@ -1706,49 +1703,9 @@ export class Inbox {
     }
   }
 
-  // The line over it carries the lamp (lamp.js), so it stands apart from the parts under it. It's wider over rows than over the heading alone,
-  // where a taller light would be cut off. The red goes as you press Send, and the green comes once every answer has really gone, which is when
-  // the confetti is thrown (confetti.js), so the two are one moment.
-  rule(t, cx) {
-    const { hue, waiting } = this.light(this.answers());
-    if (hue !== this.hue) {
-      this.hue = hue;
-      cx?.timer.after(0, () => this.turned());
-    } // Home's turns with it.
-    return div()
-      .id("rule-answer")
-      .flex_none()
-      .h(1)
-      .relative()
-      .child(sidebarLine(t))
-      .child(
-        lamp(t, "lamp-inbox", {
-          hue,
-          waiting,
-          x: LAMP_X,
-          reach: this.laid.length ? LAMP_WIDE : LAMP_LOW,
-          calm: LAMP_LOW,
-          flares: true,
-          ends: lineInset(),
-        }),
-      );
-  }
-
-  // What the lamp says, Home's too: `hue` as lamp.js takes it, and how many wait on you. One you've sent no longer does, and does again
-  // if it didn't go. A page that's sending holds its whole group, so only what has an answer counts as sent. There's no light while the
-  // last of them are only on their way or still in the list.
-  light(answers) {
-    const { groups, waiting, open, requests, missed } = answers,
-      sent = groups.flatMap((group) =>
-        group.asks.filter(
-          (ask) => waiting.includes(ask) && isAnswered(this.answering.answer(ask)) && this.answering.holds(group, ask),
-        ),
-      ),
-      left = open + requests.length - sent.length + missed.length;
-    return {
-      hue: left > 0 ? "needs" : this.allGone(answers) && !this.answering.onWay() ? "clear" : null,
-      waiting: left,
-    };
+  // The line over it, so it stands apart from the parts under it.
+  rule(t) {
+    return div().id("rule-answer").flex_none().h(1).relative().child(sidebarLine(t));
   }
   // Nothing asks for you, and the last that did has left the list.
   allGone(answers) {
@@ -1782,7 +1739,7 @@ export class Inbox {
     );
   }
   // Confetti once a day, as the last of several things that need you has left the list and its answer has really gone (confetti.js).
-  celebrate() {
+  celebrate(cx) {
     if (!this.persist) return;
     const answers = this.answers(),
       needs = answers.open + answers.requests.length > 0 || answers.missed.length > 0;
@@ -1804,9 +1761,15 @@ export class Inbox {
       isSame: ({ ask }, one) => Boolean(ask && one.ask) && isAskedOn(ask, one.ask),
       going: this.answering.onWay(),
       needs,
+      done: this.quiet(answers)?.kind === "clear",
       clear: this.allGone(answers),
       shows: !this.narrow,
     });
+    // Home and Docs hear of it at once, so their wave of light leaves with this one.
+    const stands = [needs, this.confetti.last?.at].join();
+    if (stands === this.stands) return;
+    this.stands = stands;
+    cx.timer.after(0, () => this.turned());
   }
   // In views of their own, there also before anything plays, so what the pointer pushes draws the confetti and not the Inbox. The
   // glow hangs from the top and the confetti stands on the bottom line, with Decided and what's worth a read closed under the heading.
@@ -1818,12 +1781,14 @@ export class Inbox {
       x: SIDES_PX / 2 + TITLE_PX + GAP + ICON / 2,
       y: 1 + HEADING_TOP + ROW / 2,
     };
-    const wide = () => div().absolute().left(0).right(0),
+    const { last } = this.confetti,
+      wide = () => div().absolute().left(0).right(0),
       part = (id, at, look, draw) =>
         this.parts.part(t, id, (t, cx) => div().relative().size_full().children(draw(t, cx)), at, { look });
     return [
-      part("shine", wide().top(0).h(HEAD_PX), `${this.confetti.shine.at()} ${box.x}`, (t, cx) =>
-        this.confetti.shine.draw(t, "inbox", box.x, box.y, cx),
+      // Not cut at the Inbox's end: it goes on over the parts under it (lamp.js).
+      part("wave", wide().top(0).h(HEAD_PX), `${last?.at} ${box.x}`, (t, cx) =>
+        this.confetti.wave.draw(t, "inbox", last && { ...last, x: box.x, y: box.y }, cx),
       ),
       part("confetti", wide().bottom(0).h(box.high), this.confetti.looks(box), (t, cx) =>
         this.confetti.draw(t, box, Date.now(), cx),

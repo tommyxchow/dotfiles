@@ -56,6 +56,17 @@ export function headlineOf(needs) {
   return { says: needs.quiet?.says ?? "", clear: needs.quiet?.kind === "clear", needs: false };
 }
 
+// How big its check is, and whether it hangs in the page's edge, where that has the room, so the words keep the column's line.
+function checkIn(t, { headline, left }) {
+  const tick = Math.round(headline * lookOf(dress(t)).clear.of);
+  return { tick, hangs: left >= tick + 8 };
+}
+// The check's middle on a page whose headline starts `top` px down.
+export function checkAt(t, at, top) {
+  const { tick, hangs } = checkIn(t, at);
+  return { x: at.left + (hangs ? -tick - 4 : 0) + tick / 2, y: top + at.headline * 0.6 };
+}
+
 // How the agents stand, in one line, in the order they matter in. Beside Home's headline the ones that need you are
 // left out, since it has just counted them; `all` counts those too.
 const STANDS = [
@@ -607,10 +618,8 @@ export function needs(t, view, cx) {
     { headline, main: room, short } = at,
     said = headlineOf(needs),
     leave = needs && !needs.stale && (said.clear || said.needs) ? leaveOf(shared(LEAVE)) : null;
-  // The check hangs in the page's edge where that has the room, so the words keep the column's line.
   const { clear } = lookOf(dress(t)),
-    tick = Math.round(headline * clear.of),
-    hangs = at.left >= tick + 8;
+    { tick, hangs } = checkIn(t, at);
   // Whether you can go says more than how many are at work, so it takes the counts' place while that's known (shared/leave.js). Of its words the
   // most that fit beside the headline are said, and where there's no room there to say why, those that fit under it.
   const words = [said.lead, said.says].filter(Boolean).join(" "),

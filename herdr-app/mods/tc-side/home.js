@@ -1,5 +1,5 @@
 // What the tab bar needs of the sidebar, at the end, and before it what the Home and Agents pages show of it
-// (shared/home-data.js), told to them while either is on screen. Once a second, sooner as the Inbox's lamp turns or the rows in
+// (shared/home-data.js), told to them while either is on screen. Once a second, sooner as the last thing in the Inbox is dealt with or the rows in
 // sight here change, and only when something in it changed or a minute has gone by. An agent at work changes something every
 // second or two, and a write to Herdr's shared state draws every panel, so that gets it once a minute, for a Home that opens
 // with Herdr, before the sidebar has said anything.

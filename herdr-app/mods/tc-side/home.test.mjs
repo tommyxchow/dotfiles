@@ -260,7 +260,7 @@ test("with nothing open Home gets Inbox's own words, which don't call an HQ it c
     open: 0,
     requests: [],
     older: 0,
-    light: { hue: "clear", waiting: 0 },
+    last: null,
     quiet: { kind: "clear", says: "Nothing needs you" },
     items: [],
   });
@@ -292,13 +292,13 @@ test("a request that needs you counts on Home and in the Inbox alike, once, till
       const before = JSON.stringify([[], [], [], []]);
       for (let i = 0; i < 100 && side.inbox.said === before; i++) await new Promise((done) => setTimeout(done, 5));
       tick();
-      const { requests, light, quiet } = homeData(NEEDS);
-      return { requests: requests.length, hue: light.hue, quiet: quiet?.says ?? null, side, cx };
+      const { requests, quiet } = homeData(NEEDS);
+      return { requests: requests.length, quiet: quiet?.says ?? null, side, cx };
     },
     clear = "## Needs you\n\n## Workers\n",
     paste = ask(1, "Save my taste", { more: "Paste it", copy: "Words" });
   const { side, cx, ...alone } = await looked(clear, log(paste, ask(2, "Pick one", { more: "Question 41 is open" })));
-  assert.deepEqual(alone, { requests: 2, hue: "needs", quiet: null });
+  assert.deepEqual(alone, { requests: 2, quiet: null });
   const row = () => find(side.render(cx), "inbox-requests");
   assert.equal(text(row()), "2 requests need you");
   assert.match(text(find(side.render(cx), "section-answer")), /^Inbox2/, "its heading says the number Home does");
@@ -327,7 +327,7 @@ test("a request that needs you counts on Home and in the Inbox alike, once, till
       answers: [{ id: "41", title: "push it?", pick: "a" }],
     }),
   );
-  assert.deepEqual(heard, { requests: 0, hue: "clear", quiet: "Nothing needs you" });
+  assert.deepEqual(heard, { requests: 0, quiet: "Nothing needs you" });
 });
 
 test("answering a question settles its request at the press, while the answer is still on its way", async () => {
@@ -351,16 +351,16 @@ test("answering a question settles its request at the press, while the answer is
   for (let i = 0; i < 100 && !side.inbox.asks.length; i++) await new Promise((done) => setTimeout(done, 5));
   tick();
   const says = () => {
-    const { open, requests, light } = side.inbox.forHome();
-    return [open, requests.length, light.hue];
+    const { open, requests } = side.inbox.forHome();
+    return [open, requests.length];
   };
-  assert.deepEqual(says(), [1, 0, "needs"]);
+  assert.deepEqual(says(), [1, 0]);
   find(side.render(cx), "question-row-41").handlers.on_click({}, cx);
   for (const id of ["choice-41-a", "send-41"]) find(side.render(cx), id).handlers.on_click({}, cx);
-  assert.deepEqual(says(), [0, 0, null]);
+  assert.deepEqual(says(), [0, 0]);
 });
 
-test("Home hears of the Inbox's lamp turning at once, not at its next second", async () => {
+test("Home hears that the last thing was dealt with at once, not at its next second", async () => {
   const { side, tick } = await part("inbox", {
     files: { "board.md": "## Needs you\n\n- 41. nav: push it? (a, pick: yes / b: no)\n" },
   });

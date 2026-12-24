@@ -19,7 +19,7 @@ import { Looks } from "./home-looks.js";
 import { Pictures } from "./home-pictures.js";
 import { QuestionPictures } from "./question-pictures.js";
 import { HIGH, Parade, parade } from "./parade.js";
-import { LEAVING, agentsLine, needs, headlineOf } from "./home-needs.js";
+import { LEAVING, agentsLine, needs, checkAt, headlineOf } from "./home-needs.js";
 import { HIDDEN, WORDS } from "./home-parts.js";
 import { repos } from "./home-repos.js";
 import { reviews } from "./home-reviews.js";
@@ -702,12 +702,9 @@ export class HomePage {
         this.onPage(() => {});
       },
     };
-    const said = headlineOf(view.needs),
-      light = view.needs?.light;
-    // The Inbox's own light, unless it's for something Home has no line for.
-    // Docs draws it, over the row above the page too.
-    const hue = id === HOME && light?.hue && (light.hue === "needs" ? said.needs : said.clear) ? light.hue : null;
-    this.light = id === HOME ? { id: "lamp-home", hue, waiting: light?.waiting, flares: true } : null;
+    const said = headlineOf(view.needs);
+    // Where the check beside "Nothing needs you" is, for the wave that goes out from it as the last thing is dealt with (lamp.js).
+    this.light = id === HOME && said.clear ? { last: view.needs.last, ...checkAt(t, at, top) } : null;
     // Folding cards only makes sense where they were seen, and for ones known to be dealt with.
     if (id !== HOME || !view.needs || view.needs.stale) this.forgetLeaving(motion);
     // In the room over the headline, which a short page doesn't have. A view of its own, since what turns there would redraw the page.

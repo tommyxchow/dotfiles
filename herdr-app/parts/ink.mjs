@@ -111,7 +111,7 @@ const short = (says) => (says.length > 44 ? `${says.slice(0, 43)}…` : says);
 const median = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length / 2)];
 
 // Light, which is meant to be behind words, and one on its way round, whose ink is wherever it has got to.
-const isGlow = ({ kind, says }) => kind === "icon" && /\/(lamp|bead)\.svg$/.test(says),
+const isGlow = ({ kind, says }) => kind === "icon" && /\/(wave-\w+-\w+|bead)\.svg$/.test(says),
   isTurning = ({ says }) => /\/(spinner|ring)\.svg$/.test(says);
 
 export function overlaps(pairs) {

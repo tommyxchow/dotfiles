@@ -225,11 +225,3 @@ export function turnBar(pane, page) {
     },
   });
 }
-
-// The lamp over it (lamp.js), for the row over the page to draw its own part of.
-export const LAMPS = "tc.docs.lamp";
-export const lampIn = (pane) => toldKept(LAMPS)?.[pane] ?? null;
-export function sayLamp(pane, lamp) {
-  if (JSON.stringify(lampIn(pane)) !== JSON.stringify(lamp))
-    tellKept(LAMPS, { ...stillThere(toldKept(LAMPS)), [pane]: lamp });
-}

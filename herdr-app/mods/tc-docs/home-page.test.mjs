@@ -77,23 +77,18 @@ test("the headline counts what waits by its kind, and says so when nothing can b
   );
 });
 
-test("Home's lamp is the Inbox's, and dark for what Home has no line for", async () => {
-  const lit = (page) => {
-      page.cx.timer.after = (ms, then) => {
-        if (!ms) then(page.cx);
-      };
+test("only a Home with nothing for you has a check for the wave of light to leave from, and it's where that check is drawn", async () => {
+  const last = { at: Date.now(), many: 3 },
+    light = async (needs) => {
+      const page = await mod(shared({ ...needs, last }, work()));
       page.draw();
-      return ["needs", "clear"].filter((hue) => style(page.at(`lamp-home-${hue}`), "opacity") > 0);
-    },
-    light = (hue, waiting = 0) => ({ light: { hue, waiting } });
-  assert.deepEqual(lit(await mod(shared(asks([doc(1)], light("needs", 1)), work()))), ["needs"]);
-  assert.deepEqual(lit(await mod(shared({ ...CLEAR, ...light("clear") }, work()))), ["clear"]);
-  assert.deepEqual(
-    lit(await mod(shared({ ...CLEAR, ...light("needs", 1) }, work()))),
-    [],
-    "a send that failed, which only the Inbox shows",
-  );
-  assert.deepEqual(lit(await mod(shared(asks([doc(1)], light(null)), work()))), [], "all of it is on its way");
+      return page.it.light;
+    };
+  assert.equal(await light(asks([doc(1)])), null);
+  assert.equal(await light({ ...CLEAR, quiet: { kind: "unknown", says: "Couldn't read HQ's questions" } }), null);
+  const clear = await light(CLEAR);
+  assert.deepEqual(clear.last, last);
+  assert.ok(clear.x > 0 && clear.y > 0);
 });
 
 test("whether you can go takes the counts' place only while Home agrees and it's true", async () => {

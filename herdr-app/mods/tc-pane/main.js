@@ -19,7 +19,7 @@ import { CloseTwice } from "./shared/close-twice.js";
 import { codeWords } from "./shared/code-font.js";
 import { dress } from "./shared/look.js";
 import { PageBar, barIn } from "./shared/page-bar.js";
-import { BAR, LAMPS, stripDrawn } from "./shared/pages.js";
+import { BAR, stripDrawn } from "./shared/pages.js";
 import { programMark } from "./shared/program-mark.js";
 import { folderPath, liveTerminals, markOf, stripName } from "./shared/tab.js";
 import { keysFor } from "./shared/shortcut.js";
@@ -71,7 +71,7 @@ export default class Pane extends View {
     this.hovered = false;
     this.closer = new CloseTwice();
     this.bar = new PageBar(cx);
-    if (!checking()) hear(this, cx, [BAR, LAMPS], (cx) => cx.notify());
+    if (!checking()) hear(this, cx, [BAR], (cx) => cx.notify());
   }
 
   button(t, id, icon, says, command, args, act = run, color = t.dim) {

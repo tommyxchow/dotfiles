@@ -1,18 +1,22 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, find, findAll, style, text } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, nested, style, text } from "../../test/fake-host.mjs";
 
 const tipOf = (el) =>
   findAll(el.tipLayer, (n) => n.kind === "popup")
     .map(text)
     .join();
 
-const cx = () => ({
-  focus_handle: () => ({ focus() {}, is_focused: () => false }),
-  timer: { every() {}, after() {} },
-  notify() {},
-  spawn() {},
-});
+const cx = () => {
+  const own = {
+    focus_handle: () => ({ focus() {}, is_focused: () => false }),
+    timer: { every() {}, after() {} },
+    notify() {},
+    spawn() {},
+    new: (View, props) => nested(View, props, own),
+  };
+  return own;
+};
 
 const settle = () => new Promise((resolve) => setImmediate(resolve)); // A press goes as a command only once no page has heard it.
 test("the × over a terminal asks first while its session works, and closes it on a second press when it's at rest", async (t) => {

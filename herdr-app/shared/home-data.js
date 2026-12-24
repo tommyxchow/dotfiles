@@ -32,10 +32,10 @@ export const STOPPED = "tc.side.stopped";
 export const TAB_ASKS = "tc.tabs.asks";
 export const TAB_AGENTS = "tc.side.tab-agents";
 
-// { at, open, requests, older, went, light, quiet, items }: what waits on the person, as the Inbox lists it. `requests` has a
+// { at, open, requests, older, went, last, quiet, items }: what waits on the person, as the Inbox lists it. `requests` has a
 // { project } for each of Your requests that needs them and that none of `items` is about, and `older` is how many docs have
 // waited since before yesterday, and `quiet` is { kind, says } when nothing does (Inbox's own words), and
-// `light` is what its lamp shows, { hue, waiting }. `went` has the
+// `last` is when you last dealt with everything and how many things that was, { at, many }, for the wave of light (lamp.js). `went` has the
 // ids of the questions and agents that were dealt with, since one that only left `items` may have been taken back. Each item is
 // { id, kind, title, from, doc, at, path, question, pick, why, address }, with `kind` one of agent, question and doc, `pick`
 // the choice a question recommends and `why` its reason. One with choices has `answer` too, which its card on Home is answered with:
@@ -52,7 +52,7 @@ export const HOME_ANSWERS = "tc.home.answers";
 export const PRESS_SHOWS = 1500,
   PRESS_LASTS = 1200;
 
-// { at, asks }: every question the Inbox has, told while Docs is on screen, so a doc's bar can go on past it with its answer still to
+// { at, last, asks }: `last` as above, and every question the Inbox has, told while Docs is on screen, so a doc's bar can go on past it with its answer still to
 // send, and send them all after the last (tc-docs/onward.js). Each is { id, doc, key, path, number, title, to, pick, note, answered, sent, busy, failed }, where `doc` and
 // `key` find its answer in what's kept for that doc, and are null for one asked in no doc, whose answer is `pick` and `note`. `to` is who gets it, { name, address, app }.
 export const TO_SEND = "tc.side.to-send";
