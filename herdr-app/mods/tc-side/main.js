@@ -8,7 +8,7 @@
 // Inbox (inbox.js), has what waits on the person; the Agents heading counts every agent, helpers
 // included, folded or not, the same in both views, and grouped by space its "need you"
 // counts each Needs you mark, helpers' too (Herdr's counts top-level agents only); the
-// sort button dims with no agents to sort; both lists end
+// sort button dims with no agents to sort, and shows only with two spaces or more; both lists end
 // 6px above the divider below them, so a short list's last row doesn't sit on it; the
 // text, rows, corners and icons take our mods' shared sizes (shared/look.js), and counts draw
 // tabular digits (shared/figures.js); the Spaces and Agents headings' buttons draw a
@@ -43,7 +43,7 @@ import {
 } from "herdr";
 import { topRow } from "./top.js";
 import { hushed } from "./shared/quiet.js";
-import { AgentList, agentCount, groupedBySpace, listedAgents, needsYouCount } from "./agents.js";
+import { AgentList, agentCount, canGroup, groupedBySpace, listedAgents, needsYouCount } from "./agents.js";
 import { FinishedCard } from "./finished.js";
 import { HomeShare, MarkShare } from "./home.js";
 import { CHANGED, ChangeCards, changedDot, changesNow } from "./shared/changed.js";
@@ -751,7 +751,7 @@ export default class SheetSide extends View {
         this.heading(
           t,
           this.agentsTitle(t, says),
-          folded
+          folded || !canGroup()
             ? null
             : live
               ? this.sort(t, empty)

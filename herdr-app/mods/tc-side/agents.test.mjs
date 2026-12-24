@@ -155,6 +155,9 @@ test("helpers start folded under the layout's Helpers option, except one that ne
   assert.ok(stuck.includes("helper-t1-t2"));
 });
 
+// A second space, with no agent in it, so there is something to group by.
+const OTHER = { id: "s2", name: "web", tabs: [] };
+
 test("grouped by space, the heading counts the same agents as by priority, and every Needs you mark in its needs-you count", async () => {
   const state = (sort) => ({
     props: { part: "agents" },
@@ -166,7 +169,7 @@ test("grouped by space, the heading counts the same agents as by priority, and e
       { address: "t4", state: "live", parent: "t1", status: "blocked" },
       { address: "t5", state: "live" },
     ],
-    spaces: space(["tab-t1", "tab-t5"]),
+    spaces: [...space(["tab-t1", "tab-t5"]), OTHER],
     shared: { "agents.sort": sort },
   });
   reset(state("priority"));
@@ -203,7 +206,7 @@ async function agentsPart(list, more = {}) {
 }
 
 test("the sort menu says how the agents are sorted, and a pick in it sorts them", async () => {
-  const { cx, draw } = await agentsPart([agent("t1", "working")]),
+  const { cx, draw } = await agentsPart([agent("t1", "working")], { spaces: [...space(["tab-t1"]), OTHER] }),
     sort = () => find(draw(), "sheet-agent-sort"),
     groups = () => findAll(draw(), (n) => /^agent-section-/.test(n.elementId ?? "") && text(n)).map((n) => text(n));
   assert.equal(
@@ -216,6 +219,12 @@ test("the sort menu says how the agents are sorted, and a pick in it sorts them"
   assert.match(text(sort()), /Priority.*Grouped by space/);
   find(sort(), "sort-grouped").handlers.on_click({}, cx);
   assert.deepEqual(groups(), ["api"]);
+  // Back to one space, there's nothing to group by. The pick is kept for the next time there are two.
+  host.state.spaces = space(["tab-t1"]);
+  assert.equal(sort(), null);
+  assert.deepEqual(groups(), ["Working1"]);
+  host.state.spaces = [...space(["tab-t1"]), OTHER];
+  assert.deepEqual([Boolean(sort()), groups()], [true, ["api"]]);
 });
 
 test("while the pointer is on the agents no row changes place, and each still says how it is", async () => {
@@ -224,7 +233,7 @@ test("while the pointer is on the agents no row changes place, and each still sa
       Object.assign(host.state, {
         agents: list,
         terminals: list.map((a) => ({ address: a.address, state: "live" })),
-        spaces: space(list.map((a) => a.tab)),
+        spaces: [...space(list.map((a) => a.tab)), OTHER],
       });
   const { cx, side, draw } = await agentsPart([one, two, three]),
     rows = () => findAll(draw(), (n) => /^agent-t\d$/.test(n.elementId ?? "")).map((n) => n.elementId.slice(6)),
@@ -434,7 +443,7 @@ test("a session whose parent quit to a shell gets a row, unless an agent further
 test("a left-behind session's own helpers sit under it, and one that's blocked counts as needing you", async () => {
   reset({
     agents: [],
-    spaces: [],
+    spaces: [...space([]), OTHER],
     shared: { "agents.sort": "grouped" },
     terminals: [
       { ...LEFT, status: "blocked" },
@@ -460,7 +469,7 @@ test("a click on the Agents heading folds its rows, remembered, and still says w
       { address: "t1", state: "live" },
       { address: "t5", state: "live" },
     ],
-    spaces: space(["tab-t1", "tab-t5"]),
+    spaces: [...space(["tab-t1", "tab-t5"]), OTHER],
     shared: { "agents.sort": "priority" },
   });
   const { default: SheetSide } = await loadMod("tc-side/main.js"),
@@ -471,6 +480,7 @@ test("a click on the Agents heading folds its rows, remembered, and still says w
   const dots = () => findAll(heading(), (n) => style(n, "bg") === theme().needs_words).length;
   assert.deepEqual([text(heading()), dots()], ["Agents2", 0], "its rows say who needs you");
   assert.ok(find(side.render(cx), "agent-t1"));
+  assert.ok(find(side.render(cx), "sheet-agent-sort"));
   // The heading is over the list, which hears of a press on it a moment after.
   const ran = async () => {
     for (let i = 0; i < 4; i++) await null;

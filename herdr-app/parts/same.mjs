@@ -51,7 +51,6 @@ export const SCENES = {
   "card-count": ["open", "", over("hq-shipped")],
   "card-group": ["open", "", over("agent-section-status-idle")],
   "card-home": ["open-home", "", over("home-{nav-flicker}")],
-  "menu-sort": ["open", "", opened("sheet-agent-sort-menu")],
   "menu-tab": ["open", "", asked("tab-adopt:tb:{nav-flicker}")],
   "menu-space": ["open", "", asked("space-try")],
   agents: ["page", "tc-docs.page=agents tc-docs.agents=cards"],
@@ -267,7 +266,6 @@ export const SAME = [
   [
     "A menu",
     [
-      ["Sidebar, the sort", "menu-sort", "sheet-agent-sort-menu-list"],
       ["Changes", "menu-view", "view-menu-list"],
       ["Files", "menu-files", "view-menu-list"],
       ["Docs, its place", "menu-place", "place-list"],

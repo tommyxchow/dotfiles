@@ -67,6 +67,7 @@ async function sidebar(sessions, says = {}, { grouped = false } = {}) {
         active: true,
         tabs: sessions.map(({ address }, i) => ({ id: `tab-${address}`, name: "1", active: i === 0 })),
       },
+      ...(grouped ? [{ id: "s2", name: "web", tabs: [] }] : []),
     ],
     shared: grouped ? { "agents.sort": "grouped" } : {},
     exec: async (_node, [script, what, list]) => {

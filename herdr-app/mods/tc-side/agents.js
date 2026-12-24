@@ -96,7 +96,9 @@ const statusText = (t, status) =>
   ({ blocked: t.foreground, wrong: stateColor(t, "wrong"), working: t.working_words, done: t.finished_words })[
     status
   ] ?? t[status];
-export const groupedBySpace = () => shared("agents.sort") === "grouped";
+// With one space there's nothing to group by, so the sort button hides and the list is by priority, whichever was picked.
+export const canGroup = () => spaces().length > 1;
+export const groupedBySpace = () => canGroup() && shared("agents.sort") === "grouped";
 
 // Null for this computer.
 const machineOf = (address) => (address.includes("/") ? address.split("/")[0] : null);
