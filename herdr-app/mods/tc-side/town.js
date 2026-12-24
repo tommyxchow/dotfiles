@@ -1,0 +1,259 @@
+// The town on the card behind "48 shipped today" (shipped-card.js), as facts: a building for each hour something shipped in, and a lit
+// floor for each thing. draw-town.mjs draws a picture from this, and the card lays what you can point at over that picture from the
+// same numbers, so the two can't disagree. It's counted in blocks of 2px, from the left and from the water up. It imports nothing, so
+// Node runs it as it is.
+//
+// The day decides what happens in it: more than yesterday launches a rocket out of its widest gap, the most in a week is one long photo
+// of that launch with the crew out on the quay, and late at night whoever finished a while ago is asleep. A slow day is a small town,
+// and nothing says so.
+
+export const BLOCK = 2; // In px.
+export const WIDE = 194; // The card's 390px less its two edges.
+// How the town is looked at: from a little above and to the side, so each block back is this much further right and up.
+export const SLOPE = [0.24, 0.34];
+const HOUR = 3_600_000;
+
+// Looks random, and comes out the same every time.
+export const chance = (a, b = 0) => {
+  let h = (Math.imul(a + 101, 374761393) + Math.imul(b + 7, 668265263)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+};
+
+// Where the sun is, by the clock and the date alone, since nothing here knows where you are: as it is halfway to the pole, in the
+// middle of a time zone.
+const LATITUDE = Math.PI / 4;
+function sunTimes(at) {
+  const d = new Date(at),
+    year = d.getFullYear(),
+    day = Math.round((new Date(year, d.getMonth(), d.getDate(), 12) - new Date(year, 0, 1, 12)) / (24 * HOUR)),
+    tilt = -0.409 * Math.cos(((2 * Math.PI) / 365) * (day + 10)),
+    half = (12 / Math.PI) * Math.acos(-Math.tan(LATITUDE) * Math.tan(tilt)),
+    usual = Math.max(new Date(year, 0, 1).getTimezoneOffset(), new Date(year, 6, 1).getTimezoneOffset()),
+    noon = 12 + (usual - d.getTimezoneOffset()) / 60;
+  return { rise: noon - half, set: noon + half };
+}
+export function skyAt(at) {
+  const d = new Date(at),
+    hour = d.getHours() + d.getMinutes() / 60,
+    { rise, set } = sunTimes(at);
+  if (hour < rise - 0.6 || hour >= set + 0.7) return "night";
+  if (hour < rise + 1.2) return "dawn";
+  return hour < set - 1.2 ? "day" : "dusk";
+}
+
+// Where the count stands in the sky, in px. The picture is drawn dark enough there for white words, whatever the hour.
+export const SAYS = { left: 14, top: 11, wide: 220, high: 36 };
+
+const isLate = (at) => new Date(at).getHours() >= 23 || new Date(at).getHours() < 5;
+const NAPS = 2.5 * HOUR;
+// Snow lies in these months.
+export const isSnowy = (at) => [11, 0, 1].includes(new Date(at).getMonth());
+
+// What happens in it, from today's count and the days' before it, the newest first. `known` is how many of those the log has whole.
+const WEEK = 6;
+export function happens(count, before) {
+  const [yesterday = null] = before,
+    beats = yesterday > 0 && count > yesterday,
+    most = beats && before.length >= WEEK && before.slice(0, WEEK).every((one) => count > one);
+  return { beats, most, more: beats ? count - yesterday : 0 };
+}
+export const saysOf = ({ most, more }) => (most ? "the most in a week" : more ? `${more} more than yesterday` : "");
+
+// How a building is at each size of town: its width, its floors' height, what's under its first floor, and the room at the town's sides.
+const SIZES = {
+  L: { wide: 25, floor: 11, base: 0, side: 16 },
+  M: { wide: 15, floor: 6, base: 5, side: 6 },
+  S: { wide: 8, floor: 5, base: 5, side: 6 },
+};
+const LEAST_WIDE = 6,
+  MOST_TALL = 80, // Of a building's lit floors.
+  MOST_FLOORS = 27, // More than that in one hour are in Activity.
+  WORDS = { wide: 116, high: 29 }, // The part of the sky the count is in.
+  CLEARS = 8, // Half a rocket and a little air.
+  LAUNCHED = 104, // How high the rocket is, over the water.
+  TREES = 50;
+export const ROCKET_BASE = 62; // Over the ground.
+// How many it takes for a roof in steps, and how tall that is with its mast, on a building this wide.
+const CROWNED = 6;
+export const STEP = { first: 5, tall: 3, least: 3, mast: 7 };
+const crownTall = (wide) => STEP.first + STEP.tall * (Math.floor((wide - STEP.least) / 2) - 1) + STEP.mast + 3;
+const PARK = 15; // The most room each hour with nothing in it gets, three at most in a row.
+
+// `rows` are what shipped today, each as { id, at, app }, and `now` when the town is drawn. Everything comes out in blocks.
+export function townOf({ rows, now, beats = false, most = false }) {
+  const byHour = Map.groupBy(
+      [...rows].sort((a, b) => a.at - b.at),
+      ({ at }) => new Date(at).setMinutes(0, 0, 0),
+    ),
+    hours = [...byHour.keys()],
+    count = hours.length,
+    tallest = Math.min(MOST_FLOORS, Math.max(...[...byHour.values()].map((items) => items.length))),
+    size = count <= 4 && tallest <= 3 ? "L" : count <= 13 ? "M" : "S",
+    { side, base } = SIZES[size];
+  // All of them get lower floors before one would make the card too tall.
+  const floor = Math.max(
+    3,
+    Math.min(size === "M" && count > 9 ? 5 : SIZES[size].floor, Math.floor(MOST_TALL / tallest)),
+  );
+  const empty = hours.map((hour, i) => (i ? Math.round((hour - hours[i - 1]) / HOUR) - 1 : 0));
+
+  // The rocket goes up out of the widest stretch with nothing in it that's clear of the words, or past the last building.
+  const stretches = empty.map((gap, i) => i).filter((i) => empty[i] > 0),
+    ways = beats ? [...stretches.sort((a, b) => empty[b] - empty[a]), count] : [null];
+  let street = null;
+  for (const pad of ways) {
+    street = placed(pad);
+    if (pad === null || street.pad - CLEARS >= WORDS.wide) break;
+  }
+  const { buildings, parks, pad } = street;
+  // The quay is deeper with the crew on it, so nobody stands before a window, and there's still water before it.
+  const water = most ? 38 : 46,
+    front = water + (most ? 30 : 7),
+    ground = GROUND + SLOPE[1] * front;
+  // The day's tallest has a roof in steps with a mast, which is never one under the words.
+  const crowned =
+    size === "L"
+      ? null
+      : buildings
+          .filter((one) => one.x >= WORDS.wide && one.items.length >= CROWNED)
+          .reduce((a, b) => (a && a.items.length >= b.items.length ? a : b), null);
+  // Tall enough for the words to stand over the roofs near them, and no taller, since the list is under it.
+  const over = (one) => (one === crowned ? crownTall(one.wide) : { L: 24, M: 15, S: 12 }[size]),
+    roof = (one) => ground + one.base + one.items.length * floor + over(one),
+    high = Math.ceil(
+      Math.max(
+        ground + TREES + WORDS.high - 8,
+        beats ? LAUNCHED + 14 : 0,
+        ...buildings.map((one) => roof(one) + (one.x < WORDS.wide ? WORDS.high : 9)),
+      ),
+    );
+  return { size, floor, buildings, crowned, parks, pad, water, front, ground, high, count: rows.length, beats, most };
+
+  // Where everything on the street goes, with the rocket's pad before building `pad`.
+  function placed(pad) {
+    const padLeast = size === "S" ? 20 : 26,
+      alley = size === "L" ? 0 : 1,
+      alleys = alley * empty.filter((gap, i) => i && !gap && i !== pad).length,
+      room = WIDE - 2 * side - alleys - (pad === null ? 0 : padLeast);
+    const usual = Math.max(
+      LEAST_WIDE,
+      Math.min(size === "M" && count > 9 ? 10 : SIZES[size].wide, Math.floor(room / count)),
+    );
+    const wide = hours.map((hour) => {
+      const luck = chance(new Date(hour).getHours()),
+        more = size === "S" ? (luck > 0.7 ? 1 : 0) : size === "M" ? (luck > 0.72 ? 2 : luck > 0.4 ? 1 : 0) : 0;
+      return usual + more;
+    });
+    // Where the luckier ones don't fit, the widest give it back.
+    while (wide.reduce((a, b) => a + b, 0) > room && Math.max(...wide) > LEAST_WIDE)
+      wide[wide.indexOf(Math.max(...wide))]--;
+
+    let left = room - wide.reduce((a, b) => a + b, 0);
+    const open = empty.map((gap, i) => (i === pad ? 0 : Math.min(gap, 3))),
+      opens = open.filter(Boolean).length,
+      padWide = pad === null ? 0 : padLeast + Math.max(0, Math.min(8, left - 7 * opens));
+    if (pad !== null) left -= padWide - padLeast;
+    left = Math.max(0, left);
+    // On a slow day it's a small town with trees to both sides of it, not two houses at the ends of the picture.
+    const idle = open.reduce((a, b) => a + b, 0),
+      share = Math.min(PARK, left / Math.max(1, idle)),
+      start = side + Math.floor(Math.max(0, left - idle * share) / 2),
+      parks = [];
+    let x = start,
+      padAt = null;
+    const newest = rows.reduce((a, b) => (b.at > a.at ? b : a)).id;
+    const buildings = hours.map((hour, i) => {
+      const gap = !i ? 0 : i === pad ? padWide : open[i] ? Math.floor(open[i] * share) : alley;
+      if (i === pad) padAt = x + gap / 2;
+      else if (gap > 2) parks.push({ x, wide: gap });
+      x += gap;
+      const items = byHour.get(hour).slice(-MOST_FLOORS),
+        clock = new Date(hour).getHours(),
+        last = items.at(-1);
+      const one = {
+        x,
+        wide: wide[i],
+        hour: clock,
+        items,
+        base,
+        isLow: items.length <= 2,
+        isLast: last.id === newest,
+        naps: !most && isLate(now) && last.id !== newest && now - last.at > NAPS,
+        // Too narrow for a character each, so every other roof has one, and the newest always.
+        hasWho: wide[i] >= SIZES.S.wide || (count - 1 - i) % 2 === 0,
+      };
+      x += wide[i];
+      return one;
+    });
+    if (pad === count) padAt = x + (WIDE - x) / 2;
+    else if (WIDE - x > 4) parks.push({ x, wide: WIDE - x });
+    if (start > 6) parks.push({ x: 0, wide: start });
+
+    return { buildings, parks, pad: padAt };
+  }
+}
+// How far the ground stands over the water, in the picture.
+export const GROUND = 3;
+
+// The floors of a building as what you can point at, in px from the picture's top left: { id, x, y, wide, high }.
+export const floorsOf = ({ buildings, floor, ground, high }) =>
+  buildings.flatMap((one) =>
+    one.items.map(({ id }, i) => ({
+      id,
+      x: one.x * BLOCK,
+      y: Math.round((high - ground - one.base - (i + 1) * floor) * BLOCK),
+      wide: one.wide * BLOCK,
+      high: floor * BLOCK,
+    })),
+  );
+
+// The picture cut between its buildings, each piece as { x, isNew }, with where it starts in px and whether any of `fresh` is in its building.
+export const stripsOf = ({ buildings }, fresh) =>
+  buildings.map((one, i) => ({
+    x: i ? Math.round((buildings[i - 1].x + buildings[i - 1].wide + one.x) / 2) * BLOCK : 0,
+    isNew: one.items.some(({ id }) => fresh.has(id)),
+  }));
+
+// The hours under it, each as { at, wide, words } with its middle and its width in px. The newest, the first, and the first after noon say
+// which half of the day they're in. The rest are only a number, left out where there's no room.
+const DIGIT = 7.5,
+  HALF = 20,
+  APART = 5;
+export function hoursOf({ buildings }) {
+  const whole = new Set([buildings.at(-1), buildings[0], buildings.find(({ hour }) => hour >= 12)].filter(Boolean)),
+    put = [];
+  const fits = (one, isWhole) => {
+    const number = String(one.hour % 12 || 12),
+      wide = number.length * DIGIT + (isWhole ? HALF : 0),
+      at = Math.max(wide / 2 + 6, Math.min(WIDE * BLOCK - wide / 2 - 6, (one.x + one.wide / 2) * BLOCK));
+    if (put.some((other) => Math.abs(other.at - at) < (other.wide + wide) / 2 + APART)) return false;
+    put.push({ at, wide, words: number + (isWhole ? (one.hour < 12 ? "am" : "pm") : "") });
+    return true;
+  };
+  for (const one of whole) fits(one, true) || fits(one, false);
+  for (const one of buildings.toReversed()) if (!whole.has(one)) fits(one, false);
+  return put.sort((a, b) => a.at - b.at);
+}
+
+// What makes a picture another one, the day's holiday with its date. Raise DRAWING when the drawing itself changes, or the old one stays.
+export const DRAWING = 6;
+export const keyOf = ({ rows, now, theme, beats, most }) => {
+  const words = [
+    DRAWING,
+    theme,
+    new Date(now).toDateString(),
+    skyAt(now),
+    isLate(now) && Math.floor(now / HOUR),
+    beats,
+    most,
+    rows.map(({ id, app }) => `${id}${app}`),
+  ].join("|");
+  let a = 5381,
+    b = 52711;
+  for (let i = 0; i < words.length; i++) {
+    a = (Math.imul(a, 33) ^ words.charCodeAt(i)) >>> 0;
+    b = (Math.imul(b, 31) + words.charCodeAt(i)) >>> 0;
+  }
+  return `${a.toString(36)}${b.toString(36)}`;
+};

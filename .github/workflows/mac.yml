@@ -17,6 +17,7 @@ on:
       - 'herdr-app/mods/tc-menu/**'
       - 'herdr-app/mods/tc-tabs/**'
       - 'herdr-app/mods/tc-docs/pictures.js'
+      - 'herdr-app/mods/tc-side/draw-town.mjs'
       - 'herdr-app/mods/tc-side/let-finish.mjs'
       - 'herdr-app/mods/tc-side/leftovers.mjs'
       - 'herdr-app/mods/tc-side/top.js'
@@ -30,7 +31,7 @@ on:
       - 'herdr-app/try-safe/guard.js'
       - '.github/workflows/mac.yml'
   schedule:
-    - cron: '23 11 * * *' # 3:23am in California, 4:23am in summer
+    - cron: '23 11 * * *' # In the middle of the night, when nothing else is waiting for a Mac.
   workflow_dispatch:
 
 permissions:

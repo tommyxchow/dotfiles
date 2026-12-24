@@ -251,6 +251,7 @@ export default class SheetSide extends View {
             fitRail();
             this.sections.work.ahead(cx);
             this.sections.tellLinks();
+            this.agents.town.tick(cx);
             tellKept(TESTING, testedAgain(this.sections.pipeline.found));
             wantWhy(this.sections.failures(), cx);
           }

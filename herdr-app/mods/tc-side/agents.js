@@ -93,7 +93,8 @@ import { goToSession } from "./shared/doc-session.js";
 import { tell } from "./shared/tell.js";
 import { YOURS, rowMark, stateColor, stateMark, stateName, stepState, urgency, yoursOf } from "./shared/work-states.js";
 import { holdsOf, spelled, wordsOf } from "./pipeline.js";
-import { shippedCard, shippedWidth } from "./shipped-card.js";
+import { shippedCard, shippedTown, shippedWidth } from "./shipped-card.js";
+import { TownPicture } from "./town-picture.js";
 
 // A status's color as text: the darker amber, which reads at this size, and none for what needs you, which has a dot: on
 // its row, or in the group's heading while that's folded.
@@ -371,6 +372,8 @@ export class AgentList {
     if (!this.changed || typeof this.changed !== "object" || Array.isArray(this.changed)) this.changed = {};
     this.cards = new HoverCards();
     this.finished = new Finished();
+    this.town = new TownPicture(); // Today as a small town, for the card on what shipped.
+    this.town.redraw = (cx) => this.redraw(cx);
     this.views = null; // each row's own (shared/row-views.js), set by the view
     this.finishes = new Finishes(); // which just finished
     this.slides = new Slides(); // which are on their way to another group
@@ -850,6 +853,21 @@ export class AgentList {
       if (what === "shipped") showOnly(null); // The count is of every project's.
       this.go(cx, () => run(`tc-docs.activity=${what}`));
     };
+    if (!this.within) this.town.today(t, this.work.shipped, this.work.log);
+    const picture = this.within ? null : this.cards.asOpened(SHIPPED, "town", this.town.of(t)),
+      head =
+        picture &&
+        shippedTown(
+          t,
+          rows,
+          {
+            picture,
+            scene: this.town.scene(picture),
+            day: this.cards.asOpened(SHIPPED, "day", this.town.asked?.day),
+            isUnlit: () => this.town.unlit(picture, this.cards.openingOf(SHIPPED), t.motion.cx),
+          },
+          open,
+        );
     // Taller than its line by what the row has free around it, with the words where they were.
     const el = h_flex()
       .id(SHIPPED)
@@ -869,9 +887,10 @@ export class AgentList {
       px: wide(says),
       el: (this.within
         ? div().flex_none().child(el)
-        : this.cards.card(SHIPPED, t, el, () => shippedCard(t, rows, open), {
+        : this.cards.card(SHIPPED, t, el, () => shippedCard(t, rows, open, Boolean(head)), {
             beside: true,
-            width: shippedWidth(rows),
+            head,
+            width: shippedWidth(rows, Boolean(head)),
             inside: `agent-${lead}`,
             past: ROW_X - PRESS_X,
           })

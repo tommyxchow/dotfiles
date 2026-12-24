@@ -12,10 +12,12 @@ import {
   focus_handle,
   nested,
 } from "../../test/fake-host.mjs";
+import { DRAWING, saysOf } from "./town.js";
 
 const { stateColor, workState } = await loadMod("../shared/work-states.js"),
   { Work } = await loadMod("../mods/tc-side/work.js"),
-  { dress } = await loadMod("../shared/look.js");
+  { dress } = await loadMod("../shared/look.js"),
+  { setStill } = await import("../../shared/motion.js");
 // A step still ahead and one that's done, as the sidebar's look has them.
 const { next: ahead, done, skipped } = dress(theme()).look.steps;
 // What a status says without its time, which is when the test ran.
@@ -968,6 +970,218 @@ test("a busy day's card stops at seven and counts the rest, and never leaves out
   assert.equal(text(find(card, "shipped-card-more")), "15 more in Activity");
   row("shipped-card-more").handlers.on_click({}, cx);
   assert.deepEqual(host.ran, [["tc-docs.activity=shipped", undefined]]);
+});
+
+// Early in the afternoon, so neither the sky nor the date turns while a test steps ahead.
+const atOne = (t) => t.mock.timers.enable({ apis: ["Date"], now: new Date().setHours(13, 0, 0, 0) });
+// Three things that shipped today, and the picture draw-town.mjs left of them, as its list has it.
+const town = (more = {}) => {
+  const noon = new Date().setHours(12, 0, 0, 0),
+    log = [
+      shippedAt("a", noon, "feat(nav): add a menu"),
+      shippedAt("b", noon - 3_600_000, "fix: keep the row"),
+      shippedAt("c", noon - 3_500_000, "docs: say how"),
+    ],
+    picture = {
+      key: "drawn",
+      drawing: DRAWING,
+      file: "drawn.webp",
+      before: "drawn-before.webp",
+      high: 90,
+      theme: "dark",
+      now: noon,
+      beats: false,
+      most: false,
+      rows: log.map(({ id, at }) => ({ id, at, app: "claude" })),
+      fresh: ["a"],
+      ...more,
+    };
+  return {
+    log,
+    readTextFile: async (path) =>
+      path.endsWith("shipped-town/town.json") ? JSON.stringify({ pictures: [picture] }) : null,
+  };
+};
+const shownIn = (card) => findAll(card, (n) => n.kind === "image").map(({ arg }) => arg);
+
+test("what shipped today is a town once it's drawn, each floor of it opens its own, and what's new lights up only the first time", async () => {
+  const { row, restOn, side, cx, settle, fire } = await sidebar(town());
+  row("hq-shipped");
+  side.agents.town.tick(cx);
+  await settle();
+  const card = restOn("hq-shipped");
+  assert.deepEqual(shownIn(card), ["shipped-town/drawn.webp", ...Array(2).fill("shipped-town/drawn-before.webp")]);
+  assert.match(text(card), /^3shipped today11am12pmAdd a menu12:00pmKeep the row11:00am/);
+  assert.equal(style(find(card, "town-unlit-0"), "opacity"), 1, "dark as the card opens");
+  fire();
+  assert.equal(style(row("town-unlit-0"), "opacity"), 0);
+  row("floor-b").handlers.on_click({}, cx);
+  assert.deepEqual(
+    host.ran.map(([command]) => command),
+    ["tc-docs.activity=shipped/b"],
+  );
+  assert.ok(
+    !shownIn(restOn("hq-shipped")).includes("shipped-town/drawn-before.webp"),
+    "they've been seen, so the dark town isn't drawn",
+  );
+});
+
+test("with less motion asked for, what's new in the town is lit from the start", async () => {
+  const { row, restOn, side, cx, settle } = await sidebar(town());
+  row("hq-shipped");
+  side.agents.town.tick(cx);
+  await settle();
+  setStill(true);
+  try {
+    assert.deepEqual(shownIn(restOn("hq-shipped")), ["shipped-town/drawn.webp"]);
+  } finally {
+    setStill(false);
+  }
+});
+
+test("yesterday's town never stands for today's, and until today's is drawn the card is the list", async () => {
+  const { row, restOn, side, cx, settle } = await sidebar(town({ now: Date.now() - 86_400_000 }));
+  row("hq-shipped");
+  side.agents.town.tick(cx);
+  await settle();
+  const card = restOn("hq-shipped");
+  assert.deepEqual(shownIn(card), []);
+  assert.match(text(card), /^Shipped today3Add a menu/);
+});
+
+test("the town is drawn a while after the last thing shipped, once, with nothing said of what it was, and later when the computer can't now", async (t) => {
+  atOne(t);
+  const asked = [],
+    says = [{ waits: "memory is short" }, { drawn: "new" }];
+  const { row, side, cx, settle } = await sidebar({
+      ...town({ key: "old" }),
+      exec: async (_command, [script, told]) => {
+        if (!script.endsWith("draw-town.mjs")) return new Promise(() => {});
+        asked.push(told);
+        return { code: 0, stdout: JSON.stringify(says[asked.length - 1]) };
+      },
+    }),
+    tick = async (after) => {
+      row("hq-shipped");
+      side.agents.town.wants.at = now + after;
+      side.agents.town.tick(cx, now + after);
+      await settle();
+      await settle();
+      return asked.length;
+    },
+    now = Date.now();
+  assert.equal(await tick(0), 0, "it first looks at what's drawn");
+  assert.equal(await tick(2000), 0, "more may ship right after");
+  assert.equal(await tick(20_000), 1);
+  assert.deepEqual(JSON.parse(asked[0]).fresh, ["a", "b", "c"]);
+  assert.doesNotMatch(asked[0], /menu|nav/, "other programs can read a command's words");
+  assert.equal(await tick(30_000), 1, "it leaves a computer short on memory alone for a while");
+  assert.equal(await tick(210_000), 2);
+  row("hq-shipped");
+  side.agents.town.tick(cx, Date.now() + 600_000);
+  await settle();
+  await settle();
+  assert.equal(asked.length, 2, "nobody has drawn the row in a while, so there's no card to draw for");
+});
+
+test("a town is on the card from the moment it's drawn, and the words over it keep up while another waits its turn", async (t) => {
+  atOne(t);
+  let list = null;
+  const { log } = town(),
+    noon = new Date().setHours(12, 0, 0, 0),
+    // Two yesterday and one the day before, or it can't know it has all of yesterday.
+    before = [24, 25, 48].map((hours) => shippedAt(`y${hours}`, noon - hours * 3_600_000, `fix: a ${hours}`)),
+    { row, side, cx, settle } = await sidebar({
+      log: [...log, ...before],
+      readTextFile: async (path) => (path.endsWith("town.json") ? list : null),
+      exec: async (_command, [script]) =>
+        script.endsWith("draw-town.mjs")
+          ? { code: 0, stdout: JSON.stringify({ waits: "on battery" }) }
+          : new Promise(() => {}),
+    }),
+    its = side.agents.town,
+    says = () => saysOf(its.asked.day);
+  let draws = 0,
+    now = Date.now();
+  its.redraw = () => draws++;
+  const tick = async (after) => {
+    now += after;
+    its.wants.at = now;
+    its.tick(cx, now);
+    await settle();
+    await settle();
+  };
+  row("hq-shipped");
+  await tick(0);
+  assert.equal(says(), "1 more than yesterday");
+  await tick(1000);
+  await tick(20_000); // Now it's on battery, and waits.
+  const { rows } = its.wants;
+  its.today(theme(), [{ ...rows[0], entry: { ...rows[0].entry, id: "d" } }, ...rows], its.wants.log);
+  draws = 0;
+  await tick(1000);
+  assert.deepEqual([says(), draws], ["2 more than yesterday", 1]);
+  // Another window drew it.
+  list = JSON.stringify({
+    pictures: [{ key: its.asked.key, drawing: DRAWING, theme: "dark", now, rows: [], fresh: [] }],
+  });
+  its.today(theme(), [...its.wants.rows], its.wants.log);
+  its.read = false; // As when something ships.
+  draws = 0;
+  await tick(1000);
+  assert.deepEqual([its.pictures.length, draws], [1, 1]);
+  list = list.replace(`"drawing":${DRAWING}`, '"drawing":0');
+  await its.load(cx);
+  assert.equal(
+    its.pictures.length,
+    0,
+    "one from before the drawing changed doesn't have its floors where they're pointed at",
+  );
+});
+
+test("a town this code can't use is asked for once, not four times a second", async (t) => {
+  atOne(t);
+  let asks = 0;
+  const { row, side, cx, settle } = await sidebar({
+      ...town({ drawing: 0 }),
+      exec: async (_command, [script]) => {
+        if (!script.endsWith("draw-town.mjs")) return new Promise(() => {});
+        asks++;
+        return { code: 0, stdout: JSON.stringify({ drawn: "drawn" }) };
+      },
+    }),
+    its = side.agents.town;
+  row("hq-shipped");
+  for (let i = 0; i < 240; i++) {
+    t.mock.timers.tick(250);
+    its.wants.at = Date.now();
+    its.tick(cx);
+    await settle();
+  }
+  assert.equal(asks, 1);
+});
+
+test("past midnight, yesterday's town isn't drawn again as the new day's", async (t) => {
+  atOne(t);
+  const asked = [],
+    { row, side, cx, settle } = await sidebar({
+      ...town({ key: "old" }),
+      exec: async (_command, args) => {
+        if (!args[0].endsWith("draw-town.mjs")) return new Promise(() => {});
+        asked.push(args);
+        return { code: 0, stdout: "{}" };
+      },
+    }),
+    its = side.agents.town,
+    midnight = new Date().setHours(24, 0, 0, 0);
+  row("hq-shipped");
+  for (let at = 1000; at < 100_000; at += 13_000) {
+    its.wants.at = midnight + at;
+    its.tick(cx, midnight + at);
+    await settle();
+    await settle();
+  }
+  assert.equal(asked.length, 0);
 });
 
 test("with several projects on the go each thing says its own, and a press on the count shows them all", async () => {

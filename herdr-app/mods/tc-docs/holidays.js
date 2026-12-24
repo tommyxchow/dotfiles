@@ -1,5 +1,5 @@
 // What the characters on agents' cards wear on a holiday (characters.js), for a day or three, and always holding still. They're the days the
-// United States keeps for fun, New York and California's among them, and none of its solemn ones, like Memorial Day.
+// United States keeps for fun, some only in a few states, and none of its solemn ones, like Memorial Day.
 //
 // To change it: a day is one line in HOLIDAYS. `on` is its dates, as month-day, or whether a date is one, on this computer's own
 // clock. `wears` is what goes on the character or `behind` it: a drawing in this folder, how many px wide and tall it is, and where

@@ -127,6 +127,7 @@ export const PARTS = {
     "activity-*": "Activity in the sidebar: a row",
     "shipped-card-more": "What shipped: more",
     "shipped-*": "What shipped: one of them",
+    "floor-*": "What shipped: a floor of the town",
     usage: "Usage rings",
     "usage-*-close": "Usage: close a session",
     "usage-*": "Usage: go to a session",

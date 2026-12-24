@@ -1,0 +1,138 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, mkdirSync, readFileSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { drawTown, listIn, locked, onBattery } from "./draw-town.mjs";
+import { DRAWING } from "./town.js";
+import { tempFolder } from "../../test/temp-folder.mjs";
+
+const now = new Date(2026, 11, 22, 15).getTime(),
+  rows = [
+    { id: "a", at: now - 60_000, app: "claude" },
+    { id: "b", at: now - 7_200_000, app: "opencode" },
+  ];
+// The script with a browser that hands back made-up pictures, and what it was asked to draw.
+function drawer(more = {}) {
+  const asked = [],
+    closed = [],
+    picture = (words) => Buffer.from(words).toString("base64");
+  return {
+    asked,
+    closed,
+    memory: async () => 60,
+    battery: async () => false,
+    launch: async () => ({
+      newPage: async () => ({
+        cdp: {
+          evaluate: async (script) => {
+            asked.push(JSON.parse(script.slice(script.lastIndexOf(")({") + 2, -1)));
+            return { shots: [picture("lit"), ...(asked.at(-1).twice ? [picture("unlit")] : [])], rounds: 64 };
+          },
+        },
+      }),
+      close: async () => closed.push(true),
+    }),
+    ...more,
+  };
+}
+const ask = (folder, more = {}) => ({
+  folder,
+  key: "one",
+  theme: "dark",
+  now,
+  beats: false,
+  most: false,
+  rows,
+  ...more,
+});
+
+test("a drawing is kept with what it shows, and once it's there nobody draws it again", async () => {
+  const folder = join(tempFolder("town-"), "town"),
+    how = drawer();
+  assert.equal((await drawTown(ask(folder, { fresh: ["a"] }), how)).drawn, "one");
+  const [picture] = listIn(folder);
+  assert.deepEqual(
+    [
+      picture.drawing,
+      picture.rows,
+      picture.fresh,
+      readFileSync(join(folder, picture.file), "utf8"),
+      readFileSync(join(folder, picture.before), "utf8"),
+    ],
+    [DRAWING, rows, ["a"], "lit", "unlit"],
+  );
+  assert.equal((await drawTown(ask(folder), how)).drawn, "one");
+  assert.deepEqual([how.asked.length, how.closed.length], [1, 1], "and its browser is closed");
+  assert.deepEqual(
+    readdirSync(folder).sort(),
+    ["one-before.webp", "one.webp", "town.json"],
+    "with nothing left behind",
+  );
+});
+
+test("it stays out of the way on battery, while memory is short, and while another window draws", async () => {
+  const folder = join(tempFolder("town-"), "town");
+  mkdirSync(folder);
+  const waits = async (more) => {
+    const how = drawer(more),
+      said = await drawTown(ask(folder), how);
+    assert.equal(how.asked.length, 0);
+    return said.waits;
+  };
+  assert.equal(await waits({ battery: async () => true }), "on battery");
+  assert.equal(await waits({ memory: async () => 90 }), "memory is short");
+  const done = locked(folder);
+  assert.equal(await waits({}), "another window draws it");
+  // One that was stopped midway doesn't keep the rest out for good.
+  const old = new Date(Date.now() - 10 * 60_000);
+  utimesSync(join(folder, "drawing"), old, old);
+  assert.equal((await drawTown(ask(folder), drawer())).drawn, "one");
+  // And that one, once it goes on after all, leaves the next one's lock alone.
+  writeFileSync(join(folder, "drawing"), "another");
+  done();
+  assert.ok(existsSync(join(folder, "drawing")));
+});
+
+test("only the last few pictures stay, and one that goes wrong takes none of them away", async () => {
+  const folder = join(tempFolder("town-"), "town");
+  for (let i = 0; i < 6; i++) await drawTown(ask(folder, { key: `n${i}`, fresh: ["a"] }), drawer());
+  writeFileSync(join(folder, "yours.txt"), "not a picture of its own");
+  const kept = listIn(folder).map(({ key }) => key);
+  assert.deepEqual(kept, ["n5", "n4", "n3", "n2"]);
+  assert.deepEqual([existsSync(join(folder, "n1.webp")), existsSync(join(folder, "n1-before.webp"))], [false, false]);
+  const broken = await drawTown(
+    ask(folder, { key: "n6" }),
+    drawer({ launch: () => Promise.reject(new Error("No Chrome found.")) }),
+  );
+  assert.equal(broken.fails, "No Chrome found.");
+  assert.deepEqual(
+    listIn(folder).map(({ key }) => key),
+    kept,
+  );
+  assert.equal((await drawTown(ask(folder, { key: "n6" }), drawer())).drawn, "n6", "and the next one gets its turn");
+  assert.ok(existsSync(join(folder, "yours.txt")));
+  // A list that broke knows none of the pictures there, and one that was stopped leaves half a file.
+  writeFileSync(join(folder, "town.json"), '{"pictures": [');
+  writeFileSync(join(folder, "n7.webp.4242"), "half");
+  await drawTown(ask(folder, { key: "n8" }), drawer());
+  assert.deepEqual(readdirSync(folder).sort(), ["n8.webp", "town.json", "yours.txt"]);
+});
+
+test("a browser that never answers is closed, and says so", async () => {
+  const folder = join(tempFolder("town-"), "town"),
+    how = drawer({ deadline: 30 }),
+    { launch } = how;
+  how.launch = async () => ({ ...(await launch()), newPage: () => new Promise(() => {}) });
+  assert.equal((await drawTown(ask(folder), how)).fails, "it took too long");
+  assert.deepEqual([how.closed.length, readdirSync(folder)], [1, []]);
+});
+
+test("it asks each system for the battery its own way, and one that can't say counts as plugged in", async () => {
+  const says = (stdout) => async () => ({ stdout });
+  assert.equal(await onBattery("win32", says("Offline\r\n")), true);
+  assert.equal(await onBattery("win32", says("Online\r\n")), false);
+  assert.equal(await onBattery("darwin", says("Now drawing from 'Battery Power'\n")), true);
+  assert.equal(await onBattery("darwin", says("Now drawing from 'AC Power'\n")), false);
+  assert.equal(await onBattery("darwin", () => Promise.reject(new Error("no pmset"))), false);
+  assert.equal(await onBattery("linux", says("Offline")), false);
+});
