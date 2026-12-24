@@ -16,8 +16,7 @@ import { CARD_ROOM } from "./hover-card.js";
 import { ICON, TEXT } from "./look.js";
 import { forChat } from "./for-chat.js";
 import { called } from "./hq.js";
-import { copyMark, replyMark, selectable } from "./select.js";
-import { find } from "./type-into.js";
+import { copyMark, selectable } from "./select.js";
 import { namedSteps } from "./steps-view.js";
 import { stateColor, stateMark, stateSaid, stateWords, stepState } from "./work-states.js";
 
@@ -135,8 +134,8 @@ export const cardMeter = (t, { id, context, model }) =>
 
 // What its one line is, by its state. The head says that one needs you, so what it asks stands on its own.
 const DOING = { blocked: "", working: "Now", waiting: "Now" };
-// `id` is its own within the card. With `copies`, buttons beside the title copy that, or put it in the box of the session `to`.
-export const cardWords = (t, id, title, words, { color = t.foreground, copies = null, to = null } = {}) =>
+// `id` is its own within the card. With `copies`, a button beside the title copies that.
+export const cardWords = (t, id, title, words, { color = t.foreground, copies = null } = {}) =>
   v_flex()
     .when(Boolean(title), (el) =>
       el.child(
@@ -146,12 +145,8 @@ export const cardWords = (t, id, title, words, { color = t.foreground, copies = 
           .when(Boolean(copies), (row) =>
             row.child(
               h_flex()
-                .gap(2)
                 .mr(-4) // Copy's glyph ends where the card's lines do.
-                .children([
-                  ...(to ? [replyMark(t, `${id}-reply`, copies, to)] : []),
-                  ...copyMark(t, `${id}-copy`, copies),
-                ]),
+                .children(copyMark(t, `${id}-copy`, copies)),
             ),
           ),
       ),
@@ -247,7 +242,6 @@ export function agentCard(t, facts) {
           said !== doing &&
           cardWords(t, `card-said-${id}`, "Last said", said, {
             copies: forChat(said, `${called(name, id)} (${id}), the last thing it said`),
-            to: find(id) && { address: id, name: called(name, id) },
           }),
         did.length > 0 &&
           v_flex()

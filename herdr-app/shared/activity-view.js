@@ -21,7 +21,6 @@ import { ICON, lookOf } from "./look.js";
 import { TWO_BUTTONS, copyButton, withButton } from "./page.js";
 import { NAME_GAP } from "./session-line.js";
 import { inRepo, projectIn, withProject } from "./projects.js";
-import { startOf } from "./select.js";
 import { tipOn } from "./tip.js";
 import { ownTitle } from "./titles.js";
 import { typeInto } from "./type-into.js";
@@ -307,8 +306,9 @@ export class ChatCopy {
         cx.notify();
       });
     };
+    // What you add starts on a line of its own.
     const to = answers(entry),
-      reply = (cx) => cx.spawn((cx) => typeInto(to, startOf(entryForChat(entry)), null, cx));
+      reply = (cx) => cx.spawn((cx) => typeInto(to, `${entryForChat(entry)}\n\n`, null, cx));
     return withButton(
       id,
       text,
