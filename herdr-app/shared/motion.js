@@ -37,7 +37,7 @@ const SWAP = { duration: 160, delay: EMPTY.duration, easing: "ease-out" },
   SWAP_FILL = { ...FILL, delay: SWAP.delay + SWAP.duration },
   SWAP_MS = SWAP_FILL.delay + SWAP_FILL.duration;
 // A check drawn from left to right, the small reward for something that worked. Slow enough to see.
-const DRAW = { duration: 260, easing: "ease-out" };
+export const DRAW = { duration: 260, easing: "ease-out" };
 // An answer as it goes. What wasn't picked fades, then it all closes up in one move, and Herdr plays both from one draw:
 // a draw for each step is what made it stutter, since a page takes longer to draw than a step lasts.
 const LET_GO = { duration: 140, easing: "ease-out" },

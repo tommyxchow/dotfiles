@@ -332,7 +332,8 @@ test("an answer on Home shows at once, goes to the sidebar with Send, and the ne
   const { HOME_ANSWERS } = await loadMod("../shared/home-data.js"),
     { told, tell } = await loadMod("../shared/tell.js"),
     page = await mod(shared(asks([answered("7"), answered("8")]), work())),
-    asked = () => (told(HOME_ANSWERS) ?? []).map(({ id, name, letter, send }) => [id, name, letter, send]);
+    asked = () => (told(HOME_ANSWERS) ?? []).map(({ id, name, letter, send }) => [id, name, letter, send]),
+    red = (id) => style(page.at(`needs-question ${id}-red`), "opacity");
   tell(HOME_ANSWERS, []);
   page.click("needs-question 7-answer-b");
   assert.deepEqual(asked(), [["question 7", "The second", "b", false]]);
@@ -341,8 +342,10 @@ test("an answer on Home shows at once, goes to the sidebar with Send, and the ne
   assert.deepEqual(asked()[1], ["question 7", "The second", "b", true]);
   page.click("needs-question 7-answer-a");
   assert.equal(asked().length, 2, "nothing more while it's on its way");
+  assert.equal(red(7), 1, "and red till it's there");
   pointer(page)(true);
   need([answered("8")], { went: ["question 7"] });
+  assert.deepEqual([red(7), red(8)], [0, 1], "the red goes with the check, on that one only");
   assert.ok(page.at("needs-question 8-answers"), "also under a pointer, since you answered it here");
   page.click("needs-question 8-answer-a");
   assert.equal(asked().length, 2, "a press that quick was for what was there before");

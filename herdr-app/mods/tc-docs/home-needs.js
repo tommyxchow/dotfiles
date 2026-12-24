@@ -4,7 +4,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { run, shared } from "herdr";
-import { glow, edgeRed } from "./glow.js";
+import { glow } from "./glow.js";
 import { answerRows } from "./answer-rows.js";
 import { actionButton, actionWidth } from "./shared/actions.js";
 import { hung, textButton } from "./shared/buttons.js";
@@ -15,7 +15,7 @@ import { harnessIcon } from "./shared/app-icon.js";
 import { ICON, TEXT, dress, lookOf, mix } from "./shared/look.js";
 import { LEAVE, LEAVE_GAP, leaveOf, leavePx, leaveWords } from "./shared/leave.js";
 import { textPx, twoLines } from "./shared/lines.js";
-import { DRIFT, PICK, checkOver, lifted, lit } from "./shared/motion.js";
+import { DRIFT, NO_FILL, PICK, checkOver, lifted, lit } from "./shared/motion.js";
 import { askIn, cardsUnder } from "./shared/red-card.js";
 import { tipOn } from "./shared/tip.js";
 import { count, day } from "./shared/format.js";
@@ -485,6 +485,7 @@ function card(t, item, room, tight, done, open, { action: actionOn, still, holds
           done || answer.busy || answer.sending
             ? null
             : (letter, send, cx) => counts() && answers.press(item.id, item.answer, letter, send, cx),
+          done,
         )
           .pt(8)
           .pb(3)
@@ -495,7 +496,7 @@ function card(t, item, room, tight, done, open, { action: actionOn, still, holds
     name,
     lit(t, `${name}-card`, h_flex().bg(t.background), {
       radius: box - 1,
-      color: red(0.06),
+      color: done ? NO_FILL : red(0.06),
       press: red(0.1),
       layer: name,
     })
@@ -506,14 +507,14 @@ function card(t, item, room, tight, done, open, { action: actionOn, still, holds
       .items_start()
       .rounded(box)
       .border_1()
-      .border_color(edgeRed(t))
+      .border_color(NO_FILL)
       .cursor_pointer()
       .map(tipOn(t, `${name}-card`, open ? tip : closedTip || null))
       .on_click((_e, cx) => {
         go(cx);
         cx.notify();
       })
-      .child(glow(t, box - 1))
+      .children(glow(t, name, box, done))
       .child(
         h_flex()
           .h(ASK_LINE)

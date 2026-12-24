@@ -70,10 +70,11 @@ export class Pressed {
 }
 
 // `answer` is one of Pressed's, `room` how wide the rows are, and `press(letter, send, cx)` what a press does, or null while none counts.
-export function answerRows(t, name, answer, room, press) {
+// `done` is once the answer went, when nothing in the card is red any more.
+export function answerRows(t, name, answer, room, press, done = false) {
   const { options, picked, note, to, at, app, failed, busy, sending, comments = 0 } = answer,
     { corner } = lookOf(t),
-    fill = mix(t.background, t.needs, 0.03),
+    fill = done ? NO_FILL : mix(t.background, t.needs, 0.03),
     inner = room - 2 * PAD - 2 - LETTER.box - 10 - 12,
     named = sendPx(`Send to ${to}`) + iconPx(app),
     names = textPx(to, TEXT) <= WHO && inner - named >= LEAST,
@@ -110,7 +111,7 @@ export function answerRows(t, name, answer, room, press) {
           .items_center()
           .rounded(corner)
           .border_1()
-          .border_color(on ? `${t.foreground}90` : edgeRed(t))
+          .border_color(on ? `${t.foreground}90` : done ? t.border : edgeRed(t))
           .bg(fill)
           .when(Boolean(press), (el) => el.map(lights(t, id, { radius: corner - 1, color: on ? NO_FILL : t.hover })))
           .relative()

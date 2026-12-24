@@ -343,7 +343,7 @@ import { Wait } from "./shared/skeleton.js";
 import { docsSkeleton, headFrame, rowFrame, saysFrame, shapeFrom, shorten, sideFrame } from "./docs-skeleton.js";
 import { HEAD as HEAD_TALL, MELTS, pageEdge, pageLamp, turned } from "./shared/lamp.js";
 import { quoted } from "./shared/notice.js";
-import { glow, edgeRed } from "./glow.js";
+import { glow } from "./glow.js";
 import { isNewSection, outlineOf, readingAt } from "./outline.js";
 import { headingOver, sectionsLeft, ChangesBar, Stepper, counted, landing, placed } from "./changes.js";
 import { keeps } from "./keeps.js";
@@ -3337,7 +3337,7 @@ export default class Docs extends View {
       `card-${doc.key}`,
       lit(t, `doc-${doc.key}`, h_flex().bg(t.background), {
         radius: box - 1,
-        color: red(0.06),
+        color: done ? NO_FILL : red(0.06),
         press: red(0.1),
         layer: `card-${doc.key}`,
       })
@@ -3347,14 +3347,14 @@ export default class Docs extends View {
         .rounded(box)
         .cursor_pointer()
         .border_1()
-        .border_color(edgeRed(t))
+        .border_color(NO_FILL)
         // One less for the border. A tight pane has the same room on both sides of it, which its list makes on the right.
         .when(!tight, (e) => e.px(pad - 1))
         .when(tight, (e) => e.ml(text - 14).px(13))
         .on_click((_e, cx) => open(cx))
         .map(tipOn(t, `doc-${doc.key}`, tip))
         .when(!done, (e) => e.on_mouse_down("right", (e, cx) => this.askRow(doc, e, cx)))
-        .child(glow(t, box - 1))
+        .children(glow(t, `card-${doc.key}`, box, done))
         .child(
           h_flex()
             .h(22)

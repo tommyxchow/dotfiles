@@ -2922,6 +2922,17 @@ test("the last one marked done takes Still waiting with it, once the pointer has
   assert.match(list(), /All docsBy dayBy kindLast 7 days2/);
 });
 
+test("a doc's card loses its red as the check of what you marked done is drawn", async () => {
+  const page = await open({ "new.md": "# New\n\nVerdict: needs you: pick one.\n" }, here),
+    red = () => style(find(page.draw(), `card-${key("new.md")}-red`), "opacity");
+  assert.equal(red(), 1);
+  find(page.draw(), `doc-${key("new.md")}`).handlers["on_mouse_down right"]({ position: { x: 500, y: 300 } }, page.cx);
+  page.draw();
+  Object.assign(page.docs, { pane: { x: 0, y: 0, width: 1400, height: 900 }, height: 900 });
+  click(find(page.draw(), "row-done"), page.cx);
+  assert.equal(red(), 0);
+});
+
 test("a right click on a doc offers what its hover does, and takes back one marked done anywhere in the list", async () => {
   const { docs, draw, cx, row } = await waiting({
       "old.md": "# Old\n\nVerdict: needs you: pick one.\n",
