@@ -4,10 +4,29 @@ import { findAll, host, loadMod, style, theme } from "../test/fake-host.mjs";
 
 const { linkTips, runsOf, spotsOf } = await loadMod("../shared/link-spots.js");
 
-// Every letter 10 wide and every line 20 high, in `wide` letters to a line, with a bullet 2 letters wide before the words.
+// Every letter 10 wide and every line 20 high, in `wide` letters to a line, with a bullet 2 letters wide before the words. An item of a
+// list stands 4 under the one over it, and one in another 3 letters further in.
 const bare = (words) => words.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/\*\*|`/g, "");
+const listed = (ask, wide) => {
+  let widest = 0,
+    high = 0;
+  for (const [i, line] of ask.words.split("\n").entries()) {
+    const [, room, words] = /^( *)- (.*)$/.exec(line),
+      inset = 2 + (room ? 3 : 0),
+      lines = [""];
+    for (const word of bare(words).split(" ")) {
+      const longer = lines.at(-1) ? `${lines.at(-1)} ${word}` : word;
+      if (ask.wide || longer.length + inset <= wide) lines[lines.length - 1] = longer;
+      else lines.push(word);
+    }
+    widest = Math.max(widest, inset + Math.max(...lines.map((line) => line.length)));
+    high += 20 * lines.length + (i ? 4 : 0);
+  }
+  return { width: 10 * widest, height: high };
+};
 const layer = (wide) => async (list) =>
   list.map((ask) => {
+    if (/^ *- /.test(ask.words)) return listed(ask, wide);
     const inset = /^- /.test(ask.words) ? 2 : 0,
       said = bare(ask.words.replace(/^- /, "")),
       lines = [""];
@@ -45,11 +64,68 @@ test("what can't be laid out in pieces has no boxes, and neither does code that 
     "![a picture](a.png)",
     "[named][one]",
     "> [a](b.md)",
-    "- [a](b.md)\n  - under it",
+    "- a\n  - ![a picture](a.png) and [a](b.md)",
+    "- a\n\n  ```\n  - x\n  ```\n  - [a](b.md)",
     "`[a](b.md)`",
   ])
     assert.deepEqual(await spots(source), [], source);
   assert.equal(runsOf("one\n\ntwo"), null);
+});
+
+test("a list in a list has each link where its own item is", async () => {
+  assert.deepEqual(await spots("- One [a](a.md)\n  - Two [b](b.md)\n- Three [c](c.md)", 40), [
+    ["a.md", 60, 0, 10],
+    ["b.md", 90, 24, 10],
+    ["c.md", 80, 48, 10],
+  ]);
+  // "One two three" / "four" and under it "Go on to a" / "link"
+  assert.deepEqual(await spots("- One two three four\n  - Go on to [a link](b.md)", 15), [
+    ["b.md", 140, 44, 10],
+    ["b.md", 50, 64, 40],
+  ]);
+});
+
+test("a link at the end of a long list doesn't have the list laid out for each of its words", async () => {
+  const list = `${"- Some words of an item in a long list\n  - and one under it\n".repeat(100)}- And [a link](b.md) at the end`;
+  let most = 0;
+  const lay = layer(60);
+  const found = await spotsOf(list, async (asks) => {
+    most = Math.max(
+      most,
+      asks.reduce((sum, { words }) => sum + words.length, 0),
+    );
+    return lay(asks);
+  });
+  assert.deepEqual(
+    found.map(({ x, y, width }) => [x, y, width]),
+    [[60, 200 * 24, 60]],
+  );
+  assert.ok(most < 14_000, `${most} letters in one draw`);
+});
+
+test("a list of contents, with a link in each line, is never laid out many times over in one draw", async () => {
+  const count = 60,
+    list = `- [Contents](#contents)${Array.from({ length: count }, (_, i) => `\n  - [Heading ${i}](#heading-${i})`).join("")}`,
+    lay = layer(60);
+  let most = 0;
+  const found = await spotsOf(list, async (asks) => {
+    most = Math.max(
+      most,
+      asks.reduce((sum, { words }) => sum + words.length, 0),
+    );
+    return lay(asks);
+  });
+  assert.equal(found.length, count + 1);
+  assert.deepEqual([found.at(-1).x, found.at(-1).y], [50, count * 24]);
+  assert.ok(most < 9000, `${most} letters in one draw`);
+});
+
+test("a list is read once, however many links are in it", async () => {
+  const list = `- Top${Array.from({ length: 24000 }, (_, i) => `\n  - ${i % 100 ? "a" : "[b](#b)"}`).join("")}`,
+    from = performance.now();
+  await spotsOf(list, async (asks) => asks.map(() => ({ width: 10, height: 24 })));
+  const took = performance.now() - from;
+  assert.ok(took < 1200, `${Math.round(took)}ms`);
 });
 
 test("a paragraph that is very long up to its last link is left alone", async () => {

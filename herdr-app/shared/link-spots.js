@@ -19,14 +19,32 @@ const CODE = /(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/y,
   BARE = /https?:\/\/[^\s<>]*[^\s<>.,:;!?'")\]*_]/y,
   STRONG = /(\*\*|__|\*|_|~~)(?=\S)([\s\S]*?\S)\1(?![*_])/y;
 const ITEM = /^ {0,3}(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?/;
-// What this can't lay out in pieces: a picture or HTML in the words, a link by a name, a second paragraph or a list under it.
-const NOT = /!\[|<[a-z/!]|\]\[|^\s*\[[^\]]+\]:|\n[ \t]*\n|\n\s*(?:[-*+]|\d+[.)])\s|\\\n|  \n|^\s*(?:>|#|```|~~~|\|)/im;
+// A list's item further in than the first, or after it, at the start of a line.
+const NEXT_ITEM = /^[ \t]*(?:[-*+]|\d+[.)])[ \t]+(?:\[[ xX]\][ \t]+)?/;
+// What this can't lay out in pieces: a picture or HTML in the words, a link by a name, or a line that ends where it's told to. And in one
+// item, a second paragraph or a list under it.
+const NOT = /!\[|<[a-z/!]|\]\[|^\s*\[[^\]]+\]:|\\\n|  \n|^\s*(?:>|#|```|~~~|\|)/im,
+  NOT_ONE = /\n[ \t]*\n|\n\s*(?:[-*+]|\d+[.)])\s/;
+
+// A list with others in it as its items, each { before, words }: what's over it, just as it's written, and its own with its bullet. Anything
+// else is one item with nothing over it.
+export function itemsOf(source) {
+  const items = [];
+  let at = 0;
+  for (const line of source.split("\n")) {
+    if (!items.length || (ITEM.test(source) && NEXT_ITEM.test(line)))
+      items.push({ before: source.slice(0, at), words: line });
+    else items.at(-1).words += `\n${line}`;
+    at += line.length + 1;
+  }
+  return items;
+}
 
 // A paragraph as `{ lead, runs, text }`: its bullet or number, and its words in runs that are written alike, each { text, open, close, url }.
 export function runsOf(source) {
-  const lead = ITEM.exec(source)?.[0] ?? "",
+  const lead = NEXT_ITEM.exec(source)?.[0] ?? "",
     said = source.slice(lead.length);
-  if (NOT.test(said)) return null;
+  if (NOT.test(said) || NOT_ONE.test(said)) return null;
   const runs = [];
   const add = (text, open, close, url) => {
     const last = runs.at(-1);
@@ -99,52 +117,107 @@ export function linksIn({ runs }) {
   return out;
 }
 
-const PASS = 30, // How many are laid out in one draw.
+const PASS = 30, // How many are laid out in one draw,
+  LETTERS = 6000, // and how much of a list they may have over them.
   MOST = 240; // Places in one paragraph, past which it has no previews: about 200 words up to its last link.
 
+// Longer than any bullet's inset, so the widest line of a list is the one it's on.
+const RULE = "m".repeat(24);
+// What sets how far in each item stands: its bullet and those of the items it's in. A number counts on from those over it, so where there is
+// one it's the bullets of the whole list up to there. In one pass, since a list can be long.
+function insetsOf(items) {
+  const chain = [],
+    inOf = (lead) => /^[ \t]*/.exec(lead)[0].length;
+  let all = "";
+  return items.map(({ words }) => {
+    const lead = NEXT_ITEM.exec(words)?.[0];
+    if (!lead) return "";
+    while (chain.length && inOf(chain.at(-1)) >= inOf(lead)) chain.pop();
+    chain.push(lead);
+    all += all ? `i\n${lead}` : lead;
+    return chain.some((one) => /\d/.test(one)) ? all : chain.join("i\n");
+  });
+}
+// All of them laid out, a few in each draw.
+async function inDraws(all, lay) {
+  const sizes = [];
+  for (let i = 0, next = 0; i < all.length; i = next) {
+    for (let letters = 0; next < all.length && next < i + PASS && (next === i || letters < LETTERS); next++)
+      letters += all[next].words.length;
+    sizes.push(...(await lay(all.slice(i, next))));
+  }
+  return sizes;
+}
 // Finds them: `lay(list)` gives the size of each { words, wide } laid out, and the answer is each link's boxes, one for each line it's on.
+// An item in a list is laid out under all that's over it, as it's drawn, so its place in the list comes with it.
 export async function spotsOf(source, lay) {
-  const said = runsOf(source),
-    links = said ? linksIn(said) : [];
-  if (!links.length) return [];
-  const { text, lead } = said,
-    end = links.at(-1).to,
-    all = [...placesIn(text), text.length],
-    ends = all.slice(0, all.findIndex((at) => at >= end) + 1);
-  if (ends.length > MOST) return [];
-  const up = ends.map((to) => ({ words: lead + slice(said, 0, to), wide: false })),
-    tall = [];
-  for (let i = 0; i < up.length; i += PASS)
-    tall.push(...(await lay(up.slice(i, i + PASS))).map(({ height }) => height));
-  const one = tall[0],
-    lineOf = tall.map((high) => Math.round(high / one) - 1);
-  const starts = [];
-  lineOf.forEach((line, i) => (starts[line] ??= i ? ends[i - 1] : 0));
-  const parts = links.flatMap((link) =>
-    starts.flatMap((start, line) => {
-      const from = Math.max(link.from, start),
-        to = Math.min(link.to, starts[line + 1] ?? Infinity);
-      return text.slice(from, to).trim() ? [{ link, line, start, from, to }] : [];
-    }),
+  if (NOT.test(source)) return [];
+  const every = itemsOf(source),
+    insets = insetsOf(every);
+  const items = every.flatMap(({ before, words }, i) => {
+    const said = runsOf(words),
+      links = said ? linksIn(said) : [];
+    if (!links.length) return [];
+    const all = [...placesIn(said.text), said.text.length],
+      end = links.at(-1).to;
+    return [
+      { said, links, before, inset: said.lead && insets[i], ends: all.slice(0, all.findIndex((at) => at >= end) + 1) },
+    ];
+  });
+  if (!items.length || items.reduce((sum, { ends }) => sum + ends.length, 0) > MOST) return [];
+  // The words over an item only move it down, so they're laid out once, for its place, and its lines are found with the bullets alone.
+  const up = [
+      { words: RULE.slice(0, 1), wide: true },
+      ...items.flatMap(({ said, before, inset, ends }) => [
+        { words: before + said.lead + slice(said, 0, ends[0]), wide: false },
+        ...ends.map((to) => ({ words: inset + slice(said, 0, to), wide: false })),
+      ]),
+    ],
+    tall = (await inDraws(up, lay)).map(({ height }) => height);
+  const one = tall.shift(),
+    parts = [];
+  for (const { said, links, inset, ends } of items) {
+    const { text } = said,
+      top = tall.shift() - one,
+      high = tall.splice(0, ends.length),
+      starts = [];
+    high.forEach((its, i) => (starts[Math.round((its - high[0]) / one)] ??= i ? ends[i - 1] : 0));
+    for (const link of links)
+      starts.forEach((start, line) => {
+        const from = Math.max(link.from, start),
+          to = Math.min(link.to, starts[line + 1] ?? Infinity);
+        if (text.slice(from, to).trim())
+          parts.push({
+            link,
+            y: top + line * one,
+            inset,
+            upTo: slice(said, start, to),
+            words: slice(said, from, to),
+          });
+      });
+  }
+  // Every bullet's inset once.
+  const leads = [...new Set(parts.map(({ inset }) => inset).filter(Boolean))];
+  const sizes = await inDraws(
+    [
+      ...parts.flatMap(({ upTo, words }) => [
+        { words: upTo, wide: true },
+        { words, wide: true },
+      ]),
+      { words: RULE, wide: true },
+      ...leads.map((lead) => ({ words: lead + RULE, wide: true })),
+    ],
+    lay,
   );
-  const word = /\S+/.exec(text)[0].length;
-  const sizes = await lay([
-    ...parts.flatMap(({ start, from, to }) => [
-      { words: slice(said, start, to), wide: true },
-      { words: slice(said, from, to), wide: true },
-    ]),
-    { words: lead + slice(said, 0, word), wide: true },
-    { words: slice(said, 0, word), wide: true },
-  ]);
-  const inset = lead ? sizes.at(-2).width - sizes.at(-1).width : 0;
-  return parts.map(({ link, line }, i) => {
-    const wide = sizes[2 * i + 1].width;
+  const [rule, ...wide] = sizes.slice(2 * parts.length).map(({ width }) => width);
+  return parts.map(({ link, y, inset }, i) => {
+    const { width } = sizes[2 * i + 1];
     return {
       url: link.url,
       bare: link.bare,
-      x: inset + sizes[2 * i].width - wide,
-      y: line * one,
-      width: wide,
+      x: (inset ? wide[leads.indexOf(inset)] - rule : 0) + sizes[2 * i].width - width,
+      y,
+      width,
       height: one,
     };
   });

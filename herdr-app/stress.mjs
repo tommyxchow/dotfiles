@@ -109,12 +109,12 @@ export function doc(title, parts, { asks = false, lines = 24 } = {}) {
   );
 }
 
-// A page of links, three to a paragraph: to a doc, to a commit and to a page nothing is known of.
+// A page of links, three to a paragraph: to a doc, to a commit and to a page nothing is known of. Every fourth is a list with one in it.
 const links = (parts) =>
   `# A page of links\n\n${Array.from(
     { length: parts },
     (_, i) =>
-      `${said(14, i)} [${said(3, i)}](../work-${i}/plan.md) ${said(12, i + 2)} [${said(2, i)}](https://github.com/me/shop/commit/${String(i).padStart(7, "a")}) ${said(9, i)} [${said(4, i)}](https://example.com/${i}).`,
+      `${i % 4 === 3 ? `- ${said(8, i)}\n  - ` : ""}${said(14, i)} [${said(3, i)}](../work-${i}/plan.md) ${said(12, i + 2)} [${said(2, i)}](https://github.com/me/shop/commit/${String(i).padStart(7, "a")}) ${said(9, i)} [${said(4, i)}](https://example.com/${i}).`,
   ).join("\n\n")}\n`;
 
 // A plain PNG with a few blocks of color, so a big one is quick to make.
