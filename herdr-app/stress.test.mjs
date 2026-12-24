@@ -58,7 +58,7 @@ test("what sessions say fails when each change has the panels draw for too long,
   const over = (drawing, times) => talkOf({ name: "it", drawing, times }).over;
   assert.equal(over(100, 20), false);
   assert.equal(over(1160, 20), true);
-  assert.equal(over(0, 0), true);
+  for (const times of [0, 20]) assert.equal(over(0, times), true, "nothing drew, so nothing was measured");
 });
 
 test("installs fail when the panels wait for too much as they start, or for more after each one", () => {

@@ -901,15 +901,16 @@ async function talk({ app, steps }) {
   return results;
 }
 export function talkOf({ name, drawing, times, panels = {} }) {
+  // The row of docs draws for each, so a run in which nothing did has measured nothing.
   const each = drawing / times,
-    over = !(each <= A_CHANGE_MS),
+    over = !(each > 0 && each <= A_CHANGE_MS),
     most = Object.entries(panels)
       .sort(([, a], [, b]) => b.ms - a.ms)
       .slice(0, 3)
       .map(([panel, { draws, ms }]) => `${panel} ${ms}ms in ${draws}`);
   return {
     over,
-    says: `${over ? "OVER" : "ok  "}  a change to ${name} has our panels draw for ${each.toFixed(1)}ms (at most ${A_CHANGE_MS}); most went to ${most.join(", ")}`,
+    says: `${over ? "OVER" : "ok  "}  a change to ${name} has our panels draw for ${each.toFixed(1)}ms (at most ${A_CHANGE_MS}); ${most.length ? `most went to ${most.join(", ")}` : "none of them drew, so this says nothing: run it again"}`,
   };
 }
 
