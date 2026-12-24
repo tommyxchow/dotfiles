@@ -136,10 +136,13 @@ const centered = (wide, { column, reach = 0, past = 0 }) => ({
   out: Math.min(reach, Math.max(wide - column - past, Math.round((wide - column) / 2))),
 });
 
-// The same for a table, which goes past the text's edges only when its own words need it, as far on both
-// sides where there's room on both or else to the right, and off that only where its columns would get too narrow. Code stays in the text's column, where
-// it scrolls or wraps. `full` is how wide a table is that no room is enough for: it scrolls
+// The same for a table, which has one of two steady widths, so one after another ends at the same edge: the text's column, or STEADY where
+// its words need more. A cell or two can wrap for that, so what they'd take on one line can be WRAPS times as much. Only one that needs more than
+// both goes on past them, as far on both sides where there's room on both or else to the right, and off that only where its columns would get
+// too narrow. Code stays in the text's column, where it scrolls or wraps. `full` is how wide a table is that no room is enough for: it scrolls
 // sideways, from edge to edge of the pane.
+const STEADY = 880,
+  WRAPS = 1.7;
 const wanted = new WeakMap(); // Only the longest cell of each column is measured, since a letter at a time is slow in Herdr.
 const tableWants = (block) => {
   if (!wanted.has(block))
@@ -171,7 +174,10 @@ export function blockBox(block, across) {
     squeezed = (room) => columns > 0 && wants > room && room / columns < COLUMN_LEAST;
   const room = squeezed(even) ? reach + column + past : even,
     full = squeezed(room) ? columns * COLUMN_FAIR : 0;
-  return { ...centered(Math.max(column, Math.min(room, wants)), across), full };
+  const steady = [column, ...(even >= column + WIDER_LEAST ? [Math.max(column, Math.min(even, STEADY))] : [])].find(
+    (wide) => wants <= wide * WRAPS && !squeezed(wide),
+  );
+  return { ...centered(steady ?? Math.max(column, Math.min(room, wants)), across), full };
 }
 
 // What a picture shows, from its alt text, for a line under it. None for one that only says its heading

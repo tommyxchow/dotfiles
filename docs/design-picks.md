@@ -180,6 +180,7 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Won:** 196a, with my note "i feel like the table should be centered too". The picture is from before that note.
 - **Lost:** the whole doc going wide, and staying narrow until I press a button.
 - **Why:** the reason I was given and took: a wide table gets its room even in a doc that is mostly text, and lines stay short enough to read.
+- **Since:** 12/23, "being different widths... Is there something we can do about that... more consistent". A table is now as wide as the text or 880px, and a cell or two wraps before it takes the second. Only one that needs more than both goes past them.
 - **Source:** 12/20, `docs-cards`. Live, centered.
 
 ### Folded, the sidebar counts

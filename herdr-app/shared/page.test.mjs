@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadMod } from "../test/fake-host.mjs";
 
-const { topsOf, Glide, Pieces } = await loadMod("../shared/page.js");
+const { topsOf, blockBox, Glide, Pieces } = await loadMod("../shared/page.js");
 
 // A scroll area that moves a frame after it's asked to, as Herdr's does, and a clock that a sleep moves.
 function gliding(t, { from = 0, content = 9000, every = 1 } = {}) {
@@ -171,4 +171,27 @@ test("a page looks again by itself, since a dragged scrollbar says nothing, unti
   const short = paged({ mock: { timers: { enable() {}, tick() {} } } }, 2);
   short.draw();
   assert.equal(short.waits.length, 0, "one that's all there has nothing to look for");
+});
+
+test("tables in a reading column have one of two widths, and only one that needs more than both goes past them", async () => {
+  const { parseDoc } = await loadMod("tc-docs/docs.js"),
+    across = { column: 640, reach: 400, past: 400 };
+  const wide = (...sizes) => {
+    const row = (cell) => `| ${sizes.map(cell).join(" | ")} |`;
+    const { blocks } = parseDoc(
+      "t.md",
+      `# T\n\n${row(() => "Head")}\n${row(() => "---")}\n${row((n) => "word ".repeat(n).trim())}\n`,
+      2026,
+    );
+    return blockBox(
+      blocks.find((b) => b.kind === "table"),
+      across,
+    ).wide;
+  };
+  assert.deepEqual([wide(1, 1), wide(8, 8), wide(12, 12)], [640, 640, 640], "short ones, and those a line more fits");
+  const more = [wide(12, 12, 8), wide(12, 12, 10)];
+  assert.equal(more[0], more[1]);
+  assert.ok(more[0] > 640);
+  assert.ok(wide(12, 12, 12, 12) > more[0], "all of what it needs");
+  assert.equal(blockBox({ kind: "text", text: "word" }, across).wide, 640);
 });
