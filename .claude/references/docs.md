@@ -38,6 +38,7 @@ These are the parts in their order, not a call for bullets. Leave out a section 
 **Draw one when I'd otherwise hold three or more parts in my head**: what talks to what, an order with a wait or a way back, what ran at the same time, or what a change adds and takes away. Two parts, a plain order of steps, or a list stays in words.
 
 - Make it with `node ~/.claude/skills/uat/picture.mjs <spec> <out.png>` and a `draw` panel, never Mermaid or a page of your own. The top of that file shows each kind: boxes and lines for how something is built or a flow, a sequence for who says what to whom, a timeline to scale, and the same boxes under Before and After for a change.
+- It writes a light copy beside the picture, `<name>-light.png`, and Docs shows the one for its theme. So name only the first in the doc, and look at both.
 - It makes one point, and its title says that point. Keep it to about seven boxes with a few words on each line, and mark the one path it's about `main`.
 - Fix what it warns about, look at it at full size, and put a sentence above it that says what to see. Keep its spec beside it in the doc's folder, so it's redrawn when the facts change.
 - On GitHub, where Mermaid draws, use Mermaid.

@@ -2,9 +2,12 @@
 // Draws the before and after, options, and report pictures ui.md's picture
 // standard asks for, so every session's look the same and none lays out its own.
 //
-//   node picture.mjs <spec.mjs> <out.png> [phone] [light]
+//   node picture.mjs <spec.mjs> <out.png> [phone]
 //
-// `phone` draws the same spec on a narrow page, for a picture sent while I'm on my phone, and `light` on a light one.
+// `phone` draws the same spec on a narrow page, for a picture sent while I'm on my phone.
+//
+// It writes the picture twice: <out.png> on a dark page, and <out>-light.png beside it on a light one, with everything in the same
+// place. A doc names only the first, and Docs shows the one for its theme. A photo and an `html` panel are the same in both.
 //
 // The spec is a module whose default export lists what goes in the picture, and this
 // does the rest: one page width, how many panels share a line, how big each is drawn,
@@ -78,7 +81,7 @@
 // change adds or takes away.
 //
 // A photo's path is read from the spec's folder. Without a crop it goes in whole. It writes the
-// picture at twice its size, and a copy at half that in the temp folder for the session to check.
+// picture at twice its size, and a copy of each at half that in the temp folder for the session to check.
 //
 // `card` is the spot worth a glance, saved in card/ beside the picture, where Herdr's
 // Home finds it when that folder is ~/docs/<your agent name>/ or your plan's in ~/docs. The
@@ -180,10 +183,16 @@ const THEMES = {
     gone: "#942822",
   },
 };
-const themeCss = (name) =>
-  `:root{${Object.entries(THEMES[name])
+const themeCss = (where, name) =>
+  `${where}{${Object.entries(THEMES[name])
     .map(([role, color]) => `--${role}:${color}`)
     .join(";")}}`;
+// An `html` panel is a mock-up, so like a photo it keeps the dark page it was made on.
+const COLORS = [
+  themeCss(":root,.made", "dark"),
+  themeCss(":root[data-theme=light]", "light"),
+  ".made{background:var(--page);color:var(--ink)}",
+].join("\n");
 
 // The mark's violet is the hue furthest from every color the app's theme uses, so a mark never reads as part of a screen.
 const CSS = `
@@ -312,12 +321,12 @@ function panel(
       ? `<script type="application/json">${JSON.stringify(draw).replace(/</g, "\\u003c")}</script>`
       : html;
   return `<div class="panel">${capHtml(cap, pick)}
-<div class="box${zoom >= 2 ? " sharp" : ""}${draw ? " drawn" : ""}" data-zoom="${zoom}" data-marks="${data(at)}" data-shown="${data(marks.map(([n]) => shown(n)))}" data-measure="${data(sizes)}"><div class="view ${escape(theme)}" ${size}>${inside}</div></div>${notes(under)}</div>`;
+<div class="box${zoom >= 2 ? " sharp" : ""}${draw ? " drawn" : ""}" data-zoom="${zoom}" data-marks="${data(at)}" data-shown="${data(marks.map(([n]) => shown(n)))}" data-measure="${data(sizes)}"><div class="view ${html ? "made " : ""}${escape(theme)}" ${size}>${inside}</div></div>${notes(under)}</div>`;
 }
 
 export function pageHtml(
   { title, note, rows, legend = [], foot, css = "" },
-  { from = ".", fonts = "", page = PAGE, theme = "dark" } = {},
+  { from = ".", fonts = "", page = PAGE } = {},
 ) {
   const said = new Set(),
     panels = rows.flat().filter((p) => p.marks);
@@ -353,7 +362,7 @@ export function pageHtml(
       .join("\n")}</div>${notes(say((n) => holders(n) > 1))}`;
   };
   const drawn = rows.map(row).join("\n");
-  return `<!doctype html><meta charset="utf-8"><style>${fonts}${themeCss(theme)}${CSS}\n${css}</style><body><script>${DIAGRAM}</script><div id="page" style="width:${page}px">
+  return `<!doctype html><meta charset="utf-8"><style>${fonts}${COLORS}${CSS}\n${css}</style><body><script>${DIAGRAM}</script><div id="page" style="width:${page}px">
 <h1>${escape(title)}</h1>${note ? `<div class="note">${escape(note)}</div>` : ""}
 ${drawn}
 ${notes(
@@ -817,6 +826,11 @@ export function withNote(png, note) {
   return Buffer.concat([png.subarray(0, first), length, body, sum, png.subarray(first)]);
 }
 
+// The light copy's place, and whether what's there is one: its note opens with these words, which Docs looks for too
+// (herdr-app/shared/doc-images.js), since a doc can have a photo of the light theme under that name.
+export const lightOf = (out) => out.replace(/(\.png)?$/i, "-light$1");
+const isLightCopy = (png) => png.toString("latin1", 37, 200).startsWith('iTXtherdr\0\0\0\0\0{"theme":"light"');
+
 // Named for the whole path, so two sessions' report.png don't overwrite each other's.
 const checkCopy = (out) =>
   path.join(
@@ -902,7 +916,7 @@ async function saveCard(spot, photos, folder, shoot) {
 
 // Writes the picture and its half-size copy, and returns their paths, the copy's
 // size, and anything to look at. `chrome` and `fonts` are for the tests.
-export async function drawPicture(specFile, out, { chrome, fonts, page = PAGE, theme = "dark" } = {}) {
+export async function drawPicture(specFile, out, { chrome, fonts, page = PAGE } = {}) {
   const spec = (await import(pathToFileURL(path.resolve(specFile)).href)).default;
   const from = path.dirname(path.resolve(specFile));
   const { card } = spec;
@@ -934,7 +948,7 @@ export async function drawPicture(specFile, out, { chrome, fonts, page = PAGE, t
   const tmp = await mkdtemp(path.join(os.tmpdir(), "picture-"));
   try {
     const file = path.join(tmp, "page.html");
-    await writeFile(file, pageHtml(spec, { from, fonts: face, page, theme }));
+    await writeFile(file, pageHtml(spec, { from, fonts: face, page }));
     const { cdp } = await browser.newPage();
     await cdp.send("Page.enable");
     let small, width, height, says;
@@ -1025,19 +1039,32 @@ export async function drawPicture(specFile, out, { chrome, fonts, page = PAGE, t
           `${name(points)} ${points.length > 1 ? "have" : "has"} no box, so it isn't clear what ${points.length > 1 ? "they point" : "it points"} at. Give [number, x, y, width, height].`,
         );
     }
-    const check = checkCopy(out);
+    const light = lightOf(out),
+      mine = !existsSync(light) || isLightCopy(await readFile(light));
+    if (!mine)
+      warnings.push(
+        `${light} isn't a copy this script made, so it's left alone and this picture has none in light. Move it, or give this one another name.`,
+      );
     const { panels, marks, parts, sizes } = await cdp.evaluate(PLACES),
       sized = ({ box, ...rest }) => ({ ...rest, box: box.map((px) => Math.round(px * 2)) });
-    await writeFile(
-      out,
-      withNote(Buffer.from(await shoot(null, 2), "base64"), {
-        panels: panels.map(sized),
-        marks: marks
-          .map(({ n, shown, box }) => ({ ...sized({ n: shown, box }), says: spec.legend?.[n - 1] ?? "" }))
-          .concat([...sizes, ...parts].map(sized)),
-      }),
-    );
-    await shoot(check, 1);
+    const note = {
+      panels: panels.map(sized),
+      marks: marks
+        .map(({ n, shown, box }) => ({ ...sized({ n: shown, box }), says: spec.legend?.[n - 1] ?? "" }))
+        .concat([...sizes, ...parts].map(sized)),
+    };
+    // Only the colors change between the two, so they're one size and a comment pinned on one is on the same spot of the other.
+    // Dark is last, since the card's pictures are taken on the same page.
+    const taken = [];
+    for (const [theme, to] of Object.entries({ ...(mine && { light }), dark: out })) {
+      await cdp.evaluate(`document.documentElement.dataset.theme = "${theme}"`);
+      const png = Buffer.from(await shoot(null, 2), "base64");
+      taken.unshift([to, withNote(png, theme === "light" ? { theme, ...note } : note)]);
+      await shoot(checkCopy(to), 1);
+    }
+    // The light one is there first, since Docs looks for it as soon as it finds the other.
+    for (const [to, png] of taken.toReversed()) await writeFile(to, png);
+    const checks = taken.map(([to]) => checkCopy(to));
     if (card) {
       const show = (html) =>
         cdp.evaluate(
@@ -1073,7 +1100,15 @@ export async function drawPicture(specFile, out, { chrome, fonts, page = PAGE, t
       );
     if (height > TWO_SCREENS)
       warnings.push(`It is ${height}px tall, past two screens (${TWO_SCREENS}px), so split it by screen.`);
-    return { out, check, width, height, card: { folder, saved: Boolean(card), before }, warnings };
+    return {
+      out,
+      light: mine ? light : null,
+      checks,
+      width,
+      height,
+      card: { folder, saved: Boolean(card), before },
+      warnings,
+    };
   } finally {
     await browser.close();
     await rm(tmp, { recursive: true, force: true });
@@ -1091,18 +1126,19 @@ export function cardSays({ folder, saved, before }) {
 
 if (isMain(import.meta.url)) {
   const [spec, out, ...how] = process.argv.slice(2);
-  if (!spec || !out || how.some((word) => word !== "phone" && word !== "light")) {
+  if (!spec || !out || how.some((word) => word !== "phone")) {
     console.error(
-      "usage: node picture.mjs <spec.mjs> <out.png> [phone] [light]\nThe top of picture.mjs says what a spec holds.",
+      "usage: node picture.mjs <spec.mjs> <out.png> [phone]\nIt writes the light copy too. The top of picture.mjs says what a spec holds.",
     );
     process.exit(2);
   }
   try {
-    const { check, width, height, card, warnings } = await drawPicture(spec, out, {
+    const { light, checks, width, height, card, warnings } = await drawPicture(spec, out, {
       page: how.includes("phone") ? PHONE : PAGE,
-      theme: how.includes("light") ? "light" : "dark",
     });
-    console.log(`${out} (${width * 2}x${height * 2})\nCheck this copy: ${check} (${width}x${height})`);
+    console.log(
+      `${[out, light].filter(Boolean).join("\n")}\n(${width * 2}x${height * 2})\nCheck these copies (${width}x${height}): ${checks.join(" ")}`,
+    );
     console.log(cardSays(card));
     for (const warning of warnings) console.error(`WARN ${warning}`);
   } catch (error) {

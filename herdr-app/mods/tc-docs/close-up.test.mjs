@@ -40,7 +40,7 @@ test("a picture drawn by picture.mjs says its marks, and its close-up has a ring
     join(dir, "spec.mjs"),
     `export default ${JSON.stringify({ title: "One", rows: [[{ html, w: 300, h: 100, cap: "After: it moved", marks: [[1, 20, 20, 40, 20]] }]], legend: ["Send moved."] })};`,
   );
-  await rm((await drawPicture(join(dir, "spec.mjs"), out)).check);
+  for (const check of (await drawPicture(join(dir, "spec.mjs"), out)).checks) await rm(check);
   const bytes = await readFile(out),
     {
       marks: [

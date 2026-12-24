@@ -6,6 +6,7 @@ import path from "node:path";
 import { after, before, test } from "node:test";
 
 import { noteIn } from "../../../../herdr-app/mods/tc-docs/close-up.mjs";
+import { isLightCopy } from "../../../../herdr-app/shared/markdown.js";
 import { decodePng } from "../../../../herdr-app/settle.mjs";
 import { drawPicture, spotOf } from "./picture.mjs";
 
@@ -22,18 +23,19 @@ async function spec(name, value) {
   await writeFile(file, `export default ${JSON.stringify({ title: "A picture", rows: [[box()]], ...value })};`);
   return file;
 }
+const clear = (checks) => Promise.all(checks.map((file) => rm(file)));
 const pngSize = async (file) => {
   const png = await readFile(file);
   return [png.readUInt32BE(16), png.readUInt32BE(20)];
 };
 
-test("a picture is written at twice its size, with a check copy at half that", async () => {
+test("a picture is written at twice its size, dark and light, each with a check copy at half that", async () => {
   const out = path.join(dir, "plain.png");
-  const { check, width, height, warnings } = await drawPicture(await spec("plain"), out);
+  const { light, checks, width, height, warnings } = await drawPicture(await spec("plain"), out);
   assert.deepEqual(warnings, []);
-  assert.deepEqual(await pngSize(out), [width * 2, height * 2]);
-  assert.deepEqual(await pngSize(check), [width, height]);
-  await rm(check);
+  for (const file of [out, light]) assert.deepEqual(await pngSize(file), [width * 2, height * 2]);
+  for (const file of checks) assert.deepEqual(await pngSize(file), [width, height]);
+  await clear(checks);
 });
 
 test("a card line saves its spot whole in both sizes and themes, and touches nothing else there", async () => {
@@ -42,7 +44,7 @@ test("a card line saves its spot whole in both sizes and themes, and touches not
   await mkdir(path.join(own, "card"), { recursive: true });
   await writeFile(path.join(own, "card", "mine.txt"), "kept");
   const card = { img: "shot.png", light: "shot.png", crop: [10, 10, 400, 100] };
-  const { check, warnings, card: saved } = await drawPicture(await spec("card", { card }), path.join(own, "out.png"));
+  const { checks, warnings, card: saved } = await drawPicture(await spec("card", { card }), path.join(own, "out.png"));
   assert.deepEqual(warnings, []);
   assert.deepEqual(saved, { folder: path.join(own, "card"), saved: true, before: false });
   const facts = JSON.parse(await readFile(path.join(own, "card", "card.json"), "utf8"));
@@ -59,8 +61,8 @@ test("a card line saves its spot whole in both sizes and themes, and touches not
     "dark-small.png",
     "mine.txt",
   ]);
-  await rm(photo.check);
-  await rm(check);
+  await clear(photo.checks);
+  await clear(checks);
 });
 
 // A page of one color, drawn once for the tests below, so anything else on a saved picture is a row the spot didn't fill.
@@ -71,7 +73,7 @@ async function paperPhoto() {
       rows: [[box({ html: '<div style="width:600px;height:500px;background:#fffcf0"></div>', w: 600, h: 500 })]],
     }),
     path.join(dir, "paper.png"),
-  ).then(({ check }) => rm(check));
+  ).then(({ checks }) => clear(checks));
   await paper;
   return "paper.png";
 }
@@ -92,7 +94,7 @@ test("a card.json from something else stops it before anything is written, and o
   assert.deepEqual(await readdir(own), ["card"]);
   const plain = await drawPicture(await spec("taken-plain"), path.join(own, "out.png"));
   assert.deepEqual([plain.card.saved, plain.card.before], [false, false]);
-  await rm(plain.check);
+  await clear(plain.checks);
 });
 
 test("a card photo Chrome cannot read is named, and what was there stays, until a good one replaces it", async () => {
@@ -112,9 +114,9 @@ test("a card photo Chrome cannot read is named, and what was there stays, until 
     assert.equal(await readFile(at, "utf8"), "half");
     assert.equal(existsSync(out), false);
   }
-  const { check } = await drawPicture(await spec("good", { card: { img } }), out);
+  const { checks } = await drawPicture(await spec("good", { card: { img } }), out);
   assert.ok((await pngSize(at))[0] > 0);
-  await rm(check);
+  await clear(checks);
 });
 
 test("a spot that runs past either photo stops it, and names the photo and its size", () => {
@@ -147,8 +149,8 @@ test("it says when a mark has nothing in it or no box, and when a photo is too s
     path.join(dir, "far.png"),
   );
   const say = async (name, value) => {
-    const { check, warnings } = await drawPicture(await spec(name, value), path.join(dir, `${name}.png`));
-    await rm(check);
+    const { checks, warnings } = await drawPicture(await spec(name, value), path.join(dir, `${name}.png`));
+    await clear(checks);
     return warnings;
   };
   const drawing = (marks) => ({ rows: [[box({ html: words, marks })]] });
@@ -200,7 +202,7 @@ test("it says when a mark has nothing in it or no box, and when a photo is too s
     /^"Before", "After Whole" are drawn at \d+% of real size/,
   );
   assert.deepEqual(await say("close", { rows: [pair, [{ img: "far.png", crop: [80, 200, 400, 100] }]] }), []);
-  await rm(photo.check);
+  await clear(photo.checks);
 });
 
 // How many pixels of the marks' violet are in a box of a saved picture, [x, y, width, height].
@@ -218,8 +220,8 @@ const striped =
   '<div style="height:100%;background:linear-gradient(#111,#111) 0 20px/100% 8px no-repeat,repeating-linear-gradient(90deg,#999 0 3px,#333 3px 6px)"></div>';
 const measured = async (name, rows, more = {}) => {
   const out = path.join(dir, `${name}.png`),
-    { check, warnings } = await drawPicture(await spec(name, { rows, ...more }), out);
-  await rm(check);
+    { checks, warnings } = await drawPicture(await spec(name, { rows, ...more }), out);
+  await clear(checks);
   const png = await readFile(out);
   return { warnings, note: noteIn(png), picture: decodePng(png) };
 };
@@ -276,7 +278,7 @@ test("it says when a size is outside the crop, ends at no edge, or meets a ring,
   );
 });
 
-test("a diagram names its boxes for Docs, goes on a light page when asked, and one that can’t be drawn writes nothing", async () => {
+test("a diagram names its boxes for Docs, is on a dark page and a light one, and one that can’t be drawn writes nothing", async () => {
   const draw = {
     boxes: { a: { at: [0, 0], name: "Inbox", icon: "app" }, b: { at: [1, 0], name: "HQ", icon: "claude" } },
     lines: [["a", "b", "your pick"]],
@@ -284,8 +286,8 @@ test("a diagram names its boxes for Docs, goes on a light page when asked, and o
   const out = path.join(dir, "diagram.png"),
     ringed = { draw, marks: [[1, 0, 0, 108, 46]] },
     file = await spec("diagram", { rows: [[{ draw }], [ringed]], legend: ["The ring's words"] });
-  const { check, warnings } = await drawPicture(file, out, { theme: "light" });
-  await rm(check);
+  const { light, checks, warnings } = await drawPicture(file, out);
+  await clear(checks);
   assert.deepEqual(warnings, []);
   const png = await readFile(out),
     { marks } = noteIn(png);
@@ -294,11 +296,44 @@ test("a diagram names its boxes for Docs, goes on a light page when asked, and o
     ["The ring's words", "Inbox", "HQ", "HQ"], // In the second, the ring stands for the box it's round.
   );
   assert.ok(marks[1].box[0] + marks[1].box[2] < marks[2].box[0]);
-  assert.deepEqual([...decodePng(png).data.subarray(0, 3)], [0xfa, 0xf9, 0xf7]);
+  const corner = (bytes) => [...decodePng(bytes).data.subarray(0, 3)],
+    other = await readFile(light);
+  assert.deepEqual(
+    [corner(png), corner(other)],
+    [
+      [0x10, 0x0f, 0x0f],
+      [0xfa, 0xf9, 0xf7],
+    ],
+  );
+  assert.deepEqual(noteIn(other).marks, marks, "each part is on the same spot in both");
+  assert.deepEqual([isLightCopy(other), isLightCopy(png)], [true, false], "Docs tells them apart");
   const never = path.join(dir, "never.png");
   await assert.rejects(
     drawPicture(await spec("misdrawn", { rows: [[{ draw: { ...draw, lines: [["a", "z"]] } }]] }), never),
     /a box that isn't there: z/,
   );
   assert.equal(existsSync(never), false);
+});
+
+test("a photo and a mock-up look the same in both copies, and a light photo that’s there under the light copy’s name is left alone", async () => {
+  const out = path.join(dir, "kept.png"),
+    file = await spec("kept", { title: "", rows: [[box({ html: "<p>Rough</p>", w: 200, h: 100, cap: "" })]] });
+  const { light, checks } = await drawPicture(file, out);
+  await clear(checks);
+  const inside = async (name) => {
+    const { data, width } = decodePng(await readFile(name));
+    return [...data.subarray((width * 200 + 200) * 4, (width * 200 + 200) * 4 + 3)];
+  };
+  assert.deepEqual(
+    [await inside(out), await inside(light)],
+    [
+      [0x10, 0x0f, 0x0f],
+      [0x10, 0x0f, 0x0f],
+    ],
+  );
+  await writeFile(light, "a photo");
+  const again = await drawPicture(file, out);
+  await clear(again.checks);
+  assert.deepEqual([again.light, await readFile(light, "utf8")], [null, "a photo"]);
+  assert.match(again.warnings.join(), /isn't a copy this script made/);
 });
