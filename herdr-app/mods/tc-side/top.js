@@ -28,7 +28,7 @@ export function topRow(t, { narrow, width }) {
       keys: keysFor("layout.toggle", "sidebar"),
     }),
   );
-  if (narrow) return h_flex().size_full().justify_center().pt(11).items_center().child(toggle);
+  if (narrow) return h_flex().size_full().justify_center().pt(12).items_center().child(toggle);
   const find = () =>
     pressed(
       iconButton("sheet-search", "mods/tc-docs/search.svg", true, t, () => run(SEARCH.name, SEARCH.args), searchTip()),
@@ -37,10 +37,10 @@ export function topRow(t, { narrow, width }) {
     button = top ? buttonPx(width) : ROW;
   // Zoomed far out beside macOS's buttons there's no room for both, and search would slide under them.
   const ends = top || width - rowStart() - EDGE >= ENDS * ROW ? [find(), toggle] : [toggle];
-  // pt(11): the row's middle meets the tab labels' (46 - 35/2), one line across the top.
+  // pt(12): the row's middle, in its 45, meets the tab labels' (46 - 35/2), one line across the top.
   return h_flex()
     .size_full()
-    .pt(11)
+    .pt(12)
     .pl(rowStart())
     .pr(EDGE)
     .items_center()

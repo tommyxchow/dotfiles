@@ -17,8 +17,10 @@ export const stacked = (cells) => cells * CELL + (cells - 1) * BETWEEN;
 // it would be an icon's width.
 export const panelId = ({ mod }) => `panel-${mod}`;
 const panels = (tall) => Object.fromEntries(CUSTOM.panels.map((panel) => [panelId(panel), tall(panel)]));
-export const PAGES_TOP = 2,
-  PAGES_OPEN = 4;
+// Open, there's nothing in the pages' part, and this is as thin as Herdr makes one. The top row is as much less tall than the row of
+// tabs, so the line over the Inbox meets the top edge of the pane beside it (make-layout.mjs).
+export const PAGES_TOP = 3,
+  PAGES_OPEN = 1;
 // The foot: its row with the line over it and the same space on every side, and folded what a cell has at its sides under the last one.
 const FOOT_OPEN = 1 + 8 + 28 + 8;
 export const FOOT_UNDER = 4;
@@ -29,7 +31,7 @@ export const RING_CELL = 46;
 // Folded, the foot has all three of its rings down to a window where what says how things stand, over it, still fits five rows as
 // close as ones in a list, with the Inbox's cell and one space. In a shorter one a single ring stands for all three. It goes by the window
 // and not by how much of that there is, or the rings would come and go.
-const ROW_TOP = 46,
+const ROW_TOP = 45,
   CLOSE = 24,
   RINGS = 3 * RING_CELL + 2 * BETWEEN;
 export const LETTERS_LEAST = CELL + 2 * GROUP;

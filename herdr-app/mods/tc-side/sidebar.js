@@ -142,7 +142,7 @@ export class Split {
 
 // How tall a card beside the folded sidebar can be: from the Inbox's cell down to the window's end, less a margin. A taller one
 // would be moved up, and the Inbox's would come away from its cell.
-const ROW_TOP = 46,
+const ROW_TOP = 45,
   CLEAR = 16;
 export const grownRoom = () =>
   windowTall() - (findNode(layout(), "sidebar-top")?.size?.px ?? ROW_TOP) - blocksTall(true).pages - CLEAR;

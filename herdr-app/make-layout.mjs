@@ -19,7 +19,7 @@ import { readFileSync, readdirSync, realpathSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { CUSTOM } from "./shared/custom.js";
-import { panelId } from "./shared/folded.js";
+import { PAGES_OPEN, panelId } from "./shared/folded.js";
 import { SERIFS } from "./shared/serifs.js";
 
 // The family name of the Allo files in fonts/allo-tt.
@@ -45,12 +45,13 @@ const OURS = {
 };
 
 // The buttons for Home, Agents, Docs and Activity where the sidebar's top row has no room for them: a column with it folded,
-// and a line in a very narrow one. tc-docs gives it the height that takes (pages-row.js); this is the one with none in it.
+// and a line in a very narrow one. tc-docs gives it the height that takes (pages-row.js); with none in it, it's as thin as
+// Herdr makes a part.
 const PAGES = {
   id: "pages",
   type: "block",
-  size: { px: 4 },
-  min: 1,
+  size: { px: PAGES_OPEN },
+  min: PAGES_OPEN,
   content: { mod: "tc-docs", props: { part: "row" } },
 };
 
@@ -93,7 +94,13 @@ const FOCUS = { width: 1, color: "input" };
 // What that costs: with no strip, Herdr doesn't carry a program's own background on to the sheet's edges and its tab.
 const LONE = false;
 
+const nodeIn = (node, id) =>
+  node.id === id ? node : (node.children ?? []).map((child) => nodeIn(child, id)).find(Boolean);
+
 export function tcLayout(main, version, { panels } = CUSTOM) {
+  // The row over the sidebar and the pages' part under it are together as tall as the row of tabs, by that one's own number, so the
+  // sidebar's first line and the top edge of the pane beside it are always one line.
+  const tall = nodeIn(main, "tabs")?.size?.px;
   const swap = (node) => {
     const ours = (content) =>
       content && OURS[content.mod] ? { ...content, mod: OURS[content.mod](content.props) } : content;
@@ -117,7 +124,7 @@ export function tcLayout(main, version, { panels } = CUSTOM) {
         ? {
             children: node.children.flatMap((child) =>
               child.id === "sidebar-top"
-                ? [swap(child), PAGES]
+                ? [{ ...swap(child), ...(tall && { size: { px: tall - PAGES_OPEN } }) }, PAGES]
                 : child.id === LISTS
                   ? [...panelsAt(panels, "top"), lists(child), ...panelsAt(panels, "bottom")]
                   : [swap(child)],

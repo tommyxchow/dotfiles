@@ -16,6 +16,24 @@ test("the sidebar's top and its lists move to tc-side, the lists as one block, a
   assert.deepEqual(at(tc, 0, 3).content, { mod: "tc-side", props: { part: "foot" } });
 });
 
+test("the sidebar's first line, over its lists, is at the top edge of the pane beside it, however tall Herdr's rows are", () => {
+  for (const [side, tabs] of [
+    [46, 46],
+    [46, 40],
+  ]) {
+    const from = main();
+    at(from, 0, 0).size = { px: side };
+    at(from, 1, 0).size = { px: tabs };
+    const tc = tcLayout(from, "0.1.20"),
+      over = at(tc, 0).children.slice(0, 2);
+    assert.deepEqual(
+      over.map((part) => part.id),
+      ["sidebar-top", "pages"],
+    );
+    assert.equal(over[0].size.px + over[1].size.px, at(tc, 1, 0).size.px);
+  }
+});
+
 test("the strip over each terminal is ours, the line around the one you're in is gray, and the rest of what shows a tab stays", () => {
   const from = main();
   at(from, 1, 1).content = {
