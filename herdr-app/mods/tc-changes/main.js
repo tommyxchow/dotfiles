@@ -319,6 +319,7 @@ import { findSteps } from "./shared/float-bar.js";
 import { KeepTyping, OVERDUE_MS } from "./shared/keep-typing.js";
 import { isWide, setWide, widens, widthButton, widthRow } from "./shared/width-switch.js";
 import { Motion, PICK, foldArrow, gapArrow, lights, swap } from "./shared/motion.js";
+import { forChat } from "./shared/for-chat.js";
 import { offersCopy } from "./shared/open-menu.js";
 import { reviewMessage } from "./review-message.js";
 import {
@@ -1524,7 +1525,12 @@ export default class Changes extends View {
   copySelection(cx) {
     const rows = this.selectedRows();
     if (!rows.length) return;
-    cx.write_to_clipboard(quoteRows(rows).join("\n"));
+    cx.write_to_clipboard(
+      forChat(
+        quoteRows(rows).join("\n"),
+        `${this.sel.path}:${lineLabel(rows, sideOf(this.sel))} in ${basename(this.root)}`,
+      ),
+    );
     this.copied = copiedWords(rows.length);
     cx.notify();
   }

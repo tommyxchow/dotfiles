@@ -214,10 +214,12 @@ export const markedWords = (id, text, found, onSelect = null) =>
 // starts in is tried letter by letter after that. It's all known a frame or two after the first draw, so with `on` false,
 // for a button that isn't showing, none of that is done. In the middle of the line's height the button would sit
 // over the middle of its letters, so it goes down to between that of the capitals and that of the rest.
-const BUTTON = 24,
-  AFTER_WORDS = 4,
+export const BUTTON = 24;
+const AFTER_WORDS = 4,
   NEW = textPx("New", TEXT) + 10;
 export const BESIDE_WORDS = BUTTON + AFTER_WORDS; // What the button takes of its title's width.
+export const TWO_BUTTONS = 2 * BUTTON + 2, // For a pair of them.
+  BESIDE_PAIR = TWO_BUTTONS + AFTER_WORDS;
 // Where Herdr breaks a line, by the Unicode rules it follows: after a space, after these marks inside a word, and
 // beside a Chinese or Japanese letter or an emoji.
 const WIDE_LETTER = "\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Emoji_Presentation}";
@@ -837,7 +839,14 @@ export function drawPiece(
 // hidden, so nothing moves as the pointer comes, and turns to a green check once pressed, as Copy on code does.
 // Beside a title it grows with the letters, or it would look like a speck there.
 export const besideTitle = (size) => ({ icon: Math.round(size / 1.5), box: Math.round(size / 1.5) + 12 });
-export function copyButton(t, id, { on = true, done, click, icon = ICON, box = BUTTON, radius }, tip, side) {
+// `glyph` is for the one beside it that does something else with the same words.
+export function copyButton(
+  t,
+  id,
+  { on = true, done, click, icon = ICON, box = BUTTON, radius, glyph = "mods/tc-docs/copy.svg" },
+  tip,
+  side,
+) {
   return lit(t, id, div(), { radius })
     .size(box)
     .flex_none()
@@ -855,7 +864,7 @@ export function copyButton(t, id, { on = true, done, click, icon = ICON, box = B
       click(cx);
       cx.notify();
     })
-    .child(checkOver(t, id, "mods/tc-docs/copy.svg", done, undefined, icon));
+    .child(checkOver(t, id, glyph, done, undefined, icon));
 }
 
 // The heading the pointer is on and the one just copied, for `copy` above. One for each page.

@@ -6,22 +6,25 @@ import { h_flex } from "gpui-base";
 import { home, readTextFile, run, terminals, watchFolder } from "herdr";
 import * as fs from "fs/promises";
 import { ACTIVITY_DIR, REPORTS, asksOf, dayIn, entriesOf, kindOf, linesIn, pushesIn } from "./activity.js";
+import { forChat } from "./for-chat.js";
 import { clock, day, daysAgo } from "./format.js";
 import { harnessIcon } from "./app-icon.js";
 import { forget, ready } from "./gist.js";
 import { gistLines } from "./gist-view.js";
 import { answersStory } from "./decided-view.js";
-import { goToSession } from "./doc-session.js";
+import { goToSession, sessionFinder } from "./doc-session.js";
 import { called } from "./hq.js";
 import { codeWords } from "./code-font.js";
 import { inDocs } from "./docs-open.js";
 import { appsIn } from "./harness.js";
 import { ICON, lookOf } from "./look.js";
-import { copyButton, withButton } from "./page.js";
+import { TWO_BUTTONS, copyButton, withButton } from "./page.js";
 import { NAME_GAP } from "./session-line.js";
 import { inRepo, projectIn, withProject } from "./projects.js";
+import { startOf } from "./select.js";
 import { tipOn } from "./tip.js";
 import { ownTitle } from "./titles.js";
+import { typeInto } from "./type-into.js";
 
 const dir = () => `${home().replace(/\\/g, "/")}/${ACTIVITY_DIR}`;
 export const reportPath = (entry) => `${dir()}/${REPORTS}/${entry.report}`;
@@ -276,13 +279,19 @@ export function story(t, id, entry, gist, sizes) {
 }
 
 // What to paste to a session so it knows what you mean and where to read the rest.
-export function forChat(entry) {
+export function entryForChat(entry) {
   const d = new Date(entry.at),
-    said = `About "${entry.title}" (${d.getMonth() + 1}/${d.getDate()}, ${clock(entry.at)})`;
-  if (entry.report) return `${said}, full report: ${reportPath(entry)}.`;
-  const rest = [...paragraphs(entry), ...entry.links].join(" ");
-  return rest ? `${said}: ${rest}` : `${said}.`;
+    rest = entry.report ? [] : [...paragraphs(entry), ...entry.links];
+  return forChat(
+    [entry.title, ...rest].join("\n"),
+    `${entry.by ? `${called(entry.by)}, ` : ""}${kindOf(entry.kind).says.toLowerCase()} ${d.getMonth() + 1}/${d.getDate()} at ${clock(entry.at)}${entry.report ? `. Full report: ${reportPath(entry)}` : ""}`,
+  );
 }
+// Who a reply about it goes to: the session it's from, or HQ once that has closed. Null with neither.
+const answers = (entry) => {
+  const { named } = sessionFinder();
+  return (entry.by && named(entry.by)) || named("hq");
+};
 
 const COPIED_MS = 1500;
 export class ChatCopy {
@@ -290,7 +299,7 @@ export class ChatCopy {
   // is there for the button alone. It takes no height of its own, or the line would grow as the entry opens.
   titled(t, id, entry, text, { width, size }) {
     const click = (cx) => {
-      cx.write_to_clipboard(forChat(entry));
+      cx.write_to_clipboard(entryForChat(entry));
       this.copied = entry.id;
       cx.spawn(async (cx) => {
         await cx.sleep(COPIED_MS);
@@ -298,13 +307,27 @@ export class ChatCopy {
         cx.notify();
       });
     };
+    const to = answers(entry),
+      reply = (cx) => cx.spawn((cx) => typeInto(to, startOf(entryForChat(entry)), null, cx));
     return withButton(
       id,
       text,
       [],
-      { width, size, fixed: true },
-      div()
+      { width, size, fixed: true, box: TWO_BUTTONS }, // Room for both with nobody to reply to as well, so a title wraps the same open or not.
+      h_flex()
+        .w(TWO_BUTTONS)
         .my(-4)
+        .gap(2)
+        .when(Boolean(to), (el) =>
+          el.child(
+            copyButton(
+              t,
+              `${id}-reply`,
+              { done: false, click: reply, glyph: "mods/tc-docs/reply.svg" },
+              `Reply to ${called(to.name, to.address)}`,
+            ),
+          ),
+        )
         .child(copyButton(t, id, { done: this.copied === entry.id, click }, "Copy for chat")),
     );
   }

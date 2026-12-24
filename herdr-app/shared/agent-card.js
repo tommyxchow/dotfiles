@@ -14,7 +14,10 @@ import { lineCounts } from "./figures.js";
 import { CODE_TEXT, codeWords } from "./code-font.js";
 import { CARD_ROOM } from "./hover-card.js";
 import { ICON, TEXT } from "./look.js";
-import { copyMark, selectable } from "./select.js";
+import { forChat } from "./for-chat.js";
+import { called } from "./hq.js";
+import { copyMark, replyMark, selectable } from "./select.js";
+import { find } from "./type-into.js";
 import { namedSteps } from "./steps-view.js";
 import { stateColor, stateMark, stateSaid, stateWords, stepState } from "./work-states.js";
 
@@ -132,15 +135,25 @@ export const cardMeter = (t, { id, context, model }) =>
 
 // What its one line is, by its state. The head says that one needs you, so what it asks stands on its own.
 const DOING = { blocked: "", working: "Now", waiting: "Now" };
-// `id` is its own within the card, and with `copies` a button beside the title copies them all.
-export const cardWords = (t, id, title, words, { color = t.foreground, copies = false } = {}) =>
+// `id` is its own within the card. With `copies`, buttons beside the title copy that, or put it in the box of the session `to`.
+export const cardWords = (t, id, title, words, { color = t.foreground, copies = null, to = null } = {}) =>
   v_flex()
     .when(Boolean(title), (el) =>
       el.child(
         h_flex()
           .justify_between()
           .child(label(t, title))
-          .children(copies ? copyMark(t, `${id}-copy`, words) : []),
+          .when(Boolean(copies), (row) =>
+            row.child(
+              h_flex()
+                .gap(2)
+                .mr(-4) // Copy's glyph ends where the card's lines do.
+                .children([
+                  ...(to ? [replyMark(t, `${id}-reply`, copies, to)] : []),
+                  ...copyMark(t, `${id}-copy`, copies),
+                ]),
+            ),
+          ),
       ),
     )
     .child(selectable(id, words, color));
@@ -175,6 +188,7 @@ function withCode({ says, code }) {
 export function agentCard(t, facts) {
   const {
     id,
+    name,
     state,
     steps,
     time,
@@ -229,7 +243,12 @@ export function agentCard(t, facts) {
                   ),
               ),
             ),
-        said && said !== doing && cardWords(t, `card-said-${id}`, "Last said", said, { copies: true }),
+        said &&
+          said !== doing &&
+          cardWords(t, `card-said-${id}`, "Last said", said, {
+            copies: forChat(said, `${called(name, id)} (${id}), the last thing it said`),
+            to: find(id) && { address: id, name: called(name, id) },
+          }),
         did.length > 0 &&
           v_flex()
             .gap(2)
