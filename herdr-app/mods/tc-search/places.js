@@ -13,6 +13,7 @@ import { MOD as PAGES_MOD, PAGES } from "./shared/pages.js";
 import { sessionName } from "./shared/sessions.js";
 import { DEFAULT_COLOR, markFill } from "./shared/space-colors.js";
 import { askedOf, liveTerminals, paneName, paneState, picture, tabFace } from "./shared/tab.js";
+import { spoken } from "./shared/titles.js";
 import { SHELLS_ONLY } from "./shared/waiting.js";
 import { urgency } from "./shared/work-states.js";
 
@@ -34,7 +35,7 @@ export const pageItems = () =>
 
 const saidBy = (k) => {
   const msg = typeof k.report === "string" ? k.report : k.report?.msg;
-  return msg && !SHELLS_ONLY.test(msg) ? msg.replace(/\s+/g, " ") : "";
+  return msg && !SHELLS_ONLY.test(msg) ? spoken(msg.replace(/\s+/g, " ")) : "";
 };
 const spaceNames = () => new Map(spaces().map((space) => [space.id, space.name]));
 

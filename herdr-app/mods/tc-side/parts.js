@@ -8,10 +8,10 @@ import { figures } from "./shared/figures.js";
 import { CELL } from "./shared/folded.js";
 import { railWidth } from "./sidebar.js";
 import { TEXT, ROW, ICON, RAIL_W, FLOAT_CLEAR, FLOAT_ENDS, lookOf, raised } from "./shared/look.js";
-import { capital } from "./shared/decision.js";
 import { textPx } from "./shared/lines.js";
 import { foldArrow, lights, shy } from "./shared/motion.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
+import { spoken } from "./shared/titles.js";
 import { SHELLS_ONLY } from "./shared/waiting.js";
 import { barRoom, scrollBar } from "./shared/scroll-bar.js";
 
@@ -37,13 +37,7 @@ export const userHome = () => home().replace(/\\/g, "/");
 export const hqDir = () => `${userHome()}/.local/state/hq`;
 // HQ while an agent runs in it. The label outlives the session, so a shell left behind there doesn't count.
 export { isHq } from "./shared/hq.js";
-export { nameOf } from "./shared/titles.js";
-// Status lines are read one under another, so each starts with a capital. A name like "hc" or "iPhone" is left as it's written.
-export const spoken = (says) =>
-  says?.replace(
-    /^(?!(?:p?npm|git|node)\b)(?:[a-z]{3,}|an?|at|by|in|is|it|no|on|re(?=-)|to|up|we)(?=[ ,:;'’…!?-]|\.(?!\w)|$)/,
-    capital,
-  ) ?? null;
+export { nameOf, spoken } from "./shared/titles.js";
 // A session's last words, not Claude Code's count of the commands it left running.
 export const sayOf = (k) => {
   const msg = typeof k.report === "string" ? k.report : k.report?.msg;

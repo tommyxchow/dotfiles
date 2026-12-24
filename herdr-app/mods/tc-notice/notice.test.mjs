@@ -34,6 +34,13 @@ test("one with no words for a part of it still draws", async () => {
   assert.match(text((await show({ title: null, body: "It worked" })).draw()), /It worked/);
 });
 
+test("a permission an agent waits on starts with a capital, as in the sidebar", async () => {
+  const at = await show({ title: "nav", level: "error", action: { name: "agent.focus", args: { terminal: "k1" } } });
+  host.state.terminals = [{ address: "k1", report: { msg: "approve Bash: git push" } }];
+  host.state.panes = [];
+  assert.match(text(at.draw()), /Approve Bash: git push/);
+});
+
 test("a computer that needs a login has a button that copies the command", async () => {
   const at = await show({ title: "studio", body: "studio needs login; run hc machine login studio", level: "warning" });
   assert.match(text(at.draw()), /studio needs a login.*hc machine login studio.*Copy/);

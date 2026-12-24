@@ -80,7 +80,7 @@ test("one whose agent waits on your answer asks too, however it's closed", () =>
   const waits = (address) => {
     setUp(two);
     for (const k of host.state.terminals)
-      if (k.address === address) Object.assign(k, { status: "blocked", report: { msg: "Push it to main?" } });
+      if (k.address === address) Object.assign(k, { status: "blocked", report: { msg: "approve Bash: git push" } });
   };
   waits("k0");
   for (const close of [
@@ -93,7 +93,7 @@ test("one whose agent waits on your answer asks too, however it's closed", () =>
   const { says, action, agents } = closing("tab", "t1");
   assert.deepEqual(
     [says, action, agents.map((one) => one.says)],
-    ["Its agent needs you, and this ends it.", "Close tab", ["Push it to main?"]],
+    ["Its agent needs you, and this ends it.", "Close tab", ["Approve Bash: git push"]],
   );
   waits("k1");
   assert.deepEqual(

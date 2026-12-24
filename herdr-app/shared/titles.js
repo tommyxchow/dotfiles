@@ -10,12 +10,21 @@ const clean = (s) =>
     )
     .trim();
 
+const capital = (says) => says.charAt(0).toUpperCase() + says.slice(1);
+
 // "feat(files): show a page" reads "Show a page", and so does "ABC-123 feat(files): show a page": the kind of change is for
 // a repo's history, and the ticket is no part of what changed. Alone in front, "UTF-8" isn't a ticket.
 export const bare = (title) => {
   const says = title.replace(/^(?:[A-Z][A-Z0-9]*-\d+:? )?[a-z]+(\([^)]*\))?!?: /, "");
-  return says.charAt(0).toUpperCase() + says.slice(1);
+  return capital(says);
 };
+
+// Status lines are read one under another, so each starts with a capital. A name like "hc" or "iPhone" is left as it's written.
+export const spoken = (says) =>
+  says?.replace(
+    /^(?!(?:p?npm|git|node)\b)(?:[a-z]{3,}|an?|at|by|in|is|it|no|on|re(?=-)|to|up|we)(?=[ ,:;'’…!?-]|\.(?!\w)|$)/,
+    capital,
+  ) ?? null;
 
 // What a session is called: its own name, else HQ's for it, else what its title says it does.
 export const nameOf = (k) => k.name || k.labels?.["tc.agent"] || ownTitle(k.title, k.program, k.address);

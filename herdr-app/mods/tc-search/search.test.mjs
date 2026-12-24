@@ -122,6 +122,12 @@ test("with nothing typed it shows the pages, the agents that need you first, the
   assert.ok(rows.includes("Close tab"), "a key that works only in a terminal isn't the command's");
 });
 
+test("a permission it waits on starts with a capital, as the sidebar says it", async () => {
+  const report = { msg: "approve Bash: git push" };
+  const { rows } = await open({ terminals: [terminal("k2", { name: "nav-flicker", status: "blocked", report })] });
+  assert.ok(rows().some((row) => row.startsWith("nav-flickerApprove Bash: git push")));
+});
+
 test("the command that zooms a pane says it brings the others back while one is zoomed", async () => {
   const commands = [...COMMANDS, { name: "pane.zoom", args: [] }];
   assert.ok((await open({ commands })).rows().includes("Zoom pane"));

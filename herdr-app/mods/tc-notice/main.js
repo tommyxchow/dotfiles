@@ -16,6 +16,7 @@ import { textPx, wordLines } from "./shared/lines.js";
 import { ICON, TEXT, dress } from "./shared/look.js";
 import { Motion, lights } from "./shared/motion.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
+import { spoken } from "./shared/titles.js";
 import { stateMark } from "./shared/work-states.js";
 
 const MARKS = {
@@ -44,7 +45,7 @@ export default class Notice extends View {
     if (this.words === undefined) {
       const k = terminals().find((one) => one.address === action.args?.terminal),
         says = k?.report?.msg ?? k?.report;
-      this.words = typeof says === "string" ? says : "";
+      this.words = typeof says === "string" ? spoken(says) : "";
     }
     return this.words;
   }

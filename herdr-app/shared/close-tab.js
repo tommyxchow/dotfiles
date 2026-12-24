@@ -12,6 +12,7 @@ import { LISTENS } from "./own-keys.js";
 import { MOD } from "./pages.js";
 import { PANELS, changesSending } from "./panel-tab.js";
 import { liveTerminals, paneName, tabFace } from "./tab.js";
+import { spoken } from "./titles.js";
 
 // The most of a name the title takes, about two lines: a session's own title can be a whole sentence.
 const NAME = 60;
@@ -33,7 +34,7 @@ const agentIn = (pane, k, state) => {
     name: paneName(pane, k),
     app: pane.program,
     state,
-    says: typeof says === "string" && says ? says : null,
+    says: typeof says === "string" && says ? spoken(says) : null,
   };
 };
 
