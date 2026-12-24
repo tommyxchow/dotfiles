@@ -303,11 +303,11 @@ copy_mod() {
   shared="$(herdr_shared_imports "$src")"
   files="$(herdr_mod_files "$src")"
   same="$(same_herdr_files "$name" "$dest")"
-  mkdir -p "$dest"
+  # Once, not in the loop: one for each of a hundred shared files was half of an up on Windows.
+  mkdir -p "$dest${shared:+/shared}"
   {
     copy_herdr_file "$src/mod.json" "$dest/mod.json" "$src/mod.json"
     for file in $shared; do
-      mkdir -p "$dest/shared"
       find_shared_file "$file"
       copy_herdr_file "$SHARED_FROM" "$dest/shared/$file" "herdr-app/shared/$file"
     done
