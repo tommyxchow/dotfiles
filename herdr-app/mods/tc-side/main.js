@@ -92,6 +92,8 @@ const LIST_END = HEADING_TOP;
 const UNDER = GROUP - BETWEEN;
 // A list's heading with the space around it, which its rows' heights leave out.
 const HEADING = HEADING_TOP + ROW + 2;
+// The least of a computer's name that still tells which one it is, about ten letters.
+const NAMED = 72;
 // How far over the line under Spaces a press takes hold of it, which is the space its last row has under it.
 const GRIP = 6;
 
@@ -357,35 +359,45 @@ export default class SheetSide extends View {
         .child(settings);
 
     // A hairline like the one over Agents: a long list ends here instead of running into the footer.
-    const room = width - 2 * 8 - ROW - (2 * 8 + 2 * 10 + 2 * ICON + textPx(label, TEXT));
     return h_flex()
       .size_full()
       .px(8)
       .items_center()
       .border_t(1)
       .border_color(t.border)
-      .child(this.usage.draw(t, { room }))
-      .child(
-        h_flex()
-          .id("sheet-machines")
-          .h(ROW)
-          .min_w(0)
-          .px(8)
-          .gap(10)
-          .items_center()
-          .rounded(lookOf(t).corner)
-          .text_size(TEXT)
-          .text_color(t.muted)
-          .map(lights(t, "sheet-machines"))
-          .hover((s) => s.text_color(t.foreground))
-          .cursor_pointer()
-          .on_click(openMachines)
-          .child(icon(machine ? "server" : "monitor", ICON))
-          .child(div().min_w(0).truncate().child(label))
-          .child(icon("chevron-down", ICON)),
-      )
+      .child(this.machineButton(t, machine, label, width - 2 * 8 - ROW - this.usage.wide(), openMachines))
       .child(div().flex_1())
+      .child(this.usage.draw(t, { narrow }))
       .child(settings);
+  }
+  // Which computer this is, in `room` px. The arrow goes first where that's short, then the end of a long name, and then the
+  // name, which its tooltip says.
+  machineButton(t, machine, label, room, action) {
+    const id = "sheet-machines",
+      [pad, gap] = [8, 8], // So the name starts where the names in the lists do.
+      name = Math.ceil(textPx(label, TEXT)),
+      plain = 2 * pad + ICON + gap,
+      arrow = room >= plain + name + gap + ICON,
+      left = room - plain - (arrow ? gap + ICON : 0),
+      named = left >= Math.min(name, NAMED);
+    return h_flex()
+      .id(id)
+      .h(ROW)
+      .min_w(0)
+      .px(pad)
+      .gap(gap)
+      .items_center()
+      .rounded(lookOf(t).corner)
+      .text_size(TEXT)
+      .text_color(t.muted)
+      .map(lights(t, id))
+      .hover((s) => s.text_color(t.foreground))
+      .cursor_pointer()
+      .map(tipOn(t, id, label, named ? { cut: TEXT, adds: room - left } : {}))
+      .on_click(action)
+      .child(icon(machine ? "server" : "monitor", ICON))
+      .when(named, (el) => el.child(div().min_w(0).truncate().child(label)))
+      .when(arrow, (el) => el.child(icon("chevron-down", ICON)));
   }
 
   // Says when the pointer is on the lists, for what waits for it to go. Folded, only the card beside them counts, and with that

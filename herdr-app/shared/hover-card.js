@@ -122,6 +122,7 @@ export class HoverCards {
   // `head` is what stands over the words from edge to edge, like a picture: { el, high }, or null. `hovers` hears the pointer come onto the card and leave it, and
   // `outside` a press anywhere else while the card is kept (`keeps`). `keys` puts what hears the keyboard on the card. Content that's
   // a list is one child of what scrolls for each part, so `scroll.scroll_to_item` finds one.
+  // `end` lines its right edge up with the trigger's, for one at the right of a part it should stay over.
   // `inside` is the id of the row this trigger is a part of, for one with a card of its own: over it, this one is up in place of
   // the row's, and back on the row it's the row's again. `past` is how much further that row reaches, so both cards stand as far off.
   card(
@@ -135,6 +136,7 @@ export class HoverCards {
       past = 0,
       beside = false,
       below = false,
+      end = false,
       head = null,
       hovers = null,
       outside = null,
@@ -155,12 +157,12 @@ export class HoverCards {
     }
     const inside = typeof content !== "function" ? content : mine || last ? content() : null;
     const want = beside ? "right" : below ? "below" : "above",
-      gap = beside ? BESIDE + past : OVER;
+      gap = (beside ? BESIDE : OVER) + past;
     const at = last
       ? last.at
       : inside && this.warm
-        ? this.place.at(id, this.rowBox(id), width, tallest(head?.high) + (head?.high ?? 0), want, { gap })
-        : { side: want, end: false, sure: true };
+        ? this.place.at(id, this.rowBox(id), width, tallest(head?.high) + (head?.high ?? 0), want, { end, gap })
+        : { side: want, end, sure: true };
     const drawn =
       inside &&
       ((over) =>

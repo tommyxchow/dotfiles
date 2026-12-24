@@ -428,7 +428,7 @@ async function processTable() {
 // ---- one session
 
 // Whether HQ is done with one it started: it has read its close, which it then moves to closes/seen, has no newer one, and
-// isn't leaving it open for a reason of its own, which it writes in `kept`. One whose HQ is gone but left a close is HQ's too.
+// isn't leaving it open for a reason of its own, which it writes in `kept`. "unread" when it hasn't read the close. One whose HQ is gone but left a close is HQ's too.
 function hqHolds(k, above) {
   const state = `${home()}/.local/state/hq`,
     name = k.name || k.labels?.["tc.agent"] || "",
@@ -449,7 +449,7 @@ function hqHolds(k, above) {
   };
   const unread = has("closes"),
     read = has("closes/seen");
-  return above?.labels?.["tc.agent"] === "hq" || unread || read ? unread || !read || kept() : false;
+  return above?.labels?.["tc.agent"] === "hq" || unread || read ? (unread ? "unread" : !read || kept()) : false;
 }
 const planAsks = (path) => {
   try {
@@ -481,8 +481,9 @@ export async function judge({ address, turn }, all, table) {
   if (k.state !== "live" || k.turn !== turn || !["idle", "done"].includes(k.status?.state)) return { why: "working" };
   if (!resting(k, turn)) return { why: "running" };
   if (k.status.app !== "claude-code") return { why: "other" };
-  if (k.labels?.["tc.agent"] === "hq" || hqHolds(k, k.parent ? await get(k.parent).catch(() => null) : null))
-    return { why: "hq" };
+  if (k.labels?.["tc.agent"] === "hq") return { why: "hq" };
+  const held = hqHolds(k, k.parent ? await get(k.parent).catch(() => null) : null);
+  if (held) return { why: "hq", ...(held === "unread" && { note: held }) };
   if (all.some((one) => one.parent === address && (one.state ?? "live") === "live")) return { why: "running" };
 
   // Claude Code writes down which session each of its processes runs, and whether it's at rest.

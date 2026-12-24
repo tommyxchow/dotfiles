@@ -1,0 +1,87 @@
+// The three meters at the sidebar's foot: a ring each, that fills with how much of it is used, around an icon that says what
+// it is. All of one kind, so how full they are compares at a glance, and quiet until one runs high. The icons are drawn for
+// the 12px they get, a pixel to a line, since a 24px one shrunk to that is a smudge.
+
+import { div, svg, PathBuilder } from "gpui-kit";
+import { DRIFT, isStill } from "./shared/motion.js";
+import { at } from "./shared/shapes.js";
+
+export const RING = 22;
+const THICK = 2,
+  GLYPH = 12,
+  FRAME = 33; // Thirty a second: a ring is small, and each one draws the whole foot.
+
+// From the top, clockwise, a quarter at a time: Herdr finds an arc's center from its two ends, and in one long arc those come so
+// close that the whole ring lands a pixel off.
+const paths = new Map();
+export function arc(size, thick, part) {
+  const key = `${size} ${thick} ${part}`,
+    r = (size - thick) / 2,
+    c = size / 2;
+  if (!paths.has(key)) {
+    const spot = (turn) => [c + r * Math.sin(turn * 2 * Math.PI), c - r * Math.cos(turn * 2 * Math.PI)],
+      path = PathBuilder.stroke(thick).move_to(...spot(0));
+    for (const end of [0.25, 0.5, 0.75, 1]) {
+      path.arc_to(r, r, 0, false, true, ...spot(Math.min(end, part)));
+      if (part <= end) break;
+    }
+    paths.set(key, path.build());
+  }
+  return paths.get(key);
+}
+// Any use at all shows, and only what's used up closes the ring. In steps of half a percent, so few paths are kept.
+export const partOf = (used) =>
+  used <= 0 ? 0 : used >= 100 ? 1 : Math.min(0.96, Math.max(0.04, Math.round(used * 2) / 200));
+
+// One that isn't known is an empty ring with its icon faded.
+export function meter(t, { id, icon, high }, used, shown = used) {
+  const drawn = (part, color) =>
+      globalThis.window
+        .paint_path(arc(RING, THICK, part), color)
+        .absolute()
+        .inset_0(),
+    part = shown === null ? 0 : partOf(shown),
+    color = used === null ? t.dim : used >= high ? t.nearly_full : t.muted;
+  return div()
+    .id(`meter-${id}`)
+    .relative()
+    .size(RING)
+    .flex_none()
+    .flex()
+    .items_center()
+    .justify_center()
+    .child(drawn(1, at(t.muted, 0.25)))
+    .when(part > 0, (el) => el.child(drawn(part, color)))
+    .child(svg(icon).size(GLYPH).flex_none().text_color(color));
+}
+
+// Takes each ring from one reading to the next, since Herdr can't move an arc by itself. Nothing runs while they hold still.
+export class Easing {
+  constructor() {
+    this.going = new Map();
+    this.waits = false;
+  }
+  // Where `id` is on its way to `to`. The first reading is simply there.
+  at(id, to, cx, now = Date.now()) {
+    const was = this.going.get(id);
+    if (!was || to === null || was.to === null || isStill()) {
+      this.going.set(id, { from: to, to, at: 0 });
+      return to;
+    }
+    if (was.to !== to) this.going.set(id, { from: this.where(was, now), to, at: now });
+    this.run(cx);
+    return this.where(this.going.get(id), now);
+  }
+  where({ from, to, at: start }, now) {
+    const share = Math.min(1, Math.max(0, (now - start) / DRIFT.duration));
+    return to + (from - to) * (1 - share) ** 3;
+  }
+  run(cx, now = Date.now()) {
+    if (this.waits || !cx || ![...this.going.values()].some((one) => now - one.at < DRIFT.duration)) return;
+    this.waits = true;
+    cx.timer.after(FRAME, (cx) => {
+      this.waits = false;
+      cx.notify();
+    });
+  }
+}

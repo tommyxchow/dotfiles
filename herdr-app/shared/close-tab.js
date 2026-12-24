@@ -165,6 +165,13 @@ export function closeSession(address) {
   if (pane) closePane(pane.pane);
   else close("session", address);
 }
+// Whether that puts a question first: "now", "maybe" where a look at its shells decides (see `close`), or null.
+export function sessionAsks(address) {
+  const pane = panes().find((one) => one.terminal === address),
+    it = pane ? closing(aloneIn(pane) ? "tab" : "pane", aloneIn(pane) ? pane.tab : pane.pane) : closingSession(address);
+  if (!it?.asks) return null;
+  return it.whole && !it.agents.length && shellsIn(it) ? "maybe" : "now";
+}
 
 // The look takes about a second, and a menu or a list that closed has stopped by then, so tc-tabs does it, which stays. Without
 // it there's no telling, so it asks. A second press during a look is the same question.
@@ -222,12 +229,12 @@ const removal = (id) => ({
   props: { space: id, action: "remove" },
 });
 export const removeWorktree = (id) => close("worktree", id);
+const aloneIn = (pane, all = panes()) => all.filter((one) => one.tab === pane.tab).length < 2;
 // Alone in its tab, a pane takes the tab with it, so that's what is asked about.
 export function closePane(id) {
   const all = panes(),
-    pane = all.find((one) => one.pane === id),
-    alone = pane && all.filter((one) => one.tab === pane.tab).length < 2;
-  if (alone && closing("tab", pane.tab)?.asks) closeTab(pane.tab);
+    pane = all.find((one) => one.pane === id);
+  if (pane && aloneIn(pane, all) && closing("tab", pane.tab)?.asks) closeTab(pane.tab);
   else close("pane", id);
 }
 

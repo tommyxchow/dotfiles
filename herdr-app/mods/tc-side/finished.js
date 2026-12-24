@@ -23,43 +23,51 @@ const CLOSE = "Close finished",
 // How much of the heading its button takes, with the space on both sides.
 export const closePx = (short = false) => textPx(short ? SHORT : CLOSE, TEXT) + (short ? 18 : 24);
 
-// Why one stays open, by what finish.mjs answers and by what's plain from here. `note` in it is the pull request's number, or the program's name.
+// Why one stays open, by what finish.mjs answers and by what's plain from here, with a short one for a narrower row (heavy-sessions.js).
+// `note` in it is the pull request's number, or the program's name.
 const WHY = {
-  asks: "Asks you something",
-  typed: "Words typed, not sent",
-  edits: "Changes not committed",
-  unpushed: "Commits not pushed",
-  open: "note in review",
-  unmerged: "Work not merged",
-  running: "Something still running",
-  working: "Working again",
-  front: "On screen now",
-  pinned: "Pinned",
-  hq: "HQ isn't done with it",
-  cut: "Stopped partway",
-  fresh: "Not started yet",
-  timer: "Set to go on later",
-  itsown: "Its worktree goes with it",
-  stuck: "Didn't quit",
-  gone: "Its folder is gone",
-  nogit: "Folder not in Git",
-  other: "Can't check note",
-  away: "On another computer",
-  unsure: "Couldn't tell",
-  unseen: "Not checked yet",
+  asks: ["Asks you something", "Asks you"],
+  typed: ["Words typed, not sent", "Unsent words"],
+  edits: ["Changes not committed", "Not committed"],
+  unpushed: ["Commits not pushed", "Not pushed"],
+  open: ["note in review", "note in review"],
+  unmerged: ["Work not merged", "Not merged"],
+  running: ["Something still running", "Still running"],
+  working: ["Working again", "Working"],
+  front: ["On screen now", "On screen"],
+  pinned: ["Pinned", "Pinned"],
+  hq: ["HQ isn't done with it", "With HQ"],
+  unread: ["Its report isn't read yet", "Report not read"],
+  cut: ["Stopped partway", "Stopped partway"],
+  fresh: ["Not started yet", "Not started"],
+  timer: ["Set to go on later", "Goes on later"],
+  itsown: ["Its worktree goes with it", "Has a worktree"],
+  stuck: ["Didn't quit", "Didn't quit"],
+  gone: ["Its folder is gone", "Folder gone"],
+  nogit: ["Folder not in Git", "Not in Git"],
+  other: ["Can't check note", "Can't tell"],
+  away: ["On another computer", "Elsewhere"],
+  unsure: ["Couldn't tell", "Can't tell"],
+  unseen: ["Not checked yet", "Checking…"],
+  needs: ["Needs you", "Needs you"],
+  others: ["Others run under it", "Others under it"],
 };
-const whyWords = ({ why, note, program }) =>
-  (WHY[why] ?? WHY.unsure).replace("note", why === "other" ? (program?.name ?? "it") : (note ?? "Pull request"));
+const whyWords = ({ why, note, program }, short = 0) =>
+  (WHY[why === "hq" && note === "unread" ? note : why] ?? WHY.unsure)[short].replace(
+    "note",
+    why === "other" ? (program?.name ?? "it") : (note ?? "Pull request"),
+  );
+export const shortWhy = (one) => whyWords(one, 1);
 
 // How long an answer that keeps one open stands while nothing about it changes: a merge or a commit doesn't show in its terminal.
 const AGAIN_MS = 4 * 60_000;
 // A look at 19 takes about 15 seconds on a busy computer, and closing them up to a minute more.
-const LOOK_MS = 120_000,
-  CLOSE_MS = 300_000;
+export const LOOK_MS = 120_000;
+const CLOSE_MS = 300_000;
 
 let warned = false;
 // What finish.mjs answers for each of `sessions`, or null when it couldn't run.
-async function ask(what, sessions, timeout) {
+export async function ask(what, sessions, timeout) {
   let why;
   try {
     const { code, stdout, stderr } = await exec(
@@ -89,7 +97,7 @@ const onScreen = (address, tab) =>
   [focused()?.terminal, focused()?.shown].includes(address) ||
   (Boolean(tab) && spaces().some((space) => space.active && space.tabs.some((one) => one.active && one.id === tab)));
 // What keeps one open that's plain from here, or null: a session is only looked into once none of it holds.
-function plainly(k, { tab, helpers = 0 }) {
+export function plainly(k, { tab, helpers = 0 }) {
   if (!k || k.address.includes("/")) return "away";
   if (isHq(k)) return "hq";
   if (k.labels?.["herdr.pinned"]) return "pinned";
@@ -195,18 +203,11 @@ export class Finished {
           reset();
           t.motion?.away?.();
           cx.notify();
-          // Its right edge on the button's, so it stays over the sidebar where that's wide enough, and not over a terminal.
-          const zoom = settings()?.zoom ?? 1,
-            { under } = this,
-            at = under
-              ? { x: Math.max(EDGE, under.x + under.width - WIDE * zoom), y: under.y, height: under.height }
-              : e?.position;
-          openMenu(
-            at,
-            { width: WIDE, height: tall(this.idle) },
-            { finished: this.idle.map(({ key, helpers, ...one }) => one) },
-            "tc-side",
-            { gap: under ? lookOf(t).drop : 0 },
+          openFinished(
+            t,
+            this.under,
+            e,
+            this.idle.map(({ key, helpers, ...one }) => one),
           );
         })
         .child(short ? SHORT : CLOSE),
@@ -232,6 +233,18 @@ const listed = (sessions) => {
   return shows(sessions.length - stay, stay) * ROW;
 };
 const tall = (sessions) => 2 * (PAD + 1) + LINE + 8 + listed(sessions) + 10 + 3 * LINE + PAD + ROW;
+
+// Opens it for `sessions` from the button whose box is `under`. Its right edge is on the button's, so it stays over the sidebar
+// where that's wide enough, and not over a terminal.
+export function openFinished(t, under, e, sessions) {
+  const zoom = settings()?.zoom ?? 1,
+    at = under
+      ? { x: Math.max(EDGE, under.x + under.width - WIDE * zoom), y: under.y, height: under.height }
+      : e?.position;
+  openMenu(at, { width: WIDE, height: tall(sessions) }, { finished: sessions }, "tc-side", {
+    gap: under ? lookOf(t).drop : 0,
+  });
+}
 
 export class FinishedCard {
   constructor(sessions, cx) {

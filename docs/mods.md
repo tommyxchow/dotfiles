@@ -64,11 +64,14 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   builder (`ASIDE`). When a card says something odd, print what it picks for every report on this machine before changing one of those
   lists, since a word that fixes one hides another.
   The picture on top is the one its agent saved for its card on Home, and `shared/saved-picture.js` finds it.
-- **The ring at the sidebar's foot is `usage-foot.js` in `tc-side`, and `machine.mjs` reads the computer for it.** The ring is the
-  Claude limit nearest its end, off the sessions' labels, and with no limits the budget as Home last counted it. CPU is the share of
+- **The three rings at the sidebar's foot are `usage-foot.js` in `tc-side`, and `machine.mjs` reads the computer for them.** `meters.js` draws one: a ring around a 12px icon,
+  a pixel to a line. The first is the Claude limit nearest its end, off the sessions' labels, and with no limits the budget as Home last counted it, or not there with neither. CPU is the share of
   time the cores weren't idle, never Windows' "Processor Utility", which reads near 100% on a PC that only runs fast. Every window shares one reading in
-  `~/.local/state/herdr-machine.json`, taken every 10 seconds and by none that can't be seen. What each session holds is read only as the card opens.
-  `HIGH` says from where each turns amber. A × there closes the session through `closeSession` in `shared/close-tab.js`: one in a pane closes as its × there does, and one without asks when it's at work, waits on you or started others. The rest of the row is Herdr's, copied as it is in `footer` (`main.js`), so take its changes there.
+  `~/.local/state/herdr-machine.json`, taken every 10 seconds and by none that can't be seen. `HIGH` says from where each turns amber.
+  The numbers are in the card. The list of machines and Settings beside them are Herdr's, copied in `footer` (`main.js`), so take its changes there.
+- **The sessions in that card are `heavy-sessions.js`**, read only as it opens. "Done" there is `finish.mjs`'s word, as on "Close finished", and its short reasons are beside the long ones in
+  `WHY` (`finished.js`). A × there ends a session on a second press, or asks first as its × on a tab does (`sessionAsks` in `shared/close-tab.js`). A closed one keeps its row
+  while the card is up, so the next press can't hit another.
 - **"Close finished" on the sidebar's Idle heading is `finished.js` and `finish.mjs` in `tc-side`.** The script judges and closes, and
   the other draws. The reasons a session stays open are `WHY` in `finished.js`, and what counts as finished is in the header of `finish.mjs`,
   which asks as `finished-workers.sh` in the `hq` skill does, so a change to one is worth making in both. Try it on sessions you start in a private window.
