@@ -145,6 +145,7 @@ export function screen(draw, cx) {
 export function text(node) {
   if (node == null || node === false) return "";
   if (typeof node === "string" || typeof node === "number") return String(node);
+  if (raw(node).elementId?.endsWith?.("-lit-words")) return ""; // A switch's words again, for its chip to light up (`switcher`).
   // Markdown reads as its source, with what was escaped to show as it is unescaped.
   if (raw(node).kind === "text_view") return raw(node).arg.text.replace(/\\([!-/:-@[-`{-~])/g, "$1");
   return (raw(node).children ?? []).map(text).join("");

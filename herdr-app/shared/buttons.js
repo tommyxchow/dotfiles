@@ -5,7 +5,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { TEXT, ROW, FLOAT_RADIUS, ICON, WORDS_TALL, edge, lookOf, nested } from "./look.js";
 import { textPx } from "./lines.js";
-import { NO_FILL, lights, lit, more } from "./motion.js";
+import { COVERED, HELD, NO_FILL, isStill, lights, lit, more, slid } from "./motion.js";
 import { NAME_GAP } from "./session-line.js";
 import { appIcon } from "./app-icon.js";
 import { metal } from "./metal.js";
@@ -203,39 +203,95 @@ export const hung = (link) => link.px(REACH).ml(-REACH);
 // in place of its words where there's no room for them.
 const CHOICE_PAD = 9,
   CHOICE_ICON = 28;
-export const iconSwitchPx = (count) => 4 + count * CHOICE_ICON;
-export const switchPx = (labels) => 4 + labels.reduce((sum, label) => sum + 2 * CHOICE_PAD + textPx(label, TEXT), 0);
+const TRACK = 2; // Around the choices, so the whole thing is a row tall like its neighbors.
+export const iconSwitchPx = (count) => 2 * TRACK + count * CHOICE_ICON;
+const choicePx = ({ label, icon }) => (icon ? CHOICE_ICON : 2 * CHOICE_PAD + textPx(label, TEXT));
+export const switchPx = (labels) => 2 * TRACK + labels.reduce((sum, label) => sum + choicePx({ label }), 0);
+// The picked one has a chip, and a press sends it to the next one like a real switch: it slides there as wide as that one is,
+// turns around when another is pressed on the way, and the words it passes over light up only where it is. So the words are there
+// twice, and the lit ones show through a window that moves with the chip while they stand still. A key or a command changes it at once.
 export function switcher(name, choices, picked, t, onPick) {
-  const { corner, picked: fill } = lookOf(t);
-  // 24px choices inside 2px of track, so the whole thing is a row tall like its neighbors.
-  return h_flex()
+  const { corner, picked: fill } = lookOf(t),
+    tall = ROW - 2 * TRACK,
+    widths = choices.map(choicePx),
+    lefts = widths.map((_, i) => widths.slice(0, i).reduce((sum, px) => sum + px, 0)),
+    at = choices.findIndex(({ id }) => id === picked),
+    slides = !isStill() && Boolean(t.motion?.isPressed?.(name));
+  const words = ({ label, icon }, i) =>
+    h_flex()
+      .h(tall)
+      .w(widths[i])
+      .flex_none()
+      .items_center()
+      .justify_center()
+      .text_size(TEXT)
+      .line_height(WORDS_TALL)
+      .font_medium()
+      .whitespace_nowrap()
+      .child(icon ? svg(icon).size(ICON) : label);
+  const chip = (part) =>
+    slid(
+      div()
+        .id(`${name}-${part}`)
+        .absolute()
+        .top(0)
+        .left(lefts[at])
+        .w(widths[at])
+        .h(tall)
+        .rounded(nested(corner, TRACK)),
+      slides,
+      "left",
+      "width",
+    );
+  return div()
     .h(ROW)
-    .p(2)
+    .p(TRACK)
     .flex_none()
-    .items_center()
     .rounded(corner)
     .bg(t.hover)
-    .children(
-      choices.map(({ id, label, tip, icon }) =>
-        h_flex()
-          .id(`${name}-${id}`)
-          .h(ROW - 4)
-          .when(Boolean(icon), (e) => e.w(CHOICE_ICON).justify_center())
-          .when(!icon, (e) => e.px(CHOICE_PAD))
-          .flex_none()
-          .items_center()
-          .rounded(nested(corner, 2))
-          .cursor_pointer()
-          .text_size(TEXT)
-          .line_height(WORDS_TALL)
-          .font_medium()
-          .text_color(id === picked ? t.foreground : t.muted)
-          .when(id === picked, (e) => e.bg(fill))
-          .hover((s) => s.text_color(t.foreground))
-          .active((s) => s.bg(id === picked ? fill : t.selected))
-          .map(tipOn(t, `${name}-${id}`, tip))
-          .on_click((_e, cx) => onPick(id, cx))
-          .child(icon ? svg(icon).size(ICON) : label),
-      ),
+    .child(
+      h_flex()
+        .relative()
+        .h(tall)
+        .when(at >= 0, (e) => e.child(chip("chip").bg(fill)))
+        .children(
+          choices.map((choice, i) =>
+            div()
+              .id(`${name}-${choice.id}`)
+              .relative()
+              .flex_none()
+              .rounded(nested(corner, TRACK))
+              .cursor_pointer()
+              .text_color(t.muted)
+              .hover((s) => s.text_color(t.foreground))
+              // No fill of its own under a press: it would blink out just as the chip sets off.
+              .when(i !== at, (e) => e.active((s) => s.opacity(0.7)))
+              .map(tipOn(t, `${name}-${choice.id}`, choice.tip))
+              .on_click((_e, cx) => {
+                t.motion?.presses?.(name);
+                onPick(choice.id, cx);
+              })
+              // It goes as the chip comes over it, or the two on top of each other look bold.
+              .child(
+                words(choice, i)
+                  .id(`${name}-${choice.id}-words`)
+                  .opacity(i === at ? 0 : 1)
+                  .transition("opacity", i === at && slides ? COVERED : HELD),
+              ),
+          ),
+        )
+        .when(at >= 0, (e) =>
+          e.child(
+            chip("lit")
+              .overflow_hidden()
+              .child(
+                slid(
+                  h_flex().id(`${name}-lit-words`).absolute().top(0).left(-lefts[at]).text_color(t.foreground),
+                  slides,
+                  "left",
+                ).children(choices.map(words)),
+              ),
+          ),
+        ),
     );
 }

@@ -63,6 +63,15 @@ const ASIDE = { duration: 200, easing: "ease-out" },
 // What Herdr knows how to move and shouldn't now: it moves only what had a policy the draw before, so a change that isn't
 // to be seen takes 1ms.
 export const HELD = { duration: 1 };
+// What was picked going over to the next pick, like the chip of a switch: a real spring, which keeps its speed when it's turned around
+// on the way. It's there in about 200ms and goes past by a hundredth or two of the way, so a short trip only settles. Motion's own
+// switch has the same one, which it calls 0.2 seconds with a bounce of 0.2.
+const SLIDE = { response: 240, damping: 0.8, epsilon: 0.1 },
+  JUMPS = { response: 1, damping: 1 };
+// What such a chip comes to lie over goes in the time that takes.
+export const COVERED = { duration: 100, delay: 90, easing: "ease-out" };
+// For how long a press still moves what's drawn for it, since a busy page can draw late.
+const PRESS_MS = 1000;
 // How long after a view starts, or is back on screen, what it shows is still catching up: the sidebar shares within a second, and a
 // session's work is found over the next one or two.
 const CATCH_UP_MS = 3000;
@@ -135,6 +144,9 @@ export const fadedIn = (el, id, here) =>
     .id(id)
     .opacity(here ? 1 : 0)
     .transition("opacity", ENTER);
+// What slides to where it's drawn now, on these sides, after a press, and is there at once for anything else.
+export const slid = (el, slides, ...sides) =>
+  sides.reduce((el, side) => el.spring(side, slides && !still ? SLIDE : JUMPS), el);
 // A picture that has just loaded.
 export const loadedIn = (el, id, here) =>
   el
@@ -288,6 +300,15 @@ export class Motion {
     this.keys = new Map();
     this.keysDrawn = new Set();
     this.box = { way: 0, nth: 0 };
+    this.pressedAt = new Map();
+  }
+  // A press on a control by its name, which is what lets it move: a key or a command changes it at once.
+  presses(name) {
+    this.pressedAt.set(name, Date.now());
+  }
+  isPressed(name) {
+    const since = Date.now() - (this.pressedAt.get(name) ?? 0);
+    return since >= 0 && since < PRESS_MS;
   }
 
   // Every view draws inside this. Herdr stops a draw at about 50ms and shows "This view could not be
