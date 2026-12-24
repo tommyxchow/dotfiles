@@ -108,7 +108,11 @@ test("a picture that can't be copied leaves its path to paste, says so, and show
 // It replaces what's on the clipboard, so it runs only where nobody has anything there.
 test(
   "the system's own tool puts the picture on the clipboard, and says when it can't",
-  { skip: !process.env.CI && "it would replace your clipboard" },
+  {
+    skip: !["win32", "darwin"].includes(process.platform)
+      ? "it copies with a tool of Windows or the Mac"
+      : !process.env.CI && "it would replace your clipboard",
+  },
   async () => {
     const system = (cmd, args) =>
         new Promise((done) =>

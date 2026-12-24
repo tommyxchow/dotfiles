@@ -11,6 +11,8 @@ import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
 const SCRIPT = fileURLToPath(new URL("setup.mjs", import.meta.url));
 const { settings: ours, words } = JSON.parse(readFileSync(new URL("setup.json", import.meta.url), "utf8"));
 const windows = process.platform === "win32";
+// Hex has no Linux app, so setup.json has no Linux defaults to change from.
+const noHex = { skip: !["win32", "darwin"].includes(process.platform) && "Hex is only for Windows and the Mac" };
 
 // Hex as its docs/cli.md describes it: it keeps its settings in state.json and answers in JSON.
 function fakeHex(file) {
@@ -106,7 +108,7 @@ function computer(state = {}, { installed = true } = {}) {
 }
 const wanted = Object.fromEntries(Object.entries(ours).map(([key, { value }]) => [key, value]));
 
-test("a fresh Hex gets every setting and word, and a second run changes nothing", () => {
+test("a fresh Hex gets every setting and word, and a second run changes nothing", noHex, () => {
   const { run, now } = computer();
   const first = run();
   assert.equal(first.status, 0, first.stdout + first.stderr);
@@ -145,7 +147,7 @@ test("a setting this system or version doesn't have is skipped, and the rest sti
   assert.equal(now().settings["labs.filler_words"], true);
 });
 
-test("one setting Hex refuses is reported and fails the run, and the rest still applies", () => {
+test("one setting Hex refuses is reported and fails the run, and the rest still applies", noHex, () => {
   const { run, now } = computer({ refuses: "dictation_hotkey" });
   const { status, stdout } = run();
   assert.equal(status, 1);
@@ -155,7 +157,7 @@ test("one setting Hex refuses is reported and fails the run, and the rest still 
   assert.deepEqual(now().words, words);
 });
 
-test("Hex quitting partway doesn't read as nothing changed", () => {
+test("Hex quitting partway doesn't read as nothing changed", noHex, () => {
   const { run } = computer({ quitsAt: "indicator_position" }),
     { status, stdout } = run();
   assert.equal(status, 1);

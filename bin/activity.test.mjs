@@ -22,6 +22,9 @@ import { nodeAs } from "../herdr-app/test/node-as.mjs";
 import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
 
 const SCRIPT = fileURLToPath(new URL("activity.mjs", import.meta.url));
+// The log leaves out all of /tmp, which is where Linux makes temp folders. Another one there, as on a Mac, so the
+// checkouts made here count as work.
+if (process.platform === "linux") process.env.TMPDIR = "/var/tmp";
 const temp = () => tempFolder("activity-");
 const at = (day, hour, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();
 const line = (fields) =>

@@ -94,6 +94,8 @@ echo " sleep                $(cat "$STUB/sleep" 2>/dev/null || echo 1 "(sleep pr
 EOF
 chmod +x "$stub/bin/slow-steps" "$stub/bin/hc" "$stub/bin/powershell.exe" "$stub/bin/ioreg" "$stub/bin/powercfg.exe" "$stub/bin/reg.exe" "$stub/bin/pmset"
 real_path="$PATH"
+# hq-wait.sh knows how to ask only Windows and a Mac, where Herdr runs. On Linux it's tested as on a Mac.
+[ "$(uname -s)" != Linux ] || { printf '#!/bin/bash\necho Darwin\n' >"$stub/bin/uname"; chmod +x "$stub/bin/uname"; }
 export STUB="$stub" PATH="$stub/bin:$PATH" HQ_WATCH_EVERY=1 HQ_IDLE_GRACE=1 HQ_IDLE_CONFIRM=1 HC_TERMINAL_ID=t4r HOME="$tmp/home"
 [ "$(command -v hc)" = "$stub/bin/hc" ] || { echo "FAIL  the fake hc isn't the one found, so nothing ran" >&2; exit 1; }
 handoff="$HOME/.local/state/hq/wait-children"
@@ -338,7 +340,7 @@ rm -f "$HOME/.local/state/herdr-errors.jsonl"
 sed -n '/^untouched()/,/^}/p' "$here/hq-wait.sh" >"$tmp/untouched.sh"
 echo untouched >>"$tmp/untouched.sh"
 real=$(PATH="$real_path" bash "$tmp/untouched.sh")
-case "$(uname -s)" in
+case "$(PATH="$real_path" uname -s)" in
   MINGW* | MSYS* | CYGWIN* | Darwin)
     case "$real" in "" | *[!0-9]*) echo "FAIL  this computer should say how long it has gone untouched, said: $real"; failed=1 ;; esac ;;
 esac
