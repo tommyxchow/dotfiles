@@ -12,11 +12,15 @@
 #   --branch <branch>  else <GitHub user>/<name>
 #   --repo <folder>    the repo, else the one this is run in
 #   --in <folder>      work in this folder as it is, with no new worktree
+#   --doc <folder>     its subject's folder in ~/docs, else its branch's or its own name
 #   --model <alias>    else opus
 #   --chrome           keep Tommy's Chrome within reach, for research
 #   --workflow         let it run one dynamic workflow
 #   --continue         let it carry on by itself after a usage limit
 #   --anyway           start even when the computer is full
+#
+# Its doc is there before it is: plan.md in that folder, made here with the goal
+# as its title, or the one a session before it left, which it carries on.
 #
 # Prints the worker's address, like t7n. Exit 1 means nothing was started, 3
 # that the computer is full, and 4 that hc didn't say, so look for it first. --load only prints how full the computer is, judged the same way.
@@ -82,10 +86,10 @@ has_room() {
   [ -n "$busy" ] && [ "$busy" -lt "$max_busy" ] && [ "${free:-100}" -ge "$min_free" ]
 }
 
-from="" branch="" repo=. folder="" model=opus chrome="" workflow="" continue="" anyway=""
+from="" branch="" repo=. folder="" subject="" model=opus chrome="" workflow="" continue="" anyway=""
 while :; do
   case "$1" in
-    --from | --branch | --repo | --in | --model) [ $# -gt 1 ] && [ -n "$2" ] || usage ;;
+    --from | --branch | --repo | --in | --doc | --model) [ $# -gt 1 ] && [ -n "$2" ] || usage ;;
   esac
   case "$1" in
     --load)
@@ -98,6 +102,7 @@ while :; do
     --branch) branch=$2; shift 2 ;;
     --repo) repo=$2; shift 2 ;;
     --in) folder=$2; shift 2 ;;
+    --doc) subject=$2; shift 2 ;;
     --model) model=$2; shift 2 ;;
     --chrome) chrome=1; shift ;;
     --workflow) workflow=1; shift ;;
@@ -116,6 +121,9 @@ printf '%s' "$name" | grep -qE '^[a-z0-9][a-z0-9-]{0,15}$' || stop "\"$name\" ha
 case "$name" in test-*) stop "a name that starts with test- is for a throwaway session, whose close isn't saved; lead with what it changes" ;; esac
 case "$effort" in low | medium | high | xhigh | max) ;; *) stop "there is no effort \"$effort\"" ;; esac
 [ -n "$goal" ] || stop "the goal is empty"
+# A ticket's doc is in the ticket's folder, whatever its worker is called.
+[ -n "$subject" ] || case "${branch##*/}" in "" | .* | *[!A-Za-z0-9._-]*) subject=$name ;; *) subject=${branch##*/} ;; esac
+case "$subject" in .* | *[!A-Za-z0-9._-]*) stop "\"$subject\" has to be the name of a folder in ~/docs" ;; esac
 message=$(cat "$brief" 2>/dev/null) && [ -n "$message" ] || stop "the brief $brief is empty or can't be read"
 
 [ -z "$folder" ] || [ -d "$folder" ] || stop "there is no folder $folder"
@@ -189,6 +197,25 @@ if [ -f "$state/closes/$name.md" ]; then
   mkdir -p "$state/closes-archive" && mv "$state/closes/$name.md" "$kept.md" && echo "start-worker: an unread close of an older $name is now $kept.md" >&2
 fi
 
+# Its doc, so its card and the Docs page have one from the first minute. One
+# that's there already is the subject's, and stays word for word.
+doc="$HOME/docs/$subject/plan.md" wrote="" made_dir=""
+if [ -e "$doc" ]; then
+  about="It has what an earlier session wrote on this subject, so read it first and carry it on."
+else
+  [ -d "$HOME/docs/$subject" ] || made_dir=1
+  mkdir -p "$HOME/docs/$subject" && printf '# %s\n\nVerdict: good, nothing for you: with HQ, just started\n\n**Why you have this:** HQ started `%s` on this at %s.\n\n## Where it stands\n\nJust started, reading what you asked for.\n\n## Details\n\nNothing here yet.\n' \
+    "$goal" "$name" "$(LC_ALL=C date '+%I:%M%p' | sed 's/^0//' | tr '[:upper:]' '[:lower:]')" >"$doc" && wrote=1
+  about="It only says that you just started."
+fi
+if [ -f "$doc" ]; then
+  message="$message
+
+Your one doc is ~/docs/$subject/plan.md. $about It's on your card in Herdr and leads Tommy's Docs page, so the first sentence under \"Where it stands\" always says what you're doing now: change it when a step is done, never on a timer. ~/.claude/references/docs.md has the rest."
+else
+  echo "start-worker: couldn't make $doc, so $name starts without a doc" >&2
+fi
+
 # Tools a builder doesn't use, Tommy's Chrome among them, since it checks screens
 # in a browser of its own. That takes about 17K tokens off every call (2.1.352).
 off="Artifact,ReportFindings,ScheduleWakeup"
@@ -204,13 +231,14 @@ fi
 [ -z "$windows" ] || folder=$(cygpath -m "$folder")
 # New work starts at its plan, so its row reads "Plan 1 of 5" until it says more.
 # A session in a folder already there may only answer a question, which has no steps.
-step=()
-[ -z "$made" ] || step=(--label tc.step=plan)
+labels=(--label "tc.goal=$goal")
+[ -z "$made" ] || labels+=(--label tc.step=plan)
+[ ! -f "$doc" ] || labels+=(--label "tc.plan=~/docs/$subject/plan.md")
 # --disallowedTools takes a list, so a single-value flag follows it, or the brief
 # would be read as more tool names.
 errors=$(mktemp)
 started=$(MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' hc run --bg --json --outlive-parent --no-notify \
-  --name "$name" --cwd "$folder" --label "tc.goal=$goal" ${step[@]+"${step[@]}"} \
+  --name "$name" --cwd "$folder" "${labels[@]}" \
   claude --name "$name" --disallowedTools "$off" ${settings[@]+"${settings[@]}"} \
   --model "$model" --effort "$effort" "$message" 2>"$errors" </dev/null)
 address=$(printf '%s' "$started" | jq -r '.address // empty' 2>/dev/null | tr -d '\r')
@@ -223,6 +251,8 @@ if [ "$address" = none ]; then
   # Only what this run made, so a second try can use the name. No worker ran there,
   # so any file in it is a checkout hook's.
   [ -z "$made" ] || { git -C "$main" worktree remove --force "$folder" && git -C "$main" branch -q -D "$branch"; } >/dev/null 2>&1
+  [ -z "$wrote" ] || rm -f "$doc"
+  [ -z "$made_dir" ] || rmdir "$HOME/docs/$subject" 2>/dev/null
   stop "hc didn't start it: $started"
 fi
 

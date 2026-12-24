@@ -36,7 +36,9 @@ A task where taste is the judge, like how a screen looks or a game feels, can ta
 
    Exit 3 means the computer is full, so wait, or add `--anyway` when I say to go ahead. When it says Claude Code doesn't trust the repo, ask me to open Claude Code there once and trust it, since that prompt is mine to answer. When it says the worker waits at a prompt about its repo's own servers, from `.mcp.json`, tell me right away to open the worker and answer that.
 
-   Its options are `--from <ref>` to start from another branch, `--branch <branch>` for a ticket or a name of its own, `--in <folder>` to work in a folder that's already there, and `--model <alias>`, which is Opus without it. Add `--chrome` for a worker that only researches, since sites sometimes block the search and fetch tools; it opens tabs of its own in my Chrome and leaves mine alone.
+   Its options are `--from <ref>` to start from another branch, `--branch <branch>` for a ticket or a name of its own, `--in <folder>` to work in a folder that's already there, `--doc <folder>` for a subject that has a doc in `~/docs/<folder>/` already, and `--model <alias>`, which is Opus without it. Add `--chrome` for a worker that only researches, since sites sometimes block the search and fetch tools; it opens tabs of its own in my Chrome and leaves mine alone.
+
+   **Each worker has its one doc from the first minute.** The script makes `~/docs/<name>/plan.md`, or with `--branch` `~/docs/<its last part>/plan.md`, so a ticket's doc is under the ticket, with the goal as its title, or hands over the one that's there, labels it and tells the worker, so leave all that out of the brief. A subject keeps one doc however many workers it takes: look in `~/docs` first, and pass `--doc` with its folder when it has one under another name. When I ask where something stands, link that doc.
 
    The goal heads the worker's card in Herdr, so write what I get in one plain line of about ten words, like `The list keeps its place when you go back`, with no ticket key or file name. It sits in double quotes, so leave out `$`, backticks, backslashes, and quote marks.
 

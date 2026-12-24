@@ -128,7 +128,7 @@ printf '%s\n' "$ran" | grep -qx "tc.step=plan" || fail "new work starts at Plan"
 [ "$(word_after --settings)" = '{"autoContinueAtUsageLimit":false}' ] || fail "it waits for HQ after a usage limit"
 [ "$(word_after --disallowedTools)" = "Artifact,ReportFindings,ScheduleWakeup,Workflow,mcp__claude-in-chrome" ] || fail "the tools it goes without: $(word_after --disallowedTools)"
 for flag in --bg --outlive-parent --no-notify; do printf '%s\n' "$ran" | grep -qx -- "$flag" || fail "hc run gets $flag"; done
-[ "$(printf '%s\n' "$ran" | tail -1)" = 'Goal: do "it" for $5.||/usr/bin stays as written.' ] || fail "the brief arrives word for word: $(printf '%s\n' "$ran" | tail -1)"
+case "$(printf '%s\n' "$ran" | tail -1)" in 'Goal: do "it" for $5.||/usr/bin stays as written.||Your one doc is ~/docs/nav/plan.md. It only says that you just started.'*) ;; *) false ;; esac || fail "the brief arrives word for word: $(printf '%s\n' "$ran" | tail -1)"
 # A flag that takes a list reads every word up to the next flag, so the brief
 # after one becomes more tool names. That lost HQ two starts.
 [ "$(printf '%s\n' "$ran" | grep '^--' | tail -1)" = --effort ] || fail "a flag with one value comes right before the brief"
@@ -136,8 +136,30 @@ case "$(uname -s)" in
   MINGW* | MSYS*) grep -q "4242.*BelowNormal" "$tmp/priority" 2>/dev/null || fail "on Windows its priority is lowered" ;;
 esac
 
+# Its doc is there from the start, and one its subject has already is carried on.
+doc="$HOME/docs/nav/plan.md"
+printf '%s\n' "$ran" | grep -qx 'tc.plan=~/docs/nav/plan.md' || fail "its doc is its label"
+[ "$(sed -n 1p "$doc" 2>/dev/null)" = "# The list keeps its place" ] || fail "the goal is its doc's title: $(cat "$doc" 2>&1)"
+grep -qx "Verdict: good, nothing for you: with HQ, just started" "$doc" || fail "its doc asks nothing yet"
+grep -qE 'HQ started `nav` on this at [1-9][0-9]?:[0-9]{2}[ap]m\.$' "$doc" || fail "its doc says since when: $(cat "$doc")"
+[ "$(tail -3 "$doc" | tr '\n' ' ')" = "## Details  Nothing here yet. " ] || fail "its doc has the place for the rest"
+echo "# Menus" >"$doc"
+start --doc nav menus "$tmp/brief.md" high "g"
+[ "$code" = 0 ] && [ "$(cat "$doc")" = "# Menus" ] && [ ! -e "$HOME/docs/menus" ] || fail "--doc leaves the doc that's there as it is: $said"
+printf '%s\n' "$ran" | grep -qx 'tc.plan=~/docs/nav/plan.md' || fail "--doc is its label"
+case "$(printf '%s\n' "$ran" | tail -1)" in *"earlier session"*) ;; *) fail "it's told to carry the doc on" ;; esac
+start --doc ../nav up "$tmp/brief.md" high "g"
+[ "$code" = 1 ] && [ -z "$ran" ] || fail "--doc takes no path"
+touch "$tmp/run.fails"
+start gone-doc "$tmp/brief.md" high "g"
+[ "$code" = 1 ] && [ ! -e "$HOME/docs/gone-doc" ] || fail "a start that failed leaves no doc: $code $said"
+start --doc nav again "$tmp/brief.md" high "g"
+[ "$(cat "$doc")" = "# Menus" ] || fail "nor takes one that was there"
+rm -f "$tmp/run.fails"
+
 start --from other --branch ABC-12 --model haiku --chrome --continue search "$tmp/brief.md" medium "g"
 [ "$code" = 0 ] && [ "$(git -C "$worktrees/ABC-12" log -1 --format=%s 2>/dev/null)" = "only here" ] || fail "--from and --branch: $said"
+printf '%s\n' "$ran" | grep -qx 'tc.plan=~/docs/ABC-12/plan.md' && [ -f "$HOME/docs/ABC-12/plan.md" ] && [ ! -e "$HOME/docs/search" ] || fail "a ticket's doc is in the ticket's folder"
 [ "$(word_after --disallowedTools)" = "Artifact,ReportFindings,ScheduleWakeup,Workflow" ] || fail "--chrome leaves Chrome in"
 [ -z "$(word_after --settings)" ] && [ "$(word_after --model)" = haiku ] || fail "--continue and --model"
 start --workflow --in "$tmp/app" audit "$tmp/brief.md" high "g"

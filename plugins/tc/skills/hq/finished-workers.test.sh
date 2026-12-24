@@ -179,6 +179,8 @@ jq --arg plan "$tmp/home/docs/ABC-9/plan.md" '(.terminals[] | select(.address ==
   mv "$stub/ls.new" "$stub/ls.json"
 mkdir -p "$HOME/docs/ABC-9" "$HOME/docs/ABC-10" && echo "in the way" >"$HOME/docs/ABC-7"
 echo "# Report: other" >"$HOME/docs/ABC-9/report-other.md"
+# As start-worker.sh made it, with nothing written in it since.
+printf '# T\n\nVerdict: good, nothing for you: with HQ, just started\n' >"$HOME/docs/ABC-9/plan.md"
 echo "# The plan" >"$HOME/docs/ABC-10/plan.md"
 echo "mine" >"$HOME/report-moot.md"
 

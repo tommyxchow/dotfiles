@@ -686,7 +686,8 @@ file_report() {
   local doc part="$1/.report-$name.$$" full="$closes/reports/$name-$address.md"
   [[ ${1##*/} =~ ^[A-Z][A-Z0-9]*-[0-9]+$ ]] || return
   for doc in "$1"/*.md; do
-    case "${doc##*/}" in report-*) ;; *) [ ! -f "$doc" ] || return ;; esac
+    # One start-worker.sh made that its worker never wrote in says nothing.
+    case "${doc##*/}" in report-*) ;; *) [ ! -f "$doc" ] || grep -qx 'Verdict: good, nothing for you: with HQ, just started' "$doc" || return ;; esac
   done
   if has_checks "$2" || [ ! -s "$full" ]; then full=""; fi
   if mkdir -p "$1" 2>/dev/null &&
