@@ -10,10 +10,15 @@ Read this once I've asked for or picked a real-feel piece, or before drawing one
 - Each material has its own weight. A press goes down fast and comes back slower.
 - These looked fake and were cut: chrome lettering, strong fingerprints, a glow on all four sides of a field (light only the lower lip), full rainbow foil, busy swirls, and raised text on metal.
 
+## Two pieces to start from
+
+- **A card with a profile or a few facts**, the one I said I'd use: brushed blue metal with a foil seal. Which sample I meant is a session's reading. One rounded-rectangle shader draws it, with a highlight stretched across the grain, etched text drawn from the real HTML text, a mostly silver seal with two thin wedges of color, and a spring tilt toward the pointer. Its light comes from the same side as the page's. It drew nothing while idle in test renders, and its speed on a phone was never measured.
+- **A headline of a few large words**, as a one-off. The real text sits under it for screen readers and copying, and chrome is still out.
+
 ## How much of it
 
 - One or two pieces a screen, as `ui.md` says. Up to three, with one as the hero, was suggested but never tried.
-- Text, numbers, and layout stay plain. The material goes on what I touch, or on one key figure, with one accent color.
+- Text I read, numbers, and layout stay plain, apart from the headline and the card above. The material goes on what I touch, or on one key figure, with one accent color.
 - Tabs, a field, a checkbox, a slider, progress, a menu, and a toast can take it and still be used every day. A showier one, like cloth or a bubble loader, appears once in an app.
 - **Frosted glass** is for something that floats with content behind it. CSS does the blur, and the shader adds only the edge, haze, and shadow. It turns into a solid color under `prefers-reduced-transparency`. Blur over content that moves is untested, so try it in a real browser first.
 

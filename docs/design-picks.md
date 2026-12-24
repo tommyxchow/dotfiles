@@ -359,6 +359,9 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Don't ask me to check what the app knows** (12/22), on "Check it's the right session." over Send: "Isn't it supposed to automatically send to the right session".
 - **Decided is the Inbox's last quiet row** (12/22), with no line over it: "Why is it explicitly divided from the inbox?" The line under it, before Spaces, stays.
 
+- **Say the project only where it differs** (12/23), on rows that each ended "in dotfiles": "maybe we don't need in dotfiles everywhere we need it in the docs homepage. my consistency thing might be too strict."
+- **A detailed shader card, now and then** (12/23), after a page of shader samples: "one example, like I would definitely use in the real world is like that card example, like as a fun page, like if you can see your profile or information". It has to mesh "well with the rest of the UI" and not be "too annoying". Fancy text and a theme's own material are welcome too, "if we do it in a like a not weird goofy annoying overkill overboard way".
+
 ## Patterns a session sees, not picks of mine
 
 A session wrote this part from the entries above. Treat it as a guess, and go by the entries where they disagree.
