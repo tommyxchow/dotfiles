@@ -1990,9 +1990,11 @@ export class Inbox {
     const { ask, answer } = about,
       id = `question-${name}`,
       column = columnOf(ask.id);
-    const choices = [
+    // Loaded before the card opens. The rest is made only once it does, since four long questions' choices were most of a draw.
+    const picture = this.picture(t, group, ask, `${name}-card`, CARD_ROOM - column).map((el) => el.ml(column));
+    const choices = () => [
       ...this.docAsks(t, ask, name),
-      ...this.picture(t, group, ask, `${name}-card`, CARD_ROOM - column).map((el) => el.ml(column)),
+      ...picture,
       v_flex()
         .mx(-CARD_REACH)
         .gap(2)
@@ -2015,7 +2017,7 @@ export class Inbox {
         ),
       ...(off ? [] : this.failure(t, group, ask, `${name}-card`)),
     ];
-    return this.cards.card(id, t, row, () => questionCard(t, { ...about, choices }), {
+    return this.cards.card(id, t, row, () => questionCard(t, { ...about, choices: choices() }), {
       beside: true,
       lights: `question-row-${name}`,
       hovers: (on, cx) => this.pointed(on, cx, "card"),
