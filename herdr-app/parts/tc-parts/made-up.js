@@ -38,6 +38,9 @@ const ci = (state, says) => ({ state, says, url: null });
 export const STEPS = [
   ["Plan", stepsOf({ now: "plan" }), "working"],
   ["Build", stepsOf({ now: "build", done: ["plan"], expected: ["review", "uat"] }), "working"],
+  ["To ship, at work", stepsOf({ now: "shipped", done: ["plan", "build", "review", "uat"] }), "working"],
+  ["A one-off", stepsOf({ now: "build", oneOff: true }), "working"],
+  ["UAT, waits on a run", stepsOf({ now: "uat", done: ["plan", "build", "review"] }), "waiting"],
   ["Review, needs you", stepsOf({ now: "review", done: ["build"] }), "blocked"],
   ["UAT, went wrong", stepsOf({ now: "uat", done: ["plan", "build", "review"] }), "idle", true],
   [
