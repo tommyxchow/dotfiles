@@ -347,6 +347,7 @@ import { called } from "./shared/hq.js";
 import { clock, count, datesOf, day, daysAgo, momentTip, thousands } from "./shared/format.js";
 import { drawnPx, textPx, twoLines, wide } from "./shared/lines.js";
 import { Wait } from "./shared/skeleton.js";
+import { freshSink } from "./kitchen-sink.js";
 import { docsSkeleton, headFrame, rowFrame, saysFrame, shapeFrom, shorten, sideFrame } from "./docs-skeleton.js";
 import { HEAD as HEAD_TALL, MELTS, pageEdge, pageLamp, turned } from "./shared/lamp.js";
 import { quoted } from "./shared/notice.js";
@@ -890,6 +891,7 @@ export default class Docs extends View {
       this.keepPlaces();
       this.keepShape();
       this.placeDocs(cx);
+      freshSink(this, this.looking() ? this.active : null);
     });
     cx.timer.every(1000, (cx) => {
       if (this.cheers && this.looking() && seeing()) cx.notify();
