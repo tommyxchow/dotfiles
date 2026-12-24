@@ -215,6 +215,31 @@ export const stripsOf = ({ buildings }, fresh) =>
     isNew: one.items.some(({ id }) => fresh.has(id)),
   }));
 
+// Where the best day's line of light ends, in blocks: from the pad up, and over to the side with the most room.
+export const streakTo = ({ pad, high }) => {
+  const right = Math.min(WIDE - 8, pad + 74);
+  return [right > pad + 40 ? right : pad - 40, high - 9];
+};
+// How the launch goes up for a card that shows it, in px: the part of the picture it goes through as `x` and `wide`, how far down the end of
+// its trail is as it starts, `from`, and in the picture, `to`, and where the `ground` hides what's under it. Null on a day without one.
+export function launchOf(town) {
+  const { pad, front, high, most } = town;
+  if (pad === null) return null;
+  const back = front + 6,
+    middle = pad + SLOPE[0] * (back - front),
+    ends = most ? streakTo(town)[0] : middle,
+    left = Math.max(0, Math.round(Math.min(middle, ends) - 12)),
+    right = Math.min(WIDE, Math.round(Math.max(middle, ends) + 12)),
+    down = (y) => Math.round((high - GROUND - SLOPE[1] * back - y) * BLOCK);
+  return {
+    x: left * BLOCK,
+    wide: (right - left) * BLOCK,
+    from: down(2),
+    to: most ? 0 : down(ROCKET_BASE),
+    ground: down(0),
+  };
+}
+
 // The hours under it, each as { at, wide, words } with its middle and its width in px. The newest, the first, and the first after noon say
 // which half of the day they're in. The rest are only a number, left out where there's no room.
 const DIGIT = 7.5,

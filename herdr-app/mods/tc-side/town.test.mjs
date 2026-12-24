@@ -10,12 +10,14 @@ import {
   happens,
   hoursOf,
   keyOf,
+  launchOf,
   saysOf,
   skyAt,
+  streakTo,
   stripsOf,
   townOf,
 } from "./town.js";
-import { BOX, KIND, build } from "./town-blocks.mjs";
+import { BOX, KIND, build, rocketOf } from "./town-blocks.mjs";
 import { setting } from "./town-light.mjs";
 
 const at = (hour, minute = 0, day = 22) => new Date(2026, 11, day, hour, minute).getTime();
@@ -97,6 +99,36 @@ test("the sun and the moon are never behind the rocket or the words", () => {
       assert.ok(Math.abs(x - town.pad) > big, `${name}, ${sky}: ${x} is off the rocket at ${town.pad}`);
       assert.ok(!isUp || x - big > (SAYS.left + SAYS.wide) / BLOCK, `${name}, ${sky}: ${x} is off the words`);
     }
+});
+
+test("the launch goes up through its own part of the picture, from the pad to where the picture has it", () => {
+  assert.equal(launchOf(townOf({ rows: DAYS.one, now: at(23, 50) })), null);
+  for (const [name, rows] of Object.entries(DAYS))
+    for (const most of [false, true]) {
+      const town = townOf({ rows, now: at(23, 50), beats: true, most }),
+        { x, wide, from, to, ground } = launchOf(town);
+      assert.ok(x >= 0 && x + wide <= WIDE * BLOCK, `${name}: it's in the picture`);
+      assert.ok(x < town.pad * BLOCK && town.pad * BLOCK < x + wide, `${name}: over the pad`);
+      assert.ok(to < from && from < ground && ground < town.high * BLOCK, `${name}: up from the ground`);
+      const end = streakTo(town)[0] * BLOCK;
+      if (most) assert.ok(x < end && end < x + wide && !to, `${name}: the whole line of light is in it`);
+    }
+});
+
+test("right before the launch the town has all but the rocket and its smoke, and the rocket by itself is what's missing", () => {
+  const town = townOf({ rows: DAYS["a slow one"], now: at(23, 50), beats: true }),
+    [built, ready] = [false, true].map((isReady) => build(town, { isReady })),
+    rocket = rocketOf(town, built);
+  assert.deepEqual([ready.flame, rocket.flame], [null, built.flame]);
+  let parts = 0;
+  for (let i = 3; i < built.blocks.length; i += 4) {
+    const is = built.blocks[i];
+    if (rocket.blocks[i]) parts++;
+    // A chimney's stays.
+    if (is === KIND.smoke) assert.ok([KIND.air, KIND.smoke].includes(ready.blocks[i]));
+    else assert.equal(is, rocket.blocks[i] || ready.blocks[i]);
+  }
+  assert.ok(parts > 500);
 });
 
 test("each program has its own character on the roof", () => {

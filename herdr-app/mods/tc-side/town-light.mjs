@@ -6,7 +6,7 @@
 // drawn meanwhile hardly waits for it.
 
 import { deflateRawSync } from "node:zlib";
-import { SLOPE, WIDE } from "./town.js";
+import { SLOPE, WIDE, streakTo } from "./town.js";
 import { BOX, KIND } from "./town-blocks.mjs";
 
 // The light at each time, by theme. `sun` is where the sun or the moon stands and `beam` its light, `over` and `under` what comes from
@@ -180,13 +180,14 @@ export function setting(scene, built, sky, theme, scale) {
     flame: built.flame?.at ?? [0, 0, 0],
     burns: built.flame ? 1 : 0,
     reach: built.flame?.long ?? 0,
-    streak: most
-      ? [pad, 0, Math.min(WIDE - 8, pad + 74) > pad + 40 ? Math.min(WIDE - 8, pad + 74) : pad - 40, high - 9]
-      : [0, 0, 0, 0],
+    streak: most && built.flame ? [pad, 0, ...streakTo(scene)] : [0, 0, 0, 0],
     trails: most && sky === "night" ? 1 : 0,
     bright: look.bright,
+    alone: 0,
   };
 }
+// The same for what stands alone, with neither air nor sky around it.
+export const alone = (told) => ({ ...told, fog: 0, alone: 1 });
 
 const HEAD = `#version 300 es
 precision highp float; precision highp int; precision highp sampler3D;
@@ -198,7 +199,7 @@ uniform vec2 size, blocks;
 uniform vec3 sun, beam, over, under, flame, haze, orb;
 uniform vec3 sky[4];
 uniform vec4 streak;
-uniform float soft, fog, burns, reach, front, own, time, horizon, stars, trails, deep;
+uniform float soft, fog, burns, reach, front, own, time, horizon, stars, trails, deep, alone;
 uniform int one; // It is 1. A loop that counts by it is compiled once, where a plain number has each round of it written out, which takes seconds.
 #define BOX vec3(${BOX.wide}., ${BOX.tall}., deep)
 `;
@@ -376,6 +377,7 @@ void main() {
   state = uint(gl_FragCoord.x) * 1973u + uint(gl_FragCoord.y) * 9277u + seed * 26699u;
   next(); next();
   vec3 sum = vec3(0), sumNew = vec3(0);
+  float missed = 0.;
   const int RAYS = 4;
   for (int ray = 0; ray < RAYS * one; ray++) {
     vec2 s = (gl_FragCoord.xy + vec2(luck(), luck()) - .5) / size * blocks;
@@ -403,6 +405,7 @@ void main() {
             got += through * line(vec2(at.x - ${BOX.left}., at.y - 1. + ${SLOPE[1]} * (front + 6.5)));
           }
         }
+        if (!on && isFirst && alone > .5) { missed += 1.; break; }
         if (!on) { got += through * (isFirst ? texelFetch(SKY, ivec2(gl_FragCoord.xy), 0).rgb : mix(under, over, smoothstep(-.1, .7, d.y))); break; }
         bool isWindow = kind == ${KIND.window} || kind == ${KIND.fresh};
         if (isWindow || kind == ${KIND.flame} || kind == ${KIND.lamp}) {
@@ -450,12 +453,13 @@ void main() {
     sum += min(got, vec3(24));
     sumNew += min(gotNew, vec3(24));
   }
-  all = vec4(sum / float(RAYS), 1);
+  all = vec4(sum, float(RAYS) - missed) / float(RAYS);
   fresh = vec4(min(sumNew, sum) / float(RAYS), 1);
 }`;
 
 // Runs in the browser's page, so it can use nothing of this file. It gives each picture as a webp, in base64: the town as it is, and with
-// `twice` the same before what's new was lit. The sky behind `words`, as [x, y, wide, high] in its pixels, comes out no brighter than `mostBehind`.
+// `twice` the same before what's new was lit. The sky behind `words`, as [x, y, wide, high] in its pixels, comes out no brighter than `mostBehind`,
+// or as dark as another picture's `shaded`.
 export async function photograph({
   shader,
   heaven,
@@ -471,6 +475,7 @@ export async function photograph({
   quality,
   words,
   mostBehind,
+  shaded = null,
 }) {
   const canvas = document.createElement("canvas"),
     [wide, high] = told.size;
@@ -628,7 +633,7 @@ export async function photograph({
         color = vec4(sum / all, 1);
       }`),
     ending =
-      program(`${ENDS}uniform sampler2D from, less, near, wide; uniform float rounds, minus, bright, shade; uniform vec2 size, blocks;
+      program(`${ENDS}uniform sampler2D from, less, near, wide; uniform float rounds, minus, bright, shade, alone; uniform vec2 size, blocks;
       float rough(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       void main() {
         ivec2 at = ivec2(gl_FragCoord.xy);
@@ -640,7 +645,10 @@ export async function photograph({
         x = max(vec3(0), min(vec3(1), x * (2.2 * x + .12) / (x * (2.05 * x + .62) + .13)));
         x = mix(x, .6 + .4 * (1. - exp(-(x - .6) / .4)), step(.6, x));
         x = mix(1.055 * pow(x, vec3(1. / 2.4)) - .055, x * 12.92, step(x, vec3(.0031308)));
-        color = vec4(x + (rough(gl_FragCoord.xy) + rough(gl_FragCoord.yx + 9.) - 1.) / 255., 1);
+        x += (rough(gl_FragCoord.xy) + rough(gl_FragCoord.yx + 9.) - 1.) / 255.;
+        // Around what stands alone, its glow is as clear as it's faint.
+        float seen = alone > .5 ? clamp(max(texelFetch(from, at, 0).a / rounds, max(x.r, max(x.g, x.b)) - .02), 0., 1.) : 1.;
+        color = vec4(min(x, vec3(seen)), seen);
       }`);
   const run = (into) => {
     gl.bindFramebuffer(gl.FRAMEBUFFER, into);
@@ -661,7 +669,7 @@ export async function photograph({
       all.push(0.2126 * lin(pixels[i]) + 0.7152 * lin(pixels[i + 1]) + 0.0722 * lin(pixels[i + 2]));
     return all.sort((a, b) => a - b)[Math.floor(all.length * 0.98)];
   };
-  let shade = 1;
+  let shade = shaded ?? 1;
   for (const minus of twice ? [0, 1] : [0]) {
     const its = { rounds: done, minus };
     // Each glow goes across first and then up.
@@ -678,13 +686,13 @@ export async function photograph({
       use(
         ending,
         { from, less, near: near.unit, wide: far.unit },
-        { ...its, bright: told.bright, shade, size: told.size, blocks: told.blocks },
+        { ...its, bright: told.bright, alone: told.alone, shade, size: told.size, blocks: told.blocks },
       );
       run(null);
     };
     end();
     // Shaded no more than white words need to be read, and both pictures the same.
-    for (let tries = 0; !minus && tries < 8; tries++) {
+    for (let tries = 0; !minus && shaded === null && tries < 8; tries++) {
       const is = behind();
       if (is <= mostBehind) break;
       shade *= Math.max(0.6, Math.min(0.97, mostBehind / is));
@@ -704,7 +712,7 @@ export async function photograph({
     shots,
     card,
     rounds: done,
-    shade: Math.round(shade * 100) / 100,
+    shade,
     busy: Math.round(busy),
     longest: Math.round(longest),
     ms: Math.round(performance.now() - began),

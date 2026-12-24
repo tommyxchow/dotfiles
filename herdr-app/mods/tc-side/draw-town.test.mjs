@@ -26,7 +26,11 @@ function drawer(more = {}) {
         cdp: {
           evaluate: async (script) => {
             asked.push(JSON.parse(script.slice(script.lastIndexOf(")({") + 2, -1)));
-            return { shots: [picture("lit"), ...(asked.at(-1).twice ? [picture("unlit")] : [])], rounds: 64 };
+            return {
+              shots: [picture("lit"), ...(asked.at(-1).twice ? [picture("unlit")] : [])],
+              rounds: 64,
+              shade: 0.5,
+            };
           },
         },
       }),
@@ -68,6 +72,63 @@ test("a drawing is kept with what it shows, and once it's there nobody draws it 
     ["one-before.webp", "one.webp", "town.json"],
     "with nothing left behind",
   );
+});
+
+test("a launch you haven't seen also gets the town before it and the rocket alone, and the best day's line of light has no rocket", async () => {
+  const folder = join(tempFolder("town-"), "town");
+  for (const [key, more, parts] of [
+    ["up", { beats: true }, ["before", "ready", "rocket"]],
+    ["line", { beats: true, most: true }, ["before", "ready"]],
+    ["seen", { beats: true, launches: false }, ["before"]],
+    ["none", {}, ["before"]],
+    ["passed over", { beats: true, fresh: [] }, ["before", "ready", "rocket"]],
+  ]) {
+    const how = drawer();
+    await drawTown(ask(folder, { key, fresh: ["a"], launches: true, ...more }), how);
+    const picture = listIn(folder)[0];
+    assert.deepEqual(
+      ["before", "ready", "rocket"].filter((part) => picture[part] && existsSync(join(folder, picture[part]))),
+      parts,
+      key,
+    );
+    if (!picture.ready) continue;
+    assert.equal(readFileSync(join(folder, picture.before), "utf8"), "unlit");
+    assert.ok(
+      how.asked.slice(1).every(({ shaded }) => shaded === 0.5),
+      "all as dark behind the words as the picture",
+    );
+    assert.deepEqual(
+      how.asked.map(({ told }) => [told.burns, told.alone]),
+      [
+        [1, 0],
+        [0, 0],
+        [1, 1],
+      ].slice(0, how.asked.length),
+    );
+  }
+});
+
+test("a town whose launch can't be drawn, or takes too long, is kept without one", async () => {
+  const folder = join(tempFolder("town-"), "town");
+  for (const [key, third] of [
+    ["fails", async () => ({ fails: "the card was lost" })],
+    ["hangs", () => new Promise(() => {})],
+  ]) {
+    const how = drawer({ launchMs: 30 }),
+      { launch } = how;
+    how.launch = async () => {
+      const page = await (await launch()).newPage(),
+        { evaluate } = page.cdp;
+      page.cdp.evaluate = (script) => (how.asked.length < 2 ? evaluate(script) : third());
+      return { newPage: async () => page, close: async () => {} };
+    };
+    const said = await drawTown(ask(folder, { key, beats: true, fresh: ["a"], launches: true }), how);
+    assert.equal(said.drawn, key);
+    assert.ok(said.lacks);
+    const [picture] = listIn(folder);
+    assert.deepEqual([picture.key, picture.before, picture.ready, picture.rocket], [key, null, null, null]);
+    assert.equal(readFileSync(join(folder, picture.file), "utf8"), "lit");
+  }
 });
 
 test("it stays out of the way on battery, while memory is short, and while another window draws", async () => {

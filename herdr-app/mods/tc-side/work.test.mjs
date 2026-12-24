@@ -1026,6 +1026,66 @@ test("what shipped today is a town once it's drawn, each floor of it opens its o
   );
 });
 
+test("the rocket goes up the first time the card opens past yesterday's count, and stands in the sky from then on", async () => {
+  const told = [],
+    launch = { beats: true, ready: "drawn-ready.webp", rocket: "drawn-rocket.webp" };
+  const { log, readTextFile } = town(launch),
+    noon = new Date().setHours(12, 0, 0, 0),
+    before = [24, 25, 48].map((hours) => shippedAt(`y${hours}`, noon - hours * 3_600_000, `fix: a ${hours}`)),
+    { row, restOn, side, cx, settle, fire } = await sidebar({
+      log: [...log, ...before],
+      readTextFile,
+      exec: async (_command, [script, asked]) => {
+        if (!script.endsWith("draw-town.mjs")) return new Promise(() => {});
+        told.push(JSON.parse(asked).launches);
+        return { code: 0, stdout: "{}" };
+      },
+    }),
+    its = side.agents.town,
+    topOf = () => style(row("town-rocket-up"), "top"),
+    skyOf = () => style(row("town-sky-3"), "h");
+  row("hq-shipped");
+  its.tick(cx);
+  await settle();
+  setStill(true);
+  await its.ask(its.asked);
+  setStill(false);
+  // A pointer that only passes over the row leaves it for the next time.
+  restOn("hq-shipped");
+  side.agents.cards.reset();
+  for (let i = 0; i < 2; i++) fire();
+  await its.ask(its.asked);
+  assert.deepEqual(told.splice(0), [false, true], "with less motion asked for, there's no launch to draw");
+  restOn("hq-shipped");
+  const [low, tall] = [topOf(), skyOf()];
+  assert.ok(low > 80, "it waits on its pad, under where the picture has it");
+  fire();
+  assert.equal(topOf(), 0);
+  assert.equal(tall - skyOf(), low, "the sky without its smoke ends where it is, all the way up");
+  const [goes, clears] = ["town-rocket-up", "town-sky-3"].map((id) => style(row(id), "transition")[1]);
+  assert.ok(goes.duration > 1000 && goes.delay > 0, "slowly, once its windows are lit");
+  assert.deepEqual(clears, goes, "and the two together");
+  await its.ask(its.asked);
+  fire();
+  await its.ask(its.asked);
+  assert.deepEqual(told, [true, false], "it counts as seen once it has left, and once is enough");
+  // Another one was being drawn while you watched, so it has its own.
+  its.pictures = its.pictures.map((one) => ({
+    ...one,
+    key: "next",
+    fresh: ["d"],
+    rows: [...one.rows, { id: "d", at: noon, app: "claude" }],
+  }));
+  assert.equal(
+    its.unlit(its.pictures[0], 99, () => true, cx),
+    null,
+    "which doesn't go up again",
+  );
+  its.asked.most = true;
+  await its.ask(its.asked);
+  assert.equal(told.at(-1), true, "the most in a week is another one");
+});
+
 test("with less motion asked for, what's new in the town is lit from the start", async () => {
   const { row, restOn, side, cx, settle } = await sidebar(town());
   row("hq-shipped");

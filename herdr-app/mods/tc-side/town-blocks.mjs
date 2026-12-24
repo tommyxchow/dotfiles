@@ -602,7 +602,11 @@ function snow(b, { front, water, ground, high, most, buildings }) {
 
 // `scene` is what `townOf` made of the day, with the characters that did each thing. `fresh` is what shipped since you last looked,
 // `crew` the programs of the sessions that shipped, for the day they all come out, and `wears` a holiday's name. By day the lamps are off.
-export function build(scene, { fresh = new Set(), crew = [], wears = null, isSnowy = false, isDay = false } = {}) {
+// With `isReady` it's the town right before the launch, with nothing on the pad.
+export function build(
+  scene,
+  { fresh = new Set(), crew = [], wears = null, isSnowy = false, isDay = false, isReady = false } = {},
+) {
   const { size, buildings, crowned, parks, pad, water, front, most } = scene,
     b = new Blocks(front + BOX.behind, isDay);
   land(b, scene);
@@ -663,7 +667,7 @@ export function build(scene, { fresh = new Set(), crew = [], wears = null, isSno
     });
 
   let flame = null;
-  if (pad !== null) {
+  if (pad !== null && !isReady) {
     const x = Math.round(pad),
       z = front + 6;
     if (most) smoke(b, x, z, null, size);
@@ -678,4 +682,10 @@ export function build(scene, { fresh = new Set(), crew = [], wears = null, isSno
     };
   }
   return { blocks: b.all, deep: b.deep, lights: b.lights, flame };
+}
+// The rocket by itself, where `built` has it, for the card to move.
+export function rocketOf({ pad, front }, built) {
+  const b = new Blocks(built.deep, false);
+  rocket(b, Math.round(pad), ROCKET_BASE, front + 6);
+  return { ...built, blocks: b.all };
 }

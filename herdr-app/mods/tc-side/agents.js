@@ -864,7 +864,8 @@ export class AgentList {
             picture,
             scene: this.town.scene(picture),
             day: this.cards.asOpened(SHIPPED, "day", this.town.asked?.day),
-            isUnlit: () => this.town.unlit(picture, this.cards.openingOf(SHIPPED), t.motion.cx),
+            unlit: () =>
+              this.town.unlit(picture, this.cards.openingOf(SHIPPED), () => this.cards.on === SHIPPED, t.motion.cx),
           },
           open,
         );

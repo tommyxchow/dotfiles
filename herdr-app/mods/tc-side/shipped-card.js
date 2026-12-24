@@ -58,10 +58,16 @@ const rowId = (id) => `shipped-card-${id}`;
 const LIGHTS_UP = { duration: 380, easing: "ease-out" },
   APART = 60,
   ALL_LIT = 700; // The last one starts no later than this.
+// Then the rocket goes up, and at the top gives way to the one in the picture. The smoke on the ground is there as it leaves.
+const GOES_UP = { duration: 1300, easing: "ease-in-out" },
+  SMOKES = { duration: 450, easing: "ease-out" },
+  IS_UP = { duration: 180, easing: "ease-out" },
+  SOFT = 4,
+  SOFT_PX = 7;
 
 // The town as the top of the card (hover-card.js, `head`). `scene` is what lies over `picture`, `day` what the words say of it, and
-// `isUnlit` says whether what's new is still dark, or null with nothing to light.
-export function shippedTown(t, rows, { picture, scene, day, isUnlit }, open) {
+// `unlit` says how what's new lights up, or null with nothing to light (`TownPicture.unlit`).
+export function shippedTown(t, rows, { picture, scene, day, unlit }, open) {
   const wide = WIDE * BLOCK,
     high = picture.high * BLOCK,
     curve = lookOf(t).box - 1,
@@ -91,13 +97,15 @@ export function shippedTown(t, rows, { picture, scene, day, isUnlit }, open) {
       .map(tipOn(t, name, { title: words, under: [clock(entry.at), place].filter(Boolean).join(" · ") }));
   };
   // The town before that, over it, in a strip for each building, so each can go by itself.
-  const unlit = () => {
-    const isDark = isUnlit();
-    if (isDark === null) return [];
-    const ends = [...scene.strips.slice(1).map(({ x }) => x), wide],
-      later = Math.min(APART, ALL_LIT / Math.max(1, scene.strips.filter(({ isNew }) => isNew).length));
+  const unlitTown = () => {
+    const night = unlit();
+    if (!night) return [];
+    const { isDark, launch } = night,
+      ends = [...scene.strips.slice(1).map(({ x }) => x), wide],
+      news = scene.strips.filter(({ isNew }) => isNew).length,
+      later = Math.min(APART, ALL_LIT / Math.max(1, news));
     let nth = -1;
-    return scene.strips.map(({ x, isNew }, i) => {
+    const strips = scene.strips.map(({ x, isNew }, i) => {
       if (isNew) nth++;
       return div()
         .id(`town-unlit-${i}`)
@@ -111,6 +119,53 @@ export function shippedTown(t, rows, { picture, scene, day, isUnlit }, open) {
         .transition("opacity", { ...LIGHTS_UP, delay: Math.round(Math.max(0, nth) * later) })
         .child(div().absolute().left(-x).top(0).child(drawing(picture.before)));
     });
+    const lit = Math.round(Math.max(0, news - 1) * later) + LIGHTS_UP.duration / 2;
+    return launch ? launched(launch, isDark, lit, strips) : strips;
+  };
+  // The town with its lights on and nothing on the pad lies between the picture and the dark one. All of it goes as the rocket leaves, but
+  // for the sky the rocket has yet to go through, which ends where its flame is. The long line of light has no rocket, and is its own.
+  const launched = ({ x, wide: across, from, to, ground }, isWaiting, delay, strips) => {
+    const goes = { ...GOES_UP, delay },
+      done = { ...IS_UP, delay: delay + GOES_UP.duration };
+    // A piece of `file`, that's gone once it's over.
+    const piece = (id, file, { left = 0, wide: its = wide, high: tall = high, solid = 1 }, fades = done) =>
+      div()
+        .id(id)
+        .absolute()
+        .left(left)
+        .top(0)
+        .w(its)
+        .h(tall)
+        .overflow_hidden()
+        .opacity(isWaiting ? solid : 0)
+        .transition("opacity", fades)
+        .child(file);
+    const ready = (left = 0) => div().absolute().left(-left).top(0).child(drawing(picture.ready));
+    // The picture has the light of the flame around it, so the sky without it ends softly, in pieces inside each other.
+    const sky = Array.from({ length: SOFT }, (_, i) => {
+      const out = (SOFT - 1 - i) * SOFT_PX,
+        left = Math.max(0, x - out);
+      return piece(`town-sky-${i}`, ready(left), {
+        left,
+        wide: Math.min(wide, x + across + out) - left,
+        high: Math.max(0, (isWaiting ? from : to) + out - (SOFT_PX * (SOFT - 1)) / 2),
+        solid: 1 / (SOFT - i),
+      }).transition("height", goes);
+    });
+    const rocket = () =>
+      div()
+        .id("town-rocket-up")
+        .absolute()
+        .left(0)
+        .top(isWaiting ? from - to : 0)
+        .transition("top", goes)
+        .child(drawing(picture.rocket));
+    return [
+      piece("town-ready", ready(), {}, { ...SMOKES, delay }),
+      ...sky,
+      ...strips,
+      ...(picture.rocket ? [piece("town-rocket", rocket(), { high: ground })] : []),
+    ];
   };
   return {
     high: high + HOURS,
@@ -122,7 +177,7 @@ export function shippedTown(t, rows, { picture, scene, day, isUnlit }, open) {
         .h(high + HOURS)
         .flex_none()
         .child(drawing(picture.file))
-        .children(unlit())
+        .children(unlitTown())
         .child(
           h_flex()
             .absolute()

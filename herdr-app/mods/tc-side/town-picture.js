@@ -10,7 +10,7 @@ import { isTyping } from "./shared/keep-typing.js";
 import { isDark } from "./shared/look.js";
 import { isStill } from "./shared/motion.js";
 import { shippedOn } from "./shared/shipped.js";
-import { DRAWING, floorsOf, happens, hoursOf, keyOf, saysOf, stripsOf, townOf } from "./town.js";
+import { DRAWING, floorsOf, happens, hoursOf, keyOf, launchOf, saysOf, stripsOf, townOf } from "./town.js";
 
 const FOLDER = "shipped-town",
   LIST = `${FOLDER}/town.json`;
@@ -28,7 +28,10 @@ const SOON_MS = 15_000,
   NEVER_MS = 24 * 3600_000;
 // The windows are dark until the card has come in.
 const LIGHTS_MS = 240;
+const LEFT_MS = 1000; // From then until the rocket has left its pad, however many windows were new.
 const SEEN = "town.seen";
+// Passing yesterday launches a rocket, and the most in a week one more, each shown going up once.
+const launchIn = ({ beats, most }) => (most ? 2 : beats ? 1 : 0);
 const NOBODY = new Map(); // The log knows them all, so none that runs is asked.
 
 // How many shipped on each of the six days before `now`'s, the newest first, as far back as the log has whole days.
@@ -52,7 +55,7 @@ export class TownPicture {
     this.lookAt = this.after = 0;
     this.began = -Infinity; // When what runs now did.
     this.nth = null;
-    this.dark = null;
+    this.night = null;
     this.scenes = new WeakMap();
     this.redraw = (cx) => cx.notify();
   }
@@ -123,7 +126,7 @@ export class TownPicture {
         if (this.has(asked.key)) return;
         const said = await this.ask(asked);
         this.after = Date.now() + this.waits(said);
-        if (said.fails) warn("town", said.fails);
+        if (said.fails ?? said.lacks) warn("town", said.fails ?? said.lacks);
         if (!said.drawn) return;
         await this.load(cx);
         // While the script on disk is of another version than this code, what it draws is no use here.
@@ -155,8 +158,9 @@ export class TownPicture {
   // Only ids, times and programs go to the script, since a command's words can be read by anything on this computer.
   async ask({ day: _day, ...asked }) {
     const seen = this.seen(asked.now),
-      fresh = asked.rows.map(({ id }) => id).filter((id) => !seen.has(id)),
-      told = JSON.stringify({ ...asked, fresh, folder: `${appHome().replace(/\\/g, "/")}/${FOLDER}` });
+      fresh = asked.rows.map(({ id }) => id).filter((id) => !seen.ids.has(id)),
+      launches = !isStill() && launchIn(asked) > seen.launch,
+      told = JSON.stringify({ ...asked, fresh, launches, folder: `${appHome().replace(/\\/g, "/")}/${FOLDER}` });
     const r = await exec("node", [`${appHome()}/mods/tc-side/draw-town.mjs`, told], { timeout: LIMIT_MS }).catch(
       (err) => ({
         stderr: String(err?.message ?? err),
@@ -169,13 +173,13 @@ export class TownPicture {
     }
   }
 
-  // Which of today's things you've seen lit.
+  // Which of today's things you've seen lit, and which launch.
   seen(now) {
     try {
-      const { day, ids } = JSON.parse(localStorage.getItem(SEEN));
-      if (day === dayOf(now)) return new Set(ids);
+      const { day, ids, launch = 0 } = JSON.parse(localStorage.getItem(SEEN));
+      if (day === dayOf(now)) return { ids: new Set(ids), launch };
     } catch {}
-    return new Set();
+    return { ids: new Set(), launch: 0 };
   }
 
   // The picture for a card that's opening: this theme's newest of today, else the other's, or null.
@@ -185,7 +189,7 @@ export class TownPicture {
     return today.find((one) => one.theme === theme) ?? today[0] ?? null;
   }
   // What it shows, for what lies over it, worked out once: its `floors`, its `hours`, and `strips`, one for each building with whether
-  // anything in it was new.
+  // anything in it was new. `launch` says how the rocket goes up.
   scene(picture) {
     if (!this.scenes.has(picture)) {
       const town = townOf(picture);
@@ -193,25 +197,37 @@ export class TownPicture {
         floors: floorsOf(town),
         hours: hoursOf(town),
         strips: stripsOf(town, new Set(picture.fresh)),
+        launch: launchOf(town),
       });
     }
     return this.scenes.get(picture);
   }
-  // Whether its new windows are still dark, in the card's `nth` opening, and null when none were. The first draw of one says it's been seen.
-  unlit(picture, nth, cx, now = Date.now()) {
-    if (nth === this.nth || nth === null) return this.dark;
+  // How its new windows come on in the card's `nth` opening: whether they're still dark, with how the rocket goes up when you haven't seen
+  // that yet. Null when nothing was new. One with a launch has no rocket in its dark picture, so once that's been seen it's only shown.
+  unlit(picture, nth, isUp, cx, now = Date.now()) {
+    if (nth === this.nth || nth === null) return this.night;
     this.nth = nth;
     const seen = this.seen(now),
-      ids = picture.rows.map(({ id }) => id);
-    this.dark = (Boolean(picture.before) && !isStill() && picture.fresh.some((id) => !seen.has(id))) || null;
-    if (ids.some((id) => !seen.has(id)))
-      localStorage.setItem(SEEN, JSON.stringify({ day: dayOf(now), ids: [...new Set([...seen, ...ids])] }));
-    if (this.dark)
+      its = launchIn(picture),
+      isDrawn = Boolean(picture.before) && !isStill(),
+      launch = isDrawn && picture.ready && its > seen.launch ? this.scene(picture).launch : null,
+      isNew = isDrawn && !picture.ready && picture.fresh.some((id) => !seen.ids.has(id));
+    this.night = launch || isNew ? { isDark: true, launch } : null;
+    this.saw(now, picture, launch ? 0 : its);
+    if (this.night)
       cx.timer.after(LIGHTS_MS, (cx) => {
         if (this.nth !== nth) return;
-        this.dark = false;
+        this.night = { isDark: false, launch };
         this.redraw(cx);
+        // A pointer that only passed over HQ's row leaves the launch for the next time.
+        if (launch) cx.timer.after(LEFT_MS, () => this.nth === nth && isUp() && this.saw(now, picture, its));
       });
-    return this.dark;
+    return this.night;
+  }
+  saw(now, picture, launch) {
+    const seen = this.seen(now),
+      ids = [...new Set([...seen.ids, ...picture.rows.map(({ id }) => id)])];
+    if (ids.length > seen.ids.size || launch > seen.launch)
+      localStorage.setItem(SEEN, JSON.stringify({ day: dayOf(now), ids, launch: Math.max(seen.launch, launch) }));
   }
 }
