@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { host, loadMod, style, kids, find, findAll, text, theme } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
@@ -372,6 +372,47 @@ test("a real folder is listed by the program it's listed with here, on Windows w
     [first, ...rest].map((entry) => entry.inside && names(entry.inside)),
     windows ? [[], ["b.js", "c.js"], ["only.js"], undefined] : [undefined, undefined, undefined, undefined],
   );
+});
+
+// Herdr's own folder reading calls every link a file, so the listing has to look behind one.
+test("a link to a folder is listed as a folder, by any name, and one to nowhere as a file", async () => {
+  const windows = process.platform === "win32",
+    dir = tempFolder("tc-files-links-"),
+    link = (to, from) => symlinkSync(join(dir, to), join(dir, from), windows ? "junction" : "dir");
+  for (const folder of ["real", "gone", "node_modules"]) mkdirSync(join(dir, folder));
+  for (const file of ["real/in.js", "LICENSE", "a.js"]) writeFileSync(join(dir, file), "");
+  link("real", "linked");
+  link("real", "three.js");
+  link("real", "node_modules/cart.js");
+  let programs = 0;
+  const exec = (cmd, args) => {
+    programs++;
+    return new Promise((resolve) =>
+      execFile(cmd, args, (error, stdout, stderr) => resolve({ code: error ? 1 : 0, stdout, stderr })),
+    );
+  };
+  const panel = await panelOnRepo({
+      exec,
+      window: { platform: windows ? "windows" : "macos", visible: true, active: true },
+    }),
+    context = { ...panel.context, cwd: dir.replaceAll("\\", "/"), on: null };
+  panel.context = context;
+  const listed = async (path) => {
+    if (path) panel.folders.add(path);
+    await panel.loadFolder(path, context);
+    return Object.fromEntries(panel.entries.get(path).map((entry) => [entry.name, entry.dir]));
+  };
+  const files = { "a.js": false, LICENSE: false },
+    folders = { gone: true, linked: true, node_modules: true, real: true, "three.js": true };
+
+  assert.deepEqual(await listed(""), { ...folders, ...files });
+  assert.deepEqual(await listed("node_modules"), { "cart.js": true });
+  if (windows) assert.equal(programs, 0, "and it takes no program");
+
+  link("gone", "nowhere");
+  rmSync(join(dir, "gone"), { recursive: true });
+  const { gone, ...left } = folders;
+  assert.deepEqual(await listed(""), { ...left, ...files, nowhere: false });
 });
 
 test("a folder whose files came with the listing it's in opens at the press, once, and then has its own", async () => {

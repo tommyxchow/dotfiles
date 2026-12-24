@@ -211,6 +211,12 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
     A page whose draw needs the width takes it through `Widths` (`shared/widths.js`), once the edge holds still.
   - **What slides starts after the draw its press brings, and other writes wait for it**: `hush(ms)` as it starts and `hushed()` in
     whatever would write or draw meanwhile (`shared/quiet.js`), or a 200ms slide spends itself in two long frames.
+  - **A draw that takes over about 50ms is dropped without a word**, and the old picture stays, so a panel can look stuck while nothing
+    fails. A virtual list runs its rows again on each frame of any scroll in its view, a list beside it included. Work that grows with
+    the repo or the file goes in the load or the press, never in a draw.
+  - **Starting a program is the slow part of a refresh**: about 1s for PowerShell or Node on a busy PC and 0.2s for git. Ask git one
+    question that answers two, start what doesn't depend on the rest at the same time, and read a folder with `readdir` from
+    `fs/promises`, which starts none. It reads only inside the home folder and calls a link to a folder a file.
   - **Splitting a long text by a pattern takes about seven times as long** as one `replace` pass and then a split by a plain string.
   - **A window that isn't in front moves things at about 30 frames a second**, a private one included, so judge a motion there by how long a
     frame takes and not by how many there are.

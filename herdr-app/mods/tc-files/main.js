@@ -44,6 +44,8 @@
 // - The tree is a virtual list, and its padding sits inside the scroll.
 // - A refresh due only to the timer, while the folder watch is live, reruns git
 //   status but lists the open folders again only once a minute.
+// - On Windows a folder in the home folder is read by Herdr itself, not by PowerShell, which takes a second to
+//   start on a busy PC (ownDirectory), and a refresh lists the open folders side by side.
 // - tc-changes' "Open in Files" hands over its session and file through shared state,
 //   and the preview's back button then reads "Back to changes" and hands them back.
 // - What Go to file and search found is counted inside the box, and nothing found is said under it, with a
@@ -112,9 +114,11 @@ import {
   run,
   checking,
 } from "herdr";
+import { readdir } from "fs/promises";
 import {
   kindOf,
   rankFiles,
+  namesFile,
   isIgnored,
   parseGrep,
   grepPlan,
@@ -340,11 +344,53 @@ const BACK_HANDOFF = "tc-changes.back";
 // Reads write nothing under .git, so the folder watch doesn't see the panel's own git calls.
 const READ = ["--no-optional-locks", "-c", "core.fsmonitor=false"];
 
-// Starting PowerShell takes about 350ms here, so one listing also has what is `inside` each of its first folders. A press
-// on one of those then has its files at once, and they open along with its arrow.
+// Starting PowerShell takes about 350ms here, and three times that on a busy PC, so one listing also has what is
+// `inside` each of its first folders. A press on one of those then has its files at once, and they open along with its
+// arrow.
 const AHEAD = 40;
+// How many open folders are listed at the same time in a refresh.
+const LISTED_AT_ONCE = 6;
 // In each piece's id, as in a doc's page: Herdr doesn't say the size of one it knew before a reload.
 const LOADED = Date.now();
+// Herdr reads a folder itself in a few milliseconds, with no program, but only in the home folder. It calls a link to a
+// folder a file, so each file is read as a folder too, and says it isn't one. That takes about 2ms, so past ASKED files
+// only the ones that could be a folder by name are asked, and past that many of those it's left to PowerShell, which
+// knows at once. What's listed ahead goes by names alone, since it's listed again when it opens.
+const ASKED = 100;
+const NO_FOLDER = /os error 267\b|\bENOTDIR\b/;
+async function ownDirectory(path, ahead = AHEAD) {
+  const at = path.replace(/(?<!:)[\\/]+$/, ""), // C: alone is the folder the app was started in.
+    linked = /[\\/]node_modules([\\/]|$)/i.test(at),
+    entries = [];
+  for (const entry of await readdir(at, { withFileTypes: true }))
+    if (entry.name.toLowerCase() !== ".git") entries.push({ name: entry.name, dir: entry.isDirectory() });
+  const files = entries.filter((entry) => !entry.dir),
+    all = ahead > 0 && files.length <= ASKED,
+    unsure = files.filter((entry) => all || linked || !namesFile(entry.name));
+  if (unsure.length > (ahead ? ASKED : 10)) throw new Error("Too many to ask about");
+  await Promise.all(
+    unsure.map(async (entry) => {
+      try {
+        await readdir(`${at}/${entry.name}`);
+        entry.dir = true;
+      } catch (e) {
+        // Otherwise it's a link to nowhere, or out of the home folder, where PowerShell can follow it.
+        if (!NO_FOLDER.test(String(e))) throw e;
+      }
+    }),
+  );
+  // Folders first and by name, as PowerShell has them, since only so many are shown.
+  if (entries.length > PER_FOLDER) entries.sort((a, b) => (a.name.toUpperCase() < b.name.toUpperCase() ? -1 : 1));
+  const folders = entries.filter((entry) => entry.dir),
+    some = [...folders, ...entries.filter((entry) => !entry.dir)].slice(0, PER_FOLDER + 1);
+  await Promise.all(
+    folders.slice(0, ahead).map(async (entry) => {
+      entry.inside = await ownDirectory(`${at}/${entry.name}`, 0).catch(() => undefined);
+    }),
+  );
+  return some;
+}
+
 async function directory(path, on) {
   const windowsDirectory = async () => {
     // Windows PowerShell otherwise uses the console code page; exec decodes UTF-8.
@@ -368,7 +414,7 @@ async function directory(path, on) {
     const result = JSON.parse(r.stdout || "[]");
     return Array.isArray(result) ? result : [result];
   };
-  if (!on && window()?.platform === "windows" && !settings()?.wsl) return windowsDirectory();
+  if (!on && window()?.platform === "windows" && !settings()?.wsl) return ownDirectory(path).catch(windowsDirectory);
   const script =
     'n=0; for p in "$1"/* "$1"/.[!.]* "$1"/..?*; do [ -e "$p" ] || [ -L "$p" ] || continue; name=${p##*/}; [ "$name" = .git ] && continue; if [ -d "$p" ]; then kind=d; else kind=f; fi; printf "%s\\0%s\\0" "$kind" "$name"; n=$((n+1)); [ "$n" -gt 500 ] && break; done; test -d "$1"';
   let r;
@@ -846,11 +892,14 @@ export default class Files extends View {
     return this.context === context && this.key() === context.key;
   }
 
-  async loadFolder(path, context) {
-    const { on, cwd: root } = context;
-    const entries = await directory(path ? under(root, path) : root, on);
+  // `asked` is the listing, where it was already asked for.
+  async loadFolder(path, context, asked = this.listFolder(path, context)) {
+    const entries = await asked;
     if (!this.current(context) || (path && !this.folders.has(path))) return;
     this.fill(path, entries);
+  }
+  async listFolder(path, { on, cwd: root }) {
+    return directory(path ? under(root, path) : root, on);
   }
   // Puts a folder's files in the tree, up to the caps.
   fill(path, entries) {
@@ -868,9 +917,9 @@ export default class Files extends View {
   // lists: an agent deleted or moved it, or a link led into it. Any other folder that can't be read
   // stays as it was until the next poll, so it stops neither the rest of the tree nor git's letters
   // from updating.
-  async relistFolder(path, context) {
+  async relistFolder(path, context, asked) {
     try {
-      await this.loadFolder(path, context);
+      await this.loadFolder(path, context, asked);
     } catch (e) {
       if (!this.current(context)) return;
       if (!path) {
@@ -978,16 +1027,23 @@ export default class Files extends View {
         if (!visiting) await this.followPage(cx);
         if (relist) {
           if (all) this.limited = false;
-          for (const path of ["", ...this.folders]) {
-            if (!this.current(context)) return;
-            // Closing a folder closes those in it, still ahead in this copy of the list.
-            if (!lists(path) || (path && !this.folders.has(path))) continue;
-            await this.relistFolder(path, context);
-          }
           // The checkout's root and where this folder sits in it, since status paths start at the root.
-          context.top = await exec("git", ["rev-parse", "--show-toplevel", "--show-prefix"], { cwd, on }).catch(
-            () => null,
-          );
+          const top = exec("git", ["rev-parse", "--show-toplevel", "--show-prefix"], { cwd, on }).catch(() => null);
+          const due = ["", ...this.folders].filter(lists);
+          // A few asked for at a time, and put in the tree in order, so each comes after the folder it's in.
+          for (let i = 0; i < due.length; i += LISTED_AT_ONCE) {
+            const some = due.slice(i, i + LISTED_AT_ONCE).map((path) => {
+              const asked = this.listFolder(path, context);
+              asked.catch(() => {}); // Told where it's put in.
+              return { path, asked };
+            });
+            for (const { path, asked } of some) {
+              if (!this.current(context)) return;
+              // Closing a folder closes those in it, still ahead in this copy of the list.
+              if (!path || this.folders.has(path)) await this.relistFolder(path, context, asked);
+            }
+          }
+          context.top = await top;
         }
         const top = context.top;
         if (!this.current(context)) return;
@@ -997,15 +1053,18 @@ export default class Files extends View {
         if (top?.code === 0) {
           const [root, prefix = ""] = top.stdout.split(/\r?\n/);
           // Below the checkout's root, the watch can't see the root's .gitignore change.
-          if (relist || prefix) {
-            const listed = await exec(
-              "git",
-              [...READ, "ls-files", "-o", "-i", "--exclude-standard", "--directory", "-z"],
-              { cwd, on },
-            ).catch(() => null);
+          const left =
+            relist || prefix
+              ? exec("git", [...READ, "ls-files", "-o", "-i", "--exclude-standard", "--directory", "-z"], {
+                  cwd,
+                  on,
+                }).catch(() => null)
+              : null;
+          const scan = await repoStatus(root, on, request, cx, () => this.context === context);
+          if (left) {
+            const listed = await left;
             ignored = new Set(listed?.code === 0 ? listed.stdout.split("\0").filter(Boolean) : []);
           }
-          const scan = await repoStatus(root, on, request, cx, () => this.context === context);
           if (!scan || !this.current(context)) return;
           const { status, started, pollAt, watchAt } = scan;
           context.lastStatus = started;

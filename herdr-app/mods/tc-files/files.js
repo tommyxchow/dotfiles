@@ -69,6 +69,10 @@ for (const kind of KINDS) {
 const SETTINGS = KINDS.find((kind) => kind.icon === "settings"),
   OTHER = { icon: "file" };
 
+// Whether a name ends the way only a file's does, like cart.test.js. One that starts with a dot, or is a word alone, can
+// be a folder's too.
+export const namesFile = (name) => byEnd.has(/[^.]\.([^.]+)$/.exec(name)?.[1].toLowerCase());
+
 export function kindOf(name) {
   const lower = name.toLowerCase(),
     named = byName.get(lower);
