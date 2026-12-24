@@ -34,6 +34,10 @@ export function tellKept(key, value) {
   if (JSON.stringify(value) === JSON.stringify(toldKept(key))) return;
   if (!kept.facts.size) kept.since = Date.now();
   kept.facts.set(key, value);
+  wake(key);
+}
+// Tells those who `hear` this key that there's something new, for what isn't kept here.
+export function wake(key) {
   const ears = kept.hears.get(key) ?? new Set();
   for (const weak of ears) {
     const ear = weak.deref();

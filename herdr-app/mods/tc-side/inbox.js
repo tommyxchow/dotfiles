@@ -14,6 +14,7 @@ import { AskPictures } from "./ask-picture.js";
 import { heldOn, questionsOn, unreadable } from "./asks.js";
 import { Answering, idOf, isAskedOn } from "./answering.js";
 import { Confetti } from "./confetti.js";
+import { Rings } from "./rings.js";
 import { RowViews, onView } from "./shared/row-views.js";
 import { kidStatus, listedAgents, needingYou } from "./agents.js";
 import { OwnWords, keeps, opens } from "./own-words.js";
@@ -285,6 +286,7 @@ export class Inbox {
     this.card = { open: false, up: true, handle: cx.focus_handle(), rows: new CardRows(), heights: new Map() };
     this.wasTyping = persist ? keeps.back() : null; // What was being typed as the sidebar was started over.
     if (!persist) return;
+    this.rings = new Rings();
     cx.timer.every(TICK_MS, () => {
       this.answering.renew();
       if (hqTerminal() && this.answering.waitsToHear()) this.hear();
@@ -293,6 +295,7 @@ export class Inbox {
       this.answering.follow(groups);
       this.answering.bringBack(groups);
       this.holds();
+      if (!loading() && this.board !== undefined) this.ring();
     });
     cx.timer.every(TICK_MS, (cx) => this.answering.resume(cx));
     cx.timer.every(NOTICED, (cx) => {
@@ -1623,6 +1626,33 @@ export class Inbox {
   // Nothing asks for you, and the last that did has left the list.
   allGone(answers) {
     return this.quiet(answers)?.kind === "clear" && !this.leaves.length && (this.narrow || !this.laid.length);
+  }
+  // What came in since the last look, which is also taken while the window is out of sight.
+  ring() {
+    const { groups, waiting, docs } = this.answers();
+    this.rings.look(
+      [
+        ...groups.flatMap((group) =>
+          group.asks
+            .filter((ask) => waiting.includes(ask))
+            .map((ask) => ({
+              key: homeId(ask),
+              title: ask.title,
+              who: ask.who,
+              address: group.to.address,
+              ask,
+              path: ask.path,
+            })),
+        ),
+        // One doc can ask one thing and later another.
+        ...docs.map((doc) => ({
+          key: `doc ${doc.path} ${doc.ask}`,
+          title: doc.ask.replaceAll("`", ""),
+          path: doc.path,
+        })),
+      ],
+      ({ ask }, one) => Boolean(ask && one.ask) && isAskedOn(ask, one.ask),
+    );
   }
   // Confetti once a day, as the last of several things that need you has left the list and its answer has really gone (confetti.js).
   celebrate() {

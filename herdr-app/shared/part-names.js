@@ -302,6 +302,9 @@ export const PARTS = {
     "restore-sidebar": "Unfold the sidebar",
     where: "Where the session in the tab works",
     more: "Split the session, or copy its folder",
+    "notice-close": "Close a notice",
+    "notice-copy": "Copy the command in a notice",
+    "notice-*": "A notice",
     "tab-new": "The + beside the tabs",
     "tab-list": "The list of tabs that don't fit",
     "tab-*": "A tab",
@@ -351,7 +354,6 @@ export const PARTS = {
     "ask-save": "Save a name",
     "ask-p-*": "Go and look first",
   },
-  "tc-notice": { notice: "A notice", "notice-close": "Close a notice", "notice-copy": "Copy a notice" },
   "tc-search": {
     "search-page:*": "Go to a page",
     "search-agent:*": "Go to an agent",

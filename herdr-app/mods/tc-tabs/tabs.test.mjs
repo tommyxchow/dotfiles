@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod, find, findAll, focus_handle, style, text, theme } from "../../test/fake-host.mjs";
 const { SHADE } = await loadMod("../shared/open-menu.js");
+const { addNotice, dropNotice, notices } = await loadMod("../shared/notices.js");
 
 const claude = { name: "Claude Code", agent: true, icon: "claude.svg" };
 const NAMES = ["one", "two", "three"];
@@ -27,6 +28,7 @@ async function open({ names = NAMES, active = "one", ...state } = {}) {
     stop_propagation() {},
     spawn() {},
     timer: {
+      every() {},
       after: (ms, fn) => {
         const wait = { ms, fn, cancel() {} };
         waits.push(wait);
@@ -203,6 +205,9 @@ test("a session alone in its tab says where it works beside the tabs, which give
     "all of it goes before Files does",
   );
   row.rowWidth = 1400;
+  addNotice({ level: "error", title: "Couldn't send", body: "It stopped answering" });
+  assert.deepEqual([says(), Boolean(find(draw(), "more"))], [null, true], "only its words give way to a notice");
+  dropNotice(notices()[0].id);
   host.state.panes = [pane, { ...pane, pane: "p2", terminal: "k2" }];
   assert.ok(!find(draw(), "strap"));
 });

@@ -147,7 +147,9 @@ export const knownAgents = async () => host.state.knownAgents ?? [];
 export const placement = () => null;
 export const setWindowTitle = () => {};
 export const setBadge = () => {};
-export const playSound = () => {};
+export const playSound = () => {
+  host.sounds = (host.sounds ?? 0) + 1;
+};
 export const pickFolder = async () => null;
 export const pickFiles = async () => [];
 export const telemetry = () => {};

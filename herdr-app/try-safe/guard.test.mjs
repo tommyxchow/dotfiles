@@ -62,6 +62,24 @@ test("a tool that would copy isn't run, and every other program is", async () =>
   assert.match(files["copied.txt"], /copied by pbcopy/);
 });
 
+test("a notification of the system's is written down, and never comes up on the person's screen", async () => {
+  const { world, files, ran, settle } = start();
+  guard(world);
+  await world.__host_async_call("herdr", "exec", "powershell", [
+    "-Command",
+    "[ToastNotificationManager]::Show($toast)",
+  ]);
+  await world.__host_async_call("herdr", "exec", "osascript", [
+    "-e",
+    "display notification (item 2 of argv)",
+    "nav",
+    "Push?",
+  ]);
+  await settle();
+  assert.deepEqual(ran, []);
+  assert.match(files["told.txt"], /ToastNotification[^]*"nav","Push\?"/);
+});
+
 test("with a function gone it says so and never says it's ready", async () => {
   const { world, files, settle } = start();
   delete world.__open_url;

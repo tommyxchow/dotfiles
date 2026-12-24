@@ -30,6 +30,8 @@
 //   10px there, and tabs take the rest).
 // - It's the only row over a session alone in its tab: where that works is said before Files and Changes, and a button beside it splits it
 //   and copies its folder or branch (Herdr has a second row with the same name and icon again). All of it gives way to the tabs.
+// - A notice is said in the empty stretch between the tabs and Files and Changes, in place of those (strip-notice.js, Herdr's is a card in
+//   the bottom right corner).
 // - Colors, corners, text and icons are the look our mods share (shared/look.js), and Changes has a branch for its
 //   icon, which is Lucide's (ISC).
 
@@ -50,6 +52,7 @@ import {
   settings,
 } from "herdr";
 import { HIDDEN_WIDTH, HiddenTabs, hiddenHeight } from "./hidden.js";
+import { LOOKS_MS, NOTICE_PX, StripNotice } from "./strip-notice.js";
 import { aside, landing, reordered, starts, total } from "./strip.js";
 import { agentCard, cardFacts } from "./shared/agent-card.js";
 import { STOPPED, TAB_AGENTS, TAB_ASKS } from "./shared/home-data.js";
@@ -67,7 +70,9 @@ import { LISTENS, OWN_KEYS } from "./shared/own-keys.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
 import { TEXT, ROW, ICON, dress, lookOf, mix, raised } from "./shared/look.js";
 import { Motion, NEXT, NO_FILL, PICK, isStill, lights, lit, slid } from "./shared/motion.js";
+import { NOTICES } from "./shared/notices.js";
 import { keysFor } from "./shared/shortcut.js";
+import { hear } from "./shared/tell.js";
 import { tipOn } from "./shared/tip.js";
 import { rename, renameHere } from "./shared/rename.js";
 import { TabStrip, evenly, widest } from "./shared/tab-strip.js";
@@ -150,6 +155,7 @@ function savedPanels() {
 export default class Tabs extends View {
   init(_props, cx) {
     this.motion = new Motion();
+    this.notice = new StripNotice(this.motion);
     // Opened as the popup listing tabs scrolled out of view.
     if (props()?.hidden) {
       this.menu = new HiddenTabs(props().hidden, cx);
@@ -207,6 +213,9 @@ export default class Tabs extends View {
           }
         }
       });
+    if (checking()) return;
+    hear(this, cx, [NOTICES], (cx) => cx.notify());
+    cx.timer.every(LOOKS_MS, (cx) => this.notice.look(cx));
   }
 
   // ---- Dragging a tab
@@ -591,7 +600,12 @@ export default class Tabs extends View {
             .text_color(t.dim)
             .map(codeWords())
             .child(says.join(DOT))
-            .map(tipOn(t, "where", { title: folderPath(pane.cwd), under: pane.branch })),
+            .map(
+              tipOn(t, "where", {
+                title: folderPath(pane.cwd),
+                under: says.includes(pane.branch) ? null : pane.branch,
+              }),
+            ),
         ),
       )
       .child(
@@ -826,7 +840,9 @@ export default class Tabs extends View {
     const least = NARROW + this.lap,
       both = least + (listRoom && Math.max(listRoom, NARROW));
     // Between + and the panels, which lose their words before it gets any narrower.
-    const grab = compact ? 0 : Math.max(GRAB_LEAST, Math.min(GRAB, allRoom - both - iconWidths)),
+    // A notice's mark fits in it, however narrow the row is.
+    const grabLeast = this.notice.one ? ROW : GRAB_LEAST,
+      grab = compact && !this.notice.one ? 0 : Math.max(grabLeast, Math.min(GRAB, allRoom - both - iconWidths)),
       tabRoom = allRoom - grab;
     const panelLabels = tabRoom >= both + panelWidths;
     const panelIcons = panelLabels || tabRoom >= least + iconWidths;
@@ -907,7 +923,7 @@ export default class Tabs extends View {
       // A name that fits and has nothing to add needs no tooltip, and one with a card has that.
       const onClose = this.closer.on(id) || this.motion.has(`close-${id}`), // Its × says what it does.
         says =
-          drag || onClose || face.about
+          drag || onClose || face.about || this.noticeOver
             ? null
             : look.squeeze || cut(tab, face, look) || face.state || face.asks || face.others.length
               ? face.says
@@ -950,7 +966,7 @@ export default class Tabs extends View {
               card,
               t,
               tipped,
-              drag || onClose || this.strip.moving ? null : () => this.cardFor(t, card, face),
+              drag || onClose || this.noticeOver || this.strip.moving ? null : () => this.cardFor(t, card, face),
               { below: true, lights: `tab-${id}` },
             )
           : tipped,
@@ -1050,6 +1066,15 @@ export default class Tabs extends View {
     const panel = findNode(root, "panel"),
       body = findNode(root, "panel-body");
     this.syncPanel(space, panel, body, enabled, cx);
+    // What's left between + and the panels, past the stretch that moves the window.
+    const tabsWide = (fits ? total(ids, this.widths) : whole * each) + this.lap + (listed ? button : 0),
+      rest = tabWidth - tabsWide,
+      labelled = panelLabels && !(this.notice.one && rest + grab < NOTICE_PX),
+      strapped = Boolean(alone?.terminal) && panelLabels && this.widths.size === ids.length,
+      noticeRoom =
+        rest + grab + (panelLabels && !labelled ? panelWidths - iconWidths : 0) - (strapped ? MORE : 0) - 2 * APART,
+      noticeOver = (this.noticeOver = this.notice.isOver(noticeRoom)),
+      notice = this.notice.draw(t, noticeOver ? tabsWide + ROW + Math.max(0, noticeRoom) : noticeRoom);
     // Files and Changes, over the one fill of whichever is open. It slides from one to the other when you press, and only fades as
     // the panel opens and closes.
     const sides = panelIcons ? mySides : [],
@@ -1064,8 +1089,8 @@ export default class Tabs extends View {
           shows(div().id("panel-fill"))
             .absolute()
             .top(0)
-            .left(sides.slice(0, at).reduce((sum, side) => sum + sidePx(side, panelLabels) + PANEL_GAP, 0))
-            .w(sidePx(sides[at], panelLabels))
+            .left(sides.slice(0, at).reduce((sum, side) => sum + sidePx(side, labelled) + PANEL_GAP, 0))
+            .w(sidePx(sides[at], labelled))
             .h(ROW)
             .rounded(lookOf(t).corner)
             .bg(t.selected),
@@ -1080,7 +1105,7 @@ export default class Tabs extends View {
         on = sides[openSide]?.[0] === id;
       const el = lit(t, `panel-${id}`, h_flex(), { color: on ? NO_FILL : t.hover })
         .h(ROW)
-        .w(sidePx(side, panelLabels))
+        .w(sidePx(side, labelled))
         .gap(6)
         .flex_none()
         .items_center()
@@ -1096,15 +1121,12 @@ export default class Tabs extends View {
           this.choosePanel(space, on ? null : id, cx);
         })
         .child(svg(icon).size(ICON))
-        .when(panelLabels, (el) => el.child(label));
-      return el.map(tipOn(t, `panel-${id}`, panelLabels ? null : label));
+        .when(labelled, (el) => el.child(label));
+      return el.map(tipOn(t, `panel-${id}`, labelled ? null : label));
     };
-    // What's left between + and the panels, past the stretch that moves the window.
-    const tabsWide = (fits ? total(ids, this.widths) : whole * each) + this.lap + (listed ? button : 0),
-      strap =
-        alone?.terminal && panelLabels && this.widths.size === ids.length
-          ? this.strap(t, alone, faces.get(selected)?.name, tabWidth - tabsWide)
-          : null;
+    // Its button stays however many tabs there are, on room lent by the stretch beside it, and only its words give way to a notice.
+    const lent = Math.max(0, Math.min(MORE - rest, grab - grabLeast));
+    const strap = strapped && this.strap(t, alone, faces.get(selected)?.name, notice ? MORE : rest + lent);
     const windowIcon = (name) => svg(`mods/tabs/win-${name}.svg`).size(windows && !compact ? 16 : 14);
     const caption = { size: compact ? 20 : windows ? 28 : 22, round: !windows };
     return (
@@ -1202,7 +1224,28 @@ export default class Tabs extends View {
               ),
             ),
         )
-        .child(div().id("grab").flex_1().min_w(grab))
+        .child(
+          h_flex()
+            .id("grab")
+            .flex_1()
+            .min_w(strap ? grab - lent : grab)
+            .h(TAB_HEIGHT)
+            .self_end()
+            .justify_center()
+            .when(Boolean(notice), (el) =>
+              noticeOver
+                ? el.relative().child(
+                    h_flex()
+                      .absolute()
+                      .top(0)
+                      .right(0)
+                      .h(TAB_HEIGHT)
+                      .items_center()
+                      .child(div().rounded(lookOf(t).corner).bg(t.popover).child(notice)),
+                  )
+                : el.px(noticeRoom < ROW ? 0 : APART).child(notice),
+            ),
+        )
         .children([strap].filter(Boolean))
         .child(
           h_flex()

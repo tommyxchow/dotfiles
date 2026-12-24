@@ -1,0 +1,71 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { host, loadMod } from "../../test/fake-host.mjs";
+
+const { Rings } = await loadMod("tc-side/rings.js");
+const START = 1e6,
+  LATER = START + 120_000;
+const isSame = (a, b) => Boolean(a.ask && a.ask === b.ask);
+const one = (key, over) => ({ key, title: `${key}?`, who: "nav", address: "hq", ...over });
+
+// How often it rang, and each time the system was asked to say it.
+function start(state = {}) {
+  let told = 0;
+  host.reset({
+    window: { platform: "macos", active: false },
+    exec: async (_program, args) => {
+      told++;
+      host.said = args.slice(-2);
+      return { code: 0, stdout: "", stderr: "" };
+    },
+    ...state,
+  });
+  host.sounds = 0;
+  const rings = new Rings(START);
+  return (items, now = LATER) => {
+    const before = [host.sounds, told];
+    rings.look(items, isSame, now);
+    return [host.sounds - before[0], told - before[1]];
+  };
+}
+
+test("a question that comes in rings once, and none that was there as Herdr started does", () => {
+  const look = start();
+  assert.deepEqual(look([one("a")], START + 5000), [0, 0]);
+  assert.deepEqual(look([one("a")]), [0, 0]);
+  assert.deepEqual(look([one("a"), one("b")]), [1, 1]);
+  assert.deepEqual(host.said, ["nav has a question", "b?"]);
+  assert.deepEqual(look([one("a")]), [0, 0]);
+  assert.deepEqual(look([one("a"), one("b")]), [0, 0], "one taken back and put again");
+  assert.deepEqual(look([one("c"), one("d")]), [1, 1], "two at once are one ring");
+  assert.deepEqual(host.said, ["2 questions for you", "c? · d?"]);
+});
+
+test("the same question in a doc and then on the board rings once", () => {
+  const look = start();
+  assert.deepEqual(look([one("doc", { ask: 211 })]), [1, 1]);
+  assert.deepEqual(look([one("doc", { ask: 211 }), one("board", { ask: 211 })]), [0, 0]);
+});
+
+test("a doc whose question comes in a moment later rings once, and one that asks something else later rings again", () => {
+  const look = start(),
+    doc = one("doc plan Approve", { path: "plan" });
+  assert.deepEqual(look([doc]), [1, 1]);
+  assert.deepEqual(look([one("q7", { path: "plan", ask: 7 })]), [0, 0], "the same one, now known to be a question");
+  assert.deepEqual(look([]), [0, 0]);
+  assert.deepEqual(look([one("doc plan Try it", { path: "plan" })]), [1, 1]);
+  assert.deepEqual(look([one("doc plan Try it", { path: "plan" }), one("q8", { path: "plan", ask: 8 })]), [1, 1]);
+});
+
+test("it's quiet in the chat that asks, makes no sound with sounds off, and the system says nothing with Herdr in front", () => {
+  const here = { platform: "macos", active: true };
+  assert.deepEqual(start({ window: here, focused: { terminal: "hq" } })([one("a")]), [0, 0]);
+  assert.deepEqual(
+    start({ focused: { terminal: "hq" } })([one("a")]),
+    [1, 1],
+    "behind another app you don't see that chat",
+  );
+  assert.deepEqual(start({ focused: { terminal: "k2" } })([one("a")]), [1, 1]);
+  assert.deepEqual(start({ settings: { sounds: { enabled: false } } })([one("a")]), [0, 1]);
+  assert.deepEqual(start({ window: { platform: "macos", active: true } })([one("a")]), [1, 0]);
+});

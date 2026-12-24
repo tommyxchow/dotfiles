@@ -47,7 +47,7 @@
 #                                     core up started, with its terminals
 #
 # A link pressed in the window is a line in <dir>/home/try-safe/opened.log and never opens, and
-# what a mod copies is in copied.txt beside it, never on the clipboard. A drag or a program in a
+# what a mod copies is in copied.txt beside it, never on the clipboard. What the system would notify is in told.txt. A drag or a program in a
 # terminal copies nothing. Herdr's own Copy still reaches the real clipboard: Ctrl+C on selected
 # text in a panel, and `terminal.copy`, like Copy in a terminal's menu. A paste reads the real one
 # too, and Docs' "Type into" button pastes, so it types what the person last copied. Press none of these.
@@ -385,7 +385,7 @@ cmd_up() {
     rm -f "$home/herdr-app.sock"
     set_size "$home" || return 1
     # What the last window opened and copied goes too, or a check could read it as this one's.
-    rm -f "$home/try-safe/ready" "$home/try-safe/opened.log" "$home/try-safe/copied.txt"
+    rm -f "$home/try-safe/ready" "$home/try-safe/opened.log" "$home/try-safe/copied.txt" "$home/try-safe/told.txt"
     make_safe "$home" || { printf 'try.sh: the private window could not be kept from your browser and clipboard, so it was not opened\n' >&2; return 1; }
     if [ -z "${TRY_REAL_SPACES:-}" ]; then
       start_core "$dir" || return 1

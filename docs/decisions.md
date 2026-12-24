@@ -471,6 +471,16 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   title line over the tabs would do it too and takes a row from every screen.
   In a narrow row Files and Changes lose their words first, then this gives way.
 
+- **No cards in the corner: a notice is in the row of tabs (2026-12-24).** The
+  corner covered the end of what a session prints, and most of what came up
+  there was already in the Inbox. An agent that needs you is in the Inbox with
+  Herdr's sound, and a Windows or macOS notification while another app is in
+  front. A question on HQ's board or in a doc rings the same way, unless you're
+  looking at the chat that asks it. One that finished has its check and its sound. What's left
+  is one line in the empty stretch of the row of tabs: a failure stays until
+  it's closed, the rest goes after 5 to 8 seconds. In a full row it's short, and
+  its tooltip has the rest.
+
 - **A tab is as wide closed as it is open (2026-12-21).** The open one was 38px
   wider, so every click moved the tabs after it. Each tab now ends in one slot
   that holds its mark or a ×. A closed tab with a mark has no ×, so a press meant

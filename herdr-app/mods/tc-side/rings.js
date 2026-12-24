@@ -1,0 +1,44 @@
+// What newly waits on you rings: a question on HQ's board or in a doc comes into the Inbox with Herdr's sound for one that needs you, and
+// while another app is in front the system says it too. An agent stopped on a prompt has both already, from Herdr and tc-notice.
+
+import { focused, playSound, settings, window } from "herdr";
+import { called } from "./shared/hq.js";
+import { tellOutside } from "./shared/tell-outside.js";
+
+// The board, the docs and the answers already sent are each read a moment after Herdr starts, and nothing in them is new.
+const SETTLES_MS = 60_000;
+
+export class Rings {
+  constructor(now = Date.now()) {
+    this.from = now + SETTLES_MS;
+    this.known = new Map(); // Everything that has waited since Herdr started, by its key, so one taken back and put again is quiet.
+    this.last = []; // What waited at the last look.
+  }
+  // `items` is all that waits now, { key, title, who, address, ask, path }, and `isSame` whether two of them ask the same in two places. A
+  // doc is listed before its question is known, so one that gave way to the other since the last look isn't new either.
+  look(items, isSame, now = Date.now()) {
+    const went = this.last.filter(({ key }) => !items.some((item) => item.key === key)),
+      turned = (item) => went.some((one) => one.path && one.path === item.path && !one.ask !== !item.ask);
+    const fresh = items.filter(
+      (item) =>
+        !this.known.has(item.key) && !turned(item) && ![...this.known.values()].some((one) => isSame(one, item)),
+    );
+    for (const item of items) this.known.set(item.key, item);
+    this.last = items;
+    if (now < this.from || !fresh.length) return;
+    // You're in the chat that asks, so you see it there.
+    const at = focused();
+    if (window()?.active !== false && fresh.every(({ address }) => address && address === (at?.shown ?? at?.terminal)))
+      return;
+    if (settings()?.sounds?.enabled !== false) playSound("blocked");
+    const [{ title, who }] = fresh;
+    tellOutside(
+      fresh.length > 1
+        ? `${fresh.length} questions for you`
+        : who
+          ? `${called(who)} has a question`
+          : "A question for you",
+      fresh.length > 1 ? fresh.map((one) => one.title).join(" · ") : title,
+    );
+  }
+}

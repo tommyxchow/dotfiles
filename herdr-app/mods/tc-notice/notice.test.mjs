@@ -1,93 +1,51 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { find, host, loadMod, text } from "../../test/fake-host.mjs";
+import { host, loadMod } from "../../test/fake-host.mjs";
 
-async function show(props) {
-  host.reset({ props: { overlay: "o1", ...props } });
-  const { default: Notice } = await loadMod("tc-notice/main.js"),
-    notice = new Notice(),
-    copied = [],
-    soon = [];
-  notice.init();
-  const cx = {
-    notify() {},
-    stop_propagation() {},
-    spawn() {},
-    write_to_clipboard: (words) => copied.push(words),
-    timer: { after: (_ms, then) => soon.push(then), every() {} },
-  };
-  const draw = () => notice.render(cx);
-  return {
-    draw,
-    copied,
-    press: (id) => find(draw(), id).handlers.on_click({}, cx),
-    over: (on) => notice.motion.over[on ? "add" : "delete"]("notice"),
-    later: () => soon.splice(0).forEach((then) => then(cx)),
-  };
-}
-const ACTION = { name: "tab.select", args: { id: "t1" } };
+const { notices, dropNotice } = await loadMod("../shared/notices.js"),
+  { default: Notice } = await loadMod("tc-notice/main.js");
 
-test("a press runs its action and puts it away, and its × only puts it away", async () => {
-  const at = await show({ title: "nav needs you", body: "Push it?", action: ACTION });
-  at.press("notice");
-  assert.deepEqual([host.ran, host.state.closed], [[["tab.select", { id: "t1" }]], "o1"]);
-  const other = await show({ title: "nav needs you", action: ACTION });
-  other.press("notice-close");
-  assert.deepEqual([host.ran, host.state.closed], [[], "o1"]);
-});
-
-test("one with no words for a part of it still draws", async () => {
-  assert.match(text((await show({ title: "Saved", body: null })).draw()), /Saved/);
-  assert.match(text((await show({ title: null, body: "It worked" })).draw()), /It worked/);
-});
-
-test("a permission an agent waits on starts with a capital, as in the sidebar", async () => {
-  const at = await show({ title: "nav", level: "error", action: { name: "agent.focus", args: { terminal: "k1" } } });
-  host.state.terminals = [{ address: "k1", report: { msg: "approve Bash: git push" } }];
-  host.state.panes = [];
-  assert.match(text(at.draw()), /Approve Bash: git push/);
-  const limited = await show({
-    title: "nav",
-    level: "error",
-    action: { name: "agent.focus", args: { terminal: "k1" } },
+// What one toast of Herdr's comes to: what the row of tabs has to say, and what the system was asked to.
+function open(props, state = {}) {
+  for (const { id } of notices()) dropNotice(id);
+  const ran = [];
+  host.reset({
+    props: { overlay: "o1", ...props },
+    exec: async (...args) => {
+      ran.push(args);
+      return { code: 0, stdout: "", stderr: "" };
+    },
+    ...state,
   });
-  const msg = "You've hit your 5-hour limit · resets 7pm (America/Los_Angeles)";
-  host.state.terminals = [{ address: "k1", status: "error", report: { state: "error", msg } }];
-  host.state.panes = [];
-  assert.match(text(limited.draw()), /Resets 7pm/);
-});
+  new Notice().init();
+  assert.equal(host.state.closed, "o1", "nothing is left in the corner");
+  return { says: notices().map(({ title }) => title), ran };
+}
+const agent = (level) => ({ title: "nav needs you", level, action: { name: "agent.focus", args: { terminal: "k1" } } }),
+  terminals = [{ address: "k1", report: { msg: 'approve Bash: git push "it\'s"' } }],
+  away = (platform) => ({ terminals, window: { platform, active: false } });
 
-test("one that needs you goes once its session has moved on, and stays under the pointer", async () => {
-  const about = (level) => ({ title: "nav", level, action: { name: "agent.focus", args: { terminal: "k1" } } }),
-    is = (status) => {
-      host.state.terminals = status ? [{ address: "k1", status, report: { msg: "Which color?" } }] : [];
-      host.state.panes = [];
-    };
-  const goes = async (level, first, then, hovered) => {
-    const at = await show(about(level));
-    is(first);
-    at.draw();
-    if (hovered) at.over(true);
-    is(then);
-    at.draw();
-    at.later();
-    return host.state.closed ?? null;
-  };
-  assert.equal(await goes("error", "blocked", "blocked"), null);
-  assert.equal(await goes("error", "blocked", "working"), "o1", "you answered");
-  assert.equal(await goes("error", "blocked", null), "o1", "it ended");
-  assert.equal(await goes("error", null, "blocked"), null, "one Herdr hasn't told of yet");
-  assert.equal(await goes("error", "working", "blocked"), null, "nor one it tells of a moment later");
-  assert.equal(await goes("error", "blocked", "working", true), null, "you're reading or about to press it");
-  assert.equal(await goes("info", "done", "working"), null, "that it finished is still so");
-});
-
-test("a computer that needs a login has a button that copies the command", async () => {
-  const at = await show({ title: "studio", body: "studio needs login; run hc machine login studio", level: "warning" });
-  assert.match(text(at.draw()), /studio needs a login.*hc machine login studio.*Copy/);
-  at.press("notice-copy");
+test("what an agent does isn't said in the window, and anything else is", () => {
+  assert.deepEqual(open(agent("error"), { terminals }), { says: [], ran: [] });
   assert.deepEqual(
-    [at.copied, text(at.draw()).includes("Copied"), host.state.closed],
-    [["hc machine login studio"], true, undefined],
+    open(agent("info"), away("windows")),
+    { says: [], ran: [] },
+    "one that finished needs nothing of you",
   );
+  assert.deepEqual(open({ title: "Couldn't send", level: "error" }, away("windows")).says, ["Couldn't send"]);
+  assert.deepEqual(open({ title: "Saved", body: null }).says, ["Saved"]);
+});
+
+test("with another app in front the system says an agent needs you, and no quote in its words ends the script early", () => {
+  const [[mac, macArgs]] = open(agent("error"), away("macos")).ran;
+  assert.equal(mac, "osascript");
+  assert.deepEqual(macArgs.slice(-2), ["nav needs you", 'Approve Bash: git push "it\'s"']);
+  const [[windows, args]] = open(agent("error"), away("windows")).ran;
+  assert.equal(windows, "powershell");
+  assert.doesNotMatch(args.at(-1), /git push|it's/);
+  const [[, bare]] = open(agent("error"), { window: { platform: "windows", active: false } }).ran;
+  assert.match(bare.at(-1), /Escape\(''\)/, "one that says nothing");
+  // A name that starts like an option is still only a word.
+  const [[, dashed]] = open({ ...agent("error"), title: "-e do shell script" }, away("macos")).ran;
+  assert.deepEqual(dashed.slice(2, 4), ["herdr", "-e do shell script"]);
 });
