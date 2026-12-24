@@ -37,8 +37,9 @@ const SPARE = 200; // What a comment's box at its tallest covers of the picture 
 const SAID = 480; // About as wide as the bar under it.
 const CORNER = 58; // What the close button takes of the corner it's in.
 const DRAGGED = 4; // A press that moves less than this is a click.
-// A mouse wheel reports lines, three to a notch, and a trackpad only pixels.
-const PER_LINE = 0.07, PER_PIXEL = 0.005;
+// A plain mouse wheel reports lines, three to a notch, and a trackpad or a mouse that scrolls smoothly only pixels, about 21 to the
+// same line, so a turn zooms as far on each. With Ctrl held it's a pinch, which is a shorter move.
+const PER_LINE = 0.07, PER_PIXEL = PER_LINE / 21, PER_PINCH = 0.005;
 
 export class ImageView {
   // `view` is null while it's fitted, so it stays fitted when the pane changes size. `focus`
@@ -138,10 +139,11 @@ export class ImageView {
   wheel(e, cx) {
     if (!this.size) return;
     const { modifiers: m = {}, delta, delta_lines: lines } = e, at = this.at(e) ?? this.middle();
-    const ui = settings().zoom ?? 1;
-    if (lines?.y) this.zoom(Math.exp(lines.y * PER_LINE), at, cx);
-    else if (!lines && (m.control || m.platform)) this.pinch(Math.exp(delta.y * PER_PIXEL), at, cx);
-    else { this.jump(panned(this.aim(), delta.x / ui, delta.y / ui, this.size, this.room)); cx.notify(); } // A wheel that tilts moves it sideways.
+    const ui = settings().zoom ?? 1, pinching = m.control || m.platform, sideways = !pinching && Math.abs(delta.x) > Math.abs(delta.y);
+    // Up and down always zooms, since a fitted picture has nowhere to move to. A drag moves it, and so does a wheel that tilts.
+    if (sideways) { this.jump(panned(this.aim(), delta.x / ui, delta.y / ui, this.size, this.room)); cx.notify(); }
+    else if (lines) this.zoom(Math.exp(lines.y * PER_LINE), at, cx);
+    else this.pinch(Math.exp(delta.y * (pinching ? PER_PINCH : PER_PIXEL)), at, cx);
     this.redrag();
   }
 
@@ -220,12 +222,12 @@ export class ImageView {
           .child(button("zoomed-in", "plus", "Zoom in", (cx) => this.zoom(STEP, this.middle(), cx), Boolean(size))))
           .when(wide + PARTS.fit <= space, (e) => e.child(floatRule(t)).child(word("zoomed-fit", "Fit", "Fit to the window", (cx) => this.go(this.fit(), cx), Boolean(inside))))
           .when(Boolean(copies || comment), (e) => e.child(floatRule(t)).children([copies, comment].filter(Boolean))).when(Boolean(send), (e) => e.child(floatRule(t)).child(send)))))
-      // A turn of the wheel or a right click on it isn't one on the picture.
       .when(Boolean(said && !(written && !written.at)), (e) => e.child(div().absolute().bottom(EDGE + BAR + GAP).left(0).right(0).flex().justify_center()
         .child(quiet(div().id("zoomed-said").max_w(Math.min(SAID, room.width - 2 * EDGE)).rounded(box).border_1().border_color(line).bg(t.popover).map(raised.menu)).child(said))))
+      // A right click on a comment's box isn't one on the picture. The wheel is: a click opens the box beside the pointer, and a wheel that stopped there looked broken.
       .when(Boolean(written?.at && view), (e) => e.child(this.beside(t, view, written, room, quiet)))
       .when(Boolean(written && !written.at), (e) => e.child(div().absolute().bottom(EDGE + BAR + GAP).left(0).right(0).flex().justify_center()
-        .child(quiet(pop(v_flex().id(written.id), t.motion?.here(written.id) ?? true)).on_mouse_down("right", (_e, cx) => cx.stop_propagation()).on_scroll_wheel((_e, cx) => cx.stop_propagation())
+        .child(quiet(pop(v_flex().id(written.id), t.motion?.here(written.id) ?? true)).on_mouse_down("right", (_e, cx) => cx.stop_propagation())
           .w(Math.min(written.wide, room.width - 2 * EDGE)).child(written.draw(Math.min(written.wide, room.width - 2 * EDGE)).map(raised.menu)))));
   }
 
@@ -242,7 +244,7 @@ export class ImageView {
   beside(t, view, { id, at, draw }, room, quiet) {
     const { x, y } = spotOn(at, this.size), wide = Math.min(PIN_BOX, room.width - 2 * EDGE), pin = { x: view.x + x * view.scale, y: view.y + y * view.scale };
     const spot = (top) => besidePin(pin, { wide, tall: this.boxTall }, { left: EDGE, top, right: room.width - EDGE, bottom: room.height - EDGE - BAR - GAP }), first = spot(EDGE), { x: left, y: top } = first.x + wide > room.width - CORNER ? spot(CORNER) : first;
-    return quiet(pop(v_flex().id(id), t.motion?.here(id) ?? true, {})).on_mouse_down("right", (_e, cx) => cx.stop_propagation()).on_scroll_wheel((_e, cx) => cx.stop_propagation()).absolute().left(left).top(top).w(wide)
+    return quiet(pop(v_flex().id(id), t.motion?.here(id) ?? true, {})).on_mouse_down("right", (_e, cx) => cx.stop_propagation()).absolute().left(left).top(top).w(wide)
       .on_size_change((size, cx) => { const tall = size.height / (settings().zoom ?? 1); if (Math.abs(tall - this.boxTall) > 0.5) { this.boxTall = tall; cx.notify(); } })
       .child(draw(wide).map(raised.menu));
   }

@@ -1377,17 +1377,22 @@ test("a file that goes missing while it's zoomed in ends the zoom", async () => 
   assert.deepEqual([docs.zoomed.goal, docs.zoomed.view, says()[0]], [null, null, "1 of 4"]);
 });
 
-test("a mouse wheel zooms, a trackpad moves the image, and with Ctrl it zooms", async () => {
+test("a wheel zooms where the pointer is, in lines or in pixels, and a sideways one moves the image", async () => {
   const { docs, cx, send, at, percent } = await enlarged();
-  send("on_scroll_wheel", { delta: { x: 0, y: 60 }, delta_lines: { x: 0, y: 30 }, modifiers: {}, ...at(500, 400) });
+  const wheel = (delta, more = {}) => send("on_scroll_wheel", { delta: { x: 0, y: 0, ...delta }, modifiers: {}, ...at(500, 400), ...more });
+  wheel({ y: 60 }, { delta_lines: { x: 0, y: 30 } });
   for (let i = 0; i < 400; i++) await null;
   await settle();
   assert.equal(percent(), "389%");
-  const y = docs.zoomed.view.y;
-  send("on_scroll_wheel", { delta: { x: 0, y: 25 }, modifiers: {}, ...at(500, 400) });
-  assert.equal(docs.zoomed.view.y, y + 25);
-  send("on_scroll_wheel", { delta: { x: 0, y: -9999 }, modifiers: { control: true }, ...at(500, 400) });
+  const { x } = docs.zoomed.view;
+  wheel({ x: 25, y: 3 });
+  assert.deepEqual([docs.zoomed.view.x, percent()], [x + 25, "389%"]);
+  wheel({ x: 99999, y: -9999 }, { modifiers: { control: true } }); // Fingers drift as they pinch.
   assert.equal(percent(), "48%");
+  // A smooth mouse and a trackpad say no lines.
+  const under = () => (300 - docs.zoomed.shown().x) / docs.zoomed.shown().scale, was = under();
+  wheel({ y: 300 }, at(300, 400));
+  assert.notEqual(percent(), "48%"); assert.ok(Math.abs(under() - was) < 1);
 
   docs.key({ key: "escape" }, cx);
   assert.equal(docs.zoomed, null);

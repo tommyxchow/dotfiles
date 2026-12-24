@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, find, findAll, icons, text } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, icons, kids, text } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -510,6 +510,22 @@ test("each spot has its own comment, apart from the one on the whole picture, an
   assert.deepEqual(kept().list.map((c) => [c.text, c.on.spot?.x]), [["Here", 400], ["And here", 1500], ["All of it", undefined]]);
   const [first] = page.pins(); await page.click(first); assert.equal(docs.comments.input.value(), "Here");
   await page.click(first); assert.equal(page.at("comment-box"), null, "and a second press closes it");
+});
+
+// A turn of the wheel over an element, which goes from there outwards until something keeps it.
+function wheelOver(page, id) {
+  let kept = false;
+  const cx = { ...page.cx, stop_propagation() { kept = true; } }, e = { delta: { x: 0, y: 300 }, modifiers: {}, local_position: { x: 300, y: 300 } };
+  const around = (node) => (node?.elementId === id ? [node] : kids(node).map(around).find((path) => path?.length)?.concat(node) ?? []);
+  for (const el of around(page.draw())) if (!kept) el.handlers?.on_scroll_wheel?.(e, cx);
+}
+
+test("the wheel zooms the picture with the pointer over a comment's box too", async () => {
+  const page = await pinning(), scale = () => page.docs.zoomed.aim().scale;
+  let was = scale();
+  await page.press(100, 100); wheelOver(page, "comment-box"); assert.ok(scale() > was, "one on a pin");
+  page.keys("escape"); was = scale();
+  await page.click("zoomed-comment"); wheelOver(page, "comment-box"); assert.ok(scale() > was, "one on the whole picture");
 });
 
 test("a pin is removed from its own box, and Undo brings it back", async () => {
