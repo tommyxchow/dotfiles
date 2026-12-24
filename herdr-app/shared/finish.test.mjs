@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import "../test/fake-host.mjs";
+import { findAll, style } from "../test/fake-host.mjs";
 
-const { Finishes } = await import("./finish.js");
+const { Finishes, leftOn } = await import("./finish.js");
+const { isDark } = await import("./look.js");
 
 // Timers that run when the test says so.
 function clock() {
@@ -122,4 +123,14 @@ test("one that ends while the list is folded away has no light once it's back", 
   it.folds(new Map([["t1", "working"]]));
   it.see("t1", "done", time.cx, false);
   assert.equal(it.at("t1"), null);
+});
+
+test("the light left on is a glow on a dark page, and on a pale one a filled check, no bigger than the mark", () => {
+  const dark = { background: "#0a0a0a", foreground: "#eeeeee", finished: "#6fae5b" },
+    pale = { ...dark, background: "#ffffff", foreground: "#111111" },
+    drawn = (t) => findAll(leftOn(t, "t1", "left", 7, 7), (el) => style(el, "size") > 0);
+  assert.deepEqual([isDark(dark), isDark(pale)], [true, false]);
+  assert.equal(drawn(dark)[0].kind, "svg");
+  const [disc] = drawn(pale);
+  assert.deepEqual([style(disc, "bg"), style(disc, "size"), style(disc, "left")], [pale.finished, 14, 0]);
 });

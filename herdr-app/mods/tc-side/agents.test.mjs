@@ -380,6 +380,16 @@ test("one that finished as Herdr came back leaves its light, and one that's no l
   assert.equal(list.finishes.now.size + Number(list.finishes.was.has("t1")), 0);
 });
 
+test("the light on one that finished while you were away says so, until you've opened it", async () => {
+  const page = await agentsPart([agent("t1", "done")]),
+    { finishes } = page.side.agents,
+    tip = () => find(page.draw(), "finish-t1")?.tip ?? null;
+  finishes.set("t1", "left");
+  assert.equal(tip(), "Finished while you were away");
+  finishes.set("t1", "after");
+  assert.equal(tip(), null, "one you watched");
+});
+
 test("an agent opened with the sidebar folded isn't counted as finished any more", async () => {
   const page = await agentsPart([agent("t1", "working")], { sidebarWidth: 48 }),
     { finishes } = page.side.agents;

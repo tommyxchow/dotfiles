@@ -75,7 +75,7 @@ import { codeWords } from "./shared/code-font.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { LEAVE, LEAVE_GAP, leaveOf, leaveWords } from "./shared/leave.js";
 import { textPx } from "./shared/lines.js";
-import { Finishes, bead, leftOn } from "./shared/finish.js";
+import { Finishes, LEFT, bead, leftOn, leftUnder } from "./shared/finish.js";
 import { TEXT, ICON, lookOf } from "./shared/look.js";
 import { inProject, projectOf } from "./shared/projects.js";
 import { NAME_GAP } from "./shared/session-line.js";
@@ -518,17 +518,19 @@ export class AgentList {
       .right(ROW_X + (words ? STATUS_PX - MARK_PX : 0) + (MARK_PX - RING_PX) / 2)
       .child(stateMark(t, "working"));
   }
-  // What stands on the same mark once it finished (finish.js): the light left on goes under it, and the bead over it.
+  // What stands on the same mark once it finished (finish.js): the light left on goes under it in dark, and the rest over it.
   finishOver(t, a, words, over) {
     const phase = this.finishes.at(a.address),
       left = phase === "left" || phase === "seen";
-    if (!phase || left === over) return [];
+    if (!phase || (left && leftUnder(t)) === over) return [];
     return [
       div()
+        .id(`finish-${a.address}`)
         .absolute()
         .top(ROW_Y + (LINE_PX - MARK_PX) / 2)
         .right(ROW_X + (words ? STATUS_PX - MARK_PX : 0))
         .size(MARK_PX)
+        .map(tipOn(t, `finish-${a.address}`, phase === "left" && LEFT))
         .child((left ? leftOn : bead)(t, a.address, phase, MARK_PX / 2, MARK_PX / 2)),
     ];
   }

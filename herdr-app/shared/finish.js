@@ -5,6 +5,7 @@
 // as it is until you've looked at that agent, so what finished without you is told from what you watched finish.
 
 import { div, svg } from "gpui-kit";
+import { h_flex } from "gpui-base";
 import { isDark, mix } from "./look.js";
 import { NEXT } from "./motion.js";
 import { at, box, down, solid } from "./shapes.js";
@@ -123,6 +124,24 @@ export function bead(t, id, phase, x, y) {
       ]),
     );
 }
-// The light left on under the mark, small enough to stay inside its row, or going out once you've looked.
+// What the light left on means, on hover.
+export const LEFT = "Finished while you were away";
+// The light left on, small enough to stay inside its row, or going out once you've looked. On a dark page it glows under the check.
+// On a pale one light is only a smudge, so there the check itself turns into a filled one, over the plain one.
+const DISC = 14;
+export const leftUnder = (t) => isDark(t);
 export const leftOn = (t, id, phase, x, y) =>
-  part(`${id}-left`, phase === "left", OUT).child(glow(at(t.finished, isDark(t) ? 0.62 : 0.5), 26, x, y));
+  part(`${id}-left`, phase === "left", OUT).child(
+    isDark(t)
+      ? glow(at(t.finished, 0.85), 26, x, y)
+      : h_flex()
+          .absolute()
+          .left(x - DISC / 2)
+          .top(y - DISC / 2)
+          .size(DISC)
+          .items_center()
+          .justify_center()
+          .rounded_full()
+          .bg(t.finished)
+          .child(svg("mods/tc-docs/check.svg").size(10).flex_none().text_color(t.background)),
+  );
