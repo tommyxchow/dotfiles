@@ -33,7 +33,6 @@
   },
   "model": "opus",
   "disableClaudeAiConnectors": true,
-  "disableSkillShellExecution": true,
   "skillOverrides": {
     "code-review": "user-invocable-only",
     "simplify": "user-invocable-only",
@@ -108,8 +107,8 @@
           {
             "type": "command",
             "command": "s=\"$HOME/.local/bin/docs-history\"; if [ -f \"$s\" ]; then node \"$s\" hook 2>/dev/null || true; fi",
-            "async": true,
-            "timeout": 60
+            "timeout": 60,
+            "async": true
           },
           {
             "type": "command",
@@ -130,8 +129,8 @@
           {
             "type": "command",
             "command": "s=\"$HOME/.local/bin/docs-history\"; if [ -f \"$s\" ]; then node \"$s\" hook 2>/dev/null || true; fi",
-            "async": true,
-            "timeout": 60
+            "timeout": 60,
+            "async": true
           },
           {
             "type": "command",
@@ -158,6 +157,7 @@
       }
     ]
   },
+  "disableSkillShellExecution": true,
   "statusLine": {
     "type": "command",
     "command": "bash \"$HOME/.claude/statusline-command.sh\"",

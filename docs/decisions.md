@@ -68,7 +68,13 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   the project's own copy.
 
 - **Settings key order.** Keep `.claude/settings.json` in the order Claude
-  Code itself writes, and put a new key where it would.
+  Code itself writes, and put a new key where it would. When it saves a
+  setting it writes the whole file in that order, so a key put elsewhere moves,
+  and the diff shows a removed line. On 12/23 four sessions read that as
+  `disableSkillShellExecution` being lost, while it was on the whole time.
+  `jq .<key> ~/.claude/settings.json` says whether a setting is there. To find
+  the order, copy the file to a throwaway `CLAUDE_CONFIG_DIR` and turn a plugin
+  off there with `claude plugin disable`, which rewrites it.
 
 - **Models are set by alias, and effort stays at each model's default, except Opus 5.5 at `high`.**
   `model` is `opus`, the one model every plan and
