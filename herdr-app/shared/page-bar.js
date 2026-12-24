@@ -164,14 +164,15 @@ export class PageBar {
     const lists = (doc) => doc.asks || (solo && doc.on), wants = (doc) => TAB + textPx(doc.name, TEXT) + (lists(doc) ? ARROW : 0);
     const most = each ?? (alone ? room : Math.min(cap, widest(open.map((doc) => Math.max(LEAST, Math.min(cap, wants(doc)))), room, sizes) ?? LEAST));
     const wide = (doc) => (solo ? Math.min(room, wants(doc)) : each ?? Math.min(most, Math.max(alone ? 0 : LEAST, wants(doc))));
-    const go = (command, doc) => { asks.close(cx); this.press(`${command}=${doc.key}`); strip.pressed(); };
+    // Each press gives its own `cx`: Herdr refuses the draw's by then, and the press ended there, so it took a second one.
+    const go = (command, doc, cx) => { asks.close(cx); this.press(`${command}=${doc.key}`); strip.pressed(); };
     const tabOf = (doc, i) => {
       const id = `tab-${doc.key}`, listed = lists(doc) && (solo || fits || strip.shows(i)), boxed = doc.on && !alone && !solo, over = this.motion.has(id);
       const el = lit(t, id, h_flex(), { color: boxed ? NO_FILL : t.hover }).h(ROW).map((e) => (each && !solo ? e.w(each) : e.min_w(alone || solo ? 0 : LEAST).max_w(wide(doc)))).flex_none().pl(10).pr(4).gap(6).items_center().justify_between().cursor_pointer().text_size(TEXT).font_medium()
         .text_color(doc.on || doc.asks ? t.foreground : t.muted).when(boxed, (e) => e.bg(t.selected)).hover((s) => s.text_color(t.foreground))
         .when(!fits && !solo && !strip.moving && !strip.shows(i), (e) => e.invisible())
         .when(listed, (e) => e.accessibility_label(doc.title))
-        .on_click((_e, cx) => { if (doc.on && listed) asks.press(id, cx); else go("open", doc); }).on_mouse_down("left", () => { this.lastTab = doc.key; }).on_mouse_down("middle", () => go("close", doc))
+        .on_click((_e, cx) => { if (doc.on && listed) asks.press(id, cx); else go("open", doc, cx); }).on_mouse_down("left", () => { this.lastTab = doc.key; }).on_mouse_down("middle", (_e, cx) => go("close", doc, cx))
         // Its list says a cut title in full. A tab with none has a tooltip, where its name is cut or shorter than the title.
         .child(div().id(`tab-name-${doc.key}`).min_w(0).truncate().map((e) => (listed ? e : e.map(tipOn(t, `tab-name-${doc.key}`, doc.title, doc.name === doc.title ? { cut: TEXT } : {})))).child(doc.name))
         .child(h_flex().flex_none().items_center()
@@ -180,7 +181,7 @@ export class PageBar {
           .child(doc.asks && !(doc.on && over) ? h_flex().size(20).flex_none().items_center().justify_center().child(rowMark(t, "blocked"))
             : lit(t, `close-${doc.key}`, div(), { radius: nested(lookOf(t).corner, 4) }).size(20).flex_none().flex().items_center().justify_center().text_color(t.dim).when(!over && !boxed, (e) => e.opacity(0))
               .hover((s) => s.text_color(t.foreground)).on_mouse_down("left", (e) => { this.twice = e?.click_count > 1 && this.lastTab === doc.key; })
-              .on_click((_e, cx) => { cx.stop_propagation(); if (!this.twice) go("close", doc); }).child(svg(`${OWN}/x.svg`).size(12)))
+              .on_click((_e, cx) => { cx.stop_propagation(); if (!this.twice) go("close", doc, cx); }).child(svg(`${OWN}/x.svg`).size(12)))
           .when(doc.on && lists(doc), (e) => e.child(svg(`${OWN}/chevron-down.svg`).size(ICON).ml(2).flex_none().text_color(t.muted))));
       return listed ? asks.under(t, id, el, this.listOf(t, doc, textPx(doc.name, TEXT) > wide(doc) - TAB - (doc.on ? ARROW : 0), solo ? open.filter((other) => !other.on) : []), this.width - 16) : div().id(`row-${id}`).flex_none().child(el);
     };

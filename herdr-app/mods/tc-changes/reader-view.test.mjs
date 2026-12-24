@@ -373,3 +373,16 @@ test("with whitespace hidden, a file with only that changed isn't listed, by an 
     assert.deepEqual(listed(), ["notes.md"]);
   } finally { git("checkout", "-q", "--", "guide.md"); }
 });
+
+test("ticking a new file off in Reader goes on once its hash is back", async () => {
+  const { panel, cx, draw, measure, settle, letGo } = await openHashing(), { reader } = panel;
+  measure(); reader.goTo("notes.md"); draw();
+  // Herdr refuses the press's own `cx` by the time the hash is back.
+  let over = false, told = 0;
+  const failed = [], valid = () => { if (over) throw new Error("cx is no longer valid"); };
+  find(draw(), "viewed-next").handlers.on_click({}, { ...cx, notify: valid, spawn(task) { valid(); return task({ ...cx, notify() { told++; } }).catch((e) => failed.push(e.message)); } });
+  over = true;
+  letGo(); await settle();
+  assert.deepEqual(failed, []);
+  assert.ok(told > 0);
+});

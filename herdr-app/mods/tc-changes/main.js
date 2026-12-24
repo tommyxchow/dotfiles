@@ -1564,24 +1564,24 @@ export default class Changes extends View {
       cx.notify();
       return;
     }
-    const mark = (sig) => {
+    const mark = (sig, cx) => {
       const store = this.viewedStore(root, on, compare);
       store[file.path] = sig;
       this.setViewedStore(store, root, on, compare);
       if (this.options.compare !== compare) return; // The file is another change there, with a tick of its own.
       file.sig = sig; file.viewed = true;
-      if (next) { next(); return; }
+      if (next) { next(cx); return; }
       // Ticking Viewed moves on to the next file not viewed yet, unless another file opened meanwhile.
       if (this.open !== file.path) return;
       const shown = this.shownFiles(), at = nextUnviewed(shown, shown.findIndex(f => f.path === file.path));
       if (at >= 0) this.pick(shown[at].path, cx);
     };
-    if (!file.fresh) { mark(file.sig); cx.notify(); return; }
+    if (!file.fresh) { mark(file.sig, cx); cx.notify(); return; }
     // An untracked file is remembered by its blob hash, so its text changing counts as a new diff.
     cx.spawn(async cx => {
       const r = await exec("git", [...READ, "hash-object", "--", file.path], { cwd: root, on });
       if (r.code !== 0 || !this.current(context)) return;
-      mark(`blob:${r.stdout.trim()}`);
+      mark(`blob:${r.stdout.trim()}`, cx);
       cx.notify();
     });
   }

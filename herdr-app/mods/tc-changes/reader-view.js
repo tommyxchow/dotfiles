@@ -424,7 +424,7 @@ export class Reader {
   viewedNext(cx) {
     const path = this.place()?.path, file = this.page?.files.find((each) => each.path === path);
     if (!file) return;
-    const was = file.viewed, on = () => {
+    const was = file.viewed, on = (cx) => {
       // A new file is ticked a moment later, when you may have gone on by yourself.
       if (!was && (this.want || this.place()?.path !== path)) { cx.notify(); return; }
       const { files, shown } = this.page, next = nextUnviewed(shown, shown.findIndex((each) => each.path === path));
@@ -432,7 +432,7 @@ export class Reader {
       else if (file.viewed && was) this.panel.toList(files.find((each) => !each.viewed)?.path ?? null, null, cx);
       cx.notify();
     };
-    if (file.viewed) on(); else this.panel.toggleViewed(cx, file, on);
+    if (file.viewed) on(cx); else this.panel.toggleViewed(cx, file, on);
   }
 
   scrolled(cx) {

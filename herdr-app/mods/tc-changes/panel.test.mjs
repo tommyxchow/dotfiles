@@ -296,7 +296,7 @@ test("pending comments fold to one row with Send, and open on a click", async ()
 // A cx whose spawn runs its task, so a test can wait for the async work a click starts.
 function runningCx() {
   const tasks = [];
-  const live = { ...cx, spawn: (task) => { tasks.push(task(live)); }, settle: () => Promise.all(tasks) };
+  const spawn = (task) => { tasks.push(task({ ...cx, spawn })); }, live = { ...cx, spawn, settle: () => Promise.all(tasks) };
   return live;
 }
 
@@ -309,6 +309,7 @@ test("ticking Viewed on an untracked file moves on once its blob hash comes back
   const live = runningCx();
 
   panel.toggleViewed(live);
+  live.spawn = () => { throw new Error("cx is no longer valid"); }; // Herdr refuses the press's own by the time the hash is back.
   await live.settle();
 
   assert.equal(panel.files[0].viewed, true);

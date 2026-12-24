@@ -29,3 +29,18 @@ test("over a page it's the page's own row, and a press gives the page the keyboa
   host.state.shared = {};
   assert.match(text(pane.render(at)), /^Docs$/, "until the page says more, its name");
 });
+
+test("one press opens a doc's tab while the pointer has been on a tab with questions, and a middle press closes it", async () => {
+  const doc = (name, more) => ({ key: `~/docs/${name}.md`, title: name, name, on: false, asks: false, ...more }), asking = doc("asks", { asks: true, questions: [{ key: "q", id: "1", title: "Which one?" }] }), other = doc("other");
+  host.reset({ props: { pane: "p" }, panes: [{ pane: "p", tab: "t", mod: "tc-docs", name: "Docs" }], focused: { tab: "t", pane: "p" }, spaces: [{ id: "s", tabs: [{ id: "t" }] }], shared: { "tc.docs.bar": { t: { page: "docs", docs: [doc("open", { on: true }), asking, other], tools: { changes: null, find: false, contents: null, beside: false, wide: null, serif: null }, split: "beside" } } } });
+  const { default: Pane } = await loadMod("tc-pane/main.js"), pane = new Pane(), own = cx();
+  pane.init(null, own); pane.bar.width = 1200;
+  // Herdr refuses a draw's `cx` once the draw is over.
+  const drawn = () => { const at = cx(); let over = false; const row = pane.render({ ...at, notify() { if (over) throw new Error("cx is no longer valid"); } }); over = true; return row; };
+  for (const { key } of [asking, other]) for (const [button, says] of [["on_click", "open"], ["on_mouse_down middle", "close"]]) {
+    find(drawn(), `row-tab-${asking.key}`).handlers.on_hover(true, cx());
+    host.ran = [];
+    find(drawn(), `tab-${key}`).handlers[button]({}, { ...cx(), stop_propagation() {} });
+    assert.deepEqual(host.ran.at(-1), [`tc-docs.press=${says}=${key}`, undefined]);
+  }
+});
