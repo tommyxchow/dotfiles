@@ -31,6 +31,37 @@ check "a plan with only a weekly window" "$(label "$week" limits)" "7d:100:17666
 check "one with no reset yet" "$(label ',"rate_limits":{"seven_day":{"used_percentage":3}}' limits)" "7d:3:"
 check "API pricing has none" "$(label '' limits)" ""
 
+# What a session said is said again only once it changed, when hc didn't take it, by a new session in the same terminal,
+# or two minutes on.
+mkdir "$S/count"
+printf '#!/bin/bash\necho asked >> "%s/asked"; [ ! -f "%s/refuse" ] || { touch "%s/refused"; exit 1; }\n' "$S" "$S" "$S" > "$S/count/hc"
+chmod +x "$S/count/hc"
+say() { # <session> <used> [clock] [core], prints how many times hc was asked in all
+  local clock=${3:-1766000000} core=${4:-try}
+  printf '{%s"model":{"display_name":"Opus"},"workspace":{"current_dir":"%s"},"rate_limits":{"seven_day":{"used_percentage":%s}}}' "${1:+\"session_id\":\"$1\",}" "$S" "$2" |
+    STATUSLINE_NOW=$clock TMPDIR="$S" HOME="$S" HC_TERMINAL_ID=t2 HC_SESSION=$core PATH="$S/count:$PATH" bash "$here/statusline-command.sh" >/dev/null 2>&1
+  # The labels go out in the background, and are written down once hc took them.
+  for _ in $(seq 100); do
+    if [ -z "$1" ]; then [ "$(grep -c . "$S/asked")" -lt "$5" ] || break
+    elif [ -f "$S/refuse" ]; then [ ! -f "$S/refused" ] || break
+    else ! grep -qs "^$1 $((clock / 120)) .*limits=7d:$2:" "$S/herdr-labels/$core-t2" || break; fi
+    sleep 0.1
+  done
+  grep -c . "$S/asked"
+}
+check "a session's first labels" "$(say one 3)" 1
+check "the same again aren't sent" "$(say one 3)" 1
+check "a change is" "$(say one 4)" 2
+check "and the same two minutes on" "$(say one 4 1766000120)" 3
+check "a new session says its own" "$(say two 4)" 4
+check "so does one on another core with that address" "$(say two 4 '' other)" 5
+touch "$S/refuse"
+check "one hc refuses" "$(say two 5)" 6
+rm -f "$S/refuse"
+check "is sent again" "$(say two 5)" 7
+check "with no session named" "$(say '' 5 '' '' 8)" 8
+check "the same is sent each time" "$(say '' 5 '' '' 9)" 9
+
 # The clock stands still, so a countdown is exact.
 export STATUSLINE_NOW=1766000000
 # The mods write durations too, and both have to match this table.

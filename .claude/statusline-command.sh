@@ -5,8 +5,8 @@
 # Structure comes from spacing and tier, not color: gray is chrome, orange/red
 # mean attention, and a healthy line carries neither.
 
-# One jq does all the reading, and nothing else here starts a program but git and
-# hc. Claude Code cancels a line it is still drawing when a newer update arrives,
+# One jq does all the reading, and nothing else here starts a program but git,
+# hc and one first mkdir. Claude Code cancels a line it is still drawing when a newer update arrives,
 # and Git Bash creates a Windows program first and wakes it a moment later, so a
 # cancel in between leaves it frozen for good. Four jqs a line left 75 of them in
 # a few hours (2026-12-21). It is also why the functions below set a variable
@@ -24,7 +24,7 @@ if [[ ! "$input" =~ [^[:space:]] ]]; then echo "--"; exit 0; fi
 # which the context red scales its trip point from; used_k is the context in use,
 # formatted the same way; cold is set when the prompt cache has expired; fast is
 # set in fast mode; project is the dir basename; limit_raw is the auto-compact
-# limit in tokens. STATUSLINE_NOW stops the clock for the tests.
+# limit in tokens; beat changes every two minutes. STATUSLINE_NOW stops the clock for the tests.
 #
 # Claude Code's used_percentage and context_window_size always describe the
 # model's full window, and nothing in the input names the auto-compact limit,
@@ -118,7 +118,8 @@ def whole: tostring | select(test("^[0-9]+$")) | tonumber;
   ($used // ""),
   (if .prompt_cache.warm == false and .prompt_cache.caching_observed == true then "1" else "" end),
   (if .fast_mode == true then "1" else "" end),
-  ($limit // "")
+  ($limit // ""),
+  (($clock // now) / 120 | floor)
 ] | map(tostring) | join($us)' <<<"$input"
 }
 
@@ -136,7 +137,7 @@ files=()
 [ ! -f "$HOME/.claude.json" ] || files+=(--rawfile state "$HOME/.claude.json")
 # Should one of them not open just then, the line is drawn without them.
 drawn=$(fields ${files[@]+"${files[@]}"} 2>/dev/null) || drawn=$(fields)
-IFS="$us" read -r model model_id five_used five_over seven_used seven_over effort size size_raw project cur_dir five_reset seven_reset five_in seven_in cost repo wt used_k used_raw cold fast limit_raw <<<"$drawn"
+IFS="$us" read -r model model_id five_used five_over seven_used seven_over effort size size_raw project cur_dir five_reset seven_reset five_in seven_in cost repo wt used_k used_raw cold fast limit_raw beat <<<"$drawn"
 
 # Claude Code can report a 200K window on a 1M session, which pegs context at
 # 100% with 800K left. Any of these means the real window is 1M.
@@ -361,7 +362,20 @@ if [ -n "$HC_TERMINAL_ID" ] && command -v hc >/dev/null 2>&1; then
       labels=("${common[@]}" "ctx=${pct}% ${ctxtext}" "ctxhigh=")
     fi
   fi
-  hc label "$HC_TERMINAL_ID" "${labels[@]}" >/dev/null 2>&1 &
+  # Only what changed since this session last said it, since over half of the lines repeat the last one's, and
+  # each program not started is one a cancel can't leave frozen. It counts as said once hc has taken it, and for two
+  # minutes at most, since another program in the terminal can clear them.
+  said="" was="" has_id='"session_id": *"([A-Za-z0-9-]+)"'
+  if [[ "$input" =~ $has_id ]]; then
+    now="${BASH_REMATCH[1]} $beat ${labels[*]}"
+    said="${TMPDIR:-/tmp}/herdr-labels/${HC_SESSION:-default}-$HC_TERMINAL_ID"
+    [ ! -f "$said" ] || IFS= read -r was <"$said"
+  fi
+  if [ -z "$said" ]; then
+    hc label "$HC_TERMINAL_ID" "${labels[@]}" >/dev/null 2>&1 &
+  elif [ "$was" != "$now" ]; then
+    { hc label "$HC_TERMINAL_ID" "${labels[@]}" && { [ -d "${said%/*}" ] || mkdir -p "${said%/*}"; } && printf '%s\n' "$now" >"$said"; } >/dev/null 2>&1 &
+  fi
 fi
 
 # Segment 5: estimated session cost, client-side and reset by /clear. Shown

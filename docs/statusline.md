@@ -162,12 +162,14 @@ reports `ctxhigh`, because auto-compact handles it well enough. The flag marks w
 starts paying off, not where the window runs out.
 
 The label write runs in the background, so the statusline never waits on
-`hc`.
+`hc`. It runs only when a label changed since this session last wrote them, or
+two minutes have passed, since another program in the terminal can clear them.
 
 ## Few programs, on purpose
 
 One `jq` reads the input, the three settings files and `~/.claude.json`, and
-the script starts nothing else but `git` and `hc`. Claude Code cancels a line it
+the script starts nothing else but `git`, `hc`, and once a `mkdir` for the
+folder that remembers the last labels. Claude Code cancels a line it
 is still drawing when a newer update arrives, and a cancel that lands while Git
 Bash is starting a program leaves that program frozen for good. A line that
 started 33 programs in 0.4 seconds left 75 frozen `jq`s in a few hours
