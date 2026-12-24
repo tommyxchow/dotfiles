@@ -268,6 +268,21 @@ test("a page that opens in the middle of the first read has that list at once, a
   assert.equal((await late.done)[0].title, "New");
 });
 
+test("a section of the list is gone to by how tall the ones above it are", async () => {
+  const { docs, draw, cx } = await open();
+  const drawn = draw();
+  docs.sections.forEach((_key, i) =>
+    find(drawn, `list-${i}`).handlers.on_size_change({ width: 700, height: 300 + i }, cx),
+  );
+  draw();
+  let goes = null;
+  docs.glide.to = (_scroll, where) => (goes = where());
+  docs.goTo(docs.sections.at(-1), cx);
+  await settle();
+  assert.equal(goes.at, docs.sections.length - 1);
+  assert.deepEqual(goes.tops.slice(0, 3), [0, 300, 601]);
+});
+
 test("a save in the first moments of the first read is read again", async (t) => {
   const files = { "a.md": "# Old\n\nold\n" };
   await open(files);

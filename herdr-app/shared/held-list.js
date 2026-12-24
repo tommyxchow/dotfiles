@@ -85,9 +85,9 @@ export class Resting {
   // A list that only lost some, or has them in another order, keeps each where it was, as it is now. With a new one it's the list as it is.
   keepAll(name, now, id) {
     const was = this.kept.get(name)?.now,
-      live = new Map(now.map((one) => [id(one), one])),
-      had = new Set(was?.map(id));
-    if (had.size && now.every((one) => had.has(id(one))) && this.resting) {
+      had = new Set(was?.length && this.resting ? was.map(id) : []); // Nothing to compare for most draws.
+    if (had.size && now.every((one) => had.has(id(one)))) {
+      const live = new Map(now.map((one) => [id(one), one]));
       if (was.length !== now.length || was.some((one, i) => id(one) !== id(now[i]))) this.waits = true;
       return was.map((one) => live.get(id(one)) ?? one);
     }

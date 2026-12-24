@@ -626,15 +626,20 @@ export function groupDocs(docs, state) {
   return groups;
 }
 
+const folders = new WeakMap(); // Kept for each doc, like its gist.
+function folderOf(doc) {
+  if (!folders.has(doc)) folders.set(doc, taskName(doc) ? doc.path.slice(0, doc.path.lastIndexOf("/")) : doc.path);
+  return folders.get(doc);
+}
 // Every doc as the list's last part shows it, newest first: a task's folder with all its docs in
 // one row, and a doc with no other beside it as its own. A folder named with a session's id
 // isn't a task's, so its docs stand alone too.
 export function byTask(docs) {
-  const folders = Map.groupBy(
+  const tasks = Map.groupBy(
     [...docs].sort((a, b) => b.at - a.at),
-    (doc) => (taskName(doc) ? doc.path.slice(0, doc.path.lastIndexOf("/")) : doc.path),
+    folderOf,
   );
-  return [...folders].map(([path, inside]) =>
+  return [...tasks].map(([path, inside]) =>
     inside.length > 1
       ? { folder: path, name: inside[0].task, docs: inside, at: inside[0].at }
       : { folder: null, docs: inside, at: inside[0].at },
@@ -745,11 +750,16 @@ const SPANS = [
   ["Last 30 days", 30],
   ["Older", Infinity],
 ];
+const startOf = (now, daysBack) => {
+  const day = new Date(now);
+  day.setDate(day.getDate() - daysBack);
+  return day.setHours(0, 0, 0, 0);
+};
 export function byDay(docs, now = Date.now()) {
-  const named = docs.map((doc) => [SPANS.find(([, days]) => daysAgo(doc.at, now) <= days)[0], doc]);
-  return SPANS.map(([name]) => [name, named.filter((n) => n[0] === name).map((n) => n[1])]).filter(
-    ([, of]) => of.length,
-  );
+  // Where each span starts is worked out once, since a list of a thousand docs asks on every draw and the calendar is slow.
+  const spans = SPANS.map(([name, days]) => ({ name, from: days < Infinity ? startOf(now, days) : -Infinity, of: [] }));
+  for (const doc of docs) spans.find(({ from }) => doc.at >= from).of.push(doc);
+  return spans.filter(({ of }) => of.length).map(({ name, of }) => [name, of]);
 }
 
 // What the bar under the search box draws, from groupDocs: every doc that needs you and every

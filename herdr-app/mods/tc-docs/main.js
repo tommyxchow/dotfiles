@@ -3924,7 +3924,7 @@ export default class Docs extends View {
   // A doc's row. `inside` is for one under its own folder, which is indented, and `day` is the heading
   // it's under.
   line(t, doc, { asks = false, hit = null, inside = false, day = null, chip = true } = {}) {
-    const kept = this.kept(),
+    const kept = this.keptNow,
       asking = needsYou(doc, kept),
       done = asks && !asking,
       status = statusOf(doc, kept),
@@ -4091,7 +4091,8 @@ export default class Docs extends View {
   }
 
   list(t, cx) {
-    const kept = this.kept(),
+    // Its rows go by this one too, since working it out goes through every doc.
+    const kept = (this.keptNow = this.kept()),
       now = groupDocs(this.docs ?? [], kept),
       searching = Boolean(this.query.trim()),
       of = (doc) => this.projectOf(doc),
