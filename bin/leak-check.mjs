@@ -93,6 +93,8 @@ export const PUBLIC_HOSTS = [
   "chromewebstore.google.com",
   "blender.org",
   "mobbin.com",
+  // VS Code's extensions, on a domain whose other names are companies' own.
+  "marketplace.visualstudio.com",
   // RFC 2606 names reserved for examples.
   "example.com",
   "example.org",

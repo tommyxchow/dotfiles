@@ -52,7 +52,7 @@
 //   activity merged <url> --branch <name> --title "<title>" [--more "<text>"] [--at <ms>] [--by <name>]
 //                                 a pull request that went in, from the sidebar's Pipeline, once for each.
 //
-// The log is a file a day in ~/.local/state/activity, on this computer only. Its format, its kinds
+// The log is a file a day in ~/.local/state/activity, on this computer only, but for the private copy docs-backup makes where it is on. Its format, its kinds
 // and how long it is kept are in herdr-app/shared/activity.js.
 import { execFileSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";

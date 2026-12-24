@@ -1,28 +1,42 @@
 #!/usr/bin/env node
-// docs-backup: a second copy of ~/docs and of Claude Code's memory notes, in one private GitHub repo.
+// docs-backup: a second copy of ~/docs, of Claude Code's memory notes, and of the activity log and HQ's notes, in one
+// private GitHub repo.
 //
 //   docs-backup on <owner/repo>   switches it on for this computer, once GitHub says the repo is private
 //   docs-backup off               switches it off here; what was sent stays on GitHub
+//   docs-backup preview           names what the next send would change on GitHub and what it holds back, and sends nothing
 //   docs-backup send              sends what's new now
 //   docs-backup status            where it goes, when it last saved, and what stays off GitHub
 //   docs-backup allow <file>      what looks like a secret in this file isn't one, so send it: docs/nav/plan.md
 //
 // It's off on every computer until `on` is run there, since these dotfiles are on machines whose docs must
-// never leave them. `on` writes down which computer it was run on, so a home folder copied to another one
-// sends nothing from there.
+// never leave them. `on` writes down which computer it was run on, and so does each git folder it keeps, so a home
+// folder copied to another one sends nothing from there, and says nothing in Herdr either. A repo that holds another
+// computer's copy is refused, by `on` and by every send, before anything is sent.
 //
 // docs-history's hook starts `send` in the background at the end of a turn, once a day. Each send adds one
 // commit of the files as they are then to a git folder of its own, and pushes it: ~/docs to the branch `docs`,
-// and ~/.claude/projects/*/memory to `memory`. It doesn't send docs-history's commits, since those name every
-// file and session, and the daily trim writes them again, which would send every picture again.
+// ~/.claude/projects/*/memory to `memory`, and to `state` what STATE below names of ~/.local/state. It doesn't send
+// docs-history's commits, since those name every file and session, and the daily trim writes them again, which would
+// send every picture again.
 //
 // To get them back on a new computer, before its installer runs:
 //   git clone -c core.autocrlf=false -c core.longpaths=true -b docs https://github.com/<owner/repo> ~/docs && rm -rf ~/docs/.git
 //   the same with `-b memory` into an empty folder, then copy the folders in it into ~/.claude/projects
+//   the same with `-b state` into an empty folder, then copy the folders in it into ~/.local/state. `activity <day>`
+//   reads the log then, and HQ its board and notes.
 //
-// ~/.local/state/docs-backup/left-out names what never goes, a file or a folder a line: `docs/nav/plan.md` or
-// `memory/<project>/memory/<note>.md`. One that was sent before goes from GitHub's history too, by starting that
-// branch over, which drops its older days and sends every file in it again.
+// What never goes, in files of ~/.local/state/docs-backup that stay on this computer:
+//   left-out    a file or a folder a line: `docs/nav/plan.md`, `memory/<project>/memory/<note>.md` or
+//               `state/hq/notes/<note>.md`. The same file under another name stays too, since HQ files its closes away.
+//   work-words  a word or phrase a line, in any case and however its words are joined, or a /pattern/. A file with one in
+//               it or in its name stays here. The log holds many entries in a file, so there only the entry stays, with
+//               its later changes and its report. So does an entry that names a file on the left-out list, there or in its
+//               report. HQ's notes aren't looked through for those names.
+// What was sent before any of that was known goes from GitHub's history too, by starting that branch over, which drops its
+// older days and sends every file in it again. `state` also holds back what leak-check takes for an employer's, like a
+// ticket's number, and what it can't check, like a picture; of those, GitHub keeps the version it had. An entry of the log
+// with a ticket in it adds nothing more to what GitHub has of it, and one with a secret in a line only leaves that line out.
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
@@ -40,19 +54,31 @@ const ON = at("on.json"),
 const LEFT_OUT = at("left-out"),
   ALLOWED = at("allowed.json"),
   KEPT = at("kept-out.json"),
-  MATCHED = at("matched.json");
+  MATCHED = at("matched.json"),
+  WORDS = at("work-words"),
+  CHECKED = at("checked.json"),
+  LOG_SEEN = at("log-seen.json"),
+  LEFT_OUT_IDS = at("left-out-ids.json"),
+  HELD = at("held.json");
 
-// The two folders, and the branch each goes to.
+// What goes of ~/.local/state: the activity log, what a new HQ needs, and the retro's trend. Old copies, locks and logs don't.
+const STATE = ["activity", "hq/board.md", "hq/notes", "hq/closes", "hq/closes-archive", "retro/trend.md"];
+const NOT_STATE = /^memory-backup-|-before-|\.bak\b|\.(?:log|lock|pid|tmp)$/;
+const REPORTS = "activity/reports/";
+const LOG = /^activity\/[^/]+\.jsonl$/;
+
+// The folders, and the branch each goes to. A `strict` one was never meant to be read by anyone else, so it's checked for more.
 const PARTS = [
   { branch: "docs", dir: at("docs.git"), tree: path.join(os.homedir(), "docs") },
   { branch: "memory", dir: at("memory.git"), tree: path.join(os.homedir(), ".claude", "projects") },
+  { branch: "state", dir: at("state.git"), tree: path.join(os.homedir(), ".local", "state"), strict: true },
 ];
 const MAX_BYTES = 50 * 1024 * 1024; // GitHub warns over this, and refuses a push with a file over twice it.
 
 const DAY_MS = 24 * 60 * 60_000;
 const AGAIN_MS = 2 * 60 * 60_000; // After one that failed.
 const PUSH_MS = 40 * 60_000; // The first holds every picture.
-const STALE_MS = 2 * PUSH_MS + 10 * 60_000; // No send takes as long, so its lock is a killed one's.
+const STALE_MS = 2 * PARTS.length * PUSH_MS + 10 * 60_000; // No send takes as long, so its lock is a killed one's.
 
 // The tests' stand-in for GitHub: a folder with a gh.mjs and the repos.
 const TEST = process.env.DOCS_BACKUP_TEST;
@@ -91,9 +117,10 @@ const run = (command, args, { input = "", encoding = "utf8", timeout = 5 * 60_00
     stdio: ["pipe", "pipe", "pipe"],
     ...options,
   });
+// From outside every tree, since inside one git takes a name to be in the folder it runs in, and `state` holds this folder.
 const git = (part, args, options) =>
   run("git", [...SETTINGS, ...args], {
-    cwd: part.dir,
+    cwd: os.homedir(),
     env: { ...ENV, GIT_DIR: part.dir, GIT_WORK_TREE: part.tree },
     ...options,
   });
@@ -106,7 +133,20 @@ const json = (file) => {
     return null;
   }
 };
-const save = (file, value) => fs.writeFileSync(file, `${JSON.stringify(value, null, 2)}\n`);
+// Whole or not at all, so one that was killed leaves the old one.
+const save = (file, value) => {
+  fs.writeFileSync(`${file}.new`, `${JSON.stringify(value, null, 2)}\n`);
+  fs.renameSync(`${file}.new`, file);
+};
+// One that only this computer has and that says what must stay here, so a broken one can't pass for an empty one.
+const mustRead = (file) => {
+  try {
+    return JSON.parse(fs.readFileSync(file, "utf8"));
+  } catch (err) {
+    if (err.code === "ENOENT") return null;
+    throw new Error(`${path.basename(file)} can't be read, so nothing was sent`);
+  }
+};
 const age = (file) => {
   try {
     return Date.now() - fs.statSync(file).mtimeMs;
@@ -127,6 +167,14 @@ export function startDaily() {
   }).unref();
 }
 
+// This computer's id. Where it can't be read, nothing says that this is the one it was switched on for.
+function idHere() {
+  try {
+    return thisComputer();
+  } catch {
+    throw elsewhere("this computer's own id can't be read, so nothing was sent");
+  }
+}
 // The id the system itself was given, which stays behind when a home folder is copied. Hashed, since only sameness counts.
 function thisComputer() {
   const id =
@@ -138,8 +186,25 @@ function thisComputer() {
       darwin: () =>
         /"IOPlatformUUID" = "([^"]+)"/.exec(run("/usr/sbin/ioreg", ["-rd1", "-c", "IOPlatformExpertDevice"])),
     }[process.platform]?.() ?? /^(\S+)/.exec(fs.readFileSync("/etc/machine-id", "utf8"));
-  if (!id) throw new Error("this computer's own id can't be read");
+  if (!id) throw new Error("no id");
   return createHash("sha256").update(id[1]).digest("hex");
+}
+
+// A home folder copied from another computer brings all of this along, and this computer never asked for a copy. So it's an
+// error for whoever runs a command, and never a line in the Activity log.
+const elsewhere = (why) => Object.assign(new Error(why), { elsewhere: true });
+
+// Which computer a part's git folder was made on. It goes along when the folder is copied, so what another computer sent
+// can't be taken for this one's and written over.
+const madeOn = (part) => path.join(part.dir, "made-on");
+function mustBeMine(id, adopt) {
+  for (const part of PARTS.filter(({ dir }) => fs.existsSync(path.join(dir, "HEAD")))) {
+    if (adopt && !fs.existsSync(madeOn(part))) fs.writeFileSync(madeOn(part), id);
+    if (!fs.existsSync(madeOn(part)) || fs.readFileSync(madeOn(part), "utf8") !== id)
+      throw elsewhere(
+        `what ${HERE} holds is another computer's, so nothing was sent; delete that folder to start one for this computer, in a repo of its own`,
+      );
+  }
 }
 
 // Asked before every push, since a repo can be made public later, and of github.com, where the push goes.
@@ -150,6 +215,26 @@ function mustBePrivate(repo) {
 }
 const urlOf = (repo) => (TEST ? path.join(TEST, `${repo}.git`) : `https://github.com/${repo}.git`);
 const SIGN_IN = ["-c", "credential.helper=", "-c", "credential.helper=!gh auth git-credential"];
+
+// What each branch on GitHub ends on, once it's sure that this computer sent every one of them.
+function headsOn(repo) {
+  const heads = Object.fromEntries(
+    run("git", [...SETTINGS, ...SIGN_IN, "ls-remote", urlOf(repo), ...PARTS.map((part) => `refs/heads/${part.branch}`)])
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => line.split("\t").reverse())
+      .map(([ref, id]) => [ref.replace("refs/heads/", ""), id]),
+  );
+  for (const part of PARTS.filter(({ branch }) => heads[branch]))
+    try {
+      git(part, ["cat-file", "-e", heads[part.branch]]);
+    } catch {
+      throw new Error(
+        `the ${part.branch} branch on GitHub isn't from this computer, so it was left alone; each computer needs a repo of its own`,
+      );
+    }
+  return heads;
+}
 
 // The left-out list. A line that can't be understood stops the send, since passing over it would send that very file.
 function leftOut() {
@@ -166,9 +251,9 @@ function leftOut() {
     .filter((line) => line && !line.startsWith("#"))
     .map((line) => {
       const file = line.replaceAll("\\", "/").replace(/\/+$/, "");
-      if (!/^(?:docs|memory)(?:\/(?!\.{0,2}(?:\/|$))[^/*?]+)+$/.test(file))
+      if (!/^(?:docs|memory|state)(?:\/(?!\.{0,2}(?:\/|$))[^/*?]+)+$/.test(file))
         throw new Error(
-          `the left-out list has a line that isn't the name of a file or folder in docs/ or memory/, so nothing was sent: ${line}`,
+          `the left-out list has a line that isn't the name of a file or folder in docs/, memory/ or state/, so nothing was sent: ${line}`,
         );
       return file;
     });
@@ -176,20 +261,54 @@ function leftOut() {
 // Windows and macOS take a name in any case for the same file, and macOS can store an accent as a letter of its own.
 const fold = (name) => name.normalize("NFC").toLowerCase();
 const covers = (line, name) => fold(name) === fold(line) || fold(name).startsWith(`${fold(line)}/`);
+const touches = (one, other) => covers(one, other) || covers(other, one);
 
 // Stops a send over a line that names no file and never has, since a typo would send the very file it's about. One that
-// did name a file is about one that is gone now.
-function checkLeftOut() {
-  const names = PARTS.filter(({ tree }) => fs.existsSync(tree)).flatMap((part) => {
-    const { files, kept } = filesOf(part);
-    return [...files, ...kept.map(({ file }) => file)].map((file) => `${part.branch}/${file}`);
-  });
-  const before = json(MATCHED) ?? [],
-    matched = leftOut().filter((line) => before.includes(line) || names.some((name) => covers(line, name)));
-  const wrong = leftOut().find((line) => !matched.includes(line));
+// did name a file is about one that is gone now. Gives back the ids git has for what the files on the list hold, and for
+// what they held before, since one that moved is gone from the name it was listed by.
+function checkLeftOut({ preview = false } = {}) {
+  const lines = leftOut(),
+    files = PARTS_HERE().flatMap((part) => {
+      const { files, kept } = filesOf(part);
+      return [...files, ...kept.map(({ file }) => file)].map((file) => ({
+        name: `${part.branch}/${file}`,
+        at: path.join(part.tree, file),
+      }));
+    }),
+    before = json(MATCHED) ?? [],
+    matched = lines.filter((line) => before.includes(line) || files.some(({ name }) => covers(line, name))),
+    wrong = lines.find((line) => !matched.includes(line));
   if (wrong) throw new Error(`the left-out list names ${wrong}, which isn't here, so nothing was sent`);
-  save(MATCHED, matched);
+  // By the line that says so, so taking it off the list lets the file go.
+  const known = mustRead(LEFT_OUT_IDS) ?? {},
+    ids = Object.fromEntries(lines.map((line) => [line, new Set(known[line])]));
+  // A line written another way, like a folder in place of a file in it, still knows what the old one did, but for what is
+  // there under its own name and on no line now.
+  for (const [old, of] of Object.entries(known).filter(([line]) => !lines.includes(line)))
+    for (const line of lines.filter((line) => touches(line, old))) {
+      const free = files.filter(({ name }) => covers(old, name) && !lines.some((line) => covers(line, name)));
+      for (const id of of) ids[line].add(id);
+      for (const { at } of free)
+        try {
+          ids[line].delete(blobId(fs.readFileSync(at)));
+        } catch {}
+    }
+  for (const { name, at } of files)
+    for (const line of lines.filter((line) => covers(line, name)))
+      try {
+        const bytes = fs.readFileSync(at);
+        if (bytes.length) ids[line].add(blobId(bytes));
+      } catch {} // A link or a folder that can't be read, which doesn't go under any name.
+  if (!preview) {
+    save(MATCHED, matched);
+    save(LEFT_OUT_IDS, Object.fromEntries(Object.entries(ids).map(([line, of]) => [line, [...of]])));
+  }
+  return new Map(
+    Object.entries(ids).flatMap(([line, of]) => [...of].map((id) => [id, `copy:${encodeURIComponent(fold(line))}`])),
+  );
 }
+// The id git gives these bytes.
+const blobId = (bytes) => createHash("sha1").update(`blob ${bytes.length}\0`).update(bytes).digest("hex");
 
 // Every file of a part by its path in it, and what can't go as { file, why }. Links aren't followed, since they lead out of the folder.
 function filesOf(part) {
@@ -206,7 +325,8 @@ function filesOf(part) {
     }
     for (const one of inside) {
       const file = folder ? `${folder}/${one.name}` : one.name;
-      if (one.name === "node_modules" || one.name === ".git") continue;
+      if (one.name === "node_modules" || one.name === ".git" || (part.branch === "state" && NOT_STATE.test(one.name)))
+        continue;
       if (one.isSymbolicLink()) kept.push({ file, why: "a link" });
       else if (one.isDirectory()) walk(file);
       else {
@@ -225,6 +345,13 @@ function filesOf(part) {
     }
   };
   if (part.branch === "docs") walk("");
+  else if (part.branch === "state")
+    for (const name of STATE) {
+      const stat = fs.lstatSync(path.join(part.tree, name), { throwIfNoEntry: false });
+      if (stat?.isSymbolicLink()) kept.push({ file: name, why: "a link" });
+      else if (stat?.isDirectory()) walk(name);
+      else if (stat) files.push(name);
+    }
   else
     for (const project of fs.readdirSync(part.tree, { withFileTypes: true })) {
       const file = `${project.name}/memory`,
@@ -258,10 +385,12 @@ function stage(part, files) {
   }
 }
 
-// Commits the files as they are now, but for what is left out or holds a secret. Nothing is written in their own folder.
-async function commit(part) {
+// Commits the files as they are now, but for what is left out or held back. Nothing is written in their own folder. A
+// preview does all of it but the commit. Gives back what would change on GitHub, what goes in all, and what stays here.
+async function commit(part, copies, { preview = false } = {}) {
   if (!fs.existsSync(path.join(part.dir, "HEAD")))
     run("git", ["init", "--quiet", "--template=", "--bare", "--initial-branch=main", part.dir]);
+  if (!fs.existsSync(madeOn(part))) fs.writeFileSync(madeOn(part), idHere());
   // No other send is running, so these are from one that was killed.
   for (const name of ["index.lock", "HEAD.lock", "packed-refs.lock", "refs/heads/main.lock"])
     fs.rmSync(path.join(part.dir, name), { force: true });
@@ -271,12 +400,33 @@ async function commit(part) {
 
   const lines = leftOut().filter((line) => line.startsWith(`${part.branch}/`)),
     isOut = (file) => lines.some((line) => covers(line, `${part.branch}/${file}`));
-  const main = mainOf(part),
+  const rules = rulesNow(),
+    main = mainOf(part),
     { files, kept } = filesOf(part),
-    here = [...files, ...kept.map(({ file }) => file)];
-  const wanted = files.filter((file) => !isOut(file)),
-    bad = new Set(stage(part, wanted)),
-    inIndex = list(git(part, ["ls-files", "-z"])),
+    here = [...files, ...kept.map(({ file }) => file)],
+    wanted = files.filter((file) => !isOut(file)),
+    isLog = (file) => part.strict && LOG.test(file);
+  const bad = new Set(
+      stage(
+        part,
+        wanted.filter((file) => !isLog(file)),
+      ),
+    ),
+    judge = judgeOf(part, rules, copies);
+  let log = {
+    texts: new Map(),
+    kept: [],
+    work: new Set(),
+    workReports: new Set(),
+    noNewReports: new Set(),
+    news: new Set(),
+  };
+  if (part.strict) {
+    log = await logWithout(part, main, wanted.filter(isLog), { rules, judge });
+    for (const file of log.bad) bad.add(file);
+    addTexts(part, log.texts);
+  }
+  const inIndex = list(git(part, ["ls-files", "-z"])),
     has = new Set(inIndex);
   // Git passes over a name it won't take, like `nul`, and calls that a success.
   for (const file of wanted)
@@ -287,27 +437,57 @@ async function commit(part) {
     unread = kept.filter(({ why }) => why === "can't be read").map(({ file }) => `${file}/`);
   const gone = (file) => isOut(file) || !(there.has(file) || unread.some((folder) => file.startsWith(folder)));
   git(part, ["update-index", "--force-remove", "-z", "--stdin"], { input: inIndex.filter(gone).join("\0") });
-  kept.push(...(await holdSecrets(part, main)));
-  report(
-    part,
-    kept.filter(({ file }) => !isOut(file)).map((one) => ({ ...one, name: `${part.branch}/${one.file}` })),
-  );
+  kept.push(...log.kept, ...(await holdBack(part, main, { judge, log })));
+  const stays = kept.filter(({ file }) => !isOut(file)).map((one) => ({ ...one, name: `${part.branch}/${one.file}` }));
+  if (!preview) report(part, stays);
 
-  // One that was sent before and is left out now is in the older commits too, so the copy starts over from this one.
-  const again = Boolean(main) && lines.length > 0 && everSent(part, main).some(isOut),
-    changed = staged(part).length;
-  if (!changed && !again) return;
-  const tree = git(part, ["write-tree"]).trim();
-  if (list(git(part, ["ls-tree", "-r", "-z", "--name-only", tree])).some(isOut))
-    throw new Error(`a file that is left out is still in the copy of ${part.branch}, so nothing was sent`);
-  const next = git(part, [
-    "commit-tree",
-    tree,
-    ...(main && !again ? ["-p", main] : []),
-    "-m",
-    `${changed} file${changed === 1 ? "" : "s"} changed`,
-  ]).trim();
-  git(part, ["update-ref", "refs/heads/main", next, main || "0".repeat(next.length)]);
+  // What must stay here and was sent before is in the older commits too, so the copy starts over from this one.
+  const again = Boolean(main) && wasSent(part, main, { rules, copies, isOut, log }),
+    changed = staged(part);
+  const done = {
+    again,
+    stays,
+    changed: changed.map(({ file }) => file),
+    files: list(git(part, ["ls-files", "-z"])),
+    out: here.filter(isOut),
+  };
+  if (preview) return done;
+  if (changed.length || again) {
+    const tree = git(part, ["write-tree"]).trim();
+    if (list(git(part, ["ls-tree", "-r", "-z", "--name-only", tree])).some(isOut))
+      throw new Error(`a file that is left out is still in the copy of ${part.branch}, so nothing was sent`);
+    const next = git(part, [
+      "commit-tree",
+      tree,
+      ...(main && !again ? ["-p", main] : []),
+      "-m",
+      `${changed.length} file${changed.length === 1 ? "" : "s"} changed`,
+    ]).trim();
+    // Until all below is written down, nothing says that what was sent has been looked through by these rules.
+    save(CHECKED, { ...mustRead(CHECKED), [part.branch]: null });
+    git(part, ["update-ref", "refs/heads/main", next, main || "0".repeat(next.length)]);
+  }
+  judge.save();
+  if (part.strict) {
+    log.saveSeen();
+    saveHeld(log);
+  }
+  save(CHECKED, { ...mustRead(CHECKED), [part.branch]: rules.id });
+  return done;
+}
+// Puts the log's days, as they go, in the next commit.
+function addTexts(part, texts) {
+  const had = new Map(blobsIn(part, ["ls-files", "--stage"], STAGED).map(({ file, id }) => [file, id])),
+    lines = [];
+  for (const [file, text] of texts) {
+    const bytes = Buffer.from(text),
+      id = blobId(bytes);
+    if (had.get(file) === id) continue;
+    git(part, ["hash-object", "-w", "--stdin"], { input: bytes });
+    lines.push(`100644 ${id}\t${file}\0`);
+  }
+  // A folder by a day's name in the last commit would be in its way.
+  if (lines.length) git(part, ["update-index", "--add", "--replace", "-z", "--index-info"], { input: lines.join("") });
 }
 const mainOf = (part) => {
   try {
@@ -316,71 +496,485 @@ const mainOf = (part) => {
     return "";
   }
 };
-const everSent = (part, main) =>
-  list(git(part, ["log", "--format=", "--name-only", "--no-renames", "-z", main])).map((file) =>
-    file.replace(/^\n/, ""),
-  );
-
-// What the next commit changes, as { id, file }, with no id for a file that is gone.
-function staged(part) {
-  const fields = list(git(part, ["diff", "--cached", "--raw", "--no-renames", "--no-abbrev", "-z"])),
+// What git's --raw output says changed, as { id, file }, with no id for a file that is gone.
+function changesIn(raw) {
+  const fields = list(raw),
     changes = [];
   for (let i = 0; i + 1 < fields.length; i += 2) {
-    const [, , , id, did] = fields[i].split(" ");
+    const [, , , id, did] = fields[i].trim().split(" ");
     changes.push({ id: did === "D" ? "" : id, file: fields[i + 1] });
   }
   return changes;
 }
+const RAW = ["--raw", "--no-renames", "--no-abbrev", "-z"];
+const staged = (part) => changesIn(git(part, ["diff", "--cached", ...RAW]));
+const history = (part, main) => changesIn(git(part, ["log", "--format=", ...RAW, main]));
 
 const PICTURE = /\.(?:png|jpe?g|gif|webp|avif|bmp|heic|tiff?|pdf|ttf|otf|woff2?|mp4|webm|mov)$/i;
 const hash = (text) => createHash("sha256").update(text).digest("hex");
 
-// What in a text looks like a secret, but for what `allow` was told isn't one.
-async function secretsIn(text) {
-  const { SECRET_KINDS, scanText } = await import("./leak-check.mjs");
-  const allowed = json(ALLOWED) ?? [];
-  return scanText(text.replaceAll("\0", ""), "").filter(
-    (hit) => SECRET_KINDS.has(hit.kind) && !allowed.includes(hash(hit.match)),
+// The work words, each with a key of its own, and an id that changes when they do or when what looks for them does. A list
+// that's gone stops the send, since without it everything would go, and so does one that can't be understood.
+function rulesNow() {
+  let bytes = Buffer.alloc(0);
+  try {
+    bytes = fs.readFileSync(WORDS);
+  } catch (err) {
+    if (err.code !== "ENOENT") throw err;
+    if (mustRead(CHECKED)?.hadWords)
+      throw new Error("the list of work words is gone, so nothing was sent; an empty one says it's meant to be");
+  }
+  if (!isText(bytes)) throw new Error("the list of work words isn't plain text, so nothing was sent");
+  const lines = bytes
+    .toString("utf8")
+    .split(/\r?\n/)
+    .map((line) => line.trim().normalize("NFC"))
+    .filter((line) => line && !line.startsWith("#"));
+  const words = lines.map((line, at) => {
+    const pattern = /^\/(.+)\/$/.exec(line)?.[1],
+      phrase = line.split(/[\s_-]+/).map((word) => word.replace(/[.*+?^${}()|[\]\\/]/g, "\\$&")),
+      // A number right beside a word is no part of it, like a second version's, but one beside a number is. Beside a sign,
+      // like the one of an address, anything can stand.
+      edge = (at, look) => {
+        const own = line.at(at);
+        return /\p{N}/u.test(own) ? `(?${look}[\\p{L}\\p{N}])` : /\p{L}/u.test(own) ? `(?${look}\\p{L})` : "";
+      };
+    try {
+      const re = new RegExp(
+        pattern ?? `${edge(0, "<!")}${phrase.join("[^\\p{L}\\p{N}]{0,8}")}${edge(-1, "!")}`,
+        "gimu",
+      );
+      if (!re.test("")) return re;
+    } catch {}
+    throw new Error(`line ${at + 1} of the list of work words isn't a pattern that works, so nothing was sent`);
+  });
+  const code = ["./leak-check.mjs", "./docs-backup.mjs"].map((file) =>
+    hash(fs.readFileSync(new URL(file, import.meta.url))),
   );
+  return { words, id: hash([...lines, ...code].join("\n")) };
 }
 
-// Takes a changed file with a secret in it back out of the next commit. GitHub keeps the version it had, and the file is
-// looked at again next time, so it goes once the secret is out of it.
-async function holdSecrets(part, main) {
-  const changes = staged(part).filter(({ id, file }) => id && !PICTURE.test(file)),
-    found = [];
-  const all = git(part, ["cat-file", "--batch"], { input: changes.map(({ id }) => id).join("\n"), encoding: "buffer" });
+// A text the ways a word can be hidden in it: as it is, with what JSON or a shell escaped as it was, since `\n` before a word
+// hides where the word starts, and with what an address or a terminal's colors put around it undone.
+function waysToRead(text) {
+  const asIs = text.replaceAll("\0", "").normalize("NFC"),
+    plain = asIs
+      .replace(/\\+u([0-9a-f]{4})/gi, (_, code) => String.fromCharCode(Number.parseInt(code, 16)))
+      .replace(/\\+[nrt]/g, "\n")
+      .replace(/\\+(["'/\\])/g, "$1"),
+    bare = decoded(plain)
+      // oxlint-disable-next-line no-control-regex -- the codes are what it looks for
+      .replace(/\u001b\[[\d;?]*[a-z]/gi, "")
+      .replace(/&#?\w+;/g, " ");
+  return [...new Set([asIs, plain, bare])];
+}
+const decoded = (text) =>
+  text.replace(/(?:%[0-9a-f]{2})+/gi, (code) => {
+    try {
+      return decodeURIComponent(code);
+    } catch {
+      return code;
+    }
+  });
+const WORK = "about work";
+// The work words in a text, also where a name joins them with capitals only, like theirAppName.
+const wordsIn = (text, { words }) => {
+  const ways = waysToRead(text),
+    apart = ways.at(-1).replace(/(\p{Ll}|\p{N})(?=\p{Lu})|(\p{Lu})(?=\p{Lu}\p{Ll})/gu, "$1$2 ");
+  return [...new Set([...ways, apart])].flatMap((one) =>
+    words.flatMap((re) =>
+      [...one.matchAll(re)].map((m) => ({
+        kind: WORK,
+        line: one.slice(0, m.index).split("\n").length,
+        why: `word:${encodeURIComponent(m[0].toWellFormed())}`,
+      })),
+    ),
+  );
+};
+
+// What in a text keeps it here: a secret, a work word, and in a strict part whatever leak-check takes for an employer's.
+// It only lists the hosts it doesn't know so that a person can look, and here nobody does.
+async function hitsIn(part, text, rules) {
+  const { SECRET_KINDS, scanText } = await import("./leak-check.mjs");
+  return [
+    ...waysToRead(text)
+      .flatMap((one) => scanText(one, ""))
+      .filter(({ kind }) => SECRET_KINDS.has(kind) || (part.strict && kind !== "unlisted URL host"))
+      .map(({ kind, line, match }) => ({
+        kind,
+        line,
+        why: `${SECRET_KINDS.has(kind) ? "hit" : "like"}:${hash(match)}`,
+        secret: SECRET_KINDS.has(kind),
+      })),
+    ...wordsIn(text, rules),
+  ];
+}
+const idOf = (why) => why.slice(why.indexOf(":") + 1);
+// Without what `allow` was told is fine. That's never a work word: it would be let go in every file.
+const notAllowed = (hits) => {
+  const allowed = json(ALLOWED) ?? [];
+  return hits.filter(({ why }) => !allowed.includes(idOf(why)));
+};
+// Whether what keeps something here says it's about work: a word, or a file on the left-out list, by its name or as a copy.
+const isWork = (why) => /^(?:word|out|copy):/.test(why);
+// Whether it's about the whole entry. A ticket's number may be work's, and a secret is only in the way.
+const isOfEntry = (why) => isWork(why) || why.startsWith("like:");
+// Whether what was remembered still counts, by the lists as they are now, however a line on them was put before.
+const counts = (why, rules) =>
+  why.startsWith("word:")
+    ? wordsIn(decodeURIComponent(idOf(why)), rules).length > 0
+    : why.startsWith("like:")
+      ? notAllowed([{ why }]).length > 0
+      : leftOut().some((line) => touches(line, decodeURIComponent(idOf(why))));
+
+// What was found in each blob, so each is looked through once for each set of rules, and what must stay here because of it.
+function judgeOf(part, rules, copies) {
+  const file = at(`seen-${part.branch}.json`),
+    before = json(file),
+    known = new Map(before?.rules === rules.id ? Object.entries(before.hits) : []),
+    used = new Map();
+  return {
+    // Looks through these blobs, but for pictures.
+    async look(blobs) {
+      for (const { id } of blobs) if (known.has(id)) used.set(id, known.get(id));
+      const fresh = blobs.filter(({ id, file }) => id && !used.has(id) && !PICTURE.test(file));
+      for (const { id, bytes } of bytesOf(part, fresh))
+        used.set(
+          id,
+          part.strict && !isText(bytes)
+            ? [{ kind: "not a text, so it can't be checked", why: "like:not a text" }]
+            : await hitsIn(part, bytes.toString("utf8"), rules),
+        );
+    },
+    hits: (id) => notAllowed(used.get(id) ?? []),
+    // Why a file must stay here even where GitHub has it already, or nothing.
+    work({ id, file }) {
+      if (copies.has(id)) return { why: "a copy of one on the left-out list", keys: [copies.get(id)] };
+      const found = [...wordsIn(file, rules), ...this.hits(id).filter(({ why }) => isWork(why))];
+      if (!found.length) return null;
+      return { why: `${WORK}, line ${found[0].line}`, keys: found.map(({ why }) => why) };
+    },
+    save: () => save(file, { rules: rules.id, hits: Object.fromEntries(used) }),
+  };
+}
+
+// Gives back which files on the left-out list a text names, in any way a path is written. The log says `docs/nav/plan.md` of
+// a doc, and of the others what comes after the folder their part is in.
+function outNames() {
+  const names = leftOut().map((line) => ({
+    name: fold(line).replace(/^(?:memory|state)\//, ""),
+    why: `out:${encodeURIComponent(fold(line))}`,
+  }));
+  return (text) => {
+    const ways = [...new Set([text, decoded(text)])].map((one) => fold(one.replace(/\\+/g, "/")));
+    return names
+      .filter(({ name }) =>
+        ways.some(
+          (way) =>
+            way.includes(name) &&
+            way
+              .split(name)
+              .slice(1)
+              .some((after) => !/^[\p{L}\p{N}_-]/u.test(after)),
+        ),
+      )
+      .map(({ why }) => why);
+  };
+}
+
+// The log's days without what must stay here. A line with a secret in it stays by itself. What's about work takes its whole
+// entry along: the entry can be several lines, over several days, and its report is a file of its own. A ticket's number does
+// the same to what GitHub doesn't have of the entry yet. The files themselves are only read.
+async function logWithout(part, main, files, { rules, judge }) {
+  const seen = json(LOG_SEEN),
+    known = seen?.rules === rules.id ? seen.days : {},
+    days = {},
+    bad = [],
+    logs = [];
+  const index = new Map(blobsIn(part, ["ls-files", "--stage"], STAGED).map((blob) => [blob.file, blob])),
+    reportsIn = [...index.values()].filter(({ file }) => file.startsWith(REPORTS)),
+    outIn = outNames();
+  await judge.look(reportsIn);
+  const read = new Set(reportsIn.map(({ file }) => file)),
+    texts = new Map([...bytesOf(part, reportsIn)].map(({ file, bytes }) => [file, bytes.toString("utf8")]));
+  // The lines GitHub has of each day.
+  const had = new Map();
+  for (const { file, bytes } of bytesOf(
+    part,
+    (main ? blobsIn(part, ["ls-tree", "-r", main], IN_TREE) : []).filter(({ file }) => LOG.test(file)),
+  ))
+    had.set(file, new Set(bytes.toString("utf8").split("\n")));
+  // Each reason goes with the file that gave it: `word:<what was found>\t<file>`.
+  const from = (file, whys) => whys.map((why) => `${why}\t${file}`);
+  const ofReport = (name) => {
+    const file = `${REPORTS}${name}`,
+      blob = index.get(file);
+    // The list first, since the copy may still have the report as it was before it was listed.
+    const line = leftOut().find((line) => covers(line, `${part.branch}/${file}`));
+    if (line) return from(file, [`out:${encodeURIComponent(fold(line))}`]);
+    if (blob) {
+      const found = judge.hits(blob.id).map(({ why }) => why);
+      return from(file, [...(judge.work(blob)?.keys ?? []), ...found.filter(isOfEntry), ...outIn(texts.get(file))]);
+    }
+    // One that's here and isn't in the copy can't have been looked at, so its entry waits for it.
+    return fs.existsSync(path.join(part.tree, file)) ? ["later"] : [];
+  };
+  let waits = false;
+  for (const file of files) {
+    let text, size, mtimeMs;
+    try {
+      ({ size, mtimeMs } = fs.statSync(path.join(part.tree, file)));
+      text = fs.readFileSync(path.join(part.tree, file), "utf8");
+    } catch (err) {
+      if (err.code === "ENOENT") continue;
+      bad.push(file);
+      // Unless it's as it was when it was last looked through, nobody knows what it says of the entries on other days, so
+      // those wait too.
+      const was = known[file];
+      if (was) days[file] = was;
+      if (!was || was.size !== size || was.mtimeMs !== mtimeMs) waits = true;
+      continue;
+    }
+    read.add(file);
+    const key = hash(text),
+      lines = text.split("\n").map((line) => {
+        try {
+          return { line, entry: (line.trim() && JSON.parse(line)) || {}, whys: [] };
+        } catch {
+          return { line, entry: {}, whys: ["cut off"] }; // By a full disk, or it's being written now.
+        }
+      });
+    // A day that's over doesn't change, so it's looked through once for each set of rules.
+    let hits = known[file]?.key === key ? known[file].hits : null;
+    if (!hits) {
+      hits = [];
+      for (const [at, { line }] of lines.entries())
+        if (line.trim()) hits.push(...(await hitsIn(part, line, rules)).map((hit) => ({ ...hit, at })));
+    }
+    days[file] = { key, size, mtimeMs, hits };
+    const found = notAllowed(hits);
+    for (const { at, why } of found) lines[at].whys.push(...from(file, [why]));
+    for (const { line, entry, whys } of lines) {
+      whys.push(...from(file, outIn(line)));
+      if (entry.by === "docs-backup" && entry.kind === "wrong" && !entry.report) whys.push("own"); // It names what stays here.
+      if (entry.report) whys.push(...ofReport(entry.report));
+    }
+    logs.push({ file, lines, found });
+  }
+
+  // What kept an entry here is remembered only for when the file that said so is gone or can't be read, and only while it's
+  // still on a list.
+  const held = mustRead(HELD) ?? { ids: {}, reports: {} },
+    still = (all) =>
+      new Map(
+        Object.entries(all)
+          .map(([name, whys]) => [
+            name,
+            new Set(
+              whys.filter((one) => {
+                const [why, file] = one.split("\t");
+                return !read.has(file) && counts(why, rules);
+              }),
+            ),
+          ])
+          .filter(([, whys]) => whys.size),
+      ),
+    ids = still(held.ids),
+    reports = still(held.reports);
+  // One line says it for its whole entry and its report, and a report for every entry it's of.
+  const add = (to, name, whys) => {
+    if (!name || !whys.length) return false;
+    const has = to.get(name) ?? to.set(name, new Set()).get(name),
+      before = has.size;
+    for (const why of whys) has.add(why);
+    return has.size > before;
+  };
+  for (let more = true; more;) {
+    more = false;
+    for (const { lines } of logs)
+      for (const one of lines) {
+        const tied = new Set([
+          ...one.whys.filter(isOfEntry),
+          ...(ids.get(one.entry.id) ?? []),
+          ...(reports.get(one.entry.report) ?? []),
+        ]);
+        one.tied = [...tied];
+        if (add(ids, one.entry.id, one.tied)) more = true;
+        if (add(reports, one.entry.report, one.tied)) more = true;
+      }
+  }
+  for (const { file, lines } of logs)
+    for (const one of lines)
+      one.stays =
+        one.whys.length > 0 || one.tied.some(isWork) || (one.tied.length > 0 && !had.get(file)?.has(one.line));
+  const some = (all, test) => new Set([...all].filter(([, whys]) => [...whys].some(test)).map(([name]) => name)),
+    work = some(ids, isWork);
+  return {
+    bad,
+    held: { ids, reports },
+    // Of these, GitHub is to have nothing, and of the reports with a ticket nothing new.
+    work,
+    workReports: some(reports, isWork),
+    noNewReports: some(reports, isOfEntry),
+    waits,
+    saveSeen: () => save(LOG_SEEN, { rules: rules.id, days }),
+    // Only what wasn't known before to be about work can be in what was sent.
+    news: new Set([...work].filter((id) => !held.ids[id]?.some(isWork))),
+    texts: new Map(
+      waits
+        ? []
+        : logs.map(({ file, lines }) => [
+            file,
+            lines
+              .filter(({ stays }) => !stays)
+              .map(({ line }) => line)
+              .join("\n"),
+          ]),
+    ),
+    kept: logs
+      .map(({ file, lines, found }) => ({
+        file,
+        secret: found.find((hit) => hit.secret)?.why,
+        kinds: [...new Set(found.map(({ kind }) => kind))].sort(),
+        count: lines.filter(({ stays }) => stays).length,
+        of: lines.filter(({ line }) => line.trim()).length,
+      }))
+      .filter(({ count }) => count)
+      .map(({ file, secret, kinds, count, of }) => ({
+        file,
+        secret,
+        why: `${count} of its ${of} lines${kinds.length ? `: ${kinds.join(", ")}` : ""}`,
+        quiet: !secret,
+      })),
+  };
+}
+const saveHeld = ({ held: { ids, reports } }) => {
+  const all = (some) => Object.fromEntries([...some].map(([name, whys]) => [name, [...whys]]));
+  save(HELD, { ids: all(ids), reports: all(reports) });
+};
+
+const STAGED = /^(?<mode>\S+) (?<id>\S+) \S+\t(?<file>[^]+)$/,
+  IN_TREE = /^(?<mode>\S+) \S+ (?<id>\S+)\t(?<file>[^]+)$/;
+const blobsIn = (part, args, line) => list(git(part, [...args, "-z"])).map((one) => line.exec(one).groups);
+// The bytes of each of these, in their order.
+function* bytesOf(part, blobs) {
+  if (!blobs.length) return;
+  const all = git(part, ["cat-file", "--batch"], { input: blobs.map(({ id }) => id).join("\n"), encoding: "buffer" });
   let from = 0;
-  for (const { file } of changes) {
+  for (const { id, file } of blobs) {
     const end = all.indexOf(10, from),
       size = Number(all.toString("latin1", from, end).split(" ")[2]);
     from = end + 1 + size + 1;
-    const [hit] = await secretsIn(all.toString("utf8", end + 1, from - 1));
-    if (hit) found.push({ file, why: `${hit.kind}, line ${hit.line}`, secret: hash(hit.match) });
+    yield { id, file, bytes: all.subarray(end + 1, from - 1) };
+  }
+}
+const isText = (bytes) => {
+  try {
+    return !new TextDecoder("utf-8", { fatal: true }).decode(bytes).includes("\0");
+  } catch {
+    return false;
+  }
+};
+// Whether a day of the log, as git has it, holds a line of one of these entries.
+const holdsEntry = (bytes, ids) =>
+  bytes
+    .toString("utf8")
+    .split("\n")
+    .some((line) => {
+      try {
+        return ids.has(JSON.parse(line).id);
+      } catch {
+        return false;
+      }
+    });
+
+// Whether what must stay here is in what was sent before.
+function wasSent(part, main, { rules, copies, isOut, log }) {
+  const sent = history(part, main),
+    isReport = (file) => part.strict && file.startsWith(REPORTS) && log.workReports.has(path.basename(file));
+  if (sent.some(({ id, file }) => isOut(file) || copies.has(id) || isReport(file))) return true;
+  const once = [
+    ...new Map(sent.filter(({ id, file }) => id && !PICTURE.test(file)).map((blob) => [blob.id, blob])).values(),
+  ];
+  // With other rules, or after a send that failed, what went by the old ones is looked at again.
+  const anew = mustRead(CHECKED)?.[part.branch] !== rules.id,
+    entries = anew ? log.work : log.news;
+  if (entries.size)
+    for (const { bytes } of bytesOf(
+      part,
+      once.filter(({ file }) => LOG.test(file)),
+    ))
+      if (holdsEntry(bytes, entries)) return true;
+  if (!anew) return false;
+  if (sent.some(({ file }) => wordsIn(file, rules).length)) return true;
+  for (const { bytes } of bytesOf(part, once)) if (wordsIn(bytes.toString("utf8"), rules).length) return true;
+  return false;
+}
+
+// Takes what must stay here back out of the next commit. What's about work goes from it whether it changed or not. Of
+// anything else GitHub keeps the version it had, and the file is looked at again next time, so it goes once what kept it
+// here is out of it.
+async function holdBack(part, main, { judge, log }) {
+  const next = blobsIn(part, ["ls-files", "--stage"], STAGED).filter(({ file }) => !log.texts.has(file)), // Those were gone through.
+    had = new Map((main ? blobsIn(part, ["ls-tree", "-r", main], IN_TREE) : []).map((blob) => [blob.file, blob])),
+    found = [];
+  await judge.look(next);
+  await judge.look([...had.values()]);
+  const isReport = (file) => part.strict && file.startsWith(REPORTS),
+    ofEntry = new Set();
+  // A day that couldn't be read now is the version it had.
+  for (const { file, bytes } of bytesOf(
+    part,
+    next.filter(({ file }) => part.strict && LOG.test(file)),
+  ))
+    if (holdsEntry(bytes, log.work)) ofEntry.add(file);
+  const work = (blob) => {
+    if (isReport(blob.file) && log.workReports.has(path.basename(blob.file)))
+      return "the report of a line that stays here";
+    if (ofEntry.has(blob.file)) return "it has a line that stays here, and can't be read now";
+    return judge.work(blob)?.why;
+  };
+  for (const blob of next) {
+    const { id, file } = blob,
+      // Nobody is told of what never went, since that's as it should be. What stops being saved is news.
+      quiet = part.strict && !had.has(file) && !STATE.includes(file),
+      why = work(blob);
+    if (why) found.push({ file, why, quiet });
+    else if (had.get(file)?.id !== id) {
+      const hits = judge.hits(id),
+        hit = hits.find(({ secret }) => secret) ?? hits[0];
+      if (isReport(file) && log.noNewReports.has(path.basename(file)) && !hit)
+        found.push({ file, why: "the report of a line that stays here", quiet });
+      else if (log.waits && (LOG.test(file) || isReport(file)))
+        found.push({ file, why: "it waits for a day of the log that can't be read", quiet });
+      else if (part.strict && PICTURE.test(file)) found.push({ file, why: "a picture, which can't be checked", quiet });
+      else if (hit)
+        found.push({
+          file,
+          why: hit.line ? `${hit.kind}, line ${hit.line}` : hit.kind,
+          ...(hit.secret ? { secret: hit.why } : { quiet }),
+        });
+    }
   }
   if (!found.length) return found;
-  const held = new Set(found.map(({ file }) => file)),
-    fileIn = (line) => line.slice(line.indexOf("\t") + 1);
-  git(part, ["update-index", "--force-remove", "-z", "--stdin"], { input: [...held].join("\0") });
-  if (main)
+  git(part, ["update-index", "--force-remove", "-z", "--stdin"], { input: found.map(({ file }) => file).join("\0") });
+  const back = found.map(({ file }) => had.get(file)).filter((blob) => blob && !work(blob));
+  if (back.length)
     git(part, ["update-index", "-z", "--index-info"], {
-      input: list(git(part, ["ls-tree", "-r", "-z", main]))
-        .filter((line) => held.has(fileIn(line)))
-        .map((line) => `${line}\0`)
-        .join(""),
+      input: back.map(({ mode, id, file }) => `${mode} ${id}\t${file}\0`).join(""),
     });
   return found;
 }
 
-// Writes down what stays off GitHub without being asked to, and puts what's new of it in the Activity log, once.
+// Writes down what stays off GitHub without being asked to, and puts what's new of it in the Activity log, once, but for a
+// `quiet` one, which stays as it should and is only in `status`.
 function report(part, kept) {
   const before = json(KEPT) ?? [],
+    same = (why) => why.replace(/\d+/g, ""), // The same thing on another line, or on more of them, is no news.
     news = kept.filter(
       (one) =>
-        !before.some(
-          (was) =>
-            was.name === one.name && was.why.split(",")[0] === one.why.split(",")[0] && was.secret === one.secret,
-        ),
+        !one.quiet &&
+        !before.some((was) => was.name === one.name && same(was.why) === same(one.why) && was.secret === one.secret),
     );
   const secret = news.find((one) => one.secret);
   if (news.length)
@@ -401,23 +995,11 @@ function report(part, kept) {
   ]);
 }
 
-function push(part, repo) {
+function push(part, repo, there = "") {
   mustBePrivate(repo);
   const url = urlOf(repo),
     branch = `refs/heads/${part.branch}`,
     main = git(part, ["rev-parse", "main"]).trim();
-  const there = git(part, [...SIGN_IN, "ls-remote", url, branch])
-    .split("\t")[0]
-    .trim();
-  if (there && there !== main) {
-    try {
-      git(part, ["cat-file", "-e", there]);
-    } catch {
-      throw new Error(
-        `the ${part.branch} branch on GitHub isn't from this computer, so it was left alone; each computer needs a repo of its own`,
-      );
-    }
-  }
   // It can only replace what this computer sent, which it does when the copy started over.
   if (there !== main)
     git(
@@ -459,32 +1041,79 @@ function tell(title, more, id) {
   }
 }
 
-async function send() {
-  const on = json(ON);
-  if (!on) {
-    console.log("docs-backup is off on this computer, so nothing was sent.");
-    return;
-  }
+// One at a time, since they share the git folders.
+async function alone(work) {
   if (age(LOCK) > STALE_MS) fs.rmSync(LOCK, { force: true });
   try {
     fs.writeFileSync(LOCK, String(process.pid), { flag: "wx" });
-  } catch {
+  } catch (err) {
+    if (err.code !== "EEXIST") throw err;
     console.log("Another send is still running.");
     return;
   }
   try {
+    await work();
+  } finally {
+    fs.rmSync(LOCK, { force: true });
+  }
+}
+
+// What was switched on, for this computer.
+function onHere() {
+  const on = mustRead(ON);
+  if (!on) {
+    console.log("docs-backup is off on this computer, so nothing was sent.");
+    return null;
+  }
+  const id = idHere();
+  if (on.machine !== id) throw elsewhere("it was switched on for another computer, so nothing was sent from this one");
+  mustBeMine(id, true);
+  return on;
+}
+const PARTS_HERE = () => PARTS.filter(({ tree }) => fs.existsSync(tree));
+function mustHaveDocs() {
+  if (!fs.existsSync(PARTS[0].tree)) throw new Error("there is no ~/docs to send");
+}
+
+async function preview() {
+  if (!onHere()) return;
+  await alone(async () => {
+    mustHaveDocs();
+    const copies = checkLeftOut({ preview: true });
+    for (const part of PARTS_HERE()) {
+      const { again, stays, changed, files, out } = await commit(part, copies, { preview: true });
+      console.log(
+        `${part.branch}: ${files.length} files on GitHub after the next send, ${changed.length} of them new, changed or deleted${again ? ", and its older days go" : ""}`,
+      );
+      for (const file of changed) console.log(`  goes: ${part.branch}/${file}`);
+      for (const file of out) console.log(`  stays: ${part.branch}/${file} (on the left-out list)`);
+      for (const { name, why } of stays) console.log(`  stays: ${name} (${why})`);
+    }
+  });
+}
+
+const says = ({ docs = 0, memory = 0, state = 0 }) =>
+  `${docs} docs files, ${memory} memory notes, and ${state} files of the activity log and HQ's notes`;
+
+async function send() {
+  if (mustRead(ON)) await alone(sendNow);
+  else onHere();
+}
+async function sendNow() {
+  try {
+    const { repo } = onHere();
     fs.writeFileSync(TRIED, "");
-    if (on.machine !== thisComputer())
-      throw new Error("it was switched on for another computer, so nothing was sent from this one");
-    mustBePrivate(on.repo);
-    if (!fs.existsSync(PARTS[0].tree)) throw new Error("there is no ~/docs to send");
-    checkLeftOut();
-    const counts = {};
-    for (const part of PARTS) {
-      if (!fs.existsSync(part.tree)) continue;
-      await commit(part);
+    mustBePrivate(repo);
+    mustHaveDocs();
+    const copies = checkLeftOut(),
+      heads = headsOn(repo),
+      counts = {};
+    // All of them before the first goes, so one that can't be checked stops the others too.
+    for (const part of PARTS_HERE()) await commit(part, copies);
+    save(CHECKED, { ...mustRead(CHECKED), hadWords: fs.existsSync(WORDS) });
+    for (const part of PARTS_HERE()) {
       if (!mainOf(part)) continue;
-      counts[part.branch] = push(part, on.repo);
+      counts[part.branch] = push(part, repo, heads[part.branch]);
       try {
         git(part, ["-c", "gc.autoDetach=false", "gc", "--quiet", "--auto"], { timeout: PUSH_MS });
       } catch {} // Only tidying, which the next one makes up for.
@@ -498,11 +1127,11 @@ async function send() {
         trouble.id,
       );
     fs.rmSync(TROUBLE, { force: true });
-    console.log(`Sent to ${on.repo}: ${counts.docs ?? 0} docs files and ${counts.memory ?? 0} memory notes.`);
+    console.log(`Sent to ${repo}: ${says(counts)}.`);
   } catch (err) {
     const why = whyOf(err);
     // Told once, however often it fails until one goes through.
-    if (!fs.existsSync(TROUBLE))
+    if (!err.elsewhere && !fs.existsSync(TROUBLE))
       save(TROUBLE, {
         since: new Date().toISOString(),
         why,
@@ -512,8 +1141,6 @@ async function send() {
         ),
       });
     throw err;
-  } finally {
-    fs.rmSync(LOCK, { force: true });
   }
 }
 
@@ -523,46 +1150,83 @@ function whyOf(err) {
   return ((err.stderr && String(err.stderr)) || err.message).trim().split("\n")[0].replace(/[.:]$/, "");
 }
 
+function isMine(on) {
+  try {
+    return Boolean(on) && on.machine === thisComputer();
+  } catch {
+    return false;
+  }
+}
 function status() {
   const on = json(ON),
-    last = json(LAST);
-  console.log(on ? `On: sends to ${on.repo} once a day.` : "Off on this computer.");
-  if (last)
-    console.log(
-      `Last saved ${new Date(last.at).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}: ${last.docs ?? 0} docs files and ${last.memory ?? 0} memory notes.`,
-    );
-  const trouble = json(TROUBLE);
-  if (trouble)
-    console.log(
-      `Failing since ${new Date(trouble.since).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" })}: ${trouble.why}`,
-    );
-  if (!on) return;
-  for (const name of leftOut()) console.log(`  stays off GitHub: ${name}`);
-  for (const { name, why } of json(KEPT) ?? []) console.log(`  stays off GitHub: ${name} (${why})`);
+    last = json(LAST),
+    trouble = json(TROUBLE),
+    when = (at) => new Date(at).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" }),
+    mine = isMine(on),
+    names = mine ? [...leftOut(), ...(json(KEPT) ?? []).map(({ name, why }) => `${name} (${why})`)] : [];
+  console.log(
+    [
+      !on
+        ? "Off on this computer."
+        : mine
+          ? `On: sends to ${on.repo} once a day.`
+          : "Off on this computer: it isn't the one it was switched on for, or can't say which it is.",
+      last && `Last saved ${when(last.at)}: ${says(last)}.`,
+      trouble && `Failing since ${when(trouble.since)}: ${trouble.why}.`,
+      names.length > 0 && `${names.length} stay${names.length === 1 ? "s" : ""} off GitHub:`,
+    ]
+      .filter(Boolean)
+      .join(" "),
+  );
+  for (const name of names) console.log(`  ${name}`);
 }
 
 async function allow(name) {
   const part = PARTS.find(({ branch }) => name.startsWith(`${branch}/`));
   if (!part) throw new Error("name the file as `docs-backup status` does, like docs/nav/plan.md");
-  const hits = await secretsIn(fs.readFileSync(path.join(part.tree, name.slice(part.branch.length + 1)), "utf8"));
-  if (hits.length) save(ALLOWED, [...new Set([...(json(ALLOWED) ?? []), ...hits.map((hit) => hash(hit.match))])]);
-  console.log(hits.length ? `${name} goes with the next send.` : `Nothing in ${name} looks like a secret.`);
+  const text = fs.readFileSync(path.join(part.tree, name.slice(part.branch.length + 1)), "utf8"),
+    hits = await hitsIn(part, text, rulesNow()),
+    held = notAllowed(hits),
+    secrets = held.filter(({ secret }) => secret),
+    // Never something it doesn't name, and never more than one sort at once: a secret first, as the Activity log says.
+    fine = secrets.length ? secrets : held.filter(({ why }) => !isWork(why)),
+    rest = held.filter((hit) => !fine.includes(hit)),
+    say = (some) => [...new Set(some.map(({ kind, line }) => `${kind} on line ${line}`))].join(", ");
+  if (fine.length) save(ALLOWED, [...new Set([...(json(ALLOWED) ?? []), ...fine.map(({ why }) => idOf(why))])]);
+  console.log(
+    [
+      fine.length ? `Allowed in ${name}, and anywhere else: ${say(fine)}.` : "",
+      rest.length
+        ? `It still stays here: ${say(rest)}.${rest.every(({ why }) => isWork(why)) ? " A word on your list of work words can't be allowed, only taken off the list." : " Run it again to allow that too."}`
+        : fine.length
+          ? "It goes with the next send."
+          : `Nothing in ${name} looks like a secret.`,
+    ]
+      .filter(Boolean)
+      .join(" "),
+  );
 }
 
 async function main([command, repo, ...rest]) {
   if (command === "on" && /^[\w.-]+\/[\w.-]+$/.test(repo ?? "") && !rest.length) {
+    const id = idHere();
+    mustBeMine(id, json(ON)?.machine === id);
     mustBePrivate(repo);
+    headsOn(repo);
     fs.mkdirSync(HERE, { recursive: true });
-    save(ON, { repo, machine: thisComputer(), since: new Date().toISOString() });
-    console.log(`On: this computer sends its docs and memory notes to ${repo} once a day.`);
+    save(ON, { repo, machine: id, since: new Date().toISOString() });
+    console.log(
+      `On: this computer sends its docs, its memory notes, its activity log and HQ's notes to ${repo} once a day.`,
+    );
   } else if (command === "off" && repo === undefined) {
     fs.rmSync(ON, { force: true });
     console.log("Off on this computer. What was sent stays on GitHub.");
   } else if (command === "send" && repo === undefined) await send();
+  else if (command === "preview" && repo === undefined) await preview();
   else if (command === "status" && repo === undefined) status();
   else if (command === "allow" && repo && !rest.length) await allow(repo.replaceAll("\\", "/"));
   else {
-    console.error("usage: docs-backup on <owner/repo> | off | send | status | allow <file>");
+    console.error("usage: docs-backup on <owner/repo> | off | preview | send | status | allow <file>");
     process.exitCode = 64;
   }
 }

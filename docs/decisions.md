@@ -192,6 +192,19 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   of it once more. A failed send is one line in the
   Activity log, and it tries again two hours later.
 
+- **The activity log and HQ's notes go to that repo too, with work kept out by
+  line (2026-12-24, my 255a).** Only this PC has them, and they hold what I
+  asked for, picked and why. They're a third branch, `state`, of the log and its
+  reports, HQ's board, notes and closes, and the retro's trend, without old
+  copies. One day of the log is one file, so an entry about work is left out by
+  itself, with its later lines and its report, and the day still goes. A list on
+  the PC, `work-words`, says what is about work, since the words can't be in this
+  public repo. In this branch `leak-check`'s shapes and anything that can't be
+  read as text stay back too. Holding those shapes in the docs as well lost: they
+  match a few harmless docs there, which would then stop being saved. A computer
+  refuses a repo that holds another one's copy, and a home folder copied to
+  another computer sends nothing and shows nothing in Herdr.
+
 - **The Claude Code sandbox stays off.** It doesn't run on native Windows, where
   I use this setup. On macOS or Linux it would be real OS-level containment
   that auto mode's classifier doesn't replace, so turn it back on if one of
