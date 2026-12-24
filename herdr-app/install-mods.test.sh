@@ -333,5 +333,35 @@ if [ $? != 0 ] || ! is_plain || ! printf '%s\n' "$own" | grep -q "  WARN  herdr-
 fi
 rm -f "$custom"
 
+# The font: ours on a new computer, and after that whatever was picked in Herdr, its "Default" too, which leaves no font there.
+settings="$HERDR_APP_DIR/settings.json" tc="$HERDR_APP_DIR/layouts/tc.json"
+(cd "$here" && node --input-type=module -e 'import { main } from "./test/herdr-layout.mjs"; console.log(JSON.stringify(main()))') > "$HERDR_APP_DIR/layouts/main.json"
+# $1 is what's in settings.json and $2 what's in tc.json, with - for no such file; $3 is what settings.json holds after an install.
+font_after() {
+  rm -f "$settings" "$tc"
+  [ "$1" = - ] || printf '%s\n' "$1" > "$settings"
+  [ "$2" = - ] || printf '%s\n' "$2" > "$tc"
+  said="$(set -e; MODS_FROM="$here/.."; write_herdr_app_layout 0.1.21 "" 2>&1)"
+  now="$(tr -d ' \r\n' < "$settings")"
+  if [ "$now" != "$3" ] || [ -e "$settings.new" ] || ! grep -q '"tc-side"' "$tc" || grep -q '"font"' "$tc"; then
+    printf 'FAIL  %s; settings.json: %s; it said:\n%s\n' "$4" "$now" "$said"
+    failed=1
+  fi
+}
+old='{
+  "font": "Nordwand Mono",
+  "id": "root"
+}'
+font_after '{ "zoom": 1 }' - '{"zoom":1,"font":"NordwandMono"}' "a new computer starts in our font and keeps its other settings"
+font_after - - '{"font":"NordwandMono"}' "so does one with no settings yet"
+font_after '{ "zoom": 1 }' "$old" '{"zoom":1,"font":"NordwandMono"}' "one whose layout named the font keeps it"
+font_after '{ "font": "OpenMono" }' - '{"font":"OpenMono"}' "a font that's there stays on a new computer"
+font_after '{ "font": "OpenMono" }' "$old" '{"font":"OpenMono"}' "and where the layout named another"
+font_after '{ "zoom": 1 }' '{ "id": "root" }' '{"zoom":1}' "Herdr's own default, once picked, stays"
+printf '{ "font": "Nordwand Mono" }\n' > "$settings.new"
+font_after '{ "font": "OpenMono" }' "$old" '{"font":"OpenMono"}' "what an install that stopped halfway left never replaces the settings"
+font_after 'not json' - 'notjson' "settings that can't be read are left as they were"
+case "$said" in *"  WARN  herdr-app font not set"*) ;; *) echo "FAIL  and it warns; got: $said"; failed=1 ;; esac
+
 [ "$failed" = 0 ] && echo "ok"
 exit "$failed"

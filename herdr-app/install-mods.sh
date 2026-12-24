@@ -398,6 +398,28 @@ write_herdr_app_keys() {
     printf "  OK    %s\n" "$target"
   fi
 }
+# The mono VS Code and Ghostty use too, from the user's fonts (install-fonts.sh). Herdr has no setting for a stylistic set (0.1.21),
+# so l, m, r and f have the font's own shapes there, not ss01's.
+HERDR_FONT="Nordwand Mono"
+# Herdr starts in that font on a new computer. From then on the font is the one picked under Settings > Look, and "Default" there takes
+# `font` out of settings.json. So this writes it only while there's none, and only before the layout $1 is first there or while it's
+# one from when the layout itself named the font.
+start_herdr_app_font() {
+  local settings="$HERDR_APP_DIR/settings.json"
+  if [ -f "$1" ] && ! grep -q '^  "font":' "$1"; then return 0; fi
+  rm -f "$settings.new" # From an install that stopped halfway.
+  if ! node -e '
+    const { existsSync, readFileSync, writeFileSync } = require("node:fs"), [file, font] = process.argv.slice(1);
+    const settings = existsSync(file) ? JSON.parse(readFileSync(file, "utf8").replace(/^\uFEFF/, "")) : {};
+    if (!settings.font) writeFileSync(file + ".new", JSON.stringify({ ...settings, font }, null, 2) + "\n");
+  ' "$settings" "$HERDR_FONT" 2>/dev/null; then
+    rm -f "$settings.new"
+    printf "  WARN  herdr-app font not set: %s can't be read; pick %s in Herdr under Settings > Look\n" "$settings" "$HERDR_FONT"
+  elif [ -f "$settings.new" ]; then
+    mv "$settings.new" "$settings"
+    printf "  WRITE %s (%s, until you pick another font)\n" "$settings" "$HERDR_FONT"
+  fi
+}
 # The tc layout is the app's own main layout with our mods in its places, built
 # fresh each run so Herdr's layout changes arrive with its updates. It names
 # every mod above, so it waits while one is held back. The mods it replaced go
@@ -423,6 +445,7 @@ write_herdr_app_layout() {
     printf "  WARN  herdr-app tc layout not written: make-layout.mjs failed on %s\n" "$main"
     return
   fi
+  start_herdr_app_font "$target"
   if cmp -s "$target.new" "$target"; then
     rm -f "$target.new"
     printf "  OK    %s\n" "$target"
