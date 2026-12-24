@@ -10,8 +10,9 @@ fail() { echo "FAIL  $1"; printf '%s\n' "$2" | sed 's/^/        /'; failed=1; }
 
 repo="$tmp/repo"
 home="$tmp/home"
-mkdir -p "$repo/herdr-app/shared" "$repo/herdr-app/themes" "$repo/git" "$repo/bin" "$repo/opencode" "$home/AppData/Roaming" "$home/AppData/Local"
+mkdir -p "$repo/chrome-devtools" "$repo/herdr-app/shared" "$repo/herdr-app/themes" "$repo/git" "$repo/bin" "$repo/opencode" "$home/AppData/Roaming" "$home/AppData/Local"
 cp "$here"/install*.sh "$here/install-turn.pl" "$here/machine-tools.sh" "$repo/"
+cp "$here/chrome-devtools/config.json" "$repo/chrome-devtools/"
 cp "$here/herdr-app/install-mods.sh" "$repo/herdr-app/"
 cp "$here/herdr-app/shared/serifs.js" "$repo/herdr-app/shared/"
 printf '{}\n' > "$repo/herdr-app/themes/demo.json"
@@ -47,6 +48,7 @@ out="$(PATH="$no_herdr" aside="$tmp/mine" snapshot="$tmp/mine" install "$tmp/pla
 [ -e "$tmp/mine/file" ] || fail "a folder named by the shell it runs in is left alone" "$out"
 case "$out" in *"herdr-app not on PATH"*) ;; *) fail "this case ran without Herdr" "$out" ;; esac
 finished "$out" || fail "an install reaches its last line" "$out"
+[ -f "$home/AppData/Local/Google/cd4a/config.json" ] || [ -f "$home/.config/cd4a/config.json" ] || fail "chrome-devtools finds its settings" "$out"
 [ -L "$repo/.git/hooks/pre-push" ] || fail "this repo's hooks are linked where Git looks for them" "$out"
 
 # From a worktree it changes nothing and names the main checkout. Links into one die when it's removed.

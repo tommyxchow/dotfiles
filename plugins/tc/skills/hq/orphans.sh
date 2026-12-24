@@ -38,6 +38,8 @@
 #     whose it is;
 #   - the listing also wants it up 10 minutes or more, so a test run whose
 #     parent is just finishing isn't listed.
+# The chrome-devtools helper connected to Tommy's own Chrome never counts, in
+# any mode: every session shares it, and ending it costs a new Allow.
 # Portable to Git Bash on Windows and bash 3.2 on macOS.
 here="$(cd "$(dirname "$0")" && pwd)"
 set -o pipefail
@@ -241,6 +243,11 @@ fi
     }
     return 0
   }
+  # The one helper that holds the connection to the real Chrome. One that runs a
+  # clean test browser has no --auto-connect and is a leftover like any other.
+  function real_chrome(p) {
+    return name[p] == "node" && args[p] ~ /chrome-devtools-mcp[\/\\].*daemon[\/\\]daemon\.js/ && args[p] ~ /(^|[ "])--auto-connect([ "]|$)/
+  }
   function kind(p) {
     if (mcp(p)) return "mcp server"
     if (args[p] ~ /vitest|jest|playwright|mocha|cypress|(^|[ "])--test([ "=]|$)/) return "test run"
@@ -278,6 +285,7 @@ fi
     if (mode != "list") area = norm(area)
     for (i = 1; i <= n; i++) {
       p = order[i]
+      if (real_chrome(p)) continue
       if (mode == "started" && p != agent && (own = started(p))) {
         if (own == 1) orphan[p] = 1
         continue

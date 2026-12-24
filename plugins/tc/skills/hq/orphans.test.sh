@@ -96,6 +96,15 @@ printf '%s\n' \
   "820|500|01:00:00|/bin/zsh|$tmp/main|-zsh" \
   "821|820|01:00:00|/usr/local/bin/node|$tmp/main|node scratch.js" >>"$stub/table"
 
+# The chrome-devtools helper on Tommy's real Chrome, wherever it was started, beside one that runs
+# a clean test browser, which is a leftover like any other.
+helper="/usr/local/lib/node_modules/chrome-devtools-mcp/out/Default/gen/src/daemon/daemon.js --viaCli"
+printf '%s\n' \
+  "830|1|01:00:00|/usr/local/bin/node|$wt/gone|node $helper --auto-connect" \
+  "831|1|01:00:00|/usr/local/bin/node|$tmp/temp/chrome|node $helper --auto-connect" \
+  "832|1|01:00:00|/usr/local/bin/node|$tmp/temp/clean|node $helper" \
+  "833|200|01:00:00|/usr/local/bin/node|$wt/ending|node $helper --auto-connect" >>"$stub/table"
+
 cat >"$stub/bin/uname" <<'EOF'
 #!/bin/bash
 echo Darwin
@@ -159,6 +168,9 @@ printf '%s\n' "$out" | grep -q "^orphan node 506, " || fail "a worktree named fo
 printf '%s\n' "$out" | grep -q '^orphan node 260, up 22h 5m, in ~/.herdr/worktrees/app/gone, and 1 more under it: node server.js --port 4000$' ||
   fail "a listing line says what, how long, where, and how many more under it"
 printf '%s\n' "$out" | grep -q '^orphan headless browser 270, ' || fail "a headless browser is named as one"
+lists 832 "a clean test browser's helper, left in a temp folder"
+skips 830 "the helper on Tommy's real Chrome, in a worktree"
+skips 831 "the helper on Tommy's real Chrome, in a temp folder"
 skips 261 "a process under a listed one is counted on its line"
 skips 262 "a test run up under 10 minutes may still have a parent finishing"
 skips 251 "a worktree where a live terminal works isn't orphaned"
@@ -169,7 +181,7 @@ skips 271 "a temp folder a live terminal works in"
 skips 272 "a browser that isn't headless"
 skips 280 "a bare shell isn't a dev tool"
 skips 503 "a repo folder above the worktrees isn't a worktree"
-[ "$(printf '%s\n' "$out" | grep -c '^orphan ')" = 4 ] || fail "the listing has exactly four lines, got: $out"
+[ "$(printf '%s\n' "$out" | grep -c '^orphan ')" = 5 ] || fail "the listing has exactly five lines, got: $out"
 
 # Ending the worker at pid 200 in $wt/ending, with its hc server t4.
 : >"$stub/killed"
@@ -336,6 +348,7 @@ printf '%s\n' \
   "702	701	7200	chrome-headless-shell.exe	$win\	chrome-headless-shell --headless --type=renderer" \
   "703	0	7200	node.exe	$main_win\	node server.js --port 3000" \
   "704	0	7200	node.exe	$upper\	node node_modules/.bin/vite" \
+  "706	0	7200	node.EXE	$win\	C:\\pnpm\\bin\\node.exe C:\\pnpm\\chrome-devtools-mcp\\out\\daemon\\daemon.js --viaCli --auto-connect" \
   "705	0	7200	node.exe	$win\	node stuck.js" >"$stub/wintable"
 cat >"$stub/bin/uname" <<'EOF2'
 #!/bin/bash

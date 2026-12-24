@@ -295,6 +295,11 @@ and `pnpm --version` against `npm view pnpm version`. Update a minor or patch
 release with whatever installed that copy, such as winget or Homebrew for gh
 and `pnpm self-update` for pnpm. Refresh the package manager's catalog first (`winget source update`, `brew update`), since a stale local copy offers an old version as the newest. When the catalog is still behind the vendor's latest after that, take what it has and say how far behind it is, rather than installing around the package manager. A new major waits for the user.
 
+`chrome-devtools --version` is compared with `npm view chrome-devtools-mcp version` and
+updated with `pnpm add -g chrome-devtools-mcp@latest`. The connection to Tommy's Chrome keeps
+the old version until it restarts, so run `chrome-devtools stop --sessionId cafe` after an
+update, when no other session is using it, and say that the next use asks for an Allow.
+
 Check the result from a new terminal, since a machine can hold several copies
 and the first one on PATH wins. When a new terminal still shows the old
 version, report which folder holds the copy it found, and leave the system
@@ -312,20 +317,23 @@ script as one never turned on, so a second run would turn it back on.
 
 ## Third-party skills
 
-Up to ten skills in `~/.claude/skills` come from somewhere other than the
-installer: three through `gh skill` on every machine, one more where Hex is installed, four from Mobbin on some, and `hc` and `herdr-app` from the Herdr
+Up to twelve skills in `~/.claude/skills` come from somewhere other than the
+installer: five through `gh skill` on every machine, one more where Hex is installed, four from Mobbin on some, and `hc` and `herdr-app` from the Herdr
 desktop app's own binaries. All are user scope, Claude Code
 agent only; OpenCode 2 reads that same folder, so do not install them again
 for it.
 
 Besides `gh` itself, `gh skill` installs `react-best-practices` from
-`vercel-labs/agent-skills` and `shadcn` from `shadcn-ui/ui`.
+`vercel-labs/agent-skills`, `shadcn` from `shadcn-ui/ui`, and
+`chrome-devtools-cli` and `debug-optimize-lcp` from `ChromeDevTools/chrome-devtools-mcp`.
 `gh skill list` shows what is installed; install any that is missing:
 
 ```bash
 gh skill install cli/cli gh --agent claude-code --scope user
 gh skill install vercel-labs/agent-skills skills/react-best-practices --agent claude-code --scope user
 gh skill install shadcn-ui/ui skills/shadcn --agent claude-code --scope user
+gh skill install ChromeDevTools/chrome-devtools-mcp skills/chrome-devtools-cli --agent claude-code --scope user
+gh skill install ChromeDevTools/chrome-devtools-mcp skills/debug-optimize-lcp --agent claude-code --scope user
 ```
 
 `hex-annotate` from `anomalyco/hex` lets an agent read a screen recording made with Hex Annotate.
@@ -343,7 +351,7 @@ hex labs on annotate-agent-tools
 a machine where Tommy set Mobbin up: keep them there, and don't install them on
 another or call them missing.
 
-Update the first three and `hex-annotate` one name at a time and Mobbin's four together, through the check in Outside updates,
+Update the first five and `hex-annotate` one name at a time and Mobbin's four together, through the check in Outside updates,
 never with a bare `gh skill update --all`.
 
 This section is the list of third-party skills. A leftover is one it doesn't

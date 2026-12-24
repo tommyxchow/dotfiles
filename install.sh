@@ -31,6 +31,8 @@ unset DOTFILES_INSTALL_TURN
 
 WINDOWS=0
 PLATFORM=other
+# Where chrome-devtools looks for its settings; Windows has its own place below.
+CHROME_DEVTOOLS="${XDG_CONFIG_HOME:-$HOME/.config}/cd4a"
 
 case "$(uname -s)" in
   Darwin)
@@ -52,6 +54,7 @@ case "$(uname -s)" in
     appdata="$(cygpath -u "$APPDATA")"
     VSCODE_USER="$appdata/Code/User"
     CURSOR_USER="$appdata/Cursor/User"
+    CHROME_DEVTOOLS="$(cygpath -u "$LOCALAPPDATA")/Google/cd4a"
     ;;
   *)
     echo "Unsupported OS: $(uname -s)." >&2
@@ -156,6 +159,7 @@ if [ "$WINDOWS" = 1 ]; then
 else
   link "ghostty/config"              "$HOME/.config/ghostty/config"
 fi
+link "chrome-devtools/config.json"   "$CHROME_DEVTOOLS/config.json"
 link ".claude/settings.json"         "$HOME/.claude/settings.json"
 link ".claude/CLAUDE.md"             "$HOME/.claude/CLAUDE.md"
 link ".claude/CLAUDE.md"             "$HOME/.config/opencode/AGENTS.md"

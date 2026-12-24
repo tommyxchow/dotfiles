@@ -432,6 +432,19 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   the skill's pin covered only its local guide files. Don't reinstall it
   unless it can run from files the update check has read.
 
+- **`chrome-devtools` is the one browser command, and a bare one never reaches
+  my Chrome (2026-12-23).** Its settings file is read by every copy of the tool,
+  test browsers and a project's MCP server included, so `autoConnect` never goes
+  in it: each of those would then open in my signed-in Chrome. My Chrome is the
+  named connection `cafe`, started with the flag, as
+  `.claude/references/browser.md` says. The command won over its MCP server,
+  which starts a copy and asks for a new Allow in every session
+  ([ChromeDevTools/chrome-devtools-mcp#1794](https://github.com/ChromeDevTools/chrome-devtools-mcp/issues/1794)),
+  and over `agent-browser`, whose wait for Allow gives up early and asks again.
+  Two of the eight skills in Google's repo are installed, `chrome-devtools-cli`
+  and `debug-optimize-lcp`. `cookie-debugging` prints cookies, a skill for
+  accessibility is already here, and the plugin starts the MCP server.
+
 ## Herdr, editor, and themes
 
 - **`bun fmt` formats the JS at 120 characters, and `bun lint` looks only for
