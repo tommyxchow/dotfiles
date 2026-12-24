@@ -253,18 +253,20 @@ build_home() {
   [ $# = 0 ] || tar -C "$source_home" --exclude='*.d.ts' -chf - "$@" | tar -C "$home" -xf -
   # Shared state holds the chosen layout and the welcome card's "finished", so
   # the window opens like the person's. What they haven't sent stays out: draft comments in
-  # Changes and Docs, answers that never went or were only copied, and changes to ones that did. So do
+  # Changes and Docs, answers that never went, may not have or were only copied, and changes to ones that did. So do
   # the lists the sidebar and Docs tell each other, which are told again in seconds: they name teammates'
-  # pull requests and the person's docs, and photos.sh shows this home as made up.
+  # pull requests and the person's docs and sessions, and photos.sh shows this home as made up.
   if [ -f "$source_home/shared.json" ]; then
     tr -d '\r' < "$source_home/shared.json" |
       jq 'def out: .sent? and (.copied | not);
         def went: if type == "object" and (.said | type) == "object" then
           .said |= (map_values(if type != "object" then empty elif out then . elif .was | out then .was else empty end)) else . end;
         with_entries(select(.key | (startswith("comments::") or IN("tc.docs.comments", "tc.home.work", "tc.home.needs",
-            "tc.docs.list", "tc.docs.needs", "tc.docs.questions", "tc.docs.plans", "tc.docs.here")) | not)
+            "tc.docs.list", "tc.docs.needs", "tc.docs.questions", "tc.docs.plans", "tc.docs.here", "tc.docs.reads",
+            "tc.projects", "tc.side.tab-agents", "tc.tabs.asks")) | not)
           | if .key == "tc.docs.answers" then .value[]? |= went
-            elif .key == "tc.side.answers" then .value |= went else . end)' > "$home/shared.json"
+            elif .key == "tc.side.answers" then
+              .value |= (went | if type == "object" then del(.wrote, .lost, .out, .sending, .lines) else . end) else . end)' > "$home/shared.json"
   fi
 }
 
