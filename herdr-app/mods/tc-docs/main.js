@@ -103,7 +103,10 @@ import { Harnesses } from "./harness.js";
 import {
   loadDocs,
   lastDocs,
-  takeOverDocs,
+  holdDocs,
+  lives,
+  HEARD_MS,
+  LET_GO,
   readAlone,
   state,
   firstRun,
@@ -542,7 +545,16 @@ export default class Docs extends View {
     if (!checking()) {
       takeOverFont();
       takeOverPlace();
-      cx.timer.after(0, takeOverDocs); // Once this has started, or a page whose new code fails would lose its docs.
+      let life = lives();
+      const holds = (cx) => {
+        const was = life;
+        life = holdDocs();
+        if (life !== was && !this.sender) cx.spawn((cx) => this.load(cx));
+      };
+      cx.timer.after(0, (cx) => {
+        holds(cx); // Once this has started, or a page whose new code fails would count as one that runs.
+        cx.timer.every(HEARD_MS, holds);
+      });
     }
     this.motion = new Motion();
     this.widening = new Widths(); // Its width, while an edge beside it is dragged.
@@ -1048,6 +1060,7 @@ export default class Docs extends View {
         });
       if (!this.row) for (const [id, known] of this.images) if (!known.path) this.lookAgain(id);
     } catch (e) {
+      if (e === LET_GO) return false; // Still on after all, it reads them again (holdDocs).
       this.error = String(e?.message ?? e);
     }
     cx.notify();

@@ -76,23 +76,49 @@ let latest = null,
 export const lastDocs = () => latest;
 
 // Herdr keeps the code of every load of a panel in memory until the engine all panels share is replaced, along with all that
-// code holds, and never tells it that it's out. Here that's every doc, so the first page on new code empties what the last held.
-const HOLDS = Symbol.for("tc-docs.holds");
-let out = false;
-const letGo = () => {
-  out = true;
-  parsed.clear();
-  reading.clear();
-  latest = null;
+// code holds, and never tells it that it's out. Here that's every doc. The row and the pages can be on copies of the same code
+// too, each with docs of its own, so a copy is out only once none of its panels runs any more: each says so every second, and one
+// that the others don't hear for this many of theirs lets its docs go.
+const COPIES = Symbol.for("tc-docs.copies"),
+  UNHEARD = 10;
+export const HEARD_MS = 1000;
+export const LET_GO = new Error("this copy of the code let its docs go"); // What ends a load under way then, wherever it waits.
+let life = 0, // Goes up each time it lets go.
+  out = false,
+  said = -Infinity;
+export const lives = () => life;
+const mine = {
+  missed: 0,
+  letGo() {
+    life++;
+    out = true;
+    parsed.clear();
+    reading.clear();
+    latest = null;
+  },
 };
-export function takeOverDocs() {
-  const before = globalThis[HOLDS];
-  if (before === letGo) return; // Another page's on the same code.
-  globalThis[HOLDS] = letGo;
-  before?.();
+// Says that a panel on this copy runs, and gives how often the copy let go: a panel that sees that change reads its docs again.
+export function holdDocs(now = performance.now()) {
+  const copies = (globalThis[COPIES] ??= new Set());
+  copies.add(mine);
+  mine.missed = 0;
+  out = false;
+  if (now - said < HEARD_MS * 0.9) return life; // Many pages of one copy count as one, or they'd outrun another's.
+  said = now;
+  for (const copy of copies)
+    if (copy !== mine && ++copy.missed > UNHEARD) {
+      copies.delete(copy);
+      copy.letGo();
+    }
+  return life;
 }
-// Its loads end where they wait, or they'd fill it again, and tell the others of the few docs they still had.
-const orOut = () => (out ? new Promise(() => {}) : null);
+// For a load, which ends once its copy has let go, or it would fill it again, and tell the others of the few docs it still had.
+const lifeline = () => {
+  const from = life;
+  return () => {
+    if (out || from !== life) throw LET_GO;
+  };
+};
 
 // Herdr cuts off a step at about half a second, and then the list never loads. `rest` waits for real, which is what gives
 // the work after it a step of its own.
@@ -134,16 +160,18 @@ const BUSY = 8,
   GAP = 10;
 let stopped = 0; // When the last of them stopped.
 function paced(wait, busy = BUSY) {
+  const ended = lifeline();
   let since = Date.now();
-  return async () => {
-    await orOut();
+  const rest = async () => {
+    ended();
     if (Date.now() - since < busy) return;
     const mine = (stopped = Date.now());
     do await wait();
     while (stopped !== mine && Date.now() - stopped < GAP);
     since = Date.now();
-    await orOut();
+    ended();
   };
+  return Object.assign(rest, { ended });
 }
 
 // The sidebar row and each page ask for the first read at once. One does it and the others wait for that, unless it stops
@@ -177,7 +205,7 @@ export async function loadDocs(wait = async () => {}, { opens = false, meanwhile
 // One doc before the list says anything of it, from `known`, what the last list said, as Herdr can't say when it was saved.
 async function readKnown({ path, at }, rest) {
   const text = await readTextFile(path);
-  await orOut();
+  rest.ended();
   if (text == null) return null;
   const same = () => (parsed.get(path)?.text === text ? parsed.get(path).doc : null);
   if (same()) return same();
@@ -205,7 +233,7 @@ async function readDocs(wait, busy) {
     first = !latest,
     rest = paced(wait, busy);
   const [files] = await Promise.all([listing(folders()), loadLines(), first && readAhead(rest)]);
-  await orOut();
+  rest.ended();
   // On macOS the times are whole seconds, so a save in the same second as the last, at the same size,
   // looks like no save at all. A file saved this lately is read again.
   const kept = (known, { at, size }) => known?.at === at && known.size === size && Date.now() - at > SAME_SECOND;
@@ -229,7 +257,7 @@ async function readDocs(wait, busy) {
         return await whole(last, rest);
       }
       const text = await coming;
-      await orOut();
+      rest.ended();
       if (text == null) return null; // Deleted since the listing.
       // With the same text it keeps the same blocks, which is how a page knows that nothing changed, so what was read last
       // is asked for only now.
@@ -249,6 +277,7 @@ async function readDocs(wait, busy) {
       if (!(now?.turn > turn)) parsed.set(path, one); // A newer load can have ended first, with what it says now.
       return await whole(one, rest);
     } catch (e) {
+      if (e === LET_GO) throw e;
       console.log(`tc-docs: can't read ${path}: ${e?.message ?? e}`);
       return known ? { ...known, stale: true } : null; // Often a save still going on, and the next one reads it again.
     }

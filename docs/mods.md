@@ -238,7 +238,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   - **Every load of a panel's code stays in memory, and all it keeps at the top of a file.** All panels share one script engine of 256 MB.
     Past about 171 in use it stops clearing rubbish, and then every panel fails at once ("could not be re-rendered", as on 12/24). An
     install of a shared file loads every panel again and leaves about 15 MB, nearly all of it code. So new code empties what the old
-    held, as `takeOverDocs` in tc-docs does, and `node herdr-app/stress.mjs --installs` fails when an install leaves over 18. Herdr
+    held, as `holdDocs` in tc-docs does, and `node herdr-app/stress.mjs --installs` fails when an install leaves over 18. Herdr
     starts a new engine once a panel on screen has a changed file, its time alone too, while over 75% is in use or a load runs out.
     The installer gets there on purpose after about five of those, once you've paused for a minute: `herdr-app/fresh-engine.mjs`, whose
     `--now` does it at once. It says how to take it out when Herdr fixes #1681, #1578 and #1643.

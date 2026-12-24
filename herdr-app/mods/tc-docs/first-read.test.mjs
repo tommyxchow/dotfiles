@@ -75,7 +75,12 @@ test("with more docs than Herdr lets a panel ask for at once, all are read", asy
   assert.ok(most > 10 && most <= 101, `${most} at once`);
 });
 
-test("a page on newly saved code lets go of the docs the code before it held, and no other page of its own does", async () => {
+const heard = (copy, times) => {
+  for (let i = 0; i < times; i++) copy.holdDocs((clock += 1000));
+};
+let clock = 0;
+
+test("the code before a save lets go of its docs once no panel runs it, and two copies that both run keep theirs", async () => {
   host.reset({
     appHome: tempFolder("first-read-"),
     window: { platform: "macos", visible: true },
@@ -83,15 +88,23 @@ test("a page on newly saved code lets go of the docs the code before it held, an
     exec: async () => ({ code: 0, stdout: `${Date.now()} 9 ${PLANS}/one.md`, stderr: "" }),
   });
   await loadMod("tc-docs/main.js"); // So the loader knows what `herdr` is.
-  const [old, now] = [await import("./store.js?before"), await import("./store.js?after")];
-  old.takeOverDocs();
-  await old.loadDocs(cx);
-  old.takeOverDocs();
-  assert.equal(old.lastDocs().length, 1);
-  now.takeOverDocs();
-  assert.equal(old.lastDocs(), null);
-  await now.loadDocs(cx);
-  assert.equal(now.lastDocs().length, 1);
+  const [row, page] = [await import("./store.js?row"), await import("./store.js?page")];
+  heard(row, 1);
+  await row.loadDocs(settle);
+  for (let i = 0; i < 40; i++) {
+    clock += 1000;
+    row.holdDocs(clock);
+    for (let tab = 0; tab < 12; tab++) page.holdDocs(clock + tab); // Many pages don't outrun the one row.
+  }
+  await page.loadDocs(settle);
+  assert.deepEqual([row.lastDocs()?.length, page.lastDocs()?.length], [1, 1]);
+  assert.equal((await row.loadDocs(settle)).length, 1);
+  heard(page, 12);
+  assert.deepEqual([row.lastDocs(), page.lastDocs()?.length], [null, 1]);
+  // One that was only quiet is told to read its docs again.
+  await assert.rejects(row.loadDocs(settle), row.LET_GO);
+  assert.equal(row.holdDocs((clock += 1000)), 1);
+  assert.equal((await row.loadDocs(settle)).length, 1);
 });
 
 test("a load of the old code still under way neither fills it again nor tells the others of a shorter list", async () => {
@@ -116,9 +129,16 @@ test("a load of the old code still under way neither fills it again nor tells th
   });
   await loadMod("tc-docs/main.js");
   const told = () => ["tc.docs.needs", "tc.docs.list"].map((key) => host.state.shared[key]?.length);
-  for (const waits of ["file", "list"]) {
-    const [old, now] = [await import(`./store.js?old-${waits}`), await import(`./store.js?now-${waits}`)];
-    old.takeOverDocs();
+  for (const [waits, runs] of [
+    ["file", false],
+    ["list", false],
+    ["file", true],
+  ]) {
+    const [old, now] = [
+      await import(`./store.js?old-${waits}-${runs}`),
+      await import(`./store.js?now-${waits}-${runs}`),
+    ];
+    heard(old, 1);
     await old.loadDocs(settle);
     texts[3] += "\nMore.\n";
     saved[3] += 60_000;
@@ -126,15 +146,48 @@ test("a load of the old code still under way neither fills it again nor tells th
     const held = new Promise((done) => (go = done));
     if (waits === "file") file = held;
     else list = held;
-    old.loadDocs(settle);
+    const under = assert.rejects(old.loadDocs(settle), old.LET_GO);
     for (let i = 0; i < 5; i++) await settle();
-    now.takeOverDocs();
+    heard(now, 12);
+    if (runs) heard(old, 1); // It was only quiet, and the load goes on where it was.
     file = list = null;
     await now.loadDocs(settle);
     assert.deepEqual(told(), [20, 20]);
     go();
+    await under;
     for (let i = 0; i < 60; i++) await settle();
     assert.deepEqual(told(), [20, 20], `the old one waited for a ${waits}`);
     assert.equal(old.lastDocs(), null);
   }
+});
+
+test("each page on a copy that let go by mistake reads its docs again", async () => {
+  let text = "# One\n";
+  host.reset({
+    appHome: tempFolder("first-read-"),
+    window: { platform: "macos", visible: true },
+    readTextFile: async (path) => (path.startsWith(PLANS) ? text : null),
+    exec: async () => ({ code: 0, stdout: `${Date.now()} ${text.length} ${PLANS}/one.md`, stderr: "" }),
+  });
+  const { default: Docs } = await loadMod("tc-docs/main.js"),
+    beats = [],
+    pages = [new Docs(), new Docs()];
+  const timed = {
+    ...cx,
+    timer: { every: (ms, beat) => ms === 1000 && beats.push(beat), after: (_ms, then) => then(timed) },
+  };
+  timed.spawn = (fn) => void fn(timed);
+  for (const page of pages) page.init(null, timed);
+  const until = async (done) => {
+    for (const end = performance.now() + 4000; !done() && performance.now() < end;) await settle();
+  };
+  await until(() => pages.every((page) => page.docs?.length));
+  text = "# One, said anew\n";
+  for (const copy of globalThis[Symbol.for("tc-docs.copies")]) copy.letGo();
+  for (const beat of beats) beat(timed);
+  await until(() => pages.every((page) => page.docs[0].title === "One, said anew"));
+  assert.deepEqual(
+    pages.map((page) => page.docs[0].title),
+    ["One, said anew", "One, said anew"],
+  );
 });
