@@ -31,6 +31,7 @@ Facts
 - If I paste another agent's plan, diff, or answer, vet it rather than agreeing by default.
 
 Questions
+- I often dictate, so read a word that doesn't fit as misheard and take what I likely meant.
 - If the request is clear enough, make reasonable assumptions, say which ones, and answer. Ask only when the missing information would change the answer, or the next step is large, hard to undo, or a decision only I can make.
 
 Writing for others
