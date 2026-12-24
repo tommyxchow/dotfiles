@@ -130,6 +130,66 @@ test("a commit in a repo with twelve spaces runs three badge scripts at a time, 
   );
 });
 
+test("a change in one worktree is looked at there alone, and one that could be any of them's everywhere", async () => {
+  const repo = "C:/repos/api/.git",
+    at = { main: "C:/repos/api", one: "C:/trees/one", two: "C:/trees/two" },
+    key = (name) => JSON.stringify([null, at[name]]);
+  let asked = [],
+    change;
+  host.reset({
+    spaces: Object.entries(at).map(([name, folder]) => ({ id: name, name, folder, tabs: [] })),
+    exec: async (command, args, { cwd } = {}) => {
+      const name = Object.keys(at).find((each) => at[each] === cwd),
+        ask = args.join(" "),
+        said = (stdout) => ({ code: 0, stdout, stderr: "" });
+      if (command === "node") return said("{}");
+      if (ask.includes("--show-toplevel")) return said(`${cwd}\n`);
+      if (ask.includes("--git-common-dir")) {
+        asked.push(name);
+        return said(`${repo}\n${name === "main" ? repo : `${repo}/worktrees/${name}`}\n`);
+      }
+      if (ask.includes("symbolic-ref")) return said(`refs/heads/${name === "main" ? "main" : `Tommy/${name}`}\n`);
+      return said("0\t0\n");
+    },
+    watchFolder: () => {
+      const pending = new Promise((resolve) => {
+        change = resolve;
+      });
+      return Object.assign(pending, { cancel() {} });
+    },
+  });
+  const { SpaceList } = await loadMod("tc-side/spaces.js");
+  const { cx, settle } = context(),
+    list = new SpaceList(cx, false);
+  list.refreshGit(Object.keys(at).map(key), cx);
+  await settle();
+  assert.deepEqual(list.git[key("one")].repo, list.git[key("main")].repo);
+  assert.deepEqual([list.git[key("main")].linked, list.git[key("one")].linked], [false, true]);
+  const after = async (...paths) => {
+    asked = [];
+    // As Windows tells them.
+    change(paths.map((path) => `//?/${path === "." ? repo : `${repo}/${path}`}`.replaceAll("/", "\\")));
+    await settle();
+    return asked.sort();
+  };
+
+  const all = ["main", "one", "two"];
+  assert.deepEqual(await after("objects/ab", "worktrees/one/index.lock", "refs/heads/tommy/one", "logs/HEAD"), ["one"]);
+  assert.deepEqual(await after("refs/heads/Tommy/two"), ["two"], "its branch was moved from somewhere else");
+  assert.deepEqual(await after("index"), ["main"]);
+  assert.deepEqual(await after("COMMIT_EDITMSG", "worktrees/two/HEAD"), ["main", "two"]);
+  assert.deepEqual(await after("objects/ab/cd"), []);
+  assert.deepEqual(
+    await after("worktrees/one/index", "refs/remotes/origin/main"),
+    all,
+    "a fetch moves what each is behind",
+  );
+  assert.deepEqual(await after("packed-refs"), all);
+  assert.deepEqual(await after("."), all, "the watch lost count");
+  list.git[key("two")].own = null;
+  assert.deepEqual(await after("worktrees/one/index"), ["one", "two"], "kept from before its own folder was asked for");
+});
+
 // The Spaces part of a column `total` px high, with every row `row` px high once `lay` has measured them.
 async function spacesPart({ spaces = 1, total = 900, row = 30, zoom = 1, fit, inbox = 48, folded = false } = {}) {
   const list = Array.from({ length: spaces }, (_, i) => ({

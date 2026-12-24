@@ -52,6 +52,7 @@ import { TEXT, ROW, ICON, RAIL_W, lookOf } from "./shared/look.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
 import { foldArrow, lights } from "./shared/motion.js";
 import { DEFAULT_COLOR, PALETTE, STRONG, lettersOn, markFill } from "./shared/space-colors.js";
+import { watchedPath } from "./shared/watched-path.js";
 import { DRAWN, tipOn } from "./shared/tip.js";
 import { BETWEEN, CELL } from "./shared/folded.js";
 import { countsOf } from "./pipeline.js";
@@ -114,6 +115,35 @@ const repoName = (common) => {
   const own = base(common);
   return own === ".bare" ? base(common.slice(0, -own.length - 1)) : own.replace(/\.git$/, "");
 };
+// A checkout's own folder in the repo's, for a worktree, and the repo's own for the main one. Asked for along with the repo's,
+// one a line, and the second starts with the first, which tells them apart where a folder's name has a line break in it.
+const gitDirs = (said) => {
+  const at = /^([\s\S]+)\n(\1[\s\S]*)$/.exec(said);
+  return at ? { repo: at[1], own: at[2] } : { repo: said, own: null };
+};
+
+// Which of a repo's places `paths` could have changed, as a test of one's answer from git: a commit in one worktree writes to
+// that worktree's own folder and its branch, and says nothing about the others. What isn't known for sure is all of them.
+export function touches(repo, paths) {
+  const own = new Set(),
+    branches = new Set(),
+    base = watchedPath(repo),
+    fold = (path) => path.toLowerCase();
+  for (const path of paths.map(watchedPath)) {
+    // Git writes a file beside it first, by the same name with .lock on it.
+    const rel = path.slice(base.length + 1).replace(/\.lock$/, "");
+    if (!fold(path).startsWith(`${fold(base)}/`) || !rel) return () => true;
+    if (/^(objects|logs)(\/|$)/.test(rel) || rel === "worktrees" || rel === "refs" || rel === "refs/heads") continue;
+    const [, worktree] = /^worktrees\/([^/]+)/.exec(rel) ?? [],
+      [, branch] = /^refs\/heads\/(.+)$/.exec(rel) ?? [];
+    if (worktree) own.add(fold(`${base}/worktrees/${worktree}`));
+    else if (branch) branches.add(fold(branch));
+    else if (/^(index|HEAD|[A-Z_]+_(HEAD|MSG|EDITMSG)|AUTO_MERGE)$/.test(rel)) own.add(fold(base));
+    else return () => true;
+  }
+  return (git) => !git.own || own.has(fold(watchedPath(git.own))) || branches.has(fold(git.branch));
+}
+
 // Changes made outside Herdr (an editor's save, a commit in another app): looked
 // for this often, in repos the list shows, while the window is in front.
 const FALLBACK = 60000;
@@ -415,7 +445,7 @@ export class SpaceList {
       // Two reads: a folder name may itself contain a newline.
       const [r, common] = await both(
         exec("git", ["rev-parse", "--path-format=absolute", "--show-toplevel"], { cwd, on }),
-        exec("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd, on }),
+        exec("git", ["rev-parse", "--path-format=absolute", "--git-common-dir", "--git-dir"], { cwd, on }),
       );
       if (r.code !== 0 || common.code !== 0) {
         // Only git's own "no" is remembered as no repo; anything else is asked again.
@@ -427,7 +457,7 @@ export class SpaceList {
       }
       // The repo's own .git folder names it; a worktree's top differs from it.
       const top = r.stdout.replace(/\n$/, ""),
-        repo = common.stdout.replace(/\n$/, "");
+        { repo, own } = gitDirs(common.stdout.replace(/\n$/, ""));
       const [branch, counts] = await both(
         exec("git", ["symbolic-ref", "-q", "HEAD"], { cwd, on }),
         exec("git", ["rev-list", "--left-right", "--count", "HEAD...@{upstream}"], { cwd, on }),
@@ -441,6 +471,7 @@ export class SpaceList {
         behind,
         repo: JSON.stringify([on, repo]),
         linked: repo !== `${top}/.git`,
+        own,
       };
       this.git[key] = info;
       if (!on) {
@@ -516,12 +547,16 @@ export class SpaceList {
       let current = pending;
       try {
         for (;;) {
-          await current;
+          const paths = await current;
           if (this.watching.get(repo) !== current) return;
           const mine = JSON.stringify([null, repo]);
           const keys = Object.keys(this.git).filter((k) => this.git[k]?.repo === mine);
           if (!keys.length) break;
-          this.refreshGit(keys, cx);
+          const touched = touches(repo, paths);
+          this.refreshGit(
+            keys.filter((k) => touched(this.git[k])),
+            cx,
+          );
           current = watchFolder(repo);
           this.watching.set(repo, current);
         }
