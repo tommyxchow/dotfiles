@@ -12,7 +12,7 @@ import { kindIcon } from "./activity-view.js";
 import { appIcon } from "./app-icon.js";
 import { lineCounts } from "./figures.js";
 import { CODE_TEXT, codeWords } from "./code-font.js";
-import { CARD_ROOM } from "./hover-card.js";
+import { CARD_ROOM, CardParts, tooLong } from "./hover-card.js";
 import { ICON, TEXT } from "./look.js";
 import { forChat } from "./for-chat.js";
 import { called } from "./hq.js";
@@ -22,7 +22,8 @@ import { namedSteps } from "./steps-view.js";
 import { stateColor, stateMark, stateSaid, stateWords, stepState } from "./work-states.js";
 import { tipOn } from "./tip.js";
 
-// `LEAD` is the size of what an agent is for, a step over the words around it.
+// `LEAD` is the size of what an agent is for, a step over the words around it, and `LINE` how tall a line of a card's words is.
+export const LINE = 19;
 const GAP = 8,
   METER_PX = 48,
   LEAD = 14;
@@ -72,8 +73,9 @@ export function cardHead(t, { id, name, icon, state, says, task, note, who = [] 
     .child(
       h_flex()
         .gap(GAP)
-        .items_center()
-        .when(Boolean(icon), (el) => el.child(icon))
+        .items_start()
+        // By the first line of a name that takes a few.
+        .when(Boolean(icon), (el) => el.child(h_flex().h(LINE).flex_none().items_center().child(icon)))
         .child(
           div()
             .flex_1()
@@ -97,6 +99,7 @@ export function cardHead(t, { id, name, icon, state, says, task, note, who = [] 
     .when(Boolean(note), (el) =>
       el.child(
         div()
+          .when(Boolean(icon) && !goal, (el) => el.pl(ICON + GAP)) // Under the words it's about.
           .text_color(t.muted)
           .child(who.length ? namedLines(t, note, who) : words("note", note, t.muted)),
       ),
@@ -133,7 +136,15 @@ export const cardMeter = (t, { id, context, model }) =>
           .child(context.says),
       ),
     )
-    .when(Boolean(model), (el) => el.child(div().flex_1()).child(div().flex_none().child(model)));
+    .when(Boolean(model), (el) =>
+      el.child(div().flex_1()).child(
+        div()
+          .min_w(0)
+          .truncate()
+          .child(model)
+          .map(tipOn(t, `card-meter-${id}-model`, model, { cut: TEXT })),
+      ),
+    );
 
 // What its one line is, by its state. The head says that one needs you, so what it asks stands on its own.
 const DOING = { blocked: "", working: "Now", waiting: "Now" };
@@ -200,76 +211,76 @@ export function agentCard(t, facts) {
     shows,
     room = CARD_ROOM,
   } = facts;
-  return v_flex()
-    .gap(10)
-    .children(
-      [
-        cardHead(t, facts, true),
-        doing && cardWords(t, `card-doing-${id}`, DOING[state] ?? "Status", doing),
-        steps &&
-          v_flex()
-            .gap(6)
-            .children(
-              [
-                time && div().id(`time-${id}`).text_color(t.muted).child(time),
-                namedSteps(t, id, steps, now, room),
-              ].filter(Boolean),
+  // Who it is stays at the top, and how full it is at the foot, while the rest scrolls.
+  return new CardParts({
+    top: cardHead(t, facts, true),
+    long: tooLong(goalOf(facts) ?? name, LEAD, room),
+    foot: (context || model) && cardMeter(t, facts),
+    body: [
+      doing && cardWords(t, `card-doing-${id}`, DOING[state] ?? "Status", doing),
+      steps &&
+        v_flex()
+          .gap(6)
+          .children(
+            [
+              time && div().id(`time-${id}`).text_color(t.muted).child(time),
+              namedSteps(t, id, steps, now, room),
+            ].filter(Boolean),
+          ),
+      work.length > 0 &&
+        v_flex()
+          .gap(2)
+          .children(
+            work.map((one, i) =>
+              h_flex()
+                .id(`fact-${id}-${i}`)
+                .gap(GAP)
+                .items_center()
+                .when(Boolean(one.url), (el) =>
+                  el
+                    .cursor_pointer()
+                    .hover((s) => s.underline())
+                    .on_click((_e, cx) => cx.open_url(one.url)),
+                )
+                .child(svg(one.icon).size(ICON).flex_none().text_color(one.color))
+                .when(Boolean(one.counts), (el) => el.child(lineCounts(t, one.counts, TEXT)))
+                .child(
+                  div()
+                    .flex_1()
+                    .min_w(0)
+                    .when(Boolean(one.counts), (el) => el.text_color(t.muted))
+                    .child(withCode(one)),
+                ),
             ),
-        work.length > 0 &&
-          v_flex()
-            .gap(2)
-            .children(
-              work.map((one, i) =>
-                h_flex()
-                  .id(`fact-${id}-${i}`)
-                  .gap(GAP)
-                  .items_center()
-                  .when(Boolean(one.url), (el) =>
-                    el
-                      .cursor_pointer()
-                      .hover((s) => s.underline())
-                      .on_click((_e, cx) => cx.open_url(one.url)),
-                  )
-                  .child(svg(one.icon).size(ICON).flex_none().text_color(one.color))
-                  .when(Boolean(one.counts), (el) => el.child(lineCounts(t, one.counts, TEXT)))
-                  .child(
-                    div()
-                      .flex_1()
-                      .min_w(0)
-                      .when(Boolean(one.counts), (el) => el.text_color(t.muted))
-                      .child(withCode(one)),
-                  ),
-              ),
+          ),
+      said &&
+        said !== doing &&
+        cardWords(t, `card-said-${id}`, "Last said", said, {
+          copies: forChat(said, `${called(name, id)} (${id}), the last thing it said`),
+        }),
+      did.length > 0 &&
+        v_flex()
+          .gap(2)
+          .child(label(t, "Lately"))
+          .children(
+            did.map((one) =>
+              h_flex()
+                .id(`did-${id}-${one.id}`)
+                .gap(GAP)
+                .items_center()
+                .child(one.icon)
+                .child(
+                  div()
+                    .flex_1()
+                    .min_w(0)
+                    .truncate()
+                    .child(one.title)
+                    .map(tipOn(t, `did-${id}-${one.id}-name`, one.title, { cut: TEXT })),
+                )
+                .child(div().flex_none().text_color(t.dim).child(one.at)),
             ),
-        said &&
-          said !== doing &&
-          cardWords(t, `card-said-${id}`, "Last said", said, {
-            copies: forChat(said, `${called(name, id)} (${id}), the last thing it said`),
-          }),
-        did.length > 0 &&
-          v_flex()
-            .gap(2)
-            .child(label(t, "Lately"))
-            .children(
-              did.map((one) =>
-                h_flex()
-                  .id(`did-${id}-${one.id}`)
-                  .gap(GAP)
-                  .items_center()
-                  .child(one.icon)
-                  .child(
-                    div()
-                      .flex_1()
-                      .min_w(0)
-                      .truncate()
-                      .child(one.title)
-                      .map(tipOn(t, `did-${id}-${one.id}-name`, one.title, { cut: TEXT })),
-                  )
-                  .child(div().flex_none().text_color(t.dim).child(one.at)),
-              ),
-            ),
-        shows,
-        (context || model) && cardMeter(t, facts),
-      ].filter(Boolean),
-    );
+          ),
+      shows,
+    ],
+  });
 }

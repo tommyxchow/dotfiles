@@ -329,7 +329,7 @@ export class FinishedCard {
                 )
                 .children(staying.map((one) => this.row(t, one))),
             )
-            .children(cut ? scrollBar(t, "close-finished-list", this.scroll, { right: -PAD }) : []),
+            .children(cut ? scrollBar(t, "close-finished-list", this.scroll, { right: -PAD, fades: t.popover }) : []),
         )
         .when(over ? closed > 0 : n > 0, (el) =>
           el.child(

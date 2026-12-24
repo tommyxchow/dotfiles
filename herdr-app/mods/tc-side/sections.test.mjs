@@ -2237,6 +2237,36 @@ test("a question is answered from the card over its row, and the row stays close
   assert.equal(card("10"), null, "done with, though the pointer is still on it");
 });
 
+test("Send is at the foot of a card that scrolls, with what it sends, and beside the pick in one that fits", async () => {
+  const { sections, card, to, onto, press } = await overRow();
+  const sends = () => findAll(card("10"), (n) => n.elementId === "send-10-card").length,
+    beside = () => Boolean(find(find(card("10"), "choice-10-b"), "send-10-card"));
+  to("10");
+  onto("10");
+  press("choice-10-b");
+  assert.deepEqual([sends(), beside()], [1, true]);
+  sections.inbox.cards.scroll.content = 900;
+  assert.deepEqual([sends(), beside()], [1, false]);
+  assert.match(text(card("10")), /Your pick B: one listSend$/);
+});
+
+test("an answer that didn't go says why at the foot of its card, whether or not the card scrolls", async () => {
+  const { row, cx, sections, card, to, onto, press } = await overRow({
+    hc: async () => ({ code: 1, stdout: "", stderr: "gone" }),
+  });
+  to("10");
+  onto("10");
+  press("choice-10-a");
+  click(row("send-10-card"), cx);
+  await settle();
+  for (const content of [0, 900]) {
+    sections.inbox.cards.scroll.content = content;
+    const inside = card("10");
+    assert.match(text(inside), /Couldn't send to HQ/);
+    assert.doesNotMatch(text(find(inside, "question-10-says")), /Couldn't send/, "it's not in what scrolls");
+  }
+});
+
 test("the card stays with a pick to send until a press elsewhere, which keeps it", async () => {
   const { row, card, to, onto, press, pass, leave, elsewhere } = await overRow();
   to("10");
@@ -5460,6 +5490,30 @@ test("a click opens the entry on the Docs page, its card's name goes to its sess
     /in app$/,
     "with no session known, the repo says whose it is",
   );
+});
+
+test("a card's links are over what's earlier, and at its foot once it scrolls, one time either way", async () => {
+  const { side, rest } = await activity(
+    [
+      { id: "a", by: "nav", minutes: 1 },
+      { id: "b", by: "nav", minutes: 5 },
+    ],
+    {
+      terminals: [{ address: "t3", state: "live", program: claude, name: "nav", created_ms: 2 }],
+      agents: [{ address: "t3", pane: "p3" }],
+    },
+  );
+  for (const [content, scrolled] of [
+    [0, 1],
+    [900, 0],
+  ]) {
+    rest("activity-a");
+    side.sections.cards.scroll.content = content;
+    const inside = rest("activity-a"),
+      links = (el) => findAll(el, (n) => /-session$/.test(n.elementId ?? "")).length;
+    assert.match(text(inside), /Earlier today/);
+    assert.deepEqual([links(inside), links(find(inside, "activity-a-says"))], [1, scrolled]);
+  }
 });
 
 test("a doc moved while its answers go from here is marked sent where it went", async () => {

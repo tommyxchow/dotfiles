@@ -30,6 +30,7 @@ import { day } from "./shared/format.js";
 import {
   ActivityLog,
   ChatCopy,
+  LINK_PAD,
   appOf,
   credit,
   joint,
@@ -42,7 +43,7 @@ import {
   story,
 } from "./shared/activity-view.js";
 import { Gists } from "./shared/gist-view.js";
-import { CARD_SIDE, HoverCards } from "./shared/hover-card.js";
+import { CARD_SIDE, CardParts, HoverCards, tooLong } from "./shared/hover-card.js";
 import { agentCard } from "./shared/agent-card.js";
 import { imageCopier } from "./shared/doc-images.js";
 import { drawn, finder, fitted } from "./shared/saved-picture.js";
@@ -681,16 +682,18 @@ export class Sections {
       .id(`activity-row-${entry.id}`)
       .flex_none()
       .child(
-        this.cards.card(id, t, row, () => this.entryCard(t, entry, more, { now, address, app, gist, title, width }), {
-          beside: true,
-          width,
-          head,
-        }),
+        this.cards.card(
+          id,
+          t,
+          row,
+          ({ scrolls }) => this.entryCard(t, entry, more, { now, address, app, gist, title, width, scrolls }),
+          { beside: true, width, head },
+        ),
       );
   }
 
   // The line that says whose it was goes to that session while it's live.
-  entryCard(t, entry, more, { now, address, app, gist, title, width }) {
+  entryCard(t, entry, more, { now, address, app, gist, title, width, scrolls }) {
     const id = `card-${entry.id}`,
       leave = (go) => (_e, cx) => {
         this.cards.hide(cx);
@@ -719,28 +722,26 @@ export class Sections {
     const inset = (el) => el.pl(COLUMN),
       titled = (words) => this.copy.titled(t, `${id}-copy`, entry, words, { width: room, size: TEXT }),
       room = width - 2 * CARD_SIDE - COLUMN;
-    return v_flex()
-      .gap(8)
-      .child(
-        alone
-          ? answeredCard(t, one, { under: by, mark: kindIcon(t, entry.kind), titled })
-          : cardTop(t, cardIcon(kindIcon(t, entry.kind)), titled(title), by),
-      )
-      .children(
-        alone
-          ? []
+    const answered = alone && answeredCard(t, one, { under: by, mark: kindIcon(t, entry.kind), titled }),
+      links = linkRow([report, ...linksOf(t, id, entry, address, (cx) => this.cards.hide(cx))].filter(Boolean)).map(
+        (row) => inset(row).my(-LINK_PAD), // As far off what's around them as words are.
+      ),
+      // At the foot, but with others under it they'd pass for theirs, so there they stay with it unless they'd scroll away.
+      last = scrolls || !more.length;
+    return new CardParts({
+      long: answered ? answered.long : tooLong(title, TEXT, room),
+      top: answered ? answered.top : cardTop(t, cardIcon(kindIcon(t, entry.kind)), titled(title), by),
+      foot: last && links.length > 0 && v_flex().children(links),
+      body: [
+        ...(answered
+          ? answered.body
           : [
               ...story(t, id, entry, gist, { room, past: title }),
               ...tookLine(t, id, entry, room).map((line) => div().child(line)),
-            ].map(inset),
-      )
-      .children(
-        linkRow([report, ...linksOf(t, id, entry, address, (cx) => this.cards.hide(cx))].filter(Boolean)).map(inset),
-      )
-      .when(more.length > 0, (el) =>
-        el.child(
+            ].map(inset)),
+        ...(last ? [] : links),
+        more.length > 0 &&
           v_flex()
-            .mt(4)
             .pt(8)
             .border_t(1)
             .border_color(t.border)
@@ -768,7 +769,7 @@ export class Sections {
                   .child(`and ${more.length - EARLIER} more in Activity`),
               ),
             ),
-        ),
-      );
+      ],
+    });
   }
 }

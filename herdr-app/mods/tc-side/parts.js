@@ -293,7 +293,7 @@ export class CardRows {
             .child(div().h(FLOAT_ENDS).flex_none()),
         )
         // In the card's own padding, clear of what a row says at its end.
-        .children(scrollBar(t, id, this.scroll, { right: -CARD_PAD }))
+        .children(scrollBar(t, id, this.scroll, { right: -CARD_PAD, fades: t.popover }))
     );
   }
 }

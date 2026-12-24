@@ -8,6 +8,7 @@ import { kindColor, kindIcon } from "./shared/activity-view.js";
 import { openActivity } from "./shared/docs-open.js";
 import { figures } from "./shared/figures.js";
 import { shownTitle } from "./shared/decision.js";
+import { CardParts } from "./shared/hover-card.js";
 import { TEXT, lookOf, mix } from "./shared/look.js";
 import { DRIFT, NO_FILL, isStill } from "./shared/motion.js";
 import { only } from "./shared/projects.js";
@@ -197,11 +198,10 @@ const column = (t, view, days, at, wide, fill) =>
       ),
     );
 const dayCard = (t, { title, says, rows }) =>
-  v_flex()
-    .gap(8)
-    .child(v_flex().child(div().font_semibold().child(title)).child(div().text_color(t.muted).child(says)))
-    .when(rows.length > 0, (e) =>
-      e.child(
+  new CardParts({
+    top: v_flex().child(div().font_semibold().child(title)).child(div().text_color(t.muted).child(says)),
+    body: [
+      rows.length > 0 &&
         v_flex()
           .gap(2)
           .children(
@@ -213,8 +213,8 @@ const dayCard = (t, { title, says, rows }) =>
                 .child(div().flex_none().text_color(t.muted).child(figures(n, TEXT))),
             ),
           ),
-      ),
-    );
+    ],
+  });
 
 // Of the project that's shown, or of all.
 const daysOf = ({ commits: { days } }) => {

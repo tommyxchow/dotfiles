@@ -9,7 +9,7 @@ import { textButton } from "./buttons.js";
 import { changesIn } from "./changed-parts.js";
 import { openPicture } from "./docs-open.js";
 import { day } from "./format.js";
-import { HoverCards } from "./hover-card.js";
+import { CardParts, HoverCards } from "./hover-card.js";
 import { WORDS_TALL } from "./look.js";
 
 export const CHANGED = "tc.changed",
@@ -66,32 +66,30 @@ export function changedDot(t, part, still = false) {
       t,
       dot,
       () =>
-        v_flex()
-          .gap(2)
-          .child(div().text_color(t.muted).child("You asked"))
-          .child(div().font_medium().child(one.title))
-          .child(
-            h_flex()
-              .mt(6)
-              .min_h(24)
-              .gap(12)
-              .items_center()
-              .justify_between()
-              .child(
-                div()
-                  .line_height(WORDS_TALL)
-                  .text_color(t.muted)
-                  .child(`Live since ${day(one.at, { time: true, within: true })}`),
-              )
-              .when(Boolean(one.picture), (e) =>
-                e.child(
-                  textButton(`before-${part}`, "See before", t, (cx) => {
-                    cards.hide(cx);
-                    openPicture(one.picture);
-                  }),
-                ),
+        new CardParts({
+          top: v_flex()
+            .gap(2)
+            .child(div().text_color(t.muted).child("You asked"))
+            .child(div().font_medium().child(one.title)),
+          foot: h_flex()
+            .gap(12)
+            .items_center()
+            .justify_between()
+            .child(
+              div()
+                .line_height(WORDS_TALL)
+                .text_color(t.muted)
+                .child(`Live since ${day(one.at, { time: true, within: true })}`),
+            )
+            .when(Boolean(one.picture), (e) =>
+              e.child(
+                textButton(`before-${part}`, "See before", t, (cx) => {
+                  cards.hide(cx);
+                  openPicture(one.picture);
+                }),
               ),
-          ),
+            ),
+        }),
       { width: CARD },
     )
     .mx((NEW - HIT) / 2);

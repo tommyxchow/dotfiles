@@ -290,7 +290,7 @@ import { field } from "./shared/field.js";
 import { BLANK, cheer, seeing } from "./shared/cheer.js";
 import { selectable } from "./shared/select.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
-import { HoverCards } from "./shared/hover-card.js";
+import { CardParts, HoverCards, tooLong } from "./shared/hover-card.js";
 import { Resting } from "./shared/held-list.js";
 import {
   GOES_MS,
@@ -591,6 +591,7 @@ export default class Docs extends View {
       this.pane = null;
       this.pressed = null;
       this.contents = false;
+      this.contentsScroll = ScrollHandle.new();
       this.listAway = null;
       this.laidOut = null;
       this.glide = new Glide();
@@ -1203,8 +1204,10 @@ export default class Docs extends View {
         this.goTo("reading", cx);
       });
     } else if (command === "top" && this.doc()) this.toTop(this.doc(), cx);
-    else if (command === "contents") this.contents = !this.contents;
-    else if ((command === "next-image" || command === "prev-image") && this.zoomed?.set)
+    else if (command === "contents") {
+      this.contents = !this.contents;
+      if (this.contents) this.contentsScroll = ScrollHandle.new(); // It opens at its top.
+    } else if ((command === "next-image" || command === "prev-image") && this.zoomed?.set)
       this.stepImage(command === "next-image" ? 1 : -1, cx);
     else if (command === "image" || command.startsWith("image=")) this.enlarge(this.doc(), Number(command.slice(6)));
     else if (/^picture=(?:over|menu|copy|path)$/.test(command) && this.doc())
@@ -3656,8 +3659,9 @@ export default class Docs extends View {
         listed = points.length > 1;
       // A finished ask's own words are over, as its row has it.
       const stands = doc.verdict?.kind === "needs" ? "" : gist(doc);
-      return (
-        v_flex()
+      return new CardParts({
+        long: cutTitle && tooLong(title, TEXT, Math.min(CARD, column)),
+        top: v_flex()
           .gap(8)
           .when(cutTitle, (e) =>
             e.child(
@@ -3678,35 +3682,31 @@ export default class Docs extends View {
                     `${this.lasts(doc)}${statusOf(doc, state()) === "changed" ? ", changed since you read it" : ""}`,
                   ),
               ),
-          )
-          // The top of the doc in short: where it stands, then its first points.
-          .when(Boolean(stands) && !said(stands), (e) =>
-            e.child(
-              div()
-                .when(words.length > 0, (e) => e.font_medium())
-                .child(selectable(`${id}-stands`, stands)),
-            ),
-          )
-          .children(
-            words.map((point, i) =>
-              h_flex()
-                .items_start()
-                .gap(10)
-                .when(listed, (e) => e.child(div().size(4).mt(8).flex_none().rounded(2).bg(t.dim)))
-                .child(
-                  div()
-                    .flex_1()
-                    .min_w(0)
-                    .child(selectable(`${id}-point-${i}`, listed ? brief(point) : point)),
-                ),
-            ),
-          )
-          .child(
-            v_flex()
-              .text_color(t.dim)
-              .children(datesOf(at, readAt(doc))),
-          )
-      );
+          ),
+        // The top of the doc in short: where it stands, then its first points.
+        body: [
+          stands &&
+            !said(stands) &&
+            div()
+              .when(words.length > 0, (e) => e.font_medium())
+              .child(selectable(`${id}-stands`, stands)),
+          ...words.map((point, i) =>
+            h_flex()
+              .items_start()
+              .gap(10)
+              .when(listed, (e) => e.child(div().size(4).mt(8).flex_none().rounded(2).bg(t.dim)))
+              .child(
+                div()
+                  .flex_1()
+                  .min_w(0)
+                  .child(selectable(`${id}-point-${i}`, listed ? brief(point) : point)),
+              ),
+          ),
+        ],
+        foot: v_flex()
+          .text_color(t.dim)
+          .children(datesOf(at, readAt(doc))),
+      });
     };
     // A row that slid under a still pointer opens nothing: the pointer has to come to it.
     if (this.hushed) return div().id(`row-${id}`).flex_none().child(row);
@@ -5508,17 +5508,15 @@ export default class Docs extends View {
         stops.map((stop, i) => [`${headingOver(doc.blocks, stop.end)}|${stop.name}`, { stop, i }]).reverse(),
       ).values(),
     ].reverse();
-    return v_flex()
-      .gap(8)
-      .child(
-        div()
-          .font_medium()
-          .child(`Changed since ${read ? `${whenIn(read)}, when you read it` : "you read it"}`),
-      )
-      .when(sections.length > 0, (e) =>
-        e.child(
+    return new CardParts({
+      top: div()
+        .font_semibold()
+        .child(`Changed since ${read ? `${whenIn(read)}, when you read it` : "you read it"}`),
+      body: [
+        sections.length > 0 &&
           v_flex()
             .mx(-8)
+            .my(-3) // The room its rows have of their own.
             .children(
               sections.slice(0, LISTED).map(({ stop, i }) =>
                 lit(t, `since-${i}`, h_flex())
@@ -5545,13 +5543,11 @@ export default class Docs extends View {
                   .child(`and ${sections.length - LISTED} more`),
               ),
             ),
-        ),
-      )
-      .child(
-        div()
-          .text_color(t.dim)
-          .child(`Click to ${switchTip(shows).toLowerCase()}`),
-      );
+      ],
+      foot: div()
+        .text_color(t.dim)
+        .child(`Click to ${switchTip(shows).toLowerCase()}`),
+    });
   }
 
   copyDoc(t, doc, at, { on = true, tip = "Copy a link to this doc", id = doc.key, below, ...sized } = {}) {
@@ -6164,28 +6160,36 @@ export default class Docs extends View {
           .child(
             put(v_flex())
               .id("contents-menu")
+              .relative()
               .w_full()
               .max_h(Math.max(60, this.height - 72))
-              .p(FLOAT_PAD)
-              .gap(2)
-              .overflow_y_scroll()
               .rounded(lookOf(t).box)
               .border_1()
               .border_color(lookOf(t).line)
               .bg(t.popover)
               .map(raised.menu)
-              .children(
-                this.sectionLinks(
-                  t,
-                  doc,
-                  open
-                    ? (i, cx) => {
-                        this.contents = false;
-                        this.jump(doc, i, cx);
-                      }
-                    : null,
-                ),
-              ),
+              .child(
+                v_flex()
+                  .id("contents-rows")
+                  .min_h(0)
+                  .p(FLOAT_PAD)
+                  .gap(2)
+                  .overflow_y_scroll()
+                  .track_scroll(this.contentsScroll)
+                  .children(
+                    this.sectionLinks(
+                      t,
+                      doc,
+                      open
+                        ? (i, cx) => {
+                            this.contents = false;
+                            this.jump(doc, i, cx);
+                          }
+                        : null,
+                    ),
+                  ),
+              )
+              .children(scrollBar(t, "contents-rows", this.contentsScroll, { ends: FLOAT_PAD, fades: t.popover })),
           ),
       ),
     ];

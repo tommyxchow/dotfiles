@@ -65,7 +65,7 @@ import { READS_FOLD, READS_PX, ReadsRow } from "./reads-row.js";
 import { Split, grownRoom, toggleSidebar } from "./sidebar.js";
 import { CELL, GLYPH, GROUP } from "./shared/folded.js";
 import { openList, slash } from "./shared/docs-open.js";
-import { CARD_ROOM, HoverCards } from "./shared/hover-card.js";
+import { CARD_ROOM, HoverCards, ROWS_OVER, ROWS_UNDER } from "./shared/hover-card.js";
 import { asksStill, isDealtWith, taskOf, DOC_LIST, DOC_QUESTIONS, NEEDS_DOCS } from "./shared/docs-page.js";
 import { agentCard, cardFacts } from "./shared/agent-card.js";
 import { LogReader } from "./shared/activity-view.js";
@@ -2101,18 +2101,22 @@ export class Inbox {
   }
 
   // The card over a question's row, where it can be answered as in the open row: the same choices, and the same Send on the one
-  // you pick. It only shows them until you press one.
+  // you pick. It only shows them until you press one. In a card that scrolls, Send is at its foot instead, with the pick's name,
+  // so it's never out of sight. Either way the card stays as tall as it was.
   askCard(t, group, about, name, off, row) {
     const { ask, answer } = about,
       id = `question-${name}`,
-      column = columnOf(ask.id);
-    // Loaded before the card opens. The rest is made only once it does, since four long questions' choices were most of a draw.
-    const picture = this.picture(t, group, ask, `${name}-card`, CARD_ROOM - column).map((el) => el.ml(column));
-    const choices = () => [
+      column = columnOf(ask.id),
+      pick = off ? null : ask.options.find(({ letter }) => letter === answer.pick),
+      // Loaded before the card opens. The rest is made only once it does, since four long questions' choices were most of a draw.
+      picture = this.picture(t, group, ask, `${name}-card`, CARD_ROOM - column).map((el) => el.ml(column));
+    const choices = (footed) => [
       ...this.docAsks(t, ask, name),
       ...picture,
       v_flex()
         .mx(-CARD_REACH)
+        .mt(-ROWS_OVER)
+        .mb(footed ? 0 : -ROWS_UNDER) // Send has no room of its own, as words do.
         .gap(2)
         .opacity(off && !answer.sent ? 0.5 : 1)
         .children(
@@ -2127,13 +2131,39 @@ export class Inbox {
               CARD_ROOM - column,
               answer,
               off,
-              { column, name: id },
+              { column, name: id, footed },
             ),
           ),
         ),
-      ...(off ? [] : this.failure(t, group, ask, `${name}-card`)),
     ];
-    return this.cards.card(id, t, row, () => questionCard(t, { ...about, choices: choices() }), {
+    const sends = () =>
+      h_flex()
+        .gap(GAP)
+        .items_center()
+        .child(
+          div()
+            .flex_1()
+            .min_w(0)
+            .truncate()
+            .text_color(t.muted)
+            .child(`Your pick ${shownLetter(pick.letter)}: ${pick.label || pick.why}`),
+        )
+        .child(
+          this.sendButton(t, `send-${name}-card`, idOf(group, ask), {
+            sending: this.answering.holds(group, ask) || Boolean(answer.sent),
+            card: id,
+          }),
+        );
+    const card = ({ scrolls }) => {
+      const footed = Boolean(pick) && scrolls,
+        ends = [...(off ? [] : this.failure(t, group, ask, `${name}-card`)), ...(footed ? [sends()] : [])];
+      return questionCard(t, {
+        ...about,
+        choices: choices(footed),
+        foot: ends.length > 0 && v_flex().gap(8).children(ends),
+      });
+    };
+    return this.cards.card(id, t, row, card, {
       beside: true,
       lights: `question-row-${name}`,
       hovers: (on, cx) => this.pointed(on, cx, "card"),
@@ -2497,7 +2527,7 @@ export class Inbox {
             // It stays, dimmed, while the choices close up behind what it sent.
             ends: SEND_ROOM,
             end:
-              picked && !sent && !gone
+              picked && !sent && !gone && !inCard?.footed
                 ? this.sendButton(t, `send-${name}${inCard ? "-card" : ""}`, its, {
                     sending: sending || Boolean(answer.sent),
                     card: inCard?.name,

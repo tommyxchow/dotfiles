@@ -43,7 +43,7 @@ export function barRoom(t, scroll) {
 
 // How tall the fade is where a list goes on past its edge. Past the widest gap between two rows, so one that's cut in a gap
 // still has a dimmed line at its end that says there's more.
-const FADE = 32;
+const FADE = 22;
 // Which ends of a list have more past them, or null for one that fits.
 export function moreAt(scroll) {
   const most = scroll.content_size().height - scroll.viewport_size().height,
@@ -55,7 +55,7 @@ export function moreAt(scroll) {
 const ROUND_IN = 6,
   ROUND = 12;
 // Solid for the first of it, or the feet of a line that's almost gone show there as specks.
-const SOLID = 0.2;
+const SOLID = 0.1;
 const edge = (from, to, at) =>
   Background.linear_gradient(180, Background.stop(from, at ? 0 : SOLID), Background.stop(to, at ? 1 - SOLID : 1));
 const fade = (id, scroll, color, round) =>

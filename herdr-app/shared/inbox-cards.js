@@ -5,7 +5,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { cardWords } from "./agent-card.js";
+import { LINE, cardWords } from "./agent-card.js";
 import { harnessIcon } from "./app-icon.js";
 import { choiceRows, idBesideIcons } from "./decided-view.js";
 import { capital, shownLetter } from "./decision.js";
@@ -13,12 +13,12 @@ import { called } from "./hq.js";
 import { withProject } from "./projects.js";
 import { SMALL_LETTER, letterAt, letterBox } from "./choice-letter.js";
 import { textPx, twoLines } from "./lines.js";
+import { CardParts, tooLong } from "./hover-card.js";
 import { ICON, TEXT, lookOf } from "./look.js";
 import { selectable } from "./select.js";
 
 export const COLUMN = ICON + 8;
 const GAP = 8,
-  LINE = 19,
   DOC = "mods/tc-docs/file-text.svg",
   CHECK = "mods/tc-docs/check.svg";
 // How far the filled surface reaches past the words on it, which stay in line with the rest of the card.
@@ -187,10 +187,21 @@ export function choiceWords(
 
 // A question: `ask` as { id, title, options }, `answer` as { pick, note, sent, own }, `last` a note that went with the
 // round before. `own` is an answer in your own words, in quotes, and `under` replaces the line of whose it is. `choices` are
-// drawn instead of its own where it can be answered on the card (inbox.js).
+// drawn instead of its own where it can be answered on the card (inbox.js), with `foot` to send it from there.
 export function questionCard(
   t,
-  { ask, answer = {}, owner = {}, doc = "", when = "", last = "", under = null, task = "", choices = null },
+  {
+    ask,
+    answer = {},
+    owner = {},
+    doc = "",
+    when = "",
+    last = "",
+    under = null,
+    task = "",
+    choices = null,
+    foot = null,
+  },
 ) {
   const { faint, corner } = lookOf(t),
     sent = Boolean(answer.sent),
@@ -217,24 +228,23 @@ export function questionCard(
         ),
       );
   };
-  return v_flex()
-    .gap(8)
-    .child(
-      cardTop(
-        t,
-        div()
-          .whitespace_nowrap()
-          .font_semibold()
-          .text_color(sent ? faint : t.foreground)
-          .child(ask.id ? String(ask.id) : "?"),
-        ask.title,
-        under ?? forWhat(t, task, from(t, owner, { doc, when }, ROOM - column)),
-        column,
-      ),
-    )
-    .children(choices ?? ask.options.map(row))
-    .when(Boolean(own), (el) =>
-      el.child(
+  return new CardParts({
+    long: tooLong(ask.title, TEXT, ROOM - column),
+    top: cardTop(
+      t,
+      div()
+        .whitespace_nowrap()
+        .font_semibold()
+        .text_color(sent ? faint : t.foreground)
+        .child(ask.id ? String(ask.id) : "?"),
+      ask.title,
+      under ?? forWhat(t, task, from(t, owner, { doc, when }, ROOM - column)),
+      column,
+    ),
+    foot,
+    body: [
+      ...(choices ?? ask.options.map(row)),
+      own &&
         surface(h_flex(), true)
           .id("card-own")
           .items_start()
@@ -249,17 +259,16 @@ export function questionCard(
                 sent ? checked(t, div().font_medium().child(own)) : [div().flex_1().min_w(0).font_medium().child(own)],
               ),
           ),
-      ),
-    )
-    .when(Boolean(note) && !answer.own && !answer.pick, (el) =>
-      el.child(
+      note &&
+        !answer.own &&
+        !answer.pick &&
         div()
           .pl(column)
           .text_color(t.muted)
           .child(`Your ${ask.options.length ? "note" : "answer"}: ${note}`),
-      ),
-    )
-    .when(Boolean(last), (el) => el.child(div().pl(column).text_color(t.muted).child(last)));
+      last && div().pl(column).text_color(t.muted).child(last),
+    ],
+  });
 }
 
 // One you answered, as the log has it (shared/decision.js), drawn as the list and Activity draw it. Nothing on it is
@@ -278,22 +287,21 @@ export function answeredCard(
           .font_semibold()
           .text_color(lookOf(t).faint)
           .child(one.id ? String(one.id) : "?");
-  return v_flex()
-    .gap(8)
-    .child(
-      cardTop(
-        t,
-        lead,
-        titled(mark && one.id ? `${one.id}. ${one.title}` : one.title),
-        under ?? from(t, owner, { doc, when }, ROOM - column),
-        column,
-      ),
-    )
-    .child(
+  return new CardParts({
+    long: tooLong(one.title, TEXT, ROOM - column),
+    top: cardTop(
+      t,
+      lead,
+      titled(mark && one.id ? `${one.id}. ${one.title}` : one.title),
+      under ?? from(t, owner, { doc, when }, ROOM - column),
+      column,
+    ),
+    body: [
       v_flex()
         .gap(2)
         .children(choiceRows(t, one, { wide: column - 6, high: LINE, gap: 6 })),
-    );
+    ],
+  });
 }
 
 // Whether an ask has words that aren't its questions'.
@@ -349,41 +357,33 @@ export function docCard(t, { title, owner = {}, task = "", when, why, ask, quest
     inset = (el) => div().pl(COLUMN).child(el);
   const shown = questions.slice(0, ASKED),
     column = asksColumn(shown);
-  return (
-    v_flex()
-      .gap(10)
-      .child(
-        cardTop(
-          t,
-          cardIcon(svg(DOC).size(ICON).text_color(t.muted)),
-          title,
-          forWhat(t, task, from(t, owner, { when })),
-        ),
-      )
-      .when(Boolean(why), (el) =>
-        el.child(inset(cardWords(t, "card-why", "Why you have this", why, { color: t.muted }))),
-      )
+  return new CardParts({
+    long: tooLong(title, TEXT, ROOM - COLUMN),
+    top: cardTop(
+      t,
+      cardIcon(svg(DOC).size(ICON).text_color(t.muted)),
+      title,
+      forWhat(t, task, from(t, owner, { when })),
+    ),
+    body: [
+      why && inset(cardWords(t, "card-why", "Why you have this", why, { color: t.muted })),
       // Not when that's only its questions, which say it again with what each recommends.
-      .when(saysMore(ask, questions), (el) => el.child(inset(cardWords(t, "card-ask", "Needs you", ask))))
-      .when(questions.length > 0, (el) =>
-        el.child(
-          v_flex()
-            .gap(6)
-            .children(
-              shown.map((one, i) =>
-                askLine(t, one, column, (part, said, color) => selectable(`card-${part}-${i}`, said, color)),
-              ),
-            )
-            .when(more > 0, (list) => list.child(inset(div().text_color(faint).child(`and ${more} more`)))),
-        ),
-      )
-      .when(!questions.length && points.length > 0, (el) =>
-        el.child(
-          v_flex()
-            .gap(5)
-            .child(inset(div().text_color(t.dim).child("In short")))
-            .children(points.map((said, i) => line(point(t), COLUMN, [selectable(`card-point-${i}`, said)]))),
-        ),
-      )
-  );
+      saysMore(ask, questions) && inset(cardWords(t, "card-ask", "Needs you", ask)),
+      questions.length > 0 &&
+        v_flex()
+          .gap(6)
+          .children(
+            shown.map((one, i) =>
+              askLine(t, one, column, (part, said, color) => selectable(`card-${part}-${i}`, said, color)),
+            ),
+          )
+          .when(more > 0, (list) => list.child(inset(div().text_color(faint).child(`and ${more} more`)))),
+      !questions.length &&
+        points.length > 0 &&
+        v_flex()
+          .gap(5)
+          .child(inset(div().text_color(t.dim).child("In short")))
+          .children(points.map((said, i) => line(point(t), COLUMN, [selectable(`card-point-${i}`, said)]))),
+    ],
+  });
 }

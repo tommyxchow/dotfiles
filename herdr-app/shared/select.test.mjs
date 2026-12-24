@@ -27,7 +27,7 @@ test("the button over the last thing an agent said copies all of it with whose i
       write_to_clipboard: (it) => said.push(it),
       timer: { after: (_ms, then) => waits.push(then) },
     };
-  const button = () => find(agentCard(dress(motion.on(theme(), cx)), FACTS), "card-said-t1-copy"),
+  const button = () => find(agentCard(dress(motion.on(theme(), cx)), FACTS).whole(), "card-said-t1-copy"),
     label = () => style(button(), "accessibility_label");
   assert.equal(label(), "Copy");
   button().handlers.on_click({}, cx);

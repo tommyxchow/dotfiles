@@ -106,18 +106,21 @@ export class Placing {
     now.sure = true;
     return true;
   }
-  // `most` is the tallest it gets. `sure` is false for a draw it can't be told from yet, so keep that one out of sight.
+  // `most` is the tallest it gets, which it says back, as it was once it was settled. `sure` is false for a draw it can't be told from yet, so keep that one out of sight.
   at(id, box, width, most, side, { end = false, gap = 0 } = {}) {
     const want = `${id} ${side} ${end}`,
       { now } = this;
     if (now?.want === want && now.sure) return now;
-    if (!box) return (this.now = { id, want, side, end, sure: true });
+    if (!box) return (this.now = { id, want, side, end, most, sure: true });
     const whole = placed(box, { width, height: most }, side, { end, gap }),
-      tall = this.talls.get(id),
+      had = this.talls.get(id),
+      // One that was cut to less room than it has here, or that had more, would come out as tall as something else.
+      tall = had && (had.most === most || (had.tall < had.most && had.tall <= most)) ? had.tall : undefined,
       fits = whole.side === side && whole.end === end;
     return (this.now = {
       id,
       want,
+      most,
       ...(fits || tall === undefined ? whole : placed(box, { width, height: tall }, side, { end, gap })),
       sure: fits || tall !== undefined,
     });
@@ -132,8 +135,10 @@ export class Placing {
           .inset_0()
           .on_size_change(({ height }, cx) => {
             const tall = height / (settings()?.zoom ?? 1) + 2; // Its line, which is around what's measured.
-            if (this.talls.get(id) === tall) return;
-            this.talls.set(id, tall);
+            const had = this.talls.get(id),
+              most = this.now?.id === id ? this.now.most : undefined;
+            this.talls.set(id, { tall, most });
+            if (had?.tall === tall && had.most === most) return;
             if (this.now?.id === id && (!this.now.sure || early())) {
               this.now = null;
               redraw(cx);

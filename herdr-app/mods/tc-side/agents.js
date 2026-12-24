@@ -71,7 +71,7 @@ import { NO_FILL, foldArrow, lights } from "./shared/motion.js";
 import { shownStatus, waitingOn, waitingOnly } from "./shared/waiting.js";
 import { agentCard } from "./shared/agent-card.js";
 import { appIcon } from "./shared/app-icon.js";
-import { HoverCards } from "./shared/hover-card.js";
+import { CardParts, HoverCards } from "./shared/hover-card.js";
 import {
   ROW_PX,
   STATUS_PX,
@@ -717,61 +717,55 @@ export class AgentList {
       left = partway(everyone),
       whole = left === everyone.length,
       past = partway(everyone.slice(GROUP_MOST));
-    return v_flex()
-      .gap(10)
-      .child(
-        h_flex()
-          .gap(6)
-          .child(div().font_semibold().child(label))
-          .when(!whole, (el) =>
-            el.child(div().text_color(t.dim).child(figures(everyone.length, TEXT))).child(div().flex_1()),
+    return new CardParts({
+      top: h_flex()
+        .gap(6)
+        .child(div().font_semibold().child(label))
+        .when(!whole, (el) =>
+          el.child(div().text_color(t.dim).child(figures(everyone.length, TEXT))).child(div().flex_1()),
+        )
+        .when(left > 0, (el) => el.child(leftOver(t, left))),
+      body: everyone.slice(0, GROUP_MOST).map(({ k, address, program, status, name, since, left }) => {
+        const says = [left, this.says(k, status)].filter(Boolean).join(" · "),
+          work = this.work?.of(k) ?? {},
+          state = this.marked(k, status);
+        return h_flex()
+          .id(`group-${address}`)
+          .gap(GAP)
+          .items_start()
+          .child(
+            h_flex()
+              .w(ICON)
+              .h(CARD_LINE)
+              .flex_none()
+              .items_center()
+              .children([appIcon(program, ICON, t)].filter(Boolean)),
           )
-          .when(left > 0, (el) => el.child(leftOver(t, left))),
-      )
-      .children(
-        everyone.slice(0, GROUP_MOST).map(({ k, address, program, status, name, since, left }) => {
-          const says = [left, this.says(k, status)].filter(Boolean).join(" · "),
-            work = this.work?.of(k) ?? {},
-            state = this.marked(k, status);
-          return h_flex()
-            .id(`group-${address}`)
-            .gap(GAP)
-            .items_start()
-            .child(
-              h_flex()
-                .w(ICON)
-                .h(CARD_LINE)
-                .flex_none()
-                .items_center()
-                .children([appIcon(program, ICON, t)].filter(Boolean)),
-            )
-            .child(
-              v_flex()
-                .flex_1()
-                .min_w(0)
-                .child(div().truncate().child(name))
-                .when(Boolean(says), (el) => el.child(div().truncate().text_color(t.muted).child(says))),
-            )
-            .when(Boolean(work.steps) || state !== "idle", (el) =>
-              el.child(
-                statusBlock(
-                  t,
-                  `group-${address}`,
-                  { state, steps: work.steps, since, now: stepState(status, work.wrong) },
-                  { line: CARD_LINE },
-                ),
+          .child(
+            v_flex()
+              .flex_1()
+              .min_w(0)
+              .child(div().truncate().child(name))
+              .when(Boolean(says), (el) => el.child(div().truncate().text_color(t.muted).child(says))),
+          )
+          .when(Boolean(work.steps) || state !== "idle", (el) =>
+            el.child(
+              statusBlock(
+                t,
+                `group-${address}`,
+                { state, steps: work.steps, since, now: stepState(status, work.wrong) },
+                { line: CARD_LINE },
               ),
-            );
-        }),
-      )
-      .when(more > 0, (el) =>
-        el.child(
-          div()
-            .pl(ICON + GAP)
-            .text_color(t.dim)
-            .child(`and ${more} more${past ? `, ${past} unfinished` : ""}`),
-        ),
-      );
+            ),
+          );
+      }),
+      foot:
+        more > 0 &&
+        div()
+          .pl(ICON + GAP)
+          .text_color(t.dim)
+          .child(`and ${more} more${past ? `, ${past} unfinished` : ""}`),
+    });
   }
 
   // Goes to where the question a session waits on is answered: its doc, or the Inbox over this list. Folded, the Inbox isn't there, and HQ

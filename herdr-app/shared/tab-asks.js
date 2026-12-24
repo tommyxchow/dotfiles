@@ -4,7 +4,7 @@
 
 import { div } from "gpui-kit";
 import { v_flex } from "gpui-base";
-import { HoverCards } from "./hover-card.js";
+import { CARD_SIDE, CardParts, HoverCards, tooLong } from "./hover-card.js";
 import { askLine, asksColumn } from "./inbox-cards.js";
 import { TEXT, lookOf } from "./look.js";
 import { NEXT, NO_FILL, lit } from "./motion.js";
@@ -31,9 +31,10 @@ export class TabAsks {
   // Puts the list on `trigger`, a tab drawn with `lit` under `id`. `list` is { heading, rows, more, others }: a row is
   // { id, ask, action }, with the question as the Inbox's card takes it, and one of `others`, under `more`, is { id, el, action }.
   under(t, id, trigger, list, width) {
-    const all = [...list.rows, ...(list.others ?? [])];
-    return this.cards.card(id, t, trigger, () => this.drawn(t, list, all), {
-      width: Math.min(LIST_PX, width),
+    const all = [...list.rows, ...(list.others ?? [])],
+      wide = Math.min(LIST_PX, width);
+    return this.cards.card(id, t, trigger, () => this.drawn(t, list, all, wide), {
+      width: wide,
       below: true,
       keys: (el) => el.track_focus(this.handle).on_key_down((e, cx) => this.key(e, all, cx)),
       // A press on the tab itself is its own to answer.
@@ -42,42 +43,44 @@ export class TabAsks {
       },
     });
   }
-  // One part for each of `all`, with what stands over it, so the arrow keys can bring it into view.
-  drawn(t, { heading, rows, more }, all) {
+  // One part for each of `all`, so the arrow keys can bring it into view. The heading stays over them.
+  drawn(t, { heading, rows, more }, all, width = LIST_PX) {
     const { faint, line, box } = lookOf(t),
       column = asksColumn(rows.map(({ ask }) => ask)),
       corner = box - REACH + 1,
-      title = heading
-        ? div()
-            .pb(all.length ? 4 : 0)
-            .font_semibold()
-            .child(heading)
-        : null;
+      title = heading ? div().font_semibold().child(heading) : null;
     const words = (_part, words, color = t.foreground) => div().text_color(color).child(words);
-    return !all.length
-      ? title
-      : all.map((one, i) => {
-          const here = i === this.at,
-            others = i === rows.length;
-          return v_flex()
-            .text_size(TEXT)
-            .when(i === all.length - 1, (e) => e.mb(-4))
-            .when(i === 0 && title !== null, (e) => e.child(title))
-            .when(others && i > 0, (e) => e.child(div().my(6).h(1).bg(line)))
-            .when(others, (e) => e.child(div().py(2).text_color(faint).child(more)))
-            .child(
-              lit(t, one.id, div(), { radius: corner, color: here ? NO_FILL : t.hover })
-                .relative()
-                .mx(-REACH)
-                .px(REACH)
-                .py(5)
-                .rounded(corner)
-                .cursor_pointer()
-                .when(here, (e) => e.bg(t.selected))
-                .on_click((_e, cx) => this.choose(one, cx))
-                .child(one.ask ? askLine(t, one.ask, column, words) : one.el),
-            );
-        });
+    // Each row's fill keeps its own room over its words, so the first is nearly at the heading.
+    return new CardParts({
+      gap: 0,
+      long: tooLong(heading, TEXT, width - 2 * CARD_SIDE),
+      top:
+        title &&
+        div()
+          .pb(all.length ? 4 : 0)
+          .child(title),
+      body: all.map((one, i) => {
+        const here = i === this.at,
+          others = i === rows.length;
+        return v_flex()
+          .text_size(TEXT)
+          .when(i === all.length - 1, (e) => e.mb(-4))
+          .when(others && i > 0, (e) => e.child(div().my(6).h(1).bg(line)))
+          .when(others, (e) => e.child(div().py(2).text_color(faint).child(more)))
+          .child(
+            lit(t, one.id, div(), { radius: corner, color: here ? NO_FILL : t.hover })
+              .relative()
+              .mx(-REACH)
+              .px(REACH)
+              .py(5)
+              .rounded(corner)
+              .cursor_pointer()
+              .when(here, (e) => e.bg(t.selected))
+              .on_click((_e, cx) => this.choose(one, cx))
+              .child(one.ask ? askLine(t, one.ask, column, words) : one.el),
+          );
+      }),
+    });
   }
 
   choose(one, cx) {
@@ -94,7 +97,7 @@ export class TabAsks {
     const step = { down: 1, up: -1 }[e.key];
     if (step && all.length) {
       this.at = this.at < 0 ? (step > 0 ? 0 : all.length - 1) : (this.at + step + all.length) % all.length;
-      this.cards.scroll.scroll_to_item(this.at);
+      this.cards.reveal(this.at);
     } else if (e.key === "enter" && all[this.at]) {
       this.choose(all[this.at], cx);
       return;

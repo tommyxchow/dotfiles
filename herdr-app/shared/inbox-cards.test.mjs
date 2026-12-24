@@ -9,7 +9,7 @@ const options = [
   { letter: "a", label: "One list", why: "It's quick; drops the preview.", recommended: true },
   { letter: "b", label: "two lists", why: "More room." },
 ];
-const draw = (answer) => questionCard(t, { ask: { id: "7", title: "Which one?", options }, answer }),
+const draw = (answer) => questionCard(t, { ask: { id: "7", title: "Which one?", options }, answer }).whole(),
   filled = (card) => ["a", "b"].filter((letter) => style(find(card, `card-choice-${letter}`), "bg"));
 const checks = (el) => findAll(el, (n) => n.kind === "svg" && n.arg === "mods/tc-docs/check.svg").length;
 
@@ -26,7 +26,8 @@ test("what a choice gives up is a line said to you, with no mark before it", () 
   const card = draw({});
   assert.match(text(card), /One list.*It's quick\.You give up the preview\./);
   assert.equal(findAll(card, (n) => n.kind === "svg" && /minus/.test(n.arg)).length, 0);
-  const says = (why) => text(questionCard(t, { ask: { id: "7", title: "Which?", options: [{ ...options[0], why }] } }));
+  const says = (why) =>
+    text(questionCard(t, { ask: { id: "7", title: "Which?", options: [{ ...options[0], why }] } }).whole());
   assert.doesNotMatch(says("It's quick; drops nothing."), /give up/);
   assert.match(says("Drops: a little height."), /You give up a little height\./);
 });
@@ -38,7 +39,7 @@ test("a doc's card has its questions, or its first points when it has none", () 
       when: "",
       ask: "",
       questions: [99, 100, 101].map((id) => ({ id: String(id), title: `Q${id}`, options: [] })),
-    }),
+    }).whole(),
     (el) => /^\d+$/.test(text(el)) && style(el, "w"),
   ).map((el) => style(el, "w"));
   assert.deepEqual(
@@ -47,7 +48,7 @@ test("a doc's card has its questions, or its first points when it has none", () 
     "their titles start in one line, however wide each number is",
   );
   const card = (more) =>
-    text(docCard(t, { title: "Export", when: "", ask: "Read it.", points: ["Six failed."], ...more }));
+    text(docCard(t, { title: "Export", when: "", ask: "Read it.", points: ["Six failed."], ...more }).whole());
   assert.match(card({}), /In shortSix failed\.$/);
   assert.match(
     card({ why: "You asked which exports fail." }),

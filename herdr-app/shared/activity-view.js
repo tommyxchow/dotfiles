@@ -201,11 +201,12 @@ export function follow(link, cx, other = () => cx.write_to_clipboard(link)) {
   else other();
 }
 // `quiet` is for one that's only there for whoever looks for it, beside the one most people want.
+export const LINK_PAD = 4;
 export function linkTo(t, id, label, tip, onClick, quiet = false) {
   return div()
     .id(id)
     .min_w(0)
-    .py(4)
+    .py(LINK_PAD)
     .truncate()
     .cursor_pointer()
     .when(!quiet, (el) => el.font_medium())

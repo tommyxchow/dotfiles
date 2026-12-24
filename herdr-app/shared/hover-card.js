@@ -6,10 +6,11 @@ import { v_flex, Popup, ScrollHandle } from "gpui-base";
 import { settings } from "herdr";
 import { Aim } from "./aim.js";
 import { HandOver, LATE } from "./hand-over.js";
+import { textPx } from "./lines.js";
 import { FLOAT_PAD, TEXT, lookOf, raised } from "./look.js";
 import { pop, GONE_MS, Motion, NEXT } from "./motion.js";
 import { Placing, anchorOf, gapTo, slideFrom, unzoomed } from "./place.js";
-import { scrollBar } from "./scroll-bar.js";
+import { moreAt, scrollBar } from "./scroll-bar.js";
 import { Tips, tipRoom } from "./tip.js";
 
 // Wide enough for a sentence to run about eight words a line, narrower than a half-window pane, and what makes the five
@@ -19,18 +20,71 @@ const WIDTH = 340;
 const BESIDE = 12,
   OVER = 4,
   RISE = 6;
-// As tall as one gets, about 22 lines, and the room it leaves above and below in a window shorter than that. What says
-// more scrolls inside, since a card past the window's edge hides its end with no way to reach it.
+// As tall as one gets, about 22 lines, or half of a window that's taller than two of them, and the room it leaves above and below in a
+// shorter one. What says more scrolls inside, since a card past the window's edge hides its end with no way to reach it.
 const TALL = 480,
   CLEAR = 16,
   PAD_X = 14,
-  PAD_Y = 12;
+  PAD_Y = 10; // Less than at the sides, since a line of words has room of its own over and under it, so by eye they're the same.
+export const CARD_ENDS = PAD_Y;
 export const CARD_SIDE = PAD_X + 1; // What the padding and the edge take of its width on each side.
 export const CARD_ROOM = WIDTH - 2 * CARD_SIDE; // And what that leaves for what it says.
-// `over` is how tall what stands above the words is, and `tall` how tall this one gets.
-const tallest = (over = 0, tall = TALL) => {
-  const high = globalThis.window?.viewport_size?.().height;
-  return high ? Math.max(120, Math.min(tall, Math.floor(high / (settings()?.zoom ?? 1)) - 2 * CLEAR - over)) : tall;
+// In a card with less room than this, like in a short window or under a picture, its top scrolls with the rest, or little is left to scroll.
+const TOP_FROM = 280;
+// Between any two parts of a card, the same on every one. Rows with room of their own around their words take that off with a
+// margin, up to what's left of it past what stays beside the top (`APART`) or the foot (`FOOT_APART`), where a row is cut as it scrolls.
+export const STEP = 8;
+const APART = 2,
+  FOOT_APART = 4;
+export const ROWS_OVER = STEP - APART,
+  ROWS_UNDER = STEP - FOOT_APART;
+
+// What a card says, in three: `top`, the name or the question, and `foot`, what you press and the facts people look for, stay
+// where they are, and `body`, a list of what's between them, scrolls once the card is as tall as one gets. `gap` is between
+// any two, and only a list of rows with room of their own has another. One that fits looks as if it were one piece. Each can be missing. `long` is for a top of many lines, which scrolls too.
+export class CardParts {
+  constructor({ top = null, body = [], foot = null, gap = STEP, long = false }) {
+    Object.assign(this, { top, body: body.filter(Boolean), foot, gap, long });
+  }
+  // All of it as one piece, for a place that isn't a hover card.
+  whole() {
+    return v_flex()
+      .gap(this.gap)
+      .children([this.top, ...this.body, this.foot].filter(Boolean));
+  }
+}
+// Whether words take more lines at the top of a card than leave the rest room to scroll.
+const TOP_LINES = 6;
+export const tooLong = (words, px, room) => typeof words === "string" && textPx(words, px) > TOP_LINES * room;
+
+// Under all of a card whose top or foot stays, and `over` px of picture above it, so the wheel scrolls it from there too: the
+// pointer comes in over the top. It holds nothing, and shares the place of what scrolls, which is laid out after it and so keeps that place within its own ends.
+const DEEP = 100_000;
+const wheels = (id, scroll, over = 0) =>
+  div()
+    .id(`${id}-wheels`)
+    .absolute()
+    .inset_0()
+    .top(-over)
+    .overflow_y_scroll()
+    .track_scroll(scroll)
+    .child(div().h(DEEP));
+
+// How tall the window is, or 0 when that can't be told.
+const windowTall = () => Math.floor((globalThis.window?.viewport_size?.().height ?? 0) / (settings()?.zoom ?? 1));
+// `over` is how tall what stands above the words is, and `tall` how tall this one gets: half a tall window, unless it says.
+const tallest = (over = 0, tall = null) => {
+  const high = windowTall();
+  return high
+    ? Math.max(120, Math.min(tall ?? Math.max(TALL, Math.floor(high / 2)), high - 2 * CLEAR - over))
+    : (tall ?? TALL);
+};
+// And no taller than the roomier side of `box`, or it would cover the row it's about. With hardly any room there for its words, under
+// the `over` px of what stands above them, it does.
+const LEAST = 240;
+const beyond = (box, gap, over) => {
+  const high = windowTall();
+  return box && high ? Math.max(LEAST + over, box.y - gap - CLEAR, high - box.y - box.height - gap - CLEAR) : Infinity;
 };
 
 export const within = (at, box) =>
@@ -80,6 +134,9 @@ export class HoverCards {
     this.next = null;
     this.held = 0;
     this.scroll = ScrollHandle.new();
+    this.told = null;
+    this.scrolled = new Map(); // By id, the opening in which it did.
+    this.before = 0; // How many parts scroll before the body's: its top, when that doesn't stay.
     this.opening = { id: null, count: 0 };
     this.had = new Map();
     this.rows = new Map();
@@ -118,7 +175,9 @@ export class HoverCards {
   // since that would keep the card away. The card opens above it, with `beside` to its right, where a sidebar's card covers
   // none of the rows around it, or with `below` under it, for a row whose own picture is above it. Where it doesn't fit there
   // it's on the other side (place.js).
-  // `content` can be a function, which only the card in use calls, since every draw builds what it's given.
+  // `content` can be a function, which only the card in use calls, since every draw builds what it's given. It hears whether the
+  // card has more than it shows at once, and is called again once that turns out otherwise. One with a heading or something to
+  // press gives `CardParts`, so those stay while the rest scrolls.
   // `head` is what stands over the words from edge to edge, like a picture: { el, high }, or null. `hovers` hears the pointer come onto the card and leave it, and
   // `outside` a press anywhere else while the card is kept (`keeps`). `keys` puts what hears the keyboard on the card. Content that's
   // a list is one child of what scrolls for each part, so `scroll.scroll_to_item` finds one.
@@ -133,7 +192,7 @@ export class HoverCards {
     content,
     {
       width = WIDTH,
-      tall = TALL,
+      tall = null,
       inside: outer = null,
       past = 0,
       beside = false,
@@ -157,14 +216,28 @@ export class HoverCards {
       this.rows.set(id, { tips, own: t.motion.own, lights });
       if (mine || !this.tips) this.tips = tips;
     }
-    const inside = typeof content !== "function" ? content : mine || last ? content() : null;
+    const inside =
+      typeof content !== "function"
+        ? content
+        : mine || last
+          ? content(this.hears(id, mine, last?.scroll ?? this.scroll))
+          : null;
     const want = beside ? "right" : below ? "below" : "above",
       gap = (beside ? BESIDE : OVER) + past;
-    const at = last
-      ? last.at
-      : inside && this.warm
-        ? this.place.at(id, this.rowBox(id), width, tallest(head?.high, tall) + (head?.high ?? 0), want, { end, gap })
-        : { side: want, end, sure: true };
+    const headed = head?.high ?? 0;
+    const settle = (box) =>
+      this.place.at(
+        id,
+        box,
+        width,
+        Math.min(tallest(headed, tall) + headed, beside ? Infinity : beyond(box, gap, headed)),
+        want,
+        {
+          end,
+          gap,
+        },
+      );
+    const at = last ? last.at : inside && this.warm ? settle(this.rowBox(id)) : { side: want, end, sure: true };
     const drawn =
       inside &&
       ((over) =>
@@ -194,6 +267,7 @@ export class HoverCards {
           .text_size(TEXT)
           .line_height(1.45)
           .text_color(t.foreground)
+          .on_scroll_wheel((_e, cx) => cx.stop_propagation()) // Or what's behind the card scrolls too.
           .map(
             this.place.measures(
               id,
@@ -202,7 +276,7 @@ export class HoverCards {
             ),
           )
           .when(Boolean(head), (el) => el.child(head.el))
-          .child(this.within(id, t, inside, head?.high, last?.scroll, tall)));
+          .child(this.within(id, t, inside, headed, last?.scroll, at.most ? at.most - headed : tall)));
     // The gap over or left of a row is padding around it, since a margin there isn't counted in where it opens. One whose
     // height isn't known yet, or that another still stands in for, is out of sight.
     const around = at.side === "above" || at.side === "left",
@@ -256,34 +330,115 @@ export class HoverCards {
     return Boolean(at && this.over.has("row") && this.near?.id === this.on && !within(at, this.near.box));
   }
 
-  // What a card says, which scrolls once it's taller than a card gets.
-  within(id, t, inside, over, scroll = this.scroll, tall = TALL) {
+  // What `content` hears. `told` is what it was last given, or null for a card that never asks. One that scrolled once does until
+  // it's opened again: what it moves to its foot can make it fit, and it would go back and forth for as long as it's up.
+  hears(id, mine, scroll) {
+    if (mine) this.told = null;
+    const nth = this.openingOf(id);
+    const ask = () => {
+      if (moreAt(scroll) !== null) this.scrolled.set(id, nth);
+      const scrolls = this.scrolled.get(id) === nth;
+      if (mine) this.told = scrolls;
+      return scrolls;
+    };
+    return {
+      get scrolls() {
+        return ask();
+      },
+    };
+  }
+  // Herdr lays a card out some frames after it's drawn, more of them on a busy computer, so what it heard can be old by then.
+  sized(id, cx) {
+    if (this.on !== id || this.told !== false) return;
+    cx.timer.after(NEXT, (cx) => {
+      if (this.on === id && this.told === false && moreAt(this.scroll) !== null) this.tell(cx, id);
+    });
+  }
+  // Brings part `i` of the body into view.
+  reveal(i) {
+    this.scroll.scroll_to_item(i + this.before);
+  }
+
+  // What a card says, which scrolls once it's taller than a card gets, all but its top and its foot.
+  within(id, t, inside, over, scroll = this.scroll, tall = null) {
+    const high = tallest(over, tall),
+      parts = inside instanceof CardParts ? inside : new CardParts({ body: [inside].flat(), gap: 0 }),
+      stays = parts.top && !parts.long && high >= TOP_FROM,
+      top = stays ? parts.top : null,
+      { foot, gap } = parts,
+      says = stays || !parts.top ? parts.body : [parts.top, ...parts.body];
+    if (scroll === this.scroll) this.before = says.length - parts.body.length;
+    const apart = Math.min(APART, gap),
+      under = Math.min(FOOT_APART, gap),
+      held = (el) => v_flex().flex_none().px(PAD_X).child(el);
     // It runs to the card's own line, so a row that's cut is cut there and nothing blank is under it.
     return v_flex()
       .relative()
+      .max_h(high - 2)
       .map(tipRoom(t, `${id}-says`, PAD_X))
-      .child(
-        v_flex()
-          .id(`${id}-says`)
-          .max_h(tallest(over, tall) - 2)
-          .overflow_y_scroll()
-          .track_scroll(scroll)
-          // Kept at its own height, or it's squeezed to the card's and there's nothing to scroll.
-          // The padding is on what scrolls: on the list itself, in a card, some of it counts twice and the end is blank.
-          .children(
-            [inside].flat().map((part, i, all) =>
-              v_flex()
-                .flex_none()
-                .px(PAD_X)
-                .when(i === 0, (el) => el.pt(PAD_Y))
-                .when(i === all.length - 1, (el) => el.pb(PAD_Y))
-                .child(part),
-            ),
-          ),
+      .children((top || foot || over) && says.length ? [wheels(id, scroll, over)] : [])
+      .children(
+        top
+          ? [
+              held(top)
+                .pt(PAD_Y)
+                .pb(says.length ? apart : foot ? gap : PAD_Y),
+            ]
+          : [],
       )
-      .children(scrollBar(t, `${id}-says`, scroll, { ends: FLOAT_PAD }));
+      .children(
+        says.length
+          ? [
+              v_flex()
+                .relative()
+                .min_h(0)
+                .on_scroll_wheel((_e, cx) => cx.stop_propagation()) // Or it counts twice, here and in `wheels`.
+                // A new id each time it opens, since Herdr says a size only when it isn't what that id's last was.
+                .child(
+                  div()
+                    .id(`sized-${this.opening.count}-${id}`)
+                    .absolute()
+                    .inset_0()
+                    .on_size_change((_size, cx) => this.sized(id, cx)),
+                )
+                .child(
+                  v_flex()
+                    .id(`${id}-says`)
+                    .min_h(0)
+                    .overflow_y_scroll()
+                    .track_scroll(scroll)
+                    // Kept at its own height, or it's squeezed to the card's and there's nothing to scroll.
+                    // The padding is on what scrolls: on the list itself, in a card, some of it counts twice and the end is blank.
+                    .children(
+                      says.map((part, i) =>
+                        v_flex()
+                          .flex_none()
+                          .px(PAD_X)
+                          .pt(i > 0 ? gap : top ? gap - apart : PAD_Y)
+                          .when(i === says.length - 1, (el) => el.pb(foot ? gap - under : PAD_Y))
+                          .child(part),
+                      ),
+                    ),
+                )
+                .children(
+                  scrollBar(t, `${id}-says`, scroll, {
+                    ends: top && foot ? 0 : FLOAT_PAD,
+                    fades: t.popover,
+                  }),
+                ),
+            ]
+          : [],
+      )
+      .children(
+        foot
+          ? [
+              held(foot)
+                .pt(says.length ? under : top ? 0 : PAD_Y)
+                .pb(PAD_Y),
+            ]
+          : [],
+      );
   }
-
   // `anchor` is the part of what opens that's held to the trigger, and `draw` makes it from its hover handler, or is
   // null with nothing to say yet.
   float(id, trigger, anchor, draw, outer = null) {

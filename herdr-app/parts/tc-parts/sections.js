@@ -60,7 +60,7 @@ import { FLOAT_TALL, findSteps, floatBar, floatCorner, floatRow, floatRule, floa
 import { clock, compact, count, day, duration, moment, thousands } from "./shared/format.js";
 import { gistLines } from "./shared/gist-view.js";
 import { NEEDS, WORK } from "./shared/home-data.js";
-import { HoverCards } from "./shared/hover-card.js";
+import { CARD_ENDS, CARD_SIDE, CardParts, HoverCards } from "./shared/hover-card.js";
 import { answeredCard, docCard, questionCard } from "./shared/inbox-cards.js";
 import { headLamp, lamp, pageEdge, pageLamp } from "./shared/lamp.js";
 import { CARD_RADIUS, ICON, RADIUS, TEXT, WORDS_TALL, isDark, lookOf, nested, raised } from "./shared/look.js";
@@ -109,15 +109,15 @@ const face = (t, words, opts) => div().map(faceOf(t, words, opts).boxed(true));
 const surface = (t, el, w = 340) =>
   v_flex()
     .w(w)
-    .px(14)
-    .py(12)
+    .px(CARD_SIDE - 1)
+    .py(CARD_ENDS)
     .rounded(lookOf(t).box)
     .border_1()
     .border_color(lookOf(t).line)
     .bg(t.popover)
     .map(raised.menu)
     .line_height(1.45)
-    .child(el);
+    .child(el instanceof CardParts ? el.whole() : el);
 const part = (name, draw, more) => ({ name, draw, ...more });
 
 // ---- colors, type and room
@@ -707,9 +707,7 @@ const ROWS = {
         const row = ({ options, ...ask }) => ({ id: `ask-${ask.id}`, ask: { ...ask, options }, action: none }),
           all = [ASK, { ...SHORT, id: "8" }].map(row);
         v.made.at = 1;
-        return [
-          ["Two, the keys on the second", surface(t, v_flex().children(v.made.drawn(t, { rows: all }, all)), 360)],
-        ];
+        return [["Two, the keys on the second", surface(t, v.made.drawn(t, { rows: all }, all), 360)]];
       },
       { make: (cx) => new TabAsks(cx) },
     ),

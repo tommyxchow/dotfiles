@@ -1,12 +1,14 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { loadMod, findAll, screen, text } from "../test/fake-host.mjs";
+import { loadMod, findAll, screen, style, text } from "../test/fake-host.mjs";
 
-const { div } = await import("gpui-kit");
-const { HoverCards } = await loadMod("../shared/hover-card.js"),
-  { tipOn } = await loadMod("../shared/tip.js");
-const t = { border: "#333", popover: "#111", foreground: "#fff" };
+const { div } = await import("gpui-kit"),
+  { ScrollHandle } = await import("gpui-base");
+const { CARD_ENDS, CardParts, HoverCards } = await loadMod("../shared/hover-card.js"),
+  { tipOn } = await loadMod("../shared/tip.js"),
+  { moreAt } = await loadMod("../shared/scroll-bar.js");
+const t = { border: "#333333", popover: "#111111", foreground: "#ffffff", muted: "#888888", dim: "#777777" };
 
 // Three rows, with a pointer that moves between them and a clock.
 function rows() {
@@ -407,4 +409,224 @@ test("a part Herdr never said the pointer left still gets its card when it's bac
   r.to(81, 35);
   r.pass(1500);
   assert.equal(r.up(), "part");
+});
+
+// The card for `parts` in a window `high` tall, as [what stays over the list, the list, what stays under it].
+function laid(tt, parts, high = 1000) {
+  const was = globalThis.window;
+  tt.after(() => {
+    globalThis.window = was;
+  });
+  globalThis.window = { ...was, viewport_size: () => ({ width: 1000, height: high }) };
+  const el = new HoverCards().within("a", t, new CardParts(parts)),
+    list = findAll(el, (n) => n.elementId === "a-says")[0],
+    all = text(el),
+    [over, under] = list ? all.split(text(list)) : [all, ""];
+  return [over, list ? text(list) : null, under];
+}
+const PARTS = { top: "Who", body: ["what", null, "how far"], foot: "how full" };
+
+test("a card's top and foot stay, and only what's between them scrolls", (tt) => {
+  assert.deepEqual(laid(tt, PARTS), ["Who", "whathow far", "how full"]);
+  assert.deepEqual(laid(tt, { ...PARTS, foot: null }), ["Who", "whathow far", ""], "with nothing to press, no foot");
+  assert.deepEqual(laid(tt, { top: "Who" }), ["Who", null, ""], "and nothing to scroll with only a name");
+  assert.deepEqual(laid(tt, { ...PARTS, top: null }), ["", "whathow far", "how full"]);
+});
+test("a top that would leave little to scroll goes with the rest, and the foot still stays", (tt) => {
+  assert.deepEqual(laid(tt, { ...PARTS, long: true }), ["", "Whowhathow far", "how full"]);
+  assert.deepEqual(laid(tt, PARTS, 200), ["", "Whowhathow far", "how full"], "in a short window");
+});
+test("a card that fits has the same gaps in three parts as in one", (tt) => {
+  const was = globalThis.window;
+  tt.after(() => {
+    globalThis.window = was;
+  });
+  globalThis.window = { ...was, viewport_size: () => ({ width: 1000, height: 1000 }) };
+  // All the room over and under words in it, whichever part it's in.
+  const room = (parts) =>
+    findAll(new HoverCards().within("a", t, parts), () => true).reduce(
+      (sum, n) => sum + (style(n, "pt") ?? 0) + (style(n, "pb") ?? 0),
+      0,
+    );
+  for (const gap of [0, 8, 10])
+    for (const parts of [PARTS, { ...PARTS, foot: null }, { ...PARTS, body: [] }, { ...PARTS, top: null }]) {
+      const count = [parts.top, ...parts.body, parts.foot].filter(Boolean).length;
+      assert.equal(
+        room(new CardParts({ ...parts, gap })),
+        2 * CARD_ENDS + (count - 1) * gap,
+        `${gap} ${JSON.stringify(parts)}`,
+      );
+    }
+});
+
+test("a card laid out later than it was drawn is drawn again once it turns out to scroll, and only if it asked", (tt) => {
+  for (const asks of [true, false]) {
+    const cards = new HoverCards(),
+      waits = [],
+      heard = [];
+    let draws = 0;
+    const cx = { notify: () => draws++, timer: { after: (_ms, fn) => waits.push(fn) } },
+      draw = () =>
+        cards.card("a", t, "row", (it) => {
+          if (asks) heard.push(it.scrolls);
+          return new CardParts({ top: "Who", body: ["what"] });
+        });
+    cards.now("a", cx);
+    while (waits.length) waits.shift()(cx);
+    const sized = () => findAll(draw(), (n) => /^sized-/.test(n.elementId ?? ""))[0],
+      list = sized();
+    assert.deepEqual(heard, asks ? [false] : []);
+    draws = 0;
+    cards.scroll.content = 900;
+    list.handlers.on_size_change({ width: 300, height: 400 }, cx);
+    while (waits.length) waits.shift()(cx);
+    assert.equal(draws, asks ? 1 : 0);
+    draw();
+    assert.deepEqual(heard, asks ? [false, true] : []);
+    list.handlers.on_size_change({ width: 300, height: 400 }, cx);
+    while (waits.length) waits.shift()(cx);
+    assert.equal(draws, asks ? 1 : 0, "and not again");
+    cards.hide(cx);
+    while (waits.length) waits.shift()(cx);
+    cards.now("a", cx);
+    assert.notEqual(sized().elementId, list.elementId, "opened again it's told its size again, though it's the same");
+  }
+});
+test("a part of the body is brought into view past a top that scrolls with it", (tt) => {
+  const was = globalThis.window;
+  tt.after(() => {
+    globalThis.window = was;
+  });
+  for (const [high, to] of [
+    [1000, 1],
+    [200, 2],
+  ]) {
+    globalThis.window = { ...was, viewport_size: () => ({ width: 1000, height: high }) };
+    const cards = new HoverCards();
+    cards.within("a", t, new CardParts(PARTS));
+    cards.reveal(1);
+    assert.deepEqual(cards.scroll.scrolledTo.flat(), [to]);
+  }
+});
+test("the wheel scrolls a card from its top and foot too, and never what's behind it", () => {
+  const cards = new HoverCards();
+  cards.now("a", { notify() {}, timer: { after() {} } });
+  const drawn = (parts) => cards.card("a", t, "row", () => new CardParts(parts)),
+    has = (parts) => findAll(drawn(parts), (n) => n.elementId === "a-wheels").length;
+  assert.deepEqual([has(PARTS), has({ top: "Who" }), has({ body: ["what"] })], [1, 0, 0]);
+  let stopped = 0;
+  findAll(drawn(PARTS), (n) => n.elementId === "a-inside")[0].handlers.on_scroll_wheel(
+    {},
+    { stop_propagation: () => stopped++ },
+  );
+  assert.equal(stopped, 1);
+});
+
+test("a list says which ends have more", () => {
+  const at = (y, content) => moreAt(Object.assign(ScrollHandle.new(), { y, content, viewport: 400 }));
+  assert.equal(at(0, 400), null);
+  assert.deepEqual(at(0, 900), { over: false, under: true });
+  assert.deepEqual(at(200, 900), { over: true, under: true });
+  assert.deepEqual(at(500, 900), { over: true, under: false });
+});
+
+test("a card is as tall as half a tall window, and never covers the row it's over or under", (tt) => {
+  const was = globalThis.window;
+  tt.after(() => {
+    globalThis.window = was;
+  });
+  const tall = (high, box, options = {}) => {
+    const mouse = { x: box.x + 1, y: box.y + 1 };
+    globalThis.window = {
+      ...was,
+      viewport_size: () => ({ width: 1000, height: high }),
+      mouse_position: () => mouse,
+    };
+    const cards = new HoverCards();
+    const draw = () => cards.card("a", t, "row", () => new CardParts(PARTS), options),
+      cx = { notify() {}, timer: { after() {} } };
+    draw().handlers.on_mouse_move({ position: mouse, bounds: box }, cx);
+    cards.now("a", cx);
+    cards.warm = true;
+    draw();
+    return cards.place.now.most;
+  };
+  const row = { x: 10, y: 10, width: 100, height: 30 };
+  assert.equal(tall(2160, row, { below: true }), 1080);
+  assert.equal(tall(900, row, { below: true }), 480);
+  assert.equal(tall(400, row, { below: true }), 400 - 40 - 4 - 16);
+  assert.equal(tall(400, row, { beside: true }), 400 - 32, "one beside its row can be as tall as the window");
+  assert.equal(tall(240, row, { below: true }), 208, "and with hardly any room it covers it after all");
+  const mid = { x: 10, y: 410, width: 100, height: 180 };
+  assert.equal(tall(1000, mid, { below: true }), 390);
+  assert.equal(
+    tall(1000, mid, { below: true, head: { el: "", high: 300 } }),
+    540,
+    "the words under a picture keep room to be read",
+  );
+});
+
+test("a card that fits again once it moved something to its foot stays as it is until it's opened again", () => {
+  // Its whole height is `past` over its limit, and 4 less with what it moved at its foot. Herdr lays it out a frame after a draw.
+  for (const past of [-2, 0, 2, 4, 6, 40]) {
+    const cards = new HoverCards(),
+      waits = [],
+      heard = [],
+      limit = 478;
+    let now = 0,
+      size = null,
+      dirty = false;
+    const cx = {
+      notify: () => (dirty = true),
+      timer: { after: (ms, fn) => waits.push({ at: now + ms, fn }) },
+    };
+    const draw = () => {
+      const el = cards.card("a", t, "row", ({ scrolls }) => {
+        heard.push(scrolls);
+        return new CardParts({ top: "Who", body: ["what"], foot: heard.at(-1) && "links" });
+      });
+      const sized = findAll(el, (n) => /^sized-/.test(n.elementId ?? ""))[0],
+        foot = heard.at(-1);
+      if (!sized) return;
+      waits.push({
+        at: now + 16,
+        fn: () => {
+          const whole = limit + past - (foot ? 4 : 0),
+            stays = foot ? 80 : 40,
+            view = Math.min(whole, limit) - stays;
+          Object.assign(cards.scroll, { viewport: view, content: whole - stays });
+          if (size !== view) sized.handlers.on_size_change({ width: 300, height: (size = view) }, cx);
+        },
+      });
+    };
+    cards.now("a", cx);
+    draw();
+    dirty = false;
+    while (waits.length && now < 3000) {
+      waits.sort((a, b) => a.at - b.at);
+      const next = waits.shift();
+      now = next.at;
+      next.fn(cx);
+      if (dirty) draw();
+      dirty = false;
+    }
+    assert.ok(heard.length <= 4, `${past}: drawn ${heard.length} times`);
+    assert.equal(heard.at(-1), past > 0, String(past));
+  }
+});
+test("a height it had with other room doesn't say which side it goes on", async () => {
+  const { Placing } = await loadMod("../shared/place.js");
+  const was = globalThis.window;
+  globalThis.window = { ...was, viewport_size: () => ({ width: 1000, height: 1000 }) };
+  try {
+    const at = (tall, cap, most) => {
+      const place = new Placing();
+      place.talls.set("a", { tall, most: cap });
+      return place.at("a", { x: 10, y: 420, width: 100, height: 100 }, 300, most, "above", { gap: 4 }).sure;
+    };
+    assert.equal(at(300, 300, 460), false, "one that was cut is measured again");
+    assert.equal(at(200, 300, 460), true, "one that wasn't is as tall as it was");
+  } finally {
+    globalThis.window = was;
+  }
 });
