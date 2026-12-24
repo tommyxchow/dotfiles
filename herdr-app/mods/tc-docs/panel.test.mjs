@@ -296,6 +296,35 @@ test("a press after the docs couldn't be read reads them again", async () => {
   assert.equal(docs.error, null);
 });
 
+test("a doc pressed anywhere after the docs couldn't be read reads them again, once, and opens", async () => {
+  const { docs, cx } = await open(),
+    { exec } = host.state;
+  let asked = 0;
+  host.state.exec = async () => {
+    asked++;
+    throw new Error("busy");
+  };
+  docs.docs = null;
+  docs.at = "tab1";
+  await docs.load(cx);
+  const press = () => {
+    host.state.shared["tc.docs.open"] = { path: `${PLANS}/report.md`, tab: "tab1", at: Date.now() };
+  };
+  press();
+  asked = 0;
+  for (let i = 0; i < 5; i++) {
+    docs.takeHandoff(cx);
+    await settle();
+  }
+  assert.equal(asked, 1);
+  host.state.exec = exec;
+  await new Promise((done) => setTimeout(done, 2)); // Another press is at another moment.
+  press();
+  docs.takeHandoff(cx);
+  for (let i = 0; i < 4; i++) await settle();
+  assert.equal(docs.doc()?.title, "The report");
+});
+
 test("as Herdr starts, the last list's docs are read while the system still lists them, and one that's gone stays out", async (t) => {
   const files = { "a.md": "# A\n\na\n", "b.md": "# B\n\nb\n" },
     kept = ["a.md", "gone.md"].map((name) => ({ path: `${PLANS}/${name}`, title: name, at: NOW }));

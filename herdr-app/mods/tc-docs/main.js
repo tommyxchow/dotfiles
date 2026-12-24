@@ -178,7 +178,7 @@ import {
 import { capital, named, shownLetter } from "./shared/decision.js";
 import { answersTo, askedAt, isChanged } from "./shared/doc-answers.js";
 import { Widths } from "./shared/widths.js";
-import { oneRead } from "./shared/one-read.js";
+import { oneRead, TIMER } from "./shared/one-read.js";
 import { SLIDES, hush, hushed } from "./shared/quiet.js";
 import { pastes } from "./shared/paste.js";
 import { pagesPlace } from "./shared/page-buttons.js";
@@ -762,19 +762,24 @@ export default class Docs extends View {
   keepUp(cx) {
     cx.timer.every(1000, () => {
       if (playing()) return;
+      const began = Date.now();
       saveNext();
       retireHome();
       tidyTwins();
       if (this.width) fitPages();
       if (this.docs)
-        oneRead(() => {
-          follow(this.docs);
-          settleNamed(this.docs);
-          publishQuestions(this.docs);
-          publishPlans(this.docs);
-          followSends();
-          this.bringBack();
-        });
+        oneRead(
+          () => {
+            follow(this.docs);
+            settleNamed(this.docs);
+            const sessions = sessionFinder();
+            publishQuestions(this.docs, sessions);
+            publishPlans(this.docs, sessions);
+            followSends();
+            this.bringBack();
+          },
+          TIMER - (Date.now() - began),
+        );
     });
     cx.spawn(async (cx) => {
       for (;;) {
@@ -1208,7 +1213,10 @@ export default class Docs extends View {
     } // One that names a page's own tab is no other's.
     const turns = want.there && !want.path && !want.stays; // A press on a page's button, which the fill slides for.
     if (turns) hush(SLIDES);
-    if (want.path && !this.docs) return;
+    if (want.path && !this.docs) {
+      if (this.error && Date.now() - want.at <= HANDOFF_MS) this.readSince(want.at, cx); // They may be readable now.
+      return;
+    }
     // One saved after this list was read, like a doc the sidebar has just heard of, isn't in it yet, so
     // the list is read again before the doc counts as gone.
     if (

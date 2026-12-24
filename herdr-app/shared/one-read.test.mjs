@@ -53,3 +53,18 @@ test("a stretch Herdr cut off leaves nothing read for a click after it", async (
     });
   });
 });
+
+test("a timer's longer stretch still copies each thing once, and ends before Herdr would cut it off", async (t) => {
+  const { read, oneRead, TIMER, copies } = await counting({ a: 1 });
+  t.mock.timers.enable({ apis: ["Date"], now: 1000 });
+  oneRead(() => {
+    read("a");
+    t.mock.timers.tick(TIMER - 1);
+    read("a");
+    assert.equal(copies(), 1);
+    t.mock.timers.tick(1);
+    read("a");
+    assert.equal(copies(), 2);
+  }, TIMER);
+  assert.ok(TIMER < 500);
+});

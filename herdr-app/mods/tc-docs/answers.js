@@ -402,22 +402,17 @@ const choices = (q) =>
     ...reason(flat(o.body) || plain(o.shows ?? "").trim()),
     recommended: o.recommended,
   }));
-export function publishQuestions(docs) {
-  const now = Date.now();
+export function publishQuestions(docs, sessions = sessionFinder()) {
+  const now = Date.now(),
+    all = terminals();
   const asking = docs
     .map((doc) => {
       adopt(doc);
-      const questions = questionsIn(doc),
-        needs = needsYou(doc, state());
-      if (
-        !questions.length ||
-        (!needs &&
-          !questions.some((q) => {
-            const answer = answersTo(doc).said[q.key];
-            return now - answer?.sent < JUST_SENT || isChanged(answer);
-          }))
-      )
-        return null;
+      const questions = questionsIn(doc);
+      if (!questions.length) return null; // Most docs, and this runs each second.
+      const needs = needsYou(doc, state()),
+        { said } = answersTo(doc);
+      if (!needs && !questions.some((q) => now - said[q.key]?.sent < JUST_SENT || isChanged(said[q.key]))) return null;
       return {
         key: doc.key,
         path: doc.path,
@@ -426,7 +421,7 @@ export function publishQuestions(docs) {
         asked: askedAt(doc),
         needs,
         whole: !missedSome(doc),
-        to: asker(doc),
+        to: asker(doc, sessions, all),
         questions: questions.map((q) => {
           const index = pictureOf(doc, q),
             { src } = doc.blocks[index] ?? {};
@@ -447,9 +442,8 @@ export function publishQuestions(docs) {
 
 // Whose plan each doc is, the newest where a session has two.
 const isPlan = ({ path }) => /\/(?:docs\/[^/]+\/plan|\.claude\/plans\/[^/]+)\.md$/i.test(path);
-export function publishPlans(docs) {
-  const found = new Map(),
-    sessions = sessionFinder();
+export function publishPlans(docs, sessions = sessionFinder()) {
+  const found = new Map();
   // Settled only once all of its plans are: a write-up it finished since doesn't end the plan it's still on.
   for (const doc of docs.filter(isPlan).sort((a, b) => b.at - a.at)) {
     const { address } = sessions.of(doc, taskName(doc)) ?? {};

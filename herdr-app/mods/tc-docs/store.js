@@ -177,6 +177,7 @@ async function readAhead(rest) {
   for (const known of shared(DOC_LIST) ?? []) await readKnown(known, rest).catch(() => null);
 }
 
+const AHEAD = 100; // How many files are asked for at a time.
 async function readDocs(wait, busy) {
   const turn = ++asked,
     first = !latest,
@@ -185,12 +186,16 @@ async function readDocs(wait, busy) {
   // On macOS the times are whole seconds, so a save in the same second as the last, at the same size,
   // looks like no save at all. A file saved this lately is read again.
   const kept = (known, { at, size }) => known?.at === at && known.size === size && Date.now() - at > SAME_SECOND;
-  // All asked for at once, since each takes a while to come and none of that holds the window up.
-  const texts = files.map((file) => {
-    const text = kept(parsed.get(file.path)?.doc, file) ? null : (async () => readTextFile(file.path))();
-    text?.catch(() => {});
-    return text;
-  });
+  // Asked for well ahead, since each takes a while to come and none of that holds the window up. Not all at once: Herdr refuses
+  // the 1025th thing a mod waits for, and the rest of what our panels do then too.
+  const texts = [];
+  const askTo = (end) => {
+    for (const file of files.slice(texts.length, end)) {
+      const text = kept(parsed.get(file.path)?.doc, file) ? null : (async () => readTextFile(file.path))();
+      text?.catch(() => {});
+      texts.push(text);
+    }
+  };
   const docs = [];
   const load = async ({ path, at, size }, coming) => {
     const last = parsed.get(path),
@@ -224,7 +229,10 @@ async function readDocs(wait, busy) {
       return known ? { ...known, stale: true } : null; // Often a save still going on, and the next one reads it again.
     }
   };
-  for (const [i, file] of files.entries()) docs.push(await load(file, texts[i]));
+  for (const [i, file] of files.entries()) {
+    askTo(i + AHEAD);
+    docs.push(await load(file, texts[i]));
+  }
   await rest();
   // Two saves close together list twice, and the older list can land last.
   if (turn > landed) {

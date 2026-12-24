@@ -4,11 +4,12 @@
 import { shared, setShared } from "herdr";
 
 let held = null,
-  since = 0; // What's been read in the stretch under way, by key, and when it began.
+  since = 0, // What's been read in the stretch under way, by key, and when it began.
+  most = 0; // And how long it may go on.
 // Less than Herdr lets a draw go on, which is about 50ms. One it cuts off never gets to its `finally`, and a click
 // after it has to find what's kept now, or it would write over an answer. Work that goes on longer reads afresh.
 const LONGEST = 40;
-const under = () => held && Date.now() - since < LONGEST;
+const under = () => held && Date.now() - since < most;
 
 // What's under `key`, to read and never to change. A change goes through `write`.
 export function read(key) {
@@ -21,12 +22,15 @@ export function write(key, value) {
   setShared(key, value);
 }
 
+// How long a timer's step may go on from its start, as Herdr cuts that off at 500ms.
+export const TIMER = 400;
 // Runs `work` with each key read at most once, and again after a `write`. It can't wait on anything,
-// since what another mod writes meanwhile wouldn't be seen.
-export function oneRead(work) {
+// since what another mod writes meanwhile wouldn't be seen. `longest` is what's left of a timer's step.
+export function oneRead(work, longest = LONGEST) {
   if (under()) return work();
   held = new Map();
   since = Date.now();
+  most = longest;
   try {
     return work();
   } finally {
