@@ -187,6 +187,74 @@ test("typed words are told from the suggestion Claude Code draws in their place"
   assert.equal(typedIn(box("!\xa0/exit")), "! /exit", "and one that's about to isn't our own /exit");
 });
 
+// Claude Code's /buddy pet stands right of the box, and above it on a narrow window. It leaves on January 3, and this can go then.
+test("the pet beside the box isn't a draft, and words typed next to it are", () => {
+  const line = (n) => "─".repeat(n),
+    gap = (n) => " ".repeat(n);
+  // As `hc attach --observe` painted them on 12/24.
+  const screens = {
+    empty: [
+      `\x1b[0m\x1b[38;2;136;136;136m${line(186)}\x1b[0m    \x1b[0m\x1b[38;2;168;168;168m.---.\x1b[0m`,
+      `❯\xa0\x1b[0m\x1b[2mTry "write a test for <filepath>"${gap(152)}\x1b[0m\x1b[38;2;168;168;168mY\xa0(\xa0°>°\xa0)\xa0Y\x1b[0m`,
+      `\x1b[0m\x1b[38;2;136;136;136m${line(186)}\x1b[0m\x1b[38;2;168;168;168m  \\.\`---´./\x1b[0m`,
+      `  \x1b[0m\x1b[38;2;168;168;168mHaiku 5.5 1M \x1b[0m\x1b[38;5;8mmedium | 7d \x1b[0m\x1b[38;2;168;168;168m15%${gap(158)}(___:___)\x1b[0m`,
+    ],
+    short: [
+      `\x1b[0m\x1b[38;2;136;136;136m${line(186)}\x1b[0m    \x1b[0m\x1b[38;2;168;168;168m.---.\xa0\xa0Y\x1b[0m`,
+      `❯\xa0fix it${gap(179)}\x1b[0m\x1b[38;2;168;168;168mY\xa0(\xa0°>°\xa0)\xa0|\x1b[0m`,
+      `\x1b[0m\x1b[38;2;136;136;136m${line(186)}\x1b[0m\x1b[38;2;168;168;168m  \\.\`---´./\x1b[0m`,
+      `  \x1b[0m\x1b[38;2;168;168;168mHaiku 5.5 1M \x1b[0m\x1b[38;5;8mmedium | 7d \x1b[0m\x1b[38;2;168;168;168m15%${gap(158)}(___:___)\x1b[0m`,
+    ],
+    long: [
+      `\x1b[0m\x1b[38;2;136;136;136m${line(96)}\x1b[0m`,
+      `❯\xa0please check the list on the settings page and then the one on the profile page too since         \x1b[0m\x1b[38;2;168;168;168m.---.\x1b[0m`,
+      `  both of them load twice and nobody has said why that is so far or when it began${gap(16)}\x1b[0m\x1b[38;2;168;168;168mY\xa0(\xa0°>°\xa0)\xa0Y\x1b[0m`,
+      `\x1b[0m\x1b[38;2;136;136;136m${line(96)}  \x1b[0m\x1b[38;2;168;168;168m\\.\`---´./\x1b[0m`,
+      `  \x1b[0m\x1b[38;2;168;168;168mHaiku 5.5 1M \x1b[0m\x1b[38;5;8mmedium | 7d \x1b[0m\x1b[38;2;168;168;168m15%${gap(68)}(___:___)\x1b[0m`,
+    ],
+    speaking: [
+      `${gap(73)}\x1b[0m\x1b[38;2;168;168;168m│ \x1b[0m\x1b[3mChewing cables, feeling          \x1b[0m\x1b[38;2;168;168;168m│\x1b[0m`,
+      `${gap(73)}\x1b[0m\x1b[38;2;168;168;168m│ \x1b[0m\x1b[3mmischievous today.${gap(15)}\x1b[0m\x1b[38;2;168;168;168m│\x1b[0m`,
+      `\x1b[0m\x1b[38;2;215;119;87m* Infusing… \x1b[0m\x1b[38;2;168;168;168m(1s · ↓ 38 tokens · \x1b[0m\x1b[38;2;193;193;193mthinking\x1b[0m\x1b[38;2;168;168;168m)${gap(32)}╰${line(34)}╯\x1b[0m`,
+      `\x1b[0m\x1b[38;2;215;119;87m  \x1b[0m\x1b[38;2;168;168;168m⎿ \xa0Tip: /interfaces:explain-interface plus a URL shows how a site or effect was built.${gap(14)}\\\x1b[0m`,
+      ``,
+      `\x1b[0m\x1b[38;2;136;136;136m${line(96)} \x1b[0m   \x1b[0m\x1b[38;2;168;168;168m.---.\x1b[0m`,
+      `\x1b[0m\x1b[38;2;168;168;168m❯\xa0   \x1b[0m \x1b[0m\x1b[38;2;168;168;168m${gap(91)}Y\xa0(\xa0°>°\xa0)\xa0Y\x1b[0m`,
+      `\x1b[0m\x1b[38;2;136;136;136m${line(96)} \x1b[0m \x1b[0m\x1b[38;2;168;168;168m\\.\`---´./\x1b[0m`,
+      `  \x1b[0m\x1b[38;2;168;168;168mHaiku 5.5 1M \x1b[0m\x1b[38;5;8mmedium | \x1b[0m\x1b[38;2;168;168;168m17% \x1b[0m\x1b[38;5;8m69K/400K | 7d \x1b[0m\x1b[38;2;168;168;168m16%${gap(53)}(___:___)\x1b[0m`,
+    ],
+    narrow: [
+      `${gap(16)}\x1b[0m\x1b[38;2;168;168;168m(°>°) \x1b[0m\x1b[3m\x1b[38;2;168;168;168mHi, I'm munching on your cables.\x1b[0m\x1b[38;2;168;168;168m  [-]\x1b[0m`,
+      ``,
+      `\x1b[0m\x1b[38;2;136;136;136m${line(60)}\x1b[0m`,
+      `\x1b[0m\x1b[38;2;168;168;168m❯\xa0\x1b[0m`,
+      `\x1b[0m\x1b[38;2;136;136;136m${line(60)}\x1b[0m`,
+      `  \x1b[0m\x1b[38;2;168;168;168mHaiku 5.5 1M \x1b[0m\x1b[38;5;8mmedium | 7d \x1b[0m\x1b[38;2;168;168;168m16%\x1b[0m`,
+    ],
+  };
+  const words = Object.fromEntries(
+    Object.entries(screens).map(([name, rows]) => [name, typedIn(rows.join("\n")).replace(/\s+/g, " ")]),
+  );
+  assert.deepEqual(words, {
+    empty: "",
+    short: "fix it",
+    long: "please check the list on the settings page and then the one on the profile page too since both of them load twice and nobody has said why that is so far or when it began",
+    speaking: "",
+    narrow: "",
+  });
+  // Another account's pet, with a line in its own drawing, and rows whose wide characters fill two columns each.
+  const beside = (inside, wide) =>
+    `${line(40)}    ──^──\n${inside}${gap(40 - wide)} ( ─.─ )\n${line(40)}  ─────\n  Opus 5.6`;
+  assert.equal(typedIn(beside("❯\xa0", 2)), "");
+  assert.equal(typedIn(beside("❯\xa0\x1b[2mship it 🚀 日本\x1b[0m", 17)), "", "a suggestion");
+  assert.equal(typedIn(beside("❯\xa0ship it 🚀 日本", 17)), "ship it 🚀 日本");
+  assert.equal(typedIn(beside("❯\xa0/exit", 7)), "/exit", "our own, just typed");
+  // A named session has its name in the top edge, so only the bottom one is whole.
+  const named = (inside) => beside(inside, inside.length).replace(line(40), `${line(35)} hq ─`);
+  assert.equal(typedIn(named("❯\xa0")), "");
+  assert.equal(typedIn(named(`❯\xa0${gap(34)}ok`)), "ok", "words past where the name starts");
+});
+
 // A repo with an origin and its first commit on main, made once and copied for each test, since Git takes a second to make one.
 const made = realpathSync.native(mkdtempSync(join(tmpdir(), "finish-made-")));
 after(() => rmSync(made, { recursive: true, force: true, maxRetries: 5 }));

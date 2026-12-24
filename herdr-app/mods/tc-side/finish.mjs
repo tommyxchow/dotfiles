@@ -255,6 +255,17 @@ export function scheduled(found, now = Date.now()) {
 
 // ---- the words waiting in its input
 
+// The part of a painted row left of a column, with every color code kept. A wide character, like an emoji, takes two columns.
+const WIDE = /[\p{Emoji_Presentation}\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\uff00-\uff60]/u;
+function within(row, edge) {
+  let at = 0;
+  return row.replace(/\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)|\x1b\[[\d;:?<=>]*[ -/]*[@-~]|./gsu, (one) => {
+    if (one[0] === "\x1b" || /[\p{M}\u200d]/u.test(one)) return one;
+    at += WIDE.test(one) ? 2 : 1;
+    return at > edge ? "" : one;
+  });
+}
+
 // What `hc attach --observe` paints, with its colors. Null when no input box is on it, like under a menu. Claude Code's
 // own suggestion sits in the box too, and only being dim tells it from typed words. A shell command keeps its !, so none reads
 // as nothing typed or as our own /exit.
@@ -270,8 +281,11 @@ export function typedIn(paint) {
     [top, bottom] = rules.slice(-2);
   const mark = bottom === undefined ? "" : plain(rows[top + 1])[0];
   if (mark !== "❯" && mark !== "!") return null;
+  // Claude Code's /buddy pet stands past the box's right edge, in its rows. It leaves on January 3, and `within` can go then.
+  const edge = Math.max(...[top, bottom].map((i) => plain(rows[i]).match(/^─+/)[0].length));
   const box = rows
     .slice(top + 1, bottom)
+    .map((row) => within(row, edge))
     .join("\n")
     .replace(/\x1b\[2m[\s\S]*?(\x1b\[(?:0|22)?m|$)/g, "");
   return plain(box)
