@@ -16,7 +16,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
-import { partsOf } from "../herdr-app/shared/ship-times.js";
+import { landingOf, partsOf } from "../herdr-app/shared/ship-times.js";
 import { allEntries } from "./activity.mjs";
 
 const MINUTE = 60_000,
@@ -27,6 +27,8 @@ const DIR = path.join(os.homedir(), ".local", "state", "slow-steps");
 export const LIMITS = {
   ci: { most: 10, lost: 60 },
   "waiting to go live": { most: 20, lost: 120, says: "Finished work waiting to go live" },
+  // Half of 38 landings on 12/24 took 20 minutes or less, with one to three review rounds in each.
+  landing: { most: 30, lost: 120, says: "Finished work, from its first final review to live" },
   tests: { most: 3, lost: 30, varies: true, says: "The tests that cover a change, run here" },
   install: { most: 1, lost: 20, says: "The installer" },
   hooks: { most: 0.05, lost: 15, says: "Hooks that took 3 seconds or more" },
@@ -154,20 +156,21 @@ function note(step, seconds, now) {
   fs.appendFileSync(path.join(DIR, monthOf(now)), `${Math.floor(now / 1000)} ${seconds} ${step}\n`);
   for (const old of months().slice(0, -3)) fs.rmSync(path.join(DIR, old), { force: true });
 }
+// What waited for a person isn't in either: that's no step to make faster.
+export const waitsOf = (entries) =>
+  entries
+    .filter(({ kind, took }) => kind === "shipped" && took)
+    .flatMap(({ at, took }) => {
+      const landing = landingOf(took),
+        waited = partsOf(took).find(({ id }) => id === "land")?.ms ?? 0;
+      return [
+        ...(took.ready ? [{ step: "waiting to go live", at, minutes: waited / MINUTE }] : []),
+        ...(landing === null ? [] : [{ step: "landing", at, minutes: landing / MINUTE }]),
+      ];
+    });
 const waits = () => {
   try {
-    return allEntries()
-      .filter(({ kind, took }) => kind === "shipped" && took?.ready)
-      .map(({ at, took }) => ({
-        step: "waiting to go live",
-        at,
-        minutes:
-          sum(
-            partsOf(took)
-              .filter(({ id }) => id === "land")
-              .map(({ ms }) => ms),
-          ) / MINUTE,
-      }));
+    return waitsOf(allEntries());
   } catch {
     return [];
   }

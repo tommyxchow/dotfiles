@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { entriesIn } from "./activity.js";
-import { partsOf, tookFrom, tookSays } from "./ship-times.js";
+import { landingOf, partsOf, tookFrom, tookSays, usualOf } from "./ship-times.js";
 
 const at = (hour, minute = 0, day = 19) => new Date(2026, 11, day, hour, minute).getTime();
 const rowsOf = (took) => tookFrom(took).rows.map(({ label, value }) => `${label} ${value}`);
@@ -62,6 +62,78 @@ test("the time from an ask to its push, in its parts, whenever the ask was marke
     rowsOf(took(...WHOLE)).join(", "),
     "You asked 9:00am, First message 9:30am, Said it was ready 10:00am, Pushed 11:20am",
   );
+});
+
+test("waiting for a go isn't waiting to go live, and what another message asked for first doesn't end it", () => {
+  const its = [
+    waits("a", [10, 0], { began: iso(9, 0) }),
+    waits("a", [10, 40], { began: iso(9, 0), resumed: iso(10, 30) }),
+    push("a", [11, 20]),
+    closed("a", [11, 25], { resumed: iso(11, 10) }),
+  ];
+  assert.deepEqual(parts(...its), { build: 60, held: 70, land: 10 });
+  assert.equal(tookSays(took(...its)), "Live in 2h 20m with 1h 10m of it waiting for a go");
+  assert.equal(
+    rowsOf(took(...its)).join(", "),
+    "First message 9:00am, Said it was ready 10:00am, Got its go 11:10am, Pushed 11:20am",
+  );
+  const later = [...its.slice(0, 1), push("a", [10, 5]), closed("a", [11, 25], { resumed: iso(11, 10) })];
+  assert.deepEqual(parts(...later), { build: 60, land: 5 }, "one after the push is about something else");
+});
+
+test("landing runs from the first final review to the push, less what it was held for", () => {
+  const review = { reviewed: iso(9, 40) };
+  assert.equal(
+    landingOf(took(push("a", [10, 10]), closed("a", [10, 15], { began: iso(9, 0), ...review }))),
+    30 * 60_000,
+  );
+  assert.equal(
+    landingOf(
+      took(
+        waits("a", [10, 0], { began: iso(9, 0), ...review }),
+        push("a", [11, 20]),
+        closed("a", [11, 25], { resumed: iso(11, 10) }),
+      ),
+    ),
+    30 * 60_000,
+  );
+  assert.equal(landingOf(took(...WHOLE)), null, "no review is known");
+  const twice = [
+    waits("a", [10, 0], { began: iso(9, 0), ...review }),
+    waits("b", [10, 50], { began: iso(9, 0), resumed: iso(10, 30), ...review }),
+    push("b", [11, 5]),
+    closed("b", [11, 10], { resumed: iso(11, 0) }),
+  ];
+  const { took: its } = entriesIn([text(...twice)]).find((entry) => entry.took);
+  assert.equal(landingOf(its), 45 * 60_000, "each stop comes off");
+  const after = [
+    waits("a", [10, 0], { began: iso(9, 0) }),
+    push("a", [11, 0]),
+    closed("a", [11, 5], { resumed: iso(10, 30), reviewed: iso(10, 40) }),
+  ];
+  assert.equal(landingOf(took(...after)), 20 * 60_000, "a review after the go");
+  const later = [
+    waits("a", [10, 0], { began: iso(9, 0), ...review }),
+    push("a", [12, 0]),
+    closed("a", [12, 40], { resumed: iso(12, 30) }),
+  ];
+  assert.equal(landingOf(took(...later)), 140 * 60_000, "a message after the push was no go");
+});
+
+test("where the time went keeps the wait for a go, though only one of them had one", () => {
+  const ready = (from, go) => ({
+    started: { at: at(9, 0) },
+    ready: { at: at(10, 0) },
+    ...(go && { go: { at: at(...go) } }),
+    live: { at: at(...from) },
+  });
+  const says = (...them) => usualOf(them).parts.map(({ says }) => says);
+  assert.deepEqual(says(ready([10, 20]), ready([10, 20]), ready([13, 20], [13, 0])), [
+    "building",
+    "waiting for a go",
+    "waiting to go live",
+  ]);
+  assert.deepEqual(says(ready([10, 20])), ["building", "waiting to go live"], "none is left out");
 });
 
 test("a session on its own, with no ask, has what its first message and its push say", () => {

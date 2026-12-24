@@ -33,6 +33,38 @@ export function titleIn(lines) {
     .map((text) => JSON.parse(text))[0];
 }
 
+// Two times in the end of a transcript, in ms, each 0 when there's none: when a person or HQ first wrote after `held`, which is
+// when a session stopped with its work ready, and when the first final review after `began` was started. What another worker
+// says is no go, like one that has the turn before it.
+export function landingIn(lines, { held, began }) {
+  const first = (after, marks, is) => {
+    if (!after) return 0;
+    for (const line of lines) {
+      if (!marks.test(line)) continue;
+      let said;
+      try {
+        said = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      const at = Date.parse(said.timestamp);
+      if (at > after && is(said)) return at;
+    }
+    return 0;
+  };
+  const isGo = ({ origin, attachment }) =>
+      [origin ?? attachment?.origin].some(
+        (one) => one?.kind === "human" || (one?.kind === "peer" && one.name === "hq"),
+      ),
+    isReview = ({ message }) =>
+      Array.isArray(message?.content) &&
+      message.content.some(({ type, input }) => type === "tool_use" && /^(tc:)?reviewer$/.test(input?.subagent_type));
+  return {
+    resumed: first(held, /"kind":\s*"(human|peer)"/, isGo),
+    reviewed: first(began, /"subagent_type":\s*"(tc:)?reviewer"/, isReview),
+  };
+}
+
 // When the first message a person typed after `after` was sent, in ms, or null when that can't be told: a part of the file
 // this doesn't read could hold an earlier one. HQ's brief to a worker counts, and what other sessions and programs say doesn't.
 const HEAD = 4 * 1024 * 1024;

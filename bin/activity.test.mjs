@@ -1040,6 +1040,40 @@ test("a day's numbers: the usual time, where it went, and a cost only from sessi
   for (const day of ["soon", "2026-13-45", "2026-02-30"]) assert.equal(cli(["times", day]).status, 64);
 });
 
+test("a closing message says when the one before it got its go, and when its first final review began", () => {
+  const { home, folder, env, git, commit, push, said } = project(),
+    file = join(home, "s1.jsonl"),
+    at = (minutes) => new Date(Date.now() + minutes * 60_000).toISOString();
+  const message = (minutes, origin) =>
+      JSON.stringify({ type: "user", timestamp: at(minutes), origin, message: { content: "go" } }),
+    agent = (minutes, subagent_type) =>
+      JSON.stringify({
+        type: "assistant",
+        timestamp: at(minutes),
+        message: { content: [{ type: "tool_use", name: "Agent", input: { subagent_type } }] },
+      });
+  const lines = [
+    message(-60, { kind: "human" }),
+    agent(-30, "critic"),
+    agent(-20, "tc:reviewer"),
+    agent(-10, "reviewer"),
+  ];
+  const close = () => {
+    writeFileSync(file, lines.join("\n"));
+    ended(home, DONE, { cwd: folder, transcript_path: file }, env);
+    const { resumed, reviewed } = said().at(-1);
+    return { resumed, reviewed };
+  };
+  const reviewed = JSON.parse(lines[2]).timestamp;
+  commit("feat: nav");
+  assert.deepEqual(close(), { resumed: undefined, reviewed }, "nothing was held yet");
+  lines.push(message(1, { kind: "peer", name: "tabs" }), message(2, { kind: "task-notification" }));
+  assert.equal(close().resumed, undefined, "what another worker says is no go");
+  lines.push(message(3, { kind: "peer", name: "hq" }), message(4, { kind: "human" }));
+  push();
+  assert.deepEqual(close(), { resumed: JSON.parse(lines[6]).timestamp, reviewed });
+});
+
 test("a closing message says when a person's first message for that work was", () => {
   const { home, folder, env, git, commit, push, pushed, said } = project(),
     file = join(home, "s1.jsonl"),

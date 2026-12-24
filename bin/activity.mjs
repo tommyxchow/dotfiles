@@ -98,7 +98,7 @@ import { PARTS } from "../herdr-app/shared/changed-parts.js";
 import { bare, ownTitle } from "../herdr-app/shared/titles.js";
 import { STORY_MAX, cut, plain, summaryIn, uncoded } from "../herdr-app/mods/tc-side/summary.mjs";
 import { UNITS_PER_DOLLAR, report as spent } from "./token-spend.mjs";
-import { firstTyped, titleIn, transcriptTail } from "./transcript.mjs";
+import { firstTyped, landingIn, titleIn, transcriptTail } from "./transcript.mjs";
 
 // A title is one plain sentence that a sidebar shows in two lines. The longest on 12/19, picked by
 // hand, had 66 characters, so twice that is already a story and belongs in --more.
@@ -632,7 +632,15 @@ function close(input, now = Date.now()) {
   const out = passed.filter(
     (line) => fixed.includes(line) || line.session === session || line.carries?.some((one) => own.has(one)),
   );
-  const began = session && firstTyped(said.transcript_path, Math.max(0, ...out.map((line) => line.since || line.at)));
+  const wentAt = Math.max(0, ...out.map((line) => line.since || line.at)),
+    began = session && firstTyped(said.transcript_path, wentAt);
+  const stopped = lines.findLast((line) => line.closed && line.session === session && (line.repo ?? "") === repo),
+    { resumed, reviewed } = session
+      ? landingIn(transcriptTail(said.transcript_path), {
+          held: stopped?.ahead ? stopped.at : 0,
+          began: wentAt || began,
+        })
+      : {};
   append(
     {
       id,
@@ -649,6 +657,8 @@ function close(input, now = Date.now()) {
       report,
       doc,
       ...(began && { began: new Date(began).toISOString() }),
+      ...(resumed && { resumed: new Date(resumed).toISOString() }),
+      ...(reviewed && { reviewed: new Date(reviewed).toISOString() }),
     },
     now,
   );

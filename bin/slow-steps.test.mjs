@@ -6,7 +6,7 @@ import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
-import { linesOf, runsOf, sayOf, slowOn, stillTold, unheard, week } from "./slow-steps.mjs";
+import { linesOf, runsOf, sayOf, slowOn, stillTold, unheard, waitsOf, week } from "./slow-steps.mjs";
 
 const at = (day, hour, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();
 const runs = (step, day, minutes, count = 10, hour = 9) =>
@@ -68,6 +68,31 @@ test("a step that was always slow isn't called usually fast", () => {
 test("the tests are held to their limit only, since how long they take goes by what changed", () => {
   assert.deepEqual(slow(at(19, 12), runs("tests", 18, 0.3), runs("tests", 19, 3.5, 40)), []);
   assert.deepEqual(slow(at(19, 12), runs("tests", 18, 0.3), runs("tests", 19, 7)), ["tests"]);
+});
+
+test("landing is slow by its own limit, and what was held for a go isn't in it", () => {
+  const took = (reviewed, ready, go, live) => ({
+    ...Object.fromEntries(
+      Object.entries({ reviewed, ready, go, live }).flatMap(([name, minute]) =>
+        minute === null ? [] : [[name, { at: at(19, 9, minute) }]],
+      ),
+    ),
+    held: go ? (go - ready) * 60_000 : 0,
+  });
+  assert.deepEqual(
+    waitsOf([
+      { kind: "shipped", at: at(19, 12), took: took(0, 30, 100, 110) },
+      { kind: "shipped", at: at(19, 12), took: took(null, 30, null, 50) },
+      { kind: "read", at: at(19, 12) },
+    ]).map(({ step, minutes }) => [step, minutes]),
+    [
+      ["waiting to go live", 10],
+      ["landing", 40],
+      ["waiting to go live", 20],
+    ],
+  );
+  assert.deepEqual(slow(at(19, 12), runs("landing", 19, 20, 30)), []);
+  assert.deepEqual(slow(at(19, 12), runs("landing", 19, 45)), ["landing"]);
 });
 
 test("CI counts only runs someone waited for that passed the first time", () => {

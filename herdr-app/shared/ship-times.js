@@ -2,8 +2,10 @@
 // sidebar, on Home and on Activity, and for the retro. activity.js finds the four times in the log and this says what
 // they come to. Like it, this calls nothing of Herdr's.
 //
-// What shipped has `took`: { asked, started, ready, live }, each { at, by }, where `by` is how it's known (KNOWN). One
-// that isn't known, or doesn't fit with the others, isn't there, and nothing is ever filled in for it.
+// What shipped has `took`: { asked, started, ready, go, live }, each { at, by }, where `by` is how it's known (KNOWN). One
+// that isn't known, or doesn't fit with the others, isn't there, and nothing is ever filled in for it. `go` is when a person
+// or HQ answered a session that had stopped with its work ready. Beside them are `reviewed`, when its first final review began,
+// and `held`, how long of the time since it had stopped for one, in ms.
 
 import { clock, daysAgo, duration, longDay } from "./format.js";
 
@@ -12,16 +14,20 @@ const KNOWN = {
   typed: "First message",
   working: "Marked as started",
   close: "Said it was ready",
+  answer: "Got its go",
   push: "Pushed",
   merge: "Merged",
 };
-// The parts in between, by the two times each is from and to.
+// The parts in between, by the two times each is from and to. One that's `maybe` there is known to be none where its first is known.
 const PARTS = [
   { id: "start", from: "asked", to: "started", says: "waiting to start", wait: true },
   { id: "build", from: "started", to: "ready", says: "building" },
-  { id: "land", from: "ready", to: "live", says: "waiting to go live", wait: true },
+  // On 12/24 four of five long waits were this, and counted as slow landing.
+  { id: "held", from: "ready", to: "go", says: "waiting for a go", wait: true, maybe: true },
+  { id: "land", from: "ready", after: "go", to: "live", says: "waiting to go live", wait: true },
 ];
-const ORDER = ["asked", "started", "ready", "live"];
+const beginsAt = ({ from, after }, took) => took[after] ?? took[from];
+const ORDER = ["asked", "started", "ready", "go", "live"];
 // Under a minute is no length. A wait has a name from 10 minutes and a third of the whole on, when cutting it would show.
 const LEAST = 60_000,
   WAIT = 10 * 60_000,
@@ -30,7 +36,7 @@ const LEAST = 60_000,
 // The times that go forward, as `took`, or null when they don't come to a length: with no start or no end there's no total.
 export function tookOf(times) {
   const { live } = times,
-    before = ORDER.slice(0, 3).filter((name) => times[name]);
+    before = ORDER.slice(0, -1).filter((name) => times[name]);
   if (!live) return null;
   // One that comes after a later step belongs to other work, so it's doubtful and left out.
   const kept = before.filter(
@@ -38,7 +44,7 @@ export function tookOf(times) {
       times[name].at <= live.at &&
       before.slice(i + 1).every((later) => times[later].at > live.at || times[name].at <= times[later].at),
   );
-  const start = kept.find((name) => name !== "ready");
+  const start = kept.find((name) => ["asked", "started"].includes(name));
   return start && live.at - times[start].at >= LEAST
     ? Object.fromEntries([...kept, "live"].map((name) => [name, times[name]]))
     : null;
@@ -48,9 +54,11 @@ const minuteOf = (at) => Math.floor(at / LEAST) * LEAST;
 export const lengthOf = (took) => minuteOf(took.live.at) - minuteOf((took.asked ?? took.started).at);
 // How long each part was, for those with both ends known.
 export const partsOf = (took) =>
-  PARTS.filter(({ from, to }) => took[from] && took[to])
-    .map((part) => ({ ...part, ms: took[part.to].at - took[part.from].at }))
+  PARTS.filter((part) => beginsAt(part, took) && took[part.to])
+    .map((part) => ({ ...part, ms: took[part.to].at - beginsAt(part, took).at }))
     .filter(({ ms }) => ms >= LEAST);
+// How long it took to land: from its first final review to its push, less what it was held for. Null where no review is known.
+export const landingOf = ({ reviewed, held = 0, live }) => (reviewed ? live.at - reviewed.at - held : null);
 
 // The longer wait of those worth cutting, or undefined.
 export const slowOf = (took) =>
@@ -72,8 +80,10 @@ export function usualOf(tooks) {
   const lengths = tooks.map(lengthOf).sort((a, b) => a - b),
     parts = tooks.flatMap(partsOf);
   const known = PARTS.filter(
-    ({ from, to }) => tooks.filter((took) => took[from] && took[to]).length * 2 >= tooks.length,
-  ).map((part) => ({ ...part, ms: parts.filter(({ id }) => id === part.id).reduce((sum, { ms }) => sum + ms, 0) }));
+    (part) => tooks.filter((took) => beginsAt(part, took) && (took[part.to] || part.maybe)).length * 2 >= tooks.length,
+  )
+    .map((part) => ({ ...part, ms: parts.filter(({ id }) => id === part.id).reduce((sum, { ms }) => sum + ms, 0) }))
+    .filter(({ ms, maybe }) => ms || !maybe);
   const all = known.reduce((sum, { ms }) => sum + ms, 0);
   return {
     usual: middle(lengths),

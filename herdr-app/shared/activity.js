@@ -39,7 +39,8 @@ export const SAME_WORK_MS = 30 * 60_000;
 // its commits weren't on the main branch yet, and `doc` when it hands over a doc. A push to a repo's
 // main branch has `push` ("passed" or "failed", as CI said), its `session`, if that is known, and
 // `sha`, the `branch`, and `since`, when its wait for CI began. Reading joins them: see `shipped`.
-// For how long it all took (ship-times.js), a closing message has `began` too, when the first message its session was
+// For how long it all took (ship-times.js), a closing message has `resumed` when the one before it had stopped with work ready and a
+// person or HQ answered, `reviewed` when the first final review of its work began, and `began` too, when the first message its session was
 // typed for this work was, and a push has `carries`, the commits that closing messages waited on and it took to main, as
 // they were called there, since a rebase on the way gives them other names.
 //
@@ -169,6 +170,8 @@ const FIELDS = {
   push: (v) => (["passed", "failed"].includes(v) ? v : ""),
   since: (v) => (typeof v === "string" && Date.parse(v)) || 0,
   began: (v) => (typeof v === "string" && Date.parse(v)) || 0,
+  resumed: (v) => (typeof v === "string" && Date.parse(v)) || 0,
+  reviewed: (v) => (typeof v === "string" && Date.parse(v)) || 0,
   carries: (v) => (Array.isArray(v) ? v.map(oneLine).filter(Boolean) : null),
   kept: (v) => v === true,
   ask: (v) => (ASK_STANDS.includes(v) ? v : ""),
@@ -705,6 +708,11 @@ function times(lines, live, pushed, closes) {
           : Number.isFinite(marked)
             ? { at: marked, by: "working" }
             : null;
+      // The last go it stopped for. The message after a stop says when that one came, and often only once it's live.
+      const go = said
+        .get(its)
+        .map((one) => one.resumed)
+        .findLast((one) => one > first?.at && one < at);
       // Its session said nothing of it waited before that push, so an earlier one the log never heard of took it.
       const sooner = said.get(its).some((one) => !one.ahead && one.at >= (last ?? close).at && one.at < at);
       how.took = sooner
@@ -713,8 +721,19 @@ function times(lines, live, pushed, closes) {
             ...(Number.isFinite(asked) && (!started || asked <= started.at) && { asked: { at: asked, by: "ask" } }),
             ...(started && { started }),
             ...(first && { ready: { at: first.at, by: "close" } }),
+            ...(first && go && { go: { at: go, by: "answer" } }),
             live: { at, by: (last ? went(last) : push).merged ? "merge" : "push" },
           });
+      const reviewed = [last, close].map((one) => one?.reviewed).find((one) => one > before && one < at);
+      if (how.took && reviewed) {
+        const all = said.get(its),
+          // Each stop from the message that said it was ready to the go the next one notes.
+          held = all.reduce((sum, { resumed }, i) => {
+            const stop = Math.max(all[i - 1]?.at ?? Infinity, reviewed);
+            return sum + (resumed && resumed < at ? Math.max(0, resumed - stop) : 0);
+          }, 0);
+        Object.assign(how.took, { reviewed: { at: reviewed }, held });
+      }
       if (some[i + 1]?.how.push !== push) before = push.since;
     }
   }
