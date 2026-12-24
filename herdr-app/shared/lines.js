@@ -95,6 +95,15 @@ export function wordLines(text, size, room, most) {
   return out;
 }
 
+// The same lines, with the word before it taken along where a word would end up alone on the last of two.
+export function noLoneWord(lines, size, room) {
+  const [first, last, more] = lines,
+    space = first.lastIndexOf(" ");
+  if (!last || more !== undefined || space <= 0 || /\s/.test(last.trim())) return lines;
+  const under = `${first.slice(space + 1)} ${last}`;
+  return wide(under, size) <= room ? [first.slice(0, space), under] : lines;
+}
+
 function split(text, size, room, lead) {
   const all = text.replace(/\s+/g, " ").trim();
   if (!all || wide(all, size) <= room - lead) return { first: all, rest: "", cut: false };

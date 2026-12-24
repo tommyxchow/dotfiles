@@ -315,7 +315,7 @@ export function entriesOf(given) {
       .filter((entry) => entry.kind && entry.title)
       .sort((a, b) => b.at - a.at)
       // `live` is how it got there, where that's known: a push that "passed" CI, or a pull request "merged", which says nothing of CI.
-      // `change` is the subject of the commit that push ended on, and `fixed` when CI passed again after one that went wrong.
+      // `change` is the subject of the commit its title is from, or of the one that push ended on, and `fixed` when CI passed again after one that went wrong.
       .map((entry) => (entry.live ? { ...entry, title: nowLive(entry.title) } : entry))
       .map(
         ({ id, at, kind, title, more = "", by = "", repo = "", links, report = "", last, live, answers, fixed }) => ({
@@ -331,7 +331,7 @@ export function entriesOf(given) {
           ...(last && { last }),
           ...(answers?.length && { answers }),
           ...(live && { live: live.at ? "passed" : "merged" }),
-          ...(live?.change && { change: live.change }),
+          ...(live?.change && { change: mainOf(live.commits)?.title ?? live.change }),
           ...(live?.took && { took: live.took }),
           ...(fixed && { fixed }),
         }),
@@ -371,10 +371,12 @@ function saysLess({ title, more }, before, change) {
 // its commits is from before they were kept, and is told by its message, as it was then.
 const ALSO_MOST = 6;
 const subject = (title) => bare(title.replace(/ \(#\d+\)$/, ""));
+const mainOf = (commits) =>
+  commits?.find(({ title }) => /^(?:[A-Z][A-Z0-9]*-\d+:? )?feat\b/.test(title)) ?? commits?.[0];
 function sumOf({ commits, change }) {
   if (!commits) return null;
   if (!commits.length) return change ? { title: subject(change), more: "" } : null;
-  const main = commits.find(({ title }) => /^(?:[A-Z][A-Z0-9]*-\d+:? )?feat\b/.test(title)) ?? commits[0],
+  const main = mainOf(commits),
     rest = commits.filter((one) => one !== main).map(({ title }) => subject(title)),
     left = rest.length - ALSO_MOST;
   const also = [...rest.slice(0, ALSO_MOST), ...(left > 0 ? [`${left} more`] : [])];

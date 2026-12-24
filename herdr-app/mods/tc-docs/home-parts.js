@@ -4,7 +4,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { changedDot } from "./shared/changed.js";
 import { figures } from "./shared/figures.js";
-import { twoLines, wordLines, wide } from "./shared/lines.js";
+import { noLoneWord, twoLines, wordLines } from "./shared/lines.js";
 import { ICON, ROW, TEXT, lookOf } from "./shared/look.js";
 import { lights, lit, shy } from "./shared/motion.js";
 import { LEAD, REACH } from "./home-style.js";
@@ -110,17 +110,8 @@ export function spread(spare, text, size, room) {
   if (!rest || spare.left < 1) return { lines: [text], cut: Boolean(rest) };
   spare.left--;
   spare.used++;
-  const lines = wordLines(text, size, room, 2),
-    [first, last] = lines,
-    space = first.lastIndexOf(" ");
-  // A word never ends up alone down there: the one before it goes along.
-  return {
-    lines:
-      !cut && space > 0 && last && !/\s/.test(last.trim()) && wide(`${first.slice(space + 1)} ${last}`, size) <= room
-        ? [first.slice(0, space), `${first.slice(space + 1)} ${last}`]
-        : lines,
-    cut,
-  };
+  const lines = wordLines(text, size, room, 2);
+  return { lines: cut ? lines : noLoneWord(lines, size, room), cut };
 }
 export const spreadOut = (lines) =>
   v_flex()

@@ -76,8 +76,8 @@ import { figures, figuresPx } from "./shared/figures.js";
 import { LEAVE, LEAVE_GAP, leaveOf, leaveWords } from "./shared/leave.js";
 import { textPx } from "./shared/lines.js";
 import { Finishes, LEFT, bead, leftOn, leftUnder } from "./shared/finish.js";
-import { TEXT, ICON, lookOf } from "./shared/look.js";
-import { inProject, projectOf } from "./shared/projects.js";
+import { TEXT, ICON, lookOf, nested } from "./shared/look.js";
+import { inProject, projectOf, showOnly } from "./shared/projects.js";
 import { NAME_GAP } from "./shared/session-line.js";
 import { NO_FILL, foldArrow, lights } from "./shared/motion.js";
 import { shownStatus, waitingOn, waitingOnly } from "./shared/waiting.js";
@@ -88,6 +88,7 @@ import { ROW_PX, STATUS_PX, isShipped, statusBlock, statusWords, stepLine } from
 import { tipOn } from "./shared/tip.js";
 import { rowMark, stateColor, stateMark, stateName, stepState, urgency } from "./shared/work-states.js";
 import { holdsOf, spelled, wordsOf } from "./pipeline.js";
+import { shippedCard, shippedWidth } from "./shipped-card.js";
 
 // A status's color as text: the darker amber, which reads at this size, and none for what needs you, which has a dot: on
 // its row, or in the group's heading while that's folded.
@@ -190,6 +191,10 @@ const STEPS_FROM_PX = 130,
 const WORDS_FROM_PX = 270;
 // What HQ is doing keeps this much of its line, about five words, before "shipped today" is shortened to fit beside it.
 const SAYS_PX = 200;
+// Its id, and how far its press area reaches past its words: as near the row's edge as its bottom, short of HQ's own mark over it.
+const SHIPPED = "hq-shipped",
+  PRESS_X = 4,
+  PRESS_Y = 4;
 // The pin's room at the end of a name, kept while there's none: its icon and 2px around it.
 const PIN_PX = ICON + 4;
 // The arrow that folds an agent's helpers, with how many there are.
@@ -719,19 +724,50 @@ export class AgentList {
   } // Herdr won't say the pointer left a row that went.
 
   // What HQ shipped today, at the end of its status line, where the rows under it have their steps. It says "today" where
-  // that leaves what HQ is doing most of the line, and goes where the steps would.
-  shippedToday(t, room) {
-    const { shipped } = this.work ?? {},
+  // that leaves what HQ is doing most of the line, and goes where the steps would. Resting on it opens what those are, in place of
+  // HQ's own card, and a press goes to them in Activity. `lead` is HQ's address.
+  shippedToday(t, room, lead) {
+    const rows = this.cards.asOpened(SHIPPED, "rows", this.work?.shipped ?? []),
+      shipped = rows.length,
       wide = (words) => ICON + 5 + textPx(words, TEXT),
       says = [`${shipped} shipped today`, `${shipped} shipped`].find(
         (words, i) => i === 1 || room - wide(words) - GAP >= SAYS_PX,
       );
-    return shipped > 0 && room >= STEPS_FROM_PX
-      ? {
-          px: wide(says),
-          el: h_flex().id("hq-shipped").flex_none().gap(5).items_center().child(stateMark(t, "shipped")).child(says),
-        }
-      : null;
+    if (!shipped || room < STEPS_FROM_PX) return null;
+    const open = (what, cx) => {
+      cx.stop_propagation();
+      if (what === "shipped") showOnly(null); // The count is of every project's.
+      this.go(cx, () => run(`tc-docs.activity=${what}`));
+    };
+    // Taller than its line by what the row has free around it, with the words where they were.
+    const el = h_flex()
+      .id(SHIPPED)
+      .h(STATUS_LINE_PX + 2 * PRESS_Y)
+      .px(PRESS_X)
+      .gap(5)
+      .flex_none()
+      .items_center()
+      .rounded(nested(lookOf(t).corner, PRESS_X))
+      .cursor_pointer()
+      .map(lights(t, SHIPPED, { radius: nested(lookOf(t).corner, PRESS_X) }))
+      .hover((s) => s.text_color(t.foreground))
+      .on_click((_e, cx) => open("shipped", cx))
+      .child(stateMark(t, "shipped"))
+      .child(says);
+    return {
+      px: wide(says),
+      el: (this.within
+        ? div().flex_none().child(el)
+        : this.cards.card(SHIPPED, t, el, () => shippedCard(t, rows, open), {
+            beside: true,
+            width: shippedWidth(rows),
+            inside: `agent-${lead}`,
+            past: ROW_X - PRESS_X,
+          })
+      )
+        .mx(-PRESS_X)
+        .my(-PRESS_Y),
+    };
   }
   // A line of its own while HQ starts nothing new, shortened before it's cut.
   holding(t, room) {
@@ -777,7 +813,7 @@ export class AgentList {
       beside,
       where,
       focused: a.focused,
-      end: lead ? this.shippedToday(t, room) : null,
+      end: lead ? this.shippedToday(t, room, a.address) : null,
       leave: lead ? leaveOf(shared(LEAVE)) : null,
     });
     const under = lead ? this.holding(t, room) : null,

@@ -51,6 +51,9 @@ const AGAIN = 50;
 const SLOW = 100,
   DRIFT = 5;
 
+// How many moves a row hears with none heard by the part of it the pointer was on, before that part is taken to be gone.
+const QUIET = 2;
+
 // The cards of one view's rows. The first waits for the pointer to rest. From then on moving to
 // another row swaps the card at once, and once the pointer has left the rows the next one waits again.
 // A pointer on its way to the card keeps it over any row it crosses, until it turns, or stops for as long as a card
@@ -71,6 +74,7 @@ export class HoverCards {
     this.turn = this.due = 0;
     this.up = false;
     this.tips = null;
+    this.part = null;
     this.aim = new Aim();
     this.box = null;
     this.next = null;
@@ -118,6 +122,8 @@ export class HoverCards {
   // `head` is what stands over the words from edge to edge, like a picture: { el, high }, or null. `hovers` hears the pointer come onto the card and leave it, and
   // `outside` a press anywhere else while the card is kept (`keeps`). `keys` puts what hears the keyboard on the card. Content that's
   // a list is one child of what scrolls for each part, so `scroll.scroll_to_item` finds one.
+  // `inside` is the id of the row this trigger is a part of, for one with a card of its own: over it, this one is up in place of
+  // the row's, and back on the row it's the row's again. `past` is how much further that row reaches, so both cards stand as far off.
   card(
     id,
     t,
@@ -125,6 +131,8 @@ export class HoverCards {
     content,
     {
       width = WIDTH,
+      inside: outer = null,
+      past = 0,
       beside = false,
       below = false,
       head = null,
@@ -147,7 +155,7 @@ export class HoverCards {
     }
     const inside = typeof content !== "function" ? content : mine || last ? content() : null;
     const want = beside ? "right" : below ? "below" : "above",
-      gap = beside ? BESIDE : OVER;
+      gap = beside ? BESIDE + past : OVER;
     const at = last
       ? last.at
       : inside && this.warm
@@ -208,17 +216,20 @@ export class HoverCards {
     // One beside its row starts level with the row's top, so the eye goes straight across to its title and it never reaches
     // up over the tabs. Near the window's bottom it ends level with the row's bottom and grows up from there.
     return beside
-      ? this.row(id, (el) =>
-          el
-            .relative()
-            .child(trigger)
-            .children(
-              this.surface(id, div().w(0).h(0), anchorOf(at), draw).map((one) =>
-                one.absolute()[at.end ? "bottom" : "top"](0)[at.side](0),
+      ? this.row(
+          id,
+          (el) =>
+            el
+              .relative()
+              .child(trigger)
+              .children(
+                this.surface(id, div().w(0).h(0), anchorOf(at), draw).map((one) =>
+                  one.absolute()[at.end ? "bottom" : "top"](0)[at.side](0),
+                ),
               ),
-            ),
+          outer,
         )
-      : this.float(id, trigger, anchorOf(at), draw);
+      : this.float(id, trigger, anchorOf(at), draw, outer);
   }
   // Where the row is, from the pointer's last move over it. One that scrolled in under a pointer holding still hasn't said, so
   // it's taken to be about where the pointer is.
@@ -271,29 +282,69 @@ export class HoverCards {
 
   // `anchor` is the part of what opens that's held to the trigger, and `draw` makes it from its hover handler, or is
   // null with nothing to say yet.
-  float(id, trigger, anchor, draw) {
-    return this.row(id, (el) =>
-      el
-        .relative()
-        .child(trigger)
-        .children(this.surface(id, div().size_full(), anchor, draw).map((one) => one.absolute().inset_0())),
+  float(id, trigger, anchor, draw, outer = null) {
+    return this.row(
+      id,
+      (el) =>
+        el
+          .relative()
+          .child(trigger)
+          .children(this.surface(id, div().size_full(), anchor, draw).map((one) => one.absolute().inset_0())),
+      outer,
     );
   }
-  row(id, fill) {
+  row(id, fill, outer = null) {
+    const hover = (on, cx) => {
+      if (on && outer) {
+        this.ontoPart(id, outer, cx);
+        return;
+      }
+      if (outer) this.offPart(id);
+      else if (!on && this.part?.outer === id) this.losePart(cx); // Off the row is off its part too.
+      this.overs(id)("row")(on, cx);
+    };
     return fill(
       div()
         .id(`row-${id}`)
         .flex_none()
-        .on_hover(this.overs(id)("row"))
-        .on_mouse_move(({ bounds, pressed_button }, cx) => {
+        .on_hover(hover)
+        .on_mouse_move(({ position, bounds, pressed_button }, cx) => {
+          if (this.part?.outer === id) {
+            // The row hears each move over its part too. A part that went from under the pointer never said so, and hears none.
+            const outside = position && this.near?.id === this.part.id && !within(position, this.near.box);
+            if (!outside && ++this.part.quiet < QUIET) return;
+            this.losePart(cx);
+          }
+          if (this.part?.id === id) this.part.quiet = 0;
           if (bounds) this.near = { id, box: bounds };
           if (this.lost.has(id) && pressed_button !== "left") {
-            this.enter(id, "row", cx);
+            if (outer) this.ontoPart(id, outer, cx);
+            else this.enter(id, "row", cx);
             this.unsure = true;
           }
           if (pressed_button !== "left") this.letGo(cx);
         }),
     );
+  }
+  // The pointer came onto a part of a row, and is off the rest of that row, or the row's card would keep its place while the
+  // pointer rests here: both cards are to the right, so coming over looks like heading for the one that's up.
+  ontoPart(id, outer, cx) {
+    this.part = { id, outer, quiet: 0 };
+    this.enter(id, "row", cx);
+    this.leave(outer, "row", cx);
+  }
+  // It's off its part and Herdr hasn't said so, and may not say when it's back on it either.
+  losePart(cx) {
+    const { id } = this.part;
+    this.offPart(id);
+    this.leave(id, "row", cx);
+    this.lost.add(id);
+  }
+  // The pointer is off a part of a row, and the row's own next move says whether it's still on that.
+  offPart(id) {
+    if (this.part?.id !== id) return;
+    this.lost.add(this.part.outer);
+    this.part = null;
   }
   // There only while the card is open: with even a closed one in a view, Herdr lays the whole view out again at each step of a
   // mark that turns. It's over what it's for and not around it, so that stays the same element as the card comes and goes.
@@ -361,6 +412,11 @@ export class HoverCards {
   }
 
   enter(id, part, cx, takes = false) {
+    // Over a part of a row that has a card of its own, the row waits. Any other row means it left that part.
+    if (part === "row" && this.part && this.part.id !== id) {
+      if (this.part.outer === id) return;
+      this.part = null;
+    }
     if (part === "row") this.lost.delete(id);
     this.unsure = false;
     // On its way to the card that's up, this row only waits: it's the next one if the pointer turns or stops here.

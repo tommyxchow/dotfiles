@@ -12,37 +12,17 @@ import { clock, day, daysAgo, longDay } from "./shared/format.js";
 import { textPx, wide } from "./shared/lines.js";
 import { inRepo } from "./shared/projects.js";
 import { TEXT } from "./shared/look.js";
+import { shippedIn } from "./shared/shipped.js";
 import { tipOn } from "./shared/tip.js";
 import { tookSays } from "./shared/ship-times.js";
 import { LINE_PAD, WORDS, heading, line, pressable, rows, section, spread, spreadOut } from "./home-parts.js";
 
-// "feat(inbox): show what you decided" is about the Inbox. A commit's subject says what changed in plain words, where what a
-// session closed with is often only "CI passed for 8331a6ef".
-const SUBJECT = /^[a-z]+(?:\(([^)]+)\))?!?: (.+)$/s;
-// The ones a capital first letter gets wrong.
-const AREAS = new Map(["UI", "CI", "HQ", "PR", "API", "CLI", "OpenCode"].map((name) => [name.toLowerCase(), name]));
-export function changeOf({ change, title, repo }) {
-  const [, area, words] = SUBJECT.exec(change ?? "") ?? [];
-  return { area: AREAS.get(area) ?? capital(area ?? repo ?? ""), words: capital(words ?? (change || title)) };
-}
-
-// The newest that shipped, by day, as [{ at, rows }] with no more than `most` rows in all. Two sessions can close on one commit.
-export function shippedIn(entries, most) {
-  const seen = new Set(),
-    rows = []; // The same words in another repo are another change.
-  for (const entry of entries) {
-    if (rows.length === most) break;
-    const said = { entry, ...changeOf(entry) },
-      key = [entry.repo, said.area, said.words].join("\n");
-    if (entry.kind !== "shipped" || seen.has(key)) continue;
-    seen.add(key);
-    rows.push(said);
-  }
-  return [...Map.groupBy(rows, ({ entry }) => dayOf(entry.at)).values()].map((rows) => ({
+// The newest that shipped, by day, as [{ at, rows }] with no more than `most` rows in all.
+const byDay = (entries, most) =>
+  [...Map.groupBy(shippedIn(entries, most), ({ entry }) => dayOf(entry.at)).values()].map((rows) => ({
     at: rows[0].entry.at,
     rows,
   }));
-}
 // "Yesterday", or a day by its name and date.
 const dayName = (at, now) => (daysAgo(at, now) === 1 ? "Yesterday" : longDay(at));
 
@@ -54,7 +34,7 @@ const AREA_MOST = 92;
 export function shipped(t, view) {
   const told = ({ repo }, area) => repo?.toLowerCase() === area.toLowerCase(); // Its first column can be the project already.
   const now = Date.now(),
-    days = shippedIn(view.log.entries, view.at.rows.shipped),
+    days = byDay(view.log.entries, view.at.rows.shipped),
     room = view.at.main;
   if (!days.length) return null;
   const today = daysAgo(days[0].at, now) <= 0;
@@ -84,7 +64,7 @@ export function shipped(t, view) {
       .children(told(entry, about) ? [] : from(t, entry))
       .child(div().flex_none().text_color(t.dim).child(at));
   };
-  // No count: Today's is of closing messages, and two of those can be one change.
+  // No count: Today has it, right beside this.
   return section(
     "shipped",
     heading(t, "shipped", today ? "Shipped today" : "Last shipped", today ? null : dayName(days[0].at, now), {

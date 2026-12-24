@@ -730,3 +730,79 @@ test("a session nobody planned shows only the steps it does, and one HQ started 
     true,
   ]);
 });
+
+const shippedAt = (id, at, change, more = {}) => ({
+  id,
+  at,
+  kind: "shipped",
+  title: `CI passed for ${id}`,
+  more: "",
+  by: id,
+  repo: "app",
+  links: [],
+  change,
+  ...more,
+});
+
+test("resting on the count in HQ's row lists what shipped today, once each and newest first, and each opens in Activity", async () => {
+  const noon = new Date().setHours(12, 0, 0, 0),
+    log = [
+      shippedAt("a", noon + 2, "feat(nav): add a menu"),
+      shippedAt("b", noon + 1, "feat(nav): add a menu"),
+      { ...shippedAt("w", noon, "x"), kind: "wrong" },
+      shippedAt("c", noon, "fix: keep the row"),
+      shippedAt("old", noon - 86_400_000, "feat: yesterday's"),
+    ];
+  const { row, restOn, cx } = await sidebar({ log });
+  assert.equal(text(row("hq-shipped")), "2 shipped today");
+  assert.equal(text(restOn("hq-shipped")), "Shipped today2Add a menu12:00pmKeep the row12:00pm");
+  row("shipped-card-c").handlers.on_click({}, cx);
+  row("hq-shipped").handlers.on_click({}, cx);
+  assert.deepEqual(
+    host.ran.map(([command]) => command),
+    ["tc-docs.activity=c", "tc-docs.activity=shipped"],
+    "and never HQ's own pane",
+  );
+});
+
+test("a busy day's card stops at seven and counts the rest, and never leaves out just one", async () => {
+  const noon = new Date().setHours(12, 0, 0, 0),
+    many = (n) => Array.from({ length: n }, (_, i) => shippedAt(`s${i}`, noon - i, `feat: change ${i}`));
+  const rows = (card) => findAll(card, (n) => /^shipped-card-s\d+$/.test(n.elementId ?? "")).length;
+  const eight = (await sidebar({ log: many(8) })).restOn("hq-shipped");
+  assert.equal(rows(eight), 8);
+  assert.equal(find(eight, "shipped-card-more"), null);
+  const { restOn, row, cx } = await sidebar({ log: many(22) }),
+    card = restOn("hq-shipped");
+  assert.equal(rows(card), 7);
+  assert.equal(text(find(card, "shipped-card-more")), "15 more in Activity");
+  row("shipped-card-more").handlers.on_click({}, cx);
+  assert.deepEqual(host.ran, [["tc-docs.activity=shipped", undefined]]);
+});
+
+test("with several projects on the go each thing says its own, and a press on the count shows them all", async () => {
+  const noon = new Date().setHours(12, 0, 0, 0),
+    log = [
+      shippedAt("a", noon + 1, "feat: add a menu"),
+      shippedAt("b", noon, "fix: keep the row", { repo: "billing" }),
+    ];
+  const { row, restOn, cx } = await sidebar({ log });
+  const only = () => host.state.shared["tc.projects.only"];
+  Object.assign(host.state.shared, {
+    "tc.projects": { active: ["app", "billing"], of: {}, names: {}, spaces: {} },
+    "tc.projects.only": "app",
+  });
+  assert.equal(
+    text(restOn("hq-shipped")),
+    "Shipped today2Add a menuin app12:00pmKeep the rowin billing12:00pm",
+    "the switch over the pages leaves the sidebar whole",
+  );
+  row("shipped-card-a").handlers.on_click({}, cx);
+  assert.equal(only(), "app");
+  row("hq-shipped").handlers.on_click({}, cx);
+  assert.equal(only(), null);
+});
+
+test("with nothing shipped today HQ's row has no count", async () => {
+  assert.equal((await sidebar({ log: [] })).row("hq-shipped"), null);
+});

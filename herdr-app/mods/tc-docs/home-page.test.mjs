@@ -353,6 +353,7 @@ test("what shipped reads as the change and not as its CI run, once each, and ope
     /^Shipped todaySee allNavAdd a menu\d+:\d\d[ap]mSiteThe banner is live\d+:\d\d[ap]m$/,
   );
   assert.equal(page.at("shipped-b"), null, "two sessions that closed on one commit are one change");
+  assert.match(text(page.at("section-today")), /2shipped/, "and Today counts what the list has");
   const took = { started: { at: noon, by: "typed" }, live: { at: noon + 90 * 60_000, by: "push" } },
     timed = await mod({ ...shared(CLEAR, work()), entries: [ship("a", noon + 3, "feat(nav): add a menu", { took })] });
   assert.doesNotMatch(text(timed.at("section-shipped")), /Live in/, "a row at rest is as it was");

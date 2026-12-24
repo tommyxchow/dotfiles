@@ -242,3 +242,169 @@ for (const [name, { want, path }] of Object.entries(PATHS))
       globalThis.window = window;
     }
   });
+
+// A row with a part that has a card of its own, like the count in HQ's row. Herdr tells the part of a move before its row.
+function withPart(tt) {
+  const cards = new HoverCards(),
+    waits = [],
+    was = globalThis.window,
+    boxes = {
+      row: { x: 0, y: 0, width: 100, height: 50 },
+      part: { x: 70, y: 25, width: 26, height: 22 },
+      next: { x: 0, y: 50, width: 100, height: 50 },
+    },
+    over = new Set();
+  let now = 5000,
+    gone = false;
+  tt.mock.method(Date, "now", () => now);
+  tt.after(() => {
+    globalThis.window = was;
+  });
+  const cx = { notify() {}, timer: { after: (ms, fn) => waits.push({ at: now + ms, fn }) } },
+    holds = (id, { x, y }) => {
+      const b = boxes[id];
+      return x >= b.x && x < b.x + b.width && y >= b.y && y < b.y + b.height;
+    };
+  const draw = (id) =>
+    cards.card(id, t, "row", () => `about ${id}`, { beside: true, ...(id === "part" && { inside: "row" }) });
+  const r = {
+    cards,
+    up: () => (cards.up ? cards.on : null),
+    // `order` is which hears of it first.
+    // `unsaid` is the one whose leaving Herdr fails to say.
+    to: (x, y, order = ["part", "row", "next"], unsaid = null) => {
+      const position = { x, y };
+      globalThis.window = { ...was, mouse_position: () => position };
+      // The card that's up hears it before any row, wherever it is.
+      if (cards.on && cards.warm && !(gone && cards.on === "part"))
+        findAll(draw(cards.on), (n) => n.handlers?.on_window_mouse_move)[0]?.handlers.on_window_mouse_move(
+          { position, bounds: { x: 110, y: boxes[cards.on].y, width: 300, height: 200 } },
+          cx,
+        );
+      for (const id of order) {
+        if (id === "part" && gone) continue;
+        if (id === unsaid && !holds(id, position)) continue;
+        const on = holds(id, position),
+          el = draw(id);
+        if (on !== over.has(id)) {
+          on ? over.add(id) : over.delete(id);
+          el.handlers.on_hover(on, cx);
+        }
+        if (on) el.handlers.on_mouse_move({ position, bounds: boxes[id] }, cx);
+      }
+    },
+    pass: (ms) => {
+      const until = now + ms;
+      for (;;) {
+        const due = waits.filter((w) => w.at <= until).sort((a, b) => a.at - b.at)[0];
+        if (!due) break;
+        waits.splice(waits.indexOf(due), 1);
+        now = due.at;
+        due.fn(cx);
+      }
+      now = until;
+    },
+    // A hand's way there, at a move each 16ms.
+    line: ([x, y], [toX, toY], ms) => {
+      const n = Math.round(ms / 16);
+      for (let i = 1; i <= n; i++) {
+        r.to(Math.round(x + ((toX - x) * i) / n), Math.round(y + ((toY - y) * i) / n));
+        r.pass(16);
+      }
+    },
+    drop: () => {
+      gone = true;
+      over.delete("part");
+    },
+    back: () => {
+      gone = false;
+    },
+  };
+  return r;
+}
+
+for (const order of [
+  ["part", "row", "next"],
+  ["row", "part", "next"],
+])
+  test(`a part of a row with a card of its own has that one up in place of the row's, and gives it back, with the ${order[0]} told first`, (tt) => {
+    const r = withPart(tt),
+      to = (x, y) => r.to(x, y, order);
+    to(80, 35);
+    to(81, 35);
+    r.pass(700);
+    assert.equal(r.up(), "part", "straight onto it");
+    to(20, 10);
+    to(21, 10);
+    r.pass(700);
+    assert.equal(r.up(), "row", "back on the row");
+    to(80, 35);
+    r.pass(700);
+    assert.equal(r.up(), "part", "and over the part again");
+    to(20, 70);
+    to(21, 70);
+    r.pass(700);
+    assert.equal(r.up(), "next", "on to another row");
+    to(20, 10);
+    r.pass(700);
+    assert.equal(r.up(), "row");
+    to(80, 35);
+    r.pass(700);
+    to(300, 300);
+    r.pass(700);
+    assert.equal(r.up(), null, "off all of them");
+  });
+
+test("a part that went from under the pointer leaves its row's card working", (tt) => {
+  const r = withPart(tt);
+  r.to(80, 35);
+  r.pass(700);
+  r.drop();
+  r.to(20, 10);
+  r.to(21, 10);
+  r.pass(700);
+  assert.equal(r.up(), "row");
+});
+
+test("from its row's own card, a part gets its card once the pointer rests on it", (tt) => {
+  const r = withPart(tt);
+  r.to(9, 35);
+  r.to(10, 35);
+  r.pass(800);
+  assert.equal(r.up(), "row");
+  r.line([10, 35], [80, 35], 250);
+  r.pass(1000);
+  assert.equal(r.up(), "part");
+});
+
+test("a part that goes while the pointer holds still on it gives its place to the row, and leaves nothing up", (tt) => {
+  const r = withPart(tt);
+  r.to(80, 35);
+  r.pass(700);
+  r.drop();
+  for (const x of [81, 82, 83]) r.to(x, 35);
+  r.pass(1500);
+  assert.equal(r.up(), "row", "where the part was");
+
+  const off = withPart(tt);
+  off.to(80, 35);
+  off.pass(700);
+  off.drop();
+  off.to(300, 300);
+  off.pass(1500);
+  assert.equal(off.up(), null);
+  assert.equal(off.cards.shows("part"), false, "or it would be up by itself when the part is back");
+});
+
+test("a part Herdr never said the pointer left still gets its card when it's back", (tt) => {
+  const r = withPart(tt);
+  r.to(80, 35);
+  r.pass(700);
+  for (const x of [20, 21, 22]) r.to(x, 35, undefined, "part");
+  r.pass(1500);
+  assert.equal(r.up(), "row");
+  r.to(80, 35);
+  r.to(81, 35);
+  r.pass(1500);
+  assert.equal(r.up(), "part");
+});

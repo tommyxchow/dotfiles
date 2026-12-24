@@ -13,6 +13,7 @@ import { bare } from "./shared/titles.js";
 import { lastWords } from "./shared/last-words.js";
 import { STEP_LABEL, labelled } from "./shared/steps.js";
 import { waitingOn } from "./shared/waiting.js";
+import { shippedOn } from "./shared/shipped.js";
 import { isShipped } from "./shared/steps-view.js";
 import { StepTimes } from "./step-times.js";
 import { stateSaid, stepState } from "./shared/work-states.js";
@@ -159,7 +160,7 @@ export class Work {
       (entry) => entry.by,
     );
     this.today = today;
-    this.shipped = lately.filter((entry) => entry.kind === "shipped").length;
+    this.shipped = shippedOn(lately, now);
   }
 
   // { row, by } for each no agent in `shown` has, for a list that leaves some agents out, so none is lost between the two.

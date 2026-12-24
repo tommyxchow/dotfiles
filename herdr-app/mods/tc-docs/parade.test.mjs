@@ -8,7 +8,12 @@ const NOON = new Date(2026, 11, 22, 12).getTime(),
   DAY = 86_400_000,
   cx = { timer: { after() {} }, notify() {} };
 const day = (back, n) =>
-  Array.from({ length: n }, (_, i) => ({ kind: "shipped", at: NOON - back * DAY - i * 1000, by: `job-${i % 4}` }));
+  Array.from({ length: n }, (_, i) => ({
+    kind: "shipped",
+    at: NOON - back * DAY - i * 1000,
+    by: `job-${i % 4}`,
+    title: `Change ${i}`,
+  }));
 const log = (entries, ready = true) => ({ entries, ready, apps: { names: new Map() } });
 
 test("a day is big from twenty on, and only by half again as many as the best of the days before it", () => {
@@ -16,6 +21,11 @@ test("a day is big from twenty on, and only by half again as many as the best of
   assert.equal(bigDay([...day(0, 23), ...day(1, 16)], NOON), null);
   assert.equal(bigDay([...day(0, 19), ...day(1, 2)], NOON), null);
   assert.equal(bigDay(day(0, 40), NOON), null, "with no day before it there's nothing to beat");
+  assert.equal(
+    bigDay([...day(0, 24), ...day(0, 3), ...day(1, 1)], NOON).n,
+    24,
+    "sessions that closed on one change count once, as in HQ's row",
+  );
   assert.deepEqual(
     bigDay([...day(0, 24), ...day(1, 1)], NOON).crew,
     ["job-3", "job-2", "job-1", "job-0"],

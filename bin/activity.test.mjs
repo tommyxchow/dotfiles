@@ -2362,6 +2362,11 @@ test("a push is told by its newest feature, with the rest by name and the closin
       "2026-12-19-a.md",
     ],
   );
+  assert.equal(
+    only(push("1", "passed", 9, 5, { title: "docs: how it waits", commits }), closed("a", 9, 6))[0].change,
+    "feat(nav): wait for the session",
+    "its change is the one its title is from, for a list that says only that",
+  );
   const alone = only(push("1", "passed", 9, 5, { commits: commits.slice(0, 1) }), closed("a", 9, 6))[0];
   assert.deepEqual(
     [alone.title, alone.more],

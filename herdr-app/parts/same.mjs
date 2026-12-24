@@ -48,6 +48,7 @@ export const SCENES = {
   "card-doc": ["open", "", over(`needs-${PLAN}`)],
   "card-activity": ["open", "", over("activity-p2")],
   "card-shipped": ["open", "", over("activity-p1")],
+  "card-count": ["open", "", over("hq-shipped")],
   "card-group": ["open", "", over("agent-section-status-idle")],
   "card-home": ["open-home", "", over("home-{nav-flicker}")],
   "menu-sort": ["open", "", opened("sheet-agent-sort-menu")],
@@ -98,6 +99,7 @@ const CROWDED = [
   "search",
   "card-question",
   "card-stopped",
+  "card-count",
   "menu-session",
 ];
 

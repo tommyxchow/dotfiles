@@ -12,6 +12,7 @@ import { TEXT, lookOf, mix } from "./shared/look.js";
 import { DRIFT, NO_FILL, isStill } from "./shared/motion.js";
 import { only } from "./shared/projects.js";
 import { down, stretched } from "./shared/shapes.js";
+import { shippedOn } from "./shared/shipped.js";
 import { tipOn } from "./shared/tip.js";
 import { WEEKS, cardOf, countOf, strengths, weeksOf } from "./home-grid.js";
 import { weekIn } from "./home-repos.js";
@@ -90,7 +91,7 @@ export function today(t, view) {
   if (!entries.length) return null;
   const counts = KINDS.map(({ id }) => {
     const all = entries.filter((entry) => entry.kind === id);
-    return { id, n: all.length, says: WORDS[id](all) };
+    return { id, n: id === "shipped" ? shippedOn(all, now).length : all.length, says: WORDS[id](all) };
   }).filter(({ n }) => n);
   const hours = hoursOf(entries, now),
     { dots, tallest } = dotsOf(entries, hours, room),

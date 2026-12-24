@@ -11,9 +11,12 @@ import { shared } from "herdr";
 import { CHARACTERS, drawing } from "./characters.js";
 import { SMALL } from "./home-style.js";
 import { dayOf } from "./shared/activity.js";
+import { openActivity } from "./shared/docs-open.js";
 import { textPx } from "./shared/lines.js";
 import { lookOf } from "./shared/look.js";
 import { HELD, isStill } from "./shared/motion.js";
+import { showOnly } from "./shared/projects.js";
+import { shippedIn } from "./shared/shipped.js";
 import { MARKS } from "./shared/work-states.js";
 
 const LEAST = 20,
@@ -41,10 +44,11 @@ export function bigDay(entries, now = Date.now()) {
     ),
     today = days.get(dayOf(now)) ?? [];
   days.delete(dayOf(now));
-  const before = Math.max(0, ...[...days.values()].map((some) => some.length));
-  if (!before || today.length < LEAST || today.length < before * BEATS) return null;
+  const before = Math.max(0, ...[...days.values()].map((some) => shippedIn(some).length)),
+    n = shippedIn(today).length;
+  if (!before || n < LEAST || n < before * BEATS) return null;
   return {
-    n: today.length,
+    n,
     crew: [
       ...new Set(
         today
@@ -178,6 +182,12 @@ export function parade(t, shown, { width, left }) {
     )
     .child(
       h_flex()
+        .id("parade-sign")
+        .cursor_pointer()
+        .on_click(() => {
+          showOnly(null); // The day is every project's.
+          openActivity("shipped");
+        })
         .absolute()
         .top(0)
         .left(0)
