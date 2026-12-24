@@ -72,10 +72,12 @@ if [ "$1" = changed ]; then
 elif [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
   changed=$(git diff --name-only "$BEFORE" HEAD)
 fi
-# A suite covers a script beside it whose name starts its own, and any script it names.
+# A suite covers a script beside it whose name starts its own, and any script, doc, or settings file it names.
 names=()
 while IFS= read -r file; do
-  case "$file" in *.test.*) ;; *.sh | *.mjs | *.jq | *.ps1 | *.pl) names+=(-e "${file##*/}") ;; esac
+  case "$file" in *.test.*) ;; *.sh | *.mjs | *.jq | *.ps1 | *.pl) names+=(-e "${file##*/}") ;;
+    # By its whole path, since Herdr has a settings.json too and its suites are slow.
+    .claude/settings.json | docs/*.md) names+=(-e "$file") ;; esac
 done <<<"$changed"
 named=
 [ "${#names[@]}" = 0 ] || named=$(git grep -lwF "${names[@]}" -- '*.test.sh')
