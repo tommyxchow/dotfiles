@@ -5,7 +5,18 @@ import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { home, readTextFile, run, terminals, watchFolder } from "herdr";
 import * as fs from "fs/promises";
-import { ACTIVITY_DIR, REPORTS, asksOf, dayIn, entriesOf, kindOf, linesIn, pushesIn } from "./activity.js";
+import {
+  ACTIVITY_DIR,
+  REPORTS,
+  asksOf,
+  dayIn,
+  dayOf,
+  entriesOf,
+  kindOf,
+  linesIn,
+  pushesIn,
+  summariesOf,
+} from "./activity.js";
 import { forChat } from "./for-chat.js";
 import { clock, day, daysAgo } from "./format.js";
 import { harnessIcon } from "./app-icon.js";
@@ -105,13 +116,16 @@ export class LogReader {
 
   // Watching starts again before each load, so an entry written during one isn't missed.
   async watch(cx, load) {
-    for (;;) {
+    const watching = (this.watching = (this.watching ?? 0) + 1), // Started again, the one before stops at its next step.
+      old = () => this.watching !== watching;
+    while (!old()) {
       try {
         let next = watchFolder(dir());
         next.catch(() => {});
         await load(cx);
         for (;;) {
           await next;
+          if (old()) return;
           const until = Date.now() + SETTLED_MOST;
           for (let more = true; more && Date.now() < until;) {
             next = watchFolder(dir());
@@ -127,15 +141,20 @@ export class LogReader {
   }
 }
 
+const ENDED_MS = 8000;
 export const SCREENFUL = 120; // Rows, on the tallest screen, with those drawn past its end.
 export class ActivityLog extends LogReader {
-  // `shows` picks what of the log its view lists first.
-  constructor(days, shows = (entries) => entries) {
+  // `shows` picks what of the log its view lists first. `makes`, where its view makes something of the log, does that as the log is
+  // read, since a draw has no time for it, and `made` is what came of it.
+  constructor(days, shows = (entries) => entries, makes = null) {
     super(days);
     this.shows = shows;
+    this.makes = makes;
+    this.made = null;
     this.entries = [];
     this.pushes = new Map();
     this.asks = [];
+    this.summaries = new Map();
     this.apps = appsIn([]);
     this.more = false;
     this.ready = false;
@@ -152,13 +171,16 @@ export class ActivityLog extends LogReader {
       apps = appsIn(lines), // A session's closing line can say its harness and add no entry.
       pushes = pushesIn(lines),
       asks = asksOf(lines),
+      summaries = summariesOf(lines),
       said = {
         entries: entriesOf(lines).filter((entry) => !from || entry.at >= from),
         pushes,
         asks,
+        summaries,
         apps,
+        since: from,
         more: Boolean(before),
-        told: JSON.stringify([...apps.names, ...pushes, ...asks]),
+        told: JSON.stringify([...apps.names, ...pushes, ...asks, ...summaries]),
       };
     worked.delete(asked);
     worked.set(asked, { days, said });
@@ -177,11 +199,12 @@ export class ActivityLog extends LogReader {
     )
       return;
     // The headlines a screen can show are there before its rows are, and the rest follow (gist.js).
-    const turn = (this.turn = (this.turn ?? 0) + 1);
+    const turn = (this.turn = (this.turn ?? 0) + 1),
+      made = await this.makes?.(said, cx);
     await ready(this.shows(entries).slice(0, SCREENFUL), cx);
     if (turn < this.shown) return; // A later load was done first.
     this.shown = turn;
-    Object.assign(this, said, { ready: true });
+    Object.assign(this, said, { ready: true, made });
     cx.notify();
     cx.spawn(async (cx) => {
       const any = await ready(entries, cx);
@@ -190,7 +213,29 @@ export class ActivityLog extends LogReader {
     });
   }
   watch(cx) {
-    return super.watch(cx, (cx) => this.load(cx));
+    return super.watch(cx, async (cx) => {
+      const began = (this.began = Date.now());
+      try {
+        await this.load(cx);
+      } finally {
+        if (this.began === began) this.began = null;
+      }
+    });
+  }
+  // The few words on a day, or none. What was next and what needed you go with the day itself, however long ago the log was read.
+  summaryOf(day, today = dayOf(Date.now())) {
+    const summary = this.summaries.get(day);
+    return summary && day !== today ? { now: summary.now, at: summary.at } : summary;
+  }
+  // Herdr ends a task that takes its engine half a second, as reading the log can on a busy PC. Nothing says so, and that look
+  // would be the last one. So a draw calls this, and one that has been under way for too long is started again.
+  awake(cx) {
+    if (!this.began) return;
+    // An empty page has nothing else to draw it again.
+    if (!this.ready) this.checking ??= cx.timer.after(ENDED_MS, (cx) => ((this.checking = null), cx.notify()));
+    if (Date.now() - this.began < ENDED_MS) return;
+    this.began = null;
+    cx.spawn((cx) => this.watch(cx));
   }
 }
 

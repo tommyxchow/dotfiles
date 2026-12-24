@@ -148,6 +148,7 @@ export const PARTS = {
     "activity-kind-*": "Activity: show one kind",
     "activity-latest": "Activity: back to the latest",
     "activity-earlier": "Activity: earlier",
+    "activity-more-*": "Activity: the rest of a part's stories",
     "activity-none": "Activity: show everything again",
     "activity-unplaced": "Activity: show what has no project",
     "entry-*-copy": "Activity: copy an entry",

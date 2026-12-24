@@ -1,0 +1,302 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { asksOf, entriesOf, linesIn, summariesOf } from "./activity.js";
+import { decision, recorded } from "./decision.js";
+import { decisionsOf, eventsOf, firstOf, holds, pickedOf, placesOf, storiesOf, storiesSoon } from "./stories.js";
+
+// Lines as the log has them, so what reads them is the log's own reader.
+const at = (day, hour, minute = 0) => new Date(2026, 11, day, hour, minute).toISOString();
+const logOf = (...lines) => {
+  const read = linesIn([lines.map((line) => JSON.stringify(line)).join("\n")]);
+  return { entries: entriesOf(read), asks: asksOf(read) };
+};
+const shipped = (id, when, title, more = {}) => ({ id, at: when, kind: "shipped", title, ...more });
+const asked = (number, when, title, by, more = {}) => ({
+  id: `ask-${number}`,
+  at: when,
+  asked: when,
+  ask: "working",
+  title,
+  by,
+  ...more,
+});
+const live = (number, first, when, more) => ({ id: `ask-${number}`, asked: first, at: when, ask: "live", more });
+const decided = (id, when, by, ...answers) => ({ id, at: when, kind: "decided", title: `Answer ${id}`, by, answers });
+const card = { id: "192", key: "c", title: "Which usage card?", who: "usage" };
+const brief = ({ day, title, says, kind, place }) => ({ day, title, says, kind, place });
+
+test("what was asked, picked and shipped by one session in a day is one story, in your own words", () => {
+  const log = logOf(
+    asked(7, at(23, 23, 4), "Show my usage as one ring", "usage"),
+    decided("d", at(23, 23, 30), "usage", { ...card, pick: "a", says: "one ring", why: "It reads at a glance." }),
+    shipped("s", at(23, 23, 50), "The card counts the whole PC, and 3 more changes", { by: "usage" }),
+    shipped("o", at(23, 9), "Tests run side by side", { by: "ci" }),
+    live(7, at(23, 23, 4), at(24, 0, 20), "The ring fills as the week goes"),
+  );
+  const [one, other, ...rest] = storiesOf(log);
+  assert.deepEqual(rest, []);
+  assert.deepEqual(
+    brief(one),
+    {
+      day: "2026-12-23",
+      title: "Show my usage as one ring",
+      says: "The ring fills as the week goes",
+      kind: "shipped",
+      place: "Sidebar",
+    },
+    "marked live past midnight, it stays with the day its work was",
+  );
+  assert.deepEqual(
+    eventsOf(one).map(({ what, words }) => [what, words]),
+    [
+      ["You asked", "Show my usage as one ring"],
+      ["You decided", "Which usage card?"],
+      ["Went live", "The card counts the whole PC"],
+    ],
+  );
+  assert.equal(other.title, "Tests run side by side");
+  assert.ok(holds(one, "s") && holds(one, "d") && !holds(one, "o"), "each of its entries leads to it");
+});
+
+test("what HQ did itself is a story for each thing, and an outcome that only says it's live isn't one", () => {
+  const stories = storiesOf(
+    logOf(
+      shipped("a", at(23, 9), "One", { by: "hq" }),
+      shipped("b", at(23, 10), "Two"),
+      asked(8, at(23, 8), "Make tabs calmer", "tabs"),
+      shipped("t", at(23, 11), "Tabs fade in", { by: "tabs" }),
+      live(8, at(23, 8), at(23, 12), "On your screen now"),
+    ),
+  );
+  assert.deepEqual(
+    stories.map(({ title, says }) => [title, says]),
+    [
+      ["Make tabs calmer", "Tabs fade in"],
+      ["Two", ""],
+      ["One", ""],
+    ],
+  );
+});
+
+test("what failed and still stands marks its story, and what was asked and only looked into isn't marked as live", () => {
+  const wrong = (id, when, by) => ({ id, at: when, kind: "wrong", title: "CI failed", by });
+  const log = logOf(
+    shipped("a", at(23, 9), "Tabs fade in", { by: "tabs" }),
+    wrong("aw", at(23, 10), "tabs"),
+    wrong("bw", at(23, 9), "docs"),
+    shipped("b", at(23, 10, 30), "Docs open fast", { by: "docs" }),
+    asked(9, at(23, 8), "Which font is newest?", "fonts"),
+    { ...live(9, at(23, 8), at(23, 11), "Already the newest"), ask: "answered" },
+    shipped("c", at(23, 12), "Newest", { by: "last" }),
+  );
+  const stories = storiesOf(log);
+  assert.deepEqual(
+    stories.map(({ title, kind }) => [title, kind]),
+    [
+      ["Newest", "shipped"],
+      ["Which font is newest?", "done"],
+      ["Docs open fast", "shipped"],
+      ["Tabs fade in", "wrong"],
+    ],
+  );
+  assert.deepEqual(
+    firstOf(stories, 2).map(({ title }) => title),
+    ["Which font is newest?", "Tabs fade in"],
+    "the few shown first are what failed and what was asked, still in the order of time",
+  );
+});
+
+test("a question answered again is as it stands now, and one sent back isn't decided until it's answered", () => {
+  const ask = { id: "186", key: "c", title: "Which card?" },
+    a = { ...ask, pick: "a", says: "one ring", why: "Less to read." },
+    b = { ...ask, pick: "b", says: "bars" },
+    back = { ...ask, note: "show me bigger", back: true };
+  const now = (...answers) =>
+    decisionsOf(logOf(...answers.map((one, i) => decided(`${i}`, at(21 + i, 9), "nav", one))).entries).map((one) => [
+      pickedOf(one).won,
+      one.why,
+      new Date(one.at).getDate(),
+      one.entries.length,
+    ]);
+  assert.deepEqual(now(a, b), [["Bars", "", 22, 2]]);
+  assert.deepEqual(now(back), [["Sent back: \u201cshow me bigger\u201d", "", 21, 1]]);
+  assert.deepEqual(now(back, a), [["One ring", "Less to read.", 22, 2]]);
+  assert.deepEqual(now(a, back)[0][0], "Sent back: \u201cshow me bigger\u201d");
+  assert.deepEqual(now(back, { ...back, note: "now too big" }), [["Sent back: \u201cnow too big\u201d", "", 22, 2]]);
+  const own = (note) => ({ ...ask, note });
+  assert.equal(now(own("yes ship it"), own("no, hold it"))[0][0], "\u201cno, hold it\u201d");
+  assert.equal(now(a, own("no, hold it"))[0][0], "\u201cno, hold it\u201d");
+  assert.deepEqual(
+    now(own("yes ship it"), own("yes ship it"))[0],
+    ["\u201cyes ship it\u201d", "", 21, 2],
+    "written down again",
+  );
+  const asking = { ...a, note: "is this the best one?" },
+    [relayed] = decisionsOf(
+      logOf(
+        decided("1", at(21, 9), "nav", asking),
+        decided("2", at(22, 9), "hq", { ...back, note: "Picked a and asked if it's the best" }),
+      ).entries,
+    );
+  assert.deepEqual([relayed.pick, relayed.note], ["a", "is this the best one?"], "HQ's words aren't theirs");
+  assert.deepEqual(
+    now(a, { ...back, note: "186a" }),
+    [["One ring", "Less to read.", 21, 2]],
+    "its letter typed is a pick",
+  );
+});
+
+test("two questions that got the same number are two decisions, and one HQ wrote down in its own words is one", () => {
+  const one = { id: "12", key: "x", title: "Which card?", pick: "a", says: "one ring" },
+    other = { id: "12", key: "y", title: "Where does Send go?", pick: "b", says: "below" };
+  const titles = (...lines) => decisionsOf(logOf(...lines).entries).map(({ title }) => title);
+  assert.deepEqual(titles(decided("1", at(22, 9), "alpha", one), decided("2", at(22, 10), "beta", other)), [
+    "Where does Send go?",
+    "Which card?",
+  ]);
+  const relayed = { ...one, key: "z", title: "Which of the cards?" };
+  assert.equal(titles(decided("1", at(22, 9), "alpha", one), decided("2", at(22, 10), "hq", relayed)).length, 1);
+  assert.equal(titles(decided("1", at(20, 9), "alpha", one), decided("2", at(22, 10), "hq", other)).length, 2);
+  const plain = (id, by, title, more = "") => ({ id, at: at(22, 11), kind: "decided", by, title, more });
+  assert.equal(titles(plain("1", "alpha", "1a: Keep the bar"), plain("2", "beta", "1b: Drop the tests")).length, 2);
+  const [again] = decisionsOf(
+    logOf(decided("1", at(22, 9), "hq", one), plain("2", "hq", "12a: One ring", "It reads fast.\nAnd it fits."))
+      .entries,
+  );
+  assert.deepEqual([again.why, again.entries.map(({ id }) => id)], ["It reads fast. And it fits.", ["1", "2"]]);
+});
+
+test("a story that stands open stays the same one once its session ships", () => {
+  const pick = decided("d", at(23, 9), "nav", { ...card, pick: "a", says: "one ring" }),
+    shop = shipped("a", at(23, 10), "Shop work", { by: "nav", repo: "shop" }),
+    billing = shipped("b", at(23, 12), "Billing work", { by: "nav", repo: "billing" });
+  const [{ id }] = storiesOf(logOf(pick));
+  for (const lines of [
+    [pick, shop],
+    [pick, shop, billing],
+  ])
+    assert.deepEqual(
+      storiesOf(logOf(...lines))
+        .filter((story) => holds(story, id))
+        .map(({ repo }) => repo),
+      ["shop"],
+    );
+});
+
+test("a session that worked in two repos has a story in each, and a day older than the log goes has none", () => {
+  const log = logOf(
+    shipped("old", at(20, 9), "Before", { by: "nav", repo: "shop" }),
+    shipped("a", at(23, 9), "Shop work", { by: "nav", repo: "shop" }),
+    decided("d", at(23, 9, 5), "nav", { ...card, pick: "a", says: "one ring" }),
+    shipped("b", at(23, 12), "Billing work", { by: "nav", repo: "billing" }),
+    asked(7, at(23, 11), "Send the bills", "nav"),
+    live(7, at(23, 11), at(23, 12, 5), "They go out"),
+  );
+  assert.deepEqual(
+    storiesOf({ ...log, since: Date.parse(at(21, 0)) }).map(({ id, repo, title, decisions }) => [
+      ...[id, repo, title],
+      decisions.length,
+    ]),
+    [
+      ["2026-12-23/nav@billing", "billing", "Send the bills", 0],
+      ["2026-12-23/nav@shop", "shop", "Shop work", 1],
+    ],
+  );
+});
+
+test("a question is one decision however often its answer was written down, and keeps the reason", () => {
+  // As Docs writes one down.
+  const rings = {
+      ...card,
+      options: [
+        { letter: "a", label: "one ring", why: "Recommended: it reads at a glance." },
+        { letter: "b", label: "Two bars", why: "More to read." },
+      ],
+    },
+    said = { c: { pick: "a" } };
+  const { entries } = logOf(
+    { ...decided("1", at(23, 9), "hq", ...recorded([rings], said, {})), ...decision([rings], said) },
+    decided("2", at(23, 10), "usage", { ...card, note: "192a, and make it blue" }),
+    decided("3", at(23, 11), "nav", { id: "1", key: "x", title: "Which nav?", pick: "a", says: "short" }),
+    decided("4", at(23, 12), "docs", { id: "1", key: "y", title: "Which doc?", pick: "b", says: "long" }),
+  );
+  const decisions = decisionsOf(entries, new Set(["usage", "nav", "docs"]));
+  assert.deepEqual(
+    decisions.map(({ title, by }) => [title, by]),
+    [
+      ["Which doc?", "docs"],
+      ["Which nav?", "nav"],
+      ["Which usage card?", "usage"],
+    ],
+    "a doc that counts from 1 has a question of its own",
+  );
+  assert.deepEqual(pickedOf(decisions[2]), { won: "One ring", over: "over two bars", why: "It reads at a glance." });
+  assert.equal(decisions[2].note, "and make it blue");
+});
+
+test("a story goes under the part its commits name, else the one its words do, and another project under its own name", () => {
+  const { entries } = logOf(
+    shipped("a", at(23, 9), "Faster", { by: "a", repo: "dots" }),
+    shipped("b", at(23, 10), "The Inbox answers in one press", { by: "b", repo: "dots" }),
+    shipped("c", at(23, 11), "Sign in with a code", { by: "c", repo: "shop" }),
+    shipped("d", at(23, 12), "Pay by card", { by: "d", repo: "shop" }),
+    shipped("e", at(23, 13), "Something", { by: "e", repo: "dots" }),
+    shipped("f", at(23, 14), "One more", { by: "f", repo: "blog" }),
+  );
+  entries.find(({ id }) => id === "a").areas = ["home", "home", "docs"];
+  assert.deepEqual(
+    placesOf(storiesOf({ entries })).map(({ name, stories }) => [name, stories.map(({ title }) => title)]),
+    [
+      ["Home", ["Faster"]],
+      ["Inbox", ["The Inbox answers in one press"]],
+      ["shop", ["Pay by card", "Sign in with a code"]],
+      ["Everything else", ["One more", "Something"]],
+    ],
+  );
+});
+
+test("worked out with rests in between, the stories are the same", async () => {
+  const log = logOf(
+    ...[...Array(300)].map((_, i) => shipped(`s${i}`, at(1 + (i % 28), 9, i % 60), `Work ${i}`, { by: `b${i % 40}` })),
+    decided("d", at(9, 9), "b1", { ...card, pick: "a", says: "one ring" }),
+  );
+  const real = Date.now;
+  let now = 0,
+    rests = 0;
+  Date.now = () => (now += 5);
+  try {
+    const { stories, decided } = await storiesSoon(log, { sleep: async () => void rests++ });
+    assert.ok(rests > 10, `${rests} rests`);
+    assert.deepEqual(stories, storiesOf(log));
+    assert.deepEqual(
+      decided.map(({ title }) => title),
+      ["Which usage card?"],
+    );
+  } finally {
+    Date.now = real;
+  }
+});
+
+test("a day has its last summary, without what an answer or midnight made untrue", () => {
+  const sum = (when, day, summary) => ({ id: `summary-${when}`, at: when, day, summary });
+  const said = [
+    sum(at(23, 20), "2026-12-23", { now: "Old", next: "x", you: "y" }),
+    sum(at(24, 1), "2026-12-23", { now: "The bar was redone", next: "Docs", you: "Two questions" }),
+    sum(at(24, 9), "2026-12-24", { now: "The card is live", next: "Docs", you: "Two questions" }),
+    sum(at(24, 10), "2026-12-24", { next: "No first line" }),
+  ];
+  const read = (lines, now = at(24, 12)) =>
+    [...summariesOf(linesIn([lines.map((line) => JSON.stringify(line)).join("\n")]), Date.parse(now))].map(
+      ([day, { at: _at, ...words }]) => [day, words],
+    );
+  assert.deepEqual(read(said), [
+    ["2026-12-23", { now: "The bar was redone" }],
+    ["2026-12-24", { now: "The card is live", next: "Docs", you: "Two questions" }],
+  ]);
+  assert.deepEqual(read([...said, decided("d", at(24, 11), "usage", { ...card, pick: "a" })])[1], [
+    "2026-12-24",
+    { now: "The card is live", next: "Docs" },
+  ]);
+  assert.deepEqual(read(said, at(25, 0, 1))[1], ["2026-12-24", { now: "The card is live" }]);
+  assert.deepEqual(logOf(...said).entries, [], "and it's no entry of the day");
+});

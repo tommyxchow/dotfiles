@@ -28,6 +28,10 @@
 //                                 which gets a dot once it's live, and `--on none` takes that back. A session's own ask is by that session, and
 //                                 HQ says whose with `--by`. With nothing after `ask` it lists them.
 //
+//   activity summary "<what's different now>" [--next "<what's coming>"] [--you "<what needs them>"] [--day YYYY-MM-DD]
+//                                 the day in a few words, on top of it in Activity. The last one of a day stands. A day past
+//                                 shows only what's different, and a day with little on it shows none.
+//
 // Five more are run by programs, and write nothing they aren't sure of:
 //   activity ended <name> <live|done> --close <file>
 //                                 a session was closed and its work was live, or its result read. Each ask by that
@@ -186,7 +190,8 @@ const USAGE = `usage: activity [--json] [YYYY-MM-DD]
        activity times [YYYY-MM-DD]
        activity add <${KINDS.map((kind) => kind.id).join("|")}> "<title>" [--more "<text>"] [--link <url or file>]... [--by <name>] [--id <id>]
        activity answer <20c | 170>... [--note "<their words>"] [--doc <path>]
-       activity ask ["<what they asked for>" | <number>] [${ASK_STANDS.join("|")}] ["<why, or what came of it>"] [--link <url or file>]... [--by <name>] [--words "<better words>"] [--replaces <number>] [--on <part>]`;
+       activity ask ["<what they asked for>" | <number>] [${ASK_STANDS.join("|")}] ["<why, or what came of it>"] [--link <url or file>]... [--by <name>] [--words "<better words>"] [--replaces <number>] [--on <part>]
+       activity summary "<what's different now>" [--next "<what's coming>"] [--you "<what needs them>"] [--day YYYY-MM-DD]`;
 
 class Misuse extends Error {}
 
@@ -352,6 +357,31 @@ function ended(args, now = Date.now()) {
     appendAsk({ id: one.id, asked: new Date(one.asked).toISOString(), ask: stands, ...(more && { more }) }, now, one);
     console.log(`ask ${one.number} is ${stands} now: ${one.title}`);
   }
+}
+// The day in a few words, for the top of its page in Activity. The last one of a day stands, so it's written again as the day goes on.
+const SUMMARY_MAX = 200; // Two lines on the page.
+function summary(args, now = Date.now()) {
+  const { values, positionals } = parseArgs({
+      args,
+      allowPositionals: true,
+      options: { next: { type: "string" }, you: { type: "string" }, day: { type: "string" } },
+    }),
+    [words, ...rest] = positionals;
+  const says = Object.fromEntries(
+    Object.entries({ now: words, next: values.next, you: values.you })
+      .map(([name, value]) => [name, oneLine(typed(value, name === "now" ? "what's different now" : `--${name}`))])
+      .filter(([, value]) => value),
+  );
+  if (!says.now) throw new Misuse("what's different now is missing");
+  if (rest.length) throw new Misuse(`what's different now goes in one pair of quotes, not also "${rest[0]}"`);
+  const long = Object.entries(says).find(([, value]) => value.length > SUMMARY_MAX);
+  if (long)
+    throw new Misuse(
+      `${long[0] === "now" ? "what's different now" : `--${long[0]}`} has ${long[1].length} characters and ${SUMMARY_MAX} is the most: each is one line to read at a glance`,
+    );
+  const day = dayAsked(values.day === undefined ? [] : [values.day]);
+  append({ id: `summary-${newId(now)}`, day, summary: says }, now);
+  console.log(`On top of ${day} in Activity.`);
 }
 const isOpen = (one) => ASK_OPEN.includes(one.stands);
 // Asks are read in the order they're written, so a line never goes to a day before the newest there is, as it would once a
@@ -1145,13 +1175,14 @@ function main(argv) {
     // What is tried in a private window, which herdr-app/try.sh names like this, isn't work.
     if (
       process.env.HC_SESSION?.startsWith("try-") &&
-      ["add", "answer", "ask", "ended", "said", "close", "pushed", "merged"].includes(argv[0])
+      ["add", "answer", "ask", "summary", "ended", "said", "close", "pushed", "merged"].includes(argv[0])
     )
       return 0;
     if (argv[0] === "add") add(argv.slice(1));
     else if (argv[0] === "times") times(argv.slice(1));
     else if (argv[0] === "answer") answer(argv.slice(1));
     else if (argv[0] === "ask") ask(argv.slice(1));
+    else if (argv[0] === "summary") summary(argv.slice(1));
     else if (argv[0] === "ended") ended(argv.slice(1));
     else if (argv[0] === "said") said(fs.readFileSync(0, "utf8"));
     else if (argv[0] === "close") close(fs.readFileSync(0, "utf8"));

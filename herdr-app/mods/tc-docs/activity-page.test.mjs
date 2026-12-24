@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { hush } from "../../shared/quiet.js";
+import { keepRows } from "../../test/kept-rows.mjs";
 import { host, loadMod, find, findAll, kids, nested, seen, text, style, theme } from "../../test/fake-host.mjs";
 import { dress } from "../../shared/look.js";
 import { tempFolder } from "../../test/temp-folder.mjs";
@@ -354,6 +355,7 @@ test("a long page draws only the rows near the view, and says where the rest are
     ),
     { activity } = page.docs;
   page.docs.showPage("activity", page.cx);
+  activity.pick("shipped"); // One kind is every row, where a busy day has its first few.
   activity.pieces.ahead = 0.5;
   activity.pieces.enough = 0;
   activity.pieces.movedAt = 0;
@@ -576,4 +578,173 @@ test("with one project shown Activity doesn't offer an earlier week that only an
   for (let i = 0; i < 4 && page.at("activity-earlier"); i += 1) await page.click("activity-earlier");
   assert.ok(!page.at("activity-earlier"));
   assert.match(text(page.at("activity-list")), /Work a/, "and it never goes to an empty page");
+});
+
+// A day with twelve pieces of work: five in the Inbox by one session each, one asked for and with a pick, and the rest in Docs.
+const CROWDED = [
+  ...[...Array(5)].map((_, i) => ({ id: `i${i}`, minutes: i, by: `in-${i}`, title: `The Inbox does ${i}` })),
+  ...[...Array(7)].map((_, i) => ({ id: `d${i}`, minutes: 10 + i, by: `doc-${i}`, title: `A doc shows ${i}` })),
+  ...[
+    {
+      id: "ask-3",
+      ask: "working",
+      asked: noon(1).toISOString(),
+      title: "Answer without leaving the Inbox",
+      by: "in-0",
+    },
+    { id: "ask-3", ask: "live", asked: noon(1).toISOString(), more: "Each question has its own Send", minutes: 30 },
+  ].map((line) => ({ title: undefined, ...line, kind: undefined })),
+  {
+    ...{ id: "q", kind: "decided", by: "in-0", minutes: 20, title: "31a: Below. Where does Send go?" },
+    more: "31. Where does Send go? Picked a, below. Over b, beside.",
+    answers: [{ id: "31", key: "s", title: "Where does Send go?", pick: "a", says: "below", why: "It never moves." }],
+  },
+  { ...{ id: "summary-1", kind: undefined, title: undefined, minutes: 40 }, summary: { now: "The Inbox was redone" } },
+];
+
+test("a busy day has its stories by the part of the app, with the day in a few words on top, and the rest a press away", async () => {
+  const page = await open(CROWDED);
+  page.docs.showPage("activity", page.cx);
+  const [, summary, ...rows] = lines(page);
+  assert.equal(summary, "The Inbox was redone");
+  assert.deepEqual(rows, [
+    "Inbox5",
+    "Answer without leaving the Inboxin-012:20pmEach question has its own SendBelow· Where does Send go?",
+    "The Inbox does 4in-412:04pm",
+    "The Inbox does 3in-312:03pm",
+    "2 more",
+    "Docs7",
+    ...[6, 5, 4].map((i) => `A doc shows ${i}doc-${i}12:${10 + i}pm`),
+    "4 more",
+  ]);
+  const [more] = findAll(page.at("activity-list"), (n) => /^activity-more-.*Inbox$/.test(n.elementId ?? ""));
+  more.handlers.on_click({}, page.cx);
+  await settle();
+  const shown = () => lines(page).filter((line) => /Inbox/.test(line) && /pm/.test(line)).length;
+  assert.equal(shown(), 5);
+  const [fewer] = findAll(page.at("activity-list"), (n) => /^activity-more-.*Inbox$/.test(n.elementId ?? ""));
+  assert.equal(text(fewer), "Show fewer");
+  fewer.handlers.on_click({}, page.cx);
+  await settle();
+  assert.equal(shown(), 3);
+  await page.click("activity-kind-decided");
+  assert.deepEqual(lines(page).slice(1), ["Where does Send go?in-012:20pmBelowover besideIt never moves."]);
+});
+
+test("a place's count and what it folds away are drawn again as they change", async () => {
+  const asks = [...Array(3)].map((_, i) => ({
+    ...{ id: `ask-${i + 1}`, kind: undefined, title: `Ask ${i} of the Inbox`, ask: "live", minutes: 30 },
+    ...{ asked: noon(1).toISOString(), by: `in-${i}` },
+  }));
+  const page = await open([...CROWDED.filter(({ id }) => /^[id]\d$/.test(id)), ...asks]);
+  const after = [];
+  page.cx.timer.after = (_ms, then) => void after.push(then);
+  const settled = () => {
+    page.draw();
+    for (const then of after.splice(0)) then(page.cx);
+  };
+  const stale = keepRows(page.cx, page.docs.activity.views, settled);
+  page.docs.showPage("activity", page.cx);
+  assert.deepEqual(stale(), []);
+  assert.ok(page.docs.activity.views.views.size, "its rows are kept");
+  assert.match(lines(page).join("\n"), /Inbox5[^]*2 more/);
+  write(page.home, [{ id: "new", minutes: 9, by: "in-9", title: "The Inbox does a new thing" }]);
+  await page.docs.activity.log.load(page.cx);
+  assert.deepEqual(stale(), []);
+  assert.match(lines(page).join("\n"), /Inbox6[^]*3 more/);
+});
+
+test("with one project shown, a session's work there is on the page, though it was in another one since", async () => {
+  const page = await open(
+    [
+      { id: "a", by: "nav", repo: "shop", minutes: 1, title: "Shop work" },
+      { id: "b", by: "nav", repo: "billing", minutes: 9, title: "Billing work" },
+    ],
+    {
+      shared: {
+        "tc.projects": { active: ["shop", "billing"], of: {}, names: {}, spaces: {} },
+        "tc.projects.only": "shop",
+      },
+    },
+  );
+  page.docs.showPage("activity", page.cx);
+  assert.deepEqual(lines(page).slice(1), ["Shop worknav12:01pm"]);
+});
+
+test("a question with no number that's answered again is listed as it stands now", async () => {
+  const answer = (id, days, letter, says) => ({
+    ...{ id, days, kind: "decided", by: "nav", title: `${says}. Which card?` },
+    answers: [{ key: "k", title: "Which card?", pick: letter, says }],
+  });
+  const page = await open([answer("1", 3, "a", "One ring"), answer("2", 1, "b", "Bars")]);
+  page.docs.showPage("activity", page.cx);
+  assert.deepEqual(lines(page).slice(1), ["Which card?nav12:00pmBars"]);
+});
+
+test("two questions with no number, answered together, are each their own in Decided", async () => {
+  const page = await open([
+    { id: "s", by: "nav", days: 2 },
+    {
+      ...{ id: "E", kind: "decided", by: "nav", title: "X; Y", more: "First? Picked a, x.\nSecond? Picked a, y." },
+      answers: ["First", "Second"].map((title, i) => ({ key: `k${i}`, title: `${title}?`, pick: "a", says: "xy"[i] })),
+    },
+  ]);
+  page.docs.showPage("activity", page.cx);
+  await page.click("activity-kind-decided");
+  assert.deepEqual(lines(page).slice(1), ["First?nav12:00pmX", "Second?nav12:00pmY"]);
+  const { keys } = page.docs.activity.listed();
+  assert.equal(new Set(keys).size, keys.length);
+});
+
+test("the sidebar opens a story at an entry in it, also one its place had folded away", async () => {
+  const page = await open(CROWDED),
+    ask = async (id) => {
+      host.state.shared["tc.docs.open"] = {
+        activity: { id },
+        pane: page.docs.me,
+        at: Date.now() + (ask.n = (ask.n ?? 0) + 1),
+      };
+      await page.tick();
+      await page.read();
+    };
+  await ask("d0");
+  assert.match(lines(page).join("\n"), /A doc shows 0/);
+  page.docs.activity.told().stories.forEach((story, i) => Object.assign(story, { place: `zone ${i}` }));
+  page.docs.activity.wide.clear();
+  await ask("d0");
+  assert.match(lines(page).join("\n"), /Everything else12[^]*A doc shows 0/, "places with one story share a heading");
+  page.docs.activity.heights.set("head", 200).set("foot", 3000);
+  page.after.length = 0;
+  page.docs.activity.anchor = null;
+  await ask("q");
+  page.draw();
+  page.after.splice(0).forEach((fn) => fn(page.cx));
+  assert.equal(page.docs.activity.anchor?.top, 200, "and scrolls to it, though the story goes by another name");
+  const told = lines(page).find((line) => line.startsWith("Answer without"));
+  for (const words of ["You asked for this", "You decided", "It never moves.", "Went live", "The Inbox does 0"])
+    assert.ok(told.includes(words), `${words} in ${told}`);
+});
+
+test("a place with one more than it shows at first shows that one, since a button would take its room", async () => {
+  const page = await open(CROWDED.filter(({ id }) => id !== "i4"));
+  page.docs.showPage("activity", page.cx);
+  const rows = lines(page);
+  assert.deepEqual(rows.slice(rows.indexOf("Inbox4") + 4, rows.indexOf("Inbox4") + 6), [
+    "The Inbox does 1in-112:01pm",
+    "Docs7",
+  ]);
+});
+
+test("a quiet day has no summary and no places, and search finds what was asked and why it was picked", async () => {
+  const page = await open(CROWDED.filter(({ id }) => !/^(?:i[1-4]|d[1-6])$/.test(id)));
+  page.docs.showPage("activity", page.cx);
+  assert.equal(lines(page).length, 3, "the day, and a row for each of its two stories");
+  const type = async (words) => {
+    page.docs.activity.box.set_value(words);
+    page.docs.activity.box.listeners.change({}, page.cx);
+    await settle();
+    return lines(page).slice(1);
+  };
+  assert.match((await type("never moves")).join(), /^Where does Send go\?/);
+  assert.match((await type("31a")).join(), /^Where does Send go\?/);
 });

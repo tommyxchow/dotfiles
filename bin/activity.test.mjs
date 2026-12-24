@@ -17,6 +17,7 @@ import {
   firstDay,
   linesIn,
   pushesIn,
+  summariesOf,
 } from "../herdr-app/shared/activity.js";
 import { nodeAs } from "../herdr-app/test/node-as.mjs";
 import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
@@ -304,12 +305,36 @@ test("what the command can't use is refused, with nothing written", () => {
       { MSYSTEM: "MINGW64" },
     ],
     [["yesterday"], /"yesterday" isn't a day/],
+    [["summary"], /what's different now is missing/],
+    [["summary", "Two", "words"], /one pair of quotes, not also "words"/],
+    [["summary", "A", "--next", "x".repeat(201)], /--next has 201 characters and 200 is the most/],
+    [["summary", "A", "--day", "monday"], /"monday" isn't a day/],
   ]) {
     const r = cli(args, { env });
     assert.equal(r.status, 64, args.join(" "));
     assert.match(r.stderr, says);
     assert.equal(existsSync(r.log), false);
   }
+});
+
+test("the command writes the day in a few words, which the last one of a day has", () => {
+  const { home, status, log } = cli(["summary", "The bar was redone"]);
+  assert.equal(status, 0);
+  cli(["summary", "The card is live", "--next", "Docs", "--you", "Two questions"], { home });
+  cli(["summary", "Quiet", "--day", "2026-12-01"], { home });
+  const read = () =>
+    summariesOf(
+      linesIn(
+        readdirSync(log)
+          .filter(dayIn)
+          .map((name) => readFileSync(join(log, name), "utf8")),
+      ),
+    );
+  const { at: _at, ...said } = read().get(dayOf(Date.now()));
+  assert.deepEqual(said, { now: "The card is live", next: "Docs", you: "Two questions" });
+  assert.equal(read().get("2026-12-01").now, "Quiet");
+  cli(["summary", "From a trial"], { home, env: { HC_SESSION: "try-1" } });
+  assert.equal(read().get(dayOf(Date.now())).now, "The card is live", "a private window writes none");
 });
 
 test("an entry is added outside Herdr, and when Herdr doesn't answer", () => {

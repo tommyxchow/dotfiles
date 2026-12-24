@@ -90,6 +90,7 @@ async function full(page, times) {
     links: [`~/docs/work-${i}/plan.md`],
     at: now - 4_800_000 * i,
   }));
+  log.made = await log.makes(log, it.cx); // As the log does once it has read them.
   // Its sections are views of their own once a moment has passed.
   const due = [];
   it.cx.timer.after = (ms, then) => {

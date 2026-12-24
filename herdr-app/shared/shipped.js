@@ -9,9 +9,10 @@ import { capital } from "./decision.js";
 const SUBJECT = /^[a-z]+(?:\(([^)]+)\))?!?: (.+)$/s;
 // The ones a capital first letter gets wrong.
 const AREAS = new Map(["UI", "CI", "HQ", "PR", "API", "CLI", "OpenCode"].map((name) => [name.toLowerCase(), name]));
+export const areaName = (area) => AREAS.get(area) ?? capital(area);
 export function changeOf({ change, title, repo }) {
   const [, area, words] = SUBJECT.exec(change ?? "") ?? [];
-  return { area: AREAS.get(area) ?? capital(area ?? repo ?? ""), words: capital(words ?? (change || title)) };
+  return { area: areaName(area ?? repo ?? ""), words: capital(words ?? (change || title)) };
 }
 
 // Each thing once, the newest first, as { entry, area, words }, and no more than `most`. Two sessions can close on one commit,

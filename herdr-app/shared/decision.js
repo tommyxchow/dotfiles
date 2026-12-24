@@ -89,6 +89,12 @@ export function decision(asks, answers) {
   };
 }
 
+// Why a choice was offered, as its question put it, without the mark that recommends it, and no longer than a few sentences. It's the
+// only record of the reason once the question is gone.
+const WHY_MAX = 280,
+  MARK = /^recommended(?:,? and (?:live|built))?[:.,]\s*/i;
+export const reasonOf = (option) => cut(capital(flat(option.body?.text ?? option.why).replace(MARK, "")), WHY_MAX);
+
 // The same answers for a program, word for word: see `answers` in activity.js. `to` is the terminal of
 // the session that asked, and `doc` the file a question is in. `says` is the choice in words, since the
 // letter can be another choice by the time it's read.
@@ -96,13 +102,16 @@ export const recorded = (asks, answers, { to = null, path = null }) =>
   asks.map((ask) => {
     const { pick, note } = answers[ask.key],
       doc = ask.path ?? path,
-      says = pick && named(ask.options.find((o) => o.letter === pick));
+      option = pick && ask.options.find((o) => o.letter === pick),
+      says = option && named(option),
+      why = option && reasonOf(option);
     return {
       ...(ask.id && { id: String(ask.id) }),
       key: ask.key,
       title: flat(ask.title),
       ...(pick && { pick }),
       ...(says && { says }),
+      ...(why && ended(why) !== ended(capital(says)) && { why }),
       ...(note?.trim() && { note: note.trim() }),
       ...(isSentBack(ask, answers[ask.key]) && { back: true }),
       ...(doc && { doc }),

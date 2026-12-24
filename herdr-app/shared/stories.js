@@ -1,0 +1,421 @@
+// What a day in the activity log comes to: rows about the same work as one story, each story under the part of the app or the repo
+// it's about, and the few words HQ wrote for the day. For Activity, and for anything else that says what happened while you were
+// away. activity.js holds what the log says. Like it, this calls nothing of Herdr's.
+
+import { dayOf } from "./activity.js";
+import { sameQuestion } from "./answer-text.js";
+import { capital, flat, toldIn } from "./decision.js";
+import { isStatus } from "./gist.js";
+import { areaName } from "./shipped.js";
+
+// Where a change belongs, in the order they show: by the scopes its commits have, "fix(inbox): ...", and for one with no commit by
+// the words in what was asked. A scope that isn't here is a place of its own, so another repo's work sorts itself.
+export const PLACES = [
+  { name: "Home", scopes: ["home"], words: /\bhome\b|\byour requests\b/i },
+  { name: "Inbox", scopes: ["inbox", "answers"], words: /\binbox\b|\banswers?\b|\bquestions?\b/i },
+  { name: "Sidebar", scopes: ["sidebar", "side", "usage"], words: /\bsidebar\b|\busage\b/i },
+  { name: "Agents", scopes: ["agents", "steps"], words: /\bagents?\b|\bsteps?\b/i },
+  { name: "Docs", scopes: ["docs", "comments", "pictures", "reads"], words: /\bdocs?\b|\bdiagrams?\b/i },
+  { name: "Files and Changes", scopes: ["changes", "files", "search"], words: /\bdiffs?\b|\bchanges\b|\bfiles\b/i },
+  { name: "Activity", scopes: ["activity"], words: /\bactivity\b/i },
+  {
+    name: "Look and feel",
+    scopes: ["ui", "look", "tips", "tabs", "motion", "menu", "menus", "panels", "app", "herdr", "notices", "cards"],
+    words: /\btooltips?\b|\bbuttons?\b|\bicons?\b|\bfonts?\b|\btabs?\b|\bherdr\b/i,
+  },
+  {
+    name: "HQ and rules",
+    scopes: [
+      "hq",
+      "global",
+      "rules",
+      "retro",
+      "claude",
+      "decisions",
+      "picks",
+      "next",
+      "phone",
+      "uat",
+      "skills",
+      "learn",
+    ],
+    words: /\bhq\b|\brules?\b|\bretro\b|\binstructions?\b|\bglobal\b|\bdesign (?:docs|skills)\b/i,
+  },
+  {
+    name: "Tools and tests",
+    scopes: [
+      "ci",
+      "install",
+      "test",
+      "tests",
+      "stress",
+      "push-watch",
+      "hooks",
+      "vscode",
+      "bun",
+      "git",
+      "mcp",
+      "opencode",
+    ],
+    words: /\btests?\b|\bCI\b|\bVS Code\b|\bpackages?\b|\bchrome\b|\bPC\b/i,
+  },
+];
+export const ELSE = "Everything else";
+// Scopes that only say it's the app, so what was asked says more of where than one of these does.
+const VAGUE = new Set(["herdr", "app", "panels", "ui"]);
+
+const byScope = new Map(PLACES.flatMap(({ name, scopes }) => scopes.map((scope) => [scope, name])));
+function placeByScopes(areas) {
+  const votes = new Map();
+  for (const area of areas) {
+    const name = byScope.get(area) ?? areaName(area);
+    votes.set(name, (votes.get(name) ?? 0) + 1);
+  }
+  return [...votes].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+}
+// The one named first in some words, since "Send in the Inbox feels instant" is about the Inbox whatever comes after.
+const placeByWords = (words) =>
+  PLACES.map(({ name, words: named }) => ({ name, at: words.search(named) }))
+    .filter(({ at }) => at >= 0)
+    .sort((a, b) => a.at - b.at)[0]?.name ?? null;
+const named = (areas) => areas.filter((area) => !VAGUE.has(area));
+
+// ---- decisions
+
+const HQ = "hq",
+  isHq = (name) => !name || name.toLowerCase() === HQ;
+// An answer typed in chat can be logged as a note with the letter in it, "186a", "Picked a" or "179a, yeah, let's remove it".
+function typedPick({ id, note }) {
+  const [, number, letter, rest] = /^(?:picked\s+)?(\d*)\s*([a-h])(?![\p{L}'’])[\s,.:;!-]*(.*)$/isu.exec(note) ?? [];
+  const isOne = letter && (number ? number === id : /^picked\s/i.test(note));
+  return isOne ? { pick: letter.toLowerCase(), note: rest } : null;
+}
+// Whose question it was: the session it names, or the one its doc is kept for, where the log knows either.
+function askedBy({ who, key, doc }, by, names) {
+  const told = [who, key?.split("|")[1], /\/docs\/([^/]+)\/[^/]+$/.exec(doc ?? "")?.[1]];
+  return told.find((name) => name && names.has(name)) ?? by;
+}
+// HQ numbers its questions on from each other, and a doc counts its own from 1, so a number alone doesn't say it's the same
+// question: a small one is only within one session, and any other has the same words too. HQ can write down another session's in its
+// own words, within a few hours.
+const RELAYED = 6 * 3_600_000,
+  isShared = (id) => /^\d{2,}$/.test(id),
+  asksSame = (one, title, { by, at }) =>
+    !one.asked ||
+    !title ||
+    sameQuestion(one.asked, title) ||
+    (at - one.last < RELAYED && one.entries.some((entry) => isHq(entry.by) || isHq(by)));
+
+// What was decided in some entries, given the newest first: each question once, however often its answer was written down, as
+// { id, title, pick, says, over, why, note, at, by, entries }. One answered in your own words has no pick, and one sent back is
+// `back` until it's answered. A question answered again is as it stands now, from when it came to.
+export const decisionsOf = (entries, names) => done(decisionsBy(entries, names));
+function* decisionsBy(entries, names = new Set()) {
+  const found = new Map(); // By its number, or its key where it has none: the questions that had it.
+  const all = (id) => found.get(id) ?? found.set(id, []).get(id);
+  for (const entry of entries.filter(({ kind }) => kind === "decided").toReversed()) {
+    yield;
+    const told = toldIn(entry) ?? entry.answers ?? [];
+    if (!told.length) {
+      const [, id = "", title] = /^(?:(\d+)[a-z]: )?(.*)$/is.exec(entry.title);
+      const why = flat(entry.more),
+        was = id && all(id).findLast((one) => one.by === entry.by || (isShared(id) && isHq(entry.by)));
+      if (was) Object.assign(was, { why: was.why || why, entries: [...was.entries, entry] });
+      else
+        all(id || entry.id).push({
+          ...{ id, key: entry.id, title, pick: "", says: "", over: [], note: "", at: entry.at, by: entry.by },
+          ...{ why, entries: [entry] },
+        });
+      continue;
+    }
+    for (const one of told) {
+      const by = askedBy(one, entry.by, names),
+        typed = !one.pick && typedPick(one),
+        known = all(one.id || one.key),
+        may = known.filter((other) => (isShared(one.id) || other.by === by) && asksSame(other, one.title, entry)),
+        was = may.findLast((other) => sameQuestion(other.asked, one.title)) ?? may.at(-1),
+        now = { ...one, ...typed, back: one.back && !typed },
+        words = flat(now.note);
+      // Another pick or other words are a new answer. The same one written down again can leave out either.
+      const anew =
+          was &&
+          (Boolean(was.back) !== Boolean(now.back) ||
+            (now.pick ? was.pick && was.pick !== now.pick : words && words !== was.note)),
+        // The one with the choice in words says more than its letter.
+        best = was && !anew && (was.pick || !now.pick) && (was.says || !now.says) ? was : now,
+        kept = anew ? null : was;
+      const next = {
+        id: one.id,
+        key: one.key,
+        asked: was?.asked || one.title,
+        last: entry.at,
+        title: best.title || was?.title || one.title,
+        pick: best.pick || "",
+        says: best.says || "",
+        over: best.over ?? [],
+        why: best.why || kept?.why || "",
+        // What HQ adds as it writes a pick down never stands in for the words that came with it.
+        note: (typed && isHq(entry.by) && kept?.note) || words || kept?.note || "",
+        at: kept?.at ?? entry.at,
+        by: isHq(was?.by) ? by : was.by,
+        entries: [...(was?.entries ?? []), entry],
+        ...(now.back && { back: true }),
+      };
+      if (was) known[known.indexOf(was)] = next;
+      else known.push(next);
+    }
+  }
+  return [...found.values()].flat().sort((a, b) => b.at - a.at);
+}
+
+// ---- stories
+
+const DAY = 86_400_000,
+  FINISHED = ["live", "done", "answered"];
+const liveAt = (entry) => entry.took?.live?.at ?? entry.at;
+// Words that say only that something is live tell nothing of what changed.
+const ONLY_LIVE = /^(?:it's )?(?:on your screen|live|in place|done|takes effect)\b[^,;:]{0,30}$/i;
+const said = new Map(), // What was asked for changes little, and the log is read again at each line, so each is worked out once.
+  SAID_MOST = 2000;
+function outcome(words) {
+  if (!said.has(words)) {
+    if (said.size >= SAID_MOST) said.clear();
+    said.set(words, words && !isStatus(words) && !ONLY_LIVE.test(words.replace(/\.$/, "")) ? words : "");
+  }
+  return said.get(words);
+}
+// The title of what shipped, without how many more changes came along, which its story lists.
+export const shippedAs = ({ title }) => title.replace(/, and \d+ more changes?$/, "");
+
+// The day's stories, the newest first, from its log: `entries` the newest first, and `asks`, what you asked for (activity.js). Each is
+// { id, day, at, place, title, says, by, repo, entries, asks, decisions }. A session's work on one day is one story, with what you asked of it and
+// what you decided on the way. What HQ did itself is a story for each thing, since it has a hand in all of them, and a session that worked in two
+// repos has one in each, so a page with one project shows what it did there. `since` leaves out days older than the entries go, which would be half told.
+export const storiesOf = (given) => done(storiesBy(given)).stories;
+// The same a few milliseconds at a time, with each decision by itself too, as { stories, decided }: Herdr stops what takes its engine long.
+// Each pause is 50ms and more on a busy PC, so with `first`, for a page with nothing on it yet, there are fewer of them.
+export async function storiesSoon(given, cx, first = false) {
+  const steps = storiesBy(given);
+  for (let since = Date.now(), step = steps.next(); ; step = steps.next()) {
+    if (step.done) return step.value;
+    if (Date.now() - since < (first ? FIRST_SLICE : SLICE)) continue;
+    await cx.sleep(1);
+    since = Date.now();
+  }
+}
+const SLICE = 8,
+  FIRST_SLICE = 40;
+function done(steps) {
+  for (;;) {
+    const step = steps.next();
+    if (step.done) return step.value;
+  }
+}
+function* storiesBy({ entries, asks = [], since = null, projectOf = ({ repo }) => repo }) {
+  const names = new Set([...entries, ...asks].map(({ by }) => by).filter((by) => !isHq(by))),
+    stories = new Map();
+  // The one it goes in: of its project where that's known, else the one its session was in nearest to then.
+  const storyOf = (key, at, by, project = null) => {
+    const day = dayOf(at),
+      id = `${day}/${key}`,
+      all = stories.get(id) ?? stories.set(id, []).get(id);
+    let story = project
+      ? (all.find((one) => one.project === project) ?? all.find((one) => !one.project))
+      : all.toSorted((a, b) => awayFrom(a, at) - awayFrom(b, at))[0];
+    if (!story) {
+      story = { id, day, by, project, entries: [], asks: [], decisions: [] };
+      all.push(story);
+    }
+    story.project ??= project;
+    return story;
+  };
+  const storyIn = new Map(); // An entry's story.
+  for (const entry of entries.toReversed()) {
+    if (entry.kind === "decided") continue;
+    const own = isHq(entry.by),
+      story = storyOf(own ? entry.id : entry.by, entry.at, own ? "" : entry.by, projectOf(entry) || null);
+    story.entries.unshift(entry);
+    storyIn.set(entry, story);
+    yield;
+  }
+  const decisions = yield* decisionsBy(entries, names);
+  for (const one of decisions) {
+    const own = isHq(one.by) ? `question-${one.id || one.key}` : one.by;
+    storyOf(own, one.at, isHq(one.by) ? "" : one.by).decisions.push(one);
+  }
+  // An ask is marked live a while after its work was, now and then past midnight, so it goes with what its session shipped nearest to then.
+  const shipped = Map.groupBy(
+    entries.filter(({ kind }) => kind === "shipped"),
+    ({ by }) => by,
+  );
+  for (const ask of asks.filter(({ stands }) => FINISHED.includes(stands))) {
+    outcome(ask.more);
+    yield;
+    const [near] = (isHq(ask.by) ? [] : (shipped.get(ask.by) ?? []))
+      .map((entry) => ({ entry, away: Math.abs(liveAt(entry) - ask.went) }))
+      .filter(({ away }) => away < DAY)
+      .sort((a, b) => a.away - b.away);
+    const story = near
+      ? storyIn.get(near.entry)
+      : storyOf(isHq(ask.by) ? ask.id : ask.by, ask.went, isHq(ask.by) ? "" : ask.by);
+    story.asks.push(ask);
+  }
+  const all = [],
+    first = since && dayOf(since);
+  for (const some of stories.values()) {
+    const began = some.find(({ decisions, asks }) => decisions.length || asks.length) ?? some[0];
+    for (const story of some) {
+      if (first && story.day < first) continue;
+      // By its project too, so the two of a session in two repos keep theirs, whichever was first. One that had no project yet
+      // may stand open by the id from then.
+      const id = story.project ? `${story.id}@${story.project}` : story.id;
+      all.push(told({ ...story, id, ...(story === began && { began: story.id }) }));
+      yield;
+    }
+  }
+  const main = mostOf(all.map(projectOf)),
+    placed = [];
+  // What a session worked on another day says where a day with none of its commits belongs.
+  const before = new Map(
+    all.filter(({ by, areas }) => by && named(areas).length).map((story) => [story.by, story.areas]),
+  );
+  for (const { areas, ...story } of all) {
+    yield;
+    const project = projectOf(story);
+    const place =
+      project && project !== main
+        ? project
+        : (placeByScopes(named(areas)) ??
+          placeByScopes(named(before.get(story.by) ?? [])) ??
+          placeByWords([story.title, story.says].join("\n")) ??
+          placeByScopes(areas) ??
+          ELSE);
+    placed.push({ ...story, place });
+  }
+  return { stories: placed.reverse().sort((a, b) => b.at - a.at), decided: decisions.map(byItself) };
+}
+const awayFrom = ({ entries }, at) => Math.min(Infinity, ...entries.map((entry) => Math.abs(entry.at - at)));
+const mostOf = (all) => {
+  const many = new Map();
+  for (const one of all) if (one) many.set(one, (many.get(one) ?? 0) + 1);
+  return [...many].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
+};
+// What went wrong in a story and still stands: nothing of it shipped after, and CI hasn't passed again.
+export function troubleIn({ entries }) {
+  const ship = Math.max(0, ...entries.filter(({ kind }) => kind === "shipped").map(({ at }) => at));
+  return entries.find(({ kind, fixed, at }) => kind === "wrong" && !fixed && at > ship) ?? null;
+}
+// What it was asked as says what it's about in your own words, and what came of it goes under that. A commit's words are the next best.
+function told(story) {
+  const { entries, asks, decisions, day } = story,
+    // When it went live is when it happened, as its own story says, unless its session wrote it down on another day.
+    when = (entry) => (entry.kind === "shipped" && dayOf(liveAt(entry)) === day ? liveAt(entry) : entry.at),
+    trouble = troubleIn(story),
+    ship = entries.find(({ kind }) => kind === "shipped") ?? entries.find(({ kind }) => kind === "read"),
+    [ask] = asks.sort((a, b) => a.number - b.number),
+    [first] = decisions,
+    title = ask?.title ?? (ship ? shippedAs(ship) : (first?.title ?? entries[0].title));
+  const says = ask ? outcome(ask.more) || (ship ? shippedAs(ship) : "") : "";
+  return {
+    ...story,
+    at: Math.max(
+      ...entries.map(when),
+      ...decisions.map(({ at }) => at),
+      ...(entries.length ? [] : asks.map(({ went }) => went)),
+    ),
+    title: capital(title),
+    says: says === title ? "" : says,
+    kind: trouble
+      ? "wrong"
+      : (ship?.kind ??
+        (asks.length
+          ? asks.some(({ stands }) => stands === "live")
+            ? "shipped"
+            : "done"
+          : first
+            ? "decided"
+            : entries[0].kind)),
+    repo: [...entries, ...decisions.flatMap((one) => one.entries)].find(({ repo }) => repo)?.repo ?? "",
+    areas: entries.flatMap(({ areas = [] }) => areas),
+  };
+}
+
+// Some stories under their places, in the places' own order and then by how many, as [{ name, stories }], each place's the newest first.
+const FEW = 2;
+export function placesOf(stories) {
+  const groups = Map.groupBy(stories, ({ place }) => place),
+    order = new Map(PLACES.map(({ name }, i) => [name, i]));
+  // A place nobody named that has only one story is a heading over a single row.
+  for (const [name, some] of groups)
+    if (name !== ELSE && !order.has(name) && some.length < FEW) {
+      groups.delete(name);
+      groups.set(ELSE, [...(groups.get(ELSE) ?? []), ...some]);
+    }
+  const rank = (name) => (name === ELSE ? Infinity : (order.get(name) ?? order.size));
+  return [...groups]
+    .map(([name, some]) => ({
+      name,
+      stories: some.sort((a, b) => b.at - a.at),
+    }))
+    .sort((a, b) => rank(a.name) - rank(b.name) || b.stories.length - a.stories.length);
+}
+
+// The few of a place's stories to show first: what went wrong, then what you asked for, then the newest, in the order they had.
+const weight = ({ kind, asks }) => (kind === "wrong" ? 2 : asks.length ? 1 : 0);
+export function firstOf(stories, most) {
+  const first = new Set([...stories].sort((a, b) => weight(b) - weight(a)).slice(0, most)); // Equal ones keep their order.
+  return stories.filter((one) => first.has(one));
+}
+
+// Whether some words, or an id, are of a story: its own id, or an entry's in it.
+export const holds = (story, id) =>
+  story.id === id ||
+  story.began === id ||
+  story.entries.some((entry) => entry.id === id) ||
+  story.decisions.some(({ entries }) => entries.some((entry) => entry.id === id));
+
+// A decision as a story of only that, for a list of what was decided.
+const byItself = (one) => ({
+  id: `decided/${one.entries[0].id}/${one.id || one.key}`,
+  day: dayOf(one.at),
+  at: one.at,
+  by: isHq(one.by) ? "" : one.by,
+  title: capital(one.title),
+  says: "",
+  kind: "decided",
+  repo: one.entries.find(({ repo }) => repo)?.repo ?? "",
+  entries: [],
+  asks: [],
+  decisions: [one],
+});
+
+// What won and what it beat, as { won, over, why }, in words. One answered in your own words is those, in quotes, and one whose choices the log
+// never got has only its letter.
+export function pickedOf({ pick, says, over, note, why, back }) {
+  if (back) return { won: `Sent back${note ? `: \u201c${note}\u201d` : ""}`, over: "", why: "" };
+  const lost = over.map((one) => one.says).filter((words) => words && !(/^yes\b/i.test(says) && /^no$/i.test(words))); // "Yes, over no" says nothing.
+  return {
+    won: says ? capital(says) : pick ? `Picked ${pick.toUpperCase()}` : note ? `\u201c${note}\u201d` : "",
+    over: lost.length
+      ? `over ${lost.map((words) => words.replace(/^\p{Lu}(?=\p{Ll}|\s)/u, (first) => (/^I\b/.test(words) ? first : first.toLowerCase()))).join(", ")}`
+      : "",
+    why,
+  };
+}
+// What happened in a story, in order, as { at, what, words, ask | decision | entry }. What went live says it once, however often its session closed.
+export const eventsOf = ({ entries, asks, decisions }) =>
+  [
+    ...asks.map((ask) => ({ at: ask.asked, what: "You asked", words: ask.title, ask })),
+    ...decisions.map((decision) => ({
+      at: decision.at,
+      what: decision.back ? "You sent back" : "You decided",
+      words: capital(decision.title),
+      decision,
+    })),
+    ...entries.map((entry) => ({
+      at: entry.kind === "shipped" ? liveAt(entry) : entry.at,
+      what: { shipped: "Went live", wrong: "Went wrong", read: "To read" }[entry.kind],
+      words: shippedAs(entry),
+      entry,
+    })),
+  ].sort((a, b) => a.at - b.at);

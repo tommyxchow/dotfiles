@@ -1,0 +1,223 @@
+// A busy day in Activity, drawn: the day in a few words, the heading of each part of the app, and what stands under a story's title,
+// closed and open. shared/stories.js works out what a story is, and activity-page.js draws the row itself.
+
+import { div, svg } from "gpui-kit";
+import { h_flex, v_flex } from "gpui-base";
+import { kindOf } from "./shared/activity.js";
+import { checkMark, choiceRows } from "./shared/decided-view.js";
+import { figures } from "./shared/figures.js";
+import { clock, count, daysAgo, longDay, momentTip } from "./shared/format.js";
+import { RADIUS, TEXT, lookOf } from "./shared/look.js";
+import { capital } from "./shared/decision.js";
+import { lit, more } from "./shared/motion.js";
+import { eventsOf, pickedOf, shippedAs, troubleIn } from "./shared/stories.js";
+import { tipOn } from "./shared/tip.js";
+
+const LINE = 20,
+  UNDER = 18,
+  CHECK = 14,
+  CHECK_GAP = 6;
+
+// ---- the day
+
+const SAYS = { now: "New", next: "Next", you: "Needs you" },
+  SAYS_WIDE = 80;
+// The day in a few words. A day past has only what was different, which needs no label.
+export function summaryBox(t, { at, ...said }, column) {
+  const rows = Object.keys(SAYS).filter((name) => said[name]);
+  return v_flex()
+    .w(column)
+    .mb(6)
+    .px(14)
+    .py(12)
+    .gap(8)
+    .rounded(RADIUS + 2)
+    .bg(t.hover)
+    .text_size(15)
+    .line_height(1.45)
+    .children(
+      rows.map((name) =>
+        h_flex()
+          .items_start()
+          .when(rows.length > 1, (el) =>
+            el.child(
+              div()
+                .w(SAYS_WIDE)
+                .flex_none()
+                .text_size(TEXT)
+                .line_height("22px")
+                .text_color(name === "you" ? t.needs_words : lookOf(t).faint)
+                .child(SAYS[name]),
+            ),
+          )
+          .child(div().flex_1().min_w(0).text_color(t.foreground).child(said[name])),
+      ),
+    )
+    .when(rows.length > 1, (el) =>
+      el.id(`summary-${at}`).map(tipOn(t, `summary-${at}`, momentTip(at, { did: "Written" }))),
+    );
+}
+export const placeHead = (t, { name, many }, column) =>
+  h_flex()
+    .w(column)
+    .pt(20)
+    .pb(4)
+    .gap(8)
+    .items_baseline()
+    .text_size(14)
+    .child(div().font_semibold().text_color(t.foreground).child(name))
+    .child(div().text_color(t.dim).child(figures(many, TEXT)));
+
+// ---- a story, closed
+
+const under = () => div().text_size(TEXT).line_height(`${UNDER}px`);
+const cut = (el) => el.min_w(0).truncate();
+// What was picked, on one line: the choice that won, then what it beat, or in a story about more than the question, what was asked.
+function pickLine(t, one, asked) {
+  const { won, over } = pickedOf(one);
+  return h_flex()
+    .gap(CHECK_GAP)
+    .items_center()
+    .text_size(TEXT)
+    .line_height(`${UNDER}px`)
+    .when(!one.back, (el) => el.child(checkMark(t, true, CHECK, UNDER)))
+    .child(
+      cut(div())
+        .text_color(t.foreground)
+        .child(won || one.title),
+    )
+    .children(
+      [asked ? won && one.title : over].filter(Boolean).map((words) =>
+        cut(div())
+          .flex_1()
+          .text_color(lookOf(t).faint)
+          .child(asked ? `\u00b7 ${words}` : words),
+      ),
+    );
+}
+const PICKS_MOST = 2;
+export function storyUnder(t, story) {
+  const { asks, decisions, says } = story,
+    alone = decisions.length === 1 && !asks.length && !story.entries.length,
+    also = [
+      asks.length > 1 && `${count(asks.length - 1, "more request")} done`,
+      decisions.length > PICKS_MOST && `${count(decisions.length - PICKS_MOST, "more pick")}`,
+    ].filter(Boolean);
+  // One line, since a day has dozens of these: what came of it, and how much more there is to it.
+  const line = [says.replace(/\.$/, ""), also.join(", ")].filter(Boolean).join(says ? ", and " : ""),
+    why = alone && decisions[0].why;
+  const trouble = troubleIn(story);
+  return [
+    ...(trouble && capital(shippedAs(trouble)) !== story.title
+      ? [
+          h_flex()
+            .gap(CHECK_GAP)
+            .items_center()
+            .text_size(TEXT)
+            .line_height(`${UNDER}px`)
+            .child(svg(kindOf("wrong").icon).size(CHECK).flex_none().text_color(t.wrong))
+            .child(cut(div()).text_color(t.foreground).child(shippedAs(trouble))),
+        ]
+      : []),
+    ...(line ? [under().text_color(t.muted).child(capital(line))] : []),
+    ...decisions
+      .slice(0, PICKS_MOST)
+      .filter((one) => !alone || pickedOf(one).won)
+      .map((one) => pickLine(t, one, !alone)),
+    ...(why
+      ? [
+          under()
+            .when(Boolean(pickedOf(decisions[0]).won), (el) => el.pl(CHECK + CHECK_GAP))
+            .text_color(t.muted)
+            .child(why),
+        ]
+      : []),
+  ];
+}
+// What its look comes from.
+export const storyKey = ({ title, says, asks, decisions, entries }) =>
+  JSON.stringify([
+    title,
+    says,
+    asks.length,
+    entries.length,
+    decisions.map(({ title, says, pick, note, why, back }) => [title, says, pick, note, why, back]),
+  ]);
+
+// ---- a story, open
+
+const WHEN = 58,
+  WHEN_GAP = 10;
+export const EVENT_IN = WHEN + WHEN_GAP; // How far in what happened starts.
+// "Mon" up to six days before the story, then "12/5".
+const shortDay = (at, now) => {
+  const d = new Date(at);
+  return daysAgo(at, now) < 7 ? longDay(at).slice(0, 3) : `${d.getMonth() + 1}/${d.getDate()}`;
+};
+// What happened, in order: when, what it was, and its words. `under` gives what else goes under one, and one that isn't the `main`
+// entry can be pressed to read that one instead.
+export function storyEvents(t, id, story, main, under, onEntry) {
+  const events = eventsOf(story);
+  return v_flex()
+    .gap(8)
+    .children(
+      events.map(({ at, what, words, ask, decision, entry }, i) => {
+        const key = `${id}-event-${i}`,
+          other = entry && entry !== main;
+        const row = (
+          other
+            ? lit(t, key, h_flex(), { ...more(t) })
+                .cursor_pointer()
+                .on_click(() => onEntry(entry))
+            : h_flex().id(key)
+        )
+          .gap(WHEN_GAP)
+          .items_start()
+          .child(
+            div()
+              .id(`${key}-at`)
+              .w(WHEN)
+              .flex_none()
+              .text_size(TEXT)
+              .line_height(`${LINE}px`)
+              .text_color(lookOf(t).faint)
+              .map(tipOn(t, `${key}-at`, momentTip(at), { within: key }))
+              .child(daysAgo(at, story.at) > 0 ? shortDay(at, story.at) : figures(clock(at), TEXT)),
+          );
+        const same = capital(words) === story.title, // Its title, right above.
+          outcome = ask?.more,
+          choices = decision && choiceRows(t, decision, { wide: CHECK, high: LINE, gap: CHECK_GAP, size: TEXT });
+        return row.child(
+          v_flex()
+            .flex_1()
+            .min_w(0)
+            .gap(2)
+            .line_height(`${LINE}px`)
+            .child(
+              h_flex()
+                .gap(6)
+                .items_start()
+                .child(
+                  div()
+                    .flex_none()
+                    .text_color(lookOf(t).faint)
+                    .child(same && ask ? "You asked for this" : what),
+                )
+                .when(!same, (el) => el.child(div().flex_1().min_w(0).text_color(t.foreground).child(words))),
+            )
+            .children(entry ? under({ entry }) : [])
+            .when(Boolean(outcome), (el) => el.child(div().text_color(t.muted).child(outcome)))
+            .children(ask ? under({ ask }) : [])
+            .children(choices ?? [])
+            .when(Boolean(decision?.why), (el) =>
+              el.child(
+                div()
+                  .pl(CHECK + CHECK_GAP)
+                  .text_color(t.muted)
+                  .child(decision.why),
+              ),
+            ),
+        );
+      }),
+    );
+}

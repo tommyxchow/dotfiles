@@ -65,6 +65,7 @@ test("the answers go in the record word for word, each with its doc and the term
         title: "Should the menu stay open after a pick?",
         pick: "a",
         says: "stay open",
+        why: "Less clicking.",
         doc: "/docs/a.md",
         to: "t7",
       },

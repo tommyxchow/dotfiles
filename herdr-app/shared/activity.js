@@ -62,6 +62,9 @@ export const SAME_WORK_MS = 30 * 60_000;
 // stands (ASK_STANDS), and `title`, the ask in plain words, and later ones only what changed: those two, `more`, what came
 // of it, `by`, who is on it, `links`, what to open, or `on`, the part of Herdr it changes (changed-parts.js). `kept` marks the whole of one, written again into a new day. None of
 // them is an entry of the day.
+//
+// A line with `summary` is the day in a few words, { now, next, you }: what's different, what's coming and what needs the person. HQ writes
+// it with `activity summary`, `day` is the one it's about, and the last one written of a day stands (summariesOf).
 export const ACTIVITY_DIR = ".local/state/activity";
 export const REPORTS = "reports";
 
@@ -103,12 +106,13 @@ export const oneLine = (value) => text(value).replace(/\s+/g, " ");
 // A note keeps its lines, since it is read as it was written.
 function answer(said) {
   if (!said || typeof said !== "object") return null;
-  const [id, key, title, pick, says, doc, who, to, typed] = [
+  const [id, key, title, pick, says, why, doc, who, to, typed] = [
       "id",
       "key",
       "title",
       "pick",
       "says",
+      "why",
       "doc",
       "who",
       "to",
@@ -122,6 +126,7 @@ function answer(said) {
         title,
         pick,
         says,
+        ...(why && { why }),
         note,
         back: said.back === true,
         doc,
@@ -133,6 +138,7 @@ function answer(said) {
     : null;
 }
 
+const SUMMARY_SAYS = ["now", "next", "you"];
 const FIELDS = {
   kind: (v) => (kinds.has(v) ? v : ""),
   // Until 12/21 an answer whose choice had no words was titled "10a: . Menu look".
@@ -169,6 +175,13 @@ const FIELDS = {
   asked: (v) => (typeof v === "string" && Date.parse(v)) || 0,
   closed: (v) => v === true,
   over: (v) => v === true,
+  day: (v) => (typeof v === "string" && /^\d{4}-\d\d-\d\d$/.test(v) ? v : ""),
+  summary: (v) => {
+    const said = Object.fromEntries(
+      SUMMARY_SAYS.map((name) => [name, oneLine(v?.[name])]).filter(([, words]) => words),
+    );
+    return said.now ? said : null;
+  },
   doc: (v) => (typeof v === "boolean" ? { is: v } : null),
   answers: (v) => (Array.isArray(v) ? v.map(answer).filter(Boolean) : null),
 };
@@ -202,6 +215,20 @@ export const linesIn = (files) =>
 export const answersOf = (lines) =>
   lines.flatMap((line) => (line.answers ?? []).map((one) => ({ ...one, at: line.at })));
 export const answersIn = (files) => answersOf(linesIn(files));
+
+// The days' summaries by their day, each { now, next, you, at }, for every page that says what happened. What needs the person is
+// left out once they've answered anything since, or once its day is over, since either can make it untrue.
+export function summariesOf(lines, now = Date.now()) {
+  const days = new Map(),
+    answered = Math.max(0, ...lines.filter((line) => line.answers?.length).map(({ at }) => at));
+  for (const { summary, day, at } of lines)
+    if (summary && !(days.get(day ?? dayOf(at))?.at > at)) days.set(day ?? dayOf(at), { ...summary, at });
+  for (const [day, { now: is, next, you, at }] of days) {
+    const today = day === dayOf(now);
+    days.set(day, { now: is, ...(today && next && { next }), ...(today && you && at > answered && { you }), at });
+  }
+  return days;
+}
 
 // What was asked for, in the order it was asked, from the lines in the order they were written. Each change says only what's
 // new, so two made at once both count. A number belongs to the first ask that took it, told by when it was asked. What came
@@ -255,7 +282,7 @@ export function entriesOf(given) {
     { live, merges } = shipped(lines),
     apart = new Map();
   for (const said of lines) {
-    if (said.push || askNumber(said.id)) continue;
+    if (said.push || said.summary || askNumber(said.id)) continue;
     const went = live.get(said);
     // What a session pushed after its pull request merged is work of its own, though its message went on from that one. The
     // merge itself has no commits here, since they came with a fetch.
@@ -332,6 +359,7 @@ export function entriesOf(given) {
           ...(answers?.length && { answers }),
           ...(live && { live: live.at ? "passed" : "merged" }),
           ...(live?.change && { change: mainOf(live.commits)?.title ?? live.change }),
+          ...(live && { areas: areasOf(live) }),
           ...(live?.took && { took: live.took }),
           ...(fixed && { fixed }),
         }),
@@ -373,6 +401,11 @@ const ALSO_MOST = 6;
 const subject = (title) => bare(title.replace(/ \(#\d+\)$/, ""));
 const mainOf = (commits) =>
   commits?.find(({ title }) => /^(?:[A-Z][A-Z0-9]*-\d+:? )?feat\b/.test(title)) ?? commits?.[0];
+// The part each commit names itself, "docs" in "fix(docs): ...", once for each that does.
+const areasOf = ({ commits, change }) =>
+  (commits?.length ? commits.map(({ title }) => title) : [change ?? ""])
+    .map((title) => /^[a-z]+\(([^)]+)\)!?: /.exec(title)?.[1])
+    .filter(Boolean);
 function sumOf({ commits, change }) {
   if (!commits) return null;
   if (!commits.length) return change ? { title: subject(change), more: "" } : null;

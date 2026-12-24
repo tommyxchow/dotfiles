@@ -1,9 +1,9 @@
-// The Activity page: everything in the activity log, a day at a time, the newest first, each day a line with
-// its entries' icons on it. A row
-// opens in place to its story, its links and the whole report. The sidebar's section has the newest
-// few, and opens one here. shared/activity.js holds what the log says.
+// The Activity page: everything in the activity log, a day at a time, the newest first. A day is its stories (shared/stories.js), what you
+// asked, picked and got under one title, and a busy one has them by the part of the app they're about, under the day in a few words. One
+// kind, or a search, is a plain list, each day a line with its entries' icons on it. A row opens in place to its story, its links and the
+// whole report. The sidebar's section has the newest few, and opens one here. shared/activity.js holds what the log says.
 
-import { div } from "gpui-kit";
+import { div, svg } from "gpui-kit";
 import { InputState, h_flex, v_flex } from "gpui-base";
 import { home, readTextFile, settings } from "herdr";
 import { KEEP_DAYS, KINDS, dayOf, kindOf } from "./shared/activity.js";
@@ -44,12 +44,12 @@ import { ready, titleOf } from "./shared/gist.js";
 import { Gists } from "./shared/gist-view.js";
 import { codeFont } from "./shared/code-font.js";
 import { figures, figuresPx } from "./shared/figures.js";
-import { imageCopier } from "./shared/doc-images.js";
+import { forTheme, imageCopier } from "./shared/doc-images.js";
 import { drawn, finder, fitted, opens } from "./shared/saved-picture.js";
 import { pageOf } from "./shared/markdown.js";
 import { TOOK_ROOM, tookLine } from "./shared/took-view.js";
 import { BESIDE_WORDS, Counted, Pieces, drawPiece, pieceAt, scrollAnchor, topsOf } from "./shared/page.js";
-import { textButton } from "./shared/buttons.js";
+import { hung, textButton } from "./shared/buttons.js";
 import { TEXT, ROW, RADIUS, ICON } from "./shared/look.js";
 import { quoted } from "./shared/notice.js";
 import { NO_FILL, lit, more } from "./shared/motion.js";
@@ -60,6 +60,8 @@ import { FoldField } from "./shared/fold-field.js";
 import { findKeys } from "./shared/shortcut.js";
 import { RowViews, onView } from "./shared/row-views.js";
 import { scrollBar } from "./shared/scroll-bar.js";
+import { firstOf, holds, placesOf, shippedAs, storiesSoon } from "./shared/stories.js";
+import { EVENT_IN, placeHead, storyEvents, storyKey, storyUnder, summaryBox } from "./story-rows.js";
 import { keeps } from "./keeps.js";
 
 // What the page shows instead of a doc's key. Those are paths, so none can be this.
@@ -67,6 +69,11 @@ export const ACTIVITY = "activity";
 // A week at a time, and fewer of its days once they come to this many entries.
 const DAYS = 7,
   MOST = 400;
+// How many stories make a day busy enough to sort by place, how many each place shows until you ask for the rest, and how many make one
+// that a summary helps with.
+const BUSY = 10,
+  FIRST = 3,
+  SUMS_UP = 5;
 const LOADED = Date.now(); // In each row's id, as in a doc's page: Herdr doesn't say the size of one it knew before a reload.
 const MEASURED = 24; // Rows measured out of sight in one draw. They're drawn after they're picked, so the time that takes can't stop it.
 const BLOCK = 8,
@@ -81,37 +88,93 @@ const PAD = 12,
   NAME_MAX = 150;
 const TIME = figuresPx("12:59pm", TEXT);
 
-const texts = new WeakMap(); // An entry -> all a search looks in, and the day that was, since "today" is in it.
-function textOf(entry) {
+// A row is an entry of the log or a story of a few, and only a story has decisions.
+const isStory = (row) => Boolean(row?.decisions);
+const texts = new WeakMap(); // A row -> all a search looks in, and the day that was, since "today" is in it.
+function textOf(row) {
   const day = dayOf(Date.now()),
-    known = texts.get(entry);
+    known = texts.get(row);
   if (known?.day !== day)
-    texts.set(entry, {
+    texts.set(row, {
       day,
       text: [
-        entry.title,
-        entry.more,
-        entry.last,
-        entry.by,
-        entry.repo,
-        kindOf(entry.kind).says,
-        dayWords(entry.at, Date.now()),
-        ...entry.links,
+        row.title,
+        row.more,
+        row.last,
+        row.by,
+        row.repo,
+        (kindOf(row.kind) ?? DONE).says,
+        dayWords(row.at, Date.now()),
+        ...(row.links ?? []),
+        ...(row.asks ?? []).flatMap(({ title, more }) => [title, more]),
+        ...(row.decisions ?? []).flatMap(({ id, pick, says, over, why, note, title }) => [
+          id && `${id}${pick}`,
+          title,
+          says,
+          why,
+          note,
+          ...over.map((one) => one.says),
+        ]),
       ]
         .filter(Boolean)
         .join("\n")
         .toLowerCase(),
     });
-  return texts.get(entry).text;
+  return texts.get(row).text;
 }
 
+// What was asked and done with nothing of its own to go live, like a question that was looked into.
+const DONE = { says: "Done", icon: "mods/tc-docs/check.svg" };
+const PICTURE_HIGH = 480,
+  TELLING_MOST = 8000;
+const NOTHING_TOLD = { names: false, stories: [], single: [] };
 const copyPicture = imageCopier("activity-images");
+const wideOf = ({ day, place }) => `${day}/${place}`;
+// The entry an open story shows in full: the one that was asked for, else what it shipped last.
+const mainOf = ({ entries }, id) =>
+  entries.find((entry) => entry.id === id) ?? entries.find(({ kind }) => kind !== "wrong") ?? entries[0] ?? null;
+// A story of one entry says no more than that does.
+const alone = ({ entries, asks, decisions }) =>
+  !asks.length && entries.length + decisions.length === 1
+    ? (entries[0] ??
+      (decisions[0].id ||
+      decisions[0].why ||
+      decisions[0].back ||
+      decisions[0].entries.length > 1 ||
+      decisions[0].entries[0].answers?.length > 1
+        ? null
+        : decisions[0].entries[0]))
+    : null;
+const isPicture = (link) => /^(?!https?:).*\.(?:png|jpe?g|gif|webp)$/i.test(link);
+// A story as an entry, for copying it to a chat and for where it goes on to.
+const asEntry = (tale, main = mainOf(tale)) => ({
+  ...(main ?? { kind: tale.kind, at: tale.at, by: tale.by, report: "" }),
+  id: tale.id,
+  title: tale.title,
+  more: tale.says,
+  links: [
+    ...new Set([
+      ...(main?.links ?? []),
+      ...tale.asks.flatMap(({ links }) => links).filter((link) => !isPicture(link)),
+      ...tale.decisions.flatMap(({ entries }) => entries.flatMap(({ links }) => links)),
+    ]),
+  ],
+});
+const rowPart = (row) => ({ key: `entry-${(isStory(row) && alone(row)?.id) || row.id}`, row, lined: true });
+// A line under a day's heading: a story or an entry, a place's name, or what it folds away.
+const isRow = (part) => Boolean(part?.row || part?.place || part?.folded);
 
 export class ActivityPage {
   constructor(cx) {
     this.onPage = onView(cx);
     this.views = new RowViews();
-    this.log = new ActivityLog(DAYS, (entries) => this.listing(entries));
+    this.log = new ActivityLog(
+      DAYS,
+      (entries) => this.listing(entries),
+      (said, cx) => this.tell(said, cx),
+    );
+    this.wasOpen = new Set(); // The stories that have been open, by their row.
+    this.wide = new Set(); // The places that show all their stories, each by its day.
     this.copy = new ChatCopy();
     this.kind = localStorage.getItem("activity.kind") || null;
     this.opened = localStorage.getItem("activity.opened") || null;
@@ -155,6 +218,38 @@ export class ActivityPage {
       });
   }
 
+  // The log as stories, and as single things for a list or a search: each entry, but a decision once however often it was written down, and
+  // what was done with no entry of its own.
+  async tell({ entries, asks, since }, cx) {
+    const names = isMany() && namesKey(),
+      { stories, decided } = await storiesSoon({ entries, asks, since, projectOf: projectIn }, cx, !this.log.ready);
+    const single = [
+      ...entries.filter(({ kind }) => kind !== "decided"),
+      ...decided,
+      ...stories.filter((one) => one.asks.length && !one.entries.length && !one.decisions.length),
+    ].sort((a, b) => b.at - a.at);
+    return { names, stories, single };
+  }
+  // The same as last worked out, and again soon when a session's project was learned since.
+  told() {
+    const made = this.log.made ?? NOTHING_TOLD;
+    // The app can end one partway, on a busy PC, and then it never says it's done.
+    const under = this.telling && Date.now() - this.telling < TELLING_MOST;
+    if (this.log.made && made.names !== (isMany() && namesKey()) && !under) {
+      this.telling = Date.now();
+      this.onPage((cx) =>
+        cx.spawn(async (cx) => {
+          const now = await this.tell(this.log, cx).finally(() => {
+            this.telling = null;
+          });
+          if (this.log.made === made) this.log.made = now;
+          cx.notify();
+        }),
+      );
+    }
+    return made;
+  }
+
   any() {
     return this.log.entries.length > 0;
   }
@@ -180,6 +275,12 @@ export class ActivityPage {
     this.latest();
     if (isElsewhere(projectIn(entry))) showOnly(null); // The sidebar lists every project's.
     if (!isOurs(projectIn(entry))) this.looseIn = only();
+    const story = kind !== entry.kind && this.told().stories.find((one) => holds(one, id));
+    if (story) {
+      const day = this.ours(this.told().stories).filter((one) => one.day === story.day),
+        place = placesOf(day).find(({ stories }) => stories.includes(story))?.name;
+      if (place) this.wide.add(wideOf({ day: story.day, place }));
+    }
     this.pick(kind === entry.kind ? kind : null);
     this.open(id);
     if (report) this.read(entry, cx);
@@ -208,7 +309,8 @@ export class ActivityPage {
     this.opened = id;
     this.reading = null;
     localStorage.setItem("activity.opened", id ?? "");
-    this.gists.want(this.log.entries.filter((entry) => entry.id === id)); // At the press, so its words are there as it opens.
+    const story = this.told().stories.find((one) => one.id === id);
+    this.gists.want(story ? [mainOf(story, id)].filter(Boolean) : this.log.entries.filter((entry) => entry.id === id)); // At the press, so its words are there as it opens.
   }
   pick(kind) {
     this.kind = kind;
@@ -269,19 +371,19 @@ export class ActivityPage {
       await this.log.load(cx);
     }
     if (this.turn !== turn) return;
-    const { entries } = this.log;
-    this.looked = entries;
-    for (let i = 0; i < entries.length; i += BATCH) {
+    this.looked = this.log.entries;
+    const rows = this.told().single;
+    for (let i = 0; i < rows.length; i += BATCH) {
       found.push(
-        ...entries.slice(i, i + BATCH).filter((entry) => {
-          const text = textOf(entry);
+        ...rows.slice(i, i + BATCH).filter((row) => {
+          const text = textOf(row);
           return words.every((word) => has(text, word));
         }),
       );
       await cx.sleep(0);
       if (this.turn !== turn) return; // A newer search has started.
     }
-    await ready(found.slice(0, SCREENFUL), cx); // Its words are there from its first draw.
+    await ready(found.filter((row) => !isStory(row)).slice(0, SCREENFUL), cx); // Its words are there from its first draw.
     if (this.turn !== turn) return;
     this.hits = found;
     cx.notify();
@@ -300,7 +402,7 @@ export class ActivityPage {
   // The entries on this page, as whole days, and whether any are older. What a search finds takes as
   // many days as fit.
   week() {
-    const all = this.ours(this.hits ?? this.log.entries),
+    const all = this.ours(this.hits ?? this.told().single),
       first = this.before ? all.findIndex((entry) => entry.at < this.before) : 0,
       from = first < 0 ? all.length : first,
       shown = [];
@@ -347,7 +449,9 @@ export class ActivityPage {
 
   // What the page lists, worked out again only once something it's from has changed, since a page being scrolled is drawn often.
   listed() {
+    const today = dayOf(Date.now());
     const from = [
+      today,
       this.log.entries,
       this.log.more,
       this.hits,
@@ -356,6 +460,9 @@ export class ActivityPage {
       isMany() && namesKey(),
       only(),
       this.looseIn,
+      this.log.summaries,
+      [...this.wide].join(),
+      this.told(),
     ];
     if (this.list?.from.every((one, i) => one === from[i])) return this.list;
     const { shown: all, more } = this.week(),
@@ -363,11 +470,21 @@ export class ActivityPage {
         ([, count]) => count,
       );
     const kind = kinds.some(([one]) => one.id === this.kind) ? this.kind : null,
-      shown = kind ? all.filter((entry) => entry.kind === kind) : all;
-    const rows = [...Map.groupBy(shown, (entry) => dayOf(entry.at)).values()].flatMap((entries) => [
-      { day: entries[0].at },
-      ...entries,
-    ]);
+      byStory = !kind && !this.hits,
+      days = new Set(all.map((row) => dayOf(row.at)));
+    const shown = byStory
+      ? this.ours(this.told().stories.filter(({ day }) => days.has(day)))
+      : kind
+        ? all.filter((row) => row.kind === kind)
+        : all;
+    const rows = [...Map.groupBy(shown, (row) => dayOf(row.at)).entries()].flatMap(([day, some]) => {
+      const summary = byStory && some.length >= SUMS_UP && this.log.summaryOf(day, today);
+      return [
+        { key: `day-${day}`, day: some[0].at },
+        ...(summary ? [{ key: `summary-${day}`, summary }] : []),
+        ...(byStory && some.length >= BUSY ? this.placed(day, some) : some.map(rowPart)),
+      ];
+    });
     this.usual = usualIn(this, "activity", shown.map(projectIn));
     // As wide as the longest name on the page, so the icons before them are one column.
     const namesPx = Math.min(
@@ -378,15 +495,11 @@ export class ActivityPage {
     // blocks, counted from its end so a new entry leaves the full ones as they are.
     const parts = [
       { key: "head" },
-      ...rows.map((row, i) =>
-        row.day
-          ? { key: `day-${dayOf(row.day)}`, day: row.day }
-          : { key: `entry-${row.id}`, entry: row, last: !rows[i + 1] || Boolean(rows[i + 1].day) },
-      ),
+      ...rows.map((part, i) => (part.row ? { ...part, last: !part.lined || !rows[i + 1]?.lined } : part)),
       { key: "foot" },
     ];
     for (let i = parts.length - 1, block = null; i > 0; i--) {
-      if (!parts[i].entry) {
+      if (!isRow(parts[i])) {
         block = null;
         continue;
       }
@@ -401,17 +514,32 @@ export class ActivityPage {
           entry.at >= first && (this.before === null || entry.at < this.before) && (!kind || entry.kind === kind),
       ).length;
     const keys = parts.map((part) => part.key);
-    return (this.list = { from, all, more, kinds, kind, rows, namesPx, parts, loose, keys });
+    return (this.list = { from, all, more, kinds, kind, namesPx, parts, loose, keys });
+  }
+
+  // A busy day's stories under their places, each with its first few until the rest are asked for.
+  placed(day, stories) {
+    return placesOf(stories).flatMap(({ name, stories: some }) => {
+      const key = wideOf({ day, place: name }),
+        few = some.length <= FIRST + 1, // A button for one row would take its room.
+        shown = few || this.wide.has(key) ? some : firstOf(some, FIRST);
+      return [
+        { key: `place-${key}`, place: { name, many: some.length } },
+        ...shown.map((row) => ({ ...rowPart(row), lined: false })),
+        ...(few ? [] : [{ key: `more-${key}`, folded: { key, count: some.length - shown.length } }]),
+      ];
+    });
   }
 
   // `layout` is { left, column, tight, top, height } and `docs` has what the page does for a doc's
   // pictures: { picture(block, doc, cx), openPicture(image), framed(t, el, picture, doc) }.
   render(t, scroll, layout, docs, cx) {
+    this.log.awake(cx);
     return this.views.drawing(cx, () => this.draw(t, scroll, layout, docs, cx));
   }
   draw(t, scroll, layout, docs, cx) {
     const { left, column, tight, top, height } = layout,
-      { all, more, kinds, kind, rows, namesPx, parts, loose } = this.listed(),
+      { all, more, kinds, kind, namesPx, parts, loose } = this.listed(),
       searching = Boolean(this.hits);
     this.live = running();
     this.namesPx = namesPx;
@@ -454,7 +582,7 @@ export class ActivityPage {
             div().text_size(16).line_height(1.45).text_color(t.muted).child(`Nothing from ${only()} this week.`),
           ),
         )
-        .when(this.log.ready && !this.log.entries.length, (el) =>
+        .when(this.log.ready && !this.log.entries.length && !this.told().single.length, (el) =>
           el.child(
             div()
               .text_size(16)
@@ -528,13 +656,19 @@ export class ActivityPage {
           ),
         );
     const make = (t, part) =>
-      part.entry
-        ? this.entry(t, part.entry, part.last, layout, docs, cx)
-        : part.day
-          ? this.day(t, part.day, column)
-          : part.key === "head"
-            ? head()
-            : foot();
+      part.row
+        ? this.row(t, part, layout, docs, cx)
+        : part.place
+          ? placeHead(t, part.place, column)
+          : part.folded
+            ? this.folded(t, part.folded, column)
+            : part.day
+              ? this.day(t, part.day, column)
+              : part.summary
+                ? summaryBox(t, part.summary, column)
+                : part.key === "head"
+                  ? head()
+                  : foot();
     const list = this.near(
       t,
       scroll,
@@ -546,15 +680,17 @@ export class ActivityPage {
       cx,
     );
     if (this.scrollTo) {
-      const at = parts.findIndex((part) => part.key === `entry-${this.scrollTo}`);
+      const id = this.scrollTo,
+        at = parts.findIndex(({ key, row }) => key === `entry-${id}` || (isStory(row) && holds(row, id)));
       this.scrollTo = null;
       // Twice: a request made as the page is first drawn has no layout to go by yet. The day's heading
       // comes along where the entry is its first.
-      if (at >= 0) this.aim = parts[rows[at - 2].day ? at - 1 : at].key;
+      const top = parts[at - 1]?.day || parts[at - 1]?.place ? at - 1 : at;
+      if (at >= 0) this.aim = parts[top].key;
       if (at >= 0)
         for (const ms of [0, 60])
           cx.timer.after(ms, (cx) => {
-            this.goTop(scroll, this.stood.tops[rows[at - 2].day ? at - 1 : at], height);
+            this.goTop(scroll, this.stood.tops[top], height);
             cx.notify();
           });
     }
@@ -612,12 +748,16 @@ export class ActivityPage {
       this.sizedAs = size;
       drawnAs.clear();
     }
-    const as = ({ key, entry }) =>
-        !entry
-          ? key
-          : entry.id !== this.opened
-            ? `${entry.change}|${titleOf(entry)}|${entry.more}`
-            : `${this.reading === entry.id}|${this.gists.ready(entry)}|open|${entry.title}`,
+    const as = ({ key, row, summary }) => {
+        if (summary) return JSON.stringify(summary);
+        if (!row) return key;
+        const entry = isStory(row) ? mainOf(row, this.opened) : row,
+          open = this.isOpen(row),
+          said = isStory(row) ? storyKey(row) : `${row.change}|${titleOf(row)}|${row.more}`;
+        return open
+          ? `${this.opened}|${this.reading === entry?.id}|${entry && this.gists.ready(entry)}|open|${said}`
+          : said;
+      },
       known = (i) => drawnAs.get(parts[i].key) === as(parts[i]) && heights.has(parts[i].key);
     // One above the view that came out another height would move what's being read, so the page goes along with it.
     const at = was && y > 0 ? pieceAt(was.tops, y) : 0,
@@ -698,19 +838,21 @@ export class ActivityPage {
     const { parts } = this.listed(),
       list = [];
     // What a row's looks come from, or null for the open one, whose copy button changes by itself.
-    const look = ({ entry, last }) =>
-      entry.id === this.opened
-        ? null
-        : [
-            entry.id,
-            entry.kind,
-            entry.at,
-            titleOf(entry),
-            whose(entry, this.usual),
-            appOf(this.log.apps, entry, this.live)?.name,
-            this.live.has(entry.by),
-            last,
-          ].join("|");
+    const look = ({ key, row, last, place, folded }) =>
+      !row
+        ? [key, place?.many, folded?.count].join("|")
+        : this.isOpen(row)
+          ? null
+          : [
+              key,
+              row.kind,
+              row.at,
+              isStory(row) ? storyKey(row) : titleOf(row),
+              whose(row, this.usual),
+              appOf(this.log.apps, row, this.live)?.name,
+              this.live.has(row.by),
+              last,
+            ].join("|");
     for (const i of [...wanted]) for (const j of parts[i].block ?? []) wanted.add(j);
     for (let i = 0, from = 0; i <= parts.length; i++) {
       if (i < parts.length && !wanted.has(i)) continue;
@@ -726,14 +868,22 @@ export class ActivityPage {
       const rows = parts[i].block,
         looks = rows?.map((j) => look(parts[j]));
       // A report draws pictures, menus and notices over the page, so its block is the page's own, and stays so once it's closed.
-      if (rows?.some((j) => parts[j].entry.id === this.lastRead)) {
+      // So does an open story, for its picture.
+      if (
+        rows?.some(
+          (j) =>
+            parts[j].row &&
+            (parts[j].row.id === this.lastRead ||
+              (isStory(parts[j].row) && (this.isOpen(parts[j].row) || this.wasOpen.has(parts[j].key)))),
+        )
+      ) {
         list.push(...rows.map((j) => line(t, j)));
         i = rows.at(-1);
       } else if (rows) {
         list.push(
           this.views.row(
             t,
-            `block-${rows.map((j) => parts[j].entry.id)}`,
+            `block-${rows.map((j) => parts[j].key)}`,
             (t) =>
               v_flex()
                 .w_full()
@@ -780,19 +930,49 @@ export class ActivityPage {
       [name, date] = near ? [near, longDay(at)] : longDay(at).split(", ");
     return h_flex()
       .w(column)
-      .pt(26)
-      .pb(8)
+      .pt(28)
+      .pb(10)
       .gap(8)
       .items_baseline()
-      .text_size(14)
+      .text_size(18)
       .child(div().font_semibold().text_color(t.foreground).child(name))
-      .child(div().text_color(t.dim).child(date));
+      .child(div().text_size(14).text_color(t.dim).child(date));
   }
 
-  // Its hover and its open fill reach past the column, so the text inside keeps the page's edge.
-  entry(t, entry, last, layout, docs, cx) {
+  folded(t, { key, count }, column) {
+    return h_flex()
+      .w(column)
+      .pl(ICON + GAP)
+      .child(
+        hung(
+          textButton(
+            `activity-more-${key}`,
+            count ? `${count} more` : "Show fewer",
+            t,
+            () =>
+              this.onPage((cx) => {
+                if (count) this.wide.add(key);
+                else this.wide.delete(key);
+                cx.notify();
+              }),
+            null,
+            true,
+          ),
+        ),
+      );
+  }
+  isOpen(row) {
+    return Boolean(this.opened) && (isStory(row) ? holds(row, this.opened) : row.id === this.opened);
+  }
+  row(t, { row, last }, layout, docs, cx) {
+    if (!isStory(row)) return this.entry(t, row, last, layout, docs, cx);
+    const entry = alone(row);
+    return this.entry(t, entry ?? row, last, layout, docs, cx, entry ? null : row, Boolean(entry));
+  }
+  // Its hover and its open fill reach past the column, so the text inside keeps the page's edge. `tale` is the story of a row that's one, and `brief` is for one among them, whose title leaves out how many more changes it has.
+  entry(t, entry, last, layout, docs, cx, tale = null, brief = false) {
     const { column, tight } = layout,
-      open = this.opened === entry.id,
+      open = this.isOpen(entry),
       name = whose(entry, this.usual),
       hidden = leftOut(projectIn(entry), false, this.usual),
       id = `entry-${entry.id}`,
@@ -822,8 +1002,14 @@ export class ActivityPage {
         .id(`${id}-time`)
         .map(tipOn(t, `${id}-time`, name || !hidden ? moment : { title: moment, under: hidden }, { within: id }));
     // Where the log cut its title short, an open one has the rest of it, from its report.
-    const gist = open && this.gists.ready(entry) ? this.gists.of(entry) : null,
-      said = gist ? this.gists.title(entry) : titleOf(entry);
+    const gist = !tale && open && this.gists.ready(entry) ? this.gists.of(entry) : null,
+      said = tale
+        ? tale.title
+        : gist
+          ? this.gists.title(entry)
+          : brief
+            ? shippedAs({ title: titleOf(entry) })
+            : titleOf(entry);
     // What the title has, past the session and the time. The button's room is kept while it's closed, and it never turns
     // bold, so its lines break at the same words as it opens.
     const titlePx = column - text - (tight ? 0 : TIME + GAP + (name ? ICON + NAME_GAP + this.namesPx + GAP : 0));
@@ -834,7 +1020,11 @@ export class ActivityPage {
         .line_height(`${LINE}px`)
         .text_color(t.foreground)
         .when(!open, (el) => el.pr(BESIDE_WORDS))
-        .child(open ? this.copy.titled(t, `${id}-copy`, entry, said, { width: titlePx, size: ROW_TEXT }) : said);
+        .child(
+          open
+            ? this.copy.titled(t, `${id}-copy`, tale ? asEntry(tale) : entry, said, { width: titlePx, size: ROW_TEXT })
+            : said,
+        );
     const row = lit(t, id, h_flex(), { color: open ? NO_FILL : t.hover, press: t.selected })
       .w(column + 2 * PAD)
       .px(PAD)
@@ -849,8 +1039,10 @@ export class ActivityPage {
           .h(LINE)
           .flex_none()
           .items_center()
-          .map(tipOn(t, `${id}-kind`, kindOf(entry.kind).says, { within: id }))
-          .child(kindIcon(t, entry.kind)),
+          .map(tipOn(t, `${id}-kind`, (kindOf(entry.kind) ?? DONE).says, { within: id }))
+          .child(
+            kindOf(entry.kind) ? kindIcon(t, entry.kind) : svg(DONE.icon).size(ICON).flex_none().text_color(t.finished),
+          ),
       )
       .child(
         tight
@@ -876,6 +1068,16 @@ export class ActivityPage {
       .w(column + 2 * PAD)
       .rounded(RADIUS + 2)
       .children(joint(t, { last, top: ROW_PAD + (LINE - ICON) / 2, left: PAD }));
+    const below = (inside) =>
+      v_flex()
+        .pl(PAD + text)
+        .pr(PAD)
+        .pb(10)
+        .gap(8)
+        .text_size(ROW_TEXT)
+        .line_height(1.5)
+        .children(inside);
+    if (tale) return this.tale(t, id, tale, { open, box, row, below, width: column - text }, layout, docs, cx);
     if (!open) return box.child(row);
     this.gists.want([entry]); // One that was open before a reload.
     if (!this.gists.ready(entry)) return box.bg(t.hover).child(row); // A few ms, for its report.
@@ -892,15 +1094,7 @@ export class ActivityPage {
       ? []
       : story(t, id, entry, gist, { size: ROW_TEXT, high: ROW_TEXT * 1.5, room: width, past: said });
     const picture = !reading && fitted(t, this.gists.picture(entry), width);
-    if (picture)
-      says.push(
-        opens(
-          t,
-          `opened-${id}`,
-          this.gists.picture(entry),
-          drawn(picture).rounded(RADIUS).border_1().border_color(t.border),
-        ).w(picture.width),
-      );
+    if (picture) says.push(this.saved(t, id, entry, picture));
     const links = linkRow([report, ...linksOf(t, id, entry, this.live.get(entry.by)?.address)].filter(Boolean)).map(
       (el) => el.text_size(TEXT),
     );
@@ -922,6 +1116,80 @@ export class ActivityPage {
       );
   }
 
+  // What stands under a story's title. Closed that's part of the row, so a press anywhere on it opens it.
+  tale(t, id, tale, { open, box, row, below, width }, layout, docs, cx) {
+    if (!open) {
+      const said = storyUnder(t, tale);
+      return said.length
+        ? box.child(
+            row
+              .flex_wrap()
+              .gap_y(0)
+              .child(
+                v_flex()
+                  .w_full()
+                  .pl(ICON + GAP)
+                  .children(said),
+              ),
+          )
+        : box.child(row);
+    }
+    this.wasOpen.add(`entry-${tale.id}`);
+    const main = mainOf(tale, this.opened);
+    if (main) this.gists.want([main]);
+    const all = asEntry(tale, main),
+      reading = Boolean(main) && this.reading === main.id;
+    const report =
+      main?.report &&
+      linkTo(t, `${id}-report`, reading ? "Hide report" : "Report", reportPath(main), () =>
+        this.onPage((cx) => this.read(main, cx)),
+      ).flex_none();
+    const gist = main && this.gists.ready(main) ? this.gists.of(main) : null,
+      asked = tale.asks.flatMap(({ links }) => links).find(isPicture),
+      saved = !asked && main && fitted(t, this.gists.picture(main), width),
+      room = width - EVENT_IN;
+    const under = ({ entry, ask }) => {
+      if (reading) return [];
+      if (ask) return asked && ask.links.includes(asked) ? [this.picture(t, tale, asked, room, layout, docs, cx)] : [];
+      return entry === main && gist
+        ? story(t, id, main, gist, { size: ROW_TEXT, high: ROW_TEXT * 1.5, room, past: titleOf(main) })
+        : [];
+    };
+    const inside = [
+      storyEvents(t, id, tale, main, under, (entry) =>
+        this.onPage((cx) => {
+          this.open(entry.id);
+          cx.notify();
+        }),
+      ),
+      ...(saved && !reading ? [this.saved(t, id, main, saved)] : []),
+      ...linkRow([report, ...linksOf(t, id, all, this.live.get(tale.by)?.address)].filter(Boolean)).map((el) =>
+        el.text_size(TEXT),
+      ),
+      ...(reading ? [this.report(t, main, width, layout, docs, cx)] : []),
+    ];
+    return box.bg(t.hover).child(row).child(below(inside));
+  }
+  // The picture an entry's session saved, which a press opens big.
+  saved(t, id, entry, picture) {
+    return opens(
+      t,
+      `opened-${id}`,
+      this.gists.picture(entry),
+      drawn(picture).rounded(RADIUS).border_1().border_color(t.border),
+    ).w(picture.width);
+  }
+  // The before and after an ask came back with, as a doc draws one, so a press makes it big. A tall one is narrower, so the story around it stays in view.
+  picture(t, tale, path, width, { height }, docs, cx) {
+    const { blocks } = pageOf(`![Picture](<${path}>)`),
+      doc = { key: `picture-${tale.id}`, path, hash: `${path}|${tale.at}`, blocks };
+    const { size } = forTheme(docs.picture(blocks[0], doc, cx), t),
+      wide = size ? Math.min(width, Math.round((PICTURE_HIGH * size.width) / size.height)) : width;
+    return v_flex()
+      .w(wide)
+      .children(this.blocks(t, doc, blocks, wide, height, docs, cx));
+  }
+
   // A report is kept without the sections a link to one needs. A file that's no doc does what it does in one.
   follow(link, docs, cx) {
     if (!link.startsWith("#")) follow(link, cx, () => docs.openFile(link.replace(/^~(?=[\\/])/, home()), cx));
@@ -938,24 +1206,25 @@ export class ActivityPage {
       .border_t(1)
       .border_color(t.border)
       .when(blocks === null, (el) => el.child(says("The report isn't there any more.")))
-      .children(
-        (blocks ?? []).map((block, i) =>
-          drawPiece(
-            t,
-            `${doc.key}|${i}`,
-            blocks,
-            i,
-            { column: width, left: 0, height },
-            {
-              onLink: (url, cx) => this.follow(url, docs, cx),
-              picture: (b) => docs.picture(b, doc, cx),
-              openPicture: (image, cx) => docs.openPicture(image, cx, { doc, blocks, index: i }),
-              pressPicture: docs.pressPicture,
-              away: docs.away === `${doc.key}|${i}`,
-              framed: (el, picture) => docs.framed(t, el, picture, doc),
-            },
-          ),
-        ),
-      );
+      .children(this.blocks(t, doc, blocks ?? [], width, height, docs, cx));
+  }
+  blocks(t, doc, blocks, width, height, docs, cx) {
+    return blocks.map((_block, i) =>
+      drawPiece(
+        t,
+        `${doc.key}|${i}`,
+        blocks,
+        i,
+        { column: width, left: 0, height },
+        {
+          onLink: (url, cx) => this.follow(url, docs, cx),
+          picture: (b) => docs.picture(b, doc, cx),
+          openPicture: (image, cx) => docs.openPicture(image, cx, { doc, blocks, index: i }),
+          pressPicture: docs.pressPicture,
+          away: docs.away === `${doc.key}|${i}`,
+          framed: (el, picture) => docs.framed(t, el, picture, doc),
+        },
+      ),
+    );
   }
 }

@@ -90,6 +90,70 @@ test("a page that asks for more days has each read once, and one that asks while
   assert.ok(was.days.every((lines, i) => lines === now.days[i]));
 });
 
+test("a look the app ended partway is started again by a later draw, in place of the one before", async (t) => {
+  const { ActivityLog, add, changed } = await logs(["a"]),
+    log = new ActivityLog(7),
+    started = [],
+    later = [],
+    cx = {
+      notify() {},
+      spawn: (work) => started.push(work),
+      sleep: async () => {},
+      timer: { after: (ms, then) => later.push([ms, then]) },
+    };
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const said = log.said;
+  log.said = () => new Promise(() => {}); // Ended by the app: it never settles.
+  log.watch(cx);
+  log.awake(cx);
+  log.awake(cx);
+  assert.equal(started.length, 0, "it can still come");
+  assert.equal(later.length, 1, "an empty page looks again by itself");
+  for (let i = 0; i < 3; i++) {
+    t.mock.timers.tick(8000);
+    later.shift()[1](cx);
+    log.awake(cx);
+    started.shift()(cx); // Ended as well.
+    log.awake(cx);
+    assert.equal(later.length, 1, "and again, for as long as it's empty");
+  }
+  log.said = said;
+  await log.load(cx); // A search's own, which says nothing of the watch.
+  started.length = 0;
+  t.mock.timers.tick(8000);
+  log.awake(cx);
+  log.awake(cx);
+  assert.equal(started.length, 1, "once");
+  started[0](cx);
+  await soon();
+  let loads = 0;
+  log.load = async () => void loads++;
+  add("b");
+  changed();
+  await soon();
+  assert.equal(loads, 1, "one watch, however often it was started");
+  log.load = () => new Promise(() => {});
+  t.mock.timers.tick(8000);
+  log.awake(cx);
+  assert.equal(started.length, 1, "not after one that ended well");
+});
+
+test("what was next and what needed you leave a day's few words with the day, though the log wasn't read again", async () => {
+  const { ActivityLog, folder } = await logs(["a"]),
+    day = dayOf(Date.now()),
+    summary = { now: "New", next: "Next", you: "You" },
+    log = new ActivityLog(7);
+  appendFileSync(
+    join(folder, dayFile(day)),
+    `${JSON.stringify({ id: "summary-1", at: new Date().toISOString(), day, summary })}\n`,
+  );
+  await log.load({ notify() {}, spawn() {}, sleep: async () => {} });
+  const { at, ...today } = log.summaryOf(day);
+  assert.deepEqual(today, summary);
+  assert.deepEqual(log.summaryOf(day, "2999-01-01"), { now: "New", at });
+  assert.equal(log.summaryOf("2000-01-01"), undefined);
+});
+
 test("the log is read once for all who show it, and leaves memory with the last of them", async () => {
   setFlagsFromString("--expose-gc");
   const { LogReader } = await logs(["a"]),
