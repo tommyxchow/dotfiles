@@ -121,10 +121,10 @@ export async function sendBoth(address, since) {
     note(address, { at, why: e?.message ?? String(e) });
   }
 }
-// Why the last press didn't, to say in place of what waits, or null.
-export const bothFailed = (address, since) => {
+// Why the last press didn't, to say in place of what waits, or null. `name` is whose box it is, where nothing beside it says so.
+export const bothFailed = (address, since, name = null) => {
   const why = pressOf(address, since)?.why;
-  return why ? `Couldn't send both: ${why}.` : null;
+  return why ? `Couldn't send both${name ? ` to ${name}` : ""}: ${why}.` : null;
 };
 const BOTH = "Send both now",
   SENDING_BOTH = "Sending both…";

@@ -59,7 +59,7 @@ import { CARD_ROOM, HoverCards, ROWS_OVER, ROWS_UNDER } from "./shared/hover-car
 import { asksStill, isDealtWith, taskOf, DOC_LIST, DOC_QUESTIONS, NEEDS_DOCS } from "./shared/docs-page.js";
 import { agentCard, cardFacts } from "./shared/agent-card.js";
 import { LogReader } from "./shared/activity-view.js";
-import { NAME_GAP, namedLines, namedPx, programAt, tipNaming } from "./shared/session-line.js";
+import { NAME_GAP, goingTo, namedLines, namedPx, programAt, tipNaming } from "./shared/session-line.js";
 import { elsewhere, here, inProject, isElsewhere, projectIn, projectOf, showOnly, usualIn } from "./shared/projects.js";
 import { answersOf, dayOf } from "./shared/activity.js";
 import { isAnswered, sameQuestion } from "./shared/answer-text.js";
@@ -2021,7 +2021,11 @@ export class Inbox {
     // One line, always as tall: what you said or what became of it, else what the task is for, and what's recommended only
     // where nothing says that. Its choices and its card have the reasons.
     const state = late
-      ? (bothFailed(group.to.address, answer.sent) ?? waitsIn(called(group.to.name, group.to.address)))
+      ? (bothFailed(
+          group.to.address,
+          answer.sent,
+          owner.address === group.to.address ? null : called(group.to.name, group.to.address), // The line starts with its own.
+        ) ?? waitsIn(called(group.to.name, group.to.address)))
       : answer.sent
         ? open && !pressed
           ? `Sent ${day(answer.sent, { within: true })}${!answer.pick && answer.words ? `: ${answer.words}` : ""}`
@@ -2713,6 +2717,10 @@ export class Inbox {
           }),
       );
   }
+  // A session as the line `id` names it, with a press on the name going there.
+  linked(id, { name, address }) {
+    return goingTo(id, name, address, (cx) => this.leave(cx, () => goTo(address)));
+  }
   // Why one didn't go, under the question it was for.
   failure(t, group, ask, name) {
     const why = this.answering.failure(group, ask);
@@ -2722,9 +2730,7 @@ export class Inbox {
             .id(`send-failed-${name}`)
             .text_color(t.error_words)
             .line_height(`${LINE_PX}px`)
-            .child(
-              namedLines(t, why, [{ name: called(group.to.name, group.to.address), app: programAt(group.to.address) }]),
-            ),
+            .child(namedLines(t, why, [this.linked(`send-failed-${name}`, group.to)])),
         ]
       : [];
   }
@@ -2746,7 +2752,7 @@ export class Inbox {
               .min_w(0)
               .text_color(t.error_words)
               .line_height(`${LINE_PX}px`)
-              .child(namedLines(t, says, [{ name: to, app: programAt(at) }])),
+              .child(namedLines(t, says, [this.linked(`send-missed-${i}`, { name: to, address: at })])),
           )
           .child(
             h_flex()
@@ -2785,12 +2791,12 @@ export class Inbox {
       isGoing = Boolean(sent?.at);
     const says = isGoing
         ? isHeld(sent.to.address, sent.at)
-          ? (bothFailed(sent.to.address, sent.at) ?? waitsIn(sent.to.name))
+          ? (bothFailed(sent.to.address, sent.at, called(sent.to.name, sent.to.address)) ?? waitsIn(sent.to.name))
           : onItsWay(sent.to.name)
         : sent?.why
           ? `Couldn't send to ${called(sent.to.name, sent.to.address)}: ${sent.why}.`
           : LEFT[one.why](one),
-      who = sent ? { name: called(sent.to.name, sent.to.address), app: programAt(sent.to.address) } : null;
+      who = sent ? this.linked(`left-over-${i}`, sent.to) : null;
     const isCopied = this.copied === one.note;
     const copy = textButton(
       `copy-left-${i}`,
@@ -2974,7 +2980,7 @@ export class Inbox {
       it = asks.length === 1,
       who = [{ name, app: programAt(to.address) }],
       since = Math.min(...asks.map((ask) => this.answering.since(group, ask))),
-      says = bothFailed(to.address, since) ?? this.lateSays(name, asks);
+      says = bothFailed(to.address, since, name) ?? this.lateSays(name, asks);
     const beside = !first || namedPx(says, who) + GAP + BOTH_PX <= room,
       both = bothButton(t, `${id}-both`, to.address, since);
     return h_flex()

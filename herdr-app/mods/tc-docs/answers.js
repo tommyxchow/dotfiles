@@ -81,7 +81,7 @@ import { LETTER, letterAt, letterBox } from "./shared/choice-letter.js";
 import { listOf, shownLetter } from "./shared/decision.js";
 import { ICON, ROW, TEXT, WORDS_TALL, lookOf, nested } from "./shared/look.js";
 import { sendWords, solidButton, textButton } from "./shared/buttons.js";
-import { iconPx, named as naming, namedLines, namedPx, programAt, tipNaming } from "./shared/session-line.js";
+import { goingTo, iconPx, named as naming, namedLines, namedPx, programAt, tipNaming } from "./shared/session-line.js";
 import { tipOn } from "./shared/tip.js";
 import { keeps } from "./keeps.js";
 import { hushed } from "./shared/quiet.js";
@@ -1875,10 +1875,11 @@ export class Answers {
       const its = told.to?.address
           ? [{ name: called(told.to.name, told.to.address), app: programAt(told.to.address) }]
           : [],
+        there = late ? [goingTo("answer-told", told.to.name, told.to.address)] : [],
         twice = its.reduce((sum, { app }) => sum + iconPx(app), 0),
         px = (words) => namedPx(words, its) + ICON + 6 + 2 * FLOAT_WORDS,
         says = late
-          ? (bothFailed(told.to.address, told.at) ?? waitsIn(its[0].name))
+          ? (bothFailed(told.to.address, told.at, its[0].name) ?? waitsIn(its[0].name))
           : slow
             ? onItsWay(its[0].name)
             : told.text,
@@ -1924,9 +1925,9 @@ export class Answers {
                     full > most
                       ? h_flex()
                           .min_w(0)
-                          .children(naming(t, whole, its))
+                          .children(naming(t, whole, late ? there : its))
                       : h_flex()
-                          .children(naming(t, says, its))
+                          .children(naming(t, says, late ? there : its))
                           .child(
                             h_flex()
                               .whitespace_nowrap()
@@ -1973,11 +1974,13 @@ export class Answers {
     // What went wrong or to look out for is on a line above, or on the button in a pane too short for one.
     const rest = (asks && sent === questions.length && leftIn(doc).any ? "Answer the rest in chat." : null) ?? stopped,
       held = late
-        ? (bothFailed(told.to.address, told.at) ?? waitsIn(called(told.to.name, told.to.address)))
+        ? (bothFailed(told.to.address, told.at, called(told.to.name, told.to.address)) ??
+          waitsIn(called(told.to.name, told.to.address)))
         : slow
           ? onItsWay(called(told.to.name, told.to.address))
           : null,
-      aside = failed ?? held ?? rest;
+      aside = failed ?? held ?? rest,
+      gets = held && !failed ? told.to : to; // Who that names.
     const counted = (does) =>
         [
           asks && `${answered} of ${questions.length} ${does}`,
@@ -2090,7 +2093,7 @@ export class Answers {
                     .flex_1()
                     .min_w(0)
                     .pr(FLOAT_WORDS)
-                    .child(namedLines(t, aside, [{ name: who, app }])),
+                    .child(namedLines(t, aside, [goingTo("answer-aside", gets.name, gets.address)])),
                 )
                 .children(late && !failed ? [bothButton(t, "answer-both", told.to.address, told.at)] : []),
             ]

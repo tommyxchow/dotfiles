@@ -1,14 +1,17 @@
 // Words that name a session, with its harness's icon right before its name, so it's the same thing to the eye wherever it's
 // named. `who` is each session the words name, as { name, app }, and only the first place a name stands gets its icon, since a
 // session can be called an ordinary word. One whose harness isn't known has its name alone.
+// `goingTo` gives one whose name is a link to that session while it runs, for words that send you there.
 
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { terminals } from "herdr";
 import { appIcon } from "./app-icon.js";
+import { goToSession } from "./doc-session.js";
 import { called } from "./hq.js";
 import { textPx } from "./lines.js";
 import { ICON, TEXT } from "./look.js";
+import { tipOn } from "./tip.js";
 import { nameOf } from "./titles.js";
 
 // Between a session's harness and its name, about a space, so the two read as one thing.
@@ -20,6 +23,12 @@ export const iconPx = (app) => (app?.icon ? ICON + NAME_GAP : 0);
 export function programAt(address) {
   const program = address && terminals().find((k) => k.address === address)?.program;
   return program?.agent ? program : null;
+}
+
+// `id` is the line's own, since two lines can name the same session. `go` is what a press does, where that's more than going there.
+export function goingTo(id, name, address, go = () => goToSession(address)) {
+  const up = terminals().some((k) => k.address === address && k.state === "live");
+  return { name: called(name, address), app: programAt(address), ...(up && { link: { id: `${id}-session`, go } }) };
 }
 
 export const hqProgram = () =>
@@ -36,7 +45,7 @@ function found(words, name) {
 // The words in pieces, { text, app }, each name a piece of its own.
 export function pieces(words, who) {
   const at = who
-      .filter(({ name, app }) => name && app?.icon)
+      .filter(({ name, app, link }) => name && (app?.icon || (app && link)))
       .map((one) => ({ ...one, at: found(words, one.name) }))
       .filter((one) => one.at >= 0)
       .sort((a, b) => a.at - b.at),
@@ -45,7 +54,7 @@ export function pieces(words, who) {
   for (const one of at) {
     if (one.at < from) continue;
     if (one.at > from) out.push({ text: words.slice(from, one.at) });
-    out.push({ text: one.name, app: one.app });
+    out.push({ text: one.name, app: one.app, link: one.link });
     from = one.at + one.name.length;
   }
   if (from < words.length) out.push({ text: words.slice(from) });
@@ -58,6 +67,21 @@ const icon = (t, app) =>
     .flex_none()
     .child(appIcon(app, ICON, t));
 
+const linked = (t, text, { id, go }) =>
+  div()
+    .id(id)
+    .min_w(0)
+    .cursor_pointer()
+    .underline()
+    .hover((s) => s.text_color(t.foreground))
+    .map(tipOn(t, id, "Go to session"))
+    .on_click((_e, cx) => {
+      cx.stop_propagation();
+      go(cx);
+      cx.notify();
+    })
+    .child(text);
+
 // On one line, for a row: what comes after the last icon is what gets cut where there's no room, and long words before it, like
 // what a button types.
 const LONG = 24;
@@ -65,23 +89,29 @@ export function named(t, words, who) {
   const all = pieces(words, who),
     last = all.findLastIndex(({ app }) => app);
   if (last < 0) return [div().min_w(0).truncate().child(words)];
+  const at = all[last],
+    rest = all
+      .slice(last + 1)
+      .map(({ text }) => text)
+      .join("");
   return [
     ...all
       .slice(0, last)
-      .flatMap(({ text, app }) => [
-        ...(app ? [icon(t, app)] : []),
-        (text.length > LONG ? div().min_w(0).truncate() : div().flex_none().whitespace_nowrap()).child(kept(text)),
+      .flatMap(({ text, app, link }) => [
+        ...(app?.icon ? [icon(t, app)] : []),
+        link
+          ? linked(t, text, link).flex_none().whitespace_nowrap()
+          : (text.length > LONG ? div().min_w(0).truncate() : div().flex_none().whitespace_nowrap()).child(kept(text)),
       ]),
-    icon(t, all[last].app),
-    div()
-      .min_w(0)
-      .truncate()
-      .child(
-        all
-          .slice(last)
-          .map(({ text }) => text)
-          .join(""),
-      ),
+    ...(at.app.icon ? [icon(t, at.app)] : []),
+    ...(at.link
+      ? [linked(t, at.text, at.link).truncate(), div().min_w(0).truncate().child(kept(rest))]
+      : [
+          div()
+            .min_w(0)
+            .truncate()
+            .child(at.text + rest),
+        ]),
   ];
 }
 
@@ -89,26 +119,42 @@ export function named(t, words, who) {
 export function namedLines(t, words, who) {
   const all = pieces(words, who);
   if (!all.some(({ app }) => app)) return div().child(words);
-  // What follows a name with no space, like its full stop, belongs to it.
-  const units = [];
-  for (const { text, app } of all) {
+  // What follows a name with no space, like its full stop, belongs to it (`after`).
+  const units = [],
+    add = (text) => {
+      const last = units.at(-1);
+      last[last.app ? "after" : "text"] += text;
+    };
+  for (const { text, app, link } of all) {
     if (app) {
-      units.push({ app, text });
+      units.push({ app, text, link, after: "" });
       continue;
     }
     for (const word of text.match(/\s*\S+|\s+$/g) ?? []) {
       if (/^\s/.test(word) || !units.length) {
-        if (units.length) units.at(-1).text += "\u00a0";
+        if (units.length) add("\u00a0");
         if (word.trim()) units.push({ text: word.trim() });
-      } else units.at(-1).text += word;
+      } else add(word);
     }
   }
   return h_flex()
     .flex_wrap()
     .children(
-      units.map(({ text, app }) =>
+      units.map(({ text, app, link, after }) =>
         app
-          ? h_flex().max_w("100%").items_center().child(icon(t, app)).child(div().min_w(0).child(text))
+          ? h_flex()
+              .max_w("100%")
+              .items_center()
+              .children(app.icon ? [icon(t, app)] : [])
+              .children(
+                link
+                  ? [linked(t, text, link), div().flex_none().child(after)]
+                  : [
+                      div()
+                        .min_w(0)
+                        .child(text + after),
+                    ],
+              )
           : div().max_w("100%").child(text),
       ),
     );

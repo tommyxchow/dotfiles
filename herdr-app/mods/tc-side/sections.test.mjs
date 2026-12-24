@@ -422,6 +422,14 @@ test("a Send that can't go any more once its press has shown says so, and so doe
     assert.equal(sent.length, i === 3 ? 1 : 0);
     assert.match(text({ children: rows() }), why);
     assert.doesNotMatch(text({ children: rows() }), /Sent/);
+    if (i !== 3) continue;
+    // Its name in that line is the way there, while that session still runs.
+    const there = () => findAll({ children: rows() }, (el) => /^send-failed-.*-session$/.test(el.elementId ?? ""));
+    assert.equal(there().length, 1);
+    click(there()[0], cx);
+    assert.deepEqual(host.ran.at(-1), ["pane.focus", { pane: "p1" }]);
+    host.state.terminals = [{ ...hq, state: "finished" }];
+    assert.equal(there().length, 0);
   }
 });
 

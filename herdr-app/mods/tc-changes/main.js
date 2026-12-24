@@ -299,7 +299,7 @@ import { compact, count, thousands } from "./shared/format.js";
 import { codeFont, codeWords, codeWordsPx } from "./shared/code-font.js";
 import { folderIn, textEm, textPx } from "./shared/lines.js";
 import { failed, notice, quoted } from "./shared/notice.js";
-import { iconPx, namedLines, programAt, tipNaming } from "./shared/session-line.js";
+import { goingTo, iconPx, namedLines, programAt, tipNaming } from "./shared/session-line.js";
 import { iconButton, sendWords, textButton, solidButton, switcher, switchPx, iconSwitchPx } from "./shared/buttons.js";
 import { Menu, MENU_BUTTON_PX } from "./shared/menu.js";
 import { statusColor } from "./shared/status.js";
@@ -5229,11 +5229,11 @@ export default class Changes extends View {
       slots = this.countSlots(shown);
     // Removing the last comment keeps the header row while it can be undone, folded or not, so Undo stays where it was.
     const got = this.sentTo,
-      whoGot = got ? [{ name: called(got.label, got.address), app: programAt(got.address) }] : [],
+      whoGot = got ? [goingTo("comments-sent", got.label, got.address)] : [],
       waits = late[0]?.goes,
       byDraft = Boolean(waits?.to) && isHeld(waits.to.address, waits.at),
       lateTo = waits?.to
-        ? { name: called(waits.to.label, waits.to.address), app: programAt(waits.to.address) }
+        ? goingTo("comments-late", waits.to.label, waits.to.address)
         : { name: "the session", app: null };
     const kept = this.withRemoved(comments, "list"),
       drawer = this.motion.part("comments", "comments-drawer", this.commentsOpen, 6),
@@ -5422,7 +5422,7 @@ export default class Changes extends View {
                           namedLines(
                             t,
                             byDraft
-                              ? (bothFailed(waits.to.address, waits.at) ??
+                              ? (bothFailed(waits.to.address, waits.at, lateTo.name) ??
                                   waitsIn(lateTo.name, count(late.length, "comment", "comments"), late.length === 1))
                               : onItsWay(lateTo.name),
                             [lateTo],
