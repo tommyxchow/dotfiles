@@ -48,6 +48,85 @@ test("a page that opens while the docs are first read goes to your place as they
   assert.deepEqual(went[0], ["The report", 1]); // Before its own read of them starts.
 });
 
+test("a doc asked for while the docs are first read is up at the first draw they bring, not the list under it", async () => {
+  const path = `${PLANS}/report.md`;
+  for (const [how, ask] of [
+    ["a press elsewhere", () => (host.state.shared["tc.docs.open"] = { path, pane: "p1", at: Date.now() + 1 })],
+    ["a command", () => host.command(`tc-docs.press=open=${path}`)],
+  ]) {
+    let list;
+    host.reset({
+      appHome: tempFolder("first-read-"),
+      window: { platform: "macos", visible: true },
+      readTextFile: async (path) => (path.startsWith(PLANS) ? "# The report\n\nWords.\n" : null),
+      exec: async () => {
+        await new Promise((done) => (list = done));
+        return { code: 0, stdout: `${Date.now()} 9 ${path}`, stderr: "" };
+      },
+    });
+    const { default: Docs } = await loadMod("tc-docs/main.js"),
+      page = new Docs(),
+      drawn = [],
+      did = [];
+    let wake;
+    const late = new Promise((done) => (wake = done));
+    const its = {
+      ...cx,
+      spawn: (fn) => void fn(its),
+      sleep: (ms) => (ms === 20 ? late : settle()), // The command's own look for the docs can come after the draw.
+      notify: () => page.docs && setImmediate(() => drawn.push(page.doc()?.title ?? "the list")),
+    };
+    page.init(null, its);
+    const { obey } = page;
+    page.obey = (command, cx) => (did.push(command), obey.call(page, command, cx));
+    Object.assign(page, { at: "tab1", me: "p1", docs: null }); // The other tests here have read some.
+    ask();
+    while (!list) await settle();
+    list();
+    for (const until = performance.now() + 4000; !drawn.length && performance.now() < until;) await settle();
+    assert.equal(drawn[0], "The report", how);
+    wake();
+    for (let i = 0; i < 20; i++) await settle();
+    assert.equal(did.length, how === "a command" ? 1 : 0, "a command is done once");
+  }
+});
+
+test("a doc asked for in a reload wins over the box that was typed in before it", async () => {
+  const docs = { "report.md": "# The report\n\nWords.\n", "typed.md": "# Typed in\n\nWords.\n" },
+    path = `${PLANS}/report.md`;
+  for (const ask of [
+    () => (host.state.shared["tc.docs.open"] = { path, pane: "p1", at: Date.now() + 1 }),
+    () => host.command(`tc-docs.press=open=${path}`),
+  ]) {
+    let list;
+    host.reset({
+      appHome: tempFolder("first-read-"),
+      window: { platform: "macos", visible: true },
+      focused: { pane: "p1", tab: "tab1" },
+      panes: [{ pane: "p1", mod: "tc-docs", tab: "tab1" }],
+      readTextFile: async (path) => docs[path.slice(PLANS.length + 1)] ?? null,
+      exec: async () => {
+        await new Promise((done) => (list = done));
+        const stdout = Object.keys(docs).map((name) => `${Date.now()} 9 ${PLANS}/${name}`);
+        return { code: 0, stdout: stdout.join("\n"), stderr: "" };
+      },
+    });
+    const { default: Docs } = await loadMod("tc-docs/main.js"),
+      page = new Docs();
+    page.init(null, cx);
+    Object.assign(page, { at: "tab1", me: "p1", docs: null, wasTyping: {} });
+    page.typeOn = () =>
+      page.docs && page.wasTyping && ((page.wasTyping = null), page.show("~/.claude/plans/typed.md", cx, true)); // As it does.
+    ask();
+    while (!list) await settle();
+    list();
+    for (const until = performance.now() + 4000; (!page.docs || page.wasTyping) && performance.now() < until;)
+      await settle();
+    for (let i = 0; i < 20; i++) await settle();
+    assert.equal(page.doc()?.title, "The report");
+  }
+});
+
 test("with more docs than Herdr lets a panel ask for at once, all are read, a hundred at a time", async () => {
   const names = Array.from({ length: 1100 }, (_, i) => `d${i}.md`);
   let asked = 0,

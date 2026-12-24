@@ -575,6 +575,7 @@ export default class Docs extends View {
       });
     }
     this.motion = new Motion();
+    this.unheard = null; // A command that waits for the first list of docs.
     this.widening = new Widths(); // Its width, while an edge beside it is dragged.
     this.pieces = new Pieces();
     // Not one that has a place to get to, which it finds only once all of it is measured.
@@ -846,9 +847,12 @@ export default class Docs extends View {
       for (;;) {
         const command = String(await nextCommand()).replace(/^tc-docs\./, "");
         try {
-          while (!this.docs && !this.error) await cx.sleep(20); // One sent as the page opens waits for its docs.
+          const waits = !this.docs;
+          if (waits) this.unheard = command; // One sent as the page opens waits for its docs, and `listIn` does it.
+          while (!this.docs && !this.error) await cx.sleep(20);
           if (!this.docs) await this.load(cx); // They couldn't be read then, and may be now.
-          this.obey(command, cx);
+          if (!waits || this.unheard !== null) this.obey(command, cx);
+          this.unheard = null;
         } catch (e) {
           console.log(`tc-docs: ${command} failed: ${e?.message ?? e}`);
         }
@@ -1060,6 +1064,21 @@ export default class Docs extends View {
     cx.notify();
   }
 
+  // What was asked for while the first list was read, done before that's drawn: the draw would be the whole list, the slowest there
+  // is, for one frame before a doc takes its place.
+  listIn(cx) {
+    if (this.wasTyping) this.typeOn(cx); // First, or the page goes back to the box typed in before a reload, away from the doc asked for.
+    this.takeHandoff(cx);
+    const command = this.unheard;
+    this.unheard = null;
+    if (command === null) return;
+    try {
+      this.obey(command, cx);
+    } catch (e) {
+      console.log(`tc-docs: ${command} failed: ${e?.message ?? e}`);
+    }
+  }
+
   // Whether the list was read, and not only the one from before.
   async load(cx, opens = false) {
     let read = false;
@@ -1076,7 +1095,10 @@ export default class Docs extends View {
         meanwhile: (docs) => {
           if (this.docs) return;
           this.docs = docs;
-          if (!this.row && !this.onlyPicture) this.tidyOpen(cx);
+          if (!this.row && !this.onlyPicture) {
+            this.tidyOpen(cx);
+            this.listIn(cx);
+          }
           cx.notify();
         },
       });
@@ -1084,7 +1106,8 @@ export default class Docs extends View {
       if (!this.row) this.holdOver(docs);
       // The bar that's up in the open doc stays up through the save, even one that rewrites the doc after it was read.
       const open = this.row ? null : this.doc(),
-        up = open && this.changed.now && this.changed.on === marks(open).pieces;
+        up = open && this.changed.now && this.changed.on === marks(open).pieces,
+        first = !this.docs;
       this.docs = docs;
       // A box being typed in goes over to its question as it is now before the next draw, which would leave it out and take its keyboard.
       if (open && this.answers.typingAt(open) >= 0 && this.doc()) this.answers.tick(this.doc());
@@ -1094,6 +1117,7 @@ export default class Docs extends View {
       if (this.row) follow(this.docs); // Here too, so an answered doc its session edits doesn't ask for a second first.
       if (!this.row && !this.onlyPicture) {
         this.tidyOpen(cx);
+        if (first) this.listIn(cx);
         this.typeOn(cx);
       }
       if (!this.row)
