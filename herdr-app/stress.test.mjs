@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { counted, doc, installsOf, sweepOf, tableOf } from "./stress.mjs";
+import { counted, cutOff, doc, installsOf, sweepOf, tableOf } from "./stress.mjs";
 
 test("the made-up docs are the size of real ones, heavy ones too", () => {
   const kb = (parts, more) => doc("A doc", parts, more).length / 1024;
@@ -50,4 +50,18 @@ test("a sweep fails on a long draw or a cut-off one in every try, on a panel dra
   assert.match(sweep(fine, { "tc-side inbox": draws(9, { draws: 24 }) }).says, /^OVER .*whole 8.0 times/);
   assert.equal(sweep({ "tc-side rows": draws(9, { draws: 90 }) }).over, false, "only its small views are");
   assert.match(sweepOf({ name: "Over it", of }, [{ moved: 0, panels: fine }]).says, /^MISS/);
+});
+
+test("a panel with a draw cut off is named with the steps it was at, whatever page the step was about", () => {
+  const step = (name, cut) => ({ name, cut: 0, panels: { "tc-docs": { cut: 0 }, "tc-side inbox": { cut } } });
+  assert.equal(cutOff([[step("Open Home", 0)]]), "No panel had a draw cut off.");
+  assert.equal(
+    cutOff([[step("Open Home", 2), step("Open Docs", 0)], [step("Open Home", 1)]]),
+    "CUT OFF: tc-side inbox, at Open Home (2), Open Home (1)",
+  );
+  assert.equal(
+    cutOff([[{ ...step("Open Home", 0), before: { "tc-side spaces": 1 } }]]),
+    "CUT OFF: tc-side spaces, at before Open Home (1)",
+    "one that was cut off between two steps counts too",
+  );
 });

@@ -7,12 +7,14 @@ import { ACTS, KEYS } from "./stress-acts.js";
 // One for the whole window: every mod's draws, the programs they start, and the gaps between the beats of a quick timer, which
 // stop while the window does.
 const all = (globalThis.stress ??= { n: 0, loadedAt: 0 });
+// The draws cut off that no step has told of yet: between two of them, or while our panels start again.
+const untold = () => (all.draws ?? []).filter((one) => one.cut && !one.told);
 // Every mod loads its own copy of this. The first of them to in a while is our panels starting, again when they're reloaded.
 const AGAIN = 3000;
 if (Date.now() - all.loadedAt > AGAIN)
   Object.assign(all, {
     from: Date.now(),
-    draws: [],
+    draws: untold(),
     execs: {},
     gaps: [],
     beat: Date.now(),
@@ -43,6 +45,7 @@ export function counts(view, mod, name = () => ` ${view.part ?? "rows"}`, key = 
 export function probe(view, cx, mod) {
   if (checking()) return;
   const row = Boolean(view.row),
+    own = view.part ? `${mod} ${view.part}` : mod, // The sidebar's lists are a view each.
     page = !row && !view.sender && !view.onlyPicture;
   counts(
     view,
@@ -52,11 +55,11 @@ export function probe(view, cx, mod) {
   );
   // What's done to a page needs a handle of the page's own, which its timer has.
   if (page) {
-    all.pages[mod] = view;
+    all.pages[own] = view;
     cx.timer.every(BEAT, (cx) => {
-      const todo = all.pages[mod] === view && all.todo[mod];
+      const todo = all.pages[own] === view && all.todo[own];
       if (todo) {
-        all.todo[mod] = null;
+        all.todo[own] = null;
         todo(view, cx);
       }
     });
@@ -137,7 +140,7 @@ const DO = {
   forget: () => setShared("tc.docs.open", null),
 };
 
-async function timed({ name, what, args = [], key, wait = 0, mod = "tc-docs", whole = false }, cx) {
+async function timed({ name, what, args = [], key, wait = 0, mod = "tc-docs", on = mod, whole = false }, cx) {
   if (what === "memory") return { name, mb: await memory(cx), engine: engine() };
   if (what === "engine") return { name, engine: engine() };
   const counts = (one) => whole || one.mod === mod,
@@ -146,13 +149,16 @@ async function timed({ name, what, args = [], key, wait = 0, mod = "tc-docs", wh
   // The step before has to be over, and what it left running with it.
   if (what !== "start") await quiet(cx, Date.now(), counts);
   const from = what === "start" ? all.from : Date.now();
+  // What was cut off since the last step told of its own counts too, though this one didn't do it.
+  const before = {};
   if (what !== "start") {
+    for (const one of untold()) before[one.mod] = (before[one.mod] ?? 0) + 1;
     all.draws = [];
     all.gaps = [];
     all.execs = {};
     all.moved = 0;
   }
-  if (ACTS[what]) all.todo[mod] = (view, cx) => ACTS[what](view, args, cx);
+  if (ACTS[what]) all.todo[on] = (view, cx) => ACTS[what](view, args, cx);
   else DO[what]?.(args);
   if (wait) await cx.sleep(wait);
   else {
@@ -164,6 +170,7 @@ async function timed({ name, what, args = [], key, wait = 0, mod = "tc-docs", wh
     by = {},
     panels = {};
   for (const one of all.draws) {
+    one.told = true;
     by[one.mod] = (by[one.mod] ?? 0) + one.ms;
     const its = (panels[one.mod] ??= { draws: 0, ms: 0, longest: 0, cut: 0 });
     its.draws++;
@@ -192,6 +199,7 @@ async function timed({ name, what, args = [], key, wait = 0, mod = "tc-docs", wh
     by,
     panels,
     moved: all.moved ?? 0, // How often the pointer was somewhere else than a beat before.
+    before,
     execs: all.execs,
     saw: [...new Set(its().map((one) => String(one.key)))],
   };

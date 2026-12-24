@@ -23,6 +23,8 @@
 //   drawing what all our panels' own code took
 //   longest the longest single draw of the page. Herdr cuts one off at about 50ms, and shows an error in the page's place.
 //   cut     how many draws were cut off or threw
+// Under the table is any panel that had a draw cut off at any step, since "This view could not be re-rendered" is what that shows,
+// and how busy the processor was. A computer with nothing else to do proves little about one that has ten sessions at work.
 // Keys to a terminal are Herdr's own and aren't timed: what a key waits for at worst is the freeze of `At rest`.
 
 import { execFile, execFileSync, spawn } from "node:child_process";
@@ -38,14 +40,15 @@ import {
   utimesSync,
   writeFileSync,
 } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { cpus, homedir, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
 import { ACTIVITY_DIR, dayFile, dayOf } from "./shared/activity.js";
+import { KINDS, coreOf, start, written } from "./stand-ins.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-export const REAL = { spaces: 3, agents: 4, docs: 270, asks: 300, questions: 4 }; // `agents` is for each space, and `questions` are HQ's.
+export const REAL = { spaces: 3, agents: 4, docs: 270, asks: 300, questions: 4, changed: 34 }; // `agents` is for each space, `questions` are HQ's, and `changed` how many files a session has.
 const filter = (from) => !from.endsWith(".test.mjs");
 const slash = (path) => path.replaceAll("\\", "/");
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -168,7 +171,11 @@ export function build(home, times, { asks: some = true } = {}) {
       3_600_000 * (2 + i * 2),
     );
   // Two projects, since with one on the go the pages never ask which one a doc is from.
-  for (const project of PROJECTS) repo(join(home, "Developer", project));
+  for (const project of PROJECTS) {
+    const at = join(home, "Developer", project);
+    repo(at);
+    for (let i = 0; i < REAL.changed * times; i++) writeFileSync(join(at, `part-${i}.js`), code(i % 8 ? 30 : 400, i));
+  }
   // HQ's board, with questions as long as real ones.
   const hq = join(home, ".local/state/hq"),
     asks = Array.from({ length: some ? REAL.questions * times : 0 }, (_, i) => {
@@ -273,13 +280,21 @@ function countIn(folder, up) {
 // ---- the steps
 //
 // Each is { name, what, args }: `what` is "run" for a window command, "space", "rest" with a `wait`, "start" for since the
-// window opened, or one of ACTS. `mod` is whose page it's about, tc-docs unless it says, and it's over once that page has drawn
+// window opened, or one of ACTS. `mod` is whose page it's about, tc-docs unless it says, `on` the page it's done to where that's another, and it's over once that page has drawn
 // with `key` up, as KEYS has it, and then nothing more. `whole` counts every mod's draws.
 
 // Done to a page itself, as text since it goes into the window, and what each mod's page has up: undefined until it can say.
 const ACTS = `export const ACTS = {
   type: (view, [words], cx) => { view.find.set_value(words); view.query = words; view.cards.reset(); cx.notify(); },
   find: (view, [words], cx) => { view.openFind(); view.search.input.set_value(words); view.look(words, cx); cx.notify(); },
+  search: (view, [words], cx) => { view.input.set_value(words); view.asks(words, cx); cx.notify(); },
+  question: (view, [at], cx) => {
+    const { inbox } = view.inside.find((one) => one.part === "inbox"),
+      ids = inbox.answers().groups.flatMap((group) => group.asks.map((ask) => group.id + "|" + (ask.boardKey ?? ask.key)));
+    inbox.answering.opened = ids[at];
+    for (const list of view.over) cx.notify(list);
+    cx.notify();
+  },
   jump: (view, [share], cx) => { const doc = view.doc(), heads = doc.blocks.flatMap((b, i) => (b.kind === "h2" ? [i] : [])); view.jump(doc, heads[Math.floor((heads.length - 1) * share)], cx); },
 };
 export const KEYS = { "tc-docs": (view) => (view.docs || view.early ? view.here() : undefined) };
@@ -307,6 +322,26 @@ const STEPS = [
   { name: "Home at rest for 5 seconds", what: "rest", wait: 5000 },
   { name: "Open Agents", what: "run", args: ["tc-docs.page=agents"], key: "agents" },
   { name: "Open Activity", what: "run", args: ["tc-docs.page=activity"], key: "activity" },
+  { name: "Open a question in the Inbox", what: "question", args: [0], on: "tc-side agents", mod: "tc-side inbox" },
+  { name: "Open the next question", what: "question", args: [1], on: "tc-side agents", mod: "tc-side inbox" },
+];
+
+// Beside a session, on what it changed, and the search over it all.
+const BESIDE = [
+  { name: "Go to another space", what: "space", args: [1], whole: true },
+  { name: "Open Changes", what: "run", args: ["layout.show", { id: "panel" }], mod: "tc-changes" },
+  { name: "Its changes as a list", what: "run", args: ["tc-changes.view-list"], mod: "tc-changes" },
+  { name: "Its changes to read", what: "run", args: ["tc-changes.view-reader"], mod: "tc-changes" },
+  {
+    name: "Open Files",
+    what: "run",
+    args: ["layout.select", { stack: "panel-body", child: "files" }],
+    mod: "tc-files",
+  },
+  { name: "Open the search", what: "run", args: ["mod.open", { name: "tc-search" }], mod: "tc-search" },
+  { name: "Search everything, a letter", what: "search", args: ["i"], mod: "tc-search" },
+  { name: "Search everything, a word", what: "search", args: ["invoice"], mod: "tc-search" },
+  { name: "Close the search", what: "run", args: ["mod.open", { name: "tc-search" }], whole: true },
 ];
 
 // ---- the window
@@ -315,8 +350,28 @@ const bash = process.platform === "win32" ? "C:/Program Files/Git/bin/bash.exe" 
 // Opens the window on what `build(home, times)` writes and gives what `scenes` measured there. `scenes` is handed the window: its
 // `steps(list)` does some and gives what each took, `command(...)` is a window command, `again()` loads our panels anew,
 // `shot(file)` saves a picture, and `app` is its Herdr folder.
-// `states` are what the made-up agents are at, one after the other, and `first` is run in each mod it names before that starts.
-const STATES = ["working", "idle", "blocked", "working", "done", "working"];
+// `busy` has every made-up agent at work, so nothing asks for you, and `first` is run in each mod it names before that starts.
+// The made-up agents are the kinds a week holds (stand-ins.mjs), again and again, each a shell, since a hundred of Node would fill the memory.
+const crowd = (many, busy) =>
+  Array.from({ length: many }, (_, i) => {
+    const { under: _under, ships: _ships, title: _title, labels = {}, ...kind } = KINDS[i % KINDS.length],
+      { "tc.agent": hq, ...rest } = labels;
+    return {
+      ...kind,
+      ...(busy && { says: ["working"] }),
+      name: `agent-${i}`,
+      line: kind.line && said(8, i),
+      where: PROJECTS[i % 2],
+      labels: { ...rest, ...(hq && !i && { "tc.agent": hq }) }, // Its board's questions are asked only while it runs.
+    };
+  });
+const asShell = (kind) => [
+  bash,
+  "-c",
+  'printf %s "$1" | base64 -d; shift; for one; do printf %s "$one" | base64 -d; sleep 1.2; done; exec sleep 100000',
+  "-",
+  ...written(kind).map((words) => Buffer.from(words).toString("base64")),
+];
 export async function measure({
   times,
   build,
@@ -325,7 +380,7 @@ export async function measure({
   code = here,
   lampOff = false,
   keep = false,
-  states = STATES,
+  busy = false,
   first = {},
 }) {
   // The real path, since macOS links /tmp to another folder and Herdr checks what a mod reads by the real one.
@@ -450,37 +505,14 @@ export async function measure({
     await tryIt("up", dir);
     await tryIt("wait", dir);
     // Straight to the window's own core, since try.sh looks at which core answers around each, and that takes seconds.
-    const core = { ...env, HC_SESSION: readFileSync(`${dir}/core`, "utf8").trim() };
-    for (const name of ["HC_SOCKET", "HC_TERMINAL_SOCKET", "HC_TERMINAL_ID", "HC_SCOPE"]) delete core[name];
-    if (!/^try-\d+-\d+$/.test(core.HC_SESSION)) throw new Error("the window has no core of its own");
-    const hc = (...args) =>
-      new Promise((done, fail) => execFile("hc", args, { env: core }, (error) => (error ? fail(error) : done())));
-    const many = REAL.spaces * times * REAL.agents;
-    const agent = (i) => {
-      const words = Buffer.from(said(8, i)).toString("base64"),
-        at = i % (REAL.spaces * times);
-      return hc(
-        "run",
-        "--bg",
-        "--no-parent",
-        "--no-notify",
-        "--name",
-        `agent-${i}`,
-        "--cwd",
-        `${home}/Developer/${PROJECTS[i % 2]}`,
-        "--label",
-        `herdr.space=stress-${at}`,
-        "--label",
-        `herdr.tab=stress-${at}-${i}`,
-        ...(i ? [] : ["--label", "tc.agent=hq"]), // Its board's questions are asked only while it runs.
-        "--",
-        bash,
-        "-c",
-        `printf '\\033]7501;state=${states[i % states.length]}:app=claude-code:msg=${words}\\033\\\\'; exec sleep 100000`,
-      );
-    };
-    for (let i = 0; i < many; i += 8)
-      await Promise.all(Array.from({ length: Math.min(8, many - i) }, (_, k) => agent(i + k)));
+    await start(coreOf(dir), home, crowd(REAL.spaces * times * REAL.agents, busy), {
+      place: (i) => ({
+        "herdr.space": `stress-${i % (REAL.spaces * times)}`,
+        "herdr.tab": `stress-${i % (REAL.spaces * times)}-${i}`,
+      }),
+      atOnce: 8,
+      program: asShell,
+    });
     const again = async () => {
       for (const name of ours) {
         const main = join(app, "mods", name, "main.js");
@@ -500,7 +532,10 @@ async function docs({ steps, command, again }) {
   command("space.select", "--index", "1");
   command("tab.new", "--mod", "tc-docs", "--name", "Docs");
   const out = await steps([{ name: "At rest for 3 seconds", what: "rest", wait: 3000 }, ...STEPS]);
-  out.push(...(await steps([{ name: "Go to another space", what: "space", args: [1], whole: true }])));
+  command("layout.select", "--stack", "panel-body", "--child", "changes");
+  command("layout.resize", "--id", "panel", "--px", "830");
+  out.push(...(await steps(BESIDE)));
+  command("layout.hide", "--id", "panel");
   command("space.select", "--index", "1");
   // What we do after a restart of Herdr, which loads our panels with nothing read. Herdr's own restart would open its window on
   // the person's screen, so its own start isn't in these.
@@ -508,12 +543,12 @@ async function docs({ steps, command, again }) {
     ["Start again on a heavy doc", press("heavy-a")],
     ["Start again on the list of docs", { what: "run", args: ["tc-docs.press=home"], key: null }],
   ]) {
-    await steps([
-      { name: "", ...up },
-      { name: "", what: "forget", wait: 2500 },
+    const ready = await steps([
+      { name: `Ready to ${name.toLowerCase()}`, ...up },
+      { name: `Ready to ${name.toLowerCase()}, at rest`, what: "forget", wait: 2500 },
     ]);
     await again();
-    out.push(...(await steps([{ name, what: "start", key: up.key }])));
+    out.push(...ready.filter(anyCut), ...(await steps([{ name, what: "start", key: up.key }])));
   }
   return out;
 }
@@ -639,6 +674,27 @@ export function installsOf([from, to]) {
   };
 }
 
+// Each panel that had a draw cut off, with the steps it was at, or came before: none is what it has to be.
+const cutsOf = ({ name, panels = {}, before = {} }) => [
+  ...Object.entries(before).map(([panel, cut]) => [panel, `before ${name} (${cut})`]),
+  ...Object.entries(panels).flatMap(([panel, { cut }]) => (cut ? [[panel, `${name} (${cut})`]] : [])),
+];
+const anyCut = (step) => cutsOf(step).length > 0;
+export const cutOff = (results) => {
+  const by = new Map();
+  for (const [panel, says] of results.flat().flatMap(cutsOf)) by.set(panel, [...(by.get(panel) ?? []), says]);
+  return by.size
+    ? [...by].map(([panel, steps]) => `CUT OFF: ${panel}, at ${steps.join(", ")}`).join("\n")
+    : "No panel had a draw cut off.";
+};
+// How much of the processor was in use since `then`, by anything.
+const ticks = () =>
+  cpus().map(({ times: { idle, ...busy } }) => [idle, Object.values(busy).reduce((sum, ms) => sum + ms, 0)]);
+const busySince = (then) => {
+  const [idle, busy] = [0, 1].map((k) => ticks().reduce((sum, one, i) => sum + one[k] - then[i][k], 0));
+  return Math.round((100 * busy) / (busy + idle));
+};
+
 const COLUMNS = ["shown", "still", "freeze", "drawing", "longest", "cut"];
 export function tableOf(sizes, results) {
   const names = [...new Set(results.flat().map((one) => one.name))],
@@ -673,7 +729,7 @@ if (process.argv[1] && basename(process.argv[1]) === "stress.mjs") {
     process.exit(2);
   }
   if (flags.includes("--installs")) {
-    const { over, says } = installsOf(await measure({ times: 1, build, scenes: installs, code, states: ["working"] }));
+    const { over, says } = installsOf(await measure({ times: 1, build, scenes: installs, code, busy: true }));
     console.log(says);
     process.exit(over ? 1 : 0);
   }
@@ -687,7 +743,7 @@ if (process.argv[1] && basename(process.argv[1]) === "stress.mjs") {
       build: (home, times) => build(home, times, { asks: false }), // The confetti lies there while nothing asks for you.
       scenes: sweeps,
       code,
-      states: ["working"],
+      busy: true,
       first: { "tc-side": LIES },
     });
     for (const { says } of lines) console.log(says);
@@ -699,6 +755,7 @@ if (process.argv[1] && basename(process.argv[1]) === "stress.mjs") {
     process.exit(over ? 1 : 0);
   }
   if (!sizes.length) sizes.push(1, 5);
+  const began = ticks();
   for (const size of sizes)
     results.push(
       await measure({
@@ -715,5 +772,6 @@ if (process.argv[1] && basename(process.argv[1]) === "stress.mjs") {
   // The board shows the last run as this checkout's own, so one of something else isn't kept.
   const own = sizes.includes(1) && !code && !flags.includes("--lamp-off");
   for (const file of [own && SCREENS, json].filter(Boolean)) writeFileSync(file, JSON.stringify({ sizes, results }));
-  console.log(tableOf(sizes, results));
+  console.log(`${tableOf(sizes, results)}\n\n${cutOff(results)} The processor was ${busySince(began)}% busy.`);
+  if (results.flat().some(anyCut)) process.exitCode = 1;
 }
