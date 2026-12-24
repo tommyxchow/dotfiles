@@ -184,20 +184,25 @@ test("a card goes where its answer is given: the doc at its question, the agent,
     { id: "a", kind: "agent", title: "Run this?", from: "nav", address: "nav" },
     { id: "h", kind: "question", number: "9", title: "Now?", path: null, address: "hq" },
   ];
-  const { click, at, cx } = await mod({ ...shared(asks(items), work()), agents: [{ address: "nav", pane: "p9" }] });
-  for (const id of ["doc 1", "q", "a", "h"]) click(`needs-${id}-go`);
-  click("needs-doc 1-done"); // Before it shows, a tap there is one on the card.
-  assert.equal(style(at("needs-doc 1-done"), "opacity"), 0);
-  at("needs-doc 1-lift").handlers.on_hover(true, cx);
+  const { click, at } = await mod({ ...shared(asks(items), work()), agents: [{ address: "nav", pane: "p9" }] });
+  assert.equal(at("needs-q-go"), null, "only the first is open");
+  click("needs-doc 1-go");
+  click("needs-doc 1-card");
   click("needs-doc 1-done");
-  assert.equal(style(at("needs-doc 1-done"), "opacity"), 1);
+  ["q", "a", "h"].forEach((id, i) =>
+    later((i + 1) * 1000, () => {
+      click(`needs-${id}-card`);
+      click(`needs-${id}-go`); // The rest of a double press on the line.
+      return later((i + 1) * 1000 + 500, () => click(`needs-${id}-go`));
+    }),
+  );
   assert.deepEqual(said(), [
     ["tc-docs.read=/docs/1.md"],
+    ["tc-docs.read=/docs/1.md"],
+    [`tc-docs.asked-done=${JSON.stringify({ path: "/docs/1.md", ask: "Pick 1" })}`],
     ["tc-docs.read=/docs/r.md#165"],
     ["pane.focus", { pane: "p9" }],
     ["terminal.peek", { terminal: "hq" }],
-    ["tc-docs.read=/docs/1.md"],
-    [`tc-docs.asked-done=${JSON.stringify({ path: "/docs/1.md", ask: "Pick 1" })}`],
   ]);
 });
 
@@ -218,34 +223,172 @@ test("a question's card names its session right under the question, and what's r
   );
 });
 
-test("beside what's recommended, a short line leaves out the time and then the project, so nothing runs over it", async () => {
-  const item = {
-      ...doc(1),
-      title: "Pick 1",
-      project: "invoice-export",
-      at: Date.now() - 24 * 3_600_000,
-    },
-    from = async (width) => {
-      const page = await mod({ width, ...shared(asks([item]), work()) });
-      host.state.shared["tc.projects"] = {
-        active: ["shop", "invoice-export"],
-        of: {},
-        names: {},
-        spaces: {},
-      };
-      page.docs.docs = [
-        written(
-          1,
-          "# Doc 1\n\nVerdict: needs you: Pick 1\n\n## 1. Pick 1\n\n- **a. Keep.** Recommended: yes.\n- **b. Drop.**\n",
-        ),
-      ];
-      const el = page.at("needs-doc 1-from");
-      assert.ok(style(el, "max_w") > 0, `it has a recommendation beside it at ${width}`);
-      return text(el);
-    },
-    said = [];
-  for (const width of [1400, 800, 700]) said.push(await from(width));
-  assert.deepEqual(said, ["Doc 1in invoice-export", "in invoice-exportYesterday", "in invoice-export"]);
+const answered = (id, more = {}) => ({
+  id: `question ${id}`,
+  kind: "question",
+  number: id,
+  title: `Which ${id}?`,
+  from: "nav",
+  letter: "a",
+  pick: "The first",
+  answer: {
+    options: [
+      { letter: "a", name: "The first", why: "It's shorter", recommended: true },
+      { letter: "b", name: "The second", why: "", recommended: false },
+    ],
+    picked: null,
+    note: "",
+    busy: false,
+    to: "HQ",
+    app: null,
+    failed: null,
+    ...more,
+  },
+});
+
+test("one question is open with its answers, the rest are a line with what's recommended, and a press opens another", async () => {
+  const page = await mod(shared(asks([answered("7"), answered("8")]), work())),
+    card = (id) => text(page.at(`needs-question ${id}-card`));
+  assert.match(card("7"), /^7\. Which 7\?nav ?AThe firstIt's shorterRecommendedBThe second$/);
+  assert.equal(card("8"), "8. Which 8?RecommendedA: The first");
+  page.click("needs-question 8-card");
+  assert.ok(page.at("needs-question 8-answers"));
+  assert.match(card("7"), /^7\. Which 7\?RecommendedA: The first/);
+  need([answered("6"), answered("7"), answered("8")]);
+  assert.match(card("6"), /RecommendedA: The first$/, "one that comes in over it leaves it open");
+  assert.ok(page.at("needs-question 8-answers"));
+});
+
+test("an answer on Home shows at once, goes to the sidebar with Send, and the next question opens", async () => {
+  const { HOME_ANSWERS } = await loadMod("../shared/home-data.js"),
+    { told, tell } = await loadMod("../shared/tell.js"),
+    page = await mod(shared(asks([answered("7"), answered("8")]), work())),
+    asked = () => (told(HOME_ANSWERS) ?? []).map(({ id, name, letter, send }) => [id, name, letter, send]);
+  tell(HOME_ANSWERS, []);
+  page.click("needs-question 7-answer-b");
+  assert.deepEqual(asked(), [["question 7", "The second", "b", false]]);
+  assert.equal(text(page.at("needs-question 7-send")), "Send to HQ");
+  page.click("needs-question 7-send");
+  assert.deepEqual(asked()[1], ["question 7", "The second", "b", true]);
+  page.click("needs-question 7-answer-a");
+  assert.equal(asked().length, 2, "nothing more while it's on its way");
+  pointer(page)(true);
+  need([answered("8")], { went: ["question 7"] });
+  assert.ok(page.at("needs-question 8-answers"), "also under a pointer, since you answered it here");
+  page.click("needs-question 8-answer-a");
+  assert.equal(asked().length, 2, "a press that quick was for what was there before");
+  tell(HOME_ANSWERS, []);
+});
+
+test("the open question stays in sight, also when more come in over it than show, and when its words change", async () => {
+  const some = (...ids) => ids.map((id) => answered(id)),
+    page = await mod(shared(asks(some("1", "2", "3", "4", "5")), work()));
+  assert.equal(cardsOf(page), "12345");
+  page.click("needs-question 5-card");
+  pointer(page)(true);
+  need(some("8", "9", "1", "2", "3", "4", "5"));
+  assert.ok(page.at("needs-question 5-answers"));
+  pointer(page)(false);
+  assert.ok(page.at("needs-question 5-answers"), "in the last one's place");
+  assert.equal(cardsOf(page).length, 4);
+  const other = { ...answered("5"), id: "question 5 again", title: "Which one now?" };
+  pointer(page)(true);
+  need([...some("8", "9", "1", "2", "3", "4"), other]);
+  assert.match(
+    text(page.at("needs-question 5 again-card")),
+    /^5\. Which one now\?nav ?AThe first/,
+    "asked in other words",
+  );
+  assert.equal(page.at("needs-question 5-card"), null);
+});
+
+test("a question keeps its card when another with its number goes, or HQ names its doc, and a press just then doesn't count", async () => {
+  const { HOME_ANSWERS } = await loadMod("../shared/home-data.js"),
+    { told, tell } = await loadMod("../shared/tell.js"),
+    hq = (more) => ({ ...answered("7"), onBoard: true, ...more }),
+    twin = hq({ id: "question 7 twin", title: "The other one?" }),
+    page = await mod(shared(asks([hq(), twin]), work())),
+    drawn = (id) => new Set(findAll(page.draw(), (el) => el.elementId === `needs-${id}-card`)).size;
+  tell(HOME_ANSWERS, []);
+  page.click("needs-question 7 twin-card");
+  pointer(page)(true);
+  later(1000, () => {
+    need([twin], { went: ["question 7"] });
+    assert.equal(drawn("question 7 twin"), 1, "once, not the old one beside it");
+  });
+  const other = await mod(shared(asks([hq()]), work()));
+  other.draw();
+  pointer(other)(true);
+  later(3000, () => {
+    need([hq({ id: "question 7 in a doc", path: "/docs/1.md", title: "Delete the data?" })]);
+    other.click("needs-question 7 in a doc-answer-b");
+    assert.deepEqual(told(HOME_ANSWERS), [], "a press that quick was for the words before");
+    assert.equal(other.at("needs-question 7-card"), null);
+  });
+  later(4000, () => other.click("needs-question 7 in a doc-answer-b"));
+  assert.equal(told(HOME_ANSWERS).length, 1);
+  // A doc's own question, once HQ has it on its board, and back.
+  const inDoc = { ...answered("8"), path: "/docs/8.md" },
+    onBoard = { ...inDoc, id: "question 8 of hq", onBoard: true, from: "HQ" },
+    third = await mod(shared(asks([answered("6"), inDoc]), work()));
+  third.click("needs-question 8-card");
+  pointer(third)(true);
+  for (const one of [onBoard, inDoc]) {
+    need([answered("6"), one]);
+    assert.ok(third.at(`needs-${one.id}-answers`), "still open");
+    assert.equal(findAll(third.draw(), (el) => /^needs-question 8.*-card$/.test(el.elementId ?? "")).length, 1);
+  }
+  tell(HOME_ANSWERS, []);
+});
+
+test("an open question shows its whole words where it's answered, and a closed one a line of them", async () => {
+  const long =
+      "Should the order page keep the first date it was given when someone edits the order, or take the new one and say so?",
+    page = await mod({ ...shared(asks([{ ...answered("7"), title: long }, answered("8")]), work()), width: 420 });
+  const card = () => text(page.at("needs-question 7-card")).replace(/\s+/g, "");
+  assert.ok(card().includes(`7.${long}`.replace(/\s+/g, "")), card());
+});
+
+test("the open question stays on a short page whose room is all taken by cards on their way out", async () => {
+  const some = (...ids) => ids.map((id) => answered(id)),
+    page = await mod({ ...shared(asks(some("1", "2", "3")), work()), height: 500 });
+  page.click("needs-question 3-card");
+  pointer(page)(true);
+  need([{ id: "agent x", kind: "agent", title: "Go on?", from: "x", address: "x" }, ...some("3")], {
+    went: ["question 1", "question 2"],
+  });
+  assert.ok(page.at("needs-question 3-answers"));
+});
+
+test("an answer that didn't go says so on its line, and a line has a tooltip only for what it cuts", async () => {
+  const why = "Couldn't send to HQ: it closed. Your answer is still here.",
+    page = await mod(shared(asks([answered("7"), answered("8", { failed: why }), answered("9")]), work())),
+    tip = (id) => findAll(page.at(`needs-question ${id}-card`), (el) => el.tip).map((el) => el.tip);
+  assert.equal(text(page.at("needs-question 8-card")), `8. Which 8?${why}`);
+  assert.deepEqual(tip("9"), []);
+  need([answered("7"), answered("8"), { ...answered("9"), title: `Which ${"of these many words ".repeat(12)}?` }]);
+  assert.match(tip("9").join(), /^9\. Which of these many words .*\nRecommended A: The first$/s);
+});
+
+test("in a narrow pane the answers keep room for their words, and a doc's two buttons stand under each other", async () => {
+  const wideName = answered("7", { to: "invoice-export", picked: "a" }),
+    page = await mod({ ...shared(asks([wideName, { ...doc(1) }]), work()), width: 340 }),
+    row = () => page.at("needs-question 7-answer-a");
+  assert.equal(text(page.at("needs-question 7-send")), "Send", "its name is in the tooltip");
+  assert.match(text(row()), /The firstRecommended/, "under the answer");
+  const tall = style(row(), "h");
+  need([answered("7", { to: "invoice-export" }), doc(1)]);
+  assert.equal(style(row(), "h"), tall, "a pick moves nothing");
+  page.click("needs-doc 1-card");
+  assert.notEqual(style(page.at("needs-doc 1-acts"), "items_start"), undefined);
+});
+
+test("a doc marked as done on its card makes room for the next one at once", async () => {
+  const page = await mod(shared(asks([doc(1), answered("8")]), work()));
+  page.click("needs-doc 1-done");
+  pointer(page)(true);
+  need([answered("8")]);
+  assert.ok(page.at("needs-question 8-answers"));
 });
 
 test("a stopped agent's card says what it has in hand, and nothing where that isn't known", async () => {
@@ -646,11 +789,11 @@ test("Home's cards don't close up while the pointer is on the page, however long
   later(1400, () => over(true));
   for (const ms of [1600, 2200, 60_000]) {
     card(ms);
-    assert.equal(page.docs.motion.folds.size, 0, `still there after ${ms}`);
+    assert.ok(!page.docs.motion.folds.has("home-needs-question 1"), `still there after ${ms}`);
   }
   over(false);
   card(60_100);
-  assert.equal(page.docs.motion.folds.size, 1, "once the pointer has gone, it goes");
+  assert.ok(page.docs.motion.folds.has("home-needs-question 1"), "once the pointer has gone, it goes");
 });
 
 // The pointer comes onto Home, or goes.
@@ -698,7 +841,7 @@ test("a card on its way out under the pointer keeps the questions it had, and th
       .map((n) => findAll(page.draw(), (el) => new RegExp(`^needs-doc ${n}-ask-\\d$`).test(el.elementId ?? "")).length)
       .join();
   const first = rows();
-  assert.match(first, /^[1-9],[1-9]$/);
+  assert.match(first, /^[1-9],0$/, "only the open one lists them");
   pointer(page)(true);
   later(9000, () => {
     page.docs.docs = [asking(1, 0), page.docs.docs[1]];
@@ -717,9 +860,11 @@ const question = (id, more = {}) => ({
   onBoard: true,
   ...more,
 });
+// The cards that are there, without one that's folding away.
 const cardsOf = (page) =>
   findAll(page.draw(), (el) => /^needs-question \d-card$/.test(el.elementId ?? ""))
     .map((el) => el.elementId.match(/\d/)[0])
+    .filter((id) => (page.it.needsMotion ?? page.docs.motion).folds.get(`home-needs-question ${id}`)?.open !== false)
     .join("");
 const need = (items, more) => {
   host.state.shared[NEEDS] = { at: Date.now(), ...asks(items, more) };
@@ -777,6 +922,7 @@ test("a doc's card doesn't take in the question whose own card is on its way out
   const own = question("9", { path: "/docs/1.md", question: 1 }),
     page = await mod(shared(asks([own, doc(1)]), work()));
   page.docs.docs = [asking(1, 3)];
+  page.click("needs-doc 1-card");
   const rows = () => findAll(page.draw(), (el) => /^needs-doc 1-ask-\d$/.test(el.elementId ?? "")).length,
     first = rows();
   assert.equal(first, 2);
@@ -874,7 +1020,7 @@ test("a card waiting under a pointer that went without a word goes at the next l
   later(100, () => page.draw());
   later(2000, () => {
     page.draw();
-    assert.equal(page.docs.motion.folds.size, 0);
+    assert.ok(!page.docs.motion.folds.has("home-needs-question 1"));
     const before = page.drew();
     page.soon();
     assert.equal(page.drew(), before, "nothing while it's there");
@@ -888,7 +1034,7 @@ test("a card waiting under a pointer that went without a word goes at the next l
     page.draw();
   });
   host.state.window = was;
-  assert.equal(page.docs.motion.folds.size, 1);
+  assert.ok(page.docs.motion.folds.has("home-needs-question 1"));
 });
 
 test("work a helper has, or agents that share a folder, says whose it could be, with what isn't pushed under a heading of its own", async () => {
@@ -1516,10 +1662,6 @@ async function apart(state) {
   return { ...page, settle, views: page.it.views.views };
 }
 const askOf = (id) => ({ id: `question ${id}`, kind: "question", title: `Which ${id}?`, number: id, onBoard: true });
-const cardsNow = (page) =>
-  findAll(page.draw(), (el) => /^needs-question \d-card$/.test(el.elementId ?? ""))
-    .map((el) => el.elementId.match(/\d/)[0])
-    .join("");
 
 test("a press in a section with a view of its own reaches the page", async () => {
   const many = ["1", "2", "3", "4", "5", "6", "7", "8"].map(askOf),
@@ -1528,10 +1670,10 @@ test("a press in a section with a view of its own reaches the page", async () =>
     ["needs", "agents"].map((id) => page.views.has(id)),
     [true, true],
   );
-  assert.ok(cardsNow(page).length < many.length);
+  assert.ok(cardsOf(page).length < many.length);
   page.click("needs-more");
   await page.settle();
-  assert.equal(cardsNow(page).length, many.length);
+  assert.equal(cardsOf(page).length, many.length);
   page.click("agents-more");
   await page.settle();
   assert.equal(page.docs.active, "agents");
@@ -1570,23 +1712,23 @@ test("back on Home, what you dealt with meanwhile shows its check, and what went
     deal = (left, ...went) => {
       host.state.shared[NEEDS] = { at: Date.now(), ...asks(left, { went: went.map((id) => `question ${id}`) }) };
     };
-  assert.equal(cardsNow(page), "123");
+  assert.equal(cardsOf(page), "123");
   page.show(null);
   await page.settle();
   deal(three.slice(1), "1");
   page.show("home");
   await page.settle();
-  assert.equal(cardsNow(page), "123", "with its check");
+  assert.equal(cardsOf(page), "123", "with its check");
   const now = Date.now;
   Date.now = () => now() + 4000;
   await page.settle();
-  assert.equal(cardsNow(page), "23", "and then it goes");
+  assert.equal(cardsOf(page), "23", "and then it goes");
   page.show(null);
   await page.settle();
   deal(three.slice(2), "1", "2");
   page.show("home");
-  assert.equal(cardsNow(page), "23");
+  assert.equal(cardsOf(page), "23");
   await page.settle();
-  assert.equal(cardsNow(page), "23");
+  assert.equal(cardsOf(page), "23");
   Date.now = now;
 });

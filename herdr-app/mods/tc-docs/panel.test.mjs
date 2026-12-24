@@ -3682,7 +3682,14 @@ test("the Send bar is drawn in place of the page, and goes without an error", as
   docs.close(cx);
 });
 
-test("a doc's card on Home has the button it has in Docs, and one question on HQ's board keeps Answer", async () => {
+// A press just after a card opened doesn't count.
+const aSecondOn = (t, act) => {
+  const now = Date.now() + 1000,
+    clock = t.mock.method(Date, "now", () => now);
+  act();
+  clock.mock.restore();
+};
+test("a doc's card on Home has the button it has in Docs, and one question on HQ's board keeps Answer", async (t) => {
   const ONE =
       "# Menu\n\nVerdict: needs you: answer question 20.\n\n## 20. Which menu?\n\n- **a. The list.** Recommended: it's quicker.\n- **b. The grid.** Nicer.\n",
     LONG = `# Long\n\nVerdict: needs you: start it.\n\nPaste this into the \`nav\` session:\n\n\`\`\`text\n${"word ".repeat(500)}\n\`\`\`\n`;
@@ -3712,21 +3719,33 @@ test("a doc's card on Home has the button it has in Docs, and one question on HQ
     item("board", "c.md", { ...question, onBoard: true }),
     item("d", "d.md"),
   ];
-  host.state.shared["tc.home.needs"] = { at: Date.now(), open: items.length, older: 0, quiet: null, items };
   docs.show("home", cx);
-  const label = (id) => text(find(draw(), `needs-${id}-go`));
+  // One card is open at a time, so each is there by itself.
+  const alone = (id) => {
+    host.state.shared["tc.home.needs"] = {
+      at: Date.now(),
+      open: 1,
+      older: 0,
+      quiet: null,
+      items: items.filter((one) => one.id === id),
+    };
+    return text(find(draw(), `needs-${id}-go`));
+  };
   assert.deepEqual(
-    items.map(({ id }) => label(id)),
+    items.map(({ id }) => alone(id)),
     ["Go to session", "Open", "Send answer", "Answer", "Go to session"],
   );
-  assert.match(text(find(draw(), "needs-a-card")), /Types “yes” in nav, unsent/);
-  assert.match(text(find(draw(), "needs-c-card")), /Sends nav “A\. The list”/);
   assert.equal(find(draw(), "needs-d-go").tip.length, 301, "a long prompt's tooltip ends");
-  click(find(draw(), "needs-b-go"), cx);
+  alone("a");
+  assert.match(text(find(draw(), "needs-a-card")), /Types “yes” in nav, unsent/);
+  alone("c");
+  assert.match(text(find(draw(), "needs-c-card")), /Sends nav “A\. The list”/);
+  alone("b");
+  aSecondOn(t, () => click(find(draw(), "needs-b-go"), cx));
   assert.equal(docs.active, key("b.md"));
 });
 
-test("what a card on Home is from never lies under what its button does: the time gives way, and then those words do", async () => {
+test("a card on Home always has what it is from and when, and what its button does where there is room", async () => {
   const ask = (id) =>
       `## ${id}. Which menu?\n\n- **a. The list.** Recommended: it's quicker.\n- **b. The grid.** Nicer.\n\n`,
     { docs, draw, cx } = await open(
@@ -3754,15 +3773,13 @@ test("what a card on Home is from never lies under what its button does: the tim
       from = find(draw(), "needs-a-from"),
       does = card.includes("Picks both");
     assert.ok(text(from).includes("Words"), `what it's from is always there, at ${width}`);
-    if (does) assert.notEqual(style(from, "flex_none"), undefined, `its box is as wide as its words at ${width}`);
     const now = [text(from).includes(time) && "time", does && "does"].filter(Boolean).join(" and ");
     if (!seen.includes(now)) seen.push(now);
   }
-  // Home moves its columns as it narrows, so a card's room comes and goes, and each of these comes back.
-  assert.deepEqual(seen, ["time and does", "does", "time"]);
+  assert.deepEqual(seen, ["time and does", "time"]);
 });
 
-test("a card on Home sends nothing for a doc saved with another question since it was listed", async () => {
+test("a card on Home sends nothing for a doc saved with another question since it was listed", async (t) => {
   const body = (id, title) =>
       `# Menu\n\nVerdict: needs you: answer question ${id}.\n\n## ${id}. ${title}\n\n- **a. Yes.** Recommended: it's quicker.\n- **b. No.** Nicer.\n`,
     sent = [],
@@ -3790,18 +3807,21 @@ test("a card on Home sends nothing for a doc saved with another question since i
       },
       { id: "d", kind: "doc", title: askOf(doc), ...more },
     ],
-    label = (id) => text(find(draw(), `needs-${id}-go`));
-  host.state.shared["tc.home.needs"] = { at: Date.now(), open: 2, older: 0, quiet: null, items };
+    label = (id) => {
+      const alone = items.filter((one) => one.id === id); // Only one card is open at a time.
+      host.state.shared["tc.home.needs"] = { at: Date.now(), open: 1, older: 0, quiet: null, items: alone };
+      return text(find(draw(), `needs-${id}-go`));
+    };
   docs.show("home", cx);
-  assert.deepEqual([label("q"), label("d")], ["Send answer", "Send answer"]);
+  assert.deepEqual([label("d"), label("q")], ["Send answer", "Send answer"]);
   for (const [id, title] of [
     [20, "Push it to main?"],
     [21, "Which menu?"],
   ]) {
     files["a.md"] = body(id, title);
     await docs.load(cx);
-    assert.deepEqual([label("q"), label("d")], ["Answer", "Answer"], title);
-    click(find(draw(), "needs-q-go"), cx);
+    assert.deepEqual([label("d"), label("q")], ["Answer", "Answer"], title);
+    aSecondOn(t, () => click(find(draw(), "needs-q-go"), cx));
     await settle();
     await settle();
   }
@@ -3842,9 +3862,12 @@ test("a card on Home that recommends one answer never sends another its doc reco
   const label = () => text(find(draw(), "needs-q-go"));
   assert.match(text(find(draw(), "needs-q-card")), /Recommended: The list\. It's quicker/);
   assert.equal(label(), "Send answer");
-  // Where a short, narrow pane leaves the recommendation out, the button's own words say what goes.
   Object.assign(docs, { width: 500, height: 500 });
-  assert.match(text(find(draw(), "needs-q-card")), /Sends nav “A\. The list”/);
+  assert.match(
+    text(find(draw(), "needs-q-card")),
+    /Recommended: The list\. It's quicker/,
+    "in a short, narrow pane too",
+  );
   files["a.md"] = body("", "Recommended: ");
   await docs.load(cx);
   assert.equal(label(), "Answer");

@@ -37,5 +37,14 @@ export const TAB_AGENTS = "tc.side.tab-agents";
 // `light` is what its lamp shows, { hue, waiting }. `went` has the
 // ids of the questions and agents that were dealt with, since one that only left `items` may have been taken back. Each item is
 // { id, kind, title, from, doc, at, path, question, pick, why, address }, with `kind` one of agent, question and doc, `pick`
-// the choice a question recommends and `why` its reason.
+// the choice a question recommends and `why` its reason. One with choices has `answer` too, which its card on Home is answered with:
+// { options, picked, note, busy, to, app, failed }, where `options` are { letter, name, why, gives, recommended }, `to` and `app` who gets
+// the answer, `busy` while another one is on its way there, and `failed` why this one didn't go.
 export const NEEDS = "tc.home.needs";
+// What was pressed on those cards, for the sidebar to take, which keeps and sends every answer: [{ id, name, letter, note, send, at }], where
+// `letter` is the pick from now on, or null for none, `name` that choice's words, and `note` your words as the card has them.
+export const HOME_ANSWERS = "tc.home.answers";
+// How long a card shows what was pressed before it goes back to what the sidebar says. The sidebar takes none that's nearly as old, so nothing
+// goes once its card has said it didn't.
+export const PRESS_SHOWS = 1500,
+  PRESS_LASTS = 1200;

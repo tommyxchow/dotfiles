@@ -149,6 +149,7 @@ export default class SheetSide extends View {
             this.split.still.tick(cx);
             this.inbox.tick(cx);
             this.inbox.closeIfLeft(cx);
+            this.inbox.fromHome(cx);
             home.tick();
             leave.tick();
             yours.tick();

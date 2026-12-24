@@ -50,7 +50,7 @@ import {
   sayOf,
   userHome,
 } from "./parts.js";
-import { answeredCard, choiceWords, columnOf, docCard, questionCard } from "./shared/inbox-cards.js";
+import { answeredCard, choiceWords, columnOf, docCard, givesUp, questionCard, reasonOf } from "./shared/inbox-cards.js";
 import { READS_FOLD, READS_PX, ReadsRow } from "./reads-row.js";
 import { Split, grownRoom, toggleSidebar } from "./sidebar.js";
 import { CELL, GLYPH, GROUP } from "./shared/folded.js";
@@ -66,7 +66,8 @@ import { isAnswered, sameQuestion } from "./shared/answer-text.js";
 import { selectable } from "./shared/select.js";
 import { changedDot } from "./shared/changed.js";
 import { count, day, momentTip } from "./shared/format.js";
-import { STOPPED } from "./shared/home-data.js";
+import { HOME_ANSWERS, PRESS_LASTS, STOPPED } from "./shared/home-data.js";
+import { tell, told } from "./shared/tell.js";
 import { atLimit } from "./shared/waiting.js";
 import { appIcon, harnessIcon } from "./shared/app-icon.js";
 import { answered, capital, listOf, named, shownLetter } from "./shared/decision.js";
@@ -107,7 +108,6 @@ import { goalOf } from "./work.js";
 import { TEXT, ROW, ICON, lookOf, nested } from "./shared/look.js";
 import { Motion, NEXT, NO_FILL, PICK, SEEN_IN_A_ROW, checkOver, foldArrow, lights, pop } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
-import { told } from "./shared/tell.js";
 import { YOURS } from "./shared/work-states.js";
 import { lamp, needsHue } from "./shared/lamp.js";
 import { metal } from "./shared/metal.js";
@@ -648,6 +648,7 @@ export class Inbox {
           onBoard: Boolean(ask.boardKey),
           asks: ask.key ?? null,
           ...recommends(ask),
+          ...this.forCard(groups, ask),
           ...this.answeredAt(ask), // Last, since it can say the pick another way.
         })),
         ...docs.map((doc) => ({
@@ -668,6 +669,57 @@ export class Inbox {
   answeredAt(ask) {
     const its = ask.boardKey && doesOf(ask) && oneNamed(ask.who);
     return its ? { address: its, there: true, pick: doesOf(ask) } : { address: hqTerminal()?.address ?? null };
+  }
+  // What its card on Home is answered with, where it has choices.
+  forCard(groups, ask) {
+    const group = groups.find(({ asks }) => asks.includes(ask));
+    // One that's typed in a session is answered there, so it has no choices to press.
+    if (!ask.options.length || !group || this.answeredAt(ask).there) return {};
+    const { answering } = this,
+      { address, name } = group.to,
+      { pick, note } = answering.answer(ask);
+    return {
+      answer: {
+        options: ask.options.map((option) => {
+          const { why, drops } = reasonOf((option.label && option.why) || "");
+          return {
+            letter: option.letter,
+            name: capital(named(option)),
+            why,
+            gives: drops && givesUp(drops),
+            recommended: Boolean(option.recommended),
+          };
+        }),
+        picked: pick ?? null,
+        note: note?.trim() ?? "",
+        busy: answering.holds(group, ask),
+        to: called(name, address) || "An agent",
+        app: programAt(address),
+        failed: answering.failure(group, ask),
+      },
+    };
+  }
+  // Takes what was pressed there. A pick is kept as one made here is, and Send sends just what its card said, so one whose choices or
+  // words have changed since waits for another press.
+  fromHome(cx) {
+    const pressed = told(HOME_ANSWERS);
+    if (!pressed?.length || loading() || this.board === undefined) return; // Kept until there's something to find them in.
+    tell(HOME_ANSWERS, []);
+    const { groups } = this.answers(),
+      { answering } = this;
+    for (const { id, name, letter, note, send, at } of pressed) {
+      const group = groups.find(({ asks }) => asks.some((ask) => homeId(ask) === id)),
+        ask = group?.asks.find((one) => homeId(one) === id),
+        option = ask?.options.find((one) => one.letter === letter);
+      if (!ask || Date.now() - at > PRESS_LASTS || (letter && (!option || capital(named(option)) !== name))) continue;
+      const { pick, note: words } = answering.answer(ask);
+      if ((pick ?? null) !== letter) answering.pick(group, ask, letter ?? pick);
+      const goes = send && !answering.holds(group, ask) && answering.waiting(group).includes(ask);
+      if (goes && (words?.trim() ?? "") === note) this.letGo([[group, [ask]]], cx);
+    }
+    this.asOf = null;
+    cx.notify();
+    this.turned();
   }
 
   // What says whether you can leave (shared/leave.js). One at its plan's limit can't go on before that resets, whatever you say to it. A question only stops its session once that has nothing else to do.
@@ -2585,8 +2637,11 @@ export class Inbox {
       return;
     }
     if (card) this.answersIn(of, card, cx);
+    this.letGo(parts, cx);
+  }
+  letGo(parts, cx) {
     // It looks sent first, since all that a send keeps draws every mod in the window again.
-    const held = answering.hold(parts, this.typedIn());
+    const held = this.answering.hold(parts, this.typedIn());
     cx.notify();
     cx.timer.after(NEXT, (cx) => cx.spawn((cx) => this.release(held, cx)));
     cx.timer.after(LATE_MS + NEXT, (cx) => cx.notify());

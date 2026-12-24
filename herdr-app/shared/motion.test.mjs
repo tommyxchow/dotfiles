@@ -38,6 +38,29 @@ test("a section opens to the height its rows measure, and its rows stay until it
   assert.equal(text(draw(false)), "");
 });
 
+test("one section that opens as another shuts starts from the same draw, at the same pace", () => {
+  const motion = new Motion(),
+    waits = [],
+    cx = { notify() {}, spawn() {}, timer: { after: (ms, fn) => waits.push({ ms, fn }) } },
+    now = () => {
+      motion.on(theme, cx);
+      const page = div().children([
+        ...motion.folded("a", false, () => ["one"]),
+        ...motion.folded("b", true, () => ["two"]),
+      ]);
+      return ["a", "b"].map((id) => find(page, `${id}-fold`));
+    },
+    tall = () => now().map((el) => style(el, "h"));
+  motion.sizes.set("a", 60);
+  motion.swap("a", "b", cx);
+  find(now()[1], "b-folded").handlers.on_size_change({ height: 80 }, cx);
+  assert.deepEqual(tall(), [60, 0], "neither moves before the other can");
+  const soonest = Math.min(...waits.map(({ ms }) => ms));
+  for (const { ms, fn } of waits) if (ms === soonest) fn(cx);
+  assert.deepEqual(tall(), [0, 80]);
+  assert.deepEqual(...now().map((el) => style(el, "transition")));
+});
+
 // What an icon that turns shows: which of its drawings can be seen now, once every switch that was due has run.
 const drawings = (el) =>
   kids(el)

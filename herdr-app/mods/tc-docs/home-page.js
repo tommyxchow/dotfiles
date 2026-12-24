@@ -29,6 +29,7 @@ import { CUSTOM } from "./shared/custom.js";
 import { factsOf } from "./shared/day-facts.js";
 import { dayOf } from "./shared/activity.js";
 import { NEEDS, STALE_MS, WORK, homeData } from "./shared/home-data.js";
+import { Pressed } from "./answer-rows.js";
 import { textPx } from "./shared/lines.js";
 import { TEXT } from "./shared/look.js";
 import { HoverCards } from "./shared/hover-card.js";
@@ -178,7 +179,7 @@ export class HomePage {
     this.heldRows = new HeldList();
     this.rest = new Resting();
     this.rest.cards.add(this.cards);
-    this.asks = { were: new Map() };
+    this.asks = { were: new Map(), open: null, openedAt: 0, pressed: new Pressed() };
     this.allNeeds = this.allAsked = false;
     this.scrolls = new Map([HOME, AGENTS].map((id) => [id, ScrollHandle.new()]));
     this.awake = this.ticked = Date.now();

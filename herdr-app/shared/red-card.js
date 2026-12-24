@@ -1,7 +1,7 @@
 // What the red cards in Docs and on Home share, so an ask is as long, a button as high and a list as many on both.
 
 import { div } from "gpui-kit";
-import { twoLines } from "./lines.js";
+import { twoLines, wordLines } from "./lines.js";
 
 // An ask takes two lines at most, whatever it holds: a doc's questions run into each other, and a session can ask
 // about a whole command. Nine in ten asks fit, and a press opens the rest. Its tooltip has more of it, and ends too.
@@ -13,14 +13,15 @@ export const tipFor = (words) => {
   const letters = [...words];
   return letters.length > SAID ? `${letters.slice(0, SAID).join("").trimEnd()}…` : words;
 };
-// `room` is what a line has. `one` keeps it to one, for words that are only a list of questions.
-export function askIn(t, words, room, one = false) {
+// `room` is what a line has, and `most` how many there can be: one for a line that opens, and more where it's answered on the spot.
+export function askIn(t, words, room, most = 2) {
   const { first, rest, cut } = twoLines(words, SIZE, room),
+    whole = (most > 2 && rest ? wordLines(words, SIZE, room, most) : [first, rest]).filter(Boolean),
     line = (says) =>
       div().text_size(SIZE).line_height(`${LINE}px`).font_medium().text_color(t.foreground).truncate().child(says);
   return {
-    lines: (one ? [words] : [first, rest]).filter(Boolean).map(line),
-    tip: cut || (one && rest) ? tipFor(words) : null,
+    lines: (most === 1 ? [words] : whole).map(line),
+    tip: (most > 2 ? whole.at(-1).endsWith("…") : cut || (most === 1 && rest)) ? tipFor(words) : null,
   };
 }
 

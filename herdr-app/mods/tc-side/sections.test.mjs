@@ -191,6 +191,13 @@ test("a closed question shows a button that opens its doc at that question, and 
   assert.deepEqual(host.ran, [[`tc-docs.read=${PICKS}#k1`, undefined]]);
 });
 
+test("a question from a session with no name yet still says on Home who gets its answer", async () => {
+  const doc = asking({ to: { address: "t7", name: null } }),
+    { sections } = await answerHQ({ terminals: [], shared: { "tc.docs.needs": [], "tc.docs.questions": [doc] } }),
+    [item] = sections.inbox.forHome().items;
+  assert.equal(item.answer.to, "An agent");
+});
+
 test("one press takes every recommended pick, sends nothing, and leaves a pick already made", async () => {
   const other = asking({ key: "~/other.md", path: "/other.md", to: { address: "t7", name: "other" } });
   const { row, cx, sent } = await answerHQ({ shared: { "tc.docs.needs": [], "tc.docs.questions": [other] } });
@@ -2711,6 +2718,60 @@ test("the lamp's red goes on the press and is back if the answer didn't go, and 
   await settle();
   await settle();
   assert.equal(lit(), "needs", "HQ dropped the question, and what you said never got there");
+});
+
+test("an answer pressed on Home's card is kept and sent as one from here, and only as that card had it", async (t) => {
+  const { HOME_ANSWERS } = await loadMod("../shared/home-data.js"),
+    { tell, told } = await loadMod("../shared/tell.js"),
+    sent = [],
+    files = { [BOARD]: board, [PICKS]: "# Picks" },
+    { side, cx, later } = await moving(t, {
+      files,
+      readTextFile: async (path) => files[path] ?? null,
+      shared: { "tc.docs.needs": [] },
+      hc: async (args) => {
+        sent.push(args);
+        return { code: 0, stdout: "", stderr: "" };
+      },
+    }),
+    { inbox } = side,
+    card = () => inbox.forHome().items.find(({ number }) => number === "10"),
+    press = async (more) => {
+      const { id, answer } = card(),
+        name = answer.options.find(({ letter }) => letter === more.letter)?.name ?? null;
+      tell(HOME_ANSWERS, [{ id, name, note: "", at: Date.now(), ...more }]);
+      inbox.fromHome(cx);
+      later(20);
+      await settle();
+      await settle();
+    };
+  assert.equal(card().answer.to, "HQ");
+  assert.ok(card().answer.options.every(({ gives }) => !/drops/i.test(gives)));
+  await press({ letter: "b" });
+  assert.equal(card().answer.picked, "b");
+  assert.equal(sent.length, 0, "picked isn't sent");
+  await press({ letter: null });
+  assert.equal(card().answer.picked, null, "and taken back");
+  await press({ letter: "b", name: "Something else", send: true });
+  await press({ letter: "b", at: Date.now() - 60_000, send: true });
+  await press({ letter: "b", at: Date.now() - 1400, send: true });
+  assert.equal(card().answer.picked, null, "a card with other words, and a press its card has given up on, do nothing");
+  const { board: read } = inbox;
+  inbox.board = undefined;
+  tell(HOME_ANSWERS, [{ id: "any" }]);
+  inbox.fromHome(cx);
+  assert.equal(told(HOME_ANSWERS).length, 1, "kept until the board was read");
+  inbox.board = read;
+  await press({ letter: "b", note: "words this question doesn't have", send: true });
+  assert.equal(sent.length, 0);
+  await press({ letter: "b", send: true });
+  assert.equal(sent.length, 1);
+  assert.equal(card(), undefined);
+  assert.deepEqual(told(HOME_ANSWERS), []);
+  inbox.fromHome(cx);
+  later(20);
+  await settle();
+  assert.equal(sent.length, 1, "it goes once");
 });
 
 test("a page sending one answer of a group leaves the light on for the rest of it", async (t) => {
@@ -6611,10 +6672,14 @@ test("each session at rest hears what's open for it, from HQ's board or its own 
     return sections.inbox
       .forHome()
       .items.filter(({ kind }) => kind === "question")
-      .map(({ address, there }) => [address, there]);
+      .map(({ address, there, answer }) => [address, there, answer?.to]);
   };
-  assert.deepEqual(await onHome(board(TYPE)), [["t7", true]], "what's to be typed there is one press from Home");
-  assert.deepEqual(await onHome(board(LOOK_AT)), [[hq.address, undefined]]);
+  assert.deepEqual(
+    await onHome(board(TYPE)),
+    [["t7", true, undefined]],
+    "what's to be typed there is one press from Home, with no answers to press",
+  );
+  assert.deepEqual(await onHome(board(LOOK_AT)), [[hq.address, undefined, "HQ"]]);
   assert.deepEqual(await of(board(LOOK_AT), [nav]), {}, "with no HQ its board is old");
   assert.deepEqual(await of(board(LOOK_AT), [hq, nav, { ...nav, address: "t8" }]), {}, "two have the name");
   assert.deepEqual(

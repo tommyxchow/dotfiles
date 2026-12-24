@@ -27,6 +27,10 @@ const EMPTY = { duration: 80, easing: "ease-out" },
   SHUT = { duration: 120, delay: EMPTY.duration, easing: "ease-out" };
 const OPENS_MS = FILL.delay + FILL.duration,
   SHUTS_MS = SHUT.delay + SHUT.duration;
+// One that opens as another shuts (`swap`). Both rooms move at once, or what's between them and under them would go down and back up.
+const SWAP = { duration: 160, delay: EMPTY.duration, easing: "ease-out" },
+  SWAP_FILL = { ...FILL, delay: SWAP.delay + SWAP.duration },
+  SWAP_MS = SWAP_FILL.delay + SWAP_FILL.duration;
 // A check drawn from left to right, the small reward for something that worked. Slow enough to see.
 const DRAW = { duration: 260, easing: "ease-out" };
 // An answer as it goes. What wasn't picked fades, then it all closes up in one move, and Herdr plays both from one draw:
@@ -578,7 +582,7 @@ export class Motion {
 
   // Call it as a section opens or closes, then draw its rows with `folded`. `known` is how tall they are, for rows that
   // `spread` draws, which nothing has measured.
-  fold(id, open, cx, known = null) {
+  fold(id, open, cx, known = null, swaps = false) {
     const turn = ++this.turn,
       held = this.folds.get(id),
       tall = Math.min(known ?? this.sizes.get(id) ?? 0, windowTall());
@@ -607,17 +611,32 @@ export class Motion {
         open,
         tall: held ? tall : 0,
         up: Boolean(held),
-        until: Date.now() + OPENS_MS + 3 * NEXT,
+        swaps,
+        until: Date.now() + (swaps ? SWAP_MS : OPENS_MS) + 3 * NEXT,
       });
-      if (!held) later(NEXT, () => this.folds.set(id, { ...this.folds.get(id), up: true }));
-      later(OPENS_MS + 3 * NEXT, () => this.folds.delete(id));
+      if (!held)
+        later(NEXT, () => {
+          const now = this.folds.get(id);
+          this.folds.set(id, {
+            ...now,
+            up: true,
+            tall: swaps ? Math.min(this.sizes.get(id) ?? 0, windowTall()) : now.tall,
+          });
+        });
+      later((swaps ? SWAP_MS : OPENS_MS) + 3 * NEXT, () => this.folds.delete(id));
       return;
     }
     // From its own height, which it has to be given before it can change.
-    const until = Date.now() + SHUTS_MS + 2 * NEXT;
-    this.folds.set(id, { turn, open, tall, up: true, until });
-    later(held ? 0 : NEXT, () => this.folds.set(id, { turn, open, tall: 0, up: false, until }));
-    later(SHUTS_MS + 2 * NEXT, () => this.folds.delete(id));
+    const ms = (swaps ? SWAP_MS : SHUTS_MS) + 2 * NEXT,
+      until = Date.now() + ms;
+    this.folds.set(id, { turn, open, tall, up: true, swaps, until });
+    later(held ? 0 : NEXT, () => this.folds.set(id, { turn, open, tall: 0, up: false, swaps, until }));
+    later(ms, () => this.folds.delete(id));
+  }
+  // `shut` folds away as `open` comes in, for several of which one is open. Draw both with `folded`.
+  swap(shut, open, cx) {
+    this.fold(shut, false, cx, null, true);
+    this.fold(open, true, cx, null, true);
   }
 
   // A list whose items fold away as they leave it, like a card marked done: what to draw, each as { item, going, open, done },
@@ -780,7 +799,7 @@ export class Motion {
     // One that goes with an answer moves as its `part`s do.
     const zoom = settings()?.zoom ?? 1,
       goes = Boolean(fold?.moves),
-      policy = fold?.moves ?? (fold?.open ? FOLD : SHUT),
+      policy = fold?.moves ?? (fold?.swaps ? SWAP : fold?.open ? FOLD : SHUT),
       tall = goes ? (fold.up ? (this.sizes.get(id) ?? windowTall()) : 0) : fold?.tall,
       seen = goes ? !fold.gone : tall > 0;
     return [
@@ -806,14 +825,17 @@ export class Motion {
             .pt(gap)
             .gap(gap)
             .when(Boolean(fold), (e) =>
-              e.opacity(seen ? 1 : 0).transition("opacity", fold.fades ?? (fold.open ? FILL : EMPTY)),
+              e
+                .opacity(seen ? 1 : 0)
+                .transition("opacity", fold.fades ?? (!fold.open ? EMPTY : fold.swaps ? SWAP_FILL : FILL)),
             )
             .on_size_change((size, cx) => {
               const whole = size.height / zoom,
                 tall = Math.min(whole, windowTall()),
                 now = this.folds.get(id);
               this.sizes.set(id, whole);
-              if (now?.open && now.tall !== tall) {
+              // One that swaps starts with the other one, from the same draw.
+              if (now?.open && now.tall !== tall && (now.up || !now.swaps)) {
                 this.folds.set(id, { ...now, tall });
                 cx.notify();
               }
