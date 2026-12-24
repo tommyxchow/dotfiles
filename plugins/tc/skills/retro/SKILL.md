@@ -158,12 +158,13 @@ End with a short close for HQ: the doc's path, the day in one sentence, then the
 
 `look back` asks what one day can't show: whether the setup is getting better. It covers every `Retro <date>.md` later than the date in the newest `Look back <date>.md`, or than 2026-12-22 when there is none, since `~/docs/flow-review/plan.md` covers the ones up to then. Read those docs, the last look back, `~/.local/state/retro/trend.md`, and the commits that shipped their picks. Don't go back to the transcripts, except to settle one claim.
 
-Say five things, each resting on dates and commits:
+Say six things, each resting on dates and commits:
 
 - **What kept coming back after a fix**, with each fix that didn't hold. Its pick is a stronger kind of fix, or dropping the attempt.
 - **Which fixes held**, so nobody loosens them by accident.
 - **Which rules nobody needs now**: no retro in the stretch shows one helping, or the mistake behind it stopped for another reason. A rule that works also goes quiet, so name what makes you think it's safe to cut.
 - **What the user's taste has settled on**: preferences that held across several retros, and any that later ones reversed.
 - **What was worth learning**: at most five lessons from the stretch, one line each with a link, out of the `**Worth knowing:**` parts of `~/docs` and the closes in `~/.local/state/hq/closes-archive/`. Name the one most worth ten minutes with `learn`. It isn't a pick.
+- **What the user uses in Herdr**, on a computer where `node <the dotfiles checkout>/herdr-app/used.mjs` prints a list. Turn it into short suggestions: what's used most gets faster first, what nobody touched is dropped or made easier to find, and what's left right away may not give what they came for. Look at each part before suggesting anything, since the counts miss a glance, a keyboard shortcut and typing or scrolling in a session, and a rare thing can still matter. Name the parts and leave the numbers out, because they stay on this computer and `~/docs` is copied to GitHub. Taking something away is an `ask`. When `~/.local/state/hq/notes/b45-take-away.txt` exists and `~/docs/take-away/plan.md` doesn't, make the list that note asks for in the same go, numbered from the next free number.
 
-Write one doc, `~/docs/retro/Look back <date of the last retro it covers>.md`, in the shape above with these five as its sections and at most seven picks, worst first. It only proposes, and closes as a retro does. It isn't the setup audit: `docs/audit.md` in dotfiles checks the setup against what the harnesses and models can do now, and reads outside docs for that. This reads only our own record, and a pick that needs the outside view says "for the audit".
+Write one doc, `~/docs/retro/Look back <date of the last retro it covers>.md`, in the shape above with these six as its sections and at most seven picks, worst first. It only proposes, and closes as a retro does. It isn't the setup audit: `docs/audit.md` in dotfiles checks the setup against what the harnesses and models can do now, and reads outside docs for that. This reads only our own record, and a pick that needs the outside view says "for the audit".
