@@ -1,0 +1,54 @@
+// For try.sh: writes what keeps a private window's links and copies from the person's browser and clipboard into the home
+// folder it's given. One program for every file, since on Windows a jq or two for each was a third of opening a window.
+//
+//   node try-home.mjs <home>
+import fs from "node:fs";
+import path from "node:path";
+
+const [home] = process.argv.slice(2);
+const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
+
+// A file that isn't there counts as {}, and one that ends up as it was isn't written, since the window reads a saved one again.
+function edit(file, change) {
+  let was = {};
+  if (fs.existsSync(file))
+    try {
+      was = JSON.parse(fs.readFileSync(file, "utf8").replace(/^\uFEFF/, ""));
+      if (!isObject(was)) throw new Error("not an object");
+    } catch {
+      console.error(`try.sh: ${file} is not JSON`);
+      process.exit(1);
+    }
+  const now = change(was);
+  if (JSON.stringify(now) === JSON.stringify(was)) return;
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, `${JSON.stringify(now, null, 2)}\n`);
+}
+
+const SAFE = "try-safe";
+const layouts = path.join(home, "layouts");
+// Every layout, since a check can switch to another, and photos.sh builds one from main.json.
+for (const name of fs.existsSync(layouts) ? fs.readdirSync(layouts) : [])
+  if (name.endsWith(".json"))
+    edit(path.join(layouts, name), (layout) => {
+      const children = layout.children ?? [];
+      return {
+        ...layout,
+        children: children.some((child) => child?.id === SAFE)
+          ? children
+          : [...children, { id: SAFE, type: "block", size: { px: 0 }, content: { mod: SAFE } }],
+        link_handlers: [...(layout.link_handlers ?? []).filter((one) => one !== SAFE), SAFE],
+      };
+    });
+
+edit(path.join(home, "settings.json"), (settings) => ({ ...settings, copy_on_select: false, clipboard_write: false }));
+
+const copies = (key) => (isObject(key) ? key.command : key) === "terminal.copy";
+edit(path.join(home, "keys.json"), (keys) =>
+  Object.fromEntries(
+    Object.entries(keys).map(([where, held]) => [
+      where,
+      isObject(held) ? Object.fromEntries(Object.entries(held).filter(([, key]) => !copies(key))) : held,
+    ]),
+  ),
+);

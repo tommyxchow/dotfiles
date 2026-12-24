@@ -18,6 +18,9 @@ src="$tmp/source"
 mkdir -p "$src/mods/tc-changes" "$src/mods/agents" "$src/layouts" "$src/themes"
 printf 'old\n' > "$src/mods/tc-changes/main.js"
 printf '{}\n' > "$src/mods/agents/mod.json"
+printf 'typings\n' > "$src/mods/agents/gpui-kit.d.ts"
+# As the installer links badge.mjs. Git Bash makes a copy instead.
+printf 'linked\n' > "$tmp/linked.mjs" && ln -s "$tmp/linked.mjs" "$src/mods/agents/linked.mjs"
 printf '{ "id": "root", "children": [{ "id": "sidebar" }], "link_handlers": ["tc-docs"] }\n' > "$src/layouts/tc.json"
 printf '{ "font_size": 14 }\n' > "$src/settings.json"
 printf '{ "global": { "f2": "tab.rename" }, "terminal": { "ctrl-shift-c": "terminal.copy", "ctrl-insert": { "command": "terminal.copy" }, "ctrl-shift-v": "terminal.paste" } }\n' > "$src/keys.json"
@@ -43,13 +46,14 @@ cat > "$stub" <<EOF
 case "\${1:-}" in
   "") printf '%s\n' "\$HERDR_APP_HOME" >> "$tmp/opened"
       printf '%s|%s\n' "\${HC_SESSION:-}" "\${HC_TERMINAL_SOCKET:-}" > "$tmp/app-core"; touch "$tmp/open"
+      printf '%s|%s\n' "\${GH_CONFIG_DIR##*/}" "\${GH_TOKEN:-}" > "$tmp/app-github"
       # As the try-safe mod does once it has made its swap.
       [ -f "$tmp/no-swap" ] || touch "\$HERDR_APP_HOME/try-safe/ready"
       # Like the real app on macOS, keep running after the window closes, for up to 10s.
       for _ in \$(seq 100); do [ -f "$tmp/linger" ] || break; sleep 0.1; done ;;
   status) [ -f "$tmp/open" ] || exit 2; cat "$tmp/status.json" ;;
   do) [ "\$2" = window.close ] && rm -f "$tmp/open" ;;
-  check) if grep -q broken "\$2/main.js"; then echo "main.js:1: SyntaxError: unexpected token"; exit 1; fi ;;
+  check) echo check >> "$tmp/checks"; if grep -q broken "\$2/main.js"; then echo "main.js:1: SyntaxError: unexpected token"; exit 1; fi ;;
 esac
 EOF
 chmod +x "$stub"
@@ -100,7 +104,8 @@ esac
 EOF
 chmod +x "$hc_stub"
 # The shell runs inside a terminal of the person's core, as an agent's does.
-unset XDG_CONFIG_HOME
+unset XDG_CONFIG_HOME GH_CONFIG_DIR
+export GH_TOKEN=FAKE-TOKEN
 export HC_TERMINAL_SOCKET=person.sock HC_TERMINAL_ID=t9 HC_SOCKET=person.sock
 # down deletes the private core's state folder, so that is a fake one too.
 if command -v cygpath >/dev/null 2>&1; then
@@ -121,8 +126,9 @@ try wait "$dir" 30 >/dev/null 2>&1 || fail "wait finds the window up opened"
 
 if grep -q new "$home/mods/tc-changes/main.js" && [ -f "$home/mods/tc-changes/shared/fade.js" ] &&
   [ ! -e "$home/mods/tc-changes/shared/unused.js" ] && [ ! -e "$home/mods/tc-changes/panel.test.mjs" ] &&
-  [ -f "$home/mods/agents/mod.json" ] && [ -f "$home/mods/agents/wait.mjs" ]; then
-  pass "up puts the repo's mod and the shared files it imports over the installed copy, without its tests"
+  [ -f "$home/mods/agents/mod.json" ] && [ -f "$home/mods/agents/wait.mjs" ] &&
+  [ ! -e "$home/mods/agents/gpui-kit.d.ts" ] && [ -f "$home/mods/agents/linked.mjs" ] && [ ! -L "$home/mods/agents/linked.mjs" ]; then
+  pass "up puts the repo's mod and the shared files it imports over the installed copy, without its tests, typings or links"
 else
   fail "up copies the mod: $(ls -R "$home/mods" | tr '\n' ' ')"
 fi
@@ -165,6 +171,11 @@ if [ "$(cat "$tmp/app-core")" = "$session|" ] && grep -q "^$session||run .*herdr
 else
   fail "up's core: app got $(cat "$tmp/app-core"), hc got $(cat "$tmp/hc.log"), output: $out"
 fi
+if [ "$(cat "$tmp/app-github")" = "no-github|" ]; then
+  pass "a private window has no GitHub sign-in"
+else
+  fail "the private window's GitHub sign-in: $(cat "$tmp/app-github")"
+fi
 
 if [ "$(try hc "$dir" ls --json | tr -d '\r')" = '{"terminals":[{"address":"t1"}]}' ] && [ "$(tail -n 1 "$tmp/hc.log")" = "$session||ls --json" ] &&
   ! try hc "$tmp/nowhere" ls >/dev/null 2>&1; then
@@ -182,13 +193,23 @@ else
   fail "second up: opened $(wc -l < "$tmp/opened") times, main.js $(cat "$home/mods/tc-changes/main.js"): $out"
 fi
 
+checks="$(wc -l < "$tmp/checks")"
+out="$(try up "$dir" "$repo/mods/tc-changes" 2>&1)" && [ "$(wc -l < "$tmp/checks")" = "$checks" ] &&
+  pass "a panel that passed and is the same isn't checked again" || fail "up on an unchanged panel: $out"
+
+touch -t 202001010000 "$stub"
+out="$(try up "$dir" "$repo/mods/tc-changes" 2>&1)" && [ "$(wc -l < "$tmp/checks")" -eq "$((checks + 1))" ] &&
+  pass "and is after a Herdr update, also one with an older date" || fail "up after a Herdr update: $out"
+
 printf 'broken\n' > "$repo/mods/tc-changes/main.js"
-out="$(try up "$dir" "$repo/mods/tc-changes" 2>&1)"
-if [ $? -ne 0 ] && printf '%s' "$out" | grep -q 'SyntaxError'; then
-  pass "up fails with Herdr's check output when the edit doesn't load"
-else
-  fail "up with a broken edit: $out"
-fi
+for again in "" ", also when it's run again with nothing changed"; do
+  out="$(try up "$dir" "$repo/mods/tc-changes" 2>&1)"
+  if [ $? -ne 0 ] && printf '%s' "$out" | grep -q 'SyntaxError'; then
+    pass "up fails with Herdr's check output when the edit doesn't load$again"
+  else
+    fail "up with a broken edit$again: $out"
+  fi
+done
 printf 'edited\n' > "$repo/mods/tc-changes/main.js"
 
 printf '{ "errors": ["tc-changes/main.js:12: x is not defined"] }\n' > "$tmp/status.json"
@@ -264,14 +285,20 @@ fi
 
 out="$(TRY_REAL_SPACES=1 try up "$dir" 2>&1)"
 try wait "$dir" 30 >/dev/null 2>&1
-if [ "$(cat "$tmp/app-core")" = "|person.sock" ] && [ ! -s "$tmp/hc.log" ] && printf '%s' "$out" | grep -q 'real spaces'; then
-  pass "TRY_REAL_SPACES=1 opens the window on the person's core, and says so"
+if [ "$(cat "$tmp/app-core")" = "|person.sock" ] && [ "$(cat "$tmp/app-github")" = "|FAKE-TOKEN" ] && [ ! -s "$tmp/hc.log" ] &&
+  printf '%s' "$out" | grep -q 'real spaces'; then
+  pass "TRY_REAL_SPACES=1 opens the window on the person's core with their GitHub sign-in, and says so"
 else
   fail "up on the real spaces: app got $(cat "$tmp/app-core"), hc got $(cat "$tmp/hc.log"), output: $out"
 fi
 try down "$dir" >/dev/null 2>&1
 
-TRY_SIZE=1920x2160 try up "$dir" >/dev/null 2>&1
+TRY_GITHUB=1 TRY_SIZE=1920x2160 try up "$dir" >/dev/null 2>&1
+if [ "$(cat "$tmp/app-github")" = "|FAKE-TOKEN" ] && [ "$(cat "$tmp/app-core")" = "$(cat "$dir/core")|" ]; then
+  pass "TRY_GITHUB=1 leaves a private window the person's GitHub sign-in"
+else
+  fail "TRY_GITHUB: sign-in $(cat "$tmp/app-github"), app got $(cat "$tmp/app-core")"
+fi
 try down "$dir" >/dev/null 2>&1
 try up "$dir" >/dev/null 2>&1
 if grep -q '1920.0,2160.0' "$home/window.json"; then
@@ -603,6 +630,18 @@ if kill -0 "$$" 2>/dev/null && ! printf '%s' "$out" | grep -q 'app stopped'; the
 else
   fail "down with a reused pid: $out"
 fi
+
+# The person installed a broken panel since, so a home made again holds the same as the repo from the start.
+dir5="$tmp/try5"
+try up "$dir5" "$repo/mods/tc-changes" >/dev/null 2>&1 || fail "up in a folder of its own"
+rm -rf "$tmp/try5/home"
+cp "$repo/mods/tc-changes/main.js" "$tmp/main.kept"
+printf 'broken\n' | tee "$src/mods/tc-changes/main.js" > "$repo/mods/tc-changes/main.js"
+out="$(try up "$dir5" "$repo/mods/tc-changes" 2>&1)" && fail "a pass in a home that's gone counts for nothing: $out" ||
+  pass "a pass in a home that's gone counts for nothing"
+printf 'old\n' > "$src/mods/tc-changes/main.js"
+cp "$tmp/main.kept" "$repo/mods/tc-changes/main.js"
+try down "$dir5" >/dev/null 2>&1
 
 # The quiet Windows start needs a real .exe, so these use ones that never open a window.
 if command -v cygpath >/dev/null 2>&1; then

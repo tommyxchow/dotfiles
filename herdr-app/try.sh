@@ -53,6 +53,9 @@
 # too, and Docs' "Type into" button pastes, so it types what the person last copied. Press none of these.
 # `wait` closes a window where the swap wasn't made.
 #
+# The window has no GitHub sign-in, so its panels ask GitHub nothing while nobody looks at them. TRY_GITHUB=1 `up`
+# opens it with the person's own, for a check that needs real pull requests, and so does TRY_REAL_SPACES=1.
+#
 # Every other window command goes to the private window through
 # `HERDR_APP_HOME=<dir>/home herdr-app ...`, which `up` prints. Delete <dir>/home
 # for a fresh copy.
@@ -72,7 +75,7 @@ poll="${TRY_POLL:-0.2}"
 here="$(cd "$(dirname "$0")" && pwd)"
 
 usage() {
-  sed -n '6,64p' "$0" | sed 's/^# \{0,1\}//' >&2
+  sed -n '6,67p' "$0" | sed 's/^# \{0,1\}//' >&2
   exit 2
 }
 
@@ -81,7 +84,7 @@ usage() {
 private_hc() {
   local session="$1"
   shift
-  env -u HC_SOCKET -u HC_TERMINAL_SOCKET -u HC_TERMINAL_ID -u HC_SCOPE HC_SESSION="$session" "$hc" "$@"
+  (unset HC_SOCKET HC_TERMINAL_SOCKET HC_TERMINAL_ID HC_SCOPE && HC_SESSION="$session" exec "$hc" "$@")
 }
 
 # The same for folder $1, with no herdr-core config in sight, for what must not reach the
@@ -153,8 +156,8 @@ start_core() {
 core_state() {
   local said look
   for look in 1 2; do
-    said="$(private_hc "$1" server status 2>&1 | tr -d '\r' | jq -Rrs '
-      [., split("\n")[]] | map(fromjson? | objects) | .[0] // {}
+    said="$(private_hc "$1" server status 2>&1 | jq -Rrs 'gsub("\r"; "")
+      | [., split("\n")[]] | map(fromjson? | objects) | .[0] // {}
       | if .core.id then "up \(.core.id) \(.live) \(.finished)"
         # No socket or pipe there, or one nothing listens on. hc 0.1.23 has the same kind
         # for a core that is starting, stopping, or slow, so any other words tell nothing.
@@ -240,11 +243,14 @@ window_up() { HERDR_APP_HOME="$1" "$app" status >/dev/null 2>&1; }
 build_home() {
   local home="$1" item
   mkdir -p "$home"
+  set --
   for item in mods layouts themes fonts icons keys.json installed.json seen.json settings.json update-notes.json; do
-    [ -e "$source_home/$item" ] && cp -RL "$source_home/$item" "$home/"
+    [ ! -e "$source_home/$item" ] || set -- "$@" "$item"
   done
-  # -L above: the installer links badge.mjs into the person's tc-side, and a copied
-  # link would let a later copy write through it into their checkout.
+  # Without the editor typings: they're three quarters of it, no window reads them, and Windows Defender reads every
+  # file written. -h, since the installer links badge.mjs into the person's tc-side, and a copied link would let a later
+  # copy write through it into their checkout.
+  [ $# = 0 ] || tar -C "$source_home" --exclude='*.d.ts' -chf - "$@" | tar -C "$home" -xf -
   # Shared state holds the chosen layout and the welcome card's "finished", so
   # the window opens like the person's. What they haven't sent stays out: draft comments in
   # Changes and Docs, answers that never went or were only copied, and changes to ones that did. So do
@@ -281,7 +287,7 @@ set_size() {
 # changed. Then Herdr's own check loads it once, so a broken edit fails here
 # rather than waiting on the window's reload to show up in status.
 copy_mod() {
-  local src="${1%/}" home="$2" name dest file files shared same out
+  local src="${1%/}" home="$2" name dest file files shared same out copied mark herdr passed=""
   if [ ! -f "$src/mod.json" ]; then
     printf 'try.sh: %s is not a mod folder (no mod.json)\n' "$src" >&2
     return 1
@@ -303,9 +309,17 @@ copy_mod() {
   shared="$(herdr_shared_imports "$src")"
   files="$(herdr_mod_files "$src")"
   same="$(same_herdr_files "$name" "$dest")"
+  # A panel that passed here and is the same to the byte passes again, and the check takes seconds. The mark sits in the
+  # home, so a fresh copy has none, it's gone before anything is copied, in case this stops halfway, and it has
+  # the date of the Herdr that checked, so an update, which can bring an older date, checks again.
+  mark="$home/try-safe/passed-$name" herdr="$(command -v "$app")"
+  if [ -f "$mark" ]; then
+    [ "$mark" -nt "$herdr" ] || [ "$mark" -ot "$herdr" ] || passed=1
+    rm -f "$mark"
+  fi
   # Once, not in the loop: one for each of a hundred shared files was half of an up on Windows.
   mkdir -p "$dest${shared:+/shared}"
-  {
+  copied="$({
     copy_herdr_file "$src/mod.json" "$dest/mod.json" "$src/mod.json"
     for file in $shared; do
       find_shared_file "$file"
@@ -314,17 +328,26 @@ copy_mod() {
     for file in $files; do
       [ "$file" = mod.json ] || copy_herdr_file "$src/$file" "$dest/$file" "$src/$file"
     done
-  } | grep -v '^  OK '
+  } | grep -v '^  OK ')"
   # A script here can use one of another mod's, whose copy in the home can be from before it had it.
   for file in $(grep -ohE '"\.\./[a-z][a-z-]*/[^"/]+\.mjs"' "$src"/*.mjs 2>/dev/null | tr -d '"' | sort -u); do
     file="${file#../}"
     cmp -s "$src/../$file" "$home/mods/$file" || { mkdir -p "$home/mods/${file%/*}" && cp "$src/../$file" "$home/mods/$file"; }
   done
   link_herdr_badge "$name"
+  mkdir -p "$home/try-safe"
+  if [ -n "$copied" ]; then
+    printf '%s\n' "$copied"
+  elif [ -n "$passed" ]; then
+    touch -r "$herdr" "$mark"
+    printf '%s is as it was, check passed before\n' "$name"
+    return 0
+  fi
   if ! out="$("$app" check "$dest" 2>&1)" || printf '%s\n' "$out" | grep -q 'WARN'; then
     printf 'try.sh: herdr-app check on %s:\n%s\n' "$name" "$out" >&2
     return 1
   fi
+  touch -r "$herdr" "$mark"
   printf 'copied %s, check passed\n' "$name"
 }
 
@@ -332,25 +355,7 @@ copy_mod() {
 # mods open and copy, and Herdr's settings and keys turn
 # off what a terminal copies by itself. Run each time the window opens, since a check can put its own layout in.
 make_safe() {
-  local home="$1" layout
-  mkdir -p "$home/mods/try-safe" "$home/try-safe" && cp "$here"/try-safe/*.js* "$home/mods/try-safe/" || return 1
-  # Every layout, since a check can switch to another, and photos.sh builds one from main.json.
-  for layout in "$home"/layouts/*.json; do
-    [ ! -f "$layout" ] || edit_json "$layout" '
-      if any(.children[]?; .id == "try-safe") then . else .children += [{ id: "try-safe", type: "block", size: { px: 0 }, content: { mod: "try-safe" } }] end
-      | .link_handlers = (.link_handlers // []) - ["try-safe"] + ["try-safe"]' || return 1
-  done
-  edit_json "$home/settings.json" '.copy_on_select = false | .clipboard_write = false' &&
-    edit_json "$home/keys.json" 'map_values(if type == "object" then with_entries(select((.value | if type == "object" then .command else . end) != "terminal.copy")) else . end)'
-}
-
-# edit_json <file> <jq filter>: a file that isn't there counts as {}, and one the filter leaves as
-# it was isn't written, since the window reads a saved one again.
-edit_json() {
-  local was='{}' now
-  [ ! -f "$1" ] || was="$(jq . "$1")" || { printf 'try.sh: %s is not JSON\n' "$1" >&2; return 1; }
-  now="$(printf '%s\n' "$was" | jq "$2")" || return 1
-  [ "$now" = "$was" ] || { mkdir -p "$(dirname "$1")" && printf '%s\n' "$now" | tr -d '\r' > "$1"; }
+  mkdir -p "$1/mods/try-safe" "$1/try-safe" && cp "$here"/try-safe/*.js* "$1/mods/try-safe/" && node "$here/try-home.mjs" "$1"
 }
 
 cmd_up() {
@@ -387,6 +392,11 @@ cmd_up() {
       # Never open without a name: an empty one is the person's core.
       HC_SESSION="$(core_of "$dir")" || return 1
       export HC_SESSION
+      if [ -z "${TRY_GITHUB:-}" ]; then
+        # A folder that isn't there, so gh is signed out and stops before it asks.
+        unset GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN GH_HOST
+        export GH_CONFIG_DIR="$dir/no-github"
+      fi
     fi
     if [ "${TRY_SHOW:-}" != 1 ] && exe="$(windows_exe)"; then
       start_minimized "$exe" "$home" "$dir" || { end_core "$dir"; return 1; }
