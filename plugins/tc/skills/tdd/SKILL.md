@@ -29,7 +29,7 @@ If testing a case means reaching inside the thing under test, treat that as a si
 
 ## 3. The loop
 
-Find the repo's own test command before the first run by checking the package manifest's scripts, the test config, CI, and the Makefile. Don't assume `npm test`. If the repo has no test setup at all, don't pick one, because a test framework is a new dependency, which is the user's call. Send a notification asking that question, keep building with the checks the repo does have, and mark the untested criteria unverified in the ledger. Run the narrowest target that covers the case, a single file or a single test name, and save the local check for the end.
+Find the repo's own test command before the first run by checking the package manifest's scripts, the test config, CI, and the Makefile. Don't assume `npm test`. If the repo has no test setup at all, set one up when it's the user's own and not shared, as the global ask-first line allows. In any other repo, don't pick one, since that is the user's call: send a notification asking that question, keep building with the checks the repo does have, and mark the untested criteria unverified in the ledger. Run the narrowest target that covers the case, a single file or a single test name, and save the local check for the end.
 
 Take one case all the way through before starting the next:
 
