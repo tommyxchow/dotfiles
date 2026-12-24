@@ -87,13 +87,13 @@ test("a drawn picture is shown with its light copy, which is never the newest it
   const png = (wide, note) => {
     const head = Buffer.alloc(13);
     head.writeUInt32BE(wide);
-    head.writeUInt32BE(1, 4);
+    head.writeUInt32BE(wide / 2, 4); // The Mac's own tool makes nothing of one a row tall.
     head.set([8, 2], 8);
     return Buffer.concat([
       Buffer.from("89504e470d0a1a0a", "hex"),
       chunk("IHDR", head),
       chunk("iTXt", Buffer.from(`herdr\0\0\0\0\0${JSON.stringify(note)}`)),
-      chunk("IDAT", deflateSync(Buffer.alloc(1 + wide * 3))),
+      chunk("IDAT", deflateSync(Buffer.alloc((1 + wide * 3) * (wide / 2)))),
       chunk("IEND", Buffer.alloc(0)),
     ]);
   };
