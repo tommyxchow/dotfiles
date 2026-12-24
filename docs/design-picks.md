@@ -266,6 +266,15 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Since:** 12/23, "AA is very misleading... should be like a menu button or something". Font and width are behind ⋯, and where pages open has a button of its own again. Back and Forward are both always there, dimmed with nowhere to go, since "the left arrow causes a shift". The arrow beside the page's name goes to Home, Agents, Docs and Activity, and the name itself is still one press back to all docs.
 - **Source:** 12/22, `doc-top-row`.
 
+### One bar in a doc, that changes with what you're doing
+
+> It should be like a floating bar... that just changes its mode
+
+- **Won:** one bar at a doc's foot, always there, or right under the text of a short one. Reading, it has a comment on the whole doc and back to the top. The changes to step through and your answers join it after those, and while you write that comment, its box is all of the bar.
+- **Lost:** the box for that comment at the doc's end, a long way down, and the line that said which session it couldn't find. The button names who gets your words.
+- **Why:** "a persistent bottom bar", in reach wherever you are in a long doc.
+- **Source:** 12/23, comments 5 and 6 (`doc-bar`). Which mode shows what is a session's reading of them.
+
 ## Character and motion
 
 ### More of its own, not a plainer kit

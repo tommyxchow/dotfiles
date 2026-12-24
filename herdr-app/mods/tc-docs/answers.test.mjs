@@ -298,7 +298,11 @@ test("a doc that ends over the foot has its bar right under the last line, and o
   assert.ok(top > end && top < end + 60, `${top} is right under ${end}`);
   assert.equal(bottom, undefined);
   assert.ok(end + docs.after(doc) <= 9000, "and it doesn't scroll");
-  assert.equal(page.at("comment-end"), null, "the box for a comment is right over it");
+  assert.deepEqual(
+    [Boolean(page.at("comment-whole")), page.at("to-top")],
+    [true, null],
+    "all of it is in view, so there's no top to go to",
+  );
   cx.notify = () => {
     drew++;
   };
@@ -309,7 +313,7 @@ test("a doc that ends over the foot has its bar right under the last line, and o
   const foot = at();
   assert.equal(foot[0], undefined);
   assert.ok(foot[1] >= 0);
-  assert.ok(page.at("comment-end"));
+  assert.ok(page.at("comment-whole") && page.at("to-top"));
 });
 
 test("the bar of a doc that has just opened isn't seen until it's known where it goes, and never stays unseen", async () => {
@@ -361,11 +365,10 @@ test("a send that fails keeps every answer and says why", async () => {
   assert.ok(page.at(page.choice(0, "a")).handlers.on_click, "it can still change");
 });
 
-test("with the session gone the bar says so and copies the answers", async () => {
+test("with the session gone the bar copies the answers", async () => {
   const page = await open({ terminals: [{ ...HQ, state: "finished" }] });
-  assert.match(bar(page), /HQ has closed\.0 of 2/, "with nothing to copy yet");
   await page.click(page.choice(0, "b"));
-  assert.match(bar(page), /HQ has closed, so copy these instead/);
+  assert.match(bar(page), /Copy answers$/);
   await page.click("answers-send");
   assert.deepEqual([page.sent, page.copied], [[], ['20b\n\nAnswered in Docs, on "Picks".']]);
 });
@@ -830,12 +833,12 @@ test("with its session gone, or never known, a doc's answers go to HQ while that
   const keeper = { ...HQ, address: "t1", name: "keeper", labels: { "tc.agent": "hq" } },
     words = '20b\n\nAnswered in Docs, on "Picks".';
   const gone = await open({ from: { address: "t14", name: "nav" }, terminals: [keeper] });
-  assert.match(bar(gone), /nav has closed, so keeper gets these\..*Send to keeper/);
+  assert.match(bar(gone), /Send to keeper/);
   await gone.click(gone.choice(0, "b"));
   await gone.click("answers-send");
   assert.deepEqual([gone.sent, gone.copied], [[["send", "t1", words]], []]);
   const never = await open({ from: null, terminals: [keeper] });
-  assert.match(bar(never), /Can't tell which session asked, so keeper gets these\..*Send to keeper/);
+  assert.match(bar(never), /^0 of 2.*Send to keeper$/, "with nothing said about a session nobody knows");
   const asked = await open({
     from: { address: "t2", name: "nav" },
     terminals: [keeper, { ...HQ, address: "t2", name: "nav" }],

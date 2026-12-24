@@ -48,10 +48,11 @@ const STACKED = 460; // Under this its status and buttons go under the words, wh
 const SAID = 60,
   SAID_LEAST = 20; // How much a comment shows of the words its part had, and the least of them that still says which part.
 const FOOT_GAP = 12; // Between the two ends of the line under a comment's words.
+const EMPTIED = 200; // How long an empty box on the whole doc stays once the keyboard is out of it, in ms.
 const CARET = 8; // Room past the last letter, so the words are never as wide as their line.
 const INPUT_END = 10; // What a text box keeps free at the right of its words.
 const CHECK = "mods/tc-docs/check.svg";
-const ON_ALL = "Comment on the whole doc"; // The row at a doc's end, and the box it opens into.
+const ON_ALL = "Comment on the whole doc"; // What the box for one says while it's empty.
 
 // One for each page. `box` is the comment being written on the doc on screen, { key, id, on, text, quote, kept, typed, fresh }: `kept` once
 // it's a draft in the shared state, `typed` when it was last typed in since, and `fresh` until it was brought into view.
@@ -111,9 +112,26 @@ export class Comments {
       if (this.box && input !== this.input) return;
       this.focused = this.writing = false;
       this.keep();
+      if (this.onAll()) cx.timer.after(EMPTIED, (cx) => this.drop(cx));
       cx.notify();
     });
     return input;
+  }
+
+  // Whether the box is for all of a doc. That one is in the bar over the page (main.js), in reach wherever they are, and never among the parts.
+  onAll(doc = null) {
+    return Boolean(this.box) && (!doc || this.box.key === doc.key) && this.box.on.kind === "doc";
+  }
+  // It takes the bar's place, so one left with nothing in it goes, once it's clear that the press wasn't on the box itself.
+  // Another window in front takes the keyboard too, and the box is still there after that.
+  drop(cx) {
+    if (!this.onAll() || this.focused || saysOf(this.box)) return;
+    if (globalThis.window?.is_window_active?.() === false) {
+      cx.timer.after(EMPTIED, (cx) => this.drop(cx));
+      return;
+    }
+    this.box = null;
+    cx.notify();
   }
 
   // ---- keeping them
@@ -157,7 +175,7 @@ export class Comments {
       return true;
     }
     if (box && (box.typed || (own ? own.text === box.text : !box.kept))) return false;
-    const next = own ?? (opens ? drafts.at(-1) : null);
+    const next = own ?? (opens ? drafts.findLast(({ on }) => on.kind !== "doc") : null); // One on the whole doc would take the bar's place, so it waits at the end.
     if (!next && !box) return false;
     this.box = next ? { ...next, key: doc.key, kept: true, typed: 0 } : null;
     if (next) this.input.set_value(next.text);
@@ -224,7 +242,7 @@ export class Comments {
       this.goOn();
       return;
     }
-    const kept = index === WHOLE && this.waiting(doc).findLast(({ on }) => on.kind === "doc"); // One at a time, so what's added is never followed by another empty box.
+    const kept = index === WHOLE && this.waiting(doc).findLast(({ on }) => on.kind === "doc"); // One at a time: a second press goes on with what was said of it.
     if (kept) {
       this.edit(doc, kept.id);
       return;
@@ -381,9 +399,11 @@ export class Comments {
     const all = this.removed
       .filter((r) => !list.some((c) => c.id === r.comment.id))
       .reduce((some, r) => putBack(some, r.comment, r.before), list);
+    const above = this.onAll(doc) ? box.id : null; // In the bar.
     for (const c of all)
-      put(c.on, c.id === box?.id ? { box: true } : { c, removed: gone.has(c.id) && !list.includes(c) });
-    if (box && !all.some((c) => c.id === box.id)) put(box.on, { box: true });
+      if (c.id !== above)
+        put(c.on, c.id === box?.id ? { box: true } : { c, removed: gone.has(c.id) && !list.includes(c) });
+    if (box && !above && !all.some((c) => c.id === box.id)) put(box.on, { box: true });
     this.now = now;
   }
   // Changes whenever a card or the box comes, goes or changes height, and not as someone types.
@@ -411,7 +431,7 @@ export class Comments {
     const { box } = this;
     if (box?.key !== doc.key || !(box.fresh || box.typed)) return null;
     box.fresh = false;
-    return placeOf(doc, box.on).index;
+    return this.onAll() ? null : placeOf(doc, box.on).index;
   }
 
   // Whether a part shows that a comment is on it, or would be.
@@ -523,49 +543,19 @@ export class Comments {
       )
       .children(closing);
   }
-  // What's on all of the doc, after its last part: those comments, and where to write one. The box looks the same before
-  // it's pressed and after, so nothing moves.
-  atEnd(t, doc, width) {
+  // What's on all of the doc, after its last part. One is written in the bar, and `starts` is for a pane whose bar may have no room for the button.
+  atEnd(t, doc, width, starts = false) {
     const under = this.now.get(WHOLE) ?? [],
-      room = Math.min(WIDEST, width),
-      { box } = lookOf(t);
-    const starts = () =>
-      commentRow(
-        commentBox(
-          lit(t, "comment-whole", h_flex(), { radius: box - 1 })
-            .relative()
-            .cursor_text(),
-          t,
-          false,
-          false,
-          box,
-        ),
-        BUBBLE,
-        t.muted,
-        1,
-      )
-        .id("comment-whole")
-        .text_color(t.muted)
-        .on_click((_e, cx) => {
-          this.open(doc, WHOLE);
-          cx.notify();
-        })
-        .child(ON_ALL);
+      room = Math.min(WIDEST, width);
     return v_flex()
       .id(`whole-${doc.key}`)
       .w(room)
-      .pt(28)
       .gap(8)
-      .children(
-        under.map((entry) =>
-          entry.box
-            ? this.writer(t, doc, entry, room, false)
-            : entry.removed
-              ? this.gone(t, doc, entry.c)
-              : this.card(t, doc, entry, room),
-        ),
-      )
-      .children(under.some((entry) => entry.box || (entry.c && !entry.removed && !entry.c.sent)) ? [] : [starts()]);
+      .when(starts || under.length > 0, (e) => e.pt(28))
+      .children(under.map((entry) => (entry.removed ? this.gone(t, doc, entry.c) : this.card(t, doc, entry, room))))
+      .when(starts, (e) =>
+        e.child(h_flex().child(textButton("comment-end", ON_ALL, t, () => this.open(doc, WHOLE), BUBBLE))),
+      );
   }
   // A box for a new comment rises in under its part. One that opens over a comment is there at once, in its place.
   // The room for it opens with it, and `hang` leaves the box's ring whole. `space` is what's between it and a comment over it.

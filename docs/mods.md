@@ -19,7 +19,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **Its Docs part**: `docs.js` reads a doc, and `store.js` finds the files and remembers
   what was read. What other mods use too is in `shared`: `markdown.js` splits a Markdown file
   into pieces, `page.js` draws them, and `docs-page.js` has the folders it lists, each read one folder deep, since a
-  folder in `~/docs` is one task. `comments.js` draws the comments on a doc's parts, and on all of it at its end, and `comment-store.js` keeps them
+  folder in `~/docs` is one task. `comments.js` draws the comments on a doc's parts, and on all of it at its end, where each is written in place but that last kind, which is written in the floating bar, and `comment-store.js` keeps them
   and finds each one's part again once the doc is saved. The strip one sits in, the box it's written in and how it reads in a
   message are in `shared/comments.js`, since Changes draws its comments the same way.
   A comment on one spot of a picture is a pin: `pins.js` has how it looks, where its box goes and what's asked of `close-up.mjs`,

@@ -183,8 +183,8 @@ export class ChangesBar extends Stepper {
     return this.among(pieces, this.stops(doc, pieces, view?.tops, view?.card), view, going);
   }
   // Its row in the bar that floats over the page, as { el, wide }, the same alone and over the answers' row. `read` is when
-  // the doc was read, `hide` its x, `start` as for floatSteps, and `now` what it says, which stays as it fades out.
-  row(t, now, { read, room, start = false, hide, go }) {
+  // the doc was read, `hide` its x, `start` and `joined` as for floatSteps, and `now` what it says, which stays as it fades out.
+  row(t, now, { read, room, start = false, joined = false, hide, go }) {
     const { stops, at } = now,
       stop = stops[at],
       n = stops.length;
@@ -214,7 +214,7 @@ export class ChangesBar extends Stepper {
     );
     return {
       wide: slot + buttons,
-      el: floatSteps(t, words, slot, ...this.arrows(t, "changes", now, "change", go), close, start)
+      el: floatSteps(t, words, slot, ...this.arrows(t, "changes", now, "change", go), close, start, joined)
         .id("changes-bar")
         .flex_none(),
     };

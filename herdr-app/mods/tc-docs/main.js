@@ -26,11 +26,11 @@
 //   Ctrl+F, Enter, Shift+Enter and Escape.
 // - A doc's lettered choices are cards to pick from while it needs you, and one message takes
 //   every answer to the session that asked (answers.js, with what a question is in questions.js).
-// - Any part of a doc takes a comment, and all of it takes one at its end, from a button beside it or in an enlarged picture's bar, and the same bar sends those too (comments.js, with where
+// - Any part of a doc takes a comment, from a button beside it or in an enlarged picture's bar, and all of it takes one from the bar over the page, which sends those too (comments.js, with where
 //   each belongs once the doc is saved again in comment-store.js).
 // - A doc that says it has nothing for you starts out read, so what's left unread is worth reading.
 // - Commands for keys.json or `herdr-app do tc-docs.<command>`: home for the docs list, search=<words>, back, forward,
-//   open=<file name or path>, folder=<name> to open or close one in the list, project=<name, or all> for the one the pages and the Inbox show, view=<day or kind>, unfold=<reading, day:Older, kind:plan or older:plan> to fold a section or open it, go=<the same> to go to one, only=<kind> for a search, close, close=<file name or path>, jump=<n>, done, unread and highlights, which all go either way, wide, find, find=<words>, find-next, find-prev, image and
+//   open=<file name or path>, folder=<name> to open or close one in the list, project=<name, or all> for the one the pages and the Inbox show, view=<day or kind>, unfold=<reading, day:Older, kind:plan or older:plan> to fold a section or open it, go=<the same> to go to one, only=<kind> for a search, close, close=<file name or path>, jump=<n>, top, done, unread and highlights, which all go either way, wide, find, find=<words>, find-next, find-prev, image and
 //   image=<scale> for the first image enlarged, next-image and prev-image; picture=<over, menu, copy or path> for the pointer on the first image, a right click on it and what that offers; next-change and prev-change for what changed since you read it; next-question and prev-question for what the doc asks; next-ask for the next doc that needs you, next-ask=<path> for that one, and reading for the list at Worth reading; answer=<number and letter, like 20c>,
 //   recommended and send for a doc's questions; comment=<over, open, add, edit, remove, undo, cancel or whole> <part, from 1, or 0 for the verdict> <words> for a comment on it; font=<allo, literata, plex or source> for the reading font; ask=<path>#<question> for an open doc at that question; press=keys to give the page the keyboard back;
 //   step for the doc's button when it types or copies, and copy=<n>, wrap=<n> and type=<n> for the nth block of code;
@@ -295,6 +295,7 @@ import {
   findSteps,
   floatBar,
   floatCorner,
+  floatFade,
   floatRow,
   floatRule,
 } from "./shared/float-bar.js";
@@ -616,7 +617,7 @@ export default class Docs extends View {
       this.cleared = null;
       this.changed = new ChangesBar();
       this.askSteps = new Stepper();
-      this.floated = { key: null, tall: 0, most: 0, last: null }; // `picked` is the words selected in the doc, by piece.
+      this.floated = { key: null, tall: 0, most: 0 }; // `picked` is the words selected in the doc, by piece.
       this.code = new CodeButtons(this.copies, () => this.holdPlace());
       this.handle = cx.focus_handle();
       this.said = new Said();
@@ -1066,7 +1067,8 @@ export default class Docs extends View {
         await cx.sleep(60);
         this.goTo("reading", cx);
       });
-    } else if (command === "contents") this.contents = !this.contents;
+    } else if (command === "top" && this.doc()) this.toTop(this.doc(), cx);
+    else if (command === "contents") this.contents = !this.contents;
     else if ((command === "next-image" || command === "prev-image") && this.zoomed?.set)
       this.stepImage(command === "next-image" ? 1 : -1, cx);
     else if (command === "image" || command.startsWith("image=")) this.enlarge(this.doc(), Number(command.slice(6)));
@@ -1902,12 +1904,11 @@ export default class Docs extends View {
       : (this.place(doc, hit) - this.tops(doc)[piece]) / (this.heights.get(`${doc.key}|${piece}`) || 1);
   }
   // The box being typed in and how far down the view it is, while it's in view. `card` is its line in the top card. One on
-  // the whole doc is after the last part.
+  // the whole doc is in the bar, and holds nothing.
   typedAt(doc) {
     const scroll = this.scrolls.get(doc.key),
       y = scroll.offset().y,
-      on = this.comments.typingAt(doc) ?? -1,
-      comment = on === WHOLE ? doc.blocks.length : on,
+      comment = Math.max(-1, this.comments.onAll(doc) ? -1 : (this.comments.typingAt(doc) ?? -1)),
       at = Math.max(this.answers.typingAt(doc), comment);
     if (at < 0) return null;
     const line = this.inCard(doc, at),
@@ -2543,11 +2544,14 @@ export default class Docs extends View {
     // What's typed in the box over a picture is only words: no key there moves it or goes to the next. Asked of Herdr here,
     // since it says that the box has the keyboard only while its window is in front.
     else if (this.writesOn(this.zoomed) && !this.handle.is_focused()) return;
+    else if (e.key === "escape" && this.comments.focused && this.comments.onAll(this.doc())) this.shutBox(); // Its words wait as a draft.
     else if (e.key === "escape" && this.contents) {
       this.contents = false;
       this.motion.asides.delete("contents");
     } // A key is at once.
     else if (e.key === "escape" && this.search.open) this.closeFind();
+    else if (e.key === "escape" && this.comments.onAll(this.doc()) && this.answers.typingAt(this.doc()) < 0)
+      this.shutBox();
     else if (e.key === "escape" && this.here() === null && this.query) this.clearSearch();
     else if (e.key === "escape" && this.here() === ACTIVITY && this.activity.query) this.activity.clear(cx);
     // Zoomed in, they move the picture instead.
@@ -4666,13 +4670,8 @@ export default class Docs extends View {
     // words until it's pointed at, since answering is what the card is for, and pulled out by its padding so they end where the card's words do.
     const agent = asks ? agentOf(doc, this.sessions) : {},
       next = asks ? this.nextOf(doc) : null,
-      none =
-        agent.is === "closed"
-          ? `${agent.name} has closed.`
-          : agent.is === null
-            ? "Can't tell which session asked."
-            : null;
-    const does = done ? "Undo" : none && next?.kind !== "type" ? "Clear it" : null;
+      none = agent.is === "closed" ? `${agent.name} has closed.` : null; // With no session to name, the button is enough.
+    const does = done ? "Undo" : (none || agent.is === null) && next?.kind !== "type" ? "Clear it" : null;
     const act = () =>
       this.button(t, done ? "undo-done" : "clear-it", does, () => setDone(doc, !done), null, true)
         .mr(-10)
@@ -5257,10 +5256,6 @@ export default class Docs extends View {
       const doc = this.doc(),
         scroll = doc && this.scrolls.get(doc.key),
         index = doc && find(doc);
-      if (index === WHOLE) {
-        this.toEnd(doc, cx);
-        return;
-      }
       if (index == null || index < 0 || index >= doc.blocks.length || this.inCard(doc, index) || !this.measured(doc))
         return;
       const y = scroll.offset().y,
@@ -5278,24 +5273,6 @@ export default class Docs extends View {
       };
       cx.spawn((cx) => this.glide.to(scroll, place, cx));
     });
-  }
-
-  // To the doc's end, where what's on all of it is.
-  toEnd(doc, cx) {
-    this.jumpedTo = null;
-    this.held = null;
-    const place = () => {
-      const now = this.doc(doc.key);
-      return now?.hash === doc.hash
-        ? { item: ANCHOR, tops: this.tops(now), at: now.blocks.length, down: -Infinity }
-        : null;
-    };
-    cx.spawn((cx) => this.glide.to(this.scrolls.get(doc.key), place, cx));
-  }
-  // From the bar: a comment on all of the doc, at its end, wherever they are in it.
-  onWhole(doc, cx) {
-    this.comments.open(doc, WHOLE);
-    this.toEnd(doc, cx);
   }
 
   // Once some answers went, brings the next question still open into view, unless it's there already or they're off somewhere.
@@ -6118,40 +6095,122 @@ export default class Docs extends View {
                     this.heights.set(`${doc.key}|whole`, size.height / zoom);
                     this.follow(doc, cx);
                   })
-                  .child(this.comments.atEnd(t, doc, column)),
+                  .child(this.comments.atEnd(t, doc, column, this.short())),
               )
               .child(div().h(this.after(doc)).flex_none()),
           )
           .children(scrollBar(t, `scroll-${doc.key}`, this.scrolls.get(doc.key))),
+      )
+      .children(
+        this.floated.key === doc.key &&
+          this.floated.tall &&
+          this.floated.at &&
+          this.floated.at.top == null &&
+          !this.short()
+          ? [floatFade(t, `foot-${doc.key}`, this.width, this.floated.tall)]
+          : [],
       )
       .children(this.floats(t, doc, now, across, cx))
       .children(this.quoteButton(t, doc))
       .when(this.search.open, (e) => e.child(this.findBar(t, doc)));
   }
 
-  // All that floats over the page's foot, or right under a short doc's last line, in one bar under the text: the way through what changed (`now`), then your answers,
-  // on one row where they fit and else one over the other. With arrows in both they always are, so each pair starts a line and
-  // the words right after it say what it steps through.
+  // The one bar of a doc, over the page's foot or right under a short doc's last line. It's there as long as the doc is, and changes with what
+  // they're at: reading, it's only its two tools, a comment on the whole doc and back to the top. Then the way through what changed (`now`) and
+  // your answers come after those, on one row where they fit and else one over the other. While that comment is written, the box for it is all of the bar.
   floats(t, doc, now, { left, column }, cx) {
-    if (this.height > 0 && this.height < FLAT) return [];
+    const writes = this.comments.onAll(doc);
+    if (this.height > 0 && this.height < FLAT && !writes) return [];
     const room = column - 2 * FLOAT_PAD - 2,
       was =
         this.floated.key === doc.key
           ? this.floated
-          : (this.floated = { key: doc.key, tall: 0, most: 0, last: null, at: null, from: Date.now() });
-    const at = (was.at = this.barAt(doc)),
-      above = at?.top != null; // The box for a comment on the whole doc is right over it then, so it has no button of its own for one.
-    const steps = (now, start) =>
+          : (this.floated = { key: doc.key, tall: 0, most: 0, at: null, from: Date.now() }),
+      at = (was.at = this.barAt(doc));
+    if (!at)
+      was.shows ??= cx.timer.after(BAR_WAITS, (cx) => {
+        if (this.floated === was) cx.notify();
+      }); // Nothing else may draw it by then.
+    const put = this.motion.aside("float", true, doc.key, (el, up) => pop(el, up));
+    const bar = (rows, bare = false) => [
+      floatBar(t, `float-${doc.key}`, rows, {
+        left,
+        width: column,
+        top: at?.top ?? null,
+        waits: !at && !this.waited(was),
+        put,
+        bare,
+        onSize: (size, cx) => {
+          const tall = size.height / (settings().zoom ?? 1);
+          if (tall !== was.tall) {
+            was.tall = tall;
+            was.most = Math.max(was.most, bare ? 0 : tall);
+            cx.notify();
+          }
+        },
+      }),
+    ];
+    if (writes) {
+      const wide = Math.min(WIDEST, column),
+        { id } = this.comments.box;
+      return bar(
+        [
+          div()
+            .w(wide)
+            .child(
+              this.comments.writer(t, doc, {}, wide, false, true, () => {
+                this.comments.box = null;
+                this.comments.blur();
+                this.comments.remove(doc, id);
+              }),
+            ),
+        ],
+        true,
+      );
+    }
+    const short = this.short(),
+      rule = 9 + 2 * FLOAT_GAP,
+      corner = floatCorner(t),
+      comment = (cx) => {
+        this.comments.open(doc, WHOLE);
+        cx.notify();
+      },
+      says = "Comment on the whole doc";
+    // A doc that ends over the foot is all in view, so it has no top to go to.
+    const goes = at?.top == null,
+      top = () =>
+        goes
+          ? [
+              iconButton(
+                "to-top",
+                "mods/tc-docs/arrow-up-to-line.svg",
+                this.isDown(),
+                t,
+                (cx) => this.toTop(doc, cx),
+                "Back to the top",
+                corner,
+              ),
+            ]
+          : [];
+    const tools = (el) => h_flex().gap(2).flex_none().items_center().child(el).children(top()),
+      el = tools(iconButton("comment-whole", BUBBLE, true, t, comment, says, corner));
+    const alone = () =>
+        tools(
+          textButton("comment-whole", "Comment", t, comment, BUBBLE, true, false, corner).map(
+            tipOn(t, "comment-whole", says),
+          ),
+        ),
+      both = { el, wide: ROW + (goes ? ROW + 2 : 0) + rule };
+    const steps = (room, start, joined = false) =>
       this.changed.row(t, now, {
         read: lastRead(doc),
         room,
         start,
+        joined,
         hide: () => this.setHighlighted(doc, false),
         go: (stop, cx) => this.goToChange(doc, stop, cx),
       });
     const asks = this.askSteps.now,
-      changes = now && steps(now, Boolean(asks)),
-      rule = 9 + 2 * 4,
       arrows =
         asks && this.askSteps.arrows(t, "answers", asks, "question", (stop, cx) => this.goToChange(doc, stop, cx));
     const answers = this.answers.bar(
@@ -6159,50 +6218,37 @@ export default class Docs extends View {
       doc,
       {
         room,
-        short: this.short(),
-        above,
+        short,
+        tools: now ? null : both,
         arrows,
         next: (room) => this.wayOn(t, doc, room),
-        comment: (cx) => this.onWhole(doc, cx),
         closed: this.whose(doc).app,
       },
       (id, label, onClick) => this.button(t, id, label, onClick),
     );
-    const one = changes && answers && !answers.steps && changes.wide + rule + answers.wide <= room;
-    if (!at)
-      was.shows ??= cx.timer.after(BAR_WAITS, (cx) => {
-        if (this.floated === was) cx.notify();
-      }); // Nothing else may draw it by then.
-    // Alone in the bar, the changes fade out with it.
-    const put = this.motion.aside("float", Boolean(changes || answers), doc.key, (el, up) => pop(el, up)),
-      parts = changes || answers ? null : was.last;
-    was.last = changes && !answers ? now : null;
-    if (!put || !(changes || answers || parts)) return [];
-    if (parts) was.last = parts;
-    const rows = one
-      ? [...answers.rows.slice(0, -1), floatRow().child(changes.el).child(floatRule(t)).child(answers.rows.at(-1))]
-      : [
-          ...(changes ? [changes.el] : parts ? [steps(parts).el] : []),
-          ...(changes && answers ? [floatRule(t, true)] : []),
-          ...(answers?.rows ?? []),
-        ];
-    return [
-      floatBar(t, `float-${doc.key}`, rows, {
-        left,
-        width: column,
-        top: at?.top ?? null,
-        waits: !at && !this.waited(was),
-        put,
-        onSize: (size, cx) => {
-          const tall = size.height / (settings().zoom ?? 1);
-          if (tall !== was.tall) {
-            was.tall = tall;
-            was.most = Math.max(was.most, tall);
-            cx.notify();
-          }
-        },
-      }),
-    ];
+    if (!now)
+      return bar(
+        answers ? [...answers.rows, ...(answers.led || short ? [] : [floatRule(t, true), alone()])] : [alone()],
+      );
+    const beside = steps(room - both.wide, Boolean(asks)),
+      led = beside.wide + both.wide <= room,
+      changes = led ? beside : steps(room, Boolean(asks)),
+      first = () => (led ? floatRow().child(el).child(floatRule(t)).child(changes.el) : changes.el);
+    if (led && answers?.one && !answers.steps && both.wide + changes.wide + rule + answers.wide <= room)
+      return bar([
+        ...answers.rows.slice(0, -1),
+        floatRow()
+          .child(el)
+          .child(floatRule(t))
+          .child(steps(room - both.wide, Boolean(asks), true).el)
+          .child(floatRule(t))
+          .child(answers.rows.at(-1).flex_1()),
+      ]);
+    return bar([
+      first(),
+      ...(answers ? [floatRule(t, true), ...answers.rows] : []),
+      ...(led || short ? [] : [floatRule(t, true), alone()]),
+    ]);
   }
 
   // ---- a question's picture, opened from the Inbox (shared/ask-picture.js): only the picture view, with no page under it
@@ -6609,7 +6655,7 @@ export default class Docs extends View {
     if (act === "open" && this.zoomed) this.commentOver(); // On the enlarged picture.
     const { comments } = this,
       last = commentsOn(doc).list.findLast((c) => Number.isNaN(index) || placeOf(doc, c.on).index === index);
-    if (act === "whole" && !this.zoomed) this.onWhole(doc, cx);
+    if (act === "whole" && !this.zoomed) comments.open(doc, WHOLE);
     else if (act === "over") comments.point(true, index, cx);
     else if (
       act === "open" &&
@@ -6755,7 +6801,8 @@ export default class Docs extends View {
   }
 
   // The lamp over the page, behind all of it, and the row above it draws the rest of the same one. That row can't scroll, so once the page
-  // does, both go out, and come back at its top. Both draw what was said and not what the page has just worked out, so they change in the same
+  // does, this part goes out, the row gets an edge (`shade` is what falls on the page from it), and both turn back at its top. A page with no
+  // lamp says that it's scrolled too. Both draw what was said and not what the page has just worked out, so they change in the same
   // frame: with the page first, the light was cut at the row for a moment each time it turned.
   lamp(t, cx) {
     const says = { ...this.light, off: this.isDown() },

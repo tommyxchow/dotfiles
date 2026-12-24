@@ -53,15 +53,22 @@ import { LATE_MS, deliver, heldTip, isLate, lostSays, waitsIn } from "./shared/d
 import { figures, figuresPx } from "./shared/figures.js";
 import { called } from "./shared/hq.js";
 import { clock, count } from "./shared/format.js";
-import { BUBBLE } from "./shared/comments.js";
 import { textPx } from "./shared/lines.js";
-import { FLOAT_GAP, FLOAT_WORDS, STEPS_ROOM, floatCorner, floatRow, floatSteps } from "./shared/float-bar.js";
+import {
+  FLOAT_GAP,
+  FLOAT_WORDS,
+  STEPS_ROOM,
+  floatCorner,
+  floatRow,
+  floatRule,
+  floatSteps,
+} from "./shared/float-bar.js";
 import { slash } from "./shared/docs-open.js";
 import { GOES_MS, NEXT, NO_FILL, PICK, Motion, checkOver, lit } from "./shared/motion.js";
 import { LETTER, letterAt, letterBox } from "./shared/choice-letter.js";
 import { shownLetter } from "./shared/decision.js";
 import { ICON, ROW, TEXT, WORDS_TALL, lookOf, nested } from "./shared/look.js";
-import { iconButton, sendWords, solidButton, textButton } from "./shared/buttons.js";
+import { sendWords, solidButton, textButton } from "./shared/buttons.js";
 import { iconPx, named as naming, namedLines, namedPx, programAt, tipNaming } from "./shared/session-line.js";
 import { tipOn } from "./shared/tip.js";
 import { keeps } from "./keeps.js";
@@ -1829,8 +1836,9 @@ export class Answers {
   // go over the buttons. `arrows` are the two that step through the questions, or null, and lead the words. The count stays how
   // many are answered as they step: that's what is left to do, and the page shows which one they're at. A short pane leaves
   // the arrows out before it gives up its one row, and so does one too narrow for them beside the count. `steps` says
-  // whether they're there.
-  bar(t, doc, { room, short, above = false, arrows = null, next = () => ({}), comment, closed = null }, button) {
+  // whether they're there. `tools` are the buttons that lead the bar, as { el, wide }, at the start of its first row of buttons. They're left
+  // out where that row has no room for them, or a short pane would need a second one, and `led` says whether they're there.
+  bar(t, doc, { room, short, tools = null, arrows = null, next = () => ({}), closed = null }, button) {
     if (!this.shows(doc)) return null;
     const told = this.told?.key === doc.key ? this.told : null,
       questions = questionsIn(doc),
@@ -1838,6 +1846,8 @@ export class Answers {
       late = isHeld(told),
       comments = this.comments.waiting(doc).length;
     const words = (el) => el.px(FLOAT_WORDS).flex_none().whitespace_nowrap().font_medium().text_color(t.foreground);
+    const leads = (on, row) =>
+      on ? floatRow().w_full().child(tools.el).child(floatRule(t)).child(row.flex_1()) : row.w_full();
     // Once the answers have all gone, the way on to the next doc that needs you, or that there's none.
     if (!asks && !comments) {
       const its = told.to?.address
@@ -1847,10 +1857,12 @@ export class Answers {
         px = (words) => namedPx(words, its) + ICON + 6 + 2 * FLOAT_WORDS,
         says = late ? waitsIn(its[0].name) : told.text,
         when = late ? "" : ` at ${clock(told.at)}`,
-        way = told.went ? next(Math.max(room - px(says + when) - FLOAT_GAP, NEXT_LEAST)) : {},
+        led = Boolean(tools) && px(says + when) + tools.wide <= room,
+        free = room - (led ? tools.wide : 0),
+        way = told.went ? next(Math.max(free - px(says + when) - FLOAT_GAP, NEXT_LEAST)) : {},
         on = way.el ? way : null;
       // What came of it only once that's so, and where there's room for all of it.
-      const most = room - (on ? on.wide + FLOAT_GAP : 0),
+      const most = free - (on ? on.wide + FLOAT_GAP : 0),
         ends = [
           begun(told) && `${called(told.to.name, told.to.address)} is on it.`,
           way.last && !late && "No other doc needs you.",
@@ -1862,39 +1874,44 @@ export class Answers {
         wide = Math.min(full, most);
       return {
         wide: wide + (on ? on.wide + FLOAT_GAP : 0),
+        led,
+        one: true,
         rows: [
-          floatRow()
-            .id("answer-bar")
-            .child(
-              words(h_flex())
-                .id("answer-told")
-                .h(ROW)
-                .max_w(most)
-                .gap(6)
-                .items_center()
-                .child(
-                  late
-                    ? svg(CLOCK).size(ICON).flex_none().text_color(t.muted)
-                    : checkOver(t, "told", null, t.motion?.here("told") ?? true),
-                )
-                .child(
-                  full > most
-                    ? h_flex()
-                        .min_w(0)
-                        .children(naming(t, whole, its))
-                    : h_flex()
-                        .children(naming(t, says, its))
-                        .child(
-                          h_flex()
-                            .whitespace_nowrap()
-                            .font_normal()
-                            .text_color(t.muted)
-                            .children(naming(t, after, its)),
-                        ),
-                )
-                .when(late || full > most, (e) => e.map(tipOn(t, "answer-told", late ? heldTip() : whole))),
-            )
-            .children(on ? [on.el] : []),
+          leads(
+            led,
+            floatRow()
+              .justify_between()
+              .child(
+                words(h_flex())
+                  .id("answer-told")
+                  .h(ROW)
+                  .max_w(most)
+                  .gap(6)
+                  .items_center()
+                  .child(
+                    late
+                      ? svg(CLOCK).size(ICON).flex_none().text_color(t.muted)
+                      : checkOver(t, "told", null, t.motion?.here("told") ?? true),
+                  )
+                  .child(
+                    full > most
+                      ? h_flex()
+                          .min_w(0)
+                          .children(naming(t, whole, its))
+                      : h_flex()
+                          .children(naming(t, says, its))
+                          .child(
+                            h_flex()
+                              .whitespace_nowrap()
+                              .font_normal()
+                              .text_color(t.muted)
+                              .children(naming(t, after, its)),
+                          ),
+                  )
+                  .when(late || full > most, (e) => e.map(tipOn(t, "answer-told", late ? heldTip() : whole))),
+              )
+              .children(on ? [on.el] : []),
+          ).id("answer-bar"),
         ],
       };
     }
@@ -1909,11 +1926,13 @@ export class Answers {
       who = called(to.name, to.address),
       app = programAt(to.address),
       failed = this.failedOn(doc);
-    const gone = asked.address
-      ? null
-      : asked.name
-        ? `${called(asked.name)} has closed${to.instead ? `, so ${who} gets these` : ready ? ", so copy these instead" : ""}.`
-        : `Can't tell which session ${asks ? "asked" : "wrote this"}${to.instead ? `, so ${who} gets these` : ready ? ", so copy these and paste them there" : ""}.`;
+    // The button names who gets these, so only its tooltip says why it isn't the one that wrote the doc.
+    const gone =
+      !asked.address && asked.name
+        ? `${called(asked.name)} has closed${to.instead ? `, so ${who} gets these` : ready ? ", so copy these instead" : ""}`
+        : !to.address && ready
+          ? "No session to send these to, so copy them"
+          : null;
     // Not once it has closed: whoever gets these next isn't the one that stopped.
     const back = asked.address ? questions.filter((q) => said[q.key]?.returned) : [];
     const stopped = back.length
@@ -1922,8 +1941,7 @@ export class Answers {
     // What went wrong or to look out for is on a line above, or on the button in a pane too short for one.
     const rest = (asks && sent === questions.length && leftIn(doc).any ? "Answer the rest in chat." : null) ?? stopped,
       held = late ? waitsIn(called(told.to.name, told.to.address)) : null,
-      aside = failed ?? held ?? rest ?? gone,
-      hint = short && !failed && !held && !rest ? gone : null;
+      aside = failed ?? held ?? rest;
     const counted = (does) =>
         [
           asks && `${answered} of ${questions.length} ${does}`,
@@ -1941,25 +1959,41 @@ export class Answers {
       this.leftToRecommend(doc).length > 0 &&
       (questions.length === 1 ? "Use recommended" : "Use all recommended");
     const sendPx = (label) =>
-        Math.max(72, Math.ceil(textPx(label, TEXT) * BOLDER) + 26 + (label === named ? iconPx(app) : 0)),
+        Math.max(
+          72,
+          (label === named
+            ? Math.ceil(textPx("Send", TEXT) * BOLDER) + textPx(` to ${who}`, TEXT) + iconPx(app)
+            : Math.ceil(textPx(label, TEXT) * BOLDER)) + 26,
+        ),
       sayPx = figuresPx(counted("answered"), TEXT) + 2 * FLOAT_WORDS,
-      px = (label) =>
-        sendPx(label) + (recommends ? textPx(recommends, TEXT) + 22 + FLOAT_GAP : 0) + (short ? 0 : ROW + FLOAT_GAP);
-    const led = sayPx + STEPS_ROOM - 2 * FLOAT_WORDS,
-      over = sayPx + 2 * ROW + 4,
-      steps = Boolean(arrows) && (short ? led + px(named ? "Send" : name) : over) <= room,
-      lead = steps ? led : sayPx + FLOAT_GAP;
-    const fits = (label) => lead + px(label) <= room,
-      whole = fits(name),
-      cuts = !whole && ((short && fits("Send")) || px(name) > room),
-      label = cuts && named ? "Send" : name,
-      one = whole || (short && fits(label));
+      px = (label) => sendPx(label) + (recommends ? textPx(recommends, TEXT) + 22 + FLOAT_GAP : 0);
+    const laid = (ahead) => {
+      const stepped = sayPx + STEPS_ROOM - 2 * FLOAT_WORDS,
+        over = sayPx + 2 * ROW + 4,
+        steps = Boolean(arrows) && ahead + (short ? stepped + px(named ? "Send" : name) : over) <= room,
+        lead = ahead + (steps ? stepped : sayPx + FLOAT_GAP);
+      const fits = (label) => lead + px(label) <= room,
+        whole = fits(name),
+        cuts = !whole && ((short && fits("Send")) || px(name) > room),
+        label = cuts && named ? "Send" : name,
+        one = whole || (short && fits(label));
+      return {
+        steps,
+        label,
+        one,
+        led: ahead > 0,
+        wide: one ? lead + px(label) : Math.max(ahead + (steps ? over : sayPx), px(label)),
+      };
+    };
+    const beside = tools && tools.wide + sayPx <= room ? laid(tools.wide) : null,
+      { steps, label, one, led, wide } = beside && (beside.one || !short) ? beside : laid(0);
     // Each as wide as it was before the send, so nothing beside it moves.
     const count = figures(counts, TEXT),
       says = (ends) =>
         steps
           ? floatSteps(t, h_flex().id("answer-counts").child(count), sayPx - 2 * FLOAT_WORDS, ...arrows, ends, true)
           : floatRow()
+              .justify_between()
               .child(words(div()).id("answer-counts").min_w(sayPx).child(count))
               .children(ends ? [ends] : []);
     const face = sending
@@ -1975,8 +2009,14 @@ export class Answers {
         tipOn(
           t,
           "answers-send",
-          [label === "Send" && named, hint].filter(Boolean).join(". ") || null,
-          tipNaming(t, [{ name: who, app }]),
+          [label === "Send" && named, gone].filter(Boolean).join(". ") || null,
+          tipNaming(
+            t,
+            [
+              { name: who, app },
+              { name: called(asked.name), app: closed },
+            ].filter(({ name }) => name),
+          ),
         ),
       );
     const buttons = () =>
@@ -1989,28 +2029,14 @@ export class Answers {
               .map(tipOn(t, "recommend", "Nothing goes out until you press Send")),
           ),
         )
-        .children(
-          short || above
-            ? []
-            : [
-                iconButton(
-                  "comment-end",
-                  BUBBLE,
-                  true,
-                  t,
-                  (cx) => comment(cx),
-                  "Comment on the whole doc",
-                  floatCorner(t),
-                ),
-              ],
-        )
         .child(go);
-    const wide = one ? lead + px(label) : Math.max(steps ? over : sayPx, px(label));
     return {
       wide,
       steps,
+      one,
+      led,
       rows: [
-        ...(aside && !hint
+        ...(aside
           ? [
               div()
                 .id("answer-aside")
@@ -2021,17 +2047,12 @@ export class Answers {
                 .font_medium()
                 .line_height(20 / 13)
                 .text_color(failed ? t.error_words : t.muted)
-                .child(
-                  namedLines(t, aside, [
-                    { name: who, app },
-                    { name: called(asked.name), app: closed },
-                  ]),
-                ),
+                .child(namedLines(t, aside, [{ name: who, app }])),
             ]
           : []),
         ...(one
-          ? [says(buttons()).id("answer-bar")]
-          : [says().id("answer-says").h(ROW).mb(FLOAT_GAP), buttons().id("answer-bar")]),
+          ? [leads(led, says(buttons())).id("answer-bar")]
+          : [leads(led, says()).id("answer-says").h(ROW).mb(FLOAT_GAP), buttons().id("answer-bar")]),
       ],
     };
   }

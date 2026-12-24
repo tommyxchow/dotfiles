@@ -150,11 +150,12 @@ test("answers and comments go together, each as what it is, and comments alone l
   await page.write("Why we", "Say more.");
   await page.click("answers-send");
   assert.equal(page.sent.length, 1);
-  assert.match(text(page.at("answer-bar")), /^0 of 2 answered/);
+  const bar = () => text(page.at(`float-${KEY}-in`));
+  assert.match(bar(), /^0 of 2 answered/);
   assert.equal(page.at("undo-done"), null, "it still needs an answer");
   await page.click(`choice-${q.key}-b`);
   await page.write("Which way", "Is there a third?");
-  assert.match(text(page.at("answer-bar")), /^1 of 2 answered, 1 unsent comment/);
+  assert.match(bar(), /^1 of 2 answered, 1 unsent comment/);
   await page.click("answers-send");
   assert.equal(
     page.sent[1][2],
@@ -194,10 +195,7 @@ test("a failed send keeps every comment and says so", async () => {
 test("with no session open the same words are copied", async () => {
   const page = await open({ terminals: [], from: null });
   await page.write("First", "Why?");
-  assert.match(
-    text(page.at(`float-${page.docs.doc().key}-in`)),
-    /Can't tell which session wrote this, so copy these and paste them there\..*Copy comments/s,
-  );
+  assert.match(text(page.at(`float-${page.docs.doc().key}-in`)), /^1 unsent commentCopy comments$/);
   await page.click("answers-send");
   assert.deepEqual(
     [page.sent, page.copied],
@@ -611,32 +609,33 @@ test("a page never opens a box another page is writing in, once it's up itself",
   assert.deepEqual([kept().list.map((c) => c.text), kept().drafts.map((d) => d.text)], [["Done."], ["Half a th"]]);
 });
 
-test("the end of a doc has a box for a comment on all of it, which goes with the others and says so", async () => {
+test("the bar takes a comment on all of a doc, which stands at its end, goes with the others and says so", async () => {
   const page = await open(),
     last = page.docs.doc().blocks.length,
-    end = () => page.at(`end-${KEY}`);
-  assert.match(text(end()), /^Comment on the whole doc$/);
+    end = () => page.at(`end-${KEY}`),
+    bar = () => page.at(`float-${KEY}`);
+  assert.match(text(bar()), /^Comment$/, "there with nothing else to say");
   await page.write("First", "Why first?");
   await page.click("comment-whole");
-  assert.ok(find(end(), "comment-box"));
-  assert.equal(find(end(), "comment-whole"), null, "one box, not two");
+  assert.ok(find(bar(), "comment-box"));
+  assert.equal(find(bar(), "answers-send"), null, "the box is all of the bar");
+  assert.equal(text(end()), "");
+  assert.equal(page.docs.typedAt(page.docs.doc()), null, "so the page isn't held by it");
   page.docs.comments.inputs.part.set_value("left over");
   page.docs.comments.inputs.part.listeners.blur({}, page.cx);
   assert.equal(page.docs.comments.box.text, "", "the other box's words stay its own");
   page.type("Too long.\nCut it.");
   await page.click("comment-add");
-  assert.match(text(end()), /^Too long\.\nCut it\.Not sent yet · whole doc$/, "with no empty box after it");
+  assert.match(text(end()), /^Too long\.\nCut it\.Not sent yet · whole doc$/);
+  assert.match(text(bar()), /2 unsent comments/);
   assert.doesNotMatch(under(page, last - 1), /Too long/, "it isn't on the last part");
   assert.equal(page.docs.varies(page.docs.doc()).has(-1), false);
   await page.save(PLAN.replace("First part.", "Another part.").replace("Second part.", "Gone."));
   assert.doesNotMatch(text(end()), /changed/, "whatever is rewritten, it's still on the doc");
   await page.click("answers-send");
   assert.match(page.sent[0][2], /Comment 2: on the whole doc\n   Too long\.\n   Cut it\.$/);
-  assert.match(
-    text(end()),
-    /Sent \d+:\d\d[ap]m · whole docComment on the whole doc$/,
-    "and another can follow once it went",
-  );
+  assert.match(text(end()), /Sent \d+:\d\d[ap]m · whole doc$/);
+  assert.ok(page.at("comment-whole"), "and another can follow");
 });
 
 test("going from a part's box to the whole doc's keeps the first's words and gives the second the keyboard", async () => {
@@ -654,20 +653,53 @@ test("going from a part's box to the whole doc's keeps the first's words and giv
   assert.match(under(page, i), /Half a/);
 });
 
-test("the bar opens the comment on the whole doc, and its words are kept as any other's", async () => {
-  const page = await open();
-  await page.write("First", "Why first?");
-  await page.click("comment-end");
-  assert.ok(find(page.at(`end-${KEY}`), "comment-box"));
+test("a comment on the whole doc keeps its words however its box is left, and an empty box gives the bar back", async () => {
+  const page = await open(),
+    { comments } = page.docs,
+    blur = () => {
+      comments.inputs.doc.listeners.focus({}, page.cx);
+      comments.inputs.doc.listeners.blur({}, page.cx);
+    };
+  const later = [];
+  page.cx.timer = {
+    ...page.cx.timer,
+    after: (_ms, fn) => {
+      later.push(fn);
+      return { cancel() {} };
+    },
+  };
+  const left = () => {
+    blur();
+    for (const fn of later.splice(0)) fn(page.cx);
+  };
+  await page.click("comment-whole");
+  const active = globalThis.window.is_window_active;
+  globalThis.window.is_window_active = () => false;
+  blur();
+  later.shift()(page.cx);
+  assert.ok(comments.box, "another window in front leaves it open");
+  globalThis.window.is_window_active = active;
+  later.length = 0;
+  left();
+  assert.equal(comments.box, null);
+  assert.ok(page.at("comment-whole"));
+  await page.click("comment-whole");
   page.type("All good.");
-  await page.click("comment-end");
-  assert.equal(page.docs.comments.box.text, "All good.", "a second press only goes back to it");
+  left();
+  assert.equal(comments.box.text, "All good.", "one with words stays open");
+  page.docs.key({ key: "escape" }, { ...page.cx, stop_propagation() {} });
+  assert.equal(comments.box, null);
+  assert.match(text(page.at(`end-${KEY}`)), /^All good\./, "Escape puts them with the others");
+  page.docs.show(null, page.cx);
+  page.docs.show(KEY, page.cx);
+  comments.tick(page.docs.doc());
+  assert.equal(comments.box, null);
+  assert.ok(page.at("answers-send"), "back in the doc, they don't take the place of Send");
+  await page.click("comment-whole");
+  assert.equal(comments.box.text, "All good.", "and a press goes on with them");
   await page.click("comment-add");
-  await page.click("comment-end");
-  assert.equal(page.docs.comments.box.text, "All good.", "added, it's opened to go on with");
-  page.type("");
   await page.click("answers-send");
-  assert.match(page.sent[0][2], /on the whole doc\n   All good\.$/, "words still in the box go too");
+  assert.match(page.sent[0][2], /on the whole doc\n   All good\.$/);
 });
 
 // ---- on an enlarged picture
