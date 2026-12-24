@@ -92,7 +92,9 @@ const DOCS_OPEN = {
   choices: [
     { value: "tab", label: "In its own tab" },
     { value: "below", label: "Below" },
+    { value: "above", label: "Above" },
     { value: "beside", label: "To the right" },
+    { value: "left", label: "To the left" },
   ],
 };
 

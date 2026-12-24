@@ -8,7 +8,7 @@ const { MARKS } = await loadMod("../shared/work-states.js"),
 const claude = { name: "Claude Code", agent: true, icon: "claude.svg" },
   shell = { name: "pwsh", shell: true, icon: "shell.svg", tint: true },
   vim = { name: "vim", icon: "vim.svg" };
-const pane = (over) => ({ tab: "t", terminal: "k1", program: claude, ...over });
+const pane = (over) => ({ tab: "t", terminal: over?.mod ? null : "k1", program: claude, ...over });
 const face = (panes, { tab = {}, live = [], ...state } = {}) => {
   host.reset({ home: "C:\\Users\\sam", ...state });
   return tabFace({ id: "t", ...tab }, panes, new Map(live.map((k) => [k.address, k])));
@@ -24,13 +24,28 @@ test("a tab says what is open in it", () => {
   );
   assert.equal(face([pane({ program: shell, cwd: "c:/users/sam" })]).name, "~");
   assert.equal(face([pane({ program: vim, cwd: "C:\\Users\\sam\\shop" })]).name, "vim", "anything else by its program");
-  const page = [pane({ program: null, mod: "tc-docs" })],
-    shows = (id) => ({ panes: page, shared: { "tc.docs.shows": { t: id } } });
+  const page = [pane({ pane: "d", program: null, mod: "tc-docs" })],
+    shows = (id) => ({ panes: page, shared: { "tc.docs.shows": { d: id } } });
   assert.deepEqual(
     ["home", "agents", "docs", "activity"].map((id) => face(page, shows(id)).name),
     ["Home", "Agents", "Docs", "Activity"],
     "one of our pages by which it is",
   );
+  const beside = [...page, pane({ pane: "k", program: shell, cwd: "/x/shop" })];
+  assert.equal(
+    face(beside, { ...shows("home"), panes: beside }).name,
+    "shop",
+    "a terminal's name stays with a page put to its left",
+  );
+  const left = { tab: { named: true, name: "Home" } };
+  assert.equal(
+    face(page, { ...shows("agents"), ...left }).name,
+    "Agents",
+    "at once when the page it was named after closed",
+  );
+  const byPage = { "tc.docs.shows": { d: "home" }, "tc.docs.named": { t: ["Home"] } };
+  assert.equal(face(beside, { panes: beside, shared: byPage, ...left }).name, "shop", "or got a terminal beside it");
+  assert.equal(face(beside, { ...shows("home"), panes: beside, ...left }).name, "Home", "but not a name you gave it");
   assert.equal(face([]).name, "Terminal", "one with nothing in it yet");
 });
 
@@ -90,14 +105,14 @@ const DAY = 864e5,
   });
 // The Docs tab with `said` of the doc in it, and `needs` waiting.
 const docsTab = (said, needs = [], { tab = {}, name = "Docs", ...more } = {}) => {
-  const page = [pane({ program: null, mod: "tc-docs", name: "Docs" })];
+  const page = [pane({ pane: "d", program: null, mod: "tc-docs", name: "Docs" })];
   return face(page, {
     panes: page,
     tab: { named: true, name, ...tab },
     shared: {
-      "tc.docs.shows": { t: "docs" },
+      "tc.docs.shows": { d: "docs" },
       "tc.docs.needs": needs,
-      ...(said && { "tc.docs.shown": { t: { path: null, title: null, away: false, left: {}, ...said } } }),
+      ...(said && { "tc.docs.shown": { d: { path: null, title: null, away: false, left: {}, ...said } } }),
       ...more,
     },
   });

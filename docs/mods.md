@@ -8,16 +8,20 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **For how fast the panels are, run `node herdr-app/stress.mjs`.** It opens a private window on made-up docs, agents and spaces, as many as mine and five times that (`1 5`, or `20`), and says for each press how long until its page showed, until it held still, and the longest the window stood. `--code <folder>` times another checkout's `herdr-app`, for a before and after, and `--lamp-off` goes without the lamp. A size takes a minute or two. Times swing two to one while anything else runs, so compare runs taken one after the other. A test of your own calls its `measure()` with its data and steps.
 - **Ask for a long list of files a hundred at a time.** Herdr refuses the 1025th thing a mod waits for, and drops what our other panels start then too. A timer's step is cut off at 500ms, so work it does for every doc looks things up in a map, and passes `TIMER` to `oneRead`.
 - `try.sh down` doesn't delete the scratch folder, only the private space's state and the core files, so clean that folder up yourself.
-- **`tc-docs` is ours from scratch, so nothing in Herdr replaces it.** It is one page that changes in place, Home,
-  Agents, Docs or Activity. `shared/pages.js` lists
-  the four and knows which one a tab shows, `page-buttons.js` draws the four buttons that open them, in the sidebar's top row
+- **`tc-docs` is ours from scratch, so nothing in Herdr replaces it.** It is Home,
+  Agents, Docs and Activity, each up at most once in a tab, on any side of a session or of each other, and one alone changes in place.
+  `shared/pages.js` lists the four and knows which one each pane shows, `page-buttons.js` draws the four buttons that open them, in the sidebar's top row
   or, folded or very narrow, under it, and `docs-open.js` opens a page or a doc from
   anywhere, moves it, and closes it. The one row over a page is `shared/page-bar.js`: the page says what's in it (`bar()`),
-  `tc-pane` draws it in the header Herdr puts over every pane, and its buttons send the page `tc-docs.press=<command>`.
+  `tc-pane` draws it in the header Herdr puts over every pane, and its buttons send that page `tc-docs.to=<pane> press=<command>`.
+  Every page on screen hears a command, so one without `to=` goes to the page that can do it, or else the one used last (`heard` in `main.js`).
+  Herdr tells no page which pane it's in, so it hears it from the strip over it, which `tc-pane` draws right before it (`stripOver` in `pages.js`).
+  An id in its props would be simpler, and would give each page a `localStorage` of its own, with none of your open docs in it.
+  What's kept about a page is kept by its pane, never by its tab.
   What's still to answer in an open doc is a list under its tab, `shared/tab-asks.js`.
   Which doc the Docs tab is named after, whether it needs you, and which one it opens on are one rule, `shared/doc-tab.js`.
   Herdr's own name for that tab stays "Docs", so read `tabFace` for what the row shows.
-  `no-handle.mjs` takes Herdr's drag handle off a page beside a terminal, by writing to the document where Herdr keeps its tabs.
+  `no-handle.mjs` takes Herdr's drag handle off a page beside another pane, by writing to the document where Herdr keeps its tabs.
 - **Its Docs part**: `docs.js` reads a doc, and `store.js` finds the files and remembers
   what was read. What other mods use too is in `shared`: `markdown.js` splits a Markdown file
   into pieces, `page.js` draws them, and `docs-page.js` has the folders it lists, each read one folder deep, since a

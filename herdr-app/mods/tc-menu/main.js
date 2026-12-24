@@ -7,13 +7,13 @@
 // - Closing a pane, a tab or a space asks first while an agent in it is working or waits on you, and so does removing a worktree (shared/close-tab.js).
 // - A space's menu is told by the sidebar whether it's a worktree, so its rows don't come in after it opens.
 //
-// props: { tab: "pane" | "tab" | "space" | "new" | "copy", target }, as Herdr gives a terminal's. "copy" is ours, for what a
-// tooltip can only show (offersCopy in shared/open-menu.js).
+// props: { tab: "pane" | "tab" | "space" | "new" | "copy" | "page", target }, as Herdr gives a terminal's. "copy" is ours, for what a
+// tooltip can only show (offersCopy in shared/open-menu.js), and "page" for where one of our pages goes (shared/page-buttons.js).
 
 import { View, div, svg } from "gpui-kit";
 import { ScrollHandle, h_flex, v_flex } from "gpui-base";
 import { closeOverlay, knownAgents, props, setShared, shared, spaces, theme } from "herdr";
-import { checkoutOf, copyRows, newRows, paneRows, spaceRows, tabRows } from "./items.js";
+import { checkoutOf, copyRows, newRows, paneRows, placeRows, spaceRows, tabRows } from "./items.js";
 import { FLOAT_CLEAR, FLOAT_ENDS, FLOAT_PAD, ICON, ROW, TEXT, dress, lookOf, nested } from "./shared/look.js";
 import { Motion, NO_FILL, foldArrow, lights } from "./shared/motion.js";
 import { shaded } from "./shared/open-menu.js";
@@ -73,7 +73,9 @@ export default class Menu extends View {
           ? copyRows(target)
           : tab === "space"
             ? spaceRows(target, this.git)
-            : paneRows(target);
+            : tab === "page"
+              ? placeRows(target)
+              : paneRows(target);
   }
 
   choose(row, cx) {
@@ -179,7 +181,7 @@ export default class Menu extends View {
     const t = dress(this.motion.on(theme(), cx)),
       rows = this.rows(t),
       { box, line, faint } = lookOf(t),
-      framed = !["tab", "space", "new", "copy"].includes(props()?.tab);
+      framed = !["tab", "space", "new", "copy", "page"].includes(props()?.tab);
     const corner = nested(framed ? HERDRS : box, FLOAT_PAD + 1); // Its padding and the line around it in from the edge.
     const menu = v_flex()
       .id("tc-menu")
@@ -216,7 +218,7 @@ export default class Menu extends View {
                     .when(i === rows.length - 1, (el) => el.pb(FLOAT_ENDS))
                     .when(Boolean(row.line), (el) => el.child(div().mx(8).my(5).h(1).bg(line)))
                     .when(Boolean(row.title), (el) =>
-                      el.child(div().px(8).pt(8).pb(4).text_color(faint).child(row.title)),
+                      el.child(div().px(8).pt(8).pb(4).text_color(faint).truncate().child(row.title)),
                     )
                     .child(
                       h_flex()

@@ -1,6 +1,7 @@
-// Opens the page that Home, Agents, Docs and Activity share (pages.js), in a tab of its own or next to the session in
-// the shown tab so it can be read while the session works, as Settings > Look says. What to show travels through
-// shared state, since a command only reaches a page on screen.
+// Opens Home, Agents, Docs and Activity (pages.js). One that's up in the shown tab is gone to there. Else the page you used last
+// there turns to it, and with none up it opens in a tab of its own or next to the session, so it can be read while that works,
+// as Settings > Look says. `openAt` puts one on the side you pick. What to show travels through shared state, since a command only
+// reaches a page on screen.
 
 import {
   appHome,
@@ -25,13 +26,23 @@ import {
   NAMED,
   PAGES,
   askedFor,
+  dropKey,
   gave,
+  newKey,
+  noteAt,
+  noteOn,
+  pageAt,
   pageIn,
   pageOf,
+  pagesIn,
   sayPage,
+  sayUsed,
   shownPage,
-  stillOpen,
+  stillThere,
+  tabOf,
+  tradeNotes,
   turnBar,
+  usedIn,
 } from "./pages.js";
 
 export const slash = (p) => p.replace(/\\/g, "/");
@@ -44,111 +55,159 @@ export const inDocs = (path) => taskOf(slash(path), slash(home())) !== null;
 // "this doc" means. Herdr keeps its shared state in shared.json, which any program can read.
 export const HERE = "tc.docs.here";
 
-// The page in the shown tab, as one pane of it or its only one.
-export function shownDocs() {
-  const here = panes().filter((p) => p.tab === focused()?.tab),
-    page = here.find((p) => p.mod === MOD);
-  return page ? { pane: page.pane, alone: here.length === 1 } : null;
-}
-
-// The places Settings > Look offers, as the menu at the page's top right names them.
+// The places Settings > Look offers, as the menu at a page's top right and a right click on its button name them.
 export const PLACES = {
   tab: ["app-window", "In its own tab"],
   below: ["panel-bottom", "Below"],
+  above: ["panel-top", "Above"],
   beside: ["panel-right", "To the right"],
+  left: ["panel-left", "To the left"],
+};
+// Which way Herdr splits for each side. It only splits to the right or down, so for the other two the new page and what it's beside
+// change places.
+const SIDES = {
+  beside: { direction: "right" },
+  left: { direction: "right", swap: true },
+  below: { direction: "down" },
+  above: { direction: "down", swap: true },
 };
 export const usual = () => layoutOptions().docs_open ?? "tab";
-const pane = () => (usual() === "tab" ? "below" : usual()); // With nowhere to go back to.
-// Asks the page in `tab` to show something, or the one about to be made with none. The tab says so at once, and its
-// button lights with the press. `there` says that tab has a page already, so one made meanwhile leaves it alone.
-const ask = (want, tab = null) => {
-  setShared(HANDOFF, {
-    there: within(tab).some((p) => p.mod === MOD),
-    ...want,
-    tab,
-    at: Math.max(Date.now(), (shared(HANDOFF)?.at ?? 0) + 1),
-  });
-  if (tab && !want.stays) {
-    sayPage(tab, askedFor(want));
-    if (!want.path) turnBar(tab, askedFor(want));
-    if (askedFor(want) === "docs")
-      sayDoc(tab, { path: want.path, title: want.path && titleAt(want.path), left: leftIn(tab) });
-  }
-};
+const side = () => (usual() === "tab" ? "below" : usual()); // With nowhere to go back to.
 const allTabs = () => spaces().flatMap((s) => s.tabs);
 const within = (tab) => panes().filter((p) => p.tab === tab);
-const here = () => new Set((spaces().find((s) => s.active)?.tabs ?? []).map((tab) => tab.id));
+const thisSpace = () => spaces().find((s) => s.active);
+// The page a request goes to in the shown tab: the one that shows that already, or else the one you used last there.
+const upFor = (page) => pageAt(page, focused()?.tab) ?? usedIn(focused()?.tab);
 
-// For each tab with a page: the place it took and the terminal it's beside, or the one it was beside
-// or opened from before it got that tab, which is where its button takes it.
-const PLACED = "tc.docs.placed";
-const placed = () => shared(PLACED)?.[focused()?.tab] ?? null;
-function keepPlaced(tab, at) {
-  setShared(PLACED, { ...stillOpen(shared(PLACED)), [tab]: at });
+// Asks the page in `pane` to show something, or the one about to be made with `key`. The row over it says so at once, and its
+// button lights with the press.
+const ask = (want, { pane = null, key = null }) => {
+  setShared(HANDOFF, { ...want, pane, key, at: Math.max(Date.now(), (shared(HANDOFF)?.at ?? 0) + 1) });
+  if (!pane) return;
+  sayUsed(pane);
+  if (want.stays) return;
+  sayPage(pane, askedFor(want));
+  if (!want.path) turnBar(pane, askedFor(want));
+  if (askedFor(want) === "docs")
+    sayDoc(pane, { path: want.path, title: want.path && titleAt(want.path), left: leftIn(pane) });
+};
+// A page behind a zoomed pane isn't on screen, and hears no command either.
+const unzoom = (pane) => {
+  const over = within(tabOf(pane)).find((p) => p.zoomed && p.pane !== pane);
+  if (over) run("pane.zoom", { pane: over.pane });
+};
+// The same in the shown tab, where it's in sight at once. The keyboard goes along from another page, and never from a session.
+function turn(want, pane) {
+  ask(want, { pane });
+  const now = within(focused()?.tab).find((p) => p.pane === focused()?.pane);
+  unzoom(pane);
+  if (now?.mod === MOD && now.pane !== pane) run("pane.focus", { pane });
 }
-// Whether it could say yet: Herdr draws a new tab's page a moment before that tab counts as shown.
-export function cameFrom(from) {
-  if (!shownDocs()?.alone) return false;
-  keepPlaced(focused().tab, { ...placed(), ...from });
-  return true;
-}
+const show = (want) => {
+  const pane = upFor(askedFor(want));
+  if (pane) turn(want, pane);
+  else open(usual(), want);
+};
 
-// The terminal the page is or was beside, or the first one: in the shown tab, or in this space.
-function terminalNear(anywhere) {
-  const tabs = here(),
-    near = panes().filter((p) => p.terminal && (anywhere ? tabs.has(p.tab) : p.tab === focused()?.tab));
-  return near.find((p) => p.pane === placed()?.session) ?? near[0] ?? null;
-}
-
-// Where the page in the shown tab is, or null with none there or one put there some other way.
-export function shownPlace() {
-  const shown = shownDocs(),
-    at = placed();
-  if (shown?.alone) return "tab";
-  return shown && within(focused()?.tab).some((p) => p.pane === at?.session) ? at.place : null;
-}
-// Why the page can't go to `place` now, or null where it can.
-export function whyNot(place) {
-  const shown = shownDocs();
-  if (place === "tab" || !shown || terminalNear(shown.alone)) return null;
-  return shown.alone ? "This space has no terminal to put it next to" : "This tab has no terminal to put it next to";
-}
-
-function split(place, tab, session, beside = {}) {
-  run("pane.split", { direction: place === "beside" ? "right" : "down", mod: MOD, ...beside });
-  if (session) run("pane.focus", { pane: session });
-  keepPlaced(tab, { place, session: session ?? beside.pane ?? null });
-}
-
-// The terminal a tab of its own is opened from.
-function openedFrom() {
-  const session = (panes().find((p) => p.terminal && p.pane === focused()?.pane) ?? terminalNear(false))?.pane;
-  return session ? { session } : null;
+// The pane a page is or was beside, or else the first terminal, or with none any other pane: in its tab, or for one alone in it, in
+// this space.
+function neighbour(pane) {
+  const tab = tabOf(pane),
+    others = within(tab).filter((p) => p.pane !== pane),
+    tabs = new Set((thisSpace()?.tabs ?? []).map((one) => one.id));
+  const near = others.length ? others : panes().filter((p) => p.pane !== pane && tabs.has(p.tab));
+  return near.find((p) => p.pane === noteOn(pane)?.beside) ?? near.find((p) => p.terminal) ?? near[0] ?? null;
 }
 
-// Beside a session the page takes a pane and the session keeps the keyboard. A tab with only the
-// page in it is reused when this space has one. `want` is what to show.
+// Where the page in `pane` is, or null for one put there some other way.
+export function placeOf(pane) {
+  const own = within(tabOf(pane)),
+    note = noteOn(pane);
+  if (own.length === 1) return "tab";
+  // Once what it was put beside has closed it's still on that side of the rest.
+  return own.some((p) => p.pane === note?.beside) || (note?.tab && note.tab === tabOf(pane)) ? note.place : null;
+}
+// Whether its tab has other panes too many for one picture of where it is to be true: each side was one of some other pane.
+export const amongMany = (pane) => within(tabOf(pane)).length > 2;
+// Why it can't go to `place` now, or null where it can.
+export const whyNot = (pane, place) =>
+  place === "tab" || neighbour(pane) ? null : "This space has nothing to put it next to";
+
+// What Herdr refused to make has no page to wait for its key, which the next one made would take for its own.
+const making = (key, make) => {
+  try {
+    make();
+  } catch (err) {
+    dropKey(key);
+    throw err;
+  }
+};
+// Makes a page on that side of `by`, in the shown tab. What you were in keeps the keyboard, unless that was a page: then the
+// session it's put beside has it, or else the new one.
+function split(place, by, want) {
+  const { direction, swap } = SIDES[place],
+    now = panes().find((p) => p.pane === focused()?.pane),
+    key = newKey(by.tab, askedFor(want), { place, beside: by.pane });
+  ask(want, { key });
+  making(key, () => run("pane.split", { direction, mod: MOD, pane: by.pane }));
+  if (swap) run("pane.swap", { target: by.pane });
+  const back = now && now.mod !== MOD ? now : by.terminal ? by : null;
+  if (back) run("pane.focus", { pane: back.pane });
+}
+// The pane you're in, or the tab's first where that isn't known.
+function inHand() {
+  const all = within(focused()?.tab);
+  return all.find((p) => p.pane === focused()?.pane) ?? all[0] ?? null;
+}
+// The pane that `page` goes to a side of, opened or moved, or null with none: the one you're in, and from that page itself the
+// one it's beside.
+export function besideWhat(page) {
+  const up = pageAt(page, focused()?.tab),
+    now = inHand();
+  return up && (!now || now.pane === up) ? neighbour(up) : now;
+}
+// Whether the page in `pane` is on that side of `by` already.
+export const isThere = (pane, place, by) =>
+  placeOf(pane) === place && (place === "tab" || by?.pane === noteOn(pane)?.beside);
+// `want` is what to show, in a tab of its own or on that side of the pane you're in.
 function open(place, want) {
-  if (place !== "tab") {
-    ask({ from: null, ...want }, focused()?.tab);
-    split(place, focused()?.tab, focused()?.pane);
+  if (place === "tab") {
+    inTab(ownPage(askedFor(want)), want);
     return;
   }
-  inTab(ownTab(askedFor(want)), want);
+  const by = inHand();
+  if (by) split(place, by, want);
+  else inTab(null, want);
 }
-// In `tab`, or in a new one with none.
-function inTab(tab, want) {
-  ask({ from: openedFrom(), ...want }, tab);
-  if (tab) run("tab.select", { id: tab });
-  else run("tab.new", { mod: MOD, name: pageOf(askedFor(want)).name });
+// Where one opened now goes back to: the session you're in, or the one the page you're in is or was beside, or else the first in
+// this tab. With none at all nothing is said, so a page keeps the one it knew.
+function openedFrom() {
+  const { tab, pane } = focused() ?? {},
+    all = panes().filter((p) => p.terminal),
+    near = [pane, noteOn(pane)?.beside].map((one) => all.find((p) => p.pane === one)).find(Boolean),
+    session = near ?? all.find((p) => p.tab === tab);
+  return session ? { place: null, beside: session.pane } : {};
+}
+// In the page in `pane`, alone in its tab, or in a new tab with none. `from` is where its menu takes it back to.
+function inTab(pane, want, from = openedFrom()) {
+  if (pane) {
+    ask(want, { pane });
+    noteAt(pane, from);
+    run("tab.select", { id: tabOf(pane) });
+    return;
+  }
+  const page = askedFor(want),
+    key = newKey(null, page, from);
+  ask(want, { key });
+  making(key, () => run("tab.new", { mod: MOD, name: pageOf(page).name }));
 }
 // A tab the command palette just made for `page` goes to the one this space has already, so there's never a second.
 export function giveWay(page) {
   const tab = focused()?.tab,
-    other = ownTab(page);
+    other = ownPage(page);
   if (!other) return;
-  ask(page === "docs" ? { path: null } : { page }, other); // Docs is its list here too.
-  run("tab.select", { id: other });
+  ask(page === "docs" ? { path: null } : { page }, { pane: other }); // Docs is its list here too.
+  run("tab.select", { id: tabOf(other) });
   run("tab.close", { id: tab });
 }
 
@@ -168,18 +227,18 @@ export function retireHome() {
     if (!retired.has(old)) refused.add(old);
   }
 }
-// The new page knows it's Home by its tab: from the name of one of its own, and from what's noted for a half.
+// The new page knows it's Home by its tab's name, or from what's noted for a half.
 function replace(old, tab) {
   const held = within(tab),
     beside = held.find((p) => p.terminal),
     here = tab === focused()?.tab;
   // A space with the page in a tab already has a Home: another would be a second one, with nothing to say which is which.
   const space = spaces().find((s) => s.tabs.some((one) => one.id === tab)),
-    other = held.length === 1 && pageTabs(space).find((one) => one !== tab);
+    other = held.length === 1 && alonePages(space).find((one) => tabOf(one) !== tab);
   if (other) {
     if (here) {
-      ask({ page: "home" }, other);
-      run("tab.select", { id: other });
+      ask({ page: "home" }, { pane: other });
+      run("tab.select", { id: tabOf(other) });
     }
     retired.add(old);
     run("tab.close", { id: tab });
@@ -199,28 +258,25 @@ function replace(old, tab) {
   // Made first, since Herdr can refuse, and out of the old one's place. Split across the way that one was put there, it has
   // the place to itself once the old one closes: split the same way, it would share that room with the terminal.
   const place = shared("tc.home.placed")?.[tab] === "below" ? "below" : "beside";
-  run("pane.split", { direction: place === "beside" ? "down" : "right", mod: MOD, pane: old });
+  const key = newKey(tab, "home", { place, beside: beside?.pane ?? null });
+  making(key, () => run("pane.split", { direction: place === "beside" ? "down" : "right", mod: MOD, pane: old }));
   retired.add(old);
-  sayPage(tab, "home");
-  keepPlaced(tab, { place, session: beside?.pane ?? null });
   run("pane.close", { pane: old });
   if (here && beside) run("pane.focus", { pane: beside.pane });
 }
-// The tabs of `space` with only the page in them.
-function pageTabs(space) {
+// The pages of `space` that have a tab to themselves.
+function alonePages(space) {
   const all = panes();
-  return (space?.tabs ?? [])
-    .map((tab) => tab.id)
-    .filter((id) => {
-      const held = all.filter((p) => p.tab === id);
-      return held.length === 1 && held[0].mod === MOD;
-    });
+  return (space?.tabs ?? []).flatMap(({ id }) => {
+    const held = all.filter((p) => p.tab === id);
+    return held.length === 1 && held[0].mod === MOD ? [held[0].pane] : [];
+  });
 }
 // The one a press for `page` goes to from another tab of this space, or null: one on that page already, so it never
 // makes a second, or else the first.
-function ownTab(page) {
-  const others = pageTabs(spaces().find((s) => s.active)).filter((id) => id !== focused()?.tab);
-  return others.find((id) => pageIn(id) === page) ?? others[0] ?? null;
+function ownPage(page) {
+  const others = alonePages(thisSpace()).filter((pane) => tabOf(pane) !== focused()?.tab);
+  return others.find((pane) => pageIn(pane) === page) ?? others[0] ?? null;
 }
 
 // Each page is the same wherever it is, and every Docs has the same docs open, so a space's second one is only a tab to get
@@ -231,7 +287,9 @@ export function tidyTwins() {
   if (pageSending() || loadingTabs()) return;
   for (const space of spaces())
     for (const { id: page } of PAGES) {
-      const twins = pageTabs(space).filter((id) => pageIn(id) === page),
+      const twins = alonePages(space)
+          .filter((pane) => pageIn(pane) === page)
+          .map(tabOf),
         keep = twins.find((id) => id === focused()?.tab) ?? twins[0];
       for (const id of twins)
         if (
@@ -253,34 +311,58 @@ export function tidyTwins() {
     }
 }
 
-// Moves the page on screen. Herdr can't move a mod's pane, so another page opens and this one closes. `left` says what
-// it showed, and for a doc where in it, and `shape` which half it looks like, since one can have been dragged since its place was noted.
-export function moveDocs(place, left, shape) {
-  const shown = shownDocs(),
-    tab = focused()?.tab,
-    at = shownPlace();
-  if (!shown || (place === at && (place === "tab" || place === shape))) return;
-  const beside = terminalNear(shown.alone);
-  if (place !== "tab" && !beside) return;
-  const want = { ...left, from: place === "tab" && beside ? { place: at ?? pane(), session: beside.pane } : null };
-  if (place === "tab") open("tab", want);
-  else {
-    ask(shown.alone ? want : { ...want, there: false }, beside.tab); // The page there now is the one that closes.
-    if (shown.alone) run("tab.select", { id: beside.tab });
-    // A page already beside it takes over, since two in one tab would both answer a command.
-    if (!shown.alone || !within(beside.tab).some((p) => p.mod === MOD))
-      split(place, beside.tab, beside.pane, { pane: beside.pane });
+const ACROSS = { left: "beside", beside: "left", above: "below", below: "above" };
+// Moves the page in `pane` to a side of the pane it's beside, or of `by`, or to its own tab. Herdr can't move a mod's pane between
+// tabs or to another side, so another page opens and this one closes. `left` says what it showed and where in it, and `shape`
+// which half it looks like, since one can have been dragged since its place was noted.
+export function movePage(pane, place, left, shape, by = null) {
+  const tab = tabOf(pane),
+    alone = !onHalf(tab),
+    at = placeOf(pane),
+    nextTo = noteOn(pane)?.beside,
+    next = by ?? neighbour(pane),
+    stays = next?.pane === nextTo; // A side is only known of what it was put beside, while that's there.
+  if (!tab || (place === at && (place === "tab" || (stays && SIDES[place].direction === SIDES[shape].direction))))
+    return;
+  // To the other side of the same pane they trade places, so both keep their size and the page its script.
+  const across = next && stays && at && place === ACROSS[at];
+  if (across && SIDES[place].direction === SIDES[shape].direction) {
+    run("pane.swap", { pane, target: next.pane });
+    noteAt(pane, { ...noteOn(pane), place });
+    tradeNotes(pane, next.pane, ACROSS);
+    return;
   }
-  if (shown.alone) run("tab.close", { id: tab });
-  else run("pane.close", { pane: shown.pane });
+  if (place === "tab") {
+    const own = alonePages(thisSpace()).find((one) => one !== pane && pageIn(one) === askedFor(left));
+    inTab(own ?? null, left, { place: at ?? side(), beside: next?.pane ?? null });
+  } else {
+    if (!next) return;
+    // One that's up there already takes over, since a tab has each page once.
+    const up = next.tab === tab ? null : pageAt(askedFor(left), next.tab);
+    if (next.tab !== tab) run("tab.select", { id: next.tab });
+    if (up) ask(left, { pane: up });
+    else split(place, next, left);
+  }
+  if (alone) run("tab.close", { id: tab });
+  else run("pane.close", { pane });
+}
+// Puts `page` on a side of the pane you're in, or in a tab of its own, this time only. One that's up here already goes there.
+export function openAt(page, place) {
+  const up = pageAt(page, focused()?.tab),
+    want = page === "docs" ? { path: null } : { page };
+  if (up) {
+    unzoom(up);
+    run(`tc-docs.to=${up} move=${place}`);
+  } else if (place === "tab") openPageTab(page);
+  else open(place, want);
 }
 
 // A pane's header says the mod's own name until the pane has one, and then the page in it, unless someone named it.
 export function namePanes() {
   const ours = new Set(PAGES.map((page) => page.name));
-  for (const { mod, name, pane, tab } of panes())
+  for (const { mod, name, pane } of panes())
     if (mod === MOD && (!name || ours.has(name))) {
-      const says = pageOf(pageIn(tab))?.name ?? LIST;
+      const says = pageOf(pageIn(pane))?.name ?? LIST;
       if (name !== says)
         try {
           run("pane.rename", { pane, name: says });
@@ -317,19 +399,22 @@ export async function dropHandles() {
 const LIST = "Docs";
 
 const loadingTabs = () => machines().some((m) => m.layout === "loading");
-const keepNamed = (id, names) => setShared(NAMED, { ...stillOpen(shared(NAMED)), [id]: names });
+const keepNamed = (id, names) => setShared(NAMED, { ...stillThere(shared(NAMED)), [id]: names });
 
-// Names the tab `id`, which the page is in, for the page it shows. False once the page isn't in that tab any more. A tab of
-// terminals that a page was put beside keeps its own name.
-export function nameTab(id, page) {
-  const tabs = allTabs(),
-    tab = tabs.find((one) => one.id === id),
+// Names the tab the page in `pane` is in after it. False once it isn't there any more. A tab of terminals that a page was put
+// beside keeps its own name, and of several pages the first one names it, so it doesn't change with each press.
+export function nameTab(pane, page) {
+  const id = tabOf(pane),
+    tab = allTabs().find((one) => one.id === id),
     held = within(id);
-  if (!tab || !held.some((p) => p.mod === MOD)) return false;
+  if (!tab) return false;
+  if (pagesIn(id)[0] !== pane) return true;
   const { name } = pageOf(page),
     said = shared(NAMED)?.[id];
   if (said?.length > 1 && tab.name === said[0]) keepNamed(id, [tab.name]);
-  if (tab.name === name || !(gave(tab) || (!tab.named && held.length === 1))) return true;
+  // One made for a page is the page's to name, also once a terminal is put beside it.
+  if (!said && tab.named && tab.name === name && held.every((p) => p.mod === MOD)) keepNamed(id, [name]);
+  if (tab.name === name || !(gave(tab) || (!tab.named && held.every((p) => p.mod === MOD)))) return true;
   // Herdr refuses while it can't reach the tab's computer. The page asks again until it's named.
   try {
     run("tab.rename", { id, name });
@@ -340,64 +425,48 @@ export function nameTab(id, page) {
   return true;
 }
 
-const askForList = () => ask({ path: null }, focused()?.tab);
-// The page at Docs' list, whatever it was left on: what needs you leads it.
-export function openList() {
-  if (shownDocs()) askForList();
-  else open(usual(), { path: null });
-}
+// Docs at its list, whatever it was left on: what needs you leads it.
+export const openList = () => show({ path: null });
 
-// The page at the activity log, with one entry open when `id` names it, and its whole report too.
-export function openActivity(id = null, report = false) {
-  const want = { activity: { id, report } };
-  if (shownDocs()) ask(want, focused().tab);
-  else open(usual(), want);
-}
+// The activity log, with one entry open when `id` names it, and its whole report too.
+export const openActivity = (id = null, report = false) => show({ activity: { id, report } });
 
-// One of the four pages, in place of what the page on screen shows. Docs is always its list, whatever it was left on: the
-// doc is one press on its tab or on Back away.
-export function openPage(page) {
-  if (page === "docs") return openList();
-  if (shownDocs()) ask({ page }, focused().tab);
-  else open(usual(), { page });
-}
+// One of the four pages. Docs is always its list: the doc is one press on its tab or on Back away.
+export const openPage = (page) => (page === "docs" ? openList() : show({ page }));
 
 // One of them as a tab, wherever pages usually open: the one this space has on that page already, or else a new one, so no
 // other page gives up its tab. Docs is always its list, since the menu says Docs and not a doc.
 export function openPageTab(page) {
-  const has = pageTabs(spaces().find((s) => s.active)).filter((id) => pageIn(id) === page),
+  const has = alonePages(thisSpace()).filter((pane) => pageIn(pane) === page),
     docs = page === "docs";
-  if (!has.includes(focused()?.tab)) inTab(has[0] ?? null, docs ? { path: null } : { page });
-  else if (docs) askForList();
+  if (!has.some((pane) => tabOf(pane) === focused()?.tab)) inTab(has[0] ?? null, docs ? { path: null } : { page });
+  else if (docs) openList();
 }
 
-// A picture, big over the page that's on screen, or over Home with none.
+// A picture, big over the page you used last in the shown tab, or over Home with none.
 export function openPicture(path) {
-  const want = { picture: path, page: shownPage() ?? "home" };
-  if (shownDocs()) ask({ ...want, stays: true }, focused().tab);
+  const want = { picture: path, page: shownPage() ?? "home" },
+    pane = usedIn(focused()?.tab);
+  if (pane) turn({ ...want, stays: true }, pane);
   else open(usual(), want);
 }
 
 // A button's press shows its page and never closes one, so the same press always does the same.
 export function pressPage(page) {
-  if (page === "docs" || !shownDocs() || shownPage() !== page) openPage(page);
+  if (page === "docs" || shownPage() !== page) openPage(page);
 }
 
-// Whether the page in `tab`, or in the shown one, shares it with something else.
+// Whether the pages in `tab` share it with something else, or with each other.
 export const onHalf = (tab) => within(tab ?? focused()?.tab).length > 1;
 // The × of a page on half the window, which closes that half.
-export function closeHalf() {
-  const shown = shownDocs();
-  if (!shown || shown.alone) return;
+export function closeHalf(pane) {
+  if (!onHalf(tabOf(pane))) return;
   // Closing it stops its script before it notes that the answers went, so they could go again.
-  if (pageSending()) notify({ title: "Docs is still sending", body: "Close it once that's done.", level: "info" });
-  else run("pane.close", { pane: shown.pane });
+  if (pageSending(pane)) notify({ title: "Docs is still sending", body: "Close it once that's done.", level: "info" });
+  else run("pane.close", { pane });
 }
 
-// The page in `tab`, back in front, turns to the doc its tab named meanwhile (doc-tab.js).
-export const turnTo = (tab, path) => ask({ path, from: null }, tab);
+// The page in `pane`, back in front, turns to the doc its tab named meanwhile (doc-tab.js).
+export const turnTo = (pane, path) => ask({ path }, { pane });
 
-export function openDoc(path, question = null) {
-  if (shownDocs()) ask({ path, question, from: null }, focused()?.tab);
-  else open(usual(), { path, question });
-}
+export const openDoc = (path, question = null) => show({ path, question });

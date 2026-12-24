@@ -34,7 +34,8 @@
 //   image=<scale> for the first image enlarged, next-image and prev-image; picture=<over, menu, copy or path> for the pointer on the first image, a right click on it and what that offers; next-change and prev-change for what changed since you read it; next-question and prev-question for what the doc asks; next-ask for the next doc that needs you, next-ask=<path> for that one, and reading for the list at Worth reading; answer=<number and letter, like 20c>,
 //   recommended and send for a doc's questions; comment=<over, open, add, edit, remove, undo, cancel or whole> <part, from 1, or 0 for the verdict> <words> for a comment on it; font=<allo, literata, plex or source> for the reading font; ask=<path>#<question> for an open doc at that question; press=keys to give the page the keyboard back;
 //   step for the doc's button when it types or copies, and copy=<n>, wrap=<n> and type=<n> for the nth block of code;
-//   agents=<cards or steps>; move=<below, beside or tab> for where the page on screen goes, this time only.
+//   agents=<cards or steps>; move=<below, beside, left, above or tab> for where the page goes, this time only.
+//   `to=<pane> <command>` is for the page in that pane. Any other goes to one of the pages on screen (`isFor`).
 //   `page=<home, agents, docs or activity>` opens one of the four, and `budget=<dollars>` sets the week's on a plan with no
 //   windows, for the usage bars. `budget=300 month` is a month's, `budget=300 500 month` one with a limit past what you aim for, and `budget=0` takes it away.
 //   `wait=<path> from <terminal>` is how a session says a doc is finished, and its answers go to that terminal's session.
@@ -65,6 +66,7 @@ import {
   notify,
   focused,
   home,
+  panes,
   window,
 } from "herdr";
 import {
@@ -197,12 +199,12 @@ import { sayUnread } from "./shared/page-buttons.js";
 import { scaledTo } from "./zoom.js";
 import {
   HERE,
+  PLACES,
   folders,
+  keyOf,
   slash,
-  shownDocs,
-  cameFrom,
   dropHandles,
-  moveDocs,
+  movePage,
   namePanes,
   nameTab,
   giveWay,
@@ -215,7 +217,26 @@ import {
   turnTo,
 } from "./shared/docs-open.js";
 import { docIn, docShown, leftIn, sayDoc } from "./shared/doc-tab.js";
-import { HANDOFF, PAGES, keptPage, lampIn, madeFor, sayLamp, sayPage } from "./shared/pages.js";
+import {
+  HANDOFF,
+  PAGES,
+  keptPage,
+  lampIn,
+  madeFor,
+  pageAt,
+  pagesIn,
+  noteOn,
+  keepNote,
+  isFor,
+  askWho,
+  stripOver,
+  whoAsked,
+  sayLamp,
+  sayPage,
+  sayUsed,
+  tabOf,
+  usedIn,
+} from "./shared/pages.js";
 import {
   listOf,
   codeOf,
@@ -497,7 +518,6 @@ const markTip = (status) =>
 const isPage = (key) => [HOME, AGENTS, ACTIVITY].includes(key);
 const ASK_MOST = 160; // The most letters of a question, or of what's recommended, that the list under its doc's tab has.
 const LAST = "docs.last"; // The doc Docs showed last, for a tab that comes back to Docs after a reload, or "" for its list. Until then each copy knows its own.
-const CLAIMED = "tc.docs.claimed"; // When the last request that a page took as its own was made.
 
 export default class Docs extends View {
   init(_props, cx) {
@@ -522,11 +542,14 @@ export default class Docs extends View {
     this.error = null;
     if (!this.row) {
       this.open = this.onlyPicture ? [this.onlyPicture.doc.key] : openDocs();
+      // The pane it's in, and the tab that's in, once it can tell. Until then it's on what any page showed last.
+      this.me = null;
+      this.at = null;
+      this.askedWho = 0; // How often it asked.
       const active = this.onlyPicture ? this.onlyPicture.doc.key : localStorage.getItem("active");
       this.active = isPage(active) || this.open.includes(active) ? active : null;
       this.activity = new ActivityPage(cx);
       this.home = new HomePage(this.activity.log);
-      this.at = null; // The tab it's in, once it can tell.
       // Herdr makes scroll handles only outside a render, so each is made as its doc opens.
       this.scrolls = new Map(["list", ACTIVITY, ...this.open].map((key) => [key, ScrollHandle.new()]));
       this.savedAt = new Map(); // Where docs saved while another was up go on from, by key.
@@ -554,12 +577,10 @@ export default class Docs extends View {
       this.glide = new Glide();
       this.drawnIn = 0;
       this.taken = 0;
-      this.born = shared(HANDOFF)?.at ?? 0;
-      this.claimed = null;
       this.last = null;
       this.settling = this.settled = false;
       this.noted = new Map();
-      this.from = null;
+      this.landing = null; // How far down a page that moved here was.
       this.query = "";
       this.unfolded = new Set(JSON.parse(localStorage.getItem("unfolded") ?? "[]")); // The task folders open in the list, and the older days and kinds.
       this.harnesses = new Harnesses();
@@ -579,6 +600,7 @@ export default class Docs extends View {
         const doc = (await this.load(cx)) && this.docs.find((d) => d.key === key);
         return doc && !doc.stale ? doc : null;
       }, this.comments);
+      this.answers.pane = () => this.me;
       this.answers.wentBy = (doc, list, cx) => {
         if (!this.onlyPicture) this.toNext(doc, list.at(-1), cx);
       }; // A picture on its own has no page to move.
@@ -704,7 +726,8 @@ export default class Docs extends View {
       saveNext();
       namePanes();
       dropHandles();
-      this.nameOwnTab(cx);
+      this.findOwnPane(cx);
+      this.land(cx);
       this.activity.find(cx);
       this.comeBack();
       this.takeHandoff(cx);
@@ -746,7 +769,7 @@ export default class Docs extends View {
         try {
           while (!this.docs && !this.error) await cx.sleep(20); // One sent as the page opens waits for its docs.
           if (!this.docs) await this.load(cx); // They couldn't be read then, and may be now.
-          this.runCommand(command, cx);
+          this.obey(command, cx);
         } catch (e) {
           console.log(`tc-docs: ${command} failed: ${e?.message ?? e}`);
         }
@@ -757,8 +780,9 @@ export default class Docs extends View {
 
   // A page that has the doc up says it itself.
   bringBack() {
+    const up = pagesIn(focused()?.tab).map((pane) => docShown(pane)?.path);
     for (const { doc, says } of bringBack(this.docs))
-      if (docShown(focused()?.tab)?.path !== doc.path)
+      if (!up.includes(doc.path))
         notify({ title: "Docs closed while it was sending", body: `${says} It's on “${doc.title}”.`, level: "error" });
   }
   // The row is always on screen, so it does what no page may be there for.
@@ -950,7 +974,7 @@ export default class Docs extends View {
     if (!key || isPage(key) || asked()) return;
     const doc = await readAlone(key, () => cx.sleep(1));
     while (doc && !this.docs && !this.at) await cx.sleep(20);
-    if (!doc || this.docs || this.active !== key || asked() || (keptPage(this.at) ?? "docs") !== "docs") return;
+    if (!doc || this.docs || this.active !== key || asked() || (keptPage(this.me) ?? "docs") !== "docs") return;
     this.early = [doc];
     this.resume(doc);
     cx.notify();
@@ -1003,6 +1027,11 @@ export default class Docs extends View {
   // What was being typed as Docs was reloaded goes on in its box, once the docs are here.
   typeOn(cx) {
     const typed = this.wasTyping;
+    // With another page beside it, only the one it was typed in goes on, so each waits until it knows its pane.
+    if (typed && !keeps.mine(typed) && pagesIn(focused()?.tab).length > 1 && this.me !== typed.left.pane) {
+      if (this.me) this.wasTyping = null;
+      if (this.me || !keeps.overdue(typed)) return; // With no strip to tell it, the words still go somewhere.
+    }
     if (typed && !keeps.mine(typed) && this.drew && !keeps.claim(typed)) {
       this.wasTyping = null;
       cx.notify();
@@ -1021,10 +1050,8 @@ export default class Docs extends View {
     if (!typed.shown) {
       typed.shown = true;
       // It's in the tab in front, so it needn't find that out, nor turn to the page it had.
-      if (focused()?.pane === typed.left.pane) {
-        this.at = focused()?.tab ?? null;
-        this.settled = true;
-      }
+      if (focused()?.pane === typed.left.pane && !this.me) this.isIn(typed.left.pane);
+      if (this.me === typed.left.pane) this.settled = true;
       if (this.here() !== page && keeps.has(typed)) this.show(page, cx, true); // Without the keyboard, someone went there since.
     }
     const there = this.here() === page,
@@ -1075,6 +1102,25 @@ export default class Docs extends View {
     }
   }
 
+  obey(command, cx) {
+    const mine = this.heard(command);
+    if (!mine) return;
+    if (mine !== command) sayUsed(this.me); // Pressed on its own row. Others can be from no press at all.
+    this.runCommand(mine, cx);
+  }
+  // What a command asks of this page, or null when it's for another one. Every page on screen hears each, so the row over a
+  // page names it, and with none named it's for the page that can do it, or the one you used last.
+  heard(command) {
+    const [, pane, asks] = /^to=(\S+) (.+)$/s.exec(command) ?? [];
+    if (pane) return (this.me ?? (pagesIn(focused()?.tab).length === 1 ? pane : null)) === pane ? asks : null;
+    const tab = this.at,
+      [, page] = /^page=(.+)$/.exec(command) ?? [],
+      any = /^(?:back|forward|close|press=.+|move=.+)$/.test(command);
+    if (!this.me || pagesIn(tab).length < 2) return command;
+    const its = any ? null : (page ?? (command.startsWith("agents=") ? AGENTS : "docs"));
+    return ((its && pageAt(its, tab)) ?? usedIn(tab)) === this.me ? command : null;
+  }
+
   // `press=<command>` is the row over the page, whose clicks slide the page as any other's do.
   runCommand(command, cx, clicked = false) {
     if (command === "press=keys") this.handle.focus(); // From a list in the row that closed with nothing picked.
@@ -1099,7 +1145,7 @@ export default class Docs extends View {
     else if (command === "highlights" && this.doc()) this.setHighlighted(this.doc(), !this.highlighted(this.doc()));
     else if (command.startsWith("font=")) this.pickFont(command.slice(5));
     else if (command.startsWith("project=")) showOnly(command === "project=all" ? null : command.slice(8));
-    else if (/^move=(below|beside|tab)$/.test(command)) {
+    else if (command.startsWith("move=") && command.slice(5) in PLACES) {
       if (clicked) this.moveTo(command.slice(5), cx);
       else this.move(command.slice(5));
     } else if (command === "wide" && this.doc()) this.setWide(this.doc(), !this.isWide(this.doc()));
@@ -1188,21 +1234,15 @@ export default class Docs extends View {
     }
   }
 
-  // Whether a request is this copy's, or null while it can't tell. It names the tab it's for, or none for one about to
-  // be made. One already there as this copy was made is what it was made for, unless another has claimed it or the tab
-  // it names had a page then. After a reload every copy starts again, and doesn't know its tab until it has been
-  // looked at for a moment, so it waits.
+  // Whether a request is this page's, or null while it can't tell. It names the pane it's for, or the key of one about to be made.
   isMine(want) {
-    if (this.claimed === want.at) return true;
-    if (this.at) return this.at === want.tab;
-    if (shared(CLAIMED) === want.at) return false;
-    return want.at <= this.born && !want.there ? true : null;
+    if (!want.key && !want.pane) return false;
+    return this.me ? isFor(want, this.me) : null;
   }
 
   // A doc asked for before the list has loaded waits for it.
   takeHandoff(cx) {
     const want = shared(HANDOFF);
-    if (this.from && (cameFrom(this.from) || Date.now() - want.at > HANDOFF_MS)) this.from = null;
     if (!want || want.at <= this.taken) return;
     const mine = this.isMine(want);
     if (mine === null) return;
@@ -1210,11 +1250,7 @@ export default class Docs extends View {
       this.taken = want.at;
       return;
     }
-    if (this.claimed !== want.at) {
-      this.claimed = want.at;
-      if (!want.there) setShared(CLAIMED, want.at);
-    } // One that names a page's own tab is no other's.
-    const turns = want.there && !want.path && !want.stays; // A press on a page's button, which the fill slides for.
+    const turns = Boolean(want.pane) && !want.path && !want.stays; // A press on a page's button, which the fill slides for.
     if (turns) hush(SLIDES);
     if (want.path && !this.docs) {
       if (this.error && Date.now() - want.at <= HANDOFF_MS) this.readSince(want.at, cx); // They may be readable now.
@@ -1235,12 +1271,14 @@ export default class Docs extends View {
       return;
     this.taken = want.at;
     if (Date.now() - want.at > HANDOFF_MS) return;
-    this.told = true;
+    if (want.key) sayUsed(this.me); // One just made is the one used last.
+    this.told = this.taking = true;
     this.turning = turns;
     try {
       this.takes(want, cx);
+      this.takeAlong(want);
     } finally {
-      this.turning = false;
+      this.taking = this.turning = false;
     }
   }
   // Shows what was asked for.
@@ -1253,13 +1291,11 @@ export default class Docs extends View {
     }
     if (want.page) {
       this.showPage(want.page, cx);
-      this.from = want.from ?? null;
       cx.notify();
       return;
     }
     if (want.activity) {
       this.show(ACTIVITY, cx);
-      this.from = want.from ?? null;
       if (want.activity.id) this.activity.ask(want.activity.id, want.activity.report, cx);
       cx.notify();
       return;
@@ -1272,7 +1308,6 @@ export default class Docs extends View {
         )
       : null;
     this.show(key && this.docs.find((d) => d.path === key).key, cx);
-    this.from = want.from ?? null;
     // A page that moved goes on from the line it was at, once the doc is drawn.
     if (want.place && want.place.hash === this.doc()?.hash)
       this.held = { ...want.place, down: null, moved: false, anchor: null, until: Date.now() + HOLD };
@@ -1281,21 +1316,46 @@ export default class Docs extends View {
     cx.notify();
   }
 
+  // What a page that moved brings: how far down it was, and where Back and Forward go, unless it goes on in one that has its own.
+  takeAlong({ key, past, future, down }) {
+    if (key && past) Object.assign(this, { past, future });
+    if (down) this.landing = { ...down, here: this.here(), until: Date.now() + HANDOFF_MS };
+  }
+  // Goes there once the page is drawn. It's as far down for its height, since it's as wide as its new place now.
+  land(cx) {
+    if (!this.landing) return;
+    const { y, of, here, until } = this.landing,
+      scroll = this.scrollOf(here),
+      tall = scroll?.content_size().height ?? 0;
+    if (here !== this.here() || Date.now() > until) this.landing = null;
+    if (!this.landing || !this.docs || !this.drew || tall <= (scroll?.viewport_size().height || Infinity)) return;
+    this.landing = null;
+    const top = Math.round((y * tall) / of);
+    if (here === ACTIVITY) this.activity.goTop(scroll, top, this.height);
+    else {
+      const item = here === null ? this.sections.length + 1 : 0;
+      cx.spawn((cx) => this.glide.to(scroll, () => ({ item, tops: [top], at: 0 }), cx, { atOnce: true }));
+    }
+    cx.notify();
+  }
+  // How far down `here` is, for any of the pages and the list.
+  scrollOf(here) {
+    return [HOME, AGENTS].includes(here) ? this.home.scrolls.get(here) : this.scrolls.get(here ?? "list");
+  }
+
   // Whether a press on a page's button can be done in the draw it brings, so the window is drawn once for it and not twice.
-  // Only while nothing it does on the way is what no draw may: leaving a doc, Find, a menu or the page you came from writes or
+  // Only while nothing it does on the way is what no draw may: leaving a doc, Find or a menu writes or
   // moves the keyboard, a doc opened in another space has no handle for its place yet, and `docs` can turn back to a doc.
   turnsNow(want) {
     return Boolean(
-      want.there &&
+      want.pane &&
       this.docs &&
-      this.at &&
-      this.at === want.tab &&
+      this.me === want.pane &&
       !want.path &&
       !want.picture &&
       want.page !== "docs" &&
       !want.activity?.id &&
       !this.doc() &&
-      !this.from &&
       !this.zoomed &&
       !this.search.open &&
       !this.rowMenu.open &&
@@ -1386,9 +1446,24 @@ export default class Docs extends View {
     localStorage.setItem("active", this.active ?? "");
   }
 
+  // Whether another page in the tab shows what `key` is on, so it's the one that goes there and this one stays.
+  isBeside(key) {
+    const page = isPage(key) ? key : "docs";
+    if (!this.me || page === this.pageId()) return false;
+    const up = pageAt(page, this.at);
+    return up !== null && up !== this.me;
+  }
+  goesBeside(key) {
+    if (!this.isBeside(key)) return false;
+    const doc = this.doc(key);
+    if (doc) openDoc(doc.path);
+    else openPage(isPage(key) ? key : "docs");
+    return true;
+  }
   // Shows a doc, opening it if it isn't, another page, or the list for null. Opening one fades in. A tab or a
   // key is just there, since going between open docs that way happens too often to animate.
   show(key, cx, moving = false) {
+    if (!moving && !this.taking && this.goesBeside(key)) return;
     if (this.owes && !this.turning) this.comeBack(); // Gone on before the tick was there, so it's about the page still here.
     const doc = this.doc(key),
       to = doc || isPage(key) ? key : null;
@@ -1487,7 +1562,10 @@ export default class Docs extends View {
     return isPage(this.active) ? this.active : "docs";
   }
   showPage(id, cx) {
-    if (id !== this.pageId()) this.show(id === "docs" ? (this.last ?? localStorage.getItem(LAST)) || null : id, cx);
+    if (id === this.pageId()) return;
+    const said = this.last === null && this.me ? docShown(this.me) : null,
+      last = this.last ?? (said ? (said.path && keyOf(said.path)) || "" : localStorage.getItem(LAST));
+    this.show(id === "docs" ? last || null : id, cx);
   }
 
   // A pane too narrow for more than about one doc's tab.
@@ -1519,10 +1597,10 @@ export default class Docs extends View {
   here() {
     return this.doc() || isPage(this.active) ? this.active : null;
   }
-  // Where Back or Forward would land, passing over a doc that's gone.
+  // Where Back or Forward would land, passing over a doc that's gone, and what another page beside this one is on.
   ahead(way) {
     return (way === "back" ? this.past : this.future).findLastIndex(
-      (key) => key !== this.here() && (key === null || isPage(key) || this.doc(key)),
+      (key) => key !== this.here() && (key === null || isPage(key) || this.doc(key)) && !this.isBeside(key),
     );
   }
   go(way, cx, clicked = false) {
@@ -2057,44 +2135,93 @@ export default class Docs extends View {
       resuming: true,
     };
   }
-  // The tab says which page is in it. Herdr doesn't tell a page which tab it's in, but it only draws the one
-  // on screen, so it's in the shown tab once it was drawn before each of two ticks that found the same one shown.
-  // One draw isn't enough: a page is drawn a moment before its tab counts as shown, or on the way past it. A page
-  // that took another's tab finds its own the same way, the next time it's looked at.
-  nameOwnTab(cx) {
-    const page = shownDocs(),
-      shown = page ? focused().tab : null,
-      came = shown !== this.seenIn;
-    this.drawnIn = shown && !came && this.drew ? this.drawnIn + 1 : 0;
-    this.seenIn = shown;
-    this.drew = false;
-    // Its row waited for this, and nothing else may draw it again.
-    if (this.drawnIn >= 2 && shown !== this.at) {
-      this.at = shown;
-      this.sayBarSoon(cx);
+  // Which pane it's in, by the strip over it (shared/pages.js): it asks in its first draw and hears it in the next.
+  lookUp(cx) {
+    if (this.me || this.onlyPicture || checking()) return;
+    const asked = whoAsked(),
+      pane = this.sawAsked !== undefined && asked !== this.sawAsked ? stripOver() : null;
+    this.sawAsked = asked;
+    if (pane) cx.timer.after(0, (cx) => this.foundPane(pane, cx));
+    else if (!this.askedWho) {
+      this.askedWho++;
+      cx.timer.after(0, askWho);
     }
-    // Its tab it learns without the list, so a press still works where the docs can't be read.
-    if (this.docs && !this.settled && shown && shown === this.at) {
-      this.settled = true;
-      this.settleIn(page.alone, cx);
-    }
-    if (this.drawnIn >= 2 && page.alone) this.tab = shown;
-    if (this.docs && this.tab && !nameTab(this.tab, this.pageId())) this.tab = null;
-    // Nothing else may draw it again, and asked for more often a page out of sight would never stop.
-    if (shown && shown !== this.at && (came || this.drawnIn === 1)) cx.notify();
   }
-  // Nobody said what to show here: after a reload it's what this tab had, and in one the command palette made, the page
-  // that names it, Docs on its list. Every copy starts from the page any of them showed last, and nothing takes someone
-  // away from one they went to meanwhile.
+  foundPane(pane, cx) {
+    if (this.me) return;
+    this.isIn(pane);
+    keepNote(pane);
+    this.takeHandoff(cx);
+    const was = this.showed();
+    // Before the list is here, what it had shows at once.
+    if (!this.docs && !this.told && !this.past.length && was !== null && was !== (this.active ?? "")) {
+      this.active = isPage(was) || this.open.includes(was) ? was : null;
+      cx.spawn((cx) => this.readEarly(cx));
+    }
+    this.findOwnPane(cx);
+    this.sayBarSoon(cx); // Its row waited for this.
+    cx.notify();
+  }
+  // Whether another page beside it could be the one that showed what this one is on, so neither shows it yet.
+  unsure() {
+    return !this.me && this.askedWho < 3 && pagesIn(focused()?.tab).length > 1;
+  }
+  // With no strip of ours over it, a page that's alone in its tab still finds its pane, since Herdr only draws those on screen: it's
+  // in the shown tab once it was drawn before each of two ticks that found the same one shown. One draw isn't enough: a page is
+  // drawn a moment before its tab counts as shown, or on the way past it. With another there it asks again.
+  findOwnPane(cx) {
+    const tab = focused()?.tab;
+    if (!this.me) {
+      const all = pagesIn(tab),
+        came = tab !== this.seenIn;
+      this.drawnIn = all.length && !came && this.drew ? this.drawnIn + 1 : 0;
+      if (this.drawnIn >= 2 && all.length === 1) {
+        this.foundPane(all[0], cx);
+        return;
+      }
+      if (this.drawnIn >= 2 && this.askedWho < 3) {
+        this.askedWho++;
+        askWho();
+      }
+      // Nothing else may draw it again, and asked for more often a page out of sight would never stop.
+      if (all.length && (came || this.drawnIn === 1)) cx.notify();
+    }
+    this.seenIn = tab;
+    this.drew = false;
+    if (!this.me) return;
+    // Its pane it learns without the list, so a press still works where the docs can't be read.
+    if (this.docs && !this.settled && tab === this.at) {
+      this.settled = true;
+      this.settleIn(!onHalf(tab), cx);
+    }
+    if (focused()?.pane === this.me) sayUsed(this.me);
+    if (this.docs) nameTab(this.me, this.pageId());
+  }
+  isIn(pane) {
+    this.me = pane;
+    this.at = tabOf(pane);
+  }
+  // What it showed last: a page, a doc's key, or "" for the list. Null when it never said.
+  showed() {
+    const page = this.me && keptPage(this.me);
+    if (page !== "docs") return page || null;
+    const said = docShown(this.me);
+    return said ? (said.path ? keyOf(said.path) : "") : null;
+  }
+  // Nobody said what to show here: after a reload it's what this pane had, and in a tab the command palette made, the page
+  // that names it, Docs on its list. Nothing takes someone away from one they went to meanwhile.
   settleIn(alone, cx) {
-    const kept = keptPage(this.at),
-      made = alone ? madeFor(this.at) : null;
+    const kept = keptPage(this.me),
+      had = kept === "docs" ? this.showed() : null, // Its own doc, since each Docs is on one.
+      made = alone && !noteOn(this.me)?.page ? madeFor(this.at) : null;
     if (this.told || this.past.length) return;
     if (kept || made) {
-      this.settling = true;
-      if (kept || made !== "docs") this.showPage(kept ?? made, cx);
+      this.settling = this.taking = true;
+      if (had !== null && (!had || this.open.includes(had))) {
+        if ((had || null) !== this.here()) this.show(had || null, cx);
+      } else if (kept || made !== "docs") this.showPage(kept ?? made, cx);
       else this.show(null, cx);
-      this.settling = false;
+      this.settling = this.taking = false;
       cx.notify();
     } // The doc it leaves was another tab's.
     if (!kept && made) giveWay(made);
@@ -2109,8 +2236,8 @@ export default class Docs extends View {
     if (!this.settled || !this.docs) return;
     // On another page the tab has been opened since, so the doc you go to from there is the one you asked for.
     if (this.pageId() !== "docs") {
-      const said = docShown(this.at);
-      if (said?.away) sayDoc(this.at, { ...said, away: false });
+      const said = docShown(this.me);
+      if (said?.away) sayDoc(this.me, { ...said, away: false });
       return;
     }
     const tab = spaces()
@@ -2119,21 +2246,21 @@ export default class Docs extends View {
       want = shared(HANDOFF);
     if (!tab || want?.at > this.taken) return;
     // One asked for while its tab was behind is about to be in front.
-    if (!tab.active && want?.tab === this.at && Date.now() - want.at < SOON) return;
-    const turns = tab.active && docShown(this.at)?.away ? docIn(tab, !onHalf(this.at)).turns : null;
-    if (turns) turnTo(this.at, turns);
+    if (!tab.active && want && this.isMine(want) && Date.now() - want.at < SOON) return;
+    const turns = tab.active && docShown(this.me)?.away ? docIn(this.me, tab, !onHalf(this.at)).turns : null;
+    if (turns) turnTo(this.me, turns);
     else this.sayDoc(!tab.active);
   }
   sayDoc(away) {
     const doc = this.doc(),
       gone = this.wentOn;
     this.wentOn = null;
-    sayDoc(this.at, { path: doc?.path ?? null, title: doc?.title ?? null, away, left: leftIn(this.at, gone) });
+    sayDoc(this.me, { path: doc?.path ?? null, title: doc?.title ?? null, away, left: leftIn(this.me, gone) });
   }
   // One still asked for something has yet to turn to it.
   sayShown() {
     if (this.settled && this.onScreen() && !((shared(HANDOFF)?.at ?? 0) > this.taken)) {
-      sayPage(this.at, this.pageId());
+      sayPage(this.me, this.pageId());
     }
   }
 
@@ -2198,15 +2325,23 @@ export default class Docs extends View {
     const doc = this.doc();
     if (doc) this.answers.keepNotes(doc);
     this.comments.keep();
-    const here = this.here();
-    moveDocs(
-      place,
+    const here = this.here(),
+      scroll = this.scrollOf(here),
+      y = scroll?.offset().y ?? 0,
+      { past, future } = this,
+      by = panes().find((p) => p.pane === focused()?.pane && p.tab === this.at && p.pane !== this.me);
+    const shows =
       here === ACTIVITY
         ? { activity: this.activity.place() }
         : isPage(here)
           ? { page: here }
-          : { path: doc?.path ?? null, place: this.readAt() },
+          : { path: doc?.path ?? null, place: this.readAt() };
+    movePage(
+      this.me,
+      place,
+      { ...shows, past, future, ...(!doc && y > 0 && { down: { y, of: scroll.content_size().height } }) },
       this.shape(),
+      by, // A right click on its button puts it by the pane you're in.
     );
     this.taken = shared(HANDOFF)?.at ?? this.taken; // For the page that takes over, and this one can run once more before it closes.
   }
@@ -4737,7 +4872,7 @@ export default class Docs extends View {
   }
   // Said once a draw is over, since every page is drawn again when it changes, and not in the middle of an answer closing up.
   sayBarSoon(cx) {
-    if (this.at)
+    if (this.me)
       this.saying ??= cx.timer.after(playing(), () => {
         this.saying = null;
         this.sayBar();
@@ -4745,11 +4880,11 @@ export default class Docs extends View {
   }
   sayBar() {
     // Until the docs are read their tabs have no names, so the row keeps the ones it had.
-    if (!this.at || !this.width) return;
-    const tabs = !this.docs && this.open.length > 0 && barIn(this.at).docs;
+    if (!this.me || !this.width) return;
+    const tabs = !this.docs && this.open.length > 0 && barIn(this.me).docs;
     if (tabs && !isPage(this.active)) return;
     const bar = oneRead(() => this.bar());
-    sayBar(this.at, tabs ? { ...bar, docs: tabs.map((tab) => ({ ...tab, on: false })) } : bar);
+    sayBar(this.me, tabs ? { ...bar, docs: tabs.map((tab) => ({ ...tab, on: false })) } : bar);
   }
 
   header(t, doc, width) {
@@ -6986,9 +7121,9 @@ export default class Docs extends View {
   lamp(t, cx) {
     const now = () => ({ ...this.light, off: this.isDown(), inside: this.isStacked() }),
       says = now(),
-      said = this.at ? (lampIn(this.at) ?? says) : says;
-    if (this.at && JSON.stringify(says) !== JSON.stringify(lampIn(this.at)))
-      cx.timer.after(0, () => sayLamp(this.at, now())); // Not in a draw, since every mod draws again. Asked again, since the window's new height comes a draw before the page's.
+      said = this.me ? (lampIn(this.me) ?? says) : says;
+    if (this.me && JSON.stringify(says) !== JSON.stringify(lampIn(this.me)))
+      cx.timer.after(0, () => sayLamp(this.me, now())); // Not in a draw, since every mod draws again. Asked again, since the window's new height comes a draw before the page's.
     return {
       lamp: said.id ? [pageLamp(t, said, this.width)] : [],
       edge: pageEdge(t, Boolean(said.off), this.width),
@@ -6998,16 +7133,15 @@ export default class Docs extends View {
   isStacked() {
     const zoom = settings().zoom ?? 1,
       all = globalThis.window?.viewport_size?.().height ?? 0;
-    return !shownDocs()?.alone && this.height > 0 && all / zoom - this.height > STACKED;
+    return onHalf(this.at) && this.height > 0 && all / zoom - this.height > STACKED;
   }
   // An enlarged picture covers the page, so there's nothing under the row then.
   isDown() {
-    const at = this.here(),
-      scroll = [HOME, AGENTS].includes(at) ? this.home.scrolls.get(at) : this.scrolls.get(at ?? "list");
+    const scroll = this.scrollOf(this.here());
     return this.zoomed?.phase !== "open" && (scroll?.offset().y ?? 0) > DOWN;
   }
   followLamp(cx) {
-    if (this.at && this.isDown() !== Boolean(lampIn(this.at)?.off)) cx.notify();
+    if (this.me && this.isDown() !== Boolean(lampIn(this.me)?.off)) cx.notify();
   }
 
   render(cx) {
@@ -7025,12 +7159,13 @@ export default class Docs extends View {
     const t = dress(this.motion.on(theme(), cx));
     if (this.sender) return this.sender.render(t);
     if (this.row) return this.sidebarRow(t, cx);
+    this.lookUp(cx);
     const want = shared(HANDOFF);
-    if (want?.at > this.taken && (!this.at || this.at === want.tab)) {
+    if (want?.at > this.taken && this.isMine(want) !== false) {
       if (this.turnsNow(want)) this.takeHandoff({ notify() {}, timer: cx.timer, spawn: (task) => cx.spawn(task) });
       else cx.timer.after(0, (cx) => this.takeHandoff(cx));
     } // At once, and not up to a tick later.
-    else if (docShown(this.at)?.away)
+    else if (docShown(this.me)?.away)
       cx.timer.after(0, (cx) => {
         this.comeBack();
         this.takeHandoff(cx);
@@ -7056,7 +7191,7 @@ export default class Docs extends View {
     // First, since each page says its lamp as it's drawn. Agents and Activity have none.
     if (!covered) this.light = null;
     const shows =
-      this.width <= 0
+      this.width <= 0 || this.unsure()
         ? null
         : [HOME, AGENTS].includes(this.here())
           ? this.comes(div())
@@ -7085,6 +7220,7 @@ export default class Docs extends View {
                         cheer: () => this.cheer(),
                         projectOf: (doc) => this.projectOf(doc),
                         looking: this.looking(),
+                        anchor: this.glide.anchor(this.scrollOf(this.here())),
                       },
                       cx,
                     ),

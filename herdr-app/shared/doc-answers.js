@@ -138,11 +138,14 @@ export const goingSince = (doc, key) => {
     isFresh = (at) => Date.now() - (at ?? 0) < SEND_LIMIT;
   return (isFresh(sending) && goes?.[key]) || (isFresh(next?.at) && next.goes[key]) || 0;
 };
-// Whether the Docs page is sending anything now, or has more waiting its turn, which closing the page would cut short.
-export const pageSending = () =>
-  Object.values(read(ANSWERS) ?? {}).some((kept) =>
-    [kept.sendId?.startsWith("page-") && kept.sending, kept.next?.at].some((at) => Date.now() - (at || 0) < SEND_LIMIT),
-  );
+// Whether a Docs page is sending anything now, or has more waiting its turn, which closing the page would cut short. With `pane`,
+// not one known to be another page's, whose id ends in "@" and its pane. What waits behind a send doesn't say whose it is.
+export const pageSending = (pane = null) =>
+  Object.values(read(ANSWERS) ?? {}).some(({ sendId, sending, next }) => {
+    const [id, by] = (sendId ?? "").split("@"),
+      mine = id.startsWith("page-") && !(pane && by && by !== pane);
+    return [mine && sending, next?.at].some((at) => Date.now() - (at || 0) < SEND_LIMIT);
+  });
 // Whether the send a doc is held by is another than `id`. That one's mark is its own, so nobody else writes over it or ends it.
 export const isAnothers = (doc, id) => sendUnderWay(doc) && answersTo(doc).sendId !== id;
 // Every place a doc's send is kept: its own, and where it was moved during the send, since the

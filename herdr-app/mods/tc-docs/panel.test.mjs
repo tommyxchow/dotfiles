@@ -106,7 +106,8 @@ async function page(width = 1400) {
   const cx = context(),
     docs = new Docs();
   docs.init(null, cx);
-  docs.born = Infinity; // As if made for whatever a test asks it.
+  const its = host.state.panes?.find(({ mod }) => mod === "tc-docs");
+  if (its) docs.isIn(its.pane); // The one page there is, which it would find out a moment later.
   docs.pieces.ahead = Infinity; // The whole doc, so a test finds any piece of it.
   await settle();
   docs.width = width;
@@ -120,7 +121,7 @@ function withRow(docs, row, cx) {
   if (docs.row || docs.sender) return page; // Neither has one.
   row.width = docs.width;
   row.press = (command) => docs.runCommand(`press=${command}`, cx);
-  const drawn = row.draw(row.motion.on(theme(), cx), { pane: "p2", tab: docs.at }, docs.bar(), cx);
+  const drawn = row.draw(row.motion.on(theme(), cx), { pane: docs.me ?? "p2", tab: docs.at }, docs.bar(), cx);
   return { [RAW]: { children: [drawn, page] } };
 }
 const says = (node, words) => findAll(node, (n) => text(n) === words).length > 0;
@@ -321,9 +322,10 @@ test("a doc pressed anywhere after the docs couldn't be read reads them again, o
   };
   docs.docs = null;
   docs.at = "tab1";
+  docs.me = "pane1";
   await docs.load(cx);
   const press = () => {
-    host.state.shared["tc.docs.open"] = { path: `${PLANS}/report.md`, tab: "tab1", at: Date.now() };
+    host.state.shared["tc.docs.open"] = { path: `${PLANS}/report.md`, pane: "pane1", at: Date.now() };
   };
   press();
   asked = 0;
@@ -882,7 +884,7 @@ test("the sidebar's line goes without an error", async () => {
   docs.close(cx);
 });
 
-const SESSION = { focused: { tab: "tab1", pane: "p1" }, panes: [{ pane: "p1", tab: "tab1" }] };
+const SESSION = { focused: { tab: "tab1", pane: "p1" }, panes: [{ pane: "p1", tab: "tab1", terminal: "t1" }] };
 
 test("a page's button opens it in its own tab, or under the session, which keeps the keyboard, and pressed again closes nothing", async () => {
   const { draw, cx } = await open(DOCS, { props: ROW, ...SESSION });
@@ -904,7 +906,7 @@ test("a page's button opens it in its own tab, or under the session, which keeps
   host.state.layoutOptions = { docs_open: "below" };
   click(button(draw(), "docs"), cx);
   assert.deepEqual(host.ran, [
-    ["pane.split", { direction: "down", mod: "tc-docs" }],
+    ["pane.split", { direction: "down", mod: "tc-docs", pane: "p1" }],
     ["pane.focus", { pane: "p1" }],
   ]);
 
@@ -912,7 +914,7 @@ test("a page's button opens it in its own tab, or under the session, which keeps
   host.ran.length = 0;
   click(button(draw(), "home"), cx);
   assert.deepEqual(
-    [host.ran, host.state.shared["tc.docs.open"].page, host.state.shared["tc.docs.shows"].tab1],
+    [host.ran, host.state.shared["tc.docs.open"].page, host.state.shared["tc.docs.shows"].p2],
     [[], "home", "home"],
     "another page's takes its place where it is",
   );
@@ -1000,8 +1002,8 @@ test("a name Herdr refuses holds nothing else up, and a computer still loading k
     { name: null, layout: "ready" },
     { name: "mini", layout: "loading" },
   ];
-  sayPage("tab1", "docs");
-  assert.deepEqual(host.state.shared["tc.docs.shows"], { "mini/tab7": "agents", tab1: "docs" });
+  sayPage("p1", "docs");
+  assert.deepEqual(host.state.shared["tc.docs.shows"], { tab1: "home", "mini/tab7": "agents", p1: "docs" });
 });
 
 test("after a reload each tab has the page it had, whichever one was looked at last", async () => {
@@ -1029,14 +1031,14 @@ test("a tab the command palette made shows the page it names, or gives way to th
   two.front(1);
   for (let i = 0; i < 4; i++) {
     late.page.render(late.cx);
-    late.page.nameOwnTab(late.cx);
+    late.page.findOwnPane(late.cx);
     ran.push(...host.ran.splice(0));
   }
   assert.deepEqual(ran, [
     ["tab.select", { id: "tab1" }],
     ["tab.close", { id: "tab2" }],
   ]);
-  assert.deepEqual([host.state.shared["tc.docs.open"].page, host.state.shared["tc.docs.open"].tab], ["agents", "tab1"]);
+  assert.deepEqual([host.state.shared["tc.docs.open"].page, host.state.shared["tc.docs.open"].pane], ["agents", "p1"]);
 });
 
 test("a second tab of one page closes once it's out of sight", async () => {
@@ -1091,7 +1093,7 @@ test("the Pages open setting puts the page beside the session, or in one tab of 
   });
   host.state.layoutOptions = { docs_open: "beside" };
   click(button(draw(), "docs"), cx);
-  assert.deepEqual(host.ran[0], ["pane.split", { direction: "right", mod: "tc-docs" }]);
+  assert.deepEqual(host.ran[0], ["pane.split", { direction: "right", mod: "tc-docs", pane: "p1" }]);
 
   host.state.layoutOptions = { docs_open: "tab" };
   click(button(draw(), "docs"), cx);
@@ -1131,7 +1133,7 @@ test("the menu at the page's top right moves it, and where it went is where page
       ...SESSION,
       panes: [TERM, { pane: "p2", mod: "tc-docs", tab: "tab1" }],
       spaces: TWO,
-      shared: { layout: "tc", "tc.docs.placed": { tab1: { place: "beside", session: "p1" } } },
+      shared: { layout: "tc", "tc.docs.keys": { p2: { pane: "p2", place: "beside", beside: "p1" } } },
       readTextFile: async (path) => DOCS[path.slice(PLANS.length + 1)] ?? "{}",
       writeTextFile: async (_path, body) => {
         saved.push(JSON.parse(body).layouts.tc);
@@ -1157,12 +1159,12 @@ test("the menu at the page's top right moves it, and where it went is where page
   assert.equal(host.state.shared["tc.docs.open"].page, "home");
 });
 
-test("with no terminal to go next to, the menu keeps those two places, off, and says why", async () => {
+test("with nothing to go next to, the menu keeps the places beside it, off, and says why", async () => {
   const { whyNot } = await loadMod("../shared/docs-open.js"),
     page2 = { pane: "p2", mod: "tc-docs", tab: "tab1" };
   for (const [panes, why] of [
-    [[page2], "This space has no terminal to put it next to"],
-    [[{ pane: "p3", mod: "tc-changes", tab: "tab1" }, page2], "This tab has no terminal to put it next to"],
+    [[page2], "This space has nothing to put it next to"],
+    [[{ pane: "p3", mod: "tc-changes", tab: "tab1" }, page2], null],
     [[page2, { ...TERM, tab: "tab2" }], null],
   ]) {
     const page = await open(DOCS, { ...SESSION, panes, spaces: TWO, shared: { layout: "tc" } });
@@ -1170,7 +1172,10 @@ test("with no terminal to go next to, the menu keeps those two places, off, and 
     const rows = places(page),
       pressed = (place) => Boolean(find(rows, `place-${place}`).handlers.on_click);
     assert.deepEqual(["tab", "below", "beside"].map(pressed), [true, !why, !why]);
-    assert.deepEqual(["tab", "below", "beside"].map(whyNot), [null, why, why]);
+    assert.deepEqual(
+      ["tab", "below", "beside"].map((place) => whyNot("p2", place)),
+      [null, why, why],
+    );
     const ticked = ["tab", "below", "beside"].filter(
       (place) =>
         findAll(find(rows, `place-${place}`), (el) => el.kind === "svg" && el.arg.endsWith("/check.svg")).length,
@@ -1286,7 +1291,7 @@ test("a page opened in its own tab moves back to the terminal it was opened from
   openDoc(`${PLANS}/asks.md`);
   host.state.focused = { tab: "tab2", pane: "p3" };
   host.state.panes = [...two, { pane: "p3", mod: "tc-docs", tab: "tab2" }];
-  for (const tick of [...cx.ticks, ...cx.ticks]) tick(cx); // It takes the note, then its tab counts as shown.
+  docs.foundPane("p3", cx); // As the strip over it says.
   assert.equal(docs.active, key("asks.md"));
   host.ran.length = 0;
   docs.move("below");
@@ -1298,7 +1303,6 @@ test("a page opened in its own tab moves back to the terminal it was opened from
   // The same tab, used again from the other terminal.
   host.state.focused = { tab: "tab1", pane: "p1" };
   host.ran.length = 0;
-  docs.at = "tab2";
   docs.taken = 0;
   openDoc(`${PLANS}/asks.md`);
   assert.deepEqual(host.ran, [["tab.select", { id: "tab2" }]]);
@@ -1431,7 +1435,7 @@ const UNDER = {
   ...SESSION,
   panes: [TERM, { pane: "p2", mod: "tc-docs", tab: "tab1" }],
   spaces: TWO,
-  shared: { layout: "tc", "tc.docs.placed": { tab1: { place: "below", session: "p1" } } },
+  shared: { layout: "tc", "tc.docs.keys": { p2: { pane: "p2", place: "below", beside: "p1" } } },
 };
 test("the half the page is already in does nothing, unless it was dragged to look like the other", async () => {
   const { docs } = await open(DOCS, UNDER),
@@ -1452,10 +1456,9 @@ test("the light is inside a page with a pane over it, and goes by the page's own
     globalThis.window = was;
   });
   globalThis.window = { ...was, viewport_size: () => ({ width: 1920, height: 1080 }) };
-  docs.at = "tab1";
   const later = [];
   cx.timer = { ...cx.timer, after: (ms, fn) => ms === 0 && later.push(fn) };
-  const said = () => host.state.shared["tc.docs.lamp"]?.tab1?.inside,
+  const said = () => host.state.shared["tc.docs.lamp"]?.p2?.inside,
     drawn = (height) => {
       docs.height = height;
       draw();
@@ -1576,8 +1579,10 @@ test("a doc's path clicked in a terminal opens in the page, and any other Markdo
   assert.equal(handleLink({ link: {} }), "pass");
   assert.equal(handleLink({ link: { path: `${PLANS}/report.md` } }), "handled");
 
-  host.state.panes = [{ mod: "tc-docs", tab: "tab1" }];
-  host.state.focused = { tab: "tab1" };
+  host.state.panes = [{ pane: "p2", mod: "tc-docs", tab: "tab1" }];
+  host.state.focused = { tab: "tab1", pane: "p2" };
+  docs.isIn("p2");
+  assert.equal(handleLink({ link: { path: `${PLANS}/report.md` } }), "handled");
   for (const tick of cx.ticks) tick(cx);
   assert.equal(docs.active, key("report.md"));
 });
@@ -2431,8 +2436,7 @@ test("the row over a page has the page's own lamp, on the list, on a doc and on 
       "ask.md": "# Ask\n\nVerdict: needs you: pick one.\n\nWords.\n",
       "good.md": "# Good\n\nVerdict: good, nothing for you.\n",
     },
-    { docs, draw, cx, row } = await open(files, here);
-  docs.at = "tab1";
+    { docs, draw, cx, row } = await open(files, { ...here, panes: [{ pane: "p2", mod: "tc-docs", tab: "tab1" }] });
   const tick = () => {
       for (const fn of cx.ticks) fn(cx);
     },
@@ -2635,10 +2639,9 @@ test("See before opens its picture over the page that's on screen, or over Home 
   openPicture("/d/two.png");
   const want = host.state.shared["tc.docs.open"];
   assert.deepEqual([host.ran, want.page, want.stays], [[], "home", true]);
-  const { docs, draw, cx } = await open(DOCS, here);
-  docs.at = "tab1";
-  assert.equal(docs.turnsNow({ ...want, picture: undefined, there: true }), true);
-  assert.equal(docs.turnsNow({ ...want, there: true }), false, "a file never opens in the middle of a draw");
+  const { docs, draw, cx } = await open(DOCS, { ...here, panes: host.state.panes });
+  assert.equal(docs.turnsNow({ ...want, picture: undefined }), true);
+  assert.equal(docs.turnsNow(want), false, "a file never opens in the middle of a draw");
   const opened = [];
   docs.openFile = (path) => opened.push(path);
   docs.showPage("home", cx);
@@ -3164,7 +3167,7 @@ async function tabbed(files, tabs) {
             page.asked = false;
             page.render(cx);
           }
-          page.nameOwnTab(cx);
+          page.findOwnPane(cx);
           for (const [command, args] of host.ran.splice(0))
             if (command === "tab.rename") {
               const tab = tabs.find((one) => one.id === args.id);
@@ -3225,12 +3228,6 @@ test("a press on a page's button does nothing in its draw that no draw may, what
       "the page's tab was behind an agent's",
       ({ page }) => {
         page.sayDoc(true);
-      },
-    ],
-    [
-      "the page before it came from somewhere",
-      ({ page }) => {
-        page.from = { place: "beside", session: "p9" };
       },
     ],
     [
@@ -4279,7 +4276,7 @@ async function starting(shows = {}, want = null) {
   };
   // The list from the page before is there for the next in these tests, where Herdr has just started.
   const now = await page();
-  Object.assign(now.docs, { docs: null, at: "tab1" });
+  now.docs.docs = null;
   if (want) host.state.shared["tc.docs.open"] = want;
   now.cx.spawn((cx) => now.docs.readEarly(cx));
   await settle();
@@ -4311,9 +4308,9 @@ test("a doc isn't shown early in a tab that was left on another page", async () 
 
 test("a page's row keeps its tabs until the docs are read, and still says where you went meanwhile", async () => {
   const { docs, cx, draw, list } = await starting(),
-    row = () => host.state.shared["tc.docs.bar"].tab1,
+    row = () => host.state.shared["tc.docs.bar"].p1,
     tabs = [{ key: "one", on: true }, { key: "two" }],
-    left = { tab1: { page: "docs", docs: tabs } },
+    left = { p1: { page: "docs", docs: tabs } },
     [early] = docs.early;
   draw();
   host.state.shared["tc.docs.bar"] = left;
@@ -4339,7 +4336,7 @@ test("a page's row keeps its tabs until the docs are read, and still says where 
 });
 
 test("a page opened for another doc waits for it, and doesn't show the one it was left on", async () => {
-  const want = { path: `${PLANS}/report.md`, tab: "tab1", at: Date.now() };
+  const want = { path: `${PLANS}/report.md`, pane: "p1", at: Date.now() };
   const { docs, cx, list } = await starting({}, want);
   assert.equal(docs.doc(), null);
   await list();

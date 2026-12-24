@@ -14,8 +14,8 @@ import { ownTitle } from "./titles.js";
 import { waitingOnly } from "./waiting.js";
 import { MARKS, rowMark, stateName, urgency } from "./work-states.js";
 
-// Our page, which has no program to take a name or a picture from, by what it shows. It names its own tab too.
-const pageOn = (pane) => (pane?.mod === MOD ? pageOf(pageIn(pane.tab)) : null);
+// One of our pages, which has no program to take a name or a picture from, by what it shows. It names its own tab too.
+const pageOn = (pane) => (pane?.mod === MOD ? pageOf(pageIn(pane.pane)) : null);
 
 // A terminal's folder as a name: "~" at home, else its last part.
 export function folderName(cwd) {
@@ -81,20 +81,21 @@ const report = (state, k) => {
   return typeof says === "string" && says ? `: ${says.length > 140 ? `${says.slice(0, 139)}…` : says}` : "";
 };
 
-// Everything a tab draws. The pane it's named after is its first agent's, else its first. `panes` and `live`
+// Everything a tab draws. The pane it's named after is its first agent's, else its first
+// terminal's, else its first. `panes` and `live`
 // (liveTerminals) are looked up once a draw for all the tabs. `says` is its tooltip, and `about` what a card on it is about:
 // the pane its mark is for, else the one it's named after, as { agent }, or null for one with no more to say. The tab that holds
 // Docs goes by the doc it's about (doc-tab.js), and needs you while that one does, as a session's does. `asks` is how many
 // docs need you in all, as the Inbox counts them. A session's with Docs beside it is about the session.
 export function tabFace(tab, panes, live) {
   const own = panes.filter((pane) => pane.tab === tab.id),
-    lead = own.find((pane) => pane.program?.agent) ?? own[0],
+    lead = own.find((pane) => pane.program?.agent) ?? own.find((pane) => pane.program) ?? own[0],
     program = lead?.program;
   const nameOf = (pane) => paneName(pane, live.get(pane?.terminal));
-  const doc = pageOn(lead)?.id === "docs" ? docIn(tab, own.length === 1) : null,
+  const doc = pageOn(lead)?.id === "docs" ? docIn(lead.pane, tab, own.length === 1) : null,
     asks = doc?.waits ?? 0;
   // One named after its program was named by Herdr, not by anyone, and one named after its page by the page.
-  const given = tab.named && tab.name !== program?.name && !(doc && gave(tab)),
+  const given = tab.named && tab.name !== program?.name && !(own.some(pageOn) && gave(tab)),
     title = given ? null : doc?.title,
     name = given ? tab.name : title ? shortTitle(title) : nameOf(lead);
   const states = own.map((pane) => markOf(pane, live.get(pane.terminal))),

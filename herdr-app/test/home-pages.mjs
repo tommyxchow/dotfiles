@@ -59,7 +59,8 @@ export async function homePage({ page = "home", width = 1490, height = 1000, ...
   const { default: Docs } = await loadMod("tc-docs/main.js"),
     docs = new Docs();
   docs.init(null, cx);
-  Object.assign(docs, { width, height, at: host.state.panes.find(({ mod }) => mod === "tc-docs").tab });
+  Object.assign(docs, { width, height });
+  docs.isIn(host.state.panes.find(({ mod }) => mod === "tc-docs").pane);
   const settle = async () => {
       for (let i = 0; i < 8; i++) await new Promise((resolve) => setImmediate(resolve));
     },

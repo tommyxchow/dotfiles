@@ -1,7 +1,8 @@
 // The four buttons that open Home, Agents, Docs and Activity, and where in the sidebar they stand. This is the only place
 // they are: the row over a page says which one it is, and has no way to the others. Open, the sidebar has them at the start
 // of its top row (tc-side/top.js). There they share all the room up to search, with their names where all four fit, and as
-// wide icon buttons where they don't. Only the page you're on is filled, and with none open, like on an agent's tab, none is.
+// wide icon buttons where they don't. Only the page you're on is filled, and with none open, like on an agent's tab, none is. With
+// more than one up, that's the one you used last, and the others have a line around them. A right click puts one on any side.
 // Folded they're a column under it, with search over them, and beside macOS's own buttons in a very narrow sidebar a line under it
 // (tc-docs/pages-row.js). Docs says how many are unread, by a dot on its icon and by the number after its name. The ones
 // that need you have the Inbox.
@@ -9,13 +10,14 @@
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { focused, layout, run, setShared, shared } from "herdr";
-import { pressPage } from "./docs-open.js";
+import { PLACES, pressPage } from "./docs-open.js";
 import { figures } from "./figures.js";
 import { BETWEEN, CELL, GLYPH } from "./folded.js";
 import { count } from "./format.js";
 import { ICON, RAIL_W, ROW, TEXT, lookOf } from "./look.js";
 import { LIT, NEXT, NO_FILL, isStill, lit, more } from "./motion.js";
-import { PAGES, shownPage } from "./pages.js";
+import { menuTall, openMenu } from "./open-menu.js";
+import { PAGES, shownPage, shownPages } from "./pages.js";
 import { SEARCH } from "./search.js";
 import { searchSays } from "./shortcut.js";
 import { DEFAULT_SIDEBAR_WIDTH, SIDEBAR, expanded, findNode, lightsRoom } from "./sidebar.js";
@@ -137,6 +139,10 @@ const pageStop = (t, page, el) =>
       cx.notify();
     });
 
+// Where a page can go, at the pointer.
+const openPlaces = (page, at) =>
+  openMenu(at, { width: 210, height: menuTall(Object.keys(PLACES).length + 2) }, { tab: "page", target: page.id });
+
 // One page's button. `width` is how wide it is, `icon` where its icon starts, and `fades` what its name is drawn with while it
 // shows or is on its way out. `inRow` is for one in a row, whose fill is the row's own, `makesRoom` says the row is sharing
 // out its room again, and `moves` is how it gets from one width to the next. `glyph` is how large its icon is.
@@ -157,6 +163,7 @@ function pageButton(
   const tall = inRow ? TALL : CELL,
     id = `page-${page.id}`,
     here = page.id === shownPage(),
+    up = here || shownPages().includes(page.id),
     unread = unreadOn(page),
     says = unreadSays(unread),
     whole = wholeName(page);
@@ -171,13 +178,24 @@ function pageButton(
       .map((el) => moves(el, "width"))
       .text_size(TEXT)
       .font_medium()
-      .text_color(here ? t.foreground : t.muted)
+      .text_color(up ? t.foreground : t.muted)
       .hover((s) => s.text_color(t.foreground))
       .when(here && !inRow, (e) => e.bg(lookOf(t).page))
+      // Up in this tab too, but not the one you're in or used last.
+      .when(up && !here, (e) =>
+        e.child(
+          // Its own, since a border on the button would push the icon in by its width.
+          div().absolute().top(0).left(0).size_full().rounded(lookOf(t).corner).border(1).border_color(lookOf(t).line),
+        ),
+      )
       // A press on one isn't the start of a drag of the window, and none gets to the stop under it, which would take the keyboard.
       .map((el) =>
         ["left", "right", "middle"].reduce(
-          (el, button) => el.on_mouse_down(button, (_e, cx) => cx.stop_propagation()),
+          (el, button) =>
+            el.on_mouse_down(button, (e, cx) => {
+              cx.stop_propagation();
+              if (button === "right") openPlaces(page, e.position);
+            }),
           el,
         ),
       )

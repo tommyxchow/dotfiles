@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { hush } from "../../shared/quiet.js";
 import { host, loadMod, find, findAll, kids, nested, seen, text, style, theme } from "../../test/fake-host.mjs";
 import { dress } from "../../shared/look.js";
 import { tempFolder } from "../../test/temp-folder.mjs";
@@ -60,6 +61,7 @@ async function open(entries = SOME, { width = 1400, height = 1000, ...state } = 
     },
     ...state,
   });
+  hush(0); // The test before may have ended while a page's button was still sliding.
   const { default: Docs } = await loadMod("tc-docs/main.js");
   const page = async () => {
     const went = [],
@@ -94,8 +96,8 @@ async function open(entries = SOME, { width = 1400, height = 1000, ...state } = 
       for (const fn of soon.splice(0)) fn(cx);
     }; // A draw or a press is over.
     docs.init(null, cx);
-    docs.born = Infinity;
-    docs.activity.pieces.ahead = Infinity; // As if made for whatever a test asks it.
+    docs.me = "p";
+    docs.activity.pieces.ahead = Infinity;
     while (!docs.activity.log.ready || !docs.docs) await turn();
     cx.spawn = (fn) => {
       started.add(Promise.resolve(fn(cx)));
@@ -240,7 +242,7 @@ test("a link in a report opens only a web address or a doc, and does what a doc'
 test("the sidebar's ask opens the page at an entry, whatever was filtered, and its report", async () => {
   const page = await open(),
     ask = (activity) => {
-      host.state.shared["tc.docs.open"] = { activity, at: Date.now() + (ask.n = (ask.n ?? 0) + 1) };
+      host.state.shared["tc.docs.open"] = { activity, pane: page.docs.me, at: Date.now() + (ask.n = (ask.n ?? 0) + 1) };
       return page.tick();
     };
   await ask({ id: null });
@@ -304,7 +306,7 @@ test("search looks in every day kept, at the title, the story, the name, the kin
   await page.docs.activity.log.load(page.cx);
   await page.tick();
   assert.ok(page.at("entry-n"), "one that comes in while a search is up is looked at too");
-  host.state.shared["tc.docs.open"] = { activity: { id: "c" }, at: Date.now() + 1 };
+  host.state.shared["tc.docs.open"] = { activity: { id: "c" }, pane: page.docs.me, at: Date.now() + 1 };
   await page.tick();
   assert.equal(page.docs.activity.box.value(), "", "the sidebar's ask clears it");
   assert.ok(page.at("entry-c"));

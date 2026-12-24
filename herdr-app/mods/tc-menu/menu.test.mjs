@@ -230,7 +230,45 @@ test("the + menu opens a page in a tab, and goes to the tab this space has for i
   ]);
   assert.deepEqual(await pick("docs", { panes, shared: shows, focused: { tab: "t3", pane: "p-t3" } }), []);
   // Docs is its list, there too, and not the doc it was left on.
-  assert.deepEqual([host.state.shared["tc.docs.open"].tab, host.state.shared["tc.docs.open"].path], ["t3", null]);
+  assert.deepEqual([host.state.shared["tc.docs.open"].pane, host.state.shared["tc.docs.open"].path], ["p-t3", null]);
+});
+
+test("a right click on a page's button lists where it can go, next to what, and where it is now", async () => {
+  const space = {
+      spaces: [{ id: "s1", name: "api", active: true, tabs: [{ id: "t1" }] }],
+      focused: { tab: "t1", pane: "p1" },
+    },
+    term = { pane: "p1", tab: "t1", name: "nav-flicker", terminal: "k1", cwd: "/code/api" },
+    docs = { pane: "d1", tab: "t1", mod: "tc-docs" };
+  const lists = async (target, state) => {
+    const menu = await open({ tab: "page", target }, { ...space, ...state });
+    return menu.menu.rows({}).map(({ title, label, hint, off }) => [title, label, hint, off].filter(Boolean).join("|"));
+  };
+  const sides = ["Above", "To the right", "To the left"];
+  assert.deepEqual(await lists("home", { panes: [term] }), [
+    "Open Home|In its own tab",
+    "Next to nav-flicker|Below",
+    ...sides,
+  ]);
+  const shared = {
+    "tc.docs.shows": { d1: "docs" },
+    "tc.docs.keys": { d1: { pane: "d1", page: "docs", place: "below", beside: "p1" } },
+  };
+  assert.deepEqual(await lists("docs", { panes: [term, docs], shared }), [
+    "Move Docs|In its own tab",
+    "Next to nav-flicker|Below|now",
+    ...sides,
+  ]);
+  assert.deepEqual(
+    (await lists("docs", { panes: [docs], focused: { tab: "t1", pane: "d1" }, shared })).slice(1),
+    ["Below", ...sides].map((side) => `${side}|nothing beside it|true`),
+  );
+  const menu = await open({ tab: "page", target: "home" }, { ...space, panes: [term] });
+  menu.click("menu-place-left");
+  assert.deepEqual(menu.ran().slice(0, 2), [
+    ["pane.split", { direction: "right", mod: "tc-docs", pane: "p1" }],
+    ["pane.swap", { target: "p1" }],
+  ]);
 });
 
 test("a tooltip's words and a space's branch are copied as they are, and with no branch there's no row for one", async () => {

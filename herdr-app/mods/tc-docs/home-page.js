@@ -37,6 +37,7 @@ import { here, inOnly, isMany, namesKey, only, projectIn, projectOf } from "./sh
 import { RowViews } from "./shared/row-views.js";
 import { changeKey } from "./shared/changed.js";
 import { Clicks } from "./shared/work-rows.js";
+import { scrollAnchor } from "./shared/page.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 
 export const HOME = "home",
@@ -317,9 +318,8 @@ export class HomePage {
         ? HIDDEN
         : agentsLine({ ...work, agents: here(work.agents, projectOf) }, true) ||
           `No agents are running${inOnly()}.${only() ? "" : " Each one you start shows here."}`;
-    const fits =
-        textPx("Agents", at.headline) + 18 + textPx(stands, LEAD) + 24 + switchPx(VIEWS.map((one) => one.label)) <=
-        room,
+    const both = textPx("Agents", at.headline) + 24 + switchPx(VIEWS.map((one) => one.label)),
+      fits = both + 18 + textPx(stands, LEAD) <= room,
       beside = this.rest.keep("agents-beside", fits, room),
       line =
         stands &&
@@ -334,10 +334,8 @@ export class HomePage {
       .w(room)
       .gap(at.short ? 12 : 20)
       .child(
-        h_flex()
-          .gap(24)
-          .items_center()
-          .justify_between()
+        // The switch goes under the heading in a pane too narrow for both.
+        (both <= room ? h_flex().gap(24).items_center().justify_between() : v_flex().gap(12).items_start())
           .child(
             (beside ? h_flex().items_baseline().gap(18) : v_flex().gap(4))
               .min_w(0)
@@ -389,6 +387,7 @@ export class HomePage {
       cheer,
       projectOf: ofDoc = () => null,
       looking = false,
+      anchor = null,
     },
     cx,
   ) {
@@ -479,6 +478,7 @@ export class HomePage {
           .size_full()
           .overflow_y_scroll()
           .track_scroll(scroll)
+          .children(anchor ? [scrollAnchor(anchor)] : []) // For one that moved here, which goes on from where it was.
           .child(
             div()
               .relative()

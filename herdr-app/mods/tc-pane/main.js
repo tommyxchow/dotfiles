@@ -17,6 +17,7 @@ import { CloseTwice } from "./shared/close-twice.js";
 import { codeWords } from "./shared/code-font.js";
 import { dress } from "./shared/look.js";
 import { PageBar, barIn } from "./shared/page-bar.js";
+import { stripDrawn } from "./shared/pages.js";
 import { liveTerminals, markOf, stripName } from "./shared/tab.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 import { stateMark, stateName } from "./shared/work-states.js";
@@ -123,8 +124,9 @@ export default class Pane extends View {
     const pane = props()?.pane;
     const all = panes();
     const p = all.find((p) => p.pane === pane);
+    stripDrawn(pane); // For a page under it, which can't tell its pane otherwise.
     if (!p) return div();
-    if (p.mod === "tc-docs") return this.bar.draw(dress(this.bar.motion.on(theme(), cx)), p, barIn(p.tab), cx);
+    if (p.mod === "tc-docs") return this.bar.draw(dress(this.bar.motion.on(theme(), cx)), p, barIn(p.pane), cx);
     const base = (this.dressed = dress(this.bar.motion.on(theme(), cx)));
     const background = p.program_background;
     const t = background ? programInk(base, background) : base;

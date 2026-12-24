@@ -4,15 +4,16 @@
 // instead of doing anything.
 
 import { image, svg } from "gpui-kit";
-import { exec, openOverlay, panes, run, spaces, terminals } from "herdr";
+import { exec, focused, openOverlay, panes, run, spaces, terminals } from "herdr";
 import { closePane, closeSpace, closeTab, removeWorktree } from "./shared/close-tab.js";
-import { openPageTab } from "./shared/docs-open.js";
+import { PLACES, besideWhat, isThere, openAt, openPageTab, whyNot } from "./shared/docs-open.js";
 import { called } from "./shared/hq.js";
-import { PAGES } from "./shared/pages.js";
+import { PAGES, pageAt, pageOf } from "./shared/pages.js";
 import { PANELS, openPanelTab } from "./shared/panel-tab.js";
 import { rename } from "./shared/rename.js";
 import { shortcutFor } from "./shared/shortcut.js";
 import { ICON } from "./shared/look.js";
+import { paneName } from "./shared/tab.js";
 
 const command = (label, icon, name, args, more) => ({
   id: `${name}-${args?.direction ?? args?.to ?? ""}`,
@@ -67,6 +68,30 @@ export const tabRows = ({ id }) => [
   command("Rename", "square-pen", "tab.rename", { id }, { go: () => rename("tab", id) }),
   command("Close tab", "x", "tab.close", { id }, { line: true, go: () => closeTab(id) }),
 ];
+
+// Where one of our pages can go. One that's up in the shown tab moves there, and any other opens there. The four sides are of
+// one pane, which the heading over them names.
+export function placeRows(id) {
+  const up = pageAt(id, focused()?.tab),
+    { name } = pageOf(id),
+    by = besideWhat(id),
+    next =
+      by &&
+      paneName(
+        by,
+        terminals().find((one) => one.address === by.terminal),
+      );
+  return Object.entries(PLACES).map(([place, [icon, label]], i) => ({
+    id: `place-${place}`,
+    label,
+    icon: `mods/tc-docs/${icon}.svg`,
+    go: () => openAt(id, place),
+    ...(!i && { title: up ? `Move ${name}` : `Open ${name}` }),
+    ...(i === 1 && next && { title: `Next to ${next}` }),
+    ...(up && isThere(up, place, by) && { hint: "now" }),
+    ...(up && whyNot(up, place) && { off: true, hint: "nothing beside it" }),
+  }));
+}
 
 // For something whose tooltip has words worth having, like a path cut short: a tooltip is gone before you could select them.
 export const copyRows = ({ label, words }) => [copies(label, words)];

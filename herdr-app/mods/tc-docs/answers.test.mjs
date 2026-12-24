@@ -124,8 +124,9 @@ test("the sidebar's button opens the doc at its question, once the doc is drawn"
     scrolled = landing(page),
     { blocks } = docs.doc();
   docs.scrolls.get(KEY).content = 1e4;
+  docs.me = "p";
   const ask = (question, at) => {
-    host.state.shared["tc.docs.open"] = { path: `${PLANS}/picks.md`, question, at };
+    host.state.shared["tc.docs.open"] = { path: `${PLANS}/picks.md`, question, pane: docs.me, at };
     docs.takeHandoff(cx);
     docs.arrive(cx);
   };

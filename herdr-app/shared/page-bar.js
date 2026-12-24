@@ -7,7 +7,7 @@ import { h_flex } from "gpui-base";
 import { run, setShared, settings, shared, spaces } from "herdr";
 import { iconButton, toggleButton } from "./buttons.js";
 import { ChangeCards, changedDot, switchMark, switchTip } from "./changed.js";
-import { PLACES, closeHalf, onHalf, shownPlace, usual, whyNot } from "./docs-open.js";
+import { PLACES, amongMany, closeHalf, onHalf, placeOf, usual, whyNot } from "./docs-open.js";
 import { figures, figuresPx } from "./figures.js";
 import { count } from "./format.js";
 import { textPx } from "./lines.js";
@@ -15,7 +15,7 @@ import { ICON, ROW, TEXT, UI_FONT, lookOf, nested } from "./look.js";
 import { headEdge, headLamp } from "./lamp.js";
 import { Menu } from "./menu.js";
 import { Motion, NO_FILL, lit } from "./motion.js";
-import { BAR, PAGES, lampIn, pageIn, pageOf, stillOpen } from "./pages.js";
+import { BAR, PAGES, lampIn, pageIn, pageOf, stillThere } from "./pages.js";
 import { active, isMany, only, showOnly } from "./projects.js";
 import { SERIFS } from "./serifs.js";
 import { findKey } from "./shortcut.js";
@@ -25,11 +25,11 @@ import { tipOn, tipRoom } from "./tip.js";
 import { rowMark } from "./work-states.js";
 
 const OWN = "mods/tc-docs";
-export function sayBar(tab, bar) {
+export function sayBar(pane, bar) {
   const all = shared(BAR) ?? {};
-  if (JSON.stringify(all[tab]) !== JSON.stringify(bar)) setShared(BAR, { ...stillOpen(all), [tab]: bar });
+  if (JSON.stringify(all[pane]) !== JSON.stringify(bar)) setShared(BAR, { ...stillThere(all), [pane]: bar });
 }
-export const barIn = (tab) => shared(BAR)?.[tab] ?? { page: pageIn(tab) ?? "docs" };
+export const barIn = (pane) => shared(BAR)?.[pane] ?? { page: pageIn(pane) ?? "docs" };
 
 const needing = (many) => count(many, "doc needs you", "docs need you");
 
@@ -105,10 +105,10 @@ export class PageBar {
     this.room = 0;
   }
 
-  // As a click in the page does, it gives the page the keyboard.
+  // As a click in the page does, it gives the page the keyboard. It names its page, since every one on screen hears it.
   press(command) {
     if (keepsKeys(command)) run("pane.focus", { pane: this.pane });
-    run(`tc-docs.press=${command}`);
+    run(`tc-docs.to=${this.pane} press=${command}`);
   }
 
   // `pane` is Herdr's, with the page in it, and `bar` what the page says.
@@ -183,7 +183,7 @@ export class PageBar {
           .when(Boolean(pile && doc), (e) => e.child(this.needing(t, pile, width, half, nextStays(bar)))),
       );
     // An even line height, or the words sit a pixel above their icons.
-    const light = lampIn(tab);
+    const light = lampIn(pane);
     return (
       h_flex()
         .id("page-bar")
@@ -214,7 +214,7 @@ export class PageBar {
             div()
               .ml(APART)
               .flex_none()
-              .child(iconButton("close-half", glyph("x"), true, t, () => closeHalf(), `Close ${page.name}`)),
+              .child(iconButton("close-half", glyph("x"), true, t, () => closeHalf(pane), `Close ${page.name}`)),
           ),
         )
     );
@@ -635,7 +635,7 @@ export class PageBar {
   // Where the page is, and the other places it could be, over a doc too. One that can't work is off, and says why. The tick is on where pages open
   // from now on, as its heading says: where this one is now can only be guessed once a pane has been dragged.
   place(t, split) {
-    const at = shownPlace() ?? split,
+    const at = placeOf(this.pane) ?? split,
       glyph = (name) => svg(`${OWN}/${name}.svg`).size(ICON);
     const rows = Object.entries(PLACES).map(([place, [name, label]], i) => ({
       id: `place-${place}`,
@@ -643,9 +643,9 @@ export class PageBar {
       lead: glyph(name),
       checked: place === usual(),
       title: i === 0 ? "Where pages open" : null,
-      ...(whyNot(place) ? { tip: whyNot(place) } : { action: () => this.press(`move=${place}`) }),
+      ...(whyNot(this.pane, place) ? { tip: whyNot(this.pane, place) } : { action: () => this.press(`move=${place}`) }),
     }));
-    return this.places.render(t, glyph(PLACES[at][0]), rows, {
+    return this.places.render(t, glyph(amongMany(this.pane) ? "panels-top-left" : PLACES[at][0]), rows, {
       width: 210,
       tip: "Where pages open",
       align: "right",

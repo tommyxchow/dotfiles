@@ -708,6 +708,7 @@ export class Answers {
     this.behind = new Map();
     this.queued = new Map();
     this.busy = 0;
+    this.pane = () => null; // The page's own.
     this.notes = new Map();
     this.failed = null;
     this.told = null;
@@ -1058,7 +1059,7 @@ export class Answers {
     if (!list.length && !comments.length) return null;
     const went = this.said(doc),
       began = Date.now(),
-      id = `page-${began}-${Math.random()}`,
+      id = `page-${began}-${Math.random()}@${this.pane() ?? ""}`,
       from = doc,
       before = this.behind.get(doc.key),
       waits = Boolean(before) || this.sending(doc),

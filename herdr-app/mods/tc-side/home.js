@@ -3,13 +3,13 @@
 // turns or the rows in sight here change, and only when something in it changed or a minute has gone by, since each change there redraws every mod.
 
 import { setShared, shared } from "herdr";
-import { shownPage } from "./shared/pages.js";
+import { shownPages } from "./shared/pages.js";
 import { MARKS } from "./shared/work-states.js";
 
 const EVERY_MS = 1000;
 // Often enough that Home never takes a running sidebar for one that stopped (STALE_MS there).
 const AGAIN_MS = 60_000;
-const homeShown = () => ["home", "agents"].includes(shownPage());
+const homeShown = () => shownPages().some((page) => ["home", "agents"].includes(page));
 
 export class HomeShare {
   // `read` gives what `key` holds, or null while that can't be told, which leaves the last of it there.

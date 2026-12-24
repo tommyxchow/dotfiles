@@ -66,7 +66,7 @@ test("over a page it's the page's own row, and a press gives the page the keyboa
     panes: [{ pane: "p", tab: "t", mod: "tc-docs", name: "Docs" }],
     focused: { tab: "t", pane: "p" },
     spaces: [{ id: "s", tabs: [{ id: "t" }] }],
-    shared: { "tc.docs.bar": { t: bar } },
+    shared: { "tc.docs.bar": { p: bar } },
   });
   const { default: Pane } = await loadMod("tc-pane/main.js"),
     pane = new Pane(),
@@ -83,10 +83,10 @@ test("over a page it's the page's own row, and a press gives the page the keyboa
   assert.equal(find(row, "ph-x-p"), null, "none of the buttons over a terminal");
   assert.deepEqual(press("back"), [
     ["pane.focus", { pane: "p" }],
-    ["tc-docs.press=back", undefined],
+    ["tc-docs.to=p press=back", undefined],
   ]);
-  assert.deepEqual(press("find-open"), [["tc-docs.press=find", undefined]]);
-  assert.deepEqual(press(`close-${doc.key}`).at(-1), [`tc-docs.press=close=${doc.key}`, undefined]);
+  assert.deepEqual(press("find-open"), [["tc-docs.to=p press=find", undefined]]);
+  assert.deepEqual(press(`close-${doc.key}`).at(-1), [`tc-docs.to=p press=close=${doc.key}`, undefined]);
   host.state.shared = {};
   assert.match(text(pane.render(at)), /^Docs$/, "until the page says more, its name");
 });
@@ -102,7 +102,7 @@ test("one press opens a doc's tab while the pointer has been on a tab with quest
     spaces: [{ id: "s", tabs: [{ id: "t" }] }],
     shared: {
       "tc.docs.bar": {
-        t: {
+        p: {
           page: "docs",
           docs: [doc("open", { on: true }), asking, other],
           tools: { changes: null, find: false, contents: null, beside: false, wide: null, serif: null },
@@ -137,6 +137,6 @@ test("one press opens a doc's tab while the pointer has been on a tab with quest
       find(drawn(), `row-tab-${asking.key}`).handlers.on_hover(true, cx());
       host.ran = [];
       find(drawn(), `tab-${key}`).handlers[button]({}, { ...cx(), stop_propagation() {} });
-      assert.deepEqual(host.ran.at(-1), [`tc-docs.press=${says}=${key}`, undefined]);
+      assert.deepEqual(host.ran.at(-1), [`tc-docs.to=p press=${says}=${key}`, undefined]);
     }
 });

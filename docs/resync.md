@@ -422,8 +422,8 @@ button closes one, and each says what is open with the mark its agent's row has.
 and `new-menu`, the small menus for a right-click and the + beside the tabs. `tc-search` is our copy of the
 command list, `tc-pane` of `sheet-pane`, the strip over each terminal, and `tc-notice` of `toast`, the notices in the corner. `tc-ask` is our own box for a question or a name. `tc-search` also finds pages, agents, docs, spaces and tabs. Last, it copies `tc-docs`, our own page, which is Home, Agents, Docs or Activity. Docs has the plans and reports in
 `~/docs`, where each task has a folder, `~/.claude/plans` and this repo's
-`docs/`, with the ones that need me first. Four buttons at the sidebar's top open them in one tab, or below or beside the
-session as Pages open says under Settings > Look, and the button at a page's top right moves it. The installer copies
+`docs/`, with the ones that need me first. Four buttons at the sidebar's top open them in a tab, or on a side of the
+session as Pages open says under Settings > Look. A right click on one opens it on any side of the pane you're in, so several can be up at once, and the button at a page's top right moves it. The installer copies
 every file in a mod's folder except its Node tests and the `gpui-kit.d.ts` and
 `jsconfig.json` that `herdr-app check` writes, plus the `herdr-app/shared/`
 files each mod imports into its `shared/` folder, since Herdr refuses an import

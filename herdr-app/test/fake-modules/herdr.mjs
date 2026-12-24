@@ -99,7 +99,7 @@ export const setAgentOrder = (order) => {
 };
 // `host.refuse` says which commands throw, as Herdr does for a computer it cannot reach.
 export const run = (command, args) => {
-  if (host.refuse?.(command)) throw new Error("refused");
+  if (host.refuse?.(command, args)) throw new Error("refused");
   host.ran.push([command, args]);
 };
 export const openOverlay = (spec) => {
