@@ -318,6 +318,12 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
     then again where it goes costs two whole draws before anything shows: 50 to 110ms on a long doc, which felt like lag. `arriving` in
     `shared/motion.js` keeps empty boxes standing where a page comes from, and the page goes in one. A shared write, which draws every
     panel, waits until the page is in (`comingIn` in tc-docs).
+  - **An element Herdr already knows takes a new place one frame late**, with a policy of 1ms too. So a list drawn in its new order, each
+    row set back to where it was, flashes the new order for a frame. Give what moves a new id for each trip, as `Slides` in
+    `shared/slides.js` does, which slides rows between groups. A spring's bounce is a share of its trip: 1.5% is a pixel on a switch and
+    5px on a row, so rows get none. The timings, one for each kind of motion, are at the top of `shared/motion.js`.
+  - **The sidebar's fold has no motion on purpose** (tried 2026-12-24). Its new width lays out the page beside it again, which takes the
+    frames the motion needs, so two dim ones were all that showed.
   - **A draw that takes over about 50ms is dropped without a word**, and the old picture stays, so a panel can look stuck while nothing
     fails. A virtual list runs its rows again on each frame of any scroll in its view, a list beside it included. Work that grows with
     the repo or the file goes in the load or the press, never in a draw.
