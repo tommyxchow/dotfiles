@@ -1,10 +1,12 @@
 // What changed in a doc since it was last read, as stops to step through, and the small bar that does it. It's there
-// for as long as what changed is showing, wherever the page is scrolled: its x hides that, and the doc's toolbar and the
-// words at its top bring it back. It floats over the page in one bar with your answers, and main.js keeps the page clear
+// for as long as anything did, wherever the page is scrolled, and ends with the switch that shows it: the blue square the words
+// at the doc's top have too. It floats over the page in one bar with your answers, and main.js keeps the page clear
 // of it. What it steps with (Stepper) steps through a doc's questions too, so the two bars go the same way.
 
+import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { iconButton } from "./shared/buttons.js";
+import { switchMark, switchTip } from "./shared/changed.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { floatCorner, floatSteps, STEPS_ROOM } from "./shared/float-bar.js";
 import { sectionAt } from "./shared/markdown.js";
@@ -103,7 +105,6 @@ export const landing = ({ from, bottom }, tall) =>
 // "10:49pm", or "yesterday 10:49pm" in the middle of a line.
 const since = (at) => (at ? whenIn(at) : "you read it");
 export const counted = (n) => count(n, "change");
-
 const keyOf = (now) => now && [now.at, now.next, now.back, now.stops.length].join("|");
 
 // Where one bar's arrows are among its stops, `at` being the one it was stepped to, or -1. `on` is what the stops are of,
@@ -183,8 +184,9 @@ export class ChangesBar extends Stepper {
     return this.among(pieces, this.stops(doc, pieces, view?.tops, view?.card), view, going);
   }
   // Its row in the bar that floats over the page, as { el, wide }, the same alone and over the answers' row. `read` is when
-  // the doc was read, `hide` its x, `start` and `joined` as for floatSteps, and `now` what it says, which stays as it fades out.
-  row(t, now, { read, room, start = false, joined = false, hide, go }) {
+  // the doc was read, `turn` its switch, `start` and `joined` as for floatSteps, and `now` what it says, which stays as it fades out.
+  // With what changed hidden it's all still there, dimmed, so the switch stays under the pointer.
+  row(t, now, { read, room, start = false, joined = false, shows, turn, go }) {
     const { stops, at } = now,
       stop = stops[at],
       n = stops.length;
@@ -198,23 +200,27 @@ export class ChangesBar extends Stepper {
       slot = px(ends);
     const words = h_flex()
       .id("changes-words")
-      .child(figures(says(stop ? at + 1 : null, ends), TEXT))
+      .child(
+        div()
+          .when(!shows, (e) => e.text_color(t.muted))
+          .child(figures(says(stop ? at + 1 : null, ends), TEXT)),
+      )
       .map(tipOn(t, "changes-words", stop?.name ?? null));
-    const close = iconButton(
-      "changes-close",
-      "mods/tc-docs/x.svg",
+    const show = iconButton(
+      "changes-show",
+      switchMark(t, shows),
       true,
       t,
       (cx) => {
-        hide(cx);
+        turn(cx);
         cx.notify();
       },
-      "Hide what changed",
+      switchTip(shows),
       floatCorner(t),
     );
     return {
       wide: slot + buttons,
-      el: floatSteps(t, words, slot, ...this.arrows(t, "changes", now, "change", go), close, start, joined)
+      el: floatSteps(t, words, slot, ...this.arrows(t, "changes", now, "change", go), show, start, joined)
         .id("changes-bar")
         .flex_none(),
     };

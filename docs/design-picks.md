@@ -273,6 +273,7 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Won:** one bar at a doc's foot, always there, or right under the text of a short one. Reading, it has a comment on the whole doc and back to the top. The changes to step through and your answers join it after those, and while you write that comment, its box is all of the bar.
 - **Lost:** the box for that comment at the doc's end, a long way down, and the line that said which session it couldn't find. The button names who gets your words.
 - **Why:** "a persistent bottom bar", in reach wherever you are in a long doc.
+- **Since:** later on 12/23 the page no longer fades out under it (183a): "is that gradient effect at the bottom of docs really needed?". Text runs right up to the bar, which is solid. And hiding what changed is the blue square from under the title and not an ×, since "that's pretty misleading... Why not make it the same blue icon thingy?". It's filled while the changes show and an outline while they're hidden, in the same place, and the row at the top has it too.
 - **Source:** 12/23, comments 5 and 6 (`doc-bar`). Which mode shows what is a session's reading of them.
 
 ## Character and motion

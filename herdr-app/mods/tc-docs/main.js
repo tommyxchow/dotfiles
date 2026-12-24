@@ -191,7 +191,7 @@ import { BUBBLE, FILLED } from "./shared/comments.js";
 import { Pictures } from "./pictures.js";
 import { PIN_OFF, SMALL_PIN, areaOn, pinAt, ringOf, spotOn } from "./pins.js";
 import { RightMenu } from "./right-menu.js";
-import { ChangeCards } from "./shared/changed.js";
+import { ChangeCards, switchMark, switchTip } from "./shared/changed.js";
 import { barIn, isZoomed, keepsKeys, pastContents, sayBar } from "./shared/page-bar.js";
 import { sayUnread } from "./shared/page-buttons.js";
 import { scaledTo } from "./zoom.js";
@@ -431,7 +431,6 @@ const APART = 16,
 const factPx = (words) => textPx(words, 13); // How wide a fact there draws.
 // What commenting has on in the picture's bar is blue, like the area it draws: the fill alone is too faint for what changes a drag.
 const blueIf = (t, on) => (e) => (on ? e.text_color(t.focus) : e);
-const showTip = (shows) => (shows ? "Hide what changed" : "Show what changed");
 const HOLD = 1000; // How long a resize's new heights have to come in.
 // A handoff still waiting after this is from before a restart.
 const HANDOFF_MS = 10000,
@@ -1633,7 +1632,7 @@ export default class Docs extends View {
   }
 
   // Whether what changed is showing: tinted, with the bar that steps through it. It is unless most of the doc
-  // changed. The words at the doc's top, the toolbar and the bar's x all go either way, and it holds until the doc is closed.
+  // changed. The words at the doc's top, the row over the page and the bar all have its switch, and it holds until the doc is closed.
   // Once it has shown for what's new since one reading, a save that rewrites the doc doesn't hide it either.
   highlighted(doc) {
     const set = localStorage.getItem(`highlights:${doc.key}`);
@@ -1651,12 +1650,15 @@ export default class Docs extends View {
 
   // How many changes there are to go to, showing or not.
   changesIn(doc) {
+    return this.stopsIn(doc).length;
+  }
+  stopsIn(doc) {
     const { parts, pieces } = marks(doc);
     return parts
       ? this.changed.stops(doc, pieces, this.laidOut === doc.key && this.measured(doc) ? this.tops(doc) : null, (i) =>
           this.inCard(doc, i),
-        ).length
-      : 0;
+        )
+      : NOTHING;
   }
   // The changes to step through and what the bar for it says now, or null when there's none to show.
   tintedIn(doc) {
@@ -1671,9 +1673,17 @@ export default class Docs extends View {
     return this.scrolls.get(doc.key).viewport_size().height - this.underBar(doc);
   }
   changesAt(doc) {
-    // The answers come first in a pane with room for one row.
-    if (this.height > 0 && this.height < FLAT + (this.answers.shows(doc) ? ROW : 0)) return null;
+    if (this.tooFlat(doc)) return null;
     return this.changed.look(doc, this.tintedIn(doc), this.viewOf(doc), this.going(doc));
+  }
+  // What the bar says while they're hidden, with nowhere to step to.
+  hiddenAt(doc) {
+    const stops = this.highlighted(doc) || this.tooFlat(doc) ? NOTHING : this.stopsIn(doc);
+    return stops.length ? { at: -1, next: -1, back: -1, stops } : null;
+  }
+  // The answers come first in a pane with room for one row.
+  tooFlat(doc) {
+    return this.height > 0 && this.height < FLAT + (this.answers.shows(doc) ? ROW : 0);
   }
   // What a bar's arrows go by: where the doc's pieces are and what shows over the bar, or null before it's measured.
   viewOf(doc) {
@@ -4992,7 +5002,7 @@ export default class Docs extends View {
               this.setHighlighted(doc, !shows);
               cx.notify();
             })
-            .child(showTip(shows)),
+            .child(switchTip(shows)),
         ),
       );
   }
@@ -5184,8 +5194,7 @@ export default class Docs extends View {
       .child(div().child(read ? TO_UNREAD : TO_READ));
   }
 
-  // What changed since it was read, as the switch for showing it. The square is the color of what's tinted, filled
-  // while it is. An even line height keeps it level with the letters, with no half pixel to round.
+  // What changed since it was read, as the switch for showing it. An even line height keeps it level with the letters, with no half pixel to round.
   changes(t, doc, says) {
     const shows = this.highlighted(doc);
     const words = lit(t, "highlights", h_flex(), more(t))
@@ -5204,15 +5213,7 @@ export default class Docs extends View {
         this.setHighlighted(doc, !shows);
         cx.notify();
       })
-      .child(
-        div()
-          .size(10)
-          .rounded(3)
-          .flex_none()
-          .border_1()
-          .border_color(t.unread)
-          .when(shows, (e) => e.bg(t.unread)),
-      )
+      .child(switchMark(t, shows))
       .child(says);
     return div()
       .my(-4)
@@ -5289,7 +5290,7 @@ export default class Docs extends View {
       .child(
         div()
           .text_color(t.dim)
-          .child(`Click to ${showTip(shows).toLowerCase()}`),
+          .child(`Click to ${switchTip(shows).toLowerCase()}`),
       );
   }
 
@@ -6199,7 +6200,7 @@ export default class Docs extends View {
           )
           .children(scrollBar(t, `scroll-${doc.key}`, this.scrolls.get(doc.key))),
       )
-      .children(this.floats(t, doc, now, across, cx))
+      .children(this.floats(t, doc, now ?? this.hiddenAt(doc), across, cx))
       .children(this.quoteButton(t, doc))
       .when(this.search.open, (e) => e.child(this.findBar(t, doc)));
   }
@@ -6296,7 +6297,8 @@ export default class Docs extends View {
         room,
         start,
         joined,
-        hide: () => this.setHighlighted(doc, false),
+        shows: this.highlighted(doc),
+        turn: () => this.setHighlighted(doc, !this.highlighted(doc)),
         go: (stop, cx) => this.goToChange(doc, stop, cx),
       });
     const asks = this.askSteps.now,

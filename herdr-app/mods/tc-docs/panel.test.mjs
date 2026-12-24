@@ -669,6 +669,25 @@ function laysOut(page, words, cx, lines = () => 1) {
 }
 const LONGER = LONG.replace("\n\nb\n", "\n\nb!\n").replace("\n\nc\n", "\n\nc!\n").replace("\n\nf", "\n\nf!");
 
+test("the bar's blue switch hides what changed and brings it back, in the same place", async () => {
+  const { docs, draw, press, bar } = await reread("long.md", LONG, LONGER),
+    doc = docs.doc(),
+    filled = (id) => findAll(find(draw(), id), (n) => style(n, "size") === 10 && style(n, "bg")).length > 0,
+    tip = () => style(find(draw(), "changes-show"), "accessibility_label");
+  assert.deepEqual([filled("changes-show"), tip()], [true, "Hide what changed"]);
+  assert.equal(docs.tintedIn(doc).length > 0, true);
+  const said = bar();
+  press("changes-show");
+  assert.deepEqual([filled("changes-show"), tip()], [false, "Show what changed"]);
+  assert.equal(docs.tintedIn(doc).length, 0);
+  assert.equal(bar(), said, "the row is as wide as it was");
+  press("changes-next");
+  assert.equal(docs.changed.at, -1, "with nowhere to step to");
+  press("changes-show");
+  assert.equal(docs.tintedIn(doc).length > 0, true);
+  assert.equal(filled("changes-show"), true);
+});
+
 test("the bar counts what changed since the doc was read, and steps to each", async () => {
   const { docs, scroll, bar, press, lands } = await reread("long.md", LONG, LONGER);
   assert.match(bar(), /^3 changes since \d+:\d\d[ap]m$/);

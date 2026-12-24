@@ -6,7 +6,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { run, setShared, settings, shared, spaces } from "herdr";
 import { iconButton, toggleButton } from "./buttons.js";
-import { ChangeCards, changedDot } from "./changed.js";
+import { ChangeCards, changedDot, switchMark, switchTip } from "./changed.js";
 import { PLACES, closeHalf, onHalf, shownPlace, usual, whyNot } from "./docs-open.js";
 import { figures, figuresPx } from "./figures.js";
 import { count } from "./format.js";
@@ -165,7 +165,7 @@ export class PageBar {
           // First, so nothing beside it moves as it comes and goes.
           .when(doc?.changes != null, (e) =>
             e.child(
-              tool("changes", glyph("diff"), doc.changes ? "Hide what changed" : "Show what changed", "highlights", {
+              tool("changes", switchMark(t, doc.changes), switchTip(doc.changes), "highlights", {
                 on: doc.changes,
               }),
             ),

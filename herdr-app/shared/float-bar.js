@@ -30,7 +30,7 @@ export const floatRule = (t, flat = false) =>
 // what's left over is even on both sides. With `start` they're right after the arrows instead: for a row over or under
 // another one with arrows, so both start on one column, and for a count whose longest words are seldom there. STEPS_ROOM
 // is what the row takes besides that and `ends`. There's no `ends` where the buttons are on a row of their own. `joined` leaves out the line,
-// for a row with more after it, or its × would look like that one's.
+// for a row with more after it, or what ends it would look like that one's.
 export const STEPS_ROOM = 2 * FLOAT_WORDS + 2 * ROW + 9 + 4 * 2;
 export const floatSteps = (t, words, slot, back, next, ends = null, start = false, joined = false) =>
   h_flex()

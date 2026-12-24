@@ -96,3 +96,14 @@ export function changedDot(t, part, still = false) {
     )
     .mx((NEW - HIT) / 2);
 }
+
+// The switch for showing what changed in a doc, wherever there is one: a square in the color of what's tinted, filled while it is.
+export const switchTip = (shows) => (shows ? "Hide what changed" : "Show what changed");
+export const switchMark = (t, shows) =>
+  div()
+    .size(10)
+    .rounded(3)
+    .flex_none()
+    .border_1()
+    .border_color(t.unread)
+    .when(shows, (e) => e.bg(t.unread));
