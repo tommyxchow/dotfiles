@@ -53,14 +53,15 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   that list, and a test fails when a part in the list is no longer drawn.
 - **Its Home and Agents parts**: `home-page.js` lists what Home shows and the two ways Agents has, cards or steps,
   `home-style.js` holds the sizes that shape a section, how many rows each list has by the page's height, and the
-  charts' colors, and `home-needs.js`, `home-cards.js`, `home-steps.js`, `home-day.js` (what shipped, was decided and
+  charts' colors, and `home-needs.js`, `home-cards.js`, `home-hq.js`, `home-steps.js`, `home-day.js` (what shipped, was decided and
   went wrong), `home-asked.js` (Your requests, which HQ or a session keeps with `activity ask`), `home-docs.js`,
   `home-repos.js`, and `home-side.js` draw them. `SECTIONS` says
   where each section goes, so that's where one is moved or taken out: the narrow column's are in it twice, in `side`
   and in `halves` for where they sit two abreast. `commits.mjs` reads
   your commits by day and repo, and `home-grid.js` turns them into the weeks of squares. An agent's card there says
   what it's for, what it's doing, what it finished last and its step, and is as tall as that takes or as the one beside it. Its character
-  holds what the step takes (`TOOLS` in `characters.js`, drawn in `tool-*.svg`). `home-opened.js` is the card that opens on it. The card that opens on it, and every hover card about an agent,
+  holds what the step takes (`TOOLS` in `characters.js`, drawn in `tool-*.svg`). With HQ running, `home-hq.js` draws HQ's own card over them,
+  with every session in line, whoever needs you first, and then the cards under it go to the others first (`crewOf`). `home-opened.js` is the card that opens from either. The card that opens on it, and every hover card about an agent,
   holds only whole things: whole sentences of what it said last, the whole of the picture it saved, and no code. `home-looks.js` keeps the CI
   run an agent waits on for that card, and `look.mjs` asks GitHub for it only while the card is open. A press on the picture opens the one it
   was saved with, big (`opens` in `shared/saved-picture.js`).

@@ -36,6 +36,8 @@ export const PARTS = {
     "card-*": "A card: an earlier entry",
     "fact-*": "A fact on an agent's card",
     "opened-*": "A card's picture: open it large",
+    "crew-more": "HQ's card: the sessions that don't fit",
+    "crew-*": "HQ's card: a session in its line",
     "late-*": "What to do about a late message",
     "rail-search": "Search, in the folded sidebar",
     "menu-*": "A row of a small menu",

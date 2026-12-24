@@ -2,7 +2,7 @@
 // it finished, and the agent itself standing on the step its work is at. It walks to the next one when the work moves on.
 // Every card has its steps the same way, across its bottom from edge to edge, whatever else it says. Beside its words is the picture
 // the agent saved of its work, when it has one (home-pictures.js).
-// Resting on one opens the sidebar's own card with the rest (home-opened.js).
+// Resting on one opens the sidebar's own card with the rest (home-opened.js). On Home, HQ's own card is over them (home-hq.js).
 
 import { div, image } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
@@ -17,6 +17,7 @@ import { HELD, isStill, lifted, lit } from "./shared/motion.js";
 import { CHECKED_MS, STEPS_H, middleOf, stepLine, whenOf, whereIn } from "./shared/steps-view.js";
 import { LIVE, stateMark, stateName, stateWords, stepState } from "./shared/work-states.js";
 import { CHARACTERS, WALK, asleep, character } from "./characters.js";
+import { hqCard, hqLine } from "./home-hq.js";
 import { openedCard } from "./home-opened.js";
 import { goTo, heading, icon, section } from "./home-parts.js";
 import {
@@ -38,8 +39,8 @@ import {
 } from "./home-style.js";
 
 // How many rows of cards Home shows before the rest are one click away: one on a short page and three on a tall one.
-// In one column a row is a single card, so it takes one more.
-const rowsOn = (at, across) => (at.short ? 1 : (at.tall ? 3 : 2) + (across === 1 ? 1 : 0));
+// In one column a row is a single card, so it takes one more. Under HQ's card, whose line has them all, a tall page has one less.
+const rowsOn = (at, across, hq) => (at.short ? 1 : (at.tall && !hq ? 3 : 2) + (across === 1 ? 1 : 0));
 // Its words come up where it stops.
 const ARRIVED = { duration: 150, easing: "ease-out", delay: CHECKED_MS + 450 };
 
@@ -362,25 +363,33 @@ function card(t, agent, view, width, tall, { over, inFolder, title, picture, roo
 // Those with something under way: a session that only sits there has a card on the Agents page.
 export const busy = (agent) => agent.state !== "idle" || agent.steps;
 // Every agent in its place, and which have a card on Home. `kept` is how they were when the pointer came onto the page: each keeps its
-// place and says how it is now, one that has closed stays as it was, and a new one waits.
-export function crewOf(work, kept = null) {
-  const live = work?.agents ?? [];
-  if (!kept) return { all: live, busy: live.filter(busy) };
-  const now = new Map(live.map((agent) => [agent.address, agent])),
+// place and says how it is now, one that has closed stays as it was, and a new one waits. `line` is them on HQ's card, those that need you
+// as the cards that ask you, `asks`, have them. `cards` are those with a card under that, those that need you last, since they have two already.
+export function crewOf(work, kept = null, asks = []) {
+  const live = work?.agents ?? [],
+    was = kept ?? live,
+    now = new Map(live.map((agent) => [agent.address, agent])),
     place = (agent) => now.get(agent.address) ?? agent;
-  return { all: kept.map(place), busy: kept.filter(busy).map(place) };
+  const isYours = ({ state }) => state === "blocked",
+    under = was.filter(busy),
+    asked = (agent) => asks.findIndex(({ address }) => address === agent.address) + 1 || asks.length + 1;
+  const line = [...was.filter(isYours).sort((a, b) => asked(a) - asked(b)), ...was.filter((agent) => !isYours(agent))];
+  const cards = [...under.filter((agent) => !isYours(agent)), ...under.filter(isYours)];
+  return { all: was.map(place), busy: under.map(place), line: line.map(place), cards: cards.map(place) };
 }
 
 const acrossOf = ({ main }) => {
   const fit = (least) => Math.floor((main + AGENT_GAP) / (least + AGENT_GAP));
   return Math.max(1, fit(AGENT_LEAST), Math.min(2, fit(AGENT_LEAST_TWO)));
 };
-function grid(t, view, shown) {
+// `beside` are others whose card can open here, on HQ's.
+function grid(t, view, shown, beside = []) {
   const { at } = view,
     across = Math.min(acrossOf(at), shown.length || 1),
     width = Math.floor((at.main - AGENT_GAP * (across - 1)) / across);
-  view.pictures.want(shown, view.looks.cx);
-  view.looks.want(shown, ({ address }) => view.cards.live(`home-${address}`));
+  const opens = [...new Set([...shown, ...beside])];
+  view.pictures.want(opens, view.looks.cx);
+  view.looks.want(opens, ({ address }) => view.cards.live(`home-${address}`) || view.cards.live(`crew-${address}`));
   const laid = shown.map((agent) => laidOut(t, agent, view, width)),
     tallOf = (i) => Math.max(...laid.slice(i - (i % across), i - (i % across) + across).map(({ tall }) => tall));
   // One agent, or two where three fit, still fill the row.
@@ -393,14 +402,16 @@ function grid(t, view, shown) {
 
 // Home's: a few of them, and the way to the page with every one and its steps.
 export function agents(t, view) {
-  const { all, busy } = view.crew,
+  const { all, busy, cards } = view.crew,
     across = acrossOf(view.at),
-    shown = busy.slice(0, across * rowsOn(view.at, across));
+    hq = hqLine(view, view.at.main),
+    shown = (hq ? cards : busy).slice(0, across * rowsOn(view.at, across, hq));
   if (!shown.length) return null;
   return section(
     "agents",
     heading(t, "agents", "Agents", all.length, { says: "See all", go: (cx) => view.show("agents", cx) }),
-    grid(t, view, shown),
+    ...(hq ? [hqCard(t, view, hq).mb(AGENT_GAP - 8)] : []), // As far from the others as they are from each other.
+    grid(t, view, shown, hq?.shown),
   );
 }
 // The Agents page's, every one.

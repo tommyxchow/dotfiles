@@ -41,9 +41,9 @@ export const drawing = (t, { art, tinted }, name, size) => {
   const file = `mods/tc-docs/${art}${name === "stands" ? "" : `-${name}`}.svg`;
   return (tinted ? svg(file).text_color(t.foreground) : image(file)).size(size);
 };
-// What it has in hand at each step (steps.js), drawn over it in a square half as wide again and reaching 4 of its 24px above it. It's as
+// What it has in hand at each step (steps.js), and HQ, drawn over it in a square half as wide again and reaching 4 of its 24px above it. It's as
 // close to one as to the other: OpenCode is slimmer by `slim`.
-const TOOLS = { plan: "pencil", build: "hammer", review: "glass", uat: "pointer", shipped: "box" };
+const TOOLS = { plan: "pencil", build: "hammer", review: "glass", uat: "pointer", shipped: "box", hq: "clipboard" };
 // As it comes to a step it uses that twice, down and up again, and then holds it still.
 const USES = { low: 4, ms: 130, from: 480, apart: 300 };
 const RESTS = new Set(["idle", "shipped"]);

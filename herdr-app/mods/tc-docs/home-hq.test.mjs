@@ -1,0 +1,136 @@
+// HQ's card over the agents on Home, through the whole page.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { find, findAll, host, loadMod, text } from "../../test/fake-host.mjs";
+import { PAGE, homePage } from "../../test/home-pages.mjs";
+
+const { NEEDS, WORK } = await loadMod("../shared/home-data.js"),
+  { stepsOf } = await loadMod("../shared/steps.js"),
+  { countsOf } = await loadMod("tc-docs/home-hq.js");
+const agent = (name, state = "working", more = {}) => ({
+  address: name,
+  name,
+  app: { icon: "icons/claude.svg", tint: false },
+  state,
+  since: Date.now(),
+  says: null,
+  task: null,
+  steps: stepsOf({ now: "build", done: ["plan"] }),
+  wrong: false,
+  folder: `/code/${name}`,
+  born: 1,
+  plan: null,
+  run: null,
+  model: "Opus",
+  work: [],
+  context: null,
+  did: [],
+  ...more,
+});
+const HQ = {
+  address: "boss",
+  name: "hq",
+  state: "live",
+  labels: { "tc.agent": "hq" },
+  program: { agent: true, icon: "icons/claude.svg" },
+};
+const home = (agents, { hq = true, ...state } = {}) =>
+  homePage({
+    panes: [PAGE],
+    agents: [...agents, HQ].map(({ address }) => ({ address, pane: `pane-${address}` })),
+    terminals: [...(hq ? [HQ] : []), ...agents.map(({ address }) => ({ address, state: "live", labels: {}, turn: 1 }))],
+    shared: {
+      [NEEDS]: {
+        at: Date.now() + 1000,
+        open: 0,
+        older: 0,
+        quiet: { kind: "clear", says: "Nothing needs you" },
+        items: [],
+      },
+      [WORK]: { at: Date.now() + 1000, agents, loose: [] },
+    },
+    exec: async () => ({ code: 1, stdout: "", stderr: "no" }),
+    hc: async () => ({ code: 0, stdout: "", stderr: "" }),
+    ...state,
+  });
+const line = (page) =>
+  findAll(page.draw(), (n) => /^crew-.*-place$/.test(n.elementId ?? "")).map((n) => n.elementId.slice(5, -6));
+
+test("HQ's card counts how it all stands, has the sessions in line with the one that needs you in front, and isn't there with no HQ", async () => {
+  const agents = [
+      agent("asks", "blocked"),
+      agent("one"),
+      agent("two", "waiting"),
+      agent("rests", "idle", { steps: null }),
+    ],
+    page = await home(agents);
+  assert.match(text(find(page.draw(), "agent-hq-card")), /^HQ1needs you1working1waiting/);
+  assert.deepEqual(line(page), ["asks", "one", "two", "rests"]);
+  const none = await home(agents, { hq: false });
+  assert.equal(find(none.draw(), "agent-hq-card"), null);
+  assert.ok(find(none.draw(), "face-asks"), "the others are there all the same");
+  const plain = await home([agent("one", "working", { app: null })]);
+  assert.ok(find(plain.draw(), "crew-one"), "a program with no icon still has its name there");
+  assert.equal(find((await home([])).draw(), "agent-hq-card"), null, "an HQ alone has nobody to stand in line");
+});
+
+test("a press on HQ's card goes to HQ, and one on a session in its line goes there and not to HQ", async () => {
+  const page = await home([agent("one")]),
+    goes = (id) => {
+      let stopped = false;
+      find(page.draw(), id).handlers.on_click({}, { ...page.cx, stop_propagation: () => (stopped = true) });
+      return [host.ran.findLast(([name]) => /focus|select/.test(name))?.[1]?.pane, stopped];
+    };
+  assert.deepEqual(goes("agent-hq-card"), ["pane-boss", false]);
+  assert.deepEqual(goes("crew-one"), ["pane-one", true]);
+});
+
+test("with more sessions than fit, those with nothing new are the first left out, and the last place says how many and opens them all", async () => {
+  const agents = [
+      ...Array.from({ length: 9 }, (_, i) => agent(`busy-${i}`)),
+      ...Array.from({ length: 9 }, (_, i) => agent(`rests-${i}`, "idle", { steps: null })),
+    ],
+    page = await home(agents),
+    shown = line(page);
+  assert.ok(shown.length > 2 && shown.every((name) => name.startsWith("busy")), shown.join());
+  assert.equal(text(find(page.draw(), "crew-more")), `${18 - shown.length} more`);
+});
+
+test("what you asked for that waits for room is the last count, and a count of none isn't said", () => {
+  const asks = [{ stands: "next" }, { stands: "next" }, { stands: "working" }, { stands: "done" }];
+  assert.deepEqual(countsOf([agent("a", "blocked"), agent("b", "blocked")], asks), [
+    ["blocked", 2, "need you"],
+    ["next", 2, "up next"],
+  ]);
+  assert.deepEqual(countsOf([agent("a", "idle")], []), []);
+});
+
+test("those that need you stand as the cards that ask you have them, and the agents' cards go to the others first", async () => {
+  const agents = [
+      agent("first", "blocked"),
+      agent("second", "blocked"),
+      ...["a", "b", "c", "d", "e"].map((name) => agent(name)),
+    ],
+    { crewOf } = await loadMod("tc-docs/home-cards.js"),
+    names = (some) => some.map(({ name }) => name).join(),
+    asks = [{ address: "second" }, { address: "first" }],
+    crew = crewOf({ agents }, null, asks);
+  assert.deepEqual([names(crew.line), names(crew.cards)], ["second,first,a,b,c,d,e", "a,b,c,d,e,first,second"]);
+  // Under the pointer each keeps its place, however it stands now.
+  const now = [agent("first"), agent("second", "blocked"), agent("a", "blocked"), ...agents.slice(3)],
+    held = crewOf({ agents: now }, agents, asks);
+  assert.deepEqual([names(held.line), names(held.cards)], [names(crew.line), names(crew.cards)]);
+
+  const faces = (page) =>
+    findAll(page.draw(), (n) => /^face-/.test(n.elementId ?? "")).map((n) => n.elementId.slice(5));
+  assert.equal(faces(await home(agents))[0], "a");
+  assert.equal(faces(await home(agents, { hq: false }))[0], "first", "with no HQ there's no line that has them");
+});
+
+test("resting on any in HQ's line has its picture, also one with no card of its own", async () => {
+  const agents = Array.from({ length: 7 }, (_, i) => agent(`busy-${i}`)),
+    page = await home(agents),
+    shown = line(page),
+    wanted = page.it.pictures.wanted.map(({ name }) => name);
+  assert.ok(shown.length > 0 && shown.every((name) => wanted.includes(name)), `${shown} of ${wanted}`);
+});
