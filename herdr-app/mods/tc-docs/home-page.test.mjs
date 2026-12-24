@@ -200,6 +200,53 @@ test("a card goes where its answer is given: the doc at its question, the agent,
   ]);
 });
 
+test("a question's card names its session right under the question, and what's recommended comes after it", async () => {
+  const item = {
+      id: "question 7",
+      kind: "question",
+      number: "7",
+      title: "Push the fixes?",
+      from: "dotfiles-edits",
+      pick: "Push them",
+      letter: "a",
+    },
+    page = await mod(shared(asks([item]), work()));
+  assert.match(
+    text(page.at("needs-question 7-card")),
+    /^7\. Push the fixes\?dotfiles-edits ?Recommended 7A: Push them/,
+  );
+});
+
+test("beside what's recommended, a short line leaves out the time and then the project, so nothing runs over it", async () => {
+  const item = {
+      ...doc(1),
+      title: "Pick 1",
+      project: "invoice-export",
+      at: Date.now() - 24 * 3_600_000,
+    },
+    from = async (width) => {
+      const page = await mod({ width, ...shared(asks([item]), work()) });
+      host.state.shared["tc.projects"] = {
+        active: ["shop", "invoice-export"],
+        of: {},
+        names: {},
+        spaces: {},
+      };
+      page.docs.docs = [
+        written(
+          1,
+          "# Doc 1\n\nVerdict: needs you: Pick 1\n\n## 1. Pick 1\n\n- **a. Keep.** Recommended: yes.\n- **b. Drop.**\n",
+        ),
+      ];
+      const el = page.at("needs-doc 1-from");
+      assert.ok(style(el, "max_w") > 0, `it has a recommendation beside it at ${width}`);
+      return text(el);
+    },
+    said = [];
+  for (const width of [1400, 800, 700]) said.push(await from(width));
+  assert.deepEqual(said, ["Doc 1in invoice-export", "in invoice-exportYesterday", "in invoice-export"]);
+});
+
 test("a stopped agent's card says what it has in hand, and nothing where that isn't known", async () => {
   const item = { id: "agent nav", kind: "agent", title: "Push it to main?", from: "nav", address: "nav" },
     card = async (holds, more) => {

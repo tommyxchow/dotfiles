@@ -232,26 +232,26 @@ const HEAD_GAP = 18;
 // Under this much room the line under a question has what's recommended and when, and not its doc's name too.
 const LEAN = 780;
 
+// How much of its line what a card is from can take beside what's recommended.
+const FROM = 0.5,
+  // The least of a name in it.
+  NAME = 80;
+
 // The least of what a button does that's worth reading, where it can't have all its room.
 const DOES = 160;
 
-// How wide what a card is from is: its doc or its session, and when.
+// How wide what a session's card is from is.
 const fromPx = (item) =>
-  [
-    item.doc ?? item.from,
-    item.kind === "question" && item.doc ? item.from : null,
-    item.at && day(item.at),
-    inProject(item.project),
-  ]
+  [item.from, inProject(item.project)]
     .filter(Boolean)
     .reduce((sum, fact) => sum + textPx(fact, TEXT) + 10 + (item.app && fact === item.from ? ICON + NAME_GAP : 0), -8);
 
 // `one` keeps several questions to one line, the rest on hover, so what's under the cards stays in sight. `still` is what a
-// doc still asks and how many of those to list, { list, most }, and `ends` how wide what a card is from can be. Only the
+// doc still asks and how many of those to list, { list, most }. Only the
 // `first` card has the solid button, so there's one place to start and not a column of equal ones. `marked` is whether any card has a Mark as done,
 // `lean` leaves out the doc's name on a line too narrow for that and what's recommended, and `holds` is what a session that stopped has in
 // hand (shared/home-data.js), so "Push it to main?" says how much that is. `keeps` gives back where those go, as it was under a resting pointer.
-function card(t, item, room, tight, done, one, actionOn, still, first, ends, marked, lean, holds, keeps) {
+function card(t, item, room, tight, done, one, actionOn, still, first, marked, lean, holds, keeps) {
   const { go: act, action } = actOf(item, actionOn),
     go = done ? () => {} : act,
     name = `needs-${item.id}`,
@@ -259,7 +259,7 @@ function card(t, item, room, tight, done, one, actionOn, still, first, ends, mar
   // Words that only spell out the questions give way to the doc's name where those are listed under it.
   const spelled = listed && item.doc && SEVERAL.test(item.title),
     asks = spelled ? item.doc : item.number ? `${item.number}. ${item.title}` : item.title;
-  // What a question recommends leads the line under it, so a card is two lines whether it has one or not. A narrow card gives it a line, and a short one there leaves it to the button's own words.
+  // The line under a question starts with what it's from, where its own words start, and then says what's recommended, so a card is two lines whether it has one or not. A narrow card gives that a line, and a short one there leaves it to the button's own words.
   const best = item.pick ? item : still,
     under = room < BESIDE_AT,
     pick =
@@ -300,17 +300,17 @@ function card(t, item, room, tight, done, one, actionOn, still, first, ends, mar
     words = runs ? whole : apart;
   const most = Math.round(words * 0.4); // Of its line, for a doc's title beside what the button does.
   const slim = Boolean(lean && led && item.doc),
-    place = inProject(item.project),
-    factsWith = (does, timed) => {
+    placed = inProject(item.project),
+    factsWith = (does, timed, place = placed) => {
       const facts = [
+          item.kind === "question" && !does ? item.from : null,
           spelled || slim
             ? null
             : (item.doc ?? (item.kind === "agent" && item.title !== `${item.from} needs you` ? item.from : null)),
-          item.kind === "question" && !does ? item.from : null,
         ].filter(Boolean),
         byName = place && facts.includes(item.from); // Right after its session's name, where that's here.
       facts.push(...[!byName && place, item.at && timed && day(item.at)].filter(Boolean));
-      return { does, facts, byName };
+      return { does, facts, byName, place };
     };
   // What the button does says the pick too, so it's only here without one, and then it names the session. Where it doesn't fit whole
   // the time gives way first, as on the doc's card in Docs, and then it does, since the button's tooltip says it too.
@@ -323,8 +323,22 @@ function card(t, item, room, tight, done, one, actionOn, still, first, ends, mar
     timed = factsWith(its, !under),
     bare = factsWith(its, false),
     needs = its ? namedPx(its, action.who ?? []) : 0,
-    { does, facts, byName } =
-      its && fits(timed, needs) ? timed : its && fits(bare, Math.min(needs, DOES)) ? bare : factsWith(null, true);
+    cap = Math.round(apart * FROM),
+    // Beside what's recommended the time goes first where the line is short, and then the project, so the name is there and nothing runs over.
+    short = ({ facts, place }) =>
+      (facts.some((fact) => fact === item.from || fact === item.doc) ? NAME : 0) +
+        [...facts.filter((fact) => ![item.from, item.doc, place].includes(fact)), place]
+          .filter(Boolean)
+          .reduce((sum, fact) => sum + textPx(fact, TEXT) + 10, icon.length ? ICON + NAME_GAP : 0) <=
+      cap,
+    beside = () => [factsWith(null, true), factsWith(null, false)].find(short) ?? factsWith(null, false, null),
+    { does, facts, byName, place } = led
+      ? beside()
+      : its && fits(timed, needs)
+        ? timed
+        : its && fits(bare, Math.min(needs, DOES))
+          ? bare
+          : factsWith(null, true);
   const own = item.kind === "agent" && item.from && asks.startsWith(item.from) && icon.length > 0; // It says who, so that has its icon.
   const { lines, tip } = askIn(t, asks, words - (own ? ICON + 6 : 0), one && item.kind === "doc" && SEVERAL.test(asks));
   const { box } = lookOf(t),
@@ -340,29 +354,20 @@ function card(t, item, room, tight, done, one, actionOn, still, first, ends, mar
         },
         { ...action, quiet: !first },
       );
-  // What it's from. After what's recommended it ends the line, and gives Mark as done its place under the pointer.
+  // What it's from. Before what's recommended it takes at most this much of the line, and its longest names are cut.
   const from = () =>
     h_flex()
       .map((e) => (does ? e.flex_none() : e.min_w(0))) // Its words beside what the button does never shrink, so neither can it.
       .gap(10)
       .items_center()
       .id(`${name}-from`)
-      .when(Boolean(led), (e) =>
-        e
-          .w(ends)
-          .flex_none()
-          .justify_end()
-          .opacity(mark && over && !done ? 0 : 1)
-          .transition("opacity", PICK),
-      )
+      .when(Boolean(led), (e) => e.max_w(cap).flex_none())
       .children(
-        facts.map((fact, i) => {
+        facts.map((fact) => {
           const words =
-            i && fact !== item.from
+            fact !== item.from && fact !== item.doc
               ? div().flex_none()
-              : (!does ? div().min_w(0) : div().flex_none().max_w(most))
-                  .truncate()
-                  .when(!led, (e) => e.text_color(t.muted));
+              : (!does ? div().min_w(0) : div().flex_none().max_w(most)).truncate().text_color(t.muted);
           return fact === item.from && (icon.length || byName)
             ? h_flex()
                 .min_w(0)
@@ -377,7 +382,7 @@ function card(t, item, room, tight, done, one, actionOn, still, first, ends, mar
   // After its name where they all fit there, and else on a line of their own, as many as fit, which a short page has no room for.
   // A session has no Mark as done, so its line runs on to the button.
   const runsOn = item.kind === "agent",
-    line = (el) => el.when(!led && !runsOn && !under && marked, (e) => e.pr(MARK + 6)),
+    line = (el) => el.when(!runsOn && !under && marked, (e) => e.pr(MARK + 6)),
     across = runsOn && !under ? whole : words;
   const holdsPx = (some) => some.reduce((sum, says) => sum + textPx(says, TEXT) + 10, 0),
     spot = keeps(
@@ -442,8 +447,8 @@ function card(t, item, room, tight, done, one, actionOn, still, first, ends, mar
                 .gap(10)
                 .items_center()
                 .text_color(t.dim)
+                .when(facts.length > 0, (e) => e.child(from()))
                 .when(Boolean(led), (e) => e.child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(pick)))
-                .when(Boolean(led || facts.length), (e) => e.child(from()))
                 .children(says)
                 .when(Boolean(does), (row) =>
                   row.child(
@@ -576,17 +581,7 @@ export function needs(t, view, cx) {
       told[i] ? { ...asked[i][0], ...(short && { pick: "" }), most: 0 } : { list: asked[i], most: shares[i] },
     ]),
   );
-  // Where a card's line ends on what it's from, that has one width on all of them, so what's recommended runs as far on each.
-  const lean = room < LEAN,
-    ends = Math.min(
-      Math.round(room * 0.3),
-      Math.max(
-        MARK,
-        ...drawn
-          .filter((item) => item.pick || asksOf.get(item.id).pick)
-          .map((item) => fromPx(lean ? { ...item, doc: null } : item)),
-      ),
-    );
+  const lean = room < LEAN;
   const marked = cards.some(({ item }) => item.kind === "doc");
   // It can come a while after its card, once Git was asked, and that's no time for the ones under it to move. The words are always as they are now.
   const holdsIn = (item) => [
@@ -691,7 +686,6 @@ export function needs(t, view, cx) {
               view.actionOn,
               asksOf.get(item.id),
               item.key === shown[0]?.key,
-              ends,
               marked,
               lean,
               ...holdsIn(item),
