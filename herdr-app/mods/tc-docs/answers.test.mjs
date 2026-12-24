@@ -674,6 +674,8 @@ test("what hasn't arrived after four seconds says so in place of sent, until it 
   t.mock.timers.tick(3900);
   assert.doesNotMatch(bar(page), /draft/);
   t.mock.timers.tick(100);
+  assert.match(bar(page), /^Still on its way to HQ1 of 2 sent/, "being slow says nothing of a draft");
+  host.state.shared["tc.send.drafts"] = { t14: Date.now() };
   assert.match(bar(page), /^Waiting for your draft in HQSend both now1 of 2 sent/);
   assert.match(text(page.at(`answered-${page.q[0]}`)), /On its way$/, "nor does the answer itself say it went");
   await page.click(page.choice(1, "a"));
@@ -681,6 +683,8 @@ test("what hasn't arrived after four seconds says so in place of sent, until it 
   assert.match(bar(page), /^All sent to HQ/);
   t.mock.timers.tick(4000);
   assert.equal(bar(page), "Waiting for your draft in HQSend both now");
+  host.state.shared["tc.send.drafts"] = {};
+  assert.equal(bar(page), "Still on its way to HQ");
   await send.arrive();
   await send.arrive();
   assert.match(bar(page), /^All sent to HQ at/);
@@ -698,6 +702,7 @@ test("Send both now ends the draft in the session the answer waits for, once, an
   await page.click(page.choice(1, "a"));
   await page.click("answers-send");
   t.mock.timers.tick(4000);
+  host.state.shared["tc.send.drafts"] = { t14: Date.now() };
   await page.click("answer-both");
   await page.click("answer-both");
   assert.deepEqual(

@@ -279,8 +279,34 @@ export function typedIn(paint) {
     .trim();
 }
 
+// The same for OpenCode's box, which has a bar down its left side and a foot as wide as it is. Its last line names the agent and model.
+function typedInOpenCode(paint) {
+  const rows = paint.split(/\r?\n/).map((row) =>
+    row
+      .replace(/\x1b\][^\x07\x1b]*(\x07|\x1b\\)/g, "")
+      .replace(/\x1b\[[\d;:?<=>]*[ -/]*[@-~]/g, "")
+      .replace(/\xa0/g, " "),
+  );
+  const end = rows.findLastIndex((row) => /╹▀{20,}/.test(row));
+  if (end < 0) return null;
+  const from = rows[end].indexOf("╹"),
+    to = from + rows[end].slice(from).match(/^╹▀+/)[0].length,
+    box = [];
+  for (let i = end - 1; i >= 0 && rows[i][from] === "┃"; i--) box.unshift(rows[i].slice(from + 1, to).trim());
+  if (box.length < 2) return null;
+  const words = box.slice(0, -1).join("\n").trim();
+  return words.startsWith("Ask anything…") ? "" : words;
+}
+// Whether a session's box has words in it: "empty", "draft", "none" for a screen with no such box, like under a menu, or "unknown"
+// where nothing was painted.
+export function boxOf(paint) {
+  const typed = typedIn(paint) ?? typedInOpenCode(paint);
+  return typed === null ? (paint.trim() ? "none" : "unknown") : typed ? "draft" : "empty";
+}
+
 // Watches a terminal, without typing or resizing, until its first full picture is in.
-const paintOf = (address) =>
+// `enough` says when what's there will do. A session at work never stops painting, and its first picture is the whole screen.
+const paintOf = (address, enough = null) =>
   new Promise((resolve) => {
     const watch = spawn("hc", ["attach", "--observe", address], {
       stdio: ["ignore", "pipe", "ignore"],
@@ -299,6 +325,7 @@ const paintOf = (address) =>
       paint += more;
       clearTimeout(quiet);
       quiet = setTimeout(end, 250);
+      if (enough?.(paint)) end();
     });
     watch.on("error", end).on("close", end);
   });
@@ -603,5 +630,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
     const typed = typedIn(readFileSync(0, "utf8"));
     if (typed === null) process.exitCode = 1;
     else console.log(typed);
-  } else await main(process.argv[2], JSON.parse(process.argv[3]));
+  } else if (process.argv[2] === "box")
+    process.stdout.write(boxOf(await paintOf(process.argv[3], (paint) => ["empty", "draft"].includes(boxOf(paint)))));
+  else await main(process.argv[2], JSON.parse(process.argv[3]));
 }

@@ -2214,6 +2214,7 @@ test("a comment changed while Send is out stays, since only its old words went",
   panel.editComment(two.id, cx);
   panel.setDraft("two, still typing");
 
+  await settle();
   answer({ code: 0, stdout: "", stderr: "" });
   await settle();
   assert.deepEqual(texts(panel), ["one, reworded", "two"]);
@@ -2239,6 +2240,7 @@ test("what came of a send is said only in the checkout it was sent from, and one
   host.state.notify = (note) => said.push(note);
 
   send();
+  await settle();
   answer({ code: 0, stdout: "", stderr: "" });
   await settle();
   assert.equal(panel.sent, "Sent 1 comment to api");
@@ -2273,6 +2275,7 @@ test("a panel closed while its comments go out doesn't let the next one send the
     return new Promise(() => {});
   };
   panel.send(live);
+  await new Promise((resolve) => setImmediate(resolve));
   assert.equal(sent.length, 1);
 
   const { panel: next, live: own } = await reopened(panel);
@@ -2292,6 +2295,7 @@ test("a panel closed while its comments go out doesn't let the next one send the
   assert.equal(next.sending, true, "one still waited on says so again");
   t.mock.timers.tick(20_000);
   next.send(own);
+  await new Promise((resolve) => setImmediate(resolve));
   assert.equal(sent.length, 2);
   t.mock.timers.reset();
   await new Promise((resolve) => setImmediate(resolve));
@@ -2327,6 +2331,8 @@ test("comments look sent at once, the next ones go right behind them, and ones t
   t.mock.timers.tick(3900);
   assert.equal(foot("comments-late"), null);
   t.mock.timers.tick(100);
+  assert.equal(text(foot("comments-late")), "Still on its way to api", "being slow says nothing of a draft");
+  host.state.shared["tc.send.drafts"] = { api: Date.now() };
   assert.equal(text(foot("comments-late")), "1 comment waits for your draft in apiSend both now");
 
   write("two");
@@ -2366,6 +2372,7 @@ test("Send both now goes to the session with the first comment that waits, not t
     await settle();
     t.mock.timers.tick(5000);
   }
+  host.state.shared["tc.send.drafts"] = { api: Date.now() };
   assert.match(text(foot("comments-late")), /^1 comment waits for your draft in api/);
   foot("comments-both").handlers.on_click({}, { ...live, stop_propagation() {} });
   await settle();
@@ -2456,6 +2463,7 @@ test("a comment that went while you were editing it goes once you cancel, and st
     panel.send(live);
     panel.editComment(panel.pending()[0].id, cx);
     panel.setDraft("one, hmm");
+    await settle();
     answer({ code: 0, stdout: "", stderr: "" });
     await settle();
     panel[end](cx);
@@ -2483,6 +2491,7 @@ test("a comment that went while you were editing it doesn't go twice when its ol
   panel.send(live);
   panel.editComment(one.id, cx);
   panel.setDraft("one, hmm");
+  await settle();
   answer({ code: 0, stdout: "", stderr: "" });
   await settle();
   // Another panel on the same comments ends an edit of its own.

@@ -56,7 +56,9 @@ import {
   bothFailed,
   deliver,
   heldTip,
+  isHeld,
   isLate,
+  onItsWay,
   lostSays,
   waitsIn,
 } from "./shared/deliver.js";
@@ -680,8 +682,9 @@ export const playing = () => {
 
 // A comment as a send has it. One edited meanwhile is another, since what goes is the old one.
 const wayOf = ({ id, text }) => `${id} ${text}`;
-// Whether what the bar says went is held up by now.
-const isHeld = (told) => Boolean(told?.going && told.to?.address) && isLate(told.at);
+// Whether what the bar says went should have arrived by now, and whether a draft there is why.
+const isSlow = (told) => Boolean(told?.going && told.to?.address) && isLate(told.at);
+const waitsThere = (told) => isSlow(told) && isHeld(told.to.address, told.at);
 
 // Each turn a session begins is counted, so one it began since a message went to it is one with that message in it.
 // Only for one that was at rest: the turn after a busy one can be about anything that was waiting.
@@ -1180,7 +1183,7 @@ export class Answers {
           .filter(Boolean)
           .join("\n\n");
       if (!text) throw new Error("what you were sending changed before its turn came");
-      if (to.address) await deliver(to.address, text);
+      if (to.address) await deliver(to.address, text, cx);
       else cx.write_to_clipboard(text);
     } catch (e) {
       back = true;
@@ -1454,7 +1457,7 @@ export class Answers {
   }
   // `lead` is what stands before when it went.
   went(t, answer, lead) {
-    const late = Boolean(answer.going) && isLate(answer.sent); // Then the bar says what it waits for.
+    const late = Boolean(answer.going) && isLate(answer.sent); // Then the bar says so.
     return h_flex()
       .gap(6)
       .items_center()
@@ -1785,7 +1788,8 @@ export class Answers {
       verb = to.address ? "Send" : "Copy",
       label = to.address ? verb : "Copy comments",
       done = this.told?.key === doc.key && !comments,
-      late = done && isHeld(this.told);
+      late = done && waitsThere(this.told),
+      slow = done && isSlow(this.told);
     const says = sending ? "Sending…" : done ? (this.told.to.address ? "Sent" : "Copied") : label,
       press = (cx) => cx.spawn((cx) => this.send(doc, cx));
     return (
@@ -1802,11 +1806,13 @@ export class Answers {
             ? `${writes && this.comments.input.value().trim() ? "Add this and " + verb.toLowerCase() : verb} ${what}${to.address ? ` to ${who}` : ""}`
             : late
               ? `${waitsIn(who)}. ${heldTip()}`
-              : done || sending
-                ? null
-                : marking
-                  ? "Click a spot or drag over an area to comment"
-                  : "No comments to send yet",
+              : slow
+                ? onItsWay(who)
+                : done || sending
+                  ? null
+                  : marking
+                    ? "Click a spot or drag over an area to comment"
+                    : "No comments to send yet",
           tipNaming(t, [{ name: who, app: programAt(to.address) }]),
         ),
       );
@@ -1853,7 +1859,8 @@ export class Answers {
     const told = this.told?.key === doc.key ? this.told : null,
       questions = questionsIn(doc),
       asks = questions.length > 0 && this.asking(doc),
-      late = isHeld(told),
+      late = waitsThere(told),
+      slow = isSlow(told) && !late,
       comments = this.comments.waiting(doc).length;
     const words = (el) => el.px(FLOAT_WORDS).flex_none().whitespace_nowrap().font_medium().text_color(t.foreground);
     const leads = (on, row) =>
@@ -1865,8 +1872,12 @@ export class Answers {
           : [],
         twice = its.reduce((sum, { app }) => sum + iconPx(app), 0),
         px = (words) => namedPx(words, its) + ICON + 6 + 2 * FLOAT_WORDS,
-        says = late ? (bothFailed(told.to.address, told.at) ?? waitsIn(its[0].name)) : told.text,
-        when = late ? "" : ` at ${clock(told.at)}`,
+        says = late
+          ? (bothFailed(told.to.address, told.at) ?? waitsIn(its[0].name))
+          : slow
+            ? onItsWay(its[0].name)
+            : told.text,
+        when = late || slow ? "" : ` at ${clock(told.at)}`,
         both = late ? BOTH_PX + FLOAT_GAP : 0,
         led = Boolean(tools) && px(says + when) + both + tools.wide <= room,
         free = room - both - (led ? tools.wide : 0),
@@ -1876,7 +1887,7 @@ export class Answers {
       const most = free - (on ? on.wide + FLOAT_GAP : 0),
         ends = [
           begun(told) && `${called(told.to.name, told.to.address)} is on it.`,
-          way.last && !late && "No other doc needs you.",
+          way.last && !late && !slow && "No other doc needs you.",
         ].filter(Boolean);
       while (ends.length > 1 && px(says + when + `. ${ends.join(" ")}`) + twice > most) ends.shift();
       const after = when + (ends.length ? `. ${ends.join(" ")}` : ""),
@@ -1900,7 +1911,7 @@ export class Answers {
                   .gap(6)
                   .items_center()
                   .child(
-                    late
+                    late || slow
                       ? svg(CLOCK).size(ICON).flex_none().text_color(t.muted)
                       : checkOver(t, "told", null, t.motion?.here("told") ?? true),
                   )
@@ -1956,7 +1967,11 @@ export class Answers {
       : null;
     // What went wrong or to look out for is on a line above, or on the button in a pane too short for one.
     const rest = (asks && sent === questions.length && leftIn(doc).any ? "Answer the rest in chat." : null) ?? stopped,
-      held = late ? (bothFailed(told.to.address, told.at) ?? waitsIn(called(told.to.name, told.to.address))) : null,
+      held = late
+        ? (bothFailed(told.to.address, told.at) ?? waitsIn(called(told.to.name, told.to.address)))
+        : slow
+          ? onItsWay(called(told.to.name, told.to.address))
+          : null,
       aside = failed ?? held ?? rest;
     const counted = (does) =>
         [
@@ -2072,7 +2087,7 @@ export class Answers {
                     .pr(FLOAT_WORDS)
                     .child(namedLines(t, aside, [{ name: who, app }])),
                 )
-                .children(held && !failed ? [bothButton(t, "answer-both", told.to.address, told.at)] : []),
+                .children(late && !failed ? [bothButton(t, "answer-both", told.to.address, told.at)] : []),
             ]
           : []),
         ...(one

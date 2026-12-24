@@ -1096,6 +1096,7 @@ export class Answering {
           went,
           "in the sidebar",
         ),
+        cx,
       );
       for (const ask of list) this.went(group, ask);
       const at = Date.now(),

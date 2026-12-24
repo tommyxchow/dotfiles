@@ -342,6 +342,7 @@ test("a pick shows at once, and a Send looks sent at once, though it's kept and 
   assert.equal(row("choice-10-a").handlers.on_click, undefined, "too late to change");
   tap(row("send-10"), { stop_propagation() {} });
   cx.frames();
+  await settle();
   assert.deepEqual([sent.length, row("question-10")], [1, null], "it goes once, and its row with it");
   assert.deepEqual(
     boardSaid().map(([pick, , sent]) => [pick, sent]),
@@ -1925,6 +1926,8 @@ test("an answer that waits has Send both now on its own row while the pointer ke
   row("sheet-inbox-part").handlers.on_hover(true, cx);
   press("question-row-10", "choice-10-b", "send-10");
   later(5000);
+  assert.match(text(row("question-10")), /Sent 10B/, "a slow one still looks sent");
+  host.state.shared["tc.send.drafts"] = { t1: Date.now() };
   assert.equal(row("late-hq"), null);
   assert.equal(text(row("both-10")), "Send both now");
 });
@@ -2009,13 +2012,40 @@ test("a press on an answered question before it has gone opens it again, to chan
   assert.equal(text(find(row("choice-10-a"), "send-10")), "Send");
 });
 
-test("an answer that hasn't arrived after four seconds says so in one quiet line, until it does", async (t) => {
+test("an answer that's only slow never comes back: Nothing needs you stays, and Decided says it's on its way", async (t) => {
+  const arrives = [],
+    { row, later, press } = await moving(t, {
+      hc: () => new Promise((resolve) => arrives.push(resolve)),
+      files: { [BOARD]: board.replace(/- 9.*\n/, "").replace(/ In ~.*/, "") },
+      shared: { "tc.docs.needs": [] },
+    });
+  press("question-row-10", "choice-10-b", "send-10");
+  for (let i = 0; i < 4; i++) {
+    row("inbox-list");
+    later(2000);
+  }
+  assert.match(text(row("section-answer")), /^InboxNothing needs you/);
+  assert.equal(row("late-hq"), null);
+  assert.match(text(row("section-decided")), /10B is on its way to HQ/);
+  host.state.shared["tc.send.drafts"] = { t1: Date.now() };
+  assert.match(text(row("late-hq")), /^10B waits for your draft in HQSend both now$/);
+  assert.doesNotMatch(text(row("section-decided")) || "", /on its way/);
+  host.state.shared["tc.send.drafts"] = {};
+  await settle();
+  arrives[0]({ code: 0, stdout: "", stderr: "" });
+  await settle();
+  await settle();
+  assert.doesNotMatch(text(row("section-decided")) || "", /on its way/);
+});
+
+test("an answer held up by a draft says so in one quiet line, until it goes", async (t) => {
   const waits = [],
     { row, later, says, press } = await moving(t, { hc: () => new Promise((resolve) => waits.push(resolve)) }),
     line = () => {
       const el = row("late-hq");
       return el && seen(el).replace(/Send both now$/, "");
     };
+  host.state.shared["tc.send.drafts"] = { t1: Date.now() };
   press("question-row-10", "choice-10-b", "send-10");
   assert.ok(says().some((words) => /Sent 10B/.test(words)));
   later(3900);
@@ -2032,10 +2062,14 @@ test("an answer that hasn't arrived after four seconds says so in one quiet line
   row("inbox-list");
   later(1000);
   assert.match(line(), /^9A and 10B wait for your draft in HQ$/);
+  await settle();
   waits.shift()({ code: 0, stdout: "", stderr: "" });
   await settle();
   await settle();
+  assert.equal(line(), null, "nothing holds the next one until its own look says so");
+  host.state.shared["tc.send.drafts"] = { t1: Date.now() };
   assert.match(line(), /^9A waits/);
+  await settle();
   waits.shift()({ code: 1, stdout: "", stderr: '{"error":{"kind":"blocked"}}' });
   await settle();
   await settle();
@@ -2064,6 +2098,7 @@ test("an answered question opened again while its answer is on its way can't be 
   sections.answering.opened = `${group.id}|${ask.boardKey}`;
   sections.answering.settle(sections.inbox.answers().groups);
   assert.deepEqual([row("choice-10-a").handlers.on_click, row("send-10")], [undefined, null]);
+  await settle();
   ends({ code: 0, stdout: "", stderr: "" });
   await settle();
   await settle();
@@ -2572,6 +2607,7 @@ test("a send that fails says why and keeps the picks, and one under way can't be
   for (const id of ["question-row-10", "choice-10-a", "send-10"]) click(row(id), cx);
   assert.deepEqual([row("question-10"), text(row("section-answer"))], [null, "Inbox2Use recommended"]);
 
+  await settle();
   finish({ code: 1, stdout: "", stderr: '{"error":{"kind":"blocked"}}' });
   await settle();
   assert.match(text(row("send-failed-10")), /^Couldn't send to HQ: it's waiting on a prompt/);
@@ -2883,6 +2919,7 @@ test("a second answer sent while the first is on its way goes right after it, on
       });
     for (const id of ["question-row-10", "choice-10-b", "send-10", "question-row-9", "choice-9-a", "send-9"])
       click(row(id), cx);
+    await settle();
     assert.deepEqual(
       [went.length, row("question-9"), row("question-10")],
       [1, null, null],
@@ -2951,6 +2988,7 @@ async function slowly(words = THREE, questions = null) {
         if (el?.handlers.on_click) click(el, page.cx);
       }),
     lands: async (code = 0) => {
+      await settle();
       waits.shift()(code);
       await settle();
       await settle();
@@ -3509,6 +3547,7 @@ test("another session's failed send doesn't hold back the one waiting for HQ", a
     });
   click(row("recommend-all"), cx);
   for (const id of ["send-10", "send-9", `send-${OTHERS}`]) click(row(id), cx);
+  await settle();
   assert.equal(went.length, 2);
   waits[1](1);
   await settle();
@@ -4046,6 +4085,7 @@ test("while answers are on their way nothing can change or repeat them, here or 
   answering.pick(group(), group().asks[0], "b");
   await answering.send(group(), page.cx);
   assert.equal(kept().said.k1.pick, "a");
+  await settle();
   assert.equal(sent.length, 1);
   assert.ok(real() - kept().sending < 1000, "Docs holds its own send");
   try {
@@ -4164,6 +4204,7 @@ test("two questions with one number don't share a row, and a finished send leave
   assert.equal(new Set(named()).size, named().length);
 
   for (const id of ["question-row-9", "choice-9-a", "send-9", "question-row-/other.md-k1"]) click(row(id), cx);
+  await settle();
   finish({ code: 0, stdout: "", stderr: "" });
   await settle();
   assert.match(went("9"), /Sent 9A/);
@@ -4269,6 +4310,7 @@ test("a question already answered stays answered when the session rewords it in 
   };
   for (const id of ["question-row-10", "choice-10-b", "send-10"]) click(row(id), cx);
   reword("k8");
+  await settle();
   finish({ code: 0, stdout: "", stderr: "" });
   await settle();
   assert.match(went("10"), /Sent 10B/);
@@ -4312,6 +4354,7 @@ test("an answer HQ got before Docs had read the doc is there as soon as Docs rea
     hc: () => new Promise((resolve) => waits.push(() => resolve({ code: 0, stdout: "", stderr: "" }))),
   });
   for (const id of ["question-row-10", "choice-10-b", "send-10"]) click(row(id), cx);
+  await settle();
   waits.shift()();
   await settle();
   assert.equal(row("send-10"), null, "nothing here still says it's sending");
@@ -4339,6 +4382,7 @@ async function sentEarly() {
     for (const id of [`choice-10-${letter}`, ...more]) click(page.row(id), page.cx);
   };
   const arrive = async () => {
+    await settle();
     waits.shift()();
     await settle();
   };
@@ -4864,6 +4908,7 @@ test("a doc moved while its answers go from here is marked sent where it went", 
     answers = host.state.shared["tc.docs.answers"];
   // What the Docs page does when it finds a doc at a new path.
   host.state.shared["tc.docs.answers"] = { ...answers, [moved]: answers[doc.key] };
+  await settle();
   finish({ code: 0, stdout: "", stderr: "" });
   await going;
   const kept = host.state.shared["tc.docs.answers"][moved];
@@ -5144,6 +5189,7 @@ test("a note HQ got with an answer counts as gone, though another was typed in c
   answering.keep(ask(), { ...answering.answer(ask()), note: "Until March" });
   click(page.row("send-10"), page.cx);
   answering.hear([typedAt(Date.now() + 5, { title: "Menu look" })], page.sections.inbox.answers().groups);
+  await settle();
   finish({ code: 0, stdout: "", stderr: "" });
   await settle();
   assert.deepEqual([docsAnswer().pick, docsAnswer().note, Boolean(docsAnswer().sent)], ["b", "Until March", true]);
@@ -5164,6 +5210,7 @@ test("what went to HQ stands over an answer typed before it and heard while it w
     page.sections.inbox.answers().groups,
   );
   assert.equal(docsAnswer().pick, "b");
+  await settle();
   finish({ code: 0, stdout: "", stderr: "" });
   await settle();
   assert.deepEqual([docsAnswer().pick, Boolean(docsAnswer().sent)], ["a", true]);

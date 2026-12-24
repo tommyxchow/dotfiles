@@ -120,8 +120,13 @@ export const checking = () => Boolean(host.state.checking);
 export const appHome = () => host.state.appHome ?? "/fake/herdr-app";
 export const home = () => host.state.home ?? "/fake/home";
 // `hc` run that way is the same `hc`.
+// A session has no box to look in (shared/deliver.js) unless a test says what's in it, with `boxes`.
 export const exec = (command, args, ...more) =>
-  command === "hc" ? host.state.hc(args, ...more) : host.state.exec(command, args, ...more);
+  command === "hc"
+    ? host.state.hc(args, ...more)
+    : command === "node" && args[1] === "box"
+      ? Promise.resolve({ code: 0, stdout: host.state.boxes?.(args[2]) ?? "none", stderr: "" })
+      : host.state.exec(command, args, ...more);
 export const hc = (...args) => host.state.hc(...args);
 export const readTextFile = (...args) => host.state.readTextFile(...args);
 export const writeTextFile = async (...args) => host.state.writeTextFile?.(...args);

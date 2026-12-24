@@ -4,7 +4,20 @@ import { execFileSync } from "node:child_process";
 import { cpSync, mkdtempSync, mkdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { asks, goesToo, io, judge, lastTurn, placesOf, quit, scheduled, timersIn, typedIn, workIn } from "./finish.mjs";
+import {
+  asks,
+  boxOf,
+  goesToo,
+  io,
+  judge,
+  lastTurn,
+  placesOf,
+  quit,
+  scheduled,
+  timersIn,
+  typedIn,
+  workIn,
+} from "./finish.mjs";
 
 const line = (type, content, more = {}) => JSON.stringify({ type, message: { content }, ...more });
 const said = (text, more) => line("assistant", [{ type: "text", text }], more);
@@ -232,6 +245,34 @@ const github =
   async () =>
     found;
 const none = async () => null;
+
+test("a session's box is empty, has a draft, or can't be read, in Claude Code and in OpenCode", () => {
+  // As `hc attach --observe` paints OpenCode's, on a wide window with its own panel to the right.
+  const openCode = (...lines) =>
+    [
+      "  \x1b[34m┃\x1b[0m  what I asked before",
+      "",
+      ...["", ...lines, "", "Build · Hy4.1 flash OpenRouter"].map(
+        (words) => `    \x1b[34m┃\x1b[0m  ${words.padEnd(38)} Context 12%`,
+      ),
+      `    ╹${"▀".repeat(40)}`,
+      "    ~/shop   ctrl+p commands",
+    ].join("\r\n");
+  const claude = (words) => ["─".repeat(60), words, "─".repeat(60), "  Opus 5.6"].join("\r\n");
+  assert.deepEqual(
+    [
+      claude("❯\xa0"),
+      claude('❯\xa0\x1b[2mTry "edit a file"\x1b[0m'),
+      claude("❯\xa0half a tho"),
+      openCode(""),
+      openCode('Ask anything… "Fix a TODO in the codebase"'),
+      openCode("half a tho"),
+      "Trust this folder?\r\n ❯ No, exit",
+      "",
+    ].map(boxOf),
+    ["empty", "empty", "draft", "empty", "empty", "draft", "none", "unknown"],
+  );
+});
 
 test("work is finished once it's on the default branch, and not with a change or a commit left behind", async (t) => {
   const { dir, git, commit } = repo(t);

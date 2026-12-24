@@ -80,7 +80,7 @@ import { harnessIcon } from "./shared/app-icon.js";
 import { answered, capital, listOf, named, shownLetter } from "./shared/decision.js";
 import { SMALL_LETTER, letterAt, letterBox } from "./shared/choice-letter.js";
 import { choiceRows, idBesideIcons, letterPx } from "./shared/decided-view.js";
-import { BOTH_PX, LATE_MS, bothButton, bothFailed, heldTip, isLate, waitsIn } from "./shared/deliver.js";
+import { BOTH_PX, LATE_MS, bothButton, bothFailed, heldTip, isHeld, isLate, waitsIn } from "./shared/deliver.js";
 import { answersTo, stillAsked } from "./shared/doc-answers.js";
 import { figures } from "./shared/figures.js";
 import {
@@ -384,7 +384,7 @@ export class Inbox {
   // one session, and the docs that ask something no question here does. `open` is how many of them
   // still wait, and `older` how many more docs do that asked before yesterday. `only` is the
   // one agent when nothing else is open, which the heading has room for. `shown` are the groups with what the list has of each, and
-  // `late` the answers that should have arrived by now.
+  // `late` the answers held up by a draft, and `going` those that are only slow to arrive.
   answers() {
     // Herdr cuts a draw off at about 50ms, before its `finally`, and a click after it has to get what's so now.
     if (this.asOf && Date.now() - this.asOf.at < DRAW_MS) return this.asOf.answers;
@@ -430,6 +430,8 @@ export class Inbox {
         ),
       }))
       .filter((group) => group.asks.length);
+    const late = this.answering.late(groups, asked),
+      waitsForDraft = ({ group, asks }) => isHeld(group.to.address, this.answering.since(group, asks[0]));
     return {
       stopped: only ? [] : stopped,
       only,
@@ -441,7 +443,8 @@ export class Inbox {
       open,
       missed,
       left,
-      late: this.answering.late(groups, asked),
+      late: late.filter(waitsForDraft),
+      going: late.filter((one) => !waitsForDraft(one)),
     };
   }
 
@@ -484,7 +487,7 @@ export class Inbox {
   //   agent     one agent stopped on a prompt, with what it asks, and nothing else open
   //   clear     nothing is asked of you anywhere, not even by an older doc
   //   unknown   a board this sidebar can't read may be asking, so it isn't called clear
-  // Null while Herdr starts, and with older docs or an answer that's late, which have a line of their own. A machine that's
+  // Null while Herdr starts, and with older docs or an answer that waits for a draft, which have a line of their own. A machine that's
   // offline doesn't count, or one that stays off would hide the answer for good.
   quiet({ open, older, only, missed = [], late = [] }) {
     if (only)
@@ -911,7 +914,12 @@ export class Inbox {
     const { laid } = this,
       { lately, open } = this.past;
     this.laid = [];
-    const rows = lately.length ? (open || motionOf(t)?.folds.has(PAST) ? this.decisions(t, lately, width) : []) : null;
+    const rows =
+      lately.length || this.past.going?.length
+        ? open || motionOf(t)?.folds.has(PAST)
+          ? this.decisions(t, lately, width)
+          : []
+        : null;
     Object.assign(this.past, { rows, laid: this.laid });
     this.laid = laid;
     return rows;
@@ -933,11 +941,29 @@ export class Inbox {
     };
     return dayHeading(t, "decided", DECIDED, {
       today: here(this.answered, projectIn).filter(({ at }) => dayOf(at) === today).length,
+      note: this.goingSays(),
       width,
       closed: !open,
       onClick: flip,
       all: (cx) => this.leave(cx, () => run("tc-docs.activity=decided")),
     });
+  }
+
+  // What's slow to arrive, in place of today's count, longest words first. It needs nothing from you, so it's said among what you
+  // decided and "Nothing needs you" stays.
+  goingSays() {
+    const { going = [] } = this.past,
+      [{ group, asks } = {}] = going,
+      count = going.reduce((sum, { asks }) => sum + asks.length, 0),
+      are = count === 1 ? "is" : "are",
+      short = `${count} on the way`;
+    if (!count) return [];
+    if (going.length > 1) return [`${count} answers are on their way`, short];
+    const which = this.answering.tagsOf(asks) ?? (count === 1 ? "Your answer" : `${count} answers`);
+    return [
+      `${which} ${are} on ${count === 1 ? "its" : "their"} way to ${called(group.to.name, group.to.address)}`,
+      short,
+    ];
   }
 
   // The folded sidebar's: how many wait on you, as its heading and Home count them, or the heading's dot when only an answer that
@@ -1203,7 +1229,7 @@ export class Inbox {
       ...(away ? [row("elsewhere", this.away(t, away))] : []),
       ...(older ? [row("older", this.older(t, older))] : []),
       // In the card it goes on under what waits, in one list.
-      ...(all && lately.length
+      ...(all && (lately.length || this.past.going.length)
         ? [
             this.lay("decided-heading", this.pastHeading(t, width, true).mt(HEADING_TOP).mb(HEADING_BOTTOM), {
               margin: HEADING_TOP + HEADING_BOTTOM,
@@ -1247,7 +1273,7 @@ export class Inbox {
   }
   // What Decided has for this draw.
   keepPast(answers, open) {
-    Object.assign(this.past, { lately: this.decided(answers), open });
+    Object.assign(this.past, { lately: this.decided(answers), going: answers.going, open });
   }
   // Its numbers have a column of their own, or a wider one there would push what waits aside as it opens.
   decisions(t, lately, width) {
@@ -1806,7 +1832,7 @@ export class Inbox {
       sending = waits && answering.holds(group, ask),
       pressed = !went && answering.pressing.has(id);
     // Looked at again where it's on its way out, since it may have arrived meanwhile.
-    const late = Boolean(answer.going) && isLate(answering.shown(group, ask).going && answer.sent);
+    const late = isHeld(group.to.address, answer.going && answering.shown(group, ask).going && answer.sent);
     if (open && sending && (pressed || !answer.going)) moves?.ready(folds);
     else if (open) moves?.folds.delete(folds); // Opened again on its way, or it didn't go.
     else moves?.stays(folds); // Closed before it went.

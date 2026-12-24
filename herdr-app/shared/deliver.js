@@ -1,11 +1,10 @@
 // Puts words in a session's terminal and presses Enter, for every Send of ours.
 //
-// herdr-core holds them while it takes the session's box for one with a draft in it, up to a minute after the last key there,
-// and as long again after each more. It goes by the keys alone, so a box emptied with Esc or Ctrl+W waits like a full one.
-// Herdr's own `hc()` stops after 30 seconds, and what it was still holding then never goes. So this one waits as long as
-// Herdr lets a command run.
+// herdr-core holds them while it takes the session's box for one with a draft in it, but only for a minute after the last key
+// there. Then it pastes them behind the draft and sends both. It also goes by the keys alone, so a box emptied with Esc or Ctrl+W
+// waits like a full one. So this looks in the box first: what a draft holds up waits here, and only an empty box gets it.
 
-import { exec, hc, setShared, shared, terminals } from "herdr";
+import { appHome, exec, hc, run, setShared, shared, terminals } from "herdr";
 import { textButton } from "./buttons.js";
 import { textPx } from "./lines.js";
 import { TEXT } from "./look.js";
@@ -14,22 +13,76 @@ import { tipOn } from "./tip.js";
 
 const LONGEST_MS = 600_000;
 
-// What you send looks sent from the press. One that has been on its way for LATE_MS says that instead: a box that was emptied by
-// hand holds it for three seconds, so one that's later than that waits for something.
+// What you send looks sent from the press. One that has been on its way for LATE_MS says that, in one quiet line. Time alone
+// doesn't say why, since a busy computer is as slow as a draft, so only `isHeld` says it waits for one.
 export const LATE_MS = 4000;
 export const isLate = (since) => Boolean(since) && Date.now() - since >= LATE_MS;
+
+// The sessions with a send held up by words that were seen in their box, by address. Shared, since the Inbox, Docs and Changes
+// can each show a send another one made.
+const DRAFTS = "tc.send.drafts";
+const noteDraft = (address, at) => {
+  // Every one of ours in the window draws again for it, so one still there is noted anew only now and then.
+  const { [address]: was = 0, ...rest } = shared(DRAFTS) ?? {};
+  if (at ? at - was > LONGEST_MS / 2 : was) setShared(DRAFTS, at ? { ...rest, [address]: at } : rest);
+};
+const hasDraft = (address) => Date.now() - (shared(DRAFTS)?.[address] ?? 0) < LONGEST_MS;
+export const isHeld = (address, since) => isLate(since) && hasDraft(address);
+
+// Past a send's usual second or so, and between one look and the next.
+const LOOK_AT_MS = 2000,
+  AGAIN_MS = 3000,
+  LOOK_MS = 10_000,
+  STEP_MS = 250;
+// herdr-core never lets go of a draft begun after our look before this, so a send ended by then hasn't gone.
+const BEHIND_MS = 40_000;
+const boxOf = async (address) => {
+  try {
+    const { code, stdout } = await exec("node", [`${appHome()}/mods/tc-side/finish.mjs`, "box", address], {
+      timeout: LOOK_MS,
+    });
+    return code === 0 ? stdout.trim() : "unknown";
+  } catch {
+    return "unknown";
+  }
+};
+const sessionAt = (address) => terminals().find((k) => k.address === address);
+// An empty box that's still taken for a full one gets Ctrl+U, which clears nothing there and tells herdr-core so. It's pressed
+// once, right after the look: `hc keys` would keep it until a pause, and it could then take words typed meanwhile.
+async function freeBox(address, isGoing, seen, cx) {
+  const turn = sessionAt(address)?.turn;
+  let pressed = false;
+  await cx.sleep(LOOK_AT_MS);
+  while (isGoing()) {
+    const box = await boxOf(address),
+      session = sessionAt(address);
+    if (!isGoing()) return;
+    noteDraft(address, box === "draft" ? Date.now() : 0);
+    if (box === "draft") {
+      pressed = false;
+      seen.draft = true;
+    }
+    // A new turn says it has arrived, before `hc` is done.
+    else if (box === "empty" && !pressed && session?.status !== "blocked" && session?.turn === turn) {
+      try {
+        run("terminal.send_key", { keys: "ctrl-u", terminal: address });
+        pressed = true;
+      } catch {} // One in no open tab takes no keys, and goes a minute after its last one.
+    }
+    await cx.sleep(AGAIN_MS);
+  }
+}
 // `which` is what waits, where nothing beside it says so.
 export const waitsIn = (name, which = null, one = true) =>
   `${which ? `${which} ${one ? "waits" : "wait"}` : "Waiting"} for your draft in ${name}`;
-// What ends it. A box emptied with Esc or Ctrl+W can't be told from one with a draft, and herdr-core pastes after a draft that's a minute old.
-export const heldTip = (one = true) =>
-  `${one ? "It goes" : "They go"} once you send or clear what you typed there. After a minute without a key ${one ? "it goes" : "they go"} in behind your draft, and both are sent.`;
+export const onItsWay = (name) => `Still on its way to ${name}`;
+export const heldTip = (one = true) => `${one ? "It goes" : "They go"} once you send or clear what you typed there.`;
 
 // "Send both now", for one that waits. It never happens by itself, since a draft can be half written.
 //
-// What waits stays with herdr-core, so nothing can go twice. This only ends the draft: the keys go to its end, leave a blank line, and
-// on the empty line under that press Ctrl+U, which herdr-core takes for a box that was cleared. So it pastes what it held right there and
-// presses Enter, and both are one message. The space is what Ctrl+U takes away: on a line with nothing on it, it would take the line.
+// This only ends the draft: the keys go to its end, leave a blank line, and on the empty line under that press Ctrl+U, which
+// herdr-core takes for a box that was cleared. `deliver` then sends what it held, which goes in right there with one Enter, so both
+// are one message. The space is what Ctrl+U takes away: on a line with nothing on it, it would take the line.
 // `end` is for OpenCode and `ctrl+end` for Claude Code, and each does nothing in the other.
 const TO_END = ["end", "ctrl+end"],
   END_DRAFT = ["ctrl+j", "ctrl+j", "space", "ctrl+u"];
@@ -63,6 +116,7 @@ export async function sendBoth(address, since) {
   try {
     await press(TO_END);
     await press(END_DRAFT);
+    note(address, { at, ended: true });
   } catch (e) {
     note(address, { at, why: e?.message ?? String(e) });
   }
@@ -100,17 +154,75 @@ export function lostSays(ones) {
 }
 
 // Gives up with an error that says why, in words to put after "Couldn't send to HQ:".
-export async function deliver(address, words) {
-  const args = ["send", address, words],
-    began = Date.now();
-  let result;
+export async function deliver(address, words, cx) {
+  const began = Date.now(),
+    seen = { draft: false }; // Kept for the whole of it: only a box seen empty, or room made under the draft, says it's no longer in the way.
   try {
-    result = await exec("hc", args, { timeout: LONGEST_MS });
+    for (;;) {
+      let box = await boxOf(address);
+      // One look can fail on a busy computer. Where there's no box to read, like in another program, it goes as `hc` sends it.
+      for (let again = 0; box === "unknown" && again < 2; again++) {
+        await cx.sleep(STEP_MS);
+        box = await boxOf(address);
+      }
+      if (box === "draft") seen.draft = true;
+      if (box === "empty") seen.draft = false;
+      const isReadable = seen.draft || box === "empty";
+      if (seen.draft) {
+        noteDraft(address, Date.now());
+        await draftEnds(address, began, cx);
+        seen.draft = false;
+      }
+      if (await send(address, words, isReadable, seen, cx)) return;
+      takeRoom(address, began); // Room made for a send that was stopped is no yes to words typed since.
+      if (Date.now() - began >= LONGEST_MS) throw new Error(HELD_TOO_LONG);
+    }
+  } finally {
+    noteDraft(address, 0);
+  }
+}
+// Whether Send both now has made room there. It's for one send, so it isn't taken for the next too.
+function takeRoom(address, began) {
+  const press = pressOf(address, began);
+  if (press?.ended) note(address, { at: press.at });
+  return Boolean(press?.ended);
+}
+// Until the draft there was sent or cleared, or Send both now has made room under it. Only a box seen empty says it's gone: after
+// a look that failed `hc` could paste right behind it. A session that has closed is left to `hc`, which says so.
+async function draftEnds(address, began, cx) {
+  for (let gone = 0; ;) {
+    for (let waited = 0; waited < AGAIN_MS; waited += STEP_MS) {
+      await cx.sleep(STEP_MS);
+      if (takeRoom(address, began)) return;
+    }
+    if (Date.now() - began >= LONGEST_MS) throw new Error(HELD_TOO_LONG);
+    gone = sessionAt(address) ? 0 : gone + 1;
+    if (gone > 2 || (await boxOf(address)) === "empty") return;
+    noteDraft(address, Date.now()); // Another send there that ended took it away.
+  }
+}
+const HELD_TOO_LONG = "words of yours were waiting there for ten minutes. Send or clear those, then send again";
+// Whether it went. Where the box can be read it's stopped before herdr-core would paste it behind a draft begun since.
+async function send(address, words, isReadable, seen, cx) {
+  const args = ["send", address, words],
+    began = Date.now(),
+    timeout = isReadable ? BEHIND_MS : LONGEST_MS,
+    turn = sessionAt(address)?.turn;
+  let result,
+    going = true;
+  if (isReadable) cx.spawn((cx) => freeBox(address, () => going, seen, cx));
+  try {
+    result = await exec("hc", args, { timeout });
   } catch {
-    if (Date.now() - began >= LONGEST_MS)
-      throw new Error("words of yours were waiting there for ten minutes. Send or clear those, then send again");
+    if (Date.now() - began >= timeout) {
+      if (!isReadable) throw new Error(HELD_TOO_LONG);
+      return !seen.draft && sessionAt(address)?.turn !== turn; // A draft held it, so the turn was about something else.
+    }
     // It rejects this soon only when it couldn't start, like where the shell's path lacks hc, so nothing went.
     result = await hc(args);
+  } finally {
+    going = false;
   }
   if (result.code !== 0) throw new Error(sendFailure(result));
+  return true;
 }

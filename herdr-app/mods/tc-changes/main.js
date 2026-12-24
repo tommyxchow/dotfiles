@@ -346,7 +346,7 @@ import {
   removedWords,
   tuckCorner,
 } from "./shared/comments.js";
-import { bothButton, bothFailed, deliver, heldTip, isLate, waitsIn } from "./shared/deliver.js";
+import { bothButton, bothFailed, deliver, heldTip, isHeld, isLate, onItsWay, waitsIn } from "./shared/deliver.js";
 import { SEND_LIMIT } from "./shared/doc-answers.js";
 import { PLAN_LABEL, labelPath } from "./shared/plan-file.js";
 import { inDocs, openDoc, slash } from "./shared/docs-open.js";
@@ -2076,7 +2076,7 @@ export default class Changes extends View {
       this.outgoing.add(key);
       this.noteSend(key, Date.now());
       try {
-        if (list.length) await deliver(target.address, reviewMessage(list, root));
+        if (list.length) await deliver(target.address, reviewMessage(list, root), cx);
         // Comments added, removed or reworded while the send was out are left as they are. One being reworded now has gone too, unless it says something else once that edit ends.
         const sent = new Map(list.map((c) => [c.id, c.text]));
         this.setPending(
@@ -5232,6 +5232,7 @@ export default class Changes extends View {
     const got = this.sentTo,
       whoGot = got ? [{ name: called(got.label, got.address), app: programAt(got.address) }] : [],
       waits = late[0]?.goes,
+      byDraft = Boolean(waits?.to) && isHeld(waits.to.address, waits.at),
       lateTo = waits?.to
         ? { name: called(waits.to.label, waits.to.address), app: programAt(waits.to.address) }
         : { name: "the session", app: null };
@@ -5404,7 +5405,7 @@ export default class Changes extends View {
                 .items_center()
                 .text_size(TEXT)
                 .text_color(t.muted)
-                .map(tipOn(t, "comments-late", heldTip(late.length === 1)))
+                .when(byDraft, (e) => e.map(tipOn(t, "comments-late", heldTip(late.length === 1))))
                 .child(
                   h_flex()
                     .flex_1()
@@ -5421,14 +5422,16 @@ export default class Changes extends View {
                         .child(
                           namedLines(
                             t,
-                            (waits.to && bothFailed(waits.to.address, waits.at)) ??
-                              waitsIn(lateTo.name, count(late.length, "comment", "comments"), late.length === 1),
+                            byDraft
+                              ? (bothFailed(waits.to.address, waits.at) ??
+                                  waitsIn(lateTo.name, count(late.length, "comment", "comments"), late.length === 1))
+                              : onItsWay(lateTo.name),
                             [lateTo],
                           ),
                         ),
                     ),
                 )
-                .children(waits.to ? [bothButton(t, "comments-both", waits.to.address, waits.at)] : []),
+                .children(byDraft ? [bothButton(t, "comments-both", waits.to.address, waits.at)] : []),
             ),
           )
           .when(Boolean(this.sent) && !late.length, (e) =>

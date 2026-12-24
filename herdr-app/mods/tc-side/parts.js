@@ -138,12 +138,14 @@ export function heading(
 // which shows while the pointer is on the heading, right beside the arrow. Too narrow for both, the count and that way share a spot.
 // Without `all` that's only drawn, for a copy that takes no presses.
 export const SEE_ALL = "See all";
-export function dayHeading(t, id, title, { today, width, closed, onClick, copy = "", all }) {
+// `note` is what to say in place of the count, longest first, for a while.
+export function dayHeading(t, id, title, { today, width, closed, onClick, copy = "", all, note = [] }) {
   const fits = (count) => textPx(`${title} ${count} ${SEE_ALL}`, TEXT) + 2 * GAP + BESIDE + ICON <= width - SIDES_PX;
-  const says = `${today} today`,
+  const said = note.find(fits) ?? note.at(-1),
+    says = said ?? `${today} today`,
     by = `section-${id}${copy}`,
-    whole = fits(says),
-    shares = !closed && today > 0 && !fits(today);
+    whole = Boolean(said) || fits(says),
+    shares = !whole && !closed && today > 0 && !fits(today);
   const seeAll = () =>
     shy(
       t,
@@ -180,7 +182,7 @@ export function dayHeading(t, id, title, { today, width, closed, onClick, copy =
     apart: BESIDE,
     extra: shares
       ? shy(t, by, div().id(`${id}-today`).flex_none().child(figures(today, TEXT)), { gives: true })
-      : whole && today > 0 && div().id(`${id}-today`).font_normal().child(says),
+      : whole && (said || today > 0) && div().id(`${id}-today`).font_normal().child(says),
     end: closed ? [] : [seeAll()],
   });
 }

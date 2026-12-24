@@ -98,6 +98,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **`tc-notice` is the notices in the corner**, Herdr's and any mod's `notify()`, as the layout's `toast` says. Herdr places it, frames it and takes it away, always 340 by 70: it makes only its own mod as tall as an error's words, so ours puts what doesn't fit in the tooltip.
 - **Anything sent to a session goes through `deliver` in `shared/deliver.js`, and looks sent from the press.** Herdr's own `hc()` stops after 30
   seconds, and herdr-core holds a message for up to a minute after the last key in that session, so a Send of its own would fail there.
+  It goes by keys, so a box emptied with Esc or Ctrl+W still counts as a draft. `deliver` looks in the box first, holds what a draft is in the way of
+  itself, and frees a box that's really empty. Only `isHeld` says a draft holds a send: `isLate` is time alone, and a slow computer is late too, so it says "on its way" and never asks for anything.
   What's kept says sent only once it has arrived, so a reload never takes one for gone. What's drawn asks `goingSince` in
   `shared/doc-answers.js` (Docs), `shown` in `tc-side/answering.js` (the Inbox) or `goes` on a comment (Changes) too.
 - **A box someone types in keeps its words and the keyboard when its mod is reloaded**, through `shared/keep-typing.js`. Herdr starts a mod over whenever one of its files is saved, so without it an install takes both away mid-word. A new box calls `on` and `off` with its focus and blur, as the ones in `tc-search` do. The name in `tc-ask` doesn't: it's open for seconds, and starts with the old name again.
