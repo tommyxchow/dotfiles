@@ -22,6 +22,15 @@ test("a question sent back has no choice filled or checked, and an answer kept o
   assert.match(text(words), /\u201ca third thing\u201d$/);
 });
 
+test("what a choice gives up is a line said to you, with no mark before it", () => {
+  const card = draw({});
+  assert.match(text(card), /One list.*It's quick\.You give up the preview\./);
+  assert.equal(findAll(card, (n) => n.kind === "svg" && /minus/.test(n.arg)).length, 0);
+  const says = (why) => text(questionCard(t, { ask: { id: "7", title: "Which?", options: [{ ...options[0], why }] } }));
+  assert.doesNotMatch(says("It's quick; drops nothing."), /give up/);
+  assert.match(says("Drops: a little height."), /You give up a little height\./);
+});
+
 test("a doc's card has its questions, or its first points when it has none", () => {
   const leads = findAll(
     docCard(t, {

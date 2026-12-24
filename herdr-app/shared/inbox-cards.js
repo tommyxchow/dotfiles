@@ -20,8 +20,7 @@ export const COLUMN = ICON + 8;
 const GAP = 8,
   LINE = 19,
   DOC = "mods/tc-docs/file-text.svg",
-  CHECK = "mods/tc-docs/check.svg",
-  MINUS = "mods/tc-docs/minus.svg";
+  CHECK = "mods/tc-docs/check.svg";
 // How far the filled surface reaches past the words on it, which stay in line with the rest of the card.
 const REACH = 8;
 // The room a card has inside its padding, and what "Recommended" takes at the end of a line.
@@ -43,6 +42,9 @@ export function reasonOf(text) {
     drops: /^nothing$/i.test(found[1]) ? "" : found[1],
   };
 }
+
+// It says that to you, since "Drops the preview" with a dash before it read as a stray mark and a word for the ones who write these.
+export const givesUp = (drops) => `You give up ${drops}.`;
 
 // Whose it is with its project, which the row can leave out, and the doc it's in, then when. A doc's name that would be cut goes on a line of its own, whole.
 function from(t, { name: own, address, app, project }, { doc, when } = {}, room = ROOM - COLUMN) {
@@ -166,17 +168,9 @@ export function choiceWords(
       )
       .when(Boolean(drops), (el) =>
         el.child(
-          h_flex()
-            .gap(5)
-            .items_start()
+          div()
             .text_color(faint)
-            .child(h_flex().h(high).flex_none().items_center().child(svg(MINUS).size(ICON)))
-            .child(
-              div()
-                .flex_1()
-                .min_w(0)
-                .child(words("drops", `Drops ${drops}`, faint)),
-            ),
+            .child(words("drops", givesUp(drops), faint)),
         ),
       )
       // With what it came with.
