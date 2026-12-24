@@ -719,7 +719,7 @@ test("what shipped reads as the change and not as its CI run, once each, and ope
   }
 });
 
-test("what you decided leads with the pick, and a note alone stands for one", async () => {
+test("what you decided says the question and then the pick, and a note alone stands for one", async () => {
   const answers = [
     { id: "4", key: "k4", title: "Which font?", pick: "a", says: "keep the serif", doc: "~/docs/f.md" },
     { id: "5", key: "k5", title: "Which color?", pick: "", note: "something\nwarmer", doc: "~/docs/f.md" },
@@ -732,7 +732,7 @@ test("what you decided leads with the pick, and a note alone stands for one", as
   });
   assert.equal(
     text(page.at("section-decided")),
-    "You decidedSee all4AKeep the serifWhich font?5Something warmerWhich color?",
+    "You decidedSee all4AWhich font?Keep the serif5Which color?Something warmer",
   );
   page.click("decided-~/docs/f.md#4");
   assert.equal(host.state.shared["tc.docs.open"].activity.id, "decided/d");
@@ -754,7 +754,7 @@ test("a question answered twice shows the last answer, and one sent back since i
     later = async (one) => mod({ ...shared(CLEAR, work()), entries: [day("d2", 1000, one), first] });
   assert.match(
     text((await later({ pick: "b", says: "use the sans" })).at("section-decided")),
-    /4BUse the sansWhich font\?$/,
+    /4BWhich font\?Use the sans$/,
   );
   assert.equal((await later({ pick: "", note: "show me more", back: true })).at("section-decided"), null);
 });

@@ -377,7 +377,7 @@ const RESTED = 1000; // How long a page holds still before other sessions are to
 const HOUR = 3_600_000; // How often tabs that have grown old are looked for.
 const DROPPED = 8000; // A first read that takes this long isn't coming. On a full PC a good one took 4.9 seconds.
 const SCROLLED = 30; // How long reading the docs waits between two steps while the page is on its way, in ms.
-const BETWEEN = 14; // The space before what sits at the far end of a row.
+const BETWEEN = 10; // The space after whose doc it is, as on Home's cards.
 const SHAPE = "docs.shape";
 const PLACED = "docs.projects",
   LOOKED_UP = "docs.projects.looked-up", // What the background look found last.
@@ -3544,10 +3544,10 @@ export default class Docs extends View {
     } // For a day nothing is saved on.
   }
 
-  // What a row says under its title, with whose doc it is at the far end of that line, as quiet as the
-  // time above it. A row with a card keeps to one line, since the card has the rest, and the others
-  // take two and have the rest on hover. A pane too short for a list of tall rows has none, but for a
-  // search's hit, which says why it's there on one.
+  // Whose doc it is, as quiet as the time above it, and then what a row says under its title. A row with
+  // a card keeps to one line, since the card has the rest, and the others take two and have the rest on
+  // hover. A pane too short for a list of tall rows has none, but for a search's hit, which says why
+  // it's there on one.
   under(
     t,
     id,
@@ -3621,9 +3621,9 @@ export default class Docs extends View {
             h_flex()
               .h(20)
               .line_height("20px")
+              .when(room > 0 && !i, (e) => e.child(h_flex().flex_none().pr(BETWEEN).items_center().children(whose)))
               .when(!i, (e) => e.children(signIcon(t, sign).map((el) => el.mr(SIGN_PX - ICON_PX))))
-              .child(this.lit(t, line, 14, width - (i ? 0 : room + signed), found).flex_1())
-              .when(room > 0 && !i, (e) => e.child(h_flex().flex_none().pl(BETWEEN).items_center().children(whose))),
+              .child(this.lit(t, line, 14, width - (i ? 0 : room + signed), found).flex_1()),
           ),
         ),
     ];
@@ -3637,7 +3637,7 @@ export default class Docs extends View {
     const beside = [chip && textPx(aboutOf(doc).kind.one, 12) + 14, many && figuresPx(many, 13)].filter(Boolean);
     return this.across().column - less - 14 - textPx(facts, 13) - beside.reduce((sum, px) => sum + px + 10, 0);
   }
-  // How much of a row's line its session takes, with the space before it.
+  // How much of a row's line its session takes, with the space after it.
   whosePx({ name = null, app = null }) {
     return name || app
       ? BETWEEN +
@@ -4002,7 +4002,7 @@ export default class Docs extends View {
             }),
           )
           .children(
-            this.under(t, folder, says, t.dim, {
+            this.under(t, folder, says, lookOf(t).faint, {
               ...who,
               carded: true,
               sign,
@@ -4473,7 +4473,7 @@ export default class Docs extends View {
             }),
           )
           .children(
-            this.under(t, id, says, quiet || hit ? t.dim : t.muted, {
+            this.under(t, id, says, quiet || hit ? lookOf(t).faint : t.muted, {
               less,
               hit: Boolean(place),
               found: hit,

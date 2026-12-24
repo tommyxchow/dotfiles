@@ -360,6 +360,10 @@ export function placesOf(stories) {
     .sort((a, b) => rank(a.name) - rank(b.name) || b.stories.length - a.stories.length);
 }
 
+// Some words under a place's heading, without its name in front of them: "Home: which card?" is only "Which card?" there.
+export const under = (place, words) =>
+  place && words.toLowerCase().startsWith(`${place.toLowerCase()}: `) ? capital(words.slice(place.length + 2)) : words;
+
 // The few of a place's stories to show first: what went wrong, then what you asked for, then the newest, in the order they had.
 const weight = ({ kind, asks }) => (kind === "wrong" ? 2 : asks.length ? 1 : 0);
 export function firstOf(stories, most) {
@@ -393,11 +397,13 @@ const byItself = (one) => ({
 // never got has only its letter.
 export function pickedOf({ pick, says, over, note, why, back }) {
   if (back) return { won: `Sent back${note ? `: \u201c${note}\u201d` : ""}`, over: "", why: "" };
-  const lost = over.map((one) => one.says).filter((words) => words && !(/^yes\b/i.test(says) && /^no$/i.test(words))); // "Yes, over no" says nothing.
+  const lost = over
+    .map((one) => (one.says ?? "").replace(/[,;]$/, ""))
+    .filter((words) => words && !(/^yes\b/i.test(says) && /^no$/i.test(words))); // "Yes, over no" says nothing.
   return {
     won: says ? capital(says) : pick ? `Picked ${pick.toUpperCase()}` : note ? `\u201c${note}\u201d` : "",
     over: lost.length
-      ? `over ${lost.map((words) => words.replace(/^\p{Lu}(?=\p{Ll}|\s)/u, (first) => (/^I\b/.test(words) ? first : first.toLowerCase()))).join(", ")}`
+      ? `over ${lost.map((words) => words.replace(/^\p{Lu}(?=\p{Ll}|\s)/u, (first) => (/^I\b/.test(words) ? first : first.toLowerCase()))).join(" or ")}`
       : "",
     why,
   };

@@ -163,10 +163,9 @@ export function docsSkeleton(t, { title, says, counts, cards = [], under = [], p
               e.child(
                 h_flex()
                   .h(20)
-                  .gap(14)
-                  .justify_between()
-                  .child(bar(t, says, 14, 20))
-                  .when(who > 0 && !tight, (e) => e.child(bar(t, who, 13, 20).flex_none())),
+                  .gap(10)
+                  .when(who > 0 && !tight, (e) => e.child(bar(t, who, 13, 20).flex_none()))
+                  .child(bar(t, says, 14, 20)),
               ),
             ),
         ),

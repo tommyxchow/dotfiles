@@ -10,13 +10,15 @@ import { clock, count, daysAgo, longDay, momentTip } from "./shared/format.js";
 import { RADIUS, TEXT, lookOf } from "./shared/look.js";
 import { capital } from "./shared/decision.js";
 import { lit, more } from "./shared/motion.js";
-import { eventsOf, pickedOf, shippedAs, troubleIn } from "./shared/stories.js";
+import { noLoneWord, textPx, twoLines, wide } from "./shared/lines.js";
+import { eventsOf, pickedOf, shippedAs, troubleIn, under as underPlace } from "./shared/stories.js";
 import { tipOn } from "./shared/tip.js";
 
+export const UNDER = 18; // A line under a row's title.
 const LINE = 20,
-  UNDER = 18,
   CHECK = 14,
-  CHECK_GAP = 6;
+  CHECK_GAP = 6,
+  WHO_GAP = 10; // Between a name and what comes after it, as on Home's cards.
 
 // ---- the day
 
@@ -72,66 +74,108 @@ export const placeHead = (t, { name, many }, column) =>
 
 const under = () => div().text_size(TEXT).line_height(`${UNDER}px`);
 const cut = (el) => el.min_w(0).truncate();
-// What was picked, on one line: the choice that won, then what it beat, or in a story about more than the question, what was asked.
-function pickLine(t, one, asked) {
-  const { won, over } = pickedOf(one);
-  return h_flex()
-    .gap(CHECK_GAP)
-    .items_center()
-    .text_size(TEXT)
-    .line_height(`${UNDER}px`)
-    .when(!one.back, (el) => el.child(checkMark(t, true, CHECK, UNDER)))
-    .child(
-      cut(div())
-        .text_color(t.foreground)
-        .child(won || one.title),
-    )
-    .children(
-      [asked ? won && one.title : over].filter(Boolean).map((words) =>
-        cut(div())
-          .flex_1()
-          .text_color(lookOf(t).faint)
-          .child(asked ? `\u00b7 ${words}` : words),
-      ),
-    );
+// The first line under a title: whose it is, then what came of it, which goes on under the name where it's longer. `who` is the name as
+// { el, px }, or null.
+export function quietLine(t, who, words, room) {
+  if (!who) return words ? [under().text_color(t.muted).child(words)] : [];
+  const { first: whole, rest: left } = twoLines(words, TEXT, room, who.px + WHO_GAP),
+    [first, rest] = left && whole ? noLoneWord([whole, left], TEXT, room) : [whole, left];
+  return [
+    h_flex()
+      .gap(WHO_GAP)
+      .text_size(TEXT)
+      .line_height(`${UNDER}px`)
+      .child(who.el)
+      .when(Boolean(first), (el) => el.child(cut(div()).text_color(t.muted).child(first))),
+    ...(rest ? [under().text_color(t.muted).child(rest)] : []),
+  ];
+}
+const line = () => h_flex().gap(CHECK_GAP).items_center().text_size(TEXT).line_height(`${UNDER}px`);
+// What was asked, then what was picked, which the eye lands on. Where the two don't fit on a line the pick has its own, so neither is cut
+// for the other.
+const ASK_GAP = 8;
+function pickLines(t, one, asked, room) {
+  const { won } = pickedOf(one),
+    mark = one.back ? [] : [checkMark(t, true, CHECK, UNDER)];
+  if (!won) return [wonLine(t, mark, asked)];
+  const ask = cut(div()).text_color(lookOf(t).faint).child(asked),
+    markPx = one.back ? 0 : CHECK + CHECK_GAP;
+  if (wide(asked, TEXT) + ASK_GAP + markPx + wide(won, TEXT) > room) return [under().child(ask), wonLine(t, mark, won)];
+  return [
+    line()
+      .child(ask.mr(ASK_GAP - CHECK_GAP))
+      .children(mark)
+      .child(div().flex_none().text_color(t.foreground).child(won)),
+  ];
+}
+// Over as many lines as it takes.
+const wonLine = (t, mark, won) =>
+  line().items_start().children(mark).child(div().flex_1().min_w(0).text_color(t.foreground).child(won));
+// The same under its own question, which is the title: whose it was, the pick, and what that beat.
+function answerLines(t, who, one, room) {
+  const { won, over } = pickedOf(one),
+    mark = one.back ? [] : [checkMark(t, true, CHECK, UNDER)],
+    whoPx = who ? who.px + WHO_GAP : 0;
+  if (!won) return quietLine(t, who, "", room);
+  if (whoPx + CHECK + CHECK_GAP + textPx(won, TEXT) > room)
+    return [
+      ...quietLine(t, who, "", room),
+      wonLine(t, mark, won),
+      ...(over
+        ? [
+            under()
+              .pl(mark.length ? CHECK + CHECK_GAP : 0)
+              .child(cut(div()).text_color(lookOf(t).faint).child(over)),
+          ]
+        : []),
+    ];
+  return [
+    line()
+      .children(who ? [who.el.mr(WHO_GAP - CHECK_GAP)] : [])
+      .children(mark)
+      .child(div().flex_none().text_color(t.foreground).child(won))
+      .children(over ? [cut(div()).flex_1().text_color(lookOf(t).faint).child(over)] : []),
+  ];
 }
 const PICKS_MOST = 2;
-export function storyUnder(t, story) {
+// `heading` is the place it's under, where it has one, and `room` how wide its lines are.
+export function storyUnder(t, story, { who = null, heading = null, room }) {
   const { asks, decisions, says } = story,
-    alone = decisions.length === 1 && !asks.length && !story.entries.length,
-    also = [
+    alone = decisions.length === 1 && !asks.length && !story.entries.length;
+  if (alone) {
+    const [{ says, why }] = decisions,
+      repeats = says && why && capital(says).startsWith(capital(why.replace(/[\s.\u2026]+$/, ""))); // The pick's own words, cut short.
+    return [
+      ...answerLines(t, who, decisions[0], room),
+      ...(why && !repeats ? [under().text_color(t.muted).child(why)] : []),
+    ];
+  }
+  // A question asked again has one line, as it was answered last.
+  const picks = new Map();
+  for (const one of decisions) {
+    const asked = underPlace(heading, capital(one.title));
+    if (!picks.has(asked)) picks.set(asked, one);
+  }
+  const also = [
       asks.length > 1 && `${count(asks.length - 1, "more request")} done`,
-      decisions.length > PICKS_MOST && `${count(decisions.length - PICKS_MOST, "more pick")}`,
-    ].filter(Boolean);
-  // One line, since a day has dozens of these: what came of it, and how much more there is to it.
-  const line = [says.replace(/\.$/, ""), also.join(", ")].filter(Boolean).join(says ? ", and " : ""),
-    why = alone && decisions[0].why;
-  const trouble = troubleIn(story);
+      picks.size > PICKS_MOST && `${count(picks.size - PICKS_MOST, "more pick")}`,
+    ].filter(Boolean),
+    came = capital(says.replace(/\.$/, "")),
+    both = [came, also.join(", ")].filter(Boolean).join(came ? ", and " : ""),
+    fits = wide(both, TEXT) + (who ? who.px + WHO_GAP : 0) <= room,
+    // What came of it, and how much more there is to it where that fits on the line. An open row lists all of it.
+    words = came && !fits ? came : capital(both),
+    trouble = troubleIn(story);
   return [
+    ...quietLine(t, who, words, room),
     ...(trouble && capital(shippedAs(trouble)) !== story.title
       ? [
-          h_flex()
-            .gap(CHECK_GAP)
-            .items_center()
-            .text_size(TEXT)
-            .line_height(`${UNDER}px`)
+          line()
             .child(svg(kindOf("wrong").icon).size(CHECK).flex_none().text_color(t.wrong))
             .child(cut(div()).text_color(t.foreground).child(shippedAs(trouble))),
         ]
       : []),
-    ...(line ? [under().text_color(t.muted).child(capital(line))] : []),
-    ...decisions
-      .slice(0, PICKS_MOST)
-      .filter((one) => !alone || pickedOf(one).won)
-      .map((one) => pickLine(t, one, !alone)),
-    ...(why
-      ? [
-          under()
-            .when(Boolean(pickedOf(decisions[0]).won), (el) => el.pl(CHECK + CHECK_GAP))
-            .text_color(t.muted)
-            .child(why),
-        ]
-      : []),
+    ...[...picks].slice(0, PICKS_MOST).flatMap(([asked, one]) => pickLines(t, one, asked, room)),
   ];
 }
 // What its look comes from.

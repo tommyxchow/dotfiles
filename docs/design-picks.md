@@ -117,10 +117,10 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 
 ![A row with one line under its title, beside the older row with up to three](design-picks/rows.webp)
 
-- **Won:** 166a, one line under the title, with the session's name on the right. 167a, always the clock time.
+- **Won:** 166a, one line under the title. 167a, always the clock time. The session's name stood at the right end of that line until 12/24, and starts it since: a column of names by the time "feels weird and out of place now".
 - **Lost:** up to three lines in mixed sizes and grays, small text on a line of its own, and "12m ago".
 - **Why:** three lines "feels a bit too much tbh and like the different colors font sizes and the different casings all look a bit too much too inconsistent noisy messy". One bare line was too little the day before: "all one line feels a bit too compact".
-- **Source:** 12/20, `docs-cards`. Live.
+- **Source:** 12/20, `docs-cards`, and 12/24, `row-order`. Live.
 
 ### Agents are one list, with less on each row
 

@@ -27,7 +27,7 @@ export const named = (option) =>
     flat(option?.label?.text ?? option?.label) ||
     flat(option?.body?.text ?? option?.why) ||
     flat(option?.shows)
-  ).replace(/\.$/, "");
+  ).replace(/[.,;]$/, "");
 
 // An answer with a note and no pick, to a question that had choices, asks for another round of it. The
 // question waits on its agent then, and nothing was decided.

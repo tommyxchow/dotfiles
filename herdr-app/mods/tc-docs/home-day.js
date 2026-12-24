@@ -11,7 +11,7 @@ import { openActivity } from "./shared/docs-open.js";
 import { clock, day, daysAgo, longDay } from "./shared/format.js";
 import { drawnPx, textPx, wide } from "./shared/lines.js";
 import { inRepo, leftOut, projectIn, usualIn } from "./shared/projects.js";
-import { TEXT } from "./shared/look.js";
+import { TEXT, lookOf } from "./shared/look.js";
 import { failureIn, isDismissed, whoHas } from "./shared/failures.js";
 import { FIX_PX, FIX_TALL, failureLine, rowButton } from "./shared/failure-view.js";
 import { shippedIn } from "./shared/shipped.js";
@@ -141,7 +141,8 @@ function answersIn(entries) {
     );
   return known.get(entries);
 }
-// What was picked, over what was asked, since the pick is what you come back for.
+// What was asked, quiet, then what was picked, which is the bright one the eye lands on. The pick takes a
+// second line first where there's room for one.
 export function decided(view) {
   const shown = answersIn(view.log.entries).slice(0, view.at.rows.decided),
     entryOf = (one) => view.log.entries.find(({ id }) => id === one.entry) ?? {};
@@ -158,21 +159,21 @@ export function decided(view) {
   const words = shown.map((one) => {
     const entry = entryOf(one),
       says = capital(flat(one.says || one.note)),
-      [lead, under] = [says || one.title, says && one.title].map(
-        (text, i) => text && spread(view.spare, text, TEXT, room - (i ? fromPx(entry, usual) : 0)),
-      );
+      its = fromPx(entry, usual),
+      pick = says && spread(view.spare, says, TEXT, room),
+      ask = spread(view.spare, capital(one.title), TEXT, room - its);
     sizes.push({
       tag: wideId,
-      lines: [lead, under].flatMap((some) => some?.lines ?? []).map((words) => drawnPx(words, TEXT)),
+      lines: [ask, pick].flatMap((some) => some?.lines ?? []).map((words) => drawnPx(words, TEXT)),
       up: 6,
     });
     return {
       one,
       entry,
+      ask,
+      pick,
+      cut: ask.cut || pick?.cut,
       says,
-      lead,
-      under,
-      cut: lead.cut || under?.cut,
       hidden: leftOut(projectIn(entry), false, usual),
     };
   });
@@ -183,32 +184,24 @@ export function decided(view) {
       heading(t, "decided", "You decided", null, { says: "See all", go: () => openActivity("decided") }),
       rows(
         6,
-        ...words.map(({ one, entry, says, lead, under, cut, hidden }) => {
+        ...words.map(({ one, entry, says, ask, pick, cut, hidden }) => {
           const id = `decided-${one.row}`;
           return pressable(t, id, h_flex().py(6).gap(10).items_start(), () => openActivity(`decided/${one.entry}`))
-            .map(
-              tipOn(
-                t,
-                id,
-                (cut || hidden) && { title: says || one.title, under: [says && one.title, hidden].filter(Boolean) },
-              ),
-            )
+            .map(tipOn(t, id, (cut || hidden) && { title: one.title, under: [says, hidden].filter(Boolean) }))
             .child(div().w(wideId).flex_none().whitespace_nowrap().text_color(t.dim).child(tagOf(one)))
             .child(
               v_flex()
                 .flex_1()
                 .min_w(0)
-                .child(spreadOut(lead.lines).text_color(t.foreground))
-                .when(Boolean(under), (e) =>
-                  e.child(
-                    h_flex()
-                      .gap(10)
-                      .items_start()
-                      .text_color(t.dim)
-                      .child(spreadOut(under.lines).flex_1())
-                      .children(from(t, entry, usual).map((el) => el.h(WORDS).line_height(`${WORDS}px`))),
-                  ),
-                ),
+                .child(
+                  h_flex()
+                    .gap(10)
+                    .items_start()
+                    .text_color(says ? lookOf(t).faint : t.foreground)
+                    .child(spreadOut(ask.lines).flex_1())
+                    .children(from(t, entry, usual).map((el) => el.h(WORDS).line_height(`${WORDS}px`))),
+                )
+                .when(Boolean(pick), (e) => e.child(spreadOut(pick.lines).text_color(t.foreground))),
             );
         }),
       ),

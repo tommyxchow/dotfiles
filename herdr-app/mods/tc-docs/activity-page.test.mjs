@@ -148,7 +148,7 @@ test("Activity has each day's entries under its date, the newest first", async (
         .toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })
         .replace(", ", days === 1 ? ", " : "");
   page.docs.showPage("activity", page.cx);
-  assert.deepEqual(lines(page), [day(1), "Work cin app12:02pm", "Work b12:01pm", day(2), "Work anav12:00pm"]);
+  assert.deepEqual(lines(page), [day(1), "Work c12:02pmin app", "Work b12:01pm", day(2), "Work a12:00pmnav"]);
   assert.equal(
     text(kids(page.at("activity-list"))[1]),
     "ActivityAll3Shipped2Decided1",
@@ -169,17 +169,17 @@ test("an entry opens in place with its story and its whole report, and closes ag
   page.docs.showPage("activity", page.cx);
   await page.click("entry-c");
   const box = () => seen(page.at("entry-c-box"));
-  assert.equal(box(), "Work cin app12:02pmAll of it, with bold wordsReport", "in the few words that say what it means");
+  assert.equal(box(), "Work c12:02pmin appAll of it, with bold wordsReport", "in the few words that say what it means");
   await page.click("entry-c-report");
   assert.equal(
     box(),
-    "Work cin app12:02pmHide reportAll of it, with **bold** words.CheckedYes.",
+    "Work c12:02pmin appHide reportAll of it, with **bold** words.CheckedYes.",
     "which takes the story's place",
   );
   assert.deepEqual(report(page), ["All of it, with **bold** words.", "Yes."]);
   assert.equal(style(page.at("entry-c-box"), "bg"), dress(theme()).hover);
   await page.click("entry-b");
-  assert.equal(box(), "Work cin app12:02pm", "one at a time");
+  assert.equal(box(), "Work c12:02pmin app", "one at a time");
   await page.click("entry-b");
   assert.equal(page.at("entry-b-box") && text(page.at("entry-b-box")), "Work b12:01pm");
 });
@@ -363,7 +363,7 @@ test("search looks in every day kept, at the title, the story, the name, the kin
       .map((line) => line.replace(/12:\d\dpm$/, ""));
   };
   assert.deepEqual(await type("tax folded"), ["Invoices add the tax"]);
-  assert.deepEqual(await type("NAV"), ["Work anav"]);
+  assert.deepEqual(await type("NAV"), ["Work a12:00pmnav"]);
   assert.deepEqual(await type("decided yesterday"), ["Work b"]);
   assert.equal((await type("work")).length, 12, "what it finds isn't held to a week");
   const real = Date.now;
@@ -494,13 +494,13 @@ test("Activity says each row's project from two up, and shows only one's where t
     page.docs.showPage("activity", page.cx);
     return lines(page).slice(1);
   };
-  assert.deepEqual(await rows(sharing(["shop"])), ["Work cold12:02pm", "Work bexport12:01pm", "Work anav12:00pm"]);
+  assert.deepEqual(await rows(sharing(["shop"])), ["Work c12:02pmold", "Work b12:01pmexport", "Work a12:00pmnav"]);
   assert.deepEqual(await rows(sharing(["shop", "billing"])), [
-    "Work cold12:02pm",
-    "Work bexport in billing12:01pm",
-    "Work anav in shop12:00pm",
+    "Work c12:02pmold",
+    "Work b12:01pmexport in billing",
+    "Work a12:00pmnav in shop",
   ]);
-  assert.deepEqual(await rows(sharing(["shop", "billing"], "shop")), ["Work anav12:00pm"]);
+  assert.deepEqual(await rows(sharing(["shop", "billing"], "shop")), ["Work a12:00pmnav"]);
 });
 
 test("Activity leaves out the project most of its rows share, and resting on the name says it", async () => {
@@ -527,7 +527,7 @@ test("with a project picked, what has none is behind one line, which opens and h
   page.docs.showPage("activity", page.cx);
   assert.equal(text(page.at("activity-unplaced")), "1 with no project");
   await page.click("activity-unplaced");
-  assert.deepEqual(lines(page).slice(1), ["Work cold12:02pm", "Work anav12:00pm"]);
+  assert.deepEqual(lines(page).slice(1), ["Work c12:02pmold", "Work a12:00pmnav"]);
   assert.equal(text(page.at("activity-unplaced")), "Hide the 1 with no project");
   host.state.shared["tc.projects.only"] = "billing";
   assert.equal(text(page.at("activity-unplaced")), "1 with no project");
@@ -591,8 +591,8 @@ test("a decision goes by its session's project, since the log has no repo for on
     page.docs.showPage("activity", page.cx);
     return lines(page).slice(1);
   };
-  assert.deepEqual(await rows(null), ["Work bexport in billing12:01pm", "Work anav in shop12:00pm"]);
-  assert.deepEqual(await rows("shop"), ["Work anav12:00pm"]);
+  assert.deepEqual(await rows(null), ["Work b12:01pmexport in billing", "Work a12:00pmnav in shop"]);
+  assert.deepEqual(await rows("shop"), ["Work a12:00pmnav"]);
 });
 
 test("an entry pressed in the sidebar opens though its project wasn't the one shown", async () => {
@@ -680,12 +680,12 @@ test("a busy day has its stories by the part of the app, with the day in a few w
   assert.equal(summary, "The Inbox was redone");
   assert.deepEqual(rows, [
     "Inbox5",
-    "Answer without leaving the Inboxin-012:20pmEach question has its own SendBelow· Where does Send go?",
-    "The Inbox does 4in-412:04pm",
-    "The Inbox does 3in-312:03pm",
+    "Answer without leaving the Inbox12:20pmin-0Each question has its own SendWhere does Send go?Below",
+    "The Inbox does 412:04pmin-4",
+    "The Inbox does 312:03pmin-3",
     "2 more",
     "Docs7",
-    ...[6, 5, 4].map((i) => `A doc shows ${i}doc-${i}12:${10 + i}pm`),
+    ...[6, 5, 4].map((i) => `A doc shows ${i}12:${10 + i}pmdoc-${i}`),
     "4 more",
   ]);
   const [more] = findAll(page.at("activity-list"), (n) => /^activity-more-.*Inbox$/.test(n.elementId ?? ""));
@@ -699,7 +699,135 @@ test("a busy day has its stories by the part of the app, with the day in a few w
   await settle();
   assert.equal(shown(), 3);
   await page.click("activity-kind-decided");
-  assert.deepEqual(lines(page).slice(1), ["Where does Send go?in-012:20pmBelowover besideIt never moves."]);
+  assert.deepEqual(lines(page).slice(1), ["Where does Send go?12:20pmin-0Belowover besideIt never moves."]);
+});
+
+// The rows of a day with two stories, so it has headings only when it's crowded.
+const PICKED = (question, says, more = {}) => [
+  { id: "s", by: "nav", title: "The strip on top", minutes: 5 },
+  {
+    ...{ id: "p", kind: "decided", by: "nav", minutes: 3, title: `4a: ${says}. ${question}`, ...more },
+    answers: [{ id: "4", key: "k", title: question, pick: "a", says }],
+  },
+];
+
+test("a long question is cut before its pick, and a pick with no room beside it has its own line, never cut", async () => {
+  const long =
+      "Does finished work push by itself after a third review, once everything the review found is fixed and tested?",
+    says =
+      "Yes, once each finding has a test that failed before its fix and one revert takes the whole of it off again";
+  for (const width of [1400, 420]) {
+    const page = await open(PICKED(long, says), { width });
+    page.docs.showPage("activity", page.cx);
+    const row = page.at("entry-s-box") ?? page.at("activity-list"),
+      words = seen(row);
+    assert.ok(words.indexOf("Does finished") < words.indexOf("Yes, once"), "the question first");
+    assert.ok(seen(row).replace(/\s/g, "").includes(says.replace(/\s/g, "")), `the whole pick at ${width}`);
+  }
+});
+
+test("a question asked again in a story has one line, as it was answered last", async () => {
+  const pick = (id, minutes, number, says) => ({
+    ...{ id, minutes, kind: "decided", by: "nav", title: `${number}a: ${says}. Which strip?` },
+    answers: [{ id: number, key: `k${number}`, title: "Which strip?", pick: "a", says }],
+  });
+  const page = await open([
+    { id: "s", by: "nav", title: "The strip on top", minutes: 5 },
+    pick("p1", 1, "4", "Two rows"),
+    pick("p2", 9, "8", "One row"),
+  ]);
+  page.docs.showPage("activity", page.cx);
+  assert.deepEqual(lines(page).slice(1), ["The strip on top12:09pmnavWhich strip?One row"]);
+});
+
+test("a reason stays unless it's the pick's own words cut short", async () => {
+  const row = async (says, why) => {
+    const page = await open([
+      {
+        ...{ id: "p", kind: "decided", by: "nav", title: `4a: ${says}. Fold them?` },
+        answers: [{ id: "4", key: "k", title: "Fold them?", pick: "a", says, why }],
+      },
+    ]);
+    page.docs.showPage("activity", page.cx);
+    return lines(page).at(-1);
+  };
+  assert.match(await row("No", "Nobody folds them, and it costs a click"), /Nobody folds them/);
+  assert.match(await row("Keep it", "Keep it, since the old one breaks"), /since the old one breaks/);
+  const cutShort = await row(
+    "Skip a result that says it isn't a denial, and test both",
+    "Skip a result that says it isn't…",
+  );
+  assert.ok(!cutShort.includes("isn't…"), cutShort);
+});
+
+test("on a tight page a long name leaves the time its room", async () => {
+  const page = await open([{ id: "a", by: "activity-row-order-with-a-very-long-name-indeed" }], { width: 340 });
+  page.docs.showPage("activity", page.cx);
+  const most = style(page.at("entry-a-by"), "max_w");
+  assert.ok(most > 60 && most <= 340 - 2 * 24 - 26 - 60, String(most));
+});
+
+test("a row whose name changes is measured again", async () => {
+  const page = await open([{ id: "a", by: "", repo: "shop" }]);
+  page.docs.showPage("activity", page.cx);
+  const { activity } = page.docs,
+    drawn = () => (page.draw(), activity.drawnAs.get("entry-a"));
+  const before = drawn();
+  assert.ok(before);
+  write(page.home, [{ id: "a", by: "nav", repo: "shop" }]);
+  await activity.log.load(page.cx);
+  activity.list = null;
+  assert.match(lines(page).join("\n"), /nav/);
+  assert.notEqual(drawn(), before);
+});
+
+test("how much more there is to a story goes before its line wraps", async () => {
+  const asks = (more) =>
+    [1, 2].map((n) => ({
+      ...{ id: `ask-${n}`, kind: undefined, title: `Ask ${n}`, ask: "live", minutes: 30, by: "nav", more },
+      asked: noon(1).toISOString(),
+    }));
+  const rows = async (more) => {
+    const page = await open(asks(more));
+    page.docs.showPage("activity", page.cx);
+    return lines(page).slice(1).join("\n");
+  };
+  assert.match(await rows("Pages open at once"), /Pages open at once, and 1 more request done/);
+  const long =
+    "Every page opens at once with bars where its words will be, and they fade out as the words come in on each of them";
+  assert.ok(!(await rows(long)).includes("1 more request"));
+});
+
+test("a decision written down with no question wraps, since it's a pick, and is never cut", async () => {
+  const title =
+      "Pictures are shown by reading them, and sent as a file only while you're on your phone or ask for one by name",
+    page = await open([
+      { id: "s", by: "nav", title: "The strip on top", minutes: 5 },
+      { id: "p", by: "nav", kind: "decided", title, minutes: 3 },
+    ]);
+  page.docs.showPage("activity", page.cx);
+  const [held] = findAll(page.at("activity-list"), (n) => kids(n)[0] === title);
+  assert.ok(held);
+  assert.ok(!style(held, "truncate"));
+});
+
+test("a row with nobody's name and nothing more to say is one line", async () => {
+  const page = await open([{ id: "b" }]);
+  page.docs.showPage("activity", page.cx);
+  assert.deepEqual(lines(page).slice(1), ["Work b12:00pm"]);
+});
+
+test("under a part's heading a question leaves that part out, and on a quiet day it says it", async () => {
+  const pick = {
+    ...{ id: "z", kind: "decided", minutes: 50, title: "9a: Bars. Inbox: which card?" },
+    answers: [{ id: "9", key: "z", title: "Inbox: which card?", pick: "a", says: "Bars" }],
+  };
+  const busy = await open([...CROWDED, pick]);
+  busy.docs.showPage("activity", busy.cx);
+  assert.match(lines(busy).join("\n"), /\nWhich card\?12:50pm/);
+  const quiet = await open([pick]);
+  quiet.docs.showPage("activity", quiet.cx);
+  assert.match(lines(quiet).join("\n"), /\nInbox: which card\?12:50pm/);
 });
 
 test("a place's count and what it folds away are drawn again as they change", async () => {
@@ -739,7 +867,7 @@ test("with one project shown, a session's work there is on the page, though it w
     },
   );
   page.docs.showPage("activity", page.cx);
-  assert.deepEqual(lines(page).slice(1), ["Shop worknav12:01pm"]);
+  assert.deepEqual(lines(page).slice(1), ["Shop work12:01pmnav"]);
 });
 
 test("a question with no number that's answered again is listed as it stands now", async () => {
@@ -749,7 +877,7 @@ test("a question with no number that's answered again is listed as it stands now
   });
   const page = await open([answer("1", 3, "a", "One ring"), answer("2", 1, "b", "Bars")]);
   page.docs.showPage("activity", page.cx);
-  assert.deepEqual(lines(page).slice(1), ["Which card?nav12:00pmBars"]);
+  assert.deepEqual(lines(page).slice(1), ["Which card?12:00pmnavBars"]);
 });
 
 test("two questions with no number, answered together, are each their own in Decided", async () => {
@@ -762,7 +890,7 @@ test("two questions with no number, answered together, are each their own in Dec
   ]);
   page.docs.showPage("activity", page.cx);
   await page.click("activity-kind-decided");
-  assert.deepEqual(lines(page).slice(1), ["First?nav12:00pmX", "Second?nav12:00pmY"]);
+  assert.deepEqual(lines(page).slice(1), ["First?12:00pmnavX", "Second?12:00pmnavY"]);
   const { keys } = page.docs.activity.listed();
   assert.equal(new Set(keys).size, keys.length);
 });
@@ -801,7 +929,7 @@ test("a place with one more than it shows at first shows that one, since a butto
   page.docs.showPage("activity", page.cx);
   const rows = lines(page);
   assert.deepEqual(rows.slice(rows.indexOf("Inbox4") + 4, rows.indexOf("Inbox4") + 6), [
-    "The Inbox does 1in-112:01pm",
+    "The Inbox does 112:01pmin-1",
     "Docs7",
   ]);
 });

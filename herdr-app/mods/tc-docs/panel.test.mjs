@@ -5304,3 +5304,12 @@ test("the menu at the end of a doc's row marks it done and not done, and a doc t
   docs.show(key("good.md"), cx);
   assert.equal(line(), null);
 });
+
+test("a doc's row starts the line under its title with whose it is, before what it says", async () => {
+  const files = { "a.md": "# Menu\n\nThe menu opens on a press.\n" };
+  const { draw } = await open(files, {
+    shared: { "tc.docs.answers": { [key("a.md")]: { from: { address: null, name: "nav" }, said: {} } } },
+  });
+  const [line] = findAll(draw(), (n) => /^says-/.test(n.elementId ?? ""));
+  assert.match(text(line), /^nav.*The menu opens on a press/);
+});

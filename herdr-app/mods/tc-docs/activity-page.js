@@ -24,7 +24,7 @@ import {
   story,
   whose,
 } from "./shared/activity-view.js";
-import { NAME_GAP } from "./shared/session-line.js";
+import { NAME_GAP, iconPx } from "./shared/session-line.js";
 import {
   isElsewhere,
   isMany,
@@ -62,8 +62,8 @@ import { failureIn, needsWhy, takerOf, wantWhy, whoHas, whyOf } from "./shared/f
 import { failureFoot, failureStory } from "./shared/failure-view.js";
 import { RowViews, onView } from "./shared/row-views.js";
 import { scrollBar } from "./shared/scroll-bar.js";
-import { firstOf, holds, placesOf, shippedAs, storiesSoon } from "./shared/stories.js";
-import { EVENT_IN, placeHead, storyEvents, storyKey, storyUnder, summaryBox } from "./story-rows.js";
+import { firstOf, holds, placesOf, shippedAs, storiesSoon, under as underPlace } from "./shared/stories.js";
+import { EVENT_IN, UNDER, placeHead, quietLine, storyEvents, storyKey, storyUnder, summaryBox } from "./story-rows.js";
 import { keeps } from "./keeps.js";
 
 // What the page shows instead of a doc's key. Those are paths, so none can be this.
@@ -87,7 +87,7 @@ const ROW_TEXT = 14,
 const PAD = 12,
   ROW_PAD = 6,
   GAP = 12,
-  NAME_MAX = 150;
+  NAME_MAX = 220; // About 34 letters, far over the names HQ gives, since no column is as wide as the longest.
 const TIME = figuresPx("12:59pm", TEXT);
 
 // A row is an entry of the log or a story of a few, and only a story has decisions.
@@ -488,11 +488,6 @@ export class ActivityPage {
       ];
     });
     this.usual = usualIn(this, "activity", shown.map(projectIn));
-    // As wide as the longest name on the page, so the icons before them are one column.
-    const namesPx = Math.min(
-      NAME_MAX,
-      Math.max(0, ...shown.map((entry) => textPx(whose(entry, this.usual), TEXT) + 2)),
-    );
     // Its parts from the top: the page's head, each day's heading, each entry, and its foot. The entries under a day go in
     // blocks, counted from its end so a new entry leaves the full ones as they are.
     const parts = [
@@ -516,7 +511,7 @@ export class ActivityPage {
           entry.at >= first && (this.before === null || entry.at < this.before) && (!kind || entry.kind === kind),
       ).length;
     const keys = parts.map((part) => part.key);
-    return (this.list = { from, all, more, kinds, kind, namesPx, parts, loose, keys });
+    return (this.list = { from, all, more, kinds, kind, parts, loose, keys });
   }
 
   // A busy day's stories under their places, each with its first few until the rest are asked for.
@@ -527,7 +522,7 @@ export class ActivityPage {
         shown = few || this.wide.has(key) ? some : firstOf(some, FIRST);
       return [
         { key: `place-${key}`, place: { name, many: some.length } },
-        ...shown.map((row) => ({ ...rowPart(row), lined: false })),
+        ...shown.map((row) => ({ ...rowPart(row), lined: false, heading: name })),
         ...(few ? [] : [{ key: `more-${key}`, folded: { key, count: some.length - shown.length } }]),
       ];
     });
@@ -541,10 +536,9 @@ export class ActivityPage {
   }
   draw(t, scroll, layout, docs, cx) {
     const { left, column, tight, top, height } = layout,
-      { all, more, kinds, kind, namesPx, parts, loose } = this.listed(),
+      { all, more, kinds, kind, parts, loose } = this.listed(),
       searching = Boolean(this.hits);
     this.live = running();
-    this.namesPx = namesPx;
     const head = () =>
       v_flex()
         .w(column)
@@ -677,7 +671,7 @@ export class ActivityPage {
       make,
       left,
       docs.shows,
-      [left, column, tight, this.namesPx, height, settings().zoom, codeFont()].join("|"),
+      [left, column, tight, height, settings().zoom, codeFont()].join("|"),
       height,
       cx,
     );
@@ -736,7 +730,7 @@ export class ActivityPage {
       zoom = settings().zoom ?? 1,
       y = scroll.offset().y,
       was = this.stood;
-    const tall = (part) => heights.get(part.key) ?? (part.key.startsWith("entry-") ? LINE + 2 * ROW_PAD : 0);
+    const tall = (part) => heights.get(part.key) ?? (part.key.startsWith("entry-") ? LINE + UNDER + 2 * ROW_PAD : 0);
     let tops = null,
       turn = null;
     const now = () => {
@@ -750,12 +744,15 @@ export class ActivityPage {
       this.sizedAs = size;
       drawnAs.clear();
     }
-    const as = ({ key, row, summary }) => {
+    const as = ({ key, row, summary, heading }) => {
         if (summary) return JSON.stringify(summary);
         if (!row) return key;
         const entry = isStory(row) ? mainOf(row, this.opened) : row,
           open = this.isOpen(row),
-          said = isStory(row) ? storyKey(row) : `${row.change}|${titleOf(row)}|${row.more}`;
+          whom = [whose(row, this.usual), Boolean(appOf(this.log.apps, row, this.live))], // Whether it has a line for them, and where that breaks.
+          said = [heading, ...whom, isStory(row) ? storyKey(row) : `${row.change}|${titleOf(row)}|${row.more}`].join(
+            "|",
+          );
         return open
           ? `${this.opened}|${this.reading === entry?.id}|${entry && this.gists.ready(entry)}|open|${said}|${this.failing(row)}`
           : said;
@@ -840,7 +837,7 @@ export class ActivityPage {
     const { parts } = this.listed(),
       list = [];
     // What a row's looks come from, or null for the open one, whose copy button changes by itself.
-    const look = ({ key, row, last, place, folded }) =>
+    const look = ({ key, row, last, place, folded, heading }) =>
       !row
         ? [key, place?.many, folded?.count].join("|")
         : this.isOpen(row)
@@ -854,6 +851,7 @@ export class ActivityPage {
               appOf(this.log.apps, row, this.live)?.name,
               this.live.has(row.by),
               last,
+              heading,
             ].join("|");
     for (const i of [...wanted]) for (const j of parts[i].block ?? []) wanted.add(j);
     for (let i = 0, from = 0; i <= parts.length; i++) {
@@ -966,13 +964,18 @@ export class ActivityPage {
   isOpen(row) {
     return Boolean(this.opened) && (isStory(row) ? holds(row, this.opened) : row.id === this.opened);
   }
-  row(t, { row, last }, layout, docs, cx) {
+  row(t, { row, last, heading }, layout, docs, cx) {
     if (!isStory(row)) return this.entry(t, row, last, layout, docs, cx);
     const entry = alone(row);
-    return this.entry(t, entry ?? row, last, layout, docs, cx, entry ? null : row, Boolean(entry));
+    return this.entry(t, entry ?? row, last, layout, docs, cx, {
+      tale: entry ? null : row,
+      brief: Boolean(entry),
+      heading,
+    });
   }
-  // Its hover and its open fill reach past the column, so the text inside keeps the page's edge. `tale` is the story of a row that's one, and `brief` is for one among them, whose title leaves out how many more changes it has.
-  entry(t, entry, last, layout, docs, cx, tale = null, brief = false) {
+  // Its hover and its open fill reach past the column, so the text inside keeps the page's edge. `tale` is the story of a row that's one, `brief` is for one among them,
+  // whose title leaves out how many more changes it has, and `heading` the place it stands under. Whose it is starts the line under the title, never a column of its own.
+  entry(t, entry, last, layout, docs, cx, { tale = null, brief = false, heading = null } = {}) {
     const { column, tight } = layout,
       open = this.isOpen(entry),
       name = whose(entry, this.usual),
@@ -980,20 +983,25 @@ export class ActivityPage {
       id = `entry-${entry.id}`,
       text = ICON + GAP;
     const small = (el) => el.h(LINE).line_height(`${LINE}px`).flex_none().text_size(TEXT).text_color(t.dim),
-      icon = harnessIcon(t, id, appOf(this.log.apps, entry, this.live), this.live.has(entry.by), id);
+      app = appOf(this.log.apps, entry, this.live),
+      icon = harnessIcon(t, id, app, this.live.has(entry.by), id);
+    // A tight page has the time after the name, on the same line, which it never pushes off.
+    const room = column - text,
+      nameMax = tight ? Math.min(NAME_MAX, room - TIME - GAP - iconPx(icon.length ? app : null)) : NAME_MAX;
     const by = () =>
-      small(h_flex())
+      h_flex()
+        .flex_none()
         .gap(NAME_GAP)
         .items_center()
-        .children(icon.length || tight ? icon : [div().w(ICON).flex_none()])
+        .text_color(t.dim)
+        .children(icon)
         .child(
           div()
             .id(`${id}-by`)
-            .max_w(NAME_MAX)
-            .when(!tight, (el) => el.w(this.namesPx))
+            .max_w(nameMax)
             .truncate()
             .text_ellipsis_middle()
-            .when(Boolean(hidden) || textPx(name, TEXT) + 2 > NAME_MAX, (el) =>
+            .when(Boolean(hidden) || textPx(name, TEXT) > nameMax, (el) =>
               el.map(tipOn(t, `${id}-by`, hidden ? { title: name, under: hidden } : name, { within: id })),
             )
             .child(name),
@@ -1005,16 +1013,19 @@ export class ActivityPage {
         .map(tipOn(t, `${id}-time`, name || !hidden ? moment : { title: moment, under: hidden }, { within: id }));
     // Where the log cut its title short, an open one has the rest of it, from its report.
     const gist = !tale && open && this.gists.ready(entry) ? this.gists.of(entry) : null,
-      said = tale
-        ? tale.title
-        : gist
-          ? this.gists.title(entry)
-          : brief
-            ? shippedAs({ title: titleOf(entry) })
-            : titleOf(entry);
-    // What the title has, past the session and the time. The button's room is kept while it's closed, and it never turns
+      said = underPlace(
+        heading,
+        tale
+          ? tale.title
+          : gist
+            ? this.gists.title(entry)
+            : brief
+              ? shippedAs({ title: titleOf(entry) })
+              : titleOf(entry),
+      );
+    // What the title has, past the time. The button's room is kept while it's closed, and it never turns
     // bold, so its lines break at the same words as it opens.
-    const titlePx = column - text - (tight ? 0 : TIME + GAP + (name ? ICON + NAME_GAP + this.namesPx + GAP : 0));
+    const titlePx = column - text - (tight ? 0 : TIME + GAP);
     // Herdr lays out every box of every row on each frame, so a row has no box that only holds another.
     const title = () =>
       div()
@@ -1046,22 +1057,34 @@ export class ActivityPage {
             kindOf(entry.kind) ? kindIcon(t, entry.kind) : svg(DONE.icon).size(ICON).flex_none().text_color(t.finished),
           ),
       )
-      .child(
-        tight
-          ? v_flex()
-              .flex_1()
-              .min_w(0)
-              .child(title())
-              .child(
-                h_flex()
-                  .gap(8)
-                  .child(time())
-                  .when(Boolean(name), (line) => line.child(by())),
-              )
-          : title().flex_1().min_w(0),
-      )
-      .when(!tight && Boolean(name), (el) => el.child(by()))
+      .child(title().flex_1().min_w(0))
       .when(!tight, (el) => el.child(time().w(TIME).justify_end())); // At the end, so every row starts at the page's edge.
+    // An open one's own lines come after these.
+    const who = name
+        ? { el: by(), px: iconPx(icon.length ? app : null) + Math.min(textPx(name, TEXT), nameMax) }
+        : null,
+      closed = tale && !open ? { heading, room } : null,
+      lines = tight
+        ? [
+            h_flex()
+              .gap(GAP)
+              .children(who ? [who.el] : [])
+              .child(time()),
+            ...(closed ? storyUnder(t, tale, closed) : []),
+          ]
+        : closed
+          ? storyUnder(t, tale, { ...closed, who })
+          : quietLine(t, who, "", room);
+    if (lines.length)
+      row
+        .flex_wrap()
+        .gap_y(0)
+        .child(
+          v_flex()
+            .w_full()
+            .pl(ICON + GAP)
+            .children(lines),
+        );
     // The line goes on past a title that wraps, and past an open one's story.
     const box = v_flex()
       .id(`${id}-box`)
@@ -1079,11 +1102,11 @@ export class ActivityPage {
         .text_size(ROW_TEXT)
         .line_height(1.5)
         .children(inside);
-    if (tale) return this.tale(t, id, tale, { open, box, row, below, width: column - text }, layout, docs, cx);
     if (!open) return box.child(row);
+    if (tale) return this.tale(t, id, tale, { box, row, below, width: room }, layout, docs, cx);
     this.gists.want([entry]); // One that was open before a reload.
     if (!this.gists.ready(entry)) return box.bg(t.hover).child(row); // A few ms, for its report.
-    const width = column - text,
+    const width = room,
       report =
         entry.report &&
         linkTo(t, `${id}-report`, this.reading === entry.id ? "Hide report" : "Report", reportPath(entry), () =>
@@ -1127,24 +1150,8 @@ export class ActivityPage {
       );
   }
 
-  // What stands under a story's title. Closed that's part of the row, so a press anywhere on it opens it.
-  tale(t, id, tale, { open, box, row, below, width }, layout, docs, cx) {
-    if (!open) {
-      const said = storyUnder(t, tale);
-      return said.length
-        ? box.child(
-            row
-              .flex_wrap()
-              .gap_y(0)
-              .child(
-                v_flex()
-                  .w_full()
-                  .pl(ICON + GAP)
-                  .children(said),
-              ),
-          )
-        : box.child(row);
-    }
+  // What an open story has under its row.
+  tale(t, id, tale, { box, row, below, width }, layout, docs, cx) {
     this.wasOpen.add(`entry-${tale.id}`);
     const main = mainOf(tale, this.opened);
     if (main) this.gists.want([main]);
