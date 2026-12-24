@@ -253,6 +253,26 @@ test("a choice the doc warns against isn't the recommended one, and keeps its wo
   );
 });
 
+test("a recommendation can say more before its colon, unless that's when it holds", () => {
+  const says = (words) => {
+    const [a] = asks(`## 1. Which?\n\n- **a. Letter.** ${words}\n- **b. Call.** Slower.\n`)[0].options;
+    return [a.recommended, a.body.text];
+  };
+  for (const [words, body] of [
+    ["Recommended, as reworked: quick.", "Quick."],
+    ["Recommended, and live: your own idea.", "Live: your own idea."],
+    ["Recommended and built: every edge lines up.", "Built: every edge lines up."],
+  ])
+    assert.deepEqual(says(words), [true, body]);
+  for (const words of [
+    "Recommended, if it rains: quick.",
+    "Recommended, and only when it rains: quick.",
+    "Recommended and not live: quick.",
+    "Not recommended, and live: quick.",
+  ])
+    assert.deepEqual(says(words), [false, words]);
+});
+
 test("a picture between two choices doesn't end the question", () => {
   assert.deepEqual(
     shape(

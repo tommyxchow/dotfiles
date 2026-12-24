@@ -15,9 +15,9 @@ const LETTERED = /^[-*+][ \t]+\*\*([A-Z]{0,2}\d+)?([a-z])(?:[.):]|[ \t]*\()/i;
 const PLAIN_HEADING = /^(?:the |your )?(?:options|choices|picks?|answers?)[.:]?$/i;
 const NUMBER = /^([A-Z]{0,2}\d+)[.):]\s+/;
 // Only to open a sentence or after a comma or dash, since "Not recommended:" says the opposite. "Recommended, as
-// reworked:" is one too, where "Recommended, if it rains:" or ", as long as it's dry:" is only sometimes.
+// reworked:" and "Recommended, and live:" are too, where "Recommended, if it rains:" or ", as long as it's dry:" is only sometimes.
 const REASON =
-  /(^[ \t\n]*|[.!?;,)]["')*]*[ \t\n]+|[-–—][ \t]+|\n[ \t]*)(\*?)recommended(?:, (?:as|now|still|again)\b(?![^:]*\b(?:long as|soon as|if|unless|until|only|when|once|but|not)\b)[^:.;,\n]{0,30})?:[ \t]*/i;
+  /(^[ \t\n]*|[.!?;,)]["')*]*[ \t\n]+|[-–—][ \t]+|\n[ \t]*)(\*?)recommended(?:(?:, (?:as|now|still|again)|(,? and))\b(?![^:]*\b(?:long as|soon as|if|unless|until|only|when|once|but|not)\b)[^:.;,\n]{0,30})?:[ \t]*/i;
 
 // A list of what was already built, for a veto: its heading or a label right above says so, or most of its items have a
 // sentence saying what he'd get instead. "Denser, instead of a card" only compares.
@@ -60,8 +60,10 @@ function choice(block) {
     cuts = [];
   // A reason set in stars keeps its word, since cutting it would leave a star alone.
   if (said && !said[2]) {
-    const at = from + said.index + said[1].length;
-    cuts.push([at, at + said[0].length - said[1].length]);
+    const at = from + said.index + said[1].length,
+      // What comes after "and" is a fact of its own, so "Live:" stays.
+      and = said[3] && "recommended".length + said[3].length + 1;
+    cuts.push([at, at + (and || said[0].length - said[1].length)]);
   }
   // The lines under a choice are set in as far as its bullet, which would make them code here.
   for (const line of source.matchAll(/\n( {1,3})(?=\S)/g))
