@@ -290,6 +290,28 @@ test("a question opens in place to its choices, one question at a time, and its 
   assert.equal(row("choice-9-a"), null);
 });
 
+test("an open question's quiet line has Copy and Ask HQ at its end, and leaves out words with no room for a word or two", async () => {
+  const { div } = await import("gpui-kit");
+  const page = await open({ terminals: [{ ...hq, report: {} }] }),
+    { cx } = page,
+    { Motion } = await import("../../shared/motion.js"),
+    { dress } = await import("../../shared/look.js"),
+    row = (id) => find({ children: page.sections.rows(dress(new Motion().on(theme(), cx)), 362) }, id);
+  assert.equal(row("question-10-copy"), null, "only the one you're on");
+  click(row("question-row-10"), cx);
+  assert.ok(row("question-10-copy"));
+  assert.ok(row("to-hq-question-10-copy"));
+  const { inbox } = latest,
+    owner = { name: "invoice-export", address: "t9", app: null, project: null },
+    end = () => div().size(44),
+    line = (room, more) =>
+      text(inbox.says(theme(), "x", owner, "Every invoice exports", room, { end: end(), ...more })),
+    name = textPx("invoice-export", TEXT);
+  assert.match(line(name + 90, { ends: 44 }), /^invoice-export$/);
+  assert.match(line(name + 90), /Every invoice exports/, "a line whose words can't go keeps them");
+  assert.match(line(name + 400, { ends: 44 }), /^invoice-export · Every invoice exports/);
+});
+
 const answerHQ = (more = {}) => {
   const sent = [];
   return open({

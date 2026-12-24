@@ -8,6 +8,7 @@ import { host, loadMod, find, text, theme, style } from "../../test/fake-host.mj
 import { tempFolder } from "../../test/temp-folder.mjs";
 
 const { Pictures, copyPicture } = await loadMod("tc-docs/pictures.js");
+const { heldPicture } = await import("../../shared/clip-image.js");
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 const PICTURE = { id: "doc|3", path: "docs-images/ab-cd.png", file: "C:/work/docs/it's a “plan”.png" },
   SIZE = { wide: 600, high: 400 };
@@ -106,51 +107,93 @@ test("a picture that can't be copied leaves its path to paste, says so, and show
   assert.equal(made.said.ran.length, 2, "and it can be tried again");
 });
 
-// It replaces what's on the clipboard, so it runs only where nobody has anything there.
-test(
-  "the system's own tool puts the picture on the clipboard, and says when it can't",
-  {
+// These replace what's on the clipboard, so they run only where nobody has anything there.
+const REAL = {
     skip: !["win32", "darwin"].includes(process.platform)
       ? "it copies with a tool of Windows or the Mac"
       : !process.env.CI && "it would replace your clipboard",
   },
+  windows = process.platform === "win32",
+  system = (cmd, args) =>
+    new Promise((done) =>
+      execFile(cmd, args, (error, stdout, stderr) => done({ code: error ? (error.code ?? 1) : 0, stdout, stderr })),
+    ),
+  SMALL = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAYAAACddGYaAAAAEUlEQVR42mM4oaHxH4YZkDkAoS0Mi0JpVagAAAAASUVORK5CYII=",
+    "base64",
+  );
+const onBoard = async () => {
+  const { stdout, stderr } = await (windows
+    ? system("powershell", [
+        "-NoProfile",
+        "-STA",
+        "-Command",
+        'Add-Type -AssemblyName PresentationCore; $i = [Windows.Clipboard]::GetImage(); if ($i) { "$($i.PixelWidth)x$($i.PixelHeight)" } else { [Windows.Clipboard]::GetText() }',
+      ])
+    : system("osascript", [
+        "-l",
+        "JavaScript",
+        "-e",
+        'ObjC.import("AppKit"); const b = $.NSPasteboard.generalPasteboard, d = b.dataForType("public.png"); if (d.isNil()) b.stringForType("public.utf8-plain-text").js; else { const i = $.NSBitmapImageRep.imageRepWithData(d); `${i.pixelsWide}x${i.pixelsHigh}`; }',
+      ]));
+  return stdout.trim() || stderr;
+};
+
+test(
+  "a picture that's held goes back over the words that took its place, and not over something newer",
+  REAL,
   async () => {
-    const system = (cmd, args) =>
-        new Promise((done) =>
-          execFile(cmd, args, (error, stdout, stderr) => done({ code: error ? 1 : 0, stdout, stderr })),
-        ),
-      windows = process.platform === "win32";
-    host.reset({ exec: system });
-    const folder = tempFolder("docs-picture-"),
-      path = join(folder, "it's a “plan” $(1).png"),
-      broken = join(folder, "broken.png");
-    try {
-      writeFileSync(
-        path,
-        Buffer.from(
-          "iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAYAAACddGYaAAAAEUlEQVR42mM4oaHxH4YZkDkAoS0Mi0JpVagAAAAASUVORK5CYII=",
-          "base64",
-        ),
-      );
-      writeFileSync(broken, "no");
-      await copyPicture(path, windows ? "windows" : "macos");
-      const seen = await (windows
+    const folder = tempFolder("held-picture-"),
+      path = join(folder, "it.png"),
+      words = `${"x".repeat(199)}😀\n“and” \\"\n😀${"y".repeat(199)}`;
+    const copies = (text) => {
+      const units = Array.from({ length: text.length }, (_, i) => text.charCodeAt(i)).join(",");
+      return windows
         ? system("powershell", [
             "-NoProfile",
             "-STA",
             "-Command",
-            'Add-Type -AssemblyName PresentationCore; $i = [Windows.Clipboard]::GetImage(); "$($i.PixelWidth)x$($i.PixelHeight)"',
+            `Add-Type -AssemblyName PresentationCore; [Windows.Clipboard]::SetDataObject((-join [char[]](${units})), $true)`,
           ])
         : system("osascript", [
             "-l",
             "JavaScript",
             "-e",
-            'ObjC.import("AppKit"); const i = $.NSBitmapImageRep.imageRepWithData($.NSPasteboard.generalPasteboard.dataForType("public.png")); `${i.pixelsWide}x${i.pixelsHigh}`',
-          ]));
-      assert.equal(seen.stdout.trim(), "3x2", seen.stderr);
-      await assert.rejects(copyPicture(broken, windows ? "windows" : "macos"));
+            `ObjC.import("AppKit"); const b = $.NSPasteboard.generalPasteboard; b.clearContents; b.setStringForType(String.fromCharCode(${units}), "public.utf8-plain-text");`,
+          ]);
+    };
+    host.reset({ appHome: folder, window: { platform: windows ? "windows" : "macos" }, exec: system });
+    try {
+      writeFileSync(path, SMALL);
+      for (const [now, then] of [
+        [words, "3x2"],
+        ["copied since", "copied since"],
+      ]) {
+        await copyPicture(path, windows ? "windows" : "macos");
+        const held = await heldPicture();
+        await copies(now);
+        await held.back(words);
+        assert.equal(await onBoard(), then);
+      }
+      assert.equal(await heldPicture(), null, "words are no picture");
     } finally {
       rmSync(folder, { recursive: true });
     }
   },
 );
+
+test("the system's own tool puts the picture on the clipboard, and says when it can't", REAL, async () => {
+  host.reset({ exec: system });
+  const folder = tempFolder("docs-picture-"),
+    path = join(folder, "it's a “plan” $(1).png"),
+    broken = join(folder, "broken.png");
+  try {
+    writeFileSync(path, SMALL);
+    writeFileSync(broken, "no");
+    await copyPicture(path, windows ? "windows" : "macos");
+    assert.equal(await onBoard(), "3x2");
+    await assert.rejects(copyPicture(broken, windows ? "windows" : "macos"));
+  } finally {
+    rmSync(folder, { recursive: true });
+  }
+});

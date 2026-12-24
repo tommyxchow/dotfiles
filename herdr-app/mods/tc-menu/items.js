@@ -6,6 +6,7 @@
 import { svg } from "gpui-kit";
 import { exec, focused, openOverlay, panes, run, spaces } from "herdr";
 import { terminals } from "./shared/one-read.js";
+import { ASK, ASK_ICON, aboutSession, askLater, hqHere } from "./shared/ask-hq.js";
 import { closePane, closeSpace, closeTab, removeWorktree } from "./shared/close-tab.js";
 import { PLACES, besideWhat, isThere, openAt, openDoc, openPageTab, whyNot } from "./shared/docs-open.js";
 import { goToSession } from "./shared/doc-session.js";
@@ -90,6 +91,7 @@ export const agentRows = ({ address, doc }) => [
     go: () => openDoc(doc),
     ...(!doc && { off: true, hint: "none yet" }),
   },
+  ...askHqRows(aboutSession(address)),
 ];
 
 export const tabRows = ({ id }) => [
@@ -122,7 +124,23 @@ export function placeRows(id) {
 }
 
 // For something whose tooltip has words worth having, like a path cut short: a tooltip is gone before you could select them.
-export const copyRows = ({ label, words }) => [copies(label, words)];
+export const copyRows = ({ label, words, asks, reply }) => [
+  copies(label, words),
+  ...askHqRows(asks),
+  ...(reply
+    ? [
+        {
+          id: "reply",
+          label: `Reply to ${called(reply.name, reply.address)}`,
+          icon: "mods/tc-docs/message-square.svg",
+          go: () => askLater(reply.words, { name: reply.name, address: reply.address }),
+        },
+      ]
+    : []),
+];
+// Under a Copy, or where one would be (shared/ask-hq.js).
+const askHqRows = (words) =>
+  words && hqHere() ? [{ id: "ask-hq", label: ASK, icon: ASK_ICON, go: () => askLater(words) }] : [];
 const copies = (label, words) => ({ id: "copy", label, icon: "mods/tc-docs/copy.svg", copies: words });
 const branchOf = (id) => {
   const tabs = new Set((spaces().find((one) => one.id === id)?.tabs ?? []).map((tab) => tab.id));

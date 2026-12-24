@@ -1103,6 +1103,11 @@ export class Reader {
           .gap(8)
           .items_start()
           .rounded(lookOf(t).corner)
+          .map(
+            offersCopy("Copy commit hash", commit.sha, {
+              asks: `Commit ${commit.sha.slice(0, 7)} “${commit.title}” in ${this.panel.root}`,
+            }),
+          )
           .when(body, (e) =>
             e
               .cursor_pointer()
@@ -1349,7 +1354,7 @@ export class Reader {
               .items_center()
               .overflow_hidden()
               .map(tipOn(t, `band-${path}`, (file.oldPath || !whole) && pathTip(path, file.oldPath)))
-              .map(offersCopy("Copy path", path))
+              .map(offersCopy("Copy path", path, { asks: under(this.panel.root, path) }))
               .child(div().min_w(0).truncate().text_ellipsis_middle().map(inCode).font_semibold().child(name))
               .when(!small && Boolean(folder) && codeWordsPx(said) <= folderRoom, (e) =>
                 e.child(

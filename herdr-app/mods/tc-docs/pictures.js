@@ -1,40 +1,15 @@
 // Copying a picture out of a doc: the button that shows on it under the pointer, the menu a right click
-// opens, and how the picture gets on the clipboard. Herdr lets a mod put only words there, so the
-// system's own tools do it.
+// opens. shared/clip-image.js puts it on the clipboard.
 
-import { appHome, exec, notify, window } from "herdr";
+import { appHome, notify } from "herdr";
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
+import { askButton, askRow, hqHere } from "./shared/ask-hq.js";
 import { iconButton } from "./shared/buttons.js";
-import { dress, lookOf, raised } from "./shared/look.js";
+import { copyPicture } from "./shared/clip-image.js";
+import { ROW, dress, lookOf, raised } from "./shared/look.js";
 import { RightMenu } from "./right-menu.js";
 import { Motion, checkOver } from "./shared/motion.js";
-
-// Both read the file and put it there as a PNG, which keeps its see-through parts and which browsers, chat
-// and office apps take. Windows also gets a plain bitmap, for older apps, and is asked to keep both once this ends.
-// The path is given as numbers, since PowerShell takes several kinds of quote for the end of one.
-const forWindows = (path) => `$ErrorActionPreference = 'Stop'; Add-Type -AssemblyName PresentationCore, WindowsBase
-$bytes = [IO.File]::ReadAllBytes(-join [char[]](${[...path].flatMap((c) => c.split("").map((unit) => unit.charCodeAt(0))).join(",")}))
-$frame = [Windows.Media.Imaging.BitmapFrame]::Create([IO.MemoryStream]::new($bytes), 'None', 'OnLoad')
-$png = [Windows.Media.Imaging.PngBitmapEncoder]::new(); $png.Frames.Add($frame); $out = [IO.MemoryStream]::new(); $png.Save($out)
-$data = [Windows.DataObject]::new(); $data.SetImage($frame); $data.SetData('PNG', $out, $false)
-[Windows.Clipboard]::SetDataObject($data, $true)`;
-const FOR_MAC = `ObjC.import("AppKit");
-function run([path]) {
-  const picture = $.NSBitmapImageRep.imageRepWithContentsOfFile(path);
-  if (picture.isNil()) throw new Error("This isn't a picture it can read.");
-  const png = picture.representationUsingTypeProperties(4, $.NSDictionary.dictionary); // 4 is PNG.
-  const board = $.NSPasteboard.generalPasteboard;
-  board.clearContents;
-  if (!board.setDataForType(png, "public.png")) throw new Error("The clipboard didn't take it.");
-}`;
-export async function copyPicture(path, platform = window()?.platform) {
-  const { code, stderr } =
-    platform === "windows"
-      ? await exec("powershell", ["-NoProfile", "-STA", "-Command", forWindows(path)], { timeout: 15000 })
-      : await exec("osascript", ["-l", "JavaScript", "-e", FOR_MAC, path], { timeout: 15000 });
-  if (code !== 0) throw new Error(stderr.trim().split("\n")[0] || `It ended with code ${code}.`);
-}
 
 // An SVG is a drawing, not pixels, so only its path can be copied.
 const hasPixels = (path) => /\.(?:png|jpe?g|gif|webp|bmp)$/i.test(path ?? "");
@@ -130,6 +105,11 @@ export class Pictures {
     );
   }
 
+  // HQ gets where the picture is, so it can open it.
+  asks(t, picture, radius) {
+    return hqHere() && askButton(t, `to-hq-picture-${picture.id}`, picture.file, { box: ROW, radius, among: true });
+  }
+
   // `el` is the box a picture is drawn in, `wide` by `high`, with the buttons at its corner while the pointer is on it. One
   // says that a press anywhere on the picture enlarges it, so it only looks like a button, and the press goes through it.
   frame(theme, el, picture, { wide, high, opens = false }) {
@@ -137,7 +117,8 @@ export class Pictures {
       { corner, line } = lookOf(t),
       { id } = picture,
       big = Math.min(wide, high ?? wide) >= LEAST,
-      button = big && this.button(t, picture, corner - 1);
+      button = big && this.button(t, picture, corner - 1),
+      asks = button && this.asks(t, picture, corner - 1);
     const shows = [this.over, this.busy, this.next?.id, this.done].includes(id);
     return el
       .relative()
@@ -174,7 +155,9 @@ export class Pictures {
                   .id(`copy-in-${id}`)
                   .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
                   .on_click((_e, cx) => cx.stop_propagation())
-                  .child(button),
+                  .flex()
+                  .child(button)
+                  .children(asks ? [asks] : []),
               ),
             ),
         ),
@@ -189,6 +172,7 @@ export class Pictures {
           ? [{ id: "picture-image", label: "Copy image", action: (cx) => this.copy(picture, cx) }]
           : []),
         { id: "picture-path", label: "Copy path", action: (cx) => this.copyPath(picture, cx) },
+        ...askRow(picture.file, "picture-ask"),
       ],
       e,
       cx,

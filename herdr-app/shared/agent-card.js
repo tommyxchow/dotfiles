@@ -11,6 +11,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { namedLines } from "./session-line.js";
 import { kindIcon } from "./activity-view.js";
 import { appIcon } from "./app-icon.js";
+import { hqHere } from "./ask-hq.js";
 import { lineCounts } from "./figures.js";
 import { CODE_TEXT, codeWords } from "./code-font.js";
 import { CARD_ROOM, CardParts, tooLong } from "./hover-card.js";
@@ -160,7 +161,7 @@ export const cardMeter = (t, { id, context, model }) =>
 // What its one line is, by its state. The head says that one needs you, so what it asks stands on its own.
 const DOING = { blocked: "", working: "Now", waiting: "Now" };
 // `id` is its own within the card. With `copies`, a button beside the title copies that.
-export const cardWords = (t, id, title, words, { color = t.foreground, copies = null } = {}) =>
+export const cardWords = (t, id, title, words, { color = t.foreground, copies = null, ...how } = {}) =>
   v_flex()
     .when(Boolean(title), (el) =>
       el.child(
@@ -171,7 +172,7 @@ export const cardWords = (t, id, title, words, { color = t.foreground, copies = 
             row.child(
               h_flex()
                 .mr(-4) // Copy's glyph ends where the card's lines do.
-                .children(copyMark(t, `${id}-copy`, copies)),
+                .children(copyMark(t, `${id}-copy`, copies, how)),
             ),
           ),
       ),
@@ -336,6 +337,8 @@ export function agentCard(t, facts) {
         past(
           cardWords(t, `card-said-${id}`, "Last said", wholeSentences(said), {
             copies: forChat(said, `${called(name, id)} (${id}), the last thing it said`),
+            leaving: facts.leaving,
+            ...(hqHere()?.address === id && { asks: null }), // HQ has its own words.
           }),
           column,
         ),

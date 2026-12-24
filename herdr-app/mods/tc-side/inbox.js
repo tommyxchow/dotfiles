@@ -114,7 +114,11 @@ import {
   shutPicture,
   wentForPaste,
 } from "./shared/ask-picture.js";
+import { hqHere, withAsk } from "./shared/ask-hq.js";
 import { faced, iconButton, isTwice, textButton } from "./shared/buttons.js";
+import { forChat } from "./shared/for-chat.js";
+import { offersCopy } from "./shared/open-menu.js";
+import { COPY_PX, copyMark } from "./shared/select.js";
 import { sidebarWidth } from "./shared/page-buttons.js";
 import { pagesIn } from "./shared/pages.js";
 import { appsIn } from "./shared/harness.js";
@@ -187,6 +191,7 @@ const SEND_ROOM = Math.ceil(textPx(SEND, TEXT)) + 2 * SEND_X + GAP;
 const OWN = "Write your own answer",
   NOTE = "Add a note",
   ANSWER = "Write your answer";
+const SAID_LEAST = 72; // A word or two.
 const WRAP_PX = 10; // What a box keeps free at the end of its lines, so its words wrap the same once they're only drawn.
 const MEDIUM = 0.96; // Medium weight runs a little wider than the regular one a line is measured in.
 const LETTER_PX = ICON;
@@ -225,6 +230,20 @@ const recommends = ({ options = [] }) => {
     why: best?.label ? best.why || null : null,
   };
 };
+
+// A question for a chat: what it asks, its choices, and what you've picked or written so far.
+export const questionForChat = (ask, answer, owner) =>
+  forChat(
+    [
+      `${ask.id ? `Question ${ask.id}: ` : ""}${ask.title}`,
+      ...(ask.options ?? []).map(
+        (option) => `${shownLetter(option.letter)}. ${named(option)}${option.recommended ? " (recommended)" : ""}`,
+      ),
+      ...(answer.pick ? [`My pick so far: ${shownLetter(answer.pick)}`] : []),
+      ...(answer.note?.trim() ? [`My ${answer.pick ? "note" : "answer"} so far: ${answer.note.trim()}`] : []),
+    ].join("\n"),
+    `the Inbox${owner.name ? `, asked by ${called(owner.name, owner.address)}` : ""}${ask.path ? `, in ${ask.path}` : ""}`,
+  );
 
 const BEHIND = "inbox.behind";
 const COPIED_MS = 1500; // Long enough to see that it was.
@@ -2213,11 +2232,18 @@ export class Inbox {
   }
 
   // The one line under a row's title: whose it is, then what it says. A click on the name goes to the session. `color` is the
-  // words', and the name is always quieter or the same, and takes no more than half where the words need the rest.
-  says(t, id, { name: own, address, app, project }, words, room, { color = t.muted, end = null } = {}) {
+  // words', and the name is always quieter or the same, and takes no more than half where the words need the rest. `ends` is the
+  // room `end` takes, for words that can go: they do where all that's left of them is a letter or two.
+  says(t, id, { name: own, address, app, project }, words, room, { color = t.muted, end = null, ends = 0 } = {}) {
     const name = called(own, address),
       icon = name ? harnessIcon(t, `owner-${id}`, app, Boolean(address)) : [],
       place = this.place(t, project, Boolean(name));
+    if (ends && words) {
+      const whose =
+        textPx(`${name ?? ""}${place.length ? `\u00a0${inProject(project)}` : ""}\u00a0· `, TEXT) +
+        (icon.length ? ICON + NAME_GAP : 0);
+      if (room - ends - GAP - whose < Math.min(SAID_LEAST, textPx(words, TEXT))) words = "";
+    }
     const most = Math.round(
       Math.max(
         room / 2,
@@ -2367,6 +2393,8 @@ export class Inbox {
       this.leave(cx, () => openDoc(ask.path, ask));
     };
     const lone = waits && this.saysOf([[group, [ask]]]);
+    const copies = open && !gone && !answer.sent; // Copy, and Ask HQ, at the end of its quiet line.
+    const forHq = () => questionForChat(ask, answering.shown(group, ask), owner); // As it is once pressed, with what you've typed.
     const head = (t) => {
       const row = h_flex()
         .id(`question-row-${name}`)
@@ -2380,6 +2408,7 @@ export class Inbox {
         .map(lights(t, `question-row-${name}`))
         .when(cut && !open && this.card.open, (el) => el.map(tipOn(t, `question-row-${name}`, ask.title)))
         .on_click((_e, cx) => this.pressed(t, cx, click))
+        .map(offersCopy("Copy question", forHq, { leaving: (cx) => this.cards.hide(cx) }))
         .child(
           this.start(
             t,
@@ -2423,6 +2452,7 @@ export class Inbox {
             .child(
               this.says(t, name, owner, says, room, {
                 color: state && !gone && !late && (done || answer.sent) ? t.foreground : t.muted,
+                ends: copies ? (hqHere() ? 2 : 1) * COPY_PX : 0,
                 // Not while its card has it, on the one you picked, or there'd be two of them side by side.
                 end:
                   late && !open
@@ -2431,7 +2461,9 @@ export class Inbox {
                         .my((LINE_PX - ROW_SEND_PX) / 2)
                     : waits && !open && !(answering.carded === id && answer.pick)
                       ? this.sendButton(t, `send-${name}`, id, { sending, tall: ROW_SEND_PX })
-                      : null,
+                      : copies
+                        ? copyMark(t, `question-${name}-copy`, forHq, { leaving: (cx) => this.leave(cx, () => {}) })[0]
+                        : null,
               }),
             ),
         );
@@ -3177,7 +3209,11 @@ export class Inbox {
                 ),
               ]
             : []),
-          copy,
+          withAsk(t, `left-${i}`, copy, forChat(one.note.trim(), `my note on “${capital(one.title)}”, in the Inbox`), {
+            box: ROW,
+            radius: lookOf(t).corner,
+            among: true,
+          }),
         ];
     return this.lay(
       `left-${i}`,

@@ -23,6 +23,7 @@ import {
 import { forChat } from "./for-chat.js";
 import { clock, day, daysAgo } from "./format.js";
 import { harnessIcon } from "./app-icon.js";
+import { hqHere } from "./ask-hq.js";
 import { forget, ready } from "./gist.js";
 import { gistLines } from "./gist-view.js";
 import { answersStory } from "./decided-view.js";
@@ -35,14 +36,14 @@ import { inDocs } from "./docs-open.js";
 import { NEEDS_DOCS } from "./docs-page.js";
 import { appsIn } from "./harness.js";
 import { ICON, TEXT, lookOf } from "./look.js";
+import { offersCopy } from "./open-menu.js";
 import { isOtherAddress, openOrSay, partsOf } from "./open-file.js";
 import { OUT_GAP, isOut, isWeb, openOut, outArrow } from "./outward.js";
-import { copyButton, withButton } from "./page.js";
+import { copyButton, moreFor, withButton } from "./page.js";
 import { NAME_GAP } from "./session-line.js";
 import { inRepo, projectIn, withProject } from "./projects.js";
 import { tipOn } from "./tip.js";
 import { ownTitle } from "./titles.js";
-import { typeInto } from "./type-into.js";
 import { job } from "./stalls.js";
 
 const dir = () => `${home().replace(/\\/g, "/")}/${ACTIVITY_DIR}`;
@@ -390,27 +391,13 @@ export function linksOf(t, id, entry, address = null, leaving = () => {}) {
         .when(!isOut(link), (el) => el.text_ellipsis_middle()),
     );
   const ways = address
-      ? [
-          linkTo(t, `${id}-session`, "Session", "Go to session", (cx) => {
-            leaving(cx);
-            goToSession(address);
-          }).flex_none(),
-        ]
-      : [],
-    to = answers(entry);
-  if (to)
-    ways.push(
-      linkTo(
-        t,
-        `${id}-reply`,
-        "Reply",
-        `Type it to ${called(to.name, to.address)}, for you to add to and send`,
-        (cx) => {
+    ? [
+        linkTo(t, `${id}-session`, "Session", "Go to session", (cx) => {
           leaving(cx);
-          cx.spawn((cx) => typeInto(to, `${entryForChat(entry)}\n\n`, null, cx)); // What you add starts on a line of its own.
-        },
-      ).flex_none(),
-    );
+          goToSession(address);
+        }).flex_none(),
+      ]
+    : [];
   // The faint proof stays last.
   drawn.splice(entry.kind === "wrong" ? drawn.length : drawn.length - proof.length, 0, ...ways);
   return drawn;
@@ -441,17 +428,24 @@ export function entryForChat(entry) {
     `${entry.by ? `${called(entry.by)}, ` : ""}${kindOf(entry.kind).says.toLowerCase()} ${d.getMonth() + 1}/${d.getDate()} at ${clock(entry.at)}${entry.report ? `. Full report: ${reportPath(entry)}` : ""}`,
   );
 }
-// Who a reply about it goes to: the session it's from, or HQ once that has closed. Null with neither.
-const answers = (entry) => {
-  const { named } = sessionFinder();
-  return (entry.by && named(entry.by)) || named("hq");
-};
+// A right click on an entry copies it, asks HQ about it, or types it to the session it's from while that runs. HQ's own have Ask HQ for that.
+export const entryMenu = (entry, leaving = null) =>
+  offersCopy("Copy for chat", () => entryForChat(entry), {
+    leaving,
+    width: 220,
+    reply: () => {
+      const to = entry.by ? sessionFinder().named(entry.by) : null;
+      return to && hqHere()?.address !== to.address
+        ? { name: to.name, address: to.address, words: entryForChat(entry) }
+        : null;
+    },
+  });
 
 const COPIED_MS = 1500;
 export class ChatCopy {
-  // An open entry's title with the button that copies it right after its last word, as a doc's title has, so no row
-  // is there for the button alone. It takes no height of its own, or the line would grow as the entry opens.
-  titled(t, id, entry, text, { width, size }) {
+  // An open entry's title with the buttons that copy it and ask HQ about it right after its last word, as a doc's title has, so no row
+  // is there for them alone. They take no height of its own, or the line would grow as the entry opens.
+  titled(t, id, entry, text, { width, size, leaving = null, spare = 0 }) {
     const click = (cx) => {
       cx.write_to_clipboard(entryForChat(entry));
       this.copied = entry.id;
@@ -461,14 +455,17 @@ export class ChatCopy {
         cx.notify();
       });
     };
-    return withButton(
-      id,
-      text,
-      [],
-      { width, size, fixed: true },
+    return withButton(id, text, [], { width, size, fixed: true, more: moreFor(), spare }, (both) =>
       div()
         .my(-4)
-        .child(copyButton(t, id, { done: this.copied === entry.id, click }, "Copy for chat")),
+        .child(
+          copyButton(
+            t,
+            id,
+            { done: this.copied === entry.id, click, tight: both, asks: both && (() => entryForChat(entry)), leaving },
+            "Copy for chat",
+          ),
+        ),
     );
   }
 }

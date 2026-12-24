@@ -78,6 +78,7 @@ import { Menu } from "./shared/menu.js";
 import { checkOver, foldArrow, folderIcon, gapArrow, lifted, swap } from "./shared/motion.js";
 import { outArrow } from "./shared/outward.js";
 import { failed, notice, quoted } from "./shared/notice.js";
+import { askButton } from "./shared/ask-hq.js";
 import { CodeButtons, SectionLinks, copyButton, drawPiece } from "./shared/page.js";
 import { PageBar } from "./shared/page-bar.js";
 import { pageColumn, pageLine, pageRow } from "./shared/page-buttons.js";
@@ -416,6 +417,8 @@ const BUTTONS = {
       ["Copy, pointed at", copyButton(t, "copy@over", { on: true, done: false, click: none }, "Copy")],
       ["Copied", copyButton(t, "copied", { on: true, done: true, click: none }, "Copy")],
       ["In a card", h_flex().children(copyMark(t, "mark", "words"))],
+      ["Ask HQ", askButton(t, "to-hq", "words", { box: 24 })],
+      ["Ask HQ, pointed at", askButton(t, "to-hq@over", "words", { box: 24 })],
       ["Check over an icon", checkOver(t, "over", FILE, true)],
       ["Shut", foldArrow(t, "shut", false)],
       ["Open", foldArrow(t, "open", true)],

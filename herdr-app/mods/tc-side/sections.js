@@ -31,6 +31,7 @@ import { lineInset, sideLine } from "./shared/gaps.js";
 import {
   ActivityLog,
   ChatCopy,
+  entryMenu,
   LINK_PAD,
   appOf,
   credit,
@@ -779,6 +780,7 @@ export class Sections {
         this.cards.hide(cx);
         run(`tc-docs.activity=${entry.id}`);
       })
+      .map(entryMenu(entry, (cx) => this.cards.hide(cx)))
       .child(
         h_flex()
           .relative()
@@ -869,7 +871,13 @@ export class Sections {
         .child(credit(t, entry, now, app, Boolean(address)));
     // Its words and links start where its title does.
     const inset = (el) => el.pl(COLUMN),
-      titled = (words) => this.copy.titled(t, `${id}-copy`, entry, words, { width: room, size: TEXT }),
+      titled = (words) =>
+        this.copy.titled(t, `${id}-copy`, entry, words, {
+          width: room,
+          size: TEXT,
+          spare: CARD_SIDE - 4,
+          leaving: (cx) => this.cards.hide(cx),
+        }),
       room = width - 2 * CARD_SIDE - COLUMN;
     const failure = failureIn(entry, address),
       does = failure && inset(failureFoot(t, id, failure, { leaving: (cx) => this.cards.hide(cx), reads: false }));

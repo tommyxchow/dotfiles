@@ -454,7 +454,7 @@ test("every line names something, and the longest that fits wins", async () => {
   assert.equal(partOf("tc-side", "agent-section-status-idle"), "tc-side agent-section-*");
   assert.equal(partOf("tc-side", "agent-t1"), "tc-side agent-*");
   assert.equal(partOf("tc-tabs", "session-t3"), "tc-tabs session-t*");
-  assert.equal(partOf("tc-side", "card-e1-reply"), "tc-side card-*-reply");
+  assert.equal(partOf("tc-side", "card-e1-report"), "tc-side card-*-report");
   assert.equal(partOf("tc-docs", "entry-e1-link-0"), "tc-docs entry-*-link-*");
   assert.equal(partOf("tc-side", "whatever"), null);
 });

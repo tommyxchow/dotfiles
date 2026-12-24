@@ -48,6 +48,7 @@ import { HoverCards } from "./shared/hover-card.js";
 import { cutName, folderPath, liveTerminals, markPx, picture, tabFace, tabMark, whereIn, worst } from "./shared/tab.js";
 import { LOOK, closeHere, closeTab, look } from "./shared/close-tab.js";
 import { CloseTwice } from "./shared/close-twice.js";
+import { ASK_COMMAND, askNow } from "./shared/ask-hq.js";
 import { PASTE, pasteHere, rememberChat } from "./shared/paste.js";
 import { named } from "./shared/counted.js";
 import { COUNT, setCounting, startCounting } from "./shared/use-count.js";
@@ -171,7 +172,7 @@ export default class Tabs extends View {
     this.sent = null; // The order a drop asked for, until Herdr has it.
     this.squeezed = false; // Whether tabs are too narrow for their usual insides.
     startCounting(cx);
-    // The keys that close or rename something, which ask as the × and a second press do, a paste a page passes on, and the
+    // The keys that close or rename something, which ask as the × and a second press do, a paste a page passes on, words a menu has for a session, and the
     // switch for counting what you use.
     if (!checking())
       cx.spawn(async (cx) => {
@@ -189,6 +190,7 @@ export default class Tabs extends View {
           try {
             if (command) (command.endsWith(".rename") ? renameHere : closeHere)(command);
             else if (`${LISTENS}.${said}` === PASTE) pasteHere();
+            else if (`${LISTENS}.${said}` === ASK_COMMAND) askNow(cx);
             else if (said.startsWith(COUNT)) setCounting(said.slice(COUNT.length));
           } catch (e) {
             console.log(`tc-tabs: ${command ?? said} failed: ${e?.message ?? e}`);

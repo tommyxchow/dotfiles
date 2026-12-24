@@ -465,7 +465,7 @@ export class ImageView {
   }
 
   // `among` is { at, of, step } with more than one picture on the page. It stays as it was while this fades out.
-  // `copy` is the button that copies it, or null, and `ask` hears a right click. `comment` is the button for a comment on it, or two, the last
+  // `copy` is the button that copies it, or null, `asks` the one beside it that asks HQ about it, and `ask` hears a right click. `comment` is the button for a comment on it, or two, the last
   // of which turns commenting on. `box` is what a comment is being written in: { id, wide, draw }, with `at` for one on a pin and `keys` as
   // the name its keys are bound by. `back` is what a press beside the picture does.
   // `pins` are { id, spot, open, sent, words }, and `openPin` what a press on one does. `marks` is what a comment put here does:
@@ -479,6 +479,7 @@ export class ImageView {
     close,
     {
       copy = null,
+      asks = null,
       ask = null,
       comment = null,
       box: written = null,
@@ -572,6 +573,7 @@ export class ImageView {
       button,
       word,
       copy: copyable,
+      asks,
       comment,
       marks,
       shape,
@@ -788,7 +790,7 @@ export class ImageView {
   // What's in the bar, as { x, parts }, with `x` as where it starts. A pane with no room for it all leaves out Fit, then the zoom, then copy, which a
   // right click has too, and then which picture it is. What it leaves out and where it starts allow for the tools from the start, so turning
   // commenting on only adds them, right after the button that was pressed: the button stays under the pointer, and only Send slides along.
-  bar(t, { room, space, counted, inside, view, button, word, copy, comment, marks, shape, send, sendWide }) {
+  bar(t, { room, space, counted, inside, view, button, word, copy, asks, comment, marks, shape, send, sendWide }) {
     const { among, size } = this,
       buttons = [comment].flat().filter(Boolean),
       grows = marks ? TOOLS : 0,
@@ -797,7 +799,7 @@ export class ImageView {
       has.steps ? 2 * ROW + APART + (has.count ? counted + APART : 0) : 0,
       has.zoom ? ZOOM : 0,
       has.fit ? FIT : 0,
-      copy && has.copy ? ROW : 0,
+      copy && has.copy ? ROW * (asks ? 2 : 1) : 0,
       buttons.length * (ROW + APART) - APART,
       send ? sendWide : 0,
     ];
@@ -838,7 +840,7 @@ export class ImageView {
         button("zoomed-in", "plus", "Zoom in", (cx) => this.zoom(STEP, this.middle(), cx), Boolean(size)),
       ],
       has.fit && [word("zoomed-fit", "Fit", "Fit to the window", (cx) => this.go(this.fit(), cx), Boolean(inside))],
-      [has.copy && copy],
+      [has.copy && copy, has.copy && asks],
       [
         ...buttons,
         // Its room opens over the tools and closes over them, so they're drawn all along. The bar's own gap is in front of it already.

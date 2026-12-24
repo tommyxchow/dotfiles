@@ -11,6 +11,7 @@ import { textPx } from "./shared/lines.js";
 import {
   ActivityLog,
   ChatCopy,
+  entryMenu,
   SCREENFUL,
   appOf,
   follow,
@@ -1046,7 +1047,11 @@ export class ActivityPage {
         .when(!open, (el) => el.pr(BESIDE_WORDS))
         .child(
           open
-            ? this.copy.titled(t, `${id}-copy`, tale ? asEntry(tale) : entry, said, { width: titlePx, size: ROW_TEXT })
+            ? this.copy.titled(t, `${id}-copy`, tale ? asEntry(tale) : entry, said, {
+                width: titlePx,
+                size: ROW_TEXT,
+                spare: tight ? PAD : GAP - 4,
+              })
             : said,
         );
     const row = lit(t, id, h_flex(), { color: open ? NO_FILL : t.hover, press: t.selected })
@@ -1057,6 +1062,7 @@ export class ActivityPage {
       .items_start()
       .cursor_pointer()
       .on_click(() => this.onPage(() => this.open(open ? null : entry.id)))
+      .map(entryMenu(tale ? asEntry(tale) : entry))
       .child(
         h_flex()
           .id(`${id}-kind`)

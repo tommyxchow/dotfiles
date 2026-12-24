@@ -2,8 +2,10 @@
 // over them, drawn by tc-docs (typing.js), whose Send also marks the step done. Without a doc it would only be a second Enter. `hc send` always sends, and `hc keys` has no capitals or slashes, so the words are
 // pasted: they go on the clipboard for a moment, and what was there comes back.
 
-import { closeOverlay, focused, layout, notify, openOverlay, run, settings } from "herdr";
+import { closeOverlay, focused, hc, layout, notify, openOverlay, run, settings } from "herdr";
 import { terminals } from "./one-read.js";
+import { heldPicture } from "./clip-image.js";
+import { boxOf } from "./deliver.js";
 import { goToSession } from "./doc-session.js";
 import { called } from "./hq.js";
 import { textPx } from "./lines.js";
@@ -36,24 +38,57 @@ const SHORT = 24;
 const quoted = (words) => (words.length <= SHORT && !words.includes("\n") ? `“${words}”` : null);
 
 let up = null; // The bar, of which there is one at a time.
+// Whether the box there has words in it already, or may have: a draft taken for none would get the new words in the middle, and the
+// other way around costs a blank line. Its screen says at once that there are none. What it shows can still be Claude Code's own
+// suggestion, which takes a closer look (`boxOf`) of most of a second.
+const RULE = /^─{20,}/;
+async function hasDraft(address) {
+  try {
+    const { code, stdout } = await hc(["read", address]);
+    if (code !== 0) return true;
+    const rows = stdout.split(/\r?\n/),
+      bottom = rows.findLastIndex((row) => RULE.test(row)),
+      top = rows.slice(0, Math.max(0, bottom)).findLastIndex((row) => RULE.test(row));
+    if (
+      top >= 0 &&
+      !rows
+        .slice(top + 1, bottom)
+        .join("")
+        .replace(/^❯/, "")
+        .trim()
+    )
+      return false;
+    return (await boxOf(address)) !== "empty";
+  } catch {
+    return true;
+  }
+}
+
 let typing = false; // One at a time, or a second click would type the words again.
-export async function typeInto(to, words, doc, cx) {
+// With `under`, what's in its box already stays, and these go under it.
+export async function typeInto(to, words, doc, cx, { under = false } = {}) {
   if (typing) return false;
   typing = true;
   try {
-    return await type(to, words, doc, cx);
+    return await type(to, words, doc, cx, under);
   } finally {
     typing = false;
   }
 }
-async function type(to, words, doc, cx) {
+async function type(to, words, doc, cx, under) {
   // Keys pressed at a permission prompt would answer it, and one can come up during the wait.
   const prompted = () => find(to.address)?.status === "blocked";
   goToSession(to.address);
+  // A picture that's copied is no text to put back, so it's kept in a file meanwhile.
+  const [picture, draft] = await Promise.all([
+    cx.read_from_clipboard() === undefined ? heldPicture() : null,
+    under ? hasDraft(to.address) : false,
+  ]);
   for (let waited = 0; !prompted() && !there(to.address) && waited < SHOWN_MS; waited += LOOK_MS)
     await cx.sleep(LOOK_MS);
   const blocked = prompted();
   if (blocked || !find(to.address) || !there(to.address)) {
+    picture?.drop();
     cx.write_to_clipboard(words);
     notify({
       title: blocked
@@ -66,10 +101,15 @@ async function type(to, words, doc, cx) {
     });
     return false;
   }
-  const kept = cx.read_from_clipboard();
+  const kept = cx.read_from_clipboard(),
+    copied = kept === undefined && !picture;
+  if (draft) {
+    // To its end, in Claude Code and in OpenCode. Each key does nothing in the other.
+    for (const keys of ["end", "ctrl-end"]) run("terminal.send_key", { keys, terminal: to.address });
+    words = `\n${words}`;
+  }
   cx.write_to_clipboard(words);
   run("terminal.paste");
-  const copied = kept === undefined;
   if (doc) {
     const bar = { part: "send", to, doc, said: quoted(words), copied };
     try {
@@ -78,14 +118,26 @@ async function type(to, words, doc, cx) {
     up = openOverlay({ kind: "window", frame: "none", at: overBox(bar), mod: "tc-docs", props: bar });
   }
   await cx.sleep(PASTED_MS);
-  // An image can't be put back, so the bar, or a note without one, says the words are what's copied now.
+  // Files that were copied can't be put back, so the bar, or a note without one, says the words are what's copied now.
   if (copied && !doc)
     notify({
       title: `Typed into ${called(to.name, to.address)}`,
       body: "The words are still copied too.",
       level: "info",
     });
-  if (!copied && cx.read_from_clipboard() === words) cx.write_to_clipboard(kept);
+  if (copied || cx.read_from_clipboard() !== words) picture?.drop();
+  else if (kept !== undefined) {
+    cx.write_to_clipboard(kept);
+    picture?.drop();
+  } else
+    await picture.back(words).catch((e) => {
+      console.log(`Couldn't put the picture back: ${e?.message ?? e}`);
+      notify({
+        title: "Couldn't put the picture you copied back",
+        body: `It's in ${picture.path}`,
+        level: "error",
+      });
+    });
   return true;
 }
 

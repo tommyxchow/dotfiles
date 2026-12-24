@@ -3,6 +3,7 @@
 
 import { div } from "gpui-kit";
 import { openOverlay, props, settings } from "herdr";
+import { hqHere } from "./ask-hq.js";
 import { FLOAT_PAD, ROW, raised } from "./look.js";
 import { Motion, pop } from "./motion.js";
 import { placed, slideFrom, unzoomed, windowRoom } from "./place.js";
@@ -54,12 +55,24 @@ export function openMenu(at, { width, height }, given, mod = "tc-menu", { gap = 
   });
 }
 
-// A right click on something whose tooltip has words worth copying, like a path or a branch: a menu of one row that does.
-export const offersCopy = (label, words) => (el) =>
-  el.on_mouse_down("right", (e, cx) => {
-    cx.stop_propagation();
-    openMenu(e.position, { width: 190, height: 2 * (FLOAT_PAD + 1) + ROW }, { tab: "copy", target: { label, words } });
-  });
+// A right click on something with words worth copying, like a path: a menu that copies them, with Ask HQ under that. `asks` is what HQ
+// gets, where that says more, and `reply` a session to type it to, { name, address, words }. The words can be functions, for ones
+// that take work, and `leaving` is done before the menu opens.
+export const offersCopy =
+  (label, words, { asks = words, reply = null, leaving = null, width = 190 } = {}) =>
+  (el) =>
+    el.on_mouse_down("right", (e, cx) => {
+      cx.stop_propagation();
+      leaving?.(cx);
+      const now = (one) => (typeof one === "function" ? one() : one),
+        to = now(reply),
+        rows = 1 + (asks && hqHere() ? 1 : 0) + (to ? 1 : 0);
+      openMenu(
+        e.position,
+        { width, height: 2 * (FLOAT_PAD + 1) + rows * ROW },
+        { tab: "copy", target: { label, words: now(words), asks: now(asks), reply: to } },
+      );
+    });
 
 // A press in the room around `menu` closes it, as one beside it does. One that opened up keeps its foot where it was asked
 // for, since it can come out shorter than it was said to be. With `t` it fades in, out of what was pressed, as a panel's own
