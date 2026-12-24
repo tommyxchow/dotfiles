@@ -28,7 +28,7 @@ class Row extends View {
     motion.changed = list.motion.changed;
     motion.scrolling = list.motion.scrolling;
     motion.back = list.motion.back;
-    return draw(dress(motion.on(theme(), cx)));
+    return draw(dress(motion.on(theme(), cx)), cx);
   }
 }
 
@@ -112,10 +112,11 @@ export class RowViews {
   }
 
   // Any other part of the view as one of its own, in `box`, which says where it is: a scroll bar or a menu's button, beside a
-  // mark that turns (docs/mods.md, "What a drawing costs").
-  part(t, id, draw, box) {
+  // mark that turns (docs/mods.md, "What a drawing costs"), or what follows the pointer. `look` is as a row's. In its own view
+  // `draw(t, cx)` has the view's `cx` too.
+  part(t, id, draw, box, { look = null } = {}) {
     if (checking()) return box.child(draw(t));
-    this.now.set(id, { draw, list: t, look: null });
+    this.now.set(id, { draw, list: t, look: look === null ? null : `${this.colors}\n${look}` });
     return box.child(this.views.get(id)?.entity ?? draw(t));
   }
 

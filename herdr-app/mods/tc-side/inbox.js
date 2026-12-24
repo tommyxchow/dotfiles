@@ -23,6 +23,7 @@ import { AskPictures } from "./ask-picture.js";
 import { heldOn, questionsOn, unreadable } from "./asks.js";
 import { Answering, idOf, isAskedOn } from "./answering.js";
 import { Confetti } from "./confetti.js";
+import { RowViews } from "./shared/row-views.js";
 import { listedAgents, needingYou } from "./agents.js";
 import { OwnWords, keeps, opens } from "./own-words.js";
 import {
@@ -222,6 +223,7 @@ export class Inbox {
   constructor(cx, persist, split = new Split(), told = () => {}) {
     this.persist = persist;
     this.confetti = new Confetti();
+    this.parts = new RowViews();
     this.told = told; // Says that how they share it changed.
     this.split = split; // What it, Spaces and Agents share (sidebar.js).
     this.cards = new HoverCards();
@@ -808,7 +810,8 @@ export class Inbox {
       );
     if (narrow) {
       const cell = this.rail(t, cx);
-      this.celebrate(cx);
+      this.celebrate();
+      if (this.parts.views.size) this.parts.leave(cx);
       this.railed = Boolean(cell);
       this.needs(cx);
       return part.when(this.railed, (el) => el.items_center().pb(GROUP).child(cell));
@@ -819,7 +822,7 @@ export class Inbox {
     this.reads.look(t, this.answers());
     const past = this.pastRows(t, width),
       reads = this.reads.docs.length > 0;
-    this.celebrate(cx);
+    this.celebrate();
     const most = this.most(); // How the two divide it.
     this.needs(cx);
     this.fits = JSON.stringify(most);
@@ -828,7 +831,7 @@ export class Inbox {
       .border_b(1)
       .border_color(t.border)
       .child(this.rule(t, cx))
-      .children(this.thrown(t, width, past))
+      .child(this.parts.drawing(cx, () => this.thrown(t, width, past)))
       .child(this.heading(t, width))
       .child(
         v_flex()
@@ -1398,7 +1401,7 @@ export class Inbox {
     return this.quiet(answers)?.kind === "clear" && !this.leaves.length && (this.narrow || !this.laid.length);
   }
   // Confetti once a day, as the last of several things that need you has left the list and its answer has really gone (confetti.js).
-  celebrate(cx) {
+  celebrate() {
     if (!this.persist) return;
     const answers = this.answers(),
       needs = answers.open > 0 || answers.missed.length > 0;
@@ -1414,26 +1417,35 @@ export class Inbox {
       ...answers.docs.map((doc) => ({ key: `doc ${doc.path}`, path: doc.path, doc })),
     ];
     if (this.narrow) this.sessions = this.agents(); // Folded, the list that keeps them isn't drawn, and nor is what's in it.
-    this.confetti.look(
-      {
-        items,
-        isDealtWith: (item) => this.isSettled(item),
-        isSame: ({ ask }, one) => Boolean(ask && one.ask) && isAskedOn(ask, one.ask),
-        going: this.answering.onWay(),
-        needs,
-        clear: this.allGone(answers),
-        shows: !this.narrow,
-      },
-      cx,
-    );
+    this.confetti.look({
+      items,
+      isDealtWith: (item) => this.isSettled(item),
+      isSame: ({ ask }, one) => Boolean(ask && one.ask) && isAskedOn(ask, one.ask),
+      going: this.answering.onWay(),
+      needs,
+      clear: this.allGone(answers),
+      shows: !this.narrow,
+    });
   }
+  // In a view of its own, there also before it's thrown, so what the pointer pushes draws the confetti and not the Inbox.
   thrown(t, width, past) {
-    return this.confetti.draw(t, {
+    const box = {
       width,
       high: HEAD_PX + (past ? PAST_PX : END_PX) - 1,
       x: SIDES_PX / 2 + textPx(TITLE, TEXT) + GAP + ICON / 2,
       y: 1 + HEADING_TOP + ROW / 2,
-    });
+    };
+    return this.parts.part(
+      t,
+      "confetti",
+      (t, cx) =>
+        div()
+          .relative()
+          .size_full()
+          .children(this.confetti.draw(t, box, Date.now(), cx)),
+      div().absolute().left(0).right(0).bottom(0).h(box.high),
+      { look: this.confetti.looks(box) },
+    );
   }
 
   // In the card it only names it, with no fold.

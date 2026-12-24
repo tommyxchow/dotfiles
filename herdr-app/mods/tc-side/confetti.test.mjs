@@ -6,8 +6,7 @@ import { findAll, host, loadMod, style, theme } from "../../test/fake-host.mjs";
 const { Confetti, pieces } = await loadMod("tc-side/confetti.js");
 const { setStill } = await import("../../shared/motion.js");
 const NOON = new Date(2026, 11, 22, 12).getTime(),
-  DAY = 86_400_000,
-  cx = { timer: { after() {} }, notify() {} };
+  DAY = 86_400_000;
 const fresh = (state = {}) => {
   host.reset({ window: { visible: true }, ...state });
   for (const key of ["confetti", "confetti-dealt"]) localStorage.removeItem(key);
@@ -27,27 +26,27 @@ const lies = (one) => Boolean(one.kept && !one.kept.swept);
 
 test("it's thrown once a day, only when something that needed you is dealt with, and a new question sweeps it up for the day", () => {
   const one = fresh();
-  one.look(clear, cx, NOON);
+  one.look(clear, NOON);
   assert.equal(lies(one), false, "a sidebar that starts with nothing to do has cleared nothing");
-  one.look(asks, cx, NOON);
-  one.look({ ...clear, clear: false }, cx, NOON);
+  one.look(asks, NOON);
+  one.look({ ...clear, clear: false }, NOON);
   assert.equal(lies(one), false, "the last of it is still on its way out");
-  one.look(clear, cx, NOON);
+  one.look(clear, NOON);
   assert.equal(lies(one), true);
   assert.equal(one.air, "held");
   assert.equal(lies(new Confetti()), true, "a sidebar started over still has it");
-  one.look(asks, cx, NOON + 1000);
-  one.look(clear, cx, NOON + 2000);
+  one.look(asks, NOON + 1000);
+  one.look(clear, NOON + 2000);
   assert.equal(lies(one), false, "not twice in a day");
-  one.look(asks, cx, NOON + DAY);
-  one.look(clear, cx, NOON + DAY);
+  one.look(asks, NOON + DAY);
+  one.look(clear, NOON + DAY);
   assert.equal(lies(one), true, "the next day has its own");
 });
 
 test("it isn't thrown while an agent's work has gone wrong, and only lies there when nobody could see it fly", () => {
   const wrong = fresh({ shared: { "tc.marks": { k1: "wrong" } } });
-  wrong.look(asks, cx, NOON);
-  wrong.look(clear, cx, NOON);
+  wrong.look(asks, NOON);
+  wrong.look(clear, NOON);
   assert.equal(lies(wrong), false);
   for (const [state, shows] of [
     [{ window: { visible: false } }, true],
@@ -55,8 +54,8 @@ test("it isn't thrown while an agent's work has gone wrong, and only lies there 
     [{}, false],
   ]) {
     const away = fresh(state);
-    away.look(asks, cx, NOON);
-    away.look({ ...clear, shows }, cx, NOON);
+    away.look(asks, NOON);
+    away.look({ ...clear, shows }, NOON);
     assert.equal(lies(away), true);
     assert.equal(away.air, null);
   }
@@ -70,12 +69,12 @@ test("once it's down nothing glides, whatever size the Inbox gets, and once it's
     findAll(one.draw(t, box, at)[0], (el) => /^confetti-(fall-)?\d+$/.test(el.elementId)).filter(
       (el) => style(el, "transition")[1].duration > 1,
     ).length;
-  one.look(asks, cx, NOON);
-  one.look(clear, cx, NOON);
+  one.look(asks, NOON);
+  one.look(clear, NOON);
   one.air = "thrown";
   assert.ok(glides(NOON + 100) > 0);
   assert.equal(glides(NOON + 2000), 0);
-  one.look(asks, cx, NOON + 5000);
+  one.look(asks, NOON + 5000);
   assert.equal(one.draw(t, box, NOON + 5001).length, 1, "it fades first");
   assert.equal(one.draw(t, box, NOON + 9000).length, 0);
   assert.equal(new Confetti().draw(t, box, NOON + 9000).length, 0);
@@ -83,44 +82,44 @@ test("once it's down nothing glides, whatever size the Inbox gets, and once it's
 
 test("one thing that came alone clears without it and leaves the day's for a pile, however long that took and through a reload", () => {
   const one = fresh();
-  one.look(waits("question a"), cx, NOON);
-  one.look(clear, cx, NOON);
+  one.look(waits("question a"), NOON);
+  one.look(clear, NOON);
   assert.equal(lies(one), false, "one alone");
-  one.look(waits("question b"), cx, NOON);
-  one.look(clear, cx, NOON);
+  one.look(waits("question b"), NOON);
+  one.look(clear, NOON);
   assert.equal(lies(one), false, "nor does it count towards the next");
-  one.look(waits("question c", "question d"), cx, NOON);
-  one.look(waits("question d"), cx, NOON);
+  one.look(waits("question c", "question d"), NOON);
+  one.look(waits("question d"), NOON);
   const again = new Confetti();
-  again.look(waits("question d"), cx, NOON);
-  again.look(clear, cx, NOON);
+  again.look(waits("question d"), NOON);
+  again.look(clear, NOON);
   assert.equal(lies(again), true, "the sidebar started over in between");
 });
 
 test("only what you dealt with counts, once, and not before its answer has really gone", () => {
   const taken = fresh();
-  taken.look(asks, cx, NOON);
-  taken.look({ ...clear, isDealtWith: ({ key }) => key === "question a" }, cx, NOON);
+  taken.look(asks, NOON);
+  taken.look({ ...clear, isDealtWith: ({ key }) => key === "question a" }, NOON);
   assert.equal(lies(taken), false, "the other was taken back");
   const back = fresh();
-  back.look(asks, cx, NOON);
-  back.look(waits("question b"), cx, NOON);
-  back.look(asks, cx, NOON);
-  back.look({ ...clear, isDealtWith: ({ key }) => key === "question b" }, cx, NOON);
+  back.look(asks, NOON);
+  back.look(waits("question b"), NOON);
+  back.look(asks, NOON);
+  back.look({ ...clear, isDealtWith: ({ key }) => key === "question b" }, NOON);
   assert.equal(lies(back), false, "one asked again after its answer, and then taken back");
   const doc = fresh();
-  doc.look(waits("question shop.md"), cx, NOON);
-  doc.look(waits("doc shop.md"), cx, NOON);
-  doc.look(clear, cx, NOON);
+  doc.look(waits("question shop.md"), NOON);
+  doc.look(waits("doc shop.md"), NOON);
+  doc.look(clear, NOON);
   assert.equal(lies(doc), false, "a doc is no second thing after its own question");
   const slow = fresh();
-  slow.look(asks, cx, NOON);
-  slow.look({ ...clear, going: true, isDealtWith: () => false }, cx, NOON);
+  slow.look(asks, NOON);
+  slow.look({ ...clear, going: true, isDealtWith: () => false }, NOON);
   assert.equal(lies(slow), false, "it's still on its way");
-  slow.look(waits("question b"), cx, NOON);
+  slow.look(waits("question b"), NOON);
   assert.equal(lies(slow), false, "it came back");
-  slow.look({ ...clear, going: true, isDealtWith: () => false }, cx, NOON);
-  slow.look(clear, cx, NOON);
+  slow.look({ ...clear, going: true, isDealtWith: () => false }, NOON);
+  slow.look(clear, NOON);
   assert.equal(lies(slow), true, "both have gone");
 });
 
@@ -131,8 +130,8 @@ test("the pointer pushes only the pieces near it, a fast one further, each comes
     at = NOON + 60_000;
   const lying = () => {
     const one = fresh();
-    one.look(asks, cx, NOON);
-    one.look(clear, cx, NOON);
+    one.look(asks, NOON);
+    one.look(clear, NOON);
     one.air = "thrown";
     one.draw(theme(), { width: WIDTH, high: 83, x: 60, y: 20 }, at);
     return one;
@@ -181,7 +180,33 @@ test("the pointer pushes only the pieces near it, a fast one further, each comes
   assert.equal(listens(lying()), false);
   setStill(false);
   const gone = lying();
-  gone.look(asks, cx, NOON + 5000);
+  gone.look(asks, NOON + 5000);
   assert.equal(listens(gone), false);
   assert.equal(gone.push({ x: 200, y: 76 }, all, box, at), false);
+});
+
+test("it's drawn in the check before it flies, and what's drawn with the Inbox stays as it is until something about it changes", () => {
+  const one = fresh(),
+    t = theme(),
+    box = { width: 300, high: 90, x: 60, y: 20 },
+    waits = [],
+    drawn = [],
+    cx = { timer: { after: (ms, then) => waits.push(then) }, notify: () => drawn.push(one.air) };
+  const none = one.looks(box, NOON);
+  one.look(asks, NOON);
+  one.look(clear, NOON);
+  const held = one.looks(box, NOON);
+  assert.notEqual(held, none);
+  one.draw(t, box, NOON, cx);
+  one.draw(t, box, NOON, cx);
+  assert.deepEqual([one.air, waits.length], ["held", 1], "however often it's drawn meanwhile");
+  waits[0](cx);
+  assert.deepEqual(drawn, ["thrown"]);
+  const thrown = one.looks(box, NOON + 50);
+  assert.notEqual(thrown, held);
+  assert.equal(one.looks(box, NOON + 60_000), thrown);
+  assert.notEqual(one.looks({ ...box, width: 280 }, NOON + 60_000), thrown);
+  one.look(asks, NOON + 70_000);
+  assert.notEqual(one.looks(box, NOON + 70_001), thrown, "swept up");
+  assert.equal(one.looks(box, NOON + 80_000), none);
 });

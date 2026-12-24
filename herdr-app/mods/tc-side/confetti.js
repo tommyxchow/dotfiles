@@ -143,7 +143,7 @@ export class Confetti {
   // Called with every draw. `items` are what asks for you, each with a `key`, and a `path` where it's in a doc, `isDealtWith(item)` says it of
   // one that's gone, `isSame(item, one)` that a gone one is asked on as `one`, and `going` whether an answer is still on its way. `needs` is whether anything asks for you, `clear` whether nothing does
   // and the last of it has left the list, and `shows` whether there's a place to throw it.
-  look({ items, isDealtWith, isSame, going, needs, clear, shows }, cx, now = Date.now()) {
+  look({ items, isDealtWith, isSame, going, needs, clear, shows }, now = Date.now()) {
     const day = dayOf(now);
     this.count(items, isDealtWith, going, isSame);
     if (needs) {
@@ -171,19 +171,14 @@ export class Confetti {
     this.thrownAt = now;
     this.pushed.clear();
     this.air = seen ? "held" : null;
-    // Drawn in the check first, since Herdr moves what changes and not what's new.
-    if (this.air)
-      cx?.timer.after(NEXT, (cx) => {
-        this.air = "thrown";
-        cx.notify();
-      });
+    this.throwing = false;
   }
 
   // The pointer got to `x`, `y` of the box, where `all` lies. True when that pushed a piece. The way there counts too, since a fast
   // pointer is told of only every few dozen px. The push is tsParticles' repulse (MIT), which fades with distance, with the pointer's speed added.
   push({ x, y }, all, box, now = Date.now()) {
     const since = now - (this.pointer?.at ?? -Infinity);
-    if (since < NEXT) return false; // A push draws the whole sidebar, so at most every other frame.
+    if (since < NEXT) return false; // Herdr lays out the sidebar for each step of a piece in the air, so at most every other frame.
     const was = since < 150 ? this.pointer : { x, y, at: now - 1 };
     this.pointer = { x, y, at: now };
     if (this.air === "held" || this.kept?.swept || y < -REACH || Math.min(y, was.y) > box.high + REACH) {
@@ -224,24 +219,37 @@ export class Confetti {
     return any;
   }
 
-  // Lies behind the words of a box `high` tall, from its bottom. `x` and `y` are the check's middle.
-  draw(t, { width, high, x, y }, now = Date.now()) {
+  // Nothing is drawn once it has faded.
+  isUp(now) {
+    return (
+      this.kept?.day === dayOf(now) &&
+      !(this.kept.swept && now - this.sweptAt > DRIFT.duration) &&
+      (STAYS || Boolean(this.air && now - this.thrownAt <= GONE.delay + GONE.duration + NEXT))
+    );
+  }
+  // What it looks like in `box`, but for what was pushed, as one string: while it's the same, the Inbox leaves it as it is.
+  looks(box, now = Date.now()) {
+    return this.isUp(now) ? JSON.stringify([this.kept, this.air, isStill(), box]) : "none";
+  }
+  // Lies behind the words of a box `high` tall, from its bottom. `x` and `y` are the check's middle. `cx` is its own view's.
+  draw(t, { width, high, x, y }, now = Date.now(), cx = null) {
+    if (!this.isUp(now)) return [];
     const day = dayOf(now),
-      flown = now - this.thrownAt,
-      landed = flown > LANDS;
-    // Nothing is drawn once it has faded.
-    if (
-      this.kept?.day !== day ||
-      (this.kept.swept && now - this.sweptAt > DRIFT.duration) ||
-      (!STAYS && (!this.air || flown > GONE.delay + GONE.duration + NEXT))
-    )
-      return [];
-    const held = this.air === "held",
+      landed = now - this.thrownAt > LANDS,
+      held = this.air === "held",
       { swept } = this.kept,
       still = isStill(),
       gone = swept || (!STAYS && !held),
       left = x - 4,
       top = y - 3;
+    // Drawn in the check first, since Herdr moves what changes and not what's new.
+    if (held && cx && !this.throwing) {
+      this.throwing = true;
+      cx.timer.after(NEXT, (cx) => {
+        this.air = "thrown";
+        cx.notify();
+      });
+    }
     const all = pieces(day, width, x),
       box = { left, top, width, high },
       laid = `${day}-${width}`;
