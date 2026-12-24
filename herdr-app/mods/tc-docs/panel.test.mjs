@@ -5473,3 +5473,46 @@ test("a doc's row starts the line under its title with whose it is, before what 
   const [line] = findAll(draw(), (n) => /^says-/.test(n.elementId ?? ""));
   assert.match(text(line), /^nav.*The menu opens on a press/);
 });
+
+test("the docs of running agents lead the list, new until you open them, and say what's new and where they stand", async () => {
+  const good = (name, rest = "") => `# ${name}\n\nVerdict: good, nothing for you: with HQ\n\n${rest}`,
+    files = {
+      "other.md": "# Other\n\nWords.\n",
+      "over.md": good("Over", "Done.\n"),
+      "house.md": good("House", "Why.\n\n![one](a.png)\n\n## Where it stands\n\nDrawing the third one.\n"),
+    };
+  const label = { "tc.plan": `${PLANS}/house.md` };
+  const page = await open(files, {
+    terminals: [
+      { address: "t7", name: "house", state: "live", status: "working", program: { agent: true }, labels: label },
+    ],
+  });
+  host.state.shared["tc.docs.plans"] = [{ address: "t7", path: `${PLANS}/house.md`, title: "House", at: NOW }];
+  const list = () => text(find(page.draw(), "docs-list"));
+  assert.match(
+    list(),
+    /In progress.*House.*New picture · Drawing the third one\..*Unread.*Other.*Everything else.*Over/s,
+  );
+  assert.equal(list().match(/House/g).length, 1, "and only there");
+  const { state } = await loadMod("tc-docs/store.js"),
+    mark = () => find(page.draw(), `mark-${key("house.md")}`),
+    isBlue = () => findAll(mark(), (n) => style(n, "bg") === theme().unread).length === 1;
+  const plans = host.state.shared["tc.docs.plans"];
+  host.state.shared["tc.docs.plans"] = [];
+  assert.match(list(), /Everything else.*House/s);
+  assert.ok(isBlue(), "its agent closed before you opened it");
+  find(page.draw(), `doc-${key("house.md")}`).handlers["on_mouse_down right"](
+    { position: { x: 500, y: 300 } },
+    page.cx,
+  );
+  page.draw();
+  Object.assign(page.docs, { pane: { x: 0, y: 0, width: 1400, height: 900 }, height: 900 });
+  assert.equal(text(find(page.draw(), "row-read")).trim(), "Mark as read", "the menu says what the dot does");
+  page.docs.rowMenu.setOpen(false, page.cx);
+  host.state.shared["tc.docs.plans"] = plans;
+  assert.ok(isBlue());
+  click(mark(), { ...page.cx, stop_propagation() {} });
+  assert.equal(typeof state().seen[key("house.md")], "string", "its dot marks it read, though its verdict had it so");
+  host.state.shared["tc.docs.plans"] = [];
+  assert.ok(!list().includes("In progress"), "its agent closed");
+});

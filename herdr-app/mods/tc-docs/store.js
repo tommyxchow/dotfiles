@@ -11,6 +11,7 @@ import {
   brief,
   readingDoc,
   lineKeys,
+  newPictures,
   changedLines,
   changedPieces,
   needsYou,
@@ -576,6 +577,17 @@ function isRewritten(doc) {
   const is = changedLines(doc.body, before).rewritten;
   rewritten.set(doc, { before, is });
   return is;
+}
+// How many of its pictures you haven't had on screen, for the row of a doc that's still being worked on.
+const pictured = new WeakMap();
+export function picturesNew(doc) {
+  const { saw, lines } = readLines[doc.key] ?? {},
+    before = saw ?? lines,
+    known = pictured.get(doc);
+  if (known && known.before === before) return known.many;
+  const many = newPictures(doc.body, before);
+  pictured.set(doc, { before, many });
+  return many;
 }
 export const reads = (docs = latest ?? []) => readsIn(docs, state(), isRewritten);
 function publishReads() {

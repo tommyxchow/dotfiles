@@ -97,6 +97,8 @@ import {
   handsTo,
   isReport,
   verdictIn,
+  isUnopened,
+  looksOf,
 } from "./docs.js";
 import { forLooking } from "./looking.js";
 import { readAt } from "./store.js";
@@ -131,6 +133,7 @@ import {
   openDocs,
   staleDocs,
   lookedAt,
+  picturesNew,
   saveNext,
   saveRead,
 } from "./store.js";
@@ -139,7 +142,7 @@ import { named as naming, programAt } from "./shared/session-line.js";
 import { agentOf, inPile, nextIn, pileOf, whyOf } from "./pile.js";
 import { allSays, byWho, inboxAsks, openInInbox, outsideDocs, talksWith, toSend } from "./onward.js";
 import { SendBar, typeInto } from "./typing.js";
-import { asksNow } from "./shared/docs-page.js";
+import { PLANS, asksNow } from "./shared/docs-page.js";
 import { sessionFinder, goToSession } from "./shared/doc-session.js";
 import { TO_SEND } from "./shared/home-data.js";
 import { hear, news, saveKept, told } from "./shared/tell.js";
@@ -196,7 +199,7 @@ import {
 import { capital, named, shownLetter } from "./shared/decision.js";
 import { answersTo, askedAt, isChanged } from "./shared/doc-answers.js";
 import { Widths } from "./shared/widths.js";
-import { oneRead, TIMER } from "./shared/one-read.js";
+import { oneRead, read, terminals, TIMER } from "./shared/one-read.js";
 import { isMissing, partsOf, openFile, openOutside } from "./shared/open-file.js";
 import { isWeb, openOut } from "./shared/outward.js";
 import { saysIn } from "./shared/link-says.js";
@@ -404,6 +407,8 @@ const foundLast = () => {
   return { text, of: new Map(JSON.parse(text ?? "[]")) };
 };
 const UNPLACED = "unplaced"; // The fold of what no project is known for.
+// How a session stands while it's on something.
+const BUSY = new Set(["working", "waiting", "blocked"]);
 const TWICE = 500; // A second press this soon is a double click, as Windows counts one, and doesn't take the first one back.
 // Whether a question's heading comes close under its own picture, which would otherwise be as near to the line over the question. It has no
 // room over its words, so a jump there stops a little short, or they'd be under the page's faded edge.
@@ -532,7 +537,8 @@ const inkOf = (t, { ink }, quiet = false) =>
   quiet ? mix(t.dim, hueOf(t, ink), 0.5) : mix(hueOf(t, ink), t.foreground, 0.1);
 const RECENT = ["Today", "Yesterday"]; // The rest fold: they are most of the docs and rarely what someone came for.
 // Which sections of the list start open. What's kept is where someone changed that, for these as `shut:<key>`.
-const opensFirst = (key) => /^(?:waiting|reading|kind:.+)$/.test(key) || RECENT.some((day) => key === `day:${day}`);
+const opensFirst = (key) =>
+  /^(?:waiting|working|reading|kind:.+)$/.test(key) || RECENT.some((day) => key === `day:${day}`);
 // Where each part of a doc's header comes among the words selected, before the first block, which is 1.
 const HEAD = {
   title: -4,
@@ -2890,7 +2896,7 @@ export default class Docs extends View {
 
   toggleRead(doc) {
     if (doc.visits) return;
-    if (statusOf(doc, state()) !== "read") {
+    if (looksOf(doc, state()) !== "read") {
       markRead(doc);
       return;
     }
@@ -3451,7 +3457,9 @@ export default class Docs extends View {
       .map(tipOn(t, `mark-${id}`, markTip(status)))
       .on_click((_e, cx) => {
         cx.stop_propagation();
-        this.activity.onPage(() => this.toggleRead(doc));
+        this.activity.onPage(() => {
+          this.toggleRead(doc);
+        });
       })
       .child(dot(read ? `${t.dim}80` : t.unread));
   }
@@ -4041,12 +4049,13 @@ export default class Docs extends View {
     const it = this.lastList;
     this.lastList = null;
     if (!it) return;
-    const { waiting, reading, sections } = it,
+    const { waiting, working, reading, sections } = it,
       docsOf = (docs) => docs.map((doc) => ({ docs: [doc] })),
       counted = (name, many, size) => drawnPx(name, size) + (many ? 8 + figuresPx(many, size) : 0),
       opened = (key, rows) => (this.isOpen(key) ? rows : []);
     const parts = [
       { key: "waiting", name: "Still waiting", many: waiting.length, first: docsOf(waiting), asks: true, top: true },
+      { key: "working", name: "In progress", many: working.length, first: docsOf(working), works: true, top: true },
       { key: "reading", name: "Unread", many: reading.length, first: docsOf(reading), top: true },
       ...sections.map((one, i) => ({
         ...one,
@@ -4068,18 +4077,21 @@ export default class Docs extends View {
       counts: it.counts,
       cards: it.cards,
       under: it.under.map((says) => drawnPx(says, TEXT_PX)),
-      parts: parts.map(({ key, name, many, first, older = 0, asks = false, top = false, over = null }) => ({
-        head: counted(name, many, 14),
-        older: older && this.isOpen(key) ? counted("Older", older, 13) : 0,
-        top,
-        over,
-        rows: opened(key, first).map((row) => ({
-          ...row,
-          asks,
-          day: key === `day:${name}` ? name : null,
-          chip: !key.startsWith("kind:"),
-        })),
-      })),
+      parts: parts.map(
+        ({ key, name, many, first, older = 0, asks = false, works = false, top = false, over = null }) => ({
+          head: counted(name, many, 14),
+          older: older && this.isOpen(key) ? counted("Older", older, 13) : 0,
+          top,
+          over,
+          rows: opened(key, first).map((row) => ({
+            ...row,
+            asks,
+            works,
+            day: key === `day:${name}` ? name : null,
+            chip: !key.startsWith("kind:"),
+          })),
+        }),
+      ),
     });
     const kept = JSON.stringify({
       ...shape,
@@ -4100,13 +4112,13 @@ export default class Docs extends View {
       button: { wide: labelWidth({ label }), least: ASK },
     };
   }
-  rowShape({ docs, folder = null, at = docs[0].at, asks, day, chip }) {
+  rowShape({ docs, folder = null, at = docs[0].at, asks, works, day, chip }) {
     const doc = folder ? faceOf(docs, state()) : docs[0],
       { kind, line, sign } = aboutOf(doc),
       who = this.whosePx(this.whose(doc));
     return {
       title: drawnPx(this.titled(doc, true), 16),
-      says: drawnPx(asks ? gist(doc) : line, 14) + (sign && !asks ? SIGN_PX : 0),
+      says: drawnPx(asks ? gist(doc) : works ? this.newsOf(doc) : line, 14) + (sign && !asks ? SIGN_PX : 0),
       date: drawnPx(this.dated(at, day), 13),
       chip: chip ? drawnPx(kind.one, 12) + 14 : 0,
       who: Math.max(0, who - BETWEEN),
@@ -4122,6 +4134,25 @@ export default class Docs extends View {
       app: this.harnesses.of(doc, own),
       address: own?.address ?? null,
     };
+  }
+
+  // The docs of the agents that run now, the last saved first. One at rest since before yesterday isn't on its doc any more.
+  inProgress(docs) {
+    const live = new Map(terminals().map((k) => [k.address, k])),
+      on = new Set(
+        (read(PLANS) ?? [])
+          .filter(({ address, at }) => live.has(address) && (asksNow(at) || BUSY.has(live.get(address).status)))
+          .map(({ path }) => path),
+      );
+    return docs
+      .filter((doc) => on.has(doc.path) && !["Applied", "Paused"].includes(doc.verdict?.label))
+      .sort((a, b) => b.at - a.at);
+  }
+  // What the row of one of those says: a picture you haven't seen, then where the work stands.
+  newsOf(doc) {
+    const many = picturesNew(doc),
+      { stands, line } = aboutOf(doc);
+    return [many && (many === 1 ? "New picture" : `${many} new pictures`), stands || line].filter(Boolean).join(" · ");
   }
 
   // What kind of doc it is. A finished doc's is as quiet as its title, so the ones to read lead.
@@ -4225,7 +4256,7 @@ export default class Docs extends View {
     return v_flex()
       .child(
         this.rowViews.row(t, id, (t) => this.folderRow(t, { folder, docs, at, face }, day, open), {
-          look: this.lookOfRow(id, [face, ...docs], at, day, open),
+          look: this.lookOfRow(id, [face, ...docs], at, day, open, this.isQuiet(docs)),
           tall: ROW_TALL,
         }),
       )
@@ -4244,8 +4275,13 @@ export default class Docs extends View {
         ),
       );
   }
+  // Nobody has had one of these on screen yet, so their folder's row doesn't look read either.
+  isQuiet(docs) {
+    return !docs.some((doc) => isUnopened(doc, this.keptNow));
+  }
   folderRow(t, { folder, docs, at, face }, day, open) {
     const { pad, gap } = this.rowEdge(),
+      quiet = this.isQuiet(docs),
       { line: says, sign } = aboutOf(face);
     const who = this.whose(face),
       facts = this.dated(at, day),
@@ -4261,8 +4297,8 @@ export default class Docs extends View {
           .min_w(0)
           .children(
             this.headed(t, this.titled(face, true), {
-              color: t.muted,
-              chip: this.chip(t, face, true),
+              color: quiet ? t.muted : t.foreground,
+              chip: this.chip(t, face, quiet),
               taken: 90,
               // How many docs, as the headings say it, since the word would repeat down the list.
               many: this.facts(t)
@@ -4272,11 +4308,11 @@ export default class Docs extends View {
             }),
           )
           .children(
-            this.under(t, folder, says, lookOf(t).faint, {
+            this.under(t, folder, says, quiet ? lookOf(t).faint : t.muted, {
               ...who,
               carded: true,
               sign,
-              first: this.tight() ? [this.chip(t, face, true)] : [],
+              first: this.tight() ? [this.chip(t, face, quiet)] : [],
             }),
           ),
       );
@@ -4336,7 +4372,7 @@ export default class Docs extends View {
             } // The pointer is back on the list, and Herdr only says so once it moves.
           : {
               id: "row-read",
-              label: statusOf(doc, state()) === "read" ? "Mark as unread" : "Mark as read",
+              label: looksOf(doc, state()) === "read" ? "Mark as unread" : "Mark as read",
               action: () => {
                 this.toggleRead(doc);
                 this.resting.here.add("lists");
@@ -4665,7 +4701,8 @@ export default class Docs extends View {
           rest.day,
           asks,
           rest,
-          statusOf(doc, kept),
+          looksOf(doc, kept),
+          rest.works && this.newsOf(doc),
           needsYou(doc, kept),
           this.answers.asking(doc),
         );
@@ -4688,18 +4725,19 @@ export default class Docs extends View {
     ]);
   }
   // `inside` is for one under its own folder, which is indented, and `day` is the heading it's under.
-  lineIn(t, doc, { asks = false, hit = null, inside = false, day = null, chip = true } = {}) {
+  // `works` is for one an agent is still on, which says where that stands. One nobody has opened never looks read.
+  lineIn(t, doc, { asks = false, hit = null, inside = false, day = null, chip = true, works = false } = {}) {
     const kept = this.keptNow,
       asking = needsYou(doc, kept),
       done = asks && !asking,
-      status = statusOf(doc, kept),
+      status = looksOf(doc, kept),
       id = doc.key,
-      quiet = done || (status === "read" && !asks),
+      quiet = done || (status === "read" && !asks && !works),
       { pad, gap, text } = this.rowEdge();
     const carded = !hit && !asks,
       who = inside ? {} : this.whose(doc),
       place = hit?.place,
-      says = place || (asking || asks ? gist(doc) : aboutOf(doc).line),
+      says = place || (asking || asks ? gist(doc) : works ? this.newsOf(doc) : aboutOf(doc).line),
       less = inside ? text - pad : 0,
       sign = says && says === aboutOf(doc).line ? aboutOf(doc).sign : null;
     const facts = this.dated(doc.at, day);
@@ -4929,13 +4967,15 @@ export default class Docs extends View {
         searching
           ? []
           : this.resting.keepAll(name, docs, (d) => d.key).filter((d) => !elsewhere.has(d.key) && still(d)),
-      reading = stays("reading", updated.filter(still));
+      working = stays("working", this.inProgress(listed).filter(still));
+    for (const { key } of working) elsewhere.add(key);
+    const reading = stays("reading", updated.filter(still));
     for (const { key } of reading) elsewhere.add(key);
     if (closing && !this.hushed) {
       this.hushed = true;
       this.cards.reset();
     }
-    const holds = new Set([...needs, ...updated]),
+    const holds = new Set([...needs, ...working, ...updated]),
       rest = stays(
         "rest",
         listed.filter((d) => !holds.has(d) && !elsewhere.has(d.key) && still(d)),
@@ -5146,6 +5186,16 @@ export default class Docs extends View {
               },
             ]
           : []),
+      ...(working.length
+        ? [
+            {
+              key: "working",
+              body: above("working", "In progress", working, (docs) =>
+                docs.map((d) => this.line(t, d, { works: true })),
+              ),
+            },
+          ]
+        : []),
       ...(reading.length
         ? [
             {
@@ -5156,7 +5206,7 @@ export default class Docs extends View {
                 reading,
                 (docs) => lines(docs, false),
                 t.unread,
-                updated.filter(still).length,
+                updated.filter((d) => still(d) && !working.includes(d)).length,
               ),
             },
           ]
@@ -5204,6 +5254,7 @@ export default class Docs extends View {
         cards: cards.filter(({ open }) => open).map(({ item }) => item),
         under: folds !== null || away ? [folds || "", away || ""].filter((says, i) => says || !i) : [],
         waiting,
+        working,
         reading,
         over: holds.size || folding.size ? "Everything else" : "All docs",
         views,

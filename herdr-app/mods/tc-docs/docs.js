@@ -490,6 +490,14 @@ export const lineKeys = (body) =>
     ]),
   ].join(" ");
 
+// How many of its pictures are new since `before`, the keys of the version last on screen, or all of them for a doc that never was.
+export function newPictures(body, before) {
+  const known = new Set(before?.split(" "));
+  if (before && !known.has(CUT)) return 0; // Kept before pictures were.
+  return new Set([...imagesIn(body)].map(([picture]) => picture).filter((picture) => !known.has(pieceKey(picture))))
+    .size;
+}
+
 // Of the new lines with a picture in them, the words that are new, and the pieces that stayed.
 function cutLines(lines, known) {
   const fresh = new Set(),
@@ -619,6 +627,17 @@ export function statusOf(doc, state) {
   if (seen !== undefined) return seen === doc.hash ? "read" : state.opened[doc.key] ? "changed" : "new";
   return doc.at > state.since ? "new" : "read";
 }
+
+// One that nobody has had on screen or marked read. Its row never looks read, though its verdict can keep it out of Unread.
+export const isUnopened = (doc, state) =>
+  !state.opened[doc.key] &&
+  state.seen[doc.key] === undefined &&
+  doc.at > state.since &&
+  !doc.repeats &&
+  !isGuide(doc) &&
+  !isReport(doc);
+// How its mark stands in a list. What counts as unread goes by `statusOf`.
+export const looksOf = (doc, state) => (isUnopened(doc, state) ? "new" : statusOf(doc, state));
 
 export const needsYou = (doc, state) => doc.verdict?.kind === "needs" && state.done[doc.key] !== doc.verdict.text;
 
