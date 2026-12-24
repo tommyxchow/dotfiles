@@ -31,7 +31,7 @@ import {
   nextUnviewed,
   rowPitch,
   syntaxFor,
-  tokenize,
+  colorRows,
   wrapBreaks,
 } from "./diff.js";
 import { rowText, rowTint } from "./row-text.js";
@@ -1418,15 +1418,9 @@ export class Reader {
       columns = Math.max(8, Math.floor((column - 24) / wide)) + inset;
     const open = (cx) => this.panel.toList(item.path, item.line, cx);
     if (!this.tokens.has(item.rows)) {
-      this.tokens.add(item.rows);
       const family = syntaxFor(item.path);
-      let inBlock = false;
-      if (family)
-        for (const row of item.rows) {
-          const done = tokenize(row.text, family, inBlock);
-          row.tokens = done.tokens;
-          inBlock = done.inBlock;
-        }
+      if (family) colorRows(item.rows, family);
+      this.tokens.add(item.rows); // After, since a draw can be cut off halfway.
     }
     return div()
       .w(column)

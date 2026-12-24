@@ -238,7 +238,7 @@ import {
   diffRows,
   changeOf,
   mark,
-  tokenize,
+  colorRows,
   syntaxFor,
   hiddenReason,
   filterFiles,
@@ -389,6 +389,17 @@ const PATH_PAD = 6;
 const FOLDER_MIN = 40;
 // The gap between a name and its folder.
 const FOLDER_GAP = 8;
+// How wide a file's count draws, kept, since each draw measures every file's and most are the same few.
+const countWidths = new Map();
+function countPx(sign, n) {
+  const said = sign + n;
+  let px = countWidths.get(said);
+  if (px === undefined) {
+    if (countWidths.size >= 5000) countWidths.clear();
+    countWidths.set(said, (px = figuresPx(sign + compact(n), TEXT)));
+  }
+  return px;
+}
 // Under this much room the file header's name cuts at the start, not the middle.
 const NAME_TIGHT = 100;
 
@@ -465,6 +476,9 @@ async function repoStatus(root, on, { after, visiting, urgent, allowInactive }, 
   }
   return null;
 }
+
+// Herdr cuts a draw off after about this many milliseconds.
+const DRAW_MOST = 50;
 
 // Syntax coloring needs every row before it (block comments), so very long diffs stay plain.
 const TOKEN_ROWS = 3000;
@@ -789,6 +803,7 @@ export default class Changes extends View {
     // Where the diff's rows sit with the inline comments and the comment box under their lines,
     // from the last draw, so a press between draws finds the row the pointer is on.
     this.inline = { cards: new Map(), box: null, spans: rowSpans(0, 1), rows: null };
+    this.pathsKept = new WeakMap();
     // Each comment's marks as this panel last placed or saw them, by id. Stored marks that differ
     // were moved by another panel on the same list, against a diff this panel never drew.
     this.placedMarks = new Map();
@@ -958,7 +973,18 @@ export default class Changes extends View {
   }
 
   // The folder shown: the pinned session's, else the focused pane's.
+  // Herdr copies every space, pane and terminal each time it's asked for them, and a draw wants this a dozen times, so
+  // one draw asks once (`asked`). A draw Herdr cuts off never clears it, so it's only good for as long as a draw may take.
   location() {
+    const asked = this.asked;
+    if (!asked || Date.now() - asked.at > DRAW_MOST) return this.findLocation();
+    if (!asked.here || asked.pinned !== this.pinned) {
+      asked.here = this.findLocation();
+      asked.pinned = this.pinned;
+    }
+    return asked.here;
+  }
+  findLocation() {
     if (this.pinned) {
       const t = terminals().find((t) => t.address === this.pinned);
       if (isAgent(t) && t.cwd) return { cwd: t.cwd, on: machineOf(t.address), target: t.address };
@@ -2396,6 +2422,13 @@ export default class Changes extends View {
     return this.wraps;
   }
 
+  // The same for drawing a row, which asks several times a row on every frame: what the draw worked out, while the rows
+  // are still the ones it was for.
+  drawnWraps(size) {
+    const kept = this.wraps;
+    return kept && kept.rows === this.rows && kept.split === this.split ? kept : this.wrapped(size);
+  }
+
   // Flips the view from what the width picked; once the width would pick the same, it follows the width again.
   toggleSplit() {
     const next = !this.split;
@@ -3130,6 +3163,7 @@ export default class Changes extends View {
       this.diffBase = `${this.base?.sha ?? ""}:${file.oldPath ?? path}`;
       const held = before && [this.sel, this.stash?.sel].map((sel) => this.quotedLines(sel));
       this.setLines(lines.slice(0, LIMITS.maxRows).map(capLine), syntaxFor(path), fileLines);
+      this.wrapped(settings().font_size); // Here, since a long diff's takes longer than a draw may.
       this.drawnFrom = answer;
       this.viewLines = textLines ?? fileLines;
       this.followComments(path, before);
@@ -3269,19 +3303,7 @@ export default class Changes extends View {
       if (changed) this.findFrom(this.visibleRows(this.newFile ? 0 : undefined), false);
     }
     const family = this.family;
-    // Tokens once per build; the frame only draws the visible rows' pieces.
-    if (family && this.rows.length <= TOKEN_ROWS) {
-      let inBlock = false;
-      for (const row of this.rows) {
-        if (row.number === undefined) {
-          inBlock = false;
-          continue;
-        }
-        const result = tokenize(row.text, family, inBlock);
-        row.tokens = result.tokens;
-        inBlock = result.inBlock;
-      }
-    }
+    if (family && this.rows.length <= TOKEN_ROWS) colorRows(this.rows, family);
     // A loop, not Math.max(...rows): an open gap can hold more rows than a call takes arguments.
     // Side by side shifts only code, not hunk headers or notes, so its sideways range counts
     // numbered lines alone.
@@ -3417,14 +3439,14 @@ export default class Changes extends View {
   }
 
   // A row's code, with the find matches in it.
-  rowText(row, index, t, breaks = null, picked = false) {
+  rowText(row, index, t, size, breaks = null, picked = false) {
     const marks =
       this.matchesByRow.get(index)?.map((m) => ({
         from: drawnOffset(row, m.from),
         to: drawnOffset(row, m.to),
         current: m.index === this.findAt,
       })) ?? [];
-    return rowText(row, t, rowHeight(settings().font_size), {
+    return rowText(row, t, rowHeight(size), {
       breaks,
       columns: this.wraps?.columns ?? 0,
       marks,
@@ -3522,10 +3544,16 @@ export default class Changes extends View {
   lineCell(row, index, t, size, marked, selected, numbers, shift = null, lines = 1) {
     const { kind } = row,
       numbered = row.number !== undefined,
-      commented = numbered && marked.has(mark(row));
-    const breaks = this.wrapped(size).breaks.get(index) ?? null,
+      commented = numbered && marked.size > 0 && marked.has(mark(row));
+    const breaks = this.drawnWraps(size).breaks.get(index) ?? null,
       fill = selected ? t.picked + PICKED : rowTint(kind, t),
-      code = this.rowText(row, index, t, breaks, selected);
+      code = this.rowText(row, index, t, size, breaks, selected),
+      sign = kind === "+" ? "+" : kind === "-" ? "−" : null,
+      signed = div()
+        .w(Math.ceil(charWidth(size)))
+        .ml(-4)
+        .mr(-3)
+        .flex_none();
     return (
       h_flex()
         .relative()
@@ -3546,28 +3574,18 @@ export default class Changes extends View {
         )
         // mr(3) with the row's gap of 7: Herdr's 10px from the numbers to the code.
         .children(
-          numbers.map((number) =>
-            div()
-              .w(this.gutter(size))
-              .mr(3)
-              .flex_none()
+          numbers.map((number) => {
+            const e = div().w(this.gutter(size)).mr(3).flex_none();
+            if (number === undefined) return e;
+            return (commented ? e.font_bold() : e)
               .text_right()
-              .when(commented, (e) => e.font_bold())
               .text_color(selected ? t.foreground : commented ? t.picked : t.dim)
-              .child(number === undefined ? "" : String(number)),
-          ),
+              .child(String(number));
+          }),
         )
         // Without a sign of its own, a list's "- " in a line that didn't change reads as one taken out. It
         // sits midway between the numbers and the code.
-        .child(
-          div()
-            .w(Math.ceil(charWidth(size)))
-            .ml(-4)
-            .mr(-3)
-            .flex_none()
-            .text_color(kind === "+" ? t.added_words : t.removed)
-            .child(kind === "+" ? "+" : kind === "-" ? "−" : ""),
-        )
+        .child(sign === null ? signed : signed.text_color(kind === "+" ? t.added_words : t.removed).child(sign))
         .child(shift === null ? code : h_flex().flex_1().min_w(0).overflow_hidden().child(code.ml(-shift)))
     );
   }
@@ -3586,6 +3604,14 @@ export default class Changes extends View {
   // the order they were added, and the comment box under the selection's last row, after them,
   // or in place of the card it edits. Side by side, each goes under its own side's half. Also
   // places the rows around them. The box is a { box: true } entry among its row's cards.
+  // The rows' places with nothing between them, kept while they and their height are the same.
+  plainSpans(count, height, lines) {
+    const kept = this.spansKept;
+    if (kept?.count === count && kept.height === height && kept.lines === lines) return kept.spans;
+    const spans = rowSpans(count, height, undefined, lines);
+    this.spansKept = { count, height, lines, spans };
+    return spans;
+  }
   layoutInline(comments = this.shownComments(), selRows = this.selectedRows()) {
     const size = settings().font_size,
       cards = new Map(),
@@ -3671,7 +3697,9 @@ export default class Changes extends View {
       box,
       held,
       side: boxSide,
-      spans: rowSpans(this.listCount(), rowHeight(size), extras, lines),
+      spans: extras.size
+        ? rowSpans(this.listCount(), rowHeight(size), extras, lines)
+        : this.plainSpans(this.listCount(), rowHeight(size), lines),
       drawnAt: this.inline.drawnAt,
       rows: this.rows,
       split: this.split,
@@ -4160,13 +4188,13 @@ export default class Changes extends View {
       this.inSelection(index, undefined),
       numbers,
       null,
-      this.wrapped(size).lines.get(index) ?? 1,
+      this.drawnWraps(size).lines.get(index) ?? 1,
     ).w_full();
   }
 
   // A side-by-side row: the old line on the left, the new on the right, a blank side tinted.
   splitRow(cell, k, t, size, marked) {
-    const lines = this.wrapped(size).lines.get(k) ?? 1,
+    const lines = this.drawnWraps(size).lines.get(k) ?? 1,
       height = rowHeight(size) * lines;
     if (cell.hunk !== undefined) return this.hunkRow(this.rows[cell.hunk], t, size, this.codeInset(1, size), k);
     if (cell.note !== undefined)
@@ -4226,7 +4254,18 @@ export default class Changes extends View {
   // its folder. Over the diff (`tight`) it's in the terminal's font, and in the list in the app's. A folder cuts at its start, since its end says the most. One that tells two files of
   // the same name apart always shows in the list: the name stays whole while that folder still has
   // FOLDER_MIN, else both cut at their ends. The whole path is a hover away.
-  pathParts(f, room, t, tight = false, dim = t.dim) {
+  // What a file's name and folder come to in `room`. The list draws its rows again on each frame that anything in the
+  // panel scrolls, so each file's last answer is kept.
+  pathWords(f, room, tight) {
+    const kept = this.pathsKept.get(f),
+      { width, files } = this;
+    if (kept && kept.room === room && kept.tight === tight && kept.width === width && kept.files === files)
+      return kept.words;
+    const words = this.fitPath(f, room, tight);
+    this.pathsKept.set(f, { room, tight, width, files, words });
+    return words;
+  }
+  fitPath(f, room, tight) {
     const px = tight ? codeWordsPx : (text) => textPx(text, TEXT),
       name = basename(f.path),
       folder = f.path.slice(0, -name.length - 1);
@@ -4241,6 +4280,10 @@ export default class Changes extends View {
       Boolean(after) && (!this.width || (Boolean(apart) && !tight) || left >= Math.min(FOLDER_MIN, px(after)));
     const cut = tight && !shown && room < Math.min(NAME_TIGHT, px(name)),
       beside = left >= FOLDER_MIN ? left : Math.max(left, Math.min(px(after), Math.floor(room * 0.45)));
+    return { name, apart, after, shown, cut, beside };
+  }
+  pathParts(f, room, t, tight = false, dim = t.dim) {
+    const { name, apart, after, shown, cut, beside } = this.pathWords(f, room, tight);
     // A name that fits takes no part in the squeeze: losing a fraction of a pixel would cut it by letters.
     return [
       div()
@@ -4269,8 +4312,8 @@ export default class Changes extends View {
     let add = 0,
       del = 0;
     for (const f of shown) {
-      if (f.add > 0) add = Math.max(add, figuresPx(`+${compact(f.add)}`, TEXT));
-      if (f.del > 0) del = Math.max(del, figuresPx(`−${compact(f.del)}`, TEXT));
+      if (f.add > 0) add = Math.max(add, countPx("+", f.add));
+      if (f.del > 0) del = Math.max(del, countPx("−", f.del));
     }
     return { add, del };
   }
@@ -4773,7 +4816,12 @@ export default class Changes extends View {
   }
 
   render(cx) {
-    return this.motion.drawing(cx, () => this.draw(cx));
+    this.asked = { at: Date.now() };
+    try {
+      return this.motion.drawing(cx, () => this.draw(cx));
+    } finally {
+      this.asked = null;
+    }
   }
   draw(cx) {
     this.drawn++;

@@ -599,78 +599,85 @@ const KEYWORDS = new Set(
 );
 const CONSTANTS = new Set("true false null nil none undefined True False None NaN Infinity".split(" "));
 
+// One pattern finds each piece where the last one ended, since cutting off the rest of the line for every word took
+// longer the longer the line was. Its groups: a comment that ends, one that goes on, a string, a number, a word, and
+// what makes the word a call.
+const pieces = (comment, open, quotes, rest) => {
+  const strings = [...quotes].map((q) => `${q}(?:[^${q}\\\\]|\\\\[^]?)*${q}?`).join("|");
+  const number = "0x[0-9a-fA-F_]+|\\d[\\d_]*(?:\\.\\d+)?(?:e[+-]?\\d+)?",
+    word = "([A-Za-z_$][\\w$]*)(?=(\\s*\\()?)";
+  return new RegExp(`(${comment})|(${open})|(${strings})|(${number})|${word}|[^${rest}${quotes}\\w$]+|[^]`, "y");
+};
+const NEVER = "$^";
+const PIECES = {
+  slash: pieces("//[^]*|/\\*[^]*?\\*/", "/\\*[^]*", "\"'`", "/"),
+  hash: pieces("#[^]*", NEVER, "\"'", "#"),
+  json: pieces(NEVER, NEVER, "\"'", ""),
+};
+
 // One line's tokens, carrying "inside a block comment" from the line before.
 // Returns { tokens: [{ text, kind }], inBlock } with kind one of plain, keyword,
 // string, comment, number, type, function, constant.
 export function tokenize(text, family, inBlock = false) {
   if (!family || text.length > LIMITS.tokenChars) return { tokens: [{ text, kind: "plain" }], inBlock: false };
-  const tokens = [];
-  const push = (part, kind) => {
-    const last = tokens[tokens.length - 1];
-    if (last && last.kind === kind) last.text += part;
-    else tokens.push({ text: part, kind });
-  };
-  let i = 0;
+  const tokens = [],
+    pattern = PIECES[family];
+  let last = null,
+    at = 0;
   if (inBlock) {
     const close = text.indexOf("*/");
     if (close < 0) return { tokens: [{ text, kind: "comment" }], inBlock: true };
-    push(text.slice(0, close + 2), "comment");
-    i = close + 2;
+    at = close + 2;
+    tokens.push((last = { text: text.slice(0, at), kind: "comment" }));
   }
-  const lineComment = family === "slash" ? "//" : family === "hash" ? "#" : null;
-  while (i < text.length) {
-    const rest = text.slice(i);
-    if (lineComment && rest.startsWith(lineComment)) {
-      push(rest, "comment");
-      break;
-    }
-    if (family === "slash" && rest.startsWith("/*")) {
-      const close = rest.indexOf("*/", 2);
-      if (close < 0) {
-        push(rest, "comment");
-        return { tokens, inBlock: true };
-      }
-      push(rest.slice(0, close + 2), "comment");
-      i += close + 2;
-      continue;
-    }
-    const quote = rest[0];
-    if (quote === '"' || quote === "'" || (quote === "`" && family === "slash")) {
-      let j = 1;
-      while (j < rest.length && rest[j] !== quote) j += rest[j] === "\\" ? 2 : 1;
-      push(rest.slice(0, j + 1), "string");
-      i += j + 1;
-      continue;
-    }
-    const number = /^(?:0x[0-9a-fA-F_]+|\d[\d_]*(?:\.\d+)?(?:e[+-]?\d+)?)/.exec(rest);
-    if (number && !/[\w$]/.test(text[i - 1] ?? "")) {
-      push(number[0], "number");
-      i += number[0].length;
-      continue;
-    }
-    const word = /^[A-Za-z_$][\w$]*/.exec(rest);
-    if (word) {
-      const name = word[0],
-        after = rest.slice(name.length);
-      const kind = CONSTANTS.has(name)
-        ? "constant"
-        : family === "json"
-          ? "plain"
-          : KEYWORDS.has(name)
-            ? "keyword"
-            : /^\s*\(/.test(after)
-              ? "function"
-              : /^[A-Z][a-z0-9]/.test(name)
-                ? "type"
-                : "plain";
-      push(name, kind);
-      i += name.length;
-      continue;
-    }
-    push(rest[0], "plain");
-    i++;
+  while (at < text.length) {
+    pattern.lastIndex = at;
+    const [part, comment, open, string, number, word, call] = pattern.exec(text);
+    const kind =
+      comment || open
+        ? "comment"
+        : string
+          ? "string"
+          : number
+            ? "number"
+            : word
+              ? wordKind(word, call, family)
+              : "plain";
+    if (last?.kind === kind) last.text += part;
+    else tokens.push((last = { text: part, kind }));
+    if (open) return { tokens, inBlock: true };
+    at += part.length;
   }
   return { tokens, inBlock: false };
+}
+function wordKind(word, call, family) {
+  if (CONSTANTS.has(word)) return "constant";
+  if (family === "json") return "plain";
+  if (KEYWORDS.has(word)) return "keyword";
+  if (call) return "function";
+  return /^[A-Z][a-z0-9]/.test(word) ? "type" : "plain";
+}
+
+// Gets `rows` ready to be colored one at a time, as each is first drawn (tokensOf). All a line needs from those before
+// it is whether it starts inside a block comment, so only the lines where one opens or goes on are read here.
+export function colorRows(rows, family) {
+  let inBlock = false;
+  for (const row of rows) {
+    if (row.number === undefined) {
+      inBlock = false;
+      continue;
+    }
+    row.tokens = undefined;
+    row.colors = { family, inBlock };
+    if (!inBlock && !(family === "slash" && row.text.includes("/*"))) continue;
+    const read = tokenize(row.text, family, inBlock);
+    row.tokens = read.tokens;
+    inBlock = read.inBlock;
+  }
+}
+export function tokensOf(row) {
+  const { family, inBlock } = row.colors ?? {};
+  return (row.tokens ??= tokenize(row.text, family, inBlock).tokens);
 }
 
 // What a row draws: its tokens cut wherever the changed-word range or a find
@@ -954,6 +961,7 @@ export function wrapBreaks(text, columns, hang = 0, least = 0) {
   const breaks = [];
   if (!(columns >= 1) || displayColumns(text) <= columns) return breaks;
   const indent = wrapIndent(text, columns, hang, least);
+  if (ascii.test(text)) return ended(text, plainBreaks(text, columns, columns - indent), columns - indent);
   let room = columns,
     at = 0,
     start = 0,
@@ -994,9 +1002,35 @@ export function wrapBreaks(text, columns, hang = 0, least = 0) {
       softUsed = used;
     }
   }
+  return ended(text, breaks, columns - indent);
+}
+function ended(text, breaks, room) {
   // A break at the very end, from a space hung there, leaves nothing to start a line.
   if (breaks[breaks.length - 1] === text.length) breaks.pop();
-  if (breaks.length) breaks.push(withWord(text, breaks.pop(), breaks[breaks.length - 1] ?? 0, columns - indent));
+  if (breaks.length) breaks.push(withWord(text, breaks.pop(), breaks[breaks.length - 1] ?? 0, room));
+  return breaks;
+}
+// The same for a line of plain letters, each one column wide, by jumping to each edge and looking back from it. A long
+// diff wraps thousands of lines before it first draws, and going letter by letter took longer than a draw may.
+function plainBreaks(text, first, later) {
+  const breaks = [];
+  let room = first,
+    start = 0;
+  for (let at = first; at < text.length; at = start + room) {
+    let cut = at;
+    if (HANGS.has(text[at])) {
+      cut = at + 1;
+      while (text[cut] === " ") cut++;
+    } else {
+      while (cut > start && (cut - start) * 2 >= room && !BREAK_AFTER.has(text[cut - 1])) cut--;
+      if (cut === start || (cut - start) * 2 < room) cut = at;
+    }
+    breaks.push(cut);
+    room = Math.max(1, later);
+    // What was carried past the break is still too long for the next line.
+    if (at - cut >= room) breaks.push((cut = at));
+    start = cut;
+  }
   return breaks;
 }
 

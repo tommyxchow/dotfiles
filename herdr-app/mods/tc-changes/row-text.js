@@ -3,20 +3,20 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { changeOf, segments, breakPieces, wrapIndent } from "./diff.js";
+import { changeOf, segments, breakPieces, wrapIndent, tokensOf } from "./diff.js";
 
 // Files' syntax palette, so a diff reads like the file preview beside it.
 // On a tinted line a comment takes the next gray up and a string the deeper green, since theirs drop under 4.5:1 there.
-const tokenColor = (kind, t, tinted, green) =>
-  ({
-    keyword: t.ansi5,
-    string: green,
-    comment: tinted ? t.muted : t.dim,
-    function: t.ansi4,
-    type: t.ansi3,
-    number: t.ansi1,
-    constant: t.ansi6,
-  })[kind] ?? t.foreground;
+const tokenColors = (t, tinted, green) => ({
+  keyword: t.ansi5,
+  string: green,
+  comment: tinted ? t.muted : t.dim,
+  function: t.ansi4,
+  type: t.ansi3,
+  number: t.ansi1,
+  constant: t.ansi6,
+  plain: t.foreground,
+});
 
 // A wrapped row draws each of its lines (`breaks`, for `columns` of room) as a line of its own, cut
 // and colored as one line would be, the later ones after the line's own indent (wrapIndent's `hang` and `least`), drawn as spaces
@@ -27,7 +27,7 @@ export function rowText(
   height,
   { breaks = null, columns = 0, hang = 0, least = 0, marks = [], picked = false } = {},
 ) {
-  const tokens = row.tokens ?? [{ text: row.text, kind: "plain" }],
+  const tokens = tokensOf(row),
     change = changeOf(row);
   if (tokens.length === 1 && tokens[0].kind === "plain" && !change && !marks.length) {
     // Cut without a "…", as a line with colors is: side by side it goes on, and the bar under it scrolls.
@@ -48,7 +48,7 @@ export function rowText(
       );
   }
   const tinted = picked || row.kind !== " ",
-    green = tinted ? t.added_words : t.ansi2; // Once a line, since working it out is slow.
+    colors = tokenColors(t, tinted, tinted ? t.added_words : t.ansi2); // Once a line, since working it out is slow.
   const strong = row.kind === "+" ? t.added + "66" : t.removed + "4d";
   // Find matches in the editor's yellow, over any word mark; the current one stronger, with its
   // text in ansi0, the theme's darkest, since the background color reads poorly on it in light.
@@ -58,21 +58,17 @@ export function rowText(
   const ends = (e, piece, before, after) =>
     e.when(!same(piece, before), (e) => e.rounded_l(2)).when(!same(piece, after), (e) => e.rounded_r(2));
   // On a word's own mark no syntax color reads, 2 to 3:1 in both themes, so it takes the plain text color.
-  const draw = (piece, i, all) =>
-    div()
-      .flex_none()
-      .text_color(
-        piece.match === "current"
-          ? t.ansi0
-          : piece.changed && !piece.match
-            ? t.foreground
-            : tokenColor(piece.kind, t, tinted, green),
-      )
-      .when(Boolean(piece.changed || piece.match), (e) =>
-        ends(e.bg(piece.match ? found[piece.match] : strong), piece, all[i - 1], all[i + 1]),
-      )
-      .child(piece.text);
-  const pieces = segments(tokens, change, marks);
+  const draw = (piece, i, all) => {
+    const { match, changed, text } = piece,
+      color = match === "current" ? t.ansi0 : changed && !match ? t.foreground : colors[piece.kind],
+      e = div().flex_none().text_color(color);
+    if (!changed && !match) return e.child(text);
+    return ends(e.bg(match ? found[match] : strong), piece, all[i - 1], all[i + 1]).child(text);
+  };
+  // Kept with the line where nothing is found in it, since it's drawn again on each frame of a scroll.
+  if (row.pieces?.of !== tokens || row.pieces.change !== change)
+    row.pieces = { of: tokens, change, all: segments(tokens, change) };
+  const pieces = marks.length ? segments(tokens, change, marks) : row.pieces.all;
   if (!breaks) return h_flex().flex_1().min_w(0).overflow_hidden().whitespace_nowrap().children(pieces.map(draw));
   const indent = " ".repeat(wrapIndent(row.text, columns, hang, least));
   return v_flex()
