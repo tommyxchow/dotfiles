@@ -435,7 +435,6 @@ function card(t, agent, view, width, { over, inFolder, title, picture, room, wor
     go = () => goTo(address),
     id = `agent-${address}`,
     own = `home-${address}`,
-    loud = state === "blocked" || state === "wrong",
     since = sinceOf(agent, now, timed);
   const side = v_flex()
     .w(room)

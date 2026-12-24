@@ -10,7 +10,7 @@ import { railWidth } from "./sidebar.js";
 import { TEXT, ROW, ICON, RAIL_W, FLOAT_CLEAR, FLOAT_ENDS, lookOf, raised } from "./shared/look.js";
 import { capital } from "./shared/decision.js";
 import { textPx } from "./shared/lines.js";
-import { afterScroll, foldArrow, lights, shy } from "./shared/motion.js";
+import { foldArrow, lights, shy } from "./shared/motion.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 import { SHELLS_ONLY } from "./shared/waiting.js";
 import { barRoom, scrollBar } from "./shared/scroll-bar.js";

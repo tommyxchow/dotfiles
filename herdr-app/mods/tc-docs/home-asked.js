@@ -10,7 +10,7 @@ import { running } from "./shared/activity-view.js";
 import { hung, textButton } from "./shared/buttons.js";
 import { day, daysAgo } from "./shared/format.js";
 import { called } from "./shared/hq.js";
-import { textPx, wide } from "./shared/lines.js";
+import { wide } from "./shared/lines.js";
 import { named, namedPx } from "./shared/session-line.js";
 import { TEXT } from "./shared/look.js";
 import { lit } from "./shared/motion.js";

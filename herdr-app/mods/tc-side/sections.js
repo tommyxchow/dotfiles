@@ -376,7 +376,6 @@ export class Sections {
             time: room >= TIMES_FROM && timeOf(shown[i]) !== timeOf(shown[i - 1]) ? timeOf(shown[i]) : null,
             address: live.get(entry.by)?.address,
             app: appOf(this.log.apps, entry, live),
-            first: !i,
             last: i === shown.length - 1,
           }),
         ),
@@ -612,7 +611,7 @@ export class Sections {
   // One line: what kind, what a session did last, how much more it did today, and when. It starts at the heading's edge and
   // has its time at the end, as every other list here does. The icons sit on a line that joins the day, so it
   // reads down as one. Whose it was is in the card. A click opens it on the Docs page.
-  entry(t, entry, more, { now, time, address, app, first, last }) {
+  entry(t, entry, more, { now, time, address, app, last }) {
     const id = `activity-${entry.id}`;
     const row = h_flex()
       .id(id)

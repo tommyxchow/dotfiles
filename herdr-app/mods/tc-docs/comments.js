@@ -490,7 +490,7 @@ export class Comments {
             .absolute()
             .top(top + (line - BUTTON) / 2)
             .left(right + beside)
-            .child(this.square(t, id, BUBBLE, "Comment on this", (cx) => this.open(doc, index), covers, this.thin)),
+            .child(this.square(t, id, BUBBLE, "Comment on this", () => this.open(doc, index), covers, this.thin)),
         ),
       );
     const fill = (e) =>

@@ -55,7 +55,6 @@ const FAST = new Set(["fable-5-2", "mythos-5-2", "opus-5-6", "opus-5-5", "opus-5
 const BEFORE_GEO = new Set(["opus-4", "opus-4-1", "opus-4-5", "sonnet-4", "sonnet-4-5", "haiku-4-5"]);
 
 export const TYPES = ["input", "write5m", "write1h", "read", "output"];
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 // "claude-opus-4-5-20251101", "us.anthropic.claude-opus-5-5", or
 // "claude-opus-5@2026..." to "opus-4-5" and so on; null when it isn't one.

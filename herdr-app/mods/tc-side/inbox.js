@@ -266,7 +266,7 @@ export class Inbox {
     // Today's answers and, after midnight, yesterday's last ones.
     this.typed = new LogReader(1);
     cx.spawn((cx) =>
-      this.typed.watch(cx, async (cx) => {
+      this.typed.watch(cx, async () => {
         this.heard = answersOf(await this.typed.lines());
         this.hear();
       }),

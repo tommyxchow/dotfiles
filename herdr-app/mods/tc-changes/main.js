@@ -1487,7 +1487,7 @@ export default class Changes extends View {
   // Shown whenever a line runs past its half, since the cut alone can read as the line's end.
   // It sits under the last row of a diff shorter than the panel, near the lines it scrolls, and
   // at the panel's foot otherwise. The bar is 6px, inside a 14px strip a pointer can catch.
-  sideScrollbar(t, size) {
+  sideScrollbar(t) {
     const { thumb, left } = this.thumbBox();
     const below = this.inline.spans.total,
       short = below + 14 <= this.diffScroll.viewport_size().height;
@@ -5495,7 +5495,7 @@ export default class Changes extends View {
               ),
           )
           .children(scrollBar(t, "changes-diff", this.diffScroll))
-          .when(this.split && this.maxDiffX() > 0, (e) => e.child(this.sideScrollbar(t, size)))
+          .when(this.split && this.maxDiffX() > 0, (e) => e.child(this.sideScrollbar(t)))
           .when(!this.open && this.files.length > 0, (e) =>
             e.child(div().absolute().top(0).left(0).right(0).child(notice("Select a file to view its changes", t.dim))),
           )

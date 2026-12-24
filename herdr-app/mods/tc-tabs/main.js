@@ -632,7 +632,7 @@ export default class Tabs extends View {
   }
 
   // A tab as the row has it and, `lifted`, as it is under the pointer.
-  tab(t, tab, face, { open, sheet, squeeze, compact, most, wide }, lifted = false) {
+  tab(t, tab, face, { open, sheet, squeeze, most, wide }, lifted = false) {
     const {
         corner,
         line,

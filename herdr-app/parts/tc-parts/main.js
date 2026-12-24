@@ -572,14 +572,13 @@ export default class Parts extends View {
         .w(340)
         .children(askIn(t, words, 340).lines);
     const light = (id, hue, waiting) =>
-        div()
-          .relative()
-          .w(200)
-          .h(60)
-          .overflow_hidden()
-          .child(lamp(t, id, { hue, waiting, x: 40, reach: 100 }))
-          .child(div().p(8).child("Words on it")),
-      color = (fill) => div().w(120).h(40).rounded(lookOf(t).box).bg(fill);
+      div()
+        .relative()
+        .w(200)
+        .h(60)
+        .overflow_hidden()
+        .child(lamp(t, id, { hue, waiting, x: 40, reach: 100 }))
+        .child(div().p(8).child("Words on it"));
     return [
       this.part(t, "Card about an agent", [
         ["Everything known", surface(agentCard(t, facts))],

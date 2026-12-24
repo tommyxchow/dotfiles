@@ -422,7 +422,7 @@ export function scanLine(line, matchers = []) {
       add(kind, m[0]);
     }
   }
-  for (const { name, re } of matchers) {
+  for (const { re } of matchers) {
     for (const m of line.matchAll(re)) add("denylisted name", m[0]);
   }
   return hits;

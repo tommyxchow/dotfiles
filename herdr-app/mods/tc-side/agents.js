@@ -912,7 +912,7 @@ export class AgentList {
 
   // A helper row: its icon sits under its parent's name, one step in per level. Past two
   // steps it goes no further, so a deep one still has room for words.
-  subRow(t, parent, { terminal: k, status, depth }, shown, listed, byPriority) {
+  subRow(t, parent, { terminal: k, status, depth }, shown, listed) {
     const pic = appIcon(k.program, ICON, t);
     const on = k.address === shown;
     const left = 8 + INDENT_PX * (1 + Math.min(depth, 2)),
@@ -1233,7 +1233,7 @@ export class AgentList {
             ? draw(t)
             : this.views.row(t, `agent-${a.address}`, draw, { over: this.ringOver(t, a) }),
           ...t.motion.folded(`helpers-${a.address}`, !folded, () =>
-            kids.map((k) => this.subRow(t, a.address, k, shown, listed, byPriority)),
+            kids.map((k) => this.subRow(t, a.address, k, shown, listed)),
           ),
         ];
       };

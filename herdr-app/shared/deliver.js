@@ -106,7 +106,7 @@ export async function deliver(address, words) {
   let result;
   try {
     result = await exec("hc", args, { timeout: LONGEST_MS });
-  } catch (e) {
+  } catch {
     if (Date.now() - began >= LONGEST_MS)
       throw new Error("words of yours were waiting there for ten minutes. Send or clear those, then send again");
     // It rejects this soon only when it couldn't start, like where the shell's path lacks hc, so nothing went.
