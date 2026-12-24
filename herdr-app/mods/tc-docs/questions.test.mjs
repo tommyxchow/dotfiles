@@ -464,3 +464,16 @@ test("a verdict that's only numbers gives way to the questions it means", () => 
     "20. Files layout. 21. Answer from the doc?",
   );
 });
+
+test("a picture under each choice is that choice's, and one that isn't under every one is nobody's own", async () => {
+  const { picturesOf } = await loadMod("tc-docs/questions.js"),
+    of = (body) => {
+      const it = doc(body);
+      return questionsIn(it).map((q) => picturesOf(it, q).map(({ letter, index }) => letter + it.blocks[index].src));
+    };
+  const left = "- **5a. Left** (recommended): x\n",
+    right = "- **5b. Right**: y\n";
+  assert.deepEqual(of(`**5. Which one?**\n\n${left}\n![l](l.png)\n\n${right}\n![r](r.png)\n`), [["al.png", "br.png"]]);
+  assert.deepEqual(of(`**5. Which one?**\n\n![all](all.png)\n\n${left}${right}`), [[]]);
+  assert.deepEqual(of(`**5. Which one?**\n\n${left}${right}\n![next](next.png)\n`), [[]], "what's after the last");
+});

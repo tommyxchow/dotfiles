@@ -46,6 +46,7 @@ export const SCENES = {
   "card-shipped": ["open", "", over("activity-p1")],
   "card-count": ["open", "", over("hq-shipped")],
   "card-group": ["open", "", over("agent-section-status-idle")],
+  question: ["open-home", "", { act: [["needs-question 41*-card", "on_click", {}]] }],
   "card-home": ["open-home", "", over("home-{nav-flicker}")],
   "menu-tab": ["open", "", asked("tab-adopt:tb:{nav-flicker}")],
   "menu-space": ["open", "", asked("space-try")],

@@ -70,8 +70,8 @@ export class Pressed {
 }
 
 // `answer` is one of Pressed's, `room` how wide the rows are, and `press(letter, send, cx)` what a press does, or null while none counts.
-// `done` is once the answer went, when nothing in the card is red any more.
-export function answerRows(t, name, answer, room, press, done = false) {
+// `done` is once the answer went, when nothing in the card is red any more, and `shows(letter, room)` the picture under an answer, or null.
+export function answerRows(t, name, answer, room, press, done = false, shows = () => null) {
   const { options, picked, note, to, at, app, failed, busy, sending, comments = 0 } = answer,
     { corner } = lookOf(t),
     fill = done ? NO_FILL : mix(t.background, t.needs, 0.03),
@@ -102,13 +102,11 @@ export function answerRows(t, name, answer, room, press, done = false) {
             : why
               ? px <= most && textPx(why, TEXT) <= (beside ? most - px - 10 : most)
               : both.join(" ") === says;
-        const words = (el, words, color) => el.truncate().text_color(color).child(words);
-        return h_flex()
+        const words = (el, words, color) => el.truncate().text_color(color).child(words),
+          high = tall ? TALL + (lines - 2) * LINE : ROW,
+          its = shows(letter, room - 2 * PAD - 2);
+        return v_flex()
           .id(id)
-          .h(tall ? TALL + (lines - 2) * LINE : ROW)
-          .px(PAD)
-          .gap(10)
-          .items_center()
           .rounded(corner)
           .border_1()
           .border_color(on ? `${t.foreground}90` : done ? t.border : edgeRed(t))
@@ -134,38 +132,46 @@ export function answerRows(t, name, answer, room, press, done = false) {
             press?.(on ? null : letter, false, cx);
           })
           .when(Boolean(press), (el) => el.cursor_pointer())
-          .child(letterBox(t, id, letter, on))
           .child(
-            (tall ? v_flex() : h_flex().gap(10))
-              .flex_1()
-              .min_w(0)
-              .line_height(`${LINE}px`)
-              .children(
-                both.map((line) =>
-                  words(beside ? div().flex_none() : div().w_full().min_w(0), line, t.foreground).font_medium(),
+            h_flex()
+              .h(high - 2) // Its edge is outside this.
+              .px(PAD)
+              .gap(10)
+              .items_center()
+              .child(letterBox(t, id, letter, on))
+              .child(
+                (tall ? v_flex() : h_flex().gap(10))
+                  .flex_1()
+                  .min_w(0)
+                  .line_height(`${LINE}px`)
+                  .children(
+                    both.map((line) =>
+                      words(beside ? div().flex_none() : div().w_full().min_w(0), line, t.foreground).font_medium(),
+                    ),
+                  )
+                  .when(tagged, (el) => el.child(words(div(), TAG, t.muted)))
+                  .when(Boolean(why) && !slim, (el) =>
+                    el.child(words(beside ? div().flex_1().min_w(0) : div(), why, t.muted)),
+                  ),
+              )
+              .when(on, (el) =>
+                el.child(
+                  solidButton(
+                    `${name}-send`,
+                    names ? sendWords(t, to, !(busy || sending), app) : "Send",
+                    t,
+                    (cx) => press?.(letter, true, cx),
+                    busy || sending || !press,
+                    false,
+                    nested(corner, 4),
+                  )
+                    .mr(-4)
+                    .map(tipOn(t, `${name}-send`, names ? null : `To ${to}`)),
                 ),
               )
-              .when(tagged, (el) => el.child(words(div(), TAG, t.muted)))
-              .when(Boolean(why) && !slim, (el) =>
-                el.child(words(beside ? div().flex_1().min_w(0) : div(), why, t.muted)),
-              ),
+              .when(!on && recommended && !slim, (el) => el.child(div().flex_none().text_color(t.muted).child(TAG))),
           )
-          .when(on, (el) =>
-            el.child(
-              solidButton(
-                `${name}-send`,
-                names ? sendWords(t, to, !(busy || sending), app) : "Send",
-                t,
-                (cx) => press?.(letter, true, cx),
-                busy || sending || !press,
-                false,
-                nested(corner, 4),
-              )
-                .mr(-4)
-                .map(tipOn(t, `${name}-send`, names ? null : `To ${to}`)),
-            ),
-          )
-          .when(!on && recommended && !slim, (el) => el.child(div().flex_none().text_color(t.muted).child(TAG)));
+          .children(its ? [div().px(PAD).pb(PAD).child(its)] : []);
       }),
     )
     .when(Boolean(note), (el) => el.child(div().text_color(t.foreground).child(`Your note: ${note}`)))

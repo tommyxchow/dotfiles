@@ -90,13 +90,15 @@ const standsIn = (work, toReview) =>
 // one for a doc's only question. Any other answer goes where the question is asked in full, and so does one to a doc that was
 // saved since the sidebar listed it, so a button never answers what its card doesn't ask, or sends another pick than it says.
 const GOES = new Set(["type", "session"]);
+const inInbox = (id, more = {}) =>
+  tell(HOME_ANSWERS, [...(told(HOME_ANSWERS) ?? []), { id, show: true, ...more, at: Date.now() }]); // The Inbox opens it.
 function actOf({ id, kind, path, question, address, there, title, onBoard, asks, pick, from, app }, actionOn) {
   const inside = kind === "agent" || there; // What it asks is in that session's terminal.
   const go = inside
     ? () => goTo(address)
     : path
       ? () => run(`tc-docs.read=${path}${question ? `#${question}` : ""}`)
-      : () => tell(HOME_ANSWERS, [...(told(HOME_ANSWERS) ?? []), { id, show: true, at: Date.now() }]); // The Inbox opens it.
+      : () => inInbox(id);
   const own = path && !onBoard ? actionOn?.(path) : null;
   const same =
     own &&
@@ -244,7 +246,8 @@ const asked = (title) => {
 // What a line that's closed has at its end, what's recommended or else who asks: how much of the line that can take where the question needs the rest, and the arrow's own room.
 const ENDS = 0.45,
   ENDS_GAP = 14,
-  ARROW = ICON + 12;
+  ARROW = ICON + 12,
+  PICTURED = ICON + 6;
 const RECOMMENDED = "Recommended";
 // What the dot at the left takes: its box is as wide as the check that comes over it, and MARK_IN of it hangs out on each side.
 const MARK_IN = 3,
@@ -276,13 +279,22 @@ const sentence = ({ pick, why }) => [pick, why].filter(Boolean).join(/[.!?]$/.te
 // its end, and a press opens it. `still` is what a doc still asks and how many of those to list, { list, most }. `holds` is what a session
 // that stopped has in hand (shared/home-data.js), so "Push it to main?" says how much that is, and `keeps` gives back whether it has a line.
 // `answers` is where what's pressed goes ({ on, press, did } of answer-rows.js), with `off` while a press doesn't count.
-function card(t, item, room, tight, done, open, { action: actionOn, still, holds, keeps, answers, off, toOpen }) {
+function card(
+  t,
+  item,
+  room,
+  tight,
+  done,
+  open,
+  { action: actionOn, still, holds, keeps, answers, off, toOpen, pictures, high },
+) {
   const { go: act, action } = actOf(item, actionOn),
     name = `needs-${item.id}`,
     counts = () => !done && !off(),
     go = (cx) => counts() && (open ? act : toOpen)(cx),
     listed = still?.most > 0,
-    answer = item.answer?.options.length ? answers.on(item.id, item.answer) : null;
+    answer = item.answer?.options.length ? answers.on(item.id, item.answer) : null,
+    each = item.pictures ?? [];
   // Words that only spell out the questions give way to the doc's name where those are listed under it.
   const spelled = listed && item.doc && SEVERAL.test(item.title),
     { asks: said, more } = asked(spelled ? item.doc : item.title),
@@ -307,7 +319,8 @@ function card(t, item, room, tight, done, open, { action: actionOn, still, holds
     own = item.kind === "agent" && item.from && asks.startsWith(item.from) && hasIcon, // It says who, so that has its icon.
     who = best || own || failed ? null : (item.from ?? (spelled ? null : item.doc)),
     end = failed || best || who,
-    lead = own ? ICON + 6 : 0,
+    marked = !open && Boolean(item.picture) && !pictures.isGone(item.picture), // A closed one says that it has a picture to look at.
+    lead = (own ? ICON + 6 : 0) + (marked ? PICTURED : 0),
     endPx = end
       ? Math.min(
           Math.max(Math.round(words * ENDS), Math.floor(words - lead - ARROW - ENDS_GAP - textPx(asks, ASK) * 1.05)),
@@ -326,7 +339,13 @@ function card(t, item, room, tight, done, open, { action: actionOn, still, holds
         .w(open ? words : words - endPx - ARROW)
         .gap(6)
         .children(own ? icon("") : [])
-        .child(div().flex_1().min_w(0).child(lines[0])),
+        .child(
+          div()
+            .when(!marked, (e) => e.flex_1())
+            .min_w(0)
+            .child(lines[0]),
+        )
+        .children(marked ? [svg("mods/tc-docs/image.svg").size(ICON).flex_none().text_color(t.dim)] : []),
     )
     .when(!open, (e) =>
       e.child(
@@ -443,6 +462,20 @@ function card(t, item, room, tight, done, open, { action: actionOn, still, holds
             .children(naming(t, action.does, action.who ?? [])),
         ),
       );
+  // One of its pictures, which a press opens big beside the sidebar with the question there to answer.
+  const shown = (picture, room, others = 0) =>
+    pictures.draw(
+      t,
+      `${name}-picture-${picture.letter ?? ""}`,
+      picture,
+      { room, high: pictures.highIn(high, others) },
+      () => counts() && inInbox(item.id, { picture: picture.index }),
+    );
+  // With one under each choice there's none over them. Where the choices are the session's to show, all of them are here.
+  const over = () => {
+    const its = !each.length ? [item.picture].filter(Boolean) : answer ? [] : each;
+    return its.map((one) => shown(one, words, its.length - 1)).filter(Boolean);
+  };
   const inside = () => [
     ...lines.slice(1),
     ...(facts.length || (more && beside) ? [from()] : []),
@@ -476,6 +509,7 @@ function card(t, item, room, tight, done, open, { action: actionOn, still, holds
       : []),
     ...(holding && !after ? [h_flex().id(`${name}-holds`).h(20).gap(10).text_color(t.dim).children(has())] : []),
     ...(listed ? [asksTable(t, name, item, still, words, counts)] : []),
+    ...over().map((el) => el.mt(8).mb(4)), // Further from the choices than they are from each other.
     answer
       ? answerRows(
           t,
@@ -486,6 +520,10 @@ function card(t, item, room, tight, done, open, { action: actionOn, still, holds
             ? null
             : (letter, send, cx) => counts() && answers.press(item.id, item.answer, letter, send, cx),
           done,
+          (letter, room) => {
+            const its = each.find((one) => one.letter === letter);
+            return its ? shown(its, room, each.length - 1) : null;
+          },
         )
           .pt(8)
           .pb(3)
@@ -659,6 +697,11 @@ export function needs(t, view, cx) {
   const openId = cards.find(({ item }) => item.key === own.open)?.item.id;
   if (own.openId !== openId && own.openKey === own.open) own.openedAt = Date.now();
   Object.assign(own, { openId, openKey: own.open });
+  own.pictures.want(
+    cards.map(({ item }) => item),
+    own.open,
+    view.looks.cx,
+  );
   // It can come a while after its card, once Git was asked, and that's no time for the ones under it to move. The words are always as they are now.
   const holdsIn = (item) => ({
     holds: item.kind === "agent" ? (work?.agents.find(({ address }) => address === item.address)?.holds ?? []) : [],
@@ -757,7 +800,9 @@ export function needs(t, view, cx) {
               still: asksOf.get(item.id),
               ...holdsIn(item),
               answers: own.pressed,
-              off: () => Date.now() - own.openedAt < SETTLES,
+              pictures: own.pictures,
+              high: view.height,
+              off: () => Date.now() - Math.max(own.openedAt, own.pictures.movedAt) < SETTLES,
               toOpen: (cx) => turnTo(item.key, cx),
             }),
           ],

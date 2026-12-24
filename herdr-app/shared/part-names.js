@@ -159,6 +159,7 @@ export const PARTS = {
     "older-docs": "Home: open Docs for the older ones",
     "needs-*-go": "Home: go to what needs you",
     "needs-*-ask-*": "Home: a question's line",
+    "needs-*-picture-*": "Home: a question's picture, open it large",
     "needs-elsewhere": "Home: show other projects",
     "needs-*": "Home: something that needs you",
     "asked-group-*-more": "Home: show more of a list",

@@ -355,6 +355,144 @@ test("an answer on Home shows at once, goes to the sidebar with Send, and the ne
   tell(HOME_ANSWERS, []);
 });
 
+test("a question's picture is whole over its choices, in room that's there before it was read, and opens big in the Inbox", async () => {
+  const { HOME_ANSWERS } = await loadMod("../shared/home-data.js"),
+    { told, tell } = await loadMod("../shared/tell.js"),
+    picture = (file, more = {}) => ({ file, index: 3, at: 1, ...more }),
+    each = [picture("/a.png", { letter: "a", index: 5 }), picture("/b.png", { letter: "b", index: 7 })],
+    page = await mod({
+      ...shared(
+        asks([
+          { ...answered("7"), picture: picture("/all.png"), pictures: [] },
+          { ...answered("8"), picture: each[0], pictures: each },
+          answered("9"),
+        ]),
+        work(),
+      ),
+      width: 1490,
+      height: 1000,
+      localStorage: { "home.question-pictures": JSON.stringify([["/all.png", { width: 2240, height: 930 }]]) },
+    }),
+    { pictures } = page.it.asks,
+    images = () => findAll(page.at("section-needs"), (n) => n.kind === "image").map((n) => n.arg),
+    room = () => {
+      const [frame] = findAll(page.at("needs-question 7-picture-"), (n) => style(n, "w") && style(n, "h"));
+      return [style(frame, "w"), style(frame, "h")];
+    };
+  tell(HOME_ANSWERS, []);
+  const early = room(),
+    [wide, high] = early;
+  assert.deepEqual(images(), [], "not read yet");
+  assert.ok(
+    wide > 700 && Math.abs(high / wide - 930 / 2240) < 0.01,
+    `${wide} by ${high} is as wide as the choices, and whole`,
+  );
+  const marks = () => findAll(page.at("section-needs"), (n) => n.kind === "svg" && /image\.svg$/.test(n.arg)).length;
+  assert.equal(marks(), 1, "a closed one says it has a picture, and one without says nothing");
+  pictures.known.set("/all.png", { at: 1, path: "home-images/all.png", size: { width: 2240, height: 930 } });
+  assert.deepEqual([images(), room()], [["home-images/all.png"], early], "and nothing moves as it comes");
+  page.click("needs-question 7-picture-");
+  assert.deepEqual(
+    told(HOME_ANSWERS).map(({ id, show, picture }) => [id, show, picture]),
+    [["question 7", true, 3]],
+  );
+  pictures.known.set("/all.png", { at: 1, path: null, size: null, gone: true });
+  assert.equal(page.at("needs-question 7-picture-"), null, "one that's gone leaves no hole");
+  for (const { file } of each) pictures.known.set(file, { at: 1, path: file, size: { width: 800, height: 400 } });
+  page.click("needs-question 8-card");
+  assert.equal(page.at("needs-question 8-picture-"), null);
+  for (const { letter, file } of each)
+    assert.deepEqual(
+      findAll(page.at(`needs-question 8-answer-${letter}`), (n) => n.kind === "image").map((n) => n.arg),
+      [file],
+      "each stands with its choice",
+    );
+  tell(HOME_ANSWERS, []);
+  // Where its choices are the session's to show, its pictures are all over them.
+  need([{ ...answered("8"), answer: null, picture: each[0], pictures: each }]);
+  assert.deepEqual(
+    images(),
+    each.map(({ file }) => file),
+  );
+  // Closed, the icon's room comes off what's at the line's end, and there's none for a picture that's gone.
+  const which = "Which date goes on it?",
+    pick = "The day it was first sent, not the day it went out again after it came back";
+  need([answered("7"), { ...answered("8"), title: which, pick, picture: each[0], pictures: [] }]);
+  page.draw();
+  page.it.asks.openedAt = 0; // A press right after a card opened doesn't count.
+  page.click("needs-question 7-card");
+  assert.ok(text(page.at("needs-question 8-card")).includes(which), text(page.at("needs-question 8-card")));
+  assert.equal(marks(), 1);
+  pictures.known.set("/a.png", { at: 1, path: null, size: null, gone: true });
+  assert.equal(marks(), 0);
+});
+
+test("a question's picture has its real room before its smaller copy is made, one that's gone leaves at once, and only a real move holds a press", async () => {
+  const { QuestionPictures } = await loadMod("tc-docs/question-pictures.js"),
+    dir = tempFolder("question-").replaceAll("\\", "/"),
+    png = Buffer.alloc(33);
+  png.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+  png.writeUInt32BE(2400, 16);
+  png.writeUInt32BE(2400, 20);
+  writeFileSync(`${dir}/square.png`, png);
+  let made = null;
+  const shrinks = new Promise((done) => (made = done));
+  let asked = null;
+  const begun = new Promise((done) => (asked = done));
+  host.reset({
+    home: dir,
+    appHome: `${dir}/app`,
+    exec: async () => {
+      asked();
+      await shrinks;
+      return { code: 0, stdout: "", stderr: "" };
+    },
+  });
+  const its = new QuestionPictures(),
+    works = [];
+  let told = 0;
+  const cx = { notify: () => told++, sleep: async () => {}, spawn: (work) => works.push(work(cx)) },
+    ask = (name) => ({ key: name, picture: { file: `${dir}/${name}.png`, at: 1, index: 0 } }),
+    room = (name) => {
+      const el = its.draw(
+          theme(),
+          `needs-question ${name}-picture-`,
+          ask(name).picture,
+          { room: 838, high: 500 },
+          () => {},
+        ),
+        [frame] = el ? findAll(el, (n) => style(n, "w") && style(n, "h")) : [];
+      return frame ? [style(el, "w"), style(frame, "h")] : null;
+    };
+  its.want([ask("square")], "square", cx);
+  assert.deepEqual(room("square"), [838, 349], "the usual shape, while nothing is known");
+  await begun;
+  assert.deepEqual(room("square"), [502, 502]);
+  assert.equal(told, 1, "the page hears of it");
+  assert.ok(Date.now() - its.movedAt < 400, "what was under the pointer isn't pressed");
+  its.movedAt = 0;
+  made();
+  await Promise.all(works);
+  assert.deepEqual([room("square"), its.movedAt, told], [[502, 502], 0, 2], "it comes, and nothing moves");
+
+  its.want([ask("square"), ask("gone")], "square", cx);
+  assert.ok(room("gone"), "its room, while it's read");
+  await Promise.all(works);
+  assert.deepEqual([room("gone"), its.isGone(ask("gone").picture), told], [null, true, 3]);
+  // One still being written when it was read is there the next time, and a closed card's holds no press, since nothing moves for it.
+  writeFileSync(`${dir}/gone.png`, "");
+  its.readFor = null;
+  its.want([ask("square"), ask("gone")], "square", cx);
+  await Promise.all(works);
+  writeFileSync(`${dir}/gone.png`, png);
+  its.readFor = null;
+  its.movedAt = 0;
+  its.want([ask("square"), ask("gone")], "square", cx);
+  await Promise.all(works);
+  assert.deepEqual([room("gone"), its.movedAt], [[502, 502], 0]);
+  its.known.set(`${dir}/gone.png`, { at: 1, path: null, size: null, gone: true, reads: true });
+  assert.equal(room("gone"), null, "and it stays away while it's looked for again");
+});
 test("the open question stays in sight, also when more come in over it than show, and when its words change", async () => {
   const some = (...ids) => ids.map((id) => answered(id)),
     page = await mod(shared(asks(some("1", "2", "3", "4", "5")), work()));

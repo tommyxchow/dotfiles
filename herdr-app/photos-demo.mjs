@@ -33,7 +33,7 @@ Verdict: needs you: 1
 `;
 const report = `# Which invoices fail to export
 
-Verdict: good, nothing for you
+Verdict: needs you: question 41
 
 **TL;DR**
 
@@ -52,6 +52,13 @@ The check reads the email before it knows there is one:
 \`\`\`js
 const to = invoice.customer.email.trim();
 \`\`\`
+
+## 41. Which date goes on a resent invoice?
+
+![Both invoices, side by side](dates.png)
+
+- **41a. The day it was first sent** (recommended), so it matches the one they have.
+- **41b. The day it was sent again.** Simpler, and two invoices then say two dates.
 `;
 const guide = `# How a release goes out, from the last commit to the note customers read\n\nVerdict: good, nothing for you\n\nEach step waits for the one before it.\n`;
 // The one doc of a session at work, as its worker started it and as it goes on.
@@ -128,6 +135,7 @@ function requested(home, when) {
       ...rest,
     });
   writeFileSync(join(home, "docs/nav-flicker/before-after.png"), swatch(1200, 800));
+  writeFileSync(join(home, "docs/invoice-export/dates.png"), swatch(2240, 930)); // The shape picture.mjs gives a question's choices.
   logged(home, [
     ask(1, "needs-you", "Pick the date a resent invoice shows", "Say which date, question 41", {
       links: [`${docs}/invoice-export/report-failed-invoices.md`],

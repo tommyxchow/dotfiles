@@ -520,8 +520,20 @@ test("a question's picture is under it in the Inbox, opens big beside the sideba
   assert.deepEqual(drawnIn("#100f0f", "#e6e4d9"), ["ask-images/two.png"]);
   assert.deepEqual(drawnIn("#faf9f7", "#100f0f"), ["ask-images/two-light.png"], "it follows the theme");
   host.state.theme = was;
-  press(row());
+  const { HOME_ANSWERS } = await loadMod("../shared/home-data.js"),
+    { tell } = await loadMod("../shared/tell.js"),
+    [onHome] = inbox.forHome().items.filter(({ kind }) => kind === "question");
+  assert.equal(onHome.picture.index, 3);
+  inbox.answering.opened = null;
+  tell(HOME_ANSWERS, [{ id: onHome.id, show: true, picture: 3, at: Date.now() }]);
+  inbox.fromHome(cx);
   const opened = inbox.answering.opened;
+  assert.ok(opened && bigPicture() === opened, "a press on it on Home opens it big with its question here");
+  press(row());
+  assert.equal(bigPicture(), null, "and a press here closes it");
+  host.ran.length = 0;
+  host.state.closed = undefined;
+  press(row());
   const [, spec] = host.ran.find(([name]) => name === "openOverlay");
   assert.deepEqual([spec.props.doc, spec.props.index, host.state.closed], [{ key }, 3, undefined]);
   tick();

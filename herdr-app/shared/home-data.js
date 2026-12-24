@@ -41,6 +41,7 @@ export const TAB_AGENTS = "tc.side.tab-agents";
 // the choice a question recommends and `why` its reason. One with choices has `answer` too, which its card on Home is answered with:
 // { options, picked, note, busy, to, at, app, failed }, where `options` are { letter, name, why, gives, recommended }, `to`, `at` and `app` who gets
 // the answer, by name, address and program, `busy` while another one is on its way there, and `failed` why this one didn't go.
+// One that's about a picture in its doc has `picture`, { file, index, at }, and in `pictures` one like it for each `letter` where every choice has its own.
 export const NEEDS = "tc.home.needs";
 // What was pressed on those cards, for the sidebar to take, which keeps and sends every answer: [{ id, name, letter, note, send, at }], or { id, show, at } to open
 // that one in the Inbox. `letter` is the pick from now on, or null for none, `name` that choice's words, and `note` your words as the card has them.

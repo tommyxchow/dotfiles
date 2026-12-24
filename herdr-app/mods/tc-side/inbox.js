@@ -718,6 +718,7 @@ export class Inbox {
         onBoard: Boolean(ask.boardKey),
         asks: ask.key ?? null,
         ...recommends(ask),
+        ...(ask.picture && ask.doc && { picture: ask.picture, pictures: ask.pictures ?? [] }),
         ...this.forCard(groups, ask),
         ...this.answeredAt(ask), // Last, since it can say the pick another way.
       })),
@@ -809,14 +810,15 @@ export class Inbox {
     };
   }
   // Takes what was pressed there. A pick is kept as one made here is, and Send sends just what its card said, so one whose choices or
-  // words have changed since waits for another press. `show` is for one that's in no doc: it opens here.
+  // words have changed since waits for another press. `show` opens it here, for one that's in no doc, and with `picture` also that one of its
+  // pictures big beside it, so its choices are there to press while you look.
   fromHome(cx) {
     const pressed = told(HOME_ANSWERS);
     if (!pressed?.length || loading() || this.board === undefined) return; // Kept until there's something to find them in.
     tell(HOME_ANSWERS, []);
     const { groups } = this.answers(),
       { answering } = this;
-    for (const { id, name, letter, note, send, show, all, talks, at } of pressed) {
+    for (const { id, name, letter, note, send, show, picture, all, talks, at } of pressed) {
       if (all) {
         if (Date.now() - at <= PRESS_LASTS) this.sendThese(all, talks, cx);
         continue;
@@ -828,6 +830,8 @@ export class Inbox {
       if (show) {
         this.openAsk({ group, ask }, cx);
         if (this.narrow && !this.card.open) this.showCard(true, cx);
+        const its = [ask.picture, ...(ask.pictures ?? [])].find((one) => one && one.index === picture);
+        if (its) this.showBig(idOf(group, ask), ask, its, cx);
         continue;
       }
       const { pick, note: words } = answering.answer(ask);
@@ -2656,15 +2660,18 @@ export class Inbox {
       this.answering.opened = id;
       if (this.answering.carded) this.cardDone(cx);
       else this.cards.hide(cx);
-      showPicture(
-        id,
-        { left: sidebarWidth(), card: this.card.open ? CARD_W + 2 * CARD_PAD : 0 },
-        { doc: { key: ask.doc.key }, index: ask.picture.index },
-      );
-      this.beside = { id, tab: focused()?.tab, file: ask.picture.file };
-      cx.notify();
+      this.showBig(id, ask, ask.picture, cx);
     };
     return this.pictures.draw(t, name, id, ask, room, (cx) => this.pressed(t, cx, show));
+  }
+  showBig(id, ask, { file, index }, cx) {
+    showPicture(
+      id,
+      { left: sidebarWidth(), card: this.card.open ? CARD_W + 2 * CARD_PAD : 0 },
+      { doc: { key: ask.doc.key }, index },
+    );
+    this.beside = { id, tab: focused()?.tab, file };
+    cx.notify();
   }
   // It goes once its question was answered, or is closed, unless a comment on it waits to be sent. Then the folded sidebar's card has
   // the keyboard again, if you're still where it was opened.
@@ -2681,7 +2688,7 @@ export class Inbox {
           .find(([now]) => now === opened);
       if (open && opened === id) return;
       // HQ or its doc put it another way, and it's still the one that's open.
-      const again = open?.[1].picture?.file === file;
+      const again = [open?.[1].picture, ...(open?.[1].pictures ?? [])].some((one) => one?.file === file);
       if (again) {
         goesOnAs(opened);
         this.beside.id = opened;

@@ -234,6 +234,7 @@ export class Answering {
         who: q.who,
         title: q.text,
         picture: from?.picture,
+        pictures: from?.pictures,
         inDoc: from?.title,
         options: from?.options || q.options,
         alone: Boolean(from?.alone || q.alone),

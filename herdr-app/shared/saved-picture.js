@@ -55,8 +55,19 @@ export const drawn = (it) => image(it.image).w(it.width).h(it.high).flex_none();
 // `el`, which has one in it, made something to press: that opens the whole picture it's of, big, where it zooms and Escape closes it. Under the
 // pointer the button that says so comes up in its corner, as on a picture in Docs. `before` is what goes first, like closing the card it's in.
 export function opens(t, id, saved, el, before = () => {}) {
-  const { corner, line } = lookOf(t),
-    size = ({ big }) => ({ width: 2 * big.width, height: 2 * big.height });
+  const size = ({ big }) => ({ width: 2 * big.width, height: 2 * big.height });
+  return enlarges(t, id, el, (cx) => {
+    before(cx);
+    showFile({
+      file: saved.full ?? null,
+      drawn: { path: saved.dark.big.image, light: saved.light?.big.image ?? null, size: size(saved.dark) },
+      alt: "",
+    });
+  });
+}
+// The same for one that `press(cx)` opens another way.
+export function enlarges(t, id, el, press) {
+  const { corner, line } = lookOf(t);
   return div()
     .id(id)
     .relative()
@@ -65,12 +76,7 @@ export function opens(t, id, saved, el, before = () => {}) {
     .on_hover(t.motion?.hovering?.(id) ?? (() => {}))
     .on_click((_e, cx) => {
       cx.stop_propagation();
-      before(cx);
-      showFile({
-        file: saved.full ?? null,
-        drawn: { path: saved.dark.big.image, light: saved.light?.big.image ?? null, size: size(saved.dark) },
-        alt: "",
-      });
+      press(cx);
     })
     .child(el)
     .child(

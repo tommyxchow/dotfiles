@@ -61,6 +61,15 @@ export function pictureOf(doc, question) {
   while (shows(at)) at++;
   return back(at - 1, start);
 }
+// And where each choice has one of its own under it, those, as { index, letter } in the order of the choices, or else none of them.
+export function picturesOf(doc, { options }) {
+  const own = options.map(({ at, letter }, i) => {
+    const to = options[i + 1]?.at ?? at + 2, // What's further under the last one can be the next question's.
+      index = doc.blocks.findIndex(({ kind }, n) => n > at && n < to && kind === "image");
+    return { index, letter };
+  });
+  return own.length > 1 && own.every(({ index }) => index >= 0) ? own : [];
+}
 // Where each question starts, going through them in order: at what it's about, or at its own words where that's shared
 // with the one before, which has started there already.
 const starts = new WeakMap();

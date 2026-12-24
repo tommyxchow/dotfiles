@@ -17,6 +17,7 @@ import { canList, docs } from "./home-docs.js";
 import { HomeData } from "./home-facts.js";
 import { Looks } from "./home-looks.js";
 import { Pictures } from "./home-pictures.js";
+import { QuestionPictures } from "./question-pictures.js";
 import { HIGH, Parade, parade } from "./parade.js";
 import { LEAVING, agentsLine, needs, headlineOf } from "./home-needs.js";
 import { HIDDEN, WORDS } from "./home-parts.js";
@@ -198,7 +199,13 @@ export class HomePage {
     this.heldRows = new HeldList();
     this.rest = new Resting();
     this.rest.cards.add(this.cards);
-    this.asks = { were: new Map(), open: null, openedAt: 0, pressed: new Pressed() };
+    this.asks = {
+      were: new Map(),
+      open: null,
+      openedAt: 0,
+      pressed: new Pressed(),
+      pictures: new QuestionPictures(),
+    };
     this.allNeeds = false;
     // Your requests: how many each group shows past its first few, by its id, the groups folding those away again, which are drawn till
     // they're gone, the numbers of the requests unfolded, and of those whose long answer shows whole.
@@ -636,6 +643,7 @@ export class HomePage {
       motion,
       looks: this.looks,
       pictures: this.pictures,
+      height,
       needs: this.fresh(NEEDS, now),
       work,
       reviews: unlisted(reviews),

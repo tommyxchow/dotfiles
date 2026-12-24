@@ -9,7 +9,7 @@ import { div } from "gpui-kit";
 
 // Shared by every Home, since each copier starts by emptying its folder: each link's { picture, waits }, the Homes to tell once it's read.
 const known = new Map(),
-  copy = imageCopier("ask-images", () =>
+  copy = imageCopier("asked-images", () =>
     [...known.values()].flatMap(({ picture }) => [picture?.path, picture?.light].filter(Boolean)),
   );
 

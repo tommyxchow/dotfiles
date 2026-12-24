@@ -13,8 +13,8 @@ export const HEADLINE = 30,
   LEAD = 14,
   SMALL = 12;
 // The widest the page's words run: the two columns and the gap between them.
-const MAIN_MOST = 884,
-  SIDE_MOST = 360,
+export const MAIN_MOST = 884;
+const SIDE_MOST = 360,
   SIDE_LEAST = 280;
 // From this much page on there are two columns. Under it the charts come after the rest, two abreast while
 // each still has room for the commit grid.

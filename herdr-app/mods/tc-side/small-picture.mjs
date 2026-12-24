@@ -6,11 +6,18 @@
 // One that can't be made is left out, and the Inbox then draws the picture itself.
 
 import { realpathSync } from "node:fs";
-import { readFile, writeFile } from "node:fs/promises";
+import { readFile, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { cutPng, openPng, tooBig } from "../tc-docs/png.mjs";
+
+// Whole from the start, since another page can be drawing it by then.
+const put = async (to, bytes) => {
+  const part = `${to}.${process.pid}.part`;
+  await writeFile(part, bytes);
+  await rename(part, to);
+};
 
 const WAITS_MS = 14_000; // For the browser. The Inbox waits a little longer than this for all of it.
 
@@ -26,7 +33,7 @@ export async function smaller(pictures, launch, waits = WAITS_MS) {
         if (tooBig(bytes)) continue;
         const png = openPng(bytes),
           { width, height } = png;
-        await writeFile(one.to, cutPng(png, { crop: [0, 0, width, height], of: width, size: [one.width, one.height] }));
+        await put(one.to, cutPng(png, { crop: [0, 0, width, height], of: width, size: [one.width, one.height] }));
       } catch {
         left.push(one);
       }
@@ -44,7 +51,7 @@ export async function smaller(pictures, launch, waits = WAITS_MS) {
         await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
         await cdp.send("Emulation.setDefaultBackgroundColorOverride", { color: { r: 0, g: 0, b: 0, a: 0 } });
         const { data } = await cdp.send("Page.captureScreenshot", { format: "png" }, 30000);
-        await writeFile(to, Buffer.from(data, "base64"));
+        await put(to, Buffer.from(data, "base64"));
       } catch (e) {
         console.error(`small-picture.mjs: ${from}: ${e?.message ?? e}`);
       }

@@ -69,6 +69,13 @@ if (!state.on) {
   }
 }
 
+// What was drawn with that name, or for one with a * the first that starts and ends as it does.
+function drawnAs(name) {
+  if (state.drawn.has(name) || !name.includes("*")) return state.drawn.get(name);
+  const [start, end] = name.split("*");
+  return [...state.drawn].find(([id]) => id.startsWith(start) && id.endsWith(end))?.[1];
+}
+
 const menu = Popover.new;
 Popover.new = (id) => {
   const el = menu.call(Popover, id),
@@ -143,19 +150,19 @@ export function probe(view, cx, mod) {
         state.asked = next;
         state.left = [...(next.act ?? [])];
         for (const [id, handler] of state.left)
-          if (!state.drawn.get(id)?.[handler]) console.log(`PROBE nothing to ${handler} on ${id}`);
+          if (!drawnAs(id)?.[handler]) console.log(`PROBE nothing to ${handler} on ${id}`);
         if (next.ids) {
           state.drawn.clear();
           cx.timer.after(600, () => console.log(`PROBE ids ${JSON.stringify([...state.drawn.keys()])}`));
         }
       }
       const mine = ([id]) => {
-          const its = state.drawn.get(id);
+          const its = drawnAs(id);
           return its?.view ? its.view === view : (its?.mod ?? mod) === mod;
         },
         now = state.left.filter(mine);
       state.left = state.left.filter((one) => !mine(one));
-      for (const [id, handler, event] of now) state.drawn.get(id)?.[handler]?.(event, cx);
+      for (const [id, handler, event] of now) drawnAs(id)?.[handler]?.(event, cx);
       for (const [path, ...args] of next.call ?? []) {
         const steps = path.split("."),
           method = steps.pop(),

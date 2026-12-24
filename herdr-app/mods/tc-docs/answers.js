@@ -6,7 +6,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, TextView, Textarea, TextareaState } from "gpui-base";
 import { home, run, shared } from "herdr";
 import { isFinished, needsYou, taskName, whenIn } from "./docs.js";
-import { questionsIn, missedSome, pictureOf, isAnswered, leavesOut, answerText } from "./questions.js";
+import { questionsIn, missedSome, pictureOf, picturesOf, isAnswered, leavesOut, answerText } from "./questions.js";
 import { commentsText } from "./comment-store.js";
 import { caretInSight, setWords } from "./shared/caret-in-sight.js";
 import { COMMENTED, COMMENTS, commentsOn, commentsWent, countOf, unsentOn, wayOf } from "./shared/doc-comments.js";
@@ -462,16 +462,19 @@ export function publishQuestions(docs, sessions = sessionFinder()) {
         whole: !missedSome(doc),
         to: asker(doc, sessions, all),
         questions: questions.map((q) => {
-          const index = pictureOf(doc, q),
-            { src } = doc.blocks[index] ?? {};
+          // `at` says when to look at the file again.
+          const picture = (index) => ({ file: resolvePath(doc.blocks[index].src, doc.path), index, at: doc.at }),
+            index = pictureOf(doc, q),
+            each = picturesOf(doc, q);
           return {
             key: q.key,
             id: q.id,
             title: plain(q.title),
             options: choices(q),
             ...(q.alone && { alone: true }),
-            ...(src && { picture: { file: resolvePath(src, doc.path), index, at: doc.at } }),
-          }; // `at` says when to look at the file again.
+            ...(doc.blocks[index]?.src && { picture: picture(index) }),
+            ...(each.length && { pictures: each.map(({ index, letter }) => ({ letter, ...picture(index) })) }),
+          };
         }),
       };
     })
