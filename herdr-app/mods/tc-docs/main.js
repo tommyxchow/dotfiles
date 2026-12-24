@@ -1440,7 +1440,7 @@ export default class Docs extends View {
       this.taken = want.at;
       return;
     }
-    const turns = Boolean(want.pane) && !want.path && !want.stays; // A press on a page's button, which the fill slides for.
+    const turns = Boolean(want.pane) && !want.path && !want.stays; // A press on a page's button, whose page comes in.
     if (turns) hush(SLIDES);
     // The first list can take longer than a request stays good for, and one you made in that time is still what you want.
     const fresh = Date.now() - want.at <= HANDOFF_MS || this.waitsFor === want.at;

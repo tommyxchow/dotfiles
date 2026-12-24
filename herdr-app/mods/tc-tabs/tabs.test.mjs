@@ -553,40 +553,23 @@ test("a paste still goes through in a layout with no row of tabs to hear it, and
   ]);
 });
 
-test("Files and Changes share one fill, which slides for a press between the two and only fades as the panel opens and closes", async () => {
+test("a press on Files or Changes fills that button at once, where it is, and the other lets go in the same draw", async () => {
   const panel = (open) => ({
     id: "root",
     children: [{ id: "panel", hidden: !open, children: [{ id: "panel-body", active: open, children: [] }] }],
   });
   const { row, draw, cx } = await open({ names: ["one"], layout: panel(null) });
   row.rowWidth = 1600;
-  const press = (id) => {
+  const filled = () => ["files", "changes"].filter((id) => style(find(draw(), `panel-${id}`), "bg")),
+    press = (id) => {
       find(draw(), `panel-${id}`).handlers.on_click({}, cx);
       host.state.layout = panel(id);
-    },
-    fill = () => {
-      const el = find(draw(), "panel-fill");
-      return {
-        left: style(el, "left"),
-        wide: style(el, "w"),
-        shown: style(el, "opacity"),
-        slides: el.calls.find(([name]) => name === "spring")[1][1].damping < 1,
-      };
     };
-  assert.ok(!find(draw(), "panel-fill"));
-  press("changes");
-  draw();
-  const changes = fill();
-  assert.equal(changes.slides, false, "it opens where it is");
-  assert.equal(changes.left, style(find(draw(), "panel-files"), "w") + 2);
-  assert.equal(changes.wide, style(find(draw(), "panel-changes"), "w"));
-  press("files");
-  const files = fill();
-  assert.deepEqual([files.left, files.slides], [0, true]);
-  row.motion.pressedAt.clear();
-  host.state.layout = panel("changes");
-  assert.equal(fill().slides, false, "a key changes it at once");
+  assert.deepEqual(filled(), []);
+  for (const id of ["changes", "files"]) {
+    press(id);
+    assert.deepEqual(filled(), [id]);
+  }
   host.state.layout = panel(null);
-  const gone = fill();
-  assert.deepEqual([gone.left, gone.shown, gone.slides], [changes.left, 0, false], "it fades where it was");
+  assert.deepEqual(filled(), []);
 });

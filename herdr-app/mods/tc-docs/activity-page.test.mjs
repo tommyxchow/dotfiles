@@ -62,7 +62,7 @@ async function open(entries = SOME, { width = 1400, height = 1000, ...state } = 
     },
     ...state,
   });
-  hush(0); // The test before may have ended while a page's button was still sliding.
+  hush(0); // The test before may have ended while a page was still coming in.
   const { default: Docs } = await loadMod("tc-docs/main.js");
   const page = async () => {
     const went = [],

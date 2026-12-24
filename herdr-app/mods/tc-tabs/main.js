@@ -69,7 +69,7 @@ import { codeBeside, codeWords, codeWordsPx } from "./shared/code-font.js";
 import { LISTENS, OWN_KEYS } from "./shared/own-keys.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
 import { TEXT, ROW, ICON, dress, lookOf, mix, raised } from "./shared/look.js";
-import { Motion, NEXT, NO_FILL, PICK, isStill, lights, lit, slid } from "./shared/motion.js";
+import { Motion, NEXT, NO_FILL, PICK, isStill, lights, lit } from "./shared/motion.js";
 import { NOTICES } from "./shared/notices.js";
 import { keysFor } from "./shared/shortcut.js";
 import { hear } from "./shared/tell.js";
@@ -998,35 +998,13 @@ export default class Tabs extends View {
       // What follows it in the row, up to the window's side, which its card lines up with.
       after = 2 * APART + (strapped ? MORE : 0) + (panelLabels || panelIcons ? sidesPx(labelled) : 0) + captions,
       notice = this.notice.draw(t, noticeRoom, { end: after, top: (findNode(root, "tabs")?.size?.px ?? 46) + 4 });
-    // Files and Changes, over the one fill of whichever is open. It slides from one to the other when you press, and only fades as
-    // the panel opens and closes.
     const sides = panelIcons ? mySides : [],
       openSide = sides.findIndex(([id]) => panel && !panel.hidden && body?.active === id);
-    if (openSide >= 0) this.sideFill = openSide;
-    const panelFill = () => {
-      const shows = sides.length ? this.motion.aside("panel-fill", openSide >= 0, sides.length) : null,
-        at = Math.min(this.sideFill ?? 0, sides.length - 1);
-      return (
-        shows &&
-        slid(
-          shows(div().id("panel-fill"))
-            .absolute()
-            .top(0)
-            .left(sides.slice(0, at).reduce((sum, side) => sum + sidePx(side, labelled) + PANEL_GAP, 0))
-            .w(sidePx(sides[at], labelled))
-            .h(ROW)
-            .rounded(lookOf(t).corner)
-            .bg(t.selected),
-          this.motion.isPressed("panel-fill"),
-          "left",
-          "width",
-        )
-      );
-    };
     const panelButton = (side) => {
       const [id, label, icon] = side,
         on = sides[openSide]?.[0] === id;
       const el = lit(t, `panel-${id}`, h_flex(), { color: on ? NO_FILL : t.hover })
+        .when(on, (el) => el.bg(t.selected)) // Its own, so it's there with the press (shared/page-buttons.js).
         .h(ROW)
         .w(sidePx(side, labelled))
         .gap(6)
@@ -1039,10 +1017,7 @@ export default class Tabs extends View {
         .text_color(on ? t.foreground : t.muted)
         .hover((s) => s.text_color(t.foreground))
         .on_mouse_down("left", (_e, cx) => this.down(cx))
-        .on_click((_e, cx) => {
-          if (openSide >= 0 && !on) this.motion.presses("panel-fill");
-          this.choosePanel(space, on ? null : id, cx);
-        })
+        .on_click((_e, cx) => this.choosePanel(space, on ? null : id, cx))
         .child(svg(icon).size(ICON))
         .when(labelled, (el) => el.child(label));
       return el.map(tipOn(t, `panel-${id}`, labelled ? null : label));
@@ -1169,12 +1144,7 @@ export default class Tabs extends View {
             .items_center()
             .gap(2)
             .when(sides.length > 0, (el) =>
-              el.child(
-                h_flex()
-                  .relative()
-                  .gap(PANEL_GAP)
-                  .children([panelFill(), ...sides.map(panelButton)].filter(Boolean)),
-              ),
+              el.child(h_flex().relative().gap(PANEL_GAP).children(sides.map(panelButton))),
             )
             .when(w?.buttons, (el) =>
               el.child(

@@ -2,7 +2,7 @@
 // each time, and one of those in the middle of a slide is what makes it stutter (docs/mods.md, "What a drawing costs").
 // Each mod keeps its own.
 
-// How long the slide of the fill between the pages' buttons takes with the draw before it, and a little more (page-buttons.js).
+// How long a page takes to come in after a press on its button, with the draw before it, and a little more.
 export const SLIDES = 360;
 let until = 0;
 const MOST = 1000;

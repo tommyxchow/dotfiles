@@ -15,7 +15,7 @@ import { figures } from "./figures.js";
 import { BETWEEN, CELL, GLYPH } from "./folded.js";
 import { count } from "./format.js";
 import { ICON, RAIL_W, ROW, TEXT, lookOf } from "./look.js";
-import { LIT, NEXT, NO_FILL, isStill, lit, more, slid } from "./motion.js";
+import { LIT, NO_FILL, isStill, lit, more } from "./motion.js";
 import { menuTall, openMenu } from "./open-menu.js";
 import { PAGES, shownPage, shownPages } from "./pages.js";
 import { SEARCH } from "./search.js";
@@ -145,7 +145,7 @@ const openPlaces = (page, at) =>
   openMenu(at, { width: 210, height: menuTall(Object.keys(PLACES).length + 2) }, { tab: "page", target: page.id });
 
 // One page's button. `width` is how wide it is, `icon` where its icon starts, and `fades` what its name is drawn with while it
-// shows or is on its way out. `inRow` is for one in a row, whose fill is the row's own, `makesRoom` says the row is sharing
+// shows or is on its way out. `inRow` is for one in a row, `makesRoom` says the row is sharing
 // out its room again, and `moves` is how it gets from one width to the next. `glyph` is how large its icon is.
 function pageButton(
   t,
@@ -169,7 +169,9 @@ function pageButton(
     says = unreadSays(unread),
     whole = wholeName(page);
   return (
-    lit(t, id, h_flex(), here ? more(t) : {})
+    // Held down it's filled as it will be once its page is there, so the press shows at once, and where it is. A fill that went over from
+    // the page before came late, on top of the one under the pointer.
+    lit(t, id, h_flex(), here ? more(t) : { press: lookOf(t).page })
       .relative()
       .h(tall)
       .w(width)
@@ -181,7 +183,7 @@ function pageButton(
       .font_medium()
       .text_color(up ? t.foreground : t.muted)
       .hover((s) => s.text_color(t.foreground))
-      .when(here && !inRow, (e) => e.bg(lookOf(t).page))
+      .when(here, (e) => e.bg(lookOf(t).page))
       // Up in this tab too, but not the one you're in or used last.
       .when(up && !here, (e) =>
         e.child(
@@ -287,40 +289,20 @@ export const pageColumn = (t) => [
 ];
 export const pageLine = (t, width = sidebarWidth()) => pagesAt(t, spots(width - 2 * EDGE - 1, false).all);
 
-// Which page was filled last, for each view, so its fill fades out where it was once no page is open.
-const filled = new WeakMap(),
-  tabs = new WeakMap(); // And in which tab.
-// The four in a row, each at its own place, over the one fill, which moves to the page you're on.
+// The page each view drew last, and in which tab.
+const drew = new WeakMap();
+// A page comes in where another was, so what can wait does until it's there. Going to another tab, the lists say which you're on.
+function waitsFor(motion) {
+  if (!motion) return;
+  const was = drew.get(motion),
+    now = { page: shownPage(), tab: focused()?.tab };
+  drew.set(motion, now);
+  if (was?.page && now.page && was.page !== now.page && was.tab === now.tab && !isStill()) hush(SLIDES);
+}
+// The four in a row, each at its own place.
 function pagesAt(t, all, { slides, named = false, fades } = {}) {
+  waitsFor(t.motion);
   const moves = isStill() ? undefined : (el, side) => el.transition(side, slides ?? { duration: 1 });
-  const page = PAGES.findIndex(({ id }) => id === shownPage()),
-    open = page >= 0,
-    was = filled.get(t.motion),
-    { motion } = t;
-  // The press draws the whole window, page and all, and a slide that began in that frame would be half over once it shows. So
-  // the fill goes two frames later, and what can wait does until it's there.
-  const waits =
-    open &&
-    was !== undefined &&
-    was !== page &&
-    Boolean(motion?.cx) &&
-    !isStill() &&
-    motion.asides.get("page-here")?.on;
-  // Going to another tab isn't only the fill's: the lists under it say which one you're on, and can't wait.
-  const here = focused()?.tab,
-    stays = tabs.get(motion) === here;
-  if (motion) tabs.set(motion, here);
-  if (waits) {
-    if (stays) hush(SLIDES);
-    motion.cx.timer.after(NEXT, (cx) => {
-      if (PAGES[page].id !== shownPage()) return;
-      filled.set(motion, page);
-      cx.notify();
-    });
-  } else if (open && motion) filled.set(motion, page);
-  const at = open && !waits ? page : (was ?? 0),
-    shows = (!isStill() && t.motion?.aside?.("page-here", open, "top")) || (open ? (el) => el : null);
-  const turns = t.motion?.asideMoves?.("page-here", at);
   const lefts = all.map((_, i) => all.slice(0, i).reduce((sum, { width }) => sum + width + GAP, 0)),
     moved = (el, ...sides) => (moves ? sides.reduce(moves, el) : el);
   return div()
@@ -328,23 +310,6 @@ function pagesAt(t, all, { slides, named = false, fades } = {}) {
     .flex_1()
     .min_w(0)
     .h(TALL)
-    .when(Boolean(shows), (e) =>
-      e.child(
-        slid(
-          shows(div().id("page-here"))
-            .absolute()
-            .top(0)
-            .left(lefts[at])
-            .w(all[at].width)
-            .h(TALL)
-            .rounded(lookOf(t).corner)
-            .bg(lookOf(t).page),
-          Boolean(slides ?? turns),
-          "left",
-          "width",
-        ),
-      ),
-    )
     .children(
       all.map((spot, i) =>
         moved(pageStop(t, PAGES[i], div().absolute().top(0).left(lefts[i]).w(spot.width).h(TALL)), "left", "width"),
@@ -364,7 +329,7 @@ function pagesAt(t, all, { slides, named = false, fades } = {}) {
 }
 // The top row's, each at its own place. They follow a drag of the sidebar at once. They slide where the names come or
 // go, since each icon goes to or from the middle of its button, and where the number of unread docs comes, goes or gets a
-// digit, since what it takes is shared among all four. The fill slides where you go to another page.
+// digit, since what it takes is shared among all four.
 export function pageRow(t, width) {
   const { named, all } = spots(width - rowStart() - EDGE - ENDS * buttonPx(width) - BREAK);
   const put =
