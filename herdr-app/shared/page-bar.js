@@ -12,7 +12,7 @@ import { figures, figuresPx } from "./figures.js";
 import { count } from "./format.js";
 import { textPx } from "./lines.js";
 import { ICON, ROW, TEXT, UI_FONT, lookOf, nested } from "./look.js";
-import { headLamp } from "./lamp.js";
+import { headEdge, headLamp } from "./lamp.js";
 import { Menu } from "./menu.js";
 import { Motion, NO_FILL, lit } from "./motion.js";
 import { BAR, lampIn, pageIn, pageOf, stillOpen } from "./pages.js";
@@ -112,7 +112,7 @@ export class PageBar {
   }
 
   // `pane` is Herdr's, with the page in it, and `bar` what the page says.
-  draw(t, { pane, tab, zoomed }, bar, cx) {
+  draw(t, { pane, tab, zoomed, focused = true }, bar, cx) {
     this.pane = pane;
     this.watching ??= cx.timer.every(200, (cx) => {
       for (const one of [this.places, this.projects, this.look, this.list, this.pile, this.asks]) one.closeIfLeft(cx);
@@ -203,7 +203,8 @@ export class PageBar {
           this.width = size.width / (settings().zoom ?? 1);
           cx.notify();
         })
-        .children(light ? [headLamp(t, light)] : [])
+        .children(light?.id && this.width > 0 ? [headLamp(t, light, this.width, !focused && !zoomed)] : [])
+        .child(headEdge(t, Boolean(light?.off)))
         .child(row)
         .when(Boolean(zoomed), (e) =>
           e.child(

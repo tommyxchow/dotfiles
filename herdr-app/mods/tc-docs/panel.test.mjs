@@ -2074,7 +2074,7 @@ test("the title and the bar count only what was asked today or yesterday, and ol
   assert.deepEqual([red(), green()], [false, true]);
 });
 
-test("the row over a page has the page's own lamp, on the list, on a doc and on none, and both go out while it's scrolled down", async () => {
+test("the row over a page has the page's own lamp, on the list, on a doc and on none, and scrolled down the page's goes out and the row keeps some of it", async () => {
   const files = {
       "ask.md": "# Ask\n\nVerdict: needs you: pick one.\n\nWords.\n",
       "good.md": "# Good\n\nVerdict: good, nothing for you.\n",
@@ -2102,11 +2102,12 @@ test("the row over a page has the page's own lamp, on the list, on a doc and on 
   docs.render(cx);
   assert.deepEqual(lamps("lamp-docs"), [1, 1], "neither before the other");
   for (const then of waits.splice(0)) then(cx);
-  assert.deepEqual(lamps("lamp-docs"), [0, 0], "and both at once");
+  const [page, head] = lamps("lamp-docs");
+  assert.ok(page === 0 && head > 0 && head < 1, "and both at once");
   docs.scrolls.get("list").y = 300;
   tick();
   settled();
-  assert.deepEqual(lamps("lamp-docs"), [0, 0]);
+  assert.equal(lamps("lamp-docs")[0], 0);
   docs.scrolls.get("list").y = 0;
   tick();
   settled();

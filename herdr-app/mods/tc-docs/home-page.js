@@ -462,7 +462,7 @@ export class HomePage {
     // The Inbox's own light, unless it's for something Home has no line for.
     // Docs draws it, over the row above the page too.
     const hue = id === HOME && light?.hue && (light.hue === "needs" ? said.needs : said.clear) ? light.hue : null;
-    this.light = id === HOME ? { id: "lamp-home", hue, waiting: light?.waiting, flares: true, left: at.left } : null;
+    this.light = id === HOME ? { id: "lamp-home", hue, waiting: light?.waiting, flares: true } : null;
     // Folding cards only makes sense where they were seen, and for ones known to be dealt with.
     if (id !== HOME || !view.needs || view.needs.stale) motion.forget(LEAVING);
     // In the room over the headline, which a short page doesn't have. A view of its own, since what turns there would redraw the page.

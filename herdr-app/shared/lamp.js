@@ -6,8 +6,8 @@
 // comes up behind it, since red over green on its way is brown. Nothing in it moves at rest.
 
 import { div, svg } from "gpui-kit";
-import { isDark, mix } from "./look.js";
-import { across, at, box, solid } from "./shapes.js";
+import { isDark, lookOf, mix } from "./look.js";
+import { across, at, box, down, solid } from "./shapes.js";
 
 const LAMP = "mods/tc-docs/lamp.svg",
   TALL = 1 / 4;
@@ -23,9 +23,9 @@ const LEVELS = [0.74, 0.83, 0.9, 0.96, 1],
   CLEAR = 0.86;
 export const levelOf = (waiting) => LEVELS[Math.min(LEVELS.length, Math.max(1, waiting ?? 1)) - 1];
 // How bright the glass's edge is, where it's lit: more, and it reads as a red rule under the bar. A page has none, since its open tab
-// comes down into it there. And how far a page's light fades toward its left side, or it would end there in one straight cut.
+// comes down into it there. And how far a page's light fades toward each side, or it would end there in one straight cut.
 const LIP = 0.5,
-  FADES = 190;
+  FADES = 120;
 // The red is gone soon after the words say so, and the green takes its time, which happens once, as the last thing is answered. Any
 // other change is quicker. What comes waits for the most of what goes, either way around.
 const GOES = { duration: 400, easing: "ease-in-out" },
@@ -38,12 +38,25 @@ const QUICK = { duration: 250, easing: "ease-out" },
 
 // `hue` is "needs", "clear" or null for no light. `x` is where the lamp stands, over the page's first words, `reach` how
 // far it lights to each side, `calm` how far the green does where that's less, `up` how far over its box the lamp is, and `page`
-// whether it's over a page, which it fades into on its left. `flares` is for a green that comes all at once, as the confetti does,
-// since the red is mostly out by then. `off` puts it out for now, whatever its color.
+// whether it's over a page `wide` px wide, which it fades into on both sides. `flares` is for a green that comes all at once, as the confetti does,
+// since the red is mostly out by then. `off` puts it out for now, whatever its color, or down to `dimmed` of its strength.
 export function lamp(
   t,
   id,
-  { hue, waiting = 1, x, reach, calm = reach, up = 0, strong = 1, page = false, flares = false, off = false },
+  {
+    hue,
+    waiting = 1,
+    x,
+    reach,
+    calm = reach,
+    up = 0,
+    strong = 1,
+    page = false,
+    wide = 0,
+    flares = false,
+    off = false,
+    dimmed = 0,
+  },
 ) {
   const dark = isDark(t),
     by = (dark ? 1 : 0.8) * strong,
@@ -85,7 +98,7 @@ export function lamp(
     .right(0)
     .h(high)
     .overflow_hidden()
-    .opacity(off ? 0 : 1)
+    .opacity(off ? dimmed : 1)
     .transition("opacity", off ? OUT : STEPS)
     .child(
       shown(
@@ -96,18 +109,55 @@ export function lamp(
       ),
     )
     .child(shown("clear", CLEAR, hue === "needs" ? QUICK : hue !== "clear" ? STEPS : flares ? FLARES : COMES, calm))
-    .when(page, (el) => el.child(solid(box(0, 0, FADES, high, 0), across(t.background, at(t.background, 0)))));
+    .when(page, (el) =>
+      el
+        .child(solid(box(0, 0, FADES, high, 0), across(t.background, at(t.background, 0))))
+        .child(solid(box(wide - FADES, 0, FADES, high, 0), across(at(t.background, 0), t.background))),
+    );
 }
 
-// Where it stands on a page whose words start at `left`: over the headline, wide enough to reach past it.
-const overWords = (left) => ({ x: left + 150, reach: 420, strong: 0.8, page: true });
+// Where it stands on a page `wide` px wide: over its middle, and lighting most of its top. Over the headline alone it read as something in a
+// corner. Past WIDEST it would come down over the first card, and under LEAST there'd be no light left to see.
+const LEAST = 260,
+  WIDEST = 720;
+const overPage = (wide) => ({
+  x: Math.round(wide / 2),
+  reach: Math.round(Math.max(LEAST, Math.min(WIDEST, wide * 0.44))),
+  strong: 0.85,
+  page: true,
+  wide,
+});
 // The row over a page is another mod's (page-bar.js), so each draws its own part of the one lamp, which stands at the pane's top edge.
-// `light` is what the page says of it, as { id, hue, waiting, left, flares, off }, and HEAD how tall that row is.
-const HEAD = 32;
-export const pageLamp = (t, { id, left, ...light }) => lamp(t, id, { ...light, ...overWords(left), up: HEAD });
-export const headLamp = (t, { id, left, ...light }) =>
+// `light` is what the page says of it, as { id, hue, waiting, flares, off }, `wide` how wide both are, and HEAD how tall that row is. Once
+// the page is scrolled, its own part goes out from behind the words, and the row, which has an edge then, keeps KEPT of its light.
+const HEAD = 32,
+  KEPT = 0.7;
+export const pageLamp = (t, { id, ...light }, wide) => lamp(t, id, { ...light, ...overPage(wide), up: HEAD });
+// Herdr fades a pane you aren't in by its layout's `veil`, and not the row over it, so the row's light does it itself, or it's cut in two there.
+const VEIL = 0.15;
+export const headLamp = (t, { id, ...light }, wide, veiled = false) =>
   div()
     .absolute()
     .inset_0()
     .overflow_hidden()
-    .child(lamp(t, id, { ...light, ...overWords(left) }));
+    .child(lamp(t, id, { ...light, ...overPage(wide), dimmed: KEPT }))
+    .when(veiled, (el) => el.child(div().id("head-veil").absolute().inset_0().bg(at(t.background, VEIL))));
+
+// The row's edge once the page has scrolled under it, so words end at a line and not in the open: a fine line at its foot, and a short
+// shadow under that, which the page draws. Both are there from the start, so they can fade in.
+const EDGE = { duration: 160, easing: "ease-out" },
+  SHADE = 10;
+const edged = (el, id, on) =>
+  el
+    .id(id)
+    .absolute()
+    .left(0)
+    .right(0)
+    .opacity(on ? 1 : 0)
+    .transition("opacity", EDGE);
+export const headEdge = (t, on) => edged(div(), "head-edge", on).bottom(0).h(1).bg(lookOf(t).rule);
+export const pageShade = (on, dark, wide) =>
+  edged(div(), "head-shade", on)
+    .top(0)
+    .h(SHADE)
+    .child(solid(box(0, 0, wide, SHADE, 0), down(at("#000000", dark ? 0.42 : 0.07), at("#000000", 0))));

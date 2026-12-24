@@ -44,22 +44,22 @@ test("red and green never mix: what comes waits for what goes, either way around
 });
 
 test("a page and the row over it draw one lamp between them, from the row's top, and neither has a lit line where they meet", () => {
-  const light = { id: "l", hue: "needs", waiting: 2, left: 40 },
+  const light = { id: "l", hue: "needs", waiting: 2 },
     t = dress(theme()),
-    page = pageLamp(t, light),
-    head = headLamp(t, light);
+    page = pageLamp(t, light, 900),
+    head = headLamp(t, light, 900);
   const box = (el) => findAll(el, (one) => one.elementId === "l-lamp")[0],
     places = (el) =>
       findAll(box(el), (one) => style(one, "w") !== undefined).map((one) =>
         ["left", "top", "w", "h", "opacity"].map((name) => style(one, name)),
       );
   assert.deepEqual(places(page), places(head));
-  assert.ok(places(page).length > 3);
+  assert.ok(places(page).length > 3 && places(page).every(([left, , w]) => Number.isFinite(left ?? 0) && w > 0));
   assert.equal(style(box(head), "top"), -0);
   assert.ok(style(box(page), "top") < 0, "it starts over the page");
   assert.ok(!places(page).some(([, , , h]) => h === 1), "a line there would cut the light in two");
   assert.deepEqual(
-    [true, false].map((off) => style(box(pageLamp(t, { ...light, off })), "opacity")),
+    [true, false].map((off) => style(box(pageLamp(t, { ...light, off }, 900)), "opacity")),
     [0, 1],
   );
 });

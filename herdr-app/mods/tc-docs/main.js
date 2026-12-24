@@ -281,14 +281,23 @@ import { figures, figuresPx } from "./shared/figures.js";
 import { called } from "./shared/hq.js";
 import { clock, count, datesOf, day, daysAgo, thousands } from "./shared/format.js";
 import { textPx, twoLines, wide } from "./shared/lines.js";
-import { pageLamp } from "./shared/lamp.js";
+import { pageLamp, pageShade } from "./shared/lamp.js";
 import { quoted } from "./shared/notice.js";
 import { glow, edgeRed } from "./glow.js";
 import { isNewSection, outlineOf, readingAt } from "./outline.js";
 import { headingOver, sectionsLeft, ChangesBar, Stepper, counted, landing, placed } from "./changes.js";
 import { keeps } from "./keeps.js";
 import { keepPlace, placeIn, minutesLeft } from "./places.js";
-import { FLOAT_TALL, FLOAT_UP, findSteps, floatBar, floatRow, floatRule } from "./shared/float-bar.js";
+import {
+  FLOAT_GAP,
+  FLOAT_TALL,
+  FLOAT_UP,
+  findSteps,
+  floatBar,
+  floatCorner,
+  floatRow,
+  floatRule,
+} from "./shared/float-bar.js";
 import {
   TEXT as TEXT_PX,
   ROW,
@@ -297,6 +306,7 @@ import {
   UI_FONT,
   WORDS_TALL,
   dress,
+  isDark,
   lookOf,
   mix,
   raised,
@@ -4323,7 +4333,6 @@ export default class Docs extends View {
       id: "lamp-docs",
       hue: !known ? null : all.needs.length ? "needs" : olds || hidden ? null : "clear",
       waiting: all.needs.length,
-      left,
     };
     this.sections = ["top", ...parts.map(({ key }) => key)];
     return div()
@@ -6055,7 +6064,7 @@ export default class Docs extends View {
           .child(this.header(t, doc, column)),
       );
     // Here and not in the header, which isn't drawn far down.
-    this.light = { id: `lamp-${doc.key}`, hue, waiting: needs ? asksIn(doc).length : 1, left };
+    this.light = { id: `lamp-${doc.key}`, hue, waiting: needs ? asksIn(doc).length : 1 };
     const pieces = this.inTime(doc, cx, (i) =>
         i
           ? child(
@@ -6744,19 +6753,23 @@ export default class Docs extends View {
   // does, both go out, and come back at its top. Both draw what was said and not what the page has just worked out, so they change in the same
   // frame: with the page first, the light was cut at the row for a moment each time it turned.
   lamp(t, cx) {
-    const { light } = this,
-      says = light && { ...light, off: this.isDown() },
-      said = this.at ? lampIn(this.at) : says;
-    if (JSON.stringify(says) !== JSON.stringify(said)) cx.timer.after(0, () => sayLamp(this.at, says)); // Not in a draw, since every mod draws again.
-    return said ? [pageLamp(t, said)] : [];
+    const says = { ...this.light, off: this.isDown() },
+      said = this.at ? (lampIn(this.at) ?? says) : says;
+    if (this.at && JSON.stringify(says) !== JSON.stringify(lampIn(this.at)))
+      cx.timer.after(0, () => sayLamp(this.at, says)); // Not in a draw, since every mod draws again.
+    return {
+      lamp: said.id ? [pageLamp(t, said, this.width)] : [],
+      shade: pageShade(Boolean(said.off), isDark(t), this.width),
+    };
   }
+  // An enlarged picture covers the page, so there's nothing under the row then.
   isDown() {
     const at = this.here(),
-      scroll = at === HOME ? this.home.scrolls.get(HOME) : this.scrolls.get(at ?? "list");
-    return (scroll?.offset().y ?? 0) > DOWN;
+      scroll = [HOME, AGENTS].includes(at) ? this.home.scrolls.get(at) : this.scrolls.get(at ?? "list");
+    return this.zoomed?.phase !== "open" && (scroll?.offset().y ?? 0) > DOWN;
   }
   followLamp(cx) {
-    if (this.at && this.light && this.isDown() !== Boolean(lampIn(this.at)?.off)) cx.notify();
+    if (this.at && this.isDown() !== Boolean(lampIn(this.at)?.off)) cx.notify();
   }
 
   render(cx) {
@@ -6922,7 +6935,7 @@ export default class Docs extends View {
               ]
             : [],
         )
-        .children(shows ? [...this.lamp(t, cx), shows] : [])
+        .children(shows ? (({ lamp, shade }) => [...lamp, shows, shade])(this.lamp(t, cx)) : [])
         .child(this.code.ruler(cx))
         .children(doc ? this.contentsMenu(t, doc) : [])
         .when(Boolean(shown), (e) =>

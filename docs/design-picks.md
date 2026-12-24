@@ -325,6 +325,7 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Lost:** ribbed glass and a lamp for each thing waiting, lit glass and a key that stays down, a light under the row and a spark along its steps. The cells as big as batteries and the needle dial were too much beside the rest.
 - **Why:** "I want things to like feel alive as if they're like actually working". So each one moves only as something real happens, and holds still the rest of the time.
 - **One look goes everywhere it's true.** On the button: "Is it weird that it's a one-off". It's on every main button now, one to a group, and the ones beside it are flat. The lamp is only where something can wait on me.
+- **Since:** later on 12/23 the lamp stands over the middle of a page and not over its headline: "It's only like in a corner. Before it was like the whole area".
 - **Source:** 12/23, questions 164 to 167 (`real-feel`). The cells, and which pages have the lamp, are a session's reading of my answers.
 
 ### Closing asks only when something would be lost
