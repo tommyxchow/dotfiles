@@ -320,6 +320,7 @@ const TICK = 200,
   AT_END = 5000,
   IDLE = 5000,
   NEAR_END = 160; // Reading, in ms and px.
+const BESIDE_BAR = 12; // What the fade over the page's foot leaves to the scroll bar.
 const DOWN = 8; // How far a page is scrolled, in px, for its lamp to go out.
 const RESTED = 1000; // How long a page holds still before other sessions are told where in it you are.
 const HOUR = 3_600_000; // How often tabs that have grown old are looked for.
@@ -2197,7 +2198,8 @@ export default class Docs extends View {
   // the page's last lines hold still as it comes and goes. One that grew more rows keeps their room until the doc is left.
   // One that ends over the bar's own place has all it needs on screen, so it takes no more than what's left of that and doesn't scroll.
   after(doc) {
-    const after = Math.max(AFTER, FLOAT_UP + (this.floated.key === doc.key ? this.floated.most : 0) + 2 * OVER_BAR);
+    const { most, tall } = this.floated.key === doc.key ? this.floated : { most: 0, tall: 0 }; // The box to write in takes its room only while it's up.
+    const after = Math.max(AFTER, FLOAT_UP + Math.max(most, tall) + 2 * OVER_BAR);
     return this.barAt(doc)?.top == null
       ? after
       : Math.min(after, Math.max(0, this.scrolls.get(doc.key).viewport_size().height - this.endOf(doc)));
@@ -6109,18 +6111,21 @@ export default class Docs extends View {
           )
           .children(scrollBar(t, `scroll-${doc.key}`, this.scrolls.get(doc.key))),
       )
-      .children(
-        this.floated.key === doc.key &&
-          this.floated.tall &&
-          this.floated.at &&
-          this.floated.at.top == null &&
-          !this.short()
-          ? [floatFade(t, `foot-${doc.key}`, this.width, this.floated.tall)]
-          : [],
-      )
-      .children(this.floats(t, doc, now, across, cx))
+      .children(this.foot(t, doc, across, this.floats(t, doc, now, across, cx)))
       .children(this.quoteButton(t, doc))
       .when(this.search.open, (e) => e.child(this.findBar(t, doc)));
+  }
+
+  // The bar with the fade behind it, which goes by where the bar was just put. It ends before the sections beside the text and before the scroll bar.
+  foot(t, doc, { list, outlined }, bar) {
+    const { at, tall } = this.floated,
+      fades = bar.length > 0 && tall > 0 && at && at.top == null && !this.short();
+    return [
+      ...(fades
+        ? [floatFade(t, `foot-${doc.key}`, outlined && !this.listAway ? list : this.width - BESIDE_BAR, tall)]
+        : []),
+      ...bar,
+    ];
   }
 
   // The one bar of a doc, over the page's foot or right under a short doc's last line. It's there as long as the doc is, and changes with what
@@ -6167,9 +6172,9 @@ export default class Docs extends View {
             .w(wide)
             .child(
               this.comments.writer(t, doc, {}, wide, false, true, () => {
+                this.comments.remove(doc, id); // First, so Undo has what was just typed too.
                 this.comments.box = null;
                 this.comments.blur();
-                this.comments.remove(doc, id);
               }),
             ),
         ],
@@ -6678,9 +6683,9 @@ export default class Docs extends View {
           true,
           on.spot &&
             (() => {
+              comments.remove(doc, id);
               comments.box = null;
               comments.blur();
-              comments.remove(doc, id);
             }),
         ),
     };

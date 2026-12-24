@@ -314,6 +314,15 @@ test("a doc that ends over the foot has its bar right under the last line, and o
   assert.equal(foot[0], undefined);
   assert.ok(foot[1] >= 0);
   assert.ok(page.at("comment-whole") && page.at("to-top"));
+  const after = () => docs.after(docs.doc()),
+    room = after();
+  docs.floated.tall = 40;
+  docs.floated.at = { top: 100 }; // As it was before the doc grew.
+  assert.ok(page.at(`foot-${KEY}`), "the page fades behind it in the same draw");
+  docs.floated.tall = 250; // The box to write in, grown.
+  assert.ok(after() >= 250, "the last lines scroll clear of a tall box");
+  docs.floated.tall = 40;
+  assert.equal(after(), room, "and its room goes with it");
 });
 
 test("the bar of a doc that has just opened isn't seen until it's known where it goes, and never stays unseen", async () => {

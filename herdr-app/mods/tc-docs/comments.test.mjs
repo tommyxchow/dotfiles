@@ -702,6 +702,21 @@ test("a comment on the whole doc keeps its words however its box is left, and an
   assert.match(page.sent[0][2], /on the whole doc\n   All good\.$/);
 });
 
+test("a saved comment on the whole doc, removed right after typing more, comes back with all of it", async () => {
+  const page = await open(),
+    { comments } = page.docs;
+  await page.click("comment-whole");
+  page.type("First words.");
+  await page.click("comment-add");
+  const [id] = ids();
+  await page.click(`edit-${id}`);
+  page.type("First words. And more.");
+  await page.click("comment-remove");
+  assert.equal(comments.box, null);
+  await page.click(`undo-${id}`);
+  assert.equal(kept().list[0].text, "First words. And more.");
+});
+
 // ---- on an enlarged picture
 
 const PICTURES =
