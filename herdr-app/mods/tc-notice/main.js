@@ -7,7 +7,8 @@
 //   has no room to say (card.js).
 
 import { View, div } from "gpui-kit";
-import { checking, closeOverlay, props, terminals, theme } from "herdr";
+import { checking, closeOverlay, props, theme } from "herdr";
+import { latest } from "./shared/lists.js";
 import { LOOKS_MS, NoticeCard } from "./card.js";
 import { dress } from "./shared/look.js";
 import { Motion } from "./shared/motion.js";
@@ -18,7 +19,7 @@ import { isLimited, waitingOn } from "./shared/waiting.js";
 
 // What the agent said, or that it's at its usage limit.
 function wordsOf(address) {
-  const k = terminals().find((one) => one.address === address),
+  const k = latest().find((one) => one.address === address),
     says = isLimited(k) ? waitingOn(k) : (k?.report?.msg ?? k?.report);
   return typeof says === "string" ? spoken(says) : "";
 }

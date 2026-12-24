@@ -6,7 +6,8 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { hc, panes, terminals } from "herdr";
+import { hc, panes } from "herdr";
+import { terminals } from "./shared/one-read.js";
 import { openFinished } from "./finished.js";
 import { LINE_PX, goTo, line } from "./parts.js";
 import { appIcon } from "./shared/app-icon.js";

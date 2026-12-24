@@ -1,4 +1,5 @@
-import { layout, setShared, shared } from "herdr";
+import { layout, shared } from "herdr";
+import { setShared } from "./shared/one-read.js";
 import { CUSTOM } from "./shared/custom.js";
 import { BETWEEN, LETTERS_LEAST, blocksTall, panelId, stacked } from "./shared/folded.js";
 import { HeldList, Resting } from "./shared/held-list.js";

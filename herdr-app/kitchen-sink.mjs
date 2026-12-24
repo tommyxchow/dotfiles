@@ -70,6 +70,7 @@ function put(from, to, { up = "..", instead = {} } = {}) {
         : text
             .replaceAll('from "gpui-kit"', `from "${up}/sink-kit.js"`)
             .replaceAll('from "herdr"', `from "${up}/sink-world.js"`)
+            .replaceAll("globalThis.tcLists", "globalThis.sinkLists") // The window's own panels go on hearing of its sessions.
             .replaceAll('from "fs/promises"', `from "${up}/sink-fs.js"`)
             .replaceAll('"./shared/', `"${up}/shared/`),
     );

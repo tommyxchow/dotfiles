@@ -9,7 +9,8 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { focused, layout, run, setShared, shared } from "herdr";
+import { focused, layout, run, shared } from "herdr";
+import { setShared } from "./one-read.js";
 import { PLACES, pressPage } from "./docs-open.js";
 import { figures } from "./figures.js";
 import { BETWEEN, CELL, GLYPH } from "./folded.js";

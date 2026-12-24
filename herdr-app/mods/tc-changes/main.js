@@ -218,7 +218,6 @@ import {
   spaces,
   panes,
   focused,
-  terminals,
   exec,
   home,
   readTextFile,
@@ -229,12 +228,13 @@ import {
   nextCommand,
   run,
   shared,
-  setShared,
   props,
   layout,
   notify,
   checking,
 } from "herdr";
+import { terminals, setShared } from "./shared/one-read.js";
+import { soon } from "./shared/lists.js";
 import {
   LIMITS,
   COMPARE,
@@ -941,7 +941,7 @@ export default class Changes extends View {
     this.wasTyping = checking() ? null : keeps.back();
     if (this.wasTyping && keeps.mine(this.wasTyping)) this.comeBack(this.wasTyping.was);
     if (this.wasTyping) cx.timer.after(OVERDUE_MS + 100, (cx) => this.typeOn(cx)); // Nothing draws it while a load hangs.
-    this.refresh(cx);
+    soon(cx, (cx) => this.refresh(cx));
     // herdr-app check tears the view down after its first render and reports a timer or
     // command loop still waiting as stranded, so a check renders the first load only.
     if (checking()) return;

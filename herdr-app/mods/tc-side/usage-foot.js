@@ -11,6 +11,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { appHome, checking, exec, home, readTextFile, shared, window } from "herdr";
 import { terminals } from "./shared/one-read.js";
+import { soon } from "./shared/lists.js";
 import { HeavySessions, OLD_MS, gigabytes } from "./heavy-sessions.js";
 import { LeftoverRows } from "./leftover-rows.js";
 import { Easing, RING, meter } from "./meters.js";
@@ -94,7 +95,7 @@ export class Usage {
     }
     if (persist && !checking()) {
       cx.timer.every(TICK_MS, (cx) => this.tick(cx));
-      this.tick(cx);
+      soon(cx, (cx) => this.tick(cx));
     }
   }
 

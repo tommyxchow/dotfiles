@@ -20,11 +20,11 @@ import {
   layout,
   panes,
   readTextFile,
-  setShared,
   shared,
   window as frame,
   writeTextFile,
 } from "herdr";
+import { setShared } from "./one-read.js";
 import { counting } from "./counted.js";
 import { BAR, MOD, pageIn } from "./pages.js";
 import { DOWN, PARTS, PLACES, TOGGLES, partOf } from "./part-names.js";

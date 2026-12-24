@@ -4,7 +4,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, TextView, Textarea, TextareaState } from "gpui-base";
-import { home, run, shared, setShared, terminals } from "herdr";
+import { home, run, shared } from "herdr";
 import { isFinished, needsYou, taskName, whenIn } from "./docs.js";
 import { questionsIn, missedSome, pictureOf, isAnswered, leavesOut, answerText } from "./questions.js";
 import { commentsText } from "./comment-store.js";
@@ -15,7 +15,7 @@ import { copyImage, state, setDone, askAgain, followSends, keyNow, stillAsRead }
 import { plain, resolvePath } from "./shared/markdown.js";
 import { sessionFinder } from "./shared/doc-session.js";
 import { isAgent, sessionName } from "./shared/sessions.js";
-import { read } from "./shared/one-read.js";
+import { read, setShared, terminals } from "./shared/one-read.js";
 import {
   ANSWERS,
   BOARD_ANSWERS,

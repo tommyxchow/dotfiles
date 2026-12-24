@@ -6,10 +6,10 @@
 // null, `number` the pull request's or null, `where` the systems it failed on, `by` the names of the sessions that could have
 // pushed it, open or closed, `from` the addresses of those that are open, and `testing` is set while CI runs on a newer push there.
 
-import { appHome, exec, setShared, shared } from "herdr";
+import { appHome, exec, shared } from "herdr";
 import { deliver, isHeld, isLate, onItsWay, waitsIn } from "./deliver.js";
 import { called, isHq } from "./hq.js";
-import { panes, read, spaces, terminals } from "./one-read.js";
+import { panes, read, setShared, spaces, terminals } from "./one-read.js";
 import { projectIn, projectOf, spaceOf } from "./projects.js";
 import { sessionName } from "./sessions.js";
 import { startAgent } from "./start-agent.js";

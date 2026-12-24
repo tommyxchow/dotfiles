@@ -54,6 +54,14 @@ test("with another app in front the system says an agent needs you, and no quote
   assert.deepEqual(dashed.slice(2, 4), ["herdr", "-e do shell script"]);
 });
 
+test("it says what the agent asks now, which no other panel has heard of yet", (t) => {
+  const was = globalThis.tcLists.lender;
+  t.after(() => (globalThis.tcLists.lender = was));
+  globalThis.tcLists.lender = { list: [{ address: "k1", report: { msg: "Running the tests" } }], at: Infinity };
+  const [[, args]] = open(agent("error"), away("macos")).ran;
+  assert.equal(args.at(-1), 'Approve Bash: git push "it\'s"');
+});
+
 test("a card says its notice whole, goes back into the row by itself, and its × puts the notice away", () => {
   const LOOKS = 8000 / 100 + 5,
     up = (lit) => {

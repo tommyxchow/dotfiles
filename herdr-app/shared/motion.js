@@ -6,6 +6,7 @@ import { div, svg } from "gpui-kit";
 import { checking, exec, props, settings, window } from "herdr";
 import { ICON, lookOf, raised } from "./look.js";
 import { inDraw } from "./one-read.js";
+import { follow } from "./lists.js";
 import { followCodeFont } from "./code-font.js";
 import { drawnBy } from "./counted.js";
 import { CUT, failed, panelIn } from "./error-log.js";
@@ -310,6 +311,8 @@ export class Motion {
     this.keysDrawn = new Set();
     this.box = { way: 0, nth: 0 };
     this.pressedAt = new Map();
+    this.used = new Set(); // What the last draw used of Herdr's lists, and whether only news of those asked for the next (lists.js).
+    this.byLists = false;
   }
   // A press on a control by its name, which is what lets it move: a key or a command changes it at once.
   presses(name) {
@@ -341,15 +344,17 @@ export class Motion {
         if (this.missed) cx.notify();
       });
     }
+    this.used = new Set();
     let el;
     try {
-      el = drawnBy(() => inDraw(draw));
+      el = drawnBy(() => inDraw(draw, this.used));
     } catch (e) {
       this.told = true;
       if (!checking()) failed({ panel: panel(), drawing: this.last, says: e?.message ?? e, stack: e?.stack });
       throw e;
     }
     this.whole = true;
+    follow(this, cx);
     if (this.turns) this.turnSoon();
     return el;
   }

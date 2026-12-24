@@ -287,6 +287,12 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   - **A redraw runs a view's whole script, and then Herdr lays out the whole panel around it**, about 11ms for the sidebar. So what
     follows the pointer, a scroll or typing gets the smallest view that can redraw by itself (`RowViews.part` or `row`), and asks for a
     redraw only when something it shows changed. A push of the Inbox's confetti drew all of the Inbox, up to 34ms; in its own view it's 7.
+  - **Take the terminals and `setShared` from `shared/one-read.js`, never from "herdr"** (a test holds it). Herdr draws every panel that
+    ever read its list of terminals each time anything in it changes, and with nine sessions one says something every second or two: 60 ms
+    of drawing each time, which was most of the lag on 12/24. Now one row reads the list for all, and wakes only the views whose last draw
+    used what's new (`shared/lists.js`). So read a session's facts in the draw, and only those you show: a view that reads
+    `labels.ctx` is drawn at each change of it. A panel that reads them as it starts waits a moment for that row (`soon`).
+    `node herdr-app/stress.mjs --talk` (a minute) fails when one such change costs over 25 ms.
   - **In a list of rows in views of their own, give each a `look`** (`shared/row-views.js`): one string of everything the row is drawn from.
     While it stays the same the row isn't drawn again with the list. What's missing from it goes stale without an error, so the list
     gets a test with `keepRows` (`test/kept-rows.mjs`), which compares every kept row with a fresh one after each change you list.

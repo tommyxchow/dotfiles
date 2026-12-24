@@ -4,7 +4,8 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { closeOverlay, props, settings, terminals } from "herdr";
+import { closeOverlay, props, settings } from "herdr";
+import { terminals } from "./shared/one-read.js";
 import { appIcon } from "./shared/app-icon.js";
 import { solidButton, textButton } from "./shared/buttons.js";
 import { count } from "./shared/format.js";

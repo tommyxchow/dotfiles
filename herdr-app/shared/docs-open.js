@@ -3,8 +3,8 @@
 // wherever the menu on a page last put one. `openAt` puts one on the side you pick. What to show travels through shared state, since a command only
 // reaches a page on screen.
 
-import { appHome, exec, machines, focused, run, shared, setShared, home, notify } from "herdr";
-import { panes, spaces } from "./one-read.js";
+import { appHome, exec, machines, focused, run, shared, home, notify } from "herdr";
+import { panes, setShared, spaces } from "./one-read.js";
 import { DOC_FOLDERS, taskOf } from "./docs-page.js";
 import { pageSending } from "./doc-answers.js";
 import { leftIn, sayDoc, titleAt } from "./doc-tab.js";

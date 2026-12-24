@@ -99,7 +99,6 @@ import {
   spaces,
   panes,
   focused,
-  terminals,
   exec,
   home,
   readTextFile,
@@ -109,11 +108,11 @@ import {
   window,
   nextCommand,
   shared,
-  setShared,
   props,
   run,
   checking,
 } from "herdr";
+import { terminals, setShared } from "./shared/one-read.js";
 import { readdir } from "fs/promises";
 import {
   kindOf,

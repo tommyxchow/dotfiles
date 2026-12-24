@@ -59,7 +59,6 @@ import {
   theme,
   settings,
   shared,
-  setShared,
   nextCommand,
   checking,
   props,
@@ -218,7 +217,8 @@ import { capital, named, shownLetter } from "./shared/decision.js";
 import { answersTo, askedAt, isChanged } from "./shared/doc-answers.js";
 import { isUnsent } from "./shared/sent-back.js";
 import { Widths } from "./shared/widths.js";
-import { oneRead, read, terminals, TIMER } from "./shared/one-read.js";
+import { oneRead, read, setShared, terminals, TIMER } from "./shared/one-read.js";
+import { lend } from "./shared/lists.js";
 import { isMissing, partsOf, openFile, openOutside } from "./shared/open-file.js";
 import { isWeb, openOut } from "./shared/outward.js";
 import { saysIn } from "./shared/link-says.js";
@@ -821,6 +821,7 @@ export default class Docs extends View {
     }
     // A check renders once and reports anything still waiting, so it loads nothing.
     if (checking()) return;
+    if (this.row) lend(this.motion, cx);
     firstRun();
     this.wasTyping = this.row || this.onlyPicture ? null : keeps.back();
     if (this.onlyPicture && !this.onlyPicture.doc) {

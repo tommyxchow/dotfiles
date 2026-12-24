@@ -27,17 +27,16 @@ import { View, div } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import {
   checking,
+  focused,
   layout,
   machines,
   openOverlay,
   panes,
   props,
   run,
-  setShared,
   settings,
   shared,
   spaces,
-  terminals,
   theme,
   updates,
   window,
@@ -88,7 +87,7 @@ import { Motion, afterScroll, foldArrow, lights, swap } from "./shared/motion.js
 import { keysFor } from "./shared/shortcut.js";
 import { tipOn } from "./shared/tip.js";
 import { YOURS, rowMark } from "./shared/work-states.js";
-import { inDraw } from "./shared/one-read.js";
+import { agents, inDraw, setShared, terminals, writes } from "./shared/one-read.js";
 import { RowViews, onView } from "./shared/row-views.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { SESSION_FACTS, SESSION_SHOWN, SHOWN_LASTS } from "./shared/session-window.js";
@@ -131,7 +130,10 @@ export default class SheetSide extends View {
     // in a view, eight times a second for as long as any agent works. It does the same for one in this view while a scroll bar
     // or a menu is in it too, so those are views of their own (agentList).
     let onList = null;
-    const redraw = () => onList(() => {});
+    const redraw = () => {
+      this.asked = true;
+      onList(() => {});
+    };
     if (this.part === "lists") {
       this.part = "agents";
       this.split = new Split();
@@ -1024,13 +1026,32 @@ export default class SheetSide extends View {
         // Herdr draws only the views it placed when a doc, a session or anything shared changes, so the ones in here are told.
         // Not in the middle of a slide, which another draw of the window would take a frame from. A fold can't wait for that: the
         // next draw would show the lists as they were.
+        // News of the terminals alone wakes them by itself, where they show any of it (shared/lists.js), so with nothing else new they're
+        // left alone. Ten seconds is for what this can't see.
+        const { byLists } = this.motion,
+          rest = JSON.stringify([
+            writes(),
+            width,
+            focused(),
+            window(),
+            settings(),
+            theme(),
+            agents(),
+            panes(),
+            spaces(),
+            machines(),
+            layout(),
+          ]),
+          onlyLists = byLists && !this.asked && rest === this.toldOf && Date.now() - this.toldAt < 10_000;
+        this.motion.byLists = this.asked = false;
+        if (!onlyLists) Object.assign(this, { toldOf: rest, toldAt: Date.now() });
         const tells = (cx) => {
           this.telling = null;
           for (const one of this.over) cx.notify(one);
         };
         if (!checking()) {
           if (flips) cx.timer.after(0, tells);
-          else this.telling ??= cx.timer.after(hushed(), tells);
+          else if (!onlyLists) this.telling ??= cx.timer.after(hushed(), tells);
         }
         return this.column(list, over, cx);
       }

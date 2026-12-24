@@ -3,7 +3,8 @@
 // or an agent never asks. The question is ours (tc-ask), and stays true while it's open, so it's worked out here on each draw.
 // A space that holds only idle shells and our own pages is the exception, and closes at once.
 
-import { notify, openOverlay, panes, run, spaces, terminals } from "herdr";
+import { notify, openOverlay, panes, run, spaces } from "herdr";
+import { terminals } from "./one-read.js";
 import { openDialog } from "./dialog.js";
 import { pageSending } from "./doc-answers.js";
 import { count } from "./format.js";

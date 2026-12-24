@@ -6,7 +6,8 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
-import { exec, hc, home, notify, readTextFile, settings, terminals } from "herdr";
+import { exec, hc, home, notify, readTextFile, settings } from "herdr";
+import { terminals } from "./shared/one-read.js";
 import {
   biggestFirst,
   CAPS,

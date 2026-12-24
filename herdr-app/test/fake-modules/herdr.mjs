@@ -43,6 +43,13 @@ function defaults() {
 // The promises of nextCommand still waiting for a command.
 const heard = [];
 
+const keeper = {
+  get list() {
+    return terminals();
+  },
+  at: Infinity,
+  lost: false,
+};
 export const host = {
   state: defaults(),
   ran: [],
@@ -53,6 +60,10 @@ export const host = {
     this.order = null;
     this.slow = false;
     heard.length = 0;
+    // In the app the row for Docs keeps the terminals for every panel (shared/lists.js), so here too somebody does, with what a test says
+    // there is. A row that a test opens takes that over until the next one.
+    globalThis.tcLists ??= { ears: new Set() };
+    globalThis.tcLists.lender = keeper;
     globalThis.tcKept?.facts.clear(); // What tell.js hasn't put in shared state yet.
     globalThis.localStorage = storage(state.localStorage);
   },
@@ -70,11 +81,16 @@ export function storage(entries = {}) {
     store,
   };
 }
-host.reset();
 
+host.reset();
 export const agents = () => host.state.agents;
 // New objects on every call, as Herdr gives: one is told from another by its address.
-export const terminals = () => host.state.terminals.map((k) => ({ ...k }));
+export const terminals = () =>
+  host.state.terminals.map((k) => ({
+    ...k,
+    ...(k.labels && { labels: { ...k.labels } }),
+    ...(k.report && typeof k.report === "object" && { report: { ...k.report } }),
+  }));
 export const spaces = () => host.state.spaces;
 // Herdr lists every pane in every tab, so an agent a test gives a pane is in one of them.
 export const panes = () => {

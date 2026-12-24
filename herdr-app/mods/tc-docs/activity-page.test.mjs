@@ -101,6 +101,8 @@ async function open(entries = SOME, { width = 1400, height = 1000, ...state } = 
     docs.me = "p";
     docs.activity.pieces.ahead = Infinity;
     while (!docs.activity.log.ready || !docs.docs) await turn();
+    draw(); // From its first draw on it listens for news of the sessions (shared/lists.js), for as long as it's open too.
+    ended();
     cx.spawn = (fn) => {
       started.add(Promise.resolve(fn(cx)));
     };

@@ -1,14 +1,8 @@
 // Reads Herdr's shared state once for a stretch of work. Herdr copies a value whole each time it's
 // asked for, so a draw or a timer that asks again for each doc or piece spends most of its time copying.
 
-import {
-  agents as agentsNow,
-  panes as panesNow,
-  setShared,
-  shared,
-  spaces as spacesNow,
-  terminals as terminalsNow,
-} from "herdr";
+import { agents as agentsNow, panes as panesNow, setShared as setNow, shared, spaces as spacesNow } from "herdr";
+import { terminals as terminalsNow, terminalsFor } from "./lists.js";
 
 let held = null,
   since = 0, // What's been read in the stretch under way, by key, and when it began.
@@ -23,6 +17,14 @@ export function read(key) {
   if (!under()) return shared(key);
   if (!held.has(key)) held.set(key, shared(key));
   return held.get(key);
+}
+// Every panel's writes go through here, and `writes` says how many there have been. Each has Herdr draw every panel, which one that was only
+// woken for the list of terminals has to tell from that (tc-side/main.js).
+const wrote = (globalThis.tcWrote ??= { times: 0 });
+export const writes = () => wrote.times;
+export function setShared(key, value) {
+  wrote.times++;
+  setNow(key, value);
 }
 export function write(key, value) {
   held?.delete(key);
@@ -47,24 +49,37 @@ export function oneRead(work, longest = LONGEST) {
 
 // The same for the lists Herdr hands out whole at each asking, over a tenth of a millisecond apiece with a few sessions open: in
 // one draw they can't change, so it asks once. In a press or a timer each asking is a new one, since a command may just have run.
-// They're to read and never to change.
-export const inDraw = (draw) =>
-  oneRead(() => {
-    held.drawn = true;
-    return draw();
-  });
+// They're to read and never to change. `used` hears what the draw used of the terminals (lists.js).
+let using = null;
+export function inDraw(draw, used = null) {
+  const was = using;
+  using = used;
+  try {
+    return oneRead(() => {
+      held.drawn = true;
+      return draw();
+    });
+  } finally {
+    using = was;
+  }
+}
 const once = (now) => () => {
   if (!under() || !held.drawn) return now();
   if (!held.has(now)) held.set(now, now());
   return held.get(now);
 };
+export const isDrawing = () => Boolean(under() && held.drawn);
 // And for what's worked out from them, under `key`, which several of the things done in one draw each want.
 export function onceADraw(key, make) {
   if (!under() || !held.drawn) return make();
   if (!held.has(key)) held.set(key, make());
   return held.get(key);
 }
-export const terminals = once(terminalsNow),
-  agents = once(agentsNow),
+export function terminals() {
+  if (!under() || !held.drawn) return using ? terminalsFor(using) : terminalsNow();
+  if (!held.has(terminals)) held.set(terminals, terminalsFor(using));
+  return held.get(terminals);
+}
+export const agents = once(agentsNow),
   panes = once(panesNow),
   spaces = once(spacesNow);

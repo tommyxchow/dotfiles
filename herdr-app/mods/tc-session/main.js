@@ -10,7 +10,8 @@
 
 import { View, div } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { agents, checking, closeOverlay, exec, panes, props, run, shared, spaces, terminals, theme } from "herdr";
+import { agents, checking, closeOverlay, exec, panes, props, run, shared, spaces, theme } from "herdr";
+import { terminals } from "./shared/one-read.js";
 import { appIcon } from "./shared/app-icon.js";
 import { iconButton, textButton } from "./shared/buttons.js";
 import { openDoc } from "./shared/docs-open.js";

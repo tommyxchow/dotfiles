@@ -63,6 +63,7 @@ export const worldOf = (given = {}) => ({
   facts: new Map(),
   hears: new Map(),
   notices: { list: [], n: 0, card: null, lit: new Set() },
+  lists: { lender: null, ears: new Set() }, // Nobody keeps the terminals for a page, so it reads its own (shared/lists.js).
 });
 // The one of whatever is no page.
 export const base = { ...worldOf(), isPage: false };
@@ -83,8 +84,9 @@ export function enter(one) {
   const was = world.now;
   if (was !== one) forget();
   world.now = one;
-  const { tcTold, tcKept, tcNotices } = globalThis;
+  const { tcTold, tcKept, tcNotices, sinkLists } = globalThis;
   if (tcNotices) (Object.assign(was.notices, tcNotices), Object.assign(tcNotices, one.notices));
+  if (sinkLists) (Object.assign(was.lists, sinkLists), Object.assign(sinkLists, one.lists));
   if (tcTold) tcTold.by = one.told;
   if (tcKept) Object.assign(tcKept, { facts: one.facts, hears: one.hears });
   globalThis.sinkHost?.(one); // A test's own stand-in.

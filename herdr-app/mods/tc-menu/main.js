@@ -12,7 +12,8 @@
 
 import { View, div, svg } from "gpui-kit";
 import { ScrollHandle, h_flex, v_flex } from "gpui-base";
-import { closeOverlay, knownAgents, props, setShared, shared, spaces, theme } from "herdr";
+import { closeOverlay, knownAgents, props, shared, spaces, theme } from "herdr";
+import { setShared } from "./shared/one-read.js";
 import {
   agentRows,
   checkoutOf,

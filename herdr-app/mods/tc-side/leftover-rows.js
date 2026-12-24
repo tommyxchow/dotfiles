@@ -5,7 +5,7 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { terminals } from "herdr";
+import { terminals } from "./shared/one-read.js";
 import { ENDS, SIZE_PX, sized } from "./heavy-sessions.js";
 import { LINE_PX, line } from "./parts.js";
 import { iconButton } from "./shared/buttons.js";

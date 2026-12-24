@@ -40,6 +40,8 @@ function context() {
     },
     ticks: [],
   };
+  const due = []; // What was asked for once a draw or a press is over.
+  cx.soon = (cx) => due.splice(0).forEach((fn) => fn(cx));
   cx.sleep = () => Promise.resolve();
   cx.spawn = (fn) => {
     fn(cx);
@@ -53,7 +55,7 @@ function context() {
   cx.timer = {
     every: (_ms, fn) => cx.ticks.push(fn),
     after(ms, fn) {
-      if (!ms) cx.soon = fn;
+      if (!ms) due.push(fn);
     },
   };
   return cx;

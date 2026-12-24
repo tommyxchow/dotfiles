@@ -2,7 +2,8 @@
 // panel. Each view keeps its own choice, for every copy of its panel: two readers of different things
 // want different widths, and the same one shouldn't change between the side panel and a tab.
 
-import { shared, setShared } from "herdr";
+import { shared } from "herdr";
+import { setShared } from "./one-read.js";
 import { toggleButton } from "./buttons.js";
 import { TEXT_WIDTH } from "./page.js";
 

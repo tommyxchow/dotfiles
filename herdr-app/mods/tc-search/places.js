@@ -3,7 +3,8 @@
 // (a drawn one), `state` (an agent's) and `at` (when a doc was saved).
 
 import { div } from "gpui-kit";
-import { agents, home, panes, run, shared, spaces, terminals } from "herdr";
+import { agents, home, panes, run, shared, spaces } from "herdr";
+import { terminals } from "./shared/one-read.js";
 import { appIcon } from "./shared/app-icon.js";
 import { goToSession } from "./shared/doc-session.js";
 import { openDoc, openPage, slash } from "./shared/docs-open.js";

@@ -3,8 +3,8 @@
 // one it's for looks for news on its own timer and draws itself. Nothing here outlives Herdr, so what has to goes in shared
 // state as well.
 
-import { setShared, window } from "herdr";
-import { read } from "./one-read.js";
+import { window } from "herdr";
+import { read, setShared } from "./one-read.js";
 
 const all = (globalThis.tcTold ??= { news: 0, by: new Map() });
 

@@ -3,6 +3,7 @@
 //   node herdr-app/stress.mjs [size...] [--code <herdr-app folder>] [--lamp-off] [--keep] [--json <file>]
 //   node herdr-app/stress.mjs --pointer [--code <herdr-app folder>]
 //   node herdr-app/stress.mjs --installs [--code <herdr-app folder>]
+//   node herdr-app/stress.mjs --talk [--code <herdr-app folder>]
 //
 // `--pointer` takes about two minutes, and about two more when something is over the limit, and is for a change to a panel: it sweeps the pointer over the Inbox with confetti lying there, over
 // the agents, over Home, over the Agents page, over a page of links and over a picture with the marker down, and fails (exit 1) when one draw of ours takes over 16ms, which is a frame. Windows only, since a Mac asks
@@ -13,6 +14,9 @@
 // `--installs` takes about two minutes: it saves a shared file four times over, as installs do, and fails when that leaves too much in the
 // memory all panels share, or too many things our panels still wait for. It's for a change to what a panel keeps at the top of a file, or
 // to what it asks for as it starts.
+//
+// `--talk` takes about a minute: twelve sessions at work say how full they are and what they do, as real ones do all day, and it fails when one
+// such change has our panels draw for too long. It's for a change to what a panel reads of the sessions, or to how it's told of them.
 //
 // A size is how many times my real one: 1 is 3 spaces, 12 agents in two projects, 300 docs, 300 asks and 18 questions (December 2026). With none it takes 1 and 5.
 // `--lamp-off` draws no light over the pages, to see what it costs. `--keep` leaves the window open and prints how to close it.
@@ -860,6 +864,55 @@ export function waitsOf([{ waits: from }, { waits: to }]) {
   };
 }
 
+// ---- what the sessions say
+
+// Each change was 60ms of drawing until 2026-12-24, since every panel drew itself for it, and with nine sessions one comes every second or
+// two. Now only what shows it does (shared/lists.js).
+const TALK_MS = 8000,
+  EVERY_MS = 400,
+  A_CHANGE_MS = 25;
+async function talk({ app, steps }) {
+  const hc = coreOf(dirname(app)),
+    { terminals } = JSON.parse(await hc("ls", "--json")),
+    results = [];
+  const whileThey = async (name, says) => {
+    let over = false,
+      times = 0;
+    const saying = (async () => {
+      for (; !over; times++) {
+        await says(times);
+        await sleep(EVERY_MS);
+      }
+    })();
+    const [step] = await steps([{ name, what: "rest", wait: TALK_MS, whole: true, atOnce: true }]);
+    over = true;
+    await saying;
+    results.push({ ...step, times });
+  };
+  await steps([{ name: "Settling", what: "rest", wait: 4000, whole: true }]);
+  await whileThey("how full a session is", (i) =>
+    hc("label", terminals[i % terminals.length].address, `ctx=${10 + (i % 60)}% ${i}K/400K`),
+  );
+  // What a session does it prints itself, so this is one more session.
+  const says = `let i = 0; setInterval(() => process.stdout.write("\\x1b]7501;state=working:app=claude-code:msg=" + Buffer.from("Step " + i++).toString("base64") + "\\x1b\\\\"), ${EVERY_MS})`;
+  await hc("run", "--bg", "--json", "--no-notify", "--no-parent", "--", process.execPath, "-e", says);
+  await steps([{ name: "Settling", what: "rest", wait: 3000, whole: true }]);
+  await whileThey("what a session does", () => {});
+  return results;
+}
+export function talkOf({ name, drawing, times, panels = {} }) {
+  const each = drawing / times,
+    over = !(each <= A_CHANGE_MS),
+    most = Object.entries(panels)
+      .sort(([, a], [, b]) => b.ms - a.ms)
+      .slice(0, 3)
+      .map(([panel, { draws, ms }]) => `${panel} ${ms}ms in ${draws}`);
+  return {
+    over,
+    says: `${over ? "OVER" : "ok  "}  a change to ${name} has our panels draw for ${each.toFixed(1)}ms (at most ${A_CHANGE_MS}); most went to ${most.join(", ")}`,
+  };
+}
+
 // Each panel that had a draw cut off, with the steps it was at, or came before: none is what it has to be.
 const cutsOf = ({ name, panels = {}, before = {} }) => [
   ...Object.entries(before).map(([panel, cut]) => [panel, `before ${name} (${cut})`]),
@@ -918,16 +971,21 @@ if (process.argv[1] && basename(process.argv[1]) === "stress.mjs") {
     results = [];
   if (
     sizes.some((size) => !(size >= 1)) ||
-    flags.some((flag) => !["--lamp-off", "--keep", "--pointer", "--installs"].includes(flag))
+    flags.some((flag) => !["--lamp-off", "--keep", "--pointer", "--installs", "--talk"].includes(flag))
   ) {
     console.error(
-      "usage: node herdr-app/stress.mjs [size...] [--code <herdr-app folder>] [--lamp-off] [--keep] [--json <file>]\n       node herdr-app/stress.mjs --pointer [--code <herdr-app folder>]\n       node herdr-app/stress.mjs --installs [--code <herdr-app folder>]",
+      "usage: node herdr-app/stress.mjs [size...] [--code <herdr-app folder>] [--lamp-off] [--keep] [--json <file>]\n       node herdr-app/stress.mjs --pointer [--code <herdr-app folder>]\n       node herdr-app/stress.mjs --installs [--code <herdr-app folder>]\n       node herdr-app/stress.mjs --talk [--code <herdr-app folder>]",
     );
     process.exit(2);
   }
   if (flags.includes("--installs")) {
     const got = await measure({ times: 1, build, scenes: installs, code, busy: true }),
       lines = [installsOf(got), waitsOf(got)];
+    for (const { says } of lines) console.log(says);
+    process.exit(lines.some(({ over }) => over) ? 1 : 0);
+  }
+  if (flags.includes("--talk")) {
+    const lines = (await measure({ times: 1, build, scenes: talk, code, busy: true })).map(talkOf);
     for (const { says } of lines) console.log(says);
     process.exit(lines.some(({ over }) => over) ? 1 : 0);
   }

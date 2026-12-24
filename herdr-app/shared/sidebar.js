@@ -2,7 +2,8 @@
 // the tab bar (tc-tabs), whose button brings back one that Herdr's own key hid. Out of Herdr's sheet-side and sheet-tabs, which
 // each have their own copy (Apache License 2.0, herdr-app/LICENSE in the dotfiles repo).
 
-import { layout, run, setShared, settings, shared, window } from "herdr";
+import { layout, run, settings, shared, window } from "herdr";
+import { setShared } from "./one-read.js";
 import { CELL, blocksTall } from "./folded.js";
 import { windowTall } from "./motion.js";
 

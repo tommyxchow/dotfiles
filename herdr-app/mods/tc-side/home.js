@@ -4,9 +4,9 @@
 // second or two, and a write to Herdr's shared state draws every panel, so that gets it once a minute, for a Home that opens
 // with Herdr, before the sidebar has said anything.
 
-import { setShared, shared } from "herdr";
+import { shared } from "herdr";
 import { STALE_MS } from "./shared/home-data.js";
-import { inDraw } from "./shared/one-read.js";
+import { inDraw, setShared } from "./shared/one-read.js";
 import { shownPages } from "./shared/pages.js";
 import { tell, wake } from "./shared/tell.js";
 import { MARKS } from "./shared/work-states.js";

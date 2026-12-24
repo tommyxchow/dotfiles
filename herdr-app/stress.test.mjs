@@ -10,6 +10,7 @@ import {
   neverShown,
   sweepOf,
   tableOf,
+  talkOf,
   waitsOf,
 } from "./stress.mjs";
 
@@ -51,6 +52,13 @@ test("installs that leave too much fail, and so does an engine that filled up or
   assert.equal(installsOf([at(52), at(140)]).over, true);
   assert.equal(installsOf([at(52), at(null)]).over, true);
   assert.equal(installsOf([at(52), at(60, "b")]).over, true);
+});
+
+test("what sessions say fails when each change has the panels draw for too long, or when none was made", () => {
+  const over = (drawing, times) => talkOf({ name: "it", drawing, times }).over;
+  assert.equal(over(100, 20), false);
+  assert.equal(over(1160, 20), true);
+  assert.equal(over(0, 0), true);
 });
 
 test("installs fail when the panels wait for too much as they start, or for more after each one", () => {

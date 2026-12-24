@@ -2,7 +2,8 @@
 // so every mod has one at once and it's there after a restart. Herdr keeps what was picked in settings.json even once the
 // layout has no such choice, so it's taken over from there once, and one made on the page meanwhile stands.
 
-import { appHome, readTextFile, shared, setShared } from "herdr";
+import { appHome, readTextFile, shared } from "herdr";
+import { setShared } from "./one-read.js";
 
 // `from` makes what's kept under `key` of the choices settings.json has for the shown layout.
 export async function takeOver(key, from) {

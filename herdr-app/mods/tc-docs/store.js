@@ -1,6 +1,6 @@
 // Where the docs come from, and what this machine remembers about reading them.
 
-import { home, readTextFile, run, shared, setShared, appHome } from "herdr";
+import { home, readTextFile, run, shared, appHome } from "herdr";
 import * as fs from "fs/promises";
 import { aboutOf } from "./about.js";
 import { capital } from "./shared/decision.js";
@@ -31,7 +31,7 @@ import { ANSWERS, answersTo, askedAt, keepAnswers } from "./shared/doc-answers.j
 import { COMMENTS } from "./shared/doc-comments.js";
 import { atMost } from "./shared/at-most.js";
 import { DOC_LIST, NEEDS_DOCS, READS, taskOf } from "./shared/docs-page.js";
-import { oneRead, read as readShared, write } from "./shared/one-read.js";
+import { oneRead, read as readShared, setShared, write } from "./shared/one-read.js";
 import { imageCopier } from "./shared/doc-images.js";
 import { folders, keyOf, slash } from "./shared/docs-open.js";
 

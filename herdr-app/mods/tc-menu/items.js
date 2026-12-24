@@ -4,7 +4,8 @@
 // instead of doing anything.
 
 import { svg } from "gpui-kit";
-import { exec, focused, openOverlay, panes, run, spaces, terminals } from "herdr";
+import { exec, focused, openOverlay, panes, run, spaces } from "herdr";
+import { terminals } from "./shared/one-read.js";
 import { closePane, closeSpace, closeTab, removeWorktree } from "./shared/close-tab.js";
 import { PLACES, besideWhat, isThere, openAt, openDoc, openPageTab, whyNot } from "./shared/docs-open.js";
 import { goToSession } from "./shared/doc-session.js";

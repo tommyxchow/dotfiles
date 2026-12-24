@@ -802,3 +802,23 @@ test("an agent slides to its new group, but not under the pointer, in a scroll o
     assert.deepEqual(next.draw(), []);
   }
 });
+
+test("a row drawn alone after the sidebar's timer has looked is still heard asking for its session's figures", async () => {
+  const { AgentList } = await loadMod("tc-side/agents.js"),
+    { inDraw, terminals } = await import("../../shared/one-read.js"), // The copy the list has.
+    { cx } = context();
+  reset({
+    agents: [agent("k1", "working")],
+    spaces: space(["tab-k1"]),
+    terminals: [{ address: "k1", state: "live", program: claude, status: "working", labels: { ctx: "45% 180K/400K" } }],
+  });
+  const list = new AgentList(cx, false),
+    asked = () => {
+      const used = new Set();
+      inDraw(() => list.byAddr.get("k1").labels.ctx, used);
+      return used.has("labels.ctx k1");
+    };
+  assert.equal(asked(), true);
+  list.current(terminals()); // As the timer does, outside a draw.
+  assert.equal(asked(), true);
+});

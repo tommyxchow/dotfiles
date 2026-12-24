@@ -4,7 +4,8 @@
 // there. Then it pastes them behind the draft and sends both. It also goes by the keys alone, so a box emptied with Esc or Ctrl+W
 // waits like a full one. So this looks in the box first: what a draft holds up waits here, and only an empty box gets it.
 
-import { appHome, exec, hc, run, setShared, shared, terminals } from "herdr";
+import { appHome, exec, hc, run, shared } from "herdr";
+import { setShared, terminals } from "./one-read.js";
 import { textButton } from "./buttons.js";
 import { textPx } from "./lines.js";
 import { TEXT } from "./look.js";

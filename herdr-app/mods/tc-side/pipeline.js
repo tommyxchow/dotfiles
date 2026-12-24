@@ -6,7 +6,9 @@
 // To tune it, as a work fork would, change what is above the line below: the states, their
 // order and words, which of them the folded sidebar counts, and how long a push stays.
 
-import { exec, readTextFile, terminals, window } from "herdr";
+import { exec, readTextFile, window } from "herdr";
+import { terminals } from "./shared/one-read.js";
+import { soon } from "./shared/lists.js";
 import { CHROME, loading, userHome } from "./parts.js";
 import { badgeScript, warn } from "./tc.js";
 import { count, thousands } from "./shared/format.js";
@@ -551,7 +553,7 @@ export class Pipeline {
     cx.timer.every(EVERY_MS, (cx) => {
       if (window()?.visible) this.refresh(cx);
     });
-    this.refresh(cx);
+    soon(cx, (cx) => this.refresh(cx));
   }
 
   get folders() {

@@ -4,7 +4,8 @@
 // Only the kinds in FOR_PROGRAMS (outward.js) are handed to the system, which would run a script or an app. Any other file is shown by Files,
 // which says so when it has no words in it.
 
-import { exec, notify, run, setShared, window } from "herdr";
+import { exec, notify, run, window } from "herdr";
+import { setShared } from "./one-read.js";
 import * as fs from "fs/promises";
 import { pictureKind } from "./doc-images.js";
 import { openDoc, openPicture, slash } from "./docs-open.js";

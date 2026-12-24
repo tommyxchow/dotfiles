@@ -36,12 +36,12 @@ import {
   exec,
   hc,
   shared,
-  setShared,
   watchFolder,
   window,
   checking,
   settings,
 } from "herdr";
+import { setShared } from "./shared/one-read.js";
 import { badgeScript, badgeColor, badgeTip, warn } from "./tc.js";
 import { centered } from "./shared/centered.js";
 import { codeWords, codeWordsPx } from "./shared/code-font.js";

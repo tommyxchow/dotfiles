@@ -55,7 +55,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { focused, machines, hc, run, shared, setAgentOrder, window } from "herdr";
-import { onceADraw, terminals, spaces } from "./shared/one-read.js";
+import { isDrawing, onceADraw, terminals, spaces } from "./shared/one-read.js";
 import { beingRedone } from "./answering.js";
 import { Finished, closePx } from "./finished.js";
 import { GROUP_H, GROUP_TOP, HELD, HOLDING, SHOW, SIDES_PX, isHq, nameOf, spoken } from "./parts.js";
@@ -334,6 +334,7 @@ export function agentCount(list, all) {
   return count;
 }
 
+const byAddress = (all) => new Map(all.map((k) => [k.address, k]));
 // The addresses of the agents that need you, helpers included: one for each Needs you mark. A helper
 // that needs you is never folded away, so each of these shows its mark. One that waits on you with no question or doc of
 // its own, like one that ended its turn by asking in its chat (`alone` in YOURS), is one of them, since nothing else in the Inbox would say so.
@@ -349,7 +350,7 @@ export const needsYouCount = (list, all) =>
 // what it has for you there.
 function statusesOf(list, all) {
   const asked = shared(YOURS), // Once, since each look copies it.
-    byAddr = new Map(all.map((k) => [k.address, k]));
+    byAddr = byAddress(all);
   return [
     ...list.map(({ address, status }) => ({
       address,
@@ -1227,6 +1228,11 @@ export class AgentList {
     return plain ? row : this.carded(t, k, row, { name: helperName(k), status, since: at ? Date.now() - at : null });
   }
 
+  // Every terminal by its address. A draw asks for its own, since a row that's drawn alone has to be heard asking (shared/lists.js), and what
+  // a timer looked up says nothing of that.
+  get byAddr() {
+    return isDrawing() ? onceADraw(byAddress, () => byAddress(terminals())) : this.looked;
+  }
   // Every agent with a row as it's shown now, and the helpers of each. The list, the tabs' marks and Home each ask.
   current(all) {
     return onceADraw(this, () => this.currentNow(all));
@@ -1234,7 +1240,7 @@ export class AgentList {
   currentNow(all) {
     this.redone = beingRedone();
     this.yours = shared(YOURS) ?? {};
-    this.byAddr = new Map(all.map((k) => [k.address, k]));
+    this.looked = byAddress(all);
     const found = listedAgents(all);
     this.work?.look(
       new Set(

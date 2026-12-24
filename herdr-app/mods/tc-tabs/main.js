@@ -47,11 +47,11 @@ import {
   theme,
   window,
   shared,
-  setShared,
   layout,
   layoutOptions,
   settings,
 } from "herdr";
+import { setShared } from "./shared/one-read.js";
 import { HIDDEN_WIDTH, HiddenTabs, hiddenHeight } from "./hidden.js";
 import { LOOKS_MS, NOTICE_PX, StripNotice } from "./strip-notice.js";
 import { aside, landing, reordered, starts, total } from "./strip.js";
