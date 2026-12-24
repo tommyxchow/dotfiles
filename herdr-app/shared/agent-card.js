@@ -27,6 +27,9 @@ export const LINE = 19;
 const GAP = 8,
   METER_PX = 48,
   LEAD = 14;
+// Icons stand in a column of their own, on every card, and all its words start past it. One with no icon at its top has none.
+export const COLUMN = ICON + GAP;
+const past = (el, column) => (column ? div().pl(column).child(el) : el);
 
 // A color by the name plain data can carry: a theme color's, or "wrong" for the one trouble has.
 export const hueIn = (t, name) => (name === "wrong" ? stateColor(t, "wrong") : t[name]);
@@ -65,6 +68,7 @@ export const goalOf = ({ task, name }) =>
 // In a card that opens, `picks` lets the words be selected, and its project is always said, since the row it opens from can leave that out. A card on the page is one button, which that would take the press from.
 export function cardHead(t, { id, name, icon, state, says, task, note, who = [] }, picks = false) {
   const goal = goalOf({ task, name }),
+    column = icon ? COLUMN : 0,
     whose = picks ? withProject(name, projectOf({ address: id, name }), true) : name,
     words = (what, said, color) => (picks ? selectable(`card-${what}-${id}`, said, color) : said);
   return v_flex()
@@ -95,11 +99,11 @@ export function cardHead(t, { id, name, icon, state, says, task, note, who = [] 
           ),
         ),
     )
-    .when(Boolean(goal), (el) => el.child(div().text_size(LEAD).font_semibold().child(words("goal", goal))))
+    .when(Boolean(goal), (el) => el.child(div().pl(column).text_size(LEAD).font_semibold().child(words("goal", goal))))
     .when(Boolean(note), (el) =>
       el.child(
         div()
-          .when(Boolean(icon) && !goal, (el) => el.pl(ICON + GAP)) // Under the words it's about.
+          .pl(column)
           .text_color(t.muted)
           .child(who.length ? namedLines(t, note, who) : words("note", note, t.muted)),
       ),
@@ -211,20 +215,23 @@ export function agentCard(t, facts) {
     shows,
     room = CARD_ROOM,
   } = facts;
+  const column = facts.icon ? COLUMN : 0,
+    wide = room - column;
   // Who it is stays at the top, and how full it is at the foot, while the rest scrolls.
   return new CardParts({
     top: cardHead(t, facts, true),
-    long: tooLong(goalOf(facts) ?? name, LEAD, room),
-    foot: (context || model) && cardMeter(t, facts),
+    long: tooLong(goalOf(facts) ?? name, LEAD, wide),
+    foot: (context || model) && past(cardMeter(t, facts), column),
     body: [
-      doing && cardWords(t, `card-doing-${id}`, DOING[state] ?? "Status", doing),
+      doing && past(cardWords(t, `card-doing-${id}`, DOING[state] ?? "Status", doing), column),
       steps &&
         v_flex()
+          .pl(column)
           .gap(6)
           .children(
             [
               time && div().id(`time-${id}`).text_color(t.muted).child(time),
-              namedSteps(t, id, steps, now, room),
+              namedSteps(t, id, steps, now, wide),
             ].filter(Boolean),
           ),
       work.length > 0 &&
@@ -255,13 +262,16 @@ export function agentCard(t, facts) {
           ),
       said &&
         said !== doing &&
-        cardWords(t, `card-said-${id}`, "Last said", said, {
-          copies: forChat(said, `${called(name, id)} (${id}), the last thing it said`),
-        }),
+        past(
+          cardWords(t, `card-said-${id}`, "Last said", said, {
+            copies: forChat(said, `${called(name, id)} (${id}), the last thing it said`),
+          }),
+          column,
+        ),
       did.length > 0 &&
         v_flex()
           .gap(2)
-          .child(label(t, "Lately"))
+          .child(past(label(t, "Lately"), column))
           .children(
             did.map((one) =>
               h_flex()
@@ -280,7 +290,7 @@ export function agentCard(t, facts) {
                 .child(div().flex_none().text_color(t.dim).child(one.at)),
             ),
           ),
-      shows,
+      shows, // A picture of the work, as wide as the card.
     ],
   });
 }

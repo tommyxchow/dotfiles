@@ -5,7 +5,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { LINE, cardWords } from "./agent-card.js";
+import { COLUMN, LINE, cardWords } from "./agent-card.js";
 import { harnessIcon } from "./app-icon.js";
 import { choiceRows, idBesideIcons } from "./decided-view.js";
 import { capital, shownLetter } from "./decision.js";
@@ -17,7 +17,7 @@ import { CardParts, tooLong } from "./hover-card.js";
 import { ICON, TEXT, lookOf } from "./look.js";
 import { selectable } from "./select.js";
 
-export const COLUMN = ICON + 8;
+export { COLUMN };
 const GAP = 8,
   DOC = "mods/tc-docs/file-text.svg",
   CHECK = "mods/tc-docs/check.svg";

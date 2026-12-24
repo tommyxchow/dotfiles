@@ -384,11 +384,12 @@ export const columnNames = (steps, column) =>
     .children(steps.map(({ name }, i) => named(name, i * column + LARGE.box / 2)));
 
 // The large ones with each step's name centered under its mark, in `room` px. The first name and the last end at its edges, so the
-// line starts and stops a little inside them.
+// line starts and stops a little inside them. The marks are the same whole px apart in any room, so the last can be up to 3 short of it.
 function endsOf(steps, room) {
   const half = (step) => Math.round(textPx(step.name, NAME) / 2),
-    left = half(steps[0]) - LARGE.box / 2;
-  return { left, long: room - left - half(steps.at(-1)) + LARGE.box / 2 };
+    left = half(steps[0]) - LARGE.box / 2,
+    between = Math.floor((room - left - half(steps.at(-1)) - LARGE.box / 2) / (STEPS.length - 1));
+  return { left, long: between * (STEPS.length - 1) + LARGE.box };
 }
 export function namedSteps(t, id, steps, now, room) {
   const { faint } = lookOf(t),
