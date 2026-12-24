@@ -248,6 +248,9 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
     starts a new engine once a panel on screen has a changed file, its time alone too, while over 75% is in use or a load runs out.
     The installer gets there on purpose after about five of those, once you've paused for a minute: `herdr-app/fresh-engine.mjs`, whose
     `--now` does it at once. It says how to take it out when Herdr fixes #1681, #1578 and #1643.
+  - **An install stops the window for about a second**, since each panel with a changed file loads all its code again. So while someone is
+    at the computer `./install.sh` waits for 20 seconds without a key or the pointer, five minutes at most, and puts every panel in at
+    once, along with what other sessions pulled meanwhile. `./install.sh --now` doesn't wait, for a fix to something that's broken.
   - **A mark that turns is cheap in one place only**, about 3ms a step (seven agents at work, 2026-12-22): in the mod's own view, with no `Popup` (a closed one counts),
     `Popover`, `Menu`, `scrollBar` or `.hover()` that changes opacity anywhere in that view. With one of those, or in a view inside
     another, Herdr lays out the whole mod at each step, eight times a second for as long as an agent works: 21ms for the sidebar, 27ms
@@ -261,6 +264,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
     than half the time of a hover in the sidebar.
   - **`setShared` draws every mod in the window**, so tell the others once something settles, never at each step of it, and only when
     it changed. `cx.notify()` draws one view.
+    A fact only one or two panels draw, and that changes while you read or scroll, goes through `tellKept` in `shared/tell.js`: it wakes the
+    panels that `hear` it at once and is in shared state within a minute.
   - **Herdr draws no mod while an edge is dragged**, only all of them once it's let go. A mod that's drawn at each step asked for it
     in its own `on_size_change`: ask only when the side that matters changed, since Herdr fits what's drawn to a new width by itself.
     A page whose draw needs the width takes it through `Widths` (`shared/widths.js`), once the edge holds still.

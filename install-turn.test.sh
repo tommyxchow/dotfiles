@@ -78,8 +78,9 @@ case "$open" in *WARN*) ;; *) fail "an install with no lock prints a WARN" "$ope
 
 # install.sh takes its turn. This copy has nothing to install, so it stops
 # where the first script it needs is missing, after the turn is settled.
-mkdir -p "$tmp/repo" "$tmp/home"
+mkdir -p "$tmp/repo/herdr-app" "$tmp/home"
 cp "$here/install.sh" "$here/install-turn.pl" "$tmp/repo/"
+cp "$here/herdr-app/install-mods.sh" "$tmp/repo/herdr-app/"
 hold "$tmp/home/.local/state/dotfiles/install.lock" "$tmp/real"
 HOME="$tmp/home" bash "$tmp/repo/install.sh" > "$tmp/stopped.txt" 2>&1 &
 stopped=$!

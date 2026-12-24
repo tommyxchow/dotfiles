@@ -166,6 +166,15 @@ if [ "$into" != "mv mv mv " ] || ! cmp -s "$side/about.js" "$installed/about.js"
   echo "FAIL  a mod's changed files go in together: its shared ones, its own, then main.js; got: $into"
   failed=1
 fi
+# Two mods that changed: nothing of either goes in before both are ready, or the window would stop once for each.
+side_repo mods/tc-side/about.js 'export const about = 21;'
+printf 'export default { n: 21 };\n' > "$mod/main.js"
+: > "$tmp/turns"
+(cp() { echo cp >> "$tmp/turns"; command cp "$@"; }; mv() { echo mv >> "$tmp/turns"; command mv "$@"; }; run) >/dev/null
+if [ "$(uniq "$tmp/turns" | tr '\n' ' ')" != "cp mv " ] || ! grep -q 21 "$HERDR_APP_DIR/mods/demo/main.js" || ! grep -q 21 "$installed/about.js"; then
+  echo "FAIL  mods that changed go in together, once all are ready; got: $(tr '\n' ' ' < "$tmp/turns")"
+  failed=1
+fi
 # A file some program holds open: mv says so, moves the others and fails.
 side_repo mods/tc-side/about.js 'export const about = 3;'
 side_repo mods/tc-side/main.js 'import "./about.js"; // 3'

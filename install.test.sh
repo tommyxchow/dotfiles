@@ -22,14 +22,14 @@ git init -q "$repo"
 
 : > "$tmp/plain.gitconfig"
 
-# install <git's machine-wide config file>: a whole run, as this fake home's user.
+# install <git's machine-wide config file> [what install.sh takes]: a whole run, as this fake home's user.
 # Node looks for the home folder in USERPROFILE on Windows.
 install() {
   HOME="$home" USERPROFILE="$(cygpath -w "$home" 2>/dev/null || printf '%s' "$home")" \
     APPDATA="$home/AppData/Roaming" LOCALAPPDATA="$home/AppData/Local" \
     HERDR_APP_HOME="$home/herdr-app" FONT_REG_KEY='HKCU\Software\dotfiles-install-test' \
     GIT_CONFIG_SYSTEM="$1" GIT_CONFIG_GLOBAL="$tmp/plain.gitconfig" \
-    bash "$repo/install.sh" 2>&1
+    bash "$repo/install.sh" "${@:2}" 2>&1
 }
 # PATH without the folders that hold a herdr-app.
 no_herdr="$(printf '%s\n' "$PATH" | tr ':' '\n' | while IFS= read -r folder; do [ -e "$folder/herdr-app" ] || [ -e "$folder/herdr-app.exe" ] || [ -e "$folder/herdr-app.cmd" ] || printf '%s:' "$folder"; done)"
@@ -155,6 +155,60 @@ out="$(PATH="$bin:$PATH" install "$tmp/plain.gitconfig")" || fail "an install wi
 [ "$(cat "$panel/said.js")" = 'export const said = 2;' ] || fail "with no snapshot the panels come from the folder" "$(cat "$panel/said.js")"
 printf '%s\n' "$out" | grep -q "WARN .*tar: disk full" || fail "a failed snapshot is warned about, with why" "$out"
 rm "$bin/tar"
+
+# While someone is at the computer the panels wait for a pause, and what's pulled meanwhile goes in at the same one. The stand-ins
+# give back how long ago someone was there, a line each time, and land what $tmp/meanwhile says instead of sleeping.
+repo_git "$repo" checkout -q -- . > /dev/null
+echo '{}' > "$home/herdr-app/panel-engine.json"
+cat > "$bin/node" <<STUB
+#!/bin/bash
+case "\$*" in *--untouched*)
+  echo asked >> "$tmp/asked"
+  head -n 1 "$tmp/still"
+  sed -i.bak 1d "$tmp/still"
+  exit ;;
+esac
+exec "$(command -v node)" "\$@"
+STUB
+printf '#!/bin/bash\n[ ! -f "%s" ] || . "%s"\n' "$tmp/meanwhile" "$tmp/meanwhile" > "$bin/sleep"
+chmod +x "$bin/node" "$bin/sleep"
+pull="GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL='$tmp/plain.gitconfig' git -C '$repo' pull -q --ff-only '$tmp/next' HEAD"
+next_says() { printf 'export const said = %s;\n' "$1" > "$tmp/next/herdr-app/mods/demo/said.js" && repo_git "$tmp/next" commit -qam "$1" > /dev/null; }
+# waits <a name> <how long ago someone was there, at each look> <looks> <what the panel says after> [--now]
+waits() {
+  : > "$tmp/asked"
+  printf '%s\n' $2 > "$tmp/still"
+  out="$(PATH="$bin:$PATH" install "$tmp/plain.gitconfig" "${@:5}")" || fail "$1: the install succeeds" "$out"
+  [ "$(grep -c asked "$tmp/asked")" = "$3" ] && [ "$(cat "$panel/said.js")" = "export const said = $4;" ] || fail "$1" "looks: $(grep -c asked "$tmp/asked"), $(cat "$panel/said.js")
+$out"
+}
+rm -f "$home/herdr-app/panels.commit"
+waits "with nobody there it goes right in" 90000 1 1
+waits "with no new panel code it doesn't even look" 0 0 1
+next_says 3 && eval "$pull"
+next_says 4
+echo "$pull" > "$tmp/meanwhile"
+waits "what's pulled during the wait goes in with it" "0 5000 90000" 3 4
+next_says 5 && eval "$pull"
+echo "git -C '$repo' rev-parse HEAD > '$home/herdr-app/panels.commit'" > "$tmp/meanwhile"
+waits "it stops waiting once another install took its change along" "0 0 0" 1 5
+next_says 6 && eval "$pull"
+waits "--now doesn't wait" 0 0 6 --now
+was="$(cat "$home/herdr-app/panels.commit")"
+next_says 7 && eval "$pull"
+cat > "$bin/mv" <<STUB
+#!/bin/bash
+case "\$*" in *demo/said.js*) exit 1 ;; esac
+exec $(command -v mv) "\$@"
+STUB
+chmod +x "$bin/mv"
+out="$(PATH="$bin:$PATH" install "$tmp/plain.gitconfig" --now)" && fail "an install that can't put a file in fails" "$out"
+[ "$(cat "$home/herdr-app/panels.commit")" = "$was" ] || fail "an install that failed doesn't count as in" "$out"
+rm "$bin/mv"
+printf '{ "name": "demo", "version": "9.0.0" }\n' > "$tmp/next/herdr-app/mods/demo/mod.json"
+next_says 8 && eval "$pull"
+waits "a panel an older Herdr keeps stays as it is" 90000 1 6
+[ "$(cat "$home/herdr-app/panels.commit")" = "$was" ] || fail "and doesn't count as in" "$out"
 
 [ "$failed" = 0 ] && echo "all install tests passed"
 exit "$failed"

@@ -3,6 +3,7 @@
 // start a fresh one, which mods/tc-side does (shared/fresh-engine.js says why, and what to take out once Herdr fixes it).
 // Panels blink, toasts close and an open search closes. Typed answers and comments stay, and terminals don't notice.
 // It says one line and always ends well, since an install worked with or without it. --now doesn't wait for five.
+// With --untouched it only says how many milliseconds ago someone last was, for the installer's own wait (install-mods.sh).
 
 import { execFile } from "node:child_process";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -121,6 +122,10 @@ export async function freshEngine(app, { now = false, platform = process.platfor
 }
 
 if (process.argv[1] && basename(process.argv[1]) === "fresh-engine.mjs") {
+  if (process.argv.includes("--untouched")) {
+    console.log((await untouched()) ?? "");
+    process.exit(0);
+  }
   const [app] = process.argv.slice(2).filter((arg) => arg !== "--now");
   if (!app) {
     console.error("usage: node herdr-app/fresh-engine.mjs <app folder> [--now]");

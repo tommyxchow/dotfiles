@@ -2,19 +2,46 @@
 # DOTFILES, HERDR_APP_DIR and link() first. Its test is install-mods.test.sh.
 # The repo the mods are copied from: this one, or the snapshot install.sh takes of it.
 MODS_FROM="$DOTFILES"
+# Loading a panel's code again stops Herdr's window for about a second, so while someone is at the computer an install waits for 20
+# seconds without a key or the pointer, five minutes at most. What other sessions pull meanwhile goes in at the same one. Each look asks
+# again whether panel code differs from what the last install put in: the first one to go can take the others' along, and what's pulled
+# after that has five minutes of its own. A Mac doesn't say when a key was last pressed, so there it never waits.
+PANELS_COMMIT="" # The one the panels are copied from.
+wait_for_pause() {
+  local was still noted=none until=0 said=""
+  # That file is there once our panels have run.
+  [ -f "$HERDR_APP_DIR/panel-engine.json" ] && command -v node >/dev/null 2>&1 || return 0
+  while :; do
+    was="$(cat "$HERDR_APP_DIR/panels.commit" 2>/dev/null)" || was=""
+    if [ -n "$was" ] && git -C "$DOTFILES" diff --quiet "$was" HEAD -- herdr-app/mods herdr-app/shared ':(exclude,glob)**/*.test.*' 2>/dev/null; then return 0; fi
+    if [ "$was" != "$noted" ]; then noted="$was" until=$((SECONDS + 300)); fi
+    still="$(node "$DOTFILES/herdr-app/fresh-engine.mjs" --untouched 2>/dev/null | tr -d '\r')" || still=""
+    case "$still" in '' | *[!0-9]*) return 0 ;; esac
+    if [ "$still" -ge 20000 ] || [ "$SECONDS" -ge "$until" ]; then return 0; fi
+    [ -n "$said" ] || printf "  WAIT  someone is at the computer, so Herdr's panels change at the next 20 seconds without a key or the pointer, within about 5 minutes; ./install.sh --now doesn't wait\n"
+    said=1
+    sleep $(((20000 - still) / 1000 + 1)) || return 0
+  done
+}
+note_panels_done() {
+  [ -n "$PANELS_COMMIT" ] && [ -d "$HERDR_APP_DIR" ] || return 0
+  printf '%s\n' "$PANELS_COMMIT" > "$HERDR_APP_DIR/panels.commit" || true
+}
 # Points MODS_FROM at a copy of the last commit's herdr-app and fonts, in the empty folder $1. Another
 # session's pull can land while the mods are copied, and would leave a main.js importing a file that
 # was never listed. A commit can't change, so there is nothing to lock or wait for. With autocrlf on,
 # as Git for Windows sets it, archive would write Windows line endings. A copy of the repo with no Git
 # history is installed from the folder itself.
 snapshot_herdr_app() {
-  local why
+  local why commit
   command -v herdr-app >/dev/null 2>&1 && [ -e "$DOTFILES/.git" ] || return 0
-  if ! why="$( (git -C "$DOTFILES" -c core.autocrlf=false archive -o "$1/repo.tar" HEAD herdr-app fonts && cd "$1" && tar -xf repo.tar) 2>&1)"; then
+  commit="$(git -C "$DOTFILES" rev-parse HEAD 2>/dev/null)" || commit=HEAD
+  if ! why="$( (git -C "$DOTFILES" -c core.autocrlf=false archive -o "$1/repo.tar" "$commit" herdr-app fonts && cd "$1" && tar -xf repo.tar) 2>&1)"; then
     printf "  WARN  the panels were copied from the folder itself, since the last commit couldn't be read (%s); a pull that landed meanwhile can leave one half updated, so run this again\n" "$why"
     return 0
   fi
   MODS_FROM="$1"
+  PANELS_COMMIT="$commit"
   if [ -n "$(git -C "$DOTFILES" --no-optional-locks status --porcelain -- herdr-app fonts 2>/dev/null)" ]; then
     printf "  WARN  herdr-app or fonts has edits that aren't committed, so the panels were installed without them; commit them and run this again\n"
   fi
@@ -189,7 +216,7 @@ Platypi-Italic.ttf 2064103906
 Platypi-Bold.ttf 3539905133
 Platypi-BoldItalic.ttf 3969292851"
 copy_herdr_app_mods() {
-  local dir name file files from to src target shared same app_version mod_version dropped held="" checked=""
+  local dir name file files from to src target shared same app_version mod_version dropped held="" ready=""
   if ! command -v herdr-app >/dev/null 2>&1; then
     printf "  SKIP  herdr-app mods (herdr-app not on PATH)\n"
     # Still repoint the badge link in tc-side's folder if an earlier run made it, so
@@ -263,8 +290,19 @@ copy_herdr_app_mods() {
     for file in $files; do
       [ "$file" = mod.json ] || copy_herdr_file "$from/mods/$name/$file" "$to/$file" "herdr-app/mods/$name/$file" "$aside/$name/$file"
     done
+    ready="$ready $name"
+  done
+  # Only now, and all of them together, or Herdr's window stops once for each panel in turn.
+  for name in $ready; do
+    to="$HERDR_APP_DIR/mods/$name"
+    shared="$(cat "$aside/$name.shared")"
+    files="$(cat "$aside/$name.files")"
     move_herdr_files "$aside/$name" "$to"
+  done
+  for name in $ready; do
+    to="$HERDR_APP_DIR/mods/$name"
     # Last, once main.js no longer asks for them.
+    shared="$(cat "$aside/$name.shared")"
     shared=" $(echo $shared) "
     for target in "$to/shared"/*.js; do
       [ -f "$target" ] || continue
@@ -275,10 +313,11 @@ copy_herdr_app_mods() {
     prune_herdr_mod_files "$name" "$dropped"
     link_herdr_badge "$name"
     check_herdr_mod "$name" > "$aside/$name.check" &
-    checked="$checked $name"
   done
   wait
-  for name in $checked; do cat "$aside/$name.check"; done
+  for name in $ready; do cat "$aside/$name.check"; done
+  # An older Herdr kept some of its panels, so the commit isn't all in.
+  [ -z "$held" ] || PANELS_COMMIT=""
   # Themes are copied like the mods; a linked theme reloading is untested.
   mkdir -p "$HERDR_APP_DIR/themes"
   for src in "$MODS_FROM"/herdr-app/themes/*.json; do

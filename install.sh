@@ -3,7 +3,8 @@
 # One script for macOS, Linux, and Windows under Git Bash. Windows needs
 # Developer Mode (Settings > System > For developers) so an unelevated shell
 # can create symlinks; the installer stops with that hint when it cannot.
-# Usage: ./install.sh
+# Usage: ./install.sh [--now]
+# With --now Herdr's panels don't wait for a pause while someone is at the computer (herdr-app/install-mods.sh).
 set -e
 
 DOTFILES="$(cd "$(dirname "$0")" && pwd -P)"
@@ -21,13 +22,17 @@ fi
 # covers several in a row, at about a minute each. install-turn.pl says how.
 if [ "${DOTFILES_INSTALL_TURN:-}" != taken ]; then
   if [ -x /usr/bin/perl ]; then
+    # Out here, so nothing of the repo is read before the pause, and installs that wait at once all go in at the same one.
+    HERDR_APP_DIR="${HERDR_APP_HOME:-$HOME/.config/herdr-app}"
+    . "$DOTFILES/herdr-app/install-mods.sh"
+    case " $* " in *" --now "*) ;; *) wait_for_pause ;; esac
     DOTFILES_INSTALL_TURN=taken /usr/bin/perl "$DOTFILES/install-turn.pl" \
       "$HOME/.local/state/dotfiles/install.lock" 600 "$BASH" "$DOTFILES/install.sh" "$@" || exit $?
     # Every install leaves its panels' code in Herdr's memory until they fail, so once some have piled up the panels start afresh.
     # Out here, since it can wait up to four minutes for you to pause, and the next install shouldn't. fresh-engine.mjs says more, and
     # when to take it out.
     if command -v node > /dev/null 2>&1; then
-      node "$DOTFILES/herdr-app/fresh-engine.mjs" "${HERDR_APP_HOME:-$HOME/.config/herdr-app}" || true
+      node "$DOTFILES/herdr-app/fresh-engine.mjs" "$HERDR_APP_DIR" || true
     fi
     exit 0
   fi
@@ -265,6 +270,7 @@ aside= # Set by copy_herdr_app_mods. One from the shell this runs in would name 
 trap 'rm -rf "$snapshot" ${aside:+"$aside"}' EXIT
 snapshot_herdr_app "$snapshot"
 copy_herdr_app_mods
+note_panels_done
 
 # The fonts in fonts/, installed for this user. Where each platform keeps them
 # and how it loads them is in install-fonts.sh.
