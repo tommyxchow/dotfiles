@@ -87,6 +87,14 @@ test("a terminal that sends its right-clicks on keeps the row that turns it off"
   assert.deepEqual(menu.ran(), [["terminal.right_click", { terminal: "k1", to: "menu" }]]);
 });
 
+test("a dictation while a menu is open goes to the chat, and the menu closes", async () => {
+  for (const tab of ["pane", "new"]) {
+    const menu = await open({ tab, target: { pane: "p1", terminal: "k1" } });
+    find(menu.draw(), "tc-menu").handlers.on_key_down({ key: "v", keystroke: "ctrl-v" }, { stop_propagation() {} });
+    assert.deepEqual([menu.ran(), host.state.closed], [[["tc-tabs.paste", undefined]], "o1"], tab);
+  }
+});
+
 test("a tab's menu renames and closes it", async () => {
   const menu = await open({ tab: "tab", target: { id: "t1" } });
   assert.deepEqual(menu.names(), ["Rename", "Close tab"]);

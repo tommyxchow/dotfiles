@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, find, findAll, style, text } from "../../test/fake-host.mjs";
+import { host, loadMod, find, findAll, focus_handle, style, text, theme } from "../../test/fake-host.mjs";
 const { SHADE } = await loadMod("../shared/open-menu.js");
 
 const claude = { name: "Claude Code", agent: true, icon: "claude.svg" };
@@ -312,6 +312,15 @@ test("the count at the end lists every tab under itself, and turns red and says 
   const [spec] = r.ran("openOverlay");
   assert.deepEqual(spec.props.hidden, MANY);
   assert.deepEqual(spec.at, { x: 400 - SHADE, y: 60 - SHADE }, "less the room its shadow takes");
+});
+
+test("a dictation while the list of tabs is open goes to the chat, and the list closes", async () => {
+  const r = await open();
+  host.state.props = { hidden: NAMES, overlay: "o1" };
+  const { HiddenTabs } = await loadMod("tc-tabs/hidden.js"),
+    list = new HiddenTabs(NAMES, { focus_handle });
+  find(list.render(theme()), "hidden-tabs").handlers.on_key_down({ key: "v", keystroke: "ctrl-v" }, r.cx);
+  assert.deepEqual([r.ran("tc-tabs.paste").length, host.state.closed], [1, "o1"]);
 });
 
 test("the keys that close or rename something ask too, since they come through the row of tabs", async () => {

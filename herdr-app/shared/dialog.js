@@ -7,6 +7,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { closeOverlay, openOverlay, props } from "herdr";
 import { TEXT, lookOf } from "./look.js";
 import { pop } from "./motion.js";
+import { pastes } from "./paste.js";
 import { SHADE, shaded } from "./open-menu.js";
 import { tipRoom } from "./tip.js";
 
@@ -76,6 +77,8 @@ export function dialog(t, { title, shown, handle, keys, pressed, body = [], butt
             el.on_mouse_up("left", (_e, cx) => pressed(cx)).on_mouse_up("right", (_e, cx) => pressed(cx)),
           )
           .on_key_down((e, cx) => {
+            // A dictation is for the chat, and answers nothing here. In a box to type in, that one takes it first.
+            if (pastes(e, cx)) return shut();
             if (e.key === "escape") shut();
             else if (!keys(e, cx)) return;
             cx.stop_propagation();

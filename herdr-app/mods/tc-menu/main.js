@@ -17,6 +17,7 @@ import { checkoutOf, copyRows, newRows, paneRows, placeRows, spaceRows, tabRows 
 import { FLOAT_CLEAR, FLOAT_ENDS, FLOAT_PAD, ICON, ROW, TEXT, dress, lookOf, nested } from "./shared/look.js";
 import { Motion, NO_FILL, foldArrow, lights } from "./shared/motion.js";
 import { shaded } from "./shared/open-menu.js";
+import { pastes } from "./shared/paste.js";
 import { barRoom, scrollBar } from "./shared/scroll-bar.js";
 import { DEFAULT_COLOR, PALETTE, markFill } from "./shared/space-colors.js";
 import { tipOn } from "./shared/tip.js";
@@ -96,6 +97,7 @@ export default class Menu extends View {
   }
 
   key(e, rows, cx) {
+    if (pastes(e, cx)) return closeOverlay(props().overlay); // A dictation is for the chat.
     const step = { up: -1, down: 1, left: -1, right: 1 }[e.key],
       { control, alt, platform } = e.modifiers ?? {};
     if (e.key === "escape") {

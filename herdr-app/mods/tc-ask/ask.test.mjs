@@ -75,6 +75,12 @@ test("with nobody at work Enter closes it, and Escape and Cancel don't", async (
   }
 });
 
+test("a dictation while it asks goes to the chat, and closes nothing but the box", async () => {
+  const at = await open(SPACE);
+  find(at.draw(), "dialog-box").handlers.on_key_down({ key: "v", keystroke: "ctrl-v" }, { stop_propagation() {} });
+  assert.deepEqual([at.ran(), at.closed()], [[["tc-tabs.paste", undefined]], "o1"]);
+});
+
 test("while an agent is at work the keyboard starts on Cancel, the button is red, and it says who and what", async () => {
   const at = await open(SPACE, ["hq", "nav"]);
   assert.match(at.says(), /3 terminals, and 2 agents are still working.*hqBusy with hq.*navBusy with nav/);

@@ -12,6 +12,7 @@ import { textPx } from "./shared/lines.js";
 import { ICON, ROW, TEXT, lookOf } from "./shared/look.js";
 import { lights } from "./shared/motion.js";
 import { openMenu, shaded } from "./shared/open-menu.js";
+import { pastes } from "./shared/paste.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { LOOK_MS, ask, plainly, whyWords } from "./shared/session-stands.js";
 import { tipOn } from "./shared/tip.js";
@@ -294,6 +295,7 @@ export class FinishedCard {
         .line_height(`${LINE}px`)
         .text_color(t.foreground)
         .on_key_down((e, cx) => {
+          if (pastes(e, cx)) return this.put(); // A dictation is for the chat.
           if (e.key === "escape") this.put();
           else if (e.key === "enter") {
             if (over || !n) this.put();

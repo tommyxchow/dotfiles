@@ -2013,6 +2013,14 @@ test("the folded sidebar's card has the same box, and typing in it keeps the car
   assert.deepEqual(boardSaid(), [[null, "Two lists", false]]);
 });
 
+test("a dictation while the folded sidebar's card is up goes to the chat, and the card closes", async () => {
+  const { cx, draw } = await sidebar(48, {}, "inbox");
+  find(draw(), "answer-card").handlers.on_open_change(true, cx);
+  find(draw(), "answer-card-inside").handlers.on_key_down({ key: "v", keystroke: "ctrl-v" }, cx);
+  assert.equal(find(draw(), "answer-card-inside"), null);
+  assert.ok(host.ran.some(([command]) => command === "tc-tabs.paste"));
+});
+
 // HQ can give a question's number to another one while the doc still asks the first, and an answer to that has to stay there.
 const MENU = "- 10. nav-menu: menu look (a, pick: three sections / b: one list). In ~/.claude/plans/picks.md.",
   FONT = "- 10. nav-menu: which font? (a, pick: Inter / b: Geist). In ~/.claude/plans/picks.md.";

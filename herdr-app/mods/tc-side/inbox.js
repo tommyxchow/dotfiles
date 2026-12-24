@@ -111,6 +111,7 @@ import { called } from "./shared/hq.js";
 import { FACT, readFact } from "./shared/leave.js";
 import { textPx, twoLines } from "./shared/lines.js";
 import { ownerOf } from "./shared/owner.js";
+import { pastes } from "./shared/paste.js";
 import { goalOf } from "./work.js";
 import { TEXT, ROW, ICON, lookOf, nested } from "./shared/look.js";
 import { Motion, NEXT, NO_FILL, PICK, SEEN_IN_A_ROW, checkOver, foldArrow, lights, pop } from "./shared/motion.js";
@@ -1217,6 +1218,10 @@ export class Inbox {
         .on_mouse_move((_e, cx) => {
           this.split.still.moves("inbox");
           this.split.still.rests("folded", true, cx);
+        })
+        // A dictation is for the chat, unless a box in here took it.
+        .on_key_down((e, cx) => {
+          if (pastes(e, cx)) this.showCard(false, cx);
         }),
     )
       .child(this.heading(t, CARD_AS, true))

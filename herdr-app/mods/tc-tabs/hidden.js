@@ -9,6 +9,7 @@ import { shaded } from "./shared/open-menu.js";
 import { NO_FILL, lights } from "./shared/motion.js";
 import { closeTab } from "./shared/close-tab.js";
 import { cutName, liveTerminals, picture, tabFace, tabMark } from "./shared/tab.js";
+import { pastes } from "./shared/paste.js";
 import { barRoom, scrollBar } from "./shared/scroll-bar.js";
 
 // Wide enough for the longest name a task gets, since this is where one the row had to cut is read whole.
@@ -74,6 +75,7 @@ export class HiddenTabs {
         .text_size(TEXT)
         .when(long, (el) => el.h(hiddenHeight(tabs.length)))
         .on_key_down((e, cx) => {
+          if (pastes(e, cx)) return close(); // A dictation is for the chat.
           if (e.key === "escape") close();
           else if ((e.key === "up" || e.key === "down") && tabs.length) {
             this.at = (this.at + (e.key === "down" ? 1 : tabs.length - 1)) % tabs.length;

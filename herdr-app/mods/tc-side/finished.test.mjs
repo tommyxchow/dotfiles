@@ -142,6 +142,13 @@ test("the card names what it closes, then what stays and why, and only a second 
   assert.equal(host.state.closed, "o1", "with all of them closed the card goes");
 });
 
+test("a dictation while the card is open goes to the chat, and closes nothing but the card", async () => {
+  const side = await sidebar([front, { address: "t2" }], { t2: DONE }),
+    it = await card(side);
+  find(it.draw(), "close-finished-card").handlers.on_key_down({ key: "v", keystroke: "ctrl-v" }, it.cx);
+  assert.deepEqual([host.ran.at(-1)[0], host.state.closed, side.asked.length], ["tc-tabs.paste", "o1", 1]);
+});
+
 test("one that starts working while the card is open moves to what stays, and isn't closed", async () => {
   const side = await sidebar([front, { address: "t2" }, { address: "t3" }], { t2: DONE, t3: DONE }),
     it = await card(side);
