@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { withOwn, withSearch } from "./set-keys.mjs";
+import { withOwn, withSearch, withoutDropped } from "./set-keys.mjs";
 import { HERDRS, OURS } from "./shared/search.js";
 
 const herdrs = {
@@ -29,6 +29,17 @@ test("a second run changes nothing, nor does a key set for Herdr's list beside o
 test("going back gives Herdr's own keys again", () => {
   assert.deepEqual(withSearch(withSearch(herdrs, OURS), HERDRS), herdrs);
   assert.equal(withSearch(herdrs, HERDRS), null);
+});
+
+test("the key for the next layout goes, on Windows and macOS and written either way, and one for a named layout stays", () => {
+  const global = {
+    "ctrl-shift-l": "layout.switch",
+    "cmd-shift-l": { command: "layout.switch" },
+    f9: "layout.switch:main",
+  };
+  assert.deepEqual(withoutDropped({ ...herdrs, global }), { ...herdrs, global: { f9: "layout.switch:main" } });
+  assert.equal(withoutDropped(herdrs), null);
+  assert.equal(withoutDropped({}), null);
 });
 
 const closes = {

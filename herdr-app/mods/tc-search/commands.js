@@ -5,12 +5,12 @@
 // - Scrolling and selecting in a terminal say what they do, since Herdr's bare "Scroll terminal" only fails.
 // - Closing or renaming a tab, a pane or a space asks in our own box (shared/close-tab.js, shared/rename.js).
 // - The pages of tc-docs aren't listed as a mod's commands, since they're a group of their own (places.js).
+// - Herdr's other layouts, and copying a layout or a mod, aren't listed.
 // - Herdr's own list is in here, so nothing it has is out of reach.
 
 import { readdir, readFile } from "fs/promises";
 import { commands, layouts, run, settings, shared, themes, window as win } from "herdr";
 import { closeHere } from "./shared/close-tab.js";
-import { openDialog } from "./shared/dialog.js";
 import { renameHere } from "./shared/rename.js";
 import { formatShortcut } from "./shared/shortcut.js";
 import { HERDRS } from "./shared/search.js";
@@ -106,10 +106,7 @@ const NAMED = [
   ["app.zoom_in", {}, "Look", "Zoom in", "bigger font size", OWN("zoom-in")],
   ["app.zoom_out", {}, "Look", "Zoom out", "smaller font size", OWN("zoom-out")],
   ["app.zoom_reset", {}, "Look", "Reset zoom", "font size", OWN("rotate-ccw")],
-  ["layout.switch", {}, "Look", "Next layout", "look switch", OWN("layout-template")],
   ["layout.reset", {}, "Look", "Reset layout", "new version default restore herdr's", OWN("rotate-ccw")],
-  ["layout.clone", {}, "Look", "Duplicate layout", "clone copy customize", OWN("copy-plus")],
-  ["mod.clone", {}, "Look", "Duplicate mod", "clone copy customize", OWN("copy-plus")],
   ["app.settings", {}, "Herdr", "Settings", "preferences options config look font theme sound", CHROME("settings")],
   ["app.help", {}, "Herdr", "Keyboard shortcuts", "keys keybindings help", OWN("keyboard")],
   [HERDRS.name, HERDRS.args, "Herdr", "Herdr's own command list", "palette original", OWN("command")],
@@ -128,8 +125,12 @@ const NAMED = [
   ["app.quit", {}, "Herdr", "Quit Herdr", "exit", OWN("log-out")],
 ];
 
-// Commands that act on something you point at (ids, terminals): not for a list.
+// Not for a list: commands that act on something you point at (ids, terminals), and the ones for Herdr's other layouts,
+// which swap the whole window for one without our mods. Settings switches layouts.
 const HIDDEN = new Set([
+  "layout.switch",
+  "layout.clone",
+  "mod.clone",
   "space.move",
   "tab.move",
   "space.select",
@@ -249,8 +250,6 @@ const idOf = (name, args) =>
       : value,
   )}`;
 
-const LAYOUTS = { main: "Herdr", terminals: "Terminals", win98: "Herdr 98" };
-
 // Every command there is now, each { id, name, args, group, title, words, icon }.
 export function commandList(mods = []) {
   const known = new Map(commands().map((c) => [c.name, c])),
@@ -259,15 +258,6 @@ export function commandList(mods = []) {
     ([name, args, group, title, words, icon]) => ({ name, args, group, title, words, icon }),
   );
   const shown = layouts();
-  for (const l of shown)
-    list.push({
-      name: "layout.switch",
-      args: { name: l },
-      group: "Look",
-      title: `Layout: ${LAYOUTS[l] ?? capital(l)}`,
-      words: `look ${l}`,
-      icon: OWN("layout-template"),
-    });
   // `app.theme` sets the half of its theme's lightness, so only the themes that can show now are offered: dark ones in a
   // dark window, light ones in a light one. A theme named like a layout is that layout's own (as in Settings).
   const dark = Boolean(settings().dark);
@@ -338,15 +328,7 @@ export function keysOf(e, bound) {
 }
 
 export function runCommand({ name, args }) {
-  if (name === "mod.clone" && !args.name) {
-    openDialog({
-      title: "Duplicate mod",
-      placeholder: "Name of the mod to copy",
-      needed: true,
-      action: "Duplicate",
-      command: { name: "mod.clone", args: {} },
-    });
-  } else if (CLOSES.has(name)) closeHere(name);
+  if (CLOSES.has(name)) closeHere(name);
   else if (name.endsWith(".rename") && !Object.keys(args).length) renameHere(name);
-  else run(name, name === "layout.clone" && !args.name ? { name: shared("layout") ?? "main" } : args);
+  else run(name, args);
 }

@@ -255,7 +255,7 @@ fi
 cp "$here/set-keys.mjs" "$DOTFILES/herdr-app/" && cp "$here/shared/search.js" "$here/shared/own-keys.js" "$DOTFILES/herdr-app/shared/"
 keys="$HERDR_APP_DIR/keys.json"
 missing="$(rm -f "$keys"; write_herdr_app_keys "")"
-printf '{ "global": { "ctrl-shift-p": "app.palette", "f2": "tab.rename", "alt-1": "space.select:1" } }\n' > "$keys"
+printf '{ "global": { "ctrl-shift-p": "app.palette", "ctrl-shift-l": "layout.switch", "f2": "tab.rename", "alt-1": "space.select:1" } }\n' > "$keys"
 held="$(write_herdr_app_keys " tc-search")"
 grep -q '"app.palette"' "$keys" || held="changed: $held"
 set_once="$(write_herdr_app_keys "")"
@@ -268,7 +268,7 @@ case "$missing|$held|$set_once|$twice" in
     ;;
 esac
 if [ "$(tr -d ' \r\n' < "$keys")" != '{"global":{"ctrl-shift-p":"mod.open:tc-search","f2":"tab.rename","alt-1":"space.select:1"},"layout:tc":{"f2":"tc-tabs.rename-tab"}}' ]; then
-  echo "FAIL  only the shortcuts for Herdr's list and for renaming change; got: $(cat "$keys")"
+  echo "FAIL  only the shortcuts for Herdr's list, for the next layout and for renaming change; got: $(cat "$keys")"
   failed=1
 fi
 printf 'not json\n' > "$keys"

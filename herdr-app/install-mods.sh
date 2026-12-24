@@ -342,7 +342,7 @@ write_herdr_app_keys() {
     printf "  WARN  herdr-app shortcuts not set: set-keys.mjs failed on %s\n" "$target"
   elif [ -s "$target.new" ]; then
     mv "$target.new" "$target"
-    printf "  WRITE %s (our search's shortcut, and the ones that close or rename)\n" "$target"
+    printf "  WRITE %s (our search's shortcut, the ones that close or rename, and none for the next layout)\n" "$target"
   else
     rm -f "$target.new"
     printf "  OK    %s\n" "$target"

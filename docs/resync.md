@@ -446,7 +446,7 @@ switch the window, so when `herdr-app status` shows a `"layout"` other than
 
 The installer also points the shortcut for Herdr's command list, `ctrl-shift-p` or
 `cmd-shift-p`, at `tc-search`, with `herdr-app/set-keys.mjs`, unless a key opens it
-already. The keys that close a tab or a pane get a second line under `"layout:tc"`, so they ask first while a session is working; the lines under `"global"` stay Herdr's. One you wrote under `"layout:tc"` yourself is left as it is, so it doesn't ask. Before reverting that change, take the `tc-tabs.close-` lines out of keys.json, since the older script doesn't know them and the keys would do nothing.
+already. The keys that close a tab or a pane get a second line under `"layout:tc"`, so they ask first while a session is working; the lines under `"global"` stay Herdr's. One you wrote under `"layout:tc"` yourself is left as it is, so it doesn't ask. Before reverting that change, take the `tc-tabs.close-` lines out of keys.json, since the older script doesn't know them and the keys would do nothing. The key for the next layout, `ctrl-shift-l` or `cmd-shift-l`, is taken out, since a slip on it swaps the whole window; `DROPPED` in the same script says so.
 To go back to Herdr's command list, change `SEARCH` in `herdr-app/shared/search.js` rather than the key,
 which the next install would switch again. Herdr updates `keys.json` only while nobody has edited it, so after this it
 stays as it is. When `herdr-app --version` is newer than it was at the last resync, compare

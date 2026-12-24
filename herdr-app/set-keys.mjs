@@ -1,5 +1,6 @@
 // Points the shortcut for Herdr's command list at our search, or back (shared/search.js says which), and the ones that close
-// or rename something at our own commands, which ask in our own box (shared/own-keys.js).
+// or rename something at our own commands, which ask in our own box (shared/own-keys.js). Takes the key that goes to the next
+// layout out, since one slip on it swaps the whole window.
 //
 //   node herdr-app/set-keys.mjs <app home>/keys.json
 //
@@ -23,6 +24,14 @@ export function withSearch(keys, search = SEARCH) {
     bound = Object.entries(keys.global ?? {});
   if (bound.some(([, action]) => action === want) || !bound.some(([, action]) => action === other)) return null;
   return { ...keys, global: Object.fromEntries(bound.map(([key, action]) => [key, action === other ? want : action])) };
+}
+
+// Herdr's keys we go without. Take one out of here before binding it by hand, or the next install drops it again.
+const DROPPED = new Set(["layout.switch"]);
+export function withoutDropped(keys) {
+  const bound = Object.entries(keys.global ?? {}),
+    kept = bound.filter(([, action]) => !DROPPED.has(commandOf(action)));
+  return kept.length === bound.length ? null : { ...keys, global: Object.fromEntries(kept) };
 }
 
 // A key's command, whether it's written as "pane.close" or as { "command": "pane.close" }.
@@ -53,7 +62,6 @@ export function withOwn(keys) {
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const keys = JSON.parse(readFileSync(process.argv[2], "utf8")),
-    searched = withSearch(keys),
-    changed = withOwn(searched ?? keys) ?? searched;
-  if (changed) console.log(JSON.stringify(changed, null, 2));
+    changed = [withSearch, withoutDropped, withOwn].reduce((now, step) => step(now) ?? now, keys);
+  if (changed !== keys) console.log(JSON.stringify(changed, null, 2));
 }

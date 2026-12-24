@@ -122,11 +122,11 @@ test("with nothing typed it shows the pages, the agents that need you first, the
   assert.ok(rows.includes("Close tab"), "a key that works only in a terminal isn't the command's");
 });
 
-test("it lists what Herdr's own list does: a layout each, new commands, and none that needs a target", async () => {
+test("it lists what Herdr's own list does, new commands too, but none that needs a target and no other layout", async () => {
   const rows = (await open()).rows();
-  for (const title of ["Layout: Herdr", "Layout: Tc", "Dance terminal", "Herdr's own command list", "Close window"])
+  for (const title of ["Dance terminal", "Herdr's own command list", "Close window"])
     assert.ok(rows.includes(title), title);
-  assert.ok(!rows.some((row) => /^Kill/.test(row)));
+  assert.ok(!rows.some((row) => /^Kill|^Layout: |^Next layout|^Duplicate |^Clone |^Switch /.test(row)));
   const mac = (await open({ window: { platform: "macos" } })).rows();
   assert.ok(!mac.includes("Close window"), "macOS has it in the menu bar");
 });
@@ -176,17 +176,6 @@ test("Enter opens the best match: a page, an agent with a pane or without one, a
   assert.deepEqual(await goes("logs"), [["tab.select", { id: "t2" }]]);
   assert.deepEqual(await goes("shop"), [["space.select", { id: "s1" }]]);
   assert.deepEqual(await goes("new tab"), [["tab.new", {}]]);
-});
-
-test("a command that needs a name asks for it", async () => {
-  const search = await open();
-  search.type("duplicate mod");
-  search.enter();
-  assert.equal(search.ran()[0][0], "openOverlay");
-  const other = await open({ shared: { layout: "tc" } });
-  other.type("duplicate layout");
-  other.enter();
-  assert.deepEqual(other.ran(), [["layout.clone", { name: "tc" }]]);
 });
 
 test("the arrows and the page keys move the pick and stop at the ends, and Esc closes", async () => {
