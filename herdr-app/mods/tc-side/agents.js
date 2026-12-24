@@ -979,7 +979,8 @@ export class AgentList {
                     .map(lights(t, `helper-fold-${a.address}`, { radius: 4 }))
                     .hover((s) => s.text_color(t.foreground))
                     .on_click(toggle)
-                    .accessibility_label(folded ? "Show helpers" : "Hide helpers"),
+                    .accessibility_label(folded ? "Show helpers" : "Hide helpers")
+                    .map(tipOn(t, `helper-fold-${a.address}`, folded ? "Show helpers" : "Hide helpers")),
                 )
                 .child(foldArrow(t, `helper-arrow-${a.address}`, !folded))
                 .when(folded, (btn) => btn.child(figures(members.length, TEXT))),

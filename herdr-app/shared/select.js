@@ -6,6 +6,7 @@ import { TextView } from "gpui-base";
 import { ICON, lookOf } from "./look.js";
 import { literal } from "./markdown.js";
 import { Motion, checkOver, lit } from "./motion.js";
+import { tipOn } from "./tip.js";
 
 // Herdr selects only what it draws as Markdown, so that's what these are, with every mark in them left as it is. It draws
 // that in the page's own color, whatever is set around it, so another one is given here.
@@ -28,6 +29,7 @@ const mark = (t, id, label, done = false) =>
     .justify_center()
     .cursor_pointer()
     .accessibility_label(label)
+    .map(tipOn(t, id, label))
     .text_color(done ? t.finished : t.dim)
     .hover((s) => s.text_color(done ? t.finished : t.foreground));
 export function copyMark(t, id, words) {

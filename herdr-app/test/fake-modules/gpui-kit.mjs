@@ -6,7 +6,7 @@
 
 // The recorded data behind an element, for the test helpers: `children` and `id`
 // read through the element itself are the builder methods.
-import { tipped } from "../needless-tips.mjs";
+import { presses, tipped } from "../needless-tips.mjs";
 
 export const RAW = Symbol.for("fake-host.raw");
 
@@ -95,6 +95,7 @@ export function element(kind, arg) {
           if (prop.startsWith("on_"))
             return (...args) => {
               node.handlers[prop] = args.at(-1);
+              if (prop === "on_click") presses(node);
               if (args.length > 1) node.handlers[`${prop} ${args[0]}`] = args[1];
               return proxy;
             };

@@ -470,6 +470,8 @@ export class PageBar {
                     .text_color(t.dim)
                     .when(!over && !boxed, (e) => e.opacity(0))
                     .hover((s) => s.text_color(t.foreground))
+                    .accessibility_label("Close")
+                    .map(tipOn(t, `close-${doc.key}`, "Close"))
                     .on_mouse_down("left", (e) => {
                       this.twice = e?.click_count > 1 && this.lastTab === doc.key;
                     })

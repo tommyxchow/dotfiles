@@ -35,6 +35,41 @@ export function tipped(node) {
     []);
   drawn.push(node);
 }
+
+// The other way round: a button that shows only an icon says nowhere what a press does, so it needs a tooltip. One that
+// holds a button of its own, like the frame around a picture, is that button's to name, and a box to type in has its hint.
+const own = (it) => it?.handlers?.on_click || it?.tip;
+const drawsIcon = (node, top = true) => {
+  const it = node?.[RAW] ?? node;
+  return it?.kind === "svg" || ((top || !own(it)) && (it?.children ?? []).some((one) => drawsIcon(one, false)));
+};
+// Its words are elsewhere: the sidebar's usage opens its card as the pointer rests on it.
+const NAMED_ELSEWHERE = new Set(["usage"]);
+const nameless = new Set(),
+  named = new Set();
+let pressed = null;
+export function presses(node) {
+  pressed ??=
+    (queueMicrotask(() => {
+      for (const one of pressed) {
+        const id = one.elementId;
+        if (one.tip) named.add(id);
+        else if (!bare(said(one)) && !NAMED_ELSEWHERE.has(id) && !one.calls.some(([call]) => call === "cursor_text"))
+          if (drawsIcon(one)) nameless.add(id);
+      }
+      pressed = null;
+    }),
+    []);
+  pressed.push(node);
+}
+// One without it for a moment, like a tab's × while the tab is dragged, has it in another draw.
+after(() =>
+  assert.deepEqual(
+    [...nameless].filter((id) => !named.has(id)),
+    [],
+    "a button that shows only an icon needs a tooltip that says what a press does",
+  ),
+);
 after(() =>
   assert.deepEqual(
     [...found],
