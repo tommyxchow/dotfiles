@@ -287,6 +287,8 @@ import { ACTION_WIDTH, actionButton } from "./shared/actions.js";
 import { iconButton, solidButton, textButton, toggleButton, switcher } from "./shared/buttons.js";
 import { codeFont } from "./shared/code-font.js";
 import { field } from "./shared/field.js";
+import { FoldField } from "./shared/fold-field.js";
+import { findKeys } from "./shared/shortcut.js";
 import { BLANK, cheer, seeing } from "./shared/cheer.js";
 import { selectable } from "./shared/select.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
@@ -567,6 +569,7 @@ export default class Docs extends View {
       const active = this.onlyPicture ? this.onlyPicture.doc.key : localStorage.getItem("active");
       this.active = isPage(active) || this.open.includes(active) ? active : null;
       this.activity = new ActivityPage(cx);
+      this.activity.handBack = () => this.handle.focus();
       this.home = new HomePage(this.activity.log, this.activity.onPage);
       // Herdr makes scroll handles only outside a render, so each is made as its doc opens.
       this.scrolls = new Map(["list", ACTIVITY, ...this.open].map((key) => [key, ScrollHandle.new()]));
@@ -636,6 +639,7 @@ export default class Docs extends View {
       this.answers.took = (at, cx) => this.keepClear(cx, () => at, true);
       this.answers.stands = this.comments.stands = () => this.stands();
       this.find = InputState.new({ placeholder: "Search docs" });
+      this.finder = new FoldField(this.find);
       const finding = () => keeps.on(this.find, () => ({ page: null, box: "docs" }));
       this.find.on("change", (_e, cx) => {
         this.query = this.find.value();
@@ -657,6 +661,7 @@ export default class Docs extends View {
       });
       this.find.on("blur", (_e, cx) => {
         this.finding = false;
+        this.finder.left(cx);
         keeps.off(this.find);
         cx.notify();
       });
@@ -1097,12 +1102,12 @@ export default class Docs extends View {
           goesOn: same && this.search.lookedFor !== words ? typed.was.at : null,
         });
       });
-    } else if (box === "docs" && there)
-      keeps.give(typed, this.find, (words) => {
+    } else if (box === "docs" && there) {
+      this.finder.goOn(keeps, typed, (words) => {
         this.query = words;
       });
-    else if (box === "activity" && there && this.activity.any())
-      keeps.give(typed, this.activity.box, (words) => this.activity.search(words, cx));
+    } else if (box === "activity" && there && this.activity.any())
+      this.activity.finder.goOn(keeps, typed, (words) => this.activity.search(words, cx));
     else keeps.give(typed);
     cx.notify();
   }
@@ -2794,8 +2799,14 @@ export default class Docs extends View {
       this.held = null;
       this.glide.stop();
     }
-    if ((e.keystroke === "ctrl-f" || e.keystroke === "cmd-f") && this.doc()) this.openFind();
-    else if (e.key === "escape" && this.zoomed) this.backOut(cx);
+    if (e.keystroke === "ctrl-f" || e.keystroke === "cmd-f") {
+      if (this.doc()) this.openFind();
+      else if (this.here() === null && this.docs?.length) this.openSearch(cx);
+      else if (this.here() === ACTIVITY && this.activity.any()) {
+        this.closeImage();
+        this.activity.openSearch(cx);
+      } else return;
+    } else if (e.key === "escape" && this.zoomed) this.backOut(cx);
     // What's typed in the box over a picture is only words: no key there moves it or goes to the next. Asked of Herdr here,
     // since it says that the box has the keyboard only while its window is in front.
     else if (this.writesOn(this.zoomed) && !this.handle.is_focused()) return;
@@ -2807,8 +2818,14 @@ export default class Docs extends View {
     else if (e.key === "escape" && this.search.open) this.closeFind();
     else if (e.key === "escape" && this.comments.onAll(this.doc()) && this.answers.typingAt(this.doc()) < 0)
       this.shutBox();
-    else if (e.key === "escape" && this.here() === null && this.query) this.clearSearch();
-    else if (e.key === "escape" && this.here() === ACTIVITY && this.activity.query) this.activity.clear(cx);
+    else if (e.key === "escape" && this.here() === null && this.finder.isOpen(this.finding, this.query))
+      this.clearSearch();
+    else if (
+      e.key === "escape" &&
+      this.here() === ACTIVITY &&
+      this.activity.finder.isOpen(this.activity.finding, this.activity.query)
+    )
+      this.activity.clear(cx);
     // Zoomed in, they move the picture instead.
     else if (this.zoomed?.set && !this.zoomed.pans() && ["left", "right"].includes(e.keystroke ?? e.key))
       this.stepImage(e.key === "left" ? -1 : 1, cx);
@@ -3314,8 +3331,20 @@ export default class Docs extends View {
     const only = kinds.find(({ kind }) => kind.id === this.only)?.kind ?? null;
     return { all, kinds, only: only?.id ?? null, shown: only ? of.get(only) : all };
   }
+  // From a key, so it can be far down the list, and the box is at its top.
+  openSearch(cx) {
+    this.closeImage();
+    this.finder.open(cx);
+    const scroll = this.scrollOf(null);
+    if (!(scroll?.offset().y > 0)) return;
+    const place = () => ({ item: this.sections.length + 1, tops: [0], at: 0 });
+    cx.spawn((cx) => this.glide.to(scroll, place, cx, { atOnce: true }));
+  }
+  // Clears it, which folds it back to its icon, so the page takes the keyboard.
   clearSearch() {
     this.find.set_value("");
+    this.finder.shut();
+    this.handle.focus();
     this.query = "";
     this.only = null;
     this.allFound = false;
@@ -4396,7 +4425,7 @@ export default class Docs extends View {
       big = column < 560 || short ? 24 : 30,
       { clear } = lookOf(dress(t)),
       tick = Math.round(big * clear.of);
-    // The search box sits beside the title while both fit, and under it in a pane too narrow for that.
+    // The search is an icon at the end of the title's line. Its box opens beside the title while both fit, and over it in a pane too narrow for that.
     // The longest title and line there are about 210 wide, but for the one about older docs, whose weight is a little wider than textPx says. The bar hangs under it only where it
     // has its full width and the pane the height. Under a pointer all of that stays where it is, and so does the line under the title, whatever they say.
     const waits = this.slow && !this.docs && !this.error,
@@ -4405,11 +4434,7 @@ export default class Docs extends View {
       by = [column, short, searching, some, this.error].join(),
       told = tally({ ...all, needs: all.needs.length ? all.needs : cards.map(({ item }) => item) }),
       beside = this.resting.keep("beside", room >= 130, by),
-      barred = this.resting.keep(
-        "counts",
-        some && !this.error && room === SEARCH && !searching && !short && Boolean(told),
-        by,
-      ),
+      barred = this.resting.keep("counts", some && !this.error && room === SEARCH && !short && Boolean(told), by),
       counts = barred ? (this.tallied = told ?? this.tallied) : null;
     const saying = this.resting.keep("says", Boolean(says), by),
       wide = Math.max(room, 72);
@@ -4469,14 +4494,15 @@ export default class Docs extends View {
             .sort((a, b) => b.at - a.at)
             .map((doc) => ({ doc }));
     const [best, others] = newest(found, IN_DAY);
-    const search = () =>
-      field(
-        t,
-        "find",
-        this.find,
-        this.finding,
-        searching ? { note: found.length ? String(found.length) : "", clear: (cx) => this.clearSearch(cx) } : {},
-      ).id("find-box");
+    const search = (wide) =>
+      this.finder.draw(t, "find", {
+        wide,
+        focused: this.finding,
+        words: this.query,
+        tip: { title: "Search docs", keys: findKeys() },
+        note: searching && found.length ? String(found.length) : "",
+        clear: this.query ? (cx) => this.clearSearch(cx) : undefined,
+      });
     const above = (key, name, docs, draw, count, many = docs.length, tool = null, dot = false) =>
       v_flex()
         .pt(space)
@@ -4741,6 +4767,7 @@ export default class Docs extends View {
                           .flex_1()
                           .min_w(0)
                           .gap(8)
+                          .when(!beside && this.finder.isOpen(this.finding, this.query), (e) => e.opacity(0))
                           .child(
                             h_flex()
                               .relative()
@@ -4765,12 +4792,13 @@ export default class Docs extends View {
                               ),
                           ),
                       )
-                      .when(some && beside, (e) =>
+                      .when(some, (e) =>
                         e.child(
                           v_flex()
                             .flex_none()
-                            .pt(4)
-                            .child(search().w(wide))
+                            .items_end()
+                            .pt(big > 24 ? 4 : 0)
+                            .child(search(beside ? wide : column))
                             .when(Boolean(counts), (b) => b.child(this.dayBar(t, counts, wide))),
                         ),
                       ),
@@ -4790,7 +4818,6 @@ export default class Docs extends View {
                       .child(says || BLANK),
                   ),
                 )
-                .when(some && !beside, (e) => e.child(div().pl(edge).pr(pad).pt(14).child(search().w_full())))
                 .when(Boolean(this.error), (e) =>
                   e.child(
                     h_flex()
@@ -4855,7 +4882,7 @@ export default class Docs extends View {
                       .child(
                         h_flex()
                           .pt(12)
-                          .child(this.button(t, "none-found", "Clear the search", (cx) => this.clearSearch(cx))),
+                          .child(this.button(t, "none-found", "Clear", (cx) => this.clearSearch(cx))),
                       ),
                   ),
                 ),

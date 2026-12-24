@@ -199,8 +199,6 @@ export const SAME = [
   [
     "A box to type in",
     [
-      ["Docs list", "docs", "find-box"],
-      ["Activity", "activity", "activity-find"],
       ["Files", "files", "quick-open"],
       ["Search", "search", "search-field"],
       ["Find in a doc", "doc-find", "find-text"],

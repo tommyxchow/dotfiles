@@ -28,8 +28,8 @@ const glass = (color) => svg("mods/tc-docs/search.svg").size(ICON).flex_none().t
 
 // `input` is its InputState and `focused` whether it has the keyboard. `note` is a word on what was found,
 // drawn at the end, and `clear`, given once there's something to clear, empties the box and leaves the keyboard in it.
-// `search` off leaves out the icon, for a box that takes a name.
-export function field(t, id, input, focused, { note = "", clear, search = true } = {}) {
+// `search` off leaves out the icon, for a box that takes a name. `folds` is for one that's gone once it's cleared (fold-field.js).
+export function field(t, id, input, focused, { note = "", clear, search = true, folds = false } = {}) {
   const { corner, fieldOver, fieldLine, fieldLineOver, faint } = lookOf(t);
   return (
     div()
@@ -83,7 +83,7 @@ export function field(t, id, input, focused, { note = "", clear, search = true }
                 .on_click((_e, cx) => {
                   cx.stop_propagation();
                   clear(cx);
-                  input.focus();
+                  if (!folds) input.focus();
                   cx.notify();
                 })
                 .child(svg("mods/tc-docs/x.svg").size(12)),

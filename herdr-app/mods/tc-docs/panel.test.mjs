@@ -2312,10 +2312,10 @@ test("one marked read from its right-click menu keeps its place too", async () =
   assert.equal(reading(), 2);
 });
 
-test("under a pointer, a longer title doesn't send the search box under it", async () => {
+test("under a pointer, a longer title doesn't send the search box over it", async () => {
   const under = (draw) =>
-    findAll(find(draw(), "list-0"), (n) => n.elementId === "find-box")
-      .map((n) => style(n, "w") !== undefined)
+    findAll(find(draw(), "list-0"), (n) => n.elementId === "find-fold")
+      .map((n) => (style(n, "w") > 210 ? "over the title" : "beside it"))
       .join();
   let moved = 0;
   for (let width = 440; width <= 600; width += 20) {
@@ -2332,6 +2332,7 @@ test("under a pointer, a longer title doesn't send the search box under it", asy
     });
     askedThen(docs);
     docs.width = width;
+    docs.finding = true;
     const first = under(draw),
       waits = keeps(cx);
     comes(draw, cx);
@@ -2394,16 +2395,81 @@ test("the title and the bar count only what was asked today or yesterday, and ol
   over(draw);
   assert.ok(says(draw(), "2 older docs are waiting"));
   assert.deepEqual([red(), green()], [false, false]);
-  const box = () => style(find(draw(), "find-box"), "w"),
+  docs.finding = true;
+  const box = () => style(find(draw(), "find-fold"), "w"),
     at = (width) => {
       docs.width = width;
       return box();
     };
-  assert.deepEqual([1400, 640, 500].map(at), [210, 168, undefined], "the search goes under a title that long sooner");
+  const [roomy, less, narrow] = [1400, 640, 500].map(at);
+  assert.deepEqual([roomy, less], [210, 168]);
+  assert.ok(narrow > 300, "in a narrow pane the search opens over the whole title");
+  docs.finding = false;
+  assert.deepEqual([1400, 640, 500].map(at), [28, 28, 28], "and until then it's an icon");
   docs.width = 1400;
   for (const name of ["old.md", "older.md"]) docs.docs = docs.docs.filter((doc) => doc.key !== key(name));
   assert.ok(says(draw(), "Nothing needs you"));
   assert.deepEqual([red(), green()], [false, true]);
+});
+
+test("the search on the list is an icon that opens where it is, and folds once it's left empty, cleared or escaped", async () => {
+  const { docs, draw, cx } = await open({ "a.md": "# Doc a\n", "b.md": "# Doc b\n" }, here),
+    is = () => (find(draw(), "find") ? "box" : find(draw(), "find-open") ? "icon" : null),
+    key = (keystroke) => docs.key({ key: keystroke.split("-").at(-1), keystroke }, cx),
+    fires = (event) => docs.find.listeners[event]({}, cx),
+    waits = [];
+  cx.timer = { ...cx.timer, after: (ms, fn) => ms === 500 && waits.push(fn) };
+  assert.equal(is(), "icon");
+  click(find(draw(), "find-open"), cx);
+  assert.equal(is(), "box", "at once, before the keyboard is there");
+  fires("focus");
+  fires("blur");
+  assert.equal(is(), "icon", "a press elsewhere leaves nothing open");
+  key("ctrl-f");
+  fires("focus");
+  docs.find.set_value("doc a");
+  fires("change");
+  fires("blur");
+  assert.equal(is(), "box", "it stays for as long as it has words");
+  key("escape");
+  assert.deepEqual([is(), docs.query], ["icon", ""]);
+  key("ctrl-f");
+  fires("focus");
+  key("escape");
+  fires("blur");
+  assert.equal(is(), "icon", "with nothing typed too");
+  key("ctrl-f");
+  fires("focus");
+  const active = globalThis.window.is_window_active;
+  globalThis.window.is_window_active = () => false;
+  try {
+    fires("blur");
+    waits.shift()(cx);
+    assert.equal(is(), "box", "another program in front folds nothing");
+  } finally {
+    globalThis.window.is_window_active = active;
+  }
+  waits.shift()(cx);
+  assert.equal(is(), "box", "back in front, the box has a moment to get the keyboard again");
+  waits.shift()(cx);
+  assert.equal(is(), "icon", "and one that didn't, as after a press beside it, folds");
+  assert.equal(waits.length, 0);
+  // Far down the list, the key goes to the top, where the box is.
+  const scroll = docs.scrollOf(null),
+    { glide } = docs,
+    to = glide.to;
+  let place = null;
+  scroll.y = 900;
+  glide.to = async (_scroll, where) => {
+    place = where();
+  };
+  key("ctrl-f");
+  glide.to = to;
+  assert.deepEqual([is(), place?.tops], ["box", [0]]);
+  // A picture over the list goes, or it would hide the box.
+  docs.zoomed = {};
+  key("ctrl-f");
+  assert.equal(docs.zoomed, null);
 });
 
 test("the row over a page has the page's own lamp, on the list, on a doc and on none, and scrolled down both are covered in the same draw", async () => {
@@ -4231,6 +4297,19 @@ test("a note, a comment or a search being typed goes on after a reload, in the s
     box(now).listeners.blur({}, now.cx);
     assert.equal(globalThis[Symbol.for("tc.typing")]["tc-docs"].box, null, `${name}: not once it was left`);
   }
+});
+
+test("a search opened on the list with nothing typed yet stays open through a reload", async () => {
+  const was = await open(DOCS, ONE_PAGE);
+  was.docs.show(null, was.cx);
+  click(find(was.draw(), "find-open"), was.cx);
+  was.docs.find.listeners.focus({}, was.cx);
+  const now = await reloaded();
+  assert.equal(InputState.focused, now.docs.find);
+  assert.ok(find(now.draw(), "find"), "it's drawn, since a box that isn't gets no letters");
+  now.docs.find.listeners.focus({}, now.cx);
+  now.docs.find.listeners.blur({}, now.cx);
+  assert.ok(find(now.draw(), "find-open"), "and folds once it's left");
 });
 
 // A note half typed in the doc that asks, with its page.

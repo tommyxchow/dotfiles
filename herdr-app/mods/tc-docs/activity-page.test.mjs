@@ -356,8 +356,15 @@ test("a long page draws only the rows near the view, and says where the rest are
   assert.equal(activity.stood.tops.at(-1), 32 * (300 + 5 + 2));
   scroll.y = 5000;
   assert.ok(rows(page.draw()) > 5 && !page.at("entry-n59-box"), "and those further down once it's there");
+  // From a key down here, the search is drawn again at once, and the page goes to it.
+  page.docs.key({ key: "f", keystroke: "ctrl-f" }, page.cx);
+  assert.ok(page.at("activity-find"));
+  page.ended();
+  assert.equal(activity.anchor.top, 0);
+  activity.anchor = null;
+  activity.finder.shut();
   // The search box keeps the keyboard only while it's drawn.
-  assert.equal(page.at("activity-find"), null);
+  assert.equal(page.at("activity-find-fold"), null);
   activity.finding = true;
   assert.ok(page.at("activity-find"));
   activity.finding = false;
@@ -515,6 +522,30 @@ test("an entry pressed in the sidebar opens though its project wasn't the one sh
   await page.read();
   assert.equal(host.state.shared["tc.projects.only"], null);
   assert.ok(page.at("entry-c-box"));
+});
+
+test("the search folded with nothing typed leaves the week you're on, and folding it any way gives the page the keyboard", async () => {
+  const page = await open([...SOME, ...[...Array(9)].map((_, i) => ({ id: `f${i}`, days: 10 + i }))]),
+    { docs, cx } = page,
+    { activity } = docs;
+  let handed = 0;
+  docs.handle.focus = () => handed++;
+  docs.showPage("activity", cx);
+  await page.click("activity-earlier");
+  const { before } = activity,
+    key = (keystroke) => docs.key({ key: keystroke.split("-").at(-1), keystroke }, cx);
+  assert.ok(before);
+  handed = 0;
+  key("ctrl-f");
+  key("escape");
+  assert.deepEqual([activity.before, handed, Boolean(page.at("activity-find-open"))], [before, 1, true]);
+  await page.click("activity-find-open");
+  activity.box.set_value("zebra");
+  activity.box.listeners.change({}, cx);
+  await settle();
+  handed = 0;
+  await page.click("activity-find-clear");
+  assert.deepEqual([activity.query, handed, Boolean(page.at("activity-find-open"))], ["", 1, true]);
 });
 
 test("with one project shown Activity doesn't offer an earlier week that only another has", async () => {

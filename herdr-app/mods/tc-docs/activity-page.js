@@ -56,7 +56,8 @@ import { NO_FILL, lit, more } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { dayWords, has, searchWords } from "./docs.js";
 import { clock, daysAgo, longDay, momentTip } from "./shared/format.js";
-import { field } from "./shared/field.js";
+import { FoldField } from "./shared/fold-field.js";
+import { findKeys } from "./shared/shortcut.js";
 import { RowViews, onView } from "./shared/row-views.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { keeps } from "./keeps.js";
@@ -136,6 +137,7 @@ export class ActivityPage {
       this.aim = null;
     }; // The part an entry asked for starts at, till all over it are measured.
     this.box = InputState.new({ placeholder: "Search activity" });
+    this.finder = new FoldField(this.box);
     const typing = () => keeps.on(this.box, () => ({ page: ACTIVITY, box: "activity" }));
     this.box.on("change", (_e, cx) => this.search(this.box.value(), cx));
     for (const [event, on] of [
@@ -145,7 +147,10 @@ export class ActivityPage {
       this.box.on(event, (_e, cx) => {
         this.finding = on;
         if (on) typing();
-        else keeps.off(this.box);
+        else {
+          this.finder.left(cx);
+          keeps.off(this.box);
+        }
         cx.notify();
       });
   }
@@ -239,8 +244,16 @@ export class ActivityPage {
     cx.notify();
   }
   clear(cx) {
+    this.finder.shut();
+    this.handBack?.(); // The page's own, for the keyboard to go to.
+    if (!this.query) return cx.notify();
     this.box.set_value("");
     this.search("", cx);
+  }
+  // From a key, so it can be far down the page, and the box is at its top.
+  openSearch(cx) {
+    this.toTop = true;
+    this.finder.open(cx);
   }
   // Goes through the log a little at a time and never as the page draws, since it can be thousands
   // long and Herdr stops a slow draw. What the last search found stays up until this one is done.
@@ -416,19 +429,20 @@ export class ActivityPage {
                 .line_height(1.15)
                 .font_semibold()
                 .text_color(t.foreground)
+                // The box opens over it where there's no room beside it.
+                .when(tight && this.finder.isOpen(this.finding, this.query), (el) => el.opacity(0))
                 .child("Activity"),
             )
             .when(this.log.entries.length > 0, (el) =>
               el.child(
-                field(
-                  t,
-                  "activity-find",
-                  this.box,
-                  this.finding,
-                  searching && this.hits
-                    ? { note: String(this.ours(this.hits).length || ""), clear: (cx) => this.clear(cx) }
-                    : {},
-                ).w(tight ? column : 210),
+                this.finder.draw(t, "activity-find", {
+                  wide: tight ? column : 210,
+                  focused: this.finding,
+                  words: this.query,
+                  tip: { title: "Search activity", keys: findKeys() },
+                  note: searching ? String(this.ours(this.hits).length || "") : "",
+                  clear: this.query ? (cx) => this.clear(cx) : undefined,
+                }),
               ),
             ),
         )
@@ -621,7 +635,7 @@ export class ActivityPage {
           known,
           rest: parts.some((_part, i) => !known(i)),
           views: [y, ...(this.anchor ? [this.anchor.top] : [])],
-          keep: this.finding ? [0] : [],
+          keep: this.finder.isOpen(this.finding, "") ? [0] : [],
           tall: scroll.viewport_size().height || height,
           where: () => (shows() ? scroll.offset().y : null),
           bottom: () => scroll.content_size().height - scroll.viewport_size().height,

@@ -54,6 +54,7 @@ import { answersStory, choiceRow } from "./shared/decided-view.js";
 import { bothButton, heldTip } from "./shared/deliver.js";
 import { dialog, ringed } from "./shared/dialog.js";
 import { field } from "./shared/field.js";
+import { FoldField } from "./shared/fold-field.js";
 import { figures, lineCounts } from "./shared/figures.js";
 import { bead } from "./shared/finish.js";
 import { FLOAT_TALL, findSteps, floatBar, floatCorner, floatRow, floatRule, floatSteps } from "./shared/float-bar.js";
@@ -378,9 +379,30 @@ const FLOATS = {
           ["Pointed at", el("f2@over", box("over"), false)],
           ["Has the keyboard", el("f3", box("focus"), true)],
           ["Typed, one found", el("f4", box("typed"), true, { note: "1 of 12", clear: none })],
-          ["Nothing found", el("f5", box("none"), false, { note: "None", tone: t.error_words, clear: none })],
           ["Long", el("f6", box("long"), false, { clear: none })],
           ["For a name", el("f7", box("name"), false, { search: false })],
+          ...[
+            ["Folded", "f8", "folded", false, ""],
+            ["Folded, pressed", "f9", "pressed", true, ""],
+            ["Folded, with words in it", "f10", "kept", false, "invoice"],
+          ].map(([says, id, input, focused, words]) => [
+            says,
+            wide(
+              210,
+              h_flex()
+                .justify_end()
+                .child(
+                  new FoldField(box(input)).draw(t, id, {
+                    wide: 210,
+                    focused,
+                    words,
+                    tip: "Search docs",
+                    note: words && "12",
+                    clear: words ? none : undefined,
+                  }),
+                ),
+            ),
+          ]),
         ];
       },
       {
@@ -391,9 +413,11 @@ const FLOATS = {
             over: box(),
             focus: box(),
             typed: box("invoice"),
-            none: box("invoice"),
             long: box(`${LONG} ${LONG}`),
             name: box("nav-flicker"),
+            folded: box(),
+            pressed: box(),
+            kept: box("invoice"),
           };
         },
       },
