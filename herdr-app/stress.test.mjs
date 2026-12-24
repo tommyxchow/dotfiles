@@ -18,6 +18,6 @@ test("the table has a row for each step and a dash for one that never showed", (
   const took = { name: "Open it", shown: 12, still: 34, freeze: 5, drawing: 6 };
   const [head, , row, late] = tableOf([1, 5], [[took, { ...took, name: "Late", shown: null }], [took]]).split("\n");
   assert.match(head, /1x.*5x/);
-  assert.match(row, /^Open it +\| +12 +34 +5 +6 +\| +12 +34 +5 +6/);
+  assert.match(row, /^Open it +\| +12 +34 +5 +6 +- +- +\| +12 +34 +5 +6/);
   assert.match(late, /^Late +\| +- +34/);
 });

@@ -33,14 +33,11 @@ export function probe(view, cx, mod) {
     row = Boolean(view.row),
     page = !row && !view.sender && !view.onlyPicture;
   view.render = (cx) => {
-    const at = Date.now(),
-      el = render.call(view, cx);
-    all.draws.push({
-      mod: row ? `${mod} row` : mod,
-      at,
-      ms: Date.now() - at,
-      key: page ? KEYS[mod]?.(view) : undefined,
-    });
+    // Kept before it's done, since nothing of ours runs again in a draw Herdr cuts off.
+    const one = { mod: row ? `${mod} row` : mod, at: Date.now(), ms: 0, cut: true };
+    all.draws.push(one);
+    const el = render.call(view, cx);
+    Object.assign(one, { ms: Date.now() - one.at, cut: false, key: page ? KEYS[mod]?.(view) : undefined });
     return el;
   };
   // What's done to a page needs a handle of the page's own, which its timer has.
@@ -91,7 +88,7 @@ const DO = {
 async function timed({ name, what, args = [], key, wait = 0, mod = "tc-docs", whole = false }, cx) {
   const counts = (one) => whole || one.mod === mod,
     its = () => all.draws.filter(counts),
-    hit = () => its().find((one) => key === undefined || one.key === key);
+    hit = () => its().find((one) => !one.cut && (key === undefined || one.key === key));
   // The step before has to be over, and what it left running with it.
   if (what !== "start") await quiet(cx, Date.now(), counts);
   const from = what === "start" ? all.from : Date.now();
@@ -127,6 +124,8 @@ async function timed({ name, what, args = [], key, wait = 0, mod = "tc-docs", wh
     freeze: Math.max(0, ...gaps.map((gap) => gap.ms)),
     draws: its().length,
     drawing,
+    longest: Math.max(0, ...its().map((one) => one.ms)),
+    cut: its().filter((one) => one.cut).length,
     by,
     execs: all.execs,
     saw: [...new Set(its().map((one) => String(one.key)))],

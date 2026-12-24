@@ -2,7 +2,7 @@
 //
 //   node herdr-app/stress.mjs [size...] [--code <herdr-app folder>] [--lamp-off] [--keep] [--json <file>]
 //
-// A size is how many times my real one: 1 is 3 spaces, 6 agents and 250 docs (December 2026). With none it takes 1 and 5.
+// A size is how many times my real one: 1 is 3 spaces, 12 agents in two projects, 270 docs and 300 asks (December 2026). With none it takes 1 and 5.
 // `--lamp-off` draws no light over the pages, to see what it costs. `--keep` leaves the window open and prints how to close it.
 // `--code` times another checkout's panels, like main's in ~/Developer/dotfiles/herdr-app. How busy the computer is changes every
 // number here by up to twice, so a before and after are two runs one right after the other, and best two of each.
@@ -12,6 +12,8 @@
 //   still   until the page has nothing more to draw
 //   freeze  the longest the window stood still meanwhile. Over about 50ms is felt, and a frame at 60Hz is 17ms.
 //   drawing what all our panels' own code took
+//   longest the longest single draw of the page. Herdr cuts one off at about 50ms, and shows an error in the page's place.
+//   cut     how many draws were cut off or threw
 // Keys to a terminal are Herdr's own and aren't timed: what a key waits for at worst is the freeze of `At rest`.
 
 import { execFile, execFileSync } from "node:child_process";
@@ -31,9 +33,10 @@ import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
+import { ACTIVITY_DIR, dayFile, dayOf } from "./shared/activity.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
-export const REAL = { spaces: 3, agents: 2, docs: 250 }; // `agents` is for each space.
+export const REAL = { spaces: 3, agents: 4, docs: 270, asks: 300 }; // `agents` is for each space.
 const filter = (from) => !from.endsWith(".test.mjs");
 const slash = (path) => path.replaceAll("\\", "/");
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -155,7 +158,44 @@ export function build(home, times) {
       doc(`Work ${i}: ${said(5, i)}`, i % 10 ? 2 : 6, { asks: i % 40 === 0 }).replace(/!\[[^\n]*\n/g, ""),
       3_600_000 * (2 + i * 2),
     );
-  const code = join(home, "Developer/shop");
+  // Two projects, since with one on the go the pages never ask which one a doc is from.
+  for (const project of PROJECTS) repo(join(home, "Developer", project));
+  // The activity log: an ask every ten minutes back from now, and a push after every eighth.
+  const log = join(home, ACTIVITY_DIR),
+    days = new Map();
+  mkdirSync(log, { recursive: true });
+  for (let i = 0; i < REAL.asks * times; i++) {
+    const at = new Date(now - 600_000 * i),
+      day = dayFile(dayOf(at)),
+      by = `agent-${i % 40}`,
+      lines = [
+        {
+          id: `ask-${i + 1}`,
+          ask: i < 12 ? "working" : "done",
+          title: said(9, i),
+          more: said(30, i),
+          by,
+          at,
+          asked: at,
+        },
+      ];
+    if (i % 8 === 0)
+      lines.push({
+        id: `push-${i}`,
+        kind: "shipped",
+        title: said(6, i),
+        more: said(40, i),
+        by,
+        repo: PROJECTS[i % 2],
+        links: [`~/docs/work-${i}/plan.md`],
+        at,
+      });
+    days.set(day, [...lines.map((line) => JSON.stringify(line)), ...(days.get(day) ?? [])]);
+  }
+  for (const [day, lines] of days) writeFileSync(join(log, day), `${lines.join("\n")}\n`);
+}
+const PROJECTS = ["shop", "billing"];
+function repo(code) {
   mkdirSync(code, { recursive: true });
   writeFileSync(join(code, "nav.js"), "export const links = [];\n");
   for (const args of [
@@ -235,7 +275,9 @@ const STEPS = [
   { name: "Search the docs, a whole word", what: "type", args: ["invoice"] },
   { name: "Clear the search", what: "type", args: [""] },
   { name: "Open Home", what: "run", args: ["tc-docs.page=home"], key: "home" },
+  { name: "Home at rest for 5 seconds", what: "rest", wait: 5000 },
   { name: "Open Agents", what: "run", args: ["tc-docs.page=agents"], key: "agents" },
+  { name: "Open Activity", what: "run", args: ["tc-docs.page=activity"], key: "activity" },
 ];
 
 // ---- the window
@@ -379,7 +421,7 @@ export async function measure({ times, build, acts = ACTS, scenes, code = here, 
         "--name",
         `agent-${i}`,
         "--cwd",
-        `${home}/Developer/shop`,
+        `${home}/Developer/${PROJECTS[i % 2]}`,
         "--label",
         `herdr.space=stress-${at}`,
         "--label",
@@ -429,7 +471,7 @@ async function docs({ steps, command, again }) {
   return out;
 }
 
-const COLUMNS = ["shown", "still", "freeze", "drawing"];
+const COLUMNS = ["shown", "still", "freeze", "drawing", "longest", "cut"];
 export function tableOf(sizes, results) {
   const names = [...new Set(results.flat().map((one) => one.name))],
     cell = (one) => (one ? COLUMNS.map((name) => `${one[name] ?? "-"}`.padStart(8)).join("") : "");
