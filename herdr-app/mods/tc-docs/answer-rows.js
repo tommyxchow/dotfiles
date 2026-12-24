@@ -5,6 +5,7 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { sendWords, solidButton } from "./shared/buttons.js";
 import { LETTER, letterBox } from "./shared/choice-letter.js";
+import { count } from "./shared/format.js";
 import { HOME_ANSWERS, PRESS_SHOWS } from "./shared/home-data.js";
 import { textPx, wordLines } from "./shared/lines.js";
 import { TEXT, lookOf, mix, nested } from "./shared/look.js";
@@ -70,7 +71,7 @@ export class Pressed {
 
 // `answer` is one of Pressed's, `room` how wide the rows are, and `press(letter, send, cx)` what a press does, or null while none counts.
 export function answerRows(t, name, answer, room, press) {
-  const { options, picked, note, to, at, app, failed, busy, sending } = answer,
+  const { options, picked, note, to, at, app, failed, busy, sending, comments = 0 } = answer,
     { corner } = lookOf(t),
     fill = mix(t.background, t.needs, 0.03),
     inner = room - 2 * PAD - 2 - LETTER.box - 10 - 12,
@@ -167,6 +168,13 @@ export function answerRows(t, name, answer, room, press) {
       }),
     )
     .when(Boolean(note), (el) => el.child(div().text_color(t.foreground).child(`Your note: ${note}`)))
+    .when(comments > 0, (el) =>
+      el.child(
+        div()
+          .text_color(t.muted)
+          .child(`Goes with your ${count(comments, "comment")} on its doc`),
+      ),
+    )
     .when(Boolean(failed), (el) =>
       el.child(
         div()

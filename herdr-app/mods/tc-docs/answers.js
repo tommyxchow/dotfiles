@@ -7,7 +7,8 @@ import { h_flex, v_flex, TextView, Textarea, TextareaState } from "gpui-base";
 import { home, run, shared, setShared, terminals } from "herdr";
 import { isFinished, needsYou, taskName, whenIn } from "./docs.js";
 import { questionsIn, missedSome, pictureOf, isAnswered, answerText } from "./questions.js";
-import { commentsOn, commentsText } from "./comment-store.js";
+import { commentsText } from "./comment-store.js";
+import { COMMENTED, COMMENTS, commentsOn, commentsWent, unsentOn, wayOf } from "./shared/doc-comments.js";
 import { lookClose } from "./pins.js";
 import { copyImage, state, setDone, askAgain, followSends, keyNow, stillAsRead } from "./store.js";
 import { plain, resolvePath } from "./shared/markdown.js";
@@ -460,6 +461,19 @@ export function publishPlans(docs, sessions = sessionFinder()) {
   if (JSON.stringify(plans) !== JSON.stringify(shared(PLANS) ?? [])) setShared(PLANS, plans);
 }
 
+// The docs with a comment that hasn't gone, for the Inbox, which sends them too and has a row for each.
+export function publishComments(docs, sessions = sessionFinder()) {
+  const all = terminals(),
+    kept = read(COMMENTS) ?? {};
+  const waiting = docs
+    .filter(({ key }) => kept[key] && (kept[key].drafts?.length || kept[key].list?.some((c) => !c.sent)))
+    .map((doc) => {
+      const { address, name, guessed } = sendsTo(doc, sessions, all);
+      return { key: doc.key, path: doc.path, title: doc.title, to: { address, name, ...(guessed && { guessed }) } };
+    });
+  if (JSON.stringify(waiting) !== JSON.stringify(shared(COMMENTED) ?? [])) setShared(COMMENTED, waiting);
+}
+
 const asSidebar = (q) => ({ id: q.id, title: plain(q.title), options: choices(q) });
 
 // Keeps each doc's answers in step with its session, which edits the doc as it works on them:
@@ -682,8 +696,6 @@ export const playing = () => {
   return Math.max(left > 0 && left <= GOES_MS ? left : 0, hushed());
 };
 
-// A comment as a send has it. One edited meanwhile is another, since what goes is the old one.
-const wayOf = ({ id, text }) => `${id} ${text}`;
 // Whether what the bar says went should have arrived by now, and whether a draft there is why.
 const isSlow = (told) => Boolean(told?.going && told.to?.address) && isLate(told.at);
 const waitsThere = (told) => isSlow(told) && isHeld(told.to.address, told.at);
@@ -1052,7 +1064,7 @@ export class Answers {
   }
 
   // One message with every answer not sent yet, or a copy of it when nobody is there to get it.
-  // The doc stops asking once nothing in it is left to answer. `only` leaves the comments, which may be half written.
+  // The doc stops asking once nothing in it is left to answer. `only` leaves a comment that's still open in its box.
   // Gives { to, said } once it went, `said` being each pick with its words, and null when it didn't.
   // It shows as sent right after the press. More of the doc sent meanwhile goes right behind it, since they're kept in the same place.
   async send(doc, cx, { only = false } = {}) {
@@ -1064,7 +1076,7 @@ export class Answers {
       this.keepNotes(doc);
     }
     let list = asks ? this.waiting(doc) : [],
-      comments = only ? [] : this.comments.take(doc);
+      comments = only ? unsentOn(doc) : this.comments.take(doc);
     const to = sendsTo(doc);
     if (!list.length && !comments.length) return null;
     const went = this.said(doc),
@@ -1230,7 +1242,7 @@ export class Answers {
       const known = list.length ? await stillAsRead(doc) : null;
       const at = Date.now(),
         places = sentAs(doc, id).map(({ key }) => key);
-      for (const key of places) this.comments.went({ key }, comments, { at, to: to.address, copied: !to.address });
+      for (const key of places) commentsWent({ key }, comments, { at, to: to.address, copied: !to.address });
       over(({ key }) => {
         const now = key === doc.key ? this.said(doc) : answersTo({ key }).said;
         const sent = Object.fromEntries(

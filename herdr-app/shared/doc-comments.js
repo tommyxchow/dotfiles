@@ -1,0 +1,145 @@
+// The comments on a doc, from what's kept of them: what still has to be sent, and the message it goes in. Docs writes them
+// (tc-docs/comments.js), and they go with any Send of that doc's answers, from its own bar, the Inbox or Home, or with one of their own.
+
+import { commentItem } from "./comments.js";
+import { goingSince } from "./doc-answers.js";
+import { day } from "./format.js";
+import { plain } from "./markdown.js";
+import { read, write } from "./one-read.js";
+
+// By doc, in Herdr's shared state, so every page showing the doc has the same ones and they outlast a restart:
+// { [doc's key]: { list: [{ id, on, text, sent, to, copied, was }], drafts: [{ id, on, text, quote }], gone: [{ id, text, sent, to, copied }] } }.
+// `on` is the part (`anchorOf`), `sent` when it went, `was` when one edited since had gone, and `drafts` is what's in
+// each page's open box, with the id of the comment it edits or its own, so two pages never write over each other,
+// and with the words it was opened with (`quote`).
+// A comment on one spot of a picture or one area of it has that in `on` too, as `spot` (pins.js).
+// `gone` are those that went after another page had removed them, whose Undo there has to say so.
+export const COMMENTS = "tc.docs.comments";
+const NONE = { list: [], drafts: [], gone: [] };
+export const commentsOn = (doc) => ({ ...NONE, ...read(COMMENTS)?.[doc.key] });
+export function keepComments(doc, change) {
+  const { [doc.key]: _was, ...others } = read(COMMENTS) ?? {},
+    now = { ...commentsOn(doc), ...change };
+  write(COMMENTS, now.list.length || now.drafts.length || now.gone.length ? { ...others, [doc.key]: now } : others);
+}
+export const isWhole = (on) => on.kind === "doc";
+
+// [{ key, path, title, to }] of the docs with a comment that hasn't gone or that's still being written, told by Docs. `to` is who gets
+// them, { address, name }, with `guessed` for one found only by its name.
+export const COMMENTED = "tc.docs.commented";
+// A comment as a send has it. One edited meanwhile is another, since what goes is the old one.
+export const wayOf = ({ id, text }) => `${id} ${text}`;
+// Those to send from outside their doc. One with a draft is still being written, in the box it was opened in, so it stays, and so does
+// one that's on its way.
+export function unsentOn(doc) {
+  const { list, drafts } = commentsOn(doc);
+  return list.filter((c) => !c.sent && !drafts.some(({ id }) => id === c.id) && !goingSince(doc, wayOf(c)));
+}
+export const countOf = (docs) => docs.reduce((sum, { list }) => sum + list.length, 0);
+
+// A comment as it is once those in `receipts` went: as sent, or to send again where it says something else by now.
+export function received(comment, receipts) {
+  const receipt = receipts.find(({ id }) => id === comment.id);
+  if (!receipt) return comment;
+  return receipt.text === comment.text ? { on: comment.on, ...receipt } : { ...comment, was: receipt.sent };
+}
+// Marks `sent` as gone. One edited while it was on its way went as it was, so it has to go again.
+export function commentsWent(doc, sent, how) {
+  if (!sent.length) return;
+  const { list, gone } = commentsOn(doc),
+    receipts = sent.map(({ id, text }) => ({ id, text, sent: how.at, to: how.to, copied: how.copied }));
+  // One removed meanwhile, here or in another page, went too, so Undo brings it back as sent.
+  const missing = receipts.filter(({ id }) => !list.some((c) => c.id === id));
+  keepComments(doc, { list: list.map((c) => received(c, receipts)), gone: [...gone, ...missing] });
+}
+
+// ---- the message
+
+const NAMES = {
+  h2: "heading",
+  h3: "heading",
+  table: "table",
+  code: "code",
+  image: "image",
+  doc: "whole doc",
+  front: "details",
+  verdict: "verdict",
+};
+const nameOf = ({ kind, item }) => NAMES[kind] ?? (item ? "list item" : "paragraph");
+// Where a pin is, for the session that gets it (pins.js): the picture, the spot, what's marked there, and a close-up of it.
+// `seen` is what was found of it, { file, panel, mark, changed, closeUp }.
+const markOf = ({ n, says }) => (n ? `mark ${n}${says ? `, "${says}"` : ""}` : `the mark${says ? ` "${says}"` : ""}`);
+// A session gets a picture past this shrunk, so it's told which size the numbers are for.
+const shrinks = ([wide, high]) => Math.max(wide, high) > 1568 || Math.ceil(wide / 28) * Math.ceil(high / 28) > 1568;
+// Where an area is, in the way Claude reads places best: whole pixels from the top left, and a crop for what's small in it.
+function areaLines({ area, shape, ink, of }, { panels = [], marks = [], mark, closeUp, crop, size } = {}) {
+  const at = panels.length
+      ? `In the panel${panels.length > 1 ? "s" : ""} ${panels.map((cap) => `"${cap}"`).join(" and ")}`
+      : "",
+    what = marks.length
+      ? `${at ? "around" : "Around"} ${marks.map(markOf).join("; ")}`
+      : mark
+        ? `${at ? "nearest" : "Nearest"} ${markOf(mark)}`
+        : "";
+  const cut = crop && [crop[2] - crop[0], crop[3] - crop[1]];
+  return [
+    `Area: ${ink ? `the freehand mark${ink.length > 1 ? `, ${ink.length} strokes,` : ""} I drew with a red marker, in ` : shape === "circle" ? "the circle in " : ""}[${area.join(", ")}], as [x1, y1, x2, y2] in pixels from the top left of the full picture, ${of[0]} × ${of[1]} px${shrinks(of) ? ". You may see it shrunk, so scale these to match" : ""}`,
+    [at, what].filter(Boolean).join(", "),
+    closeUp &&
+      `Close-up, ${ink ? "with my red mark on it" : "the area outlined in orange"}${crop ? `, showing [${crop.join(", ")}] of the picture${size && size[0] < cut[0] ? ` at ${size[0]} × ${size[1]} px` : ""}` : ""}: ${closeUp}`,
+  ];
+}
+function spotLines({ text, spot }, { file, panel, mark, changed, closeUp, ...seen } = {}) {
+  const caption = plain(/^!\[([^\]]*)\]/.exec(text)?.[1] ?? "").trim(),
+    { x, y, of } = spot;
+  if (spot.area) {
+    const [area, there, cut] = areaLines(spot, { mark, closeUp, ...seen });
+    return [
+      file && `Picture: ${file}`,
+      area,
+      there,
+      caption && `Caption: ${caption}`,
+      cut,
+      changed && `The picture was changed or moved after I drew the ${spot.ink ? "mark" : "area"}.`,
+    ].filter(Boolean);
+  }
+  return [
+    file && `Picture: ${file}`,
+    `Spot: ${x}, ${y} of ${of[0]} × ${of[1]} px${panel ? `, in the panel "${panel}"` : ""}${mark ? `, ${mark.inside ? "inside" : "nearest"} ${markOf(mark)}` : ""}`,
+    caption && `Caption: ${caption}`,
+    closeUp && `Close-up, the spot ringed in orange: ${closeUp}`,
+    changed && "The picture was changed or moved after I put the pin there.",
+  ].filter(Boolean);
+}
+// Every comment in `list` in the order of the doc, each with enough of its part to find it. `beside` is set when answers go in the same
+// message: true where its words name the doc, so nothing here can be taken for one of them, and "named" where they can be to more than
+// one. `place` says where a part is now, as { index, changed }, and with none each is where it was when it was last seen.
+export function textOf(
+  doc,
+  list,
+  { beside = false, seen = {}, place = ({ index }) => ({ index, changed: false }) } = {},
+) {
+  const inOrder = list
+    .map((comment) => ({ ...comment, ...place(comment.on) }))
+    .sort((a, b) => isWhole(a.on) - isWhole(b.on) || a.index - b.index);
+  const items = inOrder.map(({ id, on, text, was, changed }, i) => {
+    const where = on.section ? `in "${on.section}"` : null;
+    const head = [
+      `Comment ${i + 1}${was ? `, sent before (${day(was, { time: true, within: true })}) and edited since` : ""}: on ${on.spot?.ink ? "what I marked by hand on the" : on.spot ? `one ${on.spot.area ? "area" : "spot"} of the` : "the"} ${nameOf(on)}`,
+      on.kind === "verdict" ? null : where,
+    ]
+      .filter(Boolean)
+      .join(" ");
+    return commentItem(
+      `${head}${changed ? ", which has changed since I wrote this" : ""}`,
+      isWhole(on) ? [] : on.spot ? spotLines(on, seen[id]) : on.text.split("\n"),
+      text,
+    );
+  });
+  return [
+    beside
+      ? `Apart from those answers, my comments on ${beside === "named" ? `"${doc.title}"` : "parts of that doc"} (${doc.path}):`
+      : `My comments on "${doc.title}", from Docs (${doc.path}):`,
+    ...items,
+  ].join("\n\n");
+}

@@ -50,7 +50,8 @@ const TOOL = ROW + 2,
   APART = 6; // A tool with its gap, and what's clear between two groups of them.
 // A tab's room beside its name: its ends and gaps, the dot or ×, and the arrow of one with a list.
 const TAB = 10 + 6 + 20 + 4,
-  ARROW = ICON + 2;
+  ARROW = ICON + 2,
+  BUBBLED = ICON + 2; // The mark of comments that haven't gone.
 // The docs that need you: one shape, with the count that lists them all and then Next, which in a very narrow row is only its arrow.
 // PAST is the clear room after it where the × is beside it, since Next is pressed over and over.
 const ARROWED = 480,
@@ -421,7 +422,7 @@ export class PageBar {
     strip.lay({ all: open.length, whole, pitch: fits || solo ? 0 : each + GAP });
     if (at >= 0) strip.keep(open[at].key, at, cx);
     const lists = (doc) => doc.asks || (solo && doc.on),
-      wants = (doc) => TAB + textPx(doc.name, TEXT) + (lists(doc) ? ARROW : 0);
+      wants = (doc) => TAB + textPx(doc.name, TEXT) + (lists(doc) ? ARROW : 0) + (doc.unsent ? BUBBLED : 0);
     const most =
       each ??
       (alone
@@ -489,6 +490,17 @@ export class PageBar {
           h_flex()
             .flex_none()
             .items_center()
+            .when(doc.unsent > 0, (e) =>
+              e.child(
+                h_flex()
+                  .id(`unsent-${doc.key}`)
+                  .mr(2)
+                  .flex_none()
+                  .text_color(t.muted)
+                  .map(tipOn(t, `unsent-${doc.key}`, `${count(doc.unsent, "comment")} not sent`))
+                  .child(svg(`${OWN}/message-square.svg`).size(ICON)),
+              ),
+            )
             // Its end is one size: the dot, or else its ×. The open one's dot gives way to the × under the pointer, and a closed one's
             // doesn't, so a press meant to open what needs you never closes it, nor does the second press of two there.
             .child(
@@ -526,7 +538,7 @@ export class PageBar {
             this.listOf(
               t,
               doc,
-              textPx(doc.name, TEXT) > wide(doc) - TAB - (doc.on ? ARROW : 0),
+              textPx(doc.name, TEXT) > wide(doc) - TAB - (doc.on ? ARROW : 0) - (doc.unsent ? BUBBLED : 0),
               solo ? open.filter((other) => !other.on) : [],
             ),
             this.width - 16,
@@ -626,7 +638,11 @@ export class PageBar {
       rows.map((doc) => ({
         id: `tab-list-${doc.key}`,
         label: doc.name,
-        mark: doc.asks ? rowMark(t, "blocked") : null,
+        mark: doc.asks
+          ? rowMark(t, "blocked")
+          : doc.unsent
+            ? svg(`${OWN}/message-square.svg`).size(ICON).text_color(t.muted)
+            : null,
         action: () => this.press(`open=${doc.key}`),
       })),
       {

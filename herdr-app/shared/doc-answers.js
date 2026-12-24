@@ -8,7 +8,7 @@ import { read, write } from "./one-read.js";
 // `sent` is when it went, `was` is the answer that went before one changed since, `corrects` is { sent, note, copied } of one opened again in Docs, and `sending` beside `from` is when a send still under way began,
 // with `sendId` naming it, "page-..." for one from the Docs page and "side-..." with the doc's key for one from the sidebar, which can be for several docs,
 // `goes` which questions' answers are in it, by when their Send was pressed, and `next`, { at, goes }, the same for those behind it. `goesTo` is who the Docs page is sending to, and `lost`,
-// { [answer or comment]: { to, maybe } }, what it was sending when it closed (`lostSays` in deliver.js).
+// { [answer or comment]: { to, maybe, by } }, what it was sending when it closed (`lostSays` in deliver.js).
 // An answer that went also has `back`, for a question sent back, and `asked` (sent-back.js). `returned` marks
 // one whose session stopped with the same choices, and `told` is the note its last round was sent back with. `held` is a verdict that waits for the doc's session to
 // stop before it asks, `ready` one that session said is ready now, and `settled` what the doc asked when its
@@ -32,6 +32,11 @@ export function keepAnswers(doc, change) {
   if (now.lost && Object.keys(now.lost).some((key) => now.said[key]?.sent))
     now.lost = Object.fromEntries(Object.entries(now.lost).filter(([key]) => !now.said[key]?.sent));
   write(ANSWERS, { ...read(ANSWERS), [doc.key]: now });
+}
+// Notes which of a doc's answers and comments, `ones`, a send was cut short with, as `lost` has them.
+export function lostTo(doc, ones, how) {
+  if (ones.length)
+    keepAnswers(doc, { lost: { ...answersTo(doc).lost, ...Object.fromEntries(ones.map((one) => [one, how])) } });
 }
 export function say(doc, question, change) {
   const { said } = answersTo(doc);

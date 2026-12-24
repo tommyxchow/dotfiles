@@ -10,6 +10,7 @@
 import { needsYou } from "./docs.js";
 import { questionsIn, missedSome } from "./questions.js";
 import { shownLetter } from "./shared/decision.js";
+import { count } from "./shared/format.js";
 import { called } from "./shared/hq.js";
 import { plain } from "./shared/markdown.js";
 
@@ -49,8 +50,8 @@ const said = (words) => `“${words.trim().replace(/\s+/g, " ")}”`;
 // { kind, does }, where `kind` is one of ACTIONS in shared/actions.js and `does` says what a press does, the part that
 // matters most first, since a card cuts what has no room: who gets an answer, or else the words. A step also has its `words`, and `to` is the session that gets them or the answer. Null when all there is to do
 // is open the doc. `sessions` is doc-session.js's finder, `own` the doc's session and `to` the one its answers go to, each
-// { name, address } or null. `left` is which questions "Use recommended" would still answer.
-export function nextOf(doc, state, { sessions, own, to, left }) {
+// { name, address } or null. `left` is which questions "Use recommended" would still answer, and `comments` how many of yours go with an answer.
+export function nextOf(doc, state, { sessions, own, to, left, comments = 0 }) {
   if (!needsYou(doc, state)) return null;
   const { step } = doc;
   if (step?.kind === "run") return { kind: "copy", words: step.words, does: `Copies ${said(step.words)}` };
@@ -91,6 +92,6 @@ export function nextOf(doc, state, { sessions, own, to, left }) {
   return {
     kind: "send",
     to,
-    does: `Sends ${called(to.name, to.address)} ${said(`${shownLetter(option.letter)}${words ? `. ${words}` : ""}`)}`,
+    does: `Sends ${called(to.name, to.address)} ${said(`${shownLetter(option.letter)}${words ? `. ${words}` : ""}`)}${comments ? ` with your ${count(comments, "comment")}` : ""}`,
   };
 }

@@ -7038,3 +7038,300 @@ test("a session whose turn ended on a question in its chat waits on you, unless 
   assert.deepEqual(await of([nav], { says: {}, shared: kept }), { t7: entry }, "after a reload, until it's read again");
   assert.deepEqual(await of([{ ...nav, turn: 4 }], { says: {}, shared: kept }), {}, "and not for the next turn");
 });
+
+// Comments made in Docs, which the Inbox sends too. The picks' doc is one of HQ's questions, and the report asks nothing.
+const REPORT = `${HOME}/docs/report/plan.md`;
+const commentOn = (id, text, more = {}) => ({
+  id,
+  on: { kind: "text", key: "k", text: "The rows are tight.", index: 3, section: "Looks" },
+  text,
+  ...more,
+});
+async function commented(t, { picks, report, ...more } = {}) {
+  const sent = [],
+    files = { [BOARD]: board, [PICKS]: "# Picks" },
+    keyOf = (path) => path.replace(HOME, "~");
+  const page = await moving(t, {
+    readTextFile: async (path) => files[path] ?? null,
+    hc: async (args) => (sent.push(args), { code: 0, stdout: "", stderr: "" }),
+    terminals: [hq, { address: "t2", state: "live", program: claude, name: "report", labels: {} }],
+    shared: {
+      "tc.docs.needs": [],
+      "tc.docs.commented": [
+        ...(picks ? [{ key: keyOf(PICKS), path: PICKS, title: "Picks", to: { address: "t1", name: "HQ" } }] : []),
+        ...(report
+          ? [{ key: keyOf(REPORT), path: REPORT, title: "Report", to: { address: "t2", name: "report" } }]
+          : []),
+      ],
+      "tc.docs.comments": {
+        ...(picks && { [keyOf(PICKS)]: { list: [], drafts: [], gone: [], ...picks } }),
+        ...(report && { [keyOf(REPORT)]: { list: [], drafts: [], gone: [], ...report } }),
+      },
+    },
+    ...more,
+  });
+  const go = async (...ids) => {
+    page.press(...ids);
+    page.later(20);
+    await settle();
+    await settle();
+  };
+  return { ...page, sent, go, kept: (path) => host.state.shared["tc.docs.comments"][keyOf(path)] };
+}
+
+test("Send for all takes the comments on those docs in the same message, and on one with no question too", async (t) => {
+  const { row, press, go, sent, kept } = await commented(t, {
+    picks: { list: [commentOn("c1", "More room, please."), commentOn("c0", "Old news.", { sent: 5 })] },
+    report: { list: [commentOn("c2", "Say when.")] },
+  });
+  press("question-row-10", "choice-10-b", "question-row-10");
+  assert.equal(text(row("send-all")), "Send 1 and 2 comments");
+  await go("send-all");
+  const [toHq, toReport] = sent;
+  assert.equal(sent.length, 2, "one message for each session");
+  assert.equal(toHq[1], "t1");
+  assert.match(
+    toHq[2],
+    /^10b[^]*\n\nAnswered in the sidebar\.\n\nApart from those answers, my comments on "Picks" \([^\n]*picks\.md\):\n\nComment 1: on the paragraph in "Looks"\n {3}> The rows are tight\.\n {3}More room, please\.$/,
+  );
+  assert.equal(toReport[1], "t2");
+  assert.match(toReport[2], /^My comments on "Report", from Docs \([^\n]*\):\n\nComment 1:[^]*Say when\.$/);
+  assert.ok(
+    kept(PICKS).list.find(({ id }) => id === "c1").sent > 5 &&
+      kept(PICKS).list.find(({ id }) => id === "c0").sent === 5,
+  );
+  assert.ok(kept(REPORT).list[0].sent);
+  assert.equal(row("send-all"), null, "nothing is left to send twice");
+});
+
+test("one question's own Send takes the comments on its doc, and its card on Home does", async (t) => {
+  const { row, press, go, sent, kept, side } = await commented(t, { picks: { list: [commentOn("c1", "More room.")] } });
+  press("question-row-10", "choice-10-b", "question-row-10");
+  assert.equal(side.inbox.forHome().items.find(({ number }) => number === "10").answer.comments, 1);
+  assert.equal(text(row("send-all")), "Send 1 and 1 comment", "one answer and a comment are more than one thing");
+  await go("send-10");
+  assert.equal(sent.length, 1);
+  assert.match(sent[0][2], /^10b[^]*More room\.$/);
+  assert.ok(kept(PICKS).list[0].sent);
+});
+
+test("a doc's comments have a row in the Inbox, which sends just them and isn't in the red count", async (t) => {
+  const { row, go, sent, kept, side } = await commented(t, { report: { list: [commentOn("c2", "Say when.")] } });
+  assert.equal(side.inbox.answers().open, 2, "the two questions");
+  assert.match(text(row(`comments-${REPORT}`)), /Report.*1 comment not sent/s);
+  assert.equal(row("send-all"), null, "it has its own Send");
+  await go(`send-comments-${REPORT}`);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0][1], "t2");
+  assert.ok(kept(REPORT).list[0].sent);
+  assert.equal(side.inbox.answers().comments.length, 0);
+});
+
+test("a comment still being written stays, and its row says so", async (t) => {
+  const { row, press, go, sent, kept } = await commented(t, {
+    picks: { list: [commentOn("c1", "Old words.")], drafts: [commentOn("c1", "New wor"), commentOn("c3", "Half a")] },
+  });
+  assert.match(text(row(`comments-${PICKS}`)), /2 comments not saved yet/);
+  assert.equal(row(`send-comments-${PICKS}`), null);
+  press("question-row-10", "choice-10-b", "question-row-10");
+  await go("send-10");
+  assert.doesNotMatch(sent[0][2], /Old words|New wor|Half a/);
+  assert.equal(kept(PICKS).drafts.length, 2);
+  assert.ok(!kept(PICKS).list[0].sent);
+});
+
+test("a send that fails keeps the answers and the comments, says so, and the next one takes both", async (t) => {
+  let fails = true;
+  const sent = [],
+    { row, press, go, kept } = await commented(t, {
+      picks: { list: [commentOn("c1", "More room.")] },
+      report: { list: [commentOn("c2", "Say when.")] },
+      hc: async (args) => (
+        sent.push(args),
+        fails ? { code: 1, stdout: "", stderr: "no" } : { code: 0, stdout: "", stderr: "" }
+      ),
+    });
+  press("question-row-10", "choice-10-b", "question-row-10");
+  await go("send-all");
+  assert.match(text(row("question-10")), /Couldn't send to HQ: .*Your answer and comment are still here\./);
+  assert.match(text(row(`comments-${REPORT}`)), /Couldn't send to report: .*It's still here\./);
+  assert.ok(!kept(PICKS).list[0].sent && !kept(REPORT).list[0].sent);
+  assert.equal(text(row("send-all")), "Send 1 and 2 comments");
+  fails = false;
+  sent.length = 0;
+  await go("send-all");
+  assert.equal(sent.length, 2);
+  assert.match(sent[0][2], /More room\./);
+  assert.ok(kept(PICKS).list[0].sent && kept(REPORT).list[0].sent);
+});
+
+test("a comment on its way isn't sent again, and one edited meanwhile goes again as it is now", async (t) => {
+  const ends = [],
+    { row, press, go, kept } = await commented(t, {
+      picks: { list: [commentOn("c1", "More room.")] },
+      hc: () => new Promise((end) => ends.push(end)),
+    });
+  press("question-row-10", "choice-10-b", "question-row-10");
+  await go("send-10");
+  assert.equal(row(`send-comments-${PICKS}`), null, "it looks sent from the press");
+  const key = PICKS.replace(HOME, "~"),
+    { shared } = host.state;
+  assert.ok(shared["tc.docs.answers"][key].sending, "its doc knows too, and holds its own Send");
+  shared["tc.docs.comments"] = {
+    [key]: { ...kept(PICKS), list: [{ ...kept(PICKS).list[0], text: "Much more room." }] },
+  };
+  ends.forEach((end) => end({ code: 0, stdout: "", stderr: "" }));
+  await settle();
+  await settle();
+  assert.ok(!kept(PICKS).list[0].sent && kept(PICKS).list[0].was);
+  assert.match(text(row(`comments-${PICKS}`)), /1 comment not sent/);
+});
+
+test("comments whose session isn't known are sent from their doc, which their row says", async (t) => {
+  const { row, press } = await commented(t, {
+    report: { list: [commentOn("c2", "Say when.")] },
+  });
+  host.state.shared["tc.docs.commented"] = [
+    {
+      key: REPORT.replace(HOME, "~"),
+      path: REPORT,
+      title: "Report",
+      to: { address: "t2", name: "report", guessed: true },
+    },
+  ];
+  assert.match(text(row(`comments-${REPORT}`)), /1 comment to send from its doc/);
+  assert.equal(row(`send-comments-${REPORT}`), null);
+  press("question-row-10", "choice-10-b", "question-row-10");
+  assert.equal(row("send-all"), null);
+});
+
+test("the comments look sent in the draw of the press, with the answers they go with", async (t) => {
+  const { row, press, later } = await commented(t, {
+    picks: { list: [commentOn("c1", "More room.")] },
+    hc: () => new Promise(() => {}),
+  });
+  press("question-row-9", "choice-9-a", "question-row-9", "question-row-10", "choice-10-b", "question-row-10");
+  assert.equal(text(row("send-all")), "Send 2 and 1 comment");
+  press("send-all");
+  assert.equal(row("send-all"), null);
+  assert.equal(row(`send-comments-${PICKS}`), null);
+  later(20);
+  await settle();
+  assert.equal(row(`send-comments-${PICKS}`), null);
+});
+
+test("a sidebar that reloads while it sends says the comments may have gone, and sends them again only with a press", async (t) => {
+  const { side, cx, row, press, go, later } = await commented(t, {
+    report: { list: [commentOn("c2", "Say when.")] },
+    hc: () => new Promise(() => {}),
+  });
+  await go(`send-comments-${REPORT}`);
+  const { answering } = side.inbox;
+  answering.outgoing.clear(); // As a new sidebar has it.
+  later(20_000);
+  answering.resume(cx);
+  answering.resume(cx);
+  assert.match(
+    text(row(`comments-${REPORT}`)),
+    /report may have this already: the sidebar reloaded while it was sending\./,
+  );
+  assert.ok(row(`send-comments-${REPORT}`));
+  assert.deepEqual(host.state.shared["tc.side.answers"].lost, []);
+  press("question-row-9");
+});
+
+for (const [what, next] of [
+  ["written", [commentOn("c2", "Say when."), commentOn("c3", "And who.")]],
+  ["changed", [commentOn("c2", "Say when, please.")]],
+])
+  test(`a second Send while a doc's comment is on its way takes what was ${what} since, once`, async (t) => {
+    const ends = [],
+      sent = [],
+      { go, kept, row, later } = await commented(t, {
+        report: { list: [commentOn("c2", "Say when.")] },
+        hc: (args) => new Promise((end) => (sent.push(args[2]), ends.push(end))),
+      });
+    await go(`send-comments-${REPORT}`);
+    host.state.shared["tc.docs.comments"] = { [REPORT.replace(HOME, "~")]: { ...kept(REPORT), list: next } };
+    later(20);
+    await go(`send-comments-${REPORT}`);
+    assert.equal(sent.length, 1, "it waits for the first");
+    assert.equal(row(`send-comments-${REPORT}`), null, "and looks sent");
+    ends.shift()({ code: 0, stdout: "", stderr: "" });
+    for (let i = 0; i < 6; i++) {
+      later(100);
+      await settle();
+    }
+    assert.equal(sent.length, 2);
+    assert.match(sent[1], new RegExp(`${next.at(-1).text}$`));
+    ends.shift()({ code: 0, stdout: "", stderr: "" });
+    for (let i = 0; i < 6; i++) {
+      later(100);
+      await settle();
+    }
+    assert.equal(sent.length, 2);
+    assert.ok(kept(REPORT).list.every((c) => c.sent));
+    assert.doesNotMatch(text(row(`comments-${REPORT}`) ?? ""), /not sent/, "at most its way out");
+  });
+
+test("a comment that waits for your draft says so, with the button to send both", async (t) => {
+  const { go, row, later, side } = await commented(t, {
+    report: { list: [commentOn("c2", "Say when.")] },
+    hc: () => new Promise(() => {}),
+  });
+  await go(`send-comments-${REPORT}`);
+  host.state.shared["tc.send.drafts"] = { t2: Date.now() + 5000 };
+  later(5000);
+  const line = `late-comments ${REPORT.replace(HOME, "~")}`;
+  assert.match(text(row(line)), /Your comment waits for your draft in report/);
+  assert.ok(row(`${line}-both`));
+  assert.equal(side.inbox.answers().open, 2);
+});
+
+test("a pinned comment sent from the sidebar names its picture, though no close-up could be cut", async (t) => {
+  const spot = { src: "shots/rows.png", file: "c.png", x: 5, y: 6, of: [100, 80] },
+    { go, sent } = await commented(t, {
+      report: {
+        list: [commentOn("c2", "Too tight.", { on: { kind: "image", key: "k", index: 3, section: "Looks", spot } })],
+      },
+    });
+  await go(`send-comments-${REPORT}`);
+  for (let i = 0; i < 4; i++) await settle();
+  assert.match(sent[0][2], /Picture: [^\n]*shots\/rows\.png/);
+});
+
+test("why a comment didn't go is gone once it went from its doc, and isn't said of the next one", async (t) => {
+  const { go, row, kept, later } = await commented(t, {
+    report: { list: [commentOn("c2", "Say when.")] },
+    hc: async () => ({ code: 1, stdout: "", stderr: "it is busy" }),
+  });
+  await go(`send-comments-${REPORT}`);
+  assert.match(text(row(`comments-${REPORT}`)), /Couldn't send to report/);
+  host.state.shared["tc.docs.comments"] = {
+    [REPORT.replace(HOME, "~")]: {
+      ...kept(REPORT),
+      list: [{ ...kept(REPORT).list[0], sent: Date.now(), to: "t2" }, commentOn("c3", "And who.")],
+    },
+  };
+  later(20);
+  assert.match(text(row(`comments-${REPORT}`)), /1 comment not sent/);
+  assert.doesNotMatch(text(row(`comments-${REPORT}`)), /Couldn't/);
+});
+
+test("comments that are slow to arrive are said among what you decided, as comments", async (t) => {
+  const { go, press, later, side } = await commented(t, {
+    report: { list: [commentOn("c2", "Say when.")] },
+    hc: () => new Promise(() => {}),
+  });
+  const says = () => {
+    side.inbox.past = { ...side.inbox.past, going: side.inbox.answers().going };
+    return side.inbox.goingSays()[0];
+  };
+  await go(`send-comments-${REPORT}`);
+  later(5000);
+  assert.equal(says(), "Your comment is on its way to report");
+  press("question-row-10", "choice-10-b", "question-row-10");
+  await go("send-10");
+  later(5000);
+  assert.equal(says(), "2 are on their way");
+});

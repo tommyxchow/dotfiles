@@ -7,11 +7,10 @@
 // has the marker's strokes in `ink` and the area around them, and a "circle" fills it. Nothing draws a circle any more, and
 // comments from before the marker still have one.
 
-import { appHome, exec, writeTextFile } from "herdr";
 import { div, svg } from "gpui-kit";
 import { isDark, lookOf, raised } from "./shared/look.js";
 import { isStill } from "./shared/motion.js";
-import { resolvePath } from "./shared/markdown.js";
+import { closeUps, pinOf } from "./shared/close-ups.js";
 import { placeOf } from "./comment-store.js";
 import { inkMoved, inkPin } from "./ink.js";
 
@@ -19,7 +18,6 @@ import { inkMoved, inkPin } from "./ink.js";
 export const PIN = 24,
   SMALL_PIN = 18;
 export const PIN_BOX = 320; // How wide a pin's comment is: two or three short lines, so it covers little of what it's about.
-const LIMIT_MS = 20_000; // For all the close-ups of one send, which take about a second.
 
 // A drop whose sharp corner is on the spot, up and to the right of it, so it never covers what it's about. A mark in a mock-up is
 // a violet ring with a number: this has neither. The picture under it doesn't change with the theme, so a pin doesn't either: light
@@ -245,24 +243,13 @@ export function areaOn({ area: [x1, y1, x2, y2], ink, of }, { width, height }) {
 
 // What each pin's close-up is, by the comment's id. Nothing here stops a send: a pin with none still says its spot.
 export async function lookClose(doc, comments, copy) {
-  const home = appHome().replace(/\\/g, "/"),
-    pins = comments
-      .filter(({ on }) => on.spot)
-      .map((comment) => {
-        const { spot } = comment.on,
-          { index, changed } = placeOf(doc, comment.on),
-          src = changed ? spot.src : (doc.blocks[index]?.src ?? spot.src);
-        return {
-          id: comment.id,
-          files: [`${home}/docs-images/${spot.file}`, resolvePath(src, doc.path)],
-          x: spot.x,
-          y: spot.y,
-          area: spot.area,
-          shape: spot.shape,
-          ink: spot.ink,
-          of: spot.of,
-        };
-      });
+  const pins = comments
+    .filter(({ on }) => on.spot)
+    .map((comment) => {
+      const { spot } = comment.on,
+        { index, changed } = placeOf(doc, comment.on);
+      return pinOf(comment, doc.path, changed ? spot.src : (doc.blocks[index]?.src ?? spot.src));
+    });
   if (!pins.length) return {};
   // A copy is named by what's in it, so another name now is another picture. It was the light one in a light theme.
   const copies = new Map(
@@ -281,23 +268,6 @@ export async function lookClose(doc, comments, copy) {
       { file, changed: !copies.get(file).includes(seen.split("/").at(-1)) },
     ]),
   );
-  try {
-    let asks = JSON.stringify({ folder: `${home}/close-ups`, pins });
-    // Windows takes 32,000 characters with a command, and a lot of ink is more than that. The script deletes the file.
-    if (asks.length > 20_000) {
-      const file = `${home}/close-ups-${pins[0].id}.json`;
-      await writeTextFile(file, asks);
-      asks = file;
-    }
-    const { code, stdout, stderr } = await exec("node", [`${home}/mods/tc-docs/close-up.mjs`, asks], {
-      timeout: LIMIT_MS,
-    });
-    if (stderr?.trim()) console.log(`tc-docs: ${stderr.trim()}`);
-    if (code !== 0) return files;
-    const found = JSON.parse(stdout);
-    return Object.fromEntries(pins.map(({ id }) => [id, { ...files[id], ...found[id] }]));
-  } catch (e) {
-    console.log(`tc-docs: no close-ups: ${e?.message ?? e}`);
-    return files;
-  }
+  const found = await closeUps(pins);
+  return Object.fromEntries(pins.map(({ id }) => [id, { ...files[id], ...found[id] }]));
 }

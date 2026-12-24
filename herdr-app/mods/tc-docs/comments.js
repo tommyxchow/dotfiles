@@ -5,7 +5,8 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, Textarea, TextareaState } from "gpui-base";
 import { whenIn } from "./docs.js";
-import { WHOLE, anchorOf, commentsOn, followParts, followed, keepComments, placeOf, saidOf } from "./comment-store.js";
+import { WHOLE, anchorOf, followParts, followed, placeOf, saidOf } from "./comment-store.js";
+import { commentsOn, keepComments, received } from "./shared/doc-comments.js";
 import { keyNow } from "./store.js";
 import {
   BETWEEN,
@@ -388,15 +389,6 @@ export class Comments {
     if (drafts.length) keepComments(doc, { list: drafts.reduce(into, list), drafts: [] });
     return this.waiting(doc);
   }
-  // One edited while it was on its way went as it was, so it has to go again.
-  went(place, sent, how) {
-    const { list, gone } = commentsOn(place),
-      receipts = sent.map(({ id, text }) => ({ id, text, sent: how.at, to: how.to, copied: how.copied }));
-    // One removed meanwhile, here or in another page, went too, so Undo brings it back as sent.
-    const missing = receipts.filter(({ id }) => !list.some((c) => c.id === id));
-    if (sent.length) keepComments(place, { list: list.map((c) => received(c, receipts)), gone: [...gone, ...missing] });
-  }
-
   // ---- drawing
 
   // What goes under each part, by its index, looked up once a draw.
@@ -931,12 +923,6 @@ const fitsBeside = (text, room) =>
 const saysOf = ({ text, quote }) => (text.trim() === quote?.trim() ? "" : text.trim());
 // Opened and not typed in yet, so what it says may be old. One that's been emptied has no draft either.
 const isUntouched = (box) => !box.typed && !box.kept && Boolean(box.text.trim());
-// A comment as it is once those in `receipts` went: as sent, or to send again where it says something else by now.
-function received(comment, receipts) {
-  const receipt = receipts.find(({ id }) => id === comment.id);
-  if (!receipt) return comment;
-  return receipt.text === comment.text ? { on: comment.on, ...receipt } : { ...comment, was: receipt.sent };
-}
 const without = (list, id) => list.filter((c) => c.id !== id);
 // `list` with what a box says in it. An empty one changes nothing, and one that went and says something else now has to go again.
 function into(list, { id, on, text, quote }) {

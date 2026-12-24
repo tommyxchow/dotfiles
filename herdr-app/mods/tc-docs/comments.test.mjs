@@ -1626,3 +1626,45 @@ test("a comment on the whole picture is one press away from the start, and one w
   await page.click("zoomed-whole");
   assert.deepEqual([Boolean(page.at("zoomed-shapes")), Boolean(page.at("comment-box"))], [true, true]);
 });
+
+test("the sidebar is told which docs have comments that haven't gone, and whose they are", async () => {
+  const page = await open(),
+    { publishComments } = await loadMod("tc-docs/answers.js"),
+    told = () => {
+      publishComments(page.docs.docs);
+      return host.state.shared["tc.docs.commented"] ?? [];
+    };
+  assert.deepEqual(told(), []);
+  await page.write("First", "Why first?");
+  assert.deepEqual(told(), [{ key: KEY, path: `${DIR}/plan.md`, title: "Plan", to: { address: "t14", name: "hq" } }]);
+  const tab = () => page.docs.bar().docs.find(({ key }) => key === KEY);
+  assert.equal(tab().unsent, 1);
+  page.hover(page.part("Second"));
+  await page.click(`comment-${page.part("Second")}`);
+  page.type("Half a");
+  page.docs.comments.keep();
+  assert.equal(tab().unsent, 2, "one that's still open counts too");
+  await page.click("answers-send");
+  assert.deepEqual(told(), []);
+  assert.equal(tab().unsent, 0);
+});
+
+test("the one press that answers a doc from its card takes the comments on it, but not one that's still open", async () => {
+  const one =
+      "# Plan\n\nVerdict: needs you: 20\n\n## 20. Which way?\n\n- **a. Left.** Recommended: short.\n- **b. Right.** Long.\n\nWhy we ask.\n",
+    page = await open({ body: one });
+  await page.write("Why we", "Say more.");
+  page.hover(page.part("Which way"));
+  await page.click(`comment-${page.part("Which way")}`);
+  page.type("Half a");
+  page.docs.comments.keep();
+  const next = page.docs.nextOf(page.docs.doc());
+  assert.equal(next.kind, "send");
+  assert.match(next.does, /^Sends HQ “A\. Left” with your 1 comment$/);
+  page.docs.doNext(page.docs.doc(), next, page.cx);
+  await settle();
+  await settle();
+  assert.match(page.sent[0][2], /^20a[^]*Say more\.$/);
+  assert.doesNotMatch(page.sent[0][2], /Half a/);
+  assert.equal(kept().drafts.length, 1);
+});

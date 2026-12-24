@@ -191,6 +191,13 @@ test("what Docs and the sidebar send, and what other sessions say, isn't typed",
     false,
     "comments on changes",
   );
+  assert.equal(
+    isTyped(
+      '20a\n\nAnswered in the sidebar.\n\nApart from those answers, my comments on "Plan" (~/docs/a/plan.md):\n\n21b',
+    ),
+    false,
+    "a doc's comments behind the Inbox's answers",
+  );
   assert.equal(isTyped("My comments on this: 20c"), true);
   assert.equal(isTyped('<cross-session-message from="x">20c</cross-session-message>'), false);
   assert.deepEqual(read("<task-notification>\n20c"), []);

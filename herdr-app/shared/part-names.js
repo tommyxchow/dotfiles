@@ -72,6 +72,8 @@ export const PARTS = {
     "ask-picture-*": "A question's picture",
     "question-row-*": "Inbox: a question's line",
     "question-open-*": "Inbox: open a question's doc",
+    "comments-*-open": "Inbox: open a doc you commented on",
+    "comments-*": "Inbox: a doc's comments, still to send",
     "needs-open-*": "Inbox: open a doc",
     "needs-*": "Inbox: a doc's row",
     "older-docs": "Inbox: older docs",

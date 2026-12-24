@@ -4,8 +4,8 @@ import { host, loadMod } from "../../test/fake-host.mjs";
 
 host.reset({});
 const { parseDoc } = await loadMod("tc-docs/docs.js"),
-  { VERDICT, anchorOf, placeOf, followParts, commentsOn, keepComments, commentsText } =
-    await loadMod("tc-docs/comment-store.js");
+  { VERDICT, anchorOf, placeOf, followParts, commentsText } = await loadMod("tc-docs/comment-store.js"),
+  { commentsOn, keepComments } = await loadMod("../shared/doc-comments.js");
 const doc = (body) => ({ ...parseDoc("x.md", `# T\n\n${body}\n`, 2026), key: "~/docs/x.md", path: "C:/docs/x.md" });
 const at = (d, words) => d.blocks.findIndex((b) => (b.text ?? "").includes(words));
 // Where a comment on the part with `words` is once the doc says `after`: the words there now, and whether it changed.

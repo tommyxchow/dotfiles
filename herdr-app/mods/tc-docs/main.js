@@ -183,6 +183,7 @@ import {
   asker,
   follow,
   sendsTo,
+  publishComments,
   publishPlans,
   publishQuestions,
   playing,
@@ -200,7 +201,8 @@ import { askIn, besideAsk, cardsUnder, tipFor } from "./shared/red-card.js";
 import { isUp, pictureGone, sayUnsent, shutForPaste, shutPicture, strayed, takesKeys } from "./shared/ask-picture.js";
 import { askOf, questionsIn, splitAsk, isAnswered, startOf, startsIn, breaksIn } from "./questions.js";
 import { BESIDE, BUTTON, Comments, WIDEST } from "./comments.js";
-import { VERDICT, WHOLE, anchorOf, commentsOn, placeOf } from "./comment-store.js";
+import { VERDICT, WHOLE, anchorOf, placeOf } from "./comment-store.js";
+import { commentsOn, unsentOn } from "./shared/doc-comments.js";
 import { BUBBLE, FILLED } from "./shared/comments.js";
 import { Pictures } from "./pictures.js";
 import { DRAGGED, PIN_OFF, SMALL_PIN, areaOn, pinAt, ringOf, spotOn, spotTo } from "./pins.js";
@@ -903,6 +905,7 @@ export default class Docs extends View {
             const sessions = sessionFinder();
             publishQuestions(this.docs, sessions);
             publishPlans(this.docs, sessions);
+            publishComments(this.docs, sessions);
             followSends();
             this.bringBack();
           },
@@ -3344,6 +3347,7 @@ export default class Docs extends View {
       own: this.ownOf(doc),
       to: sendsTo(doc, this.sessions),
       left: this.answers.leftToRecommend(doc),
+      comments: unsentOn(doc).length,
     });
   }
   // What a doc's main button does, here and on Home: { kind, does, now, press }, for actionButton. With no next step it opens
@@ -5187,6 +5191,7 @@ export default class Docs extends View {
         title: one.title,
         name: nameOf(one),
         on: one === doc,
+        unsent: unsentOn(one).length + commentsOn(one).drafts.length,
         ...(needsYou(one, s) ? { asks: true, ...this.toAnswer(one) } : { asks: false }),
       })),
       marked: open.some((one) => marks(one).parts > 0), // Whether some open doc has the button for what changed.

@@ -24,7 +24,7 @@ import { askOf, questionsIn } from "./questions.js";
 import { copyLong, forgetSaved, savedDocs, saveOne, stampOf } from "./saved-docs.js";
 import { isAllOnWay } from "./answers.js";
 import { ANSWERS, answersTo, askedAt, keepAnswers } from "./shared/doc-answers.js";
-import { COMMENTS } from "./comment-store.js";
+import { COMMENTS } from "./shared/doc-comments.js";
 import { atMost } from "./shared/at-most.js";
 import { DOC_LIST, NEEDS_DOCS, READS, taskOf } from "./shared/docs-page.js";
 import { oneRead, read as readShared, write } from "./shared/one-read.js";

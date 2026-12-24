@@ -1,27 +1,10 @@
-// The comments on the parts of a doc: where each one is kept, which part it's on after the doc was saved again,
-// and the message they go in. comments.js draws them. No drawing here, so Node tests it directly.
+// The comments on the parts of a doc: which part each is on after the doc was saved again. Where they're kept and the message they go
+// in are shared with the sidebar (doc-comments.js), and comments.js draws them. No drawing here, so Node tests it directly.
 
-import { whenIn } from "./docs.js";
 import { hash, plain } from "./shared/markdown.js";
-import { commentItem } from "./shared/comments.js";
-import { read, write } from "./shared/one-read.js";
+import { commentsOn, isWhole, keepComments, textOf } from "./shared/doc-comments.js";
 
-// By doc, in Herdr's shared state, so every page showing the doc has the same ones and they outlast a restart:
-// { [doc's key]: { list: [{ id, on, text, sent, to, copied, was }], drafts: [{ id, on, text, quote }], gone: [{ id, text, sent, to, copied }] } }.
-// `on` is the part (`anchorOf`), `sent` when it went, `was` when one edited since had gone, and `drafts` is what's in
-// each page's open box, with the id of the comment it edits or its own, so two pages never write over each other,
-// and with the words it was opened with (`quote`).
-// A comment on one spot of a picture or one area of it has that in `on` too, as `spot` (pins.js).
-// `gone` are those that went after another page had removed them, whose Undo there has to say so.
-export const COMMENTS = "tc.docs.comments";
 const GONE_MS = 86_400_000; // How long one that went after it was removed is remembered, for an Undo.
-const NONE = { list: [], drafts: [], gone: [] };
-export const commentsOn = (doc) => ({ ...NONE, ...read(COMMENTS)?.[doc.key] });
-export function keepComments(doc, change) {
-  const { [doc.key]: _was, ...others } = read(COMMENTS) ?? {},
-    now = { ...commentsOn(doc), ...change };
-  write(COMMENTS, now.list.length || now.drafts.length || now.gone.length ? { ...others, [doc.key]: now } : others);
-}
 
 // ---- which part
 
@@ -29,7 +12,6 @@ export function keepComments(doc, change) {
 export const VERDICT = -1;
 // And all of the doc is one, whose comments go after the last block. It never moves or changes.
 export const WHOLE = -2;
-const isWhole = (on) => on.kind === "doc";
 const partAt = (doc, index) =>
   index === VERDICT ? doc.verdict && { kind: "verdict", text: doc.verdict.text } : doc.blocks[index];
 const wordsOf = (block) =>
@@ -243,90 +225,8 @@ export function followParts(doc) {
     keepComments(doc, { list: next, drafts: open, gone: recent });
 }
 
-// ---- the message
-
-const NAMES = {
-  h2: "heading",
-  h3: "heading",
-  table: "table",
-  code: "code",
-  image: "image",
-  doc: "whole doc",
-  front: "details",
-  verdict: "verdict",
-};
-const nameOf = ({ kind, item }) => NAMES[kind] ?? (item ? "list item" : "paragraph");
-// Where a pin is, for the session that gets it (pins.js): the picture, the spot, what's marked there, and a close-up of it.
-// `seen` is what was found of it, { file, panel, mark, changed, closeUp }.
-const markOf = ({ n, says }) => (n ? `mark ${n}${says ? `, "${says}"` : ""}` : `the mark${says ? ` "${says}"` : ""}`);
-// A session gets a picture past this shrunk, so it's told which size the numbers are for.
-const shrinks = ([wide, high]) => Math.max(wide, high) > 1568 || Math.ceil(wide / 28) * Math.ceil(high / 28) > 1568;
-// Where an area is, in the way Claude reads places best: whole pixels from the top left, and a crop for what's small in it.
-function areaLines({ area, shape, ink, of }, { panels = [], marks = [], mark, closeUp, crop, size } = {}) {
-  const at = panels.length
-      ? `In the panel${panels.length > 1 ? "s" : ""} ${panels.map((cap) => `"${cap}"`).join(" and ")}`
-      : "",
-    what = marks.length
-      ? `${at ? "around" : "Around"} ${marks.map(markOf).join("; ")}`
-      : mark
-        ? `${at ? "nearest" : "Nearest"} ${markOf(mark)}`
-        : "";
-  const cut = crop && [crop[2] - crop[0], crop[3] - crop[1]];
-  return [
-    `Area: ${ink ? `the freehand mark${ink.length > 1 ? `, ${ink.length} strokes,` : ""} I drew with a red marker, in ` : shape === "circle" ? "the circle in " : ""}[${area.join(", ")}], as [x1, y1, x2, y2] in pixels from the top left of the full picture, ${of[0]} × ${of[1]} px${shrinks(of) ? ". You may see it shrunk, so scale these to match" : ""}`,
-    [at, what].filter(Boolean).join(", "),
-    closeUp &&
-      `Close-up, ${ink ? "with my red mark on it" : "the area outlined in orange"}${crop ? `, showing [${crop.join(", ")}] of the picture${size && size[0] < cut[0] ? ` at ${size[0]} × ${size[1]} px` : ""}` : ""}: ${closeUp}`,
-  ];
-}
-function spotLines({ text, spot }, { file, panel, mark, changed, closeUp, ...seen } = {}) {
-  const caption = plain(/^!\[([^\]]*)\]/.exec(text)?.[1] ?? "").trim(),
-    { x, y, of } = spot;
-  if (spot.area) {
-    const [area, there, cut] = areaLines(spot, { mark, closeUp, ...seen });
-    return [
-      file && `Picture: ${file}`,
-      area,
-      there,
-      caption && `Caption: ${caption}`,
-      cut,
-      changed && `The picture was changed or moved after I drew the ${spot.ink ? "mark" : "area"}.`,
-    ].filter(Boolean);
-  }
-  return [
-    file && `Picture: ${file}`,
-    `Spot: ${x}, ${y} of ${of[0]} × ${of[1]} px${panel ? `, in the panel "${panel}"` : ""}${mark ? `, ${mark.inside ? "inside" : "nearest"} ${markOf(mark)}` : ""}`,
-    caption && `Caption: ${caption}`,
-    closeUp && `Close-up, the spot ringed in orange: ${closeUp}`,
-    changed && "The picture was changed or moved after I put the pin there.",
-  ].filter(Boolean);
-}
-// Every comment not sent yet in the order of the doc, each with enough of its part to find it. `beside` is set when answers go in the same
-// message, whose words name the doc, so nothing here can be taken for one of them.
-export function commentsText(doc, list, beside = false, seen = {}) {
-  const inOrder = list
-    .map((comment) => ({ ...comment, ...placeOf(doc, comment.on) }))
-    .sort((a, b) => isWhole(a.on) - isWhole(b.on) || a.index - b.index);
-  const items = inOrder.map(({ id, on, text, was, changed }, i) => {
-    const place = on.section ? `in "${on.section}"` : null;
-    const head = [
-      `Comment ${i + 1}${was ? `, sent before (${whenIn(was)}) and edited since` : ""}: on ${on.spot?.ink ? "what I marked by hand on the" : on.spot ? `one ${on.spot.area ? "area" : "spot"} of the` : "the"} ${nameOf(on)}`,
-      on.kind === "verdict" ? null : place,
-    ]
-      .filter(Boolean)
-      .join(" ");
-    return commentItem(
-      `${head}${changed ? ", which has changed since I wrote this" : ""}`,
-      isWhole(on) ? [] : on.spot ? spotLines(on, seen[id]) : on.text.split("\n"),
-      text,
-    );
-  });
-  return [
-    beside
-      ? `Apart from those answers, my comments on parts of that doc (${doc.path}):`
-      : `My comments on "${doc.title}", from Docs (${doc.path}):`,
-    ...items,
-  ].join("\n\n");
-}
+// The message they go in (doc-comments.js), with each where its part is now.
+export const commentsText = (doc, list, beside = false, seen = {}) =>
+  textOf(doc, list, { beside, seen, place: (on) => placeOf(doc, on) });
 // The words of a part on one line, for the card of a comment whose part has changed.
 export const saidOf = ({ text }) => plain(text.replace(FENCE_LINES, "").replace(ITEM, "")).replace(/\s+/g, " ").trim();

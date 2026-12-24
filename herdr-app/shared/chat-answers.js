@@ -40,7 +40,7 @@ const REQUEST = /\b(?:can|could|will|would)\s+(?:you|we)\s+(?:also|please|pls)\b
 const asksAbout = (words) => ASKS.test(words) && !REQUEST.test(words);
 // Where Docs and the sidebar end the answers they send, which are recorded as they go, with a doc's comments after them.
 const SENT =
-  /\n\nAnswered in (?:Docs|the sidebar)(?:, on "[^\n]*")?\.\s*(?:$|\n\nApart from those answers, my comments on parts of that doc \()/;
+  /\n\nAnswered in (?:Docs|the sidebar)(?:, on "[^\n]*")?\.\s*(?:$|\n\nApart from those answers, my comments on (?:parts of that doc|"[^\n]*") \()/;
 // How a message of comments alone starts, from Docs and from Changes. A line of one can look like an answer.
 const COMMENTS =
   /^\s*My (?:comments on "[^\n]*", from Docs \(|review comments on your changes in [^\n]*, sent from Herdr's Changes panel\.)/;

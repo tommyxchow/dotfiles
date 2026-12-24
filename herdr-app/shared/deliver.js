@@ -144,12 +144,12 @@ export const bothButton = (t, id, address, since) =>
     .map(tipOn(t, id, { title: "Goes as one message", under: "Your draft, a blank line, then this" }));
 
 // Why what Docs was sending when it closed is back, for a few that ended the same way: each is { to, maybe }, `maybe` for one that may
-// have arrived all the same, which nothing here can tell.
+// have arrived all the same, which nothing here can tell. `by` is "sidebar" where that sent them.
 export function lostSays(ones) {
-  const [{ to, maybe }] = ones,
+  const [{ to, maybe, by }] = ones,
     it = ones.length === 1;
   return maybe
-    ? `${to} may have ${it ? "this" : "these"} already: Docs closed while ${it ? "it was" : "they were"} sending. Look there before you send again.`
+    ? `${to} may have ${it ? "this" : "these"} already: ${by === "sidebar" ? "the sidebar reloaded" : "Docs closed"} while ${it ? "it was" : "they were"} sending. Look there before you send again.`
     : `Couldn't send to ${to}: Docs closed before ${it ? "its" : "their"} turn came. What you sent is still here.`;
 }
 
