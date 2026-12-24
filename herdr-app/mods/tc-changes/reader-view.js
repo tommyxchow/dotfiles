@@ -35,7 +35,7 @@ import {
   wrapBreaks,
 } from "./diff.js";
 import { rowText, rowTint } from "./row-text.js";
-import { Counted, drawPiece, pageFont, reading, titleSize, topsOf } from "./shared/page.js";
+import { Counted, drawPiece, pageFont, reading, titled, titleSize, topsOf } from "./shared/page.js";
 import { hash, resolvePath, sectionAt } from "./shared/markdown.js";
 import { imageCopier } from "./shared/doc-images.js";
 import { figures, figuresPx } from "./shared/figures.js";
@@ -1029,7 +1029,7 @@ export class Reader {
       .w(column)
       .pt(32)
       .pb(12)
-      .child(div().text_size(titleSize(column)).line_height(1.15).font_semibold().map(reading).child(title))
+      .child(div().text_size(titleSize(column)).line_height(1.15).font_semibold().map(titled).child(title))
       .child(
         h_flex()
           .pt(8)

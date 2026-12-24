@@ -214,7 +214,12 @@ Libron_H-BoldItalic.ttf 3022332401
 Platypi-Regular.ttf 3101093710
 Platypi-Italic.ttf 2064103906
 Platypi-Bold.ttf 3539905133
-Platypi-BoldItalic.ttf 3969292851"
+Platypi-BoldItalic.ttf 3969292851
+Literata-Bold.ttf 1988607164
+Literata-BoldItalic.ttf 1952097599
+SourceSerif4-Regular.ttf 950780771
+SourceSerif4-Italic.ttf 368025399
+SourceSerif4-BoldItalic.ttf 2589954389"
 copy_herdr_app_mods() {
   local dir name file files from to src target shared same app_version mod_version dropped held="" ready=""
   if ! command -v herdr-app >/dev/null 2>&1; then

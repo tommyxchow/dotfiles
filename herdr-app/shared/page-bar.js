@@ -5,7 +5,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { checking, run, settings, theme } from "herdr";
+import { checking, run, settings, theme, window as app } from "herdr";
 import { panes, spaces } from "./one-read.js";
 import { iconButton, toggleButton } from "./buttons.js";
 import { changeKey, changedDot, switchMark, switchTip } from "./changed.js";
@@ -19,7 +19,7 @@ import { Menu } from "./menu.js";
 import { Motion, NO_FILL, lit } from "./motion.js";
 import { BAR, LAMPS, PAGES, aloneShown, lampIn, pageIn, pageOf, stillThere } from "./pages.js";
 import { active, isMany, only, showOnly } from "./projects.js";
-import { SERIFS } from "./serifs.js";
+import { SERIFS, facesOf } from "./serifs.js";
 import { findKeys } from "./shortcut.js";
 import { TabAsks } from "./tab-asks.js";
 import { TabStrip, evenly, widest } from "./tab-strip.js";
@@ -646,10 +646,12 @@ export class PageBar {
   // How the doc looks, in one menu. Each font's name is in that font, and picking one or the width leaves it open, so one press after
   // another compares them on the doc under it. Its button was "Aa", which read as the font alone.
   more(t, { font: family, wide }) {
+    const windows = app()?.platform === "windows",
+      faces = FONTS.map((font) => facesOf(font, windows).text);
     const fonts = FONTS.map((font, i) => ({
       id: `font-${font.value}`,
       stays: true,
-      checked: font.family === family,
+      checked: faces[i] === family,
       title: i ? null : "Font",
       line: i === FONTS.length - 1,
       label: div()
@@ -657,7 +659,7 @@ export class PageBar {
         .top(-(UP[font.value] ?? 0))
         .text_size(15)
         .line_height("20px")
-        .font_family(font.family)
+        .font_family(faces[i])
         .child(font.label),
       action: () => this.press(`font=${font.value}`),
     }));

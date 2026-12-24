@@ -4,7 +4,7 @@
 
 import { div, image, PathBuilder } from "gpui-kit";
 import { h_flex, v_flex, TextView, Scrollbar } from "gpui-base";
-import { checking, settings, theme } from "herdr";
+import { checking, settings, theme, window as app } from "herdr";
 import { listOf, columnsOf, headless, literal, cells, codeOf, plain, wordsOf, FILLER } from "./markdown.js";
 import { textButton, toggleButton } from "./buttons.js";
 import { forTheme } from "./doc-images.js";
@@ -12,7 +12,7 @@ import { CodeColors, drawColors } from "./code-colors.js";
 import { codeFont, codeWords, codeWordsPx } from "./code-font.js";
 import { folderIn, textPx } from "./lines.js";
 import { readingFont } from "./reading-font.js";
-import { SERIFS } from "./serifs.js";
+import { SERIFS, facesOf } from "./serifs.js";
 import { lit, checkOver, isStill, loadedIn } from "./motion.js";
 import { TEXT, ROW, ICON, CARD_RADIUS, FLOAT_PAD, FLOAT_RADIUS, UI_FONT, lookOf, nested } from "./look.js";
 import { tipOn, tipRoom } from "./tip.js";
@@ -29,10 +29,15 @@ export const titleSize = (width) => (width < 560 ? 24 : 30);
 // captions and buttons, is in UI_FONT, which reads better small. Aa on the page picks it (reading-font.js). Sans is also what
 // nothing picked gets, and "figtree", a third choice until December 2026.
 export const serif = () => readingFont().font === "libron";
-const serifFont = () => (SERIFS.find((s) => s.value === readingFont().serif) ?? SERIFS[0]).family;
-export const pageFont = () => (serif() ? serifFont() : UI_FONT);
+const faceFor = (part) =>
+  serif()
+    ? facesOf(SERIFS.find((s) => s.value === readingFont().serif) ?? SERIFS[0], app()?.platform === "windows")[part]
+    : UI_FONT;
+export const pageFont = () => faceFor("text");
 export const reading = (el) => el.font_family(pageFont());
 // A table column on average narrower than LEAST breaks ten-letter words, so the table takes FAIR
+export const headed = (el) => el.font_family(faceFor("headings"));
+export const titled = (el) => el.font_family(faceFor("title"));
 // for each, what six get beside a session on half of the 4K screen, and scrolls sideways.
 const COLUMN_LEAST = 90,
   COLUMN_FAIR = 120;
@@ -702,7 +707,7 @@ export function drawPiece(
       .line_height(big ? 1.25 : 1.3)
       .font_semibold()
       .text_color(t.foreground)
-      .map(reading)
+      .map(headed)
       .map(behind(top, bottom));
     if (!copy) return el.child(markedWords(id, block.text, found, onSelect));
     return el.child(

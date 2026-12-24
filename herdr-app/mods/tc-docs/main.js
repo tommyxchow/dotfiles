@@ -32,7 +32,7 @@
 // - Commands for keys.json or `herdr-app do tc-docs.<command>`: home for the docs list, search=<words>, back, forward,
 //   open=<file name or path>, folder=<name> to open or close one in the list, project=<name, or all> for the one the pages and the Inbox show, view=<day or kind>, unfold=<reading, day:Older, kind:plan or older:plan> to fold a section or open it, go=<the same> to go to one, only=<kind> for a search, close, close=<file name or path>, jump=<n>, top, done, unread and highlights, which all go either way, wide, find, find=<words>, find-next, find-prev, image and
 //   image=<scale> for the first image enlarged, next-image and prev-image; picture=<over, menu, copy or path> for the pointer on the first image, a right click on it and what that offers; next-change and prev-change for what changed since you read it; next-question and prev-question for what the doc asks; next-ask for the next doc that needs you, next-ask=<path> for that one, and reading for the list at Worth reading; answer=<number and letter, like 20c>,
-//   recommended and send for a doc's questions; comment=<over, open, add, edit, remove, undo, cancel or whole> <part, from 1, or 0 for the verdict> <words> for a comment on it; font=<allo, literata, plex or source> for the reading font; ask=<path>#<question> for an open doc at that question; press=keys to give the page the keyboard back;
+//   recommended and send for a doc's questions; comment=<over, open, add, edit, remove, undo, cancel or whole> <part, from 1, or 0 for the verdict> <words> for a comment on it; font=<allo, literata, plex, source or roboto> for the reading font; ask=<path>#<question> for an open doc at that question; press=keys to give the page the keyboard back;
 //   step for the doc's button when it types or copies, and copy=<n>, wrap=<n> and type=<n> for the nth block of code;
 //   agents=<cards or steps>; move=<below, beside, left, above or tab> for where the page goes, this time only.
 //   `to=<pane> <command>` is for the page in that pane. Any other goes to one of the pages on screen (`isFor`).
@@ -283,6 +283,7 @@ import {
   withButton,
   besideTitle,
   copyButton,
+  titled,
   topsOf,
   pieceAt,
   blankHeadPx,
@@ -5386,7 +5387,7 @@ export default class Docs extends View {
               .line_height(1.15)
               .font_semibold()
               .text_color(t.foreground)
-              .map(reading)
+              .map(titled)
               .child(
                 withButton(
                   `title-${doc.key}`,

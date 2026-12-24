@@ -151,7 +151,7 @@ import { pageOf, pieceLines, resolvePath, sectionIn, sectionLink, withoutAddress
 import {
   TEXT_WIDTH,
   pageFont,
-  reading,
+  titled,
   titleSize,
   drawPiece,
   markedWords,
@@ -1619,7 +1619,7 @@ export default class Files extends View {
         .line_height(1.15)
         .font_semibold()
         .text_color(t.foreground)
-        .map(reading)
+        .map(titled)
         .child(
           markedWords(
             `${file.abs}|title`,

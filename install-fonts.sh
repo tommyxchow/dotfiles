@@ -59,11 +59,12 @@ install_fonts() {
       [ "$old" = "$target" ] || rm -f "$old" 2>/dev/null || true
     done
   done
-  # The two serifs dropped in December 2026. Only a name that ends in the file's
+  # The serifs and the cuts of them dropped in December 2026. Only a name that ends in the file's
   # own checksum is one this script gave. macOS and Linux keep theirs, since a
   # copy there can be your own.
   if [ "$platform" = windows ]; then
-    for old in "$dest"/Libron_H-*-[0-9]*.ttf "$dest"/Platypi-*-[0-9]*.ttf; do
+    for old in "$dest"/Libron_H-*-[0-9]*.ttf "$dest"/Platypi-*-[0-9]*.ttf \
+      "$dest"/Literata-Bold{,Italic}-[0-9]*.ttf "$dest"/SourceSerif4-{Regular,Italic,BoldItalic}-[0-9]*.ttf; do
       [ -f "$old" ] || continue
       stem="$(basename "$old" .ttf)"
       sum="$(cksum < "$old")"
