@@ -10,6 +10,7 @@ const { dress } = await loadMod("../shared/look.js"),
 const { mondayOf } = await import("../../shared/usage.js");
 const { NEEDS, WORK } = await loadMod("../shared/home-data.js");
 const { stepsOf } = await loadMod("../shared/steps.js");
+const { wide } = await loadMod("../shared/lines.js");
 const { stateColor } = await loadMod("../shared/work-states.js");
 const { dayOf } = await loadMod("../shared/activity.js");
 const claude = { icon: "claude.svg", tint: false };
@@ -502,6 +503,8 @@ test("the docs to read are the unread ones and then the newest, without the ones
     ["read-~/docs/new.md", "read-~/docs/plan.md"],
   );
   assert.match(text(page.at("section-docs")), /^Docs1 unreadSee all/);
+  const isNew = (id) => Boolean(page.at(`new-read-~/docs/${id}.md`));
+  assert.deepEqual([isNew("new"), isNew("plan")], [true, false], "the unread one's dot is in its row");
   page.click("read-~/docs/plan.md");
   assert.equal(page.docs.active, "~/docs/plan.md");
   page.docs.show("home", page.cx);
@@ -782,6 +785,34 @@ test("a doc's card doesn't take in the question whose own card is on its way out
   assert.equal(rows(), first);
 });
 
+test("an unread doc's words end before its dot, however short its own time is beside the list's widest", async () => {
+  const day = 24 * HOUR,
+    said =
+      "The export writes every invoice once and keeps the dates in the order the shop first sent them, with the totals under it.",
+    page = await mod(
+      shared(CLEAR, work(), { "tc.docs": { since: Date.now() - 6 * day, seen: {}, done: {}, opened: {} } }),
+    );
+  page.docs.docs = [
+    written("new", `# New\n\n${said}\n`, Date.now() - 4 * day),
+    written("old", `# Old\n\n${said}\n`, Date.now() - 400 * day),
+  ];
+  let side = 0;
+  const { part } = page.it;
+  page.it.part = function (t, view, ...more) {
+    side = view.at.side;
+    return part.call(this, t, view, ...more);
+  };
+  // Under two columns, where the words have their second line.
+  for (let width = 420; width <= 660; width += 20) {
+    page.docs.width = width;
+    page.draw();
+    const row = page.at("read-~/docs/new.md"),
+      time = findAll(row, (n) => style(n, "justify_between") !== undefined && find(n, "new-read-~/docs/new.md")).at(-1),
+      [, ...lines] = findAll(row, (n) => style(n, "truncate") !== undefined && style(n, "h") === 20).map(text);
+    assert.ok(style(time, "w") > wide(text(time), 13) + 14 + 5, "as wide as the other's");
+    for (const line of lines) assert.ok(wide(line, 13) + 10 + style(time, "w") <= side, `${line} at ${width}`);
+  }
+});
 test("under a pointer, Home's own list of docs keeps its rows when one is deleted or read elsewhere", async () => {
   const note = (n) => written(n, `# Note ${n}\n\nText.\n`, Date.now() - n * 1000),
     page = await mod(shared(CLEAR, work())),

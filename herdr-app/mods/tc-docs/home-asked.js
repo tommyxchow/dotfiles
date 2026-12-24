@@ -17,7 +17,7 @@ import { lit } from "./shared/motion.js";
 import { stateMark } from "./shared/work-states.js";
 import { inProject, leftOut, placeOf, projectOf, usualIn } from "./shared/projects.js";
 import { tipOn } from "./shared/tip.js";
-import { goTo, heading, icon, pressable, rows, section } from "./home-parts.js";
+import { NEW_ROOM, goTo, heading, icon, pressable, rows, section, whenAt } from "./home-parts.js";
 import { LEAD, REACH } from "./home-style.js";
 
 // Where an ask can stand, the ones still open first and in the order they matter: its mark, as every session's
@@ -104,7 +104,6 @@ const nameOf = (link) =>
   /^https?:/i.test(link) ? link.replace(/^https?:\/\/(?:www\.)?/i, "") : link.split("/").at(-1);
 
 const MARK = 14,
-  NEW = 8,
   END = 20;
 export function asked(t, view) {
   const asks = view.held.asks ?? view.log.asks,
@@ -123,6 +122,7 @@ export function asked(t, view) {
       "asked",
       shown.filter(isOn).map((ask) => projectOf({ name: ask.by })),
     );
+  const widest = Math.max(0, ...shown.map((ask) => wide(day(ask.at), TEXT)));
   const row = (ask) => {
     const id = `asked-${ask.number}`,
       { mark, says } = STANDS.get(ask.stands),
@@ -159,7 +159,7 @@ export function asked(t, view) {
       at = day(ask.at),
       words = room - MARK - 10,
       cut =
-        wide(ask.title, LEAD) > words - wide(at, TEXT) - 10 ||
+        wide(ask.title, LEAD) > words - (isNew ? widest + NEW_ROOM : wide(at, TEXT)) - 10 ||
         namedPx(stands, who) > words / 2 ||
         namedPx(stands, who) + 12 + wide(ask.more, TEXT) > words - ends.length * END;
     const el = h_flex().py(6).gap(10).items_start(),
@@ -182,76 +182,61 @@ export function asked(t, view) {
               cx.notify();
             });
     };
-    return (
-      own
-        .relative()
-        .map(
-          tipOn(
-            t,
-            id,
-            (cut || hidden) && { title: ask.title, under: [[stands, hidden].filter(Boolean).join(", "), ask.more] },
+    return own
+      .map(
+        tipOn(
+          t,
+          id,
+          (cut || hidden) && { title: ask.title, under: [[stands, hidden].filter(Boolean).join(", "), ask.more] },
+        ),
+      )
+      .child(
+        h_flex()
+          .size(MARK)
+          .h(20)
+          .flex_none()
+          .items_center()
+          .justify_center()
+          .child(mark ? stateMark(t, mark) : icon("mods/tc-docs/minus.svg", t.dim, 12)),
+      )
+      .child(
+        v_flex()
+          .flex_1()
+          .min_w(0)
+          .child(
+            h_flex()
+              .h(20)
+              .gap(10)
+              .items_center()
+              .child(
+                div()
+                  .flex_1()
+                  .min_w(0)
+                  .truncate()
+                  .text_size(LEAD)
+                  .when(isNew, (e) => e.font_medium())
+                  .text_color(t.foreground)
+                  .child(ask.title),
+              )
+              .child(whenAt(t, id, at, isNew, widest)),
+          )
+          .child(
+            h_flex()
+              .h(20)
+              .gap(12)
+              .items_center()
+              .child(
+                h_flex()
+                  .flex_none()
+                  .max_w("50%")
+                  .text_color(ask.stands === "needs-you" ? t.foreground : t.dim)
+                  .children(named(t, stands, who)),
+              )
+              .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(ask.more))
+              // The icon ends where the time above it does.
+              .when(ends.length > 0, (e) => e.child(h_flex().flex_none().mr(-3).children(ends.map(end)))),
           ),
-        )
-        // In the margin, as a doc's in Docs is, so every mark starts at the heading's own edge.
-        .when(isNew, (e) =>
-          e.child(
-            div()
-              .absolute()
-              .left(REACH - NEW - 6)
-              .top(12)
-              .size(NEW)
-              .rounded_full()
-              .bg(t.unread),
-          ),
-        )
-        .child(
-          h_flex()
-            .size(MARK)
-            .h(20)
-            .flex_none()
-            .items_center()
-            .justify_center()
-            .child(mark ? stateMark(t, mark) : icon("mods/tc-docs/minus.svg", t.dim, 12)),
-        )
-        .child(
-          v_flex()
-            .flex_1()
-            .min_w(0)
-            .child(
-              h_flex()
-                .h(20)
-                .gap(10)
-                .items_center()
-                .child(
-                  div()
-                    .flex_1()
-                    .min_w(0)
-                    .truncate()
-                    .text_size(LEAD)
-                    .when(isNew, (e) => e.font_medium())
-                    .text_color(t.foreground)
-                    .child(ask.title),
-                )
-                .child(div().flex_none().text_color(t.dim).child(at)),
-            )
-            .child(
-              h_flex()
-                .h(20)
-                .gap(12)
-                .items_center()
-                .child(
-                  h_flex()
-                    .flex_none()
-                    .max_w("50%")
-                    .text_color(ask.stands === "needs-you" ? t.foreground : t.dim)
-                    .children(named(t, stands, who)),
-                )
-                .child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(ask.more))
-                // The icon ends where the time above it does.
-                .when(ends.length > 0, (e) => e.child(h_flex().flex_none().mr(-3).children(ends.map(end)))),
-            ),
-        )
-    );
+      );
   };
   const many = [news && `${news} new`, open ? `${open} open` : "all done"].filter(Boolean).join(", ");
   const more = view.allAsked ? "Show fewer" : every > shown.length ? `Show ${every - shown.length} more` : null;
