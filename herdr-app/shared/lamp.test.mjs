@@ -4,7 +4,7 @@ import { findAll, style } from "../test/fake-host.mjs";
 
 const { theme } = await import("herdr"),
   { dress } = await import("./look.js"),
-  { headLamp, lamp, levelOf, pageLamp } = await import("./lamp.js");
+  { headEdge, headLamp, lamp, levelOf, pageEdge, pageLamp } = await import("./lamp.js");
 
 test("more waiting is a stronger light, up to five", () => {
   const levels = [1, 2, 3, 4, 5, 6, 40].map(levelOf);
@@ -61,6 +61,23 @@ test("a page and the row over it draw one lamp between them, from the row's top,
   assert.deepEqual(
     [true, false].map((off) => style(box(pageLamp(t, { ...light, off }, 900)), "opacity")),
     [0, 1],
+  );
+});
+
+test("a scrolled page melts into the row over it: both are the page's own color where they meet, and neither is there at its top", (it) => {
+  const t = dress(theme()),
+    paints = it.mock.method(globalThis.window, "paint_path"),
+    [atFoot, atTop] = [headEdge, pageEdge].map((edge) => {
+      assert.deepEqual(
+        [true, false].map((on) => style(edge(t, on, 900), "opacity")),
+        [1, 0],
+      );
+      return paints.mock.calls.at(-1).arguments[1].stops.map(({ color }) => color);
+    });
+  assert.deepEqual([atFoot[1], atTop[0]], [t.background, t.background]);
+  assert.ok(
+    [atFoot[0], atTop[1]].every((color) => color.endsWith("00")),
+    "and the rest of both is see-through",
   );
 });
 

@@ -6,7 +6,7 @@
 // comes up behind it, since red over green on its way is brown. Nothing in it moves at rest.
 
 import { div, svg } from "gpui-kit";
-import { isDark, lookOf, mix } from "./look.js";
+import { isDark, mix } from "./look.js";
 import { across, at, box, down, solid } from "./shapes.js";
 
 const LAMP = "mods/tc-docs/lamp.svg",
@@ -136,7 +136,7 @@ const overPage = (wide) => ({
 });
 // The row over a page is another mod's (page-bar.js), so each draws its own part of the one lamp, which stands at the pane's top edge.
 // `light` is what the page says of it, as { id, hue, waiting, flares, off, inside }, `wide` how wide both are, and HEAD how tall that row is. Once
-// the page is scrolled, its own part goes out from behind the words, and the row, which has an edge then, keeps KEPT of its light.
+// the page is scrolled, its own part goes out from behind the words, and the row keeps KEPT of its light.
 const HEAD = 32,
   KEPT = 0.7;
 export const pageLamp = (t, { id, ...light }, wide) => lamp(t, id, { ...light, ...overPage(wide), up: HEAD });
@@ -150,21 +150,21 @@ export const headLamp = (t, { id, ...light }, wide, veiled = false) =>
     .child(lamp(t, id, { ...light, ...overPage(wide), dimmed: KEPT }))
     .when(veiled, (el) => el.child(div().id("head-veil").absolute().inset_0().bg(at(t.background, VEIL))));
 
-// The row's edge once the page has scrolled under it, so words end at a line and not in the open: a fine line at its foot, and a short
-// shadow under that, which the page draws. Both are there from the start, so they can fade in.
-const EDGE = { duration: 160, easing: "ease-out" },
-  SHADE = 10;
-const edged = (el, id, on) =>
-  el
+// Once the page has scrolled, it melts into the row over it, with no line between them: the row's light is gone by its foot, and the
+// last few px of the page come up out of the same color. A line there read as a border, and with nothing the light ended in one. Short,
+// so a small label just under the row is never faded whole. Both are there from the start, so they can fade in. Herdr has no blur, so the row can't be glass.
+export const MELTS = 8;
+const EDGE = { duration: 160, easing: "ease-out" };
+const edge = (id, on, wide, high, paint) =>
+  div()
     .id(id)
     .absolute()
+    .top(0)
     .left(0)
     .right(0)
+    .h(high)
     .opacity(on ? 1 : 0)
-    .transition("opacity", EDGE);
-export const headEdge = (t, on) => edged(div(), "head-edge", on).bottom(0).h(1).bg(lookOf(t).rule);
-export const pageShade = (on, dark, wide) =>
-  edged(div(), "head-shade", on)
-    .top(0)
-    .h(SHADE)
-    .child(solid(box(0, 0, wide, SHADE, 0), down(at("#000000", dark ? 0.42 : 0.07), at("#000000", 0))));
+    .transition("opacity", EDGE)
+    .child(solid(box(0, 0, wide, high, 0), paint));
+export const headEdge = (t, on, wide) => edge("head-edge", on, wide, HEAD, down(at(t.background, 0), t.background));
+export const pageEdge = (t, on, wide) => edge("page-edge", on, wide, MELTS, down(t.background, at(t.background, 0)));

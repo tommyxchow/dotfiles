@@ -287,7 +287,7 @@ import { figures, figuresPx } from "./shared/figures.js";
 import { called } from "./shared/hq.js";
 import { clock, count, datesOf, day, daysAgo, thousands } from "./shared/format.js";
 import { textPx, twoLines, wide } from "./shared/lines.js";
-import { pageLamp, pageShade } from "./shared/lamp.js";
+import { MELTS, pageEdge, pageLamp } from "./shared/lamp.js";
 import { quoted } from "./shared/notice.js";
 import { glow, edgeRed } from "./glow.js";
 import { isNewSection, outlineOf, readingAt } from "./outline.js";
@@ -312,7 +312,6 @@ import {
   UI_FONT,
   WORDS_TALL,
   dress,
-  isDark,
   lookOf,
   mix,
   raised,
@@ -344,6 +343,13 @@ const PLACED = "docs.projects",
 const ICON = "mods/tc-docs",
   NAME = 180; // The most room a session's name takes in a row.
 const TWICE = 500; // A second press this soon is a double click, as Windows counts one, and doesn't take the first one back.
+// Whether a question's heading comes close under its own picture, which would otherwise be as near to the line over the question. It has no
+// room over its words, so a jump there stops a little short, or they'd be under the page's faded edge.
+const isClose = (doc, i) =>
+  /^h\d$/.test(doc.blocks[i]?.kind) &&
+  doc.blocks[i - 1]?.kind === "image" &&
+  !breaksIn(doc).has(i) &&
+  questionsIn(doc).some((q) => q.at === i);
 const TITLE = 0.4; // The most of its line a card's title takes beside what the button does.
 const ASK = 260; // The least a card's words need beside its buttons.
 // The list takes the whole column. A doc's text, verdict, tables and images share one narrower
@@ -1867,7 +1873,7 @@ export default class Docs extends View {
 
   // `from` is where it scrolls to, for a section best read from a little above it, and `down` how far
   // down the view that lands. It stays there while pictures above come in, which make the page longer.
-  jump(doc, index, cx, from = index, down = 0) {
+  jump(doc, index, cx, from = index, down = isClose(doc, from) ? MELTS : 0) {
     if (from >= doc.blocks.length) return;
     this.changed.at = this.askSteps.at = -1;
     const card = from < 0 ? index : -1; // Asked where it is each time, as the header wraps again at another width.
@@ -6123,11 +6129,10 @@ export default class Docs extends View {
     // question lands on the question.
     const breaks = breaksIn(doc),
       heads = (i) => /^h\d$/.test(doc.blocks[i].kind);
-    // A question's heading comes close under its own picture, which would otherwise be as near to the line.
     const under = new Set(
       questionsIn(doc)
         .map((q) => q.at)
-        .filter((i) => heads(i) && doc.blocks[i - 1]?.kind === "image" && !breaks.has(i)),
+        .filter((i) => isClose(doc, i)),
     );
     const apart = (i, el) =>
       !breaks.has(i) && !breaks.has(i + 1) && !under.has(i)
@@ -6201,8 +6206,7 @@ export default class Docs extends View {
           .children(scrollBar(t, `scroll-${doc.key}`, this.scrolls.get(doc.key))),
       )
       .children(this.floats(t, doc, now ?? this.hiddenAt(doc), across, cx))
-      .children(this.quoteButton(t, doc))
-      .when(this.search.open, (e) => e.child(this.findBar(t, doc)));
+      .children(this.quoteButton(t, doc));
   }
 
   // The one bar of a doc, over the page's foot or right under a short doc's last line. It's there as long as the doc is, and changes with what
@@ -6963,7 +6967,7 @@ export default class Docs extends View {
   }
 
   // The lamp over the page, behind all of it, and the row above it draws the rest of the same one. That row can't scroll, so once the page
-  // does, this part goes out, the row gets an edge (`shade` is what falls on the page from it), and both turn back at its top. A page with no
+  // does, this part goes out, the page melts into the row (`edge` is the page's part of that), and both turn back at its top. A page with no
   // lamp says that it's scrolled too. Both draw what was said and not what the page has just worked out, so they change in the same
   // frame: with the page first, the light was cut at the row for a moment each time it turned.
   lamp(t, cx) {
@@ -6974,7 +6978,7 @@ export default class Docs extends View {
       cx.timer.after(0, () => sayLamp(this.at, now())); // Not in a draw, since every mod draws again. Asked again, since the window's new height comes a draw before the page's.
     return {
       lamp: said.id ? [pageLamp(t, said, this.width)] : [],
-      shade: pageShade(Boolean(said.off), isDark(t), this.width),
+      edge: pageEdge(t, Boolean(said.off), this.width),
     };
   }
   // Whether something is over or under it in its tab, which only its height says: nothing tells a pane where it is before a pointer is on it.
@@ -7157,8 +7161,10 @@ export default class Docs extends View {
               ]
             : [],
         )
-        .children(shows ? (({ lamp, shade }) => [...lamp, shows, shade])(this.lamp(t, cx)) : [])
+        .children(shows ? (({ lamp, edge }) => [...lamp, shows, edge])(this.lamp(t, cx)) : [])
         .child(this.code.ruler(cx))
+        // Over the edge, which would fade its top.
+        .when(Boolean(doc && !covered && this.search.open), (e) => e.child(this.findBar(t, doc)))
         .children(doc ? this.contentsMenu(t, doc) : [])
         .when(Boolean(shown), (e) =>
           e.child(

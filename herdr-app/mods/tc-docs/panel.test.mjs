@@ -2847,10 +2847,29 @@ test("Ctrl+F opens find, Escape closes it and gives the page the keyboard back",
   click(find(draw(), `doc-${key("long.md")}`), cx);
 
   press(draw, "ctrl-f", cx);
-  assert.ok(find(draw(), "find-bar"));
+  const drawn = findAll(draw(), (n) => ["find-bar", "page-edge"].includes(n.elementId)).map((n) => n.elementId);
+  assert.deepEqual(drawn, ["page-edge", "find-bar"], "over the page's faded edge");
   press(draw, "escape", cx);
   assert.equal(find(draw(), "find-bar"), null);
   assert.deepEqual(host.ran.at(-1), ["page.focus"]);
+});
+
+test("a jump to a question's heading right under its picture stops short of the page's faded edge, and any other lands at the top", async () => {
+  const { docs, cx } = await open({
+    "a.md":
+      "# A\n\n## Before\n\nWords.\n\n![One](one.png)\n\n### 1. Which?\n\n- **a. Yes.** Recommended: it fits.\n- **b. No.** Not.\n",
+  });
+  docs.show(key("a.md"), cx);
+  const doc = docs.doc(),
+    downTo = (kind) => {
+      docs.jump(
+        doc,
+        doc.blocks.findIndex((b) => b.kind === kind),
+        cx,
+      );
+      return docs.held.down;
+    };
+  assert.deepEqual([downTo("h2"), downTo("h3")], [0, (await loadMod("../shared/lamp.js")).MELTS]);
 });
 
 test("find keeps its words for the next doc, and isn't on the list", async () => {

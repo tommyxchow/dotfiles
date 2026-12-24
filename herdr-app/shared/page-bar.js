@@ -200,7 +200,7 @@ export class PageBar {
           cx.notify();
         })
         .children(light?.id && this.width > 0 ? [headLamp(t, light, this.width, !focused && !zoomed)] : [])
-        .child(headEdge(t, Boolean(light?.off)))
+        .child(headEdge(t, Boolean(light?.off), this.width))
         .child(row)
         .when(Boolean(zoomed), (e) =>
           e.child(
