@@ -64,8 +64,24 @@ export function counts(view, mod, name = () => ` ${view.part ?? "rows"}`, key = 
   };
 }
 
+// How many things our panels wait for: timers, reads, programs, folders watched. Herdr doesn't say, and refuses the one past LIMIT, so
+// this adds to them until it does, and takes back what it added.
+const LIMIT = 1024;
+function waitedFor(cx) {
+  const added = [];
+  try {
+    while (added.length < LIMIT) added.push(cx.timer.after(1, () => {}));
+  } catch {
+    /* Full. */
+  }
+  for (const one of added) one.cancel();
+  return LIMIT - added.length;
+}
+
 export function probe(view, cx, mod) {
   if (checking()) return;
+  // A panel asks for most as it starts, while what its old copy waits for still counts. Only once a step has asked, since it takes time.
+  if (all.most !== undefined) all.most = Math.max(all.most, waitedFor(cx));
   const row = Boolean(view.row),
     own = view.part ? `${mod} ${view.part}` : mod, // The sidebar's lists are a view each.
     page = !row && !view.sender && !view.onlyPicture;
@@ -176,6 +192,11 @@ async function timed(
     const mb = await memory(cx);
     if (ours) Object.assign(ours, { over: was, mark: null });
     return { name, mb, engine: engine() };
+  }
+  if (what === "waits") {
+    const most = all.most;
+    all.most = 0;
+    return { name, now: waitedFor(cx), most };
   }
   if (what === "engine") return { name, engine: engine() };
   const counts = (one) => whole || one.mod === mod,

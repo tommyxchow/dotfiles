@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { clearedIn, counted, cutOff, doc, installsOf, sweepOf, tableOf } from "./stress.mjs";
+import { clearedIn, counted, cutOff, doc, installsOf, sweepOf, tableOf, waitsOf } from "./stress.mjs";
 
 test("the made-up docs are the size of real ones, heavy ones too", () => {
   const kb = (parts, more) => doc("A doc", parts, more).length / 1024;
@@ -31,6 +31,14 @@ test("installs that leave too much fail, and so does an engine that filled up or
   assert.equal(installsOf([at(52), at(140)]).over, true);
   assert.equal(installsOf([at(52), at(null)]).over, true);
   assert.equal(installsOf([at(52), at(60, "b")]).over, true);
+});
+
+test("installs fail when the panels wait for too much as they start, or for more after each one", () => {
+  const at = (now, most) => ({ waits: { now, most } }),
+    over = (...them) => waitsOf(them).over;
+  assert.equal(over(at(150), at(155, 290)), false);
+  assert.equal(over(at(150), at(155, 520)), true);
+  assert.equal(over(at(150), at(230, 290)), true);
 });
 
 test("a sweep fails on a long draw or a cut-off one in every try, on a panel drawn whole in any, and when the pointer never got there", () => {

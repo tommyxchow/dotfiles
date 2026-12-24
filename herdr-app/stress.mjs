@@ -9,7 +9,8 @@
 // the person before a program may move the pointer.
 //
 // `--installs` takes about two minutes: it saves a shared file four times over, as installs do, and fails when that leaves too much in the
-// memory all panels share. It's for a change to what a panel keeps at the top of a file.
+// memory all panels share, or too many things our panels still wait for. It's for a change to what a panel keeps at the top of a file, or
+// to what it asks for as it starts.
 //
 // A size is how many times my real one: 1 is 3 spaces, 12 agents in two projects, 270 docs and 300 asks (December 2026). With none it takes 1 and 5.
 // `--lamp-off` draws no light over the pages, to see what it costs. `--keep` leaves the window open and prints how to close it.
@@ -669,11 +670,21 @@ export function sweepOf({ name, of }, tries) {
 // every panel can fail at once, as on 2026-12-24. So an install of a shared file, which loads each panel again, may leave this much.
 const INSTALLS = 4,
   KEPT_MB = 18; // It was 15 on that day, nearly all of it the code itself.
+// Herdr refuses the 1025th thing all panels wait for, and a panel that starts then doesn't come up. They wait for about 150 at rest here,
+// and for this many at most while they start. It was 425 on 12/24, when a slow disk was enough to fill it, and is 214 since.
+const WAITS = 300,
+  LEFT = 10; // And this many more for good after each install. None is what it was, and a refresh can be under way.
 async function installs({ app, steps, command }) {
   command("space.select", "--index", "1");
   command("tab.new", "--mod", "tc-docs", "--name", "Docs");
   await steps([{ name: "", what: "run", args: ["tc-docs.press=home"], key: null }]);
-  const held = async () => (await steps([{ name: "", what: "memory" }]))[0],
+  const held = async () => {
+      const [memory, waits] = await steps([
+        { name: "", what: "memory" },
+        { name: "", what: "waits" },
+      ]);
+      return { ...memory, waits };
+    },
     from = await held();
   for (let i = 0; i < INSTALLS; i++) {
     for (const name of readdirSync(join(app, "mods"))) {
@@ -682,6 +693,8 @@ async function installs({ app, steps, command }) {
     }
     await sleep(6000);
   }
+  // The copies before keep their docs until they've been quiet for ten seconds (tc-docs/store.js), up to 28 MB that isn't left for good.
+  await sleep(8000);
   return [from, await held()];
 }
 // What it says of the two, and whether that's too much. Only one engine can be compared with itself.
@@ -693,6 +706,14 @@ export function installsOf([from, to]) {
   return {
     over,
     says: `${over ? "OVER" : "ok  "}  each install of a shared file keeps ${each.toFixed(1)} MB (at most ${KEPT_MB}); ${from.mb} MB in use before, ${to.mb} after ${INSTALLS}`,
+  };
+}
+// The same for what our panels wait for.
+export function waitsOf([{ waits: from }, { waits: to }]) {
+  const over = to.most > WAITS || to.now - from.now > LEFT * INSTALLS;
+  return {
+    over,
+    says: `${over ? "OVER" : "ok  "}  our panels wait for ${to.most} things at most as they start (at most ${WAITS}; Herdr refuses 1025); ${from.now} before, ${to.now} after ${INSTALLS}`,
   };
 }
 
@@ -757,9 +778,10 @@ if (process.argv[1] && basename(process.argv[1]) === "stress.mjs") {
     process.exit(2);
   }
   if (flags.includes("--installs")) {
-    const { over, says } = installsOf(await measure({ times: 1, build, scenes: installs, code, busy: true }));
-    console.log(says);
-    process.exit(over ? 1 : 0);
+    const got = await measure({ times: 1, build, scenes: installs, code, busy: true }),
+      lines = [installsOf(got), waitsOf(got)];
+    for (const { says } of lines) console.log(says);
+    process.exit(lines.some(({ over }) => over) ? 1 : 0);
   }
   if (flags.includes("--pointer")) {
     if (process.platform !== "win32") {
