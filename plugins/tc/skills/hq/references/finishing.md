@@ -29,13 +29,13 @@ To end one by hand, or when I say to close a session, which covers the session a
 
 ## The day's retro
 
-Start the retro yourself the morning after a busy day, so all I see is its short list. The note at the end of your turn says when one is due: I've written since 5am, and one of the last three days shipped eight or more things and has no finished retro. This prints that day, or nothing:
+Start the retro yourself the morning after a busy day, so all I see is its short list. The note at the end of your turn says when one is due. This prints that day, or nothing:
 
 ```sh
 node ~/.claude/skills/retro/day.mjs due
 ```
 
-A day runs from 5am to 5am, so it holds the work after midnight, and a retro that was cut off is due again. Run one at a time, and once you've relayed one, ask that again for the next.
+A retro that was cut off is due again. Run one at a time, and once you've relayed one, ask that again for the next.
 
 It is a worker named `retro` in the dotfiles main checkout, started as `dispatch.md` says, on the daily driver at `medium`, with the brief "run the `retro` skill for <date>". Every other manual skill waits for me to ask, `learn debrief` included.
 
@@ -54,7 +54,7 @@ EOF
 - **The title counts only what is live**, pushed and installed, never a pick I only said yes to. It starts as "Retro for 12/21: found 7 things, 5 waiting on you", then says "agents learned 2 things, 3 waiting on you", and ends as above. Keep the words "agents learned N things", since Home's line under an all clear reads them.
 - **The text has at most five lines, one for each thing that changed and why**, in plain words with no R numbers, then one `Left alone:` line for what was found and not changed.
 
-**After every seven retros, start a look back yourself**, since I picked that on 12/22 so the setup keeps learning over weeks too. Once a retro is relayed, this counts the ones no look back has covered, and seven or more means it's due. The date in it is where the flow review stopped:
+**After every seven retros, start a look back yourself**, since I picked that on 12/22 so the setup keeps learning over weeks too. Once a retro is relayed, this counts the ones no look back has covered, and seven or more means it's due:
 
 ```sh
 ls ~/docs/retro | awk 'BEGIN { last = "2026-12-22.md" } /^Look back / && $3 > last { last = $3 } /^Retro / { day[$2] } END { for (one in day) n += (one > last); print n + 0 }'
