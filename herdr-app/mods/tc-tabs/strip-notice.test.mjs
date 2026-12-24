@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { find, host, loadMod, style, text } from "../../test/fake-host.mjs";
+import { find, findAll, host, loadMod, style, text } from "../../test/fake-host.mjs";
 
 const { LOOKS_MS, StripNotice } = await loadMod("tc-tabs/strip-notice.js"),
   { addNotice, cardIsUp, closeCard, dropNotice, notices } = await loadMod("../shared/notices.js"),
@@ -66,6 +66,38 @@ test("news goes by itself, but not under the pointer or behind another app, and 
   failure.press("notice-close");
   leave(failure);
   assert.equal(failure.says(), null);
+});
+
+test("a failure is whole while it's read, then narrows to its title once, and not under the pointer or behind another app", (t) => {
+  t.mock.timers.enable({ apis: ["Date"] });
+  const at = start({ ...failed, action: { name: "tab.select", args: { id: "t1" } } }),
+    [{ id }] = notices(),
+    wide = () => style(find(at.draw(), `notice-${id}`), "w"),
+    whole = wide();
+  host.state.window.active = false;
+  at.pass(60_000);
+  host.state.window.active = true;
+  at.pass(6000);
+  at.over(true);
+  at.pass(60_000);
+  assert.deepEqual([wide(), at.says()], [whole, "Couldn't sendIt's back in its doc."]);
+  at.over(false);
+  at.pass(2000);
+  t.mock.timers.tick(1000);
+  at.pass(LOOKS_MS);
+  assert.ok(wide() < whole && wide() <= 232);
+  assert.equal(at.strip.takes, whole, "its × stays put, since it keeps the room it had");
+  assert.equal(at.says(), "Couldn't send");
+  const words = findAll(at.draw(), (n) => text(n) === "Couldn't send").at(-1);
+  assert.ok(
+    words.calls.some(([name]) => name === "flex_1"),
+    "it takes the room that's left, or the × would move over to it",
+  );
+  assert.match(find(at.draw(), `notice-${id}`).tip, /back in its doc/);
+  const again = new StripNotice(new Motion());
+  assert.equal(text(again.draw(theme(), 600)), "Couldn't send", "an install doesn't open it again");
+  at.press(`notice-${id}`);
+  assert.deepEqual(host.ran, [["tab.select", { id: "t1" }]]);
 });
 
 test("a failure is back once newer news has gone, and older news isn't", (t) => {

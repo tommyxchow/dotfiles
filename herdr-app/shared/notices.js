@@ -10,11 +10,16 @@ import { wake } from "./tell.js";
 export const NOTICES = "tc.notices";
 const all = (globalThis.tcNotices ??= { list: [], n: 0, card: null });
 
-all.lit ??= new Set(); // Those whose light has begun to go out. Kept here, since an install starts the row and its card over.
+// Those whose light has begun to go out, and those that have been read and are down to their title. Kept here, since an install starts the
+// row and its card over.
+all.lit ??= new Set();
+all.short ??= new Set();
 
 export const notices = () => all.list;
 export const isLit = (id) => all.lit.has(id);
 export const lightUp = (id) => all.lit.add(id);
+export const isShort = (id) => all.short.has(id);
+export const shorten = (id) => all.short.add(id);
 // The same one said again, like a second press on what still can't be done, takes the place of the first.
 export function addNotice(notice) {
   const same = ({ title, body }) => title === notice.title && body === notice.body;
@@ -24,6 +29,7 @@ export function addNotice(notice) {
 export function dropNotice(id) {
   all.list = all.list.filter((one) => one.id !== id);
   all.lit.delete(id);
+  all.short.delete(id);
 }
 
 const MARKS = {

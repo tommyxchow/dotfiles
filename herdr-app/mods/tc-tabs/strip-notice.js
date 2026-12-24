@@ -3,7 +3,9 @@
 // - One that says something failed stays until you close it, and so does one that asks for a sign-in. Any other goes by itself, and not
 //   while the pointer is on it or another app is in front.
 // - A failure slides in with a light in its own color, once. The light waits for the window to be in front, so one that comes while you're
-//   elsewhere still draws your eye. Then nothing on it moves.
+//   elsewhere still draws your eye.
+// - Once there was time to read it, it narrows to its mark and its title, about as wide as a tab, and stands still from then on. Its × never
+//   moves, and resting on it says the rest.
 // - Where a failure's words would be cut, they open in a card under the row (mods/tc-notice/card.js) as it comes, and with a press on it here
 //   after that. Over the tabs, they'd cover one.
 // - A press runs its action, like opening what it's about, and puts it away.
@@ -14,27 +16,41 @@ import { run, window } from "herdr";
 import { iconButton, textButton } from "./shared/buttons.js";
 import { textPx } from "./shared/lines.js";
 import { ICON, ROW, TEXT, lookOf } from "./shared/look.js";
-import { FAILED, GONE_MS, NO_FILL, lights, pop } from "./shared/motion.js";
+import { FAILED, GONE_MS, HELD, NO_FILL, isStill, lights, pop } from "./shared/motion.js";
 import {
   cardIsUp,
   closeCard,
   dropNotice,
   flare,
   isLit,
+  isShort,
   lightUp,
   markOf,
   notices,
   openCard,
   saysOf,
+  shorten,
   stays,
 } from "./shared/notices.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 
-const lasts = ({ level, timeout }) => timeout ?? (level === "warning" ? 8000 : 5000);
+// What fails can say a sentence or two, about 100 letters. News that passes is read in one look, so it's no wider than that takes.
+const MOST = 720,
+  PASSING = 480,
+  SHORT = 232; // As the widest tab there is. A title like "Couldn't copy the image" is whole in it.
+// How long a failure is whole: long enough to look up, and then to read it at 15 letters a second, as slow subtitles go.
+const LOOK_UP_MS = 3000,
+  LETTER_MS = 1000 / 15,
+  WHOLE_MS = 7000;
+const lasts = (one) => {
+  if (!stays(one)) return one.timeout ?? (one.level === "warning" ? 8000 : 5000);
+  const { title, body } = saysOf(one);
+  return Math.max(WHOLE_MS, LOOK_UP_MS + LETTER_MS * Math.min(MOST / 7, title.length + body.length));
+};
+const NARROWS = { duration: 260, easing: "ease-in-out" };
 
 export const LOOKS_MS = 100;
-const MOST = 720,
-  GAP = 8,
+const GAP = 8,
   PAD = 9;
 // With less room than this a notice says too little, so the words of Files and Changes give way to it, and with less than the second it's only
 // its mark. A press on that opens its card, which has the ×, since a failure put away unread is lost.
@@ -50,6 +66,7 @@ export class StripNotice {
     this.left = new Map(); // How much longer each stays, by its id.
     this.closing = new Map(); // Until when each one on its way out is drawn, by its id.
     this.drawn = null; // The one last drawn, by its id.
+    this.narrowing = null; // The one on its way to its title, and until when: { id, until }.
     this.copied = null;
     this.at = null; // Where a card under it goes, once the row has said (`place`).
     this.takes = 0; // How wide the last one drawn is at most.
@@ -77,14 +94,22 @@ export class StripNotice {
       this.up = one.id;
       if (stays(one) && this.isCut && !isLit(one.id)) openCard(one, this.at, true);
       cx.notify();
-    } else if (stays(one)) {
-      if (isLit(one.id) || window()?.active === false) return;
+    } else if (window()?.active === false) {
+      return;
+    } else if (stays(one) && !isLit(one.id)) {
       lightUp(one.id);
       cx.notify();
-    } else if (!this.motion.has("notice") && !cardIsUp(one.id) && window()?.active !== false) {
+    } else if (!isShort(one.id) && !this.motion.has("notice") && !cardIsUp(one.id)) {
       const left = (this.left.get(one.id) ?? lasts(one)) - LOOKS_MS;
       this.left.set(one.id, left);
-      if (left <= 0) this.close(one, cx);
+      if (left > 0) return;
+      if (!stays(one)) return this.close(one, cx);
+      shorten(one.id);
+      this.narrowing = { id: one.id, until: Date.now() + NARROWS.duration + LOOKS_MS };
+      cx.notify();
+    } else if (this.narrowing?.id === one.id && Date.now() >= this.narrowing.until) {
+      this.narrowing = null;
+      cx.notify();
     }
   }
   close(one, cx) {
@@ -103,16 +128,24 @@ export class StripNotice {
     const { title, command, ...said } = saysOf(one),
       body = said.body.replace(/\s+/g, " "),
       more = notices().length - 1,
-      small = room < WORDS_PX;
+      small = room < WORDS_PX,
+      fits = Math.min(room, stays(one) ? MOST : PASSING),
+      titlePx = textPx(title, TEXT);
     const [mark, color] = markOf(one),
       shut = cardIsUp(one.id),
-      wide = textPx(title, TEXT) + (body ? GAP + textPx(body, TEXT) : 0),
+      wide = titlePx + (body ? GAP + textPx(body, TEXT) : 0),
       around = 2 + 2 * PAD + ICON + GAP + ROW + (command ? 130 : 0) + (more ? 34 : 0),
-      cut = small || wide + around > Math.min(room, MOST),
-      whole = !small && textPx(title, TEXT) + around <= Math.min(room, MOST),
-      says = body && (!cut || Math.min(room, MOST) - around - GAP - textPx(title, TEXT) >= BODY_PX);
+      // Only its title is left of a failure that has been read. One with a button has nothing to lose.
+      narrowing = this.narrowing?.id === one.id,
+      short = !small && !command && isShort(one.id),
+      whole = !small && titlePx + around <= fits,
+      says = Boolean(body) && (wide + around <= fits || fits - around - GAP - titlePx >= BODY_PX),
+      shows = says && (!short || narrowing),
+      full = small ? ROW : Math.min(fits, says ? wide + around : titlePx + around),
+      px = short ? Math.min(full, SHORT, titlePx + around) : full,
+      cut = px < wide + around;
     this.isCut = !whole;
-    this.takes = small ? ROW : Math.min(room, MOST, wide + around);
+    this.takes = full; // Short, it leaves the rest of that empty, so what's beside it stays where it is.
     // The × is in the notice, whose own press would run what it's about.
     const close = (cx) => {
       cx.stop_propagation();
@@ -124,13 +157,13 @@ export class StripNotice {
         .map(tipRoom(t, "notice", 6))
         .role("status")
         .h(ROW)
-        .min_w(small ? ROW : 0)
-        .max_w(small ? ROW : Math.min(room, MOST))
-        .flex_initial()
+        .w(px)
+        .transition("width", short && !isStill() ? NARROWS : HELD)
+        .flex_none()
         .items_center()
         .gap(GAP)
         .when(!small, (el) => el.pl(PAD))
-        .when(small, (el) => el.w(ROW).flex_none().justify_center())
+        .when(small, (el) => el.justify_center())
         .rounded(lookOf(t).corner)
         .bg(stays(one) ? t.selected : t.hover)
         // A thin edge in its color, which no tab has, tells it from one more tab in a full row.
@@ -157,12 +190,26 @@ export class StripNotice {
       stays(one) ? { left: 14 } : { top: -6 },
       stays(one) ? FAILED : undefined,
     )
-      .map(tipOn(t, "notice", cut && !shut && { title, under: command || body }))
+      .map(tipOn(t, "notice", cut && !shut && !narrowing && { title, under: command || body }))
       .child(one.icon ? image(one.icon).size(ICON).flex_none() : svg(mark).size(ICON).flex_none().text_color(color(t)))
       .when(!small, (el) =>
         el
-          .child(div().flex_initial().min_w(0).truncate().child(title))
-          .when(Boolean(says), (el) => el.child(div().flex_1().min_w(0).truncate().text_color(t.muted).child(body)))
+          // Its width is an estimate, so without the body the title takes what's left of it, and the × stays at the end.
+          .child((shows ? div().flex_initial() : div().flex_1()).min_w(0).truncate().child(title))
+          // It has the gap before it in itself, so the edge can come in over all of it as it fades.
+          .when(shows, (el) =>
+            el.child(
+              div()
+                .id("notice-body")
+                .flex_1()
+                .min_w(0)
+                .ml(-GAP)
+                .overflow_hidden()
+                .opacity(short ? 0 : 1)
+                .transition("opacity", NARROWS)
+                .child(div().w_full().min_w(0).pl(GAP).truncate().text_color(t.muted).child(body)),
+            ),
+          )
           .when(more > 0, (el) => el.child(div().flex_none().text_color(t.dim).child(`+${more}`)))
           // In a tight row its card has the button.
           .when(Boolean(command) && whole, (el) =>

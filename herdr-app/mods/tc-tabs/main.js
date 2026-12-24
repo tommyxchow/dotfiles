@@ -1156,7 +1156,8 @@ export default class Tabs extends View {
             .min_w(strap ? grab - lent : grab)
             .h(TAB_HEIGHT)
             .self_end()
-            .justify_center()
+            // At its end, so its × stays where it is as the notice narrows and as tabs come and go.
+            .justify_end()
             .when(Boolean(notice), (el) => el.px(noticeRoom < ROW ? 0 : APART).child(notice)),
         )
         .children([strap].filter(Boolean))
