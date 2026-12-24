@@ -530,7 +530,7 @@ test("with two projects on the go the Inbox says whose each row is, and with one
 
 // What a draw copies once a row, where two places may each ask: Herdr copies a shared value whole each time it's asked for, and cuts a draw off at about 50ms.
 // The clock stands still for it, since one-read.js lets go after 40ms, which a busy PC can take.
-function copiedAgain(t, { side, cx }) {
+function copiedAgain(t, { side, cx }, work = () => side.render(cx)) {
   t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   const asked = new Map();
   host.state.shared = new Proxy(host.state.shared, {
@@ -539,10 +539,10 @@ function copiedAgain(t, { side, cx }) {
       return all[key];
     },
   });
-  const drawn = side.render(cx);
+  const drawn = work();
   return { drawn, again: [...asked].filter(([, times]) => times > 2) };
 }
-test("a crowded Inbox doesn't copy a shared list again for each row", async (t) => {
+async function crowdedInbox() {
   const at = Date.now(),
     ids = Array.from({ length: 17 }, (_, i) => 50 + i),
     board = ids.map(
@@ -563,9 +563,30 @@ test("a crowded Inbox doesn't copy a shared list again for each row", async (t) 
     },
   });
   inbox.tick();
-  const { drawn, again } = copiedAgain(t, inbox);
+  return inbox;
+}
+test("a crowded Inbox doesn't copy a shared list again for each row", async (t) => {
+  const { drawn, again } = copiedAgain(t, await crowdedInbox());
   assert.equal(text(drawn).match(/Which words/g).length, 17);
   assert.deepEqual(again, []);
+});
+test("what the Inbox shares each second doesn't copy a shared list again for each question", async (t) => {
+  const { HomeShare, MarkShare } = await loadMod("tc-side/home.js"),
+    inbox = await crowdedInbox(),
+    { again } = copiedAgain(t, inbox, () => {
+      for (const what of ["forLeave", "forYou"]) {
+        t.mock.timers.tick(1000);
+        new MarkShare(() => inbox.side.inbox[what](), `test.${what}`).tick();
+        assert.ok(host.state.shared[`test.${what}`], `${what} was shared`);
+      }
+      t.mock.timers.tick(1000);
+      new HomeShare("test.home", () => inbox.side.inbox.forHome()).tick();
+      assert.ok(host.state.shared["test.home"], "Home's was shared");
+    });
+  assert.deepEqual(
+    again.filter(([, times]) => times >= 17),
+    [],
+  );
 });
 test("a long list of agents doesn't copy a shared list again for each session", async (t) => {
   const workers = Array.from({ length: 24 }, (_, i) =>

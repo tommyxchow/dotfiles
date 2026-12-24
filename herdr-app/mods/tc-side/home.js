@@ -5,10 +5,12 @@
 // with Herdr, before the sidebar has said anything.
 
 import { setShared, shared } from "herdr";
+import { inDraw } from "./shared/one-read.js";
 import { shownPages } from "./shared/pages.js";
 import { tell } from "./shared/tell.js";
 import { MARKS } from "./shared/work-states.js";
 
+// What's read is held for that one look (one-read.js), as in a draw: the Inbox asks for every saved answer again for each question.
 const EVERY_MS = 1000;
 // Often enough that Home never takes a running sidebar for one that stopped (STALE_MS there).
 const AGAIN_MS = 60_000;
@@ -27,7 +29,7 @@ export class HomeShare {
   tick(now = Date.now(), soon = false) {
     if ((!soon && now - this.looked < EVERY_MS) || !homeShown()) return;
     this.looked = now;
-    const value = this.read(),
+    const value = inDraw(this.read),
       said = JSON.stringify(value);
     if (value === null || (said === this.said && now - this.told < AGAIN_MS)) return;
     const all = { at: now, ...JSON.parse(said) };
@@ -55,7 +57,7 @@ export class MarkShare {
     if (!wanted || (wanted === this.last && now - this.looked < EVERY_MS)) return;
     this.looked = now;
     this.last = wanted;
-    const marks = this.read();
+    const marks = inDraw(this.read);
     if (marks && JSON.stringify(marks) !== JSON.stringify(shared(this.key) ?? {})) setShared(this.key, marks);
   }
 }
