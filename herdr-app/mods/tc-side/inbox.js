@@ -7,18 +7,8 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, Popover, ScrollHandle, Textarea } from "gpui-base";
-import {
-  focused,
-  machines,
-  readTextFile,
-  run,
-  setShared,
-  settings,
-  shared,
-  terminals,
-  watchFolder,
-  window,
-} from "herdr";
+import { focused, machines, readTextFile, run, settings, terminals, watchFolder, window } from "herdr";
+import { read as shared, write as setShared } from "./shared/one-read.js"; // Herdr copies a value whole at each look.
 import { AskPictures } from "./ask-picture.js";
 import { heldOn, questionsOn, unreadable } from "./asks.js";
 import { Answering, idOf, isAskedOn } from "./answering.js";

@@ -2,10 +2,11 @@
 // (tc-side). finish.mjs in tc-side does the judging, since a panel can't read files or Git, and a session is only looked into once
 // nothing that's plain from here says no. At rest is never enough: one can still have work nobody has.
 
-import { appHome, exec, focused, shared, spaces } from "herdr";
+import { appHome, exec, focused, spaces } from "herdr";
 import { DOC_QUESTIONS, NEEDS_DOCS, PLANS } from "./docs-page.js";
 import { isHq } from "./hq.js";
 import { idleShells } from "./idle-shells.js";
+import { read } from "./one-read.js";
 import { waitingOnly } from "./waiting.js";
 import { YOURS, yoursOf } from "./work-states.js";
 
@@ -86,13 +87,13 @@ export function plainly(k, { tab, helpers = 0, seen = false }) {
   if (isHq(k)) return "hq";
   if (k.labels?.["herdr.pinned"]) return "pinned";
   if (!seen && onScreen(k.address, tab)) return "front";
-  if (yoursOf(shared(YOURS), k.address, k.status)) return "needs";
+  if (yoursOf(read(YOURS), k.address, k.status)) return "needs";
   if (k.program?.key !== "claude") return "other";
   // A doc of its own with a question still open, or a plan that needs you: what you say to it goes to the session.
-  const plan = shared(PLANS)?.find((one) => one.address === k.address)?.path;
+  const plan = read(PLANS)?.find((one) => one.address === k.address)?.path;
   if (
-    shared(DOC_QUESTIONS)?.some((doc) => doc.needs && doc.to?.address === k.address) ||
-    (plan && shared(NEEDS_DOCS)?.some(({ path }) => path === plan))
+    read(DOC_QUESTIONS)?.some((doc) => doc.needs && doc.to?.address === k.address) ||
+    (plan && read(NEEDS_DOCS)?.some(({ path }) => path === plan))
   )
     return "asks";
   return !["idle", "done", undefined, null].includes(k.status)

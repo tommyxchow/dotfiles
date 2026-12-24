@@ -527,3 +527,53 @@ test("with two projects on the go the Inbox says whose each row is, and with one
   assert.equal(host.state.shared["tc.projects.only"], null);
   assert.match(words(), /Which date/);
 });
+
+// What a draw copies once a row, where two places may each ask: Herdr copies a shared value whole each time it's asked for, and cuts a draw off at about 50ms.
+// The clock stands still for it, since one-read.js lets go after 40ms, which a busy PC can take.
+function copiedAgain(t, { side, cx }) {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const asked = new Map();
+  host.state.shared = new Proxy(host.state.shared, {
+    get: (all, key) => {
+      asked.set(key, (asked.get(key) ?? 0) + 1);
+      return all[key];
+    },
+  });
+  const drawn = side.render(cx);
+  return { drawn, again: [...asked].filter(([, times]) => times > 2) };
+}
+test("a crowded Inbox doesn't copy a shared list again for each row", async (t) => {
+  const at = Date.now(),
+    ids = Array.from({ length: 17 }, (_, i) => 50 + i),
+    board = ids.map(
+      (id) => `- ${id}. docs: which words? (a, pick: short / b: long). In ~/docs/banner-${id}/plan.md.\n`,
+    );
+  const inbox = await part("inbox", {
+    workers: [worker("docs", { status: "blocked" })],
+    files: { "board.md": `## Needs you\n${board.join("")}`, "plan.md": "# Banner" },
+    shared: {
+      "tc.docs.shows": { t9: "home" },
+      "tc.docs.needs": ids.map((id) => ({
+        path: `/fake/home/docs/banner-${id}/plan.md`,
+        title: `Banner ${id}`,
+        ask: "pick the words",
+        at,
+      })),
+      "tc.docs.questions": [],
+    },
+  });
+  inbox.tick();
+  const { drawn, again } = copiedAgain(t, inbox);
+  assert.equal(text(drawn).match(/Which words/g).length, 17);
+  assert.deepEqual(again, []);
+});
+test("a long list of agents doesn't copy a shared list again for each session", async (t) => {
+  const workers = Array.from({ length: 24 }, (_, i) =>
+    worker(`docs-${i}`, { status: ["blocked", "working", "done", "idle"][i % 4] }),
+  );
+  const agents = await part("agents", { workers });
+  agents.tick();
+  const { drawn, again } = copiedAgain(t, agents);
+  assert.match(text(drawn), /docs-20/);
+  assert.deepEqual(again, []);
+});

@@ -3,7 +3,8 @@
 // page's row and go to the session that asked. A doc question's answer is kept where Docs keeps
 // it, so either place shows what the other picked. inbox.js draws them.
 
-import { run, setShared, shared, terminals } from "herdr";
+import { run, terminals } from "herdr";
+import { read as shared, write as setShared } from "./shared/one-read.js"; // Herdr copies a value whole at each look.
 import { alike, answerText, inDoc, isAnswered, sameChoice, sameQuestion, says } from "./shared/answer-text.js";
 import {
   ANSWERS,
