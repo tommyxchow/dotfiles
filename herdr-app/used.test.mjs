@@ -1,0 +1,61 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { daysTo, listOf, read, sumOf } from "./used.mjs";
+
+const list = (day, given) => listOf(sumOf([day]), { days: 7, counted: 6, first: "2026-12-24", ...given });
+
+test("the list has what's used most, where you were and how you got there", () => {
+  const said = list({
+    pressed: { "tc-side agent-*": 40, "tc-side page-docs": 5, "tc-side gone-since": 90, "tc-tabs panel-files": 1 },
+    opened: { doc: 5 },
+    seconds: { doc: 7200, home: 90 },
+    way: { "doc < tc-side page-docs": 4 },
+  });
+  assert.match(said, /USED A LOT[^]*40 {2}\S[^]*5 {2}Docs' button \(Sidebar\)/);
+  assert.match(said, /2\.0h {2}A doc, 5 visits, mostly from: Docs' button \(Sidebar\)/);
+  assert.ok(!said.includes("gone-since"));
+  const few = list({ opened: { doc: 100 }, seconds: { doc: 60 }, way: { "doc < tc-side page-docs": 3 } });
+  assert.ok(!few.includes("mostly from"), "three of a hundred isn't most");
+});
+
+test("a page or a press is called a mistake once it happens often, and not after one slip", () => {
+  const many = list({
+    pressed: { "tc-side page-activity": 6 },
+    opened: { activity: 6, home: 40 },
+    left: { activity: 4, home: 4 },
+    back: { "tc-side page-activity": 4 },
+  });
+  assert.match(many, /LEFT RIGHT AWAY[^]*Activity: left within 7 seconds on 4 of 6 visits/);
+  assert.match(many, /Activity's button \(Sidebar\): taken back within 7 seconds on 4 of 6 presses/);
+  assert.ok(!many.includes("Home: left"));
+  assert.ok(!list({ pressed: { "tc-side pin-*": 1 }, undone: { "tc-side pin-*": 1 } }).includes("LEFT RIGHT AWAY"));
+});
+
+test("what nobody touched is named only once there's enough to go on, and resting on a part is touching it", () => {
+  const day = { rested: { "tc-side sheet-search": 1 }, pressed: { "tc-pane find-open": 1 } };
+  assert.match(list(day, { counted: 1 }), /NEVER TOUCHED: too early to say[^]*there is 1\./);
+  const said = list(day);
+  assert.match(said, /NEVER TOUCHED: drop it[^]*Search: /);
+  assert.ok(!said.includes("Find on the page: open"), "pressed in one panel is enough for one that's in several");
+  const tree = list({ pressed: { "tc-files files-tree": 1 } });
+  assert.ok(!tree.includes("A file or folder"), "nor is one said again under another line's id");
+});
+
+test("the days are the ones the counting names, and a stray file is left out", () => {
+  const night = new Date(2027, 0, 1, 2, 0).getTime();
+  assert.deepEqual(daysTo(night, 2), ["2026-12-31", "2026-12-30"]);
+  const at = mkdtempSync(join(tmpdir(), "used-"));
+  try {
+    writeFileSync(join(at, "2026-12-31.json"), '{"pressed":{"tc-side agent-*":2}}');
+    writeFileSync(join(at, "2026-11-01.json"), '{"pressed":{"tc-side agent-*":9}}');
+    writeFileSync(join(at, "notes.txt"), "x");
+    const { days, first } = read(at, daysTo(night, 7));
+    assert.deepEqual([sumOf(days).pressed, first], [{ "tc-side agent-*": 2 }, "2026-11-01"]);
+  } finally {
+    rmSync(at, { recursive: true });
+  }
+  assert.deepEqual(read(join(at, "none"), []), { days: [], first: null });
+});

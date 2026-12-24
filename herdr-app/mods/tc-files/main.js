@@ -144,6 +144,7 @@ import { count, thousands } from "./shared/format.js";
 import { folderIn, textPx, overflows } from "./shared/lines.js";
 import { failed, notice, quoted } from "./shared/notice.js";
 import { iconButton, textButton, switcher, switchPx } from "./shared/buttons.js";
+import { pressed } from "./shared/counted.js";
 import { Menu, MENU_BUTTON_PX } from "./shared/menu.js";
 import { statusColor } from "./shared/status.js";
 import { pageOf, pieceLines, resolvePath, sectionAt, sectionLink, withoutAddresses } from "./shared/markdown.js";
@@ -2014,7 +2015,10 @@ export default class Files extends View {
             v_virtual_list(id, count, ROW, keyOf, renderRange)
               .size_full()
               .p(TREE_PAD)
-              .on_item_click(onItem)
+              .on_item_click((key, cx) => {
+                pressed(id, cx);
+                onItem(key, cx);
+              })
               .track_scroll(scroll),
           ),
       )
@@ -2610,6 +2614,7 @@ export default class Files extends View {
           );
         })
         .on_mouse_down("left", () => this.handle.focus())
+        .on_scroll_wheel(() => {}) // Heard as a sign that you're reading (shared/use-count.js).
         .on_key_down((e, cx) => {
           if (pastes(e, cx)) return;
           if (e.keystroke === "ctrl-p" || e.keystroke === "cmd-p") {

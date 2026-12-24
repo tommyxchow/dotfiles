@@ -18,6 +18,7 @@ import { GROUPS, ONCE, commandList, keysOf, modPalettes, runCommand } from "./co
 import { find, grouped } from "./find.js";
 import { agentItems, docItems, pageItems, placeItems } from "./places.js";
 import { textButton } from "./shared/buttons.js";
+import { pressed } from "./shared/counted.js";
 import { field } from "./shared/field.js";
 import { KeepTyping } from "./shared/keep-typing.js";
 import { day, thousands } from "./shared/format.js";
@@ -80,7 +81,11 @@ export default class Search extends View {
     this.input.on("change", (_e, cx) => {
       this.asks(this.input.value(), cx);
     });
-    this.input.on("submit", (_e, cx) => this.go(this.picked(), cx));
+    this.input.on("submit", (_e, cx) => {
+      const item = this.picked();
+      if (item) pressed(`search-${item.id}`, cx);
+      this.go(item, cx);
+    });
     this.input.on("focus", () => keeps.on(this.input, () => null));
     this.input.on("blur", () => keeps.off(this.input));
     this.wasTyping = checking() ? null : keeps.back();

@@ -301,6 +301,7 @@ import { folderIn, textEm, textPx } from "./shared/lines.js";
 import { failed, notice, quoted } from "./shared/notice.js";
 import { goingTo, iconPx, namedLines, programAt, tipNaming } from "./shared/session-line.js";
 import { iconButton, sendWords, textButton, solidButton, switcher, switchPx, iconSwitchPx } from "./shared/buttons.js";
+import { pressed } from "./shared/counted.js";
 import { Menu, MENU_BUTTON_PX } from "./shared/menu.js";
 import { statusColor } from "./shared/status.js";
 import {
@@ -1444,11 +1445,12 @@ export default class Changes extends View {
 
   releaseRow(cx, event) {
     if (this.pressedButton) {
-      const pressed = this.pressedButton,
+      const down = this.pressedButton,
         { index, below } = event && this.releasedInside(event) ? this.pointAt(event) : { index: -1, below: null };
       const at = index >= 0 && below !== null ? this.cardButtonAt(index, below, event) : null;
       this.pressedButton = null;
-      if (at?.id !== pressed.id || at.action !== pressed.action) return;
+      if (at?.id !== down.id || at.action !== down.action) return;
+      pressed(`card-${at.action}-${at.id}`, cx);
       if (at.action === "edit") this.editComment(at.id, cx);
       else if (at.action === "whole") this.foldComment(at.id, index, cx);
       else if (at.action === "undo") this.undoRemove(at.id, cx);
@@ -1459,8 +1461,10 @@ export default class Changes extends View {
       const index = this.pressedHunk,
         hunk = this.split ? this.cells[index]?.hunk : index;
       this.pressedHunk = undefined;
-      if (event && this.releasedInside(event) && this.rowUnder(event) === index && this.rows[hunk]?.gap)
+      if (event && this.releasedInside(event) && this.rowUnder(event) === index && this.rows[hunk]?.gap) {
+        pressed("gap-lines", cx);
         this.toggleGap(this.rows[hunk].gap);
+      }
       cx.notify();
       return;
     }
@@ -5516,6 +5520,7 @@ export default class Changes extends View {
                     .track_scroll(this.fileScroll)
                     // A click on the open file's row does nothing; nothing in the panel closes by a second click.
                     .on_item_click((path, cx) => {
+                      pressed("changes-list", cx);
                       if (path !== this.open) this.pick(path, cx);
                     }),
                 ),

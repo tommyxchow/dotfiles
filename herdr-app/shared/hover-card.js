@@ -5,6 +5,7 @@ import { div } from "gpui-kit";
 import { v_flex, Popup, ScrollHandle } from "gpui-base";
 import { settings } from "herdr";
 import { Aim } from "./aim.js";
+import { rested } from "./counted.js";
 import { HandOver, LATE } from "./hand-over.js";
 import { textPx } from "./lines.js";
 import { FLOAT_PAD, TEXT, lookOf, raised } from "./look.js";
@@ -777,6 +778,7 @@ export class HoverCards {
   }
   comes(id, cx) {
     this.warm = true;
+    rested(this.rows.get(id)?.lights ?? id);
     this.place.clear();
     const at = globalThis.window?.mouse_position?.();
     this.aim.clear();

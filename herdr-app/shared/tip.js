@@ -5,6 +5,7 @@
 
 import { div } from "gpui-kit";
 import { Popup } from "gpui-base";
+import { rested } from "./counted.js";
 import { HandOver } from "./hand-over.js";
 import { textEm } from "./lines.js";
 import { GONE_MS, Motion, NEXT, pop } from "./motion.js";
@@ -202,6 +203,7 @@ export class Tips {
         this.on = next;
         this.warm = true;
         this.group.shows = this;
+        rested(next);
         cx.timer.after(NEXT, (cx) => {
           if (this.on !== null && this.want !== null) {
             this.up = true;

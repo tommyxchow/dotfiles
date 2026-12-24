@@ -6,6 +6,7 @@
 
 // The recorded data behind an element, for the test helpers: `children` and `id`
 // read through the element itself are the builder methods.
+import { pressable } from "../named-parts.mjs";
 import { presses, tipped } from "../needless-tips.mjs";
 
 export const RAW = Symbol.for("fake-host.raw");
@@ -23,6 +24,10 @@ function addChild(node, c, method) {
 // nowhere. The list takes the clicks for them, and a row lights up by its hover style alone.
 export const rowsOf = { list: false };
 
+// Herdr's elements share one, which the counting of what you use listens at (shared/use-count.js). These answer by themselves, so
+// it's there for that alone, and its test puts on it what an element of Herdr's has.
+const PROTOTYPE = {};
+
 export function element(kind, arg) {
   const node = {
     kind,
@@ -37,6 +42,7 @@ export function element(kind, arg) {
     handlers: {},
   };
   const proxy = new Proxy(node, {
+    getPrototypeOf: () => PROTOTYPE,
     get(target, prop) {
       if (prop === RAW) return node;
       if (typeof prop === "symbol" || prop === "then") return undefined;
@@ -96,6 +102,7 @@ export function element(kind, arg) {
             return (...args) => {
               node.handlers[prop] = args.at(-1);
               if (prop === "on_click") presses(node);
+              pressable(node, prop, args[0]);
               if (args.length > 1) node.handlers[`${prop} ${args[0]}`] = args[1];
               return proxy;
             };

@@ -56,6 +56,8 @@ import { cutName, liveTerminals, markPx, picture, tabFace, tabMark, worst } from
 import { LOOK, closeHere, closeTab, look } from "./shared/close-tab.js";
 import { CloseTwice } from "./shared/close-twice.js";
 import { PASTE, pasteHere, rememberChat } from "./shared/paste.js";
+import { named } from "./shared/counted.js";
+import { COUNT, setCounting, startCounting } from "./shared/use-count.js";
 import { count } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
 import { LISTENS, OWN_KEYS } from "./shared/own-keys.js";
@@ -165,7 +167,9 @@ export default class Tabs extends View {
     this.inside = false;
     this.movedAt = 0;
     this.still = null;
-    // The keys that close or rename something, which ask as the × and a second press do, and a paste a page passes on.
+    startCounting(cx);
+    // The keys that close or rename something, which ask as the × and a second press do, a paste a page passes on, and the
+    // switch for counting what you use.
     if (!checking())
       cx.spawn(async (cx) => {
         for (;;) {
@@ -182,6 +186,7 @@ export default class Tabs extends View {
           try {
             if (command) (command.endsWith(".rename") ? renameHere : closeHere)(command);
             else if (`${LISTENS}.${said}` === PASTE) pasteHere();
+            else if (said.startsWith(COUNT)) setCounting(said.slice(COUNT.length));
           } catch (e) {
             console.log(`tc-tabs: ${command ?? said} failed: ${e?.message ?? e}`);
           }
@@ -1033,6 +1038,7 @@ export default class Tabs extends View {
               .items_center()
               .child(
                 Button.new("restore-sidebar")
+                  .map(named("restore-sidebar"))
                   .size(ROW)
                   .flex_none()
                   .flex()

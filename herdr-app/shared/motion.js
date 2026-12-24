@@ -7,6 +7,7 @@ import { checking, exec, props, settings, window } from "herdr";
 import { ICON, lookOf, raised } from "./look.js";
 import { oneRead } from "./one-read.js";
 import { followCodeFont } from "./code-font.js";
+import { drawnBy } from "./counted.js";
 import { CUT, failed, panelIn } from "./error-log.js";
 import "./fresh-engine.js"; // Every panel has this file, so each load of one is counted there.
 
@@ -314,7 +315,7 @@ export class Motion {
     }
     let el;
     try {
-      el = oneRead(draw);
+      el = drawnBy(() => oneRead(draw));
     } catch (e) {
       this.told = true;
       if (!checking()) failed({ panel: panel(), drawing: this.last, says: e?.message ?? e, stack: e?.stack });
