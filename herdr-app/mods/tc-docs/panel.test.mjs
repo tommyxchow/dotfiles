@@ -3617,6 +3617,42 @@ test("a doc's card on Home has the button it has in Docs, and one question on HQ
   assert.equal(docs.active, key("b.md"));
 });
 
+test("what a card on Home is from never lies under what its button does: the time gives way, and then those words do", async () => {
+  const ask = (id) =>
+      `## ${id}. Which menu?\n\n- **a. The list.** Recommended: it's quicker.\n- **b. The grid.** Nicer.\n\n`,
+    { docs, draw, cx } = await open(
+      { "a.md": `# A\n\nVerdict: needs you: two menus to pick, 1 and 2.\n\n${ask(1)}${ask(2)}` },
+      {
+        terminals: [NAV_SESSION],
+        shared: {
+          "tc.projects": { active: ["shop", "billing"], of: {}, names: {}, spaces: {} },
+          "tc.docs.answers": { [key("a.md")]: { from: { address: "t7", name: "nav" }, said: {} } },
+        },
+      },
+    ),
+    { askOf } = await loadMod("tc-docs/questions.js"),
+    [doc] = docs.docs,
+    item = { id: "a", kind: "doc", title: askOf(doc), path: doc.path, project: "shop" };
+  Object.assign(item, { doc: "Words", at: Date.now() });
+  host.state.shared["tc.home.needs"] = { at: Date.now(), open: 1, older: 0, quiet: null, items: [item] };
+  docs.show("home", cx);
+  const { day } = await loadMod("../shared/format.js"),
+    time = day(item.at),
+    seen = [];
+  for (let width = 1400; width >= 300; width -= 20) {
+    docs.width = width;
+    const card = text(find(draw(), "needs-a-card")),
+      from = find(draw(), "needs-a-from"),
+      does = card.includes("Picks both");
+    assert.ok(text(from).includes("Words"), `what it's from is always there, at ${width}`);
+    if (does) assert.notEqual(style(from, "flex_none"), undefined, `its box is as wide as its words at ${width}`);
+    const now = [text(from).includes(time) && "time", does && "does"].filter(Boolean).join(" and ");
+    if (!seen.includes(now)) seen.push(now);
+  }
+  // Home moves its columns as it narrows, so a card's room comes and goes, and each of these comes back.
+  assert.deepEqual(seen, ["time and does", "does", "time"]);
+});
+
 test("a card on Home sends nothing for a doc saved with another question since it was listed", async () => {
   const body = (id, title) =>
       `# Menu\n\nVerdict: needs you: answer question ${id}.\n\n## ${id}. ${title}\n\n- **a. Yes.** Recommended: it's quicker.\n- **b. No.** Nicer.\n`,

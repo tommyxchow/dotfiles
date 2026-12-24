@@ -9,7 +9,7 @@ import { ACTION_WIDTH, actionButton } from "./shared/actions.js";
 import { hung, textButton } from "./shared/buttons.js";
 import { BLANK } from "./shared/cheer.js";
 import { openList } from "./shared/docs-open.js";
-import { NAME_GAP, named as naming } from "./shared/session-line.js";
+import { NAME_GAP, named as naming, namedPx } from "./shared/session-line.js";
 import { harnessIcon } from "./shared/app-icon.js";
 import { ICON, TEXT, dress, lookOf, mix } from "./shared/look.js";
 import { LEAVE, LEAVE_GAP, leaveOf, leavePx, leaveWords } from "./shared/leave.js";
@@ -232,6 +232,9 @@ const HEAD_GAP = 18;
 // Under this much room the line under a question has what's recommended and when, and not its doc's name too.
 const LEAN = 780;
 
+// The least of what a button does that's worth reading, where it can't have all its room.
+const DOES = 160;
+
 // How wide what a card is from is: its doc or its session, and when.
 const fromPx = (item) =>
   [
@@ -264,18 +267,6 @@ function card(t, item, room, tight, done, one, actionOn, still, first, ends, mar
       !(under && tight) &&
       `${advised(best)}: ${[best.pick, best.why].filter(Boolean).join(/[.!?]$/.test(best.pick) ? " " : ". ")}`,
     led = pick && !under;
-  // What the button does says the pick too, so it's only here without one, and then it names the session, and in a narrow pane has the time's room.
-  const does = pick ? null : action.does;
-  const slim = Boolean(lean && led && item.doc),
-    facts = [
-      spelled || slim
-        ? null
-        : (item.doc ?? (item.kind === "agent" && item.title !== `${item.from} needs you` ? item.from : null)),
-      item.kind === "question" && !does ? item.from : null,
-    ].filter(Boolean),
-    place = inProject(item.project),
-    byName = place && facts.includes(item.from); // Right after its session's name, where that's here.
-  facts.push(...[!byName && place, item.at && !(under && does) && day(item.at)].filter(Boolean));
   const icon = item.from ? harnessIcon(t, name, item.app, item.runs) : [];
   const over = t.motion?.has(`${name}-lift`),
     mark =
@@ -308,6 +299,32 @@ function card(t, item, room, tight, done, one, actionOn, still, first, ends, mar
   const runs = !under && marked && textPx(asks, ASK) <= whole && twoLines(asks, ASK, apart).rest,
     words = runs ? whole : apart;
   const most = Math.round(words * 0.4); // Of its line, for a doc's title beside what the button does.
+  const slim = Boolean(lean && led && item.doc),
+    place = inProject(item.project),
+    factsWith = (does, timed) => {
+      const facts = [
+          spelled || slim
+            ? null
+            : (item.doc ?? (item.kind === "agent" && item.title !== `${item.from} needs you` ? item.from : null)),
+          item.kind === "question" && !does ? item.from : null,
+        ].filter(Boolean),
+        byName = place && facts.includes(item.from); // Right after its session's name, where that's here.
+      facts.push(...[!byName && place, item.at && timed && day(item.at)].filter(Boolean));
+      return { does, facts, byName };
+    };
+  // What the button does says the pick too, so it's only here without one, and then it names the session. Where it doesn't fit whole
+  // the time gives way first, as on the doc's card in Docs, and then it does, since the button's tooltip says it too.
+  const its = pick ? null : action.does,
+    fits = ({ facts }, least) =>
+      facts.reduce(
+        (sum, f) => sum + (f === item.doc ? Math.min(textPx(f, TEXT), most) : textPx(f, TEXT)) + 10,
+        least,
+      ) <= apart, // Mark as done comes up at the end of this line too, on a card whose title has that room.
+    timed = factsWith(its, !under),
+    bare = factsWith(its, false),
+    needs = its ? namedPx(its, action.who ?? []) : 0,
+    { does, facts, byName } =
+      its && fits(timed, needs) ? timed : its && fits(bare, Math.min(needs, DOES)) ? bare : factsWith(null, true);
   const own = item.kind === "agent" && item.from && asks.startsWith(item.from) && icon.length > 0; // It says who, so that has its icon.
   const { lines, tip } = askIn(t, asks, words - (own ? ICON + 6 : 0), one && item.kind === "doc" && SEVERAL.test(asks));
   const { box } = lookOf(t),
@@ -326,12 +343,12 @@ function card(t, item, room, tight, done, one, actionOn, still, first, ends, mar
   // What it's from. After what's recommended it ends the line, and gives Mark as done its place under the pointer.
   const from = () =>
     h_flex()
-      .min_w(0)
+      .map((e) => (does ? e.flex_none() : e.min_w(0))) // Its words beside what the button does never shrink, so neither can it.
       .gap(10)
       .items_center()
+      .id(`${name}-from`)
       .when(Boolean(led), (e) =>
         e
-          .id(`${name}-from`)
           .w(ends)
           .flex_none()
           .justify_end()
@@ -360,7 +377,7 @@ function card(t, item, room, tight, done, one, actionOn, still, first, ends, mar
   // After its name where they all fit there, and else on a line of their own, as many as fit, which a short page has no room for.
   // A session has no Mark as done, so its line runs on to the button.
   const runsOn = item.kind === "agent",
-    line = (el) => (led || runsOn ? el : clear(el)),
+    line = (el) => el.when(!led && !runsOn && !under && marked, (e) => e.pr(MARK + 6)),
     across = runsOn && !under ? whole : words;
   const holdsPx = (some) => some.reduce((sum, says) => sum + textPx(says, TEXT) + 10, 0),
     spot = keeps(
