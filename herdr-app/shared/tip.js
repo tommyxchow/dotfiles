@@ -380,7 +380,7 @@ export const tipOn =
         ? el.child((t.motion.tips ??= new Tips()).layer(t, id, words, { below, cut, px, draws, adds }))
         : cut
           ? el
-          : el.tooltip(words);
+          : el.tooltip(saysOf(words));
 
 // `draws` gives what stands on each line in place of its words, and `adds` how much wider that is (session-line.js).
 

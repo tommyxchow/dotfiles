@@ -734,7 +734,12 @@ export class SpaceList {
             .cursor_pointer()
             .text_color(t.needs)
             .map(lights(t, `machine-logout-${m}`, { radius: 4 }))
-            .map(tipOn(t, `machine-logout-${m}`, "Agents stop when you disconnect. Click to see how to fix that."))
+            .map(
+              tipOn(t, `machine-logout-${m}`, {
+                title: "Agents stop when you disconnect",
+                under: "Click to see how to fix that",
+              }),
+            )
             .on_click((_e, cx) => {
               cx.stop_propagation();
               openOverlay({ mod: "machine-add", kind: "dialog", width: 560 });
@@ -758,7 +763,7 @@ export class SpaceList {
                 t,
                 `machine-${m ?? "local"}`,
                 login
-                  ? `${m} needs a login: run ${login}. Click to open its settings.`
+                  ? { title: `${m} needs a login`, code: login, under: "Click to open its settings" }
                   : m
                     ? `${m} · ${connected ? "connected" : (machine?.state ?? "asleep").replace(/_/g, " ")}`
                     : "This computer",
@@ -824,7 +829,10 @@ export class SpaceList {
                         tipOn(
                           t,
                           `machine-connect-${m}`,
-                          repair?.error || "This machine was rebuilt or replaced. Click to connect to the new one.",
+                          repair?.error || {
+                            title: "Connect to the new machine",
+                            under: "The one that was here was rebuilt or replaced",
+                          },
                         ),
                       )
                       .on_click((_e, cx) => {

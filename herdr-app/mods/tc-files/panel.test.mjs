@@ -115,7 +115,7 @@ test("picking a session shows it with a pin and closes the menu, and Follow the 
   assert.equal(text(button()), "Second");
   assert.equal(pinned(), true);
   assert.deepEqual(checked(), ["session-t2"]);
-  assert.equal(button().tip, "Stays on Second, in t2");
+  assert.equal(button().tip, "Stays on this session\nSecond, in t2");
 
   pick("session-follow");
   assert.equal(panel.pinned, null);

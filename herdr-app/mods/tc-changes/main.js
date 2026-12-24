@@ -721,8 +721,7 @@ async function taskPlan(path, on) {
   return { path: r.stdout.slice(0, end), text: r.stdout.slice(end + 1) };
 }
 
-const GUESS_TIP =
-  "This session has no tc.plan label, so this is plan.md in the ~/docs folder named for the last part of its branch, or the newest in ~/.claude/plans that names its folder or branch";
+const GUESS_TIP = "A guess from its branch or folder, since this session didn't say which plan it has";
 
 const HIDDEN_TEXT = { lockfile: "Lockfile changes are hidden", generated: "Generated file changes are hidden" };
 
@@ -4194,13 +4193,7 @@ export default class Changes extends View {
                           .pl(4)
                           .text_size(TEXT)
                           .text_color(t.dim)
-                          .map(
-                            tipOn(
-                              t,
-                              "draft-kept",
-                              "The comment you were writing comes back when you save or cancel this edit",
-                            ),
-                          )
+                          .map(tipOn(t, "draft-kept", "It comes back when you save or cancel this edit"))
                           .child(KEPT),
                       ),
                     ),
@@ -4835,8 +4828,8 @@ export default class Changes extends View {
   planTip() {
     const { path, error, guessed } = this.plan;
     return error
-      ? `${error}. This session named it as its plan.`
-      : `Open ${basename(path)}${guessed ? `. ${GUESS_TIP}` : ""}`;
+      ? { title: `Can't open ${basename(path)}`, under: `${error}. This session named it as its plan.` }
+      : { title: `Open ${basename(path)}`, under: guessed && GUESS_TIP };
   }
   // "Plan 7 of 12", with a green check once all of it is done, or "Plan" for one with no checklist. A label whose file can't be read says so.
   planButton(t, counted = true) {

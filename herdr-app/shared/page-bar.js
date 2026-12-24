@@ -321,7 +321,13 @@ export class PageBar {
       .accessibility_label(says)
       .when(!short, (e) => e.child("Next"))
       .child(arrow)
-      .map(tipOn(t, "next-ask", says));
+      .map(
+        tipOn(
+          t,
+          "next-ask",
+          to ? { title: to.back ? "Back to one you skipped" : "Next doc that needs you", under: to.title } : says,
+        ),
+      );
   }
 
   // Which project the pages and the Inbox show, over a page with no doc, once there's more than one (projects.js).

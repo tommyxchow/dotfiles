@@ -1806,13 +1806,13 @@ export class Answers {
           ready
             ? `${writes && this.comments.input.value().trim() ? "Add this and " + verb.toLowerCase() : verb} ${what}${to.address ? ` to ${who}` : ""}`
             : late
-              ? `${waitsIn(who)}. ${heldTip()}`
+              ? { title: waitsIn(who), under: heldTip() }
               : slow
                 ? onItsWay(who)
                 : done || sending
                   ? null
                   : marking
-                    ? "Click a spot or drag over an area to comment"
+                    ? { title: "No comments to send yet", under: "Click a spot or drag over an area to add one" }
                     : "No comments to send yet",
           tipNaming(t, [{ name: who, app: programAt(to.address) }]),
         ),
@@ -2041,7 +2041,7 @@ export class Answers {
         tipOn(
           t,
           "answers-send",
-          [label === "Send" && named, gone].filter(Boolean).join(". ") || null,
+          label === "Send" && named ? { title: named, under: gone } : gone,
           tipNaming(
             t,
             [

@@ -195,14 +195,14 @@ test("one press takes every recommended pick, sends nothing, and leaves a pick a
   const other = asking({ key: "~/other.md", path: "/other.md", to: { address: "t7", name: "other" } });
   const { row, cx, sent } = await answerHQ({ shared: { "tc.docs.needs": [], "tc.docs.questions": [other] } });
   for (const id of ["question-row-10", "choice-10-b"]) click(row(id), cx);
-  assert.equal(row("recommend-all").tip, "Pick 9A 1A. Nothing goes out until you press Send.");
+  assert.equal(row("recommend-all").tip, "Pick 9A, 1A\nNothing goes out until you press Send");
   let stopped = 0;
   cx.stop_propagation = () => {
     stopped++;
   };
   click(row("recommend-all"), cx);
   assert.equal(stopped, 1, "or the press would fold the section too");
-  assert.deepEqual([text(row("send-all")), row("send-all").tip], ["Send 3", "Sends 9A 10B to HQ, 1A to other"]);
+  assert.deepEqual([text(row("send-all")), row("send-all").tip], ["Send 3", "Sends 3 answers\nHQ 9A, 10B\nother 1A"]);
   assert.deepEqual(sent, []);
   assert.equal(row("recommend-all"), null, "nothing is left to take");
 });
@@ -229,9 +229,9 @@ test("one press leaves a question with nothing recommended to you, on the board 
     },
     shared: { "tc.docs.needs": [], "tc.docs.questions": [none] },
   });
-  assert.equal(row("recommend-all").tip, "Pick 9A 10A. Nothing goes out until you press Send.");
+  assert.equal(row("recommend-all").tip, "Pick 9A, 10A\nNothing goes out until you press Send");
   click(row("recommend-all"), cx);
-  assert.deepEqual([row("send-all").tip, sent], ["Sends 9A 10A to HQ", []]);
+  assert.deepEqual([row("send-all").tip, sent], ["Sends 9A, 10A to HQ", []]);
   // Each can be taken back before it goes.
   click(row("question-row-10"), cx);
   click(row("choice-10-a"), cx);
@@ -245,7 +245,7 @@ test("while an answer is on its way, one press takes the picks of those left, fo
     hc: () => new Promise(() => {}),
   });
   for (const id of ["question-row-10", "choice-10-b", "send-10"]) click(row(id), cx);
-  assert.equal(row("recommend-all").tip, "Pick 9A 1A. Nothing goes out until you press Send.");
+  assert.equal(row("recommend-all").tip, "Pick 9A, 1A\nNothing goes out until you press Send");
 });
 
 test("a question opens in place to its choices, one question at a time, and its doc is a button away", async () => {
@@ -1888,7 +1888,7 @@ test("picks go to HQ as one message, then the questions leave the list and stop 
   click(row("recommend-all"), cx);
   assert.deepEqual(
     [text(row("send-all")), row("send-all").tip],
-    ["Send 2", "Sends 9A 10B to HQ"],
+    ["Send 2", "Sends 9A, 10B to HQ"],
     "a choice already made stays",
   );
   click(row("send-all"), cx);
@@ -2485,10 +2485,10 @@ test("Use all recommended leaves out a question that waits out of sight", async 
   assert.equal(row("question-row-12"), null);
   assert.doesNotMatch(row("recommend-all").tip, /12a/);
   press("recommend-all");
-  assert.equal(row("send-all").tip, "Sends 9A 10A to HQ");
+  assert.equal(row("send-all").tip, "Sends 9A, 10A to HQ");
   over(false);
   later(50);
-  assert.match(row("recommend-all").tip, /^Pick 12A\./, "it's there to take once you can see it");
+  assert.match(row("recommend-all").tip, /^Pick 12A$/m, "it's there to take once you can see it");
 });
 
 test("Use all recommended leaves out a question that can't be undone", async (t) => {
@@ -2497,9 +2497,9 @@ test("Use all recommended leaves out a question that can't be undone", async (t)
   over(false);
   later(50);
   assert.ok(row("question-row-12"));
-  assert.match(row("recommend-all").tip, /^Pick 9A 10A\./);
+  assert.match(row("recommend-all").tip, /^Pick 9A, 10A$/m);
   press("recommend-all");
-  assert.equal(row("send-all").tip, "Sends 9A 10A to HQ");
+  assert.equal(row("send-all").tip, "Sends 9A, 10A to HQ");
 });
 
 test("a sent question holds its place while the pointer is on the Inbox, however long it rests, so a click lands where it was aimed", async (t) => {

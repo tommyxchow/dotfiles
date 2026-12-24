@@ -512,7 +512,9 @@ const updatedAt = (doc) => `Updated ${whenIn(doc.at)}`;
 const TO_READ = "Mark as read",
   TO_UNREAD = "Mark as unread";
 const markTip = (status) =>
-  status === "read" ? TO_UNREAD : `${{ new: "New. ", changed: "Changed since you read it. " }[status] ?? ""}${TO_READ}`;
+  status === "read"
+    ? TO_UNREAD
+    : { title: TO_READ, under: { new: "It's new", changed: "Changed since you read it" }[status] };
 // What isn't a doc or their list: a page of its own, which `active` names.
 const isPage = (key) => [HOME, AGENTS, ACTIVITY].includes(key);
 const ASK_MOST = 160; // The most letters of a question, or of what's recommended, that the list under its doc's tab has.
@@ -3250,7 +3252,7 @@ export default class Docs extends View {
         to?.address && code.trim()
           ? {
               label: `Type into ${called(to.name, to.address)}`,
-              tip: "Types this in there, and you send it",
+              tip: { title: "Types this in there", under: "You read it over and send it yourself" },
               click: (cx) => cx.spawn((cx) => typeInto(to, code.trimEnd(), null, cx, this.press)),
             }
           : null,

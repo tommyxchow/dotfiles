@@ -3103,7 +3103,7 @@ test("Next goes through the docs that need you from the oldest ask, in one tab, 
   assert.equal(p.count(), "3");
   assert.deepEqual(
     [text(p.next()), p.next().tip],
-    ["Next", "Next: Three"],
+    ["Next", "Next doc that needs you\nThree"],
     "the one open is the last to ask, so it goes round",
   );
   const seen = [];

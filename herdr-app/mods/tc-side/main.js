@@ -841,11 +841,10 @@ export default class SheetSide extends View {
                                     .line_height("18px")
                                     .text_color(t.dim)
                                     .map(
-                                      tipOn(
-                                        t,
-                                        "agents-block",
-                                        "Older versions and agents inside tmux may not report it.",
-                                      ),
+                                      tipOn(t, "agents-block", {
+                                        title: "One that runs can be missing here",
+                                        under: "Older versions, and agents inside tmux, may not say they're running",
+                                      }),
                                     )
                                     .child("No agents to show yet. Each one you start shows here."),
                                 ]

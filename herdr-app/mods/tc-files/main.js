@@ -2172,7 +2172,7 @@ export default class Files extends View {
                 t,
                 "open-editor",
                 remote
-                  ? "Opening in VS Code works for this computer's files"
+                  ? { title: "Can't open this in VS Code", under: "It works only for files on this computer" }
                   : `Open in VS Code${file.line ? ` at line ${file.line}` : ""}`,
               ),
             )

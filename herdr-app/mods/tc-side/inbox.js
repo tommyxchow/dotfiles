@@ -76,7 +76,7 @@ import { selectable } from "./shared/select.js";
 import { changedDot } from "./shared/changed.js";
 import { count, day, momentTip } from "./shared/format.js";
 import { STOPPED } from "./shared/home-data.js";
-import { harnessIcon } from "./shared/app-icon.js";
+import { appIcon, harnessIcon } from "./shared/app-icon.js";
 import { answered, capital, listOf, named, shownLetter } from "./shared/decision.js";
 import { SMALL_LETTER, letterAt, letterBox } from "./shared/choice-letter.js";
 import { choiceRows, idBesideIcons, letterPx } from "./shared/decided-view.js";
@@ -1574,15 +1574,19 @@ export class Inbox {
       n = manyOf(ready) || manyOf(waits);
     if (n < 2) return null;
     const label = `${SEND} ${n}`,
-      says = (ready.length ? ready : waits)
-        .map(
-          ([group, asks]) =>
-            `${asks.map((ask) => `${ask.id ?? ""}${shownLetter(this.answering.answer(ask).pick)}`).join(" ")} to ${called(group.to.name, group.to.address)}`,
-        )
-        .join(", ");
+      goes = (ready.length ? ready : waits).map(([group, asks]) => ({
+        label: called(group.to.name, group.to.address),
+        mark: appIcon(programAt(group.to.address), ICON, t),
+        value: asks.map((ask) => `${ask.id ?? ""}${shownLetter(this.answering.answer(ask).pick)}`).join(", "),
+      }));
+    // To one session it's a line, and to more a list of who gets what.
+    const tip =
+      goes.length > 1
+        ? { title: `Sends ${count(n, "answer")}`, rows: goes }
+        : `Sends ${goes[0].value} to ${goes[0].label}`;
     return {
       px: textPx(label, TEXT) + 2 * SEND_X,
-      el: this.sendButton(t, "send-all", null, { label, sending: !ready.length, tip: `Sends ${says}` }),
+      el: this.sendButton(t, "send-all", null, { label, sending: !ready.length, tip }),
     };
   }
   // What "g" is in chat: it picks the recommended choice wherever there's no answer yet, and each then has its Send.
@@ -1603,7 +1607,7 @@ export class Inbox {
     if (!label) return null; // On a narrow sidebar what's picked goes first.
     const picks = asks
       .map((ask) => `${ask.id ?? ""}${shownLetter(ask.options.find((o) => o.recommended).letter)}`)
-      .join(" ");
+      .join(", ");
     return h_flex()
       .id("recommend-all")
       .h(ROW - 4)
@@ -1617,7 +1621,7 @@ export class Inbox {
       .text_color(t.muted)
       .map(lights(t, "recommend-all", { color: t.selected }))
       .hover((s) => s.text_color(t.foreground))
-      .map(tipOn(t, "recommend-all", `Pick ${picks}. Nothing goes out until you press Send.`))
+      .map(tipOn(t, "recommend-all", { title: `Pick ${picks}`, under: "Nothing goes out until you press Send" }))
       .on_click((e, cx) => {
         cx.stop_propagation();
         if (!isTwice(e)) this.answering.recommend(left, cx);

@@ -202,7 +202,7 @@ export class SessionPicker {
     const where = folderTip(name, session ? session.root : here.folder);
     return this.menu.render(t, face, rows, {
       width: width ? Math.min(MENU_WIDTH, width - 12) : MENU_WIDTH,
-      tip: pinned ? `Stays on ${where}` : `Following the active pane: ${where}`,
+      tip: { title: pinned ? "Stays on this session" : "Following the active pane", under: where },
     });
   }
 }
