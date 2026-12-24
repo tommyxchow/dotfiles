@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { findAll, host, loadMod, style, theme } from "../../test/fake-host.mjs";
 
-const { Confetti } = await loadMod("tc-side/confetti.js");
+const { Confetti, pieces } = await loadMod("tc-side/confetti.js");
+const { setStill } = await import("../../shared/motion.js");
 const NOON = new Date(2026, 11, 22, 12).getTime(),
   DAY = 86_400_000,
   cx = { timer: { after() {} }, notify() {} };
@@ -121,4 +122,66 @@ test("only what you dealt with counts, once, and not before its answer has reall
   slow.look({ ...clear, going: true, isDealtWith: () => false }, cx, NOON);
   slow.look(clear, cx, NOON);
   assert.equal(lies(slow), true, "both have gone");
+});
+
+test("the pointer pushes only the pieces near it, a fast one further, each comes back down, and with less motion or once swept none moves", () => {
+  const WIDTH = 460,
+    box = { left: 56, top: 17, width: WIDTH, high: 83 },
+    all = pieces("2026-12-22", WIDTH, 60),
+    at = NOON + 60_000;
+  const lying = () => {
+    const one = fresh();
+    one.look(asks, cx, NOON);
+    one.look(clear, cx, NOON);
+    one.air = "thrown";
+    one.draw(theme(), { width: WIDTH, high: 83, x: 60, y: 20 }, at);
+    return one;
+  };
+  const swept = (ms) => {
+    const one = lying();
+    one.push({ x: 200, y: 76 }, all, box, at);
+    assert.equal(one.push({ x: 260, y: 76 }, all, box, at + ms), true);
+    return one;
+  };
+  const furthest = (one) => Math.max(...[...one.pushed.values()].map(({ x }) => Math.abs(x)));
+  const slow = swept(140),
+    fast = swept(40);
+  assert.ok(furthest(fast) > furthest(slow));
+  for (const [i, { x }] of fast.pushed) {
+    assert.ok(all[i].to > 170 && all[i].to < 290, "far from where it went");
+    assert.ok(all[i].to + x >= 0 && all[i].to + x < WIDTH);
+  }
+  const [drawn] = fast.draw(theme(), { width: WIDTH, high: 83, x: 60, y: 20 }, at + 500);
+  for (const i of fast.pushed.keys()) {
+    const top = (id) =>
+      style(findAll(drawn, (el) => el.elementId?.startsWith(id) && el.elementId.endsWith(`-${i}`))[0], "top");
+    assert.equal(top("confetti-aside") + top("confetti-sinks"), 0, "what goes up comes down");
+  }
+  fast.draw(theme(), { width: 220, high: 83, x: 60, y: 20 }, at + 500);
+  assert.equal(fast.pushed.size, 0, "a narrower sidebar lays them out anew, with none pushed past its edge");
+  const herded = lying();
+  for (let i = 0; i < 460; i++) herded.push({ x: i, y: 76 }, all, box, at + i * 40);
+  const ends = all.map((piece, i) => piece.to + (herded.pushed.get(i)?.x ?? 0));
+  assert.ok(ends.filter((x) => x > WIDTH - 40).length < 8, "a slow pass leaves them spread out");
+  all.forEach((piece, i) => {
+    const down = lying(),
+      x = piece.to + piece.wide / 2 - 8;
+    for (let k = 0; k <= 6; k++) down.push({ x: x + (6 - k) * 5, y: 4 + k * 12 }, all, box, at + k * 40);
+    assert.ok(
+      (down.pushed.get(i)?.x ?? 0) >= 0 || piece.to > WIDTH - 40,
+      "coming down beside a piece, drifting, pushes it away",
+    );
+  });
+  assert.equal(lying().push({ x: 200, y: -60 }, all, box, at), false, "over the box");
+
+  const listens = (one) =>
+    findAll(one.draw(theme(), box, NOON + 5000)[0], (el) => Boolean(el.handlers?.on_window_mouse_move)).length > 0;
+  assert.equal(listens(lying()), true);
+  setStill(true);
+  assert.equal(listens(lying()), false);
+  setStill(false);
+  const gone = lying();
+  gone.look(asks, cx, NOON + 5000);
+  assert.equal(listens(gone), false);
+  assert.equal(gone.push({ x: 200, y: 76 }, all, box, at), false);
 });

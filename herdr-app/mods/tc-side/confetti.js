@@ -4,7 +4,9 @@
 // It isn't thrown while an agent's work has gone wrong. With the sidebar folded, another app in front or less motion asked for,
 // it's just lying there.
 //
-// To change it: AT_LEAST is how many things you have to deal with, from one empty Inbox to the next, STAYS whether it stays, PIECES how
+// The pointer pushes it around, in the air and once it lies: a slow one nudges it aside, a fast one throws it further and higher.
+//
+// To change it: REACH is how close the pointer has to come, THROW how far a fast one throws, HOP how high. AT_LEAST is how many things you have to deal with, from one empty Inbox to the next, STAYS whether it stays, PIECES how
 // many there are, and COLORS theirs. Red isn't one: here it means something needs you.
 
 import { div, svg } from "gpui-kit";
@@ -22,6 +24,16 @@ const SHAPES = ["flat", "flat", "flat", "dot", "tilt-1", "tilt-2", "curl"];
 const UP = 230,
   OUT = { duration: 60 },
   GONE = { duration: 500, delay: 1500, easing: "ease-out" };
+const REACH = 20,
+  THROW = 26,
+  HOP = 22,
+  FLIES = 250, // How long a pushed piece can't be pushed again, so a pointer passes under it and doesn't plow them all into a corner.
+  FASTEST = 2.5; // Pointer speed in px a millisecond, past which it throws no harder.
+// Herdr's springs keep their speed when pushed again midway. A hop is two of them on two boxes, a quick one up and a slow one down
+// by as much, so a piece comes to lie by itself, with no timer to bring it down.
+const ASIDE = { response: 420, damping: 0.8, epsilon: 0.4 },
+  RISES = { response: 220, damping: 1, epsilon: 0.4 },
+  SINKS = { response: 620, damping: 1, epsilon: 0.4 };
 // Until every piece is down. From then on none of them glides, or a wider sidebar would set them off again.
 const LANDS = 1300;
 const KEY = "confetti",
@@ -67,12 +79,25 @@ export function pieces(day, width, x) {
   });
 }
 
+// Where a piece is `flown` ms after the throw, by the same two moves `draw` gives Herdr.
+const share = (flown, delay, duration) => Math.min(1, Math.max(0, (flown - delay) / duration)),
+  easedOut = (time) => 1 - (1 - time) ** 3;
+function placeOf(one, { left, top, high }, flown) {
+  const up = one.rise * easedOut(share(flown, one.late, UP)),
+    down = (floorOf(one, high) - top + one.rise) * share(flown, UP * 0.4 + one.late, one.falls) ** 3;
+  return { x: left + (one.to - left) * easedOut(share(flown, one.late, one.across)), y: top - up + down };
+}
+const floorOf = (one, high) => high - 1 - one.high - one.lies;
+
 export class Confetti {
   constructor() {
     this.kept = saved();
     this.asked = false;
     this.air = null;
     this.thrownAt = this.sweptAt = -Infinity;
+    this.pushed = new Map(); // How far each piece was pushed, as its number -> { x, hop, at }. `hop` is all its hops added up.
+    this.under = new Set(); // The ones pushed since the pointer last came to them, which it now passes, or a slow one would herd them into a corner.
+    this.pointer = this.laid = null;
     this.here = new Map();
     this.gone = new Map(); // What asks for you, and what stopped without it being known yet whether you dealt with it, by key.
     this.went = new Set(); // Whose answer is known to have gone, since its question can be off the board by then with nothing left to ask.
@@ -144,6 +169,7 @@ export class Confetti {
     if (!STAYS && !seen) return;
     this.keep({ day, swept: false });
     this.thrownAt = now;
+    this.pushed.clear();
     this.air = seen ? "held" : null;
     // Drawn in the check first, since Herdr moves what changes and not what's new.
     if (this.air)
@@ -151,6 +177,51 @@ export class Confetti {
         this.air = "thrown";
         cx.notify();
       });
+  }
+
+  // The pointer got to `x`, `y` of the box, where `all` lies. True when that pushed a piece. The way there counts too, since a fast
+  // pointer is told of only every few dozen px. The push is tsParticles' repulse (MIT), which fades with distance, with the pointer's speed added.
+  push({ x, y }, all, box, now = Date.now()) {
+    const since = now - (this.pointer?.at ?? -Infinity);
+    if (since < NEXT) return false; // A push draws the whole sidebar, so at most every other frame.
+    const was = since < 150 ? this.pointer : { x, y, at: now - 1 };
+    this.pointer = { x, y, at: now };
+    if (this.air === "held" || this.kept?.swept || y < -REACH || Math.min(y, was.y) > box.high + REACH) {
+      this.under.clear();
+      return false;
+    }
+    const across = x - was.x,
+      along = y - was.y,
+      far = across ** 2 + along ** 2,
+      ms = Math.max(1, now - was.at),
+      speed = Math.min(FASTEST, Math.sqrt(far) / ms);
+    let any = false;
+    all.forEach((one, i) => {
+      const old = this.pushed.get(i) ?? { x: 0, hop: 0, at: -Infinity };
+      if (now - old.at < FLIES) return;
+      const place = placeOf(one, box, now - this.thrownAt),
+        at = { x: place.x + old.x + one.wide / 2, y: place.y + one.high / 2 },
+        way = far ? Math.min(1, Math.max(0, ((at.x - was.x) * across + (at.y - was.y) * along) / far)) : 0,
+        dx = at.x - was.x - across * way,
+        dy = at.y - was.y - along * way,
+        varied = 0.6 + ((i * 7) % 10) / 12, // Not all the same, or they'd fly and land in step.
+        reach = REACH * Math.min(1, varied),
+        away = Math.hypot(dx, dy);
+      if (away > REACH * 2) this.under.delete(i);
+      if (away >= reach || this.under.has(i)) return;
+      const near = 1 - (away / reach) ** 2,
+        passed = way === 0 && dx * across < 0,
+        side = Math.abs(across) > Math.abs(along) && !passed ? Math.sign(across) : Math.sign(dx) || 1,
+        aside = side * Math.sqrt(reach ** 2 - dy ** 2) - dx,
+        thrown = far && !passed ? ((side * Math.abs(across)) / Math.sqrt(far)) * speed * THROW * near * varied : 0,
+        x = Math.min(box.width - one.wide - 2, Math.max(2, place.x + old.x + aside + thrown)) - place.x;
+      if (Math.abs(x - old.x) < 1) return;
+      const hop = Math.min(HOP * near * (0.2 + speed) * varied, place.y);
+      this.pushed.set(i, { x, hop: old.hop + hop, at: now });
+      this.under.add(i);
+      any = true;
+    });
+    return any;
   }
 
   // Lies behind the words of a box `high` tall, from its bottom. `x` and `y` are the check's middle.
@@ -171,6 +242,15 @@ export class Confetti {
       gone = swept || (!STAYS && !held),
       left = x - 4,
       top = y - 3;
+    const all = pieces(day, width, x),
+      box = { left, top, width, high },
+      laid = `${day}-${width}`;
+    // Another width or day lays them all out anew. It's in their ids too, so none glides back from where it was pushed.
+    if (this.laid !== laid) {
+      this.pushed.clear();
+      this.under.clear();
+      this.laid = laid;
+    }
     const moved = (el, side, from, to, policy) =>
       el[side](held && !still ? from : to).transition(side, still || landed ? HELD : policy);
     return [
@@ -184,6 +264,13 @@ export class Confetti {
         .overflow_hidden()
         .opacity(gone ? 0 : 1)
         .transition("opacity", swept ? DRIFT : GONE)
+        // It only hears of the pointer, so what lies over or under it still gets every click.
+        .when(!still && !gone, (e) =>
+          e.on_window_mouse_move(({ local_position: at, bounds }, cx) => {
+            const zoom = bounds.width / width || 1;
+            if (this.push({ x: at.x / zoom, y: at.y / zoom }, all, box)) cx.notify();
+          }),
+        )
         .child(
           div()
             .id("confetti-out")
@@ -192,8 +279,9 @@ export class Confetti {
             .opacity(held ? 0 : 1)
             .transition("opacity", still ? DRIFT : OUT)
             .children(
-              pieces(day, width, x).map((one, i) => {
-                const floor = high - 1 - one.high - one.lies,
+              all.map((one, i) => {
+                const floor = floorOf(one, high),
+                  pushed = this.pushed.get(i) ?? { x: 0, hop: 0 },
                   color = t[one.color],
                   paper = one.shape === "flat" || one.shape === "dot";
                 const body = paper
@@ -210,6 +298,17 @@ export class Confetti {
                           .when(!still, (e) => e.spring("width", { response: 210, damping: 0.09, epsilon: 0.4 })),
                       )
                   : svg(`mods/tc-side/confetti-${one.shape}.svg`).size(one.wide).text_color(color);
+                const flung = (el) =>
+                  div()
+                    .id(`confetti-aside-${laid}-${i}`)
+                    .relative()
+                    .left(pushed.x)
+                    .top(-pushed.hop)
+                    .spring("left", ASIDE)
+                    .spring("top", RISES)
+                    .child(
+                      div().id(`confetti-sinks-${laid}-${i}`).relative().top(pushed.hop).spring("top", SINKS).child(el),
+                    );
                 // Up and down are two moves on two boxes, one easing out and one in, which together are the arc of something thrown.
                 const fall = moved(
                   div().id(`confetti-fall-${i}`).absolute().left(0),
@@ -217,7 +316,7 @@ export class Confetti {
                   0,
                   floor - top + one.rise,
                   { duration: one.falls, delay: UP * 0.4 + one.late, easing: "ease-in" },
-                ).child(body);
+                ).child(still ? body : flung(body));
                 const rise = moved(div().id(`confetti-${i}`).absolute(), "top", top, top - one.rise, {
                   duration: UP,
                   delay: one.late,
