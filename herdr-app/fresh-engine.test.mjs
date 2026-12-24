@@ -1,13 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DANGER, MANY, freshEngine } from "./fresh-engine.mjs";
+import { tempFolder } from "./test/temp-folder.mjs";
 
 // A window whose clock moves only while something waits, and whose panels do what they're asked.
 function herdr(t, { loads = MANY, answers = true, errors = [], open = () => [], still = () => 90_000 } = {}) {
-  const app = mkdtempSync(join(tmpdir(), "fresh-"));
+  const app = tempFolder("fresh-");
   t.after(() => rmSync(app, { recursive: true, force: true }));
   const write = (id, loads) => writeFileSync(join(app, "panel-engine.json"), JSON.stringify({ id, loads }));
   if (loads) write("old", loads);

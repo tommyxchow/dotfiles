@@ -76,6 +76,19 @@ rm not-lint; printf '#!/bin/bash\nexit 1\n' | tee "$tmp/bin/bun" >"$tmp/bin/pnpm
 out=$(bash "$run" changed) && fail "with no Bun to be had it fails"
 grep -q '^::error::the Bun that .bun-version names' <<<"$out" && ! grep -q 'not formatted\|found a bug' <<<"$out" || fail "and doesn't blame the code"
 rm .oxfmtrc.json .oxlintrc.json
+# In a Temp of its own: what a suite leaves goes with the run, and what a killed run left goes with a later one.
+mkdir "$tmp/temp"
+printf 'mktemp -d; mktemp\nwhile [ -e hang ]; do : >hanging; sleep 0.2; done\n' >leaves.test.sh
+in_temp() { TMPDIR="$tmp/temp" TEMP="$tmp/temp" TMP="$tmp/temp" bash "$run" changed; }
+out=$(in_temp); [ "$(grep -c 'tc-tests-.*/tmp/tmp\.' <<<"$out")" = 2 ] && [ -z "$(ls "$tmp/temp")" ] || fail "what a suite leaves in Temp goes with the run: $(ls "$tmp/temp")"
+touch hang; in_temp >/dev/null 2>&1 & killed=$!
+until [ -e hanging ]; do sleep 0.2; done
+# The run itself, which the function above only starts.
+at=$(ls "$tmp/temp"); pid=${at#tc-tests-}; node -e 'process.kill(+process.argv[1], "SIGKILL")' "${pid%-*}"; wait "$killed" 2>/dev/null
+rm hang; out=$(in_temp); [ "$(ls "$tmp/temp")" = "$at" ] || fail "a run killed just now keeps its folder, since what it started can still be going"
+touch -t 202601010000 "$tmp/temp/$at"
+out=$(in_temp); [ -z "$(ls "$tmp/temp")" ] || fail "and a later run clears it: $(ls "$tmp/temp")"
+rm leaves.test.sh
 out=$(bash "$run" shell 4/3 2>&1); [ $? = 64 ] || fail "a part past the last is refused"
 
 [ "$failed" = 0 ] && echo "run-tests: all cases pass"

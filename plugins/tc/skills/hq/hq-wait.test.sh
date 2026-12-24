@@ -10,6 +10,8 @@ here="$(cd "$(dirname "$0")" && pwd)"
 # In the shell's own form, since the colon of a C:/ path would split PATH.
 tmp="$(mktemp -d)" && tmp="$(cd "$tmp" && pwd)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
+# A watcher that a case kills leaves its own files in Temp, so they go with the rest.
+mkdir "$tmp/temp" && export TMPDIR="$tmp/temp" || exit 1
 failed=0
 parts="answers away one-run between"
 if [ $# = 0 ]; then

@@ -4,9 +4,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
 
 const at = (name) => fileURLToPath(new URL(name, import.meta.url));
 const BACKUP = at("./docs-backup.mjs"),
@@ -18,7 +18,7 @@ const PROJECT = "C--Users-me-app";
 const KEY = ["ghp", "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"].join("_");
 
 function computer(t, { on = true, docs = { "nav/plan.md": "one\n" }, notes = { "MEMORY.md": "- a note\n" } } = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "docs-backup-"));
+  const dir = tempFolder("docs-backup-");
   t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   const github = path.join(dir, "github"),
     remote = path.join(github, "me", "copy.git"),

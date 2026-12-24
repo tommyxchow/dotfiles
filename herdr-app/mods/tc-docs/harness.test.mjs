@@ -1,15 +1,15 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { host, loadMod } from "../../test/fake-host.mjs";
+import { tempFolder } from "../../test/temp-folder.mjs";
 
 const { Harnesses } = await loadMod("tc-docs/harness.js");
 const line = (subject, session) => `${subject}\tses_1 (${session})`;
 
 test("a closed session takes its icon from the history, and with no history it has none and git isn't asked", async () => {
-  const home = mkdtempSync(join(tmpdir(), "docs-harness-")),
+  const home = tempFolder("docs-harness-"),
     doc = { key: "~/docs/nav/plan.md" },
     own = { name: "Nav", address: null };
   let asked = 0;

@@ -2,12 +2,12 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { projectsOf } from "./doc-projects.mjs";
+import { tempFolder } from "../../test/temp-folder.mjs";
 
-const home = realpathSync.native(mkdtempSync(join(tmpdir(), "doc-projects-")));
+const home = realpathSync.native(tempFolder("doc-projects-"));
 after(() => rmSync(home, { recursive: true, force: true }));
 const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
 const git = (folder, ...args) =>

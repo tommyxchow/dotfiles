@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { launchChrome } from "../../../plugins/tc/skills/uat/walk.mjs";
 import { drawPicture } from "../../../plugins/tc/skills/uat/picture.mjs";
 import { decodePng } from "../../settle.mjs";
-import { tempFolder } from "../../test/temp-folder.mjs";
+import { ownTemp } from "../../test/temp-folder.mjs";
 import { closeUps, cropAt, cropOf, inArea, scaleOf, nearest, noteIn } from "./close-up.mjs";
 
 test("a spot is named by the panel it's in, and by that panel's nearest mark", () => {
@@ -33,7 +33,7 @@ test("a spot is named by the panel it's in, and by that panel's nearest mark", (
 
 // Opens a real headless Chrome, which both CI runners have.
 test("a picture drawn by picture.mjs says its marks, and its close-up has a ring on the spot and leaves the picture alone", async () => {
-  const dir = tempFolder("close-up-"),
+  const dir = ownTemp("close-up-"),
     out = join(dir, "a.png").replaceAll("\\", "/"),
     html = '<b style="position:absolute;left:20px;top:20px">Send</b>';
   await writeFile(
@@ -133,7 +133,7 @@ test("an area's crop has all of it with a little room, and says the marks in it,
 });
 
 test("an area is cut out with its line around it, and one bigger than a session sees is cut that small", async () => {
-  const dir = tempFolder("close-up-area-"),
+  const dir = ownTemp("close-up-area-"),
     out = join(dir, "a.png"),
     browser = await launchChrome({ width: 400, height: 400 }),
     { cdp } = await browser.newPage();

@@ -4,10 +4,10 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { nodeAs } from "../herdr-app/test/node-as.mjs";
+import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const script = path.join(root, "bin", "docs-history.mjs");
@@ -27,7 +27,7 @@ const DRIVE = `
 `;
 
 function turn(t, { type = "session.execution.succeeded", sessionID = "ses_shown", terminal }) {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), "tc-context-"));
+  const home = tempFolder("tc-context-");
   t.after(() => fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   const env = { ...process.env, HOME: home, USERPROFILE: home };
   delete env.HC_TERMINAL_ID;
@@ -70,7 +70,7 @@ test("an interrupted turn inside the desktop app saves them too", (t) => {
 // step is a page read or a message handed over, and the next round starts once that many were taken. In a round with
 // "log" broken it takes nothing, and with "api" no page can be read. Times count from when the window opened.
 function told(t, rounds, terminal = "t-none") {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), "tc-context-")),
+  const home = tempFolder("tc-context-"),
     bin = path.join(home, ".local", "bin");
   t.after(() => fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   fs.mkdirSync(bin, { recursive: true });
@@ -198,7 +198,7 @@ test("a turn still going, or one in a session this window doesn't show, saves no
 // ends on a message with no Checks: line. An object first in `args` holds
 // closes that are there already, and its `seen` takes every close there at the end.
 function records(t, steps, ...args) {
-  const home = fs.mkdtempSync(path.join(os.tmpdir(), "tc-context-")),
+  const home = tempFolder("tc-context-"),
     bin = path.join(home, ".local", "bin"),
     programs = path.join(home, "programs");
   t.after(() => fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));

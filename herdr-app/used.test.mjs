@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { daysTo, listOf, read, sumOf } from "./used.mjs";
+import { tempFolder } from "./test/temp-folder.mjs";
 
 const list = (day, given) => listOf(sumOf([day]), { days: 7, counted: 6, first: "2026-12-24", ...given });
 
@@ -47,7 +47,7 @@ test("what nobody touched is named only once there's enough to go on, and restin
 test("the days are the ones the counting names, and a stray file is left out", () => {
   const night = new Date(2027, 0, 1, 2, 0).getTime();
   assert.deepEqual(daysTo(night, 2), ["2026-12-31", "2026-12-30"]);
-  const at = mkdtempSync(join(tmpdir(), "used-"));
+  const at = tempFolder("used-");
   try {
     writeFileSync(join(at, "2026-12-31.json"), '{"pressed":{"tc-side agent-*":2}}');
     writeFileSync(join(at, "2026-11-01.json"), '{"pressed":{"tc-side agent-*":9}}');

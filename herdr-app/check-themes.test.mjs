@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { readFileSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { tmpdir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { documentedColors, themeGaps } from "./check-themes.mjs";
+import { tempFolder } from "./test/temp-folder.mjs";
 
 // theme()'s comment as Herdr 0.1.20 writes it into herdr.d.ts.
 const DTS_0_1_20 = `
@@ -66,7 +66,7 @@ test("a color Herdr adds shows as missing, and a renamed one as unknown", () => 
 });
 
 test("a theme file with a typo warns and exits cleanly, so the installer carries on", () => {
-  const home = mkdtempSync(join(tmpdir(), "check-themes-"));
+  const home = tempFolder("check-themes-");
   writeFileSync(join(home, "herdr.d.ts"), DTS_0_1_20);
   writeFileSync(join(home, "flexoki-dark.json"), '{"colors": {');
   const run = spawnSync(

@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { loadMod } from "../../test/fake-host.mjs";
 import { under } from "../../test/under.mjs";
+import { tempFolder } from "../../test/temp-folder.mjs";
 
 const {
   CAPS,
@@ -182,7 +182,7 @@ test("a code file past its cap counts every changed line it leaves to List", () 
 // ---- git's answers, from git
 
 const inRepo = (run) => {
-  const dir = mkdtempSync(join(tmpdir(), "reader-")),
+  const dir = tempFolder("reader-"),
     git = (...args) =>
       execFileSync(
         "git",

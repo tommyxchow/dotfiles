@@ -1,12 +1,11 @@
-import { after, test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { inline, pageFor, phoneDoc } from "./phone-doc.mjs";
+import { ownTemp } from "../herdr-app/test/temp-folder.mjs";
 
-const home = fs.mkdtempSync(path.join(os.tmpdir(), "phone doc, test-"));
-after(() => fs.rmSync(home, { recursive: true, force: true }));
+const home = ownTemp("phone doc, test-");
 
 const docs = path.join(home, "docs"),
   out = path.join(docs, "phone");

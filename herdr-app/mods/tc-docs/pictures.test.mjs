@@ -1,11 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { div } from "../../test/fake-modules/gpui-kit.mjs";
 import { host, loadMod, find, text, theme, style } from "../../test/fake-host.mjs";
+import { tempFolder } from "../../test/temp-folder.mjs";
 
 const { Pictures, copyPicture } = await loadMod("tc-docs/pictures.js");
 const settle = () => new Promise((resolve) => setImmediate(resolve));
@@ -120,7 +120,7 @@ test(
         ),
       windows = process.platform === "win32";
     host.reset({ exec: system });
-    const folder = mkdtempSync(join(tmpdir(), "docs-picture-")),
+    const folder = tempFolder("docs-picture-"),
       path = join(folder, "it's a “plan” $(1).png"),
       broken = join(folder, "broken.png");
     try {

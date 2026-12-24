@@ -1,8 +1,7 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { cpSync, mkdtempSync, mkdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { cpSync, mkdirSync, realpathSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   asks,
@@ -18,6 +17,7 @@ import {
   typedIn,
   workIn,
 } from "./finish.mjs";
+import { tempFolder } from "../../test/temp-folder.mjs";
 
 const line = (type, content, more = {}) => JSON.stringify({ type, message: { content }, ...more });
 const said = (text, more) => line("assistant", [{ type: "text", text }], more);
@@ -256,7 +256,7 @@ test("the pet beside the box isn't a draft, and words typed next to it are", () 
 });
 
 // A repo with an origin and its first commit on main, made once and copied for each test, since Git takes a second to make one.
-const made = realpathSync.native(mkdtempSync(join(tmpdir(), "finish-made-")));
+const made = realpathSync.native(tempFolder("finish-made-"));
 after(() => rmSync(made, { recursive: true, force: true, maxRetries: 5 }));
 const gitIn =
   (dir) =>
@@ -290,7 +290,7 @@ const gitIn =
   git("remote", "set-head", "origin", "main");
 }
 function repo(t, { remote = true } = {}) {
-  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "finish-"))),
+  const root = realpathSync.native(tempFolder("finish-")),
     dir = join(root, "work"),
     git = gitIn(dir);
   t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 5 }));

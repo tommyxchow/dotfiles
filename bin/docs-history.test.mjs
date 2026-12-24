@@ -4,16 +4,16 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
 
 const script = fileURLToPath(new URL("./docs-history.mjs", import.meta.url));
 // No sample hooks in the repos made here: they were a fifth of the files written, and Windows scans each one.
 process.env.GIT_TEMPLATE_DIR = "";
 
 function home(t, files = { "nav/plan.md": "one\n" }) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "docs-history-"));
+  const dir = tempFolder("docs-history-");
   t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   const h = {
     dir,

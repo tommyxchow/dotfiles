@@ -1,22 +1,21 @@
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { after, before, test } from "node:test";
+import { before, test } from "node:test";
 
 import { noteIn } from "../../../../herdr-app/mods/tc-docs/close-up.mjs";
 import { isLightCopy } from "../../../../herdr-app/shared/markdown.js";
 import { decodePng } from "../../../../herdr-app/settle.mjs";
 import { cardSays, drawPicture, spotOf } from "./picture.mjs";
 import { wholeSpot } from "./whole-spot.mjs";
+import { ownTemp } from "../../../../herdr-app/test/temp-folder.mjs";
 
 // These open a real headless Chrome, which both CI runners have.
 let dir;
 before(async () => {
-  dir = await mkdtemp(path.join(os.tmpdir(), "picture-test-"));
+  dir = ownTemp("picture-test-");
 });
-after(() => rm(dir, { recursive: true, force: true }));
 
 const box = (more = {}) => ({ html: "<p>Rough idea</p>", w: 300, h: 100, cap: "A box", ...more });
 async function spec(name, value) {

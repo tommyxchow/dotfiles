@@ -25,9 +25,23 @@ slow='/(finished-workers|hq-wait|hooks|try|photos|restart)[^/]*$|^bin/push-watch
 at_once=${AT_ONCE:-4}
 [ -z "$CI" ] || at_once=2
 
-out=$(mktemp -d) || exit 1
+# Everything the tests leave behind goes with this folder. It's named for this process as Windows knows it, so when this run is
+# killed, herdr-app/test/temp-folder.mjs can tell and takes the folder away on a later one, as it does here for earlier ones.
+node "$here/../herdr-app/test/temp-folder.mjs"
+pid=$(cat "/proc/$$/winpid" 2>/dev/null || echo "$$")
+temp=${TMPDIR:-/tmp} # Which ends in a slash on a Mac.
+out=$(mktemp -d "${temp%/}/tc-tests-$pid-XXXXXX") && mkdir "$out/tmp" || exit 1
 trap 'rm -rf "${out:?}"' EXIT
-export out
+export out TMPDIR="$out/tmp" TEMP="$out/tmp" TMP="$out/tmp"
+# A Mac's own mktemp only looks at TMPDIR when it's given a whole path.
+if [ "$(uname)" = Darwin ]; then
+  mktemp() {
+    local last=
+    [ "$#" = 0 ] || last=${!#}
+    case "$last" in "" | -*) command mktemp "$@" "${TMPDIR:-/tmp}/tmp.XXXXXXXXXX" ;; *) command mktemp "$@" ;; esac
+  }
+  export -f mktemp
+fi
 # No sample hooks in the repos the tests make: they can be a fifth of the files a suite writes, and Windows scans each one.
 export GIT_TEMPLATE_DIR=
 if [ "$1" = node ]; then

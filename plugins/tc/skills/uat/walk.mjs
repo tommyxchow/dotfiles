@@ -425,7 +425,8 @@ export async function launchChrome({ width, height, waits = 60000 }, chrome = fi
       "--disable-backgrounding-occluded-windows",
       "about:blank",
     ],
-    { stdio: "ignore" },
+    // Windows' names for Temp, where Chrome leaves a folder of its own each time, so that goes with the profile.
+    { stdio: "ignore", env: { ...process.env, TEMP: profile, TMP: profile } },
   );
   const removeProfile = () =>
     rm(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }).catch(() => {});

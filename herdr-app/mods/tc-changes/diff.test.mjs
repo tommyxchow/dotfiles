@@ -2,11 +2,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { loadMod } from "../../test/fake-host.mjs";
 import { under } from "../../test/under.mjs";
+import { tempFolder } from "../../test/temp-folder.mjs";
 
 const {
   diffRows,
@@ -156,7 +156,7 @@ test("a long line with no tab costs no more than a short one to expand", () => {
 });
 
 test("a file git rm --cached took out of the index but left on disk is listed once, as a deletion still on disk", (t) => {
-  const repo = mkdtempSync(join(tmpdir(), "tc-changes-"));
+  const repo = tempFolder("tc-changes-");
   t.after(() => rmSync(repo, { recursive: true, force: true }));
   const git = (...args) =>
     spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "core.autocrlf=false", ...args], {
@@ -191,7 +191,7 @@ test("a file git rm --cached took out of the index but left on disk is listed on
 });
 
 test("files and their counts asked for at once are the ones git gives apart, moved ones and odd names too", (t) => {
-  const repo = mkdtempSync(join(tmpdir(), "tc-changes-"));
+  const repo = tempFolder("tc-changes-");
   t.after(() => rmSync(repo, { recursive: true, force: true }));
   const git = (...args) =>
     spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "core.autocrlf=false", ...args], {

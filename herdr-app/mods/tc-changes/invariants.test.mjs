@@ -5,12 +5,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { host, loadMod } from "../../test/fake-host.mjs";
 import { thousands } from "../../shared/format.js";
 import { sendFailure } from "../../shared/send.js";
+import { tempFolder } from "../../test/temp-folder.mjs";
 
 const {
   COMPARE,
@@ -1609,7 +1609,7 @@ test("a failed send always says something", (t) => {
 // --- Against git and the panel -----------------------------------------------------------
 
 test("diffs from real git keep the same rules: each line once, numbers up, one cell per row", (t) => {
-  const dir = mkdtempSync(join(tmpdir(), "tc-changes-invariants-"));
+  const dir = tempFolder("tc-changes-invariants-");
   const cases = 20;
   try {
     for (let i = 0; i < cases; i++) {

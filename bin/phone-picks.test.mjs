@@ -1,12 +1,12 @@
 import { after, before, test as nodeTest } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { launchChrome } from "../plugins/tc/skills/uat/walk.mjs";
 import { htmlFor, onPhone, phonePicks, PHONES, picksIn, report, tryPage } from "./phone-picks.mjs";
+import { ownTemp } from "../herdr-app/test/temp-folder.mjs";
 
-const home = fs.mkdtempSync(path.join(os.tmpdir(), "phone picks, test-"));
+const home = ownTemp("phone picks, test-");
 // A frozen Chrome answers nothing, and three such waits once held a run for five minutes each.
 const test = (says, run) => nodeTest(says, { timeout: 60_000 }, run);
 let browser;
@@ -15,7 +15,6 @@ before(async () => {
 });
 after(async () => {
   await browser?.close();
-  fs.rmSync(home, { recursive: true, force: true });
 });
 
 const SQUARE =

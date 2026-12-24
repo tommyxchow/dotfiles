@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { launchChrome } from "../../../plugins/tc/skills/uat/walk.mjs";
-import { tempFolder } from "../../test/temp-folder.mjs";
+import { ownTemp, tempFolder } from "../../test/temp-folder.mjs";
 import { smaller } from "./small-picture.mjs";
 
 test("a PNG is made small with no browser, and one too big to open is left to the Inbox", async () => {
@@ -34,7 +34,7 @@ test("a PNG is made small with no browser, and one too big to open is left to th
 
 // Opens a real headless Chrome, which both CI runners have.
 test("a small copy is the size it's asked for, and one that can't be read leaves the others be", async () => {
-  const dir = tempFolder("small-picture-"),
+  const dir = ownTemp("small-picture-"),
     at = (name) => join(dir, name);
   await writeFile(
     at("big.svg"),

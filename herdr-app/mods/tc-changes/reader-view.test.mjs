@@ -2,10 +2,10 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { execFile, execFileSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync, unlinkSync, realpathSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, rmSync, writeFileSync, mkdirSync, unlinkSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { host, loadMod, find, findAll, style, text } from "../../test/fake-host.mjs";
+import { tempFolder } from "../../test/temp-folder.mjs";
 
 let root, home;
 const git = (...args) =>
@@ -42,7 +42,7 @@ const code =
   ).join("\n") + "\n";
 
 before(() => {
-  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "reader-view-"))).replace(/\\/g, "/");
+  const dir = realpathSync.native(tempFolder("reader-view-")).replace(/\\/g, "/");
   root = `${dir}/api`;
   home = `${dir}/home`;
   mkdirSync(root);

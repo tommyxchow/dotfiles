@@ -1,16 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { summaryIn } from "./mods/tc-side/summary.mjs";
 import { folderState, formatBadge, pushesFrom, standingChecks } from "./badge.mjs";
 import { nodeAs } from "./test/node-as.mjs";
 import { under } from "./test/under.mjs";
+import { tempFolder } from "./test/temp-folder.mjs";
 
-const root = mkdtempSync(join(tmpdir(), "badge-test-"));
+const root = tempFolder("badge-test-");
 process.on("exit", () => rmSync(root, { recursive: true, force: true, maxRetries: 3 }));
 const who = ["-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false"];
 const git = (cwd, ...args) =>

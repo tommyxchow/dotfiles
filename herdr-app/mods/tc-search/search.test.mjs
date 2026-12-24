@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { find, findAll, focus_handle, host, loadMod, text, windowOf } from "../../test/fake-host.mjs";
+import { tempFolder } from "../../test/temp-folder.mjs";
 
 const arg = (name, required = false) => ({ name, required });
 const COMMANDS = [
@@ -147,7 +147,7 @@ test("it lists what Herdr's own list does, new commands too, but none that needs
 });
 
 test("a mod's own commands are listed, once each, and not the ones that can't run", async (t) => {
-  const root = mkdtempSync(join(tmpdir(), "tc-search-"));
+  const root = tempFolder("tc-search-");
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const put = (mod, palette) => {
     mkdirSync(join(root, "mods", mod), { recursive: true });

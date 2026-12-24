@@ -2,15 +2,15 @@
 import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { commits, repoAt } from "./commits.mjs";
 import { loadMod } from "../../test/fake-host.mjs";
+import { tempFolder } from "../../test/temp-folder.mjs";
 
 const { dayOf } = await loadMod("../shared/activity.js"); // The page looks a day up by this name.
 
-const root = mkdtempSync(join(tmpdir(), "commits-"));
+const root = tempFolder("commits-");
 after(() => rmSync(root, { recursive: true, force: true }));
 const env = { ...process.env, GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
 const git = (folder, args, more = {}) =>

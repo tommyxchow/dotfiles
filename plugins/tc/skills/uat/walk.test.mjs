@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 
@@ -15,6 +14,7 @@ import {
   planCut,
   toSrt,
 } from "./walk.mjs";
+import { tempFolder } from "../../../../herdr-app/test/temp-folder.mjs";
 
 // Thumbnails are 40x20 greyscale; the bottom 4 rows are the caption band.
 const opts = { ...DEFAULTS, thumbWidth: 40, thumbHeight: 20, captionBand: 0.2, maxTiles: 24 };
@@ -161,7 +161,7 @@ test("side-by-side panes start once both have painted and keep each pane at its 
 });
 
 test("loadPlaywright uses the project's own Playwright", async (t) => {
-  const project = await mkdtemp(path.join(os.tmpdir(), "walk-pw-"));
+  const project = tempFolder("walk-pw-");
   t.after(() => rm(project, { recursive: true, force: true }));
   const pkg = path.join(project, "node_modules", "playwright");
   await mkdir(pkg, { recursive: true });

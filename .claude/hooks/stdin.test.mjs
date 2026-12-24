@@ -7,9 +7,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { tempFolder } from "../../herdr-app/test/temp-folder.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const guards = fs.readdirSync(here).filter((name) => name.endsWith(".sh") && !name.endsWith(".test.sh"));
@@ -30,7 +30,7 @@ const bash = gitBash();
 // Stub gh, hc, and zsh, first on PATH. gh serves a PR body that names a
 // migration; hc puts t-worker under a terminal labeled tc.agent=hq; zsh calls
 // a script with BROKEN in it a parse error.
-const bin = fs.mkdtempSync(path.join(os.tmpdir(), "stdin-test-bin-"));
+const bin = tempFolder("stdin-test-bin-");
 fs.writeFileSync(
   path.join(bin, "gh"),
   '#!/bin/bash\n[ -z "$GH_ASKED" ] || : >"$GH_ASKED"\nprintf \'## Migration\\nRun it after deploy.\\n\'\n',
@@ -63,7 +63,7 @@ fs.cpSync(here, path.join(home, ".claude", "hooks"), { recursive: true });
 const shell = process.platform === "win32" ? bash : "sh";
 
 function feed(guard, command, env = {}, files = [], tool = "Bash") {
-  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), "stdin-test-"));
+  const cwd = tempFolder("stdin-test-");
   for (const file of files) fs.writeFileSync(path.join(cwd, file), "");
   const input = JSON.stringify({ tool_name: tool, cwd, tool_input: { command } });
   // HC_TERMINAL_ID off unless a case sets it, so the push guard stops before
