@@ -2,7 +2,7 @@
 // pointer does to one draws that row and not the whole list. Herdr cuts a draw off at about 50ms and lays a bar with an
 // error over the view (motion.js), and on a busy computer the longer a draw is, the likelier that gets.
 
-import { View } from "gpui-kit";
+import { View, div } from "gpui-kit";
 import { v_flex } from "gpui-base";
 import { checking, theme } from "herdr";
 import { dress } from "./look.js";
@@ -81,8 +81,11 @@ export class RowViews {
     this.keeps = new Set(keeps);
   } // By a row's id: { entity, draw, list }, and what the last whole draw drew.
 
-  drawing(cx, draw) {
+  // `most` is how many rows with no view yet are drawn here, about as many as are in sight. A row past those that says how `tall` it
+  // is leaves only its room until its view is there, a moment later, or a long list would draw each row twice as it first shows.
+  drawing(cx, draw, { most = Infinity } = {}) {
     this.now = new Map();
+    this.left = most;
     this.colors = JSON.stringify(theme()); // Part of every row's look.
     const el = draw();
     this.draws = this.now;
@@ -96,11 +99,12 @@ export class RowViews {
   // `over` is what the list draws over the row, on its box, one thing or a list of them, for a mark that turns (docs/mods.md, "What a drawing costs").
   // `look` is everything the row's looks come from, as one string. While it's the same the row isn't drawn again with the list,
   // so a page that adds rows as it's scrolled draws only those. Without one, it's drawn each time the list is.
-  row(t, id, draw, { look = null, over = null } = {}) {
+  row(t, id, draw, { look = null, over = null, tall = null } = {}) {
     if (checking()) return draw(t);
     if (this.now.has(id)) return draw(t); // A second one called the same: a view is one row's.
     this.now.set(id, { draw, list: t, look: look === null ? null : `${this.colors}\n${look}` });
     const own = this.views.get(id);
+    if (!own && --this.left < 0 && tall !== null) return div().h(tall).flex_none();
     return own
       ? v_flex().id(`view-${id}`).relative().flex_none().child(own.entity).children([over].flat().filter(Boolean))
       : draw(t);

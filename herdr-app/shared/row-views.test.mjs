@@ -108,6 +108,43 @@ test("the list draws none of its rows again once each is a view of its own", () 
   assert.deepEqual([...new Set(it.told)], ["a", "b"], "but tells each one, since what it shows can have changed");
 });
 
+test("a row past those in sight leaves its room until its view is there, and one that looks the same isn't told", () => {
+  host.reset({});
+  const views = new RowViews(),
+    waits = [],
+    told = [],
+    drew = [],
+    cx = {
+      new: (View, props) => nested(View, props, cx),
+      notify: (one) => told.push(one ? [...views.views].find(([, own]) => own.entity === one)[0] : "here"),
+      spawn() {},
+      timer: { after: (_ms, fn) => waits.push(fn) },
+    };
+  const looks = { a: "1", b: "1", c: "1" };
+  const draw = () =>
+    views.drawing(
+      cx,
+      () => {
+        const t = new Motion().on(theme(), cx);
+        const row = (id) =>
+          views.row(t, id, () => (drew.push(id), div().id(`the-${id}`).child(id)), { look: looks[id], tall: 60 });
+        return div().children(Object.keys(looks).map(row));
+      },
+      { most: 2 },
+    );
+  assert.equal(text(draw()), "ab");
+  waits.splice(0).forEach((fn) => fn(cx));
+  assert.deepEqual(told, ["here"]);
+  assert.equal(text(draw()), "abc");
+  told.length = 0;
+  waits.splice(0).forEach((fn) => fn(cx));
+  assert.deepEqual(told, []);
+  looks.b = "2";
+  draw();
+  waits.splice(0).forEach((fn) => fn(cx));
+  assert.deepEqual(told, ["b"]);
+});
+
 test("what a press on the view puts off is run on the view too, and drawn", async () => {
   // As in Herdr: a timer started in a task redraws nothing by its own `cx`.
   const timers = [],
