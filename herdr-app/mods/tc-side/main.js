@@ -79,6 +79,7 @@ import {
 import { figures } from "./shared/figures.js";
 import { BETWEEN, CELL, FOOT_UNDER, GLYPH, GROUP } from "./shared/folded.js";
 import { count } from "./shared/format.js";
+import { lineInset, sideLine } from "./shared/gaps.js";
 import { NEEDS, STOPPED, TAB_AGENTS, TAB_ASKS, TO_SEND, WORK } from "./shared/home-data.js";
 import { LEAVE } from "./shared/leave.js";
 import { TEXT, ROW, ICON, RAIL_W, dress, lookOf } from "./shared/look.js";
@@ -429,8 +430,7 @@ export default class SheetSide extends View {
       .size_full()
       .px(8)
       .items_center()
-      .border_t(1)
-      .border_color(t.border)
+      .map(sideLine(t, "top"))
       .child(
         alone
           ? this.button(t, "sheet-machines", "monitor", opens, openMachines)
@@ -563,8 +563,8 @@ export default class SheetSide extends View {
         div()
           .id("spaces-grip-line")
           .absolute()
-          .left(0)
-          .right(0)
+          .left(lineInset())
+          .right(lineInset())
           .bottom(0)
           .h(1)
           .bg(t.picked)
@@ -636,7 +636,7 @@ export default class SheetSide extends View {
         .max_h(most)
         .when(narrow || !cut, (el) => el.pb(end))
         .when(narrow, (el) => el.pt(this.overSpaces()))
-        .when(!narrow, (el) => el.border_b(1).border_color(t.border))
+        .when(!narrow, (el) => el.map(sideLine(t, "bottom")))
         .text_size(TEXT)
         // The part's box, for a space's menu to stay inside; the pointer crosses it to reach a row.
         .on_mouse_move((e) => {

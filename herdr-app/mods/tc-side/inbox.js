@@ -80,6 +80,7 @@ import { OWN_ANSWER, isAnswered, ownAnswers, sameQuestion, useWords } from "./sh
 import { selectable } from "./shared/select.js";
 import { changedDot } from "./shared/changed.js";
 import { count, day, momentTip } from "./shared/format.js";
+import { lineInset, sideLine, sidebarLine } from "./shared/gaps.js";
 import { HOME_ANSWERS, PRESS_LASTS, STOPPED } from "./shared/home-data.js";
 import { isAway, sayAway } from "./shared/tell-outside.js";
 import { tell, told } from "./shared/tell.js";
@@ -1154,8 +1155,7 @@ export class Inbox {
     this.fits = JSON.stringify(most);
     return part
       .min_h(LEAST_PX)
-      .border_b(1)
-      .border_color(t.border)
+      .map(sideLine(t, "bottom"))
       .child(this.rule(t, cx))
       .children(this.thrown(t, width))
       .child(this.heading(t, width))
@@ -1719,8 +1719,8 @@ export class Inbox {
       .id("rule-answer")
       .flex_none()
       .h(1)
-      .bg(t.border)
       .relative()
+      .child(sidebarLine(t))
       .child(
         lamp(t, "lamp-inbox", {
           hue,
@@ -1729,6 +1729,7 @@ export class Inbox {
           reach: this.laid.length ? LAMP_WIDE : LAMP_LOW,
           calm: LAMP_LOW,
           flares: true,
+          ends: lineInset(),
         }),
       );
   }

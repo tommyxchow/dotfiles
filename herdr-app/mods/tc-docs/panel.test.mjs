@@ -5562,6 +5562,27 @@ test("a question's picture stays up for a comment that's still going, and Escape
   }
 });
 
+test("a picture opened big covers the pane and no more, with its corners as the pane has them", async () => {
+  const { showPicture, shutPicture } = await loadMod("../shared/ask-picture.js"),
+    { docs, cx } = await open({ "looks.md": "# Looks\n" }, { props: { part: "picture", doc: { key: "x" }, index: 0 } }),
+    look = (pane_gaps) => {
+      host.state.layoutOptions = { pane_gaps };
+      showPicture("hq 7", { left: 392 }, { doc: { key: "x" }, index: 0 });
+      const [, { at, width }] = host.ran.findLast(([name]) => name === "openOverlay");
+      return {
+        left: at.x,
+        right: at.x + width,
+        round: Boolean(style(docs.alonePicture(dress(theme()), cx), "rounded")),
+      };
+    };
+  const apart = look("4"),
+    joined = look("off");
+  shutPicture(false);
+  assert.deepEqual([apart.left, apart.round], [392, true]);
+  assert.deepEqual([joined.left, joined.round], [393, false], "clear of the line beside the sidebar, and square");
+  assert.equal(joined.right - apart.right, 8, "and over to the window's side");
+});
+
 test("a question's picture, opened from the Inbox, is the picture view alone, and closing it leaves the docs that were open as they were", async () => {
   const body =
       "# Looks\n\nVerdict: needs you: one.\n\n## 7. Which look?\n\n![Two looks](two.png)\n\n- **a. A drop.** Recommended: exact.\n- **b. A dot.**\n",
@@ -5577,7 +5598,7 @@ test("a question's picture, opened from the Inbox, is the picture view alone, an
   );
   showPicture("hq 7", { left: 392 }, { doc: { key }, index: 1 });
   const [, spec] = host.ran.find(([name]) => name === "openOverlay");
-  assert.deepEqual([spec.mod, spec.kind, spec.at.x, spec.props.index], ["tc-docs", "window", 392, 1]);
+  assert.deepEqual([spec.mod, spec.kind, spec.at.x, spec.props.index], ["tc-docs", "window", 393, 1]);
   host.state.props = {
     ...spec.props,
     overlay: `overlay-${host.ran.findIndex(([name]) => name === "openOverlay") + 1}`,

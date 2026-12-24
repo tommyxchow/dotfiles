@@ -3,6 +3,7 @@
 // Every copy of the sidebar and of Docs shares which one is up: `of` is the question's id or the file, and `unsent` whether a comment on it waits.
 
 import { closeOverlay, focused, layout, openOverlay, run, settings, shared } from "herdr";
+import { apart } from "./gaps.js";
 import { HANDOFF, shownPage } from "./pages.js";
 import { findNode } from "./sidebar.js";
 
@@ -90,15 +91,16 @@ function openBig(of, left, card, picture) {
   const zoom = settings().zoom ?? 1,
     { width, height } = windowSize(),
     top = px("tabs", 46),
-    margin = px("sheet-right-margin", 8);
+    past = (id) => (apart() ? px(id, 8) : 0), // What's kept clear beside and under the pane,
+    from = left + (apart() ? 0 : 1); // and the line beside the sidebar.
   // `at` is in the window's own pixels, and the size isn't.
   const id = openOverlay({
     mod: "tc-docs",
     kind: "window",
     frame: "none",
-    at: { x: left * zoom, y: top * zoom },
-    width: width / zoom - left - margin,
-    height: height / zoom - top - px("work-bottom", 8),
+    at: { x: from * zoom, y: top * zoom },
+    width: width / zoom - from - past("sheet-right-margin"),
+    height: height / zoom - top - past("work-bottom"),
     props: { part: "picture", ...picture, card },
   });
   Object.assign(up, none, {

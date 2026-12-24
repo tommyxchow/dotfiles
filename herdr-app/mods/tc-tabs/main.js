@@ -37,20 +37,7 @@
 
 import { View, div, svg } from "gpui-kit";
 import { Button, h_flex } from "gpui-base";
-import {
-  spaces,
-  panes,
-  checking,
-  nextCommand,
-  run,
-  props,
-  theme,
-  window,
-  shared,
-  layout,
-  layoutOptions,
-  settings,
-} from "herdr";
+import { spaces, panes, checking, nextCommand, run, props, theme, window, shared, layout, settings } from "herdr";
 import { setShared } from "./shared/one-read.js";
 import { HIDDEN_WIDTH, HiddenTabs, hiddenHeight } from "./hidden.js";
 import { LOOKS_MS, NOTICE_PX, StripNotice } from "./strip-notice.js";
@@ -65,6 +52,7 @@ import { PASTE, pasteHere, rememberChat } from "./shared/paste.js";
 import { named } from "./shared/counted.js";
 import { COUNT, setCounting, startCounting } from "./shared/use-count.js";
 import { count } from "./shared/format.js";
+import { apart } from "./shared/gaps.js";
 import { textPx } from "./shared/lines.js";
 import { codeBeside, codeWords, codeWordsPx } from "./shared/code-font.js";
 import { LISTENS, OWN_KEYS } from "./shared/own-keys.js";
@@ -85,8 +73,8 @@ const TAB_HEIGHT = 35;
 const FOOT = 9;
 // With Pane gaps on, under Settings > Look, the panes are islands, and the ones of a split have an edge that Herdr draws and a tab can't
 // open. So the open tab is an island too, clear of the pane, and has no feet: they'd curve right beside the pane's own round corner. It
-// is one over a pane alone in its tab too, which has no edge, so the tab keeps its shape as you go from one to another.
-const islands = () => Number(layoutOptions().pane_gaps) > 0;
+// is one over a pane alone in its tab too, which has no edge, so the tab keeps its shape as you go from one to another. With none, a line
+// runs under the whole row and is the pane's top edge, and only the open tab is over it.
 // Files and Changes at the row's end, and how wide each is, with its name or as an icon alone.
 const PANEL_SIDES = [
     ["files", "Files", "mods/files/file.svg"],
@@ -769,10 +757,11 @@ export default class Tabs extends View {
       w = window(),
       zoom = settings().zoom;
     rememberWidth(root, sidebar);
-    // With the sidebar gone the sheet would touch the window's edge: give it the same margin as on the right.
-    const leftMargin = findNode(root, "sheet-left-margin");
-    if (leftMargin && Boolean(leftMargin.hidden) === Boolean(sidebar?.hidden))
-      run(sidebar?.hidden ? "layout.show" : "layout.hide", { id: "sheet-left-margin" });
+    // With the sidebar gone, panes that stand apart would touch the window's edge: they get the same margin as on the right.
+    const leftMargin = findNode(root, "sheet-left-margin"),
+      lone = Boolean(sidebar?.hidden) && apart();
+    if (leftMargin && Boolean(leftMargin.hidden) === lone)
+      run(lone ? "layout.show" : "layout.hide", { id: "sheet-left-margin" });
     // Old saved rails and a dragged-narrow sidebar can be smaller than the window buttons.
     const lightsPadding = Math.max(0, lightsRoom(root) - (sidebar?.hidden ? 0 : (sidebar?.size?.px ?? 0)));
     const enabled = shared("workspace.panels") ?? ["files", "changes"];
@@ -826,7 +815,7 @@ export default class Tabs extends View {
       }),
       pitch = each + gap;
     this.squeezed = pitch < NARROW - 10;
-    const island = islands();
+    const island = apart();
     const lookFor = ({ active: open }) => ({
       open,
       sheet: open && sheet,
@@ -1055,6 +1044,9 @@ export default class Tabs extends View {
         .min_w(0)
         .pl(left)
         .pr(right)
+        .when(!island, (el) =>
+          el.child(div().id("sheet-top-line").absolute().left(0).right(0).bottom(0).h(1).bg(t.border)),
+        )
         .when(Boolean(drag), (el) => el.cursor_grabbing())
         .on_size_change(({ width }, cx) => {
           if (width === this.rowWidth) return;

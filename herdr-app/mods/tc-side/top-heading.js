@@ -7,6 +7,7 @@ import { View, div } from "gpui-kit";
 import { v_virtual_list } from "gpui-base";
 import { settings } from "herdr";
 import { HEADING_BOTTOM, HEADING_TOP } from "./parts.js";
+import { sidebarLine } from "./shared/gaps.js";
 import { ROW } from "./shared/look.js";
 import { afterScroll } from "./shared/motion.js";
 
@@ -94,13 +95,8 @@ export class TopHeading {
       next ? [heading(id, next.to - TOP, live), heading(next.id, next.to, live)] : [heading(id, 0, live)];
     // The next section's own line, once it's here.
     const line = ({ past, next, end }) =>
-      div()
-        .absolute()
-        .left(0)
-        .right(0)
-        .h(1)
+      sidebarLine(t)
         .top(end - 1)
-        .bg(t.border)
         .opacity(next ? 1 : Math.min(1, past / LINE_IN));
     // What it covers of the list.
     const cover = ({ end }) =>

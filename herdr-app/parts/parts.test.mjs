@@ -57,6 +57,7 @@ const NOT_ALONE = {
   "TabStrip, Counted, Gists, ActivityLog, LogReader, ChatCopy": "keeps what the parts draw",
   PageRow: "the row over a page, drawn as the page's own",
   enlarges: "over a picture, only while a pointer is on it",
+  "sideLine, sidebarLine": "the lines between the sidebar's parts, which go by the window's layout",
   scrollBar: "there only while a pointer is on what scrolls",
   flare: "there only as something that failed comes in",
 };

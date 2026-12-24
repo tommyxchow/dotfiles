@@ -105,6 +105,13 @@ export function element(kind, arg) {
           };
         default:
           if (prop in target) return target[prop];
+          // As Herdr has it: a gradient is only for what's painted (shared/shapes.js), and the view stays as it was last drawn.
+          if (prop === "bg")
+            return (color) => {
+              if (color !== null && typeof color === "object") throw new TypeError("bg: unsupported argument type");
+              node.calls.push([prop, [color]]);
+              return proxy;
+            };
           if (prop.startsWith("on_") && rowsOf.list) throw new Error(`${prop} can't be set on a virtual list's row`);
           if (prop.startsWith("on_"))
             return (...args) => {

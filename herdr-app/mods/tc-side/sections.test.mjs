@@ -4843,7 +4843,9 @@ test("a heading held over the list or under it has the same space on every side 
   assert.equal(held(3).under, 4, "it comes down with the rows that go under it");
 
   const box = find(lay({ y: 0 }), "sections-below"),
-    [first] = kids(box);
+    // The line over them takes no room.
+    rows = kids(box).filter((el) => !style(el, "absolute")),
+    [first] = rows;
   assert.deepEqual(
     {
       over: style(box, "py") + (style(first, "mt") ?? 0),
@@ -4854,7 +4856,7 @@ test("a heading held over the list or under it has the same space on every side 
     EVEN,
   );
   assert.ok(
-    kids(box).every((el) => style(el, "h") === 28 && !style(el, "mt") && !style(el, "mb")),
+    rows.every((el) => style(el, "h") === 28 && !style(el, "mt") && !style(el, "mb")),
     "one right under another, like rows",
   );
 });

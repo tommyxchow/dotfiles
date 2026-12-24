@@ -277,10 +277,12 @@ test("with gaps between panes the open tab stands clear of its pane, and without
   const feet = (r) => findAll(r.draw(), (n) => n.kind === "svg" && n.arg.includes("/foot-")).length,
     tall = (r, id) => style(r.tab(id), "h"),
     edges = (r) => findAll(r.tab("one"), (n) => style(n, "border_1")).length,
-    wide = (r) => style(r.tab("one"), "w");
+    wide = (r) => style(r.tab("one"), "w"),
+    under = (r) => Boolean(find(r.draw(), "sheet-top-line"));
   const joined = await open(),
     was = wide(joined);
   assert.deepEqual([feet(joined), tall(joined, "one"), edges(joined)], [2, 35, 0]);
+  assert.ok(under(joined), "a line under the row, which the open tab is over");
   // Changed in Settings with the window open, it follows in the next draw.
   host.state.layoutOptions = { pane_gaps: "off" };
   assert.deepEqual([feet(joined), tall(joined, "one"), edges(joined)], [2, 35, 0]);
@@ -288,6 +290,7 @@ test("with gaps between panes the open tab stands clear of its pane, and without
     host.state.layoutOptions = { pane_gaps };
     assert.deepEqual([feet(joined), tall(joined, "one"), edges(joined)], [0, tall(joined, "two"), 1]);
     assert.equal(wide(joined), was);
+    assert.ok(!under(joined), "and nothing touches a card");
   }
 });
 

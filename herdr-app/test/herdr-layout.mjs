@@ -4,7 +4,14 @@ export function main() {
   return {
     id: "root",
     type: "row",
-    options: { pane_gaps: { kind: "choice", default: "off" }, space_marks: { kind: "choice", default: "dot" } },
+    options: {
+      pane_gaps: {
+        kind: "choice",
+        default: "off",
+        set: { 4: { main: { background: "chrome", content: { pane: { gap: 4 } } } }, 8: {}, 12: {} },
+      },
+      space_marks: { kind: "choice", default: "dot" },
+    },
     background: "sidebar",
     children: [
       {

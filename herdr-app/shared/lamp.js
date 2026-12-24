@@ -44,7 +44,8 @@ const highOf = (reach) => Math.ceil(2.1 * reach * TALL);
 // far it lights to each side, `calm` how far the green does where that's less, `up` how far over its box the lamp is, and `page`
 // whether it's over a page `wide` px wide, which it fades into on both sides. `inside` is for one with
 // another pane over it. `flares` is for a green that comes all at once, as the confetti does,
-// since the red is mostly out by then.
+// since the red is mostly out by then. `ends` is how far from each side the line it hangs from starts, where it doesn't reach them: the
+// light is gone by the side too, or it would be cut there with no line over it.
 export function lamp(
   t,
   id,
@@ -60,6 +61,7 @@ export function lamp(
     wide = 0,
     inside = false,
     flares = false,
+    ends = 0,
   },
 ) {
   const dark = isDark(t),
@@ -73,8 +75,9 @@ export function lamp(
       .w(wide)
       .h(wide * TALL)
       .text_color(at(color, part * by));
-  const lip = (color, wide) => [
-    solid(box(x - wide, 0, wide, 1, 0), across(at(color, 0), at(color, LIP * by))),
+  // Its light on the line itself starts no further out than the line does.
+  const lip = (color, wide, from = Math.max(x - wide, ends || -Infinity)) => [
+    solid(box(from, 0, x - from, 1, 0), across(at(color, LIP * by * (1 - (x - from) / wide)), at(color, LIP * by))),
     solid(box(x, 0, wide, 1, 0), across(at(color, LIP * by), at(color, 0))),
   ];
   const lit = ([core, near, far], reach, wide = 2 * reach) => [
@@ -111,6 +114,22 @@ export function lamp(
       ),
     )
     .child(shown("clear", CLEAR, hue === "needs" ? QUICK : hue !== "clear" ? STEPS : flares ? FLARES : COMES, calm))
+    .when(ends > 0, (el) => {
+      const wide = 2.5 * ends,
+        past = () => div().absolute().top(0).w(ends).h(1).bg(t.chrome),
+        side = (from, to) =>
+          div()
+            .absolute()
+            .top(1)
+            .w(wide)
+            .h(high)
+            .child(solid(box(0, 0, wide, high, 0), across(from, to)));
+      return el
+        .child(past().left(0))
+        .child(past().right(0))
+        .child(side(t.chrome, at(t.chrome, 0)).left(0))
+        .child(side(at(t.chrome, 0), t.chrome).right(0));
+    })
     .when(page, (el) =>
       el
         .child(solid(box(0, 0, FADES, high, 0), across(t.background, at(t.background, 0))))

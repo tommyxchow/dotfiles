@@ -6,6 +6,7 @@
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { run } from "herdr";
+import { apart } from "./shared/gaps.js";
 import { EDGE, ENDS, TALL, buttonPx, pageRow, pagesPlace, rowStart } from "./shared/page-buttons.js";
 import { lightsRoom, toggleSidebar } from "./sidebar.js";
 import { iconButton } from "./shared/buttons.js";
@@ -21,14 +22,16 @@ export function topRow(t, { narrow, width }) {
   // Folded, they take the whole row, so the button that unfolds it is at the foot of the agents (main.js). Left before the
   // button is made, or its highlight would think it was still drawn, and be lit when the sidebar opens.
   if (narrow && lights) return h_flex().size_full();
-  const label = narrow ? "Expand sidebar" : "Collapse sidebar";
+  const label = narrow ? "Expand sidebar" : "Collapse sidebar",
+    // The row's middle, in its 45 or 44 (make-layout.mjs), meets the tab labels' (46 - 35/2), one line across the top.
+    down = apart() ? 12 : 13;
   const toggle = pressed(
     iconButton("sheet-sidebar-toggle", "mods/workspace-chrome/sidebar.svg", true, t, () => toggleSidebar(), {
       title: label,
       keys: keysFor("layout.toggle", "sidebar"),
     }),
   );
-  if (narrow) return h_flex().size_full().justify_center().pt(12).items_center().child(toggle);
+  if (narrow) return h_flex().size_full().justify_center().pt(down).items_center().child(toggle);
   const find = () =>
     pressed(
       iconButton("sheet-search", "mods/tc-docs/search.svg", true, t, () => run(SEARCH.name, SEARCH.args), searchTip()),
@@ -37,10 +40,9 @@ export function topRow(t, { narrow, width }) {
     button = top ? buttonPx(width) : ROW;
   // Zoomed far out beside macOS's buttons there's no room for both, and search would slide under them.
   const ends = top || width - rowStart() - EDGE >= ENDS * ROW ? [find(), toggle] : [toggle];
-  // pt(12): the row's middle, in its 45, meets the tab labels' (46 - 35/2), one line across the top.
   return h_flex()
     .size_full()
-    .pt(12)
+    .pt(down)
     .pl(rowStart())
     .pr(EDGE)
     .items_center()

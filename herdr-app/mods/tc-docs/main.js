@@ -364,6 +364,7 @@ import { harnessIcon } from "./shared/app-icon.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { called } from "./shared/hq.js";
 import { clock, count, datesOf, day, daysAgo, momentTip, thousands } from "./shared/format.js";
+import { apart } from "./shared/gaps.js";
 import { drawnPx, textPx, twoLines, wide } from "./shared/lines.js";
 import { Wait } from "./shared/skeleton.js";
 import { freshSink } from "./kitchen-sink.js";
@@ -7518,7 +7519,7 @@ export default class Docs extends View {
     return div()
       .size_full()
       .relative()
-      .rounded(lookOf(t).box)
+      .when(apart(), (el) => el.rounded(lookOf(t).box))
       .bg(t.background)
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .child(

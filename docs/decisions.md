@@ -575,6 +575,15 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   two rows there, 76 pixels in place of 32. Alone in its tab there's no header
   (next entry), and the page draws the same row itself.
 
+- **Pane gaps is two looks, each whole (2026-12-24).** The line over the Inbox
+  ran up to the pane's round corner and stopped, and I said "there's a gap now
+  because the corner gets rounded". With gaps on, panes are cards that nothing
+  touches: every line of the sidebar starts and ends where its words do. With
+  none, everything is joined: the sheet is square and fills the window, one line
+  runs under the whole top row with only the open tab over it, and one runs
+  beside the sidebar. Herdr's own Off is half of each, with round corners and a
+  margin. The layout has the joined one and each gap takes it back
+  (`make-layout.mjs`), and `shared/gaps.js` has the lines.
 - **A session alone in its tab has one row over it, not two (2026-12-24).** The
   strip under the tabs had the same icon, name, mark and × as the open tab. Now
   only the panes of a split have it (`lone` in `make-layout.mjs`), and the

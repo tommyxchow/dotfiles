@@ -88,7 +88,46 @@ const LIGHTS = [15, 20.5];
 const OPTIONS = ["pane_gaps"];
 
 // The line around the pane you're in. Herdr's is a full blue frame, which ran along a page's light and cut it. Gray says it too, with the others dimmed.
-const FOCUS = { width: 1, color: "input" };
+// With no gaps it would lie right beside the lines that are there, so only the others being dimmed says it, and the line is as clear as any pane's.
+const FOCUS = { width: 1, color: "input" },
+  NO_FOCUS = { width: 1, color: "background" };
+
+// With Pane gaps off everything is joined, which Herdr's own look is half of: a sheet with round corners and a margin beside lines that
+// run into it. Ours is square and fills the window, with a line between it and the sidebar, and one under the whole top row. tc-tabs
+// draws that one in the last pixel of its row, where the open tab can cover it, so the sidebar's own is a pixel higher then too.
+// `joined` is what the layout has, and `apart` what each other choice puts back (shared/gaps.js has the rest).
+const joined = (root, tall) => ({
+    [root]: { divider: { width: 1, color: "border" } },
+    sheet: { corners: null },
+    "sheet-right-margin": { hidden: true },
+    "work-bottom": { hidden: true },
+    ...(tall && { "sidebar-top": { size: { px: tall - PAGES_OPEN - 1 } } }),
+  }),
+  apart = (root, tall) => ({
+    [root]: { divider: null },
+    "sheet-right-margin": { hidden: false },
+    "work-bottom": { hidden: false },
+    ...(tall && { "sidebar-top": { size: { px: tall - PAGES_OPEN } } }),
+  });
+// Pane gaps with that in each choice but Off, which has no patch of its own. Herdr refuses a layout with a choice that changes a part it
+// doesn't have, so one another version has renamed is left as it is. With no patches at all there's nothing to pick, and all is joined.
+const withApart = ({ set, ...option }, main, tall) => {
+  const there = ([id]) => nodeIn(main, id),
+    patched = ({ main: panes, ...nodes }) => ({
+      ...nodes,
+      main: { ...panes, content: { ...panes?.content, pane: { ...panes?.content?.pane, focus: FOCUS } } },
+      ...apart(main.id, tall),
+    });
+  return {
+    ...option,
+    set: Object.fromEntries(
+      Object.entries(set).map(([value, nodes]) => [
+        value,
+        Object.fromEntries(Object.entries(patched(nodes)).filter(there)),
+      ]),
+    ),
+  };
+};
 
 // The strip is only over the panes of a split. Herdr's is over a tab's one pane too, right under a tab that says the same.
 // What that costs: with no strip, Herdr doesn't carry a program's own background on to the sheet's edges and its tab.
@@ -101,6 +140,7 @@ export function tcLayout(main, version, { panels } = CUSTOM) {
   // The row over the sidebar and the pages' part under it are together as tall as the row of tabs, by that one's own number, so the
   // sidebar's first line and the top edge of the pane beside it are always one line.
   const tall = nodeIn(main, "tabs")?.size?.px;
+  const looks = joined(main.id, tall);
   const swap = (node) => {
     const ours = (content) =>
       content && OURS[content.mod] ? { ...content, mod: OURS[content.mod](content.props) } : content;
@@ -111,7 +151,7 @@ export function tcLayout(main, version, { panels } = CUSTOM) {
           ...node.content,
           pane: {
             ...node.content.pane,
-            focus: FOCUS,
+            focus: NO_FOCUS,
             lone: LONE,
             header: { ...node.content.pane.header, content: ours(strip) },
           },
@@ -119,12 +159,13 @@ export function tcLayout(main, version, { panels } = CUSTOM) {
       : ours(node.content);
     return {
       ...node,
+      ...looks[node.id],
       ...(content ? { content } : {}),
       ...(node.children
         ? {
             children: node.children.flatMap((child) =>
               child.id === "sidebar-top"
-                ? [{ ...swap(child), ...(tall && { size: { px: tall - PAGES_OPEN } }) }, PAGES]
+                ? [swap(child), PAGES]
                 : child.id === LISTS
                   ? [...panelsAt(panels, "top"), lists(child), ...panelsAt(panels, "bottom")]
                   : [swap(child)],
@@ -141,7 +182,11 @@ export function tcLayout(main, version, { panels } = CUSTOM) {
     terminal_menu: "tc-menu",
     toast: "tc-notice",
     tc_fonts: FONT_FILES,
-    options: Object.fromEntries(Object.entries(main.options ?? {}).filter(([name]) => OPTIONS.includes(name))),
+    options: Object.fromEntries(
+      Object.entries(main.options ?? {})
+        .filter(([name, { set }]) => OPTIONS.includes(name) && set)
+        .map(([name, option]) => [name, withApart(option, main, tall)]),
+    ),
     link_handlers: ["tc-docs", ...(main.link_handlers ?? [])],
     cloned_from: { name: "main", version },
   };

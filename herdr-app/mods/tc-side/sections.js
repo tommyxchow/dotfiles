@@ -27,6 +27,7 @@ import { dayOf } from "./shared/activity.js";
 import { CUSTOM } from "./shared/custom.js";
 import { toldIn } from "./shared/decision.js";
 import { day } from "./shared/format.js";
+import { lineInset, sideLine } from "./shared/gaps.js";
 import {
   ActivityLog,
   ChatCopy,
@@ -525,7 +526,13 @@ export class Sections {
     if (!any) return [];
     const key = `${id}.folded`,
       folded = localStorage.getItem(key) === "true";
-    const line = div().id(`rule-${id}`).flex_none().h(1).mx(-8).mt(RULE_TOP).bg(t.border);
+    const line = div()
+      .id(`rule-${id}`)
+      .flex_none()
+      .h(1)
+      .mx(lineInset() - 8)
+      .mt(RULE_TOP)
+      .bg(t.border);
     const press = (cx) => {
       localStorage.setItem(key, String(!folded));
       t.motion.fold(`rows-${id}`, folded, cx);
@@ -654,8 +661,7 @@ export class Sections {
       .flex_none()
       .px(8)
       .py(HEADING_TOP)
-      .border_t(1)
-      .border_color(t.border)
+      .map(sideLine(t, "top"))
       .children(
         headings.map((id) =>
           this.heading(
