@@ -1,11 +1,8 @@
 // The moment an agent finishes, as light on the mark that's already there: its amber ring turns into a bead of hot glass, which
 // cools to green and leaves the check. It plays once, as the turn ends in front of you. The check stays until you've opened that agent.
-//
-// One that ended while Herdr wasn't in front has nobody to play to. It leaves a small light behind its check instead, which stays
-// as it is until you've looked at that agent, so what finished without you is told from what you watched finish.
+// One that ended while Herdr wasn't in front has nobody to play to, so it has only the check.
 
 import { div, svg } from "gpui-kit";
-import { h_flex } from "gpui-base";
 import { isDark, mix } from "./look.js";
 import { NEXT } from "./motion.js";
 import { at, box, down, solid } from "./shapes.js";
@@ -16,13 +13,10 @@ const BEAD = "mods/tc-side/bead.svg",
 // It cools before it goes, and what goes shows the check that was under it all along.
 const COOLS = { duration: 620, delay: 180, easing: "ease-in-out" },
   GOES = { duration: 420, delay: 1040, easing: "ease-out" };
-// Looked at, a light left on goes out.
-const OUT = { duration: 400, easing: "ease-out" };
 
-// Which agents just finished, and which did so without you. The list tells it how each stands on every draw, with its own `cx`,
-// since it's the list that has to be drawn again and a row may have no view yet. `at` is "before" on the first draw after one
-// finished, "after" while that plays, "left" while its light waits for you, "seen" while that goes out, and null otherwise.
-// `checks` says whether it still has its check, which outlasts what played.
+// Which agents just finished. The list tells it how each stands on every draw, with its own `cx`, since it's the list that has to
+// be drawn again and a row may have no view yet. `at` is "before" on the first draw after one finished in front of you, "after"
+// while that plays, and null otherwise. `checks` says whether it still has its check, which outlasts what played.
 export class Finishes {
   constructor() {
     this.was = new Map();
@@ -37,21 +31,17 @@ export class Finishes {
     const was = this.was.get(id);
     this.was.set(id, state);
     if (state !== "done") {
-      const phase = this.at(id);
-      if (state !== "idle") this.now.delete(id); // It went on to something newer, which its mark says.
-      else if (phase === "left" && cx) this.goes(id, "seen", OUT.duration, cx);
-      else if (phase !== "seen") this.now.delete(id);
+      this.now.delete(id);
       return;
     }
     if (was !== "working" || !cx) return;
-    const one = this.set(id, missed ? "left" : "before");
-    if (!missed)
-      cx.timer.after(NEXT, (cx) => {
-        if (this.now.get(id) === one) {
-          this.goes(id, "after", PLAYS, cx);
-          cx.notify();
-        }
-      });
+    const one = this.set(id, missed ? "played" : "before");
+    if (missed) return;
+    cx.timer.after(NEXT, (cx) => {
+      if (this.now.get(id) !== one) return;
+      this.plays(id, cx);
+      cx.notify();
+    });
   }
   // One of its own each time, so a timer from the last one never ends the next.
   set(id, phase) {
@@ -59,28 +49,27 @@ export class Finishes {
     this.now.set(id, one);
     return one;
   }
-  goes(id, phase, ms, cx) {
-    const one = this.set(id, phase);
-    cx.timer.after(ms + 100, (cx) => {
+  plays(id, cx) {
+    const one = this.set(id, "after");
+    cx.timer.after(PLAYS + 100, (cx) => {
       if (this.now.get(id) !== one) return;
-      if (phase === "after") this.set(id, "played");
-      else this.now.delete(id);
+      this.set(id, "played");
       cx.notify();
     });
   }
-  // The list was folded away: one that ends now has no light once it's back. What was left on stays until `state` says you've opened it.
+  // The list was folded away: one that ends now doesn't play once it's back. Its check stays until `state` says you've opened it.
   folds(states) {
     this.was.clear();
-    for (const [id, { phase }] of this.now)
-      if (phase === "seen" || states.get(id) !== "done") this.now.delete(id);
-      else if (phase !== "left") this.set(id, "played");
+    for (const id of this.now.keys())
+      if (states.get(id) === "done") this.set(id, "played");
+      else this.now.delete(id);
   }
   at(id) {
     const phase = this.now.get(id)?.phase;
     return !phase || phase === "played" ? null : phase;
   }
   checks(id) {
-    return this.now.has(id) && this.at(id) !== "seen";
+    return this.now.has(id);
   }
 }
 
@@ -124,24 +113,3 @@ export function bead(t, id, phase, x, y) {
       ]),
     );
 }
-// What the light left on means, on hover.
-export const LEFT = "Finished while you were away";
-// The light left on, small enough to stay inside its row, or going out once you've looked. On a dark page it glows under the check.
-// On a pale one light is only a smudge, so there the check itself turns into a filled one, over the plain one.
-const DISC = 14;
-export const leftUnder = (t) => isDark(t);
-export const leftOn = (t, id, phase, x, y) =>
-  part(`${id}-left`, phase === "left", OUT).child(
-    isDark(t)
-      ? glow(at(t.finished, 0.85), 26, x, y)
-      : h_flex()
-          .absolute()
-          .left(x - DISC / 2)
-          .top(y - DISC / 2)
-          .size(DISC)
-          .items_center()
-          .justify_center()
-          .rounded_full()
-          .bg(t.finished)
-          .child(svg("mods/tc-docs/check.svg").size(10).flex_none().text_color(t.background)),
-  );

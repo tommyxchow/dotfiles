@@ -293,14 +293,14 @@ const LEFT = {
   labels: {},
 };
 
-test("an agent that finishes has its bead on its row in front of you, and a light if Herdr wasn't, one HQ runs with no tab too", async () => {
+test("an agent that finishes has its bead on its row in front of you, and only its check if Herdr wasn't, one HQ runs with no tab too", async () => {
   const { AgentList } = await loadMod("tc-side/agents.js"),
     { Motion } = await import("../../shared/motion.js");
-  for (const [tab, active, lights] of [
-    [true, true, "bead"],
-    [true, false, "left"],
-    [false, true, "bead"],
-    [false, false, "left"],
+  for (const [tab, active] of [
+    [true, true],
+    [true, false],
+    [false, true],
+    [false, false],
   ]) {
     const { cx, over } = context(),
       motion = new Motion(),
@@ -328,32 +328,22 @@ test("an agent that finishes has its bead on its row in front of you, and a ligh
     const list = new AgentList(cx, false),
       has = (id) => Boolean(find({ children: list.rows(Object.create(theme(), { motion: { value: motion } })) }, id));
     const case_ = JSON.stringify({ tab, active });
-    assert.equal(has(`t1-${lights}`), false, case_);
+    assert.equal(has("t1-bead"), false, case_);
     at("done");
-    assert.equal(has(`t1-${lights}`), true, case_);
+    assert.equal(has("t1-bead"), active, case_);
     const says = () =>
       text(find({ children: list.rows(Object.create(theme(), { motion: { value: motion } })) }, "agent-t1"));
-    if (lights === "bead") {
-      over();
-      assert.equal(has("t1-bead"), true, case_);
-      over();
-      assert.equal(has("t1-bead"), false, `${case_}: once`);
-      assert.match(says(), /Finished/, "it leaves its check");
-      at(tab ? "idle" : "seen");
-      assert.doesNotMatch(says(), /Finished/, "until you've opened it");
-      continue;
-    }
     over();
-    assert.equal(has("t1-left"), true, `${case_}: it waits`);
-    assert.match(says(), /Finished/, "and its check to stand behind");
+    assert.equal(has("t1-bead"), active, case_);
+    over();
+    assert.equal(has("finish-t1"), false, `${case_}: once`);
+    assert.match(says(), /Finished/, "it has its check");
     at(tab ? "idle" : "seen");
-    has("t1-left");
-    over();
-    assert.equal(has("t1-left"), false, `${case_}: gone once you've looked`);
+    assert.doesNotMatch(says(), /Finished/, "until you've opened it");
   }
 });
 
-test("one that finished as Herdr came back leaves its light, and one that's no longer listed is forgotten", async () => {
+test("one that finished as Herdr came back doesn't play, and one that's no longer listed is forgotten", async () => {
   const { AgentList } = await loadMod("tc-side/agents.js"),
     { Motion } = await import("../../shared/motion.js"),
     { cx } = context(),
@@ -374,26 +364,16 @@ test("one that finished as Herdr came back leaves its light, and one that's no l
   motion.seen();
   at(agent("t1", "done"));
   draw();
-  assert.equal(list.finishes.at("t1"), "left");
+  assert.deepEqual([list.finishes.at("t1"), list.finishes.checks("t1")], [null, true]);
   at();
   draw();
   assert.equal(list.finishes.now.size + Number(list.finishes.was.has("t1")), 0);
 });
 
-test("the light on one that finished while you were away says so, until you've opened it", async () => {
-  const page = await agentsPart([agent("t1", "done")]),
-    { finishes } = page.side.agents,
-    tip = () => find(page.draw(), "finish-t1")?.tip ?? null;
-  finishes.set("t1", "left");
-  assert.equal(tip(), "Finished while you were away");
-  finishes.set("t1", "after");
-  assert.equal(tip(), null, "one you watched");
-});
-
 test("an agent opened with the sidebar folded isn't counted as finished any more", async () => {
   const page = await agentsPart([agent("t1", "working")], { sidebarWidth: 48 }),
     { finishes } = page.side.agents;
-  finishes.set("t1", "left");
+  finishes.set("t1", "played");
   host.state.agents = [agent("t1", "idle")];
   page.draw();
   assert.equal(finishes.checks("t1"), false);

@@ -75,7 +75,7 @@ import { codeWords } from "./shared/code-font.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { LEAVE, LEAVE_GAP, leaveOf, leaveWords } from "./shared/leave.js";
 import { textPx } from "./shared/lines.js";
-import { Finishes, LEFT, bead, leftOn, leftUnder } from "./shared/finish.js";
+import { Finishes, bead } from "./shared/finish.js";
 import { TEXT, ICON, lookOf, nested } from "./shared/look.js";
 import { inProject, projectOf, showOnly } from "./shared/projects.js";
 import { NAME_GAP } from "./shared/session-line.js";
@@ -349,7 +349,7 @@ export class AgentList {
     this.cards = new HoverCards();
     this.finished = new Finished();
     this.views = null; // each row's own (shared/row-views.js), set by the view
-    this.finishes = new Finishes(); // which just finished, and which did without you
+    this.finishes = new Finishes(); // which just finished
     this.redraw = (cx) => cx.notify(); // for what a row changes in the list, set by the view
     this.still = null; // what holds the list still under the pointer (sidebar.js), set by the view
     this.work = null; // whose work is whose (work.js), set by the view before each draw
@@ -452,13 +452,13 @@ export class AgentList {
         : status;
   }
   // Its mark: work that's live keeps its check once the session rests.
-  // One that just ended has it too until you've opened it, for the bead to leave and its light to stand behind.
+  // One that just ended has it too until you've opened it, for the bead to leave.
   marked(k, status) {
     if (status !== "idle") return status;
     const steps = this.work?.of(k).steps;
     return steps && isShipped(steps) ? "shipped" : k && this.finishes.checks(k.address) ? "done" : status;
   }
-  // How it stands for its finish light. One with no tab, like what HQ runs, is listed as idle once it's done, since Herdr never
+  // How it stands for its bead and its check. One with no tab, like what HQ runs, is listed as idle once it's done, since Herdr never
   // hears that you've seen it. So it's done until you open it.
   ended(a) {
     return !a.tab &&
@@ -523,11 +523,10 @@ export class AgentList {
       .right(ROW_X + (words ? STATUS_PX - MARK_PX : 0) + (MARK_PX - RING_PX) / 2)
       .child(stateMark(t, "working"));
   }
-  // What stands on the same mark once it finished (finish.js): the light left on goes under it in dark, and the rest over it.
-  finishOver(t, a, words, over) {
-    const phase = this.finishes.at(a.address),
-      left = phase === "left" || phase === "seen";
-    if (!phase || (left && leftUnder(t)) === over) return [];
+  // The bead over the same mark, as it finishes in front of you (finish.js).
+  finishOver(t, a, words) {
+    const phase = this.finishes.at(a.address);
+    if (!phase) return [];
     return [
       div()
         .id(`finish-${a.address}`)
@@ -535,8 +534,7 @@ export class AgentList {
         .top(ROW_Y + (LINE_PX - MARK_PX) / 2)
         .right(ROW_X + (words ? STATUS_PX - MARK_PX : 0))
         .size(MARK_PX)
-        .map(tipOn(t, `finish-${a.address}`, phase === "left" && LEFT))
-        .child((left ? leftOn : bead)(t, a.address, phase, MARK_PX / 2, MARK_PX / 2)),
+        .child(bead(t, a.address, phase, MARK_PX / 2, MARK_PX / 2)),
     ];
   }
   // The room a row's words have, and what its name shares its line with, so the words for its step never leave it no room.
@@ -853,7 +851,6 @@ export class AgentList {
       })
       .on_click((_e, cx) => this.go(cx, () => open(a)))
       .relative()
-      .children(this.finishOver(t, a, inWords, false))
       .child(
         h_flex()
           .h(LINE_PX)
@@ -942,7 +939,7 @@ export class AgentList {
       )
       .when(Boolean(status), (el) => el.child(div().pl(indent).child(status)))
       .when(Boolean(under), (el) => el.child(div().pl(indent).child(under)))
-      .children(this.finishOver(t, a, inWords, true));
+      .children(this.finishOver(t, a, inWords));
     return this.carded(t, k, row, { name: title, status: a.status, since });
   }
 
