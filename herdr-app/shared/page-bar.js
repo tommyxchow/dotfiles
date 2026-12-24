@@ -648,19 +648,28 @@ export class PageBar {
   place(t, split) {
     const at = placeOf(this.pane) ?? split,
       glyph = (name) => svg(`${OWN}/${name}.svg`).size(ICON);
-    const rows = Object.entries(PLACES).map(([place, [name, label]], i) => ({
-      id: `place-${place}`,
-      label,
-      lead: glyph(name),
-      checked: place === usual(),
-      title: i === 0 ? "Where pages open" : null,
-      ...(whyNot(this.pane, place) ? { tip: whyNot(this.pane, place) } : { action: () => this.press(`move=${place}`) }),
-    }));
-    return this.places.render(t, glyph(amongMany(this.pane) ? "panels-top-left" : PLACES[at][0]), rows, {
-      width: 210,
-      tip: "Where pages open",
-      align: "right",
-      icon: true,
-    });
+    // Only while it's open: each asks Herdr for every pane, which was most of what a draw of this row took.
+    const rows = () => {
+      const off = whyNot(this.pane, "beside"); // The same for each side.
+      return Object.entries(PLACES).map(([place, [name, label]], i) => ({
+        id: `place-${place}`,
+        label,
+        lead: glyph(name),
+        checked: place === usual(),
+        title: i === 0 ? "Where pages open" : null,
+        ...(off && place !== "tab" ? { tip: off } : { action: () => this.press(`move=${place}`) }),
+      }));
+    };
+    return this.places.render(
+      t,
+      glyph(amongMany(this.pane) ? "panels-top-left" : PLACES[at][0]),
+      this.places.open ? rows() : [],
+      {
+        width: 210,
+        tip: "Where pages open",
+        align: "right",
+        icon: true,
+      },
+    );
   }
 }
