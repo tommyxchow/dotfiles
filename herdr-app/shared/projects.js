@@ -25,6 +25,8 @@ export const showOnly = (name) => write(ONLY, name);
 // A session's: by its address while it runs, else by its name, which the log knows of a closed one.
 export const projectOf = ({ address = null, name = null }) =>
   known().of[address] ?? known().names[name?.toLowerCase()] ?? null;
+// What was asked for is where the session that has it is.
+export const askIn = ({ by }) => projectOf({ name: by });
 // An entry of the log's, whose repo is only there on what was pushed or shipped. The rest have the session's name.
 export const projectIn = ({ repo = null, by = null }) =>
   repo ? (active().find((name) => name.toLowerCase() === repo.toLowerCase()) ?? repo) : projectOf({ name: by });

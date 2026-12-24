@@ -69,10 +69,10 @@ test("the headline counts what waits by its kind, and says so when nothing can b
   assert.equal(headlineOf({ ...CLEAR, quiet: { kind: "unknown", says: "Couldn't read HQ's questions" } }).clear, false);
   assert.equal(headlineOf({ ...CLEAR, quiet: null, older: 1 }).says, "1 older doc is waiting");
   assert.equal(headlineOf(null).says, "");
-  const asking = headlineOf({ ...CLEAR, requests: 1, quiet: { kind: "asks", says: "1 request needs you" } });
+  const asking = headlineOf({ ...CLEAR, requests: [{}], quiet: null });
   assert.deepEqual([asking.lead, asking.says, asking.needs], ["1", "request needs you", true]);
   assert.deepEqual(
-    [headlineOf(asks([doc(1)], { requests: 1 })).lead, headlineOf(asks([doc(1)], { requests: 1 })).says],
+    [headlineOf(asks([doc(1)], { requests: [{}] })).lead, headlineOf(asks([doc(1)], { requests: [{}] })).says],
     ["2", "things need you"],
   );
 });
@@ -438,6 +438,13 @@ test("an answer that didn't go says so on its line, and a line has a tooltip onl
     tip = (id) => findAll(page.at(`needs-question ${id}-card`), (el) => el.tip).map((el) => el.tip);
   assert.equal(text(page.at("needs-question 8-card")), `8. Which 8?${why}`);
   assert.deepEqual(tip("9"), []);
+  // It goes with its check at the press, and one that didn't go is red again.
+  const red = () => style(page.at("needs-question 7-red"), "opacity");
+  assert.equal(red(), 1);
+  need([answered("8")], { went: ["question 7"] });
+  assert.equal(red(), 0);
+  need([answered("7", { failed: why }), answered("8")]);
+  assert.equal(red(), 1);
   need([answered("7"), answered("8"), { ...answered("9"), title: `Which ${"of these many words ".repeat(12)}?` }]);
   assert.match(tip("9").join(), /^9\. Which of these many words .*\nRecommended A: The first$/s);
 });
@@ -1015,6 +1022,9 @@ test("the docs' room is there from the first draw, so nothing under it moves as 
     held = () => style(next.at("late-docs"), "h");
   assert.equal(held(), 120, "with the log there already");
   assert.equal(text(next.at("late-docs")), "Docs");
+  next.it.skeleton.docsWait.bars = 1;
+  assert.ok(next.at("docs-loading"), "with gray bars of its own");
+  next.it.skeleton.docsWait.bars = null;
   next.docs.docs = its;
   assert.equal(held(), undefined);
   assert.match(text(next.at("late-docs")), /How a release goes out/);
@@ -1998,6 +2008,7 @@ const saving = (answer = () => 0) => {
   return {
     calls,
     exec: async (_command, [, ...args]) => {
+      if (args[0] !== "ask") return { code: 1, stdout: "", stderr: "" }; // The page looks for its docs on a busy computer.
       calls.push(args.slice(1).join(" "));
       return { code: answer(args), stdout: "", stderr: "disk is full" };
     },
@@ -2059,6 +2070,69 @@ test("a request you don't need goes at once with an Undo, and is saved, in the o
   page.it.held.drop();
   assert.equal(page.at("asked-1"), null);
   assert.equal(page.it.list.settled.it.size, 0, "once the log has it there's nothing left to remember");
+});
+
+test("one you let go that a session brings back shows again, and an Undo holds while the list is held as it was", async () => {
+  const { exec } = saving(),
+    first = want(1, "needs-you", HOUR, { more: "Pick one" }),
+    list = [first, want(2, "next")],
+    page = await mod({ ...shared(CLEAR, work()), asked: list, exec, height: 2100 }),
+    later = (ms) => {
+      const at = Date.now() + ms;
+      Date.now = () => at;
+    };
+  page.click("asked-1");
+  page.click("asked-1-drop");
+  await page.settle();
+  later(60_000); // Home was out of sight, and the log is as it was again.
+  assert.match(text(page.at("asked-1")), /^Ask 1Pick one/);
+  assert.equal(page.it.list.settled.it.size, 0);
+
+  page.click("asked-1");
+  page.click("asked-1-drop");
+  await page.settle();
+  list.shift();
+  page.it.held.hold([...list], Date.now()); // The pointer came on after the log had it.
+  page.click("asked-1-undo");
+  await page.settle();
+  for (const ms of [3000, 6000, 1000, 9000]) {
+    later(ms);
+    if (list.length === 1 && ms === 6000) list.unshift({ ...first });
+    assert.ok(page.at("asked-1"), "with the list held as it was without it");
+  }
+});
+
+test("an Undo of what was never saved says nothing", async () => {
+  const { calls, exec } = saving(() => 1),
+    notes = [],
+    page = await mod({
+      ...shared(CLEAR, work()),
+      asked: [want(1, "needs-you", HOUR, { more: "Pick one" })],
+      exec,
+      notify: (note) => notes.push(note),
+      height: 2100,
+    });
+  page.click("asked-1");
+  page.click("asked-1-drop");
+  page.click("asked-1-undo");
+  await page.settle();
+  assert.deepEqual([calls, notes], [["1 dropped --own"], []]);
+  assert.match(text(page.at("asked-1")), /^Ask 1Pick one/);
+});
+
+test("what you marked as done yourself isn't news to you", async () => {
+  const done = (more) => ({
+      ...shared(CLEAR, work()),
+      localStorage: LOOKED,
+      height: 2100,
+      asked: [want(1, "done", 1000, more)],
+    }),
+    dot = async (more) => {
+      const page = await mod(done(more));
+      return page.it.looked.isNews(page.it.log.asks[0]);
+    };
+  assert.equal(await dot({}), true);
+  assert.equal(await dot({ before: { stands: "needs-you" } }), false);
 });
 
 test("a right-click offers the same on what nobody is on yet, and Mark as done", async () => {
@@ -2230,6 +2304,15 @@ test("with one project shown, Home has its cards, agents and rows, still counts 
   );
   assert.match(text(quiet.draw()), /Nothing in shop needs you/);
   assert.equal(text(quiet.at("needs-elsewhere")), "1 in billing");
+  const wants = await mod(
+    shared(
+      { ...CLEAR, quiet: null, requests: [{ project: "billing" }, { project: "shop" }, { project: null }] },
+      work([]),
+      projects(["shop", "billing"], "shop"),
+    ),
+  );
+  assert.match(text(wants.draw()), /2requests need you/, "and so are your requests, where only those are listed");
+  assert.equal(text(wants.at("needs-elsewhere")), "1 more in billing");
 });
 
 test("with one project shown, what has none waits behind one line, but an ask or an agent that needs you says so", async () => {

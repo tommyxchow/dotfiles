@@ -32,8 +32,8 @@ export const STOPPED = "tc.side.stopped";
 export const TAB_ASKS = "tc.tabs.asks";
 export const TAB_AGENTS = "tc.side.tab-agents";
 
-// { at, open, requests, older, went, light, quiet, items }: what waits on the person, as the Inbox lists it. `requests` is how many of Your requests
-// need them that none of `items` is about, and `older` is how many docs have
+// { at, open, requests, older, went, light, quiet, items }: what waits on the person, as the Inbox lists it. `requests` has a
+// { project } for each of Your requests that needs them and that none of `items` is about, and `older` is how many docs have
 // waited since before yesterday, and `quiet` is { kind, says } when nothing does (Inbox's own words), and
 // `light` is what its lamp shows, { hue, waiting }. `went` has the
 // ids of the questions and agents that were dealt with, since one that only left `items` may have been taken back. Each item is

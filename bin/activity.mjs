@@ -28,7 +28,8 @@
 //                                 which gets a dot once it's live, and `--on none` takes that back. A session's own ask is by that session, and
 //                                 HQ says whose with `--by`. With nothing after `ask` it lists them.
 //                                 One that needs them takes something to press on Home: a `--link`, a `--by` to go to, or
-//                                 `--copy "<words>"` for what they have to paste. They can let one go there, which `back` takes back.
+//                                 `--copy "<words>"` for what they have to paste. `--question <number>` says which question it waits on, as
+//                                 many as you like, and their answers settle it. They can let one go there, which `back` takes back.
 //
 //   activity summary "<what's different now>" [--next "<what's coming>"] [--you "<what needs them>"] [--day YYYY-MM-DD]
 //                                 the day in a few words, on top of it in Activity. The last one of a day stands. A day past
@@ -69,9 +70,11 @@ import {
   LEAVE_OUT,
   REPORTS,
   SAME_WORK_MS,
+  answersOf,
   askLine,
   askNumber,
   asksOf,
+  heardIn,
   dayFile,
   dayIn,
   dayOf,
@@ -111,7 +114,9 @@ export function append(line, now = Date.now(), dir = logDir(), { day = dayOf(now
   // The day's first line is a good moment to let the oldest day go. What was asked for and is still open comes along,
   // since Home reads only the last days, and an ask nobody has touched in a while is the one that's forgotten.
   if (!fs.existsSync(file)) {
-    const open = asksNow(dir).filter(isOpen);
+    // What they've answered goes along as that, since the answer is in a day that's read no more after a while.
+    const lines = linesIn(dayTexts(dir)),
+      open = heardIn(asksOf(lines), answersOf(lines)).filter(isOpen);
     if (open.length) fs.appendFileSync(file, `\n${open.map((one) => JSON.stringify(askLine(one))).join("\n")}\n`);
     prune(dir, now);
   }
@@ -192,7 +197,7 @@ const USAGE = `usage: activity [--json] [YYYY-MM-DD]
        activity times [YYYY-MM-DD]
        activity add <${KINDS.map((kind) => kind.id).join("|")}> "<title>" [--more "<text>"] [--link <url or file>]... [--by <name>] [--id <id>]
        activity answer <20c | 170>... [--note "<their words>"] [--doc <path>]
-       activity ask ["<what they asked for>" | <number>] [${ASK_STANDS.join("|")}] ["<why, or what came of it>"] [--link <url or file>]... [--by <name>] [--words "<better words>"] [--replaces <number>] [--on <part>] [--copy "<words to paste>"]
+       activity ask ["<what they asked for>" | <number>] [${ASK_STANDS.join("|")}] ["<why, or what came of it>"] [--link <url or file>]... [--by <name>] [--words "<better words>"] [--replaces <number>] [--on <part>] [--copy "<words to paste>"] [--question <its number>]...
        activity ask <number> back
        activity summary "<what's different now>" [--next "<what's coming>"] [--you "<what needs them>"] [--day YYYY-MM-DD]`;
 
@@ -279,6 +284,7 @@ function ask(args, now = Date.now()) {
       replaces: { type: "string" },
       on: { type: "string" },
       copy: { type: "string" },
+      question: { type: "string", multiple: true },
       own: { type: "boolean" },
     },
   });
@@ -296,12 +302,15 @@ function ask(args, now = Date.now()) {
     for (const one of gone) console.log(`${String(one.number).padStart(4)}  ${one.title}`);
     return;
   }
+  const leaveIt = ({ number }) => {
+    throw new Misuse(
+      `they let ask ${number} go on Home, so leave it, or bring it back with \`activity ask ${number} back\``,
+    );
+  };
   const byNumber = (value) => {
-    const one = asks.find((ask) => String(ask.number) === value);
-    if (!one && letGo().some((ask) => String(ask.number) === value))
-      throw new Misuse(
-        `they let ask ${value} go on Home, so leave it, or bring it back with \`activity ask ${value} back\``,
-      );
+    const one = asks.find((ask) => String(ask.number) === value),
+      gone = !one && letGo().find((ask) => String(ask.number) === value);
+    if (gone) leaveIt(gone);
     if (!one) throw new Misuse(`no ask is number ${value}: \`activity ask\` lists them`);
     return one;
   };
@@ -334,7 +343,10 @@ function ask(args, now = Date.now()) {
     );
   if (rest.length) throw new Misuse(`what came of it goes in one pair of quotes, not also "${rest[0]}"`);
   const was = numbered ? byNumber(what) : asks.find((one) => alike(one.title) === alike(title)),
-    old = values.replaces === undefined ? null : byNumber(values.replaces);
+    old = values.replaces === undefined ? null : byNumber(values.replaces),
+    // Asked for again in the same words on a later day, it's a new one.
+    gone = !was && letGo().find((one) => alike(one.title) === alike(title) && dayOf(one.at) === dayOf(now));
+  if (gone) leaveIt(gone);
   if (old && old === was) throw new Misuse(`ask ${old.number} can't replace itself`);
   if (was && stands === undefined && !Object.keys(values).length)
     throw new Misuse(`that is ask ${was.number} already: say where it stands`);
@@ -347,6 +359,9 @@ function ask(args, now = Date.now()) {
     throw new Misuse(
       `${at} needs a few words after it: ${{ "needs-you": "what they have to do", answered: "the answer", "not-doing": "why not" }[at]}`,
     );
+  const questions = values.question?.map((id) => id.trim()),
+    odd = questions?.find((id) => !/^[a-z]{0,2}\d+$/i.test(id));
+  if (odd !== undefined) throw new Misuse(`--question takes a question's number, like 227, not "${odd}"`);
   if (values.copy?.length > COPY_MAX)
     throw new Misuse(
       `--copy has ${values.copy.length} characters and ${COPY_MAX} is the most: put it in a doc and --link that`,
@@ -360,10 +375,11 @@ function ask(args, now = Date.now()) {
     stands === "needs-you" &&
     !(links ?? was?.links)?.length &&
     !(values.copy ?? (was?.stands === stands && was.copy)) &&
+    !(questions ?? (was?.stands === stands && was.questions)) &&
     !(whose && whose !== "hq")
   )
     throw new Misuse(
-      'needs-you takes something they can press on Home: --link <the doc, picture or page>, --copy "<words to paste>", or --by <the session to go to>',
+      'needs-you takes something they can press on Home: --link <the doc, picture or page>, --copy "<words to paste>", --question <the number of the one that waits for them>, or --by <the session to go to>',
     );
   const said = {
       ...(says && { more: says }),
@@ -371,6 +387,7 @@ function ask(args, now = Date.now()) {
       ...(links && { links }),
       ...(values.on && { on: values.on }),
       ...(values.copy && { copy: typed(values.copy, "what to copy") }),
+      ...(questions && { questions }),
       ...(values.own && { own: true }),
     },
     change = (one, fields) => appendAsk({ id: one.id, asked: new Date(one.asked).toISOString(), ...fields }, now, one);

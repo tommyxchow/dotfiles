@@ -88,6 +88,7 @@ export const PARTS = {
     "copy-left-*": "Inbox: copy an answer that was left over",
     "put-away-*": "Inbox: put away",
     "dismiss-*": "Inbox: dismiss",
+    "inbox-requests": "Inbox: your requests that need you",
     "inbox-elsewhere": "Inbox: show other projects",
     "inbox-quiet": "Inbox: show what's quiet",
     "decided-all": "Inbox: all you decided",

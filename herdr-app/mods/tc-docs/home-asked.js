@@ -70,10 +70,10 @@ export class LastLook {
     else this.it = { ...this.it, at: now };
     localStorage.setItem(LOOKED, JSON.stringify(this.it));
   }
-  // One that was only added isn't news: you just asked it. One you open keeps its place and loses its dot, so no row moves
+  // One that was only added isn't news, since you just asked it, and neither is what you did to one yourself (`before`). One you open keeps its place and loses its dot, so no row moves
   // under your hand.
   isNews(ask) {
-    return Number.isFinite(this.it?.since) && ask.at > this.it.since && ask.at > ask.asked;
+    return Number.isFinite(this.it?.since) && ask.at > this.it.since && ask.at > ask.asked && !ask.before;
   }
   isNew(ask) {
     return this.isNews(ask) && !this.opened.has(`${ask.id} ${ask.at}`);
@@ -193,7 +193,7 @@ function cameOf(more, room, whole, most = LINES_MOST) {
 export function asked(t, view) {
   const { looked, list, at } = view,
     kept = view.held.asks ?? view.log.asks,
-    asks = list.settled.over(kept, (number) => t.motion.folds.has(`asked-${number}-gone`));
+    asks = list.settled.over(kept, view.log.asks, (number) => t.motion.folds.has(`asked-${number}-gone`));
   if (!asks.length) return null;
   for (const id of [...list.shuts])
     if (!t.motion.folds.has(`asked-group-${id}`)) {

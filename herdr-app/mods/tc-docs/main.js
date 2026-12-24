@@ -7778,6 +7778,7 @@ export default class Docs extends View {
     this.lookUp(cx);
     // Whichever page is up, so neither shows its skeleton once it's no longer waiting.
     this.wait.look(Boolean(this.docs || this.error), cx);
+    this.activity.log.hear();
     this.home.skeleton.look(this.activity.log.ready, Boolean(this.docs || this.error), cx);
     const want = shared(HANDOFF);
     if (want?.at > this.taken && this.isMine(want) !== false) {

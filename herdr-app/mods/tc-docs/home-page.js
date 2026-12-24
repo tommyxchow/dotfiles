@@ -44,6 +44,7 @@ import {
   namesKey,
   only,
   ours as oursOf,
+  askIn,
   projectIn,
   projectOf,
   unplaced,
@@ -95,11 +96,9 @@ const LISTS = new Set([reviews, loose, shipped, wrong, docs, decided, usage, rep
 // What a section is called where its usual name is taken: on Agents, and as wide as a page with nothing else for the side.
 const ON_AGENTS = "loose-agents",
   wideName = (part) => `${part.name}-wide`;
-// The log as the project that's shown has it, the same one until either is another, since what's drawn goes by that. An ask is where
-// the session that has it is.
+// The log as the project that's shown has it, the same one until either is another, since what's drawn goes by that.
 let scoped = null;
-const askIn = ({ by }) => projectOf({ name: by }),
-  asksYou = ({ stands }) => stands === "needs-you";
+const asksYou = ({ stands }) => stands === "needs-you";
 // A pull request's repo is in its address. Other work is where the sessions it could be from are.
 const workIn = ({ url, address, by }) => {
   const repo = /github[^/]*\/[^/]+\/([^/]+)\/pull\//.exec(url ?? "")?.[1];

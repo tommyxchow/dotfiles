@@ -11,6 +11,8 @@ import {
   KEEP_DAYS,
   answersIn,
   asksOf,
+  heardIn,
+  uncarded,
   dayIn,
   dayOf,
   entriesIn,
@@ -2131,6 +2133,12 @@ test("an ask that needs them takes something to press, and one they let go stays
 
   const [, was] = now();
   assert.equal(was.copy, "Plain words.");
+  assert.equal(ask("Pick a mood", "needs-you", "Pick 41", "--question", "41", "--question", "q2").stdout, "4\n");
+  assert.deepEqual(now()[3].questions, ["41", "q2"]);
+  assert.match(ask("4", "--question", "41 to 43").stderr, /a question's number, like 227, not "41 to 43"/);
+  ask("4", "working");
+  assert.equal(now()[3].questions, undefined, "it goes with where it stood");
+  ask("4", "dropped");
   ask("2", "dropped", "--own");
   assert.deepEqual(
     now().map(({ number }) => number),
@@ -2140,6 +2148,7 @@ test("an ask that needs them takes something to press, and one they let go stays
   const again = ask("2", "needs-you", "Paste it now");
   assert.equal(again.status, 64);
   assert.match(again.stderr, /they let ask 2 go on Home/);
+  assert.match(ask("Ask 1", "working").stderr, /they let ask 2 go on Home/, "nor by its words");
   assert.equal(ask("2", "back").stdout, "2\n");
   assert.deepEqual(now()[1], was);
   assert.equal(ask("2", "back").status, 64, "there's nothing more to take back");
@@ -2148,6 +2157,78 @@ test("an ask that needs them takes something to press, and one they let go stays
   assert.deepEqual(now()[1], was);
   ask("3", "dropped");
   assert.equal(ask("3", "back").status, 64, "only what they did themselves");
+});
+
+test("a request they've answered stays answered once the day of the answer is read no more", () => {
+  const dir = join(temp(), "activity"),
+    at = Date.parse("2026-12-01T18:00:00Z"),
+    asked = new Date(at).toISOString(),
+    write = (line, when) => append({ id: `w${when}`, ...line }, when, dir),
+    last = () =>
+      asksOf(
+        linesIn([
+          readFileSync(
+            join(
+              dir,
+              readdirSync(dir)
+                .filter((name) => name.endsWith(".jsonl"))
+                .sort()
+                .at(-1),
+            ),
+            "utf8",
+          ),
+        ]),
+      );
+  write({ id: "ask-1", asked, ask: "needs-you", title: "Pick a mood", more: "Pick 41", questions: ["41"] }, at);
+  write({ kind: "shipped", title: "Nothing to do with it" }, at + 86_400_000);
+  assert.equal(last()[0].stands, "needs-you");
+  assert.deepEqual(last()[0].questions, ["41"]);
+  write({ kind: "decided", title: "41a", answers: [{ id: "41", title: "Which?", pick: "a" }] }, at + 90_000_000);
+  write({ kind: "shipped", title: "Nor has this" }, at + 2 * 86_400_000);
+  assert.equal(last()[0].stands, "working");
+});
+
+test("a request is answered once all it asks of them is, and a question's card stands for the request that names it", () => {
+  const ask = (title, ...links) => ({ id: "ask-1", at: 10, stands: "needs-you", title, more: "", by: "hq", links }),
+    gave = (id, doc = null) => ({ id, doc, at: 20 }),
+    isHeard = (one, answers, needing) => heardIn([one], answers, needing)[0].stands === "working";
+  const on = (one, ...questions) => ({ ...one, questions });
+  assert.ok(isHeard(on(ask("Pick a mood"), "227"), [gave("227")]));
+  assert.ok(!isHeard(on(ask("Pick a mood"), "227", "228"), [gave("227")]));
+  assert.ok(isHeard(on(ask("Pick a mood"), "227", "228"), [gave("228"), gave("227")]));
+  assert.ok(!isHeard(ask("Pick 227"), [gave("227")]), "a number in words can be a count");
+  assert.ok(!isHeard({ ...on(ask("Pick a mood"), "227"), at: 30 }, [gave("227")]), "it was asked after that");
+
+  const [nav, cards] = ["C:/docs/nav/plan.md", "C:/docs/cards/plan.md"];
+  assert.ok(!isHeard(on(ask("Pick a menu", nav), "2"), [gave("2", cards)]), "each doc counts its own from 1");
+  assert.ok(isHeard(on(ask("Pick a menu", nav), "2"), [gave("2", nav)]));
+  const read = ask("Pick what you like in the nav plan", `${nav}#2`);
+  assert.ok(!isHeard(read, [gave("1", nav)], [{ path: nav }]), "it asks more");
+  assert.ok(!isHeard(read, [gave("1", nav)]), "or may, before that's known");
+  assert.ok(isHeard(read, [gave("1", nav)], [{ path: cards }]));
+  assert.ok(!isHeard(read, [], []), "with no answer at all it's something else it needs");
+  assert.ok(!isHeard({ ...read, copy: "Plain words." }, [gave("1", nav)], []), "it still has to be pasted");
+  assert.ok(!isHeard({ ...read, links: [nav, "https://a.test"] }, [gave("1", nav)], []), "nor is the page opened");
+  assert.ok(isHeard(ask("Audit the setup, 140 picks", nav), [gave("1", nav)], []));
+
+  const card = (number, path = null) => ({ kind: "question", number, path }),
+    counts = (one, ...cards) => uncarded([one], cards).length;
+  assert.equal(counts(on(ask("Pick a mood"), "227"), card("227")), 0);
+  assert.equal(counts(on(ask("Pick a mood"), "228"), card("227")), 1);
+  for (const words of [
+    "Pick 227",
+    "227: stop a service",
+    "Questions 226, 227 & 228",
+    "Question #227a",
+    "Say yes to 227.",
+  ])
+    assert.equal(counts(ask(words), card("227")), 0, words);
+  for (const words of ["Pick 228", "The 227px card", "Ready at 2:27pm", "Use 2.227"])
+    assert.equal(counts(ask(words), card("227")), 1, words);
+  assert.equal(counts(ask("Pick 227", nav), { kind: "doc", path: nav }), 0, "a doc's card has no number");
+  assert.equal(counts(ask("Audit the setup, 140 picks", nav), { kind: "doc", path: nav }), 0);
+  assert.equal(counts(ask("Answer question 2", nav), card("2", cards)), 1);
+  assert.equal(counts(ask("Answer question 2", nav), card("2", nav)), 0);
 });
 
 test("what was asked for is kept with where it stands, and a change names only what's new", () => {

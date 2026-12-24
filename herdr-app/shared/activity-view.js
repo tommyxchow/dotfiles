@@ -3,14 +3,14 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { home, readTextFile, run, terminals, watchFolder } from "herdr";
+import { home, readTextFile, run, shared, terminals, watchFolder } from "herdr";
 import * as fs from "fs/promises";
 import {
   ACTIVITY_DIR,
+  Heard,
   REPORTS,
   answersOf,
   asksOf,
-  heardIn,
   dayIn,
   dayOf,
   entriesOf,
@@ -31,6 +31,7 @@ import { linkTip } from "./link-says.js";
 import { linksIn } from "./links.js";
 import { codeWords } from "./code-font.js";
 import { inDocs } from "./docs-open.js";
+import { NEEDS_DOCS } from "./docs-page.js";
 import { appsIn } from "./harness.js";
 import { ICON, TEXT, lookOf } from "./look.js";
 import { openOrSay, partsOf } from "./open-file.js";
@@ -160,6 +161,7 @@ export class ActivityLog extends LogReader {
     this.entries = [];
     this.pushes = new Map();
     this.asks = [];
+    this.heard = new Heard();
     this.summaries = new Map();
     this.apps = appsIn([]);
     this.more = false;
@@ -176,12 +178,13 @@ export class ActivityLog extends LogReader {
       from = this.from(before),
       apps = appsIn(lines), // A session's closing line can say its harness and add no entry.
       pushes = pushesIn(lines),
-      asks = heardIn(asksOf(lines), answersOf(lines)),
+      asks = asksOf(lines),
       summaries = summariesOf(lines),
       said = {
         entries: entriesOf(lines).filter((entry) => !from || entry.at >= from),
         pushes,
         asks,
+        answers: answersOf(lines),
         summaries,
         apps,
         links: linksIn(lines),
@@ -211,7 +214,8 @@ export class ActivityLog extends LogReader {
     await ready(this.shows(entries).slice(0, SCREENFUL), cx);
     if (turn < this.shown) return; // A later load was done first.
     this.shown = turn;
-    Object.assign(this, said, { ready: true, made });
+    Object.assign(this, said, { ready: true, made, wanted: said.asks });
+    this.hear();
     cx.notify();
     cx.spawn(async (cx) => {
       const any = await ready(entries, cx);
@@ -228,6 +232,10 @@ export class ActivityLog extends LogReader {
         if (this.began === began) this.began = null;
       }
     });
+  }
+  // `asks`, with what you've answered. A doc can run out of questions with nothing new in the log, so a draw calls this too.
+  hear() {
+    if (this.wanted) this.asks = this.heard.in(this.wanted, this.answers, shared(NEEDS_DOCS));
   }
   // The few words on a day, or none. What was next and what needed you go with the day itself, however long ago the log was read.
   summaryOf(day, today = dayOf(Date.now())) {

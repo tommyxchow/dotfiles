@@ -258,7 +258,7 @@ test("with nothing open Home gets Inbox's own words, which don't call an HQ it c
   const { at: _at, went: _went, ...says } = homeData(NEEDS);
   assert.deepEqual(says, {
     open: 0,
-    requests: 0,
+    requests: [],
     older: 0,
     light: { hue: "clear", waiting: 0 },
     quiet: { kind: "clear", says: "Nothing needs you" },
@@ -285,7 +285,7 @@ test("a request that needs you counts on Home and in the Inbox alike, once, till
         dir = `${home}/${ACTIVITY_DIR}`;
       mkdirSync(dir, { recursive: true });
       writeFileSync(`${dir}/${dayOf(at)}.jsonl`, lines);
-      const { side, tick } = await part("inbox", {
+      const { side, tick, cx } = await part("inbox", {
         home,
         readTextFile: async (path) => (path.endsWith("board.md") ? board : readFileSync(path, "utf8")),
       });
@@ -293,21 +293,33 @@ test("a request that needs you counts on Home and in the Inbox alike, once, till
       for (let i = 0; i < 100 && side.inbox.said === before; i++) await new Promise((done) => setTimeout(done, 5));
       tick();
       const { requests, light, quiet } = homeData(NEEDS);
-      return { requests, hue: light.hue, quiet: quiet?.says ?? null, side };
+      return { requests: requests.length, hue: light.hue, quiet: quiet?.says ?? null, side, cx };
     },
     clear = "## Needs you\n\n## Workers\n",
     paste = ask(1, "Save my taste", { more: "Paste it", copy: "Words" });
-  const { side, ...alone } = await looked(clear, log(paste, ask(2, "Pick one", { more: "Question 41 is open" })));
-  assert.deepEqual(alone, { requests: 2, hue: null, quiet: "2 requests need you" });
-  assert.equal(side.inbox.quiet(side.inbox.answers()).page, "home");
-  const { side: _side, ...carded } = await looked(
+  const { side, cx, ...alone } = await looked(clear, log(paste, ask(2, "Pick one", { more: "Question 41 is open" })));
+  assert.deepEqual(alone, { requests: 2, hue: "needs", quiet: null });
+  const row = () => find(side.render(cx), "inbox-requests");
+  assert.equal(text(row()), "2 requests need you");
+  assert.match(text(find(side.render(cx), "section-answer")), /^Inbox2/, "its heading says the number Home does");
+  const {
+    side: both,
+    cx: _cx,
+    ...carded
+  } = await looked(
     "## Needs you\n\n- 41. nav: push it? (a, pick: yes / b: no)\n",
     log(paste, ask(2, "Pick one", { more: "Question 41 is open" })),
   );
   assert.equal(carded.requests, 1, "its card already counts");
-  const { side: _other, ...heard } = await looked(
+  assert.match(text(find(both.render(cx), "section-answer")), /^Inbox2/, "and one beside an open question counts too");
+  assert.equal(text(find(both.render(cx), "inbox-requests")), "1 request needs you");
+  const {
+    side: _other,
+    cx: _its,
+    ...heard
+  } = await looked(
     clear,
-    log(ask(2, "Pick one", { more: "Question 41 is open" }), {
+    log(ask(2, "Pick one", { more: "Question 41 is open", questions: ["41"] }), {
       id: "a",
       at: new Date().toISOString(),
       kind: "decided",
@@ -316,6 +328,36 @@ test("a request that needs you counts on Home and in the Inbox alike, once, till
     }),
   );
   assert.deepEqual(heard, { requests: 0, hue: "clear", quiet: "Nothing needs you" });
+});
+
+test("answering a question settles its request at the press, while the answer is still on its way", async () => {
+  const at = Date.now() - 60_000,
+    home = tempFolder("side-asks-"),
+    dir = `${home}/${ACTIVITY_DIR}`,
+    asked = new Date(at).toISOString();
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    `${dir}/${dayOf(at)}.jsonl`,
+    `${JSON.stringify({ id: "ask-2", at: asked, asked, ask: "needs-you", title: "Push the nav", questions: ["41"] })}\n`,
+  );
+  const { side, tick, cx } = await part("inbox", {
+    home,
+    exec: () => new Promise(() => {}),
+    readTextFile: async (path) =>
+      path.endsWith("board.md")
+        ? "## Needs you\n\n- 41. nav: push it? (a, pick: yes / b: no)\n"
+        : readFileSync(path, "utf8"),
+  });
+  for (let i = 0; i < 100 && !side.inbox.asks.length; i++) await new Promise((done) => setTimeout(done, 5));
+  tick();
+  const says = () => {
+    const { open, requests, light } = side.inbox.forHome();
+    return [open, requests.length, light.hue];
+  };
+  assert.deepEqual(says(), [1, 0, "needs"]);
+  find(side.render(cx), "question-row-41").handlers.on_click({}, cx);
+  for (const id of ["choice-41-a", "send-41"]) find(side.render(cx), id).handlers.on_click({}, cx);
+  assert.deepEqual(says(), [0, 0, null]);
 });
 
 test("Home hears of the Inbox's lamp turning at once, not at its next second", async () => {
@@ -576,6 +618,19 @@ test("with two projects on the go the Inbox says whose each row is, and with one
   assert.doesNotMatch(words(), /Which date/);
   assert.equal(text(find(side.render(cx), "inbox-elsewhere")), "2 more in billing");
   assert.equal(homeData(NEEDS).open, 4, "all that waits still counts");
+  host.state.shared["tc.projects"] = { ...known, names: { ...known.names, menu: "app", dates: "billing" } };
+  side.inbox.asks = ["menu", "dates", "hq"].map((by, i) => ({
+    number: i,
+    stands: "needs-you",
+    title: "Read it",
+    more: "",
+    by,
+    links: [],
+    at: 1,
+  }));
+  assert.equal(text(find(side.render(cx), "inbox-requests")), "2 requests need you", "those Home lists");
+  assert.equal(text(find(side.render(cx), "inbox-elsewhere")), "3 more in billing");
+  side.inbox.asks = [];
   find(side.render(cx), "inbox-elsewhere").handlers.on_click({}, cx);
   assert.equal(host.state.shared["tc.projects.only"], null);
   assert.match(words(), /Which date/);

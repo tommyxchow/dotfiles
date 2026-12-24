@@ -60,7 +60,7 @@ export const SAME_WORK_MS = 30 * 60_000;
 //
 // Something the person asked for is lines with an id like ask-12 and `asked`, when it was. The first says `ask`, where it
 // stands (ASK_STANDS), and `title`, the ask in plain words, and later ones only what changed: those two, `more`, what came
-// of it, `by`, who is on it, `links`, what to open, `copy`, words to paste somewhere, or `on`, the part of Herdr it changes (changed-parts.js). `kept`
+// of it, `by`, who is on it, `links`, what to open, `copy`, words to paste somewhere, `questions`, the numbers of those it waits on, or `on`, the part of Herdr it changes (changed-parts.js). `kept`
 // marks the whole of one, written again into a new day. `own` marks a change the person made on Home, like letting one go, which a line with
 // `back` takes back. None of them is an entry of the day.
 //
@@ -174,6 +174,7 @@ const FIELDS = {
   ask: (v) => (ASK_STANDS.includes(v) ? v : ""),
   on: oneLine,
   copy: text,
+  questions: (v) => (Array.isArray(v) && v.length ? v.map(oneLine).filter(Boolean) : null),
   own: (v) => v === true,
   back: (v) => v === true,
   asked: (v) => (typeof v === "string" && Date.parse(v)) || 0,
@@ -254,6 +255,7 @@ export function asksOf(lines, all = false) {
       stays = stands === was?.stands,
       on = line.on ?? was?.on,
       copy = line.copy ?? (stays ? was.copy : ""),
+      questions = line.questions ?? (stays ? was.questions : null),
       own = line.own ? was : stays && was.before;
     asks.set(number, {
       id: line.id,
@@ -268,20 +270,30 @@ export function asksOf(lines, all = false) {
       went: stays ? was.went : line.at,
       ...(on && { on }),
       ...(copy && { copy }),
+      ...(questions && { questions }),
       ...(own && { before: own }),
     });
   }
   return [...asks.values()].filter((one) => all || one.stands !== "dropped").sort((a, b) => a.number - b.number);
 }
-// Whether a question, { id, doc }, is what an ask waits on: the ask names its number, or names none and links to its doc.
-const NUMBERED = /\bquestions? #?([a-z]{0,2}\d+)/gi;
-const numbersIn = ({ title, more }) => [...`${title} ${more}`.matchAll(NUMBERED)].map(([, id]) => id.toLowerCase()),
-  slashed = (path) => path.replaceAll("\\", "/").replace(/#.*$/, "");
+const slashed = (path) => path.replaceAll("\\", "/").replace(/#.*$/, ""),
+  docsOf = ({ links }) => links.filter((link) => /\.md(?:#|$)/i.test(link)).map(slashed),
+  NUMBER = /(?<![\w.:/$-])[a-z]{0,2}\d+(?=[a-z]?(?![\w%/]|[.:]\d))/gi,
+  COUNTED_ON = 100;
+// Whether an ask is about a question, { id, doc }, or a doc's card, which has no number. Docs each count theirs from 1, so a small number is one of
+// the doc the ask links to.
 function isAbout(ask, { id, doc }) {
-  const numbers = numbersIn(ask);
-  return numbers.length
-    ? numbers.includes(id.toLowerCase())
-    : Boolean(doc) && ask.links.map(slashed).includes(slashed(doc));
+  const docs = docsOf(ask),
+    isIts = Boolean(doc) && docs.includes(slashed(doc)),
+    number = String(id ?? "").toLowerCase();
+  if (!number) return isIts;
+  // Its words can only say which card it stands beside. To be answered by one takes `questions`, since a number in words can be a count.
+  if (!ask.questions && isIts) return true;
+  const numbers = ask.questions ?? `${ask.title} ${ask.more}`.match(NUMBER) ?? [];
+  return (
+    numbers.some((one) => one.toLowerCase() === number) &&
+    (isIts || !doc || !docs.length || parseInt(number, 10) >= COUNTED_ON)
+  );
 }
 // Those that need the person and that no card of `items` (NEEDS in home-data.js) already stands for: the question, the doc, or the session it's about.
 export const uncarded = (asks, items) =>
@@ -290,20 +302,40 @@ export const uncarded = (asks, items) =>
       ask.stands === "needs-you" &&
       !items.some(
         ({ kind, from, number, path }) =>
-          (kind === "agent" && from === ask.by) || isAbout(ask, { id: String(number ?? ""), doc: path ?? "" }),
+          (kind === "agent" && from === ask.by) || isAbout(ask, { id: number, doc: path }),
       ),
   );
-// The same asks, with one whose question you have answered since being worked on, since whoever asked has it now.
-export function heardIn(asks, answers) {
+// The same asks, with one whose questions you have all answered since being worked on, since whoever asked has it now. `needing` is the docs that
+// still ask something (NEEDS_DOCS in docs-page.js), or undefined where that isn't known: one that only links to docs is answered once those ask no more.
+// One with words to paste is never answered by an answer.
+export function heardIn(asks, answers, needing) {
+  const open = needing && new Set(needing.map(({ path }) => slashed(path)));
   return asks.map((ask) => {
-    if (ask.stands !== "needs-you") return ask;
-    const heard = answers.filter((one) => one.at > ask.at && isAbout(ask, one));
-    // Of several, all of them.
-    if (!heard.length || !numbersIn(ask).every((id) => heard.some((one) => one.id.toLowerCase() === id))) return ask;
-    return { ...ask, stands: "working", more: "You've answered it", went: Math.max(...heard.map(({ at }) => at)) };
+    if (ask.stands !== "needs-you" || ask.copy) return ask;
+    const heard = answers.filter((one) => one.at > ask.at && isAbout(ask, one)),
+      docs = docsOf(ask),
+      isAll = ask.questions
+        ? ask.questions.every((id) => heard.some((one) => one.id?.toLowerCase() === id.toLowerCase()))
+        : docs.length > 0 &&
+          docs.length === ask.links.length &&
+          Boolean(open) &&
+          !docs.some((doc) => open.has(doc)) &&
+          heard.some(({ doc }) => doc && docs.includes(slashed(doc)));
+    return isAll
+      ? { ...ask, stands: "working", more: "You've answered it", went: Math.max(...heard.map(({ at }) => at)) }
+      : ask;
   });
 }
-export const askLine = ({ id, stands, title, more, by, links, on, copy, asked, at }) => ({
+// The last of those, kept until the log or what still asks is another, since a draw and each second ask for it.
+export class Heard {
+  in(asks, answers, needing) {
+    const key = JSON.stringify(needing?.map(({ path }) => path));
+    if (this.asks !== asks || this.answers !== answers || this.key !== key)
+      Object.assign(this, { asks, answers, key, now: heardIn(asks, answers, needing) });
+    return this.now;
+  }
+}
+export const askLine = ({ id, stands, title, more, by, links, on, copy, questions, asked, at }) => ({
   id,
   kept: true,
   ask: stands,
@@ -314,6 +346,7 @@ export const askLine = ({ id, stands, title, more, by, links, on, copy, asked, a
   ...(links.length && { links }),
   ...(on && { on }),
   ...(copy && { copy }),
+  ...(questions && { questions }),
   at: new Date(at).toISOString(),
 });
 export const ASK_LINKS_MOST = 4; // A row on Home has a button for each.

@@ -45,12 +45,12 @@ export function headlineOf(needs) {
   if (needs.stale) return { says: "Can't tell what needs you", needs: false };
   // Of the project that's shown, as the cards under it are, whose last line counts the rest.
   const items = kept(needs.items, (item) => item.project),
-    requests = needs.requests ?? 0, // In Your requests, further down, which lists every project's.
+    requests = kept(needs.requests ?? [], ({ project }) => project).length, // In Your requests, further down.
     open = needs.open - (needs.items.length - items.length) + requests,
     kinds = new Set([...items.map((item) => item.kind), ...(requests ? ["request"] : [])]),
     [one, many] = KINDS[kinds.size === 1 ? [...kinds][0] : "mixed"];
   if (open > 0) return { lead: String(open), says: open === 1 ? one : many, needs: true };
-  if (needs.open > 0) return { says: noneHere(), needs: false };
+  if (needs.open > 0 || needs.requests?.length) return { says: noneHere(), needs: false };
   if (needs.older > 0)
     return { says: count(needs.older, "older doc is waiting", "older docs are waiting"), needs: false, older: true };
   return { says: needs.quiet?.says ?? "", clear: needs.quiet?.kind === "clear", needs: false };
@@ -586,7 +586,7 @@ export function needs(t, view, cx) {
     : can
       ? [can.lead, can.rest].filter(Boolean).join(" ")
       : standsIn(work && { ...work, agents: view.ours(work.agents) }, view.toReview);
-  const away = elsewhere(needs?.items ?? [], (item) => item.project),
+  const away = elsewhere([...(needs?.items ?? []), ...(needs?.requests ?? [])], ({ project }) => project),
     mine = kept(needs?.items ?? [], (item) => item.project),
     keys = (view.asks.keys = keyed(mine, view.asks.keys)),
     items = mine.map((item) => ({ ...item, key: keys.get(item.id).key })),

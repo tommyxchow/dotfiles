@@ -63,6 +63,7 @@ import { agentCard, cardFacts } from "./shared/agent-card.js";
 import { LogReader } from "./shared/activity-view.js";
 import { NAME_GAP, goingTo, namedLines, namedPx, programAt, tipNaming } from "./shared/session-line.js";
 import {
+  askIn,
   elsewhere,
   here,
   inProject,
@@ -74,7 +75,7 @@ import {
   showOnly,
   usualIn,
 } from "./shared/projects.js";
-import { answersOf, asksOf, dayOf, heardIn, uncarded } from "./shared/activity.js";
+import { Heard, answersOf, asksOf, dayOf, uncarded } from "./shared/activity.js";
 import { isAnswered, sameQuestion } from "./shared/answer-text.js";
 import { selectable } from "./shared/select.js";
 import { changedDot } from "./shared/changed.js";
@@ -214,8 +215,6 @@ const andOf = (n) => (n ? ` and ${count(n, "comment")}` : "");
 // How many answers there are in what `takes` gives.
 const manyOf = (parts) => parts.reduce((sum, [, asks]) => sum + asks.length, 0);
 const isRemote = (k) => k.address.includes("/");
-// Where a press on what Inbox says beside its name goes, or null.
-const opensOf = ({ go, page }) => (go ? () => goTo(go) : page ? () => openPage(page) : null);
 const hqTerminal = () => terminals().find((k) => isHq(k) && !isRemote(k));
 
 // What a question recommends, for Home's card of it: the choice's letter and own words, and why.
@@ -261,6 +260,8 @@ export class Inbox {
     this.questions = [];
     this.lately = []; // The last few answered (shared/decision.js).
     this.asks = []; // Your requests that need you, which Home lists (`activity ask`).
+    this.requested = new Heard();
+    this.given = []; // Every answer in the same days of the log, to tell which of those you've answered.
     this.answered = []; // Every one of the last days.
     this.past = { rows: [], laid: [], scroll: ScrollHandle.new() }; // What the last draw had under Decided: none while it's closed, and null for `rows` with nothing in it at all.
     this.reads = new ReadsRow(this);
@@ -344,10 +345,10 @@ export class Inbox {
           if (one.doc && !(await this.onDocsPage(slash(one.doc))))
             Object.assign(one, { gone: slash(one.doc), doc: null });
         const apps = appsIn(lines),
-          asks = heardIn(asksOf(lines), answersOf(lines)).filter(({ stands }) => stands === "needs-you"),
+          asks = asksOf(lines).filter(({ stands }) => stands === "needs-you"),
           said = JSON.stringify([lately, [...apps.names], rows, asks]);
         if (said === this.said) return;
-        Object.assign(this, { apps, lately, asks, answered: all, said });
+        Object.assign(this, { apps, lately, asks, given: answersOf(lines), answered: all, said });
         cx.notify();
       }),
     );
@@ -561,7 +562,14 @@ export class Inbox {
         });
     const open = stopped.length + waiting.length + docs.length,
       missed = [...this.answering.missed(groups).map(({ says }) => says), ...left.map(leftOver)],
-      only = open === 1 && !missed.length ? stopped[0] : undefined;
+      // What needs you in Your requests that nothing here is about. Home counts it too, so both say one number.
+      requests = uncarded(this.requested.in(this.asks, this.given, shared(NEEDS_DOCS)), [
+        ...stopped.map(({ name }) => ({ kind: "agent", from: name })),
+        // One you've answered too, till whoever asked it has taken it off, or its request would need you again from the press on.
+        ...groups.flatMap((group) => group.asks.map((ask) => ({ number: ask.id, path: ask.path }))),
+        ...docs,
+      ]),
+      only = open === 1 && !missed.length && !requests.length ? stopped[0] : undefined;
     // One that's answered has left the list, unless it's opened again to change what was sent.
     const shown = groups
       .map((group) => ({
@@ -585,6 +593,7 @@ export class Inbox {
       older,
       waiting,
       open,
+      requests,
       missed,
       left,
       late: late.filter(waitsForDraft),
@@ -630,15 +639,14 @@ export class Inbox {
       .filter((one) => !asks.some((ask) => isAsk(one, ask)));
   }
 
-  // What Inbox says beside its name instead of a count: { kind, says, or, go, page }, where `or` has shorter
+  // What Inbox says beside its name instead of a count: { kind, says, or, go }, where `or` has shorter
   // words for a narrow sidebar.
   //   agent     one agent stopped on a prompt, with what it asks, and nothing else open
-  //   asks      only something in Your requests, on Home, which a press opens
   //   clear     nothing is asked of you anywhere, not even by an older doc
   //   unknown   a board this sidebar can't read may be asking, so it isn't called clear
   // Null while Herdr starts, and with older docs or an answer that waits for a draft, which have a line of their own. A machine that's
   // offline doesn't count, or one that stays off would hide the answer for good.
-  quiet({ open, older, only, missed = [], late = [], comments = [] }) {
+  quiet({ open, requests, older, only, missed = [], late = [], comments = [] }) {
     if (only)
       return {
         kind: "agent",
@@ -647,7 +655,7 @@ export class Inbox {
         or: [`${only.name} needs you`, "1 needs you"],
         go: only.address,
       };
-    if (open > 0 || missed.length || late.length || comments.length || loading()) return null;
+    if (open > 0 || requests.length || missed.length || late.length || comments.length || loading()) return null;
     const all = terminals();
     if (older > 0 || this.board === undefined || machines().some((m) => m.layout === "loading")) return null;
     const hq = hqTerminal(),
@@ -661,14 +669,6 @@ export class Inbox {
       all.some((k) => isHq(k) && k.address !== hq?.address)
     )
       return { kind: "unknown", says: "Couldn't read HQ's questions" };
-    const requests = this.asks.length;
-    if (requests)
-      return {
-        kind: "asks",
-        says: count(requests, "request needs you", "requests need you"),
-        or: [`${requests} on Home`],
-        page: "home",
-      };
     return { kind: "clear", says: CLEAR, or: ["All clear"] };
   }
 
@@ -677,7 +677,7 @@ export class Inbox {
     if (loading() || this.board === undefined) return null;
     this.sessions = this.agents(); // Home can ask before this has drawn.
     const answers = this.answers(),
-      { stopped, only, waiting, docs, open, older } = answers,
+      { stopped, only, waiting, docs, open, requests, older } = answers,
       titles = new Map(
         [...(shared(DOC_QUESTIONS) ?? []), ...(shared(NEEDS_DOCS) ?? [])].map((doc) => [doc.path, doc.title]),
       );
@@ -732,7 +732,7 @@ export class Inbox {
     ];
     return {
       open,
-      requests: uncarded(this.asks, items).length,
+      requests: requests.map((ask) => ({ project: askIn(ask) })),
       older,
       went,
       light: this.light(answers),
@@ -1256,12 +1256,14 @@ export class Inbox {
         ...[answers.only, ...answers.stopped].filter(Boolean).map((k) => `${k.name} needs you`),
         ...answers.waiting.map((ask) => ask.title),
         ...answers.docs.map((doc) => doc.title),
-      ];
+        ...(answers.requests.length ? [requestsSay(answers.requests.length)] : []),
+      ],
+      many = answers.open + answers.requests.length;
     const { card } = this,
       clear = this.quiet(answers)?.kind === "clear",
       lately = this.decided(answers).length > 0,
-      count = answers.open
-        ? div().text_size(16).font_semibold().text_color(t.needs_count).child(figures(answers.open, 16))
+      count = many
+        ? div().text_size(16).font_semibold().text_color(t.needs_count).child(figures(many, 16))
         : needsDot(t);
     motionOf(t)?.forget(LIST);
     // It stays until the last one has shown its check and gone, and while the pointer holds one that was taken back.
@@ -1423,10 +1425,11 @@ export class Inbox {
       this.inSight = new Set();
       return [];
     }
-    const { stopped: many, only, shown, docs, older, comments } = answers,
+    const { stopped: many, only, shown, docs, requests, older, comments } = answers,
       stopped = all && only ? [only] : many,
       place = (item) => this.projectOf(item),
-      away = elsewhere(this.waits(answers), place); // The card's heading has no words of its own to press.
+      mine = here(requests, askIn).length,
+      away = elsewhere([...this.waits(answers), ...requests.map((request) => ({ request }))], place); // The card's heading has no words of its own to press.
     this.usual = usualIn(this, "inbox", this.waits(answers).map(place));
     const items = this.asHeld(
       here(
@@ -1507,6 +1510,7 @@ export class Inbox {
         ),
       ),
       ...(away ? [row("elsewhere", this.away(t, away))] : []),
+      ...(mine ? [row("requests", this.requests(t, mine))] : []),
       ...(older ? [row("older", this.older(t, older))] : []),
       // In the card it goes on under what waits, in one list.
       ...(all && (lately.length || this.past.going.length)
@@ -1529,7 +1533,8 @@ export class Inbox {
       ...docs.map((doc) => ({ doc })),
     ];
   }
-  projectOf({ agent, ask, talk, doc }) {
+  projectOf({ agent, ask, talk, doc, request }) {
+    if (request) return askIn(request);
     return agent
       ? projectOf(agent)
       : ask
@@ -1659,13 +1664,13 @@ export class Inbox {
   // if it didn't go. A page that's sending holds its whole group, so only what has an answer counts as sent. There's no light while the
   // last of them are only on their way or still in the list.
   light(answers) {
-    const { groups, waiting, open, missed } = answers,
+    const { groups, waiting, open, requests, missed } = answers,
       sent = groups.flatMap((group) =>
         group.asks.filter(
           (ask) => waiting.includes(ask) && isAnswered(this.answering.answer(ask)) && this.answering.holds(group, ask),
         ),
       ),
-      left = open - sent.length + missed.length;
+      left = open + requests.length - sent.length + missed.length;
     return {
       hue: left > 0 ? "needs" : this.allGone(answers) && !this.answering.onWay() ? "clear" : null,
       waiting: left,
@@ -1706,7 +1711,7 @@ export class Inbox {
   celebrate() {
     if (!this.persist) return;
     const answers = this.answers(),
-      needs = answers.open > 0 || answers.missed.length > 0;
+      needs = answers.open + answers.requests.length > 0 || answers.missed.length > 0;
     const items = [
       ...[answers.only, ...answers.stopped]
         .filter(Boolean)
@@ -1755,10 +1760,10 @@ export class Inbox {
   // In the card it only names it, with no fold.
   heading(t, width, inCard = false) {
     const answers = this.answers(),
-      { groups, open } = answers,
+      { groups, open, requests } = answers,
       quiet = inCard && answers.only ? null : this.quiet(answers),
       closed = !inCard && this.folded();
-    const dot = quiet ? ["agent", "asks"].includes(quiet.kind) : open > 0 || answers.missed.length > 0,
+    const dot = quiet ? quiet.kind === "agent" : open + requests.length > 0 || answers.missed.length > 0,
       mark = inCard ? null : changedDot(t, "inbox"),
       room = width - SIDES_PX - (dot ? DOT_PX : 0) - (mark ? DOT_PX + 1 : 0);
     const fold = listed(answers)
@@ -1775,12 +1780,12 @@ export class Inbox {
     // that something needs you, so the rows under it are in ordinary colors.
     const el = heading(t, "answer", TITLE, {
       label: t.muted,
-      count: quiet ? 0 : open,
+      count: quiet ? 0 : open + requests.length,
       color: t.foreground,
       dot,
       mark: mark && div().flex_none().relative().top(-1).ml(1).child(mark),
       closed: fold && !inCard ? closed : null,
-      onClick: inCard ? null : (fold ?? (quiet && opensOf(quiet))),
+      onClick: inCard ? null : (fold ?? (quiet?.go ? () => goTo(quiet.go) : null)),
       extra: quiet && this.quietLine(t, quiet, room),
       end: closed ? [] : this.headingEnd(t, groups, open, room),
     });
@@ -1788,10 +1793,8 @@ export class Inbox {
   }
 
   // In the count's place, shorter on a narrow sidebar.
-  quietLine(t, quiet, wide) {
-    const { kind, says, or = [], app } = quiet,
-      opens = opensOf(quiet),
-      clear = kind === "clear",
+  quietLine(t, { kind, says, or = [], go, app }, wide) {
+    const clear = kind === "clear",
       room = wide - GAP - (clear ? ICON + 4 : app?.icon ? APP_PX : 0);
     const words = [says, ...or].find((some) => !twoLines(`${TITLE} ${some}`, TEXT, room).rest) ?? or.at(-1) ?? says,
       fits = words === says;
@@ -1803,11 +1806,11 @@ export class Inbox {
         .items_center()
         .font_normal()
         .when(!fits, (el) => el.map(tipOn(t, "inbox-quiet", says)))
-        // It goes to the agent, or to Home, even where a click on the rest of the heading folds the rows.
-        .when(Boolean(opens), (el) =>
+        // It goes to the agent even where a click on the rest of the heading folds the rows.
+        .when(Boolean(go), (el) =>
           el.cursor_pointer().on_click((_e, cx) => {
             cx.stop_propagation();
-            opens();
+            goTo(go);
           }),
         )
         .when(clear, (el) => el.child(svg(CHECK).size(ICON).flex_none().text_color(t.finished)))
@@ -1816,7 +1819,7 @@ export class Inbox {
           div()
             .min_w(0)
             .truncate()
-            .text_color(["clear", "agent", "asks"].includes(kind) ? t.muted : t.dim)
+            .text_color(clear || kind === "agent" ? t.muted : t.dim)
             .child(words),
         )
     );
@@ -3376,6 +3379,9 @@ export class Inbox {
   older(t, count) {
     return this.quietRow(t, "older-docs", `${count} older waiting`, () => openList());
   }
+  requests(t, many) {
+    return this.quietRow(t, "inbox-requests", requestsSay(many), () => openPage("home")).text_color(t.muted);
+  }
   // A way on under the rows, its words in line with theirs.
   quietRow(t, id, words, go) {
     return h_flex()
@@ -3448,8 +3454,9 @@ const unfold = () => {
   toggleSidebar();
 };
 // Whether it has rows to fold.
-const listed = ({ stopped, shown, docs, older, comments }) =>
-  stopped.length + shown.length + docs.length + older + comments.length > 0;
+const listed = ({ stopped, shown, docs, requests, older, comments }) =>
+  stopped.length + shown.length + docs.length + requests.length + older + comments.length > 0;
+const requestsSay = (many) => count(many, "request needs you", "requests need you");
 // The mark on a doc to read, which is quiet, since the heading's red dot says these need you, and its button says it's a doc.
 const docMark = (t) => h_flex().w(ICON).justify_center().child(div().size(6).rounded(3).bg(t.muted));
 // Whether an answer in the log is to a question here. Numbers are used again, by HQ each session and by a doc in its next
