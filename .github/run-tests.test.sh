@@ -29,6 +29,12 @@ split() {
 
 split "with nothing known of the push"
 out=$(bash "$run" shell); [ "$(ran | sort)" = "$every" ] || fail "with no part named, every suite runs"
+# One slow suite, and one half as slow, have a part each, and the rest share the third.
+printf '60 six.test.sh\n30 a/two.test.sh\n' >"$tmp/seconds"; export TEST_SECONDS="$tmp/seconds"
+split "with the seconds each takes known"
+out=$(bash "$run" shell 1/3); [ "$(ran)" = six.test.sh ] || fail "the slowest suite is alone in the first part"
+out=$(bash "$run" shell 2/3); [ "$(ran)" = a/two.test.sh ] || fail "and the next slowest in the second"
+unset TEST_SECONDS
 
 echo more >>a/one.sh; echo more >>a/shared.sh; echo more >>notes.md; echo "echo new" >new.test.sh
 out=$(bash "$run" changed)
@@ -52,6 +58,10 @@ grep -qx '::error::six.test.sh failed: FAIL  it broke' <<<"$out" || fail "and sa
 printf 'import test from "node:test";\ntest("adds up", () => {});\ntest("holds", () => { throw new Error("no"); });\n' >a/sum.test.mjs; git add a
 out=$(bash "$run" node 1/1) && fail "a red Node test fails the run"
 [ "$(grep '^::error::' <<<"$out")" = "::error::a Node test failed: holds" ] || fail "and is named, with no other"
+for name in two three four; do printf 'import test from "node:test";\ntest("in %s", () => {});\n' $name >a/$name.test.mjs; done; git add a
+out=$(for part in 1/3 2/3 3/3; do bash "$run" node "$part"; done)
+[ "$(grep -oE '(in (two|three|four)|adds up) \(' <<<"$out" | sort | tr '\n' ' ')" = "adds up ( in four ( in three ( in two ( " ] || fail "every Node test runs in exactly one part"
+git rm -qf a/two.test.mjs a/three.test.mjs a/four.test.mjs
 git commit -qam red && git update-ref refs/remotes/origin/main HEAD
 mkdir a/shared
 echo 'export const two = 2;' >a/shared/two.mjs; echo 'export * from "./shared/two.mjs";' >a/more.mjs

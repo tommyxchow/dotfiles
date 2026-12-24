@@ -1,0 +1,211 @@
+// What the docs-backup*.test.mjs files share: a throwaway home folder, with a folder standing in for GitHub. The tests are in three
+// files so that they run side by side, since each one starts Node and Git many times over.
+//   docs-backup.test.mjs         docs and memory notes, switching it on and off, and what a send says
+//   docs-backup-state.test.mjs   the activity log, HQ's notes and the retro's trend
+//   docs-backup-later.test.mjs   what changes after it was sent
+import assert from "node:assert/strict";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { dayOf } from "../herdr-app/shared/activity.js";
+import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
+
+export const at = (name) => fileURLToPath(new URL(name, import.meta.url));
+export const BACKUP = at("./docs-backup.mjs"),
+  HISTORY = at("./docs-history.mjs");
+// No sample hooks in the repos made here: they were a fifth of the files written, and Windows scans each one.
+process.env.GIT_TEMPLATE_DIR = "";
+export const PROJECT = "C--Users-me-app";
+// Made up, and put together here so that no scanner takes this file for one that holds a key.
+export const KEY = ["ghp", "a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8"].join("_");
+
+export function computer(
+  t,
+  { on = true, docs = { "nav/plan.md": "one\n" }, notes = { "MEMORY.md": "- a note\n" } } = {},
+) {
+  const dir = tempFolder("docs-backup-");
+  t.after(() => {
+    for (const file of holders.keys()) unreadable(file, false);
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  });
+  const github = path.join(dir, "github"),
+    remote = path.join(github, "me", "copy.git"),
+    state = path.join(dir, "home", ".local", "state");
+  const env = {
+    ...process.env,
+    HOME: path.join(dir, "home"),
+    USERPROFILE: path.join(dir, "home"),
+    HC_TERMINAL_ID: "",
+    DOCS_BACKUP_TEST: github,
+  };
+  const put = (file, text) => {
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, text);
+  };
+  const c = {
+    env,
+    remote,
+    docs: path.join(dir, "home", "docs"),
+    state: (file) => path.join(state, "docs-backup", file),
+    put: (file, text) => put(path.join(state, file), text),
+    words: (...lines) => put(path.join(state, "docs-backup", "work-words"), `${lines.join("\n")}\n`),
+    everything: () => c.git("cat-file", "--batch-all-objects", "--batch", "--buffer"),
+    doc: (file, text) => put(path.join(dir, "home", "docs", file), text),
+    note: (file, text, project = PROJECT) =>
+      put(path.join(dir, "home", ".claude", "projects", project, "memory", file), text),
+    noteFile: (file) => path.join(dir, "home", ".claude", "projects", PROJECT, "memory", file),
+    github: (says) =>
+      put(
+        path.join(github, "gh.mjs"),
+        `import fs from "node:fs"; fs.appendFileSync(${JSON.stringify(path.join(github, "asked"))}, process.argv.slice(2).join(" ") + "\\n"); console.log(${JSON.stringify(says)});`,
+      ),
+    asked: () => fs.existsSync(path.join(github, "asked")),
+    run: (...args) => {
+      const r = spawnSync(process.execPath, [BACKUP, ...args], { encoding: "utf8", env });
+      return { code: r.status, out: r.stdout + r.stderr };
+    },
+    turn: () =>
+      assert.equal(
+        spawnSync(process.execPath, [HISTORY, "hook"], { input: JSON.stringify({ session_id: "s" }), env }).status,
+        0,
+      ),
+    git: (...args) =>
+      execFileSync("git", ["--git-dir", remote, ...args], {
+        encoding: "utf8",
+        env,
+        stdio: ["ignore", "pipe", "pipe"],
+      }).trim(),
+    // With the options the header's command has, on a computer set as Git for Windows sets it.
+    clone: (branch, to) => {
+      const [, options] = /git clone (-c .+ -c \S+) -b docs /.exec(fs.readFileSync(BACKUP, "utf8")),
+        settings = path.join(dir, "gitconfig");
+      fs.writeFileSync(settings, "[core]\n\tautocrlf = true\n");
+      execFileSync("git", ["clone", "--quiet", ...options.split(" "), "-b", branch, remote, to], {
+        env: { ...env, GIT_CONFIG_GLOBAL: settings },
+      });
+    },
+    heads: () => c.git("for-each-ref", "--format=%(refname:short)").split("\n").filter(Boolean),
+    files: (branch) => c.git("ls-tree", "-r", "--name-only", branch).split("\n").filter(Boolean),
+    log: () => {
+      const folder = path.join(state, "activity");
+      return fs.existsSync(folder)
+        ? fs
+            .readdirSync(folder)
+            .filter((name) => name.endsWith(".jsonl"))
+            .flatMap((name) =>
+              fs
+                .readFileSync(path.join(folder, name), "utf8")
+                .split("\n")
+                .filter(Boolean)
+                .map((line) => JSON.parse(line)),
+            )
+        : [];
+    },
+  };
+  for (const [file, text] of Object.entries(docs)) c.doc(file, text);
+  for (const [file, text] of Object.entries(notes)) c.note(file, text);
+  put(path.join(dir, "home", ".claude", "projects", PROJECT, "session.jsonl"), "a transcript\n");
+  execFileSync("git", ["init", "--quiet", "--bare", "--initial-branch=docs", remote]);
+  c.github("true");
+  assert.equal(spawnSync(process.execPath, [HISTORY, "init"], { env }).status, 0);
+  if (on)
+    assert.deepEqual(c.run("on", "me/copy"), {
+      code: 0,
+      out: "On: this computer sends its docs, its memory notes, its activity log and HQ's notes to me/copy once a day.\n",
+    });
+  return c;
+}
+export const until = async (seen, what) => {
+  for (const end = Date.now() + 60_000; !seen(); await new Promise((done) => setTimeout(done, 100)))
+    assert.ok(Date.now() < end, what);
+};
+export const sent = (c) => {
+  const r = c.run("send");
+  assert.equal(r.code, 0, `${r.code}: ${r.out}`);
+  assert.match(r.out, /^Sent to /m);
+  return r.out;
+};
+
+// What HQ and the activity log keep, with the kinds of file beside them that stay here.
+// The days are recent ones, since the log lets go of old ones.
+export const [DAY, NEXT_DAY, LAST_DAY] = [3, 2, 1].map((ago) => dayOf(Date.now() - ago * 24 * 60 * 60_000));
+export const line = (one) => `\n${JSON.stringify(one)}\n`;
+export function history(c) {
+  c.put(`activity/${DAY}.jsonl`, line({ id: "a", title: "one", report: "a.md" }) + line({ id: "b", title: "two" }));
+  c.put("activity/reports/a.md", "the whole of one\n");
+  c.put("hq/board.md", "# Board\n");
+  c.put("hq/notes/deep/plan.txt", "a note\n");
+  c.put("hq/closes/seen/nav.md", "a close\n");
+  c.put("hq/closes-archive/nav.md", "an old close\n");
+  c.put("retro/trend.md", "- a day\n");
+  for (const file of [
+    "hq/board-before-trim.md",
+    "hq/notes/board-before-trim.md",
+    "hq/notes/memory-backup-1/x.md",
+    "hq/watch.json",
+    "hq/keep-awake.log",
+    "hq/closes/x.lock",
+    "retro/overkill.jsonl",
+    "gh/hosts.yml",
+  ])
+    c.put(file, "stays\n");
+}
+export const HISTORY_FILES = [
+  `activity/${DAY}.jsonl`,
+  "activity/reports/a.md",
+  "hq/board.md",
+  "hq/closes-archive/nav.md",
+  "hq/closes/seen/nav.md",
+  "hq/notes/deep/plan.txt",
+  "retro/trend.md",
+];
+
+// But for today's log, which only the backup itself writes in here.
+export const historyOf = (c) => c.files("state").filter((file) => file !== `activity/${dayOf(Date.now())}.jsonl`);
+
+export const day = (...entries) => entries.map(line).join("");
+export const lastOf = (c, file) => c.git("show", `state:${file}`);
+
+// On Windows another program holds the file for itself, since an administrator, as GitHub's runner is, reads one whose rights
+// say no.
+export const holders = new Map();
+// GitHub's runner still reads it, and what the holder said there is in the failure. Linux and a PC run these in full.
+export const ON_RUNNER =
+  process.platform === "win32" && process.env.CI ? "GitHub's Windows runner reads a file that's held" : false;
+export function unreadable(file, yes = true) {
+  if (process.platform !== "win32") return fs.chmodSync(file, yes ? 0 : 0o644);
+  if (yes) {
+    const said = path.join(tempFolder("held-"), "said"),
+      out = fs.openSync(said, "w");
+    holders.set(file, {
+      said,
+      child: spawn(
+        "powershell.exe",
+        [
+          "-NoProfile",
+          "-Command",
+          "for (;;) { try { $held = [IO.File]::Open($env:HELD, 'Open', 'Read', 'None'); $held.Lock(0, [long]::MaxValue); break } catch { $_.Exception.Message; [Threading.Thread]::Sleep(200) } }; 'held'; [Threading.Thread]::Sleep(300000)",
+        ],
+        { env: { ...process.env, HELD: file }, stdio: ["ignore", out, out], windowsHide: true },
+      ),
+    });
+    fs.closeSync(out);
+  } else holders.get(file).child.kill();
+  const reads = () => {
+    try {
+      fs.readFileSync(file);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  for (const end = Date.now() + 30_000; reads() === yes;) {
+    assert.ok(
+      Date.now() < end,
+      `${file} should ${yes ? "not " : ""}be readable by now: ${fs.readFileSync(holders.get(file).said, "utf8").slice(-600)}`,
+    );
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+  }
+  if (!yes) holders.delete(file);
+}

@@ -1,0 +1,268 @@
+// Tests for docs-backup: what changes after it was sent.
+// docs-backup.fixture.mjs has what they share. Run: node --test bin/docs-backup-later.test.mjs
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import fs from "node:fs";
+import path from "node:path";
+import {
+  DAY,
+  KEY,
+  LAST_DAY,
+  NEXT_DAY,
+  ON_RUNNER,
+  at,
+  computer,
+  day,
+  history,
+  lastOf,
+  line,
+  sent,
+  unreadable,
+} from "./docs-backup.fixture.mjs";
+
+test("a report and a name that turn out to be about work go from GitHub's history too", (t) => {
+  const c = computer(t);
+  history(c);
+  c.words("quill feather");
+  // Its line stayed for the key in it, so only the report went.
+  c.put(`activity/${DAY}.jsonl`, day({ id: "a", title: KEY, report: "a.md" }));
+  c.put("hq/notes/zebra.md", "fine\n");
+  sent(c);
+  assert.ok(c.files("state").includes("activity/reports/a.md"));
+  c.put(`activity/${NEXT_DAY}.jsonl`, day({ id: "a", more: "for quill feather" }));
+  sent(c);
+  assert.equal(c.git("log", "--format=", "--name-only", "state").includes("reports/a.md"), false);
+  fs.rmSync(c.state("../hq/notes/zebra.md"));
+  c.words("quill feather", "zebra");
+  sent(c);
+  assert.equal(c.git("log", "--format=", "--name-only", "state").includes("zebra"), false);
+});
+
+test("a key or a work word taken out of the log and its reports lets them go", (t) => {
+  const c = computer(t);
+  history(c);
+  c.put(`activity/${DAY}.jsonl`, day({ id: "a", title: KEY, report: "a.md" }));
+  c.put("activity/reports/a.md", `${KEY}\n`);
+  c.words("quill feather");
+  c.put(`activity/${NEXT_DAY}.jsonl`, day({ id: "b", title: "b here", report: "b.md" }));
+  c.put("activity/reports/b.md", "for quill feather\n");
+  sent(c);
+  assert.equal(c.everything().includes("b here"), false);
+  c.put(`activity/${DAY}.jsonl`, day({ id: "a", title: "clean now", report: "a.md" }));
+  c.put("activity/reports/a.md", "clean too\n");
+  c.put("activity/reports/b.md", "clean as well\n");
+  sent(c);
+  assert.match(lastOf(c, `activity/${NEXT_DAY}.jsonl`), /b here/);
+  assert.match(lastOf(c, `activity/${DAY}.jsonl`), /clean now/);
+  assert.equal(lastOf(c, "activity/reports/a.md"), "clean too");
+});
+
+test("a send that failed right after its commit is looked through again by the next", (t) => {
+  const c = computer(t);
+  history(c);
+  c.words("quill feather");
+  c.put("hq/notes/later.md", "for quill feather\n");
+  sent(c);
+  c.words("");
+  fs.rmSync(c.state("seen-state.json"));
+  fs.mkdirSync(c.state("seen-state.json"));
+  assert.equal(c.run("send").code, 1);
+  fs.rmdirSync(c.state("seen-state.json"));
+  c.words("quill feather");
+  sent(c);
+  assert.equal(c.git("log", "-p", "state").includes("for quill feather"), false);
+});
+
+test("a day that can't be read when a work word is new doesn't stay on GitHub with it", { todo: ON_RUNNER }, (t) => {
+  const c = computer(t);
+  history(c);
+  c.put(`activity/${DAY}.jsonl`, day({ id: "a", title: "quill feather" }, { id: "z", title: "fine" }));
+  sent(c);
+  c.words("quill feather");
+  unreadable(c.state(`../activity/${DAY}.jsonl`));
+  sent(c);
+  if (process.getuid?.() !== 0) assert.match(c.run("status").out, /\.jsonl \(can't be read\)/);
+  assert.equal(c.git("log", "-p", "state").includes("quill feather"), false);
+});
+
+test("a board that stops being saved is told of, once", (t) => {
+  const c = computer(t);
+  history(c);
+  c.put(`activity/${DAY}.jsonl`, day({ id: "ask-1", title: "an ask" }));
+  sent(c);
+  const ticket = "WIN" + "-11";
+  for (const file of ["hq/board.md", "hq/notes/deep/plan.txt", "hq/notes/new.md"])
+    c.put(file, `one\n${ticket} looks like a ticket\n`);
+  c.put(`activity/${NEXT_DAY}.jsonl`, day({ id: "ask-1", more: ticket }));
+  for (let i = 0; i < 2; i++) sent(c);
+  assert.deepEqual([lastOf(c, "hq/board.md"), lastOf(c, "hq/notes/deep/plan.txt")], ["# Board", "a note"]);
+  assert.match(lastOf(c, `activity/${DAY}.jsonl`), /an ask/, "only the line with the ticket stays");
+  const told = c.log().filter(({ by }) => by === "docs-backup");
+  assert.equal(told.length, 1);
+  assert.match(
+    told[0].more,
+    /^state\/hq\/board\.md \(ticket id, line 2\), state\/hq\/notes\/deep\/plan\.txt \(ticket id, line 2\)\. /,
+  );
+});
+
+test("a day of the log that hasn't changed isn't looked through again", (t) => {
+  const c = computer(t);
+  history(c);
+  sent(c);
+  // Its first look is what it goes by, so a mark put there shows that nothing looked again.
+  const seen = JSON.parse(fs.readFileSync(c.state("log-seen.json"), "utf8")),
+    of = seen.days[`activity/${DAY}.jsonl`];
+  of.hits.push({ at: 3, kind: "ticket id", line: 1, why: "hit:x" });
+  fs.writeFileSync(c.state("log-seen.json"), JSON.stringify(seen));
+  sent(c);
+  assert.equal(/"two"/.test(lastOf(c, `activity/${DAY}.jsonl`)), false);
+});
+
+test("an entry with a ticket in it sends nothing more of itself, and what GitHub had of it stays", (t) => {
+  const c = computer(t);
+  history(c);
+  const ticket = "QF" + "X-1234";
+  c.put(
+    `activity/${DAY}.jsonl`,
+    day({ id: "a", title: ticket, report: "a.md" }, { id: "b", title: "b so far", report: "b.md" }),
+  );
+  c.put("activity/reports/a.md", "a's whole story\n");
+  c.put("activity/reports/b.md", "b's whole story\n");
+  c.put(`activity/${NEXT_DAY}.jsonl`, day({ id: "a", more: "a's later line" }));
+  sent(c);
+  assert.equal(/a's whole story|a's later line/.test(c.everything()), false);
+  c.put(`activity/${NEXT_DAY}.jsonl`, day({ id: "b", more: ticket }, { id: "b", more: "b's later line" }));
+  c.put("activity/reports/b.md", "b's longer story\n");
+  sent(c);
+  assert.equal(/b's later line|b's longer story/.test(c.everything()), false);
+  assert.match(lastOf(c, `activity/${DAY}.jsonl`), /b so far/);
+  assert.equal(lastOf(c, "activity/reports/b.md"), "b's whole story");
+  assert.equal(c.git("rev-list", "--count", "state"), "2");
+  // The day with the ticket is let go of, and the entry still adds nothing.
+  fs.rmSync(c.state(`../activity/${NEXT_DAY}.jsonl`));
+  c.put(`activity/${LAST_DAY}.jsonl`, day({ id: "b", more: "b's last line" }));
+  sent(c);
+  assert.equal(c.everything().includes("b's last line"), false);
+});
+
+test("two entries with one report stay together, and a work word may start or end with a sign", (t) => {
+  const c = computer(t);
+  history(c);
+  c.words("@quillmark.com", ".zebra.dev", "quill feather");
+  c.doc("nav/a.md", `mail someone${"@"}quillmark.com\n`);
+  c.doc("nav/b.md", "see app.zebra.dev/x\n");
+  c.doc("nav/c.md", "quillmark.com and zebra.dev alone are fine\n");
+  c.put(
+    `activity/${DAY}.jsonl`,
+    day({ id: "a", title: "for quill feather", report: "x.md" }, { id: "b", title: "calm words", report: "x.md" }),
+  );
+  c.put("activity/reports/x.md", "nothing of note\n");
+  sent(c);
+  assert.deepEqual(c.files("docs"), ["nav/c.md", "nav/plan.md"]);
+  assert.equal(/calm words|nothing of note/.test(c.everything()), false);
+});
+
+test("a list written another way still knows what moved and which days are gone", (t) => {
+  const c = computer(t, {
+    docs: {
+      "nav/plan.md": "one\n",
+      "client a/plan.md": "theirs\n",
+      "client a/logo.md": "a logo\n",
+      "client a/b.md": "b\n",
+    },
+  });
+  history(c);
+  c.words("quill feather");
+  fs.writeFileSync(c.state("left-out"), "docs/client a/plan.md\n");
+  c.put(
+    `activity/${DAY}.jsonl`,
+    day(
+      { id: "a", title: "for quill feather" },
+      { id: "b", title: "file:///C:/me/docs/client%20a/plan.md" },
+      { id: "d", title: "d here", report: "d.md" },
+    ),
+  );
+  c.put("activity/reports/d.md", "theirs\n");
+  sent(c);
+  assert.equal(/client%20a|d here/.test(c.everything()), false);
+  fs.mkdirSync(path.join(c.docs, "done"));
+  fs.renameSync(path.join(c.docs, "client a", "plan.md"), path.join(c.docs, "done", "x.md"));
+  fs.rmSync(c.state(`../activity/${DAY}.jsonl`));
+  fs.rmSync(c.state("../activity/reports/d.md"));
+  c.put(`activity/${NEXT_DAY}.jsonl`, day(...["a", "b", "d"].map((id) => ({ id, more: `${id}'s later line` }))));
+  c.words("/quill/");
+  fs.writeFileSync(c.state("left-out"), "docs/client a\n");
+  sent(c);
+  assert.deepEqual(c.files("docs"), ["nav/plan.md"]);
+  assert.equal(/later line/.test(c.everything()), false);
+  // Narrowed again, the file that was only in the folder goes, and the one that moved doesn't.
+  fs.writeFileSync(c.state("left-out"), "docs/client a/logo.md\n");
+  sent(c);
+  assert.deepEqual(c.files("docs"), ["client a/b.md", "nav/plan.md"]);
+});
+
+test(
+  "a report on the list since it was rewritten, and a day that grew before it couldn't be read, keep their entries here",
+  { todo: ON_RUNNER },
+  (t) => {
+    const c = computer(t);
+    history(c);
+    c.words("quill feather");
+    c.put(`activity/${DAY}.jsonl`, day({ id: "a", title: "a here", report: "a.md" }));
+    c.put("activity/reports/a.md", "as it was\n");
+    sent(c);
+    c.put("activity/reports/a.md", "written over\n");
+    c.put(`activity/${NEXT_DAY}.jsonl`, day({ id: "a", more: "a's later line" }));
+    fs.writeFileSync(c.state("left-out"), "state/activity/reports/a.md\n");
+    sent(c);
+    assert.equal(/a's later line/.test(c.everything()), false);
+    if (process.getuid?.() === 0) return;
+    const grown = c.state(`../activity/${NEXT_DAY}.jsonl`);
+    fs.appendFileSync(grown, day({ id: "g", title: "for quill feather" }));
+    unreadable(grown);
+    c.put(`activity/${LAST_DAY}.jsonl`, day({ id: "g", more: "g's later line" }));
+    sent(c);
+    unreadable(grown, false);
+    assert.equal(/g's later line/.test(c.everything()), false);
+  },
+);
+
+test("an entry that went while its file was off the list goes from the history, even after a send that failed", (t) => {
+  const c = computer(t);
+  history(c);
+  c.doc("client/plan.md", "x\n");
+  c.put(`activity/${DAY}.jsonl`, day({ id: "a", title: "see docs/client/plan.md" }));
+  fs.writeFileSync(c.state("left-out"), "docs/client/plan.md\n");
+  sent(c);
+  fs.writeFileSync(c.state("left-out"), "");
+  fs.rmSync(c.state("seen-state.json"));
+  fs.mkdirSync(c.state("seen-state.json"));
+  assert.equal(c.run("send").code, 1);
+  fs.rmdirSync(c.state("seen-state.json"));
+  fs.writeFileSync(c.state("left-out"), "docs/client/plan.md\n");
+  sent(c);
+  assert.equal(c.git("log", "-p", "state").includes("see docs/client"), false);
+});
+
+test("a change to what looks for work words has everything looked through again", (t) => {
+  const c = computer(t),
+    dir = path.join(path.dirname(c.docs), "bin");
+  history(c);
+  fs.mkdirSync(dir);
+  for (const name of ["docs-backup.mjs", "leak-check.mjs"]) fs.copyFileSync(at(`./${name}`), path.join(dir, name));
+  const rules = () => {
+    const r = spawnSync(process.execPath, [path.join(dir, "docs-backup.mjs"), "send"], {
+      encoding: "utf8",
+      env: c.env,
+    });
+    assert.match(r.stdout + r.stderr, /^Sent to /);
+    return JSON.parse(fs.readFileSync(c.state("checked.json"), "utf8")).state;
+  };
+  const seen = [rules()];
+  for (const name of ["docs-backup.mjs", "leak-check.mjs"]) {
+    fs.appendFileSync(path.join(dir, name), "// changed\n");
+    seen.push(rules());
+  }
+  assert.equal(new Set(seen).size, 3);
+});
