@@ -76,7 +76,7 @@ function told(t, rounds, terminal = "t-none") {
   fs.mkdirSync(bin, { recursive: true });
   fs.writeFileSync(
     path.join(bin, "activity"),
-    `const fs = require("node:fs"); fs.appendFileSync("steps.txt", "."); if (fs.existsSync("log")) process.exit(1); fs.appendFileSync("said.txt", JSON.parse(fs.readFileSync(0, "utf8")).prompt + "\\n");`,
+    `const fs = require("node:fs"), off = fs.existsSync("log"); fs.appendFileSync("steps.txt", "."); if (off) process.exit(1); fs.appendFileSync("said.txt", JSON.parse(fs.readFileSync(0, "utf8")).prompt + "\\n");`,
   );
   // The add-on asks its own program for the messages, which here is node, so a file named "api" answers.
   fs.writeFileSync(
