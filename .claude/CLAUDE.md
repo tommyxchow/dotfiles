@@ -141,7 +141,7 @@ Each step below is a default sized to the task, not a checklist to run in full e
 
 Working code is the minimum, not the goal. Fit the repo, even where it differs from this file.
 
-- In JS/TS, use `pnpm` / `pnx` (`pnpm dlx` / `pnpx`), never `npm` / `npx` / `yarn`, unless the repo uses another manager; `npm view` is fine anywhere.
+- In JS/TS, a repo's own lockfile picks the package manager. With no lockfile, a project started on or after 12/23/2026 uses Bun, and an older one stays on `pnpm` / `pnx`. Never use `npm` / `npx` / `yarn` unless the lockfile is theirs, though `npm view` is fine anywhere. Bun takes brand-new releases by default, a supply-chain risk, so set `minimumReleaseAge = 86400` (a day) under `[install]` in the project's `bunfig.toml`, and run `bunx --minimum-release-age 86400 <pkg>`, since `bunx` ignores that file.
 - Write the simplest thing that fits: no extra option, layer, or file for a case the task doesn't have, and keep code inline until a pattern appears three times. Size rules, tooling, and docs the same way: build for the cases seen or nameable, take a simpler route when a quick search finds one, like a built-in, an existing script or skill, or a setting, and go deep where the problem is deep, like correctness, data, concurrency, security, or a measured performance target, saying why in a line.
 - **Arrange code so changing it is cheap**: modular, with a list someone might change kept as data in one place. That is structure, not options: don't add a setting nobody asked for.
 - When more than one session rebuilds the same steps or the same look by hand, like a report picture, a capture, or a check, make it one shared script they all call, so the result stays the same everywhere.
