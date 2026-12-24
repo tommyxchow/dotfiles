@@ -5,11 +5,8 @@ import { div, svg } from "gpui-kit";
 import { clock, day, duration } from "./format.js";
 import { lookOf } from "./look.js";
 
-const OWN = "mods/tc-side";
-// Herdr turns an icon ten times a second at most. A ring with a gap jumps 40° at each of those, like a slow GIF, so this one has eight
-// spokes, and a turn takes eight steps: each lands on the next spoke, as in the spinners of iOS and macOS.
-const SPOKES = 8,
-  STEP = 100;
+const CHROME = "mods/workspace-chrome",
+  OWN = "mods/tc-side";
 export const WORK_STATES = [
   {
     id: "blocked",
@@ -23,11 +20,11 @@ export const WORK_STATES = [
     name: "Working",
     color: (t) => t.working,
     draw: (color, _t, still) =>
-      svg(`${OWN}/spinner.svg`)
+      svg(`${CHROME}/spinner.svg`)
         .size(12)
         .flex_none()
         .text_color(color)
-        .when(!still, (el) => el.spin(SPOKES * STEP)),
+        .when(!still, (el) => el.spin(900)),
   },
   { id: "waiting", name: "Waiting", color: (t) => t.working, icon: `${OWN}/circle-dashed.svg` },
   {
