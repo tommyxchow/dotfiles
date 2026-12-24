@@ -62,13 +62,19 @@ rm "$tmp/noted"
 out=$(bash "$run" changed) && fail "a red Node test that covers the change fails it"
 [ ! -e "$tmp/noted" ] || fail "how long a failed run took says nothing of the usual"
 git checkout -q a
-printf '#!/bin/bash\n[ "$1" = --version ] && cat "%s" && exit\necho "bun $*"; [ ! -e untidy ]\n' "$(dirname "$run")/../.bun-version" >"$tmp/bin/bun"; chmod +x "$tmp/bin/bun"
-echo '{}' >.oxfmtrc.json
-out=$(bash "$run" changed) || fail "formatted code passes"
-touch untidy
+printf '#!/bin/bash\n[ "$1" = --version ] && cat "%s" && exit\necho "bun $*"; [ ! -e "not-$1" ]\n' "$(dirname "$run")/../.bun-version" >"$tmp/bin/bun"; chmod +x "$tmp/bin/bun"
+echo '{}' | tee .oxfmtrc.json >.oxlintrc.json
+out=$(bash "$run" changed) || fail "formatted code with no bug passes"
+touch not-fmt
 out=$(bash "$run" changed) && fail "code that isn't formatted fails it"
 grep -qx 'bun fmt --check' <<<"$out" && grep -q '^::error::not formatted: run ' <<<"$out" || fail "and says so, with what puts it right"
-rm untidy .oxfmtrc.json
+mv not-fmt not-lint
+out=$(bash "$run" changed) && fail "a bug the linter finds fails it"
+grep -qx 'bun lint .' <<<"$out" && grep -q '^::error::the linter found a bug' <<<"$out" || fail "and says so"
+rm not-lint; printf '#!/bin/bash\nexit 1\n' | tee "$tmp/bin/bun" >"$tmp/bin/pnpm"; chmod +x "$tmp/bin/pnpm"
+out=$(bash "$run" changed) && fail "with no Bun to be had it fails"
+grep -q '^::error::the Bun that .bun-version names' <<<"$out" && ! grep -q 'not formatted\|found a bug' <<<"$out" || fail "and doesn't blame the code"
+rm .oxfmtrc.json .oxlintrc.json
 out=$(bash "$run" shell 4/3 2>&1); [ $? = 64 ] || fail "a part past the last is refused"
 
 [ "$failed" = 0 ] && echo "run-tests: all cases pass"

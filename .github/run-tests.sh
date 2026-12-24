@@ -3,7 +3,8 @@
 # Windows and bash 3.2 on macOS.
 #   run-tests.sh node [i/n]    the Node tests, or one part of them
 #   run-tests.sh shell [i/n]   the shell suites, or one part of them
-#   run-tests.sh changed       only what covers the difference from origin/main, of both, and whether every file is formatted
+#   run-tests.sh changed       only what covers the difference from origin/main, of both, whether every file is formatted,
+#                              and whether the linter finds a bug
 # The suites run four at a time, and two on CI, whose machines are small: there each then takes
 # two thirds of the time, and more parts make up for it. The ones covering a changed file go first, then the
 # slow ones, then the longest. Split into parts, the first part holds only the covering
@@ -51,8 +52,16 @@ changed=
 if [ "$1" = changed ]; then
   base=$(git merge-base origin/main HEAD) || exit 1
   # Every file, since that takes no longer than a few.
-  untidy=
-  [ ! -f .oxfmtrc.json ] || bash "$(dirname "$0")/bun.sh" fmt --check >"$out/tidy.log" 2>&1 || untidy=1
+  code=
+  if [ -f .oxfmtrc.json ]; then
+    bun=$(dirname "$0")/bun.sh
+    if bash "$bun" --version >"$out/code.log" 2>&1; then
+      bash "$bun" fmt --check >"$out/code.log" 2>&1 || code="not formatted: run .github/bun.sh fmt"
+      bash "$bun" lint . >>"$out/code.log" 2>&1 || code="${code:+$code, and }the linter found a bug, see above"
+    else
+      code="the Bun that .bun-version names couldn't run, so nothing looked at the formatting or for bugs"
+    fi
+  fi
   changed=$(git diff --name-only "$base"; git ls-files -o --exclude-standard)
   # Beside the suites, and told after them. Eight at a time leaves the machine room for other sessions.
   tests=$(node "$(dirname "$0")/covering.mjs" <<<"$changed") || exit 1
@@ -110,10 +119,10 @@ good=
 if [ -n "$node_run" ]; then
   wait "$node_run" || good=
   [ ! -s "$out/node.log" ] || cat "$out/node.log"
-  if [ -n "$untidy" ]; then
+  if [ -n "$code" ]; then
     good=
-    cat "$out/tidy.log"
-    echo "::error::not formatted: run .github/bun.sh fmt"
+    cat "$out/code.log"
+    echo "::error::$code"
   fi
   echo "$all shell suites and $(grep -c . <<<"$tests") Node test files cover what changed, and $([ -n "$good" ] && echo all passed || echo "some failed, see above")."
   [ -z "$good" ] || [ -n "$CI" ] || ! command -v slow-steps >/dev/null || slow-steps note tests "$SECONDS"

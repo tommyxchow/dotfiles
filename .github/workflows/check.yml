@@ -10,7 +10,8 @@ permissions:
   contents: read
 
 jobs:
-  format:
+  code:
+    name: format and lint
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -23,6 +24,10 @@ jobs:
           bun-version-file: .bun-version
 
       - run: .github/bun.sh fmt --check
+
+      - run: .github/bun.sh lint .
+        # After a formatting failure too, so one run shows both.
+        if: ${{ !cancelled() }}
 
   test:
     name: ${{ matrix.tests }} (windows)

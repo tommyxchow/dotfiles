@@ -1,0 +1,56 @@
+{
+  // Only what is a bug whenever it's found. How code looks is the formatter's, and a rule that needs an exception goes.
+  "categories": { "correctness": "off" },
+  "env": { "es2026": true, "node": true },
+  // What a script hands to a browser page to run there.
+  "globals": { "document": "readonly", "getComputedStyle": "readonly", "innerWidth": "readonly", "Image": "readonly" },
+  "rules": {
+    "array-callback-return": "error",
+    "constructor-super": "error",
+    "for-direction": "error",
+    "getter-return": "error",
+    "no-async-promise-executor": "error",
+    "no-class-assign": "error",
+    "no-cond-assign": "error",
+    "no-const-assign": "error",
+    "no-constant-binary-expression": "error",
+    "no-constant-condition": ["error", { "checkLoops": false }],
+    "no-debugger": "error",
+    "no-dupe-class-members": "error",
+    "no-dupe-else-if": "error",
+    "no-dupe-keys": "error",
+    "no-duplicate-case": "error",
+    "no-empty-pattern": "error",
+    "no-ex-assign": "error",
+    "no-fallthrough": "error",
+    "no-func-assign": "error",
+    "no-global-assign": "error",
+    "no-import-assign": "error",
+    "no-invalid-regexp": "error",
+    "no-loss-of-precision": "error",
+    "no-obj-calls": "error",
+    "no-redeclare": "error",
+    "no-self-assign": "error",
+    "no-self-compare": "error",
+    "no-setter-return": "error",
+    "no-this-before-super": "error",
+    "no-undef": "error",
+    "no-unreachable": "error",
+    "no-unsafe-finally": "error",
+    "no-unsafe-negation": "error",
+    "no-unsafe-optional-chaining": "error",
+    "use-isnan": "error",
+    "valid-typeof": "error"
+  },
+  "overrides": [
+    {
+      // Herdr's panels have no Node and no timers of a browser's, so setTimeout or process there is a crash.
+      "files": ["herdr-app/{mods,parts,shared,try-safe}/**/*.js"],
+      "env": { "node": false },
+      "globals": {
+        "console": "readonly", "localStorage": "readonly", "performance": "readonly",
+        "document": "off", "getComputedStyle": "off", "innerWidth": "off", "Image": "off"
+      }
+    }
+  ]
+}

@@ -32,10 +32,10 @@ has no Mac free, the run calls itself off and counts as nothing: never rerun it
 or wait for it.
 
 Before a push, run `.github/run-tests.sh changed`, which runs the Node tests and
-shell suites that cover the changed files side by side, and fails when a JS file
-isn't formatted, which `.github/bun.sh fmt` fixes; a session landing several
-branches runs every Node test once. Hold the push
-while `main`'s last finished run is red, unless the push fixes it.
+shell suites that cover the changed files side by side. It also fails when a JS
+file isn't formatted, which `.github/bun.sh fmt` fixes, or when the linter finds
+a bug. A session landing several branches runs every Node test once. Hold the
+push while `main`'s last finished run is red, unless the push fixes it.
 
 A suite that fails on one runner only is a platform bug, not a flake, so fix
 it. A Node test that can't be fixed yet is marked `todo` with its reason. The
