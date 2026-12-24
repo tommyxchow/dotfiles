@@ -50,7 +50,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   session's `limits` label. On a plan with no such windows,
   `herdr-app do "tc-docs.budget=300 month"` sets a month's dollars, `tc-docs.budget=300 500 month` what you aim for and the
   limit past it, `tc-docs.budget=250` a week's, and `tc-docs.budget=0` clears it. The spending comes from `token-spend --json`,
-  so it's this computer's Claude Code at list prices, and its pace counts Monday to Friday. `home-usage.js` works out how each
+  so it's this computer's Claude Code at list prices, and its pace counts Monday to Friday. `shared/usage.js` works out how each
   bar stands and what it says, and `home-side.js` only draws it.
 - **A row in Activity has its card's headline**, out of the log alone (`atFirst` in `shared/gist.js`), so it's there at once.
 - **What an Activity entry says at a glance is picked by `shared/gist.js` and drawn by `shared/gist-view.js`**, for the sidebar's card and
@@ -60,6 +60,11 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   builder (`ASIDE`). When a card says something odd, print what it picks for every report on this machine before changing one of those
   lists, since a word that fixes one hides another.
   The picture on top is the one its agent saved for its card on Home, and `shared/saved-picture.js` finds it.
+- **The ring at the sidebar's foot is `usage-foot.js` in `tc-side`, and `machine.mjs` reads the computer for it.** The ring is the
+  Claude limit nearest its end, off the sessions' labels, and with no limits the budget as Home last counted it. CPU is the share of
+  time the cores weren't idle, never Windows' "Processor Utility", which reads near 100% on a PC that only runs fast. Every window shares one reading in
+  `~/.local/state/herdr-machine.json`, taken every 10 seconds and by none that can't be seen. What each session holds is read only as the card opens.
+  `HIGH` says from where each turns amber. A × there closes the session through `closeSession` in `shared/close-tab.js`: one in a pane closes as its × there does, and one without asks when it's at work, waits on you or started others. The rest of the row is Herdr's, copied as it is in `footer` (`main.js`), so take its changes there.
 - **"Close finished" on the sidebar's Idle heading is `finished.js` and `finish.mjs` in `tc-side`.** The script judges and closes, and
   the other draws. The reasons a session stays open are `WHY` in `finished.js`, and what counts as finished is in the header of `finish.mjs`,
   which asks as `finished-workers.sh` in the `hq` skill does, so a change to one is worth making in both. Try it on sessions you start in a private window.

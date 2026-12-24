@@ -7,7 +7,7 @@ import { homePage, later } from "../../test/home-pages.mjs";
 const { dress } = await loadMod("../shared/look.js"),
   { done, next: ahead, skipped } = dress(theme()).look.steps;
 
-const { mondayOf } = await loadMod("tc-docs/home-usage.js");
+const { mondayOf } = await import("../../shared/usage.js");
 const { NEEDS, WORK } = await loadMod("../shared/home-data.js");
 const { stepsOf } = await loadMod("../shared/steps.js");
 const { stateColor } = await loadMod("../shared/work-states.js");

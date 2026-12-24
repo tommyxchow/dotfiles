@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod } from "../test/fake-host.mjs";
 
-const { closing, closeTab, closePane, closeSpace, closeHere, removeWorktree, look, LOOK } =
+const { closing, closeTab, closePane, closeSession, closeSpace, closeHere, removeWorktree, look, LOOK } =
   await loadMod("../shared/close-tab.js");
 const claude = { name: "Claude Code", agent: true };
 // Each space is { id: { tab: "k0 k1" } }, the terminals in each of its tabs. The first one of the first space is in front, and `at` are the agents at work.
@@ -436,4 +436,49 @@ test("a tab that isn't the last still closes at once with a program in it, and a
   assert.deepEqual(await didThen(() => closeTab("t2")), [["tab.close", { id: "t2" }]]);
   setShells(two);
   assert.deepEqual(await didThen(() => removeWorktree("shop")), [{ space: "shop", action: "remove" }]);
+});
+
+test("a session with a pane closes as its pane does, and one without says what ends", () => {
+  setUp({ shop: { t1: "k0" }, app: { t2: "k1 k2" } }, "k1");
+  const bare = (address, status, more) => ({ address, name: address, status, program: claude, ...more });
+  host.state.terminals = [
+    ...host.state.terminals,
+    bare("k3", "blocked", { parent: "k0" }),
+    bare("k4", "done"),
+    bare("k5", "idle"),
+    bare("k6", "working", { parent: "k5" }),
+    bare("k7", "idle", { state: "exited", parent: "k4" }),
+  ];
+  assert.deepEqual(
+    did(() => closeSession("k0")),
+    did(() => closePane("p-k0")),
+    "also where that takes the space, and with a worker under it",
+  );
+  assert.deepEqual(
+    did(() => closeSession("k2")),
+    [["pane.close", { pane: "p-k2" }]],
+  );
+  assert.deepEqual(
+    did(() => closeSession("k4")),
+    [["terminal.kill", { terminal: "k4" }]],
+    "at rest, and what it started has ended",
+  );
+  assert.deepEqual(
+    did(() => closeSession("k3")),
+    [{ close: "session", id: "k3" }],
+  );
+  assert.equal(closing("session", "k3").says, "It needs you, and this ends it.");
+  assert.deepEqual(
+    did(() => closeSession("k5")),
+    [{ close: "session", id: "k5" }],
+  );
+  assert.equal(
+    closing("session", "k5").says,
+    "This ends it. Sessions it started end too, unless they were started to outlast it.",
+  );
+  assert.deepEqual(
+    did(() => closeSession("k7")),
+    [],
+    "it ended already",
+  );
 });

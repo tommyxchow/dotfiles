@@ -11,7 +11,7 @@ export const CELL = 32,
 export const stacked = (cells) => cells * CELL + (cells - 1) * BETWEEN;
 
 // The blocks of the sidebar that are another height with it folded, by their ids in the layout: the pages, which are in the top
-// row when it's open, and search over them, then the foot's two icons, which are side by side when it's open.
+// row when it's open, and search over them, then the foot's three, which are side by side when it's open.
 // A panel of a copy's own (docs/mods.md, "Customizing") has a block over or under the lists, and none of it shows folded, where
 // it would be an icon's width.
 export const panelId = ({ mod }) => `panel-${mod}`;
@@ -21,6 +21,6 @@ export const PAGES_TOP = 2,
 // The foot: its row with the line over it and the same space on every side, and folded what a cell has at its sides under the last one.
 const FOOT_OPEN = 1 + 8 + 28 + 8,
   FOOT_UNDER = 4;
-const FOLDED = { pages: PAGES_TOP + stacked(5) + GROUP, "sidebar-footer": stacked(2) + FOOT_UNDER, ...panels(() => 0) },
+const FOLDED = { pages: PAGES_TOP + stacked(5) + GROUP, "sidebar-footer": stacked(3) + FOOT_UNDER, ...panels(() => 0) },
   OPEN = { pages: PAGES_OPEN, "sidebar-footer": FOOT_OPEN, ...panels(({ height }) => height) };
 export const blocksTall = (folded) => (folded ? FOLDED : OPEN);

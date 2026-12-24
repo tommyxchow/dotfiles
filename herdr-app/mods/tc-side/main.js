@@ -55,6 +55,8 @@ import { CARD_AS, HEADING_TOP, HOLDING, isHq, loading, nameOf, sized } from "./p
 import { Rail } from "./rail.js";
 import { EVERY_MS } from "./step-times.js";
 import { Sections } from "./sections.js";
+import { textPx } from "./shared/lines.js";
+import { Usage } from "./usage-foot.js";
 import { TOP, TopHeading, UNDER as TOP_UNDER } from "./top-heading.js";
 import { SpaceList } from "./spaces.js";
 import {
@@ -145,6 +147,7 @@ export default class SheetSide extends View {
           } else this.inbox.card.without = 0;
         });
     }
+    if (this.part === "foot") this.usage = new Usage(cx, persist);
     if (this.part === "spaces") {
       this.spaces = new SpaceList(cx, persist);
       this.rowHeights = new Map();
@@ -324,7 +327,7 @@ export default class SheetSide extends View {
       .child(foldArrow(t, `arrow-${this.part}`, !closed));
   }
 
-  footer(t, narrow) {
+  footer(t, narrow, width) {
     const machine = spaces().find((s) => s.active)?.machine ?? null;
     const label = machine ?? "This computer";
     const openMachines = () =>
@@ -349,17 +352,19 @@ export default class SheetSide extends View {
         .size_full()
         .items_center()
         .gap(BETWEEN)
+        .child(this.usage.draw(t, { narrow }))
         .child(this.cell(t, "sheet-machines", machine ? "server" : "monitor", label, openMachines))
         .child(settings);
 
     // A hairline like the one over Agents: a long list ends here instead of running into the footer.
+    const room = width - 2 * 8 - ROW - (2 * 8 + 2 * 10 + 2 * ICON + textPx(label, TEXT));
     return h_flex()
       .size_full()
       .px(8)
       .items_center()
-      .justify_between()
       .border_t(1)
       .border_color(t.border)
+      .child(this.usage.draw(t, { room }))
       .child(
         h_flex()
           .id("sheet-machines")
@@ -379,6 +384,7 @@ export default class SheetSide extends View {
           .child(div().min_w(0).truncate().child(label))
           .child(icon("chevron-down", ICON)),
       )
+      .child(div().flex_1())
       .child(settings);
   }
 
@@ -887,7 +893,7 @@ export default class SheetSide extends View {
       case "top":
         return topRow(t, { narrow, width });
       case "foot":
-        return this.footer(t, narrow);
+        return this.footer(t, narrow, width);
       case "inbox":
         return this.inbox.render(t, narrow, width, cx);
       case "agents": {

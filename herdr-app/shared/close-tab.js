@@ -37,6 +37,8 @@ const agentIn = (pane, k, state) => {
   };
 };
 
+const isLive = (k) => (k.state ?? "live") === "live";
+
 // What closing it would come to, as { title, says, name, action, asks, panes, agents, command }, or null once it's gone. `agents` is
 // each one it would end in the middle of something, at work or waiting on you, and any of those makes it ask.
 export function closing(what, id) {
@@ -53,6 +55,7 @@ export function closing(what, id) {
       }
     );
   }
+  if (what === "session") return closingSession(id);
   const all = panes(),
     live = liveTerminals(),
     pane = what === "pane" ? all.find((one) => one.pane === id) : null;
@@ -107,6 +110,28 @@ export function closing(what, id) {
   };
 }
 
+// The same for a session with no pane, like what HQ runs. What was started under it can go with it or outlast it, by how it was
+// started, which nothing here tells, so it says both.
+function closingSession(address) {
+  const k = liveTerminals().get(address);
+  if (!k || !isLive(k)) return null;
+  const bare = { pane: address, terminal: address, program: k.program },
+    state = STATE[k.told ?? k.status],
+    others = terminals().some((one) => one.parent === address && isLive(one)),
+    name = paneName(bare, k);
+  return {
+    title: `Close “${short(name)}”?`,
+    name,
+    says: `${state ? `It ${state === "working" ? "is still working" : "needs you"}, and this ends it.` : "This ends it."}${others ? " Sessions it started end too, unless they were started to outlast it." : ""}`,
+    action: "Close session",
+    asks: Boolean(state) || others,
+    panes: [address],
+    agents: state ? [{ ...agentIn(bare, k, state), bare: true }] : [],
+    command: { name: "terminal.kill", args: { terminal: address } },
+    whole: false,
+  };
+}
+
 // Closing one of these while it sends stops it before it notes what went, so the same could go again (closeHalf in docs-open.js
 // asks it for half a page).
 const SENDERS = [
@@ -134,6 +159,13 @@ function shellsIn({ space, panes: ids }) {
     ? null
     : [...here];
 }
+// A session by its own address. One in a pane closes as its × there does.
+export function closeSession(address) {
+  const pane = panes().find((one) => one.terminal === address);
+  if (pane) closePane(pane.pane);
+  else close("session", address);
+}
+
 // The look takes about a second, and a menu or a list that closed has stopped by then, so tc-tabs does it, which stays. Without
 // it there's no telling, so it asks. A second press during a look is the same question.
 export const LOOK = "look=";
@@ -160,7 +192,7 @@ export async function look(asked, timer) {
 // `looked` is what the look just found. By then it can hold something else, and that is asked about.
 const close = (what, id, looked = null) => {
   const it = closing(what, id);
-  if (!it && looked) return;
+  if (!it && (looked || what === "session")) return;
   const busy =
     it &&
     SENDERS.find(
@@ -175,6 +207,7 @@ const close = (what, id, looked = null) => {
   else if (shells && looked.idle && looked.shells === shells.join()) run(it.command.name, it.command.args);
   else if (it?.asks) openDialog({ close: what, id });
   else if (what === "worktree") openOverlay(removal(id));
+  else if (what === "session") run(it.command.name, it.command.args);
   else run(`${what}.close`, what === "pane" ? { pane: id } : { id });
 };
 export const closeTab = (id) => close("tab", id);

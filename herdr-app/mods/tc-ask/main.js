@@ -1,5 +1,5 @@
 // What we ask in the middle of the window (shared/dialog.js), by the props it's opened with:
-// - { close: "tab" | "pane" | "space" | "worktree", id } asks before closing one (shared/close-tab.js). It lists the agents still at work
+// - { close: "tab" | "pane" | "space" | "session" | "worktree", id } asks before closing one (shared/close-tab.js). It lists the agents still at work
 //   in it and what each is doing, and a press on one goes there instead. All of it stays true while it's open. One that finishes
 //   gets a check and keeps its row, so nothing moves under the pointer, and after the last the button is no longer red.
 // - { title, action, command } and maybe { name, own, placeholder, needed } asks for a name (shared/rename.js), which
@@ -137,8 +137,8 @@ export default class Ask extends View {
       ],
     });
   }
-  visit({ pane }) {
-    this.once(() => run("pane.focus", { pane }));
+  visit({ pane, bare }) {
+    this.once(() => (bare ? run("terminal.peek", { terminal: pane }) : run("pane.focus", { pane })));
   }
 
   // Its rows reach a little past the words, so an icon stands where the words start. The arrow says a press goes there,

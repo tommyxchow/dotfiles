@@ -146,7 +146,7 @@ import { asksIn } from "./home-needs.js";
 import { TALL } from "./home-style.js";
 import { signIcon } from "./home-parts.js";
 import { setBudget } from "./home-facts.js";
-import { budgetIn } from "./home-usage.js";
+import { budgetIn } from "./shared/usage.js";
 import { fitPages, pagesRow } from "./pages-row.js";
 import { BACK, GROW, ImageView } from "./image-view.js";
 import { Said } from "./said.js";

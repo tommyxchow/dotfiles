@@ -3,7 +3,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { KINDS, dayOf } from "./shared/activity.js";
-import { clock, daysAgo, longDay, thousands } from "./shared/format.js";
+import { clock, thousands } from "./shared/format.js";
 import { kindColor, kindIcon } from "./shared/activity-view.js";
 import { openActivity } from "./shared/docs-open.js";
 import { figures } from "./shared/figures.js";
@@ -40,8 +40,9 @@ import {
   standing,
   timeOf,
   until,
+  whenSoon,
   windowLine,
-} from "./home-usage.js";
+} from "./shared/usage.js";
 
 // What went wrong and has all passed again since says so, or the count would worry you over nothing.
 const WORDS = {
@@ -313,12 +314,6 @@ export function commits(t, view) {
 }
 
 // ---- the limits
-
-// "3:40pm" today and "Wed 9:00pm" on another day.
-const whenSoon = (at) => {
-  const now = Date.now();
-  return daysAgo(at, now) >= 0 ? clock(at) : `${longDay(at).slice(0, 3)} ${clock(at)}`;
-};
 
 // One bar: how much is used, with a mark at now, where an even pace would be. So a bar short of the mark has room to spare.
 // `line` says both under it, in amber where it `warns`, and `why` is the mark's tooltip, as `from` is the one of what `says`.

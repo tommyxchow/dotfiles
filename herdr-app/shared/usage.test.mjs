@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { loadMod } from "../../test/fake-host.mjs";
+import "../test/fake-host.mjs";
 
 const { budgetIn, budgetLine, dollars, mondayOf, paceOf, periodOf, readWindows, standing, timeOf, windowsNow } =
-  await loadMod("tc-docs/home-usage.js");
+  await import("./usage.js");
 
 const NOW = new Date(2026, 11, 20, 15, 0).getTime(),
   HOUR = 3_600_000; // A Sunday.

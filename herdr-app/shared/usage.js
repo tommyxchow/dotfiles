@@ -1,13 +1,15 @@
-// What the usage chart says: the plan's windows, or the week's or the month's dollars against a budget where a plan has none.
+// How much of the Claude plan is used, for the usage chart on Home and the ring at the sidebar's foot: the plan's windows, or the week's or the month's dollars against a budget where a plan has none.
 // No Herdr imports, so Node can test it.
 
-import { daysAgo, duration, longDay, thousands } from "./shared/format.js";
+import { clock, daysAgo, duration, longDay, thousands } from "./format.js";
 
 const HOUR = 3_600_000,
   WINDOWS = [
     { id: "5h", name: "5 hours", whole: "the 5 hours", long: 5 * HOUR },
     { id: "7d", name: "7 days", whole: "the week", long: 7 * 24 * HOUR },
   ];
+// From where a limit is nearly used up, which is where hq asks before it starts more.
+export const NEARLY = 75;
 // Two sessions can have read one window's reset a moment apart.
 const SAME_MS = 90_000;
 
@@ -41,6 +43,18 @@ export function windowsNow(sessions, now) {
       ? [{ id, name, used: Math.max(...same.map((one) => one.used)), resets: known ? newest : null }]
       : [];
   });
+}
+
+// The limits as the running sessions report them, or while none does as the last ones did (`kept`), until those reset. Never
+// both: a plan can lose a window. A terminal keeps its labels once its session quit, so the older one, in words that
+// give no time, counts only where a session runs and where none has the newer one. `keep` says it's worth keeping anew.
+const local = (k) => !k.address.includes("/"); // Another computer can be on another account.
+export function limitsIn(terminals, kept, now) {
+  const all = terminals.filter((k) => k.state === "live" && local(k)),
+    dated = all.filter((k) => k.labels?.limits),
+    live = (dated.length ? dated : all.filter((k) => k.program?.agent)).map((k) => readWindows(k.labels));
+  const found = windowsNow(live.some((one) => one.length) ? live : [kept.filter((one) => one.resets)], now);
+  return { found, keep: JSON.stringify(found) !== JSON.stringify(kept) };
 }
 
 // The time a window covers, as { from, to, whole }, with what a sentence calls all of it, or null where nothing says when it resets.
@@ -108,6 +122,10 @@ export function markWords(passed, uses, pace) {
 // "2h 46m", "3d 3h" or "12m", to the nearest minute and never none.
 export const until = (at, now) => duration(Math.max(1, Math.round((at - now) / 60_000)) * 60_000);
 
+// "3:40pm" today and "Wed 9:00pm" on another day.
+export const whenSoon = (at, now = Date.now()) =>
+  daysAgo(at, now) >= 0 ? clock(at) : `${longDay(at).slice(0, 3)} ${clock(at)}`;
+
 // ---- the week, from Monday
 
 export function mondayOf(now) {
@@ -142,6 +160,24 @@ export function periodOf(every, now) {
   if (every === "month") to.setMonth(to.getMonth() + 1);
   else to.setDate(to.getDate() + 7);
   return { from: from.getTime(), to: to.getTime() };
+}
+
+// Where the budget is kept, and what's been spent of it so far, as Home last counted it: { every, from, dollars }. A plain
+// number is a week's, from before there were others.
+export const BUDGET = "tc.home.budget",
+  SPENT = "tc.home.spent";
+export const budgetOf = (it) => (typeof it === "number" ? { aim: it, limit: null, every: "week" } : (it ?? null));
+// The two as one of the ring's limits, or null with no budget or nothing counted in this week or month yet.
+export function budgetLimit(budget, spent, now) {
+  const it = budgetOf(budget);
+  if (!it || spent?.every !== it.every || spent.from !== periodOf(it.every, now).from) return null;
+  return {
+    id: it.every,
+    name: `This ${it.every}`,
+    used: Math.floor(standing(it, spent.dollars, now).used + 1e-9),
+    resets: null,
+    says: `About ${dollars(spent.dollars)} of ${dollars(it.aim)}`,
+  };
 }
 
 // How a budget stands: { used, over, beyond, pace, to }. `used` is in percent of the aim, and past it `over` is by how many dollars and

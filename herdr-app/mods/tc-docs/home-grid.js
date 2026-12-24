@@ -2,7 +2,7 @@
 
 import { dayOf } from "./shared/activity.js";
 import { count as counted, longDay, thousands } from "./shared/format.js";
-import { mondayOf } from "./home-usage.js";
+import { mondayOf } from "./shared/usage.js";
 
 // About four months, which is as many as fit the narrowest column with squares that are easy to point at.
 export const WEEKS = 16;

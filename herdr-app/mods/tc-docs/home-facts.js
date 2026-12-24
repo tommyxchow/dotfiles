@@ -5,7 +5,7 @@ import { appHome, exec, home, setShared, shared, spaces, terminals } from "herdr
 import { dayOf } from "./shared/activity.js";
 import { daysAgo } from "./shared/format.js";
 import { firstMonday } from "./home-grid.js";
-import { mondayOf, periodOf, readWindows, windowsNow } from "./home-usage.js";
+import { BUDGET, SPENT, budgetOf, limitsIn, mondayOf, periodOf } from "./shared/usage.js";
 
 const COMMITS_MS = 3 * 60_000,
   SPEND_MS = 30 * 60_000;
@@ -13,8 +13,7 @@ const COMMITS_MS = 3 * 60_000,
 const COMMITS_LIMIT = 60_000,
   SPEND_LIMIT = 180_000;
 // The dollars a week or a month has on a plan with no windows, set with `herdr-app do "tc-docs.budget=300 500 month"` and kept
-// on this computer. A plain number is a week's, from before there were others.
-const BUDGET = "tc.home.budget";
+// on this computer.
 export const setBudget = (amount) => setShared(BUDGET, amount || null);
 const PERIODS = ["week", "month"];
 
@@ -89,20 +88,12 @@ export class HomeData {
     return it && it.from === periodOf(every, Date.now()).from ? { dollars: it.dollars, at: it.at } : null;
   }
   get budget() {
-    const it = shared(BUDGET) ?? null;
-    return typeof it === "number" ? { aim: it, limit: null, every: "week" } : it;
+    return budgetOf(shared(BUDGET));
   }
 
-  // The limits as the running sessions report them, or while none does as the last ones did, until those reset. Never
-  // both: a plan can lose a window. A terminal keeps its labels once its session quit, so the older one, in words that
-  // give no time, counts only where a session runs and where none has the newer one.
   windows(now) {
-    const all = terminals().filter((k) => k.state === "live" && local(k)),
-      dated = all.filter((k) => k.labels?.limits),
-      live = (dated.length ? dated : all.filter((k) => k.program?.agent)).map((k) => readWindows(k.labels)),
-      found = windowsNow(live.some((one) => one.length) ? live : [this.kept.windows.filter((one) => one.resets)], now);
-    const same = JSON.stringify(found) === JSON.stringify(this.kept.windows);
-    if (!same) this.kept.windows = keep("windows", found);
+    const { found, keep: isNew } = limitsIn(terminals(), this.kept.windows, now);
+    if (isNew) this.kept.windows = keep("windows", found);
     return found;
   }
 
@@ -153,7 +144,9 @@ export class HomeData {
       today = before === null && all === null ? null : await cost(1);
     if (before === null && all !== null && today !== null) before = Math.max(0, all - today);
     keep(`${name}-next`, Math.min(Date.now() + SPEND_MS, new Date(now).setHours(24, 0, 0, 0))); // A new day counts right away.
-    if (today !== null) this.keepNew(name, { from, day, at: now, before, dollars: before + today }, cx);
+    if (today === null) return;
+    this.keepNew(name, { from, day, at: now, before, dollars: before + today }, cx);
+    setShared(SPENT, { every, from, dollars: before + today }); // The ring at the sidebar's foot has it too.
   }
 
   keepNew(name, value, cx) {
