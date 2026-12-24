@@ -54,8 +54,8 @@ export function shownDocs() {
 // The places Settings > Look offers, as the menu at the page's top right names them.
 export const PLACES = {
   tab: ["app-window", "In its own tab"],
-  below: ["panel-bottom", "Below the terminal"],
-  beside: ["panel-right", "Beside the terminal"],
+  below: ["panel-bottom", "Below"],
+  beside: ["panel-right", "To the right"],
 };
 export const usual = () => layoutOptions().docs_open ?? "tab";
 const pane = () => (usual() === "tab" ? "below" : usual()); // With nowhere to go back to.
@@ -107,9 +107,11 @@ export function shownPlace() {
   if (shown?.alone) return "tab";
   return shown && within(focused()?.tab).some((p) => p.pane === at?.session) ? at.place : null;
 }
-export function canOpen(place) {
+// Why the page can't go to `place` now, or null where it can.
+export function whyNot(place) {
   const shown = shownDocs();
-  return place === "tab" || !shown || terminalNear(shown.alone) !== null;
+  if (place === "tab" || !shown || terminalNear(shown.alone)) return null;
+  return shown.alone ? "This space has no terminal to put it next to" : "This tab has no terminal to put it next to";
 }
 
 function split(place, tab, session, beside = {}) {
@@ -252,12 +254,12 @@ export function tidyTwins() {
 }
 
 // Moves the page on screen. Herdr can't move a mod's pane, so another page opens and this one closes. `left` says what
-// it showed, and for a doc where in it.
-export function moveDocs(place, left) {
+// it showed, and for a doc where in it, and `shape` which half it looks like, since one can have been dragged since its place was noted.
+export function moveDocs(place, left, shape) {
   const shown = shownDocs(),
     tab = focused()?.tab,
     at = shownPlace();
-  if (!shown || place === at) return;
+  if (!shown || (place === at && (place === "tab" || place === shape))) return;
   const beside = terminalNear(shown.alone);
   if (place !== "tab" && !beside) return;
   const want = { ...left, from: place === "tab" && beside ? { place: at ?? pane(), session: beside.pane } : null };

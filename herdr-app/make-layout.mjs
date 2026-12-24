@@ -90,9 +90,9 @@ const DOCS_OPEN = {
     "Where Home, Agents, Docs and Activity open. The button at a page's top right moves it, and changes this too.",
   default: "tab",
   choices: [
-    { value: "tab", label: "Own tab" },
+    { value: "tab", label: "In its own tab" },
     { value: "below", label: "Below" },
-    { value: "beside", label: "Beside" },
+    { value: "beside", label: "To the right" },
   ],
 };
 

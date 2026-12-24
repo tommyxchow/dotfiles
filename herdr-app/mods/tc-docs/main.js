@@ -2110,6 +2110,10 @@ export default class Docs extends View {
     return left ? `${left} min left` : `${doc.minutes} min read`;
   }
 
+  // Which half it looks like. One split off by hand never said where it is, but its shape does.
+  shape() {
+    return this.width > this.height ? "below" : "beside";
+  }
   move(place) {
     // Closing this page would stop its script before it hears that they went, so they'd be sent again,
     // or before it marks the doc done.
@@ -2128,6 +2132,7 @@ export default class Docs extends View {
         : isPage(here)
           ? { page: here }
           : { path: doc?.path ?? null, place: this.readAt() },
+      this.shape(),
     );
     this.taken = shared(HANDOFF)?.at ?? this.taken; // For the page that takes over, and this one can run once more before it closes.
   }
@@ -4546,7 +4551,7 @@ export default class Docs extends View {
       nameOf = (doc) => (open.some((other) => other !== doc && short(other) === short(doc)) ? doc.title : short(doc));
     return {
       page: this.pageId(),
-      split: this.width > this.height ? "below" : "beside", // One split off by hand never said where it is, but its shape does.
+      split: this.shape(),
       back: this.ahead("back") >= 0,
       forward: this.ahead("forward") >= 0,
       docs: open.map((one) => ({

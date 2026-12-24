@@ -7,7 +7,7 @@ import { h_flex } from "gpui-base";
 import { run, setShared, settings, shared, spaces } from "herdr";
 import { iconButton, toggleButton } from "./buttons.js";
 import { ChangeCards, changedDot } from "./changed.js";
-import { PLACES, canOpen, closeHalf, onHalf, shownPlace } from "./docs-open.js";
+import { PLACES, closeHalf, onHalf, shownPlace, usual, whyNot } from "./docs-open.js";
 import { figures, figuresPx } from "./figures.js";
 import { count } from "./format.js";
 import { textPx } from "./lines.js";
@@ -85,7 +85,7 @@ const nextStays = ({ pile, docs }) => Boolean(pile?.next) || docs.length > 1;
 export const pastContents = ({ pile, docs }, half, width, zoomed) =>
   END +
   (zoomed ? TOOL : 0) +
-  (canOpen("beside") ? 3 : 2) * TOOL +
+  3 * TOOL +
   (pile ? pilePx(pile.rows.length, nextStays({ pile, docs }), width - (half ? HALF : 0), half) : 0) +
   (half ? HALF : 0);
 
@@ -124,8 +124,7 @@ export class PageBar {
       open = page.id === "docs" ? docs : [];
     // The × of a half takes its own room.
     const half = onHalf(tab),
-      width = this.width - (half ? HALF : 0),
-      moves = canOpen("beside");
+      width = this.width - (half ? HALF : 0);
     const tool = (id, icon, tip, command, { on = false, off = false } = {}) =>
       on
         ? toggleButton(id, icon, on, tip, t, () => this.press(command))
@@ -137,9 +136,7 @@ export class PageBar {
     const least =
       !doc || width < TIGHT || open.length < 2
         ? 0
-        : ((bar.marked ? 4 : 3) + (moves ? 1 : 0)) * TOOL -
-          2 +
-          (pile ? pilePx(pile.rows.length, nextStays(bar), width, half) : 0);
+        : (bar.marked ? 5 : 4) * TOOL - 2 + (pile ? pilePx(pile.rows.length, nextStays(bar), width, half) : 0);
     const row = h_flex()
       .flex_1()
       .min_w(0)
@@ -181,7 +178,7 @@ export class PageBar {
           .when(Boolean(doc), (e) =>
             e.child(tool("find-open", glyph("search"), `Find in this doc (${findKey()})`, "find", { on: doc.find })),
           )
-          .when(moves, (e) => e.child(this.place(t, split ?? "beside")))
+          .child(this.place(t, split ?? "beside"))
           .when(Boolean(doc), (e) => e.child(this.more(t, doc)))
           // Next is last, so it's under the pointer again on the next doc, whatever tools that one has.
           .when(Boolean(pile && doc), (e) => e.child(this.needing(t, pile, width, half, nextStays(bar)))),
@@ -655,7 +652,8 @@ export class PageBar {
       icon: true,
     });
   }
-  // Where the page is, and the other places it could be, over a doc too. In a space with no terminal there's only the one.
+  // Where the page is, and the other places it could be, over a doc too. One that can't work is off, and says why. The tick is on where pages open
+  // from now on, as its heading says: where this one is now can only be guessed once a pane has been dragged.
   place(t, split) {
     const at = shownPlace() ?? split,
       glyph = (name) => svg(`${OWN}/${name}.svg`).size(ICON);
@@ -663,9 +661,9 @@ export class PageBar {
       id: `place-${place}`,
       label,
       lead: glyph(name),
-      checked: place === at,
+      checked: place === usual(),
       title: i === 0 ? "Where pages open" : null,
-      action: () => this.press(`move=${place}`),
+      ...(whyNot(place) ? { tip: whyNot(place) } : { action: () => this.press(`move=${place}`) }),
     }));
     return this.places.render(t, glyph(PLACES[at][0]), rows, {
       width: 210,

@@ -942,7 +942,7 @@ test("the menu at the page's top right moves it, and where it went is where page
     page.docs.show(at, page.cx);
     assert.deepEqual(
       ["tab", "below", "beside"].map((place) => text(find(places(page), `place-${place}`))),
-      ["In its own tab", "Below the terminal", "Beside the terminal"],
+      ["In its own tab", "Below", "To the right"],
     );
   }
   page.docs.show("home", page.cx);
@@ -955,6 +955,28 @@ test("the menu at the page's top right moves it, and where it went is where page
     "saved before the page that saves it closes",
   );
   assert.equal(host.state.shared["tc.docs.open"].page, "home");
+});
+
+test("with no terminal to go next to, the menu keeps those two places, off, and says why", async () => {
+  const { whyNot } = await loadMod("../shared/docs-open.js"),
+    page2 = { pane: "p2", mod: "tc-docs", tab: "tab1" };
+  for (const [panes, why] of [
+    [[page2], "This space has no terminal to put it next to"],
+    [[{ pane: "p3", mod: "tc-changes", tab: "tab1" }, page2], "This tab has no terminal to put it next to"],
+    [[page2, { ...TERM, tab: "tab2" }], null],
+  ]) {
+    const page = await open(DOCS, { ...SESSION, panes, spaces: TWO, shared: { layout: "tc" } });
+    page.docs.show("home", page.cx);
+    const rows = places(page),
+      pressed = (place) => Boolean(find(rows, `place-${place}`).handlers.on_click);
+    assert.deepEqual(["tab", "below", "beside"].map(pressed), [true, !why, !why]);
+    assert.deepEqual(["tab", "below", "beside"].map(whyNot), [null, why, why]);
+    const ticked = ["tab", "below", "beside"].filter(
+      (place) =>
+        findAll(find(rows, `place-${place}`), (el) => el.kind === "svg" && el.arg.endsWith("/check.svg")).length,
+    );
+    assert.deepEqual(ticked, ["tab"], "the setting, and never a guess at where this one is");
+  }
 });
 
 test("a long doc opens where it was left, after its tab closed, and its card says how much is left", async () => {
@@ -1184,6 +1206,25 @@ test("the page's name goes to any other page, and over a doc to the list in one 
   docs.show(key("asks.md"), cx);
   go("home");
   assert.equal(docs.pageId(), "home");
+});
+
+// A page in the lower half of a tab, under a terminal.
+const UNDER = {
+  ...SESSION,
+  panes: [TERM, { pane: "p2", mod: "tc-docs", tab: "tab1" }],
+  spaces: TWO,
+  shared: { layout: "tc", "tc.docs.placed": { tab1: { place: "below", session: "p1" } } },
+};
+test("the half the page is already in does nothing, unless it was dragged to look like the other", async () => {
+  const { docs } = await open(DOCS, UNDER),
+    split = () => host.ran.some(([name]) => name === "pane.split");
+  Object.assign(docs, { width: 1400, height: 500 });
+  host.ran.length = 0;
+  docs.move("below");
+  assert.equal(split(), false, "it keeps its size and where Back goes");
+  Object.assign(docs, { width: 500, height: 1000 });
+  docs.move("below");
+  assert.equal(split(), true);
 });
 
 test("the doc's menu sets the font docs are read in, and it's kept with everything else that is", async () => {
