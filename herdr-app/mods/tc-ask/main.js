@@ -16,6 +16,7 @@ import { INSIDE, dialog, nextStop, ringed, shut } from "./shared/dialog.js";
 import { field } from "./shared/field.js";
 import { ICON, ROW, dress, lookOf } from "./shared/look.js";
 import { scrollBar } from "./shared/scroll-bar.js";
+import { openSession } from "./shared/session-window.js";
 import { Motion, NEXT, lights } from "./shared/motion.js";
 import { stateMark } from "./shared/work-states.js";
 
@@ -139,7 +140,7 @@ export default class Ask extends View {
     });
   }
   visit({ pane, bare }) {
-    this.once(() => (bare ? run("terminal.peek", { terminal: pane }) : run("pane.focus", { pane })));
+    this.once(() => (bare ? openSession(pane) : run("pane.focus", { pane })));
   }
 
   // Its rows reach a little past the words, so an icon stands where the words start. The arrow says a press goes there,

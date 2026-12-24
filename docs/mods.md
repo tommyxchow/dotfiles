@@ -155,6 +155,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   comments have none.
 - **Herdr says an element's size only when it changes**, and it remembers an element by its id through a reload, so a mod that
   just loaded hears nothing about one that's as tall as before. Ask through `sized` in `tc-side/parts.js`, which is new with each load.
+- **A session with no tab opens in `openSession` of `shared/session-window.js`**, never `terminal.peek`: the same window of Herdr's, with `tc-session` as its row, a copy of `peek`. While it's open the sidebar works out that one agent's facts for it (`SESSION_FACTS`), as it does for a tab's card. A terminal's address pressed in a session still opens Herdr's own.
 - **An empty list says which kind of empty it is, with one way on**: `notice(words, color, button)` in `shared/notice.js`, and `failed(what, error)` for one that couldn't load. The friendly line under an all clear comes from `shared/cheer.js`, where all of them are one list, each with the fact it needs, and `shared/day-facts.js` has the facts, out of what Home has read already. A new one comes once you've been away for an hour. It says nothing while an agent's work has gone wrong.
 - **Our mods look like one set, and Docs is the look I like.** Take text sizes, rows,
   corners and icon size from `herdr-app/shared/look.js`, buttons from `buttons.js` beside it, the readable or

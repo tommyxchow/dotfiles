@@ -17,6 +17,7 @@ import {
   theme,
   kids,
   saidOf,
+  windowOf,
 } from "../../test/fake-host.mjs";
 import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
 import { InputState, ScrollHandle } from "../../test/fake-modules/gpui-base.mjs";
@@ -2115,7 +2116,7 @@ test("a doc's page names its session first under the title, and a click goes the
   assert.deepEqual(host.ran.at(-1), ["pane.focus", { pane: "p4" }]);
   host.state.panes = [];
   click(find(draw(), "session"), cx);
-  assert.deepEqual(host.ran.at(-1), ["terminal.peek", { terminal: "t9" }], "one with no pane is peeked at");
+  assert.equal(windowOf(host.ran.at(-1)), "t9", "one with no pane is peeked at");
   host.state.terminals = [];
   const closed = find(draw(), "session");
   assert.equal(text(closed).trim(), "builtins-audit");

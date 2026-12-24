@@ -87,6 +87,8 @@ import { YOURS, rowMark } from "./shared/work-states.js";
 import { inDraw } from "./shared/one-read.js";
 import { RowViews, onView } from "./shared/row-views.js";
 import { scrollBar } from "./shared/scroll-bar.js";
+import { SESSION_FACTS, SESSION_SHOWN, SHOWN_LASTS } from "./shared/session-window.js";
+import { told } from "./shared/tell.js";
 
 // Room under each list, the same as the Agents heading's top margin. The last row holds it, so it
 // scrolls with the rows and a cut list runs right to the edge, with no empty strip under it. As
@@ -214,6 +216,14 @@ export default class SheetSide extends View {
               () => (loading() ? null : this.agents.forHome()),
               TAB_AGENTS,
               () => shared(TAB_ASKS),
+            ),
+            new MarkShare(
+              () =>
+                loading()
+                  ? null
+                  : this.agents.forHome((a) => a.address === told(SESSION_SHOWN)?.terminal, { helpers: true }),
+              SESSION_FACTS,
+              () => (Date.now() - (told(SESSION_SHOWN)?.at ?? 0) < SHOWN_LASTS ? told(SESSION_SHOWN).terminal : null),
             ),
             new MarkShare(() => (loading() ? null : this.projects()), PROJECTS),
           ]

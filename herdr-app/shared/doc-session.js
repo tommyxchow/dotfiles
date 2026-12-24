@@ -2,6 +2,7 @@
 // a doc and its session can be told to be the same thing at a glance.
 
 import { home, run } from "herdr";
+import { openSession } from "./session-window.js";
 import { ANSWERS } from "./doc-answers.js";
 import { panes, read, terminals } from "./one-read.js";
 import { slash } from "./docs-open.js";
@@ -66,9 +67,10 @@ export function sessionFinder() {
   };
 }
 
-// Shows a session: its pane, or a peek at one with none.
+// Shows a session: its pane, or the window one with none opens in.
 export function goToSession(address) {
   if (!address) return;
   const pane = panes().find((p) => p.terminal === address)?.pane;
-  run(pane ? "pane.focus" : "terminal.peek", pane ? { pane } : { terminal: address });
+  if (pane) run("pane.focus", { pane });
+  else openSession(address);
 }

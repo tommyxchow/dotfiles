@@ -68,6 +68,7 @@ import { Finishes, bead } from "./shared/finish.js";
 import { TEXT, ICON, lookOf, nested } from "./shared/look.js";
 import { inProject, isMany, projectOf, showOnly, usualIn } from "./shared/projects.js";
 import { NAME_GAP } from "./shared/session-line.js";
+import { openSession } from "./shared/session-window.js";
 import { NO_FILL, foldArrow, lights } from "./shared/motion.js";
 import { agentsNow, isLimited, shownStatus, waitingOn, waitingOnly } from "./shared/waiting.js";
 import { agentCard } from "./shared/agent-card.js";
@@ -261,7 +262,7 @@ function modelLine(k) {
 // The states of its work whose CI run is worth looking into: one still going, and one that didn't pass.
 const RUNS = new Set(["running", "checking", "failed", "stopped"]);
 
-const open = (a) => (a.pane ? run("pane.focus", { pane: a.pane }) : run("terminal.peek", { terminal: a.address }));
+const open = (a) => (a.pane ? run("pane.focus", { pane: a.pane }) : openSession(a.address));
 
 const helperName = (k) => k.name || k.template || k.program?.name || k.address;
 
@@ -1081,7 +1082,9 @@ export class AgentList {
       .map(lights(t, `helper-${parent}-${k.address}`, { color: on ? NO_FILL : t.hover }))
       .cursor_pointer()
       .on_click((_e, cx) =>
-        this.go(cx, () => run(listed.has(k.address) ? "pane.focus" : "terminal.peek", { terminal: k.address })),
+        this.go(cx, () =>
+          listed.has(k.address) ? run("pane.focus", { terminal: k.address }) : openSession(k.address),
+        ),
       )
       .child(
         h_flex()
@@ -1148,7 +1151,8 @@ export class AgentList {
   }
 
   // What the Home page shows of them (shared/home-data.js), worst first.
-  forHome(some = () => true) {
+  // With `helpers` it has every agent's, which only a window opened on one asks for.
+  forHome(some = () => true, { helpers = false } = {}) {
     const now = this.current(terminals()),
       { list } = now,
       titles = labelsFor(list, (a) => this.ownName(a));
@@ -1159,7 +1163,8 @@ export class AgentList {
         status: a.status,
         name: titles.get(a.address).detail || a.program?.name || a.tab_name,
       }));
-    const hqs = this.hqs(now).map(({ terminal: k, status }) => ({ address: k.address, status, name: helperName(k) }));
+    const under = helpers ? [...now.helpers.values()].flat() : this.hqs(now);
+    const hqs = under.map(({ terminal: k, status }) => ({ address: k.address, status, name: helperName(k) }));
     return [...own, ...hqs]
       .filter(some)
       .map(({ address, status, name }) => {

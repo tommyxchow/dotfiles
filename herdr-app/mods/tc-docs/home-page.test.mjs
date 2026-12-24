@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { host, find, findAll, kids, loadMod, style, text, theme } from "../../test/fake-host.mjs";
+import { host, find, findAll, kids, loadMod, style, text, theme, windowOf } from "../../test/fake-host.mjs";
 import { homePage, later } from "../../test/home-pages.mjs";
 const { dress } = await loadMod("../shared/look.js"),
   { done, next: ahead, skipped } = dress(theme()).look.steps;
@@ -1146,7 +1146,7 @@ test("work a helper has, or agents that share a folder, says whose it could be, 
   assert.equal(text(page.at("section-prs")), "Your pull requests1Fix uploads#3 in review, by fix");
   assert.equal(text(page.at("section-folder")), "Not pushed yet1app+3−1not committed, shared by nav, menu and 2 more");
   page.click("loose-app");
-  assert.deepEqual(said().at(-1), ["terminal.peek", { terminal: "nav" }]);
+  assert.equal(windowOf(said().at(-1)), "nav");
 });
 
 test("work no agent has is a line under the agents, on Home and on Agents, and opens where it is", async () => {
@@ -1571,7 +1571,7 @@ test("a request unfolds where it is, with all that came of it, when, and a butto
   );
   page.docs.width = 1490;
   page.click("asked-1-session");
-  assert.deepEqual(said().at(-1), ["terminal.peek", { terminal: "t7" }]);
+  assert.equal(windowOf(said().at(-1)), "t7");
   assert.match(row(1), /Session$/, "and its button leaves it open");
   page.click("asked-1");
   assert.ok(!page.it.list.open.has(1), "a second press folds it");

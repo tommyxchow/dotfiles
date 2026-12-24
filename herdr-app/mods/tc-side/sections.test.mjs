@@ -15,6 +15,7 @@ import {
   theme,
   focus_handle,
   nested,
+  windowOf,
 } from "../../test/fake-host.mjs";
 import { keepRows } from "../../test/kept-rows.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
@@ -3447,7 +3448,7 @@ test("a row says whose it is, and a click on the name goes to that session while
   });
   assert.equal(text(live.row(`owner-${doc.path}`)), "audit-two", "a live session that calls it its plan comes first");
   click(live.row(`owner-${doc.path}`), live.cx);
-  assert.deepEqual(host.ran.at(-1), ["terminal.peek", { terminal: "t3" }]);
+  assert.equal(windowOf(host.ran.at(-1)), "t3");
 
   const loose = await open({ terminals: [hq], shared: { "tc.docs.needs": [needs[1]] } });
   assert.equal(text(loose.row(`says-${needs[1].path}`)), "Choose.", "a doc in no task's folder says only what it asks");
@@ -3477,7 +3478,7 @@ test("a name two sessions share goes to this computer's newest, and another mach
     shared: { "tc.docs.needs": [doc] },
   });
   click(row("owner-10"), cx);
-  assert.deepEqual(host.ran.at(-1), ["terminal.peek", { terminal: "t4" }]);
+  assert.equal(windowOf(host.ran.at(-1)), "t4");
   assert.equal(text(row(`owner-${doc.path}`)), "ABC-1");
 
   const planned = (address, created_ms, name) => ({

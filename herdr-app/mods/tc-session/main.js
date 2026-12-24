@@ -1,0 +1,245 @@
+// Modified by tc from Herdr's peek (version in mod.json), under the Apache License 2.0 (herdr-app/LICENSE in the dotfiles repo).
+// The row over a session with no tab of its own, in the window it opens in (shared/session-window.js). What's changed:
+// - It says what the agents list says of it: its name, what it's for, where its work stands and since when, or what it needs from you, from the
+//   same facts (tc-side) and with the same marks. Herdr's says its state, and whose helper it is.
+// - Its plan and its changes are a press away, where it has them.
+// - What its own screen says at the bottom, like the model or how full its context is, isn't said here again. Its folder and branch are in the tooltip on its name.
+// - With less room the line of steps goes, then the time, then the button's words. The name and what it needs from you are the last to be cut.
+
+import { View, div } from "gpui-kit";
+import { h_flex } from "gpui-base";
+import { agents, checking, closeOverlay, exec, panes, props, run, shared, spaces, terminals, theme } from "herdr";
+import { appIcon } from "./shared/app-icon.js";
+import { iconButton, textButton } from "./shared/buttons.js";
+import { openDoc } from "./shared/docs-open.js";
+import { figures } from "./shared/figures.js";
+import { duration } from "./shared/format.js";
+import { called } from "./shared/hq.js";
+import { textPx } from "./shared/lines.js";
+import { ICON, TEXT, dress, lookOf } from "./shared/look.js";
+import { Motion } from "./shared/motion.js";
+import { openChangesOf } from "./shared/panel-tab.js";
+import { SESSION_FACTS, SESSION_SHOWN } from "./shared/session-window.js";
+import { machineOf } from "./shared/sessions.js";
+import { sinceOf, statusWords, stepLine, whereIn } from "./shared/steps-view.js";
+import { folderPath } from "./shared/tab.js";
+import { tell } from "./shared/tell.js";
+import { tipOn, tipRoom } from "./shared/tip.js";
+import { nameOf, spoken } from "./shared/titles.js";
+import { LIVE, stateName, stateSaid, stateWords, stepState } from "./shared/work-states.js";
+
+const PAD = 14,
+  GAP = 10,
+  STEPS = 104,
+  TIME = 44;
+// The least a name and what it's on have before the rest gives way to them.
+const WORDS = 260;
+const NAME_MOST = 260;
+
+export default class SessionHead extends View {
+  init(_props, cx) {
+    this.motion = new Motion();
+    this.branch = null;
+    if (checking()) return;
+    const { terminal } = props() ?? {},
+      say = () => tell(SESSION_SHOWN, { terminal, at: Date.now() });
+    say();
+    cx.timer.every(1000, say);
+    cx.timer.every(30_000, (cx) => cx.notify()); // How long it has been.
+    cx.spawn(async (cx) => {
+      const cwd = this.session()?.cwd;
+      if (!cwd) return;
+      const { code, stdout } = await exec("git", ["branch", "--show-current"], { cwd, on: machineOf(terminal) }).catch(
+        () => ({ code: 1 }),
+      );
+      if (code === 0) this.branch = stdout.trim();
+      cx.notify();
+    });
+  }
+
+  session() {
+    return terminals().find((k) => k.address === props()?.terminal);
+  }
+  // As the agents list has it, or for a helper, and until the sidebar has said, what Herdr knows.
+  facts() {
+    const k = this.session(),
+      terminal = props()?.terminal,
+      known = (shared(SESSION_FACTS) ?? []).find((one) => one.address === terminal);
+    if (known) return known;
+    const says = typeof k?.report === "string" ? k.report : k?.report?.msg;
+    return {
+      name: (k && nameOf(k)) || k?.template || k?.program?.name || terminal || "",
+      state: agents().find((a) => a.address === terminal)?.status ?? k?.status ?? null,
+      says: spoken(says)?.replace(/\s+/g, " ") ?? null,
+      since: null,
+      steps: null,
+      plan: null,
+      holds: [],
+    };
+  }
+
+  // As Herdr's: a pane stays on its terminal's machine, so one of another machine goes to its nearest ancestor's space there.
+  spaceFor(terminal, parent) {
+    const machine = machineOf(terminal),
+      all = spaces(),
+      shown = all.find((s) => s.active) ?? all[0];
+    if ((shown?.machine ?? null) === machine) return shown;
+    const there = all.filter((s) => (s.machine ?? null) === machine);
+    if (there.length < 2) return there[0];
+    const seen = new Set();
+    while (parent && !seen.has(parent)) {
+      seen.add(parent);
+      const tab = panes().find((p) => p.terminal === parent)?.tab,
+        space = there.find((s) => s.tabs.some((one) => one.id === tab));
+      if (space) return space;
+      parent = terminals().find((k) => k.address === parent)?.parent;
+    }
+    return there[0];
+  }
+
+  render(cx) {
+    return this.motion.drawing(cx, () => this.draw(cx));
+  }
+  draw(cx) {
+    const t = dress(this.motion.on(theme(), cx)),
+      { terminal, overlay } = props() ?? {},
+      k = this.session(),
+      { name, state, says, steps, since, shippedAt, wrong, plan, holds, task } = this.facts();
+    const parent = k?.parent ? terminals().find((one) => one.address === k.parent) : null,
+      home = panes().some((p) => p.terminal === terminal),
+      space = home ? null : this.spaceFor(terminal, k?.parent),
+      from = sinceOf({ state, steps, since, shippedAt }),
+      time = from && LIVE.has(state) && Date.now() - from >= 60_000 ? duration(Date.now() - from) : "";
+    // What it needs from you is said, or else what it's for, which its own screen doesn't say as it does what it's at now.
+    const loud = state === "blocked" || state === "wrong",
+      doing = (loud ? says || task : task || says) || "",
+      { name: at, count } = whereIn(steps, state) ?? { name: stateName(state) ?? "", count: "" },
+      stands = ICON + 4 + textPx(at, TEXT) + (count ? GAP + textPx(count, TEXT) : 0) + 2,
+      app = appIcon(k?.program, ICON, t),
+      where = [
+        k?.cwd && folderPath(k.cwd),
+        this.branch && `On ${this.branch}`,
+        parent && `Started by ${called(nameOf(parent) || parent.address, parent.address)}`,
+      ].filter(Boolean),
+      // The row's own words come first only where they're cut.
+      whole = `${called(name, terminal)}${doing ? `: ${doing}` : ""}`;
+    const close = () => closeOverlay(overlay),
+      go = (act) => () => {
+        close();
+        act();
+      };
+    const keep = home ? "Go to its tab" : "Keep as tab",
+      icons = 28 * (1 + Boolean(plan) + Boolean(holds?.length)) + 2 * 3;
+    // What's left for the name and its words as each part joins, the most useful first.
+    let room = (this.width ?? Infinity) - 2 * PAD - icons - 28 - WORDS;
+    const fits = (px) => room >= px + GAP && ((room -= px + GAP), true);
+    const status = Boolean(state) && fits(stands),
+      label = (home || space) && fits(textPx(keep, TEXT)),
+      timed = Boolean(time) && fits(TIME),
+      line = Boolean(steps) && status && fits(STEPS);
+    const named = called(name, terminal),
+      nameMost = Math.min(NAME_MOST, (this.width ?? Infinity) * 0.36),
+      nameWide = textPx(named, TEXT) * 1.06, // It's semibold.
+      isCut = nameWide > nameMost || nameWide + GAP + textPx(doing, TEXT) > room + WORDS - 8;
+    const keeps = go(() => {
+      if (space && !space.active) run("space.select", { id: space.id });
+      run(home ? "pane.focus" : "terminal.keep", { terminal });
+    });
+    return (
+      h_flex()
+        .id("session-head")
+        .size_full()
+        .on_size_change(({ width }, cx) => {
+          if (width === this.width) return;
+          this.width = width;
+          cx.notify();
+        })
+        .pl(PAD)
+        .pr(PAD - 6)
+        .gap(GAP)
+        .items_center()
+        .border_b(1)
+        .border_color(t.border)
+        // In light what floats is as white as the terminal, so the row takes a step of its own.
+        .when(t.popover === t.background, (el) => el.rounded_t(lookOf(t).corner).bg(lookOf(t).card))
+        .text_size(TEXT)
+        .children([app && div().flex_none().child(app)].filter(Boolean))
+        .child(
+          h_flex()
+            .id("session-words")
+            .map(tipRoom(t, "session-words", 8))
+            .flex_1()
+            .min_w(0)
+            .gap(GAP)
+            .items_center()
+            .child(div().flex_none().max_w(nameMost).truncate().font_semibold().text_color(t.foreground).child(named))
+            .when(Boolean(doing), (el) =>
+              el.child(
+                div()
+                  .id("session-doing")
+                  .flex_1()
+                  .min_w(0)
+                  .truncate()
+                  .text_color(loud ? stateWords(t, state) : t.muted)
+                  .child(doing),
+              ),
+            )
+            .map(
+              tipOn(t, "session-words", {
+                title: isCut || !where.length ? whole : where[0],
+                under: (isCut ? where : where.slice(1)).join("\n"),
+              }),
+            ),
+        )
+        .when(status, (el) =>
+          el.child(
+            h_flex()
+              .id("session-stands")
+              .flex_none()
+              .gap(GAP)
+              .items_center()
+              .child(statusWords(t, terminal, { state, steps }, { width: stands }))
+              .when(line, (el) => el.child(stepLine(t, `session-${terminal}`, steps, stepState(state, wrong), STEPS)))
+              .when(timed, (el) => el.child(figures(time, TEXT).text_color(lookOf(t).faint)))
+              .map(tipOn(t, "session-stands", stateSaid(state, { since: from }))),
+          ),
+        )
+        .child(
+          h_flex()
+            .flex_none()
+            .gap(2)
+            .items_center()
+            .children(
+              [
+                plan &&
+                  iconButton(
+                    "session-doc",
+                    "mods/tc-docs/file-text.svg",
+                    true,
+                    t,
+                    go(() => openDoc(plan)),
+                    "Open its doc",
+                  ),
+                holds?.length > 0 &&
+                  iconButton(
+                    "session-changes",
+                    "mods/tc-tabs/git-branch.svg",
+                    true,
+                    t,
+                    go(() => openChangesOf({ cwd: k?.cwd, on: machineOf(terminal), target: terminal })),
+                    { title: "See its changes", under: holds.join(", ") },
+                  ),
+                (home || space) &&
+                  (label
+                    ? textButton("session-keep", keep, t, keeps)
+                    : iconButton("session-keep", "mods/tc-docs/app-window.svg", true, t, keeps, keep)),
+                iconButton("session-close", "mods/tc-docs/x.svg", true, t, close, {
+                  title: "Close this window",
+                  under: k?.state === "live" ? "The session keeps running" : null,
+                }),
+              ].filter(Boolean),
+            ),
+        )
+    );
+  }
+}

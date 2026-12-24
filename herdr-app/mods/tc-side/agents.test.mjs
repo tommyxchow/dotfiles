@@ -11,6 +11,7 @@ import {
   theme,
   focus_handle,
   nested,
+  windowOf,
 } from "../../test/fake-host.mjs";
 import { keepRows } from "../../test/kept-rows.mjs";
 
@@ -418,7 +419,7 @@ test("a session whose parent has closed gets a row of its own, says what it did,
   assert.equal(agentCount(listedAgents(), host.state.terminals), 2);
   assert.deepEqual(host.order, ["t1"], "the keys that move between agents' panes skip it");
   row.handlers.on_click();
-  assert.deepEqual(host.ran.at(-1), ["terminal.peek", { terminal: "t9" }]);
+  assert.equal(windowOf(host.ran.at(-1)), "t9");
   assert.deepEqual(list.counts(list.arrange()), { working: 1, idle: 1 }, "it's counted on the folded sidebar too");
 });
 

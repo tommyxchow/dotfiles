@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { find, findAll, focus_handle, host, loadMod, text } from "../../test/fake-host.mjs";
+import { find, findAll, focus_handle, host, loadMod, text, windowOf } from "../../test/fake-host.mjs";
 
 const arg = (name, required = false) => ({ name, required });
 const COMMANDS = [
@@ -186,7 +186,7 @@ test("Enter opens the best match: a page, an agent with a pane or without one, a
   };
   assert.equal((await goes("home"))[0][0], "tab.new");
   assert.deepEqual(await goes("bills"), [["pane.focus", { pane: "p1" }]]);
-  assert.deepEqual(await goes("nav-flicker"), [["terminal.peek", { terminal: "k2" }]]);
+  assert.equal(windowOf((await goes("nav-flicker"))[0]), "k2");
   assert.ok(JSON.stringify([await goes("which invoices"), host.state.shared]).includes("bills/plan.md"));
   assert.deepEqual(await goes("logs"), [["tab.select", { id: "t2" }]]);
   assert.deepEqual(await goes("shop"), [["space.select", { id: "s1" }]]);

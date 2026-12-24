@@ -325,6 +325,9 @@ test("on Home, a helper's failed run in a checkout of its own is listed, and nob
   const agents = side.agents.forHome(),
     loose = side.sections.forHome(agents);
   assert.deepEqual(agents.map((one) => one.address).sort(), ["lead", "nav"]);
+  // The window opened on one that another agent started says as much of it as its row does.
+  const [opened] = side.agents.forHome((a) => a.address === "deep", { helpers: true });
+  assert.deepEqual([opened.name, opened.state], ["deep", "wrong"]);
   assert.deepEqual(loose.map((one) => [one.name, one.state]).sort(), [
     ["Add deep", "wrong"],
     ["Add fix", "wrong"],

@@ -486,6 +486,13 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   that holds its mark or a ×. A closed tab with a mark has no ×, so a press meant
   to open what needs me never closes it. It takes about 5px more a tab.
 
+- **A session with no tab opens under a row of ours (2026-12-24).** It says what
+  the agents list says: the name, what it's for, the step it's at and since
+  when, and what it needs from you in place of what it's for. What its own screen
+  already says, like what it's doing this second or its model, stays out, and
+  folder and branch are in the tooltip. Its doc, its changes and Keep as tab are
+  a press away.
+
 - **Too many tabs get narrower, then the row goes sideways (2026-12-21).** The
   floor is where names still differ, 130px in the window and 160px in Docs, and
   the row always rests on whole tabs. A second row would move the page, and

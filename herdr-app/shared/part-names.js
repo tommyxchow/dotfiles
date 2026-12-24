@@ -348,6 +348,12 @@ export const PARTS = {
     "menu-space.*": "Close or rename a space",
     "menu-terminal.*": "Something for a terminal",
   },
+  "tc-session": {
+    "session-doc": "Open the session's doc",
+    "session-changes": "See the session's changes",
+    "session-keep": "Keep the session as a tab",
+    "session-close": "Close the window",
+  },
   "tc-ask": {
     "ask-cancel": "Cancel",
     "ask-close": "Yes, close it",
@@ -401,6 +407,7 @@ export const PANELS = {
   "tc-tabs": "Tabs",
   "tc-pane": "Bar over a page or a terminal",
   "tc-menu": "Small menus",
+  "tc-session": "Session window",
   "tc-ask": "Questions in the middle",
   "tc-notice": "Notices",
   "tc-search": "Search",

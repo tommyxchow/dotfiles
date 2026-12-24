@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, find, text, theme, focus_handle, nested } from "../../test/fake-host.mjs";
+import { host, loadMod, find, text, theme, focus_handle, nested, windowOf } from "../../test/fake-host.mjs";
 const { dress } = await loadMod("../shared/look.js"),
   { done, next: ahead, skipped } = dress(theme()).look.steps;
 
@@ -465,7 +465,7 @@ test("work of a session with no row of its own has one after the agents, and a c
 
   const local = await sidebar(() => answer([], { ahead: 1 }));
   local.row("work-to-push-/code/nav").handlers.on_click({}, local.cx);
-  assert.deepEqual(host.ran.at(-1), ["terminal.peek", { terminal: "t2" }]);
+  assert.equal(windowOf(host.ran.at(-1)), "t2");
 });
 
 test("with no agents, dropping what an earlier run found doesn't ask for a redraw in the middle of a draw", async () => {

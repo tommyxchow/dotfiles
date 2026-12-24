@@ -1,0 +1,84 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { find, findAll, host, loadMod, text, windowOf } from "../../test/fake-host.mjs";
+
+const { SESSION_FACTS, openSession } = await loadMod("../shared/session-window.js"),
+  { default: Head } = await loadMod("tc-session/main.js");
+const claude = { name: "Claude Code", agent: true, icon: "claude.svg" },
+  space = (id, machine, active) => ({ id, machine, active, tabs: [{ id: `tab-${id}` }] });
+
+function open({ facts, wide = 1400, ...state } = {}) {
+  host.reset({
+    props: { terminal: "k1", overlay: "o1" },
+    terminals: [{ address: "k1", state: "live", name: "nav", program: claude, cwd: "/code/api", parent: "hq" }],
+    spaces: [space("s1", null, true)],
+    shared: facts ? { [SESSION_FACTS]: [{ address: "k1", name: "nav", holds: [], ...facts }] } : {},
+    ...state,
+  });
+  const head = new Head(),
+    cx = {
+      notify() {},
+      stop_propagation() {},
+      timer: { every() {}, after() {} },
+      spawn() {},
+    };
+  head.init(null, cx);
+  head.width = wide;
+  const draw = () => head.render(cx);
+  return {
+    says: () => text(draw()),
+    has: () =>
+      findAll(draw(), (n) => /^session-(doc|changes|keep|close)$/.test(n.elementId ?? "")).map((n) => n.elementId),
+    press: (id) => find(draw(), `session-${id}`).handlers.on_click({}, cx),
+  };
+}
+
+test("one window at a time, and it closes itself before anything it opens is shown", () => {
+  host.reset();
+  openSession("k1");
+  openSession("k2");
+  assert.ok(host.state.closed, "the first one is closed");
+  assert.equal(windowOf(host.ran.at(-1)), "k2");
+  const at = open({ facts: { state: "working", plan: "/home/docs/nav/plan.md", holds: ["+20 −11 to commit"] } });
+  assert.deepEqual(at.has(), ["session-doc", "session-changes", "session-keep", "session-close"]);
+  at.press("changes");
+  assert.equal(host.state.closed, "o1");
+  assert.equal(host.ran.at(-1)[1].mod, "tc-changes");
+  assert.equal(host.state.shared["tc-changes.tabFrom"].target, "k1");
+});
+
+test("it has no doc or changes to open where there are none", () => {
+  assert.deepEqual(open({ facts: { state: "idle" } }).has(), ["session-keep", "session-close"]);
+});
+
+test("Keep as tab keeps it on its own machine: in its ancestor's space there, and the shown one otherwise", () => {
+  const keeps = (state) => {
+    open(state).press("keep");
+    return host.ran.map(([name, args]) => [name, args.id ?? args.terminal]);
+  };
+  assert.deepEqual(keeps(), [["terminal.keep", "k1"]]);
+  const away = {
+    props: { terminal: "box/k1", overlay: "o1" },
+    terminals: [{ address: "box/k1", state: "live", name: "nav", program: claude, parent: "box/hq" }],
+    panes: [{ pane: "p", tab: "tab-s3", terminal: "box/hq" }],
+  };
+  assert.deepEqual(keeps({ ...away, spaces: [space("s1", null, true), space("s2", "box"), space("s3", "box")] }), [
+    ["space.select", "s3"],
+    ["terminal.keep", "box/k1"],
+  ]);
+  assert.deepEqual(open({ ...away, spaces: [space("s1", null, true)] }).has(), ["session-close"], "no space there");
+  assert.deepEqual(keeps({ panes: [{ pane: "p", tab: "tab-s1", terminal: "k1" }] }), [["pane.focus", "k1"]]);
+});
+
+test("in a narrow window its name and what it needs from you are still there", () => {
+  const facts = { state: "blocked", says: "Push it to main?", since: Date.now() - 3_600_000 };
+  assert.match(open({ facts }).says(), /nav.*Push it to main\?.*Needs you.*Keep as tab/);
+  const small = open({ facts, wide: 360 }).says();
+  assert.match(small, /nav.*Push it to main\?/);
+  assert.doesNotMatch(small, /Keep as tab/);
+});
+
+test("before the sidebar has said, and for a helper it never lists, it says what Herdr knows", () => {
+  const at = open({ agents: [{ address: "k1", status: "working" }] });
+  assert.match(at.says(), /nav.*Working/);
+});

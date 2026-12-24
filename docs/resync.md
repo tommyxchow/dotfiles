@@ -431,7 +431,8 @@ button closes one, and each says what is open with the mark its agent's row has.
 and `new-menu`, the small menus for a right-click and the + beside the tabs. `tc-search` is our copy of the
 command list, `tc-pane` of `sheet-pane`, the strip over each terminal, and `tc-notice` of `toast`, which hands every notice on. `tc-ask` is our own box for a question or a name. `tc-search` also finds pages, agents, docs, spaces and tabs. Last, it copies `tc-docs`, our own page, which is Home, Agents, Docs or Activity. Docs has the plans and reports in
 `~/docs`, where each task has a folder, `~/.claude/plans` and this repo's
-`docs/`, with the ones that need me first. Four buttons at the sidebar's top open them in a tab, or on a side of the
+`docs/`, with the ones that need me first. `tc-session` is our copy of `peek`, the row over
+a session's window. Four buttons at the sidebar's top open them in a tab, or on a side of the
 session, wherever the button at a page's top right last put one. A right click on one opens it on any side of the pane you're in, so several can be up at once. The installer copies
 every file in a mod's folder except its Node tests and the `gpui-kit.d.ts` and
 `jsconfig.json` that `herdr-app check` writes, plus the `herdr-app/shared/`
@@ -467,7 +468,7 @@ Every mod but `tc-docs` and `tc-ask` is a frozen copy of Herdr's own, so an app 
 them. When `herdr-app --version` is newer than `cloned_from.version` in a mod's
 `mod.json`, which the installer reports as a `NOTE`, diff the repo copy against
 Herdr's shipped `mods/sheet-side/` (`main.js`, `agents.js`, `spaces.js`,
-`menus.js`, `sidebar.js`), `mods/sheet-tabs/main.js`, `mods/sheet-pane/main.js` for `tc-pane`, `mods/toast/main.js` for `tc-notice`, `mods/menu/main.js`, `mods/new-menu/main.js`, `mods/changes/main.js`, `mods/files/main.js`, or, for `tc-search`, `frame/palette/main.js`.
+`menus.js`, `sidebar.js`), `mods/sheet-tabs/main.js`, `mods/sheet-pane/main.js` for `tc-pane`, `mods/toast/main.js` for `tc-notice`, `mods/peek/main.js` for `tc-session`, `mods/menu/main.js`, `mods/new-menu/main.js`, `mods/changes/main.js`, `mods/files/main.js`, or, for `tc-search`, `frame/palette/main.js`.
 The session picker, header menus, title rules and sidebar widths moved out of those copies
 into `herdr-app/shared/`, so read those files beside them.
 Each copy's header lists what tc changed, so anything else that differs is

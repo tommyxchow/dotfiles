@@ -1,0 +1,8 @@
+{
+  "place": "none",
+  "title": "Session window",
+  "cloned_from": {
+    "name": "peek",
+    "version": "0.1.21"
+  }
+}

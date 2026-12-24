@@ -42,6 +42,11 @@ export function openPanelTab(id) {
     setShared(fromOf(mod), { cwd: from.cwd, on: space?.machine ?? null, target: from.terminal, at: Date.now() });
   run("tab.new", { mod, name });
 }
+// The changes of one session, like one with no tab, in a tab of their own.
+export function openChangesOf({ cwd, on, target }) {
+  setShared(fromOf("tc-changes"), { cwd, on, target, at: Date.now() });
+  run("tab.new", { mod: "tc-changes", name: "Changes" });
+}
 // What a tab just made was opened from, once, or null: { cwd, on, target }, as those two keep it.
 export function openedOn(mod) {
   const from = shared(fromOf(mod));

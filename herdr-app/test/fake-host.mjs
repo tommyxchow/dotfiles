@@ -141,6 +141,10 @@ export function screen(draw, cx) {
   };
 }
 
+// Whose window a session with no tab opened in, from what ran (shared/session-window.js).
+export const windowOf = ([name, spec] = []) =>
+  (name === "openOverlay" && spec.layout?.children.at(-1).content.terminal) || null;
+
 // All the text an element draws, its children's included, in order.
 export function text(node) {
   if (node == null || node === false) return "";
