@@ -82,7 +82,7 @@ function realTheme(name) {
 async function drawing(work, now, room = 118, options) {
   const { stepLine } = await loadMod("../shared/steps-view.js"),
     { dress } = await loadMod("../shared/look.js"),
-    t = dress(realTheme("flexoki-dark"));
+    t = dress(realTheme("tidy-dark"));
   const line = stepLine(t, "nav", stepsOf(work), now, room, options),
     under = (id) => findAll(line, (n) => n.elementId?.startsWith(id));
   // The check waiting under the ring isn't seen yet.
@@ -248,7 +248,7 @@ test("the light stands out from the line it runs on, in every theme, on the last
         const c = parseInt(color.slice(1 + 2 * i, 3 + 2 * i), 16) / 255;
         return sum + part * (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
       }, 0.05);
-  for (const name of ["flexoki-dark", "flexoki-light", "tidy-dark", "tidy-light"])
+  for (const name of ["tidy-dark", "tidy-light"])
     for (const [now, under] of [
       ["build", "ahead"],
       ["shipped", "done"],
@@ -287,7 +287,7 @@ test("a step that's done has its check before the ring moves on, and the light c
   let draws = 0;
   motion.back = motion.seenAt = Date.now() - 60_000; // On screen for a while.
   const draw = (now, done, state = "working") => {
-    const line = stepLine(motion.on(dress(realTheme("flexoki-dark")), cx), "nav", stepsOf({ now, done }), state),
+    const line = stepLine(motion.on(dress(realTheme("tidy-dark")), cx), "nav", stepsOf({ now, done }), state),
       one = (id) => findAll(line, (n) => n.elementId === id)[0];
     return {
       check: one("step-nav-build"),

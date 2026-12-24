@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { ROLES, dress } from "./look.js";
 
-// Our themes, and the two from before, as Herdr hands them over, and what a see-through color comes out as on a solid one.
-const themes = ["tidy-dark", "tidy-light", "flexoki-dark", "flexoki-light"].map((name) => {
+// Our themes as Herdr hands them over, and what a see-through color comes out as on a solid one.
+const themes = ["tidy-dark", "tidy-light"].map((name) => {
   const { background, ansi, colors } = JSON.parse(
     readFileSync(new URL(`../themes/${name}.json`, import.meta.url), "utf8"),
   );

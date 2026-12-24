@@ -205,21 +205,23 @@ version_older() {
   [ -n "$1" ] && [ -n "$2" ] && [ "$1" != "$2" ] &&
     [ "$(printf '%s\n%s\n' "$1" "$2" | sort -V | head -n 1)" = "$1" ]
 }
-# Font files an earlier install put in Herdr's fonts folder, each with its checksum: Libron and Platypi, taken out in
-# December 2026. The test adds one of its own.
-DROPPED_FONTS="Libron_H-Regular.ttf 991601392
-Libron_H-Italic.ttf 2821519466
-Libron_H-Bold.ttf 949023861
-Libron_H-BoldItalic.ttf 3022332401
-Platypi-Regular.ttf 3101093710
-Platypi-Italic.ttf 2064103906
-Platypi-Bold.ttf 3539905133
-Platypi-BoldItalic.ttf 3969292851
-Literata-Bold.ttf 1988607164
-Literata-BoldItalic.ttf 1952097599
-SourceSerif4-Regular.ttf 950780771
-SourceSerif4-Italic.ttf 368025399
-SourceSerif4-BoldItalic.ttf 2589954389"
+# Files an earlier install put in Herdr's folder, each with the checksum of every version it had: fonts we no longer
+# use and the Flexoki themes, taken out in December 2026. The test adds its own.
+DROPPED_FILES="fonts/Libron_H-Regular.ttf 991601392
+fonts/Libron_H-Italic.ttf 2821519466
+fonts/Libron_H-Bold.ttf 949023861
+fonts/Libron_H-BoldItalic.ttf 3022332401
+fonts/Platypi-Regular.ttf 3101093710
+fonts/Platypi-Italic.ttf 2064103906
+fonts/Platypi-Bold.ttf 3539905133
+fonts/Platypi-BoldItalic.ttf 3969292851
+fonts/Literata-Bold.ttf 1988607164
+fonts/Literata-BoldItalic.ttf 1952097599
+fonts/SourceSerif4-Regular.ttf 950780771
+fonts/SourceSerif4-Italic.ttf 368025399
+fonts/SourceSerif4-BoldItalic.ttf 2589954389
+themes/flexoki-dark.json 4081657417 1916941499 2289847291 377687208 1579376970 923435329 1149315919
+themes/flexoki-light.json 1569632043 3919537162 1107047421 2618492813 213507001 278398452 4227824129 3520637226"
 copy_herdr_app_mods() {
   local dir name file files from to src target shared same app_version mod_version dropped held="" ready=""
   if ! command -v herdr-app >/dev/null 2>&1; then
@@ -353,11 +355,11 @@ copy_herdr_app_mods() {
       fi
     done
   done
-  # The serifs taken out leave too, but only the very files put there from here: one you added yourself can have the same name.
-  printf '%s\n' "$DROPPED_FONTS" | while read -r name sum; do
-    target="$HERDR_APP_DIR/fonts/$name"
-    [ -f "$target" ] && [ "$(cksum < "$target" | cut -d' ' -f1)" = "$sum" ] || continue
-    rm -f "$target" 2>/dev/null || true
+  # The fonts and themes taken out leave too, but only the very files put there from here: one you added yourself can have the same name.
+  printf '%s\n' "$DROPPED_FILES" | while read -r name sums; do
+    target="$HERDR_APP_DIR/$name"
+    [ -f "$target" ] || continue
+    case " $sums " in *" $(cksum < "$target" | cut -d' ' -f1) "*) rm -f "$target" 2>/dev/null || true ;; esac
   done
   # Under set -e an unguarded node failure would end the whole install here.
   if command -v node >/dev/null 2>&1 && ! node "$MODS_FROM/herdr-app/check-themes.mjs" "$HERDR_APP_DIR" "$app_version" "$MODS_FROM"/herdr-app/themes/*.json; then

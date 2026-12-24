@@ -54,8 +54,11 @@ run() { (PATH="$tmp/bin:$PATH" copy_herdr_app_mods 2>&1); }
 mkdir -p "$HERDR_APP_DIR/fonts"
 # One an earlier install put there, and a Platypi of your own.
 printf 'font\n' | tee "$HERDR_APP_DIR/fonts/Dropped-Bold.ttf" "$HERDR_APP_DIR/fonts/Platypi-Bold.ttf" >/dev/null
-DROPPED_FONTS="$DROPPED_FONTS
-Dropped-Bold.ttf $(printf 'font\n' | cksum | cut -d' ' -f1)"
+mkdir -p "$HERDR_APP_DIR/themes"
+printf 'theme\n' | tee "$HERDR_APP_DIR/themes/dropped.json" "$HERDR_APP_DIR/themes/flexoki-dark.json" >/dev/null
+DROPPED_FILES="$DROPPED_FILES
+fonts/Dropped-Bold.ttf $(printf 'font\n' | cksum | cut -d' ' -f1)
+themes/dropped.json 1 $(printf 'theme\n' | cksum | cut -d' ' -f1)"
 # Herdr docks a mod folder it finds without its mod.json, so a new one mustn't be there while its files are put aside.
 bare_mods() { for folder in "$HERDR_APP_DIR"/mods/*/; do [ ! -d "$folder" ] || [ -f "$folder/mod.json" ] || echo "$folder"; done; }
 first="$(cp() { bare_mods >> "$tmp/bare"; command cp "$@"; }; run)"
@@ -249,6 +252,10 @@ for folder in $serifs; do
 done
 if [ -e "$HERDR_APP_DIR/fonts/Dropped-Bold.ttf" ] || [ ! -e "$HERDR_APP_DIR/fonts/Platypi-Bold.ttf" ]; then
   echo "FAIL  a dropped font leaves the app's fonts/ folder, and one of your own under such a name stays"
+  failed=1
+fi
+if [ -e "$HERDR_APP_DIR/themes/dropped.json" ] || [ ! -e "$HERDR_APP_DIR/themes/flexoki-dark.json" ]; then
+  echo "FAIL  a dropped theme leaves the app's themes/ folder, and one of your own under such a name stays"
   failed=1
 fi
 if [ -e "$HERDR_APP_DIR/fonts/OFL.txt" ]; then

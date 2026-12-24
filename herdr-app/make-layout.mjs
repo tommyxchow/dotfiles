@@ -25,7 +25,7 @@ import { SERIFS } from "./shared/serifs.js";
 // The family name of the Allo files in fonts/allo-tt.
 export const UI_FONT = "Allo TT";
 
-// Our two themes, in themes/. The flexoki ones beside them are the look from before, in the theme menu to go back to.
+// Our two themes, in themes/.
 export const THEME = { light: "tidy-light", dark: "tidy-dark" };
 
 // The font files the installer puts in the home's fonts/ folder. Herdr skips a key it doesn't know, but an open window
