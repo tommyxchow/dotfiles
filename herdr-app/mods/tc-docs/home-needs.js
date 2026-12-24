@@ -246,6 +246,13 @@ const ENDS = 0.45,
   ENDS_GAP = 14,
   ARROW = ICON + 12;
 const RECOMMENDED = "Recommended";
+// What a line says once you've picked or written something on its card or in the Inbox, in the Inbox's words: { tag, says }, or null before that.
+function yoursOf(answer) {
+  const { letter, name } = answer?.options.find((option) => option.letter === answer.picked) ?? {},
+    note = answer?.note?.trim().replace(/\s+/g, " ");
+  if (letter) return { tag: "Your pick", says: [pickOf({ letter, pick: name }), note].filter(Boolean).join(". ") };
+  return note ? { tag: "Your note", says: note } : null;
+}
 // A line of a question, as red-card.js has it, and the least of what one goes on to say, or of what a button does, that's worth reading beside something.
 const ASK_LINE = 22,
   LEAST = 160;
@@ -288,10 +295,12 @@ function card(t, item, room, tight, done, open, { action: actionOn, still, holds
     icon = (at) => (hasIcon ? harnessIcon(t, `${name}${at}`, item.app, item.runs) : []),
     place = placeOf(item.project),
     failed = answer?.failed, // Why an answer didn't go, which matters more than what's recommended.
-    best = failed ? "" : bestOf(item, still);
+    yours = failed ? null : yoursOf(answer),
+    tag = yours?.tag ?? RECOMMENDED,
+    best = failed ? "" : (yours?.says ?? bestOf(item, still));
 
   // Open, the question has two lines, or up to ASK_MOST where it's answered here, all but the first in what folds, and closed one, shorter by what's at its end.
-  const label = !narrow && best ? textPx(RECOMMENDED, TEXT) + 8 : 0,
+  const label = !narrow && best ? textPx(tag, TEXT) + 8 : 0,
     own = item.kind === "agent" && item.from && asks.startsWith(item.from) && hasIcon, // It says who, so that has its icon.
     who = best || own || failed ? null : (item.from ?? (spelled ? null : item.doc)),
     end = failed || best || who,
@@ -305,7 +314,7 @@ function card(t, item, room, tight, done, open, { action: actionOn, still, holds
   const { lines, tip } = askIn(t, asks, words - lead - (open ? 0 : endPx + ARROW), !open ? 1 : answer ? ASK_MOST : 2),
     // Only for what the line cuts, since the rest is there to read.
     isCut = tip || (end && label + textPx(end, TEXT) + (who && hasIcon ? iconPx(item.app) : 0) > endPx - ENDS_GAP),
-    closedTip = isCut && { title: asks, under: failed || (best && `${RECOMMENDED} ${best}`) || who || null };
+    closedTip = isCut && { title: asks, under: failed || (best && `${tag} ${best}`) || who || null };
   const first = h_flex()
     .h(ASK_LINE)
     .items_center()
@@ -328,7 +337,7 @@ function card(t, item, room, tight, done, open, { action: actionOn, still, holds
           .when(Boolean(failed), (e) => e.child(div().min_w(0).truncate().text_color(t.error_words).child(failed)))
           .when(Boolean(best), (e) =>
             e
-              .when(label > 0, (e) => e.child(div().flex_none().text_color(t.dim).child(RECOMMENDED)))
+              .when(label > 0, (e) => e.child(div().flex_none().text_color(t.dim).child(tag)))
               .child(div().min_w(0).truncate().text_color(t.muted).child(best)),
           )
           .when(Boolean(who), (e) =>

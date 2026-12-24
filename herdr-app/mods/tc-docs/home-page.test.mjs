@@ -299,6 +299,15 @@ test("a session's card keeps its icon on its line and on what folds away under i
   assert.deepEqual([icons("a"), icons("b")], [2, 1], "the one that closes draws its line and what folds at once");
 });
 
+test("a line says what you picked or wrote, and what's recommended only until then", async () => {
+  const line = async (more) =>
+    text((await mod(shared(asks([answered("7"), answered("8", more)]), work()))).at("needs-question 8-card"));
+  assert.equal(await line({}), "8. Which 8?RecommendedA: The first");
+  assert.equal(await line({ picked: "b" }), "8. Which 8?Your pickB: The second");
+  assert.equal(await line({ note: "Neither,\n  ask Sam" }), "8. Which 8?Your noteNeither, ask Sam");
+  assert.equal(await line({ picked: "b", note: "But later" }), "8. Which 8?Your pickB: The second. But later");
+});
+
 test("an answer on Home shows at once, goes to the sidebar with Send, and the next question opens", async () => {
   const { HOME_ANSWERS } = await loadMod("../shared/home-data.js"),
     { told, tell } = await loadMod("../shared/tell.js"),
