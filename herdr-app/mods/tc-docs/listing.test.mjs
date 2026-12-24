@@ -25,7 +25,7 @@ const slash = (path) => path.replaceAll("\\", "/"),
 
 // A home with those files, on this machine's own disk.
 function made(names) {
-  const home = slash(realpathSync(tempFolder("listing-"))),
+  const home = slash(realpathSync.native(tempFolder("listing-"))), // Its long name too, as PowerShell gives it, where CI has a short one.
     ran = [];
   const at = Date.UTC(2026, 6, 4, 23, 59, 8); // In summer, when a clock's own time is an hour off its winter one.
   for (const name of names) {
