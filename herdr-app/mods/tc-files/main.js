@@ -181,6 +181,7 @@ import { Motion, NEXT, foldArrow, folderIcon, lights, pop } from "./shared/motio
 import { offersCopy } from "./shared/open-menu.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 import { Widths } from "./shared/widths.js";
+import { watchedPath } from "./shared/watched-path.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { nameTabPane, openedOn } from "./shared/panel-tab.js";
 import { pastes } from "./shared/paste.js";
@@ -823,14 +824,8 @@ export default class Files extends View {
 
   // The folders whose files the watch saw change, in small letters, so the next refresh lists only those. A path is listed by
   // the folder it's in, and may be a folder itself. One that isn't under the root, or is the root, says nothing of where, so all are.
-  // Windows tells them as \\?\C:\….
   noteTouched(context, root, paths) {
-    const plain = (path) =>
-        path
-          .replace(/\\/g, "/")
-          .replace(/^\/\/\?\/(UNC(?=\/))?/i, (_, share) => (share ? "/" : ""))
-          .replace(/\/$/, "")
-          .toLowerCase(),
+    const plain = (path) => watchedPath(path).toLowerCase(),
       base = plain(root) + "/";
     context.touched ??= new Set();
     for (const path of paths.map(plain)) {

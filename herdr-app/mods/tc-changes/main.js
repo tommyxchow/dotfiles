@@ -360,6 +360,7 @@ import { CHANGES_SENDING as SENDING, changesSending, nameTabPane, openedOn } fro
 import { pastes } from "./shared/paste.js";
 import { findKey } from "./shared/shortcut.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
+import { watchedPath } from "./shared/watched-path.js";
 import { Widths } from "./shared/widths.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 
@@ -2621,7 +2622,7 @@ export default class Changes extends View {
     this.stopPlanWatch();
     const watch = { id };
     this.planWatch = watch;
-    const same = (a, b) => a.replace(/\\/g, "/").toLowerCase() === b.replace(/\\/g, "/").toLowerCase();
+    const same = (a, b) => watchedPath(a).toLowerCase() === watchedPath(b).toLowerCase();
     cx.spawn(async (cx) => {
       try {
         while (this.planWatch === watch) {
@@ -2727,11 +2728,11 @@ export default class Changes extends View {
   // refresh counts their lines again. The watch's paths are absolute, with either slash; a
   // batch naming the root itself means anything may have changed, so every count goes.
   noteChanged(context, root, paths) {
-    const base = root.replace(/\\/g, "/").replace(/\/$/, "").toLowerCase(),
+    const base = watchedPath(root).toLowerCase(),
       prefix = base + "/";
     context.touched ??= new Set();
     for (const raw of paths) {
-      const path = raw.replace(/\\/g, "/").replace(/\/$/, "");
+      const path = watchedPath(raw);
       if (path.toLowerCase() === base) context.touchedAll = true;
       else if (path.toLowerCase().startsWith(prefix)) context.touched.add(path.slice(prefix.length));
     }

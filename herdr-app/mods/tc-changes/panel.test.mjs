@@ -932,18 +932,42 @@ test("an untracked file's lines count in the header's totals before it's opened,
   );
 });
 
-test("a watch batch naming only the checkout's root, Herdr's sign that everything may have changed, recounts every untracked file", async () => {
+test("an open plan is read again when its own file is saved, as Windows names it, and not for another in its folder", async () => {
+  const tells = [];
+  const panel = await panelOnRepo([], {
+    watchFolder: () => Object.assign(new Promise((resolve) => tells.push(resolve)), { cancel() {} }),
+  });
+  let read = 0;
+  panel.loadPlan = () => read++;
+  panel.watchPlan("C:/docs/api", "C:/docs/api/plan.md", { ...cx, spawn: (task) => task(cx) });
+  for (const [file, times] of [
+    ["notes.md", 0],
+    ["plan.md", 1],
+  ]) {
+    tells.pop()([`\\\\?\\C:\\docs\\api\\${file}`]);
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(read, times, file);
+  }
+});
+
+test("a new file is counted again when the watch names it, as Windows does, or names only the checkout's root, its sign that everything may have changed", async () => {
   let lines = 3;
   const panel = await panelOnRepo([], { readTextFile: async () => "x\n".repeat(lines) });
   const listed = () => [{ path: "new.js", status: "A", add: 0, del: 0, fresh: true }];
 
   await panel.countUntracked(listed(), panel.context, "C:/repos/api");
-  lines = 5;
-  panel.noteChanged(panel.context, "C:/repos/api", ["C:\\repos\\api"]);
-  const after = listed();
-  await panel.countUntracked(after, panel.context, "C:/repos/api");
-
-  assert.equal(after[0].add, 5);
+  // The last one is no change to it, so what was counted before stands.
+  for (const [told, count] of [
+    ["\\\\?\\C:\\repos\\api\\new.js", 5],
+    ["C:\\repos\\api", 7],
+    ["\\\\?\\C:\\repos\\api\\other.js", 7],
+  ]) {
+    lines = count === lines ? 9 : count;
+    panel.noteChanged(panel.context, "C:/repos/api", [told]);
+    const after = listed();
+    await panel.countUntracked(after, panel.context, "C:/repos/api");
+    assert.equal(after[0].add, count, told);
+  }
 });
 
 test("a Changes tab names its pane for the checkout it shows, follows it, and keeps a name you gave", async () => {
