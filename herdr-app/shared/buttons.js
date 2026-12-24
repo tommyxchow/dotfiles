@@ -66,9 +66,14 @@ export const faced = (t, id, el, { face, over, press }, radius = lookOf(t).corne
     .cursor_pointer()
     .map(lights(t, id, { radius, color: over, press }));
 
+// The second press of a double click. Where the first one took a button away or moved it, this one lands on what came in its place:
+// a pick puts Send under the pointer, and Send puts the way on to the next doc there.
+export const isTwice = (e) => e?.click_count > 1;
+
 // The filled button, for the one thing a group is there to do. Off, it's dim, in a fill laid over what it's on,
 // so it's still a button inside a text box, which is a card's color in light. `ends` is for one that ends work for good, and is red.
 // `radius` is as for iconButton.
+// It does what can't be taken back, like sending, so only a press meant for it counts.
 export function solidButton(id, label, t, onClick, off = false, ends = false, radius = lookOf(t).corner) {
   const el = h_flex()
     .id(id)
@@ -92,9 +97,9 @@ export function solidButton(id, label, t, onClick, off = false, ends = false, ra
           lift: ends ? 0.2 : undefined,
           tint: ends ? 0.45 : 0,
         })
-  ).on_click((_e, cx) => {
+  ).on_click((e, cx) => {
     cx.stop_propagation();
-    if (!off) onClick(cx);
+    if (!off && !isTwice(e)) onClick(cx);
   });
 }
 

@@ -22,3 +22,13 @@ test("a solid button that's off is dim, and a click on it does nothing", () => {
   assert.notEqual(style(draw(true), "bg"), t.solid);
   assert.equal(text(draw(true)), "Send");
 });
+
+test("the second press of a double click does nothing on a solid button, since the first was on what was there before", () => {
+  const t = dress(theme, LOOKS.approved(theme));
+  let sent = 0;
+  const { on_click } = solidButton("send", "Send", t, () => sent++).handlers;
+  on_click({ click_count: 2 }, cx);
+  assert.equal(sent, 0);
+  on_click({ click_count: 1 }, cx);
+  assert.equal(sent, 1);
+});

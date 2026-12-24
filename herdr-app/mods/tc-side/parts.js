@@ -116,7 +116,7 @@ export function heading(
       el
         .map(lights(t, `section-${id}${copy}`))
         .cursor_pointer()
-        .on_click((_e, cx) => onClick(cx)),
+        .on_click((e, cx) => onClick(cx, e)),
     )
     .child(div().min_w(0).truncate().text_color(label).child(title))
     .when(dot, (el) => el.child(needsDot(t)))

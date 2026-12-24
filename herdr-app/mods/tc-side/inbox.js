@@ -108,7 +108,7 @@ import {
   shutPicture,
   wentForPaste,
 } from "./shared/ask-picture.js";
-import { faced, iconButton, textButton } from "./shared/buttons.js";
+import { faced, iconButton, isTwice, textButton } from "./shared/buttons.js";
 import { sidebarWidth } from "./shared/page-buttons.js";
 import { appsIn } from "./shared/harness.js";
 import { called } from "./shared/hq.js";
@@ -182,9 +182,6 @@ const OWN = "Write your own answer",
   NOTE = "Add a note",
   ANSWER = "Write your answer";
 const WRAP_PX = 10; // What a box keeps free at the end of its lines, so its words wrap the same once they're only drawn.
-// The rest of a double click on what was there before, since a pick puts Send under the pointer, and what Send leaves puts
-// "Use recommended" there.
-const isTwice = (e) => e?.click_count > 1;
 const MEDIUM = 0.96; // Medium weight runs a little wider than the regular one a line is measured in.
 const LETTER_PX = ICON;
 // How far a choice's fill reaches past the words of the card it's on.
@@ -1685,7 +1682,10 @@ export class Inbox {
       mark = inCard ? null : changedDot(t, "inbox"),
       room = width - SIDES_PX - (dot ? DOT_PX : 0) - (mark ? DOT_PX + 1 : 0);
     const fold = listed(answers)
-      ? (cx) => {
+      ? (cx, e) => {
+          // Pressed twice, "Use all recommended" has gone by the second one, which lands here.
+          if (this.took && isTwice(e)) return;
+          this.took = false;
           localStorage.setItem(FOLDED, String(!closed));
           motionOf(t)?.fold(ALL, closed, cx, this.tall());
           cx.notify();
@@ -1879,7 +1879,9 @@ export class Inbox {
       .map(tipOn(t, "recommend-all", { title: `Pick ${picks}`, under: "Nothing goes out until you press Send" }))
       .on_click((e, cx) => {
         cx.stop_propagation();
-        if (!isTwice(e)) this.answering.recommend(left, cx);
+        if (isTwice(e)) return;
+        this.took = true;
+        this.answering.recommend(left, cx);
       })
       .child(label);
   }

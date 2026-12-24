@@ -213,6 +213,17 @@ test("one press takes every recommended pick, sends nothing, and leaves a pick a
   assert.deepEqual([text(row("send-all")), row("send-all").tip], ["Send 3", "Sends 3 answers\nHQ 9A, 10B\nother 1A"]);
   assert.deepEqual(sent, []);
   assert.equal(row("recommend-all"), null, "nothing is left to take");
+  const heading = row("section-answer").handlers;
+  heading.on_click({ click_count: 2 }, cx);
+  assert.ok(row("question-10"), "pressed twice, the second one lands on the heading and doesn't fold it");
+  for (const click_count of [1, 2]) {
+    row("section-answer").handlers.on_click({ click_count }, cx);
+    assert.equal(
+      Boolean(row("question-10")),
+      click_count === 2,
+      "a double click on the heading itself folds and unfolds",
+    );
+  }
 });
 
 test("one press leaves a question with nothing recommended to you, on the board or in a doc", async () => {
