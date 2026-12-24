@@ -40,7 +40,7 @@ function engine(t, used) {
   };
   own.pointer = { x: 1, y: 1 };
   globalThis.window = { mouse_position: () => own.pointer };
-  Object.assign(globalThis.tcClearing, { left: 0, mark: null, pointer: null, over: false });
+  Object.assign(globalThis.tcClearing, { left: 0, mark: null, pointer: null, over: false, waited: 0 });
   // Half a second of drawing, and then a look. Says whether the engine cleared by itself meanwhile, and how often in the look.
   own.look = ({ waste = 0, moves = false, grows = 0 } = {}) => {
     own.waste += waste;
@@ -103,6 +103,21 @@ test("after one that came by itself, one at rest finds out what's left", (t) => 
   assert.ok(own.look({ waste: 100, moves: true }).itself);
   assert.equal(own.look().ours, 1);
   assert.equal(own.look().ours, 0);
+});
+
+test("a pointer that never rests after an install puts ours off by a moment, and the engine's own never comes in a draw", (t) => {
+  const own = engine(t, 92);
+  own.look();
+  own.look();
+  assert.ok(own.look({ waste: 60, grows: 15, moves: true }).itself, "in the install");
+  let ours = 0;
+  for (let i = 0; i < 400; i++) {
+    const got = own.look({ waste: 1, moves: true });
+    assert.equal(got.itself, false, `look ${i}`);
+    ours += got.ours;
+    if (i === 1) assert.equal(ours, 1);
+  }
+  assert.ok(ours < 12, `${ours} in all`);
 });
 
 test("one that's being filled up on purpose, for a new one to start, is left alone", (t) => {

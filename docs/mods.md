@@ -284,7 +284,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
     when Herdr fixes #1681, #1578 and #1643.
   - **The engine clears its memory in the middle of whatever runs**, once it holds half as much again as was left the last time, and that
     stops everything: 25 ms at rest and 80 to 130 on a busy PC with my real docs in it. In a draw it gets that draw cut off however short
-    it is, so `tc-side/clearing.js` has it clear from a timer, between draws. `stress.mjs` says how many came in the middle of one. Less
+    it is, so `tc-side/clearing.js` has it clear from a timer, between draws, and an install makes it start over with that. `stress.mjs` says how many came in the middle of one. Less
     made in each draw and each quick timer still means fewer of them: what comes from the whole log is kept until the log changes, as
     `ofToday` in `tc-side/work.js` does.
   - **An install stops the window for about a second**, since each panel with a changed file loads all its code again. So while someone is

@@ -11,12 +11,13 @@ const MB = 1 << 20,
   // How much it may hold, of what was left the last time, once the pointer rests and at the latest. The engine does it at 1.5.
   RESTS = 1.4,
   LATEST = 1.45,
-  PIECE = 4;
+  PIECE = 4,
+  WAITS = 1; // How many looks a pointer that keeps moving puts off the first one after the engine cleared by itself.
 export const CLEAR_MS = 500; // How often to look. Panels at work make about 1MB in that time.
 
 // It outlives a reload of the sidebar, as the engine does. `left` is what the last one left, and `mark` is gone once the engine has
 // cleared since. One too full to clear is `over`: fresh-engine.js starts the next.
-const all = (globalThis.tcClearing ??= { left: 0, mark: null, pointer: null, over: false });
+const all = (globalThis.tcClearing ??= { left: 0, mark: null, pointer: null, over: false, waited: 0 });
 
 const holds = (mb) => {
   try {
@@ -67,9 +68,14 @@ export function clearBetween() {
     rests = at === all.pointer;
   all.pointer = at;
   if (all.over || globalThis.tcEngine?.held.length) return; // Or it's being filled up on purpose, for a new one to start.
-  // In a new engine, or after one that came by itself, what was left isn't known, so one at rest finds out.
-  const due = all.mark?.deref() ? holds(all.left * (rests ? RESTS : LATEST)) : rests;
-  if (!due) return;
+  // In a new engine, or after one that came by itself, as an install brings, what was left isn't known, so one of ours finds out. At
+  // rest if that's soon: under a pointer that kept moving, the engine's own would come next, half a minute later and in any draw.
+  const due = all.mark?.deref() ? holds(all.left * (rests ? RESTS : LATEST)) : rests || (all.waited ?? 0) >= WAITS;
+  if (!due) {
+    if (!all.mark?.deref()) all.waited = (all.waited ?? 0) + 1;
+    return;
+  }
+  all.waited = 0;
   if (!clear()) {
     all.over = true;
     return;
