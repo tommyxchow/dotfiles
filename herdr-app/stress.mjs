@@ -1,0 +1,477 @@
+// Times our Herdr panels on made-up data at my real size and at several times that, in a private window (try.sh).
+//
+//   node herdr-app/stress.mjs [size...] [--code <herdr-app folder>] [--lamp-off] [--keep] [--json <file>]
+//
+// A size is how many times my real one: 1 is 3 spaces, 6 agents and 250 docs (December 2026). With none it takes 1 and 5.
+// `--lamp-off` draws no light over the pages, to see what it costs. `--keep` leaves the window open and prints how to close it.
+// `--code` times another checkout's panels, like main's in ~/Developer/dotfiles/herdr-app. How busy the computer is changes every
+// number here by up to twice, so a before and after are two runs one right after the other, and best two of each.
+//
+// Each step is done and timed by a probe inside the window, so what it takes to start a command isn't in the numbers.
+//   shown   from the press until the page has drawn it and the window has moved on
+//   still   until the page has nothing more to draw
+//   freeze  the longest the window stood still meanwhile. Over about 50ms is felt, and a frame at 60Hz is 17ms.
+//   drawing what all our panels' own code took
+// Keys to a terminal are Herdr's own and aren't timed: what a key waits for at worst is the freeze of `At rest`.
+
+import { execFile, execFileSync } from "node:child_process";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { basename, dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { deflateSync } from "node:zlib";
+
+const here = dirname(fileURLToPath(import.meta.url));
+export const REAL = { spaces: 3, agents: 2, docs: 250 }; // `agents` is for each space.
+const filter = (from) => !from.endsWith(".test.mjs");
+const slash = (path) => path.replaceAll("\\", "/");
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
+// ---- the made-up data
+
+const WORDS =
+  "the order keeps its first date and a new invoice says so in one line above the total because people compare both before they pay".split(
+    " ",
+  );
+export const said = (n, at = 0) =>
+  Array.from({ length: n }, (_, i) => WORDS[(i * 7 + at * 3) % WORDS.length]).join(" ");
+const code = (lines, at) =>
+  Array.from(
+    { length: lines },
+    (_, i) =>
+      [
+        `export function total${at}_${i}(rows, { tax = 0.${i % 9}5, currency = "EUR" } = {}) {`,
+        `  // ${said(8, i)}`,
+        `  const sum = rows.reduce((all, row) => all + row.price * row.count, ${i});`,
+        `  return new Money(sum * (1 + tax), currency);`,
+        "}",
+      ][i % 5],
+  ).join("\n");
+const table = (rows, at) =>
+  [
+    "| Customer | What changed | Days | Total |",
+    "|---|---|---|---|",
+    ...Array.from({ length: rows }, (_, i) => `| ${said(2, at + i)} | ${said(9, i)} | ${i} | ${i * 12}.50 |`),
+  ].join("\n");
+// `parts` sections, each with words, a list, code, a table and every other one a picture.
+export function doc(title, parts, { asks = false, lines = 24 } = {}) {
+  const section = (i) =>
+    [
+      `## ${title}, part ${i + 1}`,
+      said(60, i),
+      Array.from({ length: 5 }, (_, k) => `- **${said(3, k)}.** ${said(18, i + k)}`).join("\n"),
+      `\`\`\`js\n${code(lines, i)}\n\`\`\``,
+      table(8, i),
+      ...(i % 2 ? [] : [`![A picture of part ${i + 1}](shot-${i % 6}.png)`]),
+      said(45, i + 5),
+    ].join("\n\n");
+  return (
+    [
+      `# ${title}`,
+      `Verdict: ${asks ? "needs you: pick a date" : "good, nothing for you"}`,
+      `**TL;DR**\n\n- **${said(4)}.** ${said(14)}\n- **${said(3, 2)}.** ${said(12, 3)}`,
+      ...(asks
+        ? [
+            `## 1. ${title}, which date?\n\n- **a. The first.** Recommended: ${said(9)}.\n- **b. The last.** ${said(9, 4)}.`,
+          ]
+        : []),
+      ...Array.from({ length: parts }, (_, i) => section(i)),
+    ].join("\n\n") + "\n"
+  );
+}
+
+// A plain PNG with a few blocks of color, so a big one is quick to make.
+function picture(width, height, at) {
+  const table = Array.from({ length: 256 }, (_, n) => {
+    for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1;
+    return n >>> 0;
+  });
+  const crc = (data) => {
+    let c = 0xffffffff;
+    for (const byte of data) c = table[(c ^ byte) & 255] ^ (c >>> 8);
+    return (c ^ 0xffffffff) >>> 0;
+  };
+  const chunk = (type, body) => {
+    const data = Buffer.concat([Buffer.from(type), body]),
+      out = Buffer.alloc(8 + data.length);
+    out.writeUInt32BE(body.length);
+    data.copy(out, 4);
+    out.writeUInt32BE(crc(data), 4 + data.length);
+    return out;
+  };
+  const head = Buffer.alloc(13);
+  head.writeUInt32BE(width);
+  head.writeUInt32BE(height, 4);
+  head[8] = 8;
+  head[9] = 2;
+  const raw = Buffer.alloc((width * 3 + 1) * height);
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++)
+      raw.fill(
+        (40 + at * 30 + (Math.floor(x / 160) + Math.floor(y / 120)) * 23) % 256,
+        y * (width * 3 + 1) + 1 + x * 3,
+        y * (width * 3 + 1) + 4 + x * 3,
+      );
+  return Buffer.concat([
+    Buffer.from("89504e470d0a1a0a", "hex"),
+    chunk("IHDR", head),
+    chunk("IDAT", deflateSync(raw, { level: 1 })),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+// The docs named here are the ones the steps open. Real docs are about 5 KB in the middle, 20 at the ninetieth percent, and 250 at most.
+const HEAVY = { "heavy-a": 24, "heavy-b": 24, "huge-a": 90 };
+export function build(home, times) {
+  const pictures = Array.from({ length: 6 }, (_, i) => picture(1600, 900, i)),
+    now = Date.now();
+  const put = (name, text, at) => {
+    const dir = join(home, "docs", name);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(join(dir, "plan.md"), text);
+    utimesSync(join(dir, "plan.md"), new Date(now - at), new Date(now - at));
+  };
+  Object.entries(HEAVY).forEach(([name, parts], i) => {
+    put(name, doc(`A ${name.replace("-", " doc ")}`, parts), 60_000 * (i + 10));
+    pictures.forEach((png, k) => writeFileSync(join(home, "docs", name, `shot-${k}.png`), png));
+  });
+  for (let i = 0; i < 4; i++)
+    put(`small-${i}`, doc(`A small doc ${i}`, 1, { lines: 8, asks: i === 1 }), 60_000 * (i + 20));
+  const rest = REAL.docs * times - Object.keys(HEAVY).length - 4;
+  for (let i = 0; i < rest; i++)
+    put(
+      `work-${i}`,
+      doc(`Work ${i}: ${said(5, i)}`, i % 10 ? 2 : 6, { asks: i % 40 === 0 }).replace(/!\[[^\n]*\n/g, ""),
+      3_600_000 * (2 + i * 2),
+    );
+  const code = join(home, "Developer/shop");
+  mkdirSync(code, { recursive: true });
+  writeFileSync(join(code, "nav.js"), "export const links = [];\n");
+  for (const args of [
+    ["init", "-q", "-b", "main"],
+    ["add", "."],
+    [
+      "-c",
+      "user.name=Demo",
+      "-c",
+      "user.email=demo@example.com",
+      "-c",
+      "commit.gpgsign=false",
+      "commit",
+      "-qm",
+      "feat: add the nav",
+    ],
+  ])
+    execFileSync("git", ["-C", code, ...args]);
+}
+
+// ---- what goes into the private window's copy of each of our mods, beside stress-probe.js
+
+const OWN = (mod) => `import { probe } from "./stress-probe.js";
+import Own from "./own.js";
+export default class Probed extends Own {
+  init(props, cx) { super.init?.(props, cx); probe(this, cx, "${mod}"); }
+}
+`;
+// What a mod gets as "herdr": the same, and each program it starts is counted.
+const COUNTED = `import * as herdr from "herdr";
+export * from "herdr";
+export const exec = (program, ...rest) => {
+  const { execs } = globalThis.stress ?? {}, name = String(program).split(/[\\\\/]/).pop();
+  if (execs) execs[name] = (execs[name] ?? 0) + 1;
+  return herdr.exec(program, ...rest);
+};
+`;
+export const counted = (text, up) => text.replace(/ from "herdr";/g, ` from "${up}/stress-herdr.js";`);
+function countIn(folder, up) {
+  for (const name of readdirSync(folder).filter((name) => name.endsWith(".js"))) {
+    const file = join(folder, name);
+    writeFileSync(file, counted(readFileSync(file, "utf8"), up));
+  }
+}
+
+// ---- the steps
+//
+// Each is { name, what, args }: `what` is "run" for a window command, "space", "rest" with a `wait`, "start" for since the
+// window opened, or one of ACTS. `mod` is whose page it's about, tc-docs unless it says, and it's over once that page has drawn
+// with `key` up, as KEYS has it, and then nothing more. `whole` counts every mod's draws.
+
+// Done to a page itself, as text since it goes into the window, and what each mod's page has up: undefined until it can say.
+const ACTS = `export const ACTS = {
+  type: (view, [words], cx) => { view.find.set_value(words); view.query = words; view.cards.reset(); cx.notify(); },
+  find: (view, [words], cx) => { view.openFind(); view.search.input.set_value(words); view.look(words, cx); cx.notify(); },
+  jump: (view, [share], cx) => { const doc = view.doc(), heads = doc.blocks.flatMap((b, i) => (b.kind === "h2" ? [i] : [])); view.jump(doc, heads[Math.floor((heads.length - 1) * share)], cx); },
+};
+export const KEYS = { "tc-docs": (view) => (view.docs || view.early ? view.here() : undefined) };
+`;
+
+const open = (name) => `~/docs/${name}/plan.md`,
+  press = (name) => ({ what: "run", args: [`tc-docs.press=open=${open(name)}`], key: open(name) });
+const STEPS = [
+  { name: "Open a doc before any was ever read", ...press("small-0") },
+  { name: "Open a heavy doc, first time", ...press("heavy-a") },
+  { name: "Open a second heavy doc, first time", ...press("heavy-b") },
+  { name: "Open the 250 KB doc, first time", ...press("huge-a") },
+  { name: "Go to an open small doc", ...press("small-0") },
+  { name: "Go to an open heavy doc", ...press("heavy-a") },
+  { name: "Go to the open 250 KB doc", ...press("huge-a") },
+  { name: "Jump halfway down the 250 KB doc", what: "jump", args: [0.5] },
+  { name: "Jump to its end", what: "jump", args: [1] },
+  { name: "Jump back to its top", what: "jump", args: [0] },
+  { name: "Find a word in the 250 KB doc", what: "find", args: ["invoice"] },
+  { name: "Open the list of docs", what: "run", args: ["tc-docs.press=home"], key: null },
+  { name: "Search the docs, first letter", what: "type", args: ["i"] },
+  { name: "Search the docs, a whole word", what: "type", args: ["invoice"] },
+  { name: "Clear the search", what: "type", args: [""] },
+  { name: "Open Home", what: "run", args: ["tc-docs.page=home"], key: "home" },
+  { name: "Open Agents", what: "run", args: ["tc-docs.page=agents"], key: "agents" },
+];
+
+// ---- the window
+
+const bash = process.platform === "win32" ? "C:/Program Files/Git/bin/bash.exe" : "bash";
+// Opens the window on what `build(home, times)` writes and gives what `scenes` measured there. `scenes` is handed the window: its
+// `steps(list)` does some and gives what each took, `command(...)` is a window command, `again()` loads our panels anew,
+// `shot(file)` saves a picture, and `app` is its Herdr folder.
+export async function measure({ times, build, acts = ACTS, scenes, code = here, lampOff = false, keep = false }) {
+  // The real path, since macOS links /tmp to another folder and Herdr checks what a mod reads by the real one.
+  const temp = realpathSync(process.platform === "win32" ? tmpdir() : "/tmp"),
+    work = slash(join(temp, `herdr-stress-${process.pid}-${times}`)),
+    home = `${work}/home`,
+    dir = `${home}/try`,
+    app = `${dir}/home`;
+  const env = {
+    ...process.env,
+    HOME: home,
+    USERPROFILE: home,
+    TRY_FOLDER: `${home}/Developer/shop`,
+    TRY_SHOW: "away",
+    GH_CONFIG_DIR: `${home}/.config/gh`,
+    HERDR_APP_NO_SOUND: "1",
+    TRY_SOURCE_HOME: process.env.TRY_SOURCE_HOME ?? slash(join(homedir(), ".config/herdr-app")),
+    XDG_STATE_HOME: process.env.XDG_STATE_HOME ?? slash(join(homedir(), ".local/state")),
+  };
+  // The last would open the window on the person's own spaces.
+  for (const name of ["GH_TOKEN", "GITHUB_TOKEN", "GH_HOST", "TRY_REAL_SPACES"]) delete env[name];
+  const sh = (args, more = {}) =>
+    new Promise((done, fail) =>
+      execFile(bash, args, { env, encoding: "utf8", maxBuffer: 1 << 26, ...more }, (error, out, err) =>
+        error ? fail(new Error(`${args.slice(1).join(" ").slice(0, 200)}: ${err || out || error.message}`)) : done(out),
+      ),
+    );
+  let step = Promise.resolve();
+  const tryIt = (...args) => (step = sh([`${slash(here)}/try.sh`, ...args]));
+  const command = (...args) =>
+    execFileSync("herdr-app", ["do", ...args], { env: { ...env, HERDR_APP_HOME: app }, encoding: "utf8" });
+  let n = 0;
+  const steps = async (list) => {
+    writeFileSync(`${app}/stress.json`, JSON.stringify({ n: ++n, steps: list }));
+    for (const until = Date.now() + 90_000; Date.now() < until; await sleep(50)) {
+      try {
+        const got = JSON.parse(readFileSync(`${app}/stress-out-${n}.json`, "utf8"));
+        return got;
+      } catch {
+        /* None yet, or half written. */
+      }
+    }
+    throw new Error("the window never answered");
+  };
+  // The folder says which window and core are ours, so it stays when they couldn't be closed. A window that is only just
+  // opening does that first and is tried a few times, or it would open after we were gone.
+  const closed = async () => {
+    try {
+      await step.catch(() => {});
+      for (let left = 3; existsSync(dir) && left--; await sleep(3000))
+        try {
+          await tryIt("down", dir);
+          break;
+        } catch (error) {
+          if (!left) throw error;
+        }
+      rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    } catch (error) {
+      console.error(`${error.message}\nleft behind: ${byHand}`);
+    }
+  };
+  let closing;
+  const close = () => (closing ??= closed());
+  const byHand = `HOME=${home} XDG_STATE_HOME=${env.XDG_STATE_HOME} ${slash(here)}/try.sh down ${dir}, then delete ${work}`,
+    stopped = () => close().finally(() => process.exit(130));
+  for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, stopped);
+  try {
+    mkdirSync(`${home}/AppData/Local`, { recursive: true }); // Or PowerShell keeps its cache in the folder this runs in.
+    build(home, times);
+    // The private home, made here in place of try.sh, whose copying and checking of each panel takes over a minute on a busy PC;
+    // `wait` says of a panel that fails too. It has this machine's own settings, and of what Herdr remembers only the layout,
+    // so nothing of the person's is in the numbers.
+    const own = env.TRY_SOURCE_HOME,
+      shared = join(work, "shared"),
+      ours = readdirSync(join(code, "mods")).filter((name) => existsSync(join(code, "mods", name, "mod.json"))),
+      copy = (from, to) => cpSync(from, to, { recursive: true, dereference: true, filter });
+    for (const name of [
+      "layouts",
+      "themes",
+      "fonts",
+      "icons",
+      "keys.json",
+      "installed.json",
+      "seen.json",
+      "settings.json",
+    ])
+      if (existsSync(join(own, name))) copy(join(own, name), join(app, name));
+    const { layout, "frame.welcomed": welcomed } = JSON.parse(readFileSync(join(own, "shared.json"), "utf8"));
+    writeFileSync(join(app, "shared.json"), JSON.stringify({ layout, "frame.welcomed": welcomed }));
+    for (const name of readdirSync(join(own, "mods")))
+      if (!ours.includes(name)) copy(join(own, "mods", name), join(app, "mods", name));
+    copy(join(code, "shared"), shared);
+    countIn(shared, "..");
+    if (lampOff) {
+      const lamp = join(shared, "lamp.js");
+      writeFileSync(
+        lamp,
+        `${readFileSync(lamp, "utf8").replace("export function lamp(", "function lampOnce(")}\nexport const lamp = () => div();\n`,
+      );
+    }
+    for (const name of ours) {
+      const at = join(app, "mods", name);
+      copy(join(code, "mods", name), at);
+      renameSync(join(at, "main.js"), join(at, "own.js"));
+      countIn(at, ".");
+      copy(shared, join(at, "shared"));
+      cpSync(join(here, "stress-probe.js"), join(at, "stress-probe.js"));
+      for (const [file, text] of [
+        ["stress-acts.js", acts],
+        ["stress-herdr.js", COUNTED],
+        ["main.js", OWN(name)],
+      ])
+        writeFileSync(join(at, file), text);
+    }
+    copy(join(code, "badge.mjs"), join(app, "mods/tc-side/badge.mjs"));
+    await tryIt("up", dir);
+    await tryIt("wait", dir);
+    // Straight to the window's own core, since try.sh looks at which core answers around each, and that takes seconds.
+    const core = { ...env, HC_SESSION: readFileSync(`${dir}/core`, "utf8").trim() };
+    for (const name of ["HC_SOCKET", "HC_TERMINAL_SOCKET", "HC_TERMINAL_ID", "HC_SCOPE"]) delete core[name];
+    if (!/^try-\d+-\d+$/.test(core.HC_SESSION)) throw new Error("the window has no core of its own");
+    const hc = (...args) =>
+      new Promise((done, fail) => execFile("hc", args, { env: core }, (error) => (error ? fail(error) : done())));
+    const many = REAL.spaces * times * REAL.agents,
+      states = ["working", "idle", "blocked", "working", "done", "working"];
+    const agent = (i) => {
+      const words = Buffer.from(said(8, i)).toString("base64"),
+        at = i % (REAL.spaces * times);
+      return hc(
+        "run",
+        "--bg",
+        "--no-parent",
+        "--no-notify",
+        "--name",
+        `agent-${i}`,
+        "--cwd",
+        `${home}/Developer/shop`,
+        "--label",
+        `herdr.space=stress-${at}`,
+        "--label",
+        `herdr.tab=stress-${at}-${i}`,
+        "--",
+        bash,
+        "-c",
+        `printf '\\033]7501;state=${states[i % states.length]}:app=claude-code:msg=${words}\\033\\\\'; exec sleep 100000`,
+      );
+    };
+    for (let i = 0; i < many; i += 8)
+      await Promise.all(Array.from({ length: Math.min(8, many - i) }, (_, k) => agent(i + k)));
+    const again = async () => {
+      for (const name of ours) {
+        const main = join(app, "mods", name, "main.js");
+        writeFileSync(main, `${OWN(name)}// ${n}\n`);
+      }
+      await sleep(1000);
+    };
+    return await scenes({ app, steps, command, again, shot: (file) => tryIt("shot", dir, file) });
+  } finally {
+    if (keep && !closing) console.log(`left open: ${byHand}`);
+    else await close();
+    for (const signal of ["SIGINT", "SIGTERM"]) process.off(signal, stopped);
+  }
+}
+
+async function docs({ steps, command, again }) {
+  command("space.select", "--index", "1");
+  command("tab.new", "--mod", "tc-docs", "--name", "Docs");
+  const out = await steps([{ name: "At rest for 3 seconds", what: "rest", wait: 3000 }, ...STEPS]);
+  out.push(...(await steps([{ name: "Go to another space", what: "space", args: [1], whole: true }])));
+  command("space.select", "--index", "1");
+  // What we do after a restart of Herdr, which loads our panels with nothing read. Herdr's own restart would open its window on
+  // the person's screen, so its own start isn't in these.
+  for (const [name, up] of [
+    ["Start again on a heavy doc", press("heavy-a")],
+    ["Start again on the list of docs", { what: "run", args: ["tc-docs.press=home"], key: null }],
+  ]) {
+    await steps([
+      { name: "", ...up },
+      { name: "", what: "forget", wait: 2500 },
+    ]);
+    await again();
+    out.push(...(await steps([{ name, what: "start", key: up.key }])));
+  }
+  return out;
+}
+
+const COLUMNS = ["shown", "still", "freeze", "drawing"];
+export function tableOf(sizes, results) {
+  const names = [...new Set(results.flat().map((one) => one.name))],
+    cell = (one) => (one ? COLUMNS.map((name) => `${one[name] ?? "-"}`.padStart(8)).join("") : "");
+  const head = `${"".padEnd(38)}${sizes.map((size) => `| ${`${size}x`.padEnd(COLUMNS.length * 8)} `).join("")}`,
+    under = `${"in ms".padEnd(38)}${sizes.map(() => `| ${COLUMNS.map((name) => name.padStart(8)).join("")} `).join("")}`;
+  return [
+    head,
+    under,
+    ...names.map(
+      (name) =>
+        `${name.padEnd(38)}${results.map((all) => `| ${cell(all.find((one) => one.name === name)).padEnd(COLUMNS.length * 8)} `).join("")}`,
+    ),
+  ].join("\n");
+}
+
+if (process.argv[1] && basename(process.argv[1]) === "stress.mjs") {
+  const args = process.argv.slice(2),
+    taken = (flag) => (args.includes(flag) ? args.splice(args.indexOf(flag), 2)[1] : undefined),
+    json = taken("--json"),
+    code = taken("--code"),
+    flags = args.filter((arg) => arg.startsWith("--")),
+    sizes = args.filter((arg) => !arg.startsWith("--")).map(Number),
+    results = [];
+  if (sizes.some((size) => !(size >= 1)) || flags.some((flag) => !["--lamp-off", "--keep"].includes(flag))) {
+    console.error(
+      "usage: node herdr-app/stress.mjs [size...] [--code <herdr-app folder>] [--lamp-off] [--keep] [--json <file>]",
+    );
+    process.exit(2);
+  }
+  if (!sizes.length) sizes.push(1, 5);
+  for (const size of sizes)
+    results.push(
+      await measure({
+        times: size,
+        build,
+        acts: ACTS,
+        scenes: docs,
+        code,
+        lampOff: flags.includes("--lamp-off"),
+        keep: flags.includes("--keep"),
+      }),
+    );
+  if (json) writeFileSync(json, JSON.stringify({ sizes, results }));
+  console.log(tableOf(sizes, results));
+}

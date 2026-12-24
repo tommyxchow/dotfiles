@@ -1,0 +1,144 @@
+// Goes into each mod's copy in the window stress.mjs times (stress.mjs puts it there with stress-acts.js, what the steps do to a
+// page). It hears of the steps by a file, does each as a press would, and writes what it took.
+
+import { appHome, checking, readTextFile, run, setShared, writeTextFile } from "herdr";
+import { ACTS, KEYS } from "./stress-acts.js";
+
+// One for the whole window: every mod's draws, the programs they start, and the gaps between the beats of a quick timer, which
+// stop while the window does.
+const all = (globalThis.stress ??= { n: 0, loadedAt: 0 });
+// Every mod loads its own copy of this. The first of them to in a while is our panels starting, again when they're reloaded.
+const AGAIN = 3000;
+if (Date.now() - all.loadedAt > AGAIN)
+  Object.assign(all, {
+    from: Date.now(),
+    draws: [],
+    execs: {},
+    gaps: [],
+    beat: Date.now(),
+    pages: {},
+    todo: {},
+    busy: false,
+  });
+all.loadedAt = Date.now();
+// Windows wakes a timer every 16ms at best, so a shorter gap than two of those says nothing.
+const BEAT = 8,
+  STOOD = 34,
+  QUIET = 220,
+  MOST = 12_000;
+
+export function probe(view, cx, mod) {
+  if (checking()) return;
+  const { render } = view,
+    row = Boolean(view.row),
+    page = !row && !view.sender && !view.onlyPicture;
+  view.render = (cx) => {
+    const at = Date.now(),
+      el = render.call(view, cx);
+    all.draws.push({
+      mod: row ? `${mod} row` : mod,
+      at,
+      ms: Date.now() - at,
+      key: page ? KEYS[mod]?.(view) : undefined,
+    });
+    return el;
+  };
+  // What's done to a page needs a handle of the page's own, which its timer has.
+  if (page) {
+    all.pages[mod] = view;
+    cx.timer.every(BEAT, (cx) => {
+      const todo = all.pages[mod] === view && all.todo[mod];
+      if (todo) {
+        all.todo[mod] = null;
+        todo(view, cx);
+      }
+    });
+  }
+  // The sidebar's row for Docs does the steps, since it's there in every space, where a page isn't.
+  if (mod !== "tc-docs" || !row) return;
+  cx.timer.every(BEAT, () => {
+    const now = Date.now();
+    if (now - all.beat >= STOOD) all.gaps.push({ at: all.beat, ms: now - all.beat });
+    all.beat = now;
+  });
+  cx.timer.every(100, (cx) => {
+    if (all.busy) return;
+    all.busy = true;
+    cx.spawn(async (cx) => {
+      try {
+        const steps = JSON.parse(await readTextFile(`${appHome()}/stress.json`));
+        if (steps.n === all.n) return;
+        all.n = steps.n;
+        const out = [];
+        for (const step of steps.steps) out.push(await timed(step, cx));
+        await writeTextFile(`${appHome()}/stress-out-${steps.n}.json`, JSON.stringify(out));
+      } catch (e) {
+        if (all.n) console.log(`STRESS ${e?.message ?? e} ${e?.stack ?? ""}`); // Before the first steps there's no file yet.
+      } finally {
+        all.busy = false;
+      }
+    });
+  });
+}
+
+const DO = {
+  run: ([command, args]) => run(command, args),
+  space: ([at]) => run("space.select", { index: at + 1 }),
+  // A page that starts within ten seconds of a press elsewhere, as Agents' was here, would go where that one asked.
+  forget: () => setShared("tc.docs.open", null),
+};
+
+async function timed({ name, what, args = [], key, wait = 0, mod = "tc-docs", whole = false }, cx) {
+  const counts = (one) => whole || one.mod === mod,
+    its = () => all.draws.filter(counts),
+    hit = () => its().find((one) => key === undefined || one.key === key);
+  // The step before has to be over, and what it left running with it.
+  if (what !== "start") await quiet(cx, Date.now(), counts);
+  const from = what === "start" ? all.from : Date.now();
+  if (what !== "start") {
+    all.draws = [];
+    all.gaps = [];
+    all.execs = {};
+  }
+  if (ACTS[what]) all.todo[mod] = (view, cx) => ACTS[what](view, args, cx);
+  else DO[what]?.(args);
+  if (wait) await cx.sleep(wait);
+  else {
+    while (!hit() && Date.now() - from < MOST) await cx.sleep(16);
+    await quiet(cx, from, counts);
+  }
+  const last = its().at(-1),
+    gaps = all.gaps.filter((gap) => gap.at + gap.ms > from),
+    by = {};
+  for (const one of all.draws) by[one.mod] = (by[one.mod] ?? 0) + one.ms;
+  // A draw is on screen once the beat after it comes.
+  const after = (one) =>
+    one
+      ? Math.max(
+          one.at + one.ms,
+          ...gaps.filter((gap) => gap.at <= one.at + one.ms && gap.at + gap.ms >= one.at).map((gap) => gap.at + gap.ms),
+        ) - from
+      : null;
+  const drawing = Object.values(by).reduce((sum, ms) => sum + ms, 0);
+  return {
+    name,
+    shown: after(hit()),
+    still: after(last),
+    freeze: Math.max(0, ...gaps.map((gap) => gap.ms)),
+    draws: its().length,
+    drawing,
+    by,
+    execs: all.execs,
+    saw: [...new Set(its().map((one) => String(one.key)))],
+  };
+}
+
+// Until nothing that counts has drawn for a while: one mod's page, or every mod for a step that asks for the `whole` window.
+async function quiet(cx, from, counts) {
+  while (Date.now() - from < MOST) {
+    const last = all.draws.findLast(counts),
+      since = Date.now() - Math.max(from, last ? last.at + last.ms : 0);
+    if (since > QUIET) return;
+    await cx.sleep(20);
+  }
+}
