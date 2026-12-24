@@ -316,10 +316,13 @@ export class HomePage {
     this.ticked = now;
   }
   // What the sidebar shared, or { stale } when it plainly stopped. Just back on screen, the last of it stays up until the
-  // sidebar has had its moment to say it again.
+  // sidebar has had its moment to say it again, which for an open one as Herdr starts lasts until the skeleton gives up. One that never said
+  // what needs you has had it.
   fresh(key, now = Date.now()) {
-    const it = homeData(key);
-    return (it && now - it.at < STALE_MS) || now - this.awake < AWAKE_MS
+    const it = homeData(key),
+      { over, hasNeeds } = this.skeleton,
+      isBack = now - this.awake < AWAKE_MS && (it || key !== NEEDS || !(over || hasNeeds));
+    return (it && now - it.at < STALE_MS) || isBack || (!over && sidebarOpen())
       ? it
       : { stale: true, items: [], agents: [], loose: [], reviews: [] };
   }
@@ -331,6 +334,10 @@ export class HomePage {
       agents = work && now - work.at < SAID_MS ? work.agents : null;
     if (!this.log.ready || (reads && !(commits && agents) && now - this.awake < AWAKE_MS)) return null;
     return factsOf({ commits, agents, entries: this.log.entries, windows: this.data.windows(now) }, now);
+  }
+  // Whether the sidebar has said what needs you, or is hidden and can't. An open one may only be slow, so that waits until the skeleton gives up.
+  knowsNeeds() {
+    return Boolean(homeData(NEEDS)) || (!sidebarOpen() && Boolean(this.fresh(NEEDS)));
   }
   isStale() {
     return [NEEDS, WORK].some((key) => this.fresh(key)?.stale);
@@ -358,11 +365,17 @@ export class HomePage {
   }
   lateIn(t, view, part, el) {
     if (!isLate(part.name)) return el;
-    return this.skeleton.part(t, part.name, el, {
+    // What needs you draws an empty headline until it knows, which would read as an answer.
+    const { hasNeeds, over } = this.skeleton,
+      knows = part !== needs || hasNeeds || over;
+    return this.skeleton.part(t, part.name, knows ? el : null, {
       ready: view.log.ready,
       // A group folding away counts as shut, since its last size comes before it's let go of.
       whole: () =>
-        part !== asked || !(view.list.open.size || [...view.list.more.keys()].some((id) => !view.list.shuts.has(id))),
+        part === needs
+          ? !view.allNeeds
+          : part !== asked ||
+            !(view.list.open.size || [...view.list.more.keys()].some((id) => !view.list.shuts.has(id))),
     });
   }
   drawn(t, view, part, cx, id) {

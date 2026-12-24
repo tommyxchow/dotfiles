@@ -8,10 +8,14 @@ import { dayOf } from "./shared/activity.js";
 import { ROW, TEXT, lookOf } from "./shared/look.js";
 import { ROWS, Wait, bar, block, fainter } from "./shared/skeleton.js";
 import { LINE_PAD, WORDS, heading, rows, section } from "./home-parts.js";
+import { ASK, LEAD } from "./home-style.js";
 
 const MARK = 14,
   KEPT = "home.shapes",
   PANES = 4, // How many sizes of a pane it's kept for, the latest first: how the words wrap and how many rows show go by that.
+  CARD = 44, // One that's shut, as home-needs.js has it, and the gap under each and over the first.
+  CARD_GAP = 8,
+  CARDS_GAP = 10,
   HEAD = ROW + 8, // A heading, and the space under it.
   GIVES_UP = 8000; // Herdr can drop a read that had just begun, and then these parts aren't coming.
 
@@ -90,8 +94,54 @@ const dayOfDots = (t, { px }) =>
     )
     .child(div().absolute().left(0).right(0).bottom(23).h(1).bg(lookOf(t).rule));
 
-// By the name of the part's function: what it's headed, and what stands for its rows. All but the docs come out of the log.
+// The headline with what's beside or under it, and a box for each card that needed you: { size, wide, beside, under, cards, more }. The first
+// is open, so it's as tall as what the others leave. With nothing kept yet there's only the headline.
+const headed = (t, { px, rows: [top] }) => {
+  const { size, wide = size * 7, beside = 0, under = 0, cards = 0, more = false } = top,
+    high = Math.round(size * 1.2),
+    { box, card } = lookOf(t),
+    shut = Math.max(0, cards - 1),
+    foot = more ? ROW + 4 : 0,
+    open = px - high - (under ? 4 + WORDS : 0) - CARDS_GAP - shut * (CARD + CARD_GAP) - CARD_GAP - foot;
+  const asks = (width, tall, i) =>
+    fainter(div(), i)
+      .w_full()
+      .h(tall)
+      .flex_none()
+      .rounded(box)
+      .bg(card)
+      .pl(33)
+      .pt((CARD - WORDS) / 2)
+      .child(bar(t, width, ASK, WORDS));
+  return v_flex()
+    .child(
+      h_flex()
+        .gap(18)
+        .items_center()
+        .child(bar(t, wide, size, high))
+        .when(beside > 0, (e) =>
+          e.child(
+            bar(t, beside, LEAD, high)
+              .relative()
+              .top(Math.round(size * 0.23)),
+          ),
+        ), // On the headline's baseline.
+    )
+    .when(under > 0, (e) => e.child(div().h(4)).child(bar(t, under, LEAD, WORDS)))
+    .when(cards > 0 && open >= CARD, (e) =>
+      e.child(
+        v_flex()
+          .pt(CARDS_GAP + CARD_GAP)
+          .gap(CARD_GAP)
+          .child(asks(300, open, 0))
+          .children(Array.from({ length: shut }, (_, i) => asks(240, CARD, i + 1))),
+      ),
+    );
+};
+
+// By the name of the part's function: what it's headed, and what stands for its rows. All but the docs and what needs you come out of the log.
 const LATE = {
+  needs: [null, headed], // Its headline is what it waits for.
   asked: ["Your requests", listOf(8)],
   today: ["Today", dayOfDots],
   shipped: ["Shipped today", listOf(LINE_PAD)],
@@ -113,13 +163,15 @@ export class HomeSkeleton {
   constructor() {
     this.wait = new Wait(); // For the log, and one for the docs, since either can be there first.
     this.docsWait = new Wait();
-    this.hasDocs = false;
+    this.needsWait = new Wait(); // The sidebar says what needs you.
+    this.hasDocs = this.hasNeeds = false;
     this.sizes = new Map();
     this.kept = {};
   }
   // Each draw says first how the page lies, from `layoutOf`. `kept` is what it was in a pane like that: { side, [name]: ... }, `side` for
   // how tall the side column is with every line cut to one.
-  lies({ main, side, short, tall }) {
+  lies({ main, side, short, tall, headline }) {
+    this.headline = headline;
     const pane = [main, side, short, tall].join();
     if (pane === this.pane) return;
     this.tick();
@@ -135,14 +187,17 @@ export class HomeSkeleton {
   start(cx, ready, docs) {
     this.wait.start(cx, () => !ready());
     this.docsWait.start(cx, () => !docs());
+    this.needsWait.start(cx, () => !this.hasNeeds);
     cx.timer.after(GIVES_UP, (cx) => {
       this.over = true;
-      if (!ready() || !docs()) cx.notify();
+      if (!ready() || !docs() || !this.hasNeeds) cx.notify();
     });
   }
   // Each draw, before any of its parts.
-  look(ready, docs, cx) {
+  look(ready, docs, cx, needs = this.hasNeeds) {
     this.hasDocs = docs;
+    this.hasNeeds ||= needs; // It can be gone for a moment later on, when what it last said is still up.
+    this.needsWait.look(this.hasNeeds || this.over, cx);
     this.wait.look(ready || this.over, cx);
     this.docsWait.look(docs || this.over, cx);
   }
@@ -180,12 +235,13 @@ export class HomeSkeleton {
   }
   tall(name, now = Date.now()) {
     const { px, day } = this.kept[name] ?? {};
+    if (name === "needs" && !(px > 0)) return Math.round((this.headline ?? 0) * 1.2);
     return !(px > 0) || (["today", "shipped"].includes(name) && day !== dayOf(now)) ? 0 : px;
   }
   // `el` is the part, or null while there's none, and `whole` says no for one opened to show more than it does at first. It's asked as a size
   // comes, since a press can draw only the part itself.
   part(t, name, el, { ready: log, whole = () => true }) {
-    const read = name === "docs" ? this.hasDocs : log,
+    const read = name === "docs" ? this.hasDocs : name === "needs" ? this.hasNeeds : log,
       wait = this.waitOf(name),
       ready = read || Boolean(el) || Boolean(this.over),
       px = this.tall(name);
@@ -201,18 +257,24 @@ export class HomeSkeleton {
       .children(ready ? [wait.real(div().id(`late-${name}-words`)).child(el)] : [])
       .children(px ? this.bars(t, name, ready) : []);
   }
+  top() {
+    const { px = this.tall("needs"), rows: [top] = [] } = this.kept.needs ?? {};
+    return { px, rows: [{ ...top, size: this.headline }] };
+  }
   waitOf(name) {
-    return name === "docs" ? this.docsWait : this.wait;
+    return { docs: this.docsWait, needs: this.needsWait }[name] ?? this.wait;
   }
   // Its heading is known, so that's there from the first draw and never fades.
   bars(t, name, ready) {
     const [head, draw] = LATE[name],
-      kept = this.kept[name],
+      kept = name === "needs" ? this.top() : this.kept[name],
       wait = this.waitOf(name),
       id = `${name}-loading`;
     return [
-      ...wait.layer(id, () => section(`${id}-rows`, div().h(ROW + (kept.under ?? 0)), draw(t, kept))),
-      ...(ready && wait.bars === null
+      ...wait.layer(id, () =>
+        head ? section(`${id}-rows`, div().h(ROW + (kept.under ?? 0)), draw(t, kept)) : draw(t, kept),
+      ),
+      ...(!head || (ready && wait.bars === null)
         ? []
         : [
             div()

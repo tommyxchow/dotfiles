@@ -146,7 +146,10 @@ test("a sidebar that stopped is said to be hidden, soon after, and its last fact
     shared({ ...asks([doc(1)]), ...old }, { ...work([agent("docs", "working")]), ...old }),
     { shared: {} },
   ]) {
-    const page = await mod({ ...facts });
+    const page = await mod({
+      ...facts,
+      layout: { id: "root", children: [{ id: "sidebar", hidden: true, size: { px: 430 } }] },
+    });
     let drew = 0;
     page.cx.notify = () => drew++;
     page.tick();
@@ -993,6 +996,70 @@ test("what went wrong takes a second line too, and its mark and time stay on the
     broken = spread({ left: 1, used: 0 }, says, 14, 330).lines;
   assert.equal(broken.join(" "), says);
   assert.match(broken[1], /^\S+ \S+$/, "no word is alone on the second");
+});
+
+test("until it knows what needs you, Home's top has the room it had, with a bar for the headline and a box for each card", async () => {
+  const { HomeSkeleton } = await loadMod("tc-docs/home-skeleton.js"),
+    size = { width: 1490, height: 1000 },
+    first = await mod({ ...shared(asks([answered("1"), answered("2"), answered("3")]), work()), ...size }),
+    TALL = 300;
+  first.at("late-needs").handlers.on_size_change({ height: TALL }, first.cx);
+  first.it.skeleton.tick();
+  const kept = localStorage.getItem("home.shapes");
+  assert.doesNotMatch(kept, /question|which/i, "none of its words");
+
+  const start = async (shapes) => {
+    const page = await mod({ ...size, shared: {} });
+    if (shapes) localStorage.setItem("home.shapes", shapes);
+    page.it.skeleton = new HomeSkeleton();
+    page.it.awake = Date.now();
+    page.draw();
+    page.it.skeleton.needsWait.bars = 1;
+    return page;
+  };
+  const next = await start(kept),
+    boxes = () =>
+      findAll(next.at("needs-loading"), (n) => style(n, "pl") === 33 && style(n, "h")).map((n) => style(n, "h"));
+  assert.equal(style(next.at("late-needs"), "h"), TALL);
+  assert.deepEqual(boxes().slice(1), [44, 44]);
+  assert.ok(
+    findAll(next.at("needs-loading"), (n) => style(n, "pt") === 18).length,
+    "the first card as far under the headline as the real one",
+  );
+  const top = Math.round(30 * 1.2) + 10;
+  assert.equal(top + boxes().reduce((sum, high) => sum + high + 8, 0), TALL, "all of it as tall as what comes");
+  need([answered("4")]);
+  next.it.skeleton.look(true, true, next.cx, true);
+  assert.equal(style(next.at("late-needs"), "h"), undefined);
+  assert.ok(next.at("needs-question 4-card"));
+
+  // As Herdr starts, what it kept from the last time stays up while an open sidebar is still to say it again.
+  const old = { at: Date.now() - 10 * 3_600_000 },
+    again = await mod({ ...shared({ ...asks([answered("5")]), ...old }, { ...work(), ...old }), ...size });
+  again.it.awake -= 5000;
+  assert.ok(again.at("needs-question 5-card"));
+  again.it.skeleton.over = true;
+  assert.match(text(again.at("section-needs")), /^Can't tell what needs you/);
+
+  // What needs you and the agents are said one after the other, so the second isn't missing yet.
+  const half = await mod({ shared: { [NEEDS]: { at: Date.now(), ...asks([]) } }, ...size });
+  half.draw();
+  half.show("agents");
+  assert.doesNotMatch(text(half.at("page-agents")), /hidden/);
+
+  // An open sidebar can be slow, and one that never comes is only said to be missing once the page gives up on it.
+  const slow = await start(kept);
+  assert.equal(slow.it.knowsNeeds(), false);
+  slow.it.awake -= 5000;
+  assert.equal(slow.it.knowsNeeds(), false, "it may still come");
+  assert.ok(slow.at("needs-loading"));
+  slow.it.skeleton.over = true;
+  assert.match(text(slow.at("section-needs")), /^Can't tell what needs you/);
+  slow.it.awake = Date.now();
+  assert.match(text(slow.at("section-needs")), /^Can't tell what needs you/, "and it's no blank room on the way back");
+
+  const never = await start(null);
+  assert.equal(style(never.at("late-needs"), "h"), 36, "with nothing kept it's the headline's line");
 });
 
 test("a part that comes late keeps its room and heading from the first draw, with its rows' sizes and none of their words", async () => {

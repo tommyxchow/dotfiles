@@ -136,12 +136,13 @@ const docs = (says, [w, h], { page = null, does = [], world, then, like = () => 
       it.docs = null; // Or it would have the last one's.
       Object.assign(it, { width: w, height: h });
       it.isIn("p-docs");
+      // One still reading just opened, for as long as the photos take, or it would say it can't tell and have no skeleton again.
+      if (world === WAITS) it.home.awake = Date.now() + 600_000;
       it.wait.start(cx, () => !it.docs && !it.error);
       then?.(it, cx);
     },
     later: (it, cx) => {
       if (waited) it.home.awake = 0; // It's been up for a while.
-      else if (world === WAITS) it.home.awake = Date.now(); // And this one just opened, or it would say it can't tell.
       for (const command of does) it.runCommand(command, cx);
     },
     ...more,

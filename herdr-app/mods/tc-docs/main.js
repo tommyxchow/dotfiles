@@ -8213,7 +8213,7 @@ export default class Docs extends View {
     // Whichever page is up, so neither shows its skeleton once it's no longer waiting.
     this.wait.look(Boolean(this.docs || this.error), cx);
     this.activity.log.hear();
-    this.home.skeleton.look(this.activity.log.ready, Boolean(this.docs || this.error), cx);
+    this.home.skeleton.look(this.activity.log.ready, Boolean(this.docs || this.error), cx, this.home.knowsNeeds());
     const want = shared(HANDOFF);
     if (want?.at > this.taken && this.isMine(want) !== false) {
       if (this.turnsNow(want)) this.takeHandoff({ notify() {}, timer: cx.timer, spawn: (task) => cx.spawn(task) });

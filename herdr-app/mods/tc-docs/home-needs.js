@@ -729,6 +729,16 @@ export function needs(t, view, cx) {
           .text_size(LEAD)
           .text_color(t.muted)
           .child(stands || BLANK));
+  if (needs && !needs.stale)
+    view.lists("needs", () => [
+      {
+        wide: Math.round(textPx(words, headline)),
+        beside: beside && stands ? Math.round(can ? leavePx(can, LEAD) : textPx(stands, LEAD)) : 0,
+        under: under === "cheer" || (!beside && stands) ? Math.round(textPx(stands || words, LEAD)) : 0,
+        cards: staying.length,
+        more: more !== null || Boolean(away),
+      },
+    ]);
   return v_flex()
     .id("section-needs")
     .w_full()
