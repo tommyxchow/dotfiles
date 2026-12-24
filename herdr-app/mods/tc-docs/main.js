@@ -136,7 +136,7 @@ import { agentOf, inPile, nextIn, pileOf, whyOf } from "./pile.js";
 import { SendBar, typeInto } from "./typing.js";
 import { asksNow } from "./shared/docs-page.js";
 import { sessionFinder, goToSession } from "./shared/doc-session.js";
-import { news } from "./shared/tell.js";
+import { hear, news, saveKept } from "./shared/tell.js";
 import {
   elsewhere as saysElsewhere,
   here,
@@ -231,6 +231,7 @@ import {
   HANDOFF,
   PAGES,
   keptPage,
+  LAMPS,
   lampIn,
   madeFor,
   pageAt,
@@ -326,7 +327,7 @@ import { glow, edgeRed } from "./glow.js";
 import { isNewSection, outlineOf, readingAt } from "./outline.js";
 import { headingOver, sectionsLeft, ChangesBar, Stepper, counted, landing, placed } from "./changes.js";
 import { keeps } from "./keeps.js";
-import { keepPlace, placeIn, minutesLeft } from "./places.js";
+import { PLACES as STOOD, keepPlace, placeIn, minutesLeft } from "./places.js";
 import {
   FLOAT_GAP,
   FLOAT_TALL,
@@ -549,6 +550,7 @@ export default class Docs extends View {
       const holds = (cx) => {
         const was = life;
         life = holdDocs();
+        saveKept();
         if (life !== was && !this.sender) cx.spawn((cx) => this.load(cx));
       };
       cx.timer.after(0, (cx) => {
@@ -752,6 +754,8 @@ export default class Docs extends View {
       this.tidyOpen(cx);
       this.takeHandoff(cx);
     } // The row's list is here already, so no other doc flashes by.
+    hear(cx, [LAMPS], (cx) => cx.notify());
+    hear(cx, [STOOD], (cx) => !this.doc() && cx.notify()); // A list says how much of each is left.
     cx.spawn((cx) => this.activity.log.watch(cx));
     cx.spawn((cx) => this.activity.gists.watch(cx));
     cx.timer.every(TICK, (cx) => {
@@ -1671,6 +1675,7 @@ export default class Docs extends View {
 
   // Back opens a closed doc again.
   close(key, cx) {
+    saveKept(true);
     // Herdr calls this too, as a view goes, and the Send bar, the sidebar's row and a question's picture have no docs open.
     if (this.onlyPicture) {
       this.comments.shut();
@@ -7284,7 +7289,7 @@ export default class Docs extends View {
     const says = this.lampNow(),
       said = this.me ? (lampIn(this.me) ?? says) : says;
     if (this.me && JSON.stringify(says) !== JSON.stringify(lampIn(this.me)))
-      cx.timer.after(0, () => sayLamp(this.me, this.lampNow())); // Not in a draw, since every mod draws again. Asked again, since the window's new height comes a draw before the page's.
+      cx.timer.after(0, () => sayLamp(this.me, this.lampNow())); // Not in a draw, since the page is drawn again for it. Asked again, since the window's new height comes a draw before the page's.
     return {
       lamp: said.id ? [pageLamp(t, said, this.width)] : [],
       edge: pageEdge(t, Boolean(said.off), this.width),

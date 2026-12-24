@@ -2,7 +2,7 @@
 // its row can say how much is left. A doc at its top or its end has no place to keep.
 
 import { hash, wordCount } from "./shared/markdown.js";
-import { read, write } from "./shared/one-read.js";
+import { tellKept, toldKept } from "./shared/tell.js";
 
 const KEPT = 100; // The newest ones. Older docs start at the top again.
 const WORDS = 80; // Enough of a piece to find it again in a doc that was saved since.
@@ -10,9 +10,9 @@ const LONG = 3,
   STARTED = 0.1; // A doc of fewer minutes, or one barely begun, isn't worth a count.
 
 // In Herdr's shared state, since a page's own storage is kept by its props: a doc read in a tab that
-// opened for it would have no place in the Docs page. Every mod reads that state, so the words are hashed.
-const PLACES = "tc.docs.places";
-const kept = () => read(PLACES) ?? {};
+// opened for it would have no place in the Docs page. Every panel can read that state, so the words are hashed.
+export const PLACES = "tc.docs.places";
+const kept = () => toldKept(PLACES) ?? {};
 const start = (block) => {
   const words = (block?.text ?? block?.src ?? "").slice(0, WORDS);
   return words ? hash(words) : null;
@@ -40,7 +40,7 @@ export function keepPlace(doc, place) {
         },
       }
     : rest;
-  write(PLACES, Object.fromEntries(Object.entries(all).slice(-KEPT)));
+  tellKept(PLACES, Object.fromEntries(Object.entries(all).slice(-KEPT)));
 }
 
 // The place in this version of the doc: the same piece, or in one saved since, the nearest piece that

@@ -52,6 +52,7 @@ export const host = {
     this.ran = [];
     this.order = null;
     heard.length = 0;
+    globalThis.tcKept?.facts.clear(); // What tell.js hasn't put in shared state yet.
     globalThis.localStorage = storage(state.localStorage);
   },
 };

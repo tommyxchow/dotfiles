@@ -4,6 +4,7 @@
 // can take its name and icon.
 
 import { focused, machines, panes, setShared, shared, spaces } from "herdr";
+import { tellKept, toldKept } from "./tell.js";
 
 export const MOD = "tc-docs";
 // Home to Activity, in the order the buttons stand. Docs is the list and any doc open from it.
@@ -199,12 +200,12 @@ export const shownPages = () => pagesIn(focused()?.tab).map(pageIn);
 
 // What the row over it holds, as the page's bar() has it (page-bar.js).
 export const BAR = "tc.docs.bar";
-// The page says its own a moment later. Said with the press too, both are one draw of the window and not two.
+// The page says its own a moment later. Said with the press too, both are one draw of the row and not two.
 export function turnBar(pane, page) {
-  const all = shared(BAR) ?? {},
+  const all = toldKept(BAR) ?? {},
     now = all[pane];
   if (!now || (now.page === page && !now.docs?.some((doc) => doc.on))) return;
-  setShared(BAR, {
+  tellKept(BAR, {
     ...stillThere(all),
     [pane]: {
       ...now,
@@ -220,9 +221,9 @@ export function turnBar(pane, page) {
 }
 
 // The lamp over it (lamp.js), for the row over the page to draw its own part of.
-const LAMPS = "tc.docs.lamp";
-export const lampIn = (pane) => shared(LAMPS)?.[pane] ?? null;
+export const LAMPS = "tc.docs.lamp";
+export const lampIn = (pane) => toldKept(LAMPS)?.[pane] ?? null;
 export function sayLamp(pane, lamp) {
   if (JSON.stringify(lampIn(pane)) !== JSON.stringify(lamp))
-    setShared(LAMPS, { ...stillThere(shared(LAMPS)), [pane]: lamp });
+    tellKept(LAMPS, { ...stillThere(toldKept(LAMPS)), [pane]: lamp });
 }

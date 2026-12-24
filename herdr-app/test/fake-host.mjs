@@ -161,6 +161,9 @@ export function fontOf(node, words, font) {
   return null;
 }
 
+// What a panel said under a key, whether it's in shared state yet or only told so far (shared/tell.js).
+export const saidOf = (key) => globalThis.tcKept?.facts.get(key) ?? host.state.shared[key];
+
 // An element's children as recorded.
 export const kids = (node) => raw(node)?.children ?? [];
 

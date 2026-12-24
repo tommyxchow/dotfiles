@@ -3,6 +3,9 @@
 // one it's for looks for news on its own timer and draws itself. Nothing here outlives Herdr, so what has to goes in shared
 // state as well.
 
+import { setShared, window } from "herdr";
+import { read } from "./one-read.js";
+
 const all = (globalThis.tcTold ??= { news: 0, by: new Map() });
 
 // `value` is plain data, to read and never to change.
@@ -13,3 +16,42 @@ export function tell(key, value) {
 export const told = (key) => all.by.get(key);
 // Goes up with each thing told.
 export const news = () => all.news;
+
+// ---- facts that outlive Herdr, and that only a panel or two draw
+
+// Told to those panels at once (`hear`), and put in shared state, where the next start finds them, only once someone looks at another
+// app, or after a minute: a doc's place is kept each time its page stops moving.
+const LATER = 60_000;
+// `facts` is what shared state doesn't have yet, the first of them since `since`, and `ears` who waits to hear of a key.
+const kept = (globalThis.tcKept ??= { facts: new Map(), since: 0, ears: new Map() });
+
+export const toldKept = (key) => (kept.facts.has(key) ? kept.facts.get(key) : read(key));
+export function tellKept(key, value) {
+  if (JSON.stringify(value) === JSON.stringify(toldKept(key))) return;
+  if (!kept.facts.size) kept.since = Date.now();
+  kept.facts.set(key, value);
+  const ears = kept.ears.get(key) ?? [];
+  kept.ears.set(key, new Set()); // Each waits anew once it has heard, and one from before a reload doesn't.
+  for (const wake of ears) wake();
+}
+// Made in a view's `init`: `heard(cx)` runs with the view's own `cx` each time one of the keys was told, by whichever panel.
+export function hear(cx, keys, heard) {
+  cx.spawn(async (cx) => {
+    for (;;) {
+      await new Promise((wake) => {
+        for (const key of keys) {
+          if (!kept.ears.has(key)) kept.ears.set(key, new Set());
+          kept.ears.get(key).add(wake);
+        }
+      });
+      heard(cx);
+    }
+  });
+}
+// Every second or so from a panel that's always there, and `now` as one closes.
+export function saveKept(now = false) {
+  if (!kept.facts.size || !(now || window()?.active === false || Date.now() - kept.since >= LATER)) return;
+  const facts = [...kept.facts];
+  kept.facts.clear();
+  for (const [key, value] of facts) setShared(key, value);
+}

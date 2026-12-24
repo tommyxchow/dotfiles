@@ -16,6 +16,7 @@ import {
   storage,
   theme,
   kids,
+  saidOf,
 } from "../../test/fake-host.mjs";
 import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
 import { InputState, ScrollHandle } from "../../test/fake-modules/gpui-base.mjs";
@@ -1433,7 +1434,7 @@ test("the light is inside a page with a pane over it, and goes by the page's own
   globalThis.window = { ...was, viewport_size: () => ({ width: 1920, height: 1080 }) };
   const later = [];
   cx.timer = { ...cx.timer, after: (ms, fn) => ms === 0 && later.push(fn) };
-  const said = () => host.state.shared["tc.docs.lamp"]?.p2?.inside,
+  const said = () => saidOf("tc.docs.lamp")?.p2?.inside,
     drawn = (height) => {
       docs.height = height;
       draw();
@@ -2504,17 +2505,17 @@ test("the row over a page has the page's own lamp, on the list, on a doc and on 
   assert.deepEqual(covered("lamp-docs"), [0, 0], "neither before the other");
   for (const then of waits.splice(0)) then(cx);
   assert.deepEqual(covered("lamp-docs"), [1, 1], "and both at once");
-  const said = JSON.stringify(host.state.shared["tc.docs.lamp"]);
+  const said = JSON.stringify(saidOf("tc.docs.lamp"));
   docs.scrolls.get("list").y = 400;
   docs.followLamp();
   docs.render(cx);
   for (const then of waits.splice(0)) then(cx);
-  assert.equal(JSON.stringify(host.state.shared["tc.docs.lamp"]), said, "scrolled on, nothing is said again");
+  assert.equal(JSON.stringify(saidOf("tc.docs.lamp")), said, "scrolled on, nothing is said again");
   docs.scrolls.get("list").y = 300;
   tick();
   settled();
   assert.deepEqual(covered("lamp-docs"), [1, 1]);
-  host.state.shared["tc.docs.lamp"].p2.at = 0; // Its light went out a while ago.
+  saidOf("tc.docs.lamp").p2.at = 0; // Its light went out a while ago.
   docs.scrolls.get("list").y = 0;
   tick();
   settled();
@@ -4395,18 +4396,19 @@ test("a doc isn't shown early in a tab that was left on another page", async () 
 
 test("a page's row keeps its tabs until the docs are read, and still says where you went meanwhile", async () => {
   const { docs, cx, draw, list } = await starting(),
-    row = () => host.state.shared["tc.docs.bar"].p1,
+    row = () => saidOf("tc.docs.bar").p1,
     tabs = [{ key: "one", on: true }, { key: "two" }],
     left = { p1: { page: "docs", docs: tabs } },
     [early] = docs.early;
   draw();
+  globalThis.tcKept.facts.clear();
   host.state.shared["tc.docs.bar"] = left;
   docs.early = null; // The page learns its tab, and its row is due, before that doc is read.
   docs.sayBar();
-  assert.equal(host.state.shared["tc.docs.bar"], left);
+  assert.equal(saidOf("tc.docs.bar"), left);
   docs.early = [early];
   docs.sayBar();
-  assert.equal(host.state.shared["tc.docs.bar"], left);
+  assert.equal(saidOf("tc.docs.bar"), left);
   docs.show("home", cx);
   docs.sayBar();
   assert.equal(row().page, "home");

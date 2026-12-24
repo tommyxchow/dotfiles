@@ -12,15 +12,16 @@
 
 import { View, div, svg, image } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { panes, props, run, theme, home } from "herdr";
+import { checking, panes, props, run, theme, home } from "herdr";
 import { CloseTwice } from "./shared/close-twice.js";
 import { codeWords } from "./shared/code-font.js";
 import { dress } from "./shared/look.js";
 import { PageBar, barIn } from "./shared/page-bar.js";
-import { stripDrawn } from "./shared/pages.js";
+import { BAR, LAMPS, stripDrawn } from "./shared/pages.js";
 import { liveTerminals, markOf, stripName } from "./shared/tab.js";
 import { keysFor } from "./shared/shortcut.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
+import { hear } from "./shared/tell.js";
 import { stateMark, stateName } from "./shared/work-states.js";
 
 function icon(p, size, color) {
@@ -76,6 +77,7 @@ export default class Pane extends View {
     this.hovered = false;
     this.closer = new CloseTwice();
     this.bar = new PageBar(cx);
+    if (!checking()) hear(cx, [BAR, LAMPS], (cx) => cx.notify());
   }
 
   button(t, id, icon, says, command, args, act = run, color = t.dim) {

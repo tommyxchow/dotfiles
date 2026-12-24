@@ -4,7 +4,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { run, setShared, settings, shared, spaces } from "herdr";
+import { run, settings, spaces } from "herdr";
 import { iconButton, toggleButton } from "./buttons.js";
 import { changedDot, switchMark, switchTip } from "./changed.js";
 import { PLACES, amongMany, closeHalf, onHalf, placeOf, usual, whyNot } from "./docs-open.js";
@@ -22,14 +22,15 @@ import { findKeys } from "./shortcut.js";
 import { TabAsks } from "./tab-asks.js";
 import { TabStrip, evenly, widest } from "./tab-strip.js";
 import { tipOn, tipRoom } from "./tip.js";
+import { tellKept, toldKept } from "./tell.js";
 import { rowMark } from "./work-states.js";
 
 const OWN = "mods/tc-docs";
 export function sayBar(pane, bar) {
-  const all = shared(BAR) ?? {};
-  if (JSON.stringify(all[pane]) !== JSON.stringify(bar)) setShared(BAR, { ...stillThere(all), [pane]: bar });
+  const all = toldKept(BAR) ?? {};
+  if (JSON.stringify(all[pane]) !== JSON.stringify(bar)) tellKept(BAR, { ...stillThere(all), [pane]: bar });
 }
-export const barIn = (pane) => shared(BAR)?.[pane] ?? { page: pageIn(pane) ?? "docs" };
+export const barIn = (pane) => toldKept(BAR)?.[pane] ?? { page: pageIn(pane) ?? "docs" };
 
 const needing = (many) => count(many, "doc needs you", "docs need you");
 

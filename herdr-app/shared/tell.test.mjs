@@ -1,0 +1,54 @@
+// What one panel tells another without a draw of every panel.
+// Run: node --test herdr-app/shared/tell.test.mjs
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { host, loadMod } from "../test/fake-host.mjs";
+
+const { hear, saveKept, tellKept, toldKept } = await loadMod("../shared/tell.js");
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+test("a kept fact is there at once, reaches the panels that draw it alone, and shared state only later", async (t) => {
+  host.reset({ window: { active: true, visible: true }, shared: { bar: 1 } });
+  t.mock.timers.enable({ apis: ["Date"], now: 1_000_000 });
+  const heard = [],
+    panel = (name, keys) => {
+      const cx = { spawn: (task) => void task(cx) };
+      hear(cx, keys, () => heard.push(name));
+    };
+  panel("strip", ["bar", "lamp"]);
+  panel("page", ["lamp"]);
+  assert.equal(toldKept("bar"), 1);
+  tellKept("bar", 1);
+  await settle();
+  assert.deepEqual(heard, [], "the same again is no news");
+  for (const bar of [2, 3]) {
+    tellKept("bar", bar);
+    await settle();
+  }
+  tellKept("lamp", "on");
+  await settle();
+  assert.deepEqual(heard.sort(), ["page", "strip", "strip", "strip"]);
+  assert.deepEqual([toldKept("bar"), host.state.shared.bar], [3, 1]);
+  t.mock.timers.tick(59_000);
+  saveKept();
+  assert.equal(host.state.shared.bar, 1);
+  t.mock.timers.tick(1_000);
+  saveKept();
+  assert.deepEqual([host.state.shared.bar, host.state.shared.lamp], [3, "on"]);
+  host.state.shared.bar = 4; // From another start, say.
+  assert.equal(toldKept("bar"), 4);
+});
+
+test("a kept fact is saved as someone turns to another app, and as its panel closes", () => {
+  host.reset({ window: { active: true, visible: true } });
+  tellKept("place", 1);
+  saveKept(true);
+  assert.equal(host.state.shared.place, 1);
+  tellKept("place", 2);
+  saveKept();
+  assert.equal(host.state.shared.place, 1);
+  host.state.window.active = false;
+  saveKept();
+  assert.equal(host.state.shared.place, 2);
+});
