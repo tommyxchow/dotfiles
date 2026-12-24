@@ -58,6 +58,7 @@ import { Sections } from "./sections.js";
 import { textPx } from "./shared/lines.js";
 import { Usage } from "./usage-foot.js";
 import { saveErrors } from "./shared/error-log.js";
+import { tendEngine } from "./shared/fresh-engine.js";
 import { TOP, TopHeading, UNDER as TOP_UNDER } from "./top-heading.js";
 import { SpaceList } from "./spaces.js";
 import {
@@ -157,7 +158,11 @@ export default class SheetSide extends View {
     }
     if (this.part === "foot") {
       this.usage = new Usage(cx, persist);
-      if (persist) cx.timer.every(ERRORS_MS, () => saveErrors());
+      if (persist)
+        cx.timer.every(ERRORS_MS, () => {
+          saveErrors();
+          tendEngine();
+        });
     }
     if (this.part === "spaces") {
       this.spaces = new SpaceList(cx, persist);

@@ -23,6 +23,12 @@ if [ "${DOTFILES_INSTALL_TURN:-}" != taken ]; then
   if [ -x /usr/bin/perl ]; then
     DOTFILES_INSTALL_TURN=taken /usr/bin/perl "$DOTFILES/install-turn.pl" \
       "$HOME/.local/state/dotfiles/install.lock" 600 "$BASH" "$DOTFILES/install.sh" "$@" || exit $?
+    # Every install leaves its panels' code in Herdr's memory until they fail, so once some have piled up the panels start afresh.
+    # Out here, since it can wait up to four minutes for you to pause, and the next install shouldn't. fresh-engine.mjs says more, and
+    # when to take it out.
+    if command -v node > /dev/null 2>&1; then
+      node "$DOTFILES/herdr-app/fresh-engine.mjs" "${HERDR_APP_HOME:-$HOME/.config/herdr-app}" || true
+    fi
     exit 0
   fi
   printf "  NOTE  no /usr/bin/perl here, so two installs at once don't take turns\n"

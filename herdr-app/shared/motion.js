@@ -8,6 +8,7 @@ import { ICON, lookOf, raised } from "./look.js";
 import { oneRead } from "./one-read.js";
 import { followCodeFont } from "./code-font.js";
 import { CUT, failed, panelIn } from "./error-log.js";
+import "./fresh-engine.js"; // Every panel has this file, so each load of one is counted there.
 
 // A highlight comes at once and lets go a little slower, so a pointer moving down a list leaves a
 // soft trail and never a gap where nothing is lit.

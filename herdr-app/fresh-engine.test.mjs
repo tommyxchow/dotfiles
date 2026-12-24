@@ -1,0 +1,94 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DANGER, MANY, freshEngine } from "./fresh-engine.mjs";
+
+// A window whose clock moves only while something waits, and whose panels do what they're asked.
+function herdr(t, { loads = MANY, answers = true, errors = [], open = () => [], still = () => 90_000 } = {}) {
+  const app = mkdtempSync(join(tmpdir(), "fresh-"));
+  t.after(() => rmSync(app, { recursive: true, force: true }));
+  const write = (id, loads) => writeFileSync(join(app, "panel-engine.json"), JSON.stringify({ id, loads }));
+  if (loads) write("old", loads);
+  const at = { now: 1_000_000, asked: 0 };
+  const run = (more) =>
+    freshEngine(app, {
+      platform: "win32",
+      clock: () => at.now,
+      idle: async () => still(at.now - 1_000_000),
+      look: async () => ({ overlays: open(at.now - 1_000_000), errors: at.asked ? errors : [] }),
+      rest: async (ms) => {
+        at.now += ms;
+        if (!existsSync(join(app, "panel-engine-ask.json"))) return;
+        assert.equal(JSON.parse(readFileSync(join(app, "panel-engine-ask.json"), "utf8")).id, "old");
+        at.asked += 1;
+        if (answers) write("new", Math.min(10, at.asked * 5));
+      },
+      ...more,
+    });
+  return { at, run, write, asking: () => existsSync(join(app, "panel-engine-ask.json")) };
+}
+
+test("the panels start afresh once enough has piled up, and the line says they all came back", async (t) => {
+  const one = herdr(t);
+  assert.match(await one.run(), /^OK .* came back without an error$/);
+  assert.equal(one.at.asked, 3, "it waits until no more of them load");
+  assert.equal(one.asking(), false);
+});
+
+test("nothing happens and nothing is said with little piled up, with no window open, or where Herdr never ran", async (t) => {
+  for (const [state, more] of [
+    [{ loads: MANY - 1 }, {}],
+    [{}, { look: async () => null }],
+    [{ loads: 0 }, { now: true }],
+  ]) {
+    const one = herdr(t, state);
+    assert.equal(await one.run(more), null);
+    assert.equal(one.at.asked, 0);
+  }
+  assert.match(await herdr(t, { loads: 12 }).run({ now: true }), /^OK/);
+});
+
+test("it waits while you type or have something open, and gives up in the end", async (t) => {
+  const typing = herdr(t, { still: (ms) => (ms < 100_000 ? 0 : 90_000) });
+  assert.match(await typing.run(), /^OK/);
+  assert.ok(typing.at.now - 1_000_000 >= 100_000);
+  const search = herdr(t, { open: (ms) => (ms < 50_000 ? ["tc-notice", "tc-search"] : ["tc-notice"]) });
+  assert.match(await search.run(), /^OK/, "a toast doesn't count");
+  const looks = [{ overlays: [] }, null, { overlays: ["tc-search"] }, { overlays: [] }];
+  const slow = herdr(t);
+  assert.match(
+    await slow.run({
+      look: async () => {
+        const one = looks.length ? looks.shift() : { overlays: [] };
+        return one && { errors: [], ...one };
+      },
+    }),
+    /^OK/,
+  );
+  assert.ok(slow.at.now - 1_000_000 >= 20_000, "no answer isn't taken for nothing open");
+  let seen = 0;
+  const closed = herdr(t);
+  assert.equal(await closed.run({ look: async () => (seen++ ? null : { overlays: [], errors: [] }) }), null);
+  assert.equal(closed.at.asked, 0);
+  const beaten = herdr(t, { still: (ms) => (ms < 30_000 ? 0 : (beaten.write("new", 10), 90_000)) });
+  assert.equal(await beaten.run(), null, "another install got there first");
+  assert.equal(beaten.at.asked, 0);
+  const busy = herdr(t, { still: () => 0 });
+  assert.match(await busy.run(), /^NOTE .*the next install tries again$/);
+  assert.equal(busy.at.asked, 0);
+  assert.ok(busy.at.now - 1_000_000 <= 240_000);
+  assert.match(await herdr(t, { still: () => 0, loads: DANGER }).run(), /^WARN/);
+  assert.match(await herdr(t, { still: () => null }).run(), /couldn't be read/);
+});
+
+test("it says what to do when the panels don't start afresh or one doesn't come back, and on a Mac", async (t) => {
+  const deaf = herdr(t, { answers: false });
+  assert.match(await deaf.run(), /^WARN .*close Herdr's window and open it again/);
+  assert.equal(deaf.asking(), false);
+  assert.match(await herdr(t, { errors: ["tc-docs: boom"] }).run(), /^WARN .*tc-docs: boom.*close Herdr's window/);
+  const mac = herdr(t);
+  assert.match(await mac.run({ platform: "darwin" }), /^NOTE .*close Herdr's window/);
+  assert.equal(mac.at.asked, 0);
+});
