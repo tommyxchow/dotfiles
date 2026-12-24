@@ -7,7 +7,8 @@
 # 52 minutes, "reason: answered" with my words when I answered a child's
 # question in Docs, in the sidebar, or in its own terminal, "reason: away" once
 # I have left the computer for 20 minutes, "reason: slow" with each step of the
-# work that got slower than usual today, looked at once an hour, "reason: idle"
+# work that got slower than usual today, looked at once an hour, "reason: error"
+# with each way one of our Herdr panels failed to draw, once a day, "reason: idle"
 # when no child is working, blocked, or starting and none has a question open
 # in Docs, or the wait's own `"reason":"timeout"` after two hours. Herdr lists a session
 # that only holds a background shell under Waiting, so a wait held with
@@ -67,12 +68,24 @@ empty=$(mktemp -u) || no_temp # made when nobody is at the computer
 answers=$(mktemp) || no_temp # what I answered, as HQ is told it
 looked=$(mktemp) || no_temp # its time is when the activity log was last read
 touch -t 200001010000 "$looked"
+errors_looked=$(mktemp) || no_temp # and its, when the panels' errors were
+touch -t 200001010000 "$errors_looked"
 gone=$(mktemp) || no_temp # addresses HQ ended on purpose lately, one a line
-cleanup() { rm -f "$gone" "$answers" "$answers.new" "$answers.to" "$answers.said" "$answers.at" "$looked" "$out" "$out.end" "$stop" "$nap" "$before" "$before.ok" "$moved" "$moved.now" "$moved.main" "$moved.main.diff" "$moved.told" "$step" "$halt" "$idle" "$empty"; }
+cleanup() { rm -f "$errors_looked" "$gone" "$answers" "$answers.new" "$answers.to" "$answers.said" "$answers.at" "$looked" "$out" "$out.end" "$stop" "$nap" "$before" "$before.ok" "$moved" "$moved.now" "$moved.main" "$moved.main.diff" "$moved.told" "$step" "$halt" "$idle" "$empty"; }
 # The children as the last run left them, kept while HQ's state folder exists.
 handoff="$HOME/.local/state/hq/wait-children"
 # What slow-steps found and HQ hasn't heard. It's a file, so one found as a wait ends is told by the next.
 slow="$HOME/.local/state/hq/slow"
+# Where Herdr's panels log a draw that failed (herdr-app/shared/error-log.js), and which HQ was told of, by the day.
+errors="$HOME/.local/state/herdr-errors.jsonl"
+errors_told="$HOME/.local/state/hq/errors-told"
+# Each not told yet, as "<its key> <its day><tab><what to say>". A day starts at 5am here, as slow-steps has it.
+new_errors() {
+  [ -s "$errors" ] && [ -d "${errors_told%/*}" ] || return 0
+  tr -d '\r' <"$errors" |
+    jq -r '"\(.key) \(.last | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601 - 18000 | strflocaltime("%Y-%m-%d"))\t\(.panel): \(.says)\(if .drawing == "" then "" else ", drawing " + .drawing end), \(.count) in all, last \(.last)\(if .trace[0] then ". At " + .trace[0] else "" end)"' 2>/dev/null |
+    tr -d '\r' | TOLD="$errors_told" awk -F '\t' 'BEGIN { while ((getline line < ENVIRON["TOLD"]) > 0) told[line] = 1 } !($1 in told)'
+}
 # Terminals HQ or finished-workers.sh ended on purpose, one "<address>
 # <seconds>" each, written just before hc kill. Their exit is no news, so
 # neither a moved line nor a wait entry for one wakes HQ, while a child that
@@ -488,7 +501,11 @@ fi
       : >"$slow-looked"
       { slow-steps look >"$slow-new"; [ ! -s "$slow-new" ] || cat "$slow-new" >>"$slow"; rm -f "$slow-new"; } &
     fi
-    if [ -s "$slow" ]; then
+    # Its time is taken before the read, so one logged meanwhile is read at the next look.
+    if [ "$errors_looked" -nt "$errors" ]; then found=
+    else touch "$errors_looked"; found=$(new_errors)
+    fi
+    if [ -s "$slow" ] || [ -n "$found" ]; then
       end_loop
       exit 0
     fi
@@ -598,6 +615,14 @@ if [ -s "$slow" ] && mv "$slow" "$slow-told"; then
   echo "reason: slow"
   cat "$slow-told"
   rm -f "$slow-told"
+  code=0
+fi
+failed=$(new_errors)
+if [ -n "$failed" ]; then
+  echo "reason: error"
+  printf '%s\n' "$failed" | cut -f2-
+  echo "All of them, with their traces: $errors"
+  { tail -n 200 "$errors_told" 2>/dev/null; printf '%s\n' "$failed" | cut -f1; } >"$errors_told.new" && mv "$errors_told.new" "$errors_told"
   code=0
 fi
 if [ -e "$idle" ] && [ -z "$news" ] && [ ! -s "$moved" ] && [ ! -s "$answers" ]; then

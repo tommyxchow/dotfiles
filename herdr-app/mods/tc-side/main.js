@@ -57,6 +57,7 @@ import { EVERY_MS } from "./step-times.js";
 import { Sections } from "./sections.js";
 import { textPx } from "./shared/lines.js";
 import { Usage } from "./usage-foot.js";
+import { saveErrors } from "./shared/error-log.js";
 import { TOP, TopHeading, UNDER as TOP_UNDER } from "./top-heading.js";
 import { SpaceList } from "./spaces.js";
 import {
@@ -97,6 +98,8 @@ const HEADING = HEADING_TOP + ROW + 2;
 const NAMED = 72;
 // How far over the line under Spaces a press takes hold of it, which is the space its last row has under it.
 const GRIP = 6;
+// How often it's checked whether a panel failed to draw, so the log of it is written soon and in one go.
+const ERRORS_MS = 2000;
 
 const LISTS = ["inbox", "spaces", "agents"];
 
@@ -150,7 +153,10 @@ export default class SheetSide extends View {
           } else this.inbox.card.without = 0;
         });
     }
-    if (this.part === "foot") this.usage = new Usage(cx, persist);
+    if (this.part === "foot") {
+      this.usage = new Usage(cx, persist);
+      if (persist) cx.timer.every(ERRORS_MS, () => saveErrors());
+    }
     if (this.part === "spaces") {
       this.spaces = new SpaceList(cx, persist);
       this.rowHeights = new Map();

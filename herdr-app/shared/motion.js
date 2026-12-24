@@ -3,10 +3,11 @@
 // a highlight is a layer that fades in behind a row rather than a color that changes.
 
 import { div, svg } from "gpui-kit";
-import { checking, exec, settings, window } from "herdr";
+import { checking, exec, props, settings, window } from "herdr";
 import { ICON, lookOf, raised } from "./look.js";
 import { oneRead } from "./one-read.js";
 import { followCodeFont } from "./code-font.js";
+import { CUT, failed, panelIn } from "./error-log.js";
 
 // A highlight comes at once and lets go a little slower, so a pointer moving down a list leaves a
 // soft trail and never a gap where nothing is lit.
@@ -72,6 +73,10 @@ export const windowTall = () => (globalThis.window?.viewport_size?.().height ?? 
 // How soon a draw that was cut off is tried again, twice as long after each miss, and at most how long.
 const AGAIN = 80,
   SELDOM = 10_000;
+
+// Which panel this copy is for, and which part of the sidebar it draws, for the log of what goes wrong (error-log.js).
+const PANEL = panelIn(new Error().stack);
+const panel = () => [PANEL, props()?.part].filter(Boolean).join(" ");
 
 // Whether this computer asks for less motion. Fades stay, since they say what changed; nothing
 // slides, lifts or folds. Asked once, since a mod is told nothing when the setting changes.
@@ -269,6 +274,8 @@ export class Motion {
     this.turn = 0;
     this.began = 0;
     this.whole = true;
+    this.told = true; // Whether the log has the last draw that failed.
+    this.last = null; // What the draw under way got to.
     this.finished = true;
     this.looking = false;
     this.missed = 0;
@@ -284,23 +291,39 @@ export class Motion {
   // can catch it, so a look a moment later sees whether it finished and draws again. One that keeps
   // missing is tried less and less often, since its bar would stay otherwise.
   drawing(cx, draw) {
+    this.wasCut();
     this.began = Date.now();
     this.finished = this.whole;
-    this.whole = false;
+    this.whole = this.told = false;
+    this.last = null;
     if (cx?.theme) followCodeFont(cx); // Some tests draw with none.
     // A check tears the view down after one draw, and reports a timer still waiting.
     if (!this.looking && cx?.timer?.after && !checking()) {
       this.looking = true;
       cx.timer.after(Math.min(AGAIN * 2 ** this.missed, SELDOM), (cx) => {
         this.looking = false;
+        this.wasCut();
         this.missed = this.whole ? 0 : this.missed + 1;
         if (this.missed) cx.notify();
       });
     }
-    const el = oneRead(draw);
+    let el;
+    try {
+      el = oneRead(draw);
+    } catch (e) {
+      this.told = true;
+      if (!checking()) failed({ panel: panel(), drawing: this.last, says: e?.message ?? e, stack: e?.stack });
+      throw e;
+    }
     this.whole = true;
     if (this.turns) this.turnSoon();
     return el;
+  }
+  // Nothing runs in a draw Herdr cuts off, so what comes next says it, by the last thing in it that has a name.
+  wasCut() {
+    if (this.whole || this.told || checking()) return;
+    this.told = true;
+    failed({ panel: panel(), drawing: this.last, says: CUT });
   }
   // How long this draw has taken so far.
   get spent() {
@@ -374,6 +397,7 @@ export class Motion {
   }
   hovering(id) {
     this.drawn.add(id);
+    this.last = id;
     return (over, cx) => {
       if (over) this.over.add(id);
       else this.over.delete(id);

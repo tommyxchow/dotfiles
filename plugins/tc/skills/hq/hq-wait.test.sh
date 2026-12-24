@@ -311,6 +311,29 @@ grep -qx "reason: slow" <<<"$out" || { echo "FAIL  and says that's why, got: $ou
 quiet_for 4 "a slow step was told twice"
 [ "$(wc -l <"$stub/slow-looks" | tr -d ' ')" = 1 ] || { echo "FAIL  it should look once an hour"; failed=1; }
 
+# A panel of ours that couldn't draw. The same one is told once a day, and another at once.
+panel_error() { # <what it says> <day>
+  printf '{"key":"tc-docs | %s","first":"2026-12-01T01:00:00.000Z","last":"%sT01:00:00.000Z","count":3,"panel":"tc-docs","drawing":"needs","says":"%s","trace":["card (mods/tc-docs/home-needs.js:251)"]}\n' "$1" "$2" "$1"
+}
+reset
+rm -f "$HOME/.local/state/hq/errors-told"
+panel_error "stopped at the limit" 2026-12-23 >"$HOME/.local/state/herdr-errors.jsonl"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "a panel that couldn't draw ends the wait" 0 "^tc-docs: stopped at the limit, drawing needs, 3 in all, last 2026-12-23T01:00:00.000Z. At card \(mods/tc-docs/home-needs.js:251\)$" "$code" "$out"
+grep -qx "reason: error" <<<"$out" || { echo "FAIL  and says that's why, got: $out"; failed=1; }
+# With no pause: one logged in the second the last was told is told too.
+{ panel_error "stopped at the limit" 2026-12-23; panel_error "no title" 2026-12-23; } >"$HOME/.local/state/herdr-errors.jsonl"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "another one ends the next" 0 "^tc-docs: no title" "$code" "$out"
+grep -q "stopped at the limit" <<<"$out" && { echo "FAIL  the first was told again: $out"; failed=1; }
+sleep 1
+{ panel_error "stopped at the limit" 2026-12-23; panel_error "no title" 2026-12-23; } >"$HOME/.local/state/herdr-errors.jsonl"
+quiet_for 4 "an error told today was told again"
+panel_error "no title" 2026-12-24 >"$HOME/.local/state/herdr-errors.jsonl"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "and one that's back another day is told again" 0 "^tc-docs: no title" "$code" "$out"
+rm -f "$HOME/.local/state/herdr-errors.jsonl"
+
 # The real command, on the machine this runs on.
 sed -n '/^untouched()/,/^}/p' "$here/hq-wait.sh" >"$tmp/untouched.sh"
 echo untouched >>"$tmp/untouched.sh"
