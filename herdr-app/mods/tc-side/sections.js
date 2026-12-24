@@ -639,7 +639,7 @@ export class Sections {
   bottom(t, scroll, above, room) {
     const headings = this.below(scroll, above, room);
     this.look = { scroll, above, room };
-    this.kept = headings.join("|");
+    this.kept = this.edge();
     if (!headings.length) return null;
     const counts = {
       activity: this.today(),
@@ -669,6 +669,17 @@ export class Sections {
           ),
         ),
       );
+  }
+
+  // How much is left empty under the last row, in px, or null before that's known.
+  free() {
+    const { above, room } = this.look ?? {};
+    return above === undefined || !room ? null : room - (this.placed(above).at(-1)?.end ?? above);
+  }
+  // What's at the list's bottom: the headings kept there, or what stands in the room that's left (`stands`, which the view sets).
+  edge() {
+    const { scroll, above, room } = this.look;
+    return [...this.below(scroll, above, room), this.stands?.(this.free())].join("|");
   }
 
   // How many rows of Activity fill what's left of the list under everything over it, less the one that shows the rest.
@@ -708,12 +719,12 @@ export class Sections {
     look(cx, start);
   }
 
-  // Redraws only when what is kept there changes, not on every wheel step.
+  // Redraws only when what's there changes, not on every wheel step.
   // `now` is what changed since: the height above them or the room for them all.
   moved(cx, now = {}) {
     Object.assign(this.look ?? {}, now);
     if (cx.timer) this.settle(cx);
-    if (this.look && this.below(this.look.scroll, this.look.above, this.look.room).join("|") !== this.kept) cx.notify();
+    if (this.look && this.edge() !== this.kept) cx.notify();
   }
 
   // Scrolls to the section asked for by `reveal`: to its end, and then back to its start where that went past its heading.

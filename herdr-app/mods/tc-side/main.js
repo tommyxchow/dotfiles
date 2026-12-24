@@ -257,6 +257,7 @@ export default class SheetSide extends View {
             fitRail();
             this.sections.work.ahead(cx);
             this.sections.tellLinks();
+            this.agents.strip.tick(cx, { log: this.agents.work?.log.entries ?? [], scrolled: this.top?.turned ?? 0 });
             this.agents.town.tick(cx);
             tellKept(TESTING, testedAgain(this.sections.pipeline.found));
             wantWhy(this.sections.failures(), cx);
@@ -763,6 +764,7 @@ export default class SheetSide extends View {
 
   // The folded sidebar's: a count for each state, and the list itself beside it while they're pointed at (rail.js).
   agentRail(t, cx) {
+    this.agents.strip.leave();
     this.sections.pipeline.due(cx);
     Object.assign(this.agents, { git: this.sections.pipeline.folders, width: CARD_AS });
     this.sections.look = this.top.drawn = null; // Nothing is kept at either end, so nothing there can change.
@@ -825,6 +827,8 @@ export default class SheetSide extends View {
     this.sections.scrollTo(this.scroll, 2, cx);
     const folded = this.folded(),
       below = this.sections.bottom(t, this.scroll, this.agentsHeight, this.listHeight);
+    this.sections.stands = (free) => this.agents.strip.look(free, width);
+    const stands = this.agents.townAt(t, this.sections.free(), width);
     const empty = !at.ordered.length, // One that closed under the pointer still has its row.
       says = this.agentsSays(folded);
     // Its look alone has the sort button's glyph where the button has it.
@@ -878,6 +882,19 @@ export default class SheetSide extends View {
                 .relative()
                 .min_h(0)
                 .flex_1()
+                // Under the list, so nothing it says is ever covered.
+                .children(
+                  stands
+                    ? [
+                        this.views.part(
+                          t,
+                          "town",
+                          stands.draw,
+                          div().absolute().left(0).bottom(0).w(width).h(stands.high),
+                        ),
+                      ]
+                    : [],
+                )
                 .child(
                   v_flex()
                     .id("sheet-agents")

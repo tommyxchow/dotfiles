@@ -61,7 +61,8 @@ export class TownPicture {
     this.redraw = (cx) => cx.notify();
   }
 
-  // As HQ's row is drawn. `log` is the sidebar's, which has the week and which program each session ran.
+  // As HQ's row is drawn, or the small town at the sidebar's bottom (town-strip.js), which is also there on a day with nothing yet. `log` is
+  // the sidebar's, which has the week and which program each session ran.
   today(t, rows, log) {
     if (this.wants?.rows !== rows || this.wants.dark !== isDark(t)) this.lookAt = 0;
     this.wants = { rows, log, dark: isDark(t), at: Date.now() };
@@ -87,10 +88,10 @@ export class TownPicture {
 
   // Four times a second while the sidebar can be seen and nothing slides, so nearly every one of these ends at once.
   tick(cx, now = Date.now()) {
-    if (!this.wants?.rows.length || now < this.lookAt) return;
+    if (!this.wants || now < this.lookAt) return;
     const { rows, at } = this.wants;
-    // With the sidebar folded there's no card to draw for, and past midnight none until something ships.
-    if (now - at > SHOWN_MS || dayOf(rows[0].entry.at) !== dayOf(now)) return;
+    // With the sidebar folded there's nothing to draw for. Right past midnight the rows are still yesterday's.
+    if (now - at > SHOWN_MS || (rows.length && dayOf(rows[0].entry.at) !== dayOf(now))) return;
     const asked = this.look(now),
       was = this.asked;
     this.asked = asked;
@@ -185,9 +186,14 @@ export class TownPicture {
 
   // The picture for a card that's opening: this theme's newest of today, else the other's, or null.
   of(t, now = Date.now()) {
-    const today = this.pictures.filter((one) => dayOf(one.now) === dayOf(now)),
+    const today = this.pictures.filter((one) => one.file && dayOf(one.now) === dayOf(now)),
       theme = isDark(t) ? "dark" : "light";
     return today.find((one) => one.theme === theme) ?? today[0] ?? null;
+  }
+  // The small one's, the same way. Yesterday's never stands there, since a new day starts with an empty town.
+  small(dark = this.wants?.dark, now = Date.now()) {
+    const today = this.pictures.filter((one) => one.strip && dayOf(one.now) === dayOf(now));
+    return today.find((one) => one.theme === (dark ? "dark" : "light")) ?? today[0] ?? null;
   }
   // What it shows, for what lies over it, worked out once: its `floors`, its `hours`, and `strips`, one for each building with whether
   // anything in it was new. `launch` says how the rocket goes up, and `falls` what comes down.

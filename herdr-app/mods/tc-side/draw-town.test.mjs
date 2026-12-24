@@ -39,6 +39,9 @@ function drawer(more = {}) {
     ...more,
   };
 }
+// What it drew for the card, without the sidebar's, whose glow is left out.
+const forCard = ({ asked }) => asked.filter(({ told }) => told.glow);
+const PETS = `pets-${DRAWING}-dark-0.webp`;
 const ask = (folder, more = {}) => ({
   folder,
   key: "one",
@@ -66,10 +69,10 @@ test("a drawing is kept with what it shows, and once it's there nobody draws it 
     [DRAWING, rows, ["a"], "lit", "unlit"],
   );
   assert.equal((await drawTown(ask(folder), how)).drawn, "one");
-  assert.deepEqual([how.asked.length, how.closed.length], [1, 1], "and its browser is closed");
+  assert.deepEqual([forCard(how).length, how.closed.length], [1, 1], "and its browser is closed");
   assert.deepEqual(
     readdirSync(folder).sort(),
-    ["one-before.webp", "one.webp", "town.json"],
+    ["one-before.webp", "one-strip.webp", "one.webp", PETS, "town.json"],
     "with nothing left behind",
   );
 });
@@ -94,18 +97,71 @@ test("a launch you haven't seen also gets the town before it and the rocket alon
     if (!picture.ready) continue;
     assert.equal(readFileSync(join(folder, picture.before), "utf8"), "unlit");
     assert.ok(
-      how.asked.slice(1).every(({ shaded }) => shaded === 0.5),
+      forCard(how)
+        .slice(1)
+        .every(({ shaded }) => shaded === 0.5),
       "all as dark behind the words as the picture",
     );
     assert.deepEqual(
-      how.asked.map(({ told }) => [told.burns, told.alone]),
+      forCard(how).map(({ told }) => [told.burns, told.alone]),
       [
         [1, 0],
         [0, 0],
         [1, 1],
-      ].slice(0, how.asked.length),
+      ].slice(0, forCard(how).length),
     );
   }
+});
+
+test("the sidebar's small town comes with each picture, by itself on a day with nothing yet, and who stands in it is drawn once", async () => {
+  const folder = join(tempFolder("town-"), "town"),
+    how = drawer();
+  assert.equal((await drawTown(ask(folder, { key: "none", rows: [] }), how)).drawn, "none");
+  const [empty] = listIn(folder);
+  assert.deepEqual([empty.file, empty.strip, empty.pets], [null, "none-strip.webp", PETS]);
+  assert.ok(empty.stripHigh > 30);
+  assert.equal(how.asked.length, 2);
+  await drawTown(ask(folder), how);
+  const [picture] = listIn(folder);
+  assert.deepEqual([picture.file, picture.strip, picture.pets], ["one.webp", "one-strip.webp", PETS]);
+  assert.equal(how.asked.length, 4, "the card's and the sidebar's, with the ones who stand there kept from before");
+  assert.ok(
+    how.asked.filter((one) => !forCard({ asked: [one] }).length).every(({ told }) => told.alone === 1),
+    "with nothing behind it",
+  );
+  // As bright as the sidebar around it, whatever the hour.
+  await drawTown(ask(folder, { key: "light", theme: "light", now: now + 7 * 3_600_000 }), how);
+  assert.equal(listIn(folder)[0].pets, PETS.replace("dark", "light"));
+  const beams = how.asked.filter(({ told }) => told.alone).map(({ told }) => told.beam[0] > 1);
+  assert.deepEqual(beams, [false, false, false, true, true], "at night in the dark theme, and by day in the light one");
+});
+
+test("a small town that can't be drawn leaves the card's as it is, and on a day with nothing else it's tried again", async () => {
+  const folder = join(tempFolder("town-"), "town");
+  for (const [key, its, more] of [
+    ["day", rows, { drawn: "day" }],
+    ["none", [], { drawn: undefined }],
+  ]) {
+    const how = drawer(),
+      { launch } = how;
+    how.launch = async () => {
+      const page = await (await launch()).newPage(),
+        { evaluate } = page.cdp;
+      page.cdp.evaluate = async (script) => {
+        const drawn = await evaluate(script);
+        return how.asked.at(-1).told.glow ? drawn : { fails: "the card was lost" };
+      };
+      return { newPage: async () => page, close: async () => {} };
+    };
+    const said = await drawTown(ask(folder, { key, rows: its }), how);
+    assert.equal(said.drawn, more.drawn);
+    assert.equal(said.lacks ?? said.fails, "the card was lost");
+  }
+  const kept = listIn(folder);
+  assert.deepEqual(
+    kept.map(({ key, file, strip, pets }) => [key, file, strip, pets]),
+    [["day", "day.webp", null, null]],
+  );
 });
 
 test("a town whose launch can't be drawn, or takes too long, is kept without one", async () => {
@@ -114,7 +170,7 @@ test("a town whose launch can't be drawn, or takes too long, is kept without one
     ["fails", async () => ({ fails: "the card was lost" })],
     ["hangs", () => new Promise(() => {})],
   ]) {
-    const how = drawer({ launchMs: 30 }),
+    const how = drawer({ launchMs: 30, stripMs: 30 }),
       { launch } = how;
     how.launch = async () => {
       const page = await (await launch()).newPage(),
@@ -176,7 +232,7 @@ test("only the last few pictures stay, and one that goes wrong takes none of the
   writeFileSync(join(folder, "town.json"), '{"pictures": [');
   writeFileSync(join(folder, "n7.webp.4242"), "half");
   await drawTown(ask(folder, { key: "n8" }), drawer());
-  assert.deepEqual(readdirSync(folder).sort(), ["n8.webp", "town.json", "yours.txt"]);
+  assert.deepEqual(readdirSync(folder).sort(), ["n8-strip.webp", "n8.webp", PETS, "town.json", "yours.txt"]);
 });
 
 test("a browser that never answers is closed, and says so", async () => {

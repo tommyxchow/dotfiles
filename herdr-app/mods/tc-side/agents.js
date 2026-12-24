@@ -96,6 +96,7 @@ import { YOURS, rowMark, stateColor, stateMark, stateName, stepState, urgency, y
 import { holdsOf, spelled, wordsOf } from "./pipeline.js";
 import { shippedCard, shippedTown, shippedWidth } from "./shipped-card.js";
 import { TownPicture } from "./town-picture.js";
+import { TownStrip, hasRoom } from "./town-strip.js";
 
 // A status's color as text: the darker amber, which reads at this size, and none for what needs you, which has a dot: on
 // its row, or in the group's heading while that's folded.
@@ -204,6 +205,7 @@ const SAYS_PX = 200;
 const SHIPPED = "hq-shipped",
   PRESS_X = 4,
   PRESS_Y = 4;
+const STRIP = "town-shipped"; // The same card, over the town at the list's bottom.
 // The pin's room at the end of a name, kept while there's none: its icon and 2px around it.
 const PIN_PX = ICON + 4;
 // The arrow that folds an agent's helpers, with how many there are.
@@ -374,6 +376,7 @@ export class AgentList {
     this.cards = new HoverCards();
     this.finished = new Finished();
     this.town = new TownPicture(); // Today as a small town, for the card on what shipped.
+    this.strip = new TownStrip(this.town); // The same at the list's bottom.
     this.town.redraw = (cx) => this.redraw(cx);
     this.views = null; // each row's own (shared/row-views.js), set by the view
     this.finishes = new Finishes(); // which just finished
@@ -870,28 +873,7 @@ export class AgentList {
         (words, i) => i === 1 || room - wide(words) - GAP >= SAYS_PX,
       );
     if (!shipped || room < STEPS_FROM_PX) return null;
-    const open = (what, cx) => {
-      cx.stop_propagation();
-      if (what === "shipped") showOnly(null); // The count is of every project's.
-      this.go(cx, () => run(`tc-docs.activity=${what}`));
-    };
     if (!this.within) this.town.today(t, this.work.shipped, this.work.log);
-    const picture = this.within ? null : this.cards.asOpened(SHIPPED, "town", this.town.of(t)),
-      head =
-        picture &&
-        shippedTown(
-          t,
-          rows,
-          {
-            picture,
-            scene: this.town.scene(picture),
-            day: this.cards.asOpened(SHIPPED, "day", this.town.asked?.day),
-            isFalling: () => this.town.isFalling(this.cards.openingOf(SHIPPED), t.motion.cx),
-            unlit: () =>
-              this.town.unlit(picture, this.cards.openingOf(SHIPPED), () => this.cards.on === SHIPPED, t.motion.cx),
-          },
-          open,
-        );
     // Taller than its line by what the row has free around it, with the words where they were.
     const el = h_flex()
       .id(SHIPPED)
@@ -904,24 +886,92 @@ export class AgentList {
       .cursor_pointer()
       .map(lights(t, SHIPPED, { radius: nested(lookOf(t).corner, PRESS_X) }))
       .hover((s) => s.text_color(t.foreground))
-      .on_click((_e, cx) => open("shipped", cx))
+      .on_click((_e, cx) => this.openShipped("shipped", cx))
       .child(stateMark(t, "shipped"))
       .child(says);
     return {
       px: wide(says),
       el: (this.within
         ? div().flex_none().child(el)
-        : this.cards.card(SHIPPED, t, el, () => shippedCard(t, rows, open, Boolean(head)), {
-            beside: true,
-            head,
-            width: shippedWidth(rows, Boolean(head)),
-            inside: `agent-${lead}`,
-            past: ROW_X - PRESS_X,
-          })
+        : this.shippedOver(t, SHIPPED, el, { inside: `agent-${lead}`, past: ROW_X - PRESS_X })
       )
         .mx(-PRESS_X)
         .my(-PRESS_Y),
     };
+  }
+  openShipped(what, cx) {
+    cx.stop_propagation();
+    if (what === "shipped") showOnly(null); // The count is of every project's.
+    this.go(cx, () => run(`tc-docs.activity=${what}`));
+  }
+  // The card on what shipped today, over `el`, with the town on top once there's a picture.
+  shippedOver(t, id, el, how = {}) {
+    const { cards } = this,
+      rows = cards.asOpened(id, "rows", this.work.shipped),
+      picture = cards.asOpened(id, "town", this.town.of(t)),
+      isUp = cards.on === id || cards.hand.last?.id === id,
+      open = (what, cx) => this.openShipped(what, cx);
+    const head = () =>
+      shippedTown(
+        t,
+        rows,
+        {
+          picture,
+          scene: this.town.scene(picture),
+          day: cards.asOpened(id, "day", this.town.asked?.day),
+          isFalling: () => this.town.isFalling(cards.openingOf(id), t.motion.cx),
+          unlit: () => this.town.unlit(picture, cards.openingOf(id), () => cards.on === id, t.motion.cx),
+        },
+        open,
+      );
+    return cards.card(id, t, el, () => shippedCard(t, rows, open, Boolean(picture)), {
+      beside: true,
+      head: picture && isUp ? head() : null,
+      width: shippedWidth(rows, Boolean(picture)),
+      ...how,
+    });
+  }
+  // The town at the list's bottom (town-strip.js), with `free` px under the last row, as { high, draw }, or null.
+  townAt(t, free, wide) {
+    if (!this.work?.shipped || !hasRoom(free)) {
+      this.strip.leave();
+      return null;
+    }
+    this.town.today(t, this.work.shipped, this.work.log);
+    if (!this.strip.set(t, { free, wide, pets: this.pets(), cx: t.motion.cx })) return null;
+    return {
+      high: this.strip.high(wide),
+      draw: (t) =>
+        this.strip.draw(t, {
+          wide,
+          card: (el) => this.shippedOver(t, STRIP, el),
+          open: (address, cx) => this.go(cx, () => this.openAt(address)),
+          answer: ({ address, yours }, cx) =>
+            this.go(cx, () => (yours?.path || yours?.question ? this.answer(cx, yours) : this.openAt(address))),
+          shipped: (cx) => this.openShipped("shipped", cx),
+        }),
+    };
+  }
+  // Who stands in it: every agent but HQ, and each of HQ's.
+  pets() {
+    return this.everyone().map(({ address, status, name }) => {
+      const k = this.byAddr.get(address),
+        state = this.marked(k, status),
+        yours = this.waitsOnYou(k, status),
+        isOver = !["blocked", "working", "waiting"].includes(state);
+      return {
+        address,
+        name,
+        app: k?.program?.name === "OpenCode" ? "opencode" : "claude",
+        state: isOver && this.work?.of(k).wrong ? "wrong" : state,
+        yours,
+        since: this.changed[address]?.at ?? 0,
+      };
+    });
+  }
+  openAt(address) {
+    const a = this.current(terminals()).list.find((one) => one.address === address);
+    a ? open(a) : openSession(address);
   }
   // A line of its own while HQ starts nothing new, shortened before it's cut.
   holding(t, room) {
@@ -1217,9 +1267,8 @@ export class AgentList {
       .filter(({ terminal: k, depth }) => !depth && !isPlain(k));
   }
 
-  // What the Home page shows of them (shared/home-data.js), worst first.
-  // With `helpers` it has every agent's, which only a window opened on one asks for.
-  forHome(some = () => true, { helpers = false } = {}) {
+  // Every agent but HQ and each of HQ's, by the name its row has. With `helpers` it has every agent's.
+  everyone({ helpers = false } = {}) {
     const now = this.current(terminals()),
       { list } = now,
       titles = labelsFor(list, (a) => this.ownName(a));
@@ -1232,7 +1281,12 @@ export class AgentList {
       }));
     const under = helpers ? [...now.helpers.values()].flat() : this.hqs(now);
     const hqs = under.map(({ terminal: k, status }) => ({ address: k.address, status, name: helperName(k) }));
-    return [...own, ...hqs]
+    return [...own, ...hqs];
+  }
+  // What the Home page shows of them (shared/home-data.js), worst first.
+  // With `helpers` it has every agent's, which only a window opened on one asks for.
+  forHome(some = () => true, how = {}) {
+    return this.everyone(how)
       .filter(some)
       .map(({ address, status, name }) => {
         const k = this.byAddr.get(address),

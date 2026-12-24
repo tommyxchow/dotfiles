@@ -424,6 +424,7 @@ export class Inbox {
         ? { says: doesOf(ask), path: null, question: null }
         : {
             says: `Answer${ask.id ? ` ${ask.id}` : ""}: ${ask.title}`,
+            id: ask.id ?? null,
             path: ask.path ?? null,
             question: ask.path ? String(ask.id ?? ask.key) : (ask.boardKey ?? null),
           };

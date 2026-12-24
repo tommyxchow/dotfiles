@@ -63,6 +63,22 @@ const CLAUDE = {
       "..#.#..#.#..",
     ],
     naps: [".##########.", ".##########.", "############", ".#oo####oo#.", ".##########."],
+    // One arm up, clear of its body and of a hat, so it can't be taken for an ear.
+    waves: [
+      "............###",
+      "............###",
+      "............##.",
+      "............##.",
+      "............##.",
+      ".##########.##.",
+      ".##########.##.",
+      ".##o####o#####.",
+      ".##o####o#####.",
+      "############...",
+      ".##########....",
+      "..#.#..#.#.....",
+      "..#.#..#.#.....",
+    ],
   },
   S: {
     stands: [".######.", ".#o##o#.", "########", ".######.", ".#.##.#."],
@@ -100,6 +116,20 @@ const OPENCODE = {
   M: {
     stands: ["##########", "#oooooooo#", "#oo#oo#oo#", "#oo#oo#oo#", "#oooooooo#", "##########", ".##....##."],
     naps: ["##########", "#oooooooo#", "#o##oo##o#", "#oooooooo#", "##########"],
+    waves: [
+      "............###",
+      "............###",
+      "............##.",
+      "............##.",
+      "............##.",
+      ".##########.##.",
+      ".#oooooooo#.##.",
+      ".#oo#oo#oo####.",
+      ".#oo#oo#oo####.",
+      ".#oooooooo#....",
+      ".##########....",
+      "..##....##.....",
+    ],
   },
   S: {
     stands: ["########", "#oooooo#", "#o#oo#o#", "#oooooo#", "########", ".##..##."],
@@ -108,6 +138,8 @@ const OPENCODE = {
 };
 
 const DEEP = { L: 6, M: 4, S: 3 };
+// How far its hands are over its head, where the hat goes.
+const OVER = { cheers: { L: 3, M: 2, S: 1 }, waves: { M: 5 } };
 
 // What they wear on a holiday, by its name in holidays.js: rows of a drawing with the colors of its letters, and how far in it sits.
 const HATS = {
@@ -147,7 +179,9 @@ export function character(b, { app, pose, size, x, y, z, wears }) {
   const isOpen = app === "opencode",
     its = (isOpen ? OPENCODE : CLAUDE)[size],
     art = its[pose] ?? its.stands,
-    left = Math.round(x - art[0].length / 2),
+    // Its body is where it would stand, however far an arm reaches.
+    left = Math.round(x - (pose === "waves" ? 12 : art[0].length) / 2),
+    raised = its[pose] ? (OVER[pose]?.[size] ?? 0) : 0,
     tone = wears === "Halloween" ? "#f3f1ea" : isOpen ? "#e9e6da" : "#ee8a64",
     legs = pose === "naps" ? 0 : 2;
   art.forEach((row, j) => {
@@ -181,12 +215,11 @@ export function character(b, { app, pose, size, x, y, z, wears }) {
   }
   const hat = HATS[wears];
   if (!hat) return;
-  const cheers = pose === "cheers" && !isOpen,
-    rows = hat[size] ?? hat.M,
+  const rows = hat[size] ?? hat.M,
     over = hat.isMiddle
       ? Math.round(x - rows[0].length / 2)
-      : left + (size === "L" ? 5 : size === "M" ? (cheers ? 3 : 5) : cheers ? 2 : 3) - (isOpen ? 1 : 0),
-    on = y + art.length - (cheers ? (size === "L" ? 3 : size === "M" ? 2 : 1) : 0);
+      : left + (size === "L" ? 5 : size === "M" ? (raised ? 3 : 5) : raised ? 2 : 3) - (isOpen && !raised ? 1 : 0),
+    on = y + art.length - raised;
   rows.forEach((row, j) =>
     [...row].forEach((what, i) => {
       if (what !== ".")

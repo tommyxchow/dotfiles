@@ -128,6 +128,18 @@ const LOOKS = {
     },
   },
 };
+// The small town's (town-strip.js), whose sky is the sidebar: at night its windows and lamps are what lights it, and by day its snow has to
+// be told from a page that's nearly white.
+LOOKS.small = {
+  dark: { ...LOOKS.night.dark, beam: [0.2, 0.29, 0.44], over: [0.024, 0.038, 0.066], bright: 1.3, own: 0.2 },
+  light: {
+    ...LOOKS.day.light,
+    beam: [1.66, 1.5, 1.24],
+    over: [0.2, 0.29, 0.44],
+    under: [0.2, 0.22, 0.26],
+    bright: 0.98,
+  },
+};
 const HORIZON = 24; // Over the ground line, where the trees end.
 const linear = (color) =>
   [1, 3, 5].map((at) => {
@@ -146,7 +158,7 @@ function between(those, least, most, usual) {
 // What the shader is told about one picture. `built` is what `build` made of `scene`.
 export function setting(scene, built, sky, theme, scale) {
   const look = LOOKS[sky][theme],
-    { ground, high, pad, most, front } = scene,
+    { ground, high, pad, most, front, wide = WIDE } = scene,
     long = Math.hypot(...look.sun),
     horizon = ground + HORIZON,
     isLow = sky === "dusk" || sky === "dawn",
@@ -161,8 +173,8 @@ export function setting(scene, built, sky, theme, scale) {
   return {
     front,
     deep: built.deep,
-    size: [WIDE * scale, high * scale],
-    blocks: [WIDE, high],
+    size: [wide * scale, high * scale],
+    blocks: [wide, high],
     sun: look.sun.map((one) => one / long),
     beam: look.beam,
     soft: look.soft,
@@ -174,7 +186,7 @@ export function setting(scene, built, sky, theme, scale) {
     own: look.own,
     // The long photo has neither moon nor sun in it, so nothing is beside its one line of light.
     orb: most && !isLow ? [-99, -99, orb[2]] : orb,
-    time: { night: 0, dusk: 1, dawn: 2, day: 3 }[sky],
+    time: { night: 0, dusk: 1, dawn: 2, day: 3 }[sky] ?? 0,
     horizon,
     stars: look.stars,
     flame: built.flame?.at ?? [0, 0, 0],
@@ -184,10 +196,11 @@ export function setting(scene, built, sky, theme, scale) {
     trails: most && sky === "night" ? 1 : 0,
     bright: look.bright,
     alone: 0,
+    glow: 1,
   };
 }
-// The same for what stands alone, with neither air nor sky around it.
-export const alone = (told) => ({ ...told, fog: 0, alone: 1 });
+// The same for what stands alone, with neither air nor sky around it. Its `glow` reaches past it, which is wrong for what's cut out of the picture.
+export const alone = (told, glow = 1) => ({ ...told, fog: 0, alone: 1, glow });
 
 const HEAD = `#version 300 es
 precision highp float; precision highp int; precision highp sampler3D;
@@ -633,12 +646,12 @@ export async function photograph({
         color = vec4(sum / all, 1);
       }`),
     ending =
-      program(`${ENDS}uniform sampler2D from, less, near, wide; uniform float rounds, minus, bright, shade, alone; uniform vec2 size, blocks;
+      program(`${ENDS}uniform sampler2D from, less, near, wide; uniform float rounds, minus, bright, shade, alone, glow; uniform vec2 size, blocks;
       float rough(vec2 p) { return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       void main() {
         ivec2 at = ivec2(gl_FragCoord.xy);
         vec3 x = (texelFetch(from, at, 0).rgb - minus * texelFetch(less, at, 0).rgb) / rounds;
-        x = (x + .16 * texelFetch(near, at, 0).rgb + .2 * texelFetch(wide, at, 0).rgb) * bright * 1.05;
+        x = (x + glow * (.16 * texelFetch(near, at, 0).rgb + .2 * texelFetch(wide, at, 0).rgb)) * bright * 1.05;
         // The top of the sky is darker the nearer it is to the words, as in a photo through a dark glass.
         vec2 s = gl_FragCoord.xy / size * blocks;
         x *= mix(1., shade, smoothstep(58., 24., blocks.y - s.y) * mix(1., .35, smoothstep(96., 160., s.x)));
@@ -647,7 +660,7 @@ export async function photograph({
         x = mix(1.055 * pow(x, vec3(1. / 2.4)) - .055, x * 12.92, step(x, vec3(.0031308)));
         x += (rough(gl_FragCoord.xy) + rough(gl_FragCoord.yx + 9.) - 1.) / 255.;
         // Around what stands alone, its glow is as clear as it's faint.
-        float seen = alone > .5 ? clamp(max(texelFetch(from, at, 0).a / rounds, max(x.r, max(x.g, x.b)) - .02), 0., 1.) : 1.;
+        float seen = alone > .5 ? clamp(max(texelFetch(from, at, 0).a / rounds, glow * max(x.r, max(x.g, x.b)) - .02), 0., 1.) : 1.;
         color = vec4(min(x, vec3(seen)), seen);
       }`);
   const run = (into) => {
@@ -686,7 +699,15 @@ export async function photograph({
       use(
         ending,
         { from, less, near: near.unit, wide: far.unit },
-        { ...its, bright: told.bright, alone: told.alone, shade, size: told.size, blocks: told.blocks },
+        {
+          ...its,
+          bright: told.bright,
+          alone: told.alone,
+          glow: told.glow,
+          shade,
+          size: told.size,
+          blocks: told.blocks,
+        },
       );
       run(null);
     };

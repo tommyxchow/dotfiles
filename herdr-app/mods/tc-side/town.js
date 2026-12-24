@@ -45,6 +45,9 @@ export function skyAt(at) {
 // Where the count stands in the sky, in px. The picture is drawn dark enough there for white words, whatever the hour.
 export const SAYS = { left: 14, top: 11, wide: 220, high: 36 };
 
+// Another one each day, for what grows around the town.
+const dayNumber = (at) => Math.round(new Date(at).setHours(12, 0, 0, 0) / (24 * HOUR));
+
 const isLate = (at) => new Date(at).getHours() >= 23 || new Date(at).getHours() < 5;
 const NAPS = 2.5 * HOUR;
 // By the month alone, as the weather services count them.
@@ -81,21 +84,37 @@ export const STEP = { first: 5, tall: 3, least: 3, mast: 7 };
 const crownTall = (wide) => STEP.first + STEP.tall * (Math.floor((wide - STEP.least) / 2) - 1) + STEP.mast + 3;
 const PARK = 15; // The most room each hour with nothing in it gets, three at most in a row.
 
+// The same town small, for the sidebar's bottom (town-strip.js): no sky, no water and no bridge, and a deep quay for the sessions that run now.
+const STRIP = { side: 30, tall: 40, quay: 27, trees: 34 };
+// Those, in one picture beside each other, each in a `cell` this wide and `high`, with its feet `z` back: every pose of the one, then of the other.
+export const PETS = {
+  cell: 22,
+  high: 26,
+  wide: 220,
+  z: 8,
+  poses: ["works", "works too", "naps", "waves", "stands"],
+  apps: ["claude", "opencode"],
+};
 // `rows` are what shipped today, each as { id, at, app }, and `now` when the town is drawn. Everything comes out in blocks.
-export function townOf({ rows, now, beats = false, most = false }) {
+export function townOf({ rows, now, beats = false, most = false, isStrip = false }) {
   const byHour = Map.groupBy(
       [...rows].sort((a, b) => a.at - b.at),
       ({ at }) => new Date(at).setMinutes(0, 0, 0),
     ),
     hours = [...byHour.keys()],
     count = hours.length,
-    tallest = Math.min(MOST_FLOORS, Math.max(...[...byHour.values()].map((items) => items.length))),
-    size = count <= 4 && tallest <= 3 ? "L" : count <= 13 ? "M" : "S",
-    { side, base } = SIZES[size];
+    tallest = Math.min(MOST_FLOORS, Math.max(0, ...[...byHour.values()].map((items) => items.length))),
+    size = isStrip ? (count <= 6 ? "M" : "S") : count <= 4 && tallest <= 3 ? "L" : count <= 13 ? "M" : "S",
+    { base } = SIZES[size],
+    // With something in nearly every hour the houses need some of the room beside them.
+    side = isStrip ? Math.min(STRIP.side, Math.floor((WIDE - count * (LEAST_WIDE + 1)) / 2)) : SIZES[size].side;
   // All of them get lower floors before one would make the card too tall.
   const floor = Math.max(
     3,
-    Math.min(size === "M" && count > 9 ? 5 : SIZES[size].floor, Math.floor(MOST_TALL / tallest)),
+    Math.min(
+      size === "M" && count > 9 ? 5 : SIZES[size].floor,
+      Math.floor((isStrip ? STRIP.tall : MOST_TALL) / tallest),
+    ),
   );
   const empty = hours.map((hour, i) => (i ? Math.round((hour - hours[i - 1]) / HOUR) - 1 : 0));
 
@@ -109,8 +128,8 @@ export function townOf({ rows, now, beats = false, most = false }) {
   }
   const { buildings, parks, pad } = street;
   // The quay is deeper with the crew on it, so nobody stands before a window, and there's still water before it.
-  const water = most ? 38 : 46,
-    front = water + (most ? 30 : 7),
+  const water = isStrip ? 0 : most ? 38 : 46,
+    front = water + (isStrip ? STRIP.quay : most ? 30 : 7),
     ground = GROUND + SLOPE[1] * front;
   // The day's tallest has a roof in steps with a mast, which is never one under the words.
   const crowned =
@@ -124,12 +143,28 @@ export function townOf({ rows, now, beats = false, most = false }) {
     roof = (one) => ground + one.base + one.items.length * floor + over(one),
     high = Math.ceil(
       Math.max(
-        ground + TREES + WORDS.high - 8,
+        ground + (isStrip ? STRIP.trees : TREES + WORDS.high - 8),
         beats ? LAUNCHED + 14 : 0,
-        ...buildings.map((one) => roof(one) + (one.x < WORDS.wide ? WORDS.high : 9)),
+        ...buildings.map((one) => roof(one) + (isStrip ? 2 : one.x < WORDS.wide ? WORDS.high : 9)),
       ),
     );
-  return { size, floor, buildings, crowned, parks, pad, water, front, ground, high, count: rows.length, beats, most };
+  return {
+    size,
+    floor,
+    buildings,
+    crowned,
+    parks,
+    pad,
+    water,
+    front,
+    ground,
+    high,
+    count: rows.length,
+    beats,
+    most,
+    isStrip,
+    seed: dayNumber(now),
+  };
 
   // Where everything on the street goes, with the rocket's pad before building `pad`.
   function placed(pad) {
@@ -163,7 +198,7 @@ export function townOf({ rows, now, beats = false, most = false }) {
       parks = [];
     let x = start,
       padAt = null;
-    const newest = rows.reduce((a, b) => (b.at > a.at ? b : a)).id;
+    const newest = rows.reduce((a, b) => (b.at > a.at ? b : a), rows[0])?.id;
     const buildings = hours.map((hour, i) => {
       const gap = !i ? 0 : i === pad ? padWide : open[i] ? Math.floor(open[i] * share) : alley;
       if (i === pad) padAt = x + gap / 2;
@@ -181,8 +216,8 @@ export function townOf({ rows, now, beats = false, most = false }) {
         isLow: items.length <= 2,
         isLast: last.id === newest,
         naps: !most && isLate(now) && last.id !== newest && now - last.at > NAPS,
-        // Too narrow for a character each, so every other roof has one, and the newest always.
-        hasWho: wide[i] >= SIZES.S.wide || (count - 1 - i) % 2 === 0,
+        // Too narrow for a character each, so every other roof has one, and the newest always. In the strip they'd look like the sessions.
+        hasWho: !isStrip && (wide[i] >= SIZES.S.wide || (count - 1 - i) % 2 === 0),
       };
       x += wide[i];
       return one;
@@ -295,14 +330,14 @@ export function hoursOf({ buildings }) {
 }
 
 // What makes a picture another one, the day's holiday with its date. Raise DRAWING when the drawing itself changes, or the old one stays.
-export const DRAWING = 7;
+export const DRAWING = 8;
 export const keyOf = ({ rows, now, theme, beats, most }) => {
   const words = [
     DRAWING,
     theme,
     new Date(now).toDateString(),
     skyAt(now),
-    isLate(now) && Math.floor(now / HOUR),
+    rows.length > 0 && isLate(now) && Math.floor(now / HOUR),
     beats,
     most,
     rows.map(({ id, app }) => `${id}${app}`),

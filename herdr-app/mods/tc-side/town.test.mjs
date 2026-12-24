@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   BLOCK,
   GROUND,
+  PETS,
   SAYS,
   SLOPE,
   WIDE,
@@ -19,7 +20,7 @@ import {
   stripsOf,
   townOf,
 } from "./town.js";
-import { build, rocketOf } from "./town-blocks.mjs";
+import { build, petsOf, rocketOf } from "./town-blocks.mjs";
 import { BOX, KIND } from "./town-box.mjs";
 import { setting } from "./town-light.mjs";
 import { HOLIDAYS } from "../tc-docs/holidays.js";
@@ -354,5 +355,48 @@ test("trees stand on the hills and not on each other", () => {
         for (let y = BOX.tall - 1; y > tallest; y--)
           if (blocks[((z * BOX.tall + y) * BOX.wide + x) * 4 + 3] !== KIND.air) tallest = y;
     assert.ok(tallest - BOX.under < 30, `${season}: ${tallest - BOX.under}`);
+  }
+});
+
+test("the small town has every building in its picture, whole, with nothing behind it, and trees of its own each day", () => {
+  for (const [name, rows] of Object.entries({ none: [], ...DAYS })) {
+    const scene = townOf({ rows, now: at(23, 50), isStrip: true }),
+      { blocks, deep } = build(scene, { season: "winter" });
+    assert.equal(scene.buildings.flatMap(({ items }) => items).length, scene.count, name);
+    for (const { x, wide } of scene.buildings) assert.ok(x >= 0 && x + wide <= WIDE, `${name}: ${x}`);
+    for (let z = 0; z < deep; z++)
+      for (let y = 30; y < BOX.tall; y++)
+        for (let x = 0; x < BOX.wide; x++) {
+          if (blocks[((z * BOX.tall + y) * BOX.wide + x) * 4 + 3] === KIND.air) continue;
+          const up = GROUND + y - BOX.under + SLOPE[1] * z;
+          assert.ok(up < scene.high, `${name}: ${x} ${y} ${z} is cut off, ${up} of ${scene.high} up`);
+        }
+  }
+  const [one, same, next] = [0, 5, 24].map((hours) =>
+    Buffer.from(build(townOf({ rows: [], now: at(9) + hours * 3_600_000, isStrip: true })).blocks),
+  );
+  assert.ok(one.equals(same));
+  assert.ok(!one.equals(next));
+});
+
+test("who stands in the small town each has a cell of their own, and whoever waves has an arm clear of any hat", () => {
+  for (const { name: wears } of [{ name: null }, ...HOLIDAYS]) {
+    const { blocks } = petsOf({ wears }),
+      column = (x) => {
+        for (let y = BOX.tall - 1; y >= BOX.under; y--)
+          for (let z = 0; z < 24; z++)
+            if (blocks[((z * BOX.tall + y) * BOX.wide + x + BOX.left) * 4 + 3] !== KIND.air) return y - BOX.under + 1;
+        return 0;
+      };
+    for (const [a] of PETS.apps.entries())
+      for (const [p, pose] of PETS.poses.entries()) {
+        const from = (a * PETS.poses.length + p) * PETS.cell,
+          tall = Array.from({ length: PETS.cell }, (_, i) => column(from + i));
+        assert.deepEqual([tall[0], tall.at(-1)], [0, 0], `${pose} reaches into the next one's`);
+        assert.ok(Math.max(...tall) + GROUND + SLOPE[1] * (PETS.z + 10) <= PETS.high, `${pose}, ${wears} is cut off`);
+        if (pose !== "waves" || wears === "Thanksgiving") continue; // That one's tail is behind all of it.
+        const hand = tall.findLastIndex(Boolean);
+        assert.ok(tall[hand - 3] < tall[hand] - 4, `${wears}: the arm isn't clear of the rest`);
+      }
   }
 });

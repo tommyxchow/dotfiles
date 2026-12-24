@@ -4,7 +4,7 @@
 import { BOX, Blocks, KIND, shade, times, warm } from "./town-box.mjs";
 import { character } from "./town-crew.mjs";
 import { SEASONS, litter, parasol, sillOf, snow } from "./town-seasons.mjs";
-import { GROUND, ROCKET_BASE, SLOPE, STEP, chance } from "./town.js";
+import { GROUND, PETS, ROCKET_BASE, SLOPE, STEP, chance } from "./town.js";
 
 const PLASTER = ["#a8604a", "#c7a478", "#6f8798", "#7f9a7d", "#d6c6a4", "#8a6f7d"],
   ROOFS = ["#7d4638", "#4d5a68", "#5e4a48"],
@@ -374,14 +374,15 @@ export function build(
     { near } = its;
   land(b, scene, its);
   b.settle();
-  bridge(b, front);
-  for (let i = 0; i < 74; i++)
+  if (!scene.isStrip) bridge(b, front);
+  const luck = (i, n) => chance(i + scene.seed * 74, n);
+  for (let i = 0; i < (scene.isStrip ? 50 : 74); i++)
     its.far[i % its.far.length](
       b,
-      Math.round(-24 + chance(i, 80) * 246),
-      Math.round(front + 19 + chance(i, 81) * 24),
+      Math.round(-24 + luck(i, 80) * 246),
+      Math.round(front + 19 + luck(i, 81) * 24),
       // Lower ones where the bridge and a low sun stand behind them.
-      (chance(i, 80) > 0.45 ? 4 : 6) + Math.floor(chance(i, 82) * 5),
+      (luck(i, 80) > 0.45 ? 4 : 6) + Math.floor(luck(i, 82) * 5),
     );
   for (const one of buildings) one.top = building(b, one, scene, front, { fresh, isTallest: one === crowned, its });
 
@@ -447,7 +448,9 @@ export function build(
       long: most ? 60 : 9,
     };
   }
-  return { blocks: b.all, deep: b.deep, lights: b.lights, flame };
+  // Small, its windows are a few blocks each, and it's their light on the ground that makes it a town at night.
+  const lights = scene.isStrip ? b.lights.map((one) => one.map((v, i) => (i > 4 && i < 8 ? v * 3 : v))) : b.lights;
+  return { blocks: b.all, deep: b.deep, lights, flame };
 }
 
 // The rocket by itself, where `built` has it, for the card to move.
@@ -455,4 +458,37 @@ export function rocketOf({ pad, front }, built) {
   const b = new Blocks(built.deep, false);
   rocket(b, Math.round(pad), ROCKET_BASE, front + 6);
   return { ...built, blocks: b.all };
+}
+
+// The sessions that run now, for the panel to put before the strip (`PETS`). One at work stands in a lit stall.
+export function petsOf({ wears = null, isDay = false } = {}) {
+  const b = new Blocks(24, isDay);
+  PETS.apps.forEach((app, a) =>
+    PETS.poses.forEach((pose, p) => {
+      const x = (a * PETS.poses.length + p + 0.5) * PETS.cell,
+        isAtWork = pose.startsWith("works");
+      if (isAtWork) stall(b, Math.round(x), PETS.z, pose === "works" ? "#c9503f" : "#3f7f78");
+      character(b, {
+        app,
+        pose: isAtWork ? "stands" : pose,
+        size: "M",
+        x,
+        y: isAtWork ? 2 : 0,
+        z: PETS.z + (isAtWork ? 3 : 0),
+        wears,
+      });
+    }),
+  );
+  return { blocks: b.all, deep: b.deep, lights: b.lights, flame: null };
+}
+function stall(b, x, z, awning) {
+  const left = x - 8;
+  b.box([left, 0, z], [16, 5, 2], (i, j) => shade(j === 4 ? "#b98a5a" : "#8a6242", 0.92 + chance(i, j) * 0.14));
+  for (const side of [left, left + 15]) b.box([side, 5, z], [1, 9, 1], "#6d4c34");
+  b.box([left, 0, z + 9], [16, 14, 1], "#ffb45e", KIND.lamp);
+  for (let k = 0; k < 9; k++)
+    b.box([left - 1, 15 - Math.floor((8 - k) / 4), z - 2 + k], [18, 1, 1], (i) =>
+      Math.floor(i / 3) % 2 ? "#f1e9d8" : awning,
+    );
+  b.light([left + 1, 5, z + 8.9], [14, 9], times(warm(0), 9));
 }

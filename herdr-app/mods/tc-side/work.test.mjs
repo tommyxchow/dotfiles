@@ -74,6 +74,7 @@ async function sidebar({
   const asked = [],
     tasks = [],
     timers = [],
+    ticks = [], // What it does again and again, each with how often.
     all = [hq, ...workers],
     found = {
       folders: Object.fromEntries(
@@ -127,7 +128,9 @@ async function sidebar({
     focus_handle,
     redraws: 0,
     timer: {
-      every() {},
+      every: (ms, fn) => {
+        ticks.push([ms, fn]);
+      },
       after: (_ms, fn) => {
         timers.push(fn);
       },
@@ -190,6 +193,10 @@ async function sidebar({
     markOf,
     fire: () => {
       for (const fn of timers.splice(0)) fn(cx);
+    },
+    // What it does four times a second.
+    beat: () => {
+      for (const [ms, fn] of ticks) if (ms === 250) fn(cx);
     },
   };
 }
@@ -1107,6 +1114,84 @@ test("yesterday's town never stands for today's, and until today's is drawn the 
   const card = restOn("hq-shipped");
   assert.deepEqual(shownIn(card), []);
   assert.match(text(card), /^Shipped today3Add a menu/);
+});
+
+// The list once it's been measured, with `tall` px for all of it, of which the agents take 200.
+const measured = ({ side, cx }, tall) => {
+  for (const [id, height] of [
+    ["sheet-agents-room", tall],
+    ["agents-block", 200],
+  ])
+    find(side.render(cx), `${id}-size`).handlers.on_size_change({ height }, cx);
+};
+test("the small town stands at the sidebar's bottom while there's room, with who runs now but HQ, and its houses open the card", async (t) => {
+  atOne(t);
+  const list = town({ strip: "drawn-strip.webp", pets: "pets.webp", stripHigh: 50 }),
+    one = await sidebar({
+      ...list,
+      terminals: [hq, worker("nav"), rested("menu")],
+      shared: { "tc.yours": { menu: { says: "Answer 197", id: 197, path: null, question: "197|menu" } } },
+    }),
+    { row, side, cx, settle, restOn } = one;
+  measured(one, 900);
+  row("hq-shipped");
+  side.agents.town.tick(cx);
+  await settle();
+  assert.ok(row("town-pet-nav") && row("town-pet-menu"));
+  assert.equal(row("town-pet-hq"), null);
+  localStorage.removeItem("town.said");
+  side.agents.strip.tick(cx, { log: [], scrolled: 0 });
+  assert.equal(text(row("town-says")), "I need you: 197");
+  // Minimized for a while, in which one shipped.
+  one.fire();
+  one.beat();
+  t.mock.timers.tick(20 * 60_000);
+  list.log.unshift(shippedAt("d", Date.now() - 60_000, "fix(nav): close it"));
+  one.beat();
+  one.fire();
+  t.mock.timers.tick(3000);
+  one.beat();
+  assert.equal(text(row("town-says")), "1 shipped while you were away");
+  restOn("town-shipped");
+  assert.match(text(row("town-shipped-inside")), /shipped today/);
+  assert.equal(row("hq-shipped-inside"), null);
+  measured(one, 260);
+  assert.equal(row("town-strip-all"), null, "the rows come first");
+  assert.equal(row("town-pet-nav"), null);
+});
+
+test("on a day with nothing yet an empty town is drawn for the sidebar, and yesterday's never stands there", async (t) => {
+  atOne(t);
+  const asked = [],
+    yesterday = new Date().setHours(-3, 0, 0, 0),
+    one = await sidebar({
+      ...town({ strip: "drawn-strip.webp", pets: "pets.webp", stripHigh: 50, now: yesterday }),
+      log: [],
+      exec: async (_command, [script, told]) => {
+        if (!script.endsWith("draw-town.mjs")) return new Promise(() => {});
+        asked.push(JSON.parse(told));
+        return { code: 0, stdout: JSON.stringify({ waits: "on battery" }) };
+      },
+    }),
+    { row, side, cx, settle } = one,
+    tick = async (after) => {
+      row("agents-block");
+      side.agents.town.tick(cx, Date.now() + after);
+      await settle();
+      await settle();
+    };
+  measured(one, 260);
+  await tick(0);
+  await tick(30_000);
+  assert.equal(asked.length, 0, "with no room for it nothing is drawn");
+  measured(one, 900);
+  await tick(31_000);
+  await tick(60_000);
+  assert.deepEqual(
+    asked.map(({ rows }) => rows),
+    [[]],
+  );
+  assert.equal(row("town-strip-all"), null);
 });
 
 test("snow comes down once as the card opens, and with less motion asked for it only lies there", async (t) => {

@@ -8,6 +8,7 @@
 
 import { execFile } from "node:child_process";
 import {
+  existsSync,
   mkdirSync,
   readFileSync,
   readdirSync,
@@ -23,8 +24,8 @@ import { pathToFileURL } from "node:url";
 import { promisify } from "node:util";
 import { HOLIDAYS } from "../tc-docs/holidays.js";
 import { memoryNow } from "./machine.mjs";
-import { BLOCK, DRAWING, SAYS, seasonOf, skyAt, townOf } from "./town.js";
-import { build, rocketOf } from "./town-blocks.mjs";
+import { BLOCK, DRAWING, GROUND, PETS, SAYS, SLOPE, WIDE, seasonOf, skyAt, townOf } from "./town.js";
+import { build, petsOf, rocketOf } from "./town-blocks.mjs";
 import { BOX } from "./town-box.mjs";
 import { alone, heaven, packed, photograph, setting, shader } from "./town-light.mjs";
 
@@ -39,6 +40,7 @@ const ROUNDS = 64, // How many times light is followed through all of it. Fewer 
   BRIEF_MS = 10_000; // For what's only seen for a second, until the launch is over, with half the rounds.
 const BEHIND = 0.17; // How bright the sky can be behind white words, so they stand out 4.7 to 1.
 const LAUNCH_MS = 22_000, // For a launch's own pictures together.
+  STRIP_MS = 15_000, // For the sidebar's.
   DEADLINE_MS = 80_000; // For all of it, or a browser that hangs would stay.
 const LOCKED_MS = 90_000; // Longer than that, so a lock this old is from one that was stopped.
 
@@ -108,7 +110,15 @@ function within(ms, work) {
 
 export async function drawTown(
   asked,
-  { launch, memory = memoryNow, battery = onBattery, rounds = ROUNDS, launchMs = LAUNCH_MS, deadline = DEADLINE_MS },
+  {
+    launch,
+    memory = memoryNow,
+    battery = onBattery,
+    rounds = ROUNDS,
+    launchMs = LAUNCH_MS,
+    stripMs = STRIP_MS,
+    deadline = DEADLINE_MS,
+  },
 ) {
   const { folder, key, theme, now, beats, most, rows, fresh = [], launches = false, crew = [] } = asked;
   mkdirSync(folder, { recursive: true });
@@ -121,19 +131,17 @@ export async function drawTown(
     if (has()) return { drawn: key };
     if ((await memory()) >= FULL) return { waits: "memory is short" };
     if (await battery()) return { waits: "on battery" };
-    const scene = townOf({ rows, now, beats, most }),
-      sky = skyAt(now),
-      wears = HOLIDAYS.find(({ on }) => on(new Date(now)))?.name ?? null,
-      how = { fresh: new Set(fresh), crew, wears, season: seasonOf(now), isDay: sky === "day" },
-      built = build(scene, how),
-      goesUp = launches && scene.pad !== null;
+    const sky = skyAt(now),
+      holiday = HOLIDAYS.findIndex(({ on }) => on(new Date(now))),
+      wears = HOLIDAYS[holiday]?.name ?? null,
+      how = { fresh: new Set(fresh), crew, wears, season: seasonOf(now), isDay: sky === "day" };
     browser = await launch({ width: 800, height: 600, waits: 20_000 });
     const { cdp } = await browser.newPage();
-    const shoot = async (built, more = {}, told = setting(scene, built, sky, theme, SHARP)) => {
+    const shoot = async (scene, built, more = {}, as = (told) => told, light = sky) => {
       const all = {
         shader,
         heaven,
-        told,
+        told: as(setting(scene, built, light, theme, SHARP)),
         rounds,
         quality: 0.92,
         sliceMs: SLICE_MS,
@@ -151,42 +159,90 @@ export async function drawTown(
       if (fails) throw Object.assign(new Error(fails), took);
       return took;
     };
-    const { shots, ...took } = await shoot(built, { twice: fresh.length > 0 && !goesUp }),
-      files = { file: shots[0], before: shots[1], ready: null, rocket: null };
+    const files = { file: null, before: null, ready: null, rocket: null, strip: null },
+      lacks = [],
+      // Without these the town is whole all the same, so it's kept.
+      more = async (ms, work) => {
+        try {
+          await within(ms, work());
+        } catch (e) {
+          lacks.push(String(e?.message ?? e).slice(0, 300));
+        }
+      };
+    const scene = rows.length ? townOf({ rows, now, beats, most }) : null,
+      built = scene && build(scene, how),
+      goesUp = Boolean(scene) && launches && scene.pad !== null;
+    let took = {};
+    // The card's. A day with nothing yet has none.
+    if (scene) {
+      const { shots, ...its } = await shoot(scene, built, { twice: fresh.length > 0 && !goesUp });
+      took = its;
+      [files.file, files.before = null] = shots;
+    }
     // The town right before the launch, whose new windows are the dark ones then, and the rocket alone.
-    const parts = async () => {
+    const readyToGo = async () => {
       const brief = { rounds: rounds / 2, mostMs: BRIEF_MS, shaded: took.shade },
-        [ready, before] = (await shoot(build(scene, { ...how, isReady: true }), { ...brief, twice: true })).shots;
-      if (most) return { ready, before };
-      const one = rocketOf(scene, built),
-        [rocket] = (await shoot(one, brief, alone(setting(scene, one, sky, theme, SHARP)))).shots;
-      return { ready, before, rocket };
+        [ready, before] = (await shoot(scene, build(scene, { ...how, isReady: true }), { ...brief, twice: true }))
+          .shots,
+        one = rocketOf(scene, built),
+        [rocket] = most ? [null] : (await shoot(scene, one, brief, (told) => alone(told))).shots;
+      Object.assign(files, { ready, before, rocket });
     };
-    // Without them the town is whole all the same, so it's kept.
-    let lacks;
-    if (goesUp)
-      await within(launchMs, parts()).then(
-        (drawn) => Object.assign(files, drawn),
-        (e) => {
-          lacks = String(e?.message ?? e).slice(0, 300);
-        },
-      );
+    if (goesUp) await more(launchMs, readyToGo);
+    // The sidebar's, with nothing behind it, and the ones who stand in it, which only look different by the light and what they wear. It's always
+    // there, so it's as bright as the sidebar around it, whatever the hour.
+    const small = townOf({ rows, now, isStrip: true }),
+      its = { ...how, isDay: theme === "light" },
+      pets = `pets-${[DRAWING, theme, holiday + 1].join("-")}.webp`;
+    const strip = async () => {
+      const clear = { words: [0, 0, 1, 1], mostBehind: 1, mostMs: BRIEF_MS },
+        cut = (told) => alone(told, 0);
+      if (!existsSync(join(folder, pets))) {
+        const box = {
+          ...small,
+          buildings: [],
+          front: PETS.z,
+          ground: GROUND + SLOPE[1] * PETS.z,
+          high: PETS.high,
+          wide: PETS.wide,
+        };
+        put(folder, pets, Buffer.from((await shoot(box, petsOf(its), clear, cut, "small")).shots[0], "base64"));
+      }
+      const { shots, ...rest } = await shoot(small, build(small, its), clear, cut, "small");
+      files.strip = shots[0];
+      took = scene ? took : rest;
+    };
+    if (scene) await more(stripMs, strip);
+    else await strip();
     const names = {};
     for (const [what, shot] of Object.entries(files)) {
       names[what] = shot ? `${key}${what === "file" ? "" : `-${what}`}.webp` : null;
       if (shot) put(folder, names[what], Buffer.from(shot, "base64"));
     }
     const all = [
-        { key, drawing: DRAWING, ...names, high: scene.high, theme, now, beats, most, rows, fresh },
+        {
+          key,
+          drawing: DRAWING,
+          ...names,
+          high: scene?.high ?? 0,
+          pets: names.strip && pets,
+          stripHigh: small.high,
+          theme,
+          now,
+          beats,
+          most,
+          rows,
+          fresh,
+        },
         ...listIn(folder),
       ],
       kept = all.slice(0, KEPT);
     put(folder, LIST, JSON.stringify({ pictures: kept }));
     // Whatever else of its own is there, like what a stopped one left. A card can still have an old one up, and Herdr keeps what it has drawn.
-    const stays = new Set(kept.flatMap((one) => [one.file, one.before, one.ready, one.rocket]));
+    const stays = new Set(kept.flatMap((one) => [one.file, one.before, one.ready, one.rocket, one.strip, one.pets]));
     for (const name of readdirSync(folder))
       if (/\.(webp|\d+)$/.test(name) && !stays.has(name)) rmSync(join(folder, name), { force: true });
-    return { drawn: key, lacks, ...took };
+    return { drawn: key, lacks: lacks.join("; ") || undefined, ...took };
   };
   try {
     return await within(deadline, draw());
