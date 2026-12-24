@@ -1067,7 +1067,11 @@ export default class Docs extends View {
     // A save in the middle of an answer closing up waits for it, since the page it brings would cut that short.
     try {
       if (playing()) await cx.sleep(playing());
-      const docs = await loadDocs(() => cx.sleep(this.motion.scrolling() ? SCROLLED : 1), {
+      const wait = () => {
+        this.askedAt = Date.now(); // One that still waits its turn is coming, and trying again beside it would pile them up.
+        return cx.sleep(this.motion.scrolling() ? SCROLLED : 1);
+      };
+      const docs = await loadDocs(wait, {
         opens,
         meanwhile: (docs) => {
           if (this.docs) return;

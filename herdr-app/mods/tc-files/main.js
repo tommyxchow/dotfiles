@@ -161,6 +161,7 @@ import {
   SectionLinks,
   CodeButtons,
 } from "./shared/page.js";
+import { atMost } from "./shared/at-most.js";
 import { codeFont, codeWords, codeWordsPx } from "./shared/code-font.js";
 import { imageCopier } from "./shared/doc-images.js";
 import { floatBar } from "./shared/float-bar.js";
@@ -358,14 +359,15 @@ const LOADED = Date.now();
 // Herdr reads a folder itself in a few milliseconds, with no program, but only in the home folder. It calls a link to a
 // folder a file, so each file is read as a folder too, and says it isn't one. That takes about 2ms, so past ASKED files
 // only the ones that could be a folder by name are asked, and past that many of those it's left to PowerShell, which
-// knows at once. What's listed ahead goes by names alone, since it's listed again when it opens.
+// knows at once. What's listed ahead goes by names alone, since it's listed again when it opens. `each` runs the asking, so many at
+// a time over a whole refresh, which can come to thousands (atMost).
 const ASKED = 100;
 const NO_FOLDER = /os error 267\b|\bENOTDIR\b/;
-async function ownDirectory(path, ahead = AHEAD) {
+async function ownDirectory(path, each, ahead = AHEAD) {
   const at = path.replace(/(?<!:)[\\/]+$/, ""), // C: alone is the folder the app was started in.
     linked = /[\\/]node_modules([\\/]|$)/i.test(at),
     entries = [];
-  for (const entry of await readdir(at, { withFileTypes: true }))
+  for (const entry of await each(() => readdir(at, { withFileTypes: true })))
     if (entry.name.toLowerCase() !== ".git") entries.push({ name: entry.name, dir: entry.isDirectory() });
   const files = entries.filter((entry) => !entry.dir),
     all = ahead > 0 && files.length <= ASKED,
@@ -374,7 +376,7 @@ async function ownDirectory(path, ahead = AHEAD) {
   await Promise.all(
     unsure.map(async (entry) => {
       try {
-        await readdir(`${at}/${entry.name}`);
+        await each(() => readdir(`${at}/${entry.name}`));
         entry.dir = true;
       } catch (e) {
         // Otherwise it's a link to nowhere, or out of the home folder, where PowerShell can follow it.
@@ -388,13 +390,13 @@ async function ownDirectory(path, ahead = AHEAD) {
     some = [...folders, ...entries.filter((entry) => !entry.dir)].slice(0, PER_FOLDER + 1);
   await Promise.all(
     folders.slice(0, ahead).map(async (entry) => {
-      entry.inside = await ownDirectory(`${at}/${entry.name}`, 0).catch(() => undefined);
+      entry.inside = await ownDirectory(`${at}/${entry.name}`, each, 0).catch(() => undefined);
     }),
   );
   return some;
 }
 
-async function directory(path, on) {
+async function directory(path, on, each = atMost()) {
   const windowsDirectory = async () => {
     // Windows PowerShell otherwise uses the console code page; exec decodes UTF-8.
     // Links keep directory attributes even when dangling; check their target.
@@ -417,7 +419,8 @@ async function directory(path, on) {
     const result = JSON.parse(r.stdout || "[]");
     return Array.isArray(result) ? result : [result];
   };
-  if (!on && window()?.platform === "windows" && !settings()?.wsl) return ownDirectory(path).catch(windowsDirectory);
+  if (!on && window()?.platform === "windows" && !settings()?.wsl)
+    return ownDirectory(path, each).catch(windowsDirectory);
   const script =
     'n=0; for p in "$1"/* "$1"/.[!.]* "$1"/..?*; do [ -e "$p" ] || [ -L "$p" ] || continue; name=${p##*/}; [ "$name" = .git ] && continue; if [ -d "$p" ]; then kind=d; else kind=f; fi; printf "%s\\0%s\\0" "$kind" "$name"; n=$((n+1)); [ "$n" -gt 500 ] && break; done; test -d "$1"';
   let r;
@@ -904,8 +907,8 @@ export default class Files extends View {
     if (!this.current(context) || (path && !this.folders.has(path))) return;
     this.fill(path, entries);
   }
-  async listFolder(path, { on, cwd: root }) {
-    return directory(path ? under(root, path) : root, on);
+  async listFolder(path, { on, cwd: root }, each) {
+    return directory(path ? under(root, path) : root, on, each);
   }
   // Puts a folder's files in the tree, up to the caps.
   fill(path, entries) {
@@ -1045,11 +1048,12 @@ export default class Files extends View {
                 await this.relistFolder(path, context, asked);
             }
           };
-          const found = [];
+          const found = [],
+            each = atMost();
           // A few asked for at a time, and put in the tree in order, so each comes after the folder it's in.
           for (let i = 0; i < due.length; i += LISTED_AT_ONCE) {
             const some = due.slice(i, i + LISTED_AT_ONCE).map((path) => {
-              const asked = this.listFolder(path, context);
+              const asked = this.listFolder(path, context, each);
               asked.catch(() => {}); // Told where it's put in.
               return { path, asked, had: this.entries.get(path) };
             });

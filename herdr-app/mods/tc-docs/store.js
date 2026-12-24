@@ -24,6 +24,7 @@ import { copyLong, forgetSaved, savedDocs, saveOne, stampOf } from "./saved-docs
 import { isAllOnWay } from "./answers.js";
 import { ANSWERS, answersTo, askedAt, keepAnswers } from "./shared/doc-answers.js";
 import { COMMENTS } from "./comment-store.js";
+import { atMost } from "./shared/at-most.js";
 import { DOC_LIST, NEEDS_DOCS, READS, taskOf } from "./shared/docs-page.js";
 import { oneRead, read as readShared, write } from "./shared/one-read.js";
 import { imageCopier } from "./shared/doc-images.js";
@@ -170,23 +171,26 @@ function paced(wait, busy = BUSY) {
 // The sidebar row and each page ask for the first read at once. One does it and the others wait for that, unless it stops
 // getting on, since the page doing it can close midway. Listing alone has taken over two seconds on a full PC. One that asks
 // later, or because a file was saved, can want what came after the listing, so it reads again, and `meanwhile` hears of that first list.
+// While the disk gives nothing, each that takes over adds its reads to those still waited for, so the next one waits twice as long.
 // `opens` is whether it asks as it opens.
 const STUCK = 5000,
   TOGETHER = 500;
 let firstAt = null, // When the first read last got on, while there's one.
   firstFrom = 0,
-  firstIn = null; // Until its list is in.
+  firstIn = null, // Until its list is in.
+  overtaken = 0; // How many stopped getting on before it.
 export async function loadDocs(wait = async () => {}, { opens = false, meanwhile = () => {} } = {}) {
   const had = latest,
     together = opens && firstAt !== null && Date.now() - firstFrom < TOGETHER;
   // Woken by the list itself too: as Herdr starts, no timer runs for most of a second after it's in.
-  while (!latest && firstAt !== null && Date.now() - firstAt < STUCK)
+  while (!latest && firstAt !== null && Date.now() - firstAt < STUCK * 2 ** overtaken)
     await (firstIn ? Promise.race([wait(), firstIn]) : wait());
   if (latest && together) return latest;
   if (latest) {
     if (!had) meanwhile(latest);
     return readDocs(wait);
   }
+  if (firstAt !== null) overtaken++;
   let done;
   const came = new Promise((is) => (done = is));
   try {
@@ -198,6 +202,7 @@ export async function loadDocs(wait = async () => {}, { opens = false, meanwhile
     }, FIRST);
   } finally {
     firstAt = null;
+    overtaken = 0;
     if (firstIn === came) firstIn = null; // One that's over would wake them without end.
     done();
   }
@@ -229,13 +234,13 @@ async function readAhead(texts, rest) {
   for (const known of shared(DOC_LIST) ?? []) await readKnown(known, rest, texts.get(known.path)).catch(() => null);
 }
 
-const AHEAD = 300; // How many files are asked for at a time.
+const AHEAD = 300; // How many files are asked for ahead of the one being read. Only a hundred of them are under way (atMost).
 // The texts of the last list's docs, asked for before the system says which there are, since a start keeps the window busy for a
 // while and they come meanwhile.
-function askEarly() {
+function askEarly(each) {
   const texts = new Map();
   for (const { path } of (shared(DOC_LIST) ?? []).slice(0, AHEAD)) {
-    const text = readTextFile(path);
+    const text = each(() => readTextFile(path));
     text.catch(() => {});
     texts.set(path, text);
   }
@@ -244,33 +249,35 @@ function askEarly() {
 async function readDocs(wait, busy) {
   const turn = ++asked,
     from = Date.now(),
-    first = !latest;
+    first = !latest,
+    each = atMost();
   let rest = paced(wait, busy);
   const before = async () => {
-    const saved = await savedDocs();
+    const saved = await savedDocs(each);
     if (!saved.size) await readAhead(early, rest);
     return saved;
   };
   // They come in the order they're asked for, and the texts are many.
   const underWay = [first ? before() : null, listing(folders()), loadLines()],
-    early = first ? askEarly() : new Map(),
+    early = first ? askEarly(each) : new Map(),
     [saved, { files, sure }] = await Promise.all(underWay);
   rest.ended();
   if (saved?.size) rest = paced(wait, busy); // Nothing was worked out yet, and one pause here is a tenth of a second.
   // The times are whole seconds, so a save in the same second as the last, at the same size,
   // looks like no save at all. A file that was read this soon after its save is read again.
   const kept = (last, { at, size }) => last?.doc.at === at && last.doc.size === size && last.from - at > SAME_SECOND;
-  // Asked for well ahead, since each takes a while to come and none of that holds the window up. Not all at once: Herdr refuses
-  // the 1025th thing a mod waits for, and the rest of what our panels do then too.
+  // Asked for well ahead, since each takes a while to come and none of that holds the window up.
   // One that came early counts only while its file is still as it was saved, or it could be from before a change.
   const soon = (file) =>
     saved?.get(file.path)?.stamp === stampOf(file) && from - file.at > SAME_SECOND
-      ? early.get(file.path)?.then((text) => text ?? readTextFile(file.path))
+      ? early.get(file.path)?.then((text) => text ?? each(() => readTextFile(file.path)))
       : undefined;
   const texts = [];
   const askTo = (end) => {
     for (const file of files.slice(texts.length, end)) {
-      const text = kept(parsed.get(file.path), file) ? null : (async () => soon(file) ?? readTextFile(file.path))();
+      const text = kept(parsed.get(file.path), file)
+        ? null
+        : (async () => soon(file) ?? each(() => readTextFile(file.path)))();
       text?.catch(() => {});
       texts.push(text);
     }

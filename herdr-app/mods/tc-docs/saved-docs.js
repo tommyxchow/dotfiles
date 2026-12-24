@@ -47,12 +47,14 @@ const signs = Array(PARTS).fill(null), // What each file holds, as signOf has it
   wrote = Array(PARTS).fill(-Infinity);
 
 // Every doc as it was saved, by path: { stamp, text, docAt }, where `stamp` is its stampOf and `docAt` makes the doc,
-// with what says where and when it is.
-export async function savedDocs() {
+// with what says where and when it is. `each` runs the reads, so many at a time (atMost).
+export async function savedDocs(each = (ask) => ask()) {
   const [texts, made, ...parts] = await Promise.all([
-    Promise.all(READERS.map((name) => readTextFile(`${slash(appHome())}/mods/tc-docs/${name}`).catch(() => null))),
-    read(MADE_BY),
-    ...signs.map((_, i) => read(`${i}.txt`)),
+    Promise.all(
+      READERS.map((name) => each(() => readTextFile(`${slash(appHome())}/mods/tc-docs/${name}`)).catch(() => null)),
+    ),
+    each(() => read(MADE_BY)),
+    ...signs.map((_, i) => each(() => read(`${i}.txt`))),
   ]);
   const all = new Map();
   signs.fill(null);

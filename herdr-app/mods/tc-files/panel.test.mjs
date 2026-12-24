@@ -1,7 +1,9 @@
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import fsPromises from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { join } from "node:path";
 import { host, loadMod, style, kids, find, findAll, text, theme } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
@@ -413,6 +415,47 @@ test("a link to a folder is listed as a folder, by any name, and one to nowhere 
   rmSync(join(dir, "gone"), { recursive: true });
   const { gone, ...left } = folders;
   assert.deepEqual(await listed(""), { ...left, ...files, nowhere: false });
+});
+
+// Herdr refuses the 1025th thing all our panels wait for, in whichever of them it is.
+test("a refresh of many open folders asks about a hundred things at a time, and lists them all", async () => {
+  const dir = tempFolder("tc-files-many-"),
+    open = ["a", "b", "c", "d", "e", "f"];
+  for (const one of open)
+    for (let i = 0; i < 40; i++) {
+      mkdirSync(join(dir, one, `in${i}`), { recursive: true });
+      for (const file of ["LICENSE", "Makefile", "run"]) writeFileSync(join(dir, one, `in${i}`, file), "");
+    }
+  const panel = await panelOnRepo({
+      exec: async () => ({ code: 1, stdout: "", stderr: "" }),
+      window: { platform: "windows", visible: true, active: true },
+      spaces: [{ id: "s1", folder: dir.replaceAll("\\", "/"), active: true, tabs: [] }],
+    }),
+    real = fsPromises.readdir;
+  let asked = 0,
+    most = 0;
+  const counted = mock.method(fsPromises, "readdir", async (...args) => {
+    most = Math.max(most, ++asked);
+    return real(...args).finally(() => asked--);
+  });
+  syncBuiltinESMExports();
+  try {
+    panel.root = dir.replaceAll("\\", "/");
+    panel.context = { key: panel.key(), cwd: panel.root, on: null, dirtyAt: Date.now(), watch: { root: panel.root } };
+    panel.folders = new Set(open);
+    const looking = [],
+      page = { ...cx, sleep: async () => {}, spawn: (task) => looking.push(task(page)) };
+    panel.refresh(page);
+    await Promise.all(looking);
+  } finally {
+    counted.mock.restore();
+    syncBuiltinESMExports();
+  }
+  for (const one of open) {
+    const inside = panel.entries.get(one).map((entry) => entry.inside?.length);
+    assert.deepEqual(inside, Array(40).fill(3), one);
+  }
+  assert.ok(most > 10 && most <= 100, `${most} at once`);
 });
 
 test("a folder whose files came with the listing it's in opens at the press, once, and then has its own", async () => {

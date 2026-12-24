@@ -48,19 +48,19 @@ test("a page that opens while the docs are first read goes to your place as they
   assert.deepEqual(went[0], ["The report", 1]); // Before its own read of them starts.
 });
 
-test("with more docs than Herdr lets a panel ask for at once, all are read", async () => {
+test("with more docs than Herdr lets a panel ask for at once, all are read, a hundred at a time", async () => {
   const names = Array.from({ length: 1100 }, (_, i) => `d${i}.md`);
   let asked = 0,
     most = 0;
   host.reset({
     appHome: tempFolder("first-read-"),
     window: { platform: "macos", visible: true },
+    shared: { "tc.docs.list": names.map((name) => ({ path: `${PLANS}/${name}`, title: name, at: Date.now() })) }, // Asked for early too.
     readTextFile: async (path) => {
-      if (!path.startsWith(PLANS)) return null;
       most = Math.max(most, ++asked);
       await settle();
       asked--;
-      return `# ${path}\n`;
+      return path.startsWith(PLANS) ? `# ${path}\n` : null;
     },
     exec: async () => ({
       code: 0,
@@ -73,7 +73,7 @@ test("with more docs than Herdr lets a panel ask for at once, all are read", asy
   page.init(null, cx);
   for (const until = performance.now() + 9000; page.docs?.length !== 1100 && performance.now() < until;) await settle();
   assert.equal(page.docs?.length, 1100);
-  assert.ok(most > 10 && most <= 400, `${most} at once`);
+  assert.ok(most > 10 && most <= 110, `${most} at once`);
 });
 
 const heard = (copy, times) => {
