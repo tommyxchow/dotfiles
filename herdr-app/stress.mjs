@@ -495,6 +495,8 @@ async function docs({ steps, command, again }) {
   return out;
 }
 
+// Where the last run is kept, for the board (board.mjs) to show beside how long each part takes.
+export const SCREENS = join(process.env.XDG_STATE_HOME ?? join(homedir(), ".local/state"), "herdr-photos/stress.json");
 const COLUMNS = ["shown", "still", "freeze", "drawing", "longest", "cut"];
 export function tableOf(sizes, results) {
   const names = [...new Set(results.flat().map((one) => one.name))],
@@ -538,6 +540,9 @@ if (process.argv[1] && basename(process.argv[1]) === "stress.mjs") {
         keep: flags.includes("--keep"),
       }),
     );
-  if (json) writeFileSync(json, JSON.stringify({ sizes, results }));
+  mkdirSync(dirname(SCREENS), { recursive: true });
+  // The board shows the last run as this checkout's own, so one of something else isn't kept.
+  const own = sizes.includes(1) && !code && !flags.includes("--lamp-off");
+  for (const file of [own && SCREENS, json].filter(Boolean)) writeFileSync(file, JSON.stringify({ sizes, results }));
   console.log(tableOf(sizes, results));
 }

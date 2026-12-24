@@ -1,0 +1,156 @@
+// Finds out what each piece of text and each icon on the board covers, by photo, since Herdr tells a mod no element's place. On
+// asking, everything but words and icons goes away, and each of those is drawn in a color that is its number: fifteen
+// lights, three to a photo, of which every number has seven on. So where a pixel has more than seven, two things are over
+// each other, however faint their edges are. ../ink.mjs reads the photos. For the board's own window only.
+
+import { div, image, svg } from "gpui-kit";
+import { Scrollbar, TextView } from "gpui-base";
+import { HoverCards } from "./shared/hover-card.js";
+import { STAMP } from "./stamp.js";
+
+export const PHOTOS = 5,
+  LIT = 7;
+const codes = [];
+for (let n = 0; n < 1 << (3 * PHOTOS); n++) {
+  let on = 0;
+  for (let left = n; left; left &= left - 1) on++;
+  if (on === LIT) codes.push(n);
+}
+export const codeOf = (number) => codes[number % codes.length];
+const hex = (code, photo) => `#${[0, 1, 2].map((light) => ((code >> (3 * photo + light)) & 1 ? "ff" : "00")).join("")}`;
+
+// `photo` is which of the five, or null while nothing is being asked. `leaves` is what the part now drawing has so far.
+export const ink = (globalThis.boardInk ??= { photo: null, first: 0, leaves: null });
+
+// Herdr keeps a fade by the name of what fades, so two examples of one part each have names of their own.
+const own = (name) => `${ink.at ?? ""}${name} ${STAMP}`;
+
+const words = (it) => typeof it === "string" || typeof it === "number";
+// Leaves are kept in the order they're drawn, which is the same in every photo.
+function leaf(el, kind, says) {
+  if (!ink.leaves) return;
+  const number = ink.first + ink.leaves.length;
+  const at = ink.leaves.length,
+    { boxes } = ink;
+  ink.leaves.push({ el, kind, says: String(says) });
+  // How wide the words' box came out, which with room for all of them is as wide as they are.
+  if (ink.photo === null && kind === "words" && ink.sizes) {
+    if (el.named === undefined) ink.names?.(el, `leaf-${number}`);
+    ink.sizes.call(el, (size) => boxes.set(at, size.width));
+  }
+  if (ink.photo !== null) ink.color.call(el, hex(codeOf(number), ink.photo));
+}
+
+// Herdr keeps its elements past a reload of a mod, so what an earlier load put on them comes off first, and probe.js goes on again.
+{
+  const element = Object.getPrototypeOf(div()),
+    kept = (globalThis.boardOwn ??= [element, TextView, Scrollbar].map((it) => [
+      it,
+      Object.fromEntries(
+        Object.entries(Object.getOwnPropertyDescriptors(it))
+          .filter(([, one]) => typeof one.value === "function" && one.writable)
+          .map(([name, { value }]) => [name, value]),
+      ),
+    ]));
+  for (const [it, was] of kept) Object.assign(it, was);
+  delete globalThis.partsProbe;
+  ink.color = element.text_color;
+  const quiet = (name) => {
+    const own = element[name];
+    if (own)
+      element[name] = function (...given) {
+        return ink.photo === null || !ink.leaves ? own.apply(this, given) : this;
+      };
+  };
+  // Whatever fills, lines or lights. A border keeps its width, or everything would move.
+  for (const name of ["bg", "shadow", "shadow_sm", "shadow_md", "shadow_lg", "text_color", "hover", "active"])
+    quiet(name);
+  const { border_color, opacity, child, children, id, on_size_change } = element;
+  for (const name of Object.keys(Object.getOwnPropertyDescriptors(element)).filter((name) =>
+    /^border(_[tblrxy])?(_\d+)?$/.test(name),
+  )) {
+    const own = element[name];
+    element[name] = function (...given) {
+      const el = own.apply(this, given);
+      return ink.photo === null || !ink.leaves ? el : border_color.call(el, "#00000000");
+    };
+  }
+  element.border_color = function (color) {
+    return border_color.call(this, ink.photo === null || !ink.leaves ? color : "#00000000");
+  };
+  // What can't be seen isn't there, and what's faint would be a number with fewer lights.
+  element.opacity = function (much) {
+    return opacity.call(this, ink.photo === null || !ink.leaves || much === 0 ? much : 1);
+  };
+  const adopt = (parent, it) => {
+    if (words(it) && String(it).trim()) {
+      parent.said = `${parent.said ?? ""}${it}`;
+      if (parent.isLeaf) return;
+      parent.isLeaf = true;
+      leaf(parent, "words", it);
+    } else if (it && typeof it === "object") {
+      it.within = parent;
+      if (/-tip$/.test(it.named)) parent.opens = true; // The layer of a tooltip (tip.js), which has all of what's cut.
+    }
+  };
+  element.child = function (it) {
+    adopt(this, it);
+    return child.call(this, it);
+  };
+  element.children = function (its) {
+    const all = [...its];
+    for (const it of all) adopt(this, it);
+    return children.call(this, all);
+  };
+  element.id = function (name) {
+    this.named = name;
+    return id.call(this, own(name)); // Herdr knows an element by its id past a reload, and says no size twice.
+  };
+  ink.names = (el, name) => id.call(el, own(name));
+  // Nothing turns, so two photos of the same code are the same.
+  element.spin = function () {
+    return this;
+  };
+  // Two may want to know a size: the part itself and the board.
+  element.on_size_change = function (hear) {
+    const both = (this.hears ??= []);
+    both.push(hear);
+    return on_size_change.call(this, (size, cx) => both.forEach((one) => one(size, cx)));
+  };
+  ink.sizes = element.on_size_change;
+  for (const name of ["truncate", "text_size", "font_semibold", "font_medium", "font_bold", "font_family"]) {
+    const own = element[name];
+    element[name] = function (...given) {
+      this[`set_${name}`] = given.length ? given[0] : true;
+      return own.apply(this, given);
+    };
+  }
+  // A bar finds what it scrolls by its id.
+  for (const way of ["vertical", "horizontal"]) {
+    const bar = Scrollbar[way];
+    Scrollbar[way] = (name) => bar.call(Scrollbar, own(name));
+  }
+  const { card } = HoverCards.prototype;
+  HoverCards.prototype.card = function (name, t, trigger, ...rest) {
+    trigger.opens = true;
+    return card.call(this, name, t, trigger, ...rest);
+  };
+  const { markdown } = TextView;
+  TextView.markdown = (name, said) => {
+    const el = markdown.call(TextView, name, said);
+    leaf(el, "words", said);
+    return el;
+  };
+}
+
+// An icon, for the parts to draw with in place of Herdr's own: a colored one keeps its colors, so for the photos it's a plain one.
+export const drawsIcon = (path) => {
+  const el = ink.photo !== null && ink.leaves && path.endsWith(".svg") ? svg(path) : image(path);
+  leaf(el, "icon", path);
+  return el;
+};
+export const drawsSvg = (path) => {
+  const el = svg(path);
+  leaf(el, "icon", path);
+  return el;
+};

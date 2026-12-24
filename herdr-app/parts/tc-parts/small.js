@@ -1,0 +1,80 @@
+// What's too small to judge at its own size, each in a box `w` by `h` that zoom.js places and board.mjs draws four times as big.
+
+import { div, svg } from "gpui-kit";
+import { h_flex } from "gpui-base";
+import { CLAUDE, STEPS } from "./made-up.js";
+import { meter } from "./side/meters.js";
+import { harnessIcon } from "./shared/app-icon.js";
+import { iconButton, sendWords, solidButton, switcher, textButton } from "./shared/buttons.js";
+import { switchMark } from "./shared/changed.js";
+import { letterBox, SMALL_LETTER } from "./shared/choice-letter.js";
+import { bead } from "./shared/finish.js";
+import { ICON } from "./shared/look.js";
+import { copyMark } from "./shared/select.js";
+import { named } from "./shared/session-line.js";
+import { STATUS_PX, stepLine } from "./shared/steps-view.js";
+import { WORK_STATES, stateMark, stepState } from "./shared/work-states.js";
+
+const none = () => {};
+const one = (says, w, h, draw) => ({ says, w, h, draw });
+const icon = (name, color = "foreground") =>
+  one(name.split("/").pop(), 20, 20, (t) => svg(`mods/${name}.svg`).size(ICON).text_color(t[color]));
+
+export const SMALL_THINGS = {
+  Steps: [
+    ...STEPS.map(([says, steps, status, wrong], i) =>
+      one(says, STATUS_PX + 6, 18, (t) => stepLine(t, `z${i}`, steps, stepState(status, wrong), STATUS_PX)),
+    ),
+  ],
+  Buttons: [
+    one("Send, with an icon", 172, 34, (t) =>
+      solidButton("z-send", sendWords(t, "nav-flicker", true, CLAUDE), t, none),
+    ),
+    one("Pressed", 80, 34, (t, v) => {
+      Object.assign(v.motion.key("z-solid@down"), { x: 20, w: 72, lit: true, down: true });
+      return solidButton("z-solid@down", "Answer", t, none);
+    }),
+    one("Ends work", 80, 34, (t) => solidButton("z-ends", "Close", t, none, false, true)),
+    one("With an icon", 90, 34, (t) => textButton("z-text", "Reload", t, none, "mods/tc-files/refresh-cw.svg")),
+    one("Switch", 118, 34, (t) =>
+      switcher(
+        "z-two",
+        [
+          { id: "a", label: "Cards" },
+          { id: "b", label: "Steps" },
+        ],
+        "a",
+        t,
+        none,
+      ),
+    ),
+    one("Session in words", 160, 24, (t) =>
+      h_flex().children(named(t, "Send to nav-flicker", [{ name: "nav-flicker", app: CLAUDE }])),
+    ),
+  ],
+  Marks: [
+    ...WORK_STATES.map(({ id, name }) => one(name, 20, 20, (t) => stateMark(t, id, true))),
+    one("Finished", 28, 28, (t) =>
+      div()
+        .relative()
+        .size(20)
+        .child(bead(t, "z-bead", "before", 10, 10)),
+    ),
+    one("Meter", 28, 28, (t) => meter(t, { id: "z", icon: "mods/tc-side/chip.svg", high: 85 }, 62)),
+    one("Letter", 24, 24, (t) => letterBox(t, "z-a", "a", true)),
+    one("Letter, small", 24, 24, (t) => letterBox(t, "z-b", "b", false, SMALL_LETTER)),
+    one("Changes", 28, 28, (t) => iconButton("z-mark", switchMark(t, true), true, t, none)),
+    one("Copy", 28, 28, (t) => h_flex().children(copyMark(t, "z-copy", ""))),
+  ],
+  Icons: [
+    one("Claude", 20, 20, (t) => h_flex().children(harnessIcon(t, "z-app", CLAUDE, true))),
+    icon("tc-docs/check", "finished"),
+    icon("tc-docs/x"),
+    icon("tc-docs/arrow-right"),
+    icon("tc-docs/message-square"),
+    icon("tc-docs/message-square-fill", "unread"),
+    icon("tc-docs/maximize-2"),
+    icon("tc-docs/reply"),
+    icon("tc-side/triangle-alert", "wrong"),
+  ],
+};

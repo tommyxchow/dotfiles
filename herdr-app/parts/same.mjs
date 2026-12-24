@@ -36,11 +36,6 @@ const PLAN = "{docs}/nav-flicker/plan.md",
 
 // Each scene: how photos.sh arranges it, a command to give then, and what to press.
 export const SCENES = {
-  controls: ["parts", "tc-parts.page=controls"],
-  rows: ["parts", "tc-parts.page=rows"],
-  boxes: ["parts", "tc-parts.page=boxes", { ...over("hovered") }],
-  tips: ["parts", "tc-parts.page=tips"],
-  reading: ["parts", "tc-parts.page=reading"],
   home: ["open-home", "", headings("section-activity-lit", "agents-heading", "today-heading")],
   rail: ["rail-home"],
   "card-agent": ["open", "", over("agent-{nav-flicker}")],
@@ -292,8 +287,7 @@ export const SAME = [
   ],
 ];
 
-const PAGES = ["controls", "rows", "boxes", "tips", "reading"],
-  LOOKS = ["dark", "light"],
+const LOOKS = ["dark", "light"],
   PAD = 6;
 // Magentas, which nothing here is drawn in.
 export const colorOf = (i) => `#ff${(8 + i * 5).toString(16).padStart(2, "0")}ff`;
@@ -353,7 +347,7 @@ const whole = (name) =>
   `<h2>${name}</h2>${LOOKS.map((look) => `<a href="${name}-${look}.png"><img src="${name}-${look}.png" loading="lazy"></a>`).join("")}`;
 const page = (body) =>
   `<!doctype html><meta charset="utf-8"><title>Every part of our screens</title><style>${STYLE}</style>\n${body}`;
-export function pageOf({ boxes, sizes, scenes }) {
+export function pageOf({ boxes, sizes }) {
   const lined = SAME.map(
     ([what, places]) =>
       `<h2>${text(what)}</h2><div class="same">${places
@@ -363,13 +357,7 @@ export function pageOf({ boxes, sizes, scenes }) {
         })
         .join("")}</div>`,
   );
-  return page(
-    `<h1>The same thing, side by side</h1>${lined.join("\n")}<h1>The shared parts, in every state</h1>${PAGES.filter(
-      (name) => scenes.includes(name),
-    )
-      .map(whole)
-      .join("\n")}`,
-  );
+  return page(`<h1>The same thing, side by side</h1>${lined.join("\n")}`);
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
@@ -433,7 +421,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
       for (const [i, id] of ids.entries()) if (!found[i]) console.log(`not found in ${scene}: ${id}`);
     }
     writeFileSync(join(photos, "boxes.json"), JSON.stringify(boxes, null, 1));
-    writeFileSync(join(photos, "index.html"), pageOf({ boxes, sizes, scenes }));
+    writeFileSync(join(photos, "index.html"), pageOf({ boxes, sizes }));
   } else {
     console.error("usage: node same.mjs scenes | ask <scene> act|mark|rest <work> <home> | draw <work> <photos>");
     process.exitCode = 2;

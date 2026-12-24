@@ -1,0 +1,86 @@
+// Every color a theme names, with its job. parts.test.mjs fails for one that isn't here.
+
+export const JOBS = [
+  [
+    "Backgrounds",
+    [
+      ["background", "the page"],
+      ["surface", "the page, by Herdr's name"],
+      ["canvas", "behind the panels"],
+      ["chrome", "the sidebar and the tabs"],
+      ["popover", "what floats"],
+      ["raised", "a step over the page"],
+      ["hover", "under the pointer"],
+      ["selected", "picked or open"],
+      ["border", "a line"],
+      ["input", "a box's line"],
+    ],
+  ],
+  [
+    "Words",
+    [
+      ["foreground", "words"],
+      ["muted", "quieter words"],
+      ["dim", "details, captions"],
+      ["accent", "Herdr's own highlight"],
+      ["accent_foreground", "words on it"],
+      ["ring", "Herdr's own focus line"],
+      ["solid", "the main button"],
+      ["solid_foreground", "words on it"],
+    ],
+  ],
+  [
+    "How work stands",
+    [
+      ["needs", "waits for you"],
+      ["needs_words", "the same, as words"],
+      ["needs_count", "how many, on the rail"],
+      ["blocked", "Herdr's own needs you"],
+      ["wrong", "stopped with trouble"],
+      ["working", "at work"],
+      ["working_words", "the same, as words"],
+      ["finished", "done, sent, all clear"],
+      ["finished_words", "the same, as words"],
+      ["verdict_words", "a doc's verdict"],
+      ["done", "Herdr's own finished"],
+      ["idle", "at rest"],
+      ["unknown", "not known"],
+    ],
+  ],
+  [
+    "What you did",
+    [
+      ["decided", "an answer you gave"],
+      ["unread", "new to you"],
+      ["unread_words", "the same, as words"],
+      ["picked", "what you chose"],
+      ["link", "a link"],
+      ["focus", "the box you type in"],
+    ],
+  ],
+  [
+    "Files",
+    [
+      ["added", "a line added"],
+      ["added_words", "how many"],
+      ["removed", "a line removed"],
+      ["changed", "a file changed"],
+      ["changed_words", "the same, as words"],
+      ["renamed", "a file renamed"],
+      ["folder", "a folder"],
+      ["match", "found, behind the words"],
+      ["match_words", "found letters"],
+      ["match_words_on", "on the picked row"],
+    ],
+  ],
+  [
+    "Trouble",
+    [
+      ["nearly_full", "close to a limit"],
+      ["nearly_full_words", "the same, as words"],
+      ["error", "didn't work"],
+      ["error_words", "the same, as words"],
+      ["ends", "ends work for good"],
+    ],
+  ],
+];

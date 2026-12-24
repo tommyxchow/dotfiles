@@ -1,0 +1,1409 @@
+// What's on the board, in order. To add a part, give its section a line: a name, then what draws its states as [what it shows, the
+// element]. `v` is the part's view (main.js), whose `held` draws one at rest, pointed at and pressed: an id that ends in @over or @down is
+// drawn as if the pointer were on it. `real` is how many of it are drawn at once on my own screens, for how long all of them take.
+// parts.test.mjs fails for a shared part that isn't here.
+
+import { div, image, svg } from "gpui-kit";
+import { h_flex, v_flex, InputState, Textarea, TextareaState } from "gpui-base";
+import { setShared, theme } from "herdr";
+import { ICONS } from "./board-icons.js";
+import {
+  AGENT,
+  AGENTS,
+  ASK,
+  CLAUDE,
+  CODEX,
+  DECIDED,
+  DOC,
+  DOCS,
+  GIST,
+  ITEMS,
+  LONG,
+  NOW,
+  OPEN,
+  OPENCODE,
+  REVIEW,
+  SENTENCE,
+  SHORT,
+  STEPS,
+  TASK,
+  WRONG,
+  ago,
+} from "./made-up.js";
+import { JOBS } from "./colors.js";
+import { SMALL_THINGS } from "./small.js";
+import { ROOM, placed } from "./zoom.js";
+import DocsMod from "./docs/main.js";
+import { HomePage, SECTIONS as ON_HOME } from "./docs/home-page.js";
+import { agents } from "./docs/home-cards.js";
+import { needs } from "./docs/home-needs.js";
+import { ASK as ASK_PX, HEADLINE, LEAD, SMALL } from "./docs/home-style.js";
+import { GROUP_H, dayHeading, heading, railCell } from "./side/parts.js";
+import { meter } from "./side/meters.js";
+import { shippedCard } from "./side/shipped-card.js";
+import { ACTIONS, ACTION_WIDTH, actionButton } from "./shared/actions.js";
+import { credit, joint, kindIcon, linkRow, linkTo, story } from "./shared/activity-view.js";
+import { KINDS } from "./shared/activity.js";
+import { agentCard, cardMeter, fullBar } from "./shared/agent-card.js";
+import { harnessIcon } from "./shared/app-icon.js";
+import { hung, iconButton, sendWords, solidButton, switcher, textButton, toggleButton } from "./shared/buttons.js";
+import { CHANGED, ChangeCards, changedDot, switchMark } from "./shared/changed.js";
+import { LETTER, SMALL_LETTER, letterBox } from "./shared/choice-letter.js";
+import { BUBBLE, FILLED, WORDS, commentBox, commentRow, removedWords } from "./shared/comments.js";
+import { answersStory, choiceRow } from "./shared/decided-view.js";
+import { bothButton, heldTip } from "./shared/deliver.js";
+import { dialog, ringed } from "./shared/dialog.js";
+import { field } from "./shared/field.js";
+import { figures, lineCounts } from "./shared/figures.js";
+import { bead } from "./shared/finish.js";
+import { FLOAT_TALL, findSteps, floatBar, floatCorner, floatRow, floatRule, floatSteps } from "./shared/float-bar.js";
+import { clock, compact, count, day, duration, moment, thousands } from "./shared/format.js";
+import { gistLines } from "./shared/gist-view.js";
+import { NEEDS, WORK } from "./shared/home-data.js";
+import { HoverCards } from "./shared/hover-card.js";
+import { answeredCard, docCard, questionCard } from "./shared/inbox-cards.js";
+import { headEdge, headLamp, lamp, pageEdge, pageLamp } from "./shared/lamp.js";
+import { CARD_RADIUS, ICON, RADIUS, TEXT, WORDS_TALL, isDark, lookOf, nested, raised } from "./shared/look.js";
+import { pageOf as docOf } from "./shared/markdown.js";
+import { Menu } from "./shared/menu.js";
+import { checkOver, foldArrow, folderIcon, gapArrow, lifted, swap } from "./shared/motion.js";
+import { failed, notice, quoted } from "./shared/notice.js";
+import { CodeButtons, SectionLinks, copyButton, drawPiece } from "./shared/page.js";
+import { PageBar } from "./shared/page-bar.js";
+import { pageColumn, pageLine, pageRow } from "./shared/page-buttons.js";
+import { PAGES } from "./shared/pages.js";
+import { askIn } from "./shared/red-card.js";
+import { reviewCard } from "./shared/review-card.js";
+import { row } from "./shared/row.js";
+import { copyMark } from "./shared/select.js";
+import { named, namedLines, tipNaming } from "./shared/session-line.js";
+import { SessionPicker } from "./shared/sessions.js";
+import { formatShortcut } from "./shared/shortcut.js";
+import { PALETTE, markFill } from "./shared/space-colors.js";
+import { statusColor } from "./shared/status.js";
+import {
+  STATUS_PX,
+  columnNames,
+  namedSteps,
+  statusBlock,
+  statusWords,
+  stepColumns,
+  stepLine,
+} from "./shared/steps-view.js";
+import { TabAsks } from "./shared/tab-asks.js";
+import { picture, tabMark } from "./shared/tab.js";
+import { tipOn } from "./shared/tip.js";
+import { faceOf, pathTip } from "./shared/tip-face.js";
+import { tookLine } from "./shared/took-view.js";
+import { widthButton } from "./shared/width-switch.js";
+import { WORK_STATES, rowMark, stateMark, stepState } from "./shared/work-states.js";
+
+const none = () => {},
+  own = (name) => `mods/tc-docs/${name}.svg`,
+  FILE = own("file-text");
+const words = (says) => div().child(says),
+  wide = (px, el) => div().w(px).child(el);
+// What a card floats on, with the room and the line a hover card has.
+// A tooltip as it is over a control and without one, since only one shows at a time.
+const face = (t, words, opts) => div().map(faceOf(t, words, opts).boxed(true));
+const surface = (t, el, w = 340) =>
+  v_flex()
+    .w(w)
+    .px(14)
+    .py(12)
+    .rounded(lookOf(t).box)
+    .border_1()
+    .border_color(lookOf(t).line)
+    .bg(t.popover)
+    .map(raised.menu)
+    .line_height(1.45)
+    .child(el);
+const part = (name, draw, more) => ({ name, draw, ...more });
+
+// ---- colors, type and room
+
+const swatch = (t, [name, job]) =>
+  h_flex()
+    .w(255)
+    .gap(8)
+    .items_center()
+    .child(
+      div()
+        .size(28)
+        .flex_none()
+        .rounded(6)
+        .border_1()
+        .border_color(lookOf(t).line)
+        .bg(t[name] ?? "#ff00ff"),
+    )
+    .child(
+      v_flex()
+        .min_w(0)
+        .child(
+          h_flex()
+            .gap(6)
+            .child(div().font_medium().child(name))
+            .child(
+              div()
+                .text_color(t.dim)
+                .child(t[name] ?? ""),
+            ),
+        )
+        .child(div().text_size(12).text_color(t.muted).child(job)),
+    );
+const TOKENS = {
+  id: "colors",
+  name: "Colors, type and room",
+  parts: [
+    ...JOBS.map(([group, colors]) => part(group, (t) => colors.map((color) => ["", swatch(t, color)]))),
+    part("The look's own", (t) => {
+      const look = lookOf(t);
+      return Object.entries({ ...look, ...look.steps })
+        .filter(([, value]) => typeof value === "string" && value.startsWith("#"))
+        .map(([name, color]) => [name, div().w(74).h(28).rounded(6).border_1().border_color(look.line).bg(color)]);
+    }),
+    part("Terminal's own", (t) =>
+      Array.from({ length: 16 }, (_, i) => [String(i), div().w(54).h(20).rounded(5).bg(t[`ansi${i}`])]),
+    ),
+    part("Spaces", (t) => PALETTE.map(([color]) => [color, div().size(10).rounded(3).bg(markFill(t, color))])),
+    part("Text sizes", () =>
+      [
+        [HEADLINE, "Home's headline"],
+        [ASK_PX, "what a card asks"],
+        [LEAD, "under the headline"],
+        [WORDS, "a comment"],
+        [TEXT, "everything else"],
+        [SMALL, "under a chart"],
+      ].map(([px, job]) => [`${px}, ${job}`, div().text_size(px).line_height(1.3).child("Invoice 1,204")]),
+    ),
+    part("Weights", (t) => [
+      ["Normal", words("Invoice 1,204")],
+      ["Medium", div().font_medium().child("Invoice 1,204")],
+      ["Semibold", div().font_semibold().child("Invoice 1,204")],
+      ["Quieter", div().text_color(t.muted).child("Invoice 1,204")],
+      ["Quietest", div().text_color(t.dim).child("Invoice 1,204")],
+      ["Still over a fill", div().text_color(lookOf(t).faint).child("Invoice 1,204")],
+    ]),
+    part("Corners", (t) => {
+      const { corner, box } = lookOf(t);
+      return [
+        [corner, "a control or a row"],
+        [box, "what holds them"],
+        [nested(box, 5), "a control 5 inside a box"],
+        [RADIUS, "before the look, a control"],
+        [CARD_RADIUS, "before the look, a card"],
+      ].map(([px, job]) => [`${px}, ${job}`, div().w(96).h(44).rounded(px).bg(lookOf(t).key)]);
+    }),
+    part("How high it stands", (t) =>
+      Object.entries(raised).map(([name, lift]) => [
+        name,
+        div().m(8).w(96).h(44).rounded(lookOf(t).box).bg(t.popover).border_1().border_color(lookOf(t).line).map(lift),
+      ]),
+    ),
+  ],
+};
+
+const ICON_SET = {
+  id: "icons",
+  name: "Icons",
+  parts: [
+    ...Object.entries(Object.groupBy(ICONS, (path) => path.split("/")[1])).map(([mod, icons]) =>
+      part(mod, (t) =>
+        icons.map((path) => [
+          path.split("/").pop().replace(".svg", ""),
+          h_flex().h(20).items_center().child(svg(path).size(ICON).text_color(t.foreground)),
+        ]),
+      ),
+    ),
+    part("Harnesses", (t) =>
+      [CLAUDE, CODEX, OPENCODE].flatMap((app) => [
+        [app.name, h_flex().children(harnessIcon(t, app.name, app, true))],
+        ["Closed", h_flex().children(harnessIcon(t, `${app.name}-shut`, app, false))],
+      ]),
+    ),
+    part("The four pages", (t) => PAGES.map(({ name, icon }) => [name, picture({ icon, tint: true }, t.muted)])),
+    part("Kinds of entry", (t) => KINDS.map(({ id, says }) => [says, kindIcon(t, id)])),
+  ],
+};
+
+// ---- buttons
+
+const BUTTONS = {
+  id: "buttons",
+  name: "Buttons and links",
+  parts: [
+    part("Icon button", (t, v) => [
+      ...v.held((end) => iconButton(`icon${end}`, own("copy"), true, t, none, "Copy")),
+      ["Off", iconButton("icon-off", own("copy"), false, t, none, "Copy")],
+    ]),
+    part("Icon that stays lit", (t, v) => [
+      ...v.held((end) => toggleButton(`toggle${end}`, own("wrap-text"), false, "Wrap", t, none)),
+      ["On", toggleButton("toggle-on", own("wrap-text"), true, "Wrap", t, none)],
+      ["On, pointed at", toggleButton("on@over", own("wrap-text"), true, "Wrap", t, none)],
+      ["Nothing to act on", toggleButton("toggle-faded", own("wrap-text"), false, "Wrap", t, none, true)],
+      ["Width, readable", widthButton(t, false, none, "width")],
+      ["Width, full", widthButton(t, true, none, "width-on")],
+      ["Changes, shown", iconButton("mark-on", switchMark(t, true), true, t, none, "Hide what changed")],
+      ["Changes, hidden", iconButton("mark-off", switchMark(t, false), true, t, none, "Show what changed")],
+    ]),
+    part("Button with words", (t, v) => [
+      ...v.held((end) => textButton(`text${end}`, "Try again", t, none)),
+      ["With an icon", textButton("text-icon", "Reload", t, none, "mods/tc-files/refresh-cw.svg")],
+      [
+        "Long",
+        textButton("text-long", div().max_w(200).truncate().child(LONG), t, none).map(
+          tipOn(t, "text-long", LONG, { cut: TEXT }),
+        ),
+      ],
+    ]),
+    part("Quiet button", (t, v) => [
+      ...v.held((end) => textButton(`quiet${end}`, "Mark as done", t, none, null, true)),
+      ["With an icon", textButton("quiet-icon", "Comment", t, none, BUBBLE, true)],
+      ["Hung on a list's edge", hung(textButton("quiet-hung", "Show 4 more", t, none, null, true))],
+    ]),
+    part("Only button of a box", (t, v) =>
+      v.held((end) => textButton(`filled${end}`, "Copy", t, none, null, false, true)),
+    ),
+    part("Solid button", (t, v) => [
+      ...v.held((end) => solidButton(`solid${end}`, "Answer", t, none), { key: "solid" }),
+      ["Off", solidButton("solid-off", "Send", t, none, true)],
+      ["Sending", solidButton("solid-sending", "Sending…", t, none, true)],
+    ]),
+    part("Solid button that sends", (t) => [
+      ["To a session", solidButton("send", sendWords(t, "nav-flicker", true, CLAUDE), t, none)],
+      ["One-color icon", solidButton("send-codex", sendWords(t, "tax", true, OPENCODE), t, none)],
+      ["The longest name", solidButton("send-long", sendWords(t, LONG, true, CLAUDE), t, none)],
+      ["No icon known", solidButton("send-none", sendWords(t, "nav-flicker"), t, none)],
+      ["Off", solidButton("send-off", sendWords(t, "nav-flicker", false, CLAUDE), t, none, true)],
+    ]),
+    part("Solid button that ends work", (t, v) => [
+      ...v.held((end) => solidButton(`ends${end}`, "Close", t, none, false, true), { key: "ends" }),
+      ["Under way", solidButton("ends-off", "Closing…", t, none, true)],
+    ]),
+    part("Main button of a card", (t, v) => [
+      ...v.held((end) => actionButton(t, `act${end}`, "answer", none), { key: "act", w: ACTION_WIDTH }),
+      ...Object.keys(ACTIONS).map((kind) => [kind, actionButton(t, `act-${kind}`, kind, none)]),
+      ["Under another", actionButton(t, "act-quiet", "session", none, { quiet: true })],
+      ["Just pressed", actionButton(t, "act-now", "copy", none, { now: "Copied" })],
+    ]),
+    part("Switch of a few", (t) => [
+      [
+        "Two",
+        switcher(
+          "two",
+          [
+            { id: "a", label: "Cards" },
+            { id: "b", label: "Steps" },
+          ],
+          "a",
+          t,
+          none,
+        ),
+      ],
+      [
+        "Three, one pointed at",
+        switcher(
+          "three",
+          [
+            { id: "a", label: "Branch" },
+            { id: "b@over", label: "Uncommitted" },
+            { id: "c", label: "Last commit" },
+          ],
+          "c",
+          t,
+          none,
+        ),
+      ],
+      [
+        "Icons",
+        switcher(
+          "icons",
+          [
+            { id: "a", label: "", icon: own("list"), tip: "List" },
+            { id: "b", label: "", icon: FILE, tip: "Reader" },
+          ],
+          "b",
+          t,
+          none,
+        ),
+      ],
+    ]),
+    part("Copy, and arrows", (t) => [
+      ["Copy", copyButton(t, "copy", { on: true, done: false, click: none }, "Copy")],
+      ["Copied", copyButton(t, "copied", { on: true, done: true, click: none }, "Copy")],
+      ["In a card", h_flex().children(copyMark(t, "mark", "words"))],
+      ["Check over an icon", checkOver(t, "over", FILE, true)],
+      ["Shut", foldArrow(t, "shut", false)],
+      ["Open", foldArrow(t, "open", true)],
+      ["Lines hidden", gapArrow(t, "gap", false)],
+      ["Lines shown", gapArrow(t, "gap-open", true)],
+      ["Folder shut", folderIcon(t, "folder", false)],
+      ["Folder open", folderIcon(t, "folder-open", true)],
+      ["Mark as done", swap(t, "swap", false, own("check"), own("undo"))],
+      ["Undo", swap(t, "swapped", true, own("check"), own("undo"))],
+    ]),
+    part("Link", (t, v) => [
+      ...v.held((end) => linkTo(t, `link${end}`, "7f417ed", "Open the commit", none)),
+      [
+        "Several",
+        linkRow(
+          ["Open the report", "Go to session", "7f417ed"].map((says, i) => linkTo(t, `row-${i}`, says, "", none)),
+        )[0],
+      ],
+    ]),
+    part("Over a draft", (t) => [["", bothButton(t, "both", "t9", 0)]]),
+    part("A card that lifts", (t, v) =>
+      ["", "@over"].map((end) => {
+        if (end) v.motion.over.add(`lifts${end}-lift`);
+        const card = div().w(230).p(12).rounded(CARD_RADIUS).bg(t.popover).child("Opens as you press it");
+        return [end ? "Pointed at" : "Resting", lifted(t, `lifts${end}`, card, none)];
+      }),
+    ),
+  ],
+};
+
+// ---- what you type in, and what floats
+
+const FLOATS = {
+  id: "fields",
+  name: "Fields, menus and what floats",
+  parts: [
+    part(
+      "Text box",
+      (t, v) => {
+        const box = (name) => v.made[name],
+          el = (id, input, on, more) => wide(230, field(t, id, input, on, more));
+        return [
+          ["Empty", el("f1", box("empty"), false)],
+          ["Pointed at", el("f2@over", box("over"), false)],
+          ["Has the keyboard", el("f3", box("focus"), true)],
+          ["Typed, one found", el("f4", box("typed"), true, { note: "1 of 12", clear: none })],
+          ["Nothing found", el("f5", box("none"), false, { note: "None", tone: t.error_words, clear: none })],
+          ["Long", el("f6", box("long"), false, { clear: none })],
+          ["For a name", el("f7", box("name"), false, { search: false })],
+        ];
+      },
+      {
+        make: () => {
+          const box = (value) => InputState.new({ placeholder: "Search docs", ...(value && { value }) });
+          return {
+            empty: box(),
+            over: box(),
+            focus: box(),
+            typed: box("invoice"),
+            none: box("invoice"),
+            long: box(`${LONG} ${LONG}`),
+            name: box("nav-flicker"),
+          };
+        },
+      },
+    ),
+    part(
+      "Box for a comment",
+      (t, v) => {
+        const box = (id, input, on) =>
+          commentBox(div().id(id).relative().w(300).p(10), t, on).child(
+            Textarea.new(input).w_full().text_size(WORDS).text_color(t.foreground),
+          );
+        return [
+          ["Empty", box("c1", v.made.empty, false)],
+          ["Has the keyboard", box("c2", v.made.written, true)],
+        ];
+      },
+      {
+        make: () => ({
+          empty: TextareaState.new({ placeholder: "Add a comment" }),
+          written: TextareaState.new({ value: "Which one do old ones keep?" }),
+        }),
+      },
+    ),
+    part("Comment", (t) => [
+      [
+        "One you wrote",
+        commentRow(h_flex(), FILLED, t.focus)
+          .w(340)
+          .child(div().flex_1().min_w(0).text_color(t.foreground).child(SENTENCE)),
+      ],
+      [
+        "Removed",
+        commentRow(h_flex(), BUBBLE, t.dim)
+          .id("removed")
+          .w(340)
+          .map(tipOn(t, "removed", removedWords(SENTENCE), { cut: WORDS }))
+          .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(removedWords(SENTENCE))),
+      ],
+    ]),
+    part(
+      "Menu",
+      (t, v) => {
+        const lead = () => svg(FILE).size(ICON),
+          rows = [
+            { id: "m1", label: "Open in a tab", lead: lead(), action: none, title: "Where pages open" },
+            { id: "m2", label: LONG, note: "from a session far away", checked: true, lead: lead(), action: none },
+            { id: "m3", label: "Mark all read", count: "12", action: none, line: true },
+            { id: "m4", label: "Only says something" },
+            { id: "m5", label: "Full width", on: true, action: none },
+            { id: "m6", label: "Wrap lines", on: false, action: none },
+          ],
+          { button, icon, open } = v.made;
+        open.at = 1;
+        return [
+          ["Its button", button.render(t, "View", rows, { width: 240 })],
+          ["Its icon button", icon.render(t, svg(own("wrap-text")).size(ICON), rows, { width: 240, icon: true })],
+          ["Open, on the second row", open.list(t, rows, 260)],
+        ];
+      },
+      {
+        make: (cx) => ({
+          button: new Menu("menu", cx),
+          icon: new Menu("menu-icon", cx),
+          open: new Menu("menu-open", cx),
+        }),
+      },
+    ),
+    part("Tooltip", (t, v) => {
+      // Held up, since one opens only for a real pointer.
+      const { tips } = v.motion;
+      tips.on = tips.want = "tip";
+      tips.up = tips.warm = true;
+      tips.over.set("tip", { x: 200, y: 200, width: 150, height: 28 });
+      return [
+        [
+          "",
+          h_flex()
+            .id("tip")
+            .h(34)
+            .items_center()
+            .text_color(t.muted)
+            .map(tipOn(t, "tip", "Copy a link to this section", { below: true }))
+            .child("Pointed at: a few words"),
+        ],
+        ["", div().h(76)],
+      ];
+    }),
+    part("Tooltip, a few words", (t) => [
+      ["An icon's name", face(t, "Split right")],
+      ["With its keys", face(t, { title: "Search or run", keys: ["Ctrl", "⇧", "P"] })],
+      ["Who gets it", face(t, `Sends 41a 42b to ${LONG}`, tipNaming(t, [{ name: LONG, app: CLAUDE }]))],
+      [
+        "With counts",
+        face(t, {
+          title: "Not committed yet",
+          ends: [
+            { text: "+1,204", color: t.added_words },
+            { text: "−40", color: t.removed },
+          ],
+        }),
+      ],
+      ["A status", face(t, { title: "CI passed on the last push", icon: "mods/tc-docs/check.svg", color: t.finished })],
+    ]),
+    part("Tooltip, a line and why", (t) => [
+      ["What a press does", face(t, { title: "Mark as read", under: "Changed since you read it" })],
+      ["What it waits for", face(t, { title: `Waits for ${LONG} to be free`, under: heldTip() })],
+      [
+        "What's in the way",
+        face(t, {
+          title: "Can't show this plan",
+          icon: "mods/tc-side/triangle-alert.svg",
+          color: t.needs,
+          under: "No such file. This session named it as its plan.",
+        }),
+      ],
+    ]),
+    part("Tooltip, in full", (t) => [
+      ["A name", face(t, SENTENCE)],
+      ["A file", face(t, pathTip("herdr-app/mods/tc-changes/reader-view.test.mjs"))],
+      ["A file that moved", face(t, pathTip("shared/tip-face.js", "shared/tip.js"))],
+      ["A command", face(t, { code: "git log --oneline --decorate -- herdr-app/shared/tip.js" })],
+      ["A moment", face(t, { title: "8 minutes ago", under: moment(NOW) })],
+      [
+        "Facts",
+        face(t, {
+          title: "Pull request #12",
+          rows: [
+            { label: "Review", value: "approved", color: t.finished_words, icon: "mods/tc-side/check-bold.svg" },
+            { label: "CI", value: "failed", color: t.error_words, icon: "mods/tc-side/circle-x.svg" },
+          ],
+        }),
+      ],
+    ]),
+    part(
+      "Dialog",
+      (t, v) => [
+        [
+          "",
+          div()
+            .relative()
+            .w(448)
+            .child(
+              dialog(t, {
+                title: "Close nav-flicker?",
+                shown: true,
+                handle: v.made,
+                keys: () => false,
+                body: [div().mt(6).text_color(t.muted).child("It's still working, and closing it ends that.")],
+                buttons: [
+                  ringed(t, true, textButton("ask-cancel", "Cancel", t, none)),
+                  ringed(t, false, solidButton("ask-close", "Close", t, none, false, true)),
+                ],
+              }),
+            ),
+        ],
+      ],
+      { make: (cx) => cx.focus_handle() },
+    ),
+    part("Floating bar", (t) => {
+      const step = (id, icon) => iconButton(id, own(icon), true, t, none, "Next", floatCorner(t)),
+        bar = (id, rows) =>
+          div()
+            .relative()
+            .w(420)
+            .h(FLOAT_TALL + 32)
+            .child(floatBar(t, id, rows));
+      return [
+        [
+          "Changes in a doc",
+          bar("bar-changes", [
+            floatSteps(
+              t,
+              words("2 of 12 changes"),
+              100,
+              step("b1", "chevron-up"),
+              step("b2", "chevron-down"),
+              step("b3", "arrow-up-to-line"),
+            ),
+          ]),
+        ],
+        [
+          "Answers",
+          bar("bar-answers", [
+            floatRow()
+              .child(div().px(8).font_medium().child("2 of 4 answered"))
+              .child(floatRule(t))
+              .child(
+                solidButton("b4", sendWords(t, "nav-flicker", true, CLAUDE), t, none, false, false, floatCorner(t)),
+              ),
+          ]),
+        ],
+        [
+          "Find, nothing found",
+          bar("bar-find", [
+            findSteps(
+              t,
+              { typed: true, at: 0, count: 0 },
+              step("b5", "chevron-up"),
+              step("b6", "chevron-down"),
+              step("b7", "x"),
+            ),
+          ]),
+        ],
+      ];
+    }),
+    part(
+      "Hover card",
+      (t, v) => [
+        [
+          "Held open under its row",
+          v.made.card(
+            "hovered",
+            t,
+            h_flex().id("hovered").h(28).child("A row"),
+            () => div().child("What the row has no room for."),
+            { below: true },
+          ),
+        ],
+        ["", div().h(110)],
+      ],
+      { make: () => Object.assign(new HoverCards(), { on: "hovered", warm: true, up: true }) },
+    ),
+  ],
+};
+
+// ---- rows, marks and numbers
+
+const ROWS = {
+  id: "rows",
+  name: "Rows, marks and numbers",
+  parts: [
+    part("Row of a list", (t, v) => {
+      const one = (end, on, says = "nav-flicker") =>
+        row(t, on)
+          .id(`row-${end || "rest"}${on ? "on" : ""}${end}`)
+          .w(240)
+          .child(svg(FILE).size(ICON).flex_none().text_color(t.muted))
+          .child(div().flex_1().min_w(0).truncate().child(says))
+          .child(div().flex_none().text_color(t.dim).child(clock(NOW)))
+          .map(tipOn(t, `row-${end}${on ? "on" : ""}-name`, says, { cut: TEXT }));
+      return [
+        ...v.held((end) => one(end, false)),
+        ["Selected", one("", true)],
+        ["Selected, pointed at", one("@over", true)],
+        ["Long", one("-long", false, LONG)],
+      ];
+    }),
+    part("Heading in the sidebar", (t) => {
+      const at = (id, more) =>
+        wide(268, heading(t, id, "Agents", { count: 12, closed: false, onClick: none, ...more }));
+      return [
+        ["Open", at("h1")],
+        ["Shut", at("h2", { closed: true })],
+        ["Something needs you", at("h3", { dot: true, color: t.needs_words })],
+        [
+          "Of a day",
+          wide(
+            268,
+            dayHeading(t, "h4", "Activity", { today: 22, width: 268, closed: false, onClick: none, all: none }),
+          ),
+        ],
+        ["Of a group", h_flex().h(GROUP_H).items_center().px(8).text_color(t.dim).child("Needs you")],
+      ];
+    }),
+    part("Folded sidebar", (t) => [
+      ["A session", railCell(t, "rail", "nav-flicker", svg(FILE).size(ICON).text_color(t.muted))],
+      ["Its pages", v_flex().children(pageColumn(t))],
+    ]),
+    part("The pages' row", (t) => [
+      ["At 430", h_flex().w(430).h(46).pt(6).pl(9).child(pageRow(t, 430))],
+      ["At 268", h_flex().w(268).h(46).pt(6).pl(9).child(pageRow(t, 268))],
+      ["Over a page, with no sidebar", h_flex().relative().w(268).h(46).pt(6).pl(9).child(pageLine(t, 268))],
+    ]),
+    part(
+      "The row over a page",
+      (t, v) => {
+        const doc = (key, title, more) => ({ key, title, name: title, on: false, asks: false, ...more }),
+          open = [
+            doc("a", "Which date goes on an invoice", { on: true, asks: true, questions: [], ask: "" }),
+            doc("b", "Words for the banner", { asks: true, questions: [], ask: "" }),
+            doc("c", TASK),
+          ],
+          tools = { changes: true, find: false, contents: false, beside: false, wide: false, font: null },
+          pile = {
+            rows: open.slice(0, 2).map(({ key, title, on }) => ({ key, title, name: LONG, why: "2 questions", on })),
+            unread: 4,
+            next: { title: open[1].title },
+          },
+          own = (page, more) => ({ page, back: true, toList: true, forward: false, docs: [], tools: null, ...more });
+        return [
+          ["A doc, with others open", 1100, v.made[0], own("docs", { docs: open, tools, pile })],
+          ["In half a window", 640, v.made[1], own("docs", { docs: open, tools, pile })],
+          ["A page with no doc", 420, v.made[2], own("home", { back: false })],
+        ].map(([says, w, bar, what]) => {
+          bar.width = w;
+          return [
+            says,
+            () =>
+              div()
+                .w(w)
+                .h(34)
+                .child(bar.draw(t, { pane: "parts", tab: "parts" }, what, v.motion.cx)),
+          ];
+        });
+      },
+      { make: (cx) => [1, 2, 3].map(() => new PageBar(cx)) },
+    ),
+    part(
+      "Questions under a tab",
+      (t, v) => {
+        const row = ({ options, ...ask }) => ({ id: `ask-${ask.id}`, ask: { ...ask, options }, action: none }),
+          all = [ASK, { ...SHORT, id: "8" }].map(row);
+        v.made.at = 1;
+        return [
+          ["Two, the keys on the second", surface(t, v_flex().children(v.made.drawn(t, { rows: all }, all)), 360)],
+        ];
+      },
+      { make: (cx) => new TabAsks(cx) },
+    ),
+    part(
+      "Which session a panel shows",
+      (t, v) => {
+        const at = (address, name, status, app) => ({ address, label: name, status, app, root: "/shop" }),
+          all = [at("k1", LONG, "blocked", CLAUDE), at("k2", "nav-flicker", "working", CODEX)],
+          pick = (i, pinned, here) => () => v.made[i].render(t, all, pinned, here, { width: 400, onPin: none });
+        return [
+          ["Follows the pane", pick(0, null, { target: "k2", folder: "/shop" })],
+          ["The longest name, held", pick(1, "k1", { target: "k2", folder: "/shop" })],
+          ["No session there", pick(2, null, { target: null, folder: "/shop" })],
+        ];
+      },
+      { make: (cx) => [1, 2, 3].map(() => new SessionPicker(cx)) },
+    ),
+    part(
+      "New since you looked",
+      (t, v) => {
+        v.motion.changed = v.made;
+        setShared(CHANGED, { parts: { key: "parts", title: "Rows stay put", at: ago(90), picture: null } });
+        return [
+          ["After a heading", h_flex().h(28).gap(6).items_center().child(words("Docs")).child(changedDot(t, "parts"))],
+        ];
+      },
+      { make: () => new ChangeCards() },
+    ),
+    part("Meters", (t) =>
+      [
+        ["chip", 4],
+        ["memory", 62],
+        ["chip", 93],
+        ["memory", null],
+      ].map(([icon, used], i) => [
+        used === null ? "Not known" : `${used}%`,
+        meter(t, { id: `m${i}`, icon: `mods/tc-side/${icon}.svg`, high: 85 }, used),
+      ]),
+    ),
+    part("How an agent stands", (t) => [
+      ...WORK_STATES.map(({ id, name }) => [
+        name,
+        h_flex()
+          .h(14)
+          .items_center()
+          .child(stateMark(t, id, true)),
+      ]),
+      [
+        "On a tab, 3 docs",
+        h_flex()
+          .h(14)
+          .items_center()
+          .child(tabMark(t, { asks: 3, state: "blocked" })),
+      ],
+      ["In a crowd", h_flex().h(14).items_center().child(rowMark(t, "blocked"))],
+      [
+        "Just finished",
+        div()
+          .relative()
+          .size(20)
+          .child(bead(t, "bead", "before", 10, 10)),
+      ],
+    ]),
+    part("Letter of a choice", (t) => [
+      ["Picked", letterBox(t, "l1", "a", true)],
+      ["Not", letterBox(t, "l2", "b", false)],
+      ["Small, picked", letterBox(t, "l3", "a", true, SMALL_LETTER)],
+      ["Small", letterBox(t, "l4", "b", false, SMALL_LETTER)],
+    ]),
+    part("Kind of doc", (t) => DOCS.map((doc, i) => [`Doc ${i + 1}`, DocsMod.prototype.chip.call(null, t, doc)])),
+    part("Git", (t) => [
+      ...["A", "M", "D", "R", "U"].map((status) => [status, div().text_color(statusColor(status, t)).child(status)]),
+      [
+        "Lines",
+        h_flex()
+          .gap(6)
+          .child(lineCounts(t, { added: "+1,204", removed: "−40" }, TEXT)),
+      ],
+    ]),
+    part("Session in words", (t) => {
+      const who = (app) => [{ name: "nav-flicker", app }];
+      return [
+        ["In a line", h_flex().children(named(t, "Send to nav-flicker", who(CLAUDE)))],
+        ["Not known", h_flex().children(named(t, "Send to nav-flicker", who(null)))],
+        [
+          "Over two lines",
+          wide(
+            230,
+            namedLines(
+              t,
+              "nav-flicker has closed, so HQ gets these.",
+              ["nav-flicker", "HQ"].map((name) => ({ name, app: CLAUDE })),
+            ),
+          ),
+        ],
+      ];
+    }),
+    part("When", () => {
+      const now = { now: NOW };
+      return [
+        ["Today", words(clock(NOW))],
+        ["Yesterday", words(day(ago(1440), now))],
+        ["With its time", words(day(ago(1440), { ...now, time: true }))],
+        ["This week", words(day(ago(4800), now))],
+        ["Older", words(day(ago(57_600), now))],
+        ["In full", words(moment(NOW))],
+        ["Short", words(duration(180_000))],
+        ["Hours", words(duration(6_480_000))],
+        ["Days", words(duration(200_000_000))],
+        ["In a sentence", words(duration(180_000, { words: true }))],
+      ];
+    }),
+    part("How many", () => [
+      ["One", words(count(1, "file"))],
+      ["Thousands", words(count(1204, "file"))],
+      ["Alone", words(thousands(1204))],
+      ["Tight", words([950, 1204, 12_000, 1_240_000].map(compact).join("  "))],
+      ["Even digits", figures("1,111  8,888", TEXT)],
+      ["Keys, Windows", words(formatShortcut("ctrl-shift-p", false))],
+      ["Keys, macOS", words(formatShortcut("cmd-shift-p", true))],
+    ]),
+    part("A list with none", (t) => [
+      ["Loading", wide(280, notice("Loading changes…", t.dim))],
+      ["Empty", wide(280, notice("No files here", t.dim))],
+      [
+        "Nothing matches",
+        wide(280, notice(`No docs match ${quoted(LONG)}`, t.dim, textButton("clear", "Clear the search", t, none))),
+      ],
+      [
+        "Failed",
+        wide(
+          280,
+          notice(
+            failed("Couldn't load the docs", new Error("no such folder")),
+            t.error_words,
+            textButton("again", "Try again", t, none),
+          ),
+        ),
+      ],
+    ]),
+  ],
+};
+
+// ---- the five steps, and agents
+
+const WORKERS = {
+  id: "agents",
+  name: "Steps and agents",
+  parts: [
+    part(
+      "Steps in a row",
+      (t) =>
+        STEPS.map(([says, steps, status, wrong], i) => [
+          says,
+          stepLine(t, `s${i}`, steps, stepState(status, wrong), STATUS_PX),
+        ]),
+      { real: [12 / STEPS.length, "12 agents in the sidebar"] },
+    ),
+    part("Steps with names", (t) =>
+      STEPS.map(([says, steps, status, wrong], i) => [
+        says,
+        wide(310, namedSteps(t, `n${i}`, steps, stepState(status, wrong), 310)),
+      ]),
+    ),
+    part("In a table", (t) => [
+      [
+        "Three agents",
+        v_flex()
+          .gap(6)
+          .child(columnNames(STEPS[1][1], 64))
+          .children(
+            [1, 2, 3].map((i) => stepColumns(t, `t${i}`, STEPS[i][1], stepState(STEPS[i][2], STEPS[i][3]), 64)),
+          ),
+      ],
+    ]),
+    part("Where it stands, in a word", (t) =>
+      [
+        ["At work, no steps", { state: "working", steps: null, since: Date.now() - 6_480_000 }],
+        ["At a step", { state: "working", steps: STEPS[1][1] }],
+        ["Needs you", { state: "blocked", steps: null }],
+        ["Went wrong", { state: "wrong", steps: null }],
+      ].map(([says, given], i) => [says, statusWords(t, `sw${i}`, given)]),
+    ),
+    part("Where it stands", (t) =>
+      [
+        ["At work", "working", STEPS[1][1]],
+        ["Needs you", "blocked", STEPS[2][1]],
+        ["Shipped", "shipped", STEPS[7][1]],
+        ["No steps", "working", null],
+      ].map(([says, state, steps], i) => [
+        says,
+        statusBlock(t, `w${i}`, {
+          state,
+          steps,
+          since: Date.now() - 6_480_000,
+          now: stepState(state === "shipped" ? "idle" : state),
+        }),
+      ]),
+    ),
+    part(
+      "Card about an agent",
+      (t) => {
+        const facts = {
+          ...AGENT,
+          icon: picture(CLAUDE),
+          did: AGENT.did.map((one) => ({ ...one, icon: kindIcon(t, one.kind) })),
+        };
+        return [
+          ["Everything known", surface(t, agentCard(t, facts))],
+          ["Only a name", surface(t, agentCard(t, { id: "bare", name: "nav-flicker" }))],
+          [
+            "At work",
+            surface(
+              t,
+              agentCard(t, {
+                id: "work",
+                name: "nav-flicker",
+                state: "working",
+                says: "Working",
+                doing: "Running the tests",
+                context: { percent: 12, says: "Context 12% full" },
+              }),
+            ),
+          ],
+        ];
+      },
+      { real: [1 / 3, "one at a time"] },
+    ),
+    part("How full", (t) => [
+      ["Some", fullBar(t, { percent: 12 })],
+      ["Nearly", fullBar(t, { percent: 91, high: true })],
+      ["With its model", wide(300, cardMeter(t, { id: "meter", context: AGENT.context, model: AGENT.model }))],
+    ]),
+    part("Card about a review", (t) => [
+      ["Asked of you", surface(t, reviewCard(t, REVIEW))],
+      [
+        "Of a team, with no CI",
+        surface(
+          t,
+          reviewCard(t, { ...REVIEW, id: "team", removed: 0, files: 1, ci: null, mine: false, team: "Payments" }),
+        ),
+      ],
+    ]),
+  ],
+};
+
+// ---- questions
+
+const OWNER = { name: "nav-flicker", address: "k2", app: CLAUDE },
+  FAR = { name: LONG, address: "k1", app: CLAUDE },
+  GONE = { name: "nav-flicker", address: null, app: CLAUDE };
+const QUESTIONS = {
+  id: "questions",
+  name: "Questions, answers and entries",
+  parts: [
+    part("Card of a question", (t) =>
+      [
+        ["To answer", { ask: ASK, owner: OWNER, doc: "Which date goes on an invoice", when: clock(NOW) }],
+        ["The longest name", { ask: SHORT, owner: FAR, doc: "Which date goes on an invoice", when: clock(NOW) }],
+        ["Picked, with a note", { ask: ASK, owner: OWNER, answer: { pick: "b", note: "Only for new ones" } }],
+        ["Sent", { ask: ASK, owner: GONE, answer: { pick: "a", sent: NOW }, when: clock(NOW) }],
+        ["No choices, no session", { ask: OPEN, when: clock(NOW) }],
+      ].map(([says, given]) => [says, () => surface(t, questionCard(t, given))]),
+    ),
+    part("Card of a doc", (t) => [
+      [
+        "Two questions",
+        () =>
+          surface(
+            t,
+            docCard(t, {
+              title: "Which date goes on an invoice",
+              owner: FAR,
+              task: TASK,
+              when: clock(NOW),
+              why: "You asked on 12/23.",
+              ask: "7 and 8",
+              questions: [ASK, { ...SHORT, id: "8" }],
+            }),
+          ),
+      ],
+      [
+        "Nothing to pick",
+        () =>
+          surface(
+            t,
+            docCard(t, {
+              title: "Words for the banner",
+              when: clock(NOW),
+              ask: "Read the draft",
+              points: ["It asks for one thing.", "It fits one line."],
+            }),
+          ),
+      ],
+    ]),
+    part("Answered", (t) => [
+      ["From the log", surface(t, answeredCard(t, DECIDED.answers[0], { owner: OWNER, when: clock(NOW) }))],
+      ["In Activity", surface(t, answersStory(t, DECIDED))],
+      [
+        "A choice that won",
+        wide(
+          280,
+          choiceRow(
+            t,
+            { letter: "a", words: "The day it was first sent", won: true },
+            { wide: 16, high: 19, gap: 6 },
+            words,
+          ),
+        ),
+      ],
+      [
+        "One that lost",
+        wide(
+          280,
+          choiceRow(
+            t,
+            { letter: "b", words: "The day it was sent again", won: false },
+            { wide: 16, high: 19, gap: 6 },
+            words,
+          ),
+        ),
+      ],
+    ]),
+    part("What a red card asks", (t) => {
+      const ask = (says) => {
+        const { lines, tip } = askIn(t, says, 340);
+        return wide(
+          340,
+          v_flex()
+            .id(`says-${says}`)
+            .children(lines)
+            .map(tipOn(t, `says-${says}`, tip)),
+        );
+      };
+      return [
+        ["Short", ask("Push it to main?")],
+        [
+          "Two lines, then cut",
+          ask(
+            "Should the export stop at the first invoice it can't read, or skip it, write its number down and go on to the next one until it has been through all 1,204?",
+          ),
+        ],
+      ];
+    }),
+    part("An entry in Activity", (t) => {
+      const now = Date.now(),
+        entry = { id: "e1", kind: "shipped", title: TASK, more: "", at: ago(20), by: "nav-flicker", links: [] },
+        text = (el) => div().w(308).text_color(t.dim).child(el);
+      return [
+        ["Whose it is", text(credit(t, entry, now, "claude", true))],
+        [
+          "Days ago, closed",
+          text(credit(t, { ...entry, id: "e2", at: ago(60 * 24 * 4), by: "move-saved-cards-to-new-checkout" }, now)),
+        ],
+        [
+          "Its story",
+          v_flex()
+            .w(308)
+            .gap(8)
+            .children(story(t, "story", entry, GIST, { room: 308 })),
+        ],
+        [
+          "Decided in your words",
+          v_flex()
+            .w(308)
+            .children(
+              story(t, "own", { ...entry, kind: "decided", more: "Keep the old links until March." }, null, {
+                room: 308,
+              }),
+            ),
+        ],
+        [
+          "Joined down a day",
+          v_flex()
+            .line_height(WORDS_TALL)
+            .children(
+              ["shipped", "decided", "wrong"].map((kind, i) =>
+                h_flex()
+                  .relative()
+                  .h(28)
+                  .gap(8)
+                  .items_center()
+                  .children(joint(t, { last: i === 2, top: 7 }))
+                  .child(kindIcon(t, kind))
+                  .child(["Shipped the nav", "Kept the old links", "The deploy failed"][i]),
+              ),
+            ),
+        ],
+      ];
+    }),
+    part("An entry's gist", (t) => [
+      [
+        "What shipped",
+        v_flex()
+          .w(308)
+          .gap(8)
+          .children(gistLines(t, "gist", GIST, { room: 308 })),
+      ],
+      [
+        "What went wrong",
+        v_flex()
+          .w(308)
+          .gap(8)
+          .children(gistLines(t, "wrong", WRONG, { room: 308 })),
+      ],
+      [
+        "How long it took",
+        wide(
+          320,
+          v_flex().children(
+            tookLine(t, "took", {
+              took: {
+                asked: { at: ago(300) },
+                started: { at: ago(180) },
+                ready: { at: ago(60) },
+                live: { at: ago(5) },
+              },
+            }),
+          ),
+        ),
+      ],
+    ]),
+    part("Shipped today", (t) => [
+      [
+        "",
+        surface(
+          t,
+          shippedCard(
+            t,
+            [1, 2, 3].map((id) => ({
+              entry: { id, at: ago(id * 40), by: "nav-flicker" },
+              words:
+                id === 2
+                  ? `The banner asks customers to check their email before the first order`
+                  : "The nav waits for the session",
+            })),
+            none,
+          ),
+          390,
+        ),
+      ],
+    ]),
+  ],
+};
+
+// ---- Home's own cards, drawn by Home
+
+const HOME_PX = 884;
+// Only what a part is about, so it's timed alone.
+const make = () => {
+  const page = new HomePage({ entries: [], asks: [], ready: true });
+  page.views.settle = none;
+  return page;
+};
+const home = (t, v, cx, sections, given) => {
+  const it = v.made;
+  const was = { ...ON_HOME },
+    at = Date.now();
+  Object.assign(ON_HOME, { main: sections, more: [], side: [], halves: [] });
+  setShared(NEEDS, {
+    at,
+    open: ITEMS.length,
+    older: 0,
+    quiet: null,
+    light: { hue: null, waiting: 0 },
+    items: ITEMS,
+    went: [],
+    ...given?.needs,
+  });
+  setShared(WORK, { at, agents: AGENTS, loose: [], reviews: [], listed: [], ...given?.work });
+  try {
+    return it.draw(
+      t,
+      "home",
+      {
+        width: given?.width ?? HOME_PX,
+        height: 2000,
+        top: 12,
+        motion: v.motion,
+        docs: DOCS,
+        chip: (t, doc) => DocsMod.prototype.chip.call(null, t, doc),
+        show: none,
+        actionOn: () => null,
+        follow: none,
+        cheer: () => "Nothing waits, and nobody is stuck.",
+      },
+      cx,
+    );
+  } finally {
+    Object.assign(ON_HOME, was);
+  }
+};
+const HOMES = {
+  id: "home",
+  name: "Home",
+  parts: [
+    part(
+      "What needs you",
+      (t, v, cx) => [
+        [
+          "Five kinds, the longest name, two questions in one doc",
+          div()
+            .w(HOME_PX)
+            .h(640)
+            .child(home(t, v, cx, [needs])),
+        ],
+      ],
+      { make, real: [1, "5 cards"] },
+    ),
+    part(
+      "Agents",
+      (t, v, cx) => [
+        [
+          "Three, and an idle one that has only its count",
+          div()
+            .w(HOME_PX)
+            .h(420)
+            .child(home(t, v, cx, [agents])),
+        ],
+      ],
+      { make, real: [3, "12 agents"] },
+    ),
+    part(
+      "All clear",
+      (t, v, cx) => [
+        [
+          "",
+          div()
+            .w(HOME_PX)
+            .h(110)
+            .child(
+              home(t, v, cx, [needs], {
+                needs: { open: 0, items: [], quiet: { kind: "clear", says: "Nothing needs you" } },
+              }),
+            ),
+        ],
+      ],
+      { make },
+    ),
+  ],
+};
+
+// ---- light and metal, and a doc
+
+const READING = 640;
+const LIGHT = {
+  id: "reading",
+  name: "Light, and a page to read",
+  parts: [
+    part("The lamp", (t) => {
+      const light = (id, hue, waiting) =>
+        div()
+          .relative()
+          .w(270)
+          .h(96)
+          .overflow_hidden()
+          .rounded(lookOf(t).corner)
+          .border_1()
+          .border_color(lookOf(t).rule)
+          .child(lamp(t, id, { hue, waiting, x: 60, reach: 130 }))
+          .child(div().p(10).child("Words on it"));
+      return [
+        ["One waits", light("lamp-one", "needs", 1)],
+        ["Five wait", light("lamp-five", "needs", 5)],
+        ["All clear", light("lamp-clear", "clear")],
+        ["No light", light("lamp-none", null)],
+        [
+          "In the row over a page",
+          div()
+            .relative()
+            .w(270)
+            .h(34)
+            .overflow_hidden()
+            .child(headLamp(t, { id: "lamp-head", hue: "needs", waiting: 2, x: 60 }, 270)),
+        ],
+        [
+          "At the top of the page itself",
+          div()
+            .relative()
+            .w(270)
+            .h(64)
+            .overflow_hidden()
+            .child(pageLamp(t, { id: "lamp-page", hue: "needs", waiting: 2 }, 270)),
+        ],
+        [
+          "The top of a scrolled page",
+          div()
+            .relative()
+            .w(270)
+            .h(40)
+            .overflow_hidden()
+            .child(div().absolute().left(10).top(-6).child("A line on its way under the row"))
+            .child(pageEdge(t, true, 270)),
+        ],
+        [
+          "The row over a scrolled page",
+          div()
+            .relative()
+            .w(270)
+            .h(60)
+            .overflow_hidden()
+            .child(
+              div()
+                .absolute()
+                .left(10)
+                .top(26)
+                .children(["A line on its way under it", "The next one"].map((line) => div().child(line))),
+            )
+            .child(headEdge(t, true, 270)),
+        ],
+      ];
+    }),
+    part(
+      "A doc",
+      (t, v, cx) => {
+        const { blocks, codes } = v.made,
+          act = { label: "Type into hq", tip: "", click: none },
+          at = { column: READING, left: 40, height: 1000 };
+        const half = blocks.findIndex((block) => block.kind === "code"),
+          column = (from, to) =>
+            div()
+              .relative()
+              .w(READING)
+              .ml(40)
+              .children(from ? [] : [codes.ruler(cx)])
+              .children(
+                blocks.slice(from, to).map((block, k) =>
+                  drawPiece(t, `doc-${from + k}`, blocks, from + k, at, {
+                    onLink: none,
+                    picture: () => ({}),
+                    code:
+                      block.kind === "code"
+                        ? { ...codes.at("parts", block), act: block.text.startsWith("```\n") ? act : null }
+                        : null,
+                    copy: { on: from + k === 0, done: false, over: none, click: none },
+                  }),
+                ),
+              );
+        return [
+          ["Words", column(0, half)],
+          ["Code, and a picture that's gone", column(half)],
+        ];
+      },
+      { make: () => ({ blocks: docOf(DOC).blocks, codes: new CodeButtons(new SectionLinks(() => "")) }) },
+    ),
+  ],
+};
+
+// ---- the small things again, with room beside each that board.mjs fills with the same pixels four times as big
+
+const ZOOM = {
+  id: "small",
+  name: "Small things, four times as big",
+  alone: true,
+  parts: Object.entries(SMALL_THINGS).map(([kind, cells]) =>
+    part(
+      kind,
+      (t, v) => {
+        const { at, tall } = placed(cells, ROOM.wide);
+        return [
+          [
+            "",
+            div()
+              .relative()
+              .w(ROOM.wide)
+              .h(tall)
+              .children(
+                cells.flatMap(({ says, w, h, draw }, i) => [
+                  div()
+                    .absolute()
+                    .left(at[i].caption.x)
+                    .top(at[i].caption.y)
+                    .text_size(11)
+                    .text_color(t.dim)
+                    .whitespace_nowrap()
+                    .child(says),
+                  h_flex()
+                    .absolute()
+                    .left(at[i].small.x)
+                    .top(at[i].small.y)
+                    .w(w)
+                    .h(h)
+                    .justify_center()
+                    .items_center()
+                    .overflow_hidden()
+                    .child(draw(t, v)),
+                ]),
+              ),
+          ],
+        ];
+      },
+      { cells },
+    ),
+  ),
+};
+
+export const SECTIONS = [TOKENS, ICON_SET, BUTTONS, FLOATS, ROWS, WORKERS, QUESTIONS, HOMES, LIGHT, ZOOM];

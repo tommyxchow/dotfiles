@@ -1,0 +1,260 @@
+// The words and facts the board draws the parts with. The hard cases are real ones: the longest name a session can have, one
+// with no session, a doc with two questions, and a time as wide as they get. The clock stands still, so two runs look alike.
+
+import { parseDoc } from "./docs/docs.js";
+import { stepsOf } from "./shared/steps.js";
+
+// 11:10pm today: the widest a time gets, and late enough that everything else today was before it.
+export const NOW = new Date().setHours(23, 10, 0, 0);
+export const ago = (minutes) => NOW - minutes * 60_000;
+
+export const LONG = "customer-email-verification-runs", // Herdr takes 32 letters.
+  SENTENCE = "Which date goes on an invoice that was sent, came back, and went out again a week later?",
+  TASK = "Stop the nav flicker on sign-in";
+export const CLAUDE = { name: "Claude Code", icon: "icons/claude.svg", tint: false, agent: true },
+  CODEX = { name: "Codex", icon: "icons/codex.svg", tint: false, agent: true },
+  OPENCODE = { name: "OpenCode", icon: "icons/opencode.svg", tint: true, agent: true };
+
+export const GIST = {
+    title: "",
+    says: ["The list keeps its place now"],
+    points: [
+      { lead: "Rows", words: "stay under the pointer while you read them, however many come in above" },
+      { lead: "The count opens the list", words: "" },
+    ],
+    more: 0,
+    state: null,
+  },
+  WRONG = {
+    ...GIST,
+    says: [],
+    points: [{ lead: "Keep the list's place", words: "" }],
+    more: 2,
+    state: { words: "It hasn't passed since", good: false },
+  };
+
+// The five steps at each point: begun, partway, stuck, shipped with some skipped, and shipped with each thing CI can come to.
+const ci = (state, says) => ({ state, says, url: null });
+export const STEPS = [
+  ["Plan", stepsOf({ now: "plan" }), "working"],
+  ["Build", stepsOf({ now: "build", done: ["plan"], expected: ["review", "uat"] }), "working"],
+  ["Review, needs you", stepsOf({ now: "review", done: ["build"] }), "blocked"],
+  ["UAT, went wrong", stepsOf({ now: "uat", done: ["plan", "build", "review"] }), "idle", true],
+  [
+    "To ship, waits on CI",
+    stepsOf({ now: "shipped", done: ["plan", "build", "review"], ci: ci("running", "Waiting on GitHub for CI") }),
+    "idle",
+  ],
+  [
+    "Review, CI failed",
+    stepsOf({ now: "review", done: ["plan", "build"], ci: ci("failed", "CI failed on Windows") }),
+    "idle",
+    true,
+  ],
+  ["Shipped, some skipped", stepsOf({ now: null, done: ["build"] }), "idle"],
+  ...[
+    ["passed", "CI passed"],
+    ["running", "CI running"],
+    ["failed", "CI failed on Windows"],
+    ["unrun", "GitHub had no Mac for CI"],
+  ].map(([state, says]) => [
+    says,
+    stepsOf({ now: null, done: ["plan", "build", "review", "uat"], ci: ci(state, says) }),
+    "idle",
+    state === "failed",
+  ]),
+];
+
+export const AGENT = {
+  id: "full",
+  name: LONG,
+  icon: null,
+  state: "blocked",
+  now: "blocked",
+  says: "Needs you since 11:10pm",
+  task: TASK,
+  steps: STEPS[2][1],
+  doing: "Push it to main?",
+  said: SENTENCE,
+  context: { percent: 91, says: "Context 91% full", high: true },
+  model: "Opus 5.6, high",
+  work: [
+    { icon: "mods/tc-docs/check.svg", color: "#66800b", says: "3 commits to push" },
+    {
+      icon: "mods/workspace-chrome/square-pen.svg",
+      color: "#878580",
+      says: "not committed",
+      counts: { added: "+1,204", removed: "−40" },
+    },
+  ],
+  did: [{ id: 1, kind: "shipped", title: "The banner asks customers to check their email", at: "3:40pm" }],
+};
+export const REVIEW = {
+  id: "review",
+  name: "Show tax on the order page",
+  number: 228,
+  repo: "shop",
+  by: "Ada Lovelace",
+  added: 1204,
+  removed: 41,
+  files: 12,
+  mine: true,
+  team: null,
+  asked: Date.now() - 50 * 3_600_000, // The card counts back from the real clock.
+  ci: { icon: "mods/tc-side/circle-x.svg", hue: "wrong", says: "CI failed" },
+};
+
+const options = [
+  {
+    letter: "a",
+    label: "The day it was first sent",
+    why: "It matches the customer's copy; drops the later date.",
+    recommended: true,
+  },
+  { letter: "b", label: "The day it was sent again", why: "Reports then count it in the wrong month." },
+];
+export const ASK = { id: "7", title: SENTENCE, options },
+  SHORT = { id: "165", title: "Which red?", options: options.map((one) => ({ ...one, why: "" })) },
+  OPEN = { id: null, title: "What should the banner say?", options: [] };
+export const DECIDED = {
+  title: TASK,
+  more: "20. What shows while it waits? Picked a, the nav's own shape. Over b, an empty bar; c, the old links.",
+  answers: [
+    { id: "20", key: "20", title: "What shows while it waits?", pick: "a", says: "the nav's own shape", note: "" },
+  ],
+};
+
+// ---- Home: what the sidebar shares with it, and the docs its cards are for.
+
+const doc = (name, text) => ({
+  ...parseDoc(`~/docs/${name}/plan.md`, text, 2026),
+  key: `~/docs/${name}/plan.md`,
+  path: `/docs/${name}/plan.md`,
+  at: ago(30),
+});
+const question = (n, title) =>
+  `## ${n}. ${title}\n\n- **a. Keep it.** It stays as it is.\n- **b. The day it was first sent, on every copy.** Recommended: customers already have that one.\n`;
+const page = (title, verdict, questions) =>
+  `# ${title}\n\nVerdict: ${verdict}\n\n**Why you have this:** you asked on 12/23.\n\n${questions.map(([n, says]) => question(n, says)).join("\n")}`;
+export const DOCS = [
+  doc(
+    "invoice-dates",
+    page("Which date goes on an invoice", "needs you: two choices about dates", [
+      [7, SENTENCE],
+      [8, "What do old invoices show?"],
+    ]),
+  ),
+  doc("nav-flicker", page(TASK, "needs you: pick what shows while it waits", [[20, "What shows while it waits?"]])),
+  doc("banner", page("Words for the banner", "needs you: read the draft and say if it's right", [])),
+];
+const item = (kind, id, title, more) => ({
+  id,
+  kind,
+  title,
+  from: null,
+  doc: null,
+  at: NOW,
+  path: null,
+  question: null,
+  pick: null,
+  why: null,
+  address: null,
+  ...more,
+});
+export const ITEMS = [
+  item("agent", "agent full", "Push it to main?", { from: LONG, address: "k1" }),
+  item("doc", "doc 1", "Answer 7 and 8", { doc: DOCS[0].title, path: DOCS[0].path, from: LONG, address: "k1" }),
+  item("doc", "doc 2", "Answer 20", { doc: DOCS[1].title, path: DOCS[1].path, from: "nav-flicker", address: "k2" }),
+  item("doc", "doc 3", "Read the draft and say if it's right", { doc: DOCS[2].title, path: DOCS[2].path }),
+  item("question", "q 165", "Which red goes on a card that needs you?", {
+    number: "165",
+    question: "165",
+    from: "hq",
+    address: "hq",
+    pick: "a. The one the Inbox has",
+    why: "One red means one thing.",
+  }),
+];
+const agent = (address, name, state, at, more = {}) => ({
+  address,
+  name,
+  app: { icon: CLAUDE.icon, tint: false },
+  state,
+  since: ago(at),
+  says: null,
+  task: TASK,
+  said: null,
+  steps: STEPS[1][1],
+  wrong: state === "wrong",
+  holds: [],
+  work: [],
+  did: [],
+  finished: null,
+  ...more,
+});
+export const AGENTS = [
+  agent("k1", LONG, "blocked", 12, {
+    says: "Push it to main?",
+    task: "Ask new customers to check their email before their first order",
+    steps: STEPS[2][1],
+    holds: ["+1,204 −40 in 3 commits to push"],
+  }),
+  agent("k2", "nav-flicker", "working", 95, {
+    says: "Running the tests",
+    finished: { title: "The nav waits for the session", at: ago(140), kind: "shipped" },
+  }),
+  agent("k3", "tax", "wrong", 30, {
+    says: "CI failed on Windows",
+    steps: STEPS[5][1],
+    app: { icon: CODEX.icon, tint: false },
+  }),
+  agent("k4", "x", "idle", 300, { task: null, steps: null }),
+];
+
+export const DOC = `## A heading in a doc
+
+Body text with **bold words**, \`code\` in a line and [a link](https://example.com).
+
+### A smaller heading
+
+- A point in a list.
+- A second one, long enough to go on to another line, so the space between its lines shows beside the space between points.
+
+1. A numbered one.
+
+> A quote from somewhere else.
+
+| Step | Failed | Time |
+|---|---|---|
+| Read | 0 | 80 ms |
+| Check | 1,204 | 1.4 s |
+
+\`\`\`js
+const to = invoice.customer.email.trim();
+\`\`\`
+
+\`\`\`js title="src/customers/invoices/verification/email-banner-with-a-retry-and-a-very-long-name.test.js"
+await sendTheInvoiceAgain({ to: invoice.customer.email.trim(), from: "billing@example.com", subject: "Your invoice for December" });
+\`\`\`
+
+\`\`\`diff
+-  const to = invoice.email;
++  const to = invoice.customer.email.trim();
+\`\`\`
+
+\`\`\`
+A note with no language, long enough to wrap, whose lines run to the box's edge under its buttons and not only beside them.
+
+1. Read the invoices.
+2. Check each one.
+3. Send the ones that failed.
+
+https://example.com/shop/actions/runs/20418834417/attempts/3/checks/check_suite_focus/20418834417/20418834417/step
+
+Then say how many went out.
+Then say how many didn't.
+Then stop.
+\`\`\`
+
+![A picture that is gone](gone.png)
+`;

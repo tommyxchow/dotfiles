@@ -6,11 +6,12 @@
 #   photos.sh before <screen>...   the code on main that this branch started
 #                                  from, so it's right even after an edit
 #   photos.sh after <screen>...    this checkout as it is now
-#   photos.sh parts [scene]...     every part of our screens on one page, in this
-#                                  checkout: the shared ones in each state, and
-#                                  the same thing as each screen draws it, side
-#                                  by side. It takes about four minutes, and one
-#                                  of parts/same.mjs's scenes, half of one.
+#   photos.sh parts [scene]...     the same thing as each of our screens draws it,
+#                                  side by side on one page, in this checkout. It
+#                                  takes about three minutes, and one of
+#                                  parts/same.mjs's scenes, half of one. The parts
+#                                  themselves are on the board, `node board.mjs`,
+#                                  which takes half a minute.
 #   photos.sh heavy [scene]...     our screens with far too much in them, and
 #   photos.sh few [scene]...       with next to nothing, for what grows without
 #                                  end or looks lost.
@@ -244,7 +245,7 @@ open_window() {
   app tab.close --id "$first" --confirmed true
   hq_tab="$hq"
   hq_pane="$(listed '.spaces[].tabs[].terminals[] | select(.name == "hq").pane')"
-  half="" docs="" parts=""
+  half="" docs=""
 }
 
 home_mod() { if [ -d "$tree/herdr-app/mods/tc-home" ]; then echo tc-home; else echo tc-docs; fi; }
@@ -289,13 +290,6 @@ docs_tab() {
   fi
 }
 
-# The page of shared parts, in a tab of its own.
-parts_tab() {
-  if [ -n "$parts" ]; then app tab.select --id "$parts"; return; fi
-  app tab.new --mod tc-parts --name Parts
-  parts="$(printf '%s' "$said" | jq -r .tab)"
-  pause 2 # Its page can be turned once it has loaded.
-}
 
 # The search, or Herdr's own command list in a set from before it.
 open_search() {
@@ -316,7 +310,6 @@ arrange() {
     search) docs_tab off; home_half off; side_panel off; sidebar "$OPEN"; open_search ;;
     page) home_half off; side_panel off; sidebar "$OPEN"; docs_tab on ;;
     open) docs_tab off; home_half off; side_panel off; sidebar "$OPEN" ;;
-    parts) home_half off; side_panel off; sidebar "$OPEN"; parts_tab ;;
   esac
 }
 
@@ -336,13 +329,9 @@ check_size() {
     printf 'photos.sh: the %s photos are %s, since this screen has no room for more\n' "$2" "$got" >&2
 }
 
-# Puts the page of shared parts in the window's copy, and the probe that finds and presses things in each of our mods.
-put_parts() {
+# Puts the probe that finds and presses things in the window's copy of each of our mods.
+put_probe() {
   local mods="$work/home/try/home/mods" mod
-  if [ "$set_name" = parts ]; then
-    mkdir -p "$mods/tc-parts/shared"
-    cp "$here"/shared/*.js "$mods/tc-parts/shared/" && cp "$here/parts/tc-parts"/* "$mods/tc-parts/" || die "couldn't copy the page of parts"
-  fi
   for mod in "$mods"/tc-*/; do
     cp "$here/parts/probe.js" "$mod/shared/probe.js" && mv "$mod/main.js" "$mod/own.js" || die "couldn't put the probe in $mod"
     cat > "$mod/main.js" <<JS
@@ -378,7 +367,7 @@ more_agents() {
 # Photographs each scene of parts/same.mjs in both themes, and once more with what it names filled in, which says where each is.
 photograph_parts() {
   local home="$work/home/try/home" scene setup command look
-  put_parts
+  put_probe
   more_agents
   same() { node "$here/parts/same.mjs" "$@" || die "parts/same.mjs $1 failed"; }
   # Herdr takes a mod's new code within a second, and lists the new sessions.

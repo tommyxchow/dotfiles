@@ -49,32 +49,37 @@ export function decodePng(buf) {
     pos += 12 + len;
   }
   const raw = inflateSync(Buffer.concat(idat));
+  // Unfiltered in place, a loop for each filter, since a 4K frame has 33 million bytes.
   const stride = width * channels,
     out = Buffer.alloc(width * height * 4, 255);
-  let prev = Buffer.alloc(stride),
-    row = Buffer.alloc(stride);
   for (let y = 0; y < height; y++) {
-    const filter = raw[y * (stride + 1)],
-      line = raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1));
-    for (let x = 0; x < stride; x++) {
-      const left = x >= channels ? row[x - channels] : 0,
-        up = prev[x],
-        upLeft = x >= channels ? prev[x - channels] : 0;
-      let predictor = 0;
-      if (filter === 1) predictor = left;
-      else if (filter === 2) predictor = up;
-      else if (filter === 3) predictor = (left + up) >> 1;
-      else if (filter === 4) {
-        const p = left + up - upLeft,
-          pa = Math.abs(p - left),
-          pb = Math.abs(p - up),
-          pc = Math.abs(p - upLeft);
-        predictor = pa <= pb && pa <= pc ? left : pb <= pc ? up : upLeft;
+    const at = y * (stride + 1) + 1,
+      end = at + stride,
+      over = at - stride - 1,
+      filter = raw[at - 1];
+    if (filter === 1) for (let i = at + channels; i < end; i++) raw[i] += raw[i - channels];
+    else if (filter === 2 && y) for (let i = at, up = over; i < end; i++, up++) raw[i] += raw[up];
+    else if (filter === 3)
+      for (let i = at, up = over; i < end; i++, up++)
+        raw[i] += ((i < at + channels ? 0 : raw[i - channels]) + (y ? raw[up] : 0)) >> 1;
+    else if (filter === 4)
+      for (let i = at, up = over; i < end; i++, up++) {
+        const a = i < at + channels ? 0 : raw[i - channels],
+          b = y ? raw[up] : 0,
+          c = i < at + channels || !y ? 0 : raw[up - channels],
+          pa = Math.abs(b - c),
+          pb = Math.abs(a - c),
+          pc = Math.abs(a + b - 2 * c);
+        raw[i] += pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
       }
-      row[x] = (line[x] + predictor) & 255;
-    }
-    for (let x = 0; x < width; x++) row.copy(out, (y * width + x) * 4, x * channels, x * channels + channels);
-    [prev, row] = [row, prev];
+    let to = y * width * 4;
+    if (channels === 4) raw.copy(out, to, at, end);
+    else
+      for (let i = at; i < end; i += 3, to += 4) {
+        out[to] = raw[i];
+        out[to + 1] = raw[i + 1];
+        out[to + 2] = raw[i + 2];
+      }
   }
   return { width, height, data: out };
 }
