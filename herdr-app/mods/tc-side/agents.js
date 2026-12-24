@@ -55,7 +55,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { focused, machines, hc, run, shared, setAgentOrder, window } from "herdr";
-import { terminals, spaces } from "./shared/one-read.js";
+import { onceADraw, terminals, spaces } from "./shared/one-read.js";
 import { beingRedone } from "./answering.js";
 import { Finished, closePx } from "./finished.js";
 import { GROUP_H, GROUP_TOP, HELD, HOLDING, SHOW, SIDES_PX, isHq, nameOf, spoken } from "./parts.js";
@@ -66,7 +66,7 @@ import { LEAVE, LEAVE_GAP, leaveOf, leaveWords } from "./shared/leave.js";
 import { textPx } from "./shared/lines.js";
 import { Finishes, bead } from "./shared/finish.js";
 import { TEXT, ICON, lookOf, nested } from "./shared/look.js";
-import { inProject, projectOf, showOnly, usualIn } from "./shared/projects.js";
+import { inProject, isMany, projectOf, showOnly, usualIn } from "./shared/projects.js";
 import { NAME_GAP } from "./shared/session-line.js";
 import { NO_FILL, foldArrow, lights } from "./shared/motion.js";
 import { agentsNow, isLimited, shownStatus, waitingOn, waitingOnly } from "./shared/waiting.js";
@@ -83,6 +83,7 @@ import {
   statusWords,
   stepLight,
   stepLine,
+  whenOf,
 } from "./shared/steps-view.js";
 import { tipOn } from "./shared/tip.js";
 import { goToSession } from "./shared/doc-session.js";
@@ -872,6 +873,26 @@ export class AgentList {
       .child(div().min_w(0).truncate().text_color(t.foreground).child(says));
   }
 
+  // All that `row` draws one with no helpers from but the colors, so the others aren't drawn again each time one of them says something.
+  // None for one that's drawn each time: HQ, whose line has the whole setup's news, one under the pointer or with its card up, and
+  // one whose bead is on its way.
+  lookOfRow(a, { detail, tab }, byPriority) {
+    const id = `agent-${a.address}`,
+      { cards } = this;
+    if (this.isHq(a) || this.hovered === a.address || this.finishes.at(a.address)) return null;
+    if (cards.on === id || cards.hand.last?.id === id) return null;
+    const k = this.byAddr.get(a.address),
+      { steps, wrong } = this.work?.of(k) ?? {},
+      state = this.marked(k, a.status),
+      since = this.since(k, state, steps);
+    return JSON.stringify([
+      [a.status, a.focused, a.pinned, a.pane, a.program, a.space_name, a.tab_name, detail, tab, byPriority],
+      [this.width, machineOf(a.address), projectOf(a), this.usual, isMany()],
+      [state, steps, wrong, since && whenOf(since, Date.now())],
+      [k?.parent && this.git[k.cwd], this.waitsOnYou(k, a.status), this.says(k, a.status), modelLine(k)],
+      a.status === "idle" && this.unfinished(k),
+    ]);
+  }
   row(t, a, { detail, tab }, members, now, byPriority, folded, forced, ring = true) {
     const toggle = (_e, cx) => {
       cx.stop_propagation();
@@ -1084,8 +1105,11 @@ export class AgentList {
     return plain ? row : this.carded(t, k, row, { name: helperName(k), status, since: at ? Date.now() - at : null });
   }
 
-  // Every agent with a row as it's shown now, and the helpers of each.
+  // Every agent with a row as it's shown now, and the helpers of each. The list, the tabs' marks and Home each ask.
   current(all) {
+    return onceADraw(this, () => this.currentNow(all));
+  }
+  currentNow(all) {
     this.redone = beingRedone();
     this.yours = shared(YOURS) ?? {};
     this.byAddr = new Map(all.map((k) => [k.address, k]));
@@ -1373,7 +1397,10 @@ export class AgentList {
         return [
           kids.length || this.within || !this.views
             ? draw(t)
-            : this.views.row(t, `agent-${a.address}`, draw, { over: [this.ringOver(t, a), this.lightOver(t, a)] }),
+            : this.views.row(t, `agent-${a.address}`, draw, {
+                over: [this.ringOver(t, a), this.lightOver(t, a)],
+                look: this.lookOfRow(a, titles.get(a.address), byPriority),
+              }),
           ...t.motion.folded(`helpers-${a.address}`, !folded, () =>
             kids.map((k) => this.subRow(t, a.address, k, shown, listed)),
           ),

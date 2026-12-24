@@ -95,3 +95,12 @@ test("a draw asks Herdr for a list once, and a press, a timer or the next draw h
   });
   assert.equal(went, 2);
 });
+
+test("what several parts of a draw each work out is worked out once for it, and afresh anywhere else", async () => {
+  host.reset();
+  const { inDraw, oneRead, onceADraw } = await loadMod("../shared/one-read.js"),
+    key = {};
+  let made = 0;
+  const ask = () => onceADraw(key, () => ++made);
+  assert.deepEqual([inDraw(() => [ask(), ask()]), inDraw(ask), ask(), oneRead(ask)], [[1, 1], 2, 3, 4]);
+});

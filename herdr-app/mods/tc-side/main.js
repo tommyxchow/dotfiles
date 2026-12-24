@@ -83,6 +83,7 @@ import { Motion, afterScroll, foldArrow, lights, swap } from "./shared/motion.js
 import { keysFor } from "./shared/shortcut.js";
 import { tipOn } from "./shared/tip.js";
 import { YOURS, rowMark } from "./shared/work-states.js";
+import { inDraw } from "./shared/one-read.js";
 import { RowViews, onView } from "./shared/row-views.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 
@@ -218,9 +219,12 @@ export default class SheetSide extends View {
           this.split.still.tick(cx);
           // Home leaves out what's in sight here, so it hears of that at once: a second on, its rows would go long after the sidebar opened.
           const sight = this.sections?.inSight().join();
-          home?.tick(Date.now(), sight !== this.sight);
+          // Together, since most of them start from the same list of agents.
+          inDraw(() => {
+            home?.tick(Date.now(), sight !== this.sight);
+            for (const one of marks) one.tick();
+          });
           this.sight = sight;
-          for (const one of marks) one.tick();
           if (this.agents) {
             fitRail();
             this.sections.work.ahead(cx);

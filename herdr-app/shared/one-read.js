@@ -58,6 +58,12 @@ const once = (now) => () => {
   if (!held.has(now)) held.set(now, now());
   return held.get(now);
 };
+// And for what's worked out from them, under `key`, which several of the things done in one draw each want.
+export function onceADraw(key, make) {
+  if (!under() || !held.drawn) return make();
+  if (!held.has(key)) held.set(key, make());
+  return held.get(key);
+}
 export const terminals = once(terminalsNow),
   agents = once(agentsNow),
   panes = once(panesNow),

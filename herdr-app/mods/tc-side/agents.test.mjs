@@ -12,6 +12,7 @@ import {
   focus_handle,
   nested,
 } from "../../test/fake-host.mjs";
+import { keepRows } from "../../test/kept-rows.mjs";
 
 // Runs each task a list spawns, so a test can wait for the badge script.
 function context() {
@@ -569,4 +570,94 @@ test("a session with only a command running that waits on you counts as its row 
   };
   assert.deepEqual(await count({ says: "Try it on your phone", alone: true }), [["t1"], 1]);
   assert.deepEqual(await count({ says: "Answer 10: Menu look", question: "10" }), [[], 1]);
+});
+
+test("an agent's row that's kept shows what it would if it were drawn again, whatever changed", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const one = (address, status, extra = {}) => ({
+    address,
+    state: "live",
+    program: claude,
+    status,
+    name: address,
+    ...extra,
+  });
+  reset({
+    agents: [agent("t1", "working"), agent("t2", "idle"), agent("t3", "blocked")],
+    terminals: [one("t1", "working", { report: { msg: "Reading" } }), one("t2", "idle"), one("t3", "blocked")],
+    spaces: space(["tab-t1", "tab-t2", "tab-t3"]),
+    window: { visible: true, active: true },
+    sidebarWidth: 420,
+    shared: { "agents.sort": "priority" },
+  });
+  const { default: SheetSide } = await loadMod("tc-side/main.js"),
+    { cx, over } = context(),
+    side = new SheetSide(),
+    { state } = host;
+  side.init({}, cx);
+  side.agents.idleOpen = true;
+  const { views } = side.agents,
+    told = [],
+    { notify } = cx;
+  cx.notify = (row) => {
+    if (row) told.push([...views.views].find(([, own]) => own.entity === row)?.[0]);
+    return notify(row);
+  };
+  const draw = () => {
+      side.render(cx);
+      over();
+      t.mock.timers.tick(300);
+    },
+    stale = keepRows(cx, views, draw);
+  assert.deepEqual(stale(), []);
+  assert.deepEqual([...views.views.keys()].filter((id) => /^agent-t/.test(id)).sort(), [
+    "agent-t1",
+    "agent-t2",
+    "agent-t3",
+  ]);
+  told.length = 0;
+  draw();
+  assert.deepEqual(
+    told.filter((id) => /^agent-t/.test(id)),
+    [],
+    "nothing changed",
+  );
+  const change = (address, now) => {
+    state.agents = state.agents.map((a) => (a.address === address ? { ...a, ...now } : a));
+    state.terminals = state.terminals.map((k) => (k.address === address ? { ...k, ...now } : k));
+  };
+  const changes = {
+    "it says something else": () => change("t1", { report: { msg: "Writing the tests" } }),
+    "its model": () => change("t1", { labels: { model: "Opus 5.6", effort: "high" } }),
+    "it finishes": () => change("t1", { status: "done", turn: 1 }),
+    "one starts": () => change("t2", { status: "working" }),
+    "one is answered": () => change("t3", { status: "working" }),
+    "another is in front": () => change("t2", { focused: true }),
+    "it's pinned": () => change("t3", { pinned: true }),
+    "its title": () => change("t2", { title: "Fix the total", name: "totals" }),
+    "its space": () => change("t2", { space_name: "web" }),
+    "an hour goes by": () => t.mock.timers.tick(3_600_000),
+    "a day goes by": () => t.mock.timers.tick(86_400_000),
+    "the sidebar gets wider": () => (state.sidebarWidth = 520),
+    "by space": () => (state.shared["agents.sort"] = "space"),
+    "the pointer is on one": () => find(side.render(cx), "agent-t1").handlers.on_hover(true, stale.cxOf("agent-t1")),
+    "and leaves": () => find(side.render(cx), "agent-t1").handlers.on_hover(false, stale.cxOf("agent-t1")),
+    "it has a project": () =>
+      (state.shared["tc.projects"] = {
+        active: ["billing"],
+        of: { t1: "billing", t2: "billing" },
+        names: {},
+        spaces: {},
+      }),
+    "a second one starts": () =>
+      (state.shared["tc.projects"] = { ...state.shared["tc.projects"], active: ["billing", "shop"] }),
+    "one closes": () => {
+      state.agents = state.agents.filter((a) => a.address !== "t3");
+      state.terminals = state.terminals.filter((k) => k.address !== "t3");
+    },
+  };
+  for (const [what, make] of Object.entries(changes)) {
+    make();
+    assert.deepEqual(stale(), [], what);
+  }
 });
