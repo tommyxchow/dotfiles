@@ -16,7 +16,7 @@ Read this before writing or updating a doc in `~/docs`. The global file keeps th
 - **The one action.** A doc that needs me puts the one thing to do right under those lines, as an action I can take without reading on: a clickable question with the recommended option first where a pick settles it, or else the exact step. When the subject is new to me, like a review I haven't read, the question goes after the TL;DR and the part it rests on instead, like right after the draft it approves, and the verdict line still names it at the top. Anything I have to type or run goes in a code block of its own, right under a line that ends in a colon and says where, like "Paste this into the `nav` session:" or "Run this:", because Docs puts a button there that opens that session with the words typed in, or copies them. The button has its own short label, like "Go to session", so never write one. A word or two can stay in one sentence, as "Type `yes` in the `nav` session." One action leads; other choices and the detail follow for when I read the whole doc.
 - **TL;DR:** a list under a bold `**TL;DR**` line, never a paragraph, with no commit ids, paths or file names. In a doc that needs me, its first item says what the task is and where it stands, and links the task's plan when it has one, since I come to it from another task and may not remember this one.
 - **Worth knowing,** only when the work taught something I'd use again: a paragraph that opens with `**Worth knowing:**`, right under the TL;DR and never in it, with the lesson in one to three plain sentences, what happened and the principle behind it. It's about design, code, or working with agents, never a restated change.
-- **One picture,** when the doc is about how something looks or flows.
+- **One picture,** when the doc is about how something looks or works, as [Pictures](#pictures) says.
 - **Other questions.** Each one is a heading like `## 20. Which font?` with a one-line description and its options under it as `- **a. Name.** Recommended: why.`, as `herdr.md` says. An answered one shrinks to one line with the pick and its why, as does an earlier ask that's finished, and moves into Details, under one `Settled` heading, in the order it was decided.
 - A picture or table that a question depends on goes inside that question: under its heading and its one-line description, right above the options, never above the heading or below the options, so I look first and pick second. The options carry the picture's own letters.
 - A question that takes something away says what goes in a line that opens with `**Takes away:**`, above its options, and marks its pick as usual. One `g` doesn't cover says "can't be undone" there, as `next-block.md` says.
@@ -33,6 +33,15 @@ These are the parts in their order, not a call for bullets. Leave out a section 
 - **Overview:** `~/docs/picks/Overview <date>.md`, one for a day with many things running at once and none for a quiet day. What's live and what needs me, each linked to its task's doc and repeating nothing from it.
 - **Retro:** as the `retro` skill lays it out.
 
+## Pictures
+
+**Draw one when I'd otherwise hold three or more parts in my head**: what talks to what, an order with a wait or a way back, what ran at the same time, or what a change adds and takes away. Two parts, a plain order of steps, or a list stays in words.
+
+- Make it with `node ~/.claude/skills/uat/picture.mjs <spec> <out.png>` and a `draw` panel, never Mermaid or a page of your own. The top of that file shows each kind: boxes and lines for how something is built or a flow, a sequence for who says what to whom, a timeline to scale, and the same boxes under Before and After for a change.
+- It makes one point, and its title says that point. Keep it to about seven boxes with a few words on each line, and mark the one path it's about `main`.
+- Fix what it warns about, look at it at full size, and put a sentence above it that says what to see. Keep its spec beside it in the doc's folder, so it's redrawn when the facts change.
+- On GitHub, where Mermaid draws, use Mermaid.
+
 ## Markdown
 
 - **Bold** opens a list item where a few words help me find it, as the start of its sentence and not a label before a fragment, and marks nothing else.
@@ -42,4 +51,4 @@ These are the parts in their order, not a call for bullets. Leave out a section 
 - A table only for a grid: three or more facts about each row, and no cell past two sentences. Otherwise a list.
 - A heading covers more than a sentence or two and says what its section found. Three levels at most.
 - Link a doc, commit or page on its name, and embed a picture as `![what it shows](relative/path.png)`. Its path alone, or `![[name.png]]`, shows as raw text.
-- Docs shows these as raw text, so leave them out: `[!NOTE]` callouts, footnotes, fold-out sections, definition lists, and Mermaid.
+- Docs shows these as raw text, so leave them out: `[!NOTE]` callouts, footnotes, fold-out sections, definition lists, and Mermaid, which [Pictures](#pictures) replaces.

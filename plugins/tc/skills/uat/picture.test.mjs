@@ -275,3 +275,30 @@ test("it says when a size is outside the crop, ends at no edge, or meets a ring,
     /A size is \['down' or 'across', x, y, how long\]: \["left",0,0,4\]/,
   );
 });
+
+test("a diagram names its boxes for Docs, goes on a light page when asked, and one that can’t be drawn writes nothing", async () => {
+  const draw = {
+    boxes: { a: { at: [0, 0], name: "Inbox", icon: "app" }, b: { at: [1, 0], name: "HQ", icon: "claude" } },
+    lines: [["a", "b", "your pick"]],
+  };
+  const out = path.join(dir, "diagram.png"),
+    ringed = { draw, marks: [[1, 0, 0, 108, 46]] },
+    file = await spec("diagram", { rows: [[{ draw }], [ringed]], legend: ["The ring's words"] });
+  const { check, warnings } = await drawPicture(file, out, { theme: "light" });
+  await rm(check);
+  assert.deepEqual(warnings, []);
+  const png = await readFile(out),
+    { marks } = noteIn(png);
+  assert.deepEqual(
+    marks.map(({ says }) => says),
+    ["The ring's words", "Inbox", "HQ", "HQ"], // In the second, the ring stands for the box it's round.
+  );
+  assert.ok(marks[1].box[0] + marks[1].box[2] < marks[2].box[0]);
+  assert.deepEqual([...decodePng(png).data.subarray(0, 3)], [0xfa, 0xf9, 0xf7]);
+  const never = path.join(dir, "never.png");
+  await assert.rejects(
+    drawPicture(await spec("misdrawn", { rows: [[{ draw: { ...draw, lines: [["a", "z"]] } }]] }), never),
+    /a box that isn't there: z/,
+  );
+  assert.equal(existsSync(never), false);
+});
