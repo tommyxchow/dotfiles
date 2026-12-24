@@ -11,6 +11,7 @@ import { textPx } from "./shared/lines.js";
 import { ICON, TEXT } from "./shared/look.js";
 import { active, isMany, projectOf, spaceOf } from "./shared/projects.js";
 import { stateMark } from "./shared/work-states.js";
+import { OUT_PX, isOut, openOut, outArrow } from "./shared/outward.js";
 import { LINE, LINE_PAD, heading, line, rows, section } from "./home-parts.js";
 import { tipOn } from "./shared/tip.js";
 import { SMALL } from "./home-style.js";
@@ -71,6 +72,8 @@ function projects(view) {
         textPx("Last push", SMALL),
         ...all.map(({ push }) => (push ? textPx(day(push.at), TEXT) + ICON + 6 : 0)),
       );
+  const leaves = ({ repo, push }) => !spaceOf(repo) && isOut(push?.link),
+    out = all.some(leaves);
   const cell = (px) => h_flex().w(px).flex_none().gap(6).justify_end().items_center();
   return (t) => {
     const named = h_flex()
@@ -81,7 +84,8 @@ function projects(view) {
       .text_color(t.dim)
       .child(div().flex_1())
       .children(columns.map(({ name, px }) => cell(px).child(name)))
-      .child(cell(ci).child("Last push"));
+      .child(cell(ci).child("Last push"))
+      .children(outCell(t, out, false));
     return section(
       "repos",
       heading(t, "repos", "Projects"),
@@ -92,7 +96,7 @@ function projects(view) {
           const { repo, push } = one,
             id = `project-${repo}`,
             space = spaceOf(repo),
-            go = space ? () => run("space.select", { id: space }) : push?.link ? (cx) => cx.open_url(push.link) : null;
+            go = space ? () => run("space.select", { id: space }) : leaves(one) ? (cx) => openOut(push.link, cx) : null;
           return (go ? line(t, id, go).gap(GAP) : h_flex().id(id).h(LINE).flex_none().gap(GAP).items_center())
             .child(
               div()
@@ -126,7 +130,8 @@ function projects(view) {
                       ]
                     : [],
                 ),
-            );
+            )
+            .children(outCell(t, out, leaves(one)));
         }),
       ),
     );
@@ -140,6 +145,18 @@ const ciTip = (t, push) =>
     color: push.passed ? t.finished : t.wrong,
   };
 
+// A column for the arrow where any of the rows leaves the app, so the dates stay in line.
+const outCell = (t, some, out) =>
+  some
+    ? [
+        h_flex()
+          .w(OUT_PX)
+          .ml(6 - GAP)
+          .flex_none()
+          .children(out ? [outArrow(t)] : []),
+      ]
+    : [];
+
 export function repos(view) {
   if (isMany()) return projects(view);
   const all = reposIn(view.commits?.days ?? {}, view.log.pushes, Date.now());
@@ -148,6 +165,8 @@ export function repos(view) {
     pushed = shown.some(({ push }) => push),
     widest = (name, words, more = 0) =>
       2 + Math.max(textPx(name, SMALL), ...shown.map((one) => (words(one) ? textPx(words(one), TEXT) + more : 0)));
+  const leaves = ({ push }) => isOut(push?.link),
+    out = shown.some(leaves);
   // Both columns are only as wide as what's in them, since a narrow page has little left for the names.
   const counts = widest("Commits", ({ commits }) => thousands(commits)),
     ci = pushed ? widest("Last push", ({ push }) => push && day(push.at), ICON + 6) : 0;
@@ -160,7 +179,8 @@ export function repos(view) {
       .text_color(t.dim)
       .child(div().flex_1())
       .child(h_flex().w(counts).flex_none().justify_end().child("Commits"))
-      .when(pushed, (e) => e.child(h_flex().w(ci).flex_none().justify_end().child("Last push")));
+      .when(pushed, (e) => e.child(h_flex().w(ci).flex_none().justify_end().child("Last push")))
+      .children(outCell(t, out, false));
     return section(
       "repos",
       heading(t, "repos", "Repos", "last 7 days"),
@@ -169,7 +189,7 @@ export function repos(view) {
         named,
         ...shown.map(({ repo, commits, push }) => {
           const id = `repo-${repo}`,
-            open = push?.link,
+            open = leaves({ push }),
             parts = [
               div()
                 .id(`name-${id}`)
@@ -208,9 +228,11 @@ export function repos(view) {
           // Its last run on GitHub is the way on. One with no run known has nothing to open.
           return (
             open
-              ? line(t, id, (cx) => cx.open_url(push.link)).gap(GAP)
+              ? line(t, id, (cx) => openOut(push.link, cx)).gap(GAP)
               : h_flex().id(id).h(LINE).flex_none().gap(GAP).items_center()
-          ).children(parts);
+          )
+            .children(parts)
+            .children(outCell(t, out, open));
         }),
       ),
     );

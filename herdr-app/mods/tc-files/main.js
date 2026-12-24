@@ -72,7 +72,7 @@
 //   show-page, show-code, next-session, prev-session; and debug-delay=<ms>, a test tool that holds each
 //   folder listing and file read that long so the loading state can be shot (send it
 //   while the panel shows: a hidden one drops it).
-//   The external-link and refresh icons and the file kinds' are Lucide's (ISC), like Herdr's own.
+//   The refresh icon and the file kinds' are Lucide's (ISC), like Herdr's own.
 // - A file's icon says what kind it is, in the tree, Go to file and Search (KINDS in files.js), and an
 //   open folder's is drawn open, tipping there as its files slide in. On Windows a listing has what's in
 //   its folders too (AHEAD), so a press on one has them at once.
@@ -186,6 +186,7 @@ import { KeepTyping } from "./shared/keep-typing.js";
 import { HeldList } from "./shared/held-list.js";
 import { Motion, NEXT, foldArrow, folderIcon, lights, pop } from "./shared/motion.js";
 import { offersCopy } from "./shared/open-menu.js";
+import { OUT_GAP, OUT_PX, openOut, outArrow } from "./shared/outward.js";
 import { pathTip } from "./shared/tip-face.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 import { Widths } from "./shared/widths.js";
@@ -324,8 +325,8 @@ const FOLDER_MIN = 40;
 // The gap between a name and its folder, as there.
 const FOLDER_GAP = 8;
 const TREE_PAD = 6; // Around the rows, inside their scroll.
-// The VS Code button: 8px padding each side, its icon, a 6px gap and its words.
-const EDITOR_WIDTH = 16 + ICON + 6 + textPx("VS Code", TEXT);
+// The VS Code button: 8px padding each side, its words, a gap and the arrow.
+const EDITOR_WIDTH = 16 + OUT_PX + OUT_GAP + textPx("VS Code", TEXT);
 const SWITCH_WIDTH = switchPx(["Page", "Code"]);
 const NAME_MIN = 100; // About "README.md" with its padding.
 // What a text box's line, padding, icon, x and gaps take of the panel, and the least it leaves for the words.
@@ -1529,7 +1530,7 @@ export default class Files extends View {
       return;
     }
     if (/^https?:/i.test(url)) {
-      cx.open_url(url);
+      openOut(url, cx);
       return;
     }
     if (/^(?!file:)[a-z][a-z0-9+.-]+:/i.test(url)) {
@@ -2198,7 +2199,7 @@ export default class Files extends View {
             .flex_none()
             .h(ROW)
             .px(iconOnly ? (ROW - ICON) / 2 : 8)
-            .gap(6)
+            .gap(OUT_GAP)
             .items_center()
             .rounded(lookOf(t).corner)
             .text_size(TEXT)
@@ -2215,12 +2216,16 @@ export default class Files extends View {
                 "open-editor",
                 remote
                   ? { title: "Can't open this in VS Code", under: "It works only for files on this computer" }
-                  : `Open in VS Code${file.line ? ` at line ${file.line}` : ""}`,
+                  : file.line
+                    ? `Opens at line ${file.line}`
+                    : iconOnly
+                      ? "Open in VS Code"
+                      : null, // Its own words say it.
               ),
             )
             .on_click((_e, cx) => this.openInEditor(cx))
-            .child(svg("mods/tc-files/external-link.svg").size(ICON))
-            .when(!iconOnly, (e) => e.child("VS Code")),
+            .when(!iconOnly, (e) => e.child("VS Code"))
+            .child(outArrow(t, remote ? `${t.dim}80` : iconOnly ? t.muted : t.dim).when(iconOnly, (e) => e.size(ICON))),
         )
     );
   }

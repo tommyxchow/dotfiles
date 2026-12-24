@@ -19,7 +19,8 @@ import { byline, grouped, shareline } from "./shared/work-rows.js";
 import { named as naming, namedPx, tipNaming, whoAre } from "./shared/session-line.js";
 import { whoHas } from "./shared/failures.js";
 import { failureCard, failureLine, rowButton } from "./shared/failure-view.js";
-import { goTo, heading, icon, leaves, pressable, rows, section } from "./home-parts.js";
+import { goTo, heading, icon, pressable, rows, section } from "./home-parts.js";
+import { OUT_GAP, outArrow } from "./shared/outward.js";
 import { LEAD, SECTION, SECTION_SHORT, SMALL, TABLE_AT, TABLE_ROW, columnsOf } from "./home-style.js";
 
 // How it stands now, in words, and the color they take.
@@ -196,7 +197,9 @@ function failed(t, row, clicks, cards) {
     { failure } = row,
     has = whoHas(failure),
     leaving = (cx) => cards.hide(cx),
-    clicked = clicks.says(row.id);
+    clicked = clicks.says(row.id),
+    goes = has.on && has.to?.address,
+    button = rowButton(t, id, failure, leaving);
   const el = pressable(t, id, h_flex(), (cx) => {
     leaving(cx);
     clicks.press(row, cx, goTo);
@@ -226,13 +229,12 @@ function failed(t, row, clicks, cards) {
             .text_color(t.muted)
             // Words come first, though none show, or the line would stand on the bottom of the icon a session has.
             .children(has.to?.address ? [div().w(0).overflow_hidden().child("\u200b")] : [])
-            .children(clicked ? [div().child(clicked)] : failureLine(t, failure, has)),
+            .children(clicked ? [div().child(clicked)] : failureLine(t, failure, has))
+            // Where the button has the end of the row, the arrow ends the words that name what opens.
+            .children(button && !goes ? [h_flex().h(LEAD).flex_none().ml(OUT_GAP).child(outArrow(t))] : []),
         ),
     )
-    .child(
-      rowButton(t, id, failure, leaving) ??
-        (has.on && has.to?.address ? icon("mods/tc-docs/arrow-right.svg", t.dim, 12) : leaves(t)),
-    );
+    .child(button ?? (goes ? icon("mods/tc-docs/arrow-right.svg", t.dim, 12) : outArrow(t)));
   return cards.card(id, t, el, () => failureCard(t, { id: row.id, icon: row.icon, title: row.name, failure }, leaving));
 }
 
@@ -301,7 +303,7 @@ function looseIn(t, { all, groups, at, clicks, cards }) {
               ),
           ),
       )
-      .child(row.url ? leaves(t) : icon("mods/tc-docs/arrow-right.svg", t.dim, 12));
+      .child(row.url ? outArrow(t) : icon("mods/tc-docs/arrow-right.svg", t.dim, 12));
   };
   if (all.length === 1 && at.abreast)
     return section(

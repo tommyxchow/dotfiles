@@ -1,6 +1,17 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, find, findAll, style, text, theme, focus_handle, nested } from "../../test/fake-host.mjs";
+import {
+  host,
+  loadMod,
+  find,
+  findAll,
+  icons,
+  style,
+  text,
+  theme,
+  focus_handle,
+  nested,
+} from "../../test/fake-host.mjs";
 
 const { stateColor, workState } = await loadMod("../shared/work-states.js"),
   { Work } = await loadMod("../mods/tc-side/work.js"),
@@ -206,6 +217,7 @@ test("work in a checkout two agents share is neither's, and has a row that goes 
   assert.deepEqual([row("steps-nav"), row("steps-menu")], [null, null]);
   const id = `work-push-${REPO}-main-shared`;
   assert.equal(text(row(id)), "Add sharedFix itNobody's on it · CI failed on main");
+  assert.ok(icons(row(id)).includes("arrow-up-right.svg"), "a press opens GitHub, so it has the arrow");
   assert.match(text(restOn(id)), /^Add sharedPushed to main in app by (nav or menu|menu or nav)/);
   assert.equal(
     text(find(side.render(cx), "agents-block")).includes("Add shared"),

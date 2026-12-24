@@ -194,6 +194,7 @@ import { capital, named, shownLetter } from "./shared/decision.js";
 import { answersTo, askedAt, isChanged } from "./shared/doc-answers.js";
 import { Widths } from "./shared/widths.js";
 import { oneRead, TIMER } from "./shared/one-read.js";
+import { openOut } from "./shared/outward.js";
 import { SLIDES, hush, hushed } from "./shared/quiet.js";
 import { pastes } from "./shared/paste.js";
 import { pagesPlace } from "./shared/page-buttons.js";
@@ -3071,7 +3072,7 @@ export default class Docs extends View {
         if (section) this.arriving = { section, until: Date.now() + HANDOFF_MS };
       } else if (/^https?:/i.test(url)) {
         try {
-          cx.open_url(url);
+          openOut(url, cx);
         } catch {
           this.said.say("Couldn't open that address", this.pointer(), false, cx);
         }

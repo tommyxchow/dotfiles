@@ -29,6 +29,7 @@ import { codeWords } from "./code-font.js";
 import { inDocs } from "./docs-open.js";
 import { appsIn } from "./harness.js";
 import { ICON, TEXT, lookOf } from "./look.js";
+import { OUT_GAP, isOut, openOut, outArrow } from "./outward.js";
 import { copyButton, withButton } from "./page.js";
 import { NAME_GAP } from "./session-line.js";
 import { inRepo, projectIn, withProject } from "./projects.js";
@@ -299,18 +300,19 @@ export const fileOf = (link) => pathIn(link).replace(/(\.md)#.*$/i, "$1");
 export function follow(link, cx, other = () => cx.write_to_clipboard(link)) {
   const file = pathIn(link),
     [, doc = file, section = ""] = /^(.+\.md)(#.*)$/i.exec(file) ?? [];
-  if (/^https?:/i.test(link)) cx.open_url(link);
+  if (isOut(link)) openOut(link, cx);
   else if (inDocs(doc)) run(`tc-docs.read=${doc}${section.length > 1 ? section : ""}`);
   else other();
 }
 // `quiet` is for one that's only there for whoever looks for it, beside the one most people want.
 export const LINK_PAD = 4;
-export function linkTo(t, id, label, tip, onClick, quiet = false) {
-  return div()
+// `out` is for one that leaves the app.
+export function linkTo(t, id, label, tip, onClick, { quiet = false, out = false } = {}) {
+  const el = out ? h_flex().gap(OUT_GAP).items_center() : div().truncate();
+  return el
     .id(id)
     .min_w(0)
     .py(LINK_PAD)
-    .truncate()
     .cursor_pointer()
     .when(!quiet, (el) => el.font_medium())
     .text_color(quiet ? lookOf(t).faint : t.link)
@@ -322,7 +324,8 @@ export function linkTo(t, id, label, tip, onClick, quiet = false) {
       onClick(cx);
       cx.notify();
     })
-    .child(label);
+    .child(out ? div().min_w(0).truncate().text_ellipsis_middle().child(label) : label)
+    .children(out ? [outArrow(t)] : []);
 }
 const LINKS = 4; // A row of them, with the report's. A longer story links the rest from its report.
 // Commits and their runs on GitHub are the proof, not the news, so there's one, the commit it all ended on, and the report has the rest.
@@ -344,13 +347,13 @@ export function linksOf(t, id, entry, address = null, leaving = () => {}) {
         t,
         `${id}-link-${i}`,
         linkName(link),
-        /^https?:/i.test(link) || inDocs(link) ? link : `Copy ${link}`,
+        isOut(link) || inDocs(link) ? link : `Copy ${link}`,
         (cx) => follow(link, cx),
-        entry.kind !== "wrong" && proof.includes(link),
+        { quiet: entry.kind !== "wrong" && proof.includes(link), out: isOut(link) },
       )
         .when(isCommit(link), (el) => el.map(inCode))
         .max_w(160)
-        .text_ellipsis_middle(),
+        .when(!isOut(link), (el) => el.text_ellipsis_middle()),
     );
   const ways = address
       ? [

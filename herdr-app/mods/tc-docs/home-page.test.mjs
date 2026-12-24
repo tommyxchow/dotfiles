@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
-import { host, find, findAll, kids, loadMod, style, text, theme, windowOf } from "../../test/fake-host.mjs";
+import { host, find, findAll, icons, kids, loadMod, style, text, theme, windowOf } from "../../test/fake-host.mjs";
 import { homePage, later } from "../../test/home-pages.mjs";
 import { keepRows } from "../../test/kept-rows.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
@@ -587,6 +587,7 @@ test("a push that failed says who has it, and Fix it gives it to HQ from here", 
       },
     });
   assert.equal(text(page.at("loose-push-1")), "Drop the navNobody's on it · CI failed on mainFix it");
+  assert.ok(icons(page.at("loose-push-1")).includes("arrow-up-right.svg"), "a press opens GitHub, so it has the arrow");
   page.click("loose-push-1-fix");
   for (let i = 0; i < 20; i++) await new Promise((resolve) => setImmediate(resolve));
   const [send] = sent.filter(([what]) => what === "send");

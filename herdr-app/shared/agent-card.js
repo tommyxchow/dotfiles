@@ -17,6 +17,7 @@ import { ICON, TEXT } from "./look.js";
 import { forChat } from "./for-chat.js";
 import { called } from "./hq.js";
 import { wholeSentences } from "./last-words.js";
+import { openOut, outArrow } from "./outward.js";
 import { projectOf, withProject } from "./projects.js";
 import { copyMark, selectable } from "./select.js";
 import { namedSteps } from "./steps-view.js";
@@ -248,7 +249,7 @@ export function agentCard(t, facts) {
                   el
                     .cursor_pointer()
                     .hover((s) => s.underline())
-                    .on_click((_e, cx) => cx.open_url(one.url)),
+                    .on_click((_e, cx) => openOut(one.url, cx)),
                 )
                 .child(svg(one.icon).size(ICON).flex_none().text_color(one.color))
                 .when(Boolean(one.counts), (el) => el.child(lineCounts(t, one.counts, TEXT)))
@@ -258,7 +259,8 @@ export function agentCard(t, facts) {
                     .min_w(0)
                     .when(Boolean(one.counts), (el) => el.text_color(t.muted))
                     .child(withCode(one)),
-                ),
+                )
+                .children(one.url ? [outArrow(t)] : []),
             ),
           ),
       said &&

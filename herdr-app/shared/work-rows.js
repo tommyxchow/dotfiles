@@ -4,6 +4,7 @@
 import { focused } from "herdr";
 import { whoHas } from "./failures.js";
 import { called } from "./hq.js";
+import { openOut } from "./outward.js";
 
 // In order. They never go by "agent", since under that they read as sessions that had closed.
 const GROUPS = [
@@ -69,7 +70,7 @@ export class Clicks {
   // Herdr turns down an address that isn't a web page's.
   open(url, cx) {
     try {
-      cx.open_url(url);
+      openOut(url, cx);
       return "Opening…";
     } catch {
       return "Couldn't open it";

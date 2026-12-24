@@ -50,6 +50,7 @@ import { floatBar, floatCorner, floatSteps } from "./shared/float-bar.js";
 import { TEXT, ROW, ICON, UI_FONT, lookOf } from "./shared/look.js";
 import { foldArrow, gapArrow, lights } from "./shared/motion.js";
 import { offersCopy } from "./shared/open-menu.js";
+import { openOut, outArrow } from "./shared/outward.js";
 import { pathTip } from "./shared/tip-face.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 import { scrollBar } from "./shared/scroll-bar.js";
@@ -769,7 +770,7 @@ export class Reader {
       return;
     }
     if (/^https?:/i.test(url)) {
-      cx.open_url(url);
+      openOut(url, cx);
       return;
     }
     if (!path || /^[a-z][a-z0-9+.-]+:/i.test(url)) return;
@@ -1047,9 +1048,10 @@ export class Reader {
                 e
                   .cursor_pointer()
                   .hover((s) => s.text_color(t.foreground))
-                  .on_click((_e, cx) => cx.open_url(url)),
+                  .on_click((_e, cx) => openOut(url, cx)),
               )
-              .child(`${source}${at ? `, ${day(at, { spelled: true })}` : ""}${note}`),
+              .child(`${source}${at ? `, ${day(at, { spelled: true })}` : ""}${note}`)
+              .children(url ? [outArrow(t)] : []),
           ),
       );
   }

@@ -21,8 +21,6 @@ const SIGNS = {
 };
 export const signIcon = (t, sign) => (sign ? [icon(SIGNS[sign][0], t[SIGNS[sign][1]])] : []);
 
-export const leaves = (t) => icon("mods/tc-docs/arrow-up-right.svg", t.dim, 12);
-
 export { goToSession as goTo } from "./shared/doc-session.js";
 
 // A section's name, how many it has, and a way to all of them at the end, there while the pointer is on the heading.

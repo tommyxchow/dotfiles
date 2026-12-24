@@ -50,6 +50,7 @@ import { drawn, finder, fitted, opens } from "./shared/saved-picture.js";
 import { stateColor, stepState } from "./shared/work-states.js";
 import { tookLine } from "./shared/took-view.js";
 import { figures, lineCounts } from "./shared/figures.js";
+import { OUT_PX, outArrow } from "./shared/outward.js";
 import { REVIEWS, REVIEW_ICON, reviewCard, waitSays } from "./shared/review-card.js";
 import { textPx } from "./shared/lines.js";
 import { TEXT, ROW, ICON, lookOf } from "./shared/look.js";
@@ -317,11 +318,7 @@ export class Sections {
           .w(ICON)
           .flex_none()
           .justify_center()
-          .child(
-            svg(`mods/tc-docs/arrow-${row.url ? "up-right" : "right"}.svg`)
-              .size(12)
-              .text_color(t.dim),
-          ),
+          .child(row.url ? outArrow(t) : svg("mods/tc-docs/arrow-right.svg").size(OUT_PX).text_color(t.dim)),
       );
     return div()
       .id(`work-row-${row.id}`)
@@ -388,11 +385,7 @@ export class Sections {
                     .w(ICON)
                     .flex_none()
                     .justify_center()
-                    .child(
-                      svg(`mods/tc-docs/arrow-${goes ? "right" : "up-right"}.svg`)
-                        .size(12)
-                        .text_color(t.dim),
-                    ),
+                    .child(goes ? svg("mods/tc-docs/arrow-right.svg").size(OUT_PX).text_color(t.dim) : outArrow(t)),
                 ],
           ),
       )
@@ -401,9 +394,17 @@ export class Sections {
           .h(18)
           .line_height("18px")
           .pl(ICON + GAP)
-          .min_w(0)
+          .gap(GAP)
+          .items_center()
           .text_color(t.muted)
-          .children(this.clicks.says(row.id) ? [line(this.clicks.says(row.id))] : failureLine(t, failure, has)),
+          .child(
+            h_flex()
+              .flex_1()
+              .min_w(0)
+              .children(this.clicks.says(row.id) ? [line(this.clicks.says(row.id))] : failureLine(t, failure, has)),
+          )
+          // The button has the end of the line above, so the arrow is under it, in the column the other rows have theirs.
+          .children(does.length && !goes ? [h_flex().w(ICON).flex_none().justify_center().child(outArrow(t))] : []),
       );
     return div()
       .id(`work-row-${row.id}`)

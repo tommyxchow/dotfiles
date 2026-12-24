@@ -72,6 +72,7 @@ import { CARD_RADIUS, ICON, RADIUS, TEXT, WORDS_TALL, isDark, lookOf, nested, ra
 import { pageOf as docOf } from "./shared/markdown.js";
 import { Menu } from "./shared/menu.js";
 import { checkOver, foldArrow, folderIcon, gapArrow, lifted, swap } from "./shared/motion.js";
+import { outArrow } from "./shared/outward.js";
 import { failed, notice, quoted } from "./shared/notice.js";
 import { CodeButtons, SectionLinks, copyButton, drawPiece } from "./shared/page.js";
 import { PageBar } from "./shared/page-bar.js";
@@ -408,6 +409,8 @@ const BUTTONS = {
         "Several",
         linkRow(["Report", "Session", "Reply", "7f417ed"].map((says, i) => linkTo(t, `row-${i}`, says, "", none)))[0],
       ],
+      ["Leaves the app", linkTo(t, "leaves", "CI run", "", none, { out: true })],
+      ["The arrow alone", outArrow(t)],
     ]),
     part("Over a draft", (t) => [["", bothButton(t, "both", "t9", 0)]]),
     part("A card that lifts", (t, v) =>

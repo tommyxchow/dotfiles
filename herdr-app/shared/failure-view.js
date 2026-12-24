@@ -13,6 +13,7 @@ import { dismiss, isAsked, startFix, takerOf, undismiss, whatFailed, whoHas, why
 import { CARD_ROOM, CardParts, tooLong } from "./hover-card.js";
 import { textPx } from "./lines.js";
 import { ICON, TEXT, lookOf } from "./look.js";
+import { openOut } from "./outward.js";
 import { selectable } from "./select.js";
 import { inProject } from "./projects.js";
 import { goingTo, named, namedLines, programAt } from "./session-line.js";
@@ -71,7 +72,7 @@ function runLink(t, id, { url }) {
     : /\/pull\/\d+/.test(url)
       ? ["Pull request", "Open it on GitHub"]
       : ["Failed check", "Open its page"];
-  return linkTo(t, `${id}-run`, says, tip, (cx) => cx.open_url(url)).flex_none();
+  return linkTo(t, `${id}-run`, says, tip, (cx) => openOut(url, cx), { out: true }).flex_none();
 }
 
 // Under all it says: who has it, and what you can do. `reads` is whether it links to the run, for a place that doesn't do so itself.
