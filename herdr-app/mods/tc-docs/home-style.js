@@ -110,13 +110,15 @@ export const AGENT_LEAST = 320,
   AGENT_X = 16,
   AGENT_Y = 12,
   GOAL = 15;
-// A card is as tall as what it says, and as the tallest beside it. The picture its agent saved is whole at its
-// right end, under how it stands and over the steps, on a card at least `PICTURE_AT` wide: under that the words have no room. `PICTURE` is
-// half of what picture.mjs in the uat skill fits it in (CARD.small), and one flatter than `least` there is a sliver that shows nothing.
+// A card is as tall as what it says, and as the tallest beside it. The picture its agent saved is whole in a frame at its
+// right end, under how it stands and over the steps, on a card at least `PICTURE_AT` wide: under that the words have no room. The frames are
+// half of what picture.mjs in the uat skill fits it in (CARD), the same on every card whatever its shape. `PICTURE_GAP` is the room around
+// one, as wide as the card's own edge there: under the words over it, beside its words, and over the hat of the agent on its last steps.
 export const PICTURE_AT = 400,
-  PICTURE_GAP = 14,
+  PICTURE_GAP = AGENT_X,
   PICTURE_ROUND = 6, // On the card that opens too.
-  PICTURE = { wide: 172, high: 76, least: 36 };
+  PICTURE = { wide: 172, high: 76 },
+  PICTURE_OPENED = { wide: 398, high: 224 };
 // The CI run an agent waits on, on the card that opens on its own: how tall its jobs are at most, with its name under them in a strip,
 // and the room beside its words.
 export const LOOK = 126,

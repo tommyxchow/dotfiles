@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { find, loadMod } from "../../test/fake-host.mjs";
+import { find, findAll, loadMod } from "../../test/fake-host.mjs";
 import { PAGE, homePage, later } from "../../test/home-pages.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 
@@ -32,13 +32,16 @@ const agent = (name, more = {}) => ({
 
 const base = tempFolder("card-pictures-").replace(/\\/g, "/");
 // Saves a picture the way picture.mjs does.
-function save(folder, { at = 5000, light = false, of, big = [796, 600], small = [200, 152] } = {}) {
+function save(
+  folder,
+  { at = 5000, light = false, of, by, after = true, big = [796, 448], small = [270, 152], ground } = {},
+) {
   const to = join(base, "docs", folder, "card");
   mkdirSync(to, { recursive: true });
   for (const theme of light ? ["dark", "light"] : ["dark"])
     for (const size of ["big", "small"])
       writeFileSync(join(to, `${theme}-${size}.png`), `${folder} ${theme} ${size} ${at}`);
-  writeFileSync(join(to, "card.json"), JSON.stringify({ at, light, of, big, small }));
+  writeFileSync(join(to, "card.json"), JSON.stringify({ at, light, of, by, after, big, small, ground }));
 }
 // Waits on the disk for as long as it takes, and gives up well before a test would hang.
 async function until(check) {
@@ -133,20 +136,35 @@ test("a press on the picture opens the one it was saved with, big, and the card 
     assert.match(press(name), /^card-images\//, `${name} opens what the card has`);
 });
 
-test("a card at rest has the whole picture beside its words, and none for one from before that or a sliver", async () => {
-  const page = await home([agent("pic-whole"), agent("pic-cropped"), agent("pic-flat"), agent("pic-tall")]);
-  save("pic-whole", { small: [344, 150] });
-  save("pic-cropped", { small: [384, 304] });
-  save("pic-flat", { big: [796, 64], small: [344, 26] });
-  save("pic-tall", { big: [160, 600], small: [40, 152] });
+test("every card's picture is in the same frame with the same room around it, and only the agent's own finished work is shown", async () => {
+  const names = ["pic-wide", "pic-tall", "pic-flat", "pic-older-kind", "pic-shared"],
+    page = await home(names.map((name) => agent(name)));
+  save("pic-wide", { big: [796, 398], small: [304, 152], by: "pic-wide", ground: { dark: "#123456" } });
+  save("pic-tall", { big: [336, 448], small: [114, 152], ground: { dark: "red; x" } });
+  save("pic-flat", { big: [796, 228], small: [344, 98] });
+  save("pic-older-kind", { after: null });
+  save("pic-shared", { by: "somebody-else" });
   await page.looked();
-  const page2 = page.draw(),
-    has = (name) => Boolean(find(page2, `picture-${name}`));
-  assert.deepEqual(
-    [has("pic-whole"), has("pic-cropped"), has("pic-flat"), has("pic-tall")],
-    [true, false, false, false],
-  );
-  assert.ok(find(page.opened("pic-flat"), "opened-pic-flat"), "it's on the card that opens");
+  const drawn = page.draw(),
+    px = (el, ...calls) => calls.map((name) => el.calls.find(([call]) => call === name)[1][0]),
+    of = (name) => find(drawn, `picture-${name}`);
+  for (const name of ["pic-older-kind", "pic-shared"]) {
+    assert.equal(of(name), null, name);
+    assert.equal(find(page.opened(name), `opened-${name}`), null, name);
+  }
+  const shown = names.slice(0, 3),
+    [wide, tall, flat] = shown.map((name) => of(name).calls.find(([call]) => call === "bg")[1][0]);
+  assert.equal(wide, "#123456", "the rest of its frame has its own color");
+  assert.equal(tall, flat, "and what isn't a color is left out");
+  assert.equal(new Set(shown.map((name) => px(of(name), "w", "h", "top", "right").join())).size, 1);
+  assert.equal(new Set(shown.map((name) => px(find(drawn, `face-${name}`), "h").join())).size, 1);
+  const opened = shown.map((name) => {
+    const el = find(page.opened(name), `opened-${name}`);
+    return findAll(el, ({ calls }) => calls?.some(([call, [to]]) => call === "w" && to === 400)).map(
+      (frame) => px(frame, "h")[0],
+    );
+  });
+  assert.deepEqual(opened, [[226], [226], [226]]);
 });
 
 test("a newer picture takes the last one's place, one taken away goes, and an earlier session's isn't shown", async () => {

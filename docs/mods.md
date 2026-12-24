@@ -68,7 +68,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   run an agent waits on for that card, and `look.mjs` asks GitHub for it only while the card is open. A press on the picture opens the one it
   was saved with, big (`opens` in `shared/saved-picture.js`).
   `home-pictures.js` finds the picture an agent saved for its card, in `card/` in a folder of its own, which `picture.mjs`
-  writes from a `card` line in its list. The card at rest shows the whole of it too, smaller, and never with words over it. They work out no agent or Inbox facts themselves: `tc-side` shares what its lists show under the two keys in
+  writes from a `card` line in its list. The card at rest shows the whole of it too, smaller, and never with words over it. It's only ever the agent's own finished work (`after` and `by` in `card.json`), in one frame that's the same on every card, filled with the photo's own edge color (`framed`). They work out no agent or Inbox facts themselves: `tc-side` shares what its lists show under the two keys in
   `shared/home-data.js`, so Home and the sidebar can't disagree. Rows the open sidebar has in sight aren't said again there:
   it shares their ids as `listed`, and `sidebarOpen` in `home-page.js` looks whether it's open. The usage bars read each
   session's `limits` label. On a plan with no such windows,

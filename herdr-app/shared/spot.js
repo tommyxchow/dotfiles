@@ -20,7 +20,8 @@ export async function savedIn(folder) {
   }
 }
 
-// It copied to where Herdr can draw it, as { dark, light, full }, each theme { small, big } of { image, width, height } in the pixels it's drawn at.
+// It copied to where Herdr can draw it, as { dark, light, full }, each theme { small, big } of { image, width, height, ground } in the pixels
+// it's drawn at. `ground` is the color around its edge, or null for one saved before 12/24.
 // `light` is null for one saved in the dark theme only, and `full` is the file of the picture it goes with, or null for one saved before
 // 12/24, which didn't say. Null when a file is being written: the next look has it.
 export async function drawnFrom(it, copy, sleep) {
@@ -33,6 +34,7 @@ export async function drawnFrom(it, copy, sleep) {
             image: (await copy(`${it.folder}/card/${name}-${size}.png`, null, sleep)).path,
             width: it[size][0] / 2,
             height: it[size][1] / 2,
+            ground: /^#[0-9a-f]{6}$/.test(it.ground?.[name]) ? it.ground[name] : null,
           },
         ]),
       ),

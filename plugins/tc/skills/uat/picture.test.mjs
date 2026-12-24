@@ -7,7 +7,7 @@ import { before, test } from "node:test";
 import { noteIn } from "../../../../herdr-app/mods/tc-docs/close-up.mjs";
 import { isLightCopy } from "../../../../herdr-app/shared/markdown.js";
 import { decodePng } from "../../../../herdr-app/settle.mjs";
-import { cardSays, drawPicture, spotOf } from "./picture.mjs";
+import { cardRefused, cardSays, drawPicture, spotOf } from "./picture.mjs";
 import { wholeSpot } from "./whole-spot.mjs";
 import { ownTemp } from "../../../../herdr-app/test/temp-folder.mjs";
 
@@ -23,6 +23,7 @@ async function spec(name, value) {
   await writeFile(file, `export default ${JSON.stringify({ title: "A picture", rows: [[box()]], ...value })};`);
   return file;
 }
+const done = (img) => ({ rows: [[{ img, cap: "After" }]] });
 const clear = (checks) => Promise.all(checks.map((file) => rm(file)));
 const pngSize = async (file) => {
   const png = await readFile(file);
@@ -43,17 +44,23 @@ test("a card line saves its spot whole in both sizes and themes, and touches not
   const own = path.join(dir, "own");
   await mkdir(path.join(own, "card"), { recursive: true });
   await writeFile(path.join(own, "card", "mine.txt"), "kept");
-  const card = { img: "shot.png", light: "shot.png", crop: [10, 10, 400, 50] };
-  const { checks, warnings, card: saved } = await drawPicture(await spec("card", { card }), path.join(own, "out.png"));
-  assert.deepEqual(warnings, []);
-  assert.deepEqual(saved, { folder: path.join(own, "card"), saved: true, before: false, cut: [] });
+  const card = { img: "shot.png", light: "shot.png", crop: [10, 10, 400, 200] };
+  const { checks, card: saved } = await drawPicture(
+    await spec("card", { card, ...done("shot.png") }),
+    path.join(own, "out.png"),
+  );
+  assert.deepEqual(saved, { folder: path.join(own, "card"), saved: true, before: false, why: null });
   const facts = JSON.parse(await readFile(path.join(own, "card", "card.json"), "utf8"));
-  assert.deepEqual([facts.light, facts.big, facts.small], [true, [796, 98], [344, 42]]);
+  assert.deepEqual([Object.keys(facts.ground), /^#[0-9a-f]{6}$/.test(facts.ground.dark)], [["dark", "light"], true]);
+  assert.deepEqual([facts.after, facts.light, facts.big, facts.small], [true, true, [796, 398], [304, 152]]);
   for (const theme of ["dark", "light"])
     for (const size of ["big", "small"])
       assert.deepEqual(await pngSize(path.join(own, "card", `${theme}-${size}.png`)), facts[size]);
   // Saved again with no light photo: the old light one is gone.
-  const again = await drawPicture(await spec("card-dark", { card: { img: "shot.png" } }), path.join(own, "out.png"));
+  const again = await drawPicture(
+    await spec("card-dark", { card: { ...card, light: undefined }, ...done("shot.png") }),
+    path.join(own, "out.png"),
+  );
   assert.equal(again.card.before, true);
   assert.deepEqual((await readdir(path.join(own, "card"))).sort(), [
     "card.json",
@@ -97,6 +104,53 @@ test("a card.json from something else stops it before anything is written, and o
   await clear(plain.checks);
 });
 
+test("a card's picture is of the finished work and never an option, how it was, or a strip", () => {
+  const spot = [0, 0, 400, 200],
+    says = (rows, of = spot) => cardRefused({ rows }, { img: "a.png" }, of),
+    photo = (cap) => [[{ img: "a.png", cap }]];
+  for (const cap of ["After", "After: it stays put", "Now, in light", "New"]) assert.equal(says(photo(cap)), null, cap);
+  for (const cap of ["Before", "Today", "250a. Beside it", "Newer", undefined])
+    assert.match(says(photo(cap)), /isn't the one of a panel here/, String(cap));
+  assert.equal(says(["After", ...photo(undefined)]), null, "its row's heading says so");
+  assert.match(says(["After", ...photo("Before")]), /isn't the one/);
+  assert.match(says([[{ img: "b.png", cap: "After" }]]), /isn't the one/);
+  assert.equal(says([[{ img: "./a.png", cap: "After" }]]), null, "one file, written two ways");
+  assert.match(says([...photo("Now"), [{ img: "b.png", cap: "183a. Counts" }]]), /isn't the one/, "beside options");
+  const both = [
+    [
+      { img: "a.png", crop: [0, 0, 400, 220], cap: "Before" },
+      { img: "a.png", crop: [0, 150, 400, 280], cap: "After" },
+    ],
+  ];
+  assert.match(says(both), /an option or how it was/, "one photo that holds both");
+  assert.equal(says(both, [0, 220, 400, 200]), null);
+  assert.match(says(both, [0, 0, 400, 430]), /an option or how it was/, "both halves of it");
+  for (const cap of ["1a: Left", "a, sidebar at 268px", "250a.", "4b light"])
+    assert.match(says([...photo("Now"), [{ img: "b.png", cap }]]), /isn't the one/, cap);
+  assert.equal(says([...photo("Now"), [{ img: "b.png", cap: "A doc, open" }]]), null);
+  const pair = [
+    [
+      { img: "b.png", cap: "Before" },
+      { img: "a.png", cap: "Now" },
+    ],
+    "What else it could be",
+    [{ img: "c.png", cap: "250a. Beside it" }],
+  ];
+  assert.equal(says(pair), null, "Now in one row with a Before is the finished one");
+  assert.equal(says([[{ img: "a.png", crop: [0, 0, 300, 200], cap: "After" }]], [400, 0, 400, 200]), null);
+  assert.match(
+    cardRefused(
+      { rows: [...photo("After"), [{ img: "l.png", cap: "Before" }]] },
+      { img: "a.png", light: "l.png" },
+      spot,
+    ),
+    /light photo/,
+  );
+  assert.match(says(photo("After"), [0, 0, 736, 60]), /more above and below/);
+  assert.match(says(photo("After"), [0, 0, 160, 600]), /more on both sides/);
+  assert.equal(says(photo("After"), [0, 0, 440, 540]), null);
+});
+
 test("a card photo Chrome cannot read is named, and what was there stays, until a good one replaces it", async () => {
   const img = await paperPhoto(),
     own = path.join(dir, "keeps"),
@@ -114,7 +168,7 @@ test("a card photo Chrome cannot read is named, and what was there stays, until 
     assert.equal(await readFile(at, "utf8"), "half");
     assert.equal(existsSync(out), false);
   }
-  const { checks } = await drawPicture(await spec("good", { card: { img } }), out);
+  const { checks } = await drawPicture(await spec("good", { card: { img }, ...done(img) }), out);
   assert.ok((await pngSize(at))[0] > 0);
   await clear(checks);
 });
@@ -367,16 +421,18 @@ test("a card's spot that runs through a row is moved to where the row is whole, 
   assert.ok(!inked(end - 1) || !inked(end), `ends at ${end}, off the row at ${lines[2]} to ${lines[3]}`);
   const right = wholeSpot(page, [40, 4, 700, size[1] - 8]);
   assert.deepEqual(right.cut, ["right"]);
-  const { card, warnings } = await drawPicture(
+  const { card } = await drawPicture(
     await spec("cut", { card: { img: "rows.png", crop: [40, 4, 700, size[1] - 8] } }),
     path.join(own, "out.png"),
   );
-  assert.deepEqual([card.saved, card.cut, existsSync(path.join(own, "card"))], [false, ["right"], false]);
-  assert.match(warnings.join(), /runs through words at its right/);
-  assert.equal(cardSays(card), "No picture saved for your card on Home, since its spot is cut at the right.");
+  assert.deepEqual([card.saved, existsSync(path.join(own, "card"))], [false, false]);
   assert.match(
-    cardSays({ ...card, before: true, cut: ["left", "right"] }),
-    /^No new picture saved for your card, since its spot is cut at the left and right\. Home still shows the one saved earlier/,
+    cardSays(card),
+    /^WARN No picture saved for your card on Home: its spot runs through words at its right, /,
+  );
+  assert.match(
+    cardSays({ ...card, before: true }),
+    /^WARN No new picture saved.* Home still shows the one saved earlier/,
   );
   await clear(photo.checks);
 });

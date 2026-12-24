@@ -85,12 +85,14 @@
 //
 // `card` is the spot worth a glance, saved in card/ beside the picture, where Herdr's
 // Home finds it when that folder is ~/docs/<your agent name>/ or your plan's in ~/docs. The
-// card that opens shows the spot whole, and so does the card at rest, in at most 172 by 76,
-// so a spot about twice as wide as it's tall shows biggest, and a thin strip, flat or tall, shows only on
-// the card that opens. Give a photo of the screen and a crop, never one cut to the spot. Pick one thing with a shape or a color to know it by, like a chart,
+// card that opens shows the spot whole, and so does the card at rest, each in a frame that's the same on every card, 172 by 76
+// at rest, so a spot about twice as wide as it's tall shows biggest. Give a photo of the screen and a crop, never one cut to the spot.
+// It's always the finished work, by itself: the photo of a panel here whose cap, or the heading over a panel with none, starts with
+// After, Now or New, and beside options Now is how it is today, unless a Before is in its row. One of an option or of how it was isn't saved, and neither is a strip, flat or tall, which is mostly empty in
+// that frame, so take more around it. Pick one thing with a shape or a color to know it by, like a chart,
 // a card, or a colored list, since a page of text is only gray lines at that size. Its edges go
 // around whole things, since a row or a word cut in two reads as broken: one that's a little off is moved, and with
-// nothing whole near it the spot isn't saved and this says which side. Show the thing after the change, by itself. A press on
+// nothing whole near it the spot isn't saved. This says why when it isn't. A press on
 // it in Herdr opens the picture it was saved with. `light` is the same spot in the light theme. Without the line your card is words, which is fine.
 //
 // The picture also carries where each panel and each mark is, with their words, so when I click a spot on it in Docs
@@ -129,7 +131,10 @@ const PIN = { size: 24, clear: 8, margin: 40 };
 const TAG = { tall: 20, off: 4, inset: 4, cap: 8 };
 // A card's picture on Home at double density, whole in each: the most the opened one takes, and the one at rest, which
 // herdr-app/mods/tc-docs draws at half of what's saved, so no row of pixels is left out.
-export const CARD = { big: [796, 600], small: [344, 152] };
+export const CARD = { big: [796, 448], small: [344, 152] };
+// The most a spot is wider than it's tall, and taller than it's wide. Past that it's a strip in a frame that's mostly empty.
+const FLATTEST = 4,
+  TALLEST = 4 / 3;
 // The most of the photo it shows across. Past that the words on the card that opens are too small to read.
 const CARD_WIDE = 800;
 const WEIGHTS = { Regular: 400, Medium: 500, SemiBold: 600, Bold: 700 };
@@ -846,7 +851,7 @@ export function fitted([width, height], most) {
 }
 
 const cardFolder = (out) => path.join(path.dirname(path.resolve(out)), "card");
-// Whether a card's picture was saved there before. Stops at a card.json this script didn't write, which a save would replace.
+// Whether a card's picture that Home shows was saved there before. Stops at a card.json this script didn't write, which a save would replace.
 async function savedBefore(folder) {
   const file = path.join(folder, "card.json");
   if (!existsSync(file)) return false; // Pictures with none are a save that stopped halfway.
@@ -854,7 +859,8 @@ async function savedBefore(folder) {
     .then(JSON.parse)
     .catch(() => null);
   const size = (px) => Array.isArray(px) && px.length === 2 && px.every((n) => n > 0);
-  if (typeof it?.at === "number" && typeof it.light === "boolean" && size(it.big) && size(it.small)) return true;
+  if (typeof it?.at === "number" && typeof it.light === "boolean" && size(it.big) && size(it.small))
+    return it.after === true; // Home shows no other.
   throw new Error(`${file} isn't a card this script saved, so it's left alone. Write the picture to another folder`);
 }
 
@@ -871,15 +877,94 @@ export function spotOf(crop, photos) {
   return spot;
 }
 
+// Why a photo or a spot isn't one for a card, or null when it is.
+export function cardRefused({ rows }, { img, light }, spot) {
+  const same = (one, other) => Boolean(one && other) && path.normalize(one) === path.normalize(other),
+    starts = (panel, words) => words.test(panel.says),
+    isWas = (panel) => starts(panel, /^(before|today)\b/i),
+    isOption = (panel) => starts(panel, /^(\d*[a-z]([.:,)]|$)|\d+[a-z]\s)/i),
+    panels = [];
+  let heading = "";
+  for (const row of rows) {
+    if (typeof row === "string") heading = row;
+    else {
+      const all = row.map((panel) => ({ ...panel, says: panel.cap || heading }));
+      panels.push(...all.map((panel) => ({ ...panel, paired: all.some(isWas) })));
+    }
+  }
+  // Beside options Now is how it is today, unless it's in one row with a Before.
+  const options = panels.some(isOption),
+    isDone = (panel) => starts(panel, /^(after|new)\b/i) || (starts(panel, /^now\b/i) && (!options || panel.paired)),
+    isOther = (panel) => isWas(panel) || isOption(panel) || (starts(panel, /^now\b/i) && !isDone(panel)),
+    of = (photo, which) => panels.filter((panel) => same(panel.img, photo) && which(panel));
+  const done = of(img, isDone);
+  if (!done.length) return "its photo isn't the one of a panel here that's captioned After, Now or New";
+  // One photo can hold how it was and how it is now, so what counts is how much of the spot only the first of them shows.
+  const only = of(img, isOther).map(({ crop }) => {
+    const seen = within(spot, crop);
+    return area(seen) - Math.max(...done.map((panel) => area(within(seen, panel.crop))));
+  });
+  if (Math.max(0, ...only) > area(spot) / 10)
+    return "part of its spot is an option or how it was, so crop to the finished one";
+  if (of(light, isOther).length && !of(light, isDone).length) return "its light photo is of an option or of how it was";
+  const [, , width, height] = spot;
+  if (width > height * FLATTEST) return `its spot is a strip, ${width}x${height}, so take more above and below it`;
+  if (height > width * TALLEST) return `its spot is a strip, ${width}x${height}, so take more on both sides of it`;
+  return null;
+}
+const area = ([, , wide, high]) => wide * high;
+// The part of a box that's in a crop, which with none is the whole photo.
+function within([x, y, wide, high], crop) {
+  if (!crop) return [x, y, wide, high];
+  const [left, top] = [Math.max(x, crop[0]), Math.max(y, crop[1])];
+  return [
+    left,
+    top,
+    Math.max(0, Math.min(x + wide, crop[0] + crop[2]) - left),
+    Math.max(0, Math.min(y + high, crop[1] + crop[3]) - top),
+  ];
+}
+
+// The color there's most of along a picture's four edges, as #rrggbb. It runs in the page, so it uses nothing from outside itself.
+async function edgeColor(src) {
+  const img = new Image();
+  img.src = src;
+  await img.decode();
+  const { width, height } = img,
+    canvas = Object.assign(document.createElement("canvas"), { width, height }),
+    page = canvas.getContext("2d", { willReadFrequently: true }),
+    many = new Map();
+  page.drawImage(img, 0, 0);
+  for (const edge of [
+    [0, 0, width, 1],
+    [0, height - 1, width, 1],
+    [0, 0, 1, height],
+    [width - 1, 0, 1, height],
+  ]) {
+    const { data } = page.getImageData(...edge);
+    for (let i = 0; i < data.length; i += 4) {
+      const color = `#${[data[i], data[i + 1], data[i + 2]].map((part) => part.toString(16).padStart(2, "0")).join("")}`;
+      many.set(color, (many.get(color) ?? 0) + 1);
+    }
+  }
+  return [...many].sort(([, a], [, b]) => b - a)[0][0];
+}
+
 // Saves the spot an agent's card on Home shows, in both sizes and each theme there's a photo of, with card.json saying
-// when and how big, since Herdr can't ask a file either, and `of` as the name of the picture it goes with.
-async function saveCard(spot, photos, folder, of, shoot) {
+// when and how big, since Herdr can't ask a file either, `of` as the name of the picture it goes with, `after` that it's of finished work,
+// `by` as the terminal of the session that saved it, inside Herdr, and `ground` as the color around each photo's edge, which fills the rest
+// of the frame it stands in.
+async function saveCard(spot, photos, folder, of, shoot, groundOf) {
   const sizes = { big: fitted(spot.slice(2), CARD.big), small: fitted(spot.slice(2), CARD.small) };
   // All taken before the last ones go, so Chrome failing leaves those, and there's none for a moment instead of seconds.
-  const taken = [];
+  const taken = [],
+    ground = {};
   for (const { theme, file } of photos)
-    for (const [name, size] of Object.entries(sizes))
-      taken.push([`${theme}-${name}.png`, await shoot(file, spot, size)]);
+    for (const [name, size] of Object.entries(sizes)) {
+      const png = await shoot(file, spot, size);
+      taken.push([`${theme}-${name}.png`, png]);
+      if (name === "big") ground[theme] = await groundOf(png);
+    }
   await mkdir(folder, { recursive: true });
   // Only its own files go, and card.json first, so a save that stops halfway leaves no picture rather than half of one.
   for (const name of ["card.json", "light-big.png", "light-small.png"])
@@ -888,7 +973,16 @@ async function saveCard(spot, photos, folder, of, shoot) {
   const size = ({ width, height }) => [width, height];
   await writeFile(
     path.join(folder, "card.json"),
-    JSON.stringify({ at: Date.now(), of, light: photos.length > 1, big: size(sizes.big), small: size(sizes.small) }),
+    JSON.stringify({
+      at: Date.now(),
+      of,
+      after: true,
+      by: process.env.HC_TERMINAL_ID,
+      light: photos.length > 1,
+      ground,
+      big: size(sizes.big),
+      small: size(sizes.small),
+    }),
   );
 }
 
@@ -973,8 +1067,13 @@ export async function drawPicture(specFile, out, { chrome, fonts, page = PAGE } 
         })()`,
         60000,
       ));
-    const saves = card && !whole.cut.length,
-      { spot } = whole ?? {};
+    const { spot } = whole ?? {},
+      why = !card
+        ? null
+        : whole.cut.length
+          ? `its spot runs through words at its ${whole.cut.join(" and ")}, so crop around whole things, with a little room beside them`
+          : cardRefused(spec, card, spot),
+      saves = card && !why;
     const shoot = async (to, deviceScaleFactor) => {
       await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor, mobile: false });
       const { data } = await cdp.send("Page.captureScreenshot", { format: "png" }, 60000);
@@ -1060,16 +1159,12 @@ export async function drawPicture(specFile, out, { chrome, fonts, page = PAGE } 
     // The light one is there first, since Docs looks for it as soon as it finds the other.
     for (const [to, png] of taken.toReversed()) await writeFile(to, png);
     const checks = taken.map(([to]) => checkCopy(to));
-    if (card && !saves)
-      warnings.push(
-        `The card's spot runs through words at its ${whole.cut.join(" and ")}, so no picture was saved for the card. Crop around whole things, with a little room beside them.`,
-      );
     if (saves) {
       const show = (html) =>
         cdp.evaluate(
           `document.body.innerHTML = ${JSON.stringify(html)}; document.images[0].decode().then(() => document.images[0].naturalWidth)`,
         );
-      await saveCard(spot, photos, folder, path.basename(out), async (file, [x, y], { scale, width, height }) => {
+      const photograph = async (file, [x, y], { scale, width, height }) => {
         const src = pathToFileURL(file).href,
           w = await show(`<img src="${src}">`);
         await show(
@@ -1078,7 +1173,10 @@ export async function drawPicture(specFile, out, { chrome, fonts, page = PAGE } 
         await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
         const { data } = await cdp.send("Page.captureScreenshot", { format: "png" }, 60000);
         return Buffer.from(data, "base64");
-      });
+      };
+      const groundOf = (png) =>
+        cdp.evaluate(`(${edgeColor})(${JSON.stringify(`data:image/png;base64,${png.toString("base64")}`)})`, 60000);
+      await saveCard(spot, photos, folder, path.basename(out), photograph, groundOf);
       if (spot[2] > CARD_WIDE)
         warnings.push(
           `The card's spot is ${spot[2]}px wide, so its words are too small to read there. Pick one thing, up to about ${CARD_WIDE}px.`,
@@ -1101,7 +1199,7 @@ export async function drawPicture(specFile, out, { chrome, fonts, page = PAGE } 
       checks,
       width,
       height,
-      card: { folder, saved: Boolean(saves), before, cut: whole?.cut ?? [] },
+      card: { folder, saved: Boolean(saves), before, why },
       warnings,
     };
   } finally {
@@ -1111,13 +1209,13 @@ export async function drawPicture(specFile, out, { chrome, fonts, page = PAGE } 
 }
 
 // What it says about the agent's card. It can't tell whose folder this is, so it says which ones Home looks in.
-export function cardSays({ folder, saved, before, cut = [] }) {
+export function cardSays({ folder, saved, before, why = null }) {
   if (saved)
     return `Card picture saved in ${folder}. Home shows it on your card when that's directly in ~/docs/<your agent name>/ or in your plan's own folder in ~/docs.`;
-  if (cut.length)
+  if (why)
     return before
-      ? `No new picture saved for your card, since its spot is cut at the ${cut.join(" and ")}. Home still shows the one saved earlier in ${folder}.`
-      : `No picture saved for your card on Home, since its spot is cut at the ${cut.join(" and ")}.`;
+      ? `WARN No new picture saved for your card: ${why}. Home still shows the one saved earlier in ${folder}.`
+      : `WARN No picture saved for your card on Home: ${why}.`;
   return before
     ? `The card picture saved earlier in ${folder} is unchanged. A \`card\` line in the spec replaces it.`
     : "No picture saved for your card on Home, since the spec has no `card` line. The top of picture.mjs says how to add one.";

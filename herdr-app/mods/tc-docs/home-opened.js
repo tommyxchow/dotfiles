@@ -9,7 +9,7 @@ import { ICON, lookOf } from "./shared/look.js";
 import { opens } from "./shared/saved-picture.js";
 import { stateColor, stateMark } from "./shared/work-states.js";
 import { icon } from "./home-parts.js";
-import { LOOK, LOOK_NAME, LOOK_X, PICTURE_ROUND, SMALL } from "./home-style.js";
+import { LOOK, LOOK_NAME, LOOK_X, PICTURE_OPENED, SMALL } from "./home-style.js";
 
 // ---- the CI run it waits on
 
@@ -142,16 +142,15 @@ function look(t, id, run) {
 const CARD_LEAST = 300,
   CARD_MOST = 340,
   CARD_SIDES = 2 * 14 + 2;
-// With a picture it's wider, so the picture can be read: 398 of it, half of what's saved, its own edge and the card's, and what it's set in by.
+// With a picture it's wider, so the picture can be read: its frame's room, its own edge and the card's, and what it's set in by.
 const INSET = 8,
-  OPENED = 398 + 2 + 2 + 2 * INSET,
-  OPENED_PICTURE = { least: 120, most: 300 };
+  OPENED = PICTURE_OPENED.wide + 2 + 2 + 2 * INSET;
 
 // `own` is its id among the cards that open, and `width` how wide what it opens on is. Gives { more, wide, head } as hover-card.js takes them.
 export function openedCard(t, agent, view, own, width) {
   const { address } = agent,
     { box } = lookOf(t);
-  const drawn = view.pictures.across(t, agent, OPENED - 2 - 2 * INSET, OPENED_PICTURE, PICTURE_ROUND),
+  const drawn = view.pictures.framed(t, agent, "big", PICTURE_OPENED),
     big = view.cards.asOpened(own, "picture", Boolean(drawn)) ? drawn : null,
     wide = big ? OPENED : Math.min(CARD_MOST, Math.max(CARD_LEAST, width));
   // Its jobs go on under your eyes. A run that comes once the card is up is in the next one.

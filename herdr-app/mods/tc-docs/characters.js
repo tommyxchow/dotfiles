@@ -43,6 +43,8 @@ export const drawing = (t, { art, tinted }, name, size) => {
 };
 // What it has in hand at each step (steps.js), and HQ, drawn over it in a square half as wide again and reaching 4 of its 24px above it. It's as
 // close to one as to the other: OpenCode is slimmer by `slim`.
+const TOOL_UP = 4,
+  POINTER_TOP = 1.5; // Of the 24 too: it's the highest one of those it holds from Review on.
 const TOOLS = { plan: "pencil", build: "hammer", review: "glass", uat: "pointer", shipped: "box", hq: "clipboard" };
 // As it comes to a step it uses that twice, down and up again, and then holds it still.
 const USES = { low: 4, ms: 130, from: 480, apart: 300 };
@@ -89,6 +91,15 @@ const between = (id, on, from, to, el) => {
       .transition("opacity", on && delay !== null ? { duration: 1, delay } : HELD);
   return shown("from", from === null || on, from).child(shown("to", to === null || !on, to).child(el));
 };
+
+// How far it comes up over its own square, in px, or less than none when it's lower: its head, what it wears `on` a day, or what it holds on the
+// steps that can be under a card's picture. It's one number for all of those, so a card stays as tall when its agent walks on.
+export function reaches({ app }, size, on = holiday()) {
+  const who = CHARACTERS[app?.icon];
+  if (!who) return 0;
+  const tops = (on?.wears ?? []).map((one) => ({ ...one, ...who.fits?.[one.art] }).top + who.head - HEAD);
+  return (-Math.min(who.head, POINTER_TOP, ...tops) * size) / 24;
+}
 
 // One of its poses, or how it `stands`, with what it wears today over and behind it.
 function dressed(t, who, name, body, size, today) {
@@ -143,7 +154,7 @@ function holds(t, tool, { slim = 0 }, { size, id }) {
   return div()
     .absolute()
     .left(-slim * px)
-    .top(-4 * px)
+    .top(-TOOL_UP * px)
     .child(
       [0, 1].reduce((el, i) => {
         const from = USES.from + i * USES.apart;

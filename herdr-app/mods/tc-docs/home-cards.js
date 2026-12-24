@@ -4,7 +4,7 @@
 // the agent saved of its work, when it has one (home-pictures.js).
 // Resting on one opens the sidebar's own card with the rest (home-opened.js). On Home, HQ's own card is over them (home-hq.js).
 
-import { div, image } from "gpui-kit";
+import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { goalOf } from "./shared/agent-card.js";
 import { appIcon } from "./shared/app-icon.js";
@@ -12,11 +12,11 @@ import { day } from "./shared/format.js";
 import { laterThan } from "./shared/home-data.js";
 import { textPx, wordLines } from "./shared/lines.js";
 import { isMany, placeOf, projectOf, withProject } from "./shared/projects.js";
-import { TEXT, isDark, lookOf } from "./shared/look.js";
+import { TEXT, lookOf } from "./shared/look.js";
 import { HELD, isStill, lifted, lit } from "./shared/motion.js";
 import { CHECKED_MS, STEPS_H, middleOf, stepLine, whenOf, whereIn } from "./shared/steps-view.js";
 import { LIVE, stateMark, stateName, stateWords, stepState } from "./shared/work-states.js";
-import { CHARACTERS, WALK, asleep, character } from "./characters.js";
+import { CHARACTERS, WALK, asleep, character, reaches } from "./characters.js";
 import { hqCard, hqLine } from "./home-hq.js";
 import { openedCard } from "./home-opened.js";
 import { goTo, heading, icon, section } from "./home-parts.js";
@@ -30,7 +30,6 @@ import {
   PICTURE,
   PICTURE_AT,
   PICTURE_GAP,
-  PICTURE_ROUND,
   SMALL,
   WALKER,
   WALKERS,
@@ -192,10 +191,18 @@ function sinceOf(agent, now, timed) {
 
 const titled = (t, words) =>
   div().h(LINE).truncate().text_size(GOAL).line_height(`${LINE}px`).font_medium().text_color(t.foreground).child(words);
-// Over the lines, under the state on a card with a picture, and between the words and the one that walks.
+// Over the lines, between the words and the one that walks, and how far over the bottom of their line words end.
 const LINES_GAP = 6,
-  UNDER_STATE = 8,
-  WALK_GAP = 6;
+  WALK_GAP = 6,
+  UNDER_WORDS = 3,
+  PICTURE_TOP = LINE + PICTURE_GAP - UNDER_WORDS;
+// How far it comes up over the row it walks in, with what it wears and holds, or less than none.
+function overRow(agent) {
+  const { app, steps } = agent,
+    { size, under } = WALKERS[app?.icon] ?? WALKER,
+    stand = (steps ? STEPS_H + CLEAR : 0) - under;
+  return Math.ceil(reaches(agent, size) - ((steps ? WALK_ROOM : WALK_BARE) - stand - size));
+}
 // How many lines a card has under its first, in all, and how many of them what it's for may take.
 const LINES = 4,
   TITLE = 2,
@@ -207,15 +214,8 @@ const TIMED_AT = 240;
 // whether one of the lines has its time.
 function laidOut(t, agent, view, width) {
   const says = saysOf(t, agent, view.usual),
-    small = width >= PICTURE_AT ? view.pictures.of(agent, "small", isDark(t)) : null,
-    picture =
-      small &&
-      small.width <= PICTURE.wide &&
-      small.height <= PICTURE.high &&
-      Math.min(small.width, small.height) >= PICTURE.least
-        ? small
-        : null;
-  const room = width - 2 * AGENT_X - (picture ? picture.width + PICTURE_GAP : 0),
+    picture = width >= PICTURE_AT ? view.pictures.framed(t, agent, "small", PICTURE) : null;
+  const room = width - 2 * AGENT_X - (picture ? picture.wide + PICTURE_GAP : 0),
     long = says.lines.length > 0 && wordLines(says.lines[0].words, TEXT, room, 2).length > 1;
   const title = says.over ? wordLines(says.title, GOAL, room, picture && !long ? TITLE_NARROW : TITLE) : [],
     roomy = !picture || room >= TIMED_AT;
@@ -230,7 +230,7 @@ function laidOut(t, agent, view, width) {
   });
   const tall = Math.max(
     (says.over ? LINE : 0) + (title.length || 1) * LINE + (lines.length ? LINES_GAP + lines.length * LINE : 0),
-    picture ? LINE + UNDER_STATE + picture.height : 0,
+    picture ? PICTURE_TOP + picture.high + PICTURE_GAP + overRow(agent) - WALK_GAP : 0,
   );
   return {
     ...says,
@@ -245,7 +245,7 @@ function laidOut(t, agent, view, width) {
 
 // `over` is empty where the title would only say it again, and the title goes up to its line then. `tall` is its row's.
 function card(t, agent, view, width, tall, { over, inFolder, title, picture, room, words, lines, timed }) {
-  const { box, card: fill, cardOver, cardPress, line } = lookOf(t),
+  const { box, card: fill, cardOver, cardPress } = lookOf(t),
     now = Date.now();
   const { address, state } = agent,
     go = () => goTo(address),
@@ -328,16 +328,11 @@ function card(t, agent, view, width, tall, { over, inFolder, title, picture, roo
     )
     .when(Boolean(picture), (e) =>
       e.child(
-        image(picture.image)
+        picture.el
           .id(`picture-${address}`)
           .absolute()
           .right(AGENT_X)
-          .top(AGENT_Y + LINE + UNDER_STATE)
-          .w(picture.width)
-          .h(picture.height)
-          .rounded(PICTURE_ROUND)
-          .border_1()
-          .border_color(line),
+          .top(AGENT_Y + PICTURE_TOP),
       ),
     );
   const { more, wide, head } = openedCard(t, agent, view, own, width);

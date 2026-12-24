@@ -10,6 +10,7 @@ import { imageCopier } from "./shared/doc-images.js";
 import { isDark, lookOf } from "./shared/look.js";
 import { drawnFrom, inTheme, savedIn } from "./shared/spot.js";
 import { foldersOf } from "./home-looks.js";
+import { PICTURE_ROUND } from "./home-style.js";
 
 // A picture is saved a few times a day, and asking is one small file read for each folder.
 const EVERY_MS = 30_000;
@@ -56,32 +57,35 @@ export class Pictures {
     return inTheme(this.whole(agent), size, dark);
   }
 
-  // One agent's big picture whole in a frame `wide` px wide, { el, high }, or null with none. The room is as tall as the picture, between
-  // `least` and `most`. `corner` is how round the frame is. A picture with its own corners that near is as round, since a frame doesn't cut
-  // what's in it.
-  across(t, agent, wide, { least, most }, corner) {
-    const it = this.of(agent, "big", isDark(t));
+  // One agent's picture whole in a `frame` of { wide, high }, as { el, wide, high } with the frame's edge, or null with none. Every picture
+  // has the same frame there and stands in its middle, on its own color, so the frame reads as one picture. One with its own corners near
+  // the frame's is as round, since a frame doesn't cut what's in it.
+  framed(t, agent, size, frame) {
+    const it = this.of(agent, size, isDark(t));
     if (!it) return null;
-    const high = Math.min(most, Math.max(least, it.height)),
-      near = Math.max(wide - it.width, high - it.height) / 2 < corner;
+    const by = Math.min(1, frame.wide / it.width, frame.high / it.height),
+      [width, height] = [it.width, it.height].map((px) => Math.round(px * by)),
+      near = Math.max(frame.wide - width, frame.high - height) / 2 < PICTURE_ROUND,
+      [wide, high] = [frame.wide + 2, frame.high + 2]; // Its edge is inside its size.
     return {
-      high: high + 2, // Its edge is inside its size.
+      wide,
+      high,
       el: h_flex()
         .flex_none()
         .w(wide)
-        .h(high + 2)
+        .h(high)
         .items_center()
         .justify_center()
-        .bg(t.background)
-        .rounded(corner)
+        .bg(it.ground ?? t.background)
+        .rounded(PICTURE_ROUND)
         .border_1()
         .border_color(lookOf(t).line)
         .child(
           image(it.image)
-            .w(it.width)
-            .h(it.height)
+            .w(width)
+            .h(height)
             .flex_none()
-            .when(near, (el) => el.rounded(corner - 1)),
+            .when(near, (el) => el.rounded(PICTURE_ROUND - 1)),
         ),
     };
   }
@@ -116,8 +120,11 @@ export class Pictures {
   async find(agent, cx) {
     const all = (await Promise.all(foldersOf(agent, home()).map(savedIn))).filter(Boolean),
       was = known.get(agent.address);
-    // One from before it began is an earlier session's of the same name.
-    const it = all.filter(({ at }) => at >= (agent.born ?? 0)).sort((a, b) => b.at - a.at)[0];
+    // Only its own finished work: one saved before 12/24 doesn't say what it's of, one from before it began is an earlier session's of the
+    // same name, and in a folder two sessions share one can be the other's.
+    const it = all
+      .filter(({ at, after, by }) => after && at >= (agent.born ?? 0) && (!by || by === agent.address))
+      .sort((a, b) => b.at - a.at)[0];
     if (!it) return known.delete(agent.address);
     const from = `${it.folder} ${it.at}`;
     if (was?.from === from && (!was.unsure || (was.born === agent.born && (await there(was))))) {

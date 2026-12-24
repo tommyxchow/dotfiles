@@ -157,3 +157,12 @@ test("it hops once it stands on its last step, whether its ship is logged before
     "on to something else already, it hops where it stands",
   );
 });
+
+test("how far one comes up over its square, with what it wears and holds, is what a card leaves room for", async () => {
+  const { reaches } = await loadMod("tc-docs/characters.js"),
+    { HOLIDAYS } = await loadMod("tc-docs/holidays.js"),
+    party = HOLIDAYS.find(({ name }) => name === "New Year's"),
+    of = (icon, on) => reaches({ app: { icon: `icons/${icon}.svg` } }, 24, on);
+  assert.deepEqual([of("claude", null), of("claude", party), of("opencode", party)], [-1.5, 12, 15]);
+  assert.equal(of("gear", party), 0, "one with no character wears nothing");
+});
