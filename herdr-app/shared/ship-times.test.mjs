@@ -5,6 +5,7 @@ import { entriesIn } from "./activity.js";
 import { partsOf, tookFrom, tookSays } from "./ship-times.js";
 
 const at = (hour, minute = 0, day = 19) => new Date(2026, 11, day, hour, minute).getTime();
+const rowsOf = (took) => tookFrom(took).rows.map(({ label, value }) => `${label} ${value}`);
 const iso = (...when) => new Date(at(...when)).toISOString();
 const text = (...lines) => lines.map((line) => JSON.stringify(line)).join("\n");
 // A closing message of session s1, called nav, with `ahead` for one that waits for a go.
@@ -58,8 +59,8 @@ test("the time from an ask to its push, in its parts, whenever the ask was marke
   assert.deepEqual(parts(...WHOLE), { start: 30, build: 30, land: 80 });
   assert.equal(tookSays(took(...WHOLE)), "Live in 2h 20m with 1h 20m of it waiting to go live");
   assert.equal(
-    tookFrom(took(...WHOLE)),
-    "You asked at 9:00am\nFirst message at 9:30am\nSaid it was ready at 10:00am\nPushed at 11:20am",
+    rowsOf(took(...WHOLE)).join(", "),
+    "You asked 9:00am, First message 9:30am, Said it was ready 10:00am, Pushed 11:20am",
   );
 });
 
@@ -250,5 +251,5 @@ test("a merged pull request took until it merged", () => {
     sha: "a",
   };
   assert.deepEqual(parts(waits("a", [9, 40], { began: iso(9, 0) }), merged), { build: 40, land: 80 });
-  assert.match(tookFrom(took(waits("a", [9, 40], { began: iso(9, 0) }), merged)), /Merged at 11:00am$/);
+  assert.equal(rowsOf(took(waits("a", [9, 40], { began: iso(9, 0) }), merged)).at(-1), "Merged 11:00am");
 });

@@ -35,7 +35,7 @@ import {
   budgetLine,
   dayIndex,
   dollars,
-  markWords,
+  markTip,
   paceOf,
   shortDay,
   standing,
@@ -142,7 +142,7 @@ export function today(t, view) {
             .rounded_full()
             .bg(kindColor(t, entry.kind))
             .cursor_pointer()
-            .map(tipOn(t, `dot-${entry.id}`, `${clock(entry.at)} ${shownTitle(entry)}`))
+            .map(tipOn(t, `dot-${entry.id}`, { title: shownTitle(entry), under: clock(entry.at) }))
             .on_click((_e, cx) => {
               openActivity(entry.id);
               cx.notify();
@@ -442,17 +442,13 @@ function windowBar({ id, name, used, resets }, now) {
         pace,
         line: windowLine({ used }, pace, time, whenSoon),
         warns: pace.out !== null,
-        why: markWords(
-          `${Math.floor(pace.gone)}% of ${time.whole} ${time.whole.endsWith("s") ? "have" : "has"} gone`,
-          `You've used ${used}%`,
-          pace,
-        ),
+        why: markTip(pace, { passed: "Time gone", uses: { label: "Used", value: `${used}%` } }),
       }
     : bar;
 }
 
 // A budget as its bar, or with nothing counted yet, its name alone.
-const FROM = "Claude Code on this computer, at list prices. The bill can differ.";
+const FROM = { title: "Claude Code on this computer", under: "At list prices, so the bill can differ" };
 function budgetBar(budget, counted, now) {
   const { aim, limit, every } = budget,
     bar = { id: every, name: `This ${every}`, aim: limit ? aim / limit : 1 };
@@ -466,19 +462,18 @@ function budgetBar(budget, counted, now) {
   if (dayOf(at) !== dayOf(now)) return { ...sum, line: `Last counted ${shortDay(at)}` };
   const why =
     pace &&
-    markWords(
-      `${Math.floor(pace.gone)}% of the ${every}'s weekdays have gone`,
-      it.over === null && `You've spent about ${dollars(spent)} of ${dollars(aim)}`,
-      pace,
-    );
+    markTip(pace, {
+      passed: "Weekdays gone",
+      uses: { label: "Spent", value: `about ${dollars(spent)} of ${dollars(aim)}` },
+      over: it.over !== null,
+    });
+  const past = limit ? `Past the gap, the bar goes up to your ${dollars(limit)} limit` : null;
   return {
     ...sum,
     pace,
     line: budgetLine(budget, spent, it, now),
     warns: it.over !== null || Boolean(pace?.out),
-    why:
-      [why, limit && `The bar past the gap goes up to your ${dollars(limit)} limit.`].filter(Boolean).join("\n") ||
-      null,
+    why: why && past ? { ...why, under: [...why.under, past] } : why || past,
   };
 }
 

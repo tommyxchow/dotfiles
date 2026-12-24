@@ -77,10 +77,18 @@ const AHEAD_BEHIND_MIN_PX = 195;
 const NAME_FLOOR_PX = 40;
 
 // What a row's counts are, and in full where the row has them short, like "+12K".
-function notCommitted(b) {
+function notCommitted(t, b) {
   const { added, removed } = countsOf(b),
-    full = [added, removed].filter(Boolean).join(" ");
-  return full === [b.added, b.removed].filter(Boolean).join(" ") ? "Not committed yet" : `Not committed yet: ${full}`;
+    short = added === b.added && removed === b.removed;
+  return {
+    title: "Not committed yet",
+    ends: short
+      ? []
+      : [
+          { text: added, color: t.added_words },
+          { text: removed, color: t.removed },
+        ].filter(({ text }) => text),
+  };
 }
 
 // Where a space is now: its first terminal's live folder, else where it was made.
@@ -1044,7 +1052,7 @@ export class SpaceList {
       .items_baseline()
       .text_color(t.dim)
       // Said whole only where it's cut, or near it, since the width of its letters is an estimate.
-      .map(tipOn(t, `where-${id}`, placePx > placeRoom - 8 ? where : null))
+      .map(tipOn(t, `where-${id}`, placePx > placeRoom - 8 && where && { title: repo || null, code: branch || null }))
       .when(hasMarks, (el) => el.mr(-3))
       .when(Boolean(kin), (el) =>
         el.child(
@@ -1084,7 +1092,7 @@ export class SpaceList {
             .id(`badge-${id}`)
             .flex_none()
             .text_color(badgeColor(t, b.pr))
-            .map(tipOn(t, `badge-${id}`, badgeTip(b.pr)))
+            .map(tipOn(t, `badge-${id}`, badgeTip(t, b.pr)))
             .child(b.pr),
         ),
       )
@@ -1094,7 +1102,7 @@ export class SpaceList {
             .id(`lines-${id}`)
             .flex_none()
             .gap(5)
-            .map(tipOn(t, `lines-${id}`, notCommitted(b)))
+            .map(tipOn(t, `lines-${id}`, notCommitted(t, b)))
             .when(Boolean(b.added), (el) => el.child(div().text_color(t.added_words).child(figures(b.added, TEXT))))
             .when(Boolean(b.removed), (el) => el.child(div().text_color(t.removed).child(figures(b.removed, TEXT)))),
         ),

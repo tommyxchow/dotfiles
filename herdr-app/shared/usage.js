@@ -112,11 +112,21 @@ export function windowLine({ used }, pace, { whole }, soon) {
     ? passed
     : `${passed}, ${side === "over" ? `on pace to run out ${soon(pace.out)}` : side === "even" ? "about even" : `on pace to end at ${Math.round(pace.ends)}%`}`;
 }
-// What the mark on a bar says, and how this one stands to it, where `uses` says how much is used. A tenth off is still "a little".
-export function markWords(passed, uses, pace) {
-  const side = sideOf(pace),
-    little = pace.ends > 90 && pace.ends < 110;
-  return `The line marks now: ${passed}.${!uses ? "" : side === null ? " It's too early to say where this ends." : ` ${uses}, so ${{ under: `you have ${little ? "a little" : "room"} to spare`, even: "you're about even", over: `you're going ${little ? "a little " : ""}too fast to last` }[side]}.`}`;
+// What a bar and the mark on it come to, as a tooltip (tip-face.js): how it stands first, then what's gone of the time and of the
+// limit. `uses` is the limit's line, and `over` one that's past its aim already. A tenth off is still "a little".
+export function markTip(pace, { passed, uses, over = false }) {
+  const little = pace.ends > 90 && pace.ends < 110;
+  return {
+    title: over
+      ? "Past what you aimed for"
+      : ({
+          under: little ? "A little room to spare" : "Room to spare",
+          even: "About even",
+          over: little ? "Going a little too fast to last" : "Going too fast to last",
+        }[sideOf(pace)] ?? "Too early to say where this ends"),
+    under: ["The line on the bar is the time gone"],
+    rows: [{ label: passed, value: `${Math.floor(pace.gone)}%` }, uses].filter(Boolean),
+  };
 }
 
 // "2h 46m", "3d 3h" or "12m", to the nearest minute and never none.

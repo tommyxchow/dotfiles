@@ -114,7 +114,7 @@ function projects(t, view) {
           .child(
             cell(ci)
               .id(`ci-${repo}`)
-              .map(tipOn(t, `ci-${repo}`, push && `CI ${push.passed ? "passed" : "failed"} on the last push`))
+              .map(tipOn(t, `ci-${repo}`, ciTip(t, push)))
               .children(
                 push
                   ? [
@@ -130,6 +130,13 @@ function projects(t, view) {
     ),
   );
 }
+
+const ciTip = (t, push) =>
+  push && {
+    title: `CI ${push.passed ? "passed" : "failed"} on the last push`,
+    icon: `mods/tc-side/${push.passed ? "check-bold" : "circle-x"}.svg`,
+    color: push.passed ? t.finished : t.wrong,
+  };
 
 export function repos(t, view) {
   if (isMany()) return projects(t, view);
@@ -180,7 +187,7 @@ export function repos(t, view) {
                 .id(`ci-${repo}`)
                 .w(ci)
                 .flex_none()
-                .map(tipOn(t, `ci-${repo}`, push && `CI ${push.passed ? "passed" : "failed"} on the last push`))
+                .map(tipOn(t, `ci-${repo}`, ciTip(t, push)))
                 .gap(6)
                 .justify_end()
                 .items_center()

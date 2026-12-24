@@ -19,21 +19,31 @@ export function badgeColor(t, text) {
   return t.muted;
 }
 
-// The badge in words for its tooltip: "#12 approved ✓" reads "Pull request #12:
-// approved, CI passed", and "CI ✗" reads "Default branch: CI failed".
-export function badgeTip(text) {
-  const ci = {
-    "✓": "CI passed",
-    "✗": "CI failed",
-    "◌": "CI running",
-    "⊘": "CI cancelled",
-    "–": "GitHub had no machine for CI",
-  }[text.match(/[✓✗◌⊘–]/u)?.[0]];
-  if (text.startsWith("CI")) return `Default branch: ${ci ?? "no CI"}`;
+// The badge in words for its tooltip: "#12 approved ✓" is pull request #12, with its review approved and CI passed, and
+// "CI ✗" is the default branch's.
+export function badgeTip(t, text) {
+  const [ci, color, icon] =
+    {
+      "✓": ["passed", t.finished_words, "check-bold"],
+      "✗": ["failed", t.error_words, "circle-x"],
+      "◌": ["running", t.working_words, "circle-dashed"],
+      "⊘": ["cancelled", t.error_words, "circle-slash"],
+      "–": ["GitHub had no machine for it", null],
+    }[text.match(/[✓✗◌⊘–]/u)?.[0]] ?? [];
+  const signed = (name) => name && `mods/tc-side/${name}.svg`,
+    run = ci && { label: "CI", value: ci, color, icon: signed(icon) };
+  if (text.startsWith("CI")) return { title: "Default branch", rows: [run || { label: "CI", value: "none" }] };
   const [, number, state] = text.match(/^#(\d+)(?: (\w+))?/) ?? [];
   if (!number) return text;
-  const words = { changes: "changes requested", rereview: "waiting on re-review" }[state] ?? state;
-  return [`Pull request #${number}`, [words, ci].filter(Boolean).join(", ")].filter(Boolean).join(": ");
+  const review = {
+    approved: { value: "approved", color: t.finished_words, icon: signed("check-bold") },
+    changes: { value: "changes requested", color: t.error_words, icon: signed("triangle-alert") },
+    rereview: { value: "waiting for another look", icon: signed("clock") },
+  }[state];
+  return {
+    title: `Pull request #${number}${state && !review ? ` ${state}` : ""}`,
+    rows: [review && { label: "Review", ...review }, run].filter(Boolean),
+  };
 }
 
 // Each distinct problem is logged once, not on every refresh.

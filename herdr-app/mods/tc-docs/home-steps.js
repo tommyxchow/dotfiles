@@ -48,7 +48,7 @@ const stepsOf = (t, row, step, now) =>
     : stepColumns(t, row.id, row.steps, now, step, {
         tall: 20,
         each: ({ name, at, why, ci }, cell) => {
-          const says = ci?.says ?? (at === "now" ? row.time : why && `${name} skipped: ${why}`);
+          const says = ci?.says ?? (at === "now" ? row.time : why && { title: `${name} skipped`, under: why });
           return cell.when(Boolean(says), (e) => e.map(tipOn(t, `why-${row.id}-${name}`, says)));
         },
       });

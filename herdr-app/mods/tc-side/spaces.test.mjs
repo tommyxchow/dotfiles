@@ -71,11 +71,11 @@ test("a space row shows its branch, ahead and behind, PR badge and uncommitted l
   assert.equal(find(row, "ahead-s1").tip, "2 commits to push");
   assert.equal(find(row, "behind-s1").tip, "1 commit to pull");
   assert.equal(text(find(row, "badge-s1")), "#12 approved ✓");
-  assert.equal(find(row, "badge-s1").tip, "Pull request #12: approved, CI passed");
+  assert.equal(find(row, "badge-s1").tip, "Pull request #12\nReview approved\nCI passed");
   assert.equal(text(find(row, "lines-s1")), "+12−2");
   assert.equal(find(row, "lines-s1").tip, "Not committed yet");
   const many = await spaceRow({ width: 400, badge: { added: "+12K", removed: "−2", lines: [12345, 2] } });
-  assert.equal(find(many, "lines-s1").tip, "Not committed yet: +12,345 −2", "and in full where the row has them short");
+  assert.equal(find(many, "lines-s1").tip, "Not committed yet +12,345 −2", "and in full where the row has them short");
 });
 
 test("a space not named for its repo says the repo before the branch, and the branch has the room alone where both don't fit", async () => {
@@ -91,7 +91,7 @@ test("a space not named for its repo says the repo before the branch, and the br
     "\u2026-endpoint",
     "cut at a dash, never inside a word",
   );
-  assert.equal(where(tight).tip, "api \u00b7 search-endpoint", "resting on it says the repo too");
+  assert.equal(where(tight).tip, "api\nsearch-endpoint", "resting on it says the repo too");
 });
 
 test("a commit in a repo with twelve spaces runs three badge scripts at a time, and every space still gets its badge", async () => {

@@ -682,7 +682,7 @@ export default class SheetSide extends View {
             rows,
             {
               width: 200,
-              tip: `Sort agents: ${grouped ? "Grouped by space" : "Priority"}`,
+              tip: { title: "Sort agents", ends: [{ text: grouped ? "grouped by space" : "by priority" }] },
               align: "right",
               icon: true,
             },

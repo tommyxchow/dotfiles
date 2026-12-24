@@ -91,11 +91,13 @@ export function middle(sorted, at = 0.5) {
     low = Math.floor(place);
   return sorted[low] + (sorted[Math.ceil(place)] - sorted[low]) * (place - low);
 }
-// Where each time is from, a line for each: "You asked at 5:28pm". One from another day than it went live says which.
-export const tookFrom = (took) =>
-  ORDER.filter((name) => took[name])
-    .map((name) => {
-      const { at, by } = took[name];
-      return `${KNOWN[by]}${[" ", " the day before "][daysAgo(at, took.live.at)] ?? ` on ${longDay(at)} `}at ${clock(at)}`;
-    })
-    .join("\n");
+// Where each time is from, as a tooltip's facts (tip-face.js): "You asked", "5:28pm". One from another day than it went live says which.
+export const tookFrom = (took) => ({
+  rows: ORDER.filter((name) => took[name]).map((name) => {
+    const { at, by } = took[name];
+    return {
+      label: `${KNOWN[by]}${["", " the day before"][daysAgo(at, took.live.at)] ?? ` on ${longDay(at)}`}`,
+      value: clock(at),
+    };
+  }),
+});
