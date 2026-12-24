@@ -1657,12 +1657,16 @@ test("a tall picture in a doc of pictures keeps a width it can be read at, where
   const { imageBox } = await loadMod("../shared/page.js");
   docs.width = 1490;
   docs.height = 1000;
-  const wide = (name) => {
+  const wide = (name, width = 2240) => {
     docs.show(key(name), cx);
-    return imageBox({ width: 2240, height: 3200 }, { ...docs.across(docs.doc(key(name))), height: 1000 }).wide;
+    return imageBox({ width, height: 3200 }, { ...docs.across(docs.doc(key(name))), height: 1000 }).wide;
   };
   assert.equal(wide("looks.md"), 1120);
   assert.equal(wide("reads.md"), 640);
+  assert.equal(wide("looks.md", 900), 902, "at its own size, with its border");
+  assert.equal(wide("looks.md", 660), 662);
+  assert.equal(wide("reads.md", 1210), 640);
+  assert.equal(wide("reads.md", 900), 640);
   docs.width = 700;
   assert.ok(wide("looks.md") <= 700);
 });

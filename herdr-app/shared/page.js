@@ -131,14 +131,15 @@ const drawn = (path, size, width) => {
 // How wide an image's box is, and how far it starts before the text. A wide one goes up to its real
 // size, and as far as all of it still fits in the pane, or up to `least` where the page has that.
 // It's centered on the text, and moves off that only as far as the pane's edge makes it. One with only a little more
-// room stays as wide as the text, since edges that nearly line up look like a slip.
+// room stays as wide as the text, since edges that nearly line up look like a slip. In a doc to look at, where `least` is given,
+// each that's wider than the text goes up to its own size instead, since its words get soft and small in anything less.
 const WIDER_LEAST = 48;
 export function imageBox(size, across) {
   const { column, reach = 0, past = 0, height, least = 0 } = across;
-  if (!size || size.width <= WIDE_IMAGE) return { wide: column, out: 0 };
+  if (!size || size.width <= (least ? column : WIDE_IMAGE)) return { wide: column, out: 0 };
   const fits = Math.max(least, Math.floor(((height - AROUND_IMAGE) * size.width) / size.height));
   const wide = Math.min(reach + column + past, size.width + 2, fits);
-  return centered(wide < column + WIDER_LEAST ? column : wide, across);
+  return centered(!least && wide < column + WIDER_LEAST ? column : wide, across);
 }
 const centered = (wide, { column, reach = 0, past = 0 }) => ({
   wide,
