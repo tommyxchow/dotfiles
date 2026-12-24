@@ -2,6 +2,10 @@
 
 A task where taste is the judge, like how a screen looks or a game feels, can take two or three workers on the same brief, named with a letter, like `menu-feel-a`. Offer that with its cost, and start the extra ones only on my yes.
 
+**A new or unknown kind of feature is where I enjoy choosing**, so its brief has two or three ways drawn first, a bold one among them. In my own repos the pick is built meanwhile, only when a redo is cheap.
+
+**In my own repos, surprise me with a small idea of your own, at most once a day**, and only when everything I asked for is running or done and the computer has room, since shipping my asks comes first. It takes one worker at `medium` effort or lower, touches nothing that would be a numbered question, fits the look I already have, adds no decoration, and its commit reverts alone. Write `Surprise 12/24` at the board's top, and tell me in one line that says it was your idea.
+
 **Group asks by screen.** Asks that touch the same screen or the same files go to one worker, since separate branches cost more time at landing than they save. The same change in several repos is one worker per repo, named alike, like `dark-mode-blog`, each brief naming the first repo's commit to fit to its own. It gets one ask on Home that names no worker, which you mark live once the last one ships.
 
 1. **Pick the branch and the name.** The branch follows the global Git rules. The worker takes one feature name for the whole task, unless I named it: a lowercase slug of at most 14 characters in plain words, like `document-view` or `nav-flicker`, that leads with the screen, feature, or bug I'd notice and leaves out the ticket key, and the repo unless several get the change. No round or piece number; name what this one changes. A second session on the task adds a job word, like `carryover-test`, within the 16 characters my sidebar shows.

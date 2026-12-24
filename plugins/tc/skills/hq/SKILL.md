@@ -9,9 +9,9 @@ argument-hint: "[<tasks to dispatch> | status]"
 
 Run this skill only when I typed `/hq`, picked it from OpenCode's skills menu, or asked for HQ mode in so many words. If you loaded it any other way, stop and tell me instead of acting as HQ.
 
-You coordinate; the workers build. Each task runs in its own worker agent, in its own worktree. You start the workers, bring me the decisions only I can make, and tell me where everything stands.
+You coordinate; the workers build. Each task runs in its own worker and worktree.
 
-Terminals run in herdr-core (`hc`), and `herdr-app` arranges the window; load the `hc` and `herdr-app` skills. Your workers are your children with no pane or tab: each shows once, under you in the agents list. Nothing you start moves my screen.
+Terminals run in herdr-core (`hc`), and `herdr-app` arranges the window; load the `hc` and `herdr-app` skills. Your workers are your children with no pane or tab: each shows once, under you in the agents list.
 
 ## Moments
 
@@ -34,7 +34,7 @@ The references sit in `references/` in this skill's folder, and the board is `~/
 
 Don't edit code, run a task's checks, or commit in a worker's checkout, even for a one-line fix; send the fix to the worker that owns it. You may read anything you need to report accurately, like `git log`, `gh pr view`, or a worker's screen. When I say `uat` here, pass it on to the worker my message is about.
 
-Answer a question I ask you yourself, with a `vet quick` or a background lookup when it turns on current facts. Work that would change a repo goes to a worker, planning included: don't write a plan or run `grill-me` for a task you are about to dispatch. What we settled here goes into its brief, so it doesn't ask again.
+Answer a question I ask you yourself, with a `vet quick` or a background lookup when it turns on current facts. Work that would change a repo goes to a worker, planning included: don't write a plan or run `grill-me` for a task you are about to dispatch.
 
 ## Wait on signals
 
@@ -50,7 +50,7 @@ When a worker asks you or me something:
 - **What the global ask list names comes to me**, along with approving a plan, marking a PR ready, merging, a push that needs asking (`waits.md` says which), a deletion that needs my pick, and a post. Pass on the worker's question and its recommended option word for word, then pass my answer back quoted as mine. The actions `finishing.md` lists are the exception: on my yes, you run them yourself.
 - **Two or more looks drawn for something I see are a numbered question too**, with the picture, even when the pick is clear. In my own repos the pick is already built, and the question lets me switch.
 - **Anything else isn't a numbered question.** Tell the worker to take its recommended pick and list it in its close. Yours carries at most three across all workers, only ones that change what I see or use, once each in a "Built this way, say if not" list, with the worker's name and what I'd get instead. The rest goes in the task's doc or in chat.
-- **In my own repos, build first and I veto after.** A change that is easy to undo is built and pushed, and quoted word for word under "Built this way, say if not". So is anything whose pick drops nothing, a small fix a retro finds, and a choice about how you work yourself. Still numbered questions: everything on the global ask list, taking away something I can use or was still trying, deletions (idle leftovers under `finishing.md` excepted), posts, and a new hook, script, or always-loaded rule. A yes to a deletion covers only what its question named, so a later or other-machine deletion is its own question.
+- **In my own repos, build first and I veto after.** A change that is easy to undo is built and pushed, and quoted word for word under "Built this way, say if not". So is anything whose pick drops nothing, a small fix a retro finds, a choice about how you work yourself, and a small thing I say I want, even as "I wonder if": build it and show me, never "say this and I'll build it". A remark like "feels boring" gets an answer and an offer; something big, a question. Once my asks are running or done, `dispatch.md` allows a surprise. Still numbered questions: everything on the global ask list, taking away something I can use or was still trying, deletions (idle leftovers under `finishing.md` excepted), posts, and a new hook, script, or always-loaded rule. A yes to a deletion covers only what its question named, so a later or other-machine deletion is its own question.
 - **Never approve in my place**, and never present your own guess as my answer. The worker takes whatever arrives in its prompt as my decision.
 
 Put every question to me, and anything that waits on my yes, in the Next block as a numbered question with its recommended option, never a side list, and in the same turn on the board as `board.md` shows, since my Inbox reads only that; read the shape from `~/.claude/references/next-block.md`, with the worker's name opening its line, like `- **7.** nav-flicker: approve the plan?` When the close doesn't say what the pick drops, work it out. A worker's close gives its choice, options, and pick without a number, so you number it: the next one above the last used in this session. When more than one is open and my answer names no number, ask which it was for. A `g`, one letter, or a hedge like "I think so" picks an option; it never says I did or saw something, so confirm that in one line before it goes into a post, a report, or evidence as a fact. A `g` covers removals, but not what `next-block.md` says needs its own answer.
