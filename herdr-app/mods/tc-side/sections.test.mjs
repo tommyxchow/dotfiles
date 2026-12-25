@@ -8640,6 +8640,13 @@ test("how much more a session did stands on its title's line", async () => {
   assert.deepEqual([style(more, "h"), style(more, "line_height")], [18, "18px"]);
 });
 
+test("the lines you haven't pushed stand on the line of the folder's name", async () => {
+  const { draw } = await sidebar(362, only("pipeline")),
+    lines = findAll(draw(), (el) => text(el) === "+3" && style(el, "line_height") === "18px");
+  assert.equal(lines.length, 1);
+  assert.equal(style(lines[0], "h"), 18);
+});
+
 test("looking is kept about once a minute, and what comes while you're away has its line until you've been back a while", async () => {
   globalThis.tcSince.state = null;
   const { side, cx } = await activity([{ id: "a", minutes: 1 }], {

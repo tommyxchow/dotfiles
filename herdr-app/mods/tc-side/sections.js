@@ -371,7 +371,7 @@ export class Sections {
       .when(fits || clicked, (e) =>
         e.child(
           row.state === "lines" && (row.added || row.removed) && !clicked
-            ? lineCounts(t, row, TEXT)
+            ? line(lineCounts(t, row, TEXT)).flex_none()
             : line(clicked ?? standsOf(row))
                 .flex_none()
                 .text_color(loud && !clicked ? stateColor(t, "wrong") : lookOf(t).faint),
