@@ -84,11 +84,12 @@ export function ringOf(t, id, { x, y, wide, high }, { shape, open = false, sent 
 // or with a tooltip right before it, it's the end of that at once.
 const DRAG = { x: 64, y: 22, wide: 104, high: 44 },
   DRAGS = { duration: 600, delay: 150, easing: "ease-in-out" },
+  /** @type {Transition} */
   PINS = { duration: 150, delay: 720, easing: "ease-out" };
 export const DRAGGED = {
   wide: 216,
   tall: 88,
-  draw(t, up) {
+  draw(/** @type {Drawn} */ t, up) {
     // With less motion it's all there from the start, and stays so while the tooltip fades.
     const there = up || isStill();
     const { x, y, wide, high } = DRAG,
@@ -160,6 +161,11 @@ export function areaFrom(from, to, { width, height }) {
   return [x1, y1, x2, y2];
 }
 // An area moved, which stops whole at the picture's edge.
+/**
+ * @typedef {[number, number, number, number]} Area Its left, top, right and bottom.
+ * @param {Area} area
+ * @returns {Area}
+ */
 export function areaMoved([x1, y1, x2, y2], dx, dy, { width, height }) {
   const x = Math.round(Math.max(-x1, Math.min(width - x2, dx))),
     y = Math.round(Math.max(-y1, Math.min(height - y2, dy)));
@@ -186,6 +192,7 @@ export const spotTo = (spot, area) => ({
 
 // Where its handles are, each with the way it goes: a box's corners, and the same four places on a circle.
 const HALF = Math.SQRT1_2;
+/** @type {[number, number][]} */
 export const HANDLES = [
   [0, 0],
   [1, 0],
@@ -254,12 +261,14 @@ export async function lookClose(doc, comments, copy) {
   // A copy is named by what's in it, so another name now is another picture. It was the light one in a light theme.
   const copies = new Map(
     await Promise.all(
-      [...new Set(pins.map((pin) => pin.files[1]))].map(async (file) => [
-        file,
-        [await copy(file).catch(() => null)]
-          .flatMap((now) => [now?.path, now?.light])
-          .map((path) => path?.split("/").at(-1)),
-      ]),
+      [...new Set(pins.map((pin) => pin.files[1]))].map(
+        /** @returns {Promise<[string, string[]]>} */ async (file) => [
+          file,
+          [await copy(file).catch(() => null)]
+            .flatMap((now) => [now?.path, now?.light])
+            .map((path) => path?.split("/").at(-1)),
+        ],
+      ),
     ),
   );
   const files = Object.fromEntries(

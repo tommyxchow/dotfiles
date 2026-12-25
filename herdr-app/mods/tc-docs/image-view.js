@@ -65,6 +65,7 @@ const APART = 2, // Between two things in the bar, and what a line between two g
   TOOLS = RULE + 2 * ROW + APART; // What the bar grows by while you're commenting.
 const FIT = Math.ceil(textPx("Fit", TEXT)) + 16;
 const LEAST = 240; // A pane that would leave the picture less than this has them over it.
+/** @type {Transition} */
 const TRAY = { duration: 160, easing: "ease-out" }; // The tools' room as it opens.
 const SPARE = 200; // What a comment's box at its tallest covers of the picture above the bar.
 const SAID = 480; // About as wide as the bar under it.
@@ -83,37 +84,47 @@ const PER_LINE = 0.07,
 const waitingIn = (t, place) =>
   place ? pictureBlock(t, "zoomed", place.width, place.height, true) : div().id("waits-zoomed");
 
+/**
+ * What a held button is doing: moving the picture, or with a `kind`, drawing an area on it or moving one of those.
+ * @typedef {{ x: number, y: number }} Spot
+ * @typedef {{
+ *   at: Spot, last: Spot, moved: boolean, by: string, from?: object, grasped?: boolean,
+ *   kind?: "draw" | "grab", shape?: string, start?: Spot, id?: string,
+ *   area?: import("./pins.js").Area, handle?: [number, number] | null,
+ * }} Drag
+ */
 export class ImageView {
   // `view` is null while it's fitted, so it stays fitted when the pane changes size. `focus`
   // gives the page the keyboard, so Escape closes the image.
   // `from` is its place in the doc, in the pane, for one that flies; the rest just show.
   constructor({ path, light = null, size, alt, id = null, from = null, phase = "open" }, focus) {
-    Object.assign(this, {
-      path,
-      dark: path,
-      light,
-      size,
-      alt,
-      id,
-      from,
-      phase,
-      focus,
-      set: null,
-      among: null,
-      loading: false,
-      waits: null, // How large one is that's taking long, for the block in its place.
-      view: null,
-      goal: null,
-      drag: null,
-      hand: null,
-      boxTall: 84,
-      entered: false,
-      moving: false,
-      closed: false,
-      wet: null,
-      pen: null,
-      room: { width: 1, height: 1 },
-    });
+    this.path = path;
+    this.dark = path;
+    this.light = light;
+    this.size = size;
+    this.alt = alt;
+    this.id = id;
+    this.from = from;
+    this.phase = phase;
+    this.focus = focus;
+    this.set = null;
+    this.among = null;
+    this.loading = false;
+    this.waits = null; // How large one is that's taking long, for the block in its place.
+    this.view = null;
+    this.goal = null;
+    /** @type {Drag | null} */
+    this.drag = null;
+    this.hand = null;
+    this.boxTall = 84;
+    this.entered = false;
+    this.moving = false;
+    this.closed = false;
+    this.wet = null;
+    this.pen = null;
+    this.room = { width: 1, height: 1 };
+    // The page's: where it's read from, how large the pane was as it opened, and the comment being written on it.
+    this.src = this.opened = this.writes = undefined;
   }
 
   // `path` is the one on screen: the light copy in a light theme, when there is one. Each draw asks, so it follows the theme.
@@ -254,7 +265,8 @@ export class ImageView {
     const inside = this.at(e),
       at = inside && { x: left + inside.x, y: top + inside.y },
       { x, y, wide, high } = areaOn(spot, this.size),
-      area = [x, y, x + wide, y + high].map(Math.round);
+      /** @type {import("./pins.js").Area} */
+      area = [Math.round(x), Math.round(y), Math.round(x + wide), Math.round(y + high)];
     if (at)
       this.drag = {
         at,
@@ -478,7 +490,7 @@ export class ImageView {
   // what draws wet ink. `send` is the button that sends the comments, `sendWide` wide, and `line` what has to be said over the bar, like
   // what was just removed.
   draw(
-    t,
+    /** @type {Drawn} */ t,
     room,
     icons,
     close,

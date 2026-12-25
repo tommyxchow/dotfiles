@@ -20,7 +20,7 @@ const DRIES = 170; // In ms: how long the ink takes to settle once it's let go.
 const built = ({ sides, width }, more) =>
   sides.reduce((path, side) => path.add_polygon(side, false), PathBuilder.stroke(width + 2 * more)).build();
 // What draws `points`, [x, y, r] in the picture's pixels, `scale` times as big. `edge` is how wide the light line around it is.
-function lineOf(points, scale, { edge = EDGE, least = LEAST, fuller = 1, from, to } = {}) {
+function lineOf(points, scale, { edge = EDGE, least = LEAST, fuller = 1, from = undefined, to = undefined } = {}) {
   const on = points.map(([x, y, r]) => [x * scale, y * scale, Math.max(least, r * scale * fuller)]);
   const line = outlineOf(curveOf(on, OFF, from, to)),
     one = !line.sides.length;
@@ -68,7 +68,12 @@ export function marksOf(id, marks, { x, y }, thin = false) {
 // What a stroke is drawn with from the press until it has settled. `at()` is where the picture sits now.
 export class Wet {
   constructor(stroke, at) {
-    Object.assign(this, { stroke, at, done: [], scale: 0, dries: null });
+    this.stroke = stroke;
+    this.at = at;
+    this.done = [];
+    this.scale = 0;
+    this.dries = null;
+    this.kept = undefined; // The stroke as its comment has it, from when that's kept.
   }
   // From here on it settles: its shake goes, it's as thin as it will stay, and it's all on the picture, whose size is `size`.
   // Gives the points it ends with, and only those move on the way, so a long scribble settles as smoothly as a short line.
