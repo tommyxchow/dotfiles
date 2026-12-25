@@ -475,7 +475,8 @@ Herdr's shipped `mods/sheet-side/` (`main.js`, `agents.js`, `spaces.js`,
 The session picker, header menus, title rules and sidebar widths moved out of those copies
 into `herdr-app/shared/`, so read those files beside them.
 Each copy's header lists what tc changed, so anything else that differs is
-Herdr's update: port it into the repo copy, bump the version, and look at it in
+Herdr's update: port it into the repo copy, bump the version, fix what
+`.github/type-check.sh` finds with the new Herdr's types, and look at it in
 `herdr-app/try.sh`. Then commit it and rerun the installer, which copies the panels
 from the last commit, runs `herdr-app check` on each installed folder and turns a
 failure or any warning it prints into a `WARN`; `herdr-app status` with no

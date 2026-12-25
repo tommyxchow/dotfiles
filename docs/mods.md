@@ -550,11 +550,13 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 ## The type check
 
 **`.github/type-check.sh` checks the code of every panel and `shared/` against each other and against Herdr**, in under a second. It finds a name nobody has, an
-argument left out, words compared with a number. `run-tests.sh changed` and GitHub run it too, and every file is clean, so an error is new, or came with an
+option left out that has no default, an argument left out of one of Herdr's functions, words compared with a number. An argument left out of one of our own passes,
+since plain JavaScript lets any be, unless `@param` says what it takes. `run-tests.sh changed` and GitHub run it too, and every file is clean, so an error is new, or came with an
 update of Herdr.
 
 - **Herdr's types come from the Herdr that's installed**, written again each time, into `herdr-app/types/`, which git ignores. With none installed it's the
-  newest release, on Linux only. What those types leave out or get wrong is in `herdr-app/own.d.ts`, and so is what each key of the shared state holds.
+  newest release, on Linux only. Where that one finds errors and is newer than `cloned_from.version` in our `mod.json`s, GitHub checks against that version too, and
+  only warns when it has none: they came with the release. An installed Herdr's errors always fail. What those types leave out or get wrong is in `herdr-app/own.d.ts`, and so is what each key of the shared state holds.
 - **A class says what it holds in its constructor**, one plain line each, also for what only comes later: `this.dayFacts = undefined; // Made with the first draw.`
   `Object.assign(this, { … })` hides it from the check. `undefined` is what an unset one was anyway, while `null` can differ, since a default only stands in for
   `undefined`. Don't declare it as a class field: that runs after the parent's constructor and wipes what it set.

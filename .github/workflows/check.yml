@@ -30,7 +30,8 @@ jobs:
         if: ${{ !cancelled() }}
 
       # Of Herdr's pages. It downloads Herdr for its types, 37 MB in 3 seconds.
-      - run: .github/type-check.sh
+      # 75 is Herdr's site not answering, which is no fault of the push. The check before the push had the installed Herdr's.
+      - run: .github/type-check.sh || { [ $? = 75 ] && echo "::warning::No type check, since Herdr's types couldn't be had."; }
         if: ${{ !cancelled() }}
 
   test:
