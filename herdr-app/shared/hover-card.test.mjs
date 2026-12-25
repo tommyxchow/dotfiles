@@ -101,6 +101,33 @@ function silent(tt) {
   };
 }
 
+test("a card that was up as an update went in is back at once, while the pointer is still on its row", async (tt) => {
+  tt.after(() => ["TC_CARRIES_ON", "tcCardUp"].forEach((name) => delete globalThis[name]));
+  globalThis.TC_CARRIES_ON = true;
+  const cx = { notify() {}, timer: { after() {} } };
+  const copy = async () => new (await loadMod("../shared/hover-card.js")).HoverCards();
+  const was = await copy();
+  was.now("a", cx);
+  const other = await copy();
+  other.enter("b", "row", cx);
+  assert.equal(other.shows("b"), false, "another row's card waits");
+  const next = await copy();
+  next.enter("a", "row", cx);
+  assert.equal(next.shows("a"), true);
+  next.hide(cx);
+  const later = await copy();
+  later.enter("a", "row", cx);
+  assert.equal(later.shows("a"), false, "one that was closed before it waits as ever");
+  delete globalThis.tcCardUp;
+  const from = await copy();
+  from.enter("a", "row", cx);
+  from.comes("a", cx);
+  from.enter("b", "row", cx, true);
+  const to = await copy();
+  to.enter("b", "row", cx);
+  assert.equal(to.shows("b"), true, "and one you went on to is up at once too");
+});
+
 test("its row stays lit from the moment its card is on its way, also when the pointer leaves just then", () => {
   const r = rows(),
     tips = new Tips();

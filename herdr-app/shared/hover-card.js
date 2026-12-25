@@ -116,6 +116,23 @@ const AGAIN = 50;
 const SLOW = 100,
   DRIFT = 5;
 
+// An update takes a card down with its panel. Where the pointer is still on its row in the next copy, it's back without the rest, which kept
+// it away for most of a second (2026-12-25). The engine all panels share has the last one that came up, and which copy's it was.
+const COPY = Symbol("copy"),
+  STARTED = Date.now(),
+  STARTS_MS = 1500;
+const cameUp = (id) => {
+  if (globalThis.TC_CARRIES_ON) globalThis.tcCardUp = { id, copy: COPY };
+};
+const wentDown = (id) => {
+  const last = globalThis.tcCardUp;
+  if (last?.id === id && last.copy === COPY) globalThis.tcCardUp = null;
+};
+const wasUp = (id) => {
+  const last = globalThis.tcCardUp;
+  return last?.id === id && last.copy !== COPY && Date.now() - STARTED < STARTS_MS;
+};
+
 // How many moves a row hears with none heard by the part of it the pointer was on, before that part is taken to be gone.
 const QUIET = 2;
 
@@ -545,6 +562,7 @@ export class HoverCards {
     if (this.offRow()) this.lost.add(this.on);
     const row = this.homeOf(this.on);
     if (row) row.look = null; // Its row has the card, which the list that's drawn next doesn't know (row-views.js).
+    wentDown(this.on);
     this.on = null;
     this.over.clear();
     this.warm = false;
@@ -619,6 +637,7 @@ export class HoverCards {
           ? { id: on, at: this.place.now, up: this.up, had: this.had, count: this.opening.count, scroll }
           : null;
       this.on = id;
+      if (this.warm) cameUp(id);
       if (on !== null && this.homeOf(on) !== this.homeOf(id)) this.tell(cx, on); // Its row isn't lit any more.
       this.tips = this.rows.get(id)?.tips ?? this.tips;
       this.over.clear();
@@ -751,6 +770,7 @@ export class HoverCards {
           cx.timer.after(GONE_MS, (cx) => {
             if (turn === this.turn) {
               this.warm = false;
+              wentDown(this.on);
               this.tell(cx);
             }
           });
@@ -764,6 +784,11 @@ export class HoverCards {
       }
       return;
     } // Caught on its way out.
+    if (wasUp(id)) {
+      this.opens(id);
+      this.comes(id, cx);
+      return;
+    }
     later(SOON, () => this.opens(id));
     const place = () => globalThis.window?.mouse_position?.() ?? null;
     let was = null;
@@ -795,6 +820,7 @@ export class HoverCards {
   comes(id, cx) {
     this.warm = true;
     this.coming = id;
+    cameUp(id);
     rested(this.rows.get(id)?.lights ?? id);
     this.place.clear();
     const at = globalThis.window?.mouse_position?.();
@@ -866,6 +892,7 @@ export class HoverCards {
       if (this.due === turn) this.due = 0;
       if (turn === this.turn && this.warm && !this.keeps()) {
         this.warm = this.up = false;
+        wentDown(this.on);
         this.tell(cx);
       }
     });
