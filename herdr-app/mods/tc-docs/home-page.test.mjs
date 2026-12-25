@@ -1663,7 +1663,7 @@ test("work a helper has, or agents that share a folder, says whose it could be, 
     ...shared(CLEAR, work([agent("nav", "working")], [{ ...PR, by: ["fix"] }, here])),
   });
   assert.equal(text(page.at("section-prs")), "PRs1Fix uploads#3 in review, by fix");
-  assert.equal(text(page.at("section-folder")), "Only on this PC1app+3−1not committed, shared by nav, menu and 2 more");
+  assert.equal(text(page.at("section-folder")), "Unpushed1app+3−1not committed, shared by nav, menu and 2 more");
   page.click("loose-app");
   assert.equal(windowOf(said().at(-1)), "nav");
 });

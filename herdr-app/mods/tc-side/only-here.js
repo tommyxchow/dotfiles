@@ -1,4 +1,4 @@
-// What a row under "Only on this PC" says: work that's in no commit yet, or in commits GitHub hasn't got, so it's only on this computer.
+// What a row under Unpushed says: work that's in no commit yet, or in commits GitHub hasn't got, so it's only on this computer.
 
 import { computer } from "./shared/leave.js";
 
@@ -10,7 +10,7 @@ export const isOnlyHere = (row) => !row.url && ["lines", "push"].includes(row.st
 // A file by its name, and one whose name alone tells nothing in words.
 const WORDS = [[/(^|\/)\.claude\/settings(\.local)?\.json$/, "Claude settings"]];
 const named = (path) => WORDS.find(([is]) => is.test(path))?.[1] ?? path.replace(/\/$/, "").split("/").at(-1);
-// What it is in a line, the longest first, for the row to take the first that fits whole. The heading over it says where it is. One the
+// What it is in a line, the longest first, for the row to take the first that fits whole. The heading's tooltip says where it is. One the
 // script last looked at before it gave the files has none.
 export function saysOf({ state, count, files = [], changed = 0, name }) {
   const what =

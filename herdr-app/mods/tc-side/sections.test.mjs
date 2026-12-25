@@ -8775,7 +8775,7 @@ test("how much more a session did stands on its title's line", async () => {
   assert.deepEqual([style(more, "h"), style(more, "line_height")], [18, "18px"]);
 });
 
-test("a row under Only on this PC says in words what it is, as many as fit whole, and its card has the lines and why", async () => {
+test("a row under Unpushed says in words what it is, as many as fit whole, and its card has the lines and why", async () => {
   const state = only("pipeline"),
     kept = JSON.parse(state.localStorage.pipeline);
   Object.assign(kept.folders["/code/nav"], { files: ["settings.json"], changed: 1, loose: true });
@@ -8791,9 +8791,11 @@ test("a row under Only on this PC says in words what it is, as many as fit whole
   assert.equal((await says(399)).says, "settings.json changed in nav");
   assert.equal((await says(230)).says, "settings.json changed");
   const { side } = await says(399),
-    [row] = side.sections.groups().find(({ id }) => id === "folder").rows,
+    group = side.sections.groups().find(({ id }) => id === "folder"),
+    [row] = group.rows,
     { top, body } = side.sections.workCard(theme(), row, null),
     card = text({ children: [top, body].flat() });
+  assert.deepEqual([group.name, group.says], ["Unpushed", "Only on this PC, not on GitHub yet"]);
   assert.match(card, /\+3not committed/);
   assert.match(card, /It isn't in a commit yet, so a push leaves it out and this PC has the only copy\./);
 });
