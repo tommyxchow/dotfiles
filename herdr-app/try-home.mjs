@@ -41,6 +41,12 @@ for (const name of fs.existsSync(layouts) ? fs.readdirSync(layouts) : [])
       };
     });
 
+// Herdr puts its own layouts back as it opens. While it knows how they were, it says "Your edits are in main-edited" over
+// the page, which a photo then shows.
+edit(path.join(home, "installed.json"), (was) =>
+  Object.fromEntries(Object.entries(was).filter(([name]) => !name.startsWith("layout:"))),
+);
+
 edit(path.join(home, "settings.json"), (settings) => ({ ...settings, copy_on_select: false, clipboard_write: false }));
 
 const copies = (key) => (isObject(key) ? key.command : key) === "terminal.copy";

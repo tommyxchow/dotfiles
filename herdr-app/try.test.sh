@@ -249,6 +249,7 @@ try down "$dir5" >/dev/null 2>&1
 # What keeps the window's links and copies in it, put in again by a later up but only once.
 dir4="$tmp/try4"
 printf '{ "children": [] }\n' > "$src/layouts/other.json"
+printf '{ "layout:other": { "json": "1" }, "agents": { "main.js": "2" } }\n' > "$src/installed.json"
 try up "$dir4" >/dev/null 2>&1 && try wait "$dir4" 30 >/dev/null 2>&1 && touch "$dir4/home/try-safe/copied.txt" && try down "$dir4" >/dev/null 2>&1 && try up "$dir4" >/dev/null 2>&1
 if [ "$(jq -c '[[.children[].id], .link_handlers]' "$dir4/home/layouts/tc.json" | tr -d '\r')" = '[["sidebar","try-safe"],["tc-docs","try-safe"]]' ] &&
   [ "$(jq -c . "$dir4/home/settings.json" | tr -d '\r')" = '{"font_size":14,"copy_on_select":false,"clipboard_write":false}' ] &&
@@ -259,6 +260,10 @@ if [ "$(jq -c '[[.children[].id], .link_handlers]' "$dir4/home/layouts/tc.json" 
 else
   fail "up without the swap: $(cat "$dir4/home/layouts/tc.json" "$dir4/home/settings.json" "$dir4/home/keys.json" 2>&1)"
 fi
+[ "$(jq -c . "$dir4/home/installed.json" | tr -d '\r')" = '{"agents":{"main.js":"2"}}' ] &&
+  pass "Herdr isn't told a layout was as shipped, so it has no edits to put a note about over the page" ||
+  fail "installed.json: $(cat "$dir4/home/installed.json" 2>&1)"
+rm "$src/installed.json"
 try down "$dir4" >/dev/null 2>&1
 
 touch "$tmp/no-swap"
