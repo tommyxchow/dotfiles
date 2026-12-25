@@ -20,6 +20,7 @@ import {
 import { homePage, later } from "../../test/home-pages.mjs";
 import { decidedLog } from "../../test/decided-log.mjs";
 import { keepRows } from "../../test/kept-rows.mjs";
+import { looseIn } from "../../test/loose-ends.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
 const { dress } = await loadMod("../shared/look.js"),
@@ -92,6 +93,12 @@ test("the headline counts what waits by its kind, and says so when nothing can b
     [headlineOf(asks([doc(1)], { requests: [{}] })).lead, headlineOf(asks([doc(1)], { requests: [{}] })).says],
     ["2", "things need you"],
   );
+});
+
+test("the line under an all clear ends with no word alone", async () => {
+  const page = await mod(shared(CLEAR, work()));
+  page.docs.cheer = () => "None of today's numbers are invited, and tomorrow starts in less than an hour.";
+  assert.deepEqual(looseIn(page.at("cheer")), []);
 });
 
 test("whether you can go takes the counts' place only while Home agrees and it's true", async () => {
