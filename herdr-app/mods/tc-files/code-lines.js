@@ -4,13 +4,15 @@
 // It breaks lines where Herdr's own code box does, so nothing moves as you go from reading to typing (gpui-kit's text_wrapper.rs, 0.1.21).
 
 import { breaksIn } from "./shared/code-colors.js";
+import { SPOT, colorSpots, isCss } from "./shared/color-spots.js";
 import { goesOnIn, longStrings, syntaxFor, tokensIn } from "./shared/syntax.js";
 
 const PLAIN = /^[ -~]*$/;
 // A line of only minified code can be a million letters, and Herdr draws a line whole. Past this many, the rest is left out of the drawing.
 export const LINE_MOST = 20_000;
-// Finding where a line may break goes letter by letter, so a longer one breaks at the edge.
-const BREAKS_MOST = 5000;
+// What goes along a line letter by letter takes too long on a longer one, which only minified code has. So that breaks at the edge, and has
+// no names to go from (names.js).
+export const LONG = 5000;
 const INDENT_MOST = 256;
 // How long one go at a long file may take, in ms: Herdr draws nothing meanwhile.
 const SLICE = 8;
@@ -45,7 +47,7 @@ export function wrapsOf(text, columns, indent = indentIn(text)) {
   if (widthOf(text) <= columns) return out;
   const plain = PLAIN.test(text),
     places =
-      text.length > BREAKS_MOST
+      text.length > LONG
         ? []
         : plain
           ? breaksIn(text)
@@ -79,7 +81,10 @@ export class CodeLines {
     this.tab = tab;
     this.family = syntaxFor(path);
     this.long = longStrings(path);
+    this.css = isCss(path);
+    this.spots = new Map(); // The colors each line names, which have room before them for a square.
     this.lines = text.split("\n");
+    this.tabbed = new Set(); // The lines with a tab in them, since looking for one goes along the whole line.
     this.count = this.lines.length;
     this.digits = Math.min(9, Math.max(3, String(this.count).length));
     this.wide = new Float32Array(this.count);
@@ -90,6 +95,8 @@ export class CodeLines {
     this.wraps = null;
     this.tokens = new Map();
     this.drawn = new Map();
+    this.made = new Map();
+    this.placed = new Map();
   }
 
   // Reads every line once, a few milliseconds at a time. `goes` says whether anybody still wants it.
@@ -103,6 +110,11 @@ export class CodeLines {
   reads() {
     const until = Date.now() + SLICE;
     while (this.read < this.count) {
+      if (this.raw(this.read).includes("\t")) this.tabbed.add(this.read);
+      if (this.family) {
+        const spots = colorSpots(this.raw(this.read).slice(0, LINE_MOST), this.css);
+        if (spots.length) this.spots.set(this.read, spots);
+      }
       const line = this.line(this.read),
         wide = widthOf(line);
       this.wide[this.read] = wide;
@@ -115,7 +127,29 @@ export class CodeLines {
     return true;
   }
 
-  // A line as it's drawn: no line ending, and its tabs as spaces.
+  // The same file with no room for squares, as Herdr's box has it.
+  plain() {
+    if (!this.spots.size) return this;
+    if (this.bare?.of === this.wraps) return this.bare;
+    const { columns } = this.wraps,
+      bare = Object.assign(Object.create(CodeLines.prototype), this, {
+        spots: new Map(),
+        tokens: new Map(),
+        drawn: new Map(),
+        made: new Map(),
+        placed: new Map(),
+      });
+    bare.of = this.wraps;
+    if (columns && [...this.spots.keys()].some((i) => this.wide[i] > columns)) {
+      bare.wide = this.wide.slice();
+      for (const i of this.spots.keys()) bare.wide[i] = widthOf(bare.line(i));
+      Object.assign(bare, { wraps: null, next: null });
+      bare.wrap(columns);
+    }
+    return (this.bare = bare);
+  }
+
+  // A line as it's drawn: no line ending, its tabs as spaces, and room before each color.
   raw(i) {
     const line = this.lines[i] ?? "";
     return line.endsWith("\r") ? line.slice(0, -1) : line;
@@ -123,18 +157,45 @@ export class CodeLines {
   line(i) {
     const raw = this.raw(i),
       line = raw.length > LINE_MOST ? raw.slice(0, LINE_MOST) : raw;
-    return line.includes("\t") ? this.untab(line) : line;
+    if (!this.spots.has(i) && !this.tabbed.has(i)) return line;
+    return this.madeOf(i, line).text;
   }
-  untab(raw) {
-    let out = "";
-    for (const letter of raw) out += letter === "\t" ? " ".repeat(this.tab - (out.length % this.tab)) : letter;
-    return out;
+  // One with tabs or squares, and where the words after each square start. Kept, since one drawing asks for it many times over.
+  madeOf(i, line = this.raw(i).slice(0, LINE_MOST)) {
+    let made = this.made.get(i);
+    if (made) return made;
+    const starts = [];
+    let out = "",
+      from = 0;
+    for (const { at } of this.spots.get(i) ?? NO_BREAKS) {
+      out = this.untab(line.slice(from, at), out) + ROOM;
+      starts.push(out.length);
+      from = at;
+    }
+    made = { text: this.untab(line.slice(from), out), starts };
+    if (this.made.size > 1500) this.made.clear();
+    this.made.set(i, made);
+    return made;
+  }
+  untab(raw, out = "") {
+    let from = 0;
+    for (let at; (at = raw.indexOf("\t", from)) >= 0; from = at + 1) {
+      out += raw.slice(from, at);
+      out += " ".repeat(this.tab - (out.length % this.tab));
+    }
+    return out + raw.slice(from);
   }
   // The letter of the file at one of the drawn line, and the other way round.
   rawAt(i, at) {
-    const raw = this.raw(i);
-    if (!raw.includes("\t")) return Math.min(at, raw.length);
-    for (let k = 0, drawn = 0; k < raw.length; k++) {
+    const raw = this.raw(i),
+      spots = this.spots.get(i);
+    if (!spots && !this.tabbed.has(i)) return Math.min(at, raw.length);
+    for (let k = 0, drawn = 0, nth = 0; k < raw.length; k++) {
+      if (spots?.[nth]?.at === k) {
+        drawn += SPOT;
+        nth++;
+        if (at < drawn) return k;
+      }
       const next = raw[k] === "\t" ? drawn + this.tab - (drawn % this.tab) : drawn + 1;
       if (at < next) return raw[k] === "\t" && at - drawn > next - at ? k + 1 : k;
       drawn = next;
@@ -142,8 +203,28 @@ export class CodeLines {
     return raw.length;
   }
   drawnAt(i, at) {
+    const spots = this.spots.get(i),
+      isTabbed = this.tabbed.has(i);
+    if (!spots && !isTabbed) return at;
     const raw = this.raw(i);
-    return raw.includes("\t") ? this.untab(raw.slice(0, at)).length : at;
+    let from = 0,
+      drawn = 0;
+    if (spots) {
+      let k = 0,
+        end = spots.length;
+      while (k < end) {
+        const mid = (k + end) >> 1;
+        if (spots[mid].at <= at) k = mid + 1;
+        else end = mid;
+      }
+      if (k) [from, drawn] = [spots[k - 1].at, this.madeOf(i).starts[k - 1]];
+    }
+    const end = Math.min(at, raw.length);
+    for (let tab; isTabbed && (tab = raw.indexOf("\t", from)) >= 0 && tab < end; from = tab + 1) {
+      drawn += tab - from;
+      drawn += this.tab - (drawn % this.tab);
+    }
+    return drawn + end - from;
   }
 
   // ---- rows: a line that's too long is several
@@ -161,7 +242,7 @@ export class CodeLines {
       next.starts[i] = next.row++;
       if (!columns || this.wide[i] <= columns) continue;
       const line = this.line(i),
-        breaks = wrapsOf(line, columns, this.raw(i).startsWith("\t") ? 0 : undefined);
+        breaks = this.keepSpots(i, wrapsOf(line, columns, this.raw(i).startsWith("\t") ? 0 : undefined));
       if (breaks.length) next.breaks.set(i, breaks);
       next.row += breaks.length;
       if (Date.now() > until) return false;
@@ -170,7 +251,36 @@ export class CodeLines {
     this.wraps = next;
     this.next = null;
     this.drawn.clear();
+    this.placed.clear();
     return true;
+  }
+  // A square stays on its color's row.
+  keepSpots(i, breaks) {
+    for (const { at } of this.spots.get(i) ?? []) {
+      const end = this.drawnAt(i, at),
+        k = lastUpTo(breaks, end);
+      if (k >= 0 && breaks[k] > end - SPOT && end - SPOT > (breaks[k - 1] ?? 0)) breaks[k] = end - SPOT;
+    }
+    return breaks;
+  }
+  // The squares on the rows `from` up to `to`, as { row, across, color }.
+  squares(from, to) {
+    if (!this.spots.size) return [];
+    const out = [];
+    for (let i = this.lineAt(from); i < this.count && this.rowOf(i) < to; i++)
+      if (this.spots.has(i)) out.push(...this.squaresOf(i).filter(({ row }) => row >= from && row < to));
+    return out;
+  }
+  // A line's, once: minified styles have hundreds in one.
+  squaresOf(i) {
+    let all = this.placed.get(i);
+    if (all) return all;
+    all = this.spots.get(i).map(({ at, color }) => {
+      const { row, across } = this.placeOf(i, this.drawnAt(i, at));
+      return { row, across: across - SPOT, color };
+    });
+    this.placed.set(i, all);
+    return all;
   }
   get rows() {
     return this.wraps?.starts[this.count] ?? 0;
@@ -226,7 +336,10 @@ export class CodeLines {
     const breaks = this.breaksOf(i),
       nth = lastUpTo(breaks, at) + 1,
       { from, indent } = this.part(i, nth);
-    return { row: this.rowOf(i) + nth, across: indent + widthOf(this.line(i).slice(from, at)) };
+    const line = this.line(i),
+      // As wide as it has letters, a line is all in the code font.
+      wide = this.wide[i] === line.length ? Math.min(at, line.length) - from : widthOf(line.slice(from, at));
+    return { row: this.rowOf(i) + nth, across: indent + wide };
   }
 
   // ---- words and colors
@@ -322,7 +435,8 @@ export class CodeLines {
     return { line, at: Math.min(left, this.raw(line).length) };
   }
 }
-const NO_BREAKS = [];
+const NO_BREAKS = [],
+  ROOM = " ".repeat(SPOT);
 const WORD = /[\p{L}\p{N}_$]/u;
 
 export const inOrder = (a, b) => (a.line < b.line || (a.line === b.line && a.at <= b.at) ? [a, b] : [b, a]);

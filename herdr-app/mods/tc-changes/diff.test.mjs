@@ -23,6 +23,13 @@ const {
   untab,
   lineView,
   followMarks,
+  spotsOf,
+  withSquares,
+  rowBreaks,
+  segments,
+  tokensOf,
+  breakPieces,
+  colorRows,
 } = await loadMod("tc-changes/diff.js");
 
 const { reviewMessage } = await loadMod("tc-changes/review-message.js");
@@ -373,5 +380,38 @@ test("a comment beside a unique line the agent moved off doesn't follow it onto 
     followMarks(["+5"], ["+ }"], after, before, true).marks,
     ["+6"],
     "between p3 and q1, not by u() at 2",
+  );
+});
+
+test("a row's colors get their squares, which wrap with them", () => {
+  const row = { kind: "+", number: 1, text: 'const ink = "#0f62fe", paper = "#ffffff";' };
+  colorRows([row], "slash");
+  assert.deepEqual(
+    spotsOf(row).map((one) => one.at),
+    [13, 32],
+  );
+  const pieces = withSquares(segments(tokensOf(row), null), spotsOf(row));
+  assert.equal(pieces.map((one) => one.text).join(""), row.text);
+  assert.deepEqual(
+    pieces.filter((one) => one.square).map((one) => one.text),
+    ['#0f62fe"', '#ffffff"'],
+  );
+  // 41 letters, and 4 more for the squares.
+  assert.deepEqual(rowBreaks({ ...row, columns: undefined }, 45), []);
+  const breaks = rowBreaks({ ...row, columns: undefined }, 42);
+  assert.deepEqual(
+    breakPieces(pieces, breaks).map((line) => line.map((one) => one.text).join("")),
+    ['const ink = "#0f62fe", paper =', '"#ffffff";'],
+  );
+  // One cut in two has its square once.
+  const long = withSquares([{ text: "x oklch(1 0 0)", kind: "plain" }], [{ at: 2, color: "#ffffffff" }]);
+  assert.deepEqual(
+    breakPieces(long, [10]).map((line) => line.map((one) => Boolean(one.square))),
+    [[false, true], [false]],
+  );
+  assert.deepEqual(
+    spotsOf({ kind: " ", number: 1, text: '"#fff"' }),
+    [],
+    "none in a file that has no colors for its words",
   );
 });

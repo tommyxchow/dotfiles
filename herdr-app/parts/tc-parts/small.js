@@ -8,6 +8,7 @@ import { harnessIcon } from "./shared/app-icon.js";
 import { iconButton, sendWords, solidButton, switcher, textButton } from "./shared/buttons.js";
 import { switchMark } from "./shared/changed.js";
 import { letterBox, SMALL_LETTER } from "./shared/choice-letter.js";
+import { colorSquare } from "./shared/color-square.js";
 import { bead } from "./shared/finish.js";
 import { ICON } from "./shared/look.js";
 import { copyMark } from "./shared/select.js";
@@ -21,6 +22,12 @@ const icon = (name, color = "foreground") =>
   one(name.split("/").pop(), 20, 20, (t) => svg(`mods/${name}.svg`).size(ICON).text_color(t[color]));
 
 export const SMALL_THINGS = {
+  "Colors in code": [
+    ["Red", "#fb2c36ff"],
+    ["White", "#ffffffff"],
+    ["Black", "#000000ff"],
+    ["See-through", "#0f62fe33"],
+  ].map(([says, color]) => one(says, 20, 20, (t) => colorSquare(t, color))),
   Steps: [
     ...STEPS.map(([says, steps, status, wrong], i) =>
       one(says, STATUS_PX + 6, 18, (t) => stepLine(t, `z${i}`, steps, stepState(status, wrong), STATUS_PX)),

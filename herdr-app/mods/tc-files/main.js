@@ -30,6 +30,7 @@
 //   its place only while you type, at the same spot, and gives it back there (code-place.js).
 //   A file is cut at 400,000 characters. Over 100,000 the box has no colors, since they held the window for seconds. The line
 //   numbers sit close to the code and off the panel's edge, as in tc-changes' diff.
+// - A small square of it stands before each color the code names (shared/color-spots.js).
 // - Page or Code: a Markdown file opens as a page, drawn as Docs draws one (shared/page.js), with a
 //   switch to its source, remembered for each file until the panel reloads. A link to another file
 //   opens it here, and Back returns to the page it was on, at the same place. A search's line is
@@ -1377,7 +1378,7 @@ export default class Files extends View {
       view = this.readerFor(this.file, code.value());
     view.room = place.height + BAR;
     view.lay();
-    view.goTo(place.now(view.code));
+    place.leaveTo(view);
     view.pick(code.selected_range());
     this.code = view;
     this.place.leave();

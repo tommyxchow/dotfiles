@@ -25,17 +25,9 @@ import {
   summaryOf,
   UNREAD,
 } from "./reader.js";
-import {
-  charWidth,
-  diffFlags,
-  displayColumns,
-  nextUnviewed,
-  rowPitch,
-  syntaxFor,
-  colorRows,
-  wrapBreaks,
-} from "./diff.js";
+import { charWidth, diffFlags, nextUnviewed, rowPitch, syntaxFor, colorRows, rowBreaks } from "./diff.js";
 import { rowText, rowTint } from "./row-text.js";
+import { isCss } from "./shared/color-spots.js";
 import { Counted, drawPiece, pageFont, reading, titled, titleSize, topsOf } from "./shared/page.js";
 import { hash, resolvePath, sectionOf } from "./shared/markdown.js";
 import { imageCopier, pictureIn, waits } from "./shared/doc-images.js";
@@ -1587,7 +1579,7 @@ export class Reader {
     const open = (cx) => this.panel.toList(item.path, item.line, cx);
     if (!this.tokens.has(item.rows)) {
       const family = syntaxFor(item.path);
-      if (family) colorRows(item.rows, family);
+      if (family) colorRows(item.rows, family, isCss(item.path));
       this.tokens.add(item.rows); // After, since a draw can be cut off halfway.
     }
     return div()
@@ -1628,7 +1620,7 @@ export class Reader {
           .line_height(`${height}px`)
           .children(
             item.rows.map((row) => {
-              const breaks = displayColumns(row.text) > columns ? wrapBreaks(row.text, columns, HANG, inset) : [],
+              const breaks = rowBreaks(row, columns, HANG, inset),
                 tint = rowTint(row.kind, t);
               return h_flex()
                 .min_h(height)

@@ -47,6 +47,30 @@ test("every letter of a file is found again where it's drawn, with tabs, emoji a
   }
 });
 
+test("a color has room for its square, and Herdr's box, which has none, is still known row by row", () => {
+  const text = "  --ink: #0f62fe;\n\tpaper: #fff; edge: #1a2b3c\nlast",
+    code = read(text, { path: "a.css", columns: 17, tab: 4 }),
+    plain = code.plain();
+  assert.equal(code.line(0), "  --ink:   #0f62fe;");
+  assert.equal(plain.line(0), "  --ink: #0f62fe;");
+  assert.deepEqual([code.rowOf(1), plain.rowOf(1)], [2, 1]);
+  assert.deepEqual(
+    code.squares(0, code.rows).map((one) => one.color),
+    ["#0f62feff", "#ffffffff", "#1a2b3cff"],
+  );
+  for (const { row, across } of code.squares(0, code.rows)) {
+    const { line, at } = code.letterAt(row, across + 2);
+    assert.equal(code.raw(line)[code.rawAt(line, at)], "#", "a square is on its color's row, right before it");
+  }
+  for (const lines of [code, plain])
+    for (let offset = 0; offset <= text.length; offset++) {
+      const { line, at } = lines.placeIn(offset),
+        { row, across } = lines.placeOf(line, lines.drawnAt(line, at)),
+        back = lines.letterAt(row, across);
+      assert.equal(lines.offsetOf({ line: back.line, at: lines.rawAt(back.line, back.at) }), offset);
+    }
+});
+
 test("copied words are the file's own, tabs and all, without Windows line endings", () => {
   const code = read("one\r\n\ttwo\r\nthree\r\n");
   assert.equal(code.words({ line: 2, at: 2 }, { line: 0, at: 1 }), "ne\n\ttwo\nth");

@@ -114,6 +114,7 @@
 //   keep counting rows; a wrapped row is that many terminal rows tall, and the row at the top of
 //   the view stays there when wrapping or the width changes. A find match or change deep in a
 //   line taller than the view scrolls to the line's start, since the list scrolls by whole rows.
+// - A small square of it stands before each color the code names (shared/color-spots.js).
 // - Width: a switch in the header, in View where the header has no room, takes a view between a readable width and the
 //   whole panel, and is there only where the two differ (shared/width-switch.js). Reader starts readable, at
 //   Docs' reading width. List starts at the full width; readable, its lines wrap at about 100 characters, one
@@ -252,7 +253,7 @@ import {
   itemOf,
   rowSpans,
   rowsPerItem,
-  wrapBreaks,
+  rowBreaks,
   readWrap,
   WRAP_KEY,
   wrapText,
@@ -297,6 +298,7 @@ import {
 import { Reader } from "./reader-view.js";
 import { DIFF_FORMAT, isLink, shortNames, splitDiff } from "./reader.js";
 import { rowText, rowTint } from "./row-text.js";
+import { isCss } from "./shared/color-spots.js";
 import { GUESS_FILES, namesCheckout, planProgress, planCount } from "./plan.js";
 import { earlier, giveBack, lendTo, reads, trying } from "./shared/carry-on.js";
 import { caretInSight, setWords } from "./shared/caret-in-sight.js";
@@ -526,11 +528,10 @@ const WRAP_NOW = 700,
 const UNBROKEN = [];
 // Where a row's line breaks, kept on the row.
 function breaksOf(row, columns) {
-  row.columns ??= displayColumns(row.text);
   if (row.wraps?.columns !== columns)
     row.wraps = {
       columns,
-      at: !columns || row.number === undefined || row.columns <= columns ? UNBROKEN : wrapBreaks(row.text, columns),
+      at: !columns || row.number === undefined ? UNBROKEN : rowBreaks(row, columns),
     };
   return row.wraps.at;
 }
@@ -3709,7 +3710,7 @@ export default class Changes extends View {
       if (changed) this.findFrom(this.visibleRows(this.newFile ? 0 : undefined), false);
     }
     const family = this.family;
-    if (family) colorRows(this.rows, family);
+    if (family) colorRows(this.rows, family, isCss(this.open ?? ""));
     // A loop, not Math.max(...rows): an open gap can hold more rows than a call takes arguments.
     // Side by side shifts only code, not hunk headers or notes, so its sideways range counts
     // numbered lines alone.

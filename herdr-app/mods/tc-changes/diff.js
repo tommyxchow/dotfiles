@@ -1,5 +1,6 @@
 // The Changes panel's pure diff logic: no Herdr imports, so Node can test it (diff.test.mjs).
 
+import { SPOT, colorSpots } from "./shared/color-spots.js";
 import { byPath, count, thousands } from "./shared/format.js";
 import { goesOn, tokenize } from "./shared/syntax.js";
 
@@ -530,21 +531,70 @@ export function changeOf(row) {
 
 // Gets `rows` ready to be colored one at a time, as each is first drawn (tokensOf). All a line needs from those before
 // it is whether it starts inside a block comment, so only the lines where one opens or goes on are read here.
-export function colorRows(rows, family) {
+export function colorRows(rows, family, css = false) {
   let inBlock = false;
   for (const row of rows) {
     if (row.number === undefined) {
       inBlock = false;
       continue;
     }
-    row.tokens = undefined;
-    row.colors = { family, inBlock };
+    row.tokens = row.spots = undefined;
+    row.colors = { family, inBlock, css };
     inBlock = goesOn(row.text, family, inBlock);
   }
 }
 export function tokensOf(row) {
   const { family, inBlock } = row.colors ?? {};
   return (row.tokens ??= tokenize(row.text, family, inBlock).tokens);
+}
+
+// The colors a row names, each with a square before it, `SPOT` letters wide.
+const NONE = [];
+export const spotsOf = (row) => (row.spots ??= row.colors ? colorSpots(row.text, row.colors.css) : NONE);
+// The pieces of a row, with each color's own piece holding its `square`.
+export function withSquares(pieces, spots) {
+  if (!spots.length) return pieces;
+  const out = [];
+  let from = 0,
+    next = 0;
+  for (const piece of pieces) {
+    let { text } = piece,
+      square;
+    for (const to = from + text.length; next < spots.length && spots[next].at < to; next++) {
+      const cut = spots[next].at - from;
+      if (cut > 0) out.push({ ...piece, text: text.slice(0, cut), square });
+      text = text.slice(cut);
+      from += cut;
+      square = spots[next].color;
+    }
+    out.push({ ...piece, text, square });
+    from += text.length;
+  }
+  return out;
+}
+// Where a row breaks for `columns` letters, its squares counted in.
+export function rowBreaks(row, columns, hang = 0, least = 0) {
+  row.columns ??= displayColumns(row.text);
+  // The shortest color is four letters, so most lines needn't be looked through.
+  const isClose = row.columns + SPOT * Math.floor(row.text.length / 4) > columns,
+    spots = isClose ? spotsOf(row) : NONE;
+  if (row.columns + SPOT * spots.length <= columns) return NONE;
+  if (!spots.length) return wrapBreaks(row.text, columns, hang, least);
+  // The room is letters of the color's own word, so that it's never cut off from it.
+  let text = "",
+    from = 0;
+  for (const { at } of spots) {
+    text += row.text.slice(from, at) + row.text[at].repeat(SPOT);
+    from = at;
+  }
+  return wrapBreaks(text + row.text.slice(from), columns, hang, least).map((cut) => {
+    let room = 0;
+    for (const { at } of spots) {
+      if (at + room >= cut) break;
+      room += Math.min(SPOT, cut - at - room);
+    }
+    return cut - room;
+  });
 }
 
 // What a row draws: its tokens cut wherever the changed-word range or a find
@@ -963,13 +1013,16 @@ export function breakPieces(pieces, breaks) {
   const lines = [[]];
   let at = 0,
     next = 0;
-  for (const piece of pieces) {
+  for (let piece of pieces) {
     let text = piece.text,
       from = at;
     at += text.length;
     while (next < breaks.length && breaks[next] < at) {
       const cut = breaks[next] - from;
-      if (cut > 0) lines[lines.length - 1].push({ ...piece, text: text.slice(0, cut) });
+      if (cut > 0) {
+        lines[lines.length - 1].push({ ...piece, text: text.slice(0, cut) });
+        if (piece.square) piece = { ...piece, square: undefined };
+      }
       lines.push([]);
       text = text.slice(cut);
       from = breaks[next];

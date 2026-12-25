@@ -367,6 +367,18 @@ const typedIn = ({ from = (text) => text, to = null, path = INVOICE, both = fals
     cx.notify();
   },
 });
+const COLORED = `:root {
+  --paper: #fafaf7;
+  --ink: #1c1b19;
+  --accent: oklch(63.7% 0.237 25.331);
+  --line: rgb(0 0 0 / 12%);
+}
+
+#add {
+  color: #333;
+  background: linear-gradient(90deg, #ff5f6d, #ffc371 50%, #47cf73);
+}
+`;
 const lineOf = (text, n) => text.split("\n")[n];
 const without = (n) => (text) => text.split("\n").toSpliced(n, 1).join("\n"),
   adds = (n) => (text) =>
@@ -382,6 +394,12 @@ const FILES_PAGE = {
     part("Files", [
       files("The tree", [336, 560], shop(CHANGED)),
       files("A file", [336, 560], shop(CHANGED), { ...opens("src/invoice.js:5"), recolors: true }),
+      files(
+        "One full of colors",
+        [336, 560],
+        { ...shop(CHANGED), files: checkedOut({ "theme.css": COLORED }) },
+        opens("theme.css"),
+      ),
       files("Far more than fits", [336, 560], {
         ...shop(CHANGED),
         files: checkedOut(Object.fromEntries(Array.from({ length: 90 }, (_, i) => [`part-${i + 1}.js`, ""]))),

@@ -40,13 +40,16 @@ export class CodePlace {
     if (!view.layout && !(await this.draws(cx))) return; // It has just opened.
     Object.assign(this, { y: view.y, height: view.height, fresh: false });
     if (!at) this.at = caretIn(view);
-    const last = view.layout ? Math.min(view.code.rows, Math.floor((this.y + this.height - TOP) / pitch)) : 0;
+    const lines = view.code.plain();
+    // The line you're about to type in stays where it is.
+    if (view.layout) this.y = view.boxY(heldLine(view, lines.placeIn(this.at.end).line));
+    const last = view.layout ? Math.min(lines.rows, Math.floor((this.y + this.height - TOP) / pitch)) : 0;
     if (this.y >= 1 && last > 0) {
       this.small = last * pitch - this.y + TOP;
       if (!(await this.draws(cx))) return;
-      const line = view.code.lineAt(last - 1),
-        { from } = view.code.part(line, last - 1 - view.code.rowOf(line)),
-        at = view.code.offsetOf({ line, at: view.code.rawAt(line, from) });
+      const line = lines.lineAt(last - 1),
+        { from } = lines.part(line, last - 1 - lines.rowOf(line)),
+        at = lines.offsetOf({ line, at: lines.rawAt(line, from) });
       code.set_selected_range({ start: at, end: at });
       if (!(await this.draws(cx))) return;
       this.small = null;
@@ -155,12 +158,20 @@ export class CodePlace {
       }
     });
   }
-  // How far down it is now. `lines` are its words as they are now, laid out as it has them.
-  now(lines) {
-    const end = this.code.selected_range().end;
-    return follow(this, [...this.ops, { at: end }], lines, { height: this.height - TOP, pitch: codePitch() });
+  // Puts `view`, which has its words as they are now, where it is.
+  leaveTo(view) {
+    const lines = view.code.plain(),
+      { end } = this.code.selected_range(),
+      y = follow(this, [...this.ops, { at: end }], lines, { height: this.height - TOP, pitch: codePitch() }),
+      row = Math.ceil(y / codePitch());
+    const { line } = lines.placeIn(end),
+      own = lines.rowOf(line),
+      isSeen = own >= row && (own + 1) * codePitch() <= y + this.height - TOP;
+    view.goToBox(y, isSeen ? line : lines.lineAt(Math.min(row, lines.rows - 1)));
   }
 }
+
+const heldLine = (view, line) => (view.sees(line) ? line : view.firstSeen());
 
 // Where the caret goes with the pencil: where you last pressed, or the first line in view. What was picked is let go, or the first key would
 // take it. The bar that comes under the code covers the last lines.

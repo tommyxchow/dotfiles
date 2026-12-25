@@ -3,7 +3,9 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { changeOf, segments, breakPieces, wrapIndent, tokensOf } from "./diff.js";
+import { changeOf, segments, breakPieces, spotsOf, withSquares, wrapIndent, tokensOf } from "./diff.js";
+import { SQUARE, SQUARE_IN, colorSquare } from "./shared/color-square.js";
+import { SPOT } from "./shared/color-spots.js";
 import { codeColors } from "./shared/look.js";
 
 // A wrapped row draws each of its lines (`breaks`, for `columns` of room) as a line of its own, cut
@@ -16,8 +18,9 @@ export function rowText(
   { breaks = null, columns = 0, hang = 0, least = 0, marks = [], picked = false } = {},
 ) {
   const tokens = tokensOf(row),
-    change = changeOf(row);
-  if (tokens.length === 1 && tokens[0].kind === "plain" && !change && !marks.length) {
+    change = changeOf(row),
+    spots = spotsOf(row);
+  if (tokens.length === 1 && tokens[0].kind === "plain" && !change && !marks.length && !spots.length) {
     // Cut without a "…", as a line with colors is: side by side it goes on, and the bar under it scrolls.
     if (!breaks) return div().flex_1().min_w(0).overflow_hidden().whitespace_nowrap().child(row.text);
     const starts = [0, ...breaks],
@@ -46,18 +49,37 @@ export function rowText(
   const ends = (e, piece, before, after) =>
     e.when(!same(piece, before), (e) => e.rounded_l(2)).when(!same(piece, after), (e) => e.rounded_r(2));
   // On a word's own mark no syntax color reads, 2 to 3:1 in both themes, so it takes the plain text color.
-  const draw = (piece, i, all) => {
+  const words = (piece, i, all) => {
     const { match, changed, text } = piece,
       color = match === "current" ? t.ansi0 : changed && !match ? t.foreground : colors[piece.kind],
       e = div().flex_none().text_color(color);
     if (!changed && !match) return e.child(text);
     return ends(e.bg(match ? found[match] : strong), piece, all[i - 1], all[i + 1]).child(text);
   };
+  // A word's own mark goes on behind the square, where that's in the middle of it.
+  const draw = (piece, i, all) => {
+    if (!piece.square) return [words(piece, i, all)];
+    const inside = all[i - 1] && same(piece, all[i - 1]) && (piece.match || piece.changed);
+    return [
+      div()
+        .relative()
+        .flex_none()
+        .when(Boolean(inside), (e) => e.bg(piece.match ? found[piece.match] : strong))
+        .child(" ".repeat(SPOT))
+        .child(
+          colorSquare(t, piece.square)
+            .absolute()
+            .left(SQUARE_IN)
+            .top(Math.round((height - SQUARE) / 2)),
+        ),
+      words(piece, i, all),
+    ];
+  };
   // Kept with the line where nothing is found in it, since it's drawn again on each frame of a scroll.
   if (row.pieces?.of !== tokens || row.pieces.change !== change)
-    row.pieces = { of: tokens, change, all: segments(tokens, change) };
-  const pieces = marks.length ? segments(tokens, change, marks) : row.pieces.all;
-  if (!breaks) return h_flex().flex_1().min_w(0).overflow_hidden().whitespace_nowrap().children(pieces.map(draw));
+    row.pieces = { of: tokens, change, all: withSquares(segments(tokens, change), spots) };
+  const pieces = marks.length ? withSquares(segments(tokens, change, marks), spots) : row.pieces.all;
+  if (!breaks) return h_flex().flex_1().min_w(0).overflow_hidden().whitespace_nowrap().children(pieces.flatMap(draw));
   const indent = " ".repeat(wrapIndent(row.text, columns, hang, least));
   return v_flex()
     .flex_1()
@@ -70,7 +92,7 @@ export function rowText(
           .overflow_hidden()
           .whitespace_nowrap()
           .when(k > 0 && Boolean(indent), (e) => e.child(div().flex_none().child(indent)))
-          .children(line.map(draw)),
+          .children(line.flatMap(draw)),
       ),
     );
 }

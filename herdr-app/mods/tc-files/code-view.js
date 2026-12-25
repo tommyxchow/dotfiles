@@ -7,6 +7,7 @@ import { div } from "gpui-kit";
 import { VirtualListScrollHandle, h_flex, v_flex, v_virtual_list } from "gpui-base";
 import { checking, settings } from "herdr";
 import { codeFont } from "./shared/code-font.js";
+import { SQUARE, SQUARE_IN, colorSquare } from "./shared/color-square.js";
 import { codeColors } from "./shared/look.js";
 import { NEXT } from "./shared/motion.js";
 import { scrollBar } from "./shared/scroll-bar.js";
@@ -116,6 +117,14 @@ export class CodeView {
   }
   goTo(y) {
     this.goal = { y: Math.max(0, y) };
+  }
+  // How far down Herdr's box has to be for `line` to be at the same height there, and the other way round. It has nothing between its lines,
+  // and no squares, which can move a line's break.
+  boxY(line, y = this.y) {
+    return Math.max(0, y - this.layout.topOfLine(line) + TOP + this.code.plain().rowOf(line) * this.layout.pitch);
+  }
+  goToBox(y, line) {
+    this.goTo(y + this.layout.topOfLine(line) - TOP - this.code.plain().rowOf(line) * this.layout.pitch);
   }
   // The line at the top and how much of it is past the edge, which holds when the width or the words change.
   top() {
@@ -304,6 +313,13 @@ export class CodeView {
       const put = (el, text) => el.absolute().top(top).left(0).whitespace_nowrap().child(text);
       numbers.push(put(div(), said).left(LEFT).text_color(t.muted));
       words.push(...this.picked(look, row, to, top), ...this.guides(look, row, to, top));
+      for (const one of code.squares(row, to))
+        words.push(
+          colorSquare(t, one.color)
+            .absolute()
+            .top(top + (one.row - row) * pitch + Math.round((pitch - SQUARE) / 2))
+            .left(Math.round(one.across * this.letter) + SQUARE_IN),
+        );
       for (const [kind, text] of texts) words.push(put(div(), text).text_color(look.colors[kind]));
       for (const one of odd)
         words.push(
