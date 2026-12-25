@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { loadMod, find, findAll, kids, style, text } from "../test/fake-host.mjs";
 import { div } from "../test/fake-modules/gpui-kit.mjs";
 
+const { Tips } = await loadMod("../shared/tip.js");
 const { Motion, lit, setStill, shy } = await loadMod("../shared/motion.js");
 const theme = { hover: "#111", selected: "#222" };
 
@@ -159,9 +160,52 @@ test("what lights up under the pointer does it at once, since Herdr lays out the
       link = shy(t, "row", div().id("link"));
     assert.deepEqual([...moves(row), ...moves(link)], []);
     const light = find(row, "row-lit");
-    assert.deepEqual([style(light, "opacity"), style(link, "opacity")], on ? [1, 1] : [0, 0]);
+    // Ours stays when a key puts out Herdr's own light, as the link does.
+    assert.equal(style(light, "bg") === style(light.hoverStyle, "bg"), on);
+    assert.deepEqual(style(link, "opacity"), on ? 1 : 0);
     light.handlers.on_hover(!on, cx);
   }
+});
+
+test("a pointer over what only lights up draws nothing again, and over what more hangs on it does", () => {
+  const { cx, on: draw } = moving();
+  let draws = 0;
+  cx.notify = () => draws++;
+  const pointed = (show, moves = true) => {
+    const { on_hover, on_mouse_move } = find(show(draw()), "row-lit").handlers;
+    draws = 0;
+    on_hover(true, cx);
+    if (moves) on_mouse_move({}, cx);
+    on_hover(false, cx);
+    return draws;
+  };
+  assert.equal(
+    pointed((t) => lit(t, "row", div())),
+    0,
+    "Changes was drawn whole 14 times a second for it",
+  );
+  assert.equal(
+    pointed((t) => lit(t, "row", div()), false),
+    1,
+    "Herdr leaves one lit that came under a still pointer, like on a page just opened",
+  );
+  // A row with a card stays lit while that's up, which only a draw can say.
+  const cards = { rows: new Map([["a", { lights: "row" }]]), up: false };
+  assert.equal(
+    pointed((t) => {
+      t.motion.tips = Object.assign(new Tips(), { cards: new Set([cards]) });
+      return lit(t, "row", div());
+    }),
+    2,
+  );
+  assert.equal(
+    pointed((t) => {
+      const row = lit(t, "row", div());
+      shy(t, "row", div().id("link"));
+      return row;
+    }),
+    2,
+  );
 });
 
 test("a draw that fails on what the last copy of the panel knew is done over without it, and any other error shows", async () => {

@@ -897,7 +897,7 @@ const ROWS = {
       ];
     }),
     part("Folded sidebar", (t, v) => {
-      v.motion.over.add("page-agents");
+      v.motion.over.add("page-agents-lift");
       return [
         ["A session", railCell(t, "rail", "nav-flicker", svg(FILE).size(ICON).text_color(t.muted))],
         ["Its pages, Agents pointed at", v_flex().children(pageColumn(t))],

@@ -284,6 +284,8 @@ const letGo = (key) => {
 export class Motion {
   constructor() {
     this.over = new Set();
+    this.asked = new Set(); // What a draw asked `has` about, which is drawn again for the pointer.
+    this.moved = new Set(); // What the pointer has moved on since it came there.
     this.drawn = new Set();
     this.folds = new Map();
     this.sizes = new Map();
@@ -450,7 +452,9 @@ export class Motion {
     this.keys.clear();
   }
 
+  // Whether the pointer is on something, for what comes or changes with it. Asking has the view drawn again as the pointer comes and goes.
   has(id) {
+    this.asked.add(id);
     return this.over.has(id);
   }
   // For a click that opens a menu, which takes the pointer without Herdr saying it left what's under it.
@@ -463,7 +467,9 @@ export class Motion {
     return (over, cx) => {
       if (over) this.over.add(id);
       else this.over.delete(id);
-      this.lights(cx);
+      const stays = !over && !this.moved.has(id); // The pointer never moved on it.
+      this.moved.delete(id);
+      if (stays || this.asked.has(id) || this.tips?.lights(id)) this.lights(cx);
     };
   }
   // What slides under a pointer that holds still lights up once the page has stopped, since a draw for each row passing
@@ -482,18 +488,23 @@ export class Motion {
   }
 
   // The layer behind a row. Its own hitbox follows the pointer, so the row keeps its handlers.
-  // `on` is whether the pointer is on it, from what knows better than Herdr says.
+  // `on` is whether the pointer is on it, from what knows better than Herdr says. Without it Herdr lights the layer by itself, which runs none
+  // of the view's own drawing: a pointer over Changes had the whole of it drawn 14 times a second for this alone (2026-12-25). What came to
+  // be under a still pointer it lights too, but it puts out only what the pointer has moved on, so any other is drawn again as it's left.
   layer(id, { radius, color, press, on = null }) {
     // A row stays lit while its card is up, or a pointer on its way there leaves no sign of whose card it is.
-    const over = on ?? (this.has(id) || this.has(`${id}-lift`) || Boolean(this.tips?.shows(id)));
+    // So does one with something else that's there for the pointer, since Herdr's own light goes out at any key.
+    const held =
+      on ?? ((this.asked.has(id) && this.over.has(id)) || this.over.has(`${id}-lift`) || Boolean(this.tips?.shows(id)));
     return div()
       .id(`${id}-lit`)
       .absolute()
       .inset_0()
       .rounded(radius)
-      .bg(color)
-      .opacity(over ? 1 : 0) // At once: Herdr lays out the whole panel at every step of a fade, so a pointer moving down a list kept it busy.
+      .bg(held ? color : NO_FILL) // At once: Herdr lays out the whole panel at every step of a fade, so a pointer moving down a list kept it busy.
+      .when(on === null, (e) => e.hover((s) => s.bg(color)))
       .on_hover(this.hovering(id))
+      .on_mouse_move(() => this.moved.add(id))
       .when(Boolean(press), (e) => e.active((s) => s.bg(press)));
   }
 

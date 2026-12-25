@@ -91,6 +91,10 @@ export class Tips {
       (cards) => (cards.up || (cards.warm && cards.coming === cards.on)) && cards.rows.get(cards.on)?.lights === id,
     );
   }
+  // Whether a row with a card has the highlight with this name: it stays lit while its card is up, which only a draw can say.
+  lights(id) {
+    return [...this.cards].some((cards) => [...cards.rows.values()].some((row) => row.lights === id));
+  }
   reset() {
     this.want = this.on = this.spot = null;
     this.warm = this.up = this.stays = false;
