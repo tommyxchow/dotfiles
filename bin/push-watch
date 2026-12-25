@@ -93,14 +93,16 @@ landed() {
   case $? in 0) ;; 1) return 1 ;; *) return 2 ;; esac
 }
 
-# limited <seconds> <command...>: give up on a command that hangs, and leave it to finish by itself, since
+# get <seconds> <command...>: give up on a command that hangs, and leave it to finish by itself, since
 # any gh command can first renew the sign-in, and one stopped halfway signs you out. Stock macOS has no
 # `timeout`. Its output, its errors and its exit code come back through one pipe, in that order, so one
 # left behind can't hold this script's own output open, or print below the verdict. gh is told its repo,
-# so it leaves this folder, which it would hold open.
-limited() {
-  local limit=$1 all= status errors
+# so it leaves this folder, which it would hold open. It leaves what was said in `got` and the errors in `wrong`, since on
+# Windows each $(...) around it is one more program started, and a watch looks every 10 seconds for minutes.
+get() {
+  local limit=$1 all= status
   shift
+  got= wrong=
   IFS= read -r -d '' -t "$limit" all < <(
     exec 4>&1 </dev/null 2>/dev/null
     [ "$1" != gh ] || cd /
@@ -109,9 +111,16 @@ limited() {
   )
   case "$all" in *$'\036'*) ;; *) return 124 ;; esac
   status=${all##*$'\036'} all=${all%$'\036'*}
-  errors=${all##*$'\036'} all=${all%$'\036'*}
-  [ -z "$errors" ] || printf '%s\n' "$errors" >&2
-  printf '%s' "$all"
+  wrong=${all##*$'\036'} got=${all%$'\036'*}
+  return "$status"
+}
+# limited <seconds> <command...>: the same, and prints both.
+limited() {
+  local status
+  get "$@"
+  status=$?
+  [ -z "$wrong" ] || printf '%s\n' "$wrong" >&2
+  printf '%s' "$got"
   return "$status"
 }
 
@@ -213,35 +222,31 @@ if [ "$there" = 0 ]; then
   since=${since:-0}
 fi
 
-# ask <name> <filter> <path> [<gh api arguments>...]: GitHub's answer, through the filter. An account gets 5,000 an hour,
+# ask <name> <filter> <path> [<gh api arguments>...]: leaves GitHub's answer, through the filter, in `answer`. An account gets 5,000 an hour,
 # which every session shares, and they ran out on 2026-12-24. One that's still the same doesn't count, so each is kept under
 # its name in $kept with GitHub's tag for it. When GitHub refuses for the rest of the hour, $kept/until says when it ends: in
 # this script's seconds, and as a time.
 ask() {
   local name=$1 filter=$2 left=$((deadline - SECONDS)) tag= last= said status line body= new= none= reset=
+  answer=
   shift 2
   [ ! -f "$kept/$name" ] || { IFS= read -r tag; IFS= read -r -d '' last; } <"$kept/$name"
   [ -z "$tag" ] || set -- "$@" -H "If-None-Match: $tag"
-  # Every `exec` here and below is for the same reason as in `note`.
-  said=$(exec 2>"$kept/errors"; limited $((left > 30 ? 30 : left < least ? least : left)) gh api "$@" -i --hostname "${repo%%/*}" --jq "$filter")
+  get $((left > 30 ? 30 : left < least ? least : left)) gh api "$@" -i --hostname "${repo%%/*}" --jq "$filter"
   status=$?
-  said=${said//$'\r'/}
+  said=${got//$'\r'/} said=${said%$'\n'}
   # Which gh ends as an error, since there's nothing to filter.
-  case "${said%%$'\n'*}" in HTTP/*' 304'*) printf '%s' "$last"; return 0 ;; esac
+  case "${said%%$'\n'*}" in HTTP/*' 304'*) answer=${last%$'\n'}; return 0 ;; esac
   while IFS= read -r line && [ -n "$line" ]; do
     case "$line" in Etag:*) new=${line#*: } ;; X-Ratelimit-Remaining:\ 0) none=1 ;; X-Ratelimit-Reset:*) reset=${line#*: } ;; esac
   done <<<"$said"
   if [ "$status" != 0 ]; then
-    if [ -n "$none" ] && [ -n "$reset" ]; then
-      echo "$((SECONDS + reset - $(date +%s) + 2)) $reset" >"$kept/until"
-    else
-      printf '%s\n' "$(<"$kept/errors")" >&2
-    fi
+    [ -z "$none" ] || [ -z "$reset" ] || { echo "$((SECONDS + reset - $(date +%s) + 2)) $reset" >"$kept/until"; wrong=; }
     return "$status"
   fi
   case "$said" in *$'\n\n'*) body=${said#*$'\n\n'}$'\n' ;; esac
   printf '%s\n%s' "$new" "$body" >"$kept/$name"
-  printf '%s' "$body"
+  answer=${body%$'\n'}
 }
 # clock <seconds since 1970>: the time, like 10:42pm. First as macOS's date takes it, since GNU's fails on that, while an older
 # macOS takes GNU's way to mean something else.
@@ -313,7 +318,7 @@ list_others() {
       | @tsv'
 }
 
-# first_red: the first job that failed while another still runs, as `<job id> <workflow / job>`. In a run still
+# first_red: leaves the first job that failed while another still runs in `failed`, as `<job id> <workflow / job>`. In a run still
 # going, a job allowed to fail looks the same, so with one of those in a workflow, or a workflow from another
 # repo that could hold one, only a run that has ended counts. A commit this only watches is waited for to the
 # end, so running it again after an early RED gives the rest. A look that fails says nothing, since the next
@@ -322,6 +327,7 @@ early=
 [ -z "$has_ci" ] || git grep -qE "continue-on-error[\"']? *:|uses[\"']? *: *[\"']?[^.\"' ].*/\.github/workflows/" "$sha" -- ':(top).github/workflows' || early=1
 first_red() {
   local id status conclusion workflow
+  failed=
   [ "$there" != 0 ] || return
   while IFS=$'\t' read -r id status conclusion _ _ workflow; do
     case "$status/$conclusion" in
@@ -329,9 +335,16 @@ first_red() {
       completed/*) continue ;;
       *) [ -n "$early" ] || continue ;;
     esac
-    (exec 2>/dev/null; PW_NAME=$workflow ask "jobs-$id" '[.jobs[] | select(.conclusion == "failure")] | sort_by(.completed_at)[0] // empty | "\(.id) \(env.PW_NAME) / \(.name)"' \
-      "repos/${repo#*/}/actions/runs/$id/jobs?per_page=100")
-  done <<<"$runs" | grep -m 1 .
+    PW_NAME=$workflow ask "jobs-$id" '[.jobs[] | select(.conclusion == "failure")] | sort_by(.completed_at)[0] // empty | "\(.id) \(env.PW_NAME) / \(.name)"' \
+      "repos/${repo#*/}/actions/runs/$id/jobs?per_page=100"
+    failed=${answer%%$'\n'*}
+    [ -z "$failed" ] || return 0
+  done <<<"$runs"
+}
+# all_done: whether every run has ended.
+all_done() {
+  local status
+  while IFS=$'\t' read -r _ status _; do [ "$status" = completed ] || return 1; done <<<"$runs"
 }
 # no_mac_yet: whether every run still going waits only for a Mac, while another has passed. Such a run says so by a
 # job that calls it off when no Mac comes, as mac.yml's does, so its repo already counts it as nothing. It drops
@@ -339,15 +352,15 @@ first_red() {
 # So is one that's pending, which waits its turn behind another push's: its Mac is coming.
 call_off="call it off when no Mac is free"
 no_mac_yet() {
-  local id status names all=
-  grep -q $'^[^\t]*\tcompleted\tsuccess\t' <<<"$runs" || return
+  local id status all=
+  case "$runs" in *$'\tcompleted\tsuccess\t'*) ;; *) return 1 ;; esac
   while IFS=$'\t' read -r id status _; do
     [ "$status" != completed ] || continue
-    names=$(exec 2>/dev/null; PW_OFF=$call_off ask "queued-$id" '
+    PW_OFF=$call_off ask "queued-$id" '
       [.jobs[] | select(.name != env.PW_OFF)] as $rest
       | select(.total_count == (.jobs | length) and any(.jobs[]; .name == env.PW_OFF) and $rest != [] and all($rest[]; .status == "queued"))
-      | $rest | map(.name) | join(", ")' "repos/${repo#*/}/actions/runs/$id/jobs?per_page=100") && [ -n "$names" ] || return
-    all="$all, $names"
+      | $rest | map(.name) | join(", ")' "repos/${repo#*/}/actions/runs/$id/jobs?per_page=100" && [ -n "$answer" ] || return
+    all="$all, $answer"
   done <<<"$runs"
   unmet=${all#, }
   runs=$(grep $'^[^\t]*\tcompleted\t' <<<"$runs")
@@ -364,17 +377,17 @@ errors_of() {
 SECONDS=0 errors=0 runs= before= finished= looked= stuck= unmet= kept=
 [ -z "$has_ci" ] || { kept=$(mktemp -d) && trap 'rm -rf "${kept:?}"' EXIT; } || finish 3 "NO RESULT: $short is on origin/$branch, but there's no room for a temp folder to watch its CI from."
 while [ -n "$has_ci" ]; do
-  if now=$(list_runs); then
-    errors=0 runs=$now finished= looked=1 unmet=
+  if list_runs; then
+    errors=0 runs=$answer finished= looked=1 unmet=
     : >"$kept/until"
     if [ -n "$runs" ]; then
       # All done, and the same on two looks, in case a second workflow's run
       # shows up a moment after a quick first one.
-      if ! cut -f2 <<<"$runs" | grep -qvx completed || no_mac_yet; then
+      if all_done || no_mac_yet; then
         finished=1
         [ "$runs" != "$before" ] || break
       else
-        failed=$(first_red)
+        first_red
         if [ -n "$failed" ]; then
           urls=" $(cut -f4 <<<"$runs" | tr '\n' ' ')" urls=${urls% }
           echo "${failed#* }: failure"
@@ -389,6 +402,7 @@ while [ -n "$has_ci" ]; do
       break
     fi
   else
+    [ -s "$kept/until" ] || printf '%s\n' "$wrong" >&2
     errors=$((errors + 1)) until=
     if [ -s "$kept/until" ]; then
       read -r until reset <"$kept/until"; : >"$kept/until"
