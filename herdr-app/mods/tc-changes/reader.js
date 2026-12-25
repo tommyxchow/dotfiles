@@ -916,12 +916,16 @@ export function pullText(body) {
     kept = lines.filter((line, i) => {
       const level = prose.has(i) ? (/^(#{1,6})\s/.exec(line)?.[1].length ?? 0) : 0;
       if (level && (!skip || level <= skip))
-        skip = /^#+\s+(?:test plan|testing|checklist|how to test|screenshots?)\b/i.test(line) ? level : 0;
+        skip = /^#+\s+(?:test plan|testing|checklist|how to test|how it was checked|screenshots?)\b/i.test(line)
+          ? level
+          : 0;
       return !skip;
     });
   return kept
     .join("\n")
     .replace(/^🤖 .*$/gm, "")
+    .trim()
+    .replace(/(?:^|\n)Checked: .*$/, "") // What ran, which a body's last line says, as a commit's does.
     .trim();
 }
 
