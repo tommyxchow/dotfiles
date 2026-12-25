@@ -64,36 +64,25 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   words away. With no HQ nothing is said. To see it in a private window, write that file there with the sessions' addresses.
 - **What shipped** is one list, `shared/shipped.js`, for the count in HQ's row and its card (`tc-side/shipped-card.js`), Home's list and its count for
   today, and the parade, so no two can disagree. It counts a change once however many sessions closed on it, and Activity's filter for what shipped lists the same.
-- **The town on that card** is a picture, since a panel can't run a shader. `tc-side/town.js` says where everything stands, for the picture
-  and for what you point at over it. `tc-side/town-picture.js` runs `draw-town.mjs` with Node some seconds after something ships, which
-  draws it in a hidden Chrome, from blocks (`town-blocks.mjs`, with the characters in `town-crew.mjs` and the seasons in `town-seasons.mjs`,
-  and what stands there for a part of the year only in `town-stands.mjs`)
-  lit by a shader (`town-light.mjs`), and leaves it in `shipped-town/` in Herdr's folder with `town.json`. It waits on battery or while
-  memory is short, and the card then has today's last one, or only its list. On a day with a launch it also draws the town before it
-  and the rocket alone, and the card moves that one (`launched` in `shipped-card.js`), once a day for passing yesterday and once for the
-  most in a week, and again at a press on the sky. The month picks the season, and what stands beside the houses is `standsOn` in `town.js`: one thing for each season, and a lit tree from
-  December 1 through January 6. Before the houses are a pavement, a road a step lower and the quay's edge, and a side street goes back between two of them
-  (`road` in `townOf`, `streets` in `town-blocks.mjs`). For as long as the card is open in the window in front, the rocket flies round over the town, smoke rises, a few windows go
-  dark and on again, cars go over the bridge, and snow, petals or leaves come down, with a shooting star now and then at night, or Santa's sleigh on December
-  24 and 25. All of it is on wheels that turn (`tc-side/card-moves.js`, `town-marks.js`, `town-wheels.js`), and what flies lies under `*-front.webp`, the
-  same picture with no sky, so it goes behind the roofs, the bridge and the moon. Taking one out is taking its line out of `wheelsOn`. After a change to how it's laid out or drawn, raise `DRAWING` in `town.js`,
-  and `FITS` too when the pictures from before no longer fit the card.
-- **The small town at the sidebar's bottom** (`tc-side/town-strip.js`) is drawn with every picture, on a day with nothing yet too, as the
-  card's place in a wide, low room: the same moon, bridge, water and light by the hour. Its sky fades out at the top (`MELTS` in `town.js`), so it has no edge in
-  either theme. The sessions that stand there come from one more picture, `pets-*.webp`, kept until the holiday, the
-  hour's light or `DRAWING` changes. By day it's a little darker than the card, so it stays calm beside the list (`CALM` in `town-light.mjs`).
-  The sessions stand on the pavement (`POSES` in `town-strip.js`). Resting on a session there opens the card of its row in the list, and a right click that row's menu. It has a place of its own under the list, always as high, so what ships moves nothing. On a day
-  that takes more room than the sidebar has, the picture is shown smaller in it (`fitOf`), so what stands beside the houses is never cut off. `gives()` in `sections.js` gives
-  out the room: Activity has fewer rows for the town, and where that would leave it fewer than seven, only the sessions stand there on a bit
-  of ground. Nothing stands there once the agents don't fit over that. Until the day's first picture there's the last empty one, or a plain
-  ground. What they say is the `SAYINGS` list, once a day each. To stop that, empty the list, and to take the whole strip out, have
+- **The Bay's hills** are one drawing in two places: at the sidebar's bottom (`tc-side/town-strip.js`), and on the card behind the count of what
+  shipped (`shipped-card.js`), which is on "N shipped today" in HQ's row, or on "N today" in Activity's heading while no row of HQ's in sight has it.
+  `town-scene.js` has all of it, as shapes the panel paints itself: no picture, no file and no other program. `HOURS` and `SEASONS` there are its
+  colors, `LAND` how the hills lie, and `oaksFor` where the oaks stand, one for each thing that shipped, 60 at most. From the first of December to the
+  sixth of January one fir is lit. Up to 12/25 this was a town with a bridge, drawn by a hidden Chrome each time something shipped.
+- **It's made ahead**, in slices of about 5 ms, since Herdr stops a panel's draw after 50 ms and all of it takes longer (`scene`). The last eight are kept.
+  A change to what it goes by belongs in that function's key.
+- **Who stands there** is every session but HQ, in one of five poses, or just standing (`town-crew.js`). `DOES` says what one at work does at each of its
+  steps. Resting on one opens the card of its row, and a right click that row's menu. What they say is the `SAYINGS` list, once a day each. To stop that,
+  empty the list.
+- **It has a place of its own under the list**, always as high. `gives()` in `sections.js` gives out the room: Activity has fewer rows for it, and where that
+  would leave fewer than seven, only the ground is there with whoever is on it, and nothing once the agents don't fit over that. To take it out, have
   `gives()` say `form: null`.
-  Snow, petals or leaves hang in the air over it, still. They go on from there for as long as the pointer rests on it, and for six seconds as something
-  ships or a session finishes, every two minutes at most, and stop where they are, so nothing ever appears or goes (`tc-side/town-moves.js`). That needs a clock
-  of the town's own, since a mark that turns can't be held: it follows one of Herdr's that no panel can read. A step takes about 1 ms of our code, 12 times a
-  second, in a view that holds only what's in the air, and at rest there's no timer. `canMove` in `town-strip.js` says when it's still: with less motion asked for,
-  behind another window, and while something else in the sidebar moves. None starts during a scroll or a slide, and on battery only the pointer moves it. To stop it,
-  have `canMove` say false.
+- **It holds still, and goes on from there** for as long as the pointer rests on it, and for six seconds as something ships or a session finishes, every
+  two minutes at most: the fog drifts and those at work work. It stops where it is, so nothing ever appears or goes (`town-moves.js`). That needs a clock of its
+  own, since a mark that turns follows one of Herdr's that no panel can read or hold. A step draws only the fog's view and the crew's, seven times a
+  second, and at rest there's no timer. `canMove` says when it may: not with less motion asked for or behind another window, and none starts during
+  a scroll, a slide, or while the Inbox's light swells. To stop it, have `canMove` say false.
+- **A day with more than yesterday** has a rocket on the card, which goes up from behind the hills as the card opens, and again at a press on the sky.
 - **The dot on a part that changed** comes from `activity ask <number> live "…" --on <part>`. `shared/changed-parts.js` lists the parts that can have
   one and picks which do, the sidebar shares them, and `shared/changed.js` draws the dot. Resting on it says what changed, and a press opens its
   picture, or else its entry in Activity, and takes the dot off. After 7 days it goes by itself. A new heading takes `changedDot` and a line in
@@ -438,9 +427,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
     `row`'s `over`, as the sidebar does with the working ring and the light on the steps. Where neither fits, the mark stands still, as in the menu of
     sessions, and one in a view within another does by itself (`canTurn` in shared/work-states.js). A test of a panel that's on screen all day has
     `dear` in `herdr-app/test/turning.mjs` say that none of its marks costs that: Home's did on 12/24, for a quarter of a core.
-    Much can be made of one: snow falls over the town on wheels far larger than it, each behind an opening that shows only the side that
-    comes down (`tc-side/town-wheels.js`). Sixteen of them took nothing that could be measured beside a working ring, where eight steps
-    a second in a view of its own took 65ms of each second, and three sliding layers in an open card 640 (2026-12-24). Every mark turns by one clock, so where a turn starts can't be said.
+    Every mark turns by one clock, so where a turn starts can't be said, nor can it be held: what has to stop and go on needs a clock of its own,
+    like the hills' (`tc-side/town-moves.js`).
   - **`spin` is the only motion that never stops and is cheap** (Herdr 0.1.21). Any `loop`, opacity too, draws its whole panel 30 times a second, and `frames`
     at each of its steps: a working ring that also faded took the window from a tenth of one core to over a third. `gpui-kit.d.ts` says `spin` runs at 30 a second
     too, and it's ten. Herdr's main branch had made an opacity `loop` on a plain icon cheap by 12/21, and no other loop, so look again after an update: the light on the steps

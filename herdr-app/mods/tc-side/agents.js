@@ -90,7 +90,7 @@ import { menuTall, openMenu } from "./shared/open-menu.js";
 import { PIN, UNPIN, trade } from "./shared/row-end.js";
 import { openSession } from "./shared/session-window.js";
 import { Slides } from "./shared/slides.js";
-import { NO_FILL, foldArrow, lights, picked } from "./shared/motion.js";
+import { NO_FILL, foldArrow, isStill, lights, picked } from "./shared/motion.js";
 import { agentsNow, cutOff, isLimited, shownStatus, waitingOn, waitingOnly } from "./shared/waiting.js";
 import { failureFoot } from "./shared/failure-view.js";
 import { COLUMN, agentCard } from "./shared/agent-card.js";
@@ -114,9 +114,9 @@ import { tell, toldKept } from "./shared/tell.js";
 import { YOURS, rowMark, stateColor, stateMark, stateName, stepState, urgency, yoursOf } from "./shared/work-states.js";
 import { holdsOf, isPending, spelled, wordsOf } from "./pipeline.js";
 import { standsSince } from "./status-times.js";
-import { shippedCard, shippedTown, shippedWidth } from "./shipped-card.js";
-import { TownPicture } from "./town-picture.js";
-import { TownStrip } from "./town-strip.js";
+import { SHIPPED_WIDTH, shippedCard, shippedHills, shippedTown } from "./shipped-card.js";
+import { TownStrip, placeOf } from "./town-strip.js";
+import { dayIn } from "./town.js";
 
 // A status's color as text: the darker amber, which reads at this size, and none for what needs you, which has a dot: on
 // its row, or in the group's heading while that's folded.
@@ -223,6 +223,7 @@ const STEPS_FROM_PX = 130,
 const WORDS_FROM_PX = 280;
 // What HQ is doing keeps this much of its line, about five words, before "shipped today" is shortened to fit beside it.
 const SAYS_PX = 200;
+const LAUNCHES_MS = 350; // The card has come in by then.
 // Its id, and how far its press area reaches past its words: as near the row's edge as its bottom, short of HQ's own mark over it.
 const SHIPPED = "hq-shipped",
   PRESS_X = 4,
@@ -416,9 +417,9 @@ export class AgentList {
     this.lined = new Set(); // Rows that have had a line under their name.
     this.cards = new HoverCards();
     this.finished = new Finished();
-    this.town = new TownPicture(); // Today as a small town, for the card on what shipped.
-    this.strip = new TownStrip(this.town); // The same at the list's bottom.
-    this.town.redraw = (cx) => this.redraw(cx);
+    this.strip = new TownStrip(); // The Bay's hills at the list's bottom.
+    this.day = null; // What today's count is beside the days' before, as { key, is } (countDay).
+    this.rocket = { nth: null, isUp: false }; // The one on the card on what shipped, for the `nth` time that's open.
     this.views = null; // each row's own (shared/row-views.js), set by the view
     this.finishes = new Finishes(); // which just finished
     this.slides = new Slides(); // which are on their way to another group
@@ -478,11 +479,6 @@ export class AgentList {
         this.writingPins.delete(address);
       }
     });
-  }
-
-  // With the window hidden the card has nothing that moves, and no tick of its own to see it.
-  holdStill(cx) {
-    this.town.sees(cx);
   }
 
   // Every few seconds, also while the window is hidden and nothing is drawn, so a status is known from when it began.
@@ -969,7 +965,6 @@ export class AgentList {
         (words, i) => i === 1 || room - wide(words) - GAP >= SAYS_PX,
       );
     if (!shipped || room < STEPS_FROM_PX) return null;
-    if (!this.within) this.town.today(t, this.work.shipped, this.work.log);
     // Taller than its line by what the row has free around it, with the words where they were.
     const el = h_flex()
       .id(SHIPPED)
@@ -1000,33 +995,54 @@ export class AgentList {
     if (what === "shipped") showOnly(null); // The count is of every project's.
     this.go(cx, () => run(`tc-docs.activity=${what}`));
   }
-  // The card on what shipped today, over `el`, with the town on top once there's a picture.
+  // The card on what shipped today, over `el`.
   shippedOver(t, id, el, how = {}) {
     const { cards } = this,
       rows = cards.asOpened(id, "rows", this.work.shipped),
-      picture = cards.asOpened(id, "town", this.town.of(t)),
-      isUp = cards.on === id || cards.hand.last?.id === id,
-      open = (what, cx) => this.openShipped(what, cx);
+      isUp = cards.on === id || cards.hand.last?.id === id;
     const head = () =>
       shippedTown(
         t,
         rows,
         {
-          picture,
-          scene: this.town.scene(picture),
-          day: cards.asOpened(id, "day", this.town.asked?.day),
-          alive: () => this.town.alive(picture, cards.openingOf(id), () => cards.on === id, t.motion.cx),
-          again: (cx) => this.town.again(picture, cx),
-          unlit: () => this.town.unlit(picture, cards.openingOf(id), () => cards.on === id, t.motion.cx),
+          day: cards.asOpened(id, "day", this.day?.is ?? null),
+          isUp: this.launched(cards.openingOf(id), t.motion.cx),
+          again: (cx) => {
+            this.launch(this.rocket.nth, cx);
+            this.redraw(cx);
+          },
         },
-        open,
+        shippedHills(t, rows, this.redraw),
       );
-    return cards.card(id, t, el, () => shippedCard(t, rows, open, Boolean(picture)), {
+    return cards.card(id, t, el, () => shippedCard(t, rows, (what, cx) => this.openShipped(what, cx)), {
       beside: true,
-      head: picture && isUp ? head() : null,
-      width: shippedWidth(rows, Boolean(picture)),
+      head: isUp ? head() : null,
+      width: SHIPPED_WIDTH,
       ...how,
     });
+  }
+  // Whether the rocket is up on the card that's open for the `nth` time. It goes up as that comes.
+  launched(nth, cx) {
+    if (this.rocket.nth !== nth) this.launch(nth, cx);
+    return this.rocket.isUp || isStill();
+  }
+  launch(nth, cx) {
+    const mine = (this.rocket = { nth, isUp: false });
+    cx.timer.after(LAUNCHES_MS, (cx) => {
+      mine.isUp = true;
+      if (this.rocket === mine) this.redraw(cx);
+    });
+  }
+  // What today is beside the days before it, by the timer and never in a draw, since it goes through a week of the log. Again only once
+  // something shipped, the log was read or it's another day.
+  countDay(cx) {
+    const { shipped, log } = this.work ?? {};
+    if (!log?.ready || !shipped) return;
+    const key = `${new Date().toDateString()} ${shipped.length}`;
+    if (this.day?.key === key) return;
+    const from = log.from?.() ?? Math.min(Date.now(), ...log.entries.map(({ at }) => at));
+    this.day = { key, is: dayIn({ entries: log.entries, from }, shipped.length) };
+    this.redraw(cx);
   }
   // The same over the words in Activity's heading, for when no row of HQ's in sight has it (`shippedToday`).
   shippedAlone(t, id, el, how) {
@@ -1037,16 +1053,28 @@ export class AgentList {
   }
   // The town under the list (town-strip.js) as this `form`, as { high, points } and what's drawn in it from the back to the front, or null with none.
   townAt(t, form, wide) {
-    if (form && this.work?.shipped) this.town.today(t, this.work.shipped, this.work.log);
-    this.strip.set(t, { form, wide, pets: this.pets(), cx: t.motion.cx });
+    const { strip } = this,
+      shipped = this.work?.shipped;
+    strip.set(t, {
+      form,
+      wide,
+      pets: this.pets(),
+      shipped: this.work?.log.ready ? shipped.length : null,
+      day: this.day?.is ?? null,
+      cx: t.motion.cx,
+    });
+    // The card's too, by the list itself, since they take a moment to be made and a row can go before they are.
+    if (this.day && shipped.length) shippedHills(t, shipped, () => {});
     if (!form) return null;
     return {
-      high: this.strip.high(wide),
-      points: (over, cx) => this.strip.points(over, cx),
-      draw: (t) => this.strip.draw(t, { wide, shipped: (cx) => this.openShipped("shipped", cx) }),
-      air: (t) => this.strip.air(t, wide),
+      high: placeOf(form),
+      points: (over, cx) => strip.points(over, cx),
+      back: (t) => strip.back(t, wide),
+      fog: (t) => strip.fog(t, wide),
+      front: (t) => strip.front(t, wide, (cx) => this.openShipped("shipped", cx)),
+      crew: (t) => strip.crew(t, wide),
       people: (t) =>
-        this.strip.people(t, {
+        strip.people(t, {
           wide,
           open: (address, cx) => this.go(cx, () => this.openAt(address)),
           answer: ({ address, yours }, cx) =>
@@ -1078,6 +1106,7 @@ export class AgentList {
         status,
         app: k?.program?.name === "OpenCode" ? "opencode" : "claude",
         state: isOver && this.work?.of(k).wrong ? "wrong" : state,
+        step: this.work?.of(k).steps?.find(({ at }) => at === "now")?.id,
         yours,
         since: this.began(address) ?? 0,
       };

@@ -16,7 +16,6 @@ on:
       - 'bin/wait-for'
       - 'herdr-app/set-keys.mjs'
       - 'herdr-app/mods/tc-docs/pictures.js'
-      - 'herdr-app/mods/tc-side/draw-town.mjs'
       - 'herdr-app/mods/tc-side/let-finish.mjs'
       - 'herdr-app/mods/tc-side/leftovers.mjs'
       - 'herdr-app/mods/tc-side/vitals.mjs'

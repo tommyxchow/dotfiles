@@ -6,7 +6,7 @@
 // The set is Phosphor (MIT, herdr-app/LICENSE-Phosphor), in its bold weight for every icon. Only the page you're on has a second tone, a
 // soft fill under the same lines, in one drawing whose fill is see-through, so it takes the words' color like any other.
 //
-// Not here, and not the set's: the agents' and tools' logos, the characters and what they hold, the town, the confetti, and
+// Not here, and not the set's: the agents' and tools' logos, the characters and what they hold, the confetti, and
 // the marks that are a state and no icon, like the ring that turns.
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";

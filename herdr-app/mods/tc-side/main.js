@@ -44,6 +44,7 @@ import {
 } from "herdr";
 import { topRow } from "./top.js";
 import { hushed } from "./shared/quiet.js";
+import { placeOf } from "./town-strip.js";
 import { AgentList, agentCount, canGroup, groupedBySpace, listedAgents, needsYouCount } from "./agents.js";
 import { FinishedCard } from "./finished.js";
 import { HomeShare, MarkShare, docsShown } from "./home.js";
@@ -317,7 +318,6 @@ export default class SheetSide extends View {
       if (persist)
         cx.timer.every(250, (cx) => {
           if (!window()?.visible) {
-            this.agents?.holdStill(cx);
             return void job("the agents, behind another app", () => home?.tick());
           }
           this.motion.seen();
@@ -339,8 +339,8 @@ export default class SheetSide extends View {
             fitRail();
             this.sections.work.ahead(cx);
             this.sections.tellLinks();
+            this.agents.countDay(cx);
             this.agents.strip.tick(cx, { log: this.agents.work?.log.entries ?? [], scrolled: this.top?.turned ?? 0 });
-            this.agents.town.tick(cx);
             tellKept(TESTING, testedAgain(this.sections.pipeline.found));
             wantWhy(this.sections.failures(), cx);
           }
@@ -945,7 +945,7 @@ export default class SheetSide extends View {
     this.sections.scrollTo(this.scroll, 2, cx);
     const below = this.sections.bottom(t, this.scroll, this.agentsHeight, this.listHeight);
     const town = this.agents.townAt(t, this.sections.form, width);
-    this.sections.townHigh = (form) => this.agents.strip.high(width, form);
+    this.sections.townHigh = placeOf;
     const empty = !at.ordered.length, // One that closed under the pointer still has its row.
       says = this.agentsSays(folded);
     // Its look alone has the sort button's glyph where the button has it.
@@ -1096,8 +1096,8 @@ export default class SheetSide extends View {
               .on_hover(town.points)
               .on_mouse_move(({ bounds }) => (this.agents.strip.box = bounds))
               .children(
-                // Each in a view of its own, so what moves in the air draws neither the houses nor whoever stands before them.
-                ["draw", "air", "people"].map((layer) =>
+                // Each in a view of its own, so a step draws the fog and the crew, and neither the hills nor what can be pointed at.
+                ["back", "fog", "front", "crew", "people"].map((layer) =>
                   this.views.part(t, `town-${layer}`, town[layer], div().absolute().inset_0()),
                 ),
               ),

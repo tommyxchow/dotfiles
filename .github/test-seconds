@@ -32,7 +32,7 @@
 29 herdr-app/install-mods.test.sh
 28 herdr-app/mods/tc-side/sections.test.mjs
 26 herdr-app/mods/tc-changes/reader-view.test.mjs
-25 herdr-app/mods/tc-side/town.test.mjs
+2 herdr-app/mods/tc-side/town.test.mjs
 24 bin/phone-doc.test.mjs
 24 plugins/tc/skills/hq/inbox-check.test.sh
 23 opencode/tc-context.test.mjs
@@ -47,5 +47,4 @@
 12 git/hooks/pre-commit.test.sh
 11 herdr-app/mods/tc-docs/answers.test.mjs
 10 herdr-app/mods/tc-docs/comments.test.mjs
-10 herdr-app/mods/tc-side/draw-town.test.mjs
 9 bin/leak-check.test.mjs

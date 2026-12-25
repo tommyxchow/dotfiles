@@ -136,7 +136,6 @@ export const PARTS = {
     "activity-*": "Activity in the sidebar: a row",
     "shipped-card-more": "What shipped: more",
     "shipped-*": "What shipped: one of them",
-    "floor-*": "What shipped: a floor of the town",
     "town-again": "What shipped: the sky, for the launch again",
     "town-strip": "The town at the bottom",
     "town-pet-*": "The town at the bottom: a session",

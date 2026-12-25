@@ -2,9 +2,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { find, findAll, host, loadMod, style, text, theme } from "../../test/fake-host.mjs";
-import { BLOCK, DRAWING, WIDE, townOf } from "./town.js";
 
-const { TownStrip, fitOf, placeOf, placesOf, sayingOf, scaleOf } = await loadMod("tc-side/town-strip.js");
+const { TownStrip, placeOf, placesOf, sayingOf } = await loadMod("tc-side/town-strip.js");
+const { figure } = await loadMod("tc-side/town-crew.js");
 const { Motion } = await import("../../shared/motion.js");
 const { div } = await import("gpui-kit");
 const NOON = new Date(2026, 11, 22, 12).getTime(),
@@ -19,138 +19,73 @@ const pet = (address, state = "working", more = {}) => ({
   ...more,
 });
 const inFull = ({ name = "", says }) => (name + says).replace("\u00a0", " ");
-const picture = (more = {}) => ({
-  key: "one",
-  drawing: DRAWING,
-  strip: "one-strip.webp",
-  pets: "pets.webp",
-  stripHigh: 60,
-  stripSpans: 134,
-  rows: [{ id: "a" }],
-  now: NOON,
-  ...more,
+
+test("its place is as high whatever shipped, and only the ground with who's on it takes about three rows", () => {
+  assert.equal(placeOf("town"), 168);
+  assert.ok(placeOf("pets") > 50 && placeOf("pets") < 90, `${placeOf("pets")}`);
+  assert.ok(Number.isInteger(placeOf("pets")));
+  assert.equal(placeOf(null), 0);
 });
 
-test("its place is as high whatever shipped, and only a busier hour than most makes it higher", () => {
-  assert.equal(placeOf("town", 300), placeOf("town", 300, 60));
-  assert.equal(placeOf("town", 300), 142);
-  assert.ok(placeOf("town", 300, 93) > 142);
-  assert.ok(placeOf("pets", 300) < 80, "about two rows");
-  assert.equal(placeOf(null, 300), 0);
-  assert.deepEqual([134, 268, 300, 388].map(scaleOf), [0.5, 1, 1, 1], "a narrow sidebar has all the houses, smaller");
-  assert.ok(placeOf("town", 485) > 142 * 1.2, "and a wide one is filled, for which it's taller");
-});
-
-test("it's never a blank gap: with no session, nothing shipped or no picture yet there's still ground under a sky", () => {
-  const empty = standing([], { small: picture({ rows: [] }) });
-  assert.ok(find(empty.draw("town"), "town-strip-one"), "the empty town's trees and snow");
-  assert.equal(find(empty.draw("town"), "town-ground"), null, "with a sky and a ground of its own");
-  assert.ok(find(find(empty.draw("pets"), "town-ground"), "town-strip-one"), "or only its ground");
-  const wide = find(find(empty.draw("pets", 430), "town-ground"), "town-strip-one");
-  assert.ok(style(wide, "left") <= 0 && style(wide, "left") + style(wide, "w") >= 430, "from edge to edge");
-  const none = standing([pet("a")], { small: null });
-  for (const form of ["town", "pets"]) {
-    assert.ok(find(none.draw(form), "town-ground"));
-    assert.equal(find(none.draw(form), "town-pet-a"), null, "who stands there comes with the picture");
-  }
-  assert.equal(style(none.draw("town"), "h"), style(empty.draw("town"), "h"), "so a new day moves nothing");
-});
-
-test("all of the houses and what stands beside them is in sight however narrow the sidebar is, in a place that's as high", () => {
-  const spread = (hours, month) => {
-    const at = (hour) => new Date(2026, month, 22, hour, 5).getTime();
-    return townOf({
-      rows: hours.map((hour) => ({ id: `${hour}`, at: at(hour), app: "claude" })),
-      now: at(23),
-      isStrip: true,
-    });
-  };
-  for (const month of [0, 3, 6, 9, 11])
-    for (const hours of [
-      [9],
-      [8, 9, 12, 15, 19, 22],
-      [9, 10, 11, 12, 13, 14, 15, 16, 17],
-      Array.from({ length: 12 }, (_, i) => 10 + i),
-    ]) {
-      const { buildings, stands, spans } = spread(hours, month);
-      for (const wide of [200, 268, 300, 340, 388]) {
-        const its = fitOf(wide, { stripSpans: spans }),
-          px = (block) => wide / 2 + (block - WIDE / 2) * BLOCK * its;
-        for (const { x, wide: across } of [...buildings, ...stands])
-          assert.ok(
-            px(x) >= -0.5 && px(x + across) <= wide + 0.5,
-            `${hours} in ${month} at ${wide}: ${px(x)} to ${px(x + across)}`,
-          );
-        assert.ok(WIDE * BLOCK * its >= wide - 0.5, "and the ground reaches both edges");
-      }
+test("with no session and nothing shipped the hills are there all the same, from edge to edge", () => {
+  for (const wide of [200, 301, 480]) {
+    const one = standing([], { shipped: 0 });
+    one.settle("town", wide);
+    for (const form of ["town", "pets"]) {
+      const drawn = one.draw(form, wide);
+      assert.ok(find(drawn, "town-strip"));
+      assert.ok(one.strip.shown.its.to - one.strip.shown.its.from >= wide / 2);
+      assert.equal(style(drawn, "h"), placeOf(form));
     }
-  const heights = [134, 194].map((stripSpans) => {
-    const one = standing([], { small: picture({ stripSpans }) }),
-      drawn = one.draw("town", 268);
-    assert.equal(style(find(drawn, "town-strip-one"), "w"), stripSpans === 134 ? 388 : 268);
-    return style(drawn, "h");
-  });
-  assert.equal(heights[0], heights[1]);
-});
-
-test("the town before one of another size fades as that comes in, and one of the same size stays under it, all but the end of its sky", () => {
-  for (const [stripSpans, left, sky] of [
-    [134, undefined, 0],
-    [160, 0, null],
-  ]) {
-    const small = picture(),
-      one = standing([], { small }),
-      old = () => style(find(one.draw("town", 268), "town-strip-one"), "opacity"),
-      itsSky = () => {
-        const el = find(one.draw("town", 268), "town-under-sky");
-        return el && style(el, "opacity");
-      };
-    assert.equal(old(), 1);
-    one.strip.town.small = () => ({ ...small, key: "two", strip: "two-strip.webp", stripSpans });
-    assert.ok([1, undefined].includes(old()));
-    assert.equal(itsSky(), sky === null ? null : 1);
-    one.fire();
-    assert.deepEqual([old(), itsSky()], [left, sky]);
-    one.fire();
-    assert.equal(find(one.draw("town", 268), "town-strip-one"), null);
   }
 });
 
-test("while one picture gives way to another of the same size, the old one lies where it lay", () => {
-  const small = picture({ stripHigh: 73 }),
-    one = standing([], { small }),
-    from = (el, high) => high - style(el, "h") - style(el, "bottom");
-  const drawn = one.draw("town", 300),
-    top = from(find(drawn, "town-strip-one"), style(drawn, "h"));
-  one.strip.town.small = () => ({ ...small, key: "two" });
-  const during = one.draw("town", 300);
-  for (const [piece, name] of [
-    ["town-under", "town-strip-one"],
-    ["town-under-sky", "town-strip-sky-one"],
-  ]) {
-    const its = find(during, piece);
-    assert.equal(style(its, "top") + from(find(its, name), style(its, "h")), top, piece);
+test("one more that shipped comes in over what was there, and a new width shows more of it", () => {
+  const one = standing([]),
+    fronts = () => findAll(one.draw(), (n) => n.elementId?.startsWith("town-front-")).map((n) => style(n, "opacity"));
+  assert.deepEqual(fronts(), [1]);
+  one.told.shipped = 2;
+  assert.deepEqual(fronts(), [1], "until the new ones are made");
+  const seen = [];
+  for (let i = 0; i < 200; i++) {
+    one.fire();
+    seen.push(fronts().join());
   }
+  const [comes, isIn] = ["1,0", "1,1"].map((one) => seen.indexOf(one));
+  assert.ok(comes >= 0 && isIn > comes && !seen.includes("0,1"), "the old one stays whole under it");
+  assert.equal(seen.at(-1), "1");
+  const { its } = one.strip.shown;
+  one.draw("town", 310);
+  one.fire();
+  assert.equal(one.strip.shown.its, its, "an edge that's dragged a little shows more of the same");
 });
 
-test("in another hour's light the sessions come in with their town, over how they were", () => {
-  const small = picture({ pets: "pets-day.webp" }),
-    one = standing([pet("a")], { small }),
-    sheets = () =>
-      findAll(find(one.draw(), "town-pet-a"), (n) => n.kind === "image").map((n) => [
-        n.elementId.slice(11),
-        style(n, "opacity"),
-      ]);
-  assert.deepEqual(sheets(), [["pets-day.webp", 1]]);
-  one.strip.town.small = () => ({ ...small, key: "two", pets: "pets-night.webp" });
-  assert.deepEqual(sheets(), [
-    ["pets-day.webp", 1],
-    ["pets-night.webp", 0],
-  ]);
-  one.fire();
-  assert.deepEqual(sheets()[1], ["pets-night.webp", 1]);
-  one.fire();
-  assert.deepEqual(sheets(), [["pets-night.webp", 1]]);
+test("two at work side by side don't look the same way, and each keeps what it does while its step stays", () => {
+  const pets = [pet("a", "working", { step: "build" }), pet("b", "working", { step: "build" })],
+    one = standing(pets),
+    shapes = (id) => {
+      const { pose, flip } = one.strip.spot(
+        pets.find(({ address }) => address === id),
+        300,
+      );
+      return JSON.stringify(figure({ app: "claude", pose, flip }));
+    },
+    was = shapes("a");
+  assert.notEqual(was, shapes("b"));
+  pets.pop();
+  one.draw();
+  assert.equal(shapes("a"), was);
+});
+
+test("a press on one goes to its session, and only hills with something shipped open its list", () => {
+  const one = standing([pet("a", "working"), pet("b", "idle", { app: "opencode" })]);
+  find(one.draw(), "town-pet-a").handlers.on_click(null, one.cx);
+  find(one.draw(), "town-strip").handlers.on_click(null, one.cx);
+  assert.deepEqual(one.went, ["a", "shipped"]);
+  const none = standing([pet("a")], { shipped: 0 });
+  assert.equal(find(none.draw(), "town-strip").handlers.on_click, undefined);
+  assert.ok(find(one.draw("pets"), "town-pet-a"), "where it's too short they are there on their ground");
+  assert.equal(find(one.draw(null), "town-pet-a"), null);
 });
 
 test("each keeps its place, and new ones start in the middle", () => {
@@ -163,6 +98,23 @@ test("each keeps its place, and new ones start in the middle", () => {
   const three = placesOf(new Map(), [pet("a"), pet("b"), pet("c")], 3),
     still = placesOf(three, [pet("new"), pet("a"), pet("b"), pet("c")], 3);
   assert.deepEqual(Object.fromEntries(still), Object.fromEntries(three), "one just as urgent takes nobody's place");
+});
+
+test("one who speaks and loses the place leaves the others as they are", () => {
+  const pets = [
+      pet("a", "blocked"),
+      pet("b", "blocked"),
+      pet("c", "working", { step: "build" }),
+      pet("d", "working", { step: "plan" }),
+      pet("e", "idle"),
+    ],
+    one = standing(pets);
+  one.strip.bubble = { who: "b", says: "I need you", name: "b" };
+  one.draw();
+  pets.push(pet("f", "working", { step: "shipped" }));
+  const drawn = one.draw();
+  assert.equal(find(drawn, "town-pet-b"), null);
+  assert.ok(style(find(drawn, "town-pet-a"), "h") > 0);
 });
 
 test("with more of them than places there's one of each kind, and then the most urgent", () => {
@@ -203,7 +155,8 @@ test("what's most urgent is said first, each thing once a day, and what can wait
 });
 
 // The strip with a town's picture and these standing there, and time that goes by in ticks.
-function standing(pets, { log = [], small = picture(), day = null } = {}) {
+function standing(pets, { log = [], shipped = 1, day = null } = {}) {
+  const told = { shipped };
   host.reset({ window: { visible: true } });
   localStorage.removeItem("town.said");
   let active = true,
@@ -211,19 +164,21 @@ function standing(pets, { log = [], small = picture(), day = null } = {}) {
   globalThis.window = { ...globalThis.window, is_window_active: () => active };
   const timers = [],
     cx = { notify() {}, spawn() {}, stop_propagation() {}, timer: { after: (_ms, fn) => timers.push(fn) } },
-    strip = new TownStrip({ small: () => small, asked: { day }, wants: { at: 0 }, isPlugged: () => true }),
+    strip = new TownStrip(),
     motion = new Motion(),
     // Drawn as the list draws it, with what it started by then over.
     draw = (form = "town", wide = 300, colors = {}) => {
       const t = motion.on(new Proxy(theme(), { get: (its, name) => colors[name] ?? its[name] }), cx);
-      strip.set(t, { form, wide, pets, cx });
+      strip.set(t, { form, wide, pets, shipped: told.shipped, day, cx });
       // As the sidebar has them, one over the other.
       return div()
         .w(wide)
-        .h(strip.high(wide))
+        .h(placeOf(form))
         .children([
-          strip.draw(t, { wide, shipped: () => went.push("shipped") }),
-          strip.air(t, wide),
+          strip.back(t, wide),
+          strip.fog(t, wide),
+          strip.front(t, wide, () => went.push("shipped")),
+          strip.crew(t, wide),
           strip.people(t, { wide, open: (address) => went.push(address), answer: (one) => went.push(one) }),
         ]);
     },
@@ -231,11 +186,19 @@ function standing(pets, { log = [], small = picture(), day = null } = {}) {
     fire = () => {
       for (const fn of timers.splice(0)) fn(cx);
     };
-  draw();
-  fire();
-  fire();
+  // Until the hills are made and all the way in.
+  const settle = (...how) => {
+    draw(...how);
+    for (let i = 0; i < 400 && timers.length; i++) {
+      fire();
+      draw(...how);
+    }
+  };
+  settle();
   return {
+    settle,
     strip,
+    told,
     draw,
     went,
     fire,
@@ -316,7 +279,7 @@ test("what one says is over nobody's place to press, and says who it is on a res
   const pets = [pet("a", "blocked"), pet("b"), pet("c", "idle"), pet("d", "done")],
     one = standing(pets),
     box = (drawn, id) => ["bottom", "h"].map((name) => style(find(drawn, id), name));
-  assert.ok(box(one.draw(), "town-pet-b")[1] > 36, "the whole of a stall, with nothing over it");
+  assert.ok(box(one.draw(), "town-pet-b")[1] >= 36, "the whole of it with its tool, and nothing over it");
   assert.equal(one.says(3000), "a here, I need you");
   for (const form of ["town", "pets"])
     for (const wide of [200, 300, 485]) {
@@ -412,56 +375,4 @@ test("a while away with nothing new doesn't bring on the next of what can wait",
   one.gone(6 * MINUTE);
   assert.equal(one.says(MINUTE), null);
   assert.equal(one.says(27 * MINUTE), "The most shipped in a week");
-});
-
-test("a press on one goes to its session, and only a town with something shipped opens its list", () => {
-  const one = standing([pet("a", "working"), pet("b", "idle", { app: "opencode" })]);
-  find(one.draw(), "town-pet-a").handlers.on_click(null, one.cx);
-  find(one.draw(), "town-strip").handlers.on_click(null, one.cx);
-  assert.deepEqual(one.went, ["a", "shipped"]);
-  const shows = (id) => style(findAll(find(one.draw(), `town-pet-${id}`), (n) => n.kind === "image")[0], "left");
-  assert.notEqual(shows("a"), shows("b"));
-  const none = standing([pet("a")], { small: picture({ rows: [] }) });
-  assert.equal(find(none.draw(), "town-strip").handlers.on_click, undefined);
-  assert.equal(find(one.draw("pets"), "town-strip"), null, "where it's too short only they are there");
-  assert.ok(find(one.draw("pets"), "town-pet-a"));
-  assert.equal(find(one.draw(null), "town-pet-a"), null);
-});
-
-test("a new picture comes in over the one before, which then goes", () => {
-  const small = picture(),
-    one = standing([], { small });
-  assert.equal(style(find(one.draw(), "town-strip-one"), "opacity"), 1);
-  Object.assign(small, { key: "two", strip: "two-strip.webp", stripHigh: 70 });
-  // The one that stands there is what it was.
-  one.strip.shown = picture();
-  const both = one.draw();
-  assert.deepEqual(
-    ["one", "two"].map((key) => style(find(both, `town-strip-${key}`), "opacity")),
-    [1, 0],
-  );
-  one.fire();
-  assert.equal(style(find(one.draw(), "town-strip-two"), "opacity"), 1);
-  one.fire();
-  assert.equal(find(one.draw(), "town-strip-one"), null);
-});
-
-test("the first picture comes in over the plain ground, which stays until it's all there", () => {
-  const strip = { now: null },
-    one = standing([], { small: null });
-  assert.ok(find(one.draw(), "town-ground"));
-  one.strip.town.small = () => strip.now ?? (strip.now = picture());
-  assert.ok(find(one.draw(), "town-ground"), "before it's in");
-  one.fire();
-  assert.ok(find(one.draw(), "town-ground"), "while it comes in");
-  one.fire();
-  assert.equal(find(one.draw(), "town-ground"), null);
-  // Past midnight, with none of the new day yet.
-  one.strip.town.small = () => null;
-  one.draw();
-  one.fire();
-  one.fire();
-  assert.ok(find(one.draw(), "town-ground"));
-  one.draw(null);
-  assert.ok(find(one.draw(), "town-ground"), "and as the sidebar is opened again");
 });

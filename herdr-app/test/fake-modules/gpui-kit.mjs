@@ -129,6 +129,14 @@ export function element(kind, arg) {
               node.calls.push([prop, args]);
               return proxy;
             };
+          // Real Herdr stops the draw at any other.
+          if (prop === "transition")
+            return (...args) => {
+              if (!["opacity", "width", "height", "left", "top"].includes(args[0]))
+                throw new TypeError(`transition supports opacity, width, height, left or top; got "${args[0]}"`);
+              node.calls.push([prop, args]);
+              return proxy;
+            };
           return (...args) => {
             node.calls.push([prop, args]);
             return proxy;

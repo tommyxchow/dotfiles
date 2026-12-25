@@ -1,12 +1,11 @@
-// Today's town at the sidebar's bottom, small, in a place of its own that's always as high: the houses are what shipped (draw-town.mjs draws
-// them with the card's), and before them stand the sessions that run now. One at work is in a lit stall, one at rest is asleep, one that
-// finished stands there, and one that needs you waves. The list over it gives way (`gives` in sections.js), and where that's too short only
-// they're there, on their bit of ground. There's always something, with nothing shipped and no session either. A new picture fades in as something ships.
-// It holds still, and what's in the air goes on while the pointer rests there, and for a few seconds as something ships (town-moves.js).
+// The Bay's hills at the sidebar's bottom (town-scene.js), in a place of their own that's always as high, and on them the sessions that run now
+// (town-crew.js): one at work does what its step is, one that needs you waves, one at rest is asleep and one that finished stands there. Each thing
+// that shipped today is an oak. The list over it gives way (`gives` in sections.js), and where that's too short only the ground with whoever is on it
+// is there. It holds still, and the fog and those at work go on while the pointer rests there, and for a few seconds on news (town-moves.js).
 //
 // Now and then one of them says a few words, one at a time and each thing once a day (SAYINGS). To stop that, empty the list.
 
-import { div, image } from "gpui-kit";
+import { div } from "gpui-kit";
 import { dayOf } from "./shared/activity.js";
 import { isTyping } from "./shared/keep-typing.js";
 import { hushed } from "./shared/quiet.js";
@@ -16,73 +15,37 @@ import { isDark, lookOf, raised } from "./shared/look.js";
 import { NEXT, isStill, pop } from "./shared/motion.js";
 import { shippedIn } from "./shared/shipped.js";
 import { tipOn } from "./shared/tip.js";
-import { at, box, down, solid } from "./shared/shapes.js";
 import { stateSaid, urgency } from "./shared/work-states.js";
-import { TownMoves } from "./town-moves.js";
-import { inFront } from "./town-picture.js";
-import { BLOCK, GROUND, MELTS, PETS, SHORE, SLOPE, STRIP_HIGH, WIDE, skyAt } from "./town.js";
+import { TALL, drawnFigure, poseOf, wideOf } from "./town-crew.js";
+import { STEP, TownMoves } from "./town-moves.js";
+import { CELL, HIGH, cellsIn, fogOf, groundAt, layer, scene } from "./town-scene.js";
 
-const PICTURE = WIDE * BLOCK,
-  CELL = PETS.cell * BLOCK,
-  FEET = Math.round((GROUND + SLOPE[1] * PETS.z) * BLOCK), // Up to here there's nothing of them in their picture.
-  TALL = PETS.high * BLOCK - FEET,
-  // What's cut off at the picture's bottom, in px: the last row of the water, and where only the ground is wanted all of it with the quay's edge.
-  CUT = { town: BLOCK, pets: (SHORE + GROUND + 1) * BLOCK };
-// On most days the houses stand in this much of the picture's middle. A sidebar as wide as that or wider shows the picture at its own size, up to all
-// of it. On a day that takes more room than the sidebar has, the picture is smaller in the same place (`fitOf`).
-const HOUSES = 268;
 const MOST = 6,
-  ROOM = 56, // For each, so the houses show between them.
+  ROOM = 56, // For each, so the hills show between them.
   EDGE = 8,
   ASIDE = [-3, 4, -5, 3, -2, 5]; // Each place is a little off its middle, or they'd stand there like buttons.
 const placesIn = (wide) => Math.min(MOST, Math.floor((wide - 2 * EDGE) / ROOM));
-const GROUND_TALL = 14; // How much of the picture's bottom is ground, before the first house.
-// The sky and the ground while no picture is drawn yet. Every picture has its own.
-const SKY = {
-    dark: { night: "#3d4f7d", dawn: "#946c8c", day: "#4a80ad", dusk: "#a85a48" },
-    light: { night: "#6a7fb8", dawn: "#efb3a4", day: "#9cc3e6", dusk: "#f0a172" },
-  },
-  EARTH = { dark: "#5b6377", light: "#c9d3dc" };
 const COMES = { duration: 480, easing: "ease-out" };
 const SAYS_TEXT = 12,
   SAYS_PAD = 8,
   SAYS_HIGH = 24,
-  HEAD = 28, // How far over its feet it says so, clear of its hand and its hat.
-  ALONE = HEAD + SAYS_HIGH + 2; // All of them, and one that says something, over where they stand.
+  HEAD = 24, // How far over its feet it says so, clear of its hand.
+  FEET = 5 * CELL, // How far under the ground's edge they stand,
+  LOWEST = (Math.round(groundAt(0)) - 3) * CELL - FEET, // so about here at the least.
+  ALONE = LOWEST + 8 + HEAD + SAYS_HIGH + 2; // All of them, and one that says something, over where they stand.
+const inFront = () => globalThis.window?.is_window_active?.() !== false;
 
-// How each state stands there, and how far back, in blocks: all of them on the pavement, a step before the houses.
-const POSES = {
-  blocked: { pose: "waves", back: 15 },
-  wrong: { pose: "stands", back: 15 },
-  working: { pose: "works", back: 15 },
-  waiting: { pose: "stands", back: 16 },
-  shipped: { pose: "stands", back: 16 },
-  done: { pose: "stands", back: 16 },
-  idle: { pose: "naps", back: 16 },
-};
-
-// How high its place is as the "town", as only the "pets" on their ground, or as nothing. `high` is its picture's.
-export const placeOf = (form, wide, high = 0) =>
-  form === "town"
-    ? tallIn(Math.max(STRIP_HIGH, high), wide)
-    : form === "pets"
-      ? ALONE + upIn("working", form, scaleOf(wide))
-      : 0;
-// How far up one in this state stands.
-const upIn = (state, form, its) =>
-  Math.round(((SHORE + GROUND + SLOPE[1] * POSES[state].back) * BLOCK - CUT[form]) * its);
-const tallIn = (high, wide) => Math.ceil((high * BLOCK - CUT.town) * scaleOf(wide));
-export const fitOf = (wide, { stripSpans }) => Math.min(scaleOf(wide), wide / (stripSpans * BLOCK));
-export const scaleOf = (wide) => (wide > PICTURE ? wide / PICTURE : wide < HOUSES ? wide / HOUSES : 1);
+// How high its place is as the "town", as only the "pets" on their ground, or as nothing.
+export const placeOf = (form) => (form === "town" ? HIGH * CELL : form === "pets" ? ALONE : 0);
 
 // Which place each has, as a Map from address to place. Whoever had one keeps it, or a session that ends would move all the others. New ones
-// start in the middle. With more of them than places, there's one of each kind first, or several who need you would leave nobody at work and
+// start in the middle. With more of them than places, there's one in each pose first, or several who need you would leave nobody at work and
 // nobody asleep, and then the most urgent.
 export function placesOf(was, pets, places) {
   const ranked = pets
       .map((pet, i) => ({ ...pet, i, isNew: was.has(pet.address) ? 0 : 1 }))
       .sort((a, b) => urgency(b.state) - urgency(a.state) || a.isNew - b.isNew || a.i - b.i),
-    ofEach = new Set(new Map(ranked.toReversed().map((pet) => [POSES[pet.state].pose, pet])).values()),
+    ofEach = new Set(new Map(ranked.toReversed().map((pet) => [poseOf(pet), pet])).values()),
     picked = [...ranked.filter((pet) => ofEach.has(pet)), ...ranked.filter((pet) => !ofEach.has(pet))]
       .slice(0, places)
       .map(({ address }) => address),
@@ -96,6 +59,7 @@ export function placesOf(was, pets, places) {
   return has;
 }
 
+const redraw = (cx) => cx.notify(); // One for all, so whoever waits for the hills is told once.
 const AWAY_MS = 5 * 60_000, // Gone for less than this, you missed nothing, and this long after you're back it's no longer said.
   RESTS_MS = 27 * 60_000, // Between two that can wait,
   SOON_MS = 60_000, // and before one that can't, or several who need you would talk your ear off.
@@ -163,9 +127,7 @@ const ENDED = ["done", "shipped"],
 
 const SAID = "town.said";
 export class TownStrip {
-  // `town` keeps the pictures (town-picture.js).
-  constructor(town) {
-    this.town = town;
+  constructor() {
     this.moves = new TownMoves();
     this.others = () => false; // Whether something else in the sidebar moves, set by the view.
     this.movedAt = -Infinity;
@@ -174,10 +136,10 @@ export class TownStrip {
     this.places = new Map();
     this.pets = [];
     this.form = null;
-    this.shown = null; // The picture that stands there, `under` the one it came in over.
+    this.day = null; // What `dayIn` in town.js made of today.
+    this.shown = null; // The hills as they are, null until the first are made, and `under` them the ones they come in over.
     this.under = null;
-    this.isIn = false;
-    this.isUp = false; // All the way in.
+    this.isIn = true;
     this.over = false;
     this.box = null; // Where it is in the window, once the pointer has moved over it.
     this.bubble = null; // { key, who, name, says, at, up }
@@ -215,7 +177,6 @@ export class TownStrip {
     }
     if (this.away && !isBehind && now - this.away.to > AWAY_MS) this.away = null;
     if (!this.form) return;
-    if (this.town.wants) this.town.wants.at = now; // HQ's row, which says it too, may not be there.
     if (isBehind) {
       if (this.bubble) this.hush(cx, now);
       return;
@@ -223,7 +184,7 @@ export class TownStrip {
     const told = {
       pets: this.pets.filter(({ address }) => this.places.has(address)),
       missed: 0,
-      day: this.town.asked?.day,
+      day: this.day,
       now,
     };
     if (this.bubble) {
@@ -276,13 +237,13 @@ export class TownStrip {
   }
   // Its first steps would be felt in a slide or a scroll.
   mayStart(now = Date.now()) {
-    return this.canMove() && this.isUp && !this.others() && !hushed() && now - this.scrolled > SETTLES_MS;
+    return this.canMove() && !this.others() && !hushed() && now - this.scrolled > SETTLES_MS;
   }
-  // `why` is "news" or "pointer". What you ask for with the pointer comes on battery too.
+  // `why` is "news" or "pointer".
   wakes(cx, why) {
     if (!this.mayStart()) return;
     if (why === "news") {
-      if (Date.now() - this.movedAt < APART_MS || !this.town.isPlugged(cx)) return;
+      if (Date.now() - this.movedAt < APART_MS) return;
       this.movedAt = Date.now();
       cx.timer.after(LASTS_MS, () => this.rests());
     }
@@ -293,8 +254,6 @@ export class TownStrip {
     const at = globalThis.window?.mouse_position?.();
     if (this.over && this.box && at && !within(at, this.box)) this.points(false, cx);
     if (this.others()) this.moves.rest();
-    // Asked ahead, or the first one to finish would find it isn't known yet.
-    if (this.pets.some(({ state }) => state === "working")) this.town.isPlugged(cx);
   }
   // Unless the pointer is there, or something that shipped just now has it move a little longer.
   rests() {
@@ -312,260 +271,184 @@ export class TownStrip {
     });
   }
 
-  // How high its place is.
-  high(wide, form = this.form) {
-    return placeOf(form, wide, Math.max(this.shown?.stripHigh ?? 0, this.under?.stripHigh ?? 0));
-  }
-  // Before it's drawn, as this `form`, with `pets` as { address, name, app, state, yours, since }, where `yours` is what it asks (YOURS in
-  // work-states.js). Until a picture is drawn there's its ground and its sky.
-  set(t, { form, wide, pets, cx }) {
+  // Before it's drawn, as this `form`, with `shipped` things of today and `pets` as { address, name, app, state, step, yours, since }, where
+  // `yours` is what it asks (YOURS in work-states.js) and `step` the id of the one its work is at.
+  // `shipped` is null until the log has been read, so what it has isn't taken for news.
+  set(t, { form, wide, pets, shipped = null, day = null, cx }) {
     if (!form) {
       this.leave();
       return;
     }
-    const picture = this.town.small(isDark(t));
-    this.form = form;
-    this.pets = picture ? pets : [];
-    this.places = placesOf(this.places, this.pets, placesIn(wide));
+    Object.assign(this, { form, pets, day });
+    this.places = placesOf(this.places, pets, placesIn(wide));
     const states = new Map(pets.map(({ address, state }) => [address, state])),
       isEnd = [...states].some(([one, state]) => ENDED.includes(state) && RAN.includes(this.states.get(one)));
     this.states = states;
-    if (isEnd) cx.timer.after(NEXT, (cx) => this.wakes(cx, "news"));
-    if (picture?.key !== this.shown?.key) {
-      const isNews = this.shown && picture?.rows.length > this.shown.rows.length;
-      this.under = this.shown;
-      this.shown = picture;
-      this.isIn = this.isUp = false;
-      const key = picture?.key;
-      cx.timer.after(NEXT, (cx) => {
-        if (this.shown?.key !== key) return;
-        this.isIn = true;
+    const was = this.shown,
+      its = scene({ wide: cellsIn(wide), now: Date.now(), dark: isDark(t), shipped }, cx, redraw);
+    if (isEnd || (was && was.shipped !== null && shipped > was.shipped))
+      cx.timer.after(NEXT, (cx) => this.wakes(cx, "news"));
+    if (was) was.shipped = shipped;
+    if (!its || was?.its === its) return;
+    // Another hour's light and one more oak come in over what was there.
+    this.under = was;
+    this.shown = { its, shipped };
+    this.isIn = false;
+    const isMine = () => this.shown?.its === its;
+    cx.timer.after(NEXT, (cx) => {
+      if (!isMine()) return;
+      this.isIn = true;
+      cx.notify();
+      cx.timer.after(COMES.duration + NEXT, (cx) => {
+        if (!isMine()) return;
+        this.under = null;
         cx.notify();
-        cx.timer.after(COMES.duration + NEXT, (cx) => {
-          if (this.shown?.key !== key) return;
-          this.under = null;
-          this.isUp = true;
-          cx.notify();
-          if (isNews) this.wakes(cx, "news");
-        });
       });
-    }
-  }
-
-  // The houses. `shipped(cx)` goes to all of what shipped.
-  draw(t, { wide, shipped }) {
-    if (!this.form) return div();
-    const high = this.high(wide),
-      hasShipped = this.shown?.rows.length > 0,
-      theme = isDark(t) ? "dark" : "light",
-      cut = CUT[this.form];
-    const drawing = (picture, name = "") => {
-      const its = this.sizeOf(picture, wide);
-      return image(`shipped-town/${picture.strip}`)
-        .id(`town-strip${name}-${picture.key}`)
-        .absolute()
-        .left(Math.round((wide - PICTURE * its) / 2))
-        .bottom(-cut * its)
-        .w(PICTURE * its)
-        .h(picture.stripHigh * BLOCK * its);
-    };
-    const comes = (el, isIn) => el.opacity(isIn ? 1 : 0).transition("opacity", COMES);
-    // The one before stays under the new one, or both would be faint halfway. All but the top of its sky, where the page shows through: that
-    // goes as the new one's comes, or the two would add up there and drop at the end. One of another size would stick out, so that goes whole.
-    const { under, shown } = this,
-      isSame =
-        under &&
-        shown &&
-        under.stripHigh === shown.stripHigh &&
-        this.sizeOf(under, wide) === this.sizeOf(shown, wide) &&
-        this.form === "town";
-    const before = () => {
-      if (!isSame) return [comes(drawing(under), !this.isIn)];
-      const its = this.sizeOf(under, wide),
-        melts = Math.max(0, Math.round(high - (under.stripHigh * BLOCK - cut - MELTS * BLOCK) * its));
-      const piece = (id, top, tall, name) =>
-        div()
-          .id(id)
-          .absolute()
-          .left(0)
-          .top(top)
-          .w(wide)
-          .h(tall)
-          .overflow_hidden()
-          .child(drawing(under, name).bottom(top + tall - high - cut * its));
-      return [
-        piece("town-under", melts, high - melts, ""),
-        comes(piece("town-under-sky", 0, melts, "-sky"), !this.isIn),
-      ];
-    };
-    const layers = [...(under ? before() : []), ...(shown ? [comes(drawing(shown), this.isIn)] : [])];
-    // Where only its ground is wanted, and until the first picture is all the way in, there's a plain sky with a ground.
-    const isPlain = this.form === "pets" || !shown || (!this.isUp && !under),
-      sky = SKY[theme][skyAt(shown?.now ?? Date.now())];
-    const behind = isPlain
-      ? [
-          solid(box(0, 0, wide, high, 0), down(at(sky, 0), at(sky, theme === "dark" ? 0.5 : 0.55))),
-          div()
-            .id("town-ground")
-            .absolute()
-            .left(0)
-            .right(0)
-            .bottom(0)
-            .h(Math.round((CUT.pets - cut + GROUND_TALL) * scaleOf(wide)))
-            .overflow_hidden()
-            .bg(EARTH[theme])
-            .children(this.form === "pets" ? layers : []),
-        ]
-      : [];
-    const houses =
-      this.form === "town" &&
-      div()
-        .id("town-strip")
-        .w(wide)
-        .h(high)
-        .relative()
-        .overflow_hidden()
-        .children(layers)
-        .when(hasShipped, (el) => el.cursor_pointer().on_click((_e, cx) => shipped(cx)));
-    return div()
-      .relative()
-      .w(wide)
-      .h(high)
-      .overflow_hidden()
-      .children(behind)
-      .when(Boolean(houses), (el) => el.child(houses));
-  }
-  // What's in the air over them, still or not, and behind whoever stands there.
-  air(t, wide) {
-    if (this.form !== "town" || !this.shown) return div();
-    const its = this.sizeOf(this.shown, wide);
-    return this.moves.draw(t, this.shown, {
-      left: Math.round((wide - PICTURE * its) / 2),
-      high: this.high(wide),
-      its,
     });
   }
-  // Whoever stands there, and what one of them says. `open(address, cx)` goes to a session and `answer(pet, cx)` to what it asks. `who(pet, el, how)`
-  // puts the card of its row in the list on a session, or gives null, and `menu(pet, e, cx)` opens that row's menu.
-  people(t, { wide, open, answer, who = () => null, menu = () => {} }) {
-    if (!this.form) return div();
-    const high = this.high(wide);
+
+  // Its layers from the back to the front, each for a view of its own, so a step of the clock draws only the fog and the crew.
+  back(_t, wide) {
+    return this.land("back", wide);
+  }
+  fog(t, wide) {
+    if (!this.shown) return div();
+    const { its } = this.shown;
+    return div()
+      .size_full()
+      .overflow_hidden()
+      .child(
+        layer(its, fogOf(its, this.moves.seenBy("fog", t, 3 * STEP)), wide)
+          .id("town-fog")
+          .opacity(this.isIn || this.under ? 1 : 0)
+          .transition("opacity", COMES),
+      );
+  }
+  // `shipped(cx)` goes to all of what shipped.
+  front(_t, wide, shipped) {
+    return this.land("front", wide)
+      .id("town-strip")
+      .when(this.shown?.shipped > 0, (el) => el.cursor_pointer().on_click((_e, cx) => shipped(cx)));
+  }
+  land(part, wide) {
+    if (!this.shown) return div();
+    const was = this.under?.its,
+      comes = (its, isIn) =>
+        layer(its, its[part], wide)
+          .id(`town-${part}-${its.key}`)
+          .opacity(isIn ? 1 : 0)
+          .transition("opacity", COMES);
     return (
       div()
-        .relative()
-        .w(wide)
-        .h(high)
+        .size_full()
         .overflow_hidden()
-        .children(
-          this.pets
-            .filter(({ address }) => this.places.has(address))
-            .flatMap((pet) => this.pet(t, pet, wide, { open, who, menu })),
-        )
+        // The old land stays whole under the new, or the sky would show through both halfway. The sky's own top is see-through, so it goes.
+        .children(was ? [comes(was, part === "front" || !this.isIn)] : [])
+        .child(comes(this.shown.its, this.isIn))
+    );
+  }
+  // Whoever stands there, as a picture alone.
+  crew(t, wide) {
+    if (!this.shown) return div();
+    const at = this.moves.seenBy("crew", t, STEP),
+      { tint, light } = this.shown.its;
+    return div()
+      .size_full()
+      .overflow_hidden()
+      .children(
+        this.standing().flatMap((pet) => {
+          const { left, up, across, pose, flip, late } = this.spot(pet, wide),
+            its = { app: pet.app, pose, flip, late };
+          return [
+            // What keeps it on the ground.
+            div()
+              .absolute()
+              .left(left)
+              .bottom(up - 1)
+              .w(across)
+              .h(3)
+              .bg("#1a2a50")
+              .opacity(isDark(t) ? 0.34 : 0.2),
+            div()
+              .id(`town-crew-${pet.address}`)
+              .absolute()
+              .left(left)
+              .bottom(up)
+              .w(across)
+              .h(TALL)
+              .children(drawnFigure(its, at, tint, light)),
+          ];
+        }),
+      );
+  }
+  standing() {
+    return this.pets.filter(({ address }) => this.places.has(address));
+  }
+  // What of them can be pointed at and pressed, and what one of them says. `open(address, cx)` goes to a session and `answer(pet, cx)` to what it
+  // asks. `who(pet, el, how)` puts the card of its row in the list on a session, or gives null, and `menu(pet, e, cx)` opens that row's menu.
+  people(t, { wide, open, answer, who = () => null, menu = () => {} }) {
+    if (!this.form) return div();
+    return (
+      div()
+        .size_full()
+        .overflow_hidden()
+        .children(this.standing().map((pet) => this.pet(t, pet, wide, { open, who, menu })))
         // One that no longer stands there takes what it said along.
         .children(
-          this.bubble && (!this.bubble.who || this.places.has(this.bubble.who))
-            ? [this.says(t, wide, high, answer)]
-            : [],
+          this.bubble && (!this.bubble.who || this.places.has(this.bubble.who)) ? [this.says(t, wide, answer)] : [],
         )
     );
   }
-  // Where a place is, in px: its middle, and how far up.
-  spot({ address, state }, wide) {
-    const step = (wide - 2 * EDGE) / placesIn(wide),
-      place = this.places.get(address);
-    return { x: Math.round(EDGE + step * (place + 0.5) + ASIDE[place]), up: this.upAt(state, wide) };
-  }
-  upAt(state, wide) {
-    return upIn(state, this.form, this.sizeOf(this.shown, wide));
-  }
-  // How large a picture is shown. Where only its ground is wanted there's nothing to be cut off.
-  sizeOf(picture, wide) {
-    return !picture || this.form === "pets" || wide > PICTURE ? scaleOf(wide) : fitOf(wide, picture);
+  // Where one stands, in px: its middle `x`, its `left`, how far `up`, and how much it takes `across`.
+  spot(pet, wide) {
+    const pose = poseOf(pet),
+      across = wideOf(pose) * CELL,
+      place = this.places.get(pet.address),
+      step = (wide - 2 * EDGE) / placesIn(wide),
+      left = CELL * Math.round((EDGE + step * (place + 0.5) + ASIDE[place] - across / 2) / CELL),
+      up = Math.round(groundAt((left + across / 2 - wide / 2) / CELL)) * CELL - FEET - CELL * (place % 2);
+    // Two beside each other look the other way, and work a little after one another.
+    return { pose, flip: place % 2 === 1, late: 3 * place, across, left, up, x: left + across / 2 };
   }
   pet(t, pet, wide, { open, who, menu }) {
-    const { address, name, app, state, since } = pet,
-      { pose } = POSES[state],
-      { x, up } = this.spot(pet, wide),
-      // Every other stall is of the other color.
-      its = pose === "works" && this.places.get(address) % 2 ? "works too" : pose,
-      nth = PETS.apps.indexOf(app) * PETS.poses.length + PETS.poses.indexOf(its),
+    const { address, name, state, since } = pet,
+      { left, up, across } = this.spot(pet, wide),
       id = `town-pet-${address}`,
-      isInStall = pose === "works",
-      wideAt = isInStall ? 36 : 22,
-      // Up to where what one says starts, or pointing at that would point at who's behind it too. A stall is higher than that.
-      high = isInStall && !this.bubble ? TALL : this.upAt("blocked", wide) + HEAD - up;
-    // What keeps it on the ground, which its own picture knows nothing of.
-    const shade = div()
-      .absolute()
-      .left(x - wideAt / 2)
-      .bottom(up - 1)
-      .w(wideAt)
-      .h(3)
-      .bg("#1a2a50")
-      .opacity(isDark(t) ? 0.34 : 0.2);
-    const left = x - CELL / 2;
-    // In another hour's light they come in with their town, over how they were.
-    const was = this.under?.pets,
-      sheets =
-        was && was !== this.shown.pets
-          ? [
-              [was, true],
-              [this.shown.pets, this.isIn],
-            ]
-          : [[this.shown.pets, true]];
-    const face = div()
-      .id(`${id}-face`)
-      .w(CELL)
-      .h(high)
-      .relative()
-      .child(
-        div()
-          .absolute()
-          .left(0)
-          .bottom(0)
-          .w(CELL)
-          .h(TALL)
-          .overflow_hidden()
-          .children(
-            sheets.map(([sheet, isIn]) =>
-              image(`shipped-town/${sheet}`)
-                .id(`${id}-${sheet}`)
-                .absolute()
-                .left(-nth * CELL)
-                .bottom(-FEET)
-                .w(PETS.wide * BLOCK)
-                .h(TALL + FEET)
-                .opacity(isIn ? 1 : 0)
-                .transition("opacity", COMES),
-            ),
-          ),
-      );
-    const el = div()
-      .id(id)
-      .absolute()
-      .left(left)
-      .bottom(up)
-      .w(CELL)
-      .h(high)
-      .cursor_pointer()
-      // Its card says as much as its bubble.
-      .on_hover((over, cx) => {
-        if (over && this.bubble?.who === address) this.hush(cx, Date.now());
-      })
-      .on_click((_e, cx) => {
-        cx.stop_propagation();
-        open(address, cx);
-      })
-      .on_mouse_down("right", (e, cx) => menu(pet, e, cx))
-      // The card stands beside the sidebar, however far in who it's about stands.
-      .child(
-        who(pet, face, { past: Math.max(0, wide - left - CELL) }) ??
-          face.map(tipOn(t, id, { title: name, under: stateSaid(state, { since }) })),
-      );
-    return [shade, el];
+      speaker = this.bubble?.who && this.standing().find((one) => one.address === this.bubble.who),
+      // Up to where what one says starts, or pointing at that would point at who's behind it too.
+      high = speaker ? this.spot(speaker, wide).up + HEAD - up : state === "working" ? TALL : HEAD,
+      face = div().id(`${id}-face`).w(across).h(high);
+    return (
+      div()
+        .id(id)
+        .absolute()
+        .left(left)
+        .bottom(up - 2)
+        .w(across)
+        .h(high + 2)
+        .cursor_pointer()
+        // The ground lights up under whoever you point at.
+        .border_b(2)
+        .border_color("#fff4d800")
+        .hover((s) => s.border_color("#fff4d8a0"))
+        // Its card says as much as its bubble.
+        .on_hover((over, cx) => {
+          if (over && this.bubble?.who === address) this.hush(cx, Date.now());
+        })
+        .on_click((_e, cx) => {
+          cx.stop_propagation();
+          open(address, cx);
+        })
+        .on_mouse_down("right", (e, cx) => menu(pet, e, cx))
+        // The card stands beside the sidebar, however far in who it's about stands.
+        .child(
+          who(pet, face, { past: Math.max(0, wide - left - across) }) ??
+            face.map(tipOn(t, id, { title: name, under: stateSaid(state, { since }) })),
+        )
+    );
   }
   // Over whoever says it, or over the town's middle.
-  says(t, wide, high, answer) {
+  says(t, wide, answer) {
     const { who, name = "", says, up } = this.bubble,
       pet = who ? this.pets.find(({ address }) => address === who) : null,
       px = Math.min(wide - 2 * EDGE, textPx(name + says, SAYS_TEXT) + 2 * SAYS_PAD + 2),
@@ -576,7 +459,7 @@ export class TownStrip {
         .id("town-says")
         .absolute()
         .left(left)
-        .bottom(spot || this.form === "pets" ? (spot?.up ?? 0) + HEAD : high - SAYS_HIGH)
+        .bottom(spot || this.form === "pets" ? (spot?.up ?? LOWEST) + HEAD : placeOf("town") - SAYS_HIGH)
         .w(px)
         // What the town itself says is about what shipped, which a press on it opens.
         .when(Boolean(pet), (el) =>

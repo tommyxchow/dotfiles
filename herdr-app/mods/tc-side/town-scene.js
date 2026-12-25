@@ -1,0 +1,513 @@
+// The Bay's hills, drawn here and nowhere else: at the sidebar's bottom (town-strip.js) and on the card behind "48 shipped today"
+// (shipped-card.js). From the back to the front there's the sky, the sea with the coast's hills running down to it, a dark ridge with
+// firs, the fog that spills over it, bare hills with oaks, and the ground whoever is at work stands on. The hour and the season only
+// change its colors (HOURS, SEASONS), and each thing that shipped today is an oak on the hills.
+//
+// Each shape is a list of runs of cells of 2px, so its edges are steps, and all of one color is one path. They're worked out once for a
+// width and a time and kept, so a draw only hands them over. Everything is counted in cells, from the middle and from the bottom up.
+
+import { PathBuilder, div } from "gpui-kit";
+import { checking } from "herdr";
+import { down } from "./shared/shapes.js";
+import { chance, isTree, seasonOf, skyAt } from "./town.js";
+
+export const CELL = 2; // In px.
+export const HIGH = 84;
+const MOST_OAKS = 60; // More than that would hide the hills, and the card has the count in words.
+
+// The sky from its top to where it ends, what the sun or the moon lights and what it doesn't, what far things fade into, the fog and the sea.
+const HOURS = {
+  night: {
+    sky: ["#141c3a", "#33446f"],
+    sun: "#7184b8",
+    shade: "#3f4f86",
+    haze: "#3a4c7a",
+    fog: "#8494be",
+    sea: ["#3a4b7c", "#26345e"],
+  },
+  dawn: {
+    sky: ["#51557f", "#e9a88f"],
+    sun: "#d8a58f",
+    shade: "#74688c",
+    haze: "#b98d97",
+    fog: "#f3d3c8",
+    sea: ["#e3b0a0", "#7d7898"],
+  },
+  day: {
+    sky: ["#4c93cf", "#c9e6f0"],
+    sun: "#cfcbbd",
+    shade: "#9a9d9c",
+    haze: "#9dbccd",
+    fog: "#e6eeee",
+    sea: ["#8dc0d2", "#3f7fa6"],
+  },
+  dusk: {
+    sky: ["#4a4777", "#f2a566"],
+    sun: "#d9a07c",
+    shade: "#80627c",
+    haze: "#c08a80",
+    fog: "#eebf9f",
+    sea: ["#e2a378", "#6d6890"],
+  },
+};
+const SEASONS = {
+  winter: { grass: "#7fa24e", dry: "#93ad5e", oak: "#3e5a38" },
+  spring: { grass: "#86b545", dry: "#a5c65a", oak: "#456b38", blooms: "#f08a2c" }, // Poppies.
+  summer: { grass: "#d9b566", dry: "#ecd08a", oak: "#4c6236" },
+  fall: { grass: "#b99b5e", dry: "#cfb67c", oak: "#5b5a35", blooms: "#b9532c" },
+};
+// The sun or the moon: from the middle, from the bottom, how large, and its color. At noon it's over the picture.
+const ORBS = { night: [52, 71, 5, "#f1ead2"], dawn: [16, 63, 6, "#ffe2b8"], dusk: [84, 45, 7, "#ffd79a"] };
+const INK = "#10141c"; // By day a dark sidebar has it all this much calmer, or it would glare there.
+
+const rgb = (c) => [1, 3, 5].map((i) => Number.parseInt(c.slice(i, i + 2), 16));
+const hex = (all) => `#${all.map((n) => Math.round(Math.min(255, n)).toString(16).padStart(2, "0")).join("")}`;
+export const mix = (a, b, part) => {
+  const to = rgb(b);
+  return hex(rgb(a).map((n, i) => n + (to[i] - n) * part));
+};
+const lit = (color, by) => {
+  const light = rgb(by);
+  return hex(rgb(color).map((n, i) => (n * light[i]) / 200));
+};
+const clear = (color, part) =>
+  color.slice(0, 7) +
+  Math.round(part * 255)
+    .toString(16)
+    .padStart(2, "0");
+
+const waves = (x, ...all) => {
+  let sum = 0;
+  for (const [tall, long, from] of all) sum += tall * Math.sin((x / long + from) * 2 * Math.PI);
+  return sum;
+};
+// `top` worked out once for each cell from `from` to `to`, since a hill's edge is asked for several times and Herdr's own engine is slow at it.
+const known = (top, from, to) => {
+  const at = new Float64Array(to - from);
+  for (let x = from; x < to; x++) at[x - from] = top(x);
+  return (x) => at[Math.round(x) - from] ?? top(x);
+};
+const bump = (x, at, wide, tall) => tall * Math.exp(-(((x - at) / wide) ** 2));
+// How high each part of the land is at `x`. Past the middle all of it but the front runs down to the sea.
+const coast = (x) => -30 / (1 + Math.exp(-(x - 62) / 11));
+const LAND = {
+  far: (x) => 58 + waves(x, [4, 210, 0.12], [2.2, 83, 0.6], [1, 31, 0.2]) + 0.8 * coast(x),
+  ridge: (x) => 47 + waves(x, [3.5, 160, 0.75], [2, 57, 0.1]) + bump(x, -78, 38, 7) - bump(x, -16, 20, 11) + coast(x),
+  domes: (x) =>
+    21 + bump(x, 26, 40, 20) + bump(x, 86, 34, 21) + bump(x, -112, 60, 14) + waves(x, [0.8, 40, 0.3]) + 0.42 * coast(x),
+  front: (x) => 17 + bump(x, -58, 46, 17) + bump(x, 120, 42, 9) + waves(x, [1, 52, 0.7]),
+};
+export const groundAt = (x) => 12 + waves(x, [1.6, 190, 0.2], [0.7, 71, 0.5]);
+const SEA = 43;
+// A narrow place has the land this much further to the left, or the sea would be out of sight.
+const asideIn = (wide) => Math.max(0, Math.round(98 - wide / 2));
+
+// Cells of one color, each only once, however much of what's put there overlaps: Herdr leaves out what a path covers twice.
+export class Cells {
+  constructor(from = -Infinity, to = Infinity) {
+    Object.assign(this, { from, to, rows: new Map() });
+  }
+  put(x, y, wide = 1, high = 1) {
+    const [a, b] = [Math.max(this.from, Math.round(x)), Math.min(this.to, Math.round(x) + wide)];
+    if (a < b)
+      for (let row = Math.round(y); row < Math.round(y) + high; row++) {
+        if (!this.rows.has(row)) this.rows.set(row, []);
+        this.rows.get(row).push([a, b]);
+      }
+    return this;
+  }
+  // As { x, y, wide }, no two of them touching.
+  get runs() {
+    return [...this.rows].flatMap(([y, all]) => {
+      const runs = [];
+      for (const [a, b] of all.sort((one, other) => one[0] - other[0])) {
+        const last = runs.at(-1);
+        if (last && a <= last.x + last.wide) last.wide = Math.max(last.wide, b - last.x);
+        else runs.push({ x: a, y, wide: b - a });
+      }
+      return runs;
+    });
+  }
+}
+// Land from `from` to `to`, whose edge is `top(x)`, down to `foot`, as the corners of one outline.
+export function outline(from, to, top, foot = 0) {
+  const corners = [[from, foot]];
+  let was = null;
+  for (let x = from; x < to; x++) {
+    const y = Math.round(top(x));
+    if (y === was) continue;
+    if (was !== null) corners.push([x, was]);
+    corners.push([x, (was = y)]);
+  }
+  return [...corners, [to, was], [to, foot]];
+}
+const band = (from, to, top, foot) => outline(from, to, () => top, foot);
+// How much of the sky is there, from its top edge down: [cells, part].
+const MELTS = [
+  [0, 0],
+  [3, 0.35],
+  [7, 0.78],
+  [12, 1],
+];
+// A box with its two upper corners `round`.
+const rounded = (from, to, foot, round) => [
+  [from, foot],
+  ...[0, 1].flatMap((side) =>
+    Array.from({ length: 9 }, (_, i) => {
+      const turn = ((side ? i : 8 - i) / 8) * (Math.PI / 2),
+        x = round * (1 - Math.sin(turn));
+      return [side ? to - x : from + x, HIGH - round * (1 - Math.cos(turn))];
+    }),
+  ),
+  [to, foot],
+];
+
+// How the fog's upper edge lies in each of its three layers, `at` ms on the town's clock. It fills what's behind the near hills up to a level,
+// so the ridge stands out of it, and pours over where that dips. It drifts and never comes or goes.
+const FOG = [
+  { over: 0, part: 0.34, pace: 1.1 },
+  { over: -2, part: 0.4, pace: 1.6 },
+  { over: -5, part: 0.42, pace: 2.2 },
+];
+const FOG_LEVEL = 46,
+  FOG_FOOT = 14, // Behind the front hill everywhere.
+  FOG_TO = 58; // By then it's under the hills that run down to the sea.
+export const fogAt = (at, aside = 0, ridge = (x) => LAND.ridge(x + aside)) =>
+  FOG.map(({ over, part, pace }, i) => {
+    const moved = (at / 1000) * pace;
+    const top = (x) =>
+      Math.min(FOG_LEVEL - Math.max(0, (x + aside - 14) / 2.4), ridge(x) + 3) +
+      over +
+      waves(x + moved, [1.6, 97, 0.7 + i * 0.13], [0.9, 37, 1.6]) +
+      waves(x - moved / 2, [0.7, 15, 1.2]);
+    return { top, part };
+  });
+
+function oaks(list, body, light, trunk) {
+  for (const [x, y, size, seed] of list) {
+    const wide = Math.round(3 * size + 2 * size * chance(seed, 1)),
+      high = Math.max(3, Math.round(wide * 0.62));
+    trunk.put(x, y - 1, Math.max(1, Math.round(size / 2)), 2);
+    for (let row = 0; row < high; row++) {
+      const up = (row + 0.5) / high,
+        round = Math.sqrt(Math.max(0.08, 1 - ((up - 0.42) / 0.62) ** 2)),
+        half = Math.max(1, Math.round((wide / 2) * round + (chance(seed * 7 + row, 3) - 0.5) * 1.2));
+      body.put(x - half, y + 1 + row, 2 * half);
+      if (up > 0.45) light.put(x - Math.round(half * 0.2), y + 1 + row, Math.max(1, Math.round(half * 1.1)));
+    }
+  }
+}
+// Where the oaks stand: a few that are always there, and one more for each thing that shipped, each day's in the same places, so one more
+// moves none of the others. They're as { land, x, size, seed }.
+const ALWAYS = [
+  ...[-104, -96, 58, 64, 110].map((x, i) => ({ land: "domes", x, size: 1.5 + (i % 2) / 2, seed: i + 1 })),
+  ...[-90, -80, 104, 115].map((x, i) => ({ land: "front", x, size: 2.2 + (i % 3) / 2, seed: i + 21 })),
+];
+export const oaksFor = (shipped, wide) => {
+  const half = wide / 2 - 4;
+  return [
+    ...ALWAYS,
+    ...Array.from({ length: Math.min(MOST_OAKS, shipped) }, (_, i) => {
+      const land = i % 3 === 1 ? "domes" : "front",
+        at = Math.round((((i * 0.618 + 0.31) % 1) * 2 - 1) * half),
+        near = at - (HOUSE + TREE) / 2, // None stands by the house and its fir.
+        x = Math.abs(near) > 20 ? at : at + (near < 0 && at - 21 > -half ? -21 : near < 0 ? 42 : 21);
+      return { land, x, size: (land === "front" ? 1.7 : 1.2) + chance(i, 31) * 0.8, seed: i + 50 };
+    }),
+  ];
+};
+const HOUSE = -58,
+  TREE = -36;
+
+// All of it for a place `wide` cells wide, as { back, front }: lists of shapes, each { fill, runs } or { fill, line }, where a `fill` is a
+// color or two from its top to its bottom. The fog goes between them. The sky's top turns into what's behind it, or
+// is whole with corners that are `round`, for a card.
+function* madeOf({ wide, now, dark, shipped = 0, round = 0 }) {
+  const hour = skyAt(now),
+    light = HOURS[hour],
+    season = SEASONS[seasonOf(now)],
+    from = -Math.ceil(wide / 2),
+    to = -from,
+    aside = asideIn(wide),
+    [far, ridge, domes, hills] = ["far", "ridge", "domes", "front"].map((name) =>
+      known((x) => LAND[name](x + aside), from - 4, to + 4),
+    ),
+    ground = known(groundAt, from - 4, to + 4),
+    calm = (color) => (dark && (hour === "day" || hour === "dawn") ? mix(color, INK, 0.2) : color);
+  // `color` as it's lit, or in the shade, and so `far` away.
+  const seen = (color, away, isLit = true) => calm(mix(lit(color, isLit ? light.sun : light.shade), light.haze, away));
+  const back = [],
+    front = [],
+    cells = () => new Cells(from, to),
+    one = (into, fill, fills) => {
+      const its = cells();
+      fills(its);
+      const { runs } = its;
+      if (runs.length) into.push({ fill, runs });
+    },
+    land = (into, top, fill, foot = 0) => into.push({ fill, line: outline(from, to, top, foot) });
+
+  const [zenith, end] = light.sky.map(calm),
+    middle = mix(zenith, end, 0.35),
+    bends = Math.round(HIGH * 0.66);
+  yield;
+  // Over the sidebar it comes in quickly from nothing, in steps that bend, and on a card it's whole up to its round corners.
+  if (round) back.push({ fill: [mix(zenith, INK, 0.3), middle], line: rounded(from, to, bends, round) });
+  else {
+    const at = (row) => mix(zenith, middle, row / (HIGH - bends));
+    for (const [i, [row, part]] of MELTS.slice(1).entries()) {
+      const [over, less] = MELTS[i];
+      back.push({ fill: [clear(at(over), less), clear(at(row), part)], line: band(from, to, HIGH - over, HIGH - row) });
+    }
+    back.push({ fill: [at(MELTS.at(-1)[0]), middle], line: band(from, to, HIGH - MELTS.at(-1)[0], bends) });
+  }
+  yield;
+  back.push({ fill: [middle, end], line: band(from, to, bends, SEA) });
+  yield;
+  if (hour === "night")
+    one(back, "#dfe6ff8c", (its) => {
+      for (let i = 0; i < 26; i++) {
+        const x = from + chance(i, 5) * (to - from),
+          y = HIGH * (0.64 + (dark || round ? 0.26 : 0.18) * chance(i, 6));
+        if (!round || x > from + 96 || y < HIGH - 24) its.put(x, y); // A card has its count there.
+      }
+    });
+  yield;
+  if (ORBS[hour]) {
+    const [x, y, size, color] = ORBS[hour];
+    for (const [big, fill] of [
+      [size + 6, clear(color, 0.05)],
+      [size + 3, clear(color, 0.07)],
+      [size, color],
+    ])
+      one(back, fill, (its) => {
+        for (let row = 0; row < 2 * big; row++) {
+          const half = Math.round(Math.sqrt(big ** 2 - (row - big + 0.5) ** 2));
+          its.put(x - (x > 60 ? aside : 0) - half, y - big + row, 2 * half);
+        }
+      });
+  }
+  yield;
+  back.push({ fill: light.sea.map(calm), line: outline(30 - aside, to, () => SEA) });
+  yield;
+  one(back, clear(calm(light.fog), 0.3), (its) => {
+    for (let i = 0; i < 40; i++)
+      its.put(
+        30 - aside + chance(i, 9) * (to + aside - 30),
+        SEA - 2 - chance(i, 8) ** 1.6 * 24,
+        2 + Math.round(chance(i, 10) * 5),
+      );
+  });
+  yield;
+  land(back, far, seen("#4a6a5c", 0.62, false));
+  yield;
+  back.push({ fill: seen("#35523f", 0.36, false), line: outline(from, to, ridge) });
+  yield;
+  one(back, seen("#35523f", 0.36, false), (its) => {
+    // Firs along it, as far as it's a ridge, with a bare stretch now and then.
+    for (let x = from; x < 56 - aside; x += 3 + Math.floor(chance(x, 11) * 2)) {
+      if (waves(x + aside, [1, 47, 0.3], [0.6, 19, 0]) > 0.75) continue;
+      const foot = Math.round(ridge(x)) - 1,
+        high = 3 + Math.floor(chance(x, 12) * 3);
+      its.put(x - 1, foot, 3, high - 1).put(x, foot, 1, high + 1);
+    }
+  });
+
+  // A bare hill, brighter at its crest and with a fine lit edge, and in the shade where it turns away from the light.
+  const hill = function* (top, away, seed) {
+    const slope = (x) => top(x + 4) - top(x - 4);
+    land(front, top, [seen(season.dry, away), mix(seen(season.grass, away), seen(season.grass, away, false), 0.55)]);
+    yield;
+    one(front, clear(seen(season.oak, away, false), 0.34), (its) => {
+      for (let x = from; x < to; x++) {
+        const deep = Math.round(Math.min(26, 3.4 * slope(x) + chance(x >> 1, seed) * Math.min(2, slope(x))));
+        if (deep > 1) its.put(x, Math.round(top(x)) - deep, 1, deep);
+      }
+    });
+    yield;
+    one(front, clear(mix(seen(season.dry, away), "#fff4d8", 0.25), 0.45), (its) => {
+      for (let x = from; x < to; x++) if (slope(x) < 0.8) its.put(x, Math.round(top(x)) - 1);
+    });
+  };
+  const grown = oaksFor(shipped, wide);
+  yield;
+  for (const [name, top, away] of [
+    ["domes", domes, 0.17],
+    ["front", hills, 0.05],
+  ]) {
+    yield* hill(top, away, away * 100);
+    yield;
+    const [body, bright, trunk] = [cells(), cells(), cells()];
+    oaks(
+      grown
+        .filter(({ land }) => land === name)
+        .map(({ x, size, seed }) => [
+          x,
+          Math.round(top(x)) - 2 - Math.floor(chance(seed, 4) * (name === "front" ? 5 : 8)),
+          size,
+          seed,
+        ]),
+      body,
+      bright,
+      trunk,
+    );
+    for (const [its, fill] of [
+      [trunk, seen("#5a4636", away, false)],
+      [body, seen(season.oak, away, false)],
+      [bright, seen(mix(season.oak, "#a8b860", 0.35), away)],
+    ])
+      if (its.rows.size) front.push({ fill, runs: its.runs });
+  }
+
+  const at = Math.round(hills(HOUSE)) - 3,
+    isDay = hour === "day";
+  yield;
+  one(front, seen("#d8cdb8", 0.05), (its) => its.put(HOUSE, at, 8, 5));
+  yield;
+  one(front, seen("#8a4b3a", 0.05), (its) =>
+    its
+      .put(HOUSE - 1, at + 5, 10)
+      .put(HOUSE, at + 6, 8)
+      .put(HOUSE + 2, at + 7, 4),
+  );
+  yield;
+  one(front, isDay ? seen("#4b6070", 0, false) : "#ffd38a", (its) => its.put(HOUSE + 5, at + 2, 2, 2));
+  // From the first of December until the sixth of January one fir beside it is lit.
+  yield;
+  if (isTree(now)) {
+    const foot = Math.round(hills(TREE)) - 3,
+      high = 13,
+      half = (row) => Math.max(0, Math.round((high - row) * 0.36 - (row % 3) * 0.5));
+    one(front, seen("#2f5a3c", 0, false), (its) => {
+      for (let row = 0; row < high; row++) its.put(TREE - half(row), foot + row, 2 * half(row) + 1);
+    });
+    for (const [nth, color] of ["#ffd36b", "#ff7a5c", "#8fd0ff"].entries())
+      one(front, color, (its) => {
+        for (let row = 1 + nth; row < high - 1; row += 3)
+          its.put(TREE - half(row) + Math.floor(chance(row, nth) * (2 * half(row) + 1)), foot + row);
+        if (!nth) its.put(TREE - 1, foot + high, 3).put(TREE, foot + high - 1, 1, 3);
+      });
+  }
+
+  yield* hill(ground, 0, 4);
+  yield;
+  one(front, seen(mix(season.grass, season.oak, 0.45), 0), (its) => {
+    for (let x = from; x < to; x += 3)
+      if (chance(x, 12) > 0.45) its.put(x, ground(x) - 3 - chance(x, 13) * 9, 1, 1 + Math.round(chance(x, 14)));
+  });
+  yield;
+  if (season.blooms)
+    one(front, seen(season.blooms, 0), (its) => {
+      for (let x = from; x < to; x += 3) if (chance(x, 15) > 0.62) its.put(x + 1, ground(x) - 2 - chance(x, 16) * 10);
+    });
+  return {
+    from,
+    to,
+    aside,
+    ridge,
+    back,
+    front,
+    fog: calm(light.fog),
+    tint: (color) => (hour === "day" ? color : mix(color, light.sky[1], hour === "night" ? 0.2 : 0.1)),
+  };
+}
+
+// All of it at once, which takes Herdr's engine too long for a draw.
+export function sceneOf(how) {
+  const making = madeOf(how);
+  for (;;) {
+    const { done, value } = making.next();
+    if (done) return value;
+  }
+}
+
+// `shapes` as paths, in a box `high` cells high whose left is at the cell `from`.
+export const pathsOf = (shapes, { from, high = HIGH, px = CELL }) =>
+  shapes.map(({ fill, runs, line }) => {
+    const path = PathBuilder.fill(),
+      go = (corners) => {
+        corners.forEach(([x, y], i) => path[i ? "line_to" : "move_to"]((x - from) * px, (high - y) * px));
+        path.close();
+      };
+    if (line) go(line);
+    for (const { x, y, wide } of runs ?? [])
+      go([
+        [x, y],
+        [x + wide, y],
+        [x + wide, y + 1],
+        [x, y + 1],
+      ]);
+    return { path: path.build(), fill: Array.isArray(fill) ? down(...fill) : fill };
+  });
+export const painted = (paths) =>
+  paths.map(({ path, fill }) => globalThis.window.paint_path(path, fill).absolute().inset_0().size_full());
+// The fog as the town's clock has it, over the back and behind the front.
+export const fogOf = ({ from, aside, ridge, fog }, at) =>
+  pathsOf(
+    fogAt(at, aside, ridge).map(({ top, part }) => ({
+      fill: clear(fog, part),
+      line: outline(from, FOG_TO - aside, top, FOG_FOOT),
+    })),
+    { from },
+  );
+
+// A panel has 50 ms to draw itself, and all of this takes longer in Herdr's engine. So it's made ahead, a slice of a few ms at a time, once for an
+// hour's light, a season, a width and a count, and until then a place shows the one it had.
+const SLICE_MS = 5,
+  LOST_MS = 2000, // With no slice for this long its timer went with the view it came from.
+  KEPT = 8;
+const kept = new Map(); // By key, each { its, waits, at }: the hills once they're made, and what to call then.
+// The hills for `how` (`madeOf`), or null while they're being made. `ready(cx)` is called once they are.
+export function scene(how, cx, ready) {
+  const { wide, now, dark, shipped = 0, round = 0 } = how,
+    key = JSON.stringify([wide, skyAt(now), seasonOf(now), isTree(now), dark, Math.min(MOST_OAKS, shipped), round]),
+    has = kept.get(key);
+  if (has?.its) return has.its;
+  if (checking()) return null; // Herdr's check warns of any timer it leaves behind.
+  if (has && Date.now() - has.at < LOST_MS) {
+    has.waits.add(ready);
+    return null;
+  }
+  const mine = { its: null, waits: new Set([ready]), at: Date.now() },
+    making = slices(how, key);
+  kept.delete(key);
+  kept.set(key, mine);
+  if (kept.size > KEPT) kept.delete(kept.keys().next().value);
+  const goOn = (cx) => {
+    const began = (mine.at = Date.now());
+    while (Date.now() - began < SLICE_MS) {
+      const { done, value } = making.next();
+      if (!done) continue;
+      mine.its = value;
+      for (const ready of mine.waits) ready(cx);
+      return;
+    }
+    cx.timer.after(SLICE_MS, goOn);
+  };
+  cx.timer.after(0, goOn);
+  return null;
+}
+function* slices(how, key) {
+  const made = yield* madeOf(how),
+    paths = { back: [], front: [] };
+  for (const part of ["back", "front"])
+    for (const shape of made[part]) {
+      yield;
+      paths[part].push(...pathsOf([shape], made));
+    }
+  return { ...made, ...paths, key, light: skyAt(how.now) };
+}
+// The sky at the top of a card, for its words to stand on until the hills are made.
+export const skyOver = (now) => mix(HOURS[skyAt(now)].sky[0], INK, 0.3);
+// How wide they're made for a place `wide` px wide, in cells: in steps, so an edge that's dragged mostly shows more or less of the same.
+const STEPS = 20;
+export const cellsIn = (wide) => STEPS * Math.ceil(wide / CELL / STEPS);
+// One of its layers, standing on the bottom and in the middle of what it's in.
+export const layer = ({ from, to }, paths, wide) =>
+  div()
+    .absolute()
+    .left(CELL * Math.round((wide / CELL - (to - from)) / 2))
+    .bottom(0)
+    .w((to - from) * CELL)
+    .h(HIGH * CELL)
+    .children(painted(paths));

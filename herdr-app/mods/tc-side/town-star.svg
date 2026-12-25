@@ -1,5 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 276 276">
-  <linearGradient id="tail" gradientUnits="userSpaceOnUse" x1="138" y1="0" x2="89" y2="0"><stop offset="0"/><stop offset="0.25" stop-opacity="0.55"/><stop offset="1" stop-opacity="0"/></linearGradient>
-  <path fill="url(#tail)" d="M138.0 5.2L135.5 5.3L132.9 5.4L130.4 5.5L127.8 5.7L125.3 6.0L122.8 6.3L120.2 6.6L117.7 7.0L115.2 7.5L112.7 8.0L110.2 8.5L107.8 9.1L105.3 9.8L102.9 10.4L100.4 11.2L98.0 12.0L95.6 12.8L93.2 13.7L90.9 14.6L88.6 15.6L88.6 15.6L90.9 14.8L93.3 13.9L95.7 13.1L98.2 12.4L100.6 11.7L103.0 11.0L105.5 10.4L107.9 9.9L110.4 9.3L112.9 8.9L115.4 8.5L117.9 8.1L120.4 7.8L122.9 7.5L125.4 7.2L127.9 7.1L130.4 6.9L133.0 6.8L135.5 6.8L138.0 6.8z"/>
-  <path d="M137 5h2v2h-2z"/>
-</svg>
