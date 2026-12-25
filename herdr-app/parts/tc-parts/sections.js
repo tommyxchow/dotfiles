@@ -102,6 +102,21 @@ import { brightLine, windowLight } from "./shared/window-light.js";
 import { ICON, ROW, TEXT, WORDS_TALL, isDark, lookOf, nested, raised, shortCorner } from "./shared/look.js";
 import { CODE_LINE, codeMark, lineShape } from "./shared/soft-marks.js";
 import { codeFont } from "./shared/code-font.js";
+import { slotsIn } from "./shared/chart-math.js";
+import {
+  Pointed,
+  barRows,
+  dayCells,
+  dayColumns,
+  dayDots,
+  dayNames,
+  emptyChart,
+  hue,
+  partNames,
+  tickNames,
+  usualLine,
+  waitingColumns,
+} from "./shared/charts.js";
 import { taught } from "./shared/lessons.js";
 import { pageOf as docOf } from "./shared/markdown.js";
 import { Menu } from "./shared/menu.js";
@@ -1751,6 +1766,110 @@ const WORKERS = {
       },
       { make: (cx) => ({ full: new Usage(cx, false), high: new Usage(cx, false), first: new Usage(cx, false) }) },
     ),
+    part("Charts by the day", (t) => {
+      const room = 280,
+        tall = 110,
+        slots = slotsIn(7, room, 10),
+        names = ["Sat", "Sun", "Mon", "Tue", "Wed", "Thu", "Today"],
+        had = [
+          [212, 268, 158, 176, 231, 305, 174],
+          [96, 131, 62, 71, 108, 166, 83],
+          [71, 88, 40, 44, 69, 92, 51],
+          [18, 22, 31, 27, 14, 20, 11],
+        ];
+      const parts = ["Workers", "Helpers", "HQ", "Your chats"].map((name, i) => ({
+          name,
+          values: had[i],
+          color: hue(t, "usage", i),
+        })),
+        tops = names.map((_, i) => "$" + had.reduce((sum, one) => sum + one[i], 0)),
+        ticks = [
+          { at: 0.2, says: "10m" },
+          { at: 0.5, says: "1h" },
+          { at: 0.9, says: "10h" },
+        ];
+      const rest = new Pointed(none),
+        lit = Object.assign(new Pointed(none), { at: 5 });
+      const under = (chart, side, pointed) =>
+        v_flex()
+          .child(h_flex().items_start().gap(10).child(chart).child(side))
+          .child(dayNames(t, { slots, names, pointed }));
+      const columns = (id, pointed) =>
+        under(
+          dayColumns(t, id, { room, tall, slots, parts, tops, most: 640, pointed }),
+          partNames(t, { room: 80, tall, parts, most: 640 }),
+          pointed,
+        );
+      const days = [40, 100, 20, 0, 60, 118, 50].map((n) => ({
+        shares: Array.from({ length: n }, (_, i) => 0.45 + Math.sin(i * 12.9) * 0.18 + (i % 17 ? 0 : 0.3)),
+        middle: n ? 0.45 : null,
+      }));
+      return [
+        ["How much, in parts", columns("columns", rest)],
+        ["A day pointed at", columns("columns-lit", lit)],
+        [
+          "A dot for each thing, and a day with none",
+          under(
+            dayDots(t, "dots", { room, tall, slots, days, ticks, color: hue(t, "shipped", 1), pointed: rest }),
+            tickNames(t, { room: 80, tall, ticks }),
+            rest,
+          ),
+        ],
+        [
+          "Which hours",
+          under(
+            dayCells(t, "cells", {
+              room,
+              tall,
+              slots,
+              rows: Array.from({ length: 6 }, (_, row) => names.map((_, i) => ((row * 5 + i * 3) % 9) * 12)),
+              most: 96,
+              color: hue(t, "you"),
+              pointed: rest,
+            }),
+            div().w(80),
+            rest,
+          ),
+        ],
+        ["Not read yet", waitingColumns(t, { room, tall, slots })],
+        ["Nothing in it", emptyChart(t, { room, tall, words: "Nothing shipped this week." })],
+      ];
+    }),
+    part("Charts in a list", (t) => {
+      const row = (name, value, more) => ({
+          name,
+          says: "$" + value,
+          parts: [{ value, color: hue(t, "usage", 1) }],
+          ...more,
+        }),
+        usual = { low: 80, mid: 100, high: 130 };
+      return [
+        [
+          "Which had the most, one with a long name",
+          barRows(t, "bars", {
+            room: 340,
+            label: 120,
+            most: 455,
+            rows: [row("hq", 455), row(LONG, 268), row("tax-rules", 4), row("38 others", 1613, { isQuiet: true })],
+          }),
+        ],
+        [
+          "With what's usual",
+          barRows(t, "bars-usual", {
+            room: 340,
+            label: 120,
+            most: 34,
+            rows: [
+              { name: "Waiting to start", says: "17m", usual: 30, parts: [{ value: 17, color: hue(t, "work", 2) }] },
+              { name: "Building", says: "21m", usual: 24, parts: [{ value: 21, color: hue(t, "shipped", 1) }] },
+            ],
+          }),
+        ],
+        ["More than usual", usualLine(t, { room: 300, value: 160, usual, stands: "more" })],
+        ["As usual", usualLine(t, { room: 300, value: 90, usual, stands: "usual" })],
+        ["Nothing usual yet", usualLine(t, { room: 300, value: 90, usual: null, stands: null })],
+      ];
+    }),
     part("What the plan has left", (t) => {
       const now = Date.now(),
         hours = (many) => now + many * 3_600_000,
