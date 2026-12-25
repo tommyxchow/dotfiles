@@ -259,6 +259,7 @@ import { commentsOn, openOn, unsentOn } from "./shared/doc-comments.js";
 import { BUBBLE, FILLED } from "./shared/comments.js";
 import { Clips } from "./clip.js";
 import { Groups, groupAt, roomOf, seatOf } from "./groups.js";
+import { sameParts } from "./same-parts.js";
 import { Pictures } from "./pictures.js";
 import { DRAGGED, PIN_OFF, SMALL_PIN, areaOn, pinAt, ringOf, spotOn, spotTo } from "./pins.js";
 import { inkArea, isBeside } from "./ink.js";
@@ -786,6 +787,8 @@ export default class Docs extends View {
       this.only = null;
       this.allFound = false; // The list's parts, how tall each is, and the one kind a search keeps.
       this.heights = new Counted();
+      this.boxes = 0;
+      this.names = new Map(); // What the box of each part of a doc is called, once a save moved some (keepHeights).
       this.images = new Counted();
       this.placed = new WeakMap();
       this.spread = new Map(); // Which open docs are mostly to look at, by key.
@@ -1408,7 +1411,10 @@ export default class Docs extends View {
       docs = lastDocs() ?? docs; // Two loads can wait for the same moment, and the older one can come out last.
       job("docs coming in", () =>
         oneRead(() => {
-          if (!this.row) this.holdOver(docs);
+          if (!this.row) {
+            this.holdOver(docs);
+            this.keepHeights(docs); // After that, which goes by how it was.
+          }
           // The bar that's up in the open doc stays up through the save, even one that rewrites the doc after it was read.
           const open = this.row ? null : this.doc(),
             up = open && this.changed.now && this.changed.on === marks(open).pieces,
@@ -3249,6 +3255,49 @@ export default class Docs extends View {
         else this.savedAt.delete(key);
       } else if (held) this.held = held;
     }
+  }
+  // Each part a save left as it was keeps its height wherever it is now, so only what changed is measured, and only the pictures drawn
+  // from here on are read again. One that was reworded has its old height until it's drawn, and a new one has none.
+  // Herdr says how tall a box is only when that's news, so its box goes with it: a new part in the box of one as tall was never measured.
+  keepHeights(docs) {
+    for (const [key, sized] of this.sizes) {
+      const was = this.doc(key),
+        now = was && docs.find((d) => d.key === key);
+      if (!now) this.names.delete(key); // It can come back another length.
+      if (!now || now === was) continue;
+      const id = (i) => `${key}|${i + 1}`,
+        tall = was.blocks.map((_b, i) => this.heights.get(id(i))),
+        pieces = new Set(),
+        varies = new Map(),
+        names = this.names.get(key),
+        taken = new Set(),
+        // A picture whose file isn't read yet is asked for by its draw.
+        waits = (i) =>
+          (groupAt(now, i)?.all ?? [i])
+            .map((at) => now.blocks[at])
+            .some(({ kind, src }) => kind === "image" && !this.images.get(`${key}|${src}`)?.path);
+      const parts = sameParts(was, now),
+        named = parts.map(({ at }) => {
+          const old = at < 0 ? null : (names?.[at + 1] ?? at + 1),
+            name = old === null || taken.has(old) ? `new-${++this.boxes}` : old;
+          taken.add(name);
+          return name;
+        });
+      this.names.set(key, [0, ...named]);
+      parts.forEach(({ at, same }, i) => {
+        if (tall[at] === undefined) this.heights.delete(id(i));
+        else this.heights.set(id(i), tall[at]);
+        if (!same || !sized.pieces.has(at + 1) || waits(i)) return;
+        pieces.add(i + 1);
+        if (sized.varies.has(at + 1)) varies.set(i + 1, sized.varies.get(at + 1));
+      });
+      for (let i = now.blocks.length; i < was.blocks.length; i++) this.heights.delete(id(i));
+      this.sizes.set(key, { as: sized.as.replace(was.hash, now.hash), varies, pieces, drawn: [] });
+    }
+  }
+  // What a piece's box is called: by its number, until a save moves it.
+  boxOf(doc, i) {
+    return `piece-${doc.key}|${this.names.get(doc.key)?.[i] ?? i}`;
   }
   // How far into its piece a held place is, which for a match is where its line is.
   shareOf(doc, { hit, piece, card, share }) {
@@ -8103,7 +8152,7 @@ export default class Docs extends View {
     this.standings = this.answers.standings(doc, needs);
     const child = (i, el) =>
       div()
-        .id(`piece-${doc.key}|${i}`)
+        .id(this.boxOf(doc, i))
         .pl(left)
         .w_full()
         .flex_none()

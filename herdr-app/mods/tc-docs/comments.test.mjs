@@ -107,7 +107,7 @@ async function open({ body = PLAN, terminals = [HQ], from = { address: "t14", na
 }
 const kept = () => host.state.shared["tc.docs.comments"]?.[KEY] ?? { list: [], drafts: [] };
 const ids = () => kept().list.map((c) => c.id);
-const under = (page, index) => text(find(page.draw(), `piece-${KEY}|${index + 1}`));
+const under = (page, index) => text(find(page.draw(), page.docs.boxOf(page.docs.doc(), index + 1)));
 
 test("a paragraph, a heading, a table, a point of the TL;DR and the verdict all take one", async () => {
   const page = await open(),
@@ -304,7 +304,7 @@ test("what's written outlasts the doc being left and Herdr being closed, the box
   assert.equal(kept().drafts[0].text, "Half a thou");
   const again = await page.page();
   assert.match(under(again, again.part("First")), /Kept\./);
-  assert.ok(find(again.at(`piece-${KEY}|${i + 1}`), "comment-box"));
+  assert.ok(find(again.at(again.docs.boxOf(again.docs.doc(), i + 1)), "comment-box"));
   assert.equal(again.docs.comments.input.value(), "Half a thou");
 });
 
@@ -334,7 +334,7 @@ test("a save while the box is open keeps its words and the keyboard", async () =
   comments.input.listeners.focus({}, page.cx);
   page.type("Half");
   await page.save(PLAN.replace("## One\n\n", "## One\n\nA new line.\n\n"));
-  assert.ok(find(page.at(`piece-${KEY}|${page.part("Second") + 1}`), "comment-box"));
+  assert.ok(find(page.at(page.docs.boxOf(page.docs.doc(), page.part("Second") + 1)), "comment-box"));
   assert.deepEqual([comments.input.value(), comments.typingAt(page.docs.doc())], ["Half", page.part("Second")]);
 });
 
@@ -1844,7 +1844,7 @@ test("Comment by selected words opens their part's box with the words in it, and
     { docs } = page;
   select([i + 1, "Second"]);
   await page.click("comment-quote");
-  assert.ok(find(page.at(`piece-${KEY}|${i + 1}`), "comment-box"), "under its part");
+  assert.ok(find(page.at(page.docs.boxOf(page.docs.doc(), i + 1)), "comment-box"), "under its part");
   assert.equal(docs.comments.input.value(), '"Second": ');
   assert.equal(find(page.draw(), "quote")?.handlers.on_hover, undefined, "the bar is on its way out");
   page.type('"Second": say third');

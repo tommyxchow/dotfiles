@@ -96,7 +96,7 @@ async function open(lines, shared = {}) {
     const now = new Map(),
       says = [];
     const see = (el, path = "") => {
-      const i = Number(el.elementId.split("|").at(-1)),
+      const i = [{}, ...docs.doc().blocks].findIndex((_piece, i) => docs.boxOf(docs.doc(), i) === el.elementId),
         h = high(i, words(i));
       now.set(path + el.elementId, h);
       if (known.get(path + el.elementId) !== h) says.push([el, h]);
@@ -173,7 +173,8 @@ async function open(lines, shared = {}) {
     top: (piece) => Array.from({ length: piece }, (_, i) => high(i, words(i))).reduce((sum, h) => sum + h, 0),
     // Whether a piece is on screen, by where it really is.
     shows: (text) => {
-      const id = `piece-${KEY}|${page.piece(text)}`,
+      const i = page.piece(text),
+        id = docs.boxOf(docs.doc(), i),
         { y } = page.scroll();
       return tops.some(([top, h, el]) => el === id && top < y + TALL && top + h > y);
     },
@@ -248,6 +249,117 @@ test("a page at rest draws nothing, with a picture open too", async () => {
   drawn = page.draws;
   await page.run(120);
   assert.ok(page.draws - drawn <= 1, `${page.draws - drawn} draws under a picture`);
+});
+
+// The pieces drawn while `work` goes on, by how often each was.
+async function drawnIn(page, work) {
+  const drawn = new Map(),
+    { seated } = page.docs;
+  page.docs.seated = (t, doc, i, ...rest) => {
+    const { text } = doc.blocks[i];
+    drawn.set(text, (drawn.get(text) ?? 0) + 1);
+    return seated.call(page.docs, t, doc, i, ...rest);
+  };
+  await work();
+  delete page.docs.seated;
+  return drawn;
+}
+
+test("a save draws what it changed and what's on screen, and not all of a long doc again", async () => {
+  const page = await settled(600);
+  let was = page.draws;
+  const drawn = await drawnIn(page, async () => {
+    await page.save((text) => text.replace("Line 300 ", "One line more.\n\nLine 300 again "));
+    await page.run(80);
+  });
+  assert.ok(page.draws - was < 20, `${page.draws - was} draws`);
+  assert.ok(drawn.size < 100, `${drawn.size} pieces of 630`);
+  assert.ok(drawn.has("One line more."));
+  assert.equal(page.left(), 0, "all of it is measured");
+  assert.deepEqual(
+    page.docs.tops(page.docs.doc()),
+    Array.from({ length: page.docs.doc().blocks.length + 2 }, (_, i) => page.top(i)),
+    "each is where it really is",
+  );
+});
+
+test("saves on screen, of every size, leave a page that's all measured, right and at rest", async () => {
+  const page = await settled(120);
+  let seed = 7;
+  const roll = (n) => (seed = (seed * 48271) % 2147483647) % n,
+    // Words that make a part as tall as one of five, so a new one is often as tall as what was there.
+    words = () => `New ${"x".repeat(roll(5))}${roll(3) ? "" : " and more"}`;
+  for (let i = 0; i < 40; i++) {
+    await page.save((text) => {
+      const parts = text.split("\n\n"),
+        at = 2 + roll(14);
+      if (roll(4)) parts.splice(at, roll(2), words());
+      else parts.splice(at, 1);
+      return parts.join("\n\n");
+    });
+    await page.run(100); // Past the second it holds what's being read for.
+    const said = `after save ${i}`;
+    assert.ok(page.docs.measured(page.docs.doc()), said);
+    assert.deepEqual(
+      page.docs.tops(page.docs.doc()),
+      Array.from({ length: page.docs.doc().blocks.length + 2 }, (_, i) => page.top(i)),
+      said,
+    );
+    const was = page.draws;
+    await page.run(60);
+    assert.ok(page.draws - was < 10, `${page.draws - was} draws at rest ${said}`); // It counts as read after a while, once.
+  }
+});
+
+test("a doc that's missing from one read and comes back longer has a box of its own for each part", async () => {
+  const page = await settled(30),
+    { docs } = page,
+    boxes = () => docs.doc().blocks.map((_block, i) => docs.boxOf(docs.doc(), i + 1));
+  await page.save((text) => text.replace(/Line 3 [^]*?(?=Line 9 )/, ""));
+  await page.run(20);
+  docs.keepHeights([]);
+  docs.docs = [];
+  await page.save((text) => `${text}\n${long(30)}`);
+  await page.run(20);
+  assert.equal(new Set(boxes()).size, docs.doc().blocks.length);
+});
+
+test("a picture still being read when its doc is saved is asked for again, though it's out of sight", async () => {
+  const page = await open(300);
+  await page.save((text) => `${text}\n![A house](house.png)\n`);
+  await page.measured();
+  await page.run(40);
+  const { docs } = page,
+    id = `${KEY}|house.png`;
+  // As it is while the file is read, and as the next load leaves it.
+  docs.images.set(id, { loading: true, reading: false, hash: null, path: null });
+  await page.save((text) => text.replace("Line 3 ", "Line 3 again "));
+  await page.run(80);
+  assert.equal(docs.loading(docs.doc()), false);
+});
+
+test("a save over what's being read leaves it where it is, from its first frame", async () => {
+  const page = await settled(400),
+    at = page.piece("Line 200 ");
+  page.docs.jump(page.docs.doc(), at - 1, page.cx);
+  await page.run(120);
+  page.wheel();
+  await page.run(40);
+  const down = () => page.top(page.piece("Line 200 ")) - page.scroll().y,
+    was = down();
+  await page.save((text) =>
+    text.replace("Line 20 ", "One.\n\nTwo.\n\nLine 20 ").replace("Line 40 ", "Line 40 with more words in it "),
+  );
+  const seen = [];
+  for (let i = 0; i < 60; i++) {
+    await page.frame();
+    seen.push(Math.round(down() - was));
+  }
+  assert.ok(
+    seen.slice(2).every((moved) => !moved),
+    `${seen}`,
+  ); // The first draws with the new text have still to land.
+  assert.equal(page.left(), 0);
 });
 
 // The sub-headings folding in "On this page" just now, by their section's words.

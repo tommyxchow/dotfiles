@@ -688,7 +688,7 @@ const isFill = (n) => style(n, "bg") === FRESH;
 const filled = (node) =>
   findAll(
     node,
-    (n) => /^(?:piece|tldr)-.*\|[1-9]\d*$/.test(String(n.elementId ?? "")) && findAll(n, isFill).length > 0,
+    (n) => /^(?:piece|tldr)-.*\|(?:new-)?[1-9]\d*$/.test(String(n.elementId ?? "")) && findAll(n, isFill).length > 0,
   );
 
 test("the highlights on what changed go off and on from the button beside the count, until the doc is closed", async () => {
@@ -779,8 +779,8 @@ test("a section that's all new has a dot before its heading and no blue, and new
   assert.match(style(dots()[0], "accessibility_label"), /^New since /);
   assert.equal(findAll(draw(), (n) => text(n) === "New").length, 0);
   assert.deepEqual(
-    filled(draw()).map((n) => n.elementId.split("|").at(-1)),
-    [String(at("added here"))],
+    filled(draw()).map((n) => n.elementId),
+    [docs.boxOf(docs.doc(), at("added here"))],
   );
   assert.equal(docs.changesIn(docs.doc()) > 1, true, "both are still there to step to");
   press("highlights");
