@@ -196,3 +196,24 @@ test("the ring over a terminal turns where a step of it is cheap, with the point
     assert.deepEqual(dear(pane.render()), []);
   }
 });
+
+test("a terminal alone in its tab leaves its mark to the tab, but still says that it needs you", async () => {
+  const drawn = async (status, others = []) => {
+    host.reset({
+      props: { pane: "p" },
+      panes: [{ pane: "p", tab: "t", terminal: "k", cwd: "/code", status }, ...others],
+      agents: [{ address: "k", pane: "p", status }],
+    });
+    const { default: Pane } = await loadMod("tc-pane/main.js"),
+      pane = new Pane();
+    pane.init(null, cx());
+    return pane.render();
+  };
+  const docs = { pane: "d", tab: "t", mod: "tc-docs" },
+    other = { pane: "q", tab: "t", terminal: "j" },
+    elsewhere = { pane: "r", tab: "u", terminal: "l" };
+  assert.equal(turning(await drawn("working")).turns.length, 0);
+  assert.equal(turning(await drawn("working", [docs, elsewhere])).turns.length, 0);
+  assert.equal(turning(await drawn("working", [other])).turns.length, 1);
+  assert.match(text(await drawn("blocked")), /Needs you/);
+});

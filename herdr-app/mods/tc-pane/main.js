@@ -133,6 +133,8 @@ export default class Pane extends View {
     const name = stripName(p);
     const pic = icon(p.program, 14, p.focused ? t.foreground : t.dim);
     const st = markOf(p, liveTerminals().get(p.terminal));
+    // Its tab right above has the same mark, so it's here only where the tab holds another terminal it could be of.
+    const shares = all.some((one) => one !== p && one.tab === p.tab && one.terminal);
     const inCode = codeWords();
     return (
       h_flex()
@@ -207,7 +209,7 @@ export default class Pane extends View {
                 .child(div().min_w(0).truncate().text_ellipsis_start().map(inCode).child(p.branch)),
             ),
         )
-        .when(Boolean(st) && st !== "blocked", (el) => el.child(stateMark(t, st)))
+        .when(Boolean(st) && st !== "blocked" && shares, (el) => el.child(stateMark(t, st)))
         .when(st === "blocked", (el) =>
           el.child(
             h_flex()
