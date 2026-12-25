@@ -1,5 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { endOf, whyFailed, whyPushFailed } from "./failure.mjs";
 
 const RUN = "https://github.com/me/app/actions/runs/7";
@@ -103,4 +108,31 @@ test("a run with no job says only that, and only a run's address is asked about"
   });
   await assert.rejects(whyFailed("https://ci.example.com/7", github([]).ask), /not the address/);
   await assert.rejects(whyFailed("--help", github([]).ask), /not the address/);
+});
+
+test("a run on a server you aren't signed in to is never asked about", (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "gh-hosts-"));
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  writeFileSync(join(folder, "hosts.yml"), "github.com:\n    user: me\n");
+  // With no gh to be found, one that's asked fails on that instead.
+  const env = {
+      ...process.env,
+      GH_CONFIG_DIR: folder,
+      GH_HOST: "",
+      GH_TOKEN: "",
+      GITHUB_TOKEN: "",
+      PATH: folder,
+      Path: folder,
+    },
+    why = (url) =>
+      spawnSync(process.execPath, [fileURLToPath(new URL("./failure.mjs", import.meta.url)), url], {
+        env,
+        encoding: "utf8",
+      }).stderr.trim();
+  for (const url of [
+    "https://evil.example/me/app/actions/runs/1",
+    "https://github.com@evil.example/me/app/actions/runs/1",
+  ])
+    assert.equal(why(url), "no run to ask about", url);
+  assert.match(why(RUN), /ENOENT/);
 });

@@ -149,6 +149,7 @@ case "$1 $2" in
     printf '%s\n  \342\234\223 Logged in to %s account %s (keyring)\n' "$4" "$4" "$who" ;;
   "pr list") echo '[]' ;;
   "pr view")
+    echo "$3${GH_ENTERPRISE_TOKEN+ with a token}" >>"$STUB/viewed"
     line=$(grep -F "$3 " "$STUB/prs") || exit 1
     set -- $line
     jq -n --arg url "$1" --arg state "$2" --argjson number "$3" --arg head "$4" --arg oid "$5" --arg by "${6:-me}" '{author: {login: $by}, url: $url, state: $state, number: $number, headRefName: $head, headRefOid: $oid}' ;;

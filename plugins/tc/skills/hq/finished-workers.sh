@@ -63,6 +63,11 @@ if [ -z "$HC_TERMINAL_ID" ]; then
   exit 1
 fi
 
+# A folder a close names can be laid out like a Git folder with a program in its settings, which git would run just by looking
+# there. So git takes a bare repo only where it's told to, and this script never tells it to.
+n=${GIT_CONFIG_COUNT:-0}
+export "GIT_CONFIG_KEY_$n=safe.bareRepository" "GIT_CONFIG_VALUE_$n=explicit" GIT_CONFIG_COUNT=$((n + 1))
+
 # Without this, a failed gh lookup would hide behind the jq that reads it.
 set -o pipefail
 
@@ -734,7 +739,7 @@ took_all() {
 }
 
 # logins_on <host>: every account gh knows there, since work and home can each
-# have one, into $REPLY. Asked once for each host.
+# have one, into $REPLY. Asked once for each host, with the gh in $ask.
 logins=""
 logins_on() {
   local lines
@@ -743,7 +748,7 @@ logins_on() {
       REPLY=${logins#*"$nl$1$tab"} REPLY=${REPLY%%"$nl"*}
       return ;;
   esac
-  REPLY=$(gh auth status --hostname "$1" 2>&1)
+  REPLY=$("${ask[@]}" auth status --hostname "$1" 2>&1)
   split "${REPLY//$cr/}"
   found '.* account ([^ ]*)' 1
   REPLY=${REPLY//$nl/ }
@@ -1049,8 +1054,13 @@ while IFS=$tab read -r address name cwd agent status turn others child_servers o
       split "$named"
       for path in "${lines[@]}"; do look_at "$path" && branches="$branches $on_branch"; done
     fi
+    # gh gives a token set for one company's server to any server but github.com, so one this repo has no remote on isn't
+    # asked with it.
+    remotes=$(git -C "$cwd" config --get-regexp '^remote\..*\.url$' 2>/dev/null)
     for url in $urls; do
-      said=$(gh pr view "$url" --json number,state,url,headRefName,headRefOid,author) || lookup_failed=1
+      host=${url#https://} host=${host%%/*} ask=(gh)
+      [[ $remotes == *[@/]"$host"[:/]* ]] || ask=(env -u GH_ENTERPRISE_TOKEN -u GITHUB_ENTERPRISE_TOKEN gh)
+      said=$("${ask[@]}" pr view "$url" --json number,state,url,headRefName,headRefOid,author) || lookup_failed=1
       [ -n "$said" ] || continue
       found=$(jq -r '[.state, (.number | tostring), .url, .headRefName // "", .headRefOid // "", .author.login // ""]
         | map(if . == "" then "-" else . end) | join(" ")' <<<"$said") || { lookup_failed=1; continue; }
@@ -1069,7 +1079,6 @@ while IFS=$tab read -r address name cwd agent status turn others child_servers o
       # One you opened may still be this worker's, from a worktree since removed or another repo, so only
       # someone else's PR is surely one it reviewed.
       if [ $whose = OTHER ]; then
-        host=${url#https://} host=${host%%/*}
         logins_on "$host"
         [ -n "$REPLY" ] && [ "$author" != - ] || whose=UNPLACED
         case " $REPLY " in *" $author "*) whose=UNPLACED ;; esac

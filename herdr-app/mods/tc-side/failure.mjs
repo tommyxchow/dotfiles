@@ -8,6 +8,7 @@
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { letFinish } from "./let-finish.mjs";
+import { hosts } from "./reviews.mjs";
 import { isSecret } from "./secrets.mjs";
 
 const MOST = 5, // Lines, as many as a card has room for beside its buttons.
@@ -101,7 +102,10 @@ export async function whyPushFailed(urls, ask = gh) {
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)))
   try {
-    console.log(JSON.stringify(await whyPushFailed(process.argv.slice(2))));
+    // A check can link anywhere, and gh would ask that server, some with your token. So only one you're signed in to is asked.
+    const known = hosts(),
+      runs = process.argv.slice(2).filter((url) => known.includes(url.split("/")[2]));
+    console.log(JSON.stringify(await whyPushFailed(runs)));
   } catch (error) {
     console.error(error.message);
     process.exit(1);

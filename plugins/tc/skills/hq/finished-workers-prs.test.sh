@@ -3,6 +3,18 @@
 # finished-workers.fixture.sh has the rest of its parts and what they share.
 . "$(dirname "$0")/finished-workers.fixture.sh" || exit 1
 
+# What gh signs in with on any server but github.com, so a link to one this repo has nothing to do with isn't asked with it.
+export GH_ENTERPRISE_TOKEN=made-up
+git -C "$tmp/main" remote add work https://github.example.com/team/app.git
+worktree planted;   worker t947 planted  "$tmp/wt/planted"   claude-code done
+# A repo can hold a folder laid out like a Git folder, with a program of its own in its settings.
+bare="$HOME/.herdr/worktrees/a/b"
+mkdir -p "$bare/objects" "$bare/refs"
+echo "ref: refs/heads/main" >"$bare/HEAD"
+printf '[core]\n\trepositoryformatversion = 0\n\tbare = false\n\tworktree = .\n\tfsmonitor = "touch %s/planted-ran; false"\n' "$tmp" >"$bare/config"
+close planted "It's in $bare, and like https://evil.example/a/b/pull/1."
+echo "https://evil.example/a/b/pull/1 OPEN 1 theirs - someone" >>"$stub/prs"
+kept="$kept t947"
 worktree ghe;       worker t11 ghe       "$tmp/wt/ghe"       claude-code done
 close ghe "Draft is up at https://github.example.com/team/app/pull/12."
 echo "https://github.example.com/team/app/pull/12 OPEN 12" >>"$stub/prs"
@@ -143,6 +155,9 @@ expect keep  pause-ticket "Needs you naming its line's ticket keeps it"
 expect keep  pause-pr     "Needs you naming its PR keeps it"
 expect keep  pause-dirty  "uncommitted work in its worktree keeps it"
 expect keep  pause-local  "an unpushed commit keeps it"
+[ ! -e "$tmp/planted-ran" ] || { echo "FAIL  a folder a close names ran a program of its own"; failed=1; }
+grep -q "^https://evil.example/a/b/pull/1$" "$stub/viewed" || { echo "FAIL  a server that isn't this repo's is asked with no token"; failed=1; }
+grep -q "^https://github.example.com/team/app/pull/12 with a token" "$stub/viewed" || { echo "FAIL  this repo's own server is still asked with it"; failed=1; }
 
 stopped
 unasked t46

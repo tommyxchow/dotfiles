@@ -153,7 +153,7 @@ async function prBadge({ checkout, branch, sha }) {
   if (!branch || !sha) return null; // A detached HEAD, or no commits yet.
   if (branch === "main" || branch === "master" || branch === defaultBranch(checkout))
     return defaultBranchBadge(checkout, sha);
-  const fields = "number,state,isDraft,reviewDecision,reviews,reviewRequests,statusCheckRollup";
+  const fields = "number,state,isDraft,reviewDecision,reviews,reviewRequests,statusCheckRollup,url";
   // gh reads the repository from its working directory, so run it in the checkout.
   const found = await ask(
     ["pr", "list", "--head", branch, "--state", "all", "--limit", "1", "--json", fields],
@@ -481,7 +481,13 @@ async function excused(checkout, runs) {
 // Pull requests with each check GitHub had no machine for marked `lost`, by the run it's in. Asked only for one whose checks were
 // cancelled and nothing worse, since a failed one says more.
 async function lostChecks(checkout, prs) {
-  const runOf = (check) => /^https?:.*\/actions\/runs\/\d+/.exec(check.detailsUrl ?? "")?.[0],
+  // Whoever makes a check picks where it links, so only the pull request's own server is asked about one.
+  const siteOf = (url) => /^https?:\/\/([^/]+)\//.exec(url ?? "")?.[1],
+    site = siteOf(prs[0]?.url),
+    runOf = (check) => {
+      const run = /^https?:.*\/actions\/runs\/\d+/.exec(check.detailsUrl ?? "")?.[0];
+      return run && siteOf(run) === site ? run : undefined;
+    },
     cancelled = (check) => check.conclusion === "CANCELLED" && runOf(check);
   const urls = new Set(
     prs

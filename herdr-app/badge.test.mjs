@@ -729,6 +729,9 @@ test("a pull request whose only trouble is a check GitHub found no machine for i
     detailsUrl: `https://example.com/me/app/actions/runs/${id}/job/5`,
   });
   const said = (id, steps, ...more) => {
+    const mac = more[0]?.of
+      ? { ...check("test (macos-latest)", "CANCELLED", 1), detailsUrl: more.shift().of }
+      : check("test (macos-latest)", "CANCELLED", 1);
     const list = JSON.stringify([
       {
         number: 7,
@@ -740,7 +743,7 @@ test("a pull request whose only trouble is a check GitHub found no machine for i
         headRefOid: "a1b2",
         url: "https://example.com/7",
         updatedAt: "2026-12-19T10:00:00Z",
-        statusCheckRollup: [check("test (macos-latest)", "CANCELLED", 1), ...more],
+        statusCheckRollup: [mac, ...more],
       },
     ]);
     const nodes = [{ name: "test (macos-latest)", conclusion: "CANCELLED", steps: { totalCount: steps } }];
@@ -760,6 +763,11 @@ test("a pull request whose only trouble is a check GitHub found no machine for i
     ];
   };
   assert.deepEqual(said("lost", 0), ["unrun", ["Mac"], "#7 approved –", 2]);
+  assert.deepEqual(
+    said("elsewhere", 0, { of: "https://evil.example/me/app/actions/runs/1/job/5" }),
+    ["stopped", null, "#7 approved ⊘", 0],
+    "a check that links to another server has nothing asked there",
+  );
   assert.deepEqual(said("by-hand", 4), ["stopped", null, "#7 approved ⊘", 2]);
   assert.deepEqual(
     said("failed", 0, check("lint", "FAILURE", 2)),
