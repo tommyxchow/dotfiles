@@ -19,6 +19,7 @@
 #   --workflow         let it run one dynamic workflow
 #   --continue         let it carry on by itself after a usage limit
 #   --anyway           start even when the computer is full
+#   --hooks            start from a branch that changes hooks, once Tommy has read them
 #
 # Its doc is there before it is: plan.md in that folder, made here with the goal
 # as its title, or the one a session before it left, which it carries on.
@@ -87,7 +88,7 @@ has_room() {
   [ -n "$busy" ] && [ "$busy" -lt "$max_busy" ] && [ "${free:-100}" -ge "$min_free" ]
 }
 
-from="" branch="" repo=. folder="" subject="" model=opus chrome="" workflow="" continue="" anyway=""
+from="" branch="" repo=. folder="" subject="" model=opus chrome="" workflow="" continue="" anyway="" its_hooks=""
 while :; do
   case "$1" in
     --from | --branch | --repo | --in | --doc | --model) [ $# -gt 1 ] && [ -n "$2" ] || usage ;;
@@ -109,6 +110,7 @@ while :; do
     --workflow) workflow=1; shift ;;
     --continue) continue=1; shift ;;
     --anyway) anyway=1; shift ;;
+    --hooks) its_hooks=1; shift ;;
     -*) usage ;;
     *) break ;;
   esac
@@ -175,8 +177,18 @@ if [ -z "$folder" ]; then
     branch="$user/$name"
   fi
   git -C "$main" fetch -q origin </dev/null 2>/dev/null || echo "start-worker: couldn't fetch, so this starts from what's here" >&2
-  if [ -z "$from" ]; then
-    from=$(git -C "$main" symbolic-ref -q --short refs/remotes/origin/HEAD) || from=origin/main
+  default=$(git -C "$main" symbolic-ref -q --short refs/remotes/origin/HEAD) || default=origin/main
+  from=${from:-$default}
+  # Trust in the main checkout covers a new worktree, so hooks that someone's branch adds would run as the session starts,
+  # with nothing asked, and a git hook kept in the repo as the branch is checked out. A folder's name is the same in any
+  # case on Windows and a Mac. A branch this can't compare is stopped too, and one that isn't there fails below.
+  if [ -z "$its_hooks" ] && git -C "$main" rev-parse -q --verify "$from^{commit}" >/dev/null; then
+    known=$default
+    git -C "$main" rev-parse -q --verify "$known^{commit}" >/dev/null || known=HEAD
+    git_hooks=$(git -C "$main" config core.hooksPath)
+    case "$git_hooks" in "" | /* | "~"* | [A-Za-z]:*) git_hooks=.claude ;; esac
+    git -C "$main" diff --quiet "$known...$from" -- ":(top,icase).claude" ":(top,icase).mcp.json" ":(top,icase)${git_hooks#./}" 2>/dev/null ||
+      stop "$from changes .claude, .mcp.json or a git hook, which would run at once. Unless it's a branch Tommy's own sessions made, have Tommy read those first. Then start it with --hooks"
   fi
   folder="$HOME/.herdr/worktrees/${main##*/}/$(printf '%s' "$branch" | tr / -)"
   # git makes the branch before it looks at the folder, so both are checked first

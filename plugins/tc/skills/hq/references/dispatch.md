@@ -36,6 +36,8 @@ A task where taste is the judge, like how a screen looks or a game feels, can ta
 
    Exit 3 means the computer is full, so wait, or add `--anyway` when I say to go ahead. When it says Claude Code doesn't trust the repo, ask me to open Claude Code there once and trust it, since that prompt is mine to answer. When it says the worker waits at a prompt about its repo's own servers, from `.mcp.json`, it opened beside you, so tell me right away to answer it there.
 
+   When it says a branch changes hooks, they would run on this computer as the worker starts, so for a branch somebody else made, show me what changed there and wait for my yes before you add `--hooks`.
+
    Its options are `--from <ref>` to start from another branch, `--branch <branch>` for a ticket or a name of its own, `--in <folder>` to work in a folder that's already there, `--doc <folder>` for a subject that has a doc in `~/docs/<folder>/` already, and `--model <alias>`, which is Opus without it. Add `--chrome` for a worker that only researches, since sites sometimes block the search and fetch tools; it opens tabs of its own in my Chrome and leaves mine alone.
 
    **Each worker has its one doc from the first minute.** The script makes `~/docs/<name>/plan.md`, or with `--branch` `~/docs/<its last part>/plan.md`, so a ticket's doc is under the ticket, with the goal as its title, or hands over the one that's there, labels it and tells the worker, so leave all that out of the brief. A subject keeps one doc however many workers it takes: look in `~/docs` first, and pass `--doc` with its folder when it has one under another name. When I ask where something stands, link that doc.

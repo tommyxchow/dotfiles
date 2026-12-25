@@ -171,6 +171,29 @@ start --from other --branch ABC-12 --model haiku --chrome --continue search "$tm
 printf '%s\n' "$ran" | grep -qx 'tc.plan=~/docs/ABC-12/plan.md' && [ -f "$HOME/docs/ABC-12/plan.md" ] && [ ! -e "$HOME/docs/search" ] || fail "a ticket's doc is in the ticket's folder"
 [ "$(word_after --disallowedTools)" = "Artifact,ReportFindings,ScheduleWakeup,Workflow" ] || fail "--chrome leaves Chrome in"
 [ -z "$(word_after --settings)" ] && [ "$(word_after --model)" = haiku ] || fail "--continue and --model"
+# A branch someone else made can bring hooks, which would run as its session starts, and a git hook as it's checked out.
+branch_with() { # <branch> <file>
+  git -C "$tmp/app" worktree add -q "$tmp/theirs" -b "$1" origin/trunk
+  mkdir -p "$(dirname "$tmp/theirs/$2")" && echo '{}' >"$tmp/theirs/$2"
+  git -C "$tmp/theirs" add -Af && git -C "$tmp/theirs" commit -qm "theirs" && git -C "$tmp/app" worktree remove --force "$tmp/theirs"
+}
+branch_with pr-41 .claude/settings.json
+start --from pr-41 review-41 "$tmp/brief.md" high "g"
+[ "$code" = 1 ] && [ ! -e "$worktrees/me-review-41" ] || fail "a branch that changes hooks isn't started from: $code $said"
+case "$said" in *"--hooks"*) ;; *) fail "and it says what to do: $said" ;; esac
+start --from pr-41 --hooks review-41 "$tmp/brief.md" high "g"
+[ "$code" = 0 ] || fail "--hooks starts it: $said"
+branch_with pr-42 .Claude/settings.json
+start --from pr-42 review-42 "$tmp/brief.md" high "g"
+[ "$code" = 1 ] || fail "nor under another case, which is the same folder on Windows and a Mac"
+branch_with pr-43 .githooks/post-checkout
+start --from pr-43 review-43 "$tmp/brief.md" high "g"
+[ "$code" = 0 ] || fail "a folder that holds no hooks here is only files: $said"
+git -C "$tmp/app" config core.hooksPath .githooks
+start --from pr-43 review-43b "$tmp/brief.md" high "g"
+[ "$code" = 1 ] || fail "nor one that changes the repo's git hooks"
+git -C "$tmp/app" config --unset core.hooksPath
+
 start --workflow --in "$tmp/app" audit "$tmp/brief.md" high "g"
 [ "$code" = 0 ] && [ "$(word_after --settings)" = '{"ultracode":true}' ] && [ ! -e "$worktrees/me-audit" ] || fail "--workflow, and --in makes no worktree: $said"
 case "$(word_after --disallowedTools)" in *Workflow*) fail "--workflow lets it run one" ;; esac
