@@ -380,3 +380,20 @@ test("the Bearded themes are found by that word, which their names leave out", a
     ["Monokai Black", "OLED"],
   );
 });
+
+test("a worktree is made or opened from here, for the project of the terminal you're in", async () => {
+  for (const [words, action] of [
+    ["new worktree", "new"],
+    ["open worktree", "open"],
+  ]) {
+    const page = await open({
+      spaces: [{ ...STATE.spaces[0], active: true }],
+      panes: [{ ...STATE.panes[0], cwd: "/code/shop" }],
+      focused: { pane: "p1" },
+    });
+    page.type(words);
+    page.enter();
+    const { mod, props } = page.ran().find(([name]) => name === "openOverlay")[1];
+    assert.deepEqual([mod, props], ["worktree", { space: "s1", folder: "/code/shop", action }]);
+  }
+});

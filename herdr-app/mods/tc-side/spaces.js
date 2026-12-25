@@ -244,6 +244,7 @@ export class SpaceList {
     this.born = {};
     this.pressed = null;
     this.over = null;
+    this.alone = false; // Whether there's only one, on this computer: `rows` says so.
     this.activeAt = -1; // the active space's place among the list's children (headers and rows), -1 when not drawn
     this.machines = [];
     this.machinesLoaded = false;
@@ -727,8 +728,9 @@ export class SpaceList {
             : waitsFor(m).bars(`machine-${m ?? "local"}`, () => rowBars(t, { pad: 0, gap: 8, rows: 1 })),
         );
     if (!remote.length) {
-      // The only one there is says nothing by its letter, and there's no other to go to.
-      if (collapsed && rows.length < 2) return [];
+      // The only one has no other to go to, so it isn't there, folded or not. Counted before Git has said where each is, or the part would come late.
+      this.alone = sp.length < 2;
+      if (this.alone || (collapsed && rows.length < 2)) return [];
       if (loading(null) && !rows.length) {
         this.keys = ["loading"];
         return [loadingRow(null)];
@@ -737,6 +739,7 @@ export class SpaceList {
       this.activeAt = rows.findIndex((r) => r.w.active);
       return rows.map(draw);
     }
+    this.alone = false;
     const machineNames = [null, ...remote];
     return machineNames.flatMap((m) => {
       const mine = rows.filter((r) => (r.w.machine ?? null) === m);
@@ -893,6 +896,7 @@ export class SpaceList {
                   .rounded(4)
                   .map(lights(t, `machine-add-${m ?? "local"}`, { radius: 4 }))
                   .hover((s) => s.text_color(t.foreground))
+                  .map(tipOn(t, `machine-add-${m ?? "local"}`, `New space on ${m ?? "this computer"}`))
                   .on_click((_e, cx) => {
                     cx.stop_propagation();
                     run("space.new", { machine: m ?? "" });

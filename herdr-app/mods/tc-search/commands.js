@@ -6,10 +6,23 @@
 // - Closing or renaming a tab, a pane or a space asks in our own box (shared/close-tab.js, shared/rename.js).
 // - The pages of tc-docs aren't listed as a mod's commands, since they're a group of their own (places.js).
 // - Herdr's other layouts, and copying a layout or a mod, aren't listed.
+// - A new worktree and opening one are here too, since a space's own menu has them and the sidebar shows no space while there's only one.
 // - Herdr's own list is in here, so nothing it has is out of reach.
 
 import { readdir, readFile } from "fs/promises";
-import { commands, focused, layouts, panes, run, settings, shared, themes, window as win } from "herdr";
+import {
+  commands,
+  focused,
+  layouts,
+  openOverlay,
+  panes,
+  run,
+  settings,
+  shared,
+  spaces,
+  themes,
+  window as win,
+} from "herdr";
 import { BEARDED } from "./shared/bearded.js";
 import { closeHere } from "./shared/close-tab.js";
 import { renameHere } from "./shared/rename.js";
@@ -124,6 +137,32 @@ const NAMED = [
   ["window.close", {}, "Herdr", "Close window", "quit", DOCS("x")],
   ["app.quit", {}, "Herdr", "Quit Herdr", "exit", OWN("log-out")],
 ];
+
+// Herdr's box for a worktree, as a space's menu opens it (tc-menu/items.js), for the project of the terminal you're in. Outside one it says so.
+const WORKTREES = [
+  ["new", "New worktree", "branch checkout git", { width: 440, height: 260 }],
+  ["open", "Open worktree", "branch checkout git", { width: 560, height: 480 }],
+].map(([action, title, words, size]) => ({
+  name: `worktree.${action}`,
+  args: {},
+  group: "Space commands",
+  title,
+  words,
+  icon: DOCS("git-branch"),
+  size,
+}));
+function openWorktree(name) {
+  const { size } = WORKTREES.find((one) => one.name === name),
+    at = focused()?.pane,
+    folder = panes().find(({ pane }) => at && pane === at)?.cwd,
+    space = spaces().find((one) => one.active)?.id;
+  openOverlay({
+    mod: "worktree",
+    kind: "dialog",
+    ...size,
+    props: { space, ...(folder && { folder }), action: name.split(".")[1] },
+  });
+}
 
 // Not for a list: commands that act on something you point at (ids, terminals), and the ones for Herdr's other layouts,
 // which swap the whole window for one without our mods. Settings switches layouts.
@@ -257,6 +296,11 @@ export function commandList(mods = []) {
   const list = NAMED.filter(([name]) => known.has(name) && !(mac && name.startsWith("window."))).map(
     ([name, args, group, title, words, icon]) => ({ name, args, group, title, words, icon }),
   );
+  list.splice(
+    list.findLastIndex(({ group }) => group === "Space commands") + 1,
+    0,
+    ...WORKTREES.map(({ size, ...one }) => one),
+  );
   // The same command zooms a pane and brings the others back.
   const at = focused()?.pane,
     zoom = list.find(({ name }) => name === "pane.zoom");
@@ -335,6 +379,7 @@ export function keysOf(e, bound) {
 
 export function runCommand({ name, args }) {
   if (CLOSES.has(name)) closeHere(name);
+  else if (WORKTREES.some((one) => one.name === name)) openWorktree(name);
   else if (name.endsWith(".rename") && !Object.keys(args).length) renameHere(name);
   else run(name, args);
 }

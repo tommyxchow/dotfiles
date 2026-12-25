@@ -23,7 +23,8 @@ function context() {
   };
 }
 
-const FOLDER = "C:/repos/api";
+const FOLDER = "C:/repos/api",
+  OTHER = { id: "s2", name: "other", folder: null, tabs: [] }; // With only one there's no row.
 // git's and the badge script's answers for a checkout on a feature branch, two
 // commits ahead and one behind, with an approved PR and uncommitted lines.
 function checkout({ badge = { pr: "#12 approved ✓", added: "+12", removed: "−2" } } = {}) {
@@ -41,7 +42,7 @@ function checkout({ badge = { pr: "#12 approved ✓", added: "+12", removed: "�
 
 async function spaceRow({ width = 268, badge, name = "api" } = {}) {
   host.reset({
-    spaces: [{ id: "s1", name, folder: FOLDER, active: true, tabs: [] }],
+    spaces: [{ id: "s1", name, folder: FOLDER, active: true, tabs: [] }, OTHER],
     exec: checkout({ badge }),
   });
   const { SpaceList } = await loadMod("tc-side/spaces.js");
@@ -386,9 +387,25 @@ test("a click on the Spaces heading folds its rows, remembered, and a second one
   assert.deepEqual([style(fold(), "h"), rows().length], [0, 3], "and opens from nothing");
 });
 
+test("the only space has no part of its own, open or folded, until there's a second one or another computer", async () => {
+  for (const more of [{}, { folded: true }, { width: 48 }]) {
+    const { side, part, draw } = await spacesPart({ spaces: 1, ...more });
+    assert.equal(part(), null);
+    assert.equal(find(draw(), "section-spaces"), null);
+    assert.equal(side.spacesTall(), 0);
+    host.state.spaces = [...host.state.spaces, { ...OTHER, id: "s9" }];
+    side.spaces.shown.add("s9");
+    assert.ok(part(), "with two it's back");
+    assert.ok(side.spacesTall() > 0);
+  }
+  const far = await spacesPart({ spaces: 1 });
+  far.side.spaces.machines = [{ name: "studio", state: "connected" }];
+  assert.match(text(far.part()), /studio/);
+});
+
 test("a look at git, the badges or the computers that finds nothing new draws nothing", async () => {
   host.reset({
-    spaces: [{ id: "s1", name: "api", folder: FOLDER, active: true, tabs: [] }],
+    spaces: [{ id: "s1", name: "api", folder: FOLDER, active: true, tabs: [] }, OTHER],
     exec: checkout(),
     window: { visible: true, active: true },
   });

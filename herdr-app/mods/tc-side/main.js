@@ -654,6 +654,7 @@ export default class SheetSide extends View {
     return this.split.inbox ? UNDER : 0; // Folded, that is the Inbox's cell or nothing.
   }
   spacesTall() {
+    if (this.spaces.alone) return 0;
     return this.narrow
       ? this.rowKeys.length
         ? this.overSpaces() + this.rowsTall() + UNDER
@@ -663,7 +664,7 @@ export default class SheetSide extends View {
   // How tall Spaces is on the screen, for the list under it. `split.spaces` is how tall it is open, folded or not.
   spacesShown() {
     const { spaces, shut } = this.split;
-    return shut ? HEADING + LIST_END + 1 : Math.min(spaces, this.split.spacesMost());
+    return !spaces ? 0 : shut ? HEADING + LIST_END + 1 : Math.min(spaces, this.split.spacesMost());
   }
   measured(cx, soon = false) {
     const tall = this.spacesTall();
@@ -773,7 +774,7 @@ export default class SheetSide extends View {
     if (this.persist) this.measured(cx, true); // For what no row's size says: one that went, or a fold that ended.
     // Past its room the list scrolls, and its last row holds the space over the line, so a cut list runs right down to it. Folded
     // there's no line, only the gap to the next group, which stays.
-    if (narrow && !this.rowKeys.length) return div();
+    if (this.spaces.alone || (narrow && !this.rowKeys.length)) return div();
     const end = narrow ? UNDER : LIST_END,
       keys = this.rowKeys,
       most = this.split.spacesMost(),

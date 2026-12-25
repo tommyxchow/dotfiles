@@ -283,6 +283,48 @@ test("a session alone in its tab says where it works beside the tabs, which give
   assert.ok(!find(draw(), "strap"));
 });
 
+test("with one space, whose list isn't in the sidebar, the open tab still says where it works beside many tabs, which keep their width", async () => {
+  const names = Array.from({ length: 10 }, (_, i) => `tab ${i}`),
+    panes = names.map((tab) => ({
+      tab,
+      pane: tab,
+      terminal: `k-${tab}`,
+      program: claude,
+      cwd: "/code/api",
+      branch: "main",
+    })),
+    { row, draw } = await open({ names, active: "tab 0", panes }),
+    look = () => {
+      const where = find(draw(), "where");
+      return [where && text(where), row.strip.whole, row.strip.pitch];
+    };
+  row.rowWidth = 1440;
+  const [says, whole, pitch] = look();
+  assert.equal(says, "api · main");
+  assert.ok(whole >= 5, `${whole} tabs`);
+  host.state.panes = panes.map((pane) => ({
+    ...pane,
+    branch: "a-much-longer-name-for-a-branch",
+    cwd: "/code/billing",
+  }));
+  const [cut, ...same] = look();
+  assert.equal(cut, "a-much-longer-name-for-a-branch", "cut where it ends, with all of it in its tooltip");
+  assert.ok(style(find(draw(), "where-cut"), "max_w") > 60);
+  assert.deepEqual(same, [whole, pitch], "a longer name moves no tab");
+  host.state.panes = panes.map((pane) => ({ ...pane, branch: "tommyxchow/test-branch-two" }));
+  assert.equal(look()[0], "test-branch-two", "what tells one from another comes before who it's by");
+  host.state.panes = [...panes, { ...panes[0], pane: "p2", terminal: "k2" }];
+  assert.deepEqual(look(), [null, whole, pitch], "nor does a split");
+  host.state.panes = panes;
+  for (let wide = 1440; wide > 300; wide -= 20) {
+    row.rowWidth = wide;
+    const [, now] = look();
+    assert.ok(now >= 3 || !find(draw(), "where"), `the tabs come first at ${wide}`);
+  }
+  row.rowWidth = 1440;
+  host.state.spaces = [...host.state.spaces, { id: "s2", tabs: [] }];
+  assert.equal(look()[0], null, "with two the sidebar lists them, and the tabs have the room");
+});
 // Closing one after another with the pointer where the × was needs the next one to come under it.
 test("every tab is one width whatever it says, and none changes while the pointer is on the row", async () => {
   const long = "a name that is far too long for any tab in the row",
@@ -300,7 +342,7 @@ test("every tab is one width whatever it says, and none changes while the pointe
     },
     over = (on) => r.bar().on_hover(on, r.cx);
   assert.equal(widths(), TAB_MOST);
-  r.row.rowWidth = 1400;
+  r.row.rowWidth = 1490; // 90 of it is for where the open one works.
   const tight = widths();
   assert.ok(tight < TAB_MOST && r.row.strip.pitch === 0, "they all get narrower first");
   over(true);

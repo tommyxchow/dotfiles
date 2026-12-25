@@ -28,7 +28,8 @@
 // - Tabs never take the last stretch before Files and Changes, so there's always somewhere to grab the window (Herdr leaves
 //   10px there, and tabs take the rest).
 // - It's the only row over a session alone in its tab: where that works is said before Files and Changes, and a button beside it splits it
-//   and copies its folder or branch (Herdr has a second row with the same name and icon again). All of it gives way to the tabs.
+//   and copies its folder or branch (Herdr has a second row with the same name and icon again). All of it gives way to the tabs, though with
+//   one space, which the sidebar has no list of, they leave some room for where that works.
 // - A notice is said in the empty stretch between the tabs and Files and Changes, in place of those (strip-notice.js, Herdr's is a card in
 //   the bottom right corner).
 // - A double click on an edge you can drag, the sidebar's, the side panel's or one between panes, puts it back to its first size
@@ -118,6 +119,10 @@ const WHERE_MOST = 340,
   DOT = " · ",
   APART = 10,
   MORE = ROW + APART;
+// With one space the sidebar has no list of them (tc-side/spaces.js), so where you work is only said here. With another computer it has, and the
+// words are here too. The tabs leave this much for it,
+// whatever it says and also beside a split, so none of them moves as you go from one to another. The three that show at the least come first.
+const PLACE = 90;
 const openTabs = (n) => count(n, "open tab");
 
 // Black or white text, whichever reads better on a program's background.
@@ -335,12 +340,16 @@ export default class Tabs extends View {
   }
 
   // Where the one session in the tab works, and the button for what else the strip over it has in a split. The words can be dragged as the
-  // bare row can. `room` is what's left beside the tabs: first the folder goes, then the branch, then the button.
-  strap(t, pane, name, room) {
+  // bare row can. `room` is what's left beside the tabs: first the folder goes, then the branch, then the button. Where room is `kept` for them,
+  // a long branch says its own part, after who it's by, and is cut only when that's too long too.
+  strap(t, pane, name, room, kept) {
     const words = whereIn(pane, name),
       wide = (some) => codeWordsPx(some.join(DOT)),
       most = Math.min(WHERE_MOST, room - MORE - APART),
-      says = [words, words.slice(-1)].find((some) => some.length && wide(some) <= most) ?? [],
+      own = words.slice(-1).map((one) => one.split("/").pop() || one),
+      fit = [words, words.slice(-1), ...(kept ? [own] : [])].find((some) => some.length && wide(some) <= most),
+      isTrimmed = !fit && kept && own.length > 0 && most >= 60,
+      says = fit ?? (isTrimmed ? own : []),
       open = (at, gap) => {
         this.motion.over.clear(); // As in `hang`.
         openMenu(
@@ -376,8 +385,8 @@ export default class Tabs extends View {
             // The branch is what tells two sessions on one project apart, so it's as bright as the buttons beside it.
             .children(
               says.map((one, i) =>
-                div()
-                  .when(one === pane.branch, (el) => el.text_color(t.muted))
+                (isTrimmed ? div().id("where-cut").max_w(most).truncate() : div())
+                  .when(Boolean(pane.branch) && i === says.length - 1, (el) => el.text_color(t.muted))
                   .child(i < says.length - 1 ? `${one}${DOT}` : one),
               ),
             )
@@ -636,7 +645,10 @@ export default class Tabs extends View {
       tabRoom = allRoom - grab;
     const panelLabels = tabRoom >= both + panelWidths;
     const panelIcons = panelLabels || tabRoom >= least + iconWidths;
-    const tabWidth = tabRoom - (panelLabels ? panelWidths : panelIcons ? iconWidths : 0);
+    const forTabs = tabRoom - (panelLabels ? panelWidths : panelIcons ? iconWidths : 0),
+      isOnlySpace = spaces().length < 2,
+      place = isOnlySpace && panelLabels ? Math.max(0, Math.min(PLACE, forTabs - outside - button - 3 * NARROW)) : 0,
+      tabWidth = forTabs - place;
 
     // A full-screen program that paints its own background (black, say) fills the sheet under the
     // active tab: the tab takes that color too, so you see they're one.
@@ -813,7 +825,7 @@ export default class Tabs extends View {
     this.syncPanel(space, panel, body, enabled, cx);
     // What's left between + and the panels, past the stretch that moves the window.
     const tabsWide = whole * pitch + outside + (fits || !listed ? 0 : button),
-      rest = tabWidth - tabsWide,
+      rest = tabWidth + place - tabsWide,
       labelled = panelLabels && !(this.notice.one && rest + grab < NOTICE_PX),
       strapped = Boolean(alone?.terminal) && panelLabels,
       noticeRoom =
@@ -850,10 +862,11 @@ export default class Tabs extends View {
         );
     };
     // Its button stays however many tabs there are, on room lent by the stretch beside it, and only its words give way to a notice.
-    const lent = Math.max(0, Math.min(MORE - rest, grab - grabLeast));
+    // With one space its words get that too, since they move the window as well when dragged.
+    const lent = Math.max(0, Math.min((place ? WHERE_MOST : 0) + MORE - rest, grab - grabLeast));
     // Its words are back beside a notice that leaves room for both, since a failure can be there for long.
     const beside = Math.max(MORE, noticeRoom + MORE - this.notice.takes - 2 * APART),
-      strap = strapped && this.strap(t, alone, faces.get(selected)?.name, notice ? beside : rest + lent);
+      strap = strapped && this.strap(t, alone, faces.get(selected)?.name, notice ? beside : rest + lent, place > 0);
     // The square fills its frame, where the line and the cross leave room around them, so it's drawn smaller to be as big as they look.
     const windowIcon = (name, fills = false) =>
       svg(`mods/tc-docs/${name}.svg`).size((windows && !compact ? 16 : 14) - (fills ? 4 : 0));
