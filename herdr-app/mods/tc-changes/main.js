@@ -331,7 +331,7 @@ import { row as listRow } from "./shared/row.js";
 import { field } from "./shared/field.js";
 import { findSteps } from "./shared/float-bar.js";
 import { KeepTyping, OVERDUE_MS } from "./shared/keep-typing.js";
-import { isWide, setWide, widens, widthButton, widthRow } from "./shared/width-switch.js";
+import { isWide, setWide, widens, widthRow } from "./shared/width-switch.js";
 import { Motion, PICK, foldArrow, gapArrow, lights, swap } from "./shared/motion.js";
 import { forChat } from "./shared/for-chat.js";
 import { offersCopy } from "./shared/open-menu.js";
@@ -760,9 +760,9 @@ const FILE_MENU_WIDTH = 180;
 // What leaves the header as the panel narrows, first to last. The base and the totals only repeat
 // what Branch's tooltip and the rows say. Then the compare choices move into the View menu, whose
 // button names the picked one, so it's always in sight; the plan's count goes, and last its button,
-// to a row of the same menu, as the width switch does before any of these. Reader and List turn into icons first, and go there last of all. The
+// to a row of the same menu. Reader and List turn into icons first, and go there last of all. The
 // readouts go as soon as the session's name would cut.
-const GIVE_WAY = ["base", "totals", "count", "width", "compare", "planCount", "viewWords", "plan", "view"],
+const GIVE_WAY = ["base", "totals", "count", "compare", "planCount", "viewWords", "plan", "view"],
   READOUTS = ["base", "totals", "count", "planCount"];
 // Why nothing counts as unpushed, where it isn't that all of it is there.
 const UNPUSHED_NONE = {
@@ -4826,7 +4826,7 @@ export default class Changes extends View {
       12 +
       [
         ...fixed(shown),
-        ...["base", "totals", "count", "width", "compare"].filter((part) => shown[part]).map((part) => px[part]),
+        ...["base", "totals", "count", "compare"].filter((part) => shown[part]).map((part) => px[part]),
         ...(shown.view ? [px.view - (shown.viewWords ? 0 : px.viewWords)] : []),
         ...(shown.plan ? [px.plan - (shown.planCount ? 0 : px.planCount)] : []),
       ].reduce((sum, w) => sum + w + HEADER_GAP, 0);
@@ -4888,7 +4888,7 @@ export default class Changes extends View {
             action: (cx) => this.setOption("compare", value, cx),
           }))
         : []),
-      ...(canWiden && !shown.width ? [widthRow(this.wide(), (wide) => this.pickWide(wide))] : []),
+      ...(canWiden ? [widthRow(this.wide(), (wide) => this.pickWide(wide))] : []),
       // Reader always wraps and shows only what changed.
       ...(list
         ? [
@@ -5352,7 +5352,6 @@ export default class Changes extends View {
         // Reader's page has both.
         totals: reading ? 0 : figuresPx(addLabel, TEXT) + 8 + figuresPx(delLabel, TEXT),
         count: reading ? 0 : figuresPx(countLabel, TEXT),
-        width: widening ? ROW : 0,
         view: layout.options ? viewPx : 0,
         viewWords: layout.options ? viewPx - iconSwitchPx(VIEWS.length) : 0,
         compare: layout.options ? switchPx(Object.values(COMPARE_LABELS)) : 0,
@@ -5517,10 +5516,6 @@ export default class Changes extends View {
             ),
           )
           .when(Boolean(plan), (e) => e.child(plan))
-          // Left of what's always there, so nothing moves as this comes and goes with the width.
-          .when(parts.width, (e) =>
-            e.child(widthButton(t, this.wide(), (wide) => this.pickWide(wide), "changes-width")),
-          )
           .when(parts.view, (e) =>
             e.child(
               switcher(

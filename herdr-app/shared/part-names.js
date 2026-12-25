@@ -329,7 +329,6 @@ export const PARTS = {
     "whole-file": "Show the whole file",
     "split-view": "Side by side",
     "show-whitespace": "Show whitespace",
-    "changes-width": "Full width",
     "open-tab": "Open in a tab of its own",
     "open-files": "Open in Files",
     "selection-copy": "Copy the words you picked",
@@ -513,7 +512,7 @@ export const DOWN = {
 
 // Ones that switch something on or open it in place, so a second press a moment later takes the first one back.
 export const TOGGLES =
-  / (section-|agent-section-|helper-fold-|pin-|usage$|sheet-sidebar|panel-|contents$|highlights$|full-width$|changes(-width)?$|split-view$|whole-file$|show-|wrap-|mark-|read-mark$|note-|choice-|recommend|fold-|viewed-|file-viewed$|view-|agents-view-|zoomed-(whole|draw|box|marker)|moving-|as-)/;
+  / (section-|agent-section-|helper-fold-|pin-|usage$|sheet-sidebar|panel-|contents$|highlights$|full-width$|changes$|split-view$|whole-file$|show-|wrap-|mark-|read-mark$|note-|choice-|recommend|fold-|viewed-|file-viewed$|view-|agents-view-|zoomed-(whole|draw|box|marker)|moving-|as-)/;
 
 export const PANELS = {
   "tc-side": "Sidebar",

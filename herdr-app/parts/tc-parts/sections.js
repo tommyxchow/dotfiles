@@ -120,7 +120,6 @@ import { picture, tabMark } from "./shared/tab.js";
 import { tipOn } from "./shared/tip.js";
 import { faceOf, pathTip } from "./shared/tip-face.js";
 import { tookLine } from "./shared/took-view.js";
-import { widthButton } from "./shared/width-switch.js";
 import { WORK_STATES, rowMark, stateMark, stepState } from "./shared/work-states.js";
 
 // A group's pictures, out of what the lamp is painted with: three wide ones and a tall one.
@@ -323,8 +322,6 @@ const BUTTONS = {
       ["On", toggleButton("toggle-on", own("wrap-text"), true, "Wrap", t, none)],
       ["On, pointed at", toggleButton("on@over", own("wrap-text"), true, "Wrap", t, none)],
       ["Nothing to act on", toggleButton("toggle-faded", own("wrap-text"), false, "Wrap", t, none, true)],
-      ["Width, readable", widthButton(t, false, none, "width")],
-      ["Width, full", widthButton(t, true, none, "width-on")],
       ["Changes, shown", iconButton("mark-on", switchMark(t, true), true, t, none, "Hide what changed")],
       ["Changes, hidden", iconButton("mark-off", switchMark(t, false), true, t, none, "Show what changed")],
     ]),

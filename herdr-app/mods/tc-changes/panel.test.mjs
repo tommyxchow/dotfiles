@@ -291,6 +291,18 @@ test("of two loads that overlap, the later one is what shows, even where it is m
 const isOn = (row) =>
   findAll(row, (n) => style(n, "bg") === theme().picked && style(n, "justify_end") === true).length === 1;
 
+test("how wide the changes are is a switch in the View menu, and has no button of its own", async () => {
+  const panel = await panelOnRepo([{ path: "src/a.js", status: "M", add: 2, del: 1 }]);
+  panel.width = 1600;
+  assert.equal(find(panel.render(cx), "changes-width"), null);
+  panel.viewMenu.open = true;
+  const row = () => find(panel.render(cx), "full-width");
+  assert.equal(text(row()).trim(), "Full width");
+  const was = isOn(row());
+  row().handlers.on_click({}, cx);
+  assert.deepEqual([was, isOn(row())], [true, false]);
+});
+
 test("the View menu's switches show what's on, and flipping one keeps the menu open", async () => {
   const panel = await panelOnRepo([{ path: "src/a.js", status: "M", add: 2, del: 1 }]);
   panel.viewMenu.open = true;

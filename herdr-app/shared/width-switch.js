@@ -4,7 +4,6 @@
 
 import { shared } from "herdr";
 import { setShared } from "./one-read.js";
-import { toggleButton } from "./buttons.js";
 import { TEXT_WIDTH } from "./page.js";
 
 const KEY = "tc.wide";
@@ -17,12 +16,7 @@ export const setWide = (view, wide) => setShared(KEY, { ...shared(KEY), [view]: 
 export const widens = (room, readable = TEXT_WIDTH) => room > readable;
 export const columnOf = (room, wide, readable = TEXT_WIDTH) => (wide ? room : Math.min(readable, room));
 
-// The button, lit while the page is wide. Its tooltip names what a click gives.
-export const widthButton = (t, wide, onPick, id = "width") =>
-  toggleButton(id, "mods/tc-docs/move-horizontal.svg", wide, wide ? "Readable width" : "Full width", t, (cx) =>
-    onPick(!wide, cx),
-  );
-// The same switch as a row of a menu, for a bar with no room for the button.
+// The switch, as a row of a menu.
 export const widthRow = (wide, onPick) => ({
   id: "full-width",
   label: "Full width",
