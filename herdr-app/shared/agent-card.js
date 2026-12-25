@@ -140,7 +140,12 @@ export function cardHead(t, { id, name, icon, state, says, when, task, note, who
           .gap(6)
           .items_start()
           .text_color(stateWords(t, state, t.muted))
-          .child(h_flex().h(LINE).flex_none().items_center().child(stateMark(t, state)))
+          // One at rest has no mark, and Herdr draws nothing of a card with an empty child in it.
+          .children(
+            [stateMark(t, state)]
+              .filter(Boolean)
+              .map((mark) => h_flex().h(LINE).flex_none().items_center().child(mark)),
+          )
           .child(div().flex_1().min_w(0).child(when)),
       ),
     )

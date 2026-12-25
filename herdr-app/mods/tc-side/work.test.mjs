@@ -1633,6 +1633,19 @@ test("a status with no count says since when, for live work when it shipped, and
   assert.equal(text(unknown.row("mark-nav")), "Shipped", "and one that isn't in the log says no time");
 });
 
+test("the card of any agent draws, in each state Herdr can say it's in", async () => {
+  for (const [status, says] of [
+    ["idle", /Nothing new since/],
+    ["done", /Nothing new since/],
+    ["working", /Working since/],
+    ["blocked", /Needs you since/],
+    ["error", /nav/],
+  ]) {
+    const { rest } = await sidebar({ workers: [worker("nav", { status, status_ms: Date.now() - 600_000 })] });
+    assert.match(text(rest("nav")), says, status);
+  }
+});
+
 test("a card says when it finished and how long it worked, each only where that's known", async () => {
   const { timeSaid } = await loadMod("../shared/work-states.js"),
     MIN = 60_000,
