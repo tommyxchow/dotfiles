@@ -931,6 +931,7 @@ export default class Docs extends View {
       cx,
       () => this.activity.log.ready,
       () => Boolean(this.docs || this.error),
+      () => Boolean(shared(NEEDS)),
     );
     cx.spawn((cx) => this.activity.gists.watch(cx));
     // Your answers are looked up for each question, and one step copies them once (one-read.js).
@@ -955,10 +956,18 @@ export default class Docs extends View {
     });
     cx.timer.every(1000, (cx) => this.loadAgain(cx));
     cx.timer.every(TICK, (cx) => {
-      if (!this.onScreen()) return;
+      if (!this.onScreen()) {
+        this.forgetNeeds();
+        this.home.away(this.motion, cx);
+        this.rowViews.away(cx);
+        if (focused()?.tab === this.at && this.newsDrawn !== news()) cx.notify(); // Behind another app it goes on, to be right as you're back.
+        return;
+      }
       const home = [HOME, AGENTS].includes(this.active);
       (home ? this.home.rest : this.resting).left(cx);
       if (home && this.newsDrawn !== news() && !hushed()) cx.notify(); // What the sidebar told it draws nothing by itself.
+      // Nor does the end of its wait for a sidebar that's hidden.
+      else if (home && !this.home.skeleton.hasNeeds && this.home.knowsNeeds()) cx.notify();
     });
     cx.spawn(async (cx) => {
       for (;;) {
@@ -1978,8 +1987,11 @@ export default class Docs extends View {
       localStorage.setItem(LAST, this.last);
     }
     if (to !== this.active) {
-      this.home.leave();
-      if (!this.active) this.rowViews.putOut(true);
+      this.home.leave(this.motion, cx);
+      if (!this.active) {
+        this.rowViews.putOut(true);
+        this.rowViews.away(cx);
+      }
       if (this.active === ACTIVITY) this.activity.left(cx);
     }
     if (this.doc()) this.answers.keepNotes(this.doc());
@@ -3143,6 +3155,10 @@ export default class Docs extends View {
       cx.notify();
     } // The doc it leaves was another tab's.
     if (!kept && made) giveWay(made);
+  }
+  // Only a doc seen going shows its check and folds away.
+  forgetNeeds() {
+    for (const name of ["needs", "older", "section"]) this.motion.forget(name);
   }
   onScreen() {
     return Boolean(this.at) && window()?.visible !== false && focused()?.tab === this.at;
@@ -8591,8 +8607,7 @@ export default class Docs extends View {
     this.takeOff(this.zoomed, cx);
     if (this.zoomed?.set) this.readImage(this.zoomed, cx);
     this.zoomed?.wear(t);
-    if (this.here() !== null || this.query.trim())
-      for (const name of ["needs", "older", "section"]) this.motion.forget(name); // Only one seen going folds away.
+    if (this.here() !== null || this.query.trim()) this.forgetNeeds();
     if (this.here() !== null) {
       this.marked.clear();
       this.cleared = null;

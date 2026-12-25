@@ -20,7 +20,8 @@ export class Row extends View {
   } // Which is how a card knows its row's view.
   render(cx) {
     if (!this.own.list) return div(); // Made ahead, and nothing to show yet.
-    this.own.drawn = true;
+    Object.assign(this.own, { drawn: true, shown: this.own.told });
+    if (!this.own.kept) this.own.old = false; // On screen again, so from here on it's told like any other.
     return this.motion.drawing(cx, () => this.draw(cx));
   }
   draw(cx) {
@@ -85,6 +86,8 @@ export class RowViews {
   constructor(keeps = []) {
     this.views = new Map();
     this.draws = new Map();
+    this.stays = new Set();
+    this.apart = new Set();
     this.keeps = new Set(keeps);
   } // By a row's id: { entity, draw, list }, and what the last whole draw drew.
 
@@ -95,7 +98,7 @@ export class RowViews {
     for (const id of this.keeps) if (!this.views.has(id)) this.make(cx, id, {});
   }
   make(cx, id, now) {
-    const own = { ...now, told: now };
+    const own = { ...now, told: now, kept: this.keeps.has(id) };
     own.entity = cx.new(Row, { own });
     this.views.set(id, own);
   }
@@ -107,6 +110,8 @@ export class RowViews {
   // that's cut off would never get shorter.
   drawing(cx, draw, { most = Infinity, full = null } = {}) {
     this.now = new Map();
+    this.stays = new Set();
+    this.apart = new Set(); // Those with a view that this draw doesn't show in it.
     this.left = most;
     this.full = full;
     this.colors = JSON.stringify(theme()); // Part of every row's look.
@@ -127,7 +132,10 @@ export class RowViews {
     if (checking()) return draw(t);
     if (this.now.has(id)) return draw(t); // A second one called the same: a view is one row's.
     this.now.set(id, { draw, list: t, look: look === null ? null : `${this.colors}\n${look}` });
-    const own = this.first(id);
+    const back = this.views.get(id);
+    // The view of one that's back would show its last drawing for one more draw, so where it says something else by now this is as for a new one.
+    if (back?.old && !back.kept && (look === null || this.now.get(id).look !== back.shown?.look)) this.apart.add(id);
+    const own = this.apart.has(id) ? null : this.first(id);
     if (own) return boxOf(id, own).children([over].flat().filter(Boolean));
     const late = --this.left < 0 || Boolean(this.full?.()),
       waits = alone || (late && tall !== null) || (!this.full && t.motion.spent >= ENOUGH);
@@ -145,23 +153,36 @@ export class RowViews {
     this.now.set(id, { draw, list: t, look: look === null ? null : `${this.colors}\n${look}` });
     return box.child(this.first(id)?.entity ?? draw(t));
   }
-  // A row's view. One made ahead draws right after the list does, so it's told what already here.
+  // A row's view. One made ahead, or back from `away`, draws right after the list does, so it's told what already here.
   first(id) {
     const own = this.views.get(id);
-    if (own && !own.drawn) this.tell(own, this.now.get(id));
+    if (own && (!own.drawn || own.old)) this.tell(own, this.now.get(id));
     return own;
+  }
+  // For while nobody sees the view: what a row drew last is old by the time it's back. Herdr shows that drawing again unless the row's view
+  // itself was told to draw, so each kept one is, once, and its first draw back has what's true by then. The others see to it in `row`,
+  // since a long list would draw them all at once.
+  away(cx) {
+    for (const [id, own] of this.views) {
+      if (!own.drawn || own.old) continue;
+      own.old = true;
+      if (own.kept) cx.notify(own.entity);
+    }
+  }
+  isOld(id) {
+    return Boolean(this.views.get(id)?.old);
   }
 
   tell(own, now) {
-    own.told = now;
-    Object.assign(own, now);
+    Object.assign(own, now, { told: now, old: false });
   }
 
   // For a draw with no time left for this one: its view as it is, or null where it has drawn nothing yet.
   still(id) {
     const own = this.views.get(id);
     if (!own?.drawn || this.now.has(id)) return null;
-    this.now.set(id, own.told); // So it isn't drawn again for this.
+    this.now.set(id, own.told);
+    this.stays.add(id); // So it isn't drawn again for this.
     return boxOf(id, own);
   }
 
@@ -190,8 +211,12 @@ export class RowViews {
     let made = false;
     for (const [id, now] of this.draws) {
       const own = this.views.get(id);
+      if (own && this.stays.has(id)) continue;
       if (own) {
-        const same = now === own.told || (now.look !== null && now.look === own.look);
+        if (this.apart.has(id)) made = true;
+        if (!own.kept) own.old = false;
+        // By what it really drew last, since being told isn't being drawn.
+        const same = now === own.shown || [own.look, own.shown?.look].every((look) => look && look === now.look);
         if (now !== own.told) this.tell(own, now); // Or one left as it was would take back a look that was put out.
         if (!same) cx.notify(own.entity);
         continue;

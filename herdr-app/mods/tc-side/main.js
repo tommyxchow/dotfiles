@@ -156,10 +156,10 @@ export default class SheetSide extends View {
     this.persist = persist;
     if (this.part === "inbox") {
       this.inbox = new Inbox(cx, persist, this.split, this.told);
-      const home = new HomeShare(NEEDS, () => this.inbox.forHome()),
+      const home = new HomeShare(NEEDS, () => this.inbox.forHome(), { away: true }),
         leave = new MarkShare(() => this.inbox.forLeave(), LEAVE),
         yours = new MarkShare(() => this.inbox.forYou(), YOURS),
-        docs = new HomeShare(TO_SEND, () => this.inbox.forDocs(), { shown: docsShown, keeps: false });
+        docs = new HomeShare(TO_SEND, () => this.inbox.forDocs(), { shown: docsShown, keeps: false, away: true });
       // `yours` first, since the others count by it.
       const tellAll = (soon) => {
         for (const one of [yours, leave, home, docs]) one.tick(Date.now(), soon);
@@ -187,7 +187,13 @@ export default class SheetSide extends View {
               tellAll(owes);
               owes = false;
             });
-          } else this.inbox.card.without = 0;
+          } else {
+            this.inbox.card.without = 0;
+            // For the first look as you're back.
+            job("what needs you, behind another app", () => {
+              for (const one of [yours, home, docs]) one.tick();
+            });
+          }
         });
     }
     if (this.part === "foot") {
@@ -228,16 +234,29 @@ export default class SheetSide extends View {
       if (this.sections) this.sections.top = this.top = new TopHeading(cx, this.scroll, this.sections, onList);
       const home =
         this.agents &&
-        new HomeShare(WORK, () => {
-          if (loading()) return null;
-          const agents = this.agents.forHome();
-          return {
-            agents,
-            loose: this.sections.forHome(agents),
-            reviews: this.sections.reviews.rows,
-            listed: this.sections.inSight(),
-          };
-        });
+        new HomeShare(
+          WORK,
+          () => {
+            if (loading()) return null;
+            const agents = this.agents.forHome();
+            return {
+              agents,
+              loose: this.sections.forHome(agents),
+              reviews: this.sections.reviews.rows,
+              listed: this.sections.inSight(),
+            };
+          },
+          {
+            away: () =>
+              loading()
+                ? null
+                : [
+                    this.agents.states(),
+                    ...this.sections.reviews.rows.map(({ id, state }) => `${id} ${state}`),
+                    ...(this.sections.work.all ?? []).map(({ row, owner }) => `${row.id} ${row.state} ${owner}`),
+                  ].join("|"),
+          },
+        );
       const marks = this.agents
         ? [
             new MarkShare(() => (this.sections.log.ready ? changesNow(this.sections.log) : null), CHANGED),
@@ -269,7 +288,7 @@ export default class SheetSide extends View {
         });
       if (persist)
         cx.timer.every(250, (cx) => {
-          if (!window()?.visible) return;
+          if (!window()?.visible) return void job("the agents, behind another app", () => home?.tick());
           this.motion.seen();
           if (hushed()) return;
           this.split.still.tick(cx);

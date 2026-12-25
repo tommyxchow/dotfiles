@@ -25,11 +25,13 @@ import { InputState, ScrollHandle } from "../../test/fake-modules/gpui-base.mjs"
 import { keepRows } from "../../test/kept-rows.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 import { nameSeen } from "../../test/name-seen.mjs";
+import { sidebarTells } from "../../test/home-pages.mjs";
 import { hush } from "../../shared/quiet.js";
 import { blocksTall } from "../../shared/folded.js";
 
 // Runs what the page starts in the background until it waits on something the test doesn't give.
 const settle = () => new Promise((resolve) => setImmediate(resolve));
+sidebarTells();
 function context() {
   const cx = {
     bind_keys() {},
@@ -5957,6 +5959,67 @@ test("the list's first draw stops on a busy computer and the rest comes a moment
   assert.equal(shown(), 7, "scrolled, too");
 });
 
+test("the first draw back on the list has each row as it is by then, from another page or another tab", async () => {
+  const waits = "# One\n\nVerdict: needs you: pick one.\n",
+    its = { pane: "p1", tab: "tab1" },
+    old = NOW - 4 * 86_400_000;
+  for (const away of ["another page", "another tab"])
+    for (const [body, says] of [
+      ["# One\n\nVerdict: needs you: pick two.\n", /pick two/i],
+      ["# One\n\nVerdict: good, nothing for you.\n", /nothing for you/i],
+    ]) {
+      const files = { "new.md": "# New\n\nText.\n", "one.md": waits };
+      let saves = 0;
+      const read = () =>
+        Object.entries(files)
+          .map(([name, text]) => `${name === "one.md" ? old + saves : NOW} ${text.length} ${PLANS}/${name}`)
+          .join("\n");
+      const { docs, draw, cx } = await open(files, {
+        focused: its,
+        panes: [{ ...its, mod: "tc-docs" }],
+        shared: { "tc.docs": { since: 0, seen: {}, done: {} } },
+        exec: async () => ({ code: 0, stdout: read(), stderr: "" }),
+      });
+      docs.show(null, cx);
+      docs.isIn("p1");
+      docs.isOpen = () => true; // What waits from before yesterday is unfolded.
+      const after = [],
+        run = () => {
+          for (const fn of after.splice(0)) fn(cx);
+        },
+        tick = () => cx.ticks.forEach((fn) => fn(cx));
+      cx.timer.after = (ms, fn) => void (ms || after.push(fn));
+      cx.notify = () => {};
+      const stale = keepRows(cx, docs.rowViews, () => {
+          draw();
+          run();
+        }),
+        row = () => text(find(draw(), `doc-${key("one.md")}`));
+      assert.deepEqual(stale(), []);
+      assert.match(row(), /pick one/i, away);
+      run();
+      if (away === "another page") docs.show("home", cx);
+      else host.state.focused = { pane: "p9", tab: "tab9" };
+      if (away === "another page") draw();
+      run();
+      tick();
+      saves++;
+      files["one.md"] = body;
+      await docs.load(cx);
+      await settle();
+      tick();
+      if (away === "another page") docs.show(null, cx);
+      else host.state.focused = its;
+      const first = row();
+      run();
+      assert.doesNotMatch(first, /pick one/i, away);
+      assert.match(row(), says.source.includes("nothing") ? /One/ : says, away);
+      assert.equal(row(), first, "and it stays so");
+      run();
+      assert.deepEqual(stale(), [], away);
+    }
+});
+
 test("a right click on a doc whose card is up takes the card away, though the list never drew it", async () => {
   const { docs, cx, draw } = await open(DOCS),
     after = [];
@@ -6115,4 +6178,46 @@ test("in the list of docs a row's tooltips are drawn once the pointer is on it, 
   assert.deepEqual(tips().sort(), [`app-${id}`, `mark-${id}`]);
   points(false);
   assert.deepEqual(tips(), []);
+});
+
+test("a doc settled while the list is behind another tab isn't there in the first draw back, and one that goes in front of you shows its check", async () => {
+  const asks = (title) => `# ${title}\n\nVerdict: needs you: pick one.\n`,
+    files = { "one.md": asks("One"), "two.md": asks("Two"), "three.md": asks("Three") },
+    its = { pane: "p1", tab: "tab1" };
+  const { docs, draw, cx } = await open(files, {
+    focused: its,
+    panes: [{ ...its, mod: "tc-docs" }],
+    shared: { "tc.docs": { since: 0, seen: {}, done: {} } },
+  });
+  docs.show(null, cx);
+  docs.isIn("p1");
+  const tick = () => cx.ticks.forEach((fn) => fn(cx)),
+    cards = () =>
+      ["one", "two", "three"].filter((name) => {
+        const row = find(draw(), `doc-${key(`${name}.md`)}`);
+        return row && /pick one/i.test(text(row));
+      }),
+    settle = async (name) => {
+      files[`${name}.md`] = `# ${name}\n\nVerdict: good, nothing for you.\n`;
+      await docs.load(cx);
+    };
+  assert.deepEqual(cards(), ["one", "two", "three"]);
+  host.state.focused = { pane: "p9", tab: "tab9" };
+  tick();
+  await settle("one");
+  tick();
+  host.state.focused = its;
+  const first = draw();
+  assert.match(text(find(first, "docs-list")), /^(?:(?!need).)*2 docs? need you/s, "nor counted");
+  assert.deepEqual(
+    docs.motion.lists.get("needs").was.map(({ title }) => title),
+    ["Two", "Three"],
+  );
+  await settle("two");
+  draw();
+  assert.deepEqual(
+    docs.motion.lists.get("needs").was.map(({ title }) => title),
+    ["Two", "Three"],
+    "its check shows",
+  );
 });

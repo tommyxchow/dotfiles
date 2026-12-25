@@ -183,11 +183,12 @@ export class HomeSkeleton {
     this.kept = { ...this.kept, side: px };
     this.changed = true;
   }
-  // `ready` says whether the log has been read, and `docs` whether they have.
-  start(cx, ready, docs) {
+  // `ready` says whether the log has been read, and `docs` whether they have. `unsure` says that something is kept of what needs you, which
+  // the sidebar only has to look at again: its room waits empty for that moment, with no bars to come and go.
+  start(cx, ready, docs, unsure = () => false) {
     this.wait.start(cx, () => !ready());
     this.docsWait.start(cx, () => !docs());
-    this.needsWait.start(cx, () => !this.hasNeeds);
+    this.needsWait.start(cx, () => !this.hasNeeds && !unsure());
     cx.timer.after(GIVES_UP, (cx) => {
       this.over = true;
       if (!ready() || !docs() || !this.hasNeeds) cx.notify();

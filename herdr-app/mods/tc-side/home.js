@@ -1,10 +1,10 @@
 // What the tab bar needs of the sidebar, at the end, and before it what the Home and Agents pages show of it
-// (shared/home-data.js), told to them while either is on screen. Once a second, sooner as the last thing in the Inbox is dealt with or the rows in
+// (shared/home-data.js), told to them also while neither is on screen, so the first look at one never has a question that's settled. Once a second, sooner as the last thing in the Inbox is dealt with or the rows in
 // sight here change, and only when something in it changed or a minute has gone by. An agent at work changes something every
 // second or two, and a write to Herdr's shared state draws every panel, so that gets it once a minute, for a Home that opens
 // with Herdr, before the sidebar has said anything.
 
-import { shared } from "herdr";
+import { shared, window } from "herdr";
 import { ASKING, STALE_MS } from "./shared/home-data.js";
 import { inDraw, setShared } from "./shared/one-read.js";
 import { shownPages } from "./shared/pages.js";
@@ -22,20 +22,31 @@ const homeShown = () =>
 
 export class HomeShare {
   // `read` gives what `key` holds, or null while that can't be told, which leaves the last of it there. `shown` says whether a page that
-  // wants it is up. Without `keeps` it's never in Herdr's shared state, for what no page needs before the sidebar has said it.
-  constructor(key, read, { shown = homeShown, keeps = true } = {}) {
+  // wants it is up, which none is behind another app. With none up it's told as well: `away` gives what of it can't be old when one comes up, and it's read only once that's
+  // another, or with `true` each time, for what's quick to read. Without `keeps` it's never in Herdr's shared state, for what no page needs
+  // before the sidebar has said it.
+  constructor(key, read, { shown = homeShown, keeps = true, away = null } = {}) {
     this.key = key;
     this.read = read;
     this.shown = shown;
     this.keeps = keeps;
+    this.away = away;
     this.looked = 0;
     this.told = 0;
     this.kept = 0; // When it last went in Herdr's shared state.
   }
   // `soon` for what can't wait for its second, and `ahead` for a page that's about to open.
   tick(now = Date.now(), soon = false, ahead = false) {
-    if ((!soon && now - this.looked < EVERY_MS) || !(ahead || this.shown())) return;
+    if (!soon && now - this.looked < EVERY_MS) return;
+    const shown = ahead || (window()?.visible !== false && this.shown());
+    if (!shown && !this.away) return;
     this.looked = now;
+    if (shown) this.stands = null; // It's told more then than this has heard of.
+    else if (this.away !== true) {
+      const stands = inDraw(this.away);
+      if (stands === null || stands === this.stands) return;
+      this.stands = stands;
+    }
     const value = inDraw(this.read),
       said = JSON.stringify(value);
     if (value === null || (said === this.said && now - this.told < AGAIN_MS)) return;
@@ -45,7 +56,7 @@ export class HomeShare {
     if (said !== this.said || now - this.told >= STALE_MS) wake(this.key);
     this.said = said;
     this.told = now;
-    if (!this.keeps || now - this.kept < AGAIN_MS) return;
+    if (!shown || !this.keeps || now - this.kept < AGAIN_MS) return;
     setShared(this.key, all);
     this.kept = now;
   }

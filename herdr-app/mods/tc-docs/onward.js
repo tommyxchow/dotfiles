@@ -12,7 +12,7 @@ export function inboxAsks(now = Date.now()) {
   return has && now - has.at < STALE_MS ? has.asks : [];
 }
 
-// Whether the sidebar has said what it has. It only does while Docs is on screen, so just after that opened it may not have yet.
+// Whether the sidebar has said what it has. It hasn't yet just after Herdr starts.
 export const knowsAsks = (now = Date.now()) => now - (told(TO_SEND)?.at ?? 0) < STALE_MS;
 
 // What's kept is newer than what the sidebar last said. One asked in no doc is kept there alone.

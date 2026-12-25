@@ -5,8 +5,8 @@
 import { shared } from "herdr";
 import { told } from "./tell.js";
 
-// Both are shared only while a Home is on screen, with `at`, when the sidebar last said so: it says it again each
-// minute, so one older than this is from a sidebar that stopped, like one hidden since Herdr started.
+// Both have `at`, when the sidebar last said so. While a Home is on screen it says it again each minute, so one older than this is from a
+// sidebar that stopped, like one hidden since Herdr started.
 export const STALE_MS = 3 * 60_000;
 // The last the sidebar said under `key` below: as it told it (tell.js), or from before Herdr last started, as shared state has it.
 export const homeData = (key) => told(key) ?? shared(key) ?? null;

@@ -3296,3 +3296,35 @@ test("a long dictation into a question's note ends with its last words in sight"
     { input } = page.docs.answers.notes.get(`${KEY}|${page.q[0]}`);
   assert.ok(paste(input, "word ".repeat(700), page.cx) > 0);
 });
+
+test("a doc's question that's settled while you're on another page or in another tab isn't there in the first draw back", async () => {
+  const its = { pane: "p1", tab: "tab1" },
+    page = await open({ focused: its, panes: [{ ...its, mod: "tc-docs" }] }),
+    { docs, cx, files } = page,
+    first = page.choice(0, "a");
+  docs.isIn("p1");
+  const tick = () => cx.ticks.forEach((fn) => fn(cx)),
+    settle = async () => {
+      files["picks.md"] = "# Picks\n\nVerdict: good, nothing for you.\n\nAll built.\n";
+      await docs.load(cx);
+    };
+  assert.ok(page.at(first));
+  docs.showPage("home", cx);
+  page.draw();
+  await settle();
+  docs.show(KEY, cx);
+  const tree = page.draw();
+  assert.equal(find(tree, first), null);
+  assert.equal(text(find(tree, `float-${docs.doc().key}-in`)), "Comment", "nor does its bar offer an answer");
+
+  const again = await open({ focused: its, panes: [{ ...its, mod: "tc-docs" }] });
+  again.docs.isIn("p1");
+  assert.ok(again.at(again.choice(0, "a")));
+  host.state.focused = { pane: "p9", tab: "tab9" };
+  again.cx.ticks.forEach((fn) => fn(again.cx));
+  again.files["picks.md"] = "# Picks\n\nVerdict: good, nothing for you.\n\nAll built.\n";
+  await again.docs.load(again.cx);
+  host.state.focused = its;
+  assert.equal(again.at(again.choice(0, "a")), null);
+  tick();
+});

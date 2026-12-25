@@ -2973,9 +2973,9 @@ test("a row of the Inbox draws again only when what's on it changed, and its Sen
     if (one) told.push([...inbox.parts.views].find(([, own]) => own.entity === one)?.[0]);
     return notify(one);
   };
-  for (let i = 0; i < 3; i++) row("inbox-list");
+  for (let i = 0; i < 3; i++) text(row("inbox-list")); // Its words, since a row here only draws once it's looked at.
   told.length = 0;
-  row("inbox-list");
+  text(row("inbox-list"));
   assert.deepEqual(told, [], "nothing changed");
 
   press("question-row-10", "choice-10-b", "question-row-10");

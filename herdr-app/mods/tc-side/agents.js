@@ -1411,6 +1411,18 @@ export class AgentList {
     return Object.fromEntries([...others, ...tabbed]);
   }
 
+  // How each agent stands, and what one that stopped asks, as one string, which is another as soon as one comes, goes or changes.
+  states() {
+    const now = this.current(terminals()),
+      theirs = this.hqs(now).map(({ terminal: k, status }) => ({ address: k.address, status }));
+    return [...now.list, ...theirs]
+      .map(({ address, status }) => {
+        const k = this.byAddr.get(address);
+        return `${address} ${this.marked(k, status)} ${status === "blocked" ? this.says(k, status) : ""}`;
+      })
+      .join("|");
+  }
+
   // The agent's own name wins over its tab's: two sessions sharing a tab would otherwise read the same.
   ownName(a) {
     const k = this.byAddr.get(a.address);

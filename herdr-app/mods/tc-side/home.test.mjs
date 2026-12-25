@@ -1011,7 +1011,8 @@ test("one set aside stays so as HQ takes up its doc's question, and as HQ closes
 });
 
 test("a Send from a page that has gone on since is taken however late, and one from a card isn't", async () => {
-  const files = { "board.md": "## Needs you\n- **5.** hq: push it? a (pick) yes, it's green / b no.\n" };
+  const { docsShown } = await loadMod("tc-side/home.js"),
+    files = { "board.md": "## Needs you\n- **5.** hq: push it? a (pick) yes, it's green / b no.\n" };
   for (const late of [false, true]) {
     const { side, tick } = await part("inbox", { files });
     tick();
@@ -1023,7 +1024,7 @@ test("a Send from a page that has gone on since is taken however late, and one f
     const [group] = side.inbox.answers().groups,
       { pick = null } = side.inbox.answering.answer(group.asks[0]);
     assert.equal(pick, late ? "a" : null);
-    assert.equal(told(TO_SEND) ?? null, null, "Docs isn't up");
+    assert.ok(!docsShown(), "Docs isn't up");
   }
 });
 
@@ -1053,4 +1054,66 @@ test("three questions or more with no pick have a button that goes through them,
   assert.equal(four.says(), "Go through 4");
   pick("2");
   assert.equal(four.says(), null);
+});
+
+test("what needs you is told as it changes also while no Home is on screen, so the first look at one is right", async () => {
+  const files = {
+      "board.md":
+        "## Needs you\n\n- 41. nav: push it? (a, pick: yes / b: no)\n- 42. tabs: which one? (a, pick: big / b: small)\n",
+    },
+    { side, cx, tick } = await part("inbox", { files }),
+    now = () => homeData(NEEDS).items.map(({ number }) => number);
+  tick();
+  side.render(cx);
+  assert.deepEqual(now(), ["41", "42"]);
+  host.state.shared["tc.docs.shows"] = {};
+  const kept = host.state.shared[NEEDS];
+  side.inbox.board = { ...side.inbox.board, questions: side.inbox.board.questions?.slice(1) };
+  side.inbox.questions = side.inbox.questions.slice(1);
+  tick();
+  assert.deepEqual(now(), ["42"]);
+  assert.equal(host.state.shared[NEEDS], kept, "without a write that draws every panel");
+  const { at } = homeData(NEEDS);
+  tick();
+  assert.equal(homeData(NEEDS).at, at, "and nothing while it's the same");
+  host.state.window = { ...host.state.window, visible: false };
+  side.inbox.questions = [];
+  host.state.shared["tc.docs.shows"] = { t9: "home" };
+  tick(70_000);
+  assert.deepEqual(now(), [], "nor does it wait for the window to be back");
+  assert.equal(host.state.shared[NEEDS], kept, "and nobody sees a Home behind another app");
+  assert.deepEqual(told(TO_SEND).asks, [], "nor does Next on a doc offer one");
+});
+
+test("how an agent stands is told as it changes also while no Home is on screen", async () => {
+  const { side, tick } = await part("agents", { workers: [worker("nav")] }),
+    stands = () => homeData(WORK).agents.find(({ name }) => name === "nav").state;
+  tick();
+  assert.equal(stands(), "idle");
+  host.state.shared["tc.docs.shows"] = {};
+  const kept = host.state.shared[WORK];
+  host.state.terminals = host.state.terminals.map((k) => (k.name === "nav" ? { ...k, status: "blocked" } : k));
+  tick();
+  assert.equal(stands(), "blocked");
+  assert.equal(host.state.shared[WORK], kept, "without a write that draws every panel");
+  // What it came to while a Home was up counts too, though it's back where it was by the time that's gone.
+  const nav = (status) => {
+    host.state.terminals = host.state.terminals.map((k) => (k.name === "nav" ? { ...k, status } : k));
+  };
+  nav("working");
+  tick();
+  host.state.shared["tc.docs.shows"] = { t9: "home" };
+  nav("blocked");
+  tick();
+  assert.equal(stands(), "blocked");
+  host.state.shared["tc.docs.shows"] = {};
+  nav("working");
+  tick();
+  assert.equal(stands(), "working");
+  const review = { id: "review-1", name: "Tax", state: "open", url: "https://x/pull/8" };
+  for (const rows of [[review], []]) {
+    Object.defineProperty(side.sections.reviews, "rows", { value: rows, configurable: true });
+    tick();
+    assert.deepEqual(homeData(WORK).reviews, rows, "nor is a review you gave still asked for");
+  }
 });

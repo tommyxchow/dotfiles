@@ -34,6 +34,7 @@ import { CUSTOM } from "./shared/custom.js";
 import { factsOf } from "./shared/day-facts.js";
 import { dayOf } from "./shared/activity.js";
 import { NEEDS, STALE_MS, WORK, homeData } from "./shared/home-data.js";
+import { told } from "./shared/tell.js";
 import { Pressed } from "./answer-rows.js";
 import { textPx } from "./shared/lines.js";
 import { TEXT } from "./shared/look.js";
@@ -229,7 +230,7 @@ export class HomePage {
       },
     };
     this.scrolls = new Map([HOME, AGENTS].map((id) => [id, ScrollHandle.new()]));
-    this.awake = this.ticked = Date.now();
+    this.made = this.awake = this.ticked = Date.now();
     this.parade = new Parade();
     this.skeleton = new HomeSkeleton();
   }
@@ -255,7 +256,13 @@ export class HomePage {
   atTop(looking) {
     return looking && this.scrolls.get(HOME).offset().y < HIGH / 2;
   }
-  leave() {
+  // As you go to another page, or while the tab is behind another.
+  away(motion, cx) {
+    this.forgetLeaving(motion); // What's dealt with meanwhile isn't there as you come back, not even to show its check.
+    this.views.away(cx);
+  }
+  leave(motion, cx) {
+    this.away(motion, cx);
     this.views.putOut();
     this.held.drop();
     this.heldRows.drop();
@@ -319,11 +326,17 @@ export class HomePage {
     } // The pointer left while it was away.
     this.ticked = now;
   }
+  // What needed you before Herdr started can have been settled since, and only shared state still has that. So none of it is drawn while the
+  // sidebar is still to look, and its room is held meanwhile (home-skeleton.js), so nothing moves as it comes. One that's hidden may never.
+  said(key, now = Date.now()) {
+    const waits = key === NEEDS && (sidebarOpen() || now - this.made < AWAKE_MS);
+    return waits ? (told(NEEDS) ?? null) : homeData(key);
+  }
   // What the sidebar shared, or { stale } when it plainly stopped. Just back on screen, the last of it stays up until the
   // sidebar has had its moment to say it again, which for an open one as Herdr starts lasts until the skeleton gives up. One that never said
   // what needs you has had it.
   fresh(key, now = Date.now()) {
-    const it = homeData(key),
+    const it = this.said(key, now),
       { over, hasNeeds } = this.skeleton,
       isBack = now - this.awake < AWAKE_MS && (it || key !== NEEDS || !(over || hasNeeds));
     return (it && now - it.at < STALE_MS) || isBack || (!over && sidebarOpen())
@@ -341,7 +354,7 @@ export class HomePage {
   }
   // Whether the sidebar has said what needs you, or is hidden and can't. An open one may only be slow, so that waits until the skeleton gives up.
   knowsNeeds() {
-    return Boolean(homeData(NEEDS)) || (!sidebarOpen() && Boolean(this.fresh(NEEDS)));
+    return Boolean(this.said(NEEDS)) || (!sidebarOpen() && Boolean(this.fresh(NEEDS)));
   }
   isStale() {
     return [NEEDS, WORK].some((key) => this.fresh(key)?.stale);
@@ -351,7 +364,9 @@ export class HomePage {
   part(t, view, part, cx, id = part.name) {
     const { spare } = view,
       { used } = spare;
-    if (!this.round.has(id, view.motion)) return this.asItWas(t, view, part, id);
+    // One that's old from being away has its turn however late, as its view draws again anyway, and would draw what was true before.
+    if (!this.round.has(id, view.motion) && !(this.views.isOld(id) && this.round.skips !== id))
+      return this.asItWas(t, view, part, id);
     const el = this.drawn(t, view, part, cx, id);
     this.had.set(id, { any: Boolean(el), used: spare.used - used });
     return this.lateIn(t, view, part, el);

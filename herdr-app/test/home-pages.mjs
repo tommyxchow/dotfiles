@@ -2,6 +2,7 @@
 // a test never counts as time gone by.
 import { host, find, loadMod, nested } from "./fake-host.mjs";
 import { RAW } from "./fake-modules/gpui-kit.mjs";
+const { NEEDS } = await import("../shared/home-data.js");
 
 export const TERMINAL = { pane: "p1", tab: "t1", terminal: "k1" },
   PAGE = { pane: "p2", tab: "t1", mod: "tc-docs" };
@@ -28,8 +29,17 @@ export function later(ms, fn) {
   return ran;
 }
 
+// Has a sidebar at work tell the pages what needs you, as a test puts it in shared state. With `false` it hasn't looked yet.
+export function sidebarTells(tells = true) {
+  const { by } = (globalThis.tcTold ??= { news: 0, by: new Map() });
+  by.delete(NEEDS);
+  by.get = (key) =>
+    Map.prototype.get.call(by, key) ?? (key === NEEDS && tells ? host.state.shared?.[NEEDS] : undefined);
+}
+
 // `state` is the window's: its panes, sessions and what the sidebar shared. `now` is for a test whose words depend on the day.
-export async function homePage({ page = "home", width = 1490, height = 1000, now, ...state } = {}) {
+// What needs you counts as told by a sidebar at work, unless Herdr has `justBegan`.
+export async function homePage({ page = "home", width = 1490, height = 1000, now, justBegan = false, ...state } = {}) {
   const at = (began = now ?? Math.max(real(), began)),
     every = [],
     opened = [],
@@ -42,6 +52,7 @@ export async function homePage({ page = "home", width = 1490, height = 1000, now
     ...state,
   });
   localStorage.setItem("active", page);
+  sidebarTells(!justBegan);
   const cx = {
     bind_keys() {},
     new: (View, props) => nested(View, props, cx),

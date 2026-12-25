@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod, find, nested, text } from "../test/fake-host.mjs";
+import { keepRows } from "../test/kept-rows.mjs";
 
 const { Round, RowViews, onView } = await loadMod("../shared/row-views.js"),
   { HoverCards } = await loadMod("../shared/hover-card.js"),
@@ -318,4 +319,94 @@ test("a list too long for one draw of a slow computer shows a little at a time, 
   for (let i = 0; i < 3; i++) draw();
   assert.equal(draw().trim(), ids.join(" "));
   assert.ok(longest < 50, `${longest}ms, and Herdr stops a draw at 50`);
+});
+
+test("a kept row that was away still shows in a draw with no time for it, and is told in the next one", () => {
+  host.reset({});
+  const views = new RowViews(["a"]),
+    waits = [],
+    told = [];
+  const cx = {
+    new: (View, props) => nested(View, props, cx),
+    notify: (one) => told.push(one),
+    spawn() {},
+    timer: { after: (_ms, fn) => waits.push(fn) },
+  };
+  views.ahead(cx);
+  const own = views.views.get("a"),
+    draw = (row) => {
+      const t = new Motion().on(theme(), cx),
+        el = views.drawing(cx, () => div().children([row(t)].filter(Boolean)));
+      const says = text(el);
+      waits.splice(0).forEach((fn) => fn(cx));
+      return says;
+    };
+  const saying = (word) => (t) => views.row(t, "a", () => div().child(word), { look: word });
+  draw(saying("old"));
+  told.length = 0;
+  views.away(cx);
+  views.away(cx);
+  assert.deepEqual(told, [own.entity], "once, however long it's away");
+  assert.equal(
+    draw(() => views.still("a")),
+    "old",
+    "its room isn't left empty",
+  );
+  assert.equal(draw(saying("new")), "new");
+});
+
+test("rows that all changed while the list was away are drawn within its limits, never with their old words", () => {
+  host.reset({});
+  const views = new RowViews(),
+    waits = [],
+    ids = Array.from({ length: 12 }, (_, i) => `r${i}`);
+  let asked = 0;
+  const cx = {
+    new: (View, props) => nested(View, props, cx),
+    notify: (one) => void (one || asked++),
+    spawn() {},
+    timer: { after: (_ms, fn) => waits.push(fn) },
+  };
+  const run = () => waits.splice(0).forEach((fn) => fn(cx));
+  let inList = 0;
+  const list = (word) => {
+    inList = 0;
+    const t = new Motion().on(theme(), cx),
+      row = (id) =>
+        views.row(
+          t,
+          id,
+          (its) => {
+            if (its === t) inList++;
+            return div().child(`${word} `);
+          },
+          { look: word, tall: 40 },
+        );
+    return views.drawing(cx, () => div().children(ids.map(row)), { most: 3 });
+  };
+  const stale = keepRows(cx, views, () => {
+    list("old");
+    run();
+  });
+  assert.deepEqual(stale(), []);
+  views.away(cx);
+  const cutOff = text(list("new")); // Herdr stopped this one, so what it put off never comes.
+  waits.length = 0;
+  for (const says of [cutOff, text(list("new"))]) {
+    assert.equal(inList, 3);
+    assert.equal(says.trim(), "new new new", "the others leave their room");
+  }
+  asked = 0;
+  run();
+  assert.equal(asked, 1, "the list is asked once more, for those");
+  assert.equal(text(list("new")).match(/new/g).length, 12);
+  assert.equal(inList, 0, "each in its own view again");
+  run();
+
+  // One that has drawn itself since, like under the pointer, keeps its view, and so the card that's up on it.
+  views.away(cx);
+  const { entity } = views.views.get("r0");
+  cx.notify(entity);
+  void text(entity);
+  assert.equal(views.views.get("r0").old, false);
 });

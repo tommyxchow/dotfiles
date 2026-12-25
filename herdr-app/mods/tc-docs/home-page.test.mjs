@@ -1054,11 +1054,19 @@ test("until it knows what needs you, Home's top has the room it had, with a bar 
   assert.equal(style(next.at("late-needs"), "h"), undefined);
   assert.ok(next.at("needs-question 4-card"));
 
-  // As Herdr starts, what it kept from the last time stays up while an open sidebar is still to say it again.
+  // As Herdr starts, what needed you last time can be settled by now, so its room waits for the sidebar to say it again.
   const old = { at: Date.now() - 10 * 3_600_000 },
-    again = await mod({ ...shared({ ...asks([answered("5")]), ...old }, { ...work(), ...old }), ...size });
-  again.it.awake -= 5000;
-  assert.ok(again.at("needs-question 5-card"));
+    again = await mod({
+      ...shared({ ...asks([answered("5")]), ...old }, { ...work(), ...old }),
+      ...size,
+      justBegan: true,
+    });
+  for (const ms of [0, 5000]) {
+    again.it.awake -= ms;
+    assert.equal(again.at("needs-question 5-card"), null);
+    assert.equal(again.it.knowsNeeds(), false);
+    assert.doesNotMatch(text(again.at("section-needs") ?? again.at("late-needs")), /need|tell/);
+  }
   again.it.skeleton.over = true;
   assert.match(text(again.at("section-needs")), /^Can't tell what needs you/);
 
@@ -2832,7 +2840,7 @@ test("a link of a request opens or copies from its own view", async () => {
   assert.equal(copied.length, 1);
 });
 
-test("back on Home, what you dealt with meanwhile shows its check, and what went before that doesn't come back", async () => {
+test("back on Home, what was dealt with meanwhile isn't there in the first draw either, from another page or another tab", async () => {
   const three = ["1", "2", "3"].map(askOf),
     page = await apart(shared(asks(three), work())),
     deal = (left, ...went) => {
@@ -2843,20 +2851,18 @@ test("back on Home, what you dealt with meanwhile shows its check, and what went
   await page.settle();
   deal(three.slice(1), "1");
   page.show("home");
+  assert.equal(cardsOf(page), "23", "from another page");
   await page.settle();
-  assert.equal(cardsOf(page), "123", "with its check");
-  const now = Date.now;
-  Date.now = () => now() + 4000;
-  await page.settle();
-  assert.equal(cardsOf(page), "23", "and then it goes");
-  page.show(null);
-  await page.settle();
+  assert.equal(cardsOf(page), "23");
+  const here = host.state.focused;
+  host.state.focused = { tab: "t2", pane: "p9" };
+  page.soon();
   deal(three.slice(2), "1", "2");
-  page.show("home");
-  assert.equal(cardsOf(page), "23");
-  await page.settle();
-  assert.equal(cardsOf(page), "23");
-  Date.now = now;
+  page.soon();
+  host.state.focused = here;
+  assert.equal(cardsOf(page), "3", "from another tab");
+  deal([], "1", "2", "3");
+  assert.equal(cardsOf(page), "3", "and one that goes in front of you shows its check");
 });
 
 // Home with something in every section, whose views keep what they drew as Herdr's do. `pageDraws` counts the draws asked of the page.
@@ -2976,6 +2982,92 @@ test("the pointer over anything on Home draws the section it's in and never the 
   for (const id of page.views.keys()) hovers += pointAt(page, id, true);
   assert.ok(hovers > 40, `${hovers} things light up or say more`);
   assert.equal(page.pageDraws(), from);
+});
+
+test("the first draw back on Home has what's true by then in every section, and so do those after it", async () => {
+  for (const away of ["another page", "another tab"]) {
+    const page = await everySection(),
+      here = host.state.focused,
+      needs = () => text(page.views.get("needs").entity);
+    assert.match(needs(), /Which 1/);
+    if (away === "another page") page.docs.showPage("activity", page.cx);
+    else host.state.focused = { tab: "t2", pane: "p9" };
+    page.soon();
+    need([askOf("7")], { went: ["question 1"] });
+    host.state.shared[WORK] = { ...host.state.shared[WORK], loose: [] };
+    page.soon();
+    if (away === "another page") page.docs.showPage("home", page.cx);
+    else host.state.focused = here;
+    // As on a busy computer, where the parts after the first few wait for the next draw.
+    page.docs.render(page.cx);
+    assert.match(needs(), /Which 7/, away);
+    assert.doesNotMatch(needs(), /Which 1/, away);
+    page.moment();
+    assert.deepEqual(page.stale(), [], away);
+    assert.match(needs(), /Which 7/, away);
+    need([askOf("8")]);
+    assert.deepEqual(page.stale(), [], away);
+    assert.match(needs(), /Which 8/, "and it goes on");
+  }
+});
+
+test("what needs you is there also after a reload of the page alone, however long ago the sidebar said it", async () => {
+  const page = await mod(shared({ ...asks([askOf("1")]), at: Date.now() - 50_000 }, work()));
+  assert.equal(cardsOf(page), "1");
+  assert.equal(page.it.knowsNeeds(), true);
+});
+
+test("back on Home on a busy computer, an agent you answered meanwhile isn't asking in any draw", async () => {
+  const page = await everySection(),
+    stands = (state, says) => {
+      const was = host.state.shared[WORK];
+      host.state.shared[WORK] = { ...was, agents: [agent("nav", state, { says }), agent("free", "working")] };
+    },
+    agents = () => text(page.views.get("agents").entity);
+  stands("blocked", "Shall I push it?");
+  assert.deepEqual(page.stale(), []);
+  assert.match(agents(), /Shall I push it/);
+  page.docs.showPage("activity", page.cx);
+  stands("working", "Pushing now");
+  page.docs.showPage("home", page.cx);
+  Object.defineProperty(page.docs.motion, "spent", { get: () => 25, configurable: true });
+  for (let i = 0; i < 5; i++) {
+    page.docs.render(page.cx);
+    assert.doesNotMatch(agents(), /Shall I push it/, `draw ${i + 1}`);
+    page.moment();
+  }
+});
+
+test("as Herdr starts, what needs you waits in its room with no bars, and a hidden sidebar's last word is drawn once it had its moment", async () => {
+  const its = () => ({ ...shared({ ...asks([askOf("1")]), at: Date.now() - 20_000 }, work()), justBegan: true }),
+    page = await mod(its());
+  page.draw();
+  const waits = [];
+  page.it.skeleton.start(
+    { notify() {}, timer: { after: (ms, fn) => ms <= 400 && waits.push(fn) } },
+    () => true,
+    () => true,
+    () => Boolean(host.state.shared[NEEDS]),
+  );
+  waits.forEach((fn) => fn(page.cx));
+  assert.equal(page.at("needs-loading"), null);
+  const hidden = await mod({
+    ...its(),
+    layout: { id: "root", children: [{ id: "sidebar", hidden: true, size: { px: 430 } }] },
+  });
+  assert.equal(cardsOf(hidden), "");
+  const asked = (ms) =>
+    later(ms, () => {
+      const from = hidden.drew();
+      hidden.soon();
+      return hidden.drew() - from;
+    });
+  assert.equal(asked(2000), 0);
+  assert.ok(asked(3100) > 0, "it's asked to draw");
+  assert.equal(
+    later(3100, () => cardsOf(hidden)),
+    "1",
+  );
 });
 
 test("the pointer over the Agents page's cards, steps or table draws those and never the page", async () => {
