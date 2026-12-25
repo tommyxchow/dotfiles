@@ -49,7 +49,7 @@ import { sessionName } from "./shared/sessions.js";
 import { codeWords, codeWordsPx } from "./shared/code-font.js";
 import { floatBar, floatCorner, floatSteps } from "./shared/float-bar.js";
 import { TEXT, ROW, ICON, UI_FONT, lookOf } from "./shared/look.js";
-import { foldArrow, gapArrow, lights } from "./shared/motion.js";
+import { foldArrow, gapArrow, lights, putOut } from "./shared/motion.js";
 import { offersCopy } from "./shared/open-menu.js";
 import { goesTo, isFolder, isOtherAddress, mayBeFolder, openOrSay, partsOf } from "./shared/open-file.js";
 import { openOut, outArrow } from "./shared/outward.js";
@@ -1103,7 +1103,7 @@ export class Reader {
           .gap(8)
           .items_start()
           .rounded(lookOf(t).corner)
-          .map(offersCopy("Copy commit hash", commit.sha))
+          .map(offersCopy("Copy commit hash", commit.sha, { leaving: (cx) => putOut(t, cx) }))
           .when(body, (e) =>
             e
               .cursor_pointer()

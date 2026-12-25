@@ -187,6 +187,21 @@ test("Changes opens in Reader, saying what the branch does and giving each file 
   assert.deepEqual(lines(page), ["Mguide.mdSetup+1−1", "Anotes.mdNew+3", "Dold.jsDeleted−1", "Msave.jssave+1−1"]);
 });
 
+test("a right click on a commit puts its row out, or it stays lit once the menu has closed", async () => {
+  const { draw, cx } = await open(),
+    row = () =>
+      findAll(draw(), (el) => el.handlers?.["on_mouse_down right"] && /Say to install twice/i.test(text(el)))[0],
+    light = () => findAll(row(), (el) => /-lit$/.test(el.elementId ?? ""))[0],
+    // What nobody points at has the same fill as the one that was put out.
+    fill = () => style(light(), "opacity");
+  const atRest = fill();
+  light().handlers.on_hover(true, cx);
+  assert.notDeepEqual(fill(), atRest);
+  row().handlers["on_mouse_down right"]({ position: { x: 90, y: 400 } }, cx);
+  assert.deepEqual(fill(), atRest);
+  assert.equal(host.ran.at(-1)[0], "openOverlay");
+});
+
 test("a doc's change shows as its page, old words above new, and code under the function it's in", async () => {
   const { items, draw } = await open();
   const of = (path) =>
