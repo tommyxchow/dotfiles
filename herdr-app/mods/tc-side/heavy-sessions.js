@@ -16,6 +16,7 @@ import { closeSession, sessionAsks } from "./shared/close-tab.js";
 import { Twice, againWords } from "./shared/close-twice.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { duration } from "./shared/format.js";
+import { drawnPx } from "./shared/lines.js";
 import { ICON, ROW, TEXT, lookOf } from "./shared/look.js";
 import { lights } from "./shared/motion.js";
 import { LOOK_MS, isShell, keeps, lookAt, shortWhy } from "./shared/session-stands.js";
@@ -52,7 +53,8 @@ const nameOf = (k) =>
 // A row of either list before it's known, sized like one that is: its icon, its name, a short word and its size.
 const STANDS = 92,
   NAMES = [132, 104, 148, 92, 118];
-export const barRows = (t, n, icon = true) =>
+// `real` is what came: { name, says } for each, as words.
+export const barRows = (t, n, icon = true, real = []) =>
   v_flex().children(
     Array.from({ length: n }, (_, i) =>
       fainter(h_flex(), i)
@@ -67,9 +69,9 @@ export const barRows = (t, n, icon = true) =>
             .min_w(0)
             .gap(4)
             .children(icon ? [block(t, ICON, ICON, 4)] : [])
-            .child(bar(t, NAMES[i % NAMES.length], TEXT, LINE_PX)),
+            .child(bar(t, real[i] ? drawnPx(real[i].name, TEXT) : NAMES[i % NAMES.length], TEXT, LINE_PX)),
         )
-        .child(bar(t, icon ? STANDS : 40, TEXT, LINE_PX).flex_none())
+        .child(bar(t, real[i]?.says ? drawnPx(real[i].says, TEXT) : icon ? STANDS : 40, TEXT, LINE_PX).flex_none())
         .child(
           h_flex()
             .w(SIZE_PX)
@@ -259,7 +261,15 @@ export class HeavySessions {
                     ? rows.map((one) => this.row(t, one, live.get(one.address), all, now))
                     : [h_flex().h(ROW).px(8).items_center().text_color(t.dim).child(none)],
                 ),
-              () => barRows(t, live.size ? room : 0),
+              (come) =>
+                barRows(
+                  t,
+                  live.size ? room : 0,
+                  true,
+                  come
+                    ? rows.map((one) => ({ name: live.has(one.address) ? nameOf(live.get(one.address)) : one.name }))
+                    : [],
+                ),
             ),
           ),
       );

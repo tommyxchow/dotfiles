@@ -41,7 +41,7 @@ import { hash, resolvePath, sectionOf } from "./shared/markdown.js";
 import { imageCopier, pictureIn, waits } from "./shared/doc-images.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { count, day, momentTip, thousands } from "./shared/format.js";
-import { folderIn, textPx } from "./shared/lines.js";
+import { drawnPx, folderIn, textPx } from "./shared/lines.js";
 import { hung, iconButton, textButton } from "./shared/buttons.js";
 import { columnOf } from "./shared/width-switch.js";
 import { statusColor } from "./shared/status.js";
@@ -1078,16 +1078,19 @@ export class Reader {
   }
 
   // The page before it's read: its title and what that's from, the list of its files, and the first one's change.
-  bars(t) {
+  bars(t, come) {
     const { left, column } = this.across(),
-      size = titleSize(column);
+      size = titleSize(column),
+      { files } = this.panel,
+      title = come && this.page?.summary?.title,
+      source = come && this.page?.summary && this.sourceOf(this.page.summary);
     return v_flex()
       .pl(left)
       .w(left + column)
       .child(div().h(32))
-      .child(bar(t, Math.min(column * 0.6, 340), size, Math.round(size * 1.15)))
+      .child(bar(t, title ? drawnPx(title, size) : Math.min(column * 0.6, 340), size, Math.round(size * 1.15)))
       .child(div().h(8))
-      .child(bar(t, Math.min(column * 0.5, 270), TEXT, Math.round(TEXT * 1.5)))
+      .child(bar(t, source ? drawnPx(source, TEXT) : Math.min(column * 0.5, 270), TEXT, Math.round(TEXT * 1.5)))
       .child(div().h(38))
       .child(
         h_flex()
@@ -1107,7 +1110,7 @@ export class Reader {
               div()
                 .flex_1()
                 .min_w(0)
-                .child(bar(t, wide, TEXT, 32)),
+                .child(bar(t, come && files[i] ? drawnPx(files[i].path.split("/").at(-1), TEXT) : wide, TEXT, 32)),
             )
             .child(bar(t, 44, TEXT, 32).flex_none()),
         ),
@@ -1119,9 +1122,10 @@ export class Reader {
       .child(fainter(div(), 5).child(block(t, column, 150, CARD_RADIUS)));
   }
 
-  title(t, column) {
-    const { title, from, number, url, commits, at, session, note, compare } = this.page.summary,
-      unpushed = compare === "unpushed" && Boolean(from);
+  // Where the page's words are from.
+  sourceOf({ from, number, commits, at, session, note, compare }) {
+    if (compare === "unpushed" && from)
+      return `${at ? `Committed ${day(at, { spelled: true })}, not` : "Not"} on GitHub yet${note}`;
     const source =
       {
         pull: `From pull request #${number}`,
@@ -1129,6 +1133,10 @@ export class Reader {
         commits: `From ${thousands(commits.length)} commit messages`,
         session: `From what ${session} last said`,
       }[from] ?? "No commit or pull request describes this yet";
+    return `${source}${at ? `, ${day(at, { spelled: true })}` : ""}${note}`;
+  }
+  title(t, column) {
+    const { title, url, at } = this.page.summary;
     return div()
       .w(column)
       .pt(32)
@@ -1153,11 +1161,7 @@ export class Reader {
                   .hover((s) => s.text_color(t.foreground))
                   .on_click((_e, cx) => openOut(url, cx)),
               )
-              .child(
-                unpushed
-                  ? `${at ? `Committed ${day(at, { spelled: true })}, not` : "Not"} on GitHub yet${note}`
-                  : `${source}${at ? `, ${day(at, { spelled: true })}` : ""}${note}`,
-              )
+              .child(this.sourceOf(this.page.summary))
               .children(url ? [outArrow(t)] : []),
           ),
       );

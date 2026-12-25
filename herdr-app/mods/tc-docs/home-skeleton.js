@@ -8,7 +8,7 @@ import { dayOf } from "./shared/activity.js";
 import { ROW, TEXT, lookOf } from "./shared/look.js";
 import { ROWS, Wait, bar, block, fainter } from "./shared/skeleton.js";
 import { LINE_PAD, WORDS, heading, rows, section } from "./home-parts.js";
-import { ASK, LEAD } from "./home-style.js";
+import { ASK, LEAD, SECTION, SECTION_SHORT } from "./home-style.js";
 
 const MARK = 14,
   KEPT = "home.shapes",
@@ -150,6 +150,19 @@ const LATE = {
   wrong: ["Went wrong", listOf(LINE_PAD)],
   docs: ["Docs", listOf(6)],
 };
+// `was` with the lengths of what came, in the same bars: one goes to another length, never to another place. What only one of them has stays.
+const goesTo = (was, came = []) =>
+  was.map((row, i) => {
+    const now = came[i],
+      of = (had, has) => (had > 0 && has > 0 ? has : had);
+    if (!row || !now) return row;
+    return {
+      ...row,
+      ...Object.fromEntries(["tag", "end", "wide", "beside"].map((name) => [name, of(row[name], now[name])])),
+      ...(row.lines && { lines: row.lines.map((wide, n) => of(wide, now.lines?.[n])) }),
+      under: row.under?.wide ? { ...row.under, wide: of(row.under.wide, now.under?.wide) } : of(row.under, now.under),
+    };
+  });
 export const isLate = (name) => Object.hasOwn(LATE, name);
 
 function keptPanes() {
@@ -170,9 +183,11 @@ export class HomeSkeleton {
     this.due = new Set(); // The parts on Home that haven't been drawn since what they're made of was read.
     this.failed = {}; // Whether the last read of the `log` or the `docs` ended in an error. Another one follows.
     this.sizes = new Map();
+    this.high = new Map(); // How tall each part's words are, once they've been drawn.
+    this.held = new Map(); // The room each part had as the bars came up, and what they stood for.
     this.kept = {};
   }
-  // Each draw says first how the page lies, from `layoutOf`. `kept` is what it was in a pane like that: { side, [name]: ... }, `side` for
+  // Each draw says first how the page lies, from `layoutOf`. `kept` is what it was in a pane like that, or else in the one nearest to it: { side, [name]: ... }, `side` for
   // how tall the side column is with every line cut to one.
   lies({ main, side, short, tall, headline }) {
     this.headline = headline;
@@ -180,7 +195,17 @@ export class HomeSkeleton {
     if (pane === this.pane) return;
     this.tick();
     this.pane = pane;
-    this.kept = keptPanes().find(([at]) => at === pane)?.[1] ?? {};
+    this.gap = short ? SECTION_SHORT : SECTION;
+    this.held.clear();
+    const all = keptPanes(),
+      far = ([at]) => {
+        const [wide, beside] = at.split(",");
+        return Math.abs(wide - main) + Math.abs(beside - side);
+      };
+    this.kept = all.find(([at]) => at === pane)?.[1] ?? {
+      ...all.toSorted((a, b) => far(a) - far(b))[0]?.[1],
+      side: undefined,
+    };
   }
   isSide(px) {
     if (this.kept.side === px) return;
@@ -272,27 +297,50 @@ export class HomeSkeleton {
       wait = this.waitOf(name),
       ready = read || Boolean(el) || (!holds && name === "needs" && Boolean(this.over)),
       fails = !ready && !this.knows(name, log) && name !== "needs" && this.failed[name === "docs" ? "docs" : "log"],
-      px = this.tall(name);
+      hasBars = wait.bars !== null,
+      { px } = this.room(name, wait);
     if (!ready) this.due.add(name);
-    if (read && !el && px) this.note(name, 0);
-    if (ready ? !el : !px) return null;
-    return div()
-      .id(`late-${name}`)
-      .relative()
-      .w_full()
-      .flex_none()
-      .when(!ready, (e) => e.h(px))
-      .when(ready, (e) => e.on_size_change((size) => whole() && this.note(name, size.height)))
-      .children(
-        ready || fails
-          ? [
-              wait
-                .real(div().id(`late-${name}-words`))
-                .child(ready ? el : div().pt(HEAD).text_color(t.dim).child("Couldn't read these. Trying again soon.")),
-            ]
-          : [],
-      )
-      .children(px ? this.bars(t, name, ready) : []);
+    if (read && !el && this.tall(name)) this.note(name, 0);
+    if (hasBars ? !px && !el : ready ? !el : !px) return null;
+    // The space over it goes with it, so one that turns out empty, or that nobody expected, moves nothing as it's taken out or put in.
+    const gap = hasBars ? this.gap : 0,
+      all = (px) => (px > 0 ? px + gap : px),
+      goes = !wait.ends || !ready ? px : el ? this.high.get(name) : 0;
+    return wait
+      .box(`late-${name}`, div().id(`late-${name}`).relative().w_full().flex_none().mt(-gap), all(goes))
+      .when(hasBars ? !wait.ends : !ready, (e) => e.h(all(px)))
+      .child(
+        div()
+          .relative()
+          .mt(gap)
+          .when(hasBars || !ready, (e) => e.min_h(px))
+          .children(
+            el || fails
+              ? [
+                  wait
+                    .real(div().id(`late-${name}-words`))
+                    .flex_none()
+                    .when(ready, (e) =>
+                      e.on_size_change((size) => {
+                        this.high.set(name, size.height / (settings().zoom ?? 1));
+                        if (whole()) this.note(name, size.height);
+                      }),
+                    )
+                    .child(
+                      ready ? el : div().pt(HEAD).text_color(t.dim).child("Couldn't read these. Trying again soon."),
+                    ),
+                ]
+              : [],
+          )
+          .children(px ? this.bars(t, name, ready) : []),
+      );
+  }
+  // What it had as the bars came up, for as long as they're there. A size that comes meanwhile is for the next start.
+  room(name, { bars }) {
+    const now = () => ({ px: this.tall(name), kept: name === "needs" ? this.top() : this.kept[name] });
+    if (bars === null) this.held.delete(name);
+    else if (!this.held.has(name)) this.held.set(name, now());
+    return this.held.get(name) ?? now();
   }
   top() {
     const { px = this.tall("needs"), rows: [top] = [] } = this.kept.needs ?? {};
@@ -304,11 +352,14 @@ export class HomeSkeleton {
   // Its heading is known, so that's there from the first draw and never fades.
   bars(t, name, ready) {
     const [head, draw] = LATE[name],
-      kept = name === "needs" ? this.top() : this.kept[name],
       wait = this.waitOf(name),
+      { kept } = this.room(name, wait),
       id = `${name}-loading`;
     return [
-      ...wait.layer(id, () => (head ? section(`${id}-rows`, div().h(ROW), draw(t, kept)) : draw(t, kept))),
+      ...wait.layer(id, (come) => {
+        const its = come && kept.rows ? { ...kept, rows: goesTo(kept.rows, this.sizes.get(name)?.().rows) } : kept;
+        return head ? section(`${id}-rows`, div().h(ROW), draw(t, its)) : draw(t, its);
+      }),
       ...(!head || (ready && wait.bars === null)
         ? []
         : [

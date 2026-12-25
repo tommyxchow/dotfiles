@@ -303,7 +303,7 @@ import { called } from "./shared/hq.js";
 import { closeTab } from "./shared/close-tab.js";
 import { compact, count, thousands } from "./shared/format.js";
 import { codeBeside, codeFont, codeWords, codeWordsPx } from "./shared/code-font.js";
-import { folderIn, textEm, textPx } from "./shared/lines.js";
+import { drawnPx, folderIn, textEm, textPx } from "./shared/lines.js";
 import { failed, notice, quoted } from "./shared/notice.js";
 import { goingTo, iconPx, namedLines, programAt, tipNaming } from "./shared/session-line.js";
 import { iconButton, sendWords, textButton, solidButton, switcher, switchPx, iconSwitchPx } from "./shared/buttons.js";
@@ -5784,7 +5784,7 @@ export default class Changes extends View {
                 .flex_1()
                 .min_h(0)
                 .children(stateLine ? [stateLine] : this.error ? [this.stateLine(t)] : []),
-          () => this.reader.bars(t),
+          (come) => this.reader.bars(t, come),
         ),
         ...sendBar,
       ]);
@@ -5798,6 +5798,14 @@ export default class Changes extends View {
         (this.reads?.context === this.context ? this.reads.path === this.open : this.isFirst()),
       cx,
     );
+    // With no files it's as tall as what it says about that.
+    const listBox = layout.listHeight + 1,
+      said = this.waits.list.tall("changes-room"),
+      listGoes = said > 0 && !shown.length ? Math.max(listBox, said + (this.files.length > 0 ? 1 : 0)) : listBox,
+      says = (line) =>
+        this.waits.list
+          .fade(this.waits.list.measured("changes-room", div().id("changes-said").w_full().flex_none()))
+          .child(line);
     const listSide = [
       // Like Files' Go to file and search boxes: the count inside at the right,
       // its icon and count 14px in, on the rows' inset.
@@ -5821,13 +5829,14 @@ export default class Changes extends View {
       // when a long error wraps. Once git says there are no files nothing sits under the box,
       // so no line; while a folder loads the line stays, so it doesn't blink on a switch.
       div()
+        .id("changes-room")
         .relative()
         .when(columned, (e) => e.flex_1().min_h(0))
         .when(!columned, (e) =>
           e
             .flex_none()
-            .when(shown.length > 0, (e) => e.h(layout.listHeight + 1))
-            .when(!shown.length, (e) => e.min_h(layout.listHeight + 1))
+            .map((e) => (shown.length ? e.h(listBox) : e.min_h(listBox)))
+            .map((e) => this.waits.list.box("changes-room", e, listGoes))
             .when(this.files.length > 0 || this.loading, (e) => e.border_b(1).border_color(t.border)),
         )
         .when(shown.length > 0, (e) =>
@@ -5859,19 +5868,27 @@ export default class Changes extends View {
             )
             .children(scrollBar(t, "changes-list", this.fileScroll, { right: -1 })),
         )
-        .when(!columned && stateLine, (e) => e.child(stateLine))
+        .when(!columned && stateLine, (e) => e.child(says(stateLine)))
         .when(this.files.length > 0 && !shown.length, (e) =>
           e.child(
-            notice(
-              `No files match ${quoted(filtered)}`,
-              t.muted,
-              textButton("filter-none", "Clear", t, (cx) => this.clearFilter(cx)),
+            says(
+              notice(
+                `No files match ${quoted(filtered)}`,
+                t.muted,
+                textButton("filter-none", "Clear", t, (cx) => this.clearFilter(cx)),
+              ),
             ),
           ),
         )
         .children(
-          this.waits.list.bars("changes-list", () =>
+          this.waits.list.bars("changes-list", (come) =>
             rowBars(t, {
+              real: come
+                ? shown.slice(0, ROWS).map((f) => ({
+                    name: drawnPx(basename(f.path), TEXT),
+                    end: (f.add > 0 || f.del > 0) && slots.add + (slots.del > 0 ? slots.del + 8 : 0),
+                  }))
+                : [],
               gap: 8,
               end: 44,
               rows: columned ? ROWS : Math.max(1, Math.floor((layout.listHeight - 12) / ROW)),
@@ -5996,8 +6013,10 @@ export default class Changes extends View {
           )
           .when(columned && stateLine, (e) => e.child(div().absolute().top(0).left(0).right(0).child(stateLine)))
           .children(
-            this.waits.diff.bars("changes-diff", () =>
+            this.waits.diff.bars("changes-diff", (come) =>
               codeBars(t, {
+                real: come && !this.split ? this.rows.slice(1, ROWS + 1).map((row) => row.text ?? "") : null,
+                wraps: this.wrapColumns(size) || undefined,
                 // As most files are, with hundreds of lines.
                 left: this.codeInset(this.split ? 1 : 2, size, 3),
                 numbers: this.codeInset(this.split ? 1 : 2, size, 3) - Math.ceil(charWidth(size)) - 10,

@@ -142,7 +142,7 @@ import {
 } from "./shared/sessions.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { count, thousands } from "./shared/format.js";
-import { folderIn, textPx, overflows } from "./shared/lines.js";
+import { drawnPx, folderIn, textPx, overflows } from "./shared/lines.js";
 import { failed, notice, quoted } from "./shared/notice.js";
 import { iconButton, textButton, toggleButton, switcher, switchPx } from "./shared/buttons.js";
 import { pressed } from "./shared/counted.js";
@@ -193,6 +193,7 @@ import { openOut, outArrow } from "./shared/outward.js";
 import { changeFrom, openChange } from "./shared/open-changes.js";
 import { pathTip } from "./shared/tip-face.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
+import { ROWS } from "./shared/skeleton.js";
 import { Waits, codeBars, pageBars, rowBars } from "./shared/waits.js";
 import { Widths } from "./shared/widths.js";
 import { watchedPath } from "./shared/watched-path.js";
@@ -2644,10 +2645,16 @@ export default class Files extends View {
                         }),
                     )
                   : v_flex().flex_1(),
-          () =>
+          (come) =>
             this.isPage()
-              ? pageBars(t, this.pageRoom())
+              ? pageBars(t, {
+                  ...this.pageRoom(),
+                  title:
+                    come && this.page?.title ? drawnPx(this.page.title, titleSize(this.pageRoom().column)) : undefined,
+                })
               : codeBars(t, {
+                  real: come && this.code ? this.codeText.split("\n", ROWS) : null,
+                  wraps: this.codeWrap ? Math.floor((this.fileWidth() - 26) / (font.font_size * 0.6)) - 4 : undefined,
                   numbers: 1 + 4 * font.font_size * 0.6,
                   left: 10 + 4 * font.font_size * 0.6,
                   line: codePitch(),
@@ -2730,7 +2737,10 @@ export default class Files extends View {
                         this.loadList(cx);
                       }),
                     ),
-            () => rowBars(t),
+            (come) =>
+              rowBars(t, {
+                real: come ? matches.slice(0, ROWS).map(({ path }) => ({ name: drawnPx(basename(path), TEXT) })) : [],
+              }),
           ),
         );
     }
@@ -2770,7 +2780,13 @@ export default class Files extends View {
                 : this.loading
                   ? v_flex().flex_1()
                   : notice(this.root ? "This folder is empty" : "No folder to show files from", t.muted),
-          () => rowBars(t),
+          (come) =>
+            rowBars(t, {
+              left: 8 + ICON + 6, // Past the slot of a folder's chevron.
+              real: come
+                ? rows.slice(0, ROWS).map(({ name, depth }) => ({ name: drawnPx(name, TEXT), inset: depth * 18 }))
+                : [],
+            }),
         ),
       )
       .children([this.unsaved(t)].filter(Boolean)) // At the foot, so no row moves under the pointer.

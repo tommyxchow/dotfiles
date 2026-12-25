@@ -203,6 +203,32 @@ test("the days of the log are read side by side, and a file that can't be read f
   assert.equal(goes, 5);
 });
 
+test("a day whose file stays shut is looked at again by itself, three times and no more, until something is added", async () => {
+  const { ActivityLog, changed } = await logs(["a"]),
+    { readTextFile, watchFolder } = host.state;
+  let waits = 0,
+    looks = 0;
+  host.state.watchFolder = (dir) => (waits++, watchFolder(dir));
+  host.state.readTextFile = async () => {
+    throw new Error("in use");
+  };
+  const log = new ActivityLog(1),
+    cx = { notify() {}, spawn() {}, sleep: async () => {} },
+    { load } = log;
+  log.load = (cx) => (looks++, load.call(log, cx));
+  log.watch(cx, (cx) => log.load(cx));
+  const looked = async (many) => {
+    for (let i = 0; i < 200 && looks < many; i++) await new Promise((go) => setTimeout(go, 5));
+    await soon();
+  };
+  await looked(4);
+  assert.deepEqual([looks, waits, log.entries.length], [4, 1, 0], "with the one wait for the folder it already had");
+  host.state.readTextFile = readTextFile;
+  changed();
+  await looked(5);
+  assert.deepEqual([looks, log.entries.length], [5, 1]);
+});
+
 test("five pages that look again for ten minutes leave few reads waiting on a disk that gives nothing, and all go on once it does", async (t) => {
   const { ActivityLog, folder } = await logs(["a"]),
     { readTextFile } = host.state;

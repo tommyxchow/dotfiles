@@ -64,7 +64,7 @@ import { LINKS, linkKey } from "./shared/links.js";
 import { OUT_PX, outArrow } from "./shared/outward.js";
 import { tell, wake } from "./shared/tell.js";
 import { REVIEWS, REVIEW_ICON, reviewCard, waitSays } from "./shared/review-card.js";
-import { textPx, wordLines } from "./shared/lines.js";
+import { drawnPx, textPx, wordLines } from "./shared/lines.js";
 import { TEXT, ROW, ICON, lookOf } from "./shared/look.js";
 import { ROWS } from "./shared/skeleton.js";
 import { Waits, rowBars } from "./shared/waits.js";
@@ -600,10 +600,16 @@ export class Sections {
       const rows = Number(localStorage.getItem(ROWS_KEPT) ?? 0);
       if (!rows || hides("activity")) return [];
       return this.section(t, "activity", true, null, () => [
-        div()
-          .relative()
-          .h(rows * ROW)
-          .flex_none()
+        this.activityWaits
+          .box(
+            "activity-room",
+            div()
+              .id("activity-room")
+              .relative()
+              .h(rows * ROW)
+              .flex_none(),
+            rows * ROW,
+          )
           .children(this.activityBars(t, rows)),
       ]);
     }
@@ -626,7 +632,7 @@ export class Sections {
       "activity",
       rows.flatMap(({ entry }) => (entry ? projectIn(entry) : [])),
     );
-    return this.section(t, "activity", entries.length > 0 && !hides("activity"), this.today(), () => [
+    const lines = () => [
       ...shown.flatMap((row, i) => {
         const { entry } = row,
           id = `activity-${row.key}`,
@@ -646,12 +652,32 @@ export class Sections {
         ];
       }),
       ...(rest ? [this.moreRow(t, "activity", rest)] : []),
-      ...this.activityBars(t, shown.length),
-    ]);
+    ];
+    return this.section(t, "activity", entries.length > 0 && !hides("activity"), this.today(), () =>
+      !this.activityWaits.wait
+        ? lines()
+        : [
+            this.activityWaits
+              .box("activity-room", v_flex().id("activity-room").relative().flex_none(), tall * ROW || undefined)
+              .child(this.activityWaits.fade(v_flex().id("activity-rows")).flex_none().children(lines()))
+              .children(
+                this.activityBars(t, shown.length, () =>
+                  shown.map((row, i) => {
+                    const time =
+                      room >= TIMES_FROM && timeOf(shown[i]) !== timeOf(shown[i - 1]) ? timeOf(shown[i]) : null;
+                    return {
+                      name: drawnPx(this.entrySays(row, { room, time, usual }).title, TEXT),
+                      end: time ? drawnPx(time, TEXT) : 0,
+                    };
+                  }),
+                ),
+              ),
+          ],
+    );
   }
-  activityBars(t, rows) {
-    return this.activityWaits.bars("activity-wait", () =>
-      rowBars(t, { pad: 0, gap: GAP, end: 44, rows: Math.min(rows, ROWS) }),
+  activityBars(t, rows, real) {
+    return this.activityWaits.bars("activity-wait", (come) =>
+      rowBars(t, { pad: 0, gap: GAP, end: 44, rows: Math.min(rows, ROWS), real: come ? real?.() : [] }),
     );
   }
   // What they're from is the same until the log has more, and a draw asks for them more than once.

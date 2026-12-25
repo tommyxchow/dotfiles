@@ -4,7 +4,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { ICON, ROW, TEXT } from "./look.js";
-import { ROWS, Wait, bar, block, fainter } from "./skeleton.js";
+import { ROWS, Wait, bar, block, fainter, space } from "./skeleton.js";
 
 const UNSEEN = 1000; // A busy computer draws them well within this.
 export class Waits {
@@ -34,6 +34,17 @@ export class Waits {
   fade(el) {
     return this.wait && this.wait.bars !== null ? this.wait.real(el) : el;
   }
+  // A box that has `px` with what's in it now, and goes there with the words (skeleton.js).
+  box(id, el, px) {
+    return this.wait ? this.wait.box(id, el, px) : el;
+  }
+  // What's in a box, where the page can't say how tall that is, and how tall it was.
+  measured(id, el) {
+    return this.wait ? this.wait.measured(id, el) : el;
+  }
+  tall(id) {
+    return this.wait?.rooms.get(id)?.now;
+  }
   bars(id, skeleton) {
     return this.wait ? this.wait.layer(`${id}-bars`, skeleton) : [];
   }
@@ -51,9 +62,13 @@ export class Waits {
   }
 }
 
-// Rows of a list `pad` from its edge, each with its `icon` `left` of that, its name, and `end` px of something at its right.
+// Rows of a list `pad` from its edge, each with its `icon` `left` of that, its name, and `end` px of something at its right. `real` is what came:
+// { name, end, inset } in px for each row, so its bars go to those lengths.
 const NAMES = [148, 104, 176, 92, 132, 118, 160];
-export const rowBars = (t, { pad = 6, left = 8, gap = 6, icon = ICON, end = 0, rows = ROWS, tall = ROW } = {}) =>
+export const rowBars = (
+  t,
+  { pad = 6, left = 8, gap = 6, icon = ICON, end = 0, rows = ROWS, tall = ROW, real = [] } = {},
+) =>
   v_flex()
     .p(pad)
     .children(
@@ -64,18 +79,20 @@ export const rowBars = (t, { pad = 6, left = 8, gap = 6, icon = ICON, end = 0, r
           .px(left)
           .gap(gap)
           .items_center()
+          .child(space(real[i]?.inset ?? 0).mr(-gap))
           .children(icon ? [block(t, icon, icon, 4)] : [])
           .child(
             div()
               .flex_1()
               .min_w(0)
-              .child(bar(t, NAMES[i % NAMES.length], TEXT, tall)),
+              .child(bar(t, real[i]?.name ?? NAMES[i % NAMES.length], TEXT, tall)),
           )
-          .children(end ? [bar(t, end, TEXT, tall).flex_none()] : []),
+          .children(end ? [bar(t, real[i]?.end ?? end, TEXT, tall).flex_none()] : []),
       ),
     );
 
-// Lines of code, each `line` tall and `left` in, stepping in and out as code does. Their numbers end `numbers` in.
+// Lines of code, each `line` tall and `left` in, stepping in and out as code does. Their numbers end `numbers` in. `real` is the lines that
+// came, as text, and `wraps` how many characters fit in one.
 const LINES = [
   [0, 220],
   [0, 300],
@@ -85,11 +102,30 @@ const LINES = [
   [2, 90],
   [0, 40],
 ];
-export const codeBars = (t, { left, numbers = 0, line, size, top = 0 }) =>
-  v_flex()
+export function codeLines(real, wraps = Infinity) {
+  const out = [],
+    most = Math.max(8, wraps); // A panel can be narrower than its numbers for a moment.
+  for (const text of real) {
+    let rest = text.replaceAll("\t", "  ").trimEnd();
+    do {
+      const cut = rest.length > most ? rest.lastIndexOf(" ", most) + 1 || most : rest.length,
+        said = rest.slice(0, cut).trimEnd(),
+        steps = said.length - said.trimStart().length;
+      out.push([steps, said.length - steps]);
+      rest = rest.slice(cut);
+    } while (rest && out.length < LINES.length);
+    if (out.length >= LINES.length) break;
+  }
+  return out;
+}
+export const codeBars = (t, { left, numbers = 0, line, size, top = 0, real = null, wraps }) => {
+  const came = real && codeLines(real, wraps);
+  return v_flex()
     .pt(top)
     .children(
       LINES.map(([steps, wide], i) =>
+        came ? [came[i]?.[0] ?? 0, (came[i]?.[1] ?? 0) * size * 0.6] : [steps, wide],
+      ).map(([steps, wide], i) =>
         fainter(h_flex(), i)
           .h(line)
           .flex_none()
@@ -104,22 +140,19 @@ export const codeBars = (t, { left, numbers = 0, line, size, top = 0 }) =>
                 ]
               : [],
           )
-          .pl(numbers ? 0 : left + steps * size * 0.6)
-          .child(
-            div()
-              .pl(numbers ? left - numbers + steps * size * 0.6 : 0)
-              .child(bar(t, wide, size, line)),
-          ),
+          .child(space(left - numbers + steps * size * 0.6))
+          .child(bar(t, wide, size, line)),
       ),
     );
+};
 
-// A page of words in its `column`, `left` in: its title, and a paragraph or two.
+// A page of words in its `column`, `left` in: its title, `title` px wide, and a paragraph or two.
 const PARTS = [0.96, 1, 0.62, 0, 0.98, 0.93, 1, 0.4];
-export const pageBars = (t, { column, left }) =>
+export const pageBars = (t, { column, left, title = column * 0.6 }) =>
   v_flex()
     .pl(left)
     .pt(32)
-    .child(bar(t, column * 0.6, 28, 34))
+    .child(bar(t, title, 28, 34))
     .child(div().h(14))
     .children(
       PARTS.map((part, i) => (part ? fainter(div(), i * 0.8).child(bar(t, column * part, 16, 26)) : div().h(16))),

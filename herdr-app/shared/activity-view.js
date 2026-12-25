@@ -52,7 +52,8 @@ const dir = () => `${home().replace(/\\/g, "/")}/${ACTIVITY_DIR}`;
 export const reportPath = (entry) => `${dir()}/${REPORTS}/${entry.report}`;
 
 // With no log yet there's no folder to watch, and its first entry should show within a few seconds.
-const RETRY_MS = 5000;
+const RETRY_MS = 5000,
+  AGAINS = 3;
 
 // A turn's end or a push writes several lines one after the other, and working out what the log says takes our panels' engine over
 // a tenth of a second, so it's read once no more has come for a moment, or after a few seconds of them.
@@ -115,6 +116,7 @@ export class LogReader {
   // The lines of each day, which are the very same list as long as nothing was added to that day, and the oldest day's file, which
   // `days` leaves out, or null. A page can ask for more days while it reads, so how many is settled first.
   async byDay(cx) {
+    this.isShort = false;
     const asked = this.days,
       { read } = this.held,
       most = (this.held.most = Math.max(this.held.most, asked));
@@ -160,6 +162,7 @@ export class LogReader {
       text = await textOf(name);
     }
     if (text == null) {
+      this.isShort = true;
       // The other days show without it, and it isn't waited for again.
       if (isNew()) read.set(path, { text: "", lines: [], ...read.get(path), whole: [] });
       return read.get(path).whole;
@@ -261,16 +264,21 @@ export class LogReader {
   async watch(cx, load) {
     const watching = (this.watching = (this.watching ?? 0) + 1), // Started again, the one before stops at its next step.
       old = () => this.watching !== watching;
+    let agains = 0; // Never on and on: an old day's file can be broken for good.
     while (!old()) {
       try {
         let next = watchFolder(dir());
         next.catch(() => {});
         await load(cx);
         for (;;) {
-          await next;
+          if (!this.isShort) agains = 0;
+          // A day that couldn't be read shows as nothing, and its file opening again is no change to the folder.
+          const isAgain = this.isShort && agains++ < AGAINS;
+          const came = next.then(() => true),
+            hasCome = await (isAgain ? Promise.race([came, cx.sleep(RETRY_MS).then(() => false)]) : came);
           if (old()) return;
           const until = Date.now() + SETTLED_MOST;
-          for (let more = true; more && Date.now() < until;) {
+          for (let more = hasCome; more && Date.now() < until;) {
             next = watchFolder(dir());
             next.catch(() => {});
             more = await Promise.race([next.then(() => true), cx.sleep(SETTLED_MS).then(() => false)]);

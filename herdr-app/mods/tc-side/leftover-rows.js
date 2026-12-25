@@ -191,7 +191,13 @@ export class LeftoverRows {
                       ]
                     : [],
                 ),
-              () => barRows(t, rows, false),
+              (come) =>
+                barRows(
+                  t,
+                  rows,
+                  false,
+                  come ? shows.map((one) => ({ name: `${one.what} ${one.folder ?? ""}`, says: stands(one, now) })) : [],
+                ),
             ),
           ),
       )

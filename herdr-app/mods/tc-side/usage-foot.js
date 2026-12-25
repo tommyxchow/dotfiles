@@ -21,7 +21,7 @@ import { BETWEEN, CELL, RING_CELL, ringsFit } from "./shared/folded.js";
 import { CARD_ROOM, HoverCards } from "./shared/hover-card.js";
 import { RAIL_W, ROW, TEXT, lookOf } from "./shared/look.js";
 import { count, duration } from "./shared/format.js";
-import { textPx } from "./shared/lines.js";
+import { drawnPx, textPx } from "./shared/lines.js";
 import { DRIFT, isStill, lights } from "./shared/motion.js";
 import { SLOW, Wait, bar as wordBar } from "./shared/skeleton.js";
 import { foldedTall } from "./shared/sidebar.js";
@@ -533,11 +533,11 @@ export class Usage {
       else if (this.waited.get(id)?.bars === null) this.waited.delete(id);
       const wait = this.waited.get(id);
       return wait
-        ? wait.around(`usage-wait-${id}`, el, () =>
+        ? wait.around(`usage-wait-${id}`, el, (come) =>
             h_flex()
               .size_full()
               .when(end, (e) => e.justify_end())
-              .child(wordBar(t, wide, TEXT, WORDS)),
+              .child(wordBar(t, come && part.says ? drawnPx(part.says, TEXT) : wide, TEXT, WORDS)),
           )
         : el;
     };
@@ -551,7 +551,8 @@ export class Usage {
             bar(t, one, used, part.says ?? BLANK, {
               old,
               width: i === tiles.length - 1 && i % 2 === 0 ? CARD_ROOM : HALF,
-              number: (el) => over(`${one.id}-number`, used === null ? part : {}, el, 28, true),
+              number: (el) =>
+                over(`${one.id}-number`, used === null ? part : { says: `${Math.round(used)}%` }, el, 28, true),
               under: (el) => over(`${one.id}-says`, part, el, 92),
             }),
           ),

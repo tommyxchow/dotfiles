@@ -6,8 +6,11 @@ import assert from "node:assert/strict";
 import { find, host, loadMod, style, text } from "../test/fake-host.mjs";
 
 host.reset({ window: { platform: "macos", visible: true } });
-const { Wait } = await loadMod("../shared/skeleton.js"),
-  { Waits } = await loadMod("../shared/waits.js");
+const { Wait, bar } = await loadMod("../shared/skeleton.js"),
+  { Waits, codeLines } = await loadMod("../shared/waits.js"),
+  { div } = await import("gpui-kit"),
+  { h_flex } = await import("gpui-base"),
+  t = { selected: "#333" };
 
 // A page whose words are there after `ms`, or never, and what it showed at each of `looks`.
 function showed(ms, looks) {
@@ -131,4 +134,58 @@ test("bars that have been up for long hold still, since a pulse redraws the page
   assert.ok(pulse());
   wait.calm = true;
   assert.equal(pulse(), undefined);
+});
+
+// A wait taken as far as its bars, and `next` for each step after that.
+function barsUp(wait) {
+  const timers = [],
+    cx = { notify() {}, timer: { after: (_ms, fn) => timers.push(fn) } },
+    next = () => timers.shift()(cx);
+  wait.start(cx, () => true);
+  next();
+  next();
+  return { cx, next };
+}
+
+test("each bar goes to the length of its own words as they come, and keeps its name", () => {
+  const wait = new Wait(),
+    { cx, next } = barsUp(wait),
+    widths = () => {
+      const drawn = wait.layer("list", (come) =>
+        h_flex().children([40, 70].map((px) => bar(t, come ? px : 120, 13, 20))),
+      );
+      return ["list-0", "list-1"].map((id) => style(find(drawn[0], id), "w"));
+    };
+  assert.deepEqual(widths(), [120, 120]);
+  wait.look(true, cx);
+  assert.deepEqual(widths(), [120, 120], "not before the fade");
+  next();
+  assert.deepEqual(widths(), [40, 70]);
+});
+
+test("a box keeps its height until its words show, goes to theirs once, and is let go", () => {
+  const wait = new Wait(),
+    { cx, next } = barsUp(wait),
+    high = (px) => style(wait.box("card", div().id("card"), px), "h");
+  assert.equal(high(180), undefined, "its own while it waits");
+  wait.look(true, cx);
+  assert.equal(high(undefined), 180, "held before what came was measured");
+  assert.equal(high(90), 180);
+  next();
+  assert.equal(high(90), 90);
+  next();
+  assert.equal(high(90), undefined);
+});
+
+test("lines of code are as long as they're drawn, in a panel of any width", () => {
+  assert.deepEqual(codeLines(["a = 1", "", "\tb()"]), [
+    [0, 5],
+    [0, 0],
+    [2, 3],
+  ]);
+  assert.deepEqual(codeLines(["one two three"], 8), [
+    [0, 7],
+    [0, 5],
+  ]);
+  for (const wraps of [0, -5, NaN]) assert.ok(codeLines(["x".repeat(500)], wraps).length <= 7);
 });

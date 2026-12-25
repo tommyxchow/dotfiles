@@ -3293,6 +3293,55 @@ test("a folder with nothing changed keeps saying so while it's looked at again",
   }
 });
 
+test("the list's bars give way to files or to a line that there are none, and its box goes to that height once", async () => {
+  const { Wait } = await loadMod("../shared/skeleton.js"),
+    files = [1, 2].map((n) => ({ path: `a${n}.txt`, status: "M", add: 1, del: 0 })),
+    starts = async (its) => {
+      const panel = await panelOnRepo([]);
+      Object.assign(panel, { width: 480, loading: true });
+      panel.reads = null;
+      const wait = Object.assign(new Wait(), { bars: 1, from: 0 }),
+        room = () => find(panel.render(cx), "changes-room");
+      Object.assign(panel.waits.list, { wait, seen: true });
+      room();
+      const { had } = wait.rooms.get("changes-room");
+      assert.ok(had > 0, "it knows what room the bars had");
+      Object.assign(panel, { ...its, loading: false });
+      room();
+      assert.ok(wait.ends);
+      return { panel, wait, room, had };
+    };
+  const some = await starts({ files, open: null });
+  assert.equal(style(some.room(), "h"), some.had, "nothing moves before the words show");
+  Object.assign(some.wait, { over: true, bars: 0 });
+  assert.equal(style(some.room(), "h"), 2 * 28 + 12 + 1);
+
+  for (const its of [{ files: [] }, { files: [], error: "git stopped" }]) {
+    const none = await starts(its),
+      said = () => find(none.room(), "changes-said");
+    assert.equal(style(said(), "opacity"), 0, "its words come with the rest");
+    said().handlers.on_size_change({ height: 172 });
+    assert.equal(style(none.room(), "h"), none.had);
+    Object.assign(none.wait, { over: true, bars: 0 });
+    assert.equal(style(none.room(), "h"), 172, "tall enough for its button");
+    assert.equal(style(said(), "opacity"), 1);
+  }
+});
+
+test("a line of code that wraps has a bar for each row it takes, so the ones under it stand on their own lines", async () => {
+  const panel = await panelOnRepo([{ path: "a.js", status: "M", add: 2, del: 0 }]);
+  Object.assign(panel, { width: 420, open: "a.js" });
+  panel.setLines(["@@ -0,0 +1,2 @@", `+const all = ${"one + ".repeat(20)}1;`, "+x"]);
+  const { Wait } = await loadMod("../shared/skeleton.js"),
+    wait = Object.assign(new Wait(), { bars: 0, from: 0, ends: true, over: true });
+  Object.assign(panel.waits.diff, { wait, seen: true });
+  const wides = findAll(find(panel.render(cx), "changes-diff-bars"), (n) => style(n, "max_w_full")).map((n) =>
+    style(n, "w"),
+  );
+  const [first, second] = wides.filter((_, i) => i % 2); // Each one's number is a bar before it.
+  assert.equal(second, first, "its second row is as full as its first");
+});
+
 test("a kept room that isn't one is as if none were kept", async () => {
   for (const layout of ["{}", "5", "not json"]) {
     host.reset({ props: { bare: true }, localStorage: { layout } });

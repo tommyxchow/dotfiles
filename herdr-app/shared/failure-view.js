@@ -11,7 +11,7 @@ import { lineCounts } from "./figures.js";
 import { goToSession } from "./doc-session.js";
 import { dismiss, isAsked, startFix, takerOf, undismiss, whatFailed, whoHas, whyOf } from "./failures.js";
 import { CARD_ROOM, CardParts, STEP, tooLong } from "./hover-card.js";
-import { textPx } from "./lines.js";
+import { drawnPx, textPx } from "./lines.js";
 import { putOut } from "./motion.js";
 import { ICON, TEXT, lookOf } from "./look.js";
 import { menuTall, openMenu } from "./open-menu.js";
@@ -133,13 +133,13 @@ export function failureFoot(t, id, failure, { leaving = () => {}, reads = true }
 const asked = new Map(); // By its run, since each place that shows one draws it again.
 const LINE = Math.round(TEXT * 1.6),
   LOG_LINE = Math.round(CODE_TEXT * 1.6);
-const whyBars = (t) =>
+const whyBars = (t, why) =>
   v_flex()
     .gap(STEP)
     .child(
       v_flex()
-        .child(bar(t, 120, TEXT, LINE))
-        .child(bar(t, 210, TEXT, LINE)),
+        .child(bar(t, why?.job ? drawnPx(`${why.job} failed`, TEXT) : 120, TEXT, LINE))
+        .child(bar(t, why?.step ? drawnPx(why.step.replace(/^Run /, ""), TEXT) : 210, TEXT, LINE)),
     )
     .child(
       v_flex()
@@ -148,7 +148,11 @@ const whyBars = (t) =>
         .gap(4)
         .rounded(lookOf(t).corner)
         .bg(t.hover)
-        .children([220, 280, 180, 300, 240].map((wide) => bar(t, wide, CODE_TEXT, LOG_LINE))),
+        .children(
+          [220, 280, 180, 300, 240].map((wide, i) =>
+            bar(t, (why?.lines?.[i]?.length ?? 0) * CODE_TEXT * 0.6 || wide, CODE_TEXT, LOG_LINE),
+          ),
+        ),
     );
 function failureSays(t, id, failure) {
   const { url } = failure,
@@ -161,15 +165,13 @@ function failureSays(t, id, failure) {
     return whyIt(t, id, failure);
   }
   return [
-    div()
-      .relative()
-      .child(
-        held
-          .fade(v_flex().id(`${id}-why`))
-          .gap(STEP)
-          .children(waits ? [whyBars(t).opacity(0)] : whyIt(t, id, failure)),
-      )
-      .children(held.bars(`${id}-why`, () => whyBars(t))),
+    held.wait.around(
+      `${id}-why`,
+      v_flex()
+        .gap(STEP)
+        .children(waits ? [whyBars(t).opacity(0)] : whyIt(t, id, failure)),
+      (come) => whyBars(t, come && whyOf(failure)),
+    ),
   ];
 }
 // The job, the step in the terminal's font where it's a command, and the last lines of its log, each of them whole.

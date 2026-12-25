@@ -77,6 +77,9 @@ const shared = (needs, its, more = {}) => ({
 });
 const said = () => host.ran.map(([command, args]) => [command, args].filter(Boolean));
 
+// Each of Home's parts that come late says its own size, inside the column that says how tall it is.
+const isLatePart = (n) => n.elementId?.startsWith("late-");
+
 test("the headline counts what waits by its kind, and says so when nothing can be known", async () => {
   const page = await mod(shared(asks([doc(1), doc(2)]), work()));
   assert.match(text(page.at("section-needs")), /^2docs need you/);
@@ -1297,7 +1300,7 @@ test("what went wrong takes a second line too, and its mark and time stay on the
       links: [],
     },
     page = await mod({ ...shared(CLEAR, work()), entries: [entry] });
-  const isColumn = (n) => n.handlers?.on_size_change && n.elementId !== "late-wrong" && find(n, "section-wrong"),
+  const isColumn = (n) => n.handlers?.on_size_change && !isLatePart(n) && find(n, "section-wrong"),
     column = () => findAll(page.draw(), isColumn).at(-1),
     lines = () => findAll(page.at("wrong-w"), (n) => style(n, "line_height") === "20px" && !n.elementId).length;
   page.draw();
@@ -1316,7 +1319,7 @@ test("until it knows what needs you, Home's top has the room it had, with a bar 
     size = { width: 1490, height: 1000 },
     first = await mod({ ...shared(asks([answered("1"), answered("2"), answered("3")]), work()), ...size }),
     TALL = 300;
-  first.at("late-needs").handlers.on_size_change({ height: TALL }, first.cx);
+  first.at("late-needs-words").handlers.on_size_change({ height: TALL }, first.cx);
   first.it.skeleton.tick();
   const kept = localStorage.getItem("home.shapes");
   assert.doesNotMatch(kept, /question|which/i, "none of its words");
@@ -1331,9 +1334,10 @@ test("until it knows what needs you, Home's top has the room it had, with a bar 
     return page;
   };
   const next = await start(kept),
+    room = () => tallOf(next.at("late-needs")),
     boxes = () =>
       findAll(next.at("needs-loading"), (n) => style(n, "pl") === 33 && style(n, "h")).map((n) => style(n, "h"));
-  assert.equal(style(next.at("late-needs"), "h"), TALL);
+  assert.equal(room(), TALL);
   assert.deepEqual(boxes().slice(1), [44, 44]);
   assert.ok(
     findAll(next.at("needs-loading"), (n) => style(n, "pt") === 18).length,
@@ -1343,8 +1347,10 @@ test("until it knows what needs you, Home's top has the room it had, with a bar 
   assert.equal(top + boxes().reduce((sum, high) => sum + high + 8, 0), TALL, "all of it as tall as what comes");
   need([answered("4")]);
   next.it.skeleton.look(true, true, next.cx, true);
-  assert.equal(style(next.at("late-needs"), "h"), undefined);
+  assert.equal(room(), TALL, "it holds its room until the words show");
   assert.ok(next.at("needs-question 4-card"));
+  next.it.skeleton.needsWait.bars = null;
+  assert.equal(style(next.at("late-needs"), "h"), undefined);
 
   // As Herdr starts, what needed you last time can be settled by now, so its room waits for the sidebar to say it again.
   const old = { at: Date.now() - 10 * 3_600_000 },
@@ -1380,7 +1386,43 @@ test("until it knows what needs you, Home's top has the room it had, with a bar 
   assert.match(text(slow.at("section-needs")), /^Can't tell what needs you/, "and it's no blank room on the way back");
 
   const never = await start(null);
-  assert.equal(style(never.at("late-needs"), "h"), 36, "with nothing kept it's the headline's line");
+  assert.equal(tallOf(never.at("late-needs")), 36, "with nothing kept it's the headline's line");
+});
+
+// How much of its column a part takes: while there are bars, the space over it is in its box.
+const tallOf = (el) => style(el, "h") + (style(el, "mt") || 0);
+
+test("each late part goes from the room it had to its own as the words show, with its bars, and never before", async () => {
+  const { HomeSkeleton } = await loadMod("tc-docs/home-skeleton.js"),
+    row = (wide, end) => ({ rows: [{ lines: [wide], end, up: 6 }] }),
+    skeleton = new HomeSkeleton(),
+    { div } = await import("gpui-kit"),
+    t = dress(theme()),
+    { wait } = skeleton,
+    cx = { notify() {}, timer: { after() {} } },
+    draw = (name, el, ready = true) => skeleton.part(t, name, el, { ready }),
+    words = (name) => div().child(name);
+  skeleton.lies({ main: 800, side: 300, short: false, tall: true, headline: 30 });
+  skeleton.kept = { shipped: { px: 200, day: dayOf(Date.now()), ...row(200, 60) } };
+  Object.assign(wait, { bars: 1, from: 0 });
+  assert.equal(tallOf(draw("shipped", null, false)), 200);
+  assert.equal(draw("wrong", null, false), null, "nothing says that one comes");
+
+  // The log is there, and another part still waits for its turn.
+  const sized = (name, height) =>
+    find(draw(name, words(name)), `late-${name}-words`).handlers.on_size_change({ height });
+  sized("shipped", 260);
+  sized("wrong", 90);
+  skeleton.lists("shipped", () => [{ lines: [90], end: 40, up: 6 }]);
+  assert.deepEqual([tallOf(draw("shipped", words("a"))), style(draw("wrong", words("b")), "h")], [200, 0]);
+  wait.look(true, cx);
+  assert.deepEqual([tallOf(draw("shipped", words("a"))), style(draw("wrong", words("b")), "h")], [200, 0]);
+  const wides = () =>
+    findAll(draw("shipped", words("a")), (n) => style(n, "rounded") && style(n, "w")).map((n) => style(n, "w"));
+  assert.deepEqual(wides(), [200, 60]);
+  Object.assign(wait, { over: true, bars: 0 });
+  assert.deepEqual([tallOf(draw("shipped", words("a"))), tallOf(draw("wrong", words("b")))], [260, 90]);
+  assert.deepEqual(wides(), [90, 40], "its bars go to the lengths of what came");
 });
 
 test("a part that comes late keeps its room and heading from the first draw, with its rows' sizes and none of their words", async () => {
@@ -1407,7 +1449,7 @@ test("a part that comes late keeps its room and heading from the first draw, wit
     names = ["asked", "shipped", "wrong"];
   page.it.log.ready = true;
   page.draw();
-  for (const name of names) late(name).handlers.on_size_change({ height: 100 }, page.cx);
+  for (const name of names) late(`${name}-words`).handlers.on_size_change({ height: 100 }, page.cx);
   page.docs.home.skeleton.tick();
   const kept = localStorage.getItem("home.shapes");
   assert.deepEqual(
@@ -1424,14 +1466,14 @@ test("a part that comes late keeps its room and heading from the first draw, wit
     },
   ];
   for (const open of opened) {
-    const { on_size_change: sized } = late("asked").handlers;
+    const { on_size_change: sized } = late("asked-words").handlers;
     open();
     sized({ height: 900 }); // From the draw before the press, since that one draws only the part itself.
     page.docs.home.skeleton.tick();
     assert.equal(localStorage.getItem("home.shapes"), kept);
   }
   page.click("asked-group-working");
-  late("asked").handlers.on_size_change({ height: 130 });
+  late("asked-words").handlers.on_size_change({ height: 130 });
   page.docs.home.skeleton.tick();
   const { px } = JSON.parse(localStorage.getItem("home.shapes"))[0][1].asked;
   assert.equal(px, 130, "folding away, it's on its way to how it starts");
@@ -1446,7 +1488,7 @@ test("a part that comes late keeps its room and heading from the first draw, wit
   };
   const next = await start(kept),
     { skeleton } = next.docs.home,
-    tall = (name) => style(next.at(`late-${name}`), "h");
+    tall = (name) => tallOf(next.at(`late-${name}`));
   assert.deepEqual(names.map(tall), [100, 100, 100], "before anything is read");
   assert.match(text(next.at("late-shipped")), /^Shipped$/);
   skeleton.wait.bars = 1;
@@ -1477,11 +1519,29 @@ test("a part that comes late keeps its room and heading from the first draw, wit
   next.docs.home.skeleton.tick();
   assert.equal(localStorage.getItem("home.shapes"), kept, "and what it had is still kept for the next start");
   round.has = had;
-  assert.ok(!next.at("late-shipped"), "with its turn it's gone when there's none");
-  assert.ok(next.it.skeleton.wait.ends);
+  assert.equal(tall("shipped"), 100, "with none to show it still doesn't jump");
+  const { wait } = next.it.skeleton;
+  assert.ok(wait.ends);
+  Object.assign(wait, { over: true, bars: 0 });
+  assert.deepEqual(names.map(tall), [-32, -32, -32], "it goes to nothing with the space over it");
+  wait.bars = null;
+  assert.ok(!next.at("late-shipped"));
   const narrow = await start(kept);
   narrow.docs.width = 500;
-  assert.ok(!narrow.at("late-shipped"), "in a pane of another size its words wrap another way, so nothing is known");
+  assert.equal(
+    style(narrow.at("late-shipped"), "h"),
+    100,
+    "in a pane of a new size it goes by the nearest one there was",
+  );
+  assert.equal(narrow.docs.home.skeleton.kept.side, undefined, "but not for how far down the side column went");
+  const [[pane, last]] = JSON.parse(kept),
+    others = [
+      [pane.replace(/^\d+/, "9000"), { ...last, shipped: { ...last.shipped, px: 300 } }],
+      [pane, last],
+    ],
+    between = await start(JSON.stringify(others));
+  between.docs.width = 500;
+  assert.equal(style(between.at("late-shipped"), "h"), 100, "the nearest, and not the latest");
 
   const yesterday = JSON.parse(kept),
     [[, was]] = yesterday;
@@ -1518,11 +1578,8 @@ test("the side column says nothing of its spare lines while the log is read, so 
     const tree = page.draw(),
       part = find(tree, "late-wrong"),
       px = style(part, "h") ?? CUT + 20 * spare.used,
-      column = findAll(
-        tree,
-        (n) => n.handlers?.on_size_change && n.elementId !== "late-wrong" && find(n, "late-wrong"),
-      ).at(-1);
-    part.handlers.on_size_change?.({ height: px }, page.cx);
+      column = findAll(tree, (n) => n.handlers?.on_size_change && !isLatePart(n) && find(n, "late-wrong")).at(-1);
+    find(tree, "late-wrong-words")?.handlers.on_size_change?.({ height: px }, page.cx);
     column.handlers.on_size_change({ height: rest + px }, page.cx);
     return px;
   };
@@ -1595,7 +1652,7 @@ test("the docs' room is there from the first draw, so nothing under it moves as 
     first = await mod(shared(CLEAR, work()));
   first.it.log.ready = true;
   first.docs.docs = its;
-  first.at("late-docs").handlers.on_size_change({ height: 120 }, first.cx);
+  first.at("late-docs-words").handlers.on_size_change({ height: 120 }, first.cx);
   first.it.skeleton.tick();
   const kept = localStorage.getItem("home.shapes");
   assert.doesNotMatch(kept, /release|step/i);
@@ -1638,10 +1695,7 @@ test("a doc's words take a second line only while the side column has the room, 
     ),
   ];
   const column = () =>
-    findAll(
-      page.draw(),
-      (n) => n.handlers?.on_size_change && n.elementId !== "late-docs" && find(n, "section-docs"),
-    ).at(-1);
+    findAll(page.draw(), (n) => n.handlers?.on_size_change && !isLatePart(n) && find(n, "section-docs")).at(-1);
   const lines = () => findAll(page.at("section-docs"), (n) => style(n, "line_height") === "20px").length;
   page.it.log.ready = false; // A first visit on a busy computer: sizes come in before the log is read.
   page.draw();

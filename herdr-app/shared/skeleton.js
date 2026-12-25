@@ -2,7 +2,7 @@
 // for each button, as tall and in the same places as the real ones, so nothing moves when they come. Its ideas are from
 // Skullet (github.com/lochie/skullet), which does this on the web.
 
-import { checking } from "herdr";
+import { checking, settings } from "herdr";
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { isStill, NEXT } from "./motion.js";
@@ -10,7 +10,8 @@ import { isStill, NEXT } from "./motion.js";
 // How long a wait shows nothing, so a quick one never flashes, and the least a skeleton stays once it's up.
 export const SLOW = 400,
   LEAST = 300;
-// It gives its place to the words in one crossfade.
+// It gives its place to the words in one crossfade. On the same clock each bar goes to the length of its own words, where the page says how
+// long those are, and a box that turns out another size goes to that.
 export const OVER = { duration: 200, easing: "ease-out" },
   LATE = 100; // Herdr can start one late on a busy computer.
 // One slow pulse for all of a page, there and back. It redraws the page as long as it runs, which is fine only because a
@@ -20,6 +21,13 @@ export const PULSE = { from: 1, to: 0.7, period: 2400 }; // Any lower, and a dar
 const FAINTER = 0.14;
 export const ROWS = 7;
 
+// Which layer's bars are being drawn. Each gets a name by its turn there, since Herdr eases only what has one, so a skeleton draws the same
+// bars in the same order while its words come as it did before.
+let layer = null;
+const eased = (el) => (layer ? el.id(`${layer.id}-${layer.n++}`).transition("width", OVER) : el);
+// Room before a bar, which goes to another size as a bar does.
+export const space = (px) => eased(div().flex_none()).w(px);
+
 // A line of words `size` large in the room its line has. The bar is as tall as a capital, which sits in the middle of its line.
 export const bar = (t, width, size, line) =>
   h_flex()
@@ -27,7 +35,7 @@ export const bar = (t, width, size, line) =>
     .min_w(0)
     .items_center()
     .child(
-      div()
+      eased(div())
         .w(Math.round(width))
         .max_w_full()
         .h(Math.round(size * 0.73))
@@ -42,6 +50,7 @@ export const fainter = (el, i) => el.opacity(Math.max(0, 1 - i * FAINTER));
 export class Wait {
   bars = null;
   calm = false; // Whether the bars hold still, once they've been up for long.
+  rooms = new Map(); // By box: how tall what's in it is, and was while it waited.
   // Once, as the page starts. `waits` says whether it still does.
   start(cx, waits) {
     if (checking()) return; // Herdr's check takes a timer still going at its end for a fault.
@@ -76,19 +85,36 @@ export class Wait {
   }
   // One piece of a page or a card, with `skeleton()` over the place it takes. `el` keeps its size meanwhile, empty or not.
   around(id, el, skeleton) {
-    return div()
-      .id(id)
-      .relative()
-      .child(this.real(div().id(`${id}-words`)).child(el))
+    return this.box(id, div().id(id).relative())
+      .child(this.measured(id, this.real(div().id(`${id}-words`)).flex_none()).child(el))
       .children(this.layer(`${id}-bars`, skeleton));
   }
+  // `el` is as tall as it was while it waited until the words show, and goes to `px` as they do: how tall what's `measured` in it is, unless the
+  // page says.
+  box(id, el, px = this.rooms.get(id)?.now) {
+    const room = this.rooms.get(id) ?? {};
+    if (!this.ends) this.rooms.set(id, { ...room, had: px });
+    if (this.bars === null) return el;
+    if (!isStill()) el.transition("height", OVER); // Since the bars came up, as Herdr eases only what had one before the change.
+    if (!this.ends || room.had === undefined || (this.over && px === undefined)) return el;
+    return el.overflow_hidden().h(this.over ? px : room.had);
+  }
+  measured(id, el) {
+    return el.on_size_change((size) => {
+      this.rooms.set(id, { ...this.rooms.get(id), now: size.height / (settings()?.zoom ?? 1) });
+    });
+  }
+  // `skeleton` is told whether the words are coming, when it can say how long those are.
   layer(id, skeleton) {
     if (this.bars === null) return [];
     let drawn = null;
+    layer = isStill() ? null : { id, n: 0 };
     try {
-      drawn = skeleton();
+      drawn = skeleton(Boolean(this.over));
     } catch {
       return []; // What it goes by was kept by another version of this. The words come either way.
+    } finally {
+      layer = null;
     }
     return [
       div()
