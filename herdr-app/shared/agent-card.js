@@ -25,6 +25,7 @@ import { openChange } from "./open-changes.js";
 import { openOut, outArrow } from "./outward.js";
 import { projectOf, withProject } from "./projects.js";
 import { copyMark, selectable } from "./select.js";
+import { spentLine } from "./spent.js";
 import { namedSteps } from "./steps-view.js";
 import { stateColor, stateMark, stateName, stateWords, stepState, timeSaid } from "./work-states.js";
 import { tipOn } from "./tip.js";
@@ -33,6 +34,7 @@ import { tipOn } from "./tip.js";
 export const LINE = 19;
 const GAP = 8,
   METER_PX = 48,
+  FOOT_GAP = 4, // Its lines of facts read as one group.
   LEAD = 14;
 // Icons stand in a column of their own, on every card, and all its words start past it. One with no icon at its top has none.
 export const COLUMN = ICON + GAP;
@@ -338,11 +340,13 @@ export function agentCard(t, facts) {
   } = facts;
   const column = facts.icon ? COLUMN : 0,
     wide = room - column;
-  // Who it is stays at the top, and how full it is at the foot, while the rest scrolls.
+  const spent = spentLine(t, id, wide),
+    full = (context || model) && cardMeter(t, facts);
+  // Who it is stays at the top, and what it used and how full it is at the foot, while the rest scrolls.
   return new CardParts({
     top: cardHead(t, facts, true),
     long: tooLong(goalOf(facts) ?? name, LEAD, wide),
-    foot: (context || model) && past(cardMeter(t, facts), column),
+    foot: (spent || full) && past(v_flex().gap(FOOT_GAP).children([spent, full].filter(Boolean)), column),
     body: [
       doc && docPart(t, facts),
       doing && past(cardWords(t, `card-doing-${id}`, DOING[state] ?? "Status", doing), column),

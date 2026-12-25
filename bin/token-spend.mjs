@@ -7,6 +7,7 @@
 //   token-spend today    the same
 //   token-spend 7        the last 7 days, today included
 //   token-spend 7 --json only the total, as {"days":7,"dollars":12.34}, for the Home page's budget
+//   token-spend live …   what the sessions open in Herdr used, for their cards (live-spend.mjs)
 //
 // Each API response is counted once by its message id, even when a resumed
 // session's transcript repeats it. Dollars are API list prices; on a
@@ -53,6 +54,9 @@ const LONG_PROMPT = { "haiku-5-5": { over: 100_000, prices: [0.5, 0.625, 1, 0.05
 const FAST = new Set(["fable-5-2", "mythos-5-2", "opus-5-6", "opus-5-5", "opus-5"]);
 // US-only inference costs 1.1x on Claude 4.6 and later, so on all but these.
 const BEFORE_GEO = new Set(["opus-4", "opus-4-1", "opus-4-5", "sonnet-4", "sonnet-4-5", "haiku-4-5"]);
+
+// What every price here is, for a counter that keeps sums and has to start over once one changes (live-spend.mjs).
+export const PRICED = JSON.stringify([PRICES, LONG_PROMPT, [...FAST], [...BEFORE_GEO]]);
 
 export const TYPES = ["input", "write5m", "write1h", "read", "output"];
 
@@ -319,5 +323,8 @@ function main(argv) {
 }
 
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))) {
-  process.exitCode = main(process.argv.slice(2));
+  const [what, ...rest] = process.argv.slice(2);
+  // Not awaited here: that file imports this one, which would then wait for itself.
+  if (what === "live") import("./live-spend.mjs").then((it) => it.main(rest));
+  else process.exitCode = main(process.argv.slice(2));
 }

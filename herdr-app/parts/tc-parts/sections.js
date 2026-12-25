@@ -53,6 +53,7 @@ import { linkTip } from "./shared/link-says.js";
 import { credit, joint, kindIcon, linkRow, linkTo, sinceLine, story } from "./shared/activity-view.js";
 import { KINDS } from "./shared/activity.js";
 import { agentCard, cardMeter, fullBar } from "./shared/agent-card.js";
+import { spentLine } from "./shared/spent.js";
 import { harnessIcon } from "./shared/app-icon.js";
 import { hung, iconButton, sendWords, solidButton, switcher, textButton, toggleButton } from "./shared/buttons.js";
 import { CHANGED, changedDot, switchMark } from "./shared/changed.js";
@@ -1269,6 +1270,30 @@ const WORKERS = {
       },
       { real: [1 / 3, "one at a time"], not: { over: "only its links answer, as the ones above do" } },
     ),
+    part("What an agent used", (t) => {
+      const room = 288,
+        sessions = [51.6, 37.4, 35.9, 34.8, 32.3, 31.9, 30.6, 24.9, 19.3, 8.6, 7.5, 3.5, 3.2, 1.4, 1.3, 0.9].map(
+          (today, i) => ({ address: `s${i}`, name: ["smooth-next", "nav-flicker", LONG, "hq"][i], today }),
+        ),
+        total = sessions.reduce((sum, { today }) => sum + today, 0),
+        used = (i, more) => ({
+          ...sessions[i],
+          all: sessions[i].today,
+          helpers: 4.6,
+          worked: 12_600_000,
+          total,
+          sessions,
+          ...more,
+        });
+      return [
+        ["The most of 16", spentLine(t, "s0", room, used(0))],
+        ["In the middle, days old", spentLine(t, "s3", room, used(3, { all: 1284 }))],
+        ["Next to nothing", spentLine(t, "s15", room, used(15))],
+        ["Nothing today", spentLine(t, "old", room, used(0, { address: "old", today: 0, all: 58 }))],
+        ["The only one", spentLine(t, "s0", room, used(0, { sessions: sessions.slice(0, 1), total: 51.6 }))],
+        ["Still loading", spentLine(t, "new", room, "waits")],
+      ].map(([says, el]) => [says, wide(room, el)]);
+    }),
     part("How full", (t) => [
       ["Some", fullBar(t, { percent: 12 })],
       ["Nearly", fullBar(t, { percent: 91, high: true })],

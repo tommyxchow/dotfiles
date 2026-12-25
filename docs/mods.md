@@ -176,6 +176,10 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   Neither list in it grows while it's up: it has the room it opened with. What a computer can't say has no line. On a Mac the GPU's heat and watts need `macmon`
   (`brew install macmon`), and Windows gives CPU heat only through a driver, so it isn't there.
   The list of machines and Settings beside them are Herdr's, copied in `footer` (`main.js`), so take its changes there.
+- **What an agent used is one line at the foot of its card**, `shared/spent.js`, the same on every card about one: all this computer used today, cut into a piece for each session, the
+  most first, with its own lit. Resting on its share names the ones that used the most, and on the dollars says what's in them. It's never a share of the plan's limit, since claude.ai and other computers count there too.
+  `tc-side/spent.js` has it counted once a minute by `token-spend live` (`bin/live-spend.mjs`), a program of its own that reads only what was added to each session file and keeps how far it got in
+  `~/.local/state/live-spend.json`, so nothing is read as a card opens. Deleting that file only makes the next count a full one, and so does a changed price. A model used today with no price in `bin/token-spend.mjs` takes the line off every card, with the model's name in Herdr's log.
 - **The sessions in that card are `heavy-sessions.js`**, read only as it opens. "Finished" there is `finish.mjs`'s word, as on "Close finished", and its short reasons are beside the long ones in
   `WHY` (`shared/session-stands.js`). Its × is the one on a tab, below. A closed one keeps its row
   while the card is up, so the next press can't hit another.

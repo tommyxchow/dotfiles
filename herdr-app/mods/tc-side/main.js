@@ -24,6 +24,8 @@
 // agents.js.
 
 import { COLUMN } from "./shared/agent-card.js";
+import { SPENT } from "./shared/spent.js";
+import { Spent } from "./spent.js";
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import {
@@ -185,6 +187,7 @@ export default class SheetSide extends View {
     this.persist = persist;
     if (this.part === "inbox") {
       // Only on the card of one, and they change each second.
+      hear(this, cx, [SPENT], (cx) => this.inbox.cards.on?.startsWith("stopped-") && this.inbox.cards.tell(cx));
       hear(this, cx, [STOPPED], (cx) => this.inbox.cards.on?.startsWith("stopped-") && cx.notify());
       this.inbox = new Inbox(cx, persist, this.split, this.told);
       const home = new HomeShare(NEEDS, () => this.inbox.forHome(), { away: true }),
@@ -241,6 +244,7 @@ export default class SheetSide extends View {
     }
     if (this.part === "foot") {
       this.usage = new Usage(cx, persist);
+      this.spent = new Spent(cx, persist);
       if (persist) {
         cx.timer.every(CLEAR_MS, () => job("clearing memory", clearBetween));
         cx.timer.every(BEAT_MS, () => beat());
@@ -267,6 +271,9 @@ export default class SheetSide extends View {
       for (const { cards } of [this.agents, this.sections]) this.split.still.cards.add(cards);
       this.views = this.agents.views = this.sections.views = new RowViews();
       this.views.ahead(cx, "agents");
+      hear(this, cx, [SPENT], (cx) => {
+        for (const { cards } of [this.agents, this.sections]) if (cards.on) cards.tell(cx);
+      });
       this.agents.strip.others = () => Boolean(this.inside?.[0]?.inbox?.swell.on); // So the town and the Inbox's light never start to move together.
       onList = onView(cx);
       hear(this, cx, [LEAVE], (cx) => cx.notify()); // On HQ's row.

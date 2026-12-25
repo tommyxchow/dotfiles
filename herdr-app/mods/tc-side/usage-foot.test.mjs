@@ -78,6 +78,7 @@ async function foot({
           vitals && { at: Date.now(), ...VITALS, ...(typeof vitals === "function" ? vitals(looks.length) : vitals) },
         );
       }
+      if (path.endsWith("/token-spend")) return says({ at: Date.now(), total: 0, by: {}, others: [] }); // spent.test.mjs has it.
       if (path.endsWith("/leftovers.mjs")) {
         ran.push([what, ...args]);
         return says(what === "end" ? ends(JSON.parse(args[1])) : { left, ended });

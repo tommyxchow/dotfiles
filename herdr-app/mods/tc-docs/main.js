@@ -359,6 +359,7 @@ import { findKeys, isKept, keepKey } from "./shared/shortcut.js";
 import { BLANK, cheer, seeing } from "./shared/cheer.js";
 import { PAGE, bindCopy, copiesExactly, curly, curlyHeading, exactly } from "./shared/quotes.js";
 import { selectable } from "./shared/select.js";
+import { SPENT } from "./shared/spent.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 import { CardParts, HoverCards, tooLong } from "./shared/hover-card.js";
 import { Resting } from "./shared/held-list.js";
@@ -938,6 +939,7 @@ export default class Docs extends View {
     });
     hear(this, cx, [LOOKED], (cx) => this.here() === ACTIVITY && cx.notify());
     hear(this, cx, [LEAVE], (cx) => this.here() === HOME && cx.notify());
+    hear(this, cx, [SPENT], (cx) => this.home?.cards.on && this.home.cards.tell(cx)); // On an agent's card there.
     hear(this, cx, [NEEDS], (cx) => this.asking && cx.notify()); // A pick there is kept by the sidebar.
     hear(this, cx, [STOOD], (cx) => !this.doc() && cx.notify()); // A list says how much of each is left.
     cx.spawn((cx) => this.activity.log.watch(cx));
