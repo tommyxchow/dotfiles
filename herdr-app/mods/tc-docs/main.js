@@ -7660,8 +7660,7 @@ export default class Docs extends View {
   selects(doc, piece) {
     return (found, cx) => {
       const was = this.picked?.hash === doc.hash && !(this.picked.gone && found) ? this.picked : null,
-        parts = new Map(was?.parts),
-        differs = new Set(was?.differs);
+        parts = new Map(was?.parts);
       // A press on the button clears the selection first, and the button has to be there for the release.
       if (!found && was?.over) {
         was.gone = true;
@@ -7670,15 +7669,12 @@ export default class Docs extends View {
       }
       if (found) parts.set(piece, found.text);
       else parts.delete(piece);
-      if (found && (found.drawn ?? found.text) !== found.text) differs.add(piece);
-      else differs.delete(piece);
       // The pointer can be on the button already, as it is for a select all, and then nothing says so again.
       this.picked = parts.size
         ? {
             doc,
             hash: doc.hash,
             parts,
-            differs,
             over: this.picked?.hash === doc.hash && this.picked.over,
             at: found?.position ?? was?.at,
             y: found?.position ? this.scrolls.get(doc.key).offset().y : was?.y,
@@ -7687,12 +7683,12 @@ export default class Docs extends View {
       cx.notify();
     };
   }
-  // What Ctrl+C copies on a page: what's selected, one line for each piece, as Herdr has it. Null where that's Herdr's to do,
-  // since nothing selected is drawn with other marks than the doc has. A save elsewhere in the doc doesn't end it.
+  // What Ctrl+C copies on a page: what's selected in the doc's own marks and spaces, one line for each piece, as Herdr has it. Null with
+  // nothing selected, or where a save changed it. A save elsewhere in the doc doesn't end it.
   copied() {
-    const { doc: from, parts, differs, gone } = this.picked ?? {},
+    const { doc: from, parts, gone } = this.picked ?? {},
       doc = this.doc();
-    if (gone || !differs?.size || from.key !== doc?.key) return null;
+    if (gone || !parts?.size || from.key !== doc?.key) return null;
     // A piece under 1 is in the card at the top or the title (HEAD).
     const top = ({ title, verdict, why, news, tldr, blocks }) =>
         JSON.stringify([title, verdict?.text, why, news, tldr && blocks.slice(tldr.at, tldr.to).map((b) => b.text)]),
