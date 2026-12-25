@@ -14,6 +14,7 @@ import {
   summariesOf,
 } from "./shared/activity.js";
 import { ENDED_MS } from "./shared/activity-view.js";
+import { CardParts } from "./shared/hover-card.js";
 import { figures } from "./shared/figures.js";
 import { longDay } from "./shared/format.js";
 import { textPx, wordLines } from "./shared/lines.js";
@@ -21,9 +22,9 @@ import { TEXT, lookOf, mix } from "./shared/look.js";
 import { lights } from "./shared/motion.js";
 import { only, projectIn } from "./shared/projects.js";
 import { storiesSoon } from "./shared/stories.js";
-import { tipOn } from "./shared/tip.js";
 import { stateWords } from "./shared/work-states.js";
 import { strengths } from "./home-grid.js";
+import { countsOf } from "./activity-week.js";
 import { byDay, digestOf, monthStart, weeksIn } from "./month-days.js";
 
 const SMALL = 12;
@@ -273,8 +274,7 @@ export class Month {
       many = shipped || commits,
       unit = shipped ? "shipped" : commits === 1 ? "commit" : "commits",
       most = Math.max(1, Math.floor((tall - 40 - (wrong ? 18 : 0)) / 18)),
-      lines = words && says ? wordLines(says, TEXT, room, most) : [],
-      cut = says && (!words || lines.at(-1)?.endsWith("…"));
+      lines = words && says ? wordLines(says, TEXT, room, most) : [];
     const face = div()
       .id(id)
       .relative()
@@ -294,9 +294,8 @@ export class Month {
           .cursor_pointer()
           .map(lights(t, id, { radius: 0, color: `${t.foreground}0d`, press: `${t.foreground}1a` }))
           .on_click(() => this.calendar.page.onPage((cx) => this.calendar.open(at, cx)))
-          .when(Boolean(cut), (el) => el.map(tipOn(t, id, { title: longDay(at), under: says })))
       : face;
-    return el.child(
+    const cell = el.child(
       v_flex()
         .size_full()
         .px(10)
@@ -359,5 +358,19 @@ export class Month {
           ),
         ),
     );
+    return any ? this.calendar.cards.card(id, t, cell, () => dayCard(t, one)) : cell;
   }
+}
+// A day's fuller story: the sentence in its square, whole, the next things after it, and its counts.
+function dayCard(t, { at, says, things = [], shipped, wrong }) {
+  const counts = countsOf({ shipped, wrong });
+  return new CardParts({
+    top: div().font_semibold().text_color(t.foreground).child(longDay(at)),
+    body: [says, ...things].filter(Boolean).map((words, i) =>
+      div()
+        .text_color(i ? t.muted : t.foreground)
+        .child(words),
+    ),
+    foot: counts ? div().text_color(t.dim).child(counts) : null,
+  });
 }

@@ -1163,6 +1163,25 @@ test("the month has how much shipped and the day's one big thing, for days befor
   assert.match(text(page.at("activity-list")), /Thing 12/, "a press reads back to that day");
 });
 
+test("resting on a day of the month opens its fuller story: its sentence, the next things and its counts", async () => {
+  const page = await open([
+    { id: "a", days: 1, by: "glow", title: "The menu holds still", areas: ["nav", "docs"] },
+    { id: "b", days: 1, by: "nav", title: "An invoice keeps its first date" },
+    { id: "c", days: 1, by: "side", kind: "wrong", title: "CI failed" },
+  ]);
+  page.docs.showPage("activity", page.cx);
+  await page.click("activity-view-month");
+  if (noon(1).getMonth() !== new Date().getMonth()) await page.click("activity-before");
+  const { calendar } = page.docs.activity,
+    id = `activity-in-${dayName(1)}`;
+  Object.assign(calendar.cards, { on: id, warm: true, up: true });
+  calendar.page.views = new calendar.page.views.constructor(); // Each day is drawn anew.
+  assert.match(
+    text(page.at(`${id}-inside`)),
+    /The menu holds still.*An invoice keeps its first date.*2 shipped, 1 went wrong/s,
+  );
+});
+
 test("a search from the week shows what it finds as a list", async () => {
   const page = await open([worked("glow", 1, -60, 0)]);
   page.docs.showPage("activity", page.cx);
