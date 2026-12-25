@@ -3743,6 +3743,36 @@ test("a question that comes in while HQ is on autopilot is in the Inbox without 
   assert.equal(cx.after.length, waits + 1);
 });
 
+test("while an autopilot that came on by itself is on, a question rings only when you're at the computer again", async () => {
+  const on = `${HOME}/.local/state/hq/autopilot`,
+    one = (n) => `- ${n}. nav-menu: question ${n} (a, pick: yes / b: no).\n`;
+  for (const platform of ["windows", "macos"])
+    for (const [idle, byItself, rings] of [
+      ["4", true, 1],
+      ["3000", true, 0],
+      ["", true, 0],
+      ["4", false, 0],
+    ]) {
+      const files = { [BOARD]: "## Needs you\n" + one(1), [on]: `1798130114\n${byItself ? "by itself\n" : ""}` },
+        { sections, cx, tick } = await open({ files, shared: {}, window: { platform, active: false } });
+      let told = 0;
+      host.state.exec = async (_program, args) => {
+        const asks = /LastInput|HIDIdle/.test(args.at(-1));
+        if (!asks) told++;
+        return { code: 0, stdout: asks ? `${idle}\n` : "", stderr: "" };
+      };
+      tick(); // What's there from the start is known, and doesn't ring.
+      sections.inbox.rings.from = 0;
+      host.sounds = 0;
+      files[BOARD] += one(2);
+      await sections.load(cx);
+      tick();
+      await settle();
+      await settle();
+      assert.deepEqual([host.sounds, told], [rings, rings], `${platform} ${idle} ${byItself}`);
+    }
+});
+
 test("a second answer sent while the first is on its way goes right after it, once, and waits where the first didn't go", async () => {
   for (const code of [0, 1]) {
     const went = [],

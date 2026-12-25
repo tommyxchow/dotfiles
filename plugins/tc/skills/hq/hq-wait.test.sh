@@ -279,9 +279,12 @@ export HQ_AWAY_AFTER=1200
 echo 1300 >"$stub/untouched"
 out=$(bash "$hq/hq-wait.sh"); code=$?
 check "nobody at the computer for 20 minutes ends the wait" 0 "^reason: away$" "$code" "$out"
-[ $(($(date +%s) - $(cat "$autopilot"))) -lt 60 ] || { echo "FAIL  autopilot should be on from now"; failed=1; }
+[ "$(tail -n 1 "$autopilot")" = "by itself" ] || { echo "FAIL  it should say that nobody asked for it"; failed=1; }
+[ $(($(date +%s) - $(head -n 1 "$autopilot"))) -lt 60 ] || { echo "FAIL  autopilot should be on from now"; failed=1; }
 quiet_for 5 "autopilot already on was told again"
 typed 1300
+printf '%s\nby itself\n' $(($(date +%s) - 1200)) >"$autopilot"
+quiet_for 5 "one that came on by itself after I typed was told again"
 echo $(($(date +%s) - 1400)) >"$autopilot"
 out=$(bash "$hq/hq-wait.sh"); code=$?
 check "one I typed after is over, so leaving again is told" 0 "^reason: away$" "$code" "$out"

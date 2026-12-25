@@ -6,12 +6,43 @@ import { tell, told } from "./tell.js";
 
 // HQ is on autopilot, so the person is away or asleep: what comes in waits in the Inbox with no sound and no notification. The Inbox
 // says so, since it reads HQ's folder (mods/tc-side/inbox.js).
+// One that came on by itself, since nobody had touched the computer, stays on until HQ hears from the person. They can be back long
+// before that, so `isBack` looks each time something comes in. One they asked for stays quiet until they end it.
 const AWAY = "tc.autopilot";
-export const sayAway = (on, now = Date.now()) => tell(AWAY, { on, ended: on ? null : now });
+export const sayAway = (on, now = Date.now(), byItself = false) =>
+  tell(AWAY, { on, byItself: on ? byItself : told(AWAY)?.byItself === true, ended: on ? null : now }); // Once off, how it was.
 export const isAway = () => told(AWAY)?.on === true;
+export const isByItself = () => isAway() && told(AWAY).byItself === true;
 // Or was until just now: the board and the docs are each read a moment after they change, so what came in while it was on can be new after.
 const LATE_MS = 15_000;
 export const wasAway = (now = Date.now()) => isAway() || now - (told(AWAY)?.ended ?? -Infinity) < LATE_MS;
+
+// How long since the last key or move of the pointer, in seconds. Neither needs a permission.
+const IDLE = {
+  windows: [
+    "powershell",
+    [
+      "-NoProfile",
+      "-NonInteractive",
+      "-Command",
+      `$last = Add-Type -PassThru -Namespace TC -Name Last -MemberDefinition '[DllImport("user32.dll")] public static extern bool GetLastInputInfo(uint[] info);'
+$info = [uint32[]](8, 0)
+if ($last::GetLastInputInfo($info)) { [math]::Floor((([Environment]::TickCount - $info[1]) -band 0xffffffffL) / 1000) }`,
+    ],
+  ],
+  macos: ["sh", ["-c", `ioreg -c IOHIDSystem | awk '/"HIDIdleTime"/ { print int($NF / 1000000000); exit }'`]],
+};
+const THERE_S = 120;
+export async function isBack() {
+  const how = IDLE[window()?.platform];
+  if (!told(AWAY)?.byItself || !how) return false;
+  try {
+    const { code, stdout } = await exec(...how, { timeout: 15000 });
+    return code === 0 && /^\d+$/.test(stdout.trim()) && Number(stdout) < THERE_S;
+  } catch {
+    return false;
+  }
+}
 
 // A newer one takes the place of the last, so the system's list never has more than one of ours: the Inbox has them all.
 // The words are given as numbers, since PowerShell takes several kinds of quote for the end of one.
@@ -40,9 +71,10 @@ const plain = (words) =>
     .slice(0, MOST)
     .toWellFormed();
 
-export async function tellOutside(title, body = "") {
+// `isHere` is for one that has asked `isBack` already.
+export async function tellOutside(title, body = "", isHere = false) {
   const { active, platform } = window() ?? {};
-  if (active !== false || isAway()) return;
+  if (active !== false || (isAway() && !isHere && !(await isBack()))) return;
   const words = [plain(title), plain(body)];
   try {
     const { code, stderr } =

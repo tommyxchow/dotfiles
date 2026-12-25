@@ -82,7 +82,7 @@ import { changedDot } from "./shared/changed.js";
 import { count, day, momentTip } from "./shared/format.js";
 import { sideLine, sidebarLine } from "./shared/gaps.js";
 import { HOME_ANSWERS, PRESS_LASTS, STOPPED } from "./shared/home-data.js";
-import { isAway, sayAway } from "./shared/tell-outside.js";
+import { isAway, isByItself, sayAway } from "./shared/tell-outside.js";
 import { tell, told } from "./shared/tell.js";
 import { isLimited, shownStatus } from "./shared/waiting.js";
 import { appIcon, harnessIcon } from "./shared/app-icon.js";
@@ -392,7 +392,9 @@ export class Inbox {
     // Before the board, so a question that came with it is quiet too. One that can't be read changes nothing.
     const autopilot = await readTextFile(`${hqDir()}/autopilot`).catch(() => undefined);
     if (stale()) return;
-    if (autopilot !== undefined && (autopilot !== null) !== isAway()) sayAway(autopilot !== null);
+    const byItself = /^by itself$/m.test(autopilot ?? ""); // hq-wait.sh writes that.
+    if (autopilot !== undefined && ((autopilot !== null) !== isAway() || byItself !== isByItself()))
+      sayAway(autopilot !== null, Date.now(), byItself);
     // Null is no board at all, which is fine without HQ. One that can't be read says nothing new, so
     // the questions stay as they were until it can.
     const board = await readTextFile(`${hqDir()}/board.md`).catch(() => undefined);

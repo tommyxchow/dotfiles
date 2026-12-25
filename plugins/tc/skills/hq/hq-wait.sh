@@ -177,7 +177,9 @@ asking() {
 
 # Autopilot is on while this file holds the time it started, in seconds, and I
 # have typed nothing to HQ since. HQ writes it when I say I'm leaving, and this
-# script when it finds me gone, so it says so once.
+# script when it finds me gone, so it says so once. This one's has a second line
+# that says so: once I'm at the computer again, Herdr rings during it
+# (herdr-app/shared/tell-outside.js).
 autopilot="$HOME/.local/state/hq/autopilot"
 . "$(dirname "$0")/untouched.sh"
 # since_typed: seconds since I last typed to HQ, from its Claude Code
@@ -205,7 +207,7 @@ away() {
     typed=$(since_typed)
     case "$typed" in "" | *[!0-9]*) typed="" ;; esac
     if [ -f "$autopilot" ]; then
-      started=$(tr -d '\r\n' <"$autopilot")
+      started=$(head -n 1 "$autopilot" | tr -d '\r\n')
       case "$started" in "" | *[!0-9]*) started=0 ;; esac
       [ -z "$typed" ] || [ "$started" -ge $(($(date +%s) - typed)) ] && return 1
     fi
@@ -613,7 +615,7 @@ if [ -s "$moved" ]; then
   code=0
 fi
 if [ -e "$empty" ]; then
-  date +%s >"$autopilot"
+  printf '%s\nby itself\n' "$(date +%s)" >"$autopilot"
   echo "reason: away"
   code=0
 fi

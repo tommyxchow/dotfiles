@@ -55,6 +55,29 @@ test("while HQ is on autopilot nothing rings, and what came in then doesn't ring
   assert.deepEqual(look([one("a"), doc, one("b")], LATER + 60_000), [1, 1]);
 });
 
+test("what comes in right after an autopilot that came on by itself ends rings if you're at the computer", async () => {
+  for (const [idle, byItself, rings] of [
+    ["4", true, 1],
+    ["3000", true, 0],
+    ["4", false, 0],
+  ]) {
+    const look = start();
+    host.state.exec = async (_program, args) => ({
+      code: 0,
+      stdout: /LastInput|HIDIdle/.test(args.at(-1)) ? idle : "",
+      stderr: "",
+    });
+    sayAway(true, LATER, byItself);
+    look([one("a")]);
+    await new Promise((done) => setTimeout(done, 5)); // That one asks the computer too.
+    sayAway(false, LATER);
+    const before = host.sounds;
+    look([one("a"), one("b")], LATER + 5000);
+    await new Promise((done) => setTimeout(done, 5));
+    assert.equal(host.sounds - before, rings, `${idle} ${byItself}`);
+  }
+});
+
 test("the same question in a doc and then on the board rings once", () => {
   const look = start();
   assert.deepEqual(look([one("doc", { ask: 211 })]), [1, 1]);

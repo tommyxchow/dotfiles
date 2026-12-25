@@ -3,7 +3,7 @@
 
 import { focused, playSound, settings, window } from "herdr";
 import { called } from "./shared/hq.js";
-import { tellOutside, wasAway } from "./shared/tell-outside.js";
+import { isBack, tellOutside, wasAway } from "./shared/tell-outside.js";
 
 // The board, the docs and the answers already sent are each read a moment after Herdr starts, and nothing in them is new.
 const SETTLES_MS = 60_000;
@@ -25,8 +25,13 @@ export class Rings {
     );
     for (const item of items) this.known.set(item.key, item);
     this.last = items;
-    // What comes in while HQ is on autopilot is known from then on, so it doesn't ring once you're back either.
-    if (now < this.from || !fresh.length || wasAway(now)) return;
+    // What comes in while HQ is on autopilot is known from then on, so it doesn't ring once you're back either. While
+    // one that came on by itself is still on, what comes in rings if you're at the computer.
+    if (now < this.from || !fresh.length) return;
+    if (wasAway(now)) isBack().then((is) => is && this.ring(fresh, true));
+    else this.ring(fresh);
+  }
+  ring(fresh, isHere = false) {
     // You're in the chat that asks, so you see it there.
     const at = focused();
     if (window()?.active !== false && fresh.every(({ address }) => address && address === (at?.shown ?? at?.terminal)))
@@ -40,6 +45,7 @@ export class Rings {
           ? `${called(who)} has a question`
           : "A question for you",
       fresh.length > 1 ? fresh.map((one) => one.title).join(" · ") : title,
+      isHere,
     );
   }
 }
