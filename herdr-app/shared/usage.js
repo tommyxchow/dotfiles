@@ -11,7 +11,7 @@ const HOUR = 3_600_000,
 // From where a limit is nearly used up, which is where hq asks before it starts more.
 export const NEARLY = 75;
 // Two sessions can have read one window's reset a moment apart.
-const SAME_MS = 90_000;
+export const SAME_MS = 90_000;
 
 // A session's windows, as { id, used, resets }. The statusline writes `limits`, like "5h:82:1766273400 7d:40:", and
 // `usage`, in words, which a session started before that label has alone.

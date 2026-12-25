@@ -533,9 +533,13 @@ function readSubagent(file, label, window, out) {
 const closeWorker = (name) =>
   name.slice(0, -".md".length).replace(/-(?:\d{4}-\d{2}-\d{2}(?:-[\w]+)?|(?:[01]\d|2[0-3])[0-5]\d(?:[0-5]\d)?)$/, "");
 
+// Where HQ keeps the closes: new ones, those it has read, and its archive.
+export const closeDirsIn = (home) =>
+  ["closes", "closes/seen", "closes-archive"].map((name) => path.join(home, ".local", "state", "hq", name));
+
 // Every agent with a saved close, whenever it was written: HQ's workers, since
 // save-close.sh saves one at each of their turn ends.
-function workersWithCloses(dirs) {
+export function workersWithCloses(dirs) {
   return new Set(
     dirs
       .filter((dir) => fs.existsSync(dir))
@@ -1099,10 +1103,9 @@ async function main(argv) {
     console.error(`day.mjs: ${argv[0]} is not a date`);
     return 2;
   }
-  const state = path.join(os.homedir(), ".local", "state", "hq");
   const data = collect({
     projectsDir: path.join(os.homedir(), ".claude", "projects"),
-    closeDirs: [path.join(state, "closes"), path.join(state, "closes", "seen"), path.join(state, "closes-archive")],
+    closeDirs: closeDirsIn(os.homedir()),
     window,
   });
   console.log(render({ ...data, stories: readStories(logLines(), window, needingDocs()) }).join("\n"));

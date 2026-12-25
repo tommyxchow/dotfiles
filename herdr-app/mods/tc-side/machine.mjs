@@ -10,9 +10,19 @@
 // file, and only the first one to find it old takes a new reading.
 
 import { execFile } from "node:child_process";
-import { mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { cpus, freemem, homedir, totalmem } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
@@ -65,6 +75,33 @@ export async function memoryNow() {
   return Math.round(100 * (1 - freemem() / totalmem()));
 }
 
+// One reading a minute goes in the day's notes for Analytics (shared/day-notes.js), where a test holds the folder and the days to this. As a day
+// begins, the older ones go, of each kind.
+const NOTES = "analytics",
+  KINDS = ["machine", "limits", "stood"],
+  KEEP_DAYS = 90,
+  MINUTE = 60_000;
+const dayOf = (at) => {
+  const d = new Date(at),
+    two = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+};
+export function note(folder, { at, busy, memory }) {
+  try {
+    const file = join(folder, "machine", `${dayOf(at)}.jsonl`);
+    if (!existsSync(file)) {
+      const first = `${dayOf(new Date(at).setDate(new Date(at).getDate() - KEEP_DAYS + 1))}.jsonl`;
+      for (const kind of KINDS.map((name) => join(folder, name)).filter(existsSync))
+        for (const old of readdirSync(kind).filter((name) => /^\d{4}-\d\d-\d\d\.jsonl$/.test(name) && name < first))
+          rmSync(join(kind, old), { force: true });
+      mkdirSync(join(folder, "machine"), { recursive: true });
+    }
+    appendFileSync(file, `${JSON.stringify({ at, busy, memory })}\n`);
+  } catch {
+    /* A full disk, say. The rings still get their reading. */
+  }
+}
+
 function kept(file) {
   try {
     const it = JSON.parse(readFileSync(file, "utf8"));
@@ -96,12 +133,14 @@ export async function now(
     here = { at: clock(), ...count() };
     busy = busyFrom(from, here);
   }
-  const it = {
-    at: here.at,
-    busy,
-    memory: await memory(),
-    counts: [...counts.filter((one) => here.at - one.at <= OVER && one.total <= here.total), here],
-  };
+  const wasNoted = was?.noted <= here.at && here.at - was.noted < MINUTE,
+    it = {
+      at: here.at,
+      busy,
+      memory: await memory(),
+      noted: wasNoted ? was.noted : here.at,
+      counts: [...counts.filter((one) => here.at - one.at <= OVER && one.total <= here.total), here],
+    };
   // Written whole and then put in place, so nobody reads half of it.
   const next = `${file}.${process.pid}`;
   // Windows refuses while another window has it open, and then that one's reading does as well.
@@ -109,6 +148,7 @@ export async function now(
     mkdirSync(join(file, ".."), { recursive: true });
     writeFileSync(next, JSON.stringify(it));
     renameSync(next, file);
+    if (!wasNoted) note(join(dirname(file), NOTES), it);
   } catch {
     rmSync(next, { force: true });
   }
@@ -179,6 +219,6 @@ export async function closer(roots) {
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
   const [what, ...rest] = process.argv.slice(2);
-  const { counts, ...said } = what === "closer" ? await closer(rest.map(Number)) : await now(Number(rest[0]));
+  const { counts, noted, ...said } = what === "closer" ? await closer(rest.map(Number)) : await now(Number(rest[0]));
   process.stdout.write(JSON.stringify(said));
 }
