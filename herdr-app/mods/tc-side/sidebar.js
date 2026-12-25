@@ -85,6 +85,8 @@ export class Split {
     this.dragged = null;
     this.other = null;
     this.narrow = false;
+    this.shut = false; // Whether Spaces is folded to its heading.
+    this.light = 0; // How far down from the Inbox's top its light reaches, 0 while it's out.
     this.still = new Still();
   }
   get own() {
@@ -129,6 +131,11 @@ export class Split {
   countsRoom(tall, under) {
     this.counts = tall + under;
     return this.own || !this.total ? null : this.total - this.inbox - Math.min(this.spaces, this.spacesMost()) - under;
+  }
+  // How far down a list's own top the Inbox's light is behind it (scroll-bar.js), for one `under` px below the Inbox's end, or below
+  // its top with `from` 0.
+  lit(under, from = this.inbox) {
+    return this.light - from - under;
   }
   // What Inbox and Agents have between them. Spaces counts as tall as it is open, folded or not, so folding it gives
   // its room to Agents, and never moves its own heading from under the pointer.

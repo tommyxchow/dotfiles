@@ -58,7 +58,7 @@ const ROUND_IN = 6,
 const SOLID = 0.1;
 const edge = (from, to, at) =>
   Background.linear_gradient(180, Background.stop(from, at ? 0 : SOLID), Background.stop(to, at ? 1 - SOLID : 1));
-const fade = (id, scroll, color, round, top) =>
+const fade = (id, scroll, color, round, lit) =>
   div()
     .absolute()
     .inset_0()
@@ -70,7 +70,10 @@ const fade = (id, scroll, color, round, top) =>
         () => "more",
         () => {
           const { width, height } = scroll.viewport_size(),
-            { over, under } = moreAt(scroll) ?? {},
+            // Nothing in a list shorter than it, which would show the end of it alone, cut off. A closed one is: Herdr counts the
+            // room under its rows twice where it has none, so it said there was more.
+            { over, under } = (height >= FADE && moreAt(scroll)) || {},
+            far = lit(),
             wide = width - (round ? 2 * ROUND_IN : 0),
             clear = part(color, 0),
             at = (y, fill) =>
@@ -86,8 +89,8 @@ const fade = (id, scroll, color, round, top) =>
               .relative()
               .h(1)
               .children([
-                ...(over && top ? [at(0, edge(color, clear, 0))] : []),
-                ...(under ? [at(height - FADE, edge(clear, color, 1))] : []),
+                ...(over && far <= 0 ? [at(0, edge(color, clear, 0))] : []),
+                ...(under && far <= height - FADE ? [at(height - FADE, edge(clear, color, 1))] : []),
               ]),
           ];
         },
@@ -98,8 +101,8 @@ const fade = (id, scroll, color, round, top) =>
 // `overflow_y_scroll()`. `right` is less than 0 for a bar past the list's side, like one whose
 // rows end closer to it than 8px, and `ends` is how far it keeps from the list's own top and bottom, for a list that runs to a box's round corners. It shows while the pointer is on the list or drags the bar, and takes no room.
 // `fades` is the color of what the list is on, for one in something that floats: it fades into that where there's more.
-// `lit` is for a list with the lamp's light behind its top, which a fade there would lie over as a gray band.
-export function scrollBar(t, id, scroll, { ends = 0, right = 0, fades = null, lit = false } = {}) {
+// `lit()` is how far down from its top the lamp's light is behind it, for a list in the sidebar: a fade there would lie over it as a gray band.
+export function scrollBar(t, id, scroll, { ends = 0, right = 0, fades = null, lit = () => 0 } = {}) {
   const over = () => div().absolute().top(ends).bottom(ends).left(0).right(right);
   // One row in a list of its own: Herdr asks for it on each frame, once the list has its place, so it's never a step behind.
   const thumb = (color, { wide, right }, name, drawn = (el) => el) =>
@@ -148,7 +151,7 @@ export function scrollBar(t, id, scroll, { ends = 0, right = 0, fades = null, li
   };
   const wide = (name, how) => thumb(t.muted, HELD, name, how);
   return [
-    ...(fades ? [fade(id, scroll, fades, ends > 0, !lit)] : []),
+    ...(fades ? [fade(id, scroll, fades, ends > 0, lit)] : []),
     over()
       .overflow_hidden()
       .opacity(UNSEEN)

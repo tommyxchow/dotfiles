@@ -155,7 +155,7 @@ import {
 } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { YOURS } from "./shared/work-states.js";
-import { dayKey, lamp, needsHue, turnDay, underLamp } from "./shared/lamp.js";
+import { dayKey, lamp, needsHue, reach, turnDay, underLamp } from "./shared/lamp.js";
 import { metal } from "./shared/metal.js";
 import { REVISIT, trade } from "./shared/row-end.js";
 import { scrollBar } from "./shared/scroll-bar.js";
@@ -1050,12 +1050,17 @@ export class Inbox {
     cx.timer.after(0, (cx) => {
       this.fitting = false;
       const spaces = this.split.spacesMost(),
-        cell = Boolean(this.split.inbox),
+        { inbox, light } = this.split,
         was = this.fits;
       if (!this.folding()) this.split.inbox = this.need();
       this.fits = JSON.stringify(this.most());
-      // Folded, the letters under it have their gap by whether it's there.
-      if (this.split.spacesMost() !== spaces || (this.narrow && Boolean(this.split.inbox) !== cell)) this.told(cx);
+      // Folded, the letters under it have their gap by whether it's there. Over the light, the lists under it fade by where they are.
+      if (
+        this.split.spacesMost() !== spaces ||
+        (this.narrow && Boolean(this.split.inbox) !== Boolean(inbox)) ||
+        (light && this.split.inbox !== inbox)
+      )
+        this.told(cx);
       else if (this.fits !== was) cx.notify();
     });
   }
@@ -1230,6 +1235,7 @@ export class Inbox {
       const cell = this.rail(t, cx);
       this.celebrate(cx);
       if (this.parts.views.size) this.parts.leave(cx);
+      this.split.light = 0;
       this.railed = Boolean(cell);
       this.needs(cx);
       return part.when(this.railed, (el) => el.items_center().pb(BETWEEN).child(cell));
@@ -1244,6 +1250,8 @@ export class Inbox {
     const most = this.most(); // How the two divide it.
     this.needs(cx);
     this.fits = JSON.stringify(most);
+    const own = Math.min(most.own, HEAD_PX + this.tall()), // How tall what's over Decided is, and what's over Reads.
+      over = own + (this.past.rows ? Math.min(most.past, this.pastLeast() + this.tall(this.past.laid)) : 0);
     return part
       .min_h(LEAST_PX)
       .map(sideLine(t, "bottom"))
@@ -1272,7 +1280,9 @@ export class Inbox {
                   .track_scroll(this.scroll)
                   .children([...this.top, ...(motionOf(t)?.spread(ALL, !this.folded(), () => rows) ?? rows)]),
               )
-              .children(scrollBar(t, "inbox-list", this.scroll, { fades: t.chrome, lit: true })),
+              .children(
+                scrollBar(t, "inbox-list", this.scroll, { fades: t.chrome, lit: () => this.split.lit(HEAD_PX, 0) }),
+              ),
           ),
       )
       .when(Boolean(past), (el) =>
@@ -1301,11 +1311,18 @@ export class Inbox {
                     .track_scroll(this.past.scroll)
                     .children(motionOf(t)?.folded(PAST, this.past.open, () => past) ?? past),
                 )
-                .children(this.pastOpen() ? scrollBar(t, "decided-list", this.past.scroll, { fades: t.chrome }) : []),
+                .children(
+                  this.pastOpen()
+                    ? scrollBar(t, "decided-list", this.past.scroll, {
+                        fades: t.chrome,
+                        lit: () => this.split.lit(own + HEAD_PX, 0),
+                      })
+                    : [],
+                ),
             ),
         ),
       )
-      .children(this.reads.draw(t, most.reads));
+      .children(this.reads.draw(t, most.reads, () => this.split.lit(over + HEAD_PX, 0)));
   }
   // What the box for your own words does between draws: it keeps what was typed, follows the question that's open, and
   // after a reload goes on where it was, once its question is there.
@@ -1929,29 +1946,26 @@ export class Inbox {
       x: SIDES_PX / 2 + TITLE_PX + GAP + ICON / 2,
       y: 1 + HEADING_TOP + ROW / 2,
     };
+    const lights = this.known && this.embers.out; // Or it says all is clear while the agents are still being read.
+    this.split.light = lights ? reach(width * LAMP_WIDE) : 0;
     const wide = () => div().absolute().left(0).right(0),
       part = (id, at, look, draw) =>
         this.parts.part(t, id, (t, cx) => div().relative().size_full().children(draw(t, cx)), at, { look });
     return [
       // The lamp hangs from the Inbox's own line (lamp.js). Not cut at the Inbox's end: its light goes on behind the parts under it.
-      part(
-        "light",
-        wide().top(1).h(HEAD_PX),
-        `${this.known} ${this.embers.out} ${width} ${lineInset()} ${dayKey()}`,
-        (t) => [
-          lamp(t, "inbox", {
-            on: this.known && this.embers.out, // Or it says all is clear while the agents are still being read.
-            needs: false,
-            x: LAMP_X,
-            wide: width * LAMP_WIDE,
-            room: width,
-            ends: lineInset(),
-            fades: LAMP_FADES,
-            ground: t.chrome,
-            comes: AT_ONCE, // At once: it comes and goes with the embers, and a fade would draw the whole sidebar at each step.
-          }),
-        ],
-      ),
+      part("light", wide().top(1).h(HEAD_PX), `${lights} ${width} ${lineInset()} ${dayKey()}`, (t) => [
+        lamp(t, "inbox", {
+          on: lights,
+          needs: false,
+          x: LAMP_X,
+          wide: width * LAMP_WIDE,
+          room: width,
+          ends: lineInset(),
+          fades: LAMP_FADES,
+          ground: t.chrome,
+          comes: AT_ONCE, // At once: it comes and goes with the embers, and a fade would draw the whole sidebar at each step.
+        }),
+      ]),
       // On the Inbox's own line, so it isn't seen over them.
       part("embers", wide().top(0).h(HEAD_PX), `${this.embers.stage} ${width}`, (t) => [this.embers.bank(t, width)]),
       part("confetti", wide().bottom(0).h(box.high), this.confetti.looks(box), (t, cx) =>

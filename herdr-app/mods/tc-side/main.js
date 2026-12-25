@@ -584,6 +584,11 @@ export default class SheetSide extends View {
         : 0
       : HEADING + this.rowsTall() + LIST_END + 1;
   } // The line under it is the 1.
+  // How tall Spaces is on the screen, for the list under it. `split.spaces` is how tall it is open, folded or not.
+  spacesShown() {
+    const { spaces, shut } = this.split;
+    return shut ? HEADING + LIST_END + 1 : Math.min(spaces, this.split.spacesMost());
+  }
   measured(cx, soon = false) {
     const tall = this.spacesTall();
     // Folded from the start, its rows were never drawn, so they count as plain ones.
@@ -676,6 +681,7 @@ export default class SheetSide extends View {
       active !== this.revealed || moved || this.narrow !== narrow || this.drawnFolded !== folded || this.moved !== own;
     if (!folds) this.revealed = active;
     Object.assign(this, { revealedAt: this.spaces.activeAt, narrow, drawnFolded: folded, moved: own, under, shut });
+    this.split.shut = folded;
     if (reveals) this.revealSpace();
     if (this.persist) this.measured(cx, true); // For what no row's size says: one that went, or a fold that ended.
     // Past its room the list scrolls, and its last row holds the space over the line, so a cut list runs right down to it. Folded
@@ -765,7 +771,9 @@ export default class SheetSide extends View {
                   ),
                 ),
             )
-            .children(scrollBar(t, "sheet-spaces", this.scroll, { fades: t.chrome })),
+            .children(
+              scrollBar(t, "sheet-spaces", this.scroll, { fades: t.chrome, lit: () => this.split.lit(HEADING) }),
+            ),
         )
         .when(!folded && !narrow && !this.split.own, (el) => el.child(this.grip(t)))
     );
@@ -1016,7 +1024,12 @@ export default class SheetSide extends View {
                     (t) =>
                       div()
                         .size_full()
-                        .children(scrollBar(t, "sheet-agents", this.scroll, { fades: t.chrome })),
+                        .children(
+                          scrollBar(t, "sheet-agents", this.scroll, {
+                            fades: t.chrome,
+                            lit: () => this.split.lit(this.spacesShown() + HEADING),
+                          }),
+                        ),
                     div().absolute().inset_0(),
                   ),
                 ),

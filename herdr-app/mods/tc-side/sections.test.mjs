@@ -5219,7 +5219,7 @@ async function sidebar(width, { room = 900, ...state } = {}, part = "agents") {
   side.init(null, cx);
   if (side.split) Object.assign(side.split, { total: room, alone: false }); // As in the column.
   if (side.inbox) side.inbox.onList = (press) => press(cx); // A press on a row runs at once.
-  await (side.inbox ?? side.sections.log).load(cx);
+  await (side.inbox ?? side.sections?.log)?.load(cx);
   // The Inbox's rows are views of their own, which the list tells what changed just after its own draw.
   const draw = () => {
     if (!side.inbox) return side.render(cx);
@@ -7326,6 +7326,86 @@ const READS = ["looks", "export", "nav"].map((task) => ({
   at: NOW,
   points: [],
 }));
+
+test("the light behind the Inbox is one wash: no list fades into the plain background over it, and a closed one has no fade at all", async () => {
+  const page = await inbox({ entries: () => [], none: true, shared: { "tc.docs.reads": READS } }),
+    { row, side } = page,
+    { inbox: own } = side,
+    { split } = own,
+    has = (id, scroll, lists) => {
+      Object.assign(scroll, lists);
+      const [list] = findAll(page.draw(), (el) => el.kind === "v_virtual_list" && el.arg?.id === `${id}-more`);
+      assert.ok(list, id);
+      return findAll(list, (el) => style(el, "h") === 22 || style(el, "h")?.[0] === 22).length;
+    };
+  row("reads-list");
+  const { scroll } = own.reads;
+  own.embers.look = () => {}; // Lit or out as this says.
+  // As Herdr says it of a closed one: the room under its rows, twice.
+  Object.assign(own.embers, { stage: 4, goal: 4 });
+  assert.equal(has("reads-list", scroll, { y: 0, viewport: 8, content: 16 }), 0);
+  Object.assign(own.embers, { stage: 0, goal: 0 });
+  assert.equal(has("reads-list", scroll, { y: 0, viewport: 8, content: 16 }), 0, "nor with nothing behind it");
+  // Scrolled partway, one in the light fades only at the end that's out of it, and any other at both.
+  const long = { y: 200, viewport: 400, content: 900 };
+  assert.equal(has("inbox-list", own.scroll, long), 2);
+  assert.equal(split.light, 0, "embers throw no light");
+  Object.assign(own.embers, { stage: 4, goal: 4 });
+  row("inbox-list");
+  assert.ok(split.light > 100, `it reaches ${split.light}px down`);
+  assert.equal(has("inbox-list", own.scroll, long), 1);
+  assert.equal(has("inbox-list", own.scroll, { ...long, viewport: 60 }), 0);
+});
+
+test("each list under the Inbox knows how far down the light is behind it, also once what's over it folds", async () => {
+  const fades = (page, id, scroll) => {
+    Object.assign(scroll, { y: 200, viewport: 400, content: 900 });
+    const [list] = findAll(page.draw(), (el) => el.kind === "v_virtual_list" && el.arg?.id === `${id}-more`);
+    assert.ok(list, id);
+    return findAll(list, (el) => style(el, "h") === 22).length;
+  };
+  const past = await inbox({ opened: true });
+  past.side.inbox.embers.look = () => {};
+  Object.assign(past.side.inbox.embers, { stage: 0, goal: 0 });
+  assert.equal(fades(past, "decided-list", past.side.inbox.past.scroll), 2);
+  Object.assign(past.side.inbox.embers, { stage: 4, goal: 4 });
+  assert.equal(fades(past, "decided-list", past.side.inbox.past.scroll), 1, "Decided");
+
+  const spaces = await sidebar(400, {}, "spaces"),
+    { split } = spaces.side;
+  Object.assign(split, { inbox: 48, light: 0 });
+  assert.equal(fades(spaces, "sheet-spaces", spaces.side.scroll), 2);
+  split.light = 187;
+  assert.equal(fades(spaces, "sheet-spaces", spaces.side.scroll), 1, "Spaces");
+  assert.equal(split.shut, false);
+  localStorage.setItem("spaces.folded", "true");
+  spaces.draw();
+  assert.equal(split.shut, true);
+  localStorage.removeItem("spaces.folded");
+
+  const agents = await sidebar(400, {}, "agents");
+  Object.assign(agents.side.split, { inbox: 48, spaces: 254, light: 187, shut: false });
+  assert.equal(fades(agents, "sheet-agents", agents.side.scroll), 2, "six open spaces take Agents out of the light");
+  agents.side.split.shut = true;
+  assert.equal(fades(agents, "sheet-agents", agents.side.scroll), 1, "and folded they leave it in the light");
+});
+
+test("what's under the Inbox is drawn again once the Inbox is another height over the light, or its fades would be where they were", async () => {
+  const { side, cx } = await inbox({ entries: () => [], none: true, shared: { "tc.docs.reads": READS } }),
+    { inbox: own } = side;
+  let told = 0;
+  own.told = () => told++;
+  const after = (light) => {
+    Object.assign(own.split, { light, inbox: own.need() + 96, dragged: 100 });
+    own.fits = JSON.stringify(own.most());
+    told = 0;
+    cx.after.length = 0;
+    own.fitSoon(cx);
+    cx.after.splice(0).forEach((fn) => fn(cx));
+    return told;
+  };
+  assert.deepEqual([after(0), after(187)], [0, 1]);
+});
 
 test("Reads stays as you left it, opens a doc, and isn't there while something waits on you", async () => {
   const page = await inbox({ entries: () => [], none: true, shared: { "tc.docs.reads": READS } }),

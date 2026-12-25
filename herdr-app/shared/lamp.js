@@ -44,6 +44,8 @@ export function turnDay() {
 // The pictures' shape, and where in one the lamp is, as parts of its width (draw-light.mjs).
 const TALL = 200 / 600,
   LAMP = 260 / 600;
+// How far down one that wide reaches.
+export const reach = (wide) => Math.round(wide * TALL);
 // On and off is as a page comes in or is scrolled, and quick.
 const COMES = { duration: 120, easing: "linear" };
 const FADES = 240, // How far from a page's sides it fades, or it would end there in one straight cut.
@@ -61,7 +63,7 @@ export function lamp(
   now = Date.now(),
 ) {
   const { a, b, part: turned } = dayAt(now),
-    tall = Math.round(wide * TALL),
+    tall = reach(wide),
     clear = part(ground, 0);
   // All are drawn from the start, so none has to be made at the moment it shows.
   const light = (name, shown) =>

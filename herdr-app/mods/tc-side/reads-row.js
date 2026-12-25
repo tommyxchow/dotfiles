@@ -82,7 +82,8 @@ export class ReadsRow {
     return this.docs.length ? READS_PX + this.inbox.tall(this.laid) : 0;
   }
 
-  draw(t, most) {
+  // `lit` is how far down the Inbox's light is behind its rows.
+  draw(t, most, lit) {
     const { inbox, open, rows } = this;
     if (!this.docs.length) return [];
     const flip = (cx) => {
@@ -122,7 +123,7 @@ export class ReadsRow {
                 .track_scroll(this.scroll)
                 .children(inbox.motion?.folded(READS_FOLD, open, () => rows) ?? rows),
             )
-            .children(scrollBar(t, "reads-list", this.scroll, { fades: t.chrome })),
+            .children(scrollBar(t, "reads-list", this.scroll, { fades: t.chrome, lit })),
         ),
     ];
   }
