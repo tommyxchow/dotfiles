@@ -156,7 +156,8 @@ test("a page that asks for more days has each read once, and one that asks while
   const { ActivityLog, folder } = await logs(["today"]),
     cx = { notify() {}, spawn() {}, sleep: async () => {} };
   for (let i = 1; i < 10; i++) {
-    const at = new Date(Date.now() - i * 24 * 60 * 60_000);
+    const at = new Date();
+    at.setDate(at.getDate() - i); // Not by 24 hours, since a day the clocks change in is longer or shorter.
     writeFileSync(join(folder, dayFile(dayOf(at))), line(`day-${i}`, at));
   }
   const page = new ActivityLog(7),
@@ -349,7 +350,8 @@ test("five pages that look again for ten minutes leave few reads waiting on a di
   assert.ok(pages.every((page) => page.ready));
 });
 
-test("what was next and what needed you leave a day's few words with the day, though the log wasn't read again", async () => {
+test("what was next and what needed you leave a day's few words with the day, though the log wasn't read again", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() }); // Or the day could be over by the time it's asked for.
   const { ActivityLog, folder } = await logs(["a"]),
     day = dayOf(Date.now()),
     summary = { now: "New", next: "Next", you: "You" },

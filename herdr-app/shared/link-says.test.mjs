@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod } from "../test/fake-host.mjs";
 import { LINKS, linkKey, linksIn } from "./links.js";
@@ -6,6 +6,8 @@ import { linesIn } from "./activity.js";
 import { DOC_LIST, NEEDS_DOCS } from "./docs-page.js";
 
 const { tell } = await import("./tell.js");
+// A tooltip says "9:01am" only on the same day, so midnight doesn't come between a push and what's said of it.
+mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 24, 14, 0) });
 const REPO = "https://github.com/me/app",
   now = new Date(),
   at = (minutes) => new Date(now.setHours(9, minutes, 0, 0)).toISOString();
