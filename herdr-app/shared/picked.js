@@ -126,7 +126,7 @@ export function changeSays({ one, state }, who) {
     return state === "sent"
       ? "Once it has begun, this can't be undone."
       : "This can't be undone, but your words still reach the session.";
-  if (state === "working") return `${its} has started on it already, and hears of your change right away.`;
+  if (state === "working") return `${its} has started, and hears of a change once you send it.`;
   if (state === "done") return `The work is done already. ${its} gets your change and undoes what it can.`;
   return "";
 }

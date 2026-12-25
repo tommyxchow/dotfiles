@@ -1096,7 +1096,14 @@ const ROWS = {
               .child(
                 pickRow(
                   t,
-                  { row, title: SHORT.title, words: "The day it was sent", path: "/d.md", change: "Change", ...more },
+                  {
+                    row,
+                    title: SHORT.title,
+                    words: "The day it was sent",
+                    path: "/d.md",
+                    change: "Change your pick",
+                    ...more,
+                  },
                   at,
                   { doc: none, change: none },
                 ),
@@ -1106,14 +1113,15 @@ const ROWS = {
           ["Done", pick("p2", { state: "done", says: "nav-flicker has finished" })],
           [
             "With no doc, and can't be undone",
-            pick("p3", { state: "sent", says: "Sent", path: null, change: "Comment" }),
+            pick("p3", { state: "sent", says: "Sent", path: null, change: "Add a comment" }),
           ],
+          ["Nobody to hear a change", pick("p5", { state: "none", change: null })],
           ["Long", pick("p4", { title: SENTENCE, words: SENTENCE, state: "working", says: SENTENCE })],
           ["Several", manyRow(t, { key: MANY, count: 3, state: "working" }, false, at, none)],
           ["Several settled", manyRow(t, { key: SETTLED, count: 7, state: "done" }, false, at, none)],
         ];
       },
-      { not: { over: "its doc and Change light up as every icon and link does, and the folded line as a row" } },
+      { not: { over: "a row lights up as every row does, and its doc as every icon" } },
     ),
     part(
       "What a request asks of you",

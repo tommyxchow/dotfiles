@@ -115,7 +115,7 @@ export const PARTS = {
     "decided-all": "Inbox: all you decided",
     "decided-open-*": "Inbox: open the doc of something you decided",
     "pick-*-doc": "Inbox: open the doc of what you picked",
-    "pick-*-change": "Inbox: change what you picked",
+    "pick-*": "Inbox: change what you picked",
     "picks-on": "Inbox: what you picked that's being worked on",
     "picks-settled": "Inbox: what you picked that's settled",
     "decided-*": "Inbox: something you decided",
@@ -175,7 +175,7 @@ export const PARTS = {
   "tc-docs": {
     back: "Back",
     "pick-*-doc": "Home: open the doc of what you picked",
-    "pick-*-change": "Home: change what you picked",
+    "pick-*": "Home: change what you picked",
     "picks-on": "Home: what you picked that's being worked on",
     "picks-settled": "Home: what you picked that's settled",
     forward: "Forward",

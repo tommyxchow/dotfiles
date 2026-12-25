@@ -2051,7 +2051,7 @@ const decided = (more = {}, over = "") => ({
 test("what you picked keeps a quiet row while its session works, with where its request stands, and needs nobody", async () => {
   const { side, cx, at } = await requested([decided()], { shared: SINCE, workers: [NAV()] }),
     row = () => text(at("pick-#41"))?.replaceAll("\u00a0", " ");
-  assert.match(row(), /Push it to main\?.*Yes, push it · Working on it.*Change/);
+  assert.match(row(), /Push it to main\?.*Yes, push it · Working on it$/);
   const answers = side.inbox.answers();
   assert.equal(answers.open + answers.requests.length, 0);
   assert.equal(side.inbox.decided(answers).length, 0, "not in Decided as well");
@@ -2232,10 +2232,10 @@ test("a pick whose question has left the board is changed as any answer is, and 
       row = "pick-#41",
       name = "again #41-again #41";
     if (!workers.length) side.inbox.picks.shown.length || assert.fail("it still shows for ten seconds");
-    click(`${row}-change`);
+    click(row);
     assert.deepEqual(side.inbox.pickRows(side.inbox.answers().shown), [], "the question stands in its place");
     if (workers.length)
-      assert.match(text(at(`question-${name}`)), /Nav has started on it already, and hears of your change/);
+      assert.match(text(at(`question-${name}`)), /Nav has started, and hears of a change once you send it/);
     click(`choice-${name}-b`);
     assert.equal(side.inbox.answers().waiting.length, 1, "it waits for its Send, as any changed answer does");
     click(`send-${name}`);
@@ -2251,18 +2251,87 @@ test("a pick whose question has left the board is changed as any answer is, and 
   }
 });
 
+test("only a pick somebody can hear a change of is pressed, its paper goes to the doc alone, and its tip says what a press does", async () => {
+  const { pickRow } = await loadMod("../shared/pick-rows.js"),
+    said = [],
+    cx = { stop_propagation: () => said.push("stopped") },
+    row = (more) =>
+      pickRow(
+        theme(),
+        {
+          row: "1",
+          title: "Q",
+          words: "Yes",
+          state: "none",
+          says: "",
+          path: "/d.md",
+          change: "Change your pick",
+          ...more,
+        },
+        { lead: 14, room: 300, high: 18 },
+        { doc: () => said.push("doc"), change: () => said.push("change") },
+      );
+  row().handlers.on_click({}, cx);
+  row().handlers.on_click({ click_count: 2 }, cx);
+  assert.deepEqual(said.splice(0), ["change"]);
+  for (const change of ["Change your pick", null]) {
+    find(row({ change }), "pick-1-doc").handlers.on_click({}, cx);
+    assert.deepEqual(said.splice(0), ["stopped", "doc"]);
+  }
+  assert.equal(row({ change: null }).handlers.on_click, undefined);
+  const { shownPick } = await loadMod("../shared/pick-rows.js"),
+    of = (says, can) =>
+      shownPick(
+        { one: { row: "1", id: "1", key: "1", title: "Q", pick: "a", says }, state: "working", says: "" },
+        "Nav",
+        can,
+      );
+  assert.equal(of("yes", true).change, "Change your pick");
+  assert.equal(of("it can't be undone", true).change, "Add a comment");
+  assert.equal(of("yes", false).change, null);
+});
+
 test("a pick opened to change and closed again is as it was", async () => {
   const { side, cx, at, click } = await requested([decided({}, " Over b, wait for Monday.")], {
       shared: SINCE,
       workers: [NAV()],
     }),
     row = "pick-#41";
-  click(`${row}-change`);
+  click(row);
   assert.equal(side.inbox.answers().waiting.length, 0);
-  side.inbox.answering.opened = null;
+  const heading = "question-row-again #41-again #41";
+  at(heading).handlers.on_click({ click_count: 2 }, cx);
+  assert.ok(at(heading), "the second click of a double one leaves it open");
+  click(heading);
   side.inbox.lookAtPicks(cx);
   assert.ok(at(row));
   assert.deepEqual(host.state.shared["tc.side.answers"]?.again ?? [], []);
+});
+
+test("words typed to change a pick outlive a press on its heading right after, and a double click on a row picks nothing", async () => {
+  const { side, cx, at, click } = await requested([decided({}, " Over b, wait for Monday.")], {
+      shared: SINCE,
+      workers: [NAV()],
+    }),
+    { inbox } = side,
+    name = "again #41-again #41";
+  click("pick-#41");
+  at(`choice-${name}-b`).handlers.on_click({ click_count: 2 }, cx);
+  assert.equal(inbox.answers().waiting.length, 0);
+  inbox.write(cx);
+  at(`question-row-${name}`);
+  const { input } = inbox.own;
+  input.listeners.focus({}, cx);
+  input.set_value("hold on this");
+  input.listeners.change({}, cx);
+  click(`question-row-${name}`);
+  inbox.write(cx);
+  inbox.lookAtPicks(cx);
+  assert.equal(inbox.answers().waiting.length, 1);
+  assert.deepEqual(
+    Object.values(host.state.shared["tc.side.answers"].said).map(({ note, sent }) => [note, Boolean(sent)]),
+    [["hold on this", false]],
+  );
 });
 
 // Two sessions' answers in the log, each to a question 1 with the same words, so the log has one key for both.
@@ -2388,7 +2457,7 @@ test("one that finishes under the pointer stays in the folded line till the poin
   assert.match(text(at("pick-#42")), /Web has finished/, "by who asked, though another's name is on the message");
 });
 
-test("Change opens the doc while the doc still has the question, though HQ worded it shorter", async () => {
+test("a press on a pick opens the doc while the doc still has the question, though HQ worded it shorter", async () => {
   const doc = "/docs/menu.md",
     one = decided({ id: "41", title: "Which menu?", doc, says: "list" }, " Over b, sections."),
     kept = (questions) => [{ path: doc, title: "Menu", at: 1, needs: true, questions }],

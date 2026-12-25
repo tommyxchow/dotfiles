@@ -2986,7 +2986,10 @@ export class Inbox {
         .cursor_pointer()
         .map(lights(t, `question-row-${name}`))
         .when(cut && !open && this.card.open, (el) => el.map(tipOn(t, `question-row-${name}`, ask.title)))
-        .on_click((_e, cx) => this.pressed(t, cx, click))
+        // The second click of a double one, on Change too, would close what the first one opened.
+        .on_click((e, cx) => {
+          if (!isTwice(e)) this.pressed(t, cx, click);
+        })
         .map(
           offersCopy("Copy question", forCopy, {
             leaving: (cx) => {
@@ -3514,7 +3517,8 @@ export class Inbox {
         )
         .when(Boolean(cut), (el) => el.map(tipOn(t, `${id}-picked`, cut, { aside: true })))
         .when(!locked, (el) =>
-          el.cursor_pointer().on_click((_e, cx) => {
+          el.cursor_pointer().on_click((e, cx) => {
+            if (isTwice(e)) return; // The first click can have opened the question, with this under the pointer.
             this.pressed(t, cx, (cx) => {
               if (inCard) this.answersIn(its, inCard.name, cx);
               this.answering.press([{ group, ask, letter: option.letter }], cx);

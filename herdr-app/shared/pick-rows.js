@@ -1,14 +1,14 @@
 // What you picked, while its work runs: a quiet row in the Inbox and on Home with the mark of its work, the question, your pick and where that
-// stands, one press that opens its doc at that question, and one that changes it. picked.js says which of them still show.
+// stands. A press on it opens its choices again, and its paper opens its doc at that question. picked.js says which of them still show.
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { textButton } from "./buttons.js";
+import { isTwice } from "./buttons.js";
 import { capital, shownLetter } from "./decision.js";
 import { count } from "./format.js";
 import { textPx } from "./lines.js";
 import { ICON, TEXT, lookOf } from "./look.js";
-import { foldArrow, swap } from "./motion.js";
+import { foldArrow, lights, swap } from "./motion.js";
 import { WORKING, changeSays, isFinal, workSays } from "./picked.js";
 import { tipOn } from "./tip.js";
 import { stateMark } from "./work-states.js";
@@ -41,7 +41,7 @@ export function shownPick({ one, state, says, turns = false }, who, can) {
     path: one.doc ? one.doc.replaceAll("\\", "/") : null,
     question: String(one.id ?? one.key),
     // What can't be undone only takes your words.
-    change: can ? (isFinal(one) ? "Comment" : "Change") : null,
+    change: can ? (isFinal(one) ? "Add a comment" : "Change your pick") : null,
     tip: changeSays({ one, state }, who) || null,
   };
 }
@@ -100,13 +100,11 @@ function workMark(t, id, { state }, isOver) {
 
 // `at` is how the list around it is laid out: `lead` how wide the place of its mark is, `gap` what's after that, `room` what its words
 // have, `size` and `high` their lines, `px` what's beside it, and `over` the keys of those whose ring the list draws. `presses` are { doc(cx), change(cx) }.
-export function pickRow(t, pick, { lead, gap = 6, room, size = TEXT, high, px = 8, end = 20, over = [] }, presses) {
+export function pickRow(t, pick, { lead, gap = 6, room, size = TEXT, high, px = 8, over = [] }, presses) {
   const name = `pick-${pick.row}`,
-    endPx = pick.change ? textPx(pick.change, TEXT) + 22 : 0,
     saysPx = pick.says ? textPx(`\u00a0· ${pick.says}`, size) : 0,
-    left = room - (endPx ? endPx + 8 : 0),
     // Your pick has at least half, and what the work says gets the rest.
-    most = Math.max(left - textPx(pick.words, size), left / 2);
+    most = Math.max(room - textPx(pick.words, size), room / 2);
   const line = (words) => div().min_w(0).truncate().line_height(`${high}px`).text_size(size).child(words);
   return h_flex()
     .id(name)
@@ -115,7 +113,18 @@ export function pickRow(t, pick, { lead, gap = 6, room, size = TEXT, high, px = 
     .gap(gap)
     .flex_none()
     .items_start()
+    .rounded(lookOf(t).corner)
     .text_color(t.muted)
+    .when(Boolean(pick.change), (el) =>
+      el
+        .cursor_pointer()
+        .map(lights(t, name))
+        .map(tipOn(t, name, { title: pick.change, under: pick.tip }))
+        // The second click of a double one would close what the first one opened.
+        .on_click((e, cx) => {
+          if (!isTwice(e)) presses.change(cx);
+        }),
+    )
     .child(
       h_flex()
         .w(lead)
@@ -152,7 +161,10 @@ export function pickRow(t, pick, { lead, gap = 6, room, size = TEXT, high, px = 
                   .cursor_pointer()
                   .hover((s) => s.text_color(t.foreground).bg(t.hover))
                   .map(tipOn(t, `${name}-doc`, "Open its doc at this question"))
-                  .on_click((_e, cx) => presses.doc(cx))
+                  .on_click((_e, cx) => {
+                    cx.stop_propagation?.();
+                    presses.doc(cx);
+                  })
                   .child(svg(DOC).size(ICON)),
               ),
             ),
@@ -174,17 +186,6 @@ export function pickRow(t, pick, { lead, gap = 6, room, size = TEXT, high, px = 
                   .flex_none()
                   .max_w(Math.min(saysPx + 2, most))
                   .map(tipOn(t, `${name}-says`, pick.says, { cut: size })),
-              ),
-            )
-            .child(div().flex_1())
-            .when(Boolean(pick.change), (el) =>
-              el.child(
-                textButton(`${name}-change`, pick.change, t, (cx) => presses.change(cx), null, true)
-                  .h(end)
-                  .flex_none()
-                  .mr(-10) // It has no fill, so its words end where the row's do.
-                  .my((high - end) / 2)
-                  .map(tipOn(t, `${name}-change`, pick.tip)),
               ),
             ),
         ),

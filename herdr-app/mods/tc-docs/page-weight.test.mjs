@@ -174,7 +174,7 @@ test("three picks being worked on and seven settled start as two closed lines on
       words: "Yes",
       state: one === "w" ? "working" : "done",
       says: "",
-      change: "Change",
+      change: "Change your pick",
       on: one === "w",
     })),
     { draw } = await full("home", 1, { picks });
