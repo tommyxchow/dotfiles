@@ -14,7 +14,7 @@ shared="$home/.config/herdr-app/shared.json"
 native="$home"
 command -v cygpath >/dev/null 2>&1 && native=$(cygpath -m "$home")
 
-run() { HOME="$home" HERDR_APP_HOME="" bash "$here/inbox-check.sh"; }
+run() { HOME="$home" HERDR_APP_HOME="" INBOX_CHECK_AGAIN="${once-1}" INBOX_CHECK_WAIT=3 bash "$here/inbox-check.sh"; }
 has() { printf '%s\n' "$out" | grep -qF -- "$1" || { echo "FAIL  $2, got: $out"; failed=1; }; }
 lacks() { printf '%s\n' "$out" | grep -qF -- "$1" && { echo "FAIL  $2, got: $out"; failed=1; }; }
 
@@ -35,7 +35,10 @@ cat >"$board" <<'BOARD'
 - **13.** retro: does it stay (a, pick: yes / b: no). See ~/docs/retro/Retro 1.md
 - **14.** retro: does it go (a, pick: yes / b: no). See ~/docs/retro/Retro 1.md
 - 15 (12/24): retro: does it end? a (pick) yes / b no. See ~/docs/retro/Retro 1.md
-Last question this session: 15
+- **16.** week (live now): which week (a, pick: calm / b: full). See ~/docs/week/plan.md
+- **17.** month (live now): which month (a, pick: calm / b: full). See ~/docs/month/plan.md
+- **18.** year (live now): which year (a, pick: calm / b: full). See ~/docs/week/plan.md
+Last question this session: 18
 
 ## Workers
 - old: its choice was settled, ~/docs/old/plan.md · worker
@@ -108,8 +111,17 @@ Nobody wrote the choices.
 - **a. Yes.** Recommended: it works.
 - **b. No.**
 DOC
+# Docs leaves a doc out of its needs when every question in it waits on nobody, like one about a look that's live already.
+mkdir -p "$home/docs/week" "$home/docs/month"
+for n in "16 week" "17 month"; do
+  printf '## %s. Which?\n- **a. Calm.** Recommended: it reads.\n- **b. Full.**\n' "${n% *}" >"$home/docs/${n#* }/plan.md"
+done
 cat >"$shared" <<JSON
 {
+  "tc.side.at-rest": [
+    { "path": "$native/docs/week/plan.md", "key": "k16", "id": "16" },
+    { "path": "$native/docs/month/plan.md", "key": "k17", "id": "17" }
+  ],
   "tc.docs.needs": [
     { "path": "$native/docs/retro/Retro 1.md", "title": "Retro", "at": $now },
     { "path": "$native/docs/nav/plan.md", "title": "The menu", "at": $now },
@@ -128,6 +140,12 @@ cat >"$shared" <<JSON
     { "path": "$native/docs/words/plan.md", "title": "Words", "at": $now, "needs": true, "whole": true, "questions": [
       { "id": "6", "title": "Three lines", "picture": { "file": "$native/docs/words/before-after.png", "index": 1 }, "options": [{ "letter": "a", "recommended": true }, { "letter": "b", "recommended": false }] }
     ] },
+    { "path": "$native/docs/week/plan.md", "title": "Week", "at": $now, "needs": true, "whole": true, "questions": [
+      { "id": "16", "title": "Which?", "options": [{ "letter": "a", "recommended": true }, { "letter": "b", "recommended": false }] }
+    ] },
+    { "path": "$native/docs/month/plan.md", "title": "Month", "at": $now, "needs": false, "whole": true, "questions": [
+      { "id": "17", "title": "Which?", "options": [{ "letter": "a", "recommended": true }, { "letter": "b", "recommended": false }] }
+    ] },
     { "path": "$native/docs/done/plan.md", "title": "Answered", "at": $now, "needs": false, "whole": false, "questions": [
       { "title": "Settled", "options": [{ "letter": "a", "recommended": false }, { "letter": "b", "recommended": true }] }
     ] }
@@ -140,6 +158,9 @@ has "tc-docs.mark-done=$native/docs/old/plan.md" "its line has the command that 
 lacks '"The menu" asks in the Inbox' "a doc a Needs you line names is not listed"
 has 'Question 4 on the board names ~/docs/login/My picks.md' "a line whose doc no longer asks is listed, with a space in its name and a bold number"
 lacks 'Question 3 on the board names' "a line whose doc still asks is not listed"
+lacks 'Question 16' "one that waits on nobody is not listed while its doc still asks it"
+has 'Question 17 on the board names ~/docs/month/plan.md' "one whose doc settled it is, though it was at rest"
+has 'Question 18 on the board names ~/docs/week/plan.md' "and so is one that its doc doesn't ask"
 lacks 'Question 5' "a line with no doc and a as its pick is not listed"
 has 'Question 4 on the board has b as its pick' "a board pick that isn't a is listed"
 lacks 'Question 3 on the board has' "a board pick of a is not listed"
@@ -165,7 +186,17 @@ has 'Question 15 on the board' "a number with no dot after it is a question too"
 lacks 'Last week' "a doc saved before yesterday isn't in the Inbox, so it is not listed"
 lacks 'Edited since' "nor is one that asked before yesterday and was only saved again since"
 lacks 'Answered' "a doc that asks nothing now is not listed"
-[ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" = 13 ] || { echo "FAIL  each finding is one line, got: $out"; failed=1; }
+[ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" = 16 ] || { echo "FAIL  each finding is one line, got: $out"; failed=1; }
+
+# Docs takes a few seconds to share what was just written, so it looks once more before it complains.
+cp "$shared" "$tmp/later.json"
+grep -v '"path": "$native/docs/words/plan.md", "title": "Words", "at": '"$now"' }' "$tmp/later.json" | sed '/docs\/words\/plan.md", "title": "Words", "at": [0-9]* },/d' >"$shared"
+out=$(run)
+has 'Question 6 on the board names ~/docs/words/plan.md' "a doc that Docs hasn't shared as asking is listed"
+(sleep 1; cp "$tmp/later.json" "$shared") &
+out=$(once="" run)
+lacks 'Question 6 on the board names ~/docs/words/plan.md' "one that it shares a moment later isn't"
+wait
 # HQ reaches it through a link to the skill's folder, and Docs' reader is found from where it really is.
 MSYS=winsymlinks:nativestrict ln -s "$here" "$tmp/skill" || { echo "FAIL  no link could be made"; failed=1; }
 [ "$(HOME="$home" HERDR_APP_HOME="" bash "$tmp/skill/inbox-check.sh")" = "$out" ] || { echo "FAIL  through a link it should find the same"; failed=1; }

@@ -13,6 +13,7 @@ trap 'rm -rf "$tmp"' EXIT
 # A watcher that a case kills leaves its own files in Temp, so they go with the rest.
 mkdir "$tmp/temp" && export TMPDIR="$tmp/temp" || exit 1
 failed=0
+export INBOX_CHECK_AGAIN=1 # No second look, which only waits for Docs to share what is new.
 parts="answers away one-run between"
 if [ $# = 0 ]; then
   for part in $parts; do

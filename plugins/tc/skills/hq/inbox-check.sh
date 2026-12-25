@@ -16,6 +16,12 @@ board="$HOME/.local/state/hq/board.md"
 shared="${HERDR_APP_HOME:-$HOME/.config/herdr-app}/shared.json"
 [ -f "$board" ] && [ -f "$shared" ] || exit 0
 
+# Docs shares what was just written a few seconds later, so with a fresh board or doc a finding is looked at once more.
+if [ -z "${INBOX_CHECK_AGAIN:-}" ] && [ -n "$(find "$board" "$HOME/docs" -name '*.md' -mmin -1 2>/dev/null | head -1)" ]; then
+  [ -n "$(INBOX_CHECK_AGAIN=1 bash "$0")" ] || exit 0
+  sleep "${INBOX_CHECK_WAIT:-5}"
+fi
+
 # Docs writes its paths as C:/Users/..., and the board writes ~/docs/...
 home="$HOME"
 command -v cygpath >/dev/null 2>&1 && home=$(cygpath -m "$HOME")
@@ -31,6 +37,10 @@ found=$(needs_you=$(section "Needs you" | tr -d '\r') jq -r --arg home "$home" '
     ."tc.docs.needs" as $docs
   | (."tc.docs.questions" // []) as $questions
   | ($docs | map(.path | short)) as $asking
+  # A question that waits on nobody, live already or set aside, keeps its doc out of the needs, though the doc still asks it.
+  | [(."tc.side.at-rest" // [])[] | . as $one
+      | select(any($questions[]; .needs and .path == $one.path and any(.questions[]; .id == $one.id)))
+      | { id, path: (.path | short) }] as $resting
   | ($docs[] | select((.asked // .at) >= $since) | "\t\(.path)\t\(.title)",
       ((.path | short) as $path
       | select(any($lines[]; contains($path)) | not)
@@ -38,6 +48,7 @@ found=$(needs_you=$(section "Needs you" | tr -d '\r') jq -r --arg home "$home" '
     ($lines[] | . as $line
       | (capture("^- (?:\\*\\*)?(?<number>[0-9]+)(?:\\.|\\*\\*|(?= \\())") // empty).number as $number
       | (select(any($asking[]; . as $path | $line | contains($path)) | not)
+          | select(any($resting[]; . as $one | $one.id == $number and ($line | contains($one.path))) | not)
           # A path can hold spaces, so one that began before another file is cut back to the last.
           | (capture("(?<path>~/[^`;()]*?\\.md)") // empty).path | "~/" + (split("~/") | last)
           | "Question \($number) on the board names \(.), whose verdict doesn'"'"'t say it needs Tommy. Drop the line if it is answered, or fix the verdict."),

@@ -9,6 +9,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 tmp="$(mktemp -d)" && tmp="$(cd "$tmp" && pwd)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 failed=0
+export INBOX_CHECK_AGAIN=1 # No second look, which only waits for Docs to share what is new.
 
 hq="$tmp/hq"
 stub="$tmp/stub"
