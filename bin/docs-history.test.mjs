@@ -14,7 +14,7 @@ process.env.GIT_TEMPLATE_DIR = "";
 
 function home(t, files = { "nav/plan.md": "one\n" }) {
   const dir = tempFolder("docs-history-");
-  t.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
+  t?.after(() => fs.rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }));
   const h = {
     dir,
     history: path.join(dir, ".local", "state", "docs-history"),
@@ -76,7 +76,19 @@ function home(t, files = { "nav/plan.md": "one\n" }) {
   return h;
 }
 
-function started(t, files) {
+// The home folder that `make` sets up, which it does once for all tests, and each gets a copy. Most of them begin the same way,
+// and doing that again starts Git some fifteen times.
+const ready = new Map();
+function copied(t, make) {
+  if (!ready.has(make)) ready.set(make, make());
+  const h = home(t, {});
+  fs.cpSync(ready.get(make).dir, h.dir, { recursive: true });
+  // The one file in there that names where it is, in Git's own spelling, which isn't always the one the home folder was given by.
+  fs.writeFileSync(h.doc(".git"), `gitdir: ${fs.realpathSync.native(h.history).replaceAll("\\", "/")}\n`);
+  return h;
+}
+const started = (t, files) => (files ? setUp(t, files) : copied(t, setUp));
+function setUp(t, files) {
   const h = home(t, files);
   const result = h.run("init");
   assert.equal(result.status, 0, result.stdout + result.stderr);
@@ -678,7 +690,8 @@ function savedAgo(h, days, files) {
   delete h.env.GIT_AUTHOR_DATE;
 }
 // A history begun by git with old dates, since init saves at once: words and pictures from 60 days ago on.
-function longAgo(t) {
+const longAgo = (t) => copied(t, setUpLongAgo);
+function setUpLongAgo(t) {
   const h = home(t, {});
   fs.mkdirSync(path.join(h.dir, "docs"), { recursive: true });
   assert.equal(h.run("init").status, 0);
@@ -696,17 +709,28 @@ function longAgo(t) {
   savedAgo(h, 1, { "nav/plan.md": "three\n" });
   return h;
 }
-const pictures = (h, ...args) =>
-  new Set(
-    h
-      .git("-c", "core.quotePath=false", "log", "--format=", "--raw", "--no-abbrev", "--no-renames", ...args)
+const pictures = (h) => {
+  const blobs = h
+    .git("-c", "core.quotePath=false", "log", "--format=", "--raw", "--no-abbrev", "--no-renames")
+    .trim()
+    .split("\n")
+    .filter((line) => /\.png$/i.test(line))
+    .map((line) => line.split(/\s/)[3])
+    .filter((blob) => !/^0+$/.test(blob));
+  // All in one go, each as a line that says what it is and one with what it holds.
+  const said = execFileSync("git", ["--git-dir", h.history, "cat-file", "--batch"], {
+    input: blobs.join("\n"),
+    encoding: "utf8",
+    env: h.env,
+  });
+  assert.equal(said.includes(" missing\n"), false, said);
+  return new Set(
+    said
       .trim()
       .split("\n")
-      .filter((line) => /\.png$/i.test(line))
-      .map((line) => line.split(/\s/)[3])
-      .filter((blob) => !/^0+$/.test(blob))
-      .map((blob) => h.git("cat-file", "blob", blob)),
+      .filter((_, i) => i % 2),
   );
+};
 const count = (n) => Array.from({ length: n }, (_, i) => `picture ${i + 1}`);
 
 test("trim drops the pictures replaced or deleted over a month ago, and no words and no other picture", (t) => {
@@ -826,9 +850,9 @@ test("a turn's end trims in the background once a day", async (t) => {
   assert.ok(fs.statSync(stamp).mtimeMs > yesterday.getTime());
   // Its last step packs the history, and the folder can't go until that is over.
   const isOver = () =>
-    pictures(h).size === 5 &&
     fs.readdirSync(path.join(h.history, "objects", "pack")).some((file) => file.endsWith(".pack")) &&
-    !fs.existsSync(path.join(h.history, "gc.pid"));
+    !fs.existsSync(path.join(h.history, "gc.pid")) &&
+    pictures(h).size === 5;
   for (const deadline = Date.now() + 60_000; !isOver() && Date.now() < deadline;)
     await new Promise((resolve) => setTimeout(resolve, 100));
   assert.ok(isOver());

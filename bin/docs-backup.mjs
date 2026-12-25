@@ -42,6 +42,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -84,7 +85,7 @@ const AGAIN_MS = 2 * 60 * 60_000; // After one that failed.
 const PUSH_MS = 40 * 60_000; // The first holds every picture.
 const STALE_MS = 2 * PARTS.length * PUSH_MS + 10 * 60_000; // No send takes as long, so its lock is a killed one's.
 
-// The tests' stand-in for GitHub: a folder with a gh.mjs and the repos.
+// The tests' stand-in for GitHub: a folder with the repos, and a gh.cjs that answers in place of `gh`.
 const TEST = process.env.DOCS_BACKUP_TEST;
 
 // As in docs-history: the user's own git settings and a calling git's variables stay out of it.
@@ -214,7 +215,7 @@ function mustBeMine(id, adopt) {
 // Asked before every push, since a repo can be made public later, and of github.com, where the push goes.
 function mustBePrivate(repo) {
   const args = ["api", "--hostname", "github.com", `repos/${repo}`, "--jq", ".private"];
-  const says = (TEST ? run(process.execPath, [path.join(TEST, "gh.mjs"), ...args]) : run("gh", args)).trim();
+  const says = (TEST ? createRequire(import.meta.url)(path.join(TEST, "gh.cjs"))(args) : run("gh", args)).trim();
   if (says !== "true") throw new Error(`GitHub doesn't say ${repo} is private, so nothing was sent to it`);
 }
 const urlOf = (repo) => (TEST ? path.join(TEST, `${repo}.git`) : `https://github.com/${repo}.git`);
