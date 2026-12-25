@@ -39,18 +39,19 @@ printf 'export {};\n' > "$repo/shared/unused.js"
 printf 'import { wait } from "../agents/wait.mjs";\n' > "$repo/mods/tc-changes/look.mjs"
 mkdir -p "$repo/mods/agents" && printf 'export const wait = 1;\n' > "$repo/mods/agents/wait.mjs"
 
-# The stub's window is open while $tmp/open exists; status prints $tmp/status.json.
+# The stub's window is open while $tmp/open exists, which it makes once all the rest is written; status prints $tmp/status.json.
 stub="$tmp/herdr-app"
 cat > "$stub" <<EOF
 #!/bin/bash
 case "\${1:-}" in
   "") printf '%s\n' "\$HERDR_APP_HOME" >> "$tmp/opened"
-      printf '%s|%s\n' "\${HC_SESSION:-}" "\${HC_TERMINAL_SOCKET:-}" > "$tmp/app-core"; touch "$tmp/open"
+      printf '%s|%s\n' "\${HC_SESSION:-}" "\${HC_TERMINAL_SOCKET:-}" > "$tmp/app-core"
       printf '%s|%s\n' "\${GH_CONFIG_DIR##*/}" "\${GH_TOKEN:-}" > "$tmp/app-github"
       # As the try-safe mod does once it has made its swap.
-      [ -f "$tmp/no-swap" ] || touch "\$HERDR_APP_HOME/try-safe/ready"
-      # Like the real app on macOS, keep running after the window closes, for up to 10s.
-      for _ in \$(seq 100); do [ -f "$tmp/linger" ] || break; sleep 0.1; done ;;
+      [ -f "$tmp/no-swap" ] || : > "\$HERDR_APP_HOME/try-safe/ready"
+      : > "$tmp/open"
+      # Like the real app on macOS, keep running after the window closes, until it's stopped. Without \$tmp it ends by itself.
+      while [ -f "$tmp/linger" ]; do sleep 0.1; done ;;
   status) [ -f "$tmp/open" ] || exit 2; cat "$tmp/status.json" ;;
   do) [ "\$2" = window.close ] && rm -f "$tmp/open" ;;
   check) echo check >> "$tmp/checks"; if grep -q broken "\$2/main.js"; then echo "main.js:1: SyntaxError: unexpected token"; exit 1; fi ;;
@@ -118,7 +119,17 @@ mkdir -p "$tmp/cores/person" "$tmp/state/herdr-core/default"
 touch "$tmp/cores/person/t9"
 
 export TRY_LINE="$tmp/line"
-try() { HERDR_APP="$stub" TRY_HC="$hc_stub" TRY_SOURCE_HOME="$src" TRY_POLL=0 bash "$here/try.sh" "$@"; }
+# up is done before the window it started is there, and what's looked at right after it is written by then.
+try() {
+  local code end
+  HERDR_APP="$stub" TRY_HC="$hc_stub" TRY_SOURCE_HOME="$src" TRY_POLL=0 bash "$here/try.sh" "$@"
+  code=$?
+  if [ "$1 $code" = "up 0" ]; then
+    end=$((SECONDS + 60))
+    until [ -f "$tmp/open" ] || [ "$SECONDS" -ge "$end" ]; do sleep 0.05; done
+  fi
+  return "$code"
+}
 
 dir="$tmp/try"
 home="$dir/home"
@@ -326,7 +337,9 @@ if printf '%s' "$out" | grep -q 'closed by itself at .*m, after 2 minutes unused
 else
   fail "a window that closed by itself: $out"
 fi
-if try up "$dir" 2>&1 | grep -q 'closed by itself' && [ ! -e "$dir/closed" ] && [ -e "$dir/used" ] && [ "$(wc -l < "$tmp/opened")" -gt "$opened" ] &&
+# All of its answer is taken first: grep stops reading at the first match, which ends an up that has more to say.
+out="$(try up "$dir" 2>&1)"
+if printf '%s' "$out" | grep -q 'closed by itself' && [ ! -e "$dir/closed" ] && [ -e "$dir/used" ] && [ "$(wc -l < "$tmp/opened")" -gt "$opened" ] &&
   [ -f "$home/mods/try-safe/idle.mjs" ] && [ -f "$home/mods/try-safe/try.sh" ]; then
   pass "up opens it again, with what closes it two unused minutes later"
 else
