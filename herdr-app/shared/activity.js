@@ -403,13 +403,24 @@ function dayFrom({ groups: said }, at) {
     first = day(asked.getFullYear()).getTime();
   return first < at - DAY_MS && next - at < SOON_MS ? next : first;
 }
-const dayLeft = ({ stands, title, more, at }, days, now) =>
-  stands === "next"
-    ? ([title, more]
-        .flatMap((words) => [...(words ?? "").matchAll(days)])
-        .map((found) => dayFrom(found, at))
-        .find((day) => day > now) ?? null)
-    : null;
+// Every day an ask's words name, in turn, kept by its number till they change: a draw asks for them, and in Herdr's script engine running
+// this pattern over each ask took a draw of Home past the 50ms it has (2026-12-24, with 45 not started). One pattern for each of `named`.
+const named = new Map([FROM_A_DAY, NAMES_A_DAY].map((days) => [days, new Map()]));
+function daysIn({ number, title, more, at }, days) {
+  const kept = named.get(days),
+    had = kept.get(number);
+  if (had && had.title === title && had.more === more && had.at === at) return had.found;
+  const found = [];
+  for (const words of [title, more]) {
+    if (!words) continue;
+    days.lastIndex = 0;
+    for (let one; (one = days.exec(words));) found.push(dayFrom(one, at));
+  }
+  kept.set(number, { title, more, at, found });
+  return found;
+}
+const dayLeft = (ask, days, now) =>
+  ask.stands === "next" ? (daysIn(ask, days).find((day) => day > now) ?? null) : null;
 export const waitsFor = (ask, now = Date.now()) => dayLeft(ask, FROM_A_DAY, now);
 // Whether it names any day still to come, or one that can't be placed, for where a wrong guess would call it done.
 const SOME_DAY = /\b(?:next (?:week|month|year)|(?:in|after) (?:a|an|one|two|three|\d+) (?:days?|weeks?|months?))\b/i;

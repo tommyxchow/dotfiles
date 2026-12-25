@@ -97,21 +97,23 @@ export const GROUPS = [
 ];
 const STEP = 20;
 export function askedIn(asks, looked, firsts, more = new Map(), now = Date.now()) {
-  const groupOf = (ask) => {
+  const midnight = new Date(now).setHours(0, 0, 0, 0),
+    groupOf = (ask) => {
       if (waitsFor(ask, now)) return "later";
       if (STANDS.get(ask.stands).open) return ask.stands;
-      if (daysAgo(ask.went, now) > 0) return "earlier";
+      if (ask.went < midnight) return "earlier";
       return ask.stands === "answered" ? "answers" : "today";
     },
     late = (a, b) => b.at - a.at,
     isNew = (ask) => looked.isNew(ask),
     // A heading takes about a row's room, so it never holds back just one.
     upTo = (n, all) => (all - n <= 1 ? all : n);
+  // Each is looked at once, since this runs in every draw and there are hundreds.
+  const under = new Map(GROUPS.map(({ id }) => [id, { news: [], rest: [] }]));
+  for (const ask of asks) under.get(groupOf(ask))[looked.isNews(ask) ? "news" : "rest"].push(ask);
   const groups = GROUPS.map((group) => {
-    const its = asks.filter((ask) => groupOf(ask) === group.id),
-      news = its.filter((ask) => looked.isNews(ask)).sort(late),
-      rest = its.filter((ask) => !news.includes(ask)),
-      all = [...news, ...(["today", "answers", "earlier"].includes(group.id) ? rest.sort(late) : rest)],
+    const { news, rest } = under.get(group.id),
+      all = [...news.sort(late), ...(["today", "answers", "earlier"].includes(group.id) ? rest.sort(late) : rest)],
       first = upTo(firsts[group.id] ?? 0, all.length),
       shown = all.slice(0, first + (more.get(group.id) ?? 0)),
       left = all.length - shown.length;

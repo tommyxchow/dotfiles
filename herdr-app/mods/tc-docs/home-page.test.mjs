@@ -2010,6 +2010,46 @@ test("your requests stand under where they stand, what's new first in each, and 
   );
 });
 
+test("a thousand requests are sorted into their groups without reading their words again in each draw", async () => {
+  const { askedIn } = await loadMod("tc-docs/home-asked.js"),
+    soon = new Date(Date.now() + 5 * 24 * HOUR),
+    waits = { more: `Starts on ${soon.getMonth() + 1}/${soon.getDate()}, after the first week of it` },
+    all = Array.from({ length: 1000 }, (_, i) =>
+      want(i + 1, i % 2 ? "next" : "live", i * 60_000, i % 10 === 1 ? waits : { more: "What came of it, in a line" }),
+    ),
+    many = () => askedIn(all, unread, {}).map(({ id, many }) => [id, many]),
+    { exec } = RegExp.prototype;
+  let reads = 0;
+  RegExp.prototype.exec = function (words) {
+    reads++;
+    return exec.call(this, words);
+  };
+  try {
+    const first = many(),
+      once = reads;
+    assert.deepEqual(new Map(first).get("later"), 100);
+    assert.deepEqual(new Map(first).get("next"), 400);
+    assert.ok(once > 0 && once <= 1200, `${once} reads for 500 that could wait`);
+    const from = performance.now();
+    for (let i = 0; i < 20; i++) assert.deepEqual(many(), first);
+    assert.equal(reads, once, "the day one waits for is kept with it");
+    const each = (performance.now() - from) / 20;
+    assert.ok(each < 20, `${each.toFixed(1)}ms a draw`);
+    all[1] = { ...all[1], more: "Nothing to wait for any more" };
+    assert.deepEqual([new Map(many()).get("later"), reads > once], [99, true], "till its words change");
+    const said = want(1, "next", 0, { title: "Do it tomorrow" }),
+      later = said.at + 48 * HOUR,
+      isIn = (ask) => askedIn([ask], unread, {}, new Map(), later)[0].id;
+    assert.deepEqual(
+      [isIn(said), isIn({ ...said, at: later })],
+      ["next", "later"],
+      "or it's said again on another day",
+    );
+  } finally {
+    RegExp.prototype.exec = exec;
+  }
+});
+
 test("a closed request is one line, and one that needs you says what to do without a press", async () => {
   const page = await mod({
       ...shared(CLEAR, work()),
