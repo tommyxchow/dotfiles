@@ -203,10 +203,21 @@ export class Comments {
     this.keep(IDLE);
     return this.ready(doc);
   }
+  // Keeps what's in the box as you go on from it. An edit that ends as it began has changed nothing, so it leaves no draft.
+  letGo() {
+    this.keep();
+    const { box } = this;
+    if (!box) return;
+    // Going by the draft, since another page can have typed more in it than the box here knows of.
+    const { list, drafts } = commentsOn(box),
+      own = drafts.find((d) => d.id === box.id);
+    if (own && list.some((c) => c.id === own.id && c.text === saysOf(own)))
+      keepComments(box, { drafts: without(drafts, own.id) });
+  }
   // Closes the box and keeps what's in it as a draft, which waits under its part with the comments not sent yet.
   // `closed` is by your own hand, and then it goes with a Send from the Inbox too, where one still being written stays.
   shut(closed = false) {
-    this.keep();
+    this.letGo();
     const { box } = this;
     if (closed && box) markShut(box, box.id, true);
     this.box = null;
@@ -221,8 +232,10 @@ export class Comments {
   }
 
   start(doc, box) {
-    this.settle(doc);
-    this.box = { key: doc.key, kept: false, typed: 0, fresh: true, ...box };
+    this.letGo(); // What the last box holds isn't added until you say so: it stays a draft, still being written.
+    this.writing = false;
+    const kept = commentsOn(doc).drafts.some((d) => d.id === box.id);
+    this.box = { key: doc.key, typed: 0, fresh: true, ...box, kept };
     // What it said as it was closed can be on its way, so that's what an older version of it gives way to.
     const { list, drafts } = commentsOn(doc),
       closed = drafts.find((d) => d.id === box.id && d.shut);
@@ -306,14 +319,11 @@ export class Comments {
     this.goOn();
   }
   edit(doc, id) {
-    const comment = this.all(doc).find((c) => c.id === id) ?? commentsOn(doc).drafts.find((d) => d.id === id);
+    this.letGo();
+    const same = (c) => c.id === id,
+      comment = commentsOn(doc).drafts.find(same) ?? this.all(doc).find(same); // A draft has its words to the last space.
     if (comment)
-      this.start(doc, {
-        id,
-        on: comment.on,
-        text: comment.text,
-        kept: commentsOn(doc).drafts.some((d) => d.id === id),
-      });
+      this.start(doc, { id, on: comment.on, text: comment.text, ...(comment.quote && { quote: comment.quote }) });
   }
 
   // Closes the box and puts what's in it among the doc's comments, or lets it go when it's empty.

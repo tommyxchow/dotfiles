@@ -909,6 +909,117 @@ test("a comment whose box you closed goes with a Send from the Inbox, and one op
   assert.deepEqual([kept().list.map(({ text, sent }) => [text, sent]), says()], [[["More room, please", 6]], [[], []]]);
 });
 
+test("a comment you leave half typed for another one isn't added, so the Inbox doesn't send it, and it's still open to go on with", async () => {
+  const page = await open(),
+    { docs } = page,
+    { openOn, unsentOn } = await loadMod("../shared/doc-comments.js"),
+    says = () => [unsentOn(docs.doc()), openOn(docs.doc())].map((all) => all.map(({ text }) => text)),
+    i = page.part("First"),
+    j = page.part("Second"),
+    box = async (at) => {
+      page.hover(at);
+      await page.click(`comment-${at}`);
+    };
+  await box(i);
+  page.type("Half a th");
+  await box(j);
+  assert.match(under(page, i), /Half a th/, "its words stay where they were");
+  page.type("All of it");
+  await page.click("comment-add");
+  assert.deepEqual(says(), [["All of it"], ["Half a th"]]);
+
+  const [half] = kept().drafts;
+  docs.comments.edit(docs.doc(), half.id);
+  assert.equal(text(page.at("comment-add")), "Add", "it was never added");
+  page.type("Half a thought no more");
+  await page.click("comment-add");
+  assert.deepEqual(says(), [["All of it", "Half a thought no more"], []]);
+});
+
+test("an edit that ends as it began leaves nothing open, whether the comment has gone or not", async () => {
+  for (const sent of [false, true]) {
+    const page = await open(),
+      { comments } = page.docs,
+      doc = page.docs.doc(),
+      { openOn, unsentOn } = await loadMod("../shared/doc-comments.js");
+    await page.write("First", "Shorter");
+    if (sent) await page.click("answers-send");
+    comments.edit(doc, ids()[0]);
+    page.type("Shorter, a");
+    comments.keep();
+    page.type("Shorter ");
+    page.hover(page.part("Second"));
+    await page.click(`comment-${page.part("Second")}`);
+    assert.deepEqual([openOn(doc).length, unsentOn(doc).length], [0, sent ? 0 : 1], sent ? "sent" : "added");
+  }
+});
+
+test("leaving an edit you didn't touch keeps what another page has typed in it since", async () => {
+  for (const act of ["leave", "another", "again"]) {
+    const one = await open();
+    await one.write("First", "Shorter");
+    const [id] = ids(),
+      two = await one.page(),
+      doc = one.docs.doc();
+    one.docs.comments.edit(doc, id);
+    two.docs.comments.edit(two.docs.doc(), id);
+    two.type("Shorter, and much more");
+    two.docs.comments.keep();
+    if (act === "leave") one.docs.comments.leave();
+    if (act === "another") one.docs.comments.open(doc, one.part("Second"));
+    if (act === "again") one.docs.comments.edit(doc, id);
+    assert.deepEqual(
+      kept().drafts.map((d) => d.text),
+      ["Shorter, and much more"],
+      act,
+    );
+  }
+});
+
+test("a half-typed comment opened again has its words to the last space, and what it quoted", async () => {
+  const page = await open(),
+    { comments } = page.docs,
+    doc = page.docs.doc(),
+    leave = async () => {
+      page.hover(page.part("Second"));
+      await page.click(`comment-${page.part("Second")}`);
+    };
+  comments.quote(doc, page.part("First"), "First");
+  page.type('"First": why ');
+  const { id } = comments.box;
+  await leave();
+  comments.edit(doc, id);
+  assert.equal(comments.input.value(), '"First": why ');
+  const { set_value } = comments.input;
+  let puts = 0;
+  comments.input.set_value = function (...all) {
+    puts++;
+    return set_value.apply(this, all);
+  };
+  comments.tick(doc);
+  assert.equal(puts, 0, "putting them in again would send the caret to the start");
+  comments.input.set_value = set_value;
+  page.type('"First": ');
+  assert.equal(comments.waiting(doc).length, 0, "the quote alone says nothing");
+});
+
+test("an added comment you leave halfway through an edit keeps its words for Cancel to go back to", async () => {
+  const page = await open(),
+    { comments } = page.docs,
+    doc = page.docs.doc();
+  await page.write("First", "Shorter");
+  const [id] = ids();
+  comments.edit(doc, id);
+  page.type("Shorter, and wi");
+  page.hover(page.part("Second"));
+  await page.click(`comment-${page.part("Second")}`);
+  assert.equal(kept().list[0].text, "Shorter");
+  comments.edit(doc, id);
+  assert.equal(comments.input.value(), "Shorter, and wi");
+  await page.click("comment-cancel");
+  assert.deepEqual([kept().list.map((c) => c.text), kept().drafts], [["Shorter"], []]);
+});
+
 test("an enlarged picture of a file that's only here to be read offers no comment, which no list would say waits", async () => {
   const page = await enlarged(),
     { docs } = page;
@@ -1148,14 +1259,17 @@ test("each spot has its own comment, apart from the one on the whole image, and 
   await page.say("All of it");
   await page.click("comment-add");
   assert.deepEqual(
-    kept().list.map((c) => [c.text, c.on.spot?.x]),
+    [kept().list, kept().drafts].map((all) => all.map((c) => [c.text, c.on.spot?.x])),
     [
-      ["Here", 400],
-      ["And here", 1500],
-      ["All of it", undefined],
+      [
+        ["And here", 1500],
+        ["All of it", undefined],
+      ],
+      [["Here", 400]],
     ],
+    "the first was never added",
   );
-  const [first] = page.pins();
+  const first = page.pins().find((id) => id.includes(kept().drafts[0].id));
   await page.click(first);
   assert.equal(docs.comments.input.value(), "Here");
   await page.click(first);
@@ -1889,7 +2003,7 @@ test("words quoted while a comment on that part is being written join it, and on
   await page.click("comment-quote");
   assert.equal(docs.comments.input.value(), '"First": ');
   assert.deepEqual(
-    kept().list.map((c) => c.text),
+    kept().drafts.map((c) => c.text.trim()),
     ['Two things.\n"part":'],
   );
 });
