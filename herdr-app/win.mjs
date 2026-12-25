@@ -11,6 +11,7 @@
 //   open [mod...]          only to name a panel to load beside the ones your branch changes, which it has by itself
 //   do <command> [args]    a window command, as `herdr-app do` has it. After a `=` the rest is one value, spaces and all
 //   click x,y              also `right`, `move`, `down` and `up`, in the window's pixels, never with your own pointer (Windows only)
+//   ctrl-move x,y          the pointer comes there with Ctrl held, and `ctrl-click` presses there with it (Windows only)
 //   double x,y             two presses as close together as a hand's (Windows only)
 //   drag x,y x,y           from one spot to the other with the button down (Windows only)
 //   wheel x,y <notches>    scrolls there, down with a minus (Windows only)
@@ -60,7 +61,7 @@ const QUIET = 600,
 const SPOT = /^(-?\d+),(-?\d+)$/;
 const spot = (word = "") => SPOT.exec(word)?.slice(1).map(Number);
 // What `shot … after` counts from.
-const PRESSES = new Set("do click right double drag move down up wheel size theme".split(" "));
+const PRESSES = new Set("do click ctrl-move ctrl-click right double drag move down up wheel size theme".split(" "));
 // What each step is, or why it isn't one. Every step is read before the first is done, so a typo costs nothing.
 export function stepOf(text) {
   const [name, ...words] = text.trim().split(/\s+/),
@@ -74,7 +75,7 @@ export function stepOf(text) {
     if (!rest) return bad("do needs a command, like do tc-docs.page=home");
     return { name, args: words[0].includes("=") ? [rest] : words };
   }
-  if (["click", "double", "right", "move", "down", "up"].includes(name))
+  if (["click", "ctrl-move", "ctrl-click", "double", "right", "move", "down", "up"].includes(name))
     return words.length === 1 && spot(words[0])
       ? { name, at: spot(words[0]) }
       : bad(`${name} needs a spot, like 400,120`);
@@ -401,6 +402,8 @@ async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
             await frame();
             await point(`up ${toX} ${toY}`);
           });
+        else if (name === "ctrl-move" || name === "ctrl-click")
+          await press(() => point(`${name} ${step.at.join(" ")}`));
         else if (name === "move") await press(() => point(step.at.join(" ")));
         else if (name === "down" || name === "up") await press(() => point(`${name} ${step.at.join(" ")}`));
         else if (name === "wheel") await press(() => point(`wheel ${step.at.join(" ")} ${step.by}`));

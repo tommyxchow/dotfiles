@@ -1,5 +1,5 @@
 # Moves the pointer inside one window, for stress.mjs and win.mjs: posted to that window alone, so the person's own pointer stays where it is.
-# Each line it reads is `x y` in the window's pixels, `down x y` and `up x y` for its left button and `right-down` and `right-up` for the other, `wheel x y notches`,
+# Each line it reads is `x y` in the window's pixels, `down x y` and `up x y` for its left button and `right-down` and `right-up` for the other, `ctrl-move x y` and `ctrl-click x y` with Ctrl held, `wheel x y notches`,
 # `type words` for letters into whatever has the keyboard there, `key enter`, `key ctrl-s` and the others in $keys, `size width height` for the window itself, or `active` for it to act as the one in front, and it answers `ok`. Windows only: a Mac asks the person before it lets a
 # program do this.
 param([int]$ProcessId)
@@ -38,7 +38,7 @@ public static class Pointer {
   [DllImport("user32.dll")] static extern bool SetKeyboardState(byte[] keys);
   // A posted key says nothing of Ctrl, which a program asks its own keyboard state for. So that window's own state has it down for a moment, and
   // no other window's.
-  public static void Ctrl(IntPtr h, int key, bool shift) {
+  static void Held(IntPtr h, bool shift, Action does) {
     uint own = GetCurrentThreadId(), its = GetWindowThreadProcessId(h, IntPtr.Zero);
     if (!AttachThreadInput(own, its, true)) return;
     try {
@@ -46,13 +46,17 @@ public static class Pointer {
       var with = (byte[])was.Clone(); with[0x11] = with[0xA2] = 0x80; if (shift) with[0x10] = with[0xA0] = 0x80;
       SetKeyboardState(with);
       System.Threading.Thread.Sleep(20);
-      PostMessageW(h, 0x100, (IntPtr)key, (IntPtr)1);
-      System.Threading.Thread.Sleep(80); // Until it has been read.
-      PostMessageW(h, 0x101, (IntPtr)key, (IntPtr)0xC0000001L);
+      does();
       System.Threading.Thread.Sleep(20);
       SetKeyboardState(was);
     } finally { AttachThreadInput(own, its, false); }
   }
+  static void Read() { System.Threading.Thread.Sleep(80); } // Until it has been.
+  public static void Ctrl(IntPtr h, int key, bool shift) {
+    Held(h, shift, () => { PostMessageW(h, 0x100, (IntPtr)key, (IntPtr)1); Read(); PostMessageW(h, 0x101, (IntPtr)key, (IntPtr)0xC0000001L); });
+  }
+  public static void CtrlMove(IntPtr h, int x, int y) { Held(h, false, () => { Move(h, x, y); Read(); }); }
+  public static void CtrlClick(IntPtr h, int x, int y) { Held(h, false, () => { Move(h, x, y); Read(); Down(h, x, y); Read(); Up(h, x, y); Read(); }); }
   public static void Active(IntPtr h) { PostMessageW(h, 6, (IntPtr)1, IntPtr.Zero); }
 }
 "@
@@ -67,6 +71,9 @@ while ($line = [Console]::In.ReadLine()) {
     if ($Matches[1] -eq 'down') { [Pointer]::Down($window, $Matches[2], $Matches[3]) } else { [Pointer]::Up($window, $Matches[2], $Matches[3]) }
   }
   elseif ($line -match '^right-(down|up) (-?\d+) (-?\d+)$') { [Pointer]::Right($window, $Matches[1] -eq 'down', $Matches[2], $Matches[3]) }
+  elseif ($line -match '^ctrl-(move|click) (-?\d+) (-?\d+)$') {
+    if ($Matches[1] -eq 'move') { [Pointer]::CtrlMove($window, $Matches[2], $Matches[3]) } else { [Pointer]::CtrlClick($window, $Matches[2], $Matches[3]) }
+  }
   elseif ($line -match '^wheel (-?\d+) (-?\d+) (-?\d+)$') { [Pointer]::Wheel($window, $Matches[1], $Matches[2], $Matches[3]) }
   elseif ($line -match '^type (.+)$') { [Pointer]::Type($window, $Matches[1]) }
   elseif ($line -match '^key ctrl-(shift-)?([a-z])$' -and $Matches[2] -notin 'c', 'v', 'x') { [Pointer]::Ctrl($window, [int][char]$Matches[2].ToUpper(), [bool]$Matches[1]) }

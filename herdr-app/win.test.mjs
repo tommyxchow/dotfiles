@@ -28,6 +28,7 @@ test("a step is read whole, and one with something missing or misspelled is refu
     after: 0.5,
   });
   assert.deepEqual(stepOf("shot a.png after 3"), { name: "shot", file: "a.png", after: 3 });
+  assert.deepEqual(stepOf("ctrl-move 10,20"), { name: "ctrl-move", at: [10, 20] });
   assert.deepEqual(stepOf("hold 3"), { name: "hold", seconds: 3 });
   assert.deepEqual(stepOf("hold 0"), { name: "hold", seconds: 0 });
   assert.deepEqual(stepOf("type Not yet, ask Sam"), { name: "type", words: "Not yet, ask Sam" });
