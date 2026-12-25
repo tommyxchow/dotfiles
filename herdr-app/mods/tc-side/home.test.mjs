@@ -254,6 +254,28 @@ test("a finished turn is only shipped once its work is pushed", async () => {
   );
 });
 
+test("what the questions come to is worked out twice a second for all that's told of them, and by what's there then", async () => {
+  const board = (more = "") => `## Needs you\n- 10. nav: menu look (a, pick: sections / b: list).\n${more}`,
+    files = { "board.md": board() };
+  const { side, tick } = await part("inbox", { workers: [worker("nav")], files }),
+    { inbox } = side,
+    { answering } = inbox,
+    groups = answering.groups.bind(answering);
+  let from = [];
+  answering.groups = (...given) => {
+    from.push(new Error().stack);
+    return groups(...given);
+  };
+  // Those for what's told, and not for the Inbox's own steps.
+  const times = () => from.filter((stack) => /for(You|Leave|Home|Docs) /.test(stack)).length;
+  tick();
+  assert.equal(times(), 2);
+  assert.equal(homeData(NEEDS).open, 1);
+  inbox.questions = [...inbox.questions, { ...inbox.questions[0], id: "11", title: "tab look" }];
+  tick();
+  assert.equal(homeData(NEEDS).open, 2);
+});
+
 test("Home gets what Inbox lists: the stopped agent, HQ's question with its doc, and a doc that asks", async () => {
   const at = Date.now(),
     board = "## Needs you\n- 10. nav: menu look (a, pick: sections / b: list). In ~/docs/nav/plan.md.\n";

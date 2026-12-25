@@ -9,7 +9,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, Popover, ScrollHandle, Textarea } from "gpui-base";
 import { focused, machines, readTextFile, run, settings, watchFolder, window } from "herdr";
 import { terminals } from "./shared/one-read.js";
-import { oneRead, read as shared, TIMER, write as setShared } from "./shared/one-read.js"; // Herdr copies a value whole at each look.
+import { onceADraw, oneRead, read as shared, TIMER, write as setShared } from "./shared/one-read.js"; // Herdr copies a value whole at each look.
 import { AskPictures } from "./ask-picture.js";
 import { heldOn, questionsOn, unreadable } from "./asks.js";
 import { Answering, idOf, isAskedOn } from "./answering.js";
@@ -493,7 +493,7 @@ export class Inbox {
   // Null while that can't be told.
   forYou() {
     if (loading() || (hqTerminal() && !this.held)) return null; // Only a board that was read, or that isn't there, says what is held.
-    const { groups, waiting, docs, live, aside } = this.answers(),
+    const { groups, waiting, docs, live, aside } = this.answersOnce(),
       running = workers(),
       out = {};
     const add = (address, it) => {
@@ -611,6 +611,11 @@ export class Inbox {
   // Herdr cuts a draw off at about 50ms, before its `finally`, and a click after it has to get what's so now.
   isDrawing() {
     return Boolean(this.asOf) && Date.now() - this.asOf.at < DRAW_MS;
+  }
+
+  // For what the others are told (main.js), which is several things that all start from this, one right after the other.
+  answersOnce() {
+    return onceADraw(this, () => this.answers());
   }
 
   // What waits on the person: the agents stopped on a prompt, the questions, in groups that each go to
@@ -776,7 +781,7 @@ export class Inbox {
   forHome() {
     if (loading() || this.board === undefined) return null;
     this.sessions = this.agents(); // Home can ask before this has drawn.
-    const answers = this.answers(),
+    const answers = this.answersOnce(),
       { stopped, only, waiting, docs, open, requests, older } = answers,
       titles = new Map(
         [...(shared(DOC_QUESTIONS) ?? []), ...(shared(NEEDS_DOCS) ?? [])].map((doc) => [doc.path, doc.title]),
@@ -845,7 +850,7 @@ export class Inbox {
   forDocs() {
     if (loading() || this.board === undefined) return null;
     const { answering } = this,
-      { groups, live, aside } = this.answers(),
+      { groups, live, aside } = this.answersOnce(),
       resting = new Set(
         workers()
           .filter((k) => !["working", "waiting"].includes(shownStatus(k)))
@@ -964,7 +969,7 @@ export class Inbox {
   // What says whether you can leave (shared/leave.js). A question only stops its session once that has nothing else to do.
   forLeave() {
     if (loading() || this.board === undefined) return null;
-    const answers = this.answers(),
+    const answers = this.answersOnce(),
       { stopped, only, waiting } = answers,
       clear = this.quiet({ ...answers, comments: [] })?.kind === "clear"; // They're kept, and stop no session.
     this.sessions = this.agents();

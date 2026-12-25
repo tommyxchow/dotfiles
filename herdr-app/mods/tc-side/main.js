@@ -162,7 +162,11 @@ export default class SheetSide extends View {
         docs = new HomeShare(TO_SEND, () => this.inbox.forDocs(), { shown: docsShown, keeps: false, away: true });
       // `yours` first, since the others count by it.
       const tellAll = (soon) => {
-        for (const one of [yours, leave, home, docs]) one.tick(Date.now(), soon);
+        yours.tick(Date.now(), soon);
+        // The others in one stretch, so what they start from is worked out once (`answersOnce`).
+        inDraw(() => {
+          for (const one of [leave, home, docs]) one.tick(Date.now(), soon);
+        });
       };
       let owes = false; // Whether that waits for a page that slides in, whose frames it would take.
       if (persist) {
