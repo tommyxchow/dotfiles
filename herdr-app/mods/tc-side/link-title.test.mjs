@@ -121,8 +121,9 @@ test("two sites that only end alike aren't the same one", async () => {
 
 test("a site that's busy or cut off hasn't answered, so it's asked again and an old title stays", async () => {
   const cut = (answer) => {
-    answer.writeHead(200, { "content-type": "text/html", "content-length": "999" }).write("<title>Ha");
-    setTimeout(() => answer.destroy(), 20);
+    answer
+      .writeHead(200, { "content-type": "text/html", "content-length": "999" })
+      .write("<title>Ha", () => answer.destroy());
   };
   for (const said of [{ code: 429 }, { code: 500 }, { code: 503 }, cut]) {
     pages = { "/a": said };
