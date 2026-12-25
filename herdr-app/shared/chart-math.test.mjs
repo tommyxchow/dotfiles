@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dotsIn, namedOf, onLog, slotsIn, stackOf, standsTo, strengthOf, weeksUsual } from "./chart-math.js";
+import { dotAt, dotsIn, namedOf, onLog, slotsIn, stackOf, standsTo, strengthOf, weeksUsual } from "./chart-math.js";
 
 test("columns are on whole pixels, start at the left and end where the room does", () => {
   for (const [n, room, apart] of [
@@ -94,4 +94,15 @@ test("the last column always has its name, and the others as many as fit", () =>
   assert.deepEqual(namedOf(4, 50, 40), [true, true, true, true]);
   assert.deepEqual(namedOf(5, 20, 40), [true, false, true, false, true]);
   assert.equal(namedOf(30, 17, 50).at(-1), true);
+});
+
+test("a press means the nearest dot, which says which value it is, and one out in the open means none", () => {
+  const shares = [0.2, 0.5, 0.9, 0.5],
+    dots = dotsIn(shares, { w: 60, tall: 120, dot: 4 });
+  for (const one of dots) assert.equal(dotAt(dots, one.x + 3, one.y + 3, 4), one);
+  assert.deepEqual(dots.map(({ nth }) => nth).sort(), [0, 1, 2, 3]);
+  const top = dots.find(({ nth }) => nth === 2);
+  assert.equal(dotAt(dots, top.x + 2, top.y + 12, 4), top, "a finger's width off still means it");
+  assert.equal(dotAt(dots, 2, 118, 4), null);
+  assert.equal(dotAt([], 2, 2, 4), null);
 });

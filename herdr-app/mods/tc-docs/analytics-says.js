@@ -3,7 +3,7 @@
 // Herdr imports, so Node can test it.
 
 import { capital } from "./shared/decision.js";
-import { count, daysAgo, duration, longDay, thousands } from "./shared/format.js";
+import { clock, count, daysAgo, duration, longDay, thousands } from "./shared/format.js";
 
 const MIN = 60_000,
   WEEK = 7;
@@ -159,8 +159,7 @@ export function fasterSays(span) {
     period = periodOf(span),
     many = sum(shipped),
     timed = sum(days.map((list) => list.length)),
-    // In a month a day's dots can be more than fit beside each other.
-    each = period === "week" && timed > 1 ? " Each dot is one thing." : "";
+    each = " Press a dot to see where its time went.";
   if (!many) return `Nothing shipped this ${period}.`;
   if (!timed) return `${count(many, "thing")} shipped, and when ${many === 1 ? "it" : "each"} began isn't known.`;
   const took = timed === 1 ? `The one that shipped took ${mins(mid)}` : `Half was live within ${mins(mid)} of asking`;
@@ -197,6 +196,29 @@ export const STEPS = {
   held: { name: "Waiting for a go", kind: "you", slow: "waiting for a go" },
   land: { name: "Going live", kind: "wait", slow: "going live" },
 };
+// In the time line of one thing two of these can be one, where the moment between them isn't known (`PART_OF` in bin/analytics.mjs).
+const JOINED = {
+  "build-land": { name: "Building to live", kind: "work" },
+  "review-land": { name: "Review to live", kind: "work" },
+  all: { name: "Asked to live", kind: "work" },
+};
+// The parts of one thing, each from where the one before it ended, in minutes since it was asked for.
+export function lineOf({ minutes, parts }) {
+  let at = 0;
+  return (parts.length ? parts : [["all", minutes]]).map(([id, value]) => {
+    const { name, kind } = STEPS[id] ?? JOINED[id] ?? JOINED.all,
+      from = at;
+    at += value;
+    return { name, kind, from, value };
+  });
+}
+// "Monday 2:10pm to 9:12pm", with the second day too where it's another one.
+export function whenSays({ from, at }) {
+  const day = (at) => DAYS[new Date(at).getDay()].slice(0, 3),
+    isFar = at - from > 6 * 86_400_000,
+    says = (at) => `${isFar ? date(at) : day(at)} ${clock(at)}`;
+  return `${says(from)} to ${daysAgo(from, at) === 0 ? clock(at) : says(at)}`;
+}
 export const slowSays = (slow) => (slow && STEPS[slow[0]] ? `${mins(slow[1])} ${STEPS[slow[0]].slow}` : "");
 export const stepsIn = ({ steps }) =>
   Object.keys(STEPS).flatMap((id) => steps.parts.filter((part) => part.id === id && (part.value >= 0.5 || part.usual)));

@@ -15,6 +15,7 @@ import {
   fasterSays,
   fullName,
   hourNames,
+  lineOf,
   longestSays,
   middles,
   mins,
@@ -32,8 +33,9 @@ import {
   usd,
   waitsOn,
   waitsSay,
+  whenSays,
 } from "./analytics-says.js";
-import { switchPx, switcher, textButton } from "./shared/buttons.js";
+import { iconButton, switchPx, switcher, textButton } from "./shared/buttons.js";
 import { onLog, slotsIn } from "./shared/chart-math.js";
 import {
   Pointed,
@@ -57,9 +59,9 @@ import { pressPage } from "./shared/docs-open.js";
 import { called } from "./shared/hq.js";
 import { TEXT } from "./shared/look.js";
 import { lightsWords } from "./shared/motion.js";
+import { pretty } from "./shared/pretty.js";
 import { RowViews } from "./shared/row-views.js";
 import { SLOW } from "./shared/skeleton.js";
-import { pretty } from "./shared/pretty.js";
 import { tipOn } from "./shared/tip.js";
 
 export const ANALYTICS = "analytics";
@@ -89,6 +91,8 @@ const LEAST_CELL = 30; // A cell is as strong as there is from this many minutes
 const SPANS = ["week", "month"];
 const VERSION = 1; // As the one in bin/analytics.mjs.
 
+// What a step is about, in its color: something worked on it, it waited for you, or it only waited.
+const COLORS = (t) => ({ work: hue(t, "shipped", 1), you: hue(t, "you", 1), wait: hue(t, "work", 2) });
 const rowTall = (says) => (says ? 38 : 28); // One in a list, with a line under its name or not.
 // What a span's charts are drawn from, made once for each reading of it, since a chart keeps its drawing with the list it's of.
 const made = new WeakMap();
@@ -105,6 +109,8 @@ export class AnalyticsPage {
     this.texts = new Map();
     this.period = SPANS.find((id) => id === localStorage.getItem("analytics.period")) ?? "week";
     this.split = localStorage.getItem("analytics.split") === "project" ? "project" : "who";
+    this.picked = null; // The one thing whose time line is up, as { day, nth, it }: which of `ships.days` it is, and what its file says of it.
+    this.near = null; // The dot under the pointer, as { day, nth }.
     this.left = 0; // How much is still to be read, by the program's last word.
     this.ranAt = 0;
     this.failed = null; // Why it couldn't, in the program's own words.
@@ -141,6 +147,7 @@ export class AnalyticsPage {
       });
   }
   async read(cx) {
+    const was = this.span;
     let isNew = false;
     for (const id of SPANS) {
       const text = await readTextFile(`${home().replace(/\\/g, "/")}/.local/state/analytics/${id}.json`).catch(
@@ -161,8 +168,48 @@ export class AnalyticsPage {
     }
     this.isRead = true;
     if (!isNew) return;
-    this.pointed.at = this.pointed.over = null; // Another day can be there by now.
+    // Past midnight each day is another column. Otherwise what you point at or have open stays through each minute's numbers.
+    if (was?.days[0] !== this.span?.days[0]) this.pointed.at = this.pointed.over = null;
+    const { picked } = this;
+    if (picked) {
+      const { at = [], days = [] } = this.span?.ships ?? {},
+        nth =
+          at[picked.day]?.findIndex((at, i) => at === picked.it.at && days[picked.day][i] === picked.it.minutes) ?? -1;
+      this.picked = nth < 0 ? null : { ...picked, nth };
+    }
     cx.notify();
+  }
+  // Every thing with its times is a file of some hundred kilobytes for a month, so it's read at a press and only that one is kept.
+  async pick(at, cx) {
+    const { span, period } = this,
+      live = at && span?.ships?.at[at.day]?.[at.nth];
+    this.pressed = at;
+    if (!live) {
+      if (this.picked) this.unpick(cx);
+      return;
+    }
+    const path = `${home().replace(/\\/g, "/")}/.local/state/analytics/${period}-things.json`,
+      text = await readTextFile(path).catch(() => null);
+    let it = null;
+    try {
+      it = JSON.parse(text)?.days[at.day]?.[at.nth] ?? null;
+    } catch {
+      /* Half a file, and the next press has a whole one. */
+    }
+    if (this.pressed !== at) return; // Another was pressed since, or it was closed.
+    // A newer file than what's on screen, which has it at another place.
+    if (it?.at !== live || this.span !== span) return void (await this.read(cx));
+    this.picked = { ...at, it };
+    this.redraw("faster", cx);
+  }
+  unpick(cx) {
+    this.pressed = null;
+    this.picked = null;
+    this.redraw("faster", cx);
+  }
+  redraw(id, cx) {
+    const view = this.views.views.get(id);
+    cx.notify(view?.entity);
   }
   async run(cx) {
     let why = null;
@@ -258,7 +305,7 @@ export class AnalyticsPage {
           (id, cx) => {
             this.period = id;
             localStorage.setItem("analytics.period", id);
-            this.pointed.at = this.pointed.over = null;
+            this.pointed.at = this.pointed.over = this.picked = null;
             cx.notify();
           },
         ),
@@ -344,13 +391,13 @@ export class AnalyticsPage {
       isBeside = wide === beside;
     const words = div()
       .h(lines * LINE)
-      .w(room)
+      .w(wide)
       .overflow_hidden()
       .text_size(TEXT)
       .line_height(`${LINE}px`)
       .text_color(t.muted);
     return v_flex()
-      .w(wide)
+      .w(room)
       .flex_none()
       .child(
         h_flex()
@@ -589,6 +636,14 @@ export class AnalyticsPage {
             ticks: TICKS,
             color: hue(t, "shipped", 1),
             pointed: this.pointed,
+            picked: this.picked,
+            onPick: (at, cx) => cx.spawn((cx) => this.pick(at, cx)),
+            near: this.near,
+            onNear: (at, cx) => {
+              if (at?.day === this.near?.day && at?.nth === this.near?.nth) return;
+              this.near = at;
+              this.redraw("faster", cx);
+            },
           })
         : emptyChart(t, { room: plot, tall, words: "Nothing shipped with a known start" });
     return this.ask(
@@ -603,15 +658,22 @@ export class AnalyticsPage {
       this.beside(
         size,
         this.days(t, span, slots, chart, has ? tickNames(t, { room: NAMES - 10, tall, ticks: TICKS }) : div()),
-        ships.slowest.length
-          ? this.list(
-              t,
-              "slowest",
-              list,
-              `The slowest this ${periodOf(span)}`,
-              ships.slowest.map(({ title, minutes, slow }) => ({ name: title, minutes, says: slowSays(slow) })),
-            )
-          : null,
+        this.picked
+          ? this.one(t, list, this.picked.it, ships.slowest)
+          : ships.slowest.length
+            ? this.list(
+                t,
+                "slowest",
+                list,
+                `The slowest this ${periodOf(span)}`,
+                ships.slowest.map(({ title, minutes, slow, day, nth }) => ({
+                  name: title,
+                  minutes,
+                  says: slowSays(slow),
+                  press: (cx) => cx.spawn((cx) => this.pick({ day, nth }, cx)),
+                })),
+              )
+            : null,
       ),
     );
   }
@@ -667,8 +729,79 @@ export class AnalyticsPage {
       .child(v_flex().children(all.map(row)));
   }
 
+  // One thing from asked to live, in place of the list beside the dots, so nothing moves: `instead` are that list's rows, each with its room kept,
+  // since heights added up here come out a pixel or two off at some zooms. Its bars share one time line, each from where the last ended.
+  one(t, room, it, instead) {
+    const color = COLORS(t);
+    const kept = v_flex()
+      .flex_none()
+      .gap(4)
+      .child(div().h(16))
+      .child(v_flex().children(instead.map((one) => div().h(rowTall(slowSays(one.slow))))));
+    const shown = v_flex()
+      .flex_1()
+      .min_w(0)
+      .child(
+        h_flex()
+          .h(16)
+          .justify_between()
+          .items_center()
+          .child(this.label(t, "Where its time went"))
+          .child(
+            div()
+              .my(-6)
+              .mr(-6)
+              .child(
+                iconButton(
+                  "thing-close",
+                  "mods/tc-docs/x.svg",
+                  true,
+                  t,
+                  (cx) => this.unpick(cx),
+                  "Back to the slowest",
+                ),
+              ),
+          ),
+      )
+      .child(
+        div()
+          .pt(8)
+          .truncate()
+          .text_size(TEXT)
+          .line_height("17px")
+          .text_color(t.foreground)
+          .child(it.title)
+          .map(tipOn(t, "thing-title", it.title, { cut: TEXT })),
+      )
+      .child(
+        div()
+          .pb(8)
+          .truncate()
+          .text_size(SMALL)
+          .line_height("16px")
+          .text_color(t.dim)
+          .child(`${whenSays(it)}, ${mins(it.minutes)} in all`),
+      )
+      .child(
+        barRows(t, "thing", {
+          room,
+          label: 124,
+          value: 52,
+          most: it.minutes,
+          tall: 26,
+          rows: lineOf(it).map(({ name, kind, from, value }) => ({
+            name,
+            says: mins(value),
+            from,
+            parts: [{ value, color: color[kind] }],
+          })),
+        }),
+      );
+    return h_flex().w(room).flex_none().items_start().child(kept).child(shown);
+  }
+
   longest(t, span, { room }) {
-    const color = { work: hue(t, "shipped", 1), you: hue(t, "you", 1), wait: hue(t, "work", 2) },
+    const color = COLORS(t),
       rows = span.steps ? stepsIn(span) : [];
     return this.ask(
       t,
