@@ -17,7 +17,6 @@ export const HIDES = {
   sidebar: ["reviews", "prs", "pushes", "folder", "activity"],
   home: [
     // As they're called in SECTIONS of tc-docs/home-page.js.
-    "shipped",
     "asked",
     "reviews",
     "loose",
