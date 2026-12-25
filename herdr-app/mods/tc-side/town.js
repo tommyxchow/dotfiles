@@ -222,17 +222,9 @@ export function townOf({ rows, now, beats = false, most = false, isStrip = false
       alley = size === "L" ? 0 : 1,
       apart = alley * empty.filter((gap, i) => i && !gap && i !== pad).length,
       whole = WIDE - left - right - apart - (pad === null ? 0 : padLeast),
-      // The side street is between the two houses nearest the middle, before the only one, and nowhere once the houses need its room.
-      laneAt =
-        whole - LANE < count * LEAST_WIDE
-          ? null
-          : !count
-            ? 0
-            : (hours
-                .map((_hour, i) => i)
-                .filter((i) => i !== pad && (i || count === 1))
-                .sort((a, b) => Math.abs(a - count / 2) - Math.abs(b - count / 2))[0] ?? null),
-      room = whole - (laneAt === null ? 0 : LANE);
+      // There's a side street unless the houses need its room.
+      hasLane = whole - LANE >= count * LEAST_WIDE,
+      room = whole - (hasLane ? LANE : 0);
     const usual = Math.max(
       LEAST_WIDE,
       Math.min(size === "M" && count > 9 ? 10 : SIZES[size].wide, Math.floor(room / count)),
@@ -257,12 +249,25 @@ export function townOf({ rows, now, beats = false, most = false, isStrip = false
       share = Math.min(PARK, over / Math.max(1, idle)),
       start = left + Math.floor(Math.max(0, over - idle * share) / 2),
       parks = [];
+    const gaps = hours.map((_hour, i) =>
+      !i ? 0 : i === pad ? padWide : open[i] ? Math.floor(open[i] * share) : alley,
+    );
+    // It's between the two houses nearest the picture's middle, where the small town has a gap between two sessions, and before the only house.
+    let laneAt = null;
+    if (hasLane) {
+      const off = (i) => {
+        const before = gaps.slice(0, i + 1).reduce((a, b) => a + b, 0) + wide.slice(0, i).reduce((a, b) => a + b, 0);
+        return Math.abs(start + before + LANE / 2 - WIDE / 2);
+      };
+      for (let i = count > 1 ? 1 : 0; i < count; i++)
+        if (i !== pad && (laneAt === null || off(i) < off(laneAt))) laneAt = i;
+    }
     let x = start,
       padAt = null,
       laneX = null;
     const newest = rows.reduce((a, b) => (b.at > a.at ? b : a), rows[0])?.id;
     const buildings = hours.map((hour, i) => {
-      const gap = !i ? 0 : i === pad ? padWide : open[i] ? Math.floor(open[i] * share) : alley;
+      const gap = gaps[i];
       if (i === pad) padAt = x + gap / 2;
       else if (gap > 2) parks.push({ x, wide: gap });
       x += gap;
@@ -288,7 +293,7 @@ export function townOf({ rows, now, beats = false, most = false, isStrip = false
       x += wide[i];
       return one;
     });
-    if (!count) {
+    if (!count && hasLane) {
       laneX = x;
       x += LANE;
     }
@@ -391,9 +396,9 @@ export function hoursOf({ buildings }) {
 }
 
 // What makes a picture another one, the day's holiday with its date. Raise DRAWING when the drawing itself changes, or the old one stays.
-export const DRAWING = 15;
+export const DRAWING = 16;
 // The oldest one laid out as this code has it, so its picture stands there until the new one is drawn.
-export const FITS = 15;
+export const FITS = 16;
 export const keyOf = ({ rows, now, theme, beats, most }) => {
   const words = [
     DRAWING,

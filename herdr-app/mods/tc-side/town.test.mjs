@@ -117,6 +117,9 @@ test("whatever the day, a road goes along the water before the pavement, and a s
       assert.ok(pad === null || pad < left - 8 || pad > right + 8, `${name}: and no rocket`);
       if (buildings.length > 1)
         assert.ok(buildings[0].x < left && buildings.at(-1).x >= right, `${name}: there are houses to both sides`);
+      // A session has its place to either side of the middle, in a sidebar as wide as the picture.
+      if (more.isStrip && buildings.length > 9)
+        assert.ok(Math.abs((left + right - WIDE) / 2) < 6, `${name}: it's in the middle, at ${left}`);
     }
 });
 
