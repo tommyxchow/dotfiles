@@ -153,17 +153,40 @@ test("Activity has each day's entries under its date, the newest first", async (
   assert.deepEqual(lines(page), [day(1), "Work c12:02pmin app", "Work b12:01pm", day(2), "Work a12:00pmnav"]);
   assert.equal(
     text(kids(page.at("activity-list"))[1]),
-    "ActivityDayWeekMonthAll3Shipped2Decided1",
-    "a kind with nothing in it has no chip",
+    "ActivityDayWeekMonthAll2Shipped1Decided1",
+    "a kind with nothing in it has no chip, and the numbers are the newest day's",
   );
   await page.click("activity-kind-decided");
-  assert.deepEqual(lines(page), [day(1), "Work b12:01pm"]);
+  assert.deepEqual(lines(page), [`${day(1)}1`, "Work b12:01pm"]);
   await page.click("activity-kind-decided");
   assert.equal(lines(page).length, 5, "a second click takes the filter off");
   page.docs.showPage("docs", page.cx);
   assert.equal(page.at("activity-list"), null);
   page.docs.runCommand("press=back", page.cx);
   assert.ok(page.at("activity-list"), "Back goes to it as to any page");
+});
+
+test("the numbers over the page are what its newest day has of each kind, each thing once, as the lists under them have it", async () => {
+  const twice = { title: "The menu holds still", repo: "app" },
+    asked = noon(1).toISOString();
+  const page = await open([
+    { id: "s1", minutes: 1, by: "nav", ...twice },
+    { id: "s2", minutes: 2, by: "bar", ...twice },
+    { id: "s3", minutes: 3 },
+    { id: "ask-1", kind: undefined, title: "Set the limit", ask: "live", asked, minutes: 9, more: "It stops at $5." },
+    { id: "old", kind: "wrong", title: "CI failed", days: 2 },
+  ]);
+  page.docs.showPage("activity", page.cx);
+  assert.equal(
+    text(kids(page.at("activity-list"))[1]),
+    "ActivityDayWeekMonthAll2Shipped2Went wrong",
+    "one only older days have has no number",
+  );
+  await page.click("activity-kind-shipped");
+  assert.equal(lines(page).length, 3, "the day and as many rows as it says");
+  await page.click("activity-kind-shipped");
+  await page.click("activity-kind-wrong");
+  assert.match(lines(page).join("\n"), /CI failed/);
 });
 
 test("an entry opens in place with its story and its whole report, and closes again", async () => {

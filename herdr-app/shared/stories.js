@@ -473,6 +473,7 @@ const byItself = (one) => ({
   entries: [],
   asks: [],
   decisions: [one],
+  ...(one.back && { back: true }),
 });
 
 // What won and what it beat, as { won, over, why }, in words. One answered in your own words is those, in quotes, and one whose choices the log

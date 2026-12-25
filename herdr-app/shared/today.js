@@ -2,6 +2,7 @@
 // One count for all of them, so no two can disagree. shipped.js has the same for what shipped. No Herdr imports, so Node can test it.
 
 import { ASK_OPEN, waitsFor } from "./activity.js";
+import { shippedOn } from "./shipped.js";
 
 // By when the day starts and ends, since writing out each one's date is slow in Herdr with a long log.
 const isOn = (now) => {
@@ -30,3 +31,12 @@ export const docsOn = (entries, now = Date.now()) => [
       .map((entry) => [entry.links?.find((link) => /\.md$/i.test(link)) ?? entry.id, entry]),
   ).values(),
 ];
+
+// All that day has in Activity, by its kind and each thing once, the newest first. `decisions` as decidedOn takes them.
+export const kindsOn = (entries, decisions, now = Date.now()) => ({
+  shipped: shippedOn(entries, now).map(({ entry }) => entry),
+  decided: decidedOn(decisions, now),
+  wrong: entries.filter(({ kind }) => kind === "wrong").filter(isOn(now)),
+  read: docsOn(entries, now),
+});
+export const manyIn = (kinds) => Object.values(kinds).reduce((sum, some) => sum + some.length, 0);

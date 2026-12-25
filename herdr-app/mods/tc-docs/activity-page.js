@@ -68,6 +68,7 @@ import { failureIn, needsWhy, takerOf, wantWhy, whoHas, whyOf } from "./shared/f
 import { failureFoot, failureStory } from "./shared/failure-view.js";
 import { RowViews, onView } from "./shared/row-views.js";
 import { scrollBar } from "./shared/scroll-bar.js";
+import { kindsOn, manyIn } from "./shared/today.js";
 import { holds, placesOf, restSays, shippedAs, storiesSoon, under as underPlace } from "./shared/stories.js";
 import { EVENT_IN, UNDER, placeHead, quietLine, storyEvents, storyKey, storyUnder, summaryBox } from "./story-rows.js";
 import { keeps } from "./keeps.js";
@@ -556,16 +557,21 @@ export class ActivityPage {
     ];
     if (this.list?.from.every((one, i) => one === from[i])) return this.list;
     const { shown: all, more } = this.week(),
-      kinds = KINDS.map((kind) => [kind, all.filter((entry) => entry.kind === kind.id).length]).filter(
-        ([, count]) => count,
-      );
+      days = new Set(all.map((row) => dayOf(row.at))),
+      found = this.kindsBy(all),
+      // The numbers over the page are the newest day's, which stands right under them, and a search's are all it found.
+      counted = this.hits ? found : found.slice(0, 1),
+      many = this.hits ? all.length : counted.reduce((sum, kinds) => sum + manyIn(kinds), 0),
+      kinds = KINDS.filter(({ id }) => found.some((kinds) => kinds[id].length)).map((kind) => [
+        kind,
+        counted.reduce((sum, kinds) => sum + kinds[kind.id].length, 0),
+      ]);
     const kind = kinds.some(([one]) => one.id === this.kind) ? this.kind : null,
-      byStory = !kind && !this.hits,
-      days = new Set(all.map((row) => dayOf(row.at)));
+      byStory = !kind && !this.hits;
     const shown = byStory
       ? this.ours(this.told().stories.filter(({ day }) => days.has(day)))
       : kind
-        ? all.filter((row) => row.kind === kind)
+        ? found.flatMap((kinds) => kinds[kind])
         : this.ours(this.hits).filter((row) => days.has(dayOf(row.at)));
     // What's new comes first, over the line, and what you've seen is sorted as it always is.
     const line = byStory ? from.at(-1) : null,
@@ -574,7 +580,7 @@ export class ActivityPage {
       const summary = byStory && those.length >= SUMS_UP && this.log.summaryOf(day, today);
       const { fresh, seen: some } = divided(those, day === lined ? line : null);
       return [
-        { key: `day-${day}`, day: those[0].at },
+        { key: `day-${day}`, day: those[0].at, many: kind ? those.length : 0 },
         ...(summary ? [{ key: `summary-${day}`, summary }] : []),
         ...(day === lined ? [...fresh.map(rowPart), { key: `since-${line}`, since: line }] : []),
         ...(byStory && some.length >= BUSY ? this.placed(day, some) : some.map(rowPart)),
@@ -604,9 +610,19 @@ export class ActivityPage {
           entry.at >= first && (this.before === null || entry.at < this.before) && (!kind || entry.kind === kind),
       ).length;
     const keys = parts.map((part) => part.key);
-    return (this.list = { from, all, more, kinds, kind, parts, loose, keys });
+    return (this.list = { from, all, many, more, kinds, kind, parts, loose, keys });
   }
 
+  // What each of the days in these rows has of each kind, the newest day first, as what counts today everywhere has it.
+  kindsBy(rows) {
+    return [...Map.groupBy(rows, (row) => dayOf(row.at)).values()].map((some) =>
+      kindsOn(
+        some.filter((row) => !isStory(row)),
+        some.filter(({ kind }) => kind === "decided"),
+        some[0].at,
+      ),
+    );
+  }
   // A busy day's stories under their places, each with its first few until the rest are asked for.
   placed(day, stories) {
     return placesOf(stories).flatMap(({ name, stories: some }) => {
@@ -731,7 +747,7 @@ export class ActivityPage {
     this.waits.look(this.waiting(), cx);
     if (this.calendar.view !== "day" && this.log.ready) return this.calendar.draw(t, layout, docs, cx);
     const { left, column, tight, top, height } = layout,
-      { all, more, kinds, kind, parts, loose } = this.listed(),
+      { all, many, more, kinds, kind, parts, loose } = this.listed(),
       searching = Boolean(this.hits);
     this.live = running();
     // For the bars of the next start: whether the kinds are over the days.
@@ -777,7 +793,7 @@ export class ActivityPage {
             h_flex()
               .flex_wrap()
               .gap(6)
-              .child(this.chip(t, null, "All", all.length, !kind))
+              .child(this.chip(t, null, "All", many, !kind))
               .children(kinds.map(([one, count]) => this.chip(t, one.id, one.says, count, one.id === kind))),
           ),
         )
@@ -844,7 +860,7 @@ export class ActivityPage {
           : part.folded
             ? this.folded(t, part.folded, column)
             : part.day
-              ? this.day(t, part.day, column)
+              ? this.day(t, part, column)
               : part.since
                 ? sinceLine(t, part.since, { size: ROW_TEXT, gap: GAP })
                     .w(column)
@@ -1121,14 +1137,17 @@ export class ActivityPage {
       })
       .when(Boolean(kind), (el) => el.child(kindIcon(t, kind)))
       .child(label)
-      .child(
-        div()
-          .text_color(on ? t.muted : t.dim)
-          .child(figures(count, TEXT)),
+      .when(count > 0, (el) =>
+        el.child(
+          div()
+            .text_color(on ? t.muted : t.dim)
+            .child(figures(count, TEXT)),
+        ),
       );
   }
 
-  day(t, at, column) {
+  // `many` is how many rows a list of one kind has under it.
+  day(t, { day: at, many }, column) {
     const near = ["Today", "Yesterday"][daysAgo(at, Date.now())],
       [name, date] = near ? [near, longDay(at)] : longDay(at).split(", ");
     return h_flex()
@@ -1139,7 +1158,8 @@ export class ActivityPage {
       .items_baseline()
       .text_size(18)
       .child(div().font_semibold().text_color(t.foreground).child(name))
-      .child(div().text_size(14).text_color(t.dim).child(date));
+      .child(div().text_size(14).text_color(t.dim).child(date))
+      .when(many > 0, (el) => el.child(div().text_size(14).text_color(t.dim).child(figures(many, TEXT))));
   }
 
   folded(t, { key, says, all }, column) {
