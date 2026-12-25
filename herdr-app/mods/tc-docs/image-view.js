@@ -5,7 +5,8 @@
 // written in a box over it, right above the bar, and the picture stays as it is.
 //
 // While you're commenting (`marks`) a click puts a pin there instead and a drag draws an area (pins.js), each with its box beside
-// it. With the marker picked a drag leaves ink (ink.js), which a view of its own draws as the hand moves (pen.js).
+// it, or takes along what's been written about the whole picture so far. While you're drawing a drag leaves ink (ink.js),
+// which a view of its own draws as the hand moves (pen.js).
 // The wheel still zooms, also halfway through a drag. An area can be moved and resized while its box is open, and ink moved.
 // The middle button held, or Space with the left one, moves the picture whatever else is on, over a pin and with a comment half written too,
 // as in Figma, Excalidraw and tldraw. Nothing else hears that press.
@@ -23,13 +24,13 @@ import { iconButton } from "./shared/buttons.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
 import { floatRule } from "./shared/float-bar.js";
-import { FLOAT_PAD, ROW, TEXT, isDark, lookOf, raised } from "./shared/look.js";
+import { FLOAT_PAD, ICON, ROW, TEXT, WORDS_TALL, isDark, lookOf, raised } from "./shared/look.js";
 import { fadedIn, isStill, lit, pop } from "./shared/motion.js";
 import { forTheme } from "./shared/doc-images.js";
 import { plain } from "./shared/markdown.js";
 import { noPicture, pictureBlock } from "./shared/page.js";
-import { tipOn, tipRoom } from "./shared/tip.js";
 import { ringedDot } from "./shared/ringed.js";
+import { tipOn, tipRoom } from "./shared/tip.js";
 import {
   HANDLES,
   PIN_BOX,
@@ -61,14 +62,13 @@ const EDGE = 16,
   LINES = 5; // The bar is EDGE off the bottom, with the caption GAP above it: as wide as reads well, and at most LINES tall.
 // How wide the parts of the bar are.
 const ZOOM = 2 * ROW + 4 + Math.ceil(figuresPx(`${MOST * 100}%`, 13)) + 16; // The zoom: its two buttons, and what it's at between them.
-const APART = 2, // Between two things in the bar, and what a line between two groups takes with that on both sides of it.
-  RULE = 9 + 2 * APART,
-  TOOLS = RULE + 2 * ROW + APART; // What the bar grows by while you're commenting.
+const APART = 2, // Between two things in the bar, and more between two kinds of them, like the zoom and Copy, or Draw and Send.
+  KINDS = 8,
+  RULE = 9 + 2 * APART; // What the line takes, with APART on both sides of it.
 const FIT = Math.ceil(textPx("Fit", TEXT)) + 16;
 const LEAST = 240; // A pane that would leave the picture less than this has them over it.
-/** @type {Transition} */
-const TRAY = { duration: 160, easing: "ease-out" }; // The tools' room as it opens.
 const SPARE = 200; // What a comment's box at its tallest covers of the picture above the bar.
+const WRITES = 480; // The least a comment's box over the bar is wide. It's as wide as the bar where that's more, so their edges line up.
 const SAID = 480; // About as wide as the bar under it.
 const CORNER = 58; // What the close button takes of the corner it's in.
 const DRAGGED = 4; // A press that moves less than this is a click.
@@ -375,6 +375,7 @@ export class ImageView {
     if (misses || !drag.moved || Math.max(wide, high) < TINY * px) {
       this.unwet(cx);
       if (drag.moved && !misses) marks?.put(this.pixelOf(drag.start), cx);
+      else if (misses) marks?.none();
       return;
     }
     const stroke = strokeOf(wet.dry(size), px);
@@ -403,7 +404,11 @@ export class ImageView {
     }
     const now = this.drawing(),
       { drag } = this;
-    if (!now || !marks) return;
+    if (!marks) return;
+    if (!now) {
+      if (this.drag?.moved) marks.none(); // All of it was beside the picture.
+      return;
+    }
     if (now.kind === "grab") {
       marks.reshape(now.id, now.area);
       return;
@@ -483,13 +488,13 @@ export class ImageView {
   }
 
   // `among` is { at, of, step } with more than one picture on the page. It stays as it was while this fades out.
-  // `copy` is the button that copies it, or null, and `ask` hears a right click. `comment` is the button for a comment on it, or two, the last
-  // of which turns commenting on. `box` is what a comment is being written in: { id, wide, draw }, with `at` for one on a pin and `keys` as
-  // the name its keys are bound by. `back` is what a press beside the picture does.
+  // `copy` is the button that copies it, or null, and `ask` hears a right click. `comment` has the buttons for what you say of it, each
+  // { label, draw(wide) }, with `wide` as 0 for its icon alone. `box` is what a comment is being written in: { id, draw(wide) }, with `at` for
+  // one on a pin and `keys` as the name its keys are bound by. `back` is what a press beside the picture does.
   // `pins` are { id, spot, open, sent, words }, and `openPin` what a press on one does. `marks` is what a comment put here does:
-  // { put, draw, ink, reshape }, with `shape` as what a drag draws while you're commenting, `tools` as what the bar has then and `pen` as
-  // what draws wet ink. `send` is the button that sends the comments, `sendWide` wide, and `line` what has to be said over the bar, like
-  // what was just removed.
+  // { put, draw, ink, reshape, none }, with `none` for a drag that came to nothing, `shape` as what a drag draws while you're commenting and
+  // `pen` as what draws wet ink. `send` is the button that sends the comments, `sendWide` wide, and `line` what has to be said over the bar,
+  // like what was just removed.
   draw(
     /** @type {Drawn} */ t,
     room,
@@ -591,11 +596,10 @@ export class ImageView {
       word,
       copy: copyable,
       comment,
-      marks,
-      shape,
       send,
       sendWide,
     });
+    const writes = Math.min(Math.max(WRITES, bar.wide), space);
     // On its way back the page under it takes the clicks again.
     const whole = div().id("zoomed").absolute().top(0).left(0).size_full().overflow_hidden(),
       stage =
@@ -752,6 +756,7 @@ export class ImageView {
                     .items_center()
                     .gap(APART)
                     .p(FLOAT_PAD)
+                    .line_height(WORDS_TALL)
                     .rounded(box)
                     .border_1()
                     .border_color(rim)
@@ -798,37 +803,42 @@ export class ImageView {
               .child(
                 quiet(pop(v_flex().id(written.id), t.motion?.here(written.id) ?? true))
                   .on_mouse_down("right", (_e, cx) => cx.stop_propagation())
-                  .w(Math.min(written.wide, room.width - 2 * EDGE))
-                  .child(written.draw(Math.min(written.wide, room.width - 2 * EDGE)).map(raised.menu)),
+                  .when(Boolean(written.keys), (el) => el.key_context(written.keys))
+                  .w(writes)
+                  .child(written.draw(writes).map(raised.menu)),
               ),
           ),
         )
     );
   }
 
-  // What's in the bar, as { x, parts }, with `x` as where it starts. A pane with no room for it all leaves out Fit, then the zoom, then copy, which a
-  // right click has too, and then which picture it is. What it leaves out and where it starts allow for the tools from the start, so turning
-  // commenting on only adds them, right after the button that was pressed: the button stays under the pointer, and only Send slides along.
-  bar(t, { room, space, counted, inside, view, button, word, copy, comment, marks, shape, send, sendWide }) {
+  // What's in the bar, as { x, wide, parts }, with `x` as where it starts. Its left is for looking: which picture, how large, and a copy. Its right is for
+  // saying something: Comment, Draw and Send. The one line in it is between the two. A pane with no room for it all leaves out the words
+  // beside Comment and Draw, then Fit, then the zoom, then copy, which a right click has too, and then which picture it is. Nothing in it comes, goes
+  // or grows as you use it, so a button is where you left it.
+  bar(t, { room, space, counted, inside, view, button, word, copy, comment, send, sendWide }) {
     const { among, size } = this,
-      buttons = [comment].flat().filter(Boolean),
-      grows = marks ? TOOLS : 0,
-      has = { steps: Boolean(among), count: true, copy: true, zoom: true, fit: true };
-    const groups = () => [
-      has.steps ? 2 * ROW + APART + (has.count ? counted + APART : 0) : 0,
-      has.zoom ? ZOOM : 0,
-      has.fit ? FIT : 0,
-      copy && has.copy ? ROW : 0,
-      buttons.length * (ROW + APART) - APART,
-      send ? sendWide : 0,
-    ];
-    const wide = () => {
-      const all = groups().filter((px) => px > 0);
-      return all.reduce((sum, px) => sum + px, 0) + (all.length - 1) * RULE + 2 * FLOAT_PAD + 2;
+      tools = comment ?? [],
+      has = { steps: Boolean(among), count: true, copy: true, zoom: true, fit: true, words: true };
+    const wideOf = ({ label }) => (has.words ? Math.ceil(textPx(label, TEXT)) + ICON + 6 + 18 : ROW);
+    const row = (all, gap) => {
+      const some = all.filter((px) => px > 0);
+      return some.reduce((sum, px) => sum + px, 0) + Math.max(0, some.length - 1) * gap;
     };
-    for (const one of ["fit", "zoom", "copy", "count", "steps"]) if (wide() + grows > space) has[one] = false;
+    const wide = () => {
+      const looks = [
+          has.steps ? 2 * ROW + APART + (has.count ? counted + APART : 0) : 0,
+          has.zoom ? ZOOM : 0,
+          has.fit ? FIT : 0,
+          copy && has.copy ? ROW : 0,
+        ],
+        says = [row(tools.map(wideOf), APART), send ? sendWide : 0];
+      return row([row(looks, KINDS), row(says, KINDS)], RULE) + 2 * FLOAT_PAD + 2;
+    };
+    for (const one of ["words", "fit", "zoom", "copy", "count", "steps"]) if (wide() > space) has[one] = false;
     const step = (id, glyph, tip, by, on) => button(id, glyph, tip, (cx) => among.step(by, cx), on);
-    const parts = [
+    const kinds = (all, gap) => h_flex().flex_none().gap(gap).items_center().children(all.filter(Boolean));
+    const looks = [
       has.steps && [
         step("zoomed-prev", "arrow-left", { title: "Previous image", keys: ["←"] }, -1, among.at > 1),
         has.count &&
@@ -879,41 +889,26 @@ export class ImageView {
           Boolean(inside),
         ),
       ],
-      [has.copy && copy],
-      [
-        ...buttons,
-        // Its room opens over the tools and closes over them, so they're drawn all along. The bar's own gap is in front of it already.
-        marks &&
-          h_flex()
-            .id("zoomed-tray")
-            .flex_none()
-            .overflow_hidden()
-            .h(ROW)
-            .ml(-APART)
-            .w(shape ? TOOLS : 0)
-            .opacity(shape ? 1 : 0)
-            .when(!isStill(), (e) => e.transition("width", TRAY).transition("opacity", TRAY))
-            .child(
-              h_flex()
-                .id(shape ? "zoomed-shapes" : "zoomed-shapes-shut")
-                .flex_none()
-                .w(TOOLS)
-                .pl(APART)
-                .gap(APART)
-                .items_center()
-                .child(floatRule(t))
-                .children(marks.tools),
-            ),
-      ],
-      send && [send],
+      copy && has.copy && [copy],
     ]
       .filter(Boolean)
-      .map((group) => group.filter(Boolean))
-      .filter((group) => group.length);
-    const now = wide();
+      .map((kind) => kinds(kind, APART));
+    const says = [
+      tools.length &&
+        kinds(
+          tools.map((tool) => tool.draw(has.words ? wideOf(tool) : 0)),
+          APART,
+        ),
+      send,
+    ].filter(Boolean);
     return {
-      x: Math.round(Math.max(EDGE, Math.min((room.width - now) / 2, room.width - EDGE - now - grows))),
-      parts: parts.flatMap((group, i) => (i ? [floatRule(t), ...group] : group)),
+      wide: wide(),
+      x: Math.round(Math.max(EDGE, (room.width - wide()) / 2)),
+      parts: [
+        looks.length && kinds(looks, KINDS),
+        looks.length && says.length && floatRule(t),
+        says.length && kinds(says, KINDS),
+      ].filter(Boolean),
     };
   }
 

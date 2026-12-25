@@ -752,6 +752,7 @@ async function enlarged(body = PICTURES) {
   const page = await open({ body }),
     { docs, cx } = page,
     sizes = { one: { width: 2000, height: 1000 }, two: { width: 500, height: 2000 } };
+  cx.bind_keys ??= () => {};
   // The files aren't there, so the page isn't left to look for them: it could find that out in the middle of a test,
   // even from its first draw.
   docs.imageOf = ({ src }) => ({ path: `docs-images/${src}`, size: sizes[src.replace(".png", "")] ?? null });
@@ -765,7 +766,6 @@ async function enlarged(body = PICTURES) {
     page.draw();
   };
   enlarge();
-  await page.click("zoomed-draw"); // Commenting is on, and stays on.
   let onPage = 0,
     held = true; // How often the page took the keyboard, and whether it has it.
   Object.assign(docs.handle, {
@@ -775,20 +775,29 @@ async function enlarged(body = PICTURES) {
     },
     is_focused: () => held,
   });
-  docs.comments.input.focus = () => {
-    held = false;
-  };
+  for (const input of Object.values(docs.comments.inputs))
+    input.focus = () => {
+      held = false;
+    };
   const keys = (...names) => names.forEach((key) => docs.key({ key, keystroke: key }, cx));
-  const say = async (words) => {
-      await page.click("zoomed-whole");
+  // The box for the whole picture, which Comment opens. After Add it's still on, so the first press ends it then.
+  const whole = async () => {
+      const isOpen = () => Boolean(page.at("comment-box")) && !docs.comments.box.on.spot;
+      if (docs.marking.on && !isOpen()) await page.click("zoomed-comment");
+      if (!isOpen()) await page.click("zoomed-comment");
+    },
+    say = async (words) => {
+      await whole();
       page.type(words);
     },
-    icon = () => (page.draw(), icons(page.at("zoomed-whole")))[0];
+    icon = () => (page.draw(), icons(page.at("zoomed-comment")))[0],
+    // Which of the two is on, by the fill it has then.
+    tool = () => ["zoomed-comment", "zoomed-draw"].find((id) => style(page.at(id), "bg") !== undefined) ?? null;
   const sits = () => {
     const { x, y, scale } = docs.zoomed.aim();
     return [x, y, scale];
   };
-  return { ...page, enlarge, keys, say, icon, sits, onPage: () => onPage };
+  return { ...page, enlarge, keys, whole, say, icon, tool, sits, onPage: () => onPage };
 }
 
 test("a comment written on an enlarged picture is the page's own, and leaves the picture as it was", async () => {
@@ -796,7 +805,7 @@ test("a comment written on an enlarged picture is the page's own, and leaves the
     { docs } = page,
     was = page.sits(),
     i = page.part("First");
-  assert.equal(page.icon(), "message-square.svg");
+  assert.equal(page.icon(), "message-area.svg");
   await page.say("Too dark");
   assert.ok(page.at("comment-box"));
   assert.deepEqual([page.sits(), docs.zoomed.path], [was, "docs-images/one.png"]);
@@ -804,15 +813,19 @@ test("a comment written on an enlarged picture is the page's own, and leaves the
   await page.click("comment-add");
   assert.deepEqual(
     [page.at("comment-box"), page.icon(), page.onPage() - before],
-    [null, "message-square-fill.svg", 1],
+    [null, "message-area-fill.svg", 1],
     "the page has the keyboard again",
   );
   assert.deepEqual(
     kept().list.map((c) => [c.text, c.on.kind]),
     [["Too dark", "image"]],
   );
-  assert.equal(page.at("zoomed-whole").tip, "Edit the comment on the whole image, not sent yet");
-  await page.click("zoomed-whole");
+  page.keys("escape");
+  assert.match(
+    page.at("zoomed-comment").tip,
+    /^Opens yours on the whole image, not sent yet\nType, click a spot, or drag a box\n/,
+  );
+  await page.whole();
   assert.equal(docs.comments.input.value(), "Too dark");
   assert.match(text(page.at("comment-add")), /Save/);
   page.type("Too dark here");
@@ -837,7 +850,7 @@ test("a comment whose picture was taken out isn't on the one beside it, and one 
   await page.save(three.replace("![Mid](mid.png)\n\n", ""));
   page.enlarge();
   await page.click("zoomed-draw");
-  assert.equal(page.icon(), "message-square.svg");
+  assert.equal(page.icon(), "message-area.svg");
   await page.say("About first");
   await page.click("comment-add");
   assert.deepEqual(
@@ -850,23 +863,24 @@ test("a comment whose picture was taken out isn't on the one beside it, and one 
   await page.save(three.replace("![Mid](mid.png)\n\n", "").replace("![First]", "![The first one]"));
   page.enlarge();
   await page.click("zoomed-draw");
-  await page.click("zoomed-whole");
+  await page.whole();
   assert.equal(docs.comments.input.value(), "About first");
 });
 
-test("Escape closes the box and keeps its words, then ends commenting, then closes the picture", async () => {
+test("Escape ends commenting with the box it opened and keeps its words, then closes the picture", async () => {
   const page = await enlarged(),
     { docs } = page;
   await page.say("Half a thou");
   page.keys("escape");
   assert.deepEqual(
     [page.at("comment-box"), Boolean(docs.zoomed), kept().drafts.map((d) => d.text), page.icon()],
-    [null, true, ["Half a thou"], "message-square-fill.svg"],
+    [null, true, ["Half a thou"], "message-area-fill.svg"],
   );
-  await page.click("zoomed-whole");
+  assert.equal(page.tool(), null);
+  await page.whole();
   assert.equal(docs.comments.input.value(), "Half a thou");
-  page.keys("escape", "escape");
-  assert.deepEqual([Boolean(docs.zoomed), page.at("zoomed-shapes")], [true, null]);
+  page.keys("escape");
+  assert.deepEqual([Boolean(docs.zoomed), page.tool()], [true, null]);
   page.keys("escape");
   docs.leaving = null;
   assert.equal(docs.zoomed, null);
@@ -885,7 +899,7 @@ test("a comment whose box you closed goes with a Send from the Inbox, and one op
   page.keys("escape");
   assert.deepEqual(says(), [["More room"], []]);
   const [one] = unsentOn(docs.doc());
-  await page.click("zoomed-whole");
+  await page.whole();
   assert.deepEqual(says(), [[], ["More room"]]);
   page.type("More room, please");
   page.keys("escape");
@@ -903,7 +917,7 @@ test("an enlarged picture of a file that's only here to be read offers no commen
   try {
     assert.equal(docs.commentedAt(docs.zoomed), null);
     page.draw();
-    assert.deepEqual([page.at("zoomed-whole"), page.at("zoomed-marker")], [null, null]);
+    assert.deepEqual([page.at("zoomed-comment"), page.at("zoomed-marker")], [null, null]);
     docs.putSpot({ x: 1, y: 1 });
     assert.equal(docs.comments.box, null);
   } finally {
@@ -921,7 +935,7 @@ test("a comment whose box is open again as its send ends keeps its place, and an
   page.keys("escape");
   // After a reload the send knows only this much of it.
   const [{ id, text }] = unsentOn(doc);
-  await page.click("zoomed-whole");
+  await page.whole();
   commentsWent(doc, [{ id, text }], how);
   assert.deepEqual(
     kept().list.map((c) => [c.text, c.sent, c.on?.kind]),
@@ -930,7 +944,7 @@ test("a comment whose box is open again as its send ends keeps its place, and an
   assert.ok(page.draw());
   page.type("Second words");
   await page.click("comment-add");
-  await page.click("zoomed-whole");
+  await page.whole();
   page.type("Second words, longer");
   docs.comments.keep();
   commentsWent(doc, [{ id, text }], { ...how, at: 6 });
@@ -949,11 +963,11 @@ test("an edit whose box is opened again as it's sent isn't sent twice, and Cance
       doc = docs.doc();
     await page.say("First words");
     await page.click("comment-add");
-    await page.click("zoomed-whole");
+    await page.whole();
     page.type("First words, longer");
     page.keys("escape");
     const going = unsentOn(doc).map(({ id, text }) => ({ id, text }));
-    await page.click("zoomed-whole");
+    await page.whole();
     commentsWent(doc, going, { at: 5, to: "t14" });
     if (cancels) docs.comments.cancel(doc);
     else page.keys("escape");
@@ -966,13 +980,17 @@ test("each picture keeps its own words as they step through, and an empty box le
     { docs } = page;
   await page.say("On one");
   await page.click("zoomed-next");
-  assert.deepEqual([page.at("comment-box"), page.icon()], [null, "message-square.svg"]);
+  assert.deepEqual(
+    [docs.comments.input.value(), page.icon()],
+    ["", "message-area.svg"],
+    "and the next one's box is ready",
+  );
   await page.say("On two");
   await page.click("zoomed-prev");
-  await page.click("zoomed-whole");
+  await page.whole();
   assert.equal(docs.comments.input.value(), "On one");
   await page.click("zoomed-next");
-  await page.click("zoomed-whole");
+  await page.whole();
   assert.equal(docs.comments.input.value(), "On two");
   page.type("");
   page.keys("escape");
@@ -993,7 +1011,7 @@ test("a press beside the picture closes the box before the picture, and closing 
   await page.say("Mine");
   press();
   assert.deepEqual([page.at("comment-box"), Boolean(docs.zoomed)], [null, true]);
-  await page.click("zoomed-whole");
+  await page.whole();
   page.type("Mine too");
   await page.click("zoomed-x");
   assert.deepEqual([docs.zoomed, docs.comments.box, kept().drafts.map((d) => d.text)], [null, null, ["Mine too"]]);
@@ -1023,8 +1041,8 @@ test("a save while a comment is written on an enlarged picture keeps the box, an
   assert.ok(page.at("comment-box"));
   page.type("Still here now");
   await page.click("comment-add");
-  assert.deepEqual([kept().list.map((c) => c.text), page.icon()], [["Still here now"], "message-square-fill.svg"]);
-  await page.click("zoomed-whole");
+  assert.deepEqual([kept().list.map((c) => c.text), page.icon()], [["Still here now"], "message-area-fill.svg"]);
+  await page.whole();
   await page.save("# Plan\n\nVerdict: good, nothing for you.\n\n## One\n\nWords.\n");
   assert.ok(docs.render(page.cx));
   page.keys("escape", "escape");
@@ -1035,8 +1053,9 @@ test("a save while a comment is written on an enlarged picture keeps the box, an
 
 // The same page, with what a click at a pixel of the first picture does, and what close-up.mjs was asked and says.
 async function pinning(found = {}, now = "one.png") {
-  const page = await enlarged(),
-    { docs, cx } = page,
+  const page = await enlarged();
+  await page.click("zoomed-comment"); // On, and it stays on.
+  const { docs, cx } = page,
     asked = [],
     list = host.state.exec;
   host.state.exec = async (program, args, ...more) => {
@@ -1173,7 +1192,7 @@ test("the wheel zooms the picture with the pointer over a comment's box too", as
   assert.ok(scale() > was, "one on a pin");
   page.keys("escape");
   was = scale();
-  await page.click("zoomed-whole");
+  await page.whole();
   wheelOver(page, "comment-box");
   assert.ok(scale() > was, "one on the whole image");
 });
@@ -1263,11 +1282,11 @@ test("commenting stays on, for the next picture too, until its button", async ()
   await page.drag([500, 200], [900, 300]);
   page.type("Wide");
   await page.click("comment-add");
-  assert.ok(page.at("zoomed-shapes"));
+  assert.equal(page.tool(), "zoomed-comment");
   await page.click("zoomed-next");
-  assert.ok(page.at("zoomed-shapes"));
-  await page.click("zoomed-draw");
-  assert.equal(page.at("zoomed-shapes"), null);
+  assert.equal(page.tool(), "zoomed-comment");
+  await page.click("zoomed-comment");
+  assert.equal(page.tool(), null);
   assert.ok(page.at("zoomed-real"));
 });
 
@@ -1309,7 +1328,7 @@ async function marking(found) {
     },
     notify: (on) => void (on && on === docs.pen && penned++),
   });
-  await page.click("zoomed-marker");
+  await page.click("zoomed-draw");
   const at = (spot) => {
       const { x, y, scale } = docs.zoomed.shown();
       return {
@@ -1441,7 +1460,8 @@ test("a stroke that runs off the picture settles onto it, so its area is all of 
   await page.stroke([-300, 500], [0, 500], [300, 500]);
   assert.ok(holds(page.area()) && page.area().ink[0][0] > 0, `${page.area().ink[0]}`);
   page.type("Move");
-  await page.click("zoomed-box");
+  await page.click("zoomed-draw");
+  await page.click(page.pins()[0]);
   await page.drag([150, 500], [650, 500], { on: page.pins("hold-")[0] });
   assert.ok(holds(page.area()) && page.area().area[0] > 400, `${page.area().area}`);
 });
@@ -1494,19 +1514,20 @@ test("the marker puts a pin where it's only clicked, and a stroke beside the pic
   page.stage("on_mouse_down left", [300, 300]);
   page.stage("on_window_mouse_move", [500, 500]);
   page.keys("escape");
-  assert.deepEqual([page.pins(), page.docs.zoomed.wet, Boolean(page.at("zoomed-shapes"))], [[], null, true]);
+  assert.deepEqual([page.pins(), page.docs.zoomed.wet, page.tool()], [[], null, "zoomed-draw"]);
   page.stage("on_mouse_up left", [500, 500]);
   await page.press(700, 400);
   assert.deepEqual([page.pins().length, page.area().x, page.area().ink], [1, 700, undefined]);
 });
 
-test("a mark is moved whole with the box picked, by its open comment, and the marker draws right across it", async () => {
+test("a mark is moved whole by its open comment, and while you draw a drag goes right across it", async () => {
   const page = await marking(),
     hold = () => page.pins("hold-")[0];
   await page.stroke(...loop(600, 500, 200));
   assert.equal(hold(), undefined);
   page.type("Move");
-  await page.click("zoomed-box");
+  await page.click("zoomed-draw");
+  await page.click(page.pins()[0]);
   const was = page.area();
   assert.deepEqual(page.pins("grip-"), [], "ink isn't stretched");
   await page.drag([600, 500], [700, 450], { on: hold() });
@@ -1523,7 +1544,7 @@ test("a mark is moved whole with the box picked, by its open comment, and the ma
 
 test("without commenting a drag moves the picture and a click zooms it, and neither puts anything there", async () => {
   const page = await pinning();
-  await page.click("zoomed-draw");
+  await page.click("zoomed-comment");
   await page.press(1000, 500);
   for (let i = 0; i < 400; i++) await null;
   await settle();
@@ -1562,17 +1583,17 @@ test("the middle button, or Space with the left one, moves the picture while com
   assert.deepEqual(haul("middle"), [90, 40, true]);
   space();
   assert.deepEqual(haul("left"), [90, 40, true]);
-  await page.click("zoomed-box");
-  assert.deepEqual(haul("left"), [90, 40, true]);
   up();
-  assert.deepEqual([page.pins(), page.at("comment-box"), page.docs.zoomed.wet], [[], null, null]);
+  await page.click("zoomed-comment");
+  assert.deepEqual(haul("middle"), [90, 40, true]);
+  assert.deepEqual([page.pins(), page.docs.comments.input.value(), page.docs.zoomed.wet], [[], "", null]);
   await page.drag([700, 500], [800, 600]);
-  assert.equal(page.pins().length, 1, "and a drag draws again once Space is let go");
+  assert.equal(page.pins().length, 1);
 });
 
 test("the picture moves halfway through a comment, whose words stay and keep the keyboard, and Space there types only where nothing was moved", async () => {
   const page = await pinning(),
-    { input } = page.docs.comments,
+    input = page.docs.comments.inputs.part,
     { haul, space, up, closer } = hauling(page);
   closer();
   await page.press(700, 500);
@@ -1606,7 +1627,7 @@ test("the picture moves halfway through a comment, whose words stay and keep the
 test("Space and a quick press on a pin or an area moves the picture, before the key has repeated", async () => {
   const page = await pinning(),
     { docs, cx } = page,
-    { input } = docs.comments,
+    input = docs.comments.inputs.part,
     { space, up } = hauling(page);
   docs.zoomed.jump({ scale: 2, x: -800, y: -500 });
   await page.drag([700, 500], [800, 600]);
@@ -1644,7 +1665,7 @@ test("Space and a quick press on a pin or an area moves the picture, before the 
 
 test("a selection Space typed over is back once the picture is moved, whatever it starts with", async () => {
   const page = await pinning(),
-    { input } = page.docs.comments,
+    input = page.docs.comments.inputs.part,
     { haul, space, up, closer } = hauling(page);
   closer();
   await page.press(700, 500);
@@ -1666,7 +1687,7 @@ test("a selection Space typed over is back once the picture is moved, whatever i
 });
 
 test("Space let go in another app isn't held any more, and Escape lets go of the picture before anything closes", async () => {
-  const page = await pinning(),
+  const page = await marking(),
     { space, closer } = hauling(page),
     { zoomed } = page.docs;
   closer();
@@ -1706,7 +1727,7 @@ test("Escape lets go of an area being drawn, a hand that barely moved puts a pin
   const page = await pinning(),
     { docs } = page;
   await page.drag([400, 300], [800, 600], { midway: () => page.keys("escape") });
-  assert.deepEqual([page.pins(), Boolean(docs.zoomed), Boolean(page.at("zoomed-shapes"))], [[], true, true]);
+  assert.deepEqual([page.pins(), Boolean(docs.zoomed), page.tool()], [[], true, "zoomed-comment"]);
   await page.drag([-60, 100], [-30, 700]);
   assert.deepEqual(page.pins(), []);
   await page.drag([400, 300], [412, 300]);
@@ -1822,7 +1843,7 @@ test("Escape on a press that hasn't moved yet ends commenting, and puts no pin a
   page.keys("escape");
   page.at("zoomed").handlers["on_mouse_up left"](e, page.cx);
   await settle();
-  assert.deepEqual([page.pins(), page.at("zoomed-shapes"), Boolean(page.docs.zoomed)], [[], null, true]);
+  assert.deepEqual([page.pins(), page.tool(), Boolean(page.docs.zoomed)], [[], null, true]);
 });
 
 // Words selected in parts of the doc, each [its place on the page, its words], and the bar by them.
@@ -1873,19 +1894,34 @@ test("words quoted while a comment on that part is being written join it, and on
   );
 });
 
-test("the bar's buttons stay where they were as commenting goes on, at any width, and nothing in it goes over the pane", async () => {
-  const page = await pinning(),
+test("the bar's buttons stay where they are whatever is on, at any width, with the same ones there, and nothing in it goes over the pane", async () => {
+  const page = await enlarged(),
     { docs } = page,
-    all = () => kids(page.at("zoomed-bar")).map((el) => el.elementId ?? "|"),
+    all = (el = page.at("zoomed-bar")) => kids(el).flatMap((one) => (one.elementId ? [one.elementId] : all(one))),
     left = () => style(page.at("zoomed-tools"), "left");
   for (const width of [1400, 700, 560, 480, 420, 360]) {
     docs.width = width;
-    const on = [left(), ...all()];
-    await page.click("zoomed-draw");
-    assert.deepEqual([left(), ...all()], on, `${width} wide`);
-    assert.deepEqual([page.at("zoomed-whole"), page.at("zoomed-draw")].map(Boolean), [true, true]);
-    await page.click("zoomed-draw");
+    const off = [left(), ...all()];
+    assert.ok(off.includes("zoomed-comment") && off.includes("zoomed-draw") && off[0] >= 16, `${width} wide`);
+    for (const id of ["zoomed-comment", "zoomed-draw"]) {
+      await page.click(id);
+      assert.deepEqual([left(), ...all()], off, `${width} wide with ${id}`);
+      await page.click(id);
+    }
   }
+});
+
+test("the bar has looking on its left and saying something on its right, with one line between them", async () => {
+  const page = await enlarged();
+  page.docs.width = 1400;
+  const flat = (el) => kids(el).flatMap((one) => (one.elementId || !kids(one).length ? [one] : flat(one))),
+    names = flat(page.at("zoomed-bar")).map((el) => el.elementId ?? "|");
+  assert.deepEqual(
+    names.filter((name) => !/-tips$/.test(name)).map((name) => (name.startsWith("copy-") ? "zoomed-copy" : name)),
+    "prev at next out real in fit copy | comment draw send"
+      .split(" ")
+      .map((one) => (one === "|" ? one : `zoomed-${one}`)),
+  );
 });
 
 test("a picture whose size can't be read has no layer for ink, which would have no height", async () => {
@@ -1893,6 +1929,22 @@ test("a picture whose size can't be read has no layer for ink, which would have 
     layers = () => findAll(page.draw(), (el) => el.elementId === "small-ink-red").length;
   page.keys("escape", "escape");
   assert.equal(layers(), 0);
+});
+
+test("the bar has the names beside Comment and Draw where there's room, and their tooltips say them only where there's none", async () => {
+  const page = await enlarged(),
+    names = (width) => {
+      page.docs.width = width;
+      return ["zoomed-comment", "zoomed-draw"].map((id) => [text(page.at(id)), page.at(id).tip.split("\n")[0]]);
+    };
+  assert.deepEqual(names(1400), [
+    ["Comment", "Type, click a spot, or drag a box"],
+    ["Draw", "Draw in red, then say what it means"],
+  ]);
+  assert.deepEqual(names(480), [
+    ["", "Comment"],
+    ["", "Draw"],
+  ]);
 });
 
 test("in a very narrow pane the bar lets go of the arrows too, before it goes over the edge", async () => {
@@ -1904,18 +1956,185 @@ test("in a very narrow pane the bar lets go of the arrows too, before it goes ov
   assert.equal(steps(360), true, "there's room beside Send");
   host.state.terminals = [];
   delete host.state.shared["tc.docs.answers"][KEY].from;
-  assert.deepEqual([420, 360].map(steps), [true, false], "Copy comments is wider");
+  assert.deepEqual([420, 300].map(steps), [true, false], "Copy comments is wider");
 });
 
-test("a comment on the whole picture is one press away from the start, and one written while drawing leaves the tools out", async () => {
-  const page = await pinning();
+test("one press on Comment has the words' box open and ready, another ends it, and Draw takes over from it with its words kept", async () => {
+  const page = await enlarged(),
+    { docs } = page,
+    { image } = docs.comments.inputs,
+    box = () => Boolean(page.at("comment-box"));
+  let ready = 0;
+  image.focus = () => ready++;
+  await page.click("zoomed-comment");
+  assert.deepEqual([page.tool(), box(), ready, docs.comments.input === image], ["zoomed-comment", true, 1, true]);
+  await page.click("zoomed-comment");
+  assert.deepEqual([page.tool(), box(), kept().drafts ?? []], [null, false, []], "and an empty one leaves nothing");
+  await page.click("zoomed-comment");
+  page.type("Half a thou");
   await page.click("zoomed-draw");
-  await page.click("zoomed-whole");
-  assert.deepEqual([page.at("zoomed-shapes"), Boolean(page.at("comment-box"))], [null, true]);
+  assert.deepEqual(
+    [page.tool(), box(), kept().drafts.map((d) => d.text)],
+    ["zoomed-draw", false, ["Half a thou"]],
+    "never two at once",
+  );
+  await page.click("zoomed-draw");
+  assert.equal(page.tool(), null);
+  await page.click("zoomed-draw");
+  await page.click("zoomed-comment");
+  assert.deepEqual([page.tool(), docs.comments.input.value()], ["zoomed-comment", "Half a thou"]);
+});
+
+test("a spot picked after the first words takes them along, with the caret where it was, and only that one is kept", async () => {
+  const page = await pinning(),
+    { docs } = page,
+    { comments } = docs,
+    { part } = comments.inputs;
+  page.type("Too dark here");
+  comments.input.set_selected_range({ start: 4, end: 8 });
+  comments.keep(); // Typing rested, so it's saved as one on the whole image.
+  assert.equal(page.icon(), "message-area.svg", "the icon fills once one is added, not under your hands");
+  let ready = 0;
+  part.focus = () => ready++;
+  await page.press(700, 400);
+  assert.deepEqual(
+    [comments.input === part, part.value(), part.selected_range(), ready, page.pins().length],
+    [true, "Too dark here", { start: 4, end: 8 }, 1, 1],
+  );
+  assert.equal(page.area().x, 700);
+  comments.keep();
+  comments.tick(docs.doc());
+  const all = [...(kept().list ?? []), ...kept().drafts];
+  assert.deepEqual(
+    all.map(({ text, on }) => [text, on.spot?.x]),
+    [["Too dark here", 700]],
+  );
+  // The next one starts empty: those words have their spot.
+  await page.drag([1000, 200], [1700, 600]);
+  assert.deepEqual([comments.input.value(), page.pins().length], ["", 2]);
+});
+
+test("words left half typed still go to a spot once their box is open again, after Escape or Draw", async () => {
+  for (const leave of [(page) => page.keys("escape"), (page) => page.click("zoomed-draw")]) {
+    const page = await pinning();
+    page.type("Half a th");
+    await leave(page);
+    await page.click("zoomed-comment");
+    assert.equal(page.docs.comments.input.value(), "Half a th");
+    await page.press(700, 400);
+    assert.deepEqual([page.docs.comments.input.value(), page.area()?.x], ["Half a th", 700]);
+    assert.deepEqual(kept().list, [], "and none of them are added for you");
+  }
+});
+
+test("words that are on their way stay about the whole image, and a spot picked then starts a comment of its own", async () => {
+  const page = await pinning(),
+    { comments } = page.docs;
+  page.type("Half");
   page.keys("escape");
-  await page.click("zoomed-draw");
-  await page.click("zoomed-whole");
-  assert.deepEqual([Boolean(page.at("zoomed-shapes")), Boolean(page.at("comment-box"))], [true, true]);
+  const [{ id }] = kept().drafts;
+  comments.since = (_doc, c) => (c.id === id ? 5 : null); // Sent from the Inbox, and not there yet.
+  await page.click("zoomed-comment");
+  await page.press(700, 400);
+  assert.deepEqual([comments.input.value(), comments.box.on.spot.x, comments.box.id === id], ["", 700, false]);
+  assert.equal([...kept().list, ...kept().drafts].find((c) => c.id === id).on.spot, undefined);
+});
+
+test("a spot is on the picture that's on screen, also once the one before it was taken out of the doc", async () => {
+  const page = await pinning(),
+    { docs } = page;
+  page.type("Half");
+  await page.save(PICTURES.replace("![First](one.png)\n\n", ""));
+  page.draw();
+  await page.press(100, 100);
+  assert.deepEqual([docs.comments.input.value(), docs.comments.box.on.text], ["Half", "![Second](two.png)"]);
+  await page.click("comment-add");
+  assert.equal(page.pins().length, 1);
+});
+
+test("a picture you come back to has the words you left there half typed, open again", async () => {
+  const page = await pinning();
+  page.type("Half");
+  await page.click("zoomed-next");
+  assert.equal(page.docs.comments.input.value(), "");
+  await page.click("zoomed-prev");
+  assert.deepEqual(
+    [page.tool(), Boolean(page.at("comment-box")), page.docs.comments.input.value()],
+    ["zoomed-comment", true, "Half"],
+  );
+});
+
+test("an area that comes to nothing leaves the keyboard in the box that's open", async () => {
+  const page = await pinning(),
+    { docs } = page;
+  page.type("Half");
+  await page.drag([200, 200], [600, 500], { midway: () => page.keys("escape") });
+  assert.deepEqual([page.pins().length, docs.comments.input.value(), docs.handle.is_focused()], [0, "Half", false]);
+  await page.drag([-300, 100], [-100, 300]);
+  assert.deepEqual([page.pins().length, docs.comments.input.value(), docs.handle.is_focused()], [0, "Half", false]);
+});
+
+test("a comment opened by command while Comment is still on gets its words", async () => {
+  const { docs, cx, tool } = await enlarged(),
+    say = (act, words) => docs.onComment(docs.doc(), act, NaN, words, cx);
+  say("open", "One");
+  say("add");
+  say("open", "Two");
+  assert.deepEqual([tool(), docs.comments.input.value()], ["zoomed-comment", "Two"]);
+});
+
+test("what was said of the whole image before stays on it when a spot is picked", async () => {
+  const page = await pinning(),
+    { docs } = page;
+  page.type("All of it");
+  await page.click("comment-add");
+  assert.equal(page.tool(), "zoomed-comment", "it's still on for the next one");
+  await page.whole();
+  assert.equal(docs.comments.input.value(), "All of it");
+  await page.press(700, 400);
+  assert.equal(docs.comments.input.value(), "");
+  page.type("Here");
+  await page.click("comment-add");
+  assert.deepEqual(
+    kept().list.map(({ text, on }) => [text, on.spot?.x]),
+    [
+      ["All of it", undefined],
+      ["Here", 700],
+    ],
+  );
+});
+
+test("Cancel on the box Comment opened ends commenting, and on a spot's box only that comment goes", async () => {
+  const page = await pinning();
+  await page.press(700, 400);
+  await page.click("comment-cancel");
+  assert.deepEqual([page.tool(), page.pins()], ["zoomed-comment", []]);
+  await page.whole();
+  await page.click("comment-cancel");
+  assert.deepEqual([page.tool(), page.at("comment-box")], [null, null]);
+});
+
+test("the arrows still go to the next picture while the box is empty, and through the words once there are some", async () => {
+  const page = await enlarged(),
+    { docs, cx } = page,
+    bound = [],
+    inKeys = () => find(page.draw(), docs.comments.box && `over-${docs.comments.box.id}`),
+    context = () => style(inKeys(), "key_context");
+  cx.bind_keys = (all) => bound.push(...all);
+  await page.click("zoomed-comment");
+  docs.comments.input.listeners.focus({}, { ...cx, notify() {} });
+  assert.deepEqual(
+    bound.map(({ keystroke }) => keystroke),
+    ["left", "right"],
+  );
+  assert.ok(bound.every((one) => one.context === `${context()} > Input`));
+  page.at("docs").handlers[`on_action ${bound[1].action}`]({}, cx);
+  assert.deepEqual([docs.zoomed.set.index, page.tool()], [page.part("Second"), "zoomed-comment"]);
+  assert.ok(page.at("comment-box"), "with its box ready too");
+  assert.equal(docs.comments.focused, true, "which has the keyboard, though the same text box can't say so again");
+  page.type("Words");
+  assert.equal(context(), undefined);
+  assert.equal(bound.length, 2, "bound once");
 });
 
 test("the sidebar is told which docs have comments that haven't gone, and whose they are", async () => {

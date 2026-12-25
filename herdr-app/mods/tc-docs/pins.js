@@ -87,12 +87,12 @@ export function ringOf(t, id, { x, y, wide, high }, { shape, open = false, sent 
 // What a drag over a picture does, for the tooltip that says you can (shared/tip-face.js): the pointer goes over an area once, and the pin
 // for its comment comes up. Drawn, since an animated picture would go round for as long as it's there. With less motion asked for,
 // or with a tooltip right before it, it's the end of that at once.
-const DRAG = { x: 64, y: 22, wide: 104, high: 44 },
+const DRAG = { x: 72, y: 22, wide: 104, high: 44 },
   DRAGS = { duration: 600, delay: 150, easing: "ease-in-out" },
   /** @type {Transition} */
   PINS = { duration: 150, delay: 720, easing: "ease-out" };
 export const DRAGGED = {
-  wide: 216,
+  wide: 240, // As wide as its words under it.
   tall: 88,
   draw(/** @type {Drawn} */ t, up) {
     // With less motion it's all there from the start, and stays so while the tooltip fades.
@@ -111,9 +111,9 @@ export const DRAGGED = {
       .border_color(lookOf(t).line)
       .bg(t.background)
       .child(block(12, 12, 40, 62))
-      .child(block(72, 30, 88, 8))
-      .child(block(72, 46, 60, 8))
-      .child(block(190, 38, 14, 36))
+      .child(block(80, 30, 88, 8))
+      .child(block(80, 46, 60, 8))
+      .child(block(214, 38, 14, 36))
       .child(
         moves(
           div()

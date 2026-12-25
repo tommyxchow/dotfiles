@@ -55,7 +55,8 @@ const EMPTIED = 200; // How long an empty box on the whole doc stays once the ke
 const CARET = 8; // Room past the last letter, so the words are never as wide as their line.
 const INPUT_END = 10; // What a text box keeps free at the right of its words.
 const CHECK = "mods/tc-docs/check.svg";
-const ON_ALL = "Comment on the whole doc"; // What the box for one says while it's empty.
+const ON_ALL = "Comment on the whole doc", // What the box for one says while it's empty.
+  ON_IMAGE = "Comment on the whole image, or pick a spot"; // Its button's tooltip stops saying so once you know it.
 
 // One for each page. `box` is the comment being written on the doc on screen, { key, id, on, text, quote, kept, typed, fresh }: `kept` once
 // it's a draft in the shared state, `typed` when it was last typed in since, and `fresh` until it was brought into view.
@@ -65,8 +66,12 @@ export class Comments {
   constructor(scrolling = () => false) {
     this.scrolling = scrolling;
     this.pointed = null;
-    // The one on the whole doc says so while it's empty, and Herdr can't change those words once a text box is made.
-    this.inputs = { part: this.listened("Add a comment"), doc: this.listened(ON_ALL) };
+    // One on the whole doc, or on the whole of a picture, says so while it's empty, and Herdr can't change those words once a text box is made.
+    this.inputs = {
+      part: this.listened("Add a comment"),
+      doc: this.listened(ON_ALL),
+      image: this.listened(ON_IMAGE),
+    };
     this.box = null;
     this.focused = false;
     this.writing = false;
@@ -79,11 +84,11 @@ export class Comments {
     this.since = this.stands = this.grew = this.done = undefined; // The page's own, and its answers', once they set them.
   }
   get input() {
-    return this.box?.on?.kind === "doc" ? this.inputs.doc : this.inputs.part;
+    const { kind, spot } = this.box?.on ?? {};
+    return this.inputs[kind === "doc" || (kind === "image" && !spot) ? kind : "part"];
   }
   blur() {
-    this.inputs.part.blur();
-    this.inputs.doc.blur();
+    for (const input of Object.values(this.inputs)) input.blur();
   }
   listened(placeholder) {
     const input = TextareaState.new({ placeholder });
@@ -390,6 +395,10 @@ export class Comments {
       return !on.spot && at.index === index && (!at.changed || has(on));
     });
   }
+  // Whether one was added, and isn't only words you've started on.
+  isAdded(doc, { id }) {
+    return commentsOn(doc).list.some((c) => c.id === id);
+  }
   // The pins on a picture (pins.js), an empty one that was just put there too.
   pinsOn(doc, index) {
     const { src } = doc.blocks[index],
@@ -406,6 +415,33 @@ export class Comments {
   pin(doc, index, spot) {
     if (doc.visits) return;
     this.start(doc, { id: commentId(), on: { ...anchorOf(doc, index), spot }, text: "" });
+  }
+  // Whether the open box has a comment on a whole picture that can still go to a spot. One that was added is about all of it and stays that, and
+  // one on its way can't change any more. Asked at each look, since either can happen while the box is open, from another page too.
+  isLoose(doc) {
+    const { box } = this;
+    return (
+      box?.on.kind === "image" &&
+      !box.on.spot &&
+      !this.isAdded(doc, box) &&
+      !this.asShown(doc).some((c) => c.id === box.id && c.sent)
+    );
+  }
+  // Takes it to the spot that's picked, with what you've typed so far and the caret where it was, and says whether it could.
+  goesTo(doc, index, spot) {
+    if (!this.isLoose(doc)) return false;
+    const { box, input } = this,
+      caret = input.selected_range();
+    // One saved as you typed says where it was, so it's saved again.
+    this.box = {
+      ...box,
+      on: { ...anchorOf(doc, index), spot },
+      typed: box.typed || (box.kept ? Date.now() : 0),
+    };
+    setWords(this.input, box.text);
+    this.input.set_selected_range(caret);
+    this.input.focus();
+    return true;
   }
   // The area a comment is on was moved or resized, or has another stroke. It can be in the box, among the comments, or both.
   reshape(doc, id, spot) {
@@ -884,7 +920,7 @@ export class Comments {
           (cx) => {
             this.closes(t, doc, cx);
             this.cancel(doc);
-            this.done?.();
+            this.done?.(box);
           },
           null,
           !stacked,
