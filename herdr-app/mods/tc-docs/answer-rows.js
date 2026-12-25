@@ -66,7 +66,9 @@ export class Pressed {
     const one = { letter, send, at: Date.now(), ...(late && { late }) },
       name = answer.options.find((option) => option.letter === letter)?.name ?? null;
     this.now.set(id, one);
-    tell(HOME_ANSWERS, [...(told(HOME_ANSWERS) ?? []), { id, name, note: words ?? answer.note, ...one }]);
+    // Quiet, since it's for the Inbox, which looks for it. As news it had Home draw itself for its own press.
+    const pressed = { id, name, note: words ?? answer.note, ...one };
+    tell(HOME_ANSWERS, [...(told(HOME_ANSWERS) ?? []), pressed], { quiet: true });
     cx.notify();
     cx.timer.after(PRESS_SHOWS + 20, (cx) => cx.notify()); // It didn't take, so the row is as it was.
   }

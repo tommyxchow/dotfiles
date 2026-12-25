@@ -187,6 +187,7 @@ export default class SheetSide extends View {
     }
     this.split ??= options?.split ?? new Split(true);
     this.told = options?.told ?? (() => {});
+    this.drew = 0;
     options?.inside?.push(this);
     const persist = !checking();
     this.persist = persist;
@@ -1174,6 +1175,7 @@ export default class SheetSide extends View {
 
   render(cx) {
     const drawn = this.motion.drawing(cx, () => this.draw(cx));
+    this.drew++; // Only here, since one that's cut off never gets this far.
     return LISTS.includes(this.part) && this.split.alone
       ? this.rested(v_flex().id("sheet-alone").size_full().min_h(0)).child(drawn)
       : drawn; // As tall as its block, past which it scrolls.
@@ -1239,13 +1241,17 @@ export default class SheetSide extends View {
           );
         this.motion.byLists = this.asked = false;
         if (!onlyLists) Object.assign(this, { toldOf: rest, toldInTab: inTab });
-        if (!onlyLists && !onlySpaces) Object.assign(this, { toldAt: Date.now(), owesInbox: true });
+        // How often each had drawn by now. One that draws after this has the news already, as the Inbox does in the same frame where it was
+        // what saved something, like an answer from Home, and telling it had the window drawn once more.
+        const drawn = this.inside.map(({ drew }) => drew);
+        if (!onlyLists) this.owes = [onlySpaces ? (this.owes?.[0] ?? null) : drawn[0], drawn[1]];
+        if (!onlyLists && !onlySpaces) this.toldAt = Date.now();
         const tells = (cx) => {
-          const [inbox, spaces] = this.over;
-          if (this.owesInbox) cx.notify(inbox);
-          cx.notify(spaces);
-          this.telling = null;
-          this.owesInbox = false;
+          // A fold drew them right in here, and Herdr's own ones are still the old.
+          this.over.forEach((view, i) => {
+            if (flips || this.owes?.[i] === this.inside[i].drew) cx.notify(view);
+          });
+          this.telling = this.owes = null;
         };
         if (!checking()) {
           if (flips) cx.timer.after(0, tells);

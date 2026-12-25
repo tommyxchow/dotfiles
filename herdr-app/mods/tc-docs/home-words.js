@@ -88,10 +88,8 @@ export class HomeWords {
     for (const [name, one] of handed)
       if (one.at <= heardOf(needs, name) && at - one.at > HANDED_MS) handed.delete(name);
     handed.set(ask.name, { words, at });
-    tell(HOME_ANSWERS, [
-      ...(told(HOME_ANSWERS) ?? []),
-      { id: ask.name, key: ask.id, words, had, read, ask: ask.ask, at },
-    ]);
+    const typed = { id: ask.name, key: ask.id, words, had, read, ask: ask.ask, at };
+    tell(HOME_ANSWERS, [...(told(HOME_ANSWERS) ?? []), typed], { quiet: true }); // As a press is (answer-rows.js).
   }
 
   // ---- what the page does with it

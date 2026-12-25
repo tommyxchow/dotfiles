@@ -606,6 +606,29 @@ test("going to another tab draws Spaces, and the Inbox only when a doc it could 
   Object.assign(host.state, { focused: { space: "s1", tab: "tab-t1", pane: "p-t1" } });
   draw();
   assert.deepEqual(drawn({ window: { ...host.state.window, active: true } }), ["inbox", "spaces"]);
+  // An answer from Home has the Inbox draw itself, in the frame the lists draw for the same news.
+  const both = (then) => {
+    Object.assign(host.state, { window: { ...host.state.window, active: !host.state.window.active } });
+    then.before?.();
+    draw();
+    then.after?.();
+    waits.splice(0).forEach((work) => work(cx));
+    return told.splice(0);
+  };
+  const inboxDraws = () => side.inside[0].render(cx);
+  assert.deepEqual(both({ after: inboxDraws }), ["spaces"], "it has the news already");
+  assert.deepEqual(both({ before: inboxDraws }), ["inbox", "spaces"], "it drew too early for it");
+  const cutOff = () => {
+    const [its] = side.inside,
+      whole = its.draw.bind(its);
+    its.draw = (cx) => {
+      whole(cx);
+      throw new Error("cut off");
+    };
+    assert.throws(inboxDraws);
+    delete its.draw;
+  };
+  assert.deepEqual(both({ after: cutOff }), ["inbox", "spaces"], "a draw that never ended shows nothing new");
 });
 
 test("on a Mac every count and the button under them fit in the shortest window with all three rings", async () => {
