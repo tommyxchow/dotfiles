@@ -437,10 +437,18 @@ test("a helper that needs you is said whole before its steps are drawn beside it
   list.width = 340;
   const steps = (room) => Boolean(find(list.status(theme(), { address: kid }, "blocked", { room }), `steps-${kid}`));
   assert.deepEqual([steps(220), steps(229)], [false, false], "with 130 for the steps there isn't room for both");
-  const line = (status) =>
-    text(find(list.status(theme(), { address: kid }, status, { room: 220, machine: "studio-mac" }), `says-${kid}`));
+  const line = (status, room = 220) =>
+    text(list.status(theme(), { address: kid }, status, { room, machine: "studio-mac" }));
   assert.equal(line("blocked"), "Allow the migration? · studio-mac", "the question comes first");
   assert.equal(line("working"), "studio-mac · Allow the migration?");
+  assert.equal(
+    line("working", 420),
+    "studio-macAllow the migration?",
+    "with room, what it does now has a fill of its own",
+  );
+  const name = () =>
+    find(list.status(theme(), { address: kid }, "working", { room: 420, machine: "studio-mac" }), `says-${kid}`);
+  assert.equal(style(name(), "flex_none"), true, "and only that gives way, never the name before it");
 });
 
 // A second space, with no agent in it, so there is something to group by.
