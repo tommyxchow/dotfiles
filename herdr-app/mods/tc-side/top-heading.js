@@ -182,7 +182,7 @@ export class TopHeading {
 
   // A press on the heading of `id`. Right after a scroll that can still be the one that was here before, so it counts for the
   // one that shows, and in a hand-over for the one with more of the strip.
-  press(id) {
+  press(id, _cx) {
     const at = this.now(),
       on = shape(at) === this.drawn ? id : at.next?.to < TOP / 2 ? at.next.id : at.id;
     this.onList((cx) => this.sections.faces.get(on)?.press(cx));
