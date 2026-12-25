@@ -34,7 +34,7 @@
 //   image=<scale> for the first image enlarged, next-image and prev-image; picture=<over, menu, copy or path> for the pointer on the first image, a right click on it and what that offers; next-change and prev-change for what changed since you read it; next-question and prev-question for what the doc asks; next-ask for the next doc that needs you, next-ask-keep for the same with this one's tab kept, next-ask=<path> for that one, and reading for the list at Worth reading; answer=<number and letter, like 20c>,
 //   recommended and send for a doc's questions; comment=<over, open, add, edit, remove, undo, cancel or whole> <part, from 1, or 0 for the verdict> <words> for a comment on it; font=<allo, literata, plex, source or roboto> for the reading font; ask=<path>#<question> for an open doc at that question; press=keys to give the page the keyboard back;
 //   step for the doc's button when it types or copies, and copy=<n>, wrap=<n> and type=<n> for the nth block of code;
-//   agents=<cards or steps>; move=<below, beside, left, above or tab> for where the page goes, this time only.
+//   agents=<cards, steps or table>; move=<below, beside, left, above or tab> for where the page goes, this time only.
 //   `to=<pane> <command>` is for the page in that pane. Any other goes to one of the pages on screen (`isFor`).
 //   `page=<home, agents, docs or activity>` opens one of the four, and `budget=<dollars>` sets the week's on a plan with no
 //   windows, for the usage bars. `budget=300 month` is a month's, `budget=300 500 month` one with a limit past what you aim for, and `budget=0` takes it away.
@@ -1427,7 +1427,7 @@ export default class Docs extends View {
     } // From the menu in the row over the page.
     else if (command === "back" || command === "forward") this.go(command, cx, clicked);
     else if (command === "close" && isPage(this.active)) this.show(null, cx);
-    else if (/^agents=(cards|steps)$/.test(command)) this.home.pick(command.slice(7));
+    else if (/^agents=(cards|steps|table)$/.test(command)) this.home.pick(command.slice(7));
     else if (command === "close" && this.active) this.closeByHand(this.active, cx);
     else if (command.startsWith("keep=")) {
       const key = command.slice(5);

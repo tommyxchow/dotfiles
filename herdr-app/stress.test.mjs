@@ -160,7 +160,7 @@ test("only the screens a change draws are timed, and none for a test or a script
   const names = (...files) => sweepsFor(files).map(({ name }) => name);
   assert.deepEqual(names("stress.mjs", "mods/tc-docs/panel.test.mjs", "mods/tc-side/badge.mjs"), []);
   assert.deepEqual(names("mods/tc-files/main.js"), ["Over Files"]);
-  assert.deepEqual(names("mods/tc-docs/home-hq.js"), ["Over Home", "Over the Agents page"]);
+  assert.deepEqual(names("mods/tc-docs/home-hq.js"), ["Over Home", "Over the Agents page", "Over the agents' table"]);
   assert.deepEqual(names("mods/tc-docs/activity-month.js"), ["Over a week", "Over a month"]);
   assert.ok(names("mods/tc-docs/main.js").includes("Typing in the list of docs"));
   assert.ok(talksIn(["shared/one-read.js"]) && talksIn(["mods/tc-side/agents.js"]));

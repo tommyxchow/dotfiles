@@ -641,6 +641,17 @@ const SWEEPS = [
     first: [{ name: "", what: "run", args: ["tc-docs.page=agents"], key: "agents" }],
   },
   {
+    name: "Over the agents' table",
+    page: "home",
+    x: [470, 1880],
+    y: [120, 1000],
+    of: ["tc-docs", "tc-docs rows"],
+    first: [
+      { name: "", what: "run", args: ["tc-docs.page=agents"], key: "agents" },
+      { name: "", what: "run", args: ["tc-docs.agents=table"], key: "agents" },
+    ],
+  },
+  {
     name: "Over a week",
     page: "activity",
     x: [470, 1880],

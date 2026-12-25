@@ -171,6 +171,16 @@ const HOMES = {
         world: { set: "heavy" },
       }),
     ]),
+    part("Agents, as a table", [
+      docs("Table", [900, 420], { page: "agents", side: true, does: ["agents=table"] }),
+      docs("Wider, far more than fits", [1060, 520], {
+        page: "agents",
+        side: true,
+        does: ["agents=table"],
+        world: { set: "heavy" },
+      }),
+      docs("Narrow", [390, 520], { page: "agents", side: true, does: ["agents=table"] }),
+    ]),
     part("Agents, with nothing to show", [
       docs("None", [517, 260], { page: "agents", side: true, world: NONE }),
       // The sidebar tells it, so without one it can't know.

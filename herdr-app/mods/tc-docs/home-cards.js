@@ -375,7 +375,7 @@ export function crewOf(work, kept = null, asks = []) {
     asked = (agent) => asks.findIndex(({ address }) => address === agent.address) + 1 || asks.length + 1;
   const line = [...was.filter(isYours).sort((a, b) => asked(a) - asked(b)), ...was.filter((agent) => !isYours(agent))];
   const cards = [...under.filter((agent) => !isYours(agent)), ...under.filter(isYours)];
-  return { all: was.map(place), busy: under.map(place), line: line.map(place), cards: cards.map(place) };
+  return { was, all: was.map(place), busy: under.map(place), line: line.map(place), cards: cards.map(place) };
 }
 
 const acrossOf = ({ main }) => {

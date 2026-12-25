@@ -26,6 +26,7 @@ import { repos } from "./home-repos.js";
 import { reviews } from "./home-reviews.js";
 import { HomeSkeleton, isLate } from "./home-skeleton.js";
 import { loose, steps } from "./home-steps.js";
+import { table } from "./home-table.js";
 import { commits, hasCommits, hasToday, today, usage } from "./home-side.js";
 import { LEAD, SECTION, SECTION_SHORT, layoutOf } from "./home-style.js";
 import { switchPx, switcher, textButton } from "./shared/buttons.js";
@@ -88,9 +89,10 @@ const APART = new Map([
   [needs, () => true],
   [asked, (view) => (view.held.asks ?? view.log.asks).length + view.list.settled.it.size > 0],
   [agents, (view) => view.crew.busy.length > 0],
-  // The Agents page's, one or the other.
+  // The Agents page's, one of the three.
   [cards, (view) => view.crew.all.length > 0],
   [steps, (view) => view.crew.all.length > 0],
+  [table, (view) => view.crew.all.length > 0],
 ]);
 // And the lists. What each says is worked out with the page, by `part(view)`, since those in the side column share how many lines there
 // are to spare. That gives what draws it, with (theme, { show, clicks }), or null with nothing to show.
@@ -151,6 +153,7 @@ const numberOf = (it) => {
 const VIEWS = [
   { id: "cards", label: "Cards", draw: cards },
   { id: "steps", label: "Steps", draw: steps },
+  { id: "table", label: "Table", draw: table },
 ];
 const VIEW = "agents.view",
   viewOf = (id) => VIEWS.find((view) => view.id === id) ?? VIEWS[0];
@@ -662,7 +665,14 @@ export class HomePage {
       work,
       reviews: unlisted(reviews),
       toReview: reviews.length,
-      crew: { all: ours(crew.all), busy: ours(crew.busy), line: ours(crew.line), cards: ours(crew.cards) },
+      crew: {
+        all: ours(crew.all),
+        was: ours(crew.was),
+        at: kept ? this.holdFrom : now, // When they were like that.
+        busy: ours(crew.busy),
+        line: ours(crew.line),
+        cards: ours(crew.cards),
+      },
       team: crew.all,
       usual: usualIn(this, id, ours(id === HOME ? crew.busy : crew.all).map(projectOf)),
       projectOf: ofDoc,

@@ -87,7 +87,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **Activity's week and month**: `activity-calendar.js` draws the switch and the week, and `activity-month.js` the month. What they say is worked
   out in `activity-week.js`, `month-days.js` and `shared/spans.js`, which Node tests. That happens at a press or in a timer and never in a draw,
   since a day can have sixty sessions. To take a view out, drop its line in `VIEWS`.
-- **Its Home and Agents parts**: `home-page.js` lists what Home shows and the two ways Agents has, cards or steps,
+- **Its Home and Agents parts**: `home-page.js` lists what Home shows and the three ways Agents has, cards, steps or a table (`home-table.js`),
   `home-style.js` holds the sizes that shape a section, how many rows each list has by the page's height, and the
   charts' colors, and `home-needs.js`, `home-cards.js`, `home-hq.js`, `home-steps.js`, `home-day.js` (what shipped, was decided and
   went wrong), `home-asked.js` (Your requests, which HQ or a session keeps with `activity ask`, in a group for each place one can stand: `GROUPS`, and how many each shows is `ROWS.asked` in `home-style.js`), `asked-pictures.js` (the picture an open one shows), `home-docs.js`,

@@ -1708,6 +1708,7 @@ test("under a moving pointer no agent's card or row moves on either page when on
     ["home", "cards", /^agent-(\w+)-card$/],
     ["agents", "cards", /^agent-(\w+)-card$/],
     ["agents", "steps", /^work-(\w+)$/],
+    ["agents", "table", /^work-(\w+)$/],
   ]) {
     const share = (agents) => {
         host.state.shared["tc.home.work"] = { at: Date.now(), ...work(agents) };
@@ -2962,8 +2963,8 @@ test("the pointer over anything on Home draws the section it's in and never the 
   assert.equal(page.pageDraws(), from);
 });
 
-test("the pointer over the Agents page's cards or steps draws those and never the page", async () => {
-  for (const shown of ["cards", "steps"]) {
+test("the pointer over the Agents page's cards, steps or table draws those and never the page", async () => {
+  for (const shown of ["cards", "steps", "table"]) {
     const page = await everySection();
     page.it.pick(shown);
     page.show("agents");
@@ -3195,3 +3196,30 @@ for (const [width, more] of [
       host.slow = false;
     }
   });
+
+test("the agents' table sorts by the heading that's pressed, keeps that, and has what needs you on top", async () => {
+  const facts = {
+      page: "agents",
+      ...shared(
+        CLEAR,
+        work([
+          agent("nav", "working", { context: { percent: 40, says: "Context 40% full" } }),
+          agent("docs", "blocked", { says: "Pick a red" }),
+          agent("app", "working", { context: { percent: 91, says: "Context 91% full", high: true } }),
+        ]),
+      ),
+    },
+    page = await mod(facts),
+    order = (it) =>
+      [...new Set(findAll(it.draw(), (n) => /^name-/.test(n.elementId ?? "")).map((n) => text(n)))].join(" ");
+  page.click("agents-view-table");
+  assert.equal(order(page), "docs nav app");
+  page.click("agents-sort-context");
+  assert.equal(order(page), "docs app nav");
+  page.click("agents-sort-context");
+  assert.equal(order(page), "docs nav app");
+  page.click("agents-sort-name");
+  assert.equal(order(page), "docs app nav");
+  assert.equal(localStorage.getItem("agents.sort"), "name up");
+  assert.match(text(page.at("work-docs")), /Pick a red.*Needs you/);
+});

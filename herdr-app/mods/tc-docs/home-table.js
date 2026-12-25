@@ -1,0 +1,333 @@
+// The agents as a table: a line each, with the few facts you'd compare them by, sorted by whichever you press. What needs you stays on top whatever
+// the sort. To change it: COLUMNS has each one's heading, how it's sorted and from how much room it's there.
+
+import { div, svg } from "gpui-kit";
+import { h_flex, v_flex } from "gpui-base";
+import { appIcon } from "./shared/app-icon.js";
+import { openDoc } from "./shared/docs-open.js";
+import { figures } from "./shared/figures.js";
+import { day, duration } from "./shared/format.js";
+import { textPx } from "./shared/lines.js";
+import { ICON, TEXT, lookOf } from "./shared/look.js";
+import { NO_FILL, lit } from "./shared/motion.js";
+import { inProject, projectOf } from "./shared/projects.js";
+import { sinceOf, whereIn } from "./shared/steps-view.js";
+import { tipOn } from "./shared/tip.js";
+import { stateMark, stateName, stateWords } from "./shared/work-states.js";
+import { goTo, pressable, section } from "./home-parts.js";
+import { LEAD, SMALL } from "./home-style.js";
+
+const TALL = 36,
+  TALL_TWO = 50, // With what it's doing under its name, as the steps' rows are.
+  GAP = 20;
+const UNDER_AT = 620; // Less room than this, and what it's doing goes under its name.
+const SORT = "agents.sort";
+
+// How long it's been at its step, as the sidebar says it ("Build for 2h 18m, longer than usual"), or since it came to a rest, in ms.
+export function spentOf(row, now) {
+  const [said, days, hours, minutes] = / for (?:(\d+)d ?)?(?:(\d+)h ?)?(?:(\d+)m)?/.exec(row.time ?? "") ?? [];
+  if (said && (days || hours || minutes)) return ((+(days ?? 0) * 24 + +(hours ?? 0)) * 60 + +(minutes ?? 0)) * 60_000;
+  const since = sinceOf(row);
+  return since ? now - since : null;
+}
+export const shippedAt = ({ shippedAt, finished }) => shippedAt ?? (finished?.kind === "shipped" ? finished.at : null);
+const doing = ({ says, task }) => says || task || "";
+// How it stands, in the order the cards have, and then how far it's got: a hundred for each state, and its step on top.
+const STATES = ["idle", "done", "shipped", "next", "waiting", "working", "wrong", "blocked"];
+const standing = ({ steps, state }) =>
+  STATES.indexOf(state) * 100 + (whereIn(steps, state) ? steps.findIndex(({ at }) => at === "now") + 1 : 0);
+
+// `by` is what a column sorts by, null where a row has nothing there, and `down` whether its most comes first. `px` is how wide it is, and the
+// ones with `grow` share what's left. `from` is the least room it's there from, and `lead` stands off a number before it.
+const COLUMNS = [
+  { id: "name", label: "Session", px: 150, grow: 1, most: 270, by: ({ name }) => name.toLowerCase() },
+  { id: "doing", label: "Doing", px: 180, grow: 3, from: UNDER_AT, by: (row) => doing(row).toLowerCase() || null },
+  { id: "step", label: "Status", px: 116, roomy: 172, by: standing, down: true },
+  { id: "time", label: "How long", px: 74, right: true, from: 320, by: spentOf, down: true },
+  { id: "shipped", label: "Last shipped", px: 92, right: true, from: 780, by: shippedAt, down: true },
+  {
+    id: "context",
+    label: "Context",
+    px: 64,
+    right: true,
+    from: 480,
+    by: ({ context }) => context?.percent ?? null,
+    down: true,
+  },
+  {
+    id: "doc",
+    label: "Doc",
+    px: 166,
+    grow: 1.4,
+    from: 960,
+    lead: 16,
+    by: ({ doc }) => doc?.title?.toLowerCase() ?? null,
+  },
+];
+
+// The columns there's room for, each with its width. Docs have one only while a session has a doc.
+export function columnsIn(room, docs = true) {
+  const shown = COLUMNS.filter(({ id, from = 0 }) => room >= from && (id !== "doc" || docs)).map((one) => ({
+      ...one,
+      px: room >= UNDER_AT ? (one.roomy ?? one.px) : one.px,
+    })),
+    grows = shown.reduce((sum, { grow = 0 }) => sum + grow, 0);
+  let left = room - shown.reduce((sum, { px }) => sum + px, 0) - GAP * (shown.length - 1);
+  const [first] = shown,
+    more = Math.min((left * first.grow) / grows, (shown.length > 3 ? first.most : Infinity) - first.px);
+  left -= more;
+  return shown.map((column) => ({
+    ...column,
+    wide: Math.floor(
+      column.px + (column === first ? more : column.grow ? (left * column.grow) / (grows - first.grow) : 0),
+    ),
+  }));
+}
+
+// { id, down }, as it was left, or the longest at its step first.
+export function sortOf(text) {
+  const [, id, way] = /^(\w+) (down|up)$/.exec(text ?? "") ?? [];
+  return COLUMNS.some((one) => one.id === id) ? { id, down: way === "down" } : { id: "time", down: true };
+}
+// What a press on a heading makes of it: the other way round, or that column the way it's most use.
+export const pressed = (sort, id) =>
+  sort.id === id ? { id, down: !sort.down } : { id, down: Boolean(COLUMNS.find((one) => one.id === id).down) };
+// What needs you first, then by the column, with those that have nothing there last either way, and otherwise as they were.
+export function sorted(rows, { id, down }, now) {
+  const { by } = COLUMNS.find((one) => one.id === id),
+    first = ({ state }) => (state === "blocked" ? 0 : 1),
+    values = new Map(rows.map((row) => [row, by(row, now)]));
+  return rows.toSorted((a, b) => {
+    const [x, y] = [values.get(a), values.get(b)];
+    if (first(a) !== first(b)) return first(a) - first(b);
+    if (x === null || y === null) return (x === null) - (y === null);
+    return (x < y ? -1 : x > y ? 1 : 0) * (down ? -1 : 1);
+  });
+}
+
+// ---- drawing
+
+const cut = (words, size, room) => (textPx(words, size) > room ? words : null);
+const cell = ({ wide, right, lead = 0 }) =>
+  h_flex()
+    .w(wide)
+    .pl(lead)
+    .flex_none()
+    .items_center()
+    .when(Boolean(right), (el) => el.justify_end());
+// Words in a cell, whole on hover where they're cut.
+const words = (t, id, says, { wide }, tip = cut(says, TEXT, wide)) =>
+  div()
+    .id(id)
+    .min_w(0)
+    .truncate()
+    .map(tipOn(t, id, tip))
+    .child(says);
+
+const CELLS = {
+  name: (t, row, column, { under, usual }) => {
+    const place = inProject(projectOf(row), false, usual),
+      room = column.wide - ICON - 8,
+      fits = Boolean(place) && textPx(row.name, LEAD) + 6 + textPx(place, TEXT) <= room;
+    return h_flex()
+      .min_w(0)
+      .gap(8)
+      .items_start()
+      .child(
+        h_flex()
+          .size(20)
+          .w(ICON)
+          .flex_none()
+          .items_center()
+          .children([row.app && appIcon(row.app, ICON, t)].filter(Boolean)),
+      )
+      .child(
+        v_flex()
+          .min_w(0)
+          .child(
+            h_flex()
+              .min_w(0)
+              .h(20)
+              .gap(6)
+              .items_center()
+              .child(
+                div()
+                  .id(`name-${row.id}`)
+                  .min_w(0)
+                  .line_height("20px")
+                  .truncate()
+                  .when(Boolean(row.app), (el) => el.text_ellipsis_middle())
+                  .text_size(LEAD)
+                  .font_medium()
+                  .text_color(t.foreground)
+                  .map(
+                    tipOn(
+                      t,
+                      `name-${row.id}`,
+                      ((place && !fits) || cut(row.name, LEAD, room)) && [row.name, place].filter(Boolean).join(" "),
+                    ),
+                  )
+                  .child(row.name),
+              )
+              .when(fits, (el) => el.child(div().flex_none().text_color(t.dim).child(place))),
+          )
+          .when(Boolean(under), (el) =>
+            el.child(
+              words(t, `under-${row.id}`, under, { wide: column.wide - ICON - 8 })
+                .h(18)
+                .line_height("18px")
+                .text_color(t.muted),
+            ),
+          ),
+      );
+  },
+  doing: (t, row, column, { says }) =>
+    says
+      ? words(t, `doing-${row.id}`, says, column).text_color(row.state === "wrong" ? stateWords(t, "wrong") : t.muted)
+      : div(),
+  // Its state in the words its card has, and then its step.
+  step: (t, row, column) => {
+    const at = row.state === "blocked" ? null : whereIn(row.steps, row.state),
+      loud = row.state === "blocked" || row.state === "wrong",
+      says = stateName(row.state) ?? "",
+      step = at && at.name !== says && textPx(`${says}  ${at.name}`, TEXT) <= column.wide - ICON - 6 ? at.name : "";
+    return h_flex()
+      .min_w(0)
+      .gap(6)
+      .items_center()
+      .child(
+        h_flex()
+          .w(ICON)
+          .flex_none()
+          .justify_center()
+          .children([stateMark(t, row.state, true)].filter(Boolean)),
+      )
+      .child(
+        words(t, `step-${row.id}`, says, { wide: column.wide - ICON - 6 }).text_color(
+          loud ? stateWords(t, row.state) : row.state === "idle" ? lookOf(t).faint : t.muted,
+        ),
+      )
+      .when(Boolean(step), (el) => el.child(div().flex_none().text_color(t.dim).child(step)));
+  },
+  time: (t, row, _column, { now }) => {
+    const spent = spentOf(row, now);
+    return spent === null
+      ? div()
+      : div()
+          .id(`time-${row.id}`)
+          .text_color(t.muted)
+          .map(tipOn(t, `time-${row.id}`, row.time))
+          .child(figures(duration(spent), TEXT));
+  },
+  shipped: (t, row, _column, { now }) => {
+    const at = shippedAt(row);
+    return at
+      ? div()
+          .text_color(t.muted)
+          .child(figures(day(at, { now }), TEXT))
+      : div();
+  },
+  context: (t, { context }) =>
+    context
+      ? div()
+          .text_color(context.high ? t.nearly_full_words : t.muted)
+          .child(figures(`${context.percent}%`, TEXT))
+      : div(),
+  doc: (t, row, column) =>
+    row.doc
+      ? lit(t, `table-doc-${row.id}`, div(), { color: NO_FILL })
+          .min_w(0)
+          .cursor_pointer()
+          .text_color(t.muted)
+          .hover((s) => s.text_color(t.foreground).underline())
+          .on_click((_e, cx) => {
+            cx.stop_propagation(); // The row goes to the session.
+            openDoc(row.doc.path);
+          })
+          .child(words(t, `doc-${row.id}`, row.doc.title, { wide: column.wide - column.lead }))
+      : div(),
+};
+
+// The headings, which stay as they are while a row changes. The one it's sorted by has an arrow, on the side its column isn't lined up on.
+function headings(t, columns, sort, pick) {
+  return h_flex()
+    .gap(GAP)
+    .h(28)
+    .items_center()
+    .children(
+      columns.map((column) => {
+        const { id, label, right } = column,
+          on = sort.id === id,
+          arrow = on
+            ? [
+                svg(`mods/tc-docs/arrow-${sort.down ? "down" : "up"}.svg`)
+                  .size(12)
+                  .flex_none()
+                  .text_color(t.foreground),
+              ]
+            : [];
+        return cell(column).child(
+          lit(t, `agents-sort-${id}`, h_flex())
+            .h(24)
+            .mx(-6)
+            .px(6)
+            .gap(3)
+            .items_center()
+            .cursor_pointer()
+            .text_size(SMALL)
+            .whitespace_nowrap()
+            .text_color(on ? t.foreground : t.dim)
+            .hover((s) => s.text_color(t.foreground))
+            .on_click((_e, cx) => pick(id, cx))
+            .children(right ? [...arrow, div().child(label)] : [div().child(label), ...arrow]),
+        );
+      }),
+    );
+}
+
+export function table(t, view) {
+  const { crew, at, clicks, usual } = view,
+    now = Date.now(),
+    columns = columnsIn(
+      at.main,
+      crew.all.some(({ doc }) => doc),
+    ),
+    sort = sortOf(localStorage.getItem(SORT)),
+    rowsNow = new Map(crew.all.map((agent) => [agent.address, agent])),
+    // By what they were as the pointer came over the page, so no row moves under it.
+    rows = sorted(crew.was, sort, crew.at)
+      .map(({ address }) => rowsNow.get(address))
+      .filter(Boolean),
+    two = !columns.some(({ id }) => id === "doing"),
+    { rule } = lookOf(t);
+  const pick = (id, cx) => {
+    const { id: by, down } = pressed(sort, id);
+    localStorage.setItem(SORT, `${by} ${down ? "down" : "up"}`);
+    cx.notify();
+  };
+  return section(
+    "table",
+    v_flex()
+      .child(headings(t, columns, sort, pick))
+      .children(
+        rows.map((agent) => {
+          const row = { ...agent, id: agent.address },
+            says = clicks.says(row.id) ?? doing(row);
+          return div()
+            .border_t(1)
+            .border_color(rule)
+            .child(
+              pressable(t, `work-${row.id}`, h_flex(), (cx) => clicks.press(row, cx, goTo))
+                .h(two ? TALL_TWO : TALL)
+                .gap(GAP)
+                .items_center()
+                .children(
+                  columns.map((column) =>
+                    cell(column).child(CELLS[column.id](t, row, column, { now, says, usual, under: two ? says : "" })),
+                  ),
+                ),
+            );
+        }),
+      ),
+  );
+}
