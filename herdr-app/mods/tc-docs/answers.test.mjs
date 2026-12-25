@@ -1810,34 +1810,38 @@ test("a note HQ passes on isn't asked again while a new session of that name wor
   assert.equal(returned(), true);
 });
 
-test("a question sent back stays with its session once that rests, and asks again when that closes with the same choices", async () => {
-  const page = await answered(back);
-  assert.equal(kept()[page.q[0]].back, true);
-  assert.ok(!kept()[page.q[1]].back, "one with a pick is answered");
-  page.look(5);
-  host.state.terminals = [resting];
-  for (const minutes of [5, 6, 90]) page.look(minutes);
-  assert.ok(!page.asks(), "it has the note, so it's with it");
-  host.state.terminals = [other];
-  page.look(95);
-  page.look(96);
-  assert.ok(page.asks());
-  assert.equal(kept()[page.q[0]].returned, true);
-  assert.ok(kept()[page.q[1]].sent, "the other stays answered");
-  // What was said went, so the box is empty and nothing would send it again.
-  page.docs.answers.ready(page.docs.doc());
-  assert.equal(
-    page.docs.answers.notes.get(page.docs.answers.noteKey(page.docs.doc(), { key: page.q[0] })).input.value(),
-    "",
-  );
-  assert.deepEqual(page.docs.answers.waiting(page.docs.doc()), []);
-  assert.match(text(page.at("answer-bar")), /1 of 2 sent/);
-  assert.match(text(page.at(`told-${page.q[0]}`)), /^Your last note.*Sent.*Show me two more\.$/);
-  host.state.terminals = [resting, other];
-  page.look(97);
-  page.look(97);
-  assert.ok(!page.asks(), "its session was only away");
-});
+for (const [ends, gone] of [
+  ["closes", []],
+  ["quits to its shell", [{ ...resting, agent: "pwsh.exe", program: { name: "pwsh", shell: true, agent: false } }]],
+])
+  test(`a question sent back stays with its session once that rests, and asks again when that ${ends} with the same choices`, async () => {
+    const page = await answered(back);
+    assert.equal(kept()[page.q[0]].back, true);
+    assert.ok(!kept()[page.q[1]].back, "one with a pick is answered");
+    page.look(5);
+    host.state.terminals = [resting];
+    for (const minutes of [5, 6, 90]) page.look(minutes);
+    assert.ok(!page.asks(), "it has the note, so it's with it");
+    host.state.terminals = [...gone, other];
+    page.look(95);
+    page.look(96);
+    assert.ok(page.asks());
+    assert.equal(kept()[page.q[0]].returned, true);
+    assert.ok(kept()[page.q[1]].sent, "the other stays answered");
+    // What was said went, so the box is empty and nothing would send it again.
+    page.docs.answers.ready(page.docs.doc());
+    assert.equal(
+      page.docs.answers.notes.get(page.docs.answers.noteKey(page.docs.doc(), { key: page.q[0] })).input.value(),
+      "",
+    );
+    assert.deepEqual(page.docs.answers.waiting(page.docs.doc()), []);
+    assert.match(text(page.at("answer-bar")), /1 of 2 sent/);
+    assert.match(text(page.at(`told-${page.q[0]}`)), /^Your last note.*Sent.*Show me two more\.$/);
+    host.state.terminals = [resting, other];
+    page.look(97);
+    page.look(97);
+    assert.ok(!page.asks(), "its session was only away");
+  });
 
 test("a note with no pick shows as with its session, over choices that can still be pressed", async () => {
   const page = await answered(back),

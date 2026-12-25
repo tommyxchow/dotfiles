@@ -7,7 +7,7 @@ import { terminals } from "./one-read.js";
 import { alike, sameQuestion } from "./answer-text.js";
 import { isSentBack } from "./decision.js";
 import { ANSWERS } from "./doc-answers.js";
-import { sessionName } from "./sessions.js";
+import { isAgent, sessionName } from "./sessions.js";
 import { shownStatus } from "./waiting.js";
 
 // A message can sit in hc for a while before its session starts on it, longer when HQ passes it on, and
@@ -20,14 +20,13 @@ const WAITING_MS = 5 * 60_000;
 // One whose doc is gone would be named on its session's row for good.
 const OLD_MS = 86400_000;
 
-const live = (k) => k.state === "live" && Boolean(k.program?.agent || k.agent || k.report);
 const named = (name) =>
   terminals().find(
-    (k) => live(k) && !k.address.includes("/") && sessionName(k, "").toLowerCase() === name.toLowerCase(),
+    (k) => isAgent(k) && !k.address.includes("/") && sessionName(k, "").toLowerCase() === name.toLowerCase(),
   );
 // Whose turn it is: the session HQ passes an answer on to, while it runs, else the one that was told.
 const workerOf = ({ to, who, via } = {}) =>
-  (via && who && named(who)) || terminals().find((k) => k.address === to && live(k));
+  (via && who && named(who)) || terminals().find((k) => k.address === to && isAgent(k));
 // Stopped on a prompt counts, since that already says it needs you.
 export const isOnIt = (asked) => ["working", "blocked"].includes(shownStatus(workerOf(asked)));
 // An answer passed on starts to count as heard once its session has been seen at work, which is kept with it.

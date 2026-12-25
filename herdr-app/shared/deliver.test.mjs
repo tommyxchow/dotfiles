@@ -215,6 +215,21 @@ test("nothing is pressed at a prompt", async () => {
   assert.deepEqual(pressed, []);
 });
 
+// An agent that quits leaves its terminal at a shell, which would run the words.
+const SHELL = { name: "pwsh", shell: true, agent: false };
+test("nothing is typed into a shell its agent left behind, also where it quits while a draft holds the words up", async () => {
+  for (const quits of [0, 5]) {
+    let looks = 0;
+    const { did, why } = await sending([...Array(9).fill("draft"), "empty"], {
+      during: () => {
+        if (looks++ >= quits) host.state.terminals[0].program = SHELL;
+      },
+    });
+    assert.equal(did.includes("send"), false);
+    assert.match(why, /no agent is running there/);
+  }
+});
+
 const NAV = { address: "t1", status: "idle" };
 const both = async ({ since = 1, reply = ok, status = "idle", during = () => {} } = {}) => {
   const pressed = [];
@@ -247,6 +262,14 @@ test("nothing that could answer a prompt is typed into a session with one, even 
     "and it can be pressed again after one that failed",
   );
   assert.match(bothFailed("t1", 1), /waiting on a prompt/);
+});
+test("Send both now types nothing into a shell its agent left behind", async () => {
+  host.reset({});
+  const quits = () => {
+    host.state.terminals[0].program = SHELL;
+  };
+  assert.deepEqual(await both({ during: quits }), ["end", "ctrl+end"]);
+  assert.match(bothFailed("t1", 1), /no agent is running there/);
 });
 test("a press that failed is told of the answer it was for, and not of one sent since", async () => {
   host.reset({});

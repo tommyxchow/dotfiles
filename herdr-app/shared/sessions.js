@@ -22,7 +22,8 @@ export const basename = (path) =>
     .replace(/[\\/]+$/, "")
     .split(/[\\/]/)
     .pop();
-export const isAgent = (t) => t && t.state === "live" && Boolean(t.report || t.agent);
+// Its terminal goes on as a shell once it quits, and `hc` then names the shell as its `agent`, so what runs there now says it.
+export const isAgent = (t) => t && t.state === "live" && Boolean(t.program ? t.program.agent : t.report || t.agent);
 export const rootKey = (on, cwd) => JSON.stringify([on, cwd]);
 // A session's name, as tc-side's agents list names a row: the terminal's name, else its
 // tc.agent label, else its title when that names the work, and its checkout's folder last.

@@ -1710,6 +1710,26 @@ test("words on a doc's question stay over the list once nothing asks it, with HQ
   assert.match(text(hqs.row("left-over-0")), /Two listsSend to HQCopy$/);
 });
 
+test("words left over aren't offered to a session whose agent has quit, since its shell would run them", async () => {
+  const doc = asking(),
+    nav = { address: doc.to.address, state: "live", program: claude, agent: "claude-code" },
+    { row, cx, sections } = await answerHQ({
+      terminals: [nav],
+      files: {},
+      shared: { "tc.docs.needs": [], "tc.docs.questions": [doc] },
+    });
+  unfold(row, `${PICKS}-k1`, cx);
+  type("don't run `git push` yet", cx);
+  sections.inbox.own.keep();
+  host.state.shared["tc.docs.questions"] = [{ ...doc, questions: [] }];
+  redraw(sections.inbox, cx);
+  assert.ok(row("send-left-0"), "while it runs");
+  host.state.terminals = [{ ...nav, program: { name: "bash", shell: true, agent: false } }];
+  redraw(sections.inbox, cx);
+  assert.equal(row("send-left-0"), null);
+  assert.match(text(row("left-over-0")), /git push.*Copy$/);
+});
+
 test("words that went from their doc's page aren't called unsent", async () => {
   const doc = asking(),
     { row, cx, sections } = await answerHQ({

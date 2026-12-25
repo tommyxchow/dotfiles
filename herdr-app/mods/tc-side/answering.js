@@ -53,6 +53,7 @@ import {
   went as sentNow,
   withBegun,
 } from "./shared/sent-back.js";
+import { isAgent } from "./shared/sessions.js";
 import { deliver, hasArrived, isLate, lostSays, SAID_MS } from "./shared/deliver.js";
 import { NEXT } from "./shared/motion.js";
 
@@ -781,14 +782,12 @@ export class Answering {
       ];
     });
   }
-  // Who can still take those words: HQ for its own questions, and the session a doc's are for. Null with that one closed.
+  // Who can still take those words: HQ for its own questions, and the session a doc's are for. Null with that one closed, or its agent.
   takes({ ask }) {
     if (ask.boardKey) return this.hq();
     const to =
       (shared(DOC_QUESTIONS) ?? []).find(({ key }) => key === ask.doc?.key)?.to ?? answersTo(ask.doc ?? {}).from;
-    return to?.address && !to.guessed && terminals().some((k) => k.address === to.address && k.state !== "exited")
-      ? to
-      : null;
+    return to?.address && !to.guessed && terminals().some((k) => k.address === to.address && isAgent(k)) ? to : null;
   }
   // Sends them on their own, with what they were about, since that's no longer asked and its number may be another question's.
   // It's kept as any other send is, so a reload or another window doesn't offer it again.

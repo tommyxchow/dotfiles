@@ -59,7 +59,7 @@ function agentsIn(...sessions) {
       address,
       state: "live",
       report: {},
-      program: { key: "claude", name: "Claude Code" },
+      program: { key: "claude", name: "Claude Code", agent: true },
       cwd: `C:/repos/${address}`,
       title,
       created_ms: started,

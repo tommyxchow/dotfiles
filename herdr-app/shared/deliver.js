@@ -48,6 +48,12 @@ export const boxOf = async (address) => {
   }
 };
 const sessionAt = (address) => terminals().find((k) => k.address === address);
+// Its agent can quit at any time, also while a draft holds words up, and the shell it leaves behind would run them as commands.
+// One that has closed is left to `hc`, which says so.
+function mustRun(address) {
+  const program = sessionAt(address)?.program;
+  if (program && !program.agent) throw new Error("no agent is running there any more, only a shell");
+}
 // An empty box that's still taken for a full one gets Ctrl+U, which clears nothing there and tells herdr-core so. It's pressed
 // once, right after the look: `hc keys` would keep it until a pause, and it could then take words typed meanwhile.
 async function freeBox(address, isGoing, seen, cx) {
@@ -110,6 +116,7 @@ export async function sendBoth(address, since) {
   // Keys go into a prompt too, where these could answer it. The first two answer nothing, and herdr-core holds them until nobody has
   // typed there for three seconds, so a prompt that came up meanwhile is seen before the rest go.
   const press = async (keys) => {
+    mustRun(address);
     if (terminals().find((k) => k.address === address)?.status === "blocked") throw new Error(BLOCKED);
     const result = await hc(["keys", address, ...keys]);
     if (result.code !== 0) throw new Error(sendFailure(result));
@@ -229,6 +236,7 @@ async function draftEnds(address, began, cx) {
     }
     if (Date.now() - began >= LONGEST_MS) throw new Error(HELD_TOO_LONG);
     gone = sessionAt(address) ? 0 : gone + 1;
+    mustRun(address);
     if (gone > 2 || (await boxOf(address)) === "empty") return;
     noteDraft(address, Date.now()); // Another send there that ended took it away.
   }
@@ -240,6 +248,7 @@ async function send(address, words, isReadable, seen, cx) {
     began = Date.now(),
     timeout = isReadable ? BEHIND_MS : LONGEST_MS,
     turn = sessionAt(address)?.turn;
+  mustRun(address);
   let result,
     going = true;
   if (isReadable) cx.spawn((cx) => freeBox(address, () => going, seen, cx));
@@ -251,6 +260,7 @@ async function send(address, words, isReadable, seen, cx) {
       return !seen.draft && sessionAt(address)?.turn !== turn; // A draft held it, so the turn was about something else.
     }
     // It rejects this soon only when it couldn't start, like where the shell's path lacks hc, so nothing went.
+    mustRun(address);
     result = await hc(args);
   } finally {
     going = false;

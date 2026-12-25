@@ -44,6 +44,22 @@ test("words are pasted once the session is on screen, unsent, and the clipboard 
   assert.deepEqual(clip.all, ["yes", "mine"]);
 });
 
+// As `hc` lists a terminal whose agent has quit: what started there is a shell, and that's what it names.
+const QUIT = { agent: "pwsh.exe", report: null, status: null, program: { name: "pwsh", shell: true, agent: false } };
+test("nothing is typed into a shell its agent left behind, and a bar still up over it doesn't press Enter", async () => {
+  const { typeInto, cx, notes, clip, ran } = await start();
+  Object.assign(host.state.terminals[0], QUIT);
+  assert.equal(await typeInto(NAV, "git push", null, cx), false);
+  assert.deepEqual([ran(), clip.text], [["pane.focus"], "git push"]);
+  assert.match(notes[0].title, /Couldn't type into nav/);
+  host.state.props = { to: NAV, doc: DOC, said: null, overlay: 1 };
+  const { SendBar } = await loadMod("tc-docs/typing.js"),
+    bar = new SendBar(cx);
+  bar.opened = 0;
+  await bar.send(cx);
+  assert.equal(ran().includes("terminal.send_key"), false);
+});
+
 test("something copied meanwhile is left on the clipboard", async () => {
   const { typeInto, cx, clip } = await start(),
     sleep = cx.sleep;
