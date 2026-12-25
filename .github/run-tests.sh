@@ -153,7 +153,7 @@ if [ "$1" = changed ]; then
     if bash "$bun" --version >"$out/code.log" 2>&1; then
       bash "$bun" fmt --check >"$out/code.log" 2>&1 || code="not formatted: run .github/bun.sh fmt"
       bash "$bun" lint . >>"$out/code.log" 2>&1 || code="${code:+$code, and }the linter found a bug, see above"
-      if [ -f herdr-app/tsconfig.json ]; then
+      if [ -f herdr-app/tsconfig.json ] && [ -z "$TYPES_ELSEWHERE" ]; then # Set where linux-tests.sh does it itself.
         # 75 is a computer without Herdr that can't fetch its types either. GitHub's own check of the push has them.
         bash "$here/type-check.sh" >"$out/types.log" 2>&1
         case $? in 0) ;; 75) echo "::warning::$(tail -n 1 "$out/types.log")" ;;

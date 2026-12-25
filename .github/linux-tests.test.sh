@@ -67,6 +67,17 @@ out=$(bash .github/linux-tests.sh changed 2>&1) && fail "an error they find fail
 echo 75 >"$tmp/github"
 out=$(bash .github/linux-tests.sh changed 2>&1) && fail "also with no answer from GitHub"
 rm "$tmp/github" "$tmp/presses"
+# The type check of Herdr's pages is always on this computer, which has Herdr, and says nothing when all is well.
+echo '{}' >herdr-app/tsconfig.json; echo 'cat "$STUB/types" 2>/dev/null; exit "$(cat "$STUB/types-end" 2>/dev/null || echo 0)"' >.github/type-check.sh
+echo 0 >"$tmp/github"
+out=$(bash .github/linux-tests.sh changed 2>&1) && [ "$out" = "github: changed" ] || fail "GitHub's pass with no type error passes"
+echo "a.js(1,2): error" >"$tmp/types"; echo 1 >"$tmp/types-end"
+out=$(bash .github/linux-tests.sh changed 2>&1) && fail "a type error fails it, whatever GitHub says"
+grep -qF "a.js(1,2): error" <<<"$out" || fail "and is shown"
+out=$(bash .github/linux-tests.sh node 2>&1) && [ "$out" = "github: node" ] || fail "but only for what changed"
+echo "couldn't get them" >"$tmp/types"; echo 75 >"$tmp/types-end"
+out=$(bash .github/linux-tests.sh changed 2>&1) && grep -q "couldn't get them" <<<"$out" || fail "with no types to be had it passes and says so"
+rm "$tmp/github" "$tmp/types" "$tmp/types-end" herdr-app/tsconfig.json .github/type-check.sh
 # Stopped by its own id, as a session's stop does.
 echo 0 >"$tmp/github"; : >"$tmp/hangs"
 bash .github/linux-tests.sh changed >/dev/null 2>&1 &

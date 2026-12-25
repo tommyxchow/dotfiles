@@ -111,7 +111,7 @@ CONF
         mount --bind "$box/tmp" /tmp && mount --bind "$box/var-tmp" /var/tmp && mount -o remount,bind,ro / || exit 1
       # /mnt/wsl is one folder for every Linux in WSL.
       for each in /dev/shm /run/lock /mnt/wsl; do mount -t tmpfs tmpfs "$each" || exit 1; done
-      exec setpriv --reuid=tests --regid=tests --init-groups --no-new-privs env -i HOME="$box/home" USER=tests LANG=C.UTF-8 AT_ONCE=8 \
+      exec setpriv --reuid=tests --regid=tests --init-groups --no-new-privs env -i HOME="$box/home" USER=tests LANG=C.UTF-8 AT_ONCE=8 TYPES_ELSEWHERE=1 \
         PATH="$bun":/usr/local/bin:/usr/bin:/bin bash -c '\''
           git clone -q --shared --branch "$1" /home/tests/repo.git "$2/repo" && cd "$2/repo" &&
             git update-ref refs/remotes/origin/main "origin/$1-main" && shift 2 && exec .github/run-tests.sh "$@"
