@@ -7291,7 +7291,8 @@ test("a right click on a doc under Reads puts its row out, and one waved off fro
   // By the keyboard, with the pointer elsewhere.
   host.state.shared["tc.docs.reads"] = READS;
   cx.after.length = 0;
-  row(`${id}-off-stop`).handlers.on_key_down({ key: "enter" }, cx);
+  const stop = row(`${id}-off-stop`);
+  atNoonNow(() => stop.handlers.on_key_down({ key: "enter" }, cx)); // By the clock the rows are drawn by, or this fails before noon.
   host.state.shared["tc.docs.reads"] = READS.slice(1);
   assert.match(text(row(id)), /Won't show here again/);
   assert.equal(ending().length, 1);
