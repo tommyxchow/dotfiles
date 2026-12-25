@@ -1,0 +1,226 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { find, findAll, kids, loadMod, style, text, theme } from "../test/fake-host.mjs";
+import { slotsIn } from "./chart-math.js";
+
+const t = theme();
+const slots = slotsIn(7, 400, 10),
+  names = ["Sat", "Sun", "Mon", "Tue", "Wed", "Thu", "Today"];
+const charts = () => loadMod("../shared/charts.js");
+
+test("the day pointed at is told once, and leaving it for the next doesn't put that out", async () => {
+  const { Pointed } = await charts(),
+    drawn = [],
+    pointed = new Pointed(() => drawn.push(pointed.at));
+  pointed.to(2);
+  pointed.to(2);
+  // Herdr says the next one was entered before it says this one was left.
+  pointed.to(3);
+  pointed.leave(2);
+  assert.equal(pointed.at, 3);
+  pointed.leave(3);
+  assert.deepEqual(drawn, [2, 3, null]);
+});
+
+test("going straight down to the same day of the next chart keeps it lit", async () => {
+  const { Pointed } = await charts(),
+    drawn = [],
+    pointed = new Pointed(() => drawn.push(pointed.at));
+  pointed.to(3, null, "usage");
+  pointed.to(3, null, "shipped");
+  pointed.leave(3, null, "usage");
+  assert.equal(pointed.at, 3);
+  assert.deepEqual(drawn, [3], "and nothing is drawn again for it");
+  pointed.leave(3, null, "shipped");
+  assert.equal(pointed.at, null);
+});
+
+test("every spot over a chart is on a day, and the lit one is the same in each", async () => {
+  const { Pointed, dayCells, dayColumns, dayDots } = await charts(),
+    pointed = new Pointed(() => {});
+  pointed.at = 5;
+  const had = [3, 5, 2, 4, 6, 9, 1],
+    all = [
+      dayColumns(t, "one", {
+        room: 400,
+        tall: 100,
+        slots,
+        parts: [{ name: "A", values: had, color: "#808080" }],
+        most: 10,
+        pointed,
+      }),
+      dayDots(t, "two", {
+        room: 400,
+        tall: 100,
+        slots,
+        days: had.map((n) => ({ shares: Array(n).fill(0.5), middle: 0.5 })),
+        ticks: [],
+        color: "#808080",
+        pointed,
+      }),
+      dayCells(t, "three", { room: 400, tall: 100, slots, rows: [had, had], most: 9, color: "#808080", pointed }),
+    ];
+  for (const [i, id] of ["one", "two", "three"].entries()) {
+    const zones = names.map((_, day) => find(all[i], `${id}-day-${day}`));
+    let end = 0;
+    for (const zone of zones) {
+      assert.equal(style(zone, "left"), end, "no gap between two");
+      end += style(zone, "w");
+    }
+    assert.equal(end, 400);
+    assert.deepEqual(
+      zones.map((zone) => Boolean(style(zone, "bg"))),
+      [false, false, false, false, false, true, false],
+    );
+  }
+});
+
+test("words over a column with no room for them are left out, not cut and not over the next one's", async () => {
+  const { Pointed, dayColumns } = await charts(),
+    draw = (n) => {
+      const values = Array(n).fill(5);
+      return text(
+        dayColumns(t, "tops", {
+          room: 400,
+          tall: 100,
+          slots: slotsIn(n, 400, 4),
+          parts: [{ name: "A", values, color: "#808080" }],
+          tops: values.map(() => "$1,204"),
+          most: 5,
+          pointed: new Pointed(() => {}),
+        }),
+      );
+    };
+  assert.match(draw(7), /\$1,204/);
+  assert.doesNotMatch(draw(31), /\$1,204/);
+  assert.doesNotMatch(draw(12), /\$1,204/, "a little wider than the way from one column to the next");
+});
+
+test("the names of small parts lie neither over each other nor over what's above the chart", async () => {
+  const { partNames } = await charts();
+  for (const had of [
+    [90, 4, 3, 2],
+    [97, 1, 1, 1],
+    [1, 1, 1, 97],
+    [0, 0, 0, 0],
+  ]) {
+    const parts = ["Workers", "Helpers", "HQ", "Your chats"].map((name, i) => ({ name, values: [had[i]] })),
+      el = partNames(t, { room: 80, tall: 120, parts, most: 100 }),
+      tops = findAll(el, (node) => style(node, "h") === 16 && style(node, "top") !== undefined).map((node) =>
+        style(node, "top"),
+      );
+    assert.equal(tops.length, 4);
+    for (let i = 1; i < 4; i++) assert.ok(tops[i - 1] - tops[i] >= 16, `${tops}`);
+    assert.ok(tops[3] >= 0 && tops[0] <= 120 - 8, `${tops}`);
+  }
+});
+
+test("a day pointed at has its name, also where only some are said", async () => {
+  const { Pointed, dayNames } = await charts(),
+    many = slotsIn(30, 400, 3),
+    said = Array.from({ length: 30 }, (_, i) => `12/${i + 1}`),
+    pointed = new Pointed(() => {});
+  assert.doesNotMatch(text(dayNames(t, { slots: many, names: said, pointed })), /12\/17/);
+  pointed.at = 16;
+  assert.match(text(dayNames(t, { slots: many, names: said, pointed })), /12\/17/);
+});
+
+test("a value against what's usual is in ink only when it's off it", async () => {
+  const { usualLine } = await charts(),
+    dot = (value, stands, usual = { low: 80, mid: 100, high: 120 }) =>
+      findAll(usualLine(t, { room: 210, value, usual, stands }), (node) => style(node, "rounded_full")).at(-1);
+  assert.equal(style(dot(150, "more"), "bg"), t.foreground);
+  assert.equal(style(dot(100, "usual"), "bg"), t.muted);
+  assert.equal(style(dot(100, "usual"), "left"), 100, "what's usual is in the middle of every line");
+  // Under four weeks nothing is usual yet, and the dot isn't put at a place that says something.
+  assert.equal(dot(100, null, null), undefined);
+  // A quiet setup's middle week had nothing go wrong.
+  const none = { low: 0, mid: 0, high: 1 };
+  assert.equal(style(dot(0, "usual", none), "left"), 100);
+  assert.equal(style(dot(3, "more", none), "left"), 200);
+});
+
+test("bars start on one line, and what's left over has none", async () => {
+  const { barRows } = await charts(),
+    row = (name, value, more) => ({ name, says: String(value), parts: [{ value, color: "#808080" }], ...more }),
+    el = barRows(t, "bars", {
+      room: 300,
+      label: 100,
+      most: 40,
+      rows: [
+        row("hq", 40),
+        row("A session with a name that's too long to show", 10),
+        row("38 others", 900, { isQuiet: true }),
+      ],
+    });
+  const plots = [0, 1, 2].map((i) => kids(find(el, `bars-${i}`))[1]);
+  assert.equal(new Set(plots.map((plot) => style(plot, "w"))).size, 1);
+  assert.deepEqual(
+    plots.map((plot) => kids(plot).length),
+    [1, 1, 0],
+  );
+});
+
+test("a bar of nothing has no pixel, and what's usual stays on its scale", async () => {
+  const { barRows } = await charts(),
+    draw = (most, rows) =>
+      barRows(t, "bars", { room: 300, label: 100, most, rows: rows.map((row) => ({ name: "A", says: "", ...row })) }),
+    part = (value) => ({ value, color: "#808080" }),
+    plotOf = (el, i = 0) => kids(find(el, `bars-${i}`))[1],
+    markOf = (plot) => findAll(plot, (node) => style(node, "top") === -4)[0];
+  const el = draw(40, [
+    { parts: [part(0)] },
+    { parts: [part(40), part(0), part(0)] },
+    { parts: [part(34)], usual: 600 },
+  ]);
+  assert.deepEqual(
+    [0, 1, 2].map((i) => kids(plotOf(el, i)).length),
+    [0, 1, 2],
+  );
+  const wide = style(plotOf(el, 2), "w");
+  assert.ok(style(markOf(plotOf(el, 2)), "left") + 2 <= wide);
+  // Nothing at all this week leaves no scale to put it on.
+  assert.equal(markOf(plotOf(draw(0, [{ parts: [part(0)], usual: 5 }]))), undefined);
+});
+
+test("one with nothing in it is as tall as one with something, and says why", async () => {
+  const { emptyChart, waitingColumns } = await charts();
+  const none = emptyChart(t, { room: 400, tall: 120, words: "Nothing shipped this week." });
+  assert.equal(style(none, "h"), 120);
+  assert.match(text(none), /Nothing shipped this week\./);
+  assert.equal(style(waitingColumns(t, { room: 400, tall: 120, slots }), "h"), 120);
+});
+
+test("a chart is worked out again when its room or its numbers are others, and not for a move of the pointer", async () => {
+  const { Pointed, dayCells, dayColumns, dayDots } = await charts();
+  let reads = 0;
+  const watched = (list) => new Proxy(list, { get: (it, key) => ((reads += 1), Reflect.get(it, key)) }),
+    readsOf = (does) => ((reads = 0), does(), reads);
+  const color = "#808080",
+    pointed = new Pointed(() => {}),
+    kinds = {
+      dots: {
+        data: () => [{ shares: watched([0.2, 0.5]), middle: 0.5 }],
+        draw: (days, at) => dayDots(t, "kept", { ...at, days, ticks: [], color, pointed }),
+      },
+      cells: {
+        data: () => [watched([3]), watched([0])],
+        draw: (rows, at) => dayCells(t, "kept", { ...at, rows, most: 3, color, pointed }),
+      },
+      columns: {
+        data: () => [{ name: "A", values: watched([3]), color }],
+        draw: (parts, at) => dayColumns(t, "kept", { ...at, parts, most: 3, pointed }),
+      },
+    };
+  const at = (room) => ({ room, tall: 100, slots: slotsIn(1, room, 0) });
+  for (const [name, { data, draw }] of Object.entries(kinds)) {
+    const its = data();
+    pointed.at = null;
+    assert.ok(readsOf(() => draw(its, at(400))) > 0, name);
+    pointed.at = 0;
+    const again = readsOf(() => draw(its, at(400)));
+    assert.equal(again, 0, `${name}, for the pointer`);
+    assert.ok(readsOf(() => draw(its, at(300))) > 0, `${name}, narrower`);
+    assert.ok(readsOf(() => draw(data(), at(300))) > 0, `${name}, read again`);
+  }
+});

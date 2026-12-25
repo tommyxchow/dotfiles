@@ -38,7 +38,7 @@ const inner = ({ x, y, w, h, r }, by) => ({
   h: h - 2 * by,
   r: Math.max(0, r - by),
 });
-const paint = (path, fill) => globalThis.window.paint_path(path, fill).absolute().inset_0().size_full();
+export const paint = (path, fill) => globalThis.window.paint_path(path, fill).absolute().inset_0().size_full();
 
 export const box = (x, y, w, h, r) => ({ x, y, w, h, r: Math.min(r, w / 2, h / 2) });
 // From one color at the top to another at the bottom, or from left to right.
@@ -126,8 +126,10 @@ export function lit(it, x, reach, color, peak, edge = 0) {
 }
 
 // Many boxes as one drawing, for a chart with a hundred bars: an element each is most of what its draw takes. Each is { x, y, w, h, r }.
-export const boxes = (all, fill) => {
+// `pathOf` is the part of it to keep, where they're the same in many draws.
+export const pathOf = (all) => {
   const path = PathBuilder.fill();
   for (const { x, y, w, h, r = 0 } of all) boxed(path, box(x, y, w, h, r));
-  return paint(path.build(), fill);
+  return path.build();
 };
+export const boxes = (all, fill) => paint(pathOf(all), fill);
