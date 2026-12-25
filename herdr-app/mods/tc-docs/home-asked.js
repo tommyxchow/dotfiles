@@ -23,6 +23,7 @@ import { foldArrow, shy } from "./shared/motion.js";
 import { stateMark } from "./shared/work-states.js";
 import { inProject, placeOf, projectOf } from "./shared/projects.js";
 import { tipOn } from "./shared/tip.js";
+import { askGroup } from "./shared/today.js";
 import { SETTLES } from "./asked-settled.js";
 import { PEEK, forget, peek, pictureOf } from "./asked-pictures.js";
 import { docLink } from "./docs.js";
@@ -33,9 +34,9 @@ import { LEAD } from "./home-style.js";
 // (work-states.js), what the row says, and `came`, how it says when it came to stand there.
 const STANDS = new Map(
   Object.entries({
-    "needs-you": { mark: "blocked", says: "Needs you", came: "waiting for you since", open: true },
-    working: { mark: "working", says: "Being worked on", came: "being worked on since", open: true },
-    next: { mark: "next", says: "Not started", came: "not started since", open: true },
+    "needs-you": { mark: "blocked", says: "Needs you", came: "waiting for you since" },
+    working: { mark: "working", says: "Being worked on", came: "being worked on since" },
+    next: { mark: "next", says: "Not started", came: "not started since" },
     live: { mark: "shipped", says: "Live", came: "live since" },
     done: { mark: "done", says: "Done", came: "done at" },
     answered: { mark: "done", says: "Answered", came: "answered at" },
@@ -97,20 +98,13 @@ export const GROUPS = [
 ];
 const STEP = 20;
 export function askedIn(asks, looked, firsts, more = new Map(), now = Date.now()) {
-  const midnight = new Date(now).setHours(0, 0, 0, 0),
-    groupOf = (ask) => {
-      if (waitsFor(ask, now)) return "later";
-      if (STANDS.get(ask.stands).open) return ask.stands;
-      if (ask.went < midnight) return "earlier";
-      return ask.stands === "answered" ? "answers" : "today";
-    },
-    late = (a, b) => b.at - a.at,
+  const late = (a, b) => b.at - a.at,
     isNew = (ask) => looked.isNew(ask),
     // A heading takes about a row's room, so it never holds back just one.
     upTo = (n, all) => (all - n <= 1 ? all : n);
   // Each is looked at once, since this runs in every draw and there are hundreds.
   const under = new Map(GROUPS.map(({ id }) => [id, { news: [], rest: [] }]));
-  for (const ask of asks) under.get(groupOf(ask))[looked.isNews(ask) ? "news" : "rest"].push(ask);
+  for (const ask of asks) under.get(askGroup(ask, now))[looked.isNews(ask) ? "news" : "rest"].push(ask);
   const groups = GROUPS.map((group) => {
     const { news, rest } = under.get(group.id),
       all = [...news.sort(late), ...(["today", "answers", "earlier"].includes(group.id) ? rest.sort(late) : rest)],

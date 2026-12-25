@@ -26,11 +26,11 @@ import { reviews } from "./home-reviews.js";
 import { HomeSkeleton, isLate } from "./home-skeleton.js";
 import { loose, steps } from "./home-steps.js";
 import { table } from "./home-table.js";
-import { commits, hasCommits, hasToday, today, usage } from "./home-side.js";
+import { commits, daysOf, hasCommits, hasToday, today, usage } from "./home-side.js";
 import { LEAD, SECTION, SECTION_SHORT, layoutOf } from "./home-style.js";
 import { switchPx, switcher, textButton } from "./shared/buttons.js";
 import { CUSTOM } from "./shared/custom.js";
-import { factsOf } from "./shared/day-facts.js";
+import { dayFacts } from "./shared/day-facts.js";
 import { dayOf } from "./shared/activity.js";
 import { NEEDS, STALE_MS, WORK, homeData } from "./shared/home-data.js";
 import { told } from "./shared/tell.js";
@@ -369,7 +369,21 @@ export class HomePage {
       work = homeData(WORK),
       agents = work && now - work.at < SAID_MS ? work.agents : null;
     if (!this.log.ready || (reads && !(commits && agents) && now - this.awake < AWAKE_MS)) return null;
-    return factsOf({ commits, agents, entries: this.log.entries, windows: this.data.windows(now) }, now);
+    // Of the project that's shown, as every count on the page is.
+    const name = only(),
+      loose = Boolean(name) && this.looseIn === name,
+      { entries, decisions, asks } = logHere(this.log, loose);
+    if (commits && (this.counts?.from !== commits.days || this.counts.name !== name))
+      this.counts = { from: commits.days, name, days: daysOf({ commits }) };
+    return (this.dayFacts ??= dayFacts())(
+      {
+        commits: commits && { ...commits, days: this.counts.days },
+        agents: agents && shownIn(agents, projectOf, loose, () => false),
+        elsewhere: Boolean(name),
+        ...{ entries, decisions, asks, windows: this.data.windows(now) },
+      },
+      now,
+    );
   }
   // Whether the sidebar has said what needs you, or is hidden and can't. An open one may only be slow, so that waits until the skeleton gives up.
   knowsNeeds() {

@@ -232,7 +232,7 @@ const dayCard = (t, { title, says, rows }) =>
   });
 
 // Of the project that's shown, or of all.
-const daysOf = ({ commits: { days } }) => {
+export const daysOf = ({ commits: { days } }) => {
   const name = only();
   return name
     ? Object.fromEntries(Object.entries(days).map(([day, repos]) => [day, repos[name] ? { [name]: repos[name] } : {}]))
