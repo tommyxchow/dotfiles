@@ -20,9 +20,10 @@ import { figures, figuresPx } from "./shared/figures.js";
 import { BETWEEN, CELL, RING_CELL, ringsFit } from "./shared/folded.js";
 import { CARD_ROOM, HoverCards } from "./shared/hover-card.js";
 import { RAIL_W, ROW, TEXT, lookOf } from "./shared/look.js";
-import { count } from "./shared/format.js";
+import { count, duration } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
 import { DRIFT, isStill, lights } from "./shared/motion.js";
+import { SLOW, Wait, bar as wordBar } from "./shared/skeleton.js";
 import { foldedTall } from "./shared/sidebar.js";
 import { BUDGET, NEARLY, SPENT, budgetLimit, limitsIn, paceOf, timeOf, until, whenSoon } from "./shared/usage.js";
 
@@ -48,7 +49,12 @@ const GPU = { id: "gpu", icon: "mods/tc-side/gpu.svg", name: "GPU", high: Infini
 const REST_MS = 1500,
   STALE_MS = 15_000,
   VITALS_MS = 12_000;
-const HAS = "has-gpu";
+// The last reading is kept, so a card that opens again soon has its numbers at once, dimmed until the new ones are there. What
+// programs, the network and the graphics card do changes with what's being done, so it's of use for a few minutes. A disk's room is for a day.
+const LAST = "vitals",
+  MINUTE = 60_000,
+  LAST_MS = 5 * MINUTE,
+  DISK_MS = 24 * 3_600_000;
 // As tall as the card gets: all of it, with three limits and a few leftover programs.
 const TALL = 900;
 const [LIMIT, CPU, MEMORY] = METERS;
@@ -86,7 +92,16 @@ export class Usage {
       this.run(what, args, timeout, "leftovers"),
     );
     this.vitals = null;
-    this.watching = this.failed = false;
+    this.watching = this.failed = this.late = false;
+    this.rates = this.first = new Wait(); // For what takes two readings, and for what's in the quick one.
+    this.waited = new Map();
+    this.lacked = [];
+    this.once = new Set();
+    try {
+      this.last = JSON.parse(localStorage.getItem(LAST));
+    } catch {
+      this.last = null;
+    }
     this.shows = RINGS;
     try {
       this.kept = JSON.parse(localStorage.getItem(KEPT)) ?? [];
@@ -150,24 +165,43 @@ export class Usage {
   watch(cx) {
     if (!cx || this.watching) return;
     this.watching = true;
+    const put = (it, cx, mute = this.mute) => {
+      this.failed = !it;
+      this.mute = mute;
+      if (it) this.vitals = it;
+      if (JSON.stringify(this.shown(Date.now())) !== this.drew) cx.notify();
+    };
+    // What needs no list of the programs is there long before the rest, so it doesn't wait for that.
+    if (!this.fresh(Date.now()))
+      cx.spawn(async (cx) => {
+        const it = await this.run("quick", [], VITALS_MS, "vitals");
+        if (it && !this.fresh(Date.now())) put(it, cx);
+      });
     cx.spawn(async (cx) => {
       try {
-        for (let first = true; this.cards.live(ID) && window()?.visible; first = false) {
+        for (let nth = 1; this.cards.live(ID) && window()?.visible; nth++) {
           const it = await this.run("now", [], VITALS_MS, "vitals");
-          const was = JSON.stringify(this.shown(Date.now()));
-          this.failed = !it;
-          if (it) {
-            // The first in a while can't say how fast anything goes, so the next one comes right after it.
-            this.vitals = it;
-            localStorage.setItem(HAS, it.gpu ? "yes" : "no");
-          }
-          if (JSON.stringify(this.shown(Date.now())) !== was) cx.notify();
-          if (!first || !it || it.programs) await new Promise((resolve) => cx.timer.after(REST_MS, resolve));
+          // The first in a while can't say how fast anything goes, so the next one comes right after it. One that still can't isn't going to.
+          put(it, cx, Boolean(it) && !it.programs && nth > 1);
+          if (it?.programs) this.keep(it);
+          if (nth > 1 || !it || it.programs) await new Promise((resolve) => cx.timer.after(REST_MS, resolve));
         }
       } finally {
         this.watching = false;
       }
     });
+  }
+
+  // What one reading lacks was there a moment ago, so its line is gone from the next opening only once two in a row lack it.
+  keep(it) {
+    const { last, lacked } = this,
+      kept = ["gpu", "network", "disk"].filter((part) => !it[part] && last?.[part]);
+    this.lacked = kept;
+    this.last = {
+      ...it,
+      ...Object.fromEntries(kept.filter((part) => !lacked.includes(part)).map((part) => [part, last[part]])),
+    };
+    localStorage.setItem(LAST, JSON.stringify(this.last));
   }
 
   async run(what, args, timeout, script = "machine") {
@@ -201,6 +235,26 @@ export class Usage {
   fresh(now) {
     return this.vitals && now - this.vitals.at <= STALE_MS ? this.vitals : null;
   }
+  // The last one there was, for what the new one doesn't have yet.
+  older(now, most = LAST_MS) {
+    return this.last && now >= this.last.at && now - this.last.at <= most ? this.last : null;
+  }
+  // As the card opens.
+  waits(cx, now) {
+    this.mute = this.late = false;
+    this.once = new Set(); // The parts that could be read since it opened, or the last time.
+    this.rates = new Wait();
+    this.first = new Wait();
+    this.waited = new Map(); // By part, the wait it was drawn under, so what comes fades in.
+    if (!cx) return;
+    this.rates.start(cx, () => this.shown(Date.now()).waits.rates);
+    this.first.start(cx, () => this.shown(Date.now()).waits.first);
+    if (!this.fresh(now) && this.older(now))
+      cx.timer.after(SLOW, (cx) => {
+        this.late = true;
+        cx.notify();
+      });
+  }
   // Each meter with how much of it is used, null while that isn't known.
   meters(limits) {
     const { busy, memory } = this.level(Date.now()),
@@ -226,6 +280,7 @@ export class Usage {
     if (this.cards.openingOf(ID) !== this.opened) {
       this.opened = this.cards.openingOf(ID);
       if (this.opened !== null) {
+        this.waits(t.motion?.cx, now);
         this.watch(t.motion?.cx);
         this.heavy.opened(t.motion?.cx, now);
         this.leftovers.opened(t.motion?.cx, now);
@@ -307,6 +362,8 @@ export class Usage {
   }
 
   card(t, limits, now) {
+    const shown = this.shown(now);
+    this.drew = JSON.stringify(shown);
     return v_flex()
       .gap(20)
       .when(limits.length > 0, (el) =>
@@ -316,91 +373,192 @@ export class Usage {
             .child(title(t, limits[0].says ? "Claude budget" : "Claude limits"))
             .children(
               limits.map((one) =>
-                bar(t, { ...one, high: NEARLY }, one.used, resets(one, now), warns(one, now), "used"),
+                bar(t, { ...one, high: NEARLY }, one.used, resets(one, now), {
+                  warning: warns(one, now),
+                  unit: "used",
+                }),
               ),
             ),
         ),
       )
-      .child(v_flex().gap(10).child(title(t, "This computer")).children(this.computer(t, now)))
+      .child(
+        v_flex()
+          .gap(10)
+          .child(
+            h_flex()
+              .justify_between()
+              .text_color(t.dim)
+              .child("This computer")
+              .children(
+                shown.failed
+                  ? ["Couldn't measure all of it"]
+                  : this.late && shown.from
+                    ? [`${duration(now - shown.from)} ago`]
+                    : [],
+              ),
+          )
+          .children(this.computer(t, shown)),
+      )
       .child(this.heavy.draw(t, now))
       .child(this.leftovers.draw(t, now));
   }
 
-  // The four that fill up, and what has no end to fill to, each as it's drawn. What isn't known yet has its room, and what this
-  // computer can't say has none. Null with nothing at all to say.
+  // The four that fill up, and what has no end to fill to, each as it's drawn: { used, says, old, on }. `says` is null while it isn't
+  // known, and `on` is then what it waits for. `old` is for what the last reading said. What this computer couldn't say the last time isn't
+  // there, and before any reading it's taken to be able to. The lines a card opened with stay, so nothing comes in or goes under the pointer.
   shown(now) {
     const it = this.fresh(now),
-      waits = !it && !this.failed,
+      whole = it?.programs ? it : null, // One that can say how fast, too.
+      last = this.older(now),
       { busy, memory } = this.level(now),
-      { gpu = null, disk = null } = it ?? {};
-    if (busy === null && memory === null && !it) return null;
+      { held } = this.heavy;
+    // `of` picks its part of a reading: the new one's, else the last one's, else what it waits `on`.
+    const part = (name, on, fresh, old, of, words, used = () => null) => {
+      const could = Boolean(this.last && of(this.last)),
+        now_ = fresh && of(fresh),
+        it = now_ || (old && of(old));
+      if (could || it) this.once.add(name);
+      if (!this.cards.asOpened(ID, `line-${name}`, !this.last || could)) return null;
+      if (it) return { used: used(it), says: words(it), old: !now_, failed: Boolean(fresh && !now_) };
+      if (fresh) return { used: null, says: NONE, failed: this.once.has(name) }; // Never could: then only this once.
+      return this.failed || this.mute ? { used: null, says: NONE, failed: true } : { used: null, says: null, on };
+    };
+    // These two have their number from the rings' own reading.
+    const ringed = (used, says) => ({
+        ...says,
+        used,
+        old: false,
+        ...(used === null && !this.tried && { on: "first" }),
+      }),
+      total = this.last?.ram?.total,
+      ram = it ?? (total && memory !== null ? { ram: { used: (total * memory) / 100, total } } : null);
+    const counted = it?.count ? it : null;
     const tiles = [
-      busy !== null && [CPU, busy, it?.count ? count(it.count, "process", "processes") : WAITS],
-      memory !== null && [MEMORY, memory, it?.ram ? ofAll(it.ram) : WAITS],
-      gpu
-        ? [GPU, gpu.used, gpu.memory ? `${ofAll(gpu.memory)} memory` : ""]
-        : waits && localStorage.getItem(HAS) === "yes" && [GPU, null, WAITS],
-      disk
-        ? [
-            DISK,
-            Math.floor(percent({ used: disk.total - disk.free, total: disk.total })),
-            `${gigabytes(disk.free)} GB free`,
-          ]
-        : waits && [DISK, null, WAITS],
-    ].filter(Boolean);
-    const { held } = this.heavy,
-      swap = held?.swap;
+      [
+        CPU,
+        ringed(
+          busy,
+          part(
+            "count",
+            "rates",
+            counted,
+            last,
+            (r) => r.count,
+            (n) => count(n, "process", "processes"),
+          ),
+        ),
+      ],
+      [
+        MEMORY,
+        ringed(
+          memory,
+          part("ram", "first", ram, null, (r) => r.ram, ofAll),
+        ),
+      ],
+      [
+        GPU,
+        part(
+          "gpu",
+          "first",
+          it,
+          last,
+          (r) => r.gpu,
+          (g) => (g.memory ? `${ofAll(g.memory)} memory` : BLANK),
+          (g) => g.used,
+        ),
+      ],
+      [
+        DISK,
+        part(
+          "disk",
+          "first",
+          it,
+          this.older(now, DISK_MS),
+          (r) => r.disk,
+          (d) => `${gigabytes(d.free)} GB free`,
+          filled,
+        ),
+      ],
+    ].filter(([, one]) => one);
     // The room each has for what it says, past its name.
     const room = (name) => CARD_ROOM - figuresPx(name, TEXT) - 12;
     const facts = [
-      it?.programs
-        ? ["Most CPU", topOf(it.programs, room("Most CPU"))]
-        : (waits || (it && !it.programs)) && ["Most CPU", WAITS],
-      gpu
-        ? (gpu.heat ?? gpu.watts) !== null && [
-            "GPU heat and power",
-            [gpu.heat !== null && `${Math.round(gpu.heat)}°C`, gpu.watts !== null && `${Math.round(gpu.watts)} W`]
-              .filter(Boolean)
-              .join("  "),
-          ]
-        : waits && localStorage.getItem(HAS) === "yes" && ["GPU heat and power", WAITS],
-      it?.network
-        ? ["Network", `↓ ${speed(it.network.down)}  ↑ ${speed(it.network.up)}`]
-        : (waits || (it && !it.programs)) && ["Network", WAITS],
+      [
+        "Most CPU",
+        part(
+          "programs",
+          "rates",
+          whole,
+          last,
+          (r) => r.programs,
+          (all) => topOf(all, room("Most CPU")),
+        ),
+      ],
+      ["GPU heat and power", part("heat", "first", it, last, heatOf, (says) => says)],
+      [
+        "Network",
+        part(
+          "network",
+          "rates",
+          whole,
+          last,
+          (r) => r.network,
+          (n) => `↓ ${speed(n.down)}  ↑ ${speed(n.up)}`,
+        ),
+      ],
       [
         "Swap",
-        swap
-          ? `${gigabytes(swap.used)} of ${gigabytes(swap.total)} GB`
-          : held
-            ? held.failed
-              ? "Couldn't measure it"
-              : "None in use"
-            : WAITS,
+        held ? { says: swapOf(held), old: this.heavy.isOld, failed: held.failed } : { says: null, on: "sessions" },
       ],
-    ].filter(Boolean);
-    return { tiles, facts };
+    ].filter(([, one]) => one);
+    const all = [...tiles, ...facts].map(([, one]) => one),
+      waits = (on) => all.some((one) => one.on === on);
+    return {
+      tiles,
+      facts,
+      waits: { first: waits("first"), rates: waits("rates") },
+      // With numbers of a moment ago it's too soon to say so.
+      failed: all.some((one) => one.failed) || (this.mute && !whole) || (!it && this.failed),
+      from: whole || !last || now - last.at < MINUTE ? null : last.at, // Sooner than that they're as good as new.
+    };
   }
   // The bars two by two, and the rest under them.
-  computer(t, now) {
-    const shown = this.shown(now);
-    if (!shown)
-      return [
-        div()
-          .text_color(t.dim)
-          .child(this.tried ? "Couldn't read CPU and RAM" : "Reading CPU and RAM…"),
-      ];
-    const { tiles, facts } = shown;
+  computer(t, { tiles, facts, waits }) {
+    const cx = t.motion?.cx,
+      on = { first: this.first, rates: this.rates, sessions: this.heavy.wait };
+    if (cx) for (const name of ["first", "rates"]) on[name].look(!waits[name], cx);
+    // What waited long enough for a bar fades in, and everything else is simply there.
+    const over = (id, part, el, wide, end) => {
+      if (part.on) this.waited.set(id, on[part.on]);
+      else if (this.waited.get(id)?.bars === null) this.waited.delete(id);
+      const wait = this.waited.get(id);
+      return wait
+        ? wait.around(`usage-wait-${id}`, el, () =>
+            h_flex()
+              .size_full()
+              .when(end, (e) => e.justify_end())
+              .child(wordBar(t, wide, TEXT, WORDS)),
+          )
+        : el;
+    };
     return [
       h_flex()
         .flex_wrap()
         .gap_x(APART)
         .gap_y(12)
         .children(
-          tiles.map(([one, used, says], i) =>
-            bar(t, one, used, says, "", "", i === tiles.length - 1 && i % 2 === 0 ? CARD_ROOM : HALF),
+          tiles.map(([one, { used, old, ...part }], i) =>
+            bar(t, one, used, part.says ?? BLANK, {
+              old,
+              width: i === tiles.length - 1 && i % 2 === 0 ? CARD_ROOM : HALF,
+              number: (el) => over(`${one.id}-number`, used === null ? part : {}, el, 28, true),
+              under: (el) => over(`${one.id}-says`, part, el, 92),
+            }),
           ),
         ),
-      v_flex().children(facts.map(([name, says]) => fact(t, name, says))),
+      v_flex().children(
+        facts.map(([name, part]) => fact(t, name, part, (el) => over(name, part, el, BARS[name], true))),
+      ),
     ];
   }
 }
@@ -414,8 +572,22 @@ const wide = (all, shows) =>
 
 const APART = 20,
   HALF = (CARD_ROOM - APART) / 2;
-const WAITS = "…";
+const NONE = "–", // What couldn't be measured. The heading says so, once for all of them.
+  BLANK = "\u00a0", // Holds the line of what isn't known yet.
+  WORDS = 20; // How tall a line of words is here.
+// How long each usually is, for the bar that stands for it.
+const BARS = { "Most CPU": 168, "GPU heat and power": 72, Network: 132, Swap: 76 };
 const percent = ({ used, total }) => (100 * used) / total;
+const filled = ({ free, total }) => Math.floor(percent({ used: total - free, total }));
+const heatOf = ({ gpu }) =>
+  [
+    (gpu?.heat ?? null) !== null && `${Math.round(gpu.heat)}°C`,
+    (gpu?.watts ?? null) !== null && `${Math.round(gpu.watts)} W`,
+  ]
+    .filter(Boolean)
+    .join("  ");
+const swapOf = ({ swap, failed }) =>
+  swap ? `${gigabytes(swap.used)} of ${gigabytes(swap.total)} GB` : failed ? NONE : "None in use";
 const ofAll = ({ used, total }) => `${gigabytes(used)}${total ? ` of ${gigabytes(total)}` : ""} GB`;
 const speed = (bytes) => (bytes >= 1e6 ? `${(bytes / 1e6).toFixed(1)} MB/s` : `${Math.round(bytes / 1000)} KB/s`);
 // As many of the busiest as fit on the line, whole, and the first of them cut short before its number is.
@@ -432,9 +604,9 @@ function topOf(programs, room) {
   }
   return says;
 }
-const fact = (t, name, says) =>
+const fact = (t, name, { says, old }, over) =>
   h_flex()
-    .h(20)
+    .h(WORDS)
     .gap(12)
     .justify_between()
     .child(div().flex_none().text_color(t.dim).child(name))
@@ -442,8 +614,14 @@ const fact = (t, name, says) =>
       div()
         .min_w(0)
         .truncate()
-        .when(says === WAITS, (el) => el.text_color(t.dim))
-        .child(figures(says, TEXT)),
+        .when(Boolean(old), (el) => el.text_color(t.dim))
+        .child(
+          over(
+            figures(says ?? BLANK, TEXT)
+              .justify_end()
+              .min_w(says === null ? BARS[name] : 0),
+          ),
+        ),
     );
 
 // The same icon as in the row, so the card says what each ring is.
@@ -461,9 +639,17 @@ function warns(one, now) {
     out = time && paceOf({ used: one.used, ...time }, now)?.out;
   return out ? `On pace to run out ${whenSoon(out)}` : "";
 }
-// A name and its number, the bar, and a quiet line under it, with what's wrong at its end. `used` is null while it isn't known.
-function bar(t, { id, name, icon, high }, used, says = "", warning = "", unit = "", width = CARD_ROOM) {
-  const over = used >= high;
+const asItIs = (el) => el;
+// A name and its number, the bar, and a quiet line under it, with what's wrong at its end. `used` is null while it isn't known, and
+// `old` when it's from the reading before. `number` and `under` go around its number and the line under it.
+function bar(
+  t,
+  { id, name, icon, high },
+  used,
+  says = "",
+  { warning = "", unit = "", width = CARD_ROOM, old = false, number = asItIs, under = asItIs } = {},
+) {
+  const over = !old && used >= high;
   return v_flex()
     .id(`usage-bar-${id}`)
     .w(width)
@@ -474,13 +660,18 @@ function bar(t, { id, name, icon, high }, used, says = "", warning = "", unit = 
         .child(named(name, icon))
         .child(
           div()
+            .id(`usage-bar-${id}-number`)
             .font_medium()
-            .text_color(over ? t.nearly_full_words : t.foreground)
+            .text_color(over ? t.nearly_full_words : old ? t.dim : t.foreground)
             .child(
-              h_flex()
-                .gap(4)
-                .child(figures(used === null ? "" : `${used}%`, TEXT))
-                .children(unit ? [unit] : []),
+              number(
+                h_flex()
+                  .gap(4)
+                  .justify_end()
+                  .min_w(used === null ? 28 : 0)
+                  .child(figures(used !== null ? `${used}%` : says === NONE ? NONE : BLANK, TEXT))
+                  .children(unit ? [unit] : []),
+              ),
             ),
         ),
     )
@@ -496,7 +687,7 @@ function bar(t, { id, name, icon, high }, used, says = "", warning = "", unit = 
             .w(used > 0 ? Math.max(4, Math.round((width * Math.min(used, 100)) / 100)) : 0)
             .id(`usage-fill-${id}`)
             .rounded(2)
-            .bg(over ? t.nearly_full : t.muted)
+            .bg(over ? t.nearly_full : old ? t.dim : t.muted)
             .when(!isStill(), (el) => el.transition("width", DRIFT)),
         ),
     )
@@ -506,7 +697,13 @@ function bar(t, { id, name, icon, high }, used, says = "", warning = "", unit = 
           .justify_between()
           .gap(8)
           .text_color(t.dim)
-          .child(says)
+          .child(
+            under(
+              div()
+                .min_w(says === BLANK ? 92 : 0)
+                .child(says === NONE && used === null ? BLANK : says),
+            ),
+          )
           .when(Boolean(warning), (e) => e.child(div().text_color(t.nearly_full_words).child(warning))),
       ),
     );

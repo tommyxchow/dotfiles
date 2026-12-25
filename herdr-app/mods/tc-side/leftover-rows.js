@@ -6,9 +6,9 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { terminals } from "./shared/one-read.js";
-import { ENDS, SIZE_PX, sized } from "./heavy-sessions.js";
+import { ENDS, SIZE_PX, barRows, sized } from "./heavy-sessions.js";
 import { LINE_PX, line } from "./parts.js";
-import { iconButton } from "./shared/buttons.js";
+import { iconButton, textButton } from "./shared/buttons.js";
 import { Twice } from "./shared/close-twice.js";
 import { figures } from "./shared/figures.js";
 import { duration } from "./shared/format.js";
@@ -16,6 +16,7 @@ import { CARD_ROOM } from "./shared/hover-card.js";
 import { textPx } from "./shared/lines.js";
 import { ROW, TEXT } from "./shared/look.js";
 import { lights } from "./shared/motion.js";
+import { Wait } from "./shared/skeleton.js";
 
 const LOOK_MS = 30_000;
 // What it found stands this long, so opening the card twice in a row looks once.
@@ -41,6 +42,8 @@ export class LeftoverRows {
   constructor(cards, id, run) {
     Object.assign(this, { cards, id, run });
     this.found = null; // Null before the first look, or { at, all }, where `all` is null when it couldn't look.
+    this.wait = new Wait();
+    this.whole = false; // Whether all of them show, past the room the card opened with.
     this.looking = false;
     this.twice = new Twice();
     this.agents = null; // The sessions that were up at the last tick.
@@ -64,6 +67,9 @@ export class LeftoverRows {
 
   opened(cx, now) {
     this.twice.armed = null;
+    this.whole = false;
+    this.wait = new Wait();
+    if (cx) this.wait.start(cx, () => !this.found);
     if (this.looking) {
       this.found = null; // What it finds would push rows from under the pointer.
       return;
@@ -123,12 +129,19 @@ export class LeftoverRows {
 
   // ---- what it draws
 
-  // A row's room is there from the start, and as many as there were last time, so the card holds still when they come.
+  // A row's room is there from the start, and as many as there were last time, so the card holds still when they come. When there turn out
+  // to be more, the last row says how many and shows them on a press, since the card grows upward and would move all that's in it.
   draw(t, now) {
     const all = this.found?.all ?? [],
-      // Those that would be a loss are only ended one by one.
-      left = all.filter((one) => one.ends !== null && !one.maybe && !this.went.has(keyOf(one))),
-      room = this.found ? 1 : Math.max(1, Number(localStorage.getItem(COUNT)) || 0);
+      last = Number(localStorage.getItem(COUNT) ?? 0),
+      rows = Math.max(1, this.cards.asOpened(this.id, "leftover-room", this.found ? all.length : last)),
+      shows = this.whole || all.length <= rows ? all : all.slice(0, rows - 1),
+      // Those that would be a loss are only ended one by one, and none is ended with the rest while it doesn't show.
+      left =
+        shows.length < all.length
+          ? []
+          : all.filter((one) => one.ends !== null && !one.maybe && !this.went.has(keyOf(one)));
+    if (t.motion?.cx) this.wait.look(Boolean(this.found), t.motion.cx);
     return v_flex()
       .child(
         h_flex()
@@ -141,18 +154,45 @@ export class LeftoverRows {
       .child(
         v_flex()
           .mx(-8)
-          .min_h(room * ROW)
-          .children(
-            all.length
-              ? all.map((one) => this.row(t, one, now))
-              : [
-                  h_flex()
-                    .h(ROW)
-                    .px(8)
-                    .items_center()
-                    .text_color(t.dim)
-                    .child(!this.found ? "Looking…" : this.found.all ? "None" : "Couldn't look for any"),
-                ],
+          .child(
+            this.wait.around(
+              "leftovers",
+              v_flex()
+                .min_h(rows * ROW)
+                .children(
+                  all.length
+                    ? shows.map((one) => this.row(t, one, now))
+                    : [
+                        h_flex()
+                          .h(ROW)
+                          .px(8)
+                          .items_center()
+                          .text_color(t.dim)
+                          .child(!this.found ? "" : this.found.all ? "None" : "Couldn't look for any"),
+                      ],
+                )
+                .children(
+                  shows.length < all.length
+                    ? [
+                        h_flex()
+                          .h(ROW)
+                          .items_center()
+                          .child(
+                            textButton(
+                              "leftovers-more",
+                              shows.length ? `Show ${all.length - shows.length} more` : `Show ${all.length}`,
+                              t,
+                              (cx) => {
+                                this.whole = true;
+                                cx.notify();
+                              },
+                            ),
+                          ),
+                      ]
+                    : [],
+                ),
+              () => barRows(t, rows, false),
+            ),
           ),
       )
       .children(this.endedToday(t, now));
@@ -161,8 +201,9 @@ export class LeftoverRows {
   endedToday(t, now) {
     const from = new Date(now).setHours(0, 0, 0, 0),
       times = new Map();
-    for (const { at, what, folder } of this.ended)
-      if (at >= from) times.set(what, [...(times.get(what) ?? []), folder]);
+    // One that ended just now is said the next time it opens, since a line that comes in would move the rest.
+    const ended = this.cards.asOpened(this.id, "ended", this.ended);
+    for (const { at, what, folder } of ended) if (at >= from) times.set(what, [...(times.get(what) ?? []), folder]);
     if (!times.size) return [];
     const total = [...times.values()].flat().length,
       names = [...times].map(

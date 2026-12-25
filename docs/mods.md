@@ -133,7 +133,9 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   that says what happened while I was away. With none written, or on a day with under five stories, nothing stands there. No page writes one itself.
 - **What shows while a page is first read is `shared/skeleton.js`**: the bars and blocks, the pulse, the fade down the rows, and `Wait`, which says when it
   comes and goes. The list of docs (`docs-skeleton.js`) and Home's parts out of the activity log (`home-skeleton.js`) use it, sized from what they showed last,
-  which each keeps as sizes only, Home's for each of the last few sizes of its pane. Everything else loads within half a second or in a narrow panel, and keeps its words.
+  which each keeps as sizes only, Home's for each of the last few sizes of its pane. The card at the sidebar's foot has them for each number of its own (`Wait.around`).
+  To see what a panel shows while it loads, `hold 3` in `win.mjs` makes every `exec`, `hc` and `readTextFile` take 3 seconds longer, right after a start too. What a mod reads
+  through `fs/promises` can't be held, so read it in the code: the list of docs, the activity log, the pictures.
 - **A row in Activity has its card's headline**, out of the log alone (`atFirst` in `shared/gist.js`), so it's there at once.
   In the sidebar it's the longest short form of it that fits the row (`shared/short-title.js`): the first clause, a decision's answer before what was
   asked, or else a cut at a word with its dots. A clause goes without dots only when it just adds something, so a short title never claims more
@@ -168,7 +170,9 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   and the names show at the widths the sidebar is kept at. With another added it has a name and an arrow again, and then, with all three
   rings, the numbers show from 421px and the names not at all, since they would need 536 and the sidebar stops at 480. Without a Claude limit there are two rings, and the names show from 415px.
   The card has every number, and it alone has the rest: GPU, disk, network and the programs using most CPU. Those come from `vitals.mjs`, asked again about every three seconds and only while
-  the card is up in a window that can be seen, and a reading that changes no word draws nothing. What a computer can't say has no line. On a Mac the GPU's heat and watts need `macmon`
+  the card is up in a window that can be seen, and a reading that changes no word draws nothing. As it opens, `vitals.mjs quick` asks beside the first one for what needs no
+  second look: RAM, disk and GPU. The card has its full height at once, with the last numbers if they're under five minutes old, dimmed until the new ones are in, or else bars.
+  Neither list in it grows while it's up: it has the room it opened with. What a computer can't say has no line. On a Mac the GPU's heat and watts need `macmon`
   (`brew install macmon`), and Windows gives CPU heat only through a driver, so it isn't there.
   The list of machines and Settings beside them are Herdr's, copied in `footer` (`main.js`), so take its changes there.
 - **The sessions in that card are `heavy-sessions.js`**, read only as it opens. "Finished" there is `finish.mjs`'s word, as on "Close finished", and its short reasons are beside the long ones in

@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host } from "../test/fake-host.mjs";
 
-const { guard } = await import("./guard.js");
+const { guard, hold, holds } = await import("./guard.js");
 const { handleLink } = await import("./link.js");
 
 // A stand-in for Herdr's world, whose own functions must never be reached, and what the guard wrote.
@@ -110,4 +110,28 @@ test("a link pressed in a terminal is written down with the rest", async () => {
   } finally {
     for (const name of [...names, "__trySafe"]) delete globalThis[name];
   }
+});
+
+test("what a panel reads can be held back, and only that: not a write, a key, or anything once it's over", async () => {
+  const { world, ran } = start(),
+    waits = [];
+  globalThis.localStorage.removeItem("hold");
+  guard(world);
+  holds((ms) => new Promise((done) => waits.push([ms, done])));
+  const names = () => ran.map(([, name]) => name).filter((name) => name !== "writeTextFile");
+  hold("3");
+  const read = world.__host_async_call("herdr", "exec", "git", ["status"]);
+  await world.__host_async_call("herdr", "watchFolder", "C:/a");
+  await world.__host_async_call("herdr", "hc", ["keys", "t1", "y"]);
+  assert.deepEqual(names(), ["watchFolder", "hc"]);
+  assert.equal(waits[0][0], 3000);
+  waits[0][1]();
+  await read;
+  assert.deepEqual(names(), ["watchFolder", "hc", "exec"]);
+  holds((ms) => new Promise((done) => waits.push([ms, done]))); // As after a start.
+  world.__host_async_call("herdr", "hc", ["ls"]);
+  assert.equal(waits.length, 2, "it's kept over a start");
+  hold("0");
+  await world.__host_async_call("herdr", "readTextFile", "a.md");
+  assert.equal(waits.length, 2);
 });

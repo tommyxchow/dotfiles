@@ -17,7 +17,10 @@
 //   theme dark|light
 //   size 1920x2160         (Windows only; elsewhere TRY_SIZE on the first call)
 //   still [seconds]        until nothing has moved for that long, 2 unless it says, for what loads late
-//   shot <file> [x,y,w,h]  saves the window, or that part of it
+//   shot <file> [x,y,w,h]  saves the window, or that part of it. With `after <seconds>` at its end it's taken that long after the last
+//                          press, however much still moves, and the press waits for nothing: "click 300,900" "shot a.png after 1"
+//   hold <seconds>         every file and program a panel reads takes that much longer from here on, so what shows while it loads can be
+//                          seen: "hold 3" "do tc-docs.page=home" "shot loading.png after 1" "still" "shot loaded.png". `hold 0` ends it
 //   close                  gives it back
 //
 // `--demo` before the steps has it on the made-up docs, repos and sessions photos.sh uses, until it's given back.
@@ -53,6 +56,8 @@ const QUIET = 600,
 
 const SPOT = /^(-?\d+),(-?\d+)$/;
 const spot = (word = "") => SPOT.exec(word)?.slice(1).map(Number);
+// What `shot … after` counts from.
+const PRESSES = new Set("do click right double drag move down up wheel size theme".split(" "));
 // What each step is, or why it isn't one. Every step is read before the first is done, so a typo costs nothing.
 export function stepOf(text) {
   const [name, ...words] = text.trim().split(/\s+/),
@@ -88,9 +93,18 @@ export function stepOf(text) {
     return seconds > 0 && seconds <= 30 ? { name, seconds } : bad("still takes up to 30 seconds");
   }
   if (name === "shot") {
-    const part = /^(.+?)(?:\s+(\d+),(\d+),(\d+),(\d+))?$/.exec(rest);
-    if (!part || !/\.png$/i.test(part[1])) return bad("shot needs a .png file");
-    return { name, file: part[1], ...(part[2] && { part: part.slice(2).map(Number) }) };
+    const part = /^(.+?\.png)(?:\s+(\d+),(\d+),(\d+),(\d+))?(?:\s+after\s+(\d+(?:\.\d+)?))?$/i.exec(rest);
+    if (!part) return bad("shot needs a .png file");
+    return {
+      name,
+      file: part[1],
+      ...(part[2] && { part: part.slice(2, 6).map(Number) }),
+      ...(part[6] && { after: Number(part[6]) }),
+    };
+  }
+  if (name === "hold") {
+    const seconds = Number(rest || NaN);
+    return seconds >= 0 && seconds <= 30 ? { name, seconds } : bad("hold takes up to 30 seconds, and 0 ends it");
   }
   if (name === "close") return rest ? bad("close takes nothing") : { name };
   return bad("no such step");
@@ -152,7 +166,11 @@ async function main(args) {
   const demoFlag = args.includes("--demo"),
     texts = args.filter((arg) => arg !== "--demo"),
     steps = texts.map(stepOf),
-    wrong = steps.flatMap(({ error }) => error ?? []);
+    wrong = steps.flatMap(({ error, name, after }, i) =>
+      name === "shot" && after !== undefined && !steps.slice(0, i).some((one) => PRESSES.has(one.name))
+        ? [`"${texts[i]}" has no press before it to count from`]
+        : (error ?? []),
+    );
   if (!steps.length || wrong.length) {
     console.error(
       `win.mjs: ${wrong.join("\n") || "it needs at least one step"}\nusage: node herdr-app/win.mjs [--demo] <step>..., where the steps are at the top of that file`,
@@ -237,7 +255,9 @@ async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
     herdr("shot", frameFile);
     return readFileSync(frameFile);
   };
-  let last = null; // The frame the last step ended on, so the next needs no shot of its own to compare with.
+  let last = null, // The frame the last step ended on, so the next needs no shot of its own to compare with.
+    timed = false, // Whether the step at work is followed by a shot at a time of its own.
+    pressed = 0;
   const drawn = (before, more = {}) => {
     const got = settle({ shoot, now: () => Date.now(), quietMs: QUIET, before, ...more });
     if (got.empty) console.log("  what it opened is still empty after 10 seconds");
@@ -248,6 +268,11 @@ async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
   const press = async (act, more) => {
     const before = last ?? shoot();
     const said = await act();
+    pressed = Date.now();
+    if (timed) {
+      last = null;
+      return said;
+    }
     if (!drawn(before, more).changed) console.log("  nothing on the page changed by more than a small mark");
     return said;
   };
@@ -329,6 +354,7 @@ async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
   try {
     for (const [i, step] of steps.entries()) {
       const began = Date.now();
+      timed = steps[i + 1]?.after !== undefined;
       if (step.name === "close") {
         await tryIt("down", at);
         last = null;
@@ -380,8 +406,16 @@ async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
             });
         } else if (name === "still")
           drawn(null, { quietMs: step.seconds * 1000, timeoutMs: step.seconds * 1000 + 10_000 });
+        else if (name === "hold") herdr("do", `try-safe.hold=${step.seconds}`);
         else if (name === "shot") {
-          const png = last ?? drawn(null).png;
+          if (step.after !== undefined) {
+            await new Promise((done) => setTimeout(done, pressed + step.after * 1000 - Date.now()));
+            last = null;
+          }
+          const at = Date.now(),
+            png = step.after === undefined ? (last ?? drawn(null).png) : shoot();
+          if (at - pressed > step.after * 1000 + 100)
+            console.log(`  taken ${((at - pressed) / 1000).toFixed(1)}s after`);
           mkdirSync(dirname(resolve(step.file)), { recursive: true });
           writeFileSync(step.file, step.part ? encodePng(cut(decodePng(png), step.part)) : png);
         }

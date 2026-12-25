@@ -3,6 +3,7 @@
 //
 //   node vitals.mjs   { at, cpu, count, programs: [{ name, cpu }], ram: { used, total }, disk: { free, total },
 //                       network: { down, up }, gpu: { used, memory: { used, total }, heat, watts } }
+//   node vitals.mjs quick   the same with only what's there at once: ram, disk and gpu. The rest takes a list of every program.
 //
 // Shares are in percent of the whole computer, sizes in bytes, speeds in bytes a second, heat in Celsius. What a computer can't
 // say is null, and the card leaves it out. The system only counts up, so a share or a speed is the difference from the reading
@@ -191,12 +192,17 @@ export async function vitals(
     memory = memoryNow,
     disk = diskNow,
     cores = cpus().length,
+    quick = false,
+    sleep = (ms) => new Promise((done) => setTimeout(done, ms)),
   } = {},
 ) {
   const last = kept(file),
     age = last ? clock() - last.at : Infinity;
-  if (age >= 0 && age < LEAST) return last.said;
-  const [here, graphics, full] = await Promise.all([programs().catch(() => null), gpu(), memory()]),
+  // One that couldn't say how fast is there to be compared with, so the next is taken however soon it's asked for.
+  if (!quick && age >= 0 && age < LEAST && last.said.programs) return last.said;
+  // Closer together than that, two readings say nothing of how fast.
+  if (!quick && age >= 0 && age < LEAST / 2) await sleep(LEAST / 2 - age);
+  const [here, graphics, full] = await Promise.all([quick ? null : programs().catch(() => null), gpu(), memory()]),
     counts = count(),
     ms = here && last ? here.at - last.at : 0,
     was = ms >= LEAST / 2 && ms <= MOST ? last : null,
@@ -234,4 +240,4 @@ export async function vitals(
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url)))
-  process.stdout.write(JSON.stringify(await vitals()));
+  process.stdout.write(JSON.stringify(await vitals(FILE, { quick: process.argv[2] === "quick" })));

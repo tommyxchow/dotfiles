@@ -21,6 +21,15 @@ test("a step is read whole, and one with something missing or misspelled is refu
     file: "C:/my docs/a.png",
     part: [10, 20, 300, 40],
   });
+  assert.deepEqual(stepOf("shot C:/my docs/a.png 10,20,300,40 after 0.5"), {
+    name: "shot",
+    file: "C:/my docs/a.png",
+    part: [10, 20, 300, 40],
+    after: 0.5,
+  });
+  assert.deepEqual(stepOf("shot a.png after 3"), { name: "shot", file: "a.png", after: 3 });
+  assert.deepEqual(stepOf("hold 3"), { name: "hold", seconds: 3 });
+  assert.deepEqual(stepOf("hold 0"), { name: "hold", seconds: 0 });
   assert.deepEqual(stepOf("double 480,500"), { name: "double", at: [480, 500] });
   assert.deepEqual(stepOf("drag 480,500 400,500"), { name: "drag", at: [480, 500], to: [400, 500] });
   for (const bad of [
@@ -33,6 +42,9 @@ test("a step is read whole, and one with something missing or misspelled is refu
     "size big",
     "shot a",
     "still 900",
+    "hold",
+    "hold 90",
+    "shot a.png after",
     "open tc-nothing",
   ])
     assert.ok(stepOf(bad).error, bad);
@@ -67,7 +79,7 @@ test("what was saved since goes into the window, shared files before what draws 
 
 test("a refused call takes no window and starts no program", () => {
   const state = tempFolder("win");
-  for (const steps of [[], ["clik 3,4"], ["do"]]) {
+  for (const steps of [[], ["clik 3,4"], ["do"], ["hold 3", "shot a.png after 1", "click 3,4"]]) {
     const { status, stderr } = spawnSync(process.execPath, [join(here, "win.mjs"), ...steps], {
       encoding: "utf8",
       env: { ...process.env, XDG_STATE_HOME: state, HERDR_APP: "no-such-program" },

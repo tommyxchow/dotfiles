@@ -142,6 +142,7 @@ export const PARTS = {
     "usage-*-close": "Usage: close a session",
     "usage-*": "Usage: go to a session",
     "heavy-close-all": "Usage: close all that finished",
+    "leftovers-more": "Show the leftover programs that don't fit",
     "leftover-all": "Usage: end all leftover programs",
     "leftover-*": "Usage: end a leftover program",
   },

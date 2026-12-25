@@ -16,6 +16,23 @@ const TOOL = /(?:^|[\\/])(?:powershell|pwsh|osascript|pbcopy|clip)(?:\.exe)?$/i,
   OPENS = /Invoke-Item/, // A file handed to its usual program (shared/open-file.js), which would come up on the person's screen too.
   TELLS = /ToastNotification|display notification/i; // The system's own notifications, which would come up on the person's screen.
 
+// How much longer everything a panel reads takes, so what shows while it loads can be seen (win.mjs's `hold`). It's kept, so it also
+// goes for what's read right after a start. A program that writes is held with the rest, since nothing here tells it from one that reads,
+// but no key, label or file a panel writes itself.
+const HELD = "hold",
+  READS = /^(?:exec|readTextFile)$/,
+  ASKS = /^(?:get|read|ls|machine)$/; // Of `hc`.
+let held = 0,
+  later = null; // Only a view can wait in Herdr, so main.js hands this over.
+export function holds(wait) {
+  later = wait;
+  hold(localStorage.getItem(HELD));
+}
+export function hold(seconds) {
+  held = 1000 * (Number(seconds) || 0);
+  localStorage.setItem(HELD, String(held / 1000));
+}
+
 export function guard(world = globalThis) {
   if (world.__trySafe) return world.__trySafe;
   const missing = SWAPPED.filter((name) => typeof world[name] !== "function");
@@ -47,7 +64,11 @@ export function guard(world = globalThis) {
   };
   world.__clipboard_write_text = copy;
   world.__clipboard_read_text = () => copied;
-  const call = world.__host_async_call;
+  const real = world.__host_async_call,
+    call = async (from, name, ...args) => {
+      if (held && later && (READS.test(name) || (name === "hc" && ASKS.test(args[0]?.[0])))) await later(held);
+      return real(from, name, ...args);
+    };
   world.__host_async_call = (from, name, ...args) => {
     if (
       from === "herdr" &&

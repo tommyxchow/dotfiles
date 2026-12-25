@@ -3,7 +3,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod } from "../test/fake-host.mjs";
+import { find, host, loadMod, style, text } from "../test/fake-host.mjs";
 
 host.reset({ window: { platform: "macos", visible: true } });
 const { Wait } = await loadMod("../shared/skeleton.js");
@@ -39,4 +39,25 @@ test("a skeleton shows only on a slow read, never flashes, and always gives way 
   assert.deepEqual(showed(2000, [300, 700, 1900, 2100, 3000]), [",1", "1,0", "1,0", "0,1", ",1"]);
   assert.deepEqual(showed(410, [600, 800, 3000]), ["1,0", "0,1", ",1"], "once up it stays a moment");
   assert.deepEqual(showed(Infinity, [60_000]), ["1,0"]);
+});
+
+test("a piece that waited fades in over its bars, and can be drawn the whole time", () => {
+  const timers = [],
+    cx = { notify() {}, timer: { after: (_ms, fn) => timers.push(fn) } },
+    wait = new Wait(),
+    draw = () => wait.around("cpu", "words", () => "bars"),
+    shows = () => [text(draw()), style(find(draw(), "cpu-words"), "opacity")];
+  let here = false;
+  const next = () => timers.shift()(cx);
+  wait.start(cx, () => !here);
+  assert.deepEqual(shows(), ["words", 1]);
+  next();
+  next();
+  assert.deepEqual(shows(), ["wordsbars", 0]);
+  here = true;
+  wait.look(here, cx);
+  next();
+  assert.deepEqual(shows(), ["wordsbars", 1]);
+  next();
+  assert.deepEqual(shows(), ["words", 1]);
 });

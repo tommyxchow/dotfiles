@@ -71,6 +71,14 @@ export class Wait {
   real(el) {
     return el.opacity(this.words).transition("opacity", OVER);
   }
+  // One piece of a page or a card, with `skeleton()` over the place it takes. `el` keeps its size meanwhile, empty or not.
+  around(id, el, skeleton) {
+    return div()
+      .id(id)
+      .relative()
+      .child(this.real(div().id(`${id}-words`)).child(el))
+      .children(this.layer(`${id}-bars`, skeleton));
+  }
   layer(id, skeleton) {
     if (this.bars === null) return [];
     let drawn = null;

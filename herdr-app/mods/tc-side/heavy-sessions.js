@@ -19,6 +19,7 @@ import { duration } from "./shared/format.js";
 import { ICON, ROW, TEXT, lookOf } from "./shared/look.js";
 import { lights } from "./shared/motion.js";
 import { LOOK_MS, isShell, keeps, lookAt, shortWhy } from "./shared/session-stands.js";
+import { Wait, bar, block, fainter } from "./shared/skeleton.js";
 import { paneName } from "./shared/tab.js";
 
 // The sessions it lists: enough to find an old one, few enough to take in at once.
@@ -27,6 +28,8 @@ const CLOSER_MS = 20_000,
   LATE_MS = 7000;
 // How long what was found out stands. A merge or a commit doesn't show in a terminal.
 export const OLD_MS = 60_000;
+// The last ones stand there dimmed for this long, until they've been measured again. What a session holds changes slowly.
+const LAST_MS = 10 * 60_000;
 export const ENDS = "mods/tc-docs/x.svg";
 const CHECK = "mods/tc-side/check-bold.svg";
 
@@ -46,6 +49,37 @@ const paneOf = (address) => panes().find((one) => one.terminal === address);
 const nameOf = (k) =>
   paneName({ pane: k.address, title: k.title, ...paneOf(k.address), terminal: k.address, program: k.program }, k);
 
+// A row of either list before it's known, sized like one that is: its icon, its name, a short word and its size.
+const STANDS = 92,
+  NAMES = [132, 104, 148, 92, 118];
+export const barRows = (t, n, icon = true) =>
+  v_flex().children(
+    Array.from({ length: n }, (_, i) =>
+      fainter(h_flex(), i)
+        .h(ROW)
+        .pl(8)
+        .pr(2 + ROW + 8)
+        .gap(8)
+        .items_center()
+        .child(
+          h_flex()
+            .flex_1()
+            .min_w(0)
+            .gap(4)
+            .children(icon ? [block(t, ICON, ICON, 4)] : [])
+            .child(bar(t, NAMES[i % NAMES.length], TEXT, LINE_PX)),
+        )
+        .child(bar(t, icon ? STANDS : 40, TEXT, LINE_PX).flex_none())
+        .child(
+          h_flex()
+            .w(SIZE_PX)
+            .flex_none()
+            .justify_end()
+            .child(bar(t, 44, TEXT, LINE_PX)),
+        ),
+    ),
+  );
+
 export class HeavySessions {
   // `cards` has the card `id` this is in, and `run` starts machine.mjs.
   constructor(cards, id, run) {
@@ -54,6 +88,10 @@ export class HeavySessions {
     this.pids = new Map();
     this.said = new Map();
     this.twice = new Twice();
+    this.wait = new Wait();
+    this.seen = new Map(); // By address, the wait for how it stands.
+    this.at = 0; // When the card opened.
+    this.order = null; // The ones it lists, from the first it knew until it opens again, so no row changes place under the pointer.
     this.finding = false; // Whether it's being found out, and whether the card opened again meanwhile.
     this.again = false;
   }
@@ -63,13 +101,22 @@ export class HeavySessions {
     return terminals().filter((k) => k.state === "live" && !k.address.includes("/"));
   }
 
-  // As the card opens. It keeps the rows it opened with, so ones from a while ago would stand there as if they were now's, and
-  // an old "Finished" would be closed on.
+  // Whether what's there is from before the card opened, and too long ago to stand as if it were now's, or couldn't be measured again.
+  get isOld() {
+    return Boolean(this.held) && (this.held.failed || this.at - this.held.at > OLD_MS);
+  }
+
+  // As the card opens. An old "Finished" would be closed on, so that's never shown again.
   opened(cx, now) {
     this.twice.armed = null;
-    if (this.held && now - this.held.at > OLD_MS) this.held = null;
+    this.at = now;
+    this.order = null;
+    if (this.held && now - this.held.at > LAST_MS) this.held = null;
     for (const [address, { at }] of this.said) if (now - at > OLD_MS) this.said.delete(address);
     this.again = true;
+    this.wait = new Wait();
+    this.seen.clear();
+    if (cx) this.wait.start(cx, () => !this.held);
     if (!cx || this.finding) return;
     this.finding = true;
     cx.spawn(async (cx) => {
@@ -177,17 +224,19 @@ export class HeavySessions {
     const { held } = this,
       all = this.sessions(),
       live = new Map(all.map((k) => [k.address, k])),
-      rows = this.cards.asOpened(
-        this.id,
-        held ? "rows" : "none",
-        (held?.by ?? []).filter(({ address }) => live.has(address)).slice(0, MOST),
-      ),
-      waits = Math.min(MOST, live.size),
-      none = !live.size
-        ? "No sessions on this computer"
-        : held
-          ? "Couldn't measure the sessions"
-          : "Measuring each session…";
+      room = this.cards.asOpened(this.id, "room", Math.max(1, Math.min(MOST, live.size))),
+      none = !live.size ? "No sessions on this computer" : held ? "Couldn't measure the sessions" : "";
+    // One that started since goes under them, where it moves none.
+    if (held && (!this.order?.length || held.at >= this.at)) {
+      const listed = new Set(this.order?.map(({ address }) => address));
+      this.order = [
+        ...(this.order ?? []),
+        ...held.by.filter(({ address }) => live.has(address) && !listed.has(address)),
+      ].slice(0, room);
+    }
+    const sizes = new Map(held?.by.map((one) => [one.address, one])),
+      rows = (this.order ?? []).map((one) => sizes.get(one.address) ?? one);
+    if (t.motion?.cx) this.wait.look(Boolean(held), t.motion.cx);
     return v_flex()
       .child(
         h_flex()
@@ -200,13 +249,45 @@ export class HeavySessions {
       .child(
         v_flex()
           .mx(-8)
-          .min_h((held ? rows.length || 1 : Math.max(1, waits)) * ROW)
-          .children(
-            rows.length
-              ? rows.map((one) => this.row(t, one, live.get(one.address), all, now))
-              : [h_flex().h(ROW).px(8).items_center().text_color(t.dim).child(none)],
+          .child(
+            this.wait.around(
+              "heavy",
+              v_flex()
+                .min_h(room * ROW)
+                .children(
+                  rows.length
+                    ? rows.map((one) => this.row(t, one, live.get(one.address), all, now))
+                    : [h_flex().h(ROW).px(8).items_center().text_color(t.dim).child(none)],
+                ),
+              () => barRows(t, live.size ? room : 0),
+            ),
           ),
       );
+  }
+  // How one stands, which takes longer to find out than what it holds, and until then a bar where that will be.
+  standing(t, address, waits, el) {
+    const cx = t.motion?.cx;
+    let wait = this.seen.get(address);
+    if (waits && !wait && cx) {
+      this.seen.set(address, (wait = new Wait()));
+      wait.start(cx, () => {
+        const all = this.sessions(),
+          k = all.find((one) => one.address === address);
+        return this.finding && Boolean(k) && this.stands(k, all).why === "unseen";
+      });
+    }
+    if (!wait) return el;
+    if (cx) wait.look(!waits, cx);
+    if (!waits && wait.bars === null) {
+      this.seen.delete(address);
+      return el;
+    }
+    return wait.around(`usage-${address}-seen`, el, () =>
+      h_flex()
+        .size_full()
+        .justify_end()
+        .child(bar(t, STANDS, TEXT, LINE_PX)),
+    );
   }
 
   // For two or more that are done with, the sidebar's own "Close finished", which lists them and looks at each again first.
@@ -260,7 +341,9 @@ export class HeavySessions {
       { why, note } = k ? this.stands(k, all) : {},
       done = Boolean(k) && !why,
       // Nothing looks at one that took a turn since the card opened.
-      reason = why && (why === "unseen" && !this.finding ? "Not checked" : shortWhy({ why, note, program: k.program })),
+      unseen = why === "unseen",
+      looks = unseen && this.finding && !armed,
+      reason = why && (unseen && !this.finding ? "Not checked" : shortWhy({ why, note, program: k.program })),
       says = !k
         ? "Closed"
         : armed
@@ -308,7 +391,7 @@ export class HeavySessions {
             .items_center()
             .text_color(armed ? t.error_words : done ? t.finished_words : t.dim)
             .when(done && !armed, (el) => el.child(svg(CHECK).size(12).flex_none().text_color(t.finished)))
-            .child(says),
+            .child(this.standing(t, address, looks, looks ? div().w(STANDS).child("\u00a0") : says)),
         )
         // The question takes the size's room, so the name it's about isn't cut to make it.
         .children(
@@ -316,12 +399,14 @@ export class HeavySessions {
             ? []
             : [
                 h_flex()
+                  .id(`${id}-held`)
                   .flex_none()
                   .min_w(SIZE_PX)
                   .justify_end()
                   .h(LINE_PX)
                   .line_height(`${LINE_PX}px`)
                   .when(!k, (el) => el.opacity(0))
+                  .when(this.isOld, (el) => el.text_color(t.dim))
                   .child(figures(sized(bytes), TEXT)),
               ],
         )

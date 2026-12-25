@@ -1219,10 +1219,19 @@ const WORKERS = {
       "Card about usage",
       (t, v) => {
         const now = Date.now();
-        Object.assign(v.made, { vitals: { ...VITALS, at: now }, tried: true });
-        return [["Both limits", surface(t, v.made.card(t, limitsAt(now), now))]];
+        const { full, first } = v.made;
+        Object.assign(full, { vitals: { ...VITALS, at: now }, tried: true });
+        full.heavy.held = { at: now, swap: { used: 2.9 * 2 ** 30, total: 22 * 2 ** 30 }, by: [] };
+        full.leftovers.found = { at: now, all: [] };
+        // As it opens the first time, with its bars up.
+        Object.assign(first, { machine: { busy: 23, memory: 71 }, tried: true, last: null });
+        for (const wait of [first.rates, first.first, first.heavy.wait, first.leftovers.wait]) wait.bars = 1;
+        return [
+          ["Both limits", surface(t, full.card(t, limitsAt(now), now))],
+          ["Nothing measured yet", surface(t, first.card(t, limitsAt(now), now))],
+        ];
       },
-      { make: (cx) => new Usage(cx, false) },
+      { make: (cx) => ({ full: new Usage(cx, false), first: new Usage(cx, false) }) },
     ),
     part("A push that failed", (t) => {
       const at = Date.now(),

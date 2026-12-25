@@ -135,6 +135,35 @@ test("the first reading can't say how fast, the next one can, and one from befor
   assert.deepEqual([without.count, without.programs, without.disk], [null, null, { free: 1, total: 2 }]);
 });
 
+test("the reading after one that couldn't say how fast is a new one, however soon it's asked for", async () => {
+  const file = join(tempFolder("vitals-soon-"), "vitals.json");
+  let time = NOW,
+    asked = 0;
+  const read = (more = {}) =>
+    vitals(file, {
+      clock: () => time,
+      programs: async () => ({
+        at: time,
+        network: { down: asked * 700, up: 0 },
+        programs: [[7, "a", asked++, "node"]],
+      }),
+      gpu: async () => null,
+      memory: async () => 50,
+      disk: () => ({ free: 1, total: 2 }),
+      count: () => ({ idle: asked * 25, total: asked * 100 }),
+      cores: 2,
+      ...more,
+    });
+  assert.equal((await read()).programs, null);
+  time += 200; // As quick as a Mac is, where two so close say nothing, so it waits for the rest of half a second.
+  const next = await read({ sleep: async (ms) => (time += ms + 200) });
+  assert.deepEqual([asked, next.network, next.programs.length], [2, { down: 1000, up: 0 }, 1]);
+  time += 100;
+  const quick = await read({ quick: true });
+  assert.deepEqual([asked, quick.programs, quick.count, quick.disk], [2, null, null, { free: 1, total: 2 }]);
+  assert.deepEqual(await read(), next, "a quick one isn't kept, since it has nothing to compare with");
+});
+
 test("on this computer it finds the programs, the memory and the disk", async () => {
   const file = join(tempFolder("vitals-real-"), "vitals.json");
   // PowerShell's first start on a busy CI machine can take longer than a reading may, and then the card reads again too.
