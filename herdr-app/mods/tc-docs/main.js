@@ -1553,6 +1553,9 @@ export default class Docs extends View {
       // Its card opens first, and the box is there from the draw after.
       if (page === HOME) this.home.asks.open = this.home.typing.found(typed.was)?.id ?? this.home.asks.open;
       if (!(page === HOME ? this.home.typing : this.writing).typeOn(typed, overdue, cx)) return cx.notify();
+    } else if (box === "request" && there && page === HOME) {
+      this.home.list.turn(typed.was.request, true); // As for a question's card.
+      if (!this.home.notes.typeOn(typed, overdue, cx)) return cx.notify();
     } else if (box === "doc" && doc && there) {
       this.search.open = true;
       keeps.give(typed, this.search.input, (words) => {
@@ -2382,7 +2385,7 @@ export default class Docs extends View {
   keepTyped() {
     if (this.doc()) this.answers.keepNotes(this.doc());
     this.comments.keep();
-    for (const { own } of [this.home.typing, this.writing]) own.keep();
+    for (const { own } of [this.home.typing, this.home.notes, this.writing]) own.keep();
   }
   // Back opens a closed doc again.
   close(key, cx) {

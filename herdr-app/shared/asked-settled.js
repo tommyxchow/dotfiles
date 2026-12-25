@@ -1,18 +1,22 @@
 // What you settle yourself on Home or in the Inbox: a request you don't need any more, one you did yourself, or your part of one (`did`),
 // which its session checks next, or one for later (`later`), which is only remembered here (request-do.js). The rest is saved at once
 // (`activity ask`, bin/activity.mjs), and its row says so in its place for a moment, with an Undo, before it folds away. Both places have a
-// list of their own here, and each hears at once what was pressed in the other (`SETTLED`).
+// list of their own here, and each hears at once what was pressed in the other (`SETTLED`). What you typed along with it (request-notes.js) is
+// saved in the same go, so it's a draft again when that fails or is taken back.
 
 import { exec, home, notify } from "herdr";
 import { bringBack, putAway } from "./request-do.js";
+import { draftOf, keepDraft, notesOut, post, unpost, wentOut } from "./request-notes.js";
 import { tell, told, wake } from "./tell.js";
 
 const STAYS_MS = 8000,
   LATE_MS = 2000, // A page out of sight runs no timers, so one this far past its time is gone by the next draw.
   READ_MS = 30_000, // By then the log has been read again since something was saved, on a full PC too.
   SAVE_MS = 20_000;
-export const SETTLES = { dropped: "Not needed", done: "Marked as done", did: "You did it", later: "Back tomorrow" };
-// The last presses, the oldest first: { ask, as, until, undoes, sent }, which every list takes as they are. `ask` is as it stood, `as` null
+const SETTLES = { dropped: "Not needed", done: "Marked as done", did: "You did it", later: "Back tomorrow" };
+// What its row says, `words` being what you typed with it.
+const saysOf = ({ as, words }) => `${SETTLES[as]}${words ? ", with your note" : ""}`;
+// The last presses, the oldest first: { ask, as, words, until, undoes, sent }, which every list takes as they are. `ask` is as it stood, `as` null
 // for one brought back, and `sent` is filled in as it goes: { began, saved, failed }.
 export const SETTLED = "tc.asks.settled";
 // Those still to be saved, the oldest first, one after another whichever place each was pressed in, so an Undo never gets there before what it
@@ -20,21 +24,36 @@ export const SETTLED = "tc.asks.settled";
 const DEAD_MS = SAVE_MS + 5000; // One that began this long ago has ended, with nobody left to hear how.
 const queue = (globalThis.tcSettling ??= []);
 
+// What was typed with a press goes out once that's saved, and is a draft again when it's taken back. The check of one you did has it from the log.
+// It's posted as `saving` before that, since a reload meanwhile leaves nobody who hears that it's saved.
+const posts = ({ ask, as, words, until }, saving) => as !== "did" && post(ask, as, words, until - STAYS_MS, saving);
+function goesOut(press) {
+  wentOut(press.ask.number, press.words);
+  posts(press, false);
+}
+function comesBack({ ask, words }) {
+  const had = draftOf(ask.number).trim();
+  unpost((note) => note.number === ask.number && note.words === words);
+  if (had !== words) keepDraft(ask.number, had ? `${words}\n${had}` : words);
+}
+
 export class Settled {
   constructor() {
     // By its number: { press, leaves, left, went, timed }. `went` once the log had it.
     this.it = new Map();
-    // What was pressed longer ago has gone everywhere.
-    this.seen = new Set((told(SETTLED) ?? []).filter(({ as, until }) => !as || until < Date.now()));
+    // What was pressed longer ago has gone everywhere, and so has one that was taken back.
+    const all = told(SETTLED) ?? [],
+      undone = new Set(all.map(({ undoes }) => undoes));
+    this.seen = new Set(all.filter((press) => !press.as || undone.has(press) || press.until < Date.now()));
   }
 
   // The second click of a double one is on a row that has gone already, and the log would refuse it. One that
   // came back since is another.
-  settle(ask, as, cx, folds) {
+  settle(ask, as, cx, folds, words = "") {
     this.take();
     const was = this.it.get(ask.number)?.press;
     if (was?.as && was.ask.at === ask.at && was.ask.stands === ask.stands) return;
-    this.press({ ask, as, until: Date.now() + STAYS_MS, undoes: null, sent: {} }, cx);
+    this.press({ ask, as, words, until: Date.now() + STAYS_MS, undoes: null, sent: {} }, cx);
     this.look(cx, () => folds);
   }
   undo(ask, cx) {
@@ -43,18 +62,25 @@ export class Settled {
     if (!undoes?.as) return;
     this.press({ ask: undoes.ask, as: null, until: undoes.until, undoes, sent: {} }, cx);
   }
+  // One you put away, for good. Words that haven't gone yet are a draft again.
+  bringBack(ask, cx) {
+    const unsent = notesOut().find((note) => note.number === ask.number && note.as === "later" && !note.began);
+    if (!unsent) return bringBack(ask);
+    const undoes = { ask, as: "later", words: unsent.words, until: unsent.at + STAYS_MS, sent: {} };
+    this.press({ ask, as: null, until: Date.now(), undoes, sent: {} }, cx);
+  }
   press(press, cx) {
     const now = Date.now();
     tell(SETTLED, [...(told(SETTLED) ?? []).filter(({ until }) => now < until + READ_MS), press]);
     this.take();
     const { as, undoes } = press,
       isLater = (as ?? undoes.as) === "later";
-    if (isLater) {
-      (as ? putAway : bringBack)(press.ask);
-      Object.assign(press.sent, { began: now, saved: now });
-    }
+    const isHere = isLater && !(press.words || undoes?.words); // Nothing to save.
+    if (isLater) (as ? putAway : bringBack)(press.ask);
+    if (isHere) Object.assign(press.sent, { began: now, saved: now });
+    if (undoes?.words) comesBack(undoes);
     wake(SETTLED);
-    if (isLater) return;
+    if (isHere) return;
     queue.push(press);
     this.save(cx);
   }
@@ -104,15 +130,19 @@ export class Settled {
     }
     const [press] = queue;
     if (!press) return;
-    const { ask, as, sent } = press;
+    const { ask, as, words, undoes, sent } = press,
+      isLater = (as ?? undoes?.as) === "later",
+      isLatest = () => (told(SETTLED) ?? []).findLast((one) => one.ask.number === ask.number) === press;
     sent.began = now;
+    if (words && isLatest()) posts(press, true);
     cx.spawn(async (cx) => {
       const file = `${home().replace(/\\/g, "/")}/.local/bin/activity`,
         args = [
           file,
           "ask",
           String(ask.number),
-          ...(as === "did" ? ["working", "--did", "--own"] : as ? [as, "--own"] : ["back"]),
+          ...(isLater ? ["--own"] : as === "did" ? ["working", "--did", "--own"] : as ? [as, "--own"] : ["back"]),
+          ...(words || isLater ? [`--note=${words ?? ""}`] : []),
         ];
       const { code, stderr } = await exec("node", args, { timeout: SAVE_MS }).catch((err) => ({
         code: 1,
@@ -120,17 +150,28 @@ export class Settled {
       }));
       Object.assign(sent, { failed: code !== 0, saved: Date.now() });
       this.save(cx);
-      if (code === 0) return;
+      const isLast = isLatest();
+      if (code === 0) {
+        if (words && isLast) goesOut(press);
+        return;
+      }
+      if (undoes?.words) goesOut(undoes);
+      else if (words && isLast) comesBack(press);
+      if (as && isLater && isLast) bringBack(ask);
       console.log(`activity ask ${ask.number} ${args[3]}: ${stderr.trim().split("\n")[0]}`);
       wake(SETTLED);
-      if ((told(SETTLED) ?? []).findLast((one) => one.ask.number === ask.number) !== press) return;
+      if (!isLast) return;
       notify({
         title: !as
           ? "Couldn't bring that back"
           : as === "did"
             ? "Couldn't save that you did it"
-            : "Couldn't take that off your requests",
-        body: as ? `${ask.title} is still there. Try again.` : `${ask.title} is off your requests.`,
+            : isLater
+              ? "Couldn't save your note"
+              : "Couldn't take that off your requests",
+        body: as
+          ? `${ask.title} is still there${words ? ", with your note" : ""}. Try again.`
+          : `${ask.title} is off your requests.`,
         level: "warning",
       });
       cx.notify();
@@ -156,7 +197,7 @@ export class Settled {
           continue;
         }
         one.left ||= (one.leaves && !folding(number)) || now > until + LATE_MS;
-        if (!one.left) all.set(number, { ...ask, settled: as, leaves: Boolean(one.leaves) });
+        if (!one.left) all.set(number, { ...ask, settled: as, says: saysOf(one.press), leaves: Boolean(one.leaves) });
         else if (as === "later") this.it.delete(number); // Its row says it was put away from here on.
         else if (had && !stood) all.set(number, had); // Marked as done, it's under what finished today.
         else all.delete(number);

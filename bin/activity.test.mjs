@@ -2338,6 +2338,40 @@ test("one with steps goes to its session once they did their part, and comes bac
   assert.match(ask("1", "needs-you", "x", ...Array(9).fill(["--step", "a"]).flat()).stderr, /8 steps are the most/);
 });
 
+test("what they typed along with a press on a request stays with it word for word, and goes as that is taken back", () => {
+  const home = temp(),
+    ask = (...args) => cli(["ask", ...args], { home }),
+    dir = join(home, ".local/state/activity"),
+    texts = () =>
+      readdirSync(dir).map((name) => (name.endsWith(".jsonl") ? readFileSync(join(dir, name), "utf8") : "")),
+    now = () => asksOf(linesIn(texts()), true)[0],
+    words = 'I said "later".\n`all` of it\n- and a dash';
+  ask("Allow the sites", "needs-you", "Do it", "--by", "nav", "--step", "Open Settings");
+  assert.match(ask("1", "working", "--did", "--note", "x").stderr, /which writes it down itself/, "not a session's");
+  const stood = now();
+
+  assert.equal(ask("1", "--own", `--note=${words}`).status, 0);
+  assert.deepEqual([now().note.as, now().note.words], ["later", words]);
+  assert.deepEqual({ ...now(), note: undefined }, { ...stood, note: undefined }, "nothing else of it is another");
+  assert.match(ask().stdout, /they wrote: I said "later"\. `all` of it - and a dash/);
+  ask("1", "--own", "--note=");
+  assert.deepEqual(now(), stood);
+
+  ask("1", "working", "--did", "--own", "--note=--two");
+  const { note, did } = now();
+  assert.deepEqual(note, { as: "did", words: "--two", at: did });
+  assert.deepEqual(asksOf(linesIn([`${JSON.stringify(askLine(now()))}\n`]))[0].note, note, "also on the next day");
+  ask("1", "live", "It works");
+  assert.deepEqual(now().note, note, "it stays beside it once that's done");
+  ask("1", "needs-you", "Once more", "--step", "Open Settings");
+  ask("1", "working", "--did", "--own");
+  ask("1", "back");
+  ask("1", "dropped", "--own", "--note=Not mine");
+  assert.deepEqual([now().stands, now().note.as, now().note.words], ["dropped", "dropped", "Not mine"]);
+  ask("1", "back");
+  assert.deepEqual(now().note, note);
+});
+
 test("a check that failed comes back for one with only steps, and a close doesn't settle what they say they did", () => {
   const home = temp(),
     ask = (...args) => cli(["ask", ...args], { home }),

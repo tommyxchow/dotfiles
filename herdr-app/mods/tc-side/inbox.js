@@ -74,7 +74,8 @@ import { requestKey, requestRow } from "./request-rows.js";
 import { Picks } from "./picks.js";
 import { Checks } from "./did.js";
 import { openOut } from "./shared/outward.js";
-import { TURNS, bringBack, isPutAway, start } from "./shared/request-do.js";
+import { TURNS, isPutAway, start } from "./shared/request-do.js";
+import { RequestWords } from "./shared/request-words.js";
 import { nameWeight, taskWords } from "./shared/names.js";
 import { CHANGE, manyRow, opensLine, pickItems, pickRow } from "./shared/pick-rows.js";
 import { SIDEBAR, findNode } from "./shared/sidebar.js";
@@ -461,6 +462,14 @@ export class Inbox {
       left: () => {
         if (this.card.open && !this.card.peek) this.card.handle.focus();
       },
+    });
+    // The same box under an open request's buttons.
+    this.notes = new RequestWords({
+      send: (ask, cx) => this.settleRequest(ask, "did", cx),
+      left: () => this.own.gaveUp(),
+      redraw: (cx) => cx.notify(),
+      keeps,
+      where: () => ({ card: this.card.open }),
     });
     this.saysIt = new Map(); // What each Send was drawn for (`saysOf`), by its question, or null for the one that sends all.
     this.asking = null; // The card over a row you're answering in, once you've pressed something in it: { name, from }, `from` being where you were.
@@ -1574,6 +1583,9 @@ export class Inbox {
     if (!narrow && this.card.open) this.shut();
     if (!narrow && this.peeks.on) this.peeks.reset();
     if (!narrow) this.cards.standIn(null);
+    const isIn = narrow ? this.card.open : !this.folded();
+    this.notes.last = this.todo;
+    this.notes.look(isIn ? this.answers().requests.filter(({ number }) => number === this.todo) : [], cx);
     if (this.wasTyping || this.own.strays(this.answers().groups) || this.answering.owes(this.answers().groups))
       cx?.timer.after(0, (cx) => this.write(cx));
     const part = v_flex()
@@ -1703,7 +1715,11 @@ export class Inbox {
       answering.bringBack(groups);
       cx.notify();
     }
-    if (back && !back.to) {
+    if (back && !back.to && back.was.box === "request") {
+      if (back.was.card && this.narrow && !this.card.open) this.showCard(true, cx);
+      this.notes.typeOn(back, keeps.overdue(back), cx);
+      cx.notify();
+    } else if (back && !back.to) {
       const { id: had, ask: was, card } = back.was,
         all = groups.flatMap((group) => group.asks.map((ask) => ({ group, ask })));
       // HQ or its doc can have written it another way as the sidebar was started over.
@@ -1966,7 +1982,7 @@ export class Inbox {
     }
     // Going to another window takes the keyboard from it too, and that's no reason to close what you're writing in. Herdr says
     // it's gone just before the window is behind, and back just after it's in front, so one look without it isn't enough.
-    if (card.handle.is_focused() || this.own.focused) {
+    if (card.handle.is_focused() || this.own.focused || this.notes.own.focused) {
       card.held = true;
       card.without = 0;
     } else if (window()?.active === false) card.without = 0;
@@ -3961,12 +3977,14 @@ export class Inbox {
   openRequest({ number }, cx) {
     this.todo = this.todo === number ? null : number;
     this.cards.reset();
+    this.notes.own.keep();
     if (this.todo) this.reveal = `request ask-${number}`;
     cx.notify();
   }
   settleRequest(ask, as, cx) {
+    const words = as === "done" ? "" : this.notes.take(ask);
     this.todo = null;
-    this.settled.settle(ask, as, cx, (cx) => cx.notify());
+    this.settled.settle(ask, as, cx, (cx) => cx.notify(), words);
     this.changed(cx);
   }
   // One press for its words and its page. Its steps are in sight for when you're there, and its button says "I've done it" a moment later.
@@ -3979,7 +3997,7 @@ export class Inbox {
     cx.timer.after(TURNS, (cx) => this.changed(cx));
   }
   bringBack(ask, cx) {
-    bringBack(ask);
+    this.settled.bringBack(ask, cx);
     this.changed(cx);
   }
   undoRequest(ask, cx) {
@@ -3994,6 +4012,11 @@ export class Inbox {
   }
   hqAt() {
     return hqTerminal()?.address ?? null;
+  }
+  // As tall as a question's.
+  noteBox(t, name, ask) {
+    const sizes = { padX: BOX_X, padY: BOX_Y, gap: GAP, line: LINE_PX, mark: LETTER_PX };
+    return this.notes.box(t, name, ask, (press) => press, sizes);
   }
   goTo(address, cx) {
     this.leave(cx, () => goTo(address));

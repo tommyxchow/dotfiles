@@ -35,7 +35,8 @@
 //                                 many as you like, and their answers settle it. They can let one go there, which `back` takes back.
 //                                 `--step "<words>"`, as many as eight, lists what to do in order, naming each menu and field. Once
 //                                 they press "I've done it" it's `working --did`, and the session it's from is told to check it: `live`
-//                                 if it's right, or `needs-you "<what's missing>"`, which keeps its words, page and steps.
+//                                 if it's right, or `needs-you "<what's missing>"`, which keeps its words, page and steps. What they typed
+//                                 along with that press, or with "Not now" or "Not needed", is `--note`, which only Herdr writes.
 //
 //   activity summary "<what's different now>" [--next "<what's coming>"] [--you "<what needs them>"] [--day YYYY-MM-DD]
 //                                 the day in a few words, on top of it in Activity. The last one of a day stands. A day past
@@ -346,6 +347,7 @@ function ask(args, now = Date.now()) {
       did: { type: "boolean" },
       question: { type: "string", multiple: true },
       own: { type: "boolean" },
+      note: { type: "string" },
     },
   });
   const [what, stands, more, ...rest] = positionals,
@@ -356,7 +358,7 @@ function ask(args, now = Date.now()) {
     // As Home has it: one they've answered is with its session again, though nobody has marked it.
     for (const one of heardIn(asks, answersOf(linesIn(dayTexts(logDir()))), needingDocs()))
       console.log(
-        `${String(one.number).padStart(4)}  ${one.stands.padEnd(9)}  ${[`${one.title}${one.by ? ` (${one.by})` : ""}`, one.more, ...one.links].filter(Boolean).join(" | ")}`,
+        `${String(one.number).padStart(4)}  ${one.stands.padEnd(9)}  ${[`${one.title}${one.by ? ` (${one.by})` : ""}`, one.more, one.note && `they wrote: ${oneLine(one.note.words)}`, ...one.links].filter(Boolean).join(" | ")}`,
       );
     const gone = letGo().filter(({ at }) => dayOf(at) === dayOf(now));
     if (gone.length) console.log("They let these go on Home today, so leave them:");
@@ -444,6 +446,8 @@ function ask(args, now = Date.now()) {
     throw new Misuse(
       "--did says they did their part of one that needs them, so it goes with that one's number and `working`",
     );
+  if (values.note !== undefined && !(numbered && values.own))
+    throw new Misuse("--note is what they typed along with a press in Herdr, which writes it down itself");
   // One a session writes down itself is that session's. HQ writes down everyone's, so its own name says nothing.
   const me = was || values.by !== undefined ? null : myTerminal(),
     by = values.by ?? (me && me.labels?.["tc.agent"] !== "hq" ? nameOf(me) : "");
@@ -473,6 +477,10 @@ function ask(args, now = Date.now()) {
         more: says || `You did your part, and ${/^hq$/i.test(was.by || "hq") ? "HQ" : was.by} checks it`,
       }),
       ...(questions && { questions }),
+      // With neither where it stands it's what they said with "Not now", and none at all takes that back.
+      ...(values.note !== undefined && {
+        note: { as: values.did ? "did" : (stands ?? "later"), words: values.note.trim() },
+      }),
       ...(values.own && { own: true }),
     },
     change = (one, fields) => appendAsk({ id: one.id, asked: new Date(one.asked).toISOString(), ...fields }, now, one);

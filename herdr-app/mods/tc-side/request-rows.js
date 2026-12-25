@@ -7,7 +7,6 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { ASK_LINKS_MOST } from "./shared/activity.js";
 import { fileOf, follow, linkName } from "./shared/activity-view.js";
-import { SETTLES } from "./shared/asked-settled.js";
 import { isTwice, textButton } from "./shared/buttons.js";
 import { day } from "./shared/format.js";
 import { sentences } from "./shared/gist.js";
@@ -185,6 +184,8 @@ function body(inbox, t, ask, presses) {
               .children(some),
           ),
       )
+      // It's there at the end, since what you type goes with any of the three.
+      .child(inbox.noteBox(t, name, ask).mt(6))
   );
 }
 
@@ -205,8 +206,9 @@ export function requestRow(
     presses = off ? [] : pressesOf(inbox, t, ask, owner),
     [first] = presses,
     { first: line, rest } = inbox.linesOf(ask.title, room, off ? 0 : ICON + GAP),
+    draft = off || open ? "" : inbox.notes.wordsOf(ask).replace(/\s+/g, " "),
     says = settled
-      ? SETTLES[settled]
+      ? ask.says
       : gone
         ? "No longer needed"
         : done
@@ -215,7 +217,9 @@ export function requestRow(
             ? checkSays(check)
             : open
               ? ""
-              : missedSays(ask).replace(/\s+/g, " "),
+              : draft // What a press on this row's end sends has to be in sight.
+                ? `Your note: ${draft}`
+                : missedSays(ask).replace(/\s+/g, " "),
     // With nobody there to check it, you can say yourself that it's right.
     quiet =
       done || leaves || gone

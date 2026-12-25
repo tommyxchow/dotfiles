@@ -24,6 +24,7 @@ import { dear, turning } from "../../test/turning.mjs";
 const { HOME_ANSWERS, NEEDS, TO_SEND, WORK, homeData } = await loadMod("../shared/home-data.js");
 const { saveKept, tell, tellKept, told } = await loadMod("../shared/tell.js");
 const { ACTIVITY_DIR, dayOf } = await loadMod("../shared/activity.js");
+const { keepDraft } = await loadMod("../shared/request-notes.js");
 const { isAside, isResting, newsIn, sayAtRest, setAside, takeBack, tomorrow } = await loadMod("../shared/at-rest.js");
 const { cheer } = await loadMod("../shared/cheer.js"),
   { labelOf } = await loadMod("../shared/worn.js");
@@ -526,7 +527,7 @@ async function requested(
       if (args[1] === "arrived") return { code: 0, stdout: state.arrived() };
       if (command !== "node" || args[1] !== "ask") return new Promise(() => {});
       calls.push(args.slice(2).join(" "));
-      return { code: saves(args), stdout: "", stderr: "disk is full" };
+      return { code: await saves(args), stdout: "", stderr: "disk is full" };
     },
     readTextFile: async (path) => (path.endsWith("board.md") ? board : readFileSync(path, "utf8")),
     ...state,
@@ -855,7 +856,7 @@ test("who asked is told once that you did your part, HQ when that one has ended,
   await there.settle();
   assert.equal(sent.length, 1, "it can be starting again");
   const { checks } = there.side.inbox;
-  checks.gone.set(1, checks.gone.get(1) - 120_000);
+  checks.gone.set("1", checks.gone.get("1") - 120_000);
   look(there);
   await until(() => sent.length === 2);
   assert.equal(sent[1][1], "hq");
@@ -876,7 +877,7 @@ test("who asked is told once that you did your part, HQ when that one has ended,
 });
 
 // One you did your part of, while `ends` holds what is being sent.
-const checking = async (by, workers, more = {}, many = 1) => {
+const checking = async (by, workers, { note = null, ...more } = {}, many = 1) => {
   const sent = [],
     ends = [],
     its = await requested(
@@ -887,6 +888,7 @@ const checking = async (by, workers, more = {}, many = 1) => {
         did: true,
         copy: "x",
         title: "Allow the sites",
+        ...(note && { note }),
       }),
       {
         workers,
@@ -924,6 +926,261 @@ test("it's said once with a second session of the same name, and with two that a
     assert.deepEqual(sent, [by]);
     assert.match(says(1), by === "hq" ? /HQ is checking it/ : /Nav is checking it/);
   }
+});
+
+// ---- your own words along with a request's buttons
+
+const STEPS = { by: "nav", more: "Sign in there", steps: ["Open Settings"], title: "Allow the sites" };
+// One that's open with what's typed in its box, and `press` for a button or Enter.
+async function noting(more = {}, asks = [STEPS]) {
+  const its = await requested(asks, { workers: [worker("nav")], ...more }),
+    { side, cx } = its,
+    box = () => side.inbox.notes.own.input,
+    draw = () => (its.says(1), its.later(), its.says(1));
+  // Shared state outlives a test, as it does a reload.
+  for (const key of ["tc.asks.words", "tc.asks.notes", "tc.asks.did"]) delete host.state.shared[key];
+  tell("tc.asks.settled", []);
+  globalThis.tcWrote.copies.clear();
+  const type = (words) => {
+    box().listeners.focus({}, cx);
+    box().set_value(words);
+    box().set_selected_range({ start: words.length, end: words.length });
+    box().listeners.change({}, cx);
+  };
+  return {
+    ...its,
+    box,
+    draw,
+    type,
+    open: (n = 1) => (its.click(`request-${n}-row`), draw()),
+    enter: () => {
+      type(`${box().value()}\n`);
+      box().listeners.submit({ shift: false }, cx);
+    },
+    out: () => host.state.shared["tc.asks.notes"] ?? [],
+    drafts: () =>
+      Object.fromEntries(
+        Object.entries(host.state.shared["tc.asks.words"] ?? {}).map(([number, { words }]) => [number, words]),
+      ),
+    look: async (after = 13_000) => {
+      const { now } = Date;
+      Date.now = () => now() + after;
+      side.inbox.lookAtPicks(cx);
+      Date.now = now;
+      await its.settle();
+    },
+  };
+}
+
+test("an open request has a quiet line for your own words under its buttons, and a closed one has none", async () => {
+  const { at, open, box, type, enter, calls, settle, fresh } = await noting();
+  assert.equal(at("own-request-1"), null);
+  open();
+  assert.equal(text(at("own-hint-request-1")), "Add a note to go with it");
+  at("own-request-1").handlers.on_click({}, {});
+  type("");
+  assert.equal(text(at("own-hint-request-1")), "Add a note, Enter sends it as done");
+  enter();
+  assert.match(fresh(1), /You did it\s*Undo/, "with nothing typed Enter is the button");
+  await settle();
+  assert.deepEqual(calls, ["1 working --did --own"]);
+  assert.equal(box().value(), "");
+});
+
+test("what's typed goes with whichever button is pressed, once, and isn't a draft any more after", async () => {
+  const words = 'It said "later",\nso I left `one` out\n\n- the third';
+  for (const [button, args] of Object.entries({
+    did: "1 working --did --own --note=",
+    later: "1 --own --note=",
+    dropped: "1 dropped --own --note=",
+  })) {
+    const { side, open, type, at, cx, calls, settle, drafts, out } = await noting();
+    open();
+    type(words);
+    const { on_click } = at(`request-1-${button}`).handlers;
+    on_click({}, cx);
+    on_click({}, cx);
+    const [press] = told("tc.asks.settled");
+    assert.deepEqual(drafts(), { 1: words }, "it stays one until it's saved");
+    await settle();
+    assert.deepEqual(calls, [args + words]);
+    assert.deepEqual(drafts(), {});
+    assert.deepEqual(
+      out().map(({ as, words }) => [as, words]),
+      button === "did" ? [] : [[button, words]],
+    );
+    side.inbox.undoRequest(press.ask, cx);
+    await until(() => calls.length > 1);
+    assert.deepEqual([drafts(), out()], [{ 1: words }, []], "an Undo gives the words back");
+    assert.equal(calls[1], button === "later" ? "1 --own --note=" : "1 back");
+  }
+});
+
+test("a note that couldn't be saved is back with its request, which says so", async () => {
+  for (const button of ["did", "later", "dropped"]) {
+    const notes = [],
+      { open, type, click, settle, fresh, out, box, draw } = await noting({
+        saves: () => 1,
+        notify: (note) => notes.push(note),
+      });
+    open();
+    type("Half of them");
+    click(`request-1-${button}`);
+    await settle();
+    assert.match(notes[0].body, /^Allow the sites is still there, with your note\. Try again\.$/);
+    assert.match(fresh(1), /Your note: Half of them/, "in sight on the closed row, since its button would send it");
+    open();
+    await until(() => (draw(), box().value() === "Half of them"));
+    assert.deepEqual(out(), []);
+  }
+});
+
+test("a note whose panel went while it was being saved still goes, and is no draft any more", async (t) => {
+  for (const button of ["dropped", "later", "did"]) {
+    globalThis.tcSettling?.splice(0); // The one before still holds it up.
+    const sent = [],
+      { side, cx, open, type, click, out, drafts, settle } = await noting({
+        hc: async (args) => {
+          sent.push(args);
+          return { code: 0, stdout: "", stderr: "" };
+        },
+        saves: () => new Promise(() => {}), // As nobody hears of it.
+      });
+    open();
+    type("Half of them");
+    click(`request-1-${button}`);
+    await settle();
+    assert.deepEqual(drafts(), { 1: "Half of them" });
+    const { Checks } = await loadMod("tc-side/did.js"),
+      checks = new Checks(),
+      began = Date.now(),
+      logged = {
+        ...STEPS,
+        number: 1,
+        by: "nav",
+        ...(button === "did" && {
+          stands: "working",
+          did: began,
+          note: { as: "did", words: "Half of them", at: began },
+        }),
+      },
+      look = async (after) => {
+        t.mock.method(Date, "now", () => began + after);
+        checks.look([logged], "hq", cx);
+        t.mock.restoreAll();
+        await settle();
+      };
+    if (button !== "did") {
+      await look(14_000);
+      assert.equal(sent.length, 0, "it could still turn out not to be saved");
+    }
+    await look(40_000);
+    assert.equal(sent.length, 1, button);
+    assert.match(sent[0][2], /> Half of them/);
+    await look(41_000);
+    assert.deepEqual([out(), drafts()], [[], {}], button);
+    delete host.state.shared["tc.asks.did"];
+  }
+  globalThis.tcSettling.splice(0);
+});
+
+test("a draft for a request goes on after a reload, and what was typed since is in it", async () => {
+  const { side, cx, open, type, draw } = await noting();
+  open();
+  type("The first");
+  side.inbox.notes.own.keep();
+  assert.equal(host.state.shared["tc.asks.words"][1].words, "The first");
+  type("The first two");
+  side.inbox.notes.own.keep(); // As the new copy asks it to.
+  const { InputState } = await import("../../test/fake-modules/gpui-base.mjs"),
+    again = new side.inbox.notes.constructor({ send() {}, left() {}, redraw() {}, keeps: side.inbox.notes.own.keeps });
+  const back = {
+    was: { box: "request", request: 1, words: "The first two" },
+    input: InputState.new({ value: "The first two" }),
+  };
+  assert.equal(again.typeOn(back, false, cx), false, "not before its request is there");
+  again.look([{ number: 1 }], cx);
+  assert.equal(again.typeOn(back, false, cx), true);
+  assert.equal(again.own.input.value(), "The first two");
+  draw();
+  keepDraft(1, "The first");
+  const late = new side.inbox.notes.constructor({ send() {}, left() {}, redraw() {}, keeps: { give() {} } });
+  assert.equal(late.typeOn({ ...back, was: { ...back.was, words: "The first" } }, true, cx), true);
+  assert.equal(host.state.shared["tc.asks.words"][1].words, "The first two", "with no request to go back to it's kept");
+});
+
+test("a session gets your words marked as yours, after what the button says, and with Not now only where you typed some", async () => {
+  const sent = [],
+    { open, type, click, settle, look, out } = await noting({
+      hc: async (args) => (sent.push(args), { code: 0, stdout: "", stderr: "" }),
+    });
+  open();
+  type('Only the first "two".\n\n`rest` tomorrow');
+  click("request-1-later");
+  await settle();
+  await look(0);
+  assert.deepEqual(sent, [], "not while the Undo is there");
+  await look();
+  assert.deepEqual(sent[0].slice(1, 3), [
+    "nav",
+    [
+      'I put request 1, "Allow the sites", away for now. It still needs me.',
+      "That was a button, which only says that it isn't now. It's no yes to anything else. What I typed with it is in the lines that start with >, and those are my own words:",
+      '> Only the first "two".',
+      ">",
+      "> `rest` tomorrow",
+    ].join("\n"),
+  ]);
+  await look();
+  assert.deepEqual([sent.length, out()], [1, []]);
+});
+
+test("a note waits for HQ and says so when nobody is there, and one brought back before that is a draft again", async () => {
+  const notes = [],
+    { open, type, click, settle, look, out, drafts, side, cx, calls } = await noting({
+      workers: [],
+      notify: (note) => notes.push(note),
+    });
+  host.state.terminals = [];
+  open();
+  type("Not before Monday");
+  click("request-1-later");
+  await settle();
+  await look();
+  await look();
+  assert.deepEqual(
+    notes.map(({ title, body }) => [title, body]),
+    [["Your note waits for HQ", "What you wrote on “Allow the sites” goes once HQ is open."]],
+  );
+  assert.equal(out().length, 1);
+  side.inbox.settled.it.clear();
+  side.inbox.bringBack(side.inbox.asks[0], cx);
+  await settle();
+  assert.deepEqual([out(), drafts(), calls.at(-1)], [[], { 1: "Not before Monday" }, "1 --own --note="]);
+});
+
+test("a note that doesn't get to its session says so once, is kept, and goes again", async () => {
+  let code = 1;
+  const notes = [],
+    sent = [],
+    { side, look, ended } = await checking("nav", [worker("nav")], {
+      hc: async (args) => (sent.push(args), { code, stdout: "", stderr: "no such terminal" }),
+      notify: (note) => notes.push(note),
+      note: { as: "did", words: "All but one" },
+    });
+  await look();
+  await until(() => side.inbox.checks.again.size);
+  assert.deepEqual(
+    notes.map(({ title }) => title),
+    ["Couldn't reach Nav yet"],
+  );
+  side.inbox.checks.again.clear();
+  code = 0;
+  await look();
+  await until(() => host.state.shared["tc.asks.did"]?.[1]?.sent);
+  assert.match(sent.at(-1)[2], /no yes to anything else.*\n> All but one$/s);
+  assert.equal(notes.length, 1);
+  await ended();
 });
 
 test("a reload or a second window while it's being sent sends nothing again, and one that was cut off is looked up first", async () => {

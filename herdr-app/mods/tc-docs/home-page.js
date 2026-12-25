@@ -38,6 +38,8 @@ import { LOOSE, NEEDS, STALE_MS, WORK, homeData, sayingNow, saysNow } from "./sh
 import { quiets, tell, told, wake } from "./shared/tell.js";
 import { Pressed } from "./answer-rows.js";
 import { HomeWords } from "./home-words.js";
+import { RequestWords } from "./shared/request-words.js";
+import { keeps } from "./keeps.js";
 import { textPx } from "./shared/lines.js";
 import { TEXT } from "./shared/look.js";
 import { HoverCards } from "./shared/hover-card.js";
@@ -267,6 +269,17 @@ export class HomePage {
       redraw: (cx) => cx.notify(this.views.views.get(needs.name)?.entity),
       page: () => HOME,
     });
+    // The same under an open request's buttons. `sends` has what Enter does for each of those, from the last draw.
+    this.notes = new RequestWords({
+      send: (ask) => {
+        const send = this.list.sends.get(ask.number);
+        if (send) this.onPage(send);
+      },
+      left: gaveUp,
+      redraw: (cx) => cx.notify(this.views.views.get(asked.name)?.entity),
+      keeps,
+      where: () => ({ page: HOME }),
+    });
     this.allNeeds = false;
     this.looseIn = told(LOOSE) ?? null; // As it was before an update, since the sidebar still counts by it.
     // Your requests: the groups you opened or closed yourself, the numbers of the requests unfolded, and of those whose long answer shows whole.
@@ -274,6 +287,7 @@ export class HomePage {
     this.list = {
       settled: new Settled(),
       copied: null,
+      sends: new Map(),
       hand: new ByHand(),
       open: new Set(),
       whole: new Set(),
@@ -330,6 +344,7 @@ export class HomePage {
   // As you go to another page, or while the tab is behind another.
   away(motion, cx) {
     this.typing.away();
+    this.notes.away();
     this.forgetLeaving(motion); // What's dealt with meanwhile isn't there as you come back, not even to show its check.
     this.views.away(cx);
   }
@@ -837,6 +852,7 @@ export class HomePage {
       rest: this.rest,
       asks: this.asks,
       typing: this.typing,
+      notes: this.notes,
       list: this.list,
       allNeeds: this.allNeeds,
       showAll: (on) => {

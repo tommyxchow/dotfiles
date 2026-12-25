@@ -6,7 +6,7 @@
 // the answer from the first key (`draft` in answering.js), and are kept before anything else is done with it.
 //
 // `answering` keeps the answers: the sidebar's own (tc-side/answering.js), or Docs' go-between, which hands them to that
-// (tc-docs/home-words.js).
+// (tc-docs/home-words.js). What's typed along with a request's buttons is kept by shared/request-words.js.
 
 import { div, svg } from "gpui-kit";
 import { Textarea, TextareaState, h_flex } from "gpui-base";
@@ -232,7 +232,7 @@ export class OwnWords {
       this.input,
       (words) => {
         this.words = words;
-        if (words !== this.kept()) this.typed = Date.now();
+        if (this.at && words !== this.kept()) this.typed = Date.now(); // Its question can have gone since.
         this.read = back.was.read; // What it says was typed before the reload.
       },
       () => this.keep(),
@@ -240,29 +240,120 @@ export class OwnWords {
   }
 }
 
+// ---- on a page whose answers are kept elsewhere
+
+class PageBox extends OwnWords {
+  changed(cx) {
+    if (!this.focused) this.came(cx); // Its tab was behind another, and Herdr doesn't say that the keyboard is back.
+    super.changed(cx);
+    if (this.typed) this.answering.restsSoon(cx);
+  }
+}
+
+// The page's side of its box: what the box asks of whoever keeps the answers, and what the page does with it. Which question is open, what's
+// kept of it and where that goes are the ones' that extend it.
+export class PageWords {
+  constructor({ redraw, send, where, left, keeps, idOf, briefly }) {
+    this.asks = [];
+    this.opened = this.moved = null; // The id of the one that's open.
+    this.redraw = redraw;
+    this.waits = false; // Whether a timer is on its way to what's typed.
+    this.own = new PageBox(this, {
+      send,
+      where,
+      left,
+      keeps,
+      idOf,
+      briefly,
+      redraw,
+      groups: () => this.groups(),
+      canOpen: () => true,
+    });
+  }
+  groups() {
+    return [{ asks: this.asks }];
+  }
+  fails() {
+    return [];
+  }
+  unfail() {}
+  heir() {
+    return null;
+  }
+
+  // As the page is drawn, when Herdr takes no words for a box, so the box follows right after.
+  drawn(cx) {
+    if (this.own.strays(this.groups())) cx?.timer.after(0, (cx) => this.follow(cx));
+  }
+  follow(cx) {
+    if (this.own.follow(this.groups())) this.redraw(cx);
+  }
+  // Each key puts it off, and one timer is enough for them all.
+  restsSoon(cx) {
+    if (this.waits) return;
+    this.waits = true;
+    cx.timer.after(REST_MS + 20, (cx) => {
+      this.waits = false;
+      if (this.own.rest(this.groups())) this.redraw(cx);
+      if (this.own.typed) this.restsSoon(cx);
+    });
+  }
+  // Whether this one's box is there to type in, or null where it only has its words.
+  boxFor(id) {
+    const { own } = this;
+    return own.at?.id === id && this.opened === id && !own.behind ? own : null;
+  }
+  // Before its page turns to another question, with the keyboard back to the page: the box is drawn again there, and would take the next key.
+  leave() {
+    this.own.keep();
+    this.own.leave();
+  }
+  // Before the page is another, whose drawing leaves the box out: Herdr doesn't always say then that it lost the keyboard.
+  away() {
+    const { own } = this;
+    own.keep();
+    if (!own.focused) return;
+    own.focused = false;
+    own.keeps.off(own.input);
+  }
+}
+
 // ---- how it looks
 
 const PENCIL = "mods/tc-side/pencil.svg";
 // In the empty box: with nothing picked, on a pick, and with no choices to read.
-const OWN = "Write your own answer",
-  NOTE = "Add a note",
+const OWN = "Write your own answer";
+const NOTE = "Add a note",
   ANSWER = "Write your answer",
   IS_NOTE = "Note"; // At the end of words that go with a pick, which would read as an answer of their own.
 const WRAP_PX = 10; // What it keeps free at the end of its lines, so its words wrap the same once they're only drawn.
 
 // It starts as one line in the choices' own columns and grows as you write. `own` is its OwnWords where it's a box you can type in, or null
 // where it's only its words, as on its way out. `answer` is { pick, note }, `hasChoices` whether there are any to pick, `line` how tall a
-// line is, `mark` how wide the pencil's column is, and `end` what goes at its end, like its Send, or null.
+// line is, `mark` how wide the pencil's column is, and `end` what goes at its end, like its Send, or null. `hint` is what the empty one says
+// where it isn't a question's, and `opens(cx)` has one that's only its words become one you can type in.
 export function wordsBox(
   t,
   name,
   own,
-  { answer, hasChoices, padX, padY, gap, line, mark, redraw = undefined, end = null },
+  {
+    answer,
+    hasChoices = false,
+    hint: says = null,
+    opens = null,
+    padX,
+    padY,
+    gap,
+    line,
+    mark,
+    redraw = undefined,
+    end = null,
+  },
 ) {
   const { corner, faint, field, fieldLine, fieldLineOver } = lookOf(t),
     on = Boolean(own?.focused),
     words = own ? own.input.value() : (answer.note ?? ""),
-    hint = answer.pick ? NOTE : hasChoices ? OWN : ANSWER;
+    hint = says ?? (answer.pick ? NOTE : hasChoices ? OWN : ANSWER);
   return h_flex()
     .id(`own-${name}`)
     .px(padX)
@@ -273,6 +364,15 @@ export function wordsBox(
     .border_1()
     .border_color(on ? t.focus : fieldLine)
     .bg(field)
+    .when(!own && Boolean(opens), (el) =>
+      el
+        .cursor_text()
+        .hover((s) => s.border_color(fieldLineOver))
+        .on_click((_e, cx) => {
+          cx?.stop_propagation?.();
+          opens(cx);
+        }),
+    )
     .when(Boolean(own), (el) =>
       el
         .cursor_text()

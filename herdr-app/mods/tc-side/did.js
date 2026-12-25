@@ -4,22 +4,29 @@
 // Each press goes once. What's being sent is in shared state before it leaves, so another window, a reload or a restart finds it there: one that
 // was cut off is looked up in the session (`hasArrived`) before it's sent again. In a session that can't be read, like OpenCode's, nothing can
 // tell. That one goes again once the first can't be on its way any more: checking twice costs little, and one that's lost would stay for good.
+//
+// What you typed along with it goes in the same message. "Not now" and "Not needed" tell nobody anything, unless you typed something with them
+// (request-notes.js), which goes the same way. When your words can't go yet a notice says so, once, since you may count on them being read.
 
-import { reads, takeOver } from "./shared/carry-on.js";
-import { shared } from "herdr";
+import { notify, shared } from "herdr";
 
 import { deliver, hasArrived, SAID_MS } from "./shared/deliver.js";
+import { reads, takeOver } from "./shared/carry-on.js";
 import { called, isHq } from "./shared/hq.js";
 import { terminals } from "./shared/lists.js";
 import { read, write } from "./shared/one-read.js";
-import { checkIt, isChecked } from "./shared/request-do.js";
+import { checkIt, isChecked, noteOn } from "./shared/request-do.js";
+import { begins, isSaving, notesOut, unpost, wentOut } from "./shared/request-notes.js";
 import { sessionsByName } from "./picks.js";
 
-const TOLD = "tc.asks.did", // By the request's number: { did, to, who, words, began, last, until, sent }, `who` its name and `last` when whoever sends it said so last.
+const TOLD = "tc.asks.did", // By the request's number, or a note's `keyOf`: { did, to, who, words, began, last, until, sent }, `who` its name and `last` when whoever sends it said so last.
   UNDO_MS = 12_000, // A little past the eight seconds of its Undo, since saving that takes a moment.
   AGAIN_MS = 30_000,
   QUIET_MS = 70_000, // Past this since its panel last said so nobody is sending it any more, not even `hc` by itself (deliver.js).
-  GONE_MS = 120_000; // A session started again, or whose machine dropped out for a moment, is still the one that was told.
+  GONE_MS = 120_000, // A session started again, or whose machine dropped out for a moment, is still the one that was told.
+  NEWS_MS = 60_000; // A press longer ago than this, as before a restart, is no news.
+const keyOf = ({ number, at }) => `note ${number} ${at}`;
+const warned = new Set(); // What a notice was about already.
 
 export class Checks {
   constructor(persist = false) {
@@ -40,89 +47,130 @@ export class Checks {
           .map(({ address }) => address),
       ),
       was = JSON.stringify(this.list);
-    this.list = mine.map((ask) => {
-      const { number, did, by } = ask,
-        told = (read(TOLD) ?? {})[number],
+    // One message, { key, did, by, title, words, typed }, `did` when you pressed and `typed` whether you wrote something with it.
+    const go = (job, isHeld) => {
+      const { key, did, by, title, typed } = job,
+        told = (read(TOLD) ?? {})[key],
         its = told?.did === did ? told : null,
         own = isHq(by || "hq") ? null : sessions.get(by.toLowerCase()),
         next = own?.address ?? hq,
         who = next && (next === hq ? "HQ" : called(by, next));
       if (its?.sent) {
-        if (alive.has(its.to)) this.gone.delete(number);
-        else if (!this.gone.has(number)) this.gone.set(number, now);
-        const isGone = this.gone.has(number) && now - this.gone.get(number) >= GONE_MS;
-        if (!isGone || next === its.to) return { ask, who: its.who, has: true };
+        if (alive.has(its.to)) this.gone.delete(key);
+        else if (!this.gone.has(key)) this.gone.set(key, now);
+        const isGone = this.gone.has(key) && now - this.gone.get(key) >= GONE_MS;
+        if (!isGone || next === its.to) return { who: its.who, has: true };
       } else if (its) {
-        if (!this.going.has(number) && now - its.last >= QUIET_MS) this.takeUp(ask, its, cx);
-        return { ask, who: its.who, has: false };
+        if (!this.going.has(key) && now - its.last >= QUIET_MS) this.takeUp(job, its, cx);
+        return { who: its.who, has: false };
       }
-      if (next && !isTakenBack(ask) && now - did >= UNDO_MS) this.tell(ask, next, who, cx, now, told?.began);
-      return { ask, who: who || null, has: false };
+      if (!isHeld && now - did >= UNDO_MS) {
+        if (next) this.tell(job, next, who, cx, now, told?.began);
+        else if (typed && now - did < NEWS_MS)
+          warn(`${key} ${did}`, "Your note waits for HQ", `What you wrote on “${title}” goes once HQ is open.`);
+      }
+      return { who: who || null, has: false };
+    };
+    // Before the checks, since one you put away first and did after was pressed in that order.
+    for (const note of notesOut()) {
+      const { number, title, by, at } = note,
+        job = { key: keyOf(note), did: at, by, title, words: noteOn(note), typed: true, note, own: note },
+        { has } = go(job, isSaving(note, now));
+      if (has) unpost((one) => one.number === number && one.at === at);
+    }
+    this.list = mine.map((ask) => {
+      const { number, did, by, title, note } = ask,
+        job = {
+          key: String(number),
+          did,
+          by,
+          title,
+          words: checkIt(ask),
+          typed: note?.at === did,
+          own: note?.at === did ? { number, words: note.words } : null,
+        };
+      return { ask, ...go(job, isTakenBack(ask)) };
     });
-    if (this.hasAll) this.forget(asks, mine);
+    if (this.hasAll) this.forget(asks, [...mine.map(({ number }) => String(number)), ...notesOut().map(keyOf)]);
     reads(this);
     return JSON.stringify(this.list) !== was;
   }
   // Those that were settled since need no remembering.
-  forget(asks, mine) {
+  forget(asks, keys) {
     const all = read(TOLD) ?? {},
-      over = Object.keys(all).filter(
-        (number) => !this.going.has(Number(number)) && !mine.some((ask) => String(ask.number) === number),
-      );
+      over = Object.keys(all).filter((key) => !this.going.has(key) && !keys.includes(key));
     if (!asks.length || !over.length) return;
-    for (const number of over) this.gone.delete(Number(number));
-    write(TOLD, Object.fromEntries(Object.entries(all).filter(([number]) => !over.includes(number))));
+    for (const key of over) this.gone.delete(key);
+    write(TOLD, Object.fromEntries(Object.entries(all).filter(([key]) => !over.includes(key))));
   }
-  note(number, its) {
-    const { [number]: was, ...rest } = shared(TOLD) ?? {};
-    write(TOLD, its ? { ...rest, [number]: { ...was, ...its } } : rest);
+  note(key, its) {
+    const { [key]: was, ...rest } = shared(TOLD) ?? {};
+    write(TOLD, its ? { ...rest, [key]: { ...was, ...its } } : rest);
   }
   // One at a time to each session, since two would paste into one box.
-  isFree(number, to, now) {
+  isFree(key, to, now) {
     return (
-      !this.going.has(number) &&
-      now >= (this.again.get(number) ?? 0) &&
+      !this.going.has(key) &&
+      now >= (this.again.get(key) ?? 0) &&
       !Object.entries(shared(TOLD) ?? {}).some(
-        ([other, its]) => Number(other) !== number && its.to === to && !its.sent && now - its.last < QUIET_MS,
+        ([other, its]) => other !== key && its.to === to && !its.sent && now - its.last < QUIET_MS,
       )
     );
   }
-  tell(ask, to, who, cx, now, before) {
-    const { number, did } = ask;
+  tell(job, to, who, cx, now, before) {
+    const { key, did, words, note, own } = job;
     // Asked afresh, as a copy can be half a minute old and another window may have begun meanwhile.
-    if (!this.isFree(number, to, now) || shared(TOLD)?.[number]?.began !== before) return;
-    const words = checkIt(ask);
-    this.gone.delete(number);
-    this.note(number, { did, to, who, words, began: now, last: now, until: 0, sent: false });
-    this.run(number, to, cx, (cx) => deliver(to, words, cx, (until) => this.note(number, { until })));
+    if (!this.isFree(key, to, now) || shared(TOLD)?.[key]?.began !== before) return;
+    this.gone.delete(key);
+    if (note) begins(note, true);
+    if (own) wentOut(own.number, own.words); // Where a reload kept the press from doing so.
+    this.note(key, { did, to, who, words, began: now, last: now, until: 0, sent: false });
+    this.run(job, to, cx, (cx) => deliver(to, words, cx, (until) => this.note(key, { until })));
   }
   // One whose panel went while it was sending it.
-  takeUp({ number }, { to, words, began, last, until }, cx) {
-    if (!this.isFree(number, to, Date.now()) || shared(TOLD)?.[number]?.last !== last) return;
-    this.note(number, { last: Date.now() });
-    this.run(number, to, cx, async (cx) => {
+  takeUp(job, { to, words, began, last, until }, cx) {
+    const { key } = job;
+    if (!this.isFree(key, to, Date.now()) || shared(TOLD)?.[key]?.last !== last) return;
+    this.note(key, { last: Date.now() });
+    this.run(job, to, cx, async (cx) => {
       if (!(await hasArrived(to, { text: words, since: began, last, until }, cx))) throw new Error("it never arrived");
     });
   }
-  run(number, to, cx, send) {
-    this.going.set(number, to);
+  run({ key, did, title, typed, note }, to, cx, send) {
+    this.going.set(key, to);
     cx.spawn(async (cx) => {
-      while (this.going.get(number) === to) {
+      while (this.going.get(key) === to) {
         await cx.sleep(SAID_MS);
-        if (this.going.get(number) === to) this.note(number, { last: Date.now() });
+        if (this.going.get(key) === to) this.note(key, { last: Date.now() });
       }
     });
     cx.spawn(async (cx) => {
       try {
         await send(cx);
-        this.note(number, { sent: true });
+        this.note(key, { sent: true });
       } catch (err) {
-        const isOut = err?.maybe && Date.now() < (shared(TOLD)?.[number]?.until ?? 0);
-        if (!isOut) this.note(number, null);
-        this.again.set(number, Date.now() + AGAIN_MS);
-        console.log(`request ${number}: ${err?.message ?? err}`);
+        const its = shared(TOLD)?.[key],
+          isOut = err?.maybe && Date.now() < (its?.until ?? 0);
+        if (!isOut) {
+          this.note(key, null);
+          if (note) begins(note, false);
+          if (typed)
+            warn(
+              `${key} ${did}`,
+              `Couldn't reach ${its?.who ?? "the session"} yet`,
+              `What you wrote on “${title}” is kept, and goes as soon as it can.`,
+            );
+        }
+        this.again.set(key, Date.now() + AGAIN_MS);
+        console.log(`request ${key}: ${err?.message ?? err}`);
       }
-      this.going.delete(number);
+      this.going.delete(key);
     });
   }
+}
+// Once for each, since it's tried again every half a minute.
+function warn(what, title, body) {
+  if (warned.has(what)) return;
+  warned.add(what);
+  notify({ title, body, level: "warning" });
 }

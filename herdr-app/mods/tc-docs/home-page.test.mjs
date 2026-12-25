@@ -2707,15 +2707,18 @@ test("a request that needs you always has something to press: its words to copy,
     finish = waited(page);
   page.cx.write_to_clipboard = (words) => copied.push(words);
   for (const n of [1, 2, 3]) page.click(`asked-${n}`);
-  assert.match(text(page.at("asked-1")), /Go to HQI've done itNot nowNot needed$/);
+  assert.match(text(page.at("asked-1")), /Go to HQI've done itNot nowNot neededAdd a note to go with it$/);
   page.click("asked-1-session");
   assert.equal(windowOf(said().at(-1)), "t9");
-  assert.match(text(page.at("asked-2")), /Plain words\.No filler\..*CopyI've done itNot nowNot needed$/);
+  assert.match(
+    text(page.at("asked-2")),
+    /Plain words\.No filler\..*CopyI've done itNot nowNot neededAdd a note to go with it$/,
+  );
   page.click("asked-2-start");
   assert.deepEqual(copied, ["Plain words.\nNo filler."]);
-  assert.match(text(page.at("asked-2")), /CopiedI've done itNot nowNot needed$/);
+  assert.match(text(page.at("asked-2")), /CopiedI've done itNot nowNot neededAdd a note to go with it$/);
   finish();
-  assert.match(text(page.at("asked-2")), /CopyI've done itNot nowNot needed$/);
+  assert.match(text(page.at("asked-2")), /CopyI've done itNot nowNot neededAdd a note to go with it$/);
   assert.equal(page.at("asked-3-session"), null);
   assert.ok(page.at("asked-3-start"));
 });
@@ -2743,7 +2746,7 @@ test("one press on Home copies the words and opens the page, with its steps in s
   assert.deepEqual([copied, opened], [["a.test"], ["https://claude.ai/settings"]]);
   assert.match(row(), /1\.Open Environments2\.Paste them3\.Press Savea\.test.*Copied/);
   t.mock.timers.enable({ apis: ["Date"], now: now + 5000 });
-  assert.match(row(), /I've done itCopied.*Not nowNot needed$/);
+  assert.match(row(), /I've done itCopied.*Not nowNot neededAdd a note to go with it$/);
   page.click("asked-1-did");
   assert.match(row(), /You did it.*Undo/);
   assert.equal(page.at("asked-1-start"), null);
@@ -2796,6 +2799,87 @@ test("Not now on Home puts one under what waits for a date, and it can be brough
   page.click("asked-1-back");
   assert.match(text(page.at("section-asked")), /Needs you/);
   assert.deepEqual(calls, []);
+});
+
+// Home with these requests, and typing in the box of the one that's open.
+async function noted(asked, more = {}) {
+  for (const key of ["tc.asks.words", "tc.asks.notes"]) delete host.state.shared[key];
+  const { calls, exec } = saving(),
+    page = await mod({ ...shared(CLEAR, work()), asked, exec, height: 2100, ...more }),
+    finish = waited(page),
+    own = page.it.notes.own;
+  return {
+    ...page,
+    calls,
+    finish: () => {
+      page.draw();
+      page.it.notes.follow(page.cx); // As the box does right after a draw.
+      finish();
+    },
+    own,
+    type: (words) => {
+      own.input.listeners.focus({}, page.cx);
+      own.input.set_value(words);
+      own.input.set_selected_range({ start: words.length, end: words.length });
+      own.input.listeners.change({}, page.cx);
+    },
+    enter: () => {
+      own.input.listeners.submit({ shift: false }, page.cx);
+      page.draw();
+    },
+  };
+}
+
+test("a note goes with a request's button on Home, and Enter in it says you did it", async () => {
+  const page = await noted([want(1, "needs-you", HOUR, { more: "Do it", copy: "x" })]);
+  assert.equal(page.at("own-asked-1"), null, "a closed row is as it was");
+  page.click("asked-1");
+  page.finish();
+  page.type("All but `one`");
+  page.enter();
+  await page.settle();
+  assert.deepEqual(page.calls, ["1 working --did --own --note=All but `one`"]);
+  assert.match(text(page.at("asked-1")), /You did it, with your note.*Undo/);
+  page.click("asked-1-undo");
+  page.finish();
+  assert.match(text(page.at("asked-1-draft")), /^Your note: All but `one`$/, "its button is on the closed row too");
+});
+
+test("with two requests open the box is in the one you pressed last, and the other keeps its words", async () => {
+  const page = await noted([
+    want(1, "needs-you", HOUR, { more: "Do it", copy: "x" }),
+    want(2, "needs-you", HOUR, { more: "This too", copy: "y" }),
+  ]);
+  page.click("asked-1");
+  page.finish();
+  page.type("For the first");
+  page.click("asked-2");
+  page.finish();
+  assert.equal(page.own.at.id, 2);
+  assert.equal(page.own.input.value(), "");
+  assert.equal(text(page.at("own-says-asked-1")), "For the first");
+  page.type("For the second");
+  page.click("own-asked-1");
+  page.finish();
+  assert.equal(page.own.input.value(), "For the first");
+  assert.equal(text(page.at("own-says-asked-2")), "For the second");
+  page.click("asked-2-later");
+  await page.settle();
+  assert.deepEqual(page.calls, ["2 --own --note=For the second"]);
+});
+
+test("what you wrote stays beside the request, line for line, and says while it hasn't gone and when it can't", async () => {
+  const note = { as: "did", words: "One\n\nThree", at: Date.now() - HOUR },
+    page = await noted([want(1, "live", HOUR, { more: "It works", note }), want(2, "live", HOUR, { note })]);
+  page.it.list.hand.open("today", { all: true });
+  host.state.shared["tc.asks.notes"] = [{ number: 2, as: "later", words: note.words, at: 1 }];
+  host.state.shared["tc.asks.words"] = { 1: { words: "Too late", at: 1 } };
+  globalThis.tcWrote.copies.clear();
+  page.click("asked-1");
+  page.click("asked-2");
+  assert.equal(text(page.at("asked-1-wrote-0")), "You wroteOne\u00a0Three");
+  assert.equal(text(page.at("asked-1-wrote-1")), "You wrote this and didn't send itToo late");
+  assert.match(text(page.at("asked-2-wrote-0")), /^You wrote, and it hasn't gone yetOne/);
 });
 
 test("a request you don't need goes at once with an Undo, and is saved, in the order you pressed", async () => {
