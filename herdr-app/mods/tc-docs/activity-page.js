@@ -95,6 +95,8 @@ const DAYS = 7,
   MOST = 400;
 // How many stories make a day busy enough to sort by place.
 const BUSY = 10;
+// How far the pointer goes with the button down, in the window's px, before that's a drag and no press.
+const SWEEP = 4;
 const LOADED = Date.now(); // In each row's id, as in a doc's page: Herdr doesn't say the size of one it knew before a reload.
 const ENOUGH = 20, // How far into a draw it still measures more, as a row there waits (row-views.js).
   MEASURED = 24; // Rows measured out of sight in one draw. They're drawn after they're picked, so the time that takes can't stop it.
@@ -1325,7 +1327,22 @@ export class ActivityPage {
       .gap(GAP)
       .items_start()
       .cursor_pointer()
-      .on_click(() => this.onPage(() => this.open(open ? null : entry.id)))
+      // An open one's title can be selected, and a drag over it doesn't close the entry.
+      .when(open, (el) =>
+        el
+          .on_mouse_down("left", (e) => {
+            this.pressed = { at: e.position, swept: false };
+          })
+          .on_mouse_move((e) => {
+            const { at } = this.pressed ?? {};
+            if (at && e.pressed_button && Math.hypot(e.position.x - at.x, e.position.y - at.y) > SWEEP)
+              this.pressed.swept = true;
+          }),
+      )
+      .on_click(() => {
+        if (open && this.pressed?.swept) return;
+        this.onPage(() => this.open(open ? null : entry.id));
+      })
       .map(entryMenu(tale ? asEntry(tale) : entry))
       .child(
         h_flex()

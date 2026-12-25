@@ -229,6 +229,25 @@ test("an entry opens in place with its story and its whole report, and closes ag
   assert.equal(page.at("entry-b-box") && text(page.at("entry-b-box")), "Work b12:01pm");
 });
 
+test("a drag over an open entry's title leaves it open, and the next press closes it", async () => {
+  const page = await open();
+  page.docs.showPage("activity", page.cx);
+  await page.click("entry-c");
+  const hears = () => page.at("entry-c").handlers;
+  const press = async (x) => {
+    hears()["on_mouse_down left"]({ position: { x: 10, y: 5 } }, page.cx);
+    hears().on_mouse_move({ position: { x, y: 6 }, pressed_button: "left" }, page.cx);
+    hears().on_click({}, page.cx);
+    page.ended();
+    await settle();
+  };
+  const isOpen = () => Boolean(page.at("entry-c-report"));
+  await press(90);
+  assert.ok(isOpen());
+  await press(12);
+  assert.ok(!isOpen());
+});
+
 test("an open entry CI failed says why, who has it, and gives it to a session from there, until a push passes", async () => {
   const run = "https://github.com/me/app/actions/runs/1",
     failed = {
