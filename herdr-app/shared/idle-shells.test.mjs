@@ -228,7 +228,8 @@ test("the look runs here, and finds what belongs to a terminal once its starter 
   own.stdin.write(
     "powershell -NoProfile -Command Start-Process ping -ArgumentList '-n 61 127.0.0.1' -WindowStyle Hidden\r\n",
   );
-  for (let i = 0; i < 10 && left.length < 2; i++) {
+  // On a busy PC the second one alone can take many seconds to start. Both go on for a minute.
+  for (const until = Date.now() + 40_000; left.length < 2 && Date.now() < until;) {
     await new Promise((resolve) => setTimeout(resolve, 300));
     const all = near(),
       pinging = pings();
