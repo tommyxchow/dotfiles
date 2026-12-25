@@ -510,10 +510,21 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   a press away.
 
 - **Too many tabs get narrower, then the row goes sideways (2026-12-21).** The
-  floor is where names still differ, 130px in the window and 160px in Docs, and
-  the row always rests on whole tabs. A second row would move the page, and
+  floor is where names still differ, 130px (Docs had 160px until 2026-12-24),
+  and the row always rests on whole tabs. A second row would move the page, and
   icons alone would look the same for every agent. In the window a plain wheel
   goes on switching tabs, so only a thumb wheel, a swipe or Shift moves the row.
+
+- **One look for a tab, in the window and in Docs (2026-12-24).** I asked why
+  the names end in dots all the time, and said the tabs look like floating text.
+  So each has a quiet fill at rest, its × shows on the open one and under the
+  pointer, and only then takes room from the name. All of them are one width,
+  240px at most. A name still too long fades out over its last three letters, as
+  Chrome's do, and where another tab in the row would read the same, it skips to
+  where the two part, with dots between, since sessions on one task differ at the
+  end. The fade is in the letters, not a cover over them, which would show on any
+  color behind the row. Turned down: a shorter name made from a doc's title. Only 5 of 98 titles had a colon to cut at, and either
+  side of it can be the wrong half.
 
 - **Color on a tab says how its work is doing and nothing else (2026-12-21).**
   A soft red tint and a dot need me, a green check finished and I haven't

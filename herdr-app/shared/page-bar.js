@@ -22,7 +22,8 @@ import { active, isMany, only, showOnly } from "./projects.js";
 import { SERIFS, facesOf } from "./serifs.js";
 import { findKeys, isKept } from "./shortcut.js";
 import { TabAsks } from "./tab-asks.js";
-import { DOC_MOST, TabStrip } from "./tab-strip.js";
+import { isCut, tabName } from "./tab-name.js";
+import { NARROW, TAB_MOST, TabStrip } from "./tab-strip.js";
 import { tipOn, tipRoom } from "./tip.js";
 import { hear, tellKept, toldKept } from "./tell.js";
 import { rowMark } from "./work-states.js";
@@ -40,19 +41,18 @@ const needing = (many) => count(many, "doc needs you", "docs need you");
 const ROOMY = 1000,
   BARE = 390,
   TIGHT = 560;
-// LEAST is an open doc's tab once there are too many to show in full. Of my 185 titles 134 looked like another's in a tab
-// of 90, half of them for their first word, "Report:". In one of 160 without that word, 2 do.
-const LEAST = 160,
-  GAP = 4;
+const GAP = 4; // Between two open docs.
 // Before the first button and after the last, as much as is over and under them. It also puts the × of a half right under the window's.
 const END = 3;
 const TOOL = ROW + 2,
   APART = 6; // A tool with its gap, and what's clear between two groups of them.
-// A tab's room beside its name: its ends and gaps, the dot or ×, and the arrow of one with a list.
-const TAB = 10 + 6 + 20 + 4,
+// A tab's room beside its name: its ends, with the dot or × where it has one, and the arrow of one with a list.
+const PLAIN = 10 + 10,
+  TAB = 10 + 6 + 20 + 4,
   ARROW = ICON + 2,
   BUBBLED = ICON + 2, // The mark of comments that haven't gone.
-  PINNED = 24; // The pin that keeps a tab, no smaller, as the × beside it does the opposite.
+  PINNED = 24, // The pin that keeps a tab, no smaller, and clear of the × beside it, which does the opposite.
+  CLEAR = 4;
 // The docs that need you: one shape, with the count that lists them all and then Next, which in a very narrow row is only its arrow.
 // PAST is the clear room after it where the × is beside it, since Next is pressed over and over.
 const ARROWED = 480,
@@ -462,11 +462,12 @@ export class PageBar {
   // one would fit, it's the one being read, with the others in its list.
   docs(t, open, cx) {
     const { strip, asks } = this,
+      names = open.map((doc) => doc.name),
       at = open.findIndex((doc) => doc.on),
       room = this.room || Infinity;
     const { fits, whole, each, kept } = strip.share(open.length, room, {
-        least: LEAST,
-        most: DOC_MOST,
+        least: NARROW,
+        most: TAB_MOST,
         gap: GAP,
         button: GAP + morePx(open.length, true),
         of: this.width,
@@ -477,9 +478,11 @@ export class PageBar {
     strip.lay({ all: open.length, whole, pitch: fits || solo ? 0 : each + GAP });
     if (at >= 0) strip.keep(open[at].key, at, cx);
     const lists = (doc) => doc.asks || (solo && doc.on),
-      // A tab that stays by itself needs no pin, unless it has one.
-      pins = (doc) => !doc.unsent && (doc.kept || (doc.on && !doc.asks)),
-      marked = (doc) => (doc.unsent ? BUBBLED : pins(doc) ? PINNED : 0),
+      // The open one has a pin beside its ×, which one that stays by itself needs only if it's kept. A kept one that isn't open has it where
+      // the × goes, and gives way to that under the pointer.
+      pins = (doc) => doc.on && !doc.unsent && (doc.kept || !doc.asks),
+      held = (doc) => !doc.on && doc.kept && !doc.unsent && !doc.asks,
+      marked = (doc) => (doc.unsent ? BUBBLED : pins(doc) ? PINNED + CLEAR : 0),
       wants = (doc) => TAB + textPx(doc.name, TEXT) + (lists(doc) ? ARROW : 0) + marked(doc),
       wide = (doc) => (title ? Math.min(room, wants(doc)) : each);
     // Each press gives its own `cx`: Herdr refuses the draw's by then, and the press ended there, so it took a second one.
@@ -496,13 +499,16 @@ export class PageBar {
       const id = `tab-${doc.key}`,
         listed = lists(doc) && (solo || fits || strip.shows(i)),
         boxed = doc.on && !alone && !solo,
-        over = this.motion.has(id);
-      const el = lit(t, id, h_flex(), { color: boxed ? NO_FILL : t.hover })
+        over = this.motion.has(id),
+        // Its × shows on the open one and under the pointer, and only then does the name make room for it.
+        ends = title || boxed || over || Boolean(doc.asks || doc.unsent) || held(doc),
+        named = wide(doc) - (ends ? TAB : PLAIN) - (doc.on && listed ? ARROW : 0) - marked(doc);
+      const el = lit(t, id, h_flex(), { color: boxed ? NO_FILL : title ? t.hover : lookOf(t).tab.over })
         .h(ROW)
         .map((e) => (title ? e.min_w(0).max_w(wide(doc)) : strip.sized(e, each)))
         .flex_none()
         .pl(10)
-        .pr(4)
+        .pr(ends ? 4 : 10)
         .gap(6)
         .items_center()
         .justify_between()
@@ -510,10 +516,10 @@ export class PageBar {
         .text_size(TEXT)
         .font_medium()
         .text_color(doc.on || doc.asks ? t.foreground : t.muted)
-        .when(boxed, (e) => e.bg(t.selected))
+        .when(!title, (e) => e.bg(boxed ? lookOf(t).page : lookOf(t).tab.rest))
         .hover((s) => s.text_color(t.foreground))
         .when(!fits && !solo && !strip.moving && !strip.shows(i), (e) => e.invisible())
-        .when(listed, (e) => e.accessibility_label(doc.title))
+        .accessibility_label(doc.title)
         .on_click((_e, cx) => {
           if (doc.on && listed) asks.press(id, cx);
           else go("open", doc, cx);
@@ -527,18 +533,20 @@ export class PageBar {
           div()
             .id(`tab-name-${doc.key}`)
             .min_w(0)
-            .truncate()
             .map((e) =>
-              listed
+              listed || (doc.name === doc.title && !isCut(doc.name, named, TEXT))
                 ? e
-                : e.map(tipOn(t, `tab-name-${doc.key}`, doc.title, doc.name === doc.title ? { cut: TEXT } : {})),
+                : e.map(tipOn(t, `tab-name-${doc.key}`, doc.title, { cut: TEXT, px: Infinity })),
             )
-            .child(doc.name),
+            .map((e) => tabName(e, doc.name, named, TEXT, { names, least: named - (ends ? 0 : TAB - PLAIN) })),
         )
+        // While it's unseen the × is over the name's end, where a press still finds it: after a × closed the tab before, the next one
+        // comes under a pointer that hasn't moved.
         .child(
           h_flex()
             .flex_none()
             .items_center()
+            .when(!ends, (e) => e.absolute().right(4))
             .when(doc.unsent > 0, (e) =>
               e.child(
                 h_flex()
@@ -550,31 +558,33 @@ export class PageBar {
                   .child(svg(`${OWN}/message-square.svg`).size(ICON)),
               ),
             )
-            .when(pins(doc), (e) => e.child(this.pin(t, doc)))
+            .when(pins(doc), (e) => e.child(this.pin(t, doc).mr(CLEAR)))
             // Its end is one size: the dot, or else its ×. The open one's dot gives way to the × under the pointer, and a closed one's
             // doesn't, so a press meant to open what needs you never closes it, nor does the second press of two there.
             .child(
               doc.asks && !(doc.on && over)
                 ? h_flex().size(20).flex_none().items_center().justify_center().child(rowMark(t, "blocked"))
-                : lit(t, `close-${doc.key}`, div(), { radius: nested(lookOf(t).corner, 4) })
-                    .size(20)
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .text_color(t.dim)
-                    .when(!over && !boxed, (e) => e.opacity(0))
-                    .hover((s) => s.text_color(t.foreground))
-                    .accessibility_label("Close")
-                    .map(tipOn(t, `close-${doc.key}`, "Close"))
-                    .on_mouse_down("left", (e) => {
-                      this.twice = e?.click_count > 1 && this.lastTab === doc.key;
-                    })
-                    .on_click((_e, cx) => {
-                      cx.stop_propagation();
-                      if (!this.twice) go("close", doc, cx);
-                    })
-                    .child(svg(`${OWN}/x.svg`).size(12)),
+                : held(doc) && !over
+                  ? this.pin(t, doc)
+                  : lit(t, `close-${doc.key}`, div(), { radius: nested(lookOf(t).corner, 4) })
+                      .size(20)
+                      .flex_none()
+                      .flex()
+                      .items_center()
+                      .justify_center()
+                      .text_color(t.dim)
+                      .when(!over && !boxed, (e) => e.opacity(0))
+                      .hover((s) => s.text_color(t.foreground))
+                      .accessibility_label("Close")
+                      .map(tipOn(t, `close-${doc.key}`, "Close"))
+                      .on_mouse_down("left", (e) => {
+                        this.twice = e?.click_count > 1 && (this.lastTab === doc.key || doc.kept);
+                      })
+                      .on_click((_e, cx) => {
+                        cx.stop_propagation();
+                        if (!this.twice) go("close", doc, cx);
+                      })
+                      .child(svg(`${OWN}/x.svg`).size(12)),
             )
             .when(doc.on && lists(doc), (e) =>
               e.child(svg(`${OWN}/chevron-down.svg`).size(ICON).ml(2).flex_none().text_color(t.muted)),
@@ -585,12 +595,7 @@ export class PageBar {
             t,
             id,
             el,
-            this.listOf(
-              t,
-              doc,
-              textPx(doc.name, TEXT) > wide(doc) - TAB - (doc.on ? ARROW : 0) - marked(doc),
-              solo ? open.filter((other) => !other.on) : [],
-            ),
+            this.listOf(t, doc, isCut(doc.name, named, TEXT), solo ? open.filter((other) => !other.on) : []),
             this.width - 16,
           )
         : div().id(`row-${id}`).flex_none().child(el);
@@ -634,9 +639,9 @@ export class PageBar {
     const id = `keep-${key}`,
       free = `${OWN}/pin.svg`,
       held = `${OWN}/pin-fill.svg`,
-      slot = (el) => el.size(PINNED).flex_none().items_center().justify_center();
-    if (!on) return slot(h_flex()).text_color(t.muted).child(svg(held).size(12).flex_none());
-    return slot(lit(t, id, h_flex(), { radius: nested(lookOf(t).corner, 2) }))
+      slot = (el, px) => el.size(px).flex_none().items_center().justify_center();
+    if (!on) return slot(h_flex(), 20).text_color(t.muted).child(svg(held).size(12).flex_none());
+    return slot(lit(t, id, h_flex(), { radius: nested(lookOf(t).corner, 2) }), PINNED)
       .text_color(kept ? t.foreground : t.dim)
       .hover((s) => s.text_color(t.foreground))
       .accessibility_label(kept ? "Kept" : "Keep this tab")
@@ -713,6 +718,7 @@ export class PageBar {
         .gap(6)
         .items_center()
         .when(asking, (e) => e.child(rowMark(t, "blocked")))
+        .when(!asking, (e) => e.text_color(t.muted))
         .child(`+${out.length}`),
       rows.map((doc) => ({
         id: `tab-list-${doc.key}`,
@@ -734,6 +740,7 @@ export class PageBar {
           .join(", "),
         align: "right",
         icon: morePx(out.length, asking),
+        tint: lookOf(t).tab.rest,
       },
     );
   }

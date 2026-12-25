@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { host, loadMod, find, findAll, focus_handle, style, text, theme } from "../../test/fake-host.mjs";
 const { SHADE } = await loadMod("../shared/open-menu.js");
 const { TAB_MOST } = await loadMod("../shared/tab-strip.js");
+const { dress, lookOf } = await loadMod("../shared/look.js");
 const { addNotice, dropNotice, notices } = await loadMod("../shared/notices.js");
 
 const claude = { name: "Claude Code", agent: true, icon: "claude.svg" };
@@ -89,13 +90,46 @@ async function open({ names = NAMES, active = "one", ...state } = {}) {
   };
 }
 
+test("a closed tab's name has the whole tab until its × is there, and the open one keeps its × in sight", async () => {
+  const long = "Verify customer emails before the first checkout of the day",
+    r = await open({ names: [long, `${long} 2`, "three"], active: long }),
+    said = (id) => text(r.tab(id)).length,
+    ending = (id) => style(find(r.draw(), `ending-${id}`), "opacity"),
+    [one, two] = [long, `${long} 2`];
+  assert.ok(said(two) > said(one));
+  assert.deepEqual([ending(one), ending(two)], [1, 0]);
+  const before = said(two);
+  r.row.motion.hovering(`tab-${two}`)(true, r.cx);
+  assert.deepEqual([said(two) < before, ending(two)], [true, 1]);
+  r.row.motion.hovering(`tab-${two}`)(false, r.cx);
+  assert.deepEqual([said(two), ending(two)], [before, 0]);
+});
+
+test("a tab's tooltip comes exactly when its name is cut as it's drawn then, and a tab says its whole name", async () => {
+  const names = [
+      "Changes panel: the diff bugs a",
+      "Notes on the row over a doc",
+      "a third that is far too long to be whole at any width",
+    ],
+    r = await open({ names, active: names[1] });
+  host.state.panes = [];
+  for (const over of [false, true])
+    for (const name of names) {
+      if (over) r.row.motion.hovering(`tab-${name}`)(true, r.cx);
+      const tab = r.tab(name),
+        whole = text(tab).replaceAll("\u00a0", " ").includes(name);
+      assert.equal(Boolean(tab.tipLayer), !whole, `${name}, ${over ? "under the pointer" : "at rest"}`);
+      assert.equal(style(tab, "accessibility_label"), name);
+    }
+});
+
 test("a dragged tab shows where it lands before the drop, and lands there", async () => {
   const r = await open();
   r.press("one", 50);
   r.move(52);
   assert.equal(r.lifted(), null, "a shaky click isn't a drag");
-  r.move(170);
-  assert.equal(style(r.lifted(), "left"), 120, "it follows the pointer");
+  r.move(190);
+  assert.equal(style(r.lifted(), "left"), 140, "it follows the pointer");
   assert.deepEqual(r.aside(), { one: WIDE, two: -WIDE, three: 0 }, "and the next one is out of its way");
   assert.deepEqual(r.ran("tab.move"), []);
   r.drop();
@@ -294,6 +328,19 @@ test("with gaps between panes the open tab stands clear of its pane, and without
   }
 });
 
+test("in dark with gaps the open tab has the fill it has in Docs, and one being dragged hides what it passes over", async () => {
+  const r = await open(),
+    was = host.state.theme ?? theme(),
+    [background, foreground] = ["#0a0a0a", "#eeeeee"];
+  host.state.theme = new Proxy(was, { get: (_t, name) => ({ background, foreground })[name] ?? was[name] });
+  host.state.layoutOptions = { pane_gaps: "4" };
+  assert.equal(style(r.tab("one"), "bg"), lookOf(dress(host.state.theme)).page);
+  r.press("one", 50);
+  r.move(250);
+  assert.equal(findAll(r.lifted(), (n) => style(n, "bg") !== undefined).map((n) => style(n, "bg"))[0], background);
+  host.state.theme = was;
+});
+
 test("the middle button closes the tab it was pressed and let go on", async () => {
   const r = await open(),
     middle = (id, way) => r.tab(id).handlers[`on_mouse_${way} middle`](r.at(150), r.cx);
@@ -414,6 +461,7 @@ test("the count at the end lists every tab under itself, and turns red and says 
   const r = await open({ names: MANY });
   r.narrow();
   const list = () => find(r.draw(), "tab-list"),
+    rest = style(list(), "bg"), // Its own quiet shape, as a tab's.
     look = () => [
       text(list()),
       style(list(), "bg"),
@@ -422,7 +470,7 @@ test("the count at the end lists every tab under itself, and turns red and says 
     ],
     wide = r.row.strip.pitch;
   host.state.panes[0].status = host.state.panes[1].status = "blocked";
-  assert.deepEqual(look(), ["5", undefined, 0, "5 open tabs"], "both of those show");
+  assert.deepEqual(look(), ["5", rest, 0, "5 open tabs"], "both of those show");
   host.state.panes[2].status = "blocked";
   assert.deepEqual(
     look(),

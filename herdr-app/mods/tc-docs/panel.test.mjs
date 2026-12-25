@@ -11,6 +11,7 @@ import {
   nested,
   find,
   findAll,
+  icons,
   text,
   style,
   storage,
@@ -3520,7 +3521,7 @@ test("a doc left with words in it that haven't gone keeps its tab", async () => 
 });
 
 test("the open docs' tabs are one width whatever they say, and closing one changes none while the pointer is on the row", async () => {
-  const { DOC_MOST } = await loadMod("../shared/tab-strip.js"),
+  const { TAB_MOST } = await loadMod("../shared/tab-strip.js"),
     { PageBar } = await loadMod("../shared/page-bar.js"),
     names = ["Short", "A title that is far too long for a tab of any width at all here", "Third", "Fourth", "Fifth"];
   host.reset({});
@@ -3534,9 +3535,9 @@ test("the open docs' tabs are one width whatever they say, and closing one chang
       tabs = findAll(find(el, "open-strip"), (node) => names.some((name) => node.elementId === `tab-${name}`));
     return [...new Set(tabs.map((node) => style(node, "w")))];
   };
-  assert.deepEqual(widths(3, 1100), [DOC_MOST]);
+  assert.deepEqual(widths(3, 1100), [TAB_MOST]);
   const [tight] = widths(5, 1000);
-  assert.ok(tight < DOC_MOST);
+  assert.ok(tight < TAB_MOST);
   row.strip.hover(true, cx);
   assert.deepEqual(
     [4, 3, 2, 1].map((many) => widths(many, 1000)),
@@ -3544,12 +3545,76 @@ test("the open docs' tabs are one width whatever they say, and closing one chang
   );
   widths(3, 1000);
   row.strip.hover(false, cx);
-  assert.deepEqual(widths(3, 1000), [DOC_MOST]);
+  assert.deepEqual(widths(3, 1000), [TAB_MOST]);
   // Closed down to none, the row goes from under the pointer, and the next doc alone is a title again.
   row.strip.hover(true, cx);
-  assert.deepEqual([widths(2, 1000), widths(1, 1000)], [[DOC_MOST], [DOC_MOST]]);
+  assert.deepEqual([widths(2, 1000), widths(1, 1000)], [[TAB_MOST], [TAB_MOST]]);
   row.draw(row.motion.on(theme(), cx), { pane: "p2", tab: "t1" }, { page: "home", tools: null }, cx);
-  assert.notDeepEqual(widths(1, 1000), [DOC_MOST]);
+  assert.notDeepEqual(widths(1, 1000), [TAB_MOST]);
+});
+
+test("an open doc's name has the whole tab until its × is there, and each tab has a fill of its own", async () => {
+  const { PageBar } = await loadMod("../shared/page-bar.js"),
+    { lookOf } = await loadMod("../shared/look.js"),
+    long = "A title that is far too long for a tab of any width at all here";
+  host.reset({});
+  const cx = context(),
+    row = new PageBar(cx);
+  Object.assign(row, { width: 1200, room: 700 });
+  const open = ["one", "two", "three", "four"].map((key, i) => ({
+      key,
+      name: long,
+      path: key,
+      title: long,
+      on: i === 0,
+    })),
+    draw = () => row.docs(row.motion.on(theme(), cx), open, cx),
+    named = (el, key) => text(find(el, `tab-name-${key}`)).length,
+    close = (el, key) => style(find(el, `close-${key}`), "opacity"),
+    rest = draw();
+  assert.ok(named(rest, "two") > named(rest, "one"), "only the open one leaves room for its × and its pin");
+  assert.deepEqual([close(rest, "one"), close(rest, "two")], [undefined, 0]);
+  const look = lookOf(theme());
+  assert.deepEqual(
+    ["one", "two"].map((key) => style(find(rest, `tab-${key}`), "bg")),
+    [look.page, look.tab.rest],
+  );
+  row.motion.hovering("tab-two")(true, cx);
+  const over = draw();
+  assert.ok(named(over, "two") < named(rest, "two") && named(over, "two") > named(rest, "one"));
+  assert.equal(close(over, "two"), undefined);
+  assert.equal(named(over, "three"), named(rest, "three"), "and nothing else moves");
+  assert.equal(style(find(over, "tab-two"), "w"), style(find(rest, "tab-two"), "w"));
+  const tip = (el) => Boolean(find(el, "tab-name-two").tipLayer);
+  assert.ok(tip(rest), "a cut name has a tooltip that says it whole,");
+  Object.assign(open[1], { name: "Two", title: "Two" });
+  assert.ok(!tip(draw()), "and one that fits has none");
+
+  // One you keep says so where its × goes, and the × takes its place under the pointer.
+  open[2].kept = true;
+  const pin = (el, key) => icons(find(el, `tab-${key}`)).filter((icon) => icon.includes("pin")).length,
+    kept = draw();
+  assert.deepEqual([pin(kept, "three"), find(kept, "close-three")], [1, null]);
+  row.motion.hovering("tab-three")(true, cx);
+  assert.deepEqual([pin(draw(), "three"), close(draw(), "three")], [0, undefined]);
+  assert.equal(named(draw(), "three"), named(kept, "three"), "with the name as it was");
+  assert.equal(style(find(kept, "keep-one"), "mr"), 4, "and the open one's pin is clear of its ×");
+  // The second press of two on the × before it closes the next tab, but never one you keep.
+  row.press = (does) => pressed.push(does);
+  const pressed = [],
+    second = (key) => {
+      const x = find(draw(), `close-${key}`);
+      x.handlers["on_mouse_down left"]({ click_count: 2 }, cx);
+      click(x, cx);
+    };
+  second("three");
+  row.motion.hovering("tab-four")(true, cx);
+  second("four");
+  assert.deepEqual(pressed, ["close=four"]);
+
+  row.room = 420;
+  row.motion.hovering("tab-four")(false, cx);
+  assert.equal(style(find(draw(), "tab-list-button"), "bg"), look.tab.rest, "the list's button has a tab's fill");
 });
 
 // Herdr gives each panel a storage of its own, and code that another panel sets off runs with that one's, here `theirs`. What it asks

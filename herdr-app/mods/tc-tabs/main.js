@@ -45,7 +45,7 @@ import { aside, landing, reordered, starts, total } from "./strip.js";
 import { agentCard, cardFacts } from "./shared/agent-card.js";
 import { STOPPED, TAB_AGENTS, TAB_ASKS } from "./shared/home-data.js";
 import { HoverCards } from "./shared/hover-card.js";
-import { cutName, folderPath, liveTerminals, markPx, picture, tabFace, tabMark, whereIn, worst } from "./shared/tab.js";
+import { folderPath, liveTerminals, markPx, picture, tabFace, tabMark, whereIn, worst } from "./shared/tab.js";
 import { LOOK, closeHere, closeTab, look } from "./shared/close-tab.js";
 import { CloseTwice } from "./shared/close-twice.js";
 import { ASK_COMMAND, askNow } from "./shared/ask-hq.js";
@@ -58,14 +58,15 @@ import { textPx } from "./shared/lines.js";
 import { codeBeside, codeWords, codeWordsPx } from "./shared/code-font.js";
 import { LISTENS, OWN_KEYS } from "./shared/own-keys.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
-import { TEXT, ROW, ICON, dress, lookOf, mix, raised } from "./shared/look.js";
+import { TEXT, ROW, ICON, dress, isDark, lookOf, mix, raised } from "./shared/look.js";
 import { Motion, NEXT, NO_FILL, PICK, isStill, lights, lit } from "./shared/motion.js";
 import { NOTICES } from "./shared/notices.js";
 import { keysFor } from "./shared/shortcut.js";
 import { hear } from "./shared/tell.js";
 import { tipOn } from "./shared/tip.js";
 import { rename, renameHere } from "./shared/rename.js";
-import { TAB_MOST, TabStrip } from "./shared/tab-strip.js";
+import { isCut, tabName } from "./shared/tab-name.js";
+import { NARROW, TAB_MOST, TabStrip } from "./shared/tab-strip.js";
 import { SIDEBAR, findNode, lightsRoom, rememberWidth, toggleSidebar } from "./shared/sidebar.js";
 import { needsTint, rowMark } from "./shared/work-states.js";
 
@@ -95,9 +96,6 @@ const SENT_MS = 1500;
 // the row is too narrow for that, after one tab at `NARROW`, the button that lists them all and the panels' icons.
 const GRAB = 120,
   GRAB_LEAST = 10;
-// How narrow tabs get before the row goes sideways instead. Of 137 names my tasks had, 27 looked like another's in a tab of
-// 100, 7 in one of 120 and none in one of 130.
-const NARROW = 130;
 // What the button that lists every tab has beside its words: its ends, its arrow, and room for the mark it can have.
 const LIST = 64;
 // Tabs making room and closing a gap, at the pace of everything else of ours. What was just drawn somewhere else is
@@ -114,7 +112,9 @@ const START = 11,
   END = 8,
   GAP = 7;
 const UNZOOM = 12;
-const around = (face, { zoomed }) => START + ICON + GAP + (zoomed ? GAP + UNZOOM : 0) + GAP + markPx(face) + END;
+// What it has beside its name. One with nothing at its end, neither a mark nor its ×, has `START` there too.
+const around = (face, { zoomed }, ends) =>
+  START + (face.icon ? ICON + GAP : 0) + (zoomed ? GAP + UNZOOM : 0) + (ends ? GAP + markPx(face) + END : START);
 // The most of where a session works that's said, what's kept clear of it, and the button after it.
 const WHERE_MOST = 340,
   DOT = " · ",
@@ -577,7 +577,7 @@ export default class Tabs extends View {
       mark = tabMark(t, face, !lifted && Boolean(this.dragging() || this.rest)),
       close = !squeeze && (!mark || open),
       armed = this.closer.words("tab", tab.id),
-      shown = !mark || Boolean(armed) || this.motion.has(`tab-${tab.id}`);
+      shown = (open && !mark) || Boolean(armed) || this.motion.has(`tab-${tab.id}`);
     const layer = (id, on, el) =>
       div()
         .id(`${id}-${tab.id}`)
@@ -590,7 +590,8 @@ export default class Tabs extends View {
         .items_center()
         .justify_center()
         .opacity(on ? 1 : 0)
-        .transition("opacity", PICK)
+        // A mark and the × trade places slowly. With no mark the name makes room for the × at once, or gets it back.
+        .when(Boolean(mark), (e) => e.transition("opacity", PICK))
         .child(el);
     return (
       div()
@@ -660,15 +661,28 @@ export default class Tabs extends View {
     );
   }
 
+  // Whether something is at a tab's end. A mark is always there. The × is on the open one and under the pointer, and only then does the
+  // name make room for it.
+  hasEnd(t, tab, face, open) {
+    return (
+      open || Boolean(tabMark(t, face)) || this.motion.has(`tab-${tab.id}`) || Boolean(this.closer.words("tab", tab.id))
+    );
+  }
+  nameRoom(t, tab, face, { open, squeeze, wide }, ends = this.hasEnd(t, tab, face, open)) {
+    if (!squeeze) return wide - around(face, tab, ends);
+    return wide - 2 * 4 - (face.icon ? ICON + 4 : 0) - (tabMark(t, face) ? 4 + markPx(face) : 0);
+  }
+
   // A tab as the row has it and, `lifted`, as it is under the pointer.
-  tab(t, tab, face, { open, sheet, squeeze, wide, island }, lifted = false) {
+  tab(t, tab, face, { open, sheet, squeeze, wide, island, names }, lifted = false) {
     const {
         corner,
         line,
-        tab: { tall, icon },
+        tab: { tall, icon, rest, over },
       } = lookOf(t),
       needs = !open && !lifted && face.state === "blocked",
       ink = open ? (sheet?.ink ?? t.foreground) : lifted || needs ? t.foreground : t.muted;
+    const ends = this.hasEnd(t, tab, face, open);
     const pic = picture(face, ink),
       full = (open && !island) || tall === TAB_HEIGHT;
     return (
@@ -682,18 +696,19 @@ export default class Tabs extends View {
         .font_medium()
         .h(open ? (island ? ROW : TAB_HEIGHT) : tall)
         .pl(squeeze ? 4 : START)
-        .pr(squeeze ? 4 : END)
+        .pr(squeeze ? 4 : ends ? END : START)
         .when(full, (el) => el.rounded_t(FOOT))
         .when(!full, (el) => el.rounded(corner))
-        .when(open, (el) => el.bg(sheet?.color ?? t.background))
+        .accessibility_label(face.name)
+        .when(open, (el) => el.bg(sheet?.color ?? (island && !lifted && isDark(t) ? lookOf(t).page : t.background)))
         .when(open && island, (el) =>
           el.child(div().absolute().inset_0().rounded(corner).border_1().border_color(t.border)),
         )
-        .when(needs, (el) => el.bg(needsTint(t)))
+        .when(!open && !lifted, (el) => el.bg(needs ? needsTint(t) : rest))
         // The open one stays as it is under the pointer, which only brings its × up.
         .when(!lifted && !this.dragging(), (el) =>
           el
-            .map(lights(t, `tab-${tab.id}`, { radius: corner, color: open ? NO_FILL : t.hover }))
+            .map(lights(t, `tab-${tab.id}`, { radius: corner, color: open ? NO_FILL : over }))
             .when(!open, (el) => el.hover((s) => s.text_color(t.foreground))),
         )
         // Off the row, it has the surface and the edge of everything that floats.
@@ -712,13 +727,22 @@ export default class Tabs extends View {
               .child(pic),
           ),
         )
-        .child(cutName(div().flex_1().min_w(0), face.name).child(face.name))
+        .child(
+          tabName(div().flex_1().min_w(0), face.name, this.nameRoom(t, tab, face, { open, squeeze, wide }), TEXT, {
+            names,
+            least: this.nameRoom(t, tab, face, { open, squeeze, wide }, true),
+          }),
+        )
         .when(!squeeze && Boolean(tab.zoomed), (el) =>
           el.child(svg("mods/pane/unzoom.svg").size(UNZOOM).ml(GAP).flex_none().text_color(t.picked)),
         )
         // With no room to spare only a mark stays.
         .when(!squeeze || Boolean(tabMark(t, face)), (el) =>
-          el.child(this.ending(t, tab, face, { open, sheet, squeeze }, ink, lifted)),
+          el.child(
+            this.ending(t, tab, face, { open, sheet, squeeze }, ink, lifted).when(!ends && !squeeze, (el) =>
+              el.absolute().right(END),
+            ),
+          ),
         )
     );
   }
@@ -818,7 +842,9 @@ export default class Tabs extends View {
       pitch = each + gap;
     this.squeezed = pitch < NARROW - 10;
     const island = apart();
+    const names = shown.map((tab) => faces.get(tab.id).name);
     const lookFor = ({ active: open }) => ({
+      names,
       open,
       sheet: open && sheet,
       squeeze: this.squeezed,
@@ -863,7 +889,7 @@ export default class Tabs extends View {
           drag || onClose || face.about
             ? null
             : look.squeeze ||
-                textPx(face.name, TEXT) > each - around(face, tab) ||
+                isCut(face.name, this.nameRoom(t, tab, face, look), TEXT) ||
                 face.state ||
                 face.asks ||
                 face.others.length
@@ -971,7 +997,7 @@ export default class Tabs extends View {
         .text_size(TEXT)
         .font_medium()
         .text_color(red ? t.foreground : t.muted)
-        .when(red, (el) => el.bg(needsTint(t)))
+        .bg(red ? needsTint(t) : lookOf(t).tab.rest)
         .hover((s) => s.text_color(t.foreground))
         .cursor_pointer()
         .accessibility_label(label)

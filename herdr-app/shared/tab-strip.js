@@ -4,10 +4,11 @@
 import { View } from "gpui-kit";
 import { HELD, isStill } from "./motion.js";
 
-// The widest a tab gets: the narrowest where most names read whole and no two that differ early look alike (2026-12-24). Of 597 names my
-// sessions had, 99% do in 200. My 286 doc titles are longer, and 56% do in 232, which is Chrome's too.
-export const TAB_MOST = 200,
-  DOC_MOST = 232;
+// How wide a tab is, the same in both rows: as much as there's room for up to `TAB_MOST`, and no less than `NARROW`, where the row goes
+// sideways instead (2026-12-24). At the most all of the 597 names my sessions had read whole, and two thirds of my 286 doc titles, which
+// are whole sentences. At the least 2 of those titles look alike, and 21 of the names. Among 137 names of one week's tasks none did.
+export const TAB_MOST = 240,
+  NARROW = 130;
 
 // How many whole tabs of `least` or more show at once in `room`, and how wide each is.
 function evenly(room, { least, most, gap = 0 }) {

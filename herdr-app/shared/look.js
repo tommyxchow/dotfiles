@@ -150,8 +150,9 @@ const approved = (t) => {
     },
     // The dot that says something needs you.
     dot: 10,
-    // A closed tab in the window's top bar: how tall the fill under the pointer is, and how strong its icon.
-    tab: { tall: ROW, icon: 1 },
+    // A closed tab: how tall its fill is, how strong its icon, the fill it has at rest, so a row of names reads as tabs, and what the
+    // pointer adds to that, which stays well under the open one's.
+    tab: { tall: ROW, icon: 1, rest: `${tint}${dark ? "12" : "15"}`, over: `${t.foreground}08` },
     // The check beside "Nothing needs you" (262a), heavy enough to hold up next to words that size.
     clear: { icon: "mods/tc-side/check-bold.svg", of: 0.9 }, // As tall as the capitals.
   };
@@ -195,7 +196,7 @@ const today = (t) => ({
     glint: t.working,
   },
   dot: 8,
-  tab: { tall: 35, icon: 0.6 },
+  tab: { tall: 35, icon: 0.6, rest: NONE, over: t.hover },
   clear: { icon: "mods/tc-docs/check.svg", of: 2 / 3 },
 });
 
@@ -220,7 +221,7 @@ const original = (t) => {
     fieldOver: on,
     fieldLine: t.border,
     fieldLineOver: t.border,
-    tab: { tall: ROW, icon: 1 },
+    tab: { tall: ROW, icon: 1, rest: NONE, over },
   };
 };
 
