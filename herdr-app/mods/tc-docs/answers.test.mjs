@@ -2115,6 +2115,14 @@ test("as you press Send, a note with no pick is drawn beside a pick that closes 
   assert.match(text(page.at(page.choice(1, "b"))), /No.*And in blue\./);
 });
 
+test("a choice's name over a picture has no colon at its end", async () => {
+  const page = await open({
+    body: "# Picks\n\nVerdict: needs you: one.\n\n## 20. Which look?\n\n- **a. The Sails:**\n\n![Sails](a.png)\n\n- **b. No sails.**\n\n![None](b.png)\n",
+  });
+  assert.match(text(page.at(page.choice(0, "a"))), /The Sails(?!:)/);
+  assert.match(text(page.at(page.choice(0, "b"))), /No sails\./);
+});
+
 test("a pick that's only a picture is named by what it shows or by its letter, with your note after it", async () => {
   const ask = (number, a, b) =>
       `## ${number}. Which look?\n\n- **a.**\n\n![${a}](a${number}.png)\n\n- **b.**\n\n![${b}](b${number}.png)\n`,

@@ -2052,7 +2052,11 @@ export class Answers {
         .map(linkTips(t, `${id}-${name}`, curly(part.text), saysIn(t, doc)));
     // A name over its reason ends without the mark that joined them, so "**a. Yes.**", "**a. Yes,** since" and "**a. Yes**" look the same.
     const named = Boolean(option.label.text),
-      name = option.body.text ? { ...option.label, text: asName(option.label.text) } : option.label;
+      // One over a picture keeps the full stop of its sentence, but not a colon that led to the picture.
+      name = {
+        ...option.label,
+        text: option.body.text ? asName(option.label.text) : option.label.text.replace(/:$/, ""),
+      };
     // Find can land on the word the tag stands for.
     const hit =
       option.tagAt && marks.find(([from, to, , found]) => found && from < option.tagAt[1] && to > option.tagAt[0]);

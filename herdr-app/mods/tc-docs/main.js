@@ -3911,7 +3911,9 @@ export default class Docs extends View {
       sure = Array.from({ length: hit.piece - first + 1 }, (_, i) => `${doc.key}|${first + i}`).every((id) =>
         this.heights.has(id),
       );
-    if (sure && y >= from + (from > 0 ? 70 : 0) && y <= from + this.overBar(doc) - LINES.text) return false;
+    // Which line a match is on is worked out from its letters, so it can be two lines off. One that near the top could be half out of sight.
+    const least = from > 0 ? 70 + 2 * LINES.text : 0;
+    if (sure && y >= from + least && y <= from + this.overBar(doc) - 2 * LINES.text) return false;
     const card = this.inCard(doc, hit.piece - 1) ? hit.piece - 1 : -1,
       piece = card < 0 ? hit.piece : 0;
     this.held = {

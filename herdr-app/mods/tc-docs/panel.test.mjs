@@ -3811,6 +3811,23 @@ test("a match off screen is scrolled to, and one on screen stays put", async () 
   );
 });
 
+test("a match that could be half under the top of the page is brought down from there", async () => {
+  const { docs, draw, cx } = await finding("needle");
+  const doc = docs.doc(),
+    scroll = docs.scrolls.get(doc.key);
+  draw();
+  doc.blocks.forEach((b, i) => docs.heights.set(`${doc.key}|${i + 1}`, b.kind === "h2" ? 60 : 2000));
+  docs.heights.set(`${doc.key}|0`, 150);
+  const [, hit] = docs.hits(doc),
+    y = docs.place(doc, hit),
+    moves = (from) => {
+      scroll.offset = () => ({ x: 0, y: from });
+      return docs.reveal(doc, hit, cx);
+    };
+  assert.equal(moves(y - 100), true, "a line and a half under what's always clear");
+  assert.equal(moves(y - 200), false);
+});
+
 test("Ctrl+F opens find, Escape closes it and gives the page the keyboard back", async () => {
   const { draw, cx } = await open(WORDY);
   click(find(draw(), `doc-${key("long.md")}`), cx);
