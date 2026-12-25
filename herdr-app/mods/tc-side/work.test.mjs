@@ -435,7 +435,7 @@ test("work another session took to land has nothing left, so it rests under Idle
   const some = { workers: [worker("nav", { turn: 1 })], folders: { nav: { ahead: 3, joined: "landing" } } },
     page = await sidebar(some),
     idle = "agent-section-status-idle";
-  assert.deepEqual([page.row("agent-section-status-waiting"), text(page.row(idle))], [null, "Nothing new1"]);
+  assert.deepEqual([page.row("agent-section-status-working"), text(page.row(idle))], [null, "Nothing new1"]);
   assert.equal(stands(page.row("mark-nav")), "To ship");
   assert.match(text(page.rest("nav")), /3 commits in\slanding/);
   // It went through its steps while the sidebar ran, as nearly every one does.
@@ -561,7 +561,7 @@ test("an agent at rest whose fixes are in waits on the re-review, and one with c
     return [
       markOf("nav")[0],
       text(row("status-nav")).replace(/^#\d+ /, ""),
-      ["waiting", "wrong"]
+      ["working", "wrong"]
         .map((state) => row(`agent-section-status-${state}`))
         .filter(Boolean)
         .map(text)
@@ -756,7 +756,7 @@ test("a branch merged since its push, and a tag on a commit main has, are finish
 });
 
 const READY = "Ready to push",
-  WAITING = "agent-section-status-waiting";
+  WAITING = "agent-section-status-working";
 // One that ended a turn, and its pull request.
 const rested = (name, more = {}) => worker(name, { turn: 1, ...more }),
   pull = (review) => ({
@@ -806,7 +806,7 @@ test("the light on a row's steps is drawn over the row by the list, right on the
   }
 });
 
-test("a session whose turn is over and whose commits only wait to be pushed says so, under Waiting and past Build", async () => {
+test("a session whose turn is over and whose commits only wait to be pushed says so, as one that waits and past Build", async () => {
   const t = theme(),
     { row, markOf, slots } = await sidebar({
       workers: [rested("nav", { report: { msg: "The nav holds still now" } }), worker("plain")],
@@ -826,7 +826,7 @@ test("only a session at rest, with nothing loose and nothing sooner in the way, 
   const says = async (more = {}, k = {}) => {
     const { row } = await sidebar({ workers: [rested("nav", k)], width: 280, folders: { nav: { ahead: 3 } }, ...more }),
       line = row("status-nav");
-    return [Boolean(row(WAITING)), Boolean(line) && text(line).startsWith(READY)];
+    return [/^Waiting/.test(text(row(WAITING) ?? "")), Boolean(line) && text(line).startsWith(READY)];
   };
   const yes = [true, true],
     no = [false, false];
@@ -1779,7 +1779,7 @@ test("with nothing shipped today HQ's row has no count", async () => {
 // Tommy, 12/24: nothing he answers gets it going before the limit resets.
 test("a session at its usage limit waits, saying when that resets, and any other error still needs you", async () => {
   const NEEDS = "agent-section-status-blocked",
-    WAITS = "agent-section-status-waiting",
+    WAITS = "agent-section-status-working",
     failed = (msg, more = {}) =>
       worker("nav", { status: "error", report: { app: "claude-code", state: "error", msg }, ...more });
   const at = async (state, folders = {}) => {
@@ -1821,7 +1821,7 @@ test("a session at its usage limit waits, saying when that resets, and any other
     assert.deepEqual([heads, needs, stopped], [[true, false], 1, 1], other);
   }
   const working = await at(worker("nav", { status: "working", report: { msg: "Fixing it" } }));
-  assert.deepEqual([working.heads, working.says], [[false, false], "Fixing it"], "back at work");
+  assert.deepEqual([working.heads, working.says], [[false, true], "Fixing it"], "back at work");
 });
 
 test("what a session's last words ask is read off its terminal once a turn", async () => {

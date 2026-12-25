@@ -143,6 +143,9 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   (259a), and I took it back on 12/24: it looked left out for no reason.
 - **"New since 10:02am"** in Activity and the sidebar's list is one rule, `shared/new-since.js`: when I last had either in view, how long I have to be
   away for the line to come, and how long it stays once I'm back. What I decided myself is never news.
+- **By priority an agent's row holds its place**, by one rule, `tc-side/calm-order.js`: those at work or waiting stand as they were started, one goes up
+  the moment it needs you or went wrong, and down once it has been finished for 30 seconds. Its waits are the numbers at the top of that file, with what
+  they were picked from. The keys go by the same order.
 - **"Quiet 22m" on an agent at work** is `tc-side/progress.js`. Its message, step, turn and context count as progress, never its screen, and
   `QUIET_MS` says how it was picked. An agent that doesn't say how full its context is never gets it.
 - **Icons have a gutter**: a list or a card with some has them in one narrow column at the left, a heading's fold arrow too (`headArrow` in

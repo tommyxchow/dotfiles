@@ -44,9 +44,11 @@
 //   (Herdr counts top-level agents); a space counts all of its own.
 // - Idle draws no mark, in a slot of Herdr's width (Tommy's choice in 37d5f71), except a rocket on work that's live.
 // - A session out of its turn that only waits on a background shell command, like HQ's
-//   wait or a CI watch, or whose work waits on CI, a review, a merge or a push, draws a still, dashed ring between Working and Idle,
-//   and its line says what it waits on (shared/waiting.js). So does one at its usage limit, which says when that resets, where Herdr says it's blocked.
+//   wait or a CI watch, or whose work waits on CI, a review, a merge or a push, draws a still, dashed ring,
+//   and its line says what it waits on (shared/waiting.js). It stands among those at work, since it isn't finished. So does one at its usage limit, which says when that resets, where Herdr says it's blocked.
 //   Herdr spins it, since Claude Code still reports it working.
+// - By priority a row holds its place (calm-order.js): those at work stand as they were started, and one moves only when it needs you or
+//   has been finished for some seconds (Herdr sorts by who changed last).
 // - No row moves, comes or goes while the pointer is on the list, for up to five seconds after its last move (sidebar.js).
 // - The Nothing new heading has "Close finished" once a session under it is done with (finished.js).
 // - An OpenCode row's title drops OpenCode's leading "OC | ", since its icon says so.
@@ -57,6 +59,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { focused, machines, hc, run, shared, setAgentOrder, window } from "herdr";
 import { inDraw, isDrawing, onceADraw, terminals, spaces } from "./shared/one-read.js";
 import { beingRedone } from "./answering.js";
+import { CalmOrder, RUNS_MS, groupOf, highest } from "./calm-order.js";
 import { Finished, closePx } from "./finished.js";
 import { Progress } from "./progress.js";
 import {
@@ -188,7 +191,7 @@ export const kidStatus = (k) => {
 // Each listed agent's helper rows, nested: { terminal, status, depth } per helper, where
 // depth is how many helpers sit above it. A sub-agent with a pane has its own row, so
 // it isn't repeated under its parent.
-export function helperTrees(list, all, shownAs = (_k, status) => status) {
+export function helperTrees(list, all, shownAs = (_k, status) => status, order = null) {
   // One that hasn't said how it is yet is idle, as it is among the listed agents.
   const statusOf = (k) => shownAs(k, kidStatus(k) ?? (isPlain(k) ? null : "idle"));
   const listed = new Set(list.map((a) => a.address));
@@ -198,10 +201,10 @@ export function helperTrees(list, all, shownAs = (_k, status) => status) {
     if (!families.has(k.parent)) families.set(k.parent, []);
     families.get(k.parent).push(k);
   }
-  // Needs you first, then working, waiting and idle, so a helper that needs you is on top.
+  // Needs you first, then working, waiting and idle, so a helper that needs you is on top. In the list they hold still as its rows do (`order`).
   const tree = (parent, depth = 0) =>
     [...(families.get(parent) ?? [])]
-      .sort((x, y) => urgency(statusOf(y)) - urgency(statusOf(x)))
+      .sort((x, y) => (order ? order(x, y) : urgency(statusOf(y)) - urgency(statusOf(x))))
       .flatMap((k) => [{ terminal: k, status: statusOf(k), depth }, ...tree(k.address, depth + 1)]);
   return new Map(list.map((a) => [a.address, tree(a.address)]));
 }
@@ -264,8 +267,10 @@ function labelsFor(list, ownName) {
 // How many of a folded Nothing new have work left, after its count.
 // `CLEAR` is what keeps those words off the button after them, or the two read as one phrase.
 const UNFINISHED = "unfinished",
+  WAITING = "waiting", // And how many of a folded Working only wait.
   CLEAR = 8,
-  leftOver = (t, n) => h_flex().flex_none().gap(4).text_color(t.dim).child(figures(n, TEXT)).child(UNFINISHED);
+  leftOver = (t, n, words = UNFINISHED) =>
+    h_flex().flex_none().gap(4).text_color(t.dim).child(figures(n, TEXT)).child(words);
 // How many a folded group's card names, and one line of a card's words.
 const SCROLLS = 150; // How long after a turn of the wheel the list may still be on its way.
 const GROUP_MOST = 8,
@@ -379,6 +384,7 @@ function statusesOf(list, all) {
 
 // When the statuses were last looked at, for the next copy of the sidebar, and how long a gap leaves the start of one unknown.
 const LOOKED = "agents.looked",
+  PLACES = "agents.places", // Where each stands in the list (calm-order.js), for that copy too.
   UNSEEN_MS = 60_000;
 export class AgentList {
   constructor(cx, persist) {
@@ -397,6 +403,13 @@ export class AgentList {
       this.changed = {};
     }
     if (!this.changed || typeof this.changed !== "object" || Array.isArray(this.changed)) this.changed = {};
+    let places = [];
+    try {
+      places = JSON.parse(localStorage.getItem(PLACES) ?? "[]");
+    } catch {}
+    this.order = new CalmOrder(Array.isArray(places) ? places : []);
+    this.wakesAt = null; // When the list is drawn next for a row that moves then.
+    this.lined = new Set(); // Rows that have had a line under their name.
     this.cards = new HoverCards();
     this.finished = new Finished();
     this.town = new TownPicture(); // Today as a small town, for the card on what shipped.
@@ -1110,6 +1123,9 @@ export class AgentList {
       leave: lead ? leaveOf(shared(LEAVE)) : null,
       ring,
     });
+    // By space rows are as tall as what they say.
+    const lined = byPriority && a.status !== "idle" && this.lined.has(a.address);
+    if (status) this.lined.add(a.address);
     const under = lead ? this.holding(t, room) : null,
       inWords = !lead && room - beside >= WORDS_FROM_PX && statusPx(room - beside);
     // Whether it's pinned shows at rest, and pinning it comes under the pointer in the same spot.
@@ -1233,7 +1249,10 @@ export class AgentList {
             ),
           ),
       )
-      .when(Boolean(status), (el) => el.child(div().pl(indent).child(status)))
+      // One with nothing to say for a moment keeps the line, so what's under it stays where it is.
+      .when(Boolean(status) || lined, (el) =>
+        el.child(status ? div().pl(indent).child(status) : div().h(STATUS_LINE_PX)),
+      )
       .when(Boolean(under), (el) => el.child(div().pl(indent).child(under)))
       .children(this.finishOver(t, a, inWords));
     return this.carded(t, k, row, { name: title, status: a.status });
@@ -1325,7 +1344,13 @@ export class AgentList {
       }
       return { ...agent, pinned: request.pinned };
     });
-    return { list, helpers: helperTrees(list, all, (k, state) => this.shownAs(k, state)) };
+    return { list, helpers: this.trees(list, all) };
+  }
+
+  trees(list, all) {
+    const born = ({ address, created_ms }) => ({ address, born: created_ms ?? 0 }),
+      order = groupedBySpace() ? null : (x, y) => this.order.sort(born(x), born(y));
+    return helperTrees(list, all, (k, state) => this.shownAs(k, state), order);
   }
 
   // What HQ started, as entries of `helpers`. It counts as an agent of its own in either view, and any other helper is on
@@ -1470,29 +1495,78 @@ export class AgentList {
       now,
     );
   }
-  // Who's where in the list, worst first, with what keeps it told: pins, ages and the order the keys go in. Once a
+  // Settles where each one stands (calm-order.js), helpers too. Gives whether any moved.
+  settle(cx, top, helpers, now) {
+    const at = (address, status, k) => ({
+      address,
+      status,
+      at: this.changed[address]?.at,
+      // One that goes on with something else while your answer is still open.
+      stays: this.order.in(address) === "blocked" && Boolean(this.yours?.[address]),
+      settles: waitingOnly(k) ? RUNS_MS : undefined,
+    });
+    // What a session starts begins to work within moments, so it's among those at work from its first draw.
+    const isNew = (k) => Boolean(k?.parent) && !k.status && !k.turn;
+    const moved = this.order.look(
+      [
+        ...top.map(({ agent: a, state }) => {
+          const k = this.byAddr.get(a.address);
+          return at(a.address, isNew(k) && state === "idle" ? "working" : state, k);
+        }),
+        ...[...helpers.values()]
+          .flat()
+          .filter(({ terminal: k }) => !isPlain(k))
+          .map(({ terminal: k, status }) => at(k.address, status ?? "idle", k)),
+      ],
+      now,
+    );
+    if (moved && this.persist)
+      localStorage.setItem(
+        PLACES,
+        JSON.stringify(this.order.keeps((address) => !(address in this.changed) && !loading())),
+      );
+    this.wake(cx, now);
+    return moved;
+  }
+  // Has the list drawn when the next one moves. One that has gone on meanwhile draws nothing.
+  wake(cx, now = Date.now()) {
+    const { due } = this.order;
+    if (due === null || !cx || (this.wakesAt !== null && this.wakesAt <= due)) return;
+    this.wakesAt = due;
+    cx.timer.after(Math.max(0, due - now), (cx) => {
+      if (this.wakesAt !== due) return;
+      this.wakesAt = null;
+      if (this.order.due !== null && this.order.due <= Date.now()) this.redraw(cx);
+      else this.wake(cx);
+    });
+  }
+  // Who's where in the list, what needs you first, with what keeps it told: pins, ages and the order the keys go in. Once a
   // draw, whether or not the rows are drawn after it.
   arrange(cx = null) {
     const all = terminals();
     this.cx = cx;
     const { list, helpers } = this.current(all),
       listed = new Map(list.map((a) => [a.address, a.status]));
-    const status = (a) =>
-      [a.status, ...helpers.get(a.address).map((k) => k.status)].reduce(
-        (top, next) => (urgency(next) > urgency(top) ? next : top),
-        null,
-      );
+    const byPriority = !groupedBySpace(),
+      worst = (all) => all.reduce((top, next) => (urgency(next) > urgency(top) ? next : top), null),
+      states = (by) =>
+        list.map((a) => ({ agent: a, state: by([a.status, ...helpers.get(a.address).map((k) => k.status)]) }));
     const now = Date.now();
     this.trackAll({ list, helpers }, now);
-    const top = list.map((a) => ({ agent: a, state: status(a) }));
-    const byPriority = !groupedBySpace();
-    if (byPriority)
-      top.sort(
-        (a, b) =>
-          urgency(b.state) - urgency(a.state) ||
-          this.changed[b.agent.address].at - this.changed[a.agent.address].at ||
-          b.agent.seq - a.agent.seq,
-      );
+    const stands = states(highest),
+      top = byPriority ? stands : states(worst);
+    const rests = new Set(top.filter(({ state }) => (state ?? "idle") === "idle").map(({ agent }) => agent.address));
+    // By space too, where none of it shows, so nothing is left to settle once the list is by priority again.
+    const moved = this.settle(byPriority ? cx : null, stands, helpers, now);
+    if (byPriority) {
+      if (moved) for (const [address, kids] of this.trees(list, all)) helpers.set(address, kids);
+      for (const item of top) {
+        item.state = this.order.in(item.agent.address);
+        item.address = item.agent.address;
+        item.born = this.byAddr.get(item.address)?.created_ms ?? 0;
+      }
+      top.sort((a, b) => this.order.sort(a, b) || a.agent.seq - b.agent.seq);
+    }
     // HQ leads without being pinned, since everything else is what it's running.
     const hq = top.filter((item) => this.isHq(item.agent)),
       others = top.filter((item) => !this.isHq(item.agent));
@@ -1504,7 +1578,8 @@ export class AgentList {
     if (byPriority)
       this.lookFinished(
         cx,
-        live.rest.filter(({ state }) => (state ?? "idle") === "idle").map((item) => item.agent),
+        // One that has just gone back to work can still stand among them.
+        live.rest.filter(({ agent, state }) => state === "idle" && rests.has(agent.address)).map((item) => item.agent),
         helpers,
       );
     const counted = new Map(helpers); // As they are now, whatever is held.
@@ -1611,7 +1686,7 @@ export class AgentList {
       else
         groups.push({
           id,
-          label: byPriority ? stateName(section) : (agent.space_name ?? "No space"),
+          label: byPriority ? null : (agent.space_name ?? "No space"),
           members: [item],
           state: byPriority ? section : null,
         });
@@ -1647,7 +1722,7 @@ export class AgentList {
     }
     const byAddress = new Map(ordered.map((item) => [item.agent.address, item]));
     return groups.flatMap((group) => {
-      const { id, label, members, state } = group,
+      const { id, members, state } = group,
         idle = state === "idle",
         working = state === "working",
         only = idle && groups.length === 1;
@@ -1699,38 +1774,38 @@ export class AgentList {
       };
       const top = members.reduce((top, { state: worst }) => (urgency(worst) > urgency(top) ? worst : top), null);
       // A status section counts the agents in its state, helpers included, folded or not, so
-      // "Needs you 2" means two Needs you marks; a space counts every agent in it.
-      const inState = (a) =>
-        (a.status === state ? 1 : 0) + helpers.get(a.address).filter((k) => k.status === state).length;
-      const count = members.reduce(
-        (n, { agent: a }) =>
-          n + (state ? inState(a) : 1 + helpers.get(a.address).filter((k) => !isPlain(k.terminal)).length),
-        0,
-      );
+      // "Needs you 2" means two Needs you marks; a space counts every agent in it. One that's about to move is still one of its rows.
+      const counts = members.flatMap(({ agent: a }) => {
+        const own = { a, status: a.status },
+          all = [own, ...helpers.get(a.address).filter(({ terminal: k }) => !isPlain(k))],
+          its = state ? all.filter(({ status }) => status && groupOf(status) === state) : all;
+        return its.length ? its : [own];
+      });
+      const count = counts.length,
+        stand = (status) => counts.filter((one) => one.status === status).length,
+        waits = working ? stand("waiting") : 0,
+        onlyWait = waits > 0 && !stand("working"),
+        label = state ? stateName(onlyWait ? "waiting" : state) : group.label;
       // Folded, the ones it counts are named on hover, helpers too.
-      const counted = (status, k) => (state ? status === state : !k || !isPlain(k));
       const everyone = open
         ? []
-        : members
-            .flatMap(({ agent: a }) => [
-              counted(a.status) && {
-                k: this.byAddr.get(a.address),
-                address: a.address,
-                program: a.program,
-                status: a.status,
-                name: titles.get(a.address).detail || a.program?.name || a.tab_name,
-              },
-              ...helpers
-                .get(a.address)
-                .map(
-                  ({ terminal: k, status }) =>
-                    counted(status, k) && { k, address: k.address, program: k.program, status, name: helperName(k) },
-                ),
-            ])
-            .filter(Boolean)
+        : counts
+            .map(({ a, terminal: k, status }) =>
+              a
+                ? {
+                    k: this.byAddr.get(a.address),
+                    address: a.address,
+                    program: a.program,
+                    status,
+                    name: titles.get(a.address).detail || a.program?.name || a.tab_name,
+                  }
+                : { k, address: k.address, program: k.program, status, name: helperName(k) },
+            )
             .map((one) => ({ ...one, left: idle ? this.unfinished(one.k) : null }));
-      const left = everyone.filter((one) => one.left).length;
-      if (left) everyone.sort((a, b) => !a.left - !b.left);
+      const unfinished = everyone.filter((one) => one.left).length,
+        left = unfinished || (open || onlyWait ? 0 : waits),
+        word = unfinished ? UNFINISHED : WAITING;
+      if (unfinished) everyone.sort((a, b) => !a.left - !b.left);
       // How wide the heading is with `words` in it, and what it has.
       const needs = (words) => figuresPx(words, TEXT) + ICON + 18,
         room = this.width - SIDES_PX,
@@ -1746,9 +1821,9 @@ export class AgentList {
         : [];
       // Beside that button on a narrow sidebar there's no room for it, and the card has it.
       const fits =
-          needs(`${label} ${left < count ? `${count} ` : ""}${left} ${UNFINISHED}`) <=
+          needs(`${label} ${left < count ? `${count} ` : ""}${left} ${word}`) <=
           room - (close.length ? closePx(short) + CLEAR : 0),
-        says = left > 0 && fits && leftOver(t, left),
+        says = left > 0 && fits && leftOver(t, left, word),
         whole = left === count;
       const header = h_flex()
         .id(`agent-section-${id}`)
