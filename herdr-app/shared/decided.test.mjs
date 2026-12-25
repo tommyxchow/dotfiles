@@ -192,6 +192,63 @@ test("a question answered again is there once, as it stands, and one sent back s
   assert.deepEqual([twice({ pick: "b" }), twice({ pick: null, note: "Ask me later" })], [[["b", "e2"]], []]);
 });
 
+test("a pick changed in chat and written down by its title is the one that shows, and never another session's question", () => {
+  const typed = (id, title, by = "hq") =>
+      JSON.stringify({ id, at: new Date(`2026-12-20T11:00:0${id}`).toISOString(), kind: "decided", title, by }),
+    gave = line("e1", "09:00", [menu], { m: { pick: "a", note: "for now" } }, { by: "nav" }),
+    read = (...lines) =>
+      answered(linesIn([lines.join("\n")])).map(({ id, title, pick, says, note, over, entry }) => [
+        ...[id, title, pick, says, note, over.length, entry],
+      ]);
+  assert.deepEqual(read(gave, typed("1", "41B: Close at once")), [
+    ["41", menu.title, "b", "Close at once", "", 0, "1"],
+  ]);
+  assert.deepEqual(
+    read(gave, typed("1", "41b: Close at once"), typed("2", "41a: Stay open after all"))[0][3],
+    "Stay open after all",
+  );
+  const [same] = read(gave, typed("1", "41a: It stays open"));
+  assert.deepEqual([same[3], same[4], same[6]], ["stay open", "for now", "e1"], "the same one written down again");
+  const back = line("e1", "09:00", [menu], { m: { pick: null, note: "Ask me later" } }, { by: "nav" });
+  assert.deepEqual(
+    read(back, typed("1", "41a: Stay open"))[0].slice(3, 5),
+    ["Stay open", ""],
+    "one sent back is answered by it",
+  );
+  assert.equal(read(gave, typed("1", "41b: Something of its own", "tabs"))[0][2], "a", "another session's 41");
+  const own = line("e1", "09:00", [menu], { m: { note: "Something in between" } }, { by: "nav" }).replace(
+    '"back":true,',
+    "",
+  );
+  assert.deepEqual(read(own, typed("1", "41b: Close at once"))[0].slice(2, 5), [
+    "b",
+    "Close at once",
+    "Something in between",
+  ]);
+  const asked = (id, by) => line("e1", "09:00", [{ ...menu, id }], { m: { pick: "a" } }, { by });
+  assert.equal(read(asked(4, "nav"), typed("1", "4b: HQ's own fourth"))[0][2], "a", "a doc counts its own from 1");
+  assert.equal(read(asked(141, "hq"), typed("1", "141b: Close at once", "nav"))[0][2], "b", "one HQ asked for nav");
+  assert.equal(read(asked(41, "hq"), typed("1", "41b: Close at once", "nav"))[0][2], "a", "a doc can have a 41 too");
+  // The 4 of a doc is another question once it starts over. `line` is of the 21st and `typed` of the 20th.
+  const old = asked(4, "nav").replace("2026-12-21", "2026-12-19"),
+    just = asked(4, "nav").replace("2026-12-21T09", "2026-12-20T09");
+  assert.equal(read(old, typed("1", "4b: Close at once", "nav"))[0][2], "a");
+  assert.equal(read(just, typed("1", "4b: Close at once", "nav"))[0][2], "b");
+  const both = line("e1", "09:00", [menu, tax], { m: { pick: "a" }, t: { pick: "a" } }, { by: "nav" });
+  assert.deepEqual(
+    read(both, typed("1", "41b and 42b: Close at once; The county's"))
+      .map(([, , pick, says]) => [pick, says])
+      .sort(),
+    [
+      ["b", "Close at once"],
+      ["b", "The county's"],
+    ],
+  );
+  assert.equal(read(both, typed("1", "41b and 42b: Both of the others"))[0][2], "a", "words that can't be told apart");
+  const [{ by }] = answered(linesIn([[gave, typed("1", "41b: Close at once")].join("\n")]));
+  assert.equal(by, "nav", "it's still nav's question, so it stays in its project");
+});
+
 test("an answer in words, or one from a log written another way, still has its question and what was said", () => {
   const name = { id: 7, key: "n", title: "What is it called?", options: [] };
   const [said, other] = answered(

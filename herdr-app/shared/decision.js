@@ -120,13 +120,53 @@ export const recorded = (asks, answers, { to = null, path = null }) =>
     };
   });
 
+// Picks written down only by their entry's title, "186b: Two bars" or "186b and 187a: Two bars; Blue", each { id, pick, says }. None for any other
+// title, and for one whose words can't be told apart.
+const TITLED = /^(\d+[a-z](?:(?:,? and |, )\d+[a-z])*): (.*)$/is;
+export function pickedByTitle({ title = "" }) {
+  const [, tags, words] = TITLED.exec(title) ?? [];
+  if (!tags) return [];
+  const all = tags.match(/\d+[a-z]/gi),
+    says = all.length > 1 ? words.split("; ") : [words];
+  return says.length === all.length
+    ? all.map((tag, i) => ({ id: tag.slice(0, -1), pick: tag.slice(-1).toLowerCase(), says: says[i] }))
+    : [];
+}
+// Whether one written so, by the session `by`, is about the question `id` that any of `askers` had, last heard of at `last`. HQ numbers its own on
+// from each other, and is far past what a doc has, while a doc counts from 1 and starts over for its next questions.
+export const isHq = (name) => !name || name.toLowerCase() === "hq",
+  isShared = (id) => /^\d{2,}$/.test(id);
+const ONLY_HQ = 100,
+  SAME_ASK = 86_400_000;
+export const isTheirs = (id, { by = "", at }, askers, last) =>
+  isShared(id)
+    ? askers.includes(by) || isHq(by) || (Number(id) >= ONLY_HQ && isHq(askers[0]))
+    : askers.includes(by) && at - last < SAME_ASK;
+// Whose question an answer was to, as far as it says: the session it names, or the one its doc is kept for.
+export const askersOf = ({ who, key, doc }) => [
+  who,
+  key?.split("|")[1],
+  /\/docs\/([^/]+)\/[^/]+$/.exec(doc ?? "")?.[1],
+];
+
 // The same read back: each question answered in the log's lines (activity.js), the newest first and once each, with ones
-// answered together in the order they were asked, as
+// answered together in the order they were asked. One changed in chat and written down only by its title is that pick from then. As
 // { row, key, id, title, pick, says, over, note, at, entry, by, doc }. `row` tells it from every other doc's, `key` is the
 // question's own, `over` is what lost, as { letter, says }, and `entry` the log's entry. One sent back since isn't in it, for nothing is decided until it's asked again.
 export function answered(lines) {
   const found = new Map();
-  for (const { answers = [], more = "", at, id: entry, by = "" } of lines)
+  for (const { answers = [], more = "", at, id: entry, by = "", kind, title } of lines) {
+    for (const { id, pick, says } of kind === "decided" && !answers.length ? pickedByTitle({ title }) : []) {
+      const was = [...found.values()].findLast((one) => one.id === id && isTheirs(id, { by, at }, one.askers, one.at));
+      if (!was || was.pick === pick) continue;
+      found.delete(was.row); // So it's the newest again.
+      found.set(was.row, {
+        ...was,
+        ...{ pick, says, over: [], at, entry, back: false },
+        note: was.pick || was.back ? "" : was.note, // What you said in your own words, which this puts a letter to.
+        by: isHq(was.by) ? by : was.by,
+      });
+    }
     answers.forEach((one, i) => {
       const row = `${one.doc}#${one.id || one.key}`,
         told = wordsOf(one, more.split("\n")[i] ?? "");
@@ -144,8 +184,10 @@ export function answered(lines) {
         by,
         doc: one.doc || null,
         back: one.back,
+        askers: [by, ...askersOf(one)],
       });
     });
+  }
   return [...found.values()].filter((one) => !one.back).sort((a, b) => b.at - a.at);
 }
 // What `decision` wrote of one answer: "10. Menu look. Picked a, one list. Over b, two; c, none. Your note: ..."

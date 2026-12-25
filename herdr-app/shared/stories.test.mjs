@@ -207,6 +207,27 @@ test("a pick changed in chat and written down by its title is the pick, from the
     [["Which card?", "One ring", "Less to read.", 22, 2]],
     "or first by its title and then in Docs",
   );
+  const own = decided("1", at(21, 9), "hq", { ...ask, note: "something in between" });
+  assert.deepEqual(now(own, typed("2", 22, "186b: Bars"))[0], ["Which card?", "Bars", "", 21, 2], "in your own words");
+  const other = decided("0", at(21, 8), "hq", { id: "187", key: "d", title: "Which color?", pick: "a", says: "red" });
+  assert.deepEqual(
+    now(docs, other, typed("2", 22, "186b and 187b: Bars; Blue"))
+      .map(([title, won]) => [title, won])
+      .sort(),
+    [
+      ["Which card?", "Bars"],
+      ["Which color?", "Blue"],
+    ],
+    "two at once",
+  );
+  // A session can write down one HQ asked. A doc's own numbers start over, so an old question 1 is another.
+  const by = (line, name) => ({ ...line, by: name });
+  assert.equal(now(docs, by(typed("2", 22, "186b: Bars"), "nav"))[0][1], "Bars");
+  const twenty = (id) => decided("1", at(21, 9), "hq", { ...ask, id, pick: "a", says: "one ring" });
+  assert.equal(now(twenty("20"), by(typed("2", 22, "20b: Bars"), "nav")).length, 2, "a doc can have a 20 too");
+  const one = by(twenty("1"), "nav");
+  assert.equal(now(one, by(typed("2", 23, "1b: Serif headings"), "nav")).length, 2);
+  assert.deepEqual(now(one, { ...by(typed("2", 21, "1b: Bars"), "nav"), at: at(21, 10) })[0][1], "Bars");
   const back = decided("1", at(21, 9), "hq", { ...ask, note: "show me bigger", back: true });
   assert.deepEqual(now(back, typed("2", 22, "186a: One ring")), [["Which card?", "One ring", "", 22, 2]]);
 });

@@ -4,7 +4,7 @@
 
 import { dayOf } from "./activity.js";
 import { sameQuestion } from "./answer-text.js";
-import { capital, flat, toldIn } from "./decision.js";
+import { askersOf, capital, flat, isHq, isShared, isTheirs, pickedByTitle, toldIn } from "./decision.js";
 import { isStatus } from "./gist.js";
 import { areaName } from "./shipped.js";
 import { shippedAs } from "./short-title.js";
@@ -83,8 +83,6 @@ const named = (areas) => areas.filter((area) => !VAGUE.has(area));
 
 // ---- decisions
 
-const HQ = "hq",
-  isHq = (name) => !name || name.toLowerCase() === HQ;
 // An answer typed in chat can be logged as a note with the letter in it, "186a", "Picked a" or "179a, yeah, let's remove it".
 function typedPick({ id, note }) {
   const [, number, letter, rest] = /^(?:picked\s+)?(\d*)\s*([a-h])(?![\p{L}'’])[\s,.:;!-]*(.*)$/isu.exec(note) ?? [];
@@ -92,15 +90,13 @@ function typedPick({ id, note }) {
   return isOne ? { pick: letter.toLowerCase(), note: rest } : null;
 }
 // Whose question it was: the session it names, or the one its doc is kept for, where the log knows either.
-function askedBy({ who, key, doc }, by, names) {
-  const told = [who, key?.split("|")[1], /\/docs\/([^/]+)\/[^/]+$/.exec(doc ?? "")?.[1]];
-  return told.find((name) => name && names.has(name)) ?? by;
+function askedBy(one, by, names) {
+  return askersOf(one).find((name) => name && names.has(name)) ?? by;
 }
 // HQ numbers its questions on from each other, and a doc counts its own from 1, so a number alone doesn't say it's the same
 // question: a small one is only within one session, and any other has the same words too. HQ can write down another session's in its
 // own words, within a few hours.
 const RELAYED = 6 * 3_600_000,
-  isShared = (id) => /^\d{2,}$/.test(id),
   asksSame = (one, title, { by, at }) =>
     !one.asked ||
     !title ||
@@ -121,24 +117,28 @@ function* decisionsBy(entries, names = new Set()) {
     yield;
     const told = toldIn(entry) ?? entry.answers ?? [];
     if (!told.length) {
-      const [, id = "", letter = "", title] = /^(?:(\d+)([a-z]): )?(.*)$/is.exec(entry.title);
       const why = flat(entry.more),
-        pick = letter.toLowerCase(),
-        was = id && all(id).findLast((one) => one.by === entry.by || (isShared(id) && isHq(entry.by))),
-        // Another letter, or one for what you had sent back, is a new answer.
-        anew = was && (was.back || (letterOf(was) && letterOf(was) !== pick)),
-        its = { why, at: entry.at, last: entry.at, back: false };
-      if (!was)
+        titled = pickedByTitle(entry).map((one) => ({
+          ...one,
+          was: all(one.id).findLast(({ by, last, at }) => isTheirs(one.id, entry, [by], last ?? at)),
+        }));
+      // Several at once are only what they change, since what one of them says alone can't be told from the rest.
+      if (!titled.length || titled.some(({ was }) => !was)) {
+        const [{ id, pick, says }] = titled.length === 1 ? titled : [{ id: "", pick: "", says: entry.title }];
         all(id || entry.id).push({
-          ...{ id, key: entry.id, title, letter: pick, pick: "", says: "", over: [], note: "", at: entry.at },
+          ...{ id, key: entry.id, title: says, letter: pick, pick: "", says: "", over: [], note: "", at: entry.at },
           ...{ by: entry.by, why, entries: [entry] },
         });
-      else {
-        // With the question known these words are the choice, and else they're all there is to call it by.
-        if (anew)
-          Object.assign(was, its, was.asked ? { pick, says: title, over: [], note: "" } : { title, letter: pick });
-        Object.assign(was, { why: was.why || why, entries: [...was.entries, entry] });
-      }
+      } else
+        for (const { was, pick, says } of titled) {
+          // Another letter, or one for what you had sent back, is a new answer. One for what you said in your own words goes with those.
+          const anew = was.back || (letterOf(was) && letterOf(was) !== pick);
+          if (anew) Object.assign(was, { why, note: "", at: entry.at, back: false });
+          // With the question known the words are the choice, and else they're all there is to call it by.
+          if (anew || !letterOf(was))
+            Object.assign(was, was.asked ? { pick, says, over: [] } : { title: says, letter: pick });
+          Object.assign(was, { why: was.why || why, last: entry.at, entries: [...was.entries, entry] });
+        }
       continue;
     }
     for (const one of told) {
