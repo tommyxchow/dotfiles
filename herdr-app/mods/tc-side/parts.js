@@ -8,6 +8,7 @@ import { figures } from "./shared/figures.js";
 import { CELL } from "./shared/folded.js";
 import { railWidth } from "./sidebar.js";
 import { TEXT, ROW, ICON, RAIL_W, FLOAT_CLEAR, FLOAT_ENDS, lookOf, nested, raised } from "./shared/look.js";
+import { windowRoom } from "./shared/place.js";
 import { textPx } from "./shared/lines.js";
 import { NO_FILL, foldArrow, lights, shy } from "./shared/motion.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
@@ -334,8 +335,14 @@ export const railCell = (t, id, tip, child, under = null) =>
     .children(under ? [under, child] : [child]);
 // What opens beside the folded sidebar, a gap past its edge: how wide it is, and its padding. It hangs
 // under what opened it, `high` px tall, and moves back up by that, so its top holds still as what's in it comes and goes. The kit leaves 4px of the gap itself.
-export const CARD_W = 372,
-  CARD_PAD = 4;
+export const CARD_PAD = 4;
+const CARD_W = 372,
+  CARD_LEAST = 280;
+// It gives way in a window too narrow for it and the card a row in it opens beside it (`DETAIL`, the widest there is), since a list
+// reads as well narrower, as in a narrow sidebar, and what a row says in full doesn't.
+const DETAIL = 400;
+export const cardWide = () =>
+  Math.round(Math.max(CARD_LEAST, Math.min(CARD_W, windowRoom().right - railWidth() - GAP - DETAIL - GAP)));
 export const besideCard = (t, el, high) =>
   floats(
     t,
@@ -391,7 +398,7 @@ export function grownCard(t, el) {
 const KIT_GAP = 4;
 const floats = (t, el, line = 0) =>
   el
-    .w(CARD_W)
+    .w(cardWide())
     .px(CARD_PAD + line)
     .pt(CARD_PAD + line)
     .pb(FLOAT_CLEAR + line)
@@ -428,7 +435,7 @@ export class CardRows {
   }
 }
 // The rows in one measure their room as in a sidebar this wide, whose rows are 8px from its edges.
-export const CARD_AS = CARD_W - 2 * (CARD_PAD + 1) + 16;
+export const cardAs = () => cardWide() - 2 * (CARD_PAD + 1) + 16;
 // Three name what it is without a tooltip taller than the rail's rows.
 export const firstFew = (names) =>
   `${names.slice(0, 3).join(", ")}${names.length > 3 ? `, and ${names.length - 3} more` : ""}`;

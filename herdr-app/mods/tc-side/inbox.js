@@ -21,9 +21,7 @@ import { OwnWords, keeps, opens } from "./own-words.js";
 import { SECTION_ICONS } from "./section-icons.js";
 import {
   ARROW_PX,
-  CARD_AS,
   CARD_PAD,
-  CARD_W,
   DOT_PX,
   GAP,
   HEADING_BOTTOM,
@@ -42,6 +40,8 @@ import {
   firstFew,
   goTo,
   grown,
+  cardAs,
+  cardWide,
   grownCard,
   heading,
   hqDir,
@@ -65,6 +65,7 @@ import {
   reasonOf,
 } from "./shared/inbox-cards.js";
 import { wordsBox } from "./shared/own-words.js";
+import { PEEK_MS } from "./rail.js";
 import { READS_FOLD, READS_PX, ReadsRow } from "./reads-row.js";
 import { requestKey, requestRow } from "./request-rows.js";
 import { Picks } from "./picks.js";
@@ -109,7 +110,7 @@ import {
 } from "./shared/answer-text.js";
 import { selectable } from "./shared/select.js";
 import { changedDot } from "./shared/changed.js";
-import { count, day, momentTip } from "./shared/format.js";
+import { count, day } from "./shared/format.js";
 import { apart, sectionLine } from "./shared/gaps.js";
 import { HOME_ANSWERS, LOOSE, PRESS_LASTS, STOPPED } from "./shared/home-data.js";
 import { MARKS } from "./shared/work-states.js";
@@ -259,7 +260,8 @@ const APART = 6,
   SENT_APART = 8;
 // The rows of the open sidebar and of the folded one's card, for what leaves each (motion.js).
 const LIST = "inbox",
-  CARD_LIST = "inbox-card";
+  CARD_LIST = "inbox-card",
+  PEEK = "answer-peek"; // The folded sidebar's cell, to its card.
 // The folds of all that waits, under the Inbox's own heading, and of what Decided opens.
 const ALL = "answer",
   PAST = "decided";
@@ -357,6 +359,10 @@ export class Inbox {
     this.split = split; // What it, Spaces and Agents share (sidebar.js).
     this.cards = new HoverCards();
     this.cards.redraw = () => this.onList(() => {});
+    // The folded sidebar's list, for as long as the pointer is on its cell, next to those under it (rail.js).
+    this.peeks = new HoverCards(undefined, PEEK_MS);
+    this.peeks.redraw = this.cards.redraw;
+    this.peeks.nextTo(split.strip);
     this.pictures = new AskPictures();
     this.questions = [];
     this.today = []; // Each answer of the last day, and every request there is, for what became of a pick (picks.js).
@@ -439,15 +445,24 @@ export class Inbox {
       send: (id, cx) => this.send(id, cx),
       where: () => ({ card: this.card.open }),
       left: () => {
-        if (this.card.open) this.card.handle.focus();
+        if (this.card.open && !this.card.peek) this.card.handle.focus();
       },
     });
     this.saysIt = new Map(); // What each Send was drawn for (`saysOf`), by its question, or null for the one that sends all.
     this.asking = null; // The card over a row you're answering in, once you've pressed something in it: { name, from }, `from` being where you were.
     this.cards.keeps = () => this.keepsCard();
+    this.peeks.keeps = () => (this.card.peek && (this.own.focused || this.keepsCard() || this.beside) ? "keys" : false);
     this.split.still.cards.add(this.cards);
     // The card the folded sidebar's count opens, to answer from: whether it's open, whether it has come all the way in, and its keyboard.
-    this.card = { open: false, up: true, handle: cx.focus_handle(), rows: new CardRows(), heights: new Map() };
+    // `peek` is while the pointer alone has it open. The keyboard stays where it was then, until you press in a box to type.
+    this.card = {
+      open: false,
+      peek: false,
+      up: true,
+      handle: cx.focus_handle(),
+      rows: new CardRows(),
+      heights: new Map(),
+    };
     // When the last words typed on Home that are kept by now were handed over (tc-docs/home-words.js). The one before a reload kept what
     // isn't waiting still, and may not have said so.
     this.keptUpTo = Date.now() - 1;
@@ -1751,8 +1766,8 @@ export class Inbox {
   }
 
   // The folded sidebar's: how many wait on you, as its heading and Home count them, or the heading's dot when only an answer that
-  // was never sent is left. It opens them beside it to answer there. Once nothing waits it's a check, which opens what you
-  // decided lately, or with none of that unfolds the sidebar.
+  // was never sent is left. Pointing at it opens them beside it, and a press does with the keyboard in there, to stay. Once nothing waits
+  // it's a check, which opens what you decided lately and what's worth a read, or with none of that unfolds the sidebar.
   rail(t, cx) {
     const answers = this.answers(),
       names = [
@@ -1763,15 +1778,20 @@ export class Inbox {
         ...answers.requests.map((ask) => ask.title),
       ],
       many = answers.open + answers.requests.length;
-    const { card } = this,
+    this.reads.look(t, answers);
+    const { card, peeks } = this,
       clear = this.quiet(answers)?.kind === "clear",
-      lately = this.decided(answers).length > 0,
+      lately = this.decided(answers).length > 0 || this.reads.docs.length > 0,
       count = many
         ? div().text_size(16).font_semibold().text_color(t.needs_count).child(figures(many, 16))
         : needsDot(t);
     motionOf(t)?.forget(LIST);
     // It stays until the last one has shown its check and gone, and while the pointer holds one that was taken back.
-    let rows = card.open ? this.rows(t, CARD_AS, true, cx) : null;
+    if (card.peek && !peeks.shows(PEEK) && peeks.hand.last?.id !== PEEK) this.shut();
+    if (!card.open && peeks.shows(PEEK))
+      Object.assign(card, { open: true, peek: true, up: true, held: false, without: 0, look: !answers.open });
+    this.cards.standIn(card.peek ? peeks : null);
+    let rows = card.open ? this.rows(t, cardAs(), true, cx) : null;
     if (
       card.open &&
       !names.length &&
@@ -1788,10 +1808,9 @@ export class Inbox {
       this.split.still.drew("inbox", null);
     }
     const cell = names.length
-      ? railCell(t, "answer-count", card.open ? "" : `${TITLE}: ${firstFew(names)}`, count, card.open && grown(t)).when(
-          !card.open,
-          (el) => el.bg(`${t.needs}2e`),
-        )
+      ? railCell(t, "answer-count", "", count, card.open && grown(t))
+          .accessibility_label(`${TITLE}: ${firstFew(names)}`)
+          .when(!card.open, (el) => el.bg(`${t.needs}2e`))
       : answers.late.length && !card.open
         ? railCell(
             t,
@@ -1803,7 +1822,7 @@ export class Inbox {
           ? railCell(
               t,
               "answer-clear",
-              card.open ? "" : "Inbox: nothing needs you",
+              card.open || lately ? "" : "Inbox: nothing needs you",
               svg(CHECK)
                 .size(GLYPH)
                 .text_color(clear ? t.finished : t.muted),
@@ -1811,28 +1830,38 @@ export class Inbox {
             ).when(!card.open && !lately, (el) => el.on_click(() => unfold()))
           : null;
     // Null with nothing to say, like while it's all still being read, and then its group isn't there.
-    return cell && (names.length || lately || card.open)
-      ? Popover.new("answer-card")
-          .anchor("top_left")
-          .open(card.open)
-          .track_focus(card.handle)
-          .on_open_change((open, cx) => {
-            if (open || !this.beside) this.showCard(open, cx);
-          })
-          .trigger(cell)
-          .when(card.open, (el) => el.content(this.answerCard(t, rows, cx)))
-      : cell;
+    if (!cell || !(names.length || lately || card.open)) return cell;
+    if (!card.open || card.peek)
+      return peeks.list(
+        PEEK,
+        cell.on_click((_e, cx) => this.showCard(true, cx)),
+        "top_left",
+        (over, up) => (rows ? this.answerCard(t, rows, cx, { over, up }) : div()),
+      );
+    return Popover.new("answer-card")
+      .anchor("top_left")
+      .open(true)
+      .track_focus(card.handle)
+      .on_open_change((open, cx) => {
+        // A press on what's beside it, the picture or the card of one of its rows, isn't one that leaves it.
+        if (!open && !this.beside && !this.cards.onCard) this.showCard(false, cx);
+      })
+      .trigger(cell)
+      .content(this.answerCard(t, rows, cx));
   }
 
   showCard(open, cx) {
-    const { card, answering } = this;
+    const { card, answering } = this,
+      was = card.peek;
+    this.peeks.reset();
     if (!open) this.shut();
     else {
       const now = this.answers();
       // What you decided is what it's opened for with nothing waiting.
-      Object.assign(card, { open, up: false, held: false, without: 0, look: !now.open });
+      Object.assign(card, { open, peek: false, up: was, held: false, without: 0, look: was ? card.look : !now.open });
       cx.timer.after(NEXT, (cx) => {
         card.up = true;
+        if (!this.own.focused) card.handle.focus();
         cx.notify();
       });
       // The first question left is open from the start, since answering it is what the card is for.
@@ -1853,7 +1882,8 @@ export class Inbox {
   shut() {
     const { card, answering } = this;
     if (card.first && answering.opened === card.first) answering.opened = null;
-    Object.assign(card, { open: false, up: true, first: null });
+    Object.assign(card, { open: false, peek: false, up: true, first: null });
+    this.cards.reset();
     this.on.delete("folded");
     this.split.still.here.delete("folded"); // Nor what a card that closes takes with it.
   }
@@ -1867,7 +1897,13 @@ export class Inbox {
       this.split.still.moves("inbox");
     if (this.asking && (this.asking.from !== tabNow() || this.cards.unused)) this.cardDone(cx);
     const { card } = this;
-    if (!card.open || this.beside) return; // A press on the picture beside it isn't one that leaves it.
+    if (card.peek && this.peeks.unused) this.peeks.hide(cx);
+    if (!card.open || card.peek || this.beside) return; // A press on the picture beside it isn't one that leaves it.
+    // Nor is one in the card of a row, which takes the keyboard from it.
+    if (this.cards.onCard) {
+      if (!this.own.focused) card.handle.focus();
+      return;
+    }
     // Going to another window takes the keyboard from it too, and that's no reason to close what you're writing in. Herdr says
     // it's gone just before the window is behind, and back just after it's in front, so one look without it isn't enough.
     if (card.handle.is_focused() || this.own.focused) {
@@ -1883,16 +1919,20 @@ export class Inbox {
     if (this.card.open) this.showCard(false, cx);
   }
 
-  answerCard(t, rows, cx) {
+  // `over` hears the pointer on it while that alone has it open, and `up` is whether it's all the way in.
+  answerCard(t, rows, cx, { over = null, up = this.card.up } = {}) {
     const { card } = this,
       most = grownRoom() - ROW - 2 * CARD_PAD;
     if (this.reveal) this.scrollTo(cx, card.rows.scroll);
     return grownCard(
       t,
-      pop(v_flex(), card.up, { left: -6 })
+      pop(v_flex(), up, { left: -6 })
         .id("answer-card-inside")
         .track_focus(card.handle)
-        .on_hover((over, cx) => this.pointed(over, cx, "folded"))
+        .on_hover((on, cx) => {
+          over?.(on, cx);
+          this.pointed(on, cx, "folded");
+        })
         .on_mouse_move((_e, cx) => {
           this.split.still.moves("inbox");
           this.split.still.rests("folded", true, cx);
@@ -1902,7 +1942,7 @@ export class Inbox {
           if (pastes(e, cx)) this.showCard(false, cx);
         }),
     )
-      .child(this.heading(t, CARD_AS, true))
+      .child(this.heading(t, cardAs(), true))
       .child(card.rows.draw(t, "answer-card-list", most, rows));
   }
 
@@ -2084,6 +2124,7 @@ export class Inbox {
           ]
         : []),
       ...(all && looks ? this.decisions(t, lately, width) : []),
+      ...(all ? this.reads.inCard(t) : []),
     ];
   }
   // What waits, and whose project each is.
@@ -2506,7 +2547,7 @@ export class Inbox {
     return div()
       .id(`decided-row-${key}`)
       .flex_none()
-      .child(this.card.open ? row : this.cards.card(`decided-${key}`, t, row, card, { beside: true }));
+      .child(this.cards.card(`decided-${key}`, t, row, card, { beside: true }));
   }
 
   // What the heading offers for all of them at once, where its right side is free. Both stay clear of its name and count.
@@ -2737,19 +2778,13 @@ export class Inbox {
             h_flex()
               .gap(NAME_GAP)
               .items_center()
-              .child(
-                line(name)
-                  .id(`stopped-name-${address}`)
-                  .map(this.whole(t, `stopped-name-${address}`, name))
-                  .min_w(0),
-              )
+              .child(line(name).id(`stopped-name-${address}`).min_w(0))
               .children(this.place(t, project).map((el) => el.ml(-NAME_GAP)))
               .when(Boolean(goal), (el) => el.child(line(`· ${goal}`).flex_1().min_w(0).text_color(lookOf(t).faint))),
           )
           .child(
             line(says ?? "Needs you")
               .id(`stopped-says-${address}`)
-              .map(this.whole(t, `stopped-says-${address}`, says))
               .mt(UNDER)
               .text_color(t.muted),
           ),
@@ -2763,22 +2798,20 @@ export class Inbox {
       ...told(STOPPED)?.find((one) => one.address === address),
       says,
     });
-    return this.card.open
-      ? row
-      : this.cards.card(
-          `stopped-${address}`,
-          t,
-          row,
-          () => {
-            const it = cardFacts(t, facts());
-            return agentCard(t, {
-              ...it,
-              doc: this.cards.asOpened(`stopped-${address}`, "doc", it.doc),
-              leaving: (cx) => this.cards.hide(cx),
-            });
-          },
-          { beside: true },
-        );
+    return this.cards.card(
+      `stopped-${address}`,
+      t,
+      row,
+      () => {
+        const it = cardFacts(t, facts());
+        return agentCard(t, {
+          ...it,
+          doc: this.cards.asOpened(`stopped-${address}`, "doc", it.doc),
+          leaving: (cx) => this.cards.hide(cx),
+        });
+      },
+      { beside: true },
+    );
   }
 
   agents() {
@@ -2868,17 +2901,7 @@ export class Inbox {
       .when(Boolean((label || place.length) && words), (el) =>
         el.child(div().flex_none().whitespace_nowrap().text_color(lookOf(t).faint).child("\u00a0· ")),
       )
-      .when(Boolean(words), (el) =>
-        el.child(
-          div()
-            .id(`said-${id}`)
-            .flex_1()
-            .min_w(0)
-            .truncate()
-            .map(this.whole(t, `said-${id}`, words))
-            .child(words),
-        ),
-      )
+      .when(Boolean(words), (el) => el.child(div().id(`said-${id}`).flex_1().min_w(0).truncate().child(words)))
       .when(Boolean(end), (el) => el.child(words ? div().w(GAP).flex_none() : div().flex_1().min_w(GAP)).child(end));
   }
   // The project it's from, after the session's name, once there's more than one and it isn't the usual one of the rows (shared/projects.js).
@@ -2893,10 +2916,6 @@ export class Inbox {
         ]
       : [];
   }
-  // All of a line that's cut, in the folded sidebar's card, where no card opens over a row to say it.
-  whole(t, id, words) {
-    return this.card.open ? tipOn(t, id, words, { cut: TEXT }) : (el) => el;
-  }
 
   // `went` is the answer of one on its way out. One that's `gone` was taken back and only keeps its place, so nothing in it answers.
   question(t, group, ask, wide, went = null, gone = false, aside = false) {
@@ -2909,7 +2928,7 @@ export class Inbox {
       open = can && answering.opened === id;
     if (open) this.drawnOpen = id;
     else if (this.drawnOpen === id) this.drawnOpen = null;
-    const { first, rest, cut } = titleLines(ask.title, room, (can ? ICON + GAP : 0) + (ask.path ? ICON + GAP : 0)),
+    const { first, rest } = titleLines(ask.title, room, (can ? ICON + GAP : 0) + (ask.path ? ICON + GAP : 0)),
       chosen = answer.pick ?? ask.options.find((o) => o.recommended)?.letter,
       option = ask.options.find((o) => o.letter === chosen);
     // Its choices as they go with a send: they fade, then close up under it, as a doc's do, while the check draws over its number.
@@ -2987,7 +3006,6 @@ export class Inbox {
         .rounded(lookOf(t).corner)
         .cursor_pointer()
         .map(lights(t, `question-row-${name}`))
-        .when(cut && !open && this.card.open, (el) => el.map(tipOn(t, `question-row-${name}`, ask.title)))
         // The second click of a double one, on Change too, would close what the first one opened.
         .on_click((e, cx) => {
           if (!isTwice(e)) this.pressed(t, cx, click);
@@ -3077,7 +3095,7 @@ export class Inbox {
               beside: true,
               lights: `question-row-${name}`,
             });
-      return open || this.card.open ? row : card();
+      return open ? row : card();
     };
     // What a change means by now, where its work has begun or can't be undone.
     const warns = open ? this.picks.warns((one) => isAsk(one, ask) && !isAnothers(one, ask)) : "";
@@ -3265,7 +3283,7 @@ export class Inbox {
   // Before each draw: a card that went, like for another row's, isn't answered in any more, and one whose answer went fades.
   cardLeft(narrow, cx) {
     const { answering, asking, cards } = this;
-    if (narrow && cards.on) cards.reset();
+    if (narrow && !this.card.open && cards.on) cards.reset();
     if (this.on.has("card") && !cards.warm) cx?.timer.after(0, (cx) => this.pointed(false, cx, "card")); // Herdr never says the pointer left it.
     if (!asking) return;
     if (this.cardChanged()) {
@@ -3308,7 +3326,7 @@ export class Inbox {
   showBig(id, ask, { file, index }, cx) {
     showPicture(
       id,
-      { left: sidebarWidth(), card: this.card.open ? CARD_W + 2 * CARD_PAD : 0 },
+      { left: sidebarWidth(), card: this.card.open ? cardWide() + 2 * CARD_PAD : 0 },
       { doc: { key: ask.doc.key }, index },
     );
     this.beside = { id, tab: focused()?.tab, file };
@@ -3970,45 +3988,29 @@ export class Inbox {
             .child(
               h_flex()
                 .gap(GAP)
-                .child(
-                  line(doc.title)
-                    .id(`doc-title-${doc.path}`)
-                    .map(this.whole(t, `doc-title-${doc.path}`, doc.title))
-                    .flex_1()
-                    .min_w(0),
-                )
-                .child(
-                  line(saved)
-                    .id(`saved-${doc.path}`)
-                    .when(this.card.open, (el) =>
-                      el.map(tipOn(t, `saved-${doc.path}`, momentTip(doc.at, { did: "Updated" }))),
-                    )
-                    .flex_none()
-                    .text_color(lookOf(t).faint),
-                )
+                .child(line(doc.title).id(`doc-title-${doc.path}`).flex_1().min_w(0))
+                .child(line(saved).id(`saved-${doc.path}`).flex_none().text_color(lookOf(t).faint))
                 .child(this.docButton(t, `needs-open-${doc.path}`, "Open it", () => openDoc(doc.path))),
             )
             .child(this.says(t, doc.path, owner, words, room)),
         );
-      return this.card.open
-        ? row
-        : this.cards.card(
-            `needs-${doc.path}`,
-            t,
-            row,
-            () =>
-              docCard(t, {
-                title: doc.title,
-                owner,
-                task: owner.goal,
-                when: `Updated ${day(doc.at, { now, within: true, time: true })}`,
-                why: doc.why,
-                ask,
-                questions: stillAsked(asked),
-                points: doc.points,
-              }),
-            { beside: true },
-          );
+      return this.cards.card(
+        `needs-${doc.path}`,
+        t,
+        row,
+        () =>
+          docCard(t, {
+            title: doc.title,
+            owner,
+            task: owner.goal,
+            when: `Updated ${day(doc.at, { now, within: true, time: true })}`,
+            why: doc.why,
+            ask,
+            questions: stillAsked(asked),
+            points: doc.points,
+          }),
+        { beside: true },
+      );
     };
     const looks = [doc.title, saved, ids, words, owner, room, done];
     return this.apart(t, `needs-${doc.path}`, draw, looks).when(apart, (el) => el.mt(APART));

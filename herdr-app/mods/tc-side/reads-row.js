@@ -1,5 +1,5 @@
 // "Reads", the Inbox's last row: up to two docs for a quiet moment, picked by tc-docs/reads.js. It starts closed and
-// stays as it was left. It asks for nothing, so it has no count, dot or color, isn't on the folded sidebar, and is
+// stays as it was left. It asks for nothing, so it has no count, dot or color, is on the folded sidebar only in the Inbox's card, and is
 // gone while anything waits on you, or may, and with nothing worth reading.
 
 import { div, svg } from "gpui-kit";
@@ -71,7 +71,7 @@ export class ReadsRow {
     }
     const { laid } = inbox;
     this.laid = inbox.laid = [];
-    this.rows = this.open || this.folding ? this.docs.map((doc) => this.row(t, doc)) : [];
+    this.rows = !inbox.narrow && (this.open || this.folding) ? this.docs.map((doc) => this.row(t, doc)) : [];
     inbox.laid = laid;
   }
   // One waved off with the pointer elsewhere, from its menu or by the keyboard, keeps its place and its Undo until then.
@@ -132,6 +132,19 @@ export class ReadsRow {
             )
             .children(scrollBar(t, "reads-list", this.scroll, { fades: t.chrome, lit })),
         ),
+    ];
+  }
+
+  // In the folded sidebar's card, at its end, where nothing folds.
+  inCard(t) {
+    if (!this.docs.length) return [];
+    const top = heading(t, "reads", TITLE, { label: t.muted, icon: SECTION_ICONS.reads })
+      .mt(HEADING_TOP)
+      .mb(HEADING_BOTTOM)
+      .map(tipOn(t, "section-reads", SAYS));
+    return [
+      this.inbox.lay("reads-heading", top, { margin: HEADING_TOP + HEADING_BOTTOM, past: true }),
+      ...this.docs.map((doc) => this.row(t, doc)),
     ];
   }
 

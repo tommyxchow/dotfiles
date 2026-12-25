@@ -2540,7 +2540,7 @@ test("the folded sidebar's card has the same box, and typing in it keeps the car
   const { side, cx, tick, draw } = await sidebar(48, {}, "inbox"),
     up = () => Boolean(find(draw(), "answer-card-inside"));
   side.inbox.card.handle.is_focused = () => false;
-  find(draw(), "answer-card").handlers.on_open_change(true, cx);
+  find(draw(), "answer-count").handlers.on_click({}, cx);
   side.inbox.write(cx);
   click(find(draw(), "question-row-10"), cx);
   side.inbox.write(cx);
@@ -2558,7 +2558,7 @@ test("the folded sidebar's card has the same box, and typing in it keeps the car
 
 test("a dictation while the folded sidebar's card is up goes to the chat, and the card closes", async () => {
   const { cx, draw } = await sidebar(48, {}, "inbox");
-  find(draw(), "answer-card").handlers.on_open_change(true, cx);
+  find(draw(), "answer-count").handlers.on_click({}, cx);
   find(draw(), "answer-card-inside").handlers.on_key_down({ key: "v", keystroke: "ctrl-v" }, cx);
   assert.equal(find(draw(), "answer-card-inside"), null);
   assert.ok(host.ran.some(([command]) => command === "tc-tabs.paste"));
@@ -5492,12 +5492,12 @@ async function sidebar(width, { room = 900, ...state } = {}, part = "agents") {
   return { side, cx, tick, draw };
 }
 
-test("folded, the sidebar keeps the count of what waits on you, and names the first few on hover", async () => {
+test("folded, the sidebar keeps the count of what waits on you, and a screen reader hears the first few", async () => {
   const { draw } = await sidebar(44, {}, "inbox");
 
   const count = find(draw(), "answer-count");
   assert.equal(text(count), "3");
-  assert.equal(count.tip, "Inbox: Save the rule, Menu look, Audit");
+  assert.equal(style(count, "accessibility_label"), "Inbox: Save the rule, Menu look, Audit");
   assert.equal(find(draw(), "answer-clear"), null);
 });
 
@@ -5516,7 +5516,7 @@ test("the folded count opens what waits on you beside it, at the first question 
     ),
     at = (id) => find(draw(), id);
   assert.equal(at("question-9"), null);
-  at("answer-card").handlers.on_open_change(true, cx);
+  at("answer-count").handlers.on_click({}, cx);
   assert.ok(at("choice-9-a"), "the first is open");
   assert.equal(at("choice-10-a"), null);
   click(at("choice-9-a"), cx);
@@ -5529,7 +5529,36 @@ test("the folded count opens what waits on you beside it, at the first question 
   click(at(`needs-${needs[1].path}`), cx);
   assert.equal(host.ran.at(-1)[0], `tc-docs.read=${needs[1].path}`);
   assert.equal(at("answer-card-inside"), null);
-  assert.equal(at("answer-count").tip, "Inbox: Menu look, Audit");
+  assert.equal(style(at("answer-count"), "accessibility_label"), "Inbox: Menu look, Audit");
+});
+
+test("folded, pointing at the count opens the same list without the keyboard, and each row there has its card", async () => {
+  const { side, cx, tick, draw } = await sidebar(48, {}, "inbox"),
+    { inbox } = side,
+    at = (id) => find(draw(), id);
+  let focused = 0;
+  inbox.card.handle.focus = () => focused++;
+  inbox.card.handle.is_focused = () => false;
+  at("row-answer-peek").handlers.on_hover(true, cx);
+  assert.equal(at("answer-card-inside"), null, "nothing is built before it's up");
+  inbox.peeks.warm = inbox.peeks.up = true;
+  assert.ok(at("answer-card-inside"));
+  assert.equal(at("choice-9-a"), null, "no question is opened for you");
+  tick();
+  tick();
+  assert.ok(at("answer-card-inside"));
+  assert.equal(focused, 0);
+  const id = `needs-${needs[1].path}`;
+  at(`row-${id}`).handlers.on_hover(true, cx);
+  inbox.cards.warm = true;
+  assert.ok(at(`${id}-inside`));
+  assert.equal(inbox.cards.holder, inbox.peeks);
+  // A press has it stay, with the keyboard in it.
+  at("answer-count").handlers.on_click({}, cx);
+  assert.ok(at("answer-card-inside"));
+  assert.deepEqual([inbox.card.peek, inbox.peeks.on, inbox.cards.holder], [false, null, null]);
+  at("answer-card").handlers.on_open_change(false, cx);
+  assert.equal(at("answer-card-inside"), null);
 });
 
 // A home whose activity log has these entries, each some minutes old, and the state that reads it.

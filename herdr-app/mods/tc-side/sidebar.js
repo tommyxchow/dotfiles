@@ -90,6 +90,7 @@ export class Split {
     this.shut = false; // Whether Spaces is folded to its heading.
     this.light = 0; // How far down from the Inbox's top its light reaches, 0 while it's out.
     this.still = new Still();
+    this.strip = new Set(); // The lists that open beside the folded sidebar, whichever view each is in (`nextTo` in hover-card.js).
   }
   get own() {
     return this.alone && !this.total;

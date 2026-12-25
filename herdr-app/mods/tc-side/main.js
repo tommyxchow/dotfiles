@@ -62,12 +62,12 @@ import { testedAgain } from "./pipeline.js";
 import { Inbox } from "./inbox.js";
 import { SORT_GLYPHS, icon } from "./menus.js";
 import {
-  CARD_AS,
   HEADING_TOP,
   HOLDING,
   LINE_PX,
   LIST_END,
   SECTION_END,
+  cardAs,
   headMark,
   heading,
   isHq,
@@ -75,7 +75,7 @@ import {
   nameOf,
   sized,
 } from "./parts.js";
-import { Rail } from "./rail.js";
+import { AGENTS, Rail } from "./rail.js";
 import { EVERY_MS } from "./step-times.js";
 import { SECTION_ICONS } from "./section-icons.js";
 import { Sections } from "./sections.js";
@@ -318,6 +318,7 @@ export default class SheetSide extends View {
       hear(this, cx, [LEAVE], (cx) => asksFor("what you can leave to HQ", cx)); // On HQ's row.
       this.agents.redraw = this.agents.cards.redraw = this.sections.cards.redraw = redraw;
       this.rail = new Rail(this.split);
+      this.rail.cards.redraw = redraw;
       this.sortMenu = new Menu("sheet-agent-sort-menu", cx);
     }
     if (this.part === "spaces" || this.part === "agents") {
@@ -982,34 +983,28 @@ export default class SheetSide extends View {
     this.wasRail = true;
     this.agents.strip.leave();
     this.sections.pipeline.due(cx);
-    Object.assign(this.agents, { git: this.sections.pipeline.folders, width: CARD_AS });
+    Object.assign(this.agents, { git: this.sections.pipeline.folders, width: cardAs() });
     this.sections.look = this.top.drawn = null; // Nothing is kept at either end, so nothing there can change.
     const { agents, sections } = this,
       at = agents.arrange(cx);
     agents.folds(at);
-    const counts = agents.counts(at),
-      more = sections.counts();
-    for (const state of Object.keys(more)) counts[state] = (counts[state] ?? 0) + more[state];
-    if (agents.cards.on) agents.cards.reset(); // Folded with a card open.
-    agents.within = sections.within = this.rail.cards;
+    this.stand(this.rail.cards);
     // macOS keeps the window's own buttons where the fold button is, so there's one down here.
     const ends = lightsRoom() > 0,
       { split } = this,
       most = split.spacesMost();
-    const cell = this.rail.render(
-      t,
-      counts,
-      agents.face(t, at),
-      Boolean(shared(HOLDING)) && at.list.some((a) => agents.isHq(a)),
-      sections.waiting(),
-      () => {
-        const list = agents.rows(t, at);
-        return [...list, ...sections.loose(t, CARD_AS, !list.length)];
+    const cell = this.rail.render(t, {
+      counts: agents.counts(at),
+      face: agents.face(t, at),
+      holding: Boolean(shared(HOLDING)) && at.list.some((a) => agents.isHq(a)),
+      cells: sections.cells(),
+      list: (id, width) => (id === AGENTS ? this.agentsCard(t, at) : sections.inCard(t, id, width)),
+      unfold: (id) => {
+        if (id !== AGENTS) sections.opensAt(id);
+        toggleSidebar();
       },
-      () => toggleSidebar(),
-      (tall) => split.countsRoom(tall, BETWEEN + (ends ? CELL : 0)),
-      sections.inCloud(),
-    );
+      roomFor: (tall) => split.countsRoom(tall, BETWEEN + (ends ? CELL : 0)),
+    });
     if (this.persist && split.spacesMost() !== most) cx.timer.after(0, (cx) => this.told(cx));
     return v_flex()
       .id("sheet-agents-part")
@@ -1025,6 +1020,19 @@ export default class SheetSide extends View {
           ends && this.cell(t, "sheet-agents-expand", "sidebar", "Expand sidebar", () => toggleSidebar()),
         ].filter(Boolean),
       );
+  }
+
+  // All the agents, under the open sidebar's heading with its sort button.
+  agentsCard(t, at) {
+    const rows = this.agents.rows(t, at);
+    return [this.heading(t, this.agentsTitle(t), canGroup() ? this.sort(t, !at.ordered.length) : null, null), ...rows];
+  }
+  // Folded, the lists' rows are in the cards of the strip's cells, which `holder` has, and it's null where they stand in the sidebar.
+  stand(holder) {
+    for (const one of [this.agents, this.sections]) {
+      one.within = holder;
+      one.cards.standIn(holder);
+    }
   }
 
   skyOver(t, town, tall, width) {
@@ -1108,7 +1116,7 @@ export default class SheetSide extends View {
     this.wasRail = false;
     this.agents.width = width;
     this.agents.scrolled = this.top.turned;
-    this.agents.within = this.sections.within = null;
+    this.stand(null);
     if (this.rail.cards.on) {
       this.rail.cards.reset();
       this.agents.hovered = null;

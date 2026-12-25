@@ -131,6 +131,10 @@ const PICTURED = 400;
 // in sight under them, and what Activity had since you last looked.
 // A tall window has room for more of Activity (`fits`), and never shows fewer than this.
 const MOST = { [CLOUD.id]: 5, [REVIEWS.id]: 5, activity: 7 };
+// And of Activity in the folded sidebar's card, which has the whole height of the window.
+const CARD_MOST = 12;
+// The ones that say how many they are on the folded sidebar's strip.
+const COUNTED = new Set([CLOUD.id, REVIEWS.id]);
 // How many rows of a longer one in sight are enough for Home to leave it to this list.
 const FEW = 3;
 // What `<section>.all` holds while a section shows all of its rows. Activity's is the day, so each one starts short.
@@ -302,21 +306,6 @@ export class Sections {
       ...grouped(this.work.loose),
     ].filter(({ id }) => !hides(id));
   }
-  // How many reviews the folded sidebar counts.
-  waiting() {
-    return this.groups().find(({ id }) => id === REVIEWS.id)?.rows.length ?? 0;
-  }
-
-  // How much of it there's to act on or wait for, for the folded sidebar's counts, where it's beside the agents'.
-  counts() {
-    const rows = this.groups()
-        .filter(({ id }) => id !== REVIEWS.id && id !== CLOUD.id)
-        .flatMap((group) => group.rows)
-        .filter((row) => stateOf(row.state).folded),
-      wrong = rows.filter((row) => stateOf(row.state).loud && !isOn(row)).length;
-    return { wrong, waiting: rows.length - wrong };
-  }
-
   // Each section's rows are drawn through here, which notes what they are and how tall they come
   // out, so `bottom` knows which headings are below the edge and the list can scroll to one.
   // `tall` is for what's always as tall.
@@ -361,29 +350,54 @@ export class Sections {
       }),
     );
   }
-  // The same in the folded sidebar's card, where no heading folds. Each is as far under the last,
-  // except the first one in a card with nothing over it (`alone`).
-  loose(t, width, alone = false) {
-    return this.groups().flatMap(({ id, name, rows }, i) => {
-      const { shown, more } = this.cut(id, rows),
-        first = alone && !i,
-        fits = roomFor(rows, width);
-      return [
-        ...(first ? [] : [lineOver(id, sectionLine(t).left(16).right(16))]),
-        heading(t, id, name, { label: t.foreground, count: rows.length, icon: SECTION_ICONS[id] })
-          .mt(first ? 0 : HEADING_TOP)
-          .mb(HEADING_BOTTOM),
-        ...shown.map((row) => this.loosely(t, row, fits, width)),
-        ...(more ? [this.moreRow(t, id, more)] : []),
-      ];
+  // One section as the folded sidebar's card has it, which is all of that card, so nothing in it folds.
+  inCard(t, id, width) {
+    this.motion = t.motion;
+    this.width = width;
+    const top = (count) => this.heading(t, id, count, null, null).mb(HEADING_BOTTOM);
+    if (id === "activity") return [top(this.today()), ...this.dayLines(t, width).lines()];
+    const rows = this.saying(id).rows ?? [],
+      { shown, more } = this.cut(id, rows),
+      fits = roomFor(rows, width);
+    return [
+      top(rows.length),
+      ...shown.map((row) => this.loosely(t, row, fits, width)),
+      ...(more ? [this.moreRow(t, id, more)] : []),
+    ];
+  }
+
+  // Which of them the folded sidebar has a cell for, in the same order, each with its icon. A number stands there only where it's worth a
+  // glance: `count` is of those that failed, red with their icon, or that need you, or how many wait for your review or run in the cloud.
+  cells() {
+    const cells = this.groups().map(({ id, name, rows }) => {
+      const wrong = rows.filter(
+          (row) => !isCloud(row) && !isReview(row) && stateOf(row.state).loud && !isOn(row),
+        ).length,
+        needs = rows.filter((row) => isCloud(row) && waitsOnYou(row)).length;
+      return {
+        id,
+        name,
+        icon: SECTION_ICONS[id],
+        tone: wrong ? "wrong" : needs ? "needs" : null,
+        count: wrong || needs || (COUNTED.has(id) ? rows.length : 0),
+      };
     });
+    return this.log.entries.length && !hides("activity")
+      ? [...cells, { id: "activity", name: ACTIVITY, icon: SECTION_ICONS.activity, tone: null, count: 0 }]
+      : cells;
+  }
+  // Unfolds the sidebar at one of them, open.
+  opensAt(id) {
+    localStorage.setItem(`${id}.folded`, "false");
+    this.reveal = id;
   }
 
   // A team can be asked for more than there's room for, and a busy day's Activity would bury the rest. It never folds
   // just one, since the button takes its room. `many` is how many things a row stands for, as the heading counts them.
   // `less` is how many rows' room something else takes.
   cut(id, rows, many = (_row) => 1, less = 0) {
-    const most = (id === "activity" ? (this.fit ?? MOST.activity) : (MOST[id] ?? Infinity)) - less;
+    const day = this.within ? CARD_MOST : (this.fit ?? MOST.activity),
+      most = (id === "activity" ? day : (MOST[id] ?? Infinity)) - less;
     if (rows.length <= most + 1) return { shown: rows, more: null };
     const all = localStorage.getItem(`${id}.all`) === allOf(id);
     return {
@@ -497,22 +511,14 @@ export class Sections {
       .id(`work-row-${row.id}`)
       .flex_none()
       .child(
-        this.within
-          ? el
-          : this.cards.card(
-              `work-${row.id}`,
-              t,
-              el,
-              () => (isReview(row) ? reviewCard(t, row) : this.workCard(t, row, stepsFor(row))),
-              { beside: true },
-            ),
+        this.cards.card(
+          `work-${row.id}`,
+          t,
+          el,
+          () => (isReview(row) ? reviewCard(t, row) : this.workCard(t, row, stepsFor(row))),
+          { beside: true },
+        ),
       );
-  }
-
-  // For the folded sidebar: how many sessions the cloud has, and how many of them wait on you.
-  inCloud() {
-    const rows = this.groups().find(({ id }) => id === CLOUD.id)?.rows ?? [];
-    return { all: rows.length, needs: rows.filter(waitsOnYou).length };
   }
 
   // The project a cloud session is in, where its list's rows don't all share it.
@@ -606,7 +612,7 @@ export class Sections {
     return div()
       .id(`work-row-${row.id}`)
       .flex_none()
-      .child(this.within ? el : this.cards.card(id, t, el, () => cloudCard(t, row), { beside: true }));
+      .child(this.cards.card(id, t, el, () => cloudCard(t, row), { beside: true }));
   }
 
   // Every failure there's a card for, to know why before one is opened: the rows', and today's in the log.
@@ -684,26 +690,24 @@ export class Sections {
       .id(`work-row-${row.id}`)
       .flex_none()
       .child(
-        this.within
-          ? el
-          : this.cards.card(
-              id,
+        this.cards.card(
+          id,
+          t,
+          el,
+          () =>
+            failureCard(
               t,
-              el,
-              () =>
-                failureCard(
-                  t,
-                  {
-                    id: row.id,
-                    icon: stateOf(row.state).icon,
-                    title: row.name,
-                    failure,
-                    rest: row.also.flatMap((one) => linesOf(t, { ...one, also: [] }, null)),
-                  },
-                  (cx) => this.cards.hide(cx),
-                ),
-              { beside: true },
+              {
+                id: row.id,
+                icon: stateOf(row.state).icon,
+                title: row.name,
+                failure,
+                rest: row.also.flatMap((one) => linesOf(t, { ...one, also: [] }, null)),
+              },
+              (cx) => this.cards.hide(cx),
             ),
+          { beside: true },
+        ),
       );
   }
 
@@ -765,8 +769,23 @@ export class Sections {
           .children(this.activityBars(t, rows)),
       ]);
     }
+    const { entries } = this.log,
+      { shown, tall, lines, bars } = this.dayLines(t, width);
+    if (tall !== this.activityTall) localStorage.setItem(ROWS_KEPT, String((this.activityTall = tall)));
+    return this.section(t, "activity", entries.length > 0 && !hides("activity"), this.today(), () =>
+      !this.activityWaits.wait
+        ? lines()
+        : [
+            this.activityWaits
+              .box("activity-room", v_flex().id("activity-room").relative().flex_none(), tall * ROW || undefined)
+              .child(this.activityWaits.fade(v_flex().id("activity-rows")).flex_none().children(lines()))
+              .children(this.activityBars(t, shown.length, bars)),
+          ],
+    );
+  }
+  // Its rows, how many lines they take, and how wide their words are for the bars that stand in for them.
+  dayLines(t, width) {
     const now = Date.now(),
-      { entries } = this.log,
       room = width - SIDES_PX - INDENT_PX,
       rows = this.dayRows(now);
     const live = running();
@@ -778,7 +797,6 @@ export class Sections {
       under = Math.min(line, shown.length) - 1;
     this.gists.want(shown.flatMap(({ entry }) => entry ?? []));
     const tall = shown.length + (under >= 0) + (rest !== null);
-    if (tall !== this.activityTall) localStorage.setItem(ROWS_KEPT, String((this.activityTall = tall)));
     const usual = usualIn(
       this,
       "activity",
@@ -805,27 +823,15 @@ export class Sections {
       }),
       ...(rest ? [this.moreRow(t, "activity", rest)] : []),
     ];
-    return this.section(t, "activity", entries.length > 0 && !hides("activity"), this.today(), () =>
-      !this.activityWaits.wait
-        ? lines()
-        : [
-            this.activityWaits
-              .box("activity-room", v_flex().id("activity-room").relative().flex_none(), tall * ROW || undefined)
-              .child(this.activityWaits.fade(v_flex().id("activity-rows")).flex_none().children(lines()))
-              .children(
-                this.activityBars(t, shown.length, () =>
-                  shown.map((row, i) => {
-                    const time =
-                      room >= TIMES_FROM && timeOf(shown[i]) !== timeOf(shown[i - 1]) ? timeOf(shown[i]) : null;
-                    return {
-                      name: drawnPx(this.entrySays(row, { room, time, usual }).title, TEXT),
-                      end: time ? drawnPx(time, TEXT) : 0,
-                    };
-                  }),
-                ),
-              ),
-          ],
-    );
+    const bars = () =>
+      shown.map((row, i) => {
+        const time = room >= TIMES_FROM && timeOf(shown[i]) !== timeOf(shown[i - 1]) ? timeOf(shown[i]) : null;
+        return {
+          name: drawnPx(this.entrySays(row, { room, time, usual }).title, TEXT),
+          end: time ? drawnPx(time, TEXT) : 0,
+        };
+      });
+    return { shown, tall, lines, bars };
   }
   activityBars(t, rows, real) {
     return this.activityWaits.bars("activity-wait", (come) =>
@@ -862,7 +868,7 @@ export class Sections {
     Object.assign(looked, { at: now, newest });
     const active = window()?.active;
     if (!isThere({ active, spot: globalThis.window?.mouse_position?.() }, now) || !this.log.ready) return;
-    if (!(open && this.inView()) && !shownPages().includes("activity")) return;
+    if (!(open ? this.inView() : this.within?.shows("rail-activity")) && !shownPages().includes("activity")) return;
     const moved = look(now, newest, this.cards.over.size > 0);
     if (moved || now - looked.kept >= KEEP_MS) {
       looked.kept = now;

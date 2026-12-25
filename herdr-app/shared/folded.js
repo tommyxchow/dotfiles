@@ -1,6 +1,6 @@
 // How the folded sidebar is laid out: icons, numbers and letters in cells of one size, one under the other, in groups with one gap
 // between them and no lines: the pages, the spaces if there are two, and how things stand, which is the Inbox's number or check, how
-// many agents are in each state and the reviews. A group that isn't there takes no room at all. No Herdr imports, so
+// many agents are in each state and the sections under them. A group that isn't there takes no room at all. No Herdr imports, so
 // Node can read it.
 
 import { CUSTOM } from "./custom.js";

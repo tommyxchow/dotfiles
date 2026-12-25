@@ -38,14 +38,14 @@ const drawsIcon = (node, top = true) => {
   const it = node?.[RAW] ?? node;
   return it?.kind === "svg" || ((top || !own(it)) && (it?.children ?? []).some((one) => drawsIcon(one, false)));
 };
-// Its words are elsewhere: the sidebar's usage opens its card as the pointer rests on it.
-const NAMED_ELSEWHERE = new Set(["usage"]);
+// Its words are elsewhere: the sidebar's usage and the folded one's sections open their card as the pointer rests on them.
+const NAMED_ELSEWHERE = /^(usage$|rail-)/;
 const nameless = new Set(),
   named = new Set();
 export const presses = onceDrawn((one) => {
   const id = one.elementId;
   if (one.tip) named.add(id);
-  else if (!bare(said(one)) && !NAMED_ELSEWHERE.has(id) && !one.calls.some(([call]) => call === "cursor_text"))
+  else if (!bare(said(one)) && !NAMED_ELSEWHERE.test(id ?? "") && !one.calls.some(([call]) => call === "cursor_text"))
     if (drawsIcon(one)) nameless.add(id);
 });
 // One without it for a moment, like a tab's × while the tab is dragged, has it in another draw.
