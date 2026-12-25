@@ -91,7 +91,8 @@ function today(now, times, waited = {}) {
   }
   return steps;
 }
-// The same for each kind of waiting, where `took` and `usual` are percent. `waited` is waitedDays', by day.
+// The same for each kind of waiting, where `took` and `usual` are percent. `waited` is waitedDays', by day. The usual is the middle
+// of the week's days here: one day can go without a kind, and its 0% would make every normal day slow.
 function waitsToday(today, waited) {
   const share = ({ all, waits }, kind) => (100 * (waits[kind] ?? 0)) / all,
     day = waited[today];
@@ -102,7 +103,7 @@ function waitsToday(today, waited) {
   return Object.keys(day.waits).map((kind) => {
     const step = `${WAITING}${kind}`,
       shares = before.map((one) => share(one, kind)),
-      usual = Math.min(limitOf(step).most, ...shares),
+      usual = Math.min(limitOf(step).most, ...(shares.length ? [middle(shares)] : [])),
       took = share(day, kind);
     return {
       step,

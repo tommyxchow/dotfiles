@@ -181,4 +181,9 @@ test("a day with a bigger share of waiting is told, and a busier day with the sa
   const [rose] = told(day(18, 20, 3), day(19, 30, 9));
   assert.match(sayOf(rose), /private Herdr window: 9% of their time in commands today, usually 3%, so 1h 48m lost/);
   assert.match(sayOf(told(day(18, 20, 12), day(19, 30, 12))[0]), /should be at most 5%/, "one that was always slow");
+  assert.deepEqual(
+    told(day(16, 20, 4), day(17, 20, 0), day(18, 20, 4), day(19, 40, 4)),
+    [],
+    "one day without any isn't the usual",
+  );
 });
