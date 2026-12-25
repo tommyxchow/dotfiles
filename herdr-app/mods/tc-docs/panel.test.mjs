@@ -3026,6 +3026,125 @@ test("after an update two pages side by side stand where they did, and so does o
   assert.equal(home(pages[2]).offset().y, 1500);
 });
 
+test("after an update two pages side by side, each on another page, show in their first draw", async (t) => {
+  t.after(() => ["TC_CARRIES_ON", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
+  for (const pages of [
+    ["home", "agents"],
+    [null, key("report.md")],
+    [key("report.md"), "activity"],
+  ]) {
+    globalThis.TC_CARRIES_ON = true;
+    delete globalThis.tcCarriesOn;
+    const panes = ["p2", "p3"].map((pane) => ({ pane, mod: "tc-docs", tab: "tab1" })),
+      { docs, cx } = await open(DOCS, { ...here, focused: { tab: "tab1", pane: "p2" }, panes: [panes[0]] }),
+      { default: Docs } = await docsMod(),
+      { sayPage, stripDrawn } = await loadMod("../shared/pages.js"),
+      make = () => {
+        const one = new Docs();
+        one.init(null, cx);
+        return one;
+      };
+    docs.show(key("report.md"), cx); // So it's an open one.
+    host.state.panes = panes;
+    const beside = make();
+    [docs, beside].forEach((one, i) => {
+      one.isIn(panes[i].pane);
+      Object.assign(one, { active: pages[i], width: i ? 500 : 700, height: 800 });
+      sayPage(one.me, one.pageId());
+      one.sayDoc(false);
+      one.copy = null;
+    });
+    const next = [make(), make()];
+    next.forEach((one, i) => {
+      stripDrawn(panes[i].pane);
+      one.render(cx);
+    });
+    assert.deepEqual(
+      next.map((one) => [one.unsure(), one.active, one.width]),
+      [
+        [false, pages[0], 700],
+        [false, pages[1], 500],
+      ],
+      "each at its own pane's width, since at none it draws nothing",
+    );
+  }
+});
+
+test("beside another page, a doc opens where it was left, and a page keeps the size Herdr gave it and none of the pages before", async (t) => {
+  t.after(() => ["TC_CARRIES_ON", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
+  globalThis.TC_CARRIES_ON = true;
+  delete globalThis.tcCarriesOn;
+  const panes = ["p2", "p3"].map((pane) => ({ pane, mod: "tc-docs", tab: "tab1" })),
+    { docs, cx } = await open(DOCS, { ...here, focused: { tab: "tab1", pane: "p2" }, panes }),
+    { default: Docs } = await docsMod(),
+    { sayPage, stripDrawn } = await loadMod("../shared/pages.js"),
+    make = () => {
+      const one = new Docs();
+      one.init(null, cx);
+      return one;
+    },
+    first = (one, i = 0) => {
+      stripDrawn(panes[i].pane);
+      one.render(cx);
+      return one;
+    };
+  docs.show(key("report.md"), cx);
+  docs.isIn("p2");
+  sayPage("p2", docs.pageId());
+  docs.sayDoc(false);
+  Object.assign(docs, { width: 1000, height: 700, copy: null });
+  // After an update, once Herdr has said its size already.
+  const sized = make();
+  Object.assign(sized, { width: 1600, height: 900 });
+  assert.deepEqual([first(sized).width, sized.height, sized.before], [1600, 900, null]);
+  // One that hears its pane another way lets go of them too.
+  const other = make();
+  other.isIn("p3");
+  assert.equal(other.before, null);
+  // With none before it, like the first time after Herdr starts, opening the doc brings its place and its comment back, which taking it over doesn't.
+  delete globalThis.tcCarriesOn;
+  localStorage.setItem("active", "agents");
+  assert.equal(first(make()).active, "agents");
+});
+
+test("a page that turns out to be on another doc lets go of the comments of the one it took itself for, once it's drawn", async (t) => {
+  t.after(() => ["TC_CARRIES_ON", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
+  globalThis.TC_CARRIES_ON = true;
+  delete globalThis.tcCarriesOn;
+  const files = { "one.md": "# One\n\nFirst.\n", "two.md": "# Two\n\nSecond.\n" },
+    keys = ["one.md", "two.md"].map(key),
+    panes = ["p1", "p2", "p3"].map((pane, i) => ({ pane, mod: "tc-docs", tab: i ? "tab1" : "tab2" })),
+    { docs, cx } = await open(files, { ...here, focused: { tab: "tab2", pane: "p1" }, panes }),
+    { default: Docs } = await docsMod(),
+    { sayPage, stripDrawn } = await loadMod("../shared/pages.js"),
+    waits = [];
+  for (const one of keys) docs.show(one, cx);
+  docs.isIn("p1");
+  docs.show(keys[0], cx);
+  sayPage("p1", docs.pageId());
+  docs.sayDoc(false);
+  docs.copy = null;
+  localStorage.setItem("active", keys[1]);
+  host.state.focused = { tab: "tab1", pane: "p2" };
+  const next = new Docs();
+  next.init(null, cx);
+  let left = 0;
+  const { leave } = next.comments;
+  next.comments.leave = function () {
+    left++;
+    leave.call(this);
+  };
+  assert.equal(next.active, keys[1]);
+  next.before = [docs]; // As for the pane it turns out to be in.
+  host.state.focused = { tab: "tab2", pane: "p1" };
+  stripDrawn("p1");
+  next.render({ ...cx, timer: { ...cx.timer, after: (ms, fn) => waits.push(fn) } });
+  assert.equal(next.active, keys[0]);
+  assert.equal(left, 0, "not in the draw");
+  waits.forEach((fn) => fn(cx));
+  assert.equal(left, 1);
+});
+
 test("an update from code that never noted a place keeps it too, and all else it hands on", async (t) => {
   t.after(() => ["TC_CARRIES_ON", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
   globalThis.TC_CARRIES_ON = true;

@@ -473,6 +473,7 @@ const foundLast = () => {
   const text = localStorage.getItem(LOOKED_UP) ?? null;
   return { text, of: new Map(JSON.parse(text ?? "[]")) };
 };
+const LETS_GO = 10_000; // How long a new copy of a page holds on to the ones before it to find which it follows.
 const UNPLACED = "unplaced"; // The fold of what no project is known for.
 // How a session stands while it's on something.
 const BUSY = new Set(["working", "waiting", "blocked"]);
@@ -732,14 +733,14 @@ export default class Docs extends View {
       const alone = this.onlyPicture && (this.onlyPicture.doc?.key ?? null);
       this.open = this.onlyPicture ? [alone].filter(Boolean) : openDocs();
       // The pane it's in, and the tab that's in, once it can tell. Until then it's on what any page showed last.
-      this.me = null;
+      this.me = this.seems = null;
       this.at = null;
       this.askedWho = 0; // How often it asked.
       const active = this.onlyPicture ? alone : localStorage.getItem("active");
       // What the tab in sight has. The one kept last can be another tab's, whose doc would be drawn here until the page knows its pane.
       this.copy = THIS_COPY;
       const [here, other] = this.onlyPicture ? [] : pagesIn(focused()?.tab),
-        first = (here && !other && this.showed(here)) ?? active;
+        first = (here && !other ? this.showed(here) : null) ?? active;
       this.active = isPage(first) || this.open.includes(first) ? first : null;
       this.picks = new Pressed(); // On a question's own page.
       this.writing = new HomeWords({
@@ -795,7 +796,15 @@ export default class Docs extends View {
       this.code = new CodeButtons(this.copies, () => this.holdPlace());
       const before = earlier("page", this, 60);
       const alike = before.filter((page) => page.active === this.active);
-      trying(() => this.goOnFrom(alike.findLast((page) => page.me === here) ?? alike.at(-1)));
+      // With two in the tab it doesn't know yet which of them it follows (lookUp).
+      if (other) {
+        // Held until then, or the engine frees them first, but not by one in a tab that nobody opens: each would hold the one before it.
+        const both = pagesIn(focused()?.tab);
+        this.before = before.filter(({ me }) => both.includes(me));
+        cx.timer?.after(LETS_GO, () => {
+          this.before = null;
+        });
+      } else trying(() => this.goOnFrom(alike.findLast((page) => page.me === here) ?? alike.at(-1)));
       // Where each page an update replaces was scrolled, by its pane, since another tab's Home has a place of its own.
       this.put = new Map(); // Each scroll that got a place, and how far down that is.
       trying(() => {
@@ -806,6 +815,12 @@ export default class Docs extends View {
           page.notedBy = THIS_COPY;
           const left = this.placeLeft.call(page); // By this code, since older code may have no such thing.
           if (left) lasting("places").set(page.me, left);
+        }
+        if (other && old.length) {
+          // Beside another it asks which of them it is before its first draw, and hears it in that one. Asked for in it, both were blank for
+          // up to 0.7 seconds after each update.
+          this.sawAsked = whoAsked();
+          askWho();
         }
         if (!here || other) return;
         this.takesPlace(here);
@@ -2942,14 +2957,17 @@ export default class Docs extends View {
   }
 
   // What the same page had measured before an update. Without it a long doc is drawn from start to end again, 20 ms at a time.
-  goOnFrom(page) {
+  // `same` is whether that was on what this one is on. Else only its size is of use, and that only until Herdr has said this one's.
+  goOnFrom(page, same = true) {
     if (!page?.width) return;
     const { width, height } = page;
+    if (!this.width) sizeAs(this, { width, height });
+    if (!same || this.heights.size) return;
     const sizes = [...page.sizes].map(([key, { as, varies, pieces }]) => [
       key,
       { as, varies, pieces: new Set(pieces), drawn: [] },
     ]);
-    sizeAs(this, { width, height, heights: new Counted(page.heights) });
+    sizeAs(this, { heights: new Counted(page.heights) });
     lendTo(this, { images: new Counted(page.images), sizes: new Map(sizes) });
     sizeAs(this.activity, { heights: new Counted(page.activity.heights) });
     lendTo(this.activity, { drawnAs: new Map(page.activity.drawnAs) });
@@ -3013,8 +3031,9 @@ export default class Docs extends View {
   }
   findsPlace() {
     if (this.me || this.unsure()) return;
-    const [here, other] = pagesIn(focused()?.tab);
-    if (here && !other && here !== this.standsAs) this.takesPlace(here);
+    const [here, other] = pagesIn(focused()?.tab),
+      pane = this.seems ?? (other ? null : here);
+    if (pane && pane !== this.standsAs) this.takesPlace(pane);
   }
   // Whether `doc` says what it did, and then it's where it was. Otherwise its place is found by its words.
   goesOnAt(doc) {
@@ -3350,8 +3369,21 @@ export default class Docs extends View {
     this.sawAsked = asked;
     const moved = tab !== this.askedIn;
     this.askedIn = tab;
-    if (pane) cx.timer.after(0, (cx) => this.foundPane(pane, cx));
-    else if (!this.askedWho || (heard && moved && this.askedWho < 3)) {
+    if (pane) {
+      this.seems = pane;
+      const was = this.showed(pane),
+        its = this.before?.findLast((page) => page.me === pane),
+        on = this.active,
+        // The list, which is "", and a doc that's open, but only from the page before it: any other opens it, for its place and its comment.
+        goesOn = its && (its.active ?? "") === was && (was === "" || (this.docs && this.open.includes(was)));
+      if ((isPage(was) || goesOn) && !this.told && !this.past.length) this.active = was || null;
+      if (its) trying(() => this.goOnFrom(its, its.active === this.active));
+      this.before = null;
+      cx.timer.after(0, (cx) => {
+        if (!this.me && this.active !== on) this.comments.leave(); // While its tab was hidden it took up the other doc's.
+        this.foundPane(pane, cx);
+      });
+    } else if (!this.askedWho || (heard && moved && this.askedWho < 3)) {
       this.askedWho++;
       cx.timer.after(0, askWho);
     }
@@ -3373,7 +3405,8 @@ export default class Docs extends View {
   }
   // Whether another page beside it could be the one that showed what this one is on, so neither shows it yet.
   unsure() {
-    return !this.me && this.askedWho < 3 && pagesIn(focused()?.tab).length > 1;
+    if (this.me || this.askedWho >= 3 || pagesIn(focused()?.tab).length < 2) return false;
+    return !this.seems || (this.showed(this.seems) ?? "") !== (this.active ?? "");
   }
   // With no strip of ours over it, a page that's alone in its tab still finds its pane, since Herdr only draws those on screen: it's
   // in the shown tab once it was drawn before each of two ticks that found the same one shown. One draw isn't enough: a page is
@@ -3416,6 +3449,7 @@ export default class Docs extends View {
     this.me = pane;
     this.at = tabOf(pane);
     if (!first) return;
+    this.before = null;
     if (this.standsAs !== pane) this.takesPlace(pane);
     lasting("places").delete(pane); // It's this page's own from here on.
   }
@@ -9109,8 +9143,8 @@ export default class Docs extends View {
     const t = dress(this.motion.on(theme(), cx));
     if (this.sender) return this.sender.render(t);
     if (this.row) return this.sidebarRow(t, cx);
-    this.findsPlace();
     this.lookUp(cx);
+    this.findsPlace();
     // Whichever page is up, so neither shows its skeleton once it's no longer waiting.
     this.wait.look(Boolean(this.docs || this.error), cx);
     this.activity.log.hear();
