@@ -56,7 +56,15 @@ function resetSays(k, now = Date.now()) {
 // agents(), with each status as its session means it.
 export function agentsNow(all = terminals()) {
   const byAddress = new Map(all.map((k) => [k.address, k])),
-    means = (a, k) => (isLimited(k) ? "waiting" : a.status === "done" && cutOff(k) ? "idle" : a.status);
+    // One stopped by an error gets no further without you.
+    means = (a, k) =>
+      isLimited(k)
+        ? "waiting"
+        : a.status === "error"
+          ? "blocked"
+          : a.status === "done" && cutOff(k)
+            ? "idle"
+            : a.status;
   return agents().map((a) => {
     const status = means(a, byAddress.get(a.address));
     return status === a.status ? a : { ...a, status };

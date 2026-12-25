@@ -1159,6 +1159,24 @@ test("the small town stands at the sidebar's bottom however long the list is, wi
   assert.equal(style(find(side.render(cx), "town-strip-all"), "h"), 142);
 });
 
+test("a session Herdr says has an error, or is in no state we know, stands in the small town like any other", async (t) => {
+  atOne(t);
+  for (const status of ["error", "unknown"]) {
+    const one = await sidebar({
+      ...town({ strip: "drawn-strip.webp", pets: "pets.webp", stripHigh: 50, stripSpans: 134 }),
+      terminals: [hq, worker("nav", { status }), rested("menu")],
+      agents: [
+        { ...rested("menu"), status, pane: "p2", tab: "t2", space: "s1", space_name: "app", tab_name: "2", seq: 2 },
+      ],
+    });
+    measured(one, 900);
+    one.row("hq-shipped");
+    one.side.agents.town.tick(one.cx);
+    await one.settle();
+    assert.ok(one.row("town-pet-nav") && one.row("town-pet-menu"), status);
+  }
+});
+
 test("a session in the small town has the card of its row on a rest, its doc in it, the row's menu on a right click, and a click goes to it", async (t) => {
   atOne(t);
   const one = await sidebar({
@@ -1636,13 +1654,18 @@ test("a status with no count says since when, for live work when it shipped, and
 test("the card of any agent draws, in each state Herdr can say it's in", async () => {
   for (const [status, says] of [
     ["idle", /Nothing new since/],
-    ["done", /Nothing new since/],
+    ["done", /Finished at|Nothing new since/],
     ["working", /Working since/],
     ["blocked", /Needs you since/],
-    ["error", /nav/],
+    ["error", /Needs you/],
+    ["unknown", /Nothing new/],
   ]) {
-    const { rest } = await sidebar({ workers: [worker("nav", { status, status_ms: Date.now() - 600_000 })] });
-    assert.match(text(rest("nav")), says, status);
+    // Herdr lists one that has a tab, and another is under HQ.
+    const nav = worker("nav", { status, status_ms: Date.now() - 600_000 }),
+      menu = { ...nav, address: "menu", name: "menu", parent: null, cwd: "/code/menu" },
+      agents = [{ ...menu, pane: "p2", tab: "t2", space: "s1", space_name: "app", tab_name: "2", title: "", seq: 2 }],
+      { rest } = await sidebar({ workers: [nav, menu], agents });
+    for (const name of ["nav", "menu"]) assert.match(text(rest(name)), says, `${name}: ${status}`);
   }
 });
 

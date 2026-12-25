@@ -131,7 +131,7 @@ const machineOf = (address) => (address.includes("/") ? address.split("/")[0] : 
 // pane nothing marks it as seen; a click peeks at it.
 export function listedAgents(all = terminals()) {
   // One that only just started has no state yet, which counts as idle.
-  const list = agentsNow(all).map((a) => (a.status ? a : { ...a, status: "idle" })),
+  const list = agentsNow(all).map((a) => (known(a.status) === a.status ? a : { ...a, status: "idle" })),
     listed = new Set(list.map((a) => a.address));
   // A machine has no panes here until its layout is read, so all its workers would look left behind.
   const loading = new Set(
@@ -177,10 +177,12 @@ export function listedAgents(all = terminals()) {
   ];
 }
 
+// A program can say any word for its state, and one we don't know counts as idle, as none does.
+const known = (status) => (stateName(status) ? status : "idle");
 // A helper's status as its row draws it.
 export const kidStatus = (k) => {
   const s = shownStatus(k);
-  return s === "error" ? "blocked" : s === "done" ? "idle" : s;
+  return s === "error" ? "blocked" : s === "done" ? "idle" : s && known(s);
 };
 
 // Each listed agent's helper rows, nested: { terminal, status, depth } per helper, where
