@@ -525,10 +525,11 @@ watch_pid=$!
 run() {
   local to="$1" pid
   shift
-  "$@" >"$to" 2>&1 &
+  # The step notes its own pid, so the checker can stop it even when this shell is
+  # killed outright just now. Then it looks at $halt, since a checker that fired
+  # before that found no pid to stop.
+  sh -c 'echo $$ >"$0"; [ ! -e "$1" ] || exit 1; shift; exec "$@"' "$step" "$halt" "$@" >"$to" 2>&1 &
   pid=$!
-  echo "$pid" >"$step"
-  [ -e "$halt" ] && kill "$pid" 2>/dev/null
   wait "$pid"
 }
 deadline=$((SECONDS + total))
