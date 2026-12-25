@@ -123,12 +123,10 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   All counts the day's stories, and a kind its single entries, so one session's three changes are 1 in All and 3 in Shipped.
 - **Its Home and Agents parts**: `home-page.js` lists what Home shows and the three ways Agents has, cards, steps or a table (`home-table.js`),
   `home-style.js` holds the sizes that shape a section, how many rows each list has by the page's height, and the
-  charts' colors, and `home-needs.js`, `home-cards.js`, `home-hq.js`, `home-steps.js`, `home-day.js` (what shipped, was decided and
-  went wrong), `home-asked.js` (Your requests, which HQ or a session keeps with `activity ask`, in a group for each place one can stand, in the order of `GROUPS`; one starts open when it needs you or holds something new to you, and `ByHand` keeps what you opened or closed; how many each shows is `ROWS.asked` in `home-style.js`), `home-board.js` (the same requests as a board, and the switch), `asked-one.js` (one request, all it says and does, which the list and the board share), `asked-landed.js` (what went live today that nobody asked for, under Finished today with your requests), `asked-pictures.js` (the picture an open one shows), `home-docs.js`,
-  `home-repos.js`, and `home-side.js` draw them. `SECTIONS` says
-  where each section goes, so that's where one is moved or taken out: the narrow column's are in it twice, in `side`
-  and in `halves` for where they sit two abreast. `commits.mjs` reads
-  your commits by day and repo, and `home-grid.js` turns them into the weeks of squares. An agent's card there says
+  charts' colors, and each `home-<name>.js` draws one of them or a few that go together. The largest is `home-asked.js` (Your requests, which HQ or a session keeps with `activity ask`, in a group for each place one can stand, in the order of `GROUPS`; one starts open when it needs you or holds something new to you, and `ByHand` keeps what you opened or closed; how many each shows is `ROWS.asked` in `home-style.js`), with `home-board.js` (the same requests as a board, and the switch), `asked-one.js` (one request, all it says and does, which the list and the board share), `asked-landed.js` (what went live today that nobody asked for, under Finished today with your requests) and `asked-pictures.js` (the picture an open one shows). `SECTIONS` says
+  where each section goes, so that's where one is moved or taken out. The narrow column's sit two abreast on a narrower page, half of them each.
+  `commits.mjs` reads your commits by day and repo, and `home-grid.js` turns them into the weeks of squares.
+  An agent's card there says
   what it's for, what it's doing, what it finished last and its step, and is as tall as that takes or as the one beside it. Its character
   holds what the step takes (`TOOLS` in `shared/figure.js`, drawn in `tool-*.svg`; `characters.js` only moves it). Over them `home-hq.js` draws the five steps as one line,
   with every session at the step its work is at, HQ at its head, what's ready but not pushed under "To ship", and those with no known steps under "Other". With no HQ it's
@@ -764,8 +762,8 @@ Every part can be left out. To change something:
 
 - **A doc kind:** `kinds`. The colors are lime, green, yellow, purple, teal and gray, and lime is the one no kind of ours has. `many` is its plural where an s isn't enough.
 - **A section you don't want:** `hide`. In the sidebar: `cloud`, `reviews`, `prs` (your pull requests), `pushes` (failed pushes), `folder`
-  (not pushed yet), `activity`. On Home: `asked`, `reviews`, `loose` (work with no agent), `shipped`, `today`, `wrong`, `docs`,
-  `decided`, `repos`, `commits`. What needs you and the agents always show, and Spaces once there are two or another computer.
+  (not pushed yet), `activity`. On Home: `home` of
+  `HIDES` in `custom.mjs` has the names, like `asked` (your requests) or `loose` (work with no agent). What needs you and the agents always show, and Spaces once there are two or another computer.
 - **A panel of your own:** a folder `herdr-app/mods/<name>` with a `main.js` and a `mod.json` of `{ "place": "none" }`, then its name
   in `panels`. A name that doesn't start with `tc-` never meets one of ours. It can import from `./shared/` as ours do, so
   it looks like the rest, and it's hidden while the sidebar is folded.
