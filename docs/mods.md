@@ -72,7 +72,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   memory is short, and the card then has today's last one, or only its list. On a day with a launch it also draws the town before it
   and the rocket alone, and the card moves that one (`launched` in `shipped-card.js`), once a day for passing yesterday and once for the
   most in a week, and again at a press on the sky. The month picks the season, and what stands beside the houses is `standsOn` in `town.js`: one thing for each season, and a lit tree from
-  December 1 through January 6. For as long as the card is open in the window in front, the rocket flies round over the town, and snow, petals or leaves come down. All of it is on wheels that turn (`tc-side/card-moves.js`, `town-marks.js`, `town-wheels.js`), and what flies lies under `*-front.webp`, the
+  December 1 through January 6. For as long as the card is open in the window in front, the rocket flies round over the town, smoke rises, a few windows go
+  dark and on again, and snow, petals or leaves come down. All of it is on wheels that turn (`tc-side/card-moves.js`, `town-marks.js`, `town-wheels.js`), and what flies lies under `*-front.webp`, the
   same picture with no sky, so it goes behind the roofs, the bridge and the moon. Taking one out is taking its line out of `wheelsOn`. After a change to how it's laid out or drawn, raise `DRAWING` in `town.js`,
   and `FITS` too when the pictures from before no longer fit the card.
 - **The small town at the sidebar's bottom** (`tc-side/town-strip.js`) is drawn with every picture, on a day with nothing yet too, as the

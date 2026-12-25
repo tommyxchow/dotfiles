@@ -40,8 +40,10 @@ test("the rocket's round is inside the picture and clear of the words, wherever 
 
 test("what flies is behind what stands before the sky", () => {
   const { picture, town } = cardAt(new Date(2027, 0, 15, 22).getTime()),
-    { behind } = wheelsOn(picture, town, 1, { flies: true });
+    { behind, over } = wheelsOn(picture, town, 1, { flies: true });
   assert.equal(named(behind, "town-rocket").length, 6);
+  assert.ok(named(over, "town-dark").length > 0);
+  assert.ok(named(behind, "town-puffs").length, "smoke goes behind whoever sits on the roof");
   assert.deepEqual(wheelsOn({ ...picture, front: null }, town, 1, { flies: false }).behind, []);
   assert.ok(fallsOn(picture, town, 1).length > 0);
   assert.deepEqual(fallsOn(picture, { ...town, most: true }, 1), [], "the best day's photo has no snow");

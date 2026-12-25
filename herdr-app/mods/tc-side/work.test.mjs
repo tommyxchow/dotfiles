@@ -1220,9 +1220,9 @@ test("the rocket flies round behind the town for as long as the card is open in 
     "it isn't in the picture",
   );
   const all = () => [spinning(row("town-flies")), spinning(row("town-lives"))];
-  assert.deepEqual(all(), [6, 0]);
+  assert.deepEqual(all(), [6 + 1, 1], "with the smoke of its chimney, and a window");
   pass(10 * 60_000);
-  assert.ok(all()[0] >= 6, "for as long as you look");
+  assert.ok(all()[0] >= 6 + 1, "for as long as you look");
   setStill(true);
   assert.deepEqual([...all(), spinning(row("town-falls"))], [0, 0, 0]);
   assert.deepEqual(shownIn(row("hq-shipped-inside")), ["shipped-town/drawn.webp"], "the rocket stands in the sky then");
@@ -1230,10 +1230,10 @@ test("the rocket flies round behind the town for as long as the card is open in 
   row("town-again").handlers.on_click({}, cx);
   assert.ok(row("town-rocket-up"));
   assert.equal(row("town-unlit-0"), null, "its windows stay lit");
-  assert.deepEqual([...all(), row("town-again")], [0, 0, null], "the town goes on, with one rocket");
+  assert.deepEqual([...all(), row("town-again")], [0, 1, null], "the town goes on, with one rocket");
   pass(7000);
   assert.equal(row("town-rocket-up"), null);
-  assert.ok(all()[0] >= 6, "and flies on");
+  assert.ok(all()[0] >= 6 + 1, "and flies on");
 });
 
 test("the best day's picture keeps its line of light, with no rocket to fly", async () => {
@@ -1246,6 +1246,7 @@ test("the best day's picture keeps its line of light, with no rocket to fly", as
   const card = restOn("hq-shipped");
   assert.equal(shownIn(card)[0], "shipped-town/drawn.webp");
   assert.equal(find(card, "town-again"), null);
+  assert.ok(spinning(find(card, "town-flies")) > 0, "its smoke rises");
 });
 
 test("with less motion asked for, what's new in the town is lit from the start", async () => {
