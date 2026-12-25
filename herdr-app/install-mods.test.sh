@@ -51,6 +51,10 @@ chmod +x "$tmp/bin/herdr-app"
 
 run() { (PATH="$tmp/bin:$PATH" copy_herdr_app_mods 2>&1); }
 
+# What a mod is made of is worked out in the background, and one that failed would leave the last mod's list in its place.
+list="another mod's"
+if read_into list "$tmp/never-made" 2>/dev/null; then echo "FAIL  a list that was never made stops the install"; failed=1; fi
+
 mkdir -p "$HERDR_APP_DIR/fonts"
 # One an earlier install put there, and a Platypi of your own.
 printf 'font\n' | tee "$HERDR_APP_DIR/fonts/Dropped-Bold.ttf" "$HERDR_APP_DIR/fonts/Platypi-Bold.ttf" >/dev/null

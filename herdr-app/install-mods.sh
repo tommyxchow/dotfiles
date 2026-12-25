@@ -83,16 +83,23 @@ find_shared_file() {
   SHARED_FROM="$MODS_FROM/herdr-app/shared/$1"
   if [ "$1" = custom.js ] && [ -n "$CUSTOM_FROM" ]; then SHARED_FROM="$CUSTOM_FROM"; fi
 }
+# Reads pairs of files on stdin, as from|to, and prints the second of each pair that are the same, as |one|another|.
+same_files() {
+  printf '|'
+  perl -MFile::Compare -ne 'chomp; ($from, $to) = split /\|/; print "$to|" if -f $to && compare($from, $to) == 0' || true
+}
+# Reads the file $2 into the variable $1, without the cat that a program for each would cost. With no such file it fails,
+# which stops the install.
+read_into() { [ -f "$2" ] || return 1; IFS= read -r -d '' "$1" < "$2" || true; }
 # Prints which files of mod $1 are already in folder $2 as they should be, as |one|another|, going by the caller's
 # $shared and $files. One perl for the whole mod, since a cmp for each file was half of an install on Windows. With no
 # perl none is listed, so every file is copied again.
 same_herdr_files() {
   local from="$MODS_FROM/herdr-app" file
-  printf '|'
   {
     for file in $shared; do find_shared_file "$file" && printf '%s|%s\n' "$SHARED_FROM" "$2/shared/$file"; done
     for file in $files; do printf '%s|%s\n' "$from/mods/$1/$file" "$2/$file"; done
-  } | perl -MFile::Compare -ne 'chomp; ($from, $to) = split /\|/; print "$to|" if -f $to && compare($from, $to) == 0' || true
+  } | same_files
 }
 # Copies one mod file to where the app reads it, unless the caller's $same lists it; $3 names its source in the COPY
 # line. With $4 it's put there for now, for move_herdr_files.
@@ -113,7 +120,7 @@ copy_herdr_file() {
 # partway, or go on past a file some program holds open, and a new main.js would then ask for a file that isn't there.
 move_herdr_files() {
   local from="$1" to="$2" file
-  mkdir -p "$to"
+  [ -d "$to" ] || mkdir -p "$to"
   if [ -f "$from/mod.json" ]; then mv -f "$from/mod.json" "$to/"; fi
   set --
   for file in $shared; do if [ -f "$from/shared/$file" ]; then set -- "$@" "$from/shared/$file"; fi; done
@@ -224,6 +231,7 @@ themes/flexoki-dark.json 4081657417 1916941499 2289847291 377687208 1579376970 9
 themes/flexoki-light.json 1569632043 3919537162 1107047421 2618492813 213507001 278398452 4227824129 3520637226"
 copy_herdr_app_mods() {
   local dir name file files from to src target shared same app_version mod_version dropped held="" ready=""
+  local folder folders json version='"version": *"([^"]*)"'
   if ! command -v herdr-app >/dev/null 2>&1; then
     printf "  SKIP  herdr-app mods (herdr-app not on PATH)\n"
     # Still repoint the badge link in tc-side's folder if an earlier run made it, so
@@ -262,7 +270,9 @@ copy_herdr_app_mods() {
     # A mod deleted from the repo can leave its gitignored typings behind.
     [ -f "${dir}mod.json" ] || continue
     name="${dir%/}" name="${name##*/}"
-    mod_version="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "${dir}mod.json")"
+    read_into json "${dir}mod.json"
+    mod_version=""
+    if [[ $json =~ $version ]]; then mod_version="${BASH_REMATCH[1]}"; fi
     # A copy uses what Herdr added up to the version it was ported from, so an
     # older app can't load it. What is installed stays until Herdr updates,
     # and a mod that was never installed gets no folder, which the app would
@@ -282,9 +292,9 @@ copy_herdr_app_mods() {
     # refuses a mod's import from outside its own folder. Only the ones it imports,
     # since the app reloads a mod when any file in its folder changes, and before
     # the mod's own files, so a new import never loads ahead of its file.
-    shared="$(cat "$aside/$name.shared")"
-    files="$(cat "$aside/$name.files")"
-    same="$(cat "$aside/$name.same")"
+    read_into shared "$aside/$name.shared"
+    read_into files "$aside/$name.files"
+    read_into same "$aside/$name.same"
     mkdir -p "$aside/$name/shared"
     copy_herdr_file "$from/mods/$name/mod.json" "$to/mod.json" "herdr-app/mods/$name/mod.json" "$aside/$name/mod.json"
     if version_older "$mod_version" "$app_version"; then
@@ -306,15 +316,15 @@ copy_herdr_app_mods() {
   # Only now, and all of them together, or Herdr's window stops once for each panel in turn.
   for name in $ready; do
     to="$HERDR_APP_DIR/mods/$name"
-    shared="$(cat "$aside/$name.shared")"
-    files="$(cat "$aside/$name.files")"
+    read_into shared "$aside/$name.shared"
+    read_into files "$aside/$name.files"
     move_herdr_files "$aside/$name" "$to"
   done
   for name in $ready; do
     to="$HERDR_APP_DIR/mods/$name"
     # Last, once main.js no longer asks for them.
-    shared="$(cat "$aside/$name.shared")"
-    shared=" $(echo $shared) "
+    read_into shared "$aside/$name.shared"
+    shared=" ${shared//$'\n'/ } "
     for target in "$to/shared"/*.js; do
       [ -f "$target" ] || continue
       case "$shared" in *" ${target##*/} "*) continue ;; esac
@@ -326,15 +336,25 @@ copy_herdr_app_mods() {
     check_herdr_mod "$name" > "$aside/$name.check" &
   done
   wait
-  for name in $ready; do cat "$aside/$name.check"; done
+  for name in $ready; do
+    if [ -s "$aside/$name.check" ]; then cat "$aside/$name.check"; fi
+  done
   # An older Herdr kept some of its panels, so the commit isn't all in.
   [ -z "$held" ] || PANELS_COMMIT=""
   # Themes are copied like the mods; a linked theme reloading is untested.
-  mkdir -p "$HERDR_APP_DIR/themes"
+  mkdir -p "$HERDR_APP_DIR/themes" "$HERDR_APP_DIR/fonts"
+  folders="allo-tt $(sed -n 's/^ .*folder: "\([^"]*\)".*/\1/p' "$MODS_FROM/herdr-app/shared/serifs.js")"
+  # The fonts below are compared here too, all at once, as each mod's files are.
+  same="$({
+    for src in "$MODS_FROM"/herdr-app/themes/*.json; do printf '%s|%s\n' "$src" "$HERDR_APP_DIR/themes/${src##*/}"; done
+    for folder in $folders; do
+      for src in "$MODS_FROM/fonts/$folder"/*.ttf; do printf '%s|%s\n' "$src" "$HERDR_APP_DIR/fonts/${src##*/}"; done
+    done
+  } | same_files)"
   for src in "$MODS_FROM"/herdr-app/themes/*.json; do
     name="${src##*/}"
     target="$HERDR_APP_DIR/themes/$name"
-    if cmp -s "$src" "$target"; then
+    if case "$same" in *"|$target|"*) ;; *) false ;; esac; then
       printf "  OK    %s\n" "$target"
     else
       cp "$src" "$target"
@@ -345,13 +365,12 @@ copy_herdr_app_mods() {
   # (all OFL, listed in shared/serifs.js), copied into the home's fonts/ folder,
   # which Herdr loads at start and on the next look change, so they draw even
   # where the per-user install in install-fonts.sh failed.
-  mkdir -p "$HERDR_APP_DIR/fonts"
-  for folder in allo-tt $(sed -n 's/^ .*folder: "\([^"]*\)".*/\1/p' "$MODS_FROM/herdr-app/shared/serifs.js"); do
+  for folder in $folders; do
     for src in "$MODS_FROM/fonts/$folder"/*.ttf; do
       [ -f "$src" ] || continue
       name="${src##*/}"
       target="$HERDR_APP_DIR/fonts/$name"
-      if cmp -s "$src" "$target"; then
+      if case "$same" in *"|$target|"*) ;; *) false ;; esac; then
         printf "  OK    %s\n" "$target"
       else
         cp "$src" "$target"
