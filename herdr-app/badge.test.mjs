@@ -726,6 +726,7 @@ test("a pull request whose only trouble is a check GitHub found no machine for i
         isDraft: false,
         reviewDecision: "APPROVED",
         headRefName: "topic",
+        headRefOid: "a1b2",
         url: "https://example.com/7",
         updatedAt: "2026-12-19T10:00:00Z",
         statusCheckRollup: [check("test (macos-latest)", "CANCELLED", 1), ...more],
@@ -739,6 +740,7 @@ test("a pull request whose only trouble is a check GitHub found no machine for i
       "api graphql": JSON.stringify({ data: { r0: { checkSuite: { checkRuns: { totalCount: 1, nodes } } } } }),
     });
     const [pr] = Object.values(gh.look(mine).repos)[0].prs;
+    assert.equal(pr.sha, "a1b2", "which a failure is told apart by");
     return [
       pr.ci,
       pr.where ?? null,

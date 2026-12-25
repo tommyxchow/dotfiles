@@ -114,9 +114,13 @@ export const stateOf = (id) => STATES[rankOf.get(id)];
 
 // The ones that are a failure (shared/failures.js), with someone to have it.
 const FAILURES = new Set(["failed", "stopped"]);
+// What a pull request's failure is known by. A run has a page of its own, and any other check can have one page for all it ever says of this
+// one, so there its last commit tells one failure from the next.
+const runOf = ({ run, url, sha }) =>
+  /\/actions\/runs\/\d+/.test(run ?? "") || !sha ? (run ?? url) : `${run ?? url} ${sha}`;
 // A pull request's state: its CI counts over a review only when that is worse, and you haven't dismissed it.
 function prStateOf(pr, now) {
-  if (FAILURES.has(pr.ci) && !isDismissed(pr.run ?? pr.url, now)) return pr.ci;
+  if (FAILURES.has(pr.ci) && !isDismissed(runOf(pr), now)) return pr.ci;
   if (pr.review === "changes" || pr.review === "approved" || pr.ci !== "running") return pr.review;
   return "running";
 }
@@ -182,7 +186,7 @@ export function pipelineRows({ folders = {}, repos = {} }, sessions, now) {
       rows.push({
         id: `pr-${repo}-${pr.number}`,
         state,
-        ...(FAILURES.has(state) && { failure: failureOf(repo, { ...pr, state }, checkout) }),
+        ...(FAILURES.has(state) && { failure: { ...failureOf(repo, { ...pr, state }, checkout), runs: [runOf(pr)] } }),
         checkout,
         whose: checkout?.sessions.map((s) => s.address),
         title: pr.title,

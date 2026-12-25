@@ -683,6 +683,21 @@ test("a failure you dismissed is off the list for that run only, and takes the o
   assert.deepEqual(told({ prs }).map(wordsOf), ["#1 CI failed"]);
 });
 
+test("dismissing one pull request's failure hides no later one of a check with one page for all of them", async () => {
+  host.reset();
+  const { dismiss } = await loadMod("../shared/failures.js"),
+    at = (sha, more) => told({ prs: [pr(1, "open", { ci: "failed", sha, ...more })] })[0],
+    cx = { timer: { after() {} } };
+  for (const page of [{ run: "https://checks.example/pr/1" }, {}]) {
+    const first = at("a1", page);
+    assert.equal(first.failure.url, page.run ?? first.url, "it opens the page itself");
+    dismiss(first.failure, cx);
+    host.state.shared["tc.failures"][first.failure.runs[0]].fresh = false; // Undo is over.
+    assert.equal(wordsOf(at("a1", page)), "#1 in review");
+    assert.equal(wordsOf(at("b2", page)), "#1 CI failed", "after another push it's news");
+  }
+});
+
 test("the failed runs with a newer push of their branch in CI are told", () => {
   const pushes = [
     push("d", "failed", 0, { branch: "other" }),

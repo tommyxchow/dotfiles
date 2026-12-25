@@ -584,7 +584,7 @@ export function pushesFrom(runs) {
 
 async function openPrs(checkout) {
   const fields =
-    "number,title,state,isDraft,reviewDecision,reviews,reviewRequests,statusCheckRollup,headRefName,url,updatedAt";
+    "number,title,state,isDraft,reviewDecision,reviews,reviewRequests,statusCheckRollup,headRefName,headRefOid,url,updatedAt";
   const found = await lostChecks(
     checkout,
     JSON.parse(
@@ -604,6 +604,7 @@ async function openPrs(checkout) {
       number: pr.number,
       title: pr.title,
       branch: pr.headRefName,
+      sha: pr.headRefOid,
       review: prState(pr),
       ci,
       ...(where.length && { where }),
