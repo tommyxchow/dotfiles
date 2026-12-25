@@ -1735,6 +1735,56 @@ test("a note being typed as its number comes to ask something else is kept, and 
   assert.equal(kept()[page.q[0]].note, "Make it sm");
 });
 
+test("a tab closed while what you wrote is on its way says nothing of it, and one changed since is kept", async () => {
+  const page = await open({ hc: () => new Promise(() => {}) }),
+    now = () => host.state.shared["tc.docs.answers"][KEY],
+    set = (change) => {
+      host.state.shared["tc.docs.answers"] = {
+        ...host.state.shared["tc.docs.answers"],
+        [KEY]: { ...now(), ...change },
+      };
+    },
+    says = () => page.docs.keptIn(page.docs.doc()),
+    wait = async () => {
+      for (let i = 0; i < 6; i++) await new Promise((resolve) => setImmediate(resolve));
+    };
+  page.type(0, "Neither.");
+  await page.click("answers-send");
+  await wait();
+  assert.ok(now().goes, "it's on its way");
+  assert.equal(says(), null, "a note with no pick");
+  await page.click(page.choice(1, "b"));
+  page.cx.sleep = () => new Promise(() => {});
+  await page.click("answers-send");
+  await wait();
+  assert.ok(now().next, "it waits its turn");
+  assert.equal(says(), null);
+  set({ went: null, next: null, said: { [page.q[0]]: now().said[page.q[0]] } });
+  assert.equal(says(), null, "from the Inbox, which doesn't say here what went");
+  set({
+    went: { [page.q[0]]: { pick: null, note: "Neither." } },
+    said: { [page.q[0]]: { ...now().said[page.q[0]], note: "Smaller" } },
+  });
+  assert.equal(says(), "Your note is kept");
+});
+
+test("a comment from a closed box that a reload cut off is said to have maybe arrived", async () => {
+  await open();
+  const { bringBack } = await loadMod("tc-docs/answers.js"),
+    on = { kind: "p", key: "k", text: "x" };
+  host.state.shared["tc.docs.comments"] = {
+    [KEY]: { list: [], drafts: [{ id: "c1", on, text: "Half", shut: true }], gone: [] },
+  };
+  host.state.shared["tc.docs.answers"] = {
+    [KEY]: { said: {}, sending: 1, sendId: "side-1", goes: { "c1 Half": 1 }, goesTo: { address: "t14", name: "hq" } },
+  };
+  bringBack([]);
+  host.state.shared["tc.docs.answers"][KEY].sendId = "page-1-1@p1";
+  bringBack([]);
+  bringBack([]);
+  assert.deepEqual(host.state.shared["tc.docs.answers"][KEY].lost?.["c1 Half"]?.maybe, true);
+});
+
 test("a note being typed as its doc moves is kept where the doc went, in the same box", async () => {
   // With "gap" the page hasn't read its folder since, and with "window" another window's page read it first.
   for (const how of ["blur", "rest", "page", "gap", "window"]) {

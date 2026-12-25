@@ -231,7 +231,7 @@ import {
   settleNamed,
 } from "./answers.js";
 import { asName, capital, named, shownLetter } from "./shared/decision.js";
-import { answersTo, askedAt, isChanged } from "./shared/doc-answers.js";
+import { answersTo, askedAt, goingSince, isChanged } from "./shared/doc-answers.js";
 import { isUnsent } from "./shared/sent-back.js";
 import { Widths } from "./shared/widths.js";
 import { oneRead, read, setShared, terminals, TIMER } from "./shared/one-read.js";
@@ -1901,7 +1901,15 @@ export default class Docs extends View {
   }
   keptIn(doc) {
     const comments = unsentOn(doc).length + openOn(doc).length,
-      answers = Object.values(answersTo(doc).said).filter(isUnsent),
+      { said, went, next } = answersTo(doc),
+      // As it was when it went. The sidebar keeps that for itself, so one of its sends is taken to have what's here.
+      goes = (key, { pick, note }) => {
+        const as = next?.went?.[key] ?? went?.[key] ?? { pick, note };
+        return (
+          goingSince(doc, key) && (as.pick ?? null) === (pick ?? null) && (as.note ?? "").trim() === (note ?? "").trim()
+        );
+      },
+      answers = Object.entries(said).flatMap(([key, one]) => (isUnsent(one) && !goes(key, one) ? [one] : [])), // Not one on its way as it is.
       asks = needsYou(doc, state()),
       notes = answers.filter((answer) => answer.note?.trim()),
       picks = asks ? answers.length - notes.length : 0;
@@ -7980,7 +7988,7 @@ export default class Docs extends View {
   }
 
   // Where a comment on an enlarged picture goes, as { doc, index }. It's null for one that takes none: from a link or a
-  // report, or in a question's choices, which have a note of their own.
+  // report, in a file that's only here to be read, or in a question's choices, which have a note of their own.
   commentedAt({ set }) {
     const doc = this.doc(),
       index = set?.index;
