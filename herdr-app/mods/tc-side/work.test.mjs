@@ -16,6 +16,7 @@ import { DRAWING, FITS, saysOf } from "./town.js";
 
 const { stateColor, workState } = await loadMod("../shared/work-states.js"),
   { Work } = await loadMod("../mods/tc-side/work.js"),
+  { storiesOf } = await loadMod("../shared/stories.js"),
   { dress } = await loadMod("../shared/look.js"),
   { setStill } = await import("../../shared/motion.js");
 // A step still ahead and one that's done, as the sidebar's look has them.
@@ -150,6 +151,7 @@ async function sidebar({
     side = new SheetSide();
   side.init(null, cx);
   Object.defineProperty(side.sections.log, "entries", { get: () => log, set() {} });
+  side.sections.log.made = storiesOf({ entries: log });
   const row = (id) => find(side.render(cx), id),
     settle = () => new Promise((resolve) => setImmediate(resolve));
   // Resting there long enough for every timer it starts to go off, as one does before a card opens. By then each row is a view of its own.
@@ -1047,7 +1049,7 @@ test("resting on the count in HQ's row lists what shipped today, once each and n
     ];
   const { row, restOn, cx } = await sidebar({ log });
   assert.equal(text(row("hq-shipped")), "2 shipped today");
-  assert.equal(text(restOn("hq-shipped")), "Shipped today2Add a menu12:00pmKeep the row12:00pm");
+  assert.equal(text(restOn("hq-shipped")), "Shipped2 todayAdd a menu12:00pmKeep the row12:00pm");
   row("shipped-card-c").handlers.on_click({}, cx);
   row("hq-shipped").handlers.on_click({}, cx);
   assert.deepEqual(
@@ -1279,7 +1281,7 @@ test("yesterday's town never stands for today's, and until today's is drawn the 
   await settle();
   const card = restOn("hq-shipped");
   assert.deepEqual(shownIn(card), []);
-  assert.match(text(card), /^Shipped today3Add a menu/);
+  assert.match(text(card), /^Shipped3 todayAdd a menu/);
 });
 
 // The list once it's been measured, with `tall` px for all of it, of which the agents take 200.
@@ -1785,7 +1787,7 @@ test("with several projects on the go each thing says its own, and a press on th
   });
   assert.equal(
     text(restOn("hq-shipped")),
-    "Shipped today2Add a menuin app12:00pmKeep the rowin billing12:00pm",
+    "Shipped2 todayAdd a menuin app12:00pmKeep the rowin billing12:00pm",
     "the switch over the pages leaves the sidebar whole",
   );
   row("shipped-card-a").handlers.on_click({}, cx);

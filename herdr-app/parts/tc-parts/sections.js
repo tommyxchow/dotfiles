@@ -1583,7 +1583,7 @@ const QUESTIONS = {
         ),
       ],
     ]),
-    part("Shipped today", (t) => [
+    part("Shipped", (t) => [
       [
         "",
         surface(

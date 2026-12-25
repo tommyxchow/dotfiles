@@ -144,7 +144,7 @@ const LATE = {
   needs: [null, headed], // Its headline is what it waits for.
   asked: ["Your requests", listOf(8)],
   today: ["Today", dayOfDots],
-  shipped: ["Shipped today", listOf(LINE_PAD)],
+  shipped: ["Shipped", listOf(LINE_PAD)],
   decided: ["You decided", listOf(6)],
   wrong: ["Went wrong", listOf(LINE_PAD)],
   docs: ["Docs", listOf(6)],
@@ -213,10 +213,9 @@ export class HomeSkeleton {
     this.kept = { ...this.kept, [name]: { ...this.kept[name], px, day: dayOf(Date.now()) } };
     this.changed = true;
   }
-  // What a part's rows measure (`rowOf`), asked after the draw, and only while someone can see it. `says` is its heading, where
-  // that isn't always the same, and `under` how tall a line under it is.
-  lists(name, rows, says = null, under = 0) {
-    this.sizes.set(name, () => ({ rows: rows().slice(0, ROWS), says, under }));
+  // What a part's rows measure (`rowOf`), asked after the draw, and only while someone can see it.
+  lists(name, rows) {
+    this.sizes.set(name, () => ({ rows: rows().slice(0, ROWS) }));
   }
   // Once a second.
   tick() {
@@ -272,9 +271,7 @@ export class HomeSkeleton {
       wait = this.waitOf(name),
       id = `${name}-loading`;
     return [
-      ...wait.layer(id, () =>
-        head ? section(`${id}-rows`, div().h(ROW + (kept.under ?? 0)), draw(t, kept)) : draw(t, kept),
-      ),
+      ...wait.layer(id, () => (head ? section(`${id}-rows`, div().h(ROW), draw(t, kept)) : draw(t, kept))),
       ...(!head || (ready && wait.bars === null)
         ? []
         : [
@@ -283,7 +280,7 @@ export class HomeSkeleton {
               .top(0)
               .left(0)
               .right(0)
-              .child(heading(t, id, kept.says ?? head)),
+              .child(heading(t, id, head)),
           ]),
     ];
   }

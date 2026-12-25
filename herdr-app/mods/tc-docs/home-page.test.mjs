@@ -1149,7 +1149,7 @@ test("what shipped reads as the change and not as its CI run, once each, and ope
     });
   assert.match(
     text(page.at("section-shipped")),
-    /^Shipped todaySee allNavAdd a menu\d+:\d\d[ap]mSiteThe banner is live\d+:\d\d[ap]m$/,
+    /^Shipped2 todaySee allNavAdd a menu\d+:\d\d[ap]mSiteThe banner is live\d+:\d\d[ap]m$/,
   );
   assert.equal(page.at("shipped-b"), null, "two sessions that closed on one commit are one change");
   assert.match(text(page.at("section-today")), /2shipped/, "and Today counts what the list has");
@@ -1447,7 +1447,7 @@ test("a part that comes late keeps its room and heading from the first draw, wit
     { skeleton } = next.docs.home,
     tall = (name) => style(next.at(`late-${name}`), "h");
   assert.deepEqual(names.map(tall), [100, 100, 100], "before anything is read");
-  assert.match(text(next.at("late-shipped")), /^Shipped today$/);
+  assert.match(text(next.at("late-shipped")), /^Shipped$/);
   skeleton.wait.bars = 1;
   assert.ok(next.at("shipped-loading"));
   skeleton.over = true;

@@ -313,8 +313,8 @@ export function shippedCard(t, rows, open, hasTown) {
         h_flex()
           .gap(6)
           .pb(4)
-          .child(div().font_semibold().child("Shipped today"))
-          .child(div().text_color(t.dim).child(figures(rows.length, TEXT))),
+          .child(div().font_semibold().child("Shipped"))
+          .child(div().text_color(t.dim).child(`${rows.length} today`)),
       ),
     )
     .when(hasTown, (el) => el.mt(-PAD - 3)) // The hours' own room is enough over it.

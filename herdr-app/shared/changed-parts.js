@@ -13,7 +13,7 @@ export const PARTS = {
   activity: "Activity",
   "home-asked": "Your requests, on Home",
   "home-agents": "Agents on Home",
-  "home-shipped": "Shipped today, on Home",
+  "home-shipped": "Shipped, on Home",
   "home-today": "Today, on Home",
   "home-wrong": "Went wrong, on Home",
   "home-docs": "Docs on Home",

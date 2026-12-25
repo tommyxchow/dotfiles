@@ -14,7 +14,7 @@ import { inRepo, leftOut, projectIn, usualIn } from "./shared/projects.js";
 import { TEXT, lookOf } from "./shared/look.js";
 import { failureIn, isDismissed, whoHas } from "./shared/failures.js";
 import { FIX_PX, FIX_TALL, failureLine, failureMenu, rowButton } from "./shared/failure-view.js";
-import { shippedIn } from "./shared/shipped.js";
+import { shippedIn, shippedOn } from "./shared/shipped.js";
 import { tipOn } from "./shared/tip.js";
 import { decidedOn } from "./shared/today.js";
 import { putOut } from "./shared/motion.js";
@@ -48,7 +48,7 @@ export function shipped(view) {
     room = view.at.main;
   if (!days.length) return null;
   const today = daysAgo(days[0].at, now) <= 0,
-    says = today ? "Shipped today" : "Last shipped",
+    says = today ? `${shippedOn(view.log.entries, now).length} today` : dayName(days[0].at, now),
     usual = usualIn(
       view.rest,
       "shipped",
@@ -82,25 +82,22 @@ export function shipped(view) {
       .children(told(entry, about) ? [] : from(t, entry, usual))
       .child(div().flex_none().text_color(t.dim).child(at));
   };
-  view.lists?.(
-    "shipped",
-    () =>
-      days.flatMap(({ at, rows: some }, i) => [
-        ...(i ? [{ lines: [drawnPx(dayName(at, now), TEXT)], up: 10, low: 4 }] : []),
-        ...some.map(({ entry, area: about, words }) => ({
-          tag: area,
-          lines: [drawnPx(words, TEXT)],
-          end: drawnPx(clock(entry.at), TEXT) + (told(entry, about) ? 0 : fromPx(entry, usual)),
-          up: LINE_PAD,
-        })),
-      ]),
-    says,
+  view.lists?.("shipped", () =>
+    days.flatMap(({ at, rows: some }, i) => [
+      ...(i ? [{ lines: [drawnPx(dayName(at, now), TEXT)], up: 10, low: 4 }] : []),
+      ...some.map(({ entry, area: about, words }) => ({
+        tag: area,
+        lines: [drawnPx(words, TEXT)],
+        end: drawnPx(clock(entry.at), TEXT) + (told(entry, about) ? 0 : fromPx(entry, usual)),
+        up: LINE_PAD,
+      })),
+    ]),
   );
-  // No count: Today has it, right beside this.
+  // The same number as Today beside it, HQ's row and Activity's filter. On a day with nothing yet, that of the last one that had something.
   return (t) =>
     section(
       "shipped",
-      heading(t, "shipped", says, today ? null : dayName(days[0].at, now), {
+      heading(t, "shipped", "Shipped", says, {
         says: "See all",
         go: () => openActivity("shipped"),
       }),
