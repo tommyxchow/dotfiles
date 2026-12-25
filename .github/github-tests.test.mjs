@@ -1,7 +1,7 @@
 // Tests for github-tests.mjs, with real Git and a stand-in for GitHub. Run: node --test .github/github-tests.test.mjs
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -149,6 +149,8 @@ test("the commit is tested on a branch of its own, which is gone after and never
       known = git(mine, "for-each-ref", "--format=%(refname)", "refs/remotes/origin/before-push");
     },
   });
+  utimesSync(join(mine, "change"), 1, 1); // Git then notes the new time in its index, unless it's told not to.
+  const index = readFileSync(join(mine, ".git/index"));
   const { code, out } = await go();
   assert.equal(code, 0, out);
   assert.match(out, new RegExp(`2 shell suites and 40 Node test files cover .* all passed on ${sha.slice(0, 7)}`));
@@ -162,6 +164,7 @@ test("the commit is tested on a branch of its own, which is gone after and never
   assert.equal((await go("node")).code, 0);
   assert.equal(seen.runs[1].what, "node");
   assert.equal(git(mine, "config", "--get-all", "remote.origin.fetch").split("\n").length, 2, "set once");
+  assert.deepEqual(readFileSync(join(mine, ".git/index")), index, "another session's commit never meets its lock");
 });
 
 test("started through a linked folder it still says it has no answer", async (t) => {
