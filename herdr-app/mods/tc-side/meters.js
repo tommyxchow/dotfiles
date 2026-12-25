@@ -56,33 +56,52 @@ export function meter(t, { id, icon, high, color: own = t.muted }, used, shown =
     .child(svg(icon).size(GLYPH).flex_none().text_color(color));
 }
 
-// Takes each ring from one reading to the next, since Herdr can't move an arc by itself. Nothing runs while they hold still.
+// Takes each ring from one reading to the next, since Herdr can't move an arc by itself. Nothing runs while they hold still. Each step has
+// Herdr lay out the whole window again, so there's one only once a ring has gone a pixel: ten at every reading, however small, came to a
+// draw a second all day (2026-12-25).
+const PIXEL = 100 / (Math.PI * (RING - THICK)); // As a share of the ring, in percent.
 export class Easing {
   constructor() {
     this.going = new Map();
     this.waits = false;
   }
-  // Where `id` is on its way to `to`. The first reading is simply there.
+  // Where `id` is on its way to `to`. The first reading is simply there, and so is one less than a pixel off.
   at(id, to, cx, now = Date.now()) {
-    const was = this.going.get(id);
-    if (!was || to === null || was.to === null || isStill()) {
-      this.going.set(id, { from: to, to, at: 0 });
+    const was = this.going.get(id),
+      from = was && (was.to === null || now - was.at >= DRIFT.duration ? was.to : was.drawn);
+    if (!was || to === null || from === null || isStill() || Math.abs(to - from) < PIXEL) {
+      this.going.set(id, { from: to, to, at: 0, drawn: to });
       return to;
     }
-    if (was.to !== to) this.going.set(id, { from: this.where(was, now), to, at: now });
+    // Its first step is in this draw.
+    if (was.to !== to) this.going.set(id, { from, to, at: now - FRAME });
+    const one = this.going.get(id);
+    one.drawn = this.where(one, now);
     this.run(cx);
-    return this.where(this.going.get(id), now);
+    return one.drawn;
   }
   where({ from, to, at: start }, now) {
     const share = Math.min(1, Math.max(0, (now - start) / DRIFT.duration));
     return to + (from - to) * (1 - share) ** 3;
   }
-  run(cx, now = Date.now()) {
-    if (this.waits || !cx || ![...this.going.values()].some((one) => now - one.at < DRIFT.duration)) return;
+  // The next draw, once a ring has gone a pixel or is there. Another draw can have taken it there first, and then this ends.
+  run(cx) {
+    const left = () => [...this.going.values()].filter(({ drawn, to }) => drawn !== to);
+    if (this.waits || !cx || !left().length) return;
     this.waits = true;
-    cx.timer.after(FRAME, (cx) => {
+    const look = (cx) => {
+      const now = Date.now(),
+        rings = left(),
+        moved = rings.some((one) => Math.abs(this.where(one, now) - one.drawn) >= PIXEL),
+        there = rings.filter((one) => this.where(one, now) === one.to);
+      for (const one of there) one.drawn = one.to; // Or one that went away meanwhile, like the limit's, would be waited for each time.
+      if (rings.length && !moved && !there.length) {
+        cx.timer.after(FRAME, look);
+        return;
+      }
       this.waits = false;
-      cx.notify();
-    });
+      if (rings.length) cx.notify();
+    };
+    cx.timer.after(FRAME, look);
   }
 }
