@@ -111,6 +111,7 @@ export function capLine(line) {
 //   the same lines across any reload whose diff starts from the same old file.
 // - A Set of keys, for a reload whose old file changed. A gap's key is its hunk's heading and the
 //   context lines before its first change, plus a count that tells exact repeats apart.
+/** @param {Set<string> | { old: [number, number][] }} open */
 export function withGaps(rows, fileLines, open = new Set()) {
   if (!fileLines || !rows.some((row) => row.kind === "@")) return rows;
   const out = [],
@@ -121,7 +122,7 @@ export function withGaps(rows, fileLines, open = new Set()) {
     const count = Math.max(0, lastShown - firstNew + 1);
     const firstOld = lastOld + 1,
       old = [firstOld, firstOld + count - 1];
-    const shows = open.old ? open.old.some(([first, last]) => first <= old[1] && old[0] <= last) : open.has(key);
+    const shows = "old" in open ? open.old.some(([first, last]) => first <= old[1] && old[0] <= last) : open.has(key);
     const gap = count ? { key, count, open: shows, first: firstNew, old } : undefined;
     // Cut as a diff line is, prefix counted, so a long line reads the same opened from a gap.
     return {
@@ -315,7 +316,13 @@ function commonEnds(before, after) {
 
 // The line on one side nearest `center`, from `lo` to `hi`, that reads as `quoted` and
 // passes `accept`, or null.
-function nearestReading(view, side, center, quoted, { lo = 1, hi = Infinity, accept = () => true } = {}) {
+function nearestReading(
+  view,
+  side,
+  center,
+  quoted,
+  { lo = 1, hi = Infinity, accept = /** @returns {boolean} */ (_line) => true } = {},
+) {
   const lineAt = side === "old" ? view.atOld : view.atNew;
   lo = Math.max(lo, 1);
   hi = Math.min(hi, side === "old" ? view.lastOld : view.lastNew);
@@ -1164,10 +1171,12 @@ export function splitRows(rows) {
     const removed = [],
       added = [],
       folded = [];
-    for (const [kind, run] of [
+    /** @type {[string, number[]][]} */
+    const runs = [
       ["-", removed],
       ["+", added],
-    ]) {
+    ];
+    for (const [kind, run] of runs) {
       while (i < rows.length && (rows[i].kind === kind || (run.length && noNewline(rows[i])))) {
         (rows[i].kind === kind ? run : folded).push(i);
         i++;

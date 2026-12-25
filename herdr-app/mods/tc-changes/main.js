@@ -562,7 +562,7 @@ const lastLayout = () => {
   }
 };
 // What a look at a folder answers.
-const asks = ({ compare, commit, hideWhitespace }) =>
+const asks = ({ compare, commit = null, hideWhitespace }) =>
   `${compare} ${compare === "commit" ? commit : ""} ${Boolean(hideWhitespace)}`;
 const listHeight = (count, most) => (count <= most ? Math.max(count, 1) * ROW + 12 : 6 + (most + 0.5) * ROW);
 
@@ -736,7 +736,7 @@ async function treeOf(git, [first, ...rest]) {
 }
 
 // What the diff runs against, by the Compare option.
-async function compareBase(git, { compare, commit }, head, memo) {
+async function compareBase(git, { compare, commit = null }, head, memo) {
   if (compare === "branch") return branchBase(git, head, memo);
   if (compare === "unpushed") return unpushedBase(git, head, memo);
   if (compare === "uncommitted") return { sha: "HEAD" };
@@ -748,10 +748,10 @@ async function compareBase(git, { compare, commit }, head, memo) {
 const COMPARE_LABELS = { branch: "Branch", unpushed: "Unpushed", uncommitted: "Uncommitted", last: "Last commit" };
 // One commit by its name, which only a press elsewhere asks for, like the card of a line in Files. None of those choices is it.
 const ONE_COMMIT = "One commit";
-const canShow = ({ compare, commit }) =>
+const canShow = ({ compare = null, commit = null }) =>
   COMPARE.includes(compare) || (compare === "commit" && /^[0-9a-f]{7,64}$/.test(commit ?? ""));
 const COMPARE_TIPS = { unpushed: "Commits that aren't on GitHub yet" };
-const staysOn = ({ cwd, on, target }) => ({ folder: cwd, on, target });
+const staysOn = ({ cwd, on, target = undefined }) => ({ folder: cwd, on, target });
 // The file and line a press asked for, as the next load opens it, or null.
 const wantedBy = (from) => (from?.path ? { path: from.path, line: from.line ?? null, revealed: true } : null);
 // What a diff goes between: from `sha` to the files as they are, or to the commit it ends at.
@@ -1152,7 +1152,7 @@ export default class Changes extends View {
     const saved = readOptions(localStorage.getItem("options"));
     return visit && canShow(visit) ? { ...saved, compare: visit.compare, commit: visit.commit } : saved;
   }
-  borrow({ compare, commit }) {
+  borrow({ compare = undefined, commit = undefined }) {
     if (!canShow({ compare, commit })) return;
     this.lent = true;
     this.options = { ...this.options, compare, commit };
@@ -1358,6 +1358,7 @@ export default class Changes extends View {
     return { address: target, label };
   }
 
+  /** @returns {`comments:${string}`} */
   commentsKey(root = this.root, on = this.on) {
     return `comments:${on ?? ""}:${root}`;
   }
@@ -2278,6 +2279,7 @@ export default class Changes extends View {
     const ids = new Set(list.map((c) => c.id)),
       waits = this.sending,
       before = this.behind.get(key),
+      /** @type {PromiseWithResolvers<void>} */
       turned = Promise.withResolvers(),
       gone = this.removed.filter((r) => r.key === key);
     this.setPending(
@@ -2474,7 +2476,7 @@ export default class Changes extends View {
   // Starts at the first match from the top row shown, like an editor's find, and
   // scrolls to it only when it's off screen, so a reload doesn't jump the view. A reload
   // leaves the sideways scroll alone too: only a new query reveals the match across.
-  findFrom([top, bottom], reveal = true) {
+  findFrom(/** @type {number[]} */ [top, bottom], reveal = true) {
     if (!this.matches.length) return;
     this.findAt = Math.max(
       0,
@@ -3975,7 +3977,7 @@ export default class Changes extends View {
   // one; old and new in one column) and code. A picked line is blue in place of its green or red, which its
   // sign still tells; one with a comment has only its number in bold blue, over the comment's card.
   // `lines` is how many lines the row draws while wrapping: its numbers stay on the first.
-  lineCell(row, index, t, size, marked, selected, numbers, shift = null, lines = 1) {
+  lineCell(row, index, /** @type {Drawn} */ t, size, marked, selected, numbers, shift = null, lines = 1) {
     const { kind } = row,
       numbered = row.number !== undefined,
       commented = numbered && marked.size > 0 && marked.has(mark(row));
@@ -4003,7 +4005,7 @@ export default class Changes extends View {
             div()
               .absolute()
               .inset_0()
-              .hover((s) => s.bg(t.foreground + "14")),
+              .hover((s) => s.bg(`${t.foreground}14`)),
           ),
         )
         // mr(3) with the row's gap of 7: Herdr's 10px from the numbers to the code.
@@ -4641,7 +4643,7 @@ export default class Changes extends View {
   }
 
   // A side-by-side row: the old line on the left, the new on the right, a blank side tinted.
-  splitRow(cell, k, t, size, marked) {
+  splitRow(cell, k, /** @type {Drawn} */ t, size, marked) {
     const lines = this.drawnWraps(size).lines.get(k) ?? 1,
       height = rowHeight(size) * lines;
     if (cell.hunk !== undefined) return this.hunkRow(this.rows[cell.hunk], t, size, this.codeInset(1, size), k);
@@ -4656,12 +4658,7 @@ export default class Changes extends View {
         .text_color(t.dim)
         .child(this.rows[cell.note].text);
     const half = (index, side) => {
-      if (index === null)
-        return div()
-          .flex_1()
-          .min_w(0)
-          .h_full()
-          .bg(t.raised + "80");
+      if (index === null) return div().flex_1().min_w(0).h_full().bg(`${t.raised}80`);
       const row = this.rows[index];
       return this.lineCell(
         row,
