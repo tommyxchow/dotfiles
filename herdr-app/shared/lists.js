@@ -50,7 +50,13 @@ const OFTEN = [
   ["labels", "limits"],
   ["report", "msg"],
   ["status_ms"],
+  ["records"], // Its background jobs.
 ];
+// Of those jobs a panel shows only which are at work and the title of each (waiting.js), and not how far it says it is.
+const atWork = (records) =>
+  JSON.stringify(
+    Object.entries(records ?? {}).flatMap(([id, one]) => (one?.state === "working" ? [[id, one.app, one.title]] : [])),
+  );
 const nameOf = (path, address) => `${path.join(".")} ${address}`;
 const isPlain = (it) => it !== null && typeof it === "object";
 
@@ -99,7 +105,7 @@ function split(one) {
   for (const path of OFTEN) {
     const [first, second] = path;
     if (!second) {
-      often.set(nameOf(path, one.address), rest[first]);
+      often.set(nameOf(path, one.address), first === "records" ? atWork(rest[first]) : rest[first]);
       delete rest[first];
     } else if (isPlain(rest[first])) {
       often.set(nameOf(path, one.address), rest[first][second]);

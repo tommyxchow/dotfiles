@@ -73,6 +73,30 @@ test("a view is drawn for what it shows, and not for what changes all the time o
   assert.equal(names.terminals().length, 1);
 });
 
+test("a session's background jobs draw who shows them, and only as one starts or ends", async () => {
+  const job = (more) => ({ app: "claude-code", state: "working", msg: "bun test", ...more }),
+    has = (records) => ({ ...one("t1"), records });
+  reset(has({ b1: job() }));
+  const row = await panel(),
+    names = await panel(),
+    marks = await panel();
+  row.lend();
+  names.draw((list) => list.map((k) => k.name));
+  marks.draw((list) => list.map((k) => Object.values(k.records ?? {}).length));
+  const news = async (records) => {
+    host.state.terminals = [has(records)];
+    row.draw(() => {});
+    await tick();
+    return [names, marks].map(({ drawn }) => drawn.splice(0).length);
+  };
+  assert.deepEqual(await news({ b1: job({ msg: "bun test, 40 done" }) }), [0, 0], "how far it is is on no panel");
+  assert.deepEqual(await news({ b1: job({ title: "Watch CI" }) }), [0, 1], "a waiting row says its title");
+  assert.deepEqual(await news({ b1: job(), a2: job() }), [0, 1]);
+  assert.deepEqual(await news({ b1: job({ state: "done" }), a2: job() }), [0, 1]);
+  assert.deepEqual(await news({ a2: job() }), [0, 0], "one that had ended goes");
+  assert.equal(names.terminals()[0].records.a2.msg, "bun test", "whoever asks still gets it as it is");
+});
+
 test("the plan's limits, which move on every session at once, draw only who shows them", async () => {
   const says = (left, used = 82) =>
     one("t1", { labels: { ctx: "10% 40K/400K", usage: `5h 82% ${left}`, limits: `5h:${used}:1` } });
