@@ -433,7 +433,10 @@ const BUTTONS = {
       ...v.held((end) => linkTo(t, `link${end}`, "7f417ed", "Open the commit", none)),
       [
         "Several",
-        linkRow(["Report", "Session", "Reply", "7f417ed"].map((says, i) => linkTo(t, `row-${i}`, says, "", none)))[0],
+        linkRow(linkTo(t, "row-report", "Report", "", none), {
+          stays: ["Session", "Reply"].map((says) => linkTo(t, `row-${says}`, says, "", none)),
+          leaves: [linkTo(t, "row-commit", "7f417ed", "", none, { quiet: true, out: true })],
+        })[0],
       ],
       [
         "One too long",

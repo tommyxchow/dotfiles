@@ -3,6 +3,7 @@
 // Every address is opened from here, and a test fails on one that isn't (outward.test.mjs), so a new way out can't be without its arrow.
 
 import { svg } from "gpui-kit";
+import { h_flex } from "gpui-base";
 
 const ARROW = "mods/tc-docs/arrow-up-right.svg";
 export const OUT_PX = 12;
@@ -17,6 +18,14 @@ const isWhole = (link) => /^(?:[a-z]:|file:|~?[\\/])/i.test(link);
 export const isOut = (link) =>
   isWeb(link) || (isWhole(link ?? "") && (usesProgram(link.replace(/#[^/]*$/, "")) || /[\\/]$/.test(link)));
 export const openOut = (url, cx) => cx.open_url(url);
+
+// A row of things to press, given those that stay in Herdr and those that leave it. What leaves stands at the row's far end, the way its
+// arrow points. With only one of the two kinds they stay where they are, since nothing is there to tell them from. Those that don't fit on
+// a line go on under it, still at the end, `under` px apart.
+export const outAtEnd = (stays, leaves, gap, under = 0) =>
+  stays.length && leaves.length
+    ? [...stays, h_flex().min_w(0).ml_auto().flex_wrap().justify_end().gap_x(gap).gap_y(under).children(leaves)]
+    : [...stays, ...leaves];
 
 // Small and quiet: it's there to be seen when you look for it, and the words come first.
 export const outArrow = (t, color = t.dim) => svg(ARROW).size(OUT_PX).flex_none().text_color(color);

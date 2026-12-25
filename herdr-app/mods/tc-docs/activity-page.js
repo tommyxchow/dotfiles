@@ -1238,8 +1238,8 @@ export class ActivityPage {
         : story(t, id, entry, gist, { size: ROW_TEXT, high: ROW_TEXT * 1.5, room: width, past: said });
     const picture = !reading && fitted(t, this.gists.picture(entry), width);
     if (picture) says.push(this.saved(t, id, entry, picture));
-    const links = linkRow([report, ...linksOf(t, id, entry, this.live.get(entry.by)?.address)].filter(Boolean)).map(
-      (el) => el.text_size(TEXT),
+    const links = linkRow(report, linksOf(t, id, entry, this.live.get(entry.by)?.address)).map((el) =>
+      el.text_size(TEXT),
     );
     const inside = [
       ...says,
@@ -1308,9 +1308,7 @@ export class ActivityPage {
         }),
       ),
       ...(saved && !reading ? [this.saved(t, id, main, saved)] : []),
-      ...linkRow([report, ...linksOf(t, id, all, this.live.get(tale.by)?.address)].filter(Boolean)).map((el) =>
-        el.text_size(TEXT),
-      ),
+      ...linkRow(report, linksOf(t, id, all, this.live.get(tale.by)?.address)).map((el) => el.text_size(TEXT)),
       ...(reading ? [this.report(t, main, width, layout, docs, cx)] : []),
     ];
     return box.bg(t.hover).child(row).child(below(inside));

@@ -190,7 +190,7 @@ test("the log is read once for all who show it, and leaves memory with the last 
 });
 
 test("resting on an entry's link says what it is, and only a web page's title is asked for", async () => {
-  const { linksOf } = await logs([]),
+  const { linkRow, linksOf } = await logs([]),
     { Motion } = await import("./motion.js"),
     { div } = await import("gpui-kit"),
     entry = {
@@ -200,7 +200,7 @@ test("resting on an entry's link says what it is, and only a web page's title is
     motion = new Motion();
   const says = (i) => {
     const id = `e-link-${i}`,
-      draw = () => div().children([linksOf(motion.on(theme(), null), "e", entry)].flat(3).filter(Boolean));
+      draw = () => div().children(linkRow(null, linksOf(motion.on(theme(), null), "e", entry)));
     draw();
     const { tips } = motion;
     tips.on = tips.want = id;
@@ -229,9 +229,9 @@ test("Reply on an entry types it to the session it's from, unsent, or to HQ once
       program: { agent: "claude" },
     }),
     hq = session("t2", "hq", { "tc.agent": "hq" });
-  const { linksOf } = await logs([]),
+  const { linkRow, linksOf } = await logs([]),
     { div } = await import("gpui-kit"),
-    link = () => find(div().children(linksOf(theme(), "e", FROM_NAV)), "e-reply");
+    link = () => find(div().children(linkRow(null, linksOf(theme(), "e", FROM_NAV))), "e-reply");
   for (const [terminals, to] of [
     [[hq, session("t7", "nav")], "t7"],
     [[hq], "t2"],

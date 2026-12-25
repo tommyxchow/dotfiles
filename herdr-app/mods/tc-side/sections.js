@@ -1052,7 +1052,10 @@ export class Sections {
     const failure = failureIn(entry, address),
       does = failure && inset(failureFoot(t, id, failure, { leaving: (cx) => this.cards.hide(cx), reads: false }));
     const answered = alone && answeredCard(t, one, { under: by, mark: kindIcon(t, entry.kind), titled }),
-      links = linkRow([report, ...linksOf(t, id, entry, address, (cx) => this.cards.hide(cx))].filter(Boolean)).map(
+      links = linkRow(
+        report,
+        linksOf(t, id, entry, address, (cx) => this.cards.hide(cx)),
+      ).map(
         (row) => inset(row).my(-LINK_PAD), // As far off what's around them as words are.
       ),
       // At the foot, but with others under it they'd pass for theirs, so there they stay with it unless they'd scroll away.

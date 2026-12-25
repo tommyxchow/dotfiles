@@ -38,7 +38,7 @@ import { appsIn } from "./harness.js";
 import { ICON, TEXT, lookOf } from "./look.js";
 import { offersCopy } from "./open-menu.js";
 import { isOtherAddress, isWhole, openOrSay, partsOf, pathIn } from "./open-file.js";
-import { OUT_GAP, isOut, isWeb, openOut, outArrow } from "./outward.js";
+import { OUT_GAP, isOut, isWeb, openOut, outArrow, outAtEnd } from "./outward.js";
 import { copyButton, withButton } from "./page.js";
 import { NAME_GAP } from "./session-line.js";
 import { inRepo, projectIn, withProject } from "./projects.js";
@@ -450,7 +450,8 @@ const proofOf = ({ kind, links }) => {
     commits = links.filter(isCommit);
   return kind === "wrong" ? (runs.length ? runs : commits).slice(-LINKS) : (commits.length ? commits : runs).slice(-1);
 };
-// `address` is the session it came from, for as long as that one runs, and `leaving` is done before going there.
+// `address` is the session it came from, for as long as that one runs, and `leaving` is done before going there. As { stays, leaves }:
+// what opens in Herdr, and what goes out to another program (outward.js).
 export function linksOf(t, id, entry, address = null, leaving = () => {}) {
   const proof = proofOf(entry),
     links = [...entry.links.filter((link) => !isCommit(link) && !isRun(link)).slice(0, LINKS - proof.length), ...proof];
@@ -490,9 +491,8 @@ export function linksOf(t, id, entry, address = null, leaving = () => {}) {
         },
       ).flex_none(),
     );
-  // The faint proof stays last.
-  drawn.splice(entry.kind === "wrong" ? drawn.length : drawn.length - proof.length, 0, ...ways);
-  return drawn;
+  const those = (out) => drawn.filter((_link, i) => isOut(links[i]) === out);
+  return { stays: [...those(false), ...ways], leaves: those(true) };
 }
 
 // The story's lines, each a paragraph of its own.
@@ -591,5 +591,10 @@ export const whose = (entry, usual = null) =>
     : entry.repo && !(usual && projectIn(entry) === usual)
       ? `in ${entry.repo}`
       : "";
-// Where an entry goes on to, on a row under its story, or no row at all with nowhere to go.
-export const linkRow = (links) => (links.length ? [h_flex().gap_x(14).flex_wrap().children(links)] : []);
+// Where an entry goes on to, on a row under its story, or no row at all with nowhere to go: its report first, where it has one, then
+// `linksOf`'s.
+const LINKS_GAP = 14;
+export function linkRow(report, { stays, leaves }) {
+  const links = outAtEnd([report, ...stays].filter(Boolean), leaves, LINKS_GAP);
+  return links.length ? [h_flex().w_full().gap_x(LINKS_GAP).flex_wrap().children(links)] : [];
+}

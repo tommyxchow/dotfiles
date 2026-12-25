@@ -15,7 +15,7 @@ import { called, isHq } from "./shared/hq.js";
 import { drawnPx, textPx, wordLines } from "./shared/lines.js";
 import { capital } from "./shared/decision.js";
 import { linkTip } from "./shared/link-says.js";
-import { isOut, outArrow } from "./shared/outward.js";
+import { isOut, outArrow, outAtEnd } from "./shared/outward.js";
 import { sentences } from "./shared/gist.js";
 import { named, namedLines, namedPx } from "./shared/session-line.js";
 import { TEXT } from "./shared/look.js";
@@ -183,6 +183,7 @@ const MARK = 14,
   COPIED_MS = 2000,
   WHOLE = Infinity, // As many lines as it takes.
   BUTTON_MOST = 220,
+  BUTTONS_GAP = 8,
   // As wide as the longest time, so the names beside them end in one line too.
   WHEN = textPx("12:00pm", TEXT),
   WHOM_MOST = 220, // Of who has it, or what it waits on. What's cut there is said whole once the row is open.
@@ -310,7 +311,27 @@ export function asked(t, view) {
           isYours && !own && !links.length && !ask.copy
             ? [...sessions.values()].find((session) => isHq(session))
             : null;
-      const leads = [
+      const to = links.flatMap((link, i) => {
+        if (link === shown) return []; // It's in sight.
+        const name = `${id}-link-${i}`,
+          says = linkTip(t, link),
+          out = isOut(link);
+        const button = textButton(
+          name,
+          div().min_w(0).truncate().text_ellipsis_middle().child(labels[i]),
+          t,
+          (cx) => view.follow(link, cx),
+          null,
+          (i > 0 || Boolean(ask.copy)) && isYours, // Where one that needs you is settled is its first link, so the others stand back.
+        )
+          .max_w(Math.min(words, BUTTON_MOST))
+          .children(out ? [outArrow(t)] : [])
+          .map(tipOn(t, name, says));
+        return [{ button, out }];
+      });
+      const buttonsTo = (away) => to.filter(({ out }) => out === away).map(({ button }) => button),
+        leaves = buttonsTo(true);
+      const stays = [
         ...(ask.copy
           ? [
               // As wide as "Copied", so what's beside it stays put.
@@ -319,24 +340,7 @@ export function asked(t, view) {
                 .justify_center(),
             ]
           : []),
-        ...links.flatMap((link, i) => {
-          if (link === shown) return []; // It's in sight.
-          const name = `${id}-link-${i}`,
-            says = linkTip(t, link);
-          return [
-            textButton(
-              name,
-              div().min_w(0).truncate().text_ellipsis_middle().child(labels[i]),
-              t,
-              (cx) => view.follow(link, cx),
-              null,
-              (i > 0 || Boolean(ask.copy)) && isYours, // Where one that needs you is settled is its first link, so the others stand back.
-            )
-              .max_w(Math.min(words, BUTTON_MOST))
-              .children(isOut(link) ? [outArrow(t)] : [])
-              .map(tipOn(t, name, says)),
-          ];
-        }),
+        ...buttonsTo(false),
         ...(own
           ? [
               textButton(
@@ -351,9 +355,9 @@ export function asked(t, view) {
           : []),
         ...(hq ? [textButton(`${id}-session`, "Go to HQ", t, () => goTo(hq.address))] : []),
       ];
-      // Alone, its words start where the row's do.
+      // Alone, or first on the row, its words start where the row's do.
       const drop = settles.slice(0, 1).map(({ id, label, action }) => textButton(id, label, t, action, null, true));
-      return [...leads, ...(leads.length ? drop : drop.map(hung))];
+      return outAtEnd([...stays, ...(stays.length ? drop : drop.map(hung))], leaves, BUTTONS_GAP, BUTTONS_GAP);
     };
     // What came of it is what you opened the row for, so that's the bright part and your own words step back.
     const cameLines = ({ paragraphs }, bright) =>
@@ -418,7 +422,9 @@ export function asked(t, view) {
                 ),
               )
               .when(Boolean(see) && !beside, (e) => e.child(h_flex().pt(12).child(see)))
-              .when(all.length > 0, (e) => e.child(h_flex().flex_wrap().gap(8).pt(12).children(all))),
+              .when(all.length > 0, (e) =>
+                e.child(h_flex().w_full().flex_wrap().gap(BUTTONS_GAP).pt(12).children(all)),
+              ),
           )
           .when(beside, (e) => e.child(see)),
       ];
