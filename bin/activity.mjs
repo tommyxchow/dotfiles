@@ -403,14 +403,25 @@ function ended(args, now = Date.now()) {
     throw new Misuse("ended takes a session's name, live or done, and --close <file>");
   const saved = fs.statSync(values.close).mtimeMs,
     more = storyIn(fs.readFileSync(values.close, "utf8")).title;
-  for (const one of asksNow().filter((ask) => ask.by === by && ask.stands === "working")) {
-    if (one.at > saved) {
+  const lines = linesIn(dayTexts(logDir()));
+  // One they've answered is being worked on too, though the log still says it needs them, as Home has it (heardIn).
+  const working = heardIn(asksOf(lines), answersOf(lines), needingDocs()).filter(
+    (ask) => ask.by === by && ask.stands === "working",
+  );
+  for (const one of working) {
+    if (Math.max(one.at, one.went) > saved) {
       console.log(`ask ${one.number} still says working, since it changed after that close: ${one.title}`);
       continue;
     }
     appendAsk({ id: one.id, asked: new Date(one.asked).toISOString(), ask: stands, ...(more && { more }) }, now, one);
     console.log(`ask ${one.number} is ${stands} now: ${one.title}`);
   }
+}
+// The docs that still ask something, or undefined where Herdr hasn't said.
+function needingDocs() {
+  try {
+    return readJson(path.join(appHome(), "shared.json"))?.["tc.docs.needs"];
+  } catch {}
 }
 // The day in a few words, for the top of its page in Activity. The last one of a day stands, so it's written again as the day goes on.
 const SUMMARY_MAX = 200; // Two lines on the page.

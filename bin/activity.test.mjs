@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { delimiter, join, resolve } from "node:path";
+import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { append, dayTimes, entriesOn, leaves, storyIn } from "./activity.mjs";
 import {
@@ -2238,7 +2238,9 @@ test("a request is answered once all it asks of them is, and a question's card s
   assert.ok(isHeard(on(ask("Pick a menu", nav), "2"), [gave("2", nav)]));
   // One that links no doc says whose it is only by who asked, which the log has with each answer.
   const logged = (by) =>
-      answersIn([JSON.stringify({ id: "d", at: new Date(20).toISOString(), by, answers: [{ id: "4", pick: "a", doc: cards }] })]),
+      answersIn([
+        JSON.stringify({ id: "d", at: new Date(20).toISOString(), by, answers: [{ id: "4", pick: "a", doc: cards }] }),
+      ]),
     four = on({ ...ask("Pick a mood"), by: "nav" }, "4");
   assert.ok(!isHeard(four, logged("cards")), "question 4 of another session's doc");
   assert.ok(isHeard(four, logged("nav")));
@@ -2353,6 +2355,42 @@ test("closing a session marks only its own asks that still said working, and not
   );
   assert.match(ask().stdout, /2 {2}working/);
   assert.equal(cli(["ended", "tabs", "next", "--close", close], { home }).status, 64);
+});
+
+test("closing a session marks what they've answered since, which Home has as being worked on, and leaves what still waits", () => {
+  const home = temp(),
+    app = join(home, "app"),
+    env = { HERDR_APP_HOME: app },
+    close = join(home, "close.md"),
+    [mood, menu] = ["mood", "menu"].map((name) => join(home, `docs/${name}/plan.md`).replaceAll("\\", "/"));
+  for (const doc of [mood, menu]) {
+    mkdirSync(dirname(doc), { recursive: true });
+    writeFileSync(doc, "# Plan\n");
+  }
+  mkdirSync(app);
+  writeFileSync(join(app, "shared.json"), JSON.stringify({ "tc.docs.needs": [{ path: menu }] }));
+  const run = (...args) => cli(args, { home, env });
+  run("ask", "Pick a font", "needs-you", "Answer 227", "--by", "nav", "--question", "227");
+  run("ask", "Pick a color", "needs-you", "Answer 228", "--by", "nav", "--question", "228");
+  run("ask", "Read the mood plan", "needs-you", "Answer it there", "--by", "nav", "--link", mood);
+  run("ask", "Read the menu plan", "needs-you", "Answer it there", "--by", "nav", "--link", menu);
+  const answers = [
+    { id: "227", title: "Which font?", pick: "a" },
+    ...[mood, menu].map((doc) => ({ id: "1", title: "Which?", pick: "a", doc })),
+  ];
+  assert.equal(run("add", "decided", "227a", "--by", "nav", "--answers", JSON.stringify(answers)).status, 0);
+  writeFileSync(close, "The font is in.\n\nChecks: all ran.\n");
+  utimesSync(close, new Date(), new Date(Date.now() - 60_000));
+  assert.match(
+    run("ended", "nav", "live", "--close", close).stdout,
+    /^ask 1 still says working/,
+    "answered after that close",
+  );
+  utimesSync(close, new Date(), new Date(Date.now() + 5000));
+  assert.equal(
+    run("ended", "nav", "live", "--close", close).stdout,
+    "ask 1 is live now: Pick a font\nask 3 is live now: Read the mood plan\n",
+  );
 });
 
 test("an ask a session writes down is its own, HQ says whose it is, and a change by another keeps that", () => {
