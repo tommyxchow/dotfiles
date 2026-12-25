@@ -19,7 +19,7 @@ import { Looks } from "./home-looks.js";
 import { Pictures } from "./home-pictures.js";
 import { QuestionPictures } from "./question-pictures.js";
 import { HIGH, Parade, parade } from "./parade.js";
-import { LEAVING, agentsLine, needs, headlineOf } from "./home-needs.js";
+import { LEAVING, SETTLES, agentsLine, needs, headlineOf } from "./home-needs.js";
 import { HIDDEN, WORDS } from "./home-parts.js";
 import { repos } from "./home-repos.js";
 import { reviews } from "./home-reviews.js";
@@ -35,6 +35,7 @@ import { dayOf } from "./shared/activity.js";
 import { NEEDS, STALE_MS, WORK, homeData } from "./shared/home-data.js";
 import { told } from "./shared/tell.js";
 import { Pressed } from "./answer-rows.js";
+import { HomeWords } from "./home-words.js";
 import { textPx } from "./shared/lines.js";
 import { TEXT } from "./shared/look.js";
 import { HoverCards } from "./shared/hover-card.js";
@@ -176,8 +177,8 @@ const sidebarOpen = () => {
 
 export class HomePage {
   // `log` is the activity log, which the Activity page reads too, `onPage` runs a press as if on the page (row-views.js), and `cx` can
-  // make views, as in the page's `init`.
-  constructor(log, onPage = () => {}, cx = null) {
+  // make views, as in the page's `init`. `gaveUp` is told as the box for your own words lets the keyboard go.
+  constructor(log, onPage = () => {}, cx = null, gaveUp = () => {}) {
     this.log = log;
     this.onPage = onPage;
     // For what a section starts that outlasts its own view, like a picture being read.
@@ -210,6 +211,14 @@ export class HomePage {
       pressed: new Pressed(),
       pictures: new QuestionPictures(),
     };
+    // What's typed on the open card draws that section alone, never the page.
+    this.typing = new HomeWords({
+      pressed: this.asks.pressed,
+      send: (key, cx) => this.sendOwn(key, cx),
+      left: gaveUp,
+      redraw: (cx) => cx.notify(this.views.views.get(needs.name)?.entity),
+      page: () => HOME,
+    });
     this.allNeeds = false;
     // Your requests: how many each group shows past its first few, by its id, the groups folding those away again, which are drawn till
     // they're gone, the numbers of the requests unfolded, and of those whose long answer shows whole.
@@ -232,6 +241,15 @@ export class HomePage {
     this.made = this.awake = this.ticked = Date.now();
     this.parade = new Parade();
     this.skeleton = new HomeSkeleton();
+  }
+
+  // Enter in the box: the open card's answer goes as its Send has it, and with nothing picked or written there's none.
+  sendOwn(key, cx) {
+    const item = this.asks.items?.find((one) => one.key === key);
+    if (!item?.answer || Date.now() - this.asks.openedAt < SETTLES) return; // As for a press on it.
+    const answer = this.typing.answer(item, this.asks.pressed.on(item.id, item.answer));
+    if ((answer.picked || answer.note) && !answer.busy && !answer.sending)
+      this.typing.press(item, answer.picked, true, cx);
   }
 
   // Once a second while `id` is the page on screen. `looking` is whether the window is in front too.
@@ -257,6 +275,7 @@ export class HomePage {
   }
   // As you go to another page, or while the tab is behind another.
   away(motion, cx) {
+    this.typing.away();
     this.forgetLeaving(motion); // What's dealt with meanwhile isn't there as you come back, not even to show its check.
     this.views.away(cx);
   }
@@ -719,6 +738,7 @@ export class HomePage {
       held: this.held,
       rest: this.rest,
       asks: this.asks,
+      typing: this.typing,
       list: this.list,
       allNeeds: this.allNeeds,
       showAll: (on) => {

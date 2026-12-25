@@ -2757,7 +2757,7 @@ test("a question is answered from the card over its row, and the row stays close
   onto("10");
   assert.equal(row("send-10-card"), null);
   press("choice-10-b");
-  assert.match(text(card("10")), /BOne listSend$/);
+  assert.match(text(card("10")), /BOne listSendAdd a note$/);
   assert.deepEqual([text(row("send-10-card")), row("send-10-card").tip, row("choices-10")], ["Send", "To HQ", null]);
   click(row("send-10-card"), cx);
   await settle();
@@ -2765,6 +2765,24 @@ test("a question is answered from the card over its row, and the row stays close
   card("10");
   pass(500);
   assert.equal(card("10"), null, "done with, though the pointer is still on it");
+});
+
+test("the box under a card's choices opens the row, with the keyboard in its own box and what the card had", async () => {
+  const { row, cx, sections, card, to, onto, press, pass } = await overRow();
+  to("10");
+  onto("10");
+  assert.match(text(card("10")), /Write your own answer$/);
+  press("choice-10-b");
+  assert.match(text(card("10")), /Add a note$/);
+  click(row("own-10-card"), cx);
+  pass(100);
+  const { own } = sections.inbox,
+    { InputState } = await import("../../test/fake-modules/gpui-base.mjs");
+  assert.equal(card("10"), null);
+  assert.ok(row("choices-10"), "the row is open");
+  assert.equal(own.at.id, sections.inbox.answering.opened);
+  assert.equal(InputState.focused, own.input, "to type in at once");
+  assert.equal(sections.inbox.answering.answer(own.at.ask).pick, "b");
 });
 
 test("Send is at the foot of a card that scrolls, with what it sends, and beside the pick in one that fits", async () => {
@@ -3339,6 +3357,196 @@ test("an answer pressed on Home's card is kept and sent as one from here, and on
   later(20);
   await settle();
   assert.equal(sent.length, 1, "it goes once");
+});
+
+test("words typed on Home are the Inbox's own draft, go with Send, and are kept whatever became of their question", async (t) => {
+  const { HOME_ANSWERS } = await loadMod("../shared/home-data.js"),
+    { tell, told } = await loadMod("../shared/tell.js"),
+    sent = [],
+    files = { [BOARD]: board, [PICKS]: "# Picks" },
+    { side, cx, later } = await moving(t, {
+      files,
+      readTextFile: async (path) => files[path] ?? null,
+      shared: { "tc.docs.needs": [] },
+      hc: async (args) => {
+        sent.push(args);
+        return { code: 0, stdout: "", stderr: "" };
+      },
+    }),
+    { inbox } = side,
+    card = () => inbox.forHome().items.find(({ number }) => number === "10"),
+    its = () => inbox.answers().groups[0].asks.find(({ id }) => id === "10"),
+    kept = () => inbox.answering.kept(its()).note ?? "";
+  let at = Date.now();
+  const hand = (words, had = "", more = {}) => {
+      const { id, answer } = card();
+      return { id, words, had, ask: answer.ask, read: answer.read, at: ++at, ...more };
+    },
+    take = async (...presses) => {
+      tell(HOME_ANSWERS, presses);
+      inbox.fromHome(cx);
+      later(20);
+      await settle();
+      await settle();
+    };
+  await take(hand("Two lists ", "", { at: 1e15 }));
+  assert.deepEqual([kept(), card().answer.note, card().answer.draft], ["Two lists ", "Two lists", "Two lists "]);
+  assert.equal(inbox.forHome().heard, 1e15, "and Home hears of it");
+  at = 1e15;
+
+  await take({ ...hand("Two lists, please", "Two lists ") });
+  assert.equal(kept(), "Two lists, please", "over what that box had");
+  inbox.answering.note(its(), "Two lists, please\nAnd no icons");
+  await take(hand("Two lists, thanks", "Two lists, please"));
+  assert.match(kept(), /And no icons/, "what came from its doc meanwhile stays");
+  assert.match(kept(), /Two lists, thanks/);
+
+  const { id } = card();
+  await take({ id, name: null, letter: null, note: "Two lists, thanks", send: true, at: Date.now() });
+  assert.equal(sent.length, 0, "a Send of other words than are kept waits for another press");
+  await take(
+    { ...hand("Only this", kept()) },
+    { id, name: null, letter: null, note: "Only this", send: true, at: Date.now() },
+  );
+  assert.equal(sent.length, 1);
+  assert.match(sent[0].join(" "), /Only this/);
+
+  // Answered from here while they typed: what they wrote is an answer still to send.
+  const ask = its();
+  await take({ id, words: "One more thing", had: "Only this", ask, read: null, at: ++at });
+  assert.deepEqual([kept(), Boolean(inbox.answering.kept(its()).sent)], ["One more thing", false]);
+
+  // HQ took it off its board.
+  await take({
+    id: "question gone",
+    words: "Not lost",
+    had: "",
+    ask: { ...card().answer.ask, id: "77", boardKey: "77|gone", key: "77|gone", title: "What was it?", options: [] },
+    read: null,
+    at: ++at,
+  });
+  assert.ok(
+    host.state.shared["tc.side.answers"].wrote.some(({ note }) => note === "Not lost"),
+    "over the list",
+  );
+  assert.deepEqual(told(HOME_ANSWERS), []);
+});
+
+test("words from Home take the place of what they were typed over also while HQ is closed or the question is gone", async (t) => {
+  const { HOME_ANSWERS } = await loadMod("../shared/home-data.js"),
+    { tell } = await loadMod("../shared/tell.js"),
+    files = { [BOARD]: plain },
+    { cx, sections } = await answerHQ({ files }),
+    { inbox } = sections,
+    item = () => inbox.forHome().items.find(({ number }) => number === "10"),
+    { id, answer } = item();
+  let at = Date.now();
+  const hand = (words, had) => {
+    tell(HOME_ANSWERS, [{ id, words, had, ask: answer.ask, read: answer.read, at: ++at }]);
+    inbox.fromHome(cx);
+  };
+  const { letter, name } = answer.options[1];
+  tell(HOME_ANSWERS, [{ id, letter, name, note: "", ask: answer.ask, read: answer.read, at: ++at }]);
+  inbox.fromHome(cx);
+  assert.equal(item().answer.picked, letter);
+  hand("Yes, delete them", "");
+  files[BOARD] = "## Needs you\n";
+  await sections.load(cx);
+  assert.equal(item(), undefined);
+  hand("No, keep them", "Yes, delete them");
+  hand("No, keep them all", "No, keep them");
+  assert.deepEqual(
+    host.state.shared["tc.side.answers"].wrote.map(({ note }) => note),
+    ["No, keep them all"],
+  );
+  files[BOARD] = plain;
+  await sections.load(cx);
+  inbox.part(theme(), false, 480, cx);
+  assert.deepEqual([item().answer.draft, item().answer.picked], ["No, keep them all", letter]);
+});
+
+test("an answer in words from Home goes while the one to another question is still on its way", async (t) => {
+  const { HOME_ANSWERS } = await loadMod("../shared/home-data.js"),
+    { tell } = await loadMod("../shared/tell.js"),
+    files = { [BOARD]: board, [PICKS]: "# Picks" },
+    sent = [],
+    goes = [],
+    { side, cx, later } = await moving(t, {
+      files,
+      readTextFile: async (path) => files[path] ?? null,
+      shared: { "tc.docs.needs": [] },
+      hc: (args) => {
+        sent.push(args.join(" "));
+        return new Promise((done) => goes.push(() => done({ code: 0, stdout: "", stderr: "" })));
+      },
+    }),
+    { inbox } = side,
+    items = inbox.forHome().items.filter(({ answer }) => answer),
+    hand = async ({ id, answer }, words) => {
+      const at = Date.now();
+      tell(HOME_ANSWERS, [
+        { id, words, had: "", ask: answer.ask, read: answer.read, at },
+        { id, name: null, letter: null, note: words, send: true, at },
+      ]);
+      inbox.fromHome(cx);
+      later(20);
+      await settle();
+    };
+  await hand(items[0], "The first");
+  await hand(items[1], "The second");
+  while (goes.length) {
+    goes.shift()();
+    for (let i = 0; i < 4; i++) await settle();
+  }
+  assert.match(sent.join("\n"), /The first[^]*The second/);
+});
+
+test("a question keeps its thread on Home where the Inbox goes on with its words, and one from another session with its number has its own", async () => {
+  const files = { [BOARD]: plain },
+    { cx, sections } = await answerHQ({ files }),
+    thread = async (line) => {
+      files[BOARD] = `## Needs you\n- ${line}.\n`;
+      await sections.load(cx);
+      return sections.inbox.forHome().items.find(({ number }) => number === "10").thread;
+    },
+    first = await thread("10. nav-menu: menu look (a, pick: three sections / b: one list)");
+  assert.equal(await thread("10. nav-menu: menu look? (a, pick: three sections / b: one list)"), first);
+  assert.equal(await thread("10. nav-menu: how should the menu open on a phone? (a, pick: from the side)"), first);
+  assert.notEqual(await thread("10. fonts: which font? (a, pick: Inter / b: Geist)"), first);
+});
+
+test("words typed on Home wait while their question's answer is on its way, with what was pressed after them", async (t) => {
+  const { HOME_ANSWERS } = await loadMod("../shared/home-data.js"),
+    { tell, told } = await loadMod("../shared/tell.js"),
+    files = { [BOARD]: board, [PICKS]: "# Picks" },
+    { side, cx } = await moving(t, {
+      files,
+      readTextFile: async (path) => files[path] ?? null,
+      shared: { "tc.docs.needs": [] },
+    }),
+    { inbox } = side,
+    { id, answer } = inbox.forHome().items.find(({ number }) => number === "10"),
+    words = { id, words: "Later", had: "", ask: answer.ask, read: answer.read, at: Date.now() };
+  const pick = { id, name: null, letter: null, note: "Later", send: true, at: Date.now() };
+  inbox.answering.holds = () => true;
+  tell(HOME_ANSWERS, [words, pick]);
+  inbox.fromHome(cx);
+  assert.deepEqual(told(HOME_ANSWERS), [words, pick]);
+  assert.equal(inbox.forHome().heard, words.at - 1, "so Home goes on showing them");
+  // Another's, later, is kept meanwhile, and once both are, Home hears of that one too.
+  const other = inbox.forHome().items.find((item) => item.answer && item.id !== id);
+  inbox.answering.holds = (_group, ask) => ask.id === "10";
+  tell(HOME_ANSWERS, [
+    words,
+    { id: other.id, words: "Now", had: "", ask: other.answer.ask, read: null, at: words.at + 9 },
+  ]);
+  inbox.fromHome(cx);
+  assert.deepEqual([told(HOME_ANSWERS), inbox.forHome().heard], [[words], words.at - 1]);
+  delete inbox.answering.holds;
+  inbox.fromHome(cx);
+  assert.deepEqual(told(HOME_ANSWERS), []);
+  assert.equal(inbox.forHome().heard, words.at + 9);
+  assert.equal(inbox.forHome().items.find(({ number }) => number === "10").answer.note, "Later");
 });
 
 test("a question pressed on Home opens in the Inbox, in the folded sidebar's card too, and nothing about it says where HQ is", async (t) => {

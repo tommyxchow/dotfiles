@@ -292,14 +292,14 @@ function card(
   tight,
   done,
   open,
-  { action: actionOn, still, holds, keeps, answers, off, toOpen, pictures, high },
+  { action: actionOn, still, holds, keeps, answers, typing, off, toOpen, pictures, high },
 ) {
   const { go: act, action } = actOf(item, actionOn),
     name = `needs-${item.id}`,
     counts = () => !done && !off(),
     go = (cx) => counts() && (open ? act : toOpen)(cx),
     listed = still?.most > 0,
-    answer = item.answer?.options.length ? answers.on(item.id, item.answer) : null,
+    answer = item.answer ? typing.answer(item, answers.on(item.id, item.answer)) : null,
     each = item.pictures ?? [];
   // Words that only spell out the questions give way to the doc's name where those are listed under it.
   const spelled = listed && item.doc && SEVERAL.test(item.title),
@@ -516,24 +516,32 @@ function card(
     ...(holding && !after ? [h_flex().id(`${name}-holds`).h(20).gap(10).text_color(t.dim).children(has())] : []),
     ...(listed ? [asksTable(t, name, item, still, words, counts)] : []),
     ...over().map((el) => el.mt(8).mb(4)), // Further from the choices than they are from each other.
-    answer
-      ? answerRows(
-          t,
-          name,
-          answer,
-          words,
-          done || answer.busy || answer.sending
-            ? null
-            : (letter, send, cx) => counts() && answers.press(item.id, item.answer, letter, send, cx),
-          done,
-          (letter, room) => {
-            const its = each.find((one) => one.letter === letter);
-            return its ? shown(its, room, each.length - 1) : null;
-          },
-        )
-          .pt(8)
-          .pb(3)
-      : buttons(),
+    ...(answer
+      ? [
+          answerRows(
+            t,
+            name,
+            answer,
+            words,
+            done || answer.busy || answer.sending
+              ? null
+              : (letter, send, cx) => counts() && typing.press(item, letter, send, cx),
+            {
+              done,
+              shows: (letter, room) => {
+                const its = each.find((one) => one.letter === letter);
+                return its ? shown(its, room, each.length - 1) : null;
+              },
+              box: open ? typing.boxFor(item.key) : null,
+              redraw: typing.redraw,
+            },
+          )
+            .pt(8)
+            .pb(3),
+        ]
+      : []),
+    // One whose choices can't be read here is asked in full in its doc.
+    ...(answer && (answer.options.length || !item.path) ? [] : [buttons()]),
   ];
   return lifted(
     t,
@@ -582,31 +590,34 @@ function card(
 
 // A `key` for each that it keeps from one draw to the next. Its id can't be that, since it has its words and choices in it, and changes too when
 // HQ takes over a doc's question or names the doc of one of its own. So one with a new id takes the key of one that's gone, where both have
-// the same number and the same doc or the same one asking. `was` is what this gave the last time: { key, number, path, from } by id.
+// the same number and the same doc or the same one asking. For a question the sidebar says it (`thread`), since what's typed on its card goes along, and
+// HQ uses a number again. `was` is what this gave the last time: { key, thread, number, path, from } by id.
 function keyed(items, was = new Map()) {
   const out = new Map(
       items
         .filter(({ id }) => was.has(id))
-        .map((item) => [item.id, { key: was.get(item.id).key, number: item.number, path: item.path, from: item.from }]),
+        .map(({ id, thread, number, path, from }) => [id, { key: was.get(id).key, thread, number, path, from }]),
     ),
     gone = [...was].filter(([id]) => !out.has(id)).map(([, one]) => one),
     taken = new Set([...out.values()].map(({ key }) => key));
   for (const item of items) {
-    const { id, number, path, from } = item;
+    const { id, thread, number, path, from } = item;
     if (out.has(id)) continue;
-    const at = number
-      ? gone.findIndex((one) => one.number === number && ((path && one.path === path) || (from && one.from === from)))
-      : -1;
+    const at = gone.findIndex((one) =>
+      thread && one.thread
+        ? one.thread === thread
+        : number && one.number === number && ((path && one.path === path) || (from && one.from === from)),
+    );
     let key = at < 0 ? id : gone.splice(at, 1)[0].key;
     for (let n = 2; taken.has(key); n++) key = `${id} (${n})`;
-    out.set(id, { key, number, path, from });
+    out.set(id, { key, thread, number, path, from });
     taken.add(key);
   }
   return out;
 }
 
 // Another card's answers come under the pointer as one opens, and a second press that quick was meant for the line.
-const SETTLES = 400;
+export const SETTLES = 400;
 
 export function needs(t, view, cx) {
   const { needs, work, motion, at, rest } = view,
@@ -706,6 +717,9 @@ export function needs(t, view, cx) {
     own.open,
     view.looks.cx,
   );
+  // Its box follows the open one. One that's on its way out has nothing more to say.
+  own.items = items;
+  view.typing.look(items, own.open, cx, needs?.heard);
   // It can come a while after its card, once Git was asked, and that's no time for the ones under it to move. The words are always as they are now.
   const holdsIn = (item) => ({
     holds: item.kind === "agent" ? (work?.agents.find(({ address }) => address === item.address)?.holds ?? []) : [],
@@ -814,6 +828,7 @@ export function needs(t, view, cx) {
               still: asksOf.get(item.id),
               ...holdsIn(item),
               answers: own.pressed,
+              typing: view.typing,
               pictures: own.pictures,
               high: view.height,
               off: () => Date.now() - Math.max(own.openedAt, own.pictures.movedAt) < SETTLES,

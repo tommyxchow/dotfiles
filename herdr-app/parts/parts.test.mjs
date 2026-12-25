@@ -54,7 +54,7 @@ const NOT_ALONE = {
   "navButton, navFace": "in the pages' row, and Files and Changes are the same",
   stepLight: "in the steps of one that works",
   // Only how something moves, waits or is put in its place.
-  "Glide, Finishes, Shine, HandOver, Placing, RowViews, Slides, KeepTyping, lights, shaded, tipRoom, scrollAnchor, Wait":
+  "Glide, Finishes, Shine, HandOver, Placing, RowViews, Slides, KeepTyping, OwnWords, lights, shaded, tipRoom, scrollAnchor, Wait":
     "nothing to see",
   "TabStrip, TabDrag, Counted, Gists, ActivityLog, LogReader, ChatCopy": "keeps what the parts draw",
   "Light, PageEdge": "the light and the edge on the board, each as a page's own view",

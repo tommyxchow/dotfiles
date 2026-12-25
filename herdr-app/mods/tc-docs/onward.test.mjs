@@ -796,6 +796,98 @@ test("the walk asks one question at a time: the quick ones first, Send opens the
   assert.equal(box.went.length, 4, "each answer went once");
 });
 
+test("a question on its own page takes your own words, alone or with a pick, and keeps them when you go on without sending", async () => {
+  const page = await walk({ asks: () => [loose()] }),
+    handed = () => page.pressed().map(({ words, letter, note, send }) => words ?? [letter, note, send]),
+    { writing } = page.docs,
+    type = (words) => {
+      page.draw();
+      writing.follow(page.cx);
+      writing.own.input.listeners.focus({}, page.cx);
+      writing.own.input.set_value(words);
+      writing.own.input.listeners.change({}, page.cx);
+    };
+  assert.match(text(page.at("own-ask")), /Write your own answer$/);
+  await page.click("answers-send");
+  assert.deepEqual(handed(), [], "nothing to send yet");
+  type("Not before Friday");
+  await page.click("ask-answer-b");
+  assert.deepEqual(handed(), ["Not before Friday", ["b", "Not before Friday", false]]);
+  type("Not before Monday");
+  page.docs.show(key("one"), page.cx);
+  assert.equal(handed().at(-1), "Not before Monday", "kept as the page is left");
+  page.docs.takes({ tour: true }, page.cx);
+  type("Not this week");
+  writing.own.input.set_value("Not this week\n");
+  writing.own.input.set_selected_range({ start: 14, end: 14 });
+  writing.own.input.listeners.change({}, page.cx);
+  writing.own.input.listeners.submit({ shift: false }, page.cx);
+  assert.deepEqual(handed().slice(-2), ["Not this week", ["b", "Not this week", true]]);
+});
+
+test("a second Enter sends nothing on the question that just came up, and the page has the keyboard there", async () => {
+  const next = { ...loose(), id: "question 6||", number: "6", key: "6||" },
+    page = await walk({ asks: () => [loose(), next] }),
+    { tell, told } = await loadMod("../shared/tell.js"),
+    { NEEDS } = await loadMod("../shared/home-data.js"),
+    { writing } = page.docs,
+    { input } = writing.own;
+  const six = { ...structuredClone(LOOSE_ITEM), id: next.id, number: "6" };
+  six.answer.picked = "a";
+  tell(NEEDS, { ...told(NEEDS), items: [page.item, six] });
+  page.draw();
+  writing.follow(page.cx);
+  assert.equal(page.docs.asking, "question 5||");
+  let blurred = 0;
+  input.blur = () => blurred++;
+  input.listeners.focus({}, page.cx);
+  input.set_value("Not yet");
+  input.listeners.change({}, page.cx);
+  const sends = () => page.pressed().filter(({ send }) => send);
+  input.listeners.submit({ shift: false }, page.cx);
+  assert.deepEqual([page.docs.asking, blurred, sends().length], ["question 6||", 1, 1]);
+  page.draw();
+  writing.follow(page.cx);
+  input.listeners.submit({ shift: false }, page.cx);
+  assert.equal(sends().length, 1, "it may have come just before the page did");
+  page.docs.answers.turnedAt = 0;
+  input.listeners.submit({ shift: false }, page.cx);
+  assert.equal(sends().length, 1, "or be held down");
+  page.docs.keyUp({ key: "enter" }, page.cx);
+  page.docs.answers.turnedAt = 0;
+  input.listeners.submit({ shift: false }, page.cx);
+  assert.equal(sends().length, 2);
+});
+
+test("a question reworded on its own page keeps what you're typing in its box, and another with its number doesn't get it", async () => {
+  let line = loose();
+  const page = await walk({ asks: () => [line] }),
+    { writing } = page.docs,
+    { input } = writing.own,
+    { tell, told } = await loadMod("../shared/tell.js"),
+    { NEEDS } = await loadMod("../shared/home-data.js"),
+    becomes = (id, title, thread) => {
+      line = { ...line, id };
+      tell(NEEDS, { ...told(NEEDS), items: [{ ...structuredClone(LOOSE_ITEM), id, title, thread }] });
+      page.sidebar();
+      page.draw();
+      writing.follow(page.cx);
+      page.draw();
+    };
+  tell(NEEDS, { ...told(NEEDS), items: [{ ...structuredClone(LOOSE_ITEM), thread: "push" }] });
+  page.draw();
+  writing.follow(page.cx);
+  input.listeners.focus({}, page.cx);
+  input.set_value("Half a th");
+  input.listeners.change({}, page.cx);
+  becomes("question 5|now|", "Push it now?", "push");
+  assert.equal(page.docs.asking, "question 5|now|");
+  assert.deepEqual([input.value(), writing.own.focused], ["Half a th", true]);
+  becomes("question 5|backups|", "Delete the backups?", "backups");
+  assert.equal(input.value(), "");
+  assert.equal(page.pressed().at(-1).words, "Half a th");
+});
+
 test("one you skip is back at the end, one set aside is not, and going elsewhere keeps your place", async () => {
   const page = await walk({ asks: (all) => all });
   assert.deepEqual([page.on(), page.place()], ["One", "1 of 4"]);

@@ -167,6 +167,8 @@ export const PARTS = {
     "wrong-name": "Home: a section's heading",
     "older-docs": "Home: open Docs for the older ones",
     "needs-*-go": "Home: go to what needs you",
+    "own-needs-*": "Home: your own words",
+    "own-ask": "Questions: your own words",
     "needs-*-ask-*": "Home: a question's line",
     "needs-*-picture-*": "Home: a question's picture, open it large",
     "needs-elsewhere": "Home: show other projects",

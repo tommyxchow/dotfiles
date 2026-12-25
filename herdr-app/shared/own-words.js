@@ -1,0 +1,326 @@
+// The box under an open question's choices, for an answer in your own words or a note on the one you picked, in the Inbox, on
+// Home's cards and on a question's own page. Each of those has one, since one question is open at a time there. Its words are the
+// note the question's answer is kept with, which is also what the box in its doc has, so a draft started in any goes on in the others.
+//
+// What's sent has to be what's on screen. So the box has either what is kept, or words typed since, and those count as
+// the answer from the first key (`draft` in answering.js), and are kept before anything else is done with it.
+//
+// `answering` keeps the answers: the sidebar's own (tc-side/answering.js), or Docs' go-between, which hands them to that
+// (tc-docs/home-words.js).
+
+import { div, svg } from "gpui-kit";
+import { Textarea, TextareaState, h_flex } from "gpui-base";
+import { caretInSight, setWords } from "./caret-in-sight.js";
+import { typedOver } from "./doc-answers.js";
+import { ICON, TEXT, lookOf } from "./look.js";
+
+const ROWS = 8;
+// Every mod draws again when shared state changes, so words are kept once the typing rests, as in a doc.
+export const REST_MS = 500;
+// Whether a question opens in place. One with a doc and no choices that can be read is answered there, beside what it asks.
+export const opens = (ask) => ask.options.length > 0 || !ask.path;
+
+export class OwnWords {
+  // `groups` gives what's asked now, `send` sends the question with this id, `where` is what a reload has to know to bring
+  // the box back, and `left` is told once the box gives up the keyboard for something else. `keeps` is the mod's own (keep-typing.js),
+  // `idOf(group, ask)` names a question, `briefly(ask)` is it as a reload finds it by, `canOpen` whether one has a box at all, and
+  // `redraw(cx)` draws what the box is in.
+  constructor(
+    answering,
+    { groups, send, where, left, keeps, idOf, briefly, canOpen = opens, redraw = (cx) => cx.notify() },
+  ) {
+    Object.assign(this, { answering, groups, send, where, gaveUp: left, keeps, idOf, briefly, canOpen, redraw });
+    this.at = null; // The question it's for: { id, group, ask }.
+    this.resumes = null; // The id of the one its box was in as the sidebar was started over, until it closes.
+    this.typed = 0; // When its words last changed from what's kept, or 0.
+    this.read = null; // What its question said as you last typed in it, which a reload keeps too (`reading`).
+    this.focused = false;
+    this.words = this.before = ""; // What it had after the last change, and before it.
+    this.had = ""; // What was last kept of it, or taken from there.
+    this.input = TextareaState.new({ value: "" });
+    this.input.set_auto_grow(1, ROWS);
+    this.input.on("change", (_e, cx) => this.changed(cx));
+    this.input.on("submit", (e, cx) => {
+      if (!e?.shift) this.enter(cx);
+    });
+    this.input.on("focus", (_e, cx) => this.came(cx));
+    this.input.on("blur", (_e, cx) => this.went(cx));
+    answering.typing = this;
+  }
+
+  came(cx) {
+    caretInSight(this.input, cx);
+    this.focused = true;
+    this.keeps.on(this.input, () => {
+      this.keep();
+      return {
+        id: this.at?.id,
+        ask: this.at && this.briefly(this.at.ask),
+        words: this.input.value(),
+        read: this.read,
+        ...this.where(),
+      };
+    });
+    this.redraw(cx);
+  }
+  went(cx) {
+    this.focused = false;
+    this.keeps.off(this.input);
+    this.keep();
+    this.redraw(cx);
+  }
+  // Lets the keyboard go. Herdr says a box lost it only in the window that's in front, so this doesn't wait to hear of it.
+  leave() {
+    if (!this.focused) return;
+    this.input.blur();
+    this.focused = false;
+    this.keeps.off(this.input);
+    this.gaveUp();
+  }
+  enter(cx) {
+    this.undoLine();
+    if (this.at) this.send(this.at.id, cx);
+    this.redraw(cx);
+  }
+
+  kept() {
+    return this.answering.kept(this.at.ask).note ?? "";
+  }
+  changed(cx) {
+    caretInSight(this.input, cx);
+    const words = this.input.value();
+    if (words === this.words) return;
+    this.before = this.words;
+    this.words = words;
+    this.untouched = !this.typed;
+    if (!this.typed) this.renew(this.groups());
+    if (!this.at || (!this.typed && words === this.kept())) return;
+    const first = !this.typed;
+    this.typed = Date.now();
+    this.read = this.answering.reading(this.at.ask);
+    // The box draws its own words, so the rest is drawn again only when they change what it says.
+    if (first || !words.trim() !== !this.before.trim() || this.answering.fails().length) {
+      this.answering.unfail([this.at.ask]);
+      this.redraw(cx);
+    }
+  }
+  // Enter puts a line in before it says so. Where that took the place of words that were selected, they come back.
+  undoLine() {
+    const words = this.input.value(),
+      { start } = this.input.selected_range(),
+      had = words === this.words ? this.before : this.words;
+    if (words[start - 1] !== "\n") return;
+    const without = words.slice(0, start - 1) + words.slice(start),
+      back = had.length > without.length ? had : without;
+    setWords(this.input, back);
+    this.input.set_selected_range({ start: start - 1, end: start - 1 });
+    this.words = back;
+    if (this.untouched && back === this.before) this.typed = 0; // Enter alone typed nothing.
+  }
+
+  // The words typed that aren't kept yet, for the question `id`, or null.
+  draft(id) {
+    return this.typed && this.at?.id === id ? this.input.value() : null;
+  }
+  // Not while its question's answer is on its way from somewhere else, since they're about what's asked after that.
+  keep(always = true) {
+    if (!this.typed || (!always && this.answering.sending(this.at.group, [this.at.ask]))) return;
+    this.renew(this.groups());
+    const words = this.input.value(),
+      { note, sent } = this.answering.kept(this.at.ask);
+    this.typed = 0;
+    this.answering.note(this.at.ask, typedOver(sent ? null : note, this.had, words), this.had, this.read);
+    this.had = words;
+  }
+  // Whether what it shows isn't what's kept, as for the moment after its doc or another window changed that.
+  get behind() {
+    return Boolean(this.at) && !this.typed && this.input.value() !== this.kept();
+  }
+
+  // Whether a question opens in place. One that did stays so until it's closed, though its doc turned up meanwhile.
+  opens(id, ask) {
+    return this.canOpen(ask) || this.resumes === id || (this.at?.id === id && this.answering.opened === id);
+  }
+  // Its question as it's asked now: the doc that has it, the session it's for, and what else goes with it can all change
+  // while it's open. Changes nothing in the box, so a draw can ask for it.
+  renew(groups) {
+    const { opened, moved } = this.answering;
+    if (this.at && moved?.from === this.at.id && moved.to === opened) this.at = { ...this.at, id: opened }; // The same one, in other words.
+    if (!this.at) return;
+    const now = this.found(groups, this.at.id);
+    if (now) {
+      this.at = now;
+      return;
+    }
+    // HQ or its doc has written it another way, given it other choices or moved the doc, and it's still the one you're in.
+    const ask = this.answering.heir(this.at.ask, groups, false),
+      group = ask && groups.find(({ asks }) => asks.includes(ask));
+    if (!ask) return;
+    if (opened === this.at.id) this.answering.opened = this.idOf(group, ask);
+    this.at = { id: this.idOf(group, ask), group, ask };
+  }
+  found(groups, id) {
+    return (
+      groups
+        .flatMap((group) => group.asks.map((ask) => ({ id: this.idOf(group, ask), group, ask })))
+        .find((one) => one.id === id && this.opens(id, one.ask)) ?? null
+    );
+  }
+
+  // Keeps it on the question that's open, with that one's words, and says whether that changed anything. Not while
+  // drawing, when Herdr takes no words for a box.
+  follow(groups) {
+    const was = this.at?.id,
+      words = this.input.value();
+    this.renew(groups);
+    const { opened } = this.answering,
+      now = opened ? this.found(groups, opened) : null;
+    // With nobody asking it any more its words are kept all the same: `wrote` in answering.js has them.
+    if (this.at && this.at.id !== now?.id) {
+      this.keep();
+      this.at = null;
+      this.put("");
+      this.leave();
+    }
+    if (this.resumes !== opened) this.resumes = null;
+    if (now) {
+      this.at = now;
+      if (!this.typed) this.put(this.kept());
+    }
+    return this.at?.id !== was || this.input.value() !== words;
+  }
+  put(words) {
+    if (this.input.value() !== words) {
+      setWords(this.input, words);
+      this.input.set_selected_range({ start: words.length, end: words.length });
+    } // To go on at their end.
+    this.words = this.before = this.had = words;
+  }
+  // Whether it needs a `follow`.
+  strays(groups) {
+    this.renew(groups);
+    const { opened } = this.answering,
+      now = opened ? this.found(groups, opened) : null;
+    return (this.at?.id ?? null) !== (now?.id ?? null) || this.behind;
+  }
+  get rested() {
+    return this.typed > 0 && Date.now() - this.typed >= REST_MS;
+  }
+  rest(groups) {
+    if (this.rested) this.keep(false);
+    return this.strays(groups) && this.follow(groups);
+  }
+
+  // The words typed as the sidebar was started over, once their question is there. `back` is keeps' own.
+  comeBack(back) {
+    const { words: had } = back.was,
+      kept = this.kept();
+    const isBehind = back.input.value() === had && kept !== had; // It went, or was changed in its doc, meanwhile.
+    if (isBehind) setWords(back.input, kept);
+    this.had = isBehind ? kept : had;
+    this.keeps.give(
+      back,
+      this.input,
+      (words) => {
+        this.words = words;
+        if (words !== this.kept()) this.typed = Date.now();
+        this.read = back.was.read; // What it says was typed before the reload.
+      },
+      () => this.keep(),
+    );
+  }
+}
+
+// ---- how it looks
+
+const PENCIL = "mods/tc-side/pencil.svg";
+// In the empty box: with nothing picked, on a pick, and with no choices to read.
+const OWN = "Write your own answer",
+  NOTE = "Add a note",
+  ANSWER = "Write your answer",
+  IS_NOTE = "Note"; // At the end of words that go with a pick, which would read as an answer of their own.
+const WRAP_PX = 10; // What it keeps free at the end of its lines, so its words wrap the same once they're only drawn.
+
+// It starts as one line in the choices' own columns and grows as you write. `own` is its OwnWords where it's a box you can type in, or null
+// where it's only its words, as on its way out. `answer` is { pick, note }, `hasChoices` whether there are any to pick, `line` how tall a
+// line is, `mark` how wide the pencil's column is, and `end` what goes at its end, like its Send, or null.
+export function wordsBox(t, name, own, { answer, hasChoices, padX, padY, gap, line, mark, redraw, end = null }) {
+  const { corner, faint, field, fieldLine, fieldLineOver } = lookOf(t),
+    on = Boolean(own?.focused),
+    words = own ? own.input.value() : (answer.note ?? ""),
+    hint = answer.pick ? NOTE : hasChoices ? OWN : ANSWER;
+  return h_flex()
+    .id(`own-${name}`)
+    .px(padX)
+    .py(padY)
+    .gap(gap)
+    .items_start()
+    .rounded(corner)
+    .border_1()
+    .border_color(on ? t.focus : fieldLine)
+    .bg(field)
+    .when(Boolean(own), (el) =>
+      el
+        .cursor_text()
+        .when(!on, (el) => el.hover((s) => s.border_color(fieldLineOver)))
+        .on_click((_e, cx) => {
+          cx?.stop_propagation?.(); // On a card, a press on the rest of it goes somewhere.
+          own.input.focus();
+        })
+        .on_key_down((e, cx) => {
+          if (e.key !== "escape") return;
+          cx.stop_propagation();
+          own.leave();
+          own.keep();
+          redraw(cx);
+        }),
+    )
+    .child(
+      h_flex()
+        .w(mark)
+        .h(line)
+        .flex_none()
+        .items_center()
+        .justify_center()
+        .child(
+          svg(PENCIL)
+            .size(ICON)
+            .text_color(on ? t.foreground : faint),
+        ),
+    )
+    .child(
+      div()
+        .relative()
+        .flex_1()
+        .min_w(0)
+        .min_h(line)
+        .line_height(`${line}px`)
+        .text_color(t.foreground)
+        .when(!words, (el) =>
+          el.child(
+            div()
+              .id(`own-hint-${name}`)
+              .absolute()
+              .top(0)
+              .left(0)
+              .right(0)
+              .truncate()
+              .line_height(`${line}px`)
+              .text_color(faint)
+              .child(hint),
+          ),
+        )
+        .child(
+          own
+            ? Textarea.new(own.input).w_full().text_size(TEXT).line_height(`${line}px`).text_color(t.foreground)
+            : div().id(`own-says-${name}`).pr(WRAP_PX).child(words),
+        ),
+    )
+    .children(
+      end
+        ? [end]
+        : answer.pick && words.trim()
+          ? [div().id(`own-is-${name}`).flex_none().line_height(`${line}px`).text_color(faint).child(IS_NOTE)]
+          : [],
+    );
+}

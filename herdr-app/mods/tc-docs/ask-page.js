@@ -22,14 +22,13 @@ const COLUMN = 620,
   BUTTON_PAD = 10; // What textButton has at each side.
 
 // `item` is the question as Home has it (NEEDS in shared/home-data.js), or null for the moment until it's told. `answer` is what's picked, of
-// Pressed (answer-rows.js). `on` has what a press does: { pick, send, skip, aside, open }, where `open` leads to where one with no choices is
+// Pressed (answer-rows.js), with what's written, and `box` where that's typed (home-words.js). `on` has what a press does: { pick, send, skip, aside, open }, where `open` leads to where one with no choices is
 // answered, as { label, go }.
-export function askPage(t, item, answer, place, { width, height, top, scroll }, on) {
+export function askPage(t, item, answer, place, { width, height, top, scroll, box }, on) {
   const pad = width < 700 ? 24 : 40,
     column = Math.min(COLUMN, width - 2 * pad),
     left = Math.round((width - column) / 2),
-    picks = answer?.options.length > 0,
-    ready = Boolean(answer?.picked) && !answer.busy && !answer.sending;
+    ready = Boolean(answer?.picked || answer?.note) && !answer.busy && !answer.sending;
   const from = [item?.from, item?.doc, item?.at && day(item.at)].filter(Boolean).join(" · ");
   const says = place.last && answer ? sendWords(t, answer.to, ready, answer.app) : SEND_ON;
   const bar = floatRow()
@@ -45,7 +44,7 @@ export function askPage(t, item, answer, place, { width, height, top, scroll }, 
     )
     .child(textButton("skip-question", "Skip", t, on.skip).map(tipOn(t, "skip-question", SKIP_TIP)))
     .child(textButton("aside-question", "Set aside", t, on.aside).map(tipOn(t, "aside-question", ASIDE_TIP)))
-    .when(picks, (e) =>
+    .when(Boolean(answer), (e) =>
       e.child(
         solidButton(
           "answers-send",
@@ -97,13 +96,13 @@ export function askPage(t, item, answer, place, { width, height, top, scroll }, 
                       .font_semibold()
                       .text_color(t.foreground)
                       .child([item.number && `${item.number}.`, item.title].filter(Boolean).join(" ")),
-                    ...(picks ? [answerRows(t, "ask", answer, column, on.pick, false, () => null, false)] : []),
+                    ...(answer ? [answerRows(t, "ask", answer, column, on.pick, { sends: false, box })] : []),
                     ...(on.open
                       ? [
                           h_flex()
-                            .mt(picks ? 12 : 0)
-                            .ml(picks ? -BUTTON_PAD : 0) // With no fill, its words start where the choices do.
-                            .child(textButton("ask-open", on.open.label, t, on.open.go, null, picks)),
+                            .mt(answer ? 12 : 0)
+                            .ml(answer ? -BUTTON_PAD : 0) // With no fill, its words start where the choices do.
+                            .child(textButton("ask-open", on.open.label, t, on.open.go, null, Boolean(answer))),
                         ]
                       : []),
                   ]

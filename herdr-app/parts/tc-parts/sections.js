@@ -81,6 +81,7 @@ import { outArrow } from "./shared/outward.js";
 import { failed, notice, quoted } from "./shared/notice.js";
 import { CodeButtons, SectionLinks, copyButton, drawPiece } from "./shared/page.js";
 import { PageBar } from "./shared/page-bar.js";
+import { wordsBox } from "./shared/own-words.js";
 import { pageColumn, pageLine, pageRow } from "./shared/page-buttons.js";
 import { PAGES } from "./shared/pages.js";
 import { askIn } from "./shared/red-card.js";
@@ -509,6 +510,51 @@ const FLOATS = {
             folded: box(),
             pressed: box(),
             kept: box("invoice"),
+          };
+        },
+      },
+    ),
+    part(
+      "Box for your own words",
+      (t, v) =>
+        [
+          ["Under choices", "own1", {}],
+          ["Pointed at", "own2@over", {}],
+          ["Under what's picked", "own3", { answer: { pick: "a", note: "" } }],
+          ["With no choices", "own4", { hasChoices: false }],
+          ["Typing on a pick", "own5", { answer: { pick: "a" }, own: { input: v.made.typing, focused: true } }],
+          [
+            "Long, with its Send",
+            "own6",
+            { end: solidButton("own-end", "Send", t, none), own: { input: v.made.long } },
+          ],
+        ].map(([says, id, { own = { input: v.made[id] }, ...given }]) => [
+          says,
+          wide(
+            376,
+            wordsBox(t, id, own, {
+              answer: {},
+              hasChoices: true,
+              padX: 10,
+              padY: 8,
+              gap: 10,
+              line: 20,
+              mark: 20,
+              redraw: none,
+              ...given,
+            }),
+          ),
+        ]),
+      {
+        make: () => {
+          const box = (value) => TextareaState.new({ value: value ?? "" });
+          return {
+            own1: box(),
+            "own2@over": box(),
+            own3: box(),
+            own4: box(),
+            typing: box("But only for new ones"),
+            long: box(`${LONG} ${LONG}`),
           };
         },
       },

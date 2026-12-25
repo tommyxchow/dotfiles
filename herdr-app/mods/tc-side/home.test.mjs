@@ -366,7 +366,7 @@ test("one set aside is back tomorrow, once its session has something new, or whe
 test("with nothing open Home gets Inbox's own words, which don't call an HQ it can't read clear", async () => {
   const clear = await part("inbox", { files: { "board.md": "## Needs you\n\n## Workers\n" } });
   clear.tick();
-  const { at: _at, went: _went, ...says } = homeData(NEEDS);
+  const { at: _at, went: _went, heard: _heard, ...says } = homeData(NEEDS);
   assert.deepEqual(says, {
     open: 0,
     requests: [],

@@ -1,9 +1,11 @@
-// A question's answers on its card, one row each, which you press to pick and then Send. The sidebar keeps and sends them, as it does what's
+// A question's answers on its card, one row each, which you press to pick and then Send, and under them the box for your own words
+// (home-words.js), alone the answer or a note on what you picked. The sidebar keeps and sends them, as it does what's
 // pressed in the Inbox, so an answer has one way out whatever it was pressed on (shared/home-data.js).
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { sendWords, solidButton } from "./shared/buttons.js";
+import { wordsBox } from "./shared/own-words.js";
 import { LETTER, letterBox } from "./shared/choice-letter.js";
 import { count } from "./shared/format.js";
 import { HOME_ANSWERS, PRESS_SHOWS } from "./shared/home-data.js";
@@ -58,12 +60,13 @@ export class Pressed {
     return this.last === id;
   }
   // `late` for a page that goes on with the press (home-data.js).
-  press(id, answer, letter, send, cx, late = false) {
+  // `words` are those on screen in its box (home-words.js), which hands them over first, so what goes is what you see.
+  press(id, answer, letter, send, cx, late = false, words = null) {
     if (send) this.did(id);
     const one = { letter, send, at: Date.now(), ...(late && { late }) },
       name = answer.options.find((option) => option.letter === letter)?.name ?? null;
     this.now.set(id, one);
-    tell(HOME_ANSWERS, [...(told(HOME_ANSWERS) ?? []), { id, name, note: answer.note, ...one }]);
+    tell(HOME_ANSWERS, [...(told(HOME_ANSWERS) ?? []), { id, name, note: words ?? answer.note, ...one }]);
     cx.notify();
     cx.timer.after(PRESS_SHOWS + 20, (cx) => cx.notify()); // It didn't take, so the row is as it was.
   }
@@ -72,8 +75,16 @@ export class Pressed {
 // `answer` is one of Pressed's, `room` how wide the rows are, and `press(letter, send, cx)` what a press does, or null while none counts.
 // `done` is once the answer went, when nothing in the card is red any more, and `shows(letter, room)` the picture under an answer, or null.
 // `sends` is false on a question's own page, where one Send stands under them all, and they look as a doc's choices do, with no red.
-export function answerRows(t, name, answer, room, press, done = false, shows = () => null, sends = true) {
-  const { options, picked, note, to, at, app, failed, busy, sending, comments = 0 } = answer,
+// `box` is where your own words go, or null where they're only shown, and `redraw` draws what this is in.
+export function answerRows(
+  t,
+  name,
+  answer,
+  room,
+  press,
+  { done = false, shows = () => null, sends = true, box = null, redraw = (cx) => cx.notify() } = {},
+) {
+  const { options, picked, note, words: typed, to, at, app, failed, busy, sending, comments = 0 } = answer,
     { corner, card, line } = lookOf(t),
     fill = done ? NO_FILL : sends ? mix(t.background, t.needs, 0.03) : card,
     inner = room - 2 * PAD - 2 - LETTER.box - 10 - 12,
@@ -175,7 +186,44 @@ export function answerRows(t, name, answer, room, press, done = false, shows = (
           .children(its ? [div().px(PAD).pb(PAD).child(its)] : []);
       }),
     )
-    .when(Boolean(note), (el) => el.child(div().text_color(t.foreground).child(`Your note: ${note}`)))
+    .child(
+      wordsBox(t, name, press ? box : null, {
+        answer: { pick: picked, note: typed ?? note },
+        hasChoices: options.length > 0,
+        padX: PAD,
+        padY: (ROW - 2 - LINE) / 2,
+        gap: 10,
+        line: LINE,
+        mark: LETTER.box,
+        redraw,
+        // Words alone go from here, and a note with its pick. Its room is there from the start, so Send moves no words as it comes.
+        end:
+          !sends || picked
+            ? null
+            : h_flex()
+                .h(LINE)
+                .min_w(plain - 4)
+                .mr(-4)
+                .flex_none()
+                .self_end()
+                .justify_end()
+                .children(
+                  note
+                    ? [
+                        solidButton(
+                          `${name}-send`,
+                          names ? sendWords(t, to, !(busy || sending), app) : "Send",
+                          t,
+                          (cx) => press?.(null, true, cx),
+                          busy || sending || !press,
+                          false,
+                          nested(corner, 4),
+                        ).map(tipOn(t, `${name}-send`, names ? null : `To ${to}`)),
+                      ]
+                    : [],
+                ),
+      }),
+    )
     .when(comments > 0, (el) =>
       el.child(
         div()
