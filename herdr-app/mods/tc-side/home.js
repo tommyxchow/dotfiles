@@ -6,6 +6,7 @@
 
 import { shared, window } from "herdr";
 import { ASKING, STALE_MS } from "./shared/home-data.js";
+import { same } from "./shared/lists.js";
 import { inDraw, setShared } from "./shared/one-read.js";
 import { shownPages } from "./shared/pages.js";
 import { keepLater, tell, tellKept, told, wake } from "./shared/tell.js";
@@ -90,6 +91,7 @@ export class MarkShare {
       return;
     }
     if (marks && this.keeps) return tellKept(this.key, marks);
-    if (marks && JSON.stringify(marks) !== JSON.stringify(shared(this.key) ?? {})) setShared(this.key, marks);
+    // Whatever order they come in, since a write draws every panel. As it's kept, which leaves out what has no value.
+    if (marks && !same(JSON.parse(JSON.stringify(marks)), shared(this.key) ?? {})) setShared(this.key, marks);
   }
 }

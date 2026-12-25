@@ -104,7 +104,7 @@ export function terminalsFor(used) {
 
 // ---- what changed
 
-function same(a, b) {
+export function same(a, b) {
   if (a === b) return true;
   if (!isPlain(a) || !isPlain(b) || Array.isArray(a) !== Array.isArray(b)) return false;
   const keys = Object.keys(a);

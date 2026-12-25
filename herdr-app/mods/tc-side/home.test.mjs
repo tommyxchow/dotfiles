@@ -1127,6 +1127,21 @@ const asksOf = () =>
     .items.filter(({ kind }) => kind === "question")
     .map(({ number }) => number);
 
+test("facts that only come in another order aren't written again, which would draw every panel", async () => {
+  const { MarkShare } = await loadMod("tc-side/home.js");
+  let facts = { app: "a", api: "b" };
+  host.state.shared = {};
+  const share = new MarkShare(() => facts, "test.order");
+  share.tick(1000);
+  const written = host.state.shared["test.order"];
+  facts = { api: "b", app: "a", gone: undefined };
+  share.tick(9000);
+  assert.equal(host.state.shared["test.order"], written);
+  facts = { api: "c", app: "a" };
+  share.tick(18000);
+  assert.equal(host.state.shared["test.order"].api, "c");
+});
+
 test("one set aside stays so as HQ takes up its doc's question, and as HQ closes, and Bring back takes it back", async () => {
   const files = { "board.md": "## Needs you\n\n", "nav/plan.md": "# Nav plan" },
     { side, tick, cx } = await part("inbox", { workers: [worker("nav")], files, shared: menuAsked });
