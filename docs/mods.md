@@ -64,7 +64,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   Home shows the same one over the choices (`tc-docs/question-pictures.js`), or each choice's own under it. What both share, the copies and
   when to read again, is `shared/ask-copies.js`. Each has a folder of its own in Herdr's, since a copier starts by emptying its folder.
 - **The row of open docs looks after itself** (12/24): it holds the doc you're reading, the one before it, and any that still needs you, has something you haven't sent, or that you've pinned. `tc-docs/tidy-tabs.js` has the rule and why, and `tidy` in `tc-docs/main.js` runs it only as a doc with no tab opens, never on a timer or between tabs. What closed is in the menu of pages (`closed` in what `shared/page-bar.js` is told). To take the rule out, have `spentTabs` return none.
-- **"Reads"**, the Inbox's last row, and the order of Home's Docs list are one rule, `tc-docs/reads.js`, which picks from what each doc already has.
+- **"Reads"**, the Inbox's last row, is one rule, `tc-docs/reads.js`, which picks from what each doc already has.
   `tc-side/reads-row.js` draws the row. It never counts as something that needs you, so keep it out of `answers()` and the folded sidebar.
 - **What needs you, when a session has stopped**: a session of yours whose last words are a question (`lastAsk` in `shared/last-words.js`), but never HQ or
   what it started, since HQ reads those, and never one whose question is in a doc or on HQ's board already. One at its usage limit waits instead

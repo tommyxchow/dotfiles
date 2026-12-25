@@ -20,7 +20,6 @@ export const HIDES = {
     "shipped",
     "asked",
     "reviews",
-    "docs",
     "loose",
     "wrong",
     "repos",
