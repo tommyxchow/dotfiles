@@ -728,7 +728,7 @@ export default class SheetSide extends View {
                   ),
                 ),
             )
-            .children(scrollBar(t, "sheet-spaces", this.scroll)),
+            .children(scrollBar(t, "sheet-spaces", this.scroll, { fades: t.chrome })),
         )
         .when(!folded && !narrow && !this.split.own, (el) => el.child(this.grip(t)))
     );
@@ -979,7 +979,7 @@ export default class SheetSide extends View {
                     (t) =>
                       div()
                         .size_full()
-                        .children(scrollBar(t, "sheet-agents", this.scroll)),
+                        .children(scrollBar(t, "sheet-agents", this.scroll, { fades: t.chrome })),
                     div().absolute().inset_0(),
                   ),
                 ),

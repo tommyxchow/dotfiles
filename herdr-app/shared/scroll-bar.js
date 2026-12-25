@@ -58,7 +58,7 @@ const ROUND_IN = 6,
 const SOLID = 0.1;
 const edge = (from, to, at) =>
   Background.linear_gradient(180, Background.stop(from, at ? 0 : SOLID), Background.stop(to, at ? 1 - SOLID : 1));
-const fade = (id, scroll, color, round) =>
+const fade = (id, scroll, color, round, top) =>
   div()
     .absolute()
     .inset_0()
@@ -73,10 +73,10 @@ const fade = (id, scroll, color, round) =>
             { over, under } = moreAt(scroll) ?? {},
             wide = width - (round ? 2 * ROUND_IN : 0),
             clear = part(color, 0),
-            at = (top, fill) =>
+            at = (y, fill) =>
               div()
                 .absolute()
-                .top(top)
+                .top(y)
                 .left(round ? ROUND_IN : 0)
                 .w(wide)
                 .h(FADE)
@@ -86,7 +86,7 @@ const fade = (id, scroll, color, round) =>
               .relative()
               .h(1)
               .children([
-                ...(over ? [at(0, edge(color, clear, 0))] : []),
+                ...(over && top ? [at(0, edge(color, clear, 0))] : []),
                 ...(under ? [at(height - FADE, edge(clear, color, 1))] : []),
               ]),
           ];
@@ -98,7 +98,8 @@ const fade = (id, scroll, color, round) =>
 // `overflow_y_scroll()`. `right` is less than 0 for a bar past the list's side, like one whose
 // rows end closer to it than 8px, and `ends` is how far it keeps from the list's own top and bottom, for a list that runs to a box's round corners. It shows while the pointer is on the list or drags the bar, and takes no room.
 // `fades` is the color of what the list is on, for one in something that floats: it fades into that where there's more.
-export function scrollBar(t, id, scroll, { ends = 0, right = 0, fades = null } = {}) {
+// `lit` is for a list with the lamp's light behind its top, which a fade there would lie over as a gray band.
+export function scrollBar(t, id, scroll, { ends = 0, right = 0, fades = null, lit = false } = {}) {
   const over = () => div().absolute().top(ends).bottom(ends).left(0).right(right);
   // One row in a list of its own: Herdr asks for it on each frame, once the list has its place, so it's never a step behind.
   const thumb = (color, { wide, right }, name, drawn = (el) => el) =>
@@ -147,7 +148,7 @@ export function scrollBar(t, id, scroll, { ends = 0, right = 0, fades = null } =
   };
   const wide = (name, how) => thumb(t.muted, HELD, name, how);
   return [
-    ...(fades ? [fade(id, scroll, fades, ends > 0)] : []),
+    ...(fades ? [fade(id, scroll, fades, ends > 0, !lit)] : []),
     over()
       .overflow_hidden()
       .opacity(UNSEEN)

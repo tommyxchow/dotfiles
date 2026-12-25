@@ -1208,7 +1208,7 @@ export class Inbox {
                   .track_scroll(this.scroll)
                   .children([...this.top, ...(motionOf(t)?.spread(ALL, !this.folded(), () => rows) ?? rows)]),
               )
-              .children(scrollBar(t, "inbox-list", this.scroll)),
+              .children(scrollBar(t, "inbox-list", this.scroll, { fades: t.chrome, lit: true })),
           ),
       )
       .when(Boolean(past), (el) =>
@@ -1237,7 +1237,7 @@ export class Inbox {
                     .track_scroll(this.past.scroll)
                     .children(motionOf(t)?.folded(PAST, this.past.open, () => past) ?? past),
                 )
-                .children(this.pastOpen() ? scrollBar(t, "decided-list", this.past.scroll) : []),
+                .children(this.pastOpen() ? scrollBar(t, "decided-list", this.past.scroll, { fades: t.chrome }) : []),
             ),
         ),
       )

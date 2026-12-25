@@ -122,7 +122,7 @@ export class ReadsRow {
                 .track_scroll(this.scroll)
                 .children(inbox.motion?.folded(READS_FOLD, open, () => rows) ?? rows),
             )
-            .children(scrollBar(t, "reads-list", this.scroll)),
+            .children(scrollBar(t, "reads-list", this.scroll, { fades: t.chrome })),
         ),
     ];
   }
