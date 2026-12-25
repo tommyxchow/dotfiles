@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { loadMod } from "../../test/fake-host.mjs";
 import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
 import { dear } from "../../test/turning.mjs";
-import { REAL, said } from "../../stress.mjs";
+import { REAL, askOf, said } from "../../stress.mjs";
 
 const { NEEDS, WORK } = await loadMod("../shared/home-data.js");
 const PROJECTS = ["shop", "billing"];
@@ -73,10 +73,7 @@ async function full(page, times) {
   log.asks = Array.from({ length: REAL.asks * times }, (_, i) => ({
     id: `ask-${i}`,
     number: i,
-    title: said(9, i),
-    more: said(30, i),
-    by: `agent-${i % 40}`,
-    stands: i < 12 ? "working" : "done",
+    ...askOf(i),
     links: [],
     at: now - 600_000 * i,
     asked: now - 600_000 * i,

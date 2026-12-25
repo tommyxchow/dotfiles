@@ -5,7 +5,9 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { begunIn } from "./shared/activity.js";
 import {
+  askOf,
   NoAnswer,
   SWEEPS,
   askWindow,
@@ -19,6 +21,7 @@ import {
   installsOf,
   neverShown,
   onlyThese,
+  REAL,
   sweepOf,
   sweeper,
   sweepsFor,
@@ -35,6 +38,23 @@ test("the made-up docs are the size of real ones, heavy ones too", () => {
   assert.ok(kb(1, { lines: 8 }) < 5);
   assert.ok(kb(90) > 200 && kb(90) < 300, `${kb(90)} KB`);
   assert.match(doc("A doc", 1, { asks: true }), /Verdict: needs you/);
+});
+
+test("the made-up requests stand where real ones do once their sessions run, at each size", () => {
+  const runs = new Map(Array.from({ length: REAL.spaces * REAL.agents }, (_, i) => [`agent-${i}`, 1])),
+    many = (times) => {
+      const at = Date.now(),
+        asks = Array.from({ length: REAL.asks * times }, (_, i) => ({ ...askOf(i), at })),
+        stands = begunIn(asks, runs).map((one) => one.stands);
+      return ["working", "next", "answered", "live"].map((one) => stands.filter((other) => other === one).length);
+    };
+  assert.deepEqual(
+    [many(1), many(5).slice(0, 2)],
+    [
+      [12, 45, 50, 453],
+      [60, 225],
+    ],
+  );
 });
 
 test("what a mod starts and draws is counted wherever it takes it from, and nothing else in the file changes", () => {

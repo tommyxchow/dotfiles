@@ -10,7 +10,7 @@ import { follow } from "./lists.js";
 import { draws, drew } from "./stalls.js";
 import { followCodeFont } from "./code-font.js";
 import { drawnBy } from "./counted.js";
-import { CUT, failed, panelIn } from "./error-log.js";
+import { CUT, failed, kindOf, panelIn } from "./error-log.js";
 import "./fresh-engine.js"; // Every panel has this file, so each load of one is counted there.
 
 // A light that comes and goes, like the scroll bar's. A highlight does it at once (`layer`).
@@ -360,11 +360,12 @@ export class Motion {
     if (this.turns) this.turnSoon();
     return el;
   }
-  // Nothing runs in a draw Herdr cuts off, so what comes next says it, by the last thing in it that has a name.
+  // Nothing runs in a draw Herdr cuts off, so what comes next says it, by the last thing in it that has a name. A part with a view of its own
+  // has its own line, since HQ is told of each line once a day: Home's requests were cut off all evening behind another part's (2026-12-24).
   wasCut() {
     if (this.whole || this.told || checking()) return;
     this.told = true;
-    failed({ panel: panel(), drawing: this.last, says: CUT });
+    failed({ panel: [panel(), kindOf(this.own?.id)].filter(Boolean).join(" "), drawing: this.last, says: CUT });
   }
   // How long this draw has taken so far.
   get spent() {

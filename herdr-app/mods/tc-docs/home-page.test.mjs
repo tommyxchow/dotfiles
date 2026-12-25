@@ -2050,6 +2050,30 @@ test("a thousand requests are sorted into their groups without reading their wor
   }
 });
 
+test("whether there's anything today is told without writing out the date of all the log has", async () => {
+  const { hasToday } = await loadMod("tc-docs/home-side.js"),
+    midnight = new Date().setHours(0, 0, 0, 0),
+    entries = Array.from({ length: 2000 }, (_, i) => ({ at: midnight - 1 - i })),
+    { getDate } = Date.prototype;
+  let dates = 0;
+  Date.prototype.getDate = function () {
+    dates++;
+    return getDate.call(this);
+  };
+  try {
+    assert.equal(hasToday({ log: { entries } }), false);
+    assert.ok(dates < 10, `${dates} dates for one answer`);
+    assert.equal(hasToday({ log: { entries: [...entries, { at: midnight }] } }), true);
+    assert.equal(
+      hasToday({ log: { entries: [{ at: new Date(midnight).setHours(24, 0, 0, 0) }] } }),
+      false,
+      "nor tomorrow's",
+    );
+  } finally {
+    Date.prototype.getDate = getDate;
+  }
+});
+
 test("a closed request is one line, and one that needs you says what to do without a press", async () => {
   const page = await mod({
       ...shared(CLEAR, work()),

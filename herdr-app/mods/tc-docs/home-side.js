@@ -83,7 +83,12 @@ export function dotsOf(entries, { from, to }, width) {
   return { dots, tallest: Math.max(0, ...piles.values()) };
 }
 
-const isToday = (now) => (entry) => dayOf(entry.at) === dayOf(now);
+// By when the day starts and ends, since writing out each entry's date took most of a draw with a long log.
+const isToday = (now) => {
+  const from = new Date(now).setHours(0, 0, 0, 0),
+    to = new Date(now).setHours(24, 0, 0, 0);
+  return ({ at }) => at >= from && at < to;
+};
 export const hasToday = (view) => view.log.entries.some(isToday(Date.now()));
 export function today(t, view) {
   const now = Date.now(),

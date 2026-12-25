@@ -49,7 +49,7 @@ export const kindOf = (id) => /^[a-z]+/.exec(String(id ?? ""))?.[0].slice(0, 40)
 
 export function failed({ panel, drawing, says, stack = "" }, now = Date.now()) {
   const one = { panel, drawing: kindOf(drawing), says: plain(says), trace: traceOf(stack) },
-    // Where a draw was cut off is chance, so those of a panel are one line, with what the last of them was at.
+    // Where a draw was cut off is chance, so those of a panel, or of one part of it (motion.js), are one line, with what the last of them was at.
     key = [one.panel, one.says, one.trace[0]].filter(Boolean).join(" | "),
     at = new Date(now).toISOString();
   add(all.by, { key, first: at, last: at, count: 1, ...one });

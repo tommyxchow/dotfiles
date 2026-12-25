@@ -26,7 +26,7 @@
 // `--talk` takes about a minute: twelve sessions at work say how full they are and what they do, as real ones do all day, and it fails when one
 // such change has our panels draw for too long. It's for a change to what a panel reads of the sessions, or to how it's told of them.
 //
-// A size is how many times my real one: 1 is 3 spaces, 12 agents in two projects, 300 docs, 300 asks and 18 questions (December 2026).
+// A size is how many times my real one: 1 is 3 spaces, 12 agents in two projects, 300 docs, 560 asks and 18 questions (December 2026).
 // `--keep` leaves the window open and prints how to close it.
 // `--code` times another checkout's panels, like main's in ~/Developer/dotfiles/herdr-app. How busy the computer is changes every
 // number here by up to twice, so a before and after are two runs one right after the other, and best two of each.
@@ -65,7 +65,7 @@ import { KINDS, coreOf, start, written } from "./stand-ins.mjs";
 import { lending, take } from "./windows.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-export const REAL = { spaces: 3, agents: 4, docs: 300, asks: 300, questions: 18, changed: 34 }; // `agents` is for each space, `questions` are HQ's, and `changed` how many files a session has.
+export const REAL = { spaces: 3, agents: 4, docs: 300, asks: 560, questions: 18, changed: 34 }; // `agents` is for each space, `questions` are HQ's, and `changed` how many files a session has.
 const filter = (from) => !from.endsWith(".test.mjs");
 const slash = (path) => path.replaceAll("\\", "/");
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -217,18 +217,9 @@ export function build(home, times, { asks: some = true } = {}) {
   for (let i = 0; i < REAL.asks * times; i++) {
     const at = new Date(now - 600_000 * i),
       day = dayFile(dayOf(at)),
+      { stands, ...ask } = askOf(i),
       by = `agent-${i % 40}`,
-      lines = [
-        {
-          id: `ask-${i + 1}`,
-          ask: i < 12 ? "working" : "done",
-          title: said(9, i),
-          more: said(30, i),
-          by,
-          at,
-          asked: at,
-        },
-      ];
+      lines = [{ id: `ask-${i + 1}`, ask: stands, ...ask, at, asked: at }];
     if (i % 8 === 0)
       lines.push({
         id: `push-${i}`,
@@ -253,6 +244,14 @@ export function build(home, times, { asks: some = true } = {}) {
     days.set(day, [...lines.map((line) => JSON.stringify(line)), ...(days.get(day) ?? [])]);
   }
   for (const [day, lines] of days) writeFileSync(join(log, day), `${lines.join("\n")}\n`);
+}
+// The i-th newest ask, in my own mix: 12 worked on, 45 not started, and the rest over, one in ten of them only answered. One not started costs
+// a draw of Home the most, and with none of them here its cut-off draws went unseen (2026-12-24). It's for a session that isn't there yet,
+// since one whose session runs counts as worked on.
+export function askOf(i) {
+  const nth = i % REAL.asks,
+    stands = nth < 12 ? "working" : nth < 57 ? "next" : i % 10 === 0 ? "answered" : "live";
+  return { stands, title: said(9, i), more: said(30, i), by: stands === "next" ? `later-${i}` : `agent-${i % 40}` };
 }
 const PROJECTS = ["shop", "billing"];
 function repo(code) {

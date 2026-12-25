@@ -64,6 +64,26 @@ test("a panel's cut-off draws are one line, wherever each of them was", async ()
   );
 });
 
+test("each part of a panel that's cut off has its own line, so HQ hears of a second one the same day", async () => {
+  const at = disk(),
+    cuts = (id) => {
+      const motion = Object.assign(new Motion(), { own: id && { id }, whole: false, told: false });
+      motion.wasCut();
+    };
+  for (const id of ["asked", "asked", "today", null]) cuts(id);
+  await saveErrors();
+  const lines = at.all().filter(({ says }) => says === CUT);
+  assert.deepEqual(
+    lines.map(({ panel, count }) => [panel.split(" ").at(-1), count]),
+    [
+      ["asked", 2],
+      ["today", 1],
+      [panelIn(""), 1],
+    ],
+  );
+  assert.equal(new Set(lines.map(({ key }) => key)).size, 3);
+});
+
 test("what another window wrote stays, and so does what's there when a read or a write fails, or a reload strands one", async () => {
   const at = disk(),
     boom = (says) => failed({ panel: "tc-docs", drawing: "needs", says }),
