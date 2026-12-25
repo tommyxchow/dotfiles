@@ -127,6 +127,29 @@ test("a paragraph, a heading, a table, a point of the TL;DR and the verdict all 
   assert.match(text(page.at("answer-bar")), /^5 unsent comments/);
 });
 
+test("a box in the top card has no fill behind its line, which would be a box in a box, and one in the text has", async () => {
+  const page = await open(),
+    inside = { Short: "top-card", Second: `piece-${KEY}|${page.part("Second") + 1}` },
+    // What lies behind its words, as large as the part.
+    filled = (words) =>
+      findAll(
+        page.at(inside[words]),
+        (el) => style(el, "absolute") && style(el, "bottom") !== undefined && style(el, "bg"),
+      ).length;
+  for (const [words, more] of [
+    ["Short", 0],
+    ["Second", 1],
+  ]) {
+    const i = page.part(words),
+      before = filled(words);
+    page.hover(i);
+    await page.click(`comment-${i}`);
+    page.hover(i, false);
+    assert.equal(filled(words) - before, more, words);
+    page.docs.shutBox();
+  }
+});
+
 test("every comment goes in one message to the doc's session, and then says when", async () => {
   const page = await open();
   await page.write("First", "Why first?");

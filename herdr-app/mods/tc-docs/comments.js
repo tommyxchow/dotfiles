@@ -501,8 +501,9 @@ export class Comments {
       on = this.pointed === index,
       over = (on, cx) => this.point(on, index, cx);
     // Which part a comment would be on shows once the pointer is on the button, and not at every one it passes. While one
-    // is written the fill holds the box too, as far past it as past the text, so the two are one thing.
-    const marked = tint && this.marks(t, index),
+    // is written the fill holds the box too, as far past it as past the text, so the two are one thing. The top card is one box
+    // already, so there the fill goes while you write, and the box stands under its line on the card.
+    const marked = tint && !(edge && writes) && this.marks(t, index),
       foot = under ? UNDER.foot - ROOM : bottom - Math.min(ROOM - 4, bottom + 2);
     const row = div()
       .id(`part-${doc.key}|${index}`)
