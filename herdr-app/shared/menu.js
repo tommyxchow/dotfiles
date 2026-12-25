@@ -171,10 +171,8 @@ export class Menu {
   }
 
   list(t, rows, width, at = { side: "below", sure: true }) {
-    // Only a group with an icon or a check in it has a column for those, or its words would stand in from their heading for nothing.
-    const having = (has) => new Set(grouped(rows).flatMap((group) => (group.some(has) ? group : []))),
-      led = having((row) => row.lead),
-      picks = having((row) => row.checked !== undefined);
+    // Only a group with an icon in it has a column for those, or its words would stand in from their heading for nothing.
+    const led = new Set(grouped(rows).flatMap((group) => (group.some((row) => row.lead) ? group : [])));
     const { box, line, faint, drop } = lookOf(t),
       over = at.side === "above",
       corner = nested(box, FLOAT_PAD + 1); // Its padding and its own line in from the edge.
@@ -302,7 +300,9 @@ export class Menu {
                           e.child(h_flex().w(14).flex_none().items_center().justify_center().child(row.mark)),
                         )
                         .when(row.on !== undefined, (e) => e.child(onOff(row.on, t)))
-                        .when(picks.has(row) && row.on === undefined, (e) =>
+                        // Only where there's a check, so a count ends where the switches do. A menu that stays open as you pick keeps the room, or a cut
+                        // name would be cut elsewhere under the pointer.
+                        .when(Boolean(row.checked) || (row.stays && row.checked === false), (e) =>
                           e.child(
                             div()
                               .w(ICON)

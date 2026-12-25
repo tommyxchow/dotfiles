@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, find, findAll, focus_handle, style, text, theme } from "../../test/fake-host.mjs";
+import { host, kids, loadMod, find, findAll, focus_handle, style, text, theme } from "../../test/fake-host.mjs";
 import { dear, turning } from "../../test/turning.mjs";
 import { nameSeen } from "../../test/name-seen.mjs";
 const { SHADE } = await loadMod("../shared/open-menu.js");
@@ -537,6 +537,14 @@ test("a dictation while the list of tabs is open goes to the chat, and the list 
     list = new HiddenTabs(NAMES, { focus_handle });
   find(list.render(theme()), "hidden-tabs").handlers.on_key_down({ key: "v", keystroke: "ctrl-v" }, r.cx);
   assert.deepEqual([r.ran("tc-tabs.paste").length, host.state.closed], [1, "o1"]);
+});
+
+test("in the list of tabs, Current ends at the right edge where its tab has no mark", async () => {
+  await open(); // On the first tab.
+  host.state.props = { hidden: NAMES, overlay: "o1" };
+  const { HiddenTabs } = await loadMod("tc-tabs/hidden.js"),
+    row = find(new HiddenTabs(NAMES, { focus_handle }).render(theme()), "hidden-tab-one");
+  assert.equal(text(kids(row).at(-1)), "Current");
 });
 
 test("the keys that close or rename something ask too, since they come through the row of tabs", async () => {

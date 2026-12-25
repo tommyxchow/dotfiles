@@ -142,12 +142,10 @@ export class HiddenTabs {
                           .when(tab.active, (el) =>
                             el.child(div().flex_none().text_color(lookOf(t).faint).child("Current")),
                           )
-                          .child(
-                            h_flex()
-                              .min_w(ICON)
-                              .flex_none()
-                              .justify_center()
-                              .children([tabMark(t, face)].filter(Boolean)),
+                          .children(
+                            [tabMark(t, face)]
+                              .filter(Boolean)
+                              .map((mark) => h_flex().min_w(ICON).flex_none().justify_center().child(mark)),
                           ),
                       );
                   }),
