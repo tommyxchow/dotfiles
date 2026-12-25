@@ -13,6 +13,7 @@
 // nothing.
 
 import { checking, terminals as own } from "herdr";
+import { counts } from "./stalls.js";
 
 // `lender` is { list, at, by } of the row that keeps it now, or of whoever does in its place, and `ears` who to wake, held weakly, since Herdr never says that a panel is
 // gone.
@@ -141,6 +142,25 @@ export function changes(was, is) {
     if (before.get(name) !== after.get(name)) news.add(name);
   return news;
 }
+// Which facts of the sessions those were, by name, for the minute's line (stalls.js): each has whoever shows the sessions draw. `labels.` says
+// which label. Only the sessions something is new on are looked into, since this runs at each change.
+export function namesOfNews(was, is) {
+  const before = new Map(was.map((one) => [one.address, one])),
+    names = new Set();
+  if (is.length !== was.length || is.some(({ address }) => !before.has(address))) names.add("which there are");
+  else if (is.some(({ address }, i) => address !== was[i].address)) names.add("their order");
+  const differ = (a, b, lead) => {
+    for (const key of new Set([...Object.keys(a ?? {}), ...Object.keys(b ?? {})]))
+      if (!same(a?.[key], b?.[key]))
+        if (!lead && ["labels", "report"].includes(key)) differ(a?.[key], b?.[key], `${key}.`);
+        else names.add(lead + key);
+  };
+  for (const one of is) {
+    const old = before.get(one.address);
+    if (old && !same(old, one)) differ(split(old).rest, split(one).rest, "");
+  }
+  return [...names].sort();
+}
 const meets = (used, news) => {
   for (const one of used) if (news.has(one)) return true;
   return false;
@@ -165,6 +185,7 @@ function look(used = null) {
     list = own(),
     news = was ? changes(was, list) : new Set([LIST]);
   if (news.size) tellAll(news, used);
+  if (was && news.has(LIST)) counts(`the sessions' ${namesOfNews(was, list).join(", ")}`);
   all.lender = { list, at: Date.now(), by: me };
   return list;
 }

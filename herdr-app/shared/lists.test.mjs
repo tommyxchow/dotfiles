@@ -73,6 +73,26 @@ test("a view is drawn for what it shows, and not for what changes all the time o
   assert.equal(names.terminals().length, 1);
 });
 
+test("the minute's line says which facts of the sessions had everyone draw, and never what they are", async () => {
+  const { namesOfNews } = await loadMod("../shared/lists.js"),
+    was = [one("t1"), one("t2")];
+  assert.deepEqual(namesOfNews(was, [one("t1", { status: "done" }), one("t2")]), ["status"]);
+  const step = one("t1");
+  step.labels = { ...step.labels, "tc.step": "test" };
+  assert.deepEqual(namesOfNews(was, [step, one("t2")]), ["labels.tc.step"]);
+  assert.deepEqual(namesOfNews(was, [one("t1")]), ["which there are"]);
+  assert.deepEqual(namesOfNews(was, [one("t1"), one("t3")]), ["which there are"], "one closed as another opened");
+  assert.deepEqual(namesOfNews(was, [one("t2"), one("t1")]), ["their order"]);
+  assert.deepEqual(namesOfNews(was, was), []);
+  reset(one("t1"));
+  const row = await panel();
+  row.lend();
+  globalThis.tcStood.tally.clear();
+  host.state.terminals = [one("t1", { status: "done" })];
+  row.draw(() => {});
+  assert.deepEqual([...globalThis.tcStood.tally.keys()], ["the sessions' status"]);
+});
+
 test("a look at whether a row has to draw isn't one of the list around it", async () => {
   const { terminalsFor, unheard } = await loadMod("../shared/lists.js"),
     used = new Set();
