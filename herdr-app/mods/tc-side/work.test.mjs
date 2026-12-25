@@ -248,6 +248,59 @@ test("the card of an agent that stopped while its push fails can give it that ag
   assert.doesNotMatch(await card("working"), /Fix it/);
 });
 
+// Its turn is over, and a command it started goes on.
+const LEFT = {
+  status: "working",
+  report: { app: "claude-code", state: "done", msg: "Pushed it" },
+  records: { b1: { app: "claude-code", state: "working", title: "Run the dev server" } },
+};
+test("a command left running has nobody on a failed push", async () => {
+  for (const main of [true, false]) {
+    const { side, rest } = await sidebar({
+        workers: [worker("nav", LEFT)],
+        folders: { nav: { branch: "topic", made: [["nav", Date.now() / 1000]] } },
+        pushes: [push("nav", "failed", { main, branch: main ? "main" : "topic" })],
+      }),
+      k = host.state.terminals.find(({ address }) => address === "nav"),
+      card = text(rest("nav"));
+    assert.deepEqual([side.agents.shownAs(k, "waiting"), /has\sstoppedFix it/.test(card)], ["wrong", true], card);
+  }
+});
+
+test("a failed push in HQ's folder is said to be who pushed it's, also once that has closed", async () => {
+  const at = Date.now(),
+    failed = push("shared", "failed", { at }),
+    { side } = await sidebar({
+      terminals: [{ ...hq, ...LEFT }],
+      folders: { hq: { made: [["shared", at / 1000]] } },
+      pushes: [failed],
+      log: [{ id: "failed-1", at, kind: "wrong", title: "x", by: "nav", links: [failed.url] }],
+    });
+  const { failure } = side.agents.work.look(new Set(["hq"])) ?? side.agents.work.all.find(({ row }) => row.failure).row;
+  assert.deepEqual([failure.by, failure.from], [["nav"], []]);
+  const { whoHas } = await loadMod("../shared/failures.js");
+  assert.deepEqual([whoHas(failure).says, whoHas(failure).can], ["Nobody's on it", true]);
+});
+
+test("a failed push nobody is known for yet isn't put down to HQ for good", async () => {
+  const at = Date.now(),
+    failed = push("shared", "failed", { at }),
+    { side } = await sidebar({
+      terminals: [{ ...hq, ...LEFT }],
+      folders: { hq: { made: [["shared", at / 1000]] } },
+      pushes: [failed],
+    }),
+    { work } = side.agents,
+    by = () => {
+      const row = { id: "r", url: failed.url, whose: ["hq"], failure: { url: failed.url } };
+      work.signed(row, new Map([["hq", host.state.terminals.find(({ address }) => address === "hq")]]));
+      return row.failure.by;
+    };
+  assert.deepEqual(by(), ["hq"]);
+  Object.defineProperty(work, "log", { value: { entries: [{ by: "nav", links: [failed.url] }] } });
+  assert.deepEqual(by(), ["nav"], "once the log is read");
+});
+
 test("an agent whose failed push someone else has, or a newer push may have mended, waits and isn't wrong", async () => {
   const state = async (pushes, more) => {
     const { side, rest } = await sidebar({

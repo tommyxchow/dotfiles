@@ -117,6 +117,21 @@ test("Fix it sends what failed, where and why, then says who has it", async () =
   assert.equal(whoHas(it, Date.now() + 5 * 60_000).can, true);
 });
 
+test("one given to HQ is still on it while its own wait runs, and not a day later", async () => {
+  const { cx } = start({ terminals: [live("t9", "hq")] }),
+    it = failure();
+  await fixIt(it, cx);
+  host.state.terminals = [
+    live("t9", "hq", "working", {
+      report: { app: "claude-code", state: "done" },
+      records: { b1: { app: "claude-code", state: "working", title: "hq-wait.sh" } },
+    }),
+  ];
+  const later = (ms) => [whoHas(it, Date.now() + ms).says, whoHas(it, Date.now() + ms).can];
+  assert.deepEqual(later(5 * 60_000), ["HQ is on it", false]);
+  assert.deepEqual(later(86_400_000), ["HQ stopped, and it still fails", true], "a server can run for good");
+});
+
 test("one that couldn't be sent says why, and can be pressed again", async () => {
   const { cx } = start({
       terminals: [live("t1", "nav", "blocked")],

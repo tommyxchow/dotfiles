@@ -124,19 +124,21 @@ export class Work {
     if (!row.url) return;
     const all = (row.whose ?? []).filter((at) => running.has(at)),
       others = all.filter((at) => !isHq(running.get(at))),
-      from = others.length ? others : all, // HQ's only when it's nobody else's, since it sits in the same folder as some.
+      known =
+        this.pushed.get(row.id) ??
+        (row.failure && this.log.entries.find((entry) => entry.links?.includes(row.failure.url))?.by),
+      isHqs = !known || all.some((at) => nameOf(running.get(at)) === known),
+      from = others.length ? others : isHqs ? all : [], // HQ's only when it's nobody else's, since it sits in the same folder as some.
       own = from.filter((at) => !from.includes(running.get(at).parent)),
       names = own.map((at) => nameOf(running.get(at)));
-    if (own.length === 1 && names[0] && this.pushed.get(row.id) !== names[0]) {
+    // HQ is only a guess while nobody is known, and one that's kept would win over the log.
+    if (own.length === 1 && names[0] && (known || others.length) && this.pushed.get(row.id) !== names[0]) {
       this.pushed.delete(row.id);
       this.pushed.set(row.id, names[0]);
       if (this.persist) localStorage.setItem(PUSHED, JSON.stringify([...this.pushed].slice(-PUSHED_MOST)));
     }
     if (!row.failure) return;
-    const was = own.length
-      ? null
-      : (this.pushed.get(row.id) ?? this.log.entries.find((entry) => entry.links?.includes(row.failure.url))?.by);
-    Object.assign(row.failure, { from: own, by: own.length ? names : [was].filter(Boolean) });
+    Object.assign(row.failure, { from: own, by: own.length ? names : [known].filter(Boolean) });
   }
 
   // Once a draw. A row that could be several sessions' is nobody's, since Git can't say which did it. HQ has no

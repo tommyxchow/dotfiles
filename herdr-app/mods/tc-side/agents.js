@@ -527,7 +527,7 @@ export class AgentList {
     if (isLimited(k)) return status; // It stopped partway, so where its work stood is no news.
     if (!this.work || !["done", "idle", "waiting"].includes(status)) return status;
     const { row, steps, wrong, seenTo, ready } = this.work.of(k);
-    if (status === "waiting") return !steps || !isShipped(steps) ? status : wrong ? "wrong" : "idle";
+    if (status === "waiting" && !wrong) return steps && isShipped(steps) ? "idle" : status;
     return wrong ? "wrong" : ready || seenTo || isPending(row?.state) ? "waiting" : status;
   }
   // What it stopped for, where that isn't a prompt of its own: { says, path, question }, or null.

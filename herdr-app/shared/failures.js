@@ -80,7 +80,11 @@ export const undismiss = (failure) => note(failure, null);
 const sessionAt = (address) =>
     address && terminals().find((k) => k.address === address && k.state === "live" && k.program?.agent),
   nameAt = (k) => called(sessionName(k, k.cwd ?? "") || k.address, k.address),
-  isBusy = (k) => ["working", "blocked"].includes(k.status) || waitingOnly(k);
+  // One that only waits for a command it left running, like a dev server or HQ's own watch, isn't on it.
+  isBusy = (k) => ["working", "blocked"].includes(k.status) && !waitingOnly(k);
+// One it was given to can wait for its own tests or for who HQ passed it on to, but not for as long as a server left running can.
+const WAITS_MS = 3_600_000,
+  isGoingOn = (k, given, now) => isBusy(k) || (waitingOnly(k) && now - given < WAITS_MS);
 export const NEW = "a new session";
 
 // Who Fix it gives it to: whoever had it last, else a session that pushed it, else HQ, else a new one, which has no address.
@@ -117,7 +121,9 @@ export function whoHas(failure, now = Date.now()) {
       has(k.status === "blocked" ? `${nameAt(k)} has it and needs you` : `${nameAt(k)} is on it`, who(k), isOn);
   if (last) {
     const one = who(last);
-    return isBusy(last) || now - at < STARTS_MS ? onIt(last) : has(`${one.name} stopped, and it still fails`, one);
+    return isGoingOn(last, at, now) || now - at < STARTS_MS
+      ? onIt(last)
+      : has(`${one.name} stopped, and it still fails`, one);
   }
   if (busy) return onIt(busy);
   if (state === "going" && now - at < COULDNT_MS)
