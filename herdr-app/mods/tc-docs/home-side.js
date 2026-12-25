@@ -91,7 +91,9 @@ export function today(t, view) {
     { side: room } = view.at;
   if (!entries.length) return null;
   const counts = KINDS.map(({ id }) => {
-    const all = entries.filter((entry) => entry.kind === id);
+    const said = entries.filter((entry) => entry.kind === id),
+      open = said.filter((entry) => !entry.fixed),
+      all = id === "wrong" && open.length ? open : said; // One that passed again isn't wrong any more.
     return { id, n: id === "shipped" ? shippedOn(all, now).length : all.length, says: WORDS[id](all) };
   }).filter(({ n }) => n);
   const hours = hoursOf(entries, now),

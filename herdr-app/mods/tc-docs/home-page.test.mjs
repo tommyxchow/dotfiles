@@ -955,7 +955,11 @@ test("a failed push is there until one passes, and Today says so once all have",
   const now = Date.now(),
     counts = async (...entries) => text((await mod({ ...shared(CLEAR, work()), entries })).at("section-today"));
   assert.match(await counts(fail("a", { at: now, fixed: now }), fail("b", { at: now, fixed: now })), /2failed, fixed/);
-  assert.match(await counts(fail("a", { at: now, fixed: now }), fail("b", { at: now })), /2went wrong/);
+  assert.match(
+    await counts(fail("a", { at: now, fixed: now }), fail("b", { at: now })),
+    /1went wrong/,
+    "one that passed again is over",
+  );
   const old = await mod({
     ...shared(CLEAR, work()),
     entries: [{ ...fail("x"), id: "limit-1", title: "The usage limit stopped work" }],
