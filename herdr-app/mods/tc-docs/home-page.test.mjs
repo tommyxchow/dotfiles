@@ -485,6 +485,21 @@ test("nothing typed on Home is lost as its card closes, the page changes, or HQ 
   assert.deepEqual(page.handed().at(-1), ["question 7 in other words", null, "Goes on", true]);
 });
 
+test("words typed while the answer before them is on its way stay in the box when HQ rewords the question", async () => {
+  const one = (id, thread, more) => ({ ...answered("7", { ask: { id: "7" }, ...more }), id, thread }),
+    page = await writing([one("question 7", "first")]);
+  page.type("One more thing");
+  page.rest();
+  const [{ at }] = toldOf(HANDED);
+  // The sidebar has looked since, and leaves them waiting.
+  need([one("question 7 in other words", "first", { draft: "" })], { heard: at + 1000 });
+  page.follow();
+  assert.equal(page.box.value(), "One more thing");
+  need([one("question 7 about backups", "second", { draft: "" })], { heard: at + 2000 });
+  page.follow();
+  assert.equal(page.box.value(), "", "but another question with its number has none of them");
+});
+
 test("a card that just went says the words it went with, though they were never told back", async () => {
   const page = await writing([answered("7"), answered("8")]);
   page.type("Neither, ask Sam");

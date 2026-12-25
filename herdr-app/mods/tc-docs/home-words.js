@@ -53,8 +53,14 @@ export class HomeWords {
   groups() {
     return [{ id: NEEDS, asks: this.asks }];
   }
-  kept({ name, draft }) {
-    return { note: this.over(name) ?? draft, sent: null };
+  kept({ id, name, draft }) {
+    return { note: this.over(name) ?? this.waiting(id, name) ?? draft, sent: null };
+  }
+  // What was typed while the answer before it was on its way, which the sidebar takes only after that, where HQ has reworded the question
+  // meanwhile: it's still under the old name. By the page's own key, since HQ can give another question its number.
+  waiting(key, name) {
+    const its = (one) => one.words !== undefined && one.id !== name && one.key === key;
+    return (told(HOME_ANSWERS) ?? []).findLast(its)?.words ?? null;
   }
   // What was handed over for one and isn't in the draft told here yet, or null.
   over(name) {
@@ -82,7 +88,10 @@ export class HomeWords {
     for (const [name, one] of handed)
       if (one.at <= heardOf(needs, name) && at - one.at > HANDED_MS) handed.delete(name);
     handed.set(ask.name, { words, at });
-    tell(HOME_ANSWERS, [...(told(HOME_ANSWERS) ?? []), { id: ask.name, words, had, read, ask: ask.ask, at }]);
+    tell(HOME_ANSWERS, [
+      ...(told(HOME_ANSWERS) ?? []),
+      { id: ask.name, key: ask.id, words, had, read, ask: ask.ask, at },
+    ]);
   }
 
   // ---- what the page does with it
