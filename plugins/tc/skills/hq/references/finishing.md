@@ -4,7 +4,7 @@
 
 - **Marking ready.** Have the worker run the `pr` skill's readiness check without flipping the draft, and report the PR's head commit. On my yes, confirm the head is still that commit and run `gh pr ready <pr url>`; a head that moved goes back for a fresh check.
 - **Merging.** Check that CI is green and the PR is out of draft, then run `gh pr merge <pr url>`, squashing unless the repo requires another strategy. Never merge a PR I haven't named. Afterwards, check the board's other open PRs with `gh pr view <url> --json mergeable`, and tell each conflicting worker to catch up with its base. `UNKNOWN`, which GitHub often says right after a merge, means check again shortly.
-- **A post I approved.** The worker writes the text to a file and gives you the command that sends it. Name that file in the question, and send it after my yes.
+- **A post I approved.** The worker writes the text to a file and gives you the command that sends it. Copy the file to `post-<question number>.md` beside it and link only that copy in the task's doc, which the question names. After my yes send the copy, never the worker's file, which can have changed since.
 
 ## Ending workers
 
