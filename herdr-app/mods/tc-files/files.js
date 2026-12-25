@@ -265,7 +265,12 @@ export function grepPlan(stdout, limit = LIMITS.searchHits, maxChars = 24000, pe
 }
 
 // Where a search hit's query sits in its line, ignoring case like the search did.
-export function matchRanges(text, query) {
+// With `whole` only where it's a word by itself, in its own capitals.
+export function matchRanges(text, query, whole = false) {
+  if (whole && query)
+    return [...text.matchAll(new RegExp(`(?<![\\w$])${query.replaceAll("$", "\\$")}(?![\\w$])`, "g"))].map(
+      ({ index }) => [index, index + query.length],
+    );
   const lower = text.toLowerCase(),
     q = query.toLowerCase(),
     out = [];
@@ -284,9 +289,9 @@ const AFTER_HIT = 6;
 // A search hit's line cut to `columns`, with a "…" at each end that lost text, so the first match
 // is on screen whole, with what's around it on both sides, since that is what tells one hit from the
 // next, and the row never ends mid-letter. A line that fits stays as it is.
-export function hitText(text, query, columns) {
+export function hitText(text, query, columns, whole = false) {
   if (!(columns > 2) || columnsOf(text) <= columns) return text;
-  const [from, to] = matchRanges(text, query)[0] ?? [0, 0];
+  const [from, to] = matchRanges(text, query, whole)[0] ?? [0, 0];
   // The room besides the match, its half and what the line has after it.
   const spare = columns - 2 - columnsOf(text.slice(from, to)),
     after = Math.min(Math.floor(spare / 2), columnsOf(text.slice(to)));

@@ -4,6 +4,7 @@
 import { div } from "gpui-kit";
 import { VirtualListScrollHandle, h_flex, v_flex } from "gpui-base";
 import { iconButton, textButton } from "./shared/buttons.js";
+import { codeBeside } from "./shared/code-font.js";
 import { BAR, TEXT } from "./shared/look.js";
 import { NEXT } from "./shared/motion.js";
 import { notice } from "./shared/notice.js";
@@ -18,10 +19,11 @@ export class SideList {
 
   // `load(cx)` gives { rows, note }: `rows` as { key, ... }, each `tall` px, or it throws with what to say. `row(t, one, on)` draws one, `isOn` says which is
   // lit, and `go(one, cx)` is what a press does. `empty` is what it says with none.
-  open({ kind, title, load, row, go, tall, isOn = () => false, empty = "", front = false }, cx) {
+  // `isCode` has its title in the code's font.
+  open({ kind, title, load, row, go, tall, isCode = false, isOn = () => false, empty = "", front = false }, cx) {
     this.now?.scroll.release();
     this.now = {
-      ...{ kind, title, load, row, go, tall, isOn, empty, front },
+      ...{ kind, title, load, row, go, tall, isCode, isOn, empty, front },
       rows: null,
       note: "",
       error: null,
@@ -73,7 +75,14 @@ export class SideList {
           .text_size(TEXT)
           .border_b(1)
           .border_color(t.border)
-          .child(div().min_w(0).truncate().font_medium().child(title))
+          .child(
+            div()
+              .min_w(0)
+              .truncate()
+              .when(now.isCode, (el) => el.map(codeBeside()))
+              .font_medium()
+              .child(title),
+          )
           .child(div().flex_1().min_w(0).truncate().text_color(t.dim).child(note))
           .child(
             iconButton(

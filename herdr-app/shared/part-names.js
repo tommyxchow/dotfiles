@@ -380,6 +380,8 @@ export const PARTS = {
     "file-back": "Back to the list",
     "side-list-close": "Close the list in the tree's place",
     "side-list-again": "Try the list in the tree's place again",
+    "name-uses": "Where a name is used, from its card",
+    "side-*": "A line of the list in the tree's place",
     "who-*": "What the card of who wrote a line opens",
     "file-changes": "See what changed in the file",
     "edit-file": "Edit the file",

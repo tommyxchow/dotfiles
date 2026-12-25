@@ -425,6 +425,32 @@ const HISTORY = {
     path: "",
   })),
 };
+// A name with Ctrl held over it, as if this had been found.
+const peekAt = (line, word, where, count) =>
+  inCode((it, cx) => {
+    const from = Math.max(0, it.code.code.raw(line).indexOf(word)),
+      name = { word, line, from, to: from + word.length },
+      uses = count === undefined ? null : { count },
+      found = { name, path: INVOICE, code: it.code.code, uses, ...where };
+    it.code.link = name;
+    it.names.open(name, it.code, (t) => it.names.draw(t, found), cx);
+  });
+const USES = (() => {
+  const files = [
+    { path: INVOICE, uses: 0, hits: [{ line: 11, text: "export function rounded(amount) {", isMade: true }] },
+    {
+      path: "src/nav.js",
+      hits: [
+        { line: 2, text: 'import { rounded } from "./invoice.js";' },
+        { line: 31, text: "  total.textContent = rounded(sum(rows));" },
+      ],
+    },
+  ];
+  return {
+    ...{ count: 2, query: "rounded", whole: true, numberChars: 2 },
+    rows: files.flatMap((group) => [{ group }, ...group.hits.map((hit) => ({ path: group.path, hit }))]),
+  };
+})();
 const FILES_PAGE = {
   id: "files-page",
   name: "Files",
@@ -468,6 +494,26 @@ const FILES_PAGE = {
       files("A file's history", [900, 420], shop(CHANGED), {
         ...inCode((it, cx) => it.side.open({ ...it.history.list(it.file), load: async () => HISTORY }, cx)),
       }),
+    ]),
+    part("Where a name is defined", [
+      files("From another line", [336, 420], shop(CHANGED), peekAt(5, "sum", { line: 10, at: 16 }, 3)),
+      files("Still counting", [336, 420], shop(CHANGED), peekAt(5, "sum", { line: 10, at: 16 })),
+      files(
+        "Right where it is",
+        [336, 420],
+        shop(CHANGED),
+        peekAt(10, "rounded", { line: 10, at: 16, isHere: true }, 1),
+      ),
+      files("One of several", [336, 420], shop(CHANGED), peekAt(5, "sum", { line: 10, at: 16, others: 3 }, 0)),
+      files(
+        "Its uses",
+        [900, 420],
+        shop(CHANGED),
+        inCode((it, cx) => {
+          it.code.pick({ start: 0, end: 0 });
+          it.names.listUses({ name: { word: "rounded" }, asked: Promise.resolve(USES) }, cx, false);
+        }),
+      ),
     ]),
     part("Finding a file", [
       files("Go to file", [336, 420], shop(CHANGED), { later: (it, cx) => it.runCommand("quick-open=in", cx) }),

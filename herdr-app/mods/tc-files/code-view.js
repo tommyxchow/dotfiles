@@ -51,6 +51,7 @@ export class CodeView {
     this.width = width;
     this.under = [];
     this.lit = null; // The line a card is about, from 0.
+    this.link = null; // The name a click would go from, as { line, from, to }.
   }
 
   // ---- what Herdr's box can be asked too
@@ -117,10 +118,21 @@ export class CodeView {
     return this.code.rowOf(line) < row && line < this.code.count - 1 ? line + 1 : line;
   }
   // Where a line starts and ends in the view, in px from its top.
-  boxOf(line) {
-    const { layout, code } = this,
-      top = layout.topOfLine(line) - this.y;
+  // With `at`, only the row that letter is in.
+  boxOf(line, at = null) {
+    const { layout, code } = this;
+    if (at !== null) {
+      const top = layout.topOf(code.placeOf(line, code.drawnAt(line, at)).row) - this.y;
+      return { top, foot: top + layout.pitch };
+    }
+    const top = layout.topOfLine(line) - this.y;
     return { top, foot: top + (code.rowOf(line + 1) - code.rowOf(line)) * layout.pitch };
+  }
+  // And from which px to which some of its letters are.
+  wordBox(line, from, to) {
+    const { across } = this.code.placeOf(line, this.code.drawnAt(line, from)),
+      left = this.codeLeft + across * this.letter - this.left;
+    return { left, right: left + (to - from) * this.letter };
   }
   goTo(y) {
     this.goal = { y: Math.max(0, y) };
@@ -193,7 +205,9 @@ export class CodeView {
         this.layout = null;
       }
     }
-    if (this.layout?.pitch === pitch && this.laid === this.under) return;
+    // Without a height yet there's hardly any room past the end, and a place down there would be cut short.
+    const hasRoom = this.height > 0;
+    if (this.layout?.pitch === pitch && this.laid === this.under && (this.hadRoom || !hasRoom)) return;
     const top = this.layout && !this.goal ? this.top() : null;
     // Herdr's box scrolls on for half its height past the end, and so does this.
     this.layout = new Layout(code, pitch, {
@@ -202,6 +216,7 @@ export class CodeView {
       foot: Math.max(3 * pitch, Math.round((this.height - TOP) / 2)),
     });
     this.laid = this.under;
+    this.hadRoom = hasRoom;
     if (top) this.stayAt(top);
   }
   // What stands under some of the lines, as [{ line, height, draw }], in order.
@@ -210,8 +225,20 @@ export class CodeView {
   }
 
   // `press`, `clicked` and `moved` are what the panel does with those: a click is a press that picked nothing, and says its line. `scrolled` hears
-  // the code go up or down, and `over` gives what stands over it.
-  draw(t, cx, { width, press = () => {}, clicked = () => {}, moved = () => {}, scrolled = () => {}, over = () => [] }) {
+  // the code go up or down, `over` gives what stands over it, and `takes` says whether a press was for something else than the words.
+  draw(
+    t,
+    cx,
+    {
+      width,
+      press = () => {},
+      clicked = () => {},
+      moved = () => {},
+      scrolled = () => {},
+      over = () => [],
+      takes = () => false,
+    },
+  ) {
     this.width = width;
     this.lay(cx);
     const { layout } = this,
@@ -236,7 +263,7 @@ export class CodeView {
       .min_h(0)
       .relative()
       .overflow_hidden()
-      .cursor_text()
+      .map((el) => (this.link ? el.cursor_pointer() : el.cursor_text()))
       .on_size_change((now, cx) => {
         const room = now.height / zoom();
         if (Math.abs(room - this.room) < 0.5) return;
@@ -246,6 +273,7 @@ export class CodeView {
         cx.notify();
       })
       .on_mouse_down("left", (e, cx) => {
+        if (takes(e, cx)) return;
         this.press(e, cx);
         press(e, cx);
       })
@@ -331,6 +359,7 @@ export class CodeView {
       behind.push(...this.litUp(look, row, to, top));
       numbers.push(put(div(), said).left(LEFT).text_color(t.muted));
       words.push(...this.picked(look, row, to, top), ...this.guides(look, row, to, top));
+      words.push(...this.linked(look, row, to, top));
       for (const one of code.squares(row, to))
         words.push(
           colorSquare(t, one.color)
@@ -392,6 +421,26 @@ export class CodeView {
         .right(0)
         .h((end - first) * pitch)
         .bg(t.hover),
+    ];
+  }
+  // A line under the name you'd go from, in the name's own color.
+  linked({ pitch, colors }, from, to, top) {
+    if (!this.link) return [];
+    const { code } = this,
+      { line, from: at, to: end } = this.link,
+      drawn = code.drawnAt(line, at),
+      { row, across } = code.placeOf(line, drawn);
+    if (row < from || row >= to) return [];
+    let left = drawn;
+    const { kind } = code.tokensOf(line).find(({ text }) => (left -= text.length) < 0) ?? { kind: "plain" };
+    return [
+      div()
+        .absolute()
+        .top(top + (row - from) * pitch + pitch - 2)
+        .left(across * this.letter)
+        .w((end - at) * this.letter)
+        .h(1)
+        .bg(colors[kind]),
     ];
   }
   // What's picked, behind the words.

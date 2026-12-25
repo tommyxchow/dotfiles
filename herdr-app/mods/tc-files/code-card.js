@@ -10,16 +10,24 @@ import { GONE_MS, NEXT, pop } from "./shared/motion.js";
 const WIDTH = 360,
   OFF = 4, // From its line, as a card is from its row.
   CLEAR = 8, // And from the edges of the code.
+  PAD = 14,
   RISE = 6,
   LEAST = 240; // With less than this past the numbers, it lies over them.
+
+// How wide one is, and how much of that its words have.
+const widthIn = (view, wanted) => {
+  const room = view.width - CLEAR;
+  return Math.min(wanted, room - (room - view.codeLeft < LEAST ? CLEAR : view.codeLeft));
+};
+export const wordsIn = (view, wanted) => widthIn(view, wanted) - 2 * (PAD + 1);
 
 export class CodeCard {
   now = null;
   nth = 0;
 
-  // `line` is where it belongs, from 0, `across` how many letters in it starts, `draw(t)` what it says and `lit` whether its line is.
-  open({ line, across = 0, width = WIDTH, lit = false, draw }, cx) {
-    this.now = { nth: ++this.nth, line, across, width, lit, draw, tall: null, side: null, up: false };
+  // `line` is where it belongs, from 0, `at` the letter in it when it's about one row of that, `across` how many letters in it starts, `draw(t)` what it says and `lit` whether its line is.
+  open({ line, at = null, across = 0, width = WIDTH, lit = false, draw }, cx) {
+    this.now = { nth: ++this.nth, line, at, across, width, lit, draw, tall: null, side: null, up: false };
     cx.notify();
   }
   close(cx) {
@@ -38,19 +46,27 @@ export class CodeCard {
     return Boolean(this.now && !this.now.goes);
   }
 
+  // Whether a point in the code is on it.
+  holds({ x, y }) {
+    const box = this.isUp && this.now.box;
+    return Boolean(box && x >= box.left && x < box.left + box.width && y >= box.top && y < box.top + box.tall);
+  }
+
   // Over `view` (code-view.js), which has the line's place.
   draw(t, view) {
     const { now } = this;
     if (!now || !view.layout) return [];
-    const { top, foot } = view.boxOf(now.line),
+    const { top, foot } = view.boxOf(now.line, now.at),
       under = view.height - foot - OFF - CLEAR,
       over = top - OFF - CLEAR;
     if (now.tall !== null) now.side ??= now.tall <= under || under >= over ? "under" : "over";
     const isOver = now.side === "over",
       room = view.width - CLEAR,
       start = view.codeLeft + now.across * view.letter,
-      width = Math.min(now.width, room - (room - view.codeLeft < LEAST ? CLEAR : view.codeLeft)),
+      width = widthIn(view, now.width),
       left = Math.round(Math.max(CLEAR, Math.min(start, room - width)));
+    const tall = Math.min(now.tall ?? 0, Math.max(80, isOver ? over : under));
+    now.box = { left, width, tall, top: isOver ? top - OFF - tall : foot + OFF };
     return [
       div()
         .absolute()
@@ -65,7 +81,7 @@ export class CodeCard {
             .cursor_default()
             .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
             .on_scroll_wheel((_e, cx) => cx.stop_propagation())
-            .px(14)
+            .px(PAD)
             .py(10)
             .rounded(lookOf(t).box)
             .border_1()

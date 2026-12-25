@@ -35,6 +35,9 @@
 //   it and what that had been asked, which who-asked.mjs finds in this computer's activity log. From there one press opens the commit in
 //   Changes, the session's doc, or the file's history, in the tree's place (history.js, side-list.js). A second press on the line, Esc, a
 //   scroll or a press elsewhere takes it down.
+// - Ctrl held over a name in the code, Cmd on a Mac, shows its definition's first lines and how often it's used (name-peek.js). A click goes
+//   there, with its uses in the tree's place, and Back returns to the same spot. It goes by the words alone, with Git's search for the other files
+//   (names.js), so nothing has to run for it, and a name it can't place has no line under it. An import's path opens that file.
 // - Page or Code: a Markdown file opens as a page, drawn as Docs draws one (shared/page.js), with a
 //   switch to its source, remembered for each file until the panel reloads. A link to another file
 //   opens it here, and Back returns to the page it was on, at the same place. A search's line is
@@ -208,6 +211,7 @@ import { CodeView, LEFT, TOP, codePitch } from "./code-view.js";
 import { lastChanged, stretch } from "./edit.js";
 import { Editing, unsavedDot, wasOpen } from "./editing.js";
 import { History } from "./history.js";
+import { NamePeek } from "./name-peek.js";
 import { SideList } from "./side-list.js";
 import { WhoWrote } from "./who-wrote.js";
 
@@ -476,6 +480,7 @@ export default class Files extends View {
     this.fileMenu = new Menu("file-menu", cx);
     this.edit = new Editing(this, keeps);
     this.who = new WhoWrote(this);
+    this.names = new NamePeek(this);
     this.side = new SideList(this);
     this.history = new History(this);
     this.pinned = null;
@@ -872,16 +877,7 @@ export default class Files extends View {
         // Two steps keep git's output small: a count per file first, then lines from only the
         // files the first 2,000 hits come from. Lines from every file at once were 32 MB for
         // "e" in a 16,000-file checkout, past exec's 8 MiB.
-        const grep = async (args) => {
-          const r = await exec(
-            "git",
-            [...READ, "--literal-pathspecs", "grep", "-I", "-i", "-z", "-F", "--untracked", "--no-color", ...args],
-            { cwd: context.cwd, on: context.on, timeout: 60000 },
-          );
-          // git grep exits 1 when nothing matched.
-          if (r.code > 1) throw new Error(r.stderr.trim() || `It ended with code ${r.code}.`);
-          return r.stdout;
-        };
+        const grep = (args) => this.grep(context, ["-i", "-F", ...args], ["--literal-pathspecs"]);
         const { batches, limited, capped } = grepPlan(await grep(["--count", "-e", query]));
         let lines = "";
         for (const batch of batches) {
@@ -904,6 +900,23 @@ export default class Files extends View {
       }
     });
     cx.notify();
+  }
+
+  // What Git's search says about the files of a folder. "" when nothing matched.
+  async grep({ cwd, on }, args, before = []) {
+    const { code, stdout, stderr } = await exec(
+      "git",
+      [...READ, ...before, "grep", "-I", "-z", "--untracked", "--no-color", ...args],
+      { cwd, on, timeout: 60000 },
+    );
+    if (code > 1) throw new Error(stderr.trim() || `It ended with code ${code}.`);
+    return stdout;
+  }
+  absOf(path) {
+    return under(this.root, path);
+  }
+  isMac() {
+    return !onWindows();
   }
 
   refreshIfDue(cx) {
@@ -1020,6 +1033,7 @@ export default class Files extends View {
     const visiting = next !== this.context?.key;
     if (visiting) {
       this.who.gone();
+      this.names.gone();
       this.side.close();
       if (this.context) {
         this.saved.set(this.context.key, { folders: this.folders, file: this.file });
@@ -1285,7 +1299,11 @@ export default class Files extends View {
   show(target, cx) {
     this.letOldGo(cx);
     this.who.gone();
+    this.names.gone();
     if (this.side.now) this.side.now.front = false;
+    // Back comes to the same words at the same height.
+    if (this.file && target?.prev === this.file && this.code?.top)
+      this.file.view = { top: this.code.top(), range: this.code.selected_range(), room: this.code.height };
     this.edit.leave(cx); // What's typed is kept before its editor goes.
     this.place?.leave();
     this.place = null;
@@ -1311,6 +1329,9 @@ export default class Files extends View {
           images: target.images,
           heights: target.heights,
           was: target.was,
+          view: target.view ?? null,
+          word: target.word ?? null, // The letters to pick in its line, in place of all of it.
+          listed: target.listed ?? null, // The list it was opened from.
           byItself: target.byItself ?? false,
           here: target.here ?? target.prev?.here ?? false, // On this computer, though the folder shown is another's.
           editing: target.editing ?? false, // Opens to type in, and `grab` puts the keyboard there. `takes` is for words typed in another tab.
@@ -1357,7 +1378,13 @@ export default class Files extends View {
           line = file.line ?? (typedAt === null ? null : value.slice(0, typedAt).split("\n").length),
           place = file.line ? lineRange(value, file.line) : { start: typedAt, end: typedAt };
         this.codeText = value;
+        if (file.word) place.end = (place.start += file.word.at) + file.word.long;
         if (line) code.set_selected_range(place);
+        if (file.view) {
+          code.room = file.view.room;
+          code.pick(file.view.range);
+          code.stayAt(file.view.top);
+        }
         if (file.editing) {
           const lost = !error
             ? null
@@ -2264,11 +2291,12 @@ export default class Files extends View {
     );
   }
 
-  searchRow(row, t, size) {
+  searchRow(row, t, size, results = this.results) {
     if (row.group) {
       const name = basename(row.group.path),
         folder = row.group.path.slice(0, -name.length - 1),
-        count = `${thousands(row.group.hits.length)}${row.group.more ? "+" : ""}`;
+        uses = row.group.uses ?? row.group.hits.length,
+        count = uses ? `${thousands(uses)}${row.group.more ? "+" : ""}` : ""; // A name's own file may only define it.
       // As in Go to file, a folder left under FOLDER_MIN drops rather than showing a stray "…".
       const folderRoom =
         this.listWidth() - 12 - 16 - 14 - 7 - Math.min(220, textPx(name, TEXT)) - 7 - figuresPx(count, TEXT) - 7;
@@ -2301,10 +2329,12 @@ export default class Files extends View {
     }
     // As wide as the results' longest line number (0.64em a digit, as tc-changes measures),
     // and at least the file icon's width, so the text starts under the file name.
-    const numberWidth = Math.max(14, Math.ceil(this.results.numberChars * size * 0.64) + 2);
+    const numberWidth = Math.max(14, Math.ceil(results.numberChars * size * 0.64) + 2);
     // 4px spare: the plain and marked runs each round up to a whole pixel.
-    const columns = this.width ? Math.floor((this.listWidth() - 12 - 16 - 7 - numberWidth - 4) / (size * 0.6)) : 0;
-    const text = hitText(row.hit.text.replace(/	/g, "  ").trimStart(), this.results.query, columns);
+    const columns = this.width
+      ? Math.floor((this.listWidth() - 12 - 16 - 7 - numberWidth - 4) / (size * 0.6)) - (row.hit.isMade ? 9 : 0)
+      : 0;
+    const text = hitText(row.hit.text.replace(/	/g, "  ").trimStart(), results.query, columns, results.whole);
     const tint = (el) => el.bg(t.match + "55").rounded(2);
     const file = this.columned() ? this.file : null,
       here = file?.path === row.path && file.line === row.hit.line;
@@ -2325,7 +2355,12 @@ export default class Files extends View {
           h_flex()
             .flex_1()
             .min_w(0)
-            .child(this.marked(text, matchRanges(text, this.results.query), t.foreground, tint)),
+            .child(this.marked(text, matchRanges(text, results.query, results.whole), t.foreground, tint)),
+        )
+        .children(
+          row.hit.isMade
+            ? [div().flex_none().ml(8).font_family(UI_FONT).text_size(TEXT).text_color(t.dim).child("Defined")]
+            : [],
         )
     );
   }
@@ -2624,15 +2659,22 @@ export default class Files extends View {
   codeBox(t, cx) {
     const read = (view) => {
       const { card } = this.who,
+        peek = this.names.card,
         shows = view === this.code && !this.place;
       if (!shows && card.isUp) this.who.close(cx);
+      if (!shows && peek.isUp) this.names.close(cx);
       view.lit = shows && card.isUp && card.now.lit ? card.now.line : null;
       return view.draw(t, cx, {
         width: this.fileWidth(),
         press: (e, cx) => this.pressCode(e, cx),
         clicked: (line, cx) => this.who.clicked(line, cx),
-        scrolled: (cx) => this.who.close(cx),
-        over: (view) => (shows ? card.draw(t, view) : []),
+        moved: (e, cx) => shows && this.names.moved(e, cx),
+        takes: (e, cx) => shows && this.names.press(e, cx),
+        scrolled: (cx) => {
+          this.who.close(cx);
+          this.names.close(cx);
+        },
+        over: (view) => (shows ? [...card.draw(t, view), ...peek.draw(t, view)] : []),
       });
     };
     if (!this.place) return read(this.code);
@@ -2658,6 +2700,7 @@ export default class Files extends View {
       );
   }
   pressCode(e, cx) {
+    this.names.close(cx);
     this.who.press(e, cx);
     if (e.click_count === 2) this.edit.start(cx, true);
   }
@@ -3044,6 +3087,7 @@ export default class Files extends View {
           );
         })
         .on_mouse_down("left", () => this.handle.focus())
+        .on_modifiers_changed((e, cx) => this.names.modifiers(e, cx))
         .on_scroll_wheel(() => {}) // Heard as a sign that you're reading (shared/use-count.js).
         .on_key_down((e, cx) => {
           if (pastes(e, cx)) return;
@@ -3057,8 +3101,9 @@ export default class Files extends View {
             cx.stop_propagation();
             return;
           }
-          if (e.key === "escape" && (this.who.card.isUp || this.side.now) && !this.edit.now) {
-            if (this.who.card.isUp) this.who.close(cx);
+          if (e.key === "escape" && (this.who.card.isUp || this.names.card.isUp || this.side.now) && !this.edit.now) {
+            if (this.names.card.isUp) this.names.close(cx);
+            else if (this.who.card.isUp) this.who.close(cx);
             else this.side.close();
             this.handle.focus();
             cx.stop_propagation();

@@ -1018,6 +1018,77 @@ test("a press on a line says who wrote it and leads to its commit, and dragging,
   assert.equal(card(), null, "it goes with its file");
 });
 
+test("Ctrl over a name shows its definition, a click goes there beside its uses, and Back is where you were", async () => {
+  const filler = Array.from({ length: 80 }, (_, i) => `let a${i};`).join("\n"),
+    files = {
+      "C:/repos/api/a.js": `import { most } from "./b.js";\n${filler}\nmost(1);\nconst x = gone(2);\n${filler}`,
+      "C:/repos/api/b.js": "// Says it.\nexport function most(n) {\n  return n;\n}\n",
+      "C:/repos/api/c.js": "const most = 3;\nuse(most);\n",
+    };
+  const { panel, run, draw } = await docPanel(files),
+    { exec, window } = host.state;
+  host.state.window = { ...window, platform: "windows" };
+  host.state.exec = async (cmd, args, options) => {
+    if (args.includes("ls-files")) return { code: 0, stdout: "a.js\0b.js\0c.js\0", stderr: "" };
+    if (!args.includes("grep")) return exec(cmd, args, options);
+    const lines = Object.entries(files).flatMap(([path, text]) => {
+      const name = path.split("/").pop(),
+        hits = text.split("\n").flatMap((line, i) => (/\bmost\b/.test(line) ? [`${name}\0${i + 1}\0${line}`] : []));
+      return args.includes("--count") ? [`${name}\0${hits.length}`] : hits;
+    });
+    return { code: 0, stdout: lines.join("\n"), stderr: "" };
+  };
+  panel.width = 900;
+  await run((cx) => panel.show({ path: "a.js" }, cx));
+  draw();
+  const { layout } = panel.code;
+  panel.code.goTo(layout.topOfLine(70) + 5);
+  draw();
+  panel.code.scroll.y = layout.topOfLine(70) + 5;
+  const over = (line, letter, more = {}) => ({
+    local_position: {
+      x: panel.code.codeLeft + (letter + 0.5) * panel.code.letter,
+      y: layout.topOfLine(line) + 6 - panel.code.y,
+    },
+    modifiers: { control: true },
+    ...more,
+  });
+  const code = () => find(draw(), "code").handlers,
+    card = () => findAll(draw(), (n) => String(n.elementId).startsWith("code-card-"))[0] ?? null;
+  await run((cx) => code().on_window_mouse_move(over(81, 1, { modifiers: {} }), cx));
+  assert.equal(card(), null, "without Ctrl");
+  await run((cx) => code().on_window_mouse_move(over(81, 1), cx));
+  assert.match(text(card()), /Says it[\s\S]*function[\s\S]*b\.js, line 2[\s\S]*2 uses/, "c.js has its own");
+  assert.equal(panel.code.link.word, "most");
+  await run((cx) => code().on_window_mouse_move(over(81, 1, { modifiers: {} }), cx));
+  assert.deepEqual([panel.code.link, panel.names.card.isUp], [null, true], "the card stays to be read");
+
+  const { nth } = panel.names.card.now;
+  await run((cx) => code().on_mouse_down(over(75, 0, { modifiers: {} }), cx));
+  await run((cx) => code().on_window_mouse_up({}, cx));
+  await run((cx) => code().on_window_mouse_move(over(81, 1), cx));
+  assert.notEqual(panel.names.card.now.nth, nth, "Herdr tells no size of a second one as tall under the same id");
+  const place = panel.code.top();
+  await run((cx) => code().on_mouse_down(over(81, 1), cx));
+  assert.deepEqual([panel.file.path, panel.code.words()], ["b.js", "most"]);
+  assert.match(text(draw()), /most[\s\S]*2 uses/);
+  assert.deepEqual(
+    panel.side.now.rows.map((row) => row.key),
+    ["b.js", "b.js:2", "a.js", "a.js:1", "a.js:82"],
+  );
+  await run((cx) => panel.side.now.go(panel.side.now.rows[3], cx));
+  assert.deepEqual([panel.file.path, panel.file.line], ["a.js", 1]);
+  await run((cx) => panel.goBack(cx));
+  assert.equal(panel.file.path, "a.js");
+  assert.equal(panel.file.prev, null, "one Back leaves all that the list led to");
+  assert.deepEqual(panel.code.goal, { top: place });
+
+  draw();
+  await run((cx) => code().on_mouse_down(over(82, 11), cx));
+  assert.match(text(card()), /Nothing in this project defines it/);
+  assert.equal(panel.file.path, "a.js");
+});
+
 test("a search hit a page leaves out opens as code at its line, and one it shows opens the page", async () => {
   const text = [
     "---",
