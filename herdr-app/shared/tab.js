@@ -119,7 +119,7 @@ const report = (state, k) => {
 // that read it is drawn at each word of any agent's (lists.js). `says` is its tooltip, and `about` what a card on it is about:
 // the pane its mark is for, else the one it's named after, as { agent }, or null for one with no more to say. The tab that holds
 // Docs goes by the doc it's about (doc-tab.js), and needs you while that one does, as a session's does. `asks` is how many
-// docs need you in all, as the Inbox counts them. A session's with Docs beside it is about the session.
+// docs need you in all, as the Inbox counts them, and `given` whether someone named it. A session's with Docs beside it is about the session.
 export function tabFace(tab, panes, live) {
   const own = panes.filter((pane) => pane.tab === tab.id),
     lead = own.find((pane) => pane.program?.agent) ?? own.find((pane) => pane.program) ?? own[0],
@@ -127,8 +127,9 @@ export function tabFace(tab, panes, live) {
   const nameOf = (pane) => paneName(pane, live.get(pane?.terminal));
   const doc = pageOn(lead)?.id === "docs" ? docIn(lead.pane, tab, own.length === 1) : null,
     asks = doc?.waits ?? 0;
-  // One named after its program was named by Herdr, not by anyone, and one named after its page by the page.
-  const given = tab.named && tab.name !== program?.name && !(own.some(pageOn) && gave(tab)),
+  // One named after its program was named by Herdr, not by anyone, and one named after its page or as Files by that.
+  const opened = program && own.some((pane) => PANELS.some(({ mod, name }) => mod === pane.mod && name === tab.name)),
+    given = tab.named && tab.name !== program?.name && !opened && !(own.some(pageOn) && gave(tab)),
     title = given ? null : doc?.title,
     name = given ? tab.name : title ? shortTitle(title) : nameOf(lead);
   const states = own.map((pane) => markOf(pane, live.get(pane.terminal))),
@@ -147,6 +148,7 @@ export function tabFace(tab, panes, live) {
     // What its session is on, whichever of the two leads, and whether that's the name it has.
     task: names.isTurned ? names.quiet : names.lead,
     isTask: Boolean(program?.agent && !title && !given),
+    given: Boolean(given),
     state,
     asks,
     others,

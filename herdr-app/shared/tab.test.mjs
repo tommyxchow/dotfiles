@@ -19,6 +19,13 @@ const face = (panes, { tab = {}, live = [], ...state } = {}) => {
   return tabFace({ id: "t", ...tab }, panes, new Map(live.map((k) => [k.address, k])));
 };
 
+test("a tab opened as Files goes by the session that's beside it now, and one you named stays", () => {
+  const both = [pane({ mod: "tc-files", program: null }), pane()];
+  assert.equal(face(both, { tab: { name: "Files", named: true } }).name, "Claude Code");
+  assert.equal(face(both, { tab: { name: "invoices", named: true } }).name, "invoices");
+  assert.equal(face(both.slice(0, 1), { tab: { name: "Files", named: true } }).name, "Files");
+});
+
 test("only a turn that finished has a check, not one you stopped yourself", () => {
   const state = (report) => {
     host.reset({
