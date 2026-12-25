@@ -86,6 +86,9 @@ export async function homePage({ page = "home", width = 1490, height = 1000, now
       return el;
     };
   await settle();
+  // It has read the log, which there's nothing in. That's from the disk, so on a busy computer it could come later and empty a page
+  // that a test had just filled.
+  for (const from = performance.now(); !docs.activity.log.ready && performance.now() - from < 10_000;) await settle();
   // A press in a part runs as if on the page, which Herdr does a moment later, and a test would have to wait for each.
   docs.home.onPage = (press) => press(cx);
   host.ran = [];

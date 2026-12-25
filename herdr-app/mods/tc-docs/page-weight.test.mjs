@@ -69,7 +69,7 @@ async function full(page, times) {
     size: null,
   }));
   const { log } = it.docs.activity;
-  log.ready = true;
+  log.wanted = null; // What it read the asks from, or each draw would put those back.
   log.asks = Array.from({ length: REAL.asks * times }, (_, i) => ({
     id: `ask-${i}`,
     number: i,
