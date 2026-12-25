@@ -32,6 +32,10 @@ function icon(p, size, color) {
   return p?.icon ? programMark(p, size, color) : null;
 }
 
+/**
+ * @param {Theme} theme
+ * @returns {Theme}
+ */
 function programInk(theme, background) {
   const rgb = [1, 3, 5].map((i) => parseInt(background.slice(i, i + 2), 16));
   const linear = (channel) => {
@@ -42,15 +46,15 @@ function programInk(theme, background) {
   const black = (light + 0.05) / 0.05;
   const white = 1.05 / (light + 0.05);
   const ink = black >= white ? 0 : 255;
+  /** @returns {Color} */
   const mix = (weight) =>
-    "#" +
-    rgb
+    `#${rgb
       .map((channel) =>
         Math.round(channel + (ink - channel) * weight)
           .toString(16)
           .padStart(2, "0"),
       )
-      .join("");
+      .join("")}`;
   const foreground = mix(1);
   return {
     ...theme,
@@ -75,6 +79,7 @@ export default class Pane extends View {
     if (!checking()) hear(this, cx, [BAR, SHOWS], (cx) => cx.notify());
   }
 
+  /** @param {(command: string | null, args, cx) => void} act */
   button(t, id, icon, says, command, args, act = run, color = t.dim) {
     return div()
       .id(id)
@@ -178,12 +183,12 @@ export default class Pane extends View {
               .gap(5)
               .items_center()
               .rounded(6)
-              .bg(t.picked + "24")
+              .bg(`${t.picked}24`)
               .text_size(11)
               .font_medium()
               .text_color(t.picked)
               .cursor_pointer()
-              .hover((s) => s.bg(t.picked + "38"))
+              .hover((s) => s.bg(`${t.picked}38`))
               .map(tipOn(base, `ph-zoomed-${pane}`, { title: "Show all panes", keys: keysFor("pane.zoom") }))
               .on_click((_e, cx) => {
                 cx.stop_propagation();

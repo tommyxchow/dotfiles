@@ -37,7 +37,11 @@ const short = (body) => {
 
 export class NoticeCard {
   constructor(motion, id, overlay) {
-    Object.assign(this, { motion, id, overlay, left: LASTS, up: false, lit: false, seen: false, copied: false });
+    this.motion = motion;
+    this.id = id;
+    this.overlay = overlay;
+    this.left = LASTS;
+    this.up = this.lit = this.seen = this.copied = this.gone = false;
   }
   get one() {
     return notices().find(({ id }) => id === this.id);

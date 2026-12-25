@@ -82,13 +82,15 @@ const TAB_HEIGHT = 35;
 // pane there until 12/24, and the line went away under it and came back.
 
 // Files and Changes at the row's end, and how wide each is, with its name or as an icon alone.
+/** @type {[string, string, string][]} */
 const PANEL_SIDES = [
     ["files", "Files", "mods/tc-docs/file.svg"],
     ["changes", "Changes", "mods/tc-docs/git-branch.svg"],
   ],
   // Beside what one holds: what a page's button has in a sidebar as wide as Tommy keeps it, where they share all of its room.
   SIDE_PAD = 12;
-const sidePx = ([, label], named) => (named ? 2 * SIDE_PAD + ICON - 1 + BESIDE + drawnPx(label, TEXT) : TALL);
+const sidePx = (/** @type {[string, string, string]} */ [, label], named) =>
+  named ? 2 * SIDE_PAD + ICON - 1 + BESIDE + drawnPx(label, TEXT) : TALL;
 // The free stretch that moves the window, about as wide as a tab so it's hit without aiming, and what's left of it where
 // the row is too narrow for that, after one tab at `NARROW`, the button that lists them all and the panels' icons.
 const GRAB = 120,
