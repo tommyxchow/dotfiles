@@ -38,7 +38,7 @@ import {
 import { rowText, rowTint } from "./row-text.js";
 import { Counted, drawPiece, pageFont, reading, titled, titleSize, topsOf } from "./shared/page.js";
 import { hash, resolvePath, sectionOf } from "./shared/markdown.js";
-import { imageCopier } from "./shared/doc-images.js";
+import { imageCopier, pictureIn, waits } from "./shared/doc-images.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { count, day, momentTip, thousands } from "./shared/format.js";
 import { folderIn, textPx } from "./shared/lines.js";
@@ -749,17 +749,28 @@ export class Reader {
       id = `${path}|${block.src}`,
       known = page.images.get(id);
     if (known && !known.old) return known;
-    const asked = { ...known, old: false, loading: !known?.path };
+    const from = !panel.on && path ? under(panel.root, path) : null;
+    let now = { ...(known?.path || !from ? { ...known, loading: !known?.path } : waits(block.src, from)), old: false };
+    const asked = now;
     page.images.set(id, asked);
     cx.spawn(async (cx) => {
       // Another machine's pictures can't be read from here. With nothing to wait for, this is still
       // the draw that asked, when a redraw can't be.
-      if (panel.on || !path) await cx.sleep(0);
+      if (!from) await cx.sleep(0);
       const copy =
-        panel.on || !path
-          ? null
-          : await copyImage(block.src, under(panel.root, path), (ms) => cx.sleep(ms)).catch(() => null);
-      if (page.images.get(id) === asked) page.images.set(id, { ...copy, loading: false });
+        from &&
+        (await pictureIn(
+          copyImage,
+          block.src,
+          from,
+          (ms) => cx.sleep(ms),
+          (more) => {
+            if (known?.path || page.images.get(id) !== now) return;
+            page.images.set(id, (now = { ...now, ...more }));
+            cx.notify();
+          },
+        ));
+      if (page.images.get(id) === now) page.images.set(id, { ...copy, loading: false });
       cx.notify();
     });
     return asked;

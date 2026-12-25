@@ -8,6 +8,7 @@ import { AskCopies } from "./shared/ask-copies.js";
 import { imageCopier } from "./shared/doc-images.js";
 import { bigPicture } from "./shared/ask-picture.js";
 import { ICON, lookOf, raised } from "./shared/look.js";
+import { pictureBlock } from "./shared/page.js";
 
 // How tall it can be, so the choices under it stay in sight: less of a window that's short, as one with a larger interface is.
 const MOST = 120,
@@ -24,8 +25,8 @@ export class AskPictures extends AskCopies {
 
   // In a list, for none while it isn't read or is gone. `room` is how wide it can be, and `of` the question's id.
   draw(t, name, of, { picture }, room, press) {
-    const { path, size } = this.of(picture, t) ?? {};
-    if (!path || !size) return [];
+    const { path, size, gone, slow = false } = this.of(picture, t) ?? {};
+    if (!size || gone) return [];
     const id = `ask-picture-${name}`,
       up = bigPicture() === of,
       { corner, line } = lookOf(t),
@@ -33,6 +34,13 @@ export class AskPictures extends AskCopies {
     const scale = Math.min(1, (room - 2) / size.width, Math.max(LEAST, Math.min(MOST, tall * PART)) / size.height),
       wide = Math.round(size.width * scale),
       high = Math.round(size.height * scale);
+    // Its room, while its small copy is made, so the choices under it stay where they are.
+    if (!path)
+      return [
+        pictureBlock(t, id, wide + 2, high + 2, slow)
+          .mt(6)
+          .mb(8),
+      ];
     // No tooltip: over it, it'd cover the question, and under it the first choice.
     return [
       div()

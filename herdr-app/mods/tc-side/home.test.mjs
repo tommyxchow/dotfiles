@@ -2,7 +2,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { host, loadMod, find, findAll, focus_handle, nested, saidOf, text, theme } from "../../test/fake-host.mjs";
+import {
+  style,
+  host,
+  loadMod,
+  find,
+  findAll,
+  focus_handle,
+  nested,
+  saidOf,
+  text,
+  theme,
+} from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 
 const { HOME_ANSWERS, NEEDS, TO_SEND, WORK, homeData } = await loadMod("../shared/home-data.js");
@@ -690,6 +701,16 @@ test("a question's picture is under it in the Inbox, opens big beside the sideba
   assert.equal(row(), null, "not while it's closed");
   press(starts("question-row-"));
   assert.ok(row());
+  const room = () =>
+      findAll(side.render(cx), (n) => /ask-picture-/.test(n.elementId ?? "")).map((n) => style(n, "h"))[0],
+    known = inbox.pictures.known.get("/fake/home/docs/nav/two.png"),
+    itsRoom = room();
+  delete known.path;
+  assert.equal(room(), itsRoom, "its room is there while its small copy is made");
+  known.gone = true;
+  assert.equal(room(), undefined, "and none for one that's gone");
+  delete known.gone;
+  known.path = "ask-images/two.png";
   inbox.pictures.known.get("/fake/home/docs/nav/two.png").light = "ask-images/two-light.png";
   const was = theme(),
     drawnIn = (background, foreground) => {

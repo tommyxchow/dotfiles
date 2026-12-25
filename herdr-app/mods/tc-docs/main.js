@@ -212,7 +212,7 @@ import { budgetIn } from "./shared/usage.js";
 import { fitPages, pagesRow } from "./pages-row.js";
 import { BACK, GROW, ImageView } from "./image-view.js";
 import { Said } from "./said.js";
-import { pictureKind } from "./shared/doc-images.js";
+import { pictureIn, pictureKind, sameSize, waits } from "./shared/doc-images.js";
 import {
   Answers,
   bringBack,
@@ -3987,15 +3987,33 @@ export default class Docs extends View {
     const id = `${doc.key}|${block.src}`,
       known = this.images.get(id);
     if (known?.hash === doc.hash) return known;
-    const waiting = known ? { ...known, hash: doc.hash } : { hash: doc.hash, loading: true };
+    const waiting = known ? { ...known, hash: doc.hash } : { hash: doc.hash, ...waits(block.src, doc.path) };
     this.images.set(id, waiting);
     cx.spawn(async (cx) => {
-      let copy = null;
-      try {
-        copy = await copyImage(block.src, doc.path, (ms) => cx.sleep(ms));
-      } catch {
-        /* drawn as missing */
-      }
+      // How tall its piece is changes with its size.
+      const forget = () => {
+        const now = this.doc()?.key === doc.key ? this.doc() : doc;
+        now.blocks.forEach((b, i) => {
+          if (b.src === block.src) this.sizes.get(doc.key)?.pieces.delete(i + 1);
+        });
+      };
+      const copy = await pictureIn(
+        copyImage,
+        block.src,
+        doc.path,
+        (ms) => cx.sleep(ms),
+        (more) => {
+          if (known?.path || this.images.get(id)?.hash !== doc.hash) return;
+          const was = this.images.get(id),
+            held = this.holding();
+          this.images.set(id, { ...was, ...more });
+          if (!sameSize(was.size, more.size)) {
+            forget();
+            if (held) held.until = Math.max(held.until, Date.now() + HOLD);
+          }
+          cx.notify();
+        },
+      ); // Null is drawn as missing.
       if (this.images.get(id)?.hash !== doc.hash) return; // Saved again since.
       const held = this.holding();
       this.images.set(id, { hash: doc.hash, ...copy });
@@ -4005,10 +4023,7 @@ export default class Docs extends View {
       )
         return; // As it was, so nothing changes.
       if (waiting.loading) this.motion.arrive(`picture-${id}`, cx);
-      const now = this.doc()?.key === doc.key ? this.doc() : doc;
-      now.blocks.forEach((b, i) => {
-        if (b.src === block.src) this.sizes.get(doc.key)?.pieces.delete(i + 1);
-      }); // As tall as its picture now.
+      forget();
       if (held) held.until = Math.max(held.until, Date.now() + HOLD); // Its height comes with the next draw.
       cx.notify();
     });
@@ -8515,10 +8530,17 @@ export default class Docs extends View {
     const { all, at } = this.among(set),
       block = all[at]?.block;
     if (block) {
-      const { path = null, light = null, size = null, loading = false } = this.imageOf(block, set.doc, cx);
+      const {
+          path = null,
+          light = null,
+          size: its = null,
+          loading = false,
+          slow = false,
+        } = this.imageOf(block, set.doc, cx),
+        size = path && its;
       Object.assign(
         view,
-        { dark: path, light, size, loading, src: block.src, alt: block.alt },
+        { dark: path, light, size, loading, waits: slow && its, src: block.src, alt: block.alt },
         !size && { goal: null, view: null },
       );
     }

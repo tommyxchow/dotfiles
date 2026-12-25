@@ -18,6 +18,7 @@ import { SERIFS, facesOf } from "./serifs.js";
 import { linkTips } from "./link-spots.js";
 import { lit, checkOver, isStill, loadedIn } from "./motion.js";
 import { TEXT, ROW, ICON, CARD_RADIUS, FLOAT_PAD, FLOAT_RADIUS, UI_FONT, lookOf, nested } from "./look.js";
+import { OVER, PULSE } from "./skeleton.js";
 import { tipOn, tipRoom } from "./tip.js";
 import { hushed } from "./quiet.js";
 
@@ -117,8 +118,27 @@ const table = (t, id, block, child, page) =>
       );
 
 // What a picture that isn't there says, on the page and enlarged.
-export const noPicture = (alt, src, loading) =>
-  loading ? "Loading image…" : `Couldn't show the image ${alt ? `“${alt}”` : src}.`;
+export const noPicture = (alt, src) => `Couldn't show the image ${alt ? `“${alt}”` : src}.`;
+
+// The place of a picture that isn't there yet: nothing for a moment, then a light block that gives way as the picture `came`. One whose size isn't
+// known yet, which is for as long as its file takes to read, gets the shape of a window.
+const WINDOWED = 9 / 16;
+export const pictureBlock = (t, id, wide, high, shows) =>
+  div()
+    .id(`waits-${id}`)
+    .w(wide)
+    .h(high)
+    .flex_none()
+    .opacity(shows ? 1 : 0)
+    .transition("opacity", OVER)
+    .child(
+      div()
+        .id(`waits-${id}-pulse`)
+        .size_full()
+        // Lighter than a bar, since it's many times as large.
+        .child(div().size_full().rounded(8).bg(t.selected).opacity(0.6))
+        .when(shows && !isStill(), (e) => e.loop("opacity", PULSE)),
+    );
 
 // An image no wider than `width`, its height set from the file where that could be read.
 const drawn = (path, size, width) => {
@@ -688,7 +708,7 @@ const newDot = (t, id, says, top, big) =>
 // go past it, `reach` to the left and `past` to the right, and the pane's `height`, which a picture has to
 // fit in. A table too wide for all that scrolls sideways, from `left` before the text, the pane's edge, to
 // `bleed` after it. The last argument is what the mod adds:
-// - `onLink(url, cx)`, and `picture(block)` with an image's { path, light, size, loading }, which a click opens with `openPicture`. It fades in as its `came` turns true
+// - `onLink(url, cx)`, and `picture(block)` with an image's { path, light, size, loading, slow } (pictureIn in doc-images.js), which a click opens with `openPicture`. It fades in as its `came` turns true
 //   (its `id` says which), after `pressPicture` hears where on screen it is. `away` hides one that is flying,
 //   and `framed(el, { id, path, src, wide, high, opens })` adds to the box it's in, like a button. `high` is null where the file's size can't be read
 // - `fresh` puts the blue of what's new behind the whole piece, as freshFill has it. `freshNames` are the names in a header block whose values are new. `marks` and `found` are [from, to, color] in the piece's text
@@ -789,26 +809,27 @@ export function drawPiece(
     );
   }
   if (block.kind === "image") {
-    const { path, size, loading, came = true } = forTheme(picture(block), t);
-    if (!path)
+    const { path, size, loading, slow = false, came = true } = forTheme(picture(block), t);
+    if (!path && !loading)
       return div()
         .w(width)
         .py(8)
         .map(behind(8, 8))
         .text_size(16)
         .text_color(t.dim)
-        .child(noPicture(block.alt, block.src, loading));
+        .child(noPicture(block.alt, block.src));
     const { wide, out } = imageBox(size, across),
       said = captionOf(blocks, index, size),
       caption = said && plain(neat(block.alt)),
-      shown = size ? Math.min(size.width, wide - 2) : wide;
+      shown = size ? Math.min(size.width, wide - 2) : loading ? wide - 2 : wide,
+      high = size ? Math.round((shown * size.height) / size.width) : Math.round(shown * WINDOWED);
     return (
       div()
         .id(`image-${id}`)
         .ml(-out)
         .py(12)
         .map(behind(12, 12, { wide: Math.max(shown + 2, caption ? Math.min(width, textPx(caption, 13)) : 0), out }))
-        .when(Boolean(openPicture), (e) =>
+        .when(Boolean(openPicture && path), (e) =>
           e.cursor_pointer().on_click((_e, cx) => {
             openPicture({ path, size, alt: block.alt, id }, cx);
             cx.notify();
@@ -816,27 +837,44 @@ export function drawPiece(
         )
         // The edge keeps a dark screenshot from melting into a dark page.
         .child(
-          loadedIn(h_flex(), `came-${id}`, came).child(
-            framed(
-              div()
-                .id(`frame-${id}`)
-                .flex_none()
-                .rounded(8)
-                .border_1()
-                .border_color(t.border)
-                .when(away, (e) => e.opacity(0))
-                .when(Boolean(pressPicture), (e) => e.on_mouse_down("left", (e) => pressPicture(e.bounds)))
-                .child(drawn(path, size, wide - 2).rounded(7)),
-              {
-                id,
-                path,
-                src: block.src,
-                wide: shown,
-                high: size && (shown * size.height) / size.width,
-                opens: Boolean(openPicture),
-              },
-            ),
-          ),
+          !path
+            ? h_flex().child(pictureBlock(t, id, shown + 2, high + 2, slow))
+            : h_flex()
+                .relative()
+                .children(
+                  slow
+                    ? [
+                        div()
+                          .absolute()
+                          .top(0)
+                          .left(0)
+                          .child(pictureBlock(t, id, shown + 2, high + 2, !came)),
+                      ]
+                    : [],
+                )
+                .child(
+                  loadedIn(h_flex(), `came-${id}`, came).child(
+                    framed(
+                      div()
+                        .id(`frame-${id}`)
+                        .flex_none()
+                        .rounded(8)
+                        .border_1()
+                        .border_color(t.border)
+                        .when(away, (e) => e.opacity(0))
+                        .when(Boolean(pressPicture), (e) => e.on_mouse_down("left", (e) => pressPicture(e.bounds)))
+                        .child(drawn(path, size, wide - 2).rounded(7)),
+                      {
+                        id,
+                        path,
+                        src: block.src,
+                        wide: shown,
+                        high: size && (shown * size.height) / size.width,
+                        opens: Boolean(openPicture),
+                      },
+                    ),
+                  ),
+                ),
         )
         .when(Boolean(caption), (e) =>
           e.child(

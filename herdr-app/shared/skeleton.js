@@ -10,11 +10,11 @@ import { isStill, NEXT } from "./motion.js";
 export const SLOW = 400,
   LEAST = 300;
 // It gives its place to the words in one crossfade.
-const OVER = { duration: 200, easing: "ease-out" },
+export const OVER = { duration: 200, easing: "ease-out" },
   LATE = 100; // Herdr can start one late on a busy computer.
 // One slow pulse for all of a page, there and back. It redraws the page as long as it runs, which is fine only because a
 // skeleton is up for a moment.
-const PULSE = { from: 1, to: 0.55, period: 2400 };
+export const PULSE = { from: 1, to: 0.55, period: 2400 };
 // Each row is this much fainter than the one over it, which leaves room for so many.
 const FAINTER = 0.14;
 export const ROWS = 7;

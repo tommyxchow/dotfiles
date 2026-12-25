@@ -163,7 +163,7 @@ import {
 } from "./shared/page.js";
 import { atMost } from "./shared/at-most.js";
 import { codeBeside, codeFont, codeWords, codeWordsPx } from "./shared/code-font.js";
-import { imageCopier } from "./shared/doc-images.js";
+import { imageCopier, pictureIn, sameSize, waits } from "./shared/doc-images.js";
 import { floatBar } from "./shared/float-bar.js";
 import {
   WORDS_TALL,
@@ -1532,7 +1532,9 @@ export default class Files extends View {
     cx.notify();
     const drawn = () =>
       [null, ...page.blocks].every(
-        (block, i) => page.heights.has(i) && (block?.kind !== "image" || page.images.get(block.src)?.loading === false),
+        (block, i) =>
+          page.heights.has(i) &&
+          (block?.kind !== "image" || (page.images.get(block.src)?.loading === false && this.drawnAt?.pieces.has(i))),
       );
     for (let tries = 0; !drawn() && tries < 100; tries++) await cx.sleep(20);
     if (this.page === page) await scrollToTop(file.scroll, this.tops(), index + 1, cx);
@@ -1620,22 +1622,35 @@ export default class Files extends View {
     const { page, file } = this,
       known = page.images.get(block.src);
     if (known && !known.old) return known;
-    const asked = { ...known, old: false, loading: !known?.path };
+    const from = file.abs.replace(/\\/g, "/"),
+      asked = { ...(known?.path ? known : waits(block.src, from)), old: false };
     page.images.set(block.src, asked);
+    // It can be taller than it was, so where the pieces are waits for the next draw.
+    const put = (more, there = false) => {
+      const was = page.images.get(block.src);
+      page.images.set(block.src, more);
+      if (((!there || was.size) && sameSize(was.size, more.size)) || this.page !== page) return;
+      // Drawn again, and not forgotten: Herdr says how tall a piece is only when that changes.
+      page.blocks.forEach((b, i) => b.src === block.src && this.drawnAt?.pieces.delete(i + 1));
+    };
+    let now = asked;
     // Another machine's pictures can't be read from here.
     cx.spawn(async (cx) => {
       if (this.onOf(file)) await cx.sleep(0); // With nothing to wait for, this is still the draw that asked, when a redraw can't be.
       const copy = this.onOf(file)
         ? null
-        : await copyImage(block.src, file.abs.replace(/\\/g, "/"), (ms) => cx.sleep(ms)).catch(() => null);
-      if (page.images.get(block.src) === asked) page.images.set(block.src, { ...copy, loading: false });
-      // It's taller than its "Loading image…" was, so where the pieces are waits for the next draw.
-      if (copy?.path && !known?.path)
-        page.blocks.forEach((b, i) => {
-          if (b.src !== block.src) return;
-          page.was.set(i + 1, page.heights.get(i + 1));
-          page.heights.delete(i + 1);
-        });
+        : await pictureIn(
+            copyImage,
+            block.src,
+            from,
+            (ms) => cx.sleep(ms),
+            (more) => {
+              if (known?.path || page.images.get(block.src) !== now) return;
+              put((now = { ...now, ...more }));
+              cx.notify();
+            },
+          );
+      if (page.images.get(block.src) === now) put({ ...copy, loading: false }, true);
       cx.notify();
     });
     return asked;

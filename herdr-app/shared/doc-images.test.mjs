@@ -46,3 +46,72 @@ test("a picture shows its light copy in a light theme, and only one the script m
   }
   assert.equal(forTheme(null, LIGHT), null);
 });
+
+test("a picture says how big it is before its copy is made, and that it's slow only once it is", async () => {
+  const { pictureIn, waits, sizeOf } = await loadMod("../shared/doc-images.js"),
+    from = "/docs/a.md",
+    size = { width: 80, height: 40 };
+  const late = [],
+    sleep = () => new Promise((done) => late.push(done)),
+    told = [];
+  let made;
+  const slow = pictureIn(
+    (_src, _from, _sleep, sized) => {
+      sized(size);
+      return new Promise((done) => (made = done));
+    },
+    "one.png",
+    from,
+    sleep,
+    (now) => told.push([now.size, now.slow]),
+  );
+  assert.deepEqual(told, [[size, false]]);
+  late[0]();
+  await new Promise(setImmediate);
+  assert.deepEqual(told.at(-1), [size, true]);
+  made({ path: "copy.png", size });
+  assert.deepEqual(await slow, { path: "copy.png", size, slow: true }, "so its block fades as it comes");
+  const quick = await pictureIn(
+    async () => ({ path: "copy.png", size }),
+    "two.png",
+    from,
+    sleep,
+    () => told.push("no"),
+  );
+  assert.equal(quick.slow, false);
+  assert.equal(told.length, 2, "a quick one says nothing on the way");
+  assert.equal(
+    await pictureIn(
+      () => Promise.reject(new Error("gone")),
+      "three.png",
+      from,
+      sleep,
+      () => {},
+    ),
+    null,
+  );
+  assert.deepEqual(waits("never.png", from), { loading: true, size: null, slow: false });
+  assert.equal(sizeOf("/docs/never.png"), null);
+});
+
+test("a picture taken again at the same width and another height has its new room before its copy is made", async () => {
+  const { pictureIn } = await loadMod("../shared/doc-images.js"),
+    from = "/docs/a.md",
+    never = () => new Promise(() => {}),
+    ask = (size, tell) =>
+      pictureIn(
+        async (_src, _from, _sleep, sized) => {
+          sized(size);
+          return { path: "copy.png", size };
+        },
+        "again.png",
+        from,
+        never,
+        tell,
+      );
+  const told = [];
+  globalThis.tcPictureSizes.set("/docs/again.png", { width: 400, height: 100 }); // From the last time it was read.
+  await ask({ width: 400, height: 900 }, (now) => told.push(now.size.height));
+  assert.deepEqual(told, [900]);
+  globalThis.tcPictureSizes.clear();
+});

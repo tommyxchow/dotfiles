@@ -136,6 +136,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   which each keeps as sizes only, Home's for each of the last few sizes of its pane. The card at the sidebar's foot has them for each number of its own (`Wait.around`).
   To see what a panel shows while it loads, `hold 3` in `win.mjs` makes every `exec`, `hc` and `readTextFile` take 3 seconds longer, right after a start too. What a mod reads
   through `fs/promises` can't be held, so read it in the code: the list of docs, the activity log, the pictures.
+- **A picture in a doc has its room before it's there**: `pictureIn` in `shared/doc-images.js` says how big it is once its file is read, before its copy is made, and
+  remembers that for the next time, and `pictureBlock` in `shared/page.js` draws the block. One never seen before is taken for 16 by 9.
 - **A row in Activity has its card's headline**, out of the log alone (`atFirst` in `shared/gist.js`), so it's there at once.
   In the sidebar it's the longest short form of it that fits the row (`shared/short-title.js`): the first clause, a decision's answer before what was
   asked, or else a cut at a word with its dots. A clause goes without dots only when it just adds something, so a short title never claims more

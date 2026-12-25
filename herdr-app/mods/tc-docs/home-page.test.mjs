@@ -686,7 +686,11 @@ test("a question's picture has its real room before its smaller copy is made, on
   const its = new QuestionPictures(),
     works = [];
   let told = 0;
-  const cx = { notify: () => told++, sleep: async () => {}, spawn: (work) => works.push(work(cx)) },
+  const cx = {
+      notify: () => told++,
+      sleep: () => new Promise(() => {}),
+      spawn: (work) => works.push(work(cx)),
+    },
     ask = (name) => ({ key: name, picture: { file: `${dir}/${name}.png`, at: 1, index: 0 } }),
     room = (name) => {
       const el = its.draw(
