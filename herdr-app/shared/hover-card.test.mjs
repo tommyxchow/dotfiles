@@ -747,3 +747,251 @@ test("a height it had with other room doesn't say which side it goes on", async 
     globalThis.window = was;
   }
 });
+
+// A list that is a card itself, as the folded sidebar's are: the strip's cell at the left, its card beside it with rows `a` and `b`, and
+// what a row opens beside that. The pointer goes by where it is, and each part hears what Herdr would say of it.
+function cardInCard(tt) {
+  const holder = new HoverCards(undefined, 200),
+    cards = new HoverCards(),
+    waits = [],
+    was = globalThis.window,
+    boxes = {
+      strip: { x: 0, y: 0, width: 40, height: 60 },
+      other: { x: 0, y: 60, width: 40, height: 40 },
+      list: { x: 52, y: 0, width: 300, height: 300 },
+      a: { x: 56, y: 0, width: 292, height: 50 },
+      b: { x: 56, y: 50, width: 292, height: 50 },
+      about: { x: 364, y: 0, width: 340, height: 200 },
+    };
+  cards.standIn(holder);
+  let now = 5000,
+    over = new Set();
+  tt.mock.method(Date, "now", () => now);
+  tt.after(() => {
+    globalThis.window = was;
+  });
+  const cx = { notify() {}, timer: { after: (ms, fn) => waits.push({ at: now + ms, fn }) } },
+    holds = (id, { x, y }) => {
+      const b = boxes[id];
+      return x >= b.x && x < b.x + b.width && y >= b.y && y < b.y + b.height;
+    },
+    list = () => holder.on === "strip" && holder.warm,
+    about = () => list() && cards.on && cards.warm;
+  const row = (id) => cards.card(id, t, "row", () => `about ${id}`, { beside: true }),
+    cell = (id) =>
+      holder.card(id, t, "cell", () => (id === "strip" ? div().children(["a", "b"].map(row)) : "other"), {
+        beside: true,
+      });
+  const hears = (id, of, on) => of().handlers.on_hover(on, cx),
+    inside = (el, id) => findAll(el, (n) => n.elementId === `${id}-inside`)[0];
+  const r = {
+    holder,
+    cards,
+    cx,
+    frame: screen(() => div().children(["strip", "other"].map(cell)), cx),
+    up: () => [holder.up && holder.on, holder.up && cards.up && cards.on].filter(Boolean).join(" "),
+    to: (x, y) => {
+      const position = { x, y };
+      globalThis.window = { ...was, mouse_position: () => position };
+      const on = new Set(
+        about() && holds("about", position)
+          ? ["about"]
+          : list() && holds("list", position)
+            ? ["list", ...["a", "b"].filter((id) => holds(id, position))]
+            : ["strip", "other"].filter((id) => holds(id, position)),
+      );
+      if (about()) cards.moved(cards.on, { position, bounds: boxes.about }, cx);
+      if (holder.on && holder.warm) holder.moved(holder.on, { position, bounds: boxes.list }, cx);
+      const of = {
+        strip: () => cell("strip"),
+        other: () => cell("other"),
+        a: () => row("a"),
+        b: () => row("b"),
+        list: () => inside(cell("strip"), "strip"),
+        about: () => inside(row(cards.on), cards.on),
+      };
+      const before = over;
+      over = on;
+      for (const id of before) if (!on.has(id) && of[id]()) hears(id, of[id], false);
+      for (const id of on) {
+        if (!before.has(id)) hears(id, of[id], true);
+        if (!["list", "about"].includes(id)) of[id]().handlers.on_mouse_move({ position, bounds: boxes[id] }, cx);
+      }
+    },
+    line: ([x, y], [toX, toY], ms) => {
+      const steps = Math.ceil(ms / 16);
+      for (let i = 1; i <= steps; i++) {
+        r.pass(16);
+        r.to(x + ((toX - x) * i) / steps, y + ((toY - y) * i) / steps);
+      }
+    },
+    pass: (ms) => {
+      const until = now + ms;
+      for (;;) {
+        const due = waits.filter((w) => w.at <= until).sort((a, b) => a.at - b.at)[0];
+        if (!due) break;
+        waits.splice(waits.indexOf(due), 1);
+        now = due.at;
+        due.fn(cx);
+      }
+      now = until;
+    },
+    // On the strip, across to row `a`, and its card is up.
+    open: () => {
+      r.to(20, 20);
+      r.pass(300);
+      assert.equal(r.up(), "strip");
+      r.line([20, 20], [200, 25], 120);
+      r.pass(300);
+      assert.equal(r.up(), "strip a", "as soon as the list itself came, since that was asked for already");
+    },
+  };
+  return r;
+}
+
+test("a row in a card opens its own card, and the two stay up while the pointer is on either", (tt) => {
+  const r = cardInCard(tt);
+  r.open();
+  r.to(200, 75);
+  r.pass(50);
+  assert.equal(r.up(), "strip b", "down the list it changes at once");
+  r.line([200, 30], [420, 100], 200);
+  r.pass(3000);
+  assert.equal(r.up(), "strip a", "and across to it, over the gap");
+  r.line([420, 100], [200, 75], 200);
+  r.pass(3000);
+  assert.equal(r.up(), "strip b", "and back on the list");
+});
+
+test("a row's card in a card is reached on a slant over the rows under it, slowly too", (tt) => {
+  const r = cardInCard(tt);
+  r.open();
+  r.line([200, 25], [420, 150], 1200);
+  assert.equal(r.up(), "strip a");
+  r.pass(3000);
+  assert.equal(r.up(), "strip a");
+});
+
+test("off both, a card and the one it stands in go together", (tt) => {
+  const r = cardInCard(tt);
+  r.open();
+  r.line([200, 25], [420, 100], 200);
+  r.pass(1000);
+  r.to(900, 700);
+  r.pass(250);
+  assert.equal(r.holder.up, r.cards.up);
+  r.pass(100);
+  assert.equal(r.up(), "");
+  assert.deepEqual([r.holder.warm, r.cards.warm], [false, false]);
+});
+
+test("another cell of the strip takes the row's card down with the list it was in", (tt) => {
+  const r = cardInCard(tt);
+  r.open();
+  r.line([200, 25], [20, 80], 200);
+  r.pass(400);
+  assert.equal(r.holder.on, "other");
+  assert.equal(r.cards.on, null);
+  r.line([20, 80], [20, 20], 100);
+  r.pass(1000);
+  assert.equal(r.up(), "strip", "and it doesn't come back by itself");
+});
+
+test("a row that goes with the pointer on its card leaves the list to close as it would have", (tt) => {
+  const r = cardInCard(tt);
+  r.open();
+  r.line([200, 25], [420, 100], 200);
+  r.pass(1000);
+  r.cards.reset();
+  r.to(421, 100);
+  r.to(600, 400);
+  r.pass(1000);
+  assert.equal(r.holder.warm, false);
+});
+
+test("the words of a control in a row's card leave the list it's in up", (tt) => {
+  const r = cardInCard(tt);
+  r.open();
+  r.line([200, 25], [420, 100], 200);
+  r.pass(500);
+  r.holder.tips = r.cards.tips = { over: new Map([["button", {}]]), cards: new Set([r.holder, r.cards]) };
+  r.holder.turned(r.cx);
+  r.cards.turned(r.cx);
+  r.pass(3000);
+  assert.equal(r.up(), "strip a");
+});
+
+test("words selected in a row's card, past its edge, keep the list up as well", (tt) => {
+  const r = cardInCard(tt);
+  r.open();
+  r.line([200, 25], [420, 100], 200);
+  r.pass(500);
+  findAll(
+    r.cards.card("a", t, "row", () => "about a", { beside: true }),
+    (n) => n.elementId === "a-inside",
+  )[0].handlers.on_mouse_down.left?.({}, r.cx);
+  r.cards.pressed = true;
+  r.cards.leave("a", "card", r.cx);
+  r.pass(3000);
+  assert.equal(r.up(), "strip a");
+  r.cards.letGo(r.cx);
+  r.pass(1000);
+  assert.equal(r.holder.warm, false);
+});
+
+test("next to a list of another view, one that's up gives its place at once, and one the pointer is on its way to keeps it", (tt) => {
+  const waits = [],
+    beside = new Set(),
+    make = (id) => {
+      const cards = new HoverCards(undefined, 200);
+      cards.nextTo(beside);
+      cards.redraw = () => {};
+      const draw = () => cards.list(id, "cell", "top_left", () => div().id(`${id}-list`));
+      return { cards, to: (on) => given((cx) => draw().handlers.on_hover(on, cx)) };
+    };
+  let now = 5000;
+  tt.mock.method(Date, "now", () => now);
+  // As Herdr's, each is good for the one call it's given to.
+  const given = (call) => {
+      let over = false;
+      call({
+        notify() {},
+        timer: {
+          after: (ms, fn) => {
+            assert.ok(!over, "cx is no longer valid");
+            waits.push({ at: now + ms, fn });
+          },
+        },
+      });
+      over = true;
+    },
+    pass = (ms) => {
+      const until = now + ms;
+      for (;;) {
+        const due = waits.filter((w) => w.at <= until).sort((a, b) => a.at - b.at)[0];
+        if (!due) break;
+        waits.splice(waits.indexOf(due), 1);
+        now = due.at;
+        given(due.fn);
+      }
+      now = until;
+    },
+    [one, two] = [make("one"), make("two")];
+  one.to(true);
+  pass(150);
+  assert.equal(one.cards.up, false);
+  pass(200);
+  assert.equal(one.cards.up, true);
+  one.to(false);
+  two.to(true);
+  pass(150);
+  assert.deepEqual([one.cards.warm, two.cards.up], [false, true]);
+  two.to(false);
+  one.to(true);
+  two.cards.going = () => true;
+  pass(100);
+  assert.deepEqual([one.cards.warm, two.cards.warm], [false, true]);
+  two.cards.going = () => false;
+  pass(60);
+  assert.deepEqual([one.cards.warm, two.cards.warm], [true, false], "once it isn't any more");
+});

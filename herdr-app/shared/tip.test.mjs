@@ -376,3 +376,29 @@ test("one that has only a lesson says nothing once it's known, until the pointer
   assert.equal(r.says(), "Nothing goes out until you press Send");
   untaught();
 });
+
+test("in a card, a control's words come as soon as anywhere, though the pointer still moves a little", () => {
+  const r = view(),
+    cards = {
+      up: true,
+      warm: true,
+      on: "a",
+      rows: new Map(),
+      onCard: true,
+      going: () => true,
+      clears: () => null,
+      turned() {},
+    };
+  r.at(0, 0);
+  r.popup();
+  r.motion.tips.cards.add(cards);
+  r.at(210, 410);
+  r.pass(600);
+  assert.equal(r.says(), "pin words");
+  r.at(0, 0);
+  r.pass(1000);
+  cards.onCard = false;
+  r.at(210, 410);
+  r.pass(600);
+  assert.equal(r.says(), "", "on its way to a card, it only crosses them");
+});
