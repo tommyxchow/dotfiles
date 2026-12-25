@@ -181,6 +181,7 @@ import {
   pop,
   putOut,
 } from "./shared/motion.js";
+import { staysShut } from "./shared/stays-shut.js";
 import { tipOn } from "./shared/tip.js";
 import { decidedOn } from "./shared/today.js";
 import { YOURS } from "./shared/work-states.js";
@@ -197,7 +198,8 @@ import { dressedAs, wornIn } from "./shared/who.js";
 
 const TITLE = "Inbox",
   TITLE_PX = textPx(TITLE, TEXT) - 4, // As it's drawn: this short, the guess is that much too wide.
-  FOLDED = "answer.folded";
+  FOLDED = "answer.folded",
+  HAD = "answer.had"; // What needed you when you folded it.
 // What you answered lately, as Activity calls it: how many it lists, and from how many days, as Activity's page looks back.
 const PICKS_MS = 1000,
   LAST = "inbox.last", // localStorage: what the log last had to say here.
@@ -938,6 +940,7 @@ export class Inbox {
     if (loading()) return;
     this.answering.closeAgain();
     if (!this.today) return;
+    this.opensAgain(cx);
     const { docs } = this.inTab(),
       onHome = pagesIn(focused()?.tab).some((pane) => keptPage(pane) === "home");
     const isNew = this.picks.look(this.today, this.every, {
@@ -2032,6 +2035,32 @@ export class Inbox {
     return listed(this.answers()) && localStorage.getItem(FOLDED) === "true";
   }
 
+  // Folded, it opens again for what wasn't in it by then (stays-shut.js), though not under the pointer. While HQ is closed nothing says whether a
+  // question of its is still asked, so those are no news once it's back.
+  opensAgain(cx) {
+    const hq = hqTerminal();
+    if (loading() || (hq && this.board === undefined) || this.split.still.over.size || !this.folded()) return;
+    const answers = this.answers(),
+      needs = needsIn(answers);
+    let had = null;
+    try {
+      had = JSON.parse(localStorage.getItem(HAD));
+    } catch {}
+    const isKnown = (names) => names.some((name) => had.includes(name)),
+      left = Array.isArray(had)
+        ? staysShut(
+            [...new Set([...had, ...needs.filter(isKnown).flat()])], // Under every name it has by now.
+            needs.flat(),
+            (key) => (hq ? !/^request /.test(key) : /^(?:agent|doc) /.test(key)),
+          )
+        : needs.flat();
+    if (left && JSON.stringify(left) === JSON.stringify(had)) return;
+    if (left) return localStorage.setItem(HAD, JSON.stringify(left));
+    localStorage.setItem(FOLDED, "false");
+    this.motion?.fold(ALL, true, cx, this.tall());
+    cx.notify();
+  }
+
   // `all` is for the card, which has no folding.
   rows(t, width, all = false, cx = null) {
     this.laid = [];
@@ -2497,6 +2526,7 @@ export class Inbox {
           if (this.took && isTwice(e)) return;
           this.took = false;
           localStorage.setItem(FOLDED, String(!closed));
+          if (!closed) localStorage.setItem(HAD, JSON.stringify(needsIn(answers).flat()));
           motionOf(t)?.fold(ALL, closed, cx, this.tall());
           cx.notify();
         }
@@ -4395,6 +4425,17 @@ const unfold = () => {
   localStorage.setItem(FOLDED, "false");
   toggleSidebar();
 };
+// What each thing that needs you is known by. One of HQ's goes without its words, which HQ can change, and one that a doc asks too has the doc's
+// key as well, so it's no news as HQ takes it up. A doc's own can have no number, or one its last round had.
+const needsIn = ({ only, stopped, waiting, docs, requests }) => [
+  ...[only, ...stopped].filter(Boolean).map(({ address }) => [`agent ${address}`]),
+  ...waiting.map(({ boardKey, id, who, path, doc, key }) => [
+    ...(!boardKey || doc ? [`doc ${path} ${key}`] : []),
+    ...(boardKey ? [`question ${id} ${who ?? ""} ${path ?? ""}`] : []),
+  ]),
+  ...docs.map(({ path }) => [`doc ${path}`]),
+  ...requests.map(({ number, went }) => [`request ${number} ${went}`]),
+];
 // Whether it has rows to fold.
 const listed = ({ stopped, shown, docs, requests, settled, checked, away, older, comments, aside }) =>
   [stopped, shown, docs, requests, settled, checked, away, comments].some((some) => some.length) ||

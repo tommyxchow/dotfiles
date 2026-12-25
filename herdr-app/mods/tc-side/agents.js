@@ -119,6 +119,7 @@ import {
   whenOf,
 } from "./shared/steps-view.js";
 import { asksFor } from "./shared/stalls.js";
+import { staysShut } from "./shared/stays-shut.js";
 import { tipOn } from "./shared/tip.js";
 import { tell, toldKept } from "./shared/tell.js";
 import {
@@ -393,17 +394,20 @@ function helperChoices() {
     return {};
   }
 }
-// The other groups folded, as Idle and Working are kept. What needs you or went wrong opens again with the
-// window, since those are the two not to miss.
-const REOPENS = new Set(["status-blocked", "status-wrong"]);
+// The other groups folded, as Idle and Working are kept: each one's id, with who in it needed you or went wrong by then (stays-shut.js), or null
+// until that's known. One kept before 2026-12-25 is its id alone.
 const foldedGroups = () => {
+  /** @type {Map<string, string[] | null>} */
+  const folded = new Map();
   try {
     const kept = JSON.parse(localStorage.getItem("groups.folded") ?? "[]");
-    return new Set(Array.isArray(kept) ? kept : []);
-  } catch {
-    return new Set();
-  }
+    for (const one of Array.isArray(kept) ? kept : [])
+      Array.isArray(one) ? folded.set(one[0], one[1]) : folded.set(one, null);
+  } catch {}
+  return folded;
 };
+// The two not to miss, which open their group again.
+const MATTERS = new Set(["blocked", "wrong"]);
 const saveHelperChoices = (choices) => localStorage.setItem("helpers.folded", JSON.stringify(choices));
 
 // They show until the person folds them, and a helper that needs you always shows.
@@ -1906,6 +1910,34 @@ export class AgentList {
     return counts;
   }
 
+  keepFolded() {
+    if (this.persist) localStorage.setItem("groups.folded", JSON.stringify([...this.folded]));
+  }
+  // One that needs you or went wrong opens the group it lands in, and so does one that did, was put right and is back.
+  opensAgain(t, groups, mattersIn) {
+    let isOther = false;
+    for (const group of groups) {
+      const had = this.folded.get(group.id);
+      if (had === undefined) continue;
+      const matters = mattersIn(group),
+        left = had ? staysShut(had, matters, () => true) : matters;
+      if (left === had) continue;
+      isOther = true;
+      if (left) this.folded.set(group.id, left);
+      else {
+        this.folded.delete(group.id);
+        t.motion.fold(`rows-${group.id}`, true, t.motion.cx);
+      }
+    }
+    // The last one in it has gone, and the group with it.
+    for (const [id, had] of this.folded)
+      if (had?.length && !groups.some((group) => group.id === id)) {
+        isOther = true;
+        this.folded.set(id, []);
+      }
+    if (isOther) this.keepFolded();
+  }
+
   // Folded, no row is drawn to say which of them you've opened.
   folds({ ordered }) {
     this.slides.forget();
@@ -1959,6 +1991,17 @@ export class AgentList {
         : state === "working"
           ? this.workingOpen
           : !this.folded.has(id));
+    const mattersIn = ({ members }) =>
+      members.flatMap(({ agent: a }) =>
+        [
+          { address: a.address, status: a.status },
+          ...helpers.get(a.address).map(({ terminal, status }) => ({ ...terminal, status })),
+        ]
+          .filter(({ status }) => status && MATTERS.has(groupOf(status)))
+          .map(({ address, status }) => `${address} ${groupOf(status)}`),
+      );
+    // Not under the pointer, where rows would move as you press one.
+    if (!this.within && !loading() && !this.still?.over.size) this.opensAgain(t, groups, mattersIn);
     // Only the sidebar's own list has rows that slide.
     const slides = this.views && !this.within ? this.slides : null;
     if (slides) {
@@ -2028,10 +2071,9 @@ export class AgentList {
           this.workingOpen = !open;
           if (this.persist) localStorage.setItem("working.open", String(this.workingOpen));
         } else {
-          if (open) this.folded.add(id);
+          if (open) this.folded.set(id, mattersIn(group));
           else this.folded.delete(id);
-          if (this.persist)
-            localStorage.setItem("groups.folded", JSON.stringify([...this.folded].filter((one) => !REOPENS.has(one))));
+          this.keepFolded();
         }
         t.motion.fold(`rows-${id}`, !open, cx);
         cx.notify();

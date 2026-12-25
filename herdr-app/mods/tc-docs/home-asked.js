@@ -44,6 +44,7 @@ import {
 } from "./shared/request-do.js";
 import { pasted, stepList } from "./shared/request-parts.js";
 import { draftOf, notesOut } from "./shared/request-notes.js";
+import { staysShut } from "./shared/stays-shut.js";
 import { PEEK, forget, peek, pictureOf } from "./asked-pictures.js";
 import { docLink } from "./docs.js";
 import { NEW, goTo, heading, pressable, section, unreadDot } from "./home-parts.js";
@@ -201,7 +202,10 @@ const cameTo = (id, ask) => (id === "new" ? ask.at : ask.went),
 const isOver = ({ open, at, had }, id, all, looked) =>
   open
     ? looked.it?.since > at - SAVE_MS && all.some((ask) => cameTo(id, ask) > at)
-    : all.some((ask) => !had.includes(keyIn(id, ask)));
+    : !staysShut(
+        had,
+        all.map((ask) => keyIn(id, ask)),
+      );
 
 export function askedIn(asks, by, firsts, hand = new Map(), now = Date.now()) {
   const { looked } = by,
