@@ -22,7 +22,7 @@ The other hints:
 
 To end one by hand, or when I say to close a session, which covers the session and nothing more, even when its worktree is clean:
 
-1. Run `quit.sh --look <t>` from this skill's folder on it and on each agent it started. When one prints `typed`, words wait unsent in that input, or it can't be read, so stop here and tell me. Then read its close for anything it left running for someone else, like an editor or a server. Its own shell's processes die with it, so have it restart those with `hc run --bg --outlive-parent` first.
+1. Run `quit.sh --look <t>` from this skill's folder on it and on each agent it started. When one prints `typed`, unsent words may wait in that input, so stop here and tell me. Then read its close for anything it left running for someone else, like an editor or a server. Its own shell's processes die with it, so have it restart those with `hc run --bg --outlive-parent` first.
 2. Stop its child terminals (their `parent` in `hc ls --json` is the worker) and, in its own worktree with no live session in it, run `orphans.sh --end <its folder> <its pid> <its address> <the terminals you stopped>` from this skill's folder, with the `pid` from `hc get <t> --json`.
 3. Note its address, like `t7n`, never its name, so your wait doesn't wake for its exit: `echo "<address> $(date +%s)" >>~/.local/state/hq/ended`.
 4. Run `quit.sh <t>`, then `hc rm <t>`, and move its close file to `closes-archive/<name>-<when>.md`. When it prints `typed`, someone has typed there since and it was left open: take its line back out of `ended` and tell me.
@@ -66,7 +66,7 @@ It is a worker like the retro's, with `--doc "retro/Look back <date>.md"` and th
 
 ## Leftovers and deletions
 
-An `orphan` line names a process a worker started outside `hc` and left running where no live terminal works. Tell me each one with its folder and age, and stop it only on my yes, with `orphans.sh --stop <pid>`, which ends that one and what runs under it if the listing would still name it. Never use `taskkill //T`: it goes by each parent's number, which Windows gives out again, so it can close my own window. A test window's leftover core ends by itself.
+An `orphan` line names a process a worker started outside `hc` and left running where no live terminal works. Tell me each one with its folder and age, and stop it only on my yes, with `orphans.sh --stop <pid>`, which ends that one and what runs under it if the listing would still name it. Never use `taskkill //T`: Windows gives a parent's number out again, so it can close my own window. A test window's leftover core ends by itself.
 
 **Idle leftovers go without asking (2026-12-13).** Once you have checked it is idle, remove an empty Herdr space a worker left, with no terminal running in it, and a dev server outside `hc` that has run over a day and that no live worker's close or board line names. Say once, in one line, what you removed.
 

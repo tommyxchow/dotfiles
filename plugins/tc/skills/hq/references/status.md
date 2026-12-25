@@ -19,4 +19,4 @@ Each row is one PR, or one piece of work with no PR yet, like a ticket in prep o
 
 After it, give each row that needs me one line saying what I have to do, with the full PR link, since the block is too narrow for it. Then say what else is running that has no row, like a research worker. End as Messages to me in `SKILL.md` says.
 
-When I ask to see a worker, bring it up with `herdr-app do terminal.peek --terminal <t>`, which opens it over my tab, the same as my click, rather than telling me where it is. Pressing `keep` there gives it a tab and its own row, and closing that tab ends it.
+When I ask to see a worker, open it beside you with `side.mjs show <t>` (`reaching.md`), rather than telling me where it is.
