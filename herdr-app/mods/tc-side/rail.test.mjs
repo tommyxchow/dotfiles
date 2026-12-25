@@ -1,7 +1,7 @@
 // The folded sidebar's cells for the sections under its agents (rail.js, `cells` in sections.js).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { find, findAll, focus_handle, host, loadMod, nested, style, text } from "../../test/fake-host.mjs";
+import { find, findAll, focus_handle, host, loadMod, nested, style, text, theme } from "../../test/fake-host.mjs";
 import "../../test/named-parts.mjs";
 
 const { SECTION_ICONS } = await loadMod("tc-side/section-icons.js"),
@@ -120,4 +120,35 @@ test("in a window too short for every cell they stand right under each other, an
   assert.equal(room(500), undefined);
   assert.equal(room(3 * 16 - 1), undefined, "they close up first");
   assert.equal(room(30), 30);
+});
+
+test("the agents' counts and the sections have room between them, the first thing to go in a short window", async () => {
+  const { side } = await strip([]),
+    { GROUP, stacked } = await import("../../shared/folded.js"),
+    draw = (counts, room = null) => {
+      const el = side.rail.render(theme(), {
+        counts,
+        cells: [{ id: "prs", name: "PRs", icon: "prs.svg", count: 0 }],
+        list: () => [],
+        unfold() {},
+        roomFor: () => room,
+      });
+      return [
+        side.rail.tall,
+        findAll(el, (n) => n.calls?.some(([call, px]) => call === "h" && px[0] === GROUP - 1)).length,
+      ];
+    };
+  assert.deepEqual(draw({ working: 1 }), [stacked(2) + GROUP, 1]);
+  assert.deepEqual(draw({}), [stacked(1), 0]);
+  assert.equal(draw({ working: 1 }, 31)[1], 0);
+});
+
+test("a right click on a row closes the list with its card, since its menu would open under them", async () => {
+  const changed = { ...work("e", "lines", "lines-shop"), url: null, folder: "C:/repos/shop" },
+    { side, cx, at, point } = await strip([{ ...folder, rows: [changed] }]);
+  point("folder");
+  at("row-work-lines-shop").handlers.on_hover(true, cx);
+  at("work-lines-shop").handlers["on_mouse_down right"]({ position: { x: 90, y: 400 } }, cx);
+  assert.equal(host.ran.filter(([name]) => name === "openOverlay").length, 1);
+  assert.deepEqual([side.rail.cards.on, side.sections.cards.on, at("rail-folder-beside")], [null, null, null]);
 });

@@ -10,7 +10,7 @@ import { SECTION_ICONS } from "./section-icons.js";
 import { grownRoom } from "./sidebar.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { figures, figuresPx } from "./shared/figures.js";
-import { BETWEEN, CELL, GLYPH, stacked } from "./shared/folded.js";
+import { BETWEEN, CELL, GLYPH, GROUP, stacked } from "./shared/folded.js";
 import { ICON, RAIL_W, TEXT, lookOf } from "./shared/look.js";
 import { lights, pop } from "./shared/motion.js";
 import { stateColor, stateMark } from "./shared/work-states.js";
@@ -42,10 +42,14 @@ export class Rail {
     const agents = Boolean(rows.length || idle || face);
     const crew = Math.max(rows.length, agents ? 1 : 0) + (holding ? 1 : 0),
       many = crew + cells.length;
-    this.tall = many && stacked(many);
+    // The agents' counts are one thing to the pointer, and each section one of its own, so they're two groups.
+    const apart = crew && cells.length ? GROUP : 0;
+    this.tall = many && stacked(many) + apart;
     const room = roomFor(this.tall);
     if (!many) return null;
-    const cell = room === null ? CELL : Math.max(LINE, Math.min(CELL, Math.floor((room + BETWEEN) / many) - BETWEEN));
+    const cell =
+        room === null ? CELL : Math.max(LINE, Math.min(CELL, Math.floor((room - apart + BETWEEN) / many) - BETWEEN)),
+      tall = many * (cell + BETWEEN) - BETWEEN;
     // Every mark in one column and every number in the next, as wide as the widest.
     const wide = Math.ceil(
       Math.max(
@@ -118,9 +122,17 @@ export class Rail {
         .flex_none()
         .gap(BETWEEN)
         // In the shortest windows a day with every section can be too much even with no room between them.
-        .when(room !== null && many * (cell + BETWEEN) - BETWEEN > room, (el) => el.max_h(room).overflow_y_scroll())
+        .when(room !== null && tall > room, (el) => el.max_h(room).overflow_y_scroll())
         .children([
           ...(crewCell ? [hangs(AGENTS, crewCell, crew * (cell + BETWEEN) - BETWEEN, AGENTS)] : []),
+          // It's the first to go where there's no room for it.
+          ...(apart && (room === null || tall + apart <= room)
+            ? [
+                div()
+                  .h(apart - BETWEEN)
+                  .flex_none(),
+              ]
+            : []),
           ...cells.map(({ id, name, icon, tone, count }) => {
             const [mark, words] = tones[tone] ?? [t.muted, t.foreground];
             return hangs(
