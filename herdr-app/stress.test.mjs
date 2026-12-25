@@ -23,6 +23,7 @@ import {
   installsOf,
   neverShown,
   onlyThese,
+  pressedIn,
   REAL,
   sweepOf,
   sweeper,
@@ -148,6 +149,34 @@ test("a sweep fails when draws are slow in every try, on one cut off, a panel dr
   assert.match(sweepOf({ name: "Over it", of }, [aTry(fine, 0)]).says, /^MISS/);
 });
 
+test("a press counts by how long the window stands still, each by its best try, and one that hits nothing in any try fails", () => {
+  const of = ["tc-docs", "tc-docs rows"],
+    press = (freeze, panels = { "tc-docs rows": took([9]) }) => ({ freeze, panels }),
+    says = (...tries) =>
+      sweepOf(
+        { name: "Opening it", of, presses: [] },
+        tries.map((steps) => pressedIn(steps, of)),
+      ).says;
+  const slow = [press(0), press(40), press(400), press(48)],
+    fine = [press(0), press(40), press(45), press(48)],
+    nothing = press(40, { "tc-side top": took([9]) });
+  assert.match(
+    says(slow, slow, slow),
+    /^OVER .*still for 400ms.*each: <34, 40, 400, 48/,
+    "one page that's always slow",
+  );
+  assert.match(says(slow, fine), /^ok .*still for 48ms/);
+  assert.match(says([press(70), press(70)], [press(40), press(44)]), /^ok /, "the computer was at something else");
+  assert.match(says([press(0), press(0)]), /still for under 34ms/);
+  assert.match(says([press(40), nothing], [press(40), nothing]), /^MISS .*press 2 hit nothing/);
+  assert.match(
+    says([press(40), nothing], [press(44), press(41)]),
+    /^ok .*each: 40, 41/,
+    "a window that was busy just then",
+  );
+  assert.match(says([press(40, { "tc-docs": took([9], { cut: 1 }) })]), /^OVER .*cut off/);
+});
+
 test("typing is one try of every letter's draws, and one that never showed a letter says nothing", () => {
   const step = (ms, more) => ({ panels: { "tc-docs": took([ms]) }, ...more }),
     word = (...steps) => sweepOf({ name: "Typing", of: ["tc-docs"], types: "type" }, [typedIn(steps)]);
@@ -198,8 +227,17 @@ test("only the screens a change draws are timed, and none for a test or a script
   const names = (...files) => sweepsFor(files).map(({ name }) => name);
   assert.deepEqual(names("stress.mjs", "mods/tc-docs/panel.test.mjs", "mods/tc-side/badge.mjs"), []);
   assert.deepEqual(names("mods/tc-files/main.js"), ["Over Files"]);
-  assert.deepEqual(names("mods/tc-docs/home-hq.js"), ["Over Home", "Over the Agents page", "Over the agents' table"]);
-  assert.deepEqual(names("mods/tc-docs/activity-month.js"), ["Over a week", "Over a month"]);
+  assert.deepEqual(names("mods/tc-docs/home-hq.js"), [
+    "Over Home",
+    "Over the Agents page",
+    "Over the agents' table",
+    "Opening a row on Home",
+  ]);
+  assert.deepEqual(names("mods/tc-docs/activity-month.js"), [
+    "Over a week",
+    "Over a month",
+    "Opening a row in Activity",
+  ]);
   assert.ok(names("mods/tc-docs/main.js").includes("Typing in the list of docs"));
   assert.ok(talksIn(["shared/one-read.js"]) && talksIn(["mods/tc-side/agents.js"]));
   assert.ok(!talksIn(["shared/look.js", "mods/tc-side/badge.mjs", "mods/tc-docs/main.js"]));
@@ -250,6 +288,7 @@ function aWindow({ answers = () => true } = {}) {
     const slow = Array(6).fill(its.main ? 20 : 30);
     return {
       moved: 90,
+      freeze: its.main ? 60 : 90,
       panels: Object.fromEntries(
         SWEEPS.flatMap(({ of }) => of)
           .filter((panel) => sees(panel.split(" ")[0]))
@@ -268,7 +307,13 @@ function aWindow({ answers = () => true } = {}) {
           its.main = from === here;
           its.swaps++;
         },
-        sweep: sweeper({ steps: async (list) => list.map(does), say: async () => {}, to: async () => {}, zoom: 1 }),
+        sweep: sweeper({
+          steps: async (list) => list.map(does),
+          say: async () => {},
+          to: async () => {},
+          zoom: 1,
+          rest: async () => {},
+        }),
       }),
   };
 }
@@ -280,7 +325,8 @@ test("every screen is on screen again when it's timed with main's code, whicheve
   assert.equal(stopped, undefined);
   assert.equal(its.swaps, 2, "main's, and this code's once more");
   assert.equal(out.length, SWEEPS.length);
-  for (const { says } of out) assert.match(says, /within 30ms.*main's: 20ms/);
+  for (const { one, says } of out)
+    assert.match(says, one.presses ? /still for 90ms.*main's: 60ms/ : /within 30ms.*main's: 20ms/);
   assert.equal(its.search, false, "the search is closed again");
   // A page that has more than one look keeps the last one, so each says which it's about.
   for (const page of ["agents", "activity"])

@@ -879,6 +879,37 @@ export const SWEEPS = [
     types: "type",
     after: { name: "", what: "type", args: [""] },
   },
+  { name: "Over the page buttons", x: [16, 470], y: [26, 30], of: ["tc-side top", "tc-side rows"], whole: 16 }, // Their row, in 3ms.
+  // Each spot is pressed twice, so all is back as it was: Spaces, and then the agents at work.
+  {
+    name: "Folding in the sidebar",
+    presses: [153, 153, 405, 405].map((y) => [62, y]),
+    of: ["tc-side agents", "tc-side spaces", "tc-side rows"],
+  },
+  // What isn't started, and then what's worked on.
+  {
+    name: "Opening a row on Home",
+    page: "home",
+    presses: [365, 365, 273, 273].map((y) => [614, y]),
+    of: ["tc-docs", "tc-docs rows"],
+    first: [HOME],
+  },
+  {
+    name: "Opening a row in Activity",
+    page: "activity",
+    presses: [247, 247, 297, 297].map((y) => [930, y]),
+    of: ["tc-docs", "tc-docs rows"],
+    first: [
+      { name: "", what: "run", args: ["tc-docs.page=activity"], key: "activity" },
+      { name: "", what: "run", args: ["tc-docs.activity=day"], key: "activity" },
+    ],
+  },
+  {
+    name: "Going from page to page",
+    presses: [152, 260, 363, 52].map((x) => [x, 28]),
+    of: ["tc-docs", "tc-docs rows"],
+    first: [HOME],
+  },
   // The row is one view of about 6ms, drawn for each tab the pointer comes over.
   { name: "Over the row of tabs", x: [440, 1000], y: [26, 30], of: ["tc-tabs", "tc-tabs rows"], whole: 10 },
   {
@@ -997,7 +1028,7 @@ async function sweeping({ steps, command, app }, use) {
     mover.kill();
   }
 }
-export function sweeper({ steps, say, to, zoom }) {
+export function sweeper({ steps, say, to, zoom, rest = sleep }) {
   const within = ([from, end], share) => from + (end - from) * (0.5 + 0.5 * Math.sin(share));
   let was = null; // The panel it stands beside.
   // On another page than it's about, its times would say nothing.
@@ -1015,7 +1046,25 @@ export function sweeper({ steps, say, to, zoom }) {
       await go(one, first);
     },
     last: (one) => go(one, one.last ?? []),
-    once: async ({ name, x, y, down = false, wheel = false, types, of, after }) => {
+    once: async ({ name, x, y, down = false, wheel = false, types, presses, of, after }) => {
+      if (presses) {
+        await say("active");
+        // A window that just opened stands still by itself for some seconds, with nothing pressed.
+        for (let i = 0; i < 10; i++)
+          if ((await steps([{ name, what: "rest", wait: 500, whole: true, atOnce: true }]))[0].freeze <= ONCE) break;
+        const each = [];
+        for (const [px, py] of presses) {
+          await to(px, py);
+          await rest(120); // What it lights up is no part of the press.
+          const counting = steps([{ name, what: "rest", wait: PRESS_MS, whole: true, atOnce: true }]);
+          await rest(PRESS_MS / 3); // The window looks for a step ten times a second.
+          await to(px, py, "down ");
+          await rest(60);
+          await to(px, py, "up ");
+          each.push((await counting)[0]);
+        }
+        return pressedIn(each, of);
+      }
       if (types) {
         const typed = await steps(TYPED.map((words) => ({ name, what: types, args: [words], mod: of[0] })));
         if (after) await steps([{ ...after, name }]);
@@ -1074,6 +1123,18 @@ export function typedIn(steps) {
     }
   // A letter whose draw was cut off never shows, and counts for what it is.
   return { panels, moved: steps.some(({ never, cut }) => never && !cut) ? 0 : ARRIVED, typed: true };
+}
+// Presses, one after another, as one try: how long the window stood still at each, or null for one that had none of these panels draw, so
+// it hit nothing.
+const PRESS_MS = 750;
+export function pressedIn(steps, of) {
+  return {
+    moved: ARRIVED,
+    each: steps.map(({ panels, freeze }) => {
+      const its = of.map((panel) => panels[panel]).filter(Boolean);
+      return its.length ? { ms: freeze, cut: its.some(({ cut }) => cut) } : null;
+    }),
+  };
 }
 // Each sweep in turn, and those over the limit again with what this started from (`older`) in the window, and then with this once more if it
 // still looks worse, since how busy the computer is changes in between. `out` is a line for each, and `stopped` the step that got no
@@ -1199,9 +1260,37 @@ const lateOf = ({ all }) => {
   const late = all.filter((ms) => ms > FRAME).length;
   return late > 1 ? late / all.length : 0;
 };
+// What presses say: how long the window stood still at the slowest of them, each by its own best try, since each can be of another page or
+// button, and one long time can be the computer's doing. Under 34ms the probe sees nothing. It has all of what a press costs: Herdr lays the
+// whole window out at each, twice.
+function pressesOf(name, tries) {
+  const cost = ({ ms, cut }) => (cut ? Infinity : ms),
+    each = tries[0].each.map(
+      (_, i) =>
+        tries
+          .map((one) => one.each[i])
+          .filter(Boolean)
+          .toSorted((a, b) => cost(a) - cost(b))[0],
+    ),
+    missed = each.findIndex((one) => !one);
+  if (missed >= 0) return { over: true, says: `MISS  ${name.padEnd(28)} press ${missed + 1} hit nothing that draws` };
+  const longest = Math.max(...each.map(({ ms }) => ms)),
+    cut = each.some((one) => one.cut),
+    over = cut || longest > ONCE;
+  return {
+    over,
+    usual: 0,
+    late: 0,
+    whole: 0,
+    longest,
+    cut,
+    says: `${over ? "OVER" : "ok  "}  ${name.padEnd(28)} the slowest press has the window stand still for ${longest ? `${longest}ms` : "under 34ms"} (at most ${ONCE}); each: ${each.map(({ ms }) => ms || "<34").join(", ")}${cut ? "; one draw cut off" : ""}`,
+  };
+}
 const slowness = ({ usual, longest, late, cut }) =>
   cut ? Infinity : Math.max(usual / FRAME, longest / ONCE, late > LATE ? 1.01 : 0); // Late ones make it too much, not worse than another.
-export function sweepOf({ name, of, types, whole: most = types ? Infinity : WHOLE }, tries) {
+export function sweepOf({ name, of, types, presses, whole: most = types ? Infinity : WHOLE }, tries) {
+  if (presses) return pressesOf(name, tries);
   const all = tries.filter(got).map(({ panels }) => {
     const its = Object.entries(panels)
         .filter(([panel]) => of.includes(panel))
@@ -1259,7 +1348,7 @@ export function beside(one, tries, mains) {
       .filter(([its]) => its.over),
     worse = over.find(([its, main]) => isWorse(its, main));
   const [its, main] = worse ?? over.find(([, main]) => main.over) ?? over[0],
-    says = `${its.says}; main's: ${main.usual}ms, the longest ${main.longest}ms, whole ${main.whole.toFixed(1)} times a second`;
+    says = `${its.says}; main's: ${one.presses ? `${main.longest}ms` : `${main.usual}ms, the longest ${main.longest}ms, whole ${main.whole.toFixed(1)} times a second`}`;
   if (worse) return { ...its, says };
   return main.over
     ? { ...its, over: false, asMain: true, says: says.replace("OVER", "main") }
