@@ -36,8 +36,12 @@ function leaf(el, kind, says) {
   ink.leaves.push({ el, kind, says: String(says) });
   // How wide the words' box came out, which with room for all of them is as wide as they are.
   if (ink.photo === null && kind === "words" && ink.sizes) {
-    if (el.named === undefined) ink.names?.(el, `leaf-${number}`);
-    ink.sizes.call(el, (size) => boxes.set(at, size.width));
+    // Herdr only says a size that's new to an id, so other words are another id. One with an id of its own can move to another place
+    // without a word, so its width is also kept by what it says.
+    if (el.named === undefined) ink.names?.(el, `leaf-${number} ${says}`);
+    ink.sizes.call(el, ({ width: px }) =>
+      boxes.set(at, { says: String(says), px }).set(String(says), { says: String(says), px }),
+    );
   }
   if (ink.photo !== null) ink.color.call(el, hex(codeOf(number), ink.photo));
 }

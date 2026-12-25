@@ -478,7 +478,7 @@ export default class Board extends View {
           says: says.slice(0, 200),
           size: from("set_text_size") ?? TEXT,
           cuts,
-          box: part.boxes.get(i) ?? null,
+          box: [part.boxes.get(i), part.boxes.get(says)].find((one) => one?.says === says)?.px ?? null, // One in its place before was another text.
           whole: this.whole.get(`${part.id} ${i}`) ?? null,
           read: up.some((one) => one.opens),
           row: up.slice(1, 4).map((one) => (one.key ??= Math.random().toString(36).slice(2, 9))),
