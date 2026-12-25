@@ -20,7 +20,7 @@ export class SideList {
   // `load(cx)` gives { rows, note }: `rows` as { key, ... }, each `tall` px, or it throws with what to say. `row(t, one, on)` draws one, `isOn` says which is
   // lit, and `go(one, cx)` is what a press does. `empty` is what it says with none.
   // `isCode` has its title in the code's font.
-  open({ kind, title, load, row, go, tall, isCode = false, isOn = () => false, empty = "", front = false }, cx) {
+  open({ kind, title, load, row, go, tall, isCode = false, isOn = (_one) => false, empty = "", front = false }, cx) {
     this.now?.scroll.release();
     this.now = {
       ...{ kind, title, load, row, go, tall, isCode, isOn, empty, front },

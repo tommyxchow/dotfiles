@@ -1361,7 +1361,7 @@ export default class Files extends View {
     this.recalls = null;
     if (this.side.now) this.side.now.front = false;
     // Back comes to the same words at the same height.
-    if (this.file && target?.prev === this.file && this.code?.top)
+    if (this.file && target?.prev === this.file && this.code instanceof CodeView)
       this.file.view = { top: this.code.top(), range: this.code.selected_range(), room: this.code.height };
     this.edit.leave(cx); // What's typed is kept before its editor goes.
     this.place?.leave();

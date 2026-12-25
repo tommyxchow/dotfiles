@@ -42,7 +42,7 @@ export function lastUpTo(sorted, at, count = sorted.length) {
 }
 
 // Where a line breaks in `columns`: the letter each of its later rows starts at. Those are in as far as the line's own spaces.
-export function wrapsOf(text, columns, indent = indentIn(text), keep = (end) => end) {
+export function wrapsOf(text, columns, indent = indentIn(text), keep = (end, _start) => end) {
   const out = [];
   if (widthOf(text) <= columns) return out;
   const plain = PLAIN.test(text),
@@ -488,7 +488,10 @@ const PIECE = 16,
 export class Layout {
   // `under` is what stands under some of the lines, as [{ line, height }] in order. `top` and `foot` are the room over and under all of it.
   constructor(code, pitch, { under = [], top = 0, foot = 0 } = {}) {
-    Object.assign(this, { code, pitch, top, foot });
+    this.code = code;
+    this.pitch = pitch;
+    this.top = top;
+    this.foot = foot;
     let added = 0;
     this.under = under.map((one) => {
       const row = code.rowOf(one.line + 1) - 1,

@@ -264,12 +264,12 @@ export class CodeView {
     cx,
     {
       width,
-      press = () => {},
-      clicked = () => {},
-      moved = () => {},
-      scrolled = () => {},
-      over = () => [],
-      takes = () => false,
+      press = (_e, _cx) => {},
+      clicked = (_line, _cx) => {},
+      moved = (_e, _cx) => {},
+      scrolled = (_cx) => {},
+      over = (_view) => [],
+      takes = (_e, _cx) => false,
     },
   ) {
     this.width = width;
@@ -635,7 +635,7 @@ export class CodeView {
     this.left = next;
     cx.notify();
   }
-  sideBar(t) {
+  sideBar(/** @type {Drawn} */ t) {
     const most = this.furthest();
     if (!most) return [];
     const run = this.width - this.codeLeft - 12,
