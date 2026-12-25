@@ -1009,11 +1009,11 @@ export const SWEEPS = [
     presses: [170, 170, 430, 430].map((y) => [62, y]),
     of: ["tc-side agents", "tc-side spaces", "tc-side rows"],
   },
-  // What isn't started, and then what's worked on.
+  // What's being worked on, folded and back twice. The agents over it are as tall as this many take, so what isn't started is past the window.
   {
     name: "Opening a row on Home",
     page: "home",
-    presses: [365, 365, 273, 273].map((y) => [614, y]),
+    presses: [791, 791, 791, 791].map((y) => [614, y]),
     of: ["tc-docs", "tc-docs rows"],
     first: [HOME],
   },

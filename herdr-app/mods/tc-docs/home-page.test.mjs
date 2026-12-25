@@ -1178,7 +1178,7 @@ test("a failed push is there until one passes, and anything else that went wrong
   assert.ok(places[0] < places[1] && places[1] < Math.min(places[2], places[3]), `${places}`);
   assert.deepEqual(
     page.it.rings.at.parts,
-    ["needs", "wrong", "asked"],
+    ["needs", "wrong", "agents", "asked"],
     "and it counts for where the rings under it are",
   );
 });
@@ -1219,6 +1219,14 @@ test("until it knows what needs you, Home says none of it, and only once it give
   assert.match(text(slow.at("section-needs")), /^Can't tell what needs you/);
   slow.it.awake = Date.now();
   assert.match(text(slow.at("section-needs")), /^Can't tell what needs you/, "and it's no blank room on the way back");
+});
+
+test("the agents stand over your requests, whose list grows", async () => {
+  const page = await mod({
+    ...shared(CLEAR, work([agent("nav", "working")])),
+    asked: [want(1, "working", HOUR), want(2, "next", HOUR)],
+  });
+  assert.match(text(page.draw()), /Agents.*Your requests/s);
 });
 
 test("what's kept of a late part for the next start has none of its words, and never stops the page", async () => {
