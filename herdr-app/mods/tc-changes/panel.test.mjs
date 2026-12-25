@@ -225,7 +225,9 @@ test("a long diff at another width keeps its breaks for that draw, and is wrappe
   };
   const settle = async () => {
     for (const fn of after.splice(0)) fn(live);
-    for (let i = 0; i < 50 && panel.wrapsTo; i++) await new Promise((done) => setImmediate(done));
+    // It rests every few milliseconds, so how often goes by how busy the computer is.
+    for (const end = performance.now() + 30_000; panel.wrapsTo && performance.now() < end;)
+      await new Promise((done) => setImmediate(done));
   };
   const long = "word ".repeat(40).trim();
   panel.open = "src/a.js";
@@ -1783,7 +1785,8 @@ async function watchedPanel() {
   };
   host.state.readTextFile = async () => `${git.words}\n`;
   const look = async ({ changed = false } = {}) => {
-    await new Promise((resolve) => setTimeout(resolve, 3)); // So it's later than the look before it.
+    // So it's later than the look before it.
+    while (Date.now() <= (panel.context.lastStatus ?? 0)) await new Promise((resolve) => setImmediate(resolve));
     Object.assign(panel.context, {
       dirtyAt: changed ? Date.now() : 0,
       watch: panel.context.watch ?? { root: panel.root },
@@ -2955,7 +2958,9 @@ test("a refresh learns the branch, which is what the plan is looked for by", asy
 
 // ---- readable or full width
 
-test("with the panel open twice, a command flips the setting they share once, and again when it's sent again", async () => {
+test("with the panel open twice, a command flips the setting they share once, and again when it's sent again", async (t) => {
+  // Both hear it within a tenth of a second, which a busy computer can take longer than.
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
   host.reset({ props: { bare: true } });
   const { default: Panel } = await loadMod("tc-changes/main.js");
   const live = {
