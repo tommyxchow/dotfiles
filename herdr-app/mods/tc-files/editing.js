@@ -626,14 +626,14 @@ export class Editing {
         ],
         quiet("edit-disk", "Use disk", pick("disk"), {
           title: "Takes the file as it is on disk",
-          under: "Put back brings yours back",
+          lesson: { name: "edit-disk", under: "Put back brings yours back" },
         }),
         quiet("edit-mine", "Save yours", pick("mine"), "Writes yours over what's on disk"),
         ...(fits
           ? [
               solid("edit-keep-both", "Keep both", pick("both"), {
                 title: "Puts both changes in the file",
-                under: "Nothing is saved until you press Save",
+                lesson: { name: "edit-both", under: "Nothing is saved until you press Save" },
               }),
             ]
           : []),

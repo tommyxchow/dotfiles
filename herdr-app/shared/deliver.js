@@ -149,7 +149,12 @@ export const bothButton = (t, id, address, since) =>
   )
     .w(BOTH_PX)
     .justify_center()
-    .map(tipOn(t, id, { title: "Goes as one message", under: "Your draft, a blank line, then this" }));
+    .map(
+      tipOn(t, id, {
+        title: "Goes as one message",
+        lesson: { name: "send-both", under: "Your draft, a blank line, then this" },
+      }),
+    );
 
 // Why what Docs was sending when it closed is back, for a few that ended the same way: each is { to, maybe }, `maybe` for one that may
 // have arrived all the same, which nothing here can tell. `by` is "sidebar" where that sent them.

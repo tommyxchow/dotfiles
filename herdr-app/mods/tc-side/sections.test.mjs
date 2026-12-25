@@ -258,7 +258,7 @@ test("one press leaves a question with nothing recommended to you, on the board 
   });
   assert.equal(
     row("recommend-all").tip,
-    "Pick 9A, 10A\n11 has nothing to pick, so it needs your own words. Nothing goes out until you press Send",
+    "Pick 9A, 10A\n11 has nothing to pick, so it needs your own words\nNothing goes out until you press Send",
   );
   click(row("recommend-all"), cx);
   assert.deepEqual([row("send-all").tip, sent], ["Sends 9A, 10A to HQ", []]);

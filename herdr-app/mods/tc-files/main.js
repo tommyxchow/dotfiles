@@ -2645,7 +2645,7 @@ export default class Files extends View {
                 "edit-file",
                 "mods/tc-docs/pencil.svg",
                 Boolean(edits),
-                edits ? null : { title: "Edit", under: "Or double-click the code" },
+                edits ? null : { title: "Edit", lesson: { name: "edit-file", under: "Or double-click the code" } },
                 t,
                 (cx) => (edits && !edits.dirty ? this.edit.stop(cx) : this.edit.start(cx)),
               )
