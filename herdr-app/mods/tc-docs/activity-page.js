@@ -197,6 +197,9 @@ const isRow = (part) => Boolean(part?.row || part?.place || part?.folded);
 export class ActivityPage {
   constructor(cx) {
     this.onPage = onView(cx);
+    // For what a row starts that outlasts its own draw, like a picture being read. A row draws by itself after the page did, and the page's
+    // own `cx` is over by then.
+    this.cx = { spawn: (task) => this.onPage((cx) => cx.spawn(task), { quiet: true }) };
     this.waits = new Waits();
     this.views = new RowViews();
     this.log = new ActivityLog(
@@ -673,7 +676,7 @@ export class ActivityPage {
   }
 
   // `layout` is { left, column, tight, top, height } and `docs` has what the page does for a doc's
-  // pictures: { picture(block, doc, cx), openPicture(image), framed(t, el, picture, doc) }.
+  // pictures: { picture(block, doc), openPicture(image), framed(t, el, picture, doc) }.
   render(t, scroll, layout, docs, cx) {
     return this.views.drawing(cx, () => this.draw(t, scroll, layout, docs, cx));
   }
@@ -896,7 +899,7 @@ export class ActivityPage {
         );
     const make = (t, part) =>
       part.row
-        ? this.row(t, part, layout, docs, cx)
+        ? this.row(t, part, layout, docs)
         : part.place
           ? placeHead(t, part.place, column)
           : part.folded
@@ -1236,10 +1239,10 @@ export class ActivityPage {
   isOpen(row) {
     return Boolean(this.opened) && (isStory(row) ? holds(row, this.opened) : row.id === this.opened);
   }
-  row(t, { row, last, heading, slim }, layout, docs, cx) {
-    if (!isStory(row)) return this.entry(t, row, last, layout, docs, cx);
+  row(t, { row, last, heading, slim }, layout, docs) {
+    if (!isStory(row)) return this.entry(t, row, last, layout, docs);
     const entry = alone(row);
-    return this.entry(t, entry ?? row, last, layout, docs, cx, {
+    return this.entry(t, entry ?? row, last, layout, docs, {
       tale: entry ? null : row,
       brief: Boolean(entry),
       heading,
@@ -1249,7 +1252,7 @@ export class ActivityPage {
   // Its hover and its open fill reach past the column, so the text inside keeps the page's edge. `tale` is the story of a row that's one, `brief` is for one among them,
   // whose title leaves out how many more changes it has, `heading` the place it stands under, and `slim` one after the place's first, which is
   // its title and its time until it's opened. Whose it is starts the line under the title, never a column of its own.
-  entry(t, entry, last, layout, docs, cx, { tale = null, brief = false, heading = null, slim = false } = {}) {
+  entry(t, entry, last, layout, docs, { tale = null, brief = false, heading = null, slim = false } = {}) {
     const { column, tight } = layout,
       open = this.isOpen(entry),
       name = whose(entry, this.usual),
@@ -1382,7 +1385,7 @@ export class ActivityPage {
         .line_height(1.5)
         .children(inside);
     if (!open) return box.child(row);
-    if (tale) return this.tale(t, id, tale, { box, row, below, width: room }, layout, docs, cx);
+    if (tale) return this.tale(t, id, tale, { box, row, below, width: room }, layout, docs);
     this.gists.want([entry]); // One that was open before a reload.
     if (!this.gists.ready(entry)) return box.bg(t.hover).child(row); // A few ms, for its report.
     const width = room,
@@ -1410,7 +1413,7 @@ export class ActivityPage {
       ...took,
       ...links,
       ...(failure ? [failureFoot(t, id, failure, { reads: false })] : []),
-      ...(reading ? [this.report(t, entry, width, layout, docs, cx)] : []),
+      ...(reading ? [this.report(t, entry, width, layout, docs)] : []),
     ];
     return box
       .bg(t.hover)
@@ -1430,7 +1433,7 @@ export class ActivityPage {
   }
 
   // What an open story has under its row.
-  tale(t, id, tale, { box, row, below, width }, layout, docs, cx) {
+  tale(t, id, tale, { box, row, below, width }, layout, docs) {
     this.wasOpen.add(`entry-${tale.id}`);
     const main = mainOf(tale, this.opened);
     if (main) this.gists.want([main]);
@@ -1459,7 +1462,7 @@ export class ActivityPage {
             ]),
         ];
       if (reading) return [];
-      if (ask) return asked && ask.links.includes(asked) ? [this.picture(t, tale, asked, room, layout, docs, cx)] : [];
+      if (ask) return asked && ask.links.includes(asked) ? [this.picture(t, tale, asked, room, layout, docs)] : [];
       return entry === main && gist
         ? story(t, id, main, gist, { size: ROW_TEXT, high: ROW_TEXT * 1.5, room, past: titleOf(main) })
         : [];
@@ -1473,7 +1476,7 @@ export class ActivityPage {
       ),
       ...(saved && !reading ? [this.saved(t, id, main, saved)] : []),
       ...linkRow(report, linksOf(t, id, all, this.live.get(tale.by)?.address)).map((el) => el.text_size(TEXT)),
-      ...(reading ? [this.report(t, main, width, layout, docs, cx)] : []),
+      ...(reading ? [this.report(t, main, width, layout, docs)] : []),
     ];
     return box.bg(t.hover).child(row).child(below(inside));
   }
@@ -1487,14 +1490,14 @@ export class ActivityPage {
     ).w(picture.width);
   }
   // The before and after an ask came back with, as a doc draws one, so a press makes it big. A tall one is narrower, so the story around it stays in view.
-  picture(t, tale, path, width, { height }, docs, cx) {
+  picture(t, tale, path, width, { height }, docs) {
     const { blocks } = pageOf(`![Picture](<${path}>)`),
       doc = { key: `picture-${tale.id}`, path, hash: `${path}|${tale.at}`, blocks };
-    const { size } = forTheme(docs.picture(blocks[0], doc, cx), t),
+    const { size } = forTheme(docs.picture(blocks[0], doc), t),
       wide = size ? Math.min(width, Math.round((PICTURE_HIGH * size.width) / size.height)) : width;
     return v_flex()
       .w(wide)
-      .children(this.blocks(t, doc, blocks, wide, height, docs, cx));
+      .children(this.blocks(t, doc, blocks, wide, height, docs));
   }
   // An entry's push that CI failed and none has passed since (shared/failures.js), once it's open, so why is asked.
   failureOf(entry) {
@@ -1517,7 +1520,7 @@ export class ActivityPage {
     if (!link.startsWith("#")) follow(link, cx, () => docs.openFile(link.replace(/^~(?=[\\/])/, home()), cx));
   }
 
-  report(t, entry, width, { height }, docs, cx) {
+  report(t, entry, width, { height }, docs) {
     const blocks = this.reports.get(entry.report),
       says = (words) => div().text_color(t.muted).child(pretty(words));
     const doc = { key: `report-${entry.id}`, path: reportPath(entry), hash: entry.report };
@@ -1528,9 +1531,9 @@ export class ActivityPage {
       .border_t(1)
       .border_color(t.border)
       .when(blocks === null, (el) => el.child(says("The report isn't there any more.")))
-      .children(this.blocks(t, doc, blocks ?? [], width, height, docs, cx));
+      .children(this.blocks(t, doc, blocks ?? [], width, height, docs));
   }
-  blocks(t, doc, blocks, width, height, docs, cx) {
+  blocks(t, doc, blocks, width, height, docs) {
     return blocks.map((_block, i) =>
       drawPiece(
         t,
@@ -1542,7 +1545,7 @@ export class ActivityPage {
           onLink: (url, cx) => this.follow(url, docs, cx),
           picks: chooses(`${doc.key}|${i}`, true),
           linkSays: saysIn(t, { path: null }), // Where a session worked isn't known.
-          picture: (b) => docs.picture(b, doc, cx),
+          picture: (b) => docs.picture(b, doc),
           openPicture: (image, cx) => docs.openPicture(image, cx, { doc, blocks, index: i }),
           pressPicture: docs.pressPicture,
           away: docs.away === `${doc.key}|${i}`,

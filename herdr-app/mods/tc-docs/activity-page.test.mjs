@@ -1528,6 +1528,28 @@ test("the hours of a week say how many ran without going through its sessions ag
   assert.ok(page.at(`hours-${day.day}`), "and in those they're there");
 });
 
+test("a picture in a row that draws after its page did is read all the same", async () => {
+  const page = await open();
+  page.docs.showPage("activity", page.cx);
+  const { activity } = page.docs,
+    { draw } = activity;
+  let docs = null,
+    t = null,
+    over = false;
+  activity.draw = (...all) => {
+    [t, , , docs] = all;
+    return draw.apply(activity, all);
+  };
+  page.docs.render({
+    ...page.cx,
+    spawn: (task) => (over ? assert.fail("cx is no longer valid") : page.cx.spawn(task)),
+  });
+  over = true;
+  activity.picture(t, { id: "a", at: 1 }, "/shot.png", 400, { height: 900 }, docs);
+  await settle();
+  assert.equal(page.docs.images.get("picture-a|/shot.png")?.reading, undefined, "it has its answer");
+});
+
 test("the week has bars where its days will be until it's worked out", async () => {
   const page = await open([worked("glow", 1, -60, 0)]);
   page.docs.showPage("activity", page.cx);

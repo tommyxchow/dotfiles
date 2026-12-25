@@ -6672,7 +6672,7 @@ export default class Docs extends View {
         height: this.height,
       },
       {
-        picture: (block, doc, cx) => this.imageOf(block, doc, cx),
+        picture: (block, doc) => this.imageOf(block, doc, this.activity.cx),
         openPicture: (image, cx, set) => this.openImage(image, cx, set),
         openFile: (url, cx) => this.openFile(url, null, cx),
         pressPicture: (bounds) => {
