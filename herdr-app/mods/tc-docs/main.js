@@ -592,6 +592,7 @@ const UNINK = "docs-take-back-stroke";
 const STROKES = 24; // The most in one comment, since every panel holds a copy of it.
 const blueIf = (t, on) => (e) => (on ? e.text_color(t.focus) : e);
 const HOLD = 1000; // How long a resize's new heights have to come in.
+const PICTURES_MS = 270; // Between two draws for pictures that come in.
 // A handoff still waiting after this is from before a restart.
 const STAYS = 15, // Looks for its pane, five a second.
   HANDOFF_MS = 10000,
@@ -1348,6 +1349,7 @@ export default class Docs extends View {
   // Herdr can drop what a mod had just begun when it's reloaded twice in a row, and the page would stay empty. One that ended in an error has
   // another go as well.
   loadAgain(cx) {
+    this.picturesLate(cx);
     if (!this.docs && Date.now() - this.askedAt >= DROPPED) cx.spawn((cx) => this.load(cx));
   }
 
@@ -4339,7 +4341,7 @@ export default class Docs extends View {
             forget();
             if (held) held.until = Math.max(held.until, Date.now() + HOLD);
           }
-          cx.notify();
+          this.pictureNews(cx);
         },
       ); // Null is drawn as missing.
       if (this.images.get(id)?.hash !== doc.hash) return; // Saved again since.
@@ -4349,15 +4351,32 @@ export default class Docs extends View {
         known?.path &&
         JSON.stringify([known.path, known.light, known.size]) === JSON.stringify([copy?.path, copy?.light, copy?.size])
       ) {
-        if (block.nth !== undefined) cx.notify(); // The next one of its group is read after it.
+        if (block.nth !== undefined) this.pictureNews(cx); // The next one of its group is read after it.
         return; // As it was, so nothing changes.
       }
-      if (waiting.loading) this.motion.arrive(`picture-${id}`, cx);
+      if (waiting.loading) this.motion.comes(`picture-${id}`);
       forget();
       if (held) held.until = Math.max(held.until, Date.now() + HOLD); // Its height comes with the next draw.
-      cx.notify();
+      this.pictureNews(cx);
     });
     return waiting;
+  }
+  // The first is drawn at once and what follows shares a draw, since a doc of many pictures drew itself again for each one's size, for the
+  // picture and as it came in: 45 times in three seconds (2026-12-25).
+  pictureNews(cx) {
+    const now = Date.now();
+    if (now < this.pictureDraw) return;
+    this.pictureDraw = now + 5 * PICTURES_MS; // Later than that its timer went with whoever asked.
+    cx.timer.after(Math.max(0, (this.picturesAt ?? 0) + PICTURES_MS - now), (cx) => {
+      this.pictureDraw = 0;
+      this.picturesAt = Date.now();
+      this.motion.came(cx);
+    });
+  }
+
+  // A picture nobody has said is there stays unseen, so one whose timer was lost is asked for again.
+  picturesLate(cx) {
+    if (this.motion.waits && Date.now() - (this.picturesAt ?? 0) > PICTURES_MS) this.pictureNews(cx);
   }
 
   // Where a picture starts and how wide it is, or its group.

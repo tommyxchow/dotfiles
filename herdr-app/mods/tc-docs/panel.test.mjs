@@ -3584,6 +3584,43 @@ async function gallery(name = "a.md") {
   };
 }
 
+test("pictures that come in one by one share their draws, and none shows before it's drawn on its way in", async () => {
+  const { docs } = await gallery(),
+    timers = [];
+  let drew = 0;
+  const cx = { notify: () => drew++, timer: { after: (ms, then) => timers.push({ ms, then }) } },
+    runs = () => timers.splice(0).map(({ ms, then }) => (then(cx), ms));
+  Object.assign(docs, { pictureDraw: 0, picturesAt: 0 });
+  docs.motion.comes("a");
+  docs.pictureNews(cx);
+  for (const id of ["b", "c"]) {
+    docs.motion.comes(id);
+    docs.pictureNews(cx);
+  }
+  const there = () => ["a", "b", "c"].map((id) => docs.motion.arrived(id)).join();
+  assert.deepEqual([runs(), drew, there()], [[0], 1, "false,false,false"], "the first waits for nothing");
+  runs();
+  assert.deepEqual([drew, there()], [2, "true,true,true"]);
+  docs.pictureNews(cx);
+  const [wait] = runs();
+  assert.ok(wait > 100 && wait <= 270, `the next waits for others: ${wait}`);
+  assert.deepEqual([drew, timers.length], [3, 0], "with nothing that comes in, one draw is enough");
+  // The timer can go with the page it was asked for, before the draw or right after it.
+  for (const lost of [0, 1]) {
+    docs.motion.comes("d");
+    docs.pictureNews(cx);
+    if (lost) runs();
+    timers.length = 0;
+    docs.loadAgain(cx);
+    assert.equal(timers.length, 0, "not while it can still come");
+    Object.assign(docs, { pictureDraw: Math.min(docs.pictureDraw, 1), picturesAt: 1 });
+    docs.loadAgain(cx);
+    runs();
+    runs();
+    assert.ok(docs.motion.arrived("d"), `lost at ${lost}`);
+  }
+});
+
 test("a picture with a light copy follows the theme in the page and enlarged, and a comment's spot stays where it is", async () => {
   const { docs, draw, k, cx } = await gallery();
   const worn = (background, foreground) => {

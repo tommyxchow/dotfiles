@@ -635,6 +635,28 @@ export class Motion {
   arrived(id) {
     return !this.coming.has(id);
   }
+  // The same for several that arrive one by one and are to share their draws: `comes` for each, and `came` once for all of them so far. One
+  // that's drawn between the two is as it's drawn on its way in.
+  comes(id) {
+    this.coming.add(id);
+    (this.together ??= new Set()).add(id);
+  }
+  // It holds on to them until they're there, so whoever calls it can see that a timer was lost (`waits`) and call it again.
+  came(cx) {
+    const all = [...(this.together ?? [])];
+    cx.notify();
+    if (!all.length) return;
+    cx.timer.after(NEXT, (cx) => {
+      for (const id of all) {
+        this.together.delete(id);
+        this.coming.delete(id);
+      }
+      cx.notify();
+    });
+  }
+  get waits() {
+    return Boolean(this.together?.size);
+  }
 
   // The next draw's page comes in: from the right with `way` 1, for one further on, from the left with -1, for one gone back to, and
   // with 0 it only fades.
