@@ -7,8 +7,8 @@ import { div } from "../../test/fake-modules/gpui-kit.mjs";
 import { host, loadMod, find, text, theme, style } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 
-const { Pictures, copyPicture } = await loadMod("tc-docs/pictures.js");
-const { heldPicture } = await import("../../shared/clip-image.js");
+const { Pictures } = await loadMod("tc-docs/pictures.js");
+const { copyPicture, heldPicture } = await import("../../shared/clip-image.js");
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 const PICTURE = { id: "doc|3", path: "docs-images/ab-cd.png", file: "C:/work/docs/it's a “plan”.png" },
   SIZE = { wide: 600, high: 400 };
