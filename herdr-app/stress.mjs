@@ -66,9 +66,19 @@ import { KINDS, coreOf, start, written } from "./stand-ins.mjs";
 import { lending, take } from "./windows.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-// `agents` is for each space, `questions` are HQ's, `changed` how many files a session has, and `answered` in how many docs you picked something.
+// `agents` is for each space, `questions` are HQ's, `changed` how many files a session has, `answered` in how many docs you picked something, and `sessions` how
+// many of them end for each ask, which comes to 290 a day: 12/24 had 254, and with 36 here nobody saw Activity's week being cut off.
 // Counted on 2026-12-25, when the log had 2.6 MB in 8,300 lines, up to 1 MB of it a day. Only its size is real: every word in here is made up.
-export const REAL = { spaces: 3, agents: 4, docs: 350, asks: 560, questions: 18, changed: 34, answered: 100 };
+export const REAL = {
+  spaces: 3,
+  agents: 4,
+  docs: 350,
+  asks: 560,
+  questions: 18,
+  changed: 34,
+  answered: 100,
+  sessions: 2,
+};
 const filter = (from) => !from.endsWith(".test.mjs");
 const slash = (path) => path.replaceAll("\\", "/");
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -268,6 +278,17 @@ export function build(home, times, { asks: some = true } = {}) {
       began: new Date(at - 60_000 * (10 + (((i - (i % 4)) * 37) % 170))),
       at,
     });
+    for (let k = 0; k < REAL.sessions; k++)
+      lines.push({
+        id: `end-${i}-${k}`,
+        closed: true,
+        by: `helper-${(i * REAL.sessions + k) % 150}`,
+        session: `h-${i}-${k}`,
+        title: said(9, i + k),
+        more: said(40, i + k),
+        began: new Date(at - 60_000 * (3 + ((i * 37 + k * 11) % 60))),
+        at,
+      });
     if (i % 2)
       lines.push({ id: `decided-${i}`, kind: "decided", title: said(8, i), more: said(90, i), by, links: [], at });
     const day = dayFile(dayOf(at));
@@ -412,6 +433,9 @@ const STEPS = [
   { name: "Home at rest for 5 seconds", what: "rest", wait: 5000 },
   { name: "Open Agents", what: "run", args: ["tc-docs.page=agents"], key: "agents" },
   { name: "Open Activity", what: "run", args: ["tc-docs.page=activity"], key: "activity" },
+  { name: "Open Activity's week", what: "run", args: ["tc-docs.activity=week"], key: "activity" },
+  { name: "Open Activity's month", what: "run", args: ["tc-docs.activity=month"], key: "activity" },
+  { name: "Go back to its days", what: "run", args: ["tc-docs.activity=day"], key: "activity" },
   { name: "Open a question in the Inbox", what: "question", args: [0], on: "tc-side agents", mod: "tc-side inbox" },
   { name: "Open the next question", what: "question", args: [1], on: "tc-side agents", mod: "tc-side inbox" },
 ];
