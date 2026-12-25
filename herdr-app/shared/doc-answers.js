@@ -98,6 +98,18 @@ const both = (there, early) =>
       : hasWords(early, there) || goesOn(early, there)
         ? early
         : `${there}\n${early}`;
+// What a box is kept as, `words` being what's in it and `had` what it last showed of what was kept. The Inbox and the doc each have a
+// box for one note, so what came into `now` from the other one since stays, over what's typed here.
+export function typedOver(now, had, words) {
+  const same = (one) => (one ?? "").trim();
+  if (!same(now) || same(now) === same(had)) return words;
+  if (hasWords(words, now) || goesOn(words, now)) return words;
+  // Both went on from the same words, so those are kept once.
+  if (same(had) && !hasWords(now, had) && [now, words].every((one) => goesOn(one, had.trim())))
+    return `${now}\n${words.slice(had.trim().length).replace(/^[\s,.;:]+/, "")}`;
+  const since = hasWords(now, had) ? withoutWords(now, had) : now;
+  return since ? both(since, words) : words;
+}
 export function merged(there, early) {
   const words = (note) => (note ?? "").trim(),
     went = (answer) => (answer?.copied || answer?.corrects?.copied ? 0 : answer?.sent || correctsAt(answer));

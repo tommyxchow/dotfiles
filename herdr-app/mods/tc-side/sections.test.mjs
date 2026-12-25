@@ -1825,6 +1825,32 @@ test("words over the list go back to their question when it's asked again in oth
   }
 });
 
+test("what you wrote before HQ closed and what you type in its doc's row as HQ is back are both kept", async () => {
+  const files = { [BOARD]: plain, [PICKS]: "# Picks" },
+    { row, cx, sections } = await answerHQ({ files, shared: { "tc.docs.needs": [], "tc.docs.questions": [] } });
+  unfold(row, "10", cx);
+  type("Two lists", cx);
+  sections.inbox.own.keep();
+  host.state.terminals = [{ address: "t5", name: "fix-sign-in", state: "live", program: claude }];
+  host.state.shared["tc.docs.questions"] = docWith([LOOK]);
+  files[BOARD] = plain.replace("one list).", "one list). In ~/.claude/plans/picks.md.");
+  await sections.load(cx);
+  redraw(sections.inbox, cx);
+  unfold(row, `${PICKS}-k10`, cx);
+  type("And no icons", cx);
+  host.state.terminals = [hq, ...host.state.terminals];
+  await sections.load(cx);
+  redraw(sections.inbox, cx);
+  sections.inbox.own.keep();
+  redraw(sections.inbox, cx);
+  const [ask] = sections.inbox
+    .answers()
+    .groups.flatMap(({ asks }) => asks)
+    .filter(({ id }) => id === "10");
+  assert.equal(sections.answering.answer(ask).note, "Two lists\nAnd no icons");
+  assert.equal(ownBox().value(), "Two lists\nAnd no icons");
+});
+
 test("words wait in sight while HQ is closed, and a letter typed as their line goes is among them", async () => {
   const files = { [BOARD]: plain },
     { row, cx, sections } = await answerHQ({ files });

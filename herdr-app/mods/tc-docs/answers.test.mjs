@@ -1606,6 +1606,48 @@ test("a note that was only copied still has to go after Undo or Change, whatever
   }
 });
 
+test("words from the Inbox and what's typed in the doc's box since are both kept, whichever comes last", async () => {
+  const page = await open(),
+    { answers } = page.docs,
+    note = (words) => {
+      const all = host.state.shared["tc.docs.answers"],
+        said = all[KEY]?.said ?? {};
+      host.state.shared["tc.docs.answers"] = {
+        ...all,
+        [KEY]: { ...all[KEY], said: { ...said, [page.q[1]]: { ...said[page.q[1]], note: words } } },
+      };
+    },
+    kept = () => host.state.shared["tc.docs.answers"][KEY].said[page.q[1]].note,
+    box = answers.notes.get(`${KEY}|${page.q[1]}`).input;
+  box.listeners.focus({}, page.cx);
+  note("Both, please");
+  answers.tick(page.docs.doc());
+  assert.equal(box.value(), "Both, please", "the box you're in shows them");
+  note("Both, please, by noon");
+  page.type(1, "And the footer");
+  answers.keepNotes(page.docs.doc());
+  assert.equal(kept(), "Both, please, by noon\nAnd the footer");
+  answers.tick(page.docs.doc());
+  page.type(1, "Both, please\nAnd the footer too");
+  answers.keepNotes(page.docs.doc());
+  assert.equal(kept(), "Both, please\nAnd the footer too", "a change you make to them stands");
+});
+
+test("typing over a note that another box changed since loses none of it and says none of it twice", async () => {
+  const { typedOver } = await loadMod("../shared/doc-answers.js");
+  for (const [now, had, words, keeps] of [
+    ["A", "A", "", ""],
+    ["", "A", "A and B", "A and B"],
+    ["A\nB", "A", "A, really", "B\nA, really"],
+    ["A\nB", "A", "", "B"],
+    ["A", "", "A\nB", "A\nB"],
+    ["A", "", "A, and B", "A, and B"],
+    ["A", "", "", "A"],
+    ["Both, please, by noon", "Both, please", "Both, please and the footer", "Both, please, by noon\nand the footer"],
+  ])
+    assert.equal(typedOver(now, had, words), keeps, JSON.stringify([now, had, words]));
+});
+
 test("a note still being typed as its doc is closed is kept, and says so", async () => {
   const page = await open(),
     said = [];

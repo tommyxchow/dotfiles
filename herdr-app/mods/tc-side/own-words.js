@@ -8,6 +8,7 @@
 import { TextareaState } from "gpui-base";
 import { briefly, idOf } from "./answering.js";
 import { caretInSight, setWords } from "./shared/caret-in-sight.js";
+import { typedOver } from "./shared/doc-answers.js";
 import { KeepTyping } from "./shared/keep-typing.js";
 
 const ROWS = 8;
@@ -118,9 +119,10 @@ export class OwnWords {
   keep(always = true) {
     if (!this.typed || (!always && this.answering.sending(this.at.group, [this.at.ask]))) return;
     this.renew(this.groups());
-    const words = this.input.value();
+    const words = this.input.value(),
+      { note, sent } = this.answering.kept(this.at.ask);
     this.typed = 0;
-    this.answering.note(this.at.ask, words, this.had, this.read);
+    this.answering.note(this.at.ask, typedOver(sent ? null : note, this.had, words), this.had, this.read);
     this.had = words;
   }
   // Whether what it shows isn't what's kept, as for the moment after its doc or another window changed that.
@@ -206,8 +208,9 @@ export class OwnWords {
   comeBack(back) {
     const { words: had } = back.was,
       kept = this.kept();
-    if (back.input.value() === had && kept !== had) setWords(back.input, kept); // It went, or was changed in its doc, meanwhile.
-    this.had = had;
+    const isBehind = back.input.value() === had && kept !== had; // It went, or was changed in its doc, meanwhile.
+    if (isBehind) setWords(back.input, kept);
+    this.had = isBehind ? kept : had;
     keeps.give(
       back,
       this.input,

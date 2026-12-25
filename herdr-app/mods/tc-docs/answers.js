@@ -34,6 +34,7 @@ import {
   merged,
   sentAs,
   takeEarly,
+  typedOver,
   unchanged,
   SEND_LIMIT,
 } from "./shared/doc-answers.js";
@@ -1171,19 +1172,16 @@ export class Answers {
       const key = this.noteKey(doc, q),
         kept = this.boxed(doc, q),
         known = this.notes.get(key);
-      // One that went leaves the box, though it was sent with the caret still in it.
       if (known) {
-        if (
-          !known.typed &&
-          (!known.focused ||
-            known.input.value().trim() === (isOut(said[q.key]) ? said[q.key].note.trim() : said[q.key]?.told?.text)) &&
-          known.input.value() !== kept
-        )
+        if (!known.typed && known.input.value() !== kept) {
           setWords(known.input, kept);
+          known.input.set_selected_range({ start: kept.length, end: kept.length }); // To go on at their end.
+        }
+        if (!known.typed) known.had = kept;
         continue;
       }
       const input = TextareaState.new({ placeholder: NOTE_HINT, value: kept }),
-        note = { input, doc, q, key, focused: false, typed: 0, filled: Boolean(kept.trim()) };
+        note = { input, doc, q, key, focused: false, typed: 0, had: kept, filled: Boolean(kept.trim()) };
       input.set_auto_grow(1, NOTE_ROWS);
       const typing = () =>
         keeps.on(input, () => {
@@ -1240,8 +1238,9 @@ export class Answers {
     this.ready(doc);
     const { key, words: had } = typed.was,
       note = this.notes.get(this.noteKey(doc, { key })),
-      kept = this.boxed(doc, { key });
-    if (typed.input.value() === had && kept !== had) setWords(typed.input, kept); // It went, or was reworded elsewhere, meanwhile.
+      kept = this.boxed(doc, { key }),
+      isBehind = typed.input.value() === had && kept !== had; // It went, or was reworded elsewhere, meanwhile.
+    if (isBehind) setWords(typed.input, kept);
     if (note) {
       this.writing = { key: note.key, question: key };
       note.focused = keeps.has(typed);
@@ -1253,6 +1252,7 @@ export class Answers {
         if (words !== this.boxed(note.doc, { key }))
           Object.assign(note, {
             typed: Date.now(),
+            had: isBehind ? kept : had,
             read: typed.was.read, // Its question can have other words since the reload.
             filled: Boolean(words.trim()),
           });
@@ -1318,8 +1318,9 @@ export class Answers {
     if (!note.typed) return;
     const { read } = note;
     note.typed = 0;
-    const value = note.input.value(),
-      kept = answersTo(doc).said[q.key];
+    const kept = answersTo(doc).said[q.key],
+      value = typedOver(kept?.sent ? null : kept?.note, note.had, note.input.value());
+    note.had = note.input.value();
     if (this.adds(doc, q, { note: value, read })) return;
     if (!kept?.sent) say(doc, q, { note: value, read, returned: false, asked: this.about(doc, q) });
     // The sidebar sent the answer while this was being typed, so the note still has to go.
@@ -1355,7 +1356,10 @@ export class Answers {
       },
     });
     const box = this.notes.get(this.noteKey(doc, q));
-    if (box) setWords(box.input, note);
+    if (box) {
+      setWords(box.input, note);
+      box.had = note;
+    }
   }
   // Who was told of its last round stays with it.
   about(doc, q) {
