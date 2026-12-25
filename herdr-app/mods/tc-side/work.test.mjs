@@ -773,7 +773,8 @@ const rested = (name, more = {}) => worker(name, { turn: 1, ...more }),
 test("the light on a row's steps is drawn over the row by the list, right on the row's own line, and only while it works", async () => {
   for (const [width, line] of [
     [455, 162],
-    [415, 146], // With no picture of its program, the row has a little more room.
+    [430, 146], // The same with no picture of its program, as here, as with one.
+    [415, 130],
     [362, 130],
     [260, 70],
   ]) {
