@@ -306,6 +306,24 @@ export class ActivityLog extends LogReader {
 const saysKind = (kind) => kindOf(kind)?.says ?? "Done";
 export const kindColor = (t, kind) => t[kindOf(kind).color];
 export const kindIcon = (t, kind) => svg(kindOf(kind).icon).size(ICON).flex_none().text_color(kindColor(t, kind));
+// What an ordinary shipped one has in the sidebar instead, so that the few that matter stand out down the list.
+export const shippedDot = (t) =>
+  h_flex()
+    .id("shipped-dot")
+    .size(ICON)
+    .flex_none()
+    .items_center()
+    .justify_center()
+    // A pixel in, which puts it in the middle of the line that joins the rows, and on whole pixels.
+    .child(div().size(5).ml(1).mt(1).rounded_full().bg(lookOf(t).faint));
+// An entry's own time is its last close's, which can come again with nothing new.
+const liveAt = ({ took, at }) => took?.live?.at ?? at;
+// The one with the most changes of all that shipped, or undefined with none over one. Of two as big it's the first to have shipped, so the
+// icon only moves for a bigger one.
+export const biggestOf = (entries) =>
+  entries
+    .filter(({ kind, areas }) => kind === "shipped" && areas?.length > 1)
+    .toSorted((a, b) => b.areas.length - a.areas.length || liveAt(a) - liveAt(b))[0];
 
 // "New since 10:02am", under what came since you last looked and over what you've seen (new-since.js). Its arrow is in the icons'
 // column and points at the new ones, in the blue of what's unread.
