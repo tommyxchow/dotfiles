@@ -83,7 +83,7 @@ export function imageCopier(name, keeps = () => [], video = null) {
       return null;
     }
   };
-  return async (src, from, sleep, sized = () => {}) => {
+  return async (src, from, sleep, sized = (_size) => {}) => {
     const path = resolvePath(src, from),
       ext = pictureKind(path);
     // Reading `//host/share` would sign in to that host, just from opening the page.

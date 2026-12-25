@@ -69,6 +69,7 @@ const ROUND = 8,
       .curve_to(x, y ? 0 : "100%", x, y)
       .close()
       .build();
+/** @type {["top" | "bottom", "left" | "right", import("gpui-kit").Path][]} */
 const CORNERS = [
   ["top", "left", corner(0, 0)],
   ["top", "right", corner("100%", 0)],
@@ -311,7 +312,13 @@ export function lettersOf(parts, tall, size) {
   return tall[at] - (tall[at - 1] ?? 0) > 1.9 * size ? parts.toSpliced(at, 1, ...parts[at]) : null;
 }
 // `fixed` is for a title that's pressed as a whole, like a row's, so its words can't be selected.
-export function withButton(id, text, found, { width, size, onSelect, fixed = false, on = true, box = BUTTON }, button) {
+export function withButton(
+  id,
+  text,
+  found,
+  { width, size, onSelect = null, fixed = false, on = true, box = BUTTON },
+  button,
+) {
   const room = width - box - AFTER_WORDS,
     words = div()
       .relative()
@@ -408,7 +415,7 @@ function codeBox(
   block,
   width,
   page,
-  { copy = null, wrap = { on: true }, act = null, side = null, char = CHAR, colors = null },
+  { copy = null, wrap = { on: true, click: null }, act = null, side = null, char = CHAR, colors = null },
   marks,
   onLink,
   onSelect,
@@ -672,7 +679,7 @@ export const HANG = 12;
 const AROUND = 10,
   BETWEEN = 2; // The most blue over and under what's new, and the least page between that and what isn't.
 export const freshFill =
-  (t, { above, below, lit: on }, top, bottom, { column, wide = column, out = 0, x = 0 }) =>
+  (t, { above = false, below = false, lit: on = false }, top, bottom, { column, wide = column, out = 0, x = 0 }) =>
   (el) => {
     const { fresh, corner, over } = lookOf(t),
       from = Math.max(top && BETWEEN, top - AROUND),
@@ -746,11 +753,11 @@ export function drawPiece(
   {
     onLink,
     picture,
-    openPicture,
+    openPicture = undefined,
     pressPicture = null,
     away = false,
     group = null,
-    framed = (el) => el,
+    framed = (el, _picture) => el,
     fresh = null,
     freshNames = [],
     marks = [],
@@ -1003,7 +1010,7 @@ export const besideTitle = (size) => ({ icon: Math.round(size / 1.5), box: Math.
 export function copyButton(
   t,
   id,
-  { on = true, done, click, icon = ICON, box = BUTTON, radius, among = false },
+  { on = true, done, click, icon = ICON, box = BUTTON, radius = undefined, among = false },
   tip,
   side,
 ) {
@@ -1197,6 +1204,7 @@ export class Pieces {
     this.sent = [];
     this.bottom = null;
     this.strayed = null;
+    this.waits = null; // Whether to hold off for now, from who made it.
   }
 
   // What to draw. `rows` is the page in order: `{ i, el }` for a piece, with what `make(i)` gave, and `{ from, to }` for a

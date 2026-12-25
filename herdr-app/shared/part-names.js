@@ -4,6 +4,7 @@
 // No Herdr imports, so Node can read it.
 
 // The line with the most letters wins, so "agent-section-*" goes before "agent-*".
+/** @type {Record<string, Record<string, string>>} */
 export const PARTS = {
   // In any panel.
   any: {
@@ -518,6 +519,7 @@ export const PARTS = {
 
 // Parts that act as the button goes down, or on the right or the middle one, by the same names. Most that hear a press only
 // keep it from what's under them, so one that isn't here isn't counted.
+/** @type {Record<string, Record<string, string>>} */
 export const DOWN = {
   any: {
     "pages-button": "The menu of pages",

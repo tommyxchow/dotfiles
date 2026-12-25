@@ -52,4 +52,4 @@ export function asksNow(at, now = Date.now()) {
   return at >= yesterday.setHours(0, 0, 0, 0);
 }
 // The same for one from the two lists above.
-export const asksStill = ({ asked, at }) => asksNow(asked ?? at);
+export const asksStill = (/** @type {{ asked?: number, at: number }} */ { asked, at }) => asksNow(asked ?? at);

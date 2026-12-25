@@ -100,7 +100,10 @@ const GONE = 3;
 // On a Mac `open` goes by what a link leads to, so `guide.pdf` in a cloned repo can be a script. The file it leads to is what opens, and
 // where that's of another kind, or can't be told, it's only pointed out.
 async function howOnMac(path) {
-  const { code, stdout } = await exec("readlink", ["-f", path], { timeout: 20000 }).catch(() => ({ code: 1 })),
+  const { code, stdout } = await exec("readlink", ["-f", path], { timeout: 20000 }).catch(() => ({
+      code: 1,
+      stdout: "",
+    })),
     real = code === 0 ? stdout.replace(/\n$/, "") : "";
   return usesProgram(real) || pictureKind(real) ? [real] : ["-R", path];
 }
@@ -117,7 +120,7 @@ export async function openOutside(path, isDir = false, platform = window()?.plat
           ],
         ]
       : ["open", isDir ? ["-R", path] : await howOnMac(path)];
-  const { code, stderr } = await exec(cmd, args, { timeout: 20000 }).catch(() => ({ code: 1 }));
+  const { code, stderr } = await exec(cmd, args, { timeout: 20000 }).catch(() => ({ code: 1, stderr: "" }));
   if (code === 0) return null;
   return code === GONE || /does not exist/.test(stderr)
     ? `Couldn't find ${nameOf(path)}`

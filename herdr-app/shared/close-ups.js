@@ -26,7 +26,7 @@ export async function closeUps(pins) {
     // Windows takes 32,000 characters with a command, and a lot of ink is more than that. The script deletes the file.
     if (asks.length > 20_000) {
       const file = `${home}/close-ups-${pins[0].id}.json`;
-      await writeTextFile(file, asks);
+      await writeTextFile(file, asks, null);
       asks = file;
     }
     const { code, stdout, stderr } = await exec("node", [`${home}/mods/tc-docs/close-up.mjs`, asks], {

@@ -52,6 +52,7 @@ export function commentRow(el, icon, color, line = 0) {
 // Makes `el` the box a comment is written in: a text box sunk into the page like every other, with its buttons
 // inside. `focused` is while it has the keyboard, and `ring` the soft one it has then, outside its line. `round` is its
 // corners, and without `sunk` it's all `surface`, the page's own color unless it floats over something.
+/** @param {Theme} t */
 export function commentBox(el, t, focused, ring = true, round = lookOf(t).box, sunk = true, surface = t.background) {
   const { field, fieldLine } = lookOf(t);
   return el

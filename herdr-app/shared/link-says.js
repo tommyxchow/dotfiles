@@ -166,7 +166,7 @@ const wordsFrom = (blocks, at) => {
   return "A place further on";
 };
 // A part of the page the link is on: its heading, as it's written there.
-function onThisPage(link, { title, blocks, tldr }) {
+function onThisPage(link, { title = null, blocks = null, tldr = null }) {
   if (!blocks) return null;
   const at = sectionOf({ title, blocks, tldr }, link);
   if (at === null) return "There's no section by that name";

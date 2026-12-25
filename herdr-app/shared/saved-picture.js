@@ -54,7 +54,7 @@ export const drawn = (it) => image(it.image).w(it.width).h(it.high).flex_none();
 
 // `el`, which has one in it, made something to press: that opens the whole picture it's of, big, where it zooms and Escape closes it. Under the
 // pointer the button that says so comes up in its corner, as on a picture in Docs. `before` is what goes first, like closing the card it's in.
-export function opens(t, id, saved, el, before = () => {}) {
+export function opens(t, id, saved, el, before = (_cx) => {}) {
   const size = ({ big }) => ({ width: 2 * big.width, height: 2 * big.height });
   return enlarges(t, id, el, (cx) => {
     before(cx);
