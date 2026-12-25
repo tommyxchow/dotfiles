@@ -46,14 +46,9 @@ Check what would stop while I'm gone, say it in one message, then carry on witho
 
 When everything you can do without my input is done, sleep the computer right away, open questions or not, never leaving it to the idle timer. Done means no worker is working, what was pushed is installed with its CI finished, private windows are closed, the board is current, the keep-awake command is stopped, and this message is sent.
 
-Stay awake instead while I'm on my phone or at work, since a sleeping computer cuts me off from HQ, until I say goodnight or that I'm done. Keep an empty `~/.local/state/hq/stay-awake` for just that long, so Home's "You can go" says the computer stays on. Otherwise sleep only when `untouched` in `hq-wait.sh` reads 600 seconds or more, which means no key or mouse for ten minutes.
+Stay awake instead while I'm on my phone or at work, since a sleeping computer cuts me off from HQ, until I say goodnight or that I'm done. Keep an empty `~/.local/state/hq/stay-awake` for just that long, so Home's "You can go" says the computer stays on.
 
-Make the sleep the last call of the turn, in the background with a one-minute delay so this message goes out first:
-
-```sh
-sleep 60; pmset sleepnow    # Mac
-powershell.exe -NoProfile -NonInteractive -Command 'Start-Sleep 60; Add-Type -AssemblyName System.Windows.Forms; [void][System.Windows.Forms.Application]::SetSuspendState("Suspend", $false, $false)'    # Windows
-```
+Otherwise make `bash <this skill's folder>/sleep-now.sh` the last call of the turn, in the background. It waits a minute so this message goes out first, then sleeps the computer only if autopilot is still on, no key or mouse was touched for ten minutes, and no other session is at work. When it says why it stayed awake, run it again once that has passed.
 
 ## When I'm back
 
