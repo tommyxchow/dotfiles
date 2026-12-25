@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod } from "../test/fake-host.mjs";
-const { DEFAULT_PANEL_WIDTH, edgePressed, edgeReleased, evenOut, onCard, stripSays } =
+const { DEFAULT_PANEL_WIDTH, edgePressed, edgeReleased, evenOut, onCard, sidebarStart, stripSays } =
   await loadMod("../shared/edges.js");
 const { DEFAULT_SIDEBAR_WIDTH } = await loadMod("../shared/sidebar.js");
 
@@ -159,12 +159,26 @@ test("the sidebar's edge and the side panel's go back to the width they start wi
   assert.deepEqual(await pressed({ x: 769, y: 500 }), [PANEL], "with no gaps it's flush with the window");
 });
 
+test("a narrow window's sidebar leaves the terminal 80 columns, but keeps the pages' names while it can", () => {
+  open();
+  const start = (wide, panel = 0) => sidebarStart(wide, panel);
+  assert.deepEqual(
+    [1920, 1600, 1210].map((wide) => start(wide)),
+    [480, 480, 480],
+  );
+  assert.equal(start(1170), 441, "1170 less 80 columns of 8.96 and 12 around them");
+  assert.equal(start(1000), 386, "the names");
+  assert.equal(start(700), 350, "half the window");
+  assert.equal(start(1920, 830), 480, "a side panel dragged wide changes nothing");
+  assert.equal(start(1500, 368), 403, "one at its first width takes its room");
+});
+
 test("in a window too narrow for both, their one edge puts the sidebar back and then the side panel", async () => {
   const width = 520;
   open({ gaps: "off" });
   assert.deepEqual(await pressed({ x: 169, y: 500 }, { width }), [], "nothing in the middle of the sidebar");
-  assert.deepEqual((await pressed({ x: 480, y: 500 }, { width }))[0], SIDEBAR);
-  open({ gaps: "off", sidebar: { size: { px: DEFAULT_SIDEBAR_WIDTH } } });
+  assert.deepEqual((await pressed({ x: 480, y: 500 }, { width }))[0], ["layout.resize", { id: "sidebar", px: 386 }]);
+  open({ gaps: "off", sidebar: { size: { px: 386 } } });
   assert.deepEqual(await pressed({ x: 480, y: 500 }, { width }), [PANEL]);
 });
 

@@ -8,7 +8,15 @@
 
 import { exec, layout, layoutOptions, run, settings } from "herdr";
 import { NEXT, windowTall } from "./motion.js";
-import { DEFAULT_SIDEBAR_WIDTH, SIDEBAR, findNode, resizeSidebar } from "./sidebar.js";
+import {
+  DEFAULT_SIDEBAR_WIDTH,
+  NAMES_ROOM,
+  OPENS_AT,
+  SIDEBAR,
+  findNode,
+  lightsRoom,
+  resizeSidebar,
+} from "./sidebar.js";
 
 // As in Herdr's main layout.
 export const DEFAULT_PANEL_WIDTH = 368;
@@ -183,6 +191,21 @@ async function isCovered() {
   }
 }
 
+// What the terminal keeps: 80 columns, each about 0.64em, with the 6 before and after them.
+const COLUMNS = 80,
+  COLUMN_EM = 0.64,
+  AROUND = 12;
+// The width the sidebar goes back to in a window `wide`. Too narrow for all of it, it leaves the terminal its columns, but goes no
+// narrower than the pages' names need while that's at most half the window. A side panel counts for what it starts with, or
+// one dragged wide would have the same double click give another width.
+export function sidebarStart(wide, panel) {
+  const { font_size = 14, terminal_cell_width = 1 } = settings(),
+    beside =
+      wide - Math.min(panel, DEFAULT_PANEL_WIDTH) - COLUMNS * COLUMN_EM * font_size * terminal_cell_width - AROUND,
+    names = Math.ceil(NAMES_ROOM + (lightsRoom() || 9)); // macOS's buttons don't grow with the zoom, so theirs is a fraction.
+  return Math.floor(Math.max(OPENS_AT, Math.min(DEFAULT_SIDEBAR_WIDTH, Math.max(beside, Math.min(names, wide / 2)))));
+}
+
 // What puts the edge at `spot` back, or null where there's none.
 function resetAt(spot, row, strips, goesOn) {
   if (spot.y < row.y + row.height) return null; // The row of tabs and the sidebar's top, where a double click is the title bar's.
@@ -199,10 +222,10 @@ function resetAt(spot, row, strips, goesOn) {
     squeezed = panelEdge < row.x + REACH,
     panelBack = () => run("layout.resize", { id: "panel", px: DEFAULT_PANEL_WIDTH }),
     panelShows = panel && !panel.hidden;
-  if (sidebar && !sidebar.hidden && near(spot.x, row.x))
-    return squeezed && panelShows && sidebar.size?.px === DEFAULT_SIDEBAR_WIDTH
-      ? panelBack
-      : () => resizeSidebar(DEFAULT_SIDEBAR_WIDTH);
+  if (sidebar && !sidebar.hidden && near(spot.x, row.x)) {
+    const width = sidebarStart((row.x + row.width) / zoom, panelShows ? (panel.size?.px ?? DEFAULT_PANEL_WIDTH) : 0);
+    return squeezed && panelShows && sidebar.size?.px === width ? panelBack : () => resizeSidebar(width);
+  }
   if (panelShows && !squeezed && near(spot.x, panelEdge)) return panelBack;
   const moves = evenOut(spot, strips, { gap, bottom: windowTall() * zoom - margin("work-bottom") });
   const next = (cx) => {

@@ -8,18 +8,19 @@
 // panels, tc-tabs for the row of tabs over the sheet, tc-pane for the strip over each terminal, tc-menu for a right-click in one, tc-notice for the notices, and tc-side for the sidebar: its top, its lists, which are Inbox, spaces and agents, and its foot. tc-docs is ours alone: its
 // part for the page buttons goes under the sidebar's top row, and it answers clicks on its docs in terminals.
 // Node ids stay the same, and so does the one option kept, so the sizes Herdr saved for `tc` in
-// layouts/.state and the choice in settings.json keep applying. This replaces
+// layouts/.state and the choice in settings.json keep applying, as long as the same size in here stays the same. This replaces
 // `layout.clone`, which refuses a name that already has saved choices.
 //
 // The root also sets `ui_font` to Allo, whose files the installer copies into the
 // home's fonts/ folder, and `theme` to our two themes, unless the theme menu picked others. A layout's own look wins over settings.json, so the mods, Settings and
 // Herdr's own menus draw in Allo. It sets no `font`, so the one picked under Settings > Look shows in the terminals and in code.
 
-import { readFileSync, readdirSync, realpathSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, realpathSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { CUSTOM } from "./shared/custom.js";
-import { PAGES_OPEN, panelId } from "./shared/folded.js";
+import { DEFAULT_SIDEBAR_WIDTH, PAGES_OPEN, panelId } from "./shared/folded.js";
 import { SERIFS } from "./shared/serifs.js";
 
 // The family name of the Allo files in fonts/allo-tt.
@@ -136,7 +137,10 @@ const LONE = false;
 const nodeIn = (node, id) =>
   node.id === id ? node : (node.children ?? []).map((child) => nodeIn(child, id)).find(Boolean);
 
-export function tcLayout(main, version, { panels } = CUSTOM) {
+// `before` is the layout this computer already has. The sidebar's width stays as it is in there, since Herdr takes a changed one in the
+// file over the one you dragged it to.
+export function tcLayout(main, version, { panels } = CUSTOM, before = null) {
+  const sidebar = (before && nodeIn(before, "sidebar")?.size) ?? { px: DEFAULT_SIDEBAR_WIDTH };
   // The row over the sidebar and the pages' part under it are together as tall as the row of tabs, by that one's own number, so the
   // sidebar's first line and the top edge of the pane beside it are always one line.
   const tall = nodeIn(main, "tabs")?.size?.px;
@@ -160,6 +164,7 @@ export function tcLayout(main, version, { panels } = CUSTOM) {
     return {
       ...node,
       ...looks[node.id],
+      ...(node.id === "sidebar" && { size: sidebar }),
       ...(content ? { content } : {}),
       ...(node.children
         ? {
@@ -232,9 +237,16 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
     process.exit(2);
   }
   const main = JSON.parse(readFileSync(mainPath, "utf8"));
+  const ours = join(dirname(mainPath), "tc.json");
+  let before = null;
+  try {
+    if (existsSync(ours)) before = JSON.parse(readFileSync(ours, "utf8"));
+  } catch {
+    before = main; // One that can't be read is made again, with Herdr's own width, as ours had until 12/24.
+  }
   const { CUSTOM: custom } = customPath ? await import(pathToFileURL(customPath)) : {};
   try {
-    process.stdout.write(JSON.stringify(tcLayout(main, version, custom), null, 2) + "\n");
+    process.stdout.write(JSON.stringify(tcLayout(main, version, custom, before), null, 2) + "\n");
   } catch (error) {
     console.error(error.message);
     process.exit(1);

@@ -1,5 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { tcLayout } from "./make-layout.mjs";
 import { main } from "./test/herdr-layout.mjs";
 
@@ -107,11 +112,32 @@ test("everything else is main's own, so saved sizes keep applying, but of its Lo
   const tc = tcLayout(main(), "0.1.20");
 
   assert.equal(tc.id, "root");
-  assert.equal(at(tc, 0).size, 268);
+  assert.deepEqual(at(tc, 0).size, { px: 480 }, "wide, unlike main's");
   assert.deepEqual(Object.keys(tc.options), ["pane_gaps"]);
   assert.equal(tc.options.pane_gaps.default, "off");
   assert.deepEqual({ ...at(tc, 1, 1).content, pane: null }, { kind: "workspace", pane: null });
   assert.deepEqual(tc.cloned_from, { name: "main", version: "0.1.20" });
+});
+
+test("a computer that has our layout keeps the sidebar's width in it, since a new one there would beat the one you dragged", () => {
+  const home = mkdtempSync(join(tmpdir(), "layouts-")),
+    from = join(home, "main.json"),
+    made = () =>
+      execFileSync(process.execPath, [fileURLToPath(new URL("./make-layout.mjs", import.meta.url)), from, "0.1.20"], {
+        encoding: "utf8",
+      });
+  try {
+    writeFileSync(from, JSON.stringify(main()));
+    const fresh = JSON.parse(made());
+    assert.deepEqual(at(fresh, 0).size, { px: 480 });
+    at(fresh, 0).size = { px: 268 };
+    writeFileSync(join(home, "tc.json"), JSON.stringify(fresh));
+    assert.deepEqual(JSON.parse(made()), fresh);
+    writeFileSync(join(home, "tc.json"), "{");
+    assert.deepEqual(at(JSON.parse(made()), 0).size, at(main(), 0).size, "one that can't be read is made again");
+  } finally {
+    rmSync(home, { recursive: true });
+  }
 });
 
 test("what you pick under Settings > Look shows, since the layout sets none of it but the interface font and the themes", () => {

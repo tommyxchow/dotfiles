@@ -5,6 +5,9 @@
 
 import { CUSTOM } from "./custom.js";
 
+// How wide the sidebar starts, and what a double click on its edge gives: as wide as Herdr lets it be, since Tommy keeps it there
+// and in Herdr's own 268 the names of Home, Agents, Docs and Activity turn into icons (12/24).
+export const DEFAULT_SIDEBAR_WIDTH = 480;
 export const CELL = 32,
   GLYPH = 16,
   BETWEEN = 1,

@@ -315,7 +315,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **A popup draws nothing in its first frame**, since Herdr measures what it hangs on first. So one that takes another's place goes through
   `HandOver` in `shared/hand-over.js`, as `HoverCards` and `tipOn` do by themselves: the last one stays until the next is laid out, and they
   change places in one draw. In a test, `screen` from `test/fake-host.mjs` says what shows in each draw. To see it for real, record a private window: one photo never shows a blank frame.
-- **A double click on any edge that drags puts it back** (`shared/edges.js`, 12/24): the sidebar to 268, the side panel to 368, the panes of that split to equal
+- **A double click on any edge that drags puts it back** (`shared/edges.js`, 12/24): the sidebar to 480 or what a narrow window has room for (`sidebarStart`), the side panel to 368, the panes of that split to equal
   shares, and the line under Spaces to its rows' height. Herdr has no such thing and tells no mod of a press on its own edges, so the row of tabs hears presses and
   releases in the whole window, never moves, and each pane's strip says where it is. It takes the same 3px either side that Herdr drags from. `pane.resize` works from the panes as last
   drawn, so borders go one at a time. A press in Herdr's dialog reaches the edge behind it too, so `herdr-app status` is asked first, only once a double click is on an edge.
