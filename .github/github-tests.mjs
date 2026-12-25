@@ -182,10 +182,10 @@ async function untracked(git) {
 }
 
 // Gives up when a run that wants the same 20 computers has waited as long as this one would. GitHub calls a run queued for a while after
-// its parts have started, and a Mac's waits for a Mac.
+// its parts have started, and one whose name starts with "mac" waits for a Mac.
 async function inLine(ask, limits) {
   const { workflow_runs: runs } = await ask("actions/runs?status=queued&per_page=30");
-  if (runs.some((run) => run.name !== "mac" && Date.now() - Date.parse(run.created_at) > limits.computer))
+  if (runs.some((run) => !/^mac\b/.test(run.name) && Date.now() - Date.parse(run.created_at) > limits.computer))
     throw new RunHere("other runs are waiting for GitHub's computers already");
 }
 

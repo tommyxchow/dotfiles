@@ -269,7 +269,7 @@ for (const [what, options, says] of [
 test("with other runs in line for a computer nothing is sent, but one just made or a Mac's is no line", async (t) => {
   const { go, seen } = await setUp(t),
     run = (name, seconds) => ({ name, created_at: new Date(Date.now() - seconds * 1000).toISOString() });
-  seen.queued = [run("check", -30), run("mac", 500)]; // Still to come, so it's new however slow this is.
+  seen.queued = [run("check", -30), run("mac", 500), run("mac window", 500)]; // Still to come, so it's new however slow this is.
   assert.equal((await go()).code, 0);
   seen.queued.push(run("check", 60));
   const { code, out } = await go();
