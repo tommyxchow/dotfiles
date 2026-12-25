@@ -132,12 +132,6 @@ export const WALK_ROOM = 40,
   WALK_BARE = 27, // With no steps to stand on.
   WALKERS = { "icons/claude.svg": { size: 30, under: 5 }, "icons/opencode.svg": { size: 30, under: 5 } },
   WALKER = { size: 18, under: 0 };
-// Today's strip: a dot, how far apart they stack, and how tall the stacks run before they close up.
-export const DOT = 6,
-  STACK = 8,
-  STACKS = 34,
-  STACKS_MOST = 58;
-
 // The commit grid in `room`: { wide, pitch, size, round, tall, left(week), months }. Its squares are as large as fit, in
 // whole pixels so their edges stay sharp, up to 17, past which it outweighs the lists beside it. It ends level with
 // the column's right edge, and what's left over goes beside the names of the days. A little more room before the last

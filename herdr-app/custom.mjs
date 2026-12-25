@@ -19,7 +19,6 @@ export const HIDES = {
     // As they're called in SECTIONS of tc-docs/home-page.js.
     "shipped",
     "asked",
-    "today",
     "reviews",
     "docs",
     "loose",
