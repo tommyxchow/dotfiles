@@ -7,7 +7,7 @@ import { h_flex, v_flex, Textarea, TextareaState } from "gpui-base";
 import { whenIn } from "./docs.js";
 import { WHOLE, anchorOf, followParts, followed, placeOf, saidOf } from "./comment-store.js";
 import { caretInSight, setWords } from "./shared/caret-in-sight.js";
-import { commentsOn, into, isBare, keepComments, received, saysOf } from "./shared/doc-comments.js";
+import { commentsOn, commentsWent, into, isBare, keepComments, saysOf } from "./shared/doc-comments.js";
 import { keyNow } from "./store.js";
 import {
   BETWEEN,
@@ -162,9 +162,7 @@ export class Comments {
     box.kept = Boolean(saysOf(box)) || (isBare(box) && !list.some((c) => c.id === box.id)); // One emptied has nothing to keep, but what you drew.
     if (box.kept || others.length < drafts.length)
       keepComments(box, {
-        drafts: box.kept
-          ? [...others, { id: box.id, on: box.on, text: box.text, ...(box.quote && { quote: box.quote }) }]
-          : others,
+        drafts: box.kept ? [...others, draftOf(box)] : others,
       });
   }
   // The box follows its draft, which another page showing the doc can have written, added or dropped. A page takes one
@@ -203,7 +201,8 @@ export class Comments {
     this.keep(IDLE);
     return this.ready(doc);
   }
-  // Keeps what's in the box as you go on from it. An edit that ends as it began has changed nothing, so it leaves no draft.
+  // Keeps what's in the box as you go on from it. An edit that ends as it began has changed nothing, so it leaves no draft, and one you had
+  // closed by hand is closed again.
   letGo() {
     this.keep();
     const { box } = this;
@@ -213,6 +212,7 @@ export class Comments {
       own = drafts.find((d) => d.id === box.id);
     if (own && list.some((c) => c.id === own.id && c.text === saysOf(own)))
       keepComments(box, { drafts: without(drafts, own.id) });
+    else if (own && box.closed === saysOf(own)) markShut(box, box.id, true);
   }
   // Closes the box and keeps what's in it as a draft, which waits under its part with the comments not sent yet.
   // `closed` is by your own hand, and then it goes with a Send from the Inbox too, where one still being written stays.
@@ -234,11 +234,11 @@ export class Comments {
   start(doc, box) {
     this.letGo(); // What the last box holds isn't added until you say so: it stays a draft, still being written.
     this.writing = false;
-    const kept = commentsOn(doc).drafts.some((d) => d.id === box.id);
-    this.box = { key: doc.key, typed: 0, fresh: true, ...box, kept };
-    // What it said as it was closed can be on its way, so that's what an older version of it gives way to.
     const { list, drafts } = commentsOn(doc),
-      closed = drafts.find((d) => d.id === box.id && d.shut);
+      own = drafts.find((d) => d.id === box.id),
+      closed = own?.shut ? own : null;
+    this.box = { key: doc.key, typed: 0, fresh: true, ...box, kept: Boolean(own), closed: closed && saysOf(closed) };
+    // What it said as it was closed can be on its way, so that's what an older version of it gives way to.
     if (closed && list.some((c) => c.id === box.id)) keepComments(doc, { list: into(list, closed) });
     markShut(doc, box.id, false);
     setWords(this.input, box.text);
@@ -362,24 +362,50 @@ export class Comments {
     this.blur();
     if (!box) return;
     if (saysOf(box) && !list.some((c) => c.id === box.id))
-      this.removed.push({ comment: { id: box.id, on: box.on, text: box.text.trim() }, before: list.map((c) => c.id) });
+      this.removed.push({
+        comment: { id: box.id, on: box.on, text: box.text.trim() },
+        added: null,
+        draft: leftOf(box),
+        before: list.map((c) => c.id),
+      });
     if (drafts.some((d) => d.id === box.id)) keepComments(doc, { drafts: without(drafts, box.id) });
   }
   // It stays here until Undo or the doc is left, so a restart or another page never brings it back.
   remove(doc, id) {
     const all = this.all(doc),
-      comment = all.find((c) => c.id === id),
-      { list, drafts } = commentsOn(doc);
+      same = (c) => c.id === id,
+      comment = all.find(same),
+      { list, drafts } = commentsOn(doc),
+      own = drafts.find(same) ?? null,
+      { box } = this,
+      isNewer = box?.id === id && !isUntouched(box) && (box.typed || !own); // Another page can have dropped its draft.
     if (!comment) return;
-    this.removed.push({ comment, before: all.slice(0, all.indexOf(comment)).map((c) => c.id) });
+    this.removed.push({
+      comment,
+      added: list.find(same) ?? null,
+      draft: isNewer ? leftOf(box) : own,
+      before: all.slice(0, all.indexOf(comment)).map((c) => c.id),
+    });
     keepComments(doc, { list: without(list, id), drafts: without(drafts, id) });
   }
   undo(doc, id) {
     const back = this.removed.find((r) => r.comment.id === id);
     if (!back) return;
     this.removed = this.removed.filter((r) => r !== back);
-    const { list, gone } = commentsOn(doc);
-    keepComments(doc, { list: putBack(list, received(back.comment, gone), back.before), gone: without(gone, id) });
+    const { list, drafts, gone } = commentsOn(doc),
+      { added, draft, before } = back,
+      isIn = (some) => some.some((c) => c.id === id),
+      goesOn = draft && (saysOf(draft) || isBare(draft)) && !isIn(drafts) && added?.text !== saysOf(draft);
+    // Each as it was: what you added, and what you were still typing. What another page has kept of it since stands, and then yours is a
+    // draft to go on with, never one that goes by itself.
+    keepComments(doc, {
+      list: added && !isIn(list) ? putBack(list, added, before) : list,
+      drafts: goesOn ? putBack(drafts, isIn(list) ? { ...draft, shut: false } : draft, before) : drafts,
+      gone: without(gone, id),
+    });
+    // It went meanwhile, which then counts as for one that was never removed.
+    const { text, sent: at, to, copied } = gone.find((c) => c.id === id) ?? {};
+    if (at) commentsWent(doc, [{ id, text }], { at, to, copied });
   }
 
   // Every comment as it reads now, with what's in this page's box and in the others'.
@@ -1012,6 +1038,9 @@ const fitsBeside = (text, room) =>
   !text.includes("\n") && (text.length * WORDS) / 4 <= room && textPx(text, WORDS) <= room;
 // Opened and not typed in yet, so what it says may be old. One that's been emptied has no draft either.
 const isUntouched = (box) => !box.typed && !box.kept && Boolean(box.text.trim());
+const draftOf = ({ id, on, text, quote }) => ({ id, on, text, ...(quote && { quote }) });
+// The same for one that goes now, which is as finished as it was when you opened it.
+const leftOf = (box) => ({ ...draftOf(box), ...(box.closed === saysOf(box) && { shut: true }) });
 // Says of a draft whether its box was closed by hand.
 function markShut(doc, id, shut) {
   const { drafts } = commentsOn(doc);

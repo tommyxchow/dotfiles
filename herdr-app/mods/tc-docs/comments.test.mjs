@@ -574,10 +574,8 @@ test("a new comment cancelled with words in it can be brought back", async () =>
   assert.deepEqual(kept(), { list: [], drafts: [] });
   assert.match(under(page, i), /Removed “Hold on”Undo/);
   await page.click(`undo-${id}`);
-  assert.deepEqual(
-    kept().list.map((c) => c.text),
-    ["Hold on"],
-  );
+  assert.deepEqual([kept().list, kept().drafts.map((c) => c.text)], [[], ["Hold on"]], "still not added, as before");
+  assert.match(under(page, i), /Hold on/);
 });
 
 test("a box still being written goes along with a doc that moves", async () => {
@@ -740,7 +738,8 @@ test("a saved comment on the whole doc, removed right after typing more, comes b
   await page.click("comment-remove");
   assert.equal(comments.box, null);
   await page.click(`undo-${id}`);
-  assert.equal(kept().list[0].text, "First words. And more.");
+  assert.equal(page.docs.comments.all(page.docs.doc())[0].text, "First words. And more.");
+  assert.equal(kept().list[0].text, "First words.", "what was added stands until the rest is added too");
 });
 
 // ---- on an enlarged picture
@@ -1001,6 +1000,193 @@ test("a half-typed comment opened again has its words to the last space, and wha
   comments.input.set_value = set_value;
   page.type('"First": ');
   assert.equal(comments.waiting(doc).length, 0, "the quote alone says nothing");
+});
+
+test("a comment you closed by hand is still one the Inbox sends after you only open it again", async () => {
+  const { openOn, unsentOn } = await loadMod("../shared/doc-comments.js");
+  for (const act of ["another", "leave", "twice", "and back"]) {
+    const page = await open(),
+      { comments } = page.docs,
+      doc = page.docs.doc();
+    comments.open(doc, page.part("First"));
+    page.type("Too tight here");
+    comments.shut(true);
+    const [{ id }] = kept().drafts,
+      says = () => [unsentOn(doc), openOn(doc)].map((all) => all.map((c) => c.text.trim()));
+    comments.edit(doc, id);
+    if (act === "twice") comments.edit(doc, id);
+    if (act === "and back") {
+      page.type("Too tight here, a");
+      comments.keep();
+      page.type("Too tight here ");
+    }
+    if (act === "leave") comments.leave();
+    else comments.open(doc, page.part("Second"));
+    assert.deepEqual(says(), [["Too tight here"], []], act);
+    // One you type more in is being written again.
+    comments.edit(doc, id);
+    page.type("Too tight here, and");
+    comments.open(doc, page.part("Second"));
+    assert.deepEqual(says(), [[], ["Too tight here, and"]], act);
+  }
+});
+
+test("one closed by hand and opened again while it's sent leaves nothing behind", async () => {
+  const page = await open(),
+    { comments } = page.docs,
+    doc = page.docs.doc(),
+    { commentsWent, openOn, unsentOn } = await loadMod("../shared/doc-comments.js");
+  comments.open(doc, page.part("First"));
+  page.type("Too tight here");
+  comments.shut(true);
+  const went = unsentOn(doc);
+  comments.edit(doc, went[0].id);
+  comments.open(doc, page.part("Second"));
+  commentsWent(doc, went, { at: Date.now() });
+  assert.deepEqual([unsentOn(doc), openOn(doc)], [[], []]);
+});
+
+test("Remove and Undo leave a comment as it was: half typed, halfway through an edit, or closed by hand", async () => {
+  const page = await open(),
+    { comments } = page.docs,
+    doc = page.docs.doc(),
+    { openOn, unsentOn } = await loadMod("../shared/doc-comments.js"),
+    says = () => [unsentOn(doc), openOn(doc)].map((all) => all.map((c) => c.text)),
+    again = (id) => {
+      comments.remove(doc, id);
+      assert.deepEqual([kept().list, kept().drafts], [[], []]);
+      comments.undo(doc, id);
+    };
+  comments.open(doc, page.part("First"));
+  page.type("Half a th");
+  comments.shut();
+  const [{ id }] = kept().drafts;
+  again(id);
+  assert.deepEqual(says(), [[], ["Half a th"]]);
+  comments.edit(doc, id);
+  comments.shut(true);
+  again(id);
+  assert.deepEqual(says(), [["Half a th"], []], "closed by hand");
+  comments.edit(doc, id);
+  page.type("Shorter");
+  comments.add(doc);
+  comments.edit(doc, id);
+  page.type("Shorter, and wi");
+  comments.shut();
+  again(id);
+  assert.deepEqual(
+    [kept().list, kept().drafts].map((all) => all.map((c) => c.text)),
+    [["Shorter"], ["Shorter, and wi"]],
+  );
+  comments.edit(doc, id);
+  comments.cancel(doc);
+  assert.deepEqual(says(), [["Shorter"], []], "and Cancel goes back to what was added");
+});
+
+test("an edit you closed by hand and removed as it was sent isn't sent again by its Undo", async () => {
+  const page = await open(),
+    { comments } = page.docs,
+    doc = page.docs.doc(),
+    { commentsWent, openOn, unsentOn } = await loadMod("../shared/doc-comments.js");
+  await page.write("First", "Shorter");
+  const [id] = ids();
+  comments.edit(doc, id);
+  page.type("Shorter, please");
+  comments.shut(true);
+  const went = unsentOn(doc);
+  assert.deepEqual(
+    went.map((c) => c.text),
+    ["Shorter, please"],
+  );
+  comments.remove(doc, id);
+  commentsWent(doc, went, { at: Date.now() });
+  comments.undo(doc, id);
+  assert.deepEqual([unsentOn(doc), openOn(doc), comments.waiting(doc)], [[], [], []]);
+  assert.deepEqual([kept().list.map((c) => c.text), kept().list[0].sent > 0], [["Shorter, please"], true]);
+});
+
+test("Undo never takes the place of what another page has added since", async () => {
+  for (const half of [false, true]) {
+    const page = await open(),
+      { comments } = page.docs,
+      doc = page.docs.doc(),
+      { unsentOn } = await loadMod("../shared/doc-comments.js");
+    await page.write("First", "Shorter");
+    const [id] = ids(),
+      two = await page.page();
+    two.docs.comments.edit(two.docs.doc(), id);
+    if (half) {
+      comments.edit(doc, id);
+      page.type("Shorter, please");
+      comments.shut(true);
+    }
+    comments.remove(doc, id);
+    two.type("Shorter, and more");
+    two.docs.comments.add(two.docs.doc());
+    comments.undo(doc, id);
+    assert.deepEqual([kept().list.map((c) => c.text), ids()], [["Shorter, and more"], [id]]);
+    assert.deepEqual(
+      kept().drafts.map((c) => c.text),
+      half ? ["Shorter, please"] : [],
+      "and yours is there to go on with",
+    );
+    if (half) assert.deepEqual(unsentOn(doc), [], "nothing goes until you've said which");
+  }
+});
+
+test("Cancel and Undo leave a comment you had closed by hand one the Inbox sends", async () => {
+  const page = await open(),
+    { comments } = page.docs,
+    doc = page.docs.doc(),
+    { openOn, unsentOn } = await loadMod("../shared/doc-comments.js");
+  comments.open(doc, page.part("First"));
+  page.type("All said");
+  comments.shut(true);
+  const [{ id }] = kept().drafts;
+  comments.edit(doc, id);
+  comments.cancel(doc);
+  comments.undo(doc, id);
+  assert.deepEqual([unsentOn(doc).map((c) => c.text), openOn(doc)], [["All said"], []]);
+});
+
+test("Remove and Undo keep words whose draft another page dropped", async () => {
+  const page = await open(),
+    { comments } = page.docs,
+    doc = page.docs.doc(),
+    two = await page.page();
+  comments.open(doc, page.part("First"));
+  page.type("Half a th");
+  comments.keep();
+  const { id } = comments.box;
+  two.docs.comments.remove(two.docs.doc(), id);
+  comments.remove(doc, id);
+  comments.box = null;
+  comments.undo(doc, id);
+  assert.deepEqual([kept().list, kept().drafts.map((c) => c.text)], [[], ["Half a th"]]);
+});
+
+test("a half-typed comment removed while it's being sent isn't sent again by its Undo", async () => {
+  const { commentsWent, openOn, unsentOn } = await loadMod("../shared/doc-comments.js");
+  for (const more of [false, true]) {
+    const page = await open(),
+      { comments } = page.docs,
+      doc = page.docs.doc();
+    comments.open(doc, page.part("First"));
+    page.type("Only once");
+    comments.shut(true);
+    const went = unsentOn(doc),
+      [{ id }] = went;
+    if (more) {
+      comments.edit(doc, id);
+      page.type("Only once, no");
+      comments.shut();
+    }
+    comments.remove(doc, id);
+    commentsWent(doc, went, { at: Date.now() });
+    comments.undo(doc, id);
+    assert.deepEqual([kept().list.map((c) => c.text), kept().list[0].sent > 0], [["Only once"], true]);
+    assert.deepEqual([unsentOn(doc).length, openOn(doc).map((c) => c.text)], [0, more ? ["Only once, no"] : []]);
+  }
 });
 
 test("an added comment you leave halfway through an edit keeps its words for Cancel to go back to", async () => {
