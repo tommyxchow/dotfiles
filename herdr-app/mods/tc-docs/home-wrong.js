@@ -5,24 +5,12 @@ import { h_flex, v_flex } from "gpui-base";
 import { kindIcon } from "./shared/activity-view.js";
 import { openActivity } from "./shared/docs-open.js";
 import { day, daysAgo } from "./shared/format.js";
-import { drawnPx, wide } from "./shared/lines.js";
+import { drawnPx, linesOf, wide } from "./shared/lines.js";
 import { TEXT } from "./shared/look.js";
 import { failureIn, isDismissed, whoHas } from "./shared/failures.js";
 import { FIX_PX, FIX_TALL, failureLine, failureMenu, rowButton } from "./shared/failure-view.js";
 import { tipOn } from "./shared/tip.js";
-import {
-  LINE_PAD,
-  WORDS,
-  heading,
-  line,
-  placeIn,
-  placePx,
-  pressable,
-  rows,
-  section,
-  spread,
-  spreadOut,
-} from "./home-parts.js";
+import { LINE_PAD, WORDS, heading, line, placeIn, placePx, pressable, rows, section, spreadOut } from "./home-parts.js";
 
 const isPush = ({ id }) => id.startsWith("failed-");
 
@@ -47,16 +35,17 @@ export function wrong(view) {
     ); // One that's over waits for the pointer to go.
   if (!open.length) return null;
   const shown = open.slice(0, 3),
-    room = view.at.side - 14 - 10,
+    room = view.at.main - 14 - 10,
     sizes = [];
   const words = shown.map((entry) => {
     const at = day(entry.at),
       failure = failureIn(entry, view.crew.all.find(({ name }) => name === entry.by)?.address),
       has = failure && whoHas(failure),
-      said = spread(view.spare, entry.title, TEXT, room - wide(at, TEXT) - 10 - placePx(entry));
+      free = room - wide(at, TEXT) - 10 - placePx(entry),
+      { first: lines, cut } = linesOf(entry.title, "", TEXT, free, 2);
     sizes.push({
       mark: true,
-      lines: said.lines.map((words) => drawnPx(words, TEXT)),
+      lines: lines.map((words) => drawnPx(words, TEXT)),
       end: drawnPx(at, TEXT) + placePx(entry),
       up: LINE_PAD,
       under: has && {
@@ -64,7 +53,7 @@ export function wrong(view) {
         button: has.can ? [FIX_PX, FIX_TALL] : null,
       },
     });
-    return { entry, at, failure, ...said };
+    return { entry, at, failure, lines, cut };
   });
   view.lists?.("wrong", () => sizes);
   return (t) =>

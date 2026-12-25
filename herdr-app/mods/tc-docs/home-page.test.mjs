@@ -1156,6 +1156,19 @@ test("a failed push is there until one passes, and anything else that went wrong
     entries: [{ ...fail("x"), id: "limit-1", title: "The usage limit stopped work" }],
   });
   assert.equal(old.at("section-wrong"), null, "anything else is over with its day");
+
+  // Right under what needs you, with its words whole.
+  const long = "CI failed on an invoice that is sent again when the first one never reached the customer it was for",
+    page = await mod({
+      width: 1490,
+      ...shared(asks([doc(1)]), work([agent("nav", "working")])),
+      asked: [want(1, "working", HOUR)],
+      entries: [fail("one", { title: long })],
+    }),
+    said = text(page.draw());
+  assert.match(text(page.at("section-wrong")).replace(/\s+/g, " "), new RegExp(long));
+  const places = ["Pick 1", "Went wrong", "Agents", "Your requests"].map((words) => said.indexOf(words));
+  assert.ok(places[0] < places[1] && places[1] < Math.min(places[2], places[3]), `${places}`);
 });
 
 test("until it knows what needs you, Home says none of it, and only once it gives up that it can't tell", async () => {
