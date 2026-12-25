@@ -1,3 +1,5 @@
+// The tests here skip the clock ahead by most of an hour in all, and late at night that made today's docs yesterday's.
+import "../../test/midday.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync, rmSync, mkdirSync, realpathSync } from "node:fs";
@@ -67,10 +69,6 @@ function context() {
 }
 
 const PLANS = "/fake/home/.claude/plans";
-// The clock starts at noon, since the tests skip it ahead by most of an hour in all, and late at night that made today's docs yesterday's.
-const fromNoon = new Date().setHours(12, 0, 0, 0) - Date.now(),
-  clockNow = Date.now;
-Date.now = () => clockNow() + fromNoon;
 const NOW = Date.now();
 const DOCS = {
   "asks.md":

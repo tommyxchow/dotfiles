@@ -1,3 +1,4 @@
+import "../../test/midday.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
