@@ -24,6 +24,8 @@ const wrote = (globalThis.tcWrote ??= { times: 0 });
 export const writes = () => wrote.times;
 export function setShared(key, value) {
   wrote.times++;
+  // For the lag watch, which empties it (stalls.js). Only the kind, since that goes in a log, and a folder's path or a layout's name can follow.
+  (wrote.keys ??= new Set()).add(/^(?:\[")?([a-z]+(?:[.-][a-z]+)*)/i.exec(key)?.[1] ?? "another");
   setNow(key, value);
 }
 export function write(key, value) {

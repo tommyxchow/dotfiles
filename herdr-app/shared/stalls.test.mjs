@@ -56,6 +56,38 @@ test("it names one panel only when that had most of the time, and counts a draw 
   assert.deepEqual(await cause(90, { "tc-side": 30, "tc-docs": "cut" }), ["tc-docs", "mostly for this"]);
 });
 
+test("it names the shared facts that were written right before, since each write draws every panel", async () => {
+  const w = await watched(),
+    { setShared } = await loadMod("../shared/one-read.js");
+  times(12, () => {
+    setShared("tc.side.answers", 1);
+    setShared("tc.docs.answers", 1);
+    w.stands(0); // A quick beat can come between the write and the draws.
+    w.stands(150);
+    times(8, () => w.stands(0));
+  });
+  setShared("tc.docs.bar", 1);
+  times(8, () => (w.stands(0), w.stands(0), w.stands(0), w.stands(150)));
+  assert.match(w.said()[0][2], /, written right before: tc\.side\.answers 12 times, tc\.docs\.answers 12 times$/);
+});
+
+test("of a fact it says only the kind, since a folder or a name can follow it, and not one that came by chance", async () => {
+  const w = await watched(),
+    { setShared } = await loadMod("../shared/one-read.js");
+  times(20, (_, i) => {
+    setShared(`comments:box:C:/work/shop-${i}#drafts`, 1);
+    setShared(JSON.stringify(["sidebar.width", "Late nights"]), 1);
+    if (i < 4) setShared("tc.docs.bar", 1);
+    if (i < 5) setShared("tc-changes.lists", 1);
+    w.stands(150);
+    times(3, () => w.stands(0));
+  });
+  assert.match(
+    w.said()[0][2],
+    /, written right before: comments 20 times, sidebar\.width 20 times, tc-changes\.lists 5 times$/,
+  );
+});
+
 test("a few in a while, a computer that slept, panels that start and a window out of sight are no news", async () => {
   const rare = await watched();
   times(40, () => {

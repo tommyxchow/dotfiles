@@ -19,6 +19,14 @@ const STOOD_MS = 100 - BEAT_MS, // A shorter one is hardly felt.
 const all = (globalThis.tcStood ??= { at: 0, draws: null, job: null, drew: new Map(), stalls: [], startedAt: 0 });
 all.startedAt = Date.now(); // Each panel loads this file again as it starts.
 
+// What was written to Herdr's shared state since the last beat, by name (one-read.js). Each write there has every panel draw, a moment later.
+function written() {
+  const { keys } = globalThis.tcWrote ?? {},
+    now = [...(keys ?? [])];
+  keys?.clear();
+  return now;
+}
+
 const add = (to, panel, ms) => to.set(panel, (to.get(panel) ?? 0) + ms);
 // A draw begins, and it's over. One that never says it's over was cut off.
 export function draws(panel) {
@@ -53,19 +61,26 @@ export function beat(now = Date.now()) {
   if (all.job) wasCut(); // Or this wouldn't run yet.
   const late = now - all.at - BEAT_MS,
     first = !all.at,
-    drawn = all.drew;
+    drawn = all.drew,
+    before = all.wrote ?? [];
+  all.wrote = written();
+  const wrote = new Set([...before, ...all.wrote]);
   all.at = now;
   all.drew = new Map();
   if (first || late < STOOD_MS || late > ASLEEP_MS || now - all.startedAt < STARTS_MS || !window()?.visible) return;
   all.stalls = all.stalls.filter(({ at }) => now - at < WITHIN_MS);
-  all.stalls.push({ at: now, ms: late, drawn });
+  all.stalls.push({ at: now, ms: late, drawn, wrote });
   if (all.stalls.length < MANY) return;
   noted(told(all.stalls));
   all.stalls = [];
 }
 function told(stalls) {
-  const by = new Map();
-  for (const { drawn } of stalls) for (const [panel, ms] of drawn) add(by, panel, ms);
+  const by = new Map(),
+    keys = new Map();
+  for (const { drawn, wrote } of stalls) {
+    for (const [panel, ms] of drawn) add(by, panel, ms);
+    for (const key of wrote ?? []) add(keys, key, 1);
+  }
   const stood = stalls.reduce((sum, { ms }) => sum + ms, 0),
     ours = [...by.values()].reduce((sum, ms) => sum + ms, 0),
     most = [...by].sort(([, a], [, b]) => b - a).slice(0, 3),
@@ -73,12 +88,17 @@ function told(stalls) {
     parts = [
       ...most.map(([panel, ms]) => `${panel} took ${ms}ms`),
       `${Math.max(0, stood - ours)}ms wasn't in what we time`,
-    ];
+    ],
+    often = [...keys]
+      .filter(([, n]) => n * 4 >= stalls.length) // Fewer come by chance.
+      .sort(([, a], [, b]) => b - a)
+      .slice(0, 3)
+      .map(([key, n]) => `${key} ${n} times`);
   return {
     panel: alone ?? "window",
     says: `the window keeps standing still for over 100ms, ${alone ? "mostly for this" : ours * 2 >= stood ? "for several of ours" : "mostly not for ours"}`,
     trace: [
-      `a rate of ${stalls.length} in ${Math.round((stalls.at(-1).at - stalls[0].at) / 1000)} seconds, the longest ${Math.max(...stalls.map(({ ms }) => ms))}ms and ${stood}ms in all: ${parts.join(", ")}`,
+      `a rate of ${stalls.length} in ${Math.round((stalls.at(-1).at - stalls[0].at) / 1000)} seconds, the longest ${Math.max(...stalls.map(({ ms }) => ms))}ms and ${stood}ms in all: ${parts.join(", ")}${often.length ? `, written right before: ${often.join(", ")}` : ""}`,
     ],
   };
 }
