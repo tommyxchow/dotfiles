@@ -251,9 +251,12 @@ test("it says when a mark has nothing in it or no box, and when a photo is too s
     { img: "far.png", cap: "Before" },
     { img: "far.png", cap: "After: whole" },
   ];
+  const [small] = await say("small", { rows: [pair] });
+  assert.match(small, /^"Before", "After Whole" are drawn at \d+% of real size/);
+  assert.doesNotMatch(small, /full width/, "a sheet is for comparing");
   assert.match(
-    (await say("small", { rows: [pair] })).join(),
-    /^"Before", "After Whole" are drawn at \d+% of real size/,
+    (await say("rooms", { rows: [["Kitchen", "Hall"].map((cap) => ({ img: "far.png", cap }))] })).join(),
+    /To look at each for itself, put it in the doc on its own, at full width\.$/,
   );
   assert.deepEqual(await say("close", { rows: [pair, [{ img: "far.png", crop: [80, 200, 400, 100] }]] }), []);
   await clear(photo.checks);

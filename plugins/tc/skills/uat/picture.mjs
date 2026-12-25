@@ -877,12 +877,16 @@ export function spotOf(crop, photos) {
   return spot;
 }
 
+// Whether what a panel says makes it one of how it was, or one of the options.
+const isWasOf = (says) => /^(before|today)\b/i.test(says),
+  isOptionOf = (says) => /^(\d*[a-z]([.:,)]|$)|\d+[a-z]\s)/i.test(says);
+
 // Why a photo or a spot isn't one for a card, or null when it is.
 export function cardRefused({ rows }, { img, light }, spot) {
   const same = (one, other) => Boolean(one && other) && path.normalize(one) === path.normalize(other),
     starts = (panel, words) => words.test(panel.says),
-    isWas = (panel) => starts(panel, /^(before|today)\b/i),
-    isOption = (panel) => starts(panel, /^(\d*[a-z]([.:,)]|$)|\d+[a-z]\s)/i),
+    isWas = (panel) => isWasOf(panel.says),
+    isOption = (panel) => isOptionOf(panel.says),
     panels = [];
   let heading = "";
   for (const row of rows) {
@@ -1187,9 +1191,18 @@ export async function drawPicture(specFile, out, { chrome, fonts, page = PAGE } 
     // A small photo is fine for the whole screen once its own close-up is in the picture too.
     const close = new Set(small.filter((p) => p.real >= FIT.least).map((p) => p.src)),
       far = small.filter((p) => p.say !== undefined && !close.has(p.src));
+    // Two sides of one thing are for comparing, and so are options. Photos of twelve rooms aren't, and are too small to look at.
+    const compares = spec.rows
+        .flat()
+        .map((part) => part.cap ?? String(part))
+        .some((says) => isWasOf(says) || isOptionOf(says) || /^(after|new|now)\b/i.test(says)),
+      alone =
+        !compares && far.some((p) => p.real < 0.5)
+          ? " To look at each for itself, put it in the doc on its own, at full width."
+          : "";
     if (far.length)
       warnings.push(
-        `${far.map((p) => `"${p.say}"`).join(", ")} ${far.length > 1 ? "are" : "is"} drawn at ${Math.round(Math.min(...far.map((p) => p.real)) * 100)}% of real size, so the words can't be read. Crop to what matters, or add a row with a close-up of it.`,
+        `${far.map((p) => `"${p.say}"`).join(", ")} ${far.length > 1 ? "are" : "is"} drawn at ${Math.round(Math.min(...far.map((p) => p.real)) * 100)}% of real size, so the words can't be read. Crop to what matters, or add a row with a close-up of it.${alone}`,
       );
     if (height > TWO_SCREENS)
       warnings.push(`It is ${height}px tall, past two screens (${TWO_SCREENS}px), so split it by screen.`);
