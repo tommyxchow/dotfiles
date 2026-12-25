@@ -22,7 +22,7 @@ jobs:
     name: part ${{ matrix.part }}
     strategy:
       fail-fast: false
-      # A public repo gets 20 computers at once and a push to main takes 11, so this takes few. github-tests.mjs reads how many
+      # A public repo gets 20 computers at once and a push to main takes 8, so this takes few. github-tests.mjs reads how many
       # parts there are from these names.
       matrix:
         part: [1/4, 2/4, 3/4, 4/4]
