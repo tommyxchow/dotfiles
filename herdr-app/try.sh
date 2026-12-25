@@ -107,7 +107,8 @@ pinned_hc() {
 core_of() {
   local session
   [ -f "$1/core" ] && read -r session < "$1/core" || return 1
-  printf '%s\n' "$session" | grep -Ex 'try-[0-9]+-[0-9]+'
+  [[ $session =~ ^try-[0-9]+-[0-9]+$ ]] || return 1
+  printf '%s\n' "$session"
 }
 
 # Starts a private core holding one space with one terminal.
@@ -186,19 +187,24 @@ state_of() {
 
 # The id a core started under the name $1 wrote in its own state folder, or nothing when
 # none did. up makes the name up for each run, so this is the id of the core it started.
-own_id() { [ -f "$(state_of "$1")/core.json" ] && jq -r '.id // empty' 2>/dev/null < "$(state_of "$1")/core.json" | tr -d '\r'; }
+own_id() {
+  local kept
+  kept="$(state_of "$1")/core.json"
+  [ -f "$kept" ] && jq -r '.id // empty' 2>/dev/null < "$kept" | tr -d '\r'
+}
 
 # Notes which session opened this window, with the core named $1. A core outlives a window that is stopped from outside and says
 # nothing of whose it is, so the sidebar's leftovers.mjs reads this to end it once that session is over.
 note_starter() {
-  local mark
+  local mark kept
+  kept="$(state_of "$1")/started-by"
   for mark in CLAUDECODE CLAUDE_PID CLAUDE_CODE_SESSION_ID OPENCODE HC_TERMINAL_ID HC_SESSION CLAUDE_CONFIG_DIR; do
     [ -z "${!mark:-}" ] || printf '%s=%s\n' "$mark" "${!mark}"
-  done > "$(state_of "$1")/started-by"
+  done > "$kept"
   # Where its folder is, for a core that lost its window while that session goes on.
   mark="$2"
   ! command -v cygpath >/dev/null 2>&1 || mark="$(cygpath -m "$2")"
-  printf 'TRY_DIR=%s\n' "$mark" >> "$(state_of "$1")/started-by"
+  printf 'TRY_DIR=%s\n' "$mark" >> "$kept"
 }
 
 # Says that the window of folder $1 closed by itself, and then $2, and fails unless it did.
@@ -640,11 +646,11 @@ started_at() {
 
 # The same for a process just started, once two reads agree: Git Bash gives one a
 # new start time when the real program takes over, which a busy machine puts off,
-# and `down` would then never know it again.
+# and `down` would then never know it again. Linux and macOS keep the first one.
 settled_start() {
   local was="" now
   now="$(started_at "$1")"
-  if [ -r "/proc/$1/stat" ]; then
+  if command -v cygpath >/dev/null 2>&1; then
     until [ "$was" = "$now" ]; do
       sleep 0.3
       was="$now"
