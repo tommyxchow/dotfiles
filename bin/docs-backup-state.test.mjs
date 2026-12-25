@@ -5,7 +5,6 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
-import { dayOf } from "../herdr-app/shared/activity.js";
 import {
   DAY,
   HISTORY_FILES,
@@ -17,6 +16,7 @@ import {
   day,
   history,
   historyOf,
+  isOwnLog,
   lastOf,
   line,
   sent,
@@ -91,9 +91,14 @@ test("an entry about work stays here with its later lines and its report, howeve
   ])
     assert.ok(status.includes(name), `${name} in ${status}`);
   const told = fs
-    .readFileSync(c.state(`../activity/${dayOf(Date.now())}.jsonl`), "utf8")
-    .trim()
-    .split("\n");
+    .readdirSync(c.state("../activity"))
+    .filter(isOwnLog)
+    .flatMap((name) =>
+      fs
+        .readFileSync(c.state(`../activity/${name}`), "utf8")
+        .trim()
+        .split("\n"),
+    );
   assert.equal(told.length, 1, "what stays here as it should is only in the status");
   assert.match(JSON.parse(told[0]).more, /^docs\/nav\/theirs\.md \(about work, line 1\)/);
   assert.match(

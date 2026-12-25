@@ -140,8 +140,9 @@ export const stillThere = (c) => {
 };
 
 // What HQ and the activity log keep, with the kinds of file beside them that stay here.
-// The days are recent ones, since the log lets go of old ones.
-export const [DAY, NEXT_DAY, LAST_DAY] = [3, 2, 1].map((ago) => dayOf(Date.now() - ago * 24 * 60 * 60_000));
+// The days are recent ones, since the log lets go of old ones. Counted from noon, since a day can be 23 or 25 hours long.
+const noon = new Date().setHours(12, 0, 0, 0);
+export const [DAY, NEXT_DAY, LAST_DAY] = [3, 2, 1].map((ago) => dayOf(noon - ago * 24 * 60 * 60_000));
 export const line = (one) => `\n${JSON.stringify(one)}\n`;
 export function history(c) {
   c.put(`activity/${DAY}.jsonl`, line({ id: "a", title: "one", report: "a.md" }) + line({ id: "b", title: "two" }));
@@ -173,8 +174,9 @@ export const HISTORY_FILES = [
   "retro/trend.md",
 ];
 
-// But for today's log, which only the backup itself writes in here.
-export const historyOf = (c) => c.files("state").filter((file) => file !== `activity/${dayOf(Date.now())}.jsonl`);
+// Only the backup itself writes in the log of the days after those, which are two when a test runs past midnight.
+export const isOwnLog = (name) => /^\d.*\.jsonl$/.test(name) && name > `${LAST_DAY}.jsonl`;
+export const historyOf = (c) => c.files("state").filter((file) => !isOwnLog(path.posix.relative("activity", file)));
 
 export const day = (...entries) => entries.map(line).join("");
 export const lastOf = (c, file) => c.git("show", `state:${file}`);
