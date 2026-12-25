@@ -154,6 +154,25 @@ test("what was next and what needed you leave a day's few words with the day, th
   assert.equal(log.summaryOf("2000-01-01"), undefined);
 });
 
+test("a request goes by what's in the Inbox now, not by the copy kept once a minute", async () => {
+  const { ActivityLog } = await logs([]),
+    { NEEDS } = await loadMod("../shared/home-data.js"),
+    { tell, keepLater } = await loadMod("../shared/tell.js"),
+    log = new ActivityLog(1),
+    items = [{ kind: "question", number: "227", onBoard: true }],
+    stands = () => (log.hear(), log.asks[0].stands);
+  const ask = { id: "ask-1", at: 10, went: 10, stands: "needs-you", title: "Pick a mood", more: "", by: "hq" };
+  Object.assign(log, { wanted: [{ ...ask, links: [], questions: ["227"] }] });
+  log.answers = [{ id: "227", doc: null, at: 20, back: true }];
+  keepLater(NEEDS, { items });
+  tell(NEEDS, { items: [] });
+  assert.equal(stands(), "working", "you just sent it back");
+  keepLater(NEEDS, { items: [] });
+  tell(NEEDS, { items });
+  assert.equal(stands(), "needs-you", "it's asked again");
+  tell(NEEDS, undefined);
+});
+
 test("the log is read once for all who show it, and leaves memory with the last of them", async () => {
   setFlagsFromString("--expose-gc");
   const { LogReader } = await logs(["a"]),

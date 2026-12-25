@@ -5,7 +5,6 @@ import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { home, readTextFile, run, shared, watchFolder } from "herdr";
 import { terminals } from "./one-read.js";
-import { toldKept } from "./tell.js";
 import * as fs from "fs/promises";
 import {
   ACTIVITY_DIR,
@@ -34,7 +33,7 @@ import { linksIn } from "./links.js";
 import { codeWords } from "./code-font.js";
 import { inDocs } from "./docs-open.js";
 import { NEEDS_DOCS } from "./docs-page.js";
-import { NEEDS } from "./home-data.js";
+import { NEEDS, homeData } from "./home-data.js";
 import { appsIn } from "./harness.js";
 import { ICON, TEXT, lookOf } from "./look.js";
 import { offersCopy } from "./open-menu.js";
@@ -318,7 +317,7 @@ export class ActivityLog extends LogReader {
     );
     this.asks = this.heard.in(this.wanted, this.answers, shared(NEEDS_DOCS), {
       runs,
-      items: toldKept(NEEDS)?.items,
+      items: homeData(NEEDS)?.items, // As the Inbox has it now.
     });
   }
   // The few words on a day, or none. What was next and what needed you go with the day itself, however long ago the log was read.
