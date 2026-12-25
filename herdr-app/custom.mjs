@@ -15,7 +15,19 @@ import { fileURLToPath } from "node:url";
 // What needs you and the agents always show.
 export const HIDES = {
   sidebar: ["reviews", "prs", "pushes", "folder", "activity"],
-  home: ["asked", "reviews", "loose", "shipped", "today", "wrong", "docs", "decided", "repos", "commits"],
+  home: [
+    // As they're called in SECTIONS of tc-docs/home-page.js.
+    "shipped",
+    "asked",
+    "today",
+    "reviews",
+    "docs",
+    "loose",
+    "decided",
+    "wrong",
+    "repos",
+    "commits",
+  ],
 };
 // Each is the theme's own color behind a kind's word, and the bright one for the word. Red means it needs you, and pink looks the same at this size. Blue is unread.
 const COLORS = {

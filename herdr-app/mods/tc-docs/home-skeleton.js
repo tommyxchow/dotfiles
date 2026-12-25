@@ -141,16 +141,17 @@ const headed = (t, { px, rows: [top] }) => {
     );
 };
 
-// By the name of the part's function: what it's headed, and what stands for its rows. All but the docs and what needs you come out of the log.
+// By the name of the part's function: what it's headed, what stands for its rows, and whether it's only ever about today, so tomorrow it has no
+// room to hold. All but the docs and what needs you come out of the log.
 const LATE = {
+  shipped: ["Shipped", listOf(LINE_PAD), true],
   needs: [null, headed], // Its headline is what it waits for.
+  today: ["Today", dayOfDots, true],
   asked: ["Your requests", listOf(8)],
   board: ["Your requests", boardBars],
-  today: ["Today", dayOfDots],
-  shipped: ["Shipped", listOf(LINE_PAD)],
-  decided: ["You decided", listOf(6)],
-  wrong: ["Went wrong", listOf(LINE_PAD)],
   docs: ["Docs", listOf(6)],
+  wrong: ["Went wrong", listOf(LINE_PAD)],
+  decided: ["You decided", listOf(6)],
 };
 // `was` with the lengths of what came, in the same bars: one goes to another length, never to another place. What only one of them has stays.
 const goesTo = (was, came = []) =>
@@ -290,7 +291,7 @@ export class HomeSkeleton {
   tall(name, now = Date.now()) {
     const { px, day } = this.kept[name] ?? {};
     if (name === "needs" && !(px > 0)) return Math.round((this.headline ?? 0) * 1.2);
-    return !(px > 0) || (["today", "shipped"].includes(name) && day !== dayOf(now)) ? 0 : px;
+    return !(px > 0) || (LATE[name]?.[2] && day !== dayOf(now)) ? 0 : px;
   }
   // `el` is the part, or null while there's none, and `whole` says no for one opened to show more than it does at first. It's asked as a size
   // comes, since a press can draw only the part itself. One that `holds` hasn't had its turn to be drawn since it was read, and still waits.
