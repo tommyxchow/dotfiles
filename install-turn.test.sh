@@ -82,7 +82,8 @@ mkdir -p "$tmp/repo/herdr-app" "$tmp/home"
 cp "$here/install.sh" "$here/install-turn.pl" "$tmp/repo/"
 cp "$here/herdr-app/install-mods.sh" "$tmp/repo/herdr-app/"
 hold "$tmp/home/.local/state/dotfiles/install.lock" "$tmp/real"
-HOME="$tmp/home" bash "$tmp/repo/install.sh" > "$tmp/stopped.txt" 2>&1 &
+# What it says goes through a cat, which ends once nothing the install started is left.
+HOME="$tmp/home" bash "$tmp/repo/install.sh" > >(cat > "$tmp/stopped.txt"; echo gone > "$tmp/stopped.gone") 2>&1 &
 stopped=$!
 until_file "$tmp/stopped.txt" || fail "the install about to be stopped is waiting" ""
 HOME="$tmp/home" bash "$tmp/repo/install.sh" > "$tmp/install.txt" 2>&1 &
@@ -99,8 +100,7 @@ wait "$stopped" 2>/dev/null
 kill -9 "$holder"
 wait "$holder" 2>/dev/null
 wait "$install"
-# Time for a leftover waiter to act. Too short would miss one, never fail wrongly.
-sleep 2
+until_file "$tmp/stopped.gone" || fail "nothing waits on for an install that was stopped" ""
 if grep -q SKIP "$tmp/stopped.txt"; then fail "an install stopped while waiting stays stopped" "$(head -n 4 "$tmp/stopped.txt")"; fi
 grep -q SKIP "$tmp/install.txt" || fail "install.sh starts once the other is gone" "$(cat "$tmp/install.txt")"
 
