@@ -1610,7 +1610,7 @@ test("a jump lets go of find's match, and a save on the way never leaves the pag
 
 const LOOKS = (words, more = "") =>
   `# Before and after\n\n${["One", "Two", "Three"].map((name, i) => `## ${name}\n\n${"word ".repeat(words)}\n\n![It](${i}.png)\n`).join("\n")}${more}`;
-test("a doc that's mostly pictures opens wide with its text at its width, until it's opened again after a save that makes it one to read", async () => {
+test("a doc that's mostly pictures opens with those wide around text that stays where any doc has it, until it's opened again after a save that makes it one to read", async () => {
   const files = { "looks.md": LOOKS(150), "reads.md": LOOKS(200), "plain.md": "# Plain\n\nText.\n" },
     { docs, cx, draw } = await open(files, here);
   docs.width = 1490;
@@ -1618,39 +1618,27 @@ test("a doc that's mostly pictures opens wide with its text at its width, until 
   const at = (name) => docs.across(docs.doc(key(name)));
   docs.show(key("looks.md"), cx);
   draw();
-  const { left, column, past, reach } = at("looks.md");
-  assert.deepEqual([column, reach], [640, 0]);
-  assert.ok(left + column + past > 1400, "a picture has the rest of the pane");
-  assert.ok(at("reads.md").left > left, "one to read is as it always was");
+  const { past } = at("looks.md");
   for (const width of [600, 1000, 1100, 1490, 1920, 3000]) {
     docs.width = width;
-    const { left, column, past, choices, list, outlined } = at("looks.md");
-    assert.ok(left + column + past <= width);
-    if (outlined) assert.ok(left + choices < list, `a question's choices end before the list of sections at ${width}`);
+    const looks = at("looks.md"),
+      reads = at("reads.md"),
+      room = ({ reach, column, past }) => reach + column + past;
+    assert.deepEqual([looks.left, looks.column, looks.list], [reads.left, reads.column, reads.list]);
+    assert.ok(looks.reach <= looks.left && looks.left + looks.column + looks.past <= width);
+    assert.ok(room(looks) >= Math.min(1380, width - 110), `a picture has the pane at ${width}`);
+    if (width > 1000) assert.ok(room(looks) > room(reads));
   }
   docs.width = 1490;
   files["looks.md"] = LOOKS(150, "\n## Four\n\n" + "word ".repeat(1500));
   await docs.load(cx);
   draw();
-  assert.equal(at("looks.md").left, left, "nothing moves while it's open");
+  assert.equal(at("looks.md").past, past, "nothing moves while it's open");
   docs.show(key("plain.md"), cx);
   docs.show(key("looks.md"), cx);
-  assert.equal(at("looks.md").left, at("reads.md").left);
+  assert.equal(at("looks.md").past, at("reads.md").past);
   docs.setWide(docs.doc(key("reads.md")), true);
   assert.ok(at("reads.md").column > 1000, "the menu still fills the page with a doc to read");
-});
-test("the Comment bar of a doc of pictures is in the middle of the room they have, not of its text", async () => {
-  const { docs, cx, draw } = await open({ "looks.md": LOOKS(20) }, here);
-  docs.width = 1490;
-  docs.height = 1000;
-  docs.show(key("looks.md"), cx);
-  const { left, clear, column } = docs.across(docs.doc()),
-    bar = find(draw(), `float-${key("looks.md")}`);
-  assert.ok(clear > column);
-  assert.deepEqual(
-    ["left", "w"].map((name) => bar.calls.find(([call]) => call === name)?.[1][0]),
-    [left, clear],
-  );
 });
 test("code in the choice you picked keeps its quote marks on the line it folds to", async () => {
   const ask =
@@ -1694,24 +1682,29 @@ test("a doc with small tables between its words isn't one to look at", async () 
     );
   docs.width = 1490;
   assert.deepEqual(
-    ["small.md", "wide.md"].map((name) => docs.isWide(docs.doc(key(name)))),
+    ["small.md", "wide.md"].map((name) => docs.spreads(docs.doc(key(name)))),
     [false, true],
   );
 });
-test("the menu makes a doc of pictures readable for good, and wide again as it opened", async () => {
+test("Full width is off in a doc of pictures, one press fills the page with its text, and the next brings it back as it opened", async () => {
   const { docs, cx, draw } = await open({ "looks.md": LOOKS(20), "plain.md": "# Plain\n\nText.\n" }, here);
   docs.width = 1490;
-  const doc = () => docs.doc(key("looks.md"));
+  docs.height = 1000;
+  const doc = () => docs.doc(key("looks.md")),
+    shown = () => docs.bar().tools.wide;
   docs.show(key("looks.md"), cx);
   draw();
-  const wide = docs.across(doc());
+  const opened = docs.across(doc());
+  assert.equal(shown(), false);
   docs.runCommand("wide", cx);
-  assert.equal(docs.isWide(doc()), false);
+  assert.equal(shown(), true);
+  assert.ok(docs.across(doc()).column > 1000, "the text fills the page too");
   docs.show(key("plain.md"), cx);
   docs.show(key("looks.md"), cx);
-  assert.equal(docs.isWide(doc()), false);
+  assert.equal(shown(), true, "it's kept");
   docs.runCommand("wide", cx);
-  assert.deepEqual(docs.across(doc()), wide);
+  assert.equal(shown(), false);
+  assert.deepEqual(docs.across(doc()), opened);
 });
 
 const ASKING = {

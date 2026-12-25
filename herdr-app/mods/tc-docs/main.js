@@ -319,7 +319,6 @@ import {
 } from "./shared/markdown.js";
 import { setReadingFont, takeOverFont } from "./shared/reading-font.js";
 import {
-  STEADY,
   TEXT_WIDTH,
   pageFont,
   reading,
@@ -330,8 +329,8 @@ import {
   HANG,
   drawPiece,
   spaceAround,
-  markdown,
   copyable,
+  markdown,
   withButton,
   besideTitle,
   copyButton,
@@ -486,7 +485,7 @@ const COLUMN = 720,
   OUTLINE_GAP = 44,
   OUTLINE_AWAY = 240, // The most a wide picture gets before the list.
   LOOKED_AT = 1120, // As wide as our pictures are laid out for (uat's picture.mjs). In a doc to look at one is this wide even where it's then too tall to be seen whole.
-  SPREAD = 1440; // A doc to look at is about this wide in the middle of a very wide pane, so its text isn't in the corner.
+  SPREAD = 1440; // The most a picture gets there, in a very wide pane.
 const BAR = 12,
   EDGE = BESIDE + BUTTON + BAR + 2; // The scroll bar, and the least room beside a doc.
 // Herdr lets a pane be dragged down to a sliver, so there's no least size to lay out for. Half of
@@ -2614,15 +2613,14 @@ export default class Docs extends View {
     else if (!held) this.sendOn(this.doc(), cx);
   }
 
-  // Text keeps a readable line length unless the doc asks to be wide or the button says so. One that's mostly pictures and
-  // wide tables is wide by itself.
+  // Whether it's at Full width, where the text fills the pane too: the doc asks for it, or the menu says so.
   isWide(doc) {
     const set = localStorage.getItem(`wide:${doc.key}`);
-    return set == null ? doc.wide || this.spreads(doc) : set === "1";
+    return set == null ? doc.wide : set === "1";
   }
-  // Whether wide means that only its pictures, tables and choices are, beside text that keeps its line. Without the list of its
-  // sections, which holds those back, they have all the room they need already. It's settled as the doc opens, so a save while
-  // it's open moves nothing.
+  // Whether its pictures and tables have the pane by themselves, around text that stays where any doc has it, since it's mostly
+  // those. Full width still goes over it. Without the list of its sections, which holds them back, they have all the room they need
+  // already. It's settled as the doc opens, so a save while it's open moves nothing.
   spreads(doc) {
     if (!this.spread.has(doc.key))
       this.spread.set(doc.key, !doc.wide && headings(doc.blocks) >= OUTLINE_FROM && forLooking(doc.blocks));
@@ -2727,24 +2725,18 @@ export default class Docs extends View {
       widens = width - 2 * edge > TEXT,
       sections = doc ? headings(doc.blocks) >= OUTLINE_FROM : false;
     if (doc && this.isWide(doc)) {
-      const outlined = sections && width >= 1000,
-        spreads = this.spreads(doc),
-        room = spreads ? SPREAD : Infinity,
-        left = spreads ? Math.max(edge, Math.round((width - SPREAD) / 2)) : edge,
-        clear = Math.min(room, width - (outlined ? pad + beside : edge) - left),
-        column = spreads ? Math.min(TEXT, clear) : clear;
       // The text fills the pane up to the list, and a wide picture or table takes the list's place too, which steps aside.
-      const past = Math.min(room, width - edge - left) - column;
+      const outlined = sections && width >= 1000,
+        column = width - (outlined ? pad + beside : edge) - edge;
       return {
-        left,
+        left: edge,
         column,
-        bleed: width - left - column,
-        least: spreads ? LOOKED_AT : 0,
+        bleed: width - edge - column,
         reach: 0,
-        past,
-        clear,
-        choices: spreads ? Math.min(Math.max(column, STEADY), clear) : column,
-        list: left + clear + OUTLINE_GAP,
+        past: width - 2 * edge - column,
+        covers: true,
+        clear: column,
+        list: edge + column + OUTLINE_GAP,
         sections,
         outlined,
         widens,
@@ -2761,12 +2753,24 @@ export default class Docs extends View {
     // the pane, so there's room for that before it, and the two never meet. In a very wide pane it stays within reach.
     const past = outlined ? Math.min(OUTLINE_AWAY, width - pad - beside - left - column) : width - edge - left - column;
     const reach = outlined ? Math.min(left - edge, past) : left - edge;
+    // In a doc to look at they have the pane from edge to edge, the list's place too, and the text and the list stay as they are.
+    const spare = Math.min(left - edge, (SPREAD - column) / 2);
+    const looks = doc &&
+      this.spreads(doc) && {
+        reach: spare,
+        past: Math.min(width - edge - left - column, SPREAD - column - spare),
+        bleed: width - left - column,
+        least: LOOKED_AT,
+        covers: true,
+        clear: column + past,
+      };
     return {
       left,
       column,
       bleed: outlined ? past : past + edge,
       reach,
       past,
+      ...looks,
       list: left + column + past + OUTLINE_GAP,
       sections,
       outlined,
@@ -2779,12 +2783,12 @@ export default class Docs extends View {
     return this.standing(doc).whole;
   }
 
-  // Whether something wide is where the list is now, which steps aside until it's past. Only in wide view: anywhere else
-  // all of it stops before the list.
+  // Whether something wide is where the list is now, which steps aside until it's past. Only where they may cover it (`covers`):
+  // anywhere else all of it stops before the list.
   passing(doc) {
     const across = this.across(doc),
       scroll = this.scrolls.get(doc.key);
-    if (!scroll || !across.outlined || !this.isWide(doc)) return false;
+    if (!scroll || !across.outlined || !across.covers) return false;
     // Until the page has been laid out, a picture that isn't read yet and a piece that isn't drawn can turn out to be
     // wide, so the list waits for those beside it. What a save adds later doesn't take away a list that's up.
     const { wides, unread, longest } = this.widest(doc, across),
@@ -2805,25 +2809,23 @@ export default class Docs extends View {
   }
   // Once out of the way it stays so until the page holds still, so going back and forth past a picture doesn't make it blink.
   outlineAway(doc) {
-    return (
-      this.passing(doc) ||
-      (this.listAway === doc.key && this.across(doc).outlined && this.isWide(doc) && this.pieces.moving())
-    );
+    const { outlined, covers } = this.across(doc);
+    return this.passing(doc) || (this.listAway === doc.key && outlined && covers && this.pieces.moving());
   }
   // The pieces that reach the list, by their place among the doc's, the pictures not read yet, and how tall the list's rows
   // are at their most.
   widest(doc, across) {
-    const { column, past } = across,
-      as = [column, past, this.height, this.images.turn].join("|"),
+    const { column, reach, past, clear } = across,
+      as = [column, reach, past, this.height, this.images.turn].join("|"),
       known = this.wides.get(doc);
     if (known?.as === as) return known;
     const wides = doc.blocks.flatMap((b, i) => {
       if (!WIDENS.has(b.kind)) return [];
-      const { wide, full } =
+      const { wide, out, full } =
         b.kind === "image"
           ? imageBox(this.images.get(`${doc.key}|${b.src}`)?.size, { ...across, height: this.height })
           : blockBox(b, across);
-      return full || wide - (across.clear ?? column) > OUTLINE_GAP / 2 ? [i] : [];
+      return full || wide - out - clear > OUTLINE_GAP / 2 ? [i] : [];
     });
     const unread = doc.blocks.flatMap((b, i) => {
       const image = b.kind === "image" && (this.images.get(`${doc.key}|${b.src}`) ?? { loading: true });
@@ -6896,7 +6898,7 @@ export default class Docs extends View {
         id,
         index,
         open,
-        width: across.choices ?? width,
+        width,
         fresh,
         marks: [...changed, ...found.map((hit) => [...hit, true])],
         onLink,
@@ -7376,12 +7378,13 @@ export default class Docs extends View {
 
   // What decides how tall all of a doc's pieces are. A new one means none is known until it's drawn again.
   lies(doc) {
-    const { left, column, past } = this.across(doc);
+    const { left, column, reach, past } = this.across(doc);
     return [
       doc.key,
       doc.hash,
       left,
       column,
+      reach,
       past,
       this.isWide(doc),
       pageFont(),
@@ -7650,7 +7653,7 @@ export default class Docs extends View {
   // The one bar of a doc, over the page's foot or right under a short doc's last line. It's there as long as the doc is, and changes with what
   // they're at: reading, it's only its two tools, a comment on the whole doc and back to the top. Then the way through what changed (`now`) and
   // your answers come after those, on one row where they fit and else one over the other. While that comment is written, the box for it is all of the bar.
-  floats(t, doc, now, { left, column: text, clear: column = text }, cx) {
+  floats(t, doc, now, { left, column }, cx) {
     const writes = this.comments.onAll(doc);
     if (this.height > 0 && this.height < FLAT && !writes) return [];
     const room = column - 2 * FLOAT_PAD - 2,

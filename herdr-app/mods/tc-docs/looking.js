@@ -1,6 +1,6 @@
 // Whether a doc is for looking and comparing more than for reading: pictures and wide tables one after another with a few words
-// between them. Only then does it open wide by itself (main.js), and when it's close it doesn't, since a page that should have been wide
-// is still easy to read, and a long read that went wide isn't.
+// between them. Only then do those take the pane by themselves (`spreads` in main.js), and when it's close they don't, since
+// a page whose pictures should have been wide is still easy to read, and a long read around wide ones isn't.
 
 import { wordCount } from "./shared/markdown.js";
 import { TEXT_WIDTH, blockBox } from "./shared/page.js";
