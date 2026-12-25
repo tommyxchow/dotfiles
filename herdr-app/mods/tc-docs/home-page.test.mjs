@@ -1977,6 +1977,17 @@ test("your requests stand under where they stand, what's new first in each, and 
   assert.deepEqual(groups([late, want(9, "live", 80 * HOUR)]), [["Finished earlier", 2, 0]], "noted again today");
   assert.deepEqual(groups([want(1, "next"), want(2, "next")]), [["Not started", 2, 0]]);
   assert.deepEqual(groups([want(1, "next")]), [["Not started", 1, 1]], "a heading never holds back just one");
+  const soon = new Date(Date.now() + 5 * 24 * HOUR);
+  assert.deepEqual(
+    groups([
+      want(1, "next", HOUR, { more: `After a week of counting, on ${soon.getMonth() + 1}/${soon.getDate()}` }),
+      want(2, "next"),
+      want(3, "answered", 0),
+      want(4, "answered", 72 * HOUR),
+      want(5, "live", 0),
+    ]).map(([name]) => name),
+    ["Not started", "Waits for a date", "Finished today", "Answered today", "Finished earlier"],
+  );
 });
 
 test("a closed request is one line, and one that needs you says what to do without a press", async () => {

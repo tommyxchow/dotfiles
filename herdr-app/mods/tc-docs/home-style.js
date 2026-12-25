@@ -37,9 +37,9 @@ export const SECTION = 32,
 const ROWS = {
   asks: [0, 5, 10],
   asked: [
-    { "needs-you": 2, working: 1, today: 1 },
-    { "needs-you": 3, working: 2, today: 2 },
-    { "needs-you": 5, working: 4, next: 2, today: 4 },
+    { "needs-you": 2, working: 1, today: 1, answers: 1 },
+    { "needs-you": 3, working: 2, today: 2, answers: 2 },
+    { "needs-you": 5, working: 4, next: 2, today: 4, answers: 3 },
   ],
   reviews: [2, 5, 8],
   shipped: [3, 12, 18],

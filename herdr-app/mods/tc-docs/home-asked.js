@@ -92,18 +92,17 @@ export const GROUPS = [
   { id: "next", name: "Not started", mark: "next" },
   { id: "later", name: "Waits for a date", mark: "next" }, // Apart, so the count over it is what could be begun now.
   { id: "today", name: "Finished today", mark: "done" },
+  { id: "answers", name: "Answered today", mark: "done" }, // What you asked and were told, apart from work that's done, to find it again.
   { id: "earlier", name: "Finished earlier", mark: "done" },
 ];
 const STEP = 20;
 export function askedIn(asks, looked, firsts, more = new Map(), now = Date.now()) {
-  const groupOf = (ask) =>
-      waitsFor(ask, now)
-        ? "later"
-        : STANDS.get(ask.stands).open
-          ? ask.stands
-          : daysAgo(ask.went, now) <= 0
-            ? "today"
-            : "earlier",
+  const groupOf = (ask) => {
+      if (waitsFor(ask, now)) return "later";
+      if (STANDS.get(ask.stands).open) return ask.stands;
+      if (daysAgo(ask.went, now) > 0) return "earlier";
+      return ask.stands === "answered" ? "answers" : "today";
+    },
     late = (a, b) => b.at - a.at,
     isNew = (ask) => looked.isNew(ask),
     // A heading takes about a row's room, so it never holds back just one.
@@ -112,7 +111,7 @@ export function askedIn(asks, looked, firsts, more = new Map(), now = Date.now()
     const its = asks.filter((ask) => groupOf(ask) === group.id),
       news = its.filter((ask) => looked.isNews(ask)).sort(late),
       rest = its.filter((ask) => !news.includes(ask)),
-      all = [...news, ...(["today", "earlier"].includes(group.id) ? rest.sort(late) : rest)],
+      all = [...news, ...(["today", "answers", "earlier"].includes(group.id) ? rest.sort(late) : rest)],
       first = upTo(firsts[group.id] ?? 0, all.length),
       shown = all.slice(0, first + (more.get(group.id) ?? 0)),
       left = all.length - shown.length;
@@ -247,7 +246,8 @@ export function asked(t, view) {
       // What its heading doesn't say.
       tail = [
         isYours && !project && placeOf(null),
-        ["answered", "not-doing"].includes(ask.stands) && STANDS.get(ask.stands).says,
+        (ask.stands === "not-doing" || (ask.stands === "answered" && daysAgo(ask.went, Date.now()) > 0)) &&
+          STANDS.get(ask.stands).says,
         gone && SETTLES[gone],
       ].filter(Boolean),
       waits =
