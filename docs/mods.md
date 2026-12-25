@@ -329,6 +329,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   what's being dragged, `menu` for a menu, a hover card or a dialog. Put it on with `.map(raised.menu)`. What lies flat on the page has none, and a test
   fails on a shadow drawn by its size. All that floats is one material: `t.popover`, which is a clear step lighter than the page in a dark
   theme since a shadow hardly shows there, with the look's `rim` around it. A tooltip is a step lighter again (`tipFill`).
+- **A round thing with a line around it in a color far from its own is `ringed` from `shared/ringed.js`**, never one element with a fill and a border, where the fill shows as a broken fringe outside the line.
 - **Ask for a color by what it's for, never by its hue**: `t.needs`, `t.added` or `t.link`, not `t.ansi1` or `t.accent`. The names are
   `ROLES` in `look.js`, each with the color it takes in a theme that doesn't set it, and our theme files set them all, which
   `check-themes.mjs` checks. A test fails on a hue in a mod. A job with no name yet gets one, there and in each theme file. Only code, spaces,

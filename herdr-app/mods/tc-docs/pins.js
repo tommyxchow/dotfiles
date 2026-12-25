@@ -10,6 +10,7 @@
 import { div, svg } from "gpui-kit";
 import { isDark, lookOf, raised } from "./shared/look.js";
 import { isStill } from "./shared/motion.js";
+import { ringed } from "./shared/ringed.js";
 import { closeUps, pinOf } from "./shared/close-ups.js";
 import { placeOf } from "./comment-store.js";
 import { inkMoved, inkPin } from "./ink.js";
@@ -17,6 +18,10 @@ import { inkMoved, inkPin } from "./ink.js";
 // The pin on the enlarged picture, as big as the least a hand hits, and the one on the page, where the picture is smaller.
 export const PIN = 24,
   SMALL_PIN = 18;
+// The check on a sent one, by the pin's size: each leaves whole pixels around it, or its strokes would be soft on one side.
+const CHECK = { [PIN]: 14, [SMALL_PIN]: 12 };
+const RIM = 2,
+  TIP = 4; // The line around a pin, and how round its tip is outside that, so it's still a little round inside.
 export const PIN_BOX = 320; // How wide a pin's comment is: two or three short lines, so it covers little of what it's about.
 
 // A drop whose sharp corner is on the spot, up and to the right of it, so it never covers what it's about. A mark in a mock-up is
@@ -25,9 +30,12 @@ export const PIN_BOX = 320; // How wide a pin's comment is: two or three short l
 // With `left` it goes to the left of its spot instead.
 export function pinAt(t, id, { x, y, open = false, sent = false, left = false }, size = PIN) {
   const [light, dark] = isDark(t) ? [t.foreground, t.background] : [t.background, t.foreground],
-    went = sent && !open;
-  return div()
-    .id(id)
+    went = sent && !open,
+    rounds = (el, inset) => {
+      const round = el.rounded(size / 2 - inset);
+      return left ? round.rounded_br(TIP - inset) : round.rounded_bl(TIP - inset);
+    };
+  return rounds(div().id(id), 0)
     .absolute()
     .left(left ? x - size - 1 : x + 1)
     .top(y - size - 1)
@@ -36,19 +44,16 @@ export function pinAt(t, id, { x, y, open = false, sent = false, left = false },
     .items_center()
     .justify_center()
     .cursor_pointer()
-    .rounded(size / 2)
-    .map((e) => (left ? e.rounded_br(2) : e.rounded_bl(2)))
-    .border(2)
-    .border_color(open || went ? light : dark)
-    .bg(open ? t.focus : went ? dark : light)
     .map(raised.tip)
-    .when(went, (e) =>
-      e.child(
-        svg("mods/tc-docs/check.svg")
-          .size(size - (size < PIN ? 5 : 10))
-          .text_color(light),
-      ),
-    );
+    .map((e) =>
+      ringed(e, {
+        width: RIM,
+        line: open || went ? light : dark,
+        fill: open ? t.focus : went ? dark : light,
+        rounds,
+      }),
+    )
+    .when(went, (e) => e.child(svg("mods/tc-docs/check-bold.svg").size(CHECK[size]).text_color(light)));
 }
 
 // How far an area's pin stands off its line, so it's clear of the handle there.

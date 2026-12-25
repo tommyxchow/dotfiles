@@ -16,6 +16,7 @@ import { textPx } from "./shared/lines.js";
 import { TEXT, lookOf, seenOver } from "./shared/look.js";
 import { HELD, isStill, lightsWords } from "./shared/motion.js";
 import { AROUND_IMAGE, captionOf, imageBox, within } from "./shared/page.js";
+import { ringedDot } from "./shared/ringed.js";
 import { tipOn } from "./shared/tip.js";
 import { questionsIn, startOf } from "./questions.js";
 import { pretty } from "./shared/pretty.js";
@@ -495,15 +496,11 @@ export class Groups {
             .children(
               fresh
                 ? [
-                    div()
-                      .absolute()
-                      .top(-1)
-                      .right(-1)
-                      .size(8)
-                      .rounded(4)
-                      .border_1()
-                      .border_color(t.background)
-                      .bg(t.unread),
+                    ringedDot(div().absolute().top(-1).right(-1), 8, {
+                      width: 1,
+                      line: t.background,
+                      fill: t.unread,
+                    }),
                   ]
                 : [],
             ),

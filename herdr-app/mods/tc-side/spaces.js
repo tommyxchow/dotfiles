@@ -52,6 +52,7 @@ import { TEXT, ROW, ICON, RAIL_W, lookOf } from "./shared/look.js";
 import { openChange } from "./shared/open-changes.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
 import { foldArrow, lights, lightsWords, picked, putOut } from "./shared/motion.js";
+import { ringedDot } from "./shared/ringed.js";
 import { keysFor } from "./shared/shortcut.js";
 import { DEFAULT_COLOR, PALETTE, markFill } from "./shared/space-colors.js";
 import { watchedPath } from "./shared/watched-path.js";
@@ -754,15 +755,11 @@ export class SpaceList {
       const icon = svg(`mods/tc-docs/${m ? "server" : "monitor"}.svg`)
         .size(ICON)
         .flex_none();
-      const badge = div()
-        .absolute()
-        .right(-3)
-        .bottom(-2)
-        .size(6)
-        .rounded(3)
-        .border_1()
-        .border_color(t.chrome)
-        .bg(connected ? t.finished : t.dim);
+      const badge = ringedDot(div().absolute().right(-3).bottom(-2), 6, {
+        width: 1,
+        line: t.chrome,
+        fill: connected ? t.finished : t.dim,
+      });
       const stops = machine?.keeps_running_after_logout === false,
         stopsSign = () =>
           h_flex()
