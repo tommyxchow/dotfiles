@@ -11,8 +11,11 @@ const SLEEP = /\bsleep\s+(\d+(?:\.\d+)?)|\bStart-Sleep\s+(?:-Seconds\s+)?(\d+(?:
 // What it waited for, by the words in it. The first that fits is it.
 const KINDS = [
   ["CI or a push", /\bgh (?:run|pr|api)\b|\bgit (?:fetch|ls-remote)\b|push-watch/],
-  ["a private Herdr window", /HERDR_APP_HOME|try\.sh|herdr-app (?:do|shot|status)|\bshot\b|\.png\b/],
-  ["a job they started", /tasks[\\/]+\w+\.output|\b(?:grep|tail|cat)\b[^|;&]*(?:\.(?:txt|log|out|output)\b|\$\w+)/],
+  ["a private Herdr window", /HERDR_APP_HOME|try\.sh|herdr-app (?:do|shot|status)|\bshot\b/],
+  [
+    "a job they started",
+    /\.png\b|tasks[\\/]+\w+\.output|\b(?:grep|tail|cat)\b[^|;&]*(?:\.(?:txt|log|out|output)\b|\$\w+)/,
+  ],
 ];
 // A command without what it only writes, looks for or says: a heredoc, a comment, and text in quotes. What a shell is told to run stays, and
 // so does what runs inside a text.

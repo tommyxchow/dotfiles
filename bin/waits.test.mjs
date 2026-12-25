@@ -13,6 +13,8 @@ test("a loop round a sleep is a wait for as long as it took, and a sleep in a co
     kind: "a private Herdr window",
     seconds: 4,
   });
+  const drawn = "for i in 1 2 3; do test -f out/beach-house.png && break; sleep 10; done; ls out";
+  assert.deepEqual(waitOf(drawn, 30), { kind: "a job they started", seconds: 30 }, "a picture it renders itself");
   assert.deepEqual(waitOf("sleep 25; git fetch -q; git log --oneline HEAD..origin/main", 26), {
     kind: "CI or a push",
     seconds: 25,
