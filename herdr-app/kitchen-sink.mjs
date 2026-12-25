@@ -33,7 +33,7 @@ import { constants, cpus, homedir, setPriority, tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isSaid, pageIn, placesIn, redrawn, savePage, sectionHashes, staleIn } from "./kitchen-page.mjs";
-import { PHOTOS, cuts, offLine, overlaps, read } from "./parts/ink.mjs";
+import { PHOTOS, alone, cuts, nearly, offLine, onPictures, overlaps, read, twoLooks, uneven } from "./parts/ink.mjs";
 import { TIMES } from "./parts/tc-parts/zoom.js";
 import { decodePng, encodePng } from "./settle.mjs";
 import { setOf } from "./stand-ins.mjs";
@@ -337,7 +337,7 @@ async function main(asked, { keep = false, forPage = false } = {}) {
     const first = seen(shot("first")),
       across = Math.max(1, Math.floor(first.width / wide)),
       turns = [];
-    // Whole pages by themselves, since their words are only looked at with your eyes.
+    // Whole pages by themselves, which take far longer to draw than a part.
     for (const [i, { pages }] of sheets.entries())
       if (turns.at(-1)?.length < across && sheets[turns.at(-1)[0]].pages === pages) turns.at(-1).push(i);
       else turns.push([i]);
@@ -351,7 +351,7 @@ async function main(asked, { keep = false, forPage = false } = {}) {
         const { errors: bad } = await ask({ does: "turn", turn });
         if (theme === "dark") errors.push(...bad);
         photos[`${theme}-${i}`] = shot(`${theme}-${i}`);
-        if (theme !== "dark" || sheets[turn[0]].pages || forPage) continue;
+        if (theme !== "dark" || forPage) continue;
         const lit = { leaves: null, files: [] };
         for (let photo = 0; photo < PHOTOS; photo++) {
           const said = await ask({ does: "turn", turn, photo });
@@ -424,8 +424,9 @@ async function main(asked, { keep = false, forPage = false } = {}) {
         found.push({ part: parts.at(-1).id, says: `is ${tall - first.height}px taller than this screen has room for` });
     for (const { files, leaves } of inks) {
       const pairs = read(files.map(seen), leaves);
-      found.push(...overlaps(pairs), ...cuts(leaves), ...offLine(leaves));
+      found.push(...overlaps(pairs), ...[cuts, uneven, alone, nearly, onPictures].flatMap((finds) => finds(leaves)));
     }
+    for (const finds of [offLine, twoLooks]) found.push(...finds(inks.flatMap(({ leaves }) => leaves)));
     say("read");
     // One Herdr cut off before it was timed is the slowest of all, so it's first.
     const speed = times
@@ -456,7 +457,9 @@ async function main(asked, { keep = false, forPage = false } = {}) {
     );
     list(
       "To look at",
-      found.map(({ part, says }) => `${part}: ${says}`),
+      Object.values(Object.groupBy(found, ({ says }) => says)).map(
+        ([{ part, says }, ...more]) => `${part}: ${says}${more.length ? `, and in ${more.length} more` : ""}`,
+      ),
     );
     list("Slowest, of the 50 ms a draw has", speed.slice(0, 5).map(timeSays));
     await gone;

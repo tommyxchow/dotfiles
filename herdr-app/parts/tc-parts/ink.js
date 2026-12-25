@@ -22,6 +22,26 @@ const hex = (code, photo) => `#${[0, 1, 2].map((light) => ((code >> (3 * photo +
 
 // `photo` is which of the five, or null while nothing is being asked. `leaves` is what the part now drawing has so far.
 export const ink = (globalThis.sinkInk ??= { photo: null, first: 0, leaves: null });
+// Numbers left free after a part's or a view's, for one that draws a few more the next time.
+export const SPARE = 16;
+const PICTURE = 96;
+
+// A view of a whole page draws by itself, after the page round it, so it has numbers of its own from the first photo on. `next` is the first free
+// one, and `views` says what each view of this turn drew: { page, first, leaves }.
+export function inkOf(page, view, draw) {
+  if (ink.photo === null) return draw();
+  const { first, leaves, boxes } = ink;
+  if (!ink.views.has(view)) ink.views.set(view, { page, first: ink.next, leaves: [] });
+  const own = ink.views.get(view);
+  own.leaves = [];
+  Object.assign(ink, { first: own.first, leaves: own.leaves, boxes: null });
+  try {
+    return draw();
+  } finally {
+    ink.next = Math.max(ink.next, own.first + own.leaves.length + SPARE);
+    Object.assign(ink, { first, leaves, boxes });
+  }
+}
 
 // Herdr keeps a fade by the name of what fades, so two examples of one part each have names of their own.
 const own = (name) => `${ink.at ?? ""}${name} ${STAMP}`;
@@ -43,7 +63,8 @@ function leaf(el, kind, says) {
       boxes.set(at, { says: String(says), px }).set(String(says), { says: String(says), px }),
     );
   }
-  if (ink.photo !== null) ink.color.call(el, hex(codeOf(number), ink.photo));
+  if (ink.photo !== null) ink.color.call(el, (el.lit = hex(codeOf(number), ink.photo)));
+  el.leaf = ink.leaves[at];
 }
 
 // Herdr keeps its elements past a reload of a mod, so what an earlier load put on them comes off first, and probe.js goes on again after this.
@@ -60,6 +81,16 @@ function leaf(el, kind, says) {
   for (const [it, was] of kept) Object.assign(it, was);
   delete globalThis.partsProbe;
   ink.color = element.text_color;
+  // A drawing this wide is a picture and no icon, or else the light behind the top of a page, which is `loose` (shared/lamp.js). A picture is lit
+  // as the whole box it's in, since a pale one would light too little.
+  const { bg, w } = element;
+  element.w = function (px) {
+    if (this.leaf?.kind === "icon" && px >= PICTURE && !this.loose) {
+      this.leaf.kind = "picture";
+      if (this.lit) bg.call(this, this.lit);
+    }
+    return w.call(this, px);
+  };
   const unlit = (name) => {
     const own = element[name];
     if (own)
@@ -68,6 +99,17 @@ function leaf(el, kind, says) {
       };
   };
   // Whatever fills, lines or lights. A border keeps its width, or everything would move.
+  // What floats over a page with a fill of its own is there to cover it (`floats`).
+  for (const [name, mark] of [
+    ["bg", "filled"],
+    ["absolute", "loose"],
+  ]) {
+    const own = element[name];
+    element[name] = function (...given) {
+      this[mark] = true;
+      return own.apply(this, given);
+    };
+  }
   for (const name of [
     "bg",
     "shadow",
@@ -155,6 +197,7 @@ function leaf(el, kind, says) {
   TextView.markdown = (name, said) => {
     const el = markdown.call(TextView, name, said);
     leaf(el, "words", said);
+    if (el.leaf) el.leaf.prose = true;
     return el;
   };
 }

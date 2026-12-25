@@ -8,7 +8,19 @@ import { join } from "node:path";
 import { focus_handle, host, loadMod, nested, theme } from "../test/fake-host.mjs";
 import { drawnTwice, still } from "../kitchen-sink.mjs";
 import { decodePng, encodePng } from "../settle.mjs";
-import { CODES, PHOTOS, cuts, offLine, overlaps, read as ink } from "./ink.mjs";
+import {
+  CODES,
+  PHOTOS,
+  alone,
+  cuts,
+  nearly,
+  offLine,
+  onPictures,
+  overlaps,
+  read as ink,
+  twoLooks,
+  uneven,
+} from "./ink.mjs";
 import { looseIn } from "../test/loose-ends.mjs";
 import { JOBS } from "./tc-parts/colors.js";
 import { PAGE_STATES, STATES } from "./tc-parts/states.js";
@@ -456,6 +468,183 @@ test("an icon off the middle of its words is found", () => {
     offLine(leaves).map(({ says }) => says),
     ["check.svg is 2.0px lower beside “H” than it is elsewhere"],
   );
+});
+
+// Text drawn as blocks of 8px, `at` how far down each of its lines is and `x` how far in.
+const line = (n, says, at, { x = 2, wide = 30, ...more } = {}) =>
+  leaf(
+    n,
+    "words",
+    says,
+    [at].flat().map((y, i) => [x, y, [wide].flat()[i] ?? wide, 8]),
+    { size: 13, within: [n + 100, "column"], ...more },
+  );
+const found = (finds, leaves, [width, height] = [120, 160]) => {
+  ink(lit(width, height, leaves), leaves);
+  return finds(leaves).map(({ says }) => says);
+};
+
+test("a line a few pixels further from the next is found, also where what's over it is in a box of its own", () => {
+  // An agent's card before 67b3be66b: 23px between what it used and its share, and 27 to how full it is.
+  const used = ["used", "column"],
+    card = (last) => [
+      line(0, "12:45pm to now", 2, { within: [1, "row", ...used] }),
+      line(1, "$52", 2, { x: 60, within: [2, "row", ...used] }),
+      line(2, "15% of today's use", 25, { within: [3, ...used] }),
+      line(3, "Context 91% full", last),
+    ];
+  assert.deepEqual(found(uneven, card(52)), [
+    "“Context 91% full” is 27px under the line over it, and “15% of today's use” 23px",
+  ]);
+  assert.deepEqual(found(uneven, card(48)), []);
+  const all = (...at) => at.map((y, i) => line(i, `Line ${i}`, y));
+  assert.deepEqual(found(uneven, all(2, 22, 46, 66)), ["“Line 2” is 24px under the line over it, and “Line 1” 20px"]);
+  // A request on Home before it, under its title, each line broken by hand and a text of its own.
+  const came = (...at) =>
+    ["Stop the jump", "The nav keeps its shape", "so nothing jumps.", "It waits two seconds."].map((says, i) =>
+      line(i, says, at[i]),
+    );
+  assert.deepEqual(found(uneven, came(2, 26, 46, 70)), [
+    "“It waits two seconds.” is 24px under the line over it, and “so nothing jumps.” 20px",
+  ]);
+  assert.deepEqual(found(uneven, came(2, 26, 46, 66)), [], "a title may have more under it");
+});
+
+test("a gap that parts two groups isn't uneven, nor are a list's items, another size or two columns side by side", () => {
+  const all = (...at) => at.map((y, i) => line(i, `Line ${i}`, y));
+  assert.deepEqual(found(uneven, all(2, 22, 50, 70)), []);
+  assert.deepEqual(
+    found(uneven, [line(0, "One item of two lines", [2, 20]), line(1, "Two", 42), line(2, "Three", 64)]),
+    [],
+  );
+  const question = [line(0, "Which date is on it once it", 2), line(1, "went out again?", 20), line(2, "tax", 42)];
+  assert.deepEqual(found(uneven, question), [], "its own lines and whose it is");
+  assert.deepEqual(found(uneven, [line(0, "Title", 2, { size: 15 }), line(1, "One", 26), line(2, "Two", 46)]), []);
+  const beside = (n, x, ...at) =>
+    at.map((y, i) => line(n + i, `Line ${n + i}`, y, { x, within: [n + i, `side ${n}`, "both"] }));
+  assert.deepEqual(found(uneven, [...beside(0, 2, 2, 22, 42), ...beside(3, 60, 2, 26, 50)]), []);
+});
+
+test("a word alone on the last line is found, and not two of them, a long text's or a page's own paragraph", () => {
+  const wraps = (says, wide, more) =>
+    found(alone, [
+      line(
+        0,
+        says,
+        wide.map((_, i) => 2 + 19 * i),
+        { wide, ...more },
+      ),
+    ]);
+  assert.deepEqual(wraps("The push to main has failed", [100, 24]), [
+    "“failed” is alone on the last line of “The push to main has failed”",
+  ]);
+  assert.deepEqual(wraps("The push to main has just failed", [90, 46]), []);
+  assert.deepEqual(wraps("Unbreakable", [100, 20]), []);
+  assert.deepEqual(
+    wraps("One text that goes on for four whole lines and then it ends here", [100, 100, 100, 100, 18]),
+    [],
+  );
+  assert.deepEqual(wraps("The push to main has failed", [100, 24], { prose: true }), []);
+  assert.deepEqual(wraps("the same, as a few words", [100, 24], { part: "colors: Trouble" }), []);
+});
+
+test("lines that nearly start or end on one edge are found", () => {
+  assert.deepEqual(found(nearly, [line(0, "One", 2), line(1, "Two", 22, { x: 6 })]), [
+    "“Two” starts 4px off the line over it, “One”",
+  ]);
+  assert.deepEqual(found(nearly, [line(0, "One", 2), line(1, "Two", 22, { x: 4 }), line(2, "In", 42, { x: 16 })]), []);
+  const row = (n, y, x) => [
+    line(n, `Name ${n}`, y, { within: [n, `row ${n}`, "list"] }),
+    line(n + 1, `${n}`, y, { x, wide: 10, within: [n + 1, `row ${n}`, "list"] }),
+  ];
+  assert.deepEqual(found(nearly, [...row(0, 2, 80), ...row(2, 22, 84)]), [
+    "“Name 2” ends 4px off the line over it, “Name 0”",
+  ]);
+  assert.deepEqual(found(nearly, [...row(0, 2, 80), ...row(2, 22, 80)]), []);
+  assert.deepEqual(found(nearly, [...row(0, 2, 40), ...row(2, 22, 44)]), [], "a count right after its name");
+  const week = (n, y, x, wide) => [
+    line(n, "1", y, { within: [n, `row ${n}`, "list"], wide: 8 }),
+    line(n + 1, "7", y, { x, wide, within: [n + 1, `row ${n}`, "list"] }),
+  ];
+  assert.deepEqual(found(nearly, [...week(0, 2, 83, 8), ...week(2, 22, 79, 16)]), [], "in the middle of a column");
+});
+
+test("words under what floats over a page aren't over each other, nor is code in its colors", () => {
+  const pair = (a, b) =>
+    overlaps([
+      {
+        a: { kind: "words", says: "Send it", ink: {}, ...a },
+        b: { kind: "words", says: "Draft", ink: {}, ...b },
+        px: 40,
+      },
+    ]).length;
+  assert.equal(pair({ page: true, floats: null }, { page: true, floats: null }), 1);
+  assert.equal(pair({ page: true, floats: 7 }, { page: true, floats: null }), 0);
+  assert.equal(pair({ page: true, floats: 7 }, { page: true, floats: 7 }), 1, "both in one menu");
+  assert.equal(pair({ floats: 7 }, { floats: null }), 1, "a part floats over nothing");
+  assert.equal(pair({ prose: true }, {}), 0);
+  assert.equal(pair({ kind: "icon", ink: undefined }, {}), 0, "one whose place isn't known");
+  assert.equal(pair({ says: "      const to" }, {}), 0);
+  assert.equal(pair({ says: "\n\n  100" }, {}), 0);
+});
+
+test("an icon a few far pixels were taken for isn't measured by them", () => {
+  const icon = (more) => leaf(0, "icon", "mods/x/plane.svg", [[4, 4, 10, 10], ...more], { row: ["one"] }),
+    count = leaf(1, "words", "1", [[20, 5, 4, 8]], { row: ["one"], size: 13 });
+  assert.deepEqual(found(offLine, [icon([]), count]), []);
+  assert.deepEqual(found(offLine, [icon([[4, 140, 2, 2]]), count]), []);
+});
+
+test("a button on a picture is found, and what plays a video isn't", () => {
+  const picture = leaf(0, "picture", "sky.svg", [
+      [2, 2, 100, 10],
+      [2, 40, 100, 10],
+    ]),
+    icon = (name, y) => leaf(1, "icon", `mods/x/${name}.svg`, [[80, y, 10, 10]]);
+  assert.deepEqual(found(onPictures, [picture, icon("chevron-right", 20)]), ["chevron-right.svg lies on a picture"]);
+  assert.deepEqual(found(onPictures, [picture, icon("chevron-right", 60)]), []);
+  assert.deepEqual(found(onPictures, [picture, icon("play", 20)]), []);
+});
+
+test("one state or one session with two icons is found, and one name for two things isn't", () => {
+  const one = (n, part, icon, says, more) => [
+    leaf(n, "icon", `mods/x/${icon}.svg`, [[2, 2 + n * 12, 8, 8]], { part, row: [n], ...more }),
+    leaf(n + 1, "words", says, [[14, 2 + n * 12, 20, 8]], { part, row: [n], ...more }),
+  ];
+  assert.deepEqual(found(twoLooks, [...one(0, "Home", "check", "Finished"), ...one(2, "Tabs", "rocket", "Finished")]), [
+    "“Finished” has check in Home, and rocket in Tabs",
+  ]);
+  const session = (page, icon) => [
+    ...one(0, "Home", "claude-14", "tax", { page }),
+    ...one(2, "Tabs", icon, "tax", { page }),
+  ];
+  assert.equal(found(twoLooks, session(true, "opencode-14")).length, 1);
+  assert.deepEqual(found(twoLooks, session(true, "claude-30")), [], "in another size");
+  assert.deepEqual(found(twoLooks, session(true, "file-text")), [], "a doc of that name");
+  assert.deepEqual(found(twoLooks, session(false, "opencode-14")), [], "parts have made-up sessions of their own");
+});
+
+test("what a page's own views draw has numbers of its own, kept over all five photos", async () => {
+  const { ink: asked, inkOf, SPARE } = await loadMod("../parts/tc-parts/ink.js"),
+    was = { ...asked },
+    draws = (view, many) => inkOf("page", view, () => asked.leaves?.push(...Array(many).fill("leaf")));
+  try {
+    draws("one", 3);
+    Object.assign(asked, { photo: 0, views: new Map(), next: 40 });
+    draws("one", 3);
+    draws("other", 2);
+    draws("one", 3);
+    assert.deepEqual(
+      [...asked.views].map(([view, { first, leaves }]) => [view, first, leaves.length]),
+      [
+        ["one", 40, 3],
+        ["other", 43 + SPARE, 2],
+      ],
+    );
+    assert.deepEqual([asked.leaves, asked.first], [was.leaves, was.first], "and the part round them goes on");
+  } finally {
+    Object.assign(asked, was);
+  }
 });
 
 test("no icon is drawn two ways, and a sheet written as a PNG reads back the same", () => {

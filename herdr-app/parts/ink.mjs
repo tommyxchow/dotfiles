@@ -1,10 +1,12 @@
 // Finds what's wrong in the kitchen sink without eyes, from the five photos in which each piece of text and each icon is lit in a
-// number of its own (tc-parts/ink.js): words over other words, words that are cut with no way to read the rest, and an icon off the
-// middle of the words beside it.
+// number of its own (tc-parts/ink.js): words over other words, words that are cut with no way to read the rest, an icon off the
+// middle of the words beside it, a line a little further from the next than the others, one that nearly starts where the next does, a word
+// alone on the last line, an icon on a picture, and one thing with two icons. It says nothing of color, of empty room or of what moves.
 
 // These match ink.js.
 export const PHOTOS = 5,
-  LIT = 7;
+  LIT = 7,
+  PICTURE = 96;
 export const CODES = Array.from({ length: 1 << (3 * PHOTOS) }, (_, n) => n).filter((n) => bits(n) === LIT);
 export function bits(n) {
   let on = 0;
@@ -64,6 +66,15 @@ export function read(photos, leaves) {
       column[1] = Math.max(column[1], y + 1 - part);
     }
   }
+  // Where two things mix, a pixel can come out as the number of a third, far from it. An icon that seems this large is one with such pixels.
+  for (const leaf of leaves)
+    if (
+      leaf.kind === "icon" &&
+      leaf.ink &&
+      Math.max(leaf.ink.bottom - leaf.ink.top, leaf.ink.right - leaf.ink.left) > PICTURE
+    )
+      delete leaf.ink;
+  for (const leaf of leaves) if (leaf.kind === "words" && leaf.ink) leaf.lines = linesOf(leaf, at, width);
   const pairs = new Map(),
     byNumber = new Map(leaves.map((leaf) => [leaf.n, leaf]));
   for (const [p, code] of mixed) {
@@ -88,6 +99,34 @@ export function read(photos, leaves) {
   }
   return [...pairs.values()];
 }
+
+// The lines of a piece of text, each { left, right, top, bottom, foot } in whole pixels. `foot` is what its letters stand on: where most of
+// its columns end, which only the tail of a g or a comma goes past.
+function linesOf({ n, ink }, at, width) {
+  const [from, to] = [Math.floor(ink.left), Math.ceil(ink.right)],
+    lines = [];
+  let line = null;
+  for (let y = Math.floor(ink.top); y < Math.ceil(ink.bottom); y++) {
+    let isOn = false;
+    for (let x = from; x < to; x++) {
+      if (at[y * width + x] !== n) continue;
+      if (!line) lines.push((line = { left: x, right: x, top: y, bottom: y, ends: new Map() }));
+      isOn = true;
+      line.left = Math.min(line.left, x);
+      line.right = Math.max(line.right, x);
+      line.bottom = y;
+      line.ends.set(x, y);
+    }
+    if (!isOn) line = null;
+  }
+  return lines.map((line) => ({ ...line, foot: footOf([...line.ends.values()]) }));
+}
+const footOf = (ends) =>
+  Number(
+    Object.entries(Object.groupBy(ends, (y) => y)).reduce((most, one) =>
+      one[1].length > most[1].length ? one : most,
+    )[0],
+  );
 
 // The middle of the capitals, by the first letter, or null for one that has none to go by.
 const LEVEL = /^[A-PR-Zbdfhkl0-9]/;
@@ -114,9 +153,19 @@ const median = (list) => [...list].sort((a, b) => a - b)[Math.floor(list.length 
 const isGlow = ({ kind, says }) => kind === "icon" && /\/(light-\w+-\w+|bead)\.svg$/.test(says),
   isTurning = ({ says }) => /\/(spinner|ring)\.svg$/.test(says);
 
+// A doc's code is drawn in its colors by the same words laid over it, each line set in by spaces, and its numbers stand under each other in one text.
+const isColored = ({ prose, says }) => prose || /^\s\s/.test(says);
+
+// On a page a menu or a bar floats over what's under it, which is as it should be.
 export function overlaps(pairs) {
   return pairs
-    .filter(({ a, b, px }) => px >= OVER_PX && [a, b].some(({ kind }) => kind === "words") && ![a, b].some(isGlow))
+    .filter(
+      ({ a, b, px }) =>
+        px >= OVER_PX &&
+        [a, b].some(({ kind }) => kind === "words") &&
+        ![a, b].some((one) => isGlow(one) || one.kind === "picture" || !one.ink),
+    )
+    .filter(({ a, b }) => ![a, b].some(isColored) && !(a.page && a.floats !== b.floats))
     .map(({ a, b }) => ({ part: a.part, says: `“${short(a.says)}” and “${short(b.says)}” are over each other` }));
 }
 
@@ -129,37 +178,41 @@ export function cuts(leaves) {
 }
 
 // An icon with words right beside it, on one line. Icons differ in where their ink is in their box, so each is held to how it stands
-// beside words elsewhere in the kitchen sink, and only then to the middle itself.
+// beside words of that size elsewhere in the kitchen sink, and only then to the middle itself.
 const BESIDE = 14,
   ENOUGH = 3, // Fewer than this say nothing of what's usual.
-  OFF = 0.8,
+  OFF = 0.8, // Nearer than this to the middle it's right, whatever it is elsewhere.
   FAR = 1.6;
+// The words on an icon's line, the nearest first, each { one, gap }.
+const besideOf = (icon, leaves) =>
+  leaves
+    .filter(
+      (one) =>
+        one.kind === "words" && one.ink && one.part === icon.part && one.row.some((row) => icon.row.includes(row)),
+    )
+    .map((one) => ({ one, gap: Math.max(one.ink.left - icon.ink.right, icon.ink.left - one.ink.right) }))
+    .filter(
+      ({ one, gap }) => gap >= 0 && gap <= BESIDE && one.ink.top < icon.ink.bottom && one.ink.bottom > icon.ink.top,
+    )
+    .sort((a, b) => a.gap - b.gap);
 export function offLine(leaves) {
   const seen = [];
   for (const icon of leaves) {
     if (icon.kind !== "icon" || !icon.ink || isGlow(icon) || isTurning(icon)) continue;
-    const near = leaves
-      .filter(
-        (one) =>
-          one.kind === "words" && one.ink && one.part === icon.part && one.row.some((row) => icon.row.includes(row)),
-      )
-      .map((one) => ({ one, gap: Math.max(one.ink.left - icon.ink.right, icon.ink.left - one.ink.right) }))
-      .filter(
-        ({ one, gap }) => gap >= 0 && gap <= BESIDE && one.ink.top < icon.ink.bottom && one.ink.bottom > icon.ink.top,
-      )
-      .sort((a, b) => a.gap - b.gap)[0]?.one;
+    const near = besideOf(icon, leaves)[0]?.one;
     const middle = near && middleOf(near);
     if (middle == null) continue;
     seen.push({ icon, near, by: (icon.ink.top + icon.ink.bottom) / 2 - middle, tall: icon.ink.bottom - icon.ink.top });
   }
-  const usual = new Map(
-    Object.entries(Object.groupBy(seen, ({ icon, tall }) => `${icon.says} ${Math.round(tall)}`))
-      .filter(([, all]) => all.length >= ENOUGH)
-      .map(([key, all]) => [key, median(all.map(({ by }) => by))]),
-  );
+  const like = ({ icon, near, tall }) => `${icon.says} ${Math.round(tall)} ${near.size}`,
+    usual = new Map(
+      Object.entries(Object.groupBy(seen, like))
+        .filter(([, all]) => all.length >= ENOUGH)
+        .map(([key, all]) => [key, median(all.map(({ by }) => by))]),
+    );
   return seen
-    .map((one) => ({ ...one, from: one.by - (usual.get(`${one.icon.says} ${Math.round(one.tall)}`) ?? one.by) }))
-    .filter(({ by, from }) => Math.abs(from) >= OFF || Math.abs(by) >= FAR)
+    .map((one) => ({ ...one, from: one.by - (usual.get(like(one)) ?? one.by) }))
+    .filter(({ by, from }) => (Math.abs(from) >= OFF && Math.abs(by) >= OFF) || Math.abs(by) >= FAR)
     .map(({ icon, near, by, from }) => {
       const px = Math.abs(from) >= OFF ? from : by;
       return {
@@ -167,4 +220,220 @@ export function offLine(leaves) {
         says: `${icon.says.split("/").pop()} is ${Math.abs(px).toFixed(1)}px ${px < 0 ? "higher" : "lower"} beside “${short(near.says)}” than ${px === from ? "it is elsewhere" : "their middle"}`,
       };
     });
+}
+
+// ---- what stands in a column
+
+const PUSHED = 24; // Between two things in a line, this much is no gap but the room that was left.
+
+// The lines of text in each thing that has its parts one under another, however deep they are in it: a list of columns, each a list of lines
+// from the top down. Where two parts stand side by side and one of them has lines of its own, the column ends and another begins.
+function columnsOf(leaves) {
+  const root = { parts: new Map(), leaf: null };
+  for (const leaf of leaves) {
+    if (leaf.kind !== "words" || !leaf.lines?.length) continue;
+    let at = root;
+    for (const key of [leaf.part, ...leaf.within.toReversed()]) {
+      if (!at.parts.has(key)) at.parts.set(key, { parts: new Map(), leaf: null });
+      at = at.parts.get(key);
+    }
+    at.leaf = leaf;
+  }
+  const columns = [];
+  const boxOf = (lines) => [Math.min(...lines.map(({ top }) => top)), Math.max(...lines.map(({ bottom }) => bottom))];
+  // Gives the lines of what's in `it`, or null when it's more than one column.
+  const read = (it) => {
+    const own = it.leaf ? it.leaf.lines.map((line) => ({ ...line, last: line, leaf: it.leaf })) : null;
+    const parts = [...it.parts.values()].map(read);
+    if (own) parts.push(own);
+    if (parts.length === 1) return parts[0];
+    const known = parts.filter((lines) => lines?.length);
+    // All on one line, like a name with its time.
+    const all = known.flat();
+    if (known.length === parts.length && known.every((lines) => lines.length === 1)) {
+      const [top, bottom] = [Math.max(...all.map(({ top }) => top)), Math.min(...all.map(({ foot }) => foot))];
+      if (top < bottom) {
+        const inRow = all.toSorted((a, b) => a.left - b.left),
+          [first] = inRow;
+        return [
+          {
+            ...first,
+            top: Math.min(...all.map(({ top }) => top)),
+            bottom: Math.max(...all.map(({ bottom }) => bottom)),
+            right: Math.max(...all.map(({ right }) => right)),
+            foot: footOf(all.flatMap(({ ends }) => [...ends.values()])), // Of all its words, since a letter like an A stands on two feet.
+            last: inRow.at(-1).last,
+            isPushed: inRow.some((one, i) => one.isPushed || (i && one.left - inRow[i - 1].right >= PUSHED)),
+          },
+        ];
+      }
+    }
+    const inOrder = known.map((lines) => ({ lines, box: boxOf(lines) })).sort((a, b) => a.box[0] - b.box[0]);
+    if (inOrder.some(({ box }, i) => i && box[0] <= inOrder[i - 1].box[1])) {
+      for (const lines of known) if (lines.length > 1) columns.push(lines);
+      return null;
+    }
+    // One that couldn't be read is somewhere between the others.
+    if (known.length < parts.length) {
+      for (const lines of known) if (lines.length > 1) columns.push(lines);
+      return null;
+    }
+    return inOrder.flatMap(({ lines }) => lines);
+  };
+  for (const part of root.parts.values()) {
+    const lines = read(part);
+    if (lines?.length > 1) columns.push(lines);
+  }
+  return columns;
+}
+
+// Lines of one size that stand close under each other, where one is a few pixels further from the next than the others are. A gap that's meant
+// parts two groups, so it's `GROUP` or more over the others, and one of `UNEVEN` up to that only looks like a mistake. The first may be wider,
+// under a title. How far a text's own lines are apart says nothing of the things under each other, since a list is right to have its items
+// further from each other than an item's lines. Only sentence after sentence is one text, whose lines are all as far from each other.
+const UNEVEN = 3,
+  GROUP = 6,
+  CLOSE = 2.4, // Times the size of the text, from one line to the next.
+  GOES_ON = /^[a-z]\S* /, // A line that begins inside a sentence, which was broken by hand.
+  ENDS = /[.!?]$/;
+export function uneven(leaves) {
+  return columnsOf(leaves).flatMap((lines) => {
+    const steps = lines.slice(1).map((line, i) => {
+      const over = lines[i],
+        by = line.foot - over.foot,
+        { says, part, size } = line.leaf;
+      return line.leaf !== over.leaf && size === over.leaf.size && by <= size * CLOSE
+        ? { by, says, part, wraps: GOES_ON.test(says), flows: ENDS.test(over.leaf.says.trim()) && /^[A-Z]/.test(says) }
+        : null;
+    });
+    const parts = (one, i) => !one || [steps[i - 1], steps[i + 1]].some((next) => next && one.by - next.by >= GROUP),
+      groups = [[]];
+    for (const [i, one] of steps.entries())
+      if (parts(one, i)) groups.push([]);
+      else groups.at(-1).push(one);
+    const oddOf = (all, others) => {
+      const least = others.reduce((least, one) => (least && least.by <= one.by ? least : one), null),
+        odd = least && all.find(({ by }) => by - least.by >= UNEVEN);
+      return odd && { odd, least };
+    };
+    return groups.flatMap((all) => {
+      const whole = all.filter(({ wraps }) => !wraps),
+        found =
+          oddOf(whole.slice(1), whole) ??
+          oddOf(
+            whole.filter(({ flows }) => flows),
+            all.filter(({ wraps }) => wraps),
+          );
+      if (!found) return [];
+      const { odd, least } = found;
+      return [
+        {
+          part: odd.part,
+          says: `“${short(odd.says)}” is ${odd.by}px under the line over it, and “${short(least.says)}” ${least.by}px`,
+        },
+      ];
+    });
+  });
+}
+
+// Words that wrap and leave one of them alone on the last line. A longer text ends where it ends, and so does one with parts of its own (`prose`).
+const FEW = 0.3, // Of its longest line.
+  SHORT = 3, // Lines.
+  BOARD = /^(colors|small): /; // Whose captions are the kitchen sink's own.
+export function alone(leaves) {
+  return leaves
+    .filter(({ kind, lines, says, prose, part }) => {
+      if (
+        kind !== "words" ||
+        isColored({ prose, says }) ||
+        BOARD.test(part) ||
+        !(lines?.length > 1) ||
+        lines.length > SHORT
+      )
+        return false;
+      const words = says.trim().split(/\s+/),
+        wide = lines.map(({ left, right }) => right - left + 1),
+        letter = wide.reduce((sum, px) => sum + px, 0) / says.length; // With its share of the spaces.
+      return (
+        words.length > 1 && wide.at(-1) < letter * (words.at(-1).length + 1.5) && wide.at(-1) < FEW * Math.max(...wide)
+      );
+    })
+    .map(({ part, says }) => ({
+      part,
+      says: `“${says.trim().split(/\s+/).at(-1)}” is alone on the last line of “${short(says)}”`,
+    }));
+}
+
+// Lines in one column that start or end a few pixels apart, too little to be meant. A letter's own edge is up to two pixels inside its box.
+// An end counts only where both lines have something pushed to it, since words end where they end, and not for two numbers in the middle of
+// one column.
+const NEAR = 3,
+  APART = 6;
+const isOneEdge = (...two) => {
+  const [a, b] = two.map(({ last }) => last.left + last.right);
+  return two.every(({ isPushed }) => isPushed) && Math.abs(a - b) > 3;
+};
+export function nearly(leaves) {
+  return columnsOf(leaves).flatMap((lines) =>
+    lines.slice(1).flatMap((line, i) => {
+      const over = lines[i];
+      if (line.leaf === over.leaf) return [];
+      return ["left", "right"].flatMap((side) => {
+        const px = Math.abs(line[side] - over[side]);
+        if (px < NEAR || px >= APART || (side === "right" && !isOneEdge(line, over))) return [];
+        return [
+          {
+            part: line.leaf.part,
+            says: `“${short(line.leaf.says)}” ${side === "left" ? "starts" : "ends"} ${px}px off the line over it, “${short(over.leaf.says)}”`,
+          },
+        ];
+      });
+    }),
+  );
+}
+
+// A button on a picture covers what's looked at. These are there on purpose: what plays a video, what parts a before from its after, and a comment's mark.
+const ON_PURPOSE = /\/(play|move-horizontal|message-square[\w-]*|check)\.svg$/;
+export function onPictures(leaves) {
+  const pictures = leaves.filter(({ kind, ink }) => kind === "picture" && ink);
+  return leaves
+    .filter(({ kind, says, ink }) => kind === "icon" && ink && !isGlow({ kind, says }) && !ON_PURPOSE.test(says))
+    .filter((icon) =>
+      pictures.some(
+        ({ part, ink: { left, right, top, bottom } }) =>
+          part === icon.part &&
+          icon.ink.left >= left &&
+          icon.ink.right <= right &&
+          icon.ink.top >= top &&
+          icon.ink.bottom <= bottom,
+      ),
+    )
+    .map(({ part, says }) => ({ part, says: `${says.split("/").pop()} lies on a picture` }));
+}
+
+// One thing with one icon here and another there: how work stands, by its word, and on whole pages, which are all of one made-up week, a session.
+const STANDS = /^(Went wrong|Working|Waiting|Shipped|Finished)$/,
+  PROGRAM = /^(claude|codex|opencode)/,
+  FOLDS = /^chevron-/;
+export function twoLooks(leaves) {
+  const seen = new Map();
+  for (const icon of leaves) {
+    if (icon.kind !== "icon" || !icon.ink || isGlow(icon)) continue;
+    const name = icon.says
+        .split("/")
+        .pop()
+        .replace(/(-\d+)?\.svg$/, ""),
+      near = besideOf(icon, leaves).find(({ one }) => one.ink.left >= icon.ink.right)?.one,
+      says = near?.says.trim();
+    if (!says || FOLDS.test(name) || !(PROGRAM.test(name) ? icon.page && !STANDS.test(says) : STANDS.test(says)))
+      continue;
+    if (!seen.has(says)) seen.set(says, new Map());
+    if (!seen.get(says).has(name)) seen.get(says).set(name, icon.part);
+  }
+  return [...seen]
+    .filter(([, looks]) => looks.size > 1)
+    .map(([says, looks]) => ({
+      part: [...looks.values()].at(-1),
+      says: `“${short(says)}” has ${[...looks].map(([name, part]) => `${name} in ${part}`).join(", and ")}`,
+    }));
 }

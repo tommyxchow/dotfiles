@@ -9,7 +9,7 @@ import { View, div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { appHome, checking, readTextFile, theme, writeTextFile } from "herdr";
 import { base, between, drawnWhole, enter, isCut, openWorld, within, worldOf } from "./sink-world.js";
-import { ink } from "./ink.js";
+import { SPARE, ink } from "./ink.js";
 // Over what ink.js does, since it goes by what an id is called, and a name of our own would hide its end: nothing would look pointed at.
 import "./shared/probe.js";
 import { SECTIONS } from "./sections.js";
@@ -37,12 +37,11 @@ function fit() {
   TALL = Math.min(TALL, Math.floor(height ?? TALL));
   ROOM.wide = Math.min(ROOM.wide, inside());
 }
-// Numbers left free after a part's, for one that draws a few more the next time.
-const SPARE = 16;
 // A part is timed over a few draws, in each for as long as the clock can tell. Herdr cuts a draw off at 50 ms.
 const TURN_MS = 5,
   TIMES = 5;
 
+let keys = 0; // Of what the words are in.
 const ends = /@(over|down)$/,
   realNow = () => globalThis.sinkClock.now(); // The made-up one goes slower after a while.
 
@@ -224,6 +223,19 @@ export default class Board extends View {
     cx.notify();
     for (const { view } of parts) cx.notify(view);
   }
+  // Each view of a page only draws when it's told to, and a page takes a while, so it's waited for.
+  async inked(cx) {
+    const pages = this.shown().flatMap(({ pages = [] }) => pages.filter(({ made }) => made)),
+      was = pages.map(({ made }) => made.draws);
+    for (const { view, made } of pages)
+      for (const one of [view, ...made.views].filter(Boolean))
+        try {
+          cx.notify(one);
+        } catch {
+          /* One its page has dropped since. */
+        }
+    for (let waits = 0; waits < 100 && pages.some(({ made }, i) => made.draws === was[i]); waits++) await cx.sleep(20);
+  }
   shown = () => (this.turn === null ? this.parts : this.turn.flatMap(({ parts }) => parts));
 
   async answer({ does, only, turn, photo }, cx) {
@@ -307,7 +319,9 @@ export default class Board extends View {
         part.first = first;
         first += (part.leaves?.length ?? 0) + SPARE;
       }
+      if (photo === 0) Object.assign(ink, { views: new Map(), next: first });
       this.again(cx);
+      await this.inked(cx);
       await cx.sleep(photo === null || photo === undefined ? 260 : 90);
       if (photo === null || photo === undefined) this.again(cx); // What a first draw measured is in the second.
       await cx.sleep(60);
@@ -463,28 +477,53 @@ export default class Board extends View {
     );
   }
 
-  // What each piece of text and each icon is, for ../ink.mjs.
+  // What each piece of text and each icon is, for ../ink.mjs. `within` is everything it's in, from the inside out.
   told() {
-    return this.shown().flatMap((part) =>
-      (part.leaves ?? []).map(({ el, kind, says }, i) => {
-        const up = [];
-        for (let one = el; one; one = one.within) up.push(one);
-        const from = (name) => up.find((one) => one[name] !== undefined)?.[name],
-          cuts = up.slice(0, 2).some((one) => one.set_truncate);
-        return {
+    const facts = ({ el, kind, says, prose = false }) => {
+      const up = [];
+      for (let one = el; one; one = one.within) up.push(one);
+      const from = (name) => up.find((one) => one[name] !== undefined)?.[name],
+        within = up.map((one) => (one.key ??= ++keys));
+      return {
+        kind,
+        prose,
+        floats: up.find((one) => one.loose && one.filled)?.key ?? null,
+        says: says.slice(0, 200),
+        size: from("set_text_size") ?? TEXT,
+        read: up.some((one) => one.opens),
+        cuts: up.slice(0, 2).some((one) => one.set_truncate),
+        row: within.slice(1, 4),
+        within,
+      };
+    };
+    return [
+      ...this.shown().flatMap((part) =>
+        (part.leaves ?? []).map((leaf, i) => ({
+          ...facts(leaf),
           n: (part.first ?? 0) + i,
           part: part.id,
-          kind,
-          says: says.slice(0, 200),
-          size: from("set_text_size") ?? TEXT,
-          cuts,
-          box: [part.boxes.get(i), part.boxes.get(says)].find((one) => one?.says === says)?.px ?? null, // One in its place before was another text.
+          box: [part.boxes.get(i), part.boxes.get(leaf.says)].find((one) => one?.says === leaf.says)?.px ?? null, // One in its place before was another text.
           whole: this.whole.get(`${part.id} ${i}`) ?? null,
-          read: up.some((one) => one.opens),
-          row: up.slice(1, 4).map((one) => (one.key ??= Math.random().toString(36).slice(2, 9))),
-        };
-      }),
-    );
+        })),
+      ),
+      // How wide the words of a page wanted to be isn't asked, so none of its count as cut.
+      ...this.shown().flatMap((part) =>
+        (part.pages ?? []).flatMap(({ says, made }) =>
+          [...ink.views.values()]
+            .filter(({ page }) => page === made)
+            .flatMap(({ first, leaves }) =>
+              leaves.map((leaf, i) => ({
+                ...facts(leaf),
+                n: first + i,
+                part: `${part.id}, ${says}`,
+                page: true,
+                box: null,
+                whole: null,
+              })),
+            ),
+        ),
+      ),
+    ].filter(({ kind, within }) => kind === "words" || within.length > 1); // An icon that was made and never put anywhere isn't on it.
   }
 
   render(cx) {

@@ -2,7 +2,7 @@
 // views that stay in the made-up world they were made in (sink-world.js).
 import * as kit from "gpui-kit";
 import { quiet, within, world } from "./sink-world.js";
-import { ink } from "./ink.js";
+import { ink, inkOf } from "./ink.js";
 export * from "gpui-kit";
 export { drawsIcon as image, drawsSvg as svg } from "./ink.js";
 
@@ -21,10 +21,9 @@ export class View extends kit.View {
           const was = ink.at;
           ink.at = at; // Or two pages would have the same names for what's in them.
           try {
-            const drawn = own.call(
-              this,
-              ...more.map((one) => (typeof one?.notify === "function" ? quiet(one, its) : one)),
-            );
+            const draw = () =>
+                own.call(this, ...more.map((one) => (typeof one?.notify === "function" ? quiet(one, its) : one))),
+              drawn = isDraw && its.isPage ? inkOf(its, this, draw) : draw();
             if (isDraw) its.cuts.delete(this);
             return drawn;
           } catch (error) {
