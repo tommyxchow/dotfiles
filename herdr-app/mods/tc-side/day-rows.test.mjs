@@ -8,7 +8,7 @@ const { allSays, dayRows, moreSays, tellDay } = await loadMod("tc-side/day-rows.
 
 const NOW = new Date(2026, 11, 24, 12).getTime(),
   DAY = 86_400_000;
-const cx = { timer: { sleep: async () => {} } };
+const cx = { sleep: async () => {} }; // Only a slow computer gets to it.
 const line = (id, ago, kind, title, more = {}) => ({ id, at: new Date(NOW - ago).toISOString(), kind, title, ...more });
 const answer = (id, ago, more) =>
   line(id, ago, "decided", `Question ${id}?`, {
