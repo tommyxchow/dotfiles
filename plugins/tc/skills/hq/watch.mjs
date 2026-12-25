@@ -472,7 +472,8 @@ export function listTranscripts(projectsDir, since) {
       main.push({ file, id, main: true, size: stat.size, mtimeMs: stat.mtimeMs });
       const subDir = path.join(dir, id, "subagents");
       if (!fs.existsSync(subDir)) continue;
-      for (const name of fs.readdirSync(subDir)) {
+      for (const name of fs.readdirSync(subDir, { recursive: true })) {
+        // A workflow's are in folders of their own there.
         if (!name.endsWith(".jsonl")) continue;
         const subFile = path.join(subDir, name);
         const subStat = fs.statSync(subFile);
