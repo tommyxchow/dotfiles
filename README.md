@@ -92,6 +92,7 @@ first, then stops without changing anything (`install-turn.pl`; test:
 | `herdr-app/check-themes.mjs` | run by the installer after the theme copy: warns when a theme is missing a panel color the installed Herdr lists in `herdr.d.ts`, or sets one it no longer lists |
 | `herdr-app/win.mjs` | not installed: run from a checkout to drive a private Herdr window, a step at a time (`do`, `click`, `theme`, `size`, `shot`, `close`), as `docs/mods.md` says; `herdr-app/windows.mjs` lends out the two there are and says who has them, `fresh-home.mjs` empties one for the next, and `changed-panels.mjs` says which panels a change reaches; tests: `node --test herdr-app/win.test.mjs herdr-app/windows.test.mjs herdr-app/changed-panels.test.mjs` |
 | `herdr-app/try.sh` | not installed: run from a checkout to try a mod in a private Herdr window (`up`, `wait`, `shot`, `down`), as `docs/mods.md` says; `shot` waits for the frame to settle with `herdr-app/settle.mjs`; tests: the `herdr-app/try*.test.sh` suites and `node --test herdr-app/settle.test.mjs` |
+| `herdr-app/cloud.sh` | not installed: put before a command, it gives Herdr a screen on a Linux computer that has none, like a cloud session's, as `docs/mods.md` says under "In a cloud session"; `herdr-app/pointer.sh` moves the pointer there as `pointer.ps1` does on Windows; test: `bash herdr-app/cloud.test.sh` |
 | `.claude/statusline-command.sh` | `~/.claude/statusline-command.sh` (design notes in `docs/statusline.md`) |
 
 Ghostty is macOS/Linux only, so the installer skips it on Windows.

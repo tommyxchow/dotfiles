@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { pointerFor } from "./pointer.mjs";
 import { tempFolder } from "./test/temp-folder.mjs";
 import { cut, putIn, stepOf } from "./win.mjs";
 
@@ -28,7 +29,8 @@ test("a step is read whole, and one with something missing or misspelled is refu
     after: 0.5,
   });
   assert.deepEqual(stepOf("shot a.png after 3"), { name: "shot", file: "a.png", after: 3 });
-  assert.deepEqual(stepOf("ctrl-move 10,20"), { name: "ctrl-move", at: [10, 20] });
+  assert.deepEqual(stepOf("ctrl-move 10,20", "win32"), { name: "ctrl-move", at: [10, 20] });
+  assert.match(stepOf("ctrl-click 10,20", "linux").error, /doesn't see Ctrl/, "there it would be a plain click");
   assert.deepEqual(stepOf("hold 3"), { name: "hold", seconds: 3 });
   assert.deepEqual(stepOf("hold 0"), { name: "hold", seconds: 0 });
   assert.deepEqual(stepOf("type Not yet, ask Sam"), { name: "type", words: "Not yet, ask Sam" });
@@ -106,4 +108,17 @@ test("a part of a photo is cut where it was asked for, and stops at the window's
     [6, 7, 10, 11],
   );
   assert.throws(() => cut({ width: 4, height: 3, data }, [4, 0, 1, 1]), /outside the window/);
+});
+
+test("each system moves the pointer with its own script, and a Mac with none", () => {
+  for (const [platform, script] of [
+    ["win32", "pointer.ps1"],
+    ["linux", "pointer.sh"],
+  ]) {
+    const [, args] = pointerFor("123", platform);
+    assert.ok(args.includes(join(here, script)), `${platform}: ${args}`);
+    assert.equal(args.at(-1), "123");
+    assert.ok(existsSync(join(here, script)));
+  }
+  assert.equal(pointerFor("123", "darwin"), null);
 });

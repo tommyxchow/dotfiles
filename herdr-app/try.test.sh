@@ -283,4 +283,13 @@ else
   fail "wait with no window: $out"
 fi
 
+touch "$tmp/asking-starts" "$tmp/socket-in-config"
+dir6="$tmp/try-asks"
+if out="$(try up "$dir6" 2>&1)" || [ -e "$tmp/open" ] || ! printf '%s' "$out" | grep -q 'already answers to a new private name'; then
+  fail "up where asking starts a core and a socket is set: $out"
+else
+  pass "up opens nothing on the person's core where asking whether a core is there starts one"
+fi
+rm -f "$tmp/asking-starts" "$tmp/socket-in-config"
+
 exit "$failed"

@@ -43,6 +43,7 @@ test("a command counts for the window it names, and for every one when it doesn'
     "cp main.js c:/users/sam/tmp/look/home/mods/x/",
     "HERDR_APP_HOME=$1 herdr-app shot x.png",
     "powershell -File herdr-app/pointer.ps1 123",
+    "herdr-app/cloud.sh bash herdr-app/pointer.sh 123",
     "HERDR_APP_HOME=/tmp/look/home herdr-app shot x.png",
     "D=/private/tmp/look; HERDR_APP_HOME=$D/home herdr-app shot x.png",
   ])
