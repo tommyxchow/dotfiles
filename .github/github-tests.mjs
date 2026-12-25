@@ -68,7 +68,7 @@ export async function githubTests(
       token().then(
         async (its) => {
           key = its;
-          return { full: await inLine(ask).catch(() => false) };
+          return { full: await inLine(ask, limits).catch(() => false) };
         },
         () => null,
       ),
@@ -90,7 +90,7 @@ export async function githubTests(
       return 1;
     }
     if (!signedIn) throw new RunHere("gh isn't signed in");
-    if (signedIn.full) throw new RunHere("pushes are waiting for GitHub's computers already");
+    if (signedIn.full) throw new RunHere("other runs are waiting for GitHub's computers already");
 
     branch = `${UNDER}${Math.floor(began / SECOND)}-${randomBytes(4).toString("hex")}-${short}`;
     const pushed = await git("push", "-q", "--no-follow-tags", "origin", `${sha}:refs/heads/${branch}`).catch(
@@ -153,11 +153,11 @@ async function untracked(git) {
     await git("update-ref", "-d", ref).catch(() => {});
 }
 
-// Whether a run that wants the same 20 computers has none yet. One of the last seconds is only being handed them, and a Mac's
-// waits for a Mac.
-async function inLine(ask) {
+// Whether a run that wants the same 20 computers has waited as long as this one would. GitHub calls a run queued for a while after
+// its parts have started, and a Mac's waits for a Mac.
+async function inLine(ask, limits) {
   const { workflow_runs: runs } = await ask("actions/runs?status=queued&per_page=30");
-  return runs.some((run) => run.name !== "mac" && Date.now() - Date.parse(run.created_at) > 20 * SECOND);
+  return runs.some((run) => run.name !== "mac" && Date.now() - Date.parse(run.created_at) > limits.computer);
 }
 
 // The branch can take GitHub a moment to know everywhere.
