@@ -38,7 +38,7 @@ import { TIMES } from "./parts/tc-parts/zoom.js";
 import { decodePng, encodePng } from "./settle.mjs";
 import { setOf } from "./stand-ins.mjs";
 import { sessionsIn } from "./try-safe/idle.mjs";
-import { take } from "./windows.mjs";
+import { lending, take } from "./windows.mjs";
 
 const slash = (path) => path.replaceAll("\\", "/"),
   sleep = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -279,13 +279,17 @@ async function main(asked, { keep = false, forPage = false } = {}) {
   };
   let closing;
   const shut = (keeps) =>
-    (closing ??= (keeps ? Promise.resolve() : close()).finally(() => rmSync(lock, { force: true })));
+    (closing ??= (keeps ? Promise.resolve(lending().letGo(dir)) : close()).finally(() =>
+      rmSync(lock, { force: true }),
+    ));
   for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => shut().finally(() => process.exit(130)));
   try {
     const stamp = Date.now(),
       up = existsSync(app) && sameStill(app) && answers();
-    if (up) putParts(join(app, "mods/tc-parts"), stamp);
-    else {
+    if (up) {
+      lending().hold(dir, process.pid);
+      putParts(join(app, "mods/tc-parts"), stamp);
+    } else {
       await close(); // What a run that was killed left, or a window with an icon or a color that has changed since.
       mkdirSync(`${home}/AppData/Local`, { recursive: true }); // Or PowerShell keeps its cache in the folder this runs in.
       build(app, stamp);

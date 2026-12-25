@@ -138,6 +138,28 @@ test("one that's opening has two minutes, and a window whose program is gone or 
   assert.equal(isInUse(turn({ at: early })), true, "one that's looked after is there, however old");
 });
 
+test("the window of a program that was stopped is closed by whoever waits next, once, and a session's own isn't", () => {
+  const at = tempFolder("windows"),
+    lent = lending({ at, alive: () => true }),
+    ask = (id, more) => lent.tryFor({ id, since: id, why: more.why, name: "a" }, () => join(at, `w${id}`), more),
+    gone = spawnSync(process.execPath, ["-e", ""]).pid;
+  ask(1, { why: "timing", holder: gone });
+  ask(2, { holder: gone, bed: true });
+  ask(3, { holder: process.pid });
+  assert.deepEqual(lent.orphans(), [], "one that's still opening would come up after it was closed");
+  for (const id of [1, 2, 3]) {
+    mkdirSync(join(at, `w${id}`));
+    writeFileSync(join(at, `w${id}`, "app.pid"), `win ${process.pid} 1`);
+  }
+  lent.letGo(join(at, "w1"));
+  assert.deepEqual(lent.orphans(), [], "one that was left open on purpose stays");
+  lent.hold(join(at, "w1"), process.pid);
+  assert.deepEqual(lent.orphans(), [], "and so while the next run has it");
+  lent.hold(join(at, "w1"), gone);
+  assert.deepEqual(lent.orphans(), [join(at, "w1")]);
+  assert.deepEqual(lent.orphans(), [], "the next one that looks leaves it to the first");
+});
+
 test("a file cut off as the PC went down, or a lock left by a stopped program, stops nobody", () => {
   const { lent, comes, at } = pc();
   writeFileSync(join(at, "lent.json"), "");

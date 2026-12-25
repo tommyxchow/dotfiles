@@ -174,6 +174,12 @@ export function lending({ at = folder(), now = Date.now, alive = inUse } = {}) {
         Object.assign(turn, { at: now(), state: "open" });
         return true;
       }),
+    // For a program that goes on in a window another run left open.
+    hold: (dir, holder) =>
+      change((all) => {
+        const turn = of(all, dir);
+        if (turn) Object.assign(turn, { holder, at: now(), state: "open" });
+      }),
     // The window this session has been using, taken for one more call. Null when there's none, or it's on its way out.
     mine: (owner, holder) =>
       change((all) => {
@@ -196,6 +202,14 @@ export function lending({ at = folder(), now = Date.now, alive = inUse } = {}) {
         all.turns
           .filter((one) => one.bed && one.owner === owner && !isHeld(one))
           .filter((one) => one.state === "open" || now() - one.at > OPENING_MS)
+          .map((one) => Object.assign(one, { at: now(), state: "closing" }).dir),
+      ),
+    // Those whose program was stopped before it could close them, marked as closing, for whoever waits to close. One of a session's own
+    // (`bed`) is that session's to go on with, and one that isn't up yet couldn't be closed.
+    orphans: () =>
+      change((all) =>
+        all.turns
+          .filter((one) => one.holder && !one.bed && one.state === "open" && !isHeld(one) && isUp(one.dir))
           .map((one) => Object.assign(one, { at: now(), state: "closing" }).dir),
       ),
     // False when it's to close for being unused and somebody took it up just now.
@@ -232,7 +246,7 @@ export function lending({ at = folder(), now = Date.now, alive = inUse } = {}) {
 // Waits in line for a window and says who has them meanwhile.
 export async function take(
   dirOf,
-  { why = process.env.TRY_WHY, holder = Number(process.env.TRY_HOLDER) || null, ...more } = {},
+  { why = process.env.TRY_WHY, holder = Number(process.env.TRY_HOLDER) || null, most = WAIT_MS, ...more } = {},
 ) {
   const lent = lending(),
     { owner, name } = me(),
@@ -241,6 +255,7 @@ export async function take(
   try {
     for (const dir of lent.spare(owner)) closeWindow(dir);
     for (let said = ""; ;) {
+      for (const dir of lent.orphans()) closeWindow(dir);
       const got = lent.tryFor(who, dirOf, { holder, owner, since: Date.now(), ...more }),
         waited = Date.now() - since;
       if (got) {
@@ -248,7 +263,7 @@ export async function take(
         lent.log({ at: since, name, waited });
         return got;
       }
-      if (waited > WAIT_MS) throw new Error(`no private window came free in ${ago(WAIT_MS)}. ${lent.says()}`);
+      if (waited > most) throw new Error(`no private window came free in ${ago(most)}. ${lent.says()}`);
       const has = lent
         .turns()
         .map(({ dir, since }) => `${dir} ${since}`)
@@ -267,7 +282,11 @@ export async function take(
 function closeWindow(dir) {
   const bash = process.platform === "win32" ? "C:/Program Files/Git/bin/bash.exe" : "bash";
   try {
-    execFileSync(bash, [`${here.replaceAll("\\", "/")}/try.sh`, "down", dir], { stdio: "ignore", windowsHide: true });
+    execFileSync(bash, [`${here.replaceAll("\\", "/")}/try.sh`, "down", dir], {
+      stdio: "ignore",
+      windowsHide: true,
+      timeout: 90_000,
+    });
   } catch {
     /* It has its turn until it's gone, and this one waits in line like any other. */
   }
