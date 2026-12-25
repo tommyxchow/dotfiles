@@ -247,14 +247,23 @@ const PLACEHOLDER = /fake|example|placeholder|dummy|not-a-real|redacted|x{6,}/i;
 export const SECRET_NAME = String.raw`(?<![\w-])[\w-]*(?:(?:api|access|secret|private|account)key|[_-]key|secret|token|password|passwd|passphrase|pwd|[_-]pass|credential)s?(?:[_-][\w-]*)?`;
 
 const SECRETS = [
-  ["GitHub token", /\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,})/g],
+  ["GitHub token", /(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{40,})/g],
   ["GitLab token", /\bglpat-[A-Za-z0-9_-]{20,}/g],
   ["API key", /\bsk-(?:ant-|proj-|live_|test_)?[A-Za-z0-9_-]{24,}/g],
   ["Slack token", /\bxox[abposr]-[A-Za-z0-9-]{10,}/g],
   ["AWS key", /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g],
   ["Google key", /\bAIza[0-9A-Za-z_-]{35}\b/g],
   ["JWT", /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g],
-  ["private key", /-----BEGIN [A-Z ]*PRIVATE KEY-----/g],
+  ["private key", /-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----/g],
+  ["Stripe key", /\b[sr]k_(?:live|test)_[A-Za-z0-9]{20,}/g],
+  ["npm token", /\bnpm_[A-Za-z0-9]{36}\b/g],
+  ["Hugging Face token", /\bhf_[A-Za-z0-9]{30,}/g],
+  ["Google OAuth secret", /\b(?:GOCSPX-[A-Za-z0-9_-]{20,}|ya29\.[A-Za-z0-9_-]{20,})/g],
+  ["Linear key", /\blin_(?:api|oauth)_[A-Za-z0-9]{30,}/g],
+  // Its value has a digit, so words after "bearer" aren't one.
+  ["bearer token", /\bBearer\s+(?=[A-Za-z_\-.~+/]*\d)[A-Za-z0-9_\-.~+/]{20,}/gi],
+  // As in postgres://app:<it>@host. One that starts like a variable or a blank to fill in isn't it.
+  ["password in an address", /\b([a-z][a-z0-9+.-]*):\/\/[^\s/:@]*:([^\s/@$<{%"'`][^\s/@]{7,})@/gi],
   // Any name with one of these words in it, like OPENAI_API_KEY or clientSecret, and its value.
   ["assigned secret", new RegExp(String.raw`(${SECRET_NAME})["']?\s*[:=]\s*["']?([A-Za-z0-9_\-\/+=]{20,})`, "gi")],
 ];
@@ -429,7 +438,7 @@ export function scanLine(line, matchers = []) {
       const value = m[2] ?? m[0];
       if (PLACEHOLDER.test(value)) continue;
       // A real secret mixes letters and digits; a config key set to a word doesn't.
-      if (kind === "assigned secret" && !/\d/.test(value)) continue;
+      if ((kind === "assigned secret" || kind === "password in an address") && !/\d/.test(value)) continue;
       // Any other _KEY often names a storage slot rather than a secret.
       if (kind === "assigned secret" && !SURELY_SECRET.test(m[1]) && PLAIN_NAME.test(value)) continue;
       add(kind, m[0]);
@@ -547,23 +556,41 @@ export function scanCommits(revArgs, matchers = [], cwd = process.cwd()) {
         sha,
       ],
       cwd,
-    ).replaceAll("\0", "");
+    );
     for (const { file, line, text } of addedLines(diff)) {
       if (SELF_TEST_PATHS.has(file)) continue;
-      for (const hit of scanLine(text, matchers))
-        if (SECRET_KINDS.has(hit.kind) || !NO_TEXT.test(file))
-          hits.push({ source: `${short} ${file}`, line, ...hit, text });
+      // Without its zero bytes for UTF-16, and with a space for each for a program, where one ends a key.
+      const ways = text.includes("\0") ? [text.replaceAll("\0", ""), text.replaceAll("\0", " ")] : [text],
+        found = new Map();
+      for (const way of ways)
+        for (const hit of scanLine(way, matchers)) {
+          const key = `${hit.kind}\0${hit.match}`;
+          if (!found.has(key)) found.set(key, { ...hit, text: way });
+        }
+      for (const hit of found.values())
+        if (SECRET_KINDS.has(hit.kind) || !NO_TEXT.test(file)) hits.push({ source: `${short} ${file}`, line, ...hit });
     }
   }
   return { hits, commits: shas.length };
 }
 
+// What's found goes into a session's transcript or a CI log, so a secret shows only how it starts.
 export function formatHits(hits) {
+  const secrets = hits
+      .filter((hit) => SECRET_KINDS.has(hit.kind))
+      .map((hit) => hit.match)
+      .sort((a, b) => b.length - a.length),
+    // To the next space or quote, since a key can go on past the part that gave it away.
+    hide = (text) =>
+      secrets.reduce((left, one) => {
+        const [first, ...rest] = left.split(one);
+        return [first, ...rest.map((after) => `${one.slice(0, 4)}***${after.replace(/^[^\s"'`]+/, "")}`)].join("");
+      }, text);
   return hits
     .map((hit) => {
       const where = hit.line ? `${hit.source}:${hit.line}` : hit.source;
-      const text = hit.text.trim();
-      return `  ${where}  ${hit.kind}: ${hit.match}\n      | ${text.length > 160 ? `${text.slice(0, 157)}...` : text}`;
+      const text = hide(hit.text.trim());
+      return `  ${where}  ${hit.kind}: ${hide(hit.match)}\n      | ${text.length > 160 ? `${text.slice(0, 157)}...` : text}`;
     })
     .join("\n");
 }

@@ -77,15 +77,30 @@ hook_on() {
   bash .git/hooks/pre-push origin "$2" <<<"$leaky" 2>/dev/null || got=stopped
   [ "$got" = "$1" ] || { echo "FAIL  a push to $2: $got, expected $1"; failed=1; }
 }
-for url in git@github-personal:tommyxchow/dotfiles.git ssh://git@github-personal/tommyxchow/dotfiles.git \
+for url in git@github.com-personal:tommyxchow/dotfiles.git git@github-personal:tommyxchow/dotfiles.git ssh://git@github-personal/tommyxchow/dotfiles.git \
   ssh://git@ssh.github.com:443/tommyxchow/dotfiles.git ssh://git@github.com:22/TommyXChow/dotfiles \
   https://github.com:443/tommyxchow/dotfiles.git git@github.com:/tommyxchow/dotfiles.git; do
   hook_on stopped "$url"
 done
 for url in ssh://git@git.qfcorp.net:22/tommyxchow/dotfiles.git git@git.qfcorp.net:tommyxchow/dotfiles.git \
+  git@github.quillfeather-corp.com:tommyxchow/dotfiles.git git@github.company.test:tommyxchow/dotfiles.git \
   ssh://git@github.com:22/someone/dotfiles.git ../tommyxchow/dotfiles.git; do
   hook_on landed "$url"
 done
+
+# What goes along with commits: the name of a branch, and what a tag says.
+fresh github.com/tommyxchow/dotfiles.git
+for ref in HEAD:refs/heads/QFP-4821-quillfeather-sso HEAD:refs/heads/topic; do
+  if git push -q origin "$ref" 2>/dev/null; then got=landed; else got=stopped; fi
+  case "$ref" in *QFP*) want=stopped ;; *) want=landed ;; esac
+  [ "$got" = "$want" ] || { echo "FAIL  a branch named ${ref##*/}: $got, expected $want"; failed=1; }
+done
+git tag -a v1 -m "for QFP-4821"
+if git push -q origin v1 2>/dev/null; then echo "FAIL  a tag whose message has a ticket landed"; failed=1; fi
+git tag -a v1-again -m "clean outside" v1 2>/dev/null; git update-ref -d refs/tags/v1
+if git push -q origin v1-again 2>/dev/null; then echo "FAIL  a tag of a tag whose message has a ticket landed"; failed=1; fi
+git tag -d v1-again >/dev/null; git tag -a v2 -m "the second one"
+git push -q origin v2 2>/dev/null || { echo "FAIL  a clean tag is stopped"; failed=1; }
 
 fresh github.com/tommyxchow/dotfiles.git
 rm bin/leak-check.mjs; git commit -q -am "chore: drop the checker"

@@ -8,7 +8,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { SECRET_NAME, scanText } from "./leak-check.mjs";
+import { SECRET_KINDS, SECRET_NAME, scanText } from "./leak-check.mjs";
 import { SECRET_NAME as NAME_IN_HERDR } from "../herdr-app/mods/tc-side/secrets.mjs";
 import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
 
@@ -81,15 +81,24 @@ test("every planted identifier in the fixture note is caught, each as its own ki
   const result = run([scratch("note.txt", NOTE)], { denylist });
   assert.equal(result.status, 1);
   PLANTED.forEach(([, kind, match], index) => {
-    const lineNo = index + 3;
+    const lineNo = index + 3,
+      shown = SECRET_KINDS.has(kind) ? `${match.slice(0, 4)}***` : match;
     assert.match(
       result.stdout,
-      new RegExp(`note\\.txt:${lineNo}  ${kind}: ${match.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\n`),
+      new RegExp(`note\\.txt:${lineNo}  ${kind}: ${shown.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\n`),
       `line ${lineNo}: ${kind}`,
     );
   });
   assert.ok(PLANTED.length >= 12);
   assert.equal(new Set(PLANTED.map(([, kind]) => kind)).size >= 10, true);
+});
+
+test("the rest of a key past what was recognized isn't shown either", () => {
+  const start = ["GH_TOKEN=abcdefghij", "klmnopqrstu1"].join(""),
+    result = run([scratch("dotted.txt", `say ${start}.SECONDHALF99 "and more"\n`)]);
+  assert.equal(result.status, 1);
+  assert.doesNotMatch(result.stdout, /SECONDHALF99|klmnop/);
+  assert.match(result.stdout, /say \S+\*\*\* "and more"/);
 });
 
 test("without the denylist, the names it would add are not reported, and the shapes still are", () => {
@@ -475,3 +484,59 @@ test("the checker runs as one file, with nothing else from the repo beside it", 
 });
 
 test("the checker and Herdr call the same names secret", () => assert.equal(SECRET_NAME, NAME_IN_HERDR));
+
+// Joined at runtime like the tokens above.
+const MORE_KEYS = [
+  ["Stripe key", ["sk", "live", "4eC39HqLyjWDarjtT1zdp7dc"].join("_")],
+  ["Stripe key", ["rk", "test", "4eC39HqLyjWDarjtT1zdp7dc"].join("_")],
+  ["npm token", `npm_${"aB3dE6gH9k".repeat(4).slice(0, 36)}`],
+  ["Hugging Face token", `hf_${"aBcdEfgHik".repeat(4).slice(0, 34)}`],
+  ["Google OAuth secret", ["GOCSPX", "aB3dE6gH9kaB3dE6gH9kaB3d"].join("-")],
+  ["Linear key", ["lin", "api", "aB3dE6gH9k".repeat(4)].join("_")],
+  ["bearer token", `Bearer ${"aB3dE6gH9k".repeat(3)}`],
+  ["password in an address", `postgres://app:${"hunter2horse"}@db.example.com`],
+  ["private key", ["-----BEGIN PGP", "PRIVATE KEY BLOCK-----"].join(" ")],
+];
+
+test("a key each service hands out is found, and a word that only looks like one isn't", () => {
+  for (const [kind, key] of MORE_KEYS)
+    assert.ok(
+      scanText(`curl -H "x: ${key}" there`, "note").some((hit) => hit.kind === kind),
+      kind,
+    );
+  for (const line of [
+    "Authorization: Bearer $TOKEN",
+    "a bearer token-that-is-only-words-here-now",
+    "postgres://user:password@localhost/app",
+    "https://user:$PASSWORD123@example.com",
+    "npm_config_minimum_release_age=1440",
+    "the hf_ and npm_ prefixes",
+  ])
+    assert.deepEqual(scanText(line, "note"), [], line);
+});
+
+test("a key that's found is never printed whole", () => {
+  const dir = tempFolder("leak-check-hide-"),
+    file = join(dir, "note.md");
+  writeFileSync(file, `one\nexport GH_TOKEN=${FAKE_GITHUB} and again ${FAKE_GITHUB}\n`);
+  const { stdout, stderr, status } = spawnSync(process.execPath, [script, file], { encoding: "utf8" });
+  assert.equal(status, 1);
+  assert.match(stdout, /:2 {2}GitHub token: ghp_\*\*\*/);
+  assert.ok(!(stdout + stderr).includes(FAKE_GITHUB.slice(6)), stdout);
+});
+
+test("a key right after a zero byte or a letter in a binary file is found", () => {
+  const { dir, git } = repo();
+  for (const before of ["\0", "\0L", "x\0\0"]) {
+    writeFileSync(
+      join(dir, "app.bin"),
+      Buffer.from(`\0\x01${before}${FAKE_GITHUB}\0AKIA${FAKE_AWS.slice(4)}\0end\n`, "latin1"),
+    );
+    git("add", ".");
+    git("commit", "-q", "-m", "feat: a program");
+    const { stdout, status } = scanLast(dir);
+    assert.equal(status, 1, JSON.stringify(before));
+    assert.match(stdout, /GitHub token/);
+    assert.match(stdout, /AWS key/);
+  }
+});

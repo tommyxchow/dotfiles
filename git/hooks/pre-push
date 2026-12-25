@@ -10,12 +10,12 @@ remote="$1"
 url="$2"
 # Only the public repo on github.com, in any case and with or without a port,
 # like ssh.github.com:443, or through an SSH host alias with no dot, like
-# github-personal:, which a machine with two GitHub accounts uses. A work fork
-# that kept the repo's name on its own host is another remote.
+# github-personal:, or one like github.com-personal:, which a machine with two
+# GitHub accounts uses. A work fork that kept the repo's name on its own host is another remote.
 shopt -s nocasematch
 public=""
 path='(:[0-9]+)?[:/]+tommyxchow/dotfiles(\.git)?/?$'
-[[ "$url" =~ github\.com$path ]] && public=1
+[[ "$url" =~ github\.com(-[^/:@]*)?$path ]] && public=1
 [[ "$url" =~ ^([^@/]+@)?[^.:/@]+:/*tommyxchow/dotfiles(\.git)?/?$ || "$url" =~ ^ssh://([^@/]+@)?[^.:/@]+$path ]] && public=1
 shopt -u nocasematch
 [ -n "$public" ] || exit 0
@@ -28,9 +28,19 @@ if ! command -v node >/dev/null 2>&1 || [ ! -f "$checker" ]; then
 fi
 
 status=0
-while read -r _local_ref local_sha _remote_ref remote_sha; do
+while read -r _local_ref local_sha remote_ref remote_sha; do
   # A deleted ref sends no commits.
   [ -z "${local_sha//0/}" ] && continue
+  # The branch or tag's own name, and who made a tag and what it says, go along too.
+  {
+    printf '%s\n' "$remote_ref"
+    # A tag can be of another tag, which goes along as well.
+    at="$local_sha"
+    while [ "$(git cat-file -t "$at")" = tag ]; do
+      git cat-file tag "$at"
+      at="$(git cat-file tag "$at" | sed -n '1s/^object //p')"
+    done
+  } | node "$checker" >&2 || status=1
   if [ -z "${remote_sha//0/}" ] || ! git cat-file -e "$remote_sha^{commit}" 2>/dev/null; then
     # A new branch, or a remote tip this clone doesn't have: everything not
     # already on that remote.
