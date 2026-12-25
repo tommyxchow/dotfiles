@@ -9,6 +9,10 @@ here="$(cd "$(dirname "$0")" && pwd)"
 tmp="$(mktemp -d)" && tmp="$(cd "$tmp" && pwd)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 failed=0
+# In a time zone where it's about noon now, as herdr-app/test/midday.mjs does, so a push written as today's is never yesterday's by
+# the time it's read.
+ahead=$((12 - 10#$(date -u +%H)))
+[ "$ahead" -lt 0 ] && export TZ="Etc/GMT+${ahead#-}" || export TZ="Etc/GMT-$ahead"
 export INBOX_CHECK_AGAIN=1 # No second look, which only waits for Docs to share what is new.
 
 hq="$tmp/hq"

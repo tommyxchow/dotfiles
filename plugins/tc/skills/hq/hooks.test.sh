@@ -9,6 +9,9 @@ here="$(cd "$(dirname "$0")" && pwd)"
 tmp="$(mktemp -d)" && tmp="$(cd "$tmp" && pwd)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
 failed=0
+# In a time zone where it's about noon now, as herdr-app/test/midday.mjs does, since a retro is asked for once a day that starts at 5am.
+ahead=$((12 - 10#$(date -u +%H)))
+[ "$ahead" -lt 0 ] && export TZ="Etc/GMT+${ahead#-}" || export TZ="Etc/GMT-$ahead"
 
 hq="$tmp/hq"
 stub="$tmp/stub"
