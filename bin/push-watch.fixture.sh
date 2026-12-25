@@ -1,5 +1,6 @@
 # What the push-watch*.test.sh suites share. It's split so the parts can run side by side.
 #   push-watch.test.sh         CI's own runs and jobs
+#   push-watch-not-run.test.sh jobs that never got a machine or were skipped, and runs it only names
 #   push-watch-others.test.sh  checks other apps post beside CI
 #   push-watch-no-ci.test.sh   a repo with no workflow, and dating a push
 #   push-watch-pushes.test.sh  the push itself: branches, remotes, the guard

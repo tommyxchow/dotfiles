@@ -24,10 +24,12 @@ above still gates a change. CI runs only on `main`, so a push to any other
 branch here ends in `NO RESULT`.
 
 `mac.yml` runs the same tests on a Mac once a night, and on a push that
-changes a shell script, the installer, or a file of Herdr's that has a Mac case,
-which its `paths` list. It's where a change first meets bash 3.2 and zsh, so it
-stands in for my work Mac. Anything else is taken to work there, so don't start
-a Mac run for it. Add one of Herdr's files to `paths` when it gains a Mac case. When GitHub
+changes a shell script, the installer, or a file of Herdr's whose test starts a
+program of the Mac's own, which its `paths` list. Pushes close together take
+turns, and only the newest waits. It's where a change first meets bash 3.2 and
+zsh, so it stands in for my work Mac. Anything else is taken to work there, so don't start
+a Mac run for it. Add one of Herdr's files to `paths` when its test starts such
+a program, not for how a panel looks there, which Windows tests too. When GitHub
 has no Mac free, the run calls itself off and counts as nothing: never rerun it
 or wait for it.
 

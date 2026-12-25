@@ -305,6 +305,7 @@ first_red() {
 # no_mac_yet: whether every run still going waits only for a Mac, while another has passed. Such a run says so by a
 # job that calls it off when no Mac comes, as mac.yml's does, so its repo already counts it as nothing. It drops
 # them from `runs` and names their jobs in `unmet`. Once a Mac has started, that run can go red and is waited for.
+# So is one that's pending, which waits its turn behind another push's: its Mac is coming.
 call_off="call it off when no Mac is free"
 no_mac_yet() {
   local id status names all=
@@ -396,7 +397,8 @@ while IFS=$'\t' read -r id _ conclusion run_url _ workflow; do
     echo "$workflow / $job: $result"
     case "$result" in
       "never started") waiting="$waiting, $job" ;;
-      success) passed=1 ;;
+      # The job that only looks for a Mac tests nothing.
+      success) [ "$job" = "$call_off" ] || passed=1 ;;
       skipped | neutral) ;;
       cancelled) stopped=1; [ "$conclusion" = cancelled ] || broke=1 ;;
       *) broke=1 ;;
