@@ -2537,6 +2537,26 @@ test("a request is being worked on while the session it's for runs, and one that
   assert.equal(waitsFor(ask("Starts 2026-12-31"), at), day(12, 31));
   assert.equal(waitsFor(ask("After 4/1"), at), day(4, 1, 2027));
   assert.equal(waitsFor(ask("On 12/31", "nav", "working"), at), null);
+
+  // A weekday can as well be the one before, so it takes a word that only what's to come has. This is a Thursday.
+  for (const words of [
+    "the flicker I saw on Monday",
+    "The one from Monday",
+    "It broke after Friday's push",
+    "Show tomorrow's docs",
+  ])
+    assert.equal(waitsFor({ ...ask(""), title: words }, at), null, words);
+  assert.equal(stands({ ...ask(""), title: "Fix the flicker I saw on Monday" }, "nav"), "working");
+  for (const words of [
+    "Wait for Monday",
+    "Not before Monday",
+    "Starts on Monday",
+    "Begin on Monday",
+    "It waits until after Monday",
+  ])
+    assert.equal(waitsFor(ask(words), at), day(12, 28), words);
+  assert.equal(waitsFor(ask("Do it tomorrow"), at), day(12, 25));
+  assert.equal(waitsFor(ask("After tomorrow's reset"), at), day(12, 25));
 });
 
 test("closing a session marks what they've answered since, which Home has as being worked on, and leaves what still waits", () => {

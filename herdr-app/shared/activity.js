@@ -370,19 +370,24 @@ export const begunIn = (asks, runs, now = Date.now()) =>
 const SOON_MS = 120 * DAY_MS,
   MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"],
   WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
-const A_DAY = [
-  String.raw`(?<month>\d{1,2})\/(?<date>\d{1,2})(?:\/(?<year>\d{4}|\d{2}))?(?![\/\d])`,
-  String.raw`(?<isoYear>\d{4})-(?<isoMonth>\d{2})-(?<isoDate>\d{2})`,
-  String.raw`(?<named>${MONTHS.join("|")})[a-z]*\.? (?<namedDate>\d{1,2})(?:st|nd|rd|th)?(?:,? (?<namedYear>\d{4}))?\b`,
-  String.raw`(?<weekday>${WEEKDAYS.join("|")})\b`,
-  String.raw`(?<tomorrow>tomorrow)\b`,
-].join("|");
+const A_DATE = [
+    String.raw`(?<month>\d{1,2})\/(?<date>\d{1,2})(?:\/(?<year>\d{4}|\d{2}))?(?![\/\d])`,
+    String.raw`(?<isoYear>\d{4})-(?<isoMonth>\d{2})-(?<isoDate>\d{2})`,
+    String.raw`(?<named>${MONTHS.join("|")})[a-z]*\.? (?<namedDate>\d{1,2})(?:st|nd|rd|th)?(?:,? (?<namedYear>\d{4}))?\b`,
+    String.raw`(?<tomorrow>tomorrow)\b`,
+  ].join("|"),
+  A_WEEKDAY = String.raw`(?<weekday>${WEEKDAYS.join("|")})\b`,
+  WAITS_FOR = String.raw`until|start(?:s|ing)?|begin(?:s|ning)?|wait(?:s|ing)? for|not before`;
+// "The flicker I saw on Monday" is about the last one, so a weekday counts only after words that wait for it, and "tomorrow's docs" are no wait either.
 const FROM_A_DAY = new RegExp(
-    String.raw`(?:\b(?:on|after|until|from|start(?:s|ing)?|wait(?:s|ing)? for|not before)\s+|(?=tomorrow))(?:${A_DAY})(?!\s+to\b)`,
+    [
+      String.raw`(?:\b(?:on|after|from|${WAITS_FOR})\s+|(?=tomorrow(?!['’]s)))(?:${A_DATE})(?!\s+to\b)`,
+      String.raw`\b(?:${WAITS_FOR})\s+(?:(?:on|after|from)\s+)?${A_WEEKDAY}(?!\s+to\b)`,
+    ].join("|"),
     "gi",
   ),
   // Any day at all that isn't when it has to be done by.
-  NAMES_A_DAY = new RegExp(String.raw`(?<!\b(?:by|(?<!not )before|due)\s+)(?<![\w/-])(?:${A_DAY})`, "gi");
+  NAMES_A_DAY = new RegExp(String.raw`(?<!\b(?:by|(?<!not )before|due)\s+)(?<![\w/-])(?:${A_DATE}|${A_WEEKDAY})`, "gi");
 function dayFrom({ groups: said }, at) {
   const asked = new Date(at),
     inDays = (days) => new Date(asked.getFullYear(), asked.getMonth(), asked.getDate() + days).getTime();
