@@ -100,8 +100,10 @@ export function breaksIn(doc) {
   return begins.get(doc);
 }
 // What a doc asks, for a list that shows it away from the doc: its verdict's words, or where those are only numbers, as in
-// "needs you: 41 and 42" or "answer question 41", the questions themselves.
+// "needs you: 41 and 42" or "answer question 41", the questions themselves. A doc can lose its verdict, or be read half written, while a list
+// drawn from an older read still has it, and then it's only its title.
 export function askOf(doc) {
+  if (!doc.verdict) return doc.title;
   const words = withoutLead(doc.verdict.text),
     said = plain(words);
   if (!BARE_ASK.test(said)) return words;

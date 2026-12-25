@@ -6084,9 +6084,7 @@ export default class Docs extends View {
     if (!left.length)
       return {
         questions: [],
-        ask: this.answers.waiting(doc).length
-          ? "Your answers haven't been sent yet"
-          : line(doc.verdict ? askOf(doc) : doc.title),
+        ask: this.answers.waiting(doc).length ? "Your answers haven't been sent yet" : line(askOf(doc)),
       };
     return {
       questions: left.map(({ key, id, title, options }) => {

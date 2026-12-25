@@ -846,6 +846,14 @@ test("a doc that needs you lists what it asks and what it recommends, and each g
   assert.equal(page.at("needs-doc 1-asks"), null, "a short page has only the cards");
 });
 
+test("a doc that lost its verdict line, or is read half written, keeps its card until the list has caught up", async () => {
+  const page = await mod(shared(asks([doc(1), doc(2)]), work()));
+  for (const body of ["", "Words.\n", asking(1, 1).body.replace(/^Verdict:.*$/m, "")]) {
+    page.docs.docs = [written(1, `# Doc 1\n\n${body}`), asking(2, 1)];
+    assert.match(text(page.at("section-needs")), /Pick 1.*Pick 2/, JSON.stringify(body));
+  }
+});
+
 // ---- the lists under the cards
 
 const HOUR = 3_600_000;
