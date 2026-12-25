@@ -1316,7 +1316,8 @@ test("a day changes its name at midnight, yesterday's too", async () => {
   );
 });
 
-test("a session with no name, title or goal yet is in the week by its program's name, and the month holds up too", async () => {
+test("a session with no name, title or goal yet is in the week by its program's name, and the month holds up too", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date().setHours(13, 0, 0, 0) }); // In the first hour of a day its bar has no room for a name.
   const page = await open([worked("glow", 1, -60, 0), { id: "n", days: 1, by: undefined, title: "Nobody's" }], {
     terminals: [
       {
