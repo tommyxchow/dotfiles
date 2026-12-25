@@ -66,6 +66,7 @@ const PAGES = [
   ["tc-docs.page=home"],
   ["tc-docs.page=agents"],
   ["tc-docs.page=activity"],
+  ["tc-docs.page=analytics"],
   ["tc-docs.press=home"],
   ["tc-docs.press=open=~/docs/small-1/plan.md"],
   ["layout.show", "--id", "panel"],

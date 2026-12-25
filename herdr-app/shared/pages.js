@@ -1,4 +1,4 @@
-// The four pages, each with a button at the top of the sidebar (page-buttons.js): their order, names and icons, and which of
+// The five pages, each with a button at the top of the sidebar (page-buttons.js): their order, names and icons, and which of
 // them each pane shows. A tab has any of them once, on any side of a session or of each other, and one on its own changes in
 // place. The page itself says what it shows, so the sidebar can light its button and tell it what only it knows, and a tab
 // can take its name and icon.
@@ -8,12 +8,13 @@ import { panes, setShared, spaces } from "./one-read.js";
 import { tell, tellKept, told, toldKept, wake } from "./tell.js";
 
 export const MOD = "tc-docs";
-// Home to Activity, in the order the buttons stand. Docs is the list and any doc open from it.
+// Home to Analytics, in the order the buttons stand. Docs is the list and any doc open from it.
 export const PAGES = [
   { id: "home", name: "Home", icon: "mods/tc-docs/house.svg" },
   { id: "agents", name: "Agents", icon: "mods/tc-docs/bot.svg" },
   { id: "docs", name: "Docs", icon: "mods/tc-docs/file-text.svg" },
   { id: "activity", name: "Activity", icon: "mods/tc-docs/history.svg" },
+  { id: "analytics", name: "Analytics", icon: "mods/tc-docs/chart-bar.svg" },
 ];
 export const pageOf = (id) => PAGES.find((page) => page.id === id) ?? null;
 
