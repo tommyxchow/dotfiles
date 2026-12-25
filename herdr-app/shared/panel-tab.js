@@ -45,8 +45,13 @@ export function openPanelTab(id) {
   run("tab.new", { mod, name });
 }
 // The changes in one folder, in a tab of their own, for a layout with no side (open-changes.js). `compare`, `path` and `line` are as there.
-export function openChangesOf({ cwd, on, target, compare, commit, path, line }) {
-  setShared(fromOf("tc-changes"), { cwd, on, target, compare, ...(commit && { commit }), path, line, at: Date.now() });
+export function openChangesOf({ cwd, on, target, compare, commit, pull, path, line }) {
+  setShared(fromOf("tc-changes"), {
+    ...{ cwd, on, target, compare, path, line },
+    ...(commit && { commit }),
+    ...(pull && { pull }),
+    at: Date.now(),
+  });
   run("tab.new", { mod: "tc-changes", name: "Changes" });
 }
 // What a tab just made was opened from, once, or null: { cwd, on, target }, as those two keep it.

@@ -13,7 +13,7 @@ import { namedLines, whoAre } from "./shared/session-line.js";
 import { selectable } from "./shared/select.js";
 import { SLOW, bar } from "./shared/skeleton.js";
 import { TEXT } from "./shared/look.js";
-import { READ, blameArgs, byLine, isNew, parseBlame, titleOf, whyOf } from "./blame.js";
+import { READ, blameArgs, byLine, isNew, parseBlame, titleOf, whyOf } from "./shared/blame.js";
 import { CodeCard } from "./code-card.js";
 import { repoOf } from "./history.js";
 

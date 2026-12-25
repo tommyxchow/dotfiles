@@ -51,8 +51,15 @@ async function listed(names) {
   return { ran, names: files.map(({ path }) => slash(path).slice(home.length + 1)).sort() };
 }
 
-const DOCS = [".claude/plans/a plan.md", "docs/it's (1) & [2].md", "docs/nav/plan.md", "docs/top.md"],
-  NOT = ["docs/nav/deep/no.md", "docs/nav/shot.png", "docs/readme.txt"];
+const DOCS = [
+    ".claude/plans/a plan.md",
+    "docs/it's (1) & [2].md",
+    "docs/nav/plan.md",
+    "docs/nav/read-first.md",
+    "docs/top.md",
+  ],
+  // The last is what a review leaves for Changes, and nothing to read by itself. One you name that yourself is a doc.
+  NOT = ["docs/nav/deep/no.md", "docs/nav/shot.png", "docs/readme.txt", "docs/ada-shop-214/read-first.md"];
 test("it lists every doc up to one folder deep, with its time and size", async () => {
   const { ran, names } = await listed([...DOCS, ...NOT]);
   assert.deepEqual(names, DOCS);

@@ -977,7 +977,15 @@ function topicOf(branch) {
 // The summary: what the change does, in words somebody already wrote, and where they came from.
 // A pull request says it for the whole branch, then the commits, then what the session said once it
 // was done, which only counts when it's newer than the last commit. With none, only the files show.
-export function summaryOf({ compare, branch, commits = [], pull = null, said = null, session = null, loose = 0 }) {
+export function summaryOf({
+  compare,
+  branch = undefined,
+  commits = [],
+  pull = null,
+  said = null,
+  session = null,
+  loose = 0,
+}) {
   const also = loose ? `, and ${count(loose, "file also has", "files also have")} uncommitted changes` : "";
   if (pull)
     return {

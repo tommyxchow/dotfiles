@@ -3,6 +3,7 @@
 import { exec, home, window } from "herdr";
 import * as fs from "fs/promises";
 import { parseListing } from "./docs.js";
+import { isSplit } from "./shared/pull-address.js";
 
 const windows = () => window()?.platform === "windows" || /^[a-z]:/i.test(home());
 
@@ -69,5 +70,9 @@ how=$1 form=$2; shift 3
 for d; do find -L "$d" -maxdepth 2 -path "$d/.*" -prune -o -name '[!.]*.md' -type f -exec stat "$how" "$form" {} + 2>/dev/null; done; exit 0`;
 
 // { files, sure }, where `sure` says that each name is the file's own.
-export const listing = async (dirs) =>
-  windows() ? onWindows(dirs) : { files: listed(await exec("sh", ["-c", SCRIPT, "docs", ...dirs])), sure: true };
+export async function listing(dirs) {
+  const { files, sure } = windows()
+    ? await onWindows(dirs)
+    : { files: listed(await exec("sh", ["-c", SCRIPT, "docs", ...dirs])), sure: true };
+  return { files: files.filter(({ path }) => !isSplit(path)), sure };
+}
