@@ -577,6 +577,28 @@ test("the page buttons are drawn as what waits on a page changes, without a writ
   assert.equal(drawn, 3, "and only as it changes");
 });
 
+test("a look at the Inbox works out what sessions wait on you for once, and what was told last is still read as that", async () => {
+  const { YOURS } = await loadMod("../shared/work-states.js"),
+    { inDraw, read } = await import("../../shared/one-read.js"), // The copy the Inbox has.
+    { side } = await part("inbox", {
+      workers: [worker("nav", { status: "blocked" })],
+      shared: { [YOURS]: { nav: "told" } },
+    }),
+    { inbox } = side;
+  let times = 0;
+  const now = inbox.yoursNow;
+  inbox.yoursNow = function () {
+    times++;
+    return now.call(this);
+  };
+  inDraw(() => {
+    const one = inbox.forYou();
+    assert.equal(inbox.forYou(), one);
+    assert.deepEqual(read(YOURS), { nav: "told" });
+  });
+  assert.equal(times, 1);
+});
+
 test("whether you can go is told without a write, which draws every panel, and the sidebar's lists draw it at once", async () => {
   const { LEAVE } = await loadMod("../shared/leave.js"),
     { side, tick } = await part("inbox", { files: { "board.md": "## Needs you\n" } });

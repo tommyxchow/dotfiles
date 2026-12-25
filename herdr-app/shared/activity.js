@@ -301,20 +301,25 @@ const slashed = (path) => path.replaceAll("\\", "/").replace(/#.*$/, ""),
   NUMBER = /(?<![\w.:/$-])[a-z]{0,2}\d+(?=[a-z]?(?![\w%/]|[.:]\d))/gi,
   COUNTED_ON = 100,
   isSame = (one, other) => Boolean(one && other) && one.toLowerCase() === other.toLowerCase();
+// An ask's docs and the numbers it's about. Kept, since each ask is held against every answer you gave.
+const tells = new WeakMap();
+const tellsOf = (ask) => {
+  if (!tells.has(ask)) {
+    const numbers = ask.questions ?? `${ask.title} ${ask.more}`.match(NUMBER) ?? [];
+    tells.set(ask, { docs: docsOf(ask), numbers: new Set(numbers.map((one) => one.toLowerCase())) });
+  }
+  return tells.get(ask);
+};
 // Whether an ask is about a question, { id, doc, by }, or a doc's card, which has no number. Docs each count theirs from 1, so a small number is one of
 // the doc the ask links to, or with none linked, of a doc whose session is on the ask. One on HQ's board has HQ's own number, whatever doc it names.
 function isAbout(ask, { id, doc, by, onBoard }) {
-  const docs = docsOf(ask),
+  const { docs, numbers } = tellsOf(ask),
     isIts = Boolean(doc) && (docs.length ? docs.includes(slashed(doc)) : isSame(ask.by, by)),
     number = String(id ?? "").toLowerCase();
   if (!number) return docs.length > 0 && isIts;
   // Its words can only say which card it stands beside. To be answered by one takes `questions`, since a number in words can be a count.
   if (!ask.questions && docs.length && isIts) return true;
-  const numbers = ask.questions ?? `${ask.title} ${ask.more}`.match(NUMBER) ?? [];
-  return (
-    numbers.some((one) => one.toLowerCase() === number) &&
-    (isIts || !doc || (onBoard && !docs.length) || parseInt(number, 10) >= COUNTED_ON)
-  );
+  return numbers.has(number) && (isIts || !doc || (onBoard && !docs.length) || parseInt(number, 10) >= COUNTED_ON);
 }
 // Those that need the person and that no card of `items` (NEEDS in home-data.js) already stands for: the question, the doc, or the session it's about.
 export const uncarded = (asks, items) =>

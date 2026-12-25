@@ -521,6 +521,9 @@ export class Inbox {
   // or ask it again (218 of a week's turns). One at its usage limit can't go on with an answer yet, so its question is only its own row in the Inbox.
   // Null while that can't be told.
   forYou() {
+    return onceADraw(this.yoursNow, () => this.yoursNow()); // Not by `YOURS`, which is what was told last.
+  }
+  yoursNow() {
     if (loading() || (hqTerminal() && !this.held)) return null; // Only a board that was read, or that isn't there, says what is held.
     const { groups, waiting, docs, live, aside } = this.answersOnce(),
       running = workers(),
@@ -3871,17 +3874,25 @@ const place = () => {
 };
 
 // The sessions but HQ, and the address of the one with this name, or null when none or two have it.
-const workers = () => terminals().filter((k) => k.state === "live" && k.program?.agent && !isHq(k));
+const workers = () =>
+  onceADraw(workers, () => terminals().filter((k) => k.state === "live" && k.program?.agent && !isHq(k)));
+// Each one's address by its name, and null for a name two of them have.
+const byName = () =>
+  onceADraw(byName, () => {
+    const all = new Map();
+    for (const k of workers()) {
+      const name = nameOf(k)?.toLowerCase();
+      if (name) all.set(name, all.has(name) ? null : k.address);
+    }
+    return all;
+  });
 const RESTS = new Set(["done", "idle", "waiting"]);
 // Started by HQ, or by a session HQ started.
 const isUnderHq = (k, byAddress) => {
   for (let up = byAddress.get(k.parent); up; up = byAddress.get(up.parent)) if (isHq(up)) return true;
   return false;
 };
-const oneNamed = (name) => {
-  const its = workers().filter((k) => name && nameOf(k)?.toLowerCase() === name.toLowerCase());
-  return its.length === 1 ? its[0].address : null;
-};
+const oneNamed = (name) => (name && byName().get(name.toLowerCase())) || null;
 // HQ's lines that end in "me" and are older than your answer, as { name: { line, asks } }: the one there when a question of that session
 // (`of`, in `all`) was first seen answered, until HQ changes it. `asks` is the ones seen, so none marks a line HQ writes after it. It's
 // kept past a question leaving the board and a reload, since HQ can take that off before it writes the line.
