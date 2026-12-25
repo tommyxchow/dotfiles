@@ -82,7 +82,7 @@ const onScreen = (address, tab) =>
   (Boolean(tab) && spaces().some((space) => space.active && space.tabs.some((one) => one.active && one.id === tab)));
 // What keeps one open that's plain from here, or null: a session is only looked into once none of it holds.
 // `seen` is for a × you see it under: that it's on screen is no news then.
-export function plainly(k, { tab, helpers = 0, seen = false }) {
+export function plainly(k, { tab = undefined, helpers = 0, seen = false }) {
   if (!k || k.address.includes("/")) return "away";
   if (isHq(k)) return "hq";
   if (k.labels?.["herdr.pinned"]) return "pinned";

@@ -135,6 +135,7 @@ export function columnTip({ start, step, cost, helpers }, i, now = Date.now()) {
 
 // The parts of a chart that follow the pointer, one for each column, and there only while the pointer is on the chart or a tooltip of theirs is
 // up: at rest they'd be most of what the card takes to draw.
+/** @param {Theme & { motion?: Motion }} t */
 function columnTips(t, id, all, tipOf) {
   const { motion } = t,
     follows = motion instanceof Motion,
@@ -158,7 +159,7 @@ function columnTips(t, id, all, tipOf) {
 }
 // `tipOf` says what's in a column, and `top` how much the tallest there could be stands for, where that isn't the most in any. The line under
 // it ends where the time does, so one that has just begun doesn't look like one that stopped.
-function chart(t, id, room, cost, color, { tipOf = null, top } = {}) {
+function chart(t, id, room, cost, color, { tipOf = null, top = undefined } = {}) {
   const all = columnsIn(cost, room, top),
     on = tipOf && t.motion instanceof Motion ? all.findIndex((_, i) => t.motion.tips?.on === `${id}-${i}`) : -1,
     drawn = (some, fill) =>

@@ -25,7 +25,7 @@ const named = (name) =>
     (k) => isAgent(k) && !k.address.includes("/") && sessionName(k, "").toLowerCase() === name.toLowerCase(),
   );
 // Whose turn it is: the session HQ passes an answer on to, while it runs, else the one that was told.
-const workerOf = ({ to, who, via } = {}) =>
+const workerOf = ({ to = "", who = "", via = "" } = {}) =>
   (via && who && named(who)) || terminals().find((k) => k.address === to && isAgent(k));
 // Stopped on a prompt counts, since that already says it needs you.
 export const isOnIt = (asked) => ["working", "blocked"].includes(shownStatus(workerOf(asked)));
@@ -43,6 +43,7 @@ export function withBegun(answer) {
 
 // When each session was first seen in the rest it's in, by its address.
 const resting = new Map();
+/** @param {{ asked?: { to?: string, who?: string, via?: string, begun?: boolean }, sent: number }} answer */
 export function hasStopped({ asked = {}, sent }, now = Date.now()) {
   // Herdr has no terminals to tell for a moment as it starts.
   if (!terminals().length) return false;
@@ -70,7 +71,7 @@ export const sameAs = ({ id, options }) =>
   id ? [id, ...options.map((o) => `${o.letter} ${alike(o.label || o.why || "")}`)].join("|") : null;
 // Whether an answer's question is this one written another way: its number, its choices and what it asks. An
 // answer kept on another question would hide it, or say yes to the opposite.
-export const isReworded = ({ of, title } = {}, question) =>
+export const isReworded = ({ of = "", title = "" } = {}, question) =>
   Boolean(of) && of === sameAs(question) && sameQuestion(title, question.title);
 
 // A settled question loses its number in its doc, so another one there would ask it again. The answer that went to it, of all in
@@ -104,7 +105,7 @@ export const isUnsent = (answer) => Boolean(answer && !answer.sent && (answer.pi
 // the session told, and `who` the name of the one it's for where HQ passes it on, which `via` says it does.
 export const went = (
   question,
-  { pick = null, note, words },
+  { pick = null, note, words = undefined },
   { at, to = null, who = null, via = false, copied = null },
 ) => ({
   pick,

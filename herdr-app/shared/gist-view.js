@@ -116,7 +116,13 @@ const keyOf = ({ id, report, at, change }) => [id, report, at, change].join("\n"
 // `find` looks for an entry's picture (saved-picture.js).
 export class Gists {
   constructor({ read, find }) {
-    Object.assign(this, { read, find, known: new Map(), asked: new Map(), landed: 0, wake: null });
+    this.read = read;
+    this.find = find;
+    this.known = new Map();
+    this.asked = new Map();
+    this.landed = 0;
+    /** @type {((value?: unknown) => void) | null} */
+    this.wake = null;
   }
 
   // Asked for in a draw, where nothing can be read, and read by `watch`.

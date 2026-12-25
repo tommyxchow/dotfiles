@@ -29,7 +29,16 @@ export class OwnWords {
     answering,
     { groups, send, where, left, keeps, idOf, briefly, canOpen = opens, redraw = (cx) => cx.notify() },
   ) {
-    Object.assign(this, { answering, groups, send, where, gaveUp: left, keeps, idOf, briefly, canOpen, redraw });
+    this.answering = answering;
+    this.groups = groups;
+    this.send = send;
+    this.where = where;
+    this.gaveUp = left;
+    this.keeps = keeps;
+    this.idOf = idOf;
+    this.briefly = briefly;
+    this.canOpen = canOpen;
+    this.redraw = redraw;
     this.at = null; // The question it's for: { id, group, ask }.
     this.resumes = null; // The id of the one its box was in as the sidebar was started over, until it closes.
     this.typed = 0; // When its words last changed from what's kept, or 0.
@@ -244,7 +253,12 @@ const WRAP_PX = 10; // What it keeps free at the end of its lines, so its words 
 // It starts as one line in the choices' own columns and grows as you write. `own` is its OwnWords where it's a box you can type in, or null
 // where it's only its words, as on its way out. `answer` is { pick, note }, `hasChoices` whether there are any to pick, `line` how tall a
 // line is, `mark` how wide the pencil's column is, and `end` what goes at its end, like its Send, or null.
-export function wordsBox(t, name, own, { answer, hasChoices, padX, padY, gap, line, mark, redraw, end = null }) {
+export function wordsBox(
+  t,
+  name,
+  own,
+  { answer, hasChoices, padX, padY, gap, line, mark, redraw = undefined, end = null },
+) {
   const { corner, faint, field, fieldLine, fieldLineOver } = lookOf(t),
     on = Boolean(own?.focused),
     words = own ? own.input.value() : (answer.note ?? ""),

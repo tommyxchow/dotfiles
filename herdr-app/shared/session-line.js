@@ -26,7 +26,7 @@ export function programAt(address) {
 }
 
 // `id` is the line's own, since two lines can name the same session. `go` is what a press does, where that's more than going there.
-export function goingTo(id, name, address, go = () => goToSession(address)) {
+export function goingTo(id, name, address, go = (_cx) => goToSession(address)) {
   const up = terminals().some((k) => k.address === address && k.state === "live");
   return { name: called(name, address), app: programAt(address), ...(up && { link: { id: `${id}-session`, go } }) };
 }

@@ -96,6 +96,7 @@ export function besides(printed, shells) {
 // and one that isn't yours is passed over. `powershells` are asked for their runspaces and what in
 // those waits for an event, printed together as "runs <pid> <how many>".
 // No double quotes: they don't survive the way to PowerShell.
+/** @returns {[string, string[]]} */
 export const lookWindows = (pids, powershells = []) => [
   "powershell.exe",
   [
@@ -153,6 +154,7 @@ foreach ($one in Get-CimInstance Win32_Process -Property ProcessId,ParentProcess
 ];
 // The environment is macOS's -E, which other systems don't have; only the address in it is ever printed. Git's file watcher
 // stays for the next git and loses nothing, here and above.
+/** @returns {[string, string[]]} */
 export const lookUnix = () => [
   "sh",
   [

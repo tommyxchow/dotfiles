@@ -153,7 +153,7 @@ export class SessionPicker {
   // `here` is what following focus shows: its agent's address and its folder. `room` is the most
   // the button may take and `width` the panel's, which the menu stays inside. `onPin` gets the
   // picked session's address, or null for Follow the active pane; `countOf` gives a session's row its number.
-  render(t, sessions, pinned, here, { room = PICKER_MAX, width = 0, onPin, countOf = () => 0 }) {
+  render(t, sessions, pinned, here, { room = PICKER_MAX, width = 0, onPin, countOf = (_session) => 0 }) {
     const { session, name } = this.shown(sessions, pinned, here);
     // In a narrow header the icon gives way before the name is cut.
     const left =

@@ -313,6 +313,9 @@ export class ActivityLog extends LogReader {
   // read, since a draw has no time for it, and `made` is what came of it. `name` says whose that is, for its next copy.
   constructor(days, shows = (entries) => entries, makes = null, name = "") {
     super(days);
+    this.told = null;
+    this.wanted = null; // What was asked, as the log has it, and what you answered.
+    this.answers = null;
     this.shows = shows;
     this.makes = makes;
     this.name = name;
@@ -324,6 +327,7 @@ export class ActivityLog extends LogReader {
     this.heard = new Heard();
     this.summaries = new Map();
     this.closes = []; // Each session's closing messages, which say when it was at work.
+    this.links = undefined; // What it says of links to GitHub, by their key (links.js), once it's read.
     this.apps = appsIn([]);
     this.more = false;
     this.ready = false;
@@ -548,7 +552,7 @@ const proofOf = ({ kind, links }) => {
 };
 // `address` is the session it came from, for as long as that one runs, and `leaving` is done before going there. As { stays, leaves }:
 // what opens in Herdr, and what goes out to another program (outward.js).
-export function linksOf(t, id, entry, address = null, leaving = () => {}) {
+export function linksOf(t, id, entry, address = null, leaving = (_cx) => {}) {
   const proof = proofOf(entry),
     links = [...entry.links.filter((link) => !isCommit(link) && !isRun(link)).slice(0, LINKS - proof.length), ...proof];
   const inCode = codeWords(),

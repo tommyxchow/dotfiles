@@ -48,7 +48,13 @@ export const givesUp = (drops) => `You give up ${drops}.`;
 
 // Whose it is with its project, which the row can leave out, then when, and under it the doc it's in. Their icons stand in the column
 // the card's number or icon is in, `column` wide, so every line of words starts where the title does.
-function from(t, { name: own, address, app, project }, { doc, when } = {}, column = COLUMN) {
+/** @typedef {{ name?: string, address?: string | null, app?: string, project?: string }} Owner */
+function from(
+  t,
+  /** @type {Owner} */ { name: own, address, app, project },
+  { doc = "", when = "" } = {},
+  column = COLUMN,
+) {
   const name = own && withProject(called(own, address), project, true),
     end = when ? div().flex_none().text_color(lookOf(t).faint).child(when) : null,
     beside = (icon) => h_flex().absolute().left(-column).h(LINE).items_center().child(icon);
@@ -249,8 +255,14 @@ export function pickWords(
 // A question: `ask` as { id, title, options }, `answer` as { pick, note, sent, own }, `last` a note that went with the
 // round before. `own` is an answer in your own words, in quotes, and `under` replaces the line of whose it is. `choices` are
 // drawn instead of its own where it can be answered on the card (inbox.js), with `foot` to send it from there.
+/**
+ * @typedef {{ pick?: string | null, note?: string, words?: string, sent?: boolean, own?: { words: string } }} Answer
+ * @typedef {{ id: string, title: string, options: { letter: string, label?: string, why?: string, more?: string, recommended?: boolean }[] }} Ask
+ * @typedef {{ ask: Ask, answer?: Answer, owner?: Owner, doc?: string, when?: string, last?: string, under?: unknown, task?: string, choices?: unknown[], foot?: unknown, lead?: unknown }} Question
+ */
 export function questionCard(
   t,
+  /** @type {Question} */
   {
     ask,
     answer = {},

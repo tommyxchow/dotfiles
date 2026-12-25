@@ -496,6 +496,12 @@ export const mayWaitFor = (ask, now = Date.now()) =>
   Boolean(dayLeft(ask, NAMES_A_DAY, now)) || [ask.title, ask.more].some((words) => SOME_DAY.test(words ?? ""));
 // The last of those, kept until the log, what still asks or who runs is another, since a draw and each second ask for it.
 export class Heard {
+  constructor() {
+    this.asks = null;
+    this.answers = null;
+    this.key = null;
+    this.now = null;
+  }
   in(asks, answers, needing, { runs = new Map(), items = [] } = {}) {
     const on = items.filter(({ number }) => number).map(({ number, path, onBoard }) => ({ number, path, onBoard })),
       key = JSON.stringify([dayOf(Date.now()), needing?.map(({ path }) => path), on, ...runs]);
