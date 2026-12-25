@@ -1185,6 +1185,51 @@ test("Unpushed is the commits GitHub hasn't got, as they were committed, without
   }
 });
 
+test("a comment on what's in a commit is sent with the numbers its lines have in the file now", async () => {
+  const was = readFileSync(join(root, "save.js"), "utf8");
+  // What the message says each comment is on, with the file as `now`.
+  const sent = async (now) => {
+    write("save.js", now);
+    const page = await open({ spaces: SPACES, shared: pressed("unpushed", { path: "save.js", line: 46 }) }),
+      { panel, cx } = page,
+      messages = [];
+    panel.setView("list");
+    panel.pick("save.js", cx);
+    await page.settle();
+    const row = panel.rows.findIndex((r) => r.kind === "+" && r.text.includes("step(45, now);"));
+    panel.sel = { path: "save.js", a: row, b: row + 1 };
+    panel.draft = "why now?";
+    panel.addComment(cx);
+    assert.equal(panel.pending()[0].lines, "46-47", "as the page counts them");
+    host.state.hc = async (...args) => (messages.push(JSON.stringify(args)), { code: 0, stdout: "", stderr: "" });
+    panel.target = () => ({ address: "t1", label: "quick-save" });
+    panel.send(cx);
+    await until(() => messages.length && !panel.pending().length);
+    return /1\. (save\.js:.*?)\\+n/.exec(messages.join())?.[1];
+  };
+  try {
+    const more = was.replace("const a3 = 3;", "const a3 = 3;\nconst b3 = 3;\nconst c3 = 3;");
+    assert.equal(await sent(more), "save.js:48-49", "two lines came in above");
+    assert.equal(await sent(was.replace("const a7 = 7;\n", "")), "save.js:45-46", "one went");
+    assert.equal(await sent(`${was}last();\n`), "save.js:46-47", "what's below moves nothing");
+    const { panel, cx } = await open({ spaces: SPACES, shared: pressed("unpushed", { path: "save.js", line: 46 }) });
+    write("save.js", more);
+    const shown = [];
+    panel.showInFiles = (_root, path, line) => shown.push([path, line]);
+    panel.showFileAt("save.js", 46, cx);
+    await until(() => shown.length);
+    assert.deepEqual(shown, [["save.js", 48]], "and Files opens at the same line");
+    const sha = git("rev-parse", "--short", "HEAD").trim();
+    assert.equal(
+      await sent(more.replace("step(45, now);", "step(45, soon);")),
+      `save.js:46-47 in commit ${sha}`,
+      "a line that isn't there any more has no number now",
+    );
+  } finally {
+    write("save.js", was);
+  }
+});
+
 test("a press shows its change, another press the next one, and the end of it what was there before", async () => {
   const page = await open({ spaces: SPACES, shared: pressed("uncommitted") });
   const paths = () => page.panel.files.map(({ path }) => path);
