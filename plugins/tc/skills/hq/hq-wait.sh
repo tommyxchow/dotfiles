@@ -92,8 +92,13 @@ in_cloud() {
   [ -d "${cloud%/*}" ] && command -v cloud-sessions >/dev/null || return 1
   [ ! -f "$cloud-looked" ] || read -r last at <"$cloud-looked"
   now=$(date +%s)
-  if [ $((now - ${at:-0})) -ge 60 ]; then
-    new=$(mktemp) || return 1
+  # One of the two asks at a time, or both would hear the same news. The other goes by the last answer, and with none yet one may run.
+  # A lock older than two minutes is of a wait that was stopped.
+  [ -z "$(find "$cloud-asking" -maxdepth 0 -mmin +2 2>/dev/null)" ] || rmdir "$cloud-asking" 2>/dev/null
+  if [ $((now - ${at:-0})) -lt 60 ]; then :
+  elif ! mkdir "$cloud-asking" 2>/dev/null; then last=${last:-3}
+  else
+    new=$(mktemp) || { rmdir "$cloud-asking"; return 1; }
     # Only Claude Code has the tool that looks.
     cloud-sessions wait ${CLAUDE_CODE_SESSION_ID:+--looks} >"$new" 2>/dev/null </dev/null
     code=$?
@@ -102,6 +107,7 @@ in_cloud() {
     # Only 1 says there's none. One that failed says nothing, so the last answer stays.
     case "$code" in 0 | 1 | 3) last=$code ;; esac
     echo "${last:-1} $now" >"$cloud-looked"
+    rmdir "$cloud-asking"
   fi
   case "${last:-1}" in 0 | 3) return 0 ;; *) return 1 ;; esac
 }

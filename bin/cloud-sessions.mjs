@@ -297,10 +297,10 @@ export function newsOf({ at, sessions }, told = {}, looks = false, now = Date.no
     keyOf = ({ id, ref, since }) => `${id ?? ref} ${since}`,
     fresh = waits.filter((one) => !told.waits?.includes(keyOf(one)));
   // From when one could last have been seen: the last look, or the start of the first where nobody has looked yet.
-  const starts = sessions.flatMap(({ started }) => started ?? []),
+  // Those that only wait on the person stay as they are until they answer, and a push after that says so.
+  const unsure = sessions.filter(({ state }) => state !== "needs"),
+    starts = unsure.flatMap(({ started }) => started ?? []),
     from = Math.max(at ?? 0, told.asked ?? 0, starts.length ? Math.min(...starts) : 0),
-    // Those that only wait on the person stay as they are until they answer, and a push after that says so.
-    unsure = sessions.filter(({ state }) => state !== "needs"),
     old = looks && unsure.length > 0 && now - from >= LOOK_MS;
   return {
     lines: [

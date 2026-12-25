@@ -164,8 +164,8 @@ function cloudFits(row, place, width) {
   const name = textPx(row.name, TEXT),
     words = textPx(cloudSays(row), TEXT),
     room = width - SIDES_PX - INDENT_PX - 2 * GAP - ICON - (waitsOnYou(row) ? DOT_PX + 2 : 0),
-    // They never cut a name that has room without them.
-    says = words > 0 && room - words >= (name > room ? NAME_LEAST : name);
+    // They never cut a name.
+    says = words > 0 && room - words >= name;
   return { says, place: Boolean(place) && room - (says ? words : 0) - textPx(place, TEXT) - GAP >= name };
 }
 const roomFor = (rows, width) =>

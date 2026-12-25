@@ -405,7 +405,14 @@ grep -qE '^3 [0-9]+$' "$HOME/.local/state/hq/cloud-looked" || { echo "FAIL  what
 touch "$stub/cloud-fails"
 echo "3 1" >"$HOME/.local/state/hq/cloud-looked"
 quiet_for "a wait whose look at the cloud failed ended"
-rm -f "$stub/cloud-fails" "$stub/cloud-runs" "$HOME/.local/state/hq/cloud-looked"
+rm -f "$stub/cloud-fails" "$stub/cloud-asked"
+# The checker and the loop never ask at once, or both would hear the same news.
+mkdir "$HOME/.local/state/hq/cloud-asking"
+echo "3 1" >"$HOME/.local/state/hq/cloud-looked"
+quiet_for "a wait ended while its other half asked"
+[ ! -f "$stub/cloud-asked" ] || { echo "FAIL  the cloud was asked twice at once"; failed=1; }
+rmdir "$HOME/.local/state/hq/cloud-asking"
+rm -f "$stub/cloud-runs" "$HOME/.local/state/hq/cloud-looked"
 out=$(bash "$hq/hq-wait.sh"); code=$?
 check "with none there it's idle" 0 "^reason: idle$" "$code" "$out"
 

@@ -126,6 +126,9 @@ test("one that waits on you has its dot however narrow it is, and over its folde
     "a-name-that-just-fits",
     "the name comes first",
   );
+  const long = "a-name-that-has-no-room-however-little-is-beside-it",
+    cut = await sidebar({ kept: [session(long, 782)], width: 230 });
+  assert.equal(text(cut.row(`work-cloud-session_${long}`)), long, "and is cut no shorter than it has to be");
   const isRed = (id) => findAll(narrow.row(id), (n) => style(n, "rounded_full")).length;
   assert.deepEqual([isRed("work-cloud-session_a-name-that-is-long"), isRed("work-cloud-session_types")], [1, 0]);
   const folded = (kept) => sidebar({ kept, storage: { "cloud.folded": "true" } });

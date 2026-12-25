@@ -184,6 +184,8 @@ test("HQ hears once of each that waits, and is asked to look when the last look 
   assert.deepEqual(newsOf({ at: null, sessions: [] }, {}, true, NOW).lines, []);
   const told = { waits: ["session_a 5"] };
   assert.deepEqual(newsOf({ ...old, sessions: [waits] }, told, true, NOW).lines, [], "it only waits on the person");
+  const both = { at: NOW - 30 * MIN, sessions: [waits, { ...runs, name: "new", started: NOW - 5000 }] };
+  assert.deepEqual(newsOf(both, told, true, NOW).lines, [], "the one that runs only just started");
 });
 
 test("GitHub is asked for all of them in one question, with no name inside it", () => {
