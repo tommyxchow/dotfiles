@@ -11,9 +11,10 @@ import { clock } from "./shared/format.js";
 import { CARD_SIDE } from "./shared/hover-card.js";
 import { noLoneWord, textPx, wordLines } from "./shared/lines.js";
 import { ICON, TEXT, lookOf } from "./shared/look.js";
-import { isStill, lights } from "./shared/motion.js";
+import { lights } from "./shared/motion.js";
 import { inRepo, leftOut, projectIn, usualIn } from "./shared/projects.js";
 import { tipOn } from "./shared/tip.js";
+import { turning } from "./town-wheels.js";
 import { BLOCK, SAYS, WIDE, saysOf } from "./town.js";
 
 // Wide enough that a title of about 45 letters takes one line, and most of the rest two.
@@ -67,8 +68,8 @@ const GOES_UP = { duration: 1300, easing: "ease-in-out" },
 
 // The town as the top of the card (hover-card.js, `head`). `scene` is what lies over `picture`, `day` what the words say of it, and
 // `unlit` says how what's new lights up, or null with nothing to light (`TownPicture.unlit`), and
-// `isFalling` whether snow, petals or leaves are still to come down.
-export function shippedTown(t, rows, { picture, scene, day, unlit, isFalling }, open) {
+// `falling` the snow, petals or leaves that come down.
+export function shippedTown(t, rows, { picture, scene, day, unlit, falling }, open) {
   const wide = WIDE * BLOCK,
     high = picture.high * BLOCK,
     curve = lookOf(t).box - 1,
@@ -168,21 +169,6 @@ export function shippedTown(t, rows, { picture, scene, day, unlit, isFalling }, 
       ...(picture.rocket ? [piece("town-rocket", rocket(), { high: ground })] : []),
     ];
   };
-  // Only while you look at it, and in three layers, so all of it is three things that move.
-  const falling = () => {
-    const isUp = isFalling();
-    return scene.falls.map(({ down, aside, ms, shows, flakes }, i) => {
-      const goes = { duration: ms, easing: "ease-out" };
-      return div()
-        .id(`town-falls-${i}`)
-        .absolute()
-        .top(isUp ? -down : 0)
-        .left(isUp ? -aside : 0)
-        .opacity(shows)
-        .when(!isStill(), (el) => el.transition("top", goes).transition("left", goes))
-        .children(flakes.map(({ x, y, color }) => div().absolute().left(x).top(y).size(BLOCK).bg(color)));
-    });
-  };
   return {
     high: high + HOURS,
     // Only the card that's up asks for it.
@@ -194,7 +180,16 @@ export function shippedTown(t, rows, { picture, scene, day, unlit, isFalling }, 
         .flex_none()
         .child(drawing(picture.file))
         .children(unlitTown())
-        .child(div().absolute().top(0).left(0).w(wide).h(high).overflow_hidden().children(falling()))
+        .child(
+          div()
+            .id("town-falls")
+            .absolute()
+            .top(0)
+            .left(0)
+            .w(wide)
+            .h(high)
+            .children(falling().map((one) => turning(one, { left: 0, bottom: 0, px: BLOCK }))),
+        )
         .child(
           h_flex()
             .absolute()

@@ -69,8 +69,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   memory is short, and the card then has today's last one, or only its list. For a launch you haven't seen it also draws the town before it
   and the rocket alone, and the card moves that one (`launched` in `shipped-card.js`), once a day for passing yesterday and once for the
   most in a week. The month picks the season, and what stands beside the houses is `standsOn` in `town.js`: one thing for each season, and a lit tree from
-  December 1 through January 6. Snow, petals and leaves lie in the picture, and what still falls is three layers the panel
-  moves once as the card opens (`fallsOf` in `town.js`). After a change to how it's laid out or drawn, raise `DRAWING` in `town.js`.
+  December 1 through January 6. Snow, petals and leaves lie in the picture, and for seven seconds as the card opens some still come down,
+  on wheels that turn (`tc-side/town-wheels.js`). After a change to how it's laid out or drawn, raise `DRAWING` in `town.js`.
 - **The small town at the sidebar's bottom** (`tc-side/town-strip.js`) is drawn with every picture, on a day with nothing yet too, as the
   card's place in a wide, low room: the same moon, bridge, water and light by the hour. Its sky fades out at the top (`MELTS` in `town.js`), so it has no edge in
   either theme. The sessions that stand there come from one more picture, `pets-*.webp`, kept until the holiday, the
@@ -374,6 +374,9 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
     `row`'s `over`, as the sidebar does with the working ring and the light on the steps. Where neither fits, the mark stands still, as in the menu of
     sessions, and one in a view within another does by itself (`canTurn` in shared/work-states.js). A test of a panel that's on screen all day has
     `dear` in `herdr-app/test/turning.mjs` say that none of its marks costs that: Home's did on 12/24, for a quarter of a core.
+    Much can be made of one: snow falls over the town on wheels far larger than it, each behind an opening that shows only the side that
+    comes down (`tc-side/town-wheels.js`). Sixteen of them took nothing that could be measured beside a working ring, where eight steps
+    a second in a view of its own took 65ms of each second, and three sliding layers in an open card 640 (2026-12-24). Every mark turns by one clock, so where a turn starts can't be said.
   - **`spin` is the only motion that never stops and is cheap** (Herdr 0.1.21). Any `loop`, opacity too, draws its whole panel 30 times a second, and `frames`
     at each of its steps: a working ring that also faded took the window from a tenth of one core to over a third. `gpui-kit.d.ts` says `spin` runs at 30 a second
     too, and it's ten. Herdr's main branch had made an opacity `loop` on a plain icon cheap by 12/21, and no other loop, so look again after an update: the light on the steps

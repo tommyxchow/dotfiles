@@ -4,13 +4,27 @@
 
 import { appHome, exec, readTextFile } from "herdr";
 import { warn } from "./tc.js";
+import { columnsOf, halfOf } from "./town-wheels.js";
 import { dayOf } from "./shared/activity.js";
 import { appOf } from "./shared/activity-view.js";
 import { isTyping } from "./shared/keep-typing.js";
 import { isDark } from "./shared/look.js";
 import { NEXT, isStill } from "./shared/motion.js";
 import { shippedOn } from "./shared/shipped.js";
-import { DRAWING, fallsOf, floorsOf, happens, hoursOf, keyOf, launchOf, saysOf, stripsOf, townOf } from "./town.js";
+import {
+  BLOCK,
+  DRAWING,
+  SAYS,
+  WIDE,
+  floorsOf,
+  happens,
+  hoursOf,
+  keyOf,
+  launchOf,
+  saysOf,
+  stripsOf,
+  townOf,
+} from "./town.js";
 
 const FOLDER = "shipped-town",
   LIST = `${FOLDER}/town.json`;
@@ -26,6 +40,12 @@ const SOON_MS = 15_000,
   LATER_MS = 3 * 60_000,
   FAILED_MS = 30 * 60_000,
   NEVER_MS = 24 * 3600_000;
+// When half of what falls in the card is gone, and when all of it is. The card is round for this many blocks.
+const FALLS_UNTIL = [
+    [6500, 1],
+    [7000, 0],
+  ],
+  CORNER = 7;
 // The windows are dark until the card has come in.
 const LIGHTS_MS = 240;
 const LEFT_MS = 1000; // From then until the rocket has left its pad, however many windows were new.
@@ -200,7 +220,7 @@ export class TownPicture {
     return today.find((one) => one.theme === (dark ? "dark" : "light")) ?? today[0] ?? null;
   }
   // What it shows, for what lies over it, worked out once: its `floors`, its `hours`, and `strips`, one for each building with whether
-  // anything in it was new. `launch` says how the rocket goes up, and `falls` what comes down.
+  // anything in it was new. `launch` says how the rocket goes up.
   scene(picture) {
     if (!this.scenes.has(picture)) {
       const town = townOf(picture);
@@ -209,7 +229,7 @@ export class TownPicture {
         hours: hoursOf(town),
         strips: stripsOf(town, new Set(picture.fresh)),
         launch: launchOf(town),
-        falls: fallsOf({ ...town, now: picture.now }),
+        town,
       });
     }
     return this.scenes.get(picture);
@@ -236,17 +256,28 @@ export class TownPicture {
       });
     return this.night;
   }
-  // Whether what falls is still up there, as it is while the card's `nth` opening is first drawn. Then it comes down once and rests.
-  isFalling(nth, cx) {
-    if (nth !== this.falls?.nth && nth !== null) {
-      const falls = (this.falls = { nth, isUp: !isStill() });
-      if (falls.isUp)
-        cx.timer.after(NEXT, (cx) => {
-          falls.isUp = false;
-          this.redraw(cx);
-        });
+  // What comes down in the card's `nth` opening (town-wheels.js, `columnsOf`), for a few seconds: never over the words or past the card's round
+  // corner. The long photo of the best day has none.
+  falling(picture, nth, isUp, cx) {
+    if (nth !== null && nth !== this.falls?.nth) {
+      const { high, ground, most } = this.scene(picture).town,
+        top = (left, right) =>
+          left * BLOCK < SAYS.left + SAYS.wide
+            ? high - (SAYS.top + SAYS.high) / BLOCK
+            : high - (right < WIDE ? 0 : CORNER);
+      const falls = (this.falls = {
+        nth,
+        halves: isStill() || most ? 0 : 2,
+        all: columnsOf(picture.now, { nth, ground, top }),
+      });
+      if (falls.halves && falls.all.length)
+        for (const [ms, halves] of FALLS_UNTIL)
+          cx.timer.after(ms, (cx) => {
+            falls.halves = halves;
+            if (this.falls === falls && isUp()) this.redraw(cx);
+          });
     }
-    return Boolean(this.falls?.isUp);
+    return this.falls ? halfOf(this.falls.all, this.falls.halves) : [];
   }
   saw(now, picture, launch) {
     const seen = this.seen(now),

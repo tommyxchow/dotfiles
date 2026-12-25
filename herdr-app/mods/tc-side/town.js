@@ -326,38 +326,14 @@ export function launchOf(town) {
   };
 }
 
-// What falls in the open card, in the colors of what lies about in the town (town-seasons.mjs). Nothing does in summer.
+// What falls, for a few seconds over the card's town and over the sidebar's (town-moves.js), in the colors of what lies about in the town
+// (town-seasons.mjs). Nothing does in summer.
 const FALLS = {
   winter: ["#ffffff"],
   spring: ["#f3b4c8", "#f8d3de", "#eb9bb6"],
   fall: ["#d8702f", "#e2a03a", "#b5432c"],
 };
 export const fallColors = (now) => FALLS[seasonOf(now)] ?? null;
-// The nearer, the faster and the further: how far each comes down and to the side in px, and in how many ms.
-const LAYERS = [
-  { down: 24, aside: 6, ms: 7000, count: 34, shows: 0.6 },
-  { down: 42, aside: -10, ms: 6200, count: 24, shows: 0.8 },
-  { down: 64, aside: 14, ms: 5400, count: 15, shows: 0.95 },
-];
-const CORNER = 14; // A little more than the card's.
-// Each layer with its `flakes` where they come to rest, in px, never on the way over the words or past the card's round corner. The long photo
-// of the best day has none.
-export function fallsOf({ now, high, ground, most }) {
-  const colors = !most && fallColors(now);
-  if (!colors) return [];
-  return LAYERS.map((layer, n) => ({
-    ...layer,
-    flakes: Array.from({ length: layer.count }, (_, i) => ({
-      x: Math.round(chance(i, 50 + n) * (WIDE - 1) * BLOCK),
-      y: Math.round(chance(i, 60 + n) * (high - ground) * BLOCK),
-      color: colors[Math.floor(chance(i, 70 + n) * colors.length)],
-    })).filter(
-      ({ x, y }) =>
-        (x > SAYS.left + SAYS.wide + 14 || y - layer.down > SAYS.top + SAYS.high) &&
-        (Math.max(x, x - layer.aside) + BLOCK < WIDE * BLOCK - CORNER || y - layer.down > CORNER),
-    ),
-  }));
-}
 
 // The hours under it, each as { at, wide, words } with its middle and its width in px. The newest, the first, and the first after noon say
 // which half of the day they're in. The rest are only a number, left out where there's no room.

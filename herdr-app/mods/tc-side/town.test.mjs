@@ -19,7 +19,7 @@ import {
   standsOn,
   stripsOf,
   townOf,
-  fallsOf,
+  fallColors,
 } from "./town.js";
 import { build, petsOf, rocketOf } from "./town-blocks.mjs";
 import { BOX, KIND } from "./town-box.mjs";
@@ -360,33 +360,14 @@ test("the moon in the sidebar's town is clear of every tall house, and in sight 
   }
 });
 
-test("the season goes by the month, and what falls in it never crosses the words", () => {
+test("the season goes by the month, and something falls in all but summer", () => {
   assert.deepEqual(
     Array.from({ length: 12 }, (_, month) => SEASONS.indexOf(seasonOf(new Date(2027, month, 1)))),
     [0, 0, 1, 1, 1, 2, 2, 2, 3, 3, 3, 0],
   );
-  const scene = townOf({ rows: DAYS["a busy one"], now: at(23, 30) });
-  for (const [month, falls] of [
-    [0, true],
-    [3, true],
-    [6, false],
-    [9, true],
-  ]) {
-    const layers = fallsOf({ ...scene, now: new Date(2027, month, 5) });
-    assert.equal(layers.length > 0, falls);
-    for (const { down, aside, flakes } of layers)
-      for (const { x, y } of flakes) {
-        const left = Math.min(x, x - aside),
-          isOver = left < SAYS.left + SAYS.wide && y - down < SAYS.top + SAYS.high;
-        const right = Math.max(x, x - aside) + BLOCK;
-        assert.ok(right <= WIDE * BLOCK - 13 || y - down >= 13, `${x}, ${y} goes by the round corner`);
-        assert.ok(!isOver && x >= 0 && x < WIDE * BLOCK && y <= scene.high * BLOCK, `${x}, ${y}`);
-      }
-  }
   assert.deepEqual(
-    fallsOf({ ...scene, most: true, now: at(12) }),
-    [],
-    "a photo taken over an hour has nothing in the air",
+    [0, 3, 6, 9].map((month) => Boolean(fallColors(new Date(2027, month, 5)))),
+    [true, true, false, true],
   );
 });
 

@@ -1340,26 +1340,34 @@ test("on a day with nothing yet an empty town is drawn for the sidebar, with onl
   assert.equal(row("town-strip-drawn"), null);
 });
 
-test("snow comes down once as the card opens, and with less motion asked for it only lies there", async (t) => {
+test("snow comes down for a few seconds as the card opens, never over its words, and with less motion asked for not at all", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: new Date(2027, 0, 15, 13).getTime() });
   const { restOn, row, fire, side, cx, settle } = await sidebar(town({ fresh: [] })),
-    topOf = () => style(row("town-falls-2"), "top");
+    has = (name) => (node) => node.calls?.some(([its]) => its === name),
+    falls = () => findAll(row("town-falls"), has("spin")),
+    openings = () => findAll(row("town-falls"), has("overflow_hidden"));
   row("hq-shipped");
   side.agents.town.tick(cx);
   await settle();
   restOn("hq-shipped");
-  const [, { duration }] = style(row("town-falls-2"), "transition");
-  assert.ok(topOf() < -40);
+  assert.ok(falls().length >= 4);
+  assert.equal(openings().length, falls().length);
+  for (const one of openings()) {
+    const [left, high] = ["left", "h"].map((name) => style(one, name));
+    assert.ok(left >= 234 || high + 47 <= style(row("town-falls"), "h"), `from ${left}, ${high} high`);
+  }
+  assert.equal(
+    findAll(row("town-falls"), has("transition")).length,
+    0,
+    "a slide draws the whole sidebar at every frame",
+  );
   fire();
-  assert.equal(topOf(), 0);
-  assert.equal(topOf(), 0, "and rests from then on");
-  assert.ok(duration > 3000 && duration < 10_000, "a few seconds");
+  assert.equal(falls().length, 0, "then it's over");
   side.agents.cards.reset();
   setStill(true);
   t.after(() => setStill(false));
   restOn("hq-shipped");
-  assert.equal(topOf(), 0);
-  assert.ok(!row("town-falls-2").calls.some(([name]) => name === "transition"));
+  assert.equal(falls().length, 0);
 });
 
 test("the town is drawn a while after the last thing shipped, once, with nothing said of what it was, and later when the computer can't now", async (t) => {
