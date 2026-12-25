@@ -17,6 +17,7 @@ import {
   repoOf,
   scan,
   sessionsNow,
+  unreadOf,
 } from "./cloud-sessions.mjs";
 
 const MIN = 60_000,
@@ -188,6 +189,41 @@ test("HQ hears once of each that waits, and is asked to look when the last look 
   assert.deepEqual(newsOf(both, told, true, NOW).lines, [], "the one that runs only just started");
 });
 
+test("one that ended an hour ago is unread until a session here asks for its words", () => {
+  const ended = (ago) => look(NOW - MIN, ["lists", "idle", NOW - ago * MIN]),
+    names = (from) => unreadOf({ noted: [noted("lists", 300)], ...from }, NOW).map(({ name }) => name),
+    since = (by = {}) => ({ from: NOW - 200 * MIN, by });
+  assert.deepEqual(names({ look: ended(70), reads: since() }), ["lists"]);
+  assert.deepEqual(names({ look: ended(50), reads: since() }), [], "too soon");
+  assert.deepEqual(names({ look: ended(70), reads: since({ session_lists: NOW - 60 * MIN }) }), [], "read");
+  assert.deepEqual(
+    names({ look: ended(70), reads: since({ session_lists: NOW - 71 * MIN }) }),
+    [],
+    "read right before",
+  );
+  assert.deepEqual(names({ look: ended(70), reads: since({ session_lists: NOW - 100 * MIN }) }), ["lists"], "halfway");
+  assert.deepEqual(names({ look: ended(250), reads: since() }), [], "from before reads were kept");
+  assert.deepEqual(names({ look: look(NOW - MIN, ["lists", "running"]), reads: since() }), [], "it still runs");
+  assert.deepEqual(names({ look: null, reads: since() }), []);
+});
+
+test("the logs say when each session's words were last asked for", () => {
+  const { projects, log } = (() => {
+    const home = tempFolder("cloud-reads-"),
+      folder = path.join(home, "projects/one");
+    mkdirSync(folder, { recursive: true });
+    return { projects: path.join(home, "projects"), log: path.join(folder, "a.jsonl") };
+  })();
+  const asks = (at, id, type = "tool_use") =>
+    `${JSON.stringify({ timestamp: new Date(at).toISOString(), message: { content: [{ type, name: "mcp__claude-code-remote__list_events", input: { session_id: id } }] } })}\n`;
+  writeFileSync(log, asks(NOW - 9 * MIN, "session_a") + asks(NOW - 5 * MIN, "session_a") + asks(NOW, "../x"));
+  const first = scan(projects, {}, NOW);
+  assert.deepEqual(first.reads, { from: NOW, by: { session_a: NOW - 5 * MIN } });
+  appendFileSync(log, asks(NOW, "session_b") + asks(NOW, "session_a", "text"));
+  const next = scan(projects, first, NOW + MIN);
+  assert.deepEqual(next.reads, { from: NOW, by: { session_a: NOW - 5 * MIN, session_b: NOW } }, "read on from there");
+});
+
 test("GitHub is asked for all of them in one question, with no name inside it", () => {
   const { query, fields } = questionFor([
     { repo: { owner: "me", repo: "app" }, branch: "me/a" },
@@ -262,5 +298,5 @@ test("two that write at once both have their answer", async () => {
 });
 
 test("a home with nothing in it has none", async () => {
-  assert.deepEqual(await listNow(tempFolder("cloud-home-"), { asks: true }), { at: null, sessions: [] });
+  assert.deepEqual(await listNow(tempFolder("cloud-home-"), { asks: true }), { at: null, sessions: [], unread: [] });
 });

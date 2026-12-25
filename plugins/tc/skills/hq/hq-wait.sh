@@ -12,7 +12,9 @@
 # with a child that reads as working but has written nothing for 45 minutes,
 # once per silence, since its background job can hang, "reason: cloud" with a
 # cloud session that waits on me, or when nobody has looked at one for a while,
-# since only HQ's own ListAgents can (bin/cloud-sessions.mjs), "reason: idle"
+# since only HQ's own ListAgents can (bin/cloud-sessions.mjs), "reason: loose"
+# with each thing nobody has in hand, looked for once an hour
+# (inbox-check.sh loose), "reason: idle"
 # when no child is working, blocked, or starting, no cloud session may still
 # run, and none has a question open in Docs, or the wait's own `"reason":"timeout"` after two hours. As it starts it
 # also prints what inbox-check.sh finds, which ends no wait. Herdr lists a session
@@ -86,6 +88,14 @@ handoff="$HOME/.local/state/hq/wait-children"
 slow="$HOME/.local/state/hq/slow"
 # The same for what's to say of the cloud sessions.
 cloud="$HOME/.local/state/hq/cloud"
+# And for what nobody has in hand.
+loose="$HOME/.local/state/hq/loose"
+# look_loose: looks for it beside the wait, once an hour. As a program of its own, or hq-waits.sh would take what is left of it for a wait.
+look_loose() {
+  [ -d "${loose%/*}" ] && [ -z "$(find "$loose-looked" -mmin -60 2>/dev/null)" ] || return 0
+  : >"$loose-looked"
+  bash "$(dirname "$0")/inbox-check.sh" loose "$loose" >/dev/null 2>&1 </dev/null &
+}
 # in_cloud: whether one may still run, asked at most once a minute. The checker and the loop both ask.
 in_cloud() {
   local new code now at="" last=""
@@ -468,6 +478,9 @@ keep_since() {
 # wait starts can't leave it running to take the next news.
 trap 'kill "$!" "$watch_pid" 2>/dev/null; rm -f "$can_go" "$can_go.$$"; hand_off; rm -f "$answers.at"; keep_since; cleanup; exit 143' TERM INT HUP
 
+# Here too, since a wait with nothing at work ends before its first check.
+look_loose
+
 # Beside the wait, so it starts no later for it.
 bash "$(dirname "$0")/inbox-check.sh" &
 inbox_pid=$!
@@ -575,13 +588,14 @@ fi
       : >"$slow-looked"
       { slow-steps look >"$slow-new"; [ ! -s "$slow-new" ] || cat "$slow-new" >>"$slow"; rm -f "$slow-new"; } &
     fi
+    look_loose
     # Its time is taken before the read, so one logged meanwhile is read at the next look.
     if [ "$errors_looked" -nt "$errors" ]; then found=
     else touch "$errors_looked"; found=$(new_errors)
     fi
     gone_quiet "$moved.now" >"$silent"
     in_cloud
-    if [ -s "$slow" ] || [ -s "$cloud" ] || [ -n "$found" ] || [ -s "$silent" ]; then
+    if [ -s "$slow" ] || [ -s "$cloud" ] || [ -s "$loose" ] || [ -n "$found" ] || [ -s "$silent" ]; then
       end_loop
       exit 0
     fi
@@ -706,6 +720,12 @@ if [ -s "$cloud" ] && mv "$cloud" "$cloud-told"; then
   echo "reason: cloud"
   cat "$cloud-told"
   rm -f "$cloud-told"
+  code=0
+fi
+if [ -s "$loose" ] && mv "$loose" "$loose-now"; then
+  echo "reason: loose"
+  cat "$loose-now"
+  rm -f "$loose-now"
   code=0
 fi
 failed=$(new_errors)

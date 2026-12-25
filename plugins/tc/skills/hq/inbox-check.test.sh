@@ -230,5 +230,156 @@ out=$(run) && has "couldn't be compared" "a shared file that can't be read is sa
 rm "$shared"
 out=$(run) && [ -z "$out" ] || { echo "FAIL  no shared file says nothing, got: $out"; failed=1; }
 
+# ---- loose: what nobody has in hand, with a made-up GitHub, log and sessions
+unset -f sleep
+stub="$tmp/stub"
+home="$tmp/loose-home" hq="$tmp/loose-home/.local/state/hq"
+mkdir -p "$stub/bin" "$stub/ahead" "$hq/closes" "$home/.local/state/activity"
+export STUB="$stub"
+cat >"$stub/bin/gh" <<'EOF2'
+#!/usr/bin/env bash
+echo "$*" >>"$STUB/asked"
+[ ! -f "$STUB/hangs" ] || exec sleep 20
+[ ! -f "$STUB/away" ] || { echo '{"message": "no"}'; exit 1; }
+case "$*" in
+  *user/repos*) cat "$STUB/repos" ;;
+  *actions/runs*) cat "$STUB/runs" ;;
+  *"viewer {"*) cat "$STUB/refs" ;;
+  *"compare(headRef"*)
+    for field in "$@"; do
+      case "$field" in b[0-9]*=*) name=${field#*=}; [ -f "$STUB/ahead/${name//\//-}" ] || exit 1; printf '{"%s": %s}\n' "${field%%=*}" "$(cat "$STUB/ahead/${name//\//-}")" ;; esac
+    done | jq -s '{data: {repository: {defaultBranchRef: add}}} + if any(.[][]; . == null) then {errors: [{message: "Something went wrong"}]} else {} end' ;;
+  *"history("*) cat "$STUB/main" ;;
+  */activity*) jq -nr 'now - 3 * 3600 | todate' ;;
+esac
+EOF2
+printf '#!/usr/bin/env bash\ncat "$STUB/terminals"\n' >"$stub/bin/hc"
+printf '#!/usr/bin/env bash\ncase "$1" in list) cat "$STUB/cloud" ;; unread) cat "$STUB/unread" ;; esac\n' >"$stub/bin/cloud-sessions"
+chmod +x "$stub/bin"/*
+loose() { HOME="$home" HERDR_APP_HOME="" HC_TERMINAL_ID=t1 PATH="$stub/bin:$PATH" bash "$here/inbox-check.sh" loose "$@"; }
+
+jq -n '[{full_name: "me/app", default_branch: "main", pushed_at: (now | todate)}, {full_name: "me/old", default_branch: "main", pushed_at: (now - 86400 * 40 | todate)}]' >"$stub/repos"
+# runs <the id of mac's newest failure>
+runs() {
+  jq -n --argjson id "$1" 'def run($id; $name; $end; $ago; $more): {id: $id, workflow_id: ($name | length), name: $name, conclusion: $end, event: "push", path: ".github/workflows/x.yml",
+      html_url: "https://github.com/me/app/actions/runs/\($id)", created_at: (now - $ago * 3600 | todate), updated_at: (now - $ago * 3600 | todate)} + $more;
+    {workflow_runs: [run(9; "mac"; "cancelled"; 1; {}), run($id; "mac"; "failure"; 2; {}), run(7; "mac"; "failure"; 5; {}), run(6; "mac"; "success"; 6; {}),
+      run(5; "check"; "success"; 1; {}), run(4; "check"; "failure"; 2; {}),
+      run(3; "a fork"; "failure"; 1; {event: "pull_request"}), run(2; "one package"; "failure"; 1; {path: "dynamic/dependabot/dependabot-updates"})]}' >"$stub/runs"
+}
+runs 8
+jq -n 'def ref($name; $ago; $prs): {name: $name, target: {oid: "sha-\($name)", committedDate: (now - $ago * 3600 | todate)}, associatedPullRequests: {nodes: $prs}};
+  {data: {viewer: {repositories: {nodes: [{nameWithOwner: "me/app", defaultBranchRef: {name: "main"}, refs: {nodes: [
+    ref("main"; 1; []), ref("me/forgotten"; 5; []), ref("me/landed"; 5; []), ref("me/squashed"; 5; []), ref("me/nav"; 5; []), ref("me/feed"; 5; []), ref("me/in-cloud"; 5; []),
+    ref("me/paused"; 5; []), ref("me/whole"; 5; []), ref("me/on-board"; 5; []), ref("me/one-shape"; 5; []), ref("me/all-done"; 5; []), ref("me/fresh"; 1; []), ref("me/ancient"; 900; []), ref("me/merged"; 5; [{state: "MERGED", headRefOid: "sha-me/merged"}]),
+    ref("me/open"; 5; [{state: "OPEN", headRefOid: "x"}]), ref("me/in-open"; 5; [])]}}]}}}}' >"$stub/refs"
+ahead() { # <branch> <title>...
+  local file="$stub/ahead/${1//\//-}"
+  shift
+  jq -n '{commits: {nodes: [$ARGS.positional[] | {message: "\(.)\n\nwhy", authoredDate: (now - 6 * 3600 | todate), parents: {totalCount: 1}}]}}' --args "$@" >"$file"
+}
+ahead me/forgotten "feat: one shape" "fix: its edge"
+ahead me/landed "feat: landed"
+ahead me/all-done "feat: finished, and nobody lands it"
+ahead me/squashed "feat: folded in"
+ahead me/open "feat: open" "feat: held by it"
+ahead me/in-open "feat: held by it"
+jq -n '{data: {repository: {defaultBranchRef: {target: {history: {nodes: [{message: "feat: landed\n\nwhy"}, {message: "feat: many (#1)\n\n* feat: folded in\n\nwhy"}]}}}}}}' >"$stub/main"
+# On one by its name, and on another by the branch of the folder it's in.
+git init -q "$tmp/feed" && git -C "$tmp/feed" symbolic-ref HEAD refs/heads/me/feed
+jq -n --arg feed "$tmp/feed" '{terminals: [{address: "t1", name: "hq", state: "live", status: "working"}, {address: "t2", name: "nav", state: "live", status: "working", cwd: "/nowhere"},
+  {address: "t3", name: "reader", state: "live", status: "idle", cwd: $feed}, {address: "t4", name: "gone", state: "exited"}]}' >"$stub/terminals"
+echo '{"sessions": [{"name": "clouds", "branch": "me/in-cloud", "repo": {"owner": "me", "repo": "app"}}]}' >"$stub/cloud"
+printf 'session_a 5\tNobody has read the last words of lists\n' >"$stub/unread"
+printf 'me-paused on hold until Monday\nme/whole its whole name\n' >"$hq/kept-branches"
+cat >"$hq/board.md" <<'BOARD'
+# HQ board
+## Workers
+- soon (QUEUED, asks 11, 12 and the old 13, asks 20 to 22): lands me/on-board · HQ's queue
+- land-one-shape (QUEUED second) · HQ's queue
+- all-done (CLOUD, session_x): DONE 1:07pm, on branch me/all-done · HQ
+- later: a gym (23), since 30 minutes was too long
+BOARD
+node -e '
+  const [file] = process.argv.slice(1), HOUR = 3600000, lines = [];
+  const ask = (n, stands, ago, more = "", by = "") => lines.push({ id: `ask-${n}`, ask: stands, asked: "2026-01-01T00:00:00.000Z", title: `Wish ${n}`, ...(more && { more }), ...(by && { by }), at: new Date(Date.now() - ago * HOUR).toISOString() });
+  for (const n of [11, 13, 21, 23]) ask(n, "next", 5);
+  ask(30, "next", 5); ask(31, "working", 5, "Partly done", "gone"); ask(32, "working", 5, "", "nav"); ask(33, "working", 5, "", "clouds"); ask(34, "next", 0.5);
+  ask(35, "next", 50, "Waits until there is a server"); ask(36, "next", 5, "First after tonight\u0027s sessions"); ask(37, "next", 50, "First after tonight\u0027s sessions");
+  ask(38, "live", 5); ask(39, "working", 5, "Being built", "hq"); ask(40, "next", 200, "Waits until there is a server");
+  ask(41, "working", 5, "They stop after you used one twice", "gone"); ask(42, "working", 5, "It runs now and doesn\u0027t wait for this PC"); ask(43, "working", 5, "Built, and it waits for the test build");
+  ask(44, "working", 5, "Paused while the rest comes first");
+  require("fs").writeFileSync(file, lines.map((one) => JSON.stringify(one)).join("\n") + "\n");
+' "$(command -v cygpath >/dev/null 2>&1 && cygpath -m "$home" || echo "$home")/.local/state/activity/2026-01-01.jsonl"
+echo done >"$hq/closes/old.md" && echo done >"$hq/closes/nav.md" && echo done >"$hq/closes/new.md"
+touch -t 202001010000 "$hq/closes/old.md" "$hq/closes/nav.md"
+
+out=$(loose)
+has 'me/app: mac is red on main, for 5 hours and 2 finished runs: https://github.com/me/app/actions/runs/8' "a workflow whose newest finished run failed is named, with since when"
+[ "$(grep -c ' is red on ' <<<"$out")" = 1 ] || { echo "FAIL  no other workflow is red, got: $out"; failed=1; }
+has 'nobody is on the branch me/forgotten, pushed 3 hours ago, and 2 of its commits aren'"'"'t on main, the last "fix: its edge"' "a branch nobody is on is named"
+has 'nobody is on the branch me/all-done' "a board line that only says it's done has nobody on it either"
+[ "$(grep -c 'nobody is on the branch' <<<"$out")" = 2 ] || { echo "FAIL  each other branch landed, is new, old, kept, open, or has somebody, got: $out"; failed=1; }
+[ "$(sed -n 's/^Request \([0-9]*\) on Home.*/\1/p' <<<"$out" | sort | tr '\n' ' ')" = "30 31 37 39 40 41 42 " ] || { echo "FAIL  the requests with nothing behind them, got: $out"; failed=1; }
+has 'Request 31 on Home is working with no session, queued job or board line behind it: "Wish 31". Its note: Partly done' "a request comes with its note"
+has "Nobody has read the close of old for over an hour" "an unread close is named"
+[ "$(grep -c 'read the close' <<<"$out")" = 1 ] || { echo "FAIL  neither a new one nor one whose worker works, got: $out"; failed=1; }
+has "Nobody has read the last words of lists" "a cloud session's last words are named"
+[ ! -e "$hq/loose-told" ] || { echo "FAIL  a look by hand notes nothing"; failed=1; }
+
+# For the wait, each once until it changes.
+told="$tmp/told-to-hq"
+loose "$told"
+[ "$(sort "$told")" = "$(sort <<<"$out")" ] || { echo "FAIL  the first look for the wait tells all of it, got: $(cat "$told")"; failed=1; }
+: >"$told"
+: >"$stub/asked"
+loose "$told"
+[ ! -s "$told" ] || { echo "FAIL  nothing is told twice, got: $(cat "$told")"; failed=1; }
+! grep -q 'b[0-9]*=me/\(landed\|forgotten\)' "$stub/asked" || { echo "FAIL  a branch that stands as it did is asked about once"; failed=1; }
+runs 10
+loose "$told"
+out=$(cat "$told")
+has "actions/runs/10" "red again after another run is told again"
+[ "$(wc -l <"$told" | tr -d ' ')" = 1 ] || { echo "FAIL  and nothing else is, got: $out"; failed=1; }
+# GitHub is away: nothing of it is said, the rest still is, and what was told stays told.
+: >"$told"
+touch "$stub/away"
+printf 'session_b 5\tNobody has read the last words of maps\n' >"$stub/unread"
+loose "$told"
+[ "$(cat "$told")" = "Nobody has read the last words of maps" ] || { echo "FAIL  with GitHub away only the rest is told, got: $(cat "$told")"; failed=1; }
+rm "$stub/away"
+: >"$told"
+loose "$told"
+[ ! -s "$told" ] || { echo "FAIL  back again, it says nothing twice, got: $(cat "$told")"; failed=1; }
+# One that hangs is given up on, and the others are still told.
+touch "$stub/hangs"
+began=$SECONDS
+out=$(LOOSE_LIMIT=8 loose)
+has "Request 30 on Home" "a look that hangs doesn't keep the others back"
+[ $((SECONDS - began)) -lt 19 ] || { echo "FAIL  it waited for one that hangs: $((SECONDS - began))s"; failed=1; }
+rm "$stub/hangs"
+# A comparison GitHub couldn't make settles nothing, and neither does an open pull request that then closes.
+mv "$stub/ahead/me-forgotten" "$tmp/kept-ahead"
+echo null >"$stub/ahead/me-forgotten"
+rm "$hq/loose-told"
+: >"$told"
+loose "$told"
+out=$(cat "$told")
+lacks "me/forgotten" "one that couldn't be compared isn't named"
+mv "$tmp/kept-ahead" "$stub/ahead/me-forgotten"
+jq '(.data.viewer.repositories.nodes[0].refs.nodes[] | select(.name == "me/open").associatedPullRequests.nodes) = [{state: "CLOSED", headRefOid: "sha-me/open"}]' "$stub/refs" >"$stub/refs.new" && mv "$stub/refs.new" "$stub/refs"
+: >"$told"
+loose "$told"
+out=$(cat "$told")
+has "me/forgotten" "and is named by the next look"
+has "me/in-open" "what only an open pull request held is named once that's closed"
+[ "$(wc -l <"$told" | tr -d ' ')" = 2 ] || { echo "FAIL  with no pull request open, what landed is still known, got: $out"; failed=1; }
+
+# On a computer with no HQ, no log and nothing of Herdr's.
+printf '#!/usr/bin/env bash\nexit 1\n' | tee "$stub/bin/hc" >"$stub/bin/gh"
+home="$tmp/nothing"
+mkdir -p "$home"
+out=$(loose) && [ -z "$out" ] || { echo "FAIL  with nothing there it says nothing, got: $out"; failed=1; }
+
 [ "$failed" = 0 ] && echo "inbox-check: all passed"
 exit "$failed"

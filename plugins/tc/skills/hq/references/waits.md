@@ -1,6 +1,6 @@
 # When a wait returns
 
-Any lines about my Inbox come from `inbox-check.sh`, run as the wait started. Settle each that still holds.
+Lines about my Inbox come from `inbox-check.sh`, run as the wait started. Settle each that still holds.
 
 Message me only for a finished result, a question I have to answer, or a failure that needs me. These returns aren't news, so start the next wait while a child or a cloud session still works and say nothing:
 
@@ -19,6 +19,8 @@ Message me only for a finished result, a question I have to answer, or a failure
 `reason: error` names each way one of our Herdr panels failed to draw, which I saw as a red bar over it. `~/.local/state/herdr-errors.jsonl` has the counts and traces. Give it to the worker on that panel, or start one, unasked, and tell me once it's fixed. A line that says the window keeps standing still is lag I feel, and goes to a worker the same way, with its trace.
 
 `reason: cloud` is about sessions in the cloud. For one that waits on the person, tell me right away, with its link. `look:` comes every 20 minutes while one runs, since only `ListAgents` can see them: call it, and Herdr's sidebar has it too. One that reads `waiting on a human` needs me, and one that reads `idle` is over, so read its last words with `list_events` as its close.
+
+`reason: loose` names each thing nobody has in hand, once until it changes. Settle every line that same hour, unasked: fix the red check, read the close, and start or land the work, or write down what it waits for, in the request's note or on a board line with its number or branch. A branch that stays as it is goes in `~/.local/state/hq/kept-branches`, one a line, and is never deleted. `inbox-check.sh loose` lists all that's still open.
 
 `reason: quiet` names a worker that reads as working but has written nothing for 45 minutes, so the job it waits for may hang. Message it to look at that job.
 

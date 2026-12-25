@@ -36,7 +36,9 @@ cp "$here/hq-wait.sh" "$here/untouched.sh" "$hq/"
 # What puts a worker beside HQ only notes it was asked, and says one is open while $STUB/side is there.
 echo 'import fs from "node:fs"; const at = process.env.STUB; fs.appendFileSync(`${at}/side-asked`, `${process.argv[2]}\n`);
 if (fs.existsSync(`${at}/side`)) { console.log("Open at the right of HQ: busy (t7w)"); }' >"$hq/side.mjs"
-real_check() { printf 'exec bash "%s/inbox-check.sh"\n' "$here" >"$hq/inbox-check.sh"; }
+# What nobody has in hand is what $STUB/loose says, and each look for it is noted.
+loose_stub='[ "$1" != loose ] || { echo look >>"$STUB/loose-looks"; [ ! -f "$STUB/loose-hangs" ] || exec "$REAL_SLEEP" 60; [ ! -f "$STUB/loose" ] || cat "$STUB/loose" >>"$2"; exit 0; }'
+real_check() { printf '%s\nexec bash "%s/inbox-check.sh"\n' "$loose_stub" "$here" >"$hq/inbox-check.sh"; }
 real_check
 # hc get answers with HQ's foreground pid from $STUB/fg, 100 by default, and
 # hc ls with $STUB/ls, or one working child when there is none, or fails when
@@ -384,6 +386,24 @@ check "a step that got slower ends the wait" 0 "^The installer: 2 min now$" "$co
 grep -qx "reason: slow" <<<"$out" || { echo "FAIL  and says that's why, got: $out"; failed=1; }
 quiet_for "a slow step was told twice"
 [ "$(wc -l <"$stub/slow-looks" | tr -d ' ')" = 1 ] || { echo "FAIL  it should look once an hour"; failed=1; }
+
+# What nobody has in hand ends the wait once, and it's looked for once an hour, beside it.
+reset
+rm -f "$HOME/.local/state/hq/loose-looked" "$stub/loose-looks"
+echo "Request 7 has nobody" >"$stub/loose"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "something nobody has in hand ends the wait" 0 "^Request 7 has nobody$" "$code" "$out"
+grep -qx "reason: loose" <<<"$out" || { echo "FAIL  and says that's why, got: $out"; failed=1; }
+quiet_for "a loose end was told twice"
+[ "$(wc -l <"$stub/loose-looks" | tr -d ' ')" = 1 ] || { echo "FAIL  it should look for loose ends once an hour"; failed=1; }
+rm -f "$HOME/.local/state/hq/loose-looked" "$stub/loose"
+touch "$stub/loose-hangs"
+echo '{"children":[{"status":"done","terminal":"t3","turn":2}],"ended":true,"reason":"children"}' >"$stub/news"
+start=$(date +%s)
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "a look for loose ends that hangs doesn't hold up the news" 0 '"terminal":"t3"' "$code" "$out"
+[ $(($(date +%s) - start)) -lt 50 ] || { echo "FAIL  the wait ended only with the look"; failed=1; }
+rm -f "$stub/loose-hangs"
 
 # A session in the cloud that waits on me, which no child's news says.
 reset
@@ -904,6 +924,7 @@ rm -f "$board"
 # This one ends only after the wait has noted for the next run what it told HQ, the last it does before it prints.
 reset
 cat >"$hq/inbox-check.sh" <<'EOF'
+[ "$1" != loose ] || exit 0
 for _ in {1..300}; do [ -e "$HOME/.local/state/hq/answers-told" ] && echo "found late" && break; "$REAL_SLEEP" 0.1; done
 EOF
 echo '{"children":[{"status":"done","terminal":"t3","turn":2}],"ended":true,"reason":"children"}' >"$stub/news"

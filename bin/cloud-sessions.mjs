@@ -5,6 +5,8 @@
 //                                    and pull request, in one question for all, at most every three minutes
 //   cloud-sessions wait [--looks]    for hq-wait.sh: prints one that waits on the person, once, and with --looks asks for a new
 //                                    look when the last is old. Exit 0 with something to say, 3 while one may still run, 1 with none
+//   cloud-sessions unread            for inbox-check.sh: each that ended over an hour ago and whose last words no session here has read
+//                                    since, as "<what says which end it was><tab><what to say>"
 //   cloud-sessions add <id> <name> <title> <goal> <folder> [branch]   start-cloud.sh notes one it started
 //
 // Nothing tells a script here how a cloud session stands: `claude agents --json`, `claude mcp serve` and `claude -p` list only this
@@ -93,9 +95,27 @@ export function joined(was, look) {
   };
 }
 
-// Reads what the logs gained since the last time, and returns { files, look }.
+// The cloud session whose words a line of a session's log asked for, as { at, ids }, or null for any other line.
+export function readIn(line) {
+  if (!line.includes("__list_events") || !line.includes('"tool_use"')) return null;
+  let it;
+  try {
+    it = JSON.parse(line);
+  } catch {
+    return null;
+  }
+  const at = Date.parse(it.timestamp),
+    ids = (Array.isArray(it.message?.content) ? it.message.content : [])
+      .filter((one) => one?.type === "tool_use" && one.name?.endsWith("__list_events") && isId(one.input?.session_id))
+      .map((one) => one.input.session_id);
+  return at && ids.length ? { at, ids } : null;
+}
+
+// Reads what the logs gained since the last time, and returns { files, look, reads }: `reads` is when each session's words were last
+// asked for, and `from`, since when that is kept.
 export function scan(projects, was = {}, now = Date.now()) {
-  const files = {},
+  const reads = { from: was.reads?.from ?? now, by: { ...was.reads?.by } },
+    files = {},
     found = [];
   for (const { file, size } of listTranscripts(projects, now - QUIET_MS)) {
     const known = was.files?.[file],
@@ -116,6 +136,8 @@ export function scan(projects, was = {}, now = Date.now()) {
       for (const line of text.toString("utf8", 0, end).split("\n")) {
         const look = lookIn(line);
         if (look) found.push(look);
+        const read = readIn(line);
+        for (const id of read?.ids ?? []) reads.by[id] = Math.max(reads.by[id] ?? 0, read.at);
       }
     } finally {
       closeSync(fd);
@@ -123,35 +145,54 @@ export function scan(projects, was = {}, now = Date.now()) {
   }
   let look = was.look ?? null;
   for (const one of found.sort((a, b) => a.at - b.at)) if (!(look?.at >= one.at)) look = joined(look, one);
-  return { files, look };
+  return { files, look, reads };
 }
 
 // ---- which ones there are
+
+// Each noted one with its row in the last look, the newest first, so of two with one title the later one gets the row that runs.
+function rowsOf(noted, look) {
+  const taken = new Set();
+  return [...noted]
+    .sort((a, b) => b.started - a.started)
+    .map((one) => {
+      const looked = look && look.at > one.started,
+        same = (looked ? look.rows : []).filter((row) => !taken.has(row) && [one.title, one.name].includes(row.title)),
+        row = same.find(({ status }) => status === NEEDS) ?? same.find(isLive) ?? same[0];
+      if (row) taken.add(row);
+      return { one, looked, row };
+    });
+}
+
+// Those that ended over an hour ago with nobody here having asked for their words since, each { key, name, url }. An end is as old as
+// the look that first saw it, and one from before the reading was kept says nothing.
+export function unreadOf({ noted = [], look = null, reads = null }, now = Date.now()) {
+  return rowsOf(noted, look).flatMap(({ one, row }) => {
+    if (!row || isLive(row) || !reads || row.since < reads.from || now - row.since < HOUR) return [];
+    // HQ can read one it knows is over right before that look.
+    if (reads.by[one.id] >= row.since - 2 * MIN) return [];
+    return [{ key: `${one.id} ${row.since}`, name: one.name, url: urlOf(one.id) }];
+  });
+}
 
 // Those that aren't finished, the ones that wait on the person first and then the oldest first, so none moves as others come. Each is
 // { id, name, title, goal, started, url, state, since, seen, push, pr }: `state` is "needs", "running" as of `seen`, or null where
 // nobody has looked since it started or last pushed. One nobody noted has no id, and its url is the list of them all.
 export function sessionsNow({ noted = [], look = null, github = {} }, now = Date.now()) {
-  const taken = new Set();
-  // The newest first, so of two with one title the later one gets the row that runs.
-  const own = [...noted]
-    .sort((a, b) => b.started - a.started)
-    .flatMap((one) => {
-      const { push = null, pr = null, over = null } = github[one.id] ?? {},
-        looked = look && look.at > one.started,
-        same = (looked ? look.rows : []).filter((row) => !taken.has(row) && [one.title, one.name].includes(row.title)),
-        row = same.find(({ status }) => status === NEEDS) ?? same.find(isLive) ?? same[0];
-      if (row) taken.add(row);
-      // It can go on after its pull request closed, which only a look from later says.
-      if (over > one.started && !(isLive(row) && look.at > over)) return [];
-      const settled = looked && look.at > one.started + NEW_MS,
-        moved = push?.at > (look?.at ?? 0), // It did something since that look.
-        seen = isLive(row) || (settled && (row || look.whole)) ? look.at : null;
-      if (seen && !moved && !isLive(row)) return [];
-      if (now - Math.max(one.started, seen ?? 0, push?.at ?? 0) > QUIET_MS) return [];
-      const state = !seen || moved ? null : row.status === NEEDS ? "needs" : "running";
-      return [{ ...one, url: urlOf(one.id), state, since: state ? row.since : null, seen, push, pr }];
-    });
+  const rows = rowsOf(noted, look),
+    taken = new Set(rows.map(({ row }) => row));
+  const own = rows.flatMap(({ one, looked, row }) => {
+    const { push = null, pr = null, over = null } = github[one.id] ?? {};
+    // It can go on after its pull request closed, which only a look from later says.
+    if (over > one.started && !(isLive(row) && look.at > over)) return [];
+    const settled = looked && look.at > one.started + NEW_MS,
+      moved = push?.at > (look?.at ?? 0), // It did something since that look.
+      seen = isLive(row) || (settled && (row || look.whole)) ? look.at : null;
+    if (seen && !moved && !isLive(row)) return [];
+    if (now - Math.max(one.started, seen ?? 0, push?.at ?? 0) > QUIET_MS) return [];
+    const state = !seen || moved ? null : row.status === NEEDS ? "needs" : "running";
+    return [{ ...one, url: urlOf(one.id), state, since: state ? row.since : null, seen, push, pr }];
+  });
   const others = (look && now - look.at < QUIET_MS ? look.rows : [])
     .filter((row) => !taken.has(row) && [NEEDS, RUNS].includes(row.status))
     .map((row) => ({
@@ -273,9 +314,10 @@ const notedIn = (dir) => {
 export async function listNow(home, { asks = false } = {}, now = Date.now()) {
   const dir = folderOf(home),
     was = read(path.join(dir, "look.json")) ?? {},
-    { files, look } = scan(path.join(home, ".claude/projects"), was, now);
+    { files, look, reads } = scan(path.join(home, ".claude/projects"), was, now);
   // Two runs can read the same lines, and the older one's file only means they're read once more.
-  if (JSON.stringify(files) !== JSON.stringify(was.files ?? {})) write(path.join(dir, "look.json"), { files, look });
+  if (JSON.stringify(files) !== JSON.stringify(was.files ?? {}))
+    write(path.join(dir, "look.json"), { files, look, reads });
   const noted = notedIn(dir),
     kept = path.join(dir, "github.json");
   let github = read(kept) ?? { at: 0, by: {} };
@@ -288,7 +330,7 @@ export async function listNow(home, { asks = false } = {}, now = Date.now()) {
     github = { at: now, by: { ...github.by, ...Object.fromEntries(said.flat()) } };
     write(kept, github);
   }
-  return { at: look?.at ?? null, sessions: known() };
+  return { at: look?.at ?? null, sessions: known(), unread: unreadOf({ noted, look, reads }, now) };
 }
 
 // What HQ's wait has to say. A look HQ made itself says who waits already, but one made in another session doesn't reach it.
@@ -330,7 +372,15 @@ async function main([command, ...words]) {
     return 0;
   }
   if (command === "list") {
-    console.log(JSON.stringify(await listNow(home, { asks: words.includes("--ask") })));
+    const { at, sessions } = await listNow(home, { asks: words.includes("--ask") });
+    console.log(JSON.stringify({ at, sessions }));
+    return 0;
+  }
+  if (command === "unread") {
+    for (const { key, name, url } of (await listNow(home)).unread)
+      console.log(
+        `${key}\tNobody has read the last words of ${name}, which ended in the cloud over an hour ago: ${url}`,
+      );
     return 0;
   }
   if (command === "wait") {
@@ -343,7 +393,7 @@ async function main([command, ...words]) {
     return lines.length ? 0 : now.sessions.length ? 3 : 1;
   }
   console.error(
-    "usage: cloud-sessions list [--ask] | wait [--looks] | add <id> <name> <title> <goal> <folder> [branch]",
+    "usage: cloud-sessions list [--ask] | wait [--looks] | unread | add <id> <name> <title> <goal> <folder> [branch]",
   );
   return 64;
 }
