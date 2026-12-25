@@ -4551,6 +4551,32 @@ test("quote marks are drawn curly, and a copy of them, by Ctrl+C or the button, 
   assert.equal(passed, 1, "with no such mark in it, Herdr copies it by itself");
 });
 
+test("two prices leave find's marks and a copied quote mark where they are in the doc", async () => {
+  const words = 'It\'s $5 and **$6** for a "quick" and "quick" fix.',
+    { docs, draw, cx } = await open({ "a.md": `# A\n\n${words}\n` }, here);
+  docs.show(key("a.md"), cx);
+  docs.width = 1200;
+  docs.height = 1000;
+  docs.runCommand("find=fix", cx);
+  const el = () => findAll(draw(), (n) => /fix\.$/.test(n.arg?.text ?? "") && n.handlers?.on_selection_change)[0],
+    { text } = el().arg;
+  assert.ok(text.includes("\\$5 and **\\$6**"), text);
+  const [, [from, to]] = el().calls.find(([name]) => name === "highlight_range");
+  assert.equal(text.slice(from, to), "fix");
+  let copied = null;
+  const start = text.lastIndexOf("“quick”");
+  el().handlers.on_selection_change(
+    { text: "“quick” fix", range: { start, end: start + 11 }, position: { x: 200, y: 300 } },
+    cx,
+  );
+  find(draw(), "docs").handlers["on_action tc-copy-exact"](null, {
+    ...cx,
+    write_to_clipboard: (said) => (copied = said),
+    propagate() {},
+  });
+  assert.equal(copied, '"quick" fix');
+});
+
 // The button by a selection, while it can be pressed: one on its way out is still drawn for a moment.
 const quoted = (root, id = "copy-quote") => (find(root, "quote")?.handlers.on_hover ? find(root, id) : null);
 

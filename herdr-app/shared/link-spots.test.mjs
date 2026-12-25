@@ -133,12 +133,11 @@ test("a paragraph that is very long up to its last link is left alone", async ()
 });
 
 // A page with one paragraph, drawn and rested on in a window that answers each timer at once.
-async function rested({ sizes = () => true } = {}) {
+async function rested({ sizes = () => true, words = "See [the plan](a.md) now." } = {}) {
   host.reset({ shared: {}, settings: { zoom: 1 } });
   const { Motion } = await import("./motion.js"),
     { div } = await import("../test/fake-modules/gpui-kit.mjs"),
     t = { ...theme(), motion: new Motion() },
-    words = "See [the plan](a.md) now.",
     asked = [];
   const cx = {
     notify() {},
@@ -171,6 +170,14 @@ test("the words laid out unseen are nowhere near the pointer, since a press on t
   const copies = findAll(asked[0], (n) => style(n, "opacity") === 0);
   assert.ok(copies.length > 0);
   for (const copy of copies) assert.ok(style(copy, "left") <= -10_000, `at ${style(copy, "left")}`);
+});
+
+test("words with two prices are laid out unseen the way they're drawn", async () => {
+  const { rest, asked } = await rested({ words: "Costs **$5** or $6, see [the plan](a.md)." });
+  await rest();
+  const laid = findAll(asked[0], (n) => (n.arg?.text ?? "").includes("the")).map((n) => n.arg.text);
+  assert.ok(laid.length > 0);
+  for (const words of laid) assert.ok(words.startsWith("Costs **\\$5** or \\$6") || !words.includes("$"), words);
 });
 
 test("a new font or zoom has its links found again", async () => {

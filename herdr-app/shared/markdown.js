@@ -86,14 +86,25 @@ const ITEM_FENCE = /^\s*(?:(?:[-*+]|\d{1,9}[.)])\s+)+(?:\[[ xX]\]\s+)?(`{3,}(?=[
 const pastItem = (line, edge, blank) => blank && Boolean(line.trim()) && setIn(line) <= edge;
 
 // Says of each line in turn whether it's code: in a fence, wherever that is set in, quoted or on a
-// bullet, or set in by 4 after a blank line.
-function codeReader() {
+// bullet, or set in by 4 after a blank line. With `lists`, that's by 4 from the item it's in, so an item's second paragraph isn't.
+function codeReader(lists = false) {
   let fence = null,
     quoted = false,
     quotes = 0,
     edge = -1,
     blank = true,
     indented = false;
+  const items = []; // How far in the words of each item are that this line is in.
+  const inItem = (line) => {
+    const lead = /^\s*/.exec(line)[0].replace(/\t/g, "    ").length;
+    while (blank && items.length && lead < items.at(-1)) items.pop();
+    const over = lead - (items.at(-1) ?? 0),
+      mark = over < 4 && /^\s*((?:[-*+]|\d{1,9}[.)])\s+)/.exec(line)?.[1];
+    if (!mark) return over >= 4;
+    while (items.length && lead < items.at(-1)) items.pop();
+    items.push(lead + mark.length);
+    return false;
+  };
   return (line) => {
     if (fence && !(quoted && !/^\s*>/.test(line)) && !pastItem(line, edge, blank)) {
       blank = !line.trim();
@@ -105,15 +116,16 @@ function codeReader() {
     edge = ITEM_FENCE.test(line) ? setIn(line) : -1;
     quoted = Boolean(open) && /^\s*>/.test(line);
     quotes = open ? depth(open[0]) : 0;
-    indented = !fence && /^(?: {4}|\t)/.test(line) && (blank || indented);
+    const deep = lists && line.trim() ? inItem(line) : /^(?: {4}|\t)/.test(line);
+    indented = !fence && deep && (blank || indented);
     blank = !line.trim();
     return Boolean(fence) || indented;
   };
 }
 
 // Each line that isn't code, as its index.
-export function* outsideCode(lines, gone = null) {
-  const isCode = codeReader();
+export function* outsideCode(lines, gone = null, lists = false) {
+  const isCode = codeReader(lists);
   for (let i = 0; i < lines.length; i++) if (gone?.has(i) || !isCode(lines[i])) yield i;
 }
 
@@ -252,9 +264,11 @@ function linked(line, names) {
 
 const TAG = /<\/?([a-z][a-z0-9]*)(?=[\s/>])[^<>]*>/gi,
   PLACING = /^(?:p|div|center|picture|source)$/i;
-// Tags after which Herdr reads no Markdown until a blank line.
-const RAW =
-  /^\s*<\/?(?:table|thead|tbody|tr|td|th|ul|ol|li|dl|dt|dd|details|summary|h[1-6]|section|article|header|footer|nav|main|aside|figure|figcaption|blockquote|pre|form|hr)(?=[\s/>])|^\s*<\/?[a-z][a-z0-9-]*(?:\s[^<>]*)?\/?>\s*$/i;
+// Tags after which Herdr reads no Markdown until a blank line, and any tag alone on its line, which only starts that where a paragraph would.
+export const RAW_BLOCK =
+  /^\s*<\/?(?:table|thead|tbody|tr|td|th|ul|ol|li|dl|dt|dd|details|summary|h[1-6]|section|article|header|footer|nav|main|aside|figure|figcaption|blockquote|pre|form|hr)(?=[\s/>])/i;
+const RAW_LINE = /^\s*<\/?[a-z][a-z0-9-]*(?:\s[^<>]*)?\/?>\s*$/i;
+export const isRaw = (line) => RAW_BLOCK.test(line) || RAW_LINE.test(line);
 function attribute(tag, name) {
   for (const m of tag.matchAll(/\s([a-z][a-z0-9-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>]+))/gi))
     if (m[1].toLowerCase() === name) return (m[2] ?? m[3] ?? m[4]).replace(/&amp;/g, "&").trim();
@@ -335,7 +349,7 @@ function rewrite(lines, gone) {
     const found = [...out.matchAll(TAG)].map((m) => m[1]);
     if (found.length) {
       const drawn = pictures(out);
-      if (html !== "raw" && RAW.test(drawn)) html = "raw";
+      if (html !== "raw" && isRaw(drawn)) html = "raw";
       if (html === "raw")
         out = out.replace(TAG, (tag, name) => {
           const src = name.toLowerCase() === "img" ? attribute(tag, "src") : "";

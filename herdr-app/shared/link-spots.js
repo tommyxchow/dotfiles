@@ -9,6 +9,7 @@ import { div } from "gpui-kit";
 import { TextView } from "gpui-base";
 import { settings, shared } from "herdr";
 import { breaksIn } from "./code-colors.js";
+import { dollars } from "./dollars.js";
 import { within } from "./hover-card.js";
 import { NEXT, Motion } from "./motion.js";
 import { Row } from "./row-views.js";
@@ -400,7 +401,7 @@ const layer = (t, own) =>
                 const zoom = settings().zoom ?? 1;
                 ask.size = { width: width / zoom, height: height / zoom };
               })
-              .child(TextView.markdown(`${ask.id}-words`, ask.words)),
+              .child(TextView.markdown(`${ask.id}-words`, dollars(ask.words).text)),
           ),
       ),
     )

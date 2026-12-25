@@ -3,7 +3,7 @@
 // questions.js finds the questions and store.js keeps what was picked.
 
 import { div, svg } from "gpui-kit";
-import { h_flex, v_flex, TextView, Textarea, TextareaState } from "gpui-base";
+import { h_flex, v_flex, Textarea, TextareaState } from "gpui-base";
 import { home, run, shared } from "herdr";
 import { isFinished, needsYou, taskName, whenIn } from "./docs.js";
 import { questionsIn, missedSome, pictureOf, picturesOf, isAnswered, leavesOut, answerText } from "./questions.js";
@@ -88,6 +88,7 @@ import { ASIDE_TIP, SKIP_TIP, saysPlace } from "./shared/tour.js";
 import { called, isHq } from "./shared/hq.js";
 import { clock, count } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
+import { markdown } from "./shared/page.js";
 import { saysIn } from "./shared/link-says.js";
 import { linkTips } from "./shared/link-spots.js";
 import {
@@ -2002,14 +2003,15 @@ export class Answers {
     const words = (part, name) =>
       div()
         .child(
-          marks.reduce(
-            (el, [from, to, color]) => {
+          markdown(
+            `${id}-${name}`,
+            curly(part.text),
+            marks.flatMap(([from, to, color]) => {
               const at = part.range(from, to),
                 end = at && Math.min(at[1], part.text.length);
-              return at && at[0] < end ? el.highlight_range(at[0], end, color) : el;
-            },
-            TextView.markdown(`${id}-${name}`, curly(part.text)).on_link_click(onLink),
-          ),
+              return at && at[0] < end ? [[at[0], end, color]] : [];
+            }),
+          ).on_link_click(onLink),
         )
         .map(linkTips(t, `${id}-${name}`, curly(part.text), saysIn(t, doc)));
     // A name over its reason ends without the mark that joined them, so "**a. Yes.**", "**a. Yes,** since" and "**a. Yes**" look the same.

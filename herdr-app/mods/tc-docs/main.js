@@ -54,7 +54,7 @@
 // - Icons are Lucide's (ISC).
 
 import { View, div, svg } from "gpui-kit";
-import { v_flex, h_flex, TextView, ScrollHandle, InputState } from "gpui-base";
+import { v_flex, h_flex, ScrollHandle, InputState } from "gpui-base";
 import {
   appHome,
   closeOverlay,
@@ -330,6 +330,7 @@ import {
   HANG,
   drawPiece,
   spaceAround,
+  markdown,
   copyable,
   withButton,
   besideTitle,
@@ -6158,13 +6159,14 @@ export default class Docs extends View {
         .when(asks, (e) => e.child(div().size(8).flex_none().rounded_full().bg(t.needs)))
         .child(copyable(`label-${doc.key}`, called, ink, this.selects(doc, HEAD.label)));
     const says = () =>
-      this.found(t, doc, 0, "verdict").reduce(
-        (el, hit) => el.highlight_range(...hit),
-        TextView.markdown(`verdict-${doc.key}`, curly(read.text))
-          .selectable(true)
-          .on_link_click((url, cx) => this.openLink(url, doc)(cx))
-          .on_selection_change(exactly(this.selects(doc, HEAD.verdict), read.text, curly(read.text))),
-      );
+      markdown(
+        `verdict-${doc.key}`,
+        curly(read.text),
+        this.found(t, doc, 0, "verdict"),
+        exactly(this.selects(doc, HEAD.verdict), read.text, curly(read.text)),
+      )
+        .selectable(true)
+        .on_link_click((url, cx) => this.openLink(url, doc)(cx));
     const text = () =>
       div()
         .min_w(0)
@@ -6395,13 +6397,14 @@ export default class Docs extends View {
           .min_w(0)
           .map(reading)
           .child(
-            hits.reduce(
-              (el, [from, to, color]) => el.highlight_range(from + lead.length, to + lead.length, color),
-              TextView.markdown(`says-${doc.key}`, curly(line))
-                .selectable(true)
-                .on_link_click((url, cx) => this.openLink(url, doc)(cx))
-                .on_selection_change(exactly(this.selects(doc, HEAD.says), line, curly(line))),
-            ),
+            markdown(
+              `says-${doc.key}`,
+              curly(line),
+              hits.map(([from, to, color]) => [from + lead.length, to + lead.length, color]),
+              exactly(this.selects(doc, HEAD.says), line, curly(line)),
+            )
+              .selectable(true)
+              .on_link_click((url, cx) => this.openLink(url, doc)(cx)),
           )
           .map(linkTips(t, `says-${doc.key}`, curly(line), saysIn(t, doc))),
       );
@@ -6440,13 +6443,9 @@ export default class Docs extends View {
         .child(
           div()
             .child(
-              marks.reduce(
-                (el, mark) => el.highlight_range(...mark),
-                TextView.markdown(id, curly(text))
-                  .selectable(true)
-                  .on_link_click((url, cx) => this.openLink(url, doc)(cx))
-                  .on_selection_change(exactly(this.selects(doc, HEAD.tldr(i)), text, curly(text))),
-              ),
+              markdown(id, curly(text), marks, exactly(this.selects(doc, HEAD.tldr(i)), text, curly(text)))
+                .selectable(true)
+                .on_link_click((url, cx) => this.openLink(url, doc)(cx)),
             )
             .map(linkTips(t, `tldr-${id}`, curly(text), saysIn(t, doc))),
         );

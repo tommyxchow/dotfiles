@@ -12,6 +12,7 @@ import { CodeColors, drawColors } from "./code-colors.js";
 import { codeBeside, codeFont, codeWords, codeWordsPx } from "./code-font.js";
 import { folderIn, textPx } from "./lines.js";
 import { readingFont } from "./reading-font.js";
+import { dollars } from "./dollars.js";
 import { curly, curlyHeading, exactly } from "./quotes.js";
 import { SERIFS, facesOf } from "./serifs.js";
 import { linkTips } from "./link-spots.js";
@@ -199,6 +200,22 @@ export function captionOf(blocks, index, size) {
   const heading = blocks.slice(0, index).findLast((b) => b.kind === "h2" || b.kind === "h3");
   const known = new Set([...FILLER, ...wordsOf(heading?.text ?? ""), ...wordsOf(src.split(/[\\/]/).at(-1))]);
   return wordsOf(said).every((word) => known.has(word)) ? null : said;
+}
+
+// Markdown with its prices drawn as prices (dollars.js), so any that a doc or a person wrote goes through here. `marks` are [from, to, color]
+// in `words`, and `onSelect` hears its range in them too.
+export function markdown(id, words, marks = [], onSelect = null) {
+  const { text, to, from } = dollars(words);
+  return marks
+    .reduce((el, [start, end, color]) => el.highlight_range(to(start), to(end), color), TextView.markdown(id, text))
+    .when(Boolean(onSelect), (e) =>
+      e.on_selection_change((found, cx) =>
+        onSelect(
+          found?.range ? { ...found, range: { start: from(found.range.start), end: from(found.range.end) } } : found,
+          cx,
+        ),
+      ),
+    );
 }
 
 // Plain words that can be selected, copied and swept over along with the text around them, as Markdown can.
@@ -854,13 +871,9 @@ export function drawPiece(
       .text_color(t.foreground)
       .child(codeBox(t, id, block, width, page, code ?? {}, [...marks, ...found], onLink, onSelect));
   const words = neat(block.text);
-  const text = [...marks, ...found].reduce(
-    (el, mark) => el.highlight_range(...mark),
-    TextView.markdown(id, words)
-      .selectable(true)
-      .on_link_click(onLink)
-      .when(Boolean(onSelect), (e) => e.on_selection_change(exactly(onSelect, block.text, words))),
-  );
+  const text = markdown(id, words, [...marks, ...found], onSelect && exactly(onSelect, block.text, words))
+    .selectable(true)
+    .on_link_click(onLink);
   const wide = block.kind !== "text";
   const edge = left - reach;
   // It runs to the pane's edges, so the cut shows there's more. Both ways are its own to scroll,
