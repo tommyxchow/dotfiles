@@ -11,11 +11,14 @@ const all = (globalThis.tcTold ??= { news: 0, by: new Map() });
 // `value` is plain data, to read and never to change. `quiet` is for what the pages don't show, which draw themselves at any other news.
 export function tell(key, value, { quiet = false } = {}) {
   all.by.set(key, value);
-  if (!quiet) all.news++;
+  if (quiet) all.quiets = (all.quiets ?? 0) + 1;
+  else all.news++;
 }
 export const told = (key) => all.by.get(key);
 // Goes up with each thing told.
 export const news = () => all.news;
+// And with each told quietly, for a card that's open on what the page leaves out.
+export const quiets = () => all.quiets ?? 0;
 
 // ---- facts that outlive Herdr, and that only a panel or two draw
 

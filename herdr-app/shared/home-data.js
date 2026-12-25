@@ -19,6 +19,21 @@ export const homeData = (key) => told(key) ?? shared(key) ?? null;
 // when it started, `holds` what it has in hand in a few words each, like "+20 −11 in 2 commits to push", `plan` its plan file, `doc` that as its card has it (agent-card.js), `run` the page of a CI run or pull request still going or failed (`going` while it is), and `model`,
 // `context`, `work` and `did` as shared/agent-card.js's `drawn` takes them. `finished` is the last thing it finished since it started, { title, at, kind }, or null, with `kind` "shipped" or "read", a doc. `loose` is work none of these agents has, a helper's too: { id, name, number, icon, hue, state, says, counts, url, address, by }, where `counts` are the lines one not committed has and `by` names the sessions it could be from, like a helper or the agents sharing a folder (work-rows.js).
 export const WORK = "tc.home.work";
+// What of an agent only the card that opens on it has, and the Agents page. Nearly every other piece of news is of one of these, and each had
+// all of Home draw (2026-12-25). What one that asks you has in hand is on its card in the Inbox's list, so only one at work leaves that out.
+const OPENED = new Set(["context", "time", "stepBegan", "worked", "quiet", "model", "did", "said"]),
+  IN_HAND = new Set(["holds", "work"]);
+export const onHome = (value) =>
+  value && {
+    ...value,
+    agents: value.agents?.map((agent) =>
+      Object.fromEntries(
+        Object.entries(agent).filter(
+          ([name]) => !OPENED.has(name) && !(agent.state === "working" && IN_HAND.has(name)),
+        ),
+      ),
+    ),
+  };
 
 // An agent that came to rest this long after what it finished last did something else since. Its CI takes less.
 const LATER_MS = 20 * 60_000;

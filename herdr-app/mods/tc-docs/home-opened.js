@@ -6,8 +6,10 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { agentCard, cardFacts } from "./shared/agent-card.js";
 import { openDoc } from "./shared/docs-open.js";
+import { WORK } from "./shared/home-data.js";
 import { ICON, lookOf } from "./shared/look.js";
 import { opens } from "./shared/saved-picture.js";
+import { quiets, told } from "./shared/tell.js";
 import { stateColor, stateMark } from "./shared/work-states.js";
 import { goTo, icon } from "./home-parts.js";
 import { LOOK, LOOK_NAME, LOOK_X, PICTURE_OPENED, SMALL } from "./home-style.js";
@@ -160,14 +162,19 @@ export function openedCard(t, agent, view, own, width) {
       had = view.cards.asOpened(own, "run", it);
     return it?.url === had?.url ? it : had;
   };
-  const more = () =>
-    agentCard(t, {
+  // The page isn't drawn for what only this card has (`onHome`), so it takes that as it is now.
+  const now = () => told(WORK)?.agents?.find((one) => one.address === address) ?? agent;
+  const more = () => {
+    const agent = now();
+    view.cards.heard = quiets();
+    return agentCard(t, {
       ...cardFacts(t, agent, view.cards.asOpened(own, "said", view.looks.said(agent, view.cards.openingOf(own)))),
       doc: view.cards.asOpened(own, "doc", agent.doc),
       leaving: (cx) => view.cards.hide(cx),
       shows: look(t, address, run()),
       room: wide - CARD_SIDES,
     });
+  };
   // Set in, with an edge of its own, since it's often of Herdr itself and would read as the card's own rows. A press opens the one it's of, big.
   const head = big && {
     high: big.high + INSET,

@@ -34,7 +34,7 @@ import { CUSTOM } from "./shared/custom.js";
 import { dayFacts } from "./shared/day-facts.js";
 import { dayOf, uncarded } from "./shared/activity.js";
 import { LOOSE, NEEDS, STALE_MS, WORK, homeData } from "./shared/home-data.js";
-import { tell, told, wake } from "./shared/tell.js";
+import { quiets, tell, told, wake } from "./shared/tell.js";
 import { Pressed } from "./answer-rows.js";
 import { HomeWords } from "./home-words.js";
 import { textPx } from "./shared/lines.js";
@@ -200,7 +200,7 @@ export class HomePage {
     this.log = log;
     this.onPage = onPage;
     // For what a section starts that outlasts its own view, like a picture being read.
-    this.cx = { notify: () => onPage(() => {}), spawn: (task) => onPage((cx) => cx.spawn(task)) };
+    this.cx = { notify: () => onPage(() => {}), spawn: (task) => onPage((cx) => cx.spawn(task), { quiet: true }) };
     this.data = new HomeData();
     this.looks = new Looks();
     this.pictures = new Pictures();
@@ -277,6 +277,7 @@ export class HomePage {
     if (id === HOME) this.looked.tick();
     if (id === HOME && this.parade.waits && this.atTop(looking)) cx.notify();
     if ([this.held, this.heldRows].filter((list) => list.tick()).length) cx.notify();
+    this.followCard(cx);
     this.data.tick(cx);
     this.skeleton.tick();
     this.looks.tick(cx);
@@ -287,6 +288,12 @@ export class HomePage {
       this.minute = minute;
       cx.notify();
     }
+  }
+  // An agent's card that's open goes on saying what's true now, which the page isn't drawn for. Only the part that has it is.
+  followCard(cx) {
+    const { on, heard } = this.cards,
+      part = /^(home|crew)-/.test(on ?? "") && this.views.views.get(agents.name)?.entity;
+    if (part && heard !== quiets()) cx.notify(part);
   }
   // Whether someone sees the room over Home's headline.
   atTop(looking) {

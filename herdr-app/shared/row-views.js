@@ -47,13 +47,15 @@ export class Row extends View {
 // own `cx` redraws that row alone, and Herdr has no way to name the view around it. A task the view started is still its own.
 // A timer or a task started in that one isn't, so what a press puts off, like the end of a fold or a file it reads, comes
 // back through here as well.
+// `quiet` is for what a draw starts that has nothing to show yet, like looking for a picture: only what it finds asks for a draw.
 export function onView(cx) {
   const asked = [];
   let wake = null;
-  const run = (press) => {
-    asked.push(press);
+  const run = (press, { quiet = false } = {}) => {
+    asked.push({ press, quiet });
     wake?.();
   };
+  run.ran = 0; // How often it had the view drawn, for whoever says why that drew.
   cx.spawn(async (cx) => {
     const as = (cx, drawn) => ({
       notify: (view) => (view ? cx.notify(view) : drawn()),
@@ -64,19 +66,22 @@ export function onView(cx) {
       timer: { after: (ms, then) => cx.timer.after(ms, () => run(then)) },
       spawn: (task) => cx.spawn((cx) => task(as(cx, () => run(() => {})))),
     });
-    const own = as(cx, () => {}); // It's drawn after each press anyway.
+    const own = as(cx, () => {}); // It's drawn after each press anyway, and a quiet one has nothing to show.
     for (;;) {
       if (!asked.length)
         await new Promise((resolve) => {
           wake = resolve;
         });
-      for (const press of asked.splice(0)) {
+      const now = asked.splice(0);
+      for (const { press } of now) {
         try {
           press(own);
         } catch (e) {
           console.log(`a press on a row failed: ${e?.message ?? e}`);
         }
       }
+      if (now.every(({ quiet }) => quiet)) continue;
+      run.ran++;
       cx.notify();
     }
   });

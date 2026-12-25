@@ -202,6 +202,24 @@ test("what a press on the view puts off is run on the view too, and drawn", asyn
   await turn();
   await turn();
   assert.deepEqual(drawn, ["view", "view"], "and what it read shows");
+
+  drawn.length = 0;
+  press(
+    (cx) =>
+      cx.spawn(async (cx) => {
+        await new Promise((done) => {
+          read = done;
+        });
+        cx.notify();
+      }),
+    { quiet: true },
+  );
+  await turn();
+  assert.deepEqual(drawn, [], "a quiet one has nothing to show as it begins");
+  read();
+  await turn();
+  await turn();
+  assert.deepEqual(drawn, ["view"], "only once it has read something");
 });
 
 // Four parts, of which `cut` ones are always cut off as they're drawn, on a computer where each takes all the time there is.

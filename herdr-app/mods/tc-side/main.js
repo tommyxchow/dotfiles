@@ -86,7 +86,7 @@ import { figures } from "./shared/figures.js";
 import { BETWEEN, CELL, FOOT_UNDER, GLYPH, GROUP } from "./shared/folded.js";
 import { count } from "./shared/format.js";
 import { lineInset, sideLine } from "./shared/gaps.js";
-import { LOOSE, NEEDS, STOPPED, TAB_AGENTS, TAB_ASKS, TO_SEND, WORK } from "./shared/home-data.js";
+import { LOOSE, NEEDS, STOPPED, TAB_AGENTS, TAB_ASKS, TO_SEND, WORK, onHome } from "./shared/home-data.js";
 import { SETTLED } from "./shared/asked-settled.js";
 import { LEAVE } from "./shared/leave.js";
 import { TEXT, ROW, ICON, RAIL_W, dress, lookOf } from "./shared/look.js";
@@ -315,11 +315,8 @@ export default class SheetSide extends View {
                     ...this.sections.reviews.rows.map(({ id, state }) => `${id} ${state}`),
                     ...(this.sections.work.all ?? []).map(({ row, owner }) => `${row.id} ${row.state} ${owner}`),
                   ].join("|"),
-            // How full a session's context is moves every few seconds. Only the agents' table has it, and Home's cards once you rest on one.
-            shows: (value, said) =>
-              shownPages().includes("agents")
-                ? said
-                : JSON.stringify(value, (key, one) => (key === "context" ? undefined : one)),
+            // What only an opened card has moves every few seconds, and that card looks for it by itself.
+            shows: (value, said) => (shownPages().includes("agents") ? said : JSON.stringify(onHome(value))),
           },
         );
       // What shipped is only known with the log read. Until then the last run's marks stay, or they'd go and come back two seconds later.

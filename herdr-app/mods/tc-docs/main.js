@@ -9228,16 +9228,18 @@ export default class Docs extends View {
   // is what lags.
   sayDrawn() {
     const at = this.here(),
-      news = {
+      here = {
         "another page": at,
         "another width": this.width,
         scrolled: Math.round(this.scrollOf(at)?.offset().y ?? 0),
         "the window": JSON.stringify(window()),
         "something shared": writes(),
+        "the sidebar's news": news(),
+        "a part of it": this.activity.onPage.ran, // What was pressed in one, or a job or a timer that began there.
       },
-      was = this.drawnFor ?? news,
-      why = Object.keys(news).filter((name) => news[name] !== was[name]);
-    this.drawnFor = news;
+      was = this.drawnFor ?? here,
+      why = Object.keys(here).filter((name) => here[name] !== was[name]);
+    this.drawnFor = here;
     if (!checking())
       inLog(`Docs, ${at === null ? "the list" : isPage(at) ? at : "a doc"}, for ${why.join(" and ") || "its own"}`);
   }

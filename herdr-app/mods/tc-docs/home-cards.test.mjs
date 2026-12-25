@@ -129,6 +129,48 @@ test("the card that opens has the whole sentences of what the agent said last, a
   assert.deepEqual([page.asked.length, page.at("look-talks")], [0, null]);
 });
 
+test("a card that's open says what's true now, of which the page is told without being drawn", async () => {
+  const { tell } = await loadMod("../shared/tell.js"),
+    was = agent("reads", "working", { did: ["The old one"] }),
+    page = await home([was]),
+    says = (did) => tell(WORK, { at: Date.now() + 1000, agents: [{ ...was, did }], loose: [] }, { quiet: true }),
+    part = () => page.it.views.views.get("agents").entity,
+    asked = [],
+    tick = () => {
+      asked.length = 0;
+      page.it.followCard({ notify: (view) => asked.push(view === part() ? "the agents" : "all") });
+      return asked.join();
+    };
+  try {
+    page.draw();
+    says([]);
+    assert.equal(tick(), "", "with none open it can wait");
+    page.opened("reads");
+    says([{ id: "x", title: "The new one", at: Date.now(), kind: "shipped" }]);
+    assert.equal(tick(), "the agents");
+    assert.match(text(find(part(), "home-reads-inside")), /The new one/, "drawn by itself, without the page");
+    assert.equal(tick(), "");
+  } finally {
+    globalThis.tcTold.by.delete(WORK);
+  }
+});
+
+test("a card opened after a turn has that turn's last words, which the page wasn't drawn for", async () => {
+  const { tell } = await loadMod("../shared/tell.js"),
+    was = agent("ended", "done", { said: "Of the turn before." }),
+    page = await home([was]),
+    { cards } = page.it;
+  try {
+    page.draw();
+    tell(WORK, { at: Date.now() + 1000, agents: [{ ...was, said: "Of this turn." }], loose: [] }, { quiet: true });
+    cards.on = "home-ended";
+    cards.warm = true;
+    assert.match(text(find(page.it.views.views.get("agents").entity, "home-ended-inside")), /Of this turn\./);
+  } finally {
+    globalThis.tcTold.by.delete(WORK);
+  }
+});
+
 test("one at it again after its work shipped says that, and doesn't call itself shipped", async () => {
   const steps = stepsOf({ done: ["build", "shipped"] }),
     page = await home([agent("again-on-it", "working", { steps }), agent("rests-now", "shipped", { steps })]);

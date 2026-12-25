@@ -3005,6 +3005,11 @@ test("the minute's line says which page drew and what was new on it, and never a
   tally.clear();
   docs.render(cx);
   assert.deepEqual(said(), ["Docs, a doc, for scrolled"]);
+  (await loadMod("../shared/tell.js")).tell("test.news", 1);
+  docs.activity.onPage.ran++;
+  tally.clear();
+  docs.render(cx);
+  assert.deepEqual(said(), ["Docs, a doc, for the sidebar's news and a part of it"]);
 });
 
 test("an update from code that never noted a place keeps it too, and all else it hands on", async (t) => {
