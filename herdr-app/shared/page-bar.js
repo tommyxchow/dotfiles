@@ -11,7 +11,7 @@ import { iconButton, toggleButton } from "./buttons.js";
 import { changeKey, changedDot, switchMark, switchTip } from "./changed.js";
 import { PLACES, amongMany, closeHalf, onHalf, placeOf, usual, whyNot } from "./docs-open.js";
 import { figures, figuresPx } from "./figures.js";
-import { count } from "./format.js";
+import { agoShort, count } from "./format.js";
 import { textPx } from "./lines.js";
 import { ICON, ROW, TEXT, UI_FONT, dress, hereIcon, liftedTab, lookOf, nested, raised } from "./look.js";
 import { HEAD, Light, underLamp } from "./lamp.js";
@@ -88,7 +88,7 @@ const ALL = "All projects",
 // How far the end of the button for a doc's sections is from the row's, so their list opens under it: Find, where the page is and the doc's menu are after it.
 const HALF = TOOL + APART; // The × of a half.
 const PAGES_WIDE = 168, // The menu of pages,
-  CLOSED_WIDE = 320; // and with the docs you closed under them: about 40 letters of a title, and how much is left.
+  CLOSED_WIDE = 320; // and with the docs you closed under them: about 40 letters of a title, how much is left, and when it closed.
 // Whether Next has its place: with other docs open, also over the only one that needs you, so going to another moves nothing.
 const nextStays = ({ pile, docs }) => Boolean(pile?.next) || docs.length > 1;
 export const pastContents = ({ pile, docs }, half, width, zoomed) =>
@@ -176,6 +176,7 @@ export class PageBar {
     this.middle = null; // The tab the middle button went down on.
     this.pressedPin = null; // The pin just pressed, as { key, spot, off, inside, movedAt }, until the pointer has been off it for a moment.
     this.lastPin = this.pinDown = null; // The one the last press was on, by its doc, and the one this press is on.
+    this.openedAt = null; // When the menu of pages opened, while it's open.
     this.width = 0;
     this.room = 0;
   }
@@ -487,11 +488,19 @@ export class PageBar {
       },
     }));
     if (closed.length) rows.at(-1).line = true;
+    // How long ago is worked out as the menu opens and stays so while it's open, so nothing draws again for it.
+    this.openedAt = this.pages.open ? (this.openedAt ?? Date.now()) : null;
+    const ends = ({ left, at }) =>
+      at && this.openedAt
+        ? h_flex()
+            .gap(8)
+            .children([left, div().text_color(lookOf(t).faint).child(agoShort(at, this.openedAt))].filter(Boolean))
+        : left;
     const back = closed.map((doc, i) => ({
       id: `closed-${doc.key}`,
-      title: i ? null : together > closed.length ? `Last ${closed.length} closed docs` : "Closed docs",
+      title: i ? null : together > closed.length ? `Last ${closed.length} closed` : "Recently closed",
       label: doc.title,
-      end: doc.left,
+      end: ends(doc),
       action: () => this.press(`open=${doc.key}`),
     }));
     // Until the docs are read there's no telling which of them are still there.
@@ -557,6 +566,7 @@ export class PageBar {
       }
       strip.pressed();
     };
+    const dot = () => h_flex().size(20).flex_none().items_center().justify_center().child(rowMark(t, "blocked"));
     // A tab as the row has it and, `lifted`, as it is under the pointer, where it only looks the same.
     const tabOf = (doc, i, lifted = false) => {
       const id = `tab-${doc.key}`,
@@ -566,7 +576,6 @@ export class PageBar {
         over = this.motion.has(id) || lifted,
         // Its × shows on the open one and under the pointer, and only then does the name make room for it.
         ended = title || boxed || Boolean(doc.asks || doc.unsent || this.pinSpot(doc)),
-    const dot = () => h_flex().size(20).flex_none().items_center().justify_center().child(rowMark(t, "blocked"));
         ends = ended || over,
         named = wide(doc) - (ends ? TAB : PLAIN) - (doc.on && listed ? ARROW : 0) - marked(doc);
       const { corner, line, page } = lookOf(t);

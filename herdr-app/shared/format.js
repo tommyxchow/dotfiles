@@ -78,6 +78,12 @@ export function dayAt(at, { now = Date.now() } = {}) {
     year = new Date(at).getFullYear();
   return `${days <= 0 ? "today" : days === 1 ? "yesterday" : `${longDay(at)}${year === new Date(now).getFullYear() ? "" : `, ${year}`}`} at ${clock(at)}`;
 }
+// How long ago in the fewest letters, for the end of a row: "now", "5m", "2h", and from a day on as `day` has it.
+export function agoShort(at, now = Date.now()) {
+  const minutes = Math.floor((now - at) / 60_000);
+  if (minutes < 1) return "now";
+  return minutes < 60 ? `${minutes}m` : minutes < 24 * 60 ? `${Math.floor(minutes / 60)}h` : day(at, { now });
+}
 // The last lines of a card on something saved, and read or not. The day is said once when both were today: "Updated today at
 // 5:57pm", "Read at 5:58pm".
 export const datesOf = (at, read, now = Date.now()) => [

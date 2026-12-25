@@ -147,7 +147,7 @@ import {
   IN_MENU,
   MANY,
   asStored,
-  closedTabs,
+  closedTimes,
   isFirstTidy,
   isKeptTab,
   keepTab,
@@ -6087,13 +6087,13 @@ export default class Docs extends View {
           },
     };
   }
-  // The docs whose tab closed last, for the menu of pages, each with how much is left of one you were partway through.
+  // The docs whose tab closed last, for the menu of pages, each with when, and how much is left of one you were partway through.
   closed() {
     const docs = [];
-    for (const key of closedTabs()) {
+    for (const { key, at } of closedTimes()) {
       const doc = this.open.includes(key) ? null : this.doc(key),
         left = doc && minutesLeft(doc);
-      if (doc) docs.push({ key, title: doc.title, left: left ? `${left} min left` : null });
+      if (doc) docs.push({ key, title: doc.title, left: left ? `${left} min left` : null, at });
       if (docs.length === IN_MENU) break;
     }
     return docs;

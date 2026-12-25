@@ -43,18 +43,23 @@ export function isFirstTidy() {
 const CLOSED = "tabs.closed",
   MOST = 100;
 export const IN_MENU = 7;
-export const closedTabs = () => read(CLOSED);
+// Each is { key, at }, with when it closed, or its key alone from before times were kept (2026-12-24).
+export const closedTimes = () =>
+  JSON.parse(localStorage.getItem(CLOSED) ?? "[]")
+    .map((one) =>
+      typeof one === "string" ? { key: keyNow(one), at: null } : { key: keyNow(one.key), at: one.at ?? null },
+    )
+    // A page still running the code from before can add one twice.
+    .filter((one, i, all) => all.findIndex((other) => other.key === one.key) === i);
+export const closedTabs = () => closedTimes().map(({ key }) => key);
 export function sayClosed(key) {
-  write(CLOSED, [key, ...closedTabs().filter((one) => one !== key)].slice(0, MOST));
+  write(CLOSED, [{ key, at: Date.now() }, ...closedTimes().filter((one) => one.key !== key)].slice(0, MOST));
   if (isKeptTab(key)) keepTab(key, false);
 }
 export function sayOpened(key) {
-  const all = closedTabs();
-  if (all.includes(key))
-    write(
-      CLOSED,
-      all.filter((one) => one !== key),
-    );
+  const all = closedTimes(),
+    others = all.filter((one) => one.key !== key);
+  if (others.length < all.length) write(CLOSED, others);
 }
 
 // Those that went at once, in the order they had, to be brought back at once. From this many on the row visibly empties, so it's said.

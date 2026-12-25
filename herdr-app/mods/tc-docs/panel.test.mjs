@@ -4658,7 +4658,7 @@ test("the menu of pages lists the docs you closed on every page, and a press the
   bar.pages.setOpen(true, p.cx);
   bar.width = 1000;
   const el = bar.draw(bar.motion.on(theme(), p.cx), { pane: "p1", tab: "tab1" }, p.docs.bar(), p.cx);
-  assert.match(text(el), /Closed docs.*Doc 1/s);
+  assert.match(text(el), /Recently closed.*Doc 1/s);
   assert.ok(find(el, `closed-${key("d1.md")}`));
   const closed = Array.from({ length: 7 }, (_, i) => ({ key: `k${i}`, title: `Gone ${i}` })),
     nine = bar.draw(
@@ -4667,7 +4667,69 @@ test("the menu of pages lists the docs you closed on every page, and a press the
       { ...p.docs.bar(), closed, together: 9 },
       p.cx,
     );
-  assert.match(text(nine), /Last 7 closed docs.*Bring back all 9/s, "it says why nine come back from a list of seven");
+  assert.match(text(nine), /Last 7 closed.*Bring back all 9/s, "it says why nine come back from a list of seven");
+});
+
+test("each doc you closed says how long ago, as it was when the menu opened, and one from before times were kept says none", async () => {
+  const p = await day(),
+    MINUTE = 60_000,
+    now = Date.now();
+  localStorage.setItem("tabs.closed", JSON.stringify([key("d2.md")]));
+  p.docs.show(key("d1.md"), p.cx);
+  p.docs.runCommand(`close=${key("d1.md")}`, p.cx);
+  const [one, two] = p.docs.bar().closed;
+  assert.ok(one.key === key("d1.md") && Math.abs(one.at - now) < MINUTE, JSON.stringify(one));
+  assert.deepEqual([two.key, two.at], [key("d2.md"), null]);
+  p.docs.show(key("d1.md"), p.cx);
+  assert.deepEqual(
+    p.docs.bar().closed.map((doc) => doc.key),
+    [key("d2.md")],
+    "and one open again is off the list",
+  );
+
+  // A page still running the code from before adds one that's here already, as its key alone.
+  localStorage.setItem("tabs.closed", JSON.stringify([key("d2.md"), { key: key("d2.md"), at: now }]));
+  assert.deepEqual(
+    p.docs.bar().closed.map((doc) => doc.key),
+    [key("d2.md")],
+  );
+
+  const bar = new p.bar.constructor(p.cx);
+  bar.width = 1000;
+  const ends = (all) => {
+      const docs = {
+          ...p.docs.bar(),
+          closed: all.map((doc, i) => ({ key: `k${i}`, title: `Gone ${i}`, left: null, ...doc })),
+        },
+        el = bar.draw(bar.motion.on(theme(), p.cx), { pane: "p1", tab: "tab1" }, docs, p.cx);
+      return all.map((_, i) => text(find(el, `closed-k${i}`)).replace(`Gone ${i}`, ""));
+    },
+    real = Date.now,
+    noon = new Date(2026, 11, 24, 12).getTime(),
+    HOUR = 60 * MINUTE;
+  try {
+    Date.now = () => noon;
+    bar.pages.setOpen(true, p.cx);
+    const all = [
+      { at: noon - 20_000 },
+      { at: noon - 5 * MINUTE, left: "3 min left" },
+      { at: noon - 2.9 * HOUR },
+      { at: noon - 26 * HOUR },
+      { at: noon - 4 * 24 * HOUR },
+      { at: null, left: "9 min left" },
+      { at: null },
+    ];
+    const said = ["now", "3 min left5m", "2h", "Yesterday", "Sun", "9 min left", ""];
+    assert.deepEqual(ends(all), said);
+    Date.now = () => noon + 10 * MINUTE;
+    assert.deepEqual(ends(all), said, "nothing changes under you while it's open");
+    bar.pages.setOpen(false, p.cx);
+    ends(all);
+    bar.pages.setOpen(true, p.cx);
+    assert.equal(ends(all)[0], "10m");
+  } finally {
+    Date.now = real;
+  }
 });
 
 const good = (files, name) => {
