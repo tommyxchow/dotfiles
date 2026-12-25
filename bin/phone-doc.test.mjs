@@ -1,11 +1,21 @@
-import { test } from "node:test";
+import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
-import { inline, pageFor, phoneDoc } from "./phone-doc.mjs";
+import { launchChrome } from "../plugins/tc/skills/uat/walk.mjs";
+import { inline, pageFor, phoneDoc as makeAlone } from "./phone-doc.mjs";
 import { ownTemp } from "../herdr-app/test/temp-folder.mjs";
 
 const home = ownTemp("phone doc, test-");
+// One Chrome for them all, since each start of its own takes about a second. The doc in a folder with spaces starts its own.
+let opened;
+before(async () => {
+  opened = await launchChrome({ width: 432, height: 932 });
+});
+after(async () => {
+  await opened?.close();
+});
+const phoneDoc = (file, how) => makeAlone(file, { opened, ...how });
 
 const docs = path.join(home, "docs"),
   out = path.join(docs, "phone");
@@ -186,7 +196,7 @@ test("a table's pictures are in the PDF, whichever row they're in", async () => 
 
 test("a doc in a folder with spaces and a comma is one page, picture included", async () => {
   write("docs/a task, two/shot one.bmp", dots(40));
-  const { to, warnings } = await phoneDoc(
+  const { to, warnings } = await makeAlone(
     write("docs/a task, two/plan, final.md", "# Plan: one, two\n\n![A shot](<shot one.bmp>)\n\nWords."),
     { docs, folder: out },
   );
