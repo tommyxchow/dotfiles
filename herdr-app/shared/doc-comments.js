@@ -25,7 +25,7 @@ export function keepComments(doc, change) {
 // What a box says, which is nothing while it only has the words it was opened with (`quote`).
 export const saysOf = ({ text, quote }) => (text.trim() === quote?.trim() ? "" : text.trim());
 // `list` with what a box says in it. An empty one changes nothing, and one that went and says something else now has to go again.
-export function into(list, { id, on, text, quote }) {
+export function into(list, { id, on, text, quote = null }) {
   const said = saysOf({ text, quote }),
     was = list.find((c) => c.id === id);
   if (!said || was?.text === said) return list;
@@ -104,7 +104,10 @@ const markOf = ({ n, says }) => (n ? `mark ${n}${says ? `, "${says}"` : ""}` : `
 // A session gets a picture past this shrunk, so it's told which size the numbers are for.
 const shrinks = ([wide, high]) => Math.max(wide, high) > 1568 || Math.ceil(wide / 28) * Math.ceil(high / 28) > 1568;
 // Where an area is, in the way Claude reads places best: whole pixels from the top left, and a crop for what's small in it.
-function areaLines({ area, shape, ink, of }, { panels = [], marks = [], mark, closeUp, crop, size } = {}) {
+function areaLines(
+  { area, shape, ink, of },
+  { panels = [], marks = [], mark = null, closeUp = null, crop = null, size = null } = {},
+) {
   const at = panels.length
       ? `In the panel${panels.length > 1 ? "s" : ""} ${panels.map((cap) => `"${cap}"`).join(" and ")}`
       : "",
@@ -121,7 +124,10 @@ function areaLines({ area, shape, ink, of }, { panels = [], marks = [], mark, cl
       `Close-up, ${ink ? "with my red mark on it" : "the area outlined in orange"}${crop ? `, showing [${crop.join(", ")}] of the picture${size && size[0] < cut[0] ? ` at ${size[0]} × ${size[1]} px` : ""}` : ""}: ${closeUp}`,
   ];
 }
-function spotLines({ text, spot }, { file, panel, mark, changed, closeUp, ...seen } = {}) {
+function spotLines(
+  { text, spot },
+  { file = null, panel = null, mark = null, changed = false, closeUp = null, ...seen } = {},
+) {
   const caption = plain(/^!\[([^\]]*)\]/.exec(text)?.[1] ?? "").trim(),
     { x, y, of } = spot;
   if (spot.area) {
@@ -149,11 +155,12 @@ function spotLines({ text, spot }, { file, panel, mark, changed, closeUp, ...see
 export function textOf(
   doc,
   list,
+  /** @type {{ beside?: boolean | "named", seen?: object, place?: (on) => { index: number, changed: boolean } }} */
   { beside = false, seen = {}, place = ({ index }) => ({ index, changed: false }) } = {},
 ) {
   const inOrder = list
     .map((comment) => ({ ...comment, ...place(comment.on) }))
-    .sort((a, b) => isWhole(a.on) - isWhole(b.on) || a.index - b.index);
+    .sort((a, b) => Number(isWhole(a.on)) - Number(isWhole(b.on)) || a.index - b.index);
   const items = inOrder.map(({ id, on, text, was, changed }, i) => {
     const where = on.section ? `in "${on.section}"` : null;
     const head = [

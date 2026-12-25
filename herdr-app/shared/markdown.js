@@ -841,7 +841,7 @@ export function sectionIn({ title, blocks }, link) {
 }
 // The same in a doc of ours. The TL;DR's heading is no section any more, but a link to it still works: its card is at the top.
 const withTop = new WeakMap(); // One list for each doc, since `slugsOf` knows a doc by it.
-export function sectionOf({ title, blocks, tldr = null }, link) {
+export function sectionOf({ title = undefined, blocks, tldr = null }, link) {
   if (tldr && !withTop.has(blocks))
     withTop.set(
       blocks,

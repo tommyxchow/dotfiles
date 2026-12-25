@@ -13,7 +13,9 @@ export class AskCopies {
   // `copies` is that folder's name, `copy` its copier, made once for the whole mod, or a second page would empty what the first one draws, and
   // { high, wide } the most a smaller copy is: twice what's drawn, for a screen with twice the pixels.
   constructor(copies, copy, { high, wide }) {
-    Object.assign(this, { copies, copy, most: { high, wide } });
+    this.copies = copies;
+    this.copy = copy;
+    this.most = { high, wide };
     // A picture's file -> { path, light, size, at }, with `gone` for one that isn't there or can't be drawn, and `reads` while it's read.
     this.known = new Map();
   }

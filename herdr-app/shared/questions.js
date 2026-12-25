@@ -99,7 +99,7 @@ function choice(block) {
 }
 
 // What a block would name a question under it: a heading, or a bold line with a number.
-function named(block) {
+function named(block, at) {
   const heading = block.kind === "h2" || block.kind === "h3",
     bold = block.kind === "text" && /^\*\*(.+?)\*\*/.exec(block.text)?.[1];
   const whole = heading ? block.text.trim() : bold ? plain(bold) : null,
@@ -110,6 +110,7 @@ function named(block) {
         id: number ?? null,
         level: heading ? Number(block.kind[1]) : 4,
         title: number ? words.replace(NUMBER, "") : words,
+        at,
         ...(LIVE.test(whole) && { live: true }),
       }
     : null;
@@ -263,9 +264,8 @@ function read(doc) {
       i = options.at(-1).at;
       continue;
     }
-    const next = named(blocks[i]);
+    const next = named(blocks[i], i);
     if (!next) continue;
-    next.at = i;
     if (next.id) section = next;
     else if (section && next.level <= section.level) section = null;
     name = PLAIN_HEADING.test(next.title) ? (section ?? name ?? next) : next;
