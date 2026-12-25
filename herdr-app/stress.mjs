@@ -61,6 +61,7 @@ import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
 import { ACTIVITY_DIR, dayFile, dayOf } from "./shared/activity.js";
 import { changedFiles, changedPages, changedPanels } from "./changed-panels.mjs";
+import { pointerFor } from "./pointer.mjs";
 import { KINDS, coreOf, start, written } from "./stand-ins.mjs";
 import { lending, take } from "./windows.mjs";
 
@@ -942,11 +943,7 @@ const LIES = `localStorage.setItem("confetti", '${JSON.stringify({ day: dayOf(Da
 async function sweeping({ steps, command, app }, use) {
   const pid = readFileSync(join(app, "../app.pid"), "utf8").match(/\d+/)[0],
     { zoom = 1 } = JSON.parse(readFileSync(join(app, "settings.json"), "utf8")),
-    mover = spawn(
-      "powershell.exe",
-      ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(here, "pointer.ps1"), "-ProcessId", pid],
-      { stdio: ["pipe", "pipe", "inherit"] },
-    );
+    mover = spawn(...pointerFor(pid), { stdio: ["pipe", "pipe", "inherit"] });
   // One that ends has to be heard too, or this would wait for good and the window would stay open.
   const ended = new Promise((_, fail) => {
     for (const from of [mover, mover.stdin]) from.once("error", fail);
@@ -1490,8 +1487,8 @@ if (process.argv[1] && basename(process.argv[1]) === "stress.mjs") {
       );
       process.exit(0);
     }
-    if (process.platform !== "win32") {
-      console.error("This runs on Windows only: a Mac asks the person before a program may move the pointer.");
+    if (!pointerFor(0)) {
+      console.error("This doesn't run on a Mac, which asks the person before a program may move the pointer.");
       process.exit(2);
     }
     const talks = picks && !only && talksIn(changed),

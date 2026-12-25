@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+# pointer.ps1 for the virtual screen of cloud.sh, for stress.mjs and win.mjs: pointer.sh <process id>. It reads the same lines and answers the
+# same `ok`. A screen has one pointer, so it works on no screen but that one, where nobody has a hand on it. Two windows there share the
+# pointer too, so drive one at a time.
+set -u
+[ -n "${HERDR_CLOUD_SCREEN:-}" ] && [ "${DISPLAY:-}" = "$HERDR_CLOUD_SCREEN" ] || {
+  echo "pointer.sh: it would move your own pointer here, so run this through herdr-app/cloud.sh" >&2
+  exit 1
+}
+window="$(xdotool search --onlyvisible --pid "$1" 2>/dev/null | tail -n 1)"
+[ -n "$window" ] || { echo "pointer.sh: that program has no window" >&2; exit 1; }
+to() { xdotool mousemove --window "$window" "$@"; }
+echo ready
+while read -r what x y notches; do
+  case "$what" in
+    active) xdotool windowraise "$window" windowfocus --sync "$window" ;;
+    down) to "$x" "$y" mousedown 1 ;;
+    up) to "$x" "$y" mouseup 1 ;;
+    right-down) to "$x" "$y" mousedown 3 ;;
+    right-up) to "$x" "$y" mouseup 3 ;;
+    # A notch is a press of button 4 for up and 5 for down. None is no press.
+    wheel)
+      button=4
+      [ "$notches" -ge 0 ] || button=5 notches=$((-notches))
+      to "$x" "$y"
+      [ "$notches" = 0 ] || xdotool click --repeat "$notches" --delay 8 "$button" ;;
+    # To the corner first, since what hangs over the screen's edge is out of the pointer's reach.
+    size) xdotool windowmove "$window" 0 0 windowsize "$window" "$x" "$y" ;;
+    *) to "$what" "$x" ;;
+  esac
+  echo ok
+done
+# Out of the way once its program is done, or it would still light up a row of the next window.
+xdotool mousemove 9999 9999
