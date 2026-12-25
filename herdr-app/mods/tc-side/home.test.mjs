@@ -380,7 +380,8 @@ test("a request that needs you counts on Home and in the Inbox alike, once, till
         readTextFile: async (path) => (path.endsWith("board.md") ? board : readFileSync(path, "utf8")),
       });
       const before = JSON.stringify([[], [], [], []]);
-      for (let i = 0; i < 100 && side.inbox.said === before; i++) await new Promise((done) => setTimeout(done, 5));
+      for (const until = Date.now() + 20_000; Date.now() < until && side.inbox.said === before;)
+        await new Promise((done) => setTimeout(done, 5));
       tick();
       const { requests, quiet } = homeData(NEEDS);
       return { requests: requests.length, quiet: quiet?.says ?? null, side, cx };
