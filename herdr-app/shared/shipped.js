@@ -16,6 +16,7 @@ export function changeOf({ change, title, repo = null }) {
 
 // Each thing once, the newest first, as { entry, area, words }, and no more than `most`. Two sessions can close on one commit,
 // and the same words in another repo are another change.
+export const changeKey = ({ repo }, { area, words }) => [repo, area, words].join("\n");
 export function shippedIn(entries, most = Infinity) {
   const seen = new Set(),
     rows = [];
@@ -23,7 +24,7 @@ export function shippedIn(entries, most = Infinity) {
     if (rows.length === most) break;
     if (entry.kind !== "shipped") continue;
     const said = { entry, ...changeOf(entry) },
-      key = [entry.repo, said.area, said.words].join("\n");
+      key = changeKey(entry, said);
     if (!seen.has(key)) {
       seen.add(key);
       rows.push(said);

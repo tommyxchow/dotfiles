@@ -2070,7 +2070,7 @@ test("your requests stand under where they stand, what's new first in each, and 
       want(4, "answered", 72 * HOUR),
       want(5, "live", 0),
     ]).map(([name]) => name),
-    ["Not started", "Waits for a date", "Finished today", "Answered today", "Finished earlier"],
+    ["Not started", "Waits for a date", "Finished today", "Finished earlier"],
   );
 });
 
@@ -2377,7 +2377,7 @@ test("with nothing new and on the very first look only what needs you and what's
     assert.deepEqual(titles(page), [1, 2]);
     assert.match(
       text(page.at("section-asked")),
-      /Needs you.*Being worked on.*Not started1Finished today1Answered today1Finished earlier1$/,
+      /Needs you.*Being worked on.*Not started1Finished today2Finished earlier1$/,
     );
   }
 });
