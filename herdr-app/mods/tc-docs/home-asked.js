@@ -17,8 +17,8 @@ import { capital } from "./shared/decision.js";
 import { linkTip } from "./shared/link-says.js";
 import { isOut, outArrow } from "./shared/outward.js";
 import { sentences } from "./shared/gist.js";
-import { namedLines, namedPx } from "./shared/session-line.js";
-import { ICON, TEXT } from "./shared/look.js";
+import { named, namedLines, namedPx } from "./shared/session-line.js";
+import { TEXT } from "./shared/look.js";
 import { foldArrow, shy } from "./shared/motion.js";
 import { stateMark } from "./shared/work-states.js";
 import { inProject, placeOf, projectOf } from "./shared/projects.js";
@@ -149,16 +149,19 @@ export function linkLabels(links, names) {
   return says.map((label, i) => (same(label) > 1 ? `${label} ${same(label, i + 1)}` : label));
 }
 
-// "Asked yesterday at 9:12pm, live since today at 1:52am", in two halves, since the second goes under the first where both don't fit. The day is
-// said again only when it's another, and what the heading over it says already isn't said again: `whom` has it, or it's up next.
-function datesOf({ stands, asked: from, went }, whom, where) {
-  const says = `Asked ${dayAt(from)}`,
+// Since when a row stands where it does, or for one up next when you asked, which is what its edge says.
+const sinceOf = ({ stands, asked, went }) => (stands === "next" ? asked : went);
+// "Asked yesterday at 9:12pm, live since 1:52am", in two halves, since the second goes under the first where both don't fit. What the row's
+// edge says already isn't said again, so a time of today is only there, and an older one, whose edge has just the day, has its clock here.
+function datesOf(ask) {
+  const { stands, asked: from, went } = ask,
+    says = `Asked ${dayAt(from)}`,
     { came } = STANDS.get(stands),
-    sameDay = daysAgo(went, from) === 0,
-    since = sameDay ? clock(went) : dayAt(went);
-  if (whom) return [says, [`with ${whom}`, where, went - from > 60_000 && `since ${since}`].filter(Boolean).join(" ")];
-  if (stands === "next" || !(went - from > 60_000)) return [says];
-  return [says, `${sameDay ? came : came.replace(/ at$/, "")} ${since}`];
+    isToday = daysAgo(sinceOf(ask), Date.now()) <= 0;
+  if (stands === "next" || !(went - from > 60_000)) return isToday ? [] : [says];
+  if (isToday) return [says];
+  const sameDay = daysAgo(went, from) === 0;
+  return [says, `${sameDay ? came : came.replace(/ at$/, "")} ${sameDay ? clock(went) : dayAt(went)}`];
 }
 
 const NAME = "Your requests",
@@ -172,6 +175,10 @@ const MARK = 14,
   COPIED_MS = 2000,
   WHOLE = Infinity, // As many lines as it takes.
   BUTTON_MOST = 220,
+  // As wide as the longest time, so the names beside them end in one line too.
+  WHEN = textPx("12:00pm", TEXT),
+  WHOM_MOST = 220, // Of who has it, or what it waits on. What's cut there is said whole once the row is open.
+  WHOM_AT = 440, // With less room than this for a row's words, that waits for a press too.
   READS = 520, // About 75 letters, the longest line that's easy to read.
   READS_LEAST = 260, // Narrower than this beside a picture, the words go over it.
   BESIDE = 24,
@@ -236,7 +243,18 @@ export function asked(t, view) {
         ["answered", "not-doing"].includes(ask.stands) && STANDS.get(ask.stands).says,
         gone && SETTLES[gone],
       ].filter(Boolean),
-      when = STANDS.get(ask.stands).open ? null : day(ask.went); // At the edge, as when a thing shipped is, till the arrow takes its place.
+      waits =
+        ask.stands === "next" &&
+        ask.questions?.length > 0 &&
+        `after question${ask.questions.length > 1 ? "s" : ""} ${ask.questions.join(" and ")}`,
+      where = inProject(project),
+      who = whom ? [{ name: whom, app: its?.program ?? view.log.apps?.names.get(ask.by.toLowerCase()) }] : [],
+      has = whom ? [whom, where].filter(Boolean).join(" ") : waits && capital(waits),
+      // At the edge too, right before since when.
+      fits = has && words >= WHOM_AT,
+      hasPx = fits ? Math.min(WHOM_MOST, namedPx(has, who)) : 0,
+      isWhole = fits && namedPx(has, who) <= WHOM_MOST,
+      when = day(sinceOf(ask)); // At the edge, as when a thing shipped is, till the arrow takes its place.
     const press = (cx) => {
       if (!open) {
         looked.open(ask);
@@ -282,7 +300,7 @@ export function asked(t, view) {
           isYours && !own && !links.length && !ask.copy
             ? [...sessions.values()].find((session) => isHq(session))
             : null;
-      return [
+      const leads = [
         ...(ask.copy
           ? [
               // As wide as "Copied", so what's beside it stays put.
@@ -322,8 +340,10 @@ export function asked(t, view) {
             ]
           : []),
         ...(hq ? [textButton(`${id}-session`, "Go to HQ", t, () => goTo(hq.address))] : []),
-        ...settles.slice(0, 1).map(({ id, label, action }) => textButton(id, label, t, action, null, true)),
       ];
+      // Alone, its words start where the row's do.
+      const drop = settles.slice(0, 1).map(({ id, label, action }) => textButton(id, label, t, action, null, true));
+      return [...leads, ...(leads.length ? drop : drop.map(hung))];
     };
     // What came of it is what you opened the row for, so that's the bright part and your own words step back.
     const cameLines = ({ paragraphs }, bright) =>
@@ -359,10 +379,10 @@ export function asked(t, view) {
         shown = found === null ? undefined : picture, // One that can't be drawn keeps its button.
         beside = Boolean(shown) && words - PEEK - BESIDE >= READS_LEAST,
         room = Math.min(READS, beside ? words - PEEK - BESIDE : words),
-        said = datesOf(ask, whom, inProject(project)),
-        who = whom ? [{ name: whom, app: its?.program ?? view.log.apps?.names.get(ask.by.toLowerCase()) }] : [],
-        line = said.join(", "),
         all = buttons(shown),
+        dates = [...datesOf(ask), ...(has && !isWhole ? [waits || `with ${has}`] : [])],
+        said = dates.length || ask.more || all.length || shown ? dates : [`Asked ${dayAt(ask.asked)}`], // So a press always shows something.
+        line = capital(said.join(", ")),
         see = shown && peek(t, `${id}-picture`, shown, found);
       return [
         ...(todos.length ? came(todoRoom, todos.length) : []),
@@ -376,16 +396,16 @@ export function asked(t, view) {
               .flex_1()
               .min_w(0)
               .children(ask.more && !isYours ? came(room) : [])
-              .child(
-                v_flex()
-                  .when(Boolean(ask.more) && !isYours, (e) => e.pt(8))
-                  .line_height(`${LINE}px`)
-                  .text_color(t.dim)
-                  .children(
-                    (namedPx(line, who) <= room ? [line] : said.map((one, i) => (i ? capital(one) : one))).map((one) =>
-                      namedLines(t, one, who),
+              .when(said.length > 0, (e) =>
+                e.child(
+                  v_flex()
+                    .when(Boolean(ask.more) && !isYours, (e) => e.pt(8))
+                    .line_height(`${LINE}px`)
+                    .text_color(t.dim)
+                    .children(
+                      (namedPx(line, who) <= room ? [line] : said.map(capital)).map((one) => namedLines(t, one, who)),
                     ),
-                  ),
+                ),
               )
               .when(Boolean(see) && !beside, (e) => e.child(h_flex().pt(12).child(see)))
               .when(all.length > 0, (e) => e.child(h_flex().flex_wrap().gap(8).pt(12).children(all))),
@@ -395,10 +415,10 @@ export function asked(t, view) {
     };
     // One you open still has a new one's room, so its lines stay as they are.
     const isNews = looked.isNews(ask),
-      // What stands at the edge till the pointer brings the arrow there.
-      atRest = when ? div().whitespace_nowrap().child(when) : isNew ? unreadDot(t, id) : null,
-      last = gone ? textPx("Undo", TEXT) + 20 : Math.max(ICON, when ? textPx(when, TEXT) : 0),
-      ends = tail.reduce((sum, one) => sum + textPx(one, TEXT) + 8, last + 10),
+      // What stands at the edge, of an open one too, till the pointer brings the arrow there.
+      atRest = div().whitespace_nowrap().child(when),
+      last = gone ? textPx("Undo", TEXT) + 20 : Math.max(WHEN, textPx(when, TEXT)),
+      ends = tail.reduce((sum, one) => sum + textPx(one, TEXT) + 8, last + 10 + (hasPx ? hasPx + 8 : 0)),
       own = isNews ? (words - ends - NEW - 8) / MEDIUM : words - ends;
     const titled = wordLines(ask.title, LEAD, own, WHOLE),
       lines = [
@@ -409,7 +429,7 @@ export function asked(t, view) {
       inset: MARK + GAP,
       lines,
       titles: lines.length,
-      end: when ? drawnPx(when, TEXT) : 0,
+      end: drawnPx(when, TEXT) + (hasPx ? hasPx + 8 : 0),
       up: PAD,
       low: PAD + SENTENCE * Math.max(0, todo.paragraphs.length - 1),
       size: LEAD,
@@ -453,7 +473,17 @@ export function asked(t, view) {
                   .items_center()
                   .text_color(t.dim)
                   .children(tail)
-                  .children(isNew && when ? [unreadDot(t, id)] : [])
+                  .children(
+                    hasPx
+                      ? [
+                          h_flex()
+                            .max_w(hasPx)
+                            .items_center()
+                            .children(named(t, has, who)),
+                        ]
+                      : [],
+                  )
+                  .children(isNew ? [unreadDot(t, id)] : isNews ? [div().id(`${id}-read`).w(NEW).flex_none()] : [])
                   .child(
                     gone
                       ? hung(textButton(`${id}-undo`, "Undo", t, (cx) => list.settled.undo(ask, cx), null, true))
@@ -463,7 +493,7 @@ export function asked(t, view) {
                           .h_full()
                           .items_center()
                           .justify_end()
-                          .children(atRest && !open ? [shy(t, id, atRest, { gives: true })] : [])
+                          .child(shy(t, id, atRest, { gives: true }))
                           .child(
                             h_flex()
                               .absolute()
@@ -471,7 +501,7 @@ export function asked(t, view) {
                               .top(0)
                               .h_full()
                               .items_center()
-                              .child(open ? foldArrow(t, id, open) : shy(t, id, foldArrow(t, id, open))),
+                              .child(shy(t, id, foldArrow(t, id, open))),
                           ),
                   ),
               ),

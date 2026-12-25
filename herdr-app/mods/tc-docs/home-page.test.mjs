@@ -1990,8 +1990,8 @@ test("a closed request is one line, and one that needs you says what to do witho
       height: 2100,
     }),
     row = (n) => text(page.at(`asked-${n}`));
-  assert.equal(row(1), "Ask 1Pick a or b.Then it goes live");
-  assert.equal(row(2), "Ask 2", "its heading says the rest");
+  assert.match(row(1), /^Ask 1\d+:\d\d[ap]mPick a or b\.Then it goes live$/);
+  assert.match(row(2), /^Ask 2nav\d+:\d\d[ap]m$/, "its heading says the rest");
   page.click("asked-group-earlier");
   assert.match(row(3), /^Ask 3Not doing/);
   assert.match(row(4), /^Ask 4Answered/);
@@ -2113,8 +2113,74 @@ test("an unfolded request says a day again only when it's another one", async (t
     });
   for (const n of [1, 2, 3]) page.click(`asked-${n}`);
   assert.match(text(page.at("asked-1")), /Asked yesterday at 3:00pm, live since 4:00pm$/);
-  assert.match(text(page.at("asked-2")), /Asked yesterday at 3:00pm, live since today at 2:00pm$/);
-  assert.match(text(page.at("asked-3")), /Asked yesterday at 3:00pm, done today at 2:00pm$/);
+  // What the row has at its edge isn't said again.
+  assert.match(text(page.at("asked-2")), /^Ask 22:00pmAsked yesterday at 3:00pm$/);
+  assert.match(text(page.at("asked-3")), /^Ask 32:00pmAsked yesterday at 3:00pm$/);
+});
+
+test("every request has its fact at the right edge, the one that helps where it stands", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 24, 15, 0) });
+  const asks = [
+    want(1, "needs-you", HOUR),
+    want(2, "working", 2 * HOUR, { by: "nav-flicker" }),
+    want(3, "next", HOUR, { asked: Date.now() - 5 * HOUR }),
+    want(4, "next", HOUR, { asked: Date.now() - 24 * HOUR, went: Date.now() - 24 * HOUR }),
+    want(5, "next", HOUR, { questions: ["41"] }),
+    want(6, "live", 3 * HOUR),
+  ];
+  const at = async (width) => {
+      const page = await mod({ now: Date.now(), ...shared(CLEAR, work()), asked: asks, width, height: 2100 });
+      if (!page.at("asked-5")) page.click("asked-group-next");
+      return page;
+    },
+    page = await at(1490),
+    row = (n, on = page) => text(on.at(`asked-${n}`));
+  assert.match(row(1), /2:00pm$/, "since when it waits for you");
+  assert.match(row(2), /^Ask 2nav-flicker1:00pm$/, "who has it, and since when");
+  assert.match(row(3), /^Ask 310:00am$/, "when you asked, not when it was put in line");
+  assert.match(row(4), /^Ask 4Yesterday$/);
+  assert.match(row(5), /^Ask 5After question 416:00am$/, "what it waits on first");
+  assert.match(row(6), /^Ask 612:00pm$/);
+  for (const n of [1, 2, 3, 4, 5, 6]) page.click(`asked-${n}`);
+  assert.match(row(2), /1:00pmAsked today at 6:00am$/, "open, it keeps its fact and says only what isn't there");
+  assert.match(row(3), /^Ask 310:00am(?!.*Asked)/);
+  assert.match(row(4), /^Ask 4Yesterday.*Asked yesterday at 3:00pm/, "the exact time of an older one");
+  const narrow = await at(420);
+  assert.match(row(2, narrow), /^Ask 21:00pm$/, "with little room its name waits for a press");
+  narrow.click("asked-2");
+  assert.match(row(2, narrow), /with nav-flicker$/);
+});
+
+test("a request's fact gives way where it has no room, and is said whole once it's unfolded", async () => {
+  const name = "sidebar-keeps-every-folded-section-where-it-was",
+    asks = [
+      want(1, "next", HOUR, { title: "Let the sidebar remember", questions: ["41", "42"] }),
+      want(2, "working", HOUR, { by: name }),
+    ];
+  for (const width of [300, 360]) {
+    const page = await mod({ ...shared(CLEAR, work()), asked: asks, width, height: 2100 });
+    if (!page.at("asked-1")) page.click("asked-group-next");
+    assert.match(text(page.at("asked-1")), /^Let the sidebar ?remember\d/, "its title keeps its words whole");
+    page.click("asked-1");
+    assert.match(text(page.at("asked-1")), /after questions 41 and 42/i);
+  }
+  const page = await mod({ ...shared(CLEAR, work()), asked: asks, height: 2100 });
+  page.click("asked-2");
+  assert.match(text(page.at("asked-2")), new RegExp(`with ${name}`), "its name is cut at the edge");
+});
+
+test("reading a new request leaves the name beside its time where it was", async () => {
+  const page = await mod({
+      ...shared(CLEAR, work()),
+      asked: [want(1, "working", 1000, { by: "nav" })],
+      localStorage: LOOKED,
+      height: 2100,
+    }),
+    dot = () => page.at("new-asked-1");
+  assert.equal(style(dot(), "size"), 8);
+  page.click("asked-1");
+  assert.equal(dot(), null, "it's been read");
+  assert.equal(style(page.at("asked-1-read"), "w"), 8, "and its dot's place is kept");
 });
 
 test("a long answer shows its first sentences and the rest on a press", async () => {
@@ -2202,24 +2268,20 @@ test("a request unfolds where it is, with all that came of it, when, and a butto
   for (const n of [1, 2, 3, 4, 5]) page.click(`asked-${n}`);
   assert.equal(host.ran.length, before, "a press takes you nowhere");
   assert.equal(page.at("new-asked-3"), null, "it's been read");
-  assert.match(row(1), /^Ask 1It opens.*The end\.Asked today at 6:00am, with nav since 1:00pmSession$/);
-  assert.equal(row(2), "Ask 2Asked today at 6:00amNot needed");
+  assert.match(row(1), /^Ask 1nav1:00pmIt opens.*The end\.Asked today at 6:00amSession$/);
+  assert.equal(row(2), "Ask 26:00amNot needed");
   assert.equal(
     row(3),
-    "Ask 3Asked today at 6:00am, live since 2:00pmMenu coloursdocs/bWhat changed",
+    "Ask 32:00pmAsked today at 6:00amMenu coloursdocs/bWhat changed",
     "each doc by its title, and the picture in sight",
   );
-  assert.equal(
-    row(4),
-    "Ask 4Asked today at 6:00am, with HQa-film-of-it.mp4",
-    "and none to HQ, which has no more to say",
-  );
+  assert.equal(row(4), "Ask 4HQ6:00ama-film-of-it.mp4", "and none to HQ, which has no more to say");
   assert.equal(page.at("asked-4-link-0").tip, "/clips/a-film-of-it.mp4\nOpens in its usual app");
   page.docs.width = 300;
   assert.match(row(1), /Show allAsked/);
   assert.match(
     row(5),
-    /^Ask 5Asked today at 6:00amWith a-session-whose-name-is-long since 2:00pmHow the sidebar keeps its folded sections 1How the sidebar keeps its folded sections 2$/,
+    /^Ask 52:00pmAsked today at 6:00amWith a-session-whose-name-is-longHow the sidebar keeps its folded sections 1How the sidebar keeps its folded sections 2$/,
     "two lines where one has no room",
   );
   page.docs.width = 1490;
@@ -2286,7 +2348,7 @@ test("a request you don't need goes at once with an Undo, and is saved, in the o
   await page.settle();
   assert.deepEqual(calls, ["1 dropped --own", "1 back"]);
   finish();
-  assert.equal(text(page.at("asked-1")), "Ask 1Pick one", "the first press's time is over and it stays");
+  assert.match(text(page.at("asked-1")), /^Ask 1\d+:\d\d[ap]mPick one$/, "the first press's time is over and it stays");
 
   page.click("asked-1");
   page.click("asked-1-drop");
@@ -2313,7 +2375,7 @@ test("one you let go that a session brings back shows again, and an Undo holds w
   page.click("asked-1-drop");
   await page.settle();
   later(60_000); // Home was out of sight, and the log is as it was again.
-  assert.match(text(page.at("asked-1")), /^Ask 1Pick one/);
+  assert.match(text(page.at("asked-1")), /^Ask 1\d+:\d\d[ap]mPick one/);
   assert.equal(page.it.list.settled.it.size, 0);
 
   page.click("asked-1");
@@ -2345,7 +2407,7 @@ test("an Undo of what was never saved says nothing", async () => {
   page.click("asked-1-undo");
   await page.settle();
   assert.deepEqual([calls, notes], [["1 dropped --own"], []]);
-  assert.match(text(page.at("asked-1")), /^Ask 1Pick one/);
+  assert.match(text(page.at("asked-1")), /^Ask 1\d+:\d\d[ap]mPick one/);
 });
 
 test("what you marked as done yourself isn't news to you", async () => {
@@ -2401,7 +2463,7 @@ test("one that couldn't be saved comes back and says so", async () => {
   page.click("asked-1-drop");
   await page.settle();
   finish();
-  assert.equal(text(page.at("asked-1")), "Ask 1Pick one");
+  assert.match(text(page.at("asked-1")), /^Ask 1\d+:\d\d[ap]mPick one$/);
   assert.deepEqual(
     notes.map(({ title, body }) => [title, body]),
     [["Couldn't take that off your requests", "Ask 1 is still there. Try again."]],
@@ -2673,8 +2735,7 @@ test("a request says the project its session is in", async () => {
       ...projects(["shop", "billing"], null, { names: { export: "billing" } }),
     },
     page = await mod({ shared: its, asked: [want(1, "working", 2 * HOUR, { by: "export" })] });
-  page.click("asked-1");
-  assert.match(text(page.at("asked-1")), /, with export in billing since/, "once it's unfolded");
+  assert.match(text(page.at("asked-1")), /^Ask 1export in billing\d/);
 });
 
 test("with a project shown that has no agents, Home says it's only there that none run", async () => {
