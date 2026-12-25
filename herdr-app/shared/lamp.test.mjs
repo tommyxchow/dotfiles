@@ -162,10 +162,10 @@ test("the line it hangs from is lit along a page's edge only where the two touch
   sayLight("p1", { on: true, needs: true, width: 1000 });
   const lines = (down) =>
     findAll(new Light({}).render.call({ own: { pane: () => "p1", down } }), (one) => style(one, "h") === 1).length;
-  host.state.layoutOptions = { pane_gaps: "4" };
+  host.state.layoutOptions = { pane_gaps: true };
   assert.ok(lines(HEAD) > 0);
   assert.equal(lines(0), 0, "the page's own part has no edge");
-  host.state.layoutOptions = { pane_gaps: "off" };
+  host.state.layoutOptions = { pane_gaps: false };
   assert.equal(lines(HEAD), 0, "a bare pixel lies between them");
 });
 

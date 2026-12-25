@@ -6196,8 +6196,8 @@ test("a picture opened big covers the pane and no more, with its corners as the 
         round: Boolean(style(docs.alonePicture(dress(theme()), cx), "rounded")),
       };
     };
-  const apart = look("4"),
-    joined = look("off");
+  const apart = look(true),
+    joined = look(false);
   shutPicture(false);
   assert.deepEqual([apart.left, apart.round], [392, true]);
   assert.deepEqual([joined.left, joined.round], [393, false], "clear of the line beside the sidebar, and square");

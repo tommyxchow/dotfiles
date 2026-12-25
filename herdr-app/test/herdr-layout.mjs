@@ -8,7 +8,8 @@ export function main() {
       pane_gaps: {
         kind: "choice",
         default: "off",
-        set: { 4: { main: { background: "chrome", content: { pane: { gap: 4 } } } }, 8: {}, 12: {} },
+        label: "Pane gaps",
+        set: { 4: {}, 8: { main: { background: "chrome", content: { pane: { gap: 8 } } } }, 12: {} },
       },
       space_marks: { kind: "choice", default: "dot" },
     },

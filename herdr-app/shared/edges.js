@@ -6,7 +6,8 @@
 // Each strip over a pane says where it is at the second release (tc-pane), since Herdr tells no mod how a tab is split. What the
 // split is follows from those. `pane.resize` then moves each border by what it's off, as a drag would.
 
-import { exec, layout, layoutOptions, run, settings } from "herdr";
+import { exec, layout, run, settings } from "herdr";
+import { GAP_PX, apart } from "./gaps.js";
 import { NEXT, windowTall } from "./motion.js";
 import {
   DEFAULT_SIDEBAR_WIDTH,
@@ -211,8 +212,8 @@ function resetAt(spot, row, strips, goesOn) {
   if (spot.y < row.y + row.height) return null; // The row of tabs and the sidebar's top, where a double click is the title bar's.
   const root = layout(),
     zoom = settings().zoom ?? 1,
-    gaps = Number(layoutOptions().pane_gaps) || 0,
-    gap = (gaps || 1) * zoom,
+    gaps = apart(),
+    gap = (gaps ? GAP_PX : 1) * zoom,
     margin = (id) => (gaps ? (findNode(root, id)?.size?.px ?? 0) * zoom : 0),
     sidebar = findNode(root, SIDEBAR.id),
     panel = findNode(root, "panel");

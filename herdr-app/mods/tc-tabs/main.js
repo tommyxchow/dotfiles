@@ -72,7 +72,7 @@ import { SIDEBAR, findNode, lightsRoom, rememberWidth, toggleSidebar } from "./s
 import { needsTint, rowMark } from "./shared/work-states.js";
 
 const TAB_HEIGHT = 35;
-// The open tab is the same with every choice of Pane gaps, under Settings > Look: as tall as a button, with a line around it, clear of the pane
+// The open tab is the same with Pane gaps on and off, under Settings > Look: as tall as a button, with a line around it, clear of the pane
 // under it. With no gaps the line that's the panes' top edge runs under the whole row, and nothing is ever over it: the open tab joined the
 // pane there until 12/24, and the line went away under it and came back.
 

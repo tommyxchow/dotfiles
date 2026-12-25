@@ -9201,10 +9201,8 @@ test("the line under the top row is there with no gaps, and with gaps only its r
     const el = Inbox.prototype.rule.call({}, theme());
     return [style(el, "h"), findAll(el, (n) => style(n, "absolute")).length];
   };
-  assert.deepEqual(["off", "4", "8", "12"].map(rule), [
+  assert.deepEqual([false, true].map(rule), [
     [1, 1],
-    [1, 0],
-    [1, 0],
     [1, 0],
   ]);
   host.state.layoutOptions = was;

@@ -367,5 +367,13 @@ font_after '{ "font": "OpenMono" }' "$old" '{"font":"OpenMono"}' "what an instal
 font_after 'not json' - 'notjson' "settings that can't be read are left as they were"
 case "$said" in *"  WARN  herdr-app font not set"*) ;; *) echo "FAIL  and it warns; got: $said"; failed=1 ;; esac
 
+# Pane gaps, which was a size and is a yes or no.
+gaps='{ "id": "root" }'
+font_after '{ "layouts": { "main": { "pane_gaps": "4" }, "tc": { "pane_gaps": "4", "helpers": "show" } } }' "$gaps" \
+  '{"layouts":{"main":{"pane_gaps":"4"},"tc":{"pane_gaps":true,"helpers":"show"}}}' "a size saved before is on, and Herdr's own layout keeps its own"
+font_after '{ "layouts": { "tc": { "pane_gaps": "off" } } }' "$gaps" '{"layouts":{"tc":{"pane_gaps":false}}}' "off stays off"
+font_after '{ "layouts": { "tc": { "pane_gaps": true } } }' "$gaps" '{"layouts":{"tc":{"pane_gaps":true}}}' "a yes is left alone"
+case "$said" in *"Pane gaps"*) echo "FAIL  and nothing is said of it; got: $said"; failed=1 ;; esac
+
 [ "$failed" = 0 ] && echo "ok"
 exit "$failed"

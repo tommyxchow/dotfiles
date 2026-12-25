@@ -5,8 +5,9 @@ import { host, loadMod } from "../test/fake-host.mjs";
 const { DEFAULT_PANEL_WIDTH, edgePressed, edgeReleased, evenOut, onCard, sidebarStart, stripSays } =
   await loadMod("../shared/edges.js");
 const { DEFAULT_SIDEBAR_WIDTH } = await loadMod("../shared/sidebar.js");
+const { GAP_PX } = await loadMod("../shared/gaps.js");
 
-const GAP = 4,
+const GAP = GAP_PX,
   BOTTOM = 992,
   room = { gap: GAP, bottom: BOTTOM };
 // Lays a tree of panes out as Herdr does, and says where each pane's strip is: a 1px line inside it.
@@ -31,10 +32,10 @@ const rounded = (moves) => moves.map(({ direction, pane, px }) => [direction, pa
 test("two panes go to a half each, side by side and one over the other", () => {
   const row = strips({ row: ["a", "b"], weights: [3, 1] }),
     edge = row[1].box.x - 1 - GAP / 2;
-  assert.deepEqual(rounded(evenOut({ x: edge, y: 500 }, row, room)), [["right", "a", -124]]);
+  assert.deepEqual(rounded(evenOut({ x: edge, y: 500 }, row, room)), [["right", "a", -123]]);
   const column = strips({ column: ["a", "b"], weights: [1, 3] }),
     line = column[1].box.y - 1 - GAP / 2;
-  assert.deepEqual(rounded(evenOut({ x: 600, y: line }, column, room)), [["down", "a", 236]]);
+  assert.deepEqual(rounded(evenOut({ x: 600, y: line }, column, room)), [["down", "a", 235]]);
 });
 
 test("only where Herdr takes a drag of the edge, so a double click on a word beside it picks the word", () => {
@@ -57,22 +58,22 @@ test("three in a row go to a third each, in an order where no border passes anot
   const row = strips({ row: ["a", "b", "c"], weights: [2, 1, 1] }),
     edge = row[1].box.x - 1 - GAP / 2;
   assert.deepEqual(rounded(evenOut({ x: edge, y: 500 }, row, room)), [
-    ["right", "a", -82],
-    ["right", "b", -41],
+    ["right", "a", -81],
+    ["right", "b", -40],
   ]);
   const other = strips({ row: ["a", "b", "c"], weights: [1, 1, 2] }),
     first = other[1].box.x - 1 - GAP / 2;
   assert.deepEqual(rounded(evenOut({ x: first, y: 500 }, other, room)), [
-    ["right", "b", 82],
-    ["right", "a", 41],
+    ["right", "b", 81],
+    ["right", "a", 40],
   ]);
 });
 
 test("a split in a split: each edge evens out its own, and one with even shares moves nothing", () => {
   const tab = strips({ row: ["a", { column: ["b", "c"], weights: [1, 3] }], weights: [3, 1] }),
     [, b, c] = tab;
-  assert.deepEqual(rounded(evenOut({ x: b.box.x + 20, y: c.box.y - 1 - GAP / 2 }, tab, room)), [["down", "b", 236]]);
-  assert.deepEqual(rounded(evenOut({ x: b.box.x - 1 - GAP / 2, y: 700 }, tab, room)), [["right", "a", -124]]);
+  assert.deepEqual(rounded(evenOut({ x: b.box.x + 20, y: c.box.y - 1 - GAP / 2 }, tab, room)), [["down", "b", 235]]);
+  assert.deepEqual(rounded(evenOut({ x: b.box.x - 1 - GAP / 2, y: 700 }, tab, room)), [["right", "a", -123]]);
   const even = strips({ row: ["a", "b"] });
   assert.deepEqual(evenOut({ x: even[1].box.x - 1 - GAP / 2, y: 500 }, even, room), []);
 });
@@ -80,7 +81,7 @@ test("a split in a split: each edge evens out its own, and one with even shares 
 test("a border is moved through a pane as wide as its part, never one in a split of its own", () => {
   const tab = strips({ row: [{ column: [{ row: ["a", "b"] }, "c"] }, "d"], weights: [3, 1] }),
     d = tab.at(-1);
-  assert.deepEqual(rounded(evenOut({ x: d.box.x - 1 - GAP / 2, y: 100 }, tab, room)), [["right", "c", -124]]);
+  assert.deepEqual(rounded(evenOut({ x: d.box.x - 1 - GAP / 2, y: 100 }, tab, room)), [["right", "c", -123]]);
 });
 
 test("four in a grid even out, and a bigger grid that can be split two ways is left alone", () => {
@@ -91,7 +92,7 @@ test("four in a grid even out, and a bigger grid that can be split two ways is l
       ],
     }),
     d = grid.at(-1);
-  assert.deepEqual(rounded(evenOut({ x: d.box.x - 1 - GAP / 2, y: 900 }, grid, room)), [["right", "c", -124]]);
+  assert.deepEqual(rounded(evenOut({ x: d.box.x - 1 - GAP / 2, y: 900 }, grid, room)), [["right", "c", -123]]);
   const unclear = strips({
     row: [{ column: [{ row: ["a", "b"] }, { row: ["c", "d"] }] }, "e"],
     weights: [2, 1],
@@ -99,9 +100,9 @@ test("four in a grid even out, and a bigger grid that can be split two ways is l
   assert.deepEqual(evenOut({ x: unclear[1].box.x - 1 - GAP / 2, y: 100 }, unclear, room), []);
 });
 
-// The window with Pane gaps at 4: the sidebar 480 wide, the side panel 830. `overlays` is what Herdr says is open over it.
+// The window with Pane gaps on: the sidebar 480 wide, the side panel 830. `overlays` is what Herdr says is open over it.
 const row = { x: 480, y: 0, width: 1120, height: 46 };
-function open({ gaps = "4", sidebar = {}, panel = {}, overlays = [] } = {}) {
+function open({ gaps = true, sidebar = {}, panel = {}, overlays = [] } = {}) {
   host.reset({
     settings: { zoom: 1 },
     layoutOptions: { pane_gaps: gaps },
@@ -154,8 +155,8 @@ test("the sidebar's edge and the side panel's go back to the width they start wi
   open();
   assert.deepEqual((await pressed({ x: 480, y: 500 }))[0], SIDEBAR);
   open();
-  assert.deepEqual(await pressed({ x: 760, y: 500 }), [PANEL]);
-  open({ gaps: "off" });
+  assert.deepEqual(await pressed({ x: 755, y: 500 }), [PANEL], "758 with 8 between them, less the 3 it reaches");
+  open({ gaps: false });
   assert.deepEqual(await pressed({ x: 769, y: 500 }), [PANEL], "with no gaps it's flush with the window");
 });
 
@@ -175,10 +176,10 @@ test("a narrow window's sidebar leaves the terminal 80 columns, but keeps the pa
 
 test("in a window too narrow for both, their one edge puts the sidebar back and then the side panel", async () => {
   const width = 520;
-  open({ gaps: "off" });
+  open({ gaps: false });
   assert.deepEqual(await pressed({ x: 169, y: 500 }, { width }), [], "nothing in the middle of the sidebar");
   assert.deepEqual((await pressed({ x: 480, y: 500 }, { width }))[0], ["layout.resize", { id: "sidebar", px: 386 }]);
-  open({ gaps: "off", sidebar: { size: { px: 386 } } });
+  open({ gaps: false, sidebar: { size: { px: 386 } } });
   assert.deepEqual(await pressed({ x: 480, y: 500 }, { width }), [PANEL]);
 });
 
@@ -214,7 +215,7 @@ test("what's open over an edge keeps its double click: Herdr's dialogs and our c
   assert.deepEqual(await pressed({ x: 760, y: 500 }), [PANEL], "a notice's card elsewhere doesn't");
   open();
   assert.deepEqual(await pressed({ x: 760, y: 500 }, { closes: true }), [], "nor behind one the first click closed");
-  assert.deepEqual(await pressed({ x: 760, y: 500 }), [PANEL]);
+  assert.deepEqual(await pressed({ x: 755, y: 500 }), [PANEL], "758 with 8 between them, less the 3 it reaches");
   open();
   host.state.exec = async () => {
     throw new Error("no such program");
