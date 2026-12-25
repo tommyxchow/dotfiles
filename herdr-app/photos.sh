@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Photographs our Herdr screens in my three window setups, dark and light, in a
 # private window (try.sh) on made-up content, for the before and after of a
-# screen change. Its test is photos.test.sh.
+# screen change. Its tests are the photos*.test.sh suites.
 #
 #   photos.sh before <screen>...   the code on main that this branch started
 #                                  from, so it's right even after an edit
