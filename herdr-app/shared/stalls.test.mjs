@@ -159,7 +159,8 @@ test("each minute says which panels and rows drew, how often and how long, by ki
   t.mock.timers.enable({ apis: ["Date"], now: START }); // On a busy computer a job that does nothing can take a millisecond.
   let file = null;
   await watched({ readTextFile: async () => file, writeTextFile: async (_path, text) => (file = text) });
-  const { draws: began, drawsFile, drew, job, saveDraws } = await loadMod("../shared/stalls.js"),
+  const { setShared } = await loadMod("../shared/one-read.js"),
+    { beat, counts, draws: began, drawsFile, drew, job, saveDraws } = await loadMod("../shared/stalls.js"),
     lines = () =>
       (file ?? "")
         .split("\n")
@@ -171,6 +172,14 @@ test("each minute says which panels and rows drew, how often and how long, by ki
   drew("tc-side agents", 9, "agent-t9z");
   drew("tc-side agents", 30);
   job("a page's tick", () => {});
+  // Each write has every panel draw. Two between beats are one such draw.
+  setShared("tc.docs.answers", 1);
+  setShared("tc.docs.answers", 2);
+  beat();
+  setShared("tc.docs.answers", 3);
+  setShared("tc.docs.list", 1);
+  beat();
+  counts("the sidebar's lists, for a session");
   // Herdr cut these off, so nothing said they were over.
   began("tc-docs");
   began("tc-docs");
@@ -184,6 +193,9 @@ test("each minute says which panels and rows drew, how often and how long, by ki
   const [{ at, draws }] = lines();
   assert.equal(at, new Date(START + 60_000).toISOString());
   assert.deepEqual(draws, {
+    "wrote tc.docs.answers": [2, 0],
+    "wrote tc.docs.list": [1, 0],
+    "the sidebar's lists, for a session": [1, 0],
     "tc-docs cut": [2, 100],
     "tc-side agents agent cut": [1, 50],
     "a page's tick cut": [1, 500],

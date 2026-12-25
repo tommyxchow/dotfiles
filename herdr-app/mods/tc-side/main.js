@@ -63,7 +63,7 @@ import { Sections } from "./sections.js";
 import { textPx } from "./shared/lines.js";
 import { Usage } from "./usage-foot.js";
 import { saveErrors } from "./shared/error-log.js";
-import { BEAT_MS, beat, job, saveDraws } from "./shared/stalls.js";
+import { BEAT_MS, beat, counts, job, saveDraws } from "./shared/stalls.js";
 import { tendEngine } from "./shared/fresh-engine.js";
 import { CLEAR_MS, clearBetween } from "./clearing.js";
 import { TOP, TopHeading, UNDER as TOP_UNDER } from "./top-heading.js";
@@ -1120,20 +1120,25 @@ export default class SheetSide extends View {
         // News of the terminals alone wakes them by itself, where they show any of it (shared/lists.js), so with nothing else new they're
         // left alone. Ten seconds is for what this can't see.
         const { byLists } = this.motion,
-          rest = JSON.stringify([
-            writes(),
-            width,
-            focused(),
-            window(),
-            settings(),
-            theme(),
-            agents(),
-            panes(),
-            spaces(),
-            machines(),
-            layout(),
-          ]),
-          onlyLists = byLists && !this.asked && rest === this.toldOf && Date.now() - this.toldAt < 10_000;
+          rest = Object.entries({
+            "a write": writes(),
+            "its width": width,
+            "the focus": focused(),
+            "the window": window(),
+            settings: settings(),
+            theme: theme(),
+            "the agents": agents(),
+            panes: panes(),
+            spaces: spaces(),
+            computers: machines(),
+            "the layout": layout(),
+          }).map(([name, one]) => [name, JSON.stringify(one)]),
+          news = rest.flatMap(([name, one], i) => (one === this.toldOf?.[i][1] ? [] : [name])),
+          onlyLists = byLists && !this.asked && !news.length && Date.now() - this.toldAt < 10_000;
+        if (this.toldOf)
+          counts(
+            `the sidebar's lists, for ${news.join(" and ") || (byLists ? "a session" : this.asked ? "a part over them" : "one of their own")}`,
+          );
         this.motion.byLists = this.asked = false;
         if (!onlyLists) Object.assign(this, { toldOf: rest, toldAt: Date.now() });
         const tells = (cx) => {

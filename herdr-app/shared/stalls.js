@@ -5,7 +5,8 @@
 // all "not in what we time".
 
 // It also says each minute which panels and rows drew and which jobs ran, how often and how long, so what draws with nobody there has a
-// name (`herdr-draws.jsonl`, beside that log). What Herdr itself lays out, like each step of a fade, isn't in it.
+// name (`herdr-draws.jsonl`, beside that log), and with it what was written to Herdr's shared state, since each write has every panel draw,
+// and what the sidebar's lists drew for. What Herdr itself lays out, like each step of a fade, isn't in it.
 
 import { readTextFile, window, writeTextFile } from "herdr";
 import { errorFile, kindOf, noted } from "./error-log.js";
@@ -54,6 +55,8 @@ function tallied(panel, row, ms, cut = false) {
     [n, sum] = all.tally.get(name) ?? [0, 0];
   all.tally.set(name, [n + 1, sum + ms]);
 }
+// Something that has panels draw, for the same minute's line. It takes no time of its own.
+export const counts = (name) => tallied(name, "", 0);
 export const drawsFile = () => errorFile().replace("herdr-errors", "herdr-draws");
 export async function saveDraws(now = Date.now()) {
   if (now - all.talliedAt < TALLY_MS) return;
@@ -100,6 +103,7 @@ export function beat(now = Date.now()) {
     drawn = all.drew,
     before = all.wrote ?? [];
   all.wrote = written();
+  for (const key of all.wrote) counts(`wrote ${key}`);
   const wrote = new Set([...before, ...all.wrote]);
   all.at = now;
   all.drew = new Map();
