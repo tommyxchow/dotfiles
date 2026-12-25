@@ -19,10 +19,9 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
 await loadMod("tc-docs/main.js"); // So the loader knows what `herdr` is.
 
 // Each start has a saved-docs.js of its own, with nothing in it from the one before.
-// Its files are written in one go: a start here can come while the one before still writes, and would find a list cut off.
-const WHOLE = `data:text/javascript,${encodeURIComponent(`import { writeFileSync } from "node:fs";
-export * from "node:fs/promises";
-export const writeFile = async (...args) => writeFileSync(...args);`)}`;
+// Its files are written in one go: a start here can come while the one before still writes, and would find a list cut off. They're
+// also there by the next turn, so no test has to give the disk a time.
+const WHOLE = new URL("../../test/fake-modules/fs-at-once.mjs", import.meta.url).href;
 registerHooks({
   resolve(name, from, next) {
     const start = /\?start=\d+$/.exec(from.parentURL ?? "");
@@ -71,7 +70,7 @@ function machine(files) {
       let left = true;
       for (let now = Date.now() + 10_000; left; now += 60_000) {
         left = store.saveRead(now);
-        await new Promise((done) => setTimeout(done, 5)); // Its files are real ones.
+        await settle();
       }
       for (const until = Date.now() + 4000; !readdirSync(saved).includes("made-by.txt") && Date.now() < until;)
         await settle();
@@ -227,7 +226,7 @@ test("other code, a file cut short and one that's gone only mean the docs are re
     was = readFileSync(madeBy, "utf8");
   store.saveRead(Date.now() + 10_000);
   for (const until = Date.now() + 4000; readFileSync(madeBy, "utf8") === was && Date.now() < until;) await settle();
-  await new Promise((done) => setTimeout(done, 20));
+  await settle();
   assert.deepEqual(titles((await pc.start()).docs), all);
 });
 
@@ -263,7 +262,7 @@ test("old code that still runs as new code comes saves nothing under its name", 
   const pc = machine({ "one.md": { text: "# One\n", at: OLD } }),
     { store } = await pc.start();
   store.saveRead(Date.now() + 1500); // Herdr has the new code running a second after it's there.
-  await new Promise((done) => setTimeout(done, 30));
+  await settle();
   assert.equal(existsSync(pc.saved), false);
 });
 
@@ -358,7 +357,7 @@ test("what you read stays known when the row and a page are on two copies of the
     };
   reads(row, "One");
   reads(page, "Two");
-  await new Promise((done) => setTimeout(done, 200)); // Both write the file, and it's a real one.
+  await settle();
   // Herdr starts again, and both docs have changed.
   delete globalThis[Symbol.for("tc-docs.read-lines")];
   for (const name of ["one.md", "two.md"]) files[name] = { text: files[name].text + "\nSecond.\n", at: OLD + 60_000 };
