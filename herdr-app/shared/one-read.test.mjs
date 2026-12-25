@@ -130,7 +130,8 @@ test("a draw asks Herdr for a list once, and a press, a timer or the next draw h
   assert.equal(went, 2);
 });
 
-test("what several parts of a draw each work out is worked out once for it, and afresh anywhere else", async () => {
+test("what several parts of a draw each work out is worked out once for it, and afresh anywhere else", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: 1000 }); // A draw that takes too long counts as cut off.
   host.reset();
   const { inDraw, oneRead, onceADraw } = await loadMod("../shared/one-read.js"),
     key = {};
