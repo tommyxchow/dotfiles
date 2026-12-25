@@ -185,10 +185,7 @@ test("one button sends a doc's answers and opens the next that needs you, and on
   assert.equal(p.says("answers-send"), "Send to HQ", "not before it's answered");
   await p.click("recommend");
   assert.deepEqual([p.says("answers-send"), p.at("answers-on"), p.at("answers-all")], ["Send and next", null, null]);
-  assert.match(
-    p.at("answers-send").tip,
-    /^Send to HQ, then open “Three”.*\nCloses this one\. Ctrl\+click keeps it open\.$/,
-  );
+  assert.match(p.at("answers-send").tip, /^Send to HQ, then open “Three”.*\nCloses this one\. Ctrl\+click pins it\.$/);
   await p.click("answers-send");
   assert.deepEqual([p.title(), p.tabs()], ["Three", ["three"]]);
   await lands();
@@ -367,7 +364,7 @@ test("a doc you ask to keep keeps its tab as you go on, by Ctrl+click or its pin
   };
   assert.deepEqual(await after({ modifiers: { control: true } }), ["Three", ["one", "three"]]);
   assert.deepEqual(JSON.parse(localStorage.getItem("tabs.kept")), [key("one")], "as its pin would");
-  const pinned = (p) => p.docs.runCommand(`keep=${key("one")}`, p.cx);
+  const pinned = (p) => p.docs.runCommand(`pin=${key("one")}`, p.cx);
   assert.deepEqual(await after(undefined, pinned), ["Three", ["one", "three"]]);
 });
 
@@ -382,7 +379,7 @@ test("Next in the row takes over the tab of a doc you've answered, and leaves on
     return [p.title(), p.tabs()];
   };
   assert.deepEqual(await after("next-ask"), ["Three", ["three"]]);
-  assert.deepEqual(await after("next-ask-keep"), ["Three", ["one", "three"]]);
+  assert.deepEqual(await after("next-ask-pin"), ["Three", ["one", "three"]]);
   assert.deepEqual(await after("next-ask", () => {}), ["Three", ["one", "three"]], "nothing picked yet");
   assert.deepEqual(await after("next-ask", (p) => p.docs.runCommand("answer=10b", p.cx)), ["Three", ["three"]]);
 });

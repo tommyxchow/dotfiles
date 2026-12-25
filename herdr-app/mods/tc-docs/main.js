@@ -30,8 +30,8 @@
 //   each belongs once the doc is saved again in comment-store.js).
 // - A doc that says it has nothing for you starts out read, so what's left unread is worth reading.
 // - Commands for keys.json or `herdr-app do tc-docs.<command>`: home for the docs list, search=<words>, back, forward,
-//   open=<file name or path>, folder=<name> to open or close one in the list, project=<name, or all> for the one the pages and the Inbox show, view=<day or kind>, unfold=<reading, day:Older, kind:plan or older:plan> to fold a section or open it, go=<the same> to go to one, only=<kind> for a search, close, close=<file name or path>, keep=<key> to keep a doc's tab or let it go again, bring-back for the tabs that closed at once, jump=<n>, top, done, unread and highlights, which all go either way, wide, find, find=<words>, find-next, find-prev, image and
-//   image=<scale> for the first image enlarged, next-image and prev-image; picture=<over, menu, copy or path> for the pointer on the first image, a right click on it and what that offers; next-change and prev-change for what changed since you read it; next-question and prev-question for what the doc asks; next-ask for the next doc that needs you, next-ask-keep for the same with this one's tab kept, next-ask=<path> for that one, and reading for the list at Worth reading; answer=<number and letter, like 20c>,
+//   open=<file name or path>, folder=<name> to open or close one in the list, project=<name, or all> for the one the pages and the Inbox show, view=<day or kind>, unfold=<reading, day:Older, kind:plan or older:plan> to fold a section or open it, go=<the same> to go to one, only=<kind> for a search, close, close=<file name or path>, pin=<key> to pin a doc's tab or unpin it, bring-back for the tabs that closed at once, jump=<n>, top, done, unread and highlights, which all go either way, wide, find, find=<words>, find-next, find-prev, image and
+//   image=<scale> for the first image enlarged, next-image and prev-image; picture=<over, menu, copy or path> for the pointer on the first image, a right click on it and what that offers; next-change and prev-change for what changed since you read it; next-question and prev-question for what the doc asks; next-ask for the next doc that needs you, next-ask-pin for the same with this one's tab pinned, next-ask=<path> for that one, and reading for the list at Worth reading; answer=<number and letter, like 20c>,
 //   recommended and send for a doc's questions; tour to go through every question that needs you, then tour=skip, tour=aside, or tour=<letter> on one that's in no doc; comment=<over, open, add, edit, remove, undo, cancel or whole> <part, from 1, or 0 for the verdict> <words> for a comment on it; font=<allo, literata, plex, source or roboto> for the reading font; ask=<path>#<question> for an open doc at that question; press=keys to give the page the keyboard back;
 //   step for the doc's button when it types or copies, and copy=<n>, wrap=<n> and type=<n> for the nth block of code;
 //   agents=<cards, steps or table>; move=<below, beside, left, above or tab> for where the page goes, this time only.
@@ -1476,8 +1476,8 @@ export default class Docs extends View {
     else if (command === "close" && isPage(this.active)) this.show(null, cx);
     else if (/^agents=(cards|steps|table)$/.test(command)) this.home.pick(command.slice(7));
     else if (command === "close" && this.active) this.closeByHand(this.active, cx);
-    else if (command.startsWith("keep=")) {
-      const key = command.slice(5);
+    else if (command.startsWith("pin=")) {
+      const key = command.slice(4);
       if (this.open.includes(key)) keepTab(key, !isKeptTab(key));
     } else if (command === "bring-back") this.reopen(wentTogether());
     else if (command === "done" && this.doc()) setDone(this.doc(), needsYou(this.doc(), state()));
@@ -1494,9 +1494,9 @@ export default class Docs extends View {
       this.stepAsk(this.doc(), command === "next-question", cx);
     else if ((command === "next-change" || command === "prev-change") && this.doc())
       this.stepChange(this.doc(), command === "next-change", cx);
-    else if ((command === "next-ask" || command === "next-ask-keep") && this.doc()) {
+    else if ((command === "next-ask" || command === "next-ask-pin") && this.doc()) {
       const next = this.nextUp(this.doc());
-      if (command === "next-ask-keep") keepTab(this.doc().key);
+      if (command === "next-ask-pin") keepTab(this.doc().key);
       if (next) this.answers.turns((cx) => this.goUp(this.doc(), next, cx, clicked))(cx);
     } else if (command.startsWith("ask=") && command.includes("#")) {
       const at = command.lastIndexOf("#"),
@@ -2361,7 +2361,7 @@ export default class Docs extends View {
     return (
       next && {
         title: next.doc.title,
-        under: closes ? `Closes this one. ${keepKey()} keeps it open.` : null,
+        under: closes ? `Closes this one. ${keepKey()} pins it.` : null,
       }
     );
   }

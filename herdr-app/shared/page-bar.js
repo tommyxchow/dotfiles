@@ -52,7 +52,7 @@ const PLAIN = 10 + 10,
   TAB = 10 + 6 + 20 + 4,
   ARROW = ICON + 2,
   BUBBLED = ICON + 2, // The mark of comments that haven't gone.
-  PINNED = 24, // The pin that keeps a tab, no smaller, and clear of the × beside it, which does the opposite.
+  PINNED = 24, // The pin of a tab, no smaller, and clear of the × beside it, which does the opposite.
   CLEAR = 4;
 // The docs that need you: one shape, with the count that lists them all and then Next, which in a very narrow row is only its arrow.
 // PAST is the clear room after it where the × is beside it, since Next is pressed over and over.
@@ -376,7 +376,7 @@ export class PageBar {
       to
         ? lit(t, "next-ask", h_flex())
             .cursor_pointer()
-            .on_click((e) => this.press(isKept(e) ? "next-ask-keep" : "next-ask"))
+            .on_click((e) => this.press(isKept(e) ? "next-ask-pin" : "next-ask"))
         : h_flex().id("next-ask")
     )
       .h(ROW)
@@ -681,16 +681,16 @@ export class PageBar {
     if (!pressed) return;
     const { inside, movedAt } = this.strip,
       went = movedAt !== pressed.movedAt || (pressed.inside && !inside);
-    pressed.off = !went || this.motion.has(`keep-${pressed.key}`) ? 0 : pressed.off + 1;
+    pressed.off = !went || this.motion.has(`pin-${pressed.key}`) ? 0 : pressed.off + 1;
     if (pressed.off <= PIN_SLIP) return;
     this.pressedPin = null;
     cx.notify();
   }
 
-  // Keeps a doc's tab, and lets it go again.
+  // Pins a doc's tab, which stays then, and unpins it.
   pin(t, doc) {
     const { key, on, kept } = doc,
-      id = `keep-${key}`,
+      id = `pin-${key}`,
       free = `${OWN}/pin.svg`,
       held = `${OWN}/pin-fill.svg`,
       spot = this.pinSpot(doc);
@@ -702,16 +702,8 @@ export class PageBar {
         .justify_center()
         .text_color(!kept ? t.dim : on ? t.foreground : t.muted)
         .hover((s) => s.text_color(t.foreground))
-        .accessibility_label(kept ? "Kept" : "Keep this tab")
-        .map(
-          tipOn(
-            t,
-            id,
-            kept
-              ? { title: "You keep this tab", under: "Press to let it close by itself again" }
-              : { title: "Keep this tab", under: "Others close by themselves when they don’t need you" },
-          ),
-        )
+        .accessibility_label(kept ? "Unpin" : "Pin")
+        .map(tipOn(t, id, kept ? "Unpin" : "Pin"))
         // The quick presses after one on something else, like the × of the tab that was here, do nothing.
         .on_mouse_down("left", (e) => {
           this.stray = e?.click_count > 1 && (this.stray || this.lastPin !== key);
@@ -722,7 +714,7 @@ export class PageBar {
           if (this.stray) return;
           const { inside, movedAt } = this.strip;
           this.pressedPin = { key, spot, off: 0, inside, movedAt };
-          this.press(`keep=${key}`);
+          this.press(`pin=${key}`);
         })
         .child(swap(t, `${id}-icon`, kept, free, held, 12))
     );

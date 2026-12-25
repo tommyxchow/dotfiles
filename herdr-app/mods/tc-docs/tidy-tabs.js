@@ -1,5 +1,5 @@
 // The row of open docs looks after itself: it holds the doc you're reading, the one before it, and any that still need you, have
-// something you haven't sent, or that you keep. The rest give up their tab as you open another doc, and are listed as closed in the menu
+// something you haven't sent, or that you pinned. The rest give up their tab as you open another doc, and are listed as closed in the menu
 // of pages. Going between tabs closes none, so nothing moves under the pointer. To take it out, have `spentTabs` return none.
 // - Never by the clock while you're away, which is what people minded in Arc: they came back to an empty row.
 // - Always one behind you, since what went as the next file opened is why people turn off VS Code's preview tab. It's also the doc a
@@ -11,7 +11,7 @@ import { keyNow, lookedTimes } from "./store.js";
 const read = (key) => JSON.parse(localStorage.getItem(key) ?? "[]").map(keyNow); // A doc can have moved since.
 const write = (key, all) => localStorage.setItem(key, JSON.stringify(all));
 
-// The docs whose tab you keep.
+// The docs whose tab you pinned.
 const KEPT = "tabs.kept";
 export const keptTabs = () => read(KEPT);
 export const isKeptTab = (key) => keptTabs().includes(key);
