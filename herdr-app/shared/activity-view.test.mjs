@@ -666,6 +666,50 @@ test("a long log with pushes has a pause between its steps, each of a few pushes
   assert.equal(order.join().includes("work,work"), false, "a pause after each");
 });
 
+test("a long log that changed nothing you see is compared in short steps, and one that did stops at the first that differs", async (t) => {
+  const many = Array.from({ length: 1200 }, (_, i) => `w${i}`),
+    { ActivityLog } = await logs(many);
+  const cx = { notify() {}, spawn() {}, sleep: async () => {} },
+    log = new ActivityLog(3);
+  await log.load(cx);
+  let steps = 0,
+    clock = Date.now(),
+    job = null;
+  t.mock.method(Date, "now", () => (clock += 1));
+  Object.defineProperty(globalThis.tcStood, "job", {
+    configurable: true,
+    get: () => job,
+    set: (next) => void ((job = next), next?.name === "comparing the log" && steps++),
+  });
+  t.after(() => Object.defineProperty(globalThis.tcStood, "job", { configurable: true, writable: true, value: null }));
+  const copy = structuredClone(log.entries);
+  assert.equal(await log.alike(copy, cx), true);
+  assert.ok(steps > 20, `${steps} steps`);
+  steps = 0;
+  copy[0].title = "another";
+  assert.equal(await log.alike(copy, cx), false);
+  assert.equal(steps, 1);
+  assert.equal(await log.alike(copy.slice(1), cx), false);
+});
+
+test("the last answers and the requests come from one read, so neither shows without the other", async () => {
+  const { LogReader, folder } = await logs(["a"]),
+    file = join(folder, dayFile(dayOf(Date.now()))),
+    answer = (pick) =>
+      appendFileSync(
+        file,
+        `${JSON.stringify({ id: `d-${pick}`, at: new Date().toISOString(), kind: "decided", by: "bot", title: `7: ${pick}`, more: `7. Color. Picked ${pick}.`, answers: [{ id: "7", key: "7", title: "Color", pick, doc: "~/docs/a/plan.md" }] })}\n`,
+      );
+  answer("a");
+  const log = new LogReader(3),
+    cx = { notify() {}, spawn() {}, sleep: async () => {} };
+  const was = await log.said(cx);
+  assert.deepEqual([was.latest.map(({ pick }) => pick), was.answers.length], [["a"], 1]);
+  answer("b");
+  const now = await log.said(cx);
+  assert.deepEqual([now.latest.map(({ pick }) => pick), now.answers.length], [["b"], 2]);
+});
+
 test("a clock that was set back doesn't leave a panel waiting for one that closed", async (t) => {
   const { ActivityLog } = await logs(["a", "b"]);
   const closed = held({ notify() {}, spawn() {} });

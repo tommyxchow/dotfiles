@@ -2,7 +2,7 @@ import { mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { cpuMs } from "../test/cpu-ms.mjs";
 import { host, loadMod } from "../test/fake-host.mjs";
-import { LINKS, linkKey, linksIn } from "./links.js";
+import { LINKS, linkKey, linksIn, linksInSteps } from "./links.js";
 import { linesIn } from "./activity.js";
 import { DOC_LIST, NEEDS_DOCS } from "./docs-page.js";
 
@@ -46,6 +46,21 @@ test("a commit, a run and a pull request are the same however their address is w
   assert.notEqual(linkKey(`${REPO}/pull/12`), linkKey(`${REPO}/pull/1`));
   for (const other of [`${REPO}/issues/12`, `${REPO}/commits/main`, `${REPO}/commit/aaa`, "a.md", null])
     assert.equal(linkKey(other), null);
+});
+
+test("a long log's links are read in steps, and come out the same", () => {
+  const lines = linesIn([Array.from({ length: 1000 }, (_, i) => (i % 2 ? passed : failed)).join("\n")]);
+  let steps = 0;
+  const all = linksInSteps(lines);
+  for (;;) {
+    const { done, value } = all.next();
+    if (!done) steps++;
+    else {
+      assert.deepEqual(value, linksIn(lines));
+      break;
+    }
+  }
+  assert.ok(steps >= 5, `${steps}`);
 });
 
 test("a link that only looks like one to GitHub says nothing of ours, and a company's own GitHub is told apart", async () => {

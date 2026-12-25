@@ -11,7 +11,7 @@ import {
   Heard,
   REPORTS,
   answersOf,
-  asksOf,
+  asksInSteps,
   dayIn,
   dayOf,
   entriesInSteps,
@@ -29,7 +29,7 @@ import { answersStory } from "./decided-view.js";
 import { goToSession, sessionFinder } from "./doc-session.js";
 import { called, isHq } from "./hq.js";
 import { linkTip } from "./link-says.js";
-import { linksIn } from "./links.js";
+import { linksInSteps } from "./links.js";
 import { codeWords } from "./code-font.js";
 import { inDocs } from "./docs-open.js";
 import { NEEDS_DOCS } from "./docs-page.js";
@@ -44,6 +44,7 @@ import { NAME_GAP } from "./session-line.js";
 import { inRepo, projectIn, withProject } from "./projects.js";
 import { tipOn } from "./tip.js";
 import { decisionsIn } from "./stories.js";
+import { answered } from "./decision.js";
 import { ownTitle } from "./titles.js";
 import { lendTo, reads, together, trying } from "./carry-on.js";
 import { typeInto } from "./type-into.js";
@@ -241,14 +242,19 @@ export class LogReader {
       from = this.from(before),
       entries = (yield* entriesInSteps(lines)).filter((entry) => !from || entry.at >= from);
     yield;
-    const apps = appsIn(lines), // A session's closing line can say its harness and add no entry.
-      pushes = pushesIn(lines),
-      asks = asksOf(lines);
+    const apps = appsIn(lines); // A session's closing line can say its harness and add no entry.
+    yield;
+    const pushes = pushesIn(lines);
+    yield;
+    const asks = yield* asksInSteps(lines);
     yield;
     const decisions = yield* decisionsIn(entries, asks);
     const summaries = summariesOf(lines),
-      answers = answersOf(lines),
-      links = linksIn(lines);
+      answers = answersOf(lines);
+    yield;
+    const links = yield* linksInSteps(lines);
+    yield;
+    const latest = answered(from ? lines.filter(({ at }) => at >= from) : lines); // Each question's last answer, for the Inbox.
     yield;
     return {
       entries,
@@ -256,6 +262,7 @@ export class LogReader {
       asks,
       decisions,
       answers,
+      latest,
       summaries,
       closes,
       apps,
@@ -336,14 +343,7 @@ export class ActivityLog extends LogReader {
       said = await this.said(cx, !this.ready || asked !== this.shownDays), // Not all that's asked for is on screen.
       { entries } = said;
     if (turn >= (this.shown ?? 0)) this.shownDays = asked;
-    if (
-      this.shown &&
-      this.more === said.more &&
-      this.told === said.told &&
-      (entries === this.entries ||
-        job("comparing the log", () => JSON.stringify(entries) === JSON.stringify(this.entries)))
-    )
-      return;
+    if (this.shown && this.more === said.more && this.told === said.told && (await this.alike(entries, cx))) return;
     // The headlines a screen can show are there before its rows are, and the rest follow (gist.js).
     const made = await this.makes?.(said, cx),
       its = this.held.worked.get(asked);
@@ -360,6 +360,23 @@ export class ActivityLog extends LogReader {
       if (this.entries === entries) forget(entries);
       if (any) cx.notify();
     });
+  }
+  // Whether these entries are the ones there are. A week of them takes 28ms to compare, so it's a piece at a time.
+  async alike(entries, cx) {
+    const mine = this.entries;
+    if (entries === mine) return true;
+    if (entries.length !== mine.length) return false;
+    const isSame = (one, i) => one === mine[i] || JSON.stringify(one) === JSON.stringify(mine[i]);
+    for (let i = 0; i < entries.length;) {
+      const goesOn = job("comparing the log", () => {
+        const from = Date.now();
+        while (i < entries.length && Date.now() - from < BUSY_MS) if (!isSame(entries[i], i++)) return false;
+        return true;
+      });
+      if (!goesOn) return false;
+      if (i < entries.length) await cx.sleep(1);
+    }
+    return true;
   }
   watch(cx) {
     return super.watch(cx, async (cx) => {

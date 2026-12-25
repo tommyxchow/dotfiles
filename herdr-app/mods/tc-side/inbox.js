@@ -86,7 +86,7 @@ import {
   showOnly,
   usualIn,
 } from "./shared/projects.js";
-import { Heard, answersOf, asksOf, isSettledBy, uncarded } from "./shared/activity.js";
+import { Heard, answersOf, isSettledBy, uncarded } from "./shared/activity.js";
 import {
   NO_CHOICES,
   OWN_ANSWER,
@@ -107,7 +107,7 @@ import { tell, told, toldKept } from "./shared/tell.js";
 import { TOUR_FROM } from "./shared/tour.js";
 import { isLimited, shownStatus } from "./shared/waiting.js";
 import { appIcon, harnessIcon } from "./shared/app-icon.js";
-import { REASON_LINES, answered, asName, capital, listOf, named, shownLetter } from "./shared/decision.js";
+import { REASON_LINES, asName, capital, listOf, named, shownLetter } from "./shared/decision.js";
 import { SMALL_LETTER, letterAt, letterBox } from "./shared/choice-letter.js";
 import { choiceRows, idBesideIcons, letterPx } from "./shared/decided-view.js";
 import {
@@ -455,10 +455,14 @@ export class Inbox {
     const log = new LogReader(LATELY_DAYS);
     cx.spawn((cx) =>
       log.watch(cx, async (cx) => {
-        const lines = await log.lines(cx),
-          { decisions } = await log.said(cx, !this.allDecided.length),
-          from = log.from(),
-          all = job("the Inbox's answers", () => answered(lines.filter((one) => !from || one.at >= from))),
+        // All from one read, so an answer never shows before or after the request it's for goes.
+        const {
+            decisions,
+            apps,
+            latest: all,
+            answers: given,
+            asks: every,
+          } = await log.said(cx, !this.allDecided.length),
           count = new Map(),
           rows = all.map(({ at, row }) => [at, row]);
         // As many from each session, since the switch can leave only one project's.
@@ -472,9 +476,7 @@ export class Inbox {
           if (one.doc && !(await this.onDocsPage(slash(one.doc))))
             Object.assign(one, { gone: slash(one.doc), doc: null });
         const news = job("the Inbox's asks", () => {
-          const apps = appsIn(lines),
-            asks = asksOf(lines).filter(({ stands }) => stands === "needs-you"),
-            given = answersOf(lines),
+          const asks = every.filter(({ stands }) => stands === "needs-you"),
             // One sent back is in no row, and can be all that's new.
             said = JSON.stringify([
               lately,

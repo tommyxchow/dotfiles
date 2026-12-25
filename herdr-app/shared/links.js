@@ -1,7 +1,7 @@
 // What's known here about a link to GitHub, for the few words on resting on one (link-says.js). It's all out of what the sidebar
 // already has, the activity log and its own look at GitHub, so nothing is asked for one that's here. link-looks.js asks for the rest.
 
-import { beganIn, pushOf, weighed } from "./activity.js";
+import { beganIn, pushOf, toEnd, weighed } from "./activity.js";
 
 // The sidebar tells it (tell.js) under this name, as a Map by `linkKey`, each { what, title, icon, color, says, at }: `what` is "Commit on GitHub", "CI run on
 // GitHub" or "Pull request #12 on GitHub", `says` where it stands, and `at` when it came to that.
@@ -24,14 +24,18 @@ const PASSED = { icon: "mods/tc-side/check-bold.svg", color: "finished", says: "
   FAILED = { icon: "mods/tc-side/circle-x.svg", color: "wrong", says: "CI failed" };
 
 const COMMIT = "Commit on GitHub"; // It says where a press goes, since a link in a sentence has no arrow.
-// Out of the log's lines, the oldest first: each push names its commits and its runs, and a merge its pull request.
-export function linksIn(given) {
-  const lines = weighed(given),
-    began = beganIn(lines),
+const LINES_A_STEP = 200;
+// Out of the log's lines, the oldest first: each push names its commits and its runs, and a merge its pull request. In steps, since a week of
+// them takes 45ms.
+export function* linksInSteps(given) {
+  const lines = weighed(given);
+  yield;
+  const began = beganIn(lines),
     known = new Map(),
     passes = new Map(),
     failed = [];
-  for (const line of lines) {
+  for (const [i, line] of lines.entries()) {
+    if (i % LINES_A_STEP === 0) yield;
     const { push, merged, title, at, links, commits, sha, repo, branch } = line;
     if (merged && linkKey(merged))
       known.set(linkKey(merged), {
@@ -45,13 +49,14 @@ export function linksIn(given) {
     if (!push || push === "unknown") continue; // One that doesn't settle it leaves what was known.
     const where = `${repo} ${branch}`,
       since = began.get(pushOf(line)),
+      site = siteOf(links?.find((link) => linkKey(link))),
       stands = { ...(push === "passed" ? PASSED : FAILED), at };
     if (push === "passed") if (!(passes.get(where)?.since > since)) passes.set(where, { since, at });
     for (const [key, what, its] of [
       // A push names its runs, on the site its commits are on too, and maybe a deploy that's somewhere else. A check with no
       // page of its own has the commit's.
       ...(commits?.length ? commits : [{ sha, title }]).map((one) => [
-        one.sha && commitKey(siteOf(links?.find((link) => linkKey(link))), one.sha),
+        one.sha && commitKey(site, one.sha),
         COMMIT,
         one.title,
       ]),
@@ -74,3 +79,4 @@ export function linksIn(given) {
   }
   return known;
 }
+export const linksIn = (given) => toEnd(linksInSteps(given));

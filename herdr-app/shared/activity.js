@@ -261,9 +261,12 @@ export function summariesOf(lines, now = Date.now()) {
 // of one goes when where it stands changes, since "you'll get a picture" isn't true once it's live. `went` is when it came to stand there.
 export const askNumber = (id) => Number(/^ask-(\d+)$/.exec(id)?.[1] ?? 0);
 // `all` keeps those that were dropped. `before` is one as it stood until the person changed it themselves.
-export function asksOf(lines, all = false) {
+export const asksOf = (lines, all = false) => toEnd(asksInSteps(lines, all));
+// In steps, since a week of them takes 15 to 20ms.
+export function* asksInSteps(lines, all = false) {
   const asks = new Map();
-  for (const line of lines) {
+  for (const [i, line] of lines.entries()) {
+    if (i && i % (5 * LINES_A_STEP) === 0) yield;
     const number = askNumber(line.id),
       was = asks.get(number);
     // The whole of one, written into a new day (askLine), is for a reader that has nothing older.
@@ -507,8 +510,9 @@ export const ASK_LINKS_MOST = 4; // A row on Home has a button for each.
 // The entries in the text of some day files, given oldest first, as the newest first. An entry's
 // time is its last change, so work that keeps growing stays near the top.
 export const entriesIn = (files) => entriesOf(linesIn(files));
-export function entriesOf(given) {
-  const steps = entriesInSteps(given);
+export const entriesOf = (given) => toEnd(entriesInSteps(given));
+// What work in steps comes to, for whoever can wait for all of it.
+export function toEnd(steps) {
   for (;;) {
     const { done, value } = steps.next();
     if (done) return value;
@@ -576,61 +580,60 @@ export function* entriesInSteps(given) {
     });
   }
   yield;
-  const all = [...entries.values(), ...failures(lines)];
-  yield;
-  return (
-    all
-      .map((entry) => ({
-        ...entry,
-        at: Math.max(entry.at, entry.live?.at ?? 0),
-        links: [...new Set([entry.merged, ...(entry.links ?? []), entry.live?.commit].filter(Boolean))],
-        kind: entry.kind ?? (entry.live ? "shipped" : entry.doc?.is ? "read" : ""),
-      }))
-      .filter((entry) => entry.kind && entry.title)
-      .sort((a, b) => b.at - a.at)
-      // `live` is how it got there, where that's known: a push that "passed" CI, or a pull request "merged", which says nothing of CI.
-      // `change` is the subject of the commit its title is from, or of the one that push ended on, and `fixed` when CI passed again after one that went wrong.
-      .map((entry) => (entry.live ? { ...entry, title: nowLive(entry.title) } : entry))
-      .map(
-        ({
-          id,
-          at,
-          kind,
-          title,
-          more = "",
-          by = "",
-          repo = "",
-          links,
-          report = "",
-          last,
-          live,
-          answers,
-          fixed,
-          branch,
-          newest,
-        }) => ({
-          id,
-          at,
-          kind,
-          title,
-          more,
-          by,
-          repo,
-          links,
-          report,
-          ...(last && { last }),
-          ...(answers?.length && { answers }),
-          ...(live && { live: live.at ? "passed" : "merged" }),
-          ...(live?.change && { change: mainOf(live.commits)?.title ?? live.change }),
-          ...(live && { areas: areasOf(live) }),
-          ...(live?.took && { took: live.took }),
-          ...(fixed && { fixed }),
-          ...(branch && { branch }),
-          ...(newest && { newest }),
-        }),
-      )
-  );
+  const all = [...entries.values(), ...failures(lines)]
+    .map((entry) => ({
+      ...entry,
+      at: Math.max(entry.at, entry.live?.at ?? 0),
+      kind: entry.kind ?? (entry.live ? "shipped" : entry.doc?.is ? "read" : ""),
+    }))
+    .filter((entry) => entry.kind && entry.title)
+    .sort((a, b) => b.at - a.at);
+  const told = [];
+  for (const [i, entry] of all.entries()) {
+    if (i % LINES_A_STEP === 0) yield;
+    told.push(asEntry(entry));
+  }
+  return told;
 }
+// `live` is how it got there, where that's known: a push that "passed" CI, or a pull request "merged", which says nothing of CI.
+// `change` is the subject of the commit its title is from, or of the one that push ended on, and `fixed` when CI passed again after one that went wrong.
+const asEntry = ({
+  id,
+  at,
+  kind,
+  title,
+  merged,
+  more = "",
+  by = "",
+  repo = "",
+  links,
+  report = "",
+  last,
+  live,
+  answers,
+  fixed,
+  branch,
+  newest,
+}) => ({
+  id,
+  at,
+  kind,
+  title: live ? nowLive(title) : title,
+  more,
+  by,
+  repo,
+  links: [...new Set([merged, ...(links ?? []), live?.commit].filter(Boolean))],
+  report,
+  ...(last && { last }),
+  ...(answers?.length && { answers }),
+  ...(live && { live: live.at ? "passed" : "merged" }),
+  ...(live?.change && { change: mainOf(live.commits)?.title ?? live.change }),
+  ...(live && { areas: areasOf(live) }),
+  ...(live?.took && { took: live.took }),
+  ...(fixed && { fixed }),
+  ...(branch && { branch }),
+  ...(newest && { newest }),
+});
 
 // A session says its work is ready before it's pushed, and once that's live its row can't say it isn't: "built and committed, but
 // not pushed" is "built", and "the fix is ready to push" is "the fix is live". Only at the title's end, since what comes after can
