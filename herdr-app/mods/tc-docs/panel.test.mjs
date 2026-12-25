@@ -3046,13 +3046,13 @@ test("a right click on a doc offers what its hover does, and takes back one mark
     docs.height = 900;
   };
   const labels = () =>
-    ["row-done", "row-read", "row-link"]
+    ["row-done", "row-read", "row-pin", "row-link"]
       .map((id) => find(draw(), id))
       .filter(Boolean)
       .map((item) => text(item).trim());
 
   press("old.md");
-  assert.deepEqual(labels(), ["Mark as done", "Copy link"]);
+  assert.deepEqual(labels(), ["Mark as done", "Pin", "Copy link"]);
   click(find(draw(), "row-done"), cx);
   assert.deepEqual([needs(), labels(), docs.here()], [[], [], null], "the menu closes and the doc stays shut");
   docs.show(key("plain.md"), cx);
@@ -3060,12 +3060,233 @@ test("a right click on a doc offers what its hover does, and takes back one mark
   docs.show(null, cx);
   docs.unfolded.add("day:Last 7 days");
   press("old.md");
-  assert.deepEqual(labels(), ["Mark as not done", "Copy link"]);
+  assert.deepEqual(labels(), ["Mark as not done", "Pin", "Copy link"]);
   click(find(draw(), "row-done"), cx);
   assert.deepEqual(needs(), ["Old"]);
 
   press("plain.md");
-  assert.deepEqual(labels(), ["Mark as unread", "Copy link"], "just opened, so it's read");
+  assert.deepEqual(labels(), ["Mark as unread", "Pin", "Copy link"], "just opened, so it's read");
+});
+
+// Which docs each part of the list has, by their file's letter, in the order they stand.
+const partsOf = (tree) => {
+  const all = {};
+  let part = null;
+  for (const n of findAll(find(tree, "docs-list"), (n) => /^(?:more|card|doc)-/.test(n.elementId ?? ""))) {
+    const head = /^more-(?:day:)?([\w ]+)$/.exec(n.elementId)?.[1],
+      name = /^(?:card|doc)-.*\/(\w+)\.md$/.exec(n.elementId)?.[1];
+    if (head) part = head;
+    else if (name && !all[part ?? "cards"]?.includes(name))
+      all[part ?? "cards"] = `${all[part ?? "cards"] ?? ""}${name}`;
+  }
+  return all;
+};
+async function pinnable(more = {}) {
+  const files = {
+      a: "# A\n\nVerdict: needs you: pick one.\n",
+      b: "# B\n",
+      c: "# C\n",
+      d: "# D\n",
+      e: "# E\n\nVerdict: needs you: pick two.\n",
+    },
+    at = { a: 0, b: 1, c: 2, d: 3, e: 9 * 86400000 },
+    names = Object.fromEntries(Object.entries(files).map(([name, body]) => [`${name}.md`, body])),
+    p = await open(names, { ...here, ...more });
+  const dated = () => {
+    for (const doc of p.docs.docs) doc.at = new Date().setHours(0, 0, 9, 0) - at[doc.key.at(-4)] * 1000;
+    p.docs.doc(key("e.md")) && (p.docs.doc(key("e.md")).at = Date.now() - at.e);
+  };
+  dated();
+  askedThen(p.docs);
+  for (const name of ["c.md", "d.md"]) host.state.shared["tc.docs"].seen[key(name)] = p.docs.doc(key(name)).hash;
+  const waits = keeps(p.cx);
+  return {
+    ...p,
+    files: names,
+    parts: () => partsOf(p.draw()),
+    rests: () => rested(waits, p.draw, p.cx),
+    // By the pin on its row, with the pointer there.
+    press: (name) => {
+      p.docs.over = `doc-${key(name)}`;
+      click(find(p.draw(), `pin-row-doc-${key(name)}`), p.cx);
+      p.docs.over = null;
+    },
+  };
+}
+
+test("pinned docs lead the list in the order they were pinned, each there once, and with none there's no such part", async () => {
+  const p = await pinnable();
+  const before = p.parts();
+  assert.deepEqual(before, { cards: "a", waiting: "e", reading: "b", Today: "cd" });
+  assert.ok(!text(p.draw()).includes("Pinned"));
+  for (const name of ["d.md", "b.md", "e.md"]) p.press(name);
+  p.rests();
+  assert.deepEqual(p.parts(), { cards: "a", pinned: "dbe", Today: "c" });
+  assert.match(text(find(p.draw(), "docs-list")), /Pinned ?3/);
+  p.press("c.md");
+  assert.ok(!find(p.draw(), `pinned-${key("a.md")}`));
+  p.docs.pin(key("a.md"), true);
+  p.rests();
+  assert.ok(find(p.draw(), `pinned-${key("a.md")}`), "its card says it's pinned");
+  assert.deepEqual(p.parts(), { cards: "a", pinned: "dbec" }, "one whose card is up is higher still");
+  p.docs.markHere(p.docs.doc(key("a.md")), true);
+  p.rests();
+  assert.deepEqual(p.parts(), { pinned: "dbeca" }, "and has its place there once that's answered");
+  for (const name of ["d", "b", "e", "c", "a"]) p.press(`${name}.md`);
+  p.rests();
+  p.rests(); // The heading folds away with the last row.
+  assert.ok(!text(p.draw()).includes("Pinned"));
+  p.docs.query = "a";
+  p.press("a.md");
+  assert.equal(findAll(p.draw(), (n) => n.elementId === `doc-${key("a.md")}`).length, 1, "a search has it once too");
+});
+
+test("under a pointer nothing moves as a doc is pinned or let go, and its pin says it was", async () => {
+  const p = await pinnable(),
+    was = p.parts(),
+    pinOf = (name) => find(p.draw(), `pin-row-doc-${key(name)}`);
+  comes(p.draw, p.cx);
+  p.press("d.md");
+  p.rests();
+  assert.deepEqual(p.parts(), was);
+  assert.equal(pinOf("d.md").tip ?? pinOf("d.md").label, "Unpin", "with the pointer on another row by now");
+  assert.ok(!pinOf("c.md"));
+  gone(p.draw, p.cx);
+  p.rests();
+  assert.equal(p.parts().pinned, "d");
+  assert.ok(!pinOf("d.md"), "there its heading says it");
+  comes(p.draw, p.cx);
+  p.press("d.md");
+  p.rests();
+  assert.equal(p.parts().pinned, "d");
+  gone(p.draw, p.cx);
+  p.rests();
+  assert.deepEqual(p.parts(), was);
+});
+
+test("Pinned is there as the list comes back under a resting pointer, after a search and once the docs are read", async () => {
+  const p = await pinnable();
+  p.draw();
+  comes(p.draw, p.cx);
+  p.docs.query = "d";
+  p.draw();
+  comes(p.draw, p.cx);
+  p.press("d.md");
+  p.docs.query = "";
+  assert.equal(p.parts().pinned, "d");
+  const { docs } = p.docs;
+  p.docs.pin(key("d.md"), false);
+  gone(p.draw, p.cx);
+  p.rests();
+  p.docs.docs = null;
+  p.draw();
+  p.docs.resting.here.add("lists");
+  p.docs.pin(key("c.md"), true);
+  p.draw();
+  p.docs.docs = docs;
+  assert.equal(p.parts().pinned, "c");
+});
+
+test("Pinned eases in the second time as it did the first", async () => {
+  const p = await pinnable(),
+    starts = () => {
+      p.press("d.md");
+      p.draw();
+      const { up, tall } = p.docs.motion.folds.get("pinned-part-pinned");
+      return [up, tall];
+    };
+  p.draw();
+  const first = starts();
+  assert.deepEqual(first, [false, 0]);
+  p.rests();
+  p.press("d.md");
+  p.rests();
+  p.rests();
+  assert.deepEqual(starts(), first);
+});
+
+test("a search's rows know a pin made elsewhere meanwhile, and a press then lets it go", async () => {
+  const p = await pinnable();
+  p.press("c.md");
+  p.docs.query = "d";
+  p.draw();
+  localStorage.setItem("tabs.kept", JSON.stringify([key("d.md"), key("c.md")]));
+  p.press("d.md");
+  assert.deepEqual(JSON.parse(localStorage.getItem("tabs.kept")), [key("c.md")]);
+});
+
+test("Pinned folded shut has the red dot while an old question is in it", async () => {
+  const p = await pinnable(),
+    dotted = () =>
+      findAll(find(p.draw(), "more-pinned"), (n) => n.calls?.some(([call, [px]]) => call === "size" && px === 8))
+        .length;
+  p.press("e.md");
+  p.rests();
+  click(find(p.draw(), "more-pinned"), p.cx);
+  p.rests();
+  assert.equal(dotted(), 1);
+});
+
+test("a pin in the list is the pin of its tab, and closing the tab keeps it", async () => {
+  const p = await pinnable(),
+    tab = (name) => p.docs.bar().docs.find((doc) => doc.key === key(name));
+  p.docs.show(key("d.md"), p.cx);
+  p.docs.show(null, p.cx);
+  p.press("d.md");
+  assert.equal(tab("d.md").kept, true);
+  p.docs.runCommand(`pin=${key("d.md")}`, p.cx);
+  p.rests();
+  assert.equal(p.parts().pinned, undefined);
+  p.docs.runCommand(`pin=${key("d.md")}`, p.cx);
+  p.docs.close(key("d.md"), p.cx);
+  p.rests();
+  assert.deepEqual([tab("d.md"), p.parts().pinned], [undefined, "d"]);
+  p.docs.runCommand(`pin=${key("d.md")}`, p.cx);
+  p.rests();
+  assert.equal(p.parts().pinned, undefined, "the command does it with no tab too");
+  p.docs.runCommand(`pin=${key("d.md")}`, p.cx);
+  p.docs.show(key("d.md"), p.cx);
+  assert.equal(tab("d.md").kept, true, "and it's pinned as it opens again");
+});
+
+test("a pinned doc that moved stays pinned however many move after it, and one that's gone leaves by itself", async () => {
+  const p = await pinnable();
+  for (const name of ["c.md", "d.md"]) p.press(name);
+  p.rests();
+  p.files["f.md"] = p.files["d.md"];
+  delete p.files["d.md"];
+  await p.docs.load(p.cx);
+  p.rests();
+  assert.equal(p.parts().pinned, "cf");
+  host.state.shared["tc.docs.moved"] = {}; // Only so many moves are remembered.
+  p.rests();
+  assert.equal(p.parts().pinned, "cf");
+  delete p.files["c.md"];
+  await p.docs.load(p.cx);
+  p.rests();
+  assert.equal(p.parts().pinned, "f");
+});
+
+test("a pin made on another page shows in a list that's up, and the list's next skeleton has room for Pinned", async () => {
+  const p = await pinnable({ focused: { pane: "p2", tab: "t1" }, panes: [{ pane: "p2", tab: "t1", mod: "tc-docs" }] });
+  p.draw();
+  let asked = 0;
+  const cx = { ...p.cx, notify: () => asked++ };
+  p.docs.seePins(cx);
+  p.docs.seePins(cx);
+  assert.equal(asked, 0);
+  localStorage.setItem("tabs.kept", JSON.stringify([key("d.md")]));
+  p.docs.seePins(cx);
+  p.docs.seePins(cx);
+  assert.equal(asked, 1);
+  const heads = () => {
+    p.draw();
+    p.docs.keepShape();
+    return JSON.parse(localStorage.getItem("docs.shape")).parts.map(({ rows, top }) => [rows.length, top]);
+  };
+  p.rests();
+  assert.deepEqual(heads()[0], [1, true]);
+  assert.equal(heads().length, 4, "over Still waiting, Unread and the day");
 });
 
 test("a change's picture opens over the page that's on screen, or over Home with none, and hides Home meanwhile", async () => {
@@ -4667,7 +4888,7 @@ test("closing a doc by hand says what you wrote is kept, and it's still there wh
   assert.equal(p.said.length, 2, "nothing to say of one with nothing in it");
 });
 
-test("a doc you keep outlives a day alone and a reload, and closing it by hand lets it go", async () => {
+test("a doc you keep outlives a day alone and a reload, and closing it by hand keeps its pin", async () => {
   const p = await day();
   p.read(1);
   p.docs.runCommand(`pin=${key("d1.md")}`, p.cx);
@@ -4679,7 +4900,7 @@ test("a doc you keep outlives a day alone and a reload, and closing it by hand l
   assert.ok(again.docs.open.includes(key("d1.md")));
   again.docs.runCommand(`close=${key("d1.md")}`, again.cx);
   again.docs.show(key("d1.md"), again.cx);
-  assert.equal(again.docs.bar().docs.find((one) => one.key === key("d1.md")).kept, false);
+  assert.equal(again.docs.bar().docs.find((one) => one.key === key("d1.md")).kept, true);
 });
 
 test("a doc that moved, as another page read first, has one tab in a page that hasn't read it yet", async () => {

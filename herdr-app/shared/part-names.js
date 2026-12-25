@@ -243,6 +243,7 @@ export const PARTS = {
     "all-found": "Docs' list: show all that was found",
     "none-found": "Docs' list: clear the search",
     "copy-row-*": "Docs' list: copy a doc's link",
+    "pin-row-*": "Docs' list: pin a doc",
     "row-*": "Docs' list: a row of a doc's menu",
     "next-after": "A doc: the next one that waits",
     "title-*": "A doc: copy its link",

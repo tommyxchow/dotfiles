@@ -11,7 +11,8 @@ import { keyNow, lookedTimes, openDocs } from "./store.js";
 const read = (key) => JSON.parse(localStorage.getItem(key) ?? "[]").map(keyNow); // A doc can have moved since.
 const write = (key, all) => localStorage.setItem(key, JSON.stringify(all));
 
-// The docs whose tab you pinned.
+// The docs you pinned, on their tab or in the list, in the order you did. One stays pinned until you let it go, with its tab closed too: the
+// list has them first (`pinned` in main.js).
 const KEPT = "tabs.kept";
 export const keptTabs = () => read(KEPT);
 export const isKeptTab = (key) => keptTabs().includes(key);
@@ -19,6 +20,16 @@ export function keepTab(key, keeps = true) {
   const others = keptTabs().filter((one) => one !== key);
   write(KEPT, keeps ? [...others, key] : others);
 }
+// Writes down where the pinned docs that moved are now, since only the last moves are remembered (MOVED in store.js).
+export function followKept() {
+  const now = JSON.stringify(keptTabs());
+  if (now !== (localStorage.getItem(KEPT) ?? "[]")) localStorage.setItem(KEPT, now);
+}
+// The docs whose tab you brought back with others that had closed, so the next doc you open doesn't close them again. No pins, or bringing back
+// eight would put eight at the top of the list.
+const HELD = "tabs.held";
+export const isHeldTab = (key) => isKeptTab(key) || read(HELD).includes(key);
+export const holdTabs = (keys) => write(HELD, [...new Set([...read(HELD), ...keys])]);
 // The open docs with the pinned ones first, each part in the order it had.
 export function pinnedFirst(open) {
   const kept = new Set(keptTabs());
@@ -54,7 +65,12 @@ export const closedTimes = () =>
 export const closedTabs = () => closedTimes().map(({ key }) => key);
 export function sayClosed(key) {
   write(CLOSED, [{ key, at: Date.now() }, ...closedTimes().filter((one) => one.key !== key)].slice(0, MOST));
-  if (isKeptTab(key)) keepTab(key, false);
+  const held = read(HELD);
+  if (held.includes(key))
+    write(
+      HELD,
+      held.filter((one) => one !== key),
+    );
 }
 export function sayOpened(key) {
   const all = closedTimes(),

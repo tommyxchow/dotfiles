@@ -148,7 +148,10 @@ import {
   MANY,
   asStored,
   closedTimes,
+  followKept,
+  holdTabs,
   isFirstTidy,
+  isHeldTab,
   isKeptTab,
   keepTab,
   pinnedFirst,
@@ -346,6 +349,7 @@ import {
   withButton,
   besideTitle,
   copyButton,
+  BUTTON as SMALL,
   titled,
   topsOf,
   pieceAt,
@@ -601,7 +605,7 @@ const inkOf = (t, { ink }, quiet = false) =>
 const RECENT = ["Today", "Yesterday"]; // The rest fold: they are most of the docs and rarely what someone came for.
 // Which sections of the list start open. What's kept is where someone changed that, for these as `shut:<key>`.
 const opensFirst = (key) =>
-  /^(?:waiting|working|reading|kind:.+)$/.test(key) || RECENT.some((day) => key === `day:${day}`);
+  /^(?:pinned|waiting|working|reading|kind:.+)$/.test(key) || RECENT.some((day) => key === `day:${day}`);
 // Where each part of a doc's header comes among the words selected, before the first block, which is 1.
 const HEAD = {
   title: -4,
@@ -618,6 +622,7 @@ const IN_DAY = 20,
   IN_KIND = 8;
 const newest = (rows, most) => (rows.length > most + 2 ? [rows.slice(0, most), rows.slice(most)] : [rows, []]); // Never a fold over one or two.
 // What a row of the list takes at least, and about what one takes.
+const TOOLS = 2 * SMALL - 4; // The room at a row's end for its two buttons, which stand 4 past it. Only the shortest dates take less.
 const ROW_LOW = 40,
   ROW_TALL = 60,
   ROWS_MS = 8; // How far into a draw of the list it still draws rows that have no view yet.
@@ -869,6 +874,10 @@ export default class Docs extends View {
       this.cards = new HoverCards();
       this.marked = new Set();
       this.resting = new Resting();
+      this.pins = new Set(); // The docs you pinned, by their keys,
+      this.pinsUp = new Set(); // those that stand in Pinned now, which follows once the pointer has left the list,
+      this.pinsDrawn = null; // and those it had in the last draw, or null where the list wasn't up.
+      this.pinsLast = [];
       this.resting.cards.add(this.cards);
       this.allNeeds = false;
       this.back = 0;
@@ -1038,6 +1047,7 @@ export default class Docs extends View {
     this.readToFind(cx);
     this.sayShown();
     this.seePlace();
+    this.seePins(cx);
     for (const menu of this.menus()) menu.closeIfLeft(cx);
     this.arrive(cx);
     if (this.starts) this.startTour(cx);
@@ -1518,11 +1528,7 @@ export default class Docs extends View {
     else if (command === "close" && this.active) this.closeByHand(this.active, cx);
     else if (command.startsWith("pin=")) {
       const key = command.slice(4);
-      if (this.open.includes(key)) {
-        keepTab(key, !isKeptTab(key));
-        this.sync();
-        this.save();
-      }
+      if (this.open.includes(key) || this.doc(key)) this.pin(key, !isKeptTab(key));
     } else if (command.startsWith("place=")) this.placeTab(...command.slice(6).split(/(?<=.)\/\/(.*)/s));
     else if (command === "bring-back") this.reopen(wentTogether());
     else if (command === "done" && this.doc()) setDone(this.doc(), needsYou(this.doc(), state()));
@@ -1863,6 +1869,7 @@ export default class Docs extends View {
 
   // An open doc that moved on disk keeps its tab, its place and its turn in Back.
   followMoved() {
+    followKept();
     const now = (key) => key && keyNow(key);
     if (![this.active, ...this.open, ...this.past, ...this.future].some((key) => now(key) !== key)) return;
     for (const key of this.open) if (this.scrolls.has(key)) this.scrolls.set(now(key), this.scrolls.get(key));
@@ -1889,7 +1896,7 @@ export default class Docs extends View {
 
   // Whether nothing in it waits for you or is still to go, and you don't keep its tab.
   isDone(doc, s) {
-    return !needsYou(doc, s) && !holdsWords(doc) && !isKeptTab(doc.key);
+    return !needsYou(doc, s) && !holdsWords(doc) && !isHeldTab(doc.key);
   }
   // Closes the tabs that have nothing left to say (tidy-tabs.js), as another doc has opened. One that's up in another tab of Herdr's stays.
   tidy(cx) {
@@ -1920,10 +1927,8 @@ export default class Docs extends View {
     const back = keys.filter((key) => this.doc(key) && !this.open.includes(key));
     this.open.unshift(...back);
     this.save();
-    for (const key of back) {
-      sayOpened(key);
-      keepTab(key);
-    }
+    for (const key of back) sayOpened(key);
+    holdTabs(back);
     this.sync();
   }
   // Puts back the tab of a doc you went on from as it was sent, once that didn't go: beside the one you're on, and asking again.
@@ -1999,6 +2004,20 @@ export default class Docs extends View {
     // One that only visits is gone after a reload, and from the other pages.
     localStorage.setItem("open", JSON.stringify(this.open.filter((key) => !this.visitors.has(key))));
     localStorage.setItem("active", this.visitors.has(this.active) ? "" : (this.active ?? ""));
+  }
+
+  // Pins a doc or lets it go: its tab in the row, open or not, and its place at the top of the list.
+  pin(key, pins) {
+    keepTab(key, pins);
+    this.pins = new Set(keptTabs());
+    this.sync();
+    this.save();
+  }
+  // One pinned in another page's row, or in another tab's list, shows in this one too.
+  seePins(cx) {
+    const kept = localStorage.getItem("tabs.kept") ?? null;
+    if (this.here() === null && kept !== this.keptSeen) cx.notify();
+    this.keptSeen = kept;
   }
 
   // Puts a doc's tab before that of `next`, or last with none.
@@ -2334,7 +2353,7 @@ export default class Docs extends View {
     const first = questionsIn(to).find(({ key }) => !isAnswered(answersTo(to).said[key]));
     if (first) this.arriving = { question: first.key, until: Date.now() + HANDOFF_MS };
     // Looked at now, since what was in an open box is kept as you leave.
-    if (through && !this.holdsMore(doc) && !isKeptTab(doc.key)) {
+    if (through && !this.holdsMore(doc) && !isHeldTab(doc.key)) {
       this.close(doc.key, cx);
       if (!known && at >= 0) {
         this.open.splice(this.open.indexOf(to.key), 1);
@@ -2423,7 +2442,7 @@ export default class Docs extends View {
     const tour = this.touring(doc);
     if (tour) return tour.next && { title: tour.next.title, under: null };
     const next = this.sendsOnTo(doc),
-      closes = (this.cameIn || inPile(doc)) && this.answers.settles(doc) && !isKeptTab(doc.key);
+      closes = (this.cameIn || inPile(doc)) && this.answers.settles(doc) && !isHeldTab(doc.key);
     return (
       next && {
         title: next.doc.title,
@@ -2540,7 +2559,7 @@ export default class Docs extends View {
       else if (!from) this.turn(1, doc.key, cx);
       this.arriving = { question: ask.key, until: Date.now() + HANDOFF_MS };
     } else {
-      const through = from && this.isThrough(from) && !this.holdsMore(from) && !isKeptTab(from.key);
+      const through = from && this.isThrough(from) && !this.holdsMore(from) && !isHeldTab(from.key);
       this.turn(1, null, cx);
       if (through) this.close(from.key, cx);
       this.askAlone(at);
@@ -3328,7 +3347,8 @@ export default class Docs extends View {
   }
   // Only a doc seen going shows its check and folds away.
   forgetNeeds() {
-    for (const name of ["needs", "older", "section"]) this.motion.forget(name);
+    for (const name of ["needs", "older", "section", "pinned", "pinned-part"]) this.motion.forget(name);
+    this.pinsDrawn = null;
   }
   onScreen() {
     return Boolean(this.at) && window()?.visible !== false && focused()?.tab === this.at;
@@ -4369,6 +4389,12 @@ export default class Docs extends View {
                     .when(Boolean(name), (e) => e.map(tipOn(t, `title-${doc.key}`, `From ${name}`)))
                     .child(doc.title),
                 )
+                // Its row in Pinned is gone while it asks, so this says that it still is.
+                .when(this.pins.has(doc.key), (e) =>
+                  e.child(
+                    svg(`${ICON}/pin-fill.svg`).id(`pinned-${doc.key}`).size(12).flex_none().ml(-4).text_color(t.dim),
+                  ),
+                )
                 .when(Boolean(place) && !(under && action.does), (e) =>
                   e.child(div().flex_none().text_size(13).text_color(t.dim).child(place)),
                 )
@@ -4734,7 +4760,13 @@ export default class Docs extends View {
   // What a wide row has for its title, past the time and what else sits beside it.
   titleRoom(doc, facts, { less = 0, chip = true, many = 0 } = {}) {
     const beside = [chip && textPx(aboutOf(doc).kind.one, 12) + 14, many && figuresPx(many, 13)].filter(Boolean);
-    return this.across().column - less - 14 - textPx(facts, 13) - beside.reduce((sum, px) => sum + px + 10, 0);
+    return (
+      this.across().column -
+      less -
+      14 -
+      Math.max(TOOLS, textPx(facts, 13)) -
+      beside.reduce((sum, px) => sum + px + 10, 0)
+    );
   }
   // How much of a row's line its session takes, with the space after it.
   whosePx({ name = null, app = null }) {
@@ -4870,11 +4902,18 @@ export default class Docs extends View {
     const it = this.lastList;
     this.lastList = null;
     if (!it) return;
-    const { waiting, working, reading, sections } = it,
+    const { pinned, waiting, working, reading, sections } = it,
       docsOf = (docs) => docs.map((doc) => ({ docs: [doc] })),
       counted = (name, many, size) => drawnPx(name, size) + (many ? 8 + figuresPx(many, size) : 0),
       opened = (key, rows) => (this.isOpen(key) ? rows : []);
     const parts = [
+      {
+        key: "pinned",
+        name: "Pinned",
+        many: pinned.length,
+        first: pinned.map(({ doc, asks, works }) => ({ docs: [doc], asks, works })),
+        top: true,
+      },
       { key: "waiting", name: "Still waiting", many: waiting.length, first: docsOf(waiting), asks: true, top: true },
       { key: "working", name: "In progress", many: working.length, first: docsOf(working), works: true, top: true },
       { key: "reading", name: "Unread", many: reading.length, first: docsOf(reading), top: true },
@@ -4905,9 +4944,9 @@ export default class Docs extends View {
           top,
           over,
           rows: opened(key, first).map((row) => ({
-            ...row,
             asks,
             works,
+            ...row,
             day: key === `day:${name}` ? name : null,
             chip: !key.startsWith("kind:"),
           })),
@@ -4955,6 +4994,24 @@ export default class Docs extends View {
       app: this.harnesses.of(doc, own),
       address: own?.address ?? null,
     };
+  }
+
+  // The rows of Pinned, as `leaving` in motion.js has them: the docs you pinned, in the order you did, less those whose card is up. Under a
+  // pointer it's as it was, since each one that comes or goes moves all the rows under it. One of no known project shows with any picked.
+  pinned(of, carded, cx) {
+    if (!this.pinsDrawn) this.resting.kept.delete("pinned"); // Nobody saw how it was before the list was up.
+    const all = new Map(this.pins.size ? (this.docs ?? []).map((doc) => [doc.key, doc]) : []),
+      now = here([...this.pins].map((key) => all.get(key)).filter(Boolean), of).filter((d) => !carded.has(d.key)),
+      keys = JSON.stringify(now.map((d) => d.key)),
+      stood = this.resting.keep("pinned", keys, onlyProject()) !== keys,
+      docs = stood ? this.pinsLast.map((doc) => all.get(doc.key) ?? doc).filter((d) => !carded.has(d.key)) : now,
+      drawn = this.pinsDrawn;
+    this.pinsLast = docs;
+    // What comes in while the list is up eases in: the first one with its heading, and any other by itself.
+    if (drawn && docs.length && !drawn.size) this.motion.fold("pinned-part-pinned", true, cx);
+    else if (drawn) for (const { key } of docs) if (!drawn.has(key)) this.motion.fold(`pinned-${key}`, true, cx);
+    this.pinsDrawn = this.docs && new Set(docs.map((d) => d.key));
+    return this.motion.leaving("pinned", docs, cx, { done: () => false });
   }
 
   // The docs of the agents that run now, the last saved first. One at rest since before yesterday isn't on its doc any more.
@@ -5125,7 +5182,7 @@ export default class Docs extends View {
               many: this.facts(t)
                 .id(`many-${folder}`)
                 .child(figures(thousands(docs.length), 13)),
-              right: [this.dateOrCopy(t, face, over, this.facts(t).child(facts), "Copy a link to its main doc")],
+              right: [this.dateOrTools(t, face, over, this.facts(t).child(facts), { main: true })],
             }),
           )
           .children(
@@ -5147,23 +5204,50 @@ export default class Docs extends View {
         });
   }
 
-  // The end of a row: when it changed, and in its place under the pointer a button that copies the doc's link. Its tooltip opens
-  // under it, over the row's own second line and not what's above it.
-  dateOrCopy(t, doc, row, date, tip) {
-    const over = this.over === row || this.copies.copied === `row-${row}`;
-    return div()
+  // The end of a row: when it changed, and in its place under the pointer a button that pins the doc and one that copies its link. Their
+  // tooltips open under them, over the row's own second line and not what's above it. The pin of one that moves to Pinned once the pointer
+  // has left the list shows meanwhile, or the press would seem to have done nothing.
+  dateOrTools(t, doc, row, date, { main = false, moves = true } = {}) {
+    const over = this.over === row || this.copies.copied === `row-${row}`,
+      waits = moves && this.pins.has(doc.key) && !this.pinsUp.has(doc.key),
+      tip = main ? "Copy a link to its main doc" : undefined;
+    return h_flex()
       .flex_none()
       .relative()
-      .child(date.opacity(over ? 0 : 1))
-      .when(over, (e) =>
+      .min_w(TOOLS)
+      .justify_end()
+      .child(date.opacity(over || waits ? 0 : 1))
+      .when(over || waits, (e) =>
         e.child(
           h_flex()
             .absolute()
             .top(1)
             .right(-4)
-            .child(this.copyDoc(t, doc, "row", { tip, id: row, below: true })),
+            .child(this.pinButton(t, doc, row, main))
+            .when(over, (e) => e.child(this.copyDoc(t, doc, "row", { tip, id: row, below: true }))),
         ),
       );
+  }
+  pinButton(t, doc, row, main) {
+    const id = `pin-row-${row}`,
+      kept = this.pins.has(doc.key),
+      says = kept ? "Unpin" : "Pin";
+    return lit(t, id, div(), { radius: 6 })
+      .size(SMALL)
+      .flex_none()
+      .flex()
+      .items_center()
+      .justify_center()
+      .cursor_pointer()
+      .text_color(kept ? t.muted : t.dim)
+      .hover((s) => s.text_color(t.foreground))
+      .accessibility_label(main ? `${says} its main doc` : says)
+      .map(tipOn(t, id, main ? `${says} its main doc` : says, { below: true }))
+      .on_click((_e, cx) => {
+        cx.stop_propagation();
+        this.activity.onPage(() => this.pin(doc.key, !this.pins.has(doc.key)));
+      })
+      .child(swap(t, `${id}-icon`, kept, `${ICON}/pin.svg`, `${ICON}/pin-fill.svg`, ICON_PX));
   }
 
   // From a doc's menu in the list. The row stays until the pointer is off it, so the next one doesn't slide under it.
@@ -5200,6 +5284,14 @@ export default class Docs extends View {
                 this.resting.here.add("lists");
               },
             },
+        {
+          id: "row-pin",
+          label: this.pins.has(doc.key) ? "Unpin" : "Pin",
+          action: () => {
+            this.pin(doc.key, !this.pins.has(doc.key));
+            this.resting.here.add("lists");
+          },
+        },
         this.linkRow(doc),
       ],
       e,
@@ -5544,6 +5636,7 @@ export default class Docs extends View {
       this.short(),
       Boolean(this.hushed),
       this.copies.copied === `row-${id}`,
+      this.pins.has(docs[0].key) && [this.pinsUp.has(docs[0].key)],
       more,
     ]);
   }
@@ -5594,13 +5687,14 @@ export default class Docs extends View {
               found: hit,
               taken: 66,
               right: [
-                this.dateOrCopy(
+                this.dateOrTools(
                   t,
                   doc,
                   `doc-${id}`,
                   (carded ? this.facts(t) : this.timed(t, this.facts(t), `when-${id}`, doc.at, `doc-${id}`)).child(
                     facts,
                   ),
+                  { moves: !hit },
                 ),
               ],
             }),
@@ -5677,6 +5771,8 @@ export default class Docs extends View {
       );
   }
   list(t, cx) {
+    this.pins = new Set(keptTabs());
+    this.keptSeen = localStorage.getItem("tabs.kept") ?? null;
     if (this.query !== this.typedOut && this.query !== this.typing) {
       const words = (this.typing = this.query);
       cx.timer.after(PAUSED, (cx) => {
@@ -5773,10 +5869,17 @@ export default class Docs extends View {
           .map(({ item }) => item.key)
           .concat(this.motion.folds.has("waiting") ? (this.cleared?.rows.map((d) => d.key) ?? []) : []),
       ),
-      still = (d) => !folding.has(d.key),
-      older = needs.filter((d) => !asksNow(askedAt(d)) && still(d));
+      still = (d) => !folding.has(d.key);
+    // One with a card has that for now, being higher up still.
+    const pins = searching ? [] : this.pinned(of, new Set(cards.map(({ item }) => item.key)), cx),
+      pinned = pins.filter(({ going }) => !going).map(({ item }) => item);
+    this.pinsUp = new Set(pinned.map((d) => d.key));
+    for (const { item, going } of pins) if (going) folding.add(item.key);
+    const older = needs.filter((d) => !asksNow(askedAt(d)) && still(d) && !this.pinsUp.has(d.key));
     // A row under Still waiting leaves the same way, and keeps its Undo until then. The last takes the heading with it.
-    const rows = searching ? [] : this.motion.leaving("older", older, cx, settled),
+    const rows = (searching ? [] : this.motion.leaving("older", older, cx, settled)).filter(
+        ({ item }) => !this.pinsUp.has(item.key),
+      ),
       waiting = rows.map(({ item }) => item);
     const [section] = searching
         ? []
@@ -5784,23 +5887,30 @@ export default class Docs extends View {
             done: () => false,
           }),
       emptied = this.cleared && !waiting.length;
-    const closing = cards.concat(rows).some(({ open }) => !open) || this.motion.folds.has("waiting");
+    const closing = cards.concat(rows, pins).some(({ open }) => !open) || this.motion.folds.has("waiting");
     for (const { item, going } of rows) if (going) folding.add(item.key);
     // One read or deleted elsewhere keeps its place under a pointer too. One that needs you now has gone to the cards.
-    const elsewhere = new Set(needs.map((d) => d.key)),
+    const elsewhere = new Set(needs.concat(pinned).map((d) => d.key)),
       stays = (name, docs) =>
         searching
           ? []
           : this.resting.keepAll(name, docs, (d) => d.key).filter((d) => !elsewhere.has(d.key) && still(d)),
-      working = stays("working", this.inProgress(listed).filter(still));
+      busy = searching ? [] : this.inProgress(listed.concat(pinned.filter((d) => !listed.includes(d)))),
+      working = stays(
+        "working",
+        busy.filter((d) => still(d) && !this.pinsUp.has(d.key)),
+      );
     for (const { key } of working) elsewhere.add(key);
-    const reading = stays("reading", updated.filter(still));
+    const reading = stays(
+      "reading",
+      updated.filter((d) => still(d) && !this.pinsUp.has(d.key)),
+    );
     for (const { key } of reading) elsewhere.add(key);
     if (closing && !this.hushed) {
       this.hushed = true;
       this.cards.reset();
     }
-    const holds = new Set([...needs, ...working, ...updated]),
+    const holds = new Set([...needs, ...pinned, ...working, ...updated]),
       rest = stays(
         "rest",
         listed.filter((d) => !holds.has(d) && !elsewhere.has(d.key) && still(d)),
@@ -5820,7 +5930,7 @@ export default class Docs extends View {
             state(),
           ).filter(({ doc }) => !only || aboutOf(doc).kind.id === only)
         : this.docsUnplaced()
-            .filter((d) => !needsYou(d, kept) && still(d))
+            .filter((d) => !needsYou(d, kept) && still(d) && !this.pinsUp.has(d.key))
             .sort((a, b) => b.at - a.at)
             .map((doc) => ({ doc }));
     const [best, others] = newest(found, IN_DAY);
@@ -5996,7 +6106,38 @@ export default class Docs extends View {
           },
         ]
       : [];
+    const pinnedPart = searching
+      ? []
+      : this.motion.leaving("pinned-part", pinned.length ? [{ key: "pinned" }] : [], cx, { done: () => false });
+    const howOf = (doc) => ({ asks: needsYou(doc, kept) || this.marked.has(doc.key), works: busy.includes(doc) });
     const parts = [
+      ...pinnedPart.map(({ open }) => ({
+        key: "pinned",
+        body: v_flex().children(
+          this.motion.folded("pinned-part-pinned", open, () => [
+            v_flex()
+              .pt(space)
+              .children(
+                this.foldable(
+                  t,
+                  "pinned",
+                  "Pinned",
+                  pinned.length,
+                  () => [
+                    v_flex()
+                      .mt(-2)
+                      .children(
+                        pins.flatMap(({ item, open }) =>
+                          this.motion.folded(`pinned-${item.key}`, open, () => [this.line(t, item, howOf(item))], 2),
+                        ),
+                      ),
+                  ],
+                  { dot: pinned.some((d) => needsYou(d, kept)) },
+                ),
+              ),
+          ]),
+        ),
+      })),
       ...(emptied && !searching
         ? gone()
         : section
@@ -6031,7 +6172,7 @@ export default class Docs extends View {
                 reading,
                 (docs) => lines(docs, false),
                 t.unread,
-                updated.filter((d) => still(d) && !working.includes(d)).length,
+                updated.filter((d) => still(d) && !working.includes(d) && !this.pinsUp.has(d.key)).length,
               ),
             },
           ]
@@ -6078,6 +6219,7 @@ export default class Docs extends View {
         counts: Boolean(counts),
         cards: cards.filter(({ open }) => open).map(({ item }) => item),
         under: folds !== null || away ? [folds || "", away || ""].filter((says, i) => says || !i) : [],
+        pinned: pinned.map((doc) => ({ doc, ...howOf(doc) })),
         waiting,
         working,
         reading,
