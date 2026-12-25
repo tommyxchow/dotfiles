@@ -333,6 +333,7 @@ const ACTS = `export const ACTS = {
     cx.notify();
     return () => Boolean(ids[at]) && inbox.drawnOpen === ids[at];
   },
+  requests: (view, [many], cx) => { for (const id of ["next", "today", "earlier"]) view.home.list.show(id, many); cx.notify(); },
   marker: (view, _args, cx) => { view.marking = { on: true, shape: "ink" }; view.pen ??= view.penOut?.(cx); cx.notify(); },
   jump: (view, [share], cx) => { const doc = view.doc(), heads = doc.blocks.flatMap((b, i) => (b.kind === "h2" ? [i] : [])); view.jump(doc, heads[Math.floor((heads.length - 1) * share)], cx); },
 };
@@ -798,6 +799,16 @@ export const SWEEPS = [
     first: [{ name: "", what: "run", args: ["tc-docs.press=home"], key: null }],
   },
   { name: "Over Home", page: "home", x: [470, 1880], y: [120, 1000], of: ["tc-docs", "tc-docs rows"], first: [HOME] },
+  // As with every group of them opened to its end on a long day.
+  {
+    name: "Over many requests on Home",
+    page: "home",
+    x: [470, 1300],
+    y: [120, 1000],
+    of: ["tc-docs", "tc-docs rows"],
+    first: [HOME, { name: "", what: "requests", args: [80], key: "home" }],
+    last: [{ name: "", what: "requests", args: [0], key: "home" }],
+  },
   {
     name: "Over the Agents page",
     page: "home",

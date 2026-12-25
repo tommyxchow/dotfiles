@@ -79,10 +79,17 @@ export async function homePage({ page = "home", width = 1490, height = 1000, now
     },
     // Each part is a view of its own, told of what it shows right after the page's draw, and drawn then.
     draw = () => {
-      const el = docs.render(cx),
-        { views } = docs.home;
-      views.settle(cx);
-      for (const id of views.draws.keys()) void views.views.get(id)?.entity[RAW].children;
+      const el = docs.render(cx);
+      // A part can have rows with a view of their own in turn.
+      const settle = (views) => {
+        views.settle(cx);
+        for (const id of views.draws.keys()) {
+          const own = views.views.get(id);
+          void own?.entity[RAW].children;
+          if (own?.motion.rows) settle(own.motion.rows);
+        }
+      };
+      settle(docs.home.views);
       return el;
     };
   await settle();

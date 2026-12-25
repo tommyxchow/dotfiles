@@ -2496,6 +2496,88 @@ test("a closed request is one line, and one that needs you says what to do witho
   assert.match(row(4), /^Ask 4Answered/);
 });
 
+test("a request far down an opened group works as one at its top does", async () => {
+  const page = await mod({
+      ...shared(CLEAR, work()),
+      asked: Array.from({ length: 48 }, (_, i) => want(i + 1, "next", 2 * HOUR, { more: `Because of ${i + 1}` })),
+      height: 900,
+    }),
+    finish = waited(page);
+  page.click("asked-group-next");
+  finish();
+  page.draw();
+  const { rows } = page.it.views.views.get("asked").motion;
+  assert.ok(rows.views.size > 10, "each has a view of its own");
+  assert.doesNotMatch(text(page.at("asked-15")), /Because/);
+  page.click("asked-15");
+  assert.match(text(page.at("asked-15")), /Because of 15/);
+  assert.doesNotMatch(text(page.at("asked-14")), /Because/);
+  page.click("asked-15");
+  rows.views.get("asked-15").motion.folds.clear(); // It has folded away.
+  assert.doesNotMatch(text(page.at("asked-15")), /Because/);
+
+  page.click("asked-15");
+  rows.views.get("asked-15").motion.sizes.set("asked-15", 80); // As Herdr measured it.
+  page.click("asked-15-drop");
+  assert.equal(page.it.views.views.get("asked").motion.sizes.get("asked-15"), 80, "it folds from as tall as it was");
+  assert.match(text(page.at("asked-15")), /Not needed.*Undo/);
+  assert.equal(rows.views.has("asked-15"), false, "the list has it until it's gone");
+  page.click("asked-15-undo");
+  assert.doesNotMatch(text(page.at("asked-15")), /Undo|Because/);
+
+  page.show("agents");
+  page.draw();
+  page.show("home");
+  page.click("asked-group-next");
+  finish();
+  page.draw();
+  assert.equal(page.at("asked-15"), null);
+  assert.equal(rows.views.size, 0);
+});
+
+test("a request with a view of its own is drawn again for what it says, and takes the room it has", async () => {
+  const asked = Array.from({ length: 24 }, (_, i) => want(i + 1, "next", 2 * HOUR, { copy: "words" })),
+    page = await mod({ ...shared(CLEAR, work()), asked, height: 900 }),
+    finish = waited(page);
+  page.click("asked-group-next");
+  finish();
+  page.draw();
+  const { rows } = page.it.views.views.get("asked").motion,
+    look = () => {
+      page.draw();
+      return rows.draws.get("asked-9").look;
+    };
+  const at = look();
+  assert.equal(look(), at);
+  asked[8] = { ...asked[8], title: "Another title" };
+  const titled = look();
+  assert.notEqual(titled, at);
+  page.docs.width = 600;
+  assert.notEqual(look(), titled);
+
+  // One that waits for its view has the room its lines take.
+  asked[8] = { ...asked[8], title: "a long title ".repeat(12).trim() };
+  const { row } = rows,
+    tall = new Map();
+  rows.row = (t, id, draw, more) => {
+    tall.set(id, more.tall);
+    return row.call(rows, t, id, draw, more);
+  };
+  page.draw();
+  assert.equal(tall.get("asked-9"), null, "one with a view needs none");
+  rows.away(page.cx);
+  page.draw();
+  assert.ok(tall.get("asked-9") > tall.get("asked-10") && tall.get("asked-10") > 0);
+
+  // Folding the group lets go of the row's view, and its timers with it.
+  page.click("asked-9");
+  const calls = [];
+  page.it.onPage = ((was) => (press) => (calls.push(press), was(press)))(page.it.onPage);
+  page.cx.write_to_clipboard = () => {};
+  page.click("asked-9-copy");
+  assert.equal(calls.length, 1);
+});
+
 test("a group's heading opens the rest of it, a few more with each press, and folds it again", async () => {
   const { askedIn } = await loadMod("tc-docs/home-asked.js"),
     page = await mod({

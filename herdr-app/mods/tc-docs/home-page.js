@@ -497,6 +497,7 @@ export class HomePage {
     return {
       ...view,
       motion,
+      onPage,
       show: (id) => onPage((cx) => view.show(id, cx)),
       follow: (link) => onPage((cx) => view.follow(link, cx)),
       menu: (rows, e) => onPage((cx) => view.menu(rows, e, cx)),

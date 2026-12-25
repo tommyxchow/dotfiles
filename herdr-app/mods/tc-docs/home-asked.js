@@ -22,6 +22,7 @@ import { TEXT } from "./shared/look.js";
 import { foldArrow, shy } from "./shared/motion.js";
 import { stateMark } from "./shared/work-states.js";
 import { inProject, placeOf, projectOf } from "./shared/projects.js";
+import { rowsIn } from "./shared/row-views.js";
 import { tipOn } from "./shared/tip.js";
 import { askGroup } from "./shared/today.js";
 import { SETTLES } from "./asked-settled.js";
@@ -206,8 +207,17 @@ function cameOf(more, room, whole, most = LINES_MOST) {
   return { paragraphs: shown.length ? shown : [wordLines(sentences(more)[0], LEAD, room, most)], all: false };
 }
 
-export function asked(t, view) {
+// `whole` is the list's own theme and motion. What a press on "20 more" adds has a view for each row, which `t` is then for: with 80 of
+// them every move of the pointer drew them all, for 19 ms.
+export function asked(whole, view) {
+  const rows = view.onPage ? rowsIn(whole.motion) : null; // Not before the list has a view of its own.
+  if (!rows || (!view.list.more.size && !rows.views.size)) return drawn(whole, view);
+  return rows.drawing(whole.motion.cx, () => drawn(whole, view, rows));
+}
+function drawn(whole, view, rows = null) {
   const { looked, list, at } = view,
+    t = whole,
+    moves = (id) => t.motion.folds.has(id) || Boolean(rows?.views.get(id)?.motion.folds.has(id)),
     kept = view.held.asks ?? view.log.asks,
     asks = list.settled.over(kept, view.log.asks, (number) => t.motion.folds.has(`asked-${number}-gone`));
   if (!asks.length) return null;
@@ -217,7 +227,7 @@ export function asked(t, view) {
       list.show(id, 0);
     }
   for (const number of [...list.whole])
-    if (!list.open.has(number) && !t.motion.folds.has(`asked-${number}`)) list.whole.delete(number);
+    if (!list.open.has(number) && !moves(`asked-${number}`)) list.whole.delete(number);
   const words = at.main - MARK - GAP,
     sessions = running(),
     groups = askedIn(asks, looked, at.rows.asked, list.more);
@@ -236,16 +246,14 @@ export function asked(t, view) {
     return { name: doc?.title ?? linkName(file) };
   };
   const sizes = [];
-  const row = (ask) => {
-    const id = `asked-${ask.number}`,
-      gone = ask.settled,
-      open = !gone && list.open.has(ask.number),
+  // What a row says while it's shut, and how much room that leaves its words.
+  const factsOf = (ask) => {
+    const gone = ask.settled,
       isYours = ask.stands === "needs-you",
       isNew = looked.isNew(ask),
       its = sessions.get(ask.by),
       project = projectOf({ name: ask.by }),
       whom = ask.stands === "working" && ask.by ? called(ask.by, its?.address) : null, // The only ones that say who.
-      links = ask.links.slice(0, ASK_LINKS_MOST),
       // What its heading doesn't say.
       tail = [
         isYours && !project && placeOf(null),
@@ -265,6 +273,19 @@ export function asked(t, view) {
       hasPx = fits ? Math.min(WHOM_MOST, namedPx(has, who)) : 0,
       isWhole = fits && namedPx(has, who) <= WHOM_MOST,
       when = day(sinceOf(ask)); // At the edge, as when a thing shipped is, till the arrow takes its place.
+    const isNews = looked.isNews(ask),
+      last = gone ? textPx("Undo", TEXT) + 20 : Math.max(WHEN, textPx(when, TEXT)),
+      ends = tail.reduce((sum, one) => sum + textPx(one, TEXT) + 8, last + 10 + (hasPx ? hasPx + 8 : 0)),
+      own = isNews ? (words - ends - NEW - 8) / MEDIUM : words - ends;
+    return { isYours, isNew, isNews, its, project, whom, tail, waits, who, has, hasPx, isWhole, when, last, own };
+  };
+  const row = (ask, t = whole) => {
+    const { isYours, isNew, isNews, its, project, whom, tail, waits, who, has, hasPx, isWhole, when, last, own } =
+        factsOf(ask),
+      id = `asked-${ask.number}`,
+      gone = ask.settled,
+      open = !gone && list.open.has(ask.number),
+      links = ask.links.slice(0, ASK_LINKS_MOST);
     const press = (cx) => {
       if (!open) {
         looked.open(ask);
@@ -274,15 +295,22 @@ export function asked(t, view) {
       t.motion.fold(id, !open, cx);
     };
     // Nobody is on these two yet, so you can take one off the list yourself.
-    const settle = (as) => (cx) => {
-      if (list.open.has(ask.number)) t.motion.fold(id, false, cx);
+    const settling = (as) => (cx) => {
+      // It's drawn in the list from here on, which hasn't seen how tall it is.
+      if (list.open.has(ask.number)) {
+        whole.motion.sizes.set(id, t.motion.sizes.get(id));
+        whole.motion.fold(id, false, cx);
+      }
       list.turn(ask.number, false);
       list.settled.settle(ask, as, cx, (cx) => {
         for (const part of [id, `asked-group-${waitsFor(ask) ? "later" : ask.stands}`])
-          t.motion.fold(`${part}-gone`, false, cx);
+          whole.motion.fold(`${part}-gone`, false, cx);
       });
       cx.notify();
     };
+    // On the page, since the row's own view and its timers go once it's settled or the group folds.
+    const onList = (press) => (t === whole ? press : () => view.onPage(press));
+    const settle = (as) => onList(settling(as));
     const settles =
       isYours || ask.stands === "next"
         ? [
@@ -290,7 +318,7 @@ export function asked(t, view) {
             { id: `${id}-done`, label: "Mark as done", action: settle("done") },
           ]
         : [];
-    const copies = (cx) => {
+    const copies = onList((cx) => {
       cx.write_to_clipboard(ask.copy);
       list.copied = ask.number;
       cx.notify();
@@ -298,7 +326,7 @@ export function asked(t, view) {
         if (list.copied === ask.number) list.copied = null;
         cx.notify();
       });
-    };
+    });
     const buttons = (shown) => {
       const found = links.map(known),
         labels = linkLabels(
@@ -430,26 +458,22 @@ export function asked(t, view) {
       ];
     };
     // One you open still has a new one's room, so its lines stay as they are.
-    const isNews = looked.isNews(ask),
-      // What stands at the edge, of an open one too, till the pointer brings the arrow there.
-      atRest = div().whitespace_nowrap().child(when),
-      last = gone ? textPx("Undo", TEXT) + 20 : Math.max(WHEN, textPx(when, TEXT)),
-      ends = tail.reduce((sum, one) => sum + textPx(one, TEXT) + 8, last + 10 + (hasPx ? hasPx + 8 : 0)),
-      own = isNews ? (words - ends - NEW - 8) / MEDIUM : words - ends;
+    const atRest = div().whitespace_nowrap().child(when); // What stands at the edge, of an open one too, till the pointer brings the arrow there.
     const titled = wordLines(ask.title, LEAD, own, WHOLE),
       lines = [
         ...titled.map((line) => drawnPx(line, LEAD) * (isNew ? MEDIUM : 1)),
         ...todos.map((line) => drawnPx(line, LEAD)),
       ];
-    sizes.push({
-      inset: MARK + GAP,
-      lines,
-      titles: lines.length,
-      end: drawnPx(when, TEXT) + (hasPx ? hasPx + 8 : 0),
-      up: PAD,
-      low: PAD + SENTENCE * Math.max(0, todo.paragraphs.length - 1),
-      size: LEAD,
-    });
+    if (t === whole)
+      sizes.push({
+        inset: MARK + GAP,
+        lines,
+        titles: lines.length,
+        end: drawnPx(when, TEXT) + (hasPx ? hasPx + 8 : 0),
+        up: PAD,
+        low: PAD + SENTENCE * Math.max(0, todo.paragraphs.length - 1),
+        size: LEAD,
+      });
     const title = titled.map((line) =>
       div()
         .h(LINE)
@@ -529,6 +553,23 @@ export function asked(t, view) {
       );
     return gone ? t.motion.folded(`${id}-gone`, !ask.leaves, () => [el]) : [el];
   };
+  // One that's shut looks the same until something of this changes. One that needs you shows its answer shut too, and one you let go of folds away with the list.
+  const apart = (ask) => {
+    if (!rows || ask.settled || ask.stands === "needs-you") return row(ask);
+    const id = `asked-${ask.number}`,
+      facts = factsOf(ask),
+      { its, ...says } = facts,
+      isShut = !list.open.has(ask.number) && !moves(id);
+    return [
+      rows.row(t, id, (t) => v_flex().children(row(ask, t)), {
+        look: isShut ? JSON.stringify([ask, says, its?.address, words]) : null,
+        tall:
+          rows.views.has(id) && !rows.isOld(id)
+            ? null
+            : 2 * PAD + LINE * wordLines(ask.title, LEAD, facts.own, WHOLE).length,
+      }),
+    ];
+  };
   const group = ({ id, name, mark, many, open, first, shown, next, left, news }) => {
     const by = `asked-group-${id}`,
       past = shown.length > first,
@@ -579,10 +620,10 @@ export function asked(t, view) {
           )
           .children(opens ? [foldArrow(t, by, extra)] : []),
       )
-      .children(shown.slice(0, first).flatMap(row))
+      .children(shown.slice(0, first).flatMap((ask) => row(ask)))
       .children(
         t.motion.folded(by, extra, () => [
-          ...shown.slice(first).flatMap(row),
+          ...shown.slice(first).flatMap(apart),
           ...(next > 0
             ? [
                 h_flex()

@@ -10,6 +10,9 @@ import { dress } from "./look.js";
 import { Motion, NEXT } from "./motion.js";
 import { Tips } from "./tip.js";
 
+// The rows of a long list that is itself in a row, like your requests on Home, each a view of its own too. They go when that one does.
+export const rowsIn = (motion) => (motion.rows ??= new RowViews());
+
 // How much of its 50ms a draw may take before what's left of it waits, as a page's pieces have it (page.js).
 const ENOUGH = 20;
 const MENDS_MS = 10_000,
@@ -174,6 +177,7 @@ export class RowViews {
     for (const [id, own] of this.views) {
       if (!own.drawn || own.old) continue;
       own.old = true;
+      own.motion?.rows?.away(cx);
       if (own.kept) cx.notify(own.entity);
     }
   }
@@ -201,6 +205,16 @@ export class RowViews {
     cx.timer.after(NEXT, (cx) => this.settle(cx));
   }
 
+  // Lets go of all of them, for a list in a row that goes itself.
+  drop() {
+    for (const own of this.views.values()) {
+      own.gone = true;
+      own.motion?.letGo();
+      own.motion?.rows?.drop();
+      own.entity.release();
+    }
+    this.views.clear();
+  }
   // Puts out the kept ones, or `all`. For when another page shows, which draws none of these.
   putOut(all = false) {
     for (const id of all ? this.views.keys() : this.keeps) this.out(this.views.get(id));
@@ -208,7 +222,8 @@ export class RowViews {
   // Puts out what's lit in one and takes down its tooltip. It's drawn again as it comes back.
   out(own) {
     if (!own?.motion) return;
-    const { over, tips } = own.motion;
+    const { over, tips, rows } = own.motion;
+    rows?.putOut(true);
     if (!over.size && !tips?.over.size && !tips?.warm) return;
     own.motion.away();
     tips?.away();
@@ -256,6 +271,7 @@ export class RowViews {
         else if (left && !left.gone) cx.notify(left.entity);
       }
       own.motion?.letGo();
+      own.motion?.rows?.drop();
       own.entity.release();
       this.views.delete(id);
     }

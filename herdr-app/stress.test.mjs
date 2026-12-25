@@ -229,6 +229,7 @@ test("only the screens a change draws are timed, and none for a test or a script
   assert.deepEqual(names("mods/tc-files/main.js"), ["Over Files"]);
   assert.deepEqual(names("mods/tc-docs/home-hq.js"), [
     "Over Home",
+    "Over many requests on Home",
     "Over the Agents page",
     "Over the agents' table",
     "Opening a row on Home",
