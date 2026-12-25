@@ -979,7 +979,7 @@ export const SWEEPS = [
   // Each spot is pressed twice, so all is back as it was: Spaces, and then the agents at work.
   {
     name: "Folding in the sidebar",
-    presses: [153, 153, 405, 405].map((y) => [62, y]),
+    presses: [170, 170, 430, 430].map((y) => [62, y]),
     of: ["tc-side agents", "tc-side spaces", "tc-side rows"],
   },
   // What isn't started, and then what's worked on.
