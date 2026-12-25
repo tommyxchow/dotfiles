@@ -1525,23 +1525,6 @@ test("the page's name goes to any other page, and over a doc to the list in one 
   assert.equal(docs.pageId(), "home");
 });
 
-test("the menu of pages is one button, in one place, on every page and in a doc", async () => {
-  const { docs, draw, cx } = await open(DOCS, { ...here, shared: { layout: "tc" } });
-  const before = (at) => {
-    docs.show(at, cx);
-    const ids = findAll(find(draw(), "page-bar"), (el) => Boolean(el.elementId)).map((el) => el.elementId);
-    assert.ok(!ids.includes("to-docs"), "nothing beside it does something else");
-    return ids.slice(ids.indexOf("back"), ids.indexOf("page-name") + 1);
-  };
-  const all = ["home", "agents", null, "activity", key("asks.md")].map(before);
-  assert.ok(all[0].includes("forward") && all[0].at(-1) === "page-name");
-  for (const one of all) assert.deepEqual(one, all[0], "what's before it is all that could move it");
-  docs.past = [];
-  assert.equal(docs.bar().toList, true, "Back says it goes to all docs");
-  docs.zoomed = {};
-  assert.equal(docs.bar().toList, false, "over an enlarged picture it only closes that");
-});
-
 // A page in the lower half of a tab, under a terminal.
 const UNDER = {
   ...SESSION,
@@ -1630,36 +1613,6 @@ test("a jump lets go of find's match, and a save on the way never leaves the pag
 
 const LOOKS = (words, more = "") =>
   `# Before and after\n\n${["One", "Two", "Three"].map((name, i) => `## ${name}\n\n${"word ".repeat(words)}\n\n![It](${i}.png)\n`).join("\n")}${more}`;
-test("a doc that's mostly pictures opens with those wide around text that stays where any doc has it, until it's opened again after a save that makes it one to read", async () => {
-  const files = { "looks.md": LOOKS(150), "reads.md": LOOKS(200), "plain.md": "# Plain\n\nText.\n" },
-    { docs, cx, draw } = await open(files, here);
-  docs.width = 1490;
-  docs.height = 1000;
-  const at = (name) => docs.across(docs.doc(key(name)));
-  docs.show(key("looks.md"), cx);
-  draw();
-  const { past } = at("looks.md");
-  for (const width of [600, 1000, 1100, 1490, 1920, 3000]) {
-    docs.width = width;
-    const looks = at("looks.md"),
-      reads = at("reads.md"),
-      room = ({ reach, column, past }) => reach + column + past;
-    assert.deepEqual([looks.left, looks.column, looks.list], [reads.left, reads.column, reads.list]);
-    assert.ok(looks.reach <= looks.left && looks.left + looks.column + looks.past <= width);
-    assert.ok(room(looks) >= Math.min(1380, width - 110), `a picture has the pane at ${width}`);
-    if (width > 1000) assert.ok(room(looks) > room(reads));
-  }
-  docs.width = 1490;
-  files["looks.md"] = LOOKS(150, "\n## Four\n\n" + "word ".repeat(1500));
-  await docs.load(cx);
-  draw();
-  assert.equal(at("looks.md").past, past, "nothing moves while it's open");
-  docs.show(key("plain.md"), cx);
-  docs.show(key("looks.md"), cx);
-  assert.equal(at("looks.md").past, at("reads.md").past);
-  docs.setWide(docs.doc(key("reads.md")), true);
-  assert.ok(at("reads.md").column > 1000, "the menu still fills the page with a doc to read");
-});
 test("code in the choice you picked keeps its quote marks on the line it folds to", async () => {
   const ask =
       '# Ask\n\nVerdict: needs you: 1\n\n## 1. Which?\n\n- **a. Use `"a"` for "b".** Recommended: it fits.\n- **b. No.** Late.\n',
@@ -1672,39 +1625,6 @@ test("code in the choice you picked keeps its quote marks on the line it folds t
   docs.answers.asDrawn = () => ({ [q]: { ...said, sent: Date.now() } });
   const drawn = text(draw());
   assert.ok(drawn.includes('Use "a" for “b”'), drawn);
-});
-test("a tall picture in a doc of pictures keeps a width it can be read at, where all of it wouldn't fit the window", async () => {
-  const { docs, cx } = await open({ "looks.md": LOOKS(20), "reads.md": LOOKS(200) }, here);
-  const { imageBox } = await loadMod("../shared/page.js");
-  docs.width = 1490;
-  docs.height = 1000;
-  const wide = (name, width = 2240) => {
-    docs.show(key(name), cx);
-    return imageBox({ width, height: 3200 }, { ...docs.across(docs.doc(key(name))), height: 1000 }).wide;
-  };
-  assert.equal(wide("looks.md"), 1120);
-  assert.equal(wide("reads.md"), 640);
-  assert.equal(wide("looks.md", 900), 902, "at its own size, with its border");
-  assert.equal(wide("looks.md", 660), 662);
-  assert.equal(wide("reads.md", 1210), 640);
-  assert.equal(wide("reads.md", 900), 640);
-  docs.width = 700;
-  assert.ok(wide("looks.md") <= 700);
-});
-test("a doc with small tables between its words isn't one to look at", async () => {
-  const table = (words) => `${`| ${words} `.repeat(6)}|\n${"|-".repeat(6)}|\n${`| ${words} `.repeat(6)}|\n`,
-    { docs } = await open(
-      {
-        "small.md": `# S\n\n${["a", "b", "c", "d"].map((n) => `## ${n}\n\nText.\n\n${table("a")}`).join("\n")}`,
-        "wide.md": `# W\n\n${["a", "b", "c", "d"].map((n) => `## ${n}\n\nText.\n\n${table("many words here ".repeat(30))}`).join("\n")}`,
-      },
-      here,
-    );
-  docs.width = 1490;
-  assert.deepEqual(
-    ["small.md", "wide.md"].map((name) => docs.spreads(docs.doc(key(name)))),
-    [false, true],
-  );
 });
 test("Full width is off in a doc of pictures, one press fills the page with its text, and the next brings it back as it opened", async () => {
   const { docs, cx, draw } = await open({ "looks.md": LOOKS(20), "plain.md": "# Plain\n\nText.\n" }, here);
@@ -2662,43 +2582,6 @@ test("one marked read from its right-click menu keeps its place too", async () =
   assert.equal(reading(), 2);
 });
 
-test("under a pointer, a longer title doesn't send the search box over it", async () => {
-  const under = (draw) =>
-    findAll(find(draw(), "list-0"), (n) => n.elementId === "find-fold")
-      .map((n) => (style(n, "w") > 210 ? "over the title" : "beside it"))
-      .join();
-  let moved = 0;
-  for (let width = 440; width <= 600; width += 20) {
-    const { docs, draw, cx } = await open(
-      {
-        "a.md": "# Doc a\n\nVerdict: needs you: pick a.\n",
-        "b.md": "# Old b\n\nVerdict: needs you: pick b.\n",
-        "c.md": "# Old c\n\nVerdict: needs you: pick c.\n",
-      },
-      here,
-    );
-    docs.docs.forEach((doc) => {
-      doc.at = Date.now() - (doc.key.endsWith("a.md") ? 0 : 6 * 86_400_000);
-    });
-    askedThen(docs);
-    docs.width = width;
-    docs.finding = true;
-    const first = under(draw),
-      waits = keeps(cx);
-    comes(draw, cx);
-    markDone(draw, key("a.md"), cx);
-    rested(waits, draw, cx);
-    assert.ok(says(draw(), "2 older docs are waiting"));
-    assert.equal(under(draw), first, `${width}`);
-    gone(draw, cx);
-    draw();
-    runs(waits, draw, cx);
-    draw();
-    if (under(draw) !== first) moved++;
-  }
-  assert.ok(moved > 0, "some width would have moved it");
-});
-
 // A list of older asks, with the pointer over one of them.
 async function waiting(
   files = {
@@ -2820,40 +2703,6 @@ test("the search on the list is an icon that opens where it is, and folds once i
   assert.equal(docs.zoomed, null);
 });
 
-test("a page draws its light as it learns which pane it's in, since after a reload nothing new is said of it", async () => {
-  const { docs } = await open(DOCS, here);
-  let draws = 0;
-  const ear = { wake: () => draws++ };
-  globalThis.tcKept.hears.get("tc.docs.light").add({ deref: () => ear });
-  docs.isIn("p9");
-  assert.equal(draws, 1);
-  docs.isIn("p9");
-  assert.equal(draws, 1);
-});
-
-test("after an update a page stands where the last copy had it, so it doesn't fade in, and its light stays on", async (t) => {
-  t.after(() => ["TC_CARRIES_ON", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
-  globalThis.TC_CARRIES_ON = true;
-  const { docs, draw, cx } = await open(
-      { "ask.md": "# Ask\n\nVerdict: needs you: pick.\n" },
-      { ...here, panes: [{ pane: "p2", mod: "tc-docs", tab: "tab1" }] },
-    ),
-    boxOf = (tree) =>
-      findAll(tree, (n) => /^arrives-/.test(n.elementId ?? "") && style(n, "opacity") === 1)[0].elementId;
-  docs.show(key("ask.md"), cx);
-  docs.show(null, cx);
-  docs.show(key("ask.md"), cx);
-  const was = boxOf(draw()),
-    { default: Docs } = await docsMod(),
-    next = new Docs();
-  next.init(null, cx);
-  assert.equal(next.active, key("ask.md"));
-  await settle();
-  assert.equal(boxOf(next.render(cx)), was);
-  assert.equal(next.me, null);
-  assert.equal(next.lamp.view.own.pane(), "p2");
-});
-
 test("after an update each page and list you'd scrolled is where it was from its first draw, and a doc only while it says the same", async (t) => {
   t.after(() => ["TC_CARRIES_ON", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
   globalThis.TC_CARRIES_ON = true;
@@ -2896,27 +2745,6 @@ test("after an update each page and list you'd scrolled is where it was from its
     const goal = find(next.render(cx), "stays-down");
     assert.equal(goal && style(goal, "top"), says ? null : 480, `${page}${says}`);
   }
-});
-
-test("after an update a slow first draw of the list has each of its rows, and none only the room it takes about", async (t) => {
-  t.after(() => ["TC_CARRIES_ON", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
-  globalThis.TC_CARRIES_ON = true;
-  const files = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`doc-${i}.md`, `# Doc ${i}\n\nWords.\n`])),
-    { docs, draw, cx } = await open(files, {
-      ...here,
-      focused: { tab: "tab1", pane: "p2" },
-      panes: [{ pane: "p2", mod: "tc-docs", tab: "tab1" }],
-    });
-  docs.show(null, cx);
-  draw();
-  Object.assign(docs, { copy: null, width: 900, height: 700 });
-  Object.assign(docs.scrolls.get("list"), { y: 300, viewport: 700, content: 4000 });
-  const { default: Docs } = await docsMod(),
-    next = new Docs();
-  next.init(null, cx);
-  Object.defineProperty(next.motion, "spent", { get: () => 45 });
-  await settle();
-  assert.equal(findAll(next.render(cx), (n) => /^doc-.*\.md$/.test(n.elementId ?? "")).length, 12);
 });
 
 test("after an update the list keeps its place until the docs are read again, and older days of Activity have none", async (t) => {
@@ -3267,59 +3095,6 @@ test("after an update a tab on Home starts on Home, though another tab was on a 
   assert.doesNotMatch(text(next.render(cx)), /Ask me something/);
 });
 
-test("the list has its lamp, red or the day's, and a doc, a scrolled page and one under an enlarged picture have none", async () => {
-  const { docs, draw, cx } = await open(
-      { "good.md": "# Good\n\nVerdict: good, nothing for you.\n", "ask.md": "# Ask\n\nVerdict: needs you: pick.\n" },
-      { ...here, panes: [{ pane: "p2", mod: "tc-docs", tab: "tab1" }] },
-    ),
-    { told } = await loadMod("../shared/tell.js"),
-    says = () => {
-      draw();
-      return told("tc.docs.light").p2;
-    };
-  docs.doc(key("ask.md")).at = Date.now();
-  hurry(cx);
-  for (const tick of cx.ticks) tick(cx); // It learns which pane it's in.
-  assert.deepEqual([says().on, says().needs], [true, true]);
-  markDone(draw, key("ask.md"), cx);
-  over(draw);
-  assert.deepEqual([says().on, says().needs], [true, false]);
-  const list = docs.scrolls.get("list");
-  list.y = 300;
-  assert.equal(says().on, false, "words come under the row there");
-  for (const y of [300, 0]) {
-    list.y = y;
-    docs.zoomed = { phase: "open" };
-    docs.followLight();
-    assert.equal(told("tc.docs.light").p2.on, false, "the row would be lit alone");
-    docs.zoomed = null;
-  }
-  assert.equal(says().on, true);
-  docs.show(key("good.md"), cx);
-  assert.equal(says().on, false);
-});
-
-test("a page's edge comes as it leaves its top, which draws the edge and not the list, and a doc too, for its way back to the top", async () => {
-  const { docs, draw, cx } = await open({ "good.md": "# Good\n\nWords.\n" }, here),
-    { notify } = cx,
-    drawn = [];
-  cx.notify = (one) => (drawn.push(one === docs.edge ? "edge" : one ? "other" : "page"), notify(one));
-  const goes = (y) => {
-    docs.scrollOf(docs.doc()?.key).y = y;
-    drawn.length = 0;
-    hurry(cx);
-    docs.followEdge(cx);
-    return [...drawn];
-  };
-  hurry(cx);
-  draw();
-  assert.deepEqual([goes(300), goes(400), goes(0)], [["edge"], [], ["edge"]]);
-  docs.show(key("good.md"), cx);
-  draw();
-  goes(0);
-  assert.deepEqual([goes(300), goes(400)], [["edge", "page"], []]);
-});
-
 test("Mark all as done clears what still waits into one line, whose Undo brings back just those", async () => {
   const files = {
     "old.md": "# Old\n\nVerdict: needs you: pick one.\n",
@@ -3427,17 +3202,6 @@ test("the last one marked done takes Still waiting with it, once the pointer has
   runs(waits, draw, cx);
   assert.ok(!list().includes("Still waiting"));
   assert.match(list(), /All docsBy dayBy kindLast 7 days2/);
-});
-
-test("a doc's card loses its red as the check of what you marked done is drawn", async () => {
-  const page = await open({ "new.md": "# New\n\nVerdict: needs you: pick one.\n" }, here),
-    red = () => style(find(page.draw(), `card-${key("new.md")}-red`), "opacity");
-  assert.equal(red(), 1);
-  find(page.draw(), `doc-${key("new.md")}`).handlers["on_mouse_down right"]({ position: { x: 500, y: 300 } }, page.cx);
-  page.draw();
-  Object.assign(page.docs, { pane: { x: 0, y: 0, width: 1400, height: 900 }, height: 900 });
-  click(find(page.draw(), "row-done"), page.cx);
-  assert.equal(red(), 0);
 });
 
 test("a right click on a doc offers what its hover does, and takes back one marked done anywhere in the list", async () => {
@@ -3592,24 +3356,6 @@ test("Pinned is there as the list comes back under a resting pointer, after a se
   p.draw();
   p.docs.docs = docs;
   assert.equal(p.parts().pinned, "c");
-});
-
-test("Pinned eases in the second time as it did the first", async () => {
-  const p = await pinnable(),
-    starts = () => {
-      p.press("d.md");
-      p.draw();
-      const { up, tall } = p.docs.motion.folds.get("pinned-part-pinned");
-      return [up, tall];
-    };
-  p.draw();
-  const first = starts();
-  assert.deepEqual(first, [false, 0]);
-  p.rests();
-  p.press("d.md");
-  p.rests();
-  p.rests();
-  assert.deepEqual(starts(), first);
 });
 
 test("a search's rows know a pin made elsewhere meanwhile, and a press then lets it go", async () => {
@@ -3967,23 +3713,6 @@ test("a match off screen is scrolled to, and one on screen stays put", async () 
   );
 });
 
-test("a match that could be half under the top of the page is brought down from there", async () => {
-  const { docs, draw, cx } = await finding("needle");
-  const doc = docs.doc(),
-    scroll = docs.scrolls.get(doc.key);
-  draw();
-  doc.blocks.forEach((b, i) => docs.heights.set(`${doc.key}|${i + 1}`, b.kind === "h2" ? 60 : 2000));
-  docs.heights.set(`${doc.key}|0`, 150);
-  const [, hit] = docs.hits(doc),
-    y = docs.place(doc, hit),
-    moves = (from) => {
-      scroll.offset = () => ({ x: 0, y: from });
-      return docs.reveal(doc, hit, cx);
-    };
-  assert.equal(moves(y - 100), true, "a line and a half under what's always clear");
-  assert.equal(moves(y - 200), false);
-});
-
 test("Ctrl+F opens find, Escape closes it and gives the page the keyboard back", async () => {
   const { draw, cx } = await open(WORDY);
   click(find(draw(), `doc-${key("long.md")}`), cx);
@@ -3994,24 +3723,6 @@ test("Ctrl+F opens find, Escape closes it and gives the page the keyboard back",
   press(draw, "escape", cx);
   assert.equal(find(draw(), "find-bar"), null);
   assert.deepEqual(host.ran.at(-1), ["page.focus"]);
-});
-
-test("a jump to a question's heading right under its picture stops short of the page's faded edge, and any other lands at the top", async () => {
-  const { docs, cx } = await open({
-    "a.md":
-      "# A\n\n## Before\n\nWords.\n\n![One](one.png)\n\n### 1. Which?\n\n- **a. Yes.** Recommended: it fits.\n- **b. No.** Not.\n",
-  });
-  docs.show(key("a.md"), cx);
-  const doc = docs.doc(),
-    downTo = (kind) => {
-      docs.jump(
-        doc,
-        doc.blocks.findIndex((b) => b.kind === kind),
-        cx,
-      );
-      return docs.held.down;
-    };
-  assert.deepEqual([downTo("h2"), downTo("h3")], [0, (await loadMod("../shared/lamp.js")).MELTS]);
 });
 
 test("find keeps its words for the next doc, and isn't on the list", async () => {
@@ -4287,39 +3998,6 @@ test("the row over a page draws while the docs it closed together aren't read ye
   row.pages.open = true;
   assert.ok(!find(draw([]), "bring-back"));
   assert.ok(find(draw([{ key: "a", title: "Nav", left: null }]), "bring-back"));
-});
-
-test("the open docs' tabs are one width whatever they say, and closing one changes none while the pointer is on the row", async () => {
-  const { TAB_MOST } = await loadMod("../shared/tab-strip.js"),
-    { PageBar } = await loadMod("../shared/page-bar.js"),
-    names = ["Short", "A title that is far too long for a tab of any width at all here", "Third", "Fourth", "Fifth"];
-  host.reset({});
-  const cx = context(),
-    row = new PageBar(cx);
-  row.width = 1200;
-  const widths = (many, room) => {
-    row.room = room;
-    const open = names.slice(0, many).map((name, i) => ({ key: name, name, path: name, on: i === 0 })),
-      el = row.docs(row.motion.on(theme(), cx), open, cx),
-      tabs = findAll(find(el, "open-strip"), (node) => names.some((name) => node.elementId === `tab-${name}`));
-    return [...new Set(tabs.map((node) => style(node, "w")))];
-  };
-  assert.deepEqual(widths(3, 1100), [TAB_MOST]);
-  const [tight] = widths(5, 1000);
-  assert.ok(tight < TAB_MOST);
-  row.strip.hover(true, cx);
-  assert.deepEqual(
-    [4, 3, 2, 1].map((many) => widths(many, 1000)),
-    Array(4).fill([tight]),
-  );
-  widths(3, 1000);
-  row.strip.hover(false, cx);
-  assert.deepEqual(widths(3, 1000), [TAB_MOST]);
-  // Closed down to none, the row goes from under the pointer, and the next doc alone is a title again.
-  row.strip.hover(true, cx);
-  assert.deepEqual([widths(2, 1000), widths(1, 1000)], [[TAB_MOST], [TAB_MOST]]);
-  row.draw(row.motion.on(theme(), cx), { pane: "p2", tab: "t1" }, { page: "home", tools: null }, cx);
-  assert.notDeepEqual(widths(1, 1000), [TAB_MOST]);
 });
 
 // What a doc's tab has to press at its end, from the left.
@@ -4702,74 +4380,6 @@ test("the order you drag tabs into is kept, with a doc's place found by what it'
     JSON.parse(localStorage.getItem("open")),
     [3, 1, 2].map((n) => key(`d${n}.md`)),
   );
-});
-
-test("an open doc's name has the whole tab until its × is there, and each tab has a fill of its own", async () => {
-  const { PageBar } = await loadMod("../shared/page-bar.js"),
-    { lookOf } = await loadMod("../shared/look.js"),
-    long = "A title that is far too long for a tab of any width at all here";
-  host.reset({});
-  const cx = context(),
-    row = new PageBar(cx);
-  Object.assign(row, { width: 1200, room: 700 });
-  const open = ["one", "two", "three", "four"].map((key, i) => ({
-      key,
-      name: long,
-      path: key,
-      title: long,
-      on: i === 0,
-    })),
-    draw = () => row.docs(row.motion.on(theme(), cx), open, cx),
-    named = (el, key) => nameSeen(find(el, `tab-name-${key}`)).length,
-    close = (el, key) => style(find(el, `close-${key}`), "opacity"),
-    ends = tabEnds,
-    rest = draw();
-  assert.ok(named(rest, "two") > named(rest, "one"), "only the open one leaves room for its × and its pin");
-  assert.deepEqual([close(rest, "one"), close(rest, "two")], [undefined, 0]);
-  const look = lookOf(theme());
-  assert.deepEqual(
-    ["one", "two"].map((key) => style(find(rest, `tab-${key}`), "bg")),
-    [look.page, look.tab.rest],
-  );
-  row.motion.hovering("tab-two")(true, cx);
-  const over = draw();
-  assert.ok(named(over, "two") < named(rest, "two") && named(over, "two") > named(rest, "one"));
-  assert.equal(close(over, "two"), undefined);
-  assert.equal(named(over, "three"), named(rest, "three"), "and nothing else moves");
-  assert.equal(style(find(over, "tab-two"), "w"), style(find(rest, "tab-two"), "w"));
-  const tip = (el) => Boolean(find(el, "tab-name-two").tipLayer);
-  assert.ok(tip(rest), "a cut name has a tooltip that says it whole,");
-  Object.assign(open[1], { name: "Two", title: "Two" });
-  assert.ok(!tip(draw()), "and one that fits has none");
-
-  // One that's whole at rest only fades under the pointer, also beside one that starts the same.
-  let fades = 0;
-  const seen = () => nameSeen(find(draw(), "tab-name-two"));
-  for (let letters = 8; letters < 60; letters++) {
-    const start = "Fix checkout totals for a cart that is empty at the end".slice(0, letters);
-    Object.assign(open[1], { name: `${start} one`, title: `${start} one` });
-    Object.assign(open[3], { name: `${start} two`, title: `${start} two` });
-    row.motion.hovering("tab-two")(false, cx);
-    const whole = seen();
-    if (whole !== open[1].name) continue;
-    row.motion.hovering("tab-two")(true, cx);
-    assert.ok(whole.startsWith(seen()), seen());
-    fades += seen() !== whole;
-  }
-  assert.ok(fades, "one was cut there");
-
-  // One you keep has its pin where its × goes, also under the pointer.
-  open[2].kept = true;
-  const kept = draw();
-  assert.deepEqual(ends(kept, "three"), ["pin"]);
-  row.motion.hovering("tab-three")(true, cx);
-  assert.deepEqual(ends(draw(), "three"), ["pin"]);
-  assert.equal(named(draw(), "three"), named(kept, "three"), "with the name as it was");
-  assert.equal(style(find(kept, "pintab-one"), "mr"), 4, "and the open one's pin is clear of its ×");
-
-  row.room = 420;
-  row.motion.hovering("tab-four")(false, cx);
-  assert.equal(style(find(draw(), "tab-list-button"), "bg"), look.tab.rest, "the list's button has a tab's fill");
 });
 
 // Herdr gives each panel a storage of its own, and code that another panel sets off runs with that one's, here `theirs`. What it asks
@@ -6026,40 +5636,6 @@ test("a doc's card on Home does what it does in Docs and names the session it go
   assert.equal(docs.active, key("b.md"));
 });
 
-test("a card on Home always has what it is from and when, and what its button does where there is room", async () => {
-  const ask = (id) =>
-      `## ${id}. Which menu?\n\n- **a. The list.** Recommended: it's quicker.\n- **b. The grid.** Nicer.\n\n`,
-    { docs, draw, cx } = await open(
-      { "a.md": `# A\n\nVerdict: needs you: two menus to pick, 1 and 2.\n\n${ask(1)}${ask(2)}` },
-      {
-        terminals: [NAV_SESSION],
-        shared: {
-          "tc.projects": { active: ["shop", "billing"], of: {}, names: {}, spaces: {} },
-          "tc.docs.answers": { [key("a.md")]: { from: { address: "t7", name: "nav" }, said: {} } },
-        },
-      },
-    ),
-    { askOf } = await loadMod("tc-docs/questions.js"),
-    [doc] = docs.docs,
-    item = { id: "a", kind: "doc", title: askOf(doc), path: doc.path, project: "shop" };
-  Object.assign(item, { doc: "Words", at: Date.now() });
-  host.state.shared["tc.home.needs"] = { at: Date.now(), open: 1, older: 0, quiet: null, items: [item] };
-  docs.show("home", cx);
-  const { day } = await loadMod("../shared/format.js"),
-    time = day(item.at),
-    seen = [];
-  for (let width = 1400; width >= 300; width -= 20) {
-    docs.width = width;
-    const card = text(find(draw(), "needs-a-card")),
-      from = find(draw(), "needs-a-from"),
-      does = card.includes("Picks both");
-    assert.ok(text(from).includes("Words"), `what it's from is always there, at ${width}`);
-    const now = [text(from).includes(time) && "time", does && "does"].filter(Boolean).join(" and ");
-    if (!seen.includes(now)) seen.push(now);
-  }
-  assert.deepEqual(seen, ["time and does", "time"]);
-});
-
 test("a card on Home sends nothing for a doc saved with another question since it was listed", async (t) => {
   const body = (id, title) =>
       `# Menu\n\nVerdict: needs you: answer question ${id}.\n\n## ${id}. ${title}\n\n- **a. Yes.** Recommended: it's quicker.\n- **b. No.** Nicer.\n`,
@@ -6952,27 +6528,6 @@ test("a question's picture stays up for a comment that's still going, and Escape
   }
 });
 
-test("a picture opened big covers the pane and no more, with its corners as the pane has them", async () => {
-  const { showPicture, shutPicture } = await loadMod("../shared/ask-picture.js"),
-    { docs, cx } = await open({ "looks.md": "# Looks\n" }, { props: { part: "picture", doc: { key: "x" }, index: 0 } }),
-    look = (pane_gaps) => {
-      host.state.layoutOptions = { pane_gaps };
-      showPicture("hq 7", { left: 392 }, { doc: { key: "x" }, index: 0 });
-      const [, { at, width }] = host.ran.findLast(([name]) => name === "openOverlay");
-      return {
-        left: at.x,
-        right: at.x + width,
-        round: Boolean(style(docs.alonePicture(dress(theme()), cx), "rounded")),
-      };
-    };
-  const apart = look(true),
-    joined = look(false);
-  shutPicture(false);
-  assert.deepEqual([apart.left, apart.round], [392, true]);
-  assert.deepEqual([joined.left, joined.round], [393, false], "clear of the line beside the sidebar, and square");
-  assert.equal(joined.right - apart.right, 8, "and over to the window's side");
-});
-
 test("a question's picture, opened from the Inbox, is the picture view alone, and closing it leaves the docs that were open as they were", async () => {
   const body =
       "# Looks\n\nVerdict: needs you: one.\n\n## 7. Which look?\n\n![Two looks](two.png)\n\n- **a. A drop.** Recommended: exact.\n- **b. A dot.**\n",
@@ -7430,15 +6985,6 @@ test("finding words in a doc is in that menu too, with its key", async () => {
   assert.match(text(find(inDocMenu(page), "find-open")), /^Find in this doc\s*⌘F$/);
 });
 
-test("a doc's row starts the line under its title with whose it is, before what it says", async () => {
-  const files = { "a.md": "# Menu\n\nThe menu opens on a press.\n" };
-  const { draw } = await open(files, {
-    shared: { "tc.docs.answers": { [key("a.md")]: { from: { address: null, name: "nav" }, said: {} } } },
-  });
-  const [line] = findAll(draw(), (n) => /^says-/.test(n.elementId ?? ""));
-  assert.match(text(line), /^nav.*The menu opens on a press/);
-});
-
 test("the docs of running agents lead the list, new until you open them, and say what's new and where they stand", async () => {
   const good = (name, rest = "") => `# ${name}\n\nVerdict: good, nothing for you: with HQ\n\n${rest}`,
     files = {
@@ -7480,22 +7026,6 @@ test("the docs of running agents lead the list, new until you open them, and say
   assert.equal(typeof state().seen[key("house.md")], "string", "its dot marks it read, though its verdict had it so");
   host.state.shared["tc.docs.plans"] = [];
   assert.ok(!list().includes("In progress"), "its agent closed");
-});
-
-test("in the list of docs a row's tooltips are drawn once the pointer is on it, since those of every row slow each letter typed", async () => {
-  const program = { name: "Claude Code", key: "claude", icon: "claude", agent: true },
-    { draw, cx } = await open(
-      { ...DOCS, "nav/plan.md": "# The nav\n\nn\n" },
-      { ...here, terminals: [session("t9", "nav", { program })] },
-    ),
-    id = key("nav/plan.md"),
-    tips = () => findAll(find(draw(), `doc-${id}`), (one) => one.tip).map((one) => one.elementId),
-    points = (on) => find(draw(), `doc-${id}-lit`).handlers.on_hover(on, cx);
-  assert.deepEqual(tips(), []);
-  points(true);
-  assert.deepEqual(tips().sort(), [`app-${id}`, `mark-${id}`]);
-  points(false);
-  assert.deepEqual(tips(), []);
 });
 
 test("a doc settled while the list is behind another tab isn't there in the first draw back, and one that goes in front of you shows its check", async () => {

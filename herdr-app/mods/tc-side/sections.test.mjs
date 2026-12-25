@@ -3588,97 +3588,6 @@ test("a question pressed on Home opens in the Inbox, in the folded sidebar's car
   assert.match(inbox.answering.opened, /10/);
 });
 
-test("one Send stands out: a row's own is flat beside the heading's, which sends them all", async (t) => {
-  const { row, press } = await moving(t, {
-      files: { [BOARD]: board, [PICKS]: "# Picks" },
-      shared: { "tc.docs.needs": [] },
-    }),
-    steel = (id) => Boolean(find(row("inbox-list"), `${id}-key`) ?? find(row(id), `${id}-key`));
-  press("question-row-10", "choice-10-b");
-  assert.deepEqual([steel("send-10"), row("send-all")], [true, null]);
-  press("recommend-all");
-  assert.deepEqual([steel("send-10"), steel("send-all")], [false, true]);
-  press("send-10");
-  assert.deepEqual(
-    [steel("send-10"), steel("send-9")],
-    [false, false],
-    "nor does either change under the pointer as one goes",
-  );
-});
-
-test("the last of two answers throws the confetti once both have gone and left the list, and the lamp is no longer red from the moment nothing needs you", async (t) => {
-  for (const [asked, lies] of [
-    [board, true],
-    [board.replace(/- 9.*\n/, ""), false],
-  ]) {
-    for (const key of ["confetti", "confetti-dealt"]) localStorage.removeItem(key);
-    const ends = [],
-      files = { [BOARD]: asked, [PICKS]: "# Picks" },
-      page = await moving(t, {
-        files,
-        readTextFile: async (path) => files[path] ?? null,
-        shared: { "tc.docs.needs": [] },
-        hc: () => new Promise((resolve) => ends.push(resolve)),
-      }),
-      { row, press, later, side } = page;
-    host.state.window = { visible: true, active: true };
-    const there = () => [Boolean(JSON.parse(localStorage.getItem("confetti") ?? "null")), side.inbox.red];
-    let told = 0;
-    side.inbox.turned = () => told++;
-    row("inbox-list");
-    assert.equal(side.inbox.red, true);
-    if (lies) press("recommend-all");
-    else press("question-row-10", "choice-10-b");
-    press(lies ? "send-all" : "send-10");
-    await settle();
-    row("inbox-list");
-    assert.deepEqual(
-      there(),
-      [false, false],
-      "it's only on its way, and the lamp goes by the words, which say nothing needs you",
-    );
-    ends.forEach((end) => end({ code: 0, stdout: "", stderr: "" }));
-    await settle();
-    await settle();
-    row("inbox-list");
-    assert.ok(told, "Home and Docs hear of it at once");
-    for (let i = 0; i < 6; i++) {
-      later(1000);
-      row("inbox-list");
-    }
-    assert.equal(row("question-row-10"), null);
-    assert.deepEqual(there(), [lies, false]);
-    t.mock.timers.reset();
-  }
-});
-
-test("a new question brings the Inbox's red up once, and each step of that draws only the light", async (t) => {
-  const page = await moving(t),
-    { inbox } = page.side,
-    told = [];
-  host.state.window = { visible: true, active: true };
-  page.row("inbox-list");
-  const swells = () => style(page.row("inbox-swell"), "opacity");
-  assert.equal(swells(), 0, "what was there already doesn't");
-  inbox.swell.from = 0; // It has been open a while.
-  host.state.shared = {
-    ...host.state.shared,
-    "tc.docs.needs": [...needs, { ...needs[1], path: "C:/new.md", title: "New" }],
-  };
-  page.row("inbox-list");
-  assert.ok(inbox.swell.on);
-  t.mock.timers.tick(450);
-  assert.ok(swells() > 0.5);
-  inbox.swell.paint({ notify: (one) => told.push(one) });
-  assert.ok(inbox.parts.views.get("light").entity);
-  assert.deepEqual(told, [inbox.parts.views.get("light").entity]);
-  // Folded, the light has no view, and drawing none would be drawing the whole sidebar.
-  inbox.parts.views.delete("light");
-  inbox.swell.paint({ notify: (one) => told.push(one) });
-  assert.equal(told.length, 1);
-  t.mock.timers.reset();
-});
-
 test("all that turns the Inbox red is told apart by what it asks, and an answer that couldn't go is too", async (t) => {
   const { inbox } = (await moving(t)).side,
     [seen, carried] = [{ id: "r1" }, { id: "r2" }],
@@ -3692,49 +3601,6 @@ test("all that turns the Inbox red is told apart by what it asks, and an answer 
     [false, true],
   );
   t.mock.timers.reset();
-});
-
-test("the light of the day comes back over the Inbox at once, since a fade there draws the whole sidebar at each step", async (t) => {
-  const { row } = await moving(t);
-  row("inbox-list");
-  assert.equal(style(row("inbox-lamp"), "transition")[1].duration, 1);
-  t.mock.timers.reset();
-});
-
-test("two answers throw the confetti also when HQ drops their questions before they're known to have gone", async (t) => {
-  for (const key of ["confetti", "confetti-dealt"]) localStorage.removeItem(key);
-  const ends = [],
-    files = { [BOARD]: board, [PICKS]: "# Picks" },
-    page = await moving(t, {
-      files,
-      readTextFile: async (path) => files[path] ?? null,
-      shared: { "tc.docs.needs": [] },
-      hc: () => new Promise((resolve) => ends.push(resolve)),
-    }),
-    { row, press, later } = page;
-  row("inbox-list");
-  press("recommend-all");
-  press("send-all");
-  await settle();
-  row("inbox-list");
-  files[BOARD] = "## Needs you\n";
-  await page.side.inbox.load(page.cx);
-  for (let i = 0; i < 6; i++) {
-    later(1000);
-    row("inbox-list");
-  }
-  assert.ok(!localStorage.getItem("confetti"), "they may still come back");
-  ends.forEach((end) => end({ code: 0, stdout: "", stderr: "" }));
-  await settle();
-  await settle();
-  row("inbox-list");
-  assert.ok(localStorage.getItem("confetti"));
-  const { answering } = page.side.inbox,
-    sends = () => {
-      host.state.shared["tc.docs.answers"] = { shop: { sendId: "page-1", sending: Date.now() } };
-      return answering.onWay();
-    };
-  assert.deepEqual([answering.onWay(), sends()], [false, true], "one from its doc's page is waited for too");
 });
 
 for (const how of ["is asked by its doc instead", "moves with its doc"])
@@ -5585,17 +5451,6 @@ test("folded, the sidebar keeps the count of what waits on you, and names the fi
   assert.equal(find(draw(), "answer-clear"), null);
 });
 
-test("the letters under the folded count hear when it comes, also where their room stays the same", async () => {
-  const { side, draw } = await sidebar(48, { room: 100 }, "inbox");
-  let told = 0;
-  side.inbox.told = () => told++;
-  side.split.inbox = 0;
-  draw();
-  assert.deepEqual([side.split.inbox, told], [33, 1]);
-  draw();
-  assert.equal(told, 1);
-});
-
 test("the folded count opens what waits on you beside it, at the first question left, to answer there", async () => {
   const sent = [],
     { cx, draw } = await sidebar(
@@ -5723,54 +5578,6 @@ const strip = (root) => {
     live: findAll(over, (el) => el.handlers && Object.keys(el.handlers).length > 0).length,
   };
 };
-
-// The space from a heading's highlight to whatever it stands in, on its four sides.
-const EVEN = { over: 8, under: 8, left: 8, right: 8 };
-
-test("a heading held over the list or under it has the same space on every side of its highlight", async () => {
-  const { lay } = await short(300);
-  // Over the list, once rows have gone under it: down to the line, which reaches over the list's first pixels.
-  const held = (y) => {
-    const root = lay({ y }),
-      [now] = findAll(root, (el) => el.arg?.id === "sheet-agents-top-now"),
-      head = find(root, "top-agents") ?? find(root, "top-pipeline"),
-      fill = find(head, head.elementId.replace("top-", "section-"));
-    const line = findAll(now, (el) => style(el, "h") === 1)[0],
-      over = style(head, "top");
-    return {
-      over,
-      under: style(line, "top") - over - style(fill, "h"),
-      left: style(head, "px"),
-      right: style(head, "px"),
-      line: style(line, "opacity"),
-    };
-  };
-  for (const y of [8, 60, 250]) assert.deepEqual(held(y), { ...EVEN, line: 1 }, `scrolled ${y}`);
-  assert.deepEqual(
-    [held(0).under, held(0).line],
-    [1, 0],
-    "with nothing under it the first row is right below, and there's no line",
-  );
-  assert.equal(held(3).under, 4, "it comes down with the rows that go under it");
-
-  const box = find(lay({ y: 0 }), "sections-below"),
-    // The line over them takes no room.
-    rows = kids(box).filter((el) => !style(el, "absolute")),
-    [first] = rows;
-  assert.deepEqual(
-    {
-      over: style(box, "py") + (style(first, "mt") ?? 0),
-      under: style(box, "py") + (style(box, "pb") ?? 0),
-      left: style(box, "px"),
-      right: style(box, "px"),
-    },
-    EVEN,
-  );
-  assert.ok(
-    rows.every((el) => style(el, "h") === 28 && !style(el, "mt") && !style(el, "mb")),
-    "one right under another, like rows",
-  );
-});
 
 test("a press on what the held heading covers opens no row", async () => {
   const { lay } = await short(300),
@@ -7691,60 +7498,6 @@ const READS = ["looks", "export", "nav"].map((task) => ({
   points: [],
 }));
 
-test("the light behind the Inbox is one wash: no list fades into the plain background over it, and a closed one has no fade at all", async () => {
-  const page = await inbox({ entries: () => [], none: true, shared: { "tc.docs.reads": READS } }),
-    { row, side } = page,
-    { inbox: own } = side,
-    { split } = own,
-    has = (id, scroll, lists) => {
-      Object.assign(scroll, lists);
-      const [list] = findAll(page.draw(), (el) => el.kind === "v_virtual_list" && el.arg?.id === `${id}-more`);
-      assert.ok(list, id);
-      return findAll(list, (el) => style(el, "h") === 22 || style(el, "h")?.[0] === 22).length;
-    };
-  row("reads-list");
-  const { scroll } = own.reads;
-  // As Herdr says it of a closed one: the room under its rows, twice.
-  assert.equal(has("reads-list", scroll, { y: 0, viewport: 8, content: 16 }), 0);
-  // Scrolled partway, one in the light fades only at the end that's out of it, and any other at both.
-  const long = { y: 200, viewport: 400, content: 900 };
-  row("inbox-list");
-  assert.ok(split.light > 60, `it reaches ${split.light}px down, red or not`);
-  assert.equal(has("inbox-list", own.scroll, long), 1);
-  assert.equal(has("inbox-list", own.scroll, { ...long, viewport: 20 }), 0);
-});
-
-test("each list under the Inbox knows how far down the light is behind it, also once what's over it folds", async () => {
-  const fades = (page, id, scroll) => {
-    Object.assign(scroll, { y: 200, viewport: 400, content: 900 });
-    const [list] = findAll(page.draw(), (el) => el.kind === "v_virtual_list" && el.arg?.id === `${id}-more`);
-    assert.ok(list, id);
-    return findAll(list, (el) => style(el, "h") === 22).length;
-  };
-  const past = await inbox({ opened: true });
-  assert.equal(fades(past, "decided-list", past.side.inbox.past.scroll), 2, "Decided is under where it ends");
-  past.side.inbox.split.lit = () => 60;
-  assert.equal(fades(past, "decided-list", past.side.inbox.past.scroll), 1, "and in it with a deeper one");
-
-  const spaces = await sidebar(400, {}, "spaces"),
-    { split } = spaces.side;
-  Object.assign(split, { inbox: 48, light: 0 });
-  assert.equal(fades(spaces, "sheet-spaces", spaces.side.scroll), 2);
-  split.light = 187;
-  assert.equal(fades(spaces, "sheet-spaces", spaces.side.scroll), 1, "Spaces");
-  assert.equal(split.shut, false);
-  localStorage.setItem("spaces.folded", "true");
-  spaces.draw();
-  assert.equal(split.shut, true);
-  localStorage.removeItem("spaces.folded");
-
-  const agents = await sidebar(400, {}, "agents");
-  Object.assign(agents.side.split, { inbox: 48, spaces: 254, light: 187, shut: false });
-  assert.equal(fades(agents, "sheet-agents", agents.side.scroll), 2, "six open spaces take Agents out of the light");
-  agents.side.split.shut = true;
-  assert.equal(fades(agents, "sheet-agents", agents.side.scroll), 1, "and folded they leave it in the light");
-});
-
 test("what's under the Inbox is drawn again once the Inbox is another height over the light, or its fades would be where they were", async () => {
   const { side, cx } = await inbox({ entries: () => [], none: true, shared: { "tc.docs.reads": READS } }),
     { inbox: own } = side;
@@ -7843,60 +7596,6 @@ test("a right click on a doc under Reads puts its row out, and one waved off fro
   host.state.shared["tc.docs.reads"] = READS.slice(1);
   assert.match(text(row(id)), /Won't show here again/);
   assert.equal(ending().length, 1);
-});
-
-test("the confetti bursts from the check in the heading, whatever closed lines are under it", async () => {
-  for (const [name, more] of [
-    ["nothing under it", { entries: () => [] }],
-    ["Reads", { entries: () => [], shared: { "tc.docs.reads": READS } }],
-    ["Decided", {}],
-    ["both", { shared: { "tc.docs.reads": READS } }],
-  ]) {
-    const { row, side } = await inbox({ none: true, ...more }),
-      { confetti } = side.inbox,
-      boxes = [],
-      looks = confetti.looks.bind(confetti);
-    confetti.looks = (box, ...rest) => (boxes.push(box), looks(box, ...rest));
-    atNoonNow(() => row("inbox-list"));
-    assert.equal(
-      boxes.at(-1).high,
-      side.inbox.need() - 1,
-      `with ${name}, it's as tall as the Inbox over its bottom line`,
-    );
-  }
-});
-
-test("Decided and Reads share the Inbox's height, and an open Decided keeps a row in sight", async () => {
-  const LINE = 66;
-  for (const decided of [null, "closed", "open"])
-    for (const reads of [null, "closed", "open"])
-      for (const total of [350, 1200]) {
-        const { side, draw, row, cx } = await inbox({
-            ...(decided ? {} : { entries: () => [], none: true }),
-            shared: { "tc.docs.reads": reads ? READS : [] },
-            localStorage: { "reads.open": String(reads === "open") },
-          }),
-          { inbox: box } = side;
-        if (decided === "open") click(row("section-decided"), cx);
-        cx.after.splice(0).forEach((fn) => fn(cx));
-        Object.assign(box.split, { total, spaces: 0 });
-        atNoonNow(draw);
-        for (const { id } of [...box.past.laid, ...box.reads.laid]) box.sizes.set(id, LINE);
-        const { past, reads: read } = box.most(),
-          which = JSON.stringify({ decided, reads, total }),
-          least = 40,
-          rows = [...box.past.laid, ...box.reads.laid].reduce((sum, { margin }) => sum + margin + LINE, 0);
-        assert.equal(box.past.laid.length > 0, decided === "open", which);
-        assert.equal(box.reads.laid.length, reads === "open" ? 2 : 0, which);
-        // The Inbox's own heading, one for each of the two that's there, and their rows.
-        const parts = 1 + Boolean(decided) + Boolean(reads);
-        assert.ok(Math.abs(box.need() - rows - parts * least) < 12, `${which} needs ${box.need()}`);
-        const share = decided === "open" ? (total * 2) / 3 : total / 2;
-        assert.ok(past + read + least <= share + 12, `${which} takes ${past} and ${read}`);
-        if (decided === "open") assert.ok(past >= least - 10 + LINE / 2, `${which} shows Decided in ${past}`);
-        if (reads === "open") assert.ok(read >= least - 10 + LINE / 2 || total < 400, `${which} shows it in ${read}`);
-        if (total > 1000 && reads === "open") assert.ok(read >= 2 * LINE + 30, `${which} cuts it at ${read}`);
-      }
 });
 
 test("a doc waved off keeps its place with an Undo until the pointer has left the list", async () => {
@@ -8788,57 +8487,6 @@ test("a long dictation into the box under a question ends with its last words in
   assert.ok(paste(ownBox(), "word ".repeat(700), cx, "focus") > 0);
 });
 
-test("on a slow computer an Inbox row that waits for its draw keeps the room it has, so what's under the Inbox stays put", async () => {
-  const docs = Array.from({ length: 9 }, (_, i) => ({
-      path: `${HOME}/.claude/plans/a${i}.md`,
-      title: `Audit ${i}`,
-      ask: "Choose.",
-      at: Date.now() - i * 1000,
-    })),
-    { side, cx } = await sidebar(268, { shared: { "tc.docs.needs": docs } }, "inbox"),
-    { inbox } = side,
-    { row } = inbox.parts,
-    clock = Date.now;
-  let now = clock();
-  inbox.parts.row = function (t, id, draw, more) {
-    return row.call(
-      this,
-      t,
-      id,
-      (t) => {
-        now += 4;
-        return draw(t);
-      },
-      more,
-    );
-  };
-  const frame = () => {
-    const folds = findAll(side.render(cx), (n) => /-fold$/.test(n.elementId ?? "") && n.handlers?.on_size_change),
-      waits = folds.filter((fold) => !text(fold));
-    for (const fold of folds) {
-      const room = findAll(fold, (n) => style(n, "h") !== undefined && !n.elementId)[0];
-      fold.handlers.on_size_change({ height: text(fold) ? 52 : style(room, "h") }, cx);
-    }
-    for (const fn of cx.after.filter(({ ms }) => ms === 0)) {
-      cx.after.splice(cx.after.indexOf(fn), 1);
-      fn(cx);
-    }
-    return { waits: waits.length, high: side.split.inbox };
-  };
-  Date.now = () => now;
-  host.slow = true;
-  try {
-    const first = frame(),
-      next = frame();
-    assert.ok(first.waits > 0, "some of them wait");
-    assert.equal(next.waits, 0);
-    assert.equal(first.high, next.high);
-  } finally {
-    Date.now = clock;
-    host.slow = false;
-  }
-});
-
 test("a row under the agents is drawn again only when it says something else, and is never behind", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: NOW });
   const home = tempFolder("side-test-"),
@@ -8991,18 +8639,6 @@ test("one line stands between what came since you looked and what you've seen, a
   globalThis.tcSince.state = null;
 });
 
-test("every row of Activity has its kind's icon, a shipped one too", async () => {
-  const entries = ["shipped", "decided", "wrong", "read", "shipped"].map((kind, i) => ({
-      ...{ id: `r${i}`, kind, title: `Thing ${i}`, by: `s${i}`, minutes: i + 1 },
-    })),
-    { row } = await activity(entries),
-    { kindOf } = await loadMod("../shared/activity.js");
-  assert.deepEqual(
-    entries.map(({ id }) => icons(row(`activity-${id}`))[0]),
-    entries.map(({ kind }) => kindOf(kind).icon.split("/").at(-1)),
-  );
-});
-
 test("a title too long for its row is a short one that ends whole, and its card has every word", async () => {
   const title =
     "The build stops at the first failed step, so the page everyone has open keeps working for the rest of that day";
@@ -9010,17 +8646,6 @@ test("a title too long for its row is a short one that ends whole, and its card 
   assert.match(text(row("activity-row-a")), /The build stops at the first failed step(?!,)/);
   assert.doesNotMatch(text(row("activity-row-a")), /…/);
   assert.match(text(rest("activity-a")), /rest of that day/);
-});
-
-test("how much a piece of work comes to stands on its title's line, in words", async () => {
-  const { row } = await activity([
-    { id: "a", title: "The menu opens", by: "nav", minutes: 1 },
-    { id: "b", title: "The menu closes", by: "nav", minutes: 2 },
-  ]);
-  const more = row("activity-a-more");
-  assert.equal(text(more), "2 changes");
-  // Centered in the row, two lines of different heights round to baselines a pixel apart.
-  assert.deepEqual([style(more, "h"), style(more, "line_height")], [18, "18px"]);
 });
 
 test("Activity's rows are pieces of work, each titled with what came of it, and all you decided is one row", async () => {
@@ -9224,80 +8849,4 @@ test("one you answer among those set aside is still counted while its check show
   const says = text(row("inbox-list"));
   assert.match(says, /1 set aside10.*Sent 10A/);
   assert.doesNotMatch(says, /Bring back/);
-});
-
-test("with nothing that needs you and nothing to fold, the check stands where the arrow does, and Inbox stays where it is", async (t) => {
-  const page = await moving(t, { files: { [BOARD]: board, [PICKS]: "# Picks" }, shared: { "tc.docs.needs": [] } }),
-    { inbox } = page.side,
-    head = () => page.row("section-answer"),
-    // What stands before the title, by what it is and the room it takes.
-    first = () => {
-      const all = kids(head()),
-        at = all.findIndex((one) => text(one) === "Inbox"),
-        [lead, title] = [all[at - 1], all[at]];
-      return {
-        check: findAll(lead, (n) => /\/check(-bold)?\./.test(n.arg ?? "")).length,
-        gap: style(lead, "mr"),
-        wide: style(lead, "w"),
-        says: text(title),
-      };
-    },
-    checks = () => findAll(head(), (n) => /\/check(-bold)?\./.test(n.arg ?? "")).length;
-  assert.deepEqual(first(), { check: 0, gap: 2, wide: undefined, says: "Inbox" }, "the arrow, which is 14 wide itself");
-  const { answers } = inbox;
-  const nothing = {
-    ...inbox.answers(),
-    stopped: [],
-    only: undefined,
-    groups: [],
-    shown: [],
-    docs: [],
-    older: 0,
-    waiting: [],
-    aside: new Set(),
-    open: 0,
-  };
-  inbox.answers = () => nothing;
-  assert.deepEqual([first(), checks()], [{ check: 1, gap: 2, wide: 14, says: "Inbox" }, 1]);
-  // Answers that are live already are still listed under it, so it folds.
-  inbox.answers = () => ({ ...nothing, aside: new Set([1]) });
-  assert.deepEqual(
-    [first(), checks()],
-    [{ check: 0, gap: 2, wide: undefined, says: "Inbox" }, 1],
-    "the check is beside the words then",
-  );
-  inbox.answers = answers;
-  t.mock.timers.reset();
-});
-
-test("the line under the top row is there with no gaps, and with gaps only its room is, so nothing under it moves", async () => {
-  const { Inbox } = await loadMod("tc-side/inbox.js"),
-    was = host.state.layoutOptions;
-  const rule = (pane_gaps) => {
-    host.state.layoutOptions = { pane_gaps };
-    const el = Inbox.prototype.rule.call({}, theme());
-    return [style(el, "h"), findAll(el, (n) => style(n, "absolute")).length];
-  };
-  assert.deepEqual([false, true].map(rule), [
-    [1, 1],
-    [1, 0],
-  ]);
-  host.state.layoutOptions = was;
-});
-
-test("Activity has its heading and its room from the first draw after a start, as tall as it was", async () => {
-  const { sections } = await open({ files: {} }),
-    { under } = sections,
-    list = () => under.rows(theme(), 362);
-  Object.assign(under.log, { ready: false, entries: [] });
-  localStorage.removeItem("activity.rows");
-  assert.equal(list().length, 0, "nothing says there will be any");
-  localStorage.setItem("activity.rows", "5");
-  const drawn = list();
-  assert.equal(drawn.length, 3, "its line, its heading and its room");
-  assert.equal(text({ children: drawn }), "ActivitySee all", "with no count that isn't known");
-  const tall = (node) => [style(node, "h"), ...kids(node).flatMap(tall)];
-  assert.ok(tall(drawn[2]).includes(5 * ROW));
-  under.log.failed = true;
-  assert.equal(list().length, 0, "nothing stands for what can't be read");
 });

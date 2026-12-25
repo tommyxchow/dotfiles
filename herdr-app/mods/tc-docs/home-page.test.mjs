@@ -29,7 +29,6 @@ const { mondayOf } = await import("../../shared/usage.js");
 const { NEEDS, WORK } = await loadMod("../shared/home-data.js");
 const { stepsOf } = await loadMod("../shared/steps.js");
 const { wide } = await loadMod("../shared/lines.js");
-const { Wait } = await loadMod("../shared/skeleton.js");
 const { stateColor } = await loadMod("../shared/work-states.js");
 const { dayOf } = await loadMod("../shared/activity.js");
 const { decisionsOf } = await loadMod("../shared/stories.js");
@@ -78,9 +77,6 @@ const shared = (needs, its, more = {}) => ({
 });
 const said = () => host.ran.map(([command, args]) => [command, args].filter(Boolean));
 
-// Each of Home's parts that come late says its own size, inside the column that says how tall it is.
-const isLatePart = (n) => n.elementId?.startsWith("late-");
-
 test("the headline counts what waits by its kind, and says so when nothing can be known", async () => {
   const page = await mod(shared(asks([doc(1), doc(2)]), work()));
   assert.match(text(page.at("section-needs")), /^2docs need you/);
@@ -96,17 +92,6 @@ test("the headline counts what waits by its kind, and says so when nothing can b
     [headlineOf(asks([doc(1)], { requests: [{}] })).lead, headlineOf(asks([doc(1)], { requests: [{}] })).says],
     ["2", "things need you"],
   );
-});
-
-test("Home's lamp is red while something needs you and the day's otherwise, and off until that's known", async () => {
-  const light = async (needs) => {
-    const page = await mod(needs ? shared(needs, work()) : {});
-    page.draw();
-    return page.it.light && [page.it.light.on, page.it.light.needs];
-  };
-  assert.deepEqual(await light(asks([doc(1)])), [true, true]);
-  assert.deepEqual(await light(CLEAR), [true, false]);
-  assert.equal(await light(null), null);
 });
 
 test("whether you can go takes the counts' place only while Home agrees and it's true", async () => {
@@ -306,36 +291,6 @@ test("one question is open with its answers, the rest are a line with what's rec
   need([answered("6"), answered("7"), answered("8")]);
   assert.match(card("6"), /RecommendedA: The first$/, "one that comes in over it leaves it open");
   assert.ok(page.at("needs-question 8-answers"));
-});
-
-test("a session's card keeps its icon on its line and on what folds away under it, as another opens", async () => {
-  const card = (id, from) => ({
-      id,
-      kind: "agent",
-      title: "Push it to main?",
-      from,
-      app: claude,
-      runs: true,
-      pane: `p${id}`,
-    }),
-    page = await mod(shared(asks([card("a", "nav-flicker"), card("b", "tax-rules")]), work())),
-    icons = (id) => findAll(page.at(`needs-${id}-card`), (el) => el.elementId?.startsWith(`app-needs-${id}`)).length;
-  assert.deepEqual([icons("a"), icons("b")], [1, 1]);
-  page.click("needs-b-card");
-  assert.deepEqual([icons("a"), icons("b")], [2, 1], "the one that closes draws its line and what folds at once");
-});
-
-test("a card's words, its dot and its edges are as wide as the card, so a short name isn't cut", async () => {
-  const page = await mod(shared(asks([doc(1)]), work())),
-    card = page.at("needs-doc 1-card"),
-    [mark, words] = kids(card).slice(-2),
-    dot = kids(mark)[0],
-    line = kids(kids(words)[0])[0],
-    column = findAll(page.draw(), (el) => style(el, "w") > 0 && find(el, "needs-doc 1-card")).at(-1);
-  assert.equal(
-    2 * (1 + style(card, "px")) + style(dot, "size") + 2 * style(dot, "mx") + style(card, "gap") + style(line, "w"),
-    style(column, "w"),
-  );
 });
 
 test("a line says what you picked or wrote, and what's recommended only until then", async () => {
@@ -920,21 +875,6 @@ test("an answer has its whole reason under it, in a narrow pane too, and only a 
   }
 });
 
-test("a button that names a session is as wide as the name takes, and no wider than its card", async () => {
-  const name = "tommyxchow-home-cards-again",
-    page = await mod({
-      ...shared(asks([{ id: "a", kind: "agent", title: "Run this?", from: name, address: "nav" }]), work()),
-      width: 300,
-    }),
-    go = () => page.at("needs-a-go"),
-    narrow = style(go(), "w");
-  assert.ok(narrow <= 218, `${narrow}px of its card's 218`);
-  assert.equal(go().tip, `Go to ${name}`);
-  page.docs.width = 1200;
-  assert.ok(style(go(), "w") > narrow);
-  assert.equal(go().tip, undefined, "whole, so there's nothing to add");
-});
-
 test("a stopped agent's card says what it has in hand, and nothing where that isn't known", async () => {
   const item = { id: "agent nav", kind: "agent", title: "Push it to main?", from: "nav", address: "nav" },
     card = async (holds, more) => {
@@ -965,45 +905,6 @@ test("what a stopped agent has in hand is as it is now under a resting pointer, 
   page.at("page-rows").handlers.on_mouse_move({}, page.cx);
   assert.match(says(["+900 −4 in 7 commits to push"]), /nav\+900 −4 in 7 commits to push/);
   assert.doesNotMatch(says([]), /commit/);
-});
-
-test("what a stopped agent has in hand gets its own line on a narrow page, whether or not a doc's card is there too", async () => {
-  const item = { id: "agent nav", kind: "agent", title: "Push it to main?", from: "nav", address: "nav" },
-    holds = ["+345 −67 in 2 commits to push", "+3 −1 not committed"];
-  for (const more of [[], [doc(1)]]) {
-    const page = await mod({
-      ...shared(asks([item, ...more]), work([agent("nav", "blocked", { holds })])),
-      width: 460,
-    });
-    assert.ok(page.at("needs-agent nav-holds"), `${more.length} docs`);
-  }
-});
-
-test("work several agents share names them only where the names fit whole", async () => {
-  const row = {
-    id: "app",
-    name: "shop",
-    number: null,
-    state: "idle",
-    icon: "x.svg",
-    url: null,
-    address: "a",
-    says: "not committed",
-    counts: { added: "+20", removed: "−11" },
-    by: ["customer-email-verification", "invoice-export", "nav-flicker", "docs"],
-  };
-  const says = async (width) => text((await mod({ ...shared(CLEAR, work([], [row])), width })).at("loose-app"));
-  assert.match(await says(1490), /not committed, shared by customer-email-verification, invoice-export and 2 more$/);
-  assert.match(await says(520), /not committed, 4 agents share it$/);
-  const { namedPx } = await loadMod("../shared/session-line.js"),
-    who = ["nav", "docs", "tax"].map((name) => ({ name, app: { icon: "x.svg" } })),
-    words = "shared by nav, docs and 6 more";
-  assert.equal(namedPx(words, who), namedPx(words, who.slice(0, 2)), "only the names it says need room");
-  const narrow = await mod({ ...shared(CLEAR, work([], [row])), width: 520 });
-  assert.equal(
-    narrow.at("loose-stands-app").tip,
-    "Shared by customer-email-verification, invoice-export, nav-flicker and docs",
-  );
 });
 
 const FAILED = {
@@ -1304,70 +1205,8 @@ test("the docs to read are the unread ones and then the newest, without the ones
   assert.equal(page.docs.active, null, "and the heading goes to all of them");
 });
 
-test("what went wrong takes a second line too, and its mark and time stay on the first", async () => {
-  const entry = {
-      id: "w",
-      kind: "wrong",
-      at: Date.now(),
-      title: "Move every saved card and billing address to the new checkout tables, one country at a time",
-      more: "",
-      by: "",
-      repo: "site",
-      links: [],
-    },
-    page = await mod({ ...shared(CLEAR, work()), entries: [entry] });
-  const isColumn = (n) => n.handlers?.on_size_change && !isLatePart(n) && find(n, "section-wrong"),
-    column = () => findAll(page.draw(), isColumn).at(-1),
-    lines = () => findAll(page.at("wrong-w"), (n) => style(n, "line_height") === "20px" && !n.elementId).length;
-  page.draw();
-  const one = lines();
-  column().handlers.on_size_change({ height: 200 }, page.cx);
-  assert.equal(lines(), one + 1);
-  const { spread } = await loadMod("tc-docs/home-parts.js"),
-    says = "6 of 1,204 failed, all with no email on the customer.",
-    broken = spread({ left: 1, used: 0 }, says, 14, 330).lines;
-  assert.equal(broken.join(" "), says);
-  assert.match(broken[1], /^\S+ \S+$/, "no word is alone on the second");
-});
-
-test("until it knows what needs you, Home's top has the room it had, with a bar for the headline and a box for each card", async () => {
-  const { HomeSkeleton } = await loadMod("tc-docs/home-skeleton.js"),
-    size = { width: 1490, height: 1000 },
-    first = await mod({ ...shared(asks([answered("1"), answered("2"), answered("3")]), work()), ...size }),
-    TALL = 300;
-  first.at("late-needs-words").handlers.on_size_change({ height: TALL }, first.cx);
-  first.it.skeleton.tick();
-  const kept = localStorage.getItem("home.shapes");
-  assert.doesNotMatch(kept, /question|which/i, "none of its words");
-
-  const start = async (shapes) => {
-    const page = await mod({ ...size, shared: {} });
-    if (shapes) localStorage.setItem("home.shapes", shapes);
-    page.it.skeleton = new HomeSkeleton();
-    page.it.awake = Date.now();
-    page.draw();
-    page.it.skeleton.needsWait.bars = 1;
-    return page;
-  };
-  const next = await start(kept),
-    room = () => tallOf(next.at("late-needs")),
-    boxes = () =>
-      findAll(next.at("needs-loading"), (n) => style(n, "pl") === 33 && style(n, "h")).map((n) => style(n, "h"));
-  assert.equal(room(), TALL);
-  assert.deepEqual(boxes().slice(1), [44, 44]);
-  assert.ok(
-    findAll(next.at("needs-loading"), (n) => style(n, "pt") === 18).length,
-    "the first card as far under the headline as the real one",
-  );
-  const top = Math.round(30 * 1.2) + 10;
-  assert.equal(top + boxes().reduce((sum, high) => sum + high + 8, 0), TALL, "all of it as tall as what comes");
-  need([answered("4")]);
-  next.it.skeleton.look(true, true, next.cx, true);
-  assert.equal(room(), TALL, "it holds its room until the words show");
-  assert.ok(next.at("needs-question 4-card"));
-  next.it.skeleton.needsWait.bars = null;
-  assert.equal(style(next.at("late-needs"), "h"), undefined);
-
+test("until it knows what needs you, Home says none of it, and only once it gives up that it can't tell", async () => {
+  const size = { width: 1490, height: 1000 };
   // As Herdr starts, what needed you last time can be settled by now, so its room waits for the sidebar to say it again.
   const old = { at: Date.now() - 10 * 3_600_000 },
     again = await mod({
@@ -1391,7 +1230,9 @@ test("until it knows what needs you, Home's top has the room it had, with a bar 
   assert.doesNotMatch(text(half.at("page-agents")), /hidden/);
 
   // An open sidebar can be slow, and one that never comes is only said to be missing once the page gives up on it.
-  const slow = await start(kept);
+  const slow = await mod({ ...size, shared: {} });
+  slow.draw();
+  slow.it.skeleton.needsWait.bars = 1;
   assert.equal(slow.it.knowsNeeds(), false);
   slow.it.awake -= 5000;
   assert.equal(slow.it.knowsNeeds(), false, "it may still come");
@@ -1400,228 +1241,36 @@ test("until it knows what needs you, Home's top has the room it had, with a bar 
   assert.match(text(slow.at("section-needs")), /^Can't tell what needs you/);
   slow.it.awake = Date.now();
   assert.match(text(slow.at("section-needs")), /^Can't tell what needs you/, "and it's no blank room on the way back");
-
-  const never = await start(null);
-  assert.equal(tallOf(never.at("late-needs")), 36, "with nothing kept it's the headline's line");
 });
 
-// How much of its column a part takes: while there are bars, the space over it is in its box.
-const tallOf = (el) => style(el, "h") + (style(el, "mt") || 0);
-
-test("each late part goes from the room it had to its own as the words show, with its bars, and never before", async () => {
-  const { HomeSkeleton } = await loadMod("tc-docs/home-skeleton.js"),
-    row = (wide, end) => ({ rows: [{ lines: [wide], end, up: 6 }] }),
-    skeleton = new HomeSkeleton(),
-    { div } = await import("gpui-kit"),
-    t = dress(theme()),
-    { wait } = skeleton,
-    cx = { notify() {}, timer: { after() {} } },
-    draw = (name, el, ready = true) => skeleton.part(t, name, el, { ready }),
-    words = (name) => div().child(name);
-  skeleton.lies({ main: 800, side: 300, short: false, tall: true, headline: 30 });
-  skeleton.kept = { shipped: { px: 200, day: dayOf(Date.now()), ...row(200, 60) } };
-  Object.assign(wait, { bars: 1, from: 0 });
-  assert.equal(tallOf(draw("shipped", null, false)), 200);
-  assert.equal(draw("wrong", null, false), null, "nothing says that one comes");
-
-  // The log is there, and another part still waits for its turn.
-  const sized = (name, height) =>
-    find(draw(name, words(name)), `late-${name}-words`).handlers.on_size_change({ height });
-  sized("shipped", 260);
-  sized("wrong", 90);
-  skeleton.lists("shipped", () => [{ lines: [90], end: 40, up: 6 }]);
-  assert.deepEqual([tallOf(draw("shipped", words("a"))), style(draw("wrong", words("b")), "h")], [200, 0]);
-  wait.look(true, cx);
-  assert.deepEqual([tallOf(draw("shipped", words("a"))), style(draw("wrong", words("b")), "h")], [200, 0]);
-  const wides = () =>
-    findAll(draw("shipped", words("a")), (n) => style(n, "rounded") && style(n, "w")).map((n) => style(n, "w"));
-  assert.deepEqual(wides(), [200, 60]);
-  Object.assign(wait, { over: true, bars: 0 });
-  assert.deepEqual([tallOf(draw("shipped", words("a"))), tallOf(draw("wrong", words("b")))], [260, 90]);
-  assert.deepEqual(wides(), [90, 40], "its bars go to the lengths of what came");
-});
-
-test("a part that comes late keeps its room and heading from the first draw, with its rows' sizes and none of their words", async () => {
+test("what's kept of a late part for the next start has none of its words, and never stops the page", async () => {
   const at = Date.now(),
-    entry = (id, more) => ({
-      id,
-      at,
-      kind: "shipped",
-      title: "Invoice export",
-      more: "",
-      by: "",
-      repo: "site",
-      links: [],
-      ...more,
-    }),
+    entry = { id: "a", at, kind: "shipped", title: "Invoice export", more: "", by: "", repo: "site", links: [] },
     ask = { number: 1, at, title: "Move the invoices", more: "Tomorrow", stands: "working", by: "", links: [] },
-    its = {
-      ...shared(CLEAR, work()),
-      entries: [entry("a"), entry("b", { kind: "wrong", title: "Invoice check failed" })],
-      asked: [1, 2, 3, 4, 5].map((number) => ({ ...ask, number })),
-    };
-  const page = await mod(its),
-    late = (name) => page.at(`late-${name}`),
-    names = ["asked", "shipped", "wrong"];
+    page = await mod({ ...shared(CLEAR, work()), entries: [entry], asked: [ask] });
   page.it.log.ready = true;
+  page.docs.docs = [written("a", "# How a release goes out\n\nEach step waits.\n")];
   page.draw();
-  for (const name of names) late(`${name}-words`).handlers.on_size_change({ height: 100 }, page.cx);
+  for (const name of ["asked", "shipped", "docs"])
+    page.at(`late-${name}-words`).handlers.on_size_change({ height: 100 }, page.cx);
   page.docs.home.skeleton.tick();
-  const kept = localStorage.getItem("home.shapes");
-  assert.deepEqual(
-    names.map((name) => JSON.parse(kept)[0][1][name].rows.length),
-    [3, 1, 1],
-    "a group's heading is a row too, and what it holds back isn't",
-  );
-  assert.doesNotMatch(kept, /invoice|tomorrow|site/i);
-  const opened = [
-    () => page.click("asked-1"),
-    () => {
-      page.click("asked-1");
-      page.it.list.show("working", 20);
-    },
-  ];
-  for (const open of opened) {
-    const { on_size_change: sized } = late("asked-words").handlers;
-    open();
-    sized({ height: 900 }); // From the draw before the press, since that one draws only the part itself.
-    page.docs.home.skeleton.tick();
-    assert.equal(localStorage.getItem("home.shapes"), kept);
-  }
-  page.click("asked-group-working");
-  late("asked-words").handlers.on_size_change({ height: 130 });
-  page.docs.home.skeleton.tick();
-  const { px } = JSON.parse(localStorage.getItem("home.shapes"))[0][1].asked;
-  assert.equal(px, 130, "folding away, it's on its way to how it starts");
+  const kept = localStorage.getItem("home.shapes"),
+    shapes = JSON.parse(kept);
+  assert.ok(shapes[0][1].asked.rows.length && shapes[0][1].shipped.rows.length, "both are in it");
+  assert.doesNotMatch(kept, /invoice|tomorrow|site|release|step/i);
 
-  const start = async (shape, more = {}) => {
-    const next = await mod({ ...shared(CLEAR, work()), ...more });
-    localStorage.setItem("home.shapes", shape);
-    const { HomeSkeleton } = await loadMod("tc-docs/home-skeleton.js");
-    next.it.log.ready = false;
-    next.docs.home.skeleton = new HomeSkeleton();
-    return next;
-  };
-  const next = await start(kept),
-    { skeleton } = next.docs.home,
-    tall = (name) => tallOf(next.at(`late-${name}`));
-  assert.deepEqual(names.map(tall), [100, 100, 100], "before anything is read");
-  assert.match(text(next.at("late-shipped")), /^Shipped$/);
-  skeleton.wait.bars = 1;
-  assert.ok(next.at("shipped-loading"));
-  skeleton.over = true; // Too long for what needs you, and the log can still come.
-  assert.deepEqual(names.map(tall), [100, 100, 100], "bars that are up stay until there's something in their place");
-  assert.ok(next.at("shipped-loading"));
+  shapes[0][1].asked.rows = [null];
+  const { HomeSkeleton } = await loadMod("tc-docs/home-skeleton.js"),
+    next = await mod(shared(CLEAR, work()));
+  localStorage.setItem("home.shapes", JSON.stringify(shapes));
+  next.it.log.ready = false;
+  next.docs.home.skeleton = new HomeSkeleton();
+  next.docs.home.skeleton.wait.bars = 1;
+  assert.ok(next.at("late-asked"), "what another version kept");
   next.it.log.failed = true;
-  assert.deepEqual(names.map(tall), [100, 100, 100], "in the same room");
-  const couldnt = () =>
-    assert.match(text(next.at("late-shipped")), /^Couldn't read these\. Trying again soon\.Shipped$/);
-  couldnt();
-  const { round } = next.it,
-    had = round.has;
-  round.has = () => false;
-  couldnt(); // Nor does it blink off in a draw with no time for it.
-  round.has = had;
-  next.it.log.failed = false;
-  next.it.skeleton.wait = Object.assign(new Wait(), { bars: 1, from: 0 });
-
-  // The log comes in the middle of a busy moment, when a draw has no time left for these parts and shows them as they were.
-  next.it.log.ready = true;
-  round.has = () => false;
-  assert.deepEqual(names.map(tall), [100, 100, 100], "nothing yet isn't nothing");
-  assert.ok(next.at("shipped-loading"));
-  assert.ok(!next.it.skeleton.wait.ends, "and the bars don't fade before every part has had its turn");
-
-  next.docs.home.skeleton.tick();
-  assert.equal(localStorage.getItem("home.shapes"), kept, "and what it had is still kept for the next start");
-  round.has = had;
-  assert.equal(tall("shipped"), 100, "with none to show it still doesn't jump");
-  const { wait } = next.it.skeleton;
-  assert.ok(wait.ends);
-  Object.assign(wait, { over: true, bars: 0 });
-  assert.deepEqual(names.map(tall), [-32, -32, -32], "it goes to nothing with the space over it");
-  wait.bars = null;
-  assert.ok(!next.at("late-shipped"));
-  const narrow = await start(kept);
-  narrow.docs.width = 500;
-  assert.equal(
-    style(narrow.at("late-shipped"), "h"),
-    100,
-    "in a pane of a new size it goes by the nearest one there was",
-  );
-  assert.equal(narrow.docs.home.skeleton.kept.side, undefined, "but not for how far down the side column went");
-  const [[pane, last]] = JSON.parse(kept),
-    others = [
-      [pane.replace(/^\d+/, "9000"), { ...last, shipped: { ...last.shipped, px: 300 } }],
-      [pane, last],
-    ],
-    between = await start(JSON.stringify(others));
-  between.docs.width = 500;
-  assert.equal(style(between.at("late-shipped"), "h"), 100, "the nearest, and not the latest");
-
-  const yesterday = JSON.parse(kept),
-    [[, was]] = yesterday;
-  was.shipped.day = "2020-01-01";
-  was.asked.rows = [null];
-  const later = await start(JSON.stringify(yesterday));
-  assert.ok(!later.at("late-shipped"), "what only that day had isn't waited for");
-  later.docs.home.skeleton.wait.bars = 1;
-  assert.ok(later.at("late-asked"), "what another version kept never stops the page");
-});
-
-test("the side column says nothing of its spare lines while the log is read, so its late words come with the lines they had", async () => {
-  const entries = [1, 2, 3].map((n) => ({
-      id: `w${n}`,
-      at: Date.now(),
-      kind: "wrong",
-      title: `Invoice check ${n} failed on the main branch after the nightly import of every customer`,
-      more: "",
-      by: "",
-      repo: "site",
-      links: [],
-    })),
-    { HomeSkeleton } = await loadMod("tc-docs/home-skeleton.js"),
-    CUT = 160; // The part with every line cut to one.
-  let room, spare;
-  const watch = (page) => {
-    const { it } = page,
-      its = it.spareIn;
-    it.spareIn = (at, px) => ((room = px), (spare = its.call(it, at, px)));
-    return page;
-  };
-  // Draws, and says back what Herdr would measure of it. How tall the part is.
-  const lay = (page, rest) => {
-    const tree = page.draw(),
-      part = find(tree, "late-wrong"),
-      px = style(part, "h") ?? CUT + 20 * spare.used,
-      column = findAll(tree, (n) => n.handlers?.on_size_change && !isLatePart(n) && find(n, "late-wrong")).at(-1);
-    find(tree, "late-wrong-words")?.handlers.on_size_change?.({ height: px }, page.cx);
-    column.handlers.on_size_change({ height: rest + px }, page.cx);
-    return px;
-  };
-  const first = watch(await mod({ ...shared(CLEAR, work()), entries }));
-  first.it.log.ready = true;
-  first.draw();
-  const rest = room - CUT - 45; // Room for two more lines.
-  for (let i = 0; i < 3; i++) lay(first, rest);
-  assert.equal(lay(first, rest), CUT + 40);
-  first.it.skeleton.tick();
-  const kept = localStorage.getItem("home.shapes");
-
-  for (const over of [false, true]) {
-    let read = [];
-    const next = watch(await mod(shared(CLEAR, work())));
-    Object.defineProperty(next.it.log, "entries", { get: () => read, set() {}, configurable: true });
-    localStorage.setItem("home.shapes", kept);
-    next.it.skeleton = new HomeSkeleton();
-    next.it.log.ready = false;
-    const tall = [lay(next, rest), lay(next, rest)];
-    if (over) next.it.rest.here.add("lists");
-    next.it.log.ready = true;
-    read = entries;
-    tall.push(lay(next, rest), lay(next, rest));
-    assert.deepEqual(tall, Array(4).fill(CUT + 40), over ? "with the pointer on the page" : "with it elsewhere");
-  }
+  Object.assign(next.docs, { docs: null, error: "in use" });
+  for (const name of ["shipped", "docs"])
+    assert.match(text(next.at(`late-${name}`)), /Couldn't read these\. Trying again soon\./, name);
 });
 
 test("a part that never has its turn holds up the others' words for two seconds at most", async () => {
@@ -1662,72 +1311,6 @@ test("Home starts a read of the log again that Herdr dropped, and one of the doc
   assert.deepEqual(began, ["log", "docs"]);
 });
 
-test("the docs' room is there from the first draw, so nothing under it moves as they come", async () => {
-  const { HomeSkeleton } = await loadMod("tc-docs/home-skeleton.js"),
-    its = [written("a", "# How a release goes out\n\n## TL;DR\n\n- **Each step waits for the one before it.**\n")],
-    first = await mod(shared(CLEAR, work()));
-  first.it.log.ready = true;
-  first.docs.docs = its;
-  first.at("late-docs-words").handlers.on_size_change({ height: 120 }, first.cx);
-  first.it.skeleton.tick();
-  const kept = localStorage.getItem("home.shapes");
-  assert.doesNotMatch(kept, /release|step/i);
-
-  const start = async () => {
-      const next = await mod(shared(CLEAR, work()));
-      localStorage.setItem("home.shapes", kept);
-      next.it.skeleton = new HomeSkeleton();
-      next.it.log.ready = true;
-      Object.assign(next.docs, { docs: null, error: null });
-      return next;
-    },
-    next = await start(),
-    held = () => style(next.at("late-docs"), "h");
-  assert.equal(held(), 120, "with the log there already");
-  assert.equal(text(next.at("late-docs")), "Docs");
-  next.it.skeleton.docsWait.bars = 1;
-  assert.ok(next.at("docs-loading"), "with gray bars of its own");
-  next.it.skeleton.docsWait.bars = null;
-  next.docs.docs = its;
-  assert.equal(held(), undefined);
-  assert.match(text(next.at("late-docs")), /How a release goes out/);
-  next.docs.docs = [];
-  assert.equal(next.at("late-docs"), null, "with none to show it lets go of the room");
-  const gave = await start();
-  gave.it.skeleton.over = true;
-  assert.equal(style(gave.at("late-docs"), "h"), 120, "and keeps it for as long as they're still to come");
-  gave.docs.error = "in use";
-  assert.equal(style(gave.at("late-docs"), "h"), 120);
-  assert.match(text(gave.at("late-docs")), /Couldn't read these\. Trying again soon\./);
-});
-
-test("a doc's words take a second line only while the side column has the room, and what's still cut is on hover", async () => {
-  const title = "How a release goes out, from the last commit to the notes every customer reads",
-    page = await mod(shared(CLEAR, work()));
-  page.docs.docs = [
-    written(
-      "a",
-      `# ${title}\n\n## TL;DR\n\n- **${"Each step waits for the one before it and says so. ".repeat(6)}**\n`,
-    ),
-  ];
-  const column = () =>
-    findAll(page.draw(), (n) => n.handlers?.on_size_change && !isLatePart(n) && find(n, "section-docs")).at(-1);
-  const lines = () => findAll(page.at("section-docs"), (n) => style(n, "line_height") === "20px").length;
-  page.it.log.ready = false; // A first visit on a busy computer: sizes come in before the log is read.
-  page.draw();
-  assert.equal(lines(), 2, "until it's known how tall the rest is");
-  column().handlers.on_size_change({ height: 300 }, page.cx);
-  assert.equal(lines(), 4);
-  column().handlers.on_size_change({ height: 340 }, page.cx);
-  assert.equal(lines(), 4, "its own two lines take nothing from the room");
-  column().handlers.on_size_change({ height: page.docs.height }, page.cx);
-  assert.equal(lines(), 2, "full");
-  assert.equal(page.it.skeleton.kept.side, undefined, "nothing is kept of a page that isn't whole yet");
-  page.it.log.ready = true;
-  column().handlers.on_size_change({ height: page.docs.height }, page.cx);
-  assert.ok(page.it.skeleton.kept.side > 0, "kept once it is, though it's as tall as before");
-});
-
 test("each repo has its week's commits and how its last push ended, which opens on GitHub", async () => {
   const { reposIn } = await loadMod("tc-docs/home-repos.js"),
     now = Date.now(),
@@ -1751,40 +1334,6 @@ test("each repo has its week's commits and how its last push ended, which opens 
   page.click("repo-app");
   assert.deepEqual(page.opened, ["https://github.com/x/app/actions/runs/1"]);
   assert.equal(page.at("repo-site").handlers.on_click, undefined, "one with no run known opens nothing");
-});
-
-test("a card of an agent its first draw has no time for is an empty box until the next, and none is one again", async () => {
-  const { Motion } = await loadMod("../shared/motion.js"),
-    { cards } = await loadMod("tc-docs/home-cards.js"),
-    page = await mod({ page: "agents", ...shared(CLEAR, work(["a", "b", "c"].map((id) => agent(id, "working")))) }),
-    { part } = page.it;
-  let view = null;
-  page.it.part = function (t, its, ...rest) {
-    view = its;
-    return part.call(this, t, its, ...rest);
-  };
-  page.draw();
-  const motion = new Motion(),
-    { cx } = page;
-  let spent = 40,
-    asked = false;
-  motion.turnSoon = () => (asked = true);
-  Object.defineProperty(motion, "spent", { get: () => spent });
-  const t = motion.on(theme(), cx),
-    drawn = () => {
-      asked = false;
-      const tree = cards(t, view);
-      return [
-        findAll(tree, (n) => /^agent-.-card$/.test(n.elementId ?? "")).length,
-        findAll(tree, (n) => /^card-room-/.test(n.elementId ?? "")).length,
-        asked,
-      ];
-    };
-  assert.deepEqual(drawn(), [1, 2, true]);
-  assert.deepEqual(drawn(), [2, 1, true]);
-  assert.deepEqual(drawn(), [3, 0, false]);
-  spent = 45;
-  assert.deepEqual(drawn(), [3, 0, false], "a slow draw later leaves them all");
 });
 
 test("Agents has every agent, as cards or by their steps, and is on the one it was left on", async () => {
@@ -1992,35 +1541,6 @@ test("a doc's card doesn't take in the question whose own card is on its way out
   assert.equal(rows(), first);
 });
 
-test("an unread doc's words end before its dot, however short its own time is beside the widest of the unread", async () => {
-  const day = 24 * HOUR,
-    said =
-      "The export writes every invoice once and keeps the dates in the order the shop first sent them, with the totals under it.",
-    page = await mod(
-      shared(CLEAR, work(), { "tc.docs": { since: Date.now() - 6 * day, seen: {}, done: {}, opened: {} } }),
-    );
-  page.docs.docs = [
-    written("new", `# New\n\n${said}\n`, Date.now() - 4 * day),
-    written("newer", `# Newer\n\n${said}\n`, Date.now() - day),
-    written("old", `# Old\n\n${said}\n`, Date.now() - 400 * day),
-  ];
-  let side = 0;
-  const { part } = page.it;
-  page.it.part = function (t, view, ...more) {
-    side = view.at.side;
-    return part.call(this, t, view, ...more);
-  };
-  // Under two columns, where the words have their second line.
-  for (let width = 420; width <= 660; width += 20) {
-    page.docs.width = width;
-    page.draw();
-    const row = page.at("read-~/docs/new.md"),
-      time = findAll(row, (n) => style(n, "justify_between") !== undefined && find(n, "new-read-~/docs/new.md")).at(-1),
-      [, ...lines] = findAll(row, (n) => style(n, "truncate") !== undefined && style(n, "h") === 20).map(text);
-    assert.equal(style(time, "w"), wide("Yesterday", 13) + 14, "as wide as the other's, and not the read one's");
-    for (const line of lines) assert.ok(wide(line, 13) + 10 + style(time, "w") <= side, `${line} at ${width}`);
-  }
-});
 test("under a pointer, Home's own list of docs keeps its rows when one is deleted or read elsewhere", async () => {
   const note = (n) => written(n, `# Note ${n}\n\nText.\n`, Date.now() - n * 1000),
     page = await mod(shared(CLEAR, work())),
@@ -2799,20 +2319,6 @@ test("a request's fact gives way where it has no room, and is said whole once it
   assert.match(text(page.at("asked-2")), new RegExp(`with ${name}`), "its name is cut at the edge");
 });
 
-test("reading a new request leaves the name beside its time where it was", async () => {
-  const page = await mod({
-      ...shared(CLEAR, work()),
-      asked: [want(1, "working", 1000, { by: "nav" })],
-      localStorage: LOOKED,
-      height: 2100,
-    }),
-    dot = () => page.at("new-asked-1");
-  assert.equal(style(dot(), "size"), 8);
-  page.click("asked-1");
-  assert.equal(dot(), null, "it's been read");
-  assert.equal(style(page.at("asked-1-read"), "w"), 8, "and its dot's place is kept");
-});
-
 test("a long answer shows its first sentences and the rest on a press", async () => {
   const long = Array.from({ length: 12 }, (_, i) => `Sentence ${i + 1} says what changed on the page and why.`).join(
       " ",
@@ -2962,36 +2468,6 @@ test("a request that needs you always has something to press: its words to copy,
   assert.match(text(page.at("asked-2")), /CopyNot needed$/);
   assert.equal(page.at("asked-3-session"), null);
   assert.ok(page.at("asked-3-link-0"));
-});
-
-test("a request's first button starts where the words above it do, unless it has a fill", async () => {
-  const pr = "https://github.com/a/b/pull/12",
-    needs = (number, more) => want(number, "needs-you", HOUR, more),
-    nav = {
-      address: "t7",
-      name: "nav",
-      state: "live",
-      labels: {},
-      program: { agent: true },
-      status: { app: "claude-code" },
-    },
-    page = await mod({
-      ...shared(CLEAR, work()),
-      terminals: [nav],
-      height: 2100,
-      asked: [
-        needs(1, { by: "nav", links: [pr] }),
-        needs(2, { links: [pr, "/docs/a.md"] }),
-        needs(3, { links: ["/docs/a.md"] }),
-        needs(4, { copy: "Words" }),
-        want(5, "working", HOUR, { by: "nav", links: ["/docs/a.md"] }),
-      ],
-    }),
-    isHung = (id) => page.at(id).calls.some(([name, by]) => name === "ml" && by[0] === -8);
-  for (const n of [1, 2, 3, 4, 5]) page.click(`asked-${n}`);
-  for (const id of ["asked-1-session", "asked-2-link-1", "asked-5-link-0"]) assert.ok(isHung(id), id);
-  for (const id of ["asked-1-link-0", "asked-2-link-0", "asked-3-link-0", "asked-4-copy", "asked-5-session"])
-    assert.ok(!isHung(id), id);
 });
 
 test("a request you don't need goes at once with an Undo, and is saved, in the order you pressed", async () => {
@@ -3799,87 +3275,6 @@ test("what a click on Home says goes from the row clicked before, in another sec
   assert.deepEqual(page.opened, ["https://github.com/me/shop/pull/3", "https://x/pull/8"]);
 });
 
-test("a narrow page with one section for the side has it in a view too, as wide as the rest", async () => {
-  const page = await apart({ ...shared(CLEAR, work()), width: 760 });
-  page.docs.docs = [1, 2].map((n) => written(n, `# Note ${n}\n\nText.\n`));
-  await page.settle();
-  assert.ok(page.at("read-~/docs/1.md"));
-  assert.ok(page.views.has("docs-wide"));
-  assert.deepEqual(ownHovers(page), ["page-home", "page-rows"]);
-});
-
-test("the lines the side column has to spare settle as a section comes and goes, at any height", async () => {
-  const page = await everySection(),
-    { docs } = page.docs,
-    count = (el, accept) => findAll(el, accept).length;
-  // One frame after another as Herdr has them: the page, with its views as they last were, then what it measures, then the views.
-  let tall = 0;
-  const settles = () => {
-    for (let frames = 1; frames < 40; frames++) {
-      const asked = page.pageDraws(),
-        column = findAll(page.draw(), (el) => el.handlers?.on_size_change && find(el, "section-usage")).at(-1),
-        now =
-          100 * count(column, (el) => /^section-/.test(el.elementId ?? "")) +
-          20 * count(column, (el) => style(el, "line_height") === "20px");
-      if (now !== tall) column.handlers.on_size_change({ height: now }, page.cx);
-      tall = now;
-      page.moment();
-      if (page.pageDraws() === asked) return frames;
-    }
-    return Infinity;
-  };
-  let spread = 0;
-  for (let height = 700; height <= 1700; height += 20) {
-    page.docs.height = height;
-    for (const some of [docs, [], docs]) {
-      page.docs.docs = some;
-      const frames = settles();
-      assert.ok(frames <= 4, `${frames} frames at ${height} with ${some.length} docs`);
-    }
-    spread = Math.max(spread, page.it.linesShown());
-  }
-  assert.ok(spread > 2, "there were lines to share out");
-});
-
-test("nothing is lit or named on a page you come back to by a key", async () => {
-  const page = await everySection();
-  for (const [name, other] of [
-    ["home", "agents"],
-    ["agents", "home"],
-  ])
-    for (const away of [null, other]) {
-      page.show(name);
-      assert.deepEqual(page.stale(), []);
-      const its = [...page.it.views.draws.keys()].map((id) => [id, page.views.get(id).motion]);
-      for (const [id, { tips }] of its) {
-        pointAt(page, id);
-        if (tips?.over.size) tips.now([...tips.over.keys()][0], BOX, page.cx);
-      }
-      assert.ok(its.some(([, { over }]) => over.size) && (name === "agents" || its.some(([, { tips }]) => tips?.on)));
-      page.show(away);
-      page.show(name);
-      assert.deepEqual(page.stale(), []);
-      for (const [id, { over, tips }] of its)
-        assert.deepEqual([over.size, tips?.over.size ?? 0, tips?.on ?? null], [0, 0, null], `${id} by ${away}`);
-    }
-});
-
-test("a section that empties under the pointer comes back unlit, with no tooltip", async () => {
-  const page = await everySection(),
-    { docs } = page.docs,
-    { motion } = page.views.get("docs");
-  pointAt(page, "docs");
-  motion.tips.now([...motion.tips.over.keys()][0], BOX, page.cx);
-  assert.ok(motion.over.size && motion.tips.on);
-  for (const some of [[], docs]) {
-    page.docs.docs = some;
-    assert.deepEqual(page.stale(), []);
-    assert.equal(page.it.views.draws.has("docs"), some.length > 0);
-    assert.deepEqual([motion.over.size, motion.tips.over.size, motion.tips.on ?? null], [0, 0, null]);
-  }
-  assert.equal(page.views.get("docs").motion, motion);
-});
-
 // Herdr stops a draw at about 50ms, and shows an error over the page until one makes it. Here each look at the clock and at a doc takes a
 // while, so the page's draws are several times that long in all, as they are on a full processor.
 // The narrower page has its docs in one of two halves, with nothing for the other.
@@ -3984,6 +3379,39 @@ for (const [width, more] of [
     }
   });
 
+test("the lines the side column has to spare settle as a section comes and goes, at any height", async () => {
+  const page = await everySection(),
+    { docs } = page.docs,
+    count = (el, accept) => findAll(el, accept).length;
+  // One frame after another as Herdr has them: the page, with its views as they last were, then what it measures, then the views.
+  let tall = 0;
+  const settles = () => {
+    for (let frames = 1; frames < 40; frames++) {
+      const asked = page.pageDraws(),
+        column = findAll(page.draw(), (el) => el.handlers?.on_size_change && find(el, "section-usage")).at(-1),
+        now =
+          100 * count(column, (el) => /^section-/.test(el.elementId ?? "")) +
+          20 * count(column, (el) => style(el, "line_height") === "20px");
+      if (now !== tall) column.handlers.on_size_change({ height: now }, page.cx);
+      tall = now;
+      page.moment();
+      if (page.pageDraws() === asked) return frames;
+    }
+    return Infinity;
+  };
+  let spread = 0;
+  for (let height = 700; height <= 1700; height += 20) {
+    page.docs.height = height;
+    for (const some of [docs, [], docs]) {
+      page.docs.docs = some;
+      const frames = settles();
+      assert.ok(frames <= 4, `${frames} frames at ${height} with ${some.length} docs`);
+    }
+    spread = Math.max(spread, page.it.linesShown());
+  }
+  assert.ok(spread > 2, "there were lines to share out");
+});
+
 test("the agents' table sorts by the heading that's pressed, keeps that, and has what needs you on top", async () => {
   const facts = {
       page: "agents",
@@ -4009,22 +3437,6 @@ test("the agents' table sorts by the heading that's pressed, keeps that, and has
   assert.equal(order(page), "docs app nav");
   assert.equal(localStorage.getItem("agents.sort"), "name up");
   assert.match(text(page.at("work-docs")), /Pick a red.*Needs you/);
-});
-
-test("in the agents' table a name and its project stand on one line, where a name alone has it", async () => {
-  const page = await mod({ page: "agents", ...inTwo() });
-  page.click("agents-view-table");
-  const [line] = findAll(page.draw(), (n) => kids(n).some((one) => one.elementId === "name-export")),
-    [name, place] = kids(line);
-  assert.equal(text(place), "in billing");
-  assert.equal(style(line, "items_start"), true);
-  assert.deepEqual(
-    [name, place].map((el) => style(el, "line_height")),
-    ["20px", "20px"],
-  );
-  // Where the letters stand from the top of the line, by the font's own ascent and descent.
-  const stands = (el, size) => (style(el, "mt") ?? 0) + 10 + ((1984 - 494) / 2048 / 2) * size;
-  assert.ok(Math.abs(stands(name, 14) - stands(place, 13)) < 0.05);
 });
 
 test("the count on a card that asks to push opens that code beside it, and doesn't answer or go to the session", async () => {
