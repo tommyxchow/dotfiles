@@ -156,7 +156,10 @@ export class Colored {
 // The colors of a page's blocks. `at` gives a block's, or null while there are none, and asks for them, which `tick` makes a
 // little at a time between draws, in the order the page drew the blocks: what's on screen comes first.
 const WORKS = 6,
+  STARTS_MS = 3000,
   LONGEST = 5000; // One step makes a line at the least, and Herdr cuts off a long step, so a block with a longer one stays plain.
+// A pane that turns wider or narrower changes nothing in one whose lines all fit both ways.
+const fits = (has, columns) => has.columns === columns || has.needs <= Math.min(columns, has.columns);
 export class CodeColors {
   constructor() {
     this.kept = new WeakMap(); // Each page's own, since two can show one doc at two widths.
@@ -164,11 +167,11 @@ export class CodeColors {
     this.wanted = new Set();
     this.drew = false;
     this.waits = false;
+    this.before = null; // What the copy before an update had `kept`, shown until this one has made its own.
   }
   at(block, columns) {
     let has = this.kept.get(block);
-    // A pane that turns wider or narrower changes nothing in one whose lines all fit both ways.
-    if (!has || (has.columns !== columns && has.needs > Math.min(columns, has.columns))) {
+    if (!has || !fits(has, columns)) {
       const { language, file, code, longest } = codeOf(block),
         family = syntaxFor(language || file || "");
       if (!family || !(columns >= 1) || longest > LONGEST) return null;
@@ -176,7 +179,8 @@ export class CodeColors {
     }
     if (has.next === has.lines.length) return has.parts;
     this.asked.add(has);
-    return null;
+    const was = this.before?.get(block);
+    return was && was.next === was.lines.length && fits(was, columns) ? was.parts : null;
   }
   // Called within each draw, before or after it asks for any.
   draws(cx) {
@@ -203,6 +207,8 @@ export class CodeColors {
       done = true;
     }
     if (this.wanted.size) this.wait(cx);
+    // It asks for a page's blocks over a few draws, and past those the last copy's would only take memory.
+    else if (this.before && Date.now() > (this.until ??= Date.now() + STARTS_MS)) this.before = null;
     if (done) cx.notify();
   }
 }

@@ -154,6 +154,25 @@ test("a block's colors come between draws, once, and in the order the page drew 
   assert.equal(colors.at(first, 4), null, "made again for a width it wraps in");
 });
 
+test("after an update a block has the last copy's colors until its own are made, at the width they're for", () => {
+  const was = new CodeColors(),
+    { cx, due, step } = page(),
+    one = block("let abc = 1;");
+  was.draws(cx);
+  was.at(one, 40);
+  while (due.length) step();
+  const parts = was.at(one, 40),
+    next = new CodeColors(),
+    second = page();
+  next.before = was.kept;
+  next.draws(second.cx);
+  assert.equal(next.at(one, 4), null, "none that wrap otherwise");
+  assert.equal(next.at(one, 40), parts);
+  while (second.due.length) second.step();
+  assert.notEqual(next.at(one, 40), parts);
+  assert.deepEqual(next.at(one, 40), parts);
+});
+
 test("a long block is made over several turns, and one that left the page is dropped", () => {
   const colors = new CodeColors(),
     { cx, due, step } = page(),
