@@ -217,6 +217,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   which asks as `finished-workers.sh` in the `hq` skill does, so a change to one is worth making in both. Try it on sessions you start in a private window.
 - **"Cloud" is the Claude Code sessions that run in the cloud**, over the reviews. `bin/cloud-sessions.mjs` has where it's known from, and `cloud.js` in `tc-side` asks it
   once a minute while the window shows. No script can ask how one stands, so that is what a session here last saw with `ListAgents`, and never said as if it were now.
+  A row is an agent's (`AGENT_ROW` in `agents.js`), with its last push or else what it's for as the second line, and never a step or progress, which nothing here can know. Its card says so (`SHARES`).
   Try it with `node herdr-app/photos-demo.mjs cloud heavy > <dir>/home/mods/tc-side/cloud.mjs`.
 - **"Reviews" is the pull requests that ask for you or your team**, in the sidebar and on Home, from
   every GitHub `gh` is signed in to. `reviews.mjs` in `tc-side` asks, once every two minutes and only to read, `reviews.js`

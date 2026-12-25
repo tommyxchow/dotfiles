@@ -23,7 +23,8 @@ import {
 import { COLUMN, answeredCard, cardIcon, cardTop } from "./shared/inbox-cards.js";
 import { Pipeline, countsOf, isPending, spelled, stateOf, stepsFor, wordsOf } from "./pipeline.js";
 import { Reviews } from "./reviews.js";
-import { CLOUD, Cloud, cloudCard, cloudMark, cloudSays, isCloud, pushSays, waitsOnYou } from "./cloud.js";
+import { CLOUD, Cloud, cloudCard, cloudMark, cloudSays, isCloud, underSays, waitsOnYou } from "./cloud.js";
+import { AGENT_ROW } from "./agents.js";
 import { isOnlyHere, onHome, saysOf, whyOf } from "./only-here.js";
 import { Work, hueName, hueOf, linesOf, ofToday } from "./work.js";
 import { dayOf } from "./shared/activity.js";
@@ -62,7 +63,7 @@ import { imageCopier } from "./shared/doc-images.js";
 import { drawn, finder, fitted, opens } from "./shared/saved-picture.js";
 import { stateColor, stateMark, stepState } from "./shared/work-states.js";
 import { tookLine } from "./shared/took-view.js";
-import { figures } from "./shared/figures.js";
+import { figures, figuresPx } from "./shared/figures.js";
 import { LINKS, linkKey } from "./shared/links.js";
 import { OUT_PX, outArrow } from "./shared/outward.js";
 import { tell, wake } from "./shared/tell.js";
@@ -127,9 +128,12 @@ const FEW = 3;
 const allOf = (id) => (id === "activity" ? String(dayOf(Date.now())) : "true");
 // A push or run that failed has a second line, and room under it.
 const FAILED_TALL = ROW + 20 + 6;
-// The same for a cloud session's last push.
-const PUSHED_TALL = ROW + 18 - 3 + 6;
-const tallOf = (row) => (row.failure ? FAILED_TALL : isCloud(row) && row.push ? PUSHED_TALL : ROW);
+// A cloud session's is an agent's row, with its second line where there's one.
+const cloudTall = (t, row) => {
+  const { top, line, apart, status, under } = AGENT_ROW;
+  return top + line + (underSays(row) ? apart + status : 0) + under + lookOf(t).apart;
+};
+const tallOf = (t, row) => (row.failure ? FAILED_TALL : isCloud(row) ? cloudTall(t, row) : ROW);
 // How much of the list its headings take at most, the one over it and the ones under it together, since the rows matter more.
 const KEPT_SHARE = 1 / 3;
 // How much of the list `count` headings at its bottom take, with the same space over the first and under the last as a
@@ -160,10 +164,10 @@ const isReview = (row) => Boolean(row.asked);
 const standsOf = (row) =>
   isCloud(row) ? cloudSays(row) : isReview(row) ? waitSays(row) : row.number ? stateOf(row.state).says : wordsOf(row);
 // What of a cloud session fits at its name's right: the words at the row's end, and the project it's in. Each row has its own room, since a
-// short name leaves some in a narrow sidebar.
-function cloudFits(row, place, width) {
+// short name leaves some in a narrow sidebar. How long one has run takes `times`, the room of the longest.
+function cloudFits(row, place, width, times) {
   const name = textPx(row.name, TEXT),
-    words = textPx(cloudSays(row), TEXT),
+    words = waitsOnYou(row) ? textPx(cloudSays(row), TEXT) : cloudSays(row) ? times : 0,
     room = width - SIDES_PX - INDENT_PX - 2 * GAP - ICON - (waitsOnYou(row) ? DOT_PX + 2 : 0),
     // They never cut a name.
     says = words > 0 && room - words >= name;
@@ -320,7 +324,7 @@ export class Sections {
         return [
           ...shown.map((row) =>
             this.own(t, `work-${row.id}`, (t) => this.loosely(t, row, fits, width), {
-              tall: tallOf(row),
+              tall: tallOf(t, row),
               // One that failed says who's on it, which changes with no word of it in the row.
               look: row.failure
                 ? null
@@ -330,7 +334,7 @@ export class Sections {
                     this.clicks.says(row.id),
                     fits,
                     isShown(row),
-                    isCloud(row) && [pushSays(row), this.cloudIn(row), width],
+                    isCloud(row) && [underSays(row), this.cloudIn(row), this.cloudTimes(), width],
                   ]),
             }),
           ),
@@ -509,19 +513,30 @@ export class Sections {
     return row.repo ? inRepo({ repo: row.repo.repo }, true, usual) : "";
   }
 
-  // A session in the cloud: its name and how long it has run, and its last push under that. A press opens it in the browser. One that
-  // waits on you has the dot an agent has for it, which says so too where the words have no room.
+  // How wide the longest of how long they've run is, so every name beside one ends on one line.
+  cloudTimes() {
+    const times = this.cloud.rows.filter((row) => !waitsOnYou(row)).map((row) => figuresPx(cloudSays(row), TEXT));
+    return Math.max(0, ...times);
+  }
+
+  // A session in the cloud, on an agent's two lines: its name and how long it has run, and under that what's known of its work. A press
+  // opens it in the browser. One that waits on you has the dot an agent has for it, which says so too where the words have no room.
   cloudRow(t, row, width) {
     const id = `work-${row.id}`,
       needs = waitsOnYou(row),
       clicked = this.clicks.says(row.id),
-      pushed = pushSays(row),
+      says = underSays(row),
       place = this.cloudIn(row),
-      fits = cloudFits(row, place, width);
+      times = this.cloudTimes(),
+      fits = cloudFits(row, place, width, times),
+      { x, top, under, apart, line: high, status } = AGENT_ROW;
     const el = v_flex()
       .id(id)
-      .px(8)
-      .pb(pushed ? 6 : 0)
+      .px(x)
+      .pt(top)
+      .pb(under)
+      .mb(lookOf(t).apart)
+      .gap(apart)
       .rounded(lookOf(t).corner)
       .cursor_pointer()
       .map(lights(t, id))
@@ -533,7 +548,7 @@ export class Sections {
       })
       .child(
         h_flex()
-          .h(ROW)
+          .h(high)
           .gap(GAP)
           .items_center()
           .child(cloudMark())
@@ -552,18 +567,27 @@ export class Sections {
                 .gap(6)
                 .items_center()
                 .children(needs ? [stateMark(t, "blocked")] : [])
-                .children(fits.says ? [line(cloudSays(row)).text_color(needs ? t.foreground : lookOf(t).faint)] : []),
+                .children(
+                  fits.says
+                    ? [
+                        line(needs ? cloudSays(row) : figures(cloudSays(row), TEXT))
+                          .id(`cloud-says-${row.id}`)
+                          .when(!needs, (one) => one.min_w(times).flex().justify_end())
+                          .text_color(needs ? t.foreground : lookOf(t).faint),
+                      ]
+                    : [],
+                ),
             ),
           )
           .when(Boolean(clicked), (e) => e.child(line(clicked).flex_none().text_color(lookOf(t).faint)))
           .child(h_flex().w(ICON).flex_none().justify_center().child(outArrow(t))),
       )
-      .when(Boolean(pushed), (e) =>
+      .when(Boolean(says), (e) =>
         e.child(
-          line(pushed)
-            .mt(-3)
+          line(says)
+            .h(status)
             .pl(ICON + GAP)
-            .text_color(lookOf(t).faint),
+            .text_color(t.muted),
         ),
       );
     return div()

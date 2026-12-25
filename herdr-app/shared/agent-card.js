@@ -5,6 +5,7 @@
 //   did: [{ id, icon, title, at }] }, and every one but `id` and `name` can be missing.
 // `doc` is the one doc its work is written up in, { path, title, says, at }: `says` is where it stands there and `at` when it was saved. A press opens it, after `leaving(cx)`, which takes the card down.
 // `code` is the end of what `says` says that's typed as it is, like a branch. `counts` are the lines a change has, drawn before what `says` of them, and `change` what a press on the line shows (open-changes.js), after `leaving(cx)`. `task` is what it's for, `time` how long it's been at its step, `note` a quiet line under the name, like whose work it is, with the sessions it names in `who` (session-line.js), and `shows` an element of the view's own.
+// `footnote` is one quiet line under all of it, like why it says no more.
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
@@ -225,15 +226,12 @@ export const cardWords = (t, id, title, words, { color = t.foreground, copies = 
 // (hover-card.js), kept at the smaller size so the line stays as tall as the others.
 function withCode({ says, code }) {
   if (!code || !says.endsWith(code)) return says;
-  const inCode = codeWords();
+  const inCode = codeWords(),
+    lead = says.slice(0, -code.length).trimEnd();
   return h_flex()
     .flex_wrap()
     .items_baseline()
-    .child(
-      div()
-        .flex_none()
-        .child(`${says.slice(0, -code.length).trimEnd()}\u00a0`),
-    )
+    .children(lead ? [div().flex_none().child(`${lead}\u00a0`)] : [])
     .children(
       code
         .match(/[^/-]*[/-]?/g)
@@ -325,18 +323,20 @@ export function agentCard(t, facts) {
     context,
     did = [],
     shows,
+    footnote,
     leaving = () => {},
     room = CARD_ROOM,
   } = facts;
   const column = facts.icon ? COLUMN : 0,
     wide = room - column;
   const spent = spentLine(t, id, wide),
-    full = (context || model) && cardMeter(t, facts);
+    full = (context || model) && cardMeter(t, facts),
+    foot = [spent, full, footnote && label(t, footnote)].filter(Boolean);
   // Who it is stays at the top, and what it used and how full it is at the foot, while the rest scrolls.
   return new CardParts({
     top: cardHead(t, facts, true),
     long: tooLong(goalOf(facts) ?? name, LEAD, wide),
-    foot: (spent || full) && past(v_flex().gap(FOOT_GAP).children([spent, full].filter(Boolean)), column),
+    foot: foot.length > 0 && past(v_flex().gap(FOOT_GAP).children(foot), column),
     body: [
       doc && docPart(t, facts),
       doing && past(cardWords(t, `card-doing-${id}`, DOING[state] ?? "Status", doing), column),

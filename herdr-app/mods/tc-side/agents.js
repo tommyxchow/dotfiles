@@ -316,6 +316,15 @@ const MARK_PX = 14,
   ROW_UNDER = 8,
   LINES_APART = 1,
   TWO_LINES = ROW_Y + LINE_PX + LINES_APART + STATUS_LINE_PX + ROW_UNDER; // One with steps, before Herdr has said how tall it is.
+// The same for a session in the cloud (sections.js), which is an agent too.
+export const AGENT_ROW = {
+  x: ROW_X,
+  top: ROW_Y,
+  under: ROW_UNDER,
+  apart: LINES_APART,
+  line: LINE_PX,
+  status: STATUS_LINE_PX,
+};
 function mark(t, status, ring = true) {
   return h_flex()
     .w(MARK_PX)
