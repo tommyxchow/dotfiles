@@ -180,7 +180,7 @@ const HOMES = {
         side: true,
         world: { ...NONE, log: busy() },
         then: ({ home: { list } }) => {
-          for (const id of ["working", "today", "answers"]) list.hand.open(id, { all: true });
+          for (const id of ["working", "today"]) list.hand.open(id, { all: true });
           for (const number of [4, 6]) list.turn(number, true);
         },
       }),

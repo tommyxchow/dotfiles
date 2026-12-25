@@ -8,6 +8,10 @@ import { isHq } from "./shared/hq.js";
 import { isPutAway, isStarted, mayOpen, missedSays } from "./shared/request-do.js";
 import { PICTURE } from "./shared/request-links.js";
 import { dressedAs, namesOf, wornIn } from "./shared/who.js";
+import { openActivity } from "./shared/docs-open.js";
+import { entryMenu } from "./shared/activity-view.js";
+import { putOut } from "./shared/motion.js";
+import { landedOf } from "./asked-landed.js";
 import { atWorkIn, hasStep, isWritten, knownIn, oneOf, placeIn, standsNow } from "./asked-one.js";
 
 // What's still to do first, then what today came to, and at the far end the two you seldom need. What finished while you were away has no column
@@ -17,8 +21,14 @@ const COLUMNS = [
   { id: "working", name: "Being worked on", mark: "working" },
   { id: "waits", name: "Waiting their turn", mark: null },
   { id: "next", name: "Not started", mark: null },
-  { id: "today", name: "Finished today", mark: "done" },
-  { id: "answers", name: "Answered today", mark: "done" },
+  // With what went live that nobody asked for. Only the newest few: forty cards tell nobody what a day came to, and Activity has them all.
+  {
+    id: "today",
+    name: "Finished today",
+    mark: "done",
+    most: 7,
+    all: { says: "See all in Activity", go: () => openActivity() },
+  },
   { id: "later", name: "Waits for a date", mark: null },
   { id: "earlier", name: "Finished earlier", mark: "done" },
 ];
@@ -29,7 +39,7 @@ function stuckOf(view, name) {
 }
 // Whether a session is on it. HQ keeps this list, so its name on a card says nothing.
 const byOne = ({ by }) => Boolean(by) && by.toLowerCase() !== "hq";
-const ENDED = new Set(["today", "answers", "earlier"]);
+const ENDED = new Set(["today", "earlier"]);
 export const REQUESTS = "requests";
 
 // `asks` are those the page shows, as they were when the pointer came onto the board.
@@ -76,10 +86,26 @@ export function requestsAs(view, name, cx) {
         ask.links.find((link) => !PICTURE.test(link) && (mayOpen(link) || !(ask.did || ask.stands === "needs-you"))) ??
         null,
       picture: ask.links.find((link) => PICTURE.test(link)) ?? null,
-      note: missedSays(ask) || null,
+      note: missedSays(ask) || (state === "today" && ask.stands === "answered" ? "Answered" : null),
       isNews: news(ask),
       isOver: Boolean(ask.settled),
       hasStep: state === "needs-you" && hasStep(ask, sessions),
+    });
+  }
+  const landed = new Map();
+  for (const { ship, id, title, at } of asks.length ? landedOf(view) : []) {
+    landed.set(id, ship);
+    under.get("today").push({
+      id,
+      title,
+      state: "today",
+      person: null, // Quieter than what you asked for: only what it is, and when.
+      priority: null,
+      kind: null,
+      when: at,
+      link: null,
+      picture: null,
+      note: null,
     });
   }
   // What's new to you is on top, and what's over goes by when.
@@ -107,6 +133,7 @@ export function requestsAs(view, name, cx) {
     isOpen: (card) => itsOf(card).open,
     has: ({ id }) => by.has(id) || board.left.has(id),
     says(card) {
+      if (landed.has(card.id)) return {};
       const { ask, open } = itsOf(card),
         { isNew, isAway, check, its, has, waits } = factsOf(ask),
         address = its?.address ?? null,
@@ -134,6 +161,13 @@ export function requestsAs(view, name, cx) {
       };
     },
     does(card, { t, words }) {
+      const ship = landed.get(card.id);
+      if (ship)
+        return {
+          id: `landed-${ship.id}`,
+          press: () => openActivity(`shipped/${ship.id}`),
+          wears: entryMenu(ship, (cx) => putOut(t, cx)),
+        };
       const { ask, open } = itsOf(card),
         one = oneOf(ask, {
           cx,

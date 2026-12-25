@@ -8,13 +8,16 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { window } from "herdr";
 import { figures } from "./shared/figures.js";
-import { running } from "./shared/activity-view.js";
+import { entryMenu, running } from "./shared/activity-view.js";
 import { hung, textButton } from "./shared/buttons.js";
-import { day, daysAgo } from "./shared/format.js";
+import { isHq } from "./shared/decision.js";
+import { openActivity } from "./shared/docs-open.js";
+import { day } from "./shared/format.js";
+import { called } from "./shared/hq.js";
 import { drawnPx, textPx, wordLines } from "./shared/lines.js";
 import { named, namedPx } from "./shared/session-line.js";
 import { ROW, TEXT } from "./shared/look.js";
-import { foldArrow, shy } from "./shared/motion.js";
+import { foldArrow, putOut, shy } from "./shared/motion.js";
 import { headColor, stateMark } from "./shared/work-states.js";
 import { placeOf } from "./shared/projects.js";
 import { rowsIn } from "./shared/row-views.js";
@@ -34,6 +37,7 @@ import {
   standsNow,
 } from "./asked-one.js";
 import { NEW, pressable, reaching, section, unreadDot } from "./home-parts.js";
+import { landedOf } from "./asked-landed.js";
 import { askedHeading } from "./home-board.js";
 import { LEAD, REACH } from "./home-style.js";
 
@@ -99,15 +103,16 @@ export const GROUPS = [
   { id: "waits", name: "Waiting their turn", mark: null }, // Begun or given to a session, and nobody is on it now.
   { id: "next", name: "Not started", mark: null },
   { id: "later", name: "Waits for a date", mark: null }, // Apart, so the count over it is what could be begun now.
-  { id: "today", name: "Finished today", mark: "done", head: "done" },
-  { id: "answers", name: "Answered today", mark: "done" }, // What you asked and were told, apart from work that's done, to find it again.
+  { id: "today", name: "Finished today", mark: "done", head: "done" }, // What you asked for, what you were told, and what went live besides (asked-landed.js).
   { id: "earlier", name: "Finished earlier", mark: "done" },
 ];
-const ENDED = ["today", "answers", "earlier"],
+const ENDED = ["today", "earlier"],
   STEP = 20;
+// What nobody asked for is never news here: it's there to be found.
+const isNews = (ask, looked) => !ask.ship && looked.isNews(ask);
 function groupOf(ask, { looked, atWork = null }, now) {
   const id = placeIn(ask, atWork, now);
-  return ENDED.includes(id) && !ask.settled && looked.isNews(ask) ? "new" : id;
+  return ENDED.includes(id) && !ask.settled && isNews(ask, looked) ? "new" : id;
 }
 
 // What you opened and closed yourself, by group. An open one is { open, more, all, at }, `more` how many past its first few, `all` for one opened
@@ -177,12 +182,12 @@ const isOver = ({ open, at, had }, id, all, looked) =>
 export function askedIn(asks, by, firsts, hand = new Map(), now = Date.now()) {
   const { looked } = by,
     late = (a, b) => b.at - a.at,
-    isNew = (ask) => looked.isNew(ask),
+    isNew = (ask) => !ask.ship && looked.isNew(ask),
     // A heading takes about a row's room, so an open group never holds back just one.
     upTo = (n, all) => (all - n <= 1 ? all : n);
   // Each is looked at once, since this runs in every draw and there are hundreds.
   const under = new Map(GROUPS.map(({ id }) => [id, { news: [], rest: [] }]));
-  for (const ask of asks) under.get(groupOf(ask, by, now))[looked.isNews(ask) ? "news" : "rest"].push(ask);
+  for (const ask of asks) under.get(groupOf(ask, by, now))[isNews(ask, looked) ? "news" : "rest"].push(ask);
   return GROUPS.map((group) => {
     const { news, rest } = under.get(group.id),
       all = [...news.sort(late), ...(ENDED.includes(group.id) ? rest.sort(late) : rest)],
@@ -267,7 +272,7 @@ function drawn(whole, view, cx, rows = null) {
   const hang = { left: REACH, width: at.main, right: REACH }, // So one keeps its background's sides as it folds away.
     words = at.main - MARK - GAP,
     sessions = running(),
-    groups = askedIn(asks, by, at.rows.asked, list.hand);
+    groups = askedIn([...asks, ...landedOf(view)], by, at.rows.asked, list.hand);
   tidy(list, groups);
   list.sends = new Map();
   view.notes.look(
@@ -283,9 +288,7 @@ function drawn(whole, view, cx, rows = null) {
       // What its heading doesn't say.
       tail = [
         isYours && !project && placeOf(null),
-        (ask.stands === "not-doing" ||
-          groupOf(ask, by, Date.now()) === "new" ||
-          (ask.stands === "answered" && daysAgo(ask.went, Date.now()) > 0)) &&
+        (ask.stands === "not-doing" || groupOf(ask, by, Date.now()) === "new" || ask.stands === "answered") &&
           STANDS.get(ask.stands).says,
         isAway && "Put away",
       ].filter(Boolean),
@@ -413,8 +416,57 @@ function drawn(whole, view, cx, rows = null) {
       );
     return gone ? t.motion.folded(`${id}-gone`, !ask.leaves, () => [el], 0, ask.leaves ? hang : null) : [el];
   };
+  // One nobody asked for: a line, quieter than what you did ask for, that opens in Activity.
+  const landed = ({ ship, title, went }, t = whole) => {
+    const id = `landed-${ship.id}`,
+      has = isHq(ship.by) ? null : ship.by,
+      when = day(went),
+      whom = has && words >= WHOM_AT ? called(has) : null;
+    if (t === whole)
+      sizes.push({
+        inset: MARK + GAP,
+        lines: [drawnPx(title, LEAD)],
+        titles: 1,
+        end: drawnPx(when, TEXT) + (whom ? drawnPx(whom, TEXT) + 8 : 0),
+        up: PAD,
+        low: PAD,
+        size: LEAD,
+      });
+    return [
+      pressable(
+        t,
+        id,
+        h_flex()
+          .h(LINE + 2 * PAD)
+          .gap(8)
+          .items_center(),
+        () => openActivity(`shipped/${ship.id}`),
+      )
+        .map(entryMenu(ship, (cx) => putOut(t, cx)))
+        .child(
+          div()
+            .ml(MARK + GAP)
+            .flex_1()
+            .min_w(0)
+            .truncate()
+            .text_size(LEAD)
+            .text_color(t.muted)
+            .child(title),
+        )
+        .children(whom ? [div().max_w(WHOM_MOST).flex_none().truncate().text_color(t.dim).child(whom)] : [])
+        .child(h_flex().min_w(WHEN).justify_end().flex_none().text_color(t.dim).child(when)),
+    ];
+  };
   // One that's shut looks the same until something of this changes. One that needs you shows its answer shut too, and one you let go of folds away with the list.
   const apart = (ask) => {
+    if (rows && ask.ship)
+      return [
+        rows.row(t, `landed-${ask.ship.id}`, (t) => v_flex().children(landed(ask, t)), {
+          look: JSON.stringify([ask, words]),
+          tall: LINE + 2 * PAD,
+        }),
+      ];
+    if (!rows && ask.ship) return landed(ask);
     if (!rows || ask.settled || ask.stands === "needs-you") return row(ask);
     const id = `asked-${ask.number}`,
       facts = factsOf(ask),
@@ -498,7 +550,7 @@ function drawn(whole, view, cx, rows = null) {
           )
           .children(
             t.motion.folded(by, isOpen, () => [
-              ...shown.slice(0, first).flatMap((ask) => row(ask)),
+              ...shown.slice(0, first).flatMap((ask) => (ask.ship ? landed(ask) : row(ask))),
               ...shown.slice(first).flatMap(apart),
               ...(next > 0
                 ? [

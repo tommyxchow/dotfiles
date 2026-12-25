@@ -214,6 +214,7 @@ export const PARTS = {
     "needs-*-picture-*": "Home: a question's picture, open it large",
     "needs-elsewhere": "Home: show other projects",
     "needs-*": "Home: something that needs you",
+    "landed-*": "Home: something that went live today",
     "asked-as-*": "Home: your requests as a list or a board",
     "board-left": "Home: the board's earlier columns",
     "board-right": "Home: more of the board's columns",
