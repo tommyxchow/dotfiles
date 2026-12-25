@@ -279,6 +279,69 @@ test("a long log is worked out in short steps, once for all who ask meanwhile, a
   assert.ok(folder);
 });
 
+test("a day of the log is read in short pieces, which two who read it at a time share", async (t) => {
+  const { LogReader, add } = await logs(Array.from({ length: 1200 }, (_, i) => "w" + i));
+  let clock = Date.now();
+  const jobs = [];
+  let job = null;
+  t.mock.method(Date, "now", () => (clock += 3));
+  Object.defineProperty(globalThis.tcStood, "job", {
+    configurable: true,
+    get: () => job,
+    set: (next) => void ((job = next), next?.name === "reading the log" && jobs.push(1)),
+  });
+  t.after(() => Object.defineProperty(globalThis.tcStood, "job", { configurable: true, writable: true, value: null }));
+  let rests = 0;
+  const cx = { sleep: () => (rests++, new Promise(setImmediate)) },
+    [one, two] = [new LogReader(3), new LogReader(3)];
+  const [a, b] = await Promise.all([one.lines(cx), two.lines(cx)]);
+  assert.deepEqual(
+    a.map(({ id }) => id),
+    Array.from({ length: 1200 }, (_, i) => "w" + i),
+    "each line once, in order",
+  );
+  assert.deepEqual(b, a);
+  assert.ok(rests > 8, rests + " rests");
+  const once = jobs.length;
+  assert.ok(once < 80, once + " pieces");
+  add("newest");
+  const [day] = (await one.byDay(cx)).days.slice(-1);
+  assert.equal(day.length, 1201);
+  assert.equal(jobs.length, once + 1, "only what was added");
+  assert.equal((await two.byDay(cx)).days.at(-1), day, "the very same list");
+});
+
+test("a day that's replaced or can't be read while another reads it in pieces is never half a day, and both end", async (t) => {
+  const old = Array.from({ length: 600 }, (_, i) => "old" + i),
+    { LogReader, folder } = await logs(old),
+    file = join(folder, dayFile(dayOf(Date.now())));
+  let clock = Date.now();
+  t.mock.method(Date, "now", () => (clock += 3));
+  let rests = 0;
+  const cx = {
+    sleep: () => {
+      if (++rests > 2000) throw new Error("no end to it");
+      return new Promise(setImmediate);
+    },
+  };
+  const rested = async (n) => {
+    while (rests < n) await new Promise(setImmediate);
+  };
+  const ids = (lines) => lines.map(({ id }) => id);
+  const first = new LogReader(3).lines(cx);
+  await rested(3);
+  const { readTextFile } = host.state;
+  host.state.readTextFile = async () => {
+    throw new Error("busy");
+  };
+  assert.deepEqual(await new LogReader(3).lines(cx), [], "nothing, and not the part there is");
+  host.state.readTextFile = readTextFile;
+  const now = Array.from({ length: 600 }, (_, i) => "new" + i);
+  writeFileSync(file, now.map((id) => line(id)).join(""));
+  const [a, b] = await Promise.all([first, new LogReader(3).lines(cx)]);
+  assert.deepEqual([ids(a), ids(b)], [now, now]);
+});
+
 test("the first look at the log hurries, and a later one, with one on screen already, leaves most of the time to the window", async (t) => {
   const { ActivityLog, add } = await logs(Array.from({ length: 1200 }, (_, i) => `w${i}`)),
     log = new ActivityLog(3);

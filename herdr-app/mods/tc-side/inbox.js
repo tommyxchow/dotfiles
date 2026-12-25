@@ -396,7 +396,7 @@ export class Inbox {
     this.typed = new LogReader(1);
     cx.spawn((cx) =>
       this.typed.watch(cx, async (cx) => {
-        const lines = await this.typed.lines(),
+        const lines = await this.typed.lines(cx),
           heard = answersOf(lines);
         await cx.sleep(1); // Reading the log can take most of a step.
         this.heard = heard;
@@ -407,7 +407,7 @@ export class Inbox {
     const log = new LogReader(LATELY_DAYS);
     cx.spawn((cx) =>
       log.watch(cx, async (cx) => {
-        const lines = await log.lines(),
+        const lines = await log.lines(cx),
           from = log.from(),
           all = job("the Inbox's answers", () => answered(lines.filter((one) => !from || one.at >= from))),
           count = new Map(),

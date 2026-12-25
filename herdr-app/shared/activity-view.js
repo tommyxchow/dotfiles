@@ -65,7 +65,8 @@ const WORKED_MOST = 3;
 // One that hasn't got on for this long went with its panel, so another does it.
 const GONE_MS = 3000;
 // How long working it out goes on before the window gets to draw. A pause lasts a frame or more, so not after every step.
-const BUSY_MS = 8;
+const BUSY_MS = 8,
+  LINES_A_PIECE = 10; // Of the log's text, before it looks at the time again.
 // With a look at it on screen already nobody waits for the next. It comes at each line an agent adds, and going at that speed it took the
 // engine for half a second at a time, which whatever drew meanwhile had to wait for on top.
 const CALM = { busy: 3, rest: 12 },
@@ -92,13 +93,14 @@ export class LogReader {
     this.held = logHeld();
   }
 
-  async lines() {
-    return (await this.byDay()).days.flat();
+  // With `cx` it rests between pieces, so the window can draw meanwhile.
+  async lines(cx) {
+    return (await this.byDay(cx)).days.flat();
   }
 
   // The lines of each day, which are the very same list as long as nothing was added to that day, and the oldest day's file, which
   // `days` leaves out, or null. A page can ask for more days while it reads, so how many is settled first.
-  async byDay() {
+  async byDay(cx) {
     const asked = this.days,
       { read } = this.held,
       most = (this.held.most = Math.max(this.held.most, asked));
@@ -109,7 +111,7 @@ export class LogReader {
     const names = files.slice(-asked - 1),
       before = files.length > asked ? names[0] : null,
       days = [];
-    for (const name of names) days.push(await this.linesOf(name));
+    for (const name of names) days.push(await this.linesOf(name, cx));
     const kept = new Set(files.slice(-most - 1).map((name) => `${dir()}/${name}`));
     for (const path of read.keys()) if (!kept.has(path)) read.delete(path);
     this.before = before;
@@ -122,20 +124,35 @@ export class LogReader {
   }
 
   // A day's file only ever grows, so each look reads what was added.
-  async linesOf(name) {
+  // A whole day of it takes the engine up to half a second as a panel starts, so that's done a piece at a time. Each piece is kept as it's
+  // read, and whoever reads the same day meanwhile goes on from there. Nobody gets a list before it has all of the text they saw.
+  async linesOf(name, cx) {
     const path = `${dir()}/${name}`,
       { read } = this.held,
-      text = await readTextFile(path).catch(() => null),
-      was = read.get(path);
-    if (text == null) return was?.lines ?? [];
+      text = await readTextFile(path).catch(() => null);
+    if (text == null) return read.get(path)?.whole ?? [];
     const now = text.slice(0, text.lastIndexOf("\n") + 1);
-    if (was?.text.startsWith(now)) return was.lines; // Another look may already have more.
-    const grew = was && now.startsWith(was.text),
-      lines = job("reading the log", () =>
-        grew ? [...was.lines, ...linesIn([now.slice(was.text.length)])] : linesIn([now]),
-      );
-    read.set(path, { text: now, lines });
-    return lines;
+    for (let begun = false; ; begun = true) {
+      const was = read.get(path);
+      if (was?.text.startsWith(now)) return was.lines; // Another look may already have more.
+      const goesOn = was && now.startsWith(was.text);
+      // Another found the file replaced meanwhile. Each starting over from its own text would go on for good.
+      if (begun && !goesOn) return this.linesOf(name, cx);
+      const grew = goesOn ? was : { text: "", lines: [] };
+      job("reading the log", () => {
+        const from = Date.now(),
+          lines = [...grew.lines];
+        let end = grew.text.length;
+        do {
+          const start = end;
+          for (let i = 0; i < LINES_A_PIECE && end < now.length; i++) end = now.indexOf("\n", end) + 1;
+          lines.push(...linesIn([now.slice(start, end)]));
+        } while (end < now.length && (!cx || Date.now() - from < BUSY_MS));
+        // `whole` is the last list that was all of a text, for when the file can't be read.
+        read.set(path, { text: now.slice(0, end), lines, whole: end === now.length ? lines : was?.whole });
+      });
+      if (cx && !read.get(path).text.startsWith(now)) await cx.sleep(1);
+    }
   }
 
   // Watching starts again before each load, so an entry written during one isn't missed.
@@ -188,7 +205,7 @@ export class ActivityLog extends LogReader {
 
   // What the log says, worked out once for all who read as many days of it.
   async said(cx) {
-    const { asked, days, before } = await this.byDay(),
+    const { asked, days, before } = await this.byDay(cx),
       { worked, under } = this.held,
       isThese = (one) => one?.days.length === days.length && one.days.every((lines, i) => lines === days[i]),
       known = () => (isThese(worked.get(asked)) ? worked.get(asked).said : null);
