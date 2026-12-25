@@ -8,7 +8,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { COLUMN, LINE, cardWords } from "./agent-card.js";
 import { harnessIcon } from "./app-icon.js";
 import { choiceRows, idBesideIcons } from "./decided-view.js";
-import { capital, shownLetter } from "./decision.js";
+import { asName, capital, shownLetter } from "./decision.js";
 import { called } from "./hq.js";
 import { withProject } from "./projects.js";
 import { SMALL_LETTER, letterAt, letterBox } from "./choice-letter.js";
@@ -136,7 +136,7 @@ export function choiceWords(
   const { faint } = lookOf(t),
     { why, drops } = label ? reasonOf(whole) : { why: whole, drops: "" },
     tag = picked && (sent || !end) ? (sent ? "" : "Your pick") : recommended ? "Recommended" : "",
-    name = capital(label || why);
+    name = capital(label ? asName(label) : why);
   const words = (part, said, color) => (id ? selectable(`${id}-${part}`, said, color) : said);
   // Beside a name of more than one line the tag would squeeze every line, so it goes over it.
   const named = div()

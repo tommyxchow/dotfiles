@@ -10,7 +10,7 @@
 import { needsYou } from "./docs.js";
 import { questionsIn, missedSome } from "./questions.js";
 import { ownAnswers, useWords } from "./shared/answer-text.js";
-import { shownLetter } from "./shared/decision.js";
+import { asName, shownLetter } from "./shared/decision.js";
 import { count } from "./shared/format.js";
 import { called } from "./shared/hq.js";
 import { plain } from "./shared/markdown.js";
@@ -94,7 +94,7 @@ export function nextOf(doc, state, { sessions, own, to, left, comments = 0, isDo
       does: `Picks ${left.length < questions.length ? `${left.length} more` : left.length === 2 ? "both" : `all ${left.length}`} recommended answers, unsent`,
     };
   const option = questions[0].options.find((o) => o.recommended),
-    words = plain(option.label.text).replace(/\.$/, "");
+    words = asName(plain(option.label.text));
   // One found only by its name might be another session, so it's sent from the doc, where the bar says who gets it.
   if (forGood(doc, questions[0]) || to.guessed) return null;
   return {

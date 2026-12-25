@@ -91,7 +91,7 @@ import { slash } from "./shared/docs-open.js";
 import { GOES_MS, NEXT, NO_FILL, PICK, Motion, checkOver, lit } from "./shared/motion.js";
 import { curly } from "./shared/quotes.js";
 import { LETTER, letterAt, letterBox } from "./shared/choice-letter.js";
-import { isSentBack, listOf, shownLetter } from "./shared/decision.js";
+import { asName, isSentBack, listOf, shownLetter } from "./shared/decision.js";
 import { Shine } from "./shared/finish.js";
 import { ICON, ROW, TEXT, WORDS_TALL, lookOf, nested } from "./shared/look.js";
 import { sendWords, solidButton, textButton } from "./shared/buttons.js";
@@ -757,7 +757,7 @@ const edge = (round, color) => div().absolute().inset_0().rounded(round).border_
 const saysOf = (option, answer) => {
   const says = [
     option &&
-      (plain(curly(option.label.text)).replace(/\.$/, "") ||
+      (asName(plain(curly(option.label.text))) ||
         plain(curly(option.body.text)) ||
         curly(option.shows) ||
         `Choice ${shownLetter(option.letter)}`),
@@ -2062,9 +2062,9 @@ export class Answers {
           ),
         )
         .map(linkTips(t, `${id}-${name}`, curly(part.text), saysIn(t, doc)));
-    // A name over its reason ends without its full stop, so one doc's "**a. Yes.**" and another's "**a. Yes**" look the same.
+    // A name over its reason ends without the mark that joined them, so "**a. Yes.**", "**a. Yes,** since" and "**a. Yes**" look the same.
     const named = Boolean(option.label.text),
-      name = option.body.text ? { ...option.label, text: option.label.text.replace(/([^.])\.$/, "$1") } : option.label;
+      name = option.body.text ? { ...option.label, text: asName(option.label.text) } : option.label;
     // Find can land on the word the tag stands for.
     const hit =
       option.tagAt && marks.find(([from, to, , found]) => found && from < option.tagAt[1] && to > option.tagAt[0]);

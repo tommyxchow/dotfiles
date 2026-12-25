@@ -212,7 +212,7 @@ import {
   settle,
   settleNamed,
 } from "./answers.js";
-import { capital, named, shownLetter } from "./shared/decision.js";
+import { asName, capital, named, shownLetter } from "./shared/decision.js";
 import { answersTo, askedAt, isChanged } from "./shared/doc-answers.js";
 import { isUnsent } from "./shared/sent-back.js";
 import { Widths } from "./shared/widths.js";
@@ -5759,7 +5759,7 @@ export default class Docs extends View {
           title: line(title),
           pick: pick && {
             letter: pick.letter,
-            label: line(pick.label.text || pick.body.text).replace(/\.$/, ""),
+            label: asName(line(pick.label.text || pick.body.text)),
             recommended: true,
           },
         };
