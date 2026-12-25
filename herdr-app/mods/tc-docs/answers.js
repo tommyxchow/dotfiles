@@ -48,7 +48,7 @@ import {
   unchanged,
   SEND_LIMIT,
 } from "./shared/doc-answers.js";
-import { OWN_ANSWER, inDoc, ownAnswers, sameOnceTold, sameQuestion, useWords } from "./shared/answer-text.js";
+import { OWN_ANSWER, inDoc, ownAnswers, sameOnceTold, sameQuestion, useWays } from "./shared/answer-text.js";
 import { aboutOf } from "./about.js";
 import { DOC_QUESTIONS, PLANS } from "./shared/docs-page.js";
 import { logDecision } from "./shared/decided.js";
@@ -2499,7 +2499,7 @@ export class Answers {
         led = Boolean(tools) && Math.max(px(says + when), least) + both + tools.wide <= room,
         free = room - both - (led ? tools.wide : 0),
         way = told.went ? next(Math.max(free - px(says + when) - FLOAT_GAP, NEXT_LEAST)) : {},
-        leaves = !way.el && !told.going ? leave(told.went) : null,
+        leaves = !way.el && !(told.going && told.went) ? leave(told.went) : null, // Answers can come back, and only a comment leaves Close as it was.
         on = leaves ?? (way.el && !(late && px(says) + FLOAT_GAP + way.wide > free) ? way : null);
       const most = free - (on ? on.wide + FLOAT_GAP : 0),
         after = when + (way.last && !leaves && !late && !slow ? ". No other doc needs you." : ""),
@@ -2614,17 +2614,15 @@ export class Answers {
     const alone = leavesOut(questions),
       skips = alone.length > 0,
       theirs = alone.filter((q) => !isAnswered(this.seen(doc)[q.key]));
-    const recommends =
-      asks &&
-      !tour &&
-      !sending &&
-      this.leftToRecommend(doc).length > 0 &&
-      useWords(skips ? this.leftToRecommend(doc).length : asked.length, skips);
-    const takes = questions.filter((q) => !q.alone && q.options.some((o) => o.recommended)).length,
-      took = takes ? textPx(useWords(skips ? takes : asked.length, skips), TEXT) + 22 : 0,
+    const left = this.leftToRecommend(doc).length,
+      recommends = asks && !tour && !sending && left > 0,
+      takes = questions.filter((q) => !q.alone && q.options.some((o) => o.recommended)).length,
+      tookPx = (words) => textPx(words, TEXT) + 22,
+      tookWays = useWays(skips ? takes : asked.length, skips),
       // On the walk through them all it's the ways to leave this one for now.
       waysPx = tour && asks ? textPx("Skip", TEXT) + textPx("Set aside", TEXT) + 2 * 22 + FLOAT_GAP : 0,
-      beforePx = recommends ? took : waysPx;
+      // Its room counts from the first question to the last, or the bar would have a row more or less as you pick.
+      beforePx = asks && !tour && takes ? tookPx(tookWays[0]) : waysPx;
     const onPx = sendOnPx(),
       wordsPx = (label) =>
         label === named
@@ -2668,6 +2666,14 @@ export class Answers {
               .justify_between()
               .child(words(div()).id("answer-counts").min_w(sayPx).child(count))
               .children(ends ? [ends] : []);
+    // In a narrow pane the words for all the picks at once get shorter, before the row goes over the bar's edge.
+    const way = Math.max(
+        0,
+        tookWays.findIndex(
+          (words, i) => tookPx(words) + FLOAT_GAP + sendPx(label) <= room || i === tookWays.length - 1,
+        ),
+      ),
+      takesAll = useWays(skips ? left : asked.length, skips);
     const face = sending
       ? "Sending…"
       : !tour && told && !ready && named && sent && sent === answered
@@ -2701,7 +2707,10 @@ export class Answers {
       );
     const buttons = () =>
       floatRow()
-        .when(!one, (e) => e.w_full().justify_end())
+        .justify_end()
+        .when(!one, (e) => e.w_full())
+        // With all of them picked the bar stays as wide, so Send stays where it is.
+        .when(beforePx > 0 && !waysPx, (e) => e.min_w(tookPx(tookWays[way]) + FLOAT_GAP + sendPx(label)))
         .when(waysPx > 0, (e) =>
           e
             .child(
@@ -2715,19 +2724,22 @@ export class Answers {
                 .when(!one, (b) => b.flex_1().justify_center()),
             ),
         )
-        .when(Boolean(recommends), (e) =>
+        .when(recommends, (e) =>
           e.child(
-            button("recommend", recommends, () => {
+            button("recommend", takesAll[way], () => {
               if (!this.meant()) return;
               this.turnedAt = Date.now();
               this.recommend(doc);
             })
-              .min_w(took)
+              .min_w(tookPx(tookWays[way]))
               .justify_center()
               .when(!one, (b) => b.flex_1())
               .map(
                 tipOn(t, "recommend", {
-                  title: theirs.length ? ownAnswers(theirs.map(({ id, title }) => id ?? `“${title}”`)) : null,
+                  title:
+                    [way && takesAll[0], theirs.length && ownAnswers(theirs.map(({ id, title }) => id ?? `“${title}”`))]
+                      .filter(Boolean)
+                      .join(". ") || null,
                   lesson: PICKS_WAIT,
                 }),
               ),

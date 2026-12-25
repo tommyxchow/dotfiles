@@ -587,30 +587,47 @@ test("there's no Close while a send is on its way, or once it has failed", async
   assert.ok(p.at("close-doc"));
 });
 
-test("a doc that asks nothing has Close from where its words end, and not while a comment waits", async () => {
+test("a doc that asks nothing has Close from the start, and closing it halfway through a comment keeps the words and says so", async () => {
   const p = await open({ docs: { read: "# Read\n\nNothing to do.\n" }, first: "read" }),
-    scroll = p.docs.scrolls.get(key("read"));
-  scroll.viewport = 800;
-  scroll.content = 700;
-  p.docs.heights.clear();
-  p.docs.laidOut = null;
-  assert.equal(p.at("close-doc"), null, "not all laid out yet, so it only looks short");
-  scroll.content = 3000;
-  p.docs.doc().blocks.forEach((_b, i) => p.docs.heights.set(`${key("read")}|${i + 1}`, 1000));
-  p.docs.heights.set(`${key("read")}|0`, 100);
-  p.draw();
-  assert.equal(p.at("close-doc"), null, "still reading");
-  assert.ok(p.at("comment-whole"));
-  scroll.y = 2100;
+    scroll = p.docs.scrolls.get(key("read")),
+    notes = [];
+  host.state.notify = (note) => notes.push(note.title);
+  Object.assign(scroll, { viewport: 800, content: 3000 });
   assert.equal(p.says("close-doc"), "Close");
-  scroll.y = 0;
-  assert.ok(p.at("close-doc"), "it stays, so the bar changes once");
   p.at("close-doc").handlers.on_click({ click_count: 2 }, p.cx);
   assert.equal(p.title(), "Read", "the end of a double click on what stood there isn't a press on it");
   p.docs.runCommand("comment=open 1", p.cx);
   p.docs.comments.input.set_value("Half a tho");
   p.docs.comments.input.listeners.change?.({}, p.cx);
-  assert.equal(p.at("close-doc"), null);
+  assert.equal(p.at("close-doc"), null, "Send has its place while there's something to send");
+  p.docs.comments.input.set_value("");
+  p.docs.comments.input.listeners.change?.({}, p.cx);
+  assert.ok(p.at("close-doc"));
+  p.docs.comments.input.set_value("Half a tho");
+  p.docs.comments.input.listeners.change?.({}, p.cx);
+  p.docs.closeToBack(p.docs.doc(), p.cx);
+  assert.deepEqual(p.tabs(), []);
+  assert.deepEqual(notes, ["Your comment is kept"]);
+  p.docs.show(key("read"), p.cx);
+  assert.equal(p.docs.comments.box.text, "Half a tho");
+});
+
+test("Close is back the moment a comment goes, and stays while it's on its way", async () => {
+  let arrive;
+  const p = await open({
+    docs: { read: "# Read\n\nNothing to do.\n" },
+    first: "read",
+    hc: () => new Promise((resolve) => (arrive = resolve)),
+  });
+  p.docs.runCommand("comment=open 1", p.cx);
+  p.docs.comments.input.set_value("Shorter, please");
+  p.docs.comments.input.listeners.change?.({}, p.cx);
+  await p.click("answers-send");
+  assert.match(p.says("answer-told"), /^Sent to HQ/);
+  assert.ok(p.at("close-doc"), "on its way");
+  arrive({ code: 0, stdout: "", stderr: "" });
+  await lands();
+  assert.ok(p.at("close-doc"));
 });
 
 test("a doc that asks for something with nothing to pick has no Close", async () => {

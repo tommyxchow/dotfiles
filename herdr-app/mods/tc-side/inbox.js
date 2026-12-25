@@ -101,7 +101,7 @@ import {
   ownAnswers,
   sameChoice,
   sameQuestion,
-  useWords,
+  useWays,
   wordless,
 } from "./shared/answer-text.js";
 import { selectable } from "./shared/select.js";
@@ -2592,10 +2592,7 @@ export class Inbox {
       bare = asked((group) => this.answering.wordless(group)),
       skips = own.length + bare.length > 0,
       named = (some) => some.map(({ id, title }) => id ?? `“${title}”`),
-      label = [
-        useWords(n, skips),
-        ...(skips ? [`Use ${n}`] : n > 1 ? ["Use recommended", "Use all"] : ["Use pick"]),
-      ].find((words, i, all) => fits(words) || (!beside && i === all.length - 1));
+      label = useWays(n, skips).find((words, i, all) => fits(words) || (!beside && i === all.length - 1));
     if (!label) return null; // On a narrow sidebar what's picked goes first.
     const picks = asks
       .map((ask) => `${ask.id ?? ""}${shownLetter(ask.options.find((o) => o.recommended).letter)}`)

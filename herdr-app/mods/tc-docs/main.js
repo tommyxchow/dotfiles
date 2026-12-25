@@ -2475,18 +2475,23 @@ export default class Docs extends View {
     return { el, wide };
   }
 
-  // Where nothing is left to go on to: closes the doc, and goes back to where you came from. Null while it still asks for something, or
-  // holds words of yours that haven't gone. `quiet` is for a doc that never asked.
+  // Where nothing is left to go on to: closes the doc, and goes back to where you came from. Null while it still asks for something. What you
+  // haven't sent is kept, and `closeByHand` says so. `quiet` is for a doc that never asked, which has it all along, so the bar stays as it is.
   wayOut(t, doc, quiet = false) {
-    if (needsYou(doc, this.kept()) || this.holdsMore(doc)) return null;
+    if (needsYou(doc, this.kept())) return null;
     // It can come up right where Send was, so the second press of a double click there isn't one on it.
     const turn = this.answers.turns((cx) => this.closeToBack(doc, cx)),
       press = (cx, e) => isTwice(e) || turn(cx, e),
-      wide = Math.max(72, Math.ceil(textPx("Close", TEXT_PX) * 1.04) + 26);
-    const el = quiet
-      ? textButton("close-doc", "Close", t, press).justify_center().min_w(wide)
-      : solidButton("close-doc", "Close", t, press);
-    return { el, wide };
+      px = Math.ceil(textPx("Close", TEXT_PX) * 1.04);
+    // There for as long as you read, it's as quiet as Comment at the bar's other end, with a line before it.
+    return quiet
+      ? {
+          el: floatRow()
+            .child(floatRule(t))
+            .child(textButton("close-doc", "Close", t, press, null, true, false, floatCorner(t))),
+          wide: 9 + FLOAT_GAP + px + 20,
+        }
+      : { el: solidButton("close-doc", "Close", t, press), wide: Math.max(72, px + 26) };
   }
   closeToBack(doc, cx) {
     const to = this.past.findLast(
@@ -2497,22 +2502,6 @@ export default class Docs extends View {
     this.turn(-1, to ?? null, cx);
     this.closeByHand(doc.key, cx);
   }
-  // Whether you've come to the end of what it says, which stays so while you're on it. A page that isn't all laid out yet is shorter
-  // than it will be.
-  isDoneWith(doc) {
-    const scroll = this.scrolls.get(doc.key),
-      whole = scroll?.content_size().height ?? 0,
-      id = `${doc.key}|${doc.hash}`;
-    if (
-      whole > 0 &&
-      this.laidOut === doc.key &&
-      this.measured(doc) &&
-      scroll.offset().y + scroll.viewport_size().height >= whole - NEAR_END
-    )
-      this.ended = id;
-    return this.ended === id;
-  }
-
   // Where the bar's Send goes on to once nothing in the doc is left to answer: another that needs you, also one you went past, or null on the
   // last. Not from one that never asked, like a doc you comment on as you read it, since you aren't through with that.
   sendsOnTo(doc) {
@@ -3888,8 +3877,6 @@ export default class Docs extends View {
     const doc = this.doc();
     // With a picture open over it nothing of the page is drawn, so what it finds here would be news at every tick until that closes.
     if (!doc || this.zoomed?.phase === "open") return;
-    const was = this.ended,
-      ends = this.isDoneWith(doc) && this.ended !== was; // The bar has Close from here on.
     // Each has its name in the minute's line. One a draw doesn't settle asks again at every tick, five times a second.
     const why = {
       "a comment's place": () => this.comments.pointsElsewhere(),
@@ -3897,7 +3884,6 @@ export default class Docs extends View {
       "the section": () => this.moved(this.section(doc)),
       "the changes' arrows": () => this.changed.moved(this.changesAt(doc)),
       "the questions' arrows": () => this.askSteps.moved(this.asksAt(doc)),
-      "the doc's end": () => ends,
       "the list of sections": () => (this.listAway === doc.key) !== this.outlineAway(doc),
     };
     const first = Object.keys(why).find((name) => why[name]());
@@ -8415,14 +8401,12 @@ export default class Docs extends View {
     if (doc.visits) return goes ? bar([floatRow().children(top())]) : [];
     const tools = (el) => h_flex().gap(2).flex_none().items_center().child(el).children(top()),
       el = tools(iconButton("comment-whole", BUBBLE, true, t, comment, says, corner));
-    // On a row of its own it's as wide as the bar, so no end of that has a gap.
-    const alone = () =>
-        tools(
-          textButton("comment-whole", "Comment", t, comment, BUBBLE, true, false, corner)
-            .flex_1()
-            .justify_center()
-            .map(tipOn(t, "comment-whole", says)),
-        ).w_full(),
+    const named = () =>
+        textButton("comment-whole", "Comment", t, comment, BUBBLE, true, false, corner).map(
+          tipOn(t, "comment-whole", says),
+        ),
+      // On a row of its own it's as wide as the bar, so no end of that has a gap.
+      alone = () => tools(named().flex_1().justify_center()).w_full(),
       both = { el, wide: ROW + (goes ? ROW + 2 : 0) + rule };
     const steps = (room, start) =>
       this.changed.row(t, now, {
@@ -8449,45 +8433,50 @@ export default class Docs extends View {
           aside: this.answers.turns((cx) => this.goTour(cx, { aside: true })),
         },
         next: (room) => this.wayOn(t, doc, room),
-        // After a comment on a doc you're still reading, not before its end.
-        leave: (answered) => (answered || this.isDoneWith(doc) ? this.wayOut(t, doc, !answered) : null),
+        leave: (answered) => this.wayOut(t, doc, !answered),
         onward: () => this.onward(doc),
         send: (cx, e) => this.sendOn(doc, cx, isKept(e)),
         closed: this.whose(doc).app,
       },
       (id, label, onClick) => this.button(t, id, label, onClick),
     );
-    const out = answers || !this.isDoneWith(doc) || this.answers.goes(doc) ? null : this.wayOut(t, doc, true),
-      goesOut = (el) => el.children(out ? [out.el] : []);
+    // Close ends the bar's last row. A send that the bar has forgotten can still come back with your answers, so not while one is out.
+    const out = answers || (questionsIn(doc).length > 0 && this.answers.goes(doc)) ? null : this.wayOut(t, doc, true),
+      ending = out ? [out.el] : [],
+      endsPx = out ? FLOAT_GAP + out.wide : 0;
+    const closing = () => (out ? floatRow().w_full().justify_between().child(tools(named())).child(out.el) : alone());
     if (!now)
       return bar(
-        answers
-          ? [...answers.rows, ...(answers.led || short ? [] : [floatRule(t, true), alone()])]
-          : [goesOut(floatRow().w_full().child(alone().flex_1()))],
+        answers ? [...answers.rows, ...(answers.led || short ? [] : [floatRule(t, true), alone()])] : [closing()],
       );
-    const beside = steps(room - both.wide, Boolean(asks)),
-      led = beside.wide + both.wide <= room,
-      changes = led ? beside : steps(room, Boolean(asks)),
-      first = () =>
-        led ? floatRow().w_full().child(el).child(floatRule(t)).child(changes.el.flex_1()) : changes.el.w_full();
-    if (led && answers?.one && !answers.steps && both.wide + changes.wide + rule + answers.wide <= room)
+    // All of it on one row where that fits, the words for the changes giving way first.
+    const one = answers?.one && !answers.steps,
+      ends = one ? rule + answers.wide : endsPx,
+      beside = steps(room - both.wide - ends, Boolean(asks));
+    if ((one || !answers) && both.wide + beside.wide + ends <= room)
       return bar([
-        ...answers.rows.slice(0, -1),
+        ...(answers ? answers.rows.slice(0, -1) : []),
         floatRow()
+          .w_full()
           .child(el)
           .child(floatRule(t))
-          .child(changes.el)
-          .child(floatRule(t))
-          .child(answers.rows.at(-1).flex_1()),
+          .child(answers ? beside.el : beside.el.flex_1())
+          .children(answers ? [floatRule(t), answers.rows.at(-1).flex_1()] : ending),
       ]);
+    // Else the changes are over your answers, or with none over the buttons and Close. A short pane has no second row for those, and only Close where it fits.
+    const over = steps(room - both.wide, Boolean(asks)),
+      led = Boolean(answers) && over.wide + both.wide <= room,
+      ended = !answers && short && steps(room - endsPx, false).wide + endsPx <= room,
+      changes = led ? over : steps(room - (ended ? endsPx : 0), Boolean(asks));
     return bar([
-      first(),
+      led
+        ? floatRow().w_full().child(el).child(floatRule(t)).child(changes.el.flex_1())
+        : floatRow()
+            .w_full()
+            .child(changes.el.flex_1())
+            .children(ended ? ending : []),
       ...(answers ? [floatRule(t, true), ...answers.rows] : []),
-      ...(led || short
-        ? out
-          ? [floatRule(t, true), goesOut(floatRow().w_full().justify_end())]
-          : []
-        : [floatRule(t, true), goesOut(floatRow().w_full().child(alone().flex_1()))]),
+      ...(led || short ? [] : [floatRule(t, true), answers ? alone() : closing()]),
     ]);
   }
 

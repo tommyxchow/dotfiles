@@ -756,6 +756,49 @@ async function reread(name, was, now) {
 }
 const LONG = ["# Long", "Top.", "## One", "a", "b", "## Two", "c", "d", "## Three", "e", "f"].join("\n\n");
 const { placeOf } = await loadMod("tc-docs/comment-store.js");
+test("the bar is the same row from the top of a doc to its end, with Close at its right all along", async () => {
+  const was = LONG,
+    page = await reread("one-row.md", was, was.replace("\n\nb\n", "\n\nb now\n").replace("\n\nd\n", "\n\nd now\n")),
+    { docs, draw, scroll } = page,
+    rows = () => kids(find(draw(), `float-${docs.doc().key}-in`)),
+    end = scroll.content - scroll.viewport;
+  assert.ok(end > 400);
+  for (const width of [1400, 700, 560, 480, 420, 380]) {
+    docs.width = width;
+    const seen = [0, end / 2, end, 0].map((y) => {
+      scroll.y = y;
+      const all = rows();
+      assert.ok(find(all.at(-1), "close-doc"), `Close ends the last row, ${width} wide at ${y}`);
+      return all.length;
+    });
+    assert.deepEqual(seen, [1, 1, 1, 1], `${width} wide`);
+  }
+  // In a pane with room for one row and no more, Close is the last to go.
+  docs.height = 300;
+  const short = (width) => {
+    docs.width = width;
+    return [Boolean(find(draw(), "changes-words")), Boolean(find(draw(), "close-doc"))];
+  };
+  assert.deepEqual([700, 380, 250].map(short), [
+    [true, true],
+    [true, true],
+    [true, false],
+  ]);
+  docs.height = 900;
+  // What it says of the changes gives way before Close does.
+  const says = (width) => {
+    docs.width = width;
+    return text(find(draw(), "changes-words"));
+  };
+  assert.match(says(700), /^2 changes since /);
+  assert.equal(says(420), "2 changes");
+  find(draw(), "changes-next").handlers.on_click({}, page.cx);
+  assert.deepEqual(
+    [700, 420, 380].map((width) => says(width).replace(/ since .*/, " since")),
+    ["1 of 2 since", "1 of 2 changes", "1 of 2"],
+  );
+});
+
 // Herdr says how tall a title or heading came out up to each place it can break: `lines(words)` is how many lines that is.
 function laysOut(page, words, cx, lines = () => 1) {
   for (const n of findAll(page, (n) => n.elementId?.includes?.(`|${words}|`) && n.handlers.on_size_change))
