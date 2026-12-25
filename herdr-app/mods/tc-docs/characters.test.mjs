@@ -167,3 +167,70 @@ test("how far one comes up over its square, with what it wears and holds, is wha
   assert.deepEqual([of("claude", null), of("claude", party), of("opencode", party)], [-1.5, 12, 15]);
   assert.equal(of("gear", party), 0, "one with no character wears nothing");
 });
+
+test("each wears its own thing in every pose, under the day's hat, and a ghost's sheet or another program's character has none", (t) => {
+  t.mock.timers.enable({ apis: ["Date"] });
+  const drawn = (more, date, tool = null) => {
+    t.mock.timers.setTime(date.getTime());
+    const agent = {
+        address: "t1",
+        name: "nav",
+        app: { icon: "icons/claude.svg" },
+        state: "working",
+        since: date.getTime() - 60 * MINUTE,
+        wears: "scarf",
+        ...more,
+      },
+      el = character(new Motion().on(theme(), null), agent, () => ({ children: [] }), {
+        size: 30,
+        id: "w",
+        card: "c",
+        turn: 0,
+        entries: [],
+        tool,
+      });
+    return findAll({ children: [el] }, (n) => n.kind === "image").map((n) => /([\w-]+)\.svg$/.exec(n.arg)[1]);
+  };
+  const plain = new Date(2026, 5, 10, 12),
+    christmas = new Date(2026, 11, 25, 12);
+  assert.ok(drawn({}, plain).includes("claude-wears-scarf"));
+  assert.ok(drawn({ state: "idle" }, plain).includes("claude-wears-scarf"), "asleep too");
+  assert.deepEqual(drawn({ state: "idle" }, christmas), ["claude-wears-scarf", "santa-hat"]);
+  assert.deepEqual(
+    drawn({}, plain, "build").slice(0, 2),
+    ["claude-wears-scarf", "tool-hammer"],
+    "what it holds is over it",
+  );
+  const none = (...of) => assert.ok(!drawn(...of).some((name) => /wears/.test(name)));
+  none({}, new Date(2026, 9, 31, 12));
+  none({ app: { icon: "icons/opencode.svg" } }, plain);
+  none({ wears: null }, plain);
+  none({ wears: undefined }, plain);
+});
+
+test("asleep, its own thing ends where its body does, so a scarf doesn't hang through the floor", (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 5, 10, 12).getTime() });
+  const size = 30,
+    boxOf = (state) => {
+      const agent = {
+          address: "t1",
+          name: "nav",
+          app: { icon: "icons/claude.svg" },
+          state,
+          since: Date.now() - 60 * MINUTE,
+          wears: "scarf",
+        },
+        el = character(new Motion().on(theme(), null), agent, () => ({ children: [] }), {
+          size,
+          id: "w",
+          card: "c",
+          turn: 0,
+          entries: [],
+        });
+      const scarf = (n) => /wears-scarf/.test(n.arg ?? "");
+      return findAll({ children: [el] }, (n) => n.kind === "div" && findAll(n, scarf).length > 0).at(-1);
+    },
+    asleep = boxOf("idle");
+  assert.equal(Math.round((style(asleep, "top") + style(asleep, "h")) * 10) / 10, 25, "the bottom of its body");
+  assert.equal(style(boxOf("working"), "h"), undefined, "standing, all of it is there");
+});

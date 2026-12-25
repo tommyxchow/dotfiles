@@ -1234,6 +1234,25 @@ test("what needs you is told as it changes also while no Home is on screen, so t
   assert.deepEqual(told(TO_SEND).asks, [], "nor does Next on a doc offer one");
 });
 
+test("each Claude has one thing it wears, nobody else has the same, and it keeps it as others come", async () => {
+  const runs = (icon) => ({ program: { agent: true, icon: `icons/${icon}.svg` } }),
+    own = runs("claude"),
+    { side, tick } = await part("agents", {
+      workers: [worker("nav", own), worker("docs", own), worker("open", runs("opencode"))],
+    }),
+    wears = () => Object.fromEntries(homeData(WORK).agents.map((one) => [one.name, one.wears]));
+  tick();
+  const first = wears();
+  assert.ok(first.nav && first.docs && first.nav !== first.docs, JSON.stringify(first));
+  assert.equal(first.open, null, "another program's character is told from those by itself");
+  host.state.terminals = [...host.state.terminals, worker("late", own)];
+  side.agents.current(host.state.terminals);
+  tick(60_000);
+  const { late, ...rest } = wears();
+  assert.deepEqual(rest, first);
+  assert.ok(late && !Object.values(first).includes(late));
+});
+
 test("how an agent stands is told as it changes also while no Home is on screen", async () => {
   const { side, tick } = await part("agents", { workers: [worker("nav")] }),
     stands = () => homeData(WORK).agents.find(({ name }) => name === "nav").state;

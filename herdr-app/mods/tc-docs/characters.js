@@ -1,7 +1,7 @@
 // What an agent's little character does on its card, where it stands on its steps (home-cards.js). It's asleep once the agent
 // has been idle for a while, and it holds still as it sleeps, since here only work moves. Under your pointer it opens one eye. When a job
 // that took hours goes live it hops with its arms up, once, and only if you're there to see it. With less motion asked for
-// it puts its arms up and stays on the ground. On a holiday it's dressed for it (holidays.js).
+// it puts its arms up and stays on the ground. Each wears one thing of its own (worn.js), and on a holiday it's dressed for that too (holidays.js).
 //
 // To change it: DOZES is how long until it falls asleep, LONG how long a job has to take to be worth a hop, and CHEERS who hops:
 // "own" is the one whose work it was, and "all" every one that's awake, one after the other like a wave in a stadium.
@@ -21,9 +21,9 @@ const DOZES = 5 * 60_000,
 // for each pose, for the parade and for the Halloween sheet, and it stands as its own icon (program-mark.js). A pose is
 // shown at one size, which is also how big its grid is, so its edges are on whole pixels: 30, or 36 for the parade's. `tinted`
 // ones are drawn in the color of the words, as their icon is. `head` is how far down its 24px square its head starts, `low` how much lower
-// it lies asleep, and `fits` moves what it wears, by its drawing, from where it sits on Claude's (holidays.js).
+// it lies asleep, `wears` whether there are drawings of worn.js's things for it, and `fits` moves what it wears, by its drawing, from where it sits on Claude's (holidays.js).
 export const CHARACTERS = {
-  "icons/claude.svg": { art: "claude", head: 5, low: 3 },
+  "icons/claude.svg": { art: "claude", head: 5, low: 3, wears: true },
   "icons/opencode.svg": {
     art: "opencode",
     tinted: true,
@@ -113,9 +113,16 @@ export const overhead = (size, on = holiday()) =>
     ),
   );
 
-// One of its poses, or how it `stands`, with what it wears today over and behind it.
-function dressed(t, who, name, body, size, today) {
-  const { is, wears = [] } = today ?? {},
+// Its own thing is drawn on the whole of its square. It lies a hair lower than what's placed on it does, so this is still on whole pixels there.
+// It ends where its feet do, or a scarf would hang through the floor under one that's asleep.
+const ownThing = ({ art, wears }, thing) =>
+  wears && thing
+    ? [{ art: `${art}-wears-${thing}`, w: 24, h: 24, left: 0, top: 0, ends: 20, asleep: { top: 0.2 } }]
+    : [];
+// One of its poses, or how it `stands`, with what it wears today over and behind it, and its own `thing` under that. A ghost's sheet hides that one.
+function dressed(t, who, name, body, size, today, thing) {
+  const { is } = today ?? {},
+    wears = [...(is ? [] : ownThing(who, thing)), ...(today?.wears ?? [])],
     pose = name === "stands" ? "" : `-${name}`,
     lies = name === "nap" || name === "peek",
     px = size / 24; // What it wears is placed on a square of 24.
@@ -129,12 +136,19 @@ function dressed(t, who, name, body, size, today) {
     wears
       .filter((one) => Boolean(one.behind) === behind)
       .map((one) => {
-        const { art, w, h, left, top, cheering, asleep } = { ...one, ...who.fits?.[one.art] },
-          at = { left, top, ...(name === "cheer" ? cheering : lies ? asleep : null) };
+        const { art, w, h, left, top, ends, cheering, asleep } = { ...one, ...who.fits?.[one.art] },
+          at = { left, top, ...(name === "cheer" ? cheering : lies ? asleep : null) },
+          y = at.top + who.head - HEAD + (lies ? who.low : 0);
         return div()
           .absolute()
           .left(at.left * px)
-          .top((at.top + who.head - HEAD + (lies ? who.low : 0)) * px)
+          .top(y * px)
+          .when(lies && ends, (e) =>
+            e
+              .w(w * px)
+              .h((ends - y) * px)
+              .overflow_hidden(),
+          )
           .child(
             image(`mods/tc-docs/${art}.svg`)
               .w(w * px)
@@ -187,7 +201,7 @@ export function character(t, agent, body, { size, id, card, turn, entries, arriv
     faced = Boolean(who),
     box = div().relative().size(size).flex_none(),
     today = faced ? holiday() : null,
-    drawn = (name) => dressed(t, who, name, body, size, today),
+    drawn = (name) => dressed(t, who, name, body, size, today, agent.wears),
     stands = () => {
       const own = drawn("stands");
       return tool && faced
