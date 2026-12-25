@@ -120,6 +120,8 @@ function readerOf(path) {
   return MANIFESTS.get(name) ?? (name.includes("requirements") && name.endsWith(".txt") ? pip : null);
 }
 
+// Whether a file is one this can read, so its whole diff is worth asking for.
+export const isManifest = (path) => readerOf(path) !== null;
 // Null when the file isn't a manifest or its diff isn't there. `was` is null for a new package and `version` for one that's gone.
 export function packagesIn({ path, patch, add = 0, del = 0 }) {
   const read = readerOf(path);
