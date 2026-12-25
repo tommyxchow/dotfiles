@@ -2,11 +2,53 @@
 // What a copy of the panel hands on to the next one (shared/carry-on.js).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod } from "../../test/fake-host.mjs";
+import { host, loadMod, nested } from "../../test/fake-host.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 
 const PLANS = "/fake/home/.claude/plans",
   settle = () => new Promise((done) => setImmediate(done));
+
+// First in this file, since a page's store is made once, with these names set or not.
+test("what changed in the open doc is worked out before the draw that shows it", async (t) => {
+  t.after(() => ["TC_CARRIES_ON", "TC_STORE_CODE", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
+  Object.assign(globalThis, { TC_CARRIES_ON: true, TC_STORE_CODE: "a" });
+  const file = { text: "# A\n\nFirst line.\n\nSecond line.\n", at: 1.7e12 };
+  host.reset({
+    appHome: tempFolder("worked-out-"),
+    window: { platform: "macos", visible: true },
+    readTextFile: async (path) => (path === `${PLANS}/a.md` ? file.text : null),
+    exec: async () => ({ code: 0, stdout: `${file.at} ${file.text.length} ${PLANS}/a.md`, stderr: "" }),
+  });
+  const { default: Docs } = await loadMod("tc-docs/main.js"),
+    { markOpened, markRead, marks, marksReady } = await import("./store.js"),
+    cx = {
+      new: (View, props) => nested(View, props, cx),
+      bind_keys() {},
+      notify() {},
+      theme: () => ({ typography: { mono: "Nordwand Mono", mono_md: { size: 13 } } }),
+      sleep: () => Promise.resolve(),
+      spawn: (work) => void work(cx),
+      focus_handle: () => ({ focus() {} }),
+      timer: { every() {}, after() {} },
+    },
+    page = new Docs();
+  page.init(null, cx);
+  await page.load(cx);
+  page.show(page.docs[0].key, cx);
+  markOpened(page.doc());
+  markRead(page.doc());
+  Object.assign(file, { text: file.text.replace("Second", "A longer second"), at: file.at + 60_000 });
+  await page.load(cx);
+
+  const kept = globalThis.tcCarriesOn.get("docs.marks").ref.deref();
+  assert.equal(kept.get(page.doc().blocks)?.marks.parts, 1);
+
+  // The bar with the arrows between changes tells by the list itself that it's still the same, so a slower page doesn't bring another.
+  kept.delete(page.doc().blocks);
+  let first = null;
+  await marksReady(page.doc(), async () => (first = marks(page.doc())));
+  assert.equal(marks(page.doc()), first);
+});
 
 test("after an update the docs are there at once, one that's saved since is kept as read, and newer code reads them itself", async (t) => {
   t.after(() => ["TC_CARRIES_ON", "TC_STORE_CODE", "tcCarriesOn"].forEach((name) => delete globalThis[name]));

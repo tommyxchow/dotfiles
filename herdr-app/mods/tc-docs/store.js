@@ -201,7 +201,7 @@ export async function loadDocs(wait = async () => {}, { opens = false, meanwhile
   while (!held.latest && firstAt !== null && Date.now() - firstAt < STUCK * 2 ** overtaken) await wait();
   if (held.latest && together) return held.latest;
   if (held.latest) {
-    if (!had) meanwhile(held.latest);
+    if (!had) await meanwhile(held.latest);
     return readDocs(wait);
   }
   if (firstAt !== null) overtaken++;
@@ -236,7 +236,14 @@ export async function readAlone(key, wait) {
   const known = (toldKept(DOC_LIST) ?? []).find((one) => keyOf(one.path) === key);
   if (!known) return null;
   await loadLines();
-  return readKnown(known, paced(wait, FIRST)).catch(() => null); // The list says what's wrong with it.
+  const rest = paced(wait, FIRST);
+  try {
+    const doc = await readKnown(known, rest);
+    if (doc) await marksReady(doc, rest);
+    return doc;
+  } catch {
+    return null; // The list says what's wrong with it.
+  }
 }
 // A Markdown file outside the docs folders, read to be shown without joining them. It's here to be read, so it asks nothing.
 // How many lines of its file stand over a doc's body, for a link to one of them.
@@ -861,19 +868,35 @@ export const forgetMarks = (doc) => {
 
 // What changed since the doc was last read. Until this version counts as read, that is the
 // last version read; after, the one before it, so the marks stay while it's being read.
-const marked = new WeakMap(),
+// Handed to the next copy of the same code along with the docs, or its first draw would work them out again.
+const marked = together("docs.marks", globalThis.TC_STORE_CODE, () => new WeakMap()),
   seenAsIs = (doc) => state().seen[doc.key] === doc.hash;
 export function marks(doc) {
+  const work = markSteps(doc);
+  let step = work.next();
+  while (!step.done) step = work.next();
+  return step.value;
+}
+function* markSteps(doc) {
   const read = seenAsIs(doc);
   const before = linesOf(doc.key)?.[read ? "before" : "lines"];
   const known = marked.get(doc.blocks);
   // The hash leaves out a header block, and adding one moves every piece.
   if (known && known.hash === doc.hash && known.before === before) return known.marks;
   const found = changedLines(doc.body, before);
+  yield;
   found.pieces = changedPieces(doc.blocks, found.lines, before);
   found.news = Boolean(doc.news) && changedLines(doc.news, before).parts > 0; // What it says has changed is about this time.
   marked.set(doc.blocks, { hash: doc.hash, before, marks: found });
   return found;
+}
+// The same before the doc is drawn, with a wait between the steps. For a long one it's half of what a first draw takes.
+export async function marksReady(doc, rest) {
+  const was = marked.get(doc.blocks);
+  for (const _step of markSteps(doc)) {
+    await rest();
+    if (marked.get(doc.blocks) !== was) return; // Another page has them meanwhile.
+  }
 }
 // When the version that marks() compares with was read, or undefined for one read before times were kept.
 export const lastRead = (doc) => linesOf(doc.key)?.[seenAsIs(doc) ? "beforeAt" : "at"];

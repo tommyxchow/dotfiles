@@ -549,21 +549,22 @@ function changedIn(block, lines, known, sentencesKept, cut) {
     return !cut.stayed.has(block.text) && [...lines].some((l) => l.includes(block.text)) ? [] : null;
   if (!block.text) return null;
   const prose = block.kind === "text",
+    all = block.text.split("\n"),
+    news = all.map((line) => lines.has(line.trim()) || (prose && cut.fresh.has(line.trim()))),
     fresh = [];
+  if (!news.includes(true)) return null; // Before any is cut into sentences, which is slow, and most of a doc is as it was.
   let at = 0,
-    changed = false,
     kept = false;
-  for (const line of block.text.split("\n")) {
-    const isNew = lines.has(line.trim()) || (prose && cut.fresh.has(line.trim())),
+  for (const [i, line] of all.entries()) {
+    const isNew = news[i],
       parts = prose ? sentences(line) : line.trim() && !FRAME.test(line.trim()) ? [[0, line.length]] : [];
-    changed ||= isNew;
     for (const [from, to] of parts) {
       if (isNew && !(prose && known.has(said(line.slice(from, to))))) fresh.push([at + from, at + to]);
       else if (block.kind !== "table" || at) kept = true;
     }
     at += line.length + 1;
   }
-  if (!changed || (kept && !fresh.length && (!prose || sentencesKept))) return null;
+  if (kept && !fresh.length && (!prose || sentencesKept)) return null;
   return kept && (!prose || sentencesKept) ? fresh : [];
 }
 

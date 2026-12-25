@@ -131,6 +131,7 @@ import {
   markOpened,
   forgetMarks,
   marks,
+  marksReady,
   lastRead,
   copyImage,
   folderThere,
@@ -1407,10 +1408,16 @@ export default class Docs extends View {
         this.askedAt = Date.now(); // One that still waits its turn is coming, and trying again beside it would pile them up.
         return cx.sleep(this.motion.scrolling() ? SCROLLED : 1);
       };
+      // What changed in the open doc is worked out here, or the draw that brings it would do it.
+      const ready = async (docs) => {
+        const open = this.row ? null : docs.find(({ key }) => key === this.active);
+        if (open) await marksReady(open, wait);
+        return docs;
+      };
       let docs = await loadDocs(wait, {
         opens,
-        meanwhile: (docs) => this.firstList(docs, cx),
-      });
+        meanwhile: async (docs) => this.firstList(await ready(docs), cx),
+      }).then(ready);
       // A step of its own from here, or the half second Herdr gives one could end while what this read is still kept, and a press after that
       // would write over an answer from the Inbox.
       await cx.sleep(Math.max(1, playing()));
