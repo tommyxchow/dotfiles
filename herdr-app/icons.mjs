@@ -94,6 +94,7 @@ export const ICONS = {
   braces: "brackets-curly",
   // The set's own and the bold one, up into the middle of their frame. A check has its weight at its foot, so the 0.4px they
   // stand low reads as sunk beside a word.
+  calendar: "calendar-blank",
   check: { draws: CHECK, room: SET.bare },
   // On a small disc, where the set's own line is too thin to read.
   "check-bold": { draws: CHECK, line: 36 },

@@ -1118,7 +1118,7 @@ export default class Docs extends View {
     this.sayShown();
     this.seePlace();
     this.seePins(cx);
-    for (const menu of this.menus()) menu.closeIfLeft(cx);
+    for (const menu of [...this.menus(), this.activity.calendar.dates]) menu.closeIfLeft(cx);
     this.arrive(cx);
     if (this.starts) this.startTour(cx);
     this.sayAsking();
@@ -1817,9 +1817,9 @@ export default class Docs extends View {
     }
     if (want.activity) {
       this.show(ACTIVITY, cx);
-      const { id, report, view, from } = want.activity;
+      const { id, report, view, from, day } = want.activity;
       if (view) this.activity.calendar.goOn(view, from ?? null, cx); // One that moved goes on with its week, whatever was open in its days.
-      else if (id) this.activity.ask(id, report, cx);
+      else if (id) this.activity.ask(id, report, cx, day);
       cx.notify();
       return;
     }
@@ -3018,8 +3018,8 @@ export default class Docs extends View {
   placeLeft() {
     const doc = this.doc(),
       at = doc && standsAt(this.scrolls.get(doc.key)),
-      // Activity starts on its latest days again, and how far down it was among older ones says nothing there.
-      pages = ["list", ...(this.activity.before === null ? [ACTIVITY] : [])];
+      // Activity starts on today again, and how far down it was on another day says nothing there.
+      pages = ["list", ...(this.activity.dayAt === null && this.activity.before === null ? [ACTIVITY] : [])];
     // Null for a page from before the last copy, whose scrolls Herdr let go of.
     if (!standsAt(this.scrolls.get("list"))) return null;
     return {
@@ -8497,7 +8497,7 @@ export default class Docs extends View {
       return;
     } // This mod was started over with it up.
     if (!this.onlyPicture.doc) {
-      for (const menu of this.menus()) menu.closeIfLeft(cx);
+      for (const menu of [...this.menus(), this.activity.calendar.dates]) menu.closeIfLeft(cx);
       if (strayed()) shutPicture();
       return;
     }

@@ -201,6 +201,11 @@ const showsDay = (it) => {
   calendar.opened = calendar.week().days[1].day;
   calendar.work();
 };
+const daysBack = (days) => (it, cx) => it.activity.goDay(Date.now() - days * 86_400_000, cx),
+  picksDay = (it, cx) => {
+    daysBack(3)(it, cx);
+    it.activity.calendar.dates.setOpen(true, cx);
+  };
 const PLAN = "~/docs/nav-flicker/plan.md";
 // What the sidebar tells for the walk: a question that no doc asks, with `picked` its answer so far, and the plan's two.
 const walks =
@@ -271,7 +276,7 @@ const ACTIVITY = {
   name: "Activity",
   not: {
     failed: "a log it can't read is one with nothing in it",
-    full: "it reads a week, and more as you scroll",
+    full: "a day shows all it has",
   },
   parts: [
     part("Stories", [
@@ -279,6 +284,17 @@ const ACTIVITY = {
       docs("Narrow", [390, 900], { page: "activity" }),
       docs("Still reading", [517, 340], { page: "activity", world: WAITS }),
       docs("Nothing yet", [517, 340], { page: "activity", world: { ...NOTHING } }),
+    ]),
+    part("Another day, and the small month to pick one from", [
+      docs("Yesterday", [640, 640], { page: "activity", rests: 250, world: { log: worked() }, later: daysBack(1) }),
+      docs("The small month", [640, 640], { page: "activity", rests: 250, world: { log: worked() }, later: picksDay }),
+      docs("Narrow", [390, 640], { page: "activity", rests: 250, world: { log: worked() }, later: picksDay }),
+      docs("Nothing on it", [517, 340], {
+        page: "activity",
+        rests: 250,
+        world: { log: worked() },
+        later: daysBack(30),
+      }),
     ]),
     part("A week", [
       docs("Week", [1060, 900], { page: "activity", then: shows("week"), world: { log: worked() } }),

@@ -111,6 +111,7 @@ export class LogReader {
   // the night can be about the day before's work.
   constructor(days) {
     this.days = days;
+    this.lost = new Set(); // The days whose file couldn't be read when it was last asked for.
     this.held = logHeld();
     this.held.readers.add(new WeakRef(this));
   }
@@ -171,10 +172,12 @@ export class LogReader {
     }
     if (text == null) {
       this.isShort = true;
+      this.lost.add(dayIn(name));
       // The other days show without it, and it isn't waited for again.
       if (isNew()) read.set(path, { text: "", lines: [], ...read.get(path), whole: [] });
       return read.get(path).whole;
     }
+    this.lost.delete(dayIn(name));
     const now = text.slice(0, text.lastIndexOf("\n") + 1);
     for (let begun = false; ; begun = true) {
       const was = read.get(path);
@@ -330,7 +333,8 @@ export class ActivityLog extends LogReader {
     this.closes = []; // Each session's closing messages, which say when it was at work.
     this.links = undefined; // What it says of links to GitHub, by their key (links.js), once it's read.
     this.apps = appsIn([]);
-    this.more = false;
+    this.more = false; // Whether there are days it hasn't read, and midnight the first one it has starts at.
+    this.since = undefined;
     this.ready = false;
     // What the copy before this one had of it is up from the first draw.
     const had = globalThis.TC_CARRIES_ON && this.held.worked.get(days);
