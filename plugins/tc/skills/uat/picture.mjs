@@ -993,8 +993,8 @@ async function saveCard(spot, photos, folder, of, shoot, groundOf) {
 }
 
 // Writes the picture and its half-size copy, and returns their paths, the copy's
-// size, and anything to look at. `chrome` and `fonts` are for the tests.
-export async function drawPicture(specFile, out, { chrome, fonts, page = PAGE } = {}) {
+// size, and anything to look at. `chrome`, `fonts`, and `opened`, a Chrome that's already open, are for the tests.
+export async function drawPicture(specFile, out, { chrome, fonts, opened, page = PAGE } = {}) {
   const spec = (await import(pathToFileURL(path.resolve(specFile)).href)).default;
   const from = path.dirname(path.resolve(specFile));
   const { card } = spec;
@@ -1022,12 +1022,15 @@ export async function drawPicture(specFile, out, { chrome, fonts, page = PAGE } 
   if (!face)
     warnings.push(`Allo is missing from ${path.resolve(fonts ?? FONTS)}, so the labels are in the system font.`);
 
-  const browser = await launchChrome({ width: page, height: 2000 }, chrome);
+  const browser = opened ?? (await launchChrome({ width: page, height: 2000 }, chrome));
+  let id;
   const tmp = await mkdtemp(path.join(os.tmpdir(), "picture-"));
   try {
     const file = path.join(tmp, "page.html");
     await writeFile(file, pageHtml(spec, { from, fonts: face, page }));
-    const { cdp } = await browser.newPage();
+    const tab = await browser.newPage(),
+      { cdp } = tab;
+    id = tab.id;
     await cdp.send("Page.enable");
     let small, width, height, says;
     const lay = async (lane = 0) => {
@@ -1218,7 +1221,7 @@ export async function drawPicture(specFile, out, { chrome, fonts, page = PAGE } 
       warnings,
     };
   } finally {
-    await browser.close();
+    await (opened ? opened.closePage(id) : browser.close());
     await rm(tmp, { recursive: true, force: true });
   }
 }

@@ -1,12 +1,22 @@
 // Tests for activity.mjs and herdr-app/shared/activity.js. Run: node --test bin/activity.test.mjs
-import { test } from "node:test";
+import { after, mock, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import fs, {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { append, dayTimes, entriesOn, leaves, storyIn } from "./activity.mjs";
+import { format } from "node:util";
+import { append, dayTimes, entriesOn, leaves, main, storyIn } from "./activity.mjs";
 import {
   KEEP_DAYS,
   answersIn,
@@ -37,15 +47,53 @@ const line = (fields) =>
   JSON.stringify({ id: "a", at: new Date(at(19, 15)).toISOString(), kind: "shipped", title: "A title", ...fields });
 const only = (...lines) => entriesIn([lines.join("\n")]);
 
-// Runs the command with a home folder of its own, and outside Herdr unless told otherwise.
-function cli(args, { home = temp(), input = "", env = {}, cwd } = {}) {
+// Every command runs on this clock, which starts at noon on 12/19, since a test that ran over midnight would find its first
+// entries on the day before.
+const realNow = Date.now.bind(Date);
+let ahead = at(19, 12) - realNow();
+mock.method(Date, "now", () => realNow() + ahead);
+after(() => mock.restoreAll());
+// The same clock for a program of its own.
+const clocked = () => ({
+  NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import=data:text/javascript,const%20now=Date.now;Date.now=()=>now()+(${ahead})`,
+});
+
+// Each command has a home folder of its own, and is outside Herdr unless told otherwise.
+const setting = (home, env) => ({ ...process.env, HOME: home, USERPROFILE: home, HC_TERMINAL_ID: "", ...env });
+const logIn = (home) => join(home, ".local/state/activity");
+function program(args, { home = temp(), input = "", env = {}, cwd } = {}) {
   const r = spawnSync(process.execPath, [SCRIPT, ...args], {
     encoding: "utf8",
     input,
     cwd,
-    env: { ...process.env, HOME: home, USERPROFILE: home, HC_TERMINAL_ID: "", ...env },
+    env: { ...setting(home, env), ...clocked() },
   });
-  return { ...r, home, log: join(home, ".local/state/activity") };
+  return { ...r, home, log: logIn(home) };
+}
+// The same command without a program of its own, which takes a tenth of a second to start, and this file runs hundreds.
+function cli(args, { home = temp(), input = "", env = {}, cwd } = {}) {
+  const said = { stdout: "", stderr: "" },
+    was = { env: { ...process.env }, cwd: process.cwd() },
+    become = (env) => {
+      for (const name of Object.keys(process.env)) if (!(name in env)) delete process.env[name];
+      Object.assign(process.env, env);
+    },
+    { readFileSync: read } = fs;
+  const stands = [
+    mock.method(console, "log", (...words) => (said.stdout += `${format(...words)}\n`)),
+    mock.method(console, "error", (...words) => (said.stderr += `${format(...words)}\n`)),
+    mock.method(fs, "readFileSync", (file, ...how) => (file === 0 ? input : read(file, ...how))),
+  ];
+  ahead += 1; // Two commands are never in one millisecond, as two programs aren't.
+  try {
+    become(setting(home, env));
+    if (cwd) process.chdir(cwd);
+    return { status: main(args), ...said, home, log: logIn(home) };
+  } finally {
+    process.chdir(was.cwd);
+    become(was.env);
+    for (const stand of stands) stand.mock.restore();
+  }
 }
 
 test("an entry's later lines change only what they name, and move it to the top", () => {
@@ -252,7 +300,7 @@ test("twelve writers at once lose nothing", async () => {
 });
 
 test("the command adds an entry, changes it by its id, and lists the day", () => {
-  const { home, stdout, status } = cli([
+  const { home, stdout, status } = program([
     "add",
     "decided",
     "Times stay like 3:40pm",
@@ -283,7 +331,7 @@ test("text from stdin and a file's path arrive whole", () => {
   const home = temp(),
     doc = join(home, "a plan.md");
   writeFileSync(doc, "# Plan");
-  cli(["add", "read", "The plan is ready", "--more", "-", "--link", "~/a plan.md"], {
+  program(["add", "read", "The plan is ready", "--more", "-", "--link", "~/a plan.md"], {
     home,
     input: 'Uses `code`, $HOME and "quotes".\nTwo lines.\n',
   });
@@ -320,6 +368,7 @@ test("what the command can't use is refused, with nothing written", () => {
     assert.match(r.stderr, says);
     assert.equal(existsSync(r.log), false);
   }
+  assert.equal(program(["add"]).status, 64);
 });
 
 test("the command writes the day in a few words, which the last one of a day has", () => {
@@ -778,12 +827,14 @@ test("a usage limit is one entry a day, however many sessions it stops", () => {
 });
 
 // A repo of one commit that origin has. The command's own temp folder is somewhere else, so this one
-// doesn't count as a trial.
+// doesn't count as a trial. It's made once, and each test gets a copy.
+let whole;
 function project() {
   const home = temp(),
     folder = join(temp(), "app"),
     env = { CLAUDE_CODE_SESSION_ID: "s1", TMPDIR: home, TEMP: home, TMP: home };
-  mkdirSync(folder);
+  if (whole) cpSync(whole.folder, folder, { recursive: true });
+  else mkdirSync(folder);
   const git = (...args) => {
     const r = spawnSync("git", args, { cwd: folder, encoding: "utf8" });
     assert.equal(r.status, 0, r.stderr);
@@ -804,9 +855,14 @@ function project() {
     push();
   };
   const push = () => git("update-ref", "refs/remotes/origin/main", "HEAD");
-  git("init", "-q", "-b", "main");
-  const first = commit("feat(nav): wait");
-  push();
+  if (!whole) {
+    git("init", "-q", "-b", "main");
+    const first = commit("feat(nav): wait");
+    push();
+    whole = { folder: join(temp(), "whole"), first };
+    cpSync(folder, whole.folder, { recursive: true });
+  }
+  const { first } = whole;
   return {
     home,
     folder,
@@ -1494,12 +1550,9 @@ test("work that moves to another branch, like main, stays one entry", () => {
 
 test("the same words on the next day are a new entry, and the first day keeps its own", () => {
   const { home, folder, env, close, said } = project();
-  ended(
-    home,
-    DONE,
-    { cwd: folder },
-    { ...env, NODE_OPTIONS: "--import=data:text/javascript,const%20now=Date.now;Date.now=()=>now()-864e5" },
-  );
+  ahead -= 86_400_000;
+  ended(home, DONE, { cwd: folder }, env);
+  ahead += 86_400_000;
   close(DONE);
   assert.equal(new Set(said().map((one) => dayOf(one.at))).size, 2);
   assert.equal(new Set(said().map((one) => one.id)).size, 2);
@@ -1561,11 +1614,9 @@ test("OpenCode's add-on writes down a finished task, and not a question or a sto
     cwd: folder,
     stdio: ["ignore", "ignore", "inherit"],
     env: {
-      ...process.env,
-      ...env,
+      ...setting(home, env),
+      ...clocked(),
       PATH,
-      HOME: home,
-      USERPROFILE: home,
       CLAUDE_CODE_SESSION_ID: "",
       HC_TERMINAL_ID: "t1",
     },
@@ -2134,7 +2185,7 @@ test("a message whose session can't be told isn't taken as read", () => {
   const where = asked([questionAt("/d/a.md", "20")]);
   writeFileSync(join(where.home, "get"), "process.exit(1)");
   if (process.platform !== "win32") writeFileSync(join(where.home, "bin/hc"), "#!/bin/sh\nexit 1\n");
-  const r = cli(["said"], { ...where, input: JSON.stringify({ prompt: "20a" }) });
+  const r = program(["said"], { ...where, input: JSON.stringify({ prompt: "20a" }) });
   assert.equal(r.status, 1);
   assert.match(r.stderr, /hc didn't say which terminal/);
 });
@@ -2837,7 +2888,7 @@ test("two changes to one ask at the same moment both count", async () => {
     run = (...args) =>
       new Promise((done) =>
         spawn(process.execPath, [SCRIPT, "ask", ...args], {
-          env: { ...process.env, HOME: home, USERPROFILE: home, HC_TERMINAL_ID: "" },
+          env: { ...setting(home), ...clocked() },
         }).on("close", done),
       );
   cli(["ask", "Fix the menu", "working"], { home });
@@ -2862,7 +2913,7 @@ test("many asks written at once each get their own number", async () => {
         (_, i) =>
           new Promise((done) => {
             const child = spawn(process.execPath, [SCRIPT, "ask", `Ask ${"abcdefgh"[i]}`], {
-              env: { ...process.env, HOME: home, USERPROFILE: home, HC_TERMINAL_ID: "" },
+              env: { ...setting(home), ...clocked() },
             });
             let out = "";
             child.stdout.on("data", (data) => (out += data));

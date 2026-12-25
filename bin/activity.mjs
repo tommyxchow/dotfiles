@@ -1304,7 +1304,7 @@ function list(args) {
     );
 }
 
-function main(argv) {
+export function main(argv) {
   try {
     // What is tried in a private window, which herdr-app/try.sh names like this, isn't work.
     if (

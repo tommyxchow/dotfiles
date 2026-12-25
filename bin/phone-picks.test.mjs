@@ -278,12 +278,14 @@ test("a saved note that arrives while its field is in use shows there", async ()
   assert.equal(await p.js('document.getElementById("note").value'), "kept note");
 });
 
+// Marks when the page's own wait before a save is over, so a test can look right after it for what a save must not do.
+const MARKS_SAVE = `const later = setTimeout; window.setTimeout = (run, ms) => later(() => { run(); if (run.name === "save") window.triedToSave = true; }, ms)`;
 test("nothing found in a saved copy isn't taken for nothing kept", async () => {
-  const p = await open(TRIP, { before: LATE({}) });
+  const p = await open(TRIP, { before: `${LATE({})};${MARKS_SAVE}` });
   await p.until("Boolean(window.arrive)");
   await p.js("arrive({ exists: false, metadata: { fromCache: true } })");
   await p.pick("a");
-  await new Promise((done) => setTimeout(done, 700));
+  await p.until("window.triedToSave");
   assert.equal(await p.js("window.kept"), null);
 });
 
@@ -298,9 +300,10 @@ test("a page updated while it's open keeps its place and answers", async () => {
 });
 
 test("saving that fails says nothing and stops nothing", async () => {
-  const p = await open(TRIP, { before: "window.failing = true" });
+  const p = await open(TRIP, { before: `window.failing = true;${MARKS_SAVE}` });
   await p.pick("a");
-  await new Promise((done) => setTimeout(done, 700));
+  await p.until("window.triedToSave");
+  assert.equal(await p.says("#said"), ""); // Before the list, which clears it.
   await p.press("#list");
   assert.equal(await p.says("#said"), "");
   assert.equal(await p.copy(), "12A");

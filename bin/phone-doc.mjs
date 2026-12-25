@@ -410,23 +410,28 @@ const shrink = (width) => `(async () => {
   }
 })()`;
 
-// Writes the PDF and returns its path and what to say about it. `docs`, `chrome` and `most` are for the tests.
+// Writes the PDF and returns its path and what to say about it. `docs`, `chrome`, `most`, and `opened`, a Chrome that's
+// already open, are for the tests.
 export async function phoneDoc(
   file,
   {
     docs = path.join(os.homedir(), "docs"),
     folder = path.join(os.homedir(), "docs", "phone"),
     chrome,
+    opened,
     most = MOST_BYTES,
   } = {},
 ) {
   const { title, html, warnings, pictures } = pageFor(path.resolve(file), { docs, fonts: fontCss() });
-  const browser = await launchChrome({ width: WIDTH, height: 932 }, chrome);
+  const browser = opened ?? (await launchChrome({ width: WIDTH, height: 932 }, chrome));
+  let id;
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "phone-doc-"));
   try {
     const page = path.join(tmp, "page.html");
     fs.writeFileSync(page, html);
-    const { cdp } = await browser.newPage();
+    const tab = await browser.newPage(),
+      { cdp } = tab;
+    id = tab.id;
     await cdp.send("Page.enable");
     await cdp.send("Emulation.setEmulatedMedia", { media: "print" });
     await cdp.send("Emulation.setDeviceMetricsOverride", {
@@ -462,7 +467,7 @@ export async function phoneDoc(
     fs.writeFileSync(to, pdf);
     return { to, warnings };
   } finally {
-    await browser.close();
+    await (opened ? opened.closePage(id) : browser.close());
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 }

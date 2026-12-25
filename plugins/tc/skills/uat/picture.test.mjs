@@ -2,20 +2,27 @@ import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { before, test } from "node:test";
+import { after, before, test } from "node:test";
 
 import { noteIn } from "../../../../herdr-app/mods/tc-docs/close-up.mjs";
 import { isLightCopy } from "../../../../herdr-app/shared/markdown.js";
 import { decodePng } from "../../../../herdr-app/settle.mjs";
-import { cardRefused, cardSays, drawPicture, spotOf } from "./picture.mjs";
+import { PAGE, cardRefused, cardSays, drawPicture as drawAlone, spotOf } from "./picture.mjs";
+import { launchChrome } from "./walk.mjs";
 import { wholeSpot } from "./whole-spot.mjs";
 import { ownTemp } from "../../../../herdr-app/test/temp-folder.mjs";
 
 // These open a real headless Chrome, which both CI runners have.
-let dir;
+let dir, opened;
 before(async () => {
   dir = ownTemp("picture-test-");
+  opened = await launchChrome({ width: PAGE, height: 2000 });
 });
+after(async () => {
+  await opened?.close();
+});
+// In one Chrome for them all, since each start of its own takes about a second. The first test starts its own, as the command does.
+const drawPicture = (file, out) => drawAlone(file, out, { opened });
 
 const box = (more = {}) => ({ html: "<p>Rough idea</p>", w: 300, h: 100, cap: "A box", ...more });
 async function spec(name, value) {
@@ -32,7 +39,7 @@ const pngSize = async (file) => {
 
 test("a picture is written at twice its size, dark and light, each with a check copy at half that", async () => {
   const out = path.join(dir, "plain.png");
-  const { light, checks, width, height, warnings } = await drawPicture(await spec("plain"), out);
+  const { light, checks, width, height, warnings } = await drawAlone(await spec("plain"), out);
   assert.deepEqual(warnings, []);
   for (const file of [out, light]) assert.deepEqual(await pngSize(file), [width * 2, height * 2]);
   for (const file of checks) assert.deepEqual(await pngSize(file), [width, height]);
