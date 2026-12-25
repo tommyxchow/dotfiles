@@ -3717,6 +3717,74 @@ test("a doc's answers are compared with its questions again only once either cha
   assert.equal(of("Which way")?.pick, "a");
 });
 
+test("what the docs ask is gone through again once something changed, and not every second", async (t) => {
+  const page = await open();
+  host.state.props = { part: "row" };
+  const { default: Docs } = await loadMod("tc-docs/main.js"),
+    row = new Docs(),
+    ticks = [],
+    cx = { notify() {}, sleep: () => Promise.resolve() };
+  cx.timer = { every: (ms, fn) => ms <= 1000 && ticks.push(fn), after() {} };
+  cx.spawn = (fn) => {
+    fn(cx);
+  };
+  row.init(null, cx);
+  await settle();
+  await settle();
+  host.state.props = null;
+  let now = Date.now(),
+    times = 0;
+  t.mock.timers.enable({ apis: ["Date"], now });
+  // Each going through compares what it found with what's there.
+  host.state.shared = new Proxy(host.state.shared, {
+    get: (all, key) => {
+      if (key === "tc.docs.plans") times++;
+      return all[key];
+    },
+  });
+  const seconds = (n) => {
+    times = 0;
+    for (let i = 0; i < n; i++) {
+      t.mock.timers.setTime((now += 1000));
+      for (const fn of ticks) fn(cx);
+    }
+    return times;
+  };
+  seconds(12);
+  assert.ok(seconds(10) <= 2, `${times} times in ten seconds with nothing new`);
+  assert.ok(times > 0, "what only time changes is looked at too");
+  // One that Herdr cuts off, or that fails, is done again the next second.
+  const { shared } = host.state;
+  host.state.shared = new Proxy(shared, {
+    get: (all, key) => {
+      if (key === "tc.docs.plans") throw new Error("cut off");
+      return all[key];
+    },
+  });
+  assert.throws(() => seconds(6), /cut off/);
+  host.state.shared = shared;
+  assert.ok(seconds(1) > 0, "one that was cut off");
+  const asked = () => host.state.shared["tc.docs.questions"].find((doc) => doc.key === KEY);
+  const news = {
+    "an answer": () => page.click(page.choice(0, "b")),
+    "a session has another name": () => {
+      host.state.terminals = host.state.terminals.map((one) => ({ ...one, name: "hq-two" }));
+    },
+    "a session stopped": () => {
+      host.state.terminals = host.state.terminals.map((one) => ({ ...one, status: "blocked" }));
+    },
+    "a doc is saved again": () =>
+      (row.docs = row.docs.map((doc) => (doc.key === KEY ? { ...doc, title: "Picks two" } : doc))),
+  };
+  for (const [what, change] of Object.entries(news)) {
+    seconds(6);
+    seconds(1); // Right after a look with nothing new.
+    await change();
+    assert.ok(seconds(1) > 0, what);
+  }
+  assert.equal(asked().title, "Picks two", "and it's told the next second");
+});
+
 test("a long dictation into a question's note ends with its last words in sight", async () => {
   const page = await open(),
     { input } = page.docs.answers.notes.get(`${KEY}|${page.q[0]}`);

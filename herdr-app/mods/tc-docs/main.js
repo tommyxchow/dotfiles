@@ -234,8 +234,8 @@ import { asName, capital, named, shownLetter } from "./shared/decision.js";
 import { answersTo, askedAt, goingSince, isChanged } from "./shared/doc-answers.js";
 import { isUnsent } from "./shared/sent-back.js";
 import { Widths } from "./shared/widths.js";
-import { oneRead, read, setShared, terminals, TIMER } from "./shared/one-read.js";
-import { lend } from "./shared/lists.js";
+import { oneRead, read, setShared, terminals, TIMER, writes } from "./shared/one-read.js";
+import { lend, steady } from "./shared/lists.js";
 import { isMissing, partsOf, openFile, openLink, openOutside } from "./shared/open-file.js";
 import { isWeb, openOut } from "./shared/outward.js";
 import { saysIn } from "./shared/link-says.js";
@@ -660,6 +660,7 @@ const goesTo = (next) => next?.ask?.id ?? next?.doc.key ?? null;
 // What isn't a doc or their list: a page of its own, which `active` names.
 const isPage = (key) => [HOME, AGENTS, ACTIVITY].includes(key);
 const VISIT_MS = 2000; // How often a file from outside the docs folders is looked at for a save while it's up. Nothing watches those.
+const ASKS_MS = 5000; // How long what's told of the docs is left alone while nothing changes.
 const ASK_MOST = 160; // The most letters of a question, or of what's recommended, that the list under its doc's tab has.
 const TOUR = "tour"; // The walk through every question, as `keepTour` has it.
 const WENT_LOOKS = 1500; // How long after the sidebar took an answer it's plain whether that went.
@@ -1072,6 +1073,13 @@ export default class Docs extends View {
         action: { name: `tc-docs.read=${doc.path}` },
       });
   }
+  // What's told of the docs goes by the docs, what's shared and the sessions, so it's worked out again once one of those changed. The
+  // rest is time passing, and for that it's done every few seconds. Following your answers isn't in it: a send may be waiting on that.
+  hasNews(now = Date.now()) {
+    const { docs, wrote, live, at } = this.wentBy ?? {},
+      next = { docs: this.docs, wrote: writes(), live: steady(), at: now };
+    return docs !== next.docs || wrote !== next.wrote || live !== next.live || now - at >= ASKS_MS ? next : null;
+  }
   // The row is always on screen, so it does what no page may be there for.
   keepUp(cx) {
     cx.timer.every(1000, (cx) => {
@@ -1089,10 +1097,14 @@ export default class Docs extends View {
             () => {
               follow(this.docs);
               settleNamed(this.docs);
-              const sessions = sessionFinder();
-              publishQuestions(this.docs, sessions);
-              publishPlans(this.docs, sessions);
-              publishComments(this.docs, sessions);
+              const news = this.hasNews();
+              if (news) {
+                const sessions = sessionFinder();
+                publishQuestions(this.docs, sessions);
+                publishPlans(this.docs, sessions);
+                publishComments(this.docs, sessions);
+                this.wentBy = news; // Only now, since one that's cut off has to be done again.
+              }
               followSends();
               this.bringBack(cx);
             },

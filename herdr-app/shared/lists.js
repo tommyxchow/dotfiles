@@ -109,6 +109,8 @@ function split(one) {
   }
   return { rest, often };
 }
+// The list as one string, without what changes all the time, for work that waits until something else does.
+export const steady = () => JSON.stringify(listed().map((one) => split(one).rest));
 export function changes(was, is) {
   const [old, now] = [was, is].map((list) => list.map(split)),
     often = (list) => new Map(list.flatMap((one) => [...one.often])),
