@@ -1,5 +1,6 @@
-// What moves in the small town at the sidebar's bottom (town-strip.js, which has when), for a few seconds at a time and for as long as the pointer rests there:
-// smoke rises from the chimneys, snow, petals or leaves come down, and in a few windows the light goes out and on again.
+// What moves in the small town at the sidebar's bottom (town-strip.js, which has when). Smoke rises from the chimneys for as long as a session is at
+// work. For a few seconds at a time, and for as long as the pointer rests there, snow, petals or leaves come down too,
+// and in a few windows the light goes out and on again.
 //
 // All of it turns (town-marks.js, town-wheels.js), in the sidebar's own view, beside the ring of a session at work, which is drawn anew at
 // each step anyway. To take it out, have `canMove` in town-strip.js say false.
@@ -17,15 +18,16 @@ const ASKS = 300; // How often it's asked then.
 const PANES = 5; // How many windows go dark.
 
 const howOf = (nth, { now, stripHigh }) => ({ nth, sky: skyAt(now), high: stripHigh });
-// The wheels of the `nth` moment.
+// The wheels of the `nth` moment, and the ones of the smoke, which are always the same.
 export const wheelsOf = (nth, picture) =>
   picture.spots
     ? [
-        ...smokeOver(picture.spots.smoke, howOf(nth, picture)),
         ...darkIn(picture.spots.panes, { ...howOf(nth, picture), most: PANES }),
         ...columnsOf(picture.now, { nth, ground: GROUND, top: () => picture.stripHigh - MELTS / 2 }),
       ]
     : [];
+export const smokeOf = (picture) => (picture.spots ? smokeOver(picture.spots.smoke, howOf(0, picture)) : []);
+
 export class TownMoves {
   // `paint(cx)` draws the sidebar's own view, which is where these have to be.
   constructor(paint) {
@@ -75,10 +77,10 @@ export class TownMoves {
     this.halves = 0;
     this.paint(cx);
   }
-  // `at` is where the picture lies: its left, how far its bottom is under the place's, and how large it's shown.
-  draw(picture, { left, bottom, its }) {
-    if (!this.on || !picture?.spots) return [];
-    return halfOf(wheelsOf(this.nth, picture), this.halves).map((one) =>
+  // `at` is where the picture lies: its left, how far its bottom is under the place's, and how large it's shown. `smokes` is whether the chimneys do.
+  draw(picture, smokes, { left, bottom, its }) {
+    const moves = this.on && picture?.spots ? halfOf(wheelsOf(this.nth, picture), this.halves) : [];
+    return [...moves, ...((smokes || this.on) && picture ? smokeOf(picture) : [])].map((one) =>
       turning(one, { left, bottom, px: BLOCK * its }),
     );
   }

@@ -7,7 +7,7 @@ import { DRAWING, GROUND, STRIP_HIGH, WIDE, townOf } from "./town.js";
 import { build } from "./town-blocks.mjs";
 import { spotsOf } from "./town-spots.mjs";
 
-const { APART, LASTS, wheelsOf, TownMoves } = await loadMod("tc-side/town-moves.js");
+const { APART, LASTS, smokeOf, wheelsOf, TownMoves } = await loadMod("tc-side/town-moves.js");
 const { TownStrip } = await loadMod("tc-side/town-strip.js");
 const { TownPicture } = await loadMod("tc-side/town-picture.js");
 const { Motion, setStill } = await import("../../shared/motion.js");
@@ -40,12 +40,12 @@ test("what can move is where the picture has it: smoke over the roofs, and windo
   assert.deepEqual(drawn(day(6)).picture.spots.smoke, [], "no fire in summer");
 });
 
-const settledIn = (moves, picture) => moves.draw(picture, { left: 0, bottom: 0, its: 1 });
+const settledIn = (moves, picture) => moves.draw(picture, false, { left: 0, bottom: 0, its: 1 });
 
 test("each opening is over what it's for and inside the picture, and shows the side of its wheel that comes down, or rises for smoke", () => {
   for (const month of [0, 3, 6, 9, 11]) {
     const { picture } = drawn(day(month)),
-      all = wheelsOf(1, picture),
+      all = [...wheelsOf(1, picture), ...smokeOf(picture)],
       of = (name) => all.filter(({ wheel }) => wheel.file === name);
     assert.deepEqual(
       [of("town-flakes").length, of("town-puffs").length > 0, of("town-dark").length],
@@ -79,11 +79,11 @@ test("each opening is over what it's for and inside the picture, and shows the s
   const { picture } = drawn(day(11));
   assert.deepEqual(wheelsOf(1, picture), wheelsOf(1, picture), "a second draw of it is the same");
   assert.notDeepEqual(wheelsOf(1, picture), wheelsOf(2, picture), "and the next time is another");
-  assert.deepEqual(wheelsOf(1, { ...picture, spots: undefined }), []);
+  assert.deepEqual([wheelsOf(1, { ...picture, spots: undefined }), smokeOf({ ...picture, spots: null })], [[], []]);
 });
 
 test("the files have on them what the openings count on", () => {
-  for (const { wheel } of new Set(wheelsOf(1, drawn(day(11)).picture))) {
+  for (const { wheel } of new Set([...wheelsOf(1, drawn(day(11)).picture), ...smokeOf(drawn(day(11)).picture)])) {
     const svg = readFileSync(new URL(`${wheel.file}.svg`, import.meta.url), "utf8");
     assert.match(svg, new RegExp(`viewBox="0 0 ${wheel.size} ${wheel.size}"`));
     if (!wheel.near) continue;
@@ -121,7 +121,7 @@ test("it comes in and goes half at a time, draws the sidebar once for each, and 
     seen = [];
   let isOver = true;
   const moves = new TownMoves(() => {
-    const still = settledIn(moves, picture).length;
+    const still = settledIn(moves, picture).length - smokeOf(picture).length;
     seen.push(moves.on ? Math.round((still / all) * 2) : 0);
   });
   const go = () =>
@@ -330,6 +330,33 @@ test("a tick ends what moves once it may not, and the wheels are drawn only in t
   one.front(false);
   one.strip.tick(one.cx, { log: [], scrolled: 0 });
   assert.deepEqual([one.strip.moves.on, one.strip.moving(480)], [false, []]);
+});
+
+test("the chimneys smoke for as long as a session is at work, and one tick after that, or after the window goes behind another, they're out", async () => {
+  const pets = [{ address: "a", name: "a", app: "claude", state: "working", yours: null, since: 0 }],
+    one = await town({ pets }).ready();
+  let paints = 0;
+  one.strip.moves.paint = () => paints++;
+  const tick = () => one.strip.tick(one.cx, { log: [], scrolled: 0 }),
+    smokes = () => one.strip.moving(480).length > 0;
+  assert.equal(smokes(), false);
+  tick();
+  tick();
+  assert.deepEqual([smokes(), spins(one.strip.moving(480)), paints], [true, true, 1]);
+  for (const [why, set, back] of [
+    ["behind", () => one.front(false), () => one.front(true)],
+    ["less motion", () => setStill(true), () => setStill(false)],
+    ["on battery", () => (one.its.isPlugged = () => false), () => (one.its.isPlugged = () => true)],
+    ["not known yet", () => (one.its.isPlugged = () => null), () => (one.its.isPlugged = () => true)],
+    ["nobody at work", () => (one.strip.pets = []), () => (one.strip.pets = pets)],
+  ]) {
+    set();
+    tick();
+    assert.equal(smokes(), false, why);
+    back();
+    tick();
+    assert.ok(smokes(), why);
+  }
 });
 
 test("nothing moves with less motion asked for, behind another window, where only the ground shows, or beside something else that does, and none starts in a slide or a scroll", async () => {

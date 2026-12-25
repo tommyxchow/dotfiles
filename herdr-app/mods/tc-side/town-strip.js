@@ -2,7 +2,7 @@
 // them with the card's), and before them stand the sessions that run now. One at work is in a lit stall, one at rest is asleep, one that
 // finished stands there, and one that needs you waves. The list over it gives way (`gives` in sections.js), and where that's too short only
 // they're there, on their bit of ground. There's always something, with nothing shipped and no session either. A new picture fades in as something ships,
-// and now and then something moves in it for a few seconds (town-moves.js). Otherwise it's still.
+// its chimneys smoke while a session is at work, and now and then more moves in it for a few seconds (town-moves.js).
 //
 // Now and then one of them says a few words, one at a time and each thing once a day (SAYINGS). To stop that, empty the list.
 
@@ -152,7 +152,7 @@ export function sayingOf(told, said, rested) {
   return null;
 }
 
-// When something moves in it (town-moves.js): as something ships, as a session finishes, and for as long as the pointer rests there. The first two come
+// When more moves in it (town-moves.js): as something ships, as a session finishes, and for as long as the pointer rests there. The first two come
 // many times an hour with several sessions at work, so there's a while between any two.
 const RESTS_FOR_MS = 400,
   APART_MS = { news: 2 * 60_000, pointer: 1500 };
@@ -168,6 +168,7 @@ export class TownStrip {
     this.others = () => false; // Whether something else in the sidebar moves, set by the view.
     this.movedAt = -Infinity;
     this.scrolled = 0;
+    this.smokes = false;
     this.states = new Map(); // How each session stood at the last draw.
     this.places = new Map();
     this.pets = [];
@@ -191,9 +192,12 @@ export class TownStrip {
     this.states = new Map();
   }
 
-  // What moves goes out here too, since nothing else draws the sidebar as the window goes behind another, say.
+  // What moves goes out and comes back here too, since nothing else draws the sidebar as the window goes behind another, say.
   sees(cx) {
     this.moves.check(cx);
+    if (this.smokes === this.maySmoke(cx)) return;
+    this.smokes = !this.smokes;
+    this.moves.paint(cx);
   }
   // Four times a second while the sidebar can be seen. `log` is the sidebar's, and `scrolled` when the list last was.
   tick(cx, { log, scrolled }, now = Date.now()) {
@@ -284,6 +288,11 @@ export class TownStrip {
   // Coming and going draws the sidebar, which would be felt in a slide or a scroll.
   mayStart(now = Date.now()) {
     return this.canMove() && !hushed() && now - this.scrolled > SETTLES_MS;
+  }
+  // The smoke never ends by itself, so it's only there while a session is at work, whose ring has the sidebar drawn at each step anyway.
+  maySmoke(cx) {
+    if (!this.canMove() || !this.pets.some(({ state }) => state === "working")) return false;
+    return this.town.isPlugged(cx) === true;
   }
   // `why` is one of APART_MS. What you ask for with the pointer comes on battery too.
   wakes(cx, why) {
@@ -453,7 +462,7 @@ export class TownStrip {
   moving(wide) {
     const picture = this.shown,
       its = this.sizeOf(picture, wide);
-    return this.moves.draw(this.form === "town" ? picture : null, {
+    return this.moves.draw(this.form === "town" ? picture : null, this.smokes, {
       left: Math.round((wide - PICTURE * its) / 2),
       bottom: -CUT.town * its,
       its,

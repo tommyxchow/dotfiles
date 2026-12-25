@@ -84,10 +84,12 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   of ground. Nothing stands there once the agents don't fit over that. Until the day's first picture there's the last empty one, or a plain
   ground. What they say is the `SAYINGS` list, once a day each. To stop that, empty the list, and to take the whole strip out, have
   `gives()` say `form: null`.
-  For six seconds as something ships or a session finishes, and for as long as the pointer rests on it, smoke rises there, snow falls and a few windows go dark and on again (`tc-side/town-moves.js`).
+  Its chimneys smoke for as long as a session is at work, whose ring draws the sidebar at each step anyway. For six seconds as something ships or a session
+  finishes, and for as long as the pointer rests on it, snow falls too and a few windows go dark and on again (`tc-side/town-moves.js`).
   News does that every two minutes at most. `canMove` in `town-strip.js` says when it's still: with less motion asked for, behind another window, and while a session
   there says something or something else in the sidebar moves. None starts during a scroll or a slide, and on battery only the pointer moves it. Memory and
-  unsent words don't hold it still, since it takes about a thirtieth of a core. The Inbox's embers stay lit and hold still during those seconds. To stop it, have `canMove` say false.
+  unsent words don't hold it still, since it takes about a thirtieth of a core. The Inbox's embers stay lit and hold still during those seconds, and go
+  on beside the smoke. To stop it, have `canMove` say false.
 - **The dot on a part that changed** comes from `activity ask <number> live "…" --on <part>`. `shared/changed-parts.js` lists the parts that can have
   one and picks which do, the sidebar shares them, and `shared/changed.js` draws the dot. Resting on it says what changed, and a press opens its
   picture, or else its entry in Activity, and takes the dot off. After 7 days it goes by itself. A new heading takes `changedDot` and a line in
