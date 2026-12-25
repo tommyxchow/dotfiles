@@ -305,6 +305,7 @@ export const PARTS = {
     "ask-open": "Questions one at a time: answer it where it's asked",
     "answers-back": "Questions: the one before",
     "answers-next": "Questions: the next one",
+    "answer-aside-session": "Questions: go to the session it went to",
     "answer-both": "Questions: send both, the draft and the answer",
     "answered-*": "Questions: open an answered one",
     "change-*": "Questions: change an answer",
