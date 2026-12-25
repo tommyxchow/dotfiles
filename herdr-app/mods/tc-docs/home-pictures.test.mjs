@@ -55,6 +55,7 @@ async function until(check) {
 
 async function home(agents, { width = 1490, ...state } = {}) {
   const page = await homePage({
+    page: "agents",
     width,
     home: base,
     appHome: `${base}/app`,
