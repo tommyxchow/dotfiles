@@ -1818,6 +1818,35 @@ const watched = async () => {
   };
 };
 
+test("how long a session stood waiting for you is noted for Analytics, and not where an end of it is unknown", async () => {
+  const { list, look, none } = await watched(),
+    written = [];
+  host.state.writeTextFile = async (path, text) => written.push([path.split("/").at(-2), JSON.parse(text)]);
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+  list.persist = true;
+  look(100, 109, "working");
+  look(110, 129, "blocked");
+  look(130, 135, "working");
+  await settle();
+  assert.deepEqual(written, [
+    ["stood", { id: `nav-${110 * 60_000}`, address: "nav", name: "nav", from: 110 * 60_000, to: 130 * 60_000 }],
+  ]);
+  look(136, 140, "blocked", { is: "done" });
+  look(141, 145, "working");
+  await settle();
+  assert.equal(written.length, 2, "one that asks in a doc waits as well");
+  look(146, 150, "blocked", { is: "done" });
+  look(300, 310, "blocked", { is: "done" });
+  look(500, 505, "done");
+  await settle();
+  assert.equal(written.length, 2, "nobody saw when it ended");
+  look(506, 510, "blocked");
+  none(511, 521);
+  look(522, 530, "working");
+  await settle();
+  assert.equal(written.length, 2, "another session in its terminal, whose wait it never was");
+});
+
 test("since when a session stands as it does is Herdr's word for it, and how long it worked is what the sidebar saw", async () => {
   const { look, says } = await watched();
   look(100, 109, "idle", { began: 40 });
