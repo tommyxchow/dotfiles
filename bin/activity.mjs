@@ -1009,7 +1009,8 @@ const heardOf = (asks, me) =>
 // Writes down `found`, each { ask, pick, note }, unless that is what stands. The same letter for a question that took over
 // the number, or for a choice in other words, is another answer. One that came back can be answered in the
 // same words again, and one answered another way since `typedAt` stays, by when that was typed, since both can be read
-// late. The sidebar takes an answer a moment later.
+// late. The sidebar takes an answer a moment later. A session that marks an answer itself can be wrong, or have been misled by
+// something it read, so that one is `marked`, and never stands in for the person's own.
 const TAKEN_MS = 60_000;
 // Whether a logged answer was to the question `ask` is now, and gave the choice it has now. Docs logs all a choice without a
 // name says, and the questions here have its first sentence.
@@ -1022,23 +1023,25 @@ function isTo(one, ask) {
     (was === is || (Boolean(is) && was.startsWith(`${is}. `)))
   );
 }
-function unsaid(found, now, typedAt = now) {
+function unsaid(found, now, typedAt = now, marked = false) {
   const before = answersIn(dayTexts(logDir()).slice(-2)),
     same = ({ ask, pick, note }) => {
       const last = before.findLast((one) => one.key === ask.key && one.doc === (ask.path ?? ""));
       return (
         last &&
+        (marked || !last.marked) &&
         ((last.typedAt ?? last.at) > typedAt ||
           (isTo(last, ask) &&
             (ask.kept?.sent || (!ask.kept?.returned && typedAt - last.at < TAKEN_MS)) &&
             last.pick === (pick ?? "") &&
-            last.note === (note ?? "").trim()))
+            // What they typed with a pick says more than the bare pick a session marks after it.
+            ((marked && !last.marked && pick) || last.note === (note ?? "").trim())))
       );
     };
   return found.filter((one) => !same(one));
 }
 const saidIn = (fresh) => Object.fromEntries(fresh.map(({ ask, pick, note }) => [ask.key, { pick, note }]));
-const asAnswers = (fresh, me, typedAt) =>
+const asAnswers = (fresh, me, { typedAt, marked } = {}) =>
   recorded(
     fresh.map(({ ask }) => ask),
     saidIn(fresh),
@@ -1048,15 +1051,16 @@ const asAnswers = (fresh, me, typedAt) =>
     ...(fresh[i].ask.to && { to: fresh[i].ask.to }),
     typed: me.address,
     ...(typedAt && { typedAt }),
+    ...(marked && { marked }),
   }));
-function writeAnswers(found, me, now, typedAt) {
-  const fresh = unsaid(found, now, typedAt),
+function writeAnswers(found, me, now, how) {
+  const fresh = unsaid(found, now, how.typedAt, how.marked),
     asks = fresh.map(({ ask }) => ask);
   if (!asks.length) return [];
   const said = saidIn(fresh),
     paths = [...new Set(asks.map((ask) => ask.path).filter(Boolean))],
     who = [...new Set(asks.map((ask) => ask.who).filter(Boolean))];
-  const answers = asAnswers(fresh, me, typedAt);
+  const answers = asAnswers(fresh, me, how);
   append(
     {
       id: newId(now),
@@ -1087,7 +1091,7 @@ function said(input, now = Date.now()) {
     found.filter(({ ask }) => !mayMeanAnother(before, ask, me, now)),
     me,
     now,
-    Number.isFinite(typedAt) ? typedAt : now,
+    { typedAt: Number.isFinite(typedAt) ? typedAt : now },
   );
 }
 
@@ -1176,7 +1180,7 @@ function answersNamed(title, now = Date.now()) {
       return [];
     return named.filter(([, other]) => other === id).length > 1 ? [] : [{ ask, pick, note: "" }];
   });
-  return asAnswers(found, me);
+  return asAnswers(found, me, { marked: true });
 }
 
 function answer(args, now = Date.now()) {
@@ -1225,7 +1229,7 @@ function answer(args, now = Date.now()) {
     if (!pick && !note) throw new Misuse(`${tag} needs a letter, or their words in --note`);
     return { ask, pick: pick?.toLowerCase() ?? null, note };
   });
-  const wrote = writeAnswers(found, me, now);
+  const wrote = writeAnswers(found, me, now, { marked: true });
   console.log(wrote.length ? `Marked ${wrote.map((ask) => ask.id).join(", ")} answered.` : "Already marked.");
 }
 

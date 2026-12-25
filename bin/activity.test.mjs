@@ -1699,6 +1699,22 @@ test("a letter typed to HQ for a question a doc has too is the choice on HQ's bo
     other = ask("a, pick: wait");
   type(other, "20a");
   assert.deepEqual(told(other), [["board-20", "a", "wait", true]], "its words, where the doc's a is another choice");
+  // Their own words with the pick are the answer, whatever a session marks after it, but not another pick.
+  const theirs = ask("a, pick: wait");
+  type(theirs, "20b but blue");
+  cli(["answer", "20b"], theirs);
+  assert.deepEqual(
+    answersOf(theirs).map((one) => [one.pick, one.marked ?? false]),
+    [["b", false]],
+  );
+  cli(["answer", "20a"], theirs);
+  assert.deepEqual(
+    answersOf(theirs).map((one) => [one.pick, one.marked ?? false]),
+    [
+      ["b", false],
+      ["a", true],
+    ],
+  );
   const marked = ask("a, pick: wait");
   assert.match(cli(["answer", "20a"], marked).stdout, /Marked 20/);
   assert.deepEqual(told(marked), [["board-20", "a", "wait", true]]);
@@ -1952,6 +1968,27 @@ test("a decision's title never replaces an answer the person gave", () => {
     cli(["add", "decided", "20a: One"], sent);
     assert.deepEqual(answersOf(sent), [], `nor a pick still to send, ${pick}`);
   }
+});
+
+test("an answer a session marks itself says so, and one the person typed doesn't", () => {
+  const marks = (where) => answersOf(where).map((one) => [one.pick, one.marked ?? false]);
+  const byItself = asked([questionAt("/d/a.md", "20")]);
+  cli(["answer", "20a"], byItself);
+  assert.deepEqual(marks(byItself), [["a", true]]);
+  const logged = asked([questionAt("/d/a.md", "20")]);
+  cli(["add", "decided", "20a: One"], logged);
+  assert.deepEqual(marks(logged), [["a", true]]);
+  const typed = asked([questionAt("/d/a.md", "20")]);
+  type(typed, "20a");
+  assert.deepEqual(marks(typed), [["a", false]]);
+  cli(["answer", "20a"], typed);
+  assert.deepEqual(marks(typed), [["a", false]], "marking it again changes nothing");
+  // The person's own word is written down even where the session had already said the same.
+  type(byItself, "20a");
+  assert.deepEqual(marks(byItself), [
+    ["a", true],
+    ["a", false],
+  ]);
 });
 
 test("a session's own question comes before one with its number in a doc whose session has closed", () => {

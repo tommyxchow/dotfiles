@@ -157,7 +157,7 @@ answered() {
     ($children | split("\n") | map(split(" ") | select(length > 1) | {key: .[0], value: .[1]}) | from_entries) as $names
     | map(select($names[.to] != null)) | select(. != [])
     | (map(.at) | max), (group_by(.to)[] | "\(.[0].to) \($names[.[0].to])", (.[]
-      | "  \(.id // "")\(.pick // "")\(if .back then " sent back with a note, no pick" else "" end): \(.title // "")",
+      | "  \(.id // "")\(.pick // "")\(if .back then " sent back with a note, no pick" else "" end)\(if .marked then " (the worker marked this itself, so ask me before anything that cannot be undone rests on it)" else "" end): \(.title // "")",
         (select((.note // "") != "") | "    my note: \(.note | gsub("\n"; "\n      "))"),
         (select((.doc // "") != "") | "    in \(.doc)")))' "$answers.new" 2>/dev/null | tr -d '\r' >"$answers.said"
   [ -s "$answers.said" ] || return 1

@@ -189,6 +189,13 @@ answer t7g '{"id":"13","title":"And this?","note":"why","back":true}'
 out=$(bash "$hq/hq-wait.sh"); code=$?
 check "an answer given between two runs comes back at the next" 0 "^  13 sent back with a note, no pick: And this" "$code" "$out"
 
+answer t7g '{"id":"14","pick":"a","title":"Merge it?","marked":true}' t7g
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "an answer the worker marked itself says so" 0 "^  14a \(the worker marked this itself, .*\): Merge it" "$code" "$out"
+answer t7g '{"id":"15","pick":"a","title":"Merge it?"}' t7g
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "one I typed to the worker doesn't" 0 "^  15a: Merge it" "$code" "$out"
+
 reset
 children t7g stuck-watch 1 working >"$stub/ls"
 (within 30 started; answer t9 '{"id":"1","pick":"a"}'; answer t7g '{"id":"2","pick":"a"}' t4r; echo 'not json' >>"$log/$(date +%Y-%m-%d).jsonl") &

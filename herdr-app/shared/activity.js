@@ -45,11 +45,11 @@ export const SAME_WORK_MS = 30 * 60_000;
 // they were called there, since a rebase on the way gives them other names.
 //
 // `answers` is what the person said to a session's questions, however they said it, word for word:
-//   { id, key, title, pick, says, note, back, doc, who, to, typed, typedAt }
+//   { id, key, title, pick, says, note, back, doc, who, to, typed, typedAt, marked }
 // `id` is the question's number and `key` the one the Docs page knows it by, `says` the picked choice in words, `back` marks a note with no
 // pick, which asks for another round, `who` is whose question it is for one on HQ's board, `to` is the terminal of the session that asked, and `typed` the
 // terminal it was typed in, for one that was, with `typedAt` for when, in ms, since an answer can be read
-// and written down a while after. HQ's wait (hq-wait.sh) wakes on a new one for a session it
+// and written down a while after. `marked` is on one a session wrote down itself, so it isn't sure to be the person's. HQ's wait (hq-wait.sh) wakes on a new one for a session it
 // started, and the sidebar's Inbox takes those that were typed.
 //
 // A merged pull request is one whole line, with its address in `merged`: its last closing message
@@ -142,6 +142,7 @@ function answer(said) {
         to,
         typed,
         ...(Number.isFinite(said.typedAt) && { typedAt: said.typedAt }),
+        ...(said.marked === true && { marked: true }),
       }
     : null;
 }
