@@ -243,7 +243,6 @@ export const PARTS = {
     "wrap-*": "A doc: wrap a block's lines",
     "image-*": "A picture: open large",
     "enlarge-*": "A picture: the button that opens it large",
-    "show-new": "A doc: show what changed",
     changes: "What changed: open",
     "changes-*": "What changed: go through it",
     recommend: "Questions: take every recommended pick",

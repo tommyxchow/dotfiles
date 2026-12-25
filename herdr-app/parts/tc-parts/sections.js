@@ -700,14 +700,7 @@ const FLOATS = {
         [
           "Changes in a doc",
           bar("bar-changes", [
-            floatSteps(
-              t,
-              words("2 of 12 changes"),
-              100,
-              step("b1", "chevron-up"),
-              step("b2", "chevron-down"),
-              step("b3", "arrow-up-to-line"),
-            ),
+            floatSteps(t, words("2 of 12 changes"), 100, step("b1", "chevron-up"), step("b2", "chevron-down")),
           ]),
         ],
         [
@@ -732,7 +725,6 @@ const FLOATS = {
                 150,
                 step("b8", "chevron-up"),
                 step("b9", "chevron-down"),
-                iconButton("b10", switchMark(t, true), true, t, none, "Hide what changed", floatCorner(t)),
               ).w_full(),
               floatRule(t, true),
               h_flex().h(28).items_center().px(8).child("All sent to nav-flicker at 12:29am. No other doc needs you."),

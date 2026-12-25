@@ -1,16 +1,14 @@
 // What changed in a doc since it was last read, as stops to step through, and the small bar that does it. It's there
-// for as long as anything did, wherever the page is scrolled, and ends with the switch that shows it: the blue square the words
-// at the doc's top have too. It floats over the page in one bar with your answers, and main.js keeps the page clear
+// for as long as that shows, wherever the page is scrolled. The switch for it, the blue square, is only at the top: in the row over the
+// page and under the doc's title. It floats over the page in one bar with your answers, and main.js keeps the page clear
 // of it. What it steps with (Stepper) steps through a doc's questions too, so the two bars go the same way.
 
-import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { iconButton } from "./shared/buttons.js";
-import { switchMark, switchTip } from "./shared/changed.js";
 import { figures, figuresPx } from "./shared/figures.js";
-import { floatCorner, floatSteps, STEPS_ROOM } from "./shared/float-bar.js";
+import { floatCorner, floatSteps, STEPS_ALONE } from "./shared/float-bar.js";
 import { sectionAt } from "./shared/markdown.js";
-import { ROW, TEXT } from "./shared/look.js";
+import { TEXT } from "./shared/look.js";
 import { tipOn } from "./shared/tip.js";
 import { whenIn } from "./docs.js";
 import { count, thousands } from "./shared/format.js";
@@ -184,43 +182,25 @@ export class ChangesBar extends Stepper {
     return this.among(pieces, this.stops(doc, pieces, view?.tops, view?.card), view, going);
   }
   // Its row in the bar that floats over the page, as { el, wide }, the same alone and over the answers' row. `read` is when
-  // the doc was read, `turn` its switch, `start` and `joined` as for floatSteps, and `now` what it says, which stays as it fades out.
-  // With what changed hidden it's all still there, dimmed, so the switch stays under the pointer.
-  row(t, now, { read, room, start = false, joined = false, shows, turn, go }) {
+  // the doc was read, `start` as for floatSteps, and `now` what it says, which stays as it fades out.
+  row(t, now, { read, room, start = false, go }) {
     const { stops, at } = now,
       stop = stops[at],
       n = stops.length;
-    const when = ` since ${since(read)}`,
-      buttons = STEPS_ROOM + ROW;
+    const when = ` since ${since(read)}`;
     const says = (i, when) =>
         (i === null ? counted(n) : `${thousands(i)} of ${when ? thousands(n) : counted(n)}`) + when,
       px = (when) => Math.max(figuresPx(says(null, when), TEXT), figuresPx(says(n, when), TEXT)) + 2;
     // Both end with when, so they're about as long and leave no hole. With no room for it, neither has it.
-    const ends = px(when) + buttons > room ? "" : when,
+    const ends = px(when) + STEPS_ALONE > room ? "" : when,
       slot = px(ends);
     const words = h_flex()
       .id("changes-words")
-      .child(
-        div()
-          .when(!shows, (e) => e.text_color(t.muted))
-          .child(figures(says(stop ? at + 1 : null, ends), TEXT)),
-      )
+      .child(figures(says(stop ? at + 1 : null, ends), TEXT))
       .map(tipOn(t, "changes-words", stop?.name ?? null));
-    const show = iconButton(
-      "changes-show",
-      switchMark(t, shows),
-      true,
-      t,
-      (cx) => {
-        turn(cx);
-        cx.notify();
-      },
-      switchTip(shows),
-      floatCorner(t),
-    );
     return {
-      wide: slot + buttons,
-      el: floatSteps(t, words, slot, ...this.arrows(t, "changes", now, "change", go), show, start, joined)
+      wide: slot + STEPS_ALONE,
+      el: floatSteps(t, words, slot, ...this.arrows(t, "changes", now, "change", go), null, start)
         .id("changes-bar")
         .flex_none(),
     };

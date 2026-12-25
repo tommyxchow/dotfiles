@@ -2314,7 +2314,7 @@ export default class Docs extends View {
   }
 
   // Whether what changed is showing: tinted, with the bar that steps through it. It is unless most of the doc
-  // changed. The words at the doc's top, the row over the page and the bar all have its switch, and it holds until the doc is closed.
+  // changed. The button under the doc's title and the row over the page have its switch, and it holds until the doc is closed.
   // Once it has shown for what's new since one reading, a save that rewrites the doc doesn't hide it either.
   highlighted(doc) {
     const set = localStorage.getItem(`highlights:${doc.key}`);
@@ -2357,11 +2357,6 @@ export default class Docs extends View {
   changesAt(doc) {
     if (this.tooFlat(doc)) return null;
     return this.changed.look(doc, this.tintedIn(doc), this.viewOf(doc), this.going(doc));
-  }
-  // What the bar says while they're hidden, with nowhere to step to.
-  hiddenAt(doc) {
-    const stops = this.highlighted(doc) || this.tooFlat(doc) ? NOTHING : this.stopsIn(doc);
-    return stops.length ? { at: -1, next: -1, back: -1, stops } : null;
   }
   // The answers come first in a pane with room for one row.
   tooFlat(doc) {
@@ -5926,7 +5921,7 @@ export default class Docs extends View {
     };
     // The line under the verdict says since when, where there is one.
     const news =
-      !parts || line?.whole || (line?.since && !stops)
+      !parts || (line?.since && !stops)
         ? null
         : line?.since
           ? counted(stops)
@@ -6017,7 +6012,6 @@ export default class Docs extends View {
       return {
         of: news ? "news" : null,
         since: true,
-        whole: true,
         label: `Mostly rewritten ${since}.`,
         words: news ? capital(doc.news) : "",
       };
@@ -6051,15 +6045,12 @@ export default class Docs extends View {
       words: words && rest ? `${words}${/[.?!…:]["'”’)*_]*$/.test(words) ? "" : "."} ${rest}` : words || rest,
     };
   }
-  says(t, doc, { of, whole, label, words }, above) {
+  says(t, doc, { of, label, words }, above) {
     const lead = `**${label}** `,
       line = lead + words,
-      shows = this.highlighted(doc),
       hits = of ? this.found(t, doc, 0, of) : [];
-    return h_flex()
+    return div()
       .id("top-line")
-      .flex_wrap()
-      .gap_x(8)
       .px(CARD_SIDE)
       .pt(above)
       .pb(doc.tldr ? 0 : CARD_FOOT)
@@ -6080,21 +6071,6 @@ export default class Docs extends View {
             ),
           )
           .map(linkTips(t, `says-${doc.key}`, curly(line), saysIn(t, doc))),
-      )
-      .when(Boolean(whole), (e) =>
-        e.child(
-          lit(t, "show-new", div())
-            .px(6)
-            .mx(-6)
-            .cursor_pointer()
-            .font_medium()
-            .text_color(t.unread_words)
-            .on_click((_e, cx) => {
-              this.setHighlighted(doc, !shows);
-              cx.notify();
-            })
-            .child(switchTip(shows)),
-        ),
       );
   }
   // The doc's TL;DR, as the second part of its top card: smaller than the page, each point its own piece, with
@@ -7337,7 +7313,7 @@ export default class Docs extends View {
           )
           .children(scrollBar(t, `scroll-${doc.key}`, this.scrolls.get(doc.key))),
       )
-      .children(this.floats(t, doc, now ?? this.hiddenAt(doc), across, cx))
+      .children(this.floats(t, doc, now, across, cx))
       .children(this.quoteButton(t, doc));
   }
 
@@ -7435,14 +7411,11 @@ export default class Docs extends View {
             .map(tipOn(t, "comment-whole", says)),
         ).w_full(),
       both = { el, wide: ROW + (goes ? ROW + 2 : 0) + rule };
-    const steps = (room, start, joined = false) =>
+    const steps = (room, start) =>
       this.changed.row(t, now, {
         read: lastRead(doc),
         room,
         start,
-        joined,
-        shows: this.highlighted(doc),
-        turn: () => this.setHighlighted(doc, !this.highlighted(doc)),
         go: (stop, cx) => this.goToChange(doc, stop, cx),
       });
     const asks = this.askSteps.now,
@@ -7486,7 +7459,6 @@ export default class Docs extends View {
     const beside = steps(room - both.wide, Boolean(asks)),
       led = beside.wide + both.wide <= room,
       changes = led ? beside : steps(room, Boolean(asks)),
-      // Over a longer row the words take what's left, so the switch ends where that row does.
       first = () =>
         led ? floatRow().w_full().child(el).child(floatRule(t)).child(changes.el.flex_1()) : changes.el.w_full();
     if (led && answers?.one && !answers.steps && both.wide + changes.wide + rule + answers.wide <= room)
@@ -7495,7 +7467,7 @@ export default class Docs extends View {
         floatRow()
           .child(el)
           .child(floatRule(t))
-          .child(steps(room - both.wide, Boolean(asks), true).el)
+          .child(changes.el)
           .child(floatRule(t))
           .child(answers.rows.at(-1).flex_1()),
       ]);

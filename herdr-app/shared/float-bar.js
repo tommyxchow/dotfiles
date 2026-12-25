@@ -29,10 +29,11 @@ export const floatRule = (t, flat = false) =>
 // `slot` is the width of the longest thing they say, and they're in the middle of it, so nothing moves as they change and
 // what's left over is even on both sides. With `start` they're right after the arrows instead: for a row over or under
 // another one with arrows, so both start on one column, and for a count whose longest words are seldom there. STEPS_ROOM
-// is what the row takes besides that and `ends`. There's no `ends` where the buttons are on a row of their own. `joined` leaves out the line,
-// for a row with more after it, or what ends it would look like that one's.
-export const STEPS_ROOM = 2 * FLOAT_WORDS + 2 * ROW + 9 + 4 * 2;
-export const floatSteps = (t, words, slot, back, next, ends = null, start = false, joined = false) =>
+// is what the row takes besides that and `ends`, and STEPS_ALONE with no `ends`: for the changes in a doc, or where the buttons are on
+// a row of their own.
+export const STEPS_ALONE = 2 * FLOAT_WORDS + 2 * ROW + 2 * 2,
+  STEPS_ROOM = STEPS_ALONE + 9 + 2 * 2;
+export const floatSteps = (t, words, slot, back, next, ends = null, start = false) =>
   h_flex()
     .gap(2)
     .items_center()
@@ -48,7 +49,7 @@ export const floatSteps = (t, words, slot, back, next, ends = null, start = fals
         .font_medium()
         .text_color(t.foreground),
     )
-    .children(ends ? (joined ? [ends] : [floatRule(t), ends]) : []);
+    .children(ends ? [floatRule(t), ends] : []);
 
 // The same row beside the box of a search in a page, where its close is as easy to hit by a slip. `at` is the match it's
 // on, `more` a "+" when there are more than were counted, and `ready` is false until they've been counted. With nothing

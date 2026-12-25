@@ -782,23 +782,18 @@ test("a line under a new section doesn't make it an old one", async () => {
   assert.equal(filled(draw()).length, 0);
 });
 
-test("the bar's blue switch hides what changed and brings it back, in the same place", async () => {
+test("with what changed hidden from the top its steps leave the bar, and come back with it", async () => {
   const { docs, draw, press, bar } = await reread("long.md", LONG, LONGER),
     doc = docs.doc(),
-    filled = (id) => findAll(find(draw(), id), (n) => style(n, "size") === 10 && style(n, "bg")).length > 0,
-    tip = () => style(find(draw(), "changes-show"), "accessibility_label");
-  assert.deepEqual([filled("changes-show"), tip()], [true, "Hide what changed"]);
-  assert.equal(docs.tintedIn(doc).length > 0, true);
-  const said = bar();
-  press("changes-show");
-  assert.deepEqual([filled("changes-show"), tip()], [false, "Show what changed"]);
+    said = bar();
+  assert.equal(find(draw(), "changes-show"), null, "the switch is only at the top");
+  press("highlights");
   assert.equal(docs.tintedIn(doc).length, 0);
-  assert.equal(bar(), said, "the row is as wide as it was");
-  press("changes-next");
-  assert.equal(docs.changed.at, -1, "with nowhere to step to");
-  press("changes-show");
+  assert.equal(bar(), null);
+  assert.ok(find(draw(), "comment-whole"), "and the comment button stays");
+  press("highlights");
   assert.equal(docs.tintedIn(doc).length > 0, true);
-  assert.equal(filled("changes-show"), true);
+  assert.equal(bar(), said);
 });
 
 test("the bar counts what changed since the doc was read, and steps to each", async () => {
@@ -5173,6 +5168,26 @@ const topLine = (page) => {
   return line && text(line);
 };
 const sinceRead = (page) => topLine(page)?.match(/^\*\*Since you read it[^*]*:\*\* (.*)$/)?.[1];
+
+test("a mostly rewritten doc hides what changed until its one button at the top shows it, in a narrow panel too", async () => {
+  const page = await reread(
+      "new.md",
+      topped(WHY),
+      `# One page\n\nVerdict: good.\n\n${WHY}\n\n## Another\n\n${"All of this is other words. ".repeat(20)}\n\n## And one more\n\n${"So is this. ".repeat(20)}\n`,
+    ),
+    button = () => find(page.draw(), "highlights"),
+    shows = () => page.docs.highlighted(page.docs.doc());
+  assert.match(topLine(page), /^\*\*Mostly rewritten since you read it[^*]*\.\*\* *$/, "the line only says so");
+  for (const width of [1200, 380]) {
+    page.docs.width = width;
+    assert.match(text(button()), /^\d+ changes?$/);
+    assert.equal(shows(), false);
+    click(button(), page.cx);
+    assert.equal(shows(), true);
+    click(button(), page.cx);
+    assert.equal(shows(), false);
+  }
+});
 
 test("a doc's top line is why you have it, until it changes after you read it, and then what changed", async () => {
   const page = await reread(
