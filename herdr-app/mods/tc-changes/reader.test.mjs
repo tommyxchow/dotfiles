@@ -299,10 +299,17 @@ test("the summary comes from the pull request, then the commits, then the sessio
 
 test("a pull request's template leaves its comments and test plan out", () => {
   assert.equal(pullText("<!-- Say why -->\nIt was slow.\r\n\r\n## Test plan\n- [ ] click it"), "It was slow.");
+  assert.equal(pullText("It was slow.\n\n## How it was checked\n- [x] click it"), "It was slow.");
   assert.equal(
     pullText("It was slow.\n\n## Screenshots\n![a](a.png)\n### Dark\nb\n\n## Breaking changes\nThe key is renamed."),
     "It was slow.\n\n## Breaking changes\nThe key is renamed.",
   );
+  // The line every body ends with, in one with no heading over it too, and never the same word in a sentence of its own.
+  assert.equal(
+    pullText("It was slow.\n\nChecked: local check, fresh review\n\n🤖 Generated with it\n"),
+    "It was slow.",
+  );
+  assert.equal(pullText("Checked: both sizes.\n\nIt was slow."), "Checked: both sizes.\n\nIt was slow.");
   assert.equal(pullText(null), "");
 });
 
