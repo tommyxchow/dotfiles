@@ -40,6 +40,7 @@ export function columns(past, what, n, now, step = MINUTE / n) {
 
 // ---- speeds
 
+/** @type {[string, number][]} */
 const UNITS = [
   ["KB/s", 1e3],
   ["MB/s", 1e6],

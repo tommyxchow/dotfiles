@@ -554,6 +554,7 @@ export class Pipeline {
   constructor(cx, persist, nameOf) {
     this.persist = persist;
     this.nameOf = nameOf;
+    this.heard = undefined; // When each repo last answered, from the first look on (`lapsedIn`).
     this.tried = new Set(); // The folders last asked about, so one that gives no answer isn't asked on every draw.
     // What was last answered, so a new copy of the sidebar draws it on its first frame.
     try {

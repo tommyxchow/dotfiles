@@ -33,7 +33,7 @@ export class Rail {
   // `list` draws the card's rows, and `reviews` is how many wait. Null with nothing at all.
   // `cloud` is how many sessions run in the cloud, and how many of them need you: while any does, it's red and counts only those.
   // `roomFor` takes how tall they'd be together and says how tall they may be, or null where that isn't known.
-  render(t, counts, face, holding, reviews, list, unfold, roomFor = () => null, cloud = { all: 0, needs: 0 }) {
+  render(t, counts, face, holding, reviews, list, unfold, roomFor = (_tall) => null, cloud = { all: 0, needs: 0 }) {
     const idle = counts.idle ?? 0,
       rows = COUNTED.map((state) => [state, counts[state]]).filter(([, count]) => count);
     const clouds = cloud.needs || cloud.all;

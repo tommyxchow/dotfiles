@@ -10,6 +10,7 @@ import { isHelped, waitingOnly } from "./shared/waiting.js";
 export const QUIET_MS = 20 * 60_000;
 
 // What an agent has done so far, or null for one that doesn't say, which is then never called quiet.
+/** @param {{ turn?: number, report?: string | { msg: string }, labels?: Record<string, string> }} agent */
 const doneBy = ({ turn, report, labels = {} }) => {
   const context = labels.ctx ?? labels.ctxhigh,
     says = typeof report === "string" ? report : report?.msg;

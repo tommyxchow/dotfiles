@@ -41,6 +41,7 @@ const COUNT = 34,
   LIGHT = "#ffffff",
   SAYS = { left: 14, top: 11 };
 const rowId = (id) => `shipped-card-${id}`;
+/** @type {Transition} */
 const GOES_UP = { duration: 1300, easing: "ease-out" },
   FLIES = { right: 144, top: 14 }; // Where it stands in the sky, in px.
 
@@ -59,7 +60,7 @@ export const shippedHills = (t, rows, redraw) =>
   );
 // They're the top of the card (hover-card.js, `head`). `day` is what the words say of it (`dayIn` in town.js), `isUp` whether the rocket has
 // gone up, and `again(cx)` sends it up once more.
-export function shippedTown(t, rows, { day, isUp, again }, its) {
+export function shippedTown(/** @type {Drawn} */ t, rows, { day, isUp, again }, its) {
   const wide = WIDTH - 2,
     high = HIGH * CELL,
     part = (paths) => (its ? [layer(its, paths(its), wide)] : []),

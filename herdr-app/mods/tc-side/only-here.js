@@ -8,6 +8,7 @@ const many = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
 export const isOnlyHere = (row) => !row.url && ["lines", "push"].includes(row.state);
 
 // A file by its name, and one whose name alone tells nothing in words.
+/** @type {[RegExp, string][]} */
 const WORDS = [[/(^|\/)\.claude\/settings(\.local)?\.json$/, "Claude settings"]];
 const named = (path) => WORDS.find(([is]) => is.test(path))?.[1] ?? path.replace(/\/$/, "").split("/").at(-1);
 // What it is in a line, the longest first, for the row to take the first that fits whole. The heading's tooltip says where it is. One the

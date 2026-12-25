@@ -173,7 +173,7 @@ async function both(...asked) {
   const done = await Promise.allSettled(asked);
   const failed = done.find((d) => d.status === "rejected");
   if (failed) throw failed.reason;
-  return done.map((d) => d.value);
+  return done.map((d) => ("value" in d ? d.value : undefined));
 }
 
 // A colored square with the space's first letter.
@@ -244,6 +244,7 @@ export class SpaceList {
     this.born = {};
     this.pressed = null;
     this.over = null;
+    this.area = undefined; // Where the part is, from a move over it, for a space's menu to stay inside.
     this.alone = false; // Whether there's only one, on this computer: `rows` says so.
     this.activeAt = -1; // the active space's place among the list's children (headers and rows), -1 when not drawn
     this.machines = [];
@@ -257,7 +258,7 @@ export class SpaceList {
       this.reconnecting = {};
     }
     if (persist) takeOver("spaces", this, ["machines", "machinesLoaded", "ready", "at", "busy"]);
-    this.heightOf = () => ROW; // How tall a child of the list is, by its key, from the part that measures them.
+    this.heightOf = (_key) => ROW; // How tall a child of the list is, by its key, from the part that measures them.
     this.keys = []; // Of the children `rows` gave last, in order: what each one is, however many come before it.
     try {
       this.folded = new Set(JSON.parse(localStorage.getItem("machines.folded") ?? "[]"));

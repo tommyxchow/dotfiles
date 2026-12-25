@@ -26,6 +26,7 @@ const MOST = 6,
   EDGE = 8,
   ASIDE = [-3, 4, -5, 3, -2, 5]; // Each place is a little off its middle, or they'd stand there like buttons.
 const placesIn = (wide) => Math.min(MOST, Math.floor((wide - 2 * EDGE) / ROOM));
+/** @type {Transition} */
 const COMES = { duration: 480, easing: "ease-out" };
 const SAYS_TEXT = 12,
   SAYS_PAD = 8,
@@ -409,7 +410,7 @@ export class TownStrip {
   }
   // What of them can be pointed at and pressed, and what one of them says. `open(address, cx)` goes to a session and `answer(pet, cx)` to what it
   // asks. `who(pet, el, how)` puts the card of its row in the list on a session, or gives null, and `menu(pet, e, cx)` opens that row's menu.
-  people(t, { wide, open, answer, who = () => null, menu = () => {} }) {
+  people(t, { wide, open, answer, who = (_pet, _el, _how) => null, menu = (_pet, _e, _cx) => {} }) {
     if (!this.form) return div();
     return (
       div()

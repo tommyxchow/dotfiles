@@ -157,25 +157,28 @@ export function heldOn(board) {
   const lines = (
     /^## Workers\s*$([\s\S]*?)(?=^## |(?![\s\S]))/m.exec((board ?? "").replace(/\r/g, ""))?.[1] ?? ""
   ).split("\n");
+  /** @typedef {{ you?: boolean, line?: string, what?: string | null, on?: string | null, says?: string }} Held */
   return new Map(
     lines
-      .map((line) => {
-        const [, name, says] = /^- ([^:\s]+?)(?: \([^)]*\))?: (.+)$/.exec(line) ?? [],
-          [, word, what] = (says && HOLD.exec(plain(says))) || [];
-        return (
-          name && [
-            name,
-            / · me\s*$/.test(says)
-              ? {
-                  you: true,
-                  line: says,
-                  what: capital(plain(/\bfor you: ([^·]+)/i.exec(says)?.[1] ?? "").replace(/[\s.]+$/, "")) || null,
-                  on: /\bwaits on \**(\d+)\b/i.exec(says)?.[1] ?? null,
-                }
-              : what && { says: `Waits ${word.toLowerCase()} ${what.trim()}` },
-          ]
-        );
-      })
+      .map(
+        /** @returns {[string, Held] | null} */ (line) => {
+          const [, name, says] = /^- ([^:\s]+?)(?: \([^)]*\))?: (.+)$/.exec(line) ?? [],
+            [, word, what] = (says && HOLD.exec(plain(says))) || [];
+          return (
+            (name || null) && [
+              name,
+              / · me\s*$/.test(says)
+                ? {
+                    you: true,
+                    line: says,
+                    what: capital(plain(/\bfor you: ([^·]+)/i.exec(says)?.[1] ?? "").replace(/[\s.]+$/, "")) || null,
+                    on: /\bwaits on \**(\d+)\b/i.exec(says)?.[1] ?? null,
+                  }
+                : what && { says: `Waits ${word.toLowerCase()} ${what.trim()}` },
+            ]
+          );
+        },
+      )
       .filter((one) => one?.[1]),
   );
 }

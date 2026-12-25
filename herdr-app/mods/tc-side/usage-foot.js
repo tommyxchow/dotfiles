@@ -462,7 +462,7 @@ export class Usage {
       { busy, memory } = this.level(now),
       { held } = this.heavy;
     // `of` picks its part of a reading: the new one's, else the last one's, else what it waits `on`.
-    const part = (name, on, fresh, old, of, words, used = () => null) => {
+    const part = (name, on, fresh, old, of, words, used = (_it) => null) => {
       const could = Boolean(this.last && of(this.last)),
         now_ = fresh && of(fresh),
         it = now_ || (old && of(old));
