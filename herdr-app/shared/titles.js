@@ -28,12 +28,17 @@ export const spoken = (says) =>
 
 // A session's name in plain words, for people: "calm-antivirus" reads "Calm antivirus". Only one in small letters with dashes is a name
 // for commands; anything someone wrote as words, a ticket's number and a terminal's address stay as they are. The name itself is still what's sent, searched
-// and matched, so this is only ever for showing it. WRITTEN are the words with capitals of their own.
+// and matched, so this is only ever for showing it. WRITTEN are the words with capitals of their own, without any that's an ordinary word too,
+// like windows or node.
 const WRITTEN = new Map(
-  "AI API CI CLI CSS CSV DB DNS FAQ GitHub HQ HTML ID iOS JSON macOS MCP OAuth PDF PR PRs SEO SQL SVG UAT UI URL UX"
-    .split(" ")
+  `AI API CI CLI CPU CSS CSV DB DNS FAQ FPS GPU HDR HQ HTML HTTP HTTPS ID IDE JS JSON MCP PC PCs PDF PR PRs RAM SDK SEO SQL SSD SSH
+  SVG TS UAT UI URL USB UX VPN VRAM WSL
+  Android Bun Claude Frosty GitHub Herdr iOS JavaScript Linux Mac macOS Mobbin OAuth OpenCode Twitch TypeScript`
+    .split(/\s+/)
     .map((word) => [word.toLowerCase(), word]),
 );
+// One word of a name or a commit's area as it's written, or null for an ordinary one.
+export const writtenAs = (word) => WRITTEN.get(word) ?? null;
 const FOR_COMMANDS = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/,
   NO_WORDS = /^(?:[a-z]\d+$|[a-z]{2,}-\d{2,}(?:-|$))/;
 export function plainly(name) {

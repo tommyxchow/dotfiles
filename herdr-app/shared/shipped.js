@@ -3,13 +3,12 @@
 
 import { dayOf } from "./activity.js";
 import { capital } from "./decision.js";
+import { writtenAs } from "./titles.js";
 
 // "feat(inbox): show what you decided" is about the Inbox. A commit's subject says what changed in plain words, where what a
 // session closed with is often only "CI passed for 8331a6ef".
 const SUBJECT = /^[a-z]+(?:\(([^)]+)\))?!?: (.+)$/s;
-// The ones a capital first letter gets wrong.
-const AREAS = new Map(["UI", "CI", "HQ", "PR", "API", "CLI", "OpenCode"].map((name) => [name.toLowerCase(), name]));
-export const areaName = (area) => AREAS.get(area) ?? capital(area);
+export const areaName = (area) => writtenAs(area) ?? capital(area);
 export function changeOf({ change, title, repo = null }) {
   const [, area, words] = SUBJECT.exec(change ?? "") ?? [];
   return { area: areaName(area ?? repo ?? ""), words: capital(words ?? (change || title)) };
