@@ -1,0 +1,328 @@
+// A before and an after over each other, with a line between them that a drag moves, in the room one of them has alone.
+// A doc says it with both on one line, each named at the start of its words: `![Before: …](a.png) ![After: …](b.png)` (`side` in
+// shared/markdown.js). To the rest of the page they're a group of two (groups.js), and are drawn as one where they aren't the same shape.
+//
+// The line follows the pointer in a view of its own, so a move draws that and not the doc. Nothing in it but the line and one edge moves:
+// the before lies on the after, in a box as wide as the line is far, so each side's name goes under the line by itself.
+
+import { div, image, svg } from "gpui-kit";
+import { h_flex } from "gpui-base";
+import { textPx } from "./shared/lines.js";
+import { TEXT, raised } from "./shared/look.js";
+import { literal } from "./shared/markdown.js";
+import { captionOf, copyable, imageBox, pictureBlock, within } from "./shared/page.js";
+import { isStill, loadedIn } from "./shared/motion.js";
+import { curly, exactly } from "./shared/quotes.js";
+import { RowViews } from "./shared/row-views.js";
+
+const GOES = { duration: 200, easing: "ease-out" };
+const HANDLE = 40, // As the arrows of a group.
+  GRAB = HANDLE / 2 + 4, // How far from the line a press takes hold of it where it is.
+  STILL = 3, // A hand's shake, which would cut off the way to a press.
+  LINE = 2;
+const NAME = 24,
+  INSET = 8, // As the buttons in the corner.
+  CORNER = 88, // What the buttons in the corner take.
+  APART = 24;
+// The line, its handle and the names are one light thing in both themes, so none of them passes for part of a screenshot. The shade is
+// around them, or they're lost on a light picture.
+const PALE = "#eceae4",
+  LIT = "#ffffff",
+  INK = "#1c1b19",
+  SHADE = "#00000066";
+
+// Whether a group's two pictures can lie over each other: the same shape, as far as it's known by now. `of(i)` is what's known of one.
+export function fitsOver(group, of) {
+  if (!group.sides) return false;
+  const [a, b] = group.all.map(of);
+  if ([a, b].some(({ path, loading, size }) => !loading && !(path && size))) return false;
+  return !a.size || !b.size || Math.abs((a.size.width * b.size.height) / (a.size.height * b.size.width) - 1) < 0.01;
+}
+
+// The room of the larger one alone, and how big it's drawn in there.
+export function pairRoom(sizes, across) {
+  const size = sizes.reduce((most, one) => (one && !(most?.width >= one.width) ? one : most), null),
+    box = imageBox(size, across),
+    shown = size
+      ? within(size, box.wide - 2, Infinity)
+      : { wide: box.wide - 2, high: Math.round(((box.wide - 2) * 9) / 16) };
+  return { ...box, high: shown.high + 2, shown };
+}
+
+// The handle stays whole at either end, where the line has gone to the edge.
+const handleAt = (x, wide) => Math.min(wide - HANDLE / 2 - INSET, Math.max(HANDLE / 2 + INSET, x));
+const keyOf = (group) => group.names.get(group.first);
+
+export class Pairs {
+  // `onPage(press)` runs what changes more than the pair, as if on the page itself (`onView`).
+  constructor(onPage) {
+    this.onPage = onPage;
+    // For what a press here opens on the page, like a menu: it comes in with a timer, and this view's own would draw only the pair then.
+    this.page = {
+      notify: () => onPage(() => {}),
+      timer: { after: (ms, then) => onPage((cx) => cx.timer.after(ms, then)) },
+    };
+    this.views = new RowViews();
+    this.at = new Map(); // How much of the before shows, from 0 to 1, by its doc and file, so a save leaves it.
+    this.bounds = new Map(); // Where each is on screen, for one that flies out of there.
+    this.drag = null;
+    this.held = null; // The one whose line the last press took hold of.
+  }
+  share(group) {
+    return this.at.get(keyOf(group)) ?? 0.5;
+  }
+  // For what goes to one of the two from elsewhere, like a comment on it: at least half of it shows then.
+  reveal(group, index) {
+    const share = this.share(group),
+      before = index === group.first;
+    if (before ? share < 0.5 : share > 0.5) this.at.set(keyOf(group), 0.5);
+  }
+
+  // `on` is where what was pressed is in the picture, which for the handle isn't all of it.
+  down(group, wide, rest, e, cx, on = { left: 0, wide }) {
+    cx.stop_propagation(); // Or it would enlarge the picture, or start to select words.
+    if (!e.bounds) return;
+    const key = keyOf(group),
+      x = on.left + (e.local_position.x * on.wide) / e.bounds.width,
+      off = x - this.share(group) * wide,
+      near = Math.min(Math.abs(off), Math.abs(x - handleAt(this.share(group) * wide, wide))) <= GRAB,
+      again = e.click_count === 2 && this.held === key;
+    this.held = near ? key : null;
+    if (near && again) this.at.set(key, 0.5); // As a double click does on every edge that drags.
+    else {
+      this.drag = { key, x, off: near ? off : 0, moved: false };
+      if (!near) this.at.set(key, Math.min(1, Math.max(0, x / wide)));
+    }
+    if (near && again) rest();
+    cx.notify();
+  }
+  move(group, wide, rest, e, cx) {
+    const { drag } = this;
+    if (drag?.key !== keyOf(group)) return;
+    if (e.pressed_button !== "left") return this.up(group, rest, cx); // It was let go outside the window.
+    const x = (e.local_position.x * wide) / e.bounds.width;
+    if (!drag.moved && Math.abs(x - drag.x) < STILL) return;
+    const share = Math.min(1, Math.max(0, (x - drag.off) / wide));
+    if (drag.moved && share === this.share(group)) return;
+    drag.moved = true;
+    this.at.set(drag.key, share);
+    cx.notify();
+  }
+  up(group, rest, cx) {
+    if (this.drag?.key !== keyOf(group)) return;
+    this.drag = null;
+    rest();
+    cx.notify();
+  }
+
+  // What drawPiece takes as `group`. `picture(i)` is what's known of one, `came(i)` whether it's faded in, `away` whether one flies out of here,
+  // `framed(t, el, i, more)` adds the buttons and the menu of picture i, and `pinned(t, el, i, wide, high)` its comments. `rest(i)` hears
+  // which of the two shows more once the line is let go, and `open(i, bounds)` enlarges one. `words(i)` has the `onSelect` of its words,
+  // and whether they're new.
+  parts(t, { doc, group, room, column, picture, came, away, framed, pinned, rest, open, words }) {
+    const key = `${doc.key}|${group.first}`,
+      [before, after] = group.all,
+      both = [before, after].map(picture),
+      { wide, high } = room.shown;
+    const more = () => (this.share(group) > 0.5 ? before : after),
+      rests = () => this.onPage(() => rest(more()));
+    // Of the after, only the comments right of the line: one under the before would take a press that nobody sees it for.
+    const layer = (t, i, from = 0) =>
+      pinned(
+        t,
+        div()
+          .absolute()
+          .top(0)
+          .w(wide)
+          .h(high)
+          .child(image(picture(i).path).w(wide).h(high).rounded(7)),
+        i,
+        wide,
+        high,
+        from,
+      );
+    const name = (t, i, side) =>
+      h_flex()
+        .id(`pair-name-${key}-${side}`)
+        .absolute()
+        .bottom(INSET)
+        .map((e) => (side ? e.right(INSET) : e.left(INSET)))
+        .h(NAME)
+        .px(8)
+        .items_center()
+        .rounded(6)
+        .border_1()
+        .border_color(SHADE)
+        .bg(PALE)
+        .text_size(TEXT)
+        .text_color(INK)
+        .whitespace_nowrap()
+        // Gone before the line cuts into it.
+        .opacity(
+          (side ? wide - Math.round(this.share(group) * wide) : this.share(group) * wide) <
+            textPx(group.sides[side], TEXT) + 18 + 2 * INSET
+            ? 0
+            : 1,
+        )
+        .transition("opacity", 120)
+        .child(group.sides[side]);
+    const draw = (t) => {
+      const share = this.share(group),
+        x = Math.round(share * wide),
+        dragged = this.drag?.key === keyOf(group),
+        moves = (el, side) =>
+          dragged && this.drag.moved ? el : el.transition(side, isStill() ? { duration: 1 } : GOES);
+      const corner = x > wide - CORNER ? before : after,
+        of = (e) => (e.bounds && e.local_position.x / e.bounds.width < share ? before : after);
+      const stage = div()
+        .id(`pair-${key}`)
+        .w(wide + 2)
+        .h(high + 2)
+        .rounded(8)
+        .border_1()
+        .border_color(t.border)
+        .overflow_hidden()
+        .cursor_ew_resize()
+        .when(away, (e) => e.opacity(0))
+        .on_mouse_move((e) => {
+          this.bounds.set(key, e.bounds);
+        })
+        .on_mouse_down("left", (e, cx) => this.down(group, wide, rests, e, cx))
+        .when(dragged, (e) =>
+          e
+            .on_window_mouse_move((e, cx) => this.move(group, wide, rests, e, cx))
+            .on_window_mouse_up("left", (_e, cx) => this.up(group, rests, cx)),
+        )
+        .child(
+          layer(t, after, x)
+            .left(0)
+            .child(name(t, after, 1)),
+        )
+        .child(
+          moves(
+            div().id(`pair-before-${key}`).absolute().top(0).left(0).h(high).w(x).overflow_hidden().bg(t.background), // Under one that's see-through, or the after would show in it.
+            "width",
+          ).child(
+            layer(t, before)
+              .left(0)
+              .child(name(t, before, 0)),
+          ),
+        )
+        .child(
+          moves(
+            div()
+              .id(`pair-line-${key}`)
+              .absolute()
+              .top(0)
+              .left(x - LINE / 2 - 1)
+              .w(LINE + 2)
+              .h(high)
+              .bg(SHADE)
+              .opacity(x > 0 && x < wide ? 1 : 0), // At an edge it would only cut the picture's corners.
+            "left",
+          ).child(div().absolute().top(0).left(1).w(LINE).h(high).bg(PALE)),
+        )
+        .child(
+          moves(
+            h_flex()
+              .id(`pair-handle-${key}`)
+              .absolute()
+              .top(Math.round((high - HANDLE) / 2))
+              .left(Math.round(handleAt(x, wide)) - HANDLE / 2)
+              .size(HANDLE)
+              .items_center()
+              .justify_center()
+              .rounded_full()
+              .border_1()
+              .border_color(SHADE)
+              .bg(dragged ? LIT : PALE)
+              .hover((s) => s.bg(LIT))
+              // Its own, or a comment under it would take the press.
+              .on_mouse_down("left", (e, cx) =>
+                this.down(group, wide, rests, e, cx, { left: handleAt(x, wide) - HANDLE / 2, wide: HANDLE }),
+              )
+              .map(raised.tip),
+            "left",
+          ).child(
+            svg("mods/tc-docs/move-horizontal.svg")
+              .size(HANDLE / 2)
+              .text_color(INK),
+          ),
+        );
+      return framed(t, stage, corner, {
+        wide,
+        high,
+        over: `pair-${key}`,
+        name: group.sides[corner === before ? 0 : 1],
+        opens: () => this.onPage((cx) => open(corner, this.bounds.get(key), cx)),
+        // In the press itself, or the page around it doesn't hear that a menu opened, and where.
+        ask: (e) => framed.ask(of(e), e, this.page),
+        run: this.onPage, // This view can go while a picture is copied.
+      });
+    };
+    const ready = both.every(({ path }) => path);
+    return {
+      id: key,
+      ...room,
+      stage: () =>
+        ready
+          ? loadedIn(
+              div()
+                .w(wide + 2)
+                .h(high + 2),
+              `came-pair-${key}`,
+              [before, after].every(came),
+            ).child(this.views.part(t, key, draw, div()))
+          : pictureBlock(
+              t,
+              `pair-${key}`,
+              wide + 2,
+              high + 2,
+              both.some(({ slow }) => slow),
+            ),
+      foot: () => this.foot(t, { doc, group, wide: wide + 2, column, picture, words }),
+    };
+  }
+  // The words of both, each under its half. The same words on both, or on one only, are one line.
+  foot(t, { doc, group, wide, column, picture, words: its }) {
+    const said = group.all.map((i, side) => {
+      const words = captionOf(doc.blocks, i, picture(i).size);
+      return words && words !== group.sides[side] ? words : null;
+    });
+    if (!said.some(Boolean)) return div();
+    const half = Math.floor((wide - APART) / 2),
+      two = said.every(Boolean);
+    const caption = (words, i) => {
+      const { onSelect, fresh } = its(i),
+        shown = curly(words);
+      return copyable(
+        `pair-words-${doc.key}|${i}`,
+        shown,
+        fresh ? t.muted : t.dim,
+        exactly(onSelect, words, shown, literal(shown)),
+      );
+    };
+    return h_flex()
+      .id(`foot-pair-${doc.key}|${group.first}`)
+      .w(wide)
+      .mt(8)
+      .items_start()
+      .gap(APART)
+      .cursor_default()
+      .text_size(TEXT)
+      .line_height(1.45)
+      .children(
+        said.flatMap((words, side) =>
+          words
+            ? [
+                div()
+                  .flex_none()
+                  .w(two ? half : Math.min(column, wide))
+                  .opacity(this.share(group) === side ? 0.5 : 1) // Its picture is all covered.
+                  .child(caption(words, group.all[side])),
+              ]
+            : [],
+        ),
+      );
+  }
+}

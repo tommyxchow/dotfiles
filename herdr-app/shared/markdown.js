@@ -550,7 +550,19 @@ function paragraphs(text) {
 // further is an example of a fence, and it and the lines as far in under it lose only what their item is set in by, so
 // it stays one. One that starts on its item's own line stays with the item, since only Herdr can draw it there.
 // Pictures on lines of their own with no empty line between them are a group, and each has its place in it as `nth`, from 0. Several on
-// one line aren't, since those are meant to be seen side by side.
+// one line aren't, since those are meant to be seen side by side, but for two that each start with their name, like `![Before: …](a.png)
+// ![After: …](b.png)`. Those are a pair, with that name as `side`, and Docs lays one over the other. Two badges from the web never are.
+const SIDE = /^\s*([^:]{1,24}?)\s*(?::\s|:?\s*$)/,
+  PLAINLY = /^(?:before|after)$/i;
+function sidesOf(line, images) {
+  if (images.length !== 2 || images.reduce((rest, [all]) => rest.replace(all, ""), line).trim()) return null;
+  const names = images.map(([, alt, set, src]) => {
+    const name = SIDE.exec(alt)?.[1] ?? "";
+    return (alt.includes(":") || PLAINLY.test(name)) && isFile(set ?? src) ? plain(name) : "";
+  });
+  return names.every(Boolean) && names[0] !== names[1] ? names : null;
+}
+const isFile = (src) => !/^\s*(?:[a-z][a-z\d+.-]+:|\/\/)/i.test(src) && !isVideo(src);
 const DEEP = /^( {4,})(`{3,}|~{3,})/,
   LIST_ITEM = /^(\s*(?:[-*+]|\d{1,9}[.)])\s+)\S/;
 const lead = (line) => /^ */.exec(line)[0].length;
@@ -656,7 +668,8 @@ export function splitBlocks(body) {
       continue;
     }
     const alone = images.length === 1 && line.trim() === images[0][0].trim(),
-      above = alone && pictured === lines - 1 ? blocks.at(-1) : null;
+      above = alone && pictured === lines - 1 ? blocks.at(-1) : null,
+      sides = sidesOf(line, images);
     if (above) above.nth ??= 0;
     if (alone) pictured = lines;
     let from = 0;
@@ -670,6 +683,7 @@ export function splitBlocks(body) {
         src: (m[2] ?? m[3]).trim(),
         text: line.slice(m.index, m.index + m[0].length),
         ...(above && { nth: above.nth + 1 }),
+        ...(sides && { nth: images.indexOf(m), side: sides[images.indexOf(m)] }),
       });
       from = m.index + m[0].length;
     }

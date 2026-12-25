@@ -86,7 +86,7 @@ export class Pictures {
   }
 
   // Null for one that can't be copied. It's there but dim while the system works, about a second.
-  button(t, picture, radius) {
+  button(t, picture, radius, name = null, run = null) {
     const id = `copy-${picture.id}`,
       done = this.done === picture.id;
     if (!hasPixels(picture.path)) return null;
@@ -97,31 +97,35 @@ export class Pictures {
       t,
       (cx) => {
         cx.stop_propagation();
-        this.copy(picture, cx);
+        if (run) run((cx) => this.copy(picture, cx));
+        else this.copy(picture, cx);
       },
-      done ? "Copied" : "Copy image",
+      done ? "Copied" : name ? `Copy “${name}”` : "Copy image",
       radius,
     );
   }
 
   // `el` is the box a picture is drawn in, `wide` by `high`, with the buttons at its corner while the pointer is on it. One
   // says that a press anywhere on the picture enlarges it, so it only looks like a button, and the press goes through it.
-  frame(theme, el, picture, { wide, high, opens = false }) {
+  // Where a press does something else, `opens` is what that button does. `over` is what the pointer is on where that isn't one picture, and
+  // `ask(e)` what a right click does then. `name` is what the buttons call the one they're for,
+  // and `run(press)` does a copy where the view it's drawn in can go before that's done.
+  frame(theme, el, picture, { wide, high, opens = false, over: on = picture.id, ask = null, name = null, run = null }) {
     const t = dress(theme),
       { corner, line } = lookOf(t),
       { id } = picture,
       big = Math.min(wide, high ?? wide) >= LEAST,
-      button = big && this.button(t, picture, corner - 1);
-    const shows = [this.over, this.busy, this.next?.id, this.done].includes(id);
+      button = big && this.button(t, picture, corner - 1, name, run);
+    const shows = this.over === on || [this.busy, this.next?.id, this.done].includes(id);
     return el
       .relative()
       .on_hover((over, cx) => {
-        if (over) this.over = id;
-        else if (this.over === id) this.over = null;
+        if (over) this.over = on;
+        else if (this.over === on) this.over = null;
         if (t.motion instanceof Motion) t.motion.lights(cx);
         else cx.notify();
       })
-      .on_mouse_down("right", (e, cx) => this.ask(picture, e, cx))
+      .on_mouse_down("right", (e, cx) => (ask ? ask(e, cx) : this.ask(picture, e, cx)))
       .when(big && Boolean(button || opens), (e) =>
         e.child(
           h_flex()
@@ -138,7 +142,20 @@ export class Pictures {
             .transition("opacity", 120)
             .when(opens, (e) =>
               e.child(
-                iconButton(`enlarge-${id}`, "mods/tc-docs/maximize-2.svg", true, t, () => {}, "Enlarge", corner - 1),
+                div()
+                  .id(`enlarge-in-${id}`)
+                  .when(typeof opens === "function", (e) => e.on_mouse_down("left", (_e, cx) => cx.stop_propagation()))
+                  .child(
+                    iconButton(
+                      `enlarge-${id}`,
+                      "mods/tc-docs/maximize-2.svg",
+                      true,
+                      t,
+                      typeof opens === "function" ? opens : () => {},
+                      name ? `Enlarge “${name}”` : "Enlarge",
+                      corner - 1,
+                    ),
+                  ),
               ),
             )
             // A press on this one isn't one on the picture.
@@ -160,7 +177,13 @@ export class Pictures {
     this.menu.ask(
       [
         ...(hasPixels(picture.path)
-          ? [{ id: "picture-image", label: "Copy image", action: (cx) => this.copy(picture, cx) }]
+          ? [
+              {
+                id: "picture-image",
+                label: picture.name ? `Copy “${picture.name}”` : "Copy image",
+                action: (cx) => this.copy(picture, cx),
+              },
+            ]
           : []),
         { id: "picture-path", label: "Copy path", action: (cx) => this.copyPath(picture, cx) },
       ],

@@ -39,7 +39,7 @@ const LIMIT_MS = 20_000,
   FEW = 12; // How many small copies are made in one go.
 
 const known = new WeakMap(); // Every draw asks, for every piece.
-// The group a doc's piece is in, as { first, all, names }, or null. The pictures of a question never are, from the ones right above it to
+// The group a doc's piece is in, as { first, all, names }, or null. A pair (pairs.js) has the names of its two as `sides`. The pictures of a question never are, from the ones right above it to
 // the next heading, since you choose by seeing them all at once.
 export function groupAt(doc, index) {
   if (!known.has(doc)) {
@@ -50,14 +50,15 @@ export function groupAt(doc, index) {
     for (const q of questionsIn(doc))
       for (let i = startOf(doc, q); i < blocks.length && (i <= q.at || !/^h\d$/.test(blocks[i].kind)); i++)
         asked.add(i);
-    blocks.forEach(({ nth, src }, i) => {
+    blocks.forEach(({ nth, src, side }, i) => {
       if (nth === undefined) return;
       const first = i - nth;
       if (asked.has(first)) return;
-      groups.set(i, nth ? groups.get(first) : { first, all: [], names: new Map() });
+      groups.set(i, nth ? groups.get(first) : { first, all: [], names: new Map(), sides: side ? [] : null });
       const { all, names } = groups.get(i),
         time = times.get(src) ?? 0;
       all.push(i);
+      if (side) groups.get(i).sides.push(side);
       names.set(i, `${doc.key}|${src}|${time}`); // A file can be in several groups, and each remembers its own.
       times.set(src, time + 1);
     });
@@ -94,10 +95,11 @@ export class Groups {
     this.near = null; // The group under the pointer.
     this.small = new Map(); // A picture's copy -> its small one, or null while that's made.
     this.waiting = [];
+    this.pairs = null; // What draws a before over an after, and hears which of them is gone to.
   }
   // The one that shows: the last you went to that's still there, also once the doc was saved.
   shown(doc, group) {
-    let at = group.first,
+    let at = group.sides ? group.all[1] : group.first, // Of a pair, the after.
       last = 0;
     for (const i of group.all) {
       const when = this.seen.get(group.names.get(i)) ?? 0;
@@ -112,7 +114,13 @@ export class Groups {
   // Without a slide, for whatever goes to that picture from elsewhere.
   show(doc, index) {
     const group = groupAt(doc, index);
-    if (group) this.seen.set(group.names.get(index), ++this.count);
+    if (!group) return;
+    this.saw(doc, index);
+    if (group.sides) this.pairs?.reveal(group, index);
+  }
+  // The one looked at last, where the page shows it already.
+  saw(doc, index) {
+    this.seen.set(groupAt(doc, index).names.get(index), ++this.count);
   }
   slide(key, index) {
     const now = this.slides.get(key);
@@ -356,18 +364,17 @@ export class Groups {
               .child(chevron().text_color(t.dim)),
       );
   }
-  // The words of the one that shows, which one it is, and the small ones. It's as tall as the longest words need, so nothing under it moves.
+  // The words of the one that shows, which one it is, and the small ones, from one edge of the picture to the other. It's as tall as the longest words need, so nothing under it moves.
   foot(t, key, words, { doc, group, nth, room, column, picture, marks }, cx) {
     const { all } = group,
       said = all.map((i) => captionOf(doc.blocks, i, picture(i).size)),
       count = `${nth + 1} of ${all.length}`,
-      figured = figuresPx(`${all.length} of ${all.length}`, TEXT),
-      left = Math.max(0, room.out);
+      figured = figuresPx(`${all.length} of ${all.length}`, TEXT);
     const sizes = all.map((i) => smallSize(picture(i).size)),
       starts = [0];
     for (const { wide } of sizes) starts.push(starts.at(-1) + wide + 2 * RING + TIGHT);
     const whole = starts.at(-1) - TIGHT,
-      space = room.wide - left - figured - 2 * INSET - (said.some(Boolean) ? WORDS : 0),
+      space = room.wide - figured - 2 * INSET - (said.some(Boolean) ? WORDS : 0),
       strip = whole <= space ? whole : space >= 3 * (MOST / 1.5) ? space : 0;
     // It moves only as far as brings the one after or before in, so the small ones stay under the pointer as long as they can.
     const from = starts[Math.max(0, nth - 1)],
@@ -382,7 +389,7 @@ export class Groups {
         : others.some(({ fresh }) => fresh)
           ? div().size(8).rounded(4).bg(t.unread)
           : null;
-    const wide = Math.min(column, room.wide - left - counted - (strip ? strip + INSET : 0) - 2 * INSET),
+    const wide = Math.min(column, room.wide - counted - (strip ? strip + INSET : 0) - 2 * INSET),
       lines = Math.max(1, ...said.map((one) => (one ? Math.ceil((textPx(one, TEXT) * 1.05) / wide) : 1)));
     const small = (i, k) => {
       const { path, size, clip } = picture(i),
@@ -463,10 +470,8 @@ export class Groups {
       .mt(UNDER)
       .items_start()
       .cursor_default()
-      .on_mouse_down("left", (_e, cx) => cx.stop_propagation()) // Or a press beside a small one would enlarge the picture.
       .child(
         div()
-          .pl(left)
           .flex_1()
           .min_w(0)
           .text_size(TEXT)
@@ -519,7 +524,7 @@ export class Groups {
   // Over a comment on one of them, which says whose it is and goes there. It's as tall either way, so nothing moves.
   label(t, doc, group, { of, c, box }) {
     const nth = group.all.indexOf(of),
-      words = `On image ${nth + 1} of ${group.all.length}`;
+      words = group.sides ? `On “${group.sides[nth]}”` : `On image ${nth + 1} of ${group.all.length}`;
     return h_flex()
       .h(20)
       .items_center()

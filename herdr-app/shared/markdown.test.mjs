@@ -273,6 +273,29 @@ test("a link to a section goes to its heading, the top or an anchor in the text"
   );
 });
 
+test("two pictures on one line that start with their names are a pair, and any others there aren't", () => {
+  const sides = (text) =>
+    pageOf(text, "", "")
+      .blocks.filter((b) => b.kind === "image")
+      .map(({ nth, side }) => side && `${nth} ${side}`);
+  const pair = ["0 Before", "1 After"],
+    apart = [undefined, undefined];
+  assert.deepEqual(sides("![Before: the old list](a.png) ![After: the new one](b.png)"), pair);
+  assert.deepEqual(sides("![Before](a.png)![After](b.png)"), pair);
+  assert.deepEqual(sides("![Dark: at night](a.png) ![Light: by day](b.png)"), ["0 Dark", "1 Light"]);
+  assert.deepEqual(
+    sides("![a](a.png)\n![Before: x](a.png) ![After: y](b.png)"),
+    [undefined, ...pair],
+    "under a picture",
+  );
+  assert.deepEqual(sides("![a](a.png) ![b](b.png)"), apart);
+  assert.deepEqual(sides("![Before: x](a.png)\n![After: y](b.png)"), apart, "a group, to go through");
+  assert.deepEqual(sides("![Before: x](a.png) ![Before: y](b.png)"), apart);
+  assert.deepEqual(sides("See ![Before: x](a.png) ![After: y](b.png)"), apart, "with words on the line");
+  assert.deepEqual(sides("![CI: passing](//a.dev/ci.svg) ![License: MIT](//a.dev/l.svg)"), apart, "badges");
+  assert.deepEqual(sides("![Before: x](a.mp4) ![After: y](b.png)"), apart, "a video");
+});
+
 test("pictures on lines that touch are a group, and any others are each their own", () => {
   const groups = (text) =>
     pageOf(`# A\n\n${text}\n`).blocks.flatMap((b) => (b.kind === "image" ? [b.nth ?? "own"] : []));

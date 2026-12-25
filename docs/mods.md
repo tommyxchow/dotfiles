@@ -139,6 +139,10 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **Pictures on touching lines of a doc are a group, in the room of one** (`tc-docs/groups.js`). `splitBlocks` in `shared/markdown.js` gives each its place in it as
   `nth`, and only Docs draws them so: Files and the phone PDF show one after the other. All of it is drawn where its first picture is, so what goes to a
   piece asks `seatOf` first. A question's pictures are never one.
+- **A before and an after on one line of a doc lie over each other, with a line you drag** (`tc-docs/pairs.js`): `![Before: …](a.png) ![After: …](b.png)`, or any two
+  names. To the page they're a group of two whose names are `sides`, so what finds, comments on or steps through a picture needs nothing new. `fitsOver` says whether they're the
+  same shape, and two that aren't, or with one gone, are drawn as a plain group. It's a view of its own, so a drag draws that and not the doc:
+  what a press in it changes on the page goes through `onPage`.
 - **A video in a doc plays as short animated pictures, one after the other** (`tc-docs/clip.js`), since Herdr draws no video. `clip.mjs` makes them with ffmpeg, as a
   WebP for each 8 frames, and only the one that shows and the next are up. One picture with every frame in it is out: Herdr opens all of its
   frames at once, about a gigabyte for ten seconds. The player is a view of its own, or the whole page would be drawn again for each frame.

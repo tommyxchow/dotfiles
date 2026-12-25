@@ -191,7 +191,16 @@ export function build(home, times, { asks: some = true } = {}) {
   for (let i = 0; i < 4; i++)
     put(`small-${i}`, doc(`A small doc ${i}`, 1, { lines: 8, asks: some && i === 1 }), 60_000 * (i + 20));
   put("links", links(40), 60_000 * 30);
-  const rest = REAL.docs * times - Object.keys(HEAVY).length - 5;
+  // A before and an after as large as my screen, over a long doc.
+  put(
+    "pair",
+    doc("A pair", 24)
+      .replace(/!\[[^\n]*\n/g, "")
+      .replace("\n## ", "\n![Before: the old one](old.png) ![After: the new one](new.png)\n\n## "),
+    60_000 * 31,
+  );
+  ["old", "new"].forEach((name, i) => writeFileSync(join(home, "docs/pair", `${name}.png`), picture(3840, 2160, i)));
+  const rest = REAL.docs * times - Object.keys(HEAVY).length - 6;
   for (let i = 0; i < rest; i++)
     put(
       `work-${i}`,
@@ -915,6 +924,14 @@ export const SWEEPS = [
       { name: "", what: "run", args: ["tc-docs.image=1"], key: open("heavy-a") },
       { name: "", what: "marker", key: open("heavy-a") },
     ],
+    down: true,
+  },
+  {
+    name: "Dragging between a before and an after",
+    x: [700, 1600],
+    y: [450, 800],
+    of: ["tc-docs", "tc-docs rows"],
+    first: [{ name: "", ...press("pair") }],
     down: true,
   },
   {

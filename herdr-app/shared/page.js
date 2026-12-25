@@ -244,6 +244,18 @@ export function markdown(id, words, marks = [], onSelect = null) {
     );
 }
 
+// A press that began on the words under a picture selects them, wherever it's let go, and never enlarges the picture. The words hear it
+// first, and then the box around both, whose click comes later.
+const onWords = { now: false, began: false };
+const asWords = (el) =>
+  el.on_mouse_down("left", () => {
+    onWords.now = true;
+  });
+const fromPicture = () => {
+  onWords.began = onWords.now;
+  onWords.now = false;
+};
+
 // Plain words that can be selected, copied and swept over along with the text around them, as Markdown can.
 // Herdr draws them in the page's text color, whatever is set around them, so another one is given here.
 // `onSelect(selection, cx)` hears what's selected in them, as it does for drawPiece.
@@ -893,16 +905,18 @@ export function drawPiece(
           out,
         }),
       )
+      .on_mouse_down("left", fromPicture)
       .when(Boolean(openPicture && path && !clip), (e) =>
         e.cursor_pointer().on_click((_e, cx) => {
+          if (onWords.began) return;
           openPicture({ path, size, alt: block.alt, id }, cx);
           cx.notify();
         }),
       )
       .child(group ? group.stage(shows) : shows)
-      .when(Boolean(group), (e) => e.child(group.foot(under)))
+      .when(Boolean(group), (e) => e.child(asWords(group.foot(under))))
       .when(Boolean(under && !group), (e) =>
-        e.child(div().ml(out).mt(8).w(width).text_size(13).line_height(1.45).child(under)),
+        e.child(asWords(div().mt(8).w(width).text_size(13).line_height(1.45).child(under))),
       );
   }
   const step =

@@ -1986,6 +1986,8 @@ const SHAPES = {
   tall: { width: 900, height: 2400 },
   small: { width: 300, height: 200 },
   alone: { width: 1600, height: 900 },
+  old: { width: 3840, height: 2160 },
+  new: { width: 1920, height: 1080 },
 };
 async function gallery(body = GROUP) {
   const page = await open({ body }),
@@ -2075,6 +2077,263 @@ test("a comment on a picture of a group stays with that one, says which, and its
   await page.click(`group-comment-${ids()[0]}`);
   assert.deepEqual(labels()[0], was[0], "or what's under it would move");
   assert.match(page.foot(), /The tower.*2 of 3/);
+});
+
+// ---- a before and an after, on one line of the doc
+
+const PAIR = GROUP.replace(/!\[From[^]*small\.png\)/, "![Before: a gray list](old.png) ![After: a blue one](new.png)");
+async function pair(body = PAIR) {
+  const page = await gallery(body),
+    { cx } = page,
+    el = () => page.at(`pair-${page.key}`),
+    wide = () => style(el(), "w") - 2;
+  const spot = (share, more = {}) => ({
+    bounds: { x: 100, y: 200, width: wide(), height: 500 },
+    local_position: { x: share * wide(), y: 50 },
+    pressed_button: "left",
+    click_count: 1,
+    ...more,
+  });
+  return {
+    ...page,
+    el,
+    spot,
+    press: (share, more) => el().handlers["on_mouse_down left"](spot(share, more), cx),
+    drag: (share, more) => el().handlers.on_window_mouse_move?.(spot(share, more), cx),
+    letGo: async () => {
+      el().handlers.on_window_mouse_up({}, cx);
+      await settle();
+    },
+    line: () => Math.round((100 * style(page.at(`pair-before-${page.key}`), "w")) / wide()),
+  };
+}
+
+test("a before and an after share the room of one, half way each, and a press or a drag moves the line", async () => {
+  const page = await pair();
+  assert.equal(page.line(), 50);
+  assert.match(text(page.el()), /After.*Before/);
+  assert.match(text(page.at(`foot-pair-${page.key}`)), /Before: a gray list.*After: a blue one/);
+  assert.equal(find(page.draw(), page.next), null, "no arrows");
+  page.press(0.8);
+  assert.equal(page.line(), 80, "a press moves it there");
+  page.drag(0.8001);
+  page.drag(0.3);
+  assert.equal(page.line(), 30);
+  page.drag(-0.4);
+  assert.equal(page.line(), 0, "past the edge it's at the edge");
+  page.drag(0.6);
+  await page.letGo();
+  page.drag(0.1);
+  assert.equal(page.line(), 60, "let go, it stays");
+  page.press(0.61);
+  assert.equal(page.line(), 60, "a press on the line takes hold of it where it is");
+  page.drag(0.71);
+  assert.equal(page.line(), 70);
+  page.drag(0.2, { pressed_button: undefined });
+  assert.equal(page.line(), 70, "it was let go outside the window");
+  page.press(0.7);
+  await page.letGo();
+  page.press(0.7, { click_count: 2 });
+  assert.equal(page.line(), 50, "a double click on it puts it back");
+});
+
+test("a double click beside the line only moves it there", async () => {
+  const page = await pair();
+  page.press(0.2);
+  await page.letGo();
+  page.press(0.2, { click_count: 2 });
+  assert.equal(page.line(), 20);
+});
+
+test("a comment goes on the side that shows more, says which, and going to it brings that side back", async () => {
+  const page = await pair(),
+    { docs } = page;
+  assert.equal(
+    docs.groups.shown(docs.doc(), (await loadMod("tc-docs/groups.js")).groupAt(docs.doc(), page.first)),
+    page.first + 1,
+  );
+  page.press(0.9);
+  await page.letGo();
+  docs.comments.open(docs.doc(), page.first);
+  page.type("Too gray");
+  await page.click("comment-add");
+  assert.match(under(page, page.first), /On “Before”.*Too gray/);
+  page.press(0);
+  await page.letGo();
+  assert.equal(page.line(), 0);
+  await page.click(`group-comment-${ids()[0]}`);
+  assert.equal(page.line(), 50);
+});
+
+test("a pair keeps its line through a save, and one of another shape or with a file gone is a group instead", async () => {
+  const page = await pair();
+  page.press(0.25);
+  await page.letGo();
+  await page.save(PAIR.replace("## One", "New words.\n\n## One"));
+  page.know();
+  page.draw();
+  const { groupAt } = await loadMod("tc-docs/groups.js"),
+    { docs } = page;
+  const now = () =>
+    groupAt(
+      docs.doc(),
+      docs.doc().blocks.findIndex((b) => b.side),
+    );
+  assert.equal(docs.pairs.share(now()), 0.25);
+  assert.ok(docs.isPair(docs.doc(), now()));
+  const old = docs.images.get(`${KEY}|old.png`);
+  docs.images.set(`${KEY}|old.png`, { ...old, size: SHAPES.tall });
+  assert.equal(docs.isPair(docs.doc(), now()), false);
+  docs.images.set(`${KEY}|old.png`, { hash: old.hash });
+  assert.equal(docs.isPair(docs.doc(), now()), false);
+  assert.ok(find(page.draw(), `stage-${KEY}|${now().first}`));
+});
+
+test("the button on a pair enlarges the side under it, from where the pair is", async () => {
+  const page = await pair(),
+    { docs, cx } = page;
+  page.el().handlers.on_mouse_move(page.spot(0.5), cx);
+  const enlarge = async (i) => {
+    find(page.draw(), `enlarge-${KEY}|${i + 1}`).handlers.on_click({}, { ...cx, stop_propagation() {} });
+    await settle();
+    const { alt } = docs.zoomed;
+    docs.zoomed = null;
+    return alt;
+  };
+  assert.equal(await enlarge(page.first + 1), "After: a blue one");
+  page.press(1);
+  await page.letGo();
+  assert.equal(await enlarge(page.first), "Before: a gray list");
+});
+
+test("at an edge a pair's handle stays whole and can be taken hold of, and the covered side's name and words step back", async () => {
+  const page = await pair(),
+    part = (name) => page.at(`pair-${name}${page.key}`),
+    wide = style(page.el(), "w") - 2;
+  assert.equal(style(part("line-"), "opacity"), 1);
+  page.press(1);
+  await page.letGo();
+  const left = style(part("handle-"), "left");
+  assert.ok(left > 0 && left + style(part("handle-"), "size") <= wide, `${left} of ${wide}`);
+  assert.equal(style(part("line-"), "opacity"), 0);
+  assert.deepEqual(
+    [0, 1].map((side) => style(page.at(`pair-name-${page.key}-${side}`), "opacity")),
+    [1, 0],
+  );
+  page.press((left + 6) / wide);
+  assert.equal(page.line(), 100, "a press on the handle holds it where it is");
+  page.drag((left + 6) / wide - 0.3);
+  assert.equal(page.line(), 70);
+});
+
+test("a pair's right click names the side under the pointer", async () => {
+  const page = await pair(),
+    asked = [];
+  page.docs.pictures.ask = (picture) => asked.push(picture.name);
+  page.press(0.7);
+  await page.letGo();
+  for (const share of [0.2, 0.9]) page.el().handlers["on_mouse_down right"](page.spot(share), page.cx);
+  // In the press itself, as the page notes where a menu goes in that same one.
+  assert.deepEqual(asked, ["Before", "After"]);
+});
+
+test("a pair's menu comes in on the page, not only in the pair's own view", async () => {
+  const page = await pair(),
+    { docs } = page,
+    { menu } = docs.pictures,
+    own = [];
+  menu.handle.is_focused = () => false;
+  page.cx.timer.after = (_ms, then) => void then(page.cx);
+  // The pair's view has its own, which would draw only that.
+  const cx = {
+    ...page.cx,
+    stop_propagation() {},
+    notify: () => own.push("draw"),
+    timer: { after: () => own.push("timer") },
+  };
+  page.el().handlers["on_mouse_down right"]({ ...page.spot(0.2), position: { x: 300, y: 300 } }, cx);
+  assert.ok(menu.open, "open in the press itself, as the page notes there where it was");
+  assert.equal(menu.up, false);
+  await settle();
+  await settle();
+  assert.deepEqual([menu.up, own], [true, []]);
+});
+
+test("the handle takes its press over a comment under it, and holds the line where it is", async () => {
+  const page = await pair(),
+    handle = () => page.at(`pair-handle-${page.key}`);
+  let stopped = 0;
+  const press = () =>
+    handle().handlers["on_mouse_down left"](
+      { bounds: { x: 0, y: 0, width: 40, height: 40 }, local_position: { x: 30, y: 20 }, click_count: 1 },
+      { ...page.cx, stop_propagation: () => stopped++ },
+    );
+  press();
+  assert.deepEqual([page.line(), stopped], [50, 1]);
+  page.drag(0.7);
+  assert.ok(Math.abs(page.line() - 70) <= 2, `${page.line()}`);
+});
+
+test("a copy from a pair goes on when the pair's own view is gone", async () => {
+  const page = await pair(),
+    copied = [];
+  page.docs.pictures.copy = (picture, cx) => copied.push(cx === page.cx);
+  find(page.draw(), `copy-${KEY}|${page.first + 2}`).handlers.on_click({}, { ...page.cx, stop_propagation() {} });
+  await settle();
+  assert.deepEqual(copied, [false], "it isn't the pair's to run");
+});
+
+test("enlarging a side from the pair leaves the line where it is", async () => {
+  const page = await pair();
+  page.press(0.7);
+  await page.letGo();
+  page.el().handlers.on_mouse_move(page.spot(0.7), page.cx);
+  find(page.draw(), `enlarge-${KEY}|${page.first + 2}`).handlers.on_click({}, { ...page.cx, stop_propagation() {} });
+  await settle();
+  assert.equal(page.docs.zoomed.alt, "After: a blue one");
+  page.docs.zoomed = null;
+  assert.equal(page.line(), 70);
+  const { groupAt } = await loadMod("tc-docs/groups.js"),
+    doc = page.docs.doc();
+  assert.equal(page.docs.groups.shown(doc, groupAt(doc, page.first)), page.first, "a comment is still on the before");
+});
+
+test("a comment pinned to the after isn't there where the before covers it", async () => {
+  const page = await pair(),
+    { docs } = page,
+    { width, height } = SHAPES.new;
+  docs.comments.pinsOn = (_doc, i) =>
+    i === page.first + 1
+      ? [{ id: "p", text: "Here", on: { spot: { x: width / 10, y: height / 2, of: [width, height] } } }]
+      : [];
+  const pin = () => find(page.draw(), "small-pin-p");
+  assert.equal(pin(), null);
+  page.press(0.02);
+  await page.letGo();
+  assert.ok(pin());
+});
+
+test("words selected under a pair are a comment's like any other caption's", async () => {
+  const page = await pair(),
+    heard = [];
+  const box = () => page.at(`image-${page.key}`).handlers,
+    foot = () => page.at(`foot-pair-${page.key}`).handlers["on_mouse_down left"];
+  // Herdr has the words hear a press before the box around them, and the box alone hears the click where it's let go on the picture.
+  foot()({}, { ...page.cx, stop_propagation: () => assert.fail("the page hears it too") });
+  box()["on_mouse_down left"]({}, page.cx);
+  box().on_click({}, page.cx);
+  assert.ok(!page.docs.zoomed, "words selected up into the picture don't enlarge it");
+  box()["on_mouse_down left"]({}, page.cx);
+  box().on_click({}, page.cx);
+  assert.ok(page.docs.zoomed, "a press on the picture still does");
+  page.docs.zoomed = null;
+  page.docs.selects = (_doc, piece) => () => heard.push(piece);
+  const words = findAll(
+    page.draw(),
+    (n) => /^(Before|After)\\?: /.test(n.arg?.text ?? "") && n.handlers?.on_selection_change,
+  );
+  for (const el of words) el.handlers.on_selection_change({ text: "a", range: { start: 0, end: 1 } }, page.cx);
+  assert.deepEqual(heard, [page.first + 1, page.first + 2]);
 });
 
 // Every piece's height, as the window says once it has drawn them. A group's pictures but the first have none.

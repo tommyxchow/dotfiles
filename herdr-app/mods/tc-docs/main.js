@@ -206,7 +206,7 @@ import {
 import { findPlaces, isDue as isPlacingDue } from "./placing.js";
 import { SERIFS } from "./shared/serifs.js";
 import { ACTIVITY, ActivityPage } from "./activity-page.js";
-import { RowViews } from "./shared/row-views.js";
+import { RowViews, onView } from "./shared/row-views.js";
 import { AGENTS, HOME, HomePage } from "./home-page.js";
 import { TALL } from "./home-style.js";
 import { signIcon, goTo as toSession } from "./home-parts.js";
@@ -260,6 +260,7 @@ import { BUBBLE, FILLED } from "./shared/comments.js";
 import { Clips } from "./clip.js";
 import { Groups, groupAt, roomOf, seatOf } from "./groups.js";
 import { sameParts } from "./same-parts.js";
+import { Pairs, fitsOver, pairRoom } from "./pairs.js";
 import { Pictures } from "./pictures.js";
 import { DRAGGED, PIN_OFF, SMALL_PIN, areaOn, pinAt, ringOf, spotOn, spotTo } from "./pins.js";
 import { inkArea, isBeside } from "./ink.js";
@@ -835,6 +836,7 @@ export default class Docs extends View {
       });
       this.arrivesUntil = 0; // When the page that's coming in is there.
       this.groups = new Groups();
+      this.pairs = this.groups.pairs = new Pairs(onView(cx));
       this.clips = new Clips();
       this.zoomed = null;
       this.marking = { on: false, shape: "box" };
@@ -4356,7 +4358,11 @@ export default class Docs extends View {
       : imageBox(this.images.get(`${doc.key}|${doc.blocks[index].src}`)?.size, within);
   }
   groupRoom(doc, group, across) {
-    return roomOf(group.all.map((i) => this.heldImage(doc, i).size).filter(Boolean), across);
+    const sizes = group.all.map((i) => this.heldImage(doc, i).size);
+    return this.isPair(doc, group) ? pairRoom(sizes, across) : roomOf(sizes.filter(Boolean), across);
+  }
+  isPair(doc, group) {
+    return fitsOver(group, (i) => this.heldImage(doc, i));
   }
   // What's known of a picture without asking for it.
   heldImage(doc, index) {
@@ -4374,6 +4380,7 @@ export default class Docs extends View {
       const next = rest.find((i) => this.heldImage(doc, i).hash !== doc.hash);
       if (next !== undefined) this.imageOf(doc.blocks[next], doc, cx);
     }
+    if (this.isPair(doc, group)) return this.paired(t, doc, group, across);
     return this.groups.parts(
       t,
       {
@@ -4390,6 +4397,46 @@ export default class Docs extends View {
       },
       cx,
     );
+  }
+  // The same for a before and an after, one over the other.
+  paired(t, doc, group, across) {
+    const { blocks } = doc,
+      picture = (i, by = t) => forTheme(this.heldImage(doc, i), by),
+      its = (i) => ({
+        id: `${doc.key}|${i + 1}`,
+        path: picture(i).path,
+        file: resolvePath(blocks[i].src, doc.path),
+      });
+    return this.pairs.parts(t, {
+      doc,
+      group,
+      room: this.groupRoom(doc, group, across),
+      column: across.column,
+      picture,
+      came: (i) => this.motion.arrived(`picture-${doc.key}|${blocks[i].src}`),
+      away: group.all.some((i) => this.away() === `${doc.key}|${i + 1}`),
+      framed: Object.assign((t, el, i, more) => this.pictures.frame(t, el, its(i), more), {
+        ask: (i, e, cx) => this.pictures.ask({ ...its(i), name: blocks[i].side }, e, cx),
+      }),
+      pinned: (t, el, i, wide, high, from) =>
+        this.pinnedIn(
+          t,
+          el,
+          { ...its(i), wide, high },
+          { doc, blocks, index: i },
+          {
+            onPage: this.pairs.onPage,
+            from,
+          },
+        ),
+      words: (i) => ({ onSelect: this.selects(doc, i + 1), fresh: this.isBlue(i) }),
+      rest: (i) => this.groups.saw(doc, i),
+      open: (i, bounds, cx) => {
+        this.pressed = bounds;
+        const { id, path } = its(i);
+        this.openImage({ path, size: picture(i).size, alt: blocks[i].alt, id }, cx, { doc, blocks, index: i });
+      },
+    });
   }
   // A piece in its place. A group's others are nothing there.
   seated(t, doc, at, across, cx) {
@@ -8823,7 +8870,8 @@ export default class Docs extends View {
       });
   }
   // The small ones on the picture in the page. A press on one opens the picture with its comment.
-  pinnedIn(t, el, { id, path, wide, high }, set) {
+  // Where the page isn't what draws them, `onPage` runs that as if it were. Only those right of `from` are there.
+  pinnedIn(t, el, { id, path, wide, high }, set, { onPage = null, from = 0 } = {}) {
     const size = this.images.get(`${set.doc.key}|${set.blocks[set.index].src}`)?.size,
       pins = size && high ? this.comments.pinsOn(set.doc, set.index).filter((c) => c.text.trim()) : [];
     // Only for a picture with ink, whose size is known then. One drawn again at another height can leave ink past its end.
@@ -8849,35 +8897,44 @@ export default class Docs extends View {
         );
       });
     return el.children([...inks, ...areas]).children(
-      pins.map((c) => {
-        const at = spotOn(c.on.spot, size),
-          pin = `small-pin-${c.id}`,
-          off = c.on.spot.area ? PIN_OFF / 2 : 0;
-        return pinAt(
-          t,
-          pin,
-          {
-            left: at.left,
-            x: (at.x * wide) / size.width + (at.left ? -off : off),
-            y: (at.y * high) / size.height - off,
-            sent: Boolean(c.sent),
-            open: this.comments.points === c.id,
-          },
-          SMALL_PIN,
-        )
-          .map(tipOn(t, pin, c.text))
-          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-          .on_click((_e, cx) => {
-            cx.stop_propagation();
-            this.openImage(
-              { path, size, alt: set.blocks[set.index].alt, id, src: set.blocks[set.index].src },
-              null,
-              set,
-            );
-            this.openPin(c.id);
-            cx.notify();
-          });
-      }),
+      pins
+        .filter((c) => {
+          const { x, left } = spotOn(c.on.spot, size);
+          return !from || (x * wide) / size.width - (left ? SMALL_PIN + PIN_OFF : 0) > from;
+        })
+        .map((c) => {
+          const at = spotOn(c.on.spot, size),
+            pin = `small-pin-${c.id}`,
+            off = c.on.spot.area ? PIN_OFF / 2 : 0;
+          return pinAt(
+            t,
+            pin,
+            {
+              left: at.left,
+              x: (at.x * wide) / size.width + (at.left ? -off : off),
+              y: (at.y * high) / size.height - off,
+              sent: Boolean(c.sent),
+              open: this.comments.points === c.id,
+            },
+            SMALL_PIN,
+          )
+            .map(tipOn(t, pin, c.text))
+            .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+            .on_click((_e, cx) => {
+              cx.stop_propagation();
+              const opens = () => {
+                this.openImage(
+                  { path, size, alt: set.blocks[set.index].alt, id, src: set.blocks[set.index].src },
+                  null,
+                  set,
+                );
+                this.openPin(c.id);
+              };
+              if (onPage) return onPage(opens);
+              opens();
+              cx.notify();
+            });
+        }),
     );
   }
   // Opens the comment on the enlarged picture, or a new one, and closes it when it's open.
@@ -9293,7 +9350,7 @@ export default class Docs extends View {
           : doc
             ? covered
               ? div()
-              : this.page(t, doc, cx)
+              : this.pairs.views.drawing(cx, () => this.page(t, doc, cx))
             : this.comes(div())
                 .flex_1()
                 .min_h(0)
@@ -9305,6 +9362,7 @@ export default class Docs extends View {
                       ? this.logPage(t, cx)
                       : this.rowViews.drawing(cx, () => this.list(t, cx), this.rowsInSight()),
                 );
+    if (this.pairs.views.views.size && (!doc || covered)) this.pairs.views.leave(cx);
     if (this.here() === HOME) this.light = this.home.light;
     return this.withRow(
       v_flex()

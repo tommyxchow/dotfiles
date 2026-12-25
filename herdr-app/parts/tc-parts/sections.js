@@ -42,6 +42,8 @@ import DocsMod from "./docs/main.js";
 import { aboutOf } from "./docs/about.js";
 import { Clips } from "./docs/clip.js";
 import { Groups, groupAt, roomOf } from "./docs/groups.js";
+import { Pairs, pairRoom } from "./docs/pairs.js";
+import { Pictures } from "./docs/pictures.js";
 import { HomePage, SECTIONS as ON_HOME } from "./docs/home-page.js";
 import { Inbox } from "./side/inbox.js";
 import { Usage } from "./side/usage-foot.js";
@@ -1924,6 +1926,64 @@ const LIGHT = {
           });
           return (nth) => group[nth ? 1 : 0];
         },
+      },
+    ),
+    part(
+      "A before and an after in a doc",
+      (t, v) => {
+        const { doc, pairs, pictures, frames } = v.made,
+          at = { column: READING, left: 40, height: 1000 },
+          group = groupAt(doc, 0);
+        const framed = Object.assign(
+          (t, el, i, more) => frames.frame(t, el, { id: `pair-${i}`, path: pictures[i].path, file: "" }, more),
+          { ask: none },
+        );
+        return [
+          [
+            "Half way",
+            div()
+              .w(READING)
+              .ml(40)
+              .child(
+                drawPiece(t, "doc-pair", doc.blocks, 0, at, {
+                  onLink: none,
+                  picture: () => pictures[0],
+                  group: pairs.parts(t, {
+                    doc,
+                    group,
+                    room: pairRoom(
+                      pictures.map(({ size }) => size),
+                      at,
+                    ),
+                    column: READING,
+                    picture: (i) => pictures[i],
+                    came: () => true,
+                    away: false,
+                    framed,
+                    pinned: (_t, el) => el,
+                    rest: none,
+                    open: none,
+                    words: () => ({}),
+                  }),
+                }),
+              ),
+          ],
+        ];
+      },
+      {
+        make: (cx) => ({
+          doc: {
+            key: "pair",
+            blocks: docOf("![Before: the sky at noon](noon.svg) ![After: once the sun is down](dusk.svg)").blocks,
+          },
+          // Each sample is a view already, and Herdr stops one that makes more of them as it draws.
+          pairs: Object.assign(new Pairs(none), { views: { part: (t, _key, draw) => draw(t) } }),
+          frames: new Pictures(cx, none),
+          pictures: ["midday-dark", "dusk-dark"].map((name) => ({
+            path: `mods/tc-docs/light-${name}.svg`,
+            size: { width: 1600, height: 900 },
+          })),
+        }),
       },
     ),
     part(
