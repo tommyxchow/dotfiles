@@ -451,6 +451,16 @@ test("a helper that needs you is said whole before its steps are drawn beside it
   assert.equal(style(name(), "flex_none"), true, "and only that gives way, never the name before it");
 });
 
+test("what shipped is beside what HQ says only where the two don't meet", async () => {
+  reset({ agents: [], terminals: [], spaces: [] });
+  const { AgentList } = await loadMod("tc-side/agents.js"),
+    { leavePx } = await loadMod("../shared/leave.js"),
+    list = new AgentList(context().cx, false);
+  list.work = { shipped: [{ key: "a" }] };
+  const from = Array.from({ length: 300 }, (_, i) => i).find((room) => list.shippedToday(theme(), room, "hq"));
+  assert.ok(from >= leavePx({ lead: "Stay a minute." }, 13) + 10 + list.shippedToday(theme(), from, "hq").px);
+});
+
 // A second space, with no agent in it, so there is something to group by.
 const OTHER = { id: "s2", name: "web", tabs: [] };
 

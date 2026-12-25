@@ -30,7 +30,8 @@ const text = (el) => drawn(el).replaceAll("\u00a0", " "),
 const { NEXT, NO_FILL } = await loadMod("../shared/motion.js"),
   { textPx } = await loadMod("../shared/lines.js"),
   { ROW, TEXT } = await loadMod("../shared/look.js"),
-  { SEARCH } = await loadMod("../shared/search.js");
+  { SEARCH } = await loadMod("../shared/search.js"),
+  { lightNow } = await loadMod("../shared/window-light.js");
 const HOME = "/fake/home",
   BOARD = `${HOME}/.local/state/hq/board.md`,
   PICKS = `${HOME}/.claude/plans/picks.md`;
@@ -3610,18 +3611,45 @@ test("a question pressed on Home opens in the Inbox, in the folded sidebar's car
   assert.match(inbox.answering.opened, /10/);
 });
 
-test("all that turns the Inbox red is told apart by what it asks, and an answer that couldn't go is too", async (t) => {
+test("the window's light is red while something needs you, green for a moment as the last of it is settled, then calm", async (t) => {
   const { inbox } = (await moving(t)).side,
-    [seen, carried] = [{ id: "r1" }, { id: "r2" }],
-    reds = (more) =>
-      inbox.reds({ stopped: [], groups: [], waiting: [], docs: [], wanted: [], requests: [], missed: [], ...more });
-  const doc = (ask) => reds({ docs: [{ path: "a.md", ask }] })[0].key;
-  assert.notEqual(doc("Choose."), doc("Choose again."));
-  assert.equal(reds({ missed: ["Your 1a didn't go."] }).length, 1);
-  assert.deepEqual(
-    reds({ wanted: [seen, carried], requests: [seen] }).map(({ isQuiet }) => isQuiet),
-    [false, true],
-  );
+    { SETTLED_MS } = await loadMod("tc-side/inbox.js"),
+    said = [];
+  const cx = { timer: { after: (_ms, run) => run() } };
+  const now = (red, more = 0) => {
+    t.mock.timers.tick(more);
+    Object.assign(inbox, { known: true, red });
+    inbox.lights(cx);
+    return said[said.push(lightNow()) - 1];
+  };
+  assert.equal(now(false), "calm", "nothing was settled, so there's nothing to be glad of");
+  assert.equal(now(true), "needs");
+  assert.equal(now(false), "settled");
+  assert.equal(now(false, SETTLED_MS - 1), "settled");
+  assert.equal(now(false, 1), "calm");
+  const sees = (visible) => (host.state.window = { ...host.state.window, visible });
+  sees(false);
+  assert.equal(now(false, 10 * SETTLED_MS), "calm", "a look while the window is out of sight brings no green back");
+  now(true);
+  now(false);
+  now(false, 10 * SETTLED_MS);
+  sees(true);
+  assert.equal(now(false), "settled", "it waits until you can see it");
+  assert.equal(now(false, SETTLED_MS), "calm", "and then for its whole moment");
+  now(true);
+  now(false);
+  assert.equal(now(true), "needs", "and something new ends it at once");
+  inbox.known = false;
+  inbox.red = false;
+  inbox.lights(cx);
+  assert.equal(lightNow(), "needs", "while it doesn't know yet, it says nothing");
+  const all = (open) => (inbox.answers = () => ({ open, requests: [], missed: [] }));
+  all(0);
+  inbox.lightsAlone(cx);
+  assert.equal(lightNow(), "settled", "with the sidebar hidden it's known without a draw");
+  all(1);
+  inbox.lightsAlone(cx);
+  assert.equal(lightNow(), "needs");
   t.mock.timers.reset();
 });
 

@@ -105,8 +105,28 @@ test("a panel gets a block of its own over or under the sidebar's lists", () => 
     type: "block",
     size: { px: 90 },
     min: 0,
+    background: "chrome",
     content: { mod: "my-queue" },
   });
+});
+
+test("with a panel over them the sidebar's lists still know where in the window they start", async () => {
+  const { listsAt } = await loadMod("../shared/sidebar.js"),
+    at = (panels) => listsAt(tcLayout(main(), "0.1.20", { panels }).children[0]),
+    own = at([]);
+  assert.ok(own > 0);
+  assert.equal(at([{ mod: "my-queue", at: "top", height: 90 }]), own + 90);
+  assert.equal(at([{ mod: "my-queue", at: "bottom", height: 90 }]), own);
+  assert.equal(listsAt(null), 0, "as in Herdr's own check, which has no layout");
+  // With gaps the top row is taller, and Herdr still says how tall it is with none: the lists start level with the panes.
+  const { host } = await import("./test/fake-host.mjs"),
+    { panesAt, startOf } = await loadMod("../shared/sidebar.js");
+  host.state.layoutOptions = { pane_gaps: true };
+  const sidebar = {
+    children: [{ id: "sidebar-top", size: { px: 44 } }, { id: "pages", size: { px: 1 } }, { id: "sidebar-lists" }],
+  };
+  assert.deepEqual([startOf(sidebar, "pages"), listsAt(sidebar), panesAt()], [53, 54, 54]);
+  host.state.layoutOptions = {};
 });
 
 test("a mistake is named, and the rest of the file still counts", () => {

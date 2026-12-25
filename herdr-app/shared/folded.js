@@ -12,6 +12,8 @@ export const CELL = 32,
   GLYPH = 16,
   BETWEEN = 1,
   GROUP = 18;
+// What's left around the panels, with Pane gaps on.
+export const FRAME = 8;
 export const stacked = (cells) => cells * CELL + (cells - 1) * BETWEEN;
 
 // The blocks of the sidebar that are another height with it folded, by their ids in the layout: the pages, which are in the top
@@ -43,5 +45,8 @@ export const ringsFit = (window) =>
 const FOLDED = { pages: PAGES, "sidebar-footer": foot(RINGS), ...panels(() => 0) },
   SHORT = { ...FOLDED, "sidebar-footer": foot(CELL) },
   OPEN = { pages: PAGES_OPEN, "sidebar-footer": FOOT_OPEN, ...panels(({ height }) => height) };
+const FLOATING = { ...OPEN, "sidebar-footer": FOOT_OPEN + FRAME };
 // `window` is how tall the window is, which only the foot minds.
-export const blocksTall = (folded, window = Infinity) => (!folded ? OPEN : ringsFit(window) ? FOLDED : SHORT);
+// With gaps the open sidebar is a panel in the window's frame (frame.js), and what's left under it is the foot's.
+export const blocksTall = (folded, window = Infinity, gaps = false) =>
+  folded ? (ringsFit(window) ? FOLDED : SHORT) : gaps ? FLOATING : OPEN;

@@ -378,7 +378,7 @@ test("every tab is one width whatever it says, and none changes while the pointe
   assert.equal(widths(), TAB_MOST, "a window made wider");
 });
 
-test("the open tab is the same with gaps and without, clear of the pane, and with none the line under the row runs on beneath it", async () => {
+test("the open tab is as big with gaps and without, with an outline only without, where the line under the row runs on beneath it", async () => {
   const tall = (r, id) => style(r.tab(id), "h"),
     edges = (r) => findAll(r.tab("one"), (n) => style(n, "border_1")).length,
     wide = (r) => style(r.tab("one"), "w");
@@ -387,7 +387,11 @@ test("the open tab is the same with gaps and without, clear of the pane, and wit
   // Changed in Settings with the window open, it follows in the next draw.
   for (const pane_gaps of [undefined, false, true]) {
     host.state.layoutOptions = pane_gaps === undefined ? {} : { pane_gaps };
-    assert.deepEqual([tall(r, "one"), edges(r), wide(r)], [tall(r, "two"), 1, was], `gaps ${pane_gaps}`);
+    assert.deepEqual(
+      [tall(r, "one"), edges(r), wide(r)],
+      [tall(r, "two"), pane_gaps ? 0 : 1, was],
+      `gaps ${pane_gaps}`,
+    );
     const line = find(r.draw(), "sheet-top-line"),
       isJoined = !pane_gaps;
     assert.equal(Boolean(line), isJoined, "and nothing touches a card");
@@ -396,7 +400,7 @@ test("the open tab is the same with gaps and without, clear of the pane, and wit
   }
 });
 
-test("the first tab stands on the edge of a card, or 4px from the line beside the sidebar, with its picture over a pane heading's", async () => {
+test("the first tab stands 5px into its rounded box, or 4px from the line beside the sidebar", async () => {
   const at = (r) => {
     const row = r.draw(),
       over = (id) => findAll(row, (n) => find(n, id) && n.elementId !== id && style(n, "px") !== undefined),
@@ -411,17 +415,30 @@ test("the first tab stands on the edge of a card, or 4px from the line beside th
   for (const rowWidth of [1400, 130])
     for (const [pane_gaps, from] of [
       [false, 4],
-      [true, 0],
+      [true, 5],
     ]) {
       const r = await open();
       r.row.rowWidth = rowWidth;
       host.state.layoutOptions = { pane_gaps };
       assert.equal(at(r), from, `gaps ${pane_gaps} in a row of ${rowWidth}`);
-      if (rowWidth === 1400) assert.equal(at(r) + style(r.tab("one"), "pl"), 15);
     }
   const r = await open();
   host.state.layout = { id: "root", children: [{ id: "sidebar", hidden: true, size: { px: 268 } }] };
   assert.ok(at(r) >= 9, "after the button that brings the sidebar back it keeps its room");
+});
+
+test("with gaps the tabs' box ends as far past the last tab as it starts before the first, with the sidebar hidden too", async () => {
+  const wide = async (hidden) => {
+    const r = await open();
+    r.row.rowWidth = 1400;
+    host.state.layoutOptions = { pane_gaps: true };
+    host.state.layout = { id: "root", children: [{ id: "sidebar", hidden, size: { px: 268 } }] };
+    const [box] = findAll(r.draw(), (n) => style(n, "rounded") === 19 && style(n, "top") === 8);
+    return style(box, "w");
+  };
+  const beside = await wide(false);
+  assert.ok(beside > 0);
+  assert.ok((await wide(true)) >= beside + 28, "the button that brings the sidebar back is in it");
 });
 
 test("in dark the open tab has the fill it has in Docs, and one being dragged hides what it passes over", async () => {

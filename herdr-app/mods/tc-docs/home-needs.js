@@ -15,7 +15,6 @@ import { CHANGE, asGrouped, manyRow, opensLine, pickItems, pickRow } from "./sha
 import { NAME_GAP, iconPx, named as naming } from "./shared/session-line.js";
 import { harnessIcon } from "./shared/app-icon.js";
 import { ICON, TEXT, dress, lookOf, mix } from "./shared/look.js";
-import { headlineColor } from "./shared/lamp.js";
 import { LEAVE, LEAVE_GAP, leaveOf, leavePx, leaveWords } from "./shared/leave.js";
 import { textPx, twoLines } from "./shared/lines.js";
 import { DRIFT, NO_FILL, PICK, checkOver, lifted, lightsWords, lit } from "./shared/motion.js";
@@ -842,7 +841,7 @@ export function needs(t, view, cx) {
                 .text_size(headline)
                 .line_height(1.2)
                 .font_semibold()
-                .text_color(needs ? headlineColor(t, said.needs) : t.foreground)
+                .text_color(t.foreground)
                 .relative()
                 .when(Boolean(said.clear), (e) =>
                   e.child(

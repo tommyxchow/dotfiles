@@ -2657,18 +2657,15 @@ test("the title and the bar count only what was asked today or yesterday, and ol
     "new.md": "# New\n\nVerdict: needs you: pick now.\n",
     "read.md": "# Read\n",
   };
-  const { docs, draw, cx } = await waiting(files),
-    red = () => (draw(), docs.light.needs); // Whether its lamp is red.
+  const { docs, draw, cx } = await waiting(files);
   docs.doc(key("new.md")).at = docs.doc(key("read.md")).at = Date.now();
   askedThen(docs);
   assert.ok(says(draw(), "1 doc needs you"));
-  assert.equal(red(), true);
   assert.ok(find(draw(), "day-needs"));
   hurry(cx);
   markDone(draw, key("new.md"), cx);
   over(draw);
   assert.ok(says(draw(), "2 older docs are waiting"));
-  assert.equal(red(), false);
   docs.finding = true;
   const box = () => style(find(draw(), "find-fold"), "w"),
     at = (width) => {
@@ -2683,7 +2680,6 @@ test("the title and the bar count only what was asked today or yesterday, and ol
   docs.width = 1400;
   for (const name of ["old.md", "older.md"]) docs.docs = docs.docs.filter((doc) => doc.key !== key(name));
   assert.ok(says(draw(), "Nothing needs you"));
-  assert.equal(red(), false);
 });
 
 test("the search on the list is an icon that opens where it is, and folds once it's left empty, cleared or escaped", async () => {
@@ -7213,4 +7209,16 @@ test("a doc settled while the list is behind another tab isn't there in the firs
     ["Two", "Three"],
     "its check shows",
   );
+});
+
+test("the sidebar's page buttons are drawn again as the window's light changes", async () => {
+  const { sayLight } = await loadMod("../shared/window-light.js"),
+    { cx } = await open(DOCS, { props: ROW });
+  let drew = 0;
+  cx.notify = () => drew++;
+  for (const stands of ["needs", "calm"]) {
+    sayLight(stands);
+    await settle();
+  }
+  assert.equal(drew, 2);
 });

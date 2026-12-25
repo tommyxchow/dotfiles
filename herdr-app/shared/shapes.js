@@ -42,7 +42,8 @@ const paint = (path, fill) => globalThis.window.paint_path(path, fill).absolute(
 
 export const box = (x, y, w, h, r) => ({ x, y, w, h, r: Math.min(r, w / 2, h / 2) });
 // From one color at the top to another at the bottom, or from left to right.
-export const down = (from, to) => Background.linear_gradient(180, Background.stop(from, 0), Background.stop(to, 1));
+export const down = (from, to, start = 0, end = 1) =>
+  Background.linear_gradient(180, Background.stop(from, start), Background.stop(to, end));
 export const across = (from, to, start = 0, end = 1) =>
   Background.linear_gradient(90, Background.stop(from, start), Background.stop(to, end));
 // A color at `part` of its strength.

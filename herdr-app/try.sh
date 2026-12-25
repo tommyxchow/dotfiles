@@ -303,7 +303,7 @@ copy_shared() {
           .said |= (map_values(if type != "object" then empty elif out then . elif .was | out then .was else empty end)) else . end;
         def only($keys): if type == "object" then with_entries(select(.key | IN($keys[]))) else . end;
         with_entries(select(.key | (test("^(tc[.-]|comments::)") | not) or IN("tc.docs.answers", "tc.side.answers", "tc.docs.font",
-            "tc.docs.opens-in", "tc.docs.light", "tc.day.light", "tc.wide", "tc.wrapLines", "tc-changes.tabWidth", "tc.sideWidth", "tc.side.split.px"))
+            "tc.docs.opens-in", "tc.wide", "tc.wrapLines", "tc-changes.tabWidth", "tc.sideWidth", "tc.side.split.px"))
           | if .key == "tc.docs.answers" then .value[]? |= (went | only(["from", "said", "held", "settled", "named"]))
             elif .key == "tc.side.answers" then .value |= (went | only(["open", "said", "links"])) else . end)' > "$home/shared.json"
   fi

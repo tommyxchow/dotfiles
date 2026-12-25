@@ -4,11 +4,14 @@
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { figures } from "./figures.js";
-import { ICON, TEXT, lookOf } from "./look.js";
+import { apart } from "./gaps.js";
+import { ICON, ROW, TEXT, lookOf } from "./look.js";
 import { LIT, NO_FILL, lit, more } from "./motion.js";
 
-// How tall one is, a step over every other button in the row, since these are pressed all day, and the row has the room.
+// How tall one is, a step over every other button in the row, since these are pressed all day, and the row has the room. With gaps each set
+// lies in a box that floats, where one is as tall as a tab is in the tabs', so all that's filled along the window's top is one line of one height.
 export const TALL = 32;
+export const buttonTall = () => (apart() ? ROW : TALL);
 // What's between two of them, and between the last and the button of another kind beside it. They're closer to each other, so they read as one set.
 export const GAP = 2,
   BREAK = 4;
@@ -24,7 +27,7 @@ const comes = (t, el, room) => {
 
 // The button, `width` wide. `on` is the part you're in, and `up` one that shows but isn't that. `moves` is how it gets from one width to the next, and
 // `down` hears each press with its button.
-export const navButton = (t, id, { width, tall = TALL, on, up = on, moves = (el, _side) => el, down }) =>
+export const navButton = (t, id, { width, tall = buttonTall(), on, up = on, moves = (el, _side) => el, down }) =>
   // Held down it's filled as it will be once its part is there, so the press shows at once, and where it is. A fill that went over from
   // the one before came late, on top of the one under the pointer.
   lit(t, id, h_flex(), on ? more(t) : { press: lookOf(t).page })
@@ -68,7 +71,7 @@ export const navFace = (
     name,
     left,
     glyph = ICON,
-    tall = TALL,
+    tall = buttonTall(),
     named = true,
     fades = (el) => el,
     count = 0,

@@ -15,7 +15,7 @@ const KNOWN = "inbox.rings",
   OFTEN_MS = 30_000,
   AWAY_MS = 120_000;
 
-// Tells what's new in what waits on you. It's asked again and again, by the bell here and by the red light that comes up (swell.js).
+// Tells what's new in what waits on you. It's asked again and again, by the bell here.
 export class News {
   known = new Map(); // Everything that has waited since Herdr started, by its key, so one taken back and put again is quiet.
   last = []; // What waited at the last look.

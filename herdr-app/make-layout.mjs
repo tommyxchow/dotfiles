@@ -20,7 +20,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { CUSTOM } from "./shared/custom.js";
-import { DEFAULT_SIDEBAR_WIDTH, PAGES_OPEN, panelId } from "./shared/folded.js";
+import { DEFAULT_SIDEBAR_WIDTH, FRAME, PAGES_OPEN, panelId } from "./shared/folded.js";
 import { SERIFS } from "./shared/serifs.js";
 
 // The family name of the Allo files in fonts/allo-tt.
@@ -75,6 +75,7 @@ const panelsAt = (panels, at) =>
       type: "block",
       size: { px: panel.height },
       min: 0,
+      background: "chrome", // As the sidebar around it, whose own color with gaps is the frame's.
       content: { mod: panel.mod },
     }));
 
@@ -88,10 +89,13 @@ const LIGHTS = [15, 20.5];
 // start at, so they'd change nothing here (Tommy, 12/23: "Keep only Pane gaps").
 const OPTIONS = ["pane_gaps"];
 
-// The line around the pane you're in. Herdr's is a full blue frame, which ran along a page's light and cut it. Gray says it too, with the others dimmed.
-// With no gaps it would lie right beside the lines that are there, so only the others being dimmed says it, and the line is as clear as any pane's.
-const FOCUS = { width: 1, color: "input" },
-  NO_FOCUS = { width: 1, color: "background" };
+// The pane you're in is the one at full strength, with the others faded a little: a line around it would lie right beside the lines that are
+// there. With gaps a pane is a card and has no line at all, since its shade tells it from the frame.
+const VEIL = 0.25;
+const NO_FOCUS = { width: 1, color: "background" },
+  // Each theme says what color that edge is: the page's own, or a hairline in a theme so black that its frame can't be darker (bearded.mjs).
+  EDGE = { width: 1, color: "pane_edge" },
+  CARD = { border: EDGE, focus: EDGE };
 
 // With Pane gaps off everything is joined, which Herdr's own look is half of: a sheet with round corners and a margin beside lines that
 // run into it. Ours is square and fills the window, with a line between it and the sidebar, and one under the whole top row. tc-tabs
@@ -104,21 +108,31 @@ const joined = (root, tall) => ({
     "work-bottom": { hidden: true },
     ...(tall && { "sidebar-top": { size: { px: tall - PAGES_OPEN - 1 } } }),
   }),
+  // The frame's color, which the panes and the sidebar's panel stand in, is the theme's `canvas`: what's behind cards.
   apart = (root, tall) => ({
-    [root]: { divider: null },
+    [root]: { divider: null, background: "canvas" },
     "sheet-right-margin": { hidden: false },
     "work-bottom": { hidden: false },
-    ...(tall && { "sidebar-top": { size: { px: tall - PAGES_OPEN } } }),
+    ...(tall && {
+      tabs: { size: { px: tall + FRAME } },
+      "sidebar-top": { size: { px: tall + FRAME - PAGES_OPEN } },
+    }),
   });
 // Pane gaps as a switch, where Herdr offers off, 4, 8 and 12 (Tommy, 12/24: "It could just be like gap or no gap"): on is its 8. An install
 // makes what was picked before a yes or no (install-mods.sh). Herdr refuses a layout with a choice that changes a part it doesn't have, so
 // one another version has renamed is left as it is.
 const ON = "8";
+// Herdr's gaps have the sidebar's color. Ours have the frame's. Its corners get as round as the gap is wide, since Herdr fills what a corner
+// cuts off with one plain color, where the light can't show (window-light.js), and a small one hides that.
+const inFrame = (set) =>
+  JSON.parse(JSON.stringify(set).replaceAll('"chrome"', '"canvas"'), (key, it) =>
+    key === "radii" ? it.map(() => FRAME) : it,
+  );
 const gapsSwitch = ({ label, set }, main, tall) => {
-  const { main: panes, ...nodes } = set[ON],
+  const { main: panes, ...nodes } = inFrame(set[ON]),
     on = {
       ...nodes,
-      main: { ...panes, content: { ...panes?.content, pane: { ...panes?.content?.pane, focus: FOCUS } } },
+      main: { ...panes, content: { ...panes?.content, pane: { ...panes?.content?.pane, ...CARD } } },
       ...apart(main.id, tall),
     };
   return {
@@ -156,6 +170,7 @@ export function tcLayout(main, version, { panels } = CUSTOM, before = null) {
           pane: {
             ...node.content.pane,
             focus: NO_FOCUS,
+            veil: VEIL,
             lone: LONE,
             header: { ...node.content.pane.header, content: ours(strip) },
           },

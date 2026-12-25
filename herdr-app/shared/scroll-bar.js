@@ -102,7 +102,7 @@ const fade = (id, scroll, color, round, lit) =>
 // rows end closer to it than 8px, and `ends` is how far it keeps from the list's own top and bottom, for a list that runs to a box's round corners. It shows while the pointer is on the list or drags the bar, and takes no room.
 // `fades` is the color of what the list is on, for one in something that floats: it fades into that where there's more.
 // `stays` has the bar there without the pointer on the list, for a card, which gives no other sign at a glance that it goes on.
-// `lit()` is how far down from its top the lamp's light is behind it, for a list in the sidebar: a fade there would lie over it as a gray band.
+// `lit()` is how far down from its top the window's light is behind it, for a list in the sidebar: a fade there would lie over it as a gray band.
 export function scrollBar(
   t,
   id,

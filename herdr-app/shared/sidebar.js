@@ -4,7 +4,8 @@
 
 import { layout, run, settings, shared, window } from "herdr";
 import { setShared } from "./one-read.js";
-import { CELL, DEFAULT_SIDEBAR_WIDTH, blocksTall } from "./folded.js";
+import { CELL, DEFAULT_SIDEBAR_WIDTH, FRAME, PAGES_OPEN, blocksTall } from "./folded.js";
+import { apart } from "./gaps.js";
 import { windowTall } from "./motion.js";
 
 export const SIDEBAR = { id: "sidebar" };
@@ -26,6 +27,32 @@ export function lightsRoom(root = layout()) {
     ? (at[0] + 1 + 52) / (settings().zoom ?? 1) + 12
     : 0;
 }
+// With gaps the open sidebar is a panel in the window's frame (frame.js), and this is how wide what's in it is.
+export const floats = (narrow) => apart() && !narrow;
+export const insideOf = (width, narrow = !expanded(width)) => width - (floats(narrow) ? 2 * FRAME : 0);
+// Where its top row starts in it, so that Home's button is on the line the rows' under it start at, or after macOS's own buttons.
+export const rowStart = () => {
+  const lights = lightsRoom();
+  return lights ? lights - (apart() ? FRAME : 0) : 9;
+};
+// Where the panes start in the window with gaps: under the row of tabs and the frame's edge. Herdr says how tall a block is with none, whatever
+// Pane gaps makes of it, so both of these work it out as make-layout.mjs does.
+export const panesAt = () => (findNode(layout(), "tabs")?.size?.px ?? 46) + FRAME;
+const tallOf = ({ id, hidden, size }) =>
+  hidden ? 0 : id === "sidebar-top" && apart() ? panesAt() - PAGES_OPEN : (size?.px ?? 0);
+// Where one of the sidebar's blocks starts in the window. The lists are under the top row, the pages and a copy's own panels up there (docs/mods.md).
+export const listsAt = (sidebar) => startOf(sidebar, "sidebar-lists");
+export function startOf(sidebar, block) {
+  const children = sidebar?.children ?? [];
+  const over = children.slice(
+    0,
+    Math.max(
+      0,
+      children.findIndex(({ id }) => id === block),
+    ),
+  );
+  return over.reduce((sum, block) => sum + tallOf(block), 0);
+}
 export const sidebarWidthKey = (name = shared("layout")) => JSON.stringify(["sidebar.width", name]);
 // How tall the window is for what stands in the folded sidebar, which on macOS has a button more, under the counts.
 export const foldedTall = () => windowTall() - (lightsRoom() > 0 ? CELL : 0);
@@ -37,7 +64,7 @@ export function resizeSidebar(px) {
 // It asks only for those that are off, since Herdr keeps their heights.
 export function fitBlocks(width, only = null) {
   const root = layout();
-  for (const [id, px] of Object.entries(blocksTall(!expanded(width), foldedTall()))) {
+  for (const [id, px] of Object.entries(blocksTall(!expanded(width), foldedTall(), apart()))) {
     const now = !only || only.includes(id) ? findNode(root, id)?.size?.px : undefined;
     if (now !== undefined && now !== px) run("layout.resize", { id, px });
   }

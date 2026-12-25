@@ -126,7 +126,7 @@ const onlyOther = (pane) => {
 };
 // How a page `width` by `height` in a split lies: "beside" something, or "below", for over it too. As tall as the room under the row of tabs
 // it has nothing over or under it. One that isn't can still be beside something among more than two, and then the longer side says it.
-const HEAD = 32, // The row over each pane of a split (HEAD in lamp.js).
+const HEAD = 32, // The row over each pane of a split (HEAD in page-edge.js).
   EDGES = 32; // More than the lines and the gaps around a pane, and less than another one with the row over it.
 export function lies(pane, width, height) {
   const room = windowTall() - (findNode(layout(), "tabs")?.size?.px ?? 46) - HEAD;

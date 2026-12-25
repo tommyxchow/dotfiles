@@ -63,7 +63,7 @@ import { LISTENS, OWN_KEYS } from "./shared/own-keys.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
 import { TEXT, ROW, ICON, dress, isDark, liftedTab, lookOf, mix, raised } from "./shared/look.js";
 import { Motion, NO_FILL, PICK, lights, lit } from "./shared/motion.js";
-import { BESIDE, BREAK, GAP as NAV_GAP, TALL, navButton, navFace, navStop } from "./shared/nav-button.js";
+import { BESIDE, BREAK, GAP as NAV_GAP, TALL, buttonTall, navButton, navFace, navStop } from "./shared/nav-button.js";
 import { NOTICES } from "./shared/notices.js";
 import { leaveChange } from "./shared/open-changes.js";
 import { keysFor } from "./shared/shortcut.js";
@@ -75,8 +75,16 @@ import { TabDrag } from "./shared/tab-drag.js";
 import { NARROW, TAB_MOST, TabStrip } from "./shared/tab-strip.js";
 import { SIDEBAR, findNode, lightsRoom, rememberWidth, toggleSidebar } from "./shared/sidebar.js";
 import { needsTint, rowMark } from "./shared/work-states.js";
+import { FRAME } from "./shared/frame.js";
+import { COVERS } from "./shared/light-colors.js";
+import { LIGHT, brightLine, shadeOver, windowLight } from "./shared/window-light.js";
+import { at as part } from "./shared/shapes.js";
 
 const TAB_HEIGHT = 35;
+// With gaps the tabs lie in a capsule that floats in the window's frame, and Files and Changes in one of their own (frame.js). This is how tall
+// it is, and how far in from its edge a tab is.
+const CAP = 38,
+  CAP_IN = (CAP - ROW) / 2;
 // The open tab is the same with Pane gaps on and off, under Settings > Look: as tall as a button, with a line around it, clear of the pane
 // under it. With no gaps the line that's the panes' top edge runs under the whole row, and nothing is ever over it: the open tab joined the
 // pane there until 12/24, and the line went away under it and came back.
@@ -110,7 +118,7 @@ const END = 8,
 // Where the first tab stands, from the pane's left edge. A card has it on its own edge. With no gaps there's a line beside the sidebar,
 // which it's as far from as from the one under it. Either way its picture is right over the one in a pane's heading (tc-pane).
 const PICTURE_AT = 15;
-const firstAt = () => (apart() ? 0 : 4),
+const firstAt = () => (apart() ? CAP_IN : 4),
   startPx = () => PICTURE_AT - firstAt();
 const UNZOOM = 12;
 // What it has beside its name. One with nothing at its end, neither a mark nor its ×, has as much there as at its start.
@@ -129,6 +137,19 @@ const WHERE_MOST = 340,
 // whatever it says and also beside a split, so none of them moves as you go from one to another. The three that show at the least come first.
 const PLACE = 90;
 const openTabs = (n) => count(n, "open tab");
+
+// What floats in the frame at the window's top.
+const capsule = (t, left, wide) =>
+  div()
+    .absolute()
+    .left(left)
+    .map((el) => (wide === null ? el.right(0) : el.w(wide)))
+    .h(CAP)
+    .rounded(CAP / 2)
+    .bg(lookOf(t).cap)
+    .border_1()
+    .border_color(lookOf(t).capLine)
+    .map(raised.card);
 
 // Black or white text, whichever reads better on a program's background.
 function inkOn(hex) {
@@ -204,7 +225,7 @@ export default class Tabs extends View {
         }
       });
     if (checking()) return;
-    hear(this, cx, [NOTICES, DOC_SHOWN, SHOWS], (cx) => cx.notify());
+    hear(this, cx, [NOTICES, DOC_SHOWN, SHOWS, LIGHT], (cx) => cx.notify());
     hear(this, cx, [TAB_AGENTS, SPENT], (cx) => this.cards.on && cx.notify());
     cx.timer.every(LOOKS_MS, (cx) => {
       this.notice.look(cx);
@@ -529,6 +550,8 @@ export default class Tabs extends View {
         rim,
         tab: { tall, icon, rest, over },
       } = lookOf(t),
+      free = apart(),
+      round = free ? ROW / 2 : corner,
       needs = !open && !lifted && face.state === "blocked",
       ink = open ? (sheet?.ink ?? t.foreground) : lifted || needs ? t.foreground : t.muted;
     const ends = this.hasEnd(t, tab, face, open);
@@ -546,16 +569,22 @@ export default class Tabs extends View {
         .h(open ? ROW : tall)
         .pl(squeeze ? 4 : startPx())
         .pr(squeeze ? 4 : ends ? END : startPx())
-        .when(full, (el) => el.rounded_t(corner))
-        .when(!full, (el) => el.rounded(corner))
+        .when(full, (el) => el.rounded_t(round))
+        .when(!full, (el) => el.rounded(round))
         .accessibility_label(face.name)
-        .when(open, (el) => el.bg(sheet?.color ?? (!lifted && isDark(t) ? lookOf(t).page : t.background)))
-        .when(open, (el) => el.child(div().absolute().inset_0().rounded(corner).border_1().border_color(t.border)))
-        .when(!open && !lifted, (el) => el.bg(needs ? needsTint(t) : rest))
+        .when(open, (el) =>
+          el.bg(
+            sheet?.color ?? (isDark(t) ? (lifted ? t.background : lookOf(t).page) : free ? t.canvas : t.background),
+          ),
+        )
+        .when(open && !free, (el) =>
+          el.child(div().absolute().inset_0().rounded(round).border_1().border_color(t.border)),
+        )
+        .when(!open && !lifted && !free, (el) => el.bg(needs ? needsTint(t) : rest))
         // The open one stays as it is under the pointer, which only brings its × up.
         .when(!lifted && !this.drag.isOn, (el) =>
           el
-            .map(lights(t, `tab-${tab.id}`, { radius: corner, color: open ? NO_FILL : over }))
+            .map(lights(t, `tab-${tab.id}`, { radius: round, color: open ? NO_FILL : over }))
             .when(!open, (el) => el.hover((s) => s.text_color(t.foreground))),
         )
         // Off the row, it has the surface and the edge of everything that floats.
@@ -563,7 +592,7 @@ export default class Tabs extends View {
           el
             .bg(liftedTab(t))
             .map(raised.tip)
-            .child(div().absolute().inset_0().rounded(corner).border_1().border_color(rim)),
+            .child(div().absolute().inset_0().rounded(round).border_1().border_color(rim)),
         )
         .when(Boolean(pic), (el) =>
           el.child(
@@ -647,7 +676,7 @@ export default class Tabs extends View {
     const allRoom = rowWidth - left - right - restore - captionWidth - 28;
     // Keep room for the active tab before giving any of it to the panels.
     const mySides = PANEL_SIDES.filter(([id]) => enabled.includes(id)),
-      sidesPx = (named) => mySides.reduce((sum, side) => sum + sidePx(side, named) + NAV_GAP, 0);
+      sidesPx = (named) => mySides.reduce((sum, side) => sum + sidePx(side, named) + NAV_GAP, apart() ? 2 * CAP_IN : 0);
     const panelWidths = sidesPx(true),
       iconWidths = sidesPx(false);
     const ends = compact || !shown.length ? 0 : ENDS,
@@ -787,7 +816,7 @@ export default class Tabs extends View {
                       .left(SIDE)
                       .right(SIDE)
                       .h(ROW)
-                      .rounded(lookOf(t).corner)
+                      .rounded(apart() ? ROW / 2 : lookOf(t).corner)
                       .bg(t.selected),
                   )
               : inside,
@@ -819,7 +848,7 @@ export default class Tabs extends View {
         .text_size(TEXT)
         .font_medium()
         .text_color(red ? t.foreground : t.muted)
-        .bg(red ? needsTint(t) : lookOf(t).tab.rest)
+        .when(!apart(), (e) => e.bg(red ? needsTint(t) : lookOf(t).tab.rest))
         .hover((s) => s.text_color(t.foreground))
         .cursor_pointer()
         .accessibility_label(label)
@@ -855,6 +884,9 @@ export default class Tabs extends View {
       // What follows it in the row, up to the window's side, which its card lines up with.
       after = 2 * APART + (strapped ? MORE : 0) + (panelLabels || panelIcons ? sidesPx(labelled) : 0) + captions,
       notice = this.notice.draw(t, noticeRoom, { end: after, top: (findNode(root, "tabs")?.size?.px ?? 46) + 4 });
+    // Where the row starts in the window, and how wide the tabs' capsule is, which ends as far past the last of them as it starts before the first.
+    const from = sidebar?.hidden ? 0 : (sidebar?.size?.px ?? 0),
+      capWide = Math.round(restore + lead + whole * pitch - SIDE + CAP_IN + (fits || !listed ? 0 : button));
     const sides = panelIcons ? mySides : [],
       openSide = sides.findIndex(([id]) => panel && !panel.hidden && body?.active === id);
     const panelButton = (side) => {
@@ -900,6 +932,34 @@ export default class Tabs extends View {
         .min_w(0)
         .pl(left)
         .pr(right)
+        .child(windowLight(t, { x: from }))
+        .when(!apart(), (el) => el.child(div().absolute().inset_0().bg(part(t.chrome, COVERS[0][1]))))
+        .when(apart(), (el) =>
+          el
+            .when(Number.isFinite(rowWidth), (e) =>
+              e.child(div().absolute().left(0).bottom(0).w(rowWidth).h(FRAME).child(shadeOver(t, rowWidth))),
+            )
+            .pb(FRAME + (CAP - TAB_HEIGHT) / 2)
+            .when(Boolean(shown.length), (e) => e.child(capsule(t, left, capWide).top(FRAME))),
+        )
+        .children(
+          [
+            shown.length &&
+              brightLine(
+                t,
+                apart()
+                  ? {
+                      from: from + left,
+                      to: from + left + capWide,
+                      x: from,
+                      y: FRAME,
+                      ground: t.canvas,
+                      round: CAP / 2,
+                    }
+                  : { from, to: from + rowWidth, x: from, ground: t.chrome, covers: COVERS[0][1] },
+              ),
+          ].filter(Boolean),
+        )
         .when(!apart(), (el) =>
           el.child(div().id("sheet-top-line").absolute().left(0).right(0).bottom(0).h(1).bg(t.border)),
         )
@@ -1015,7 +1075,15 @@ export default class Tabs extends View {
             .flex_none()
             .items_center()
             .gap(2)
-            .when(sides.length > 0, (el) => el.child(h_flex().relative().gap(NAV_GAP).children(sides.map(panelButton))))
+            .when(sides.length > 0, (el) =>
+              el.child(
+                h_flex()
+                  .relative()
+                  .when(apart(), (e) => e.px(CAP_IN).child(capsule(t, 0, null).top((buttonTall() - CAP) / 2)))
+                  .gap(NAV_GAP)
+                  .children(sides.map(panelButton)),
+              ),
+            )
             .when(w?.buttons, (el) =>
               el.child(
                 h_flex()

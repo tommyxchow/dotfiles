@@ -1,0 +1,91 @@
+// The sidebar as one raised panel in the window's frame, with the light behind it (window-light.js). It's four blocks of two mods, so each draws its
+// own slice of the panel: the same box at its place in the window, of which the block shows its part.
+//
+// The panel lets some of the light through at its top and none from a third down, so words further down stand on a plain color. With Pane gaps
+// off there's no frame: the panel fills the sidebar, square, and the light is behind it all the same. Folded, with gaps, there's no panel: the
+// strip of icons is the frame itself, and the light goes on from it behind the tabs with no edge between.
+
+import { div } from "gpui-kit";
+import { isDark, lookOf } from "./look.js";
+import { FRAME } from "./folded.js";
+import { COVERS } from "./light-colors.js";
+import { floats, insideOf } from "./sidebar.js";
+import { apart } from "./gaps.js";
+import { at as part, box, down, solid } from "./shapes.js";
+import { brightLine, shadeBeside, windowLight } from "./window-light.js";
+import { windowTall } from "./motion.js";
+
+export { FRAME, floats, insideOf };
+export const ROUND = 16;
+export const onFrame = (narrow) => narrow && apart();
+
+// `y` is where the block starts in the window.
+export function sidePanel(t, { y, width, narrow }, el) {
+  if (onFrame(narrow))
+    return div()
+      .relative()
+      .size_full()
+      .overflow_hidden()
+      .child(windowLight(t, { y }))
+      .child(shadeBeside(t, y))
+      .child(el);
+  const free = floats(narrow),
+    edge = free ? FRAME : 0,
+    high = windowTall() - 2 * edge,
+    wide = width - 2 * edge,
+    it = box(0, 0, wide, high, free ? ROUND : 0),
+    slice = (from, to, fill, ring = 0) =>
+      div()
+        .absolute()
+        .top(edge + from - y)
+        .left(edge)
+        .w(wide)
+        .h(to - from)
+        .overflow_hidden()
+        .child(
+          div()
+            .absolute()
+            .top(-from)
+            .left(0)
+            .w(wide)
+            .h(high)
+            .child(solid(it, fill, ring)),
+        );
+  const steps = [...COVERS, [high, 1]].filter(([from]) => from <= high);
+  return (
+    div()
+      .relative()
+      .size_full()
+      .overflow_hidden()
+      .child(windowLight(t, { y }))
+      .when(free, (e) => e.child(shadeBeside(t, y)))
+      .children(
+        steps.slice(1).map(([to, more], i) => {
+          const [from, some] = steps[i];
+          return slice(from, to, down(part(t.chrome, some), part(t.chrome, more), from / high, to / high));
+        }),
+      )
+      .children(
+        [
+          y
+            ? null
+            : brightLine(t, {
+                from: edge,
+                to: width - edge,
+                y: edge,
+                ground: free ? t.canvas : t.chrome,
+                covers: free ? 0 : COVERS[0][1],
+                round: free ? ROUND : 0,
+              }),
+        ].filter(Boolean),
+      )
+      .child(
+        div()
+          .size_full()
+          .when(free, (e) => e.px(FRAME))
+          .child(el),
+      )
+      // Over what's in it, where a list's fade would cut it.
+      .when(free, (e) => e.child(slice(0, high, lookOf(t).panelLine, 1)))
+  );
+}

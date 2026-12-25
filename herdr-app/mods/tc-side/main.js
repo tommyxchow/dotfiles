@@ -97,6 +97,7 @@ import {
   Split,
   toggleSidebar,
 } from "./sidebar.js";
+import { listsAt } from "./shared/sidebar.js";
 import { figures } from "./shared/figures.js";
 import { BETWEEN, CELL, FOOT_UNDER, GLYPH, GROUP } from "./shared/folded.js";
 import { count } from "./shared/format.js";
@@ -107,7 +108,9 @@ import { STARTED, TURNS } from "./shared/request-do.js";
 import { LEAVE } from "./shared/leave.js";
 import { TEXT, ROW, ICON, RAIL_W, dress, lookOf } from "./shared/look.js";
 import { Menu } from "./shared/menu.js";
-import { Motion, afterScroll, lights, swap } from "./shared/motion.js";
+import { FRAME, floats, insideOf, onFrame, sidePanel } from "./shared/frame.js";
+import { LIGHT } from "./shared/window-light.js";
+import { Motion, afterScroll, lights, swap, windowTall } from "./shared/motion.js";
 import { keysFor } from "./shared/shortcut.js";
 import { tipOn } from "./shared/tip.js";
 import { YOURS, rowMark, stateMark } from "./shared/work-states.js";
@@ -167,6 +170,7 @@ export default class SheetSide extends View {
     if (options?.part) this.motion.panel = `tc-side ${this.part}`; // Which Herdr has as the lists, with whom it's in one panel.
     if (this.part === "top") hear(this, cx, [...PAGE_COUNTS, SHOWS], (cx) => cx.notify()); // On their buttons.
     if (this.part === "foot") hear(this, cx, [GROUND], (cx) => cx.notify());
+    if (["top", "lists"].includes(this.part)) hear(this, cx, [LIGHT], (cx) => cx.notify()); // It's behind both.
     // All three are Agents' view, with Inbox and Spaces over it as views of their own, so what changes in one of those draws
     // only that one. Agents can't be one in it: Herdr lays out the whole sidebar at each step of a mark that turns in a view
     // in a view, eight times a second for as long as any agent works. It does the same for one in this view while a scroll bar
@@ -262,6 +266,7 @@ export default class SheetSide extends View {
             job("what needs you, behind another app", () => {
               this.inbox.fromHome(cx); // What was typed there is kept nowhere else yet.
               for (const one of [yours, home, docs]) one.tick();
+              this.inbox.lights(cx); // A green ends there too, or its last bit would show as you're back.
             });
           }
         });
@@ -299,7 +304,6 @@ export default class SheetSide extends View {
         for (const { cards } of [this.agents, this.sections]) if (cards.on) cards.tell(cx);
       });
       this.agents.hasTimes = () => this.sections.cloud.rows.length + this.sections.reviews.rows.length > 0;
-      this.agents.strip.others = () => Boolean(this.inside?.[0]?.inbox?.swell.on); // So the town and the Inbox's light never start to move together.
       this.agents.strip.turned = (cx) => {
         const button = this.views.views.get("town-fold")?.entity;
         if (button) cx.notify(button);
@@ -595,11 +599,13 @@ export default class SheetSide extends View {
       meters = this.usage.fit({ names: past(name), numbers: past(Math.min(name, textPx("This computer", TEXT))) });
     return h_flex()
       .relative()
+      .id("sidebar-foot")
       .size_full()
       .px(8)
       .items_center()
       .pt(1)
       .children(groundUnder(told(GROUND), (this.grass = told(GROUND) ?? this.grass), width))
+      .when(floats(narrow), (e) => e.pb(FRAME)) // Its panel ends that far over the window's bottom.
       .child(
         alone
           ? this.button(t, "sheet-machines", "monitor", opens, openMachines)
@@ -1309,23 +1315,27 @@ export default class SheetSide extends View {
     const root = layout();
     const node = findNode(root, SIDEBAR.id);
     const width = node?.size?.px ?? DEFAULT_SIDEBAR_WIDTH;
-    const narrow = (this.split.narrow = !expanded(width));
+    const narrow = (this.split.narrow = !expanded(width)),
+      inside = insideOf(width, narrow), // What the panel leaves of it.
+      blockTall = (id) => findNode(root, id)?.size?.px ?? 0,
+      panel = (y, el) => sidePanel(t, { y, width, narrow }, el);
+    if (onFrame(narrow)) t.chrome = t.canvas; // What fades into the sidebar's color fades into the frame's there.
     this.motion.tipsWithin = width; // Its tooltips keep to the sidebar.
     if (this.part === "top") rememberWidth(root, node);
     switch (this.part) {
       case "top":
-        return topRow(t, { narrow, width });
+        return panel(0, topRow(t, { narrow, width: inside }));
       case "foot":
-        return this.footer(t, narrow, width);
+        return panel(windowTall() - blockTall("sidebar-footer"), this.footer(t, narrow, inside));
       case "inbox":
-        return this.inbox.render(t, narrow, width, cx);
+        return this.inbox.render(t, narrow, inside, cx);
       case "agents": {
         if (!this.agents) return div().size_full();
         const flips = this.over && this.wasNarrow !== undefined && this.wasNarrow !== narrow && !checking();
         if (flips) this.split.folds(narrow);
         this.wasNarrow = narrow;
         const draw = () =>
-          this.views.drawing(cx, () => (narrow ? this.agentRail(t, cx) : this.agentList(t, width, cx)));
+          this.views.drawing(cx, () => (narrow ? this.agentRail(t, cx) : this.agentList(t, inside, cx)));
         let list = draw();
         if (!this.over) return list;
         // In the draw that folds or opens it Herdr has the old ones of the two views over it at hand, and tells them only after, so
@@ -1379,10 +1389,10 @@ export default class SheetSide extends View {
           if (flips) cx.timer.after(0, tells);
           else if (!onlyLists) this.telling ??= cx.timer.after(hushed(), tells);
         }
-        return this.column(list, over, { t, narrow, width });
+        return panel(listsAt(node), this.column(list, over, { t, narrow, width: inside }));
       }
       default:
-        return this.spaces ? this.spaceList(t, narrow, width, cx) : div().size_full();
+        return this.spaces ? this.spaceList(t, narrow, inside, cx) : div().size_full();
     }
   }
 }

@@ -15,7 +15,6 @@ import { earlier, sizeAs } from "./carry-on.js";
 import { agoShort, count } from "./format.js";
 import { textPx } from "./lines.js";
 import { ICON, ROW, TEXT, UI_FONT, dress, liftedTab, lookOf, nested, raised } from "./look.js";
-import { HEAD, Light, underLamp } from "./lamp.js";
 import { Menu } from "./menu.js";
 import { Motion, NO_FILL, lit, swap } from "./motion.js";
 import { BAR, PAGES, aloneShown, pageIn, pageOf, stillThere } from "./pages.js";
@@ -136,14 +135,13 @@ const PIN_SLIP = 1;
 // A slide of tabs that hasn't begun by now has lost its timer.
 const LATE_MS = 1000;
 
-const VEIL = 0.15;
+const VEIL = 0.25; // make-layout.mjs has the same.
 /** @import { MenuRow } from "./menu.js" */
 export class PageBar {
   constructor(cx) {
     this.closing = new Map(); // The docs whose tab was just closed here, by key, as { at, on }: when, and whether it was the one up.
     this.motion = new Motion();
     this.watching = null; // The timer that looks after it.
-    this.light = checking() ? div() : cx.new(Light, { own: { pane: () => this.pane, down: HEAD } });
     this.pages = new Menu("pages", cx);
     this.places = new Menu("place", cx);
     this.projects = new Menu("projects", cx);
@@ -281,10 +279,8 @@ export class PageBar {
           this.width = size.width / (settings().zoom ?? 1);
           cx.notify();
         })
-        .child(this.light)
-        // Herdr fades a pane you aren't in by its layout's `veil`, and not the row over it, so the light would be cut in two there.
-        .when(!focused && !zoomed, (e) => e.child(div().absolute().inset_0().bg(at(t.background, VEIL))))
-        .child(row)
+        // Herdr fades a pane you aren't in by its layout's `veil`, and not the row over it.
+        .child(row.when(!focused && !zoomed, (e) => e.opacity(1 - VEIL)))
         .when(Boolean(zoomed), (e) =>
           e.child(
             iconButton(
@@ -431,7 +427,7 @@ export class PageBar {
       div()
         .max_w(PROJECT)
         .truncate()
-        .text_color(this.projects.open ? t.foreground : underLamp(t))
+        .text_color(this.projects.open ? t.foreground : t.muted)
         .child(name ?? ALL),
       [{ ...row("all", ALL, null), line: true }, ...active().map((one) => row(one, one, one))],
       { width: 210, tint: name && t.selected, tip: "Which project the pages and the Inbox show" },
@@ -584,7 +580,7 @@ export class PageBar {
         .cursor_pointer()
         .text_size(TEXT)
         .font_medium()
-        .text_color(doc.on || doc.asks || lifted ? t.foreground : underLamp(t))
+        .text_color(doc.on || doc.asks || lifted ? t.foreground : t.muted)
         .when(!title, (e) => e.bg(boxed ? page : lifted ? liftedTab(t) : lookOf(t).tab.rest))
         // Off the row, it has the edge of everything that floats.
         .when(lifted, (e) => e.child(div().absolute().inset_0().rounded(corner).border_1().border_color(rim)))
@@ -928,7 +924,7 @@ export class PageBar {
         .gap(6)
         .items_center()
         .when(asking, (e) => e.child(rowMark(t, "blocked")))
-        .when(!asking, (e) => e.text_color(underLamp(t)))
+        .when(!asking, (e) => e.text_color(t.muted))
         .child(`+${out.length}`),
       rows.map((doc) => ({
         id: `tab-list-${doc.key}`,

@@ -253,6 +253,8 @@ const nowChip = (t, words, first) =>
     .child(words);
 // What HQ is doing keeps this much of its line, about five words, before "shipped today" is shortened to fit beside it.
 const SAYS_PX = 200;
+// And from this much "1 shipped" is there at all, beside "Stay a minute."
+const SHIPPED_FROM_PX = 184;
 const LAUNCHES_MS = 350; // The card has come in by then.
 // Its id, and how far its press area reaches past its words: as near the row's edge as its bottom, short of HQ's own mark over it.
 const SHIPPED = "hq-shipped",
@@ -1034,7 +1036,7 @@ export class AgentList {
       says = [`${shipped} shipped today`, `${shipped} shipped`].find(
         (words, i) => i === 1 || room - wide(words) - GAP >= SAYS_PX,
       );
-    if (!shipped || room < STEPS_FROM_PX) return null;
+    if (!shipped || room < SHIPPED_FROM_PX) return null;
     // Taller than its line by what the row has free around it, with the words where they were.
     const el = h_flex()
       .id(SHIPPED)
@@ -1131,7 +1133,7 @@ export class AgentList {
   // The same over the words in Activity's heading, for when no row of HQ's in sight has it (`shippedToday`).
   shippedAlone(t, id, el, how) {
     const hasHq = this.current(terminals()).list.some(
-      (a) => this.isHq(a) && !this.isFolded && this.roomIn(a).room >= STEPS_FROM_PX,
+      (a) => this.isHq(a) && !this.isFolded && this.roomIn(a).room >= SHIPPED_FROM_PX,
     );
     return hasHq || this.within || !this.work?.shipped?.length ? el : this.shippedOver(t, id, el, how);
   }

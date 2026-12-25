@@ -102,7 +102,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   two minutes at most: the fog drifts, the cars drive and those at work work. It stops where it is, so nothing ever appears or goes (`town-moves.js`). That needs a clock of its
   own, since a mark that turns follows one of Herdr's that no panel can read or hold. A step draws only the fog's view and the crew's, which has the cars too, seven times a
   second, and at rest there's no timer. `canMove` says when it may: not with less motion asked for or behind another window, and none starts during
-  a scroll, a slide, or while the Inbox's light swells. To stop it, have `canMove` say false.
+  a scroll or a slide. To stop it, have `canMove` say false.
 - **A day with more than yesterday** has a rocket on the card, which goes up from behind the hills as the card opens, and again at a press on the sky.
 - **The dot on a part that changed** comes from `activity ask <number> live "…" --on <part>`. `shared/changed-parts.js` lists the parts that can have
   one and picks which do, the sidebar shares them, and `shared/changed.js` draws the dot. Resting on it says what changed, and a press opens its
@@ -324,19 +324,29 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **Only the main button has depth** (`solidButton` in `buttons.js`, drawn by `metal.js`, and Send in the Inbox): a steel rim whose face goes down when it's
   pressed, with a light where the pointer is. So depth means "this is the one to press", and every other button is flat, one that's off too. One
   group has one, and where many show at once the first has it and the rest are flat, as on Home. Its width is its words', so it's drawn from pieces that stretch (`stretched` in `shapes.js`).
-- **Red light means something needs you, and any other light is only the time of day** (`lamp.js`): one soft light with the same shape on Home, the Docs list and the sidebar's Inbox. It hangs from the top edge and lights that line too, is brightest over the first words, and is gone before the far end, so it never ends at a pane's round corner. A light of the day changes a page three quarters as much as the red does (`strength` in `draw-light.mjs`): as strong as the red, it left the red saying nothing. Herdr cuts a panel off at its pane's border, so the line over a page can't be colored itself, only the pixel under it. It turns from red to the day's light at
-  once, with nothing that moves: a wave as you finished looked like a radar, and a second of melting had three times as many long frames on a busy PC. An open doc, a scrolled page and a page under an enlarged picture have none.
-  Nothing in the sidebar may paint the plain background over that light, or it has a dark band (Tommy, 12/24): a list there says with `lit` how far down the light is behind it, and its end fades only past that (`shared/scroll-bar.js`). Only the strip that hides rows under Agents' heading still does, where the light has all but ended.
-  Each goes by the words under it, so the Inbox can be red for an agent's question while the Docs list, where no doc needs you, has the light of the day.
-  The colors and the times are data in one place (`day-light.js`), by when the sun is up on that date (`sun.js`). To change one, change it there and run `node herdr-app/draw-light.mjs`. The tests hold what has to stay true: no time of
-  day is near the red, the words over it read at 4.5 to 1 or more, and it turns in small steps, at most twenty an hour, that draw only the light. Small gray words that can stand in it take `underLamp`.
-  Each light is a full-color picture, made once and stretched, and only how much of each one shows ever changes: Herdr draws a one-color svg anew at each size, which stopped the window for 430ms. A page and the row over it are two mods,
-  so each draws its part of the one light, in a view of its own, from what `sayLight` says. Whoever sees first that the day has turned tells the others (`turnDay`).
-- **Something new that needs you brings the Inbox's red up once** (`tc-side/swell.js`), for under two seconds, in steps that draw only the light's own view. Never on a loop, and not with less motion asked for, in a hidden window or a folded sidebar. To stop it,
-  have its `look` return at once. Only the Inbox does it, since it's in sight on every page.
+- **One light stands behind the whole window and says how things stand** (`shared/window-light.js`), from the top left: red while something needs you, green for seven seconds as you settle the
+  last of it, then a faint warm white with no hue of its own, since a warm one is near the red and a cool one near the green. Only the Inbox knows, so only it says so (`lights` in `tc-side/inbox.js`,
+  told as `LIGHT`), and the red dot and the count say the same without color. It changes at once and only as that changes, with nothing that moves: a wave looked like a radar, and a second of
+  melting had three times as many long frames on a busy PC.
+  Its colors, its shape and its strength are numbers in one place (`shared/light-colors.js`): change one there and run `node herdr-app/draw-light.mjs`, which makes the three pictures again. They're pictures
+  since Herdr has no shaders and draws a one-color svg anew at each size, which stopped the window for 430ms.
+  Nothing can lie behind all of Herdr's panels, so each block draws its own part of the light at its place in the window: the sidebar's and the row of tabs. It's never behind a page you read.
+- **With Pane gaps on, the sidebar is one raised panel in the window's frame** (`shared/frame.js`). It's four blocks of two mods, so each wraps what it draws in `sidePanel`, which draws its slice of
+  the light, the panel over it and the line around that. `insideOf` in `shared/sidebar.js` says how wide what's in it is. The panel is `t.chrome` and the frame `t.canvas`; the panel lets some of the light
+  through at its top and none from 330px down. Nothing in the sidebar may paint the plain background over that, or it has a dark band (Tommy, 12/24): a list says with `lit` how far down the light
+  is behind it, and its end fades only past that (`shared/scroll-bar.js`). Small gray words up there take `onLight`.
+- **A pane shades the last 8px of the light beside it**, down to the frame's plain color (`shadeOver`, `shadeBeside`), since Herdr fills what a pane's
+  round corner leaves with one color, and the light would end there in a hard edge.
+- **Everything filled along the window's top is as tall and as high**: the page you're on, the open tab, Files and Changes (`buttonTall`).
+- **Herdr says how tall a block is with no gaps**, whatever Pane gaps makes of it, so where something starts in the window comes from `panesAt` and
+  `listsAt` in `shared/sidebar.js`, never from a block's own `size`.
+- **The bright line** along the top of the panel and of the tabs is the one crisp edge the light has (`brightLine`). Its color is worked out from what's behind it, so it's as easy to see in red, green
+  and calm, in every theme: about 4 to 1 in dark and 3 to 1 in light. Nothing else in the window has a lit edge, or it stops being the light's.
+- **A pane is a card with no outline**, since its shade tells it from the frame, and the ones you aren't in are a quarter fainter: `VEIL` in `make-layout.mjs`, and the same number in `shared/page-bar.js` for the row
+  over a page, which Herdr doesn't fade. `pane_edge` in a theme is the page's own color, but for one so black that its frame can't be darker, where it's a hairline.
 - **To have something small change brightness for as long as it likes, turn a wheel behind a slot**: an svg whose strength goes up and down around it, seen through a box a few px tall, never looks like it turns, and `spin` is the only motion
   drawn without the panel around it. That holds in a panel's own view alone. The Inbox's embers glowed that way on 12/24 (`git log -- herdr-app/mods/tc-side/embers.js`).
-- **A scrolled page melts into its row** (`PageEdge` in `lamp.js`), with no line, and each page draws that edge and not itself as it leaves its top.
+- **A scrolled page melts into its row** (`shared/page-edge.js`), with no line, and each page draws that edge and not itself as it leaves its top.
 - **An agent that finishes has a moment, and only from the real event** (`finish.js`): in front of you, its ring turns into a bead that cools to green, once. One that ended
   while Herdr wasn't in front has only its check, since Tommy found a light that stays on too much (12/23). The check stays until you've opened it. The agent you have open has neither, since you're watching it. Herdr says "done" of one with
   no tab, like what HQ runs, for as long as it rests, so there `focused().terminal` is what says you've opened it. A private window is never in front, so there none plays.
@@ -357,6 +367,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   list: swap a line there for another file of the extension, and the next install makes it and takes the old one away. A color that can't be read in our panels is moved
   lighter or darker there by its contrast, so change how they're mapped in `convert`, never a made file. Settings shows about 13 letters of a name, in the order of the
   alphabet. The one you use stays when it leaves the list, since Herdr doesn't open a layout whose theme is gone.
+  In a dark one no big surface is lighter than the theme's own darkest, and what's behind words keeps only a hint of its color (`calmed` and `backdrop` there): Arc Reversed's blue made a mud of the red
+  light, and Tommy picks a dark theme for its dark. What needs you is a true red in each, never the theme's orange.
 - **A step of the work has one set of names and one drawing.** The names are in `shared/steps.js`, and `shared/steps-view.js`
   draws them wherever they show: five marks on a line that fills in up to the one the work is at. A green dot is done, a ring in the
   state's color is where it's at, a disc with an × is where it went wrong, a small faint dot is ahead, planned or not, and a hollow one was
@@ -657,6 +669,7 @@ Every part can be left out. To change something:
 - **A panel of your own:** a folder `herdr-app/mods/<name>` with a `main.js` and a `mod.json` of `{ "place": "none" }`, then its name
   in `panels`. A name that doesn't start with `tc-` never meets one of ours. It can import from `./shared/` as ours do, so
   it looks like the rest, and it's hidden while the sidebar is folded.
+  With Pane gaps on, put what it draws in `sidePanel` from `./shared/frame.js`, at its `y` in the window, and it's part of the sidebar's raised panel; without, it goes from edge to edge.
 - **Colors:** a theme file of its own in `herdr-app/themes`, picked in the theme menu.
 - **What a month may cost:** `herdr-app do "tc-docs.budget=300 month"`, kept on each computer.
 - **Where pages open:** the button at a page's top right, kept on each computer.

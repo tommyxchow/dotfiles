@@ -690,6 +690,12 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   Working and Finished, and a section's name is brighter than a group's, which
   Decided and Reads in the Inbox are too. The foot still has no line, since the
   hills end there. Don't take these out again for being lines.
+  Later that day gaps got a frame of their own (392a): the sidebar is a raised
+  panel in it and the tabs one rounded box, with the light behind both. The
+  tabs' row is 8 taller for it, a pane has no outline, and its corners are 8
+  round and not Herdr's 11, since the corner of one beside the light is filled
+  with one plain color. With no gaps all is joined as before, with the light
+  behind the sidebar and the tabs.
 - **A session alone in its tab has one row over it, not two (2026-12-24).** The
   strip under the tabs had the same icon, name, mark and × as the open tab. Now
   only the panes of a split have it (`lone` in `make-layout.mjs`), and the

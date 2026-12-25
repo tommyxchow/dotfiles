@@ -44,7 +44,7 @@ test("a number on a page's button says what waits there, in its color, and no bu
   assert.deepEqual(widths(busy), widths(quiet));
   assert.deepEqual(dots(busy), ["activity"], "beside a number there's no dot");
   const inked = (id) =>
-    findAll(button(busy, id), (n) => style(n, "text_color") === (id === "agents" ? t.needs_words : t.unread_words));
+    findAll(button(busy, id), (n) => style(n, "text_color") === (id === "agents" ? t.needs_count : t.unread_words));
   assert.ok(inked("agents").length && inked("docs").length);
   assert.deepEqual(
     PAGES.map(({ id }) => style(button(busy, id), "accessibility_label")),
@@ -75,4 +75,25 @@ test("the button of the page you go to is filled in the first draw, where it is,
   }
   host.state.focused = { tab: "other", pane: "q" };
   assert.deepEqual(filled(), []);
+});
+
+test("the row and the part under it agree on which of them has the pages, at every width, with gaps too", async () => {
+  const { pagesPlace } = await loadMod("../shared/page-buttons.js"),
+    { insideOf, rowStart } = await loadMod("../shared/sidebar.js"),
+    mac = { platform: "macos", titlebar: "none", fullscreen: false, visible: true };
+  for (const pane_gaps of [false, true])
+    for (const window of [undefined, mac])
+      for (let px = 160; px <= 480; px += 4) {
+        host.reset({
+          ...(window && { window }),
+          layoutOptions: { pane_gaps },
+          layout: { id: "root", traffic_lights: [15, 20.5], children: [{ id: "sidebar", size: { px } }] },
+        });
+        const drawn = pageRow(theme(), insideOf(px)),
+          last = Math.max(
+            ...PAGES.map(({ id }) => style(find(drawn, `page-${id}`), "left") + style(find(drawn, `page-${id}`), "w")),
+          );
+        if (pagesPlace() === "top") assert.ok(rowStart() + last < insideOf(px), `gaps ${pane_gaps}, ${px} wide`);
+        else assert.ok(window || (pane_gaps && px < 200), "on Windows only the narrowest panel has no room");
+      }
 });

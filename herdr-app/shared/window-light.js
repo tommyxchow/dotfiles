@@ -1,0 +1,150 @@
+// The one light behind the window's panels, from the top left. It says how things stand: red while something needs you, green for a moment as you
+// settle the last of it, and a faint warm white the rest of the time. All that ever changes is which of the three shows, at once and only as
+// that changes, so nothing moves while all is calm.
+//
+// Herdr has no shaders, and nothing can lie behind all of its panels. So each light is a picture, made once (draw-light.mjs), and each block draws
+// its own part of it, at its place in the window: the sidebar's and the row of tabs. What stands before it is in frame.js.
+
+import { div, image, svg } from "gpui-kit";
+import { FRAME } from "./folded.js";
+import { isDark, mix, contrast } from "./look.js";
+import { across, at as part, box, down, solid } from "./shapes.js";
+import { LIGHTS, LINES, MIDDLE, TALL, WIDE, strengthAt } from "./light-colors.js";
+import { panesAt } from "./sidebar.js";
+import { tell, told, wake } from "./tell.js";
+
+export const LIGHT = "tc.light";
+// How things stand, which only the Inbox can tell, or null while the agents are still being read.
+export const lightNow = () => told(LIGHT) ?? null;
+export function sayLight(stands) {
+  if (lightNow() === stands) return;
+  tell(LIGHT, stands, { quiet: true });
+  wake(LIGHT); // Each block that has some of it (`hear`), and no page, since none shows it.
+}
+
+const themeOf = (t) => (isDark(t) ? "dark" : "light");
+
+// The part of it a block has, whose top left corner is at `x`, `y` in the window.
+export const windowLight = (t, { x = 0, y = 0 } = {}, stands = lightNow()) =>
+  div()
+    .absolute()
+    .inset_0()
+    .overflow_hidden()
+    // All three are there from the start, so none has to be made at the moment it shows.
+    .children(
+      Object.keys(LIGHTS).map((id) =>
+        image(`mods/tc-docs/light-${id}-${themeOf(t)}.svg`)
+          .absolute()
+          .top(-y)
+          .left(-x)
+          .w(WIDE)
+          .h(TALL)
+          .opacity(id === stands ? 1 : 0),
+      ),
+    );
+
+// Small gray words that stand in it, in the Inbox's heading, where the usual gray is too faint.
+export const onLight = (t) => mix(t.muted, t.foreground, 0.7);
+
+// ---- where the panes begin
+
+// A pane stands before the light and shades the last of the gap beside it, down to the frame's plain color. So the light never ends in a hard edge
+// at one: Herdr fills what a pane's round corner leaves, and the frame on its far side, with that one color.
+// `over` is the whole strip over the panes, and `beside` the one at the sidebar's right, from the corner where the two meet down to where the light ends.
+export const shadeOver = (t, wide) => solid(box(0, 0, wide, FRAME, 0), down(part(t.canvas, 0), t.canvas));
+export function shadeBeside(t, y) {
+  const at = panesAt(),
+    tall = TALL - at;
+  return div()
+    .absolute()
+    .top(at - FRAME - y)
+    .right(0)
+    .w(FRAME)
+    .h(tall + FRAME)
+    .child(svg("mods/tc-docs/light-corner.svg").absolute().top(0).left(0).size(FRAME).text_color(t.canvas))
+    .child(
+      div()
+        .absolute()
+        .top(FRAME)
+        .left(0)
+        .w(FRAME)
+        .h(tall)
+        .child(solid(box(0, 0, FRAME, tall, 0), across(part(t.canvas, 0), t.canvas))),
+    );
+}
+
+// ---- the bright line
+
+// How clear it is against what's behind it. It's worked out from that, so it's as easy to see in each of the three and in every theme.
+const CLEAR = { dark: 4, light: 3 };
+const lines = new Map();
+export function lineColor(t, stands, behind) {
+  const theme = themeOf(t),
+    key = [stands, behind, theme].join();
+  if (!lines.has(key)) {
+    const [color] = LIGHTS[stands][theme],
+      weak = contrast(color, behind) < CLEAR[theme],
+      end = weak ? LINES[theme][stands] : behind,
+      far = (one) => (weak ? contrast(one, behind) < CLEAR[theme] : contrast(one, behind) > CLEAR[theme] * 1.1);
+    let line = color;
+    for (let by = 0; by <= 1 && far(line); by += 0.02) line = mix(color, end, by);
+    lines.set(key, line);
+  }
+  return lines.get(key);
+}
+// How strong it is along the window: it comes up from the left, is brightest under the light and is gone before the tabs end.
+const RISE = [10, 110],
+  FALL = [330, 1150];
+const soft = (share) => share * share * (3 - 2 * share);
+const along = (x) =>
+  soft(Math.max(0, Math.min(1, (x - RISE[0]) / (RISE[1] - RISE[0]), (FALL[1] - x) / (FALL[1] - FALL[0]))));
+const STEPS = 12,
+  CORNER = 64; // It goes out toward a box's round corner, as slowly from one box as it comes in on the next.
+// Along the top edge of a box that goes from `from` to `to` in the window, drawn in a block that starts at `x`, `y`. `ground` is the color behind the
+// light, or before it where the light is seen through `covers` of that.
+export function brightLine(t, { from, to, y = 0, x = 0, ground, round = 0, covers = 0 }, stands = lightNow()) {
+  if (!stands || to - from < 2 * CORNER) return null;
+  const [color, strong] = LIGHTS[stands][themeOf(t)],
+    line = lineColor(t, stands, mix(ground, color, strengthAt(MIDDLE.x, y, strong) * (1 - covers))),
+    end = Math.min(to, FALL[1]),
+    ends = (at) =>
+      round ? soft(Math.max(0, Math.min(1, (at - from - round / 2) / CORNER, (to - round / 2 - at) / CORNER))) : 1,
+    // Corners are finer than the rest, so its steps are closer there.
+    stops = [
+      ...new Set(
+        [
+          from,
+          ...[0.25, 0.5, 0.75, 1].map((s) => from + round / 2 + CORNER * s),
+          ...Array.from({ length: STEPS + 1 }, (_, i) => from + ((end - from) * i) / STEPS),
+          ...[1, 0.75, 0.5, 0.25, 0].map((s) => to - round / 2 - CORNER * s),
+          to,
+        ].map(Math.round),
+      ),
+    ]
+      .filter((at) => at >= from && at <= end)
+      .sort((a, b) => a - b);
+  return div()
+    .absolute()
+    .top(y)
+    .left(from - x)
+    .w(end - from)
+    .h(1)
+    .children(
+      stops.slice(1).map((next, i) => {
+        const at = stops[i],
+          wide = next - at;
+        return div()
+          .absolute()
+          .top(0)
+          .left(at - from)
+          .w(wide)
+          .h(1)
+          .child(
+            solid(
+              box(0, 0, wide, 1, 0),
+              across(part(line, along(at) * ends(at)), part(line, along(next) * ends(next))),
+            ),
+          );
+      }),
+    );
+}

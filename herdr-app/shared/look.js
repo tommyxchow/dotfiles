@@ -128,6 +128,11 @@ const approved = (t) => {
     // shadow. What lies flat never has it.
     line: `${tint}2e`,
     rim: `${tint}${dark ? "3a" : "2e"}`,
+    // The capsule the tabs lie in, which floats in the frame, and its edge.
+    cap: dark ? mix(t.chrome, tint, 0.045) : "#ffffff",
+    capLine: `${tint}${dark ? "21" : "1f"}`,
+    // Around the sidebar's panel, which is told from the frame by its shade first.
+    panelLine: `${tint}${dark ? "17" : "14"}`,
     rule: step(dark ? 0.2 : 0.22),
     // The line a timeline's icons sit on: a detail this thin needs more than a rule across the page does.
     thread: step(dark ? 0.34 : 0.36),
@@ -188,6 +193,9 @@ const today = (t) => ({
   faint: t.dim,
   line: t.border,
   rim: t.border,
+  panelLine: t.border,
+  cap: t.chrome,
+  capLine: t.border,
   rule: t.border,
   thread: `${t.dim}80`,
   card: t.hover,
@@ -334,13 +342,14 @@ export const codeColors = (t, tinted = false) => ({
 export const tipFill = liftedTab;
 // A color of words on another fill than the ones it was picked for: itself where it can be read there, or else just as much brighter as that
 // takes in dark, which keeps its hue, and past its brightest moved toward the plain ink. `fill` can be see-through, over `under`.
+export const contrast = (a, b) => {
+  const [low, high] = [lightness(a), lightness(b)].sort((x, y) => x - y);
+  return (high + 0.05) / (low + 0.05);
+};
 const READS = 4.5;
 export function inkOn(t, color, fill, under = fill) {
   const ground = fill.length > 7 ? mix(under, fill, parseInt(fill.slice(7, 9), 16) / 255) : fill;
-  const reads = (one) => {
-    const [low, high] = [lightness(one), lightness(ground)].sort((a, b) => a - b);
-    return (high + 0.05) / (low + 0.05) >= READS;
-  };
+  const reads = (one) => contrast(one, ground) >= READS;
   if (reads(color)) return color;
   const most = Math.max(1, ...parts(color)),
     brightest = isDark(t)

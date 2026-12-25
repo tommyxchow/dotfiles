@@ -311,7 +311,7 @@ test("the row has the same space on every side, folded too", async () => {
     line = 1;
   const tall = blocksTall(false)["sidebar-footer"] - line,
     over = (tall - style(at("usage"), "h")) / 2;
-  assert.deepEqual([over, style(row, "px"), style(at("sheet-settings"), "size")], [8, 8, 28]);
+  assert.deepEqual([over, style(find(row, "sidebar-foot"), "px"), style(at("sheet-settings"), "size")], [8, 8, 28]);
   const folded = (await foot({ width: 48 })).draw(),
     cells = findAll(folded, (el) => /^(ring-\w+|sheet-machines|sheet-settings)$/.test(el.elementId ?? "")).map((el) =>
       style(el, "h"),

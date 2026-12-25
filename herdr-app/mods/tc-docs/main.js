@@ -424,7 +424,8 @@ import {
   shorten,
   sideFrame,
 } from "./docs-skeleton.js";
-import { HEAD as HEAD_TALL, Light, MELTS, PageEdge, drawLight, headlineColor, sayLight } from "./shared/lamp.js";
+import { HEAD as HEAD_TALL, MELTS, PageEdge } from "./shared/page-edge.js";
+import { LIGHT } from "./shared/window-light.js";
 import { SINCE as LOOKED } from "./shared/new-since.js";
 import { quoted } from "./shared/notice.js";
 import { glow } from "./glow.js";
@@ -785,7 +786,6 @@ export default class Docs extends View {
         this.handle.focus(),
       );
       this.rowViews = new RowViews(); // The list's.
-      this.lamp = cx.new(Light, { own: { pane: () => this.me ?? this.wasIn, down: 0 } });
       const page = this;
       this.edge = cx.new(PageEdge, {
         own: {
@@ -1001,7 +1001,7 @@ export default class Docs extends View {
     }
     for (const dir of folders()) cx.spawn((cx) => this.watch(dir, cx));
     if (this.row) {
-      hear(this, cx, [...PAGE_COUNTS, SHOWS], (cx) => cx.notify()); // The buttons are its own while the sidebar is folded.
+      hear(this, cx, [...PAGE_COUNTS, SHOWS, LIGHT], (cx) => cx.notify()); // The buttons are its own while the sidebar is folded.
       this.keepUp(cx);
       cx.timer.every(1000, (cx) => this.loadAgain(cx));
       return;
@@ -3517,7 +3517,6 @@ export default class Docs extends View {
     if (this.docs && ++this.stays > STAYS) nameTab(this.me, page);
   }
   isIn(pane) {
-    if (pane !== this.me) drawLight();
     const first = !this.me;
     this.me = pane;
     this.at = tabOf(pane);
@@ -6472,11 +6471,6 @@ export default class Docs extends View {
             .w(column + edge + pad)
             .child(el),
         );
-    const red = all.needs.length > 0;
-    this.light = {
-      on: known,
-      needs: red,
-    };
     this.sections = ["top", ...parts.map(({ key }) => key)];
     if (some && !searching && !this.error)
       this.lastList = {
@@ -6527,7 +6521,7 @@ export default class Docs extends View {
                       .text_size(big)
                       .line_height(1.15)
                       .font_semibold()
-                      .text_color(known ? headlineColor(t, red) : t.foreground)
+                      .text_color(t.foreground)
                       .child(pretty(title))
                       // In the column the list's marks hang in.
                       .when(known, (e) =>
@@ -9234,26 +9228,6 @@ export default class Docs extends View {
     return view?.from ? view.id : null;
   }
 
-  // Behind all of the page its light (lamp.js), and over it the edge by which a scrolled page melts into its row. Each is a view of its own.
-  behind(cx) {
-    // Not in a draw, and only when it's another, since the page is drawn a lot more often than its light turns.
-    const says = this.lightNow();
-    if (this.me && JSON.stringify(says) !== this.lightSaid) cx.timer.after(0, () => this.followLight());
-    this.followEdge(cx);
-    return this.lamp;
-  }
-  // Goes out as the page is scrolled, since the row over it can't scroll along, and words would come under it there. Saying it draws the light alone.
-  followLight() {
-    if (!this.me) return;
-    const says = this.lightNow();
-    this.lightSaid = JSON.stringify(says);
-    sayLight(this.me, says);
-  }
-  lightNow() {
-    const { on, needs } = this.light ?? {};
-    // An enlarged picture covers the page, and the row over it would be lit alone.
-    return on && !this.isDown() && this.zoomed?.phase !== "open" ? { on, needs, width: this.width } : null;
-  }
   // An enlarged picture covers the page, so there's nothing under the row then.
   isDown() {
     const scroll = this.scrollOf(this.here());
@@ -9265,7 +9239,6 @@ export default class Docs extends View {
     if (key === this.edgeKey) return;
     this.edgeKey = key;
     cx.timer.after(0, (cx) => {
-      this.followLight();
       cx.notify(this.edge);
       if (this.doc()) cx.notify(); // Its "Back to the top" comes and goes at the same place.
     });
@@ -9367,9 +9340,6 @@ export default class Docs extends View {
     this.resting.waits = false;
     const doc = this.doc();
     const menu = () => this.menus().find((one) => one.open);
-    // First, since each page that has a light says so as it's drawn.
-    if (covered) this.followEdge(cx);
-    else this.light = null;
     const shows =
       this.width <= 0 || this.unsure()
         ? null
@@ -9421,8 +9391,8 @@ export default class Docs extends View {
                       ? this.logPage(t, cx)
                       : this.rowViews.drawing(cx, () => this.list(t, cx), this.rowsInSight()),
                 );
+    if (shows || covered) this.followEdge(cx);
     if (this.pairs.views.views.size && (!doc || covered)) this.pairs.views.leave(cx);
-    if (this.here() === HOME) this.light = this.home.light;
     return this.withRow(
       v_flex()
         .id("docs")
@@ -9507,7 +9477,7 @@ export default class Docs extends View {
               ]
             : [],
         )
-        .children(shows ? [this.behind(cx), ...this.motion.arriving(shows), this.edge] : [])
+        .children(shows ? [...this.motion.arriving(shows), this.edge] : [])
         .child(this.code.ruler(cx))
         // Over the edge, which would fade its top.
         .when(Boolean(doc && !covered && this.search.open), (e) => e.child(this.findBar(t, doc)))

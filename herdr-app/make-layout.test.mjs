@@ -46,7 +46,7 @@ test("the Inbox starts at the top edge of the pane beside it with gaps and witho
   }
 });
 
-test("with no gaps the sheet is square, fills the window and has a line beside the sidebar, and gaps take that back", () => {
+test("with no gaps the sheet is square, fills the window and has a line beside the sidebar, and with gaps its panes are cards in the frame", () => {
   const from = main(),
     look = (id, node = tcLayout(from, "0.1.20")) =>
       node.id === id ? node : (node.children ?? []).map((child) => look(id, child)).find(Boolean);
@@ -75,8 +75,13 @@ test("with no gaps the sheet is square, fills the window and has a line beside t
   );
   assert.deepEqual(
     set.on.main,
-    { background: "chrome", content: { pane: { gap: 8, focus: { width: 1, color: "input" } } } },
-    "Herdr's own patch stays, and the pane you're in has its line",
+    {
+      background: "canvas",
+      content: {
+        pane: { gap: 8, border: { width: 1, color: "pane_edge" }, focus: { width: 1, color: "pane_edge" } },
+      },
+    },
+    "Herdr's own patch stays, in the frame's color, and no pane has an outline",
   );
 });
 
@@ -91,6 +96,7 @@ test("the strip over each terminal is ours, the one you're in has no line around
     pane: {
       gap: 1,
       focus: { width: 1, color: "background" },
+      veil: 0.25,
       lone: false,
       header: { size: 30, content: { mod: "tc-pane" } },
     },

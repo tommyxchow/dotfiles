@@ -81,8 +81,10 @@ import { NEEDS, WORK } from "./shared/home-data.js";
 import { CARD_ENDS, CARD_ROOM, CARD_SIDE, CardParts, HoverCards } from "./shared/hover-card.js";
 import { limitBars } from "./shared/limit-bars.js";
 import { answeredCard, cardIcon, cardTop, docCard, questionCard } from "./shared/inbox-cards.js";
-import { DAY } from "./shared/day-light.js";
-import { headlineColor, lamp, pageEdge } from "./shared/lamp.js";
+import { FRAME, ROUND } from "./shared/frame.js";
+import { pageEdge } from "./shared/page-edge.js";
+import { at } from "./shared/shapes.js";
+import { brightLine, windowLight } from "./shared/window-light.js";
 import { CARD_RADIUS, ICON, RADIUS, TEXT, WORDS_TALL, isDark, lookOf, nested, raised } from "./shared/look.js";
 import { taught } from "./shared/lessons.js";
 import { pageOf as docOf } from "./shared/markdown.js";
@@ -131,16 +133,16 @@ import { tookLine } from "./shared/took-view.js";
 import { WORK_STATES, rowMark, stateMark, stepState } from "./shared/work-states.js";
 import { pretty } from "./shared/pretty.js";
 
-// A group's pictures, out of what the lamp is painted with: three wide ones and a tall one.
+// A group's pictures, out of the pictures of the window's light: three wide ones and a tall one.
 const SKIES = [
-  ["dawn-dark", 1600, 900, "The sky before the sun is up"],
-  ["midday-dark", 1600, 900, "At noon, with nothing in it"],
-  ["golden-dark", 700, 1200, "The last hour of sun, taller than the others"],
+  ["calm-dark", 1600, 900, "The light while nothing needs you"],
+  ["settled-dark", 1600, 900, "Just after the last thing was settled"],
+  ["needs-dark", 700, 1200, "While something needs you, taller than the others"],
   [
-    "dusk-dark",
+    "needs-light",
     1600,
     900,
-    "Just after it went down, with the first lights on along the shore and the hills behind them",
+    "The same in a light theme, where the color is thinner and the page around it does most of the work",
   ],
 ];
 // What `hc send` says of a session at a permission prompt.
@@ -1825,7 +1827,7 @@ const QUESTIONS = {
     }),
     // Drawings of ours stand in for a saved picture, since a panel draws only what's in Herdr's folder.
     part("The thumbnail on an entry's card", (t) => {
-      const drawing = { image: "mods/tc-docs/light-midday-dark.svg", width: 398, height: 224, ground: null },
+      const drawing = { image: "mods/tc-docs/light-needs-dark.svg", width: 398, height: 224, ground: null },
         saved = (more) => ({
           dark: { big: drawing, small: { ...drawing, width: 135, height: 76 }, ...more },
           light: null,
@@ -2013,32 +2015,40 @@ const LIGHT = {
   name: "Light, and a page to read",
   parts: [
     part(
-      "The light: red while something needs you, else that of the time of day",
+      "The light behind the window: red while something needs you, green for a moment once it's settled, then calm",
       (t) => {
-        // On the shortest day, when each of these hours is wholly its light.
-        const HOURS = [7.3, 10, 12.5, 16, 17.3, 23],
-          at = (hour) => new Date(2026, 11, 21, 0, hour * 60).getTime(),
-          light = (id, says, { needs = false, now = at(12.5) } = {}) =>
-            div()
-              .relative()
-              .w(270)
-              .h(110)
-              .overflow_hidden()
-              .rounded(lookOf(t).corner)
-              .border_1()
-              .border_color(lookOf(t).rule)
-              .child(lamp(t, id, { on: true, needs, wide: 268 }, now))
-              .child(
-                div()
-                  .pl(36)
-                  .pt(14)
-                  .font_semibold()
-                  .text_color(headlineColor(t, needs, now))
-                  .child(says),
-              );
+        const light = (stands, says) =>
+          div()
+            .relative()
+            .w(270)
+            .h(110)
+            .overflow_hidden()
+            .rounded(lookOf(t).corner)
+            .bg(t.canvas)
+            .child(windowLight(t, {}, stands))
+            .child(
+              div()
+                .absolute()
+                .top(FRAME)
+                .left(FRAME)
+                .w(270)
+                .h(110)
+                .rounded(ROUND)
+                .bg(at(t.chrome, 0.6))
+                .px(16)
+                .pt(14)
+                .font_medium()
+                .child(says),
+            )
+            .children(
+              [brightLine(t, { from: FRAME, to: 330, y: FRAME, ground: t.canvas, round: ROUND }, stands)].filter(
+                Boolean,
+              ),
+            );
         return [
-          ...DAY.map(({ id, says }, i) => [says, light(`lamp-${id}`, "Nothing needs you", { now: at(HOURS[i]) })]),
-          ["Something needs you", light("lamp-needs", "2 things need you", { needs: true })],
+          ["Something needs you", light("needs", "Inbox 2")],
+          ["Just settled", light("settled", "Nothing needs you")],
+          ["Calm", light("calm", "Nothing needs you")],
           [
             "The top of a scrolled page",
             div()
@@ -2203,12 +2213,12 @@ const LIGHT = {
         make: (cx) => ({
           doc: {
             key: "pair",
-            blocks: docOf("![Before: the sky at noon](noon.svg) ![After: once the sun is down](dusk.svg)").blocks,
+            blocks: docOf("![Before: something needs you](red.svg) ![After: it's settled](green.svg)").blocks,
           },
           // Each sample is a view already, and Herdr stops one that makes more of them as it draws.
           pairs: Object.assign(new Pairs(none), { views: { part: (t, _key, draw) => draw(t) } }),
           frames: new Pictures(cx, none),
-          pictures: ["midday-dark", "dusk-dark"].map((name) => ({
+          pictures: ["needs-dark", "settled-dark"].map((name) => ({
             path: `mods/tc-docs/light-${name}.svg`,
             size: { width: 1600, height: 900 },
           })),

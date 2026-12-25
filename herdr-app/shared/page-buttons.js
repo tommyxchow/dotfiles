@@ -12,14 +12,14 @@ import { focused, layout, run } from "herdr";
 import { PLACES, pressPage } from "./docs-open.js";
 import { BETWEEN, CELL, GLYPH } from "./folded.js";
 import { count } from "./format.js";
-import { BESIDE, BREAK, GAP, NAME_IN, TALL, navButton, navFace, navStop } from "./nav-button.js";
+import { BESIDE, BREAK, GAP, NAME_IN, TALL, buttonTall, navButton, navFace, navStop } from "./nav-button.js";
 import { ICON, RAIL_W, ROW, TEXT } from "./look.js";
 import { isStill, lit } from "./motion.js";
 import { menuTall, openMenu } from "./open-menu.js";
 import { PAGES, shownPage, shownPages } from "./pages.js";
 import { SEARCH } from "./search.js";
 import { searchTip } from "./shortcut.js";
-import { DEFAULT_SIDEBAR_WIDTH, SIDEBAR, expanded, findNode, lightsRoom } from "./sidebar.js";
+import { DEFAULT_SIDEBAR_WIDTH, SIDEBAR, expanded, findNode, insideOf, rowStart } from "./sidebar.js";
 import { SLIDES, hush } from "./quiet.js";
 import { tellKept, toldKept } from "./tell.js";
 import { tipOn } from "./tip.js";
@@ -29,13 +29,12 @@ export const EDGE = 8;
 // Search and the fold button, right beside each other after the four, and what's between them and the last page. The four are
 // closer than that, so they read as one set with two tools after it.
 export const ENDS = 2;
-export { BREAK, TALL };
+export { BREAK, TALL, buttonTall };
 // All six give way together in the narrowest sidebar, down to this. On Windows that's enough at every width it has, so the
-// four never leave the row.
+// four never leave the row, but for the narrowest with Pane gaps on.
 const LEAST_BUTTON = 22;
 const needs = (button) => (PAGES.length + ENDS) * button + (PAGES.length - 1) * GAP + BREAK;
-// Where the row starts, so that Home's button is on the line the rows' under it start at, or after macOS's own buttons.
-export const rowStart = () => lightsRoom() || EDGE + 1;
+export { rowStart };
 // How wide search and the fold button are: the most that leaves each page as much. Even, or its icon would be half a pixel off.
 export function buttonPx(width) {
   let button = ROW;
@@ -44,9 +43,10 @@ export function buttonPx(width) {
 }
 
 export const sidebarWidth = () => findNode(layout(), SIDEBAR.id)?.size?.px ?? DEFAULT_SIDEBAR_WIDTH;
-export function pagesPlace(width = sidebarWidth()) {
+// `inside` is how wide what's in the sidebar is.
+export function pagesPlace(width = sidebarWidth(), inside = insideOf(width)) {
   if (!expanded(width)) return "column";
-  return rowStart() + needs(LEAST_BUTTON) + EDGE <= width ? "top" : "line";
+  return rowStart() + needs(LEAST_BUTTON) + EDGE <= inside ? "top" : "line";
 }
 
 // How many docs are unread, which only tc-docs can tell.
@@ -68,7 +68,7 @@ const waitsOn = (t, page) => {
   const [key, words, dot, says] =
     {
       docs: [UNREAD, t?.unread_words, t?.unread, (many) => count(many, "unread doc")],
-      agents: [STUCK, t?.needs_words, t?.needs, (many) => `${many} ${many === 1 ? "needs" : "need"} you`],
+      agents: [STUCK, t?.needs_count, t?.needs, (many) => `${many} ${many === 1 ? "needs" : "need"} you`],
       activity: [NEWS, null, t?.unread, () => "New since you last looked"],
     }[page.id] ?? [];
   const many = (key && toldKept(key)) || 0;
@@ -163,7 +163,7 @@ function pageButton(
     moves = (el) => el,
   } = {},
 ) {
-  const tall = inRow ? TALL : CELL,
+  const tall = inRow ? buttonTall() : CELL,
     id = `page-${page.id}`,
     here = page.id === shownPage(),
     up = here || shownPages().includes(page.id),
@@ -230,7 +230,7 @@ export const pageColumn = (t) => [
       .child(pageButton(t, page, { width: RAIL_W, glyph: GLYPH })),
   ),
 ];
-export const pageLine = (t, width = sidebarWidth()) => pagesAt(t, spots(width - 2 * EDGE - 1, false).all);
+export const pageLine = (t, width = insideOf(sidebarWidth())) => pagesAt(t, spots(width - 2 * EDGE - 1, false).all);
 
 // The page each view drew last, and in which tab.
 const drew = new WeakMap();
@@ -252,10 +252,14 @@ function pagesAt(t, all, { slides = null, named = false, fades = null } = {}) {
     .relative()
     .flex_1()
     .min_w(0)
-    .h(TALL)
+    .h(buttonTall())
     .children(
       all.map((spot, i) =>
-        moved(pageStop(t, PAGES[i], div().absolute().top(0).left(lefts[i]).w(spot.width).h(TALL)), "left", "width"),
+        moved(
+          pageStop(t, PAGES[i], div().absolute().top(0).left(lefts[i]).w(spot.width).h(buttonTall())),
+          "left",
+          "width",
+        ),
       ),
     )
     .children(

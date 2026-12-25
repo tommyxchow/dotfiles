@@ -7,7 +7,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, Popover, ScrollHandle } from "gpui-base";
-import { focused, machines, readTextFile, run, settings, window } from "herdr";
+import { focused, layout, machines, readTextFile, run, settings, window } from "herdr";
 import { terminals } from "./shared/one-read.js";
 import { onceADraw, oneRead, read as shared, TIMER, write as setShared } from "./shared/one-read.js"; // Herdr copies a value whole at each look.
 import { AskPictures } from "./ask-picture.js";
@@ -72,6 +72,7 @@ import { Checks } from "./did.js";
 import { openOut } from "./shared/outward.js";
 import { TURNS, bringBack, isPutAway, start } from "./shared/request-do.js";
 import { CHANGE, manyRow, opensLine, pickItems, pickRow } from "./shared/pick-rows.js";
+import { SIDEBAR, findNode } from "./shared/sidebar.js";
 import { Split, grownRoom, toggleSidebar } from "./sidebar.js";
 import { BETWEEN, CELL, GLYPH } from "./shared/folded.js";
 import { openList, openTour, slash } from "./shared/docs-open.js";
@@ -162,7 +163,6 @@ import { pastes } from "./shared/paste.js";
 import { goalOf } from "./work.js";
 import { TEXT, ROW, ICON, lookOf, nested } from "./shared/look.js";
 import {
-  HELD as AT_ONCE,
   Motion,
   NEXT,
   NO_FILL,
@@ -177,9 +177,8 @@ import {
 import { tipOn } from "./shared/tip.js";
 import { decidedOn } from "./shared/today.js";
 import { YOURS } from "./shared/work-states.js";
-import { dayKey, lamp, needsHue, reach, turnDay, underLamp } from "./shared/lamp.js";
+import { lightNow, onLight, sayLight } from "./shared/window-light.js";
 import { metal } from "./shared/metal.js";
-import { Swell } from "./swell.js";
 import { REVISIT, trade } from "./shared/row-end.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { down, staysDown } from "./shared/stays-down.js";
@@ -339,14 +338,16 @@ const check = (t, icon = CHECK) => svg(icon).size(ICON).flex_none().relative().t
 // In the fold arrow's place it's as thin as the arrows under it and 10 wide, since the bold one stuck out past them.
 const LEAD = "mods/tc-docs/check.svg";
 
+const needsAny = (answers) => answers.open + answers.requests.length > 0 || answers.missed.length > 0;
+export const SETTLED_MS = 7000; // How long the light is green.
+const LIT = 120; // How far down the Inbox the light can be seen (window-light.js).
+
 export class Inbox {
   constructor(cx, persist, split = new Split(), told = (_cx) => {}) {
     this.persist = persist;
     this.confetti = new Confetti();
-    this.swell = new Swell((cx) => {
-      const own = this.parts.views.get("light")?.entity;
-      if (own) cx.notify(own);
-    }, told);
+    this.wasRed = false; // For the green as the last of it is settled, and since when that's on.
+    this.settledAt = null;
     this.parts = new RowViews(); // Its rows too, so what the pointer does to one draws that one.
     if (persist) this.parts.ahead(cx, "inbox");
     this.onList = onView(cx);
@@ -453,7 +454,7 @@ export class Inbox {
     this.wasTyping = persist ? keeps.back() : null; // What was being typed as the sidebar was started over.
     if (!persist) return;
     this.rings = new Rings();
-    cx.timer.every(TICK_MS, () =>
+    cx.timer.every(TICK_MS, (cx) =>
       step("the Inbox's questions", () => {
         this.answering.renew();
         if (hqTerminal() && this.answering.waitsToHear()) this.hear();
@@ -465,6 +466,7 @@ export class Inbox {
         if (!loading() && this.board !== undefined) {
           this.ring();
           this.sayRests();
+          if (findNode(layout(), SIDEBAR.id)?.hidden) this.lightsAlone(cx);
         }
       }),
     );
@@ -1678,11 +1680,7 @@ export class Inbox {
   // Between draws only words that are due to be kept need it. Everything else that moves the box comes with a draw.
   tick(cx) {
     if (this.scroll.offset().y !== this.spinsAt) this.spinsSoon(cx); // Its bar moves it too, and says nothing.
-    turnDay();
-    const day = dayKey(),
-      light = this.parts.views.get("light")?.entity;
-    if (day !== this.day && light) cx.notify(light);
-    this.day = day;
+    if (this.settledAt || this.wasRed) this.lights(cx); // The green goes by itself, and comes once you can see it.
     if (this.wasTyping || this.own.rested) this.write(cx);
     const asked = this.shows();
     if (asked) this.openAsk(asked, cx);
@@ -1791,7 +1789,7 @@ export class Inbox {
     const cell = names.length
       ? railCell(t, "answer-count", card.open ? "" : `${TITLE}: ${firstFew(names)}`, count, card.open && grown(t)).when(
           !card.open,
-          (el) => el.bg(`${needsHue(t, true)}2e`),
+          (el) => el.bg(`${t.needs}2e`),
         )
       : answers.late.length && !card.open
         ? railCell(
@@ -2271,21 +2269,11 @@ export class Inbox {
   ring() {
     this.rings.look(this.comes(this.answers()), asksSame);
   }
-  // All that turns the Inbox red, for its light to come up once for each.
-  reds(answers) {
-    return [
-      ...[answers.only, ...answers.stopped]
-        .filter(Boolean)
-        .map(({ address }) => ({ key: `stopped ${address}`, returns: true })),
-      ...this.comes(answers),
-      ...answers.missed.map((_, i) => ({ key: `missed ${i}`, returns: true })), // What one says can change while it's there.
-    ];
-  }
   // Confetti once a day, as the last of several things that need you has left the list and its answer has really gone (confetti.js).
   celebrate(cx) {
     if (!this.persist) return;
     const answers = this.answers(),
-      needs = answers.open + answers.requests.length > 0 || answers.missed.length > 0;
+      needs = needsAny(answers);
     const items = [
       ...[answers.only, ...answers.stopped]
         .filter(Boolean)
@@ -2310,12 +2298,28 @@ export class Inbox {
     });
     this.known = !loading() && this.board !== undefined;
     this.red = needs;
-    if (this.known) this.swell.look(this.reds(answers), asksSame, !this.narrow, cx);
+    this.lights(cx);
     // Home, Docs and the line that says who's stuck until you answer hear of it at once, so none still says what this no longer does.
     const stands = [needs, ...items.map(({ key }) => key)].join("|");
     if (stands === this.stands) return;
     this.stands = stands;
     cx.timer.after(0, () => this.turned());
+  }
+  // With the whole sidebar hidden nothing here is drawn, and the row of tabs still has the light.
+  lightsAlone(cx) {
+    this.known = !loading() && this.board !== undefined;
+    this.red = needsAny(this.answers());
+    this.lights(cx);
+  }
+  // The light behind the window: red while something needs you, green for a moment as you settle the last of it, then calm. The moment starts
+  // once the window is in sight, or it'd be over before you're back.
+  lights(cx) {
+    if (!this.known) return; // Or it'd say all is clear while the agents are still being read.
+    if (this.red) Object.assign(this, { wasRed: true, settledAt: null });
+    else if (this.wasRed && window()?.visible !== false) Object.assign(this, { wasRed: false, settledAt: Date.now() });
+    if (this.settledAt && Date.now() - this.settledAt >= SETTLED_MS) this.settledAt = null;
+    const stands = this.red ? "needs" : this.wasRed || this.settledAt ? "settled" : "calm";
+    if (stands !== lightNow()) cx.timer.after(0, () => sayLight(stands));
   }
   // In views of their own, there also before anything plays, so what the pointer pushes draws the confetti and not the Inbox. The
   // glow hangs from the top and the confetti lies at the bottom, with Decided and what's worth a read closed under the heading.
@@ -2327,26 +2331,11 @@ export class Inbox {
       x: SIDES_PX / 2 + ICON / 2 + (this.checkLeads(this.answers()) ? 0 : ICON + GAP + TITLE_PX + 6), // The check's middle, wherever it stands.
       y: 1 + HEADING_TOP + ROW / 2,
     };
-    this.split.light = this.known ? reach(width) : 0; // Or it says all is clear while the agents are still being read.
+    this.split.light = LIT;
     const wide = () => div().absolute().left(0).right(0),
       part = (id, at, look, draw) =>
         this.parts.part(t, id, (t, cx) => div().relative().size_full().children(draw(t, cx)), at, { look });
     return [
-      // It hangs from the Inbox's own line and lights it (lamp.js). Not cut at the Inbox's end: its light goes on behind the parts under it.
-      part(
-        "light",
-        wide().top(0).h(HEAD_PX),
-        `${this.known} ${this.red} ${width} ${dayKey()} ${this.swell.on}`,
-        (t) => [
-          lamp(t, "inbox", {
-            on: this.known,
-            needs: this.red,
-            swell: this.swell.level(),
-            wide: width,
-            comes: AT_ONCE, // A fade would draw the whole sidebar at each step.
-          }),
-        ],
-      ),
       part("confetti", wide().bottom(1).h(box.high), this.confetti.looks(box), (t, cx) =>
         this.confetti.draw(t, box, Date.now(), cx),
       ),
@@ -2418,7 +2407,7 @@ export class Inbox {
         )
         .when(clear, (el) => el.child(check(t)))
         .children(harnessIcon(t, "inbox-quiet", app, true))
-        .child(div().min_w(0).truncate().text_color(underLamp(t)).child(words))
+        .child(div().min_w(0).truncate().text_color(onLight(t)).child(words))
     );
   }
 

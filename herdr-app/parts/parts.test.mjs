@@ -61,9 +61,11 @@ const NOT_ALONE = {
   "Glide, Finishes, Shine, HandOver, Placing, RowViews, Slides, KeepTyping, OwnWords, lights, shaded, tipRoom, scrollAnchor, outAtEnd, Wait, Waits":
     "nothing to see",
   "TabStrip, TabDrag, Counted, Gists, ActivityLog, LogReader, ChatCopy, Thumbs": "keeps what the parts draw",
-  "Light, PageEdge": "the light and the edge on the board, each as a page's own view",
+  sidePanel: "behind the whole sidebar, and the sample of the light has a box like it",
+  PageEdge: "the edge on the board, as a page's own view",
   PageRow: "the row over a page, drawn as the page's own",
   enlarges: "over a picture, only while a pointer is on it",
+  shadeBeside: "the last of the gap beside a pane, where the window's light ends",
   sectionLine: "between two of the sidebar's sections, which goes by the window's layout",
   scrollBar: "there only while a pointer is on what scrolls, and in a card taller than one gets",
   flare: "there only as something that failed comes in",

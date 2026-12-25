@@ -5,8 +5,9 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { layout, run } from "herdr";
 import { PAGES_OPEN, PAGES_TOP as TOP, blocksTall } from "./shared/folded.js";
-import { EDGE, TALL as BUTTON, pageColumn, pageLine, pagesPlace } from "./shared/page-buttons.js";
-import { findNode } from "./shared/sidebar.js";
+import { EDGE, TALL as BUTTON, pageColumn, pageLine, pagesPlace, sidebarWidth } from "./shared/page-buttons.js";
+import { sidePanel } from "./shared/frame.js";
+import { SIDEBAR, expanded, findNode, startOf } from "./shared/sidebar.js";
 
 const ID = "pages",
   UNDER = 6;
@@ -19,7 +20,12 @@ export function fitPages() {
   if (now !== undefined && now !== px) run("layout.resize", { id: ID, px });
 }
 
+// A slice of the sidebar's panel, as each of its parts is (frame.js).
 export function pagesRow(t) {
+  const width = sidebarWidth();
+  return sidePanel(t, { y: startOf(findNode(layout(), SIDEBAR.id), ID), width, narrow: !expanded(width) }, inRow(t));
+}
+function inRow(t) {
   const place = pagesPlace();
   if (place === "top") return div();
   return (

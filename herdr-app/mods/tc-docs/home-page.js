@@ -799,14 +799,6 @@ export class HomePage {
       },
     };
     const said = headlineOf(view.needs);
-    // What the lamp over it says (lamp.js).
-    this.light =
-      id === HOME && view.needs
-        ? {
-            on: true,
-            needs: said.needs,
-          }
-        : null;
     // Folding cards only makes sense where they were seen, and for ones known to be dealt with.
     if (id !== HOME || !view.needs || view.needs.stale) this.forgetLeaving(motion);
     // In the room over the headline, which a short page doesn't have. A view of its own, since what turns there would redraw the page.
