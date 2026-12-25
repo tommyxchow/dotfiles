@@ -71,6 +71,21 @@ export const sized = (id, tell) => (el) =>
 
 export const line = (text) => div().h(LINE_PX).line_height(`${LINE_PX}px`).truncate().child(text);
 
+// What a row here is called, a session or one of its pushes. Every name has one brightness, and one that needs you or went wrong is bold, as mail has what's
+// unread: three grays said nothing beside them of what they meant (Tommy, 12/25). `holds` is for one with words right after it: it's as wide
+// as it would be in bold at all times, by an unseen copy, so nothing moves as it turns.
+export const nameWords = (t, words, calls, { holds = false } = {}) => {
+  const its = () => div().h(LINE_PX).line_height(`${LINE_PX}px`).min_w(0).truncate(),
+    bold = () => its().font_semibold().child(words);
+  if (calls) return bold().text_color(t.foreground);
+  if (!holds) return its().text_color(t.foreground).child(words);
+  return div()
+    .relative()
+    .min_w(0)
+    .child(bold().invisible())
+    .child(its().absolute().inset_0().text_color(t.foreground).child(words));
+};
+
 // Between the parts of a heading.
 const BESIDE = 6;
 export const ARROW_PX = GAP + ICON;

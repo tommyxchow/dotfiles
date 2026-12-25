@@ -333,9 +333,10 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   `ROLES` in `look.js`, each with the color it takes in a theme that doesn't set it, and our theme files set them all, which
   `check-themes.mjs` checks. A test fails on a hue in a mod. A job with no name yet gets one, there and in each theme file. Only code, spaces,
   file icons and a doc's kind keep the terminal's colors, and a theme can name its own for code (`OPTIONAL` there), which Files, Changes and docs all take from `codeColors`.
-- **The sidebar rests until something needs you**: the name of a session, or of a piece of work, takes `nameColor(t, calls)` from `look.js`, which is full
-  brightness only for one that needs you, went wrong or is open. The line under it takes `faint`, or `muted` for those. An idle one's name is `muted`.
-  Spaces' names are bright only for the open one, and the Inbox is always at full brightness.
+- **A name in the sidebar has one brightness, and is bold only while it needs you or went wrong**: `nameWords` in `tc-side/parts.js` draws it, for a session, one in
+  the cloud and a piece of work. The line under it is `muted`, or red where it went wrong, and what's beside a name `faint`. The one that's open, a space too, has only its fill to say so.
+  Two places are never bold: the Inbox, where every row needs you, and Activity, which is what's over. Working, finished and idle had a gray each for two hours, and
+  Tommy read it as a mistake, since nothing there said what a gray meant (12/25). With words right after it, a name is as wide as in bold at all times, so none of them moves.
 - **The Bearded themes are made on each computer** (`herdr-app/bearded.mjs`), since their GPL-3.0 license keeps them out of this repo. `shared/bearded.js` is the
   list: swap a line there for another file of the extension, and the next install makes it and takes the old one away. A color that can't be read in our panels is moved
   lighter or darker there by its contrast, so change how they're mapped in `convert`, never a made file. Settings shows about 13 letters of a name, in the order of the

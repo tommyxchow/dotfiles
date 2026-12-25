@@ -1241,7 +1241,7 @@ export class SpaceList {
               .id(`name-${w.id}`)
               .min_w(tail.length > 0 ? Math.min(NAME_FLOOR_PX, textPx(shown, TEXT)) : 0)
               .truncate()
-              .text_color(on ? t.foreground : t.muted)
+              .text_color(t.foreground)
               .child(shown),
           )
           .children(tail),

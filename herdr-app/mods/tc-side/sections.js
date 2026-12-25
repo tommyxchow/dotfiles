@@ -18,6 +18,7 @@ import {
   heading,
   line,
   nameOf,
+  nameWords,
   sized,
 } from "./parts.js";
 import { COLUMN, answeredCard, cardIcon, cardTop } from "./shared/inbox-cards.js";
@@ -70,7 +71,7 @@ import { OUT_PX, outArrow } from "./shared/outward.js";
 import { tell, wake } from "./shared/tell.js";
 import { REVIEWS, REVIEW_ICON, reviewCard, waitSays } from "./shared/review-card.js";
 import { drawnPx, textPx, wordLines } from "./shared/lines.js";
-import { TEXT, ROW, ICON, lookOf, nameColor } from "./shared/look.js";
+import { TEXT, ROW, ICON, lookOf } from "./shared/look.js";
 import { ROWS } from "./shared/skeleton.js";
 import { Waits, rowBars } from "./shared/waits.js";
 import { NEXT, lights, putOut } from "./shared/motion.js";
@@ -442,12 +443,7 @@ export class Sections {
           .flex_none()
           .text_color(isReview(row) ? t.muted : hueOf(t, row)),
       )
-      .child(
-        line((!clicked && plain) || row.name)
-          .flex_1()
-          .min_w(0)
-          .text_color(nameColor(t, loud || isShown(row))),
-      )
+      .child(nameWords(t, (!clicked && plain) || row.name, loud).flex_1())
       // Where there's no room for it, the mark's color and the card say it, and only what a click did takes the name's.
       .when((fits && !plain) || clicked, (e) =>
         e.child(
@@ -559,7 +555,7 @@ export class Sections {
               .flex_1()
               .min_w(0)
               .gap(4)
-              .child(line(called(row.name)).min_w(0).text_color(nameColor(t, needs)))
+              .child(nameWords(t, called(row.name), needs, { holds: fits.place }))
               .when(fits.place && !clicked, (e) => e.child(line(place).flex_none().text_color(lookOf(t).faint))),
           )
           .when((needs || fits.says) && !clicked, (e) =>
@@ -589,7 +585,7 @@ export class Sections {
           line(says)
             .h(status)
             .pl(ICON + GAP)
-            .text_color(needs ? t.muted : lookOf(t).faint),
+            .text_color(t.muted),
         ),
       );
     return div()
@@ -638,7 +634,7 @@ export class Sections {
               .flex_none()
               .text_color(has.on ? t.muted : hueOf(t, row)),
           )
-          .child(line(row.name).flex_1().min_w(0).text_color(nameColor(t, !has.on)))
+          .child(nameWords(t, row.name, !has.on).flex_1())
           .children(does)
           .children(
             does.length && !goes
@@ -659,7 +655,7 @@ export class Sections {
           .pl(ICON + GAP)
           .gap(GAP)
           .items_center()
-          .text_color(has.on ? lookOf(t).faint : t.muted)
+          .text_color(t.muted)
           .child(
             h_flex()
               .flex_1()
@@ -1234,7 +1230,7 @@ export class Sections {
             .min_w(0)
             .gap(COUNT_GAP)
             .items_center()
-            .child(line(short).min_w(0).text_color(nameColor(t, false)))
+            .child(line(short).min_w(0))
             .when(Boolean(place), (el) => el.child(line(place).flex_none().text_color(lookOf(t).faint)))
             .when(Boolean(count), (el) =>
               el.child(line(figures(count, TEXT)).id(`${id}-more`).flex_none().text_color(lookOf(t).faint)),

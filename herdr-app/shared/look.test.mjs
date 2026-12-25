@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { ROLES, codeColors, dress, inkOn, nameColor } from "./look.js";
+import { ROLES, codeColors, dress, inkOn } from "./look.js";
 
 // Our themes as Herdr hands them over, and what a see-through color comes out as on a solid one.
 const themes = ["tidy-dark", "tidy-light"].map((name) => {
@@ -43,14 +43,12 @@ test("every role has a color, in our themes and in one that names none of them",
 });
 
 // Bearded's are held to the same in bearded.test.mjs, where one is made.
-test("a name at rest and the line under it can be read in the sidebar, each a step quieter than the one before", () => {
+test("a name leads over the line under it in the sidebar, and that over what's beside the name", () => {
   for (const [name, theme] of themes) {
     const t = dress(theme),
-      steps = [t.foreground, nameColor(t, false), t.muted, t.look.faint].map((color) => contrast(color, t.chrome));
-    // `muted` is the name of one that's idle.
-    assert.ok(steps[0] > 1.2 * steps[1] && steps[1] > 1.2 * steps[2] && steps[2] > steps[3], `${name}: ${steps}`);
-    assert.ok(steps[3] >= 4.5, `${name}: ${steps}`);
-    assert.equal(nameColor(t, true), t.foreground);
+      steps = [t.foreground, t.muted, t.look.faint].map((color) => contrast(color, t.chrome));
+    assert.ok(steps[0] > 1.4 * steps[1] && steps[1] > steps[2], `${name}: ${steps}`);
+    assert.ok(steps[2] >= 4.5, `${name}: ${steps}`);
   }
 });
 

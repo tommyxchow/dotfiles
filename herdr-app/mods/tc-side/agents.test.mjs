@@ -80,22 +80,24 @@ test("a session you stopped partway is idle in the list, where Herdr says it fin
   assert.deepEqual([list("done"), list("idle")], ["done", "idle"]);
 });
 
-test("a name is bright where it needs you, went wrong or is the one you're in, and a step back everywhere else", async () => {
+test("every name has one brightness, and only one that needs you or went wrong is bold, in the same place", async () => {
   const { AgentList } = await loadMod("tc-side/agents.js"),
     { dress } = await loadMod("../shared/look.js"),
     t = Object.assign(dress(TIDY), { motion: theme().motion }),
-    bright = t.foreground,
-    { rest } = t.look,
-    ink = (el, name) =>
-      findAll(el, (n) => text(n) === name && style(n, "text_color")).map((n) => style(n, "text_color"))[0];
-  for (const [status, focused, color] of [
-    ["blocked", false, bright],
-    ["wrong", false, bright],
-    ["working", true, bright],
-    ["idle", true, bright],
-    ["working", false, rest],
-    ["done", false, rest],
-    ["idle", false, t.muted],
+    // The name that's seen, and whether an unseen bold one holds its place.
+    look = (el, name) => {
+      const all = findAll(el, (n) => text(n) === name && style(n, "truncate")),
+        [it] = all.filter((n) => !style(n, "invisible"));
+      return { ink: style(it, "text_color"), bold: Boolean(style(it, "font_semibold")), copies: all.length };
+    };
+  for (const [status, focused, bold] of [
+    ["blocked", false, true],
+    ["wrong", false, true],
+    ["working", true, false],
+    ["idle", true, false],
+    ["working", false, false],
+    ["done", false, false],
+    ["idle", false, false],
   ]) {
     reset({
       theme: TIDY,
@@ -107,11 +109,13 @@ test("a name is bright where it needs you, went wrong or is the one you're in, a
       spaces: space(["tab-t1"]),
     });
     const rows = new AgentList(context().cx, false).rows(t),
-      at = (id) => rows.map((row) => find(row, id)).find(Boolean);
-    assert.equal(ink(at("agent-t1"), "nav"), color, `${status}${focused ? ", the one you're in" : ""}`);
+      at = (id) => rows.map((row) => find(row, id)).find(Boolean),
+      says = `${status}${focused ? ", the one you're in" : ""}`;
+    // Its fold follows the name, so a quiet one is as wide as a bold one.
+    assert.deepEqual(look(at("agent-t1"), "nav"), { ink: t.foreground, bold, copies: bold ? 1 : 2 }, says);
     // One that's done has nothing to read, so it's idle.
-    if (!focused && status !== "done")
-      assert.equal(ink(at("helper-t1-t2"), "Helper"), color, `a helper that's ${status}`);
+    if (status !== "done")
+      assert.deepEqual(look(at("helper-t1-t2"), "Helper"), { ink: t.foreground, bold, copies: 1 }, `a helper, ${says}`);
   }
 });
 

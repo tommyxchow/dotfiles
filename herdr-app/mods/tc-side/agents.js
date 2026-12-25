@@ -75,6 +75,7 @@ import {
   headArrow,
   isHq,
   nameOf,
+  nameWords,
   spoken,
   loading,
 } from "./parts.js";
@@ -84,7 +85,7 @@ import { figures, figuresPx } from "./shared/figures.js";
 import { LEAVE, LEAVE_GAP, leaveOf, leaveWords } from "./shared/leave.js";
 import { textPx } from "./shared/lines.js";
 import { Finishes, bead } from "./shared/finish.js";
-import { TEXT, ICON, lookOf, nameColor, nested } from "./shared/look.js";
+import { TEXT, ICON, lookOf, nested } from "./shared/look.js";
 import { inProject, isMany, projectOf, showOnly, usualIn } from "./shared/projects.js";
 import { NAME_GAP } from "./shared/session-line.js";
 import { openChange } from "./shared/open-changes.js";
@@ -745,12 +746,7 @@ export class AgentList {
   // `machine` is the one it's on, where the name's line has no room for it.
   // `task` is what it's called, where its character has the line over this (shared/who.js).
   // `leave` is whether you can go (shared/leave.js), which HQ's row says in place of its last words, as those are on its card too.
-  status(
-    t,
-    k,
-    status,
-    { room, machine = null, where = null, task = null, focused = false, end = null, leave = null, ring = true },
-  ) {
+  status(t, k, status, { room, machine = null, where = null, task = null, end = null, leave = null, ring = true }) {
     const g = (k?.parent && this.git[k.cwd]) || {},
       id = k?.address ?? "none",
       work = this.work?.of(k) ?? {};
@@ -813,7 +809,7 @@ export class AgentList {
       .line_height(`${STATUS_LINE_PX}px`)
       .gap(GAP)
       .items_center()
-      .text_color(status === "wrong" ? stateColor(t, "wrong") : focused || asks ? t.muted : lookOf(t).faint)
+      .text_color(status === "wrong" ? stateColor(t, "wrong") : t.muted)
       .child(
         h_flex()
           .flex_1()
@@ -827,13 +823,7 @@ export class AgentList {
                     .id("hq-leave")
                     .min_w(0)
                     .gap(LEAVE_GAP)
-                    .child(
-                      div()
-                        .flex_none()
-                        .font_medium()
-                        .text_color(nameColor(t, focused || !leave.go))
-                        .child(can.lead),
-                    )
+                    .child(div().flex_none().font_medium().text_color(t.foreground).child(can.lead))
                     .child(div().min_w(0).truncate().child(can.rest)),
                 ]
               : words
@@ -842,7 +832,6 @@ export class AgentList {
                       .id(`says-${id}`)
                       .min_w(0)
                       .truncate()
-                      .when(Boolean(yours && !yours.alone), (el) => el.text_color(t.foreground))
                       .when(Boolean(yours?.question || yours?.path), (el) =>
                         el.map(lightsWords(t, `says-${id}`, { inside: true })).on_click((_e, cx) => {
                           cx.stop_propagation();
@@ -1259,8 +1248,7 @@ export class AgentList {
     const { machine, indent, room } = this.roomIn(a);
     const lead = this.isHq(a),
       look = lookOf(t);
-    const ink = a.status === "idle" && !a.focused ? t.muted : nameColor(t, a.focused || ASKS.has(a.status));
-    const pic = appIcon(dressedAs(a.program, a.address), ICON, t, ink);
+    const pic = appIcon(dressedAs(a.program, a.address), ICON, t, t.foreground);
     const full = byPriority || a.pinned || lead;
     const k = this.byAddr.get(a.address);
     const name = detail || a.program?.name || a.tab_name,
@@ -1288,7 +1276,6 @@ export class AgentList {
       machine: far ? null : machine,
       where,
       task: isTurned ? quiet : null,
-      focused: a.focused,
       end: lead ? this.shippedToday(t, room, a.address) : null,
       leave: lead ? leaveOf(toldKept(LEAVE)) : null,
       ring,
@@ -1345,6 +1332,7 @@ export class AgentList {
       .child(
         h_flex()
           .h(LINE_PX)
+          .line_height("18px") // As its name has it, or the words beside it sit a pixel off.
           .gap(GAP)
           .items_center()
           .when(Boolean(pic), (el) =>
@@ -1365,7 +1353,9 @@ export class AgentList {
                     .child(name)
                     .child(div().flex_none().text_color(look.faint).child(beside))
                 : name
-              ).when(!members.length, (el) => el.flex_1()))(div().min_w(0).truncate().text_color(ink).child(title)),
+              ).when(!members.length, (el) => el.flex_1()))(
+              nameWords(t, title, ASKS.has(a.status), { holds: Boolean(beside) || members.length > 0 }),
+            ),
           )
           .when(far, (el) =>
             el.child(
@@ -1426,14 +1416,13 @@ export class AgentList {
   // steps it goes no further, so a deep one still has room for words.
   subRow(t, parent, { terminal: k, status, depth }, shown, listed) {
     const on = k.address === shown,
-      plain = isPlain(k),
-      ink = (status === "idle" || plain) && !on ? t.muted : nameColor(t, on || ASKS.has(status));
-    const pic = appIcon(k.program, ICON, t, ink);
+      plain = isPlain(k);
+    const pic = appIcon(k.program, ICON, t, t.foreground);
     const left = 8 + INDENT_PX * (1 + Math.min(depth, 2)),
       indent = pic ? INDENT_PX : 0;
     // 24: the row's 8 on the right, and the list's 8 on each side.
     const room = this.width - 24 - left - indent;
-    const says = plain ? null : this.status(t, k, status, { room, focused: on });
+    const says = plain ? null : this.status(t, k, status, { room });
     const row = v_flex()
       .id(`helper-${parent}-${k.address}`)
       .pl(left)
@@ -1459,14 +1448,7 @@ export class AgentList {
           .gap(GAP)
           .items_center()
           .when(Boolean(pic), (el) => el.child(div().w(ICON).flex_none().child(pic)))
-          .child(
-            div()
-              .flex_1()
-              .min_w(0)
-              .truncate()
-              .text_color(ink)
-              .child(called(helperName(k), k.address)),
-          )
+          .child(nameWords(t, called(helperName(k), k.address), ASKS.has(status)).flex_1())
           // With no mark to come, the name has the whole line.
           .when(!plain, (el) => el.child(this.stands(t, k, status))),
       )

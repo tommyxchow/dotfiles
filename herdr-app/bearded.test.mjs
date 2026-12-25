@@ -88,10 +88,10 @@ test("everything our panels and a terminal write words in can be read there, and
     ])
       assert.ok(least(t[name]) >= 4.5, `${kind}: ${name} ${t[name]} is ${least(t[name])}`);
     assert.ok(
-      least(t.look.rest, [t.chrome]) > 1.1 * least(t.muted, [t.chrome]),
-      `${kind}: at rest is brighter than idle`,
+      least(t.foreground, [t.chrome]) > 1.2 * least(t.muted, [t.chrome]),
+      `${kind}: a name leads over the line under it`,
     );
-    for (const color of [t.look.rest, t.look.faint]) assert.ok(least(color, [t.chrome]) >= 4.5, `${kind}: ${color}`);
+    assert.ok(least(t.look.faint, [t.chrome]) >= 4.5, `${kind}: ${t.look.faint}`);
     for (const name of ["needs", "working", "finished", "decided", "changed", "match"])
       assert.ok(least(t[name]) >= 3, `${kind}: ${name} ${t[name]}`);
     theme.ansi.forEach((color, i) => {

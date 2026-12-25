@@ -128,7 +128,7 @@ test("the card says no title that's what the session is for already, and no bran
   assert.doesNotMatch(said, /me\/lists/);
 });
 
-test("one that needs you is bright with the line under it, and the others are a step back", async () => {
+test("one that needs you has its name in bold, and the names and the lines under them have one gray each", async () => {
   const { colors, ...rest } = JSON.parse(readFileSync(new URL("../../themes/tidy-dark.json", import.meta.url), "utf8")),
     tidy = { ...rest, ...colors },
     { row } = await sidebar({ kept: [session("lists", 5), session("types", 5, { state: "needs" })] }),
@@ -143,7 +143,13 @@ test("one that needs you is bright with the line under it, and the others are a 
       );
   host.state.theme = tidy;
   assert.deepEqual(inks("types", "Types"), [t.foreground, t.muted]);
-  assert.deepEqual(inks("lists", "Lists"), [t.look.rest, t.look.faint]);
+  assert.deepEqual(inks("lists", "Lists"), [t.foreground, t.muted]);
+  const bold = (name, shown) =>
+    findAll(
+      row(`work-cloud-session_${name}`),
+      (n) => text(n) === shown && style(n, "font_semibold") && !style(n, "invisible"),
+    ).length > 0;
+  assert.deepEqual([bold("types", "Types"), bold("lists", "Lists")], [true, false]);
 });
 
 test("a row is told to be as tall as it's drawn, so nothing under it moves once it's there", async () => {
