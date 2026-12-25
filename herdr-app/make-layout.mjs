@@ -45,7 +45,7 @@ const OURS = {
   "sheet-side": () => "tc-side",
 };
 
-// The buttons for Home, Agents, Docs and Activity where the sidebar's top row has no room for them: a column with it folded,
+// The buttons for our five pages where the sidebar's top row has no room for them: a column with it folded,
 // and a line in a very narrow one. tc-docs gives it the height that takes (pages-row.js); with none in it, it's as thin as
 // Herdr makes a part.
 const PAGES = {

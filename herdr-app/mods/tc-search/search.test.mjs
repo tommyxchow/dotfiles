@@ -114,10 +114,10 @@ async function open(state = {}) {
 test("with nothing typed it shows the pages, the agents that need you first, the docs and every command with its keys", async () => {
   const search = await open(),
     rows = search.rows();
-  assert.deepEqual(rows.slice(0, 4), ["Home", "Agents", "Docs", "Activity"]);
-  assert.match(rows[4], /^Nav flickerPush it to main\?Needs you/);
-  assert.match(rows[5], /^Bills/);
-  assert.match(rows[6], /^Stop the nav flicker/);
+  assert.deepEqual(rows.slice(0, 5), ["Home", "Agents", "Docs", "Activity", "Analytics"]);
+  assert.match(rows[5], /^Nav flickerPush it to main\?Needs you/);
+  assert.match(rows[6], /^Bills/);
+  assert.match(rows[7], /^Stop the nav flicker/);
   assert.ok(rows.includes("New tabCtrl ⇧ T"));
   assert.ok(rows.includes("Close tab"), "a key that works only in a terminal isn't the command's");
 });
@@ -214,7 +214,7 @@ test("the arrows and the page keys move the pick and stop at the ends, and Esc c
 test("the pick stays on its row when an agent starts above it, and goes back to the top on a new letter", async () => {
   const search = await open();
   search.draw();
-  for (let i = 0; i < 6; i++) search.keys("down");
+  for (let i = 0; i < 7; i++) search.keys("down");
   assert.equal(search.picked(), "Stop the nav flicker");
   host.state.terminals = [...host.state.terminals, terminal("k9", { name: "new-one", status: "working" })];
   search.draw();

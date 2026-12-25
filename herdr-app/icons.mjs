@@ -155,6 +155,7 @@ export const ICONS = {
   hammer: "hammer",
   history: "clock-counter-clockwise",
   house: "house",
+  "chart-bar": "chart-bar",
   image: "image",
   info: "info",
   keyboard: { draws: `${PANEL}${dot(80, 104)}${dot(112, 104)}${dot(144, 104)}${dot(176, 104)}M92 152H164` },
@@ -247,6 +248,7 @@ const NODES = [
 const SOFT = 0.2;
 export const HERE = {
   house: null,
+  "chart-bar": null,
   bot: FACE,
   "file-text": PAPER,
   history: null,

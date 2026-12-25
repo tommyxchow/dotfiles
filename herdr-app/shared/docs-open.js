@@ -484,7 +484,7 @@ export const openTabsBack = () => {
 // The activity log, with one entry open when `id` names it, and its whole report too.
 export const openActivity = (id = null, report = false) => show({ activity: { id, report } });
 
-// One of the four pages. Docs is always its list: the doc is one press on its tab or on Back away.
+// One of the five pages. Docs is always its list: the doc is one press on its tab or on Back away.
 export const openPage = (page) => (page === "docs" ? openList() : show({ page }));
 
 // One of them as a tab, wherever pages usually open: the one this space has on that page already, or else a new one, so no

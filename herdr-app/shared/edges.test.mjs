@@ -160,7 +160,7 @@ test("the sidebar's edge and the side panel's go back to the width they start wi
   assert.deepEqual(await pressed({ x: 769, y: 500 }), [PANEL], "with no gaps it's flush with the window");
 });
 
-test("a narrow window's sidebar leaves the terminal 80 columns, but keeps the pages' names while it can", () => {
+test("a narrow window's sidebar leaves the terminal 80 columns, and is no narrower than 386 while that's under half", () => {
   open();
   const start = (wide, panel = 0) => sidebarStart(wide, panel);
   assert.deepEqual(
@@ -168,7 +168,7 @@ test("a narrow window's sidebar leaves the terminal 80 columns, but keeps the pa
     [480, 480, 480],
   );
   assert.equal(start(1170), 441, "1170 less 80 columns of 8.96 and 12 around them");
-  assert.equal(start(1000), 386, "the names");
+  assert.equal(start(1000), 386, "no narrower");
   assert.equal(start(700), 350, "half the window");
   assert.equal(start(1920, 830), 480, "a side panel dragged wide changes nothing");
   assert.equal(start(1500, 368), 403, "one at its first width takes its room");

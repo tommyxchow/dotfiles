@@ -32,10 +32,12 @@ test("one hidden while folded comes back open, as wide as it last was", () => {
 });
 
 test("folded, the foot's block is as tall as three rings, or one in a short window", async () => {
-  const { blocksTall, ringsFit } = await import("./folded.js"),
+  const { blocksTall, pageCell, ringsFit } = await import("./folded.js"),
     was = globalThis.window.viewport_size;
   let least = 0;
   while (!ringsFit(least)) least++;
+  assert.ok(pageCell(least) < pageCell(900), "the pages' cells are the first to give way");
+  assert.ok(blocksTall(true, least).pages < blocksTall(true, 900).pages);
   assert.ok(least <= 662, "a window as short as one in use has all three");
   const at = (height, px) => {
     host.reset({ layout: { children: [{ id: "sidebar-footer", size: { px } }] } });

@@ -245,7 +245,7 @@ export class PageBar {
             .child(dot),
         ),
       )
-      .when(isMany() && !doc, (e) => e.child(this.project(t)))
+      .when(isMany() && !doc && page.id !== "analytics", (e) => e.child(this.project(t)))
       .child(tabs ? this.docs(t, open, cx) : div().flex_1())
       .child(
         h_flex()

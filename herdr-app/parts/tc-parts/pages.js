@@ -8,6 +8,7 @@ import Docs from "./docs/main.js";
 import Files from "./files/main.js";
 import { keepDraft } from "./files/drafts.js";
 import { LONG } from "./made-up.js";
+import { empty, first, heavy, numbers } from "./made-up-numbers.js";
 import {
   CHANGED,
   CHANGED_A_LOT,
@@ -122,13 +123,13 @@ const SIDEBAR = {
 
 const docs = (says, [w, h], { page = null, does = [], world, then, like = () => null, waited, tells, ...more } = {}) =>
   page_(says, [w, h], {
-    world: () => ({
+    world: (given = typeof world === "function" ? world() : world) => ({
       focused: { space: "shop", tab: "t-docs", pane: "p-docs", terminal: null, cwd: null, shown: null, agent: null },
-      ...world,
-      shared: { ...(page && { "tc.docs.shows": { "p-docs": page } }), ...world?.shared }, // What the pane showed last.
+      ...given,
+      shared: { ...(page && { "tc.docs.shows": { "p-docs": page } }), ...given?.shared }, // What the pane showed last.
       localStorage: {
         ...(page && { active: page }),
-        ...world?.localStorage,
+        ...given?.localStorage,
         // A skeleton is as large as what was there the last time, which is the page before it here.
         ...Object.fromEntries(
           ["home.shapes", "docs.shape"].flatMap((key) =>
@@ -295,6 +296,51 @@ const ACTIVITY = {
       docs("Month", [1060, 900], { page: "activity", then: shows("month"), world: { log: worked() } }),
       docs("Narrow", [390, 640], { page: "activity", then: shows("month"), world: { log: worked() } }),
     ]),
+  ],
+};
+
+// What it opens with, one for a week and one for a month. Its program never answers, or the pictures would change while they're taken.
+const kept = (make) => ({
+    ...Object.fromEntries(
+      [
+        ["week", 7],
+        ["month", 28],
+      ].map(([name, many]) => [`${HOME}/.local/state/analytics/${name}.json`, JSON.stringify(make(Date.now(), many))]),
+    ),
+  }),
+  analytics = (says, size, { make = numbers, exec: run = () => undefined, month = false, split = "who" } = {}) =>
+    docs(says, size, {
+      page: "analytics",
+      world: () => ({
+        ...(make ? { files: kept(make) } : NOTHING),
+        exec: run,
+        localStorage: { "analytics.period": month ? "month" : "week", "analytics.split": split },
+      }),
+      then: (it, cx) => {
+        it.analytics.isSlow = true; // As after 400 ms.
+        it.analytics.tick(cx, true);
+      },
+      rests: 250,
+    });
+const ANALYTICS = {
+  id: "analytics-page",
+  name: "Analytics",
+  parts: [
+    part("A week", [analytics("A normal week", [900, 1700]), analytics("Narrow", [390, 2300])]),
+    part("By project, and a month", [
+      analytics("By project", [900, 700], { split: "project" }),
+      analytics("A month", [900, 1700], { month: true }),
+    ]),
+    part("Less to go by", [
+      analytics("The first days, with the usage still being read", [900, 1300], { make: first }),
+      analytics("Nothing done, and no HQ", [900, 520], { make: empty }),
+      analytics("Still reading, for the first time", [900, 520], { make: null }),
+      analytics("Couldn't work them out", [900, 300], {
+        make: null,
+        exec: () => ({ code: 1, stderr: "The activity log couldn't be read: EACCES" }),
+      }),
+    ]),
+    part("More than fits", [analytics("Far more than fits, the longest names", [900, 1700], { make: heavy })]),
   ],
 };
 
@@ -712,7 +758,7 @@ const OVER = {
   ],
 };
 
-export const SECTIONS = [SIDEBAR, HOMES, DOCS, ACTIVITY, CHANGES, FILES_PAGE, TOP, OVER].map((section) => ({
+export const SECTIONS = [SIDEBAR, HOMES, DOCS, ACTIVITY, ANALYTICS, CHANGES, FILES_PAGE, TOP, OVER].map((section) => ({
   ...section,
   alone: true,
   pages: true,

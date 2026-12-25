@@ -705,6 +705,13 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   six buttons get a little narrower. Only beside macOS's own buttons, under
   230, do the four get a line of their own.
 
+- **Analytics is the fifth page there (2026-12-25, my pick 1a, and its name is
+  mine).** With it all five names need 476 pixels, which the sidebar's 480
+  has, and beside macOS's own buttons 547. Under that all five are icons
+  together, and none is ever cut short. A narrow window's sidebar still goes
+  back to 386, since the terminal needs 90 more pixels there more than the
+  icons need their words.
+
 - **The four fill the row (2026-12-22, my words: "use fat buttons or
   something. Fill the space").** Each is a button 32 tall, and
   together they take all the room up to search at every

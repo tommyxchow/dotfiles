@@ -9,8 +9,6 @@ import { windowTall } from "./motion.js";
 
 export const SIDEBAR = { id: "sidebar" };
 export { DEFAULT_SIDEBAR_WIDTH };
-// The least it takes to show the names of the four pages, past where their row starts. page-buttons.test.mjs has it follow them.
-export const NAMES_ROOM = 377;
 // Narrower than this it's a strip of icons.
 export const OPENS_AT = 160;
 export const expanded = (width) => typeof width === "number" && width >= OPENS_AT;

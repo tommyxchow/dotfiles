@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { find, findAll, kids, loadMod, style, text, theme } from "../test/fake-host.mjs";
 import { slotsIn } from "./chart-math.js";
+import { textPx } from "./lines.js";
 
 const t = theme();
 const slots = slotsIn(7, 400, 10),
@@ -223,4 +224,36 @@ test("a chart is worked out again when its room or its numbers are others, and n
     assert.ok(readsOf(() => draw(its, at(300))) > 0, `${name}, narrower`);
     assert.ok(readsOf(() => draw(data(), at(300))) > 0, `${name}, read again`);
   }
+});
+
+test("in a narrow month a day's name gives way to the last one's, and both to the one pointed at", async () => {
+  const { Pointed, dayNames } = await charts(),
+    pointed = new Pointed(() => {}),
+    slots = slotsIn(28, 196, 5),
+    dates = slots.map((_, i) => (i === 27 ? "Today" : `12/${i + 1}`)),
+    seen = () =>
+      kids(dayNames(t, { slots, names: dates, pointed }))
+        .filter((one) => style(one, "opacity") !== 0)
+        .map((one) => [text(one), style(one, "left")]);
+  for (const at of [null, 25, 20, 0]) {
+    pointed.at = at;
+    const names = seen();
+    assert.ok(names.some(([name]) => name === dates[at ?? 27]));
+    for (let i = 1; i < names.length; i++)
+      assert.ok(
+        names[i][1] - names[i - 1][1] >= textPx(names[i - 1][0], 12),
+        `${names[i - 1][0]} meets ${names[i][0]}`,
+      );
+  }
+});
+
+test("the last day's name is under its own column, however narrow that is", async () => {
+  const { Pointed, dayNames } = await charts(),
+    slots = slotsIn(28, 196, 5),
+    names = slots.map((_, i) => (i === 27 ? "Today" : "")),
+    [today] = kids(dayNames(t, { slots, names, pointed: new Pointed(() => {}) })).filter(
+      (one) => text(one) === "Today",
+    ),
+    middle = style(today, "left") + textPx("Today", 12) / 2;
+  assert.ok(Math.abs(middle - (slots[27].x + slots[27].w / 2)) <= 2, `${middle}`);
 });

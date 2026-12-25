@@ -203,8 +203,8 @@ fi
 rm "$tmp/no-screen"
 
 out="$(cloud pictures "$tmp/my pictures" | tail -n 1)"
-if [ "$(printf '%s' "$out" | tr '|' '\n' | grep -c "^shot $tmp/my pictures/[a-z]*-\(dark\|light\).png\$")" = 8 ] && [ "${out%%|*}" = --demo ] && [ "${out##*|}" = close ]; then
-  pass "pictures takes four pages in both themes on the made-up data"
+if [ "$(printf '%s' "$out" | tr '|' '\n' | grep -c "^shot $tmp/my pictures/[a-z]*-\(dark\|light\).png\$")" = 10 ] && [ "${out%%|*}" = --demo ] && [ "${out##*|}" = close ]; then
+  pass "pictures takes five pages in both themes on the made-up data"
 else
   fail "pictures: $out"
 fi

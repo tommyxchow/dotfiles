@@ -28,11 +28,12 @@ const ROUND = 2;
 // What color a chart has says what it's about, the same as that has elsewhere: usage is the gray of the plan's ring, what shipped is green, and
 // what you did is the blue-green of a decision. `steps` are for its parts, the strongest first.
 const HUES = { usage: "foreground", shipped: "finished", you: "decided", work: "muted" };
-// Usage is a step fainter all through. It's nearly white, and at full strength its columns outshone every word on the page.
-const STEPS = [0.92, 0.6, 0.38, 0.22],
-  FAINTER = { usage: 0.66 };
+// Usage has steps of its own. It's nearly white, and at full strength its columns outshone every word on the page, while its last parts have to
+// be seen against the page, or a column looks shorter than it is.
+const STEPS = [0.92, 0.6, 0.38, 0.22, 0.13],
+  OWN_STEPS = { usage: [0.61, 0.42, 0.31, 0.23, 0.17] };
 export const hue = (t, name, step = 0) =>
-  mix(t.background, t[HUES[name]], STEPS[Math.min(step, STEPS.length - 1)] * (FAINTER[name] ?? 1));
+  mix(t.background, t[HUES[name]], (OWN_STEPS[name] ?? STEPS)[Math.min(step, STEPS.length - 1)]);
 
 // Which day the pointer is on, for every chart of a page. `draw(cx)` draws what follows it.
 export class Pointed {
@@ -93,29 +94,34 @@ const word = (color, words, size = SMALL) =>
 export function dayNames(t, { slots, names, pointed }) {
   const widest = Math.max(...names.map((name) => textPx(name, SMALL))) + 8,
     slot = slots.length > 1 ? slots[1].x - slots[0].x : widest,
-    shown = namedOf(slots.length, slot, widest);
+    shown = namedOf(slots.length, slot, widest),
+    end = slots.at(-1).x + slots.at(-1).w,
+    // In the middle under its day. The first goes no further left than the page's words, and the last can go past the chart, where nothing else is.
+    px = (i) => Math.ceil(textPx(names[i], SMALL)) + 2,
+    left = (i) => Math.max(0, Math.round(slots[i].x + slots[i].w / 2 - px(i) / 2)),
+    // One that would touch the name of the day pointed at gives way to it, and so does one that would touch the last day's.
+    meets = (i, other) => i !== other && left(i) < left(other) + px(other) + 4 && left(other) < left(i) + px(i) + 4,
+    last = names.length - 1,
+    { at } = pointed,
+    isHidden = (i) => i !== at && ((at !== null && meets(i, at)) || meets(i, last));
   return div()
     .relative()
     .flex_none()
     .h(AXIS)
-    .w(slots.at(-1).x + slots.at(-1).w)
+    .w(end)
     .children(
       names.flatMap((name, i) =>
         shown[i] || pointed.at === i
           ? [
-              h_flex()
+              div()
                 .absolute()
                 .top(5)
-                .left(Math.round(slots[i].x + slots[i].w / 2 - widest / 2))
-                .w(widest)
-                .justify_center()
+                .left(left(i))
                 .whitespace_nowrap()
                 .text_size(SMALL)
                 .line_height("16px")
                 .text_color(pointed.at === i || i === slots.length - 1 ? t.foreground : t.dim)
-                .when(pointed.at !== null && pointed.at !== i && Math.abs(pointed.at - i) * slot < widest, (el) =>
-                  el.opacity(0),
-                )
+                .when(isHidden(i), (el) => el.opacity(0))
                 .child(name),
             ]
           : [],
@@ -207,7 +213,16 @@ export function partNames(t, { room, tall, parts, most, over = 18 }) {
           .gap(6)
           .items_center()
           .child(div().w(6).h(2).bg(color))
-          .child(div().text_size(SMALL).line_height("16px").whitespace_nowrap().text_color(t.muted).child(name)),
+          .child(
+            div()
+              .w(room - 12)
+              .truncate()
+              .text_size(SMALL)
+              .line_height("16px")
+              .text_color(t.muted)
+              .child(name)
+              .map(tipOn(t, `part-${k}-name`, name, { cut: SMALL })),
+          ),
       ),
     );
 }
@@ -292,7 +307,7 @@ export function dayCells(t, id, { room, tall, slots, rows, most, color, pointed 
 // A value against what's usual: the band is the middle half of the weeks before, the thin line their middle one, and the dot is now. Only one
 // outside the band is in ink, so the eye goes to what's different. The scale is times the usual one, from half to double, so dollars and minutes
 // can stand under each other: every line's middle is at the same place, and how far a dot is from it means the same in each. With nothing usual
-// yet it's only the line, since a dot's place would say something nobody knows.
+// yet it's only the line, since a dot's place would say something nobody knows, and with no `value` there's no dot.
 export function usualLine(t, { room, value, usual, stands }) {
   const TALL = 20,
     middle = TALL / 2,
@@ -324,14 +339,18 @@ export function usualLine(t, { room, value, usual, stands }) {
         .h(9)
         .bg(t.dim),
     )
-    .child(
-      div()
-        .absolute()
-        .left(x(value) - 5)
-        .top(middle - 4)
-        .size(9)
-        .rounded_full()
-        .bg(stands === "usual" ? t.muted : t.foreground),
+    .children(
+      value === null
+        ? []
+        : [
+            div()
+              .absolute()
+              .left(x(value) - 5)
+              .top(middle - 4)
+              .size(9)
+              .rounded_full()
+              .bg(stands === "usual" ? t.muted : t.foreground),
+          ],
     );
 }
 

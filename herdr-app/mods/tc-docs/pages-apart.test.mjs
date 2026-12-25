@@ -213,7 +213,7 @@ test("Home and Docs stand beside a session, and each press goes to the page that
   assert.deepEqual(it.shows(), { new1: "agents", new2: "activity" }, "and now Docs was");
 });
 
-test("the same with no session in the tab, and with all four up", async () => {
+test("the same with no session in the tab, and with all five up", async () => {
   const it = await three();
   it.front("k");
   host.refuse("pane.close", { pane: "k" });
@@ -223,19 +223,21 @@ test("the same with no session in the tab, and with all four up", async () => {
   for (const [page, place] of [
     ["agents", "beside"],
     ["activity", "above"],
+    ["analytics", "below"],
   ]) {
     it.openAt(page, place);
     await it.later();
   }
-  assert.deepEqual(it.shows(), { new1: "home", new2: "docs", new3: "agents", new4: "activity" });
+  const all = { new1: "home", new2: "docs", new3: "agents", new4: "activity", new5: "analytics" };
+  assert.deepEqual(it.shows(), all);
   for (const { id } of it.PAGES) {
     it.openPage(id);
     await it.later();
   }
-  assert.deepEqual(it.shows(), { new1: "home", new2: "docs", new3: "agents", new4: "activity" }, "each has its own");
+  assert.deepEqual(it.shows(), all, "each has its own");
   it.closeHalf("new3");
   await it.later();
-  assert.deepEqual(it.shows(), { new1: "home", new2: "docs", new4: "activity" });
+  assert.deepEqual(it.shows(), { new1: "home", new2: "docs", new4: "activity", new5: "analytics" });
 });
 
 test("a command goes to the page its row is over, or the one that can do it, and never to both", async () => {

@@ -5,23 +5,26 @@ import { hush, hushed } from "./quiet.js";
 
 const { pageColumn, pageRow, sayNews, sayStuck, sayUnread } = await loadMod("../shared/page-buttons.js"),
   { Motion } = await loadMod("../shared/motion.js"),
-  { sidebarStart } = await loadMod("../shared/edges.js"),
-  { NAMES_ROOM, lightsRoom } = await loadMod("../shared/sidebar.js"),
+  { DEFAULT_SIDEBAR_WIDTH } = await loadMod("../shared/folded.js"),
   { PageBar } = await loadMod("../shared/page-bar.js"),
   { PAGES, sayPage } = await loadMod("../shared/pages.js");
 
-test("the width a double click keeps for the pages' names is the least that shows them", () => {
+test("the five names give way to icons together, and never one alone or cut short", () => {
   const window = { platform: "macos", titlebar: "none", fullscreen: false, visible: true };
-  for (const more of [{}, { window, layout: { id: "root", traffic_lights: [15, 20.5], children: [] } }]) {
+  for (const [more, least] of [
+    [{}, 476],
+    // Beside macOS's own buttons they take more than the sidebar starts with, so there they're icons till it's dragged wider.
+    [{ window, layout: { id: "root", traffic_lights: [15, 20.5], children: [] } }, 547],
+  ]) {
     host.reset(more);
-    const least = NAMES_ROOM + (lightsRoom() || 9),
-      named = (width) => text(pageRow(theme(), width)).includes("Activity");
-    assert.deepEqual([named(least - 1), named(least)], [false, true]);
-    for (const zoom of [0.8, 0.9, 1, 1.1, 1.25, 1.5]) {
-      host.state.settings = { zoom };
-      assert.ok(named(sidebarStart(1000, 0)), `at zoom ${zoom}`);
-    }
+    for (let width = 268; width < 600; width++)
+      assert.deepEqual(
+        PAGES.map(({ id }) => text(find(pageRow(theme(), width), `page-${id}`))),
+        PAGES.map(({ name }) => (width < least ? "" : name)),
+        `${width} wide`,
+      );
   }
+  assert.ok(DEFAULT_SIDEBAR_WIDTH >= 476, "at the width it starts with they're there on Windows");
 });
 
 test("a number on a page's button says what waits there, in its color, and no button moves as one comes or goes", () => {
@@ -41,7 +44,11 @@ test("a number on a page's button says what waits there, in its color, and no bu
   sayStuck(1);
   sayNews(true);
   const busy = pageRow(t, 480);
-  assert.deepEqual(says(busy), ["Home", "Agents1", "Docs12", "Activity"], "the Inbox under them has Home's");
+  assert.deepEqual(
+    says(busy),
+    ["Home", "Agents1", "Docs12", "Activity", "Analytics"],
+    "the Inbox under them has Home's",
+  );
   assert.deepEqual(widths(busy), widths(quiet));
   assert.deepEqual(dots(busy), ["activity"], "beside a number there's no dot");
   const inked = (id) =>
@@ -49,7 +56,7 @@ test("a number on a page's button says what waits there, in its color, and no bu
   assert.ok(inked("agents").length && inked("docs").length);
   assert.deepEqual(
     PAGES.map(({ id }) => style(button(busy, id), "accessibility_label")),
-    ["Home", "Agents, 1 needs you", "Docs, 12 unread docs", "Activity, new since you last looked"],
+    ["Home", "Agents, 1 needs you", "Docs, 12 unread docs", "Activity, new since you last looked", "Analytics"],
   );
   assert.deepEqual(dots({ children: pageColumn(t) }), ["agents", "docs", "activity"], "folded, a dot for each");
   nothing();

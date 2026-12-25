@@ -1,6 +1,6 @@
-// The four buttons that open Home, Agents, Docs and Activity, and where in the sidebar they stand. This is the only place
+// The five buttons that open Home, Agents, Docs, Activity and Analytics, and where in the sidebar they stand. This is the only place
 // they are: the row over a page says which one it is, and has no way to the others. Open, the sidebar has them at the start
-// of its top row (tc-side/top.js). There they share all the room up to search, with their names where all four fit, and as
+// of its top row (tc-side/top.js). There they share all the room up to search, with their names where all five fit, and as
 // wide icon buttons where they don't. Only the page you're on is filled, and with none open, like on an agent's tab, none is. With
 // more than one up, that's the one you used last, and the others have a line around them. A right click puts one on any side.
 // Folded they're a column under it, with search over them, and beside macOS's own buttons in a very narrow sidebar a line under it
@@ -10,7 +10,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { focused, layout, run } from "herdr";
 import { PLACES, pressPage } from "./docs-open.js";
-import { BETWEEN, CELL, GLYPH } from "./folded.js";
+import { BETWEEN, GLYPH, pageCell } from "./folded.js";
 import { count } from "./format.js";
 import { BESIDE, BREAK, GAP, NAME_IN, TALL, navButton, navFace, navStop } from "./nav-button.js";
 import { ICON, RAIL_W, ROW, TEXT } from "./look.js";
@@ -19,19 +19,19 @@ import { menuTall, openMenu } from "./open-menu.js";
 import { PAGES, shownPage, shownPages } from "./pages.js";
 import { SEARCH } from "./search.js";
 import { searchTip } from "./shortcut.js";
-import { DEFAULT_SIDEBAR_WIDTH, SIDEBAR, expanded, findNode, lightsRoom } from "./sidebar.js";
+import { DEFAULT_SIDEBAR_WIDTH, SIDEBAR, expanded, findNode, foldedTall, lightsRoom } from "./sidebar.js";
 import { SLIDES, hush } from "./quiet.js";
 import { tellKept, toldKept } from "./tell.js";
 import { tipOn } from "./tip.js";
 import { saysOf } from "./tip-face.js";
 
 export const EDGE = 8;
-// Search and the fold button, right beside each other after the four, and what's between them and the last page. The four are
+// Search and the fold button, right beside each other after the pages, and what's between them and the last page. The pages are
 // closer than that, so they read as one set with two tools after it.
 export const ENDS = 2;
 export { BREAK, TALL };
-// All six give way together in the narrowest sidebar, down to this. On Windows that's enough at every width it has, so the
-// four never leave the row.
+// All seven give way together in the narrowest sidebar, down to this. On Windows that's enough at every width it has, so the
+// pages never leave the row.
 const LEAST_BUTTON = 22;
 const needs = (button) => (PAGES.length + ENDS) * button + (PAGES.length - 1) * GAP + BREAK;
 // Where the row starts, so that Home's button is on the line the rows' under it start at, or after macOS's own buttons.
@@ -60,7 +60,7 @@ export const sayUnread = (many) => say(UNREAD, many),
   sayStuck = (many) => say(STUCK, many),
   sayNews = (any) => say(NEWS, any ? 1 : 0);
 
-// One rule for all four: a number says how many things there are new or wait for you, in the color they have there, and goes once they're
+// One rule for all of them: a number says how many things there are new or wait for you, in the color they have there, and goes once they're
 // dealt with. So nothing says how many docs there are, or how many agents work. Activity only gets the dot, since nobody goes through
 // that one by one. Home has none, though the most waits there: the Inbox has that number, right under these buttons whether the sidebar is
 // open or folded.
@@ -98,6 +98,7 @@ export const DRAWN = {
   agents: { blank: 2, em: 3.337 },
   docs: { blank: 2.8, em: 2.404 },
   activity: { blank: 1.2, em: 3.526 },
+  analytics: { blank: 1.2, em: 4.301 },
 };
 // A tabular digit at Medium, and what a last letter or digit leaves blank after it.
 export const DIGIT_EM = 0.618,
@@ -108,7 +109,7 @@ const heldPx = (page, many) =>
   ICON - blankPx(page) + BESIDE + DRAWN[page.id].em * TEXT - AFTER + (many ? BESIDE + many * DIGIT_EM * TEXT : 0);
 // The digits each keeps room for, so no button gets wider or narrower as a number comes or goes. A longer one makes its own.
 const ROOM_FOR = { docs: 2, agents: 1 };
-// The least beside a name. With less, four roomy icons look better than four tight names. It's asked for with two digits on Docs and none on
+// The least beside a name. With less, five roomy icons look better than five tight names. It's asked for with two digits on Docs and none on
 // Agents however many there are, so no number ever turns names into icons.
 const PAD = 7;
 
@@ -159,11 +160,12 @@ function pageButton(
     named = false,
     fades = null,
     inRow = false,
+    cell = 0, // How tall one in the column is.
     makesRoom = false,
     moves = (el) => el,
   } = {},
 ) {
-  const tall = inRow ? TALL : CELL,
+  const tall = inRow ? TALL : cell,
     id = `page-${page.id}`,
     here = page.id === shownPage(),
     up = here || shownPages().includes(page.id),
@@ -206,9 +208,9 @@ function pageButton(
 const NAME_OUT = { duration: 80, easing: "ease-out" };
 
 // The column under the folded top row, search first as it's over everything there is, and the line under a very narrow one.
-const searchCell = (t) =>
+const searchCell = (t, cell) =>
   lit(t, "rail-search", h_flex())
-    .h(CELL)
+    .h(cell)
     .w(RAIL_W)
     .flex_none()
     .items_center()
@@ -220,15 +222,15 @@ const searchCell = (t) =>
     .accessibility_label(saysOf(searchTip()))
     .on_click(() => run(SEARCH.name, SEARCH.args))
     .child(svg("mods/tc-docs/search.svg").size(GLYPH));
-export const pageColumn = (t) => [
-  searchCell(t),
+export const pageColumn = (t, cell = pageCell(foldedTall())) => [
+  searchCell(t, cell),
   ...PAGES.map((page) =>
     div()
       .relative()
       .mt(BETWEEN)
       .flex_none()
       .child(pageStop(t, page, div().absolute().inset_0()))
-      .child(pageButton(t, page, { width: RAIL_W, glyph: GLYPH })),
+      .child(pageButton(t, page, { width: RAIL_W, glyph: GLYPH, cell })),
   ),
 ];
 export const pageLine = (t, width = sidebarWidth()) => pagesAt(t, spots(width - 2 * EDGE - 1, false).all);
@@ -243,7 +245,7 @@ function waitsFor(motion) {
   drew.set(motion, now);
   if (was?.page && now.page && was.page !== now.page && was.tab === now.tab && !isStill()) hush(SLIDES);
 }
-// The four in a row, each at its own place.
+// The five in a row, each at its own place.
 function pagesAt(t, all, { slides = null, named = false, fades = null } = {}) {
   waitsFor(t.motion);
   const moves = isStill() ? undefined : (el, side) => el.transition(side, slides ?? { duration: 1 });
