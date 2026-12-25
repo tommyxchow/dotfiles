@@ -204,6 +204,8 @@ quiet_for() {
   wait "$wrapper" 2>/dev/null
 }
 
+# asks <address>: that worker has a question open in Docs.
+asks() { jq -nc --arg to "$1" '{"tc.docs.questions": [{path: "/d/a.md", needs: true, to: {address: $to}}]}' >"$HOME/.config/herdr-app/shared.json"; }
 if [ "$1" = answers ]; then
 # answer <to> <answer's other fields as JSON> [typed]: a line as activity.mjs
 # writes it, given now, to the millisecond, since two can come within a second.
@@ -211,7 +213,6 @@ answer() {
   jq -nc --arg to "$1" --argjson more "$2" --arg typed "${3:-}" \
     'now as $now | "\($now | floor | todate | rtrimstr("Z")).\("00\([$now * 1000 % 1000 | floor, 1] | max)"[-3:])Z" as $at | {id: "x", kind: "decided", title: "Said", answers: [$more + {to: $to} + (if $typed == "" then {} else {typed: $typed} end)], at: $at}' >>"$log/$(date +%Y-%m-%d).jsonl"
 }
-asks() { jq -nc --arg to "$1" '{"tc.docs.questions": [{path: "/d/a.md", needs: true, to: {address: $to}}]}' >"$HOME/.config/herdr-app/shared.json"; }
 
 # My answer to a worker reaches HQ in my words, though the worker still works.
 reset
@@ -395,6 +396,46 @@ panel_error "no title" 2026-12-24 >"$HOME/.local/state/herdr-errors.jsonl"
 out=$(bash "$hq/hq-wait.sh"); code=$?
 check "and one that's back another day is told again" 0 "^tc-docs: no title" "$code" "$out"
 rm -f "$HOME/.local/state/herdr-errors.jsonl"
+
+# last_said <minutes ago> <what>: how the transcript of the worker `busy` ends, with nothing after it.
+last_said() {
+  mkdir -p "$HOME/.claude/sessions" "$HOME/.claude/projects/C--w/77"
+  echo '{"sessionId":"77","name":"busy"}' >"$HOME/.claude/sessions/10.json"
+  {
+    jq -nc --arg text "$2" '{type: "assistant", message: {stop_reason: "end_turn", content: [{type: "text", text: $text}]}}'
+    echo '{"type":"system","subtype":"turn_duration"}'
+  } >>"$HOME/.claude/projects/C--w/77.jsonl"
+  aged "$1" "$HOME/.claude/projects/C--w/77.jsonl"
+}
+aged() { node -e 'const at = Date.now() / 1000 - process.argv[1] * 60; require("node:fs").utimesSync(process.argv[2], at, at)' "$1" "$2"; }
+# Two real ones, whose sessions read as working all along (2026-12-24 at 5:37pm and 12-25 at 7:07am).
+reset
+last_said 46 'The timing is waiting in line for a private window: `main` and this branch take turns, twice each.'
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "a worker whose job never came back ends the wait" 0 "^t7w busy: " "$code" "$out"
+grep -qx "reason: quiet" <<<"$out" || { echo "FAIL  and says that's why, got: $out"; failed=1; }
+quiet_for "the same silence was told twice"
+last_said 117 'The tests are running. If both come back clean, I push and install right away.'
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "its next silence is told too" 0 "^t7w busy: " "$code" "$out"
+last_said 40 'The tests are running.'
+quiet_for "40 minutes was told as a silence"
+last_said 50 'The final review is running.'
+echo '{}' >"$HOME/.claude/projects/C--w/77/agent.jsonl"
+quiet_for "a worker whose own helper is at work was told as silent"
+aged 50 "$HOME/.claude/projects/C--w/77/agent.jsonl"
+asks t7w
+quiet_for "a worker that waits for my answer was told as silent"
+rm -f "$HOME/.config/herdr-app/shared.json"
+last_said 50 "$(printf 'It is live.\n\n`Checks:` all ran.')"
+quiet_for "a worker that finished, with a server still running, was told as silent"
+last_said 50 'CI passed on that push.'
+quiet_for "a worker that added a line under its close was told as silent"
+echo '{"type":"user","origin":{"kind":"peer"},"message":{"content":"One more thing."}}' >>"$HOME/.claude/projects/C--w/77.jsonl"
+last_said 50 'The tests are running.'
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "a silence in what it was given after its close is told" 0 "^t7w busy: " "$code" "$out"
+rm -rf "$HOME/.claude/sessions" "$HOME/.claude/projects/C--w"
 
 # The real command, on the machine this runs on.
 real=$(PATH="$real_path" bash "$here/untouched.sh")

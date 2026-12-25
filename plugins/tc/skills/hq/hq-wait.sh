@@ -8,7 +8,9 @@
 # question in Docs, in the sidebar, or in its own terminal, "reason: away" once
 # I have left the computer for 20 minutes, "reason: slow" with each step of the
 # work that got slower than usual today, looked at once an hour, "reason: error"
-# with each way one of our Herdr panels failed to draw, once a day, "reason: idle"
+# with each way one of our Herdr panels failed to draw, once a day, "reason: quiet"
+# with a child that reads as working but has written nothing for 45 minutes,
+# once per silence, since its background job can hang, "reason: idle"
 # when no child is working, blocked, or starting and none has a question open
 # in Docs, or the wait's own `"reason":"timeout"` after two hours. As it starts it
 # also prints what inbox-check.sh finds, which ends no wait. Herdr lists a session
@@ -55,6 +57,8 @@ grace="${HQ_IDLE_GRACE:-90}"
 confirm="${HQ_IDLE_CONFIRM:-5}"
 # Seconds with no key, no mouse, and nothing typed to HQ before I count as away.
 away_after="${HQ_AWAY_AFTER:-1200}"
+# Minutes a working child writes nothing before HQ is told of it.
+quiet_after=45
 # An empty name would put files like .now in the folder this runs from.
 no_temp() { echo "hq-wait: no temp file could be made" >&2; exit 1; }
 out=$(mktemp) || no_temp
@@ -71,8 +75,9 @@ looked=$(mktemp) || no_temp # its time is when the activity log was last read
 touch -t 200001010000 "$looked"
 errors_looked=$(mktemp) || no_temp # and its, when the panels' errors were
 touch -t 200001010000 "$errors_looked"
+silent=$(mktemp) || no_temp # children gone quiet, as "<its silence><tab><what to say>"
 gone=$(mktemp) || no_temp # addresses HQ ended on purpose lately, one a line
-cleanup() { rm -f "$errors_looked" "$gone" "$answers" "$answers.new" "$answers.to" "$answers.said" "$answers.at" "$looked" "$out" "$out.end" "$stop" "$nap" "$before" "$before.ok" "$moved" "$moved.now" "$moved.main" "$moved.main.diff" "$moved.told" "$step" "$halt" "$idle" "$empty"; }
+cleanup() { rm -f "$silent" "$silent.one" "$errors_looked" "$gone" "$answers" "$answers.new" "$answers.to" "$answers.said" "$answers.at" "$looked" "$out" "$out.end" "$stop" "$nap" "$before" "$before.ok" "$moved" "$moved.now" "$moved.main" "$moved.main.diff" "$moved.told" "$step" "$halt" "$idle" "$empty"; }
 # The children as the last run left them, kept while HQ's state folder exists.
 handoff="$HOME/.local/state/hq/wait-children"
 # What slow-steps found and HQ hasn't heard. It's a file, so one found as a wait ends is told by the next.
@@ -86,6 +91,35 @@ new_errors() {
   tr -d '\r' <"$errors" |
     jq -r '"\(.key) \(.last | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601 - 18000 | strflocaltime("%Y-%m-%d"))\t\(.panel): \(.says)\(if .drawing == "" then "" else ", drawing " + .drawing end), \(.count) in all, last \(.last)\(if .trace[0] then ". At " + .trace[0] else "" end)"' 2>/dev/null |
     tr -d '\r' | TOLD="$errors_told" awk -F '\t' 'BEGIN { while ((getline line < ENVIRON["TOLD"]) > 0) told[line] = 1 } !($1 in told)'
+}
+# gone_quiet <list>: the working children in it whose transcript, and their helpers', stood still that long, once per silence.
+# Between turns each still has a job in the background, or it wouldn't read as working. One that sent its full close
+# since it was last given something has finished, with a server or a CI watch left on, and one with a question open waits
+# for me, so neither counts.
+# A transcript only grows, so its size says which silence it is. Only Claude Code's sessions have one here.
+quiet_told="$HOME/.local/state/hq/quiet-told"
+gone_quiet() {
+  local sessions address name turn status id file silence
+  [ -d "${quiet_told%/*}" ] && grep -q ' working$' "$1" || return 0
+  sessions=$(cat "$HOME/.claude/sessions"/*.json 2>/dev/null | jq -r '"\(.sessionId) \(.name)"' 2>/dev/null | tr -d '\r')
+  while read -r address name turn status; do
+    [ "$status" = working ] || continue
+    silence=""
+    for id in $(awk -v name="$name" '$2 == name { print $1 }' <<<"$sessions"); do
+      for file in "$HOME/.claude/projects"/*/"$id.jsonl"; do
+        [ -f "$file" ] || continue
+        [ -z "$(find "$file" "${file%.jsonl}" -name '*.jsonl' -mmin "-$quiet_after" 2>/dev/null | head -n 1)" ] || continue 3
+        tail -c 1000000 "$file" | jq -nR 'reduce (inputs | fromjson? | objects) as $line (false;
+          if (($line.attachment // $line).origin.kind? // "") | IN("human", "peer") then false
+          elif $line.type == "assistant" and any($line.message.content[]?.text? // ""; test("(^|\n)[*_` ]*checks:"; "i")) then true
+          else . end)' 2>/dev/null | grep -q true && continue 3
+        silence="$id $(wc -c <"$file" | tr -d ' ')"
+      done
+    done
+    [ -n "$silence" ] && ! grep -qxF "$silence" "$quiet_told" 2>/dev/null || continue
+    echo "$address $name $turn $status" >"$silent.one"
+    asking "$silent.one" || printf '%s\t%s\n' "$silence" "$address $name: reads as working but has written nothing for $quiet_after minutes or more, so look at what it waits for"
+  done <"$1"
 }
 # Terminals HQ or finished-workers.sh ended on purpose, one "<address>
 # <seconds>" each, written just before hc kill. Their exit is no news, so
@@ -511,7 +545,8 @@ fi
     if [ "$errors_looked" -nt "$errors" ]; then found=
     else touch "$errors_looked"; found=$(new_errors)
     fi
-    if [ -s "$slow" ] || [ -n "$found" ]; then
+    gone_quiet "$moved.now" >"$silent"
+    if [ -s "$slow" ] || [ -n "$found" ] || [ -s "$silent" ]; then
       end_loop
       exit 0
     fi
@@ -638,6 +673,12 @@ if [ -n "$failed" ]; then
   printf '%s\n' "$failed" | cut -f2-
   echo "All of them, with their traces: $errors"
   { tail -n 200 "$errors_told" 2>/dev/null; printf '%s\n' "$failed" | cut -f1; } >"$errors_told.new" && mv "$errors_told.new" "$errors_told"
+  code=0
+fi
+if [ -s "$silent" ]; then
+  echo "reason: quiet"
+  cut -f2- "$silent"
+  { tail -n 200 "$quiet_told" 2>/dev/null; cut -f1 "$silent"; } >"$quiet_told.new" && mv "$quiet_told.new" "$quiet_told"
   code=0
 fi
 if [ -e "$idle" ] && [ -z "$news" ] && [ ! -s "$moved" ] && [ ! -s "$answers" ]; then

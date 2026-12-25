@@ -16,7 +16,9 @@ Message me only for a finished result, a question I have to answer, or a failure
 
 `reason: slow` names each step that got slower than usual today, with the minutes it lost. In a repo of mine, start a worker that day, unasked, to fix the cause with no check dropped, and tell me once it's live. Elsewhere, bring me the numbers and a proposed fix.
 
-`reason: error` names each way one of our Herdr panels failed to draw, which I saw as a red bar over it. `~/.local/state/herdr-errors.jsonl` has the counts and traces. Give it to the worker on that panel, or start one, unasked, and tell me once it's fixed. A line that says the window keeps standing still is lag I feel, and goes to a worker the same way, with its trace, which has the rate and what was drawing. The rest is only failed draws: a press that did nothing or a row missing from a list of files isn't in it, and a panel that couldn't start is in `herdr-app status`.
+`reason: error` names each way one of our Herdr panels failed to draw, which I saw as a red bar over it. `~/.local/state/herdr-errors.jsonl` has the counts and traces. Give it to the worker on that panel, or start one, unasked, and tell me once it's fixed. A line that says the window keeps standing still is lag I feel, and goes to a worker the same way, with its trace.
+
+`reason: quiet` names a worker that reads as working but has written nothing for 45 minutes, so the job it waits for may hang. Message it to look at that job.
 
 `reason: moved` lists children whose turn or status changed while the wait itself stayed silent. Treat each as a return for that worker. Check a worker between waits with `hc ls --json`, since `hc get` marks its news seen and the wait then misses it.
 
