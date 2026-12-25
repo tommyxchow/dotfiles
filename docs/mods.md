@@ -365,6 +365,10 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
     only makes a draw longer, so a run with nothing over is proof, and main needs no run of its own. What's over is timed again in turns
     with main by itself, and only what's worse than main fails. That holds the push, on a busy PC too. A
     cheaper way that needs another session's file is a message to that session, never a reason to ship the slow one.
+  - **The pretend pointer costs more than a real one.** After each move `pointer.ps1` posts, Windows says the pointer has left the window,
+    since the real one is somewhere else, and Herdr then lays out every panel. So how busy a private window gets while the pointer moves
+    says nothing about the panel under it. Time our own draws, as `stress.mjs` does, or hop once every half second and compare two versions
+    of the code in turns, with a stretch of no pointer at all that has to come out the same for both.
   - **Every load of a panel's code stays in memory, and all it keeps at the top of a file.** All panels share one script engine of 256 MB.
     Past about 171 in use it stops clearing rubbish, and then every panel fails at once ("could not be re-rendered", as on 12/24). An
     install of a shared file loads every panel again and leaves about 15 MB, nearly all of it code. So a global list holds a panel only
