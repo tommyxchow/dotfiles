@@ -150,6 +150,9 @@ const APP_PX = ICON + NAME_GAP;
 const READ_MS = 60_000;
 // From this much room on, a line has room for a time at its end.
 const TIME_FROM = 200;
+// A step that asks for the questions: Herdr copies each shared list once in it, not again for each question and doc. It begins as Herdr
+// calls us or after a wait, or what it copied could outlast the half second a step gets (one-read.js).
+const step = (name, work) => job(name, () => oneRead(work, TIMER));
 // As the Docs homepage says it.
 const NOTICED = 400; // How soon a picture is read, and one that is up goes once its question was answered.
 const CLEAR = "Nothing needs you";
@@ -321,30 +324,32 @@ export class Inbox {
     if (!persist) return;
     this.rings = new Rings();
     cx.timer.every(TICK_MS, () =>
-      job("the Inbox's questions", () =>
-        oneRead(() => {
-          this.answering.renew();
-          if (hqTerminal() && this.answering.waitsToHear()) this.hear();
-          const { groups } = this.answers();
-          this.answering.link(groups);
-          this.answering.follow(groups);
-          this.answering.bringBack(groups);
-          this.holds();
-          if (!loading() && this.board !== undefined) this.ring();
-        }, TIMER),
-      ),
+      step("the Inbox's questions", () => {
+        this.answering.renew();
+        if (hqTerminal() && this.answering.waitsToHear()) this.hear();
+        const { groups } = this.answers();
+        this.answering.link(groups);
+        this.answering.follow(groups);
+        this.answering.bringBack(groups);
+        this.holds();
+        if (!loading() && this.board !== undefined) this.ring();
+      }),
     );
     cx.timer.every(TICK_MS, (cx) => this.answering.resume(cx));
-    cx.timer.every(NOTICED, (cx) => {
-      this.readPictures(cx);
-      this.besidePicture(cx);
-    });
+    cx.timer.every(NOTICED, (cx) =>
+      step("the Inbox's pictures", () => {
+        this.readPictures(cx);
+        this.besidePicture(cx);
+      }),
+    );
     cx.spawn((cx) => this.watch(cx));
     // Today's answers and, after midnight, yesterday's last ones.
     this.typed = new LogReader(1);
     cx.spawn((cx) =>
-      this.typed.watch(cx, async () => {
-        this.heard = answersOf(await this.typed.lines());
+      this.typed.watch(cx, async (cx) => {
+        const heard = answersOf(await this.typed.lines());
+        await cx.sleep(1); // Reading the log can take most of a step.
+        this.heard = heard;
         this.hear();
       }),
     );
@@ -412,11 +417,13 @@ export class Inbox {
     if (JSON.stringify([questions, read]) === JSON.stringify([this.questions, this.board])) return;
     this.questions = questions;
     this.board = read;
-    if (board != null) this.answering.forget(questions);
-    this.asOf = null;
-    this.answering.bringBack(this.answers().groups);
-    this.asOf = null;
-    this.hear();
+    step("HQ's board coming in", () => {
+      if (board != null) this.answering.forget(questions);
+      this.asOf = null;
+      this.answering.bringBack(this.answers().groups);
+      this.asOf = null;
+      this.hear();
+    });
     cx.notify();
   }
 
@@ -514,8 +521,10 @@ export class Inbox {
   // runs, since its questions are asked only then.
   // What is taken goes in the shared state, which draws this again.
   hear() {
-    if (this.heard && this.board !== undefined)
-      this.answering.hear(this.heard, this.answers().groups, Boolean(hqTerminal() && this.board?.found));
+    if (!this.heard || this.board === undefined) return;
+    step("answers typed in chat", () =>
+      this.answering.hear(this.heard, this.answers().groups, Boolean(hqTerminal() && this.board?.found)),
+    );
   }
 
   async onDocsPage(path) {

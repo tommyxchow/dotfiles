@@ -36,19 +36,21 @@ const few = (by) =>
   );
 function panel() {
   const timers = [],
+    spawned = [],
+    order = [], // The jobs and the pauses.
     cx = {
       new: (View, props) => nested(View, props, cx),
       bind_keys() {},
       notify() {},
-      spawn() {},
-      sleep: async () => {},
+      spawn: (task) => void spawned.push(task),
+      sleep: async () => void order.push("pause"),
       focus_handle: () => ({ focus() {}, is_focused: () => false }),
       timer: { every: (ms, run) => timers.push({ ms, run }), after() {} },
     };
-  return { cx, timers };
+  return { cx, timers, spawned, order };
 }
 
-test("the Inbox's step copies each list once", async () => {
+test("each of the Inbox's steps copies each list once, also as HQ writes to its board", async () => {
   const questions = paths.map((path, i) => ({
     path,
     key: path,
@@ -60,6 +62,8 @@ test("the Inbox's step copies each list once", async () => {
   host.reset({
     appHome: tempFolder("one-copy-"),
     window: { platform: "macos", visible: true },
+    readTextFile: async (path) =>
+      path.endsWith("/board.md") ? "## Needs you\n- 1. nav: which menu (a, pick: one / b: two)\n" : null,
     shared: {
       "tc.docs.questions": questions,
       "tc.docs.needs": questions.map(({ path, title }) => ({ path, title, ask: title, at: Date.now() })),
@@ -67,8 +71,30 @@ test("the Inbox's step copies each list once", async () => {
     },
   });
   const { default: Side } = await loadMod("tc-side/main.js"),
-    { cx, timers } = panel(),
+    { cx, timers, spawned, order } = panel(),
     side = new Side();
   side.init({ part: "inbox" }, cx);
-  few(looks(() => timers.filter(({ ms }) => ms === 5000).forEach(({ run }) => run(cx))));
+  for (const { run } of timers) few(looks(() => run(cx)));
+  // Each is counted from its last wait, since what comes before that is a step of its own.
+  let step = {};
+  const { inbox } = side,
+    real = host.state.shared;
+  host.state.shared = new Proxy(real, {
+    get: (all, key) => ((step[key] = (step[key] ?? 0) + 1), all[key]),
+  });
+  await inbox.load({ ...cx, timer: { after() {} } });
+  assert.equal(inbox.questions.length, 1, "it read the board");
+  few(step);
+  step = {};
+  inbox.heard = [];
+  inbox.hear();
+  few(step);
+  host.state.shared = real;
+  // What was typed is heard in a step of its own, after the one that read the log.
+  order.length = 0;
+  inbox.typed.lines = async () => (order.push("read"), []);
+  inbox.typed.watch = (cx, load) => load(cx);
+  inbox.hear = () => void order.push("hear");
+  await spawned.find((task) => /typed\.watch/.test(task))(cx);
+  assert.deepEqual(order, ["read", "pause", "hear"]);
 });
