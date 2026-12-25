@@ -127,7 +127,10 @@ names=()
 while IFS= read -r file; do
   case "$file" in *.test.*) ;; *.sh | *.mjs | *.jq | *.ps1 | *.pl) names+=(-e "${file##*/}") ;;
     # By its whole path, since Herdr has a settings.json too and its suites are slow.
-    .claude/settings.json | docs/*.md) names+=(-e "$file") ;; esac
+    .claude/settings.json | docs/*.md) names+=(-e "$file") ;;
+    # A skill's own, as the suites beside it name them.
+    */references/*.md) names+=(-e "references/${file##*/}") ;;
+    */skills/*/SKILL.md) names+=(-e "skills/*/SKILL.md") ;; esac
 done <<<"$changed"
 named=
 [ "${#names[@]}" = 0 ] || named=$(git grep -lwF "${names[@]}" -- '*.test.sh')

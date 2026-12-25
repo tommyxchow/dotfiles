@@ -11,7 +11,8 @@ mkdir "$tmp/bin"; printf '#!/bin/bash\necho "$*" >>"%s/noted"\n' "$tmp" >"$tmp/b
 git config --global core.autocrlf input
 mkdir -p "$tmp/repo/a" "$tmp/repo/.b" && cd "$tmp/repo" && git init -q || exit 1
 for each in a/one a/one-more a/two .b/three .b/four five six; do echo 'echo fine' >"$each.test.sh"; done
-echo '# It runs shared.sh.' >>.b/four.test.sh
+echo '# It runs shared.sh.' >>.b/four.test.sh; echo '# It reads references/how.md.' >>five.test.sh; echo '# It reads skills/*/SKILL.md.' >>.b/three.test.sh
+mkdir -p b/skills/x/references; touch b/skills/x/SKILL.md b/skills/x/references/{how,other}.md
 touch a/one.sh a/shared.sh notes.md
 git add . && git commit -qm base && base=$(git rev-parse HEAD) && git update-ref refs/remotes/origin/main HEAD
 every=$(git ls-files '*.test.sh' | sort)
@@ -52,6 +53,10 @@ out=$(bash "$run" shell 1/3)
 out=$(CI=true bash "$run" shell 1/3); [ "$(ran | grep -c .)" = 2 ] || fail "on CI the first part holds two, as many as run at once there"
 BEFORE=${base//[0-9a-f]/1}; split shell "with a commit the checkout doesn't have"
 unset BEFORE
+git update-ref refs/remotes/origin/main HEAD
+echo more >>b/skills/x/SKILL.md; rm b/skills/x/references/how.md; echo more >>b/skills/x/references/other.md
+out=$(bash "$run" changed); [ "$(ran | sort | tr '\n' ' ')" = ".b/three.test.sh five.test.sh " ] || fail "a skill's own files run the suites that read them, a deleted one too"
+git checkout -q b
 
 printf 'echo "FAIL  it broke"\necho after\nexit 1\n' >six.test.sh
 out=$(bash "$run" shell) && fail "a red suite fails the run"
