@@ -41,7 +41,6 @@ import { capital, shownLetter } from "./shared/decision.js";
 import {
   askedAgain,
   cameBack,
-  hasBegun,
   goneBack,
   hasLeft,
   isOut,
@@ -52,6 +51,7 @@ import {
   lastSaidOf,
   sameAs,
   went as sentNow,
+  withBegun,
 } from "./shared/sent-back.js";
 import { deliver, hasArrived, isLate, lostSays, SAID_MS } from "./shared/deliver.js";
 import { NEXT } from "./shared/motion.js";
@@ -883,9 +883,9 @@ export class Answering {
           here = goneBack(answer);
         if (here) this.keep(ask, here);
         if (!isOut(answer)) continue;
-        const begun = hasBegun(answer);
-        if (begun !== Boolean(answer.asked?.begun)) this.keep(ask, { ...answer, asked: { ...answer.asked, begun } });
-        if (hasLeft({ ...answer, asked: { ...answer.asked, begun } })) this.keep(ask, cameBack(answer));
+        const now = withBegun(answer);
+        if (now !== answer) this.keep(ask, now);
+        if (hasLeft(now)) this.keep(ask, cameBack(answer));
       }
   }
 

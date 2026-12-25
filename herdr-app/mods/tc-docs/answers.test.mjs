@@ -1755,11 +1755,20 @@ test("a note HQ passes on isn't asked again while a new session of that name wor
   const { reworking } = await loadMod("../shared/sent-back.js");
   assert.deepEqual([kept()[page.q[0]].asked.who, kept()[page.q[0]].asked.via], ["nav", true]);
   assert.deepEqual([...reworking()], [["t1", ["20"]]], "HQ's row says what it's on until then");
+  at(1);
+  assert.deepEqual([...reworking()], [["t1", ["20"]]], "and once HQ has started on it, which isn't nav having had it");
   host.state.terminals = [{ ...keeper, status: "idle" }, nav];
   at(2);
   at(3);
   assert.deepEqual([...reworking()], [["t30", ["20"]]]);
   assert.equal(returned(), false);
+  host.state.terminals = [keeper];
+  assert.deepEqual(
+    [...reworking()],
+    [],
+    "nav had it and closed, so HQ, busy with something else, isn't said to be on it",
+  );
+  host.state.terminals = [{ ...keeper, status: "idle" }, nav];
   host.state.terminals = [
     { ...keeper, status: "idle" },
     { ...nav, status: "idle" },

@@ -31,7 +31,16 @@ const workerOf = ({ to, who, via } = {}) =>
 // Stopped on a prompt counts, since that already says it needs you.
 export const isOnIt = (asked) => ["working", "blocked"].includes(shownStatus(workerOf(asked)));
 // An answer passed on starts to count as heard once its session has been seen at work, which is kept with it.
-export const hasBegun = (answer) => Boolean(answer.asked?.begun || (answer.asked?.via && isOnIt(answer.asked)));
+const hasBegun = ({ asked }) => Boolean(asked?.begun || (asked?.via && isOnIt(asked)));
+// And `had` once that was the session it's for, and not HQ at work before it had passed the answer on.
+const hasHad = ({ asked }) => Boolean(asked?.had || (asked?.via && asked.who && named(asked.who) && isOnIt(asked)));
+// The answer with both as they are now, or the same one with nothing new.
+export function withBegun(answer) {
+  const begun = hasBegun(answer),
+    had = hasHad(answer);
+  if (begun === Boolean(answer.asked?.begun) && had === Boolean(answer.asked?.had)) return answer;
+  return { ...answer, asked: { ...answer.asked, begun, ...(had && { had }) } };
+}
 
 // When each session was first seen in the rest it's in, by its address.
 const resting = new Map();
@@ -142,7 +151,8 @@ export function reworking(own = {}, now = Date.now()) {
       ...Object.values(own),
     ];
   for (const { sent, asked } of all.filter((answer) => isOut(answer) && !answer.off && !hasStopped(answer, now))) {
-    // HQ's own while the one it's for isn't here, so its row says what it's on.
+    // HQ's own while the one it's for isn't here, so its row says what it's on. Once that one has had it and closed, nothing says HQ is on it.
+    if (asked?.had && !named(asked.who)) continue;
     const at = workerOf(asked)?.address ?? (asked?.who || asked?.to);
     if (at && now - sent < OLD_MS) found.set(at, [...new Set([...(found.get(at) ?? []), asked.id].filter(Boolean))]);
   }

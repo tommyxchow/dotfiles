@@ -46,7 +46,6 @@ import {
   askedAgain,
   cameBack,
   goneBack,
-  hasBegun,
   hasLeft,
   hasStopped,
   isOnIt,
@@ -56,6 +55,7 @@ import {
   knownBy,
   lastSaidOf,
   went as sentNow,
+  withBegun,
 } from "./shared/sent-back.js";
 import {
   BOTH_PX,
@@ -618,16 +618,14 @@ function noteOut(doc, questions) {
       key,
       answer,
       off: settled || (!here.has(key) && numbers.has(answer.asked?.id)),
-      begun: hasBegun(answer),
+      now: withBegun(answer),
     }))
-    .filter(({ answer, off, begun }) => off !== Boolean(answer.off) || begun !== Boolean(answer.asked?.begun));
+    .filter(({ answer, off, now }) => off !== Boolean(answer.off) || now !== answer);
   if (next.length)
     keepAnswers(doc, {
       said: {
         ...said,
-        ...Object.fromEntries(
-          next.map(({ key, answer, off, begun }) => [key, { ...answer, off, asked: { ...answer.asked, begun } }]),
-        ),
+        ...Object.fromEntries(next.map(({ key, off, now }) => [key, { ...now, off }])),
       },
     });
 }
