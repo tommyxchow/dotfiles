@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Tests for cloud.sh and pointer.sh. Run: bash herdr-app/cloud.test.sh
 # Every program they start is a stub that notes its call, so nothing is installed and no window opens, on any system.
+# A real Mac only tries that cloud.sh does nothing there.
 here="$(cd "$(dirname "$0")" && pwd)"
 tmp="$(mktemp -d)" || exit 1
 trap 'rm -rf "$tmp"' EXIT
@@ -76,6 +77,12 @@ if out="$(cloud true)" || grep -qE '^(apt-get|curl|Xvfb)' "$log"; then
   fail "on a Mac it does nothing: $out"
 else
   pass "it does nothing on a computer with a screen of its own"
+fi
+# The rest is what it does on Linux, and a Mac's bash 3.2 can't stand in for the one there: under set -e it ends the shell at the first
+# `command` that fails, even one an `until` waits for, so a build is over before its window opens.
+if [ "$(command uname -s)" = Darwin ]; then
+  echo "skip  the rest, since cloud.sh and pointer.sh only ever run on Linux"
+  exit "$failed"
 fi
 echo Linux > "$tmp/system"
 
