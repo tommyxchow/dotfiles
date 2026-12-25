@@ -237,6 +237,8 @@ function hearing(motion, cx) {
       heard.clear();
       drawing.clear();
       if (asks) {
+        const facts = [...news].filter((name) => motion.used.has(name)).map((name) => name.split(" ")[0]);
+        counts(`woken by the sessions' ${[...new Set(facts)].sort().join(", ")}: ${motion.panel ?? "a panel"}`);
         motion.byLists = true;
         cx.notify();
       }

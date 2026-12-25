@@ -61,6 +61,11 @@ function tallied(panel, row, ms, cut = false) {
 }
 // Something that has panels draw, for the same minute's line. It takes no time of its own.
 export const counts = (name) => tallied(name, "", 0);
+// Has a view draw for something no press and no news of a session's did, which that line then names.
+export const asksFor = (why, cx) => {
+  counts(`asked for by ${why}`);
+  cx.notify();
+};
 export const drawsFile = () => errorFile().replace("herdr-errors", "herdr-draws");
 export async function saveDraws(now = Date.now()) {
   if (now - all.talliedAt < TALLY_MS) return;

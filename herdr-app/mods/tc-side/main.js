@@ -66,7 +66,7 @@ import { Sections } from "./sections.js";
 import { textPx } from "./shared/lines.js";
 import { Usage } from "./usage-foot.js";
 import { saveErrors } from "./shared/error-log.js";
-import { BEAT_MS, beat, counts, job, saveDraws } from "./shared/stalls.js";
+import { BEAT_MS, asksFor, beat, counts, job, saveDraws } from "./shared/stalls.js";
 import { tendEngine } from "./shared/fresh-engine.js";
 import { CLEAR_MS, clearBetween } from "./clearing.js";
 import { TOP, TopHeading, UNDER as TOP_UNDER } from "./top-heading.js";
@@ -153,6 +153,7 @@ export default class SheetSide extends View {
       return;
     } // Opened by the Nothing new heading's button.
     this.part = options?.part ?? props()?.part ?? "lists";
+    if (options?.part) this.motion.panel = `tc-side ${this.part}`; // Which Herdr has as the lists, with whom it's in one panel.
     if (this.part === "top") hear(this, cx, [...PAGE_COUNTS, SHOWS], (cx) => cx.notify()); // On their buttons.
     // All three are Agents' view, with Inbox and Spaces over it as views of their own, so what changes in one of those draws
     // only that one. Agents can't be one in it: Herdr lays out the whole sidebar at each step of a mark that turns in a view
@@ -349,7 +350,8 @@ export default class SheetSide extends View {
         cx.timer.every(EVERY_MS, (cx) => {
           this.agents.watch();
           const moved = this.sections.work.time();
-          if (inDraw(() => this.agents.progress.look(terminals())) || moved) cx.notify();
+          if (inDraw(() => this.agents.progress.look(terminals()))) asksFor("how long one has been quiet", cx);
+          else if (moved) asksFor("a time on a piece of work", cx);
         });
       if (persist)
         cx.timer.every(250, (cx) => {
@@ -382,7 +384,7 @@ export default class SheetSide extends View {
           }
           this.sortMenu?.closeIfLeft(cx);
           this.sections?.moved(cx);
-          if (this.top?.stale()) cx.notify(); // The bar was dragged, say.
+          if (this.top?.stale()) asksFor("the headings over the lists", cx); // The bar was dragged, say.
         });
     }
   }

@@ -91,6 +91,14 @@ test("the minute's line says which facts of the sessions had everyone draw, and 
   host.state.terminals = [one("t1", { status: "done" })];
   row.draw(() => {});
   assert.deepEqual([...globalThis.tcStood.tally.keys()], ["the sessions' status"]);
+
+  const says = await panel();
+  says.draw((list) => list.map((k) => k.report.msg));
+  globalThis.tcStood.tally.clear();
+  host.state.terminals = [one("t1", { status: "done", msg: "Secret words" })];
+  row.draw(() => {});
+  await tick();
+  assert.deepEqual([...globalThis.tcStood.tally.keys()], ["woken by the sessions' report.msg: a panel"]);
 });
 
 test("a look at whether a row has to draw isn't one of the list around it", async () => {

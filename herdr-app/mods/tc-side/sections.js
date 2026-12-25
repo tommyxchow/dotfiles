@@ -29,6 +29,7 @@ import { Work, hueName, hueOf, linesOf, ofToday } from "./work.js";
 import { dayOf } from "./shared/activity.js";
 import { allSays, dayRows, moreSays, tellDay, titleIn } from "./day-rows.js";
 import { kindsOn, manyIn } from "./shared/today.js";
+import { asksFor } from "./shared/stalls.js";
 import { pickedOf, shippedAs } from "./shared/stories.js";
 import { CUSTOM } from "./shared/custom.js";
 import { capital, toldIn } from "./shared/decision.js";
@@ -831,7 +832,7 @@ export class Sections {
     }
     if (!moved) return;
     wake(SINCE);
-    cx.notify();
+    asksFor("what's new in Activity", cx);
   }
   // Whether something came to Activity since you last looked at it, here or on its page.
   hasNews() {
@@ -1060,7 +1061,7 @@ export class Sections {
     if (this.fit === undefined && start.fit !== null) {
       const isNew = start.fit !== MOST.activity || start.form !== this.form;
       Object.assign(this, start);
-      if (isNew) cx.notify();
+      if (isNew) asksFor("how many rows fit", cx);
       return;
     }
     this.settling = true;
@@ -1081,7 +1082,7 @@ export class Sections {
         if (!isNew) return;
         this.form = now.form;
         this.fit = now.fit ?? this.fit;
-        cx.notify();
+        asksFor("how many rows fit", cx);
       });
     look(cx, start);
   }
@@ -1091,7 +1092,7 @@ export class Sections {
   moved(cx, now = {}) {
     Object.assign(this.look ?? {}, now);
     if (cx.timer) this.settle(cx);
-    if (this.look && this.edge() !== this.kept) cx.notify();
+    if (this.look && this.edge() !== this.kept) asksFor("where the lists end", cx);
   }
 
   // Scrolls to the section asked for by `reveal`: to its end, and then back to its start where that went past its heading.

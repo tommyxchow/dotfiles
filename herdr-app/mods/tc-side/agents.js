@@ -108,6 +108,7 @@ import {
   stepLine,
   whenOf,
 } from "./shared/steps-view.js";
+import { asksFor } from "./shared/stalls.js";
 import { tipOn } from "./shared/tip.js";
 import { goToSession } from "./shared/doc-session.js";
 import { tell, toldKept } from "./shared/tell.js";
@@ -440,7 +441,7 @@ export class AgentList {
 
     if (persist)
       cx.timer.every(30000, (cx) => {
-        if (window()?.visible && listedAgents().length) cx.notify();
+        if (window()?.visible && listedAgents().length) asksFor("each half minute", cx);
       });
   }
 

@@ -362,7 +362,7 @@ export class Motion {
       });
     }
     this.used = new Set();
-    draws((this.panel ??= panel()), this.own?.id);
+    draws((this.panel ??= this.own?.list?.motion?.panel ?? panel()), this.own?.id);
     let el;
     try {
       const drawn = () => drawnBy(() => inDraw(draw, this.used));
