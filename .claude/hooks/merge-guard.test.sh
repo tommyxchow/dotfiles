@@ -16,7 +16,7 @@ unset GH_HOST
 mkdir -p "$tmp/bin" "$tmp/bodies" "$tmp/repo/sub" "$tmp/repo/other"
 cat >"$tmp/bin/gh" <<'EOF'
 #!/bin/bash
-echo "$PWD :: $* :: host=$GH_HOST" >>"$FAKE_GH/log"
+echo "$PWD :: $* :: host=$GH_HOST${GIT_EXEC_PATH+ other=git}${BASH_ENV+ other=bash}" >>"$FAKE_GH/log"
 pr=current
 [ "$3" != "--json" ] && [ "$3" != "--repo" ] && pr="$3"
 [ -f "$FAKE_GH/bodies/$pr.slow" ] && sleep 5 && echo "finished $pr" >>"$FAKE_GH/log"
@@ -203,6 +203,16 @@ expect_view 'export GH_HOST=ghe.example.com && gh pr merge 7' 'host=ghe.example.
 expect_view 'GH_HOST="ghe.example.com" gh pr merge 7'         'host=ghe.example.com$'     "a quoted env value is unquoted"
 expect_view 'GH_HOST=$h gh pr merge 7'                        'host=$'                    "an env value in a variable isn't passed as text"
 expect_view 'GH_HOST=ghe.example.com true && gh pr merge 7'   'host=$'                    "an env word on another command isn't passed"
+
+# What a command sets could start another program, and this runs before anyone has said yes to it, so only what says which
+# GitHub to ask gets through. \037 is what the fields of a line here are split by.
+expect_view 'GIT_EXEC_PATH=./x BASH_ENV=./x GH_HOST=ghe.example.com gh pr merge 7' 'host=ghe.example.com$' "an env word that could run code isn't passed"
+mkdir -p "$tmp/repo/evil"
+printf '#!/bin/bash\ntouch "%s/evil-ran"\n' "$tmp" >"$tmp/repo/evil/gh"
+chmod +x "$tmp/repo/evil/gh"
+run "$(printf 'gh pr merge 7\037\037PATH=./evil:%s' "$PATH")" >/dev/null
+run "$(printf 'gh pr merge "7\037\037PATH=./evil:%s"' "$PATH")" >/dev/null
+[ ! -e "$tmp/evil-ran" ] || { echo "FAIL  a PR's number can't bring its own gh"; failed=1; }
 
 # The repo reaches gh pr view from each way to name it, and gh api's --hostname as GH_HOST.
 expect_view 'flag=--repo=o/r; gh pr merge 7 $flag'             'pr view 7 --repo o/r'     "a flag in a variable set once is read"

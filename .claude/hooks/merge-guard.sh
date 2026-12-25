@@ -8,7 +8,8 @@
 #
 # It reads the body the way the merge would find its PR: in the folder the
 # `cd`s and `pushd`s before the merge lead to, with the env words in front of
-# it or exported before it, like GH_HOST, so it reads the same repo's PR.
+# it or exported before it that name a GitHub or a sign-in, like GH_HOST, so it
+# reads the same repo's PR.
 #
 # It asks the person only what they have to judge, that step, or to install what is
 # missing, like gh. What the agent can put right it refuses, with what to do
@@ -96,8 +97,15 @@ refusals=()
 
 for merge in "${merges[@]}"; do
   IFS=$'\037' read -r cd_dir pr repo env_line <<<"$merge"
-  env_words=()
-  [ -n "$env_line" ] && IFS=$'\036' read -r -a env_words <<<"$env_line"
+  env_words=() given=()
+  [ -n "$env_line" ] && IFS=$'\036' read -r -a given <<<"$env_line"
+  # Only what says which GitHub to ask, and as whom. Another, like LD_PRELOAD, could run a program
+  # of its own here, before anyone has said yes to the command.
+  for word in ${given[@]+"${given[@]}"}; do
+    case "$word" in
+      GH_HOST=* | GH_REPO=* | GH_TOKEN=* | GITHUB_TOKEN=* | GH_ENTERPRISE_TOKEN=* | GITHUB_ENTERPRISE_TOKEN=* | GH_CONFIG_DIR=*) env_words+=("$word") ;;
+    esac
+  done
   # A cd to a folder that isn't there fails, so the merge never runs from it;
   # the session's folder is the best guess left.
   dir=$(resolve "$cwd" "$cd_dir")
@@ -124,7 +132,7 @@ for merge in "${merges[@]}"; do
   IFS= read -r -t "$limit" status < <(
     exec 2>/dev/null </dev/null
     cd "$dir"
-    env "${env_words[@]}" gh "${args[@]}" >"$tmp.body" 2>"$tmp.err"
+    env ${env_words[@]+"${env_words[@]}"} gh "${args[@]}" >"$tmp.body" 2>"$tmp.err"
     echo $?
   )
   if [ -z "$status" ]; then
