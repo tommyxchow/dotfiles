@@ -184,24 +184,27 @@ function* backwards(file) {
   }
 }
 
+// Where the transcripts are. A window on made-up data has a made-up home, so what opens it says so in TRY_SESSIONS.
+export const sessionsIn = (env) =>
+  env.TRY_SESSIONS || join(env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"), "projects");
+
 // What its own Herdr holds, which is kept beside the time it was last something else. Null when that's use by itself, or Herdr doesn't answer.
 export function lastTurn(kept, holds, now) {
-  if (holds === null) return now;
   const was = JSON.parse(read(kept) || "{}");
-  if (was.holds === holds) return was.at;
-  writeFileSync(kept, JSON.stringify({ holds, at: now }));
+  if (holds !== null && was.holds === holds) return was.at;
+  // Also when it's null, since an agent that stops can look just as it did before it worked.
+  writeFileSync(kept, JSON.stringify({ holds: holds ?? was.holds, at: now }));
   return now;
 }
 // Null while an agent works in it, however long its turn. The `madeUp` ones of a shared window (../win.mjs --demo) only say they do.
-export const holds = ({ terminals }, madeUp = false) =>
-  !madeUp && terminals.some(({ status }) => status === "working")
+export const holds = ({ terminals }, madeUp = []) =>
+  terminals.some(({ address, status }) => status === "working" && !madeUp.includes(address))
     ? null
     : JSON.stringify(terminals.map(({ address, state, status, turn }) => [address, state, status, turn]));
-function holdsNow(madeUp) {
+const askHc = () => execFileSync("hc", ["ls", "--json"], { encoding: "utf8", windowsHide: true, timeout: 20_000 });
+export function holdsNow(madeUp, ask = askHc) {
   try {
-    return holds(
-      JSON.parse(execFileSync("hc", ["ls", "--json"], { encoding: "utf8", windowsHide: true, timeout: 20_000 })),
-    );
+    return holds(JSON.parse(ask()), madeUp);
   } catch {
     return null;
   }
@@ -223,22 +226,26 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
       }
     },
     noCommand = () => {
-      const at = lastCommand(
-        process.env.CLAUDE_CODE_SESSION_ID,
-        home,
-        now - UNUSED_MS,
-        join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"), "projects"),
-      );
+      const at = lastCommand(process.env.CLAUDE_CODE_SESSION_ID, home, now - UNUSED_MS, sessionsIn(process.env));
       return at === null ? untouched(UNTOLD_MS) : idle(at);
     };
+  // Asked at each look, since this one's two minutes run from the first time it's asked.
+  const noTurn =
+    !process.env.HC_SESSION ||
+    idle(
+      lastTurn(
+        join(home, "try-safe/holds.json"),
+        holdsNow(JSON.parse(read(join(dir, "demo/made-up.json")) || "[]")),
+        now,
+      ),
+    );
   writeFileSync(join(dir, "looked"), ""); // The window is there, which its turn goes by (windows.mjs).
   if (
     isPrivate(home, process.env) &&
     idle(Number(process.argv[2]) || 0) &&
     !held() &&
     untouched() &&
-    (!process.env.HC_SESSION ||
-      idle(lastTurn(join(home, "try-safe/holds.json"), holdsNow(existsSync(join(dir, "demo"))), now))) &&
+    noTurn &&
     noCommand() &&
     untouched() // Once more, since the two before it take seconds.
   ) {

@@ -37,6 +37,7 @@ import { PHOTOS, cuts, offLine, overlaps, read } from "./parts/ink.mjs";
 import { TIMES } from "./parts/tc-parts/zoom.js";
 import { decodePng, encodePng } from "./settle.mjs";
 import { setOf } from "./stand-ins.mjs";
+import { sessionsIn } from "./try-safe/idle.mjs";
 import { take } from "./windows.mjs";
 
 const slash = (path) => path.replaceAll("\\", "/"),
@@ -239,6 +240,7 @@ async function main(asked, { keep = false, forPage = false } = {}) {
     app = `${dir}/home`;
   const env = {
     ...process.env,
+    TRY_SESSIONS: sessionsIn(process.env),
     HOME: home,
     USERPROFILE: home,
     TRY_SHOW: "away",

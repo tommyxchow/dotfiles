@@ -10,7 +10,7 @@
 // that never had one doesn't. Sets: `few` is a single session with no HQ, `parts` and `heavy` add the harder cases of a list.
 
 import { execFile } from "node:child_process";
-import { appendFileSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ACTIVITY_DIR, dayFile, dayOf } from "./shared/activity.js";
@@ -264,8 +264,9 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(here)) {
     setInterval(() => {}, 1e6);
   } else if (what === "start") {
     const list = setOf(set);
-    const at = await start(coreOf(dir), home, list),
-      tabs = list.filter((kind) => !kind.under),
+    const at = await start(coreOf(dir), home, list);
+    writeFileSync(join(home, "made-up.json"), JSON.stringify(Object.values(at))); // For the judge of an unused window (try-safe/idle.mjs).
+    const tabs = list.filter((kind) => !kind.under),
       shop = tabs.find((kind) => kind.where === "shop");
     // How many the window shows a tab of, and the one in the repo with changes to look at.
     console.log(`${tabs.length} ${at[shop.name ?? shop.title]}`);

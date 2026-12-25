@@ -38,6 +38,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { changedFiles, changedPanels, drawnWith, panels } from "./changed-panels.mjs";
 import { decodePng, encodePng, settle } from "./settle.mjs";
+import { sessionsIn } from "./try-safe/idle.mjs";
 import { folder, lending, me, take } from "./windows.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url)),
@@ -193,6 +194,7 @@ async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
       XDG_STATE_HOME: process.env.XDG_STATE_HOME ?? slash(join(homedir(), ".local/state")),
       TRY_FOLDER: `${made}/Developer/shop`,
       GH_CONFIG_DIR: `${made}/.config/gh`,
+      TRY_SESSIONS: sessionsIn(process.env),
       HOME: made,
       USERPROFILE: made,
     });

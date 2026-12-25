@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdirSync, utimesSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
-import { holds, isPrivate, lastCommand, lastTurn, newest, reaches } from "./idle.mjs";
+import { holds, holdsNow, isPrivate, lastCommand, lastTurn, newest, reaches, sessionsIn } from "./idle.mjs";
 import { tempFolder } from "../test/temp-folder.mjs";
 
 // A window's folder as try.sh leaves it.
@@ -56,6 +57,15 @@ test("a command counts for the window it names, and for every one when it doesn'
     "",
   ])
     assert.equal(reaches(command, home), false, command);
+});
+
+test("a window with a made-up home looks for commands where the sessions really are", () => {
+  assert.equal(
+    sessionsIn({ TRY_SESSIONS: "C:/real/.claude/projects", CLAUDE_CONFIG_DIR: "C:/else" }),
+    "C:/real/.claude/projects",
+  );
+  assert.equal(sessionsIn({ CLAUDE_CONFIG_DIR: "/else" }), join("/else", "projects"));
+  assert.equal(sessionsIn({}), join(homedir(), ".claude/projects"));
 });
 
 test("the session's last command is found, a helper's too, and what's older or for another window isn't", () => {
@@ -124,7 +134,15 @@ test("an edit and a new turn in it each count as use, and an answer that didn't 
 
   const of = (status, turn) => holds({ terminals: [{ address: "t1", state: "live", status, turn }] });
   assert.equal(of("working", 0), null, "an agent in the middle of a turn, however long");
-  assert.notEqual(holds({ terminals: [{ status: "working" }] }, true), null, "unless it's a made-up one");
+  const works = () =>
+    JSON.stringify({
+      terminals: [
+        { address: "t1", status: "working" },
+        { address: "t2", status: "working" },
+      ],
+    });
+  assert.notEqual(holdsNow(["t1", "t2"], works), null, "unless they're made-up ones, which only say so");
+  assert.equal(holdsNow(["t1"], works), null, "and a real one among those counts");
   assert.notEqual(of("done", 1), of("blocked", 1));
   assert.equal(of("done", 1), of("done", 1));
 
@@ -137,6 +155,6 @@ test("an edit and a new turn in it each count as use, and an answer that didn't 
       lastTurn(kept, null, 40),
       lastTurn(kept, "b", 50),
     ],
-    [10, 10, 30, 40, 30],
+    [10, 10, 30, 40, 40],
   );
 });
