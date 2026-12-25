@@ -185,8 +185,41 @@ export class HoverCards {
     this.still = false;
     this.quiet = false; // Whether a row the pointer only crosses isn't drawn for it: for a list whose rows don't show which one it's on.
     this.ending = false;
+    this.holder = null; // The cards its rows are in one of (`standIn`), and the other way round.
+    this.inner = new Set();
+    this.beside = new Set(); // Those of other views next to it, and it (`nextTo`).
     this.heard = undefined; // On Home, how much news the open card had as it was drawn (home-opened.js).
     this.redraw = (cx) => cx.notify();
+  }
+
+  // For rows that are in a card themselves, as the folded sidebar's lists are: `holder` has that card, or is null where they stand on
+  // their own. The two are one thing to the pointer: on a row's card the list stays up, off both they go together, and a list that
+  // goes takes its row's card with it. That one opens as soon as the list did, since the list was already asked for.
+  standIn(holder) {
+    if (this.holder === holder) return;
+    if (this.on) this.reset();
+    this.holder?.inner.delete(this);
+    holder?.inner.add(this);
+    this.holder = holder;
+  }
+  // For cells in one line that are in views of their own, as the folded sidebar's Inbox and what's under it are. `all` is one set for all of
+  // them: along the line one takes another's place at once, as it does within a view.
+  nextTo(all) {
+    this.beside = all.add(this);
+  }
+  get others() {
+    return [...this.beside].filter((cards) => cards !== this && cards.warm);
+  }
+  // Tells the card its rows are in whether this one has the pointer, or words in it being selected.
+  staysOver(cx) {
+    const { holder } = this;
+    if (!holder?.on) return;
+    if (this.over.has("card") || this.pressed) {
+      if (!holder.over.has("inner")) holder.enter(holder.on, "inner", cx);
+    } else holder.leave(holder.on, "inner", cx);
+  }
+  get onCard() {
+    return this.over.has("card") || this.over.has("inner");
   }
 
   // Which opening of `id`'s card this is, for what is worth fetching again each time, or null until it's about to open.
@@ -284,8 +317,9 @@ export class HoverCards {
             hovers?.(on, cx);
             over(on, cx);
           })
-          .on_mouse_down("left", () => {
+          .on_mouse_down("left", (_e, cx) => {
             this.pressed = true;
+            this.staysOver(cx);
             onCard();
           })
           .when(Boolean(keys), (el) => keys(el))
@@ -492,6 +526,24 @@ export class HoverCards {
       outer,
     );
   }
+  // One that's drawn all by itself, like a list beside a cell of the folded sidebar: `draw` has it whole, from what hears the pointer on
+  // it and whether it's up. It takes another's place as a card does.
+  list(id, trigger, anchor, draw) {
+    const mine = this.on === id && this.live(id),
+      last = this.hand.last?.id === id && !mine ? this.hand.last : null;
+    if (mine && this.warm) this.place.now ??= { id, sure: true };
+    const next = mine && this.hand.last !== null;
+    return this.float(
+      id,
+      trigger,
+      anchor,
+      (mine || last) &&
+        ((over) => {
+          const el = draw(over, last ? last.up : this.up);
+          return next ? div().when(true, this.hand.laid(id)).child(el) : el;
+        }),
+    );
+  }
   row(id, fill, outer = null) {
     const hover = (on, cx) => {
       if (on && outer) {
@@ -586,6 +638,11 @@ export class HoverCards {
     this.pressed = this.ending = false;
     this.place.clear();
     this.turn++;
+    this.empties();
+  }
+  // With the list goes what its row had open.
+  empties() {
+    for (const cards of this.inner) if (cards.on) cards.reset();
   }
 
   // The view a row is on its own, where it is one (row-views.js), or null. `tell` draws the row again: that view, or the list
@@ -655,6 +712,7 @@ export class HoverCards {
           : null;
       const draws = this.warm || !this.quiet; // With no card up nothing shows any different.
       this.on = id;
+      this.empties();
       forgetCards();
       if (this.warm) cameUp(id);
       if (draws && on !== null && this.homeOf(on) !== this.homeOf(id)) this.tell(cx, on); // Its row isn't lit any more.
@@ -683,6 +741,7 @@ export class HoverCards {
     }
     this.over.add(part);
     this.rest(cx);
+    this.staysOver(cx);
   }
 
   // The card that's up stays though the pointer has left it while `keeps` says so, which whoever has one to answer in sets, as
@@ -725,6 +784,9 @@ export class HoverCards {
   moved(id, { position, bounds, pressed_button }, cx) {
     if (this.on !== id || this.ending) return;
     this.box = bounds;
+    // A row's card can go from under the pointer, with nothing to say so.
+    if (this.over.has("inner") && ![...this.inner].some((cards) => cards.over.has("card") || cards.pressed))
+      this.leave(id, "inner", cx);
     // With a long list in the card, Herdr can fail to say that the pointer has left the row, and the card stayed up for good.
     if (bounds && !within(position, bounds) && this.offRow(position)) {
       this.leave(id, "row", cx);
@@ -746,6 +808,8 @@ export class HoverCards {
     if (Date.now() - this.held < AGAIN) return;
     this.held = Date.now();
     this.closes(cx, this.close + GONE_MS);
+    const { holder } = this;
+    if (holder?.warm && !holder.over.size && !holder.pressed) holder.closes(cx, holder.close + GONE_MS);
   }
 
   // Whether it's only still up because it was kept when the pointer left, and nothing keeps it any more.
@@ -754,7 +818,7 @@ export class HoverCards {
   }
   // The pointer is on a control in the row that has its own few words (tip.js), and those are the ones wanted.
   yields() {
-    return Boolean(this.tips?.over.size) && !this.over.has("card") && !this.keeps();
+    return Boolean(this.tips?.over.size) && !this.onCard && !this.keeps();
   }
   // It came onto such a control, or off the last one.
   turned(cx) {
@@ -769,8 +833,10 @@ export class HoverCards {
   // to go, until the pointer has rested on the row again.
   rest(cx) {
     const id = this.on,
+      open = this.others.length ? NEXT : (this.holder ?? this).open,
       turn = ++this.turn,
-      later = (ms, then) =>
+      // By the `cx` of the call it's in: Herdr refuses a timer from an earlier one's.
+      later = (cx, ms, then) =>
         cx.timer.after(ms, (cx) => {
           if (turn === this.turn) {
             then(cx);
@@ -780,7 +846,7 @@ export class HoverCards {
     if (this.pressed) return; // Words in the card are being selected.
     if (this.yields()) {
       if (this.warm)
-        later(PASSING, (cx) => {
+        later(cx, PASSING, (cx) => {
           if (this.going()) {
             this.rest(cx);
             return;
@@ -790,6 +856,7 @@ export class HoverCards {
             if (turn === this.turn) {
               this.warm = false;
               wentDown(this.on);
+              this.empties();
               this.tell(cx);
             }
           });
@@ -808,11 +875,12 @@ export class HoverCards {
       this.comes(id, cx);
       return;
     }
-    later(SOON, () => this.opens(id));
+    if (open < SOON) this.opens(id);
+    else later(cx, SOON, () => this.opens(id));
     const place = () => globalThis.window?.mouse_position?.() ?? null;
     let was = null;
     if (this.still)
-      later(this.open - SLOW, () => {
+      later(cx, open - SLOW, () => {
         was = place();
       });
     const opens = (cx) => {
@@ -822,21 +890,26 @@ export class HoverCards {
         return;
       } // It only crossed a lost row.
       // One in another list of this view is up, and the pointer is only crossing this one on its way there.
-      if ([...(this.tips?.cards ?? [])].some((cards) => cards !== this && cards.going())) {
+      if ([...(this.tips?.cards ?? [])].some((cards) => cards !== this && cards !== this.holder && cards.going())) {
         this.rest(cx);
+        return;
+      }
+      if (this.others.some((cards) => cards.going() || cards.keeps())) {
+        later(cx, AGAIN, opens);
         return;
       }
       const now = this.still ? place() : null;
       if (was && now && Math.hypot(now.x - was.x, now.y - was.y) > DRIFT) {
         was = now;
-        later(SLOW, opens);
+        later(cx, SLOW, opens);
         return;
       }
       this.comes(id, cx);
     };
-    later(this.open, opens);
+    later(cx, open, opens);
   }
   comes(id, cx) {
+    for (const cards of this.others) cards.hide(cx);
     this.warm = true;
     this.coming = id;
     cameUp(id);
@@ -884,6 +957,7 @@ export class HoverCards {
     if (this.next) this.enter(this.next.id, this.next.part, cx);
     else if (this.over.size) this.rest(cx);
     else this.closes(cx, this.close);
+    this.staysOver(cx);
   }
 
   // The words stay, since the card is still up for a moment and the pointer may be on its way to it.
@@ -891,7 +965,9 @@ export class HoverCards {
   leave(id, part, cx) {
     if (part === "row") this.lost.delete(id); // Said after all, so it will say when the pointer is back too.
     if (this.next?.id === id) this.next = null;
-    if (this.on !== id || !this.over.delete(part) || this.over.size || this.pressed) return;
+    if (this.on !== id || !this.over.delete(part)) return;
+    if (part === "card") this.staysOver(cx);
+    if (this.over.size || this.pressed) return;
     this.held = 0;
     this.closes(cx, this.close);
   }
@@ -912,6 +988,7 @@ export class HoverCards {
       if (turn === this.turn && this.warm && !this.keeps()) {
         this.warm = this.up = false;
         wentDown(this.on);
+        this.empties();
         this.tell(cx);
       }
     });

@@ -237,7 +237,7 @@ export class Tips {
       this.redraws(cx);
     } else if (next !== null) {
       const show = (cx) => {
-        if ([...this.cards].some((cards) => cards.going())) {
+        if ([...this.cards].some((cards) => cards.going() && !cards.onCard)) {
           later(cx, CLOSE, show);
           return;
         } // The pointer only crosses it, on its way to a card.
