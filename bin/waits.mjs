@@ -14,24 +14,23 @@ const KINDS = [
   ["a private Herdr window", /HERDR_APP_HOME|try\.sh|herdr-app (?:do|shot|status)|\bshot\b|\.png\b/],
   ["a job they started", /tasks[\\/]+\w+\.output|\b(?:grep|tail|cat)\b[^|;&]*(?:\.(?:txt|log|out|output)\b|\$\w+)/],
 ];
-export function waitOf(command, seconds) {
+// What a command waits for and for how many seconds, or null seconds for as long as it takes. Null when it doesn't wait.
+function planOf(command) {
   const sleeps = [...command.matchAll(SLEEP)].map(([, a, b]) => Number(a ?? b));
   if (!sleeps.length) return null;
   const loops =
-      /\b(?:for|while|until)\b[\s\S]*\bdo\b[\s\S]*\bsleep\b[\s\S]*\bdone\b|\bwhile\s*\([\s\S]*Start-Sleep/.test(
-        command,
-      ),
-    held = loops
-      ? seconds
-      : Math.min(
-          seconds,
-          sleeps.reduce((sum, one) => sum + one, 0),
-        );
-  return { kind: KINDS.find(([, words]) => words.test(command))?.[0] ?? "something else", seconds: held };
+    /\b(?:for|while|until)\b[\s\S]*\bdo\b[\s\S]*\bsleep\b[\s\S]*\bdone\b|\bwhile\s*\([\s\S]*Start-Sleep/.test(command);
+  return {
+    kind: KINDS.find(([, words]) => words.test(command))?.[0] ?? "something else",
+    seconds: loops ? null : sleeps.reduce((sum, one) => sum + one, 0),
+  };
 }
+const held = (plan, seconds) => plan && { kind: plan.kind, seconds: Math.min(seconds, plan.seconds ?? seconds) };
+export const waitOf = (command, seconds) => held(planOf(command), seconds);
 
 // Adds what these lines hold to one transcript's `kept`: { days: { "<day's start>": { all: seconds in commands, waits: { kind:
-// seconds } } }, open: { id: [when, command] } }, where `open` are the commands with no answer yet.
+// seconds } } }, open: { id: [when, plan] } }, where `open` are the commands with no answer yet. A command can have a key in it, so
+// it's never kept itself.
 export function readInto(kept, lines, dayStart) {
   for (const line of lines) {
     if (!line.includes('"tool_use"') && !line.includes('"tool_result"')) continue;
@@ -46,13 +45,13 @@ export function readInto(kept, lines, dayStart) {
     if (!at || !Array.isArray(parts)) continue;
     for (const part of parts) {
       if (part?.type === "tool_use" && typeof part.input?.command === "string" && !part.input.run_in_background)
-        kept.open[part.id] = [at, part.input.command];
-      const [from, command] = (part?.type === "tool_result" && kept.open[part.tool_use_id]) || [];
+        kept.open[part.id] = [at, planOf(part.input.command)];
+      const [from, plan] = (part?.type === "tool_result" && kept.open[part.tool_use_id]) || [];
       if (!from) continue;
       delete kept.open[part.tool_use_id];
       const seconds = Math.min(900, (at - from) / 1000), // A longer one sat at a permission prompt.
         day = (kept.days[dayStart(from)] ??= { all: 0, waits: {} }),
-        wait = waitOf(command, seconds);
+        wait = held(plan, seconds);
       day.all += seconds;
       if (wait) day.waits[wait.kind] = (day.waits[wait.kind] ?? 0) + wait.seconds;
     }
@@ -91,6 +90,9 @@ export function waitedDays({ cache, since, first, dayStart, root = path.join(os.
   let kept = { from: first, files: {} };
   try {
     kept = JSON.parse(fs.readFileSync(cache, "utf8"));
+    // Until 12/24/2026 the command itself was kept, so this can go once every cache was written since, in February 2027.
+    for (const { open } of Object.values(kept.files))
+      for (const one of Object.values(open)) if (typeof one[1] === "string") one[1] = planOf(one[1]);
   } catch {
     /* The first look. */
   }

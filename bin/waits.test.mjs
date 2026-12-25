@@ -1,6 +1,6 @@
 // Tests for what counts as a wait. Run: node --test bin/waits.test.mjs
 import assert from "node:assert/strict";
-import { appendFileSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
@@ -49,4 +49,15 @@ test("each look adds only what's new, over a day's end and a command still runni
   assert.deepEqual(days[midnight], { all: 40, waits: { "something else": 10 } });
   assert.deepEqual(days[midnight + 86400_000], { all: 3, waits: { "something else": 3 } });
   assert.deepEqual(look(), days, "nothing is counted twice");
+  // One still running can have a key in it, and only what it waits for is ever kept.
+  appendFileSync(file, ran("d", 86400 + 20, "TOKEN=hunter2 deploy; sleep 4"));
+  look();
+  assert.equal(readFileSync(cache, "utf8").includes("hunter2"), false);
+  const old = JSON.parse(readFileSync(cache, "utf8"));
+  old.files[file].open.d = [midnight + (86400 + 20) * 1000, "TOKEN=hunter2 deploy; sleep 4"];
+  writeFileSync(cache, JSON.stringify(old));
+  look();
+  assert.equal(readFileSync(cache, "utf8").includes("hunter2"), false, "nor what an older one kept");
+  appendFileSync(file, ended("d", 86400 + 30));
+  assert.deepEqual(look()[midnight + 86400_000], { all: 13, waits: { "something else": 7 } });
 });
