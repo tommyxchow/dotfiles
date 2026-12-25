@@ -121,7 +121,7 @@ import { isLimited, shownStatus } from "./shared/waiting.js";
 import { appIcon, harnessIcon } from "./shared/app-icon.js";
 import { REASON_LINES, asName, capital, listOf, named, shownLetter } from "./shared/decision.js";
 import { SMALL_LETTER, letterAt, letterBox } from "./shared/choice-letter.js";
-import { choiceRows, idBesideIcons, letterPx } from "./shared/decided-view.js";
+import { choiceRows, idBesideIcons } from "./shared/decided-view.js";
 import {
   BOTH_PX,
   LATE_MS,
@@ -245,7 +245,6 @@ const UNDER = 4,
 const TWO_LINES = 2 * LINE_PX + UNDER + 2 * 6; // How tall most rows are, for the place of one that was never laid out.
 const SEND_ROOM = Math.ceil(textPx(SEND, TEXT)) + 2 * SEND_X + GAP;
 const SAID_LEAST = 72; // A word or two.
-const MEDIUM = 0.96; // Medium weight runs a little wider than the regular one a line is measured in.
 const LETTER_PX = ICON;
 // How far a choice's fill reaches past the words of the card it's on.
 const CARD_REACH = 8;
@@ -1539,6 +1538,8 @@ export class Inbox {
     }
     this.cardLeft(narrow, cx);
     if (!narrow && this.card.open) this.shut();
+    if (!narrow && this.peeks.on) this.peeks.reset();
+    if (!narrow) this.cards.standIn(null);
     if (this.wasTyping || this.own.strays(this.answers().groups) || this.answering.owes(this.answers().groups))
       cx?.timer.after(0, (cx) => this.write(cx));
     const part = v_flex()
@@ -1727,7 +1728,7 @@ export class Inbox {
     const { card } = this,
       open = inCard ? card.look : this.looking();
     const flip = (cx) => {
-      if (inCard) card.look = !open;
+      if (inCard) Object.assign(card, { look: !open, folds: true }); // Folded by hand, it isn't done with.
       else {
         this.look = open ? null : "";
         this.past.scroll = ScrollHandle.new();
@@ -1789,14 +1790,22 @@ export class Inbox {
     // It stays until the last one has shown its check and gone, and while the pointer holds one that was taken back.
     if (card.peek && !peeks.shows(PEEK) && peeks.hand.last?.id !== PEEK) this.shut();
     if (!card.open && peeks.shows(PEEK))
-      Object.assign(card, { open: true, peek: true, up: true, held: false, without: 0, look: !answers.open });
+      Object.assign(card, {
+        open: true,
+        peek: true,
+        up: true,
+        held: false,
+        without: 0,
+        look: !answers.open,
+        folds: false,
+      });
     this.cards.standIn(card.peek ? peeks : null);
     let rows = card.open ? this.rows(t, cardAs(), true, cx) : null;
     if (
       card.open &&
       !names.length &&
       !answers.settled.length && // With its Undo.
-      !(card.look && lately) &&
+      !((card.look || card.folds) && lately) &&
       !this.leaves.length &&
       !this.split.still.of("inbox")?.length
     )
@@ -1827,7 +1836,9 @@ export class Inbox {
                 .size(GLYPH)
                 .text_color(clear ? t.finished : t.muted),
               card.open && grown(t),
-            ).when(!card.open && !lately, (el) => el.on_click(() => unfold()))
+            )
+              .when(card.open || lately, (el) => el.accessibility_label("Inbox: nothing needs you"))
+              .when(!card.open && !lately, (el) => el.on_click(() => unfold()))
           : null;
     // Null with nothing to say, like while it's all still being read, and then its group isn't there.
     if (!cell || !(names.length || lately || card.open)) return cell;
@@ -1858,7 +1869,15 @@ export class Inbox {
     else {
       const now = this.answers();
       // What you decided is what it's opened for with nothing waiting.
-      Object.assign(card, { open, peek: false, up: was, held: false, without: 0, look: was ? card.look : !now.open });
+      Object.assign(card, {
+        open,
+        peek: false,
+        up: was,
+        held: false,
+        without: 0,
+        look: was ? card.look : !now.open,
+        folds: was && card.folds,
+      });
       cx.timer.after(NEXT, (cx) => {
         card.up = true;
         if (!this.own.focused) card.handle.focus();
@@ -1899,8 +1918,9 @@ export class Inbox {
     const { card } = this;
     if (card.peek && this.peeks.unused) this.peeks.hide(cx);
     if (!card.open || card.peek || this.beside) return; // A press on the picture beside it isn't one that leaves it.
-    // Nor is one in the card of a row, which takes the keyboard from it.
-    if (this.cards.onCard) {
+    // Nor is one in the card of a row, which takes the keyboard from it. It's back once for each press, or nothing else could have it.
+    if (this.cards.took) {
+      this.cards.took = false;
       if (!this.own.focused) card.handle.focus();
       return;
     }
@@ -1933,7 +1953,8 @@ export class Inbox {
       t,
       pop(v_flex(), up, { left: -6 })
         .id("answer-card-inside")
-        .track_focus(card.handle)
+        // A press takes the keyboard to what tracks it, and while it's only pointed at that stays in the terminal.
+        .when(!card.peek, (el) => el.track_focus(card.handle))
         .on_hover((on, cx) => {
           over?.(on, cx);
           this.pointed(on, cx, "folded");
@@ -2469,8 +2490,7 @@ export class Inbox {
   }
 
   // One you answered: its question, then its choices, what you picked behind a check. A click opens its doc at that
-  // question, or its entry in Activity when it was asked in no doc. Resting on it shows all of it,
-  // which in the folded sidebar's card is a tooltip on the words that are cut.
+  // question, or its entry in Activity when it was asked in no doc. Resting on it shows all of it.
   // `along` is one sent together with the one above, which has said when and from where for both.
   decision(t, one, now, room, along) {
     const { row: key, id, title, doc } = one,
@@ -2481,11 +2501,6 @@ export class Inbox {
     // Its doc's button comes in the time's place, so the title has room beside the wider of the two.
     const ends = Math.max(doc ? ICON : 0, timed ? textPx(time, TEXT) : 0),
       { first, rest } = titleLines(title, room, ends && ends + GAP);
-    const cut = (words) => this.card.open && textPx(words, TEXT) > (room - letterPx() - at.gap) * MEDIUM,
-      told = (words) =>
-        line(words).when(cut(words), (el) =>
-          el.id(`decided-${key}-${words}`).map(tipOn(t, `decided-${key}-${words}`, words)),
-        );
     const row = v_flex()
       .id(`decided-${key}`)
       .px(8)
@@ -2540,7 +2555,7 @@ export class Inbox {
               .when(Boolean(rest), (el) => el.child(line(rest))),
           ),
       )
-      .children(choiceRows(t, one, at, told));
+      .children(choiceRows(t, one, at, line));
     const owner = this.owner(doc && slash(doc), one.by, null),
       card = () =>
         answeredCard(t, one, {
@@ -3339,7 +3354,7 @@ export class Inbox {
     if (!this.beside) return;
     const { opened } = this.answering,
       { id, tab, file } = this.beside;
-    if (!this.card.open) cardClosed();
+    if (!this.card.open || this.card.peek) cardClosed(); // One that's only pointed at has no keyboard to give back to.
     if (bigPicture() === id) {
       const open =
         opened &&
@@ -3363,7 +3378,7 @@ export class Inbox {
       else shutPicture();
     }
     this.beside = null;
-    if (this.card.open) {
+    if (this.card.open && !this.card.peek) {
       if (focused()?.tab === tab && !wentForPaste()) this.card.handle.focus();
       else this.showCard(false, cx);
     }

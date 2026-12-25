@@ -150,6 +150,7 @@ const QUIET = 2;
 // The first card fades in and rises out of its row, and the last one fades as it goes. One that takes
 // another's place is simply there, in the draw that takes the other away (hand-over.js), since a card that moved on every
 // row would tire the eye.
+const WAITS = "waits";
 export class HoverCards {
   // `close` is how long a card outlasts the pointer, and `open` how long it rests first.
   constructor(close = CLOSE, open = OPEN) {
@@ -185,6 +186,8 @@ export class HoverCards {
     this.still = false;
     this.quiet = false; // Whether a row the pointer only crosses isn't drawn for it: for a list whose rows don't show which one it's on.
     this.ending = false;
+    this.took = false; // Whether a press in the card has taken the keyboard, for a list it's beside to have it back once.
+    this.blocked = false; // Whether one next to it was kept open as this one was due, so it waits for the pointer to move.
     this.deaf = false; // Whether the pointer is off the card though Herdr never said so (`moved`).
     this.holder = null; // The cards its rows are in one of (`standIn`), and the other way round.
     this.inner = new Set();
@@ -319,7 +322,7 @@ export class HoverCards {
             over(on, cx);
           })
           .on_mouse_down("left", (_e, cx) => {
-            this.pressed = true;
+            this.pressed = this.took = true;
             this.staysOver(cx);
             onCard();
           })
@@ -516,20 +519,21 @@ export class HoverCards {
   }
   // `anchor` is the part of what opens that's held to the trigger, and `draw` makes it from its hover handler, or is
   // null with nothing to say yet.
-  float(id, trigger, anchor, draw, outer = null) {
+  // `spot` is where on the trigger that is: all of it, or its top for a list, so Herdr moves one up by just what it's past the window's end.
+  float(id, trigger, anchor, draw, outer = null, spot = (el) => el.inset_0()) {
     return this.row(
       id,
       (el) =>
         el
           .relative()
           .child(trigger)
-          .children(this.surface(id, div().size_full(), anchor, draw).map((one) => one.absolute().inset_0())),
+          .children(this.surface(id, div().size_full(), anchor, draw).map((one) => spot(one.absolute()))),
       outer,
     );
   }
   // One that's drawn all by itself, like a list beside a cell of the folded sidebar: `draw` has it whole, from what hears the pointer on
-  // it and whether it's up. It takes another's place as a card does.
-  list(id, trigger, anchor, draw) {
+  // it and whether it's up. It takes another's place as a card does. `level` has its top where the trigger's is.
+  list(id, trigger, anchor, draw, { level = false } = {}) {
     const mine = this.on === id && this.live(id),
       last = this.hand.last?.id === id && !mine ? this.hand.last : null;
     if (mine && this.warm) this.place.now ??= { id, sure: true };
@@ -543,6 +547,8 @@ export class HoverCards {
           const el = draw(over, last ? last.up : this.up);
           return next ? div().when(true, this.hand.laid(id)).child(el) : el;
         }),
+      null,
+      level ? (el) => el.top(0).left(0).right(0).h(0) : undefined,
     );
   }
   row(id, fill, outer = null) {
@@ -575,6 +581,7 @@ export class HoverCards {
             this.unsure = true;
           }
           if (pressed_button !== "left") this.letGo(cx);
+          if (this.blocked && this.on === id) this.rest(cx);
         }),
     );
   }
@@ -853,11 +860,9 @@ export class HoverCards {
       // By the `cx` of the call it's in: Herdr refuses a timer from an earlier one's.
       later = (cx, ms, then) =>
         cx.timer.after(ms, (cx) => {
-          if (turn === this.turn) {
-            then(cx);
-            this.tell(cx);
-          }
+          if (turn === this.turn && then(cx) !== WAITS) this.tell(cx); // Nothing looks different while it only waits longer.
         });
+    this.blocked = false;
     if (this.pressed) return; // Words in the card are being selected.
     if (this.yields()) {
       if (this.warm)
@@ -907,17 +912,21 @@ export class HoverCards {
       // One in another list of this view is up, and the pointer is only crossing this one on its way there.
       if ([...(this.tips?.cards ?? [])].some((cards) => cards !== this && cards !== this.holder && cards.going())) {
         this.rest(cx);
-        return;
+        return WAITS;
       }
-      if (this.others.some((cards) => cards.going() || cards.keeps())) {
+      if (this.others.some((cards) => cards.keeps())) {
+        this.blocked = true;
+        return WAITS;
+      }
+      if (this.others.some((cards) => cards.going())) {
         later(cx, AGAIN, opens);
-        return;
+        return WAITS;
       }
       const now = this.still ? place() : null;
       if (was && now && Math.hypot(now.x - was.x, now.y - was.y) > DRIFT) {
         was = now;
         later(cx, SLOW, opens);
-        return;
+        return WAITS;
       }
       this.comes(id, cx);
     };

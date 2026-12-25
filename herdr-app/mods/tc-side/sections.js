@@ -355,15 +355,14 @@ export class Sections {
     this.motion = t.motion;
     this.width = width;
     const top = (count) => this.heading(t, id, count, null, null).mb(HEADING_BOTTOM);
-    if (id === "activity") return [top(this.today()), ...this.dayLines(t, width).lines()];
+    if (id === "activity") return { top: top(this.today()), rows: this.dayLines(t, width).lines() };
     const rows = this.saying(id).rows ?? [],
       { shown, more } = this.cut(id, rows),
       fits = roomFor(rows, width);
-    return [
-      top(rows.length),
-      ...shown.map((row) => this.loosely(t, row, fits, width)),
-      ...(more ? [this.moreRow(t, id, more)] : []),
-    ];
+    return {
+      top: top(rows.length),
+      rows: [...shown.map((row) => this.loosely(t, row, fits, width)), ...(more ? [this.moreRow(t, id, more)] : [])],
+    };
   }
 
   // Which of them the folded sidebar has a cell for, in the same order, each with its icon. A number stands there only where it's worth a
@@ -986,7 +985,12 @@ export class Sections {
       onClick,
       copy,
       icon: SECTION_ICONS.activity,
-      all: live ? () => run("tc-docs.activity=all") : null,
+      all: live
+        ? (cx) => {
+            this.cards.goes(cx);
+            run("tc-docs.activity=all");
+          }
+        : null,
       over: live ? (el, past) => this.shippedOver(t, `shipped-today${copy}`, el, { past }) : undefined,
     });
   }

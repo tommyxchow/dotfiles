@@ -1035,3 +1035,42 @@ test("next to a list of another view, one that's up gives its place at once, and
   pass(60);
   assert.deepEqual([one.cards.warm, two.cards.warm], [true, false], "once it isn't any more");
 });
+
+test("next to a list that's kept open, resting on another draws nothing until the pointer moves, and opens it once that one lets go", (tt) => {
+  let now = 5000,
+    draws = 0;
+  tt.mock.method(Date, "now", () => now);
+  const waits = [],
+    beside = new Set(),
+    cx = { notify: () => draws++, timer: { after: (ms, fn) => waits.push({ at: now + ms, fn }) } },
+    pass = (ms) => {
+      const until = now + ms;
+      for (;;) {
+        const due = waits.filter((w) => w.at <= until).sort((a, b) => a.at - b.at)[0];
+        if (!due) break;
+        waits.splice(waits.indexOf(due), 1);
+        now = due.at;
+        due.fn(cx);
+      }
+      now = until;
+    },
+    make = (id) => {
+      const cards = new HoverCards(undefined, 200);
+      cards.nextTo(beside);
+      return { cards, row: () => cards.list(id, "cell", "top_left", () => div().id(`${id}-list`)).handlers };
+    },
+    [one, two] = [make("one"), make("two")];
+  one.row().on_hover(true, cx);
+  pass(400);
+  one.cards.keeps = () => true;
+  one.row().on_hover(false, cx);
+  two.row().on_hover(true, cx);
+  pass(400);
+  draws = 0;
+  pass(10_000);
+  assert.deepEqual([draws, waits.length], [0, 0]);
+  one.cards.keeps = () => false;
+  two.row().on_mouse_move({ position: { x: 1, y: 1 } }, cx);
+  pass(400);
+  assert.deepEqual([one.cards.warm, two.cards.warm], [false, true]);
+});

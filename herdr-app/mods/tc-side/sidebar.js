@@ -164,6 +164,9 @@ const ROW_TOP = 45,
 export const grownRoom = () =>
   windowTall() - (findNode(layout(), "sidebar-top")?.size?.px ?? ROW_TOP) - blocksTall(true).pages - CLEAR;
 
+// Any other list there isn't joined to its cell, so it moves up as far as the tabs where it needs the room.
+export const listRoom = () => windowTall() - ROW_TOP - CLEAR;
+
 // One folded at an older, narrower width, or dragged under it, gets the width what's in it is drawn for, and its foot the height.
 // So do panels of a copy's own, whose height can be another than the one Herdr kept.
 const FITTED = ["sidebar-footer", ...CUSTOM.panels.map(panelId)];

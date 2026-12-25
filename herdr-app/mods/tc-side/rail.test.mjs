@@ -1,7 +1,8 @@
 // The folded sidebar's cells for the sections under its agents (rail.js, `cells` in sections.js).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { find, findAll, focus_handle, host, loadMod, nested, style, text, theme } from "../../test/fake-host.mjs";
+import { find, findAll, focus_handle, host, kids, loadMod, nested, style, text, theme } from "../../test/fake-host.mjs";
+import { div } from "../../test/fake-modules/gpui-kit.mjs";
 import "../../test/named-parts.mjs";
 
 const { SECTION_ICONS } = await loadMod("tc-side/section-icons.js"),
@@ -161,4 +162,38 @@ test("a right click on a row closes the list with its card, since its menu would
   at("work-lines-shop").handlers["on_mouse_down right"]({ position: { x: 90, y: 400 } }, cx);
   assert.equal(host.ran.filter(([name]) => name === "openOverlay").length, 1);
   assert.deepEqual([side.rail.cards.on, side.sections.cards.on, at("rail-folder-beside")], [null, null, null]);
+});
+
+test("a list's heading holds still over the rows that scroll", async () => {
+  const { at, point } = await strip([pushes]);
+  point("pushes");
+  assert.ok(find(at("rail-pushes-beside"), "section-pushes"));
+  assert.equal(find(at("rail-pushes-list"), "section-pushes"), null);
+  assert.ok(find(at("rail-pushes-list"), "work-pr-c"));
+});
+
+test("a cell with no number keeps to the column of those that have one, and stands in the middle where none does", async () => {
+  const { side } = await strip([]),
+    wide = (counts) => {
+      const el = side.rail.render(theme(), {
+        counts: { working: 1 },
+        cells: counts.map((count, i) => ({ id: ["prs", "activity"][i], name: "One", icon: "one.svg", count })),
+        list: () => ({ top: div(), rows: [] }),
+        unfold() {},
+      });
+      return kids(find(el, "count-activity")).length;
+    };
+  assert.equal(wide([1, 0]), 2, "its number's place is there, and empty");
+  assert.equal(wide([0, 0]), 1);
+});
+
+test("a page opened from Activity's heading takes the list with it", async () => {
+  const { side, cx, point, at } = await strip([]);
+  side.sections.log.entries = [{ id: "a", kind: "shipped", title: "Work", at: Date.now() }];
+  point("activity");
+  const all = find(at("rail-activity-beside"), "activity-all");
+  assert.ok(all);
+  all.handlers.on_click({ stop_propagation() {} }, cx);
+  assert.deepEqual(host.ran.at(-1), ["tc-docs.activity=all", undefined]);
+  assert.equal(at("rail-activity-beside"), null);
 });
