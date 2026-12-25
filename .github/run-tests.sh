@@ -7,8 +7,8 @@
 #                              and whether the linter finds a bug
 # The suites run four at a time, and two on CI, whose machines are small: there each then takes
 # two thirds of the time, and more parts make up for it. The ones covering a changed file go first, then the
-# slow ones, then the longest. Split into parts, the first part holds only the covering
-# ones, since GitHub shows what failed in a job once that job ends. CI gives the commit
+# slowest, by the seconds in test-seconds. Split into parts, the work is shared out by those seconds too, and the first part
+# holds only the covering suites, since GitHub shows what failed in a job once that job ends. CI gives the commit
 # before the push as $BEFORE. Every part works out the same order, so none is left out:
 # it reads only what the checkout holds, and fetches nothing.
 part=${2:-1/1}
@@ -19,11 +19,31 @@ case "$1" in
 esac
 # Git names files from the folder it's run in, so a run from further down would find that nothing changed.
 here=$(cd "$(dirname "$0")" && pwd) && cd "$(git rev-parse --show-toplevel)" || exit 1
-# Suites that take far longer than their length says. A stale name costs only order.
-slow='/(finished-workers|hq-wait|hooks|try|photos|restart)[^/]*$|^bin/push-watch'
+# How long each takes on GitHub's Windows, as `<seconds> <file>` a line. A stale one only makes the parts less even.
+seconds=${TEST_SECONDS:-$here/test-seconds}
+[ -f "$seconds" ] || seconds=/dev/null
 
-at_once=${AT_ONCE:-4}
-[ -z "$CI" ] || at_once=2
+at_once=${AT_ONCE:-$([ -n "$CI" ] && echo 2 || echo 4)}
+
+# Reads `<0 when it covers a change, else 1> <seconds> <file>` a line, the slowest first, and prints this part's: each file goes
+# to the part with the least to do so far. The first part takes as many covering ones as run at once, so it ends as soon as it can.
+share() {
+  awk -v only="$1" -v part="${part%/*}" -v parts="${part#*/}" -v at_once="$at_once" '
+    { covering += $1 == 0; risky[NR] = $1 == 0; takes[NR] = $2; file[NR] = $3 }
+    END {
+      first = covering && parts > 1
+      for (i = 1; i <= NR; i++) {
+        if (only == "changed" && !risky[i]) continue
+        if (first && risky[i] && i <= at_once) at = 1
+        else {
+          at = first ? 2 : 1
+          for (other = at + 1; other <= parts; other++) if (load[other] < load[at]) at = other
+        }
+        load[at] += takes[i]
+        if (at == part) print file[i]
+      }
+    }'
+}
 
 # Everything the tests leave behind goes with this folder. It's named for this process as Windows knows it, so when this run is
 # killed, herdr-app/test/temp-folder.mjs can tell and takes the folder away on a later one, as it does here for earlier ones.
@@ -45,8 +65,14 @@ fi
 # No sample hooks in the repos the tests make: they can be a fifth of the files a suite writes, and Windows scans each one.
 export GIT_TEMPLATE_DIR=
 if [ "$1" = node ]; then
-  node --test --test-shard="$part" --test-reporter=spec --test-reporter-destination=stdout \
-    --test-reporter=tap --test-reporter-destination="$out/tap" $(git ls-files '*.test.mjs')
+  # One the list doesn't have takes a second or two.
+  mine=$(git ls-files '*.test.mjs' | SECONDS_IN=$seconds awk '
+    BEGIN { while ((getline each < ENVIRON["SECONDS_IN"]) > 0) { split(each, its, " "); takes[its[2]] = its[1] } }
+    { print 1, ($1 in takes ? takes[$1] : 2), $1 }' |
+    sort -k2,2nr -k3 | share node)
+  [ -n "$mine" ] || { echo "::error::no Node test is in part $part"; exit 1; }
+  node --test --test-reporter=spec --test-reporter-destination=stdout \
+    --test-reporter=tap --test-reporter-destination="$out/tap" $mine
   code=$?
   # Named as errors, since those are what push-watch can read while the other jobs still run.
   [ "$code" = 0 ] || sed -n 's/^ *not ok [0-9]* - /::error::a Node test failed: /p' "$out/tap" | head -n 8
@@ -97,10 +123,11 @@ while IFS= read -r file; do
 done <<<"$changed"
 named=
 [ "${#names[@]}" = 0 ] || named=$(git grep -lwF "${names[@]}" -- '*.test.sh')
-# `<0 when it covers a change, else 1> <suite>`, in the order they run.
+# As share reads them, in the order they run.
 ordered=$(git ls-files -co --exclude-standard '*.test.sh' | tr '\n' '\0' | xargs -0 wc -l |
-  CHANGED=$changed NAMED=$named SLOW=$slow awk '
+  CHANGED=$changed NAMED=$named SECONDS_IN=$seconds awk '
     BEGIN {
+      while ((getline each < ENVIRON["SECONDS_IN"]) > 0) { split(each, its, " "); takes[its[2]] = its[1] }
       n = split(ENVIRON["CHANGED"], files, "\n")
       for (i = 1; i <= n; i++) {
         dir = files[i]; sub(/[^\/]*$/, "", dir)
@@ -112,21 +139,10 @@ ordered=$(git ls-files -co --exclude-standard '*.test.sh' | tr '\n' '\0' | xargs
     }
     $2 != "total" {
       for (stem in stems) if (index($2, stem) == 1 && substr($2, length(stem) + 1) ~ /^[.-][^\/]*$/) covers[$2] = 1
-      print ($2 in covers ? 0 : 1), ($2 ~ ENVIRON["SLOW"] ? 0 : 1), $1, $2
-    }' | sort -k1,1n -k2,2n -k3,3nr -k4 | awk '{ print $1, $4 }')
-# The first part takes as many as run at once, so it ends as soon as it can.
-mine=$(awk -v only="$1" -v part="${part%/*}" -v parts="${part#*/}" -v at_once="$at_once" '
-  { covering += $1 == 0 }
-  { suite[NR] = $2; risky[NR] = $1 == 0 }
-  END {
-    first = covering && parts > 1
-    for (i = 1; i <= NR; i++) {
-      if (only == "changed" && !risky[i]) continue
-      if (first && risky[i] && i <= at_once) at = 1
-      else at = first ? 2 + turn++ % (parts - 1) : 1 + turn++ % parts
-      if (at == part) print suite[i]
-    }
-  }' <<<"$ordered")
+      # One not on the list goes by its length.
+      print ($2 in covers ? 0 : 1), ($2 in takes ? takes[$2] : $1 / 5), $2
+    }' | sort -k1,1n -k2,2nr -k3)
+mine=$(share "$1" <<<"$ordered")
 all=$(grep -c . <<<"$mine")
 tr '\n' '\0' <<<"$mine" | xargs -0 -P "$at_once" -n 1 bash -c '[ -z "$1" ] || one "$1"' _
 
