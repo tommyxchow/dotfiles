@@ -26,7 +26,7 @@ fresh; echo 1 >"$FAKE/note-exit"
 look 1 "[$passed]"; jobs 1 "$mac"
 expect 0 'GREEN: *' "an activity log that fails changes nothing"
 fresh; : >"$FAKE/note-hang"; look 1 "[$passed]"; jobs 1 "$mac"; start=$SECONDS
-expect 0 'GREEN: *' "nor does one that hangs"
+TOLD=1 expect 0 'GREEN: *' "nor does one that hangs"
 ((SECONDS - start < 90)) || fail "it held the output open for $((SECONDS - start))s"
 
 fresh
@@ -68,7 +68,7 @@ look 1 "[{\"databaseId\": 3, \"headSha\": \"0000\", \"status\": \"completed\", \
 expect 3 'NO RESULT: *no CI run*' "another commit's run and another branch's don't count" main 1
 
 fresh; look 1 '[]'; look 2 hang
-expect 3 'NO RESULT: *no CI run*' "a look that stalls at the deadline doesn't replace the last answer" main 6
+LEAST='looked ? 1 : 12' expect 3 'NO RESULT: *no CI run*' "a look that stalls at the deadline doesn't replace the last answer" main 10
 
 fresh; look 1 "[$running]"
 expect 3 "NO RESULT: *hadn't finished*runs/1*" "a run still going at the deadline isn't green" main 1
@@ -85,7 +85,7 @@ expect 0 'NO CI: *nothing tested it*' "a repo with no workflow says so"
 remote_at main "$sha"
 
 fresh; look 1 hang; start=$SECONDS
-expect 3 "NO RESULT: *couldn't read*" "a gh that hangs is stopped near the deadline" main 1
+LEAST=1 expect 3 "NO RESULT: *couldn't read*" "a gh that hangs is stopped near the deadline" main 1
 ((SECONDS - start < 40)) || fail "took $((SECONDS - start))s for a 2-second deadline"
 end_hung || fail "a gh that hangs was stopped, which signs you out when it was renewing the sign-in"
 
@@ -93,7 +93,7 @@ fresh; look 1 "[$passed]"; jobs 1 "$mac"
 expect 0 'GREEN: *' "a run already finished at the deadline still gives its result" main 0
 
 fresh; look 1 "[$passed]"; look 2 hang; jobs 1 "$mac"; start=$SECONDS
-expect 0 'GREEN: *' "a run seen finished counts when the second look hangs" main 4
+LEAST='looked && !tries ? 1 : 12' AFTER=1 expect 0 'GREEN: *' "a run seen finished counts when the second look hangs" main 10
 ((SECONDS - start < 90)) || fail "it held the output open for $((SECONDS - start))s"
 
 finish

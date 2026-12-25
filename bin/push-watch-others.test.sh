@@ -35,7 +35,7 @@ expect 0 'GREEN: *' "a check only another branch's push had isn't waited for"
 ci_passes; others 1 "$(on "$(posted IN_PROGRESS)")"
 expect 3 "NO RESULT: CI passed *Cloudflare / site hadn't finished*" "a deploy still going at the deadline isn't green" main 1
 ci_passes; others 1 "$(on "$(posted IN_PROGRESS)")"; others 2 hang
-expect 3 "NO RESULT: CI passed *Cloudflare / site hadn't finished*" "nor when the last look at it stalls" main 6
+LEAST=1 expect 3 "NO RESULT: CI passed *Cloudflare / site hadn't finished*" "nor when the last look at it stalls" main 20
 
 # The commit was on another branch first, whose own result says nothing of this push.
 ci_passes
@@ -58,7 +58,7 @@ expect 1 'RED: *Cloudflare / site failure*' "a failed deploy is red when no work
 ci_passes; look 1 '[]'; others 1 "$(on "$(posted SUCCESS)")"
 expect 3 'NO RESULT: *no CI run*' "a deploy that passed doesn't stand in for CI" main 1
 ci_passes; look 1 fail; others 1 "$(on "$(posted IN_PROGRESS)")"
-expect 3 "NO RESULT: *couldn't read its CI*" "with CI unreadable, a deploy still going isn't waited for" main 20
+expect 3 "NO RESULT: *couldn't read its CI*" "with CI unreadable, a deploy still going isn't waited for" main 100
 [ "$(grep -c graphql "$FAKE/gh.log")" = 1 ] || fail "looked for other checks more than once"
 
 deploy() { echo "{\"contexts\": [{\"context\": \"deploy/site\", \"state\": \"$1\", \"targetUrl\": null, \"createdAt\": \"2099-01-01T00:00:00Z\"}]}"; }
@@ -75,7 +75,8 @@ ci_passes; others 1 fail; others 2 "$(on "$(posted SUCCESS)")"
 expect 0 'GREEN: *site passed*' "one failed read of the other checks is retried"
 ci_passes; others 1 fail
 expect 3 "NO RESULT: CI passed *couldn't read*" "other checks that can't be read aren't green"
+[ "$(grep -c graphql "$FAKE/gh.log")" = 6 ] || fail "went on looking for checks it can't read"
 ci_passes; others 1 hang
-expect 3 "NO RESULT: CI passed *couldn't read*" "a hung read of the other checks stops near the deadline" main 1
+LEAST='tries ? 1 : 12' expect 3 "NO RESULT: CI passed *couldn't read*" "a hung read of the other checks stops near the deadline" main 1
 
 finish

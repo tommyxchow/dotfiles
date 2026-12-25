@@ -24,7 +24,7 @@ printf '{"jobs": [%s, %s]}' "$going" '{"name": "shell 1", "databaseId": 7, "conc
 expect 1 'RED: *check / shell 1 failed*' "and so is a job that fails while its run looks the same"
 
 fresh; look 1 "[$running]"; echo hang >"$FAKE/jobs-1.json"; start=$SECONDS
-expect 3 "NO RESULT: *hadn't finished*" "jobs that never come hold nothing open" main 4
+LEAST='looked ? 1 : 12' expect 3 "NO RESULT: *hadn't finished*" "jobs that never come hold nothing open" main 1
 ((SECONDS - start < 60)) || fail "it held the output open for $((SECONDS - start))s"
 
 fresh; jobs 1 "$mac"

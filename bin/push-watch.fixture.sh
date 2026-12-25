@@ -7,10 +7,13 @@
 #   push-watch-asks.test.sh    how often GitHub is asked, and its limit on that
 # Each case really pushes, through a stub ssh, to a bare repo that stands in
 # for github.com/o/r. A stub gh answers from JSON shaped like GitHub's, put
-# through the command's own --jq filter, and a stub sleep skips the 10 seconds
-# between looks. The limit on one look is never 10, or it would be skipped too.
-# It runs a copy whose two shortest limits are shorter still, since each case
-# where gh hangs waits one out.
+# through the command's own --jq filter. It runs a copy whose clock jumps ahead
+# in place of each 10 seconds between looks, so what a case sees by its deadline
+# doesn't hang on how fast this machine is. A case where something hangs waits its
+# limit out, so it can cut that one: LEAST for a look at the deadline, AFTER for the
+# runs only named, and TOLD for the activity log. LEAST can be a sum, so
+# LEAST='looked ? 1 : 12' cuts it only once a look has worked, and what does answer
+# keeps its time.
 real="$(cd "$(dirname "$0")" && pwd)/push-watch"
 # In the shell's own form, since the colon of a C:/ path would split PATH.
 tmp="$(mktemp -d)" && tmp="$(cd "$tmp" && pwd)" || exit 1
@@ -18,9 +21,11 @@ trap 'cd /; end_hung; rm -rf "$tmp"' EXIT
 failed=0
 mkdir -p "$tmp/bin" "$tmp/home"
 cmd="$tmp/push-watch"
-sed -e 's/^least=12 /least=4 /' -e 's/^told=20 /told=4 /' "$real" >"$cmd"
+sed -e 's/^least=12 /least=${LEAST:-12} /' -e 's/^told=20 /told=${TOLD:-20} /' \
+  -e 's/limited 30 gh run list/limited "${AFTER:-30}" gh run list/' -e 's/sleep "\$poll"/SECONDS=$((SECONDS + poll))/' "$real" >"$cmd"
 chmod +x "$cmd"
-[ "$(grep -cE '^(least|told)=4 ' "$cmd")" = 2 ] || { echo "FAIL  push-watch's limits have moved, so its waits can't be shortened" >&2; exit 1; }
+[ "$(grep -cE '^(least|told)=\$\{|limited "\$\{AFTER|SECONDS=\$\(\(SECONDS \+ poll' "$cmd")" = 6 ] && ! grep -q '^[^#]*sleep' "$cmd" ||
+  { echo "FAIL  push-watch's limits or pauses have moved, so its waits can't be shortened" >&2; exit 1; }
 
 cat >"$tmp/bin/ssh" <<'STUB'
 #!/bin/bash
@@ -110,7 +115,6 @@ runs='map({headSha: $stub_commit, headBranch: "main", event: "push", createdAt: 
 [ "$verb" = list ] || answer "$FAKE/looks/$n.json" "$runs"' | {workflow_runs: map({id: .databaseId, status, conclusion: (if .conclusion == "" then null else .conclusion end), event, html_url: .url, name: .workflowName, created_at: .createdAt})}'
 [ "$verb" != list ] || jq -r --arg stub_commit "$commit" --arg stub_branch "$branch" "$runs | $filter" "$FAKE/looks/$n.json" | tr -d '\r'
 STUB
-printf '#!/bin/bash\n[ "$1" = 10 ] || PATH=${PATH#*:} exec sleep "$1"\n' >"$tmp/bin/sleep"
 # The activity log, which keeps what it's told.
 printf '#!/bin/bash\necho "$*" >>"$FAKE/noted"\n[ ! -e "$FAKE/note-hang" ] || { echo $$ >>"$FAKE/hung"; exec sleep 300; }\necho noise; echo noise >&2\nexit "$(cat "$FAKE/note-exit" 2>/dev/null || echo 0)"\n' >"$tmp/bin/activity"
 # And slow-steps, which has nothing to say until a case gives it something.
