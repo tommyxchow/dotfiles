@@ -7,26 +7,28 @@
 import { called, isHq } from "./hq.js";
 import { inProject } from "./projects.js";
 import { read, terminals, write } from "./one-read.js";
-import { WORN, characterOf } from "./worn.js";
+import { HQ_WEARS, WORN, characterOf } from "./worn.js";
 
 const NAME_FIRST = "tc.names.first";
 export const isNameFirst = () => Boolean(read(NAME_FIRST));
 export const putFirst = (first) => write(NAME_FIRST, first);
 
-// "Heron", or null for one that isn't any of them: HQ, a program with no figure, and one that has closed.
-// HQ runs like any other session for a moment before it says it's HQ, so what's written down can still have it as one of them.
-const wornAt = (address) => {
-  const thing = address && read(WORN)?.[address];
-  return thing && !isHq(terminals().find((k) => k.address === address)) ? thing : null;
-};
-export const whoIs = (address) => characterOf(wornAt(address));
+// What a session has on, HQ its cap, and "Heron" for who that is, or null for one that isn't any of them: HQ, a program with no figure, and
+// one that has closed. HQ runs like any other session for a moment before it says it's HQ, so what's written down can still have it as one of them.
+export const wearsAt = (address) =>
+  !address ? null : isHq(terminals().find((k) => k.address === address)) ? HQ_WEARS : (read(WORN)?.[address] ?? null);
+export const whoIs = (address) => characterOf(wearsAt(address));
 
 // Its program with what it wears, for the icon beside its name (program-mark.js), so a session has one icon wherever it's named. What's past is
 // told with the plain one, as in Activity: a character has many tasks over time.
 export function dressedAs(program, address) {
-  const wears = program ? wornAt(address) : null;
+  const wears = program ? wearsAt(address) : null;
   return wears ? { ...program, wears } : program;
 }
+// The same for what's past, where all there is of a session is its name. HQ is always HQ, so that one still has its cap on,
+// but not where `its`, the session of that name that runs now, is another one.
+export const wornIn = (program, name, its = null) =>
+  program && name?.toLowerCase() === "hq" && (!its || isHq(its)) ? { ...program, wears: HQ_WEARS } : program;
 
 // A session's two names in the order they're read, as { lead, quiet }, and `quiet` null for one with no character. One `written` by hand, as a
 // tab's can be, stays as it is and leads either way round.

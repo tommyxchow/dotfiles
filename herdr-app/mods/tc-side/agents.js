@@ -59,7 +59,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { focused, machines, hc, run, shared, setAgentOrder, window } from "herdr";
 import { unheard } from "./shared/lists.js";
 import { inDraw, isDrawing, onceADraw, read, terminals, spaces, write } from "./shared/one-read.js";
-import { dressedAs, isNameFirst, namesOf, whoIs } from "./shared/who.js";
+import { dressedAs, isNameFirst, namesOf, wearsAt, whoIs } from "./shared/who.js";
 import { LABEL, WORN, labelOf, wornBy } from "./shared/worn.js";
 import { beingRedone } from "./answering.js";
 import { CalmOrder, RUNS_MS, groupOf, highest } from "./calm-order.js";
@@ -1160,7 +1160,10 @@ export class AgentList {
         const k = this.byAddr.get(address);
         return { address, name, status, ...this.looksOf(k, status), yours: this.waitsOnYou(k, status) };
       };
-    return [...(hq ? [{ ...as({ ...hq, name: "HQ" }), hq: true }] : []), ...this.dressed(this.everyone().map(as))];
+    return [
+      ...(hq ? [{ ...as({ ...hq, name: "HQ" }), hq: true, wears: wearsAt(hq.address) }] : []),
+      ...this.dressed(this.everyone().map(as)),
+    ];
   }
   // All its figure goes by, on Home and in the town (shared/figure.js).
   looksOf(k, status) {

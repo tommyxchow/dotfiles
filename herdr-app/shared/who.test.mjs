@@ -6,7 +6,7 @@ import { host, loadMod } from "../test/fake-host.mjs";
 const { WORN } = await loadMod("../shared/worn.js"),
   { plainly } = await loadMod("../shared/titles.js"),
   { called, toldAs } = await loadMod("../shared/hq.js"),
-  { besides, dressedAs, namesOf, putFirst, whoIs } = await loadMod("../shared/who.js"),
+  { besides, dressedAs, namesOf, putFirst, wearsAt, whoIs, wornIn } = await loadMod("../shared/who.js"),
   agent = { name: "Claude Code", key: "claude", agent: true },
   here = (...terminals) => {
     host.state.terminals = terminals.map((k) => ({ state: "live", program: agent, labels: {}, ...k }));
@@ -60,12 +60,29 @@ test("the task comes first with who it is quiet beside it, and the switch turns 
   assert.equal(namesOf("calm-antivirus", "t1").lead, "Calm antivirus");
 });
 
-test("HQ is nobody else, also when it was somebody before it said it's HQ", () => {
+test("HQ has its cap and no character's name, also when it was somebody before it said it's HQ", () => {
   here({ address: "t1", name: "hq", labels: { "tc.agent": "hq" } });
   host.state.shared = { [WORN]: { t1: "flower" } };
   assert.equal(whoIs("t1"), null);
-  assert.equal(dressedAs(agent, "t1"), agent);
+  assert.equal(wearsAt("t1"), "cap");
+  assert.deepEqual(dressedAs(agent, "t1"), { ...agent, wears: "cap" });
   assert.deepEqual(namesOf("hq", "t1"), { lead: "HQ", quiet: null, isTurned: false });
+});
+
+test("only HQ has the cap: not a session that's called that, nor one that was HQ, nor one nobody is", () => {
+  here({ address: "t1", name: "hq" }, { address: "t2", name: "hq", labels: { "tc.agent": "hq-retired" } });
+  host.state.shared = {};
+  for (const address of ["t1", "t2", "gone", null]) {
+    assert.equal(wearsAt(address), null, address);
+    assert.equal(dressedAs(agent, address), agent);
+  }
+});
+
+test("what's past has the plain icon, as anyone's task there is over, and HQ's has its cap", () => {
+  assert.equal(wornIn(agent, "calm-antivirus"), agent);
+  assert.deepEqual(wornIn(agent, "hq"), { ...agent, wears: "cap" });
+  assert.equal(wornIn(null, "hq"), null, "none for one whose program isn't known");
+  assert.equal(wornIn(agent, null), agent);
 });
 
 test("a name you gave a tab leads it either way round, with who's in it beside that", () => {

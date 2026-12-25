@@ -4,6 +4,8 @@ import { test } from "node:test";
 import { find, findAll, host, kids, loadMod, style, text, theme } from "../../test/fake-host.mjs";
 
 const { TownStrip, placeOf, placesOf, sayingOf } = await loadMod("tc-side/town-strip.js");
+const { CHARACTERS, reaches } = await import("../../shared/figure.js");
+const { HOLIDAYS } = await import("../../shared/holidays.js");
 const { Motion } = await import("../../shared/motion.js");
 const { div } = await import("gpui-kit");
 const NOON = new Date(2026, 11, 22, 12).getTime(),
@@ -460,4 +462,39 @@ test("a while away with nothing new doesn't bring on the next of what can wait",
   one.gone(6 * MINUTE);
   assert.equal(one.says(MINUTE), null);
   assert.equal(one.says(27 * MINUTE), "The most shipped in a week");
+});
+
+test("what one beside HQ says goes past HQ's hat and still points at who says it", () => {
+  for (const wide of [260, 340, 480]) {
+    const one = standing([pet("hq", "working", { hq: true, wears: "cap" }), pet("nav", "blocked")]);
+    one.draw("town", wide);
+    assert.equal(one.says(3000), "Nav here, I need you");
+    const drawn = one.draw("town", wide),
+      from = style(find(drawn, "town-says"), "left"),
+      hq = style(find(drawn, "town-pet-hq"), "left"),
+      says = one.strip.spot(
+        one.strip.pets.find(({ address }) => address === "nav"),
+        wide,
+      );
+    assert.ok(from >= hq + 36, `${from} is past ${hq + 36} at ${wide}`);
+    assert.ok(from + 12 <= says.x, `its point is at ${says.x}, in from ${from}`);
+  }
+});
+
+test("HQ's cap and the hat of any day fit where there's only the ground, whatever it runs in", (t) => {
+  t.mock.timers.enable({ apis: ["Date"] });
+  const year = Array.from({ length: 366 }, (_, i) => new Date(2027, 0, 1 + i, 12));
+  for (const { name, on } of [{ name: "any day", on: (d) => d.getMonth() === 5 }, ...HOLIDAYS]) {
+    t.mock.timers.setTime(year.find(on).getTime());
+    for (const icon of Object.keys(CHARACTERS))
+      for (let wide = 184; wide < 500; wide += 8) {
+        const hq = pet("hq", "working", { hq: true, wears: "cap", app: { icon } }),
+          one = standing([hq, pet("a")]);
+        one.draw("pets", wide);
+        const { up } = one.strip.spot(hq, wide),
+          top = up + 30 + reaches(hq, 36);
+        assert.ok(top <= placeOf("pets"), `${icon} on ${name} at ${wide}: ${top} of ${placeOf("pets")}`);
+      }
+  }
+  assert.ok(Number.isInteger(placeOf("pets")));
 });

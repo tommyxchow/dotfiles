@@ -8,7 +8,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
 import { shared } from "herdr";
-import { CHARACTERS, drawing } from "./shared/figure.js";
+import { CHARACTERS, dressed, drawing } from "./shared/figure.js";
 import { SMALL } from "./home-style.js";
 import { dayOf } from "./shared/activity.js";
 import { openActivity } from "./shared/docs-open.js";
@@ -18,6 +18,7 @@ import { HELD, isStill } from "./shared/motion.js";
 import { programMark } from "./shared/program-mark.js";
 import { showOnly } from "./shared/projects.js";
 import { keptForDay, shippedIn } from "./shared/shipped.js";
+import { wornIn } from "./shared/who.js";
 import { MARKS } from "./shared/work-states.js";
 
 const LEAST = 20,
@@ -80,7 +81,7 @@ export class Parade {
       return null;
     const big = bigDay(log.entries, now);
     if (!big) return null;
-    const crew = big.crew.slice(0, MOST).map((name) => log.apps.names.get(name.toLowerCase()) ?? null),
+    const crew = big.crew.slice(0, MOST).map((name) => wornIn(log.apps.names.get(name.toLowerCase()), name) ?? null),
       says = `${big.n} shipped, the most in a week`;
     if (STANDS || isStill()) return { says, crew, stands: true };
     if (!seen) {
@@ -135,7 +136,10 @@ function walker(t, app, i, walks, holds = false) {
       .children([
         step("legs-1", false),
         step("legs-2", true),
-        box([drawing(t, who, holds ? "carries" : "body", SIZE)]),
+        // Only HQ has something on, its cap (`wornIn`), and nobody the day's hat.
+        box([
+          dressed(t, who, "stands", () => drawing(t, who, holds ? "carries" : "body", SIZE), SIZE, null, app?.wears),
+        ]),
       ]);
   return div()
     .relative()

@@ -786,3 +786,24 @@ test("a log that can't be read says so until it can, and one that was never writ
   assert.deepEqual([other.ready, other.failed], [true, false]);
   assert.ok(drawn > 0);
 });
+
+test("what HQ did has its icon with the cap on, and nobody else's has anything on, nor one's that's only called hq", async () => {
+  const { appOf } = await loadMod("../shared/activity-view.js"),
+    app = { name: "Claude Code", icon: "icons/claude.svg", agent: true },
+    log = {
+      entries: new Map([["a", app]]),
+      names: new Map([
+        ["hq", app],
+        ["nav", app],
+      ]),
+    },
+    hq = { address: "t1", state: "live", program: app, labels: { "tc.agent": "hq" } },
+    wears = (id, by, live = []) => appOf(log, { id, by }, new Map(live)).wears ?? null;
+  for (const id of ["a", "b"]) {
+    assert.equal(wears(id, "hq"), "cap", "once it has closed");
+    assert.equal(wears(id, "hq", [["hq", hq]]), "cap");
+    assert.equal(wears(id, "hq", [["hq", { ...hq, labels: {} }]]), null);
+    assert.equal(wears(id, "nav", [["nav", { ...hq, labels: {} }]]), null);
+  }
+  assert.equal(appOf({ entries: new Map(), names: new Map() }, { id: "b", by: "hq" }, new Map()), null);
+});

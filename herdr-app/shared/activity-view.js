@@ -47,6 +47,7 @@ import { tipOn } from "./tip.js";
 import { decisionsIn } from "./stories.js";
 import { answered } from "./decision.js";
 import { ownTitle } from "./titles.js";
+import { wornIn } from "./who.js";
 import { lendTo, reads, together, trying } from "./carry-on.js";
 import { typeInto } from "./type-into.js";
 import { job } from "./stalls.js";
@@ -473,9 +474,12 @@ export const running = () =>
       .map((k) => [k.name || k.labels?.["tc.agent"] || ownTitle(k.title, k.program, k.address), k]),
   );
 // The harness an entry's session ran in: as the entry's own session says, else a session of that name that runs now,
-// else the last one of it in the log. Null for an entry of no known session.
-export const appOf = ({ entries, names }, { id, by }, live) =>
-  (by && (entries.get(id) ?? live.get(by)?.program ?? names.get(by.toLowerCase()))) || null;
+// else the last one of it in the log, with HQ's cap on where it was HQ. Null for an entry of no known session.
+export const appOf = ({ entries, names }, { id, by }, live) => {
+  if (!by) return null;
+  const its = live.get(by);
+  return wornIn(entries.get(id) ?? its?.program ?? names.get(by.toLowerCase()), by, its) || null;
+};
 
 // The line that joins the kinds down a day, so it reads as one: a piece from under each icon to the next one, a little off
 // both, and none after the `last`. It reaches into the row below, which follows with no gap. The icon stands `top` down from

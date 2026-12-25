@@ -16,7 +16,7 @@ import { textPx } from "./shared/lines.js";
 import { ICON, ROW, isDark, lookOf, raised } from "./shared/look.js";
 import { trade } from "./shared/row-end.js";
 import { LIST_END } from "./parts.js";
-import { reaches } from "./shared/figure.js";
+import { CHARACTERS, reaches } from "./shared/figure.js";
 import { holiday } from "./shared/holidays.js";
 import { NEXT, isStill, pop } from "./shared/motion.js";
 import { shippedIn } from "./shared/shipped.js";
@@ -27,6 +27,7 @@ import { stateSaid, urgency } from "./shared/work-states.js";
 import { called } from "./shared/hq.js";
 import { airOf, beatOf, figure, poseOf, sizeOf, wideOf } from "./town-crew.js";
 import { STEP, TownMoves } from "./town-moves.js";
+import { HQ_WEARS } from "./shared/worn.js";
 import { SEA, groundAt } from "./town-bay.js";
 import { CELL, HIGH, carsOf, carsOut, cellsIn, fogOf, layer, scene } from "./town-scene.js";
 import { skyFile } from "./town-sky.js";
@@ -42,6 +43,7 @@ const COMES = { duration: 480, easing: "ease-out" };
 const SAYS_TEXT = 12,
   SAYS_PAD = 8,
   SAYS_HIGH = 24,
+  POINTS = 14, // How far in from its end it can point down, clear of its round corner.
   HEAD = 24, // How far over the ground it says so where there's little room, clear of every head there but not of a hat.
   FEET = 5 * CELL, // How far under the ground's edge they stand,
   LOWEST = (Math.round(groundAt(0)) - 3) * CELL - FEET, // so about here at the least.
@@ -53,9 +55,12 @@ const headOf = (pet) => {
 };
 const inFront = () => globalThis.window?.is_window_active?.() !== false;
 
-// How high its place is as the "town", as only the "pets" on their ground, or as nothing.
+// How high its place is as the "town", as only the "pets" on their ground, or as nothing. At New Year's the hat on HQ's cap takes a few px
+// more than a bubble does, by whatever would be tallest, so it's as high whoever HQ is. HQ stands 2 over LOWEST at the most.
 export const placeOf = (form) =>
-  form === "town" ? HIGH * CELL : form === "pets" ? ALONE : form === "shut" ? ROW + LIST_END : 0;
+  form === "town" ? HIGH * CELL : form === "pets" ? Math.max(ALONE, hqTop()) : form === "shut" ? ROW + LIST_END : 0;
+const hqTop = () =>
+  LOWEST + 2 + Math.max(...Object.keys(CHARACTERS).map((icon) => headOf({ app: { icon }, hq: true, wears: HQ_WEARS })));
 
 // Where the sky over it starts: a little under the water's far edge, which covers its last row (draw-sky.mjs).
 export const HORIZON = SEA * CELL - 24;
@@ -634,7 +639,10 @@ export class TownStrip {
       pet = who ? this.pets.find(({ address }) => address === who) : null,
       px = Math.min(wide - 2 * EDGE, textPx(name + says, SAYS_TEXT) + 2 * SAYS_PAD + 2),
       spot = pet ? this.spot(pet, wide) : null,
-      left = Math.max(EDGE, Math.min(wide - EDGE - px, Math.round((spot?.x ?? wide / 2) - px / 2)));
+      hq = pet && !pet.hq && this.standing().find((one) => one.hq),
+      // Past HQ, whose hat is higher than what one beside it says, as far as that still points at who says it.
+      least = hq ? Math.min(this.spot(hq, wide).left + sizeOf(hq) + 4, spot.x - POINTS) : EDGE,
+      left = Math.max(EDGE, Math.min(wide - EDGE - px, Math.max(least, Math.round((spot?.x ?? wide / 2) - px / 2))));
     return (
       div()
         .id("town-says")

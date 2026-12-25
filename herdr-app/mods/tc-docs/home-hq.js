@@ -19,7 +19,7 @@ import { lookOf } from "./shared/look.js";
 import { HELD, isStill, lifted, lit } from "./shared/motion.js";
 import { terminals } from "./shared/one-read.js";
 import { STEPS, nameOf } from "./shared/steps.js";
-import { namesOf, whoIs } from "./shared/who.js";
+import { namesOf, wearsAt, whoIs } from "./shared/who.js";
 import { stateMark } from "./shared/work-states.js";
 
 // HQ's own size, the room it has at the line's head, and how far that is from the first step.
@@ -333,12 +333,9 @@ export function hqCard(t, view, { hq, room, inside, beside, line, row }) {
     .children(line.floors.map(floor))
     .children(line.titles.map((step) => title(t, step)))
     .children(line.places.map((place, i) => one(t, view, place, i, pace, row)));
+  const itself = hq && { app: hq.program, name: "hq", state: "working", wears: wearsAt(hq.address) };
   const own = hq
-    ? drawn(
-        t,
-        { app: hq.program, name: "hq", state: "working" },
-        { size: BIG, id: "hq", card: "agent-hq", turn: 0, entries: [], tool: toolOf({ hq: true }) },
-      )
+    ? drawn(t, itself, { size: BIG, id: "hq", card: "agent-hq", turn: 0, entries: [], tool: toolOf({ hq: true }) })
     : [];
   const says = div().font_medium().text_color(t.foreground).whitespace_nowrap().child("HQ");
   // On the same line as the first row, or alone over the rest.
@@ -365,7 +362,7 @@ export function hqCard(t, view, { hq, room, inside, beside, line, row }) {
     .px(AGENT_X)
     .pb(EDGE)
     // Alone on top, HQ has its own hat clear of the edge too.
-    .pt(hq && !beside ? Math.max(AGENT_Y, Math.ceil(reaches({ app: hq.program }, BIG)) + EDGE / 2) : AGENT_Y)
+    .pt(hq && !beside ? Math.max(AGENT_Y, Math.ceil(reaches(itself, BIG)) + EDGE / 2) : AGENT_Y)
     .children(who)
     .child(others);
   if (!hq) return div().id("agent-line").w(room).flex_none().rounded(box).bg(fill).child(body);

@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { test } from "node:test";
 import { findAll, loadMod, style, theme } from "../test/fake-host.mjs";
-import { THINGS } from "./worn.js";
+import { HQ_WEARS, THINGS } from "./worn.js";
+
+const ALL = [...THINGS, HQ_WEARS];
 
 const { programMark } = await loadMod("../shared/program-mark.js");
 const drawings = new URL("../mods/tc-docs/", import.meta.url);
@@ -45,16 +47,17 @@ test("so does every edge of what one wears (worn.js), in colors of its own", () 
     small = files.filter((name) => /-14\.svg$/.test(name));
   assert.deepEqual(
     files.filter((name) => /^claude-wears-[a-z]+\.svg$/.test(name)).sort(),
-    THINGS.map((thing) => `claude-wears-${thing}.svg`).sort(),
+    ALL.map((thing) => `claude-wears-${thing}.svg`).sort(),
   );
   assert.deepEqual(
     small.sort(),
-    ["claude", "opencode"].flatMap((art) => THINGS.map((thing) => `${art}-wears-${thing}-14.svg`)).sort(),
+    ["claude", "opencode"].flatMap((art) => ALL.map((thing) => `${art}-wears-${thing}-14.svg`)).sort(),
     "and the icon beside a name has one of each for either",
   );
   for (const name of files) {
     const source = readFileSync(new URL(name, drawings), "utf8");
-    assert.match(source, small.includes(name) ? /viewBox="0 0 14 14"/ : /viewBox="0 0 30 30"/, name);
+    const size = small.includes(name) ? 14 : name.endsWith(`-${HQ_WEARS}.svg`) ? 36 : 30; // HQ is only ever drawn that big.
+    assert.match(source, new RegExp(`viewBox="0 0 ${size} ${size}"`), name);
     for (const [, d] of source.matchAll(/ d="([^"]+)"/g))
       assert.match(d, /^[MHVhvz\d -]+$/, `${name}: whole numbers and straight lines only`);
     assert.doesNotMatch(source, /transform|stroke/, name);

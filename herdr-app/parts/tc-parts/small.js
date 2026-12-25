@@ -16,7 +16,7 @@ import { copyMark } from "./shared/select.js";
 import { named } from "./shared/session-line.js";
 import { STATUS_PX, stepLine } from "./shared/steps-view.js";
 import { WORK_STATES, stateMark, stepState } from "./shared/work-states.js";
-import { CREW } from "./shared/worn.js";
+import { CREW, HQ_WEARS } from "./shared/worn.js";
 
 const none = () => {};
 const one = (says, w, h, draw) => ({ says, w, h, draw });
@@ -77,7 +77,9 @@ export const SMALL_THINGS = {
   ],
   // Every one of them, so two that look alike at this size show.
   Characters: [CLAUDE, OPENCODE].flatMap((app) =>
-    CREW.map(({ name, thing }) => one(name, 20, 20, (t) => programMark({ ...app, wears: thing }, ICON, t.foreground))),
+    [...CREW, { name: "HQ", thing: HQ_WEARS }].map(({ name, thing }) =>
+      one(name, 20, 20, (t) => programMark({ ...app, wears: thing }, ICON, t.foreground)),
+    ),
   ),
   Icons: [
     one("Claude", 20, 20, (t) => h_flex().children(harnessIcon(t, "z-app", CLAUDE, true))),

@@ -7,7 +7,7 @@
 import { div, image, svg } from "gpui-kit";
 import { HEAD, holiday } from "./holidays.js";
 import { CLAUDE_INK } from "./program-mark.js";
-import { THINGS } from "./worn.js";
+import { HQ_WEARS, THINGS } from "./worn.js";
 
 const DOZES = 5 * 60_000,
   RESTS = new Set(["idle", "shipped"]);
@@ -19,7 +19,7 @@ const DOZES = 5 * 60_000,
 // it lies asleep, `own` the things of worn.js's that have a drawing for it alone, and `fits` moves what it wears, by its drawing, from where it sits on Claude's
 // (holidays.js), and with `things` the rest of those, by { left, top }.
 export const CHARACTERS = {
-  "icons/claude.svg": { art: "claude", head: 5, low: 3, own: new Set(THINGS) },
+  "icons/claude.svg": { art: "claude", head: 5, low: 3, own: new Set([...THINGS, HQ_WEARS]) },
   "icons/opencode.svg": {
     art: "opencode",
     tinted: true,
@@ -40,6 +40,7 @@ export const CHARACTERS = {
       sweater: { top: 1 },
       bowtie: { top: 1 },
       ruff: { top: 1 },
+      [HQ_WEARS]: { top: -25 / 6 }, // 5 of the 36 it's drawn on.
     },
     // It has no arm to hold the lantern with until it cheers, and its beak goes inside its face.
     fits: {
@@ -89,12 +90,20 @@ export const zs = (size, today, color) => {
   return today ? [z(11, size + 5, -11)] : [z(9, size - 5, -1), z(11, size + 1, -9)];
 };
 
+// Where one with this `thing` on has what it wears for the day, `one` of holidays.js: HQ has that clear of its cap.
+const placedOn = (who, one, thing) => ({
+  ...one,
+  ...who.fits?.[one.art],
+  ...(thing === HQ_WEARS ? one.capped : null),
+});
+
 // How far it comes up over its own square, in px, or less than none when it's lower: its head, what it wears `on` a day, or what it holds on the
 // steps that can be under a card's picture. It's one number for all of those, so a card stays as tall when its agent walks on.
-export function reaches({ app }, size, on = holiday()) {
+export function reaches({ app, wears = null }, size, on = holiday()) {
   const who = CHARACTERS[app?.icon];
   if (!who) return 0;
-  const tops = (on?.wears ?? []).map((one) => ({ ...one, ...who.fits?.[one.art] }).top + who.head - HEAD);
+  const tops = (on?.wears ?? []).map((one) => placedOn(who, one, wears).top + who.head - HEAD);
+  if (wears === HQ_WEARS) tops.push((who.things?.[HQ_WEARS]?.top ?? 0) * GRID);
   return (-Math.min(who.head, POINTER_TOP, ...tops) * size) / 24;
 }
 
@@ -129,10 +138,10 @@ function ownThing({ art, own, head, things = {} }, thing) {
   ];
 }
 // One of its poses, or how it `stands`, which `body` draws, with what it wears `today` over and behind it, and its own `thing` under that. A ghost's
-// sheet hides that one, and it puts both arms up where another waves.
+// sheet hides that one, but for HQ's cap, which goes on over it, and it puts both arms up where another waves.
 export function dressed(t, who, name, body, size, today, thing) {
   const { is } = today ?? {},
-    wears = [...(is ? [] : ownThing(who, thing)), ...(today?.wears ?? [])],
+    wears = [...(is && thing !== HQ_WEARS ? [] : ownThing(who, thing)), ...(today?.wears ?? [])],
     lies = name === "nap" || name === "peek",
     armsUp = name === "cheer" || name === "waves",
     pose = name === "stands" ? "" : `-${is && armsUp ? "cheer" : name}`,
@@ -147,7 +156,7 @@ export function dressed(t, who, name, body, size, today, thing) {
     wears
       .filter((one) => Boolean(one.behind) === behind)
       .map((one) => {
-        const { art, w, h, left, top, ends, cheering, asleep } = { ...one, ...who.fits?.[one.art] },
+        const { art, w, h, left, top, ends, cheering, asleep } = placedOn(who, one, thing),
           at = { left, top, ...(armsUp ? cheering : lies ? asleep : null) },
           y = at.top + who.head - HEAD + (lies ? who.low : 0);
         return div()

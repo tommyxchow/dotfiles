@@ -8958,3 +8958,18 @@ test("one you answer among those set aside is still counted while its check show
   assert.match(says, /1 set aside10.*Sent 10A/);
   assert.doesNotMatch(says, /Bring back/);
 });
+
+test("HQ's own question still has its icon with the cap on once HQ has closed, and another's has nothing on", async () => {
+  await open({ terminals: [] });
+  const { inbox } = latest;
+  inbox.sessions = [];
+  inbox.apps = {
+    names: new Map([
+      ["hq", claude],
+      ["nav", claude],
+    ]),
+  };
+  const app = (who) => inbox.ownerNow(PICKS, who, null).app;
+  assert.deepEqual(app("hq"), { ...claude, wears: "cap" });
+  assert.deepEqual(app("nav"), claude);
+});

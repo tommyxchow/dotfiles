@@ -1274,3 +1274,30 @@ test("grouped by space the places go on, so by priority again nothing has to set
   host.state.shared["agents.sort"] = "priority";
   assert.equal(list.arrange(cx).rest[0].state, "idle");
 });
+
+test("on the hills HQ has its cap, and one that's only called hq is like anyone else", async () => {
+  const { AgentList } = await loadMod("tc-side/agents.js"),
+    { cx } = context(),
+    capsOf = (labels) => {
+      reset({
+        agents: [agent("t1", "working", { name: "hq" }), agent("t2", "working", { name: "nav" })],
+        spaces: space(["tab-t1", "tab-t2"]),
+        terminals: ["t1", "t2"].map((address) => ({
+          address,
+          name: address === "t1" ? "hq" : "nav",
+          state: "live",
+          program: { ...claude, icon: "icons/claude.svg" },
+          status: "working",
+          labels: address === "t1" ? labels : {},
+        })),
+      });
+      const list = new AgentList(cx, false);
+      list.rows(theme());
+      return list
+        .pets()
+        .filter(({ wears }) => wears === "cap")
+        .map(({ address, hq }) => [address, hq]);
+    };
+  assert.deepEqual(capsOf({ "tc.agent": "hq" }), [["t1", true]]);
+  assert.deepEqual(capsOf({}), []);
+});
