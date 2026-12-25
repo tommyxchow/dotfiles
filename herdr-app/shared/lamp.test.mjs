@@ -8,7 +8,8 @@ import { BRIGHTEST, DAY, RED, STEPS, dayAt } from "./day-light.js";
 const { theme } = await import("herdr"),
   { dress } = await import("./look.js"),
   { HEAD, Light, PageEdge, headlineColor, lamp, lightIn, reach, sayLight, turnDay, underLamp } =
-    await import("./lamp.js");
+    await import("./lamp.js"),
+  { news: toldAll } = await import("./tell.js");
 
 const at = (month, day, hour, minute = 0) => new Date(2026, month - 1, day, hour, minute).getTime(),
   NOON = at(12, 24, 12);
@@ -222,9 +223,11 @@ test("a page and the row over it draw one light, at one place, and hear of a cha
   const { page, head } = views(t),
     red = says();
   await settle();
+  const before = toldAll();
   sayLight("p1", red);
   await settle();
   for (const { cx } of [page, head]) assert.ok(cx.drawn > 0);
+  assert.equal(toldAll(), before, "and no page is drawn for it");
   const [low, high] = [page, head].map(({ draw }) => style(pics(draw())[0], "top"));
   assert.equal(high - low, HEAD);
   sayLight("p1", { ...red, needs: false });

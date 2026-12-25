@@ -153,7 +153,7 @@ export function sayLight(pane, light) {
   if (JSON.stringify(says) === JSON.stringify(was)) return;
   const there = new Set(panes().map((one) => one.pane)),
     others = Object.entries(told(LIGHT) ?? {}).filter(([other]) => there.has(other));
-  tell(LIGHT, { ...Object.fromEntries(others), [pane]: says });
+  tell(LIGHT, { ...Object.fromEntries(others), [pane]: says }, { quiet: true }); // Only the light draws for it, not each page.
   wake(LIGHT);
 }
 const LOOKS_EVERY = 60_000; // For whether the day's light has turned, which draws only this view.
