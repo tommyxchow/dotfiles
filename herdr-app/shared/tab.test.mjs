@@ -265,3 +265,40 @@ test("a tab doesn't read what its agent says until a card or a tooltip says it, 
   assert.match(heard(it), /Reading$/);
   assert.ok(read);
 });
+
+test("a row of tabs isn't drawn for a job that starts in a session, since it shows none", async () => {
+  const { inDraw } = await import("./one-read.js"), // The copy tab.js has.
+    used = new Set();
+  host.reset({
+    agents: [{ address: "k1", status: "done" }],
+    terminals: [
+      { address: "k1", name: "nav", status: "idle", records: { a: { state: "working" } }, report: { msg: "x" } },
+    ],
+  });
+  Object.assign(globalThis.tcLists, { lender: null });
+  const live = inDraw(() => liveTerminals(), used).get("k1");
+  assert.deepEqual([live.name, live.told], ["nav", "done"]);
+  assert.deepEqual([...used], ["terminals"]);
+});
+
+test("going to and from a doc's tab writes nothing, which would draw every panel on top of the switch, and is told", async () => {
+  const { SHOWN, docShown, sayDoc } = await loadMod("../shared/doc-tab.js"),
+    { hear } = await loadMod("../shared/tell.js"),
+    settle = () => new Promise((resolve) => setImmediate(resolve));
+  host.reset({ panes: [{ pane: "p1", tab: "t1", mod: "tc-docs" }] });
+  globalThis.tcKept.facts.clear();
+  let heard = 0;
+  hear({}, { spawn: (run) => run({}) }, [SHOWN], () => heard++);
+  const said = { path: "C:/a.md", title: "A" };
+  sayDoc("p1", said);
+  const written = host.state.shared[SHOWN];
+  assert.equal(written.p1.path, "C:/a.md", "the doc itself is written");
+  for (const away of [true, false, true]) {
+    sayDoc("p1", { ...said, away });
+    await settle();
+    assert.equal(docShown("p1").away, away);
+  }
+  assert.equal(host.state.shared[SHOWN], written);
+  assert.equal(heard, 3);
+  globalThis.tcKept.facts.clear();
+});

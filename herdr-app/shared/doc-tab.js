@@ -2,19 +2,23 @@
 // to that doc when the tab is opened again. Both ask here, so a press always lands on the doc the tab names.
 
 import { shared } from "herdr";
-import { setShared } from "./one-read.js";
+import { tellOrWrite, toldKept } from "./tell.js";
 import { DOC_LIST, NEEDS_DOCS, asksStill } from "./docs-page.js";
 import { HANDOFF, isFor, kept, stillThere } from "./pages.js";
 
 // A page's pane -> { path, title, away, left }: the doc in it, with neither on the list of docs, whether its tab is behind
 // another one, and the docs you went on from there while they asked, each with when it had asked.
-const SHOWN = "tc.docs.shown";
+export const SHOWN = "tc.docs.shown";
 const NEW_MS = 3000; // How long a page that was just made for a doc can take to say so.
-export const docShown = (pane) => kept(shared(SHOWN), pane);
+export const docShown = (pane) => kept(toldKept(SHOWN), pane);
 export function sayDoc(pane, said) {
-  const all = shared(SHOWN) ?? {},
+  const all = toldKept(SHOWN) ?? {},
     next = { path: null, title: null, away: false, left: {}, ...said };
-  if (JSON.stringify(all[pane]) !== JSON.stringify(next)) setShared(SHOWN, { ...stillThere(all), [pane]: next });
+  if (JSON.stringify(all[pane]) === JSON.stringify(next)) return;
+  // Whether its tab is behind another is told to the row of tabs alone, since a write draws every panel, on top of the switch itself.
+  tellOrWrite(SHOWN, { ...stillThere(all), [pane]: next }, (all) =>
+    Object.entries(all).map(([pane, { away: _away, ...one }]) => [pane, one]),
+  );
 }
 
 const askedOf = (doc) => doc.asked ?? doc.at;

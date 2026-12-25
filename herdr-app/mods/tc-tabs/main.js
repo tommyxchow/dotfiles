@@ -41,6 +41,7 @@ import { spaces, panes, checking, nextCommand, run, props, theme, window, shared
 import { HIDDEN_WIDTH, HiddenTabs, hiddenHeight } from "./hidden.js";
 import { LOOKS_MS, NOTICE_PX, StripNotice } from "./strip-notice.js";
 import { agentCard, cardFacts } from "./shared/agent-card.js";
+import { SHOWN as DOC_SHOWN } from "./shared/doc-tab.js";
 import { STOPPED, TAB_AGENTS, TAB_ASKS } from "./shared/home-data.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { folderPath, liveTerminals, markPx, picture, tabFace, tabMark, whereIn, worst } from "./shared/tab.js";
@@ -189,7 +190,7 @@ export default class Tabs extends View {
         }
       });
     if (checking()) return;
-    hear(this, cx, [NOTICES], (cx) => cx.notify());
+    hear(this, cx, [NOTICES, DOC_SHOWN], (cx) => cx.notify());
     hear(this, cx, [TAB_AGENTS], (cx) => this.cards.on && cx.notify());
     cx.timer.every(LOOKS_MS, (cx) => {
       this.notice.look(cx);

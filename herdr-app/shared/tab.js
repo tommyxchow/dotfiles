@@ -3,8 +3,8 @@
 
 import { div } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { home, shared } from "herdr";
-import { terminals } from "./one-read.js";
+import { home } from "herdr";
+import { read, terminals } from "./one-read.js";
 import { ICON, hereIcon } from "./look.js";
 import { docIn, shortTitle } from "./doc-tab.js";
 import { figures, figuresPx } from "./figures.js";
@@ -71,18 +71,19 @@ export function stripName({ name, program, title, terminal }) {
 export function liveTerminals() {
   const all = terminals(),
     told = new Map(agentsNow(all).map((agent) => [agent.address, agent.status]));
-  return new Map(all.map((k) => [k.address, { ...k, told: told.get(k.address) }]));
+  // Over the terminal and not a copy, since a copy reads all of it, and then whoever draws it is woken by all of it (lists.js).
+  return new Map(all.map((k) => [k.address, Object.assign(Object.create(k), { told: told.get(k.address) })]));
 }
 
 // How the agent in a pane is doing, by its row's mark, or null for one at rest and for anything that's no agent.
 export function paneState(pane, k) {
   const told = k?.told ?? pane.status,
     status = (told === "working" && waitingOnly(k)) || isLimited(k) ? "waiting" : told;
-  if (yoursOf(shared(YOURS), pane.terminal, status)) return "blocked";
+  if (yoursOf(read(YOURS), pane.terminal, status)) return "blocked";
   // At rest by its own word, its work can still say more, and only the sidebar knows that (shared/work-states.js).
   // One that only waits on a command can have shipped, or its CI failed.
   if (["done", "idle", "waiting"].includes(status))
-    return shared(MARKS)?.[pane.terminal] ?? (status === "idle" ? null : status);
+    return read(MARKS)?.[pane.terminal] ?? (status === "idle" ? null : status);
   return status === "error" ? "blocked" : (status ?? null);
 }
 
@@ -98,7 +99,7 @@ export const worst = (states) => states.reduce((top, next) => (urgency(next) > u
 export const askedOf = (k) =>
   !isLimited(k) && [k?.told, k?.status].some((status) => status === "blocked" || status === "error")
     ? null
-    : (shared(YOURS)?.[k?.address]?.says ?? null);
+    : (read(YOURS)?.[k?.address]?.says ?? null);
 // What an agent says it's doing or asking, while it is.
 const report = (state, k) => {
   // One stopped for a question says that, not its last words.
