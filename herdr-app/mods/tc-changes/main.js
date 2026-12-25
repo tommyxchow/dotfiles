@@ -347,6 +347,7 @@ import { isWide, setWide, widens, widthRow } from "./shared/width-switch.js";
 import { Motion, PICK, foldArrow, gapArrow, lights, swap } from "./shared/motion.js";
 import { forChat } from "./shared/for-chat.js";
 import { offersCopy } from "./shared/open-menu.js";
+import { linesNow } from "./line-now.js";
 import { reviewMessage } from "./review-message.js";
 import {
   BUBBLE,
@@ -1137,7 +1138,7 @@ export default class Changes extends View {
     else if (command === "open-plan") {
       if (this.plan?.path && !this.plan.error && firstCopy(planCommand)) this.openPlan();
     } else if (command === "open-files") {
-      if (this.view() === "list") this.openInFiles();
+      if (this.view() === "list") this.openInFiles(cx);
     } else if (command.startsWith("toggle-gap="))
       this.toggleGap(this.rows.filter((row) => row.gap)[Number(command.slice(11)) - 1]?.gap);
     else if (command.startsWith("debug-delay="))
@@ -1801,7 +1802,7 @@ export default class Changes extends View {
     cx.write_to_clipboard(
       forChat(
         quoteRows(rows).join("\n"),
-        `${this.sel.path}:${lineLabel(rows, sideOf(this.sel))} in ${basename(this.root)}`,
+        `${this.sel.path}:${lineLabel(rows, sideOf(this.sel))} in ${basename(this.root)}${this.base?.to ? ` at commit ${this.base.to.slice(0, 7)}` : ""}`,
       ),
     );
     this.copied = copiedWords(rows.length);
@@ -2164,6 +2165,7 @@ export default class Changes extends View {
       path: this.sel.path,
       side: sideOf(this.sel),
       lines: lineLabel(rows, sideOf(this.sel)),
+      ...(this.base?.to && { at: this.base.to }), // The commit those are counted in, or none for the file as it is.
       quote: quoteRows(rows),
       marks,
       text,
@@ -2270,7 +2272,8 @@ export default class Changes extends View {
     // One whose words went while it was being edited, and that says them again, has nothing left to send.
     const due = this.pending().filter((c) => !this.onWay(c)),
       key = this.commentsKey(),
-      at = Date.now();
+      at = Date.now(),
+      git = this.gitIn();
     let list = due.filter((c) => c.went !== c.text);
     if (list.length < due.length) {
       this.setPending(this.pending().filter((c) => c.went !== c.text));
@@ -2306,7 +2309,7 @@ export default class Changes extends View {
       this.outgoing.add(key);
       this.noteSend(key, Date.now());
       try {
-        if (list.length) await deliver(target.address, reviewMessage(list, root), cx);
+        if (list.length) await deliver(target.address, reviewMessage(await linesNow(list, git), root), cx);
         // Comments added, removed or reworded while the send was out are left as they are. One being reworded now has gone too, unless it says something else once that edit ends.
         const sent = new Map(list.map((c) => [c.id, c.text]));
         this.setPending(
@@ -2769,12 +2772,29 @@ export default class Changes extends View {
 
   // Shows the open file in the Files panel, on the same session, at the first line on
   // screen that the working tree has (a removed line's number is the old file's).
-  openInFiles() {
+  openInFiles(cx) {
     const file = this.files.find((f) => f.path === this.open);
     if (!file || (file.status === "D" && !file.onDisk) || !this.root) return;
     const [first] = this.visibleRows();
     const line = this.rows.slice(first).find((row) => row.kind === "+" || row.kind === " ")?.number ?? null;
-    this.showInFiles(this.root, file.path, line, this.revealed.has(file.path));
+    this.showFileAt(file.path, line, cx, this.revealed.has(file.path));
+  }
+  // At a line as this counts it, which a commit's own version can count another way than the file does by now.
+  showFileAt(path, line, cx, revealed = false) {
+    const { root, base } = this,
+      show = (line) => this.showInFiles(root, path, line, revealed);
+    if (!line || !base?.to) return show(line);
+    const git = this.gitIn();
+    cx.spawn(async () => {
+      const [at] = await linesNow([{ at: base.to, path, lines: `${line}` }], git);
+      if (this.root === root) show(Number.parseInt(at.lines)); // Where the line went, or where it was once it's gone.
+    });
+  }
+  // Runs git in the folder that's shown now, whichever one is by the time it answers.
+  gitIn() {
+    const { root, on } = this;
+    return (args) =>
+      exec("git", [...READ, ...args], { cwd: root, on }).catch((e) => ({ code: 1, stdout: "", stderr: `${e}` }));
   }
 
   showInFiles(root, path, line = null, revealed = false, section = null) {
@@ -3638,8 +3658,12 @@ export default class Changes extends View {
         before?.base === this.diffBase,
       );
       this.placedMarks.set(c.id, marks.join(","));
-      const label = found && lines.length ? lineLabel(lines, c.side) : c.lines;
-      return label === c.lines && marks.every((m, i) => m === c.marks[i]) ? c : { ...c, marks, lines: label };
+      const placed = found && lines.length,
+        label = placed ? lineLabel(lines, c.side) : c.lines,
+        at = placed ? this.base?.to : c.at; // Another comparison counts its lines in another commit, or in none.
+      return label === c.lines && at === c.at && marks.every((m, i) => m === c.marks[i])
+        ? c
+        : { ...c, marks, lines: label, at };
     };
     const next = list.map(follow);
     if (next.some((c, i) => c !== list[i])) this.setPending(next);
@@ -5073,7 +5097,9 @@ export default class Changes extends View {
       )
       .when(parts.tools, (e) =>
         e
-          .child(iconButton("open-files", "mods/tc-docs/file-text.svg", !gone, t, () => this.openInFiles(), openTip))
+          .child(
+            iconButton("open-files", "mods/tc-docs/file-text.svg", !gone, t, (cx) => this.openInFiles(cx), openTip),
+          )
           .child(
             iconButton("find-open", "mods/tc-docs/search.svg", true, t, () => this.openFind(), {
               title: "Find in changes",
@@ -5109,7 +5135,7 @@ export default class Changes extends View {
             [
               gone
                 ? { id: "menu-open-files", label: openTip }
-                : { id: "menu-open-files", label: openTip, action: () => this.openInFiles() },
+                : { id: "menu-open-files", label: openTip, action: (cx) => this.openInFiles(cx) },
               { id: "menu-find", label: "Find in changes", note: findKey(), action: () => this.openFind() },
             ],
             { width: FILE_MENU_WIDTH, align: "right", tip: "More", icon: true },
