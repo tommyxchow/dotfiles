@@ -28,7 +28,7 @@ import { loose, steps } from "./home-steps.js";
 import { table } from "./home-table.js";
 import { commits, daysOf, hasCommits } from "./home-side.js";
 import { wrong } from "./home-wrong.js";
-import { LEAD, SECTION, SECTION_SHORT, layoutOf } from "./home-style.js";
+import { LEAD, SECTION, SECTION_SHORT, alone, layoutOf } from "./home-style.js";
 import { switchPx, switcher, textButton } from "./shared/buttons.js";
 import { CUSTOM } from "./shared/custom.js";
 import { dayFacts } from "./shared/day-facts.js";
@@ -67,7 +67,7 @@ import { pretty } from "./shared/pretty.js";
 export const HOME = "home",
   AGENTS = "agents";
 // Home's sections, in order. Each is drawn with (theme, view, cx) and is null with nothing to show, but for the lists (`isList`). `main` is
-// the wide column and `side` the one beside it. On a narrower page that one comes after it, as two halves while both fit. One a copy of
+// the wide column and `side` the one beside it, whose room it takes while that has none. On a narrower page that one comes after it, as two halves while both fit. One a copy of
 // this repo hides is left out. Each says something no other place does: what's told elsewhere is a page away and not here too.
 const kept = (parts) => parts.filter((part) => !CUSTOM.hide.home.includes(part.name));
 export const SECTIONS = {
@@ -690,7 +690,8 @@ export class HomePage {
     this.minute = Math.floor(Date.now() / 60_000);
     const { goesOn } = this.round; // Then what the parts before it asked for still counts.
     if (!goesOn) this.rest.waits = false;
-    const at = layoutOf(width, height),
+    const lies = layoutOf(width, height),
+      at = id === HOME && !SECTIONS.side.length ? alone(lies) : lies,
       now = Date.now(),
       { data } = this,
       scroll = this.scrolls.get(id);

@@ -116,7 +116,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **Its Home and Agents parts**: `home-page.js` lists what Home shows and the three ways Agents has, cards, steps or a table (`home-table.js`),
   `home-style.js` holds the sizes that shape a section, how many rows each list has by the page's height, and the
   charts' colors, and each `home-<name>.js` draws one of them or a few that go together. The largest is `home-asked.js` (Your requests, which HQ or a session keeps with `activity ask`, in a group for each place one can stand, in the order of `GROUPS`; one starts open when it needs you or holds something new to you, and `ByHand` keeps what you opened or closed; how many each shows is `ROWS.asked` in `home-style.js`), with `asked-pictures.js` (the picture an open one shows). `SECTIONS` says
-  where each section goes, so that's where one is moved or taken out. The narrow column's sit two abreast on a narrower page, half of them each.
+  where each section goes, so that's where one is moved or taken out. The narrow column's sit two abreast on a narrower page, half of them each, and with none in it the wide one has the whole page.
   `commits.mjs` reads your commits by day and repo, and `home-grid.js` turns them into the weeks of squares.
   An agent's card, on the Agents page, says
   what it's for, what it's doing, what it finished last and its step, and is as tall as that takes or as the one beside it. Its character

@@ -3408,6 +3408,30 @@ test("a section drawn again on its own says the same, and one whose facts change
   assert.match(text(page.at("section-loose")), /Renamed/);
 });
 
+test("with nothing beside it the wide column has the whole page", async () => {
+  const { SECTIONS } = await import("./home-page.js"),
+    its = { width: 1920, ...shared(CLEAR, work([agent("nav", "working")])) },
+    room = async () => {
+      let main = 0;
+      const page = await mod(its),
+        { part } = page.it;
+      page.it.part = function (t, view, ...rest) {
+        main = view.at.main;
+        return part.call(this, t, view, ...rest);
+      };
+      page.draw();
+      return main;
+    },
+    beside = await room(),
+    { side } = SECTIONS;
+  SECTIONS.side = [];
+  try {
+    assert.deepEqual([beside, await room()], [884, 884 + 52 + 360]);
+  } finally {
+    SECTIONS.side = side;
+  }
+});
+
 test("what a click on Home says goes from the row clicked before, in another section too", async () => {
   const page = await everySection(),
     press = async (id, part) => {
