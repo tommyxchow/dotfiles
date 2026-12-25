@@ -20,7 +20,7 @@ shared="${HERDR_APP_HOME:-$HOME/.config/herdr-app}/shared.json"
 # Docs shares what was just written a few seconds later, so with a fresh board or doc a finding is looked at once more.
 if [ -z "${INBOX_CHECK_AGAIN:-}" ] && [ -n "$(find "$board" "$HOME/docs" -name '*.md' -mmin -1 2>/dev/null | head -1)" ]; then
   [ -n "$(INBOX_CHECK_AGAIN=1 bash "$0")" ] || exit 0
-  sleep "${INBOX_CHECK_WAIT:-5}"
+  sleep 5
 fi
 
 # Docs writes its paths as C:/Users/..., and the board writes ~/docs/...
