@@ -168,3 +168,33 @@ for (const [who, props] of [
     // another panel saved since.
     assert.deepEqual(order.slice(-3), ["the list of docs", "pause", "docs coming in"]);
   });
+
+test("a page with a doc open copies each list once at a tick, however many questions the doc has", async () => {
+  const [path] = paths,
+    key = path.replace("/fake/home", "~"),
+    many = Array.from({ length: 8 }, (_, i) => i + 1),
+    says = `# Which\n\nVerdict: needs you: which ones\n\n${many.map((n) => `**${n}. Which ${n}?** A or B\n\n- **a.** One\n- **b.** Two\n`).join("\n")}`;
+  host.reset({
+    appHome: tempFolder("one-copy-"),
+    window: { platform: "macos", visible: true },
+    shared: {
+      "tc.docs.answers": {
+        [key]: { from: null, said: Object.fromEntries(many.map((n) => [String(n), { pick: "a", sent: null }])) },
+      },
+    },
+    readTextFile: async (at) => (at === path ? says : null),
+    exec: async () => ({ code: 0, stdout: `${Date.now()} ${says.length} ${path}` }),
+  });
+  const { default: Docs } = await loadMod("tc-docs/main.js"),
+    { cx, timers } = panel(),
+    page = new Docs();
+  page.init(null, cx);
+  await page.load(cx);
+  Object.assign(page, { open: [key], active: key });
+  page.scrolls.set(key, page.scrolls.get("list"));
+  assert.equal(page.doc()?.key, key, "it's open");
+  for (const { run } of timers) run(cx); // The first look has things to set down.
+  for (const { run } of timers) {
+    few(looks(() => run(cx)));
+  }
+});

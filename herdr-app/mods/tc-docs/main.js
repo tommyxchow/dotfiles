@@ -883,7 +883,8 @@ export default class Docs extends View {
       () => Boolean(this.docs || this.error),
     );
     cx.spawn((cx) => this.activity.gists.watch(cx));
-    cx.timer.every(TICK, (cx) => job("a page's tick", () => this.tick(cx)));
+    // Your answers are looked up for each question, and one step copies them once (one-read.js).
+    cx.timer.every(TICK, (cx) => job("a page's tick", () => oneRead(() => this.tick(cx), TIMER)));
     cx.timer.every(1000, (cx) => {
       if (this.onScreen() && [HOME, AGENTS].includes(this.active))
         job("Home's tick", () => this.home.tick(cx, this.active, this.looking()));
