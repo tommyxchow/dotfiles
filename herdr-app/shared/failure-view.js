@@ -9,7 +9,7 @@ import { hung, solidButton, textButton, iconButton } from "./buttons.js";
 import { CODE_TEXT, codeFont, codeWords } from "./code-font.js";
 import { lineCounts } from "./figures.js";
 import { goToSession } from "./doc-session.js";
-import { dismiss, isAsked, startFix, takerOf, undismiss, whatFailed, whoHas, whyOf } from "./failures.js";
+import { dismiss, isAsked, restsOnUndo, startFix, takerOf, undismiss, whatFailed, whoHas, whyOf } from "./failures.js";
 import { CARD_ROOM, CardParts, STEP, tooLong } from "./hover-card.js";
 import { drawnPx, textPx } from "./lines.js";
 import { putOut } from "./motion.js";
@@ -52,10 +52,12 @@ function andFix(failure, has) {
       ? { words: `. Fix it gives it to ${to.name}.`, to }
       : { words: `. Fix it starts a session in ${failure.repo}.`, to: null };
 }
+const undoButton = (t, id, failure) =>
+  textButton(`${id}-undo`, "Undo", t, () => undismiss(failure)).on_hover((over) => restsOnUndo(failure, over));
 // The one thing to press on a row: Fix it, then Undo for a moment on one you dismissed, or nothing while someone has it.
 export function rowButton(t, id, failure, leaving = (_cx) => {}) {
   const has = whoHas(failure);
-  if (has.undo) return textButton(`${id}-undo`, "Undo", t, () => undismiss(failure)).h(FIX_TALL);
+  if (has.undo) return undoButton(t, id, failure).h(FIX_TALL);
   return has.can
     ? textButton(`${id}-fix`, FIX, t, (cx) => {
         leaving(cx);
@@ -104,7 +106,7 @@ export function failureFoot(t, id, failure, { leaving = (_cx) => {}, reads = tru
     { words, to } = andFix(failure, has),
     says = namedLines(t, `${has.says}${words}`, [...whoIn(id, has, true), ...whoIn(id, { to }, false)]);
   const does = has.undo
-    ? textButton(`${id}-undo`, "Undo", t, () => undismiss(failure))
+    ? undoButton(t, id, failure)
     : has.can
       ? solidButton(`${id}-fix`, FIX, t, (cx) => {
           startFix(failure, cx);

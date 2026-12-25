@@ -24,7 +24,7 @@ import { dear, turning } from "../../test/turning.mjs";
 const { HOME_ANSWERS, NEEDS, TO_SEND, WORK, homeData } = await loadMod("../shared/home-data.js");
 const { saveKept, tell, tellKept, told } = await loadMod("../shared/tell.js");
 const { ACTIVITY_DIR, dayOf } = await loadMod("../shared/activity.js");
-const { keepDraft } = await loadMod("../shared/request-notes.js");
+const { isSaved, keepDraft, pressed } = await loadMod("../shared/request-notes.js");
 const { isAside, isResting, newsIn, sayAtRest, setAside, takeBack, tomorrow } = await loadMod("../shared/at-rest.js");
 const { cheer } = await loadMod("../shared/cheer.js"),
   { labelOf } = await loadMod("../shared/worn.js");
@@ -77,6 +77,7 @@ async function part(name, { files = {}, pushes = [], prs = [], workers = [], ...
     ),
     repos: { [REPO]: { pushes, prs } },
   };
+  for (const one of Object.values(globalThis[Symbol.for("tc.typing")] ?? {})) one.box = one.left = null; // What the test before was typing.
   globalThis.tcTold.by.clear();
   for (const [key, value] of Object.entries(state.told ?? {})) globalThis.tcTold.by.set(key, value);
   host.reset({
@@ -518,6 +519,22 @@ async function requested(
   state.shared = { ...state.shared };
   mkdirSync(dir, { recursive: true });
   writeFileSync(`${dir}/${dayOf(at)}.jsonl`, lines.map((line) => `${JSON.stringify(line)}\n`).join(""));
+  // What `activity ask` writes for a press.
+  const writes = ([, , number, ...args]) => {
+    const [as] = args,
+      did = args.includes("--did"),
+      note = args.find((one) => one.startsWith("--note="))?.slice(7),
+      line = {
+        id: `ask-${number}`,
+        at: new Date().toISOString(),
+        asked,
+        ...(as === "back"
+          ? { back: true }
+          : { own: true, ...(!as.startsWith("--") && { ask: as }), ...(did && { did }) }),
+        ...(note !== undefined && { note: { as: did ? "did" : as.startsWith("--") ? "later" : as, words: note } }),
+      };
+    appendFileSync(`${dir}/${dayOf(at)}.jsonl`, `${JSON.stringify(line)}\n`);
+  };
   const its = await part(name, {
     home,
     workers,
@@ -548,6 +565,7 @@ async function requested(
     inbox,
     home,
     calls,
+    writes,
     copied,
     opened,
     at: at_,
@@ -938,7 +956,7 @@ async function noting(more = {}, asks = [STEPS]) {
     box = () => side.inbox.notes.own.input,
     draw = () => (its.says(1), its.later(), its.says(1));
   // Shared state outlives a test, as it does a reload.
-  for (const key of ["tc.asks.words", "tc.asks.notes", "tc.asks.did"]) delete host.state.shared[key];
+  for (const key of ["tc.asks.words", "tc.asks.did"]) delete host.state.shared[key];
   tell("tc.asks.settled", []);
   globalThis.tcWrote.copies.clear();
   const type = (words) => {
@@ -957,10 +975,10 @@ async function noting(more = {}, asks = [STEPS]) {
       type(`${box().value()}\n`);
       box().listeners.submit({ shift: false }, cx);
     },
-    out: () => host.state.shared["tc.asks.notes"] ?? [],
+    out: () => pressed(),
     drafts: () =>
       Object.fromEntries(
-        Object.entries(host.state.shared["tc.asks.words"] ?? {}).map(([number, { words }]) => [number, words]),
+        Object.entries(host.state.shared["tc.asks.words"]?.drafts ?? {}).map(([number, { words }]) => [number, words]),
       ),
     look: async (after = 13_000) => {
       const { now } = Date;
@@ -976,7 +994,7 @@ test("an open request has a quiet line for your own words under its buttons, and
   const { at, open, box, type, enter, calls, settle, fresh } = await noting();
   assert.equal(at("own-request-1"), null);
   open();
-  assert.equal(text(at("own-hint-request-1")), "Add a note to go with it");
+  assert.equal(text(at("own-hint-request-1")), "Add a note");
   at("own-request-1").handlers.on_click({}, {});
   type("");
   assert.equal(text(at("own-hint-request-1")), "Add a note, Enter sends it as done");
@@ -1001,7 +1019,11 @@ test("what's typed goes with whichever button is pressed, once, and isn't a draf
     on_click({}, cx);
     on_click({}, cx);
     const [press] = told("tc.asks.settled");
-    assert.deepEqual(drafts(), { 1: words }, "it stays one until it's saved");
+    assert.deepEqual(
+      [drafts(), out().map((one) => [one.as, one.words])],
+      [{}, [[button, words]]],
+      "it's written down before the save starts",
+    );
     await settle();
     assert.deepEqual(calls, [args + words]);
     assert.deepEqual(drafts(), {});
@@ -1011,77 +1033,178 @@ test("what's typed goes with whichever button is pressed, once, and isn't a draf
     );
     side.inbox.undoRequest(press.ask, cx);
     await until(() => calls.length > 1);
-    assert.deepEqual([drafts(), out()], [{ 1: words }, []], "an Undo gives the words back");
+    await until(() => !out().some((one) => one.saving));
+    assert.deepEqual(
+      [drafts(), out().map(({ as }) => as)],
+      [{ 1: words }, button === "later" ? [] : ["back"]],
+      "an Undo gives the words back",
+    );
     assert.equal(calls[1], button === "later" ? "1 --own --note=" : "1 back");
   }
 });
 
 test("a note that couldn't be saved is back with its request, which says so", async () => {
-  for (const button of ["did", "later", "dropped"]) {
+  for (const button of ["did", "dropped"]) {
     const notes = [],
-      { open, type, click, settle, fresh, out, box, draw } = await noting({
+      { open, type, click, fresh, out, box, draw } = await noting({
         saves: () => 1,
         notify: (note) => notes.push(note),
       });
     open();
     type("Half of them");
     click(`request-1-${button}`);
-    await settle();
+    await until(() => notes.length);
     assert.match(notes[0].body, /^Allow the sites is still there, with your note\. Try again\.$/);
-    assert.match(fresh(1), /Your note: Half of them/, "in sight on the closed row, since its button would send it");
+    assert.match(fresh(1), /Unsent note: Half of them/, "in sight on the closed row, since its button would send it");
     open();
     await until(() => (draw(), box().value() === "Half of them"));
     assert.deepEqual(out(), []);
   }
 });
 
-test("a note whose panel went while it was being saved still goes, and is no draft any more", async (t) => {
-  for (const button of ["dropped", "later", "did"]) {
-    globalThis.tcSettling?.splice(0); // The one before still holds it up.
-    const sent = [],
-      { side, cx, open, type, click, out, drafts, settle } = await noting({
-        hc: async (args) => {
-          sent.push(args);
-          return { code: 0, stdout: "", stderr: "" };
-        },
-        saves: () => new Promise(() => {}), // As nobody hears of it.
-      });
-    open();
-    type("Half of them");
-    click(`request-1-${button}`);
+// The sidebar as it starts again: `restart` with nothing in memory either.
+async function startsAgain({ side }, restart) {
+  if (restart) {
+    globalThis.tcSettling.splice(0);
+    tell("tc.asks.settled", []);
+  } else for (const { sent } of globalThis.tcSettling) sent.gone = true; // Nobody hears how these end.
+  side.inbox.settled = new side.inbox.settled.constructor();
+  side.inbox.checks = new side.inbox.checks.constructor();
+}
+// Goes on for this long, a step each few seconds, as its timers do. `every` is what the Inbox read of the log last.
+async function goesOn({ side, cx, settle }, from, to) {
+  const { now } = Date;
+  for (let after = from; after <= to; after += after < 26_000 ? 13_000 : 27_000) {
+    Date.now = () => now() + after;
+    side.inbox.settled.save(cx);
     await settle();
-    assert.deepEqual(drafts(), { 1: "Half of them" });
-    const { Checks } = await loadMod("tc-side/did.js"),
-      checks = new Checks(),
-      began = Date.now(),
-      logged = {
-        ...STEPS,
-        number: 1,
-        by: "nav",
-        ...(button === "did" && {
-          stands: "working",
-          did: began,
-          note: { as: "did", words: "Half of them", at: began },
-        }),
-      },
-      look = async (after) => {
-        t.mock.method(Date, "now", () => began + after);
-        checks.look([logged], "hq", cx);
-        t.mock.restoreAll();
-        await settle();
-      };
-    if (button !== "did") {
-      await look(14_000);
-      assert.equal(sent.length, 0, "it could still turn out not to be saved");
-    }
-    await look(40_000);
-    assert.equal(sent.length, 1, button);
-    assert.match(sent[0][2], /> Half of them/);
-    await look(41_000);
-    assert.deepEqual([out(), drafts()], [[], {}], button);
-    delete host.state.shared["tc.asks.did"];
+    side.inbox.every = await readsAsks(cx);
+    side.inbox.lookAtPicks(cx);
+    await settle();
+    Date.now = now;
   }
+}
+async function readsAsks(cx) {
+  const { LogReader } = await loadMod("../shared/activity-view.js"),
+    { asksOf } = await loadMod("../shared/activity.js");
+  return asksOf(await new LogReader(1).lines(cx));
+}
+// An Inbox whose log and messages are real enough: `ends(n)` says of the nth save { written, code }, or null for one nobody hears the end of.
+async function saved(ends) {
+  const sent = [],
+    notes = [];
+  let its = null,
+    n = 0;
+  globalThis.tcSettling?.splice(0);
+  its = await noting({
+    hc: async (args) => (sent.push(args[2]), { code: 0, stdout: "", stderr: "" }),
+    notify: (note) => notes.push(note.title),
+    saves: (args) => {
+      const { written = true, code = 0, hangs = false } = ends(n++) ?? {};
+      if (written) its.writes(args);
+      return hangs ? new Promise(() => {}) : code;
+    },
+  });
+  const undo = () => its.side.inbox.undoRequest(told("tc.asks.settled").at(-1).ask, its.cx);
+  return { ...its, undo, sent, notes, said: () => sent.filter((one) => /> Half/.test(one)).length };
+}
+const WORDS = "Half\tof them";
+
+test("a press whose save nobody heard the end of holds if the log has it, and else its words are a draft again", async () => {
+  for (const button of ["dropped", "did"])
+    for (const written of [true, false])
+      for (const restart of [true, false]) {
+        const its = await saved(() => ({ written, hangs: true })),
+          why = `${button} ${written} ${restart}`;
+        its.open();
+        its.type(WORDS);
+        its.click(`request-1-${button}`);
+        await its.settle();
+        startsAgain(its, restart);
+        await goesOn(its, 13_000, 21_000);
+        assert.equal(its.said(), 0, `${why}: it could still turn out not to be saved`);
+        await goesOn(its, 27_000, 90_000);
+        assert.equal(its.said(), written ? 1 : 0, why);
+        assert.deepEqual([its.out(), its.drafts()], [[], written ? {} : { 1: WORDS }], why);
+      }
   globalThis.tcSettling.splice(0);
+});
+
+test("a press the log has holds though its save failed, and nothing says otherwise", async () => {
+  for (const button of ["dropped", "did", "later"]) {
+    const its = await saved(() => ({ code: 1 }));
+    its.open();
+    its.type(WORDS);
+    its.click(`request-1-${button}`);
+    await its.settle();
+    await goesOn(its, 13_000, 90_000);
+    assert.deepEqual([its.said(), its.notes, its.drafts(), its.out()], [1, [], {}, []], button);
+  }
+});
+
+test("an Undo gives your words back whatever becomes of its save, tells nobody, and is saved again until the log has it", async () => {
+  for (const button of ["dropped", "did", "later"])
+    for (const how of [{ code: 1 }, { code: 1, written: false }, { hangs: true }, { hangs: true, written: false }])
+      for (const restart of how.code ? [null, true] : [true, false]) {
+        const its = await saved((n) => (n === 1 ? how : null)),
+          why = `${button} ${JSON.stringify(how)} ${restart}`;
+        its.open();
+        its.type(WORDS);
+        its.click(`request-1-${button}`);
+        await its.settle();
+        its.undo();
+        await its.settle();
+        if (restart !== null) startsAgain(its, restart);
+        if (!restart) assert.match(its.fresh(1) ?? "", /Unsent note: Half/, `${why}: its row is there all along`);
+        await goesOn(its, 1000, 120_000);
+        assert.deepEqual([its.said(), its.sent, its.drafts()], [0, [], { 1: WORDS }], why);
+        const [ask] = await readsAsks(its.cx);
+        assert.deepEqual([ask.stands, Boolean(ask.did)], ["needs-you", false], why);
+        assert.deepEqual(its.out(), [], why);
+      }
+  globalThis.tcSettling.splice(0);
+});
+
+test("an Undo that stood in line as the sidebar started again still holds, and nobody is told", async () => {
+  for (const button of ["dropped", "did"])
+    for (const restart of [true, false]) {
+      const its = await saved((n) => (n === 0 ? { hangs: true } : null));
+      its.open();
+      its.type(WORDS);
+      its.click(`request-1-${button}`);
+      await its.settle();
+      its.undo();
+      startsAgain(its, restart);
+      await goesOn(its, 1000, 120_000);
+      const [ask] = await readsAsks(its.cx);
+      assert.deepEqual([its.sent, its.drafts(), ask.stands], [[], { 1: WORDS }, "needs-you"], `${button} ${restart}`);
+    }
+  globalThis.tcSettling.splice(0);
+});
+
+test("pressed again while its Undo couldn't be saved, it goes once, and that Undo doesn't take it back later", async () => {
+  for (const [first, second] of [
+    ["dropped", "dropped"],
+    ["did", "did"],
+    ["dropped", "did"],
+    ["did", "dropped"],
+  ])
+    for (const written of [true, false]) {
+      const its = await saved((n) => (n === 1 ? { written, code: 1 } : null)),
+        why = `${first} ${second} ${written}`;
+      its.open();
+      its.type(WORDS);
+      its.click(`request-1-${first}`);
+      await its.settle();
+      its.undo();
+      await its.settle();
+      its.side.inbox.settleRequest(told("tc.asks.settled").at(-1).ask, second, its.cx);
+      await its.settle();
+      await goesOn(its, 13_000, 120_000);
+      assert.deepEqual([its.said(), its.sent.length, its.drafts(), its.out()], [1, 1, {}, []], why);
+      const ask = (await readsAsks(its.cx))[0];
+      assert.equal(ask?.stands ?? "dropped", second === "did" ? "working" : "dropped", why);
+    }
 });
 
 test("a draft for a request goes on after a reload, and what was typed since is in it", async () => {
@@ -1089,7 +1212,7 @@ test("a draft for a request goes on after a reload, and what was typed since is 
   open();
   type("The first");
   side.inbox.notes.own.keep();
-  assert.equal(host.state.shared["tc.asks.words"][1].words, "The first");
+  assert.equal(host.state.shared["tc.asks.words"].drafts[1].words, "The first");
   type("The first two");
   side.inbox.notes.own.keep(); // As the new copy asks it to.
   const { InputState } = await import("../../test/fake-modules/gpui-base.mjs"),
@@ -1105,8 +1228,34 @@ test("a draft for a request goes on after a reload, and what was typed since is 
   draw();
   keepDraft(1, "The first");
   const late = new side.inbox.notes.constructor({ send() {}, left() {}, redraw() {}, keeps: { give() {} } });
-  assert.equal(late.typeOn({ ...back, was: { ...back.was, words: "The first" } }, true, cx), true);
-  assert.equal(host.state.shared["tc.asks.words"][1].words, "The first two", "with no request to go back to it's kept");
+  const lets = () => late.typeOn({ ...back, was: { ...back.was, words: "The first" } }, true, cx);
+  assert.equal(lets(), true);
+  assert.equal(
+    host.state.shared["tc.asks.words"].drafts[1].words,
+    "The first two",
+    "with no request to go back to it's kept",
+  );
+  keepDraft(1, "The first, and what I added on Home");
+  lets();
+  const all = host.state.shared["tc.asks.words"].drafts[1].words;
+  assert.match(all, /added on Home/);
+  assert.match(all, /two/);
+});
+
+test("the request you're typing under is open again after a reload", async () => {
+  const { side, cx, open, box } = await noting();
+  open();
+  box().listeners.focus({}, cx);
+  const { Inbox } = await loadMod("tc-side/inbox.js?typing"),
+    { keeps } = await import("./own-words.js");
+  keeps.born = Date.now();
+  const again = new Inbox(cx, true);
+  assert.equal(again.todo, 1);
+  again.asOf = { at: Date.now(), answers: side.inbox.answers() };
+  again.notes.last = 1;
+  again.notes.look(side.inbox.asks, cx);
+  again.write(cx);
+  assert.equal(again.reveal, "request ask-1", "and in sight");
 });
 
 test("a session gets your words marked as yours, after what the button says, and with Not now only where you typed some", async () => {
@@ -1377,6 +1526,40 @@ test("answering a question settles its request at the press, while the answer is
   find(side.render(cx), "question-row-41").handlers.on_click({}, cx);
   for (const id of ["choice-41-a", "send-41"]) find(side.render(cx), id).handlers.on_click({}, cx);
   assert.deepEqual(says(), [0, 0]);
+});
+
+test("a request whose question you answered doesn't need you again while you change that answer", async () => {
+  const at = Date.now() - 60_000,
+    home = tempFolder("side-asks-"),
+    asked = new Date(at).toISOString();
+  mkdirSync(`${home}/${ACTIVITY_DIR}`, { recursive: true });
+  writeFileSync(
+    `${home}/${ACTIVITY_DIR}/${dayOf(at)}.jsonl`,
+    `${JSON.stringify({ id: "ask-2", at: asked, asked, ask: "needs-you", title: "Push the nav", questions: ["41"] })}\n`,
+  );
+  const { side, tick, cx } = await part("inbox", {
+    home,
+    exec: () => new Promise(() => {}),
+    readTextFile: async (path) =>
+      path.endsWith("board.md")
+        ? "## Needs you\n\n- 41. nav: push it? (a, pick: yes / b: no)\n"
+        : readFileSync(path, "utf8"),
+  });
+  await until(() => side.inbox.heard && side.inbox.asks.length);
+  tick();
+  const { answering } = side.inbox,
+    [group] = side.inbox.answers().groups,
+    says = () => {
+      const { open, requests } = side.inbox.forHome();
+      return [open, requests.length];
+    };
+  answering.keep(group.asks[0], { pick: "a", sent: Date.now() });
+  assert.deepEqual(says(), [0, 0]);
+  side.inbox.openAsk({ group, ask: group.asks[0] }, cx);
+  assert.deepEqual(says(), [0, 0], "open to be changed");
+  find(side.render(cx), "choice-41-b").handlers.on_click({}, cx);
+  assert.equal(answering.stands(group, group.asks[0]), true);
+  assert.deepEqual(says(), [0, 0], "with another pick that hasn't gone");
 });
 
 test("Home hears that the last thing was dealt with at once, not at its next second", async () => {
@@ -2835,7 +3018,8 @@ test("a pick whose question has left the board is changed as any answer is, and 
     if (workers.length)
       assert.match(text(at(`question-${name}`)), /Nav has started, and hears of a change once you send it/);
     click(`choice-${name}-b`);
-    assert.equal(side.inbox.answers().waiting.length, 1, "it waits for its Send, as any changed answer does");
+    assert.equal(side.inbox.answers().waiting.length, 0, "what went stands till its Send, so it doesn't need you");
+    assert.match(text(at(`question-${name}`)), /· A stands until you send this/);
     click(`send-${name}`);
     later(); // It goes a moment after its press.
     await until(() => sent.length);
@@ -2925,11 +3109,219 @@ test("words typed to change a pick outlive a press on its heading right after, a
   click(`question-row-${name}`);
   inbox.write(cx);
   inbox.lookAtPicks(cx);
-  assert.equal(inbox.answers().waiting.length, 1);
+  assert.ok(at("pick-#41"), "its quiet row is back at once");
+  assert.equal(inbox.answers().waiting.length, 0, "and nothing goes by itself");
+  click("pick-#41");
+  click(`words-back-${name}`);
+  assert.equal(inbox.answering.answer(inbox.answers().groups.at(-1).asks[0]).note, "hold on this");
+  assert.equal(inbox.answering.waiting(inbox.answers().groups.at(-1)).length, 1);
+});
+
+test("Change shows what stands, needs nobody, and has one press back to how it was", async () => {
+  const sent = [],
+    { side, cx, at, click, later } = await requested([decided({}, " Over b, wait for Monday.")], {
+      shared: SINCE,
+      workers: [NAV()],
+      hc: async (args) => {
+        sent.push(args);
+        return { code: 0, stdout: "", stderr: "" };
+      },
+    }),
+    { answering } = side.inbox,
+    row = "pick-#41",
+    name = "again #41-again #41",
+    needs = () => [side.inbox.answers().open, side.inbox.answers().waiting.length, side.inbox.forHome().open],
+    // Whether it's as it was before Change, with nothing left of it and nothing sent.
+    isBack = (why) => {
+      assert.ok(at(row), why);
+      assert.equal(at(`keep-${name}`), null, why);
+      const going = text(at(`question-${name}`)); // Folding away.
+      if (going) assert.match(going, /Sent 41A: yes, push it(?!.*Send)/, why);
+      assert.deepEqual([needs(), sent], [[0, 0, 0], []], why);
+      const { again, wrote } = host.state.shared["tc.side.answers"];
+      assert.deepEqual([again, wrote], [[], []], why);
+    },
+    change = () => click(row);
+  change();
+  assert.deepEqual(needs(), [0, 0, 0], "it's answered");
+  assert.match(text(at(`keep-${name}`)), /^Keep it as it is$/);
+  click(`keep-${name}`);
+  isBack("nothing changed");
+
+  change();
+  click(`choice-${name}-b`);
+  assert.deepEqual(needs(), [0, 0, 0], "what went still stands");
+  click(`keep-${name}`);
+  isBack("another was picked");
+
+  change();
+  click(`choice-${name}-b`);
+  click(`question-row-${name}`);
+  isBack("by its heading");
+
+  change();
+  later(); // The keyboard goes to its box.
+  at(`own-${name}`).handlers.on_key_down({ key: "escape" }, cx);
+  at(row);
+  later();
+  isBack("by Escape");
+
+  // A press on a choice takes the keyboard, and Escape and your words are for the box.
+  const { InputState } = await import("../../test/fake-modules/gpui-base.mjs"),
+    typesOn = (id) => {
+      for (let i = 0; i < 3; i++) later(); // What opening it still had to do.
+      InputState.focused = null;
+      click(id);
+      for (let i = 0; i < 3; i++) later();
+      assert.equal(InputState.focused, side.inbox.own.input, id);
+    };
+  change();
+  typesOn(`choice-${name}-b`);
+  at(`own-${name}`).handlers.on_key_down({ key: "escape" }, cx);
+  at(row);
+  later();
+  isBack("by Escape after a pick");
+
+  // The second click of a double one lands on what the first one opened, or closed.
+  change();
+  at(`question-row-${name}`).handlers.on_click({ click_count: 2 }, cx);
+  assert.ok(at(`keep-${name}`), "still open");
+
+  // What you typed is no answer any more, and a press puts it back the next time.
+  const ask = side.inbox.answers().groups.at(-1).asks[0];
+  answering.note(ask, "wait for Monday");
+  click(`keep-${name}`);
+  isBack("with words");
+  change();
+  assert.equal(answering.waiting(side.inbox.answers().groups.at(-1)).length, 0, "or a Send for all would take it");
+  typesOn(`words-back-${name}`);
+  assert.equal(at(`words-back-${name}`), null);
+  assert.equal(answering.answer(side.inbox.answers().groups.at(-1).asks[0]).note, "wait for Monday");
+});
+
+test("keeping an answer as it is lets go of the words in its box only, not of others you wrote for it", async () => {
+  const { side, click } = await requested([decided({}, " Over b, wait for Monday.")], {
+      shared: SINCE,
+      workers: [NAV()],
+    }),
+    { answering } = side.inbox,
+    wrote = () => host.state.shared["tc.side.answers"].wrote;
+  click("pick-#41");
+  answering.note(side.inbox.answers().groups.at(-1).asks[0], "wait for Monday");
+  answering.setWrote([...wrote(), { ...wrote()[0], note: "and ask nav first" }]);
+  click("keep-again #41-again #41");
   assert.deepEqual(
-    Object.values(host.state.shared["tc.side.answers"].said).map(({ note, sent }) => [note, Boolean(sent)]),
-    [["hold on this", false]],
+    wrote().map(({ note }) => note),
+    ["and ask nav first"],
   );
+});
+
+test("what you dropped can be put back over a note that went with the answer, and nothing dropped earlier is lost", async () => {
+  const { side, at, click } = await requested([decided({ note: "but on Friday" }, " Over b, wait for Monday.")], {
+      shared: SINCE,
+      workers: [NAV()],
+    }),
+    { answering } = side.inbox,
+    name = "again #41-again #41",
+    ask = () => side.inbox.answers().groups.at(-1).asks[0],
+    note = () => answering.answer(ask()).note,
+    change = () => click("pick-#41"),
+    drops = (words) => {
+      answering.note(ask(), words);
+      assert.equal(at(`words-back-${name}`), null, "not over what you're typing");
+      click(`keep-${name}`);
+      change();
+    };
+  change();
+  const went = note() ?? "";
+  assert.equal(went, "but on Friday");
+  drops("but on Friday, after the backup");
+  assert.equal(note() ?? "", went);
+  assert.ok(at(`words-back-${name}`), "though its box has the note that went");
+  drops("x");
+  click(`words-back-${name}`);
+  assert.equal(note(), "but on Friday, after the backup\nx");
+  drops(`${note()} y`);
+  click(`words-back-${name}`);
+  assert.equal(note(), "but on Friday, after the backup\nx y", "one that has the other in it is there once");
+});
+
+test("a change that may have arrived has no way back that hides it", async () => {
+  const { side, cx, at, click, later } = await requested([decided({}, " Over b, wait for Monday.")], {
+      shared: SINCE,
+      workers: [NAV()],
+    }),
+    { answering } = side.inbox,
+    name = "again #41-again #41";
+  click("pick-#41");
+  click(`choice-${name}-b`);
+  later(); // Kept, as it is by the time it can be sent.
+  const group = side.inbox.answers().groups.at(-1),
+    [ask] = group.asks;
+  host.state.shared["tc.side.answers"] = {
+    ...host.state.shared["tc.side.answers"],
+    lost: [{ to: "Nav", at: null, asks: [{ ...ask, picked: "b" }], why: "", maybe: true }],
+  };
+  const says = () => text(at(`question-${name}`)).replaceAll("\u00a0", " "),
+    isOpen = (why) => {
+      assert.doesNotMatch(says(), /stands until/, why);
+      assert.equal(at(`keep-${name}`), null, why);
+      assert.equal(answering.stands(group, ask), false, why);
+      assert.deepEqual(
+        answering.waiting(group).map(({ id }) => id),
+        ["41"],
+        why,
+      );
+    };
+  assert.match(says(), /Nav may have this already/);
+  isOpen("at first");
+  side.inbox.types(answering.opened, cx);
+  later();
+  at(`question-${name}`);
+  const box = answering.typing.input;
+  box.listeners.focus({}, cx);
+  box.set_value("softer");
+  box.listeners.change({}, cx);
+  isOpen("before what you type is kept");
+  answering.typing.keep();
+  assert.match(says(), /An earlier change may have arrived already/);
+  isOpen("while you type");
+  answering.note(ask, "");
+  isOpen("with that taken out again");
+  click(`choice-${name}-a`);
+  assert.equal(answering.answer(ask).pick, "a");
+  isOpen("back at the first pick, which now has to go");
+  answering.keep(ask, { ...answering.answer(ask), sent: Date.now(), was: null });
+  answering.pick(group, ask, "b");
+  assert.equal(answering.stands(group, ask), true, "once one went");
+});
+
+test("Undo is there for as long as the pointer is on it, and nobody hears of it before", async (t) => {
+  const { Settled } = await loadMod("../shared/asked-settled.js");
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const timers = [],
+    cx = { timer: { after: (ms, go) => timers.push({ at: Date.now() + ms, go }) }, notify() {}, spawn() {} },
+    pass = (ms) => {
+      t.mock.timers.tick(ms);
+      for (const one of timers.splice(0)) one.at <= Date.now() ? one.go(cx) : timers.push(one);
+    },
+    ask = { number: 7, title: "Ask", stands: "needs-you", at: 1 },
+    settled = new Settled(),
+    leaves = () => Boolean(settled.it.get(7)?.leaves);
+  settled.settle(ask, "did", cx, () => {});
+  pass(5000);
+  settled.rests(ask, true);
+  for (let i = 0; i < 4; i++) pass(5000);
+  assert.equal(leaves(), false);
+  assert.equal(settled.holds(7), true);
+  settled.rests(ask, false);
+  for (let i = 0; i < 5; i++) pass(1000);
+  assert.equal(leaves(), true, "soon after the pointer is off it, before anyone hears");
+  assert.equal(settled.holds(7), true);
+  assert.equal(settled.holds(7), true, "nor while it isn't sure to be saved");
+  isSaved(pressed()[0].id);
+  pass(5000);
+  assert.equal(settled.holds(7), false);
 });
 
 // Two sessions' answers in the log, each to a question 1 with the same words, so the log has one key for both.
@@ -2939,6 +3331,26 @@ const TWINS = ["nav", "web"].map((by) =>
 TWINS.forEach((one, i) =>
   Object.assign(one, { id: `twin-${i}`, by: ["nav", "web"][i], more: one.more.replace("41.", "1.") }),
 );
+
+test("words dropped on one of two docs' questions with the same words are for that one alone", async () => {
+  const { side } = await requested([], { shared: SINCE }),
+    { answering } = side.inbox,
+    [one, other] = ["/docs/a.md", "/docs/b.md"].map((path) => ({ id: "1", key: "k1", title: "Ship it?", path }));
+  answering.shelve(one, "for the first");
+  assert.equal(answering.shelvedOf(other), null);
+  answering.shelve(other, "for the second");
+  assert.deepEqual([answering.shelvedOf(one), answering.shelvedOf(other)], ["for the first", "for the second"]);
+
+  answering.shelve(one, "no");
+  answering.shelve(one, "I do not know");
+  assert.equal(answering.shelvedOf(one), "for the first\nno\nI do not know");
+
+  // On HQ's board it's the doc's question all the same, also with its line worded another way.
+  const asked = { ...one, id: "3", doc: { key: "a" } },
+    line = (title) => ({ ...asked, boardKey: `3|nav|/docs/a.md|${title}` });
+  answering.shelve(line("Ship it?"), "from the board");
+  for (const ask of [asked, line("Ship it now?")]) assert.equal(answering.shelvedOf(ask), "from the board");
+});
 
 test("two picks with the same words and number are each changed by themselves, and go to their own session", async () => {
   const sent = [],
@@ -2955,13 +3367,20 @@ test("two picks with the same words and number are each changed by themselves, a
   side.inbox.changePick(nav, cx);
   click(`choice-${id(nav)}-b`);
   side.inbox.changePick(web, cx);
-  const waiting = () => side.inbox.answers().waiting.map((ask) => [ask.who, side.inbox.answering.answer(ask).pick]);
+  const waiting = () =>
+    side.inbox
+      .answers()
+      .groups.flatMap((group) => side.inbox.answering.waiting(group))
+      .map((ask) => [ask.who, side.inbox.answering.answer(ask).pick]);
   assert.deepEqual(waiting(), [["nav", "b"]], "opening one leaves the other's change");
   assert.ok(at(`choice-${id(web)}-b`));
   click(`choice-${id(web)}-b`);
   assert.equal(waiting().length, 2);
   assert.ok(
-    side.inbox.answers().waiting.every((ask) => !side.inbox.answering.isUnseen(ask)),
+    side.inbox
+      .answers()
+      .groups.flatMap((group) => side.inbox.answering.waiting(group))
+      .every((ask) => !side.inbox.answering.isUnseen(ask)),
     "Send for all has both",
   );
   click(`send-${id(web)}`);

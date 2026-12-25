@@ -19,6 +19,7 @@ import { here } from "./shared/projects.js";
 import { WAVED, WAVE_OFF, trade } from "./shared/row-end.js";
 import { tipOn } from "./shared/tip.js";
 import { scrollBar } from "./shared/scroll-bar.js";
+import { UNDO_MS } from "./shared/undo-time.js";
 
 const TITLE = "Reads",
   SAYS = "Docs worth a read when nothing waits on you",
@@ -28,7 +29,6 @@ const TITLE = "Reads",
 export const READS_FOLD = "reads";
 export const READS_PX = HEADING_TOP + ROW + HEADING_BOTTOM + UNDER;
 
-const STAYS_MS = 6000; // How long one waved off from its menu keeps its place, as long as other Undos do.
 const LINES = 2; // A row's: its title with how long it takes, and why it's worth it.
 const lengthOf = ({ minutes, pictures }) =>
   `${minutes} min read${pictures ? ` with ${pictures > 1 ? "images" : "an image"}` : ""}`;
@@ -59,7 +59,7 @@ export class ReadsRow {
       now = Date.now();
     if (asked && asked.at !== this.asked) {
       this.asked = asked.at;
-      if (now - asked.at < STAYS_MS && this.docs.some(({ path }) => path === asked.path)) {
+      if (now - asked.at < UNDO_MS && this.docs.some(({ path }) => path === asked.path)) {
         this.waved.add(asked.path);
         this.keep(asked.at, inbox.motion?.cx);
       }
@@ -77,7 +77,7 @@ export class ReadsRow {
   }
   // One waved off with the pointer elsewhere, from its menu or by the keyboard, keeps its place and its Undo until then.
   keep(since, cx) {
-    this.stays = since + STAYS_MS;
+    this.stays = since + UNDO_MS;
     cx?.timer.after(this.stays - Date.now(), (cx) => cx.notify());
   }
   // How much of the Inbox's height it takes.

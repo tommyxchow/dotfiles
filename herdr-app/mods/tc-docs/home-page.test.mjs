@@ -2707,18 +2707,15 @@ test("a request that needs you always has something to press: its words to copy,
     finish = waited(page);
   page.cx.write_to_clipboard = (words) => copied.push(words);
   for (const n of [1, 2, 3]) page.click(`asked-${n}`);
-  assert.match(text(page.at("asked-1")), /Go to HQI've done itNot nowNot neededAdd a note to go with it$/);
+  assert.match(text(page.at("asked-1")), /Go to HQI've done itNot nowNot neededAdd a note$/);
   page.click("asked-1-session");
   assert.equal(windowOf(said().at(-1)), "t9");
-  assert.match(
-    text(page.at("asked-2")),
-    /Plain words\.No filler\..*CopyI've done itNot nowNot neededAdd a note to go with it$/,
-  );
+  assert.match(text(page.at("asked-2")), /Plain words\.No filler\..*CopyI've done itNot nowNot neededAdd a note$/);
   page.click("asked-2-start");
   assert.deepEqual(copied, ["Plain words.\nNo filler."]);
-  assert.match(text(page.at("asked-2")), /CopiedI've done itNot nowNot neededAdd a note to go with it$/);
+  assert.match(text(page.at("asked-2")), /CopiedI've done itNot nowNot neededAdd a note$/);
   finish();
-  assert.match(text(page.at("asked-2")), /CopyI've done itNot nowNot neededAdd a note to go with it$/);
+  assert.match(text(page.at("asked-2")), /CopyI've done itNot nowNot neededAdd a note$/);
   assert.equal(page.at("asked-3-session"), null);
   assert.ok(page.at("asked-3-start"));
 });
@@ -2746,7 +2743,7 @@ test("one press on Home copies the words and opens the page, with its steps in s
   assert.deepEqual([copied, opened], [["a.test"], ["https://claude.ai/settings"]]);
   assert.match(row(), /1\.Open Environments2\.Paste them3\.Press Savea\.test.*Copied/);
   t.mock.timers.enable({ apis: ["Date"], now: now + 5000 });
-  assert.match(row(), /I've done itCopied.*Not nowNot neededAdd a note to go with it$/);
+  assert.match(row(), /I've done itCopied.*Not nowNot neededAdd a note$/);
   page.click("asked-1-did");
   assert.match(row(), /You did it.*Undo/);
   assert.equal(page.at("asked-1-start"), null);
@@ -2803,7 +2800,7 @@ test("Not now on Home puts one under what waits for a date, and it can be brough
 
 // Home with these requests, and typing in the box of the one that's open.
 async function noted(asked, more = {}) {
-  for (const key of ["tc.asks.words", "tc.asks.notes"]) delete host.state.shared[key];
+  delete host.state.shared["tc.asks.words"];
   const { calls, exec } = saving(),
     page = await mod({ ...shared(CLEAR, work()), asked, exec, height: 2100, ...more }),
     finish = waited(page),
@@ -2842,7 +2839,7 @@ test("a note goes with a request's button on Home, and Enter in it says you did 
   assert.match(text(page.at("asked-1")), /You did it, with your note.*Undo/);
   page.click("asked-1-undo");
   page.finish();
-  assert.match(text(page.at("asked-1-draft")), /^Your note: All but `one`$/, "its button is on the closed row too");
+  assert.match(text(page.at("asked-1-draft")), /^Unsent note: All but `one`$/, "its button is on the closed row too");
 });
 
 test("with two requests open the box is in the one you pressed last, and the other keeps its words", async () => {
@@ -2872,8 +2869,10 @@ test("what you wrote stays beside the request, line for line, and says while it 
   const note = { as: "did", words: "One\n\nThree", at: Date.now() - HOUR },
     page = await noted([want(1, "live", HOUR, { more: "It works", note }), want(2, "live", HOUR, { note })]);
   page.it.list.hand.open("today", { all: true });
-  host.state.shared["tc.asks.notes"] = [{ number: 2, as: "later", words: note.words, at: 1 }];
-  host.state.shared["tc.asks.words"] = { 1: { words: "Too late", at: 1 } };
+  host.state.shared["tc.asks.words"] = {
+    drafts: { 1: { words: "Too late", at: 1 } },
+    pressed: [{ id: "a", number: 2, as: "later", words: note.words, at: 1 }],
+  };
   globalThis.tcWrote.copies.clear();
   page.click("asked-1");
   page.click("asked-2");
@@ -3041,7 +3040,7 @@ test("one that couldn't be saved comes back and says so", async () => {
     finish = waited(page);
   page.click("asked-1");
   page.click("asked-1-drop");
-  await page.settle();
+  for (let i = 0; !notes.length && i < 200; i++) await page.settle(); // It looks in the log first.
   finish();
   assert.match(text(page.at("asked-1")), /^Ask 1\d+:\d\d[ap]mPick one$/);
   assert.deepEqual(

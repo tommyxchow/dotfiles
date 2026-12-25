@@ -16,11 +16,11 @@ import { called, isHq } from "./shared/hq.js";
 import { terminals } from "./shared/lists.js";
 import { read, write } from "./shared/one-read.js";
 import { checkIt, isChecked, noteOn } from "./shared/request-do.js";
-import { begins, isSaving, notesOut, unpost, wentOut } from "./shared/request-notes.js";
+import { begins, isOver, notesOut } from "./shared/request-notes.js";
 import { sessionsByName } from "./picks.js";
 
 const TOLD = "tc.asks.did", // By the request's number, or a note's `keyOf`: { did, to, who, words, began, last, until, sent }, `who` its name and `last` when whoever sends it said so last.
-  UNDO_MS = 12_000, // A little past the eight seconds of its Undo, since saving that takes a moment.
+  UNDO_MS = 12_000, // A few seconds past its Undo (shared/undo-time.js), since saving that takes a moment.
   AGAIN_MS = 30_000,
   QUIET_MS = 70_000, // Past this since its panel last said so nobody is sending it any more, not even `hc` by itself (deliver.js).
   GONE_MS = 120_000, // A session started again, or whose machine dropped out for a moment, is still the one that was told.
@@ -73,10 +73,12 @@ export class Checks {
     };
     // Before the checks, since one you put away first and did after was pressed in that order.
     for (const note of notesOut()) {
-      const { number, title, by, at } = note,
-        job = { key: keyOf(note), did: at, by, title, words: noteOn(note), typed: true, note, own: note },
-        { has } = go(job, isSaving(note, now));
-      if (has) unpost((one) => one.number === number && one.at === at);
+      const { id, title, by, at } = note,
+        { has } = go(
+          { key: keyOf(note), did: at, by, title, words: noteOn(note), typed: true, note },
+          isTakenBack(note),
+        );
+      if (has) isOver(id);
     }
     this.list = mine.map((ask) => {
       const { number, did, by, title, note } = ask,
@@ -87,7 +89,6 @@ export class Checks {
           title,
           words: checkIt(ask),
           typed: note?.at === did,
-          own: note?.at === did ? { number, words: note.words } : null,
         };
       return { ask, ...go(job, isTakenBack(ask)) };
     });
@@ -118,12 +119,11 @@ export class Checks {
     );
   }
   tell(job, to, who, cx, now, before) {
-    const { key, did, words, note, own } = job;
+    const { key, did, words, note } = job;
     // Asked afresh, as a copy can be half a minute old and another window may have begun meanwhile.
     if (!this.isFree(key, to, now) || shared(TOLD)?.[key]?.began !== before) return;
     this.gone.delete(key);
-    if (note) begins(note, true);
-    if (own) wentOut(own.number, own.words); // Where a reload kept the press from doing so.
+    if (note) begins(note.id, true);
     this.note(key, { did, to, who, words, began: now, last: now, until: 0, sent: false });
     this.run(job, to, cx, (cx) => deliver(to, words, cx, (until) => this.note(key, { until })));
   }
@@ -153,7 +153,7 @@ export class Checks {
           isOut = err?.maybe && Date.now() < (its?.until ?? 0);
         if (!isOut) {
           this.note(key, null);
-          if (note) begins(note, false);
+          if (note) begins(note.id, false);
           if (typed)
             warn(
               `${key} ${did}`,

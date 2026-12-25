@@ -628,11 +628,13 @@ function drawn(whole, view, cx, rows = null) {
             ? [
                 h_flex()
                   .id(`${id}-draft`)
+                  .relative()
+                  .top(1) // The button beside it has its words this much lower.
                   .h(ROW)
                   .flex_1()
                   .min_w(0)
                   .items_center()
-                  .child(div().min_w(0).truncate().text_color(t.muted).child(`Your note: ${draft}`)),
+                  .child(div().min_w(0).truncate().text_color(t.muted).child(`Unsent note: ${draft}`)),
               ]
             : [],
         );
@@ -941,7 +943,11 @@ function drawn(whole, view, cx, rows = null) {
                   .children(isNew ? [unreadDot(t, id)] : isNews ? [div().id(`${id}-read`).w(NEW).flex_none()] : [])
                   .child(
                     gone
-                      ? hung(textButton(`${id}-undo`, "Undo", t, (cx) => list.settled.undo(ask, cx), null, true))
+                      ? hung(
+                          textButton(`${id}-undo`, "Undo", t, (cx) => list.settled.undo(ask, cx), null, true).on_hover(
+                            (over) => list.settled.rests(ask, over),
+                          ),
+                        )
                       : h_flex()
                           .relative()
                           .w(last)

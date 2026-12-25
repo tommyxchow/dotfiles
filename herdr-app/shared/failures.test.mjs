@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { host, loadMod, text, theme } from "../test/fake-host.mjs";
 
 const {
-  UNDO_MS,
   anyFixing,
   dismiss,
   failureIn,
@@ -12,6 +11,7 @@ const {
   isAsked,
   isDismissed,
   newName,
+  restsOnUndo,
   startFix,
   takerOf,
   undismiss,
@@ -19,6 +19,7 @@ const {
   whatFailed,
   whoHas,
 } = await loadMod("../shared/failures.js");
+const { UNDO_MS } = await loadMod("../shared/undo-time.js");
 const { entriesIn } = await loadMod("../shared/activity.js");
 
 const RUN = "https://github.com/me/app/actions/runs/7";
@@ -325,6 +326,18 @@ test("one you dismiss has an Undo for a moment, then goes for that run only", ()
   const newer = { ...it, runs: [RUN], url: RUN };
   assert.equal(whoHas(newer).says, "Nobody's on it", "a newer run of the same stretch starts afresh");
   assert.equal(isDismissed(failure().url), false, "the next run on that branch shows");
+});
+
+test("its Undo stays while the pointer is on it, and goes once that's off", () => {
+  const { cx, timers } = start(),
+    it = failure();
+  dismiss(it, cx);
+  restsOnUndo(it, true);
+  timers.shift()[1]();
+  assert.deepEqual([isDismissed(it.url), whoHas(it).undo, timers.length], [false, true, 1]);
+  restsOnUndo(it, false);
+  timers.shift()[1]();
+  assert.deepEqual([isDismissed(it.url), timers.length], [true, 0]);
 });
 
 test("an entry of the log is one only while nothing passed since", () => {

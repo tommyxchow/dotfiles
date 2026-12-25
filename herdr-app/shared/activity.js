@@ -99,7 +99,7 @@ export function firstDay(now) {
 // are control characters, which could move a terminal's cursor or hide part of a title.
 // Most of it has nothing to clean, and looking for that took most of the time a week of the log takes to read.
 const PLAIN = /^[ -~]*$/;
-const text = (value) => {
+export const text = (value) => {
   if (typeof value !== "string") return "";
   if (PLAIN.test(value)) return value.trim();
   return value
@@ -293,8 +293,8 @@ export function* asksInSteps(lines, all = false) {
       if (was?.before) asks.set(number, was.before);
       continue;
     }
-    const { words, as, at = line.at } = line.note ?? {},
-      note = line.note ? (words ? { as, words, at } : null) : was?.note;
+    const { words, as, at: typed = line.at } = line.note ?? {},
+      note = line.note ? (words ? { as, words, at: typed } : null) : was?.note;
     // Put away for later it's as it was, or an answer from before that would count as older than it.
     if (was && as === "later" && !line.ask) {
       const { note: _, ...same } = was;

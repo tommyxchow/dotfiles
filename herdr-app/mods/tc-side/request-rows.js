@@ -163,7 +163,7 @@ function body(inbox, t, ask, presses) {
       .pl(8 + inbox.lead + 6)
       .pr(8)
       .pt(6)
-      .pb(8)
+      .pb(16) // Or the list's end fades the box's bottom edge.
       .children(ask.missed ? [div().line_height(`${LINE_PX}px`).text_color(t.muted).child(pretty(MISSED))] : [])
       .children(
         sentences(ask.more).map((one, i) =>
@@ -218,7 +218,7 @@ export function requestRow(
             : open
               ? ""
               : draft // What a press on this row's end sends has to be in sight.
-                ? `Your note: ${draft}`
+                ? `Unsent note: ${draft}`
                 : missedSays(ask).replace(/\s+/g, " "),
     // With nobody there to check it, you can say yourself that it's right.
     quiet =
@@ -266,7 +266,7 @@ export function requestRow(
             },
             null,
             true,
-          )
+          ).when(quiet.id === "undo", (el) => el.on_hover((over) => inbox.settled.rests(ask, over)))
         : ends
           ? textButton(`${name}-end`, ends, t, (cx, e) => {
               // The second click of a double one on Undo lands here.

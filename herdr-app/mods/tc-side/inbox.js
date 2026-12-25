@@ -198,6 +198,8 @@ import { dressedAs, wornIn } from "./shared/who.js";
 
 const TITLE = "Inbox",
   TITLE_PX = textPx(TITLE, TEXT) - 4, // As it's drawn: this short, the guess is that much too wide.
+  KEEP = "Keep it as it is",
+  UNDO_ALL = "Undo",
   FOLDED = "answer.folded",
   HAD = "answer.had"; // What needed you when you folded it.
 // What you answered lately, as Activity calls it: how many it lists, and from how many days, as Activity's page looks back.
@@ -394,6 +396,7 @@ export class Inbox {
     this.goals = new Map(); // What each session a row names is for, by its name.
     this.leaves = []; // What the last draw had on its way out.
     this.inSight = new Set(); // And every row it had, by key.
+    this.tookAll = []; // The picks "Use recommended" made, as [id, letter], until one goes or its Undo is pressed.
     this.asOf = null; // What `answers` gives while this draws, as { at, answers }.
     this.laid = []; // What the last draw put in the list, in order: { id, margin }.
     this.spins = []; // Where the rings of picks turn, which the view this is in draws over it: { key, y, end }.
@@ -493,6 +496,7 @@ export class Inbox {
     this.keptUpTo = Date.now() - 1;
     this.wordsWait = beforeWaiting();
     this.wasTyping = persist ? keeps.back() : null; // What was being typed as the sidebar was started over.
+    if (this.wasTyping?.was.box === "request") this.todo ??= this.wasTyping.was.request; // Its box is only in an open one.
     if (!persist) return;
     this.rings = new Rings();
     cx.timer.every(TICK_MS, (cx) =>
@@ -817,7 +821,9 @@ export class Inbox {
     const left = groups.flatMap((group) => group.asks.filter((ask) => !sent.has(ask))),
       aside = new Set(left.filter((ask) => isAside(idsKept(ask), this.news))),
       live = new Set(left.filter((ask) => ask.live && !aside.has(ask))),
-      waiting = left.filter((ask) => !aside.has(ask) && !live.has(ask));
+      // Nor what you answered and may change, since until that goes your answer stands.
+      changing = new Set(groups.flatMap((group) => group.asks.filter((ask) => this.answering.stands(group, ask)))),
+      waiting = left.filter((ask) => !aside.has(ask) && !live.has(ask) && !changing.has(ask));
     const all = loading() ? [] : terminals(),
       needing = new Set(needingYou(listedAgents(all), all));
     const stopped = all
@@ -849,7 +855,7 @@ export class Inbox {
         shared(NEEDS_DOCS),
       ),
       asItem = (ask) => ({ number: ask.id, path: ask.path, from: ask.who, onBoard: Boolean(ask.boardKey) }),
-      going = [...sent].map(asItem),
+      going = [...new Set([...sent, ...changing])].map(asItem),
       resting = [...aside, ...live].map(asItem),
       asking = [...stopped.map(({ own }) => ({ kind: "agent", from: own })), ...waiting.map(asItem), ...docs],
       listed = uncarded(wanted, asking).filter(
@@ -932,7 +938,20 @@ export class Inbox {
     this.reveal = rowOf(group, ask);
     localStorage.setItem(FOLDED, "false");
     this.cards.reset();
+    this.changes(group, ask, cx);
     cx.notify();
+  }
+  // One whose answer stands was opened to be changed: the keyboard is in its box, for your words and for Escape.
+  changes(group, ask, cx) {
+    if (!this.answering.stands(group, ask)) return;
+    this.types(idOf(group, ask), cx);
+  }
+  // Back to how it was before you pressed Change. Nothing had gone.
+  keepAsItIs(group, ask, cx) {
+    this.answering.keepAsItIs(group, ask);
+    this.answering.closeAgain();
+    this.asOf = null;
+    this.changed(cx);
   }
 
   // What you picked while its work runs (picks.js), at a tick and as the log changes.
@@ -949,8 +968,8 @@ export class Inbox {
       pointed: this.over || Boolean(this.split.still.of("inbox")),
       read: docs,
     });
-    // What the copy before had read can be older than your Undo, and telling a session that you did your part can't be taken back.
-    const isTakenBack = ({ number }) => this.settled.isTakenBack(number),
+    // What the copy before had read can be older than that, and telling a session that you did your part can't be taken back.
+    const isTakenBack = ({ number, did, at }) => this.settled.holds(number, did ?? at),
       isChecked = this.knows && this.checks.look(this.every, this.hqAt(), cx, isTakenBack);
     if (isChecked || isNew) cx.notify();
   }
@@ -1498,7 +1517,10 @@ export class Inbox {
         .map(
           (item) =>
             now.get(item.key) ??
-            (this.isSettled(item) || item.rests === "aside" || item.rests === "pick" ? null : { ...item, gone: true }),
+            // One you were changing and kept has its quiet row back.
+            (this.isSettled(item) || item.rests === "aside" || item.rests === "pick" || item.ask?.again
+              ? null
+              : { ...item, gone: true }),
         )
         .filter(Boolean),
       opened = items.filter(
@@ -1509,11 +1531,13 @@ export class Inbox {
       ),
       // They stay as they are under the pointer by a rule of their own, so all that comes or goes meanwhile is by your press.
       picks = items.filter(({ rests }) => rests === "pick");
-    const own = kept.filter(({ rests }) => !rests);
+    const own = kept.filter(({ rests }) => !rests),
+      isAgain = ({ group }) => Boolean(group?.again); // It opens where its quiet row was.
     return [
-      ...own.filter(({ doc }) => !doc),
-      ...opened.filter(({ rests }) => !rests),
+      ...own.filter((item) => !item.doc && !isAgain(item)),
+      ...opened.filter((item) => !item.rests && !isAgain(item)),
       ...own.filter(({ doc }) => doc),
+      ...[...own, ...opened.filter(({ rests }) => !rests)].filter(isAgain),
       ...picks,
       ...[...kept, ...opened].filter(({ rests }) => rests && rests !== "pick"),
     ];
@@ -1720,7 +1744,14 @@ export class Inbox {
     }
     if (back && !back.to && back.was.box === "request") {
       if (back.was.card && this.narrow && !this.card.open) this.showCard(true, cx);
-      this.notes.typeOn(back, keeps.overdue(back), cx);
+      if (this.notes.typeOn(back, keeps.overdue(back), cx)) {
+        const shows = (cx) => {
+          this.reveal = `request ask-${back.was.request}`;
+          cx.notify();
+        };
+        shows(cx);
+        cx.timer.after(400, shows); // Its row only has its whole height a few draws later.
+      }
       cx.notify();
     } else if (back && !back.to) {
       const { id: had, ask: was, card } = back.was,
@@ -2306,6 +2337,7 @@ export class Inbox {
       const { press } = this.settled.it.get(request.number) ?? {};
       return press?.as ? press.as !== "dropped" : !press && this.dealt.has(request.number);
     }
+    if (ask?.again && !this.answering.answer(ask).sent) return false; // Kept as it was, and its quiet row is back already.
     // One removed or being edited again wasn't sent.
     if (talk) {
       const { list, drafts } = commentsOn(talk),
@@ -2791,7 +2823,8 @@ export class Inbox {
         ])
         .filter(([, asks]) => asks.length),
       asks = left.flatMap(([, some]) => some);
-    if (!asks.length) return null;
+    const undo = this.untakeAll(t, groups);
+    if (!asks.length) return undo;
     const fits = (label) => !twoLines(`${TITLE} ${open} ${label}`, TEXT, room).rest;
     const n = asks.length,
       { aside } = this.answers(),
@@ -2805,8 +2838,14 @@ export class Inbox {
     const picks = asks
       .map((ask) => `${ask.id ?? ""}${shownLetter(ask.options.find((o) => o.recommended).letter)}`)
       .join(", ");
-    return this.headButton(t, "recommend-all", label, (cx) => {
+    const button = this.headButton(t, "recommend-all", label, (cx) => {
       this.took = true;
+      this.tookAll = [
+        ...this.stillTook(groups).map(({ group, ask, letter }) => [idOf(group, ask), letter]),
+        ...left.flatMap(([group, some]) =>
+          some.map((ask) => [idOf(group, ask), ask.options.find((o) => o.recommended).letter]),
+        ),
+      ];
       this.answering.recommend(left, cx);
     })
       .text_color(t.muted)
@@ -2820,6 +2859,38 @@ export class Inbox {
           lesson: PICKS_WAIT,
         }),
       );
+    return undo && fits(`${label} ${UNDO_ALL}  `)
+      ? h_flex()
+          .gap(2 * GAP)
+          .child(undo)
+          .child(button)
+      : button;
+  }
+
+  // Every pick those presses made that you haven't changed since, until one of them goes.
+  stillTook(groups) {
+    const { answering, tookAll } = this,
+      made = new Map(tookAll),
+      picks = groups.flatMap((group) =>
+        group.asks
+          .filter((ask) => made.has(idOf(group, ask)))
+          .map((ask) => ({ group, ask, letter: made.get(idOf(group, ask)), answer: answering.shown(group, ask) })),
+      );
+    if (picks.length < made.size || picks.some(({ group, ask, answer }) => answer.sent || answering.holds(group, ask)))
+      this.tookAll = [];
+    return this.tookAll.length ? picks.filter(({ answer, letter }) => answer.pick === letter) : [];
+  }
+  // In its place, or beside it while there's more to recommend.
+  untakeAll(t, groups) {
+    const back = this.stillTook(groups);
+    if (!back.length) return null;
+    return this.headButton(t, "untake-all", UNDO_ALL, (cx) => {
+      this.tookAll = [];
+      this.answering.press(back, cx);
+    })
+      .text_color(t.muted)
+      .hover((s) => s.text_color(t.foreground))
+      .map(tipOn(t, "untake-all", { title: `Take back ${count(back.length, "pick")}`, under: "Nothing has gone out" }));
   }
 
   // Opens in place to its choices, one question at a time. One whose choices can't be read opens
@@ -3038,7 +3109,10 @@ export class Inbox {
     const { answering } = this,
       id = idOf(group, ask),
       name = nameOfAsk(group, ask),
-      answer = went || answering.shown(group, ask),
+      shown = went || answering.shown(group, ask),
+      // Kept as it was, on its way out: what stands is all there is of it.
+      isKept = ask.again?.pick && !shown.sent && !shown.was && !shown.pick && !shown.note,
+      answer = isKept ? { ...shown, pick: ask.again.pick, sent: 1, kept: true } : shown,
       can = this.own.opens(id, ask),
       open = can && answering.opened === id;
     if (open) this.drawnOpen = id;
@@ -3063,7 +3137,8 @@ export class Inbox {
       named = option?.label ? `${tag}: ${asName(option.label)}` : tag,
       note = answer.note?.trim().replace(/\s+/g, " ");
     // With choices to pick from, words alone can also be a question back.
-    const wrote = ask.options.length ? "note" : "answer";
+    const wrote = ask.options.length ? "note" : "answer",
+      changes = !went && !answer.sent && answering.stands(group, ask, answer); // With a change that hasn't gone.
     const words = answer.pick ? named : answer.words || note,
       done = Boolean(words) && !answer.sent && !answer.returned;
     const again = !answer.pick && !note && !answer.was && this.before(ask);
@@ -3083,23 +3158,27 @@ export class Inbox {
         ? open && !pressed
           ? `Sent ${day(answer.sent, { within: true })}${!answer.pick && answer.words ? `: ${answer.words}` : ""}`
           : `Sent ${answer.pick || answer.words ? `${words}${note ? `. ${note}` : ""}` : `your ${wrote}: ${note}`}`
-        : open
-          ? ""
-          : answer.returned
-            ? "Still asked after your answer"
-            : again
-              ? `Asked again after you picked ${again.id}${shownLetter(again.pick)}${again.says ? `: ${again.says}` : ""}`
-              : answer.pick
-                ? `${picked} ${named}${note ? `. ${note}` : ""}`
-                : note
-                  ? `Your ${wrote}: ${note}`
-                  : (this.leftWhy(ask) ?? "");
+        : changes && open
+          ? `${answer.was.pick ? shownLetter(answer.was.pick) : "Your answer"} ${twoLines(`${owner.name ?? ""} A stands until you send this abc`, TEXT, room).rest ? "stands" : "stands until you send this"}`
+          : open
+            ? ""
+            : answer.returned
+              ? "Still asked after your answer"
+              : again
+                ? `Asked again after you picked ${again.id}${shownLetter(again.pick)}${again.says ? `: ${again.says}` : ""}`
+                : answer.pick
+                  ? `${picked} ${named}${note ? `. ${note}` : ""}`
+                  : note
+                    ? `Your ${wrote}: ${note}`
+                    : (this.leftWhy(ask) ?? "");
     const says = gone ? "No longer asked" : state || task || (open || !chosen ? "" : `${advised} ${named}`);
     const click = (cx) => {
       if (gone && can && !open) return;
       if (can) {
-        answering.opened = open ? null : id;
         answering.carded = this.asking = null;
+        if (open && answering.stands(group, ask)) return this.keepAsItIs(group, ask, cx);
+        answering.opened = open ? null : id;
+        if (!open) this.changes(group, ask, cx);
         this.cards.reset();
         if (!open) this.reveal = rowOf(group, ask);
         cx.notify();
@@ -3108,7 +3187,7 @@ export class Inbox {
       this.leave(cx, () => openDoc(ask.path, ask));
     };
     const lone = waits && this.saysOf([[group, [ask]]]);
-    const copies = open && !gone && !answer.sent; // Copy, at the end of its quiet line.
+    const copies = open && !gone && !answer.sent && !changes; // Copy, at the end of its quiet line.
     const forCopy = () => questionForChat(ask, answering.shown(group, ask), owner); // As it is once pressed, with what you've typed.
     const head = (t) => {
       const row = h_flex()
@@ -3135,7 +3214,7 @@ export class Inbox {
             t,
             name,
             number(t, ask.id ?? "?", done || gone ? lookOf(t).faint : t.muted),
-            Boolean(answer.sent) && !late,
+            (Boolean(answer.sent) || changes) && !late,
           ),
         )
         // Once answered its question is quiet, so what's left to answer stands out.
@@ -3143,7 +3222,7 @@ export class Inbox {
           v_flex()
             .flex_1()
             .min_w(0)
-            .when(Boolean(answer.sent) || (done && !open) || gone, (el) => el.text_color(t.muted))
+            .when(Boolean(answer.sent) || changes || (done && !open) || gone, (el) => el.text_color(t.muted))
             .child(
               h_flex()
                 .items_start()
@@ -3345,7 +3424,10 @@ export class Inbox {
     this.answering.opened = id;
     this.reveal = rowOf(group, ask);
     this.cardDone(cx);
-    // Herdr takes words for a box only between draws, and the keyboard only for one that was drawn.
+    this.types(id, cx);
+  }
+  // Puts the keyboard in the box of the one that's open. Herdr takes words for a box only between draws, and the keyboard only for one that was drawn.
+  types(id, cx) {
     cx.timer.after(NEXT, (cx) => {
       this.write(cx);
       cx.notify();
@@ -3524,7 +3606,46 @@ export class Inbox {
           div().id(`told-${name}`).px(8).pt(2).line_height(`${LINE_PX}px`).text_color(t.muted).child(pretty(last)),
         ),
       )
-      .child(this.words(t, group, ask, name, answer, gone));
+      .child(this.words(t, group, ask, name, answer, gone))
+      .children(this.keepsIt(t, group, ask, name, gone));
+  }
+  // Under one whose answer stands, as it opens, so nothing moves as you pick another or write.
+  keepsIt(t, group, ask, name, gone) {
+    const { answering } = this;
+    if (gone || answering.opened !== idOf(group, ask) || !answering.stands(group, ask)) return [];
+    const button = (id, label, does) =>
+      textButton(
+        id,
+        label,
+        t,
+        (cx, e) => {
+          if (!isTwice(e)) this.pressed(t, cx, does);
+        },
+        null,
+        true,
+      ).px(8); // Its words start where the choices' do.
+    const words = answering.canUnshelve(ask);
+    return [
+      h_flex()
+        .pt(4)
+        .flex_wrap()
+        .child(
+          button(`keep-${name}`, KEEP, (cx) => this.keepAsItIs(group, ask, cx)).map(
+            tipOn(t, `keep-${name}`, { title: "Nothing is sent", under: "Escape does the same" }),
+          ),
+        )
+        .children(
+          words
+            ? [
+                button(`words-back-${name}`, "Put my note back", (cx) => {
+                  answering.unshelve(ask);
+                  this.changed(cx);
+                  this.changes(group, ask, cx);
+                }).map(tipOn(t, `words-back-${name}`, { title: "What you typed last time", under: words })),
+              ]
+            : [],
+        ),
+    ];
   }
 
   // The last of them: a box for an answer that isn't one of these, or for a note on the one you picked. It starts as one
@@ -3535,7 +3656,7 @@ export class Inbox {
       sending = answering.holds(group, ask);
     // It's a box only where what's typed goes to this question. On its way out or until then it's its words, in the same place.
     const live = own.at?.id === id && answering.opened === id && !own.behind && !gone && !answering.goes(group, ask);
-    const closing = Boolean(answer.sent) && (answering.opened !== id || answering.pressing.has(id)); // Its Send stays, dimmed, until all of it has closed.
+    const closing = Boolean(answer.sent) && !answer.kept && (answering.opened !== id || answering.pressing.has(id)); // Its Send stays, dimmed, until all of it has closed.
     if (live) this.saysIt.set(id, this.saysOf([[group, [ask]]])); // Enter sends it, where no Send is drawn too.
     return wordsBox(t, name, live ? own : null, {
       answer,
@@ -3546,6 +3667,10 @@ export class Inbox {
       line: LINE_PX,
       mark: LETTER_PX,
       redraw: (cx) => cx.notify(),
+      escapes:
+        live && answering.stands(group, ask)
+          ? (cx) => this.pressed(t, cx, (cx) => this.keepAsItIs(group, ask, cx))
+          : null,
       // Its room is there from the start, so Send moves no words as it comes.
       end: answer.pick
         ? null
@@ -3614,9 +3739,12 @@ export class Inbox {
     // As it was sent while it closes, since the check is on the question's number by then.
     const { corner } = lookOf(t),
       its = idOf(group, ask),
-      sent = Boolean(answer.sent) && this.answering.opened === its && !this.answering.pressing.has(its),
+      sent =
+        Boolean(answer.kept) ||
+        (Boolean(answer.sent) && this.answering.opened === its && !this.answering.pressing.has(its)),
       sending = this.answering.holds(group, ask),
       locked = gone || sending,
+      changes = !gone && !answer.kept && this.answering.opened === its && this.answering.stands(group, ask, answer),
       id = `choice-${name}-${option.letter}`,
       most = inCard ? Infinity : REASON_LINES, // Its card has all of it.
       cut = cutReason(option, { room, ends: SEND_ROOM, most });
@@ -3654,6 +3782,7 @@ export class Inbox {
             this.pressed(t, cx, (cx) => {
               if (inCard) this.answersIn(its, inCard.name, cx);
               this.answering.press([{ group, ask, letter: option.letter }], cx);
+              if (!inCard) this.changes(group, ask, cx); // The press took the keyboard out of its box.
             });
           }),
         )
@@ -3668,7 +3797,8 @@ export class Inbox {
             most,
             on: picked,
             picked,
-            sent,
+            sent: sent && !changes, // Or those you opened it to pick from would look switched off.
+            stands: changes && (answer.was ?? answer).pick === option.letter,
             note: inCard ? answer.note : "",
             room,
             high: LINE_PX,

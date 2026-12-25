@@ -4,11 +4,12 @@
 // Home can have several requests open and there's one box to type in, so it's in the one you opened or pressed last, and the others show their
 // words in the same place until you press them.
 
+import { typedOver } from "./doc-answers.js";
 import { NEXT } from "./motion.js";
 import { PageWords, wordsBox } from "./own-words.js";
 import { draftOf, keepDraft } from "./request-notes.js";
 
-const REST = "Add a note to go with it",
+const REST = "Add a note",
   HINT = "Add a note, Enter sends it as done";
 
 export class RequestWords extends PageWords {
@@ -54,7 +55,7 @@ export class RequestWords extends PageWords {
   wordsOf({ number }) {
     return (this.own.draft(number) ?? draftOf(number)).trim();
   }
-  // What goes along with a press. It stays a draft until that has been saved (asked-settled.js).
+  // What goes along with a press, which takes it from the draft (request-notes.js).
   take(ask) {
     if (this.own.at?.id === ask.number) this.own.keep();
     return this.wordsOf(ask);
@@ -71,7 +72,7 @@ export class RequestWords extends PageWords {
     }
     this.last = number;
     if (!overdue) return false;
-    if (typed.input.value() !== had) keepDraft(number, typed.input.value());
+    if (typed.input.value() !== had) keepDraft(number, typedOver(draftOf(number), had, typed.input.value()));
     this.own.keeps.give(typed);
     return true;
   }
