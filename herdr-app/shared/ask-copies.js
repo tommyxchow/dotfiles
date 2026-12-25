@@ -2,10 +2,11 @@
 // a question's words (tc-side/ask-picture.js) and Home one as wide as its card (tc-docs/question-pictures.js), each with a folder of its own,
 // since a copier starts by emptying its folder.
 
-import { appHome, exec } from "herdr";
+import { appHome } from "herdr";
 import * as fs from "fs/promises";
 import { forTheme, sizeOf } from "./doc-images.js";
 import { SLOW } from "./skeleton.js";
+import { helperOnPc } from "./where.js";
 
 const LIMIT_MS = 20_000; // For all the smaller copies of one look, which take about a second.
 
@@ -51,7 +52,7 @@ export class AskCopies {
         });
     }
     if (jobs.length) {
-      const { stderr } = await exec("node", [`${home}/mods/tc-side/small-picture.mjs`, JSON.stringify(jobs)], {
+      const { stderr } = await helperOnPc("tc-side/small-picture.mjs", [JSON.stringify(jobs)], {
         timeout: LIMIT_MS,
       });
       if (stderr?.trim()) console.log(`${copies}: ${stderr.trim()}`);

@@ -7,7 +7,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, Popover, ScrollHandle } from "gpui-base";
-import { focused, machines, readTextFile, run, settings, watchFolder, window } from "herdr";
+import { focused, machines, readTextFile, run, settings, window } from "herdr";
 import { terminals } from "./shared/one-read.js";
 import { onceADraw, oneRead, read as shared, TIMER, write as setShared } from "./shared/one-read.js"; // Herdr copies a value whole at each look.
 import { AskPictures } from "./ask-picture.js";
@@ -186,6 +186,7 @@ import { down, staysDown } from "./shared/stays-down.js";
 import { job } from "./shared/stalls.js";
 import { reads, takeOver } from "./shared/carry-on.js";
 import { copiesPlainly, pretty } from "./shared/pretty.js";
+import { watchFolder } from "./shared/where.js";
 import { dressedAs, wornIn } from "./shared/who.js";
 
 const TITLE = "Inbox",
@@ -704,15 +705,16 @@ export class Inbox {
 
   // Watching starts again before each load, so a save during one isn't missed.
   async watch(cx) {
+    const mine = {};
     for (;;) {
       try {
-        let next = watchFolder(hqDir());
+        let next = watchFolder(hqDir(), mine);
         next.catch(() => {});
         // What was there already, or was saved while nothing watched, like a first HQ's board.
         await this.load(cx);
         for (;;) {
           await next;
-          next = watchFolder(hqDir());
+          next = watchFolder(hqDir(), mine);
           next.catch(() => {});
           await cx.sleep(150); // A save is often a few writes.
           await this.load(cx);

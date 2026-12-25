@@ -65,7 +65,6 @@ import {
   nextCommand,
   checking,
   props,
-  watchFolder,
   notify,
   focused,
   home,
@@ -461,6 +460,7 @@ import { down, goesFree, isOnItsWay, standsAt, staysAt } from "./shared/stays-do
 import { asksFor, counts as inLog, job } from "./shared/stalls.js";
 import { earlier, lasting, lendTo, sizeAs, trying } from "./shared/carry-on.js";
 import { chosenWords, forgetChosen, pretty } from "./shared/pretty.js";
+import { watchFolder } from "./shared/where.js";
 
 const TICK = 200,
   READ = 30000,
@@ -1548,15 +1548,16 @@ export default class Docs extends View {
 
   // Watching starts again before the reload, so a save during one isn't missed.
   async watch(dir, cx) {
+    const mine = {};
     for (let again = false; ; again = true) {
       try {
-        let next = watchFolder(dir);
+        let next = watchFolder(dir, mine);
         next.catch(() => {});
         // What was saved while nothing watched, like the first doc in a new folder.
         if (again && (await folderThere(dir))) await this.load(cx);
         for (;;) {
           await next;
-          next = watchFolder(dir);
+          next = watchFolder(dir, mine);
           next.catch(() => {});
           await cx.sleep(150); // A save is often a few writes.
           await this.load(cx);

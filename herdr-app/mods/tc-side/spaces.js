@@ -27,22 +27,10 @@
 
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import {
-  spaces,
-  machines,
-  panes,
-  run,
-  openOverlay,
-  exec,
-  hc,
-  shared,
-  watchFolder,
-  window,
-  checking,
-  settings,
-} from "herdr";
+import { spaces, machines, panes, run, openOverlay, exec, hc, shared, window, checking, settings } from "herdr";
 import { setShared } from "./shared/one-read.js";
-import { badgeScript, badgeColor, badgeTip, warn } from "./tc.js";
+import { helper, watchFolder } from "./shared/where.js";
+import { BADGE, badgeColor, badgeTip, warn } from "./tc.js";
 import { centered } from "./shared/centered.js";
 import { codeWords, codeWordsPx } from "./shared/code-font.js";
 import { figures, figuresPx } from "./shared/figures.js";
@@ -496,10 +484,8 @@ export class SpaceList {
         own,
       };
       this.git[key] = info;
-      if (!on) {
-        this.watch(repo, cx);
-        this.refreshBadge(key, cx);
-      }
+      if (!on) this.watch(repo, cx);
+      this.refreshBadge(key, cx);
     } catch {
       // Couldn't ask (the machine is away): keep what it showed, look again later.
       this.git[key] ??= null;
@@ -547,8 +533,8 @@ export class SpaceList {
   }
 
   async runBadge(key) {
-    const [, cwd] = JSON.parse(key);
-    const r = await exec("node", [badgeScript(), cwd]).catch((err) => warn("node badge.mjs", err));
+    const [on, cwd] = JSON.parse(key);
+    const r = await helper(BADGE, [cwd], { on: on ?? undefined }).catch((err) => warn("node badge.mjs", err));
     if (r && r.code !== 0) warn(`badge.mjs in ${cwd}`, r.stderr.trim());
     if (r?.code !== 0) return;
     try {
@@ -564,7 +550,8 @@ export class SpaceList {
 
   watch(repo, cx) {
     if (this.watching.has(repo)) return;
-    const pending = watchFolder(repo);
+    const mine = {},
+      pending = watchFolder(repo, mine);
     this.watching.set(repo, pending);
     cx.spawn(async (cx) => {
       let current = pending;
@@ -580,7 +567,7 @@ export class SpaceList {
             keys.filter((k) => touched(this.git[k])),
             cx,
           );
-          current = watchFolder(repo);
+          current = watchFolder(repo, mine);
           this.watching.set(repo, current);
         }
       } catch {}

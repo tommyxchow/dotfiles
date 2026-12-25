@@ -2,8 +2,9 @@
 // tooltip shows, never for a page of links ahead, and nothing waits for it: the tooltip has the address meanwhile, and keeps it when there's no
 // answer. mods/tc-side/link-title.mjs does the asking, and link-asks.js says what may be asked at all.
 
-import { appHome, checking, exec } from "herdr";
+import { checking } from "herdr";
 import { githubOf, mayAsk } from "./link-asks.js";
+import { helper } from "./where.js";
 
 // One for all our panels, which share an engine. By the link without what's after its #, which no site is told: { at, waits, says }, `says`
 // being what the script printed, or null for no answer.
@@ -51,7 +52,7 @@ async function ask(key, before) {
   kept.set(key, { at: Date.now(), waits: true, says: before });
   let says = null;
   try {
-    const { code, stdout } = await exec("node", [`${appHome()}/mods/tc-side/link-title.mjs`, key], { timeout: LIMIT });
+    const { code, stdout } = await helper("tc-side/link-title.mjs", [key], { timeout: LIMIT });
     says = code === 0 ? JSON.parse(stdout) : null;
   } catch {
     /* No answer is an answer: it stays the address. */

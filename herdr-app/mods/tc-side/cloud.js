@@ -2,7 +2,7 @@
 // where it's known from: how one stands is only what an open session last saw, so a row never says it stands so now, and its card
 // says when that was. With none there's nothing to see, and one that finished leaves by itself.
 
-import { appHome, exec, window } from "herdr";
+import { window } from "herdr";
 import { warn } from "./tc.js";
 import { agentCard, goalOf } from "./shared/agent-card.js";
 import { clock, dayAt, duration } from "./shared/format.js";
@@ -10,6 +10,7 @@ import { HARNESSES } from "./shared/harness.js";
 import { ICON } from "./shared/look.js";
 import { programMark } from "./shared/program-mark.js";
 import { bare } from "./shared/titles.js";
+import { helper } from "./shared/where.js";
 
 export const CLOUD = { id: "cloud", name: "Cloud", says: "Claude Code sessions that run in the cloud" };
 export const CLOUD_ICON = "mods/tc-side/cloud.svg";
@@ -155,9 +156,7 @@ export class Cloud {
   }
 
   async look() {
-    const r = await exec("node", [`${appHome()}/mods/tc-side/cloud.mjs`], { timeout: LOOK_MS }).catch((err) =>
-      warn("node cloud.mjs", err),
-    );
+    const r = await helper("tc-side/cloud.mjs", [], { timeout: LOOK_MS }).catch((err) => warn("node cloud.mjs", err));
     if (!r) return null;
     if (r.code !== 0) return warn("cloud.mjs", r.stderr.trim().split("\n")[0]);
     try {

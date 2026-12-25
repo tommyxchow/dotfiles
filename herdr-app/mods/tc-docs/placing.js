@@ -2,8 +2,8 @@
 // whole log, the docs and each repo's commits. That runs once for all of them, then once a day, and sooner when one
 // that's still without was saved since, and never in a draw. What it found is kept with what the page found itself.
 
-import { appHome, exec } from "herdr";
 import { folders } from "./shared/docs-open.js";
+import { helper } from "./shared/where.js";
 
 const ASKED = "docs.placed-at",
   FAILED = "docs.placing-failed", // "1" until a look has come back with an answer.
@@ -27,7 +27,7 @@ export async function findPlaces(now = Date.now()) {
   localStorage.setItem(ASKED, String(now)); // Before it's back, so no other page asks too.
   localStorage.setItem(FAILED, "1"); // Before too, since a restart meanwhile ends it. It's tried again in ten minutes, not tomorrow.
   try {
-    const { code, stdout, stderr } = await exec("node", [`${appHome()}/mods/tc-docs/doc-projects.mjs`, ...folders()], {
+    const { code, stdout, stderr } = await helper("tc-docs/doc-projects.mjs", folders(), {
       timeout: LIMIT,
     });
     if (code !== 0) throw new Error(String(stderr).trim().split("\n")[0]);

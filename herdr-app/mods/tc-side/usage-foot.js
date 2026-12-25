@@ -15,7 +15,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { appHome, checking, exec, home, readTextFile, shared, window } from "herdr";
+import { checking, home, readTextFile, shared, window } from "herdr";
 import { terminals } from "./shared/one-read.js";
 import { soon } from "./shared/lists.js";
 import { HeavySessions, OLD_MS, gigabytes } from "./heavy-sessions.js";
@@ -37,6 +37,7 @@ import { BUDGET, NEARLY, SPENT, budgetLimit, budgetOf, limitsIn, spentOf } from 
 import { takeOver } from "./shared/carry-on.js";
 import { tell, told } from "./shared/tell.js";
 import { tipOn } from "./shared/tip.js";
+import { helper, helperOnPc, linux } from "./shared/where.js";
 import { HALF_OF_IT, WHOLE, columns, holdsMost, remember, seated, speedOf } from "./usage-past.js";
 
 // How often this computer is read, and how often it's checked whether that's due, so a window that comes back asks soon.
@@ -196,7 +197,7 @@ export class Usage {
   async look(cx) {
     let it = null;
     try {
-      it = JSON.parse(await readTextFile(FILE()));
+      if (!linux()) it = JSON.parse(await readTextFile(FILE())); // That Linux's own file would only know of its share.
     } catch {
       /* Nobody has yet, or it's just being replaced. */
     }
@@ -279,9 +280,8 @@ export class Usage {
 
   async run(what, args, timeout, script = "machine") {
     const name = `node ${script}.mjs`,
-      r = await exec("node", [`${appHome()}/mods/tc-side/${script}.mjs`, what, ...args], { timeout }).catch((err) =>
-        warn(name, err),
-      );
+      start = what === "closer" ? helper : helperOnPc, // Whose numbers of processes are the sessions' own. All else is the whole PC's.
+      r = await start(`tc-side/${script}.mjs`, [what, ...args], { timeout }).catch((err) => warn(name, err));
     if (r?.code !== 0) {
       if (r) warn(name, r.stderr);
       return null;

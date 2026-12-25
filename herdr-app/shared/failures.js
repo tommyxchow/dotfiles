@@ -6,7 +6,7 @@
 // null, `number` the pull request's or null, `where` the systems it failed on, `by` the names of the sessions that could have
 // pushed it, open or closed, `from` the addresses of those that are open, and `testing` is set while CI runs on a newer push there.
 
-import { appHome, exec, shared } from "herdr";
+import { shared } from "herdr";
 import { SEND_LIMIT } from "./doc-answers.js";
 import { deliver, isHeld, isLate, onItsWay, waitsIn } from "./deliver.js";
 import { called, isHq } from "./hq.js";
@@ -16,6 +16,7 @@ import { sessionName } from "./sessions.js";
 import { startAgent } from "./start-agent.js";
 import { tellKept, toldKept } from "./tell.js";
 import { waitingOnly } from "./waiting.js";
+import { helper } from "./where.js";
 
 // What you did about each, by the address of its run, so a newer run starts afresh: { at, runs, dismissed, fresh } or
 // { at, runs, to, state, why }, where `runs` are all it's kept under and `to` is { name, address }, with no address until a new session is up. Herdr keeps it past a restart.
@@ -204,7 +205,7 @@ async function askWhy(failure) {
   const it = (async () => {
     let said = null;
     try {
-      const r = await exec("node", [`${appHome()}/mods/tc-side/failure.mjs`, ...runs], { timeout: ASK_MS });
+      const r = await helper("tc-side/failure.mjs", runs, { timeout: ASK_MS });
       if (r.code === 0) said = JSON.parse(r.stdout);
     } catch {}
     if (said) {

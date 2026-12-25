@@ -335,7 +335,9 @@ export function lineRange(text, line) {
 
 // The program and arguments that open a file at a line in VS Code, run without a
 // shell. On Windows, VS Code puts a .cmd launcher on PATH, so it's named with the
-// extension.
+// extension. A file in a Linux inside Windows opens there through VS Code's own part for that, by its address (`wslAddress`).
+export const wslAddress = (distro, file, line) =>
+  `vscode://vscode-remote/wsl+${encodeURIComponent(distro)}${file.split("/").map(encodeURIComponent).join("/")}${line ? `:${line}` : ""}`;
 export function editorCommand(file, line, windows) {
   const at = line ? `${file}:${line}` : file;
   return { cmd: windows ? "code.cmd" : "code", args: ["-g", at] };

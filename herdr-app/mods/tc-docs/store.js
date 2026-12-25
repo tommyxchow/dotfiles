@@ -2,7 +2,6 @@
 
 import { readNothing } from "./shared/read-words.js";
 import { home, readTextFile, run, shared, appHome, writeTextFile } from "herdr";
-import * as fs from "fs/promises";
 import { aboutOf } from "./about.js";
 import { capital } from "./shared/decision.js";
 import { readsIn } from "./reads.js";
@@ -42,6 +41,7 @@ import { firstFrame } from "./clip.js";
 import { imageCopier } from "./shared/doc-images.js";
 import { folders, keyOf, slash } from "./shared/docs-open.js";
 import { job } from "./shared/stalls.js";
+import { readdir } from "./shared/where.js";
 
 // Files parsed so far by path, shared by every copy of the page, so a refresh reads only
 // what was saved since. `turn` is the load that read it, and `whole` is whether its questions were read too.
@@ -929,7 +929,7 @@ export function lookedAt(key) {
 export const copyImage = imageCopier("docs-images", undefined, firstFrame);
 
 export const folderThere = (dir) =>
-  fs.readdir(dir).then(
+  readdir(dir).then(
     () => true,
     () => false,
   );

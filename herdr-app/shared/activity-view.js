@@ -3,9 +3,8 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
-import { home, readTextFile, run, shared, watchFolder } from "herdr";
+import { home, readTextFile, run, shared } from "herdr";
 import { terminals } from "./one-read.js";
-import * as fs from "fs/promises";
 import {
   ACTIVITY_DIR,
   Heard,
@@ -51,6 +50,7 @@ import { wornIn } from "./who.js";
 import { lendTo, reads, together, trying } from "./carry-on.js";
 import { typeInto } from "./type-into.js";
 import { job } from "./stalls.js";
+import { readdir, watchFolder } from "./where.js";
 
 const dir = () => `${home().replace(/\\/g, "/")}/${ACTIVITY_DIR}`;
 export const reportPath = (entry) => `${dir()}/${REPORTS}/${entry.report}`;
@@ -97,7 +97,7 @@ const logHeld = () => {
 // A log nobody has written to is empty. One that's there and can't be read isn't, and whoever asked is told.
 const noneYet = async (error) => {
   const at = dir().lastIndexOf("/"),
-    beside = await fs.readdir(dir().slice(0, at)).catch(() => []);
+    beside = await readdir(dir().slice(0, at)).catch(() => []);
   if (beside.some((file) => (typeof file === "string" ? file : file.name) === dir().slice(at + 1))) throw error;
   return [];
 };
@@ -129,7 +129,7 @@ export class LogReader {
       { read, readers } = this.held;
     for (const one of readers) if (!one.deref()) readers.delete(one);
     const most = Math.max(...[...readers].map((one) => one.deref()?.days ?? 0), asked);
-    const files = (await fs.readdir(dir()).catch(noneYet))
+    const files = (await readdir(dir()).catch(noneYet))
       .map((file) => (typeof file === "string" ? file : file.name))
       .filter((name) => name.endsWith(".jsonl") && dayIn(name))
       .sort();
@@ -277,12 +277,13 @@ export class LogReader {
 
   // Watching starts again before each load, so an entry written during one isn't missed.
   async watch(cx, load) {
+    const mine = {};
     const watching = (this.watching = (this.watching ?? 0) + 1), // Started again, the one before stops at its next step.
       old = () => this.watching !== watching;
     let agains = 0; // Never on and on: an old day's file can be broken for good.
     while (!old()) {
       try {
-        let next = watchFolder(dir());
+        let next = watchFolder(dir(), mine);
         next.catch(() => {});
         await load(cx);
         for (;;) {
@@ -294,7 +295,7 @@ export class LogReader {
           if (old()) return;
           const until = Date.now() + SETTLED_MOST;
           for (let more = hasCome; more && Date.now() < until;) {
-            next = watchFolder(dir());
+            next = watchFolder(dir(), mine);
             next.catch(() => {});
             more = await Promise.race([next.then(() => true), cx.sleep(SETTLED_MS).then(() => false)]);
           }

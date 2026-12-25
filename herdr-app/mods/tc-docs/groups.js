@@ -6,7 +6,7 @@
 // Herdr moves the slide by itself: every picture has a place on one long track, and only the track's `left` changes. The one before
 // and the one after are drawn too while the pointer is on the group, outside what shows, so a press never waits for a file.
 
-import { appHome, exec } from "herdr";
+import { appHome } from "herdr";
 import * as fs from "fs/promises";
 import { div, image, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
@@ -18,6 +18,7 @@ import { HELD, isStill, lightsWords } from "./shared/motion.js";
 import { AROUND_IMAGE, captionOf, imageBox, within } from "./shared/page.js";
 import { ringedDot } from "./shared/ringed.js";
 import { tipOn } from "./shared/tip.js";
+import { helperOnPc } from "./shared/where.js";
 import { questionsIn, startOf } from "./questions.js";
 import { pretty } from "./shared/pretty.js";
 
@@ -246,10 +247,9 @@ export class Groups {
           before = await there(),
           jobs = some.filter(({ path }) => !before.has(nameOf(path).split("/").at(-1)));
         if (jobs.length)
-          await exec(
-            "node",
+          await helperOnPc(
+            "tc-side/small-picture.mjs",
             [
-              `${home}/mods/tc-side/small-picture.mjs`,
               JSON.stringify(
                 jobs.map(({ path, width, height }) => ({
                   from: `${home}/${path}`,

@@ -2,12 +2,13 @@
 // repo (reviews.mjs asks). sections.js lists them over your own work and Home does the same (shared/home-data.js). With
 // none waiting there's nothing to see anywhere. While GitHub gives no answer, what it said last stays.
 
-import { appHome, exec, window } from "herdr";
+import { window } from "herdr";
 import { hueName } from "./work.js";
 import { stateOf } from "./pipeline.js";
 import { warn } from "./tc.js";
 import { clock, day, daysAgo } from "./shared/format.js";
 import { bare } from "./shared/titles.js";
+import { helper } from "./shared/where.js";
 
 // Two minutes: someone who asks for a review waits for hours, and one question to each server is all it takes.
 const EVERY_MS = 2 * 60_000;
@@ -111,7 +112,7 @@ export class Reviews {
   }
 
   async look() {
-    const r = await exec("node", [`${appHome()}/mods/tc-side/reviews.mjs`], { timeout: LOOK_MS }).catch((err) =>
+    const r = await helper("tc-side/reviews.mjs", [], { timeout: LOOK_MS }).catch((err) =>
       warn("node reviews.mjs", err),
     );
     if (!r) return null;

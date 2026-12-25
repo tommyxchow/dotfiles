@@ -70,32 +70,21 @@ export function guard(world = globalThis) {
       held && later && (READS.test(name) || (name === "hc" && ASKS.test(args[0]?.[0])))
         ? later(held).then(() => real(from, name, ...args))
         : real(from, name, ...args);
-  world.__host_async_call = (from, name, ...args) => {
-    if (
-      from === "herdr" &&
-      name === "exec" &&
-      TOOL.test(args[0]) &&
-      (/(?:pbcopy|clip)(?:\.exe)?$/i.test(args[0]) || (args[1] ?? []).some((arg) => COPIES.test(arg)))
-    ) {
-      copy(`[a picture, or words, copied by ${args[0]}]`);
-      return Promise.resolve({ code: 0, stdout: "", stderr: "" });
-    }
-    if (
-      from === "herdr" &&
-      name === "exec" &&
-      (args[0] === "open" || (TOOL.test(args[0]) && (args[1] ?? []).some((arg) => OPENS.test(arg))))
-    ) {
-      open(args[1].at(-1));
-      return Promise.resolve({ code: 0, stdout: "", stderr: "" });
-    }
-    if (from === "herdr" && name === "exec" && TOOL.test(args[0]) && (args[1] ?? []).some((arg) => TELLS.test(arg))) {
-      told.push(JSON.stringify(args[1]));
+  // What a program that would reach the person's screen or clipboard gives here, or null for any other.
+  const keeps = (program, args = []) => {
+    const has = (what) => TOOL.test(program) && args.some((arg) => what.test(arg));
+    if (/(?:^|[\\/])(?:pbcopy|clip)(?:\.exe)?$/i.test(program) || has(COPIES))
+      copy(`[a picture, or words, copied by ${program}]`);
+    else if (/^(?:open|explorer(?:\.exe)?)$/.test(program) || has(OPENS)) open(args.at(-1));
+    else if (has(TELLS)) {
+      told.push(JSON.stringify(args));
       write("told.txt", `${told.join("\n")}\n`);
-      return Promise.resolve({ code: 0, stdout: "", stderr: "" });
-    }
-    return call(from, name, ...args);
+    } else return null;
+    return Promise.resolve({ code: 0, stdout: "", stderr: "" });
   };
-  world.__trySafe = { open };
+  world.__host_async_call = (from, name, ...args) =>
+    (from === "herdr" && name === "exec" && keeps(args[0], args[1])) || call(from, name, ...args);
+  world.__trySafe = { open, keeps };
   write("ready", "");
   return world.__trySafe;
 }

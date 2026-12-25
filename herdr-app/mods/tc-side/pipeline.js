@@ -10,12 +10,13 @@ import { exec, readTextFile, window } from "herdr";
 import { terminals } from "./shared/one-read.js";
 import { soon } from "./shared/lists.js";
 import { DOCS_ICONS, loading, userHome } from "./parts.js";
-import { badgeScript, warn } from "./tc.js";
+import { BADGE, warn } from "./tc.js";
 import { count, thousands } from "./shared/format.js";
 import { bare } from "./shared/titles.js";
 import { labelled, laterOf, stepsOf } from "./shared/steps.js";
 import { waitingOnly } from "./shared/waiting.js";
 import { isDismissed } from "./shared/failures.js";
+import { helper } from "./shared/where.js";
 import { projectNamed } from "./projects.js";
 
 const OWN = "mods/tc-side";
@@ -684,7 +685,7 @@ export class Pipeline {
   }
 
   async look(folders) {
-    const r = await exec("node", [badgeScript(), "--pipeline", ...folders], { timeout: LOOK_MS }).catch((err) =>
+    const r = await helper(BADGE, ["--pipeline", ...folders], { timeout: LOOK_MS }).catch((err) =>
       warn("node badge.mjs --pipeline", err),
     );
     if (!r) return null;

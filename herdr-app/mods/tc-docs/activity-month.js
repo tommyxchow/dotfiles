@@ -3,7 +3,6 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { home, readTextFile } from "herdr";
-import * as fs from "fs/promises";
 import {
   ACTIVITY_DIR,
   asksOf,
@@ -23,6 +22,7 @@ import { lights } from "./shared/motion.js";
 import { pretty } from "./shared/pretty.js";
 import { only, projectIn } from "./shared/projects.js";
 import { stillSays, storiesSoon } from "./shared/stories.js";
+import { readdir } from "./shared/where.js";
 import { stateWords } from "./shared/work-states.js";
 import { strengths } from "./home-grid.js";
 import { countsOf } from "./activity-week.js";
@@ -109,7 +109,7 @@ export class Month {
   async fillTo(first, alive, cx) {
     if (!first) return true; // The log has read all there is.
     const dir = `${home().replace(/\\/g, "/")}/${ACTIVITY_DIR}`,
-      files = (await fs.readdir(dir).catch(() => []))
+      files = (await readdir(dir).catch(() => []))
         .map((file) => (typeof file === "string" ? file : file.name))
         .filter((name) => name.endsWith(".jsonl") && dayOfFile(name))
         .sort(),

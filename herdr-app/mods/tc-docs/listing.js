@@ -1,10 +1,11 @@
 // Which docs there are, with when each was saved and how big it is. Herdr's own file calls don't say when, so the system lists them.
 
 import { exec, home, window } from "herdr";
+import { linux } from "./shared/where.js";
 import * as fs from "fs/promises";
 import { parseListing } from "./docs.js";
 
-const windows = () => window()?.platform === "windows" || /^[a-z]:/i.test(home());
+const windows = () => !linux() && (window()?.platform === "windows" || /^[a-z]:/i.test(home()));
 
 // Each script ends in `exit 0`, so any other code means the system didn't run it.
 function listed({ code, stdout, stderr }) {

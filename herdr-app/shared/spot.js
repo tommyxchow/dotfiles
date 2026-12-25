@@ -2,8 +2,8 @@
 // (plugins/tc/skills/uat/picture.mjs): the one spot worth a glance, for each theme, `big` for a card that opened and `small`
 // for one at rest. It's in card/ in a folder of the agent's own, beside the picture it was saved with (`of`), which a press opens.
 
-import * as fs from "fs/promises";
 import { pictureKind } from "./doc-images.js";
+import { readFile } from "./where.js";
 
 const SIZES = ["small", "big"];
 
@@ -11,7 +11,7 @@ const SIZES = ["small", "big"];
 export async function savedIn(folder) {
   if (/^[\\/]{2}/.test(folder)) return null; // On another machine, which only looking would sign in to.
   try {
-    const it = JSON.parse(await fs.readFile(`${folder}/card/card.json`, "utf8"));
+    const it = JSON.parse(await readFile(`${folder}/card/card.json`, "utf8"));
     return typeof it.at === "number" && SIZES.every((name) => it[name]?.length === 2 && it[name].every((px) => px > 0))
       ? { ...it, folder }
       : null;

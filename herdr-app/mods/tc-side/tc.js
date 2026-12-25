@@ -1,11 +1,9 @@
 // tc's own helpers for the spaces and agents lists: the PR badge's colors and words.
 // Not part of Herdr's sheet-side.
 
-import { appHome } from "herdr";
-
 // The dotfiles badge script, linked into this folder by the dotfiles installer, so the
 // spaces list and the pipeline count lines the same way.
-export const badgeScript = () => `${appHome()}/mods/tc-side/badge.mjs`;
+export const BADGE = "tc-side/badge.mjs"; // For shared/where.js to start.
 
 // A badge's colors: red for a failed or cancelled check or requested changes, orange while
 // checks run, green once approved.

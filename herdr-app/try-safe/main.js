@@ -1,8 +1,11 @@
 // Draws nothing. The layout of a private window holds it so the swap is made as the window opens, and the window closes by itself
 // once nobody has used it for a while (idle.mjs).
 import { View, div } from "gpui-kit";
-import { appHome, checking, exec, nextCommand, window } from "herdr";
+import { appHome, checking, nextCommand, window } from "herdr";
+import { writeFile } from "fs/promises";
+import { core } from "./core.js";
 import { guard, hold, holds } from "./guard.js";
+import { helperOnPc, linux } from "./shared/where.js";
 
 const LOOK_MS = 30_000,
   SEE_MS = 15_000;
@@ -10,7 +13,8 @@ const LOOK_MS = 30_000,
 export default class TrySafe extends View {
   init(_props, cx) {
     if (checking()) return;
-    guard();
+    const kept = guard();
+    if (core) kept.env = { HC_SESSION: core };
     holds((ms) => new Promise((done) => cx.timer.after(ms, done)));
     // `herdr-app do try-safe.hold=3`, which win.mjs's step does.
     cx.spawn(async () => {
@@ -21,7 +25,9 @@ export default class TrySafe extends View {
       if (window()?.active) seen = Date.now();
     });
     cx.timer.every(LOOK_MS, () => {
-      exec("node", [`${appHome()}/mods/try-safe/idle.mjs`, String(seen)], { timeout: 60_000 }).then(
+      // What closes the window has to outlast it, and with a Linux behind it nothing a panel starts does, so try.sh looks then.
+      if (linux()) return writeFile(`${appHome()}/try-safe/seen`, String(seen)).catch(() => {});
+      helperOnPc("try-safe/idle.mjs", [String(seen)], { timeout: 60_000 }).then(
         ({ code, stderr }) => code === 0 || console.log(`try-safe: idle.mjs: ${stderr}`),
         (error) => console.log(`try-safe: idle.mjs: ${error?.message ?? error}`),
       );

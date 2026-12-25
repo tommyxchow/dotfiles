@@ -3,7 +3,7 @@
 // wherever the menu on a page last put one. `openAt` puts one on the side you pick. What to show is told (`makeRequest`), since a command only
 // reaches a page on screen.
 
-import { appHome, exec, layout, machines, focused, run, shared, home, notify } from "herdr";
+import { layout, machines, focused, run, shared, home, notify } from "herdr";
 import { panes, setShared, spaces } from "./one-read.js";
 import { DOC_FOLDERS, taskOf } from "./docs-page.js";
 import { pageSending } from "./doc-answers.js";
@@ -38,6 +38,7 @@ import {
   usedIn,
 } from "./pages.js";
 import { toldKept } from "./tell.js";
+import { helper } from "./where.js";
 
 export const slash = (p) => p.replace(/\\/g, "/");
 export const folders = () => DOC_FOLDERS.map((d) => `${slash(home())}/${d}`);
@@ -433,7 +434,7 @@ export async function dropHandles() {
   if (!ours.length) return;
   for (const one of ours) asked.add(one);
   try {
-    const { code, stderr } = await exec("node", [`${appHome()}/mods/tc-docs/no-handle.mjs`, ...ours], {
+    const { code, stderr } = await helper("tc-docs/no-handle.mjs", ours, {
       timeout: 12000,
     });
     if (code !== 0) throw new Error(String(stderr).trim());

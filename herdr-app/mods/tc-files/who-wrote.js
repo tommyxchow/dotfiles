@@ -5,7 +5,7 @@
 // there are none it's the author and what the commit says.
 
 import { h_flex, v_flex } from "gpui-base";
-import { appHome, checking, exec } from "herdr";
+import { checking, exec } from "herdr";
 import { hung, textButton } from "./shared/buttons.js";
 import { openChange } from "./shared/open-changes.js";
 import { openOrSay } from "./shared/open-file.js";
@@ -13,6 +13,7 @@ import { namedLines, whoAre } from "./shared/session-line.js";
 import { selectable } from "./shared/select.js";
 import { SLOW, bar } from "./shared/skeleton.js";
 import { TEXT } from "./shared/look.js";
+import { helper } from "./shared/where.js";
 import { READ, blameArgs, byLine, isNew, parseBlame, titleOf, whyOf } from "./blame.js";
 import { CodeCard } from "./code-card.js";
 import { repoOf } from "./history.js";
@@ -184,11 +185,9 @@ const waiting = (t) =>
 /** @param {{ sha?: string, at?: number, subject?: string }} commit */
 async function whoAsked({ sha, at, subject }) {
   try {
-    const { code, stdout } = await exec(
-      "node",
-      [`${appHome()}/mods/tc-files/who-asked.mjs`, sha, String(at), subject],
-      { timeout: ASKED_LIMIT },
-    );
+    const { code, stdout } = await helper("tc-files/who-asked.mjs", [sha, String(at), subject], {
+      timeout: ASKED_LIMIT,
+    });
     return code === 0 ? JSON.parse(stdout) : {};
   } catch {
     return {}; // The author and the commit's own words do.

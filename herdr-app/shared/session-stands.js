@@ -2,12 +2,13 @@
 // (tc-side). finish.mjs in tc-side does the judging, since a panel can't read files or Git, and a session is only looked into once
 // nothing that's plain from here says no. At rest is never enough: one can still have work nobody has.
 
-import { appHome, exec, focused } from "herdr";
+import { focused } from "herdr";
 import { DOC_QUESTIONS, NEEDS_DOCS, PLANS } from "./docs-page.js";
 import { isHq } from "./hq.js";
 import { idleShells } from "./idle-shells.js";
 import { read, spaces } from "./one-read.js";
 import { isLimited, waitingOnly } from "./waiting.js";
+import { helper, machineOf, onIts } from "./where.js";
 import { YOURS, yoursOf } from "./work-states.js";
 
 // Why one stays open, by what finish.mjs answers and by what's plain from here, with a short one for a narrow row and beside a ×.
@@ -50,20 +51,30 @@ export const shortWhy = (one) => whyWords(one, 1);
 export const LOOK_MS = 120_000;
 
 let warned = false;
-// What finish.mjs answers for each of `sessions`, or null when it couldn't run.
+// What finish.mjs answers for each of `sessions`, or null when it couldn't run. Those on another machine are asked about there, where
+// their transcripts and checkouts are.
 export async function ask(what, sessions, timeout) {
+  const machines = [...new Set(sessions.map(({ address }) => machineOf(address)))],
+    said = await Promise.all(
+      machines.map((on) => {
+        const its = sessions.filter(({ address }) => machineOf(address) === on);
+        return askOn(on, what, its, timeout);
+      }),
+    );
+  return said.some(Boolean) ? Object.assign({}, ...said) : null;
+}
+async function askOn(on, what, sessions, timeout) {
   let why;
   try {
-    const { code, stdout, stderr } = await exec(
-      "node",
-      [
-        `${appHome()}/mods/tc-side/finish.mjs`,
-        what,
-        JSON.stringify(sessions.map(({ address, turn }) => ({ address, turn }))),
-      ],
-      { timeout },
+    const { code, stdout, stderr } = await helper(
+      "tc-side/finish.mjs",
+      [what, JSON.stringify(sessions.map(({ address, turn }) => ({ address: onIts(address), turn })))],
+      { timeout, on },
     );
-    if (code === 0) return JSON.parse(stdout);
+    if (code === 0)
+      return Object.fromEntries(
+        Object.entries(JSON.parse(stdout)).map(([address, one]) => [on ? `${on}/${address}` : address, one]),
+      );
     why =
       String(stderr)
         .trim()

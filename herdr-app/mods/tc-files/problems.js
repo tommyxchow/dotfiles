@@ -5,12 +5,13 @@
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { appHome, checking, exec, window } from "herdr";
+import { checking, window } from "herdr";
 import { hung, textButton } from "./shared/buttons.js";
 import { clock } from "./shared/format.js";
 import { textPx, wordLines } from "./shared/lines.js";
 import { TEXT, UI_FONT } from "./shared/look.js";
 import { selectable } from "./shared/select.js";
+import { helper } from "./shared/where.js";
 import { CodeCard } from "./code-card.js";
 import { codePitch } from "./code-view.js";
 
@@ -73,7 +74,7 @@ export class Problems {
     cx.spawn(async (cx) => {
       let said;
       try {
-        const { code, stdout } = await exec("node", [`${appHome()}/mods/tc-files/check-file.mjs`, file.abs], {
+        const { code, stdout } = await helper("tc-files/check-file.mjs", [file.abs], {
           timeout: LIMIT,
         });
         said = code === 0 ? JSON.parse(stdout) : null;

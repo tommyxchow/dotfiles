@@ -1,7 +1,7 @@
 // Makes a doc's video ready for Herdr, which draws only pictures: its first frame, and once it plays, many short animated ones.
 //
 //   node clip.mjs first <video> <folder>  puts the first frame there as `name`, and prints { name, seconds, width, height, sound }
-//   node clip.mjs pieces <video> <base> [<stop>]
+//   node clip.mjs pieces <video> <base> [<stop> [<ms>]]
 //                                         <base>.0.webp, <base>.1.webp and on, each PIECE frames and there as soon as it's whole, with
 //                                         <base>.0.still.webp beside it for where that one ends, and prints { count } once all are there
 //
@@ -173,14 +173,33 @@ const sizeOf = (still) => {
   return [(bits & 0x3fff) + 1, ((bits >> 14) & 0x3fff) + 1];
 };
 
-// `stop` is a file the page puts there once nobody watches (clip.js).
-export async function pieces(from, base, stop = "") {
+// `stop` is a file the page puts there once nobody watches (clip.js). With `within` it ends after about that many milliseconds, with
+// { count: null } while there's more to make, and the next run goes on from there.
+export async function pieces(from, base, stop = "", within = Infinity) {
   const known = await read(`${base}.count.json`);
   if (known) return known;
+  let count = 0;
+  if (within < Infinity) while (existsSync(`${base}.${count}.webp`)) count++;
+  const since = Date.now(),
+    skips = (count * PIECE) / FPS;
+  let isCut = false;
   const child = spawn(
     program("ffmpeg"),
     [
-      ...["-v", "error", ...ONLY_FILES, "-t", `${MOST_S}`, "-i", `file:${from}`, "-an", "-vf", `fps=${FPS},${fit}`],
+      ...[
+        "-v",
+        "error",
+        ...ONLY_FILES,
+        "-ss",
+        `${skips}`,
+        "-t",
+        `${MOST_S - skips}`,
+        "-i",
+        `file:${from}`,
+        "-an",
+        "-vf",
+        `fps=${FPS},${fit}`,
+      ],
       ...["-c:v", "libwebp", "-quality", "80", "-compression_level", "1", "-f", "image2pipe", "pipe:1"],
     ],
     { windowsHide: true, stdio: ["ignore", "pipe", "inherit"] },
@@ -188,8 +207,7 @@ export async function pieces(from, base, stop = "") {
   const over = new Promise((done, fail) => child.on("error", fail).on("close", done));
   over.catch(() => {}); // It's waited for once there's nothing more to read.
   let had = Buffer.alloc(0),
-    stills = [],
-    count = 0;
+    stills = [];
   const put = async () => {
     const [width, height] = sizeOf(stills[0]);
     // One that's there already is the same, and Herdr may have it open, which on Windows it couldn't be replaced under.
@@ -199,7 +217,12 @@ export async function pieces(from, base, stop = "") {
     }
     count++;
     stills = [];
-    if (!existsSync(stop)) return;
+    if (!existsSync(stop)) {
+      if (Date.now() - since < within) return;
+      isCut = true;
+      child.kill();
+      return;
+    }
     child.kill();
     throw new Error("nobody watches it any more");
   };
@@ -211,6 +234,7 @@ export async function pieces(from, base, stop = "") {
       stills.push(Buffer.from(had.subarray(0, size)));
       had = had.subarray(size);
       if (stills.length === PIECE) await put();
+      if (isCut) return { count: null };
     }
   }
   if (stills.length) await put();
@@ -221,9 +245,9 @@ export async function pieces(from, base, stop = "") {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(realpathSync(process.argv[1])).href) {
-  const [what, from, to, stop] = process.argv.slice(2);
+  const [what, from, to, stop, within] = process.argv.slice(2);
   try {
-    console.log(JSON.stringify(await { first, pieces }[what](from, to, stop)));
+    console.log(JSON.stringify(await { first, pieces }[what](from, to, stop, within ? Number(within) : undefined)));
   } catch (e) {
     console.error(`clip.mjs: ${e?.message ?? e}`);
     process.exitCode = 1;

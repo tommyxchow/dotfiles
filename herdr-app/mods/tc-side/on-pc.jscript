@@ -1,0 +1,30 @@
+// Starts on-pc.mjs in Windows with no window of its own, for shared/where.js, as `wscript //E:JScript on-pc.jscript <request>`.
+// Herdr gives a program started that way no environment at all, and Node doesn't start without one. So this makes it first, from where
+// Windows keeps it. It runs in Windows' own script host, whose JavaScript is that of 1999: no `const`, no JSON.
+var shell = new ActiveXObject("WScript.Shell"),
+  env = shell.Environment("Process"),
+  read = function (key) {
+    try {
+      return shell.RegRead("HKLM\\SOFTWARE\\Microsoft\\" + key);
+    } catch (e) {
+      return "";
+    }
+  },
+  path = [],
+  sets = ["Volatile", "System", "User"];
+env("SystemRoot") = env("windir") = read("Windows NT\\CurrentVersion\\SystemRoot");
+env("SystemDrive") = env("SystemRoot").slice(0, 2);
+env("ProgramFiles") = read("Windows\\CurrentVersion\\ProgramFilesDir");
+env("ProgramFiles(x86)") = read("Windows\\CurrentVersion\\ProgramFilesDir (x86)");
+env("ProgramData") = shell.ExpandEnvironmentStrings(read("Windows NT\\CurrentVersion\\ProfileList\\ProgramData"));
+for (var i = 0; i < sets.length; i++)
+  for (var all = new Enumerator(shell.Environment(sets[i])); !all.atEnd(); all.moveNext()) {
+    var at = all.item().indexOf("=", 1),
+      name = all.item().slice(0, at),
+      value = shell.ExpandEnvironmentStrings(all.item().slice(at + 1));
+    if (name.toLowerCase() === "path") path.push(value);
+    else env(name) = value;
+  }
+env("Path") = path.join(";");
+var here = WScript.ScriptFullName.replace(/[^\\]*$/, "");
+WScript.Quit(shell.Run('node "' + here + 'on-pc.mjs" "' + WScript.Arguments(0) + '"', 0, true));

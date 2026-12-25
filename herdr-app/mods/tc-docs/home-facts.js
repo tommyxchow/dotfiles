@@ -1,10 +1,11 @@
 // What Home shows that isn't the sidebar's to tell: the last weeks' commits, and what the budget is at, for the ring at the sidebar's foot.
 // It asks only while a page is on screen, and keeps the last answer so the next page draws whole at once.
 
-import { appHome, exec, home, shared } from "herdr";
+import { exec, home, shared } from "herdr";
 import { setShared, spaces, terminals } from "./shared/one-read.js";
 import { dayOf } from "./shared/activity.js";
 import { daysAgo } from "./shared/format.js";
+import { helper } from "./shared/where.js";
 import { firstMonday } from "./home-grid.js";
 import { BUDGET, SPENT, budgetOf, limitsIn, mondayOf, periodOf } from "./shared/usage.js";
 
@@ -113,10 +114,8 @@ export class HomeData {
           .filter((s) => s.folder && !s.machine)
           .map((s) => s.folder),
       ]);
-    const found = await this.ask(
-      "commits",
-      [`${appHome()}/mods/tc-docs/commits.mjs`, String(firstMonday(now)), ...folders],
-      COMMITS_LIMIT,
+    const found = await this.ask("commits", () =>
+      helper("tc-docs/commits.mjs", [String(firstMonday(now)), ...folders], { timeout: COMMITS_LIMIT }),
     );
     keep("commits-next", Date.now() + COMMITS_MS);
     if (found) keep("commits-at", now);
@@ -132,8 +131,11 @@ export class HomeData {
       last = this.kept[every],
       name = `spend-${every}`;
     const cost = async (days) =>
-      (await this.ask("spend", [`${home()}/.local/bin/token-spend`, String(days), "--json"], SPEND_LIMIT))?.dollars ??
-      null;
+      (
+        await this.ask("spend", () =>
+          exec("node", [`${home()}/.local/bin/token-spend`, String(days), "--json"], { timeout: SPEND_LIMIT }),
+        )
+      )?.dollars ?? null;
     let before = days === 1 ? 0 : last?.from === from && last.day === day ? last.before : null;
     const all = before === null ? await cost(days) : null,
       today = before === null && all === null ? null : await cost(1);
@@ -152,10 +154,10 @@ export class HomeData {
   }
 
   // What a script printed, or null, with each reason it couldn't logged once.
-  async ask(name, args, timeout) {
+  async ask(name, start) {
     let why;
     try {
-      const { code, stdout, stderr } = await exec("node", args, { timeout });
+      const { code, stdout, stderr } = await start();
       if (code === 0) return JSON.parse(stdout);
       why = String(stderr).trim().split("\n")[0];
     } catch (err) {

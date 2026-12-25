@@ -6,7 +6,7 @@
 // Each strip over a pane says where it is at the second release (tc-pane), since Herdr tells no mod how a tab is split. What the
 // split is follows from those. `pane.resize` then moves each border by what it's off, as a drag would.
 
-import { exec, layout, run, settings } from "herdr";
+import { layout, run, settings } from "herdr";
 import { GAP_PX, apart } from "./gaps.js";
 import { NEXT, windowTall } from "./motion.js";
 import {
@@ -18,6 +18,7 @@ import {
   lightsRoom,
   resizeSidebar,
 } from "./sidebar.js";
+import { onPc } from "./where.js";
 
 // As in Herdr's main layout.
 export const DEFAULT_PANEL_WIDTH = 368;
@@ -188,7 +189,7 @@ export function edgeReleased({ click_count, position, bounds }, cx) {
 // A notice's card is small and says itself when it's pressed (`onCard`).
 async function isCovered() {
   try {
-    const { code, stdout } = await exec("herdr-app", ["status"], { timeout: STATUS_MS });
+    const { code, stdout } = await onPc("herdr-app", ["status"], { timeout: STATUS_MS });
     return code === 0 && JSON.parse(stdout).overlays.some((name) => name !== "tc-notice");
   } catch {
     return false;

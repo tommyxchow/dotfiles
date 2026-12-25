@@ -4,13 +4,14 @@
 // there. Then it pastes them behind the draft and sends both. It also goes by the keys alone, so a box emptied with Esc or Ctrl+W
 // waits like a full one. So this looks in the box first: what a draft holds up waits here, and only an empty box gets it.
 
-import { appHome, exec, hc, run, shared } from "herdr";
+import { exec, hc, run, shared } from "herdr";
 import { setShared, terminals } from "./one-read.js";
 import { textButton } from "./buttons.js";
 import { textPx } from "./lines.js";
 import { TEXT } from "./look.js";
 import { keyless, sendFailure } from "./send.js";
 import { tipOn } from "./tip.js";
+import { helper, machineOf, onIts } from "./where.js";
 
 const LONGEST_MS = 600_000;
 
@@ -39,7 +40,7 @@ const LOOK_AT_MS = 2000,
 const BEHIND_MS = 40_000;
 export const boxOf = async (address) => {
   try {
-    const { code, stdout } = await exec("node", [`${appHome()}/mods/tc-side/finish.mjs`, "box", address], {
+    const { code, stdout } = await helper("tc-side/finish.mjs", ["box", address], {
       timeout: LOOK_MS,
     });
     return code === 0 ? stdout.trim() : "unknown";
@@ -178,10 +179,10 @@ export async function hasArrived(address, { text, since, last, until = 0 }, cx) 
     const isOver = Date.now() >= over;
     let got = null;
     try {
-      const { code, stdout } = await exec(
-        "node",
-        [`${appHome()}/mods/tc-side/finish.mjs`, "arrived", address, String(since), keyless(text)],
-        { timeout: LOOK_MS },
+      const { code, stdout } = await helper(
+        "tc-side/finish.mjs",
+        ["arrived", onIts(address), String(since), keyless(text)],
+        { timeout: LOOK_MS, on: machineOf(address) },
       );
       if (code === 0) got = stdout.trim();
     } catch {}

@@ -2,9 +2,10 @@
 // asks GitHub for, and its last words. With no card open nothing is asked. The one whose card opens comes first and then the others
 // on the page, since the pointer going on to them has their cards up at once.
 
-import { appHome, exec, hc } from "herdr";
+import { hc } from "herdr";
 import { DOC_FOLDERS } from "./shared/docs-page.js";
 import { lastWords } from "./shared/last-words.js";
+import { helper } from "./shared/where.js";
 
 // A CI run's jobs take minutes, and each look is a call to GitHub.
 const RUN_MS = 30_000,
@@ -121,11 +122,9 @@ export class Looks {
   async ask(agents) {
     let why;
     try {
-      const { code, stdout, stderr } = await exec(
-        "node",
-        [`${appHome()}/mods/tc-docs/look.mjs`, JSON.stringify(agents)],
-        { timeout: LIMIT_MS },
-      );
+      const { code, stdout, stderr } = await helper("tc-docs/look.mjs", [JSON.stringify(agents)], {
+        timeout: LIMIT_MS,
+      });
       if (code === 0) return JSON.parse(stdout);
       why = String(stderr).trim().split("\n")[0];
     } catch (err) {

@@ -5,7 +5,7 @@
 // pieces are open at once, however long it is: the one that shows and the one after. It stops by itself where nobody sees it, in a page
 // that's scrolled away or a window that's minimized.
 
-import { appHome, exec, theme, window } from "herdr";
+import { appHome, theme, window } from "herdr";
 import * as fs from "fs/promises";
 import { View, div, image, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
@@ -14,19 +14,23 @@ import { figures } from "./shared/figures.js";
 import { TEXT, dress, lookOf, raised } from "./shared/look.js";
 import { isStill } from "./shared/motion.js";
 import { openOrSay } from "./shared/open-file.js";
+import { helperOnPc, linux, seenOnPc } from "./shared/where.js";
 import { FPS, MOST_S, PIECE, lengthOf } from "./clip-size.js";
 
 const PIECE_MS = (1000 * PIECE) / FPS,
   LOOKS_MS = 60, // How often it's looked for a piece that isn't made yet.
   MAKES_MS = 180_000,
+  RUN_MS = 15_000, // With a Linux behind the window a run ends after 25 seconds, so it takes several (where.js).
   HOME = () => appHome().replace(/\\/g, "/"),
-  SCRIPT = () => `${HOME()}/mods/tc-docs/clip.mjs`;
+  SCRIPT = "tc-docs/clip.mjs";
 const PLAY = 64,
   INSET = 12;
 
 // A video's first frame as a picture for the page, in a folder of Herdr's, and what's known of the video.
 export async function firstFrame(path, folder) {
-  const { code, stdout } = await exec("node", [SCRIPT(), "first", path, `${HOME()}/${folder}`], { timeout: 40_000 });
+  const { code, stdout } = await helperOnPc(SCRIPT, ["first", seenOnPc(path), `${HOME()}/${folder}`], {
+    timeout: 40_000,
+  });
   if (code !== 0) return null;
   const { name, width, height, ...clip } = JSON.parse(stdout);
   return { path: `${folder}/${name}`, size: { width, height }, clip: { ...clip, file: path } };
@@ -154,11 +158,17 @@ export class Clip extends View {
     const base = `${HOME()}/${this.base}`;
     cx.spawn(async (cx) => {
       let failed = false;
-      const making = exec("node", [SCRIPT(), "pieces", this.clip.file, base, this.stop], { timeout: MAKES_MS }).then(
-        ({ code, stdout }) => {
-          if (code === 0) this.count = JSON.parse(stdout).count;
-          else failed = true;
-        },
+      const run = ["pieces", seenOnPc(this.clip.file), base, this.stop, ...(linux() ? [String(RUN_MS)] : [])];
+      const more = async () => {
+        for (;;) {
+          const { code, stdout } = await helperOnPc(SCRIPT, run, { timeout: MAKES_MS });
+          if (code !== 0) return (failed = true);
+          this.count = JSON.parse(stdout).count;
+          if (this.count !== null) return;
+        }
+      };
+      const making = more().then(
+        () => {},
         () => {
           failed = true;
         },

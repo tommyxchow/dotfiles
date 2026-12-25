@@ -6,6 +6,7 @@ import * as fs from "fs/promises";
 import { isDark } from "./look.js";
 import { hash, resolvePath, imageSize, isLightCopy, isVideo } from "./markdown.js";
 import { SLOW } from "./skeleton.js";
+import { readFile } from "./where.js";
 
 // Pages share each job. One that closes stops its script midway and the job never ends, so another
 // page waits for it only this long and then does it itself.
@@ -76,7 +77,7 @@ export function imageCopier(name, keeps = () => [], video = null) {
     const light = path.replace(/\.png$/i, "-light$&");
     if (light === path || !size) return null;
     try {
-      const bytes = await fs.readFile(light),
+      const bytes = await readFile(light),
         its = isLightCopy(bytes) && imageSize(bytes);
       return its?.width === size.width && its.height === size.height ? await put(light, bytes, ".png", sleep) : null;
     } catch {
@@ -95,7 +96,7 @@ export function imageCopier(name, keeps = () => [], video = null) {
       return found;
     }
     if (!ext) return null;
-    const bytes = await fs.readFile(path),
+    const bytes = await readFile(path),
       size = imageSize(bytes);
     if (size) sizes.set(path, size);
     sized(size);

@@ -117,7 +117,6 @@ import {
   exec,
   home,
   readTextFile,
-  watchFolder,
   theme,
   settings,
   window,
@@ -141,6 +140,7 @@ import {
   lineNow,
   lineRange,
   editorCommand,
+  wslAddress,
   LIMITS,
 } from "./files.js";
 import {
@@ -227,6 +227,7 @@ import { NamePeek } from "./name-peek.js";
 import { SideList } from "./side-list.js";
 import { WhoWrote } from "./who-wrote.js";
 import { chooses, copiesPlainly } from "./shared/pretty.js";
+import { linux, openOnPc, watchFolder } from "./shared/where.js";
 
 // The panels share data in one VM, but their host tasks belong to separate copies.
 const scans = (globalThis[Symbol.for("herdr.repoStatus.v2")] ??= new Map());
@@ -997,7 +998,7 @@ export default class Files extends View {
     cx.spawn(async (cx) => {
       try {
         while (this.context === context && context.watch === watch) {
-          watch.pending = watchFolder(root);
+          watch.pending = watchFolder(root, watch);
           const paths = await watch.pending;
           this.noteTouched(context, root, paths);
           if (paths.length && context.watch === watch && this.current(context)) {
@@ -2134,10 +2135,13 @@ export default class Files extends View {
   openInEditor(cx) {
     const file = this.file;
     if (!file || this.onOf(file)) return;
-    const { cmd, args } = editorCommand(file.abs, this.selectedLine() ?? file.line, onWindows());
+    const line = this.selectedLine() ?? file.line,
+      { cmd, args } = editorCommand(file.abs, line, onWindows()),
+      distro = linux();
     this.launchError = null;
     cx.spawn(async (cx) => {
       try {
+        if (distro) return await openOnPc(wslAddress(distro, file.abs, line));
         const r = await exec(cmd, args, { cwd: file.here ? file.abs.replace(/[\\/][^\\/]*$/, "") : this.root });
         if (r.code !== 0) throw new Error((r.stderr || r.stdout).trim() || `It ended with code ${r.code}.`);
       } catch (e) {

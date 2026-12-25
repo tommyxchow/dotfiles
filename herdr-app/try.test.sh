@@ -198,6 +198,15 @@ else
 fi
 try down "$dir" >/dev/null 2>&1
 
+# What try-safe hands our scripts that run outside the window.
+try up "$dir" >/dev/null 2>&1
+if [ -s "$dir/core" ] && [ "$(cat "$home/mods/try-safe/core.js")" = "export const core = \"$(cat "$dir/core")\";" ]; then
+  pass "a window has its own core's name"
+else
+  fail "no core's name in the window's home: $(cat "$home/mods/try-safe/core.js")"
+fi
+try down "$dir" >/dev/null 2>&1
+
 # As idle.mjs leaves it.
 opened="$(wc -l < "$tmp/opened")"
 printf 1798138800 > "$dir/closed"
@@ -223,6 +232,20 @@ if out="$(TRY_SIZE='1920 by 2160' try up "$dir" 2>&1)" || [ "$(wc -l < "$tmp/ope
 else
   pass "a TRY_SIZE that isn't one opens no window"
 fi
+
+# With a Linux behind it, a window is judged from out here, also once it didn't answer. The judge here only says it looked.
+cp "$home/settings.json" "$tmp/home-settings-kept"
+printf '{ "font_size": 14, "wsl": "Tux" }\n' > "$home/settings.json"
+TRY_LOOK=0.3 try up "$dir" >/dev/null 2>&1
+printf 'import { appendFileSync } from "node:fs"; appendFileSync(process.env.HERDR_APP_HOME + "/judged", "x");\n' > "$home/mods/try-safe/idle.mjs"
+judged() { rm -f "$home/judged"; local end=$((SECONDS + 20)); until [ -s "$home/judged" ]; do [ "$SECONDS" -lt "$end" ] || return 1; sleep 0.1; done; }
+if judged && mv "$tmp/open" "$tmp/open-late" && sleep 1 && mv "$tmp/open-late" "$tmp/open" && judged; then
+  pass "a window with a Linux behind is still judged after it didn't answer for a while"
+else
+  fail "nobody judges a window with a Linux behind: $(cat "$dir/idle.log" 2>/dev/null)"
+fi
+try down "$dir" >/dev/null 2>&1
+cp "$tmp/home-settings-kept" "$home/settings.json"
 
 mkdir -p "$tmp/demo"
 TRY_FOLDER="$tmp/demo" try up "$dir" >/dev/null 2>&1

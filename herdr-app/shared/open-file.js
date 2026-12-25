@@ -6,10 +6,10 @@
 
 import { exec, home, notify, run, window } from "herdr";
 import { setShared } from "./one-read.js";
-import * as fs from "fs/promises";
 import { pictureKind } from "./doc-images.js";
 import { openDoc, openPicture, slash } from "./docs-open.js";
 import { usesProgram } from "./outward.js";
+import { linux, openOnPc, readdir, seenOnPc } from "./where.js";
 
 const FILES_HANDOFF = "tc-files.open"; // What tc-files opens next (its takeHandoff).
 
@@ -75,14 +75,14 @@ export async function isMissing(path) {
   const bare = path.replace(/\/+$/, ""),
     at = bare.lastIndexOf("/") + 1;
   try {
-    return !(await fs.readdir(bare.slice(0, at))).some((name) => sameName(name) === sameName(bare.slice(at)));
+    return !(await readdir(bare.slice(0, at) || "/")).some((name) => sameName(name) === sameName(bare.slice(at)));
   } catch (e) {
     return !isOutside(e);
   }
 }
 // Where a mod can't look, a program can still be started only in a folder.
 export const isFolder = (path) =>
-  fs.readdir(path).then(
+  readdir(path).then(
     () => true,
     (e) =>
       isOutside(e) &&
@@ -108,6 +108,13 @@ async function howOnMac(path) {
   return usesProgram(real) || pictureKind(real) ? [real] : ["-R", path];
 }
 export async function openOutside(path, isDir = false, platform = window()?.platform) {
+  if (linux()) {
+    if (path.includes("\\")) return `Windows can't open a file with a backslash in its name`; // It would take that for a folder.
+    return openOnPc(seenOnPc(path).replaceAll("/", "\\")).then(
+      () => null,
+      () => `Nothing on this computer opens ${nameOf(path)}`,
+    );
+  }
   const file = quoted(isDir ? `${path.replace(/\/+$/, "")}/` : path);
   const [cmd, args] =
     platform === "windows"

@@ -397,7 +397,7 @@ copy_mod() {
 # mods open and copy, and Herdr's settings and keys turn
 # off what a terminal copies by itself. Run each time the window opens, since a check can put its own layout in.
 make_safe() {
-  mkdir -p "$1/mods/try-safe" "$1/try-safe" && cp "$here"/try-safe/*.js* "$here/try-safe/idle.mjs" "$here/try.sh" "$here/windows.mjs" "$1/mods/try-safe/" && node "$here/try-home.mjs" "$1"
+  mkdir -p "$1/mods/try-safe/shared" "$1/try-safe" && cp "$here/shared/where.js" "$1/mods/try-safe/shared/" && cp "$here"/try-safe/*.js* "$here/try-safe/idle.mjs" "$here/try.sh" "$here/windows.mjs" "$1/mods/try-safe/" && node "$here/try-home.mjs" "$1"
 }
 
 # Opens the window of folder $1, whose home is $2, once it's this one's turn.
@@ -417,6 +417,7 @@ open_window() {
     # Never open without a name: an empty one is the person's core.
     HC_SESSION="$(core_of "$dir")" || return 1
     export HC_SESSION
+    printf 'export const core = "%s";\n' "$HC_SESSION" > "$home/mods/try-safe/core.js" || return 1
     if [ -z "${TRY_GITHUB:-}" ]; then
       # A folder that isn't there, so gh is signed out and stops before it asks.
       unset GH_TOKEN GITHUB_TOKEN GH_ENTERPRISE_TOKEN GITHUB_ENTERPRISE_TOKEN GH_HOST
@@ -433,7 +434,24 @@ open_window() {
     # down never stops a process that reused the pid.
     printf '%s %s\n' "$!" "$(settled_start "$!")" > "$dir/app.pid"
   fi
+  [ -z "$(jq -r '.wsl // empty' "$home/settings.json" 2>/dev/null)" ] || look_from_here "$home" </dev/null >>"$dir/idle.log" 2>&1 &
   printf 'opening the window (log: %s)\n' "$dir/app.log"
+}
+# Judges whether window $1 is unused, as try-safe does in any other one (its main.js says why not there).
+look_from_here() {
+  local mine missed=0
+  mine="$(cat "$1/../app.pid" 2>/dev/null)"
+  # A busy PC has a window that answers late, or not every time, so only one that's closed or silent for five minutes is given up.
+  while [ "$missed" -lt 10 ]; do
+    sleep "${TRY_LOOK:-30}"
+    [ "$(cat "$1/../app.pid" 2>/dev/null)" = "$mine" ] || return 0
+    if window_up "$1"; then
+      missed=0
+      HERDR_APP_HOME="$1" node "$1/mods/try-safe/idle.mjs" "$(cat "$1/try-safe/seen" 2>/dev/null || echo 0)"
+    else
+      missed=$((missed + 1))
+    fi
+  done
 }
 
 cmd_up() {

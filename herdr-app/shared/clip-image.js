@@ -3,6 +3,7 @@
 
 import { appHome, exec, window } from "herdr";
 import * as fs from "fs/promises";
+import { onPc, seenOnPc } from "./where.js";
 
 // Both read the file and put it there as a PNG, which keeps its see-through parts and which browsers, chat
 // and office apps take. Windows also gets a plain bitmap, for older apps, and is asked to keep both once this ends.
@@ -31,11 +32,11 @@ function run([path]) {
 }`;
 const runs = (platform, windows, mac, ...args) =>
   platform === "windows"
-    ? exec("powershell", ["-NoProfile", "-STA", "-Command", windows], { timeout: 15000 })
+    ? onPc("powershell", ["-NoProfile", "-STA", "-Command", windows], { timeout: 15000 })
     : exec("osascript", ["-l", "JavaScript", "-e", mac, ...args], { timeout: 15000 });
 
 export async function copyPicture(path, platform = window()?.platform) {
-  const { code, stderr } = await runs(platform, forWindows(path), FOR_MAC, path);
+  const { code, stderr } = await runs(platform, forWindows(seenOnPc(path)), FOR_MAC, path);
   if (code !== 0) throw new Error(stderr.trim().split("\n")[0] || `It ended with code ${code}.`);
 }
 

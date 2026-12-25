@@ -32,6 +32,9 @@ registerHooks({
     if (specifier === "fs/promises" && /\/tc-docs\/(saved-docs|clip)\.js/.test(context.parentURL)) {
       return { url: `${fakes}fs-at-once.mjs`, shortCircuit: true };
     }
+    if (specifier === "process" && /\/where\.js/.test(context.parentURL)) {
+      return { url: `${fakes}process.mjs`, shortCircuit: true };
+    }
     if (specifier.startsWith("./shared/") && [modsDir, partsDir].some((dir) => context.parentURL?.startsWith(dir))) {
       return { url: new URL(specifier.slice("./shared/".length), sharedDir).href, shortCircuit: true };
     }

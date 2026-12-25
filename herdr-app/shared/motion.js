@@ -12,6 +12,7 @@ import { asksFor, draws, drew } from "./stalls.js";
 import { followCodeFont } from "./code-font.js";
 import { drawnBy } from "./counted.js";
 import { CUT, failed, kindOf } from "./error-log.js";
+import { onPc } from "./where.js";
 import { panelIn } from "./panel-in.js";
 import "./fresh-engine.js"; // Every panel has this file, so each load of one is counted there.
 
@@ -130,7 +131,7 @@ async function askOnce() {
   try {
     if (window()?.platform === "windows") {
       // "Animation effects" in Windows' settings is one bit of this mask.
-      const { stdout } = await exec("reg", ["query", "HKCU\\Control Panel\\Desktop", "/v", "UserPreferencesMask"], {
+      const { stdout } = await onPc("reg", ["query", "HKCU\\Control Panel\\Desktop", "/v", "UserPreferencesMask"], {
         timeout: 5000,
       });
       const mask = /REG_BINARY\s+([0-9A-F]{10,})/i.exec(stdout ?? "")?.[1];

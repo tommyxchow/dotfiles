@@ -1,7 +1,7 @@
 // node --test herdr-app/mods/tc-files/files.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { rankFiles, parseGrep, grepPlan, lineNow, editorCommand } from "./files.js";
+import { rankFiles, parseGrep, grepPlan, lineNow, editorCommand, wslAddress } from "./files.js";
 
 const REPO = [
   "README.md",
@@ -93,6 +93,7 @@ test("search splits those files into batches that fit on a command line, keeping
 test("VS Code opens the file at the line, with the Windows launcher named in full", () => {
   assert.deepEqual(editorCommand("C:/repo/a b.ts", 12, true), { cmd: "code.cmd", args: ["-g", "C:/repo/a b.ts:12"] });
   assert.deepEqual(editorCommand("/repo/a.ts", null, false), { cmd: "code", args: ["-g", "/repo/a.ts"] });
+  assert.equal(wslAddress("Tux", "/home/me/a b&c.ts", 12), "vscode://vscode-remote/wsl+Tux/home/me/a%20b%26c.ts:12");
 });
 
 test("a line is found again after its file changed above it, below it, on both sides and right on it", () => {

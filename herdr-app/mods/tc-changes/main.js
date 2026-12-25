@@ -226,7 +226,6 @@ import {
   exec,
   home,
   readTextFile,
-  watchFolder,
   theme,
   settings,
   window,
@@ -396,6 +395,7 @@ import { Widths } from "./shared/widths.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { ROWS, bar } from "./shared/skeleton.js";
 import { Waits, codeBars, rowBars } from "./shared/waits.js";
+import { watchFolder } from "./shared/where.js";
 
 // No gap open, in a file's diff (or none yet).
 const closedGaps = (path = null) => ({ path, base: null, old: [], keys: new Set() });
@@ -2949,7 +2949,7 @@ export default class Changes extends View {
     cx.spawn(async (cx) => {
       try {
         while (this.planWatch === watch) {
-          watch.pending = watchFolder(dir);
+          watch.pending = watchFolder(dir, watch);
           const paths = await watch.pending;
           const relevant = file ? paths.some((p) => same(p, file) || same(p, dir)) : paths.length > 0;
           for (const plan of [...(this.planNames?.others.keys() ?? [])])
@@ -3037,7 +3037,7 @@ export default class Changes extends View {
     cx.spawn(async (cx) => {
       try {
         while (this.context === context && context.watch === watch) {
-          watch.pending = watchFolder(root);
+          watch.pending = watchFolder(root, watch);
           const paths = await watch.pending;
           this.noteChanged(context, root, paths);
           if (paths.length && context.watch === watch && this.current(context)) {

@@ -3,6 +3,7 @@
 
 import { exec, window } from "herdr";
 import { tell, told } from "./tell.js";
+import { onPc } from "./where.js";
 
 // HQ is on autopilot, so the person is away or asleep: what comes in waits in the Inbox with no sound and no notification. The Inbox
 // says so, since it reads HQ's folder (mods/tc-side/inbox.js).
@@ -38,7 +39,7 @@ export async function isBack() {
   const how = IDLE[window()?.platform];
   if (!told(AWAY)?.byItself || !how) return false;
   try {
-    const { code, stdout } = await exec(...how, { timeout: 15000 });
+    const { code, stdout } = await onPc(...how, { timeout: 15000 });
     return code === 0 && /^\d+$/.test(stdout.trim()) && Number(stdout) < THERE_S;
   } catch {
     return false;
@@ -80,7 +81,7 @@ export async function tellOutside(title, body = "", isHere = false) {
   try {
     const { code, stderr } =
       platform === "windows"
-        ? await exec("powershell", ["-NoProfile", "-NonInteractive", "-Command", forWindows(...words)], {
+        ? await onPc("powershell", ["-NoProfile", "-NonInteractive", "-Command", forWindows(...words)], {
             timeout: 15000,
           })
         : platform === "macos"

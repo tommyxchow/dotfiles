@@ -1,7 +1,8 @@
 // The close-ups of the pins and areas in the comments of one send, which tc-docs/close-up.mjs cuts from their pictures.
 
-import { appHome, exec, writeTextFile } from "herdr";
+import { appHome, writeTextFile } from "herdr";
 import { resolvePath } from "./markdown.js";
+import { helperOnPc, seenOnPc } from "./where.js";
 
 const LIMIT_MS = 20_000; // For all of one send's, which take about a second.
 const homeOf = () => appHome().replace(/\\/g, "/");
@@ -9,7 +10,7 @@ const homeOf = () => appHome().replace(/\\/g, "/");
 // What it takes to cut one: the copy of the picture that was on screen, and the picture itself, `src` in the doc at `path`.
 export const pinOf = ({ id, on: { spot } }, path, src = spot.src) => ({
   id,
-  files: [`${homeOf()}/docs-images/${spot.file}`, resolvePath(src, path)],
+  files: [`${homeOf()}/docs-images/${spot.file}`, seenOnPc(resolvePath(src, path) ?? "")],
   x: spot.x,
   y: spot.y,
   area: spot.area,
@@ -29,7 +30,7 @@ export async function closeUps(pins) {
       await writeTextFile(file, asks, null);
       asks = file;
     }
-    const { code, stdout, stderr } = await exec("node", [`${home}/mods/tc-docs/close-up.mjs`, asks], {
+    const { code, stdout, stderr } = await helperOnPc("tc-docs/close-up.mjs", [asks], {
       timeout: LIMIT_MS,
     });
     if (stderr?.trim()) console.log(`tc-docs: ${stderr.trim()}`);

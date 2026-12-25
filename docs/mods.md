@@ -48,6 +48,13 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   which cuts the close-up in headless Chrome as it's sent and reads the panels and marks `picture.mjs` notes in a picture it draws.
   `ink.js` turns a hand's moves into a line, for the page and for the close-up alike, and `pen.js` draws it. While the button is down only `Pen`
   is drawn again, a small view that holds just the ink, so keep anything that follows the pen in there and out of the page's own draw.
+- **A program or a file goes through `shared/where.js`, never through `exec("node", …)` or the `process` module.** "This computer" can be
+  a Linux inside Windows (`wsl` in Herdr's settings), which can't start a script by its path in Windows. `helper` runs one of our scripts
+  where the sessions are, or on another machine with `on`, and `onPc` runs what's about the screen, the clipboard or the whole PC in Windows.
+  Herdr's `process.run` shows a console window for a moment, so `onPc` starts everything through `tc-side/on-pc.jscript`, which has none.
+  `test/new-windows.ps1` counts the windows a start shows.
+  `watchFolder` is there too, since Windows is told nothing of a change in a Linux and Herdr's own then waits forever. Give each loop
+  an object of its own as `mine`, which remembers when it last looked.
 - **Which questions need me is `answers().waiting` in `tc-side/inbox.js`**, and every count, notice and dot follows it. It leaves out what's live
   already and what's set aside (`shared/at-rest.js`). The walk through the rest is plain data in `shared/tour.js`: the Docs page keeps where
   it is, and the sidebar still keeps and sends every answer. `herdr-app do tc-docs.tour` starts it.
