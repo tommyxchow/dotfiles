@@ -95,7 +95,10 @@ case "$verb" in */check-runs/*) verb=${verb%/annotations}; [ -e "$FAKE/notes-${v
 esac
 case "$verb" in list | */actions/runs) ;; *) looks=others count=others-n ;; esac
 read -r n <"$FAKE/$count"; n=$((n + 1)); echo "$n" >"$FAKE/$count"
-while [ ! -e "$FAKE/$looks/$n.json" ]; do n=$((n - 1)); done
+while [ ! -e "$FAKE/$looks/$n.json" ]; do
+  [ "$n" -gt 1 ] || exit 1  # A suite that was stopped has taken its folder along, and this would look on forever.
+  n=$((n - 1))
+done
 read -r said <"$FAKE/$looks/$n.json"
 [ "$said" != hang ] || { echo $$ >>"$FAKE/hung"; exec sleep 300; }
 [ "$said" != fail ] || { echo "gh: HTTP 502" >&2; exit 1; }
