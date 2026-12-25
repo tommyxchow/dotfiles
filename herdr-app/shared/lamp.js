@@ -60,6 +60,7 @@ const LINE = {
     toward: { dark: ["#ffffff", 0.25], light: ["#000000", 0.18] },
   },
   STEPS = 6; // Each side in this many pieces, soft at both ends: one straight fade showed as an edge where it stopped.
+const SWELLS = 0.8; // How much of the red comes over itself at the top of a swell.
 const soft = (share) => share * share * (3 - 2 * share);
 function litLine(t, color, wide) {
   const name = themeOf(t),
@@ -92,15 +93,16 @@ function litLine(t, color, wide) {
   ];
 }
 
-// `on` is whether there's a light at all, `needs` whether it's the red, `wide` how wide what it hangs over is, and `up` how far over its box's top it hangs.
-export function lamp(t, id, { on, needs, wide, up = 0, line = !up, comes = COMES }, now = Date.now()) {
+// `on` is whether there's a light at all, `needs` whether it's the red, `wide` how wide what it hangs over is, `up` how far over its box's top it hangs, `line` whether
+// its edge is lit too, and `swell` how far up the red has come for something new, from 0 to 1 (tc-side/swell.js).
+export function lamp(t, id, { on, needs, wide, up = 0, line = !up, swell = 0, comes = COMES }, now = Date.now()) {
   const { a, b, part: turned } = dayAt(now),
     far = Math.min(MOST, wide),
     tall = reach(wide);
   // All are drawn from the start, so none has to be made at the moment it shows.
-  const light = (name, shown) =>
+  const light = (name, shown, as = name) =>
     div()
-      .id(`${id}-${name}`)
+      .id(`${id}-${as}`)
       .absolute()
       .top(-up)
       .left(0)
@@ -126,7 +128,12 @@ export function lamp(t, id, { on, needs, wide, up = 0, line = !up, comes = COMES
     .overflow_hidden()
     .opacity(on ? 1 : 0)
     .transition("opacity", comes)
-    .children([light(a, needs ? 0 : 1 - turned), light(b, needs ? 0 : turned), light(RED.id, needs ? 1 : 0)]);
+    .children([
+      light(a, needs ? 0 : 1 - turned),
+      light(b, needs ? 0 : turned),
+      light(RED.id, needs ? 1 : 0),
+      light(RED.id, needs ? SWELLS * swell : 0, "swell"),
+    ]);
 }
 
 // ---- over a page and the row over it

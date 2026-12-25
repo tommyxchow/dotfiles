@@ -259,6 +259,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   day is near the red, the words over it read at 4.5 to 1 or more, and it turns in small steps, at most twenty an hour, that draw only the light. Small gray words that can stand in it take `underLamp`.
   Each light is a full-color picture, made once and stretched, and only how much of each one shows ever changes: Herdr draws a one-color svg anew at each size, which stopped the window for 430ms. A page and the row over it are two mods,
   so each draws its part of the one light, in a view of its own, from what `sayLight` says. Whoever sees first that the day has turned tells the others (`turnDay`).
+- **Something new that needs you brings the Inbox's red up once** (`tc-side/swell.js`), for under two seconds, in steps that draw only the light's own view. Never on a loop, and not with less motion asked for, in a hidden window or a folded sidebar. To stop it,
+  have its `look` return at once. Only the Inbox does it, since it's in sight on every page.
 - **To have something small change brightness for as long as it likes, turn a wheel behind a slot**: an svg whose strength goes up and down around it, seen through a box a few px tall, never looks like it turns, and `spin` is the only motion
   drawn without the panel around it. That holds in a panel's own view alone. The Inbox's embers glowed that way on 12/24 (`git log -- herdr-app/mods/tc-side/embers.js`).
 - **A scrolled page melts into its row** (`PageEdge` in `lamp.js`), with no line, and each page draws that edge and not itself as it leaves its top.

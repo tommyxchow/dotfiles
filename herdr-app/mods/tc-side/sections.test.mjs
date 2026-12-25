@@ -3432,6 +3432,48 @@ test("the last of two answers throws the confetti once both have gone and left t
   }
 });
 
+test("a new question brings the Inbox's red up once, and each step of that draws only the light", async (t) => {
+  const page = await moving(t),
+    { inbox } = page.side,
+    told = [];
+  host.state.window = { visible: true, active: true };
+  page.row("inbox-list");
+  const swells = () => style(page.row("inbox-swell"), "opacity");
+  assert.equal(swells(), 0, "what was there already doesn't");
+  inbox.swell.from = 0; // It has been open a while.
+  host.state.shared = {
+    ...host.state.shared,
+    "tc.docs.needs": [...needs, { ...needs[1], path: "C:/new.md", title: "New" }],
+  };
+  page.row("inbox-list");
+  assert.ok(inbox.swell.on);
+  t.mock.timers.tick(450);
+  assert.ok(swells() > 0.5);
+  inbox.swell.paint({ notify: (one) => told.push(one) });
+  assert.ok(inbox.parts.views.get("light").entity);
+  assert.deepEqual(told, [inbox.parts.views.get("light").entity]);
+  // Folded, the light has no view, and drawing none would be drawing the whole sidebar.
+  inbox.parts.views.delete("light");
+  inbox.swell.paint({ notify: (one) => told.push(one) });
+  assert.equal(told.length, 1);
+  t.mock.timers.reset();
+});
+
+test("all that turns the Inbox red is told apart by what it asks, and an answer that couldn't go is too", async (t) => {
+  const { inbox } = (await moving(t)).side,
+    [seen, carried] = [{ id: "r1" }, { id: "r2" }],
+    reds = (more) =>
+      inbox.reds({ stopped: [], groups: [], waiting: [], docs: [], wanted: [], requests: [], missed: [], ...more });
+  const doc = (ask) => reds({ docs: [{ path: "a.md", ask }] })[0].key;
+  assert.notEqual(doc("Choose."), doc("Choose again."));
+  assert.equal(reds({ missed: ["Your 1a didn't go."] }).length, 1);
+  assert.deepEqual(
+    reds({ wanted: [seen, carried], requests: [seen] }).map(({ isQuiet }) => isQuiet),
+    [false, true],
+  );
+  t.mock.timers.reset();
+});
+
 test("the light of the day comes back over the Inbox at once, since a fade there draws the whole sidebar at each step", async (t) => {
   const { row } = await moving(t);
   row("inbox-list");

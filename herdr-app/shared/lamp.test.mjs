@@ -80,6 +80,9 @@ test("the lamp is red while something needs you, else the light of the day, and 
   assert.deepEqual(Object.keys(between), ["midday", "golden"]);
   assert.ok(Math.abs(between.midday + between.golden - 1) < 1e-9);
   assert.deepEqual([isOn(draw({})), isOn(draw({ on: false }))], [true, false]);
+  const swell = (more) => style(findAll(draw(more), (one) => one.elementId === "w-swell")[0], "opacity");
+  assert.deepEqual([swell({ needs: true }), swell({ swell: 1 })], [0, 0], "and only red ever comes up");
+  assert.ok(swell({ needs: true, swell: 1 }) > swell({ needs: true, swell: 0.5 }));
   for (const one of pics(draw({})))
     assert.equal(style(one, "transition"), undefined, "a second of fading dropped frames");
 });
@@ -93,9 +96,9 @@ const ours = (name) => {
 };
 const channels = (color) => [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
 // The color of what's `x` and `y` px into something `wide`, with a light over it.
-function shineAt(light, name, x, y, wide, ground) {
+function shineAt(light, name, x, y, wide, ground, by = 1) {
   const far = Math.min(1500, wide),
-    much = strength(light, name) * along(x / far) * deep(y / reach(wide)),
+    much = strength(light, name) * by * along(x / far) * deep(y / reach(wide)),
     color = channels(colorAt(light[name], x / far));
   return color.map((one, i) => one * much + ground[i] * (1 - much));
 }
@@ -117,14 +120,18 @@ test("the headline catches some of the light over it, and every word that can st
       ];
     assert.equal(new Set([t.foreground, ...cases.map(([, color]) => color)]).size, cases.length + 1);
     // Every spot along it, on pages from half a window to a whole one, and in the sidebar at each of its widths.
-    const least = (light, words, wides, y, ground) =>
+    const least = (light, words, wides, y, ground, by) =>
       Math.min(
         ...wides.flatMap((wide) =>
           Array.from({ length: 40 }, (_, i) =>
-            contrast(channels(words), shineAt(light, name, (i / 40) * wide, y, wide, channels(ground))),
+            contrast(channels(words), shineAt(light, name, (i / 40) * wide, y, wide, channels(ground), by)),
           ),
         ),
       );
+    assert.ok(
+      least(RED, underLamp(t), [240, 480], 22, t.chrome, 1.8) >= 4.5,
+      `the Inbox's heading at the top of a swell in ${name}`,
+    );
     const PAGES = [600, 1000, 1500, 1900],
       SIDES = [240, 320, 480];
     for (const [light, color] of cases)
@@ -179,7 +186,7 @@ test("the edge it hangs from is lit with it, and never as far as a pane's round 
     assert.ok(line.length > 0);
     assert.equal(Math.min(...ends.map(([from]) => from)), 16, "starts where the sidebar's own lines do");
     assert.ok(Math.max(...ends.map(([, to]) => to)) <= wide - 32);
-    const sorted = ends.slice(0, line.length / 3).sort(([a], [b]) => a - b); // The three lights each have one.
+    const sorted = ends.slice(0, line.length / 4).sort(([a], [b]) => a - b); // Each of the four pictures has one.
     sorted.slice(1).forEach(([from], i) => assert.equal(from, sorted[i][1], "no gap and no overlap"));
   }
   // The page under its row has only the light, since the edge is over the row.

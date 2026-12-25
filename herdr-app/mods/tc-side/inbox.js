@@ -164,6 +164,7 @@ import { tipOn } from "./shared/tip.js";
 import { YOURS } from "./shared/work-states.js";
 import { dayKey, lamp, needsHue, reach, turnDay, underLamp } from "./shared/lamp.js";
 import { metal } from "./shared/metal.js";
+import { Swell } from "./swell.js";
 import { REVISIT, trade } from "./shared/row-end.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { job } from "./shared/stalls.js";
@@ -299,10 +300,17 @@ const titleLines = (title, room, ends) => {
   return two.first ? two : twoLines(title, TEXT, room - ends);
 };
 
+// Whether two of what waits ask the same in two places, like in a doc and on HQ's board.
+const asksSame = ({ ask }, one) => Boolean(ask && one.ask) && isAskedOn(ask, one.ask);
+
 export class Inbox {
   constructor(cx, persist, split = new Split(), told = () => {}) {
     this.persist = persist;
     this.confetti = new Confetti();
+    this.swell = new Swell((cx) => {
+      const own = this.parts.views.get("light")?.entity;
+      if (own) cx.notify(own);
+    }, told);
     this.parts = new RowViews(); // Its rows too, so what the pointer does to one draws that one.
     this.onList = onView(cx);
     this.inParts = false; // Whether this draw's rows can be views of their own.
@@ -656,7 +664,8 @@ export class Inbox {
     const open = stopped.length + waiting.length + docs.length,
       missed = [...this.answering.missed(groups).map(({ says }) => says), ...unsent.map(leftOver)],
       // What needs you in Your requests that nothing here is about. Home counts it too, so both say one number.
-      requests = uncarded(this.requested.in(this.asks, this.given, shared(NEEDS_DOCS)), [
+      wanted = this.requested.in(this.asks, this.given, shared(NEEDS_DOCS)),
+      requests = uncarded(wanted, [
         ...stopped.map(({ name }) => ({ kind: "agent", from: name })),
         // One you've answered too, till whoever asked it has taken it off, or its request would need you again from the press on.
         ...groups.flatMap((group) =>
@@ -692,6 +701,7 @@ export class Inbox {
       live,
       aside,
       open,
+      wanted,
       requests,
       missed,
       left: unsent,
@@ -1883,32 +1893,44 @@ export class Inbox {
     if (this.restsSaid !== undefined && said !== this.restsSaid) this.onList(() => {});
     this.restsSaid = said;
   }
+  // The questions and docs that wait on you, for what tells when one is new (`News` in rings.js).
+  comes({ groups, waiting, docs }) {
+    return [
+      ...groups.flatMap((group) =>
+        group.asks
+          .filter((ask) => waiting.includes(ask))
+          .map((ask) => ({
+            key: homeId(ask),
+            title: ask.title,
+            who: ask.who,
+            address: group.to.address,
+            ask,
+            path: ask.path,
+          })),
+      ),
+      // One doc can ask one thing and later another.
+      ...docs.map((doc) => ({
+        key: `doc ${doc.path} ${doc.ask}`,
+        title: doc.ask.replaceAll("`", ""),
+        path: doc.path,
+      })),
+    ];
+  }
   // What came in since the last look, which is also taken while the window is out of sight.
   ring() {
-    const { groups, waiting, docs } = this.answers();
-    this.rings.look(
-      [
-        ...groups.flatMap((group) =>
-          group.asks
-            .filter((ask) => waiting.includes(ask))
-            .map((ask) => ({
-              key: homeId(ask),
-              title: ask.title,
-              who: ask.who,
-              address: group.to.address,
-              ask,
-              path: ask.path,
-            })),
-        ),
-        // One doc can ask one thing and later another.
-        ...docs.map((doc) => ({
-          key: `doc ${doc.path} ${doc.ask}`,
-          title: doc.ask.replaceAll("`", ""),
-          path: doc.path,
-        })),
-      ],
-      ({ ask }, one) => Boolean(ask && one.ask) && isAskedOn(ask, one.ask),
-    );
+    this.rings.look(this.comes(this.answers()), asksSame);
+  }
+  // All that turns the Inbox red, for its light to come up once for each.
+  reds(answers) {
+    return [
+      ...[answers.only, ...answers.stopped]
+        .filter(Boolean)
+        .map(({ address }) => ({ key: `stopped ${address}`, returns: true })),
+      ...this.comes(answers),
+      // One a row here stands for is known too, so it isn't new once that row is answered.
+      ...answers.wanted.map((one) => ({ key: `request ${one.id}`, isQuiet: !answers.requests.includes(one) })),
+      ...answers.missed.map((_, i) => ({ key: `missed ${i}`, returns: true })), // What one says can change while it's there.
+    ];
   }
   // Confetti once a day, as the last of several things that need you has left the list and its answer has really gone (confetti.js).
   celebrate(cx) {
@@ -1930,7 +1952,7 @@ export class Inbox {
     this.confetti.look({
       items,
       isDealtWith: (item) => this.isSettled(item),
-      isSame: ({ ask }, one) => Boolean(ask && one.ask) && isAskedOn(ask, one.ask),
+      isSame: asksSame,
       going: this.answering.onWay(),
       needs,
       clear: this.allGone(answers),
@@ -1938,6 +1960,7 @@ export class Inbox {
     });
     this.known = !loading() && this.board !== undefined;
     this.red = needs;
+    if (this.known) this.swell.look(this.reds(answers), asksSame, !this.narrow, cx);
     // Home, Docs and the line that says who's stuck until you answer hear of it at once, so none still says what this no longer does.
     const stands = [needs, answers.requests.length, ...items.map(({ key }) => key)].join("|");
     if (stands === this.stands) return;
@@ -1960,14 +1983,20 @@ export class Inbox {
         this.parts.part(t, id, (t, cx) => div().relative().size_full().children(draw(t, cx)), at, { look });
     return [
       // It hangs from the Inbox's own line and lights it (lamp.js). Not cut at the Inbox's end: its light goes on behind the parts under it.
-      part("light", wide().top(0).h(HEAD_PX), `${this.known} ${this.red} ${width} ${dayKey()}`, (t) => [
-        lamp(t, "inbox", {
-          on: this.known,
-          needs: this.red,
-          wide: width,
-          comes: AT_ONCE, // A fade would draw the whole sidebar at each step.
-        }),
-      ]),
+      part(
+        "light",
+        wide().top(0).h(HEAD_PX),
+        `${this.known} ${this.red} ${width} ${dayKey()} ${this.swell.on}`,
+        (t) => [
+          lamp(t, "inbox", {
+            on: this.known,
+            needs: this.red,
+            swell: this.swell.level(),
+            wide: width,
+            comes: AT_ONCE, // A fade would draw the whole sidebar at each step.
+          }),
+        ],
+      ),
       part("confetti", wide().bottom(0).h(box.high), this.confetti.looks(box), (t, cx) =>
         this.confetti.draw(t, box, Date.now(), cx),
       ),

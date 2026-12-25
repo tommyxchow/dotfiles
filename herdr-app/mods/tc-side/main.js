@@ -224,6 +224,7 @@ export default class SheetSide extends View {
       this.split.asks = (k) => this.sections.work.asks(k);
       for (const { cards } of [this.agents, this.sections]) this.split.still.cards.add(cards);
       this.views = this.agents.views = this.sections.views = new RowViews();
+      this.agents.strip.others = () => Boolean(this.inside[0]?.inbox?.swell.on); // So the town and the Inbox's light never start to move together.
       onList = onView(cx);
       this.agents.redraw = this.agents.cards.redraw = this.sections.cards.redraw = redraw;
       this.rail = new Rail(this.split);

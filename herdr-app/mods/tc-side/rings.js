@@ -6,7 +6,7 @@ import { called } from "./shared/hq.js";
 import { isBack, tellOutside, wasAway } from "./shared/tell-outside.js";
 
 // The board, the docs and the answers already sent are each read a moment after Herdr starts, and nothing in them is new.
-const SETTLES_MS = 60_000;
+export const SETTLES_MS = 60_000;
 // What had come in by the last look, by its key, and when that was. A sidebar started over within a moment of it tells by these what came
 // in since, and has that ring once it has settled. Herdr opened after longer rings for none of it.
 const KNOWN = "inbox.rings",
@@ -15,11 +15,29 @@ const KNOWN = "inbox.rings",
   OFTEN_MS = 30_000,
   AWAY_MS = 120_000;
 
+// Tells what's new in what waits on you. It's asked again and again, by the bell here and by the red light that comes up (swell.js).
+export class News {
+  known = new Map(); // Everything that has waited since Herdr started, by its key, so one taken back and put again is quiet.
+  last = []; // What waited at the last look.
+  // `items` is all that waits now, each with a key, and with a path when it's in a doc. `isSame` is whether two of them ask the same in two
+  // places. A doc is listed before its question is known, so one that gave way to the other since the last look isn't new either.
+  look(items, isSame) {
+    const went = this.last.filter(({ key }) => !items.some((item) => item.key === key)),
+      turned = (item) => went.some((one) => one.path && one.path === item.path && !one.ask !== !item.ask);
+    const fresh = items.filter(
+      (item) =>
+        !this.known.has(item.key) && !turned(item) && ![...this.known.values()].some((one) => isSame(one, item)),
+    );
+    for (const item of items) this.known.set(item.key, item);
+    this.last = items;
+    return fresh;
+  }
+}
+
 export class Rings {
   constructor(now = Date.now()) {
     this.from = now + SETTLES_MS;
-    this.known = new Map(); // Everything that has waited since Herdr started, by its key, so one taken back and put again is quiet.
-    this.last = []; // What waited at the last look.
+    this.news = new News();
     this.before = null; // The keys from before a reload, while this settles.
     this.late = new Set(); // The keys of what came in since then.
     this.keptAt = 0;
@@ -29,23 +47,15 @@ export class Rings {
     } catch {}
   }
   keep(isNew, now) {
-    if (isNew) localStorage.setItem(KNOWN, JSON.stringify([...this.known.keys()].slice(-MOST)));
+    if (isNew) localStorage.setItem(KNOWN, JSON.stringify([...this.news.known.keys()].slice(-MOST)));
     if (!isNew && now - this.keptAt < OFTEN_MS) return;
     this.keptAt = now;
     localStorage.setItem(LOOKED, String(now));
   }
-  // `items` is all that waits now, { key, title, who, address, ask, path }, and `isSame` whether two of them ask the same in two places. A
-  // doc is listed before its question is known, so one that gave way to the other since the last look isn't new either.
+  // `items` is all that waits now, { key, title, who, address, ask, path }.
   look(items, isSame, now = Date.now()) {
-    const went = this.last.filter(({ key }) => !items.some((item) => item.key === key)),
-      turned = (item) => went.some((one) => one.path && one.path === item.path && !one.ask !== !item.ask);
-    const fresh = items.filter(
-      (item) =>
-        !this.known.has(item.key) && !turned(item) && ![...this.known.values()].some((one) => isSame(one, item)),
-    );
-    const isNew = items.some(({ key }) => !this.known.has(key)); // One that didn't ring is kept too, or it would after a reload.
-    for (const item of items) this.known.set(item.key, item);
-    this.last = items;
+    const isNew = items.some(({ key }) => !this.news.known.has(key)), // One that didn't ring is kept too, or it would after a reload.
+      fresh = this.news.look(items, isSame);
     if (now < this.from) {
       if (this.before && !wasAway(now)) for (const { key } of fresh) if (!this.before.has(key)) this.late.add(key);
       return;
