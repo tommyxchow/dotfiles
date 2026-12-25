@@ -997,7 +997,7 @@ export default class SheetSide extends View {
         if (id !== AGENTS) sections.opensAt(id);
         toggleSidebar();
       },
-      roomFor: (tall) => split.countsRoom(tall, BETWEEN + (ends ? CELL : 0)),
+      roomFor: (tall, close) => split.countsRoom(tall, BETWEEN + (ends ? CELL : 0), close),
     });
     if (this.persist && split.spacesMost() !== most) cx.timer.after(0, (cx) => this.told(cx));
     return v_flex()

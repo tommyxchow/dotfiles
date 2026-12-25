@@ -21,6 +21,8 @@ const COUNTED = ["wrong", "working", "waiting", "done", "shipped"];
 export const PEEK_MS = 200;
 // The least a row can be, its mark with a hair around it.
 const LINE = ICON + 1;
+// How close they stand to keep every space's letter in sight: still a row's worth to point at.
+const CLOSE = 24;
 export const AGENTS = "agents-counts";
 
 export class Rail {
@@ -35,8 +37,8 @@ export class Rail {
   // `counts` are the agents by state, `face` is the first one's picture, and `holding` whether HQ starts nothing new. `cells` are the
   // sections, as { id, icon, tone, count } (sections.js). `list(id, width)` draws the rows of one's card, the agents' by `AGENTS`, and
   // `unfold(id)` opens the sidebar there. Null with nothing at all.
-  // `roomFor` takes how tall they'd be together and says how tall they may be, or null where that isn't known.
-  render(t, { counts, face = null, holding = false, cells = [], list, unfold, roomFor = (_tall) => null }) {
+  // `roomFor` takes how tall they'd be together, as they are and standing closer, and says how tall they may be, or null where that isn't known.
+  render(t, { counts, face = null, holding = false, cells = [], list, unfold, roomFor = (_tall, _close) => null }) {
     const idle = counts.idle ?? 0,
       rows = COUNTED.map((state) => [state, counts[state]]).filter(([, count]) => count);
     const agents = Boolean(rows.length || idle || face);
@@ -45,7 +47,7 @@ export class Rail {
     // The agents' counts are one thing to the pointer, and each section one of its own, so they're two groups.
     const apart = crew && cells.length ? GROUP : 0;
     this.tall = many && stacked(many) + apart;
-    const room = roomFor(this.tall);
+    const room = roomFor(this.tall, Math.min(this.tall, many * (CLOSE + BETWEEN) + apart));
     if (!many) return null;
     const cell =
         room === null ? CELL : Math.max(LINE, Math.min(CELL, Math.floor((room - apart + BETWEEN) / many) - BETWEEN)),

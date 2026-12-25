@@ -134,10 +134,11 @@ export class Split {
       ? windowTall()
       : Math.max(OPEN_LEAST, Math.min(this.cap(), this.total - Math.min(this.inbox, AGENTS_ROOM) - AGENTS_ROOM));
   }
-  // What's left for the folded counts, given how tall they'd be and what's under them. They stand closer where it's short of
-  // that. Null until it's known.
-  countsRoom(tall, under) {
-    this.counts = tall + under;
+  // What's left for the folded counts, given how tall they'd be, what's under them and how tall they are standing closer, which they
+  // do where it keeps every space's letter in sight. Null until it's known.
+  countsRoom(tall, under, close = tall) {
+    const free = this.total - this.inbox - under - this.spaces;
+    this.counts = (free >= close ? Math.min(tall, free) : tall) + under;
     return this.own || !this.total ? null : this.total - this.inbox - Math.min(this.spaces, this.spacesMost()) - under;
   }
   // How far down a list's own top the Inbox's light is behind it (scroll-bar.js), for one `under` px below the Inbox's end, or below

@@ -143,6 +143,16 @@ test("the agents' counts and the sections have room between them, the first thin
   assert.equal(draw({ working: 1 }, 31)[1], 0);
 });
 
+test("the cells stand closer where that keeps every space's letter in sight", async () => {
+  const { side } = await strip([]),
+    { split } = side;
+  Object.assign(split, { narrow: true, total: 500, inbox: 33, spaces: 102 });
+  assert.equal(split.countsRoom(400, 1, 300), 364);
+  assert.equal(split.spacesMost(), 102, "all of them");
+  assert.equal(split.countsRoom(460, 1, 420), 398);
+  assert.equal(split.spacesMost(), 68, "and one of them where that isn't enough");
+});
+
 test("a right click on a row closes the list with its card, since its menu would open under them", async () => {
   const changed = { ...work("e", "lines", "lines-shop"), url: null, folder: "C:/repos/shop" },
     { side, cx, at, point } = await strip([{ ...folder, rows: [changed] }]);
