@@ -910,7 +910,7 @@ export class Sections {
           .child(line(shortTitleOf(entry, wide)).min_w(0))
           .when(Boolean(place), (el) => el.child(line(place).flex_none().text_color(lookOf(t).faint)))
           .when(Boolean(count), (el) =>
-            el.child(div().id(`${id}-more`).flex_none().text_color(lookOf(t).faint).child(figures(count, TEXT))),
+            el.child(line(figures(count, TEXT)).id(`${id}-more`).flex_none().text_color(lookOf(t).faint)),
           ),
       )
       .when(Boolean(time), (el) =>

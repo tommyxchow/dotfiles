@@ -8629,6 +8629,17 @@ test("a title too long for its row is a short one that ends whole, and its card 
   assert.match(text(rest("activity-a")), /rest of that day/);
 });
 
+test("how much more a session did stands on its title's line", async () => {
+  const { row } = await activity([
+    { id: "a", title: "The menu opens", by: "nav", minutes: 1 },
+    { id: "b", title: "The menu closes", by: "nav", minutes: 2 },
+  ]);
+  const more = row("activity-a-more");
+  assert.equal(text(more), "+1");
+  // Centered in the row, two lines of different heights round to baselines a pixel apart.
+  assert.deepEqual([style(more, "h"), style(more, "line_height")], [18, "18px"]);
+});
+
 test("looking is kept about once a minute, and what comes while you're away has its line until you've been back a while", async () => {
   globalThis.tcSince.state = null;
   const { side, cx } = await activity([{ id: "a", minutes: 1 }], {
