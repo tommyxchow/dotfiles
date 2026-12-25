@@ -60,6 +60,18 @@ const atWork = (records) =>
 const nameOf = (path, address) => `${path.join(".")} ${address}`;
 const isPlain = (it) => it !== null && typeof it === "object";
 
+// For a look at what changes often that isn't for the draw itself: whether a row that draws in a view of its own has to. That view says what
+// it uses, and the list around it was drawn again, whole, at each word an agent said.
+let isUnheard = false;
+export function unheard(read) {
+  const was = isUnheard;
+  isUnheard = true;
+  try {
+    return read();
+  } finally {
+    isUnheard = was;
+  }
+}
 // Has reading what changes often in `one` noted in `used`.
 function noting(one, used) {
   for (const part of new Set(OFTEN.filter((path) => path[1]).map(([first]) => first)))
@@ -74,7 +86,7 @@ function noting(one, used) {
       configurable: true,
       enumerable: there, // One that isn't there yet is asked for as well, and may come.
       get() {
-        used.add(nameOf(path, one.address));
+        if (!isUnheard) used.add(nameOf(path, one.address));
         return value;
       },
     });

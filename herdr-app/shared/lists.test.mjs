@@ -73,6 +73,25 @@ test("a view is drawn for what it shows, and not for what changes all the time o
   assert.equal(names.terminals().length, 1);
 });
 
+test("a look at whether a row has to draw isn't one of the list around it", async () => {
+  const { terminalsFor, unheard } = await loadMod("../shared/lists.js"),
+    used = new Set();
+  reset(one("t1"));
+  const [k] = terminalsFor(used);
+  assert.equal(
+    unheard(() => k.report.msg),
+    "Reading",
+  );
+  assert.deepEqual([...used], ["terminals"]);
+  assert.throws(() =>
+    unheard(() => {
+      throw new Error("cut off");
+    }),
+  );
+  assert.ok(k.labels.ctx);
+  assert.deepEqual([...used], ["terminals", "labels.ctx t1"], "and what it reads after that is");
+});
+
 test("a session's background jobs draw who shows them, and only as one starts or ends", async () => {
   const job = (more) => ({ app: "claude-code", state: "working", msg: "bun test", ...more }),
     has = (records) => ({ ...one("t1"), records });

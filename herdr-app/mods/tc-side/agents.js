@@ -57,6 +57,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { focused, machines, hc, run, shared, setAgentOrder, window } from "herdr";
+import { unheard } from "./shared/lists.js";
 import { inDraw, isDrawing, onceADraw, terminals, spaces } from "./shared/one-read.js";
 import { beingRedone } from "./answering.js";
 import { CalmOrder, RUNS_MS, groupOf, highest } from "./calm-order.js";
@@ -1774,7 +1775,7 @@ export class AgentList {
             : this.views.row(t, `agent-${a.address}`, draw, {
                 // What turns shows through whatever covers it, so it holds still for as long as rows pass each other.
                 over: slides?.moves ? [this.ringOver(t, a, true)] : [this.ringOver(t, a), this.lightOver(t, a)],
-                look: this.lookOfRow(a, titles.get(a.address), byPriority),
+                look: unheard(() => this.lookOfRow(a, titles.get(a.address), byPriority)),
                 tall: slides?.tall.get(a.address) ?? TWO_LINES,
               }),
           ...t.motion.folded(`helpers-${a.address}`, !folded, () =>
