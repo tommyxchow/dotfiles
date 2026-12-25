@@ -115,6 +115,15 @@ if [ "$platform" = windows ]; then
   ! printf '%s\n' "$win" | grep -q 'WARN'
   check $? "a Windows run with nothing failing has no WARN" "$win"
 
+  # Windows can lose an entry, or have one that names another file, with every font file still there.
+  MSYS_NO_PATHCONV=1 reg delete "$FONT_REG_KEY" /v "Demo-Regular (OpenType)" /f >/dev/null
+  MSYS_NO_PATHCONV=1 reg add "$FONT_REG_KEY" /v "DemoMono-Regular (OpenType)" /t REG_SZ /d 'C:\old.otf' /f >/dev/null
+  again="$(run windows)"
+  [ "$(printf '%s\n' "$again" | grep -c '^  OK    ')" = 3 ] && ! printf '%s\n' "$again" | grep -q 'COPY'
+  check $? "a second Windows run copies nothing" "$again"
+  registered Demo-Regular | grep -qF "$(cygpath -w "$v1")" && registered DemoMono-Regular | grep -qF "$(cygpath -w "$(versioned DemoMono-Regular mono)")"
+  check $? "and puts back a registration that's gone or names another file" "$(registered Demo-Regular) $(registered DemoMono-Regular)"
+
   printf 'sans v4\n' > "$DOTFILES/fonts/sans/Demo-Regular.otf"
   printf 'icons v2\n' > "$DOTFILES/fonts/icons/DemoIcons-Regular.ttf"
   # A dropped serif as an earlier install left it, and two of the same family installed by hand.
