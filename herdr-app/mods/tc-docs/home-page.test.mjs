@@ -2394,6 +2394,37 @@ test("a request you don't need goes at once with an Undo, and is saved, in the o
   assert.equal(page.it.list.settled.it.size, 0, "once the log has it there's nothing left to remember");
 });
 
+test("a double click on Not needed or Undo is one press, since the log refuses the second", async () => {
+  let last = null;
+  const { calls, exec } = saving(([, , as]) => {
+      const code = as === last ? 1 : 0;
+      last = as;
+      return code;
+    }),
+    notes = [],
+    page = await mod({
+      ...shared(CLEAR, work()),
+      asked: [want(1, "needs-you", HOUR, { more: "Pick one" })],
+      exec,
+      notify: (note) => notes.push(note),
+      height: 2100,
+    }),
+    twice = async (id) => {
+      const { on_click } = page.at(id).handlers; // Both are on the button as it was drawn.
+      on_click({}, page.cx);
+      on_click({}, page.cx);
+      await page.settle();
+    };
+  page.click("asked-1");
+  await twice("asked-1-drop");
+  assert.match(text(page.at("asked-1")), /^Ask 1.*Not needed.*Undo/);
+  await twice("asked-1-undo");
+  assert.match(text(page.at("asked-1")), /^Ask 1\d+:\d\d[ap]mPick one/);
+  assert.deepEqual([calls, notes], [["1 dropped --own", "1 back"], []]);
+  await twice("asked-1-drop");
+  assert.equal(calls.length, 3, "and it can be let go again");
+});
+
 test("one you let go that a session brings back shows again, and an Undo holds while the list is held as it was", async () => {
   const { exec } = saving(),
     first = want(1, "needs-you", HOUR, { more: "Pick one" }),

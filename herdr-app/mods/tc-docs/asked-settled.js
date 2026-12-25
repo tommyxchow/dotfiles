@@ -16,8 +16,11 @@ export class Settled {
     this.last = Promise.resolve();
   }
 
-  // `folds` starts its row on its way out.
+  // `folds` starts its row on its way out. The second click of a double one is on a row that has gone already, and the log would refuse it. One that
+  // came back since is another.
   settle(ask, as, cx, folds) {
+    const was = this.it.get(ask.number);
+    if (was?.as && was.ask.at === ask.at && was.ask.stands === ask.stands) return;
     const one = { ask, as, until: Date.now() + STAYS_MS };
     this.it.set(ask.number, one);
     this.save(one, [as, "--own"], cx);
@@ -29,8 +32,9 @@ export class Settled {
     });
   }
   undo(ask, cx) {
-    const undoes = this.it.get(ask.number),
-      one = { ask: undoes.ask, as: null, undoes };
+    const undoes = this.it.get(ask.number);
+    if (!undoes?.as) return;
+    const one = { ask: undoes.ask, as: null, undoes };
     this.it.set(ask.number, one);
     this.save(one, ["back"], cx);
   }
