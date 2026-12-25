@@ -297,7 +297,7 @@ start odd "$tmp/brief.md" high g
 
 # dispatch.md gives HQ this script's own options, and leaves the trust prompt to Tommy.
 for option in $(grep -oE -- '`--[a-z]+' "$here/references/dispatch.md" | tr -d '`' | sort -u); do
-  grep -qE -- "(^| )$option( [a-z|-]+)*\) " "$script" || grep -qE -- "^    $option \|.*\) |\| $option( \||\) )" "$script" || fail "dispatch.md names $option, which this script doesn't take"
+  grep -qE -- "(^| )$option( [a-z|-]+)*\)( |$)" "$script" || grep -qE -- "^    $option \|.*\) |\| $option( \||\) )" "$script" || fail "dispatch.md names $option, which this script doesn't take"
 done
 grep 'hc keys' "$here/references/dispatch.md" | grep -qi trust && fail "dispatch.md answers a trust prompt with hc keys"
 
