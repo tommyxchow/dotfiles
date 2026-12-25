@@ -75,6 +75,7 @@ import { LINKS, linkKey } from "./shared/links.js";
 import { OUT_PX, outArrow } from "./shared/outward.js";
 import { tell, wake } from "./shared/tell.js";
 import { REVIEWS, REVIEW_ICON, reviewCard, waitSays } from "./shared/review-card.js";
+import { HARNESSES } from "./shared/harness.js";
 import { drawnPx, textPx, wordLines } from "./shared/lines.js";
 import { TEXT, ROW, ICON, lookOf } from "./shared/look.js";
 import { ROWS } from "./shared/skeleton.js";
@@ -956,27 +957,32 @@ export class Sections {
       return rows.map((row) => ({
         says: waitsOnYou(row) ? called(row.name) : row.push && pushedSays(row.push),
         needs: waitsOnYou(row),
+        who: waitsOnYou(row) ? { program: HARNESSES.claude } : null,
         at: row.push?.at,
       }));
     return rows.map((row) => ({
-      says: row.name,
-      wrong: Boolean(row.failure),
-      icon: row.failure && id !== "pushes" ? "failed" : null, // Failed says it in its name.
-      at: row.asked ?? row.at,
+      says: isOnlyHere(row) ? [saysOf(row)[0], row.name] : row.name,
+      wrong: !isReview(row) && standing(row) === "wrong",
+      icon: isReview(row) ? null : row.state,
+      left: Boolean(row.failure) && !isOn(row),
+      at: isReview(row) ? 0 : row.at, // They're in the order to do them in, so it's the first.
     }));
   }
-  endOf(t, id, says, count, { open, copy, more = 0, marked = false }) {
-    const icon = () => ({ path: stateOf("failed").icon, color: t.wrong }),
+  // `marked` is whether the heading has the mark of a failure nobody has, which is then the one to name, with no mark of its own.
+  endOf(t, id, says, count, { open, copy, more = 0, marked = false, live = true, gives = false }) {
+    const iconOf = ({ wrong, icon }) => (wrong && !marked ? { path: stateOf(icon).icon, color: t.wrong } : null),
       words = id === "activity" ? `${ACTIVITY} ${count} today` : says.name;
     return foldedSays(
       t,
       `${id}${copy}`,
-      () => this.worth(id, says).map((row) => ({ ...row, icon: row.icon && !marked ? icon() : null })),
+      () => this.worth(id, says).map((row) => ({ ...row, wrong: marked ? row.left : row.wrong, icon: iconOf(row) })),
       {
         open,
         fold: `rows-${id}`,
         room: headRoom(this.width, words, id === "activity" ? 0 : count, more),
         dot: false,
+        tip: live,
+        gives,
       },
     );
   }
@@ -1019,6 +1025,7 @@ export class Sections {
           copy,
           more: (counts.dot ? DOT_PX : 0) + (mark ? ICON + 6 : 0),
           marked: Boolean(mark),
+          live,
         }),
       }).map(tipOn(t, `section-${id}${copy}`, live && (tip ? { title: says, under: tip } : says))); // It can be in the list too.
     }
@@ -1037,7 +1044,7 @@ export class Sections {
             run("tc-docs.activity=all");
           }
         : null,
-      says: this.endOf(t, id, {}, count, { open: !folded, copy }),
+      says: this.endOf(t, id, {}, count, { open: !folded, copy, live, gives: true }), // "See all" is there.
       over: live ? (el, past) => this.shippedOver(t, `shipped-today${copy}`, el, { past }) : undefined,
     });
   }

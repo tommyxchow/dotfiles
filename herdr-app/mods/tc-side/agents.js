@@ -119,7 +119,17 @@ import { asksFor } from "./shared/stalls.js";
 import { tipOn } from "./shared/tip.js";
 import { goToSession } from "./shared/doc-session.js";
 import { tell, toldKept } from "./shared/tell.js";
-import { YOURS, rowMark, stateColor, stateMark, stateName, stepState, urgency, yoursOf } from "./shared/work-states.js";
+import {
+  YOURS,
+  rowMark,
+  stateColor,
+  stateMark,
+  stateName,
+  stepState,
+  urgency,
+  workState,
+  yoursOf,
+} from "./shared/work-states.js";
 import { holdsOf, isPending, spelled, wordsOf } from "./pipeline.js";
 import { standsSince } from "./status-times.js";
 import { SHIPPED_WIDTH, shippedCard, shippedHills, shippedTown } from "./shipped-card.js";
@@ -315,6 +325,7 @@ const GROUP_MOST = 8,
   CARD_LINE = 19;
 
 const LABEL_AGAIN_MS = 5 * 60_000; // How long till a label that didn't take is tried again.
+export const wrongSign = (t) => ({ path: workState("wrong").icon, color: stateColor(t, "wrong") });
 const activity = (k) => (typeof k?.report === "string" ? k.report : k?.report?.msg) || null;
 
 // "Fable · medium" from the model and effort labels the dotfiles status line
@@ -416,17 +427,28 @@ export const needingYou = (list, all) =>
 // ones above, and never counts one twice.
 export const needsYouCount = (list, all) =>
   statusesOf(list, all).filter(({ status, yours }) => status === "blocked" || yours).length;
+// The spaces of those, a helper's being the one of the agent it's under.
+export const spacesNeeding = (list, all) =>
+  new Set(
+    statusesOf(list, all)
+      .filter(({ status, yours }) => status === "blocked" || yours)
+      .map(({ space }) => space),
+  );
 // Every listed agent and helper with its status as its row draws it, so one that only has a command running is at rest, and
 // what it has for you there.
 function statusesOf(list, all) {
   const asked = shared(YOURS), // Once, since each look copies it.
-    byAddr = byAddress(all);
+    byAddr = byAddress(all),
+    spaceOf = new Map(list.map(({ address, space }) => [address, space]));
   return [
-    ...list.map(({ address, status }) => ({
+    ...list.map(({ address, status, space }) => ({
       address,
+      space,
       status: status === "working" && waitingOnly(byAddr.get(address)) ? "waiting" : status,
     })),
-    ...[...helperTrees(list, all).values()].flat().map((k) => ({ address: k.terminal.address, status: k.status })),
+    ...[...helperTrees(list, all)].flatMap(([under, kids]) =>
+      kids.map((k) => ({ address: k.terminal.address, space: spaceOf.get(under), status: k.status })),
+    ),
   ].map((one) => ({ ...one, yours: yoursOf(asked, one.address, one.status) }));
 }
 
@@ -1649,21 +1671,38 @@ export class AgentList {
   }
 
   // What one comes to for a heading it's folded under (shared/folded-says.js).
-  worthOf({ address, program, status, name }) {
+  // `icon` is the sign of one that went wrong, where no heading says so. Those that only wait are at work while nobody else is.
+  worthIn(all, icon = null) {
+    const busy = all.some(({ status }) => status === "working") ? "working" : "waiting";
+    return all.map((one) => this.worthOf(one, icon, busy));
+  }
+  worthOf({ address, program, status, name }, icon, busy) {
     return {
       says: status === "idle" ? null : namesOf(name, address).lead, // With nothing new, there's nothing to open it for.
       needs: status === "blocked",
       wrong: status === "wrong",
-      moves: status === "working" || status === "waiting",
+      icon: status === "wrong" ? icon : null,
+      moves: status === busy,
       who: { program, address },
       at: this.changed[address]?.at,
     };
   }
-  // The same of all of them but HQ, for the heading over the whole list.
-  worth({ ordered }) {
-    const all = ordered.map(({ agent }) => agent).filter((a) => !this.isHq(a)),
+  // The same of all of them, for the heading over the whole list: those its count has, so helpers and what HQ started too, and HQ itself
+  // only when it needs you.
+  worth({ ordered, helpers }, icon) {
+    const all = ordered.map(({ agent }) => agent).filter((a) => !this.isHq(a) || a.status === "blocked"),
+      kids = ordered.flatMap(({ agent }) => helpers.get(agent.address) ?? []).filter(({ terminal: k }) => !isPlain(k)),
       titles = labelsFor(all, (a) => this.ownName(a));
-    return all.map((a) => this.worthOf({ ...a, name: titles.get(a.address).detail || a.program?.name || a.tab_name }));
+    return this.worthIn(
+      [
+        ...all.map((a) => ({
+          ...a,
+          name: this.isHq(a) ? "HQ" : titles.get(a.address).detail || a.program?.name || a.tab_name,
+        })),
+        ...kids.map(({ terminal: k, status }) => ({ ...k, status, name: helperName(k) })),
+      ],
+      icon,
+    );
   }
 
   // The agent's own name wins over its tab's: two sessions sharing a tab would otherwise read the same.
@@ -2042,23 +2081,27 @@ export class AgentList {
         says = left > 0 && fits && leftOver(t, left, word),
         whole = left === count,
         marked = !open && !byPriority && top && top !== "idle";
-      // Those with nothing new have what they left instead, and the way to close them.
+      // Those with nothing new have what they left instead, and the way to close them. A space says who needs you or went wrong with their
+      // sign before the name, so it has none of its own then.
+      const loud = marked && (top === "blocked" || top === "wrong"),
+        signed = marked && !loud;
       const ends =
         !idle && !all
-          ? foldedSays(t, `agents-${id}`, () => named().map((one) => this.worthOf(one)), {
+          ? foldedSays(t, `agents-${id}`, () => this.worthIn(named(), state ? null : wrongSign(t)), {
               open,
               fold: `rows-${id}`,
               high: GROUP_H,
-              right: 8 + (marked ? ICON + 6 : 0),
+              right: 8 + (signed ? ICON + 6 : 0),
               room: headRoom(
                 this.width,
                 label,
                 says && whole ? 0 : count,
-                (says ? textPx(`${left} ${word}`, TEXT) + 6 : 0) +
+                (says ? textPx(`${whole ? "" : "\u00b7 "}${left} ${word}`, TEXT) + 12 : 0) +
                   (state === "blocked" ? ICON + 6 : 0) +
-                  (marked ? ICON + 6 : 0),
+                  (signed ? ICON + 6 : 0),
               ),
-              dot: false, // The heading's own mark says it.
+              dot: !state, // Needs you has it by its count.
+              color: t.dim,
               tip: false, // And its card has them all.
             })
           : null;
@@ -2083,6 +2126,7 @@ export class AgentList {
               .child(figures(count, TEXT)),
           ),
         )
+        .when(says && working && !whole, (el) => el.child("\u00b7"))
         .when(says && (whole || working), (el) => el.child(says))
         .when(!all, (el) =>
           el
@@ -2094,7 +2138,7 @@ export class AgentList {
         .when(says && !whole && !working, (el) => el.child(says.when(close.length > 0, (one) => one.mr(CLEAR))))
         .children(close)
         // A space's name doesn't say how its agents are, as a state's does.
-        .when(marked, (el) => el.child(mark(t, top)))
+        .when(signed || (loud && !ends), (el) => el.child(mark(t, top)))
         .children(ends ? [ends] : []);
       return [
         ...placed(

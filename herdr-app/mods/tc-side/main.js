@@ -48,7 +48,16 @@ import { topRow } from "./top.js";
 import { hushed } from "./shared/quiet.js";
 import { GROUND, HORIZON, cutLand, groundUnder, placeOf } from "./town-strip.js";
 import { airIn, skyTall } from "./town-sky.js";
-import { AgentList, agentCount, canGroup, groupedBySpace, listedAgents, needsYouCount } from "./agents.js";
+import {
+  AgentList,
+  agentCount,
+  canGroup,
+  groupedBySpace,
+  listedAgents,
+  needsYouCount,
+  spacesNeeding,
+  wrongSign,
+} from "./agents.js";
 import { FinishedCard } from "./finished.js";
 import { HomeShare, MarkShare, docsShown } from "./home.js";
 import { REACH } from "./shared/edges.js";
@@ -570,6 +579,8 @@ export default class SheetSide extends View {
                 room: headRoom(says.width, "", 0, says.titled + (says.after ?? 0)),
                 right: 8 + (says.after ?? 0),
                 dot: says.dot ?? true,
+                tip: Boolean(press),
+                gives: says.gives,
               }),
           ].filter(Boolean),
         )
@@ -819,12 +830,7 @@ export default class SheetSide extends View {
     Object.assign(this.spaces, {
       width,
       heightOf: (key) => this.rowHeights.get(keyed(key)) ?? ROW,
-      asking: () =>
-        new Set(
-          listedAgents(terminals())
-            .filter(({ status }) => status === "blocked")
-            .map(({ space }) => space),
-        ),
+      asking: () => spacesNeeding(listedAgents(), terminals()),
     });
     const spaceRows = this.spaces.rows(t, narrow, allSpaces);
     // GPUI reports an element's size when it first lays out and when its size changes, by id. So each row is measured
@@ -896,7 +902,7 @@ export default class SheetSide extends View {
                 width,
                 rows: () => this.spaces.worth(allSpaces),
                 titled: textPx("Spaces", TEXT) * 1.04 + 6 + figuresPx(allSpaces.length, TEXT),
-                after: ICON + 6, // What the button leaves.
+                after: ICON + 16, // The button, and enough that the name isn't read as its own.
               },
             )
               .mt(HEADING_TOP)
@@ -1201,11 +1207,12 @@ export default class SheetSide extends View {
           live ? (cx) => this.top.press("agents", cx) : null,
           {
             width,
-            rows: () => this.agents.worth(at),
+            rows: () => this.agents.worth(at, wrongSign(t)),
             titled:
               textPx(`Agents ${says.total}`, TEXT) * 1.04 +
               (says.needs ? DOT_PX + textPx(count(says.needs, "needs you", "need you"), TEXT) + 12 : 0),
             dot: !says.needs,
+            gives: canGroup(), // The sort button is there.
           },
         ),
     });

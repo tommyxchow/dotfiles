@@ -63,7 +63,20 @@ test("words are cut to the room that's left, and where that's too little there a
     wide = (room) => style(find(drawn(rows, { room }).el, "says-a-words"), "max_w");
   assert.equal(wide(150), 150 - 16);
   assert.ok(wide(900) < 400, "no wider than they are, or they'd not end at the row's end");
-  assert.equal(drawn(rows, { room: 60 }).el, null);
+  assert.equal(drawn(rows, { room: 110 }).el, null, "a scrap of a title tells nothing");
+  assert.equal(text(drawn([{ says: "Tax rules" }], { room: 80 }).el), "Tax rules", "a short one that's whole does");
+  const ways = [{ says: ["5 files changed in shop", "shop"] }];
+  assert.deepEqual(
+    [400, 90].map((room) => text(drawn(ways, { room }).el)),
+    ["5 files changed in shop", "shop"],
+  );
+});
+
+test("a session's name has its figure before it, but where a sign says how it stands", () => {
+  const pictures = (row) => kids(drawn([row]).el).length - 1; // All but its words.
+  assert.equal(pictures({ says: "Tax rules", who: who(1) }), 1);
+  assert.equal(pictures({ says: "Tax rules" }), 0);
+  assert.equal(pictures({ says: "Tax rules", wrong: true, who: who(1), icon: { path: "x.svg", color: "#fff" } }), 1);
 });
 
 test("it's there only while the section is folded, and nothing is worked out for an open one", () => {
@@ -76,4 +89,31 @@ test("it's there only while the section is folded, and nothing is worked out for
   assert.equal(text(draw(false)), "The banner");
   motion.fold("rows-a", true, cx);
   assert.equal(style(draw(true), "opacity"), 1, "it fades from there as the rows come");
+});
+
+test("as it opens it fades just as it stood, whatever the open heading has, and gives way to a button that comes there", () => {
+  const motion = new Motion(),
+    t = dress(motion.on(theme(), cx)),
+    asks = [{ says: "The banner asks customers", needs: true }],
+    draw = (more, rows = asks) =>
+      foldedSays(t, "a", () => rows, { open: false, room: 120, right: 28, dot: false, ...more }),
+    looks = (el) => [
+      text(el),
+      style(el, "right"),
+      style(find(el, "says-a-words"), "max_w"),
+      findAll(el, (n) => style(n, "bg") === t.needs).length,
+    ],
+    was = looks(draw());
+  motion.fold("rows-a", true, cx);
+  assert.deepEqual(looks(draw({ open: true, room: 400, right: 8, dot: true }, [{ says: "Another" }])), was);
+  assert.equal(draw({ open: true, gives: true }), null);
+  const none = new Motion(),
+    bare = dress(none.on(theme(), cx));
+  foldedSays(bare, "a", () => asks, { open: false, room: 40 });
+  none.fold("rows-a", true, cx);
+  assert.equal(
+    foldedSays(bare, "a", () => asks, { open: true, room: 400 }),
+    null,
+    "what had no room says nothing on its way out",
+  );
 });
