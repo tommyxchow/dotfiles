@@ -449,7 +449,8 @@ async function commit(part, copies, { preview = false, startOver = false } = {})
   const there = new Set(here),
     unread = kept.filter(({ why }) => why === "can't be read").map(({ file }) => `${file}/`);
   const gone = (file) => isOut(file) || !(there.has(file) || unread.some((folder) => file.startsWith(folder)));
-  git(part, ["update-index", "--force-remove", "-z", "--stdin"], { input: inIndex.filter(gone).join("\0") });
+  const goes = inIndex.filter(gone);
+  if (goes.length) git(part, ["update-index", "--force-remove", "-z", "--stdin"], { input: goes.join("\0") });
   kept.push(...log.kept, ...(await holdBack(part, main, { judge, log })));
   const stays = kept.filter(({ file }) => !isOut(file)).map((one) => ({ ...one, name: `${part.branch}/${one.file}` }));
   // What must stay here and was sent before is in the older commits too, until somebody has the copy start over from this one.
@@ -467,7 +468,7 @@ async function commit(part, copies, { preview = false, startOver = false } = {})
   report(part, stays, old);
   if (changed.length || again) {
     const tree = git(part, ["write-tree"]).trim();
-    if (list(git(part, ["ls-tree", "-r", "-z", "--name-only", tree])).some(isOut))
+    if (lines.length && list(git(part, ["ls-tree", "-r", "-z", "--name-only", tree])).some(isOut))
       throw new Error(`a file that is left out is still in the copy of ${part.branch}, so nothing was sent`);
     const next = git(part, [
       "commit-tree",
@@ -1028,13 +1029,12 @@ function report(part, kept, old) {
 const takesOut = (branch) =>
   `\`docs-backup start-over ${branch}\` takes that out, and drops every older day of ${branch} with it, which can't be undone.`;
 
-function push(part, repo, there = "", startOver = false) {
+function push(part, repo, main, there = "", startOver = false) {
   mustBePrivate(repo);
   const url = urlOf(repo),
-    branch = `refs/heads/${part.branch}`,
-    main = git(part, ["rev-parse", "main"]).trim();
+    branch = `refs/heads/${part.branch}`;
   // It can only replace what this computer sent, and only when it's told to start over does it leave out what's there.
-  if (there && !startOver)
+  if (there && there !== main && !startOver)
     try {
       git(part, ["merge-base", "--is-ancestor", there, main]);
     } catch {
@@ -1176,9 +1176,10 @@ async function sendNow(startOver) {
     save(CHECKED, { ...mustRead(CHECKED), hadWords: fs.existsSync(WORDS) });
     let failed = null; // One that can't go now doesn't hold up the others.
     for (const part of PARTS_HERE()) {
-      if (!mainOf(part)) continue;
+      const main = mainOf(part);
+      if (!main) continue;
       try {
-        counts[part.branch] = push(part, repo, heads[part.branch], part.branch === startOver);
+        counts[part.branch] = push(part, repo, main, heads[part.branch], part.branch === startOver);
         if (part.branch === startOver) save(STILL, { ...mustRead(STILL), [startOver]: [] });
       } catch (err) {
         failed ??= err;
