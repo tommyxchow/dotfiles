@@ -99,6 +99,8 @@ const sameWords = (...both) => {
   const [one, other] = both.map((words) => words?.replace(/[.…\s]+$/, "").toLowerCase());
   return one === other;
 };
+// An icon beside words that can take a few lines stands by the first of them.
+const onLine = (el) => h_flex().h(LINE).flex_none().items_center().child(el);
 const label = (t, words) => div().text_color(t.dim).child(words);
 
 // What it's for leads where that's known, with whose it is small above it, since that's what tells one agent from the
@@ -119,7 +121,7 @@ export function cardHead(t, { id, name, icon, state, says, when, task, note, who
         .gap(GAP)
         .items_start()
         // By the first line of a name that takes a few.
-        .when(Boolean(icon), (el) => el.child(h_flex().h(LINE).flex_none().items_center().child(icon)))
+        .when(Boolean(icon), (el) => el.child(onLine(icon)))
         .child(
           div()
             .flex_1()
@@ -149,11 +151,7 @@ export function cardHead(t, { id, name, icon, state, says, when, task, note, who
           .items_start()
           .text_color(stateWords(t, state, t.muted))
           // One at rest has no mark, and Herdr draws nothing of a card with an empty child in it.
-          .children(
-            [stateMark(t, state)]
-              .filter(Boolean)
-              .map((mark) => h_flex().h(LINE).flex_none().items_center().child(mark)),
-          )
+          .children([stateMark(t, state)].filter(Boolean).map((mark) => onLine(mark)))
           .child(div().flex_1().min_w(0).child(when)),
       ),
     )
@@ -358,7 +356,7 @@ export function agentCard(t, facts) {
               h_flex()
                 .id(`fact-${id}-${i}`)
                 .gap(GAP)
-                .items_center()
+                .items_start() // By the first line of one that takes two.
                 .when(Boolean(one.url || one.change), (el) =>
                   el
                     .cursor_pointer()
@@ -369,7 +367,7 @@ export function agentCard(t, facts) {
                       openChange(one.change);
                     }),
                 )
-                .child(svg(one.icon).size(ICON).flex_none().text_color(one.color))
+                .child(onLine(svg(one.icon).size(ICON).text_color(one.color)))
                 .when(Boolean(one.counts), (el) => el.child(lineCounts(t, one.counts, TEXT)))
                 .child(
                   div()
@@ -378,7 +376,7 @@ export function agentCard(t, facts) {
                     .when(Boolean(one.counts), (el) => el.text_color(t.muted))
                     .child(withCode(one)),
                 )
-                .children(one.url ? [outArrow(t)] : []),
+                .children(one.url ? [onLine(outArrow(t))] : []),
             ),
           ),
       said &&
@@ -399,7 +397,7 @@ export function agentCard(t, facts) {
                 .id(`did-${id}-${one.id}`)
                 .gap(GAP)
                 .items_start() // By the first line of one that takes a few.
-                .child(h_flex().h(LINE).flex_none().items_center().child(one.icon))
+                .child(onLine(one.icon))
                 .child(div().flex_1().min_w(0).child(one.title))
                 .child(div().flex_none().text_color(t.dim).child(one.at)),
             ),
