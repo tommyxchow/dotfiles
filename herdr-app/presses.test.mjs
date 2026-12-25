@@ -1,7 +1,7 @@
 // Tests for what presses.mjs presses and what it takes for an error, with no window. Run: node --test herdr-app/presses.test.mjs
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { failedIn, pressesFrom, saysOf, thrownIn } from "./presses.mjs";
+import { failedIn, howItWent, pressesFrom, saysOf, thrownIn } from "./presses.mjs";
 
 test("a seed is the same presses each time, and another seed is others", () => {
   assert.deepEqual(pressesFrom(7, 200), pressesFrom(7, 200));
@@ -56,4 +56,21 @@ test("a panel's error counts, and a slow draw on a busy computer doesn't", () =>
     "ERROR unhandled rejection in gpui.spawn: cx.notify(entity) expects a live Entity at listens (mods/tc-side/own.js?v=4:302:21)",
     log[2],
   ]);
+});
+
+test("a run in the Linux that broke before its first press fails, as it does here, and never passes for skipped", () => {
+  const ok = "presses: ok, 104 presses at random and 1 install with no error in 17 seconds, seed 7.";
+  assert.deepEqual(howItWent(["panels: 5s", ok, "This held the timing window for 1 minute."], 0), {
+    code: 0,
+    words: ok,
+  });
+  const bad = ["presses: FAILED after 3 presses, 2 seconds, seed 7:", "  tc-side: not a function"];
+  assert.deepEqual(howItWent([...bad, "This held the timing window for 1 minute."], 1), {
+    code: 1,
+    words: bad.join("\n"),
+  });
+  assert.throws(
+    () => howItWent(["panels: 5s", "Error: try.sh wait: the window is up but reports errors", "    at x"], 1),
+    /reports errors/,
+  );
 });

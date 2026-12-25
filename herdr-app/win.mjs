@@ -4,7 +4,7 @@
 //   node herdr-app/win.mjs "do tc-docs.page=home" "shot home.png" "theme light" "shot home-light.png"
 //
 // Each step is one argument, and the next one starts once the page has drawn what this one did (settle.mjs), so no step needs a
-// pause. The window is one of the two the PC has for every session (windows.mjs). The first call waits in line for one and opens it with
+// pause. The window is one of the few the PC has for every session (windows.mjs). The first call waits in line for one and opens it with
 // nothing of the last session's in it, and it's yours until you `close` it or leave it for two minutes. Each call loads what you
 // edited since. So take several scenes in one call, and close it when you go on to other work.
 //
@@ -27,7 +27,8 @@
 //                          seen: "hold 3" "do tc-docs.page=home" "shot loading.png after 1" "still" "shot loaded.png". `hold 0` ends it
 //   close                  gives it back
 //
-// `--demo` before the steps has it on the made-up docs, repos and sessions photos.sh uses, until it's given back.
+// `--demo` before the steps has it on the made-up docs, repos and sessions photos.sh uses, until it's given back. On a Windows PC that window
+// can be one in its Linux (in-linux.mjs), where it looks the same and more fit at once. TRY_LINUX=0 before the command keeps it on Windows.
 // It takes TRY_FOLDER, TRY_SIZE and TRY_GITHUB as try.sh does, and always opens out of sight on Windows. On a Mac the window shows.
 // On a Linux computer with no screen, like a cloud session's, put `herdr-app/cloud.sh` before it.
 import { execFile, execFileSync, spawn } from "node:child_process";
@@ -47,6 +48,7 @@ import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { changedFiles, changedPanels, drawnWith, panels } from "./changed-panels.mjs";
+import { NotThere, REPAIR, drive as driveInLinux, fits } from "./in-linux.mjs";
 import { pointerFor } from "./pointer.mjs";
 import { decodePng, encodePng, settle } from "./settle.mjs";
 import { sessionsIn } from "./try-safe/idle.mjs";
@@ -175,6 +177,13 @@ export function putIn(mods, home, root = here) {
   return [...new Set(copies.map(([mod]) => mod))];
 }
 
+// Whether a call goes on in the session's window `mine`, and whether it's on made-up data. One in the Linux always is, so a call that has to
+// move from there to Windows is too.
+export function goesOn(mine, asksDemo, fitsThere) {
+  const demo = asksDemo || Boolean(mine?.demo);
+  return { kept: mine && mine.demo === demo && (!mine.linux || fitsThere) ? mine : null, demo };
+}
+
 async function main(args) {
   const demoFlag = args.includes("--demo"),
     texts = args.filter((arg) => arg !== "--demo"),
@@ -200,14 +209,40 @@ async function main(args) {
     return 1;
   }
   if (!mine && steps[0].name === "close") return 0; // It has been given back.
-  const kept = mine && (mine.demo || !demoFlag) ? mine : null;
+  const { kept, demo: onDemo } = goesOn(mine, demoFlag, fits(steps));
+  if (mine?.linux && !kept) console.log("This can't be done in the Linux, so a new window opens on Windows.");
   if (mine && !kept) lent.letGo(mine.dir); // On other content it's opened anew, and `take` closes this one first.
-  const { dir: at, demo } =
+  const got =
       kept ??
-      (await take((turn) => slash(join(folder(), `bed-${turn}`)), { bed: true, demo: demoFlag, holder: process.pid })),
+      (await take((turn) => slash(join(folder(), `bed-${turn}`)), {
+        bed: true,
+        demo: onDemo,
+        linux: onDemo && fits(steps),
+        holder: process.pid,
+      })),
+    { dir: at, demo } = got,
     home = `${at}/home`,
     made = `${at}/demo`,
     loadedFile = join(at, "loaded.json");
+  let off = null;
+  if (got.linux) {
+    try {
+      mkdirSync(at, { recursive: true });
+      if (!kept)
+        console.log("This window is in the Linux on this PC. TRY_LINUX=0 before the command opens one on Windows.");
+      return await driveInLinux({ turn: got.turn, texts, steps, fresh: !kept });
+    } catch (error) {
+      if (!(error instanceof NotThere)) throw error;
+      off = error.message;
+    } finally {
+      writeFileSync(`${at}/used`, "");
+      if (off || steps.at(-1).name === "close") lent.give(at, true);
+      else lent.letGo(at);
+    }
+    console.error(`win.mjs: that Linux can't be used (${off}), so this goes to Windows. ${REPAIR}`);
+    process.env.TRY_LINUX = "0";
+    return main(["--demo", ...texts]);
+  }
   try {
     // One nobody looked after, as when the PC slept, can still be there.
     if (!kept && existsSync(`${at}/app.pid`))

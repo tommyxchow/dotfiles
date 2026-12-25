@@ -1,5 +1,5 @@
-// Lends out the PC's private Herdr windows: two at once for every session together, and a third for a check that says why it needs its
-// own. On 2026-12-24 nine stood open at once, each with a Herdr and up to twelve terminals under it.
+// Lends out the PC's private Herdr windows: two at once for every session together, a third for a check that says why it needs its
+// own, and where a Linux for them was made (in-linux.mjs) those in there, for what looks the same on made-up data. On 2026-12-24 nine stood open at once, each with a Herdr and up to twelve terminals under it.
 //
 //   node herdr-app/windows.mjs                 who has one, and who waits
 //   node herdr-app/windows.mjs take <dir>      try.sh, before it opens a window in <dir>: waits in line for one
@@ -13,10 +13,12 @@ import { appendFileSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, 
 import { homedir, uptime } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { closeThere } from "./in-linux.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url)),
   TURNS = ["1", "2"],
   THIRD = "3",
+  LINUX = ["L1", "L2", "L3"], // Each takes about half a GB, and all of them share four processors (in-linux-inside.sh).
   OPENING_MS = 180_000, // To copy its home and open it, or to close it. A full PC took 60 seconds for each.
   FORGOTTEN_MS = 10 * 60_000, // Each looks after itself twice a minute, so one that didn't for this long is gone, and its id another program's.
   STALE_MS = 10_000,
@@ -62,7 +64,10 @@ const isHeld = ({ holder }) => Boolean(holder && running(holder));
 // `state` is "open" from the moment it's lent, "closing", or "closed" for one whose program goes on and will open it again.
 export function inUse(turn, now, started = Date.now() - uptime() * 1000) {
   if (turn.at < started) return false; // From before the PC started, so its ids are other programs'.
-  if (isHeld(turn) || (turn.state !== "closed" && now - turn.at < OPENING_MS)) return true;
+  if (isHeld(turn)) return true;
+  // Nothing here can look into the Linux, so there the clock alone says it. The window closes itself by the same one.
+  if (turn.linux) return now - Math.max(turn.at, changedAt(join(turn.dir, "used"))) < UNUSED_MS;
+  if (turn.state !== "closed" && now - turn.at < OPENING_MS) return true;
   const seen = Math.max(turn.at, ...["used", "looked"].map((file) => changedAt(join(turn.dir, file))));
   return now - seen <= FORGOTTEN_MS && isUp(turn.dir);
 }
@@ -143,19 +148,26 @@ export function lending({ at = folder(), now = Date.now, alive = inUse } = {}) {
     free = (all, turn) => all.turns.splice(all.turns.indexOf(turn), 1);
   return {
     // One look at whether it's this one's turn, which also keeps its place in line. `dirOf` says the folder it's for, by turn.
-    tryFor: ({ id, since, why, name }, dirOf, more = {}) =>
+    // `linux` is for one that can be done in a window there, which leaves the two here for the others, and "only" for one that goes nowhere else.
+    tryFor: ({ id, since, why, name, linux = false }, dirOf, more = {}) =>
       change((all) => {
-        const mine = all.line.find((one) => one.id === id) ?? { id, since, why, name };
+        const mine = all.line.find((one) => one.id === id) ?? { id, since, why, name, linux };
         mine.seen = now();
         all.line = [...all.line.filter((one) => one.id !== id && now() - one.seen <= GONE_MS), mine].sort(
           (a, b) => a.since - b.since || (a.id < b.id ? -1 : 1),
         );
         all.turns = all.turns.filter((turn) => alive(turn, now()));
         // Those with a reason have a line and a window of their own: a timing goes on for minutes, and one look for seconds.
-        const isNext = all.line.find((one) => Boolean(one.why) === Boolean(why)) === mine,
-          turn = isNext && (why ? [THIRD] : TURNS).find((turn) => !all.turns.some((one) => one.turn === turn));
+        const turnsOf = (one) =>
+            one.why ? [THIRD] : one.linux === "only" ? LINUX : one.linux ? [...LINUX, ...TURNS] : TURNS,
+          turn = turnsOf(mine).find(
+            (turn) =>
+              !all.turns.some((one) => one.turn === turn) &&
+              all.line.find((one) => turnsOf(one).includes(turn)) === mine,
+          );
         if (!turn) return null;
         const got = { turn, dir: dirOf(turn), at: now(), state: "open", why, name, ...more };
+        if (LINUX.includes(turn)) got.linux = true;
         all.turns.push(got);
         all.line = all.line.filter((one) => one !== mine);
         return got;
@@ -246,12 +258,18 @@ export function lending({ at = folder(), now = Date.now, alive = inUse } = {}) {
 // Waits in line for a window and says who has them meanwhile.
 export async function take(
   dirOf,
-  { why = process.env.TRY_WHY, holder = Number(process.env.TRY_HOLDER) || null, most = WAIT_MS, ...more } = {},
+  {
+    linux = false,
+    why = process.env.TRY_WHY,
+    holder = Number(process.env.TRY_HOLDER) || null,
+    most = WAIT_MS,
+    ...more
+  } = {},
 ) {
   const lent = lending(),
     { owner, name } = me(),
     since = Date.now(),
-    who = { id: `${since}-${process.pid}`, since, why, name };
+    who = { id: `${since}-${process.pid}`, since, why, name, linux };
   try {
     for (const dir of lent.spare(owner)) closeWindow(dir);
     for (let said = ""; ;) {
@@ -260,7 +278,7 @@ export async function take(
         waited = Date.now() - since;
       if (got) {
         if (said) console.error(`Got a window after ${ago(waited)}.`);
-        lent.log({ at: since, name, waited });
+        lent.log({ at: since, name, waited, turn: got.turn });
         return got;
       }
       if (waited > most) throw new Error(`no private window came free in ${ago(most)}. ${lent.says()}`);
@@ -270,7 +288,7 @@ export async function take(
         .join();
       if (has !== said)
         console.error(
-          `Waiting for ${why ? "the one private window for a check that needs its own" : "a private window, of which there are two for the whole PC"}. ${lent.says()}`,
+          `Waiting for ${why ? "the one private window for a check that needs its own" : linux ? "a private window" : "a private window, of which there are two for the whole PC"}. ${lent.says()}`,
         );
       said = has || "nobody";
       await new Promise((done) => setTimeout(done, 500));
@@ -280,6 +298,14 @@ export async function take(
   }
 }
 function closeWindow(dir) {
+  const turn = lending()
+    .turns()
+    .find((one) => path(one.dir) === path(dir));
+  if (turn?.linux) {
+    closeThere(turn.turn);
+    lending().give(dir, true);
+    return;
+  }
   const bash = process.platform === "win32" ? "C:/Program Files/Git/bin/bash.exe" : "bash";
   try {
     execFileSync(bash, [`${here.replaceAll("\\", "/")}/try.sh`, "down", dir], {

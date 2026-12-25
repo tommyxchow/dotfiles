@@ -397,7 +397,7 @@ copy_mod() {
 # mods open and copy, and Herdr's settings and keys turn
 # off what a terminal copies by itself. Run each time the window opens, since a check can put its own layout in.
 make_safe() {
-  mkdir -p "$1/mods/try-safe/shared" "$1/try-safe" && cp "$here/shared/where.js" "$1/mods/try-safe/shared/" && cp "$here"/try-safe/*.js* "$here/try-safe/idle.mjs" "$here/try.sh" "$here/windows.mjs" "$1/mods/try-safe/" && node "$here/try-home.mjs" "$1"
+  mkdir -p "$1/mods/try-safe/shared" "$1/try-safe" && cp "$here/shared/where.js" "$1/mods/try-safe/shared/" && cp "$here"/try-safe/*.js* "$here/try-safe/idle.mjs" "$here/try.sh" "$here/windows.mjs" "$here/in-linux.mjs" "$1/mods/try-safe/" && node "$here/try-home.mjs" "$1"
 }
 
 # Opens the window of folder $1, whose home is $2, once it's this one's turn.

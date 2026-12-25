@@ -65,6 +65,8 @@ get_herdr() { curl -fsSL "$installer" -o "$state/install.sh" && sh "$state/insta
 windows_env() {
   export HERDR_TELEMETRY=0 HERDR_APP_NO_UPDATE=1 HERDR_APP_NO_SOUND=1 TRY_SOURCE_HOME="$home"
   unset WAYLAND_DISPLAY
+  # A Linux with a person in it has a desktop's bus, whose missing parts Herdr warns of at each start, and try.sh takes a warning for a fault.
+  export DBUS_SESSION_BUS_ADDRESS=unix:path=/nowhere
   local icd
   for icd in /usr/share/vulkan/icd.d/lvp_icd*.json; do export VK_DRIVER_FILES="$icd"; done
 }

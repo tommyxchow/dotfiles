@@ -21,7 +21,7 @@ function pc() {
   // Someone who comes for a window: what comes back is one look at whether it's their turn.
   it.comes = (name, more = {}) => {
     it.now += 1;
-    const who = { id: name, since: it.now, name, why: more.why };
+    const who = { id: name, since: it.now, name, why: more.why, linux: more.linux };
     return () => {
       const got = it.lent.tryFor(who, (turn) => `${name}-${turn}`, more);
       if (got) it.up.add(got.dir);
@@ -52,6 +52,39 @@ test("one that says why it needs its own gets the third and only that, so nobody
   assert.equal(next(), null);
   assert.deepEqual([comes("a")(), comes("b")(), comes("c")()], ["1", "2", null]);
   assert.equal(next(), null);
+});
+
+test("one that can go to the Linux does, and takes one on Windows only when nobody who can't waits for it", () => {
+  const { up, comes } = pc(),
+    linux = { linux: true };
+  assert.deepEqual(
+    ["a", "b", "c"].map((name) => comes(name, linux)()),
+    ["L1", "L2", "L3"],
+  );
+  assert.deepEqual([comes("d", linux)(), comes("e")()], ["1", "2"]);
+  const f = comes("f"),
+    g = comes("g", linux),
+    only = comes("h", { linux: "only" });
+  assert.deepEqual([f(), g(), only()], [null, null, null]);
+  up.delete("e-2");
+  assert.equal(g(), null, "f came first");
+  assert.equal(f(), "2");
+  up.delete("c-L3");
+  assert.equal(only(), null, "g came first");
+  assert.equal(g(), "L3", "with nobody before it who can use that one");
+  up.delete("d-1");
+  assert.equal(only(), null);
+});
+
+test("a window in the Linux is free two minutes after it was last used, and not while a program has it", () => {
+  const dir = tempFolder("windows"),
+    now = Date.now(),
+    isInUse = (more) => inUse({ dir, at: now - 121_000, state: "open", linux: true, ...more }, now, now - 3_600_000);
+  assert.equal(isInUse(), false);
+  assert.equal(isInUse({ at: now - 60_000 }), true);
+  assert.equal(isInUse({ holder: process.pid }), true);
+  writeFileSync(join(dir, "used"), "");
+  assert.equal(isInUse(), true);
 });
 
 test("one in line that was stopped holds up nobody, and one that was only held up keeps its place", () => {
@@ -261,4 +294,17 @@ test("a shared window's home keeps nothing of the last session's", () => {
   put("elsewhere/home/kept", "");
   assert.equal(fresh("elsewhere/home"), 2);
   assert.ok(existsSync(join(root, "elsewhere/home/kept")), "and it touches no other folder");
+});
+
+test("the copy a window has of this, to give its turn back as it closes by itself, has all it needs beside it", () => {
+  const at = tempFolder("windows"),
+    safe = /^make_safe\(\) \{\n(.*)\n\}/m.exec(readFileSync(join(here, "try.sh"), "utf8"))[1],
+    files = [...safe.matchAll(/"\$here\/([\w-]+\.(?:mjs|sh))"/g)].map(([, file]) => file);
+  assert.ok(files.includes("windows.mjs"));
+  for (const file of files) writeFileSync(join(at, file), readFileSync(join(here, file)));
+  const said = spawnSync(process.execPath, [join(at, "windows.mjs"), "closing", join(at, "w")], {
+    env: { ...process.env, TRY_LINE: join(at, "line") },
+    encoding: "utf8",
+  });
+  assert.equal(said.status, 0, said.stderr);
 });

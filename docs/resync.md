@@ -305,7 +305,8 @@ update, when no other session is using it, and say that the next use asks for an
 On a Windows PC with WSL, the tests have a Linux of their own, for a fork and for when GitHub's
 computers can't run them. `.github/linux-tests.sh setup`
 makes it when `wsl -l -q` doesn't list `dotfiles-tests`, and `.github/linux-tests.sh update`
-updates it and says when WSL itself is behind. `wsl --update` raises an admin prompt, so tell
+updates it and says when WSL itself is behind. `node herdr-app/in-linux.mjs setup` then lets private Herdr windows open in it, in
+about half a minute, when `~/.local/state/herdr-windows/linux-ready` isn't there. `wsl --update` raises an admin prompt, so tell
 Tommy before running it.
 
 `./linux.sh <name>` brings a Linux that it made up to date, its programs and this repo, and leaves

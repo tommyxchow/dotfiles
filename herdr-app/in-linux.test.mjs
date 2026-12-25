@@ -1,0 +1,178 @@
+// Tests for in-linux.mjs with a stand-in for WSL, and for in-linux-inside.sh's own half where there's a Linux. Run: node --test herdr-app/in-linux.test.mjs
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { tempFolder } from "./test/temp-folder.mjs";
+
+const here = dirname(fileURLToPath(import.meta.url)),
+  slash = (path) => path.replaceAll("\\", "/");
+
+// A PC with such a Linux: a checkout of its own with an edit and a new file, and a wsl.exe that notes what it's asked, takes what Git sends
+// into a real repo, and says what the test wants it to.
+function pc(says = []) {
+  const at = tempFolder("in-linux"),
+    repo = join(at, "a repo"),
+    git = (...args) => execFileSync("git", args, { cwd: repo, encoding: "utf8", stdio: "pipe" }).trim();
+  mkdirSync(join(repo, "herdr-app"), { recursive: true });
+  mkdirSync(join(at, "line"));
+  for (const file of ["in-linux.mjs", "in-linux-inside.sh", "windows.mjs"])
+    writeFileSync(join(repo, "herdr-app", file), readFileSync(join(here, file)));
+  writeFileSync(join(repo, "main.js"), "as committed");
+  git("init", "-q", "-b", "main");
+  git("config", "core.autocrlf", "false");
+  git("add", ".");
+  git("-c", "user.name=a", "-c", "user.email=a@b", "commit", "-qm", "one");
+  git("update-ref", "refs/remotes/origin/main", "HEAD");
+  writeFileSync(join(repo, "main.js"), "edited");
+  writeFileSync(join(repo, "new.js"), "new");
+  execFileSync("git", ["init", "-q", "--bare", join(at, "there.git")]);
+  writeFileSync(
+    join(at, "wsl.mjs"),
+    `import { appendFileSync, readFileSync } from "node:fs";
+     import { spawnSync } from "node:child_process";
+     const words = process.argv.slice(2), what = words.slice(words.indexOf("-e") + 1), at = ${JSON.stringify(at)};
+     if (what[0] === "git") process.exit(spawnSync("git", [what[1], at + "/there.git"], { stdio: "inherit" }).status);
+     if (what[0] === "cat") process.stdout.write("picture of " + what[1]);
+     else {
+       const asked = readFileSync(0, "utf8").split("\\n")[0];
+       appendFileSync(at + "/asked", asked + " utf8=" + process.env.WSL_UTF8 + "\\n");
+       if (asked.startsWith("set -- 'run'")) { console.log(${JSON.stringify([...(says.broken ? [] : ["in-linux: started"]), ...says].join("\n"))}); process.exit(${says.code ?? 0}); }
+     }`,
+  );
+  const env = {
+    ...process.env,
+    TRY_WSL: `${process.execPath}|${join(at, "wsl.mjs")}`,
+    TRY_LINE: join(at, "line"),
+    HERDR_APP: "no-such-program",
+  };
+  for (const name of ["TRY_LINUX", "TRY_GITHUB", "TRY_FOLDER", "TRY_SIZE", "GIT_DIR", "GIT_INDEX_FILE"])
+    delete env[name];
+  return {
+    at,
+    repo,
+    git,
+    there: (...args) => execFileSync("git", ["-C", join(at, "there.git"), ...args], { encoding: "utf8" }).trim(),
+    asked: () => readFileSync(join(at, "asked"), "utf8"),
+    // Runs a line of code in that checkout, with in-linux.mjs as `its`.
+    run: (code, more = {}) =>
+      spawnSync(
+        process.execPath,
+        [
+          "--input-type=module",
+          "-e",
+          `import * as its from ${JSON.stringify(pathToFileURL(join(repo, "herdr-app/in-linux.mjs")).href)};\n${code}`,
+        ],
+        { cwd: at, env: { ...env, ...more }, encoding: "utf8" },
+      ),
+  };
+}
+
+test("it goes there only once that Linux is set up, and never with Ctrl, GitHub, or when it's told not to", () => {
+  const { at, run } = pc(),
+    fits = (names, more) =>
+      run(`console.log(its.fits(${JSON.stringify(names.map((name) => ({ name })))}))`, more).stdout.trim();
+  assert.equal(fits(["shot"]), "false");
+  writeFileSync(join(at, "line/linux-ready"), "");
+  assert.equal(fits(["do", "shot", "click"]), "true");
+  assert.equal(fits(["do", "ctrl-click"]), "false");
+  assert.equal(fits(["shot"], { TRY_GITHUB: "a/b" }), "false");
+  assert.equal(fits(["shot"], { TRY_LINUX: "0" }), "false");
+});
+
+test("the checkout goes there as it is, edits and new files too, and nothing changes here", () => {
+  const it = pc(["ok"]),
+    was = it.git("status", "--porcelain"),
+    said = it.run(
+      `process.exitCode = await its.runThere({ turn: "L1", command: ["node", "it's a.mjs"], fresh: true });`,
+    );
+  assert.equal(said.status, 0, said.stderr);
+  assert.equal(said.stdout.trim(), "ok");
+  assert.equal(it.there("show", "L1:main.js"), "edited");
+  assert.equal(it.there("show", "L1:new.js"), "new");
+  assert.equal(it.there("show", "L1-main:main.js"), "as committed");
+  assert.equal(it.git("status", "--porcelain"), was);
+  assert.equal(it.git("log", "--all", "--oneline").split("\n").length, 1);
+  assert.match(
+    it.asked(),
+    /^set -- 'run' 'L1' '' 'fresh' '' 'node' 'it'\\''s a\.mjs' utf8=1$/m,
+    "or WSL's own errors come garbled",
+  );
+});
+
+test("a picture comes out to where it was asked for, and its line says that place", () => {
+  const it = pc(["opened", "shot /home/windows/L2/out/1.png 0,0 10x10 (0.1s)"]),
+    file = slash(join(it.at, "pics/the home.png")),
+    texts = ["do a", `shot ${file} 0,0 10x10`],
+    steps = [{ name: "do" }, { name: "shot", file }],
+    said = it.run(
+      `process.exitCode = await its.drive({ turn: "L2", texts: ${JSON.stringify(texts)}, steps: ${JSON.stringify(steps)} });`,
+    );
+  assert.equal(said.status, 0, said.stderr);
+  assert.equal(readFileSync(file, "utf8"), "picture of /home/windows/L2/out/1.png");
+  assert.match(said.stdout, /^opened$/m);
+  assert.ok(said.stdout.includes(`shot ${file} 0,0 10x10 (0.1s)`), said.stdout);
+});
+
+test("what fails there fails here, and so does a picture that can't be written", () => {
+  const drive = (it, file) =>
+    it.run(
+      `process.exitCode = await its.drive({ turn: "L1", texts: ["shot ${file}"], steps: [{ name: "shot", file: "${file}" }] });`,
+    );
+  assert.equal(drive(pc(Object.assign(["no"], { code: 3 })), "a.png").status, 3);
+  const it = pc(["shot /home/windows/L1/out/0.png (0.1s)"]);
+  writeFileSync(join(it.at, "pics"), "a file, so no folder can be made here");
+  const said = drive(it, "pics/a.png");
+  assert.equal(said.status, 1);
+  assert.match(said.stderr, /couldn't be brought out/);
+  assert.equal(existsSync(join(it.at, "pics/a.png")), false);
+});
+
+test("when that Linux doesn't get going it says why, so the call can go to Windows", () => {
+  const go = (it) =>
+    it.run(
+      `try { await its.runThere({ turn: "L1", command: ["node", "a.mjs"] }); } catch (error) { console.log(error instanceof its.NotThere, error.message); }`,
+    ).stdout;
+  assert.match(
+    go(pc(Object.assign(["cloud.sh: screen failed"], { code: 1, broken: true }))),
+    /^true cloud\.sh: screen failed$/m,
+  );
+  const it = pc(["ok"]);
+  rmSync(join(it.at, "there.git"), { recursive: true });
+  assert.match(go(it), /^true ./m, "nor when the checkout can't be sent");
+  assert.equal(existsSync(join(it.at, "asked")), false);
+});
+
+test("closing a window there keeps no lock for the screen that starts meanwhile and stays", () => {
+  const at = tempFolder("in-linux"),
+    home = slash(at),
+    put = (file, text) => {
+      mkdirSync(dirname(join(at, file)), { recursive: true });
+      writeFileSync(join(at, file), text, { mode: 0o755 });
+    };
+  put("bin/flock", "#!/usr/bin/env bash\nexit 0\n"); // A Mac has none.
+  mkdirSync(join(at, "L1/line/bed-1"), { recursive: true });
+  put(
+    "L1/repo/herdr-app/cloud.sh",
+    '#!/usr/bin/env bash\nfor fd in 4 5 8; do ! { : >&$fd; } 2>/dev/null || echo "$fd"; done >"$HOME/kept"\n',
+  );
+  const bash = process.platform === "win32" ? "C:/Program Files/Git/bin/bash.exe" : "bash",
+    said = spawnSync(
+      bash,
+      [
+        "-c",
+        `export HOME="$1"; PATH="$1/bin:$PATH"; . "$2" close L1`,
+        "_",
+        home,
+        slash(join(here, "in-linux-inside.sh")),
+      ],
+      {
+        encoding: "utf8",
+      },
+    );
+  assert.equal(said.status, 0, said.stderr);
+  assert.equal(readFileSync(join(at, "kept"), "utf8"), "");
+  assert.equal(existsSync(join(at, "L1/line")), false);
+});

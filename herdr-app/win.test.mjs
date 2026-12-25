@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { pointerFor } from "./pointer.mjs";
 import { tempFolder } from "./test/temp-folder.mjs";
-import { cut, putIn, stepOf } from "./win.mjs";
+import { cut, goesOn, putIn, stepOf } from "./win.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 
@@ -121,4 +121,20 @@ test("each system moves the pointer with its own script, and a Mac with none", (
     assert.ok(existsSync(join(here, script)));
   }
   assert.equal(pointerFor("123", "darwin"), null);
+});
+
+test("a window on made-up data that has to move from the Linux to Windows stays on made-up data", () => {
+  const there = { linux: true, demo: true },
+    here = { demo: true },
+    real = { demo: false };
+  assert.deepEqual(goesOn(there, false, true), { kept: there, demo: true });
+  assert.deepEqual(
+    goesOn(there, false, false),
+    { kept: null, demo: true },
+    "or the next picture had the person's own docs",
+  );
+  assert.deepEqual(goesOn(here, false, false), { kept: here, demo: true });
+  assert.deepEqual(goesOn(real, true, false), { kept: null, demo: true });
+  assert.deepEqual(goesOn(real, false, true), { kept: real, demo: false });
+  assert.deepEqual(goesOn(null, false, true), { kept: null, demo: false });
 });

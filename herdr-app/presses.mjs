@@ -9,14 +9,18 @@
 // It prints the seed and the last presses before the first error. How long a draw takes is not its business, since a busy computer makes any
 // draw long: stress.mjs has that, and its --installs what an install leaves in memory, which can't be told while things are pressed. The data is stress.mjs's, at the size of the person's own.
 // With little memory free, no window free, or no answer in time it says SKIPPED with why, and passes (exit 0), so a push never waits for it.
-// Windows only, since a Mac asks the person before a program may move the pointer.
+// Not on a Mac, which asks the person before a program may move the pointer. On a Windows PC with a Linux for private windows
+// (in-linux.mjs) it runs in there, where no other check waits for it.
 import { execFile, execFileSync, spawn } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { freemem } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { changedFiles, changedPanels } from "./changed-panels.mjs";
+import { NotThere, REPAIR, closeThere, isReady, runThere } from "./in-linux.mjs";
+import { pointerFor } from "./pointer.mjs";
 import { NoAnswer, build, measure } from "./stress.mjs";
+import { folder, lending, take } from "./windows.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url)),
   sleep = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -29,6 +33,7 @@ export const LIMITS = {
 
 // What programs can still reserve, which can be used up with plenty of memory free: Windows refuses more then, and others' programs stop.
 function canReserve() {
+  if (process.platform !== "win32") return Infinity;
   try {
     const said = execFileSync(
       "powershell.exe",
@@ -192,11 +197,7 @@ function install(app, nth) {
 async function pointerOf(app) {
   const pid = read(join(app, "../app.pid")).match(/\d+/)[0],
     { zoom = 1 } = JSON.parse(read(join(app, "settings.json")) || "{}"),
-    mover = spawn(
-      "powershell.exe",
-      ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(here, "pointer.ps1"), "-ProcessId", pid],
-      { stdio: ["pipe", "pipe", "inherit"], windowsHide: true },
-    );
+    mover = spawn(...pointerFor(pid), { stdio: ["pipe", "pipe", "inherit"], windowsHide: true });
   const ended = new Promise((_, fail) => {
     for (const from of [mover, mover.stdin]) from.once("error", fail);
     mover.once("exit", () => fail(new NoAnswer("the pointer's script ended")));
@@ -274,6 +275,44 @@ export async function run({ seed, limits: { presses, installs, line }, code, goi
   });
 }
 
+// What a run there said, for the one here to say again. One that broke before it pressed anything is an error, as it is here.
+export function howItWent(said, code) {
+  const from = said.findIndex((line) => line.startsWith("presses: "));
+  if (from < 0) throw new Error(`the run in the Linux broke (exit ${code}):\n${said.slice(-20).join("\n")}`);
+  return {
+    code,
+    words: said
+      .slice(from)
+      .filter((line) => !line.startsWith("This held the timing window"))
+      .join("\n"),
+  };
+}
+// The same run in a window on the PC's Linux, which says in its own words how it went: `says` gets those, with 1 for a failure.
+async function runInLinux({ args, line, going, says }) {
+  const { turn, dir } = await take((turn) => join(folder(), `presses-${turn}`), {
+    linux: "only",
+    why: null,
+    holder: process.pid,
+    most: line,
+  });
+  going.stop = () => closeThere(turn);
+  const said = [];
+  let code;
+  try {
+    code = await runThere({
+      turn,
+      fresh: true,
+      command: ["node", "herdr-app/presses.mjs", ...args],
+      tell: (line) => said.push(line),
+    });
+  } finally {
+    lending().give(dir, true);
+  }
+  const went = howItWent(said, code);
+  says(went.code, went.words);
+  return true;
+}
+
 if (process.argv[1] && basename(process.argv[1]) === "presses.mjs") {
   const args = process.argv.slice(2),
     taken = (flag) => (args.includes(flag) ? args.splice(args.indexOf(flag), 2)[1] : undefined),
@@ -299,9 +338,11 @@ if (process.argv[1] && basename(process.argv[1]) === "presses.mjs") {
     });
     if (edits.trim() || !changedPanels(changedFiles() ?? []).length) process.exit(0);
   }
-  if (process.platform !== "win32") skip("it runs on Windows only");
+  if (process.platform !== "win32" && !process.env.HERDR_CLOUD_SCREEN)
+    skip("it would move the person's own pointer here");
   if (freemem() < LEAST_FREE) skip(`only ${(freemem() / 1e9).toFixed(1)} GB of memory is free`);
-  const reservable = canReserve();
+  const inLinux = !code && isReady(),
+    reservable = inLinux ? Infinity : canReserve();
   if (reservable < LEAST_FREE) skip(`programs can only reserve ${(reservable / 1e9).toFixed(1)} GB more memory`);
   // How it went is said once, as soon as it's known: a limit that's reached while the window closes changes nothing about it.
   const beside = process.env.PRESSES_BESIDE, // linux-tests.sh's file, with names of its own for what the two tell each other.
@@ -339,6 +380,10 @@ if (process.argv[1] && basename(process.argv[1]) === "presses.mjs") {
       0,
       `presses: SKIPPED, ${why} after ${Math.round((Date.now() - began) / 1000)} seconds, so say so in the commit.`,
     );
+    if (going.stop) {
+      going.stop();
+      process.exit();
+    }
     process.emit("SIGTERM");
   };
   const LATE = "it wasn't done in time";
@@ -356,7 +401,15 @@ if (process.argv[1] && basename(process.argv[1]) === "presses.mjs") {
     if (ends !== null) process.exitCode = ends;
   });
   try {
-    await run({ seed, limits, code, going, tells });
+    const args = [...(short ? ["--push"] : []), "--seed", String(seed)],
+      isDone =
+        inLinux &&
+        (await runInLinux({ args, line: limits.line, going, says: say }).catch((error) => {
+          if (!(error instanceof NotThere)) throw error;
+          console.error(`presses: that Linux can't be used (${error.message}), so this goes to Windows. ${REPAIR}`);
+          going.stop = null;
+        }));
+    if (!isDone) await run({ seed, limits, code, going, tells });
   } catch (error) {
     if (ends === null && !(error instanceof NoAnswer) && !/no private window came free/.test(error.message)) {
       console.error(error);
