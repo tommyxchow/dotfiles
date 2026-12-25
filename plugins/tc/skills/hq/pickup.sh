@@ -100,7 +100,7 @@ for f in "$state"/closes/*.md; do
   elif has_line "$live" "?"; then
     found="$found $name (a live session's name couldn't be read, so leave it)"
   else
-    found="$found $name (untracked: delete)"
+    found="$found $name (untracked: read it)"
   fi
 done
 echo "${found# }" | sed 's/^$/none/'
@@ -110,7 +110,7 @@ for f in "$state"/closes/seen/*.md; do
   name=${f##*/} name=${name%.md}
   has_line "$on_board" "$name" || has_line "$live" "$name" || seen="$seen $name"
 done
-[ -z "$seen" ] || has_line "$live" "?" || echo "seen/ holds closes of untracked workers (delete):$seen"
+[ -z "$seen" ] || has_line "$live" "?" || echo "seen/ holds closes of untracked workers (archive):$seen"
 
 echo "== Live agents other than you"
 # hc names a server's program, like pnpm, as its agent, so an agent is told as

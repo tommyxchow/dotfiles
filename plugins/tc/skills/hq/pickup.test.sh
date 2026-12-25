@@ -78,8 +78,8 @@ rm -f "$tmp"/home/.local/state/activity/*.jsonl
 printf '## Needs you\n- 3. nav: menu (a: one / b, pick: two)\n\n## Workers\n- on-board: app, a fix\n' >"$state/hq/board.md"
 echo '{ "tc.docs.needs": [] }' >"$tmp/home/.config/herdr-app/shared.json"
 # A live session with no board line has a close to read, and the one hq read is
-# kept, by its hc name or its label. Only a session that is gone leaves one to
-# delete. A server isn't an agent, though hc gives its program as one.
+# kept, by its hc name or its label. One a gone session left may hold news nobody
+# read, so it's never to delete. A server isn't an agent, though hc gives its program as one.
 echo '{"terminals":[{"address":"t2","name":"unlisted","parent":"t9","agent":"claude-code","status":"done","turn":2,"state":"live","cwd":"/x/a"},
   {"address":"t3","name":null,"parent":null,"agent":"claude-code","status":"idle","turn":2,"state":"live","cwd":"/x/b"},
   {"address":"t4","name":"starting","parent":"t1","agent":"opencode","status":null,"turn":0,"state":"live","cwd":"/x/c"},
@@ -89,8 +89,8 @@ for name in unlisted on-board gone; do echo "Done." >"$state/hq/closes/$name.md"
 for name in picked-up long-gone; do echo "Done." >"$state/hq/closes/seen/$name.md"; done
 out=$(run)
 closes=$(section "Close files")
-[ "$closes" = "gone (untracked: delete) on-board (tracked) unlisted (live with no board line: read it)
-seen/ holds closes of untracked workers (delete): long-gone" ] || { echo "FAIL  only a gone session's close is to delete, got: $closes"; failed=1; }
+[ "$closes" = "gone (untracked: read it) on-board (tracked) unlisted (live with no board line: read it)
+seen/ holds closes of untracked workers (archive): long-gone" ] || { echo "FAIL  a gone session's close is to read, or to archive once read, got: $closes"; failed=1; }
 [ "$(section "Slower than usual")" = "The installer: 2 min now" ] || { echo "FAIL  a step that got slower today is listed"; failed=1; }
 section "Inbox against the board" | grep -q "^Question 3 on the board has b as its pick" || { echo "FAIL  what inbox-check.sh finds is printed under its heading"; failed=1; }
 [ "$(section "Pushes to main that CI failed")" = none ] || { echo "FAIL  no failed pushes prints none, got: $(section "Pushes to main that CI failed")"; failed=1; }
@@ -101,7 +101,7 @@ section "Machine" | grep -qE '^3 live agents, [0-9]+ GB disk free, [0-9]+ GB mem
 # With a session's name unknown, its close can't be told from one a gone session left.
 echo "get t3" >"$stub/fails"
 closes=$(out=$(run); section "Close files")
-case "$closes" in *delete*) echo "FAIL  no close is to delete while a live session's name can't be read, got: $closes"; failed=1 ;; esac
+case "$closes" in *untracked*) echo "FAIL  no close is untracked while a live session's name can't be read, got: $closes"; failed=1 ;; esac
 echo "ls --json" >"$stub/fails"
 [ "$(run)" = "pickup: hc ls failed" ] || { echo "FAIL  a failed listing never reads as nothing running"; failed=1; }
 rm "$stub/fails"
