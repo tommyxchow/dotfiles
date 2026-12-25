@@ -32,6 +32,9 @@ test("a step is read whole, and one with something missing or misspelled is refu
   assert.deepEqual(stepOf("hold 0"), { name: "hold", seconds: 0 });
   assert.deepEqual(stepOf("type Not yet, ask Sam"), { name: "type", words: "Not yet, ask Sam" });
   assert.deepEqual(stepOf("key enter"), { name: "key", key: "enter" });
+  assert.deepEqual(stepOf("key ctrl-shift-z"), { name: "key", key: "ctrl-shift-z" });
+  for (const key of ["ctrl-v", "ctrl-shift-v", "ctrl-c", "ctrl-x"])
+    assert.ok(stepOf(`key ${key}`).error, `${key} reaches the person's own clipboard`);
   assert.ok(stepOf("key f5").error && stepOf("type").error);
   assert.deepEqual(stepOf("double 480,500"), { name: "double", at: [480, 500] });
   assert.deepEqual(stepOf("drag 480,500 400,500"), { name: "drag", at: [480, 500], to: [400, 500] });

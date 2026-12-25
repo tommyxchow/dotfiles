@@ -15,7 +15,8 @@
 //   drag x,y x,y           from one spot to the other with the button down (Windows only)
 //   wheel x,y <notches>    scrolls there, down with a minus (Windows only)
 //   type <words>           into the box that has the keyboard there, like one a click went in (Windows only)
-//   key enter|escape|backspace    (Windows only)
+//   key enter              or escape, backspace, tab, up, down, end, ctrl-s, ctrl-shift-z and the like, but never ctrl-c, x or v, which
+//                          have what you last copied (Windows only)
 //   theme dark|light
 //   size 1920x2160         (Windows only; elsewhere TRY_SIZE on the first call)
 //   still [seconds]        until nothing has moved for that long, 2 unless it says, for what loads late
@@ -83,9 +84,9 @@ export function stepOf(text) {
       : bad("drag needs two spots, like drag 480,500 400,500");
   if (name === "type") return rest ? { name, words: rest } : bad("type needs words");
   if (name === "key")
-    return ["enter", "escape", "backspace"].includes(rest)
+    return /^(enter|escape|backspace|tab|up|down|end|ctrl-(shift-)?[abd-uwyz])$/.test(rest)
       ? { name, key: rest }
-      : bad("key is enter, escape or backspace");
+      : bad("key is enter, escape, backspace, tab, up, down, end, or ctrl- and a letter that isn't c, v or x");
   if (name === "wheel")
     return spot(words[0]) && /^-?\d+$/.test(words[1] ?? "")
       ? { name, at: spot(words[0]), by: Number(words[1]) }
