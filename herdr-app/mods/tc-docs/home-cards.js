@@ -382,6 +382,25 @@ const acrossOf = ({ main }) => {
   const fit = (least) => Math.floor((main + AGENT_GAP) / (least + AGENT_GAP));
   return Math.max(1, fit(AGENT_LEAST), Math.min(2, fit(AGENT_LEAST_TWO)));
 };
+// How far into its first draw it still starts another card. Herdr stops a draw at 50ms and shows an error in its place, which a busy
+// computer got to in an update (2026-12-25).
+const LATE = 32;
+// The cards of `shown`, as `one` draws each. The first time, those it has no time for are only their boxes until the draw right after,
+// which gets at least one further. Once they've all been there none is a box again, or it would blink.
+function inTime(t, shown, one, boxOf) {
+  const { motion } = t,
+    least = motion?.cards ?? 1;
+  let had = 0;
+  const all = shown.map((agent, i) => {
+    if (had < i || (i >= least && motion?.spent >= LATE)) return boxOf(i);
+    had++;
+    return one(agent, i);
+  });
+  if (!motion) return all;
+  motion.cards = had < shown.length ? had + 1 : Infinity;
+  if (had < shown.length) motion.turnSoon();
+  return all;
+}
 // `beside` are others whose card can open here, on HQ's.
 function grid(t, view, shown, beside = []) {
   const { at } = view,
@@ -397,7 +416,21 @@ function grid(t, view, shown, beside = []) {
     .flex_wrap()
     .items_start()
     .gap(AGENT_GAP)
-    .children(shown.map((agent, i) => card(t, agent, view, width, tallOf(i), laid[i])));
+    .children(
+      inTime(
+        t,
+        shown,
+        (agent, i) => card(t, agent, view, width, tallOf(i), laid[i]),
+        (i) =>
+          div()
+            .id(`card-room-${i}`)
+            .w(width)
+            .h(2 * AGENT_Y + tallOf(i))
+            .flex_none()
+            .rounded(lookOf(t).box)
+            .bg(lookOf(t).card),
+      ),
+    );
 }
 
 // Home's: a few of them, and the way to the page with every one and its steps.

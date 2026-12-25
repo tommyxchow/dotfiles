@@ -1738,6 +1738,40 @@ test("each repo has its week's commits and how its last push ended, which opens 
   assert.equal(page.at("repo-site").handlers.on_click, undefined, "one with no run known opens nothing");
 });
 
+test("a card of an agent its first draw has no time for is an empty box until the next, and none is one again", async () => {
+  const { Motion } = await loadMod("../shared/motion.js"),
+    { cards } = await loadMod("tc-docs/home-cards.js"),
+    page = await mod({ page: "agents", ...shared(CLEAR, work(["a", "b", "c"].map((id) => agent(id, "working")))) }),
+    { part } = page.it;
+  let view = null;
+  page.it.part = function (t, its, ...rest) {
+    view = its;
+    return part.call(this, t, its, ...rest);
+  };
+  page.draw();
+  const motion = new Motion(),
+    { cx } = page;
+  let spent = 40,
+    asked = false;
+  motion.turnSoon = () => (asked = true);
+  Object.defineProperty(motion, "spent", { get: () => spent });
+  const t = motion.on(theme(), cx),
+    drawn = () => {
+      asked = false;
+      const tree = cards(t, view);
+      return [
+        findAll(tree, (n) => /^agent-.-card$/.test(n.elementId ?? "")).length,
+        findAll(tree, (n) => /^card-room-/.test(n.elementId ?? "")).length,
+        asked,
+      ];
+    };
+  assert.deepEqual(drawn(), [1, 2, true]);
+  assert.deepEqual(drawn(), [2, 1, true]);
+  assert.deepEqual(drawn(), [3, 0, false]);
+  spent = 45;
+  assert.deepEqual(drawn(), [3, 0, false], "a slow draw later leaves them all");
+});
+
 test("Agents has every agent, as cards or by their steps, and is on the one it was left on", async () => {
   const t = theme(),
     agents = [
