@@ -8080,6 +8080,20 @@ test("a doc's comments have a row in the Inbox, which sends just them and isn't 
   assert.equal(side.inbox.answers().comments.length, 0);
 });
 
+test("a comment whose box you closed goes with its doc's Send, beside one that's still open", async (t) => {
+  const { row, go, sent, kept } = await commented(t, {
+    picks: { drafts: [{ ...commentOn("c1", "More room."), shut: true }, commentOn("c3", "Half a")] },
+  });
+  assert.match(text(row(`comments-${PICKS}`)), /1 comment/);
+  await go(`send-comments-${PICKS}`);
+  assert.equal(sent.length, 1);
+  assert.match(sent[0][2], /More room\.$/);
+  assert.deepEqual(
+    [kept(PICKS).list.map(({ text, sent }) => [text, Boolean(sent)]), kept(PICKS).drafts.map(({ text }) => text)],
+    [[["More room.", true]], ["Half a"]],
+  );
+});
+
 test("a comment still being written stays, and its row says so", async (t) => {
   const { row, press, go, sent, kept } = await commented(t, {
     picks: { list: [commentOn("c1", "Old words.")], drafts: [commentOn("c1", "New wor"), commentOn("c3", "Half a")] },

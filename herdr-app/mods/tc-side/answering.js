@@ -33,7 +33,7 @@ import {
 } from "./shared/doc-answers.js";
 import { asRead, isSamePick, isSameWords, readForAll } from "./shared/read-words.js";
 import { closeUps, pinOf } from "./shared/close-ups.js";
-import { COMMENTED, commentsOn, commentsWent, countOf, textOf, unsentOn, wayOf } from "./shared/doc-comments.js";
+import { COMMENTED, commentsWent, countOf, listOn, openOn, textOf, unsentOn, wayOf } from "./shared/doc-comments.js";
 import { asksStill, DOC_QUESTIONS } from "./shared/docs-page.js";
 import { keyOf, slash } from "./shared/docs-open.js";
 import { logDecision } from "./shared/decided.js";
@@ -1420,7 +1420,7 @@ export class Answering {
     }
     for (const doc of was.comments ?? []) {
       // Those of an answer say it under that too, and go again only with a press all the same.
-      const waits = commentsOn(doc).list.filter((c) => !c.sent && doc.list.some((one) => wayOf(one) === wayOf(c)));
+      const waits = listOn(doc).filter((c) => !c.sent && doc.list.some((one) => wayOf(one) === wayOf(c)));
       lostTo(doc, waits.map(wayOf), { to, maybe, by: "sidebar" });
     }
     cx.notify();
@@ -1669,7 +1669,7 @@ export class Answering {
           (sendUnderWay(doc) && !answersTo(doc).goes)
             ? []
             : unsentOn(doc),
-        writing: commentsOn(doc).drafts.length,
+        writing: openOn(doc).length,
       }))
       .filter(({ list, writing }) => list.length || writing);
   }

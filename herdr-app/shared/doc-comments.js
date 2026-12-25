@@ -11,7 +11,7 @@ import { read, write } from "./one-read.js";
 // { [doc's key]: { list: [{ id, on, text, sent, to, copied, was }], drafts: [{ id, on, text, quote }], gone: [{ id, text, sent, to, copied }] } }.
 // `on` is the part (`anchorOf`), `sent` when it went, `was` when one edited since had gone, and `drafts` is what's in
 // each page's open box, with the id of the comment it edits or its own, so two pages never write over each other,
-// and with the words it was opened with (`quote`).
+// and with the words it was opened with (`quote`). `shut` is on one whose box you closed: it goes with a Send from anywhere.
 // A comment on one spot of a picture or one area of it has that in `on` too, as `spot` (pins.js).
 // `gone` are those that went after another page had removed them, whose Undo there has to say so.
 export const COMMENTS = "tc.docs.comments";
@@ -22,6 +22,28 @@ export function keepComments(doc, change) {
     now = { ...commentsOn(doc), ...change };
   write(COMMENTS, now.list.length || now.drafts.length || now.gone.length ? { ...others, [doc.key]: now } : others);
 }
+// What a box says, which is nothing while it only has the words it was opened with (`quote`).
+export const saysOf = ({ text, quote }) => (text.trim() === quote?.trim() ? "" : text.trim());
+// `list` with what a box says in it. An empty one changes nothing, and one that went and says something else now has to go again.
+export function into(list, { id, on, text, quote }) {
+  const said = saysOf({ text, quote }),
+    was = list.find((c) => c.id === id);
+  if (!said || was?.text === said) return list;
+  return was
+    ? list.map((c) =>
+        c === was ? { id, on: on.spot ? { ...c.on, spot: on.spot } : c.on, text: said, was: c.sent ?? c.was } : c,
+      )
+    : [...list, { id, on, text: said }];
+}
+// Something drawn on a picture with nothing said of it yet. It's kept, and it can't be sent.
+export const isBare = (box) => Boolean(box.on.spot?.ink?.length) && !saysOf(box);
+// The drafts whose box is still open somewhere, or was as its page went.
+export const openOn = (doc) => commentsOn(doc).drafts.filter((d) => !d.shut && !isBare(d));
+// The comments, with those in a box you closed among them.
+export const listOn = (doc) => {
+  const { list, drafts } = commentsOn(doc);
+  return drafts.filter((d) => d.shut).reduce(into, list);
+};
 export const isWhole = (on) => on.kind === "doc";
 
 // [{ key, path, title, to }] of the docs with a comment that hasn't gone or that's still being written, told by Docs. `to` is who gets
@@ -29,11 +51,10 @@ export const isWhole = (on) => on.kind === "doc";
 export const COMMENTED = "tc.docs.commented";
 // A comment as a send has it. One edited meanwhile is another, since what goes is the old one.
 export const wayOf = ({ id, text }) => `${id} ${text}`;
-// Those to send from outside their doc. One with a draft is still being written, in the box it was opened in, so it stays, and so does
-// one that's on its way.
+// Those to send from outside their doc. One whose box is open is still being written, so it stays, and so does one that's on its way.
 export function unsentOn(doc) {
-  const { list, drafts } = commentsOn(doc);
-  return list.filter((c) => !c.sent && !drafts.some(({ id }) => id === c.id) && !goingSince(doc, wayOf(c)));
+  const open = openOn(doc);
+  return listOn(doc).filter((c) => !c.sent && !open.some(({ id }) => id === c.id) && !goingSince(doc, wayOf(c)));
 }
 export const countOf = (docs) => docs.reduce((sum, { list }) => sum + list.length, 0);
 
@@ -46,11 +67,22 @@ export function received(comment, receipts) {
 // Marks `sent` as gone. One edited while it was on its way went as it was, so it has to go again.
 export function commentsWent(doc, sent, how) {
   if (!sent.length) return;
-  const { list, gone } = commentsOn(doc),
+  const kept = commentsOn(doc),
+    { gone } = kept,
+    isIn = ({ id }) => sent.some((c) => c.id === id),
+    // One that went from a box you'd closed is among the comments from here on, and what its box says stands if you opened that again since.
+    drafts = kept.drafts.filter((d) => !(d.shut && isIn(d))),
+    // `sent` has only ids and words after a reload, so where one stands comes from its draft.
+    list = kept.drafts.filter(isIn).reduce((all, d) => {
+      if (d.shut) return into(all, d);
+      return all.some((c) => c.id === d.id)
+        ? all
+        : into(all, { id: d.id, on: d.on, text: sent.find(({ id }) => id === d.id).text });
+    }, kept.list),
     receipts = sent.map(({ id, text }) => ({ id, text, sent: how.at, to: how.to, copied: how.copied }));
   // One removed meanwhile, here or in another page, went too, so Undo brings it back as sent.
   const missing = receipts.filter(({ id }) => !list.some((c) => c.id === id));
-  keepComments(doc, { list: list.map((c) => received(c, receipts)), gone: [...gone, ...missing] });
+  keepComments(doc, { list: list.map((c) => received(c, receipts)), drafts, gone: [...gone, ...missing] });
 }
 
 // ---- the message

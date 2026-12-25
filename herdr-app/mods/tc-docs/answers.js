@@ -10,7 +10,16 @@ import { questionsIn, missedSome, pictureOf, picturesOf, isAnswered, leavesOut, 
 import { commentsText } from "./comment-store.js";
 import { caretInSight, setWords } from "./shared/caret-in-sight.js";
 import { readForAll, readInDoc } from "./shared/read-words.js";
-import { COMMENTED, COMMENTS, commentsOn, commentsWent, unsentOn, wayOf } from "./shared/doc-comments.js";
+import {
+  COMMENTED,
+  COMMENTS,
+  commentsOn,
+  commentsWent,
+  isBare,
+  listOn,
+  unsentOn,
+  wayOf,
+} from "./shared/doc-comments.js";
 import { lookClose } from "./pins.js";
 import { copyImage, state, setDone, askAgain, followSends, keyNow, stillAsRead } from "./store.js";
 import { plain, resolvePath } from "./shared/markdown.js";
@@ -167,7 +176,7 @@ export function holdsWords(doc, goes = null) {
   const { list, drafts } = commentsOn(doc),
     asks = needsYou(doc, state());
   return (
-    drafts.length > 0 ||
+    drafts.some((d) => !isBare(d)) || // A drawing with no words stays with its picture.
     list.some((comment) => !comment.sent && !goes?.(wayOf(comment))) ||
     Object.entries(answersTo(doc).said).some(
       ([key, answer]) => isUnsent(answer) && !goes?.(key) && (asks || answer.note?.trim()),
@@ -311,7 +320,7 @@ function lose(key, doc) {
     all = { ...left, ...behind };
   if (!left && !behind) return null;
   const isOpen = (one) =>
-      kept.said[one] ? !kept.said[one].sent : commentsOn({ key }).list.some((c) => !c.sent && wayOf(c) === one),
+      kept.said[one] ? !kept.said[one].sent : listOn({ key }).some((c) => !c.sent && wayOf(c) === one),
     to = kept.goesTo ?? (doc && sendsTo(doc)),
     who = called(to?.name, to?.address);
   const back = Object.fromEntries(
@@ -539,7 +548,9 @@ export function publishComments(docs, sessions = sessionFinder()) {
   const all = terminals(),
     kept = read(COMMENTS) ?? {};
   const waiting = docs
-    .filter(({ key }) => kept[key] && (kept[key].drafts?.length || kept[key].list?.some((c) => !c.sent)))
+    .filter(
+      ({ key }) => kept[key] && (kept[key].drafts?.some((d) => !isBare(d)) || kept[key].list?.some((c) => !c.sent)),
+    )
     .map((doc) => {
       const { address, name, guessed } = sendsTo(doc, sessions, all);
       return { key: doc.key, path: doc.path, title: doc.title, to: { address, name, ...(guessed && { guessed }) } };

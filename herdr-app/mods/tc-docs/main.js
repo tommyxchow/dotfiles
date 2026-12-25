@@ -248,7 +248,7 @@ import { isUp, pictureGone, sayUnsent, shutForPaste, shutPicture, strayed, takes
 import { askOf, questionsIn, splitAsk, isAnswered, startOf, startsIn, breaksIn } from "./questions.js";
 import { BESIDE, BUTTON, Comments, WIDEST } from "./comments.js";
 import { VERDICT, WHOLE, anchorOf, placeOf } from "./comment-store.js";
-import { commentsOn, unsentOn } from "./shared/doc-comments.js";
+import { commentsOn, openOn, unsentOn } from "./shared/doc-comments.js";
 import { BUBBLE, FILLED } from "./shared/comments.js";
 import { Pictures } from "./pictures.js";
 import { DRAGGED, PIN_OFF, SMALL_PIN, areaOn, pinAt, ringOf, spotOn, spotTo } from "./pins.js";
@@ -1900,7 +1900,7 @@ export default class Docs extends View {
       });
   }
   keptIn(doc) {
-    const comments = unsentOn(doc).length + commentsOn(doc).drafts.length,
+    const comments = unsentOn(doc).length + openOn(doc).length,
       answers = Object.values(answersTo(doc).said).filter(isUnsent),
       asks = needsYou(doc, state()),
       notes = answers.filter((answer) => answer.note?.trim()),
@@ -6016,7 +6016,7 @@ export default class Docs extends View {
         name: nameOf(one),
         on: one === doc,
         kept: keeps.includes(one.key),
-        unsent: one.hash ? unsentOn(one).length + commentsOn(one).drafts.length : 0,
+        unsent: one.hash ? unsentOn(one).length + openOn(one).length : 0,
         ...(one.hash && needsYou(one, s) ? { asks: true, ...this.toAnswer(one) } : { asks: false }),
       })),
       marked: open.some((one) => one.hash && marks(one).parts > 0), // Whether some open doc has the button for what changed.
@@ -7985,6 +7985,7 @@ export default class Docs extends View {
     const doc = this.doc(),
       index = set?.index;
     return doc &&
+      !doc.visits &&
       set?.doc.key === doc.key &&
       set.doc.hash === doc.hash &&
       doc.blocks[index]?.kind === "image" &&
@@ -8340,7 +8341,7 @@ export default class Docs extends View {
     view.writes = null;
   }
   shutBox() {
-    this.comments.shut();
+    this.comments.shut(true);
     this.handle.focus();
   }
   // Escape, Back and a press beside the picture end what's on top: an area being drawn, then the box, whose words wait as a draft, then commenting, then the picture.
@@ -8397,7 +8398,7 @@ export default class Docs extends View {
       { all, at } = this.among(set),
       next = at >= 0 && all[at + by];
     if (!next) return;
-    if (this.writesOn(view)) this.comments.shut(); // Each picture keeps its own.
+    if (this.writesOn(view)) this.comments.shut(true); // Each picture keeps its own.
     view.closed = true;
     const back = next.index === set.first.index;
     this.zoomed = new ImageView(

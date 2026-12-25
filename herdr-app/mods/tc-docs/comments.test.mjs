@@ -874,6 +874,93 @@ test("Escape closes the box and keeps its words, then ends commenting, then clos
   assert.match(text(page.at("answer-bar")), /^1 unsent comment/);
 });
 
+test("a comment whose box you closed goes with a Send from the Inbox, and one opened again since waits", async () => {
+  const page = await enlarged(),
+    { docs } = page,
+    { commentsWent, openOn, unsentOn } = await loadMod("../shared/doc-comments.js"),
+    says = () => [unsentOn(docs.doc()), openOn(docs.doc())].map((all) => all.map(({ text }) => text));
+  await page.say("More room");
+  docs.comments.keep();
+  assert.deepEqual(says(), [[], ["More room"]], "it's still being written");
+  page.keys("escape");
+  assert.deepEqual(says(), [["More room"], []]);
+  const [one] = unsentOn(docs.doc());
+  await page.click("zoomed-whole");
+  assert.deepEqual(says(), [[], ["More room"]]);
+  page.type("More room, please");
+  page.keys("escape");
+  commentsWent(docs.doc(), [one], { at: 5, to: "t14" });
+  assert.deepEqual([kept().drafts, says()], [[], [["More room, please"], []]], "what it says now still has to go");
+  commentsWent(docs.doc(), unsentOn(docs.doc()), { at: 6, to: "t14" });
+  assert.deepEqual([kept().list.map(({ text, sent }) => [text, sent]), says()], [[["More room, please", 6]], [[], []]]);
+});
+
+test("an enlarged picture of a file that's only here to be read offers no comment, which no list would say waits", async () => {
+  const page = await enlarged(),
+    { docs } = page;
+  assert.ok(docs.commentedAt(docs.zoomed));
+  docs.doc().visits = true;
+  try {
+    assert.equal(docs.commentedAt(docs.zoomed), null);
+    page.draw();
+    assert.deepEqual([page.at("zoomed-whole"), page.at("zoomed-marker")], [null, null]);
+    docs.putSpot({ x: 1, y: 1 });
+    assert.equal(docs.comments.box, null);
+  } finally {
+    delete docs.doc().visits;
+  }
+});
+
+test("a comment whose box is open again as its send ends keeps its place, and an edit you added since", async () => {
+  const page = await enlarged(),
+    { docs } = page,
+    { commentsWent, unsentOn } = await loadMod("../shared/doc-comments.js"),
+    doc = docs.doc(),
+    how = { at: 5, to: "t14" };
+  await page.say("First words");
+  page.keys("escape");
+  // After a reload the send knows only this much of it.
+  const [{ id, text }] = unsentOn(doc);
+  await page.click("zoomed-whole");
+  commentsWent(doc, [{ id, text }], how);
+  assert.deepEqual(
+    kept().list.map((c) => [c.text, c.sent, c.on?.kind]),
+    [["First words", 5, "image"]],
+  );
+  assert.ok(page.draw());
+  page.type("Second words");
+  await page.click("comment-add");
+  await page.click("zoomed-whole");
+  page.type("Second words, longer");
+  docs.comments.keep();
+  commentsWent(doc, [{ id, text }], { ...how, at: 6 });
+  assert.deepEqual(
+    kept().list.map((c) => c.text),
+    ["Second words"],
+    "not the words that went",
+  );
+});
+
+test("an edit whose box is opened again as it's sent isn't sent twice, and Cancel doesn't bring the old words back", async () => {
+  for (const cancels of [false, true]) {
+    const page = await enlarged(),
+      { docs } = page,
+      { commentsWent, unsentOn } = await loadMod("../shared/doc-comments.js"),
+      doc = docs.doc();
+    await page.say("First words");
+    await page.click("comment-add");
+    await page.click("zoomed-whole");
+    page.type("First words, longer");
+    page.keys("escape");
+    const going = unsentOn(doc).map(({ id, text }) => ({ id, text }));
+    await page.click("zoomed-whole");
+    commentsWent(doc, going, { at: 5, to: "t14" });
+    if (cancels) docs.comments.cancel(doc);
+    else page.keys("escape");
+    assert.deepEqual([kept().list.map((c) => [c.text, c.sent]), unsentOn(doc)], [[["First words, longer", 5]], []]);
+  }
+});
+
 test("each picture keeps its own words as they step through, and an empty box leaves nothing", async () => {
   const page = await enlarged(),
     { docs } = page;
@@ -1273,6 +1360,31 @@ test("while the marker draws only the ink is drawn again, never the page", async
   const was = page.penned();
   for (let i = 1; i <= 40; i++) page.stage("on_window_mouse_move", [300 + i * 9, 300 + i * 2]);
   assert.deepEqual([whole, page.penned() - was, docs.zoomed.wet.stroke.points.length > 20], [0, 40, true]);
+});
+
+test("what you drew is there again after Escape and after the picture is left, though nothing was said of it, and it isn't sent like that", async () => {
+  const page = await marking(),
+    { docs, cx } = page,
+    { openOn, unsentOn } = await loadMod("../shared/doc-comments.js");
+  await page.stroke(...loop(600, 500, 200));
+  await page.stroke([600, 500], [700, 600]);
+  const { ink } = page.area();
+  page.keys("escape");
+  assert.equal(page.at("comment-box"), null);
+  assert.deepEqual([page.area()?.ink, page.pins().length], [ink, 1]);
+  docs.closeImage(cx);
+  docs.leaving = null;
+  docs.comments.leave();
+  docs.draw?.(cx);
+  page.draw();
+  assert.deepEqual([docs.comments.box, page.area()?.ink], [null, ink], "and no box opens by itself for it");
+  const doc = docs.doc();
+  assert.deepEqual([unsentOn(doc), openOn(doc), docs.comments.take(doc)], [[], [], []]);
+  assert.equal((await loadMod("tc-docs/answers.js")).holdsWords(doc), false, "nor does it keep the doc's tab");
+  docs.comments.edit(doc, kept().drafts[0].id);
+  page.type("Too close");
+  docs.comments.add(doc);
+  assert.deepEqual([kept().list.map(({ text, on }) => [text, on.spot.ink]), kept().drafts], [[["Too close", ink]], []]);
 });
 
 test("an arrow and its head are one comment, and undo takes back the head, then the arrow and the comment with it", async () => {
