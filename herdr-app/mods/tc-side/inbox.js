@@ -86,7 +86,7 @@ import {
   showOnly,
   usualIn,
 } from "./shared/projects.js";
-import { Heard, answersOf, asksOf, uncarded } from "./shared/activity.js";
+import { Heard, answersOf, asksOf, isSettledBy, uncarded } from "./shared/activity.js";
 import {
   NO_CHOICES,
   OWN_ANSWER,
@@ -729,14 +729,21 @@ export class Inbox {
       missed = [...this.answering.missed(groups).map(({ says }) => says), ...unsent.map(leftOver)],
       // What needs you in Your requests that nothing here is about. Home counts it too, so both say one number.
       wanted = this.requested.in(this.asks, this.given, shared(NEEDS_DOCS)),
-      requests = uncarded(wanted, [
+      asItem = (ask) => ({ number: ask.id, path: ask.path, from: ask.who, onBoard: Boolean(ask.boardKey) }),
+      going = [...sent].map(asItem),
+      resting = [...aside, ...live].map(asItem),
+      listed = uncarded(wanted, [
         ...stopped.map(({ name }) => ({ kind: "agent", from: name })),
-        // One you've answered too, till whoever asked it has taken it off, or its request would need you again from the press on.
-        ...groups.flatMap((group) =>
-          group.asks.map((ask) => ({ number: ask.id, path: ask.path, from: ask.who, onBoard: Boolean(ask.boardKey) })),
-        ),
+        ...waiting.map(asItem),
         ...docs,
-      ]),
+      ]).filter(
+        // Another of its questions can be one you set aside, which stays in the list.
+        (ask) => !isSettledBy(ask, going, { answers: this.given, needing: needs }) || !uncarded([ask], resting).length,
+      ),
+      // One about what you set aside or what's live already is still in Home's list, but doesn't count, as that question doesn't.
+      requests = uncarded(listed, resting),
+      // The numbers of those a card on Home asks already, or that you've just answered, which its list of requests leaves out.
+      carded = wanted.filter((ask) => ask.stands === "needs-you" && !listed.includes(ask)).map(({ number }) => number),
       only = open === 1 && !missed.length && !requests.length ? stopped[0] : undefined;
     // One that's answered has left the list, unless it's opened again to change what was sent.
     const shown = groups
@@ -767,6 +774,7 @@ export class Inbox {
       open,
       wanted,
       requests,
+      carded,
       missed,
       left: unsent,
       late: late.filter(waitsForDraft),
@@ -854,7 +862,7 @@ export class Inbox {
     if (loading() || this.board === undefined) return null;
     this.sessions = this.agents(); // Home can ask before this has drawn.
     const answers = this.answersOnce(),
-      { stopped, only, waiting, docs, open, requests, older } = answers,
+      { stopped, only, waiting, docs, open, requests, carded, older } = answers,
       titles = new Map(
         [...(toldKept(DOC_QUESTIONS) ?? []), ...(shared(NEEDS_DOCS) ?? [])].map((doc) => [doc.path, doc.title]),
       );
@@ -913,6 +921,7 @@ export class Inbox {
     return {
       open,
       requests: requests.map((ask) => ({ project: askIn(ask) })),
+      carded,
       older,
       went,
       quiet: quiet && quiet.kind !== "agent" ? { kind: quiet.kind, says: quiet.says } : null,

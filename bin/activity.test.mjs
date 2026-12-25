@@ -25,6 +25,7 @@ import {
   mayWaitFor,
   heardIn,
   waitsFor,
+  isSettledBy,
   uncarded,
   dayIn,
   dayOf,
@@ -2505,6 +2506,29 @@ test("a request is answered once all it asks of them is, and a question's card s
   assert.equal(counts(ask("Answer question 2", nav), card("2", nav)), 0);
   assert.equal(counts(four, { ...card("4", cards), from: "cards" }), 1, "another session's card doesn't stand for it");
   assert.equal(counts(four, { ...card("4", cards), from: "nav" }), 0);
+});
+
+test("a request that only links docs is settled by the answers on their way once none of its docs asks anything else", () => {
+  const [one, two] = ["C:/docs/one/plan.md", "C:/docs/two/plan.md"],
+    ask = (more) => ({
+      title: "Pick both",
+      more: "",
+      links: [one, two],
+      copy: "",
+      by: "nav",
+      stands: "needs-you",
+      at: 10,
+      ...more,
+    }),
+    going = (path, number = "1") => ({ number, path, from: "nav" }),
+    settled = (it, items, needing = [], answers = []) => isSettledBy(it, items, { answers, needing });
+  assert.equal(settled(ask(), [going(one)], [{ path: one }, { path: two }]), false, "the other still asks");
+  assert.equal(settled(ask(), [going(one), going(two)], [{ path: one }, { path: two }]), true);
+  assert.equal(settled(ask(), [going(one)], [{ path: one }]), true, "the other asks nothing any more");
+  assert.equal(settled(ask({ links: [one, "https://a.test"] }), [going(one)]), false);
+  assert.equal(settled(ask({ links: [] }), [going(one)]), false);
+  assert.equal(settled(ask({ questions: ["1", "2"] }), [going(one)]), false);
+  assert.equal(settled(ask({ questions: ["1", "2"] }), [going(one), going(one, "2")]), true);
 });
 
 test("what was asked for is kept with where it stands, and a change names only what's new", () => {

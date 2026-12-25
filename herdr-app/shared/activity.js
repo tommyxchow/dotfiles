@@ -322,16 +322,36 @@ function isAbout(ask, { id, doc, by, onBoard }) {
   if (!ask.questions && docs.length && isIts) return true;
   return numbers.has(number) && (isIts || !doc || (onBoard && !docs.length) || parseInt(number, 10) >= COUNTED_ON);
 }
-// Those that need the person and that no card of `items` (NEEDS in home-data.js) already stands for: the question, the doc, or the session it's about.
+// Whether an answer can be all it needs: it has no words to paste, and says which questions it's about or links to nothing but docs.
+const isAnswerable = (ask) => !ask.copy && Boolean(ask.questions || docsOf(ask).length === ask.links.length);
+const isOn = (ask, { number, path, from, onBoard }) => isAbout(ask, { id: number, doc: path, by: from, onBoard });
+// Those that need the person and that no card of `items` (NEEDS in home-data.js) already asks: the question, the doc, or the session it's about.
+// One with more to it than its card shows isn't asked by that card. A session can be stopped on something else, so its card only stands for one that
+// has nothing else to go by.
 export const uncarded = (asks, items) =>
   asks.filter(
     (ask) =>
       ask.stands === "needs-you" &&
-      !items.some(
-        ({ kind, from, number, path, onBoard }) =>
-          (kind === "agent" && from === ask.by) || isAbout(ask, { id: number, doc: path, by: from, onBoard }),
+      !(
+        isAnswerable(ask) &&
+        items.some((item) =>
+          item.kind === "agent" ? item.from === ask.by && !ask.questions && !ask.links.length : isOn(ask, item),
+        )
       ),
   );
+// Whether the answers on their way to these questions are all an ask still needs, so it doesn't need you again from the press on. `needing` is the
+// docs that still ask something, as in `heardIn`: a doc of an ask that only links to docs still does until it's saved, unless one of these is on it.
+export function isSettledBy(ask, items, { answers, needing }) {
+  if (!isAnswerable(ask)) return false;
+  if (!ask.questions) {
+    const on = new Set(items.filter((item) => isOn(ask, item)).map(({ path }) => slashed(path ?? ""))),
+      open = new Set(needing.map(({ path }) => slashed(path)));
+    return on.size > 0 && docsOf(ask).length > 0 && docsOf(ask).every((doc) => on.has(doc) || !open.has(doc));
+  }
+  return unanswered(ask, answers).every((id) =>
+    items.some((item) => isSame(String(item.number ?? ""), id) && isOn(ask, item)),
+  );
+}
 // The same asks, with one whose questions you have all answered since being worked on, since whoever asked has it now. `needing` is the docs that
 // still ask something (NEEDS_DOCS in docs-page.js), or undefined where that isn't known: one that only links to docs is answered once those ask no more.
 // One with words to paste is never answered by an answer. A question you sent back isn't answered either. With `items`, what's on your list now

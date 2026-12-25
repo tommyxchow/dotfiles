@@ -32,7 +32,7 @@ import { LEAD, SECTION, SECTION_SHORT, layoutOf } from "./home-style.js";
 import { switchPx, switcher, textButton } from "./shared/buttons.js";
 import { CUSTOM } from "./shared/custom.js";
 import { dayFacts } from "./shared/day-facts.js";
-import { dayOf } from "./shared/activity.js";
+import { dayOf, uncarded } from "./shared/activity.js";
 import { LOOSE, NEEDS, STALE_MS, WORK, homeData } from "./shared/home-data.js";
 import { tell, told, wake } from "./shared/tell.js";
 import { Pressed } from "./answer-rows.js";
@@ -90,7 +90,7 @@ const OWN = new Map([
 // through `onPage`, since a row's own `cx` draws only the row.
 const APART = new Map([
   [needs, () => true],
-  [asked, (view) => (view.held.asks ?? view.log.asks).length + view.list.settled.it.size > 0],
+  [asked, (view) => (view.held.asks ?? view.requests).length + view.list.settled.it.size > 0],
   [agents, (view) => view.crew.busy.length > 0],
   // The Agents page's, one of the three.
   [cards, (view) => view.crew.all.length > 0],
@@ -106,6 +106,21 @@ const ON_AGENTS = "loose-agents",
 // The log as the project that's shown has it, the same one until either is another, since what's drawn goes by that.
 let scoped = null;
 const asksYou = ({ stands }) => stands === "needs-you";
+// What you asked for, without what a card at the top already asks you, so it's there once. While the sidebar hasn't said, it's all there, and
+// so is one whose card is another project's than the one shown, which the headline then counts too.
+function withoutCards(asks, needs, isShown) {
+  if (!needs?.carded?.length || needs.stale) return { requests: asks, needs };
+  const project = only(),
+    carded = asks.filter((ask) => asksYou(ask) && needs.carded.includes(ask.number)),
+    here = project && needs.items.filter((item) => isShown(item.project) || !item.project),
+    // One no card is about at all was just answered.
+    gone = here && new Set(uncarded(carded, needs.items)),
+    away = here ? uncarded(carded, here).filter((ask) => !gone.has(ask)) : [];
+  return {
+    requests: asks.filter((ask) => !carded.includes(ask) || away.includes(ask)),
+    needs: away.length ? { ...needs, requests: [...(needs.requests ?? []), ...away.map(() => ({ project }))] } : needs,
+  };
+}
 // A pull request's repo is in its address. Other work is where the sessions it could be from are.
 const workIn = ({ url, address, by }) => {
   const repo = /github[^/]*\/[^/]+\/([^/]+)\/pull\//.exec(url ?? "")?.[1];
@@ -708,7 +723,8 @@ export class HomePage {
       ours = (agents) => shownIn(agents, projectOf, loose, isStuck),
       reviews = shownIn(kept?.reviews ?? work?.reviews ?? [], workIn, loose, () => true), // Each waits for you.
       unowned = unlisted(kept?.loose ?? work?.loose ?? []),
-      log = logHere(this.log, loose);
+      log = logHere(this.log, loose),
+      needs = this.fresh(NEEDS, now);
     // Home's line has no number, since agents, work and docs would be counted together.
     const none =
         unplaced(id === HOME ? crew.busy : crew.all, projectOf).filter((agent) => !isStuck(agent)).length +
@@ -723,7 +739,7 @@ export class HomePage {
       looks: this.looks,
       pictures: this.pictures,
       height,
-      needs: this.fresh(NEEDS, now),
+      ...withoutCards(log.asks, needs, isShown),
       work,
       reviews: unlisted(reviews),
       toReview: reviews.length,

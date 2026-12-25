@@ -1,6 +1,6 @@
 // Your requests: what you asked for, with where each stands and what came of it, so nothing you asked is lost track of. HQ or the session
 // you asked keeps it, with one command for each change (`activity ask`, bin/activity.mjs). With none kept the section isn't there.
-// What waits for you leads it, then what changed since you last looked, what's still open, and what was finished today. Every row does the
+// What waits for you leads it, but for what a card at the top of Home asks already (`requests` in home-page.js). Then comes what changed since you last looked, what's still open, and what was finished today. Every row does the
 // same when it's pressed: it unfolds, with all that came of it, when you asked, and a button for each place it can take you.
 
 import { div } from "gpui-kit";
@@ -218,8 +218,8 @@ function drawn(whole, view, rows = null) {
   const { looked, list, at } = view,
     t = whole,
     moves = (id) => t.motion.folds.has(id) || Boolean(rows?.views.get(id)?.motion.folds.has(id)),
-    kept = view.held.asks ?? view.log.asks,
-    asks = list.settled.over(kept, view.log.asks, (number) => t.motion.folds.has(`asked-${number}-gone`));
+    kept = view.held.asks ?? view.requests,
+    asks = list.settled.over(kept, view.requests, (number) => t.motion.folds.has(`asked-${number}-gone`));
   if (!asks.length) return null;
   for (const id of [...list.shuts])
     if (!t.motion.folds.has(`asked-group-${id}`)) {

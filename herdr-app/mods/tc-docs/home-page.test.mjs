@@ -1128,6 +1128,23 @@ test("Your requests says how many are open in all, once more than one group has 
   assert.equal(await heading(...some.slice(1)), "Your requests", "the group's own count is right under it");
 });
 
+test("Your requests leaves out what a card asks already, and lists the ones no card is about", async () => {
+  const asked = [want(1, "needs-you", HOUR), want(2, "needs-you", HOUR), want(3, "working", HOUR)],
+    look = async (needs, more) => titles(await mod({ ...shared({ ...CLEAR, ...needs }, work(), more), asked }));
+  assert.deepEqual(await look({}), [1, 2, 3]);
+  assert.deepEqual(await look({ carded: [1] }), [2, 3]);
+  assert.deepEqual(
+    await look({ carded: [1, 3] }),
+    [2, 3],
+    "one that's being worked on needs nothing of you, so it stays",
+  );
+  assert.deepEqual(await look({ carded: undefined }), [1, 2, 3], "from a sidebar that doesn't say yet");
+  assert.equal(
+    (await mod({ ...shared({ ...CLEAR, carded: [1] }, work()), asked: asked.slice(0, 1) })).at("section-asked"),
+    null,
+  );
+});
+
 test("a question answered twice shows the last answer, and one sent back since isn't decided", async () => {
   const day = (id, ago, one) => ({
     id,
@@ -2724,6 +2741,20 @@ test("with two projects on the go a card, an agent and a row that shipped each s
     ),
   });
   assert.doesNotMatch(text(alone.draw()), /in billing/);
+});
+
+test("with one project shown, a request whose card is another's is listed and counted, and one just answered is neither", async () => {
+  const card = { ...question("1"), number: "7", from: "nav", project: "billing" },
+    look = async (items) => {
+      const page = await mod({
+        ...shared(asks(items, { carded: [1] }), work([]), projects(["shop", "billing"], "shop")),
+        asked: [want(1, "needs-you", HOUR, { by: "nav", questions: ["7"] })],
+      });
+      return [titles(page), /1request needs you/.test(text(page.draw()))];
+    };
+  assert.deepEqual(await look([card]), [[1], true]);
+  assert.deepEqual(await look([{ ...card, project: "shop" }]), [[], false]);
+  assert.deepEqual(await look([]), [[], false], "its answer is on its way");
 });
 
 test("with one project shown, Home has its cards, agents and rows, still counts everything that needs you, and a press brings the rest back", async () => {

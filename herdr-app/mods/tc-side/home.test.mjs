@@ -404,6 +404,7 @@ test("with nothing open Home gets Inbox's own words, which don't call an HQ it c
   assert.deepEqual(says, {
     open: 0,
     requests: [],
+    carded: [],
     older: 0,
     quiet: { kind: "clear", says: "Nothing needs you" },
     items: [],
@@ -437,13 +438,13 @@ test("a request that needs you counts on Home and in the Inbox alike, once, till
       });
       await until(() => side.inbox.heard && side.inbox.asks.length);
       tick();
-      const { requests, quiet } = homeData(NEEDS);
-      return { requests: requests.length, quiet: quiet?.says ?? null, side, cx };
+      const { requests, carded, quiet } = homeData(NEEDS);
+      return { requests: requests.length, carded, quiet: quiet?.says ?? null, side, cx };
     },
     clear = "## Needs you\n\n## Workers\n",
     paste = ask(1, "Save my taste", { more: "Paste it", copy: "Words" });
   const { side, cx, ...alone } = await looked(clear, log(paste, ask(2, "Pick one", { more: "Question 41 is open" })));
-  assert.deepEqual(alone, { requests: 2, quiet: null });
+  assert.deepEqual(alone, { requests: 2, carded: [], quiet: null });
   const row = () => find(side.render(cx), "inbox-requests");
   assert.equal(text(row()), "2 requests need you");
   assert.match(text(find(side.render(cx), "section-answer")), /^Inbox2/, "its heading says the number Home does");
@@ -456,6 +457,7 @@ test("a request that needs you counts on Home and in the Inbox alike, once, till
     log(paste, ask(2, "Pick one", { more: "Question 41 is open" })),
   );
   assert.equal(carded.requests, 1, "its card already counts");
+  assert.deepEqual(carded.carded, [2], "and says which one that is, so Home's list leaves it out");
   assert.match(text(find(both.render(cx), "section-answer")), /^Inbox2/, "and one beside an open question counts too");
   assert.equal(text(find(both.render(cx), "inbox-requests")), "1 request needs you");
   for (const by of ["nav", "hq"]) {
@@ -479,7 +481,66 @@ test("a request that needs you counts on Home and in the Inbox alike, once, till
       answers: [{ id: "41", title: "push it?", pick: "a" }],
     }),
   );
-  assert.deepEqual(heard, { requests: 0, quiet: "Nothing needs you" });
+  assert.deepEqual(heard, { requests: 0, carded: [], quiet: "Nothing needs you" });
+});
+
+test("a request is left out of Home only while a card asks all it needs, and comes back once that card is answered", async () => {
+  const at = Date.now() - 60_000,
+    asked = new Date(at).toISOString(),
+    board = "## Needs you\n\n- 41. nav: push it? (a, pick: yes / b: no)\n",
+    look = async (more, { words = board, workers = [] } = {}) => {
+      const home = tempFolder("side-asks-"),
+        dir = `${home}/${ACTIVITY_DIR}`;
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        `${dir}/${dayOf(at)}.jsonl`,
+        `${JSON.stringify({ id: "ask-2", at: asked, asked, ask: "needs-you", title: "Push the nav", ...more })}\n`,
+      );
+      const { side, tick, cx } = await part("inbox", {
+        home,
+        workers,
+        exec: () => new Promise(() => {}),
+        readTextFile: async (path) => (path.endsWith("board.md") ? words : readFileSync(path, "utf8")),
+      });
+      await until(() => side.inbox.heard && side.inbox.asks.length);
+      tick();
+      const says = () => {
+        const { open, requests, carded } = side.inbox.forHome();
+        return [open, requests.length, carded];
+      };
+      return {
+        says,
+        send() {
+          find(side.render(cx), "question-row-41").handlers.on_click({}, cx);
+          for (const id of ["choice-41-a", "send-41"]) find(side.render(cx), id).handlers.on_click({}, cx);
+          return says();
+        },
+      };
+    };
+  const about = { more: "Question 41 is open" };
+  const plain = await look(about);
+  assert.deepEqual(plain.says(), [1, 0, [2]]);
+  assert.deepEqual(plain.send(), [0, 1, []], "nothing says that answer was all it needed");
+  for (const more of [
+    { ...about, copy: "Words" },
+    { ...about, links: ["https://a.test"] },
+    { questions: ["41"], copy: "Words" },
+  ]) {
+    const one = await look(more);
+    assert.deepEqual(one.says(), [1, 1, []], "its card asks only a part of it");
+    assert.deepEqual(one.send(), [0, 1, []]);
+  }
+  const both = await look({ questions: ["41", "42"] });
+  assert.deepEqual(both.says(), [1, 0, [2]]);
+  assert.deepEqual(both.send(), [0, 1, []], "42 is still to answer");
+  const stopped = { words: "## Needs you\n", workers: [worker("nav", { status: "blocked" })] };
+  assert.deepEqual((await look({ by: "nav" }, stopped)).says(), [1, 0, [2]]);
+  for (const more of [{ copy: "Words" }, { links: ["https://a.test"] }, { questions: ["41"] }])
+    assert.deepEqual(
+      (await look({ by: "nav", ...more }, stopped)).says(),
+      [1, 1, []],
+      "it's stopped on something else",
+    );
 });
 
 test("answering a question settles its request at the press, while the answer is still on its way", async () => {
