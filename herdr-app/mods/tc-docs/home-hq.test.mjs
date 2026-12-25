@@ -6,7 +6,7 @@ import { PAGE, homePage, later } from "../../test/home-pages.mjs";
 
 const { NEEDS, WORK } = await loadMod("../shared/home-data.js"),
   { stepsOf } = await loadMod("../shared/steps.js"),
-  { countsOf } = await loadMod("tc-docs/home-hq.js");
+  { countOf } = await loadMod("tc-docs/home-hq.js");
 const agent = (name, state = "working", more = {}) => ({
   address: name,
   name,
@@ -64,7 +64,7 @@ test("HQ's card counts how it all stands, has the sessions in line with the one 
       agent("rests", "idle", { steps: null }),
     ],
     page = await home(agents);
-  assert.match(text(find(page.draw(), "agent-hq-card")), /^HQ1needs you1working1waiting/);
+  assert.match(text(find(page.draw(), "agent-hq-card")), /^HQ1needs youasks/);
   assert.deepEqual(line(page), ["asks", "one", "two", "rests"]);
   const none = await home(agents, { hq: false });
   assert.equal(find(none.draw(), "agent-hq-card"), null);
@@ -117,14 +117,14 @@ test("with more sessions than fit, those with nothing new are the first left out
   assert.equal(page.docs.here(), "agents");
 });
 
-test("nine sessions all stand on the usual page, and where some don't fit the button is never for one alone", async () => {
+test("ten sessions all stand on the usual page, and where some don't fit the button is never for one alone", async () => {
   for (const [width, many, stand] of [
     [1490, 5, 5],
-    [1490, 9, 9],
-    [1490, 14, 8],
-    [1280, 7, 7],
-    [1280, 9, 6],
-    [1270, 7, 7], // Six and a "+1" would fit, so all seven stand a little closer.
+    [1490, 10, 10],
+    [1490, 14, 9],
+    [1280, 8, 8],
+    [1280, 9, 7],
+    [1230, 8, 8], // Seven and a "+1" would fit, so all eight stand a little closer.
   ]) {
     const page = await home(
       Array.from({ length: many }, (_, i) => agent(`busy-${i}`)),
@@ -138,6 +138,16 @@ test("nine sessions all stand on the usual page, and where some don't fit the bu
   }
 });
 
+test("where the line beside HQ would hold fewer, it goes under it with all its room", async () => {
+  for (const width of [540, 600, 900, 940]) {
+    const page = await home(
+      Array.from({ length: 7 }, (_, i) => agent(`busy-${i}`)),
+      { width },
+    );
+    assert.equal(line(page).length, 7, `at ${width}`);
+  }
+});
+
 test("where some don't fit, those with nothing new take the places that are left", async () => {
   const page = await home(
     Array.from({ length: 14 }, (_, i) =>
@@ -145,15 +155,22 @@ test("where some don't fit, those with nothing new take the places that are left
     ),
     { width: 1490 },
   );
-  assert.deepEqual(line(page), ["one-0", "one-1", "one-2", "one-3", "one-4", "one-5", "one-6", "one-12"]);
+  assert.deepEqual(line(page), ["one-0", "one-1", "one-2", "one-3", "one-4", "one-5", "one-6", "one-7", "one-12"]);
 });
 
-test("a count of none isn't said, and what you asked for that has no session isn't counted here", () => {
-  assert.deepEqual(countsOf([agent("a", "blocked"), agent("b", "blocked"), agent("c")]), [
-    ["blocked", 2, "need you"],
-    ["working", 1, "working"],
-  ]);
-  assert.deepEqual(countsOf([agent("a", "idle")]), []);
+test("one count is under HQ's name: what needs you, or else what works, and never what only waits", async () => {
+  const waits = agent("w", "waiting"),
+    needs = agent("a", "blocked");
+  assert.deepEqual(countOf([needs, agent("b", "blocked"), agent("c"), waits]), ["blocked", 2, "need you"]);
+  assert.deepEqual(countOf([needs, agent("c")]), ["blocked", 1, "needs you"]);
+  assert.deepEqual(countOf([agent("c"), waits]), ["working", 1, "working"]);
+  assert.equal(countOf([waits, agent("i", "idle")]), null);
+  for (const width of [1490, 900]) {
+    const on = async (agents) =>
+      findAll((await home(agents, { width })).draw(), (n) => /^hq-count-/.test(n.elementId ?? ""));
+    assert.equal((await on([needs, agent("c"), waits])).length, 1);
+    assert.equal((await on([waits])).length, 0, "the name stands alone");
+  }
 });
 
 test("those that need you stand as the cards that ask you have them, and the agents' cards go to the others first", async () => {

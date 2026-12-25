@@ -1,4 +1,4 @@
-// HQ's own card, over the agents' on Home: how it all stands in counts, and every session standing in line beside it, each with what
+// HQ's own card, over the agents' on Home: how many need you or work, and every session standing in line beside it, each with what
 // its step takes in hand. The ones that need you are in front, right beside HQ, and one that comes to need you walks there. Pressing one
 // goes to it, and resting on it opens the same card its own does. There's none with no HQ running, nor while nobody has anything
 // under way, as the agents have no part on Home then.
@@ -21,51 +21,43 @@ import { stateMark } from "./shared/work-states.js";
 
 // Its own size, and the room one session takes: itself with what it holds, and its name under it.
 const BIG = 36,
-  // At least, so nine fit beside the counts on the usual page, each clear of the next and with about eight letters of its name.
+  // At least, so ten fit beside HQ on the usual page, each clear of the next and with about eight letters of its name.
   PLACE = 64,
   PLACE_MOST = 120,
   NAME = 16,
   MARK = 12,
   HAT = 6; // Over their heads, for what they wear on a holiday.
-// The room the counts have beside the line, how far that is from it, or the first one's red dot would read as one more count, how tall they
-// are with two lines of them, and the least of it a line beside them is worth.
-const WORDS = 256,
+// The room HQ has beside the line, for two digits of "need you", how far that is from it, or the first one's red dot would read as one more
+// count, how tall its name is with the count, and the least of it a line beside them is worth.
+const WORDS = 164,
   WORDS_GAP = 12,
-  WORDS_TALL = 60,
-  LINE_LEAST = 256;
+  WORDS_TALL = 40,
+  LINE_LEAST = 348; // Five sessions. Under HQ there's room for more than that.
 // The button for those with no place, how far it is from the last name, and how many of their names its tooltip has before it only counts them.
 const MORE = 44,
   MORE_GAP = 8,
   MORE_NAMED = 8;
 export const LINE_TALL = HAT + WALKERS["icons/claude.svg"].size + NAME;
 
-// "3 need you", "2 working", "1 waiting". What you asked for that has no session yet is counted with your requests (home-asked.js).
-export function countsOf(agents) {
+// The one count under its name: "3 need you", or else "9 working", or null, when the name says enough. More than one stuck out past
+// the name with nothing over it, and one that only waits needs nothing of you.
+export function countOf(agents) {
   const at = (state) => agents.filter((agent) => agent.state === state).length,
-    yours = at("blocked");
-  return [
-    ["blocked", yours, yours === 1 ? "needs you" : "need you"],
-    ["working", at("working"), "working"],
-    ["waiting", at("waiting"), "waiting"],
-  ].filter(([, n]) => n);
+    yours = at("blocked"),
+    works = at("working");
+  if (yours) return ["blocked", yours, yours === 1 ? "needs you" : "need you"];
+  return works ? ["working", works, "working"] : null;
 }
 
-const counts = (t, all) =>
+const count = (t, [state, n, words]) =>
   h_flex()
-    .flex_wrap()
-    .gap_x(14)
-    .children(
-      all.map(([state, n, words]) =>
-        h_flex()
-          .id(`hq-count-${state}`)
-          .h(20)
-          .gap(6)
-          .items_center()
-          .child(h_flex().w(MARK).justify_center().child(stateMark(t, state)))
-          .child(figures(n, TEXT).text_color(t.foreground))
-          .child(div().text_color(t.muted).child(words)),
-      ),
-    );
+    .id(`hq-count-${state}`)
+    .h(20)
+    .gap(6)
+    .items_center()
+    .child(h_flex().w(MARK).justify_center().child(stateMark(t, state)))
+    .child(figures(n, TEXT).text_color(t.foreground))
+    .child(div().text_color(t.muted).child(words));
 
 // A program with no icon has nothing to stand there.
 const stands = (t, agent, how) =>
@@ -181,7 +173,7 @@ export function hqLine(view, room) {
   return { hq, room, inside, beside, wide, shown, left };
 }
 export function hqCard(t, view, { hq, room, inside, beside, wide, shown, left }) {
-  const { all } = view.crew,
+  const said = countOf(view.crew.all),
     { box, card: fill, cardOver, cardPress } = lookOf(t),
     go = () => goTo(hq.address);
   const who = h_flex()
@@ -200,9 +192,10 @@ export function hqCard(t, view, { hq, room, inside, beside, wide, shown, left })
       v_flex()
         .flex_1()
         .min_w(0)
-        .when(beside, (e) => e.min_h(WORDS_TALL).justify_center()) // So the card stays as tall as one count comes or goes.
+        .min_h(WORDS_TALL)
+        .justify_center() // So the card stays as tall with no count.
         .child(div().h(20).line_height("20px").text_size(GOAL).font_medium().text_color(t.foreground).child("HQ"))
-        .child(counts(t, countsOf(all))),
+        .children(said ? [count(t, said)] : []),
     );
   const others = div()
     .id("hq-line")
