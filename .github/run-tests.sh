@@ -4,7 +4,7 @@
 #   run-tests.sh node [i/n]    the Node tests, or one part of them
 #   run-tests.sh shell [i/n]   the shell suites, or one part of them
 #   run-tests.sh changed [i/n] only what covers the difference from origin/main, of both, or one part of it, and in the first
-#                              part whether every file is formatted and whether the linter finds a bug
+#                              part whether every file is formatted and whether the linter or the type check finds a bug
 # The suites run four at a time, and two on CI, whose machines are small: there each then takes
 # two thirds of the time, and more parts make up for it. The ones covering a changed file go first, then the
 # slowest, by the seconds in test-seconds. Split into parts, the work is shared out by those seconds too, and the first part
@@ -153,6 +153,12 @@ if [ "$1" = changed ]; then
     if bash "$bun" --version >"$out/code.log" 2>&1; then
       bash "$bun" fmt --check >"$out/code.log" 2>&1 || code="not formatted: run .github/bun.sh fmt"
       bash "$bun" lint . >>"$out/code.log" 2>&1 || code="${code:+$code, and }the linter found a bug, see above"
+      if [ -f herdr-app/tsconfig.json ]; then
+        # 75 is a computer without Herdr that can't fetch its types either. GitHub's own check of the push has them.
+        bash "$here/type-check.sh" >"$out/types.log" 2>&1
+        case $? in 0) ;; 75) echo "::warning::$(tail -n 1 "$out/types.log")" ;;
+          *) cat "$out/types.log" >>"$out/code.log"; code="${code:+$code, and }the type check found a mistake in Herdr's pages, see above" ;; esac
+      fi
     else
       code="the Bun that .bun-version names couldn't run, so nothing looked at the formatting or for bugs"
     fi

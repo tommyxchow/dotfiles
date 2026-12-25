@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   code:
-    name: format and lint
+    name: format, lint and types
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -27,6 +27,10 @@ jobs:
 
       - run: .github/bun.sh lint .
         # After a formatting failure too, so one run shows both.
+        if: ${{ !cancelled() }}
+
+      # Of Herdr's pages. It downloads Herdr for its types, 37 MB in 3 seconds.
+      - run: .github/type-check.sh
         if: ${{ !cancelled() }}
 
   test:

@@ -37,8 +37,8 @@ or wait for it.
 Before a push, commit and then run `.github/linux-tests.sh changed`. It runs the
 Node tests and shell suites that cover the changed files on GitHub's free
 computers in about a minute, which leaves this PC free. It also fails when a JS
-file isn't formatted, which `.github/bun.sh fmt` fixes, or when the linter finds
-a bug. The commit goes to a branch there that's deleted right after, once the
+file isn't formatted, which `.github/bun.sh fmt` fixes, or when the linter, or
+the type check of Herdr's pages, finds a bug. The commit goes to a branch there that's deleted right after, once the
 leak check has read it. With edits that aren't committed, or when GitHub has no
 answer, it says so and runs the tests on this computer, as it always does in a
 fork. To keep a commit off GitHub until its push, run
