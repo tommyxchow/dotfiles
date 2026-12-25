@@ -24,7 +24,7 @@ const SET = {
   bare: 280,
   bares: /^(caret-[a-z-]+|arrow-(down|up|left|right|up-right)|x|plus)$/,
   // These reach past what's shown.
-  whole: /^(folder.*|scribble-loop|brackets-curly|code-simple|git-commit|graphics-card|hammer)$/,
+  whole: /^(folder.*|brackets-curly|code-simple|git-commit|graphics-card|hammer)$/,
 };
 
 // What the set doesn't have, drawn in its line: its grid, its round ends and its joins.
@@ -59,6 +59,9 @@ const tipped = (part) => {
     `M32 208L${left} ${top + 5.47}Q${left + 2} ${top} ${left + 8} ${top}H${right - 8}Q${right} ${top} ${to(224, 237.6)} ${top + 8}L${foot} 208Z`
   );
 };
+// A comment on a picture: the corners of the area you'd mark there, with a bubble in the one that's missing.
+const NOTE = "M124 124H212a12 12 0 0 1 12 12V188a12 12 0 0 1-12 12H160L124 228Z",
+  MARKS = `M36 84V44a8 8 0 0 1 8-8H84M172 36H212a8 8 0 0 1 8 8V84M36 172V212a8 8 0 0 0 8 8H84${NOTE}`;
 const steps = (name, many, draw) =>
   Object.fromEntries(
     Array.from({ length: many }, (_, i) => [`${name}-${i + 1}`, { draws: draw((i + 1) / (many + 1)), like: name }]),
@@ -167,6 +170,8 @@ export const ICONS = {
     draws: "M18 58H238V178H18ZM58 98V138M98 98V138M158 98V138M198 98V138M58 198V210M98 198V210M158 198V210M198 198V210",
     line: 20,
   },
+  "message-area": { draws: MARKS },
+  "message-area-fill": { draws: MARKS, fills: NOTE },
   "message-square": "chat",
   "message-square-fill": { icon: "chat", weight: "fill" },
   "minimize-2": "arrows-in-simple",
@@ -198,7 +203,6 @@ export const ICONS = {
   "refresh-cw": "arrows-clockwise",
   rocket: "rocket-launch",
   "rotate-ccw": "arrow-counter-clockwise",
-  scribble: "scribble-loop",
   search: "magnifying-glass",
   server: "hard-drives",
   settings: "gear-six",
@@ -264,11 +268,19 @@ const tone = (name) => `<path d="${HERE[name].fill ?? HERE[name]}" opacity="${HE
 export async function drawn(name, get) {
   const here = name.endsWith("-here") ? name.slice(0, -5) : null,
     one = ICONS[here ?? name],
-    { icon = one, weight = "bold", draws, like = "", line = SET.line, room } = typeof one === "string" ? {} : one;
+    {
+      icon = one,
+      weight = "bold",
+      draws,
+      fills = null,
+      like = "",
+      line = SET.line,
+      room,
+    } = typeof one === "string" ? {} : one;
   const across = ACROSS[here ?? name];
   if (draws) {
     const shows = room ?? (like === "folder-tip" ? SET.grid : /^chevron|-bold$/.test(name) ? SET.bare : SET.shows);
-    return `${open(shows, across)}${here ? tone(here) : ""}<path d="${draws}" fill="none" stroke="currentColor" stroke-width="${line}" stroke-linecap="round" stroke-linejoin="round"/></svg>\n`;
+    return `${open(shows, across)}${here ? tone(here) : ""}${fills ? `<path d="${fills}"/>` : ""}<path d="${draws}" fill="none" stroke="currentColor" stroke-width="${line}" stroke-linecap="round" stroke-linejoin="round"/></svg>\n`;
   }
   const lines = inside(await get(SET.file(icon, weight)));
   const soft = !here

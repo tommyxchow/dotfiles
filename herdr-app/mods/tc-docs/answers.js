@@ -2360,7 +2360,7 @@ export class Answers {
     return copyImage(src, doc.path, (ms) => cx.sleep(ms));
   }
   // `writes` is while a box over the picture is open, whose own button is the loud one then.
-  sendOver(t, doc, writes = false, marking = false, just = () => null) {
+  sendOver(t, doc, writes = false, just = () => null) {
     const to = sendsTo(doc),
       who = called(to.name, to.address),
       comments = this.comments.waiting(doc).length,
@@ -2396,9 +2396,7 @@ export class Answers {
                 ? onItsWay(who)
                 : done || sending
                   ? null
-                  : marking
-                    ? { title: "No comments to send yet", under: "Click a spot or drag over an area to add one" }
-                    : "No comments to send yet",
+                  : "No comments to send yet",
           tipNaming(t, [{ name: who, app: programAt(to.address) }]),
         ),
       );
