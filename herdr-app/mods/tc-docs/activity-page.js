@@ -131,6 +131,10 @@ function textOf(row) {
   return texts.get(row).text;
 }
 
+// What a story is made of, and which of those a row that's one thing by itself is.
+const inIt = ({ entries, decisions }) => [...entries, ...decisions],
+  thingOf = (row) => (isStory(row) ? (inIt(row)[0] ?? row) : row);
+
 // What was asked and done with nothing of its own to go live, like a question that was looked into.
 const DONE = { says: "Done", icon: "mods/tc-docs/check.svg" };
 const PICTURE_HIGH = 480,
@@ -195,7 +199,8 @@ export class ActivityPage {
     this.wanted = null; // The entry to open once the log is read.
     this.before = null; // Midnight after the newest day shown, or null for the latest.
     this.query = "";
-    this.hits = null;
+    this.hits = null; // What a search found, and `found` the same with nothing put together.
+    this.found = null;
     this.turn = 0;
     this.finding = false;
     // Only the rows near the view are drawn. How tall each came out, and as what; the place the page was sent to; and
@@ -388,27 +393,44 @@ export class ActivityPage {
   async look(cx) {
     const turn = (this.turn += 1),
       words = searchWords(this.query),
-      found = [];
+      inAll = (text) => words.every((word) => has(text, word));
     if (this.log.days < KEEP_DAYS) {
       this.log.days = KEEP_DAYS;
       await this.log.load(cx);
     }
     if (this.turn !== turn) return;
     this.looked = this.log.entries;
-    const rows = this.told().single;
-    for (let i = 0; i < rows.length; i += BATCH) {
-      found.push(
-        ...rows.slice(i, i + BATCH).filter((row) => {
-          const text = textOf(row);
-          return words.every((word) => has(text, word));
-        }),
+    // Those of `rows` that `fits`, or null once a newer search has started.
+    const among = async (rows, fits) => {
+      const some = [];
+      for (let i = 0; i < rows.length; i += BATCH) {
+        some.push(...rows.slice(i, i + BATCH).filter(fits));
+        await cx.sleep(0);
+        if (this.turn !== turn) return null;
+      }
+      return some;
+    };
+    const { single, stories } = this.told(),
+      things = await among(single, (row) => inAll(textOf(row)));
+    if (!things) return;
+    // What you asked for is only a story's, with none of it on the things in it. One found by what it's called stands for those, unless that's
+    // its session's name as well, and by any other of its words only where none of them was found.
+    const its = new Set(things.map(thingOf)),
+      isTitled = ({ asks, by }) => asks.some(({ title }) => inAll(title.toLowerCase())) && !inAll(by.toLowerCase()),
+      hasAny = (one) => inIt(one).some((thing) => its.has(thing)),
+      tales = await among(
+        stories.filter((one) => one.asks.length && inIt(one).length),
+        (one) => isTitled(one) || (inAll(textOf(one)) && !hasAny(one)),
       );
-      await cx.sleep(0);
-      if (this.turn !== turn) return; // A newer search has started.
-    }
+    if (!tales) return;
+    const told = new Set(tales.flatMap(inIt)),
+      newest = (a, b) => b.at - a.at,
+      found = [...things, ...tales.filter((one) => !hasAny(one))].sort(newest);
     await ready(found.filter((row) => !isStory(row)).slice(0, SCREENFUL), cx); // Its words are there from its first draw.
     if (this.turn !== turn) return;
-    this.hits = found;
+    // By its kind each thing is there by itself, as with no search.
+    this.found = found;
+    this.hits = [...things.filter((row) => !told.has(thingOf(row))), ...tales].sort(newest);
     cx.notify();
   }
 
@@ -425,7 +447,7 @@ export class ActivityPage {
   // The entries on this page, as whole days, and whether any are older. What a search finds takes as
   // many days as fit.
   week() {
-    const all = this.ours(this.hits ?? this.told().single),
+    const all = this.ours(this.hits ? this.found : this.told().single),
       first = this.before ? all.findIndex((entry) => entry.at < this.before) : 0,
       from = first < 0 ? all.length : first,
       shown = [];
@@ -535,7 +557,7 @@ export class ActivityPage {
       ? this.ours(this.told().stories.filter(({ day }) => days.has(day)))
       : kind
         ? all.filter((row) => row.kind === kind)
-        : all;
+        : this.ours(this.hits).filter((row) => days.has(dayOf(row.at)));
     // What's new comes first, over the line, and what you've seen is sorted as it always is.
     const line = byStory ? from.at(-1) : null,
       lined = line && shown.some((row) => row.at > line && hasNews(row)) ? lineDay([...days], line) : null;
@@ -568,7 +590,7 @@ export class ActivityPage {
     }
     // Of the same days, and of the kind that's picked.
     const first = all.length && more ? new Date(all.at(-1).at).setHours(0, 0, 0, 0) : 0,
-      loose = unplaced(this.hits ?? this.log.entries, projectIn).filter(
+      loose = unplaced(this.hits ? this.found : this.log.entries, projectIn).filter(
         (entry) =>
           entry.at >= first && (this.before === null || entry.at < this.before) && (!kind || entry.kind === kind),
       ).length;

@@ -961,6 +961,33 @@ test("a place with one more than it shows at first shows that one, since a butto
   ]);
 });
 
+test("a session's name finds each thing it did, also where a request has that word", async () => {
+  const asked = { asked: noon(1).toISOString(), by: "nav", kind: undefined, title: undefined };
+  const page = await open([
+    { ...asked, id: "ask-3", ask: "working", title: "The nav flickers" },
+    { id: "s", by: "nav", title: "It waits for the session", minutes: 5 },
+    { id: "w", by: "nav", kind: "wrong", title: "The menu went blank", minutes: 6 },
+    { id: "d", by: "nav", kind: "decided", title: "Fix how it flickers before the menu", minutes: 4 },
+    { ...asked, id: "ask-3", ask: "live", minutes: 7 },
+  ]);
+  page.docs.showPage("activity", page.cx);
+  const type = async (words) => {
+    page.docs.activity.box.set_value(words);
+    page.docs.activity.box.listeners.change({}, page.cx);
+    await settle();
+    return lines(page).slice(1);
+  };
+  const found = (await type("nav")).join("\n");
+  assert.match(found, /The menu went blank[^]*It waits for the session/);
+  // The request's story stands for what's in it, till you pick a kind.
+  const story = await type("flickers");
+  assert.match(story.join("\n"), /^The nav flickers/);
+  assert.equal(story.length, 1);
+  assert.equal(page.docs.activity.listed().all.length, 1, "which is counted once");
+  page.docs.activity.pick("decided");
+  assert.match((await type("flickers")).join("\n"), /^Fix how it flickers/);
+});
+
 test("a quiet day has no summary and no places, and search finds what was asked and why it was picked", async () => {
   const page = await open(CROWDED.filter(({ id }) => !/^(?:i[1-4]|d[1-6])$/.test(id)));
   page.docs.showPage("activity", page.cx);
@@ -973,6 +1000,17 @@ test("a quiet day has no summary and no places, and search finds what was asked 
   };
   assert.match((await type("never moves")).join(), /^Where does Send go\?/);
   assert.match((await type("31a")).join(), /^Where does Send go\?/);
+  const story = /^Answer without leaving the Inbox12:20pmin-0/;
+  for (const words of ["without leaving", "LEAVING inbox answer", "own send", "leaving in-0 yesterday"]) {
+    const found = await type(words);
+    assert.equal(found.length, 1, words);
+    assert.match(found[0], story, "a request's words find its story, which nothing in it says");
+  }
+  const [first, ...others] = await type("inbox");
+  assert.match(first, story, "also where one thing in it says the same");
+  assert.deepEqual(others, [], "which isn't listed beside it");
+  assert.match((await type("a")).join("\n"), /^Answer without.*\nA doc shows 0/, "in the order of time");
+  assert.equal((await type("in-0")).length, 2, "whose name it is finds each thing they did, as before");
 });
 
 // Activity on a computer that takes `r` ms for each row, where a draw past 50ms is stopped, as Herdr does it.
