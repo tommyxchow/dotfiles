@@ -7,6 +7,7 @@
 
 import { appHome, readTextFile, window, writeTextFile } from "herdr";
 import { anySending } from "./doc-answers.js";
+import { anyFixing } from "./failures.js";
 import { isTyping } from "./keep-typing.js";
 import { changesSending } from "./panel-tab.js";
 
@@ -76,7 +77,7 @@ const isTight = (cx, now) => {
   if (!hasRoom(cx, LAST_ROOM)) return true;
   if (!isCrowded(cx, now) && fits(LOW)) return false;
   if (!fits(LAST)) return true;
-  const isBusy = isTyping() || anySending() || changesSending();
+  const isBusy = isTyping() || anySending() || changesSending() || anyFixing();
   return !isBusy && (window()?.active === false || now - all.movedAt >= STILL_MS);
 };
 

@@ -108,6 +108,7 @@ test("an install lets what's being sent from Docs, the Inbox or Changes get ther
     { "tc.docs.answers": { a: { sending: Date.now() } } },
     { "tc.side.answers": { sending: { hq: Date.now() } } },
     { "tc.changes.sending": { "C:/app": Date.now() } },
+    { "tc.failures": { "https://ci/1": { at: Date.now(), state: "going" }, "https://ci/2": { at: 1, state: "gone" } } },
   ]) {
     keep(all);
     assert.ok((await took()) >= 390, "it doesn't wait for good");

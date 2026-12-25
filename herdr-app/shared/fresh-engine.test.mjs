@@ -110,6 +110,8 @@ test("with little room left it starts afresh by itself: once the pointer rests, 
   assert.equal(await look((now += 600_000)), 0, "an answer on its way would be cut off");
   host.state.shared = { "tc.changes.sending": { "C:/app": Date.now() } };
   assert.equal(await look((now += 600_000)), 0, "and so would a comment from Changes");
+  host.state.shared = { "tc.failures": { "https://ci/1": { at: Date.now(), state: "going", to: { address: "t1" } } } };
+  assert.equal(await look((now += 600_000)), 0, "and a Fix it");
   host.state.shared = {};
   const typing = (globalThis[Symbol.for("tc.typing")] ??= {});
   typing["tc-docs"] = { box: { input: { value: () => "half a comm" } } };

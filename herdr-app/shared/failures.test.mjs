@@ -4,6 +4,7 @@ import { host, loadMod } from "../test/fake-host.mjs";
 
 const {
   UNDO_MS,
+  anyFixing,
   dismiss,
   failureIn,
   fixIt,
@@ -155,6 +156,28 @@ test("with neither open it starts a session in the repo, with the words as its f
   await going;
   assert.deepEqual([whoHas(it).says, whoHas(it).to.address], ["fix-new-nav is on it", "t5"]);
   assert.equal(sends(sent).length, 0, "nothing is typed into it");
+});
+
+test("one a reload cut off says so, and can be pressed again", async () => {
+  const { cx } = start({ terminals: [live("t1", "nav")], hc: () => new Promise(() => {}) }),
+    given = failure({ from: ["t1"] }),
+    fresh = failure(),
+    says = (it, now) => {
+      const { says, can, failed } = whoHas(it, now);
+      return [says, can, Boolean(failed)];
+    };
+  fixIt(given, cx);
+  assert.deepEqual([says(given), anyFixing()], [["nav is on it", false, false], true]);
+  globalThis.tcFixing.clear(); // As a new engine has it.
+  assert.deepEqual(says(given), ["A reload cut it off, so nav may have it already", true, true]);
+  fixIt(fresh, cx);
+  assert.deepEqual(says(fresh), ["Starting a session for it", false, false]);
+  assert.deepEqual(
+    says(fresh, Date.now() + 15_000),
+    ["A reload cut it off, so a session may have started already", true, true],
+    "nor does it say it's alive once its panel has gone",
+  );
+  assert.equal(anyFixing(Date.now() + 61_000), false, "and it holds nothing up for good");
 });
 
 test("with no agent installed it says so instead of waiting", async () => {

@@ -49,6 +49,7 @@ function isSending(app) {
       ...Object.values(all["tc.docs.answers"] ?? {}).map(({ sending }) => sending),
       ...Object.values(all["tc.side.answers"]?.sending ?? {}),
       ...Object.values(all["tc.changes.sending"] ?? {}),
+      ...Object.values(all["tc.failures"] ?? {}).map(({ at, state }) => (state === "going" ? at : 0)),
     ].some((at) => Date.now() - (at ?? 0) < SEND_LIMIT);
   } catch {
     return false;

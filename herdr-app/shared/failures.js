@@ -7,6 +7,7 @@
 // pushed it, open or closed, `from` the addresses of those that are open, and `testing` is set while CI runs on a newer push there.
 
 import { appHome, exec, shared } from "herdr";
+import { SEND_LIMIT } from "./doc-answers.js";
 import { deliver, isHeld, isLate, onItsWay, waitsIn } from "./deliver.js";
 import { called, isHq } from "./hq.js";
 import { panes, read, setShared, spaces, terminals } from "./one-read.js";
@@ -24,6 +25,14 @@ const KEEP_MS = 14 * 86400_000; // Twice as long as the sidebar lists one.
 export const UNDO_MS = 6000;
 // Longer than a send can take (deliver.js). One still going then went with the panel that sent it, so nobody has it.
 const GOING_MS = 11 * 60_000;
+// Each Fix it under way says that it's alive this often, by its run, in the script engine all our panels run in. A reload or a new engine
+// ends it without a word, so one quiet for a while was cut off.
+const fixing = (globalThis.tcFixing ??= new Map()),
+  BEAT_MS = 2000,
+  QUIET_MS = 10_000;
+// Whether one is on its way, which a new engine would cut off. The installer reads the same (fresh-engine.mjs).
+export const anyFixing = (now = Date.now()) =>
+  Object.values(read(DONE) ?? {}).some(({ at, state }) => state === "going" && now - at < SEND_LIMIT);
 // A session takes a moment to start on what it's sent, and is at rest until then.
 const STARTS_MS = 60_000;
 export const WHY = "tc.failures.why";
@@ -91,7 +100,8 @@ export function whoHas(failure, now = Date.now()) {
   if (done?.dismissed) return has("Dismissed", null, { on: true, can: false, undo: true });
   const isOn = { on: true, can: false },
     { to, at, state, why } = done ?? {};
-  if (state === "going" && now - at < GOING_MS) {
+  const isAlive = failure.runs.some((run) => now - (fixing.get(run) ?? 0) < QUIET_MS);
+  if (state === "going" && now - at < GOING_MS && isAlive) {
     if (!to.address) return has("Starting a session for it", null, { ...isOn, going: at });
     const says = isHeld(to.address, at) ? waitsIn(to.name) : isLate(at) ? onItsWay(to.name) : `${to.name} is on it`;
     return has(says, to, { ...isOn, going: at });
@@ -110,6 +120,12 @@ export function whoHas(failure, now = Date.now()) {
     return isBusy(last) || now - at < STARTS_MS ? onIt(last) : has(`${one.name} stopped, and it still fails`, one);
   }
   if (busy) return onIt(busy);
+  if (state === "going" && now - at < COULDNT_MS)
+    return has(
+      `A reload cut it off, so ${to.address ? `${to.name} may have it` : "a session may have started"} already`,
+      to,
+      { failed: true },
+    );
   if (why && now - at < COULDNT_MS)
     return has(to.address ? `Couldn't give it to ${to.name}: ${why}` : `Couldn't start a session: ${why}`, to, {
       failed: true,
@@ -254,7 +270,16 @@ export async function fixIt(failure, cx) {
   if (!whoHas(failure).can) return;
   const at = Date.now(),
     to = takerOf(failure);
+  let isOver = false;
+  const beat = () => failure.runs.forEach((run) => fixing.set(run, Date.now()));
+  beat();
   note(failure, { at, to, state: "going" });
+  cx.spawn(
+    async (cx) => {
+      for (; !isOver; await cx.sleep(BEAT_MS)) beat();
+    },
+    { owner: null },
+  );
   // Only this press's own, since it can have been dismissed meanwhile.
   const ends = (what) => doneTo(failure, shared(DONE) ?? {})?.at === at && note(failure, { at, to, ...what });
   try {
@@ -274,5 +299,7 @@ export async function fixIt(failure, cx) {
     ends({ at: Date.now(), state: "gone" });
   } catch (e) {
     ends({ why: e?.message ?? String(e) });
+  } finally {
+    isOver = true;
   }
 }
