@@ -1005,7 +1005,6 @@ export class AgentList {
             return this.carded(t, k, el, {
               name: pet.name,
               status: pet.status,
-              since: pet.since ? Date.now() - pet.since : null,
               id: `town-${pet.address}`,
               how: { past, inside: onHouses ? STRIP : null, lights: `town-pet-${pet.address}` },
             });

@@ -380,6 +380,35 @@ test("Home hears that the last thing was dealt with at once, not at its next sec
   assert.equal(homeData(NEEDS).open, 0);
 });
 
+test("who's stuck until you answer changes with the count, not a second after it", async () => {
+  const { LEAVE } = await loadMod("../shared/leave.js"),
+    { side, cx, tick } = await part("inbox", {
+      files: {
+        "board.md":
+          "## Needs you\n\n- 41. nav: push it? (a, pick: yes / b: no)\n- 42. tabs: which one? (a, pick: big / b: small)\n",
+      },
+      terminals: [{ ...hq, status: "done" }, worker("nav", { status: "idle" }), worker("tabs", { status: "idle" })],
+    }),
+    due = [];
+  cx.timer.after = (ms, then) => ms || due.push(then); // Nothing that takes any time.
+  const draw = () => {
+      const drawn = side.render(cx);
+      for (const then of due.splice(0)) then(cx);
+      return drawn;
+    },
+    press = (id) => find(side.render(cx), id).handlers.on_click({}, cx),
+    says = () => [side.inbox.answers().waiting.length, host.state.shared[LEAVE].stops.map(({ name }) => name)];
+  tick();
+  draw();
+  assert.deepEqual(says(), [2, ["nav", "tabs"]]);
+  for (const id of ["question-row-41", "choice-41-a", "send-41"]) {
+    press(id);
+    await new Promise(setImmediate);
+  }
+  draw();
+  assert.deepEqual(says(), [1, ["tabs"]]);
+});
+
 test("an agent at work is told to Home alone, since a write to the shared state draws every panel", async () => {
   const { side, tick } = await part("inbox", { files: { "board.md": "## Needs you\n" } });
   let open = 1;

@@ -160,10 +160,15 @@ export default class SheetSide extends View {
         leave = new MarkShare(() => this.inbox.forLeave(), LEAVE),
         yours = new MarkShare(() => this.inbox.forYou(), YOURS),
         docs = new HomeShare(TO_SEND, () => this.inbox.forDocs(), { shown: docsShown, keeps: false });
+      // `yours` first, since the others count by it.
+      const tellAll = (soon) => {
+        for (const one of [yours, leave, home, docs]) one.tick(Date.now(), soon);
+      };
+      let owes = false; // Whether that waits for a page that slides in, whose frames it would take.
       if (persist)
         this.inbox.turned = () => {
-          home.tick(Date.now(), true);
-          docs.tick(Date.now(), true);
+          owes = hushed();
+          if (!owes) tellAll(true);
         };
       if (persist)
         cx.timer.every(250, (cx) => {
@@ -174,10 +179,8 @@ export default class SheetSide extends View {
               this.inbox.tick(cx);
               this.inbox.closeIfLeft(cx);
               this.inbox.fromHome(cx);
-              home.tick();
-              docs.tick();
-              leave.tick();
-              yours.tick();
+              tellAll(owes);
+              owes = false;
             });
           } else this.inbox.card.without = 0;
         });

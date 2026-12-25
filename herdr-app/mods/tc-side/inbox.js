@@ -322,7 +322,7 @@ export class Inbox {
     this.laid = []; // What the last draw put in the list, in order: { id, margin }.
     this.heights = this.sizes = new Map(); // A row's id -> how tall it was laid out.
     this.scroll = ScrollHandle.new();
-    this.turned = () => {}; // Told once whether anything needs you has changed, which main.js sets.
+    this.turned = () => {}; // Told once what needs you has changed, which main.js sets.
     this.look = null; // Where you were just after you opened Decided, "" until that's known, or null while it's closed, as it always starts.
     this.on = new Set(); // What of this the pointer is on: its list, or the card you answer in over it.
     this.cardAt = 0; // When it came onto that card.
@@ -1805,9 +1805,10 @@ export class Inbox {
     this.known = !loading() && this.board !== undefined;
     this.red = needs;
     if (this.known) this.embers.look(needs, !this.narrow, cx);
-    // Home and Docs hear of it at once, so their light turns with this one.
-    if (needs === this.stands) return;
-    this.stands = needs;
+    // Home, Docs and the line that says who's stuck until you answer hear of it at once, so none still says what this no longer does.
+    const stands = [needs, answers.requests.length, ...items.map(({ key }) => key)].join("|");
+    if (stands === this.stands) return;
+    this.stands = stands;
     cx.timer.after(0, () => this.turned());
   }
   // In views of their own, there also before anything plays, so what the pointer pushes draws the confetti and not the Inbox. The

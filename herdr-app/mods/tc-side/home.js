@@ -59,9 +59,10 @@ export class MarkShare {
     this.wanted = wanted;
     this.looked = 0;
   }
-  tick(now = Date.now()) {
+  // `soon` for what can't wait for its second.
+  tick(now = Date.now(), soon = false) {
     const wanted = this.wanted();
-    if (!wanted || (wanted === this.last && now - this.looked < EVERY_MS)) return;
+    if (!wanted || (!soon && wanted === this.last && now - this.looked < EVERY_MS)) return;
     this.looked = now;
     this.last = wanted;
     const marks = inDraw(this.read);
