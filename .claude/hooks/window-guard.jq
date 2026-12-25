@@ -7,8 +7,8 @@
 include "shell-words";
 
 # The commands a worker has a reason to run there: they list a doc, mark one, or
-# open the one the person asked to see.
-def allowed: test("^tc-docs\\.(wait|read|open|mark-read|mark-done)(=|$)");
+# open the one the person asked to see, or put a reply on a comment there.
+def allowed: test("^tc-docs\\.(wait|read|open|mark-read|mark-done|reply)(=|$)");
 
 (.tool_name as $tool | .tool_input.command // ""
   | if $tool == "PowerShell" then gsub("\\\\"; "/") else . end

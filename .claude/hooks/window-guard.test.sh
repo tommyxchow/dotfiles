@@ -59,6 +59,8 @@ passes '. $S/env.sh; herdr-app do sidebar.toggle'
 passes 'herdr-app do "tc-docs.wait=C:/Users/me/docs/a b/plan.md from $HC_TERMINAL_ID"'
 passes 'herdr-app do "tc-docs.read=/docs/a.md" && herdr-app do "tc-docs.open=/docs/a.md"'
 passes 'herdr-app do "tc-docs.mark-read=/a.md|/b.md"; herdr-app do tc-docs.mark-done=/a.md'
+passes "herdr-app do 'tc-docs.reply=mb1-x2 from t12 Cut it; the table says so.
+It'\\''s one line now.'"
 passes 'herdr-app do --help; herdr-app do layout.resize --help; herdr-app status'
 passes 'd() { herdr-app do "$@"; }'
 passes 'git commit -m "herdr-app do sidebar.toggle works"'

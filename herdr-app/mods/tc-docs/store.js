@@ -32,7 +32,7 @@ import { isAllOnWay, isAtRest } from "./answers.js";
 import { restsNow } from "./shared/at-rest.js";
 import { ANSWERS, answersTo, askedAt, keepAnswers } from "./shared/doc-answers.js";
 import { isFromBefore } from "./shared/sent-back.js";
-import { COMMENTS } from "./shared/doc-comments.js";
+import { COMMENTS, THREADS } from "./shared/doc-comments.js";
 import { atMost } from "./shared/at-most.js";
 import { together } from "./shared/carry-on.js";
 import { DOC_LIST, NEEDS_DOCS, READS, taskOf } from "./shared/docs-page.js";
@@ -477,6 +477,8 @@ export function keyNow(key) {
   while (to[key]) key = to[key];
   return key;
 }
+// Whether there's a doc by that key now, by the record every window has.
+export const isListed = (key) => toldKept(LISTED)?.[key]?.startsWith("-") === false;
 function followMoves(docs) {
   // With no record yet, what was read stands in for it.
   const was = toldKept(LISTED) ?? Object.fromEntries(Object.entries(state().seen).filter(([, read]) => read)),
@@ -531,7 +533,7 @@ function followMoves(docs) {
       sent: carry(s.sent),
       waved: carry(s.waved),
     });
-    for (const key of [ANSWERS, COMMENTS]) if (readShared(key)) write(key, carry(readShared(key)));
+    for (const key of [ANSWERS, COMMENTS, THREADS]) if (readShared(key)) write(key, carry(readShared(key)));
     for (const [to, from] of moved) if (linesOf(from)) keepLines(to, linesOf(from));
   }
   // Only now, so one that's in there has all of it.

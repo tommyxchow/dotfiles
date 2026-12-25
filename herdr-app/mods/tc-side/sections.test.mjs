@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import { paste } from "../../test/paste.mjs";
+import { asWritten } from "../../test/doc-page.mjs";
 import assert from "node:assert/strict";
 import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -8071,11 +8072,16 @@ const commentOn = (id, text, more = {}) => ({
 });
 async function commented(t, { picks, report, ...more } = {}) {
   const sent = [],
+    whole = [], // With what each says on how to reply.
     files = { [BOARD]: board, [PICKS]: "# Picks" },
     keyOf = (path) => path.replace(HOME, "~");
   const page = await moving(t, {
     readTextFile: async (path) => files[path] ?? null,
-    hc: async (args) => (sent.push(args), { code: 0, stdout: "", stderr: "" }),
+    hc: async ([verb, to, message]) => {
+      sent.push([verb, to, asWritten(message)]);
+      whole.push(message);
+      return { code: 0, stdout: "", stderr: "" };
+    },
     terminals: [hq, { address: "t2", state: "live", program: claude, name: "report", labels: {} }],
     shared: {
       "tc.docs.needs": [],
@@ -8098,11 +8104,11 @@ async function commented(t, { picks, report, ...more } = {}) {
     await settle();
     await settle();
   };
-  return { ...page, sent, go, kept: (path) => host.state.shared["tc.docs.comments"][keyOf(path)] };
+  return { ...page, sent, whole, go, kept: (path) => host.state.shared["tc.docs.comments"][keyOf(path)] };
 }
 
 test("Send for all takes the comments on those docs in the same message, and on one with no question too", async (t) => {
-  const { row, press, go, sent, kept } = await commented(t, {
+  const { row, press, go, sent, whole, kept } = await commented(t, {
     picks: { list: [commentOn("c1", "More room, please."), commentOn("c0", "Old news.", { sent: 5 })] },
     report: { list: [commentOn("c2", "Say when.")] },
   });
@@ -8116,6 +8122,8 @@ test("Send for all takes the comments on those docs in the same message, and on 
     toHq[2],
     /^10b[^]*\n\nAnswered in the sidebar\.\n\nApart from those answers, my comments on "Picks" \([^\n]*picks\.md\):\n\nComment 1: on the paragraph in "Looks"\n {3}> The rows are tight\.\n {3}More room, please\.$/,
   );
+  assert.match(whole[0], /'tc-docs\.reply=c1 /, "and says how to reply on its thread");
+  assert.match(whole[1], /'tc-docs\.reply=c2 /);
   assert.equal(toReport[1], "t2");
   assert.match(toReport[2], /^My comments on "Report", from Docs \([^\n]*\):\n\nComment 1:[^]*Say when\.$/);
   assert.ok(
@@ -8286,7 +8294,7 @@ for (const [what, next] of [
       sent = [],
       { go, kept, row, later } = await commented(t, {
         report: { list: [commentOn("c2", "Say when.")] },
-        hc: (args) => new Promise((end) => (sent.push(args[2]), ends.push(end))),
+        hc: (args) => new Promise((end) => (sent.push(asWritten(args[2])), ends.push(end))),
       });
     await go(`send-comments-${REPORT}`);
     host.state.shared["tc.docs.comments"] = { [REPORT.replace(HOME, "~")]: { ...kept(REPORT), list: next } };

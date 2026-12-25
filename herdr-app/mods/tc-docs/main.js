@@ -40,6 +40,8 @@
 //   windows, for the usage bars. `budget=300 month` is a month's, `budget=300 500 month` one with a limit past what you aim for, and `budget=0` takes it away.
 //   `wait=<path> from <terminal>` is how a session says a doc is finished, and its answers go to that terminal's session.
 //   It opens nothing: one that needs you joins those that do, and any other is unread in the list.
+//   `reply=<comment> <words>`, or `reply=<comment> from <terminal> <words>`, puts a session's reply on a comment's thread. The message the comment
+//   goes in says so (doc-threads.js).
 //   `read=<path>` opens a doc right away where pages open,
 //   for a click elsewhere or when you ask a session to see it, and `read=<path>#<question or section>` at that place.
 //   `link=<address>` does what a press on that link in a terminal does, for a program that takes its own clicks, as Claude Code
@@ -137,6 +139,7 @@ import {
   folderThere,
   openDocs,
   staleDocs,
+  isListed,
   keyNow,
   lookedAt,
   lookedTimes,
@@ -261,6 +264,7 @@ import { askOf, questionsIn, splitAsk, isAnswered, startOf, startsIn, breaksIn }
 import { BESIDE, BUTTON, Comments, WIDEST } from "./comments.js";
 import { VERDICT, WHOLE, anchorOf, placeOf } from "./comment-store.js";
 import { commentsOn, openOn, unsentOn } from "./shared/doc-comments.js";
+import { hearReply, replyIn } from "./shared/doc-threads.js";
 import { BUBBLE, FILLED } from "./shared/comments.js";
 import { Clips } from "./clip.js";
 import { Groups, groupAt, roomOf, seatOf } from "./groups.js";
@@ -1077,6 +1081,7 @@ export default class Docs extends View {
             this.firstList(lastDocs(), cx);
             continue;
           }
+          if (replyIn(command)) continue; // The row's to hear, and it would take the place of one that waits.
           const waits = !this.docs;
           if (waits) this.unheard = command; // One sent as the page opens waits for its docs, and `listIn` does it.
           while (!this.docs && !this.error) await cx.sleep(20);
@@ -1250,6 +1255,13 @@ export default class Docs extends View {
       return;
     }
     if (command.startsWith("link=")) return openLink(command.slice(5));
+    // A session's reply to a comment, which goes on its thread. Only this row hears it for all the pages, or each would add it.
+    const reply = replyIn(command);
+    if (reply) {
+      if (!hearReply(reply, { keyNow, isListed }))
+        console.log(`tc-docs: no comment is called ${reply.id}, so its reply is only in the chat`);
+      return;
+    }
     if (isPassed(command)) return openPassed(command);
     if (command === "bring-back") return openTabsBack();
     const [, view, entry] = /^(activity|report)(?:=(.+))?$/.exec(command) ?? [];

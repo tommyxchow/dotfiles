@@ -35,11 +35,21 @@ import {
 } from "./shared/doc-answers.js";
 import { asRead, isSamePick, isSameWords, readForAll } from "./shared/read-words.js";
 import { closeUps, pinOf } from "./shared/close-ups.js";
-import { COMMENTED, commentsWent, countOf, listOn, openOn, textOf, unsentOn, wayOf } from "./shared/doc-comments.js";
+import {
+  COMMENTED,
+  commentsWent,
+  countOf,
+  howToReply,
+  listOn,
+  openOn,
+  textOf,
+  unsentOn,
+  wayOf,
+} from "./shared/doc-comments.js";
 import { asksStill, DOC_QUESTIONS } from "./shared/docs-page.js";
 import { keyOf, slash } from "./shared/docs-open.js";
 import { logDecision } from "./shared/decided.js";
-import { called } from "./shared/hq.js";
+import { called, readerOf } from "./shared/hq.js";
 import { capital, shownLetter } from "./shared/decision.js";
 import {
   askedAgain,
@@ -1659,7 +1669,10 @@ export class Answering {
         const text = [
           words,
           ...(await wordsOf(comments, group.title && docsOf(group).length === 1 ? true : "named")),
-        ].join("\n\n");
+          howToReply(comments, readerOf(group.to.address)),
+        ]
+          .filter(Boolean)
+          .join("\n\n");
         if (!isWhole) this.remember(group.id, { words: text });
         await deliver(group.to.address, text, cx, (until) => this.remember(group.id, { until }));
       }
@@ -1834,7 +1847,9 @@ export class Answering {
     this.markSending(going, Date.now());
     cx.notify();
     try {
-      const words = (await wordsOf(going.comments)).join("\n\n");
+      const words = [...(await wordsOf(going.comments)), howToReply(going.comments, readerOf(to.address))]
+        .filter(Boolean)
+        .join("\n\n");
       this.remember(id, { words });
       await deliver(to.address, words, cx, (until) => this.remember(id, { until }));
       this.commentsGone(going);

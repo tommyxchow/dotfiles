@@ -7,7 +7,7 @@ import { h_flex, v_flex, Textarea, TextareaState } from "gpui-base";
 import { home, run, shared } from "herdr";
 import { isFinished, needsYou, taskName, whenIn } from "./docs.js";
 import { questionsIn, missedSome, pictureOf, picturesOf, isAnswered, leavesOut, answerText } from "./questions.js";
-import { commentsText } from "./comment-store.js";
+import { commentsText, replyText } from "./comment-store.js";
 import { caretInSight, setWords } from "./shared/caret-in-sight.js";
 import { readForAll, readInDoc } from "./shared/read-words.js";
 import {
@@ -88,7 +88,7 @@ import { figures, figuresPx } from "./shared/figures.js";
 import { inboxAsks } from "./onward.js";
 import { isResting } from "./shared/at-rest.js";
 import { ASIDE_TIP, SKIP_TIP, saysPlace } from "./shared/tour.js";
-import { called, isHq } from "./shared/hq.js";
+import { called, isHq, readerOf } from "./shared/hq.js";
 import { clock, count } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
 import { markdown } from "./shared/page.js";
@@ -1678,6 +1678,7 @@ export class Answers {
       [
         list.length && answerText(doc.title, list, went),
         comments.length && commentsText(doc, comments, list.length > 0, seen),
+        comments.length && replyText(doc, comments, readerOf(to.address)),
       ]
         .filter(Boolean)
         .join("\n\n");

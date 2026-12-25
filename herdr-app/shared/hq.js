@@ -24,3 +24,5 @@ export const toldAs = (name, address = null) =>
 
 // Whether a session is HQ.
 export const isHq = (k) => k?.state === "live" && k.labels?.["tc.agent"] === "hq" && Boolean(k.program?.agent);
+// Who a message goes to, as `howToReply` in doc-comments.js asks: HQ often passes a comment on.
+export const readerOf = (address) => ({ address, hq: isHq(terminals().find((k) => k.address === address)) });

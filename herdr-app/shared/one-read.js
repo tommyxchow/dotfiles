@@ -18,6 +18,13 @@ export function read(key) {
   if (!held.has(key)) held.set(key, copyOf(key));
   return held.get(key);
 }
+// The same as it is this moment, for a change to what's under `key`: another window's change can be newer than every copy here, and would be
+// written over.
+export function fresh(key) {
+  held?.delete(key);
+  copies.delete(key);
+  return read(key);
+}
 // Every panel's writes go through here, and `writes` says how many there have been. Each has Herdr draw every panel, which one that was only
 // woken for the list of terminals has to tell from that (tc-side/main.js).
 const wrote = (globalThis.tcWrote ??= { times: 0 });
