@@ -48,6 +48,7 @@ import { fileURLToPath } from "node:url";
 
 // Windows looks for a program in the folder it starts in before PATH, and that can be a cloned repo with a gh.exe of its own.
 process.env.NoDefaultCurrentDirectoryInExePath = "1";
+process.umask(0o077); // Another account on a Mac or Linux has no business in what this writes.
 
 const HERE = path.join(os.homedir(), ".local", "state", "docs-backup");
 const at = (name) => path.join(HERE, name);
@@ -216,7 +217,7 @@ function mustBeMine(id, adopt) {
 
 // Asked before every push, since a repo can be made public later, and of github.com, where the push goes.
 function mustBePrivate(repo) {
-  const args = ["api", "--hostname", "github.com", `repos/${repo}`, "--jq", ".private"];
+  const args = ["api", "--hostname", "github.com", `repos/${repo}`, "--jq", '.private and .visibility == "private"'];
   const says = (TEST ? run(process.execPath, [path.join(TEST, "gh.mjs"), ...args]) : run("gh", args)).trim();
   if (says !== "true") throw new Error(`GitHub doesn't say ${repo} is private, so nothing was sent to it`);
 }
@@ -226,7 +227,11 @@ const SIGN_IN = ["-c", "credential.helper=", "-c", "credential.helper=!gh auth g
 // What each branch on GitHub ends on, once it's sure that this computer sent every one of them.
 function headsOn(repo) {
   const heads = Object.fromEntries(
-    run("git", [...SETTINGS, ...SIGN_IN, "ls-remote", urlOf(repo), ...PARTS.map((part) => `refs/heads/${part.branch}`)])
+    run(
+      "git",
+      [...SETTINGS, ...SIGN_IN, "ls-remote", urlOf(repo), ...PARTS.map((part) => `refs/heads/${part.branch}`)],
+      { cwd: os.homedir() },
+    )
       .split("\n")
       .filter(Boolean)
       .map((line) => line.split("\t").reverse())
@@ -333,11 +338,12 @@ function filesOf(part) {
     for (const one of inside) {
       const file = folder ? `${folder}/${one.name}` : one.name;
       if (file === ".git") continue; // The docs' own history, which docs-history keeps.
-      const never = one.name === "node_modules" || one.name === ".git";
+      // GitHub runs what's in a .github folder, beside these private notes.
+      const never = one.name === "node_modules" || one.name === ".git" || file === ".github";
       if (never || (part.branch === "state" && NOT_STATE.test(file))) {
         kept.push({
           file,
-          why: never ? "a git folder or installed packages" : "a log, a lock or an old copy",
+          why: never ? "a git folder, GitHub's own or installed packages" : "a log, a lock or an old copy",
           quiet: true,
         });
         continue;

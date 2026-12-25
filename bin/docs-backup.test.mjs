@@ -105,6 +105,7 @@ test("every doc and note comes back from a clone as the header says, and nothing
       ".gitignore": "*.md\n",
       ".gitattributes": "* text eol=crlf\n",
       "node_modules/x.js": "x",
+      ".github/workflows/x.yml": "on: push\n",
     },
   });
   const before = fs.statSync(c.noteFile("MEMORY.md"));

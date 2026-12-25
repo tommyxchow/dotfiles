@@ -25,6 +25,7 @@ import { titleIn, transcriptTail } from "./transcript.mjs";
 
 // Windows looks for a program in the folder it starts in before PATH, and that can be a cloned repo with a gh.exe of its own.
 process.env.NoDefaultCurrentDirectoryInExePath = "1";
+process.umask(0o077); // Another account on a Mac or Linux has no business in what this writes.
 
 const DOCS = path.join(os.homedir(), "docs");
 const HISTORY = path.join(os.homedir(), ".local", "state", "docs-history");
@@ -96,14 +97,22 @@ const isSetUp = () => fs.existsSync(path.join(HISTORY, "HEAD"));
 // Paths that differ from the last save, leaving out what is too big and, as a path ending in a
 // slash, a git repo someone put in ~/docs, which git can't store the files of.
 function changedPaths() {
-  const entries = git(["status", "--porcelain", "-z", "--no-renames", "--untracked-files=all"]).split("\0");
+  const entries = git([
+    "status",
+    "--porcelain",
+    "-z",
+    "--no-renames",
+    "--untracked-files=all",
+    "--ignore-submodules=all",
+  ]).split("\0");
   return entries
     .filter(Boolean)
     .map((entry) => entry.slice(3))
     .filter((file) => {
       if (file.endsWith("/")) return false;
       const stat = fs.statSync(path.join(DOCS, file), { throwIfNoEntry: false });
-      return !stat || stat.size <= MAX_BYTES; // No file there is one that was deleted.
+      // No file there is one that was deleted. A folder is a repo where a doc was: once taken in, git would never look there again.
+      return !stat || (!stat.isDirectory() && stat.size <= MAX_BYTES);
     });
 }
 

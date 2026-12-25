@@ -579,6 +579,33 @@ test("a git repo put in place of ~/docs isn't recorded into the old history", (t
   assert.equal(saves.trim(), "The docs as they were when this history began");
 });
 
+test("a git repo put where a saved doc was can't run a program of its own", (t) => {
+  const h = started(t, { "nav/plan.md": "one\n", demo: "a file\n" }),
+    demo = path.join(h.dir, "docs", "demo"),
+    ran = path.join(h.dir, "ran").replaceAll("\\", "/");
+  fs.rmSync(demo);
+  execFileSync("git", ["init", "-q", demo], { env: h.env });
+  const git = (...args) => execFileSync("git", ["-C", demo, ...args], { env: h.env });
+  git("-c", "user.name=x", "-c", "user.email=x@example.com", "commit", "-q", "--allow-empty", "-m", "x");
+  git("config", "core.fsmonitor", `touch ${ran}; false`);
+  // The first save takes the repo in place of the file, and each one after that looks into it.
+  for (const words of ["two\n", "three\n"]) {
+    h.write("nav/plan.md", words);
+    assert.equal(h.run("save").status, 0);
+    assert.ok(!fs.existsSync(ran), words);
+    assert.equal(h.git("show", "HEAD:nav/plan.md"), words);
+  }
+  // And a doc put back there is saved again, as a file and as a folder.
+  fs.rmSync(demo, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  h.write("demo", "back\n");
+  assert.equal(h.run("save").status, 0);
+  assert.equal(h.git("show", "HEAD:demo"), "back\n");
+  fs.rmSync(demo);
+  h.write("demo/plan.md", "a folder\n");
+  assert.equal(h.run("save").status, 0);
+  assert.equal(h.git("show", "HEAD:demo/plan.md"), "a folder\n");
+});
+
 test("a history that was deleted starts over", (t) => {
   const h = started(t);
   fs.rmSync(h.history, { recursive: true, force: true });

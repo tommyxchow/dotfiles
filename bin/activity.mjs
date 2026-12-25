@@ -109,6 +109,7 @@ import { firstTyped, landingIn, titleIn, transcriptTail } from "./transcript.mjs
 
 // Windows looks for a program in the folder it starts in before PATH, and that can be a cloned repo with a gh.exe of its own.
 process.env.NoDefaultCurrentDirectoryInExePath = "1";
+process.umask(0o077); // Another account on a Mac or Linux has no business in what this writes.
 
 // A title is one plain sentence that a sidebar shows in two lines. The longest on 12/19, picked by
 // hand, had 66 characters, so twice that is already a story and belongs in --more.
