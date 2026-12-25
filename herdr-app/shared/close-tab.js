@@ -241,6 +241,7 @@ export const closeTab = (id, warned) => close("tab", id, { warned });
 export const closeSpace = (id) => close("space", id);
 // Herdr's own box asks before it removes a worktree, and says nothing of the agents that ends. So ours comes first where there
 // are any, and leads on to that one, which still warns of changes that would be lost.
+/** @returns {import("herdr").OverlaySpec} */
 const removal = (id) => ({
   mod: "worktree",
   kind: "dialog",

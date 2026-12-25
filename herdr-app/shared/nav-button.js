@@ -24,7 +24,7 @@ const comes = (t, el, room) => {
 
 // The button, `width` wide. `on` is the part you're in, and `up` one that shows but isn't that. `moves` is how it gets from one width to the next, and
 // `down` hears each press with its button.
-export const navButton = (t, id, { width, tall = TALL, on, up = on, moves = (el) => el, down }) =>
+export const navButton = (t, id, { width, tall = TALL, on, up = on, moves = (el, _side) => el, down }) =>
   // Held down it's filled as it will be once its part is there, so the press shows at once, and where it is. A fill that went over from
   // the one before came late, on top of the one under the pointer.
   lit(t, id, h_flex(), on ? more(t) : { press: lookOf(t).page })
@@ -73,10 +73,10 @@ export const navFace = (
     named = true,
     fades = (el) => el,
     count = 0,
-    color,
-    dot,
+    color = null,
+    dot = null,
     makesRoom = false,
-    moves = (el) => el,
+    moves = (el, _side) => el,
   },
 ) =>
   moves(div().id(`${id}-face`).absolute().top(0).left(left).h(tall), "left")

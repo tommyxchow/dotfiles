@@ -125,7 +125,14 @@ export class Menu {
   // of: `lead` (drawn in a 14px slot before every label of its group), `note` (dim words after it), `mark` (its state, in a slot at the end), `count`,
   // `checked` (the one picked), `on` (a switch, true or false), `stays` (the menu stays open once it is picked, to try the next one), `title` (a heading over it),
   // `line` (a divider under it) and `tip`. For a row that needs two lines, `under` is what's under its label, `end` a few dim words at the label's end, and `here` fills it, for the one you're at, which the list opens at. A row with no `action` only says something. `align` "right" lines the menu's right edge up with the button's, and `tint` fills the button.
-  render(t, face, rows, { width, tip, align = "left", icon = false, tint = null }) {
+  /**
+   * @typedef {{ id: string, label: unknown, action?: (cx) => void, lead?: unknown, note?: string, mark?: unknown,
+   *   count?: number, checked?: boolean, on?: boolean, stays?: boolean, title?: string | null, line?: boolean,
+   *   tip?: unknown, under?: string, end?: unknown, here?: boolean }} MenuRow
+   * @typedef {{ width: number, tip?: unknown, align?: "left" | "right", icon?: boolean | number, tint?: string | null }} MenuLook
+   */
+  render(t, face, /** @type {MenuRow[]} */ rows, /** @type {MenuLook} */ look) {
+    const { width, tip, align = "left", icon = false, tint = null } = look;
     this.motion = t.motion;
     if (this.open && !this.placed) {
       this.placed = true;

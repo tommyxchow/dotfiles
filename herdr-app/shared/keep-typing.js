@@ -212,7 +212,7 @@ export class KeepTyping {
       .opacity(0)
       .children(alive(input) ? [KINDS[left.kind].draw(input)] : []);
   }
-  give(back, input = null, says = () => {}, left = () => {}) {
+  give(back, input = null, says = (_words) => {}, left = () => {}) {
     back.to = { input, says, left };
     if (input) {
       put(input, read(back.input));

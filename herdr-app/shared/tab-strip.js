@@ -80,10 +80,9 @@ export class TabStrip {
   // How wide each tab is, how many show whole, and whether that's all of them. While the pointer is on the row none changes width, so
   // closing one after another stays under it. `of` is what else the width goes by, like the row's: with another one, or one more tab, they
   // share it anew.
-  share(many, room, { of = "", ...sizes }) {
-    const { gap = 0, button = 0 } = sizes,
-      { last } = this,
-      next = shared(many, room, sizes);
+  share(many, room, { of = null, least, most, gap = 0, button = 0 }) {
+    const { last } = this,
+      next = shared(many, room, { least, most, gap, button });
     let now = { ...next, kept: false }; // Kept for the pointer, after a tab closed under it.
     if (this.over && last && last.of === of && many <= last.many) {
       const { each } = last,

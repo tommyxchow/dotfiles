@@ -19,7 +19,11 @@ export function rename(what, id) {
   if (!it) return run(`${what}.rename`, what === "pane" ? { pane: id } : { id });
   // A tab named after its program was named by Herdr, and shows another name (tabFace). What a named space goes back to is
   // where its first terminal is by then, which only Herdr works out.
-  const given = pane ? pane.name : it.named && (space || tabFace(tab, all, live).name === tab.name) ? it.name : null;
+  const given = pane
+    ? pane.name
+    : (space || tab).named && (space || tabFace(tab, all, live).name === tab.name)
+      ? it.name
+      : null;
   // A page of ours has a name of its own, and a panel's follows the folder it shows.
   const bare = pane && { ...pane, name: null },
     page = pane?.mod && paneName(bare);

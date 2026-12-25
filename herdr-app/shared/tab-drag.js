@@ -61,8 +61,14 @@ const SLIDE = { duration: 160, easing: "ease-out" },
 // about to be drawn in other places, `lifts(cx)` that one was picked up, and `span(id)` gives the first and the last place one may go.
 // Far under the row a drag is called off, and with `over` far over it too, which a row at the top of the window has no need of.
 export class TabDrag {
-  constructor(strip, { tall, moves, shuffled = () => {}, lifts = () => {}, span = null, over = false }) {
-    Object.assign(this, { strip, tall, moves, shuffled, lifts, span, over });
+  constructor(strip, { tall, moves, shuffled = (_ids) => {}, lifts = (_cx) => {}, span = null, over = false }) {
+    this.strip = strip;
+    this.tall = tall;
+    this.moves = moves;
+    this.shuffled = shuffled;
+    this.lifts = lifts;
+    this.span = span;
+    this.over = over;
     strip.busy = () => Boolean(this.press);
     this.press = null; // The tab held down: { id, x, scroll }, and once it's dragged { by, left, place, off, pull } too.
     this.rest = null; // One just let go, on its way into its slot: { id, left }, and `home` once it's told to go there.
