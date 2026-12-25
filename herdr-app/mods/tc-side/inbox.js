@@ -2472,6 +2472,7 @@ export class Inbox {
               fold: ALL,
               room: headRoom(width, TITLE, open + requests.length, (dot ? DOT_PX : 0) + (mark ? DOT_PX + 1 : 0)),
               dot: false, // It's by the count.
+              gives: true, // Its buttons are there.
             })
           : null,
     });

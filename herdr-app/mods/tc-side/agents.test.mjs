@@ -191,7 +191,7 @@ test("by priority, one that only waits stands among those at work, and folded th
   localStorage.setItem("working.open", "false");
   assert.equal(
     text(new AgentList(context().cx, false).rows(theme())[0]),
-    "Working21waiting1",
+    "Working2·1waiting1",
     "and by name where it has no figure",
   );
   host.state.agents.shift();
@@ -562,9 +562,51 @@ test("folded, Agents says who's at work, who needs you once there's room, and no
   const asks = agent("t3", "blocked", { title: "Tax rules" });
   assert.equal(text(await says([...working, asks])), "Tax rules");
   assert.equal(await says([...working, asks], { sidebarWidth: 262 }), null, "its own words need the room there");
-  const hq = { address: "hq", state: "live", program: claude, status: "blocked", labels: { "tc.agent": "hq" } };
-  assert.equal(await says([agent("hq", "blocked")], { terminals: [hq] }), null);
   assert.equal(await says([agent("t1", "idle")]), null);
+  // The count has helpers and what HQ started in it, so their names are there too, and HQ's only when it needs you.
+  const hq = (status) => ({ address: "hq", state: "live", program: drawn, status, labels: { "tc.agent": "hq" } }),
+    kid = (n, status, parent = "hq") => ({
+      address: `k${n}`,
+      state: "live",
+      parent,
+      program: drawn,
+      status,
+      name: `worker ${n}`,
+    });
+  assert.equal(await says([agent("hq", "working")], { terminals: [hq("working")] }), null);
+  assert.equal(text(await says([agent("hq", "blocked")], { terminals: [hq("blocked")] })), "HQ");
+  const under = { terminals: [{ address: "t1", state: "live" }, kid(1, "blocked", "t1")] };
+  assert.equal(text(await says([working[0]], under)), "worker 1", "not the one at work it's under");
+  const sign = {},
+    { AgentList } = await loadMod("tc-side/agents.js"),
+    worthOf = AgentList.prototype.worthOf.bind({ changed: {} });
+  assert.equal(worthOf({ address: "t1", status: "wrong", name: "Totals" }, sign).icon, sign);
+  const states = (...all) => all.map((status, i) => ({ address: `t${i}`, status, name: "x" })),
+    moves = (...all) => AgentList.prototype.worthIn.call({ worthOf }, states(...all)).map((one) => one.moves);
+  assert.deepEqual(moves("working", "waiting"), [true, false], "one that waits isn't at work");
+  assert.deepEqual(moves("idle", "waiting"), [false, true]);
+});
+
+test("a space needs you when a session of its own does, also one that only asks, or a helper under it", async () => {
+  const { YOURS } = await import("../../shared/work-states.js"),
+    terminals = [
+      { address: "t1", state: "live" },
+      { address: "t2", state: "live" },
+      { address: "t3", state: "live" },
+      { address: "k1", state: "live", parent: "t2", status: "blocked" },
+    ];
+  reset({
+    agents: [
+      agent("t1", "idle", { space: "s1" }),
+      agent("t2", "working", { space: "s2" }),
+      agent("t3", "idle", { space: "s3" }),
+    ],
+    terminals,
+    spaces: space(["tab-t1", "tab-t2", "tab-t3"]),
+    shared: { [YOURS]: { t1: { says: "Which?" } } },
+  });
+  const { listedAgents, spacesNeeding } = await loadMod("tc-side/agents.js");
+  assert.deepEqual([...spacesNeeding(listedAgents(terminals), terminals)].sort(), ["s1", "s2"]);
 });
 
 test("the sort menu says how the agents are sorted, and a pick in it sorts them", async () => {
@@ -1077,7 +1119,7 @@ test("a click on the Agents heading folds its rows, remembered, and still says w
     over();
     await ran();
   }
-  assert.deepEqual([text(heading()), dots()], ["Agents21 needs you", 1]);
+  assert.deepEqual([text(heading()), dots()], ["Agents21 needs you1", 1]);
   assert.equal(find(side.render(cx), "agent-t1"), null);
   assert.equal(find(side.render(cx), "sheet-agent-sort"), null, "there is nothing in sight to sort");
   const again = new SheetSide();

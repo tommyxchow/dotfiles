@@ -6660,24 +6660,52 @@ test("folded, a section says what failed in it, else what came last, and nothing
   const { Sections } = await loadMod("tc-side/sections.js"),
     worth = (id, rows) => Sections.prototype.worth.call({}, id, { rows });
   const rows = [
-    { name: "Older", at: 1 },
-    { name: "Newer", at: 2 },
+    { name: "nav", state: "open", at: 1 },
+    { name: "shop", state: "lines", changed: 5, at: 2 },
   ];
   assert.deepEqual(
     worth("folder", rows).map(({ says, at, wrong }) => [says, at, wrong]),
     [
-      ["Older", 1, false],
-      ["Newer", 2, false],
+      ["nav", 1, false],
+      [["5 files changed in shop", "shop"], 2, false],
     ],
   );
-  const [failed] = worth("prs", [{ name: "Totals", failure: { at: 1 }, at: 1 }]);
-  assert.deepEqual([failed.wrong, failed.icon], [true, "failed"]);
-  assert.equal(
-    worth("pushes", [{ name: "Totals", failure: { at: 1 }, at: 1 }])[0].icon,
-    null,
-    "Failed says it in its name",
+  const { side } = await short(300, only("activity")),
+    pr = (name, state, failure, at = 1) => ({
+      id: name,
+      name,
+      state,
+      number: 1,
+      url: name,
+      by: [],
+      also: [],
+      at,
+      failure,
+    }),
+    fail = (more) => ({ url: "u", runs: ["u"], by: [], from: [], state: "failed", branch: "main", ...more }),
+    seenTo = pr("Being tested", "failed", fail({ testing: true })),
+    t = theme(),
+    says = (...rows) => {
+      const el = Sections.prototype.endOf.call(side.sections, t, "prs", { name: "PRs", rows }, rows.length, {
+        open: false,
+        copy: "",
+        marked: rows.some(({ name }) => name === "Nobody's"),
+      });
+      return [text(el), findAll(el, (n) => n.kind === "svg").map((n) => n.arg.split("/").at(-1))].flat();
+    };
+  side.sections.width = 400;
+  assert.deepEqual(says(seenTo), ["Being tested"], "one somebody has isn't news");
+  assert.deepEqual(says(seenTo, pr("Nobody's", "failed", fail())), ["Nobody's"], "the one its heading's mark is about");
+  assert.deepEqual(says(pr("Open", "open", null, 9), pr("Changes", "changes", null)), [
+    "Changes",
+    "git-pull-request.svg",
+  ]);
+  const reviews = ["Tax", "Dates"].map((name, i) => ({ name, asked: i + 1 }));
+  assert.deepEqual(
+    worth("reviews", reviews).map(({ at }) => at),
+    [0, 0],
+    "the first is the one to do first",
   );
-  assert.equal(worth("reviews", [{ name: "Tax", asked: 7, at: 3 }])[0].at, 7);
 });
 
 test("folded, Activity says what went wrong today, else what's newest, and nothing on a day with nothing", async () => {
@@ -6693,6 +6721,24 @@ test("folded, Activity says what went wrong today, else what's newest, and nothi
     /todayThe totals are off$/,
   );
   assert.equal(await says([{ id: "a", title: "The nav is steady", minutes: 60 * 30 }]), "Activity");
+  // "See all" comes where the words were.
+  const page = await activity(done, folded);
+  click(page.row("section-activity"), page.cx);
+  assert.equal(find(page.row("section-activity"), "says-activity"), null);
+});
+
+test("the look of a folded heading over the list takes no handlers, or Herdr draws the whole strip blank", async () => {
+  const { side, lay } = await short(300, {
+    ...UNDER,
+    localStorage: { ...UNDER.localStorage, "activity.folded": "true" },
+  });
+  lay({ y: 0, room: 300 });
+  const look = side.sections.heading(theme(), "activity", 3, true, () => {}, "-look", false);
+  assert.ok(find(look, "says-activity-look"));
+  assert.deepEqual(
+    findAll(find(look, "says-activity-look"), (n) => Object.keys(n.handlers ?? {}).length > 0),
+    [],
+  );
 });
 
 test("with nothing in the log there is no section, and its first entry brings one without a click", async () => {
