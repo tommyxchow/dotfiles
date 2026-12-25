@@ -203,7 +203,7 @@ export function shippedTown(t, rows, { picture, scene, day, unlit, alive, again 
     // Only the card that's up asks for it.
     get el() {
       const night = unlit(),
-        { flies, isIn, isGoing, behind, over, falls } = alive(),
+        { flies, isIn, isGoing, behind, before, over, falls } = alive(),
         isStanding = Boolean(night?.launch) && !night.leaves,
         every = (id) => div().id(id).absolute().top(0).left(0).w(wide).h(high),
         turn = (one) => turning(one, { left: 0, bottom: 0, px: BLOCK });
@@ -223,7 +223,13 @@ export function shippedTown(t, rows, { picture, scene, day, unlit, alive, again 
                 .children(behind.map(turn)),
             )
             // What stands before the sky once more, so what flies goes behind it. It doesn't fade in with that, or it would be seen through it.
-            .children(behind.length ? [div().absolute().top(0).left(0).child(drawing(picture.front))] : []),
+            .children(behind.length ? [div().absolute().top(0).left(0).child(drawing(picture.front))] : [])
+            .child(
+              every("town-comes-over")
+                .opacity(isIn && !isGoing ? 1 : 0)
+                .transition("opacity", COMES_BY)
+                .children(before.map(turn)),
+            ),
         )
         .child(
           every("town-lives")

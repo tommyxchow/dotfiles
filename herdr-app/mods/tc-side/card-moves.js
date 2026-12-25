@@ -1,12 +1,12 @@
 // What moves on the card behind "48 shipped today" (shipped-card.js) for as long as it's open and its window is in front. The rocket leads: it flies
 // round and round over the town, up from behind the roofs, behind the moon and down again. The rest is quiet, each at its own pace: smoke from the
-// chimneys, a few windows, cars on the bridge and what falls in this season.
+// chimneys, a few windows, cars on the bridge, what falls in this season, and now and then something rare in the sky.
 //
 // All of it turns (town-wheels.js), so it's drawn without laying anything out, and the rocket is on the rim of a wheel too, which is why it always
 // flies nose first. What flies lies between the picture and its `front`, the same picture with no sky, so it goes behind the roofs, the bridge and the moon,
 // and smoke behind whoever sits on a roof. To take one out, take its line out of `behind` or `over`.
 
-import { fallColors, SAYS, BLOCK, WIDE, skyAt } from "./town.js";
+import { fallColors, rareOn, SAYS, BLOCK, WIDE, skyAt } from "./town.js";
 import { carsOn, darkIn, smokeOver } from "./town-marks.js";
 import { columnsOf } from "./town-wheels.js";
 
@@ -46,17 +46,63 @@ export function flightOf([moonX, moonY], high, sky) {
 }
 const all = (high) => ({ left: 0, bottom: 0, wide: WIDE, high });
 
-// The wheels in the card's `nth` opening: `behind` what stands before the sky, and `over` all of it. `flies` is
-// whether the picture has no rocket of its own, and `town` what `townOf` made of the day.
-export function wheelsOn(picture, town, nth, { flies }) {
+const FAR = 132, // How far from the middle of its wheel what's rare is.
+  PAST = 24, // The sleigh still rises as it passes the moon, so it comes by under the words and not through them.
+  // Two of the rocket's rounds, and its drawings begin a little further round, so it's at the moon while no rocket is in sight.
+  SLEIGH_MS = 2 * FLIES_MS;
+export const STAR_MS = 7500;
+const SLEIGH = [
+  ["deer", "#a9774a"],
+  ["red", "#d2453a"],
+  ["gold", "#e0b04e"],
+  ["white", "#f3efe4"],
+  ["nose", "#ff5a48"],
+].map(([part, color]) => ({ wheel: { file: `town-sleigh-${part}`, size: 276 }, color }));
+// Santa's sleigh goes over the moon, and behind the roofs before and after that.
+function sleighOf([mx, my, r], high) {
+  const y = my - Math.sqrt(FAR ** 2 - PAST ** 2),
+    on = (opening) => SLEIGH.map((one) => ({ ...one, x: mx + PAST, y, ms: SLEIGH_MS, ...opening }));
+  return {
+    behind: on(all(high)),
+    before: on({ left: mx - r - 1, bottom: my - r - 1, wide: 2 * r + 2, high: 2 * r + 2 }),
+  };
+}
+// It's only seen from the top of its wheel on, so it comes out of the open sky, clear of the words, and falls.
+function starOf(nth, high) {
+  const x = wordsEnd + 4 + 30 * ((nth * 0.618) % 1),
+    y = high - 8 - 14 * ((nth * 0.382) % 1) - FAR;
+  return [
+    {
+      wheel: { file: "town-star", size: 276 },
+      x,
+      y,
+      ms: STAR_MS,
+      color: "#ffffff",
+      ...all(high),
+      left: x,
+      wide: WIDE - x,
+    },
+  ];
+}
+
+// The wheels in the card's `nth` opening: `behind` what stands before the sky, `before` it but only at the moon, and `over` all of it. `flies` is
+// whether the picture has no rocket of its own, `town` what `townOf` made of the day, and `star` which shooting star there is just now, or null.
+export function wheelsOn(picture, town, nth, { flies, star = null }) {
   const { smoke = [], panes = [], road = [], orb = [0, 0, 0] } = picture.moves ?? {},
     { high } = town,
     sky = skyAt(picture.now),
     how = { nth, sky, high },
+    rare = rareOn(picture.now) === "sleigh" && orb[0] > 0 ? sleighOf(orb, high) : null,
     over = [...carsOn(road, how), ...darkIn(panes, { ...how, most: PANES })];
-  if (!picture.front) return { behind: [], over };
+  if (!picture.front) return { behind: [], before: [], over };
   return {
-    behind: [...(flies ? flightOf(orb, high, sky) : []), ...smokeOver(smoke, { ...how, most: CHIMNEYS })],
+    behind: [
+      ...(star === null ? [] : starOf(star, high)),
+      ...(flies ? flightOf(orb, high, sky) : []),
+      ...(rare?.behind ?? []),
+      ...smokeOver(smoke, { ...how, most: CHIMNEYS }),
+    ],
+    before: rare?.before ?? [],
     over,
   };
 }

@@ -4,7 +4,7 @@
 
 import { appHome, exec, readTextFile } from "herdr";
 import { warn } from "./tc.js";
-import { fallsOn, wheelsOn } from "./card-moves.js";
+import { STAR_MS, fallsOn, wheelsOn } from "./card-moves.js";
 import { dayOf } from "./shared/activity.js";
 import { appOf } from "./shared/activity-view.js";
 import { isTyping } from "./shared/keep-typing.js";
@@ -12,7 +12,7 @@ import { isDark } from "./shared/look.js";
 import { NEXT, isStill } from "./shared/motion.js";
 import { shippedOn } from "./shared/shipped.js";
 import { LAUNCH, litMs } from "./shipped-card.js";
-import { FITS, floorsOf, happens, hoursOf, keyOf, launchOf, saysOf, stripsOf, townOf } from "./town.js";
+import { FITS, floorsOf, happens, hoursOf, keyOf, launchOf, rareOn, saysOf, stripsOf, townOf } from "./town.js";
 
 const FOLDER = "shipped-town",
   LIST = `${FOLDER}/town.json`;
@@ -28,6 +28,9 @@ const SOON_MS = 15_000,
   LATER_MS = 3 * 60_000,
   FAILED_MS = 30 * 60_000,
   NEVER_MS = 24 * 3600_000;
+// How long until the card's first shooting star, and between any two: at least this, and by chance up to so much more.
+const STAR_FIRST = [7000, 12_000],
+  STARS_APART = [28_000, 40_000];
 // The windows are dark until the card has come in.
 const LIGHTS_MS = 240;
 const LEFT_MS = 1000; // From then until the rocket has left its pad, however many windows were new.
@@ -64,7 +67,7 @@ export class TownPicture {
     this.asksPower = false;
     this.nth = null;
     this.night = null;
-    this.open = null; // The card that was opened last, as { nth, isUp }.
+    this.open = null; // The card that was opened last, as { nth, isUp, star }.
     this.isFront = true;
     this.scenes = new WeakMap();
     this.redraw = (cx) => cx.notify();
@@ -301,23 +304,43 @@ export class TownPicture {
   flies(picture) {
     return Boolean(picture.ready && picture.rocket && picture.front) && !picture.most;
   }
-  // What moves in the card's `nth` opening (card-moves.js), as { flies, isIn, isGoing, behind, over, falls }. The rest waits until the lights are on.
-  alive(picture, nth, isUp) {
+  // What moves in the card's `nth` opening (card-moves.js), as { flies, isIn, isGoing, behind, before, over, falls }. The rest waits until the lights are on.
+  alive(picture, nth, isUp, cx) {
     if (nth !== null && nth !== this.open?.nth) {
-      this.open = { nth, isUp };
+      this.open = { nth, isUp, star: null, stars: 0, isWaiting: false };
     }
     const { town } = this.scene(picture);
     // With less motion asked for the rocket stands in the sky.
     const flies = this.flies(picture) && !isStill();
-    const none = { flies, isIn: false, isGoing: false, behind: [], over: [], falls: [] };
+    const none = { flies, isIn: false, isGoing: false, behind: [], before: [], over: [], falls: [] };
     if (isStill() || !inFront() || !this.open) return none;
-    const { nth: which } = this.open,
+    if (picture.front && rareOn(picture.now) === "star") this.starFor(this.open, cx);
+    const { nth: which, star } = this.open,
       falls = fallsOn(picture, town, which),
       isGoing = Boolean(this.night);
     if (isGoing && !this.night.isAgain) return { ...none, falls };
     // While one goes up again there's nothing else in the sky, and the town goes on under it.
-    const wheels = wheelsOn(isGoing ? { ...picture, front: null } : picture, town, which, { flies });
+    const wheels = wheelsOn(isGoing ? { ...picture, front: null } : picture, town, which, { flies, star });
     return { flies, isIn: true, isGoing, falls, ...wheels };
+  }
+  // A shooting star is on a wheel that's there for one turn, so it comes by once. Each draw sees that the next one is on its way, so none is with
+  // nobody looking, and it goes on with the draw as they're back.
+  starFor(open, cx) {
+    if (open.isWaiting) return;
+    open.isWaiting = true;
+    const [least, more] = open.stars ? STARS_APART : STAR_FIRST,
+      later = (ms, star) =>
+        cx.timer.after(ms, (cx) => {
+          if (this.open !== open || !open.isUp()) return;
+          open.star = star;
+          open.isWaiting = star !== null;
+          if (isStill() || !inFront()) Object.assign(open, { star: null, isWaiting: false });
+          else {
+            if (star !== null) later(STAR_MS, null);
+            this.redraw(cx);
+          }
+        });
+    later(least + Math.random() * more, open.nth + open.stars++);
   }
   saw(now, picture, launch) {
     const seen = this.seen(now),

@@ -1568,6 +1568,52 @@ test("snow comes down for as long as the card is open, never over its words, and
   assert.ok(falls().length > 0);
 });
 
+test("a shooting star comes by now and then on a clear night, one at a time, and none once the card is gone", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(2027, 0, 15, 23).getTime() });
+  const noon = new Date(2027, 0, 15, 22).getTime(),
+    one = await sidebar(town({ ...flying, now: noon, fresh: [] })),
+    { row, restOn, side, cx, settle, pass } = one,
+    stars = () => findAll(row("town-flies"), (n) => n.kind === "svg" && /town-star/.test(n.arg)).length;
+  row("hq-shipped");
+  side.agents.town.tick(cx);
+  await settle();
+  side.agents.town.saw(Date.now(), side.agents.town.pictures[0], 99);
+  restOn("hq-shipped");
+  const seen = [];
+  for (let s = 0; s < 240; s++) {
+    pass(1000);
+    seen.push(stars());
+  }
+  const starts = seen.flatMap((many, s) => (many && !seen[s - 1] ? [s] : []));
+  assert.ok(Math.max(...seen) === 1 && starts.length >= 3 && starts.length <= 7, `${starts}`);
+  assert.ok(starts[0] < 20 && starts.slice(1).every((s, i) => s - starts[i] > 30), `${starts}`);
+  // With nobody looking none comes, and nothing draws for one.
+  const real = globalThis.window;
+  let isFront = false;
+  globalThis.window = { ...real, is_window_active: () => isFront };
+  t.after(() => (globalThis.window = real));
+  side.agents.town.tick(cx);
+  const asked = side.agents.town.redraw;
+  let behind = 0;
+  side.agents.town.redraw = () => behind++;
+  pass(300_000);
+  assert.equal(behind, 0);
+  side.agents.town.redraw = asked;
+  isFront = true;
+  side.agents.town.tick(cx);
+  let back = 0;
+  for (let s = 0; s < 80; s++) {
+    back += stars();
+    pass(1000);
+  }
+  assert.ok(back > 0, "and they come by again once you're back");
+  side.agents.cards.reset();
+  let draws = 0;
+  side.agents.town.redraw = () => draws++;
+  pass(300_000);
+  assert.equal(draws, 0);
+});
+
 test("the town is drawn a while after the last thing shipped, once, with nothing said of what it was, and later when the computer can't now", async (t) => {
   atOne(t);
   const asked = [],

@@ -977,7 +977,7 @@ export class AgentList {
           picture,
           scene: this.town.scene(picture),
           day: cards.asOpened(id, "day", this.town.asked?.day),
-          alive: () => this.town.alive(picture, cards.openingOf(id), () => cards.on === id),
+          alive: () => this.town.alive(picture, cards.openingOf(id), () => cards.on === id, t.motion.cx),
           again: (cx) => this.town.again(picture, cx),
           unlit: () => this.town.unlit(picture, cards.openingOf(id), () => cards.on === id, t.motion.cx),
         },

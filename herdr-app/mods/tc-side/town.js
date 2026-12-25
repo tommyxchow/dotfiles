@@ -334,6 +334,13 @@ const FALLS = {
   fall: ["#d8702f", "#e2a03a", "#b5432c"],
 };
 export const fallColors = (now) => FALLS[seasonOf(now)] ?? null;
+// What's rare in the card's sky (card-moves.js), and only at night: a shooting star, and on Christmas Eve and Christmas Day Santa's sleigh.
+export function rareOn(now) {
+  const d = new Date(now);
+  if (skyAt(now) !== "night") return null;
+  return d.getMonth() === 11 && [24, 25].includes(d.getDate()) ? "sleigh" : "star";
+}
+
 // The hours under it, each as { at, wide, words } with its middle and its width in px. The newest, the first, and the first after noon say
 // which half of the day they're in. The rest are only a number, left out where there's no room.
 const DIGIT = 7.5,
