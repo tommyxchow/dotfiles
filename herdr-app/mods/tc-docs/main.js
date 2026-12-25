@@ -261,7 +261,7 @@ import { Pen, RED, marksOf } from "./pen.js";
 import { RightMenu } from "./right-menu.js";
 import { switchMark, switchTip } from "./shared/changed.js";
 import { PageRow, barIn, isZoomed, keepsKeys, pastContents, rowKey, sayBar } from "./shared/page-bar.js";
-import { UNREAD, sayUnread } from "./shared/page-buttons.js";
+import { PAGE_COUNTS, sayUnread } from "./shared/page-buttons.js";
 import { scaledTo } from "./zoom.js";
 import {
   HERE,
@@ -912,7 +912,7 @@ export default class Docs extends View {
     }
     for (const dir of folders()) cx.spawn((cx) => this.watch(dir, cx));
     if (this.row) {
-      hear(this, cx, [UNREAD], (cx) => cx.notify()); // The buttons are its own while the sidebar is folded.
+      hear(this, cx, PAGE_COUNTS, (cx) => cx.notify()); // The buttons are its own while the sidebar is folded.
       this.keepUp(cx);
       cx.timer.every(1000, (cx) => this.loadAgain(cx));
       return;

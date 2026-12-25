@@ -661,12 +661,14 @@ export class Sections {
   // the sidebar is.
   lookAgain(cx, open, now = Date.now()) {
     const { looked } = this;
-    if (!looked || now - looked.at < LOOK_MS) return;
-    looked.at = now;
+    // Something new is looked at right away, or its button would say so for a moment under your eyes.
+    const newest = newestOf(this.log.entries);
+    if (!looked || (now - looked.at < LOOK_MS && newest === looked.newest)) return;
+    Object.assign(looked, { at: now, newest });
     const { active, mouse_position: spot } = window() ?? {};
     if (!isThere({ active, spot: globalThis.window?.mouse_position?.() ?? spot }, now) || !this.log.ready) return;
     if (!(open && this.inView()) && !shownPages().includes("activity")) return;
-    const moved = look(now, newestOf(this.log.entries), this.cards.over.size > 0);
+    const moved = look(now, newest, this.cards.over.size > 0);
     if (moved || now - looked.kept >= KEEP_MS) {
       looked.kept = now;
       localStorage.setItem(SINCE, JSON.stringify(since()));
@@ -674,6 +676,10 @@ export class Sections {
     if (!moved) return;
     wake(SINCE);
     cx.notify();
+  }
+  // Whether something came to Activity since you last looked at it, here or on its page.
+  hasNews() {
+    return newestOf(this.log.entries) > (since()?.seen ?? Infinity);
   }
   // Whether its first rows are on screen in the list, however far that is scrolled.
   inView() {

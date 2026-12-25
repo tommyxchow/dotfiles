@@ -9049,9 +9049,15 @@ test("looking is kept about once a minute, and what comes while you're away has 
 
     const left = NOW + 120_000,
       back = left + 20 * 60_000;
+    assert.equal(sections.hasNews(), false);
     sections.log.entries = [{ id: "n", kind: "shipped", title: "New", at: left + 60_000 }, ...sections.log.entries];
+    assert.equal(sections.hasNews(), true, "for the dot on Activity's button");
     stays(back, 0);
+    assert.equal(sections.hasNews(), false, "which goes as you look");
     assert.equal(kept.at(-1).line, left, "saved at once, so a restart has it too");
+    sections.log.entries = [{ id: "m", kind: "shipped", title: "Newer", at: back + 500 }, ...sections.log.entries];
+    sections.lookAgain(cx, true, back + 500);
+    assert.equal(sections.hasNews(), false, "nor does what comes while you look give it one");
     sections.cards.over.add("activity-n");
     stays(back, 11 * 60);
     assert.equal(globalThis.tcSince.state.line, left, "nothing moves under the pointer");

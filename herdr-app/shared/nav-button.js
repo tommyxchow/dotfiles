@@ -59,7 +59,7 @@ export const navButton = (t, id, { width, tall = TALL, on, up = on, moves = (el)
     );
 
 // What's in it: an icon that starts at `left`, and with `fades`, which says how it's drawn while it comes and goes, its name. `count` is a number in
-// `color` after the name, and a dot in `dot` on the icon where there's no name. `makesRoom` says the row makes room for that number.
+// `color` after the name, and `dot` the color of a dot on the icon, where there's no name or no number. `makesRoom` says the row makes room for that number.
 export const navFace = (
   t,
   id,
@@ -108,17 +108,17 @@ export const navFace = (
           ),
       ),
     )
-    .when(count > 0, (e) =>
+    .when(Boolean(dot), (e) =>
       e.child(
         div()
           .id(`${id}-dot`)
           .absolute()
           .top((tall - glyph) / 2 - 2)
-          .left(glyph / 2 + 5)
+          .left(glyph / 2 + (named ? 3 : 5)) // Clear of the name.
           .size(6)
           .rounded(3)
           .bg(dot)
-          .opacity(named ? 0 : 1)
+          .opacity(named && count > 0 ? 0 : 1)
           .transition("opacity", LIT),
       ),
     );

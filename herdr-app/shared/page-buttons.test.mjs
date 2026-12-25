@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { find, focus_handle, host, icons, loadMod, style, text, theme } from "../test/fake-host.mjs";
+import { find, findAll, focus_handle, host, icons, loadMod, style, text, theme } from "../test/fake-host.mjs";
 import { hush, hushed } from "./quiet.js";
 
-const { pageRow } = await loadMod("../shared/page-buttons.js"),
+const { pageColumn, pageRow, sayNews, sayStuck, sayUnread } = await loadMod("../shared/page-buttons.js"),
   { Motion } = await loadMod("../shared/motion.js"),
   { sidebarStart } = await loadMod("../shared/edges.js"),
   { NAMES_ROOM, lightsRoom } = await loadMod("../shared/sidebar.js"),
@@ -22,6 +22,38 @@ test("the width a double click keeps for the pages' names is the least that show
       assert.ok(named(sidebarStart(1000, 0)), `at zoom ${zoom}`);
     }
   }
+});
+
+test("a number on a page's button says what waits there, in its color, and no button moves as one comes or goes", () => {
+  host.reset({});
+  const nothing = () => [sayUnread(0), sayStuck(0), sayNews(false)];
+  nothing();
+  const t = theme(),
+    button = (row, id) => find(row, `page-${id}`),
+    widths = (row) => PAGES.map(({ id }) => style(button(row, id), "w")),
+    dots = (row) => PAGES.map(({ id }) => id).filter((id) => style(find(row, `page-${id}-dot`), "opacity")),
+    says = (row) => PAGES.map(({ id }) => text(button(row, id)));
+  const names = PAGES.map(({ name }) => name),
+    quiet = pageRow(t, 480);
+  assert.deepEqual(says(quiet), names);
+  assert.deepEqual(dots(quiet), []);
+  sayUnread(12);
+  sayStuck(1);
+  sayNews(true);
+  const busy = pageRow(t, 480);
+  assert.deepEqual(says(busy), ["Home", "Agents1", "Docs12", "Activity"], "the Inbox under them has Home's");
+  assert.deepEqual(widths(busy), widths(quiet));
+  assert.deepEqual(dots(busy), ["activity"], "beside a number there's no dot");
+  const inked = (id) =>
+    findAll(button(busy, id), (n) => style(n, "text_color") === (id === "agents" ? t.needs_words : t.unread_words));
+  assert.ok(inked("agents").length && inked("docs").length);
+  assert.deepEqual(
+    PAGES.map(({ id }) => style(button(busy, id), "accessibility_label")),
+    ["Home", "Agents, 1 needs you", "Docs, 12 unread docs", "Activity, new since you last looked"],
+  );
+  assert.deepEqual(dots({ children: pageColumn(t) }), ["agents", "docs", "activity"], "folded, a dot for each");
+  nothing();
+  assert.deepEqual(dots({ children: pageColumn(t) }), []);
 });
 
 test("the button of the page you go to is filled in the first draw, where it is, and no other is", () => {

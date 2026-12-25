@@ -95,7 +95,7 @@ import { RowViews, onView } from "./shared/row-views.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { SESSION_FACTS, SESSION_SHOWN, SHOWN_LASTS } from "./shared/session-window.js";
 import { hear, tellKept, told } from "./shared/tell.js";
-import { UNREAD } from "./shared/page-buttons.js";
+import { PAGE_COUNTS, sayNews, sayStuck } from "./shared/page-buttons.js";
 
 // Room under each list, the same as the Agents heading's top margin. The last row holds it, so it
 // scrolls with the rows and a cut list runs right to the edge, with no empty strip under it. As
@@ -132,7 +132,7 @@ export default class SheetSide extends View {
       return;
     } // Opened by the Nothing new heading's button.
     this.part = options?.part ?? props()?.part ?? "lists";
-    if (this.part === "top") hear(this, cx, [UNREAD], (cx) => cx.notify()); // On Docs' button.
+    if (this.part === "top") hear(this, cx, PAGE_COUNTS, (cx) => cx.notify()); // On their buttons.
     // All three are Agents' view, with Inbox and Spaces over it as views of their own, so what changes in one of those draws
     // only that one. Agents can't be one in it: Herdr lays out the whole sidebar at each step of a mark that turns in a view
     // in a view, eight times a second for as long as any agent works. It does the same for one in this view while a scroll bar
@@ -317,6 +317,7 @@ export default class SheetSide extends View {
           );
           this.sight = sight;
           if (this.agents) {
+            this.sayCounts();
             fitRail();
             this.sections.work.ahead(cx);
             this.sections.tellLinks();
@@ -378,6 +379,14 @@ export default class SheetSide extends View {
     return this.button(t, id, glyph, label, press, ICON, keys);
   }
 
+  // The numbers on the pages' buttons that only the sidebar knows. Nothing is said before it's known, so the last run's stay until then.
+  sayCounts(now = Date.now()) {
+    if (this.sections.log.ready) sayNews(this.sections.hasNews());
+    if (loading() || now - (this.countedAt ?? 0) < EVERY_MS) return;
+    this.countedAt = now;
+    const all = terminals();
+    sayStuck(needsYouCount(listedAgents(all), all));
+  }
   // "Agents 12": the window has no status row to count them. Grouped by space, no
   // "Needs you" group says how many need you, so the heading does, one per Needs you mark.
   // Folded, no row says it either.

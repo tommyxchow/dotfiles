@@ -4,8 +4,7 @@
 // wide icon buttons where they don't. Only the page you're on is filled, and with none open, like on an agent's tab, none is. With
 // more than one up, that's the one you used last, and the others have a line around them. A right click puts one on any side.
 // Folded they're a column under it, with search over them, and beside macOS's own buttons in a very narrow sidebar a line under it
-// (tc-docs/pages-row.js). Docs says how many are unread, by a dot on its icon and by the number after its name. The ones
-// that need you have the Inbox.
+// (tc-docs/pages-row.js). What's new or waits on one is a number after its name, or a dot on its icon (`waitsOn`).
 
 import { div, svg } from "gpui-kit";
 import { h_flex } from "gpui-base";
@@ -52,10 +51,30 @@ export function pagesPlace(width = sidebarWidth()) {
 
 // How many docs are unread, which only tc-docs can tell.
 export const UNREAD = "tc.docs.unread";
-const unreadNow = () => toldKept(UNREAD) ?? 0;
-export function sayUnread(many) {
-  if (unreadNow() !== many) tellKept(UNREAD, many);
-}
+// How many sessions need you, as the Agents page and the sidebar's list count them, and whether Activity has news since you last looked, which only tc-side can tell.
+export const STUCK = "tc.agents.stuck",
+  NEWS = "tc.activity.news";
+export const PAGE_COUNTS = [UNREAD, STUCK, NEWS];
+const say = (key, value) => (toldKept(key) ?? 0) !== value && tellKept(key, value);
+export const sayUnread = (many) => say(UNREAD, many),
+  sayStuck = (many) => say(STUCK, many),
+  sayNews = (any) => say(NEWS, any ? 1 : 0);
+
+// One rule for all four: a number says how many things there are new or wait for you, in the color they have there, and goes once they're
+// dealt with. So nothing says how many docs there are, or how many agents work. Activity only gets the dot, since nobody goes through
+// that one by one. Home has none, though the most waits there: the Inbox has that number, right under these buttons whether the sidebar is
+// open or folded.
+const waitsOn = (t, page) => {
+  const [key, words, dot, says] =
+    {
+      docs: [UNREAD, t?.unread_words, t?.unread, (many) => count(many, "unread doc")],
+      agents: [STUCK, t?.needs_words, t?.needs, (many) => `${many} ${many === 1 ? "needs" : "need"} you`],
+      activity: [NEWS, null, t?.unread, () => "New since you last looked"],
+    }[page.id] ?? [];
+  const many = (key && toldKept(key)) || 0;
+  return many ? { many: words === null ? 0 : many, color: words, dot, says: says(many) } : { many: 0 };
+};
+const manyOn = (page) => waitsOn(null, page).many;
 
 // `room` shared out in whole pixels: each is as wide as what it holds, and what's left is the same for all.
 function shares(held, room) {
@@ -84,38 +103,41 @@ export const DRAWN = {
 export const DIGIT_EM = 0.618,
   AFTER = 0.5;
 const blankPx = (page) => (DRAWN[page.id].blank / 24) * ICON;
-const digits = (unread) => (unread > 0 ? String(unread).length : 0);
+const digits = (many) => (many > 0 ? String(many).length : 0);
 const heldPx = (page, many) =>
-  ICON -
-  blankPx(page) +
-  BESIDE +
-  DRAWN[page.id].em * TEXT -
-  AFTER +
-  (page.id === "docs" && many ? BESIDE + many * DIGIT_EM * TEXT : 0);
-// The least beside a name. With less, four roomy icons look better than four tight names. It's asked for a number of two
-// digits however many are unread, so reading a doc never turns names into icons.
+  ICON - blankPx(page) + BESIDE + DRAWN[page.id].em * TEXT - AFTER + (many ? BESIDE + many * DIGIT_EM * TEXT : 0);
+// The digits each keeps room for, so no button gets wider or narrower as a number comes or goes. A longer one makes its own.
+const ROOM_FOR = { docs: 2, agents: 1 };
+// The least beside a name. With less, four roomy icons look better than four tight names. It's asked for with two digits on Docs and none on
+// Agents however many there are, so no number ever turns names into icons.
 const PAD = 7;
 
-// Each page's button in a row of `room`: how wide it is and where its icon starts. With names they all have the same room
-// left and right of what they hold, and without they're all as wide.
+// Each page's button in a row of `room`: how wide it is and where its icon starts. With names each has what it holds in its middle, and they all
+// have the same room left and right of the most they keep room for. Without they're all as wide.
 function spots(room, mayName = true) {
   const free = room - (PAGES.length - 1) * GAP,
-    all = (many) => PAGES.map((page) => heldPx(page, many));
-  const named = mayName && all(2).reduce((sum, px) => sum + px + 2 * PAD, 0) <= free,
-    held = named ? all(digits(unreadNow())) : PAGES.map(() => 0);
+    all = (many) => PAGES.map((page) => heldPx(page, many(page)));
+  const kept = (page) => ROOM_FOR[page.id] ?? 0,
+    has = (page) => digits(manyOn(page)),
+    named =
+      mayName &&
+      all((page) => (page.id === "docs" ? kept(page) : 0)).reduce((sum, px) => sum + px + 2 * PAD, 0) <= free,
+    held = named ? all(has) : PAGES.map(() => 0),
+    most = named ? all((page) => Math.max(kept(page), has(page))) : held;
   return {
     named,
-    all: shares(held, free).map((width, i) => ({
+    all: shares(most, free).map((width, i) => ({
       width,
       icon: named ? Math.round((width - held[i]) / 2 - blankPx(PAGES[i])) : Math.floor((width - ICON) / 2),
     })),
   };
 }
 
-// What a page's button is called, with how many are unread for Docs.
-const unreadOn = (page) => (page.id === "docs" ? unreadNow() : 0),
-  unreadSays = (unread) => count(unread, "unread doc");
-const wholeName = (page) => (unreadOn(page) ? `${page.name}, ${unreadSays(unreadOn(page))}` : page.name);
+// What a page's button is called, with what waits there.
+const wholeName = (page) => {
+  const { says } = waitsOn(null, page);
+  return says ? `${page.name}, ${says[0].toLowerCase()}${says.slice(1)}` : page.name;
+};
 
 const pageStop = (t, page, el) =>
   navStop(t, `page-${page.id}`, el, { label: wholeName(page), press: () => pressPage(page.id) });
@@ -145,8 +167,7 @@ function pageButton(
     id = `page-${page.id}`,
     here = page.id === shownPage(),
     up = here || shownPages().includes(page.id),
-    unread = unreadOn(page),
-    says = unreadSays(unread),
+    { many, color, dot, says } = waitsOn(t, page),
     whole = wholeName(page);
   return navButton(t, id, {
     width,
@@ -160,7 +181,7 @@ function pageButton(
       pressPage(page.id);
       cx.notify();
     })
-    .map(tipOn(t, id, !named ? whole : unread ? says : null))
+    .map(tipOn(t, id, !named ? whole : (says ?? null)))
     .accessibility_label(whole)
     .child(
       navFace(t, id, {
@@ -172,9 +193,9 @@ function pageButton(
         tall,
         named,
         fades,
-        count: unread,
-        color: t.unread_words,
-        dot: t.unread,
+        count: many,
+        color,
+        dot,
         makesRoom,
         moves,
       }),
@@ -251,15 +272,15 @@ function pagesAt(t, all, { slides, named = false, fades } = {}) {
     );
 }
 // The top row's, each at its own place. They follow a drag of the sidebar at once. They slide where the names come or
-// go, since each icon goes to or from the middle of its button, and where the number of unread docs comes, goes or gets a
-// digit, since what it takes is shared among all four.
+// go, since each icon goes to or from the middle of its button, and where a number comes, goes or gets a digit, since what's in its button is
+// in the middle with it.
 export function pageRow(t, width) {
   const { named, all } = spots(width - rowStart() - EDGE - ENDS * buttonPx(width) - BREAK);
   const put =
       t.motion?.aside?.("page-names", named, "top", (el, up) =>
         el.opacity(up ? 1 : 0).transition("opacity", named ? NAME_IN : NAME_OUT),
       ) ?? (named ? (el) => el : null),
-    slides = t.motion?.asideMoves?.("page-names", digits(unreadNow()));
+    slides = t.motion?.asideMoves?.("page-names", PAGES.map((page) => digits(manyOn(page))).join());
   // With less motion the icons are in the middle at once, so a name on its way out would lie over the next button.
   const fades = isStill() && !named ? null : put;
   return pagesAt(t, all, { slides, named, fades });

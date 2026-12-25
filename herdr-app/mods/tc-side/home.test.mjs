@@ -550,14 +550,19 @@ test("an agent at work is told to Home alone, since a write to the shared state 
   assert.equal(host.state.shared[NEEDS].open, 2, "and once a minute after that");
 });
 
-test("the page buttons are drawn as the count of unread docs changes, without a write that draws every panel", async () => {
-  const { sayUnread } = await loadMod("../shared/page-buttons.js"),
+test("the page buttons are drawn as what waits on a page changes, without a write that draws every panel", async () => {
+  const { sayNews, sayStuck, sayUnread } = await loadMod("../shared/page-buttons.js"),
     { cx } = await part("top");
   let drawn = 0;
   cx.notify = () => drawn++;
   sayUnread(3);
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual([drawn, saidOf("tc.docs.unread"), host.state.shared["tc.docs.unread"]], [1, 3, undefined]);
+  for (const say of [() => sayStuck(1), () => sayNews(true), () => sayStuck(1)]) {
+    say();
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+  assert.equal(drawn, 3, "and only as it changes");
 });
 
 test("whether you can go is told without a write, which draws every panel, and the sidebar's lists draw it at once", async () => {
@@ -1000,6 +1005,32 @@ test("the sidebar tells what a tab's card and a session's window ask for, and on
   tick();
   assert.deepEqual([names(TAB_AGENTS), names(SESSION_FACTS)], [["nav"], ["nav"]]);
   assert.deepEqual([host.state.shared[TAB_AGENTS], host.state.shared[SESSION_FACTS]], [undefined, undefined]);
+});
+
+test("the pages' buttons say how many sessions need you, as their page does, and keep the last run's marks until that's known", async () => {
+  const { NEWS, STUCK } = await loadMod("../shared/page-buttons.js"),
+    { side, tick } = await part("agents", {
+      workers: [worker("nav", { status: "blocked" }), worker("csv", { status: "working" })],
+    }),
+    { log } = side.sections;
+  tellKept(NEWS, 1);
+  tellKept(STUCK, 4);
+  log.ready = false;
+  side.countedAt = 0;
+  side.sayCounts();
+  assert.equal(saidOf(NEWS), 1, "the log isn't read yet");
+  log.ready = true;
+  log.entries = [];
+  side.countedAt = 0;
+  tick();
+  side.countedAt = 0;
+  side.sayCounts();
+  assert.deepEqual([saidOf(NEWS), saidOf(STUCK)], [0, side.agentsSays(true).needs]);
+  assert.equal(saidOf(STUCK), 1);
+  host.state.terminals = host.state.terminals.filter(({ name }) => name !== "nav");
+  side.countedAt = 0;
+  side.sayCounts();
+  assert.equal(saidOf(STUCK), 0, "and none once nobody does");
 });
 
 test("the facts of an agent stopped on a prompt, which change each second, draw no other panel", async () => {

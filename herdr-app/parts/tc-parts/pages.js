@@ -76,7 +76,7 @@ const side = (px) => ({ layout: { id: "root", children: [{ id: "sidebar", size: 
 const top = (px) => ({
   ...side(px),
   focused: { space: "shop", tab: "t-docs", pane: "p-docs", terminal: null, cwd: null, shown: null, agent: null },
-  shared: { "tc.docs.unread": 2 },
+  shared: { "tc.docs.unread": 2, "tc.agents.stuck": 1, "tc.activity.news": 1 },
 });
 const SIDEBAR = {
   id: "sidebar",
@@ -99,7 +99,7 @@ const SIDEBAR = {
       }),
     ]),
     part("The pages' row", [
-      page("Docs open, two of them unread", SheetSide, [430, 50], {
+      page("Docs open, with something on three of them", SheetSide, [430, 50], {
         bg: "sidebar",
         options: { part: "top" },
         world: top(430),
