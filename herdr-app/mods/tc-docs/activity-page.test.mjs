@@ -1110,11 +1110,13 @@ test("Activity opens on its days, and the week has each session on the day it ra
   assert.equal(page.at("activity-list"), null);
   page.draw();
   page.ended(); // A day of the week is only drawn in its own view, which comes right after.
+  assert.equal(page.at(`over-${dayName(1)}`), null, "a week at rest has no sessions in it, only words");
+  await page.click(`activity-day-${dayName(1)}`);
+  page.draw();
+  page.ended();
   assert.match(text(page.at("activity-calendar")), /glow/);
-  assert.match(text(page.at(`activity-on-${dayName(1)}`)), /2 shipped/);
   const bar = point(page, dayName(1), "glow");
   assert.ok(bar, "the pointer finds the session's bar");
-  assert.equal(point(page, dayName(4), "glow"), null);
   bar.handlers.on_click({}, page.cx);
   page.ended();
   await settle();
@@ -1150,7 +1152,7 @@ test("the month has how much shipped and the day's one big thing, for days befor
   const { calendar } = page.docs.activity,
     days = calendar.month.days();
   assert.equal(days.size, 12, "every day is there, whatever the page has read");
-  assert.deepEqual(days.get(dayName(12)), { shipped: 1, wrong: 0, says: "Thing 12" });
+  assert.deepEqual(days.get(dayName(12)), { shipped: 1, wrong: 0, says: "Thing 12", things: [] });
   assert.ok(
     JSON.parse(host.storage?.["activity.days"] ?? globalThis.localStorage.getItem("activity.days")).days[dayName(12)],
   );
@@ -1169,17 +1171,123 @@ test("a search from the week shows what it finds as a list", async () => {
   assert.ok(page.at("activity-list"));
 });
 
-test("a day of the week is drawn again only when something in it changed", async () => {
+test("one day of the week is open at a time, and it's drawn again only when something in it changed", async () => {
+  const page = await open([worked("glow", 1, -60, 0), worked("nav", 2, 0, 30)]);
+  page.docs.showPage("activity", page.cx);
+  await page.click("activity-view-week");
+  const { calendar } = page.docs.activity;
+  await page.click(`activity-day-${dayName(1)}`);
+  page.draw();
+  const was = calendar.laid.get(dayName(1)).stamp;
+  page.draw();
+  assert.equal(calendar.laid.get(dayName(1)).stamp, was);
+  await page.click(`activity-day-${dayName(2)}`);
+  page.draw();
+  assert.equal(calendar.opened, dayName(2));
+  await page.click(`activity-day-${dayName(2)}`);
+  assert.equal(calendar.opened, null);
+});
+
+test("a day of the week says the same as the month does, with the next things under it and one quiet count", async () => {
+  const page = await open([
+    { id: "a", days: 1, by: "glow", title: "The menu holds still", areas: ["nav", "docs"] },
+    { id: "b", days: 1, by: "nav", title: "An invoice keeps its first date" },
+    { id: "c", days: 1, by: "nav", kind: "wrong", title: "CI failed" },
+    { id: "d", days: 5, by: "nav" },
+  ]);
+  page.docs.showPage("activity", page.cx);
+  await page.click("activity-view-week");
+  page.draw();
+  const { calendar } = page.docs.activity,
+    said = calendar.said.get(dayName(1));
+  assert.deepEqual(
+    [said.lead, said.things, said.counts],
+    [["The menu holds still"], ["An invoice keeps its first date"], "2 shipped, 1 went wrong"],
+  );
+  assert.equal(calendar.month.days().get(dayName(1)).says, "The menu holds still");
+  assert.deepEqual(said.cut, [], "no tooltip where all of it shows");
+  assert.deepEqual(
+    [4, 6].map((days) => calendar.said.get(dayName(days)).lead),
+    [["Nothing ran"], ["Nothing was logged yet"]],
+    "a day with nothing says so, and one from before the log doesn't claim it",
+  );
+  assert.equal(page.at(`activity-day-${dayName(4)}`), null, "and has nothing to open");
+});
+
+test("an ask that was done the day after tells that day and not the one before, in an older day of the month too", async () => {
+  const asked = noon(10).toISOString(),
+    ask = (more) => ({ id: "ask-1", asked, kind: undefined, title: "Name every HQ", by: "glow", ...more }),
+    page = await open(
+      Array.from({ length: 12 }, (_, i) => ({ id: `d${i}`, days: i + 1, by: "glow", title: `Thing ${i + 1}` })),
+    );
+  write(page.home, [
+    ask({ days: 10, minutes: 5, ask: "working" }),
+    ask({ days: 9, minutes: -5, ask: "live", more: "Every HQ and worker has its own name now." }),
+  ]);
+  page.docs.showPage("activity", page.cx);
+  await page.click("activity-view-month");
+  page.draw();
+  await settle();
+  const { days } = page.docs.activity.calendar.month.older;
+  assert.equal(days[dayName(10)].all.says, "Thing 10");
+  assert.equal(days[dayName(9)].all.says, "Every HQ and worker has its own name now");
+});
+
+test("a day that's open closes when the project picked has nothing in it, and a fold whose day is gone draws nothing", async () => {
   const page = await open([worked("glow", 1, -60, 0), worked("nav", 2, 0, 30)]);
   page.docs.showPage("activity", page.cx);
   await page.click("activity-view-week");
   const { calendar } = page.docs.activity,
-    stamps = () => calendar.week().days.map(({ day }) => calendar.laid.get(day)?.stamp);
+    day = dayName(1);
+  await page.click(`activity-day-${day}`);
   page.draw();
-  const was = stamps();
+  assert.equal(calendar.opened, day);
+  assert.deepEqual(calendar.ran({}, { day: "2026-12-01" }, { side: 0, wide: 400, now: Date.now() }), []);
+  const { ours } = calendar.page;
+  calendar.page.ours = (list) => ours.call(calendar.page, list).filter((one) => one.by !== "glow");
+  calendar.month.came = calendar.made = null;
+  calendar.work();
+  assert.equal(calendar.opened, null);
+});
+
+test("a day changes its name at midnight, yesterday's too", async () => {
+  const { nameOf } = await loadMod("tc-docs/activity-week.js"),
+    start = (d) => new Date(2026, 11, d).getTime();
+  assert.deepEqual(
+    [nameOf(start(24), start(24)), nameOf(start(23), start(24)), nameOf(start(23), start(25))],
+    ["Today", "Yesterday", "Wednesday"],
+  );
+});
+
+test("a session with no name, title or goal yet is in the week by its program's name, and the month holds up too", async () => {
+  const page = await open([worked("glow", 1, -60, 0), { id: "n", days: 1, by: undefined, title: "Nobody's" }], {
+    terminals: [
+      {
+        address: "new",
+        state: "live",
+        status: "working",
+        program: { agent: true, name: "claude" },
+        created_ms: Date.now() - 1000,
+      },
+    ],
+  });
+  page.docs.showPage("activity", page.cx);
+  await page.click("activity-view-week");
   page.draw();
-  assert.deepEqual(stamps(), was);
-  assert.equal(new Set(was).size, 7);
+  const { calendar } = page.docs.activity,
+    today = dayName(0);
+  assert.deepEqual(
+    calendar.week().days[0].bars.map(({ by }) => by),
+    ["claude"],
+  );
+  await page.click(`activity-day-${today}`);
+  page.draw();
+  page.ended();
+  assert.match(text(page.at("activity-calendar")), /claude/);
+  assert.ok(point(page, today, "claude"));
+  await page.click("activity-view-month");
+  page.draw();
+  assert.ok(page.at("activity-calendar"));
 });
 
 test("a page that moves goes on with its week, and a command opens one", async () => {
@@ -1198,6 +1306,8 @@ test("a session's card says when it ran", async () => {
   const page = await open([worked("glow", 1, -60, 0)]);
   page.docs.showPage("activity", page.cx);
   await page.click("activity-view-week");
+  await page.click(`activity-day-${dayName(1)}`);
+  page.draw();
   point(page, dayName(1), "glow");
   const { calendar } = page.docs.activity,
     [id] = calendar.near.get(dayName(1)),
@@ -1331,6 +1441,13 @@ test("a day in the month keeps what HQ said of it after midnight, and one that c
   assert.equal(month.older.days[old].all.says, "HQ's own words");
   assert.equal(month.older.days[dayName(12)], undefined);
   host.state.readTextFile = readTextFile;
+  page.draw();
+  await settle();
+  assert.equal(month.older.days[dayName(12)], undefined, "not on every draw");
+  month.tryAt = 0; // A while later.
+  page.draw();
+  await settle();
+  assert.equal(month.older.days[dayName(12)].all.says, "Thing 12");
 });
 
 test("the switch is there on an empty week, so there's a way back to the days", async () => {
@@ -1352,6 +1469,7 @@ test("a press opens the story as it is now, though the log went on since the poi
     activity = page.docs.activity;
   page.docs.showPage("activity", page.cx);
   await page.click("activity-view-week");
+  await page.click(`activity-day-${dayName(1)}`);
   page.draw();
   page.ended();
   const bar = point(page, dayName(1), "glow");

@@ -4,7 +4,15 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { home, readTextFile } from "herdr";
 import * as fs from "fs/promises";
-import { ACTIVITY_DIR, dayIn as dayOfFile, dayOf, entriesInSteps, linesIn, summariesOf } from "./shared/activity.js";
+import {
+  ACTIVITY_DIR,
+  asksOf,
+  dayIn as dayOfFile,
+  dayOf,
+  entriesInSteps,
+  linesIn,
+  summariesOf,
+} from "./shared/activity.js";
 import { ENDED_MS } from "./shared/activity-view.js";
 import { figures } from "./shared/figures.js";
 import { longDay } from "./shared/format.js";
@@ -12,10 +20,11 @@ import { textPx, wordLines } from "./shared/lines.js";
 import { TEXT, lookOf, mix } from "./shared/look.js";
 import { lights } from "./shared/motion.js";
 import { only, projectIn } from "./shared/projects.js";
+import { storiesSoon } from "./shared/stories.js";
 import { tipOn } from "./shared/tip.js";
 import { stateWords } from "./shared/work-states.js";
 import { strengths } from "./home-grid.js";
-import { byDay, digestOf, monthStart, oneSentence, weeksIn } from "./month-days.js";
+import { byDay, digestOf, monthStart, weeksIn } from "./month-days.js";
 
 const SMALL = 12;
 export const MONTH_MOST = 1720; // Past this a day's few words are one long line.
@@ -24,7 +33,8 @@ const CELL_LEAST = 92,
   WORDS_AT = 96; // From how wide a day has words, and not only a number.
 const TINTS = [0, 0.08, 0.13, 0.18, 0.24]; // A day's fill, weaker than a commit square's, since words stand on it.
 const KEPT = "activity.days"; // What each older day came to, which doesn't change any more.
-const KEPT_AS = 1; // Another number has them all worked out again.
+const KEPT_AS = 2; // Another number has them all worked out again.
+const AGAIN_MS = 60_000; // From a file that couldn't be read to the next try.
 
 const read = (key) => {
   try {
@@ -48,14 +58,16 @@ export class Month {
 
   // What each day came to: from the log for those it has read, and as it was kept for the older ones.
   daysFrom() {
-    const { log, looseIn } = this.calendar.page;
-    return [log.entries, log.summaries, this.older, only(), looseIn];
+    const { page } = this.calendar,
+      { log, looseIn } = page;
+    return [log.entries, log.summaries, page.told(), this.older, only(), looseIn];
   }
   isMade(from = this.daysFrom()) {
     return Boolean(this.came?.from.every((one, i) => one === from[i]));
   }
   days() {
-    const { log } = this.calendar.page,
+    const { page } = this.calendar,
+      { log } = page,
       project = only(),
       from = this.daysFrom();
     if (this.isMade(from)) return this.came.days;
@@ -64,10 +76,9 @@ export class Month {
       const said = project ? by[project] : all;
       if (said) days.set(day, said);
     }
-    for (const [day, entries] of byDay(this.calendar.page.ours(log.entries))) {
-      const said = digestOf(entries);
-      days.set(day, { ...said, says: oneSentence((!project && log.summaryOf(day)?.now) || said.says) });
-    }
+    const stories = Map.groupBy(page.ours(page.told().stories), ({ day }) => day);
+    for (const [day, entries] of byDay(page.ours(log.entries)))
+      days.set(day, digestOf(entries, stories.get(day), project ? "" : log.summaryOf(day)?.now));
     this.came = { from, days };
     return days;
   }
@@ -80,20 +91,21 @@ export class Month {
       const kept = read(KEPT);
       this.older = kept?.as === KEPT_AS && kept.days ? kept : { as: KEPT_AS, days: {} };
     }
-    if (this.filled === first || (this.filling && Date.now() - this.filling.at < ENDED_MS)) return;
+    if (this.filled === first || Date.now() < this.tryAt || (this.filling && Date.now() - this.filling.at < ENDED_MS))
+      return;
     const began = (this.filling = { at: Date.now() });
     cx.spawn(async (cx) => {
       try {
-        await this.fillTo(first, began, cx);
-        this.filled = first;
+        if (await this.fillTo(first, began, cx)) this.filled = first;
       } finally {
+        if (this.filled !== first) this.tryAt = Date.now() + AGAIN_MS;
         if (this.filling === began) this.filling = null;
       }
     });
   }
-  // `alive.at` is when it last got somewhere, so a long one isn't taken for one Herdr ended.
+  // `alive.at` is when it last got somewhere, so a long one isn't taken for one Herdr ended. True once every file could be read.
   async fillTo(first, alive, cx) {
-    if (!first) return; // The log has read all there is.
+    if (!first) return true; // The log has read all there is.
     const dir = `${home().replace(/\\/g, "/")}/${ACTIVITY_DIR}`,
       files = (await fs.readdir(dir).catch(() => []))
         .map((file) => (typeof file === "string" ? file : file.name))
@@ -109,7 +121,8 @@ export class Month {
         }
         return held.get(at);
       };
-    let shown = Date.now();
+    let shown = Date.now(),
+      isAll = true;
     for (const [at, file] of files.entries()) {
       const day = dayOfFile(file);
       if (day >= first) break;
@@ -119,20 +132,32 @@ export class Month {
         own = await linesOf(at),
         after = await linesOf(at + 1); // HQ can sum a day up after midnight.
       held.delete(at - 1);
-      if (!before || !own || !after) continue; // Kept as it is, it would be wrong for good, so the next look tries again.
-      const steps = entriesInSteps([...before, ...own]);
+      // Kept as it is, it would be wrong for good, so a later look tries again.
+      if (!before || !own || !after) {
+        isAll = false;
+        continue;
+      }
+      const lines = [...before, ...own, ...after], // What was asked for one day can be done the next, and is the next one's then.
+        steps = entriesInSteps(lines);
       let step;
       // A busy day is a quarter of a second of work, so it's in short steps, as the log's own is.
       do {
         await cx.sleep(1);
         step = steps.next();
       } while (!step.done);
-      const entries = step.value.filter((entry) => dayOf(entry.at) === day),
-        all = digestOf(entries);
-      all.says = oneSentence(summariesOf([...own, ...after]).get(day)?.now ?? all.says);
-      const by = Object.fromEntries(
-        [...Map.groupBy(entries, projectIn)].flatMap(([name, some]) => (name ? [[name, digestOf(some)]] : [])),
-      );
+      const { stories: told } = await storiesSoon(
+          { entries: step.value, asks: asksOf(lines), projectOf: projectIn },
+          cx,
+        ),
+        entries = step.value.filter((entry) => dayOf(entry.at) === day),
+        stories = told.filter((story) => story.day === day),
+        all = digestOf(entries, stories, summariesOf([...own, ...after]).get(day)?.now),
+        inProject = Map.groupBy(stories, ({ project }) => project),
+        by = Object.fromEntries(
+          [...Map.groupBy(entries, projectIn)].flatMap(([name, some]) =>
+            name ? [[name, digestOf(some, inProject.get(name))]] : [],
+          ),
+        );
       this.older = { as: KEPT_AS, days: { ...this.older.days, [day]: { all, by } } };
       localStorage.setItem(KEPT, JSON.stringify(this.older)); // Each as it's done, so a window closed midway keeps the rest.
       alive.at = Date.now();
@@ -143,6 +168,7 @@ export class Month {
       await cx.sleep(1);
     }
     cx.notify();
+    return isAll;
   }
   // How many commits each day has, as Home last counted them, for the days before there was a log too.
   commits() {

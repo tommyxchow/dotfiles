@@ -86,28 +86,6 @@ export function hourOf(at, start) {
   const d = new Date(at);
   return d.getHours() + d.getMinutes() / 60;
 }
-// The hours a week shows, as { first, last }: from the earliest anything happened to the latest, and to `now` where it's in one of its days, in
-// steps of `STEP` so they're round, and at least `LEAST` of them, or one short morning would be drawn as wide as a day.
-const STEP = 3,
-  LEAST = 12;
-export function hoursOf(days, now = 0) {
-  let first = 24,
-    last = 0;
-  for (const { start, bars, loose = [] } of days) {
-    const today = now >= start && now < new Date(start).setHours(24, 0, 0, 0) ? [now] : [];
-    for (const [from, to] of [
-      ...bars.map(({ since, until }) => [since, until]),
-      ...[...loose.map(({ at }) => at), ...today].map((at) => [at, at]),
-    ]) {
-      first = Math.min(first, Math.floor(hourOf(from, start) / STEP) * STEP);
-      last = Math.max(last, Math.ceil(hourOf(to, start) / STEP) * STEP);
-    }
-  }
-  if (first >= last) [first, last] = [9, 21];
-  last = Math.min(24, Math.max(last, first + LEAST));
-  return { first: Math.min(first, last - LEAST), last };
-}
-
 // Which line of its day each bar is on, in as few lines as it takes, and where its name goes. `bars` are { left, right, name }, the first to start
 // first, in px, where `name` is how wide its name is. Each comes back with `line`, `nameAt` and `room`, where its name starts and how much room it has there.
 // A name longer than its bar goes on past the bar's end where the line is free, so a short session is named too, and at the page's `edge` it's in front of the

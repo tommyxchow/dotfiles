@@ -194,6 +194,12 @@ const HOMES = {
 };
 // The command for it asks whichever page is up, which isn't this one.
 const shows = (view) => (it) => it.activity.calendar.show(view);
+const showsDay = (it) => {
+  const { calendar } = it.activity;
+  calendar.show("week");
+  calendar.opened = calendar.week().days[1].day;
+  calendar.work();
+};
 const PLAN = "~/docs/nav-flicker/plan.md";
 // What the sidebar tells for the walk: a question that no doc asks, with `picked` its answer so far, and the plan's two.
 const walks =
@@ -277,8 +283,12 @@ const ACTIVITY = {
       docs("Week", [1060, 900], { page: "activity", then: shows("week"), world: { log: worked() } }),
       docs("Narrow", [390, 800], { page: "activity", then: shows("week"), world: { log: worked() } }),
     ]),
+    part("A week with a day open", [
+      docs("Week", [1060, 900], { page: "activity", then: showsDay, world: { log: worked() } }),
+      docs("Narrow", [390, 900], { page: "activity", then: showsDay, world: { log: worked() } }),
+    ]),
     part("A week, far more than fits", [
-      docs("Week", [1060, 900], { page: "activity", then: shows("week"), world: { log: worked(60) } }),
+      docs("Week", [1060, 1100], { page: "activity", then: showsDay, world: { log: worked(60) } }),
     ]),
     part("A month", [
       docs("Month", [1060, 900], { page: "activity", then: shows("month"), world: { log: worked() } }),

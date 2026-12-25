@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { hourOf, hoursOf, inDay, linesOf, spansOf } from "./spans.js";
+import { hourOf, inDay, linesOf, spansOf } from "./spans.js";
 
 const at = (day, hour, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();
 const close = (by, when, more = {}) => ({ closed: true, by, session: `s-${by}`, at: when, ...more });
@@ -94,14 +94,6 @@ test("a span over midnight is in both days, each with its own part and marks", (
   assert.deepEqual(inDay(spans, at(22, 0)), []);
 });
 
-test("a week shows the hours anything ran in, in round steps, and no fewer than twelve", () => {
-  const day = (from, to) => ({ start: at(24, 0), bars: [{ since: from, until: to }] });
-  assert.deepEqual(hoursOf([day(at(24, 9, 10), at(24, 17, 40))]), { first: 9, last: 21 });
-  assert.deepEqual(hoursOf([day(at(24, 0, 10), at(25, 0))]), { first: 0, last: 24 });
-  assert.deepEqual(hoursOf([day(at(24, 22), at(24, 23))]), { first: 12, last: 24 });
-  assert.deepEqual(hoursOf([{ start: at(24, 0), bars: [] }]), { first: 9, last: 21 });
-});
-
 const bar = (left, right, name = 0) => ({ left, right, name });
 test("bars share a line where they fit, their names counted", () => {
   const { placed, lines } = linesOf([bar(0, 10, 50), bar(20, 40), bar(60, 80)]);
@@ -156,13 +148,6 @@ test("a start from before what's read of the log isn't believed, since a word af
       [at(24, 14), true],
     ],
   );
-});
-
-test("the hours take in what no session did, and now", () => {
-  const day = { start: at(24, 0), bars: [{ since: at(24, 10), until: at(24, 14) }], loose: [{ at: at(24, 3, 10) }] };
-  assert.deepEqual(hoursOf([day]), { first: 3, last: 15 });
-  assert.deepEqual(hoursOf([day], at(24, 22)), { first: 3, last: 24 });
-  assert.deepEqual(hoursOf([day], at(26, 23)), { first: 3, last: 15 }); // Not a day it shows.
 });
 
 test("the hours go by the clock on a day the clocks change", () => {

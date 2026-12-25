@@ -2,9 +2,8 @@
 
 import { dayOf } from "./shared/activity.js";
 import { longDay } from "./shared/format.js";
-import { hourOf, hoursOf, inDay, linesOf, spansOf } from "./shared/spans.js";
+import { hourOf, inDay, linesOf, spansOf } from "./shared/spans.js";
 import { liveAt, pickedOf, shippedAs } from "./shared/stories.js";
-import { shippedIn } from "./shared/shipped.js";
 
 export const DAYS = 7;
 // By the calendar and not in milliseconds, since a day the clocks change on isn't 24 hours.
@@ -42,10 +41,10 @@ const marksOf = (entries, stories, storyIn) => [
   ),
 ];
 
-// The seven days up to the one that starts at `end`, the newest first, each { start, day, bars, loose, shipped }, and the `hours` they all
-// have. A bar has the `story` of its session that day, or null, and `loose` is what no session's bar has, like what HQ did, with its own.
-// `since` is from when the log was read.
-export function weekOf({ closes, entries, stories, running, since, end, now }) {
+// The seven days up to the one that starts at `end`, the newest first, each { start, day, bars, loose, busy, decided }. A bar has the `story` of
+// its session that day, or null, `loose` is what no session's bar has, like what HQ did, with its own, and `decided` how many of `decisions`
+// were made. `since` is from when the log was read.
+export function weekOf({ closes, entries, stories, decisions = [], running, since, end, now }) {
   const from = later(end, 1 - DAYS),
     to = later(end, 1),
     storyIn = new Map(stories.flatMap((story) => (story.entries ?? []).map(({ id }) => [id, story]))),
@@ -67,24 +66,55 @@ export function weekOf({ closes, entries, stories, running, since, end, now }) {
       }
       return null;
     },
-    shipped = Map.groupBy(
-      entries.filter(({ kind }) => kind === "shipped"),
-      ({ at }) => dayOf(at),
-    );
+    decided = Map.groupBy(decisions, ({ at }) => dayOf(at));
   const days = Array.from({ length: DAYS }, (_, i) => {
     const start = later(end, -i),
       day = dayOf(start),
-      next = later(start, 1);
+      next = later(start, 1),
+      bars = inDay(spans, start).map((bar) => ({ ...bar, story: storyOf(bar, day) }));
     return {
       start,
       day,
-      bars: inDay(spans, start).map((bar) => ({ ...bar, story: storyOf(bar, day) })),
+      bars,
       loose: loose.filter(({ at }) => at >= start && at < next),
-      shipped: shippedIn(shipped.get(day) ?? []).length,
+      busy: busyOf(bars, start),
+      decided: decided.get(day)?.length ?? 0,
     };
   });
-  return { days, hours: hoursOf(days, now) };
+  return { days };
 }
+
+const HOURS = 24,
+  LEAST_LONG = 0.1; // Of an hour, for a session the log has only one word of.
+// How many sessions were at work in each hour of a day, on average over the hour.
+function busyOf(bars, start) {
+  const busy = Array(HOURS).fill(0);
+  for (const { since, until } of bars) {
+    const from = Math.min(hourOf(since, start), HOURS - LEAST_LONG),
+      to = Math.max(hourOf(until, start), from + LEAST_LONG);
+    for (let hour = Math.floor(from); hour < to; hour++) busy[hour] += Math.min(to, hour + 1) - Math.max(from, hour);
+  }
+  return busy;
+}
+// From how many at once an hour is a step stronger. The same on every day, so that days compare.
+const STEPS = [0, 2, 4, 7];
+// A day's hours as a strip, those as busy as the one before in one piece: { from, to, level }. An hour still ahead at `now` has no level.
+export function stripOf({ start, busy }, now) {
+  const pieces = [];
+  for (const [hour, many] of busy.entries()) {
+    const ahead = new Date(start).setHours(hour) > now,
+      level = ahead ? null : STEPS.filter((least) => many > least).length,
+      last = pieces.at(-1);
+    if (last?.level === level) last.to = hour + 1;
+    else pieces.push({ from: hour, to: hour + 1, level });
+  }
+  return pieces;
+}
+// What a day came to, in a few quiet words.
+export const countsOf = ({ shipped, wrong, decided }) =>
+  [shipped && `${shipped} shipped`, wrong && `${wrong} went wrong`, decided && `you decided ${decided}`]
+    .filter(Boolean)
+    .join(", ");
 
 export const BAR = 20,
   PITCH = 23,
@@ -97,8 +127,8 @@ const LEAST = 5, // As wide as the shortest one is drawn.
 
 // A day still going ends at `now`, so no name runs on into hours that haven't been.
 // Where all of a day goes in `wide` px: { tall, bars, dots }. `px` says how wide a name is, and `most` is how many lines a day has before names are cut.
-export function dayIn({ start, bars, loose }, { first, last }, { wide, px, most = 9, now = 0 }) {
-  const x = (at) => Math.round(((hourOf(at, start) - first) / (last - first)) * wide),
+export function dayIn({ start, bars, loose }, { wide, px, most = 9, now = 0 }) {
+  const x = (at) => Math.round((hourOf(at, start) / HOURS) * wide),
     going = now >= start && now < later(start, 1);
   const { placed, lines } = linesOf(
     bars
@@ -157,6 +187,9 @@ const short = (at) => {
     [month, number] = date.split(" ");
   return [month.slice(0, 3), number];
 };
+// What a day that starts at `start` is called, where `today` is when today did.
+export const nameOf = (start, today) =>
+  start === today ? "Today" : start === later(today, -1) ? "Yesterday" : longDay(start).split(", ")[0];
 export function weekWords(end) {
   const [month, from] = short(later(end, 1 - DAYS)),
     [last, to] = short(end);

@@ -1,7 +1,7 @@
 // What Activity's month says, worked out from the log and drawn by activity-month.js. No Herdr imports of its own, so Node can test it.
 
 import { dayOf } from "./shared/activity.js";
-import { sentences } from "./shared/gist.js";
+import { isStatus, sentences } from "./shared/gist.js";
 import { shippedIn } from "./shared/shipped.js";
 import { shippedAs } from "./shared/stories.js";
 import { later } from "./activity-week.js";
@@ -36,23 +36,46 @@ export function weeksIn(start, now) {
   return weeks;
 }
 
-// What the month keeps of a day, from its entries: { shipped, wrong, says }, where `says` is the last thing shipped by the session that shipped the most
-// places of the app, in one sentence, and one that says what changed where there is one: a commit's number or how CI goes means nothing
-// days later. HQ's own few words on the day take its place where there are any.
-const CHATTER = /\b(?=[a-f]*\d)[0-9a-f]{7,}\b|\bCI\b/;
-export const oneSentence = (says) => sentences(says)[0] ?? "";
-export function digestOf(entries) {
-  const shipped = entries.filter(({ kind }) => kind === "shipped"),
-    size = (some) => some.reduce((sum, { areas }) => sum + Math.max(1, areas?.length ?? 0), 0);
-  const [most = []] = [...Map.groupBy(shipped, ({ by }) => by?.toLowerCase()).values()].sort(
-      (a, b) => size(b) - size(a),
-    ),
-    newest = (some) => some.toSorted((a, b) => b.at - a.at).map(shippedAs),
-    says = [...newest(most), ...newest(shipped)];
+// What a day came to, for the month and the week alike: { shipped, wrong, says, things }. `says` is what the day was about, in one sentence, from
+// its biggest story, or `said`, HQ's own few words on the day, and `things` are the next ones. What you asked for weighs the most, since that's what
+// you remember a day by, though what came of it is said before what was only asked for. A commit's number or how CI goes means nothing days later, and what came of an ask has to stand alone, with
+// nothing it points back at.
+const CHATTER =
+    /\b(?=[a-f]*\d)[0-9a-f]{7,}\b|\bCI\b|\bpushed to main\b|\bcommits?\b|\bon the plan\b|\bthings on your list\b|\bwill\b|https?:/i,
+  BACK = /\b(?:it|them|these|those|this|that|your list|on its way|picked)\b|…$/i,
+  SAYS = /\b(?:is|are|was|were|has|have|can|now|no longer|scrolls?|opens?|shows?|says?|stays?|keeps?)\b/i, // Something happens in it, or it's only a list of parts.
+  ASK = 3, // As much as that many places of the app.
+  WHOLE = 6, // Words, or it's only a piece of an answer.
+  THINGS = 3;
+export const oneSentence = (says) => sentences(says ?? "")[0] ?? "";
+const isNews = (words) => Boolean(words) && !CHATTER.test(words) && !isStatus(words),
+  isAlone = (words) => isNews(words) && !BACK.test(words) && SAYS.test(words) && words.split(" ").length >= WHOLE;
+const shipsIn = ({ entries }) => entries.filter(({ kind }) => kind === "shipped");
+const sizeOf = (story) => ASK * story.asks.length + new Set(story.areas).size + shipsIn(story).length;
+function newsOf(story) {
+  const ships = shipsIn(story).map((entry) => oneSentence(shippedAs(entry))),
+    came = oneSentence(story.says);
+  if (story.kind === "wrong") return ships.find(isNews) ?? ""; // Only what it shipped before that.
+  return story.asks.length && isAlone(came) ? came : (ships.find(isNews) ?? "");
+}
+const askOf = ({ kind, asks, title }) =>
+  kind !== "wrong" && asks.length && isNews(title) && !title.includes("?") ? title : "";
+const bare = (words) => words.replace(/(?<!\.)\.$/, ""); // Some end in a full stop and some don't.
+const titleOf = (story) => oneSentence(story.kind === "wrong" ? shippedAs(shipsIn(story)[0]) : story.title);
+export function digestOf(entries, stories = [], said = "") {
+  const told = stories
+      .filter((story) => story.kind === "shipped" || story.kind === "done" || shipsIn(story).length > 0)
+      .sort((a, b) => sizeOf(b) - sizeOf(a)),
+    all = [said, ...told.map(newsOf), ...told.filter((story) => !newsOf(story)).map(askOf)]
+      .map(oneSentence)
+      .filter(Boolean)
+      .map(bare),
+    [says = "", ...things] = new Set(all.length ? all : told.slice(0, 1).map(titleOf).map(bare));
   return {
     shipped: shippedIn(entries).length,
     wrong: entries.filter(({ kind }) => kind === "wrong").length,
-    says: oneSentence(says.find((words) => !CHATTER.test(words)) ?? says[0] ?? ""),
+    says,
+    things: things.slice(0, THINGS),
   };
 }
 export const byDay = (entries) => Map.groupBy(entries, ({ at }) => dayOf(at));

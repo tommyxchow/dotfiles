@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadMod } from "../../test/fake-host.mjs";
 
-const { DAYS, dayIn, later, under, weekOf, weekWords } = await loadMod("tc-docs/activity-week.js");
+const { DAYS, countsOf, dayIn, later, stripOf, under, weekOf, weekWords } = await loadMod("tc-docs/activity-week.js");
 const at = (d, h = 0, m = 0) => new Date(2026, 11, d, h, m).getTime();
 const NOW = at(24, 15);
 const close = (by, when, began) => ({ closed: true, by, session: `s-${by}`, at: when, began });
@@ -34,7 +34,6 @@ test("a week is seven days up to its last, the newest first, and each bar has it
       ["side", null],
     ],
   );
-  assert.equal(days[1].shipped, 1);
   assert.deepEqual(
     days[1].bars[0].marks.map(({ kind, says }) => [kind, says]),
     [["shipped", "The glow is softer"]],
@@ -64,17 +63,17 @@ test("a week that's over has nobody still at work in it", () => {
 
 const px = (words) => words.length * 6;
 test("a day has room for its name with nothing on it, and what the pointer is on is a bar, its name or a loose dot", () => {
-  const { days, hours } = week({
+  const { days } = week({
     closes: [close("glow", at(23, 10), at(23, 9)), close("late", at(23, 23, 50), at(23, 23, 40))],
     entries: [shipped("hq", at(23, 14), "A new note")],
   });
   const wide = 960,
-    day = dayIn(days[1], hours, { wide, px });
-  assert.ok(dayIn(days[3], hours, { wide, px }).tall >= 50);
+    day = dayIn(days[1], { wide, px });
+  assert.ok(dayIn(days[3], { wide, px }).tall >= 50);
   const [glow, late] = day.bars,
     middle = glow.top + 5;
   assert.equal(under(day, glow.left + 2, middle).by, "glow");
-  assert.equal(under(day, glow.right + 200, middle), null);
+  assert.equal(under(day, glow.right + 100, middle), null);
   assert.ok(late.named.left < late.left, "at the end of a day the name is in front");
   assert.equal(under(day, late.named.left + 2, late.top + 5).by, "late");
   assert.ok(late.right <= wide);
@@ -84,7 +83,7 @@ test("a day has room for its name with nothing on it, and what the pointer is on
 test("the hours stand under the clock's own on a day the clocks change", () => {
   const start = new Date(2026, 10, 1).getTime(), // 25 hours long in the United States.
     noon = new Date(2026, 10, 1, 12).getTime();
-  const { x } = dayIn({ start, bars: [], loose: [] }, { first: 0, last: 24 }, { wide: 240, px });
+  const { x } = dayIn({ start, bars: [], loose: [] }, { wide: 240, px });
   assert.deepEqual([x(noon), x(later(start, 1))], [120, 240]);
 });
 
@@ -124,8 +123,8 @@ test("bars stay on the page on the days the clocks change", () => {
     [10, 1],
   ]) {
     const on = (h, m = 0) => new Date(2026, month, day, h, m).getTime(),
-      { days, hours } = week({ closes: [close("glow", on(21, 30), on(9))], end: on(0) }),
-      { bars } = dayIn(days[0], hours, { wide: 960, px: () => 40 });
+      { days } = week({ closes: [close("glow", on(21, 30), on(9))], end: on(0) }),
+      { bars } = dayIn(days[0], { wide: 960, px: () => 40 });
     assert.ok(bars[0].left >= 0 && bars[0].right <= 960, `${bars[0].left} to ${bars[0].right}`);
   }
 });
@@ -141,7 +140,7 @@ test("two answers in one message are a dot each, or one that has both, and each 
       entries: [],
       decisions: [answer(by, `What ${by} asked`)],
     }),
-    { days, hours } = week({ entries: [entry], stories: [story("beta"), story("alpha")] }),
+    { days } = week({ entries: [entry], stories: [story("beta"), story("alpha")] }),
     { loose } = days[1];
   assert.deepEqual(
     loose.map(({ by, story }) => [by, story.id]),
@@ -151,7 +150,7 @@ test("two answers in one message are a dot each, or one that has both, and each 
     ],
   );
   assert.equal(new Set(loose.map(({ id }) => id)).size, 2);
-  const { dots } = dayIn(days[1], hours, { wide: 600, px });
+  const { dots } = dayIn(days[1], { wide: 600, px });
   assert.equal(dots.length, 1, "or the pointer only ever finds the first");
   assert.deepEqual(
     dots[0].also.map(({ by }) => by),
@@ -160,9 +159,29 @@ test("two answers in one message are a dot each, or one that has both, and each 
 });
 
 test("no name runs on past now: it goes before its bar, or is cut there", () => {
-  const { days, hours } = week({ closes: [close("a-long-name", at(24, 14, 50), at(24, 14, 40))] }),
-    { bars, x } = dayIn(days[0], hours, { wide: 1200, px, now: NOW }),
+  const { days } = week({ closes: [close("a-long-name", at(24, 14, 50), at(24, 14, 40))] }),
+    { bars, x } = dayIn(days[0], { wide: 1200, px, now: NOW }),
     [{ named, left }] = bars;
   assert.ok(named.left < left);
   assert.ok(named.left + named.room <= x(NOW));
+});
+
+test("a day's strip is stronger where more were at work, and an hour still ahead has no strength", () => {
+  const many = Array.from({ length: 5 }, (_, i) => close(`job-${i}`, at(24, 11), at(24, 10))),
+    { days } = week({ closes: [...many, close("glow", at(24, 13), at(24, 11, 30)), close("word", at(23, 9))] });
+  assert.deepEqual(stripOf(days[0], NOW), [
+    { from: 0, to: 10, level: 0 },
+    { from: 10, to: 11, level: 3 },
+    { from: 11, to: 13, level: 1 },
+    { from: 13, to: 16, level: 0 },
+    { from: 16, to: 24, level: null },
+  ]);
+  assert.equal(stripOf(days[1], NOW)[1].level, 1, "one the log has a single word of still shows");
+});
+
+test("a day counts what shipped, what went wrong and what was decided, and says nothing of what there was none of", () => {
+  const { days } = week({ decisions: [{ at: at(23, 9) }, { at: at(23, 10) }, { at: at(10) }] });
+  assert.deepEqual([days[0].decided, days[1].decided], [0, 2]);
+  assert.equal(countsOf({ shipped: 3, wrong: 1, decided: 2 }), "3 shipped, 1 went wrong, you decided 2");
+  assert.deepEqual([countsOf({ decided: 0, wrong: 1 }), countsOf({ decided: 0, wrong: 0 })], ["1 went wrong", ""]);
 });
