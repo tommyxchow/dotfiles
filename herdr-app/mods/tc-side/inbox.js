@@ -100,7 +100,8 @@ import { selectable } from "./shared/select.js";
 import { changedDot } from "./shared/changed.js";
 import { count, day, momentTip } from "./shared/format.js";
 import { apart, sideLine, sidebarLine } from "./shared/gaps.js";
-import { HOME_ANSWERS, PRESS_LASTS, STOPPED } from "./shared/home-data.js";
+import { HOME_ANSWERS, LOOSE, PRESS_LASTS, STOPPED } from "./shared/home-data.js";
+import { MARKS } from "./shared/work-states.js";
 import { isAway, isByItself, sayAway } from "./shared/tell-outside.js";
 import { tell, told, toldKept } from "./shared/tell.js";
 import { TOUR_FROM } from "./shared/tour.js";
@@ -815,6 +816,7 @@ export class Inbox {
   // words for a narrow sidebar.
   //   agent     one agent stopped on a prompt, with what it asks, and nothing else open
   //   clear     nothing is asked of you anywhere, not even by an older doc
+  //   wrong     nothing is, but an agent's work went wrong
   //   unknown   a board this sidebar can't read may be asking, so it isn't called clear
   // Null while Herdr starts, and with older docs or an answer that waits for a draft, which have a line of their own. A machine that's
   // offline doesn't count, or one that stays off would hide the answer for good.
@@ -841,6 +843,9 @@ export class Inbox {
       all.some((k) => isHq(k) && k.address !== hq?.address)
     )
       return { kind: "unknown", says: "Couldn't read HQ's questions" };
+    // It asks nothing, but a check beside it would say that all is well.
+    const wrong = Object.values(shared(MARKS) ?? {}).filter((state) => state === "wrong").length;
+    if (wrong) return { kind: "wrong", says: `${count(wrong, "agent")} went wrong`, or: [`${wrong} went wrong`] };
     return { kind: "clear", says: CLEAR, or: ["All clear"] };
   }
 
@@ -1519,7 +1524,7 @@ export class Inbox {
     return rows;
   }
   // Today's, since the list ends at the last few and its own count would never change. It's Home's number, so it leaves out what no project
-  // is known for as Home does, though the list has that.
+  // is known for until Home shows that, though the list has it.
   pastHeading(t, width, inCard = false) {
     const { card } = this,
       open = inCard ? card.look : this.looking();
@@ -1534,7 +1539,7 @@ export class Inbox {
       cx.notify();
     };
     return dayHeading(t, "decided", DECIDED, {
-      today: ours(decidedOn(this.allDecided), projectIn).length,
+      today: ours(decidedOn(this.allDecided), projectIn, Boolean(only()) && told(LOOSE) === only()).length,
       note: this.goingSays(),
       width,
       closed: !open,

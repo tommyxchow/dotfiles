@@ -27,6 +27,9 @@ export const laterThan = ({ since }, finished) => Boolean(finished && since) && 
 // The agents of WORK that stopped on a prompt, alone and always told (tell.js), so the Inbox's card on one says as much as the agents list's.
 export const STOPPED = "tc.side.stopped";
 
+// The project for which Home shows what has no project too, or null, so the sidebar counts what Home does.
+export const LOOSE = "tc.home.loose";
+
 // Whether the pointer rests on an agent's tab, and every agent as WORK has it, shared only while such a card is wanted, so
 // a tab's card says as much as the row's. All of them, since from one tab to the next the card is up at once.
 export const TAB_ASKS = "tc.tabs.asks";

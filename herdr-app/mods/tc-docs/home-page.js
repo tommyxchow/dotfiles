@@ -33,8 +33,8 @@ import { switchPx, switcher, textButton } from "./shared/buttons.js";
 import { CUSTOM } from "./shared/custom.js";
 import { dayFacts } from "./shared/day-facts.js";
 import { dayOf } from "./shared/activity.js";
-import { NEEDS, STALE_MS, WORK, homeData } from "./shared/home-data.js";
-import { told } from "./shared/tell.js";
+import { LOOSE, NEEDS, STALE_MS, WORK, homeData } from "./shared/home-data.js";
+import { tell, told, wake } from "./shared/tell.js";
 import { Pressed } from "./answer-rows.js";
 import { HomeWords } from "./home-words.js";
 import { textPx } from "./shared/lines.js";
@@ -223,6 +223,7 @@ export class HomePage {
       page: () => HOME,
     });
     this.allNeeds = false;
+    this.looseIn = told(LOOSE) ?? null; // As it was before an update, since the sidebar still counts by it.
     // Your requests: how many each group shows past its first few, by its id, the groups folding those away again, which are drawn till
     // they're gone, the numbers of the requests unfolded, and of those whose long answer shows whole.
     // `copied` is the one whose words were just copied, and `settled` those you let go or marked as done here.
@@ -846,6 +847,10 @@ export class HomePage {
                               t,
                               () => {
                                 this.looseIn = loose ? null : only();
+                                if (id === HOME) {
+                                  tell(LOOSE, this.looseIn, { quiet: true });
+                                  wake(LOOSE);
+                                }
                                 this.onPage(() => {});
                               },
                               null,

@@ -4382,6 +4382,7 @@ test("questions that can't be read are never called clear", async () => {
     empty = { [BOARD]: "## Needs you\n\n- A note with no number." };
   const says = async (state) => text((await open({ ...none, ...state })).row("section-answer"));
   assert.equal(await says({ files: empty }), "InboxNothing needs you");
+  assert.equal(await says({ files: empty, shared: { "tc.marks": { t1: "wrong" } } }), "Inbox1 agent went wrong");
   const unread = "InboxCouldn't read HQ's questions";
   for (const [why, state, line] of [
     ["HQ runs and has no board", { files: {} }, unread],
@@ -8064,6 +8065,26 @@ test("Decided has the shown project's last answers, though a busier one has seve
   assert.equal(rows().length, 7);
   host.state.shared["tc.projects.only"] = "shop";
   assert.equal(rows().length, 1);
+});
+
+test("Decided counts what has no project only while Home shows it", async () => {
+  const entries = () => [
+      { id: "e1", kind: "decided", minutes: 5, by: "gone", ...answered("7", "a", "keep it", "b, drop it", null) },
+    ],
+    shared = {
+      "tc.projects": { active: ["shop", "billing"], of: {}, names: {}, spaces: {} },
+      "tc.projects.only": "shop",
+    };
+  const { row } = await inbox({ ...OPENED, entries, shared }),
+    { LOOSE } = await loadMod("../shared/home-data.js"),
+    { tell } = await loadMod("../shared/tell.js"),
+    says = () => text(row("section-decided"));
+  assert.doesNotMatch(says(), /1 today/);
+  tell(LOOSE, "shop");
+  assert.match(says(), /1 today/);
+  tell(LOOSE, "billing");
+  assert.doesNotMatch(says(), /1 today/, "for the project it was shown for alone");
+  tell(LOOSE, null);
 });
 
 test("each session at rest hears what's open for it, from HQ's board or its own doc, until it's answered", async () => {

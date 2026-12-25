@@ -64,7 +64,7 @@ function checkIn(t, { headline, left }) {
   return { tick, hangs: left >= tick + 8 };
 }
 // How the agents stand, in one line, in the order they matter in. Beside Home's headline the ones that need you are
-// left out, since it has just counted them; `all` counts those too.
+// left out, or the ones that went wrong when those are the headline, since it has just counted them; `all` counts those too.
 const STANDS = [
   ["blocked", (n) => count(n, "needs you", "need you")],
   ["wrong", (n) => `${n} went wrong`],
@@ -74,10 +74,10 @@ const STANDS = [
   ["done", (n) => `${n} finished`],
   ["idle", (n) => `${n} with nothing new`],
 ];
-export function agentsLine(work, all = false) {
+export function agentsLine(work, all = false, headed = "blocked") {
   if (!work || work.stale) return "";
   const { agents } = work,
-    said = STANDS.filter(([state]) => all || state !== "blocked")
+    said = STANDS.filter(([state]) => all || state !== headed)
       .map(([state, say]) => [agents.filter((agent) => agent.state === state).length, say])
       .filter(([n]) => n)
       .map(([n, say]) => say(n));
@@ -90,8 +90,8 @@ export function agentsLine(work, all = false) {
 
 // The same beside the headline, and how many pull requests wait for your review: that isn't in its number, since no work
 // of yours is stuck on them, and without it Home would say all is clear over a list of them.
-const standsIn = (work, toReview) =>
-  [agentsLine(work), toReview > 0 && `${toReview} to review`].filter(Boolean).join(", ");
+const standsIn = (work, toReview, headed) =>
+  [agentsLine(work, false, headed), toReview > 0 && `${toReview} to review`].filter(Boolean).join(", ");
 
 // What pressing a card opens, and its button's action. That's the one the doc's own card has in Docs, on a doc's card and on
 // one for a doc's only question. Any other answer goes where the question is asked in full, and so does one to a doc that was
@@ -660,7 +660,11 @@ export function needs(t, view, cx) {
     ? HIDDEN
     : can
       ? [can.lead, can.rest].filter(Boolean).join(" ")
-      : standsIn(work && { ...work, agents: view.ours(work.agents) }, view.toReview);
+      : standsIn(
+          work && { ...work, agents: view.ours(work.agents) },
+          view.toReview,
+          needs?.quiet?.kind === "wrong" ? "wrong" : "blocked",
+        );
   const away = elsewhere([...(needs?.items ?? []), ...(needs?.requests ?? [])], ({ project }) => project),
     mine = kept(needs?.items ?? [], (item) => item.project),
     keys = (view.asks.keys = keyed(mine, view.asks.keys)),

@@ -86,7 +86,7 @@ import { figures } from "./shared/figures.js";
 import { BETWEEN, CELL, FOOT_UNDER, GLYPH, GROUP } from "./shared/folded.js";
 import { count } from "./shared/format.js";
 import { lineInset, sideLine } from "./shared/gaps.js";
-import { NEEDS, STOPPED, TAB_AGENTS, TAB_ASKS, TO_SEND, WORK } from "./shared/home-data.js";
+import { LOOSE, NEEDS, STOPPED, TAB_AGENTS, TAB_ASKS, TO_SEND, WORK } from "./shared/home-data.js";
 import { LEAVE } from "./shared/leave.js";
 import { TEXT, ROW, ICON, RAIL_W, dress, lookOf } from "./shared/look.js";
 import { Menu } from "./shared/menu.js";
@@ -190,6 +190,7 @@ export default class SheetSide extends View {
       // Only on the card of one, and they change each second.
       hear(this, cx, [SPENT], (cx) => this.inbox.cards.on?.startsWith("stopped-") && this.inbox.cards.tell(cx));
       hear(this, cx, [STOPPED], (cx) => this.inbox.cards.on?.startsWith("stopped-") && cx.notify());
+      hear(this, cx, [LOOSE], (cx) => cx.notify());
       this.inbox = new Inbox(cx, persist, this.split, this.told);
       const home = new HomeShare(NEEDS, () => this.inbox.forHome(), { away: true }),
         leave = new MarkShare(() => this.inbox.forLeave(), LEAVE, undefined, { keeps: true }),

@@ -348,7 +348,7 @@ test("a line says what you picked or wrote, and what's recommended only until th
 });
 
 // The box for your own words on Home, and typing in it as Herdr has it: the words change, then the mod hears of it.
-const { HOME_ANSWERS: HANDED, NEEDS: NEEDS_KEY } = await loadMod("../shared/home-data.js"),
+const { HOME_ANSWERS: HANDED, LOOSE, NEEDS: NEEDS_KEY } = await loadMod("../shared/home-data.js"),
   { told: toldOf, tell: tellOf } = await loadMod("../shared/tell.js");
 const writing = async (items, needing = {}) => {
   const page = await mod(shared(asks(items, needing), work()));
@@ -3298,6 +3298,19 @@ test("with one project shown, what has none waits behind one line, but an ask or
   assert.equal(text(page.at("page-unplaced")), "Hide what has no project");
   host.state.shared["tc.projects.only"] = null;
   assert.equal(page.at("page-unplaced"), null);
+});
+
+test("what has no project still shows after an update, as the sidebar counts it", async () => {
+  const its = {
+    entries: [ship("b", Date.now(), null, { repo: null, by: null })],
+    shared: { ...shared(CLEAR, work([])).shared, ...projects(["shop", "billing"], "shop", { names: {} }) },
+  };
+  tellOf(LOOSE, null);
+  (await mod(its)).click("page-unplaced");
+  const next = await mod(its);
+  assert.equal(text(next.at("page-unplaced")), "Hide what has no project");
+  next.click("page-unplaced");
+  assert.equal(text((await mod(its)).at("page-unplaced")), "Show what has no project");
 });
 
 test("what has no project goes again at the press, under the pointer too, and a doc that needs you isn't part of it", async () => {
