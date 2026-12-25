@@ -1315,7 +1315,8 @@ export class ActivityPage {
         ? [
             h_flex()
               .gap(GAP)
-              .children(who ? [who.el] : [])
+              .text_size(TEXT)
+              .children(who && (open || !slim) ? [who.el] : [])
               .child(time()),
             ...(closed ? storyUnder(t, tale, closed) : []),
           ]

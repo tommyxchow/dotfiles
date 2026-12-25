@@ -10,7 +10,7 @@ import { clock, count, daysAgo, longDay, momentTip } from "./shared/format.js";
 import { RADIUS, TEXT, lookOf } from "./shared/look.js";
 import { capital } from "./shared/decision.js";
 import { lit, more } from "./shared/motion.js";
-import { noLoneWord, textPx, twoLines, wide } from "./shared/lines.js";
+import { noLoneWord, textPx, twoLines, wide, wordLines } from "./shared/lines.js";
 import {
   headlineOf,
   eventsOf,
@@ -30,7 +30,8 @@ const LINE = 20,
 
 // ---- the day
 
-const AHEAD = { next: "Next", you: "Needs you" };
+const HEADLINE = 20,
+  AHEAD = { next: "Next", you: "Needs you" };
 // The day in a few words, as patch notes open: its first sentence as the headline, the rest of them under it, and what's ahead quieter still.
 export function dayHeadline(t, { at, now, ...said }, column) {
   const { title, rest } = headlineOf(now),
@@ -41,7 +42,16 @@ export function dayHeadline(t, { at, now, ...said }, column) {
     .w(column)
     .pb(8)
     .gap(4)
-    .child(div().text_size(20).line_height(1.3).font_medium().text_color(t.foreground).child(title))
+    .child(
+      v_flex()
+        .text_size(HEADLINE)
+        .line_height(1.3)
+        .font_medium()
+        .text_color(t.foreground)
+        .children(
+          noLoneWord(wordLines(title, HEADLINE, column, 9), HEADLINE, column).map((words) => div().child(words)),
+        ),
+    )
     .when(Boolean(rest), (el) => el.child(div().text_size(15).line_height(1.5).text_color(t.foreground).child(rest)))
     .children(
       ahead.map((name, i) =>
@@ -141,8 +151,8 @@ function answerLines(t, who, one, room) {
   ];
 }
 const PICKS_MOST = 2;
-// `heading` is the place it's under, where it has one, and `room` how wide its lines are. A `slim` one is a title and a time, unless it's what
-// you picked, what you were told, or what still stands wrong, since its title says none of those.
+// `heading` is the place it's under, where it has one, and `room` how wide its lines are. A `slim` one is a title and a time, unless its title leaves out what
+// you picked, what you were told, what came of what you asked for, or what still stands wrong.
 export function storyUnder(t, story, { who = null, heading = null, room, slim = false }) {
   const { asks, decisions, says } = story,
     alone = decisions.length === 1 && !asks.length && !story.entries.length;
@@ -163,7 +173,8 @@ export function storyUnder(t, story, { who = null, heading = null, room, slim = 
               .child(cut(div()).text_color(t.foreground).child(shippedAs(trouble))),
           ]
         : [];
-  if (slim && !isAnswer(story)) return wrong;
+  if (slim && !isAnswer(story))
+    return [...(story.asIs ? quietLine(t, null, capital(says.replace(/\.$/, "")), room) : []), ...wrong];
   // A question asked again has one line, as it was answered last.
   const picks = new Map();
   for (const one of decisions) {

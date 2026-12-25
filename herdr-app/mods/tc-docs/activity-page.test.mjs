@@ -1049,6 +1049,26 @@ test("a day's few words are a headline with the rest under it, and are gone once
   assert.equal(await top(said(20), big("one", 30, 1), big("two", 31, 4)), undefined);
 });
 
+test("a short row still titled with your question says what came of it", async () => {
+  const live = (n, title, more, by, minutes) =>
+      [
+        { ask: "working", title },
+        { ask: "live", more, minutes },
+      ].map((line) => ({
+        ...{ id: `ask-${n}`, kind: undefined, title: undefined, asked: noon(1).toISOString(), by },
+        ...line,
+      })),
+    page = await open([
+      ...CROWDED,
+      ...live(8, "Is the Inbox's lint setup the best?", "It wasn't: it catches 35 of 40 now.", "lint", 19),
+    ]);
+  page.docs.showPage("activity", page.cx);
+  assert.ok(
+    lines(page).includes("Is the Inbox's lint setup the best?12:19pmIt wasn't: it catches 35 of 40 now"),
+    lines(page).join("\n"),
+  );
+});
+
 test("a quiet day has no summary and no places, and search finds what was asked and why it was picked", async () => {
   const page = await open(CROWDED.filter(({ id }) => !/^(?:i[1-4]|d[1-6])$/.test(id)));
   page.docs.showPage("activity", page.cx);

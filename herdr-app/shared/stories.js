@@ -392,6 +392,7 @@ function told(story) {
     ),
     title: /^\S+[./]\S/.test(title) ? title : capital(title), // "tommychow.com runs on Bun" and "testflight/ branches".
     says: says === title ? "" : says,
+    asIs: title === ask?.title, // Which says nothing of what came of it.
     kind: trouble
       ? "wrong"
       : (ship?.kind ??
