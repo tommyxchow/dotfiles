@@ -61,6 +61,10 @@ case "$*" in *hw.memsize*) echo $((32000 * 1048576)); exit ;; esac
 read -r _ free <"$FAKE/load"
 echo "$free"
 EOF
+# The clock stands still, so a worker that started 19 minutes ago isn't past 20 by the time a busy machine looks.
+export NOW=$(date +%s)
+date() { if [ "$1" = +%s ]; then echo "$NOW"; else command date "$@"; fi; }
+export -f date
 for name in hc claude gh top; do
   [ "$(command -v "$name")" = "$tmp/bin/$name" ] || { echo "FAIL  the fake $name isn't the one found, so nothing ran"; exit 1; }
 done
