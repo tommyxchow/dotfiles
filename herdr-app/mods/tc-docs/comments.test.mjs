@@ -2065,11 +2065,34 @@ test("a picture keeps round corners where the room cuts it as it slides, at its 
     await page.click(page.next);
     await page.click(page.prev);
   }));
-  const [names, highs] = [0, 1].map((k) => during.map((one) => one[k]));
+  let [names, highs] = [0, 1].map((k) => during.map((one) => one[k]));
   assert.ok(names.includes(`cut ${first + 2} right`) && names.includes(`cut ${first + 1} left`), names.join());
   assert.equal(names.at(-1), "round ", "the room has a color of its own there, and so its own corners");
   assert.ok(highs[names.indexOf(`cut ${first + 2} right`)] < high, "the small one is cut at its own height");
   assert.notEqual(during[0][2], during.at(-1)[2]);
+  // Two quick presses: the one in the middle is still coming in as it's sent on, so it's cut at both sides.
+  ({ during, first } = await cuts(GROUP, async (page) => {
+    await page.click(page.next);
+    await page.click(page.next);
+  }));
+  names = during.map(([name]) => name);
+  assert.deepEqual(names.slice(0, 3), [`cut ${first} left`, `cut ${first + 1} left right`, `cut ${first + 2} right`]);
+  // One that's still read has its size from its file, and its room is that high.
+  const slow = async (page) => {
+    page.docs.images.get(`${KEY}|small.png`).path = null;
+    page.docs.images.get(`${KEY}|small.png`).loading = true;
+    await page.click(`group-to-${page.key}-2`);
+  };
+  ({ during, high, first } = await cuts(GROUP, slow));
+  [names, highs] = [0, 1].map((k) => during.map((one) => one[k]));
+  assert.ok(highs[names.indexOf(`cut ${first + 2} right`)] < high);
+});
+
+test("a see-through color is worked out as it looks over the page, and a solid one is itself", async () => {
+  const { seenOver } = await loadMod("../shared/look.js");
+  assert.equal(seenOver("#100f0f", "#fffcf010"), "#1f1e1d");
+  assert.equal(seenOver("#fffcf0", "#100f0f80"), "#87857f");
+  assert.equal(seenOver("#100f0f", "#223345"), "#223345");
 });
 
 test("a doc saved while you look stays at the picture you were on, also with one more before it, and at the first once it's gone", async () => {

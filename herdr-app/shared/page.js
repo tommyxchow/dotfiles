@@ -17,7 +17,7 @@ import { curly, curlyHeading, exactly } from "./quotes.js";
 import { SERIFS, facesOf } from "./serifs.js";
 import { linkTips } from "./link-spots.js";
 import { lit, checkOver, isStill, loadedIn } from "./motion.js";
-import { TEXT, ROW, ICON, CARD_RADIUS, FLOAT_PAD, FLOAT_RADIUS, UI_FONT, lookOf, nested } from "./look.js";
+import { TEXT, ROW, ICON, CARD_RADIUS, FLOAT_PAD, FLOAT_RADIUS, UI_FONT, lookOf, nested, seenOver } from "./look.js";
 import { OVER, PULSE } from "./skeleton.js";
 import { tipOn, tipRoom } from "./tip.js";
 import { hushed } from "./quiet.js";
@@ -913,7 +913,7 @@ export function drawPiece(
           cx.notify();
         }),
       )
-      .child(group ? group.stage(shows, page) : shows)
+      .child(group ? group.stage(shows, fresh?.lit ? seenOver(page, lookOf(t).over) : page) : shows)
       .when(Boolean(group), (e) => e.child(asWords(group.foot(under))))
       .when(Boolean(under && !group), (e) =>
         e.child(asWords(div().mt(8).w(width).text_size(13).line_height(1.45).child(under))),

@@ -12,7 +12,7 @@ import { h_flex } from "gpui-base";
 import { iconButton } from "./shared/buttons.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
-import { TEXT, lookOf, mix, raised } from "./shared/look.js";
+import { TEXT, lookOf, raised, seenOver } from "./shared/look.js";
 import { HELD, isStill } from "./shared/motion.js";
 import { AROUND_IMAGE, captionOf, imageBox, within } from "./shared/page.js";
 import { tipOn } from "./shared/tip.js";
@@ -128,9 +128,6 @@ const corners = (id, room, high, color, sides) =>
         .h(high)
         .children(sides.flatMap((right) => [corner(color, right, false), corner(color, right, true)])),
     );
-// A see-through color as it looks over the page.
-const over = (page, color) => mix(page, color, color.length === 9 ? parseInt(color.slice(7), 16) / 255 : 1);
-
 export class Groups {
   constructor() {
     this.seen = new Map(); // Each picture someone went to, by its doc, file and which one of them it is in the doc's groups -> when, as a count.
@@ -187,7 +184,9 @@ export class Groups {
         run = {};
       Object.assign(slide, {
         by,
-        left: [...slide.left, { pos: slide.pos, index: from }].filter((one) => one.pos !== pos).slice(-2),
+        left: [...slide.left, { pos: slide.pos, index: from, came: slide.left.length ? slide.by : 0 }]
+          .filter((one) => one.pos !== pos)
+          .slice(-2),
         pos,
         at: to,
         run,
@@ -324,11 +323,17 @@ export class Groups {
         gone = !path && !loading, // Its words say so in the middle of the room.
         soft = slide.left.length && size ? this.smallOf(path, size, cx) : null; // Under one that Herdr is still opening.
       const tinted = uneven || gone,
-        around = tinted ? over(ground, lookOf(t).over) : ground;
-      const cut = (i, right) => {
-        const { path, size } = picture(i),
-          high = path && size ? within(size, room.wide - 2, room.high - 2).high + 2 : room.high;
-        return corners(`cut-${key}-${i}-${right ? "right" : "left"}`, room, high, around, [right]);
+        around = tinted ? seenOver(ground, lookOf(t).over) : ground;
+      const cut = (i, ...ways) => {
+        const { size } = picture(i),
+          high = size ? within(size, room.wide - 2, room.high - 2).high + 2 : room.high;
+        return corners(
+          `cut-${key}-${i}-${ways.map((by) => (by > 0 ? "right" : "left")).join("-")}`,
+          room,
+          high,
+          around,
+          ways.map((by) => by > 0),
+        );
       };
       const track = (which) =>
         div()
@@ -368,13 +373,14 @@ export class Groups {
               }),
             ),
           )
-          .children(leaving.map(({ index }) => cut(index, slide.by < 0))) // They go out at one side, and the other comes in at the other.
+          // They go out at one side as the other comes in at the other. One that was still coming in is cut there too.
+          .children(leaving.map(({ index, came }) => cut(index, -slide.by, ...(came === slide.by ? [came] : []))))
           .child(
             track("over")
               .children(soft ? [cell(slide.pos, "soft").child(plainly(index, soft))] : [])
               .child(cell(slide.pos, slide.pos).child(el)),
           )
-          .children(slide.left.length ? [cut(index, slide.by > 0)] : [])
+          .children(slide.left.length ? [cut(index, slide.by)] : [])
           .children(
             slide.left.length && tinted ? [corners(`round-${key}`, room, room.high, ground, [false, true])] : [],
           )

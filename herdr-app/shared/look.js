@@ -91,6 +91,9 @@ export const mix = (under, over, part) => {
     )
     .join("")}`;
 };
+// A color that can be see-through as it looks over a solid one.
+export const seenOver = (under, color) =>
+  mix(under, color, color.length === 9 ? parseInt(color.slice(7), 16) / 255 : 1);
 export const isDark = (t) => {
   const [page, words] = [t.background, t.foreground].map((c) => parts(c).reduce((sum, part) => sum + part));
   return page < words;
