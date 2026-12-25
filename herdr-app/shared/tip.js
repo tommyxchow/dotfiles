@@ -324,9 +324,9 @@ export class Tips {
   // One the pointer has left fades out where it was, by the box it had. A view says how wide its part of the window is in
   // `motion.tipsWithin`, which keeps its tooltips inside. One narrower than an open sidebar has them beside it, since its buttons
   // stand one under another and one over a button would cover the next. A card it opens over the page isn't in that strip.
-  shown(t, id, words, { below = false, cut = null, draws = null, adds = 0 }) {
+  shown(t, id, words, { below = false, cut = null, draws = null, adds = 0, aside = false }) {
     if (words.looks) this.steady.add(id);
-    const face = faceOf(t, words, { draws, adds, least: this.steady.has(id) ? LINE : 0 }),
+    const face = faceOf(t, words, { draws, adds, aside, least: this.steady.has(id) ? LINE : 0 }),
       { wide, tall } = face,
       last = this.on !== id ? this.hand.last : null,
       spot = last?.spot ?? this.spot,
@@ -334,10 +334,12 @@ export class Tips {
       rooms = box && this.around(id, box),
       within = t.motion.tipsWithin,
       its = box && unzoomed(box),
-      beside = within < OPENS_AT && !(its && its.x + its.width > within),
-      view = windowRoom();
+      view = windowRoom(),
+      // In a window with room on neither side of the list it's over it after all, or Herdr would push it onto what it's about.
+      hasRoom = !its || Math.max(view.right - its.x - its.width, its.x - view.left) >= wide + GAP,
+      beside = (aside && hasRoom) || (within < OPENS_AT && !(its && its.x + its.width > within));
     const want = beside ? "right" : below ? "below" : "above";
-    // Beside one it's level with its middle, since both are about a row tall.
+    // Beside one it's level with its middle.
     const side = !box
       ? want
       : beside
@@ -392,18 +394,19 @@ export class Tips {
 const holds = (box, { x, y }) => x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height;
 
 // With no `words` the control is drawn the same and nothing opens, so one that comes and goes never moves anything.
-// `below` says which side it opens on where the usual one would cover something. `cut` is for words that are drawn in
+// `below` says which side it opens on where the usual one would cover something, and `aside` is for one of a list you read down, whose
+// tooltip would cover the others over it or under it. `cut` is for words that are drawn in
 // the control already, as large as it says: they open only where there's no room for all of them. `px` is how wide they draw, where that isn't in the app's font. `within` is the id of the row it's
 // in, one drawn with `lit`: the part that follows the pointer is there only while the pointer is on that row. Herdr lays every one out
 // on each frame, and three or four to a row were most of what a long list cost it. Every view makes a Motion; only a
 // test's bare theme has none.
 export const tipOn =
-  (t, id, words, { below, within, cut, px, draws, adds } = {}) =>
+  (t, id, words, { below, aside, within, cut, px, draws, adds } = {}) =>
   (el) =>
     !words || (within && t.motion instanceof Motion && !t.motion.has(within))
       ? el
       : t.motion instanceof Motion
-        ? el.child((t.motion.tips ??= new Tips()).layer(t, id, words, { below, cut, px, draws, adds }))
+        ? el.child((t.motion.tips ??= new Tips()).layer(t, id, words, { below, aside, cut, px, draws, adds }))
         : cut
           ? el
           : el.tooltip(saysOf(words));

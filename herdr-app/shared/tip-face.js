@@ -41,13 +41,14 @@ const CAP = 18,
   CAP_GAP = 3,
   KEYS_GAP = 10,
   CAP_IN = 4;
-// About seven lines, past which it would cover what it's about.
-const MOST = 360;
+// About seven lines, past which it would cover what it's about. Beside that it covers nothing of it, and has far more.
+const MOST = 360,
+  MOST_ASIDE = 1200;
 // It's one allowance for all its parts, in the order they're asked for, so two long ones don't make it twice as tall. What would get
 // only a word or two is left out.
 const LEAST = 20;
-function shortener() {
-  let left = MOST;
+function shortener(most) {
+  let left = most;
   return (words) => {
     const letters = [...String(words)],
       room = left;
@@ -103,7 +104,7 @@ const cap = (t, key, radius) =>
 // It's drawn inside what it names, and Herdr hands that one's text styles down: a name that doesn't wrap, or is cut with
 // "…", would do the same to its tooltip, and nothing takes a "…" off again. So the lines are broken here, each short enough
 // that neither shows.
-export function faceOf(t, tip, { draws = null, adds = 0, least = 0 } = {}) {
+export function faceOf(t, tip, { draws = null, adds = 0, least = 0, aside = false } = {}) {
   const {
     title,
     icon,
@@ -117,7 +118,7 @@ export function faceOf(t, tip, { draws = null, adds = 0, least = 0 } = {}) {
   } = given(draws ? tip : parted(tip));
   const lead = icon ? ICON + MARK_GAP : 0,
     tail = (keys.length ? keysPx(keys) : 0) + ends.reduce((sum, { text }) => sum + MARK_GAP + textPx(text, TEXT), 0);
-  const short = shortener(),
+  const short = shortener(aside ? MOST_ASIDE : MOST),
     more = (words) => (typeof adds === "function" ? adds(words) : adds),
     broken = (words, room) =>
       short(words)

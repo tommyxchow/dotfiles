@@ -47,7 +47,7 @@ test("what the kitchen sink takes from a shared part is still there, since it op
 const NOT_ALONE = {
   // Only ever inside a part that's in the kitchen sink.
   "cardHead, cardWords, cardTop, cardIcon, askLine": "in the cards",
-  "choiceRows, choiceWords, checkMark, letterAt": "in a question's card",
+  "choiceRows, choiceWords, pickWords, checkMark, letterAt": "in a question's card",
   "Pieces, withButton, freshFill, Colored, CodeColors, drawColors, linkTips": "in a doc",
   "programMark, centered, faced, metal": "in the buttons and the icons",
   withAsk: "only puts two buttons beside each other",

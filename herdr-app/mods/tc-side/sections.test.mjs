@@ -1495,6 +1495,41 @@ test("a question that got another choice stays shut while your words for it are 
   await settle();
 });
 
+test("an open question says each choice's whole reason, and only one that's cut has a tooltip", async () => {
+  const more =
+      "It's three boxes on one settings page. HQ then checks that the build passes and moves the branch to main.",
+    withReason = (more) => {
+      const doc = asking();
+      Object.assign(doc.questions[0].options[0], {
+        label: "HQ does it,",
+        why: "It's three boxes on one settings page.",
+        more,
+      });
+      return doc;
+    },
+    page = await answerHQ({
+      terminals: [],
+      files: {},
+      sidebarWidth: 430,
+      shared: { "tc.docs.needs": [], "tc.docs.questions": [withReason(more)], "tc.docs.answers": {} },
+    }),
+    choice = () => page.row(`choice-${PICKS}-k1-a`),
+    says = () => text(choice()).replace(/\s/g, "");
+  unfold(page.row, `${PICKS}-k1`, page.cx);
+  assert.equal(says(), `AHQdoesitRecommended${more}`.replace(/\s/g, ""));
+  assert.equal(choice().tip, undefined);
+  const long = `${more} ${more} ${more}`;
+  host.state.shared["tc.docs.questions"] = [withReason(long)];
+  redraw(page.sections.inbox, page.cx);
+  assert.match(says(), /…$/);
+  assert.ok(choice().tip.includes(long));
+});
+  host.state.shared["tc.docs.questions"] = [bare];
+  redraw(page.sections.inbox, page.cx);
+  const [{ name, why }] = page.sections.inbox.forHome().items[0].answer.options;
+  assert.deepEqual([name, why], ["Send it by email", "It skips the queue."]);
+});
+
 test("a note its doc moves is followed there: unsent it stays in sight, and sent it isn't called unsent", async () => {
   const doc = asking(),
     saidBy = () => host.state.shared["tc.docs.answers"][doc.key].said,

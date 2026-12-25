@@ -231,3 +231,34 @@ test("a title in the next paragraph is asked for too, though its words were ther
   pass(700);
   assert.deepEqual(asked, ["one", "other"]);
 });
+
+test("one of a list you read down has it beside the list, and on the side with room for it", () => {
+  const row = { x: 20, y: 400, width: 380, height: 60 },
+    r = view({ boxes: { row }, aside: true });
+  r.at(100, 420);
+  r.pass(700);
+  assert.equal(r.anchor(), "left_center", "to the right of it, off the ones over it and under it");
+  const plain = view({ boxes: { row } });
+  plain.at(100, 420);
+  plain.pass(700);
+  assert.match(plain.anchor(), /^bottom_/);
+});
+
+test("beside a list it has far more words, and with room on neither side of it it's over it after all", () => {
+  const words = "It takes a while. ".repeat(40).trim(),
+    row = { x: 20, y: 400, width: 380, height: 60 },
+    of = (more, viewport) => {
+      const was = globalThis.window;
+      if (viewport) globalThis.window = { ...was, viewport_size: () => viewport };
+      const r = view({ boxes: { row }, ...more });
+      r.words.row = words;
+      r.at(100, 420);
+      r.pass(700);
+      const said = [r.anchor(), r.says()];
+      globalThis.window = was;
+      return said;
+    };
+  assert.ok(!of({ aside: true })[1].includes("…"));
+  assert.ok(of({})[1].includes("…"));
+  assert.match(of({ aside: true }, { width: 500, height: 900 })[0], /^(bottom|top)_/);
+});

@@ -97,6 +97,23 @@ export function wordLines(text, size, room, most) {
   return out;
 }
 
+// A text and one that starts a line of its own after it, in `most` lines between them, and whether that cut either. The second keeps a
+// line of them. It's kept, since a row asks for it on every draw.
+const clamps = new Map();
+export function linesOf(first, second, size, room, most = Infinity) {
+  const key = `${size}|${room}|${most}|${first}|${second}`;
+  let said = clamps.get(key);
+  if (!said) {
+    const [one, two] = [first, second].map((text) => wordLines(text, size, room, Infinity)),
+      cut = one.length + two.length > most,
+      under = cut && two.length ? wordLines(second, size, room, Math.max(1, most - one.length)) : two;
+    said = { first: cut ? wordLines(first, size, room, most - under.length) : one, second: under, cut };
+    if (clamps.size >= KEPT) clamps.clear();
+    clamps.set(key, said);
+  }
+  return said;
+}
+
 // The same text over as few lines as it takes, all of them about as long, for a box that's as wide as its longest line: broken as they fill up,
 // the last one often has a word or two and the box a hole beside them. `px` says how wide a piece draws, where that isn't in the UI font.
 const evens = new Map();

@@ -21,9 +21,11 @@ export const shownLetter = (letter) => (letter ?? "").toUpperCase();
 const TAGS = /^[A-Z]{0,2}\d+[a-z]?(?:(?:, | and )[A-Z]{0,2}\d+[a-z]?)*(?=: |, sent back|$)/i;
 export const shownTitle = ({ kind, title }) =>
   kind === "decided" ? title.replace(TAGS, (tags) => tags.replace(/\d[a-z]\b/g, shownLetter)) : title;
-// A doc's choice has its words as { text } and a sidebar's as a string. One that is only a picture has what the picture shows.
+// How many lines a choice's reason has where you pick it, with what it gives up. The rest is in its tooltip.
+export const REASON_LINES = 3;
 // A choice's name on its own, without the comma, colon or full stop that joined it to its reason.
 export const asName = (says) => says.replace(/(?<!\.)[.,;:]$/, "");
+// A doc's choice has its words as { text } and a sidebar's as a string. One that is only a picture has what the picture shows.
 export const named = (option) =>
   asName(flat(option?.label?.text ?? option?.label) || flat(option?.body?.text ?? option?.why) || flat(option?.shows));
 

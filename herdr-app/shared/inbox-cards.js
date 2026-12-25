@@ -8,11 +8,11 @@ import { h_flex, v_flex } from "gpui-base";
 import { COLUMN, LINE, cardWords } from "./agent-card.js";
 import { harnessIcon } from "./app-icon.js";
 import { choiceRows, idBesideIcons } from "./decided-view.js";
-import { asName, capital, shownLetter } from "./decision.js";
+import { REASON_LINES, asName, capital, shownLetter } from "./decision.js";
 import { called } from "./hq.js";
 import { withProject } from "./projects.js";
 import { SMALL_LETTER, letterAt, letterBox } from "./choice-letter.js";
-import { textPx, twoLines } from "./lines.js";
+import { linesOf, textPx, twoLines } from "./lines.js";
 import { CardParts, tooLong } from "./hover-card.js";
 import { ICON, TEXT, lookOf } from "./look.js";
 import { selectable } from "./select.js";
@@ -119,32 +119,28 @@ export const cardIcon = (icon) => h_flex().h(LINE).items_center().child(icon);
 export const columnOf = (id) => idBesideIcons(id) + 6;
 
 // What was answered, with its check right after it, since one at the far end would stand alone. A pixel down is the middle of the words.
-const checked = (t, el, high = LINE) => [
-  el.min_w(0),
-  h_flex().h(high).flex_none().items_center().child(svg(CHECK).size(ICON).relative().top(1).text_color(t.finished)),
-];
+const checkAt = (t, high) =>
+  h_flex().h(high).flex_none().items_center().child(svg(CHECK).size(ICON).relative().top(1).text_color(t.finished));
+const checked = (t, el, high = LINE) => [el.min_w(0), checkAt(t, high)];
 
-// What a choice says beside its letter, on a card and where you pick it (inbox.js): its name with what it is at the end,
-// its reason, and what it gives up. An `id` lets the words be selected. `on` is the one that counts, your pick or else the recommended one, `room` how
-// wide its words can be and `high` how tall a line of them is. `end` is what your pick has at the end of its first line in place of
-// "Your pick", like Send, and `ends` its room, kept clear of every choice's name so a pick moves no words.
+// What a choice says beside its letter on a card: its name with what it is at the end, its reason, and what it gives up. An `id` lets
+// the words be selected. `on` is the one that counts, your pick or else the recommended one, and `room` how wide its words can be.
 export function choiceWords(
   t,
   { label, why: whole, recommended },
-  { on, picked, sent, note = "", room, high = LINE, id = null, end = null, ends = 0 },
+  { on, picked, sent, note = "", room, high = LINE, id = null },
 ) {
   const { faint } = lookOf(t),
     { why, drops } = label ? reasonOf(whole) : { why: whole, drops: "" },
-    tag = picked && (sent || !end) ? (sent ? "" : "Your pick") : recommended ? "Recommended" : "",
+    tag = picked ? (sent ? "" : "Your pick") : recommended ? "Recommended" : "",
     name = capital(label ? asName(label) : why);
   const words = (part, said, color) => (id ? selectable(`${id}-${part}`, said, color) : said);
   // Beside a name of more than one line the tag would squeeze every line, so it goes over it.
   const named = div()
-      .when(ends > 0, (el) => el.max_w(room - ends))
       .text_color(on || !sent ? t.foreground : faint)
       .when(on, (el) => el.font_medium())
       .child(sent && on ? name : words("name", name, on || !sent ? t.foreground : faint)),
-    over = Boolean(tag) && Boolean(twoLines(name, TEXT, room - TAG - ends).rest),
+    over = Boolean(tag) && Boolean(twoLines(name, TEXT, room - TAG).rest),
     tagged = () => div().flex_none().truncate().text_color(faint).child(tag);
   return (
     v_flex()
@@ -156,8 +152,7 @@ export function choiceWords(
           .gap(GAP)
           .items_start()
           .children(sent && on ? checked(t, named, high) : [named.flex_1().min_w(0)])
-          .when(Boolean(tag) && !over, (el) => el.child(tagged()))
-          .when(Boolean(end), (el) => el.child(h_flex().flex_none().ml_auto().child(end))),
+          .when(Boolean(tag) && !over, (el) => el.child(tagged())),
       )
       .when(Boolean(label && why), (el) =>
         el.child(
@@ -181,6 +176,82 @@ export function choiceWords(
             .text_color(t.foreground)
             .child(words("note", `Your note: ${note.trim()}`, t.foreground)),
         ),
+      )
+  );
+}
+
+const reasonIn = ({ label, why, more }, room, most) => {
+  const whole = more ?? why ?? "",
+    { why: says, drops } = label ? reasonOf(whole) : { why: "", drops: "" };
+  // One with no name is its reason, which then stands where a name would.
+  const { first, second, cut } = linesOf(says, drops ? givesUp(drops) : "", TEXT, room, most),
+    name = linesOf(capital(label ? asName(label) : whole), "", TEXT, room, label ? Infinity : most + 1);
+  return { whole, names: name.first, says: first, gives: second, cut: cut || name.cut };
+};
+// The lines as they're drawn, and `at`, the one with room for `ends` px at its end: the first if it can, or else the last that does. Only
+// where none does is the name kept clear of it.
+function linedUp(option, { room, ends, most = REASON_LINES }) {
+  const its = reasonIn(option, room, most),
+    { names, says, gives } = its,
+    fits = (line) => textPx(line, TEXT) <= room - ends,
+    marked = Boolean(option.recommended),
+    // Beside a name of more than one line the tag would squeeze every line, so it goes over it.
+    over = marked && !(names.length === 1 && textPx(names[0], TEXT) <= room - TAG - ends),
+    all = [...(over ? ["Recommended"] : []), ...names, ...says, ...gives],
+    at = fits(all[0]) ? 0 : all.findLastIndex(fits);
+  if (at >= 0) return { ...its, over, at };
+  const kept = reasonIn(option, room - ends, most);
+  return { ...its, names: kept.names, cut: option.label ? its.cut : kept.cut, over, at: 0 };
+}
+// The whole of one whose reason is cut there, for its tooltip, or null.
+export function cutReason(option, how) {
+  const { whole, cut } = linedUp(option, how);
+  if (!cut) return null;
+  if (!option.label) return whole;
+  const { why, drops } = reasonOf(whole);
+  return { title: capital(asName(option.label)), under: [why, drops && givesUp(drops)] };
+}
+// The same as choiceWords where you pick one (inbox.js), line by line, so what's drawn is as tall before a pick as after it. `end` is what
+// your pick has at the end of a line, like Send, and `ends` its room.
+export function pickWords(
+  t,
+  option,
+  { on, picked, sent, note = "", room, high, end = null, ends, most = REASON_LINES },
+) {
+  const { faint } = lookOf(t),
+    { names, says, gives, over, at } = linedUp(option, { room, ends, most }),
+    tag = option.recommended && !(picked && sent) ? "Recommended" : "",
+    slot = end ?? (sent && on ? checkAt(t, high) : null);
+  const line = (says, color) => div().whitespace_nowrap().text_color(color).child(says),
+    tagged = () => div().flex_none().truncate().text_color(faint).child(tag),
+    lines = [
+      ...(over ? [tag ? tagged() : div().h(high)] : []),
+      ...names.map((name) => line(name, on || !sent ? t.foreground : faint).when(on, (el) => el.font_medium())),
+      ...says.map((one) => line(one, sent && !on ? faint : t.muted)),
+      ...gives.map((one) => line(one, faint)),
+    ];
+  const beside = Boolean(tag) && !over;
+  return (
+    v_flex()
+      .flex_1()
+      .min_w(0)
+      .children(
+        lines.map((el, i) => {
+          const ends = Boolean(slot) && i === at,
+            tags = beside && i === 0;
+          return ends || tags
+            ? h_flex()
+                .gap(GAP)
+                .items_start()
+                .child(el.flex_1().min_w(0))
+                .children(tags ? [tagged()] : [])
+                .children(ends ? [h_flex().flex_none().ml_auto().child(slot)] : [])
+            : el;
+        }),
+      )
+      // With what it came with.
+      .when(on && picked && Boolean(note?.trim()), (el) =>
+        el.child(div().mt(4).text_color(t.foreground).child(`Your note: ${note.trim()}`)),
       )
   );
 }
@@ -341,7 +412,7 @@ export function askLine(t, { id, title, options = [] }, column, words) {
         .children(
           [
             words("question", title),
-            pick?.label && words("pick", `Recommended ${shownLetter(pick.letter)}: ${pick.label}`, t.muted),
+            pick?.label && words("pick", `Recommended ${shownLetter(pick.letter)}: ${asName(pick.label)}`, t.muted),
           ].filter(Boolean),
         ),
     );

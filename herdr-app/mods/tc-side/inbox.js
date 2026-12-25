@@ -52,7 +52,16 @@ import {
   sayOf,
   userHome,
 } from "./parts.js";
-import { answeredCard, choiceWords, columnOf, docCard, givesUp, questionCard, reasonOf } from "./shared/inbox-cards.js";
+import {
+  answeredCard,
+  columnOf,
+  cutReason,
+  docCard,
+  givesUp,
+  pickWords,
+  questionCard,
+  reasonOf,
+} from "./shared/inbox-cards.js";
 import { READS_FOLD, READS_PX, ReadsRow } from "./reads-row.js";
 import { Split, grownRoom, toggleSidebar } from "./sidebar.js";
 import { BETWEEN, CELL, GLYPH } from "./shared/folded.js";
@@ -86,7 +95,7 @@ import { isAway, isByItself, sayAway } from "./shared/tell-outside.js";
 import { tell, told } from "./shared/tell.js";
 import { isLimited, shownStatus } from "./shared/waiting.js";
 import { appIcon, harnessIcon } from "./shared/app-icon.js";
-import { answered, capital, listOf, named, shownLetter } from "./shared/decision.js";
+import { REASON_LINES, answered, asName, capital, listOf, named, shownLetter } from "./shared/decision.js";
 import { SMALL_LETTER, letterAt, letterBox } from "./shared/choice-letter.js";
 import { choiceRows, idBesideIcons, letterPx } from "./shared/decided-view.js";
 import {
@@ -2358,7 +2367,7 @@ export class Inbox {
     const owner = this.owner(ask.path, ask.who, ask.boardKey ? null : group.to.address);
     const task = owner.goal || this.titleOf(ask.path) || "";
     const tag = `${ask.id ?? ""}${shownLetter(chosen)}`,
-      named = option?.label ? `${tag}: ${option.label}` : tag,
+      named = option?.label ? `${tag}: ${asName(option.label)}` : tag,
       note = answer.note?.trim().replace(/\s+/g, " ");
     // With choices to pick from, words alone can also be a question back.
     const wrote = ask.options.length ? "note" : "answer";
@@ -2556,18 +2565,11 @@ export class Inbox {
         .opacity(off && !answer.sent ? 0.5 : 1)
         .children(
           ask.options.map((option) =>
-            this.choice(
-              t,
-              group,
-              ask,
-              { ...option, why: option.more ?? option.why, more: null },
-              name,
-              answer.pick === option.letter,
-              CARD_ROOM - column,
-              answer,
-              off,
-              { column, name: id, footed },
-            ),
+            this.choice(t, group, ask, option, name, answer.pick === option.letter, CARD_ROOM - column, answer, off, {
+              column,
+              name: id,
+              footed,
+            }),
           ),
         ),
     ];
@@ -2581,7 +2583,7 @@ export class Inbox {
             .min_w(0)
             .truncate()
             .text_color(t.muted)
-            .child(`Your pick ${shownLetter(pick.letter)}: ${pick.label || pick.why}`),
+            .child(`Your pick ${shownLetter(pick.letter)}: ${named(pick)}`),
         )
         .child(
           this.sendButton(t, `send-${name}-card`, idOf(group, ask), {
@@ -2903,9 +2905,9 @@ export class Inbox {
     return this.titleOf(path) ?? path?.split("/").slice(-2).join("/") ?? "";
   }
 
-  // One of an open question's choices, saying what its card says (inbox-cards.js), and nothing in it cut, since this is
-  // where you choose. Only your pick has a fill and an outline, as in Docs: with a
-  // fill of its own the recommended one passes for picked.
+  // One of an open question's choices, saying what its card says (inbox-cards.js), with as much of its reason as REASON_LINES hold,
+  // since this is where you choose. Only one that's longer has a tooltip, beside the list, so it covers nothing you weigh it against.
+  // Only your pick has a fill and an outline, as in Docs: with a fill of its own the recommended one passes for picked.
   // `inCard` is for one in the card over its row, { column, name }, whose words start `column` in.
   choice(t, group, ask, option, name, picked, room, answer, gone, inCard = null) {
     // As it was sent while it closes, since the check is on the question's number by then.
@@ -2914,7 +2916,9 @@ export class Inbox {
       sent = Boolean(answer.sent) && this.answering.opened === its && !this.answering.pressing.has(its),
       sending = this.answering.holds(group, ask),
       locked = gone || sending,
-      id = `choice-${name}-${option.letter}`;
+      id = `choice-${name}-${option.letter}`,
+      most = inCard ? Infinity : REASON_LINES, // Its card has all of it.
+      cut = cutReason(option, { room, ends: SEND_ROOM, most });
     return (
       h_flex()
         .id(id)
@@ -2942,7 +2946,7 @@ export class Inbox {
             .opacity(picked ? 1 : 0)
             .transition("opacity", PICK),
         )
-        .when(Boolean(option.more), (el) => el.map(tipOn(t, `${id}-picked`, option.more)))
+        .when(Boolean(cut), (el) => el.map(tipOn(t, `${id}-picked`, cut, { aside: true })))
         .when(!locked, (el) =>
           el.cursor_pointer().on_click((_e, cx) => {
             this.pressed(t, cx, (cx) => {
@@ -2958,7 +2962,8 @@ export class Inbox {
           ),
         )
         .child(
-          choiceWords(t, option, {
+          pickWords(t, option, {
+            most,
             on: picked,
             picked,
             sent,
