@@ -3145,6 +3145,19 @@ test("a page that turns out to be on another doc lets go of the comments of the 
   assert.equal(left, 1);
 });
 
+test("what's open is said by counts and kinds, and never by a doc's name", async () => {
+  const { docs, draw, cx } = await open(DOCS, { ...here, panes: [{ pane: "p2", mod: "tc-docs", tab: "tab1" }] });
+  docs.show("home", cx);
+  assert.equal(docs.showsNow(), "home");
+  docs.show(null, cx);
+  assert.match(docs.showsNow(), /^the list of docs, \d+ of them$/);
+  docs.show(key("report.md"), cx);
+  draw();
+  docs.sized.drawn = [0, 1]; // As a draw that was cut off leaves it.
+  assert.match(docs.showsNow(), /^a doc of \d+ parts, 0 of them pictures, 2 drawn, the last one part 1, \w+/);
+  assert.doesNotMatch(docs.showsNow(), /report/);
+});
+
 test("an update from code that never noted a place keeps it too, and all else it hands on", async (t) => {
   t.after(() => ["TC_CARRIES_ON", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
   globalThis.TC_CARRIES_ON = true;

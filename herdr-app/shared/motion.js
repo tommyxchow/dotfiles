@@ -288,6 +288,7 @@ export class Motion {
     this.moved = new Set(); // What the pointer has moved on since it came there.
     this.drawn = new Set();
     this.folds = new Map();
+    this.shows = null; // Says what the view has open, for the record of a draw that was cut off (error-log.js).
     this.sizes = new Map();
     this.coming = new Set();
     this.shown = new Set();
@@ -378,7 +379,11 @@ export class Motion {
   wasCut() {
     if (this.whole || this.told || checking()) return;
     this.told = true;
-    failed({ panel: [panel(), kindOf(this.own?.id)].filter(Boolean).join(" "), drawing: this.last, says: CUT });
+    let shows = null;
+    try {
+      shows = this.shows?.() ?? null;
+    } catch {} // The draw stopped anywhere, so what it says of itself can be half there.
+    failed({ panel: [panel(), kindOf(this.own?.id)].filter(Boolean).join(" "), drawing: this.last, says: CUT, shows });
   }
   // How long this draw has taken so far.
   get spent() {

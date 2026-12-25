@@ -709,6 +709,7 @@ export default class Docs extends View {
       });
     }
     this.motion = new Motion();
+    this.motion.shows = () => this.showsNow();
     this.unheard = null; // A command that waits for the first list of docs.
     this.wait = new Wait(); // For the first read of the docs.
     this.widening = new Widths(); // Its width, while an edge beside it is dragged.
@@ -9127,6 +9128,7 @@ export default class Docs extends View {
 
   render(cx) {
     // A draw that Herdr cuts off gets no further, and nothing it drew was measured, so what it noted counts from here.
+    this.motion.wasCut();
     this.sized.drawn = [];
     const el = this.motion.drawing(cx, () => this.draw(cx));
     for (const i of this.sized.drawn.splice(0)) this.sized.pieces.add(i);
@@ -9135,6 +9137,25 @@ export default class Docs extends View {
       this.sayBarSoon(cx);
     }
     return el;
+  }
+  // Which page is open, and of a doc how much there is and how far the draw came, but not which doc: its name can be about anything.
+  showsNow() {
+    const at = this.here(),
+      doc = this.doc();
+    if (!doc)
+      return at === null
+        ? `the list of docs, ${this.docs?.length ?? 0} of them`
+        : isPage(at)
+          ? at
+          : "a doc not read yet";
+    const { drawn } = this.sized,
+      last = drawn.at(-1);
+    return [
+      `a doc of ${doc.blocks.length} parts, ${doc.blocks.filter(({ kind }) => kind === "image").length} of them pictures`,
+      `${drawn.length} drawn`,
+      ...(last === undefined ? [] : [`the last one part ${last}, ${last ? doc.blocks[last - 1]?.kind : "the title"}`]),
+      ...(this.measured(doc) ? [] : ["not all measured yet"]),
+    ].join(", ");
   }
   draw(cx) {
     this.drew = true;

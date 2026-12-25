@@ -8,6 +8,7 @@
 import { appHome, home, readTextFile, writeTextFile } from "herdr";
 
 const MOST = 50,
+  SHOWN = 8,
   DAYS = 14,
   DAY_MS = 24 * 60 * 60_000;
 export const CUT = "stopped at Herdr's 50ms limit for one draw";
@@ -45,11 +46,14 @@ const plain = (words) =>
 // Only the first word of an id, since a folder's or a file's name can follow it.
 export const kindOf = (id) => /^[a-z]+/.exec(String(id ?? ""))?.[0].slice(0, 40) ?? "";
 
-export function failed({ panel, drawing, says, stack = "" }, now = Date.now()) {
+// `shows` is what the panel had open, for a draw that was cut off and so has no trace: a line of counts and kinds, never a name. The newest
+// few stay, each with its time.
+export function failed({ panel, drawing, says, stack = "", shows = null }, now = Date.now()) {
   const one = { panel, drawing: kindOf(drawing), says: plain(says), trace: traceOf(stack) },
     // Where a draw was cut off is chance, so those of a panel, or of one part of it (motion.js), are one line, with what the last of them was at.
     key = [one.panel, one.says, one.trace[0]].filter(Boolean).join(" | "),
     at = new Date(now).toISOString();
+  if (shows) one.trace = [`${shows} (${at})`];
   add(all.by, { key, first: at, last: at, count: 1, ...one });
 }
 // Something else that's wrong with a panel, which goes in the same file (stalls.js). `says` is the same each time.
@@ -61,7 +65,9 @@ const add = (to, one) => {
   const was = to.get(one.key);
   if (!was) return to.set(one.key, one);
   const [old, late] = was.last > one.last ? [one, was] : [was, one];
-  to.set(one.key, { ...late, first: old.first, count: was.count + one.count });
+  // Only what's open says something else each time.
+  const trace = late.says === CUT ? [...late.trace, ...old.trace].slice(0, SHOWN) : late.trace;
+  to.set(one.key, { ...late, trace, first: old.first, count: was.count + one.count });
 };
 
 const linesOf = (text) =>

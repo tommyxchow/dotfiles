@@ -65,6 +65,29 @@ test("a panel's cut-off draws are one line, wherever each of them was", async ()
   );
 });
 
+test("a cut-off draw says what was open, the newest few of them with their times", async () => {
+  const at = disk(),
+    motion = new Motion();
+  for (let i = 0; i < 12; i++) {
+    Object.assign(motion, { whole: false, told: false, shows: () => `a doc of ${i} parts` });
+    motion.wasCut();
+  }
+  await saveErrors();
+  const [one, ...more] = at.all();
+  assert.deepEqual([more.length, one.count, one.trace.length], [0, 12, 8]);
+  assert.match(one.trace[0], /^a doc of 11 parts \(20.+Z\)$/);
+  Object.assign(motion, {
+    whole: false,
+    told: false,
+    shows: () => {
+      throw new Error("half drawn");
+    },
+  });
+  motion.wasCut();
+  await saveErrors();
+  assert.equal(at.all()[0].count, 13);
+});
+
 test("each part of a panel that's cut off has its own line, so HQ hears of a second one the same day", async () => {
   const at = disk(),
     cuts = (id) => {
