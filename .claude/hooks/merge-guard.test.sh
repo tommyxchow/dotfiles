@@ -11,15 +11,18 @@ failed=0
 unset GH_HOST
 
 # The stub serves `gh pr view <pr>` from bodies/<pr>, or bodies/current with no
-# PR. <pr>.fail makes it fail and <pr>.slow makes it stall. It logs its
-# arguments and folder.
+# PR. <pr>.fail makes it fail and <pr>.slow makes it stall until the case lets
+# it go, or for a minute. It logs its arguments and folder.
 mkdir -p "$tmp/bin" "$tmp/bodies" "$tmp/repo/sub" "$tmp/repo/other"
 cat >"$tmp/bin/gh" <<'EOF'
 #!/bin/bash
 echo "$PWD :: $* :: host=$GH_HOST${GIT_EXEC_PATH+ other=git}${BASH_ENV+ other=bash}" >>"$FAKE_GH/log"
 pr=current
 [ "$3" != "--json" ] && [ "$3" != "--repo" ] && pr="$3"
-[ -f "$FAKE_GH/bodies/$pr.slow" ] && sleep 5 && echo "finished $pr" >>"$FAKE_GH/log"
+if [ -f "$FAKE_GH/bodies/$pr.slow" ]; then
+  for _ in $(seq 300); do [ ! -e "$FAKE_GH/let-go" ] || break; sleep 0.2; done
+  echo "finished $pr" >>"$FAKE_GH/log"
+fi
 if [ -f "$FAKE_GH/bodies/$pr.fail" ]; then
   echo "GraphQL: Could not resolve to a PullRequest with the number of $pr." >&2
   exit 1
@@ -167,11 +170,12 @@ expect_quiet 'git commit -m "fix: run gh pr merge after checks"' "gh pr merge in
 expect_quiet 'gh pr view 1'                                  "other gh pr commands run"
 
 # A gh that stalls is left to finish, since it may be renewing the sign-in, and neither it nor a second one is waited for.
-started=$SECONDS
 LIMIT=1 expect_refusal 'gh pr merge 9 --squash; gh pr merge 9'           'more than 1 seconds'      "a gh that stalls past the limit asks"
-[ $((SECONDS - started)) -lt 4 ] || { echo "FAIL  the guard waits only up to the limit, not $((SECONDS - started))s"; failed=1; }
+! grep -q 'finished 9' "$tmp/log" || { echo "FAIL  the guard waits only up to the limit, not until gh is done"; failed=1; }
+touch "$tmp/let-go"; started=$SECONDS
 until grep -q 'finished 9' "$tmp/log" || [ $((SECONDS - started)) -gt 30 ]; do sleep 0.2; done
 grep -q 'finished 9' "$tmp/log" || { echo "FAIL  a stalled gh is left to finish"; failed=1; }
+[ "$(grep -c 'pr view 9' "$tmp/log")" = 1 ] || { echo "FAIL  the merge after it isn't asked about: $(cat "$tmp/log")"; failed=1; }
 
 : >"$tmp/log"
 run 'gh pr merge 7 -R someone/app --squash' >/dev/null
