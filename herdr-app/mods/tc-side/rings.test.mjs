@@ -43,6 +43,33 @@ test("a question that comes in rings once, and none that was there as Herdr star
   assert.deepEqual(host.said, ["2 questions for you", "c? · d?"]);
 });
 
+test("a question that comes in within a minute of a reload rings once that's over, if it still waits", () => {
+  const look = start();
+  look([one("a"), one("b")]);
+  const again = (from) => {
+      const rings = new Rings(from);
+      return (items, now) => {
+        const before = host.sounds;
+        rings.look(items, isSame, now);
+        return host.sounds - before;
+      };
+    },
+    RELOAD = LATER + 5000,
+    after = again(RELOAD);
+  assert.equal(after([one("a")], RELOAD + 1000), 0, "each is read a moment after another");
+  assert.equal(after([one("a"), one("b"), one("c"), one("d")], RELOAD + 30_000), 0, "the minute stays quiet");
+  assert.equal(after([one("a"), one("b"), one("c")], RELOAD + 59_000), 0);
+  assert.equal(after([one("a"), one("b"), one("c")], RELOAD + 61_000), 1);
+  assert.deepEqual(host.said, ["nav has a question", "c?"], "the other was answered meanwhile");
+  assert.equal(after([one("a"), one("b"), one("c")], RELOAD + 62_000), 0, "once");
+  // Herdr was closed for an hour, so what came in then is only in the Inbox, as it was.
+  const START2 = RELOAD + 3_600_000,
+    next = again(START2);
+  assert.equal(next([one("a"), one("e")], START2 + 1000), 0);
+  assert.equal(next([one("a"), one("e")], START2 + 61_000), 0);
+  assert.equal(next([one("a"), one("e"), one("f")], START2 + 62_000), 1);
+});
+
 test("while HQ is on autopilot nothing rings, and what came in then doesn't ring once it's off", () => {
   const look = start(),
     doc = one("doc plan Approve", { path: "plan" });
@@ -75,6 +102,33 @@ test("what comes in right after an autopilot that came on by itself ends rings i
     look([one("a"), one("b")], LATER + 5000);
     await new Promise((done) => setTimeout(done, 5));
     assert.equal(host.sounds - before, rings, `${idle} ${byItself}`);
+  }
+});
+
+test("one that had rung under another key doesn't ring again after a reload", () => {
+  const again = (from) => {
+    const rings = new Rings(from);
+    return (items, now) => {
+      const before = host.sounds;
+      rings.look(items, isSame, now);
+      return host.sounds - before;
+    };
+  };
+  const cases = [
+    [[one("doc plan Approve", { path: "plan" })], [one("q7", { path: "plan", ask: 7 })]],
+    [[one("board", { ask: 211 })], [one("board", { ask: 211 }), one("doc", { ask: 211 })], [one("doc", { ask: 211 })]],
+  ];
+  for (const looks of cases) {
+    const look = start();
+    look([]);
+    assert.deepEqual(
+      looks.map((items) => look(items)[0]),
+      looks.map((_, i) => (i ? 0 : 1)),
+    );
+    const RELOAD = LATER + 5000,
+      after = again(RELOAD);
+    assert.equal(after(looks.at(-1), RELOAD + 1000), 0);
+    assert.equal(after(looks.at(-1), RELOAD + 61_000), 0);
   }
 });
 

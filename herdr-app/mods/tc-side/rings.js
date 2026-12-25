@@ -7,12 +7,32 @@ import { isBack, tellOutside, wasAway } from "./shared/tell-outside.js";
 
 // The board, the docs and the answers already sent are each read a moment after Herdr starts, and nothing in them is new.
 const SETTLES_MS = 60_000;
+// What had come in by the last look, by its key, and when that was. A sidebar started over within a moment of it tells by these what came
+// in since, and has that ring once it has settled. Herdr opened after longer rings for none of it.
+const KNOWN = "inbox.rings",
+  LOOKED = "inbox.rings.at",
+  MOST = 300,
+  OFTEN_MS = 30_000,
+  AWAY_MS = 120_000;
 
 export class Rings {
   constructor(now = Date.now()) {
     this.from = now + SETTLES_MS;
     this.known = new Map(); // Everything that has waited since Herdr started, by its key, so one taken back and put again is quiet.
     this.last = []; // What waited at the last look.
+    this.before = null; // The keys from before a reload, while this settles.
+    this.late = new Set(); // The keys of what came in since then.
+    this.keptAt = 0;
+    if (now - (Number(localStorage.getItem(LOOKED)) || 0) >= AWAY_MS) return;
+    try {
+      this.before = new Set(JSON.parse(localStorage.getItem(KNOWN)));
+    } catch {}
+  }
+  keep(isNew, now) {
+    if (isNew) localStorage.setItem(KNOWN, JSON.stringify([...this.known.keys()].slice(-MOST)));
+    if (!isNew && now - this.keptAt < OFTEN_MS) return;
+    this.keptAt = now;
+    localStorage.setItem(LOOKED, String(now));
   }
   // `items` is all that waits now, { key, title, who, address, ask, path }, and `isSame` whether two of them ask the same in two places. A
   // doc is listed before its question is known, so one that gave way to the other since the last look isn't new either.
@@ -23,11 +43,19 @@ export class Rings {
       (item) =>
         !this.known.has(item.key) && !turned(item) && ![...this.known.values()].some((one) => isSame(one, item)),
     );
+    const isNew = items.some(({ key }) => !this.known.has(key)); // One that didn't ring is kept too, or it would after a reload.
     for (const item of items) this.known.set(item.key, item);
     this.last = items;
+    if (now < this.from) {
+      if (this.before && !wasAway(now)) for (const { key } of fresh) if (!this.before.has(key)) this.late.add(key);
+      return;
+    }
+    if (this.before) fresh.unshift(...items.filter((item) => this.late.has(item.key) && !fresh.includes(item)));
+    this.before = null;
+    this.keep(isNew || !this.keptAt, now);
     // What comes in while HQ is on autopilot is known from then on, so it doesn't ring once you're back either. While
     // one that came on by itself is still on, what comes in rings if you're at the computer.
-    if (now < this.from || !fresh.length) return;
+    if (!fresh.length) return;
     if (wasAway(now)) isBack().then((is) => is && this.ring(fresh, true));
     else this.ring(fresh);
   }
