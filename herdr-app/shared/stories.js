@@ -353,10 +353,12 @@ function told(story) {
     when = (entry) => (entry.kind === "shipped" && dayOf(liveAt(entry)) === day ? liveAt(entry) : entry.at),
     trouble = troubleIn(story),
     ship = entries.find(({ kind }) => kind === "shipped") ?? entries.find(({ kind }) => kind === "read"),
-    [ask] = asks.sort((a, b) => a.number - b.number),
+    // What went live tells it before what was only answered.
+    went = asks.sort((a, b) => a.number - b.number).filter(({ stands }) => stands === "live"),
+    ask = [...went, ...asks].find(({ more }) => outcome(more)) ?? asks[0],
     [first] = decisions,
     isLive = Boolean(ship) || asks.some(({ stands }) => stands === "live"),
-    came = asks.map(({ more }) => outcome(more)).find(Boolean) ?? "",
+    came = ask ? outcome(ask.more) : "",
     title = ask?.title ?? (ship ? shippedAs(ship) : (first?.title ?? entries[0].title)),
     says = !ask ? "" : came ? (isLive ? bare(came) : answerOf(came)) : ship ? shippedAs(ship) : "";
   return {

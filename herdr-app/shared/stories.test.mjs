@@ -403,6 +403,20 @@ test("a question that was only answered stands with the others at the end, not u
   );
 });
 
+test("a story that went live is about what did, and not about a question answered on the way", () => {
+  const log = logOf(
+      asked(1, at(23, 8), "Is the lint setup the best?", "nav"),
+      asked(2, at(23, 9), "Shorter cards", "nav"),
+      {
+        ...live(1, at(23, 8), at(23, 10), "Biome would be faster, but ESLint has the rules you use."),
+        ask: "answered",
+      },
+      live(2, at(23, 9), at(23, 11), "tommychow.com stops cards at 720px. They scroll."),
+    ),
+    [story] = storiesOf(log);
+  assert.equal(story.came, "tommychow.com stops cards at 720px. They scroll.");
+});
+
 test("what a place folds away says what it is only where that's known", () => {
   const story = (kind, change) => ({ kind, asks: [], decisions: [], entries: change ? [{ change }] : [] }),
     fix = story("shipped", "fix(inbox): the dot is round"),
