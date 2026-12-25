@@ -7,6 +7,7 @@ import { sameQuestion } from "./answer-text.js";
 import { capital, flat, toldIn } from "./decision.js";
 import { isStatus } from "./gist.js";
 import { areaName } from "./shipped.js";
+import { shippedAs } from "./short-title.js";
 
 // Where a change belongs, in the order they show: by the scopes its commits have, "fix(inbox): ...", and for one with no commit by
 // the words in what was asked. A scope that isn't here is a place of its own, so another repo's work sorts itself.
@@ -184,8 +185,7 @@ function outcome(words) {
   }
   return said.get(words);
 }
-// The title of what shipped, without how many more changes came along, which its story lists.
-export const shippedAs = ({ title }) => title.replace(/, and \d+ more changes?$/, "");
+export { shippedAs };
 
 // The day's stories, the newest first, from its log: `entries` the newest first, and `asks`, what you asked for (activity.js). Each is
 // { id, day, at, place, title, says, by, repo, entries, asks, decisions }. A session's work on one day is one story, with what you asked of it and

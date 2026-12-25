@@ -117,6 +117,9 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   comes and goes. The list of docs (`docs-skeleton.js`) and Home's parts out of the activity log (`home-skeleton.js`) use it, sized from what they showed last,
   which each keeps as sizes only, Home's for each of the last few sizes of its pane. Everything else loads within half a second or in a narrow panel, and keeps its words.
 - **A row in Activity has its card's headline**, out of the log alone (`atFirst` in `shared/gist.js`), so it's there at once.
+  In the sidebar it's the longest short form of it that fits the row (`shared/short-title.js`): the first clause, a decision's answer before what was
+  asked, or else a cut at a word with its dots. A clause goes without dots only when it just adds something, so a short title never claims more
+  than the whole one. It's worked out from the entry, so nothing has to log a second title.
 - **Icons have a gutter**: a list or a card with some has them in one narrow column at the left, a heading's fold arrow too (`headArrow` in
   `tc-side/parts.js`, `COLUMN` in `shared/agent-card.js`), and all words start beside it. A row with a mark of its own there has its arrow at its end.
 - **What an Activity entry says at a glance is picked by `shared/gist.js` and drawn by `shared/gist-view.js`**, for the sidebar's card and

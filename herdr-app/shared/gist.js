@@ -4,6 +4,7 @@
 
 import { capital, shownTitle } from "./decision.js";
 import { plain } from "./markdown.js";
+import { fitting, lengthsOf } from "./short-title.js";
 
 // A title past this is over a line and a half of a card, and says its news in its first part. One that starts to be a part
 // has at least this many letters, so "Home, and" isn't one.
@@ -346,6 +347,7 @@ export function gistOf(entry, report = null) {
 const SPARE = 500,
   SLICE = 8,
   kept = new Map(),
+  lengths = new WeakMap(), // Of each headline kept, how short it can be said (short-title.js).
   keys = new WeakMap();
 const keyOf = (entry) => {
   if (!keys.has(entry)) keys.set(entry, JSON.stringify(entry));
@@ -353,13 +355,23 @@ const keyOf = (entry) => {
 };
 export function atFirst(entry) {
   const key = keyOf(entry);
-  if (!kept.has(key)) kept.set(key, gistOf(entry));
+  if (!kept.has(key)) {
+    const gist = gistOf(entry);
+    lengths.set(gist, lengthsOf(entry, gist.title));
+    kept.set(key, gist);
+  }
   return kept.get(key);
 }
 // The same for a draw, which can ask for any number, since it never works one out: one that isn't ready yet has the log's own words.
 export const glance = (entry) =>
   kept.get(keyOf(entry)) ?? { title: entry.title, points: [], more: 0, says: [], state: null };
 export const titleOf = (entry) => glance(entry).title;
+// Its headline for a row with this much room for it.
+export function shortTitleOf(entry, room) {
+  const gist = glance(entry),
+    said = lengths.get(gist);
+  return said ? fitting(said, room) : gist.title;
+}
 // Lets go of those no entry in the log has any more, once there are enough of them.
 export function forget(entries) {
   if (kept.size <= entries.length + SPARE) return;

@@ -44,6 +44,7 @@ import {
   running,
   story,
 } from "./shared/activity-view.js";
+import { shortTitleOf } from "./shared/gist.js";
 import { Gists } from "./shared/gist-view.js";
 import { CARD_SIDE, CardParts, HoverCards, tooLong } from "./shared/hover-card.js";
 import { agentCard } from "./shared/agent-card.js";
@@ -518,6 +519,7 @@ export class Sections {
         this.own(t, `activity-${entry.id}`, (t) =>
           this.entry(t, entry, more, {
             now,
+            room,
             time: room >= TIMES_FROM && timeOf(shown[i]) !== timeOf(shown[i - 1]) ? timeOf(shown[i]) : null,
             address: live.get(entry.by)?.address,
             app: appOf(this.log.apps, entry, live),
@@ -531,6 +533,35 @@ export class Sections {
   }
   today() {
     return ofToday(this.log.entries).length;
+  }
+
+  // Notes that you're looking at Activity, here or on its page, and draws both once the line in it moves. `open` is whether
+  // the sidebar is.
+  lookAgain(cx, open, now = Date.now()) {
+    const { looked } = this;
+    if (!looked || now - looked.at < LOOK_MS) return;
+    looked.at = now;
+    const { active, mouse_position: spot } = window() ?? {};
+    if (!isThere({ active, spot: globalThis.window?.mouse_position?.() ?? spot }, now) || !this.log.ready) return;
+    if (!(open && this.inView()) && !shownPages().includes("activity")) return;
+    const moved = look(now, newestOf(this.log.entries), this.cards.over.size > 0);
+    if (moved || now - looked.kept >= KEEP_MS) {
+      looked.kept = now;
+      localStorage.setItem(SINCE, JSON.stringify(since()));
+    }
+    if (!moved) return;
+    wake(SINCE);
+    cx.notify();
+  }
+  // Whether its first rows are on screen in the list, however far that is scrolled.
+  inView() {
+    const { above, room, scroll } = this.look ?? {};
+    if (above === undefined || !room) return false;
+    const placed = this.placed(above),
+      rows = placed.find(({ id }) => id === "rows activity"),
+      start = placed.find((row) => row.heading && row.section === "activity")?.end,
+      top = scroll.offset().y;
+    return Boolean(rows) && start + SEEN * ROW <= top + room && rows.end - SEEN * ROW >= top;
   }
 
   // A heading under a line the sidebar's full width, that folds its rows.
@@ -797,12 +828,16 @@ export class Sections {
     cx.timer.after(50, follow);
   }
 
-  // One line: what kind, what a session did last, how much more it did today, and when. It starts at the heading's edge and
+  // One line: what kind, what a session did last in as many words as fit whole (short-title.js), how much more it did today, and when. It starts at the heading's edge and
   // has its time at the end, as every other list here does. The icons sit on a line that joins the day, so it
   // reads down as one. Whose it was is in the card. A click opens it on the Docs page.
-  entry(t, entry, more, { now, time, address, app, last, usual }) {
+  entry(t, entry, more, { now, room, time, address, app, last, usual }) {
     const id = `activity-${entry.id}`,
-      place = inRepo(entry, true, usual);
+      place = inRepo(entry, true, usual),
+      count = more.length > 0 && `+${more.length}`,
+      // What its title has beside the rest of the line.
+      left = [place, count].filter(Boolean).reduce((left, says) => left - COUNT_GAP - textPx(says, TEXT), room),
+      wide = time ? left - GAP * (count ? 2 : 1) - textPx(time, TEXT) : left;
     const row = h_flex()
       .id(id)
       .h(ROW)
@@ -835,22 +870,16 @@ export class Sections {
           .min_w(0)
           .gap(COUNT_GAP)
           .items_center()
-          .child(line(this.gists.title(entry)).min_w(0))
+          .child(line(shortTitleOf(entry, wide)).min_w(0))
           .when(Boolean(place), (el) => el.child(line(place).flex_none().text_color(lookOf(t).faint)))
-          .when(more.length > 0, (el) =>
-            el.child(
-              div()
-                .id(`${id}-more`)
-                .flex_none()
-                .text_color(lookOf(t).faint)
-                .child(figures(`+${more.length}`, TEXT)),
-            ),
+          .when(Boolean(count), (el) =>
+            el.child(div().id(`${id}-more`).flex_none().text_color(lookOf(t).faint).child(figures(count, TEXT))),
           ),
       )
       .when(Boolean(time), (el) =>
         el.child(
           line(time)
-            .when(more.length > 0, (one) => one.ml(GAP))
+            .when(Boolean(count), (one) => one.ml(GAP))
             .flex_none()
             .text_color(lookOf(t).faint),
         ),

@@ -8166,3 +8166,12 @@ test("on a slow computer an Inbox row that waits for its draw keeps the room it 
     host.slow = false;
   }
 });
+test("a title too long for its row is a short one that ends whole, and its card has every word", async () => {
+  const title =
+    "The build stops at the first failed step, so the page everyone has open keeps working for the rest of that day";
+  const { row, rest } = await activity([{ id: "a", title }]);
+  assert.match(text(row("activity-row-a")), /The build stops at the first failed step(?!,)/);
+  assert.doesNotMatch(text(row("activity-row-a")), /…/);
+  assert.match(text(rest("activity-a")), /rest of that day/);
+});
+
