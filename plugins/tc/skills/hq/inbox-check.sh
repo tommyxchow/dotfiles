@@ -20,7 +20,7 @@ shared="${HERDR_APP_HOME:-$HOME/.config/herdr-app}/shared.json"
 # takes too long only leaves out its own lines. With a file, which hq-wait.sh gives it about once an hour, each line that
 # wasn't told yet goes on the end of it; with none, all of them are printed and nothing is noted.
 hq="$HOME/.local/state/hq"
-loose_limit="${LOOSE_LIMIT:-90}"
+loose_limit="${LOOSE_LIMIT:-300}" # Seconds. A quiet PC needs 30 and a busy one over 60, and nothing waits for it.
 day=86400
 # How long ago a time in seconds is, in jq.
 ago='def ago: (now - .) as $s | if $s < 5400 then "\($s / 60 | round) minutes" elif $s < 172800 then "\($s / 3600 | round) hours" else "\($s / 86400 | round) days" end;'
