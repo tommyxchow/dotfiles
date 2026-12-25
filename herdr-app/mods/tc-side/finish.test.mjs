@@ -198,20 +198,20 @@ test("the pet beside the box isn't a draft, and words typed next to it are", () 
       `\x1b[0m\x1b[38;2;136;136;136m${line(186)}\x1b[0m    \x1b[0m\x1b[38;2;168;168;168m.---.\x1b[0m`,
       `❯\xa0\x1b[0m\x1b[2mTry "write a test for <filepath>"${gap(152)}\x1b[0m\x1b[38;2;168;168;168mY\xa0(\xa0°>°\xa0)\xa0Y\x1b[0m`,
       `\x1b[0m\x1b[38;2;136;136;136m${line(186)}\x1b[0m\x1b[38;2;168;168;168m  \\.\`---´./\x1b[0m`,
-      `  \x1b[0m\x1b[38;2;168;168;168mHaiku 5.5 1M \x1b[0m\x1b[38;5;8mmedium | 7d \x1b[0m\x1b[38;2;168;168;168m15%${gap(158)}(___:___)\x1b[0m`,
+      `  \x1b[0m\x1b[38;2;168;168;168mHaiku 5.5 \x1b[0m\x1b[38;5;8mmedium | 7d \x1b[0m\x1b[38;2;168;168;168m15%${gap(158)}(___:___)\x1b[0m`,
     ],
     short: [
       `\x1b[0m\x1b[38;2;136;136;136m${line(186)}\x1b[0m    \x1b[0m\x1b[38;2;168;168;168m.---.\xa0\xa0Y\x1b[0m`,
       `❯\xa0fix it${gap(179)}\x1b[0m\x1b[38;2;168;168;168mY\xa0(\xa0°>°\xa0)\xa0|\x1b[0m`,
       `\x1b[0m\x1b[38;2;136;136;136m${line(186)}\x1b[0m\x1b[38;2;168;168;168m  \\.\`---´./\x1b[0m`,
-      `  \x1b[0m\x1b[38;2;168;168;168mHaiku 5.5 1M \x1b[0m\x1b[38;5;8mmedium | 7d \x1b[0m\x1b[38;2;168;168;168m15%${gap(158)}(___:___)\x1b[0m`,
+      `  \x1b[0m\x1b[38;2;168;168;168mHaiku 5.5 \x1b[0m\x1b[38;5;8mmedium | 7d \x1b[0m\x1b[38;2;168;168;168m15%${gap(158)}(___:___)\x1b[0m`,
     ],
     long: [
       `\x1b[0m\x1b[38;2;136;136;136m${line(96)}\x1b[0m`,
       `❯\xa0please check the list on the settings page and then the one on the profile page too since         \x1b[0m\x1b[38;2;168;168;168m.---.\x1b[0m`,
       `  both of them load twice and nobody has said why that is so far or when it began${gap(16)}\x1b[0m\x1b[38;2;168;168;168mY\xa0(\xa0°>°\xa0)\xa0Y\x1b[0m`,
       `\x1b[0m\x1b[38;2;136;136;136m${line(96)}  \x1b[0m\x1b[38;2;168;168;168m\\.\`---´./\x1b[0m`,
-      `  \x1b[0m\x1b[38;2;168;168;168mHaiku 5.5 1M \x1b[0m\x1b[38;5;8mmedium | 7d \x1b[0m\x1b[38;2;168;168;168m15%${gap(68)}(___:___)\x1b[0m`,
+      `  \x1b[0m\x1b[38;2;168;168;168mHaiku 5.5 \x1b[0m\x1b[38;5;8mmedium | 7d \x1b[0m\x1b[38;2;168;168;168m15%${gap(68)}(___:___)\x1b[0m`,
     ],
     speaking: [
       `${gap(73)}\x1b[0m\x1b[38;2;168;168;168m│ \x1b[0m\x1b[3mChewing cables, feeling          \x1b[0m\x1b[38;2;168;168;168m│\x1b[0m`,
@@ -222,7 +222,7 @@ test("the pet beside the box isn't a draft, and words typed next to it are", () 
       `\x1b[0m\x1b[38;2;136;136;136m${line(96)} \x1b[0m   \x1b[0m\x1b[38;2;168;168;168m.---.\x1b[0m`,
       `\x1b[0m\x1b[38;2;168;168;168m❯\xa0   \x1b[0m \x1b[0m\x1b[38;2;168;168;168m${gap(91)}Y\xa0(\xa0°>°\xa0)\xa0Y\x1b[0m`,
       `\x1b[0m\x1b[38;2;136;136;136m${line(96)} \x1b[0m \x1b[0m\x1b[38;2;168;168;168m\\.\`---´./\x1b[0m`,
-      `  \x1b[0m\x1b[38;2;168;168;168mHaiku 5.5 1M \x1b[0m\x1b[38;5;8mmedium | \x1b[0m\x1b[38;2;168;168;168m17% \x1b[0m\x1b[38;5;8m69K/400K | 7d \x1b[0m\x1b[38;2;168;168;168m16%${gap(53)}(___:___)\x1b[0m`,
+      `  \x1b[0m\x1b[38;2;168;168;168mHaiku 5.5 \x1b[0m\x1b[38;5;8mmedium | \x1b[0m\x1b[38;2;168;168;168m17% \x1b[0m\x1b[38;5;8m69K/400K | 7d \x1b[0m\x1b[38;2;168;168;168m16%${gap(53)}(___:___)\x1b[0m`,
     ],
     narrow: [
       `${gap(16)}\x1b[0m\x1b[38;2;168;168;168m(°>°) \x1b[0m\x1b[3m\x1b[38;2;168;168;168mHi, I'm munching on your cables.\x1b[0m\x1b[38;2;168;168;168m  [-]\x1b[0m`,
@@ -230,7 +230,7 @@ test("the pet beside the box isn't a draft, and words typed next to it are", () 
       `\x1b[0m\x1b[38;2;136;136;136m${line(60)}\x1b[0m`,
       `\x1b[0m\x1b[38;2;168;168;168m❯\xa0\x1b[0m`,
       `\x1b[0m\x1b[38;2;136;136;136m${line(60)}\x1b[0m`,
-      `  \x1b[0m\x1b[38;2;168;168;168mHaiku 5.5 1M \x1b[0m\x1b[38;5;8mmedium | 7d \x1b[0m\x1b[38;2;168;168;168m16%\x1b[0m`,
+      `  \x1b[0m\x1b[38;2;168;168;168mHaiku 5.5 \x1b[0m\x1b[38;5;8mmedium | 7d \x1b[0m\x1b[38;2;168;168;168m16%\x1b[0m`,
     ],
   };
   const words = Object.fromEntries(

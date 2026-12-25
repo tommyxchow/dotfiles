@@ -67,7 +67,7 @@ const under = (
     `${"─".repeat(60)} comment-box ─`,
     "❯ ",
     "─".repeat(74),
-    "  Opus 5.6 1M high | 73% 294K/400K | 5h 42% · 7d 49%",
+    "  Opus 5.6 high | 73% 294K/400K | 5h 42% · 7d 49%",
     "  ⏵⏵ auto mode on · 2 background tasks · esc to interrupt · ↓ to manage",
     "",
     ...rows,

@@ -80,6 +80,10 @@ check "a reset already past is left out" "$(label "$(limits 50 1765999999 40)" u
 window=',"context_window":{"context_window_size":1000000,"total_input_tokens":399600}'
 check "a limit reads as its tokens do" "$(CLAUDE_CODE_AUTO_COMPACT_WINDOW=399600 label "$window" ctxhigh)" "100% 400K/400K"
 check "one just under the window" "$(CLAUDE_CODE_AUTO_COMPACT_WINDOW=999600 label "$window" ctx)" "39% 400K/1M"
+line() { printf '%s' "$1" | env -u HC_TERMINAL_ID CLAUDE_CODE_AUTO_COMPACT_WINDOW=400000 HOME="$S" bash "$here/statusline-command.sh" | sed $'s/\\x1b\\[[0-9;]*m//g'; }
+of() { line '{"model":{"id":"claude-opus-5-6[1m]","display_name":"Opus 5.6 (1M context)"},"effort":{"level":"xhigh"},"context_window":{"context_window_size":1000000'"$1"'}}'; }
+check "the model goes without its window's size" "$(of ',"total_input_tokens":188000')" "Opus 5.6 xhigh | 47% 188K/400K"
+check "before the first answer too" "$(of '')" "Opus 5.6 xhigh"
 
 # Outside Herdr the line starts with where it is, and a long branch keeps its end.
 mkdir "$S/repo"

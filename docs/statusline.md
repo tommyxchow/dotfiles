@@ -1,7 +1,7 @@
 # Statusline
 
 `.claude/statusline-command.sh` is my Claude Code statusline: location as
-`repo:worktree branch`, model with its context window and effort, context in
+`repo:worktree branch`, model with its effort, context in
 tokens over the auto-compact limit, the 5h and 7d rate-limit windows, and
 session cost when it is real money. The
 installer links it and `settings.json` already runs it (see `README.md`), so a
@@ -11,9 +11,9 @@ script.
 ## Output format
 
 ```
-healthy   frosty main | Opus 5.6 1M medium | 30% 120K/400K | 5h 24% 3h 10m · 7d 42%
-worktree  frosty:my-feature feat/add-auth | Opus 5.6 1M medium | 30% 120K/400K | 5h 24% 3h 10m · 7d 42%
-stressed  frosty main | Opus 5.6 1M medium fast | 93% 372K/400K cold | 5h out 1h 48m · 7d 88% 4d 6h | $1.42
+healthy   frosty main | Opus 5.6 medium | 30% 120K/400K | 5h 24% 3h 10m · 7d 42%
+worktree  frosty:my-feature feat/add-auth | Opus 5.6 medium | 30% 120K/400K | 5h 24% 3h 10m · 7d 42%
+stressed  frosty main | Opus 5.6 medium fast | 93% 372K/400K cold | 5h out 1h 48m · 7d 88% 4d 6h | $1.42
 ```
 
 **Every number is "used", so bigger is always worse.** An earlier version
@@ -50,13 +50,13 @@ something wants attention, so it's findable without reading the line.
 - A `--worktree` session names its branch `worktree-<name>`, which would print
   the worktree name twice. That case **drops the branch**, since the place has
   already said it.
-- **`Opus 5.6 1M medium`**: model name and its full context window from
-  `context_window_size`, then effort in gray, from the live `/effort`
+- **`Opus 5.6 medium`**: model name, then effort in gray, from the live `/effort`
   (`low` / `medium` / `high` / `xhigh` / `max`; Ultracode reports as `xhigh`).
-  The window belongs to the model, so it sits with the name and replaces the
-  display name's built-in `(… context)` suffix, which is stripped. Effort is
-  session config, so it sits apart from the numbers that move. A `fast`
-  follows it in fast mode, which bills at a higher rate.
+  The full window is left out, and the display name's `(… context)` suffix
+  with it: auto-compact comes long before it, so the size that matters is the
+  limit after the bar (12/24). Effort is session config, so it sits apart from
+  the numbers that move. A `fast` follows it in fast mode, which bills at a
+  higher rate.
 - **`30% 120K/400K`**: context used, first as a percentage for the quick read,
   in the same shape as the rate-limit windows, then in gray as tokens from
   `total_input_tokens` over the auto-compact limit, the point where the

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Claude Code Statusline
-# Format: [repo:worktree branch |] Model window effort [fast] | N% NK/limit [cold] | 5h N% [reset] · 7d N% [reset] | $cost
+# Format: [repo:worktree branch |] Model effort [fast] | N% NK/limit [cold] | 5h N% [reset] · 7d N% [reset] | $cost
 # The location comes first outside the Herdr desktop app, which shows it in its sidebar.
 # Structure comes from spacing and tier, not color: gray is chrome, orange/red
 # mean attention, and a healthy line carries neither.
@@ -160,7 +160,7 @@ else
 fi
 
 # display_name already carries a "(… context)" suffix on extended-context models;
-# strip it so the size isn't stated twice.
+# strip it, since the count over the limit says the size that matters.
 model="${model% (*)}"
 
 # Current git branch for the session's directory (empty if not a repo). The
@@ -272,14 +272,13 @@ if [ -z "$HC_TERMINAL_ID" ] && [ -n "$name" ]; then
   loc="${loc}${reset}"
 fi
 
-# Segment 2: model with its full context window (Opus 5.6 1M), trailed by
-# effort and fast mode a tier down. The window belongs to the model, so it sits
-# with the name; effort and fast mode are session config, so they sit apart
-# from the numbers that move. Fast mode is named because it bills at a higher
-# rate.
+# Segment 2: model, trailed by effort and fast mode a tier down. Those are
+# session config, so they sit apart from the numbers that move. Fast mode is
+# named because it bills at a higher rate. The full window isn't here, since a
+# conversation is summarized at the limit in segment 3 long before it.
 meta="$effort"
 [ -n "$fast" ] && meta="${meta:+$meta }fast"
-modelseg="${reset}${model}${size:+ $size}${reset}"
+modelseg="${reset}${model}${reset}"
 [ -n "$meta" ] && modelseg="${modelseg} ${muted}${meta}${reset}"
 
 # Segment 3: context used as a percentage of the auto-compact limit, the quick
