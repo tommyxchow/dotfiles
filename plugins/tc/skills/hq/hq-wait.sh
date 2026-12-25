@@ -525,10 +525,16 @@ watch_pid=$!
 run() {
   local to="$1" pid
   shift
-  "$@" >"$to" 2>&1 &
+  # The step notes its own pid, so the checker can stop it even when this shell is
+  # killed outright just now. Then it looks at $halt, since a checker that fired
+  # before that found no pid to stop. Only the small shell inside asks for the pid,
+  # which bash 3.2 can't say itself: were hc started through it, a stop of the whole
+  # tree on Windows would lose track of hc and leave it running.
+  (
+    sh -c 'echo $PPID >"$0"; [ ! -e "$1" ]' "$step" "$halt" || exit 1
+    exec "$@"
+  ) >"$to" 2>&1 &
   pid=$!
-  echo "$pid" >"$step"
-  [ -e "$halt" ] && kill "$pid" 2>/dev/null
   wait "$pid"
 }
 deadline=$((SECONDS + total))

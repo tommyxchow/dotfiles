@@ -88,6 +88,16 @@ echo "$PPID $1" >>"$STUB/pauses"
 [ "$1" = 5 ] || set -- 0.1
 exec "$REAL_SLEEP" "$1"
 EOF
+# The shell a step starts in. While $STUB/slow-step is there it gets going only once the checker has fired.
+cat >"$stub/bin/sh" <<'EOF'
+#!/bin/bash
+if [ -f "$STUB/slow-step" ] && [ "$1" = -c ]; then
+  rm -f "$STUB/slow-step"
+  for _ in $(seq 300); do [ ! -e "$4" ] || break; "$REAL_SLEEP" 0.1; done
+  [ -e "$4" ] && : >"$STUB/step-was-slow"
+fi
+exec "$REAL_SH" "$@"
+EOF
 # How long the computer has gone untouched, on either system: $STUB/untouched
 # seconds, or none when that file is missing. Each look is counted.
 cat >"$stub/bin/powershell.exe" <<'EOF'
@@ -115,9 +125,9 @@ cat >"$stub/bin/pmset" <<'EOF'
 [ -f "$STUB/battery" ] && echo " sleep                10" && exit
 echo " sleep                $(cat "$STUB/sleep" 2>/dev/null || echo 1 "(sleep prevented by powerd, caffeinate)")"
 EOF
-chmod +x "$stub/bin/slow-steps" "$stub/bin/sleep" "$stub/bin/hc" "$stub/bin/powershell.exe" "$stub/bin/ioreg" "$stub/bin/powercfg.exe" "$stub/bin/reg.exe" "$stub/bin/pmset"
-real_path="$PATH" REAL_SLEEP=$(command -v sleep)
-export REAL_SLEEP
+chmod +x "$stub/bin/sh" "$stub/bin/slow-steps" "$stub/bin/sleep" "$stub/bin/hc" "$stub/bin/powershell.exe" "$stub/bin/ioreg" "$stub/bin/powercfg.exe" "$stub/bin/reg.exe" "$stub/bin/pmset"
+real_path="$PATH" REAL_SLEEP=$(command -v sleep) REAL_SH=$(command -v sh)
+export REAL_SLEEP REAL_SH
 # hq-wait.sh knows how to ask only Windows and a Mac, where Herdr runs. On Linux it's tested as on a Mac.
 [ "$(uname -s)" != Linux ] || { printf '#!/bin/bash\necho Darwin\n' >"$stub/bin/uname"; chmod +x "$stub/bin/uname"; }
 export STUB="$stub" PATH="$stub/bin:$PATH" HQ_WATCH_EVERY=1 HQ_IDLE_GRACE=1 HQ_IDLE_CONFIRM=1 HC_TERMINAL_ID=t4r HOME="$tmp/home"
@@ -128,7 +138,7 @@ autopilot="$HOME/.local/state/hq/autopilot"
 mkdir -p "${handoff%/*}" "$log" "$HOME/.config/herdr-app"
 
 reset() {
-  rm -f "$stub"/news "$stub"/code "$stub"/hc.pid "$stub"/hc.args "$stub"/starts "$stub"/fg "$stub"/ls "$stub"/ls-fails "$stub"/on-ls "$stub"/next "$stub"/count "$stub"/idle "$stub"/news-once "$stub"/untouched "$stub"/looks "$stub"/checks "$stub"/pauses "$stub"/on-pause "$stub"/side "$stub"/side-asked "$HOME/.local/state/hq/side" "$autopilot" "$HOME/.local/state/hq/session-id" "$handoff" "$HOME/.local/state/hq/ended" "$HOME/.local/state/hq/answers-told" "$log"/*.jsonl "$HOME/.config/herdr-app/shared.json"
+  rm -f "$stub"/news "$stub"/code "$stub"/hc.pid "$stub"/hc.args "$stub"/starts "$stub"/fg "$stub"/ls "$stub"/ls-fails "$stub"/on-ls "$stub"/next "$stub"/count "$stub"/idle "$stub"/news-once "$stub"/untouched "$stub"/looks "$stub"/checks "$stub"/pauses "$stub"/on-pause "$stub"/slow-step "$stub"/step-was-slow "$stub"/side "$stub"/side-asked "$HOME/.local/state/hq/side" "$autopilot" "$HOME/.local/state/hq/session-id" "$handoff" "$HOME/.local/state/hq/ended" "$HOME/.local/state/hq/answers-told" "$log"/*.jsonl "$HOME/.config/herdr-app/shared.json"
   unset HQ_WAIT_INNER HQ_WAIT_TOTAL HQ_AWAY_AFTER CLAUDE_CODE_SESSION_ID
   export HQ_IDLE_GRACE=1 HQ_IDLE_CONFIRM=1
 }
@@ -452,6 +462,17 @@ printf '%s\n' "$out" | grep -q dotfiles-edits && { echo "FAIL  a child that didn
 [ $(($(date +%s) - start)) -lt 60 ] || { echo "FAIL  the moved child took $(($(date +%s) - start))s to end the wait"; failed=1; }
 within 30 gone "$(cat "$stub/hc.pid")" || { echo "FAIL  the silent wait is still running"; failed=1; }
 
+# The checker can fire while a wait is still starting, with no pid of it to stop yet.
+reset
+children t7g stuck-watch 1 working >"$stub/ls"
+children t7g stuck-watch 2 done >"$stub/next"
+touch "$stub/slow-step"
+echo '[ -f "$STUB/slow-step" ] || [ ! -f "$STUB/next" ] || mv "$STUB/next" "$STUB/ls"' >"$stub/on-ls"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "a child that moves while the wait is still starting ends it" 0 "^reason: moved$" "$code" "$out"
+[ -e "$stub/step-was-slow" ] || { echo "FAIL  the checker never fired during the start"; failed=1; }
+[ ! -e "$stub/hc.pid" ] || { echo "FAIL  a wait the checker had ended started all the same"; failed=1; }
+
 reset
 children t7g stuck-watch 1 working >"$stub/ls"
 (within 30 started; children t7g stuck-watch 1 blocked >"$stub/ls") &
@@ -579,6 +600,33 @@ within 30 started
 kill -9 "$wrapper"
 wait "$wrapper" 2>/dev/null
 within 30 gone "$(cat "$stub/hc.pid")" || { echo "FAIL  killing the wrapper outright left its wait running"; failed=1; }
+
+# Windows can end the wrapper with all it started at once, checker included. That reaches a real program like hc only while
+# each process on the way down to it is still there, so here hc is one: node under its name.
+if command -v taskkill >/dev/null; then
+  reset
+  mkdir -p "$stub/native"
+  cp "$(cygpath "$(node -p process.execPath)")" "$stub/native/hc.exe"
+  cat >"$stub/native/hc.cjs" <<'EOF'
+const { appendFileSync } = require("node:fs"), { basename } = require("node:path");
+if (basename(process.execPath) === "hc.exe") {
+  const asked = basename(process.argv[1]);
+  if (asked === "ls") console.log('{"terminals":[{"address":"t7w","name":"busy","parent":"t4r","state":"live","status":"working","turn":0}]}');
+  if (asked === "get") console.log('{"foreground":{"pid":100}}');
+  if (asked !== "wait") process.exit();
+  appendFileSync(`${process.env.STUB}/hc.pid`, String(process.pid));
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 180_000);
+}
+EOF
+  ended() { ! tasklist //FI "PID eq $1" //NH | grep -q '^hc\.exe'; }
+  NODE_OPTIONS="--require \"$(cygpath -m "$stub/native/hc.cjs")\"" PATH="$stub/native:$PATH" bash "$hq/hq-wait.sh" >/dev/null &
+  wrapper=$!
+  within 60 started
+  ended "$(cat "$stub/hc.pid")" && { echo "FAIL  the real program that stands in for hc never ran"; failed=1; }
+  taskkill //T //F //PID "$(cat "/proc/$wrapper/winpid")" >/dev/null
+  wait "$wrapper" 2>/dev/null
+  within 30 ended "$(cat "$stub/hc.pid")" || { echo "FAIL  ending the wrapper with all it started left its wait running"; failed=1; taskkill //F //PID "$(cat "$stub/hc.pid")" >/dev/null; }
+fi
 
 reset
 export HQ_WAIT_INNER=1
