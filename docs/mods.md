@@ -214,6 +214,9 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **"Close finished" on the sidebar's Nothing new heading is `finished.js` and `finish.mjs` in `tc-side`.** The script judges and closes, and
   the other draws. The reasons a session stays open are `WHY` in `shared/session-stands.js`, and what counts as finished is in the header of `finish.mjs`,
   which asks as `finished-workers.sh` in the `hq` skill does, so a change to one is worth making in both. Try it on sessions you start in a private window.
+- **"Cloud" is the Claude Code sessions that run in the cloud**, over the reviews. `bin/cloud-sessions.mjs` has where it's known from, and `cloud.js` in `tc-side` asks it
+  once a minute while the window shows. No script can ask how one stands, so that is what a session here last saw with `ListAgents`, and never said as if it were now.
+  Try it with `node herdr-app/photos-demo.mjs cloud heavy > <dir>/home/mods/tc-side/cloud.mjs`.
 - **"Reviews" is the pull requests that ask for you or your team**, in the sidebar and on Home, from
   every GitHub `gh` is signed in to. `reviews.mjs` in `tc-side` asks, once every two minutes and only to read, `reviews.js`
   there keeps the answer, and `shared/review-card.js` has the row's words and the card for both places. A GitHub Enterprise
@@ -589,7 +592,7 @@ export default {
 Every part can be left out. To change something:
 
 - **A doc kind:** `kinds`. The colors are lime, green, yellow, purple, teal and gray, and lime is the one no kind of ours has. `many` is its plural where an s isn't enough.
-- **A section you don't want:** `hide`. In the sidebar: `reviews`, `prs` (your pull requests), `pushes` (failed pushes), `folder`
+- **A section you don't want:** `hide`. In the sidebar: `cloud`, `reviews`, `prs` (your pull requests), `pushes` (failed pushes), `folder`
   (not pushed yet), `activity`. On Home: `asked`, `reviews`, `loose` (work with no agent), `shipped`, `today`, `wrong`, `docs`,
   `decided`, `repos`, `commits`. What needs you and the agents always show, and Spaces once there are two or another computer.
 - **A panel of your own:** a folder `herdr-app/mods/<name>` with a `main.js` and a `mod.json` of `{ "place": "none" }`, then its name

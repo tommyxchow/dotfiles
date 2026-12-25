@@ -1,0 +1,154 @@
+// The Claude Code sessions that run in the cloud, under the agents of this computer (sections.js draws them). bin/cloud-sessions.mjs has
+// where it's known from: how one stands is only what an open session last saw, so a row never says it stands so now, and its card
+// says when that was. With none there's nothing to see, and one that finished leaves by itself.
+
+import { appHome, exec, window } from "herdr";
+import { warn } from "./tc.js";
+import { agentCard } from "./shared/agent-card.js";
+import { clock, dayAt, duration } from "./shared/format.js";
+import { HARNESSES } from "./shared/harness.js";
+import { ICON } from "./shared/look.js";
+import { programMark } from "./shared/program-mark.js";
+import { bare } from "./shared/titles.js";
+
+export const CLOUD = { id: "cloud", name: "Cloud", says: "Claude Code sessions that run in the cloud" };
+export const CLOUD_ICON = "mods/tc-side/cloud.svg";
+// The script reads only what was added to a few files, and asks GitHub at most every three minutes by itself.
+const EVERY_MS = 60_000,
+  TICK_MS = 5000,
+  // Past what the script gives gh, which may be renewing your sign-in.
+  LOOK_MS = 5 * 60_000,
+  // A change waits while the pointer is on the rows, as in reviews.js.
+  HOLD_MS = 30_000,
+  KEPT = "cloud";
+
+export const isCloud = (row) => Boolean(row.cloud);
+export const waitsOnYou = (row) => row.state === "needs";
+
+const ago = (at, now) => (now - at < 60_000 ? "just now" : `${duration(now - at, { words: true })} ago`);
+// At a row's end: that it needs you, else how long it has run, short so it reads as that. Nothing for one that wasn't started from here.
+export const cloudSays = (row, now = Date.now()) =>
+  waitsOnYou(row) ? "Needs you" : row.started ? duration(now - row.started) : "";
+// Under it, once it has pushed anything.
+export const pushSays = ({ push }, now = Date.now()) => (push ? `Pushed ${ago(push.at, now)}` : null);
+
+// Its session's own icon, as an agent of this computer has.
+export const cloudMark = () => programMark(HARNESSES.claude, ICON);
+
+// How it stood when an open session last looked, as the line under the card's title.
+const sawOf = ({ state, seen, opened }) => {
+  if (opened) return "You opened it since it asked for you";
+  if (state) return `${state === "needs" ? "Needed you" : "Was running"} when last seen at ${clock(seen)}`;
+  return seen ? "It pushed since a session last looked" : "Nobody has looked at how it stands yet";
+};
+
+export function cloudCard(t, row, now = Date.now()) {
+  const { id, name, goal, repo, started, push, pr } = row,
+    title = push && bare(push.title);
+  return agentCard(t, {
+    id,
+    name,
+    icon: cloudMark(),
+    state: waitsOnYou(row) ? "blocked" : "idle",
+    when: sawOf(row),
+    task: goal || null,
+    note: repo ? `in ${repo.repo}` : started ? null : "Not started from here, so it opens the full list",
+    work: [
+      started && {
+        icon: "mods/tc-docs/history.svg",
+        color: t.muted,
+        says: `Started ${dayAt(started, { now })}, ${ago(started, now)}`,
+      },
+      push && {
+        icon: "mods/tc-side/git-commit.svg",
+        color: t.muted,
+        // A pull request of one commit has its title, which is said once.
+        says: `${pushSays(row, now)}${pr && bare(pr.title) === title ? "" : `: ${title}`}`,
+        url: push.url,
+      },
+      pr && {
+        icon: `mods/tc-side/git-pull-request${pr.draft ? "-draft" : ""}.svg`,
+        color: t.muted,
+        says: `#${pr.number} ${bare(pr.title)}`,
+        url: pr.url,
+      },
+    ].filter(Boolean),
+  });
+}
+
+export class Cloud {
+  // `isHeld` is whether the pointer is on the rows.
+  constructor(cx, persist, isHeld = () => false) {
+    this.isHeld = isHeld;
+    this.at = 0;
+    this.opened = new Map(); // When you last opened each from here.
+    try {
+      this.found = JSON.parse(localStorage.getItem(KEPT)) ?? [];
+    } catch {
+      this.found = [];
+    }
+    if (!Array.isArray(this.found)) this.found = [];
+    if (!persist) return;
+    cx.timer.every(TICK_MS, (cx) => this.tick(cx));
+    this.tick(cx);
+  }
+
+  // One you've opened since the look that says it needs you may have its answer, so it's quiet until the next look says.
+  get rows() {
+    return this.found.map((one) => {
+      const id = `cloud-${one.id ?? one.ref}`,
+        opened = one.state === "needs" && this.opened.get(id) > one.seen;
+      return { ...one, id, cloud: true, state: opened ? null : one.state, opened };
+    });
+  }
+  opens({ id }, now = Date.now()) {
+    this.opened.set(id, now);
+  }
+
+  tick(cx, now = Date.now()) {
+    if (this.next && (!this.isHeld() || now - this.next.at > HOLD_MS)) this.take(cx);
+    const ages = this.rows.map((row) => [cloudSays(row, now), pushSays(row, now)]).join();
+    if (ages !== this.ages) {
+      if (this.ages !== undefined) cx.notify();
+      this.ages = ages;
+    }
+    if (this.asking || !window()?.visible || (now >= this.at && now - this.at < EVERY_MS)) return;
+    this.asking = true;
+    this.at = now;
+    cx.spawn(async (cx) => {
+      try {
+        const said = await this.look();
+        if (!said) return;
+        this.next = { at: Date.now(), said };
+        if (!this.isHeld()) this.take(cx);
+      } finally {
+        this.asking = false;
+      }
+    });
+  }
+  // Draws again only for what a row or its card says.
+  take(cx) {
+    const { said } = this.next,
+      same = JSON.stringify(said) === JSON.stringify(this.found);
+    this.next = null;
+    if (same) return;
+    this.found = said;
+    this.ages = undefined;
+    localStorage.setItem(KEPT, JSON.stringify(said));
+    cx.notify();
+  }
+
+  async look() {
+    const r = await exec("node", [`${appHome()}/mods/tc-side/cloud.mjs`], { timeout: LOOK_MS }).catch((err) =>
+      warn("node cloud.mjs", err),
+    );
+    if (!r) return null;
+    if (r.code !== 0) return warn("cloud.mjs", r.stderr.trim().split("\n")[0]);
+    try {
+      const { sessions } = JSON.parse(r.stdout);
+      return Array.isArray(sessions) ? sessions : null;
+    } catch (err) {
+      return warn("cloud.mjs output", err);
+    }
+  }
+}

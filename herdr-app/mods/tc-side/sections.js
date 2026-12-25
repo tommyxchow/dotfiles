@@ -1,4 +1,4 @@
-// What comes under the agents: teammates' pull requests that wait for your review (reviews.js), work on its way out that
+// What comes under the agents: sessions that run in the cloud (cloud.js), teammates' pull requests that wait for your review (reviews.js), work on its way out that
 // is no agent's here (pipeline.js, work.js), like your own open pull requests, and Activity, with today's of what
 // shipped, got decided, went wrong or is ready to read. None needs HQ: any session's closing message is in the activity
 // log (shared/activity.js), and the Docs page has all of it. A section isn't drawn with nothing in it.
@@ -7,6 +7,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { home, readTextFile, run, window } from "herdr";
 import {
+  DOT_PX,
   GAP,
   HEADING_BOTTOM,
   HEADING_TOP,
@@ -22,6 +23,7 @@ import {
 import { COLUMN, answeredCard, cardIcon, cardTop } from "./shared/inbox-cards.js";
 import { Pipeline, countsOf, isPending, spelled, stateOf, stepsFor, wordsOf } from "./pipeline.js";
 import { Reviews } from "./reviews.js";
+import { CLOUD, Cloud, cloudCard, cloudMark, cloudSays, isCloud, pushSays, waitsOnYou } from "./cloud.js";
 import { isOnlyHere, onHome, saysOf, whyOf } from "./only-here.js";
 import { Work, hueName, hueOf, linesOf, ofToday } from "./work.js";
 import { dayOf } from "./shared/activity.js";
@@ -57,7 +59,7 @@ import { CARD_SIDE, CardParts, HoverCards, tooLong } from "./shared/hover-card.j
 import { agentCard } from "./shared/agent-card.js";
 import { imageCopier } from "./shared/doc-images.js";
 import { drawn, finder, fitted, opens } from "./shared/saved-picture.js";
-import { stateColor, stepState } from "./shared/work-states.js";
+import { stateColor, stateMark, stepState } from "./shared/work-states.js";
 import { tookLine } from "./shared/took-view.js";
 import { figures } from "./shared/figures.js";
 import { LINKS, linkKey } from "./shared/links.js";
@@ -117,13 +119,16 @@ const PICTURED = 400;
 // How many rows of a section show before the rest are a press away: a morning's worth of reviews, with your own work still
 // in sight under them, and what Activity had since you last looked.
 // A tall window has room for more of Activity (`fits`), and never shows fewer than this.
-const MOST = { [REVIEWS.id]: 5, activity: 7 };
+const MOST = { [CLOUD.id]: 5, [REVIEWS.id]: 5, activity: 7 };
 // How many rows of a longer one in sight are enough for Home to leave it to this list.
 const FEW = 3;
 // What `<section>.all` holds while a section shows all of its rows. Activity's is the day, so each one starts short.
 const allOf = (id) => (id === "activity" ? String(dayOf(Date.now())) : "true");
 // A push or run that failed has a second line, and room under it.
 const FAILED_TALL = ROW + 20 + 6;
+// The same for a cloud session's last push.
+const PUSHED_TALL = ROW + 18 - 3 + 6;
+const tallOf = (row) => (row.failure ? FAILED_TALL : isCloud(row) && row.push ? PUSHED_TALL : ROW);
 // How much of the list its headings take at most, the one over it and the ones under it together, since the rows matter more.
 const KEPT_SHARE = 1 / 3;
 // How much of the list `count` headings at its bottom take, with the same space over the first and under the last as a
@@ -151,7 +156,18 @@ const nowOf = ({ state }) => stepState(isPending(state) ? "waiting" : null, stat
 
 // A pull request's number is in its card. One that waits for you says for how long.
 const isReview = (row) => Boolean(row.asked);
-const standsOf = (row) => (isReview(row) ? waitSays(row) : row.number ? stateOf(row.state).says : wordsOf(row));
+const standsOf = (row) =>
+  isCloud(row) ? cloudSays(row) : isReview(row) ? waitSays(row) : row.number ? stateOf(row.state).says : wordsOf(row);
+// What of a cloud session fits at its name's right: the words at the row's end, and the project it's in. Each row has its own room, since a
+// short name leaves some in a narrow sidebar.
+function cloudFits(row, place, width) {
+  const name = textPx(row.name, TEXT),
+    words = textPx(cloudSays(row), TEXT),
+    room = width - SIDES_PX - INDENT_PX - 2 * GAP - ICON - (waitsOnYou(row) ? DOT_PX + 2 : 0),
+    // They never cut a name that has room without them.
+    says = words > 0 && room - words >= (name > room ? NAME_LEAST : name);
+  return { says, place: Boolean(place) && room - (says ? words : 0) - textPx(place, TEXT) - GAP >= name };
+}
 const roomFor = (rows, width) =>
   width - SIDES_PX - INDENT_PX - 2 * GAP - ICON - Math.max(...rows.map((row) => textPx(standsOf(row), TEXT))) >=
   NAME_LEAST;
@@ -195,6 +211,11 @@ export class Sections {
       cx,
       persist,
       () => this.motion?.has("reviews-more") || [this.cards, this.within].some((cards) => cards?.over.size > 0),
+    );
+    this.cloud = new Cloud(
+      cx,
+      persist,
+      () => this.motion?.has("cloud-more") || [this.cards, this.within].some((cards) => cards?.over.size > 0),
     );
     if (!persist) return;
     takeOver("sections", this, ["kept", "form", "fit"], ["heights", "whole"]);
@@ -247,10 +268,13 @@ export class Sections {
     tell(LINKS, known);
   }
 
-  // The lists of one line each, in order: the reviews, then the work, without what a copy of this repo hides.
+  // The lists of one line each, in order: the cloud's sessions, since they're agents too, the reviews, then the work, without what a
+  // copy of this repo hides.
   groups() {
-    const { rows } = this.reviews;
+    const { rows } = this.reviews,
+      cloud = this.cloud.rows;
     return [
+      ...(cloud.length ? [{ ...CLOUD, rows: cloud }] : []),
       ...(rows.length ? [{ ...REVIEWS, tip: this.reviews.tip(), rows }] : []),
       ...grouped(this.work.loose),
     ].filter(({ id }) => !hides(id));
@@ -263,7 +287,7 @@ export class Sections {
   // How much of it there's to act on or wait for, for the folded sidebar's counts, where it's beside the agents'.
   counts() {
     const rows = this.groups()
-        .filter(({ id }) => id !== REVIEWS.id)
+        .filter(({ id }) => id !== REVIEWS.id && id !== CLOUD.id)
         .flatMap((group) => group.rows)
         .filter((row) => stateOf(row.state).folded),
       wrong = rows.filter((row) => stateOf(row.state).loud && !isOn(row)).length;
@@ -295,7 +319,7 @@ export class Sections {
         return [
           ...shown.map((row) =>
             this.own(t, `work-${row.id}`, (t) => this.loosely(t, row, fits, width), {
-              tall: row.failure ? FAILED_TALL : ROW,
+              tall: tallOf(row),
               // One that failed says who's on it, which changes with no word of it in the row.
               look: row.failure
                 ? null
@@ -305,6 +329,7 @@ export class Sections {
                     this.clicks.says(row.id),
                     fits,
                     isShown(row),
+                    isCloud(row) && [pushSays(row), this.cloudIn(row), width],
                   ]),
             }),
           ),
@@ -382,6 +407,7 @@ export class Sections {
   // session at the row's end. The rest is in its card.
   loosely(t, row, fits, width) {
     if (row.failure) return this.failed(t, row);
+    if (isCloud(row)) return this.cloudRow(t, row, width);
     const { icon, loud } = isReview(row) ? { icon: REVIEW_ICON } : stateOf(row.state),
       clicked = this.clicks.says(row.id),
       plain = plainly(row, width),
@@ -463,6 +489,86 @@ export class Sections {
               { beside: true },
             ),
       );
+  }
+
+  // For the folded sidebar: how many sessions the cloud has, and how many of them wait on you.
+  inCloud() {
+    const rows = this.groups().find(({ id }) => id === CLOUD.id)?.rows ?? [];
+    return { all: rows.length, needs: rows.filter(waitsOnYou).length };
+  }
+
+  // The project a cloud session is in, where its list's rows don't all share it.
+  cloudIn(row) {
+    const { rows } = this.cloud,
+      usual = usualIn(
+        this,
+        CLOUD.id,
+        rows.map(({ repo }) => projectIn({ repo: repo?.repo })),
+      );
+    return row.repo ? inRepo({ repo: row.repo.repo }, true, usual) : "";
+  }
+
+  // A session in the cloud: its name and how long it has run, and its last push under that. A press opens it in the browser. One that
+  // waits on you has the dot an agent has for it, which says so too where the words have no room.
+  cloudRow(t, row, width) {
+    const id = `work-${row.id}`,
+      needs = waitsOnYou(row),
+      clicked = this.clicks.says(row.id),
+      pushed = pushSays(row),
+      place = this.cloudIn(row),
+      fits = cloudFits(row, place, width);
+    const el = v_flex()
+      .id(id)
+      .px(8)
+      .pb(pushed ? 6 : 0)
+      .rounded(lookOf(t).corner)
+      .cursor_pointer()
+      .map(lights(t, id))
+      .on_click((_e, cx) => {
+        this.cards.hide(cx);
+        this.cloud.opens(row);
+        this.clicks.press(row, cx, goTo);
+        this.cards.redraw(cx);
+      })
+      .child(
+        h_flex()
+          .h(ROW)
+          .gap(GAP)
+          .items_center()
+          .child(cloudMark())
+          .child(
+            h_flex()
+              .flex_1()
+              .min_w(0)
+              .gap(4)
+              .child(line(row.name).min_w(0))
+              .when(fits.place && !clicked, (e) => e.child(line(place).flex_none().text_color(lookOf(t).faint))),
+          )
+          .when((needs || fits.says) && !clicked, (e) =>
+            e.child(
+              h_flex()
+                .flex_none()
+                .gap(6)
+                .items_center()
+                .children(needs ? [stateMark(t, "blocked")] : [])
+                .children(fits.says ? [line(cloudSays(row)).text_color(needs ? t.foreground : lookOf(t).faint)] : []),
+            ),
+          )
+          .when(Boolean(clicked), (e) => e.child(line(clicked).flex_none().text_color(lookOf(t).faint)))
+          .child(h_flex().w(ICON).flex_none().justify_center().child(outArrow(t))),
+      )
+      .when(Boolean(pushed), (e) =>
+        e.child(
+          line(pushed)
+            .mt(-3)
+            .pl(ICON + GAP)
+            .text_color(lookOf(t).faint),
+        ),
+      );
+    return div()
+      .id(`work-row-${row.id}`)
+      .flex_none()
+      .child(this.within ? el : this.cards.card(id, t, el, () => cloudCard(t, row), { beside: true }));
   }
 
   // Every failure there's a card for, to know why before one is opened: the rows', and today's in the log.
@@ -790,8 +896,12 @@ export class Sections {
     if (id !== "activity") {
       // One nobody has is still told while its row is out of sight.
       const isLeft = (closed || copy) && this.saying(id).rows?.some((row) => row.failure && !isOn(row)),
-        mark = isLeft ? svg(stateOf("failed").icon).size(ICON).flex_none().text_color(t.wrong) : null;
-      return heading(t, id, name, { label: t.muted, count, closed, onClick, copy, mark }).map(
+        mark = isLeft ? svg(stateOf("failed").icon).size(ICON).flex_none().text_color(t.wrong) : null,
+        // Out of sight it counts only those that need you, as the Inbox's red number does.
+        needs =
+          closed || copy ? (this.saying(id).rows ?? []).filter((row) => isCloud(row) && waitsOnYou(row)).length : 0,
+        counts = needs ? { count: needs, color: t.foreground, dot: true } : { count };
+      return heading(t, id, name, { label: t.muted, ...counts, closed, onClick, copy, mark }).map(
         tipOn(t, `section-${id}${copy}`, live && (tip ? { title: says, under: tip } : says)),
       ); // It can be in the list too.
     }

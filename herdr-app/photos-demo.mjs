@@ -2,8 +2,8 @@
 // and nothing real is ever in one. Run: node photos-demo.mjs <empty folder>
 //
 // It holds docs of each kind, and a repo with a change of each kind in it. With
-// `parts`, `heavy` or `few` and the same folder it adds what those sets of photos.sh need. With `reviews <set>`, `pushes <set>` or `why` it prints a stand-in
-// for tc-side's reviews.mjs, badge.mjs or failure.mjs, whose answer is made up, so your own pull requests are never asked for or in a photo. The sessions in it
+// `parts`, `heavy` or `few` and the same folder it adds what those sets of photos.sh need. With `reviews <set>`, `cloud <set>`, `pushes <set>` or `why` it prints a stand-in
+// for tc-side's reviews.mjs, cloud.mjs, badge.mjs or failure.mjs, whose answer is made up, so your own pull requests are never asked for or in a photo. The sessions in it
 // are stand-ins.mjs.
 
 import { execFileSync } from "node:child_process";
@@ -472,6 +472,59 @@ function reviews(set) {
   );
 }
 
+// The sessions in the cloud: one that waits on you, one that has pushed and one that only runs, and with `heavy` more than are shown.
+function cloud(set) {
+  const now = Date.now(),
+    MIN = 60_000;
+  const one = (name, goal, minutes, more = {}) => ({
+    id: `session_${name}`,
+    name,
+    title: name,
+    goal,
+    started: now - minutes * MIN,
+    repo: { host: "example.com", owner: "example", repo: "shop" },
+    url: "https://example.com/code",
+    state: "running",
+    since: now - minutes * MIN,
+    seen: now - 6 * MIN,
+    push: null,
+    pr: null,
+    ...more,
+  });
+  const push = { at: now - 12 * MIN, title: "feat(search): rank exact names first", url: "https://example.com/c" };
+  const few = [
+    one("refund-email", "A refund sends its email once", 38, { state: "needs" }),
+    one("search-order", "The search finds an exact name first", 95, {
+      push,
+      pr: { number: 236, title: "feat(search): rank exact names first", url: "https://example.com/p", draft: true },
+    }),
+    one("type-check", "The type check runs in half the time", 7, {
+      repo: { host: "example.com", owner: "example", repo: "billing" },
+    }),
+  ];
+  const heavy = Array.from({ length: 12 }, (_, i) =>
+    one(
+      `cloud-session-${i}`,
+      "The customer's email address keeps its place in every list it's shown in",
+      900 - i * 60,
+      {
+        ...(i < 2 && { state: "needs" }),
+        ...(i % 3 === 0 && { push }),
+        ...(i === 3 && {
+          id: null,
+          ref: "a1",
+          name: "Investigate why the customer email address verification banner flickers",
+          goal: null,
+          started: null,
+          repo: null,
+        }),
+      },
+    ),
+  );
+  const sessions = { few: [], heavy }[set] ?? few;
+  console.log(`console.log(${JSON.stringify(JSON.stringify({ at: now, sessions }))});`);
+}
+
 // Stand-ins for tc-side/badge.mjs and failure.mjs, since GitHub is never asked here: the real one's answer, with a push to main and a
 // pull request that failed, and why.
 const RUNS = "https://github.com/example/shop/actions/runs",
@@ -515,6 +568,7 @@ const whyFailed = () =>
 
 const [first, state] = process.argv.slice(2);
 if (first === "reviews") reviews(state);
+else if (first === "cloud") cloud(state);
 else if (first === "pushes") pushes(state);
 else if (first === "why") whyFailed();
 else if (first === "parts") addParts(state);

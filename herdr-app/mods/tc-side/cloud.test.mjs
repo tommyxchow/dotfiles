@@ -1,0 +1,202 @@
+// The sessions that run in the cloud, as the sidebar lists them. What's known of them is bin/cloud-sessions.mjs's, with tests of its own.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { host, loadMod, find, findAll, text, focus_handle, nested, style } from "../../test/fake-host.mjs";
+
+const MIN = 60_000;
+const session = (name, minutes, more = {}) => ({
+  id: `session_${name}`,
+  name,
+  title: name,
+  goal: "The list keeps its place",
+  started: Date.now() - minutes * MIN - 1000,
+  repo: { host: "github.com", owner: "me", repo: "shop" },
+  url: `https://claude.ai/code/session_${name}`,
+  state: "running",
+  since: Date.now() - minutes * MIN,
+  seen: Date.now() - 5 * MIN,
+  push: null,
+  pr: null,
+  ...more,
+});
+const push = { at: Date.now() - 12 * MIN - 1000, title: "fix(list): keep the place", url: "https://x/c" };
+
+async function sidebar({ kept = [], says = () => kept, width = 362, storage = {} } = {}) {
+  const opened = [],
+    asks = [],
+    after = [];
+  host.reset({
+    props: { part: "agents" },
+    sidebarWidth: width,
+    spaces: [{ id: "s1", name: "app", tabs: [{ id: "t1", name: "1" }] }],
+    terminals: [],
+    agents: [],
+    localStorage: { cloud: JSON.stringify(kept), ...storage },
+    exec: async (_node, args) => {
+      if (!args[0].endsWith("/cloud.mjs")) return new Promise(() => {});
+      asks.push(args);
+      const said = says();
+      return said?.code ? said : { code: 0, stdout: JSON.stringify({ at: 1, sessions: said }), stderr: "" };
+    },
+  });
+  const cx = {
+    new: (View, props) => nested(View, props, cx),
+    focus_handle,
+    timer: { every() {}, after: (_ms, fn) => after.push(fn) },
+    notify() {},
+    stop_propagation() {},
+    open_url: (url) => opened.push(url),
+    sleep: () => new Promise(() => {}),
+    spawn: (fn) => void fn(cx),
+  };
+  const { default: SheetSide } = await loadMod("tc-side/main.js"),
+    side = new SheetSide();
+  side.init(null, cx);
+  const settle = async () => {
+      for (let i = 0; i < 6; i++) await new Promise((resolve) => setImmediate(resolve));
+    },
+    row = (id) => find(side.render(cx), id);
+  await settle();
+  const its = { ...cx, redraws: 0, notify: () => its.redraws++, spawn: (fn) => void fn(its) };
+  return {
+    side,
+    cx,
+    its,
+    row,
+    opened,
+    asks,
+    whole: () => text(side.render(cx)),
+    card: (id) => {
+      side.render(cx);
+      for (const fn of after.splice(0)) fn(cx);
+      row(`row-work-${id}`).handlers.on_hover(true, cx);
+      for (const fn of after.splice(0)) fn(cx);
+      return text(row(`work-${id}-inside`));
+    },
+    names: () =>
+      findAll(side.render(cx), (n) => /^work-row-cloud-/.test(n.elementId ?? "")).map((n) =>
+        n.elementId.slice("work-row-cloud-session_".length),
+      ),
+    tick: async (now) => {
+      side.sections.cloud.tick(its, now);
+      await settle();
+    },
+  };
+}
+
+test("a row says what it is, how long it has run and its last push, and a press opens it in the browser", async () => {
+  const { row, opened, card, cx } = await sidebar({ kept: [session("lists", 42, { push }), session("types", 7)] });
+  assert.equal(text(row("section-cloud")), "Cloud2");
+  assert.equal(text(row("work-cloud-session_lists")), "lists42mPushed 12 minutes ago");
+  assert.equal(text(row("work-cloud-session_types")), "types7m", "nothing pushed takes no line");
+  const said = card("cloud-session_lists");
+  for (const words of [
+    "The list keeps its place",
+    "in shop",
+    "Pushed 12 minutes ago: Keep the place",
+    "Was running when last seen at ",
+  ])
+    assert.ok(said.includes(words), `${words}: ${said}`);
+  row("work-cloud-session_lists").handlers.on_click({}, cx);
+  assert.deepEqual(opened, ["https://claude.ai/code/session_lists"]);
+  assert.match(text(row("work-cloud-session_lists")), /Opening…/);
+});
+
+test("the card says a title once when the pull request has the commit's, and that one wasn't started from here", async () => {
+  const pr = { number: 7, title: push.title, url: "https://x/p", draft: true },
+    alone = session("web", 0, { id: null, ref: "a1", goal: null, started: null, repo: null });
+  const { card, row } = await sidebar({ kept: [session("lists", 42, { push, pr }), alone] });
+  assert.match(card("cloud-session_lists"), /Pushed 12 minutes ago#7 Keep the place/);
+  assert.equal(text(row("work-cloud-a1")), "web", "nobody knows how long it has run");
+  assert.match(card("cloud-a1"), /Not started from here/);
+});
+
+test("with none there's no group", async () => {
+  assert.doesNotMatch((await sidebar()).whole(), /Cloud/);
+});
+
+test("one that waits on you has its dot however narrow it is, and over its folded heading", async () => {
+  const kept = [session("a-name-that-is-long", 42, { state: "needs" }), session("types", 7)],
+    narrow = await sidebar({ kept, width: 170 });
+  assert.equal(text(narrow.row("work-cloud-session_a-name-that-is-long")), "a-name-that-is-long");
+  assert.equal(text(narrow.row("work-cloud-session_types")), "types7m", "a short name leaves the room");
+  const whole = await sidebar({ kept: [session("a-name-that-just-fits", 782)], width: 230 });
+  assert.equal(
+    text(whole.row("work-cloud-session_a-name-that-just-fits")),
+    "a-name-that-just-fits",
+    "the name comes first",
+  );
+  const isRed = (id) => findAll(narrow.row(id), (n) => style(n, "rounded_full")).length;
+  assert.deepEqual([isRed("work-cloud-session_a-name-that-is-long"), isRed("work-cloud-session_types")], [1, 0]);
+  const folded = (kept) => sidebar({ kept, storage: { "cloud.folded": "true" } });
+  const [waits, runs] = [await folded(kept), await folded([session("types", 7)])];
+  const dots = ({ row }) => findAll(row("section-cloud"), (n) => style(n, "rounded_full")).length;
+  assert.deepEqual([waits.names(), dots(waits), dots(runs)], [[], 1, 0]);
+  assert.deepEqual([text(waits.row("section-cloud")), text(runs.row("section-cloud"))], ["Cloud1", "Cloud1"]);
+  assert.equal(text((await folded([...kept, session("other", 3)])).row("section-cloud")), "Cloud1", "only that one");
+});
+
+test("the folded sidebar counts them, and only those that wait on you while any does", async () => {
+  const count = async (kept) => {
+    const { row } = await sidebar({ kept, width: 48 }),
+      line = row("count-cloud");
+    return line && text(line);
+  };
+  assert.equal(await count([session("lists", 42), session("types", 7)]), "2");
+  assert.equal(await count([session("lists", 42, { state: "needs" }), session("types", 7)]), "1");
+  assert.ok(!(await count([])));
+});
+
+test("one you opened is quiet until the next look says it still waits", async () => {
+  const now = Date.now(),
+    asks = (seen) => [session("lists", 42, { state: "needs", seen })];
+  let said = asks(now - 5 * MIN);
+  const { row, cx, tick, whole, side } = await sidebar({ kept: said, says: () => said });
+  row("work-cloud-session_lists").handlers.on_click({}, cx);
+  assert.doesNotMatch(whole(), /Needs you/);
+  said = asks(now + MIN);
+  await tick(now + 2 * MIN);
+  side.sections.clicks.last = null; // What the press said goes by itself after a moment.
+  assert.match(whole(), /Needs you/);
+});
+
+test("it's asked once a minute while the window shows, only a change draws, and no answer leaves what was there", async () => {
+  const now = Date.now();
+  let said = [session("lists", 42)];
+  const { its, asks, tick, names, side } = await sidebar({ kept: said, says: () => said });
+  assert.equal(asks.length, 1);
+  await tick(now + 30_000);
+  assert.equal(asks.length, 1);
+  its.redraws = 0;
+  side.sections.cloud.ages = undefined;
+  await tick(now + 61_000);
+  assert.deepEqual([asks.length, its.redraws], [2, 0], "the same answer");
+  said = [...said, session("types", 1)];
+  await tick(now + 122_000);
+  assert.deepEqual(names(), ["lists", "types"]);
+  const log = console.log;
+  console.log = () => {};
+  try {
+    said = { code: 1, stdout: "", stderr: "no script" };
+    await tick(now + 183_000);
+  } finally {
+    console.log = log;
+  }
+  assert.deepEqual(names(), ["lists", "types"]);
+  host.state.window = { visible: false };
+  await tick(now + 900_000);
+  assert.equal(asks.length, 4, "hidden");
+});
+
+test("no row moves under the pointer", async () => {
+  const now = Date.now();
+  let said = [session("lists", 42)];
+  const { side, tick, names } = await sidebar({ kept: said, says: () => said });
+  side.sections.cloud.isHeld = () => true;
+  said = [session("types", 50), ...said];
+  await tick(now + 61_000);
+  assert.deepEqual(names(), ["lists"]);
+  side.sections.cloud.isHeld = () => false;
+  await tick(now + 62_000);
+  assert.deepEqual(names(), ["types", "lists"]);
+});

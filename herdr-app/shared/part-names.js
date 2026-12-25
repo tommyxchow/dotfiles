@@ -138,6 +138,7 @@ export const PARTS = {
     "card-failed-*-undo": "Activity in the sidebar: undo dismissing one",
     "work-pr-*": "A pull request",
     "work-review-*": "A review that waits for you",
+    "work-cloud-*": "A session in the cloud",
     "activity-more": "Activity in the sidebar: more",
     "activity-all": "Activity in the sidebar: all",
     "activity-*": "Activity in the sidebar: a row",

@@ -397,9 +397,10 @@ const answer = (pushes, more = {}) => ({
 });
 const fresh = (sha, state) => push(sha, state, 0, { at: Date.now() });
 
-// What the sidebar asks GitHub for besides, the pull requests to review, gets no answer here (reviews.test.mjs has it).
+// What the sidebar asks for besides, the pull requests to review and the cloud's sessions, gets no answer here (reviews.test.mjs and
+// cloud.test.mjs have them).
 const notReviews = (run) => async (command, args) =>
-  args[0].endsWith("/reviews.mjs") ? new Promise(() => {}) : run(command, args);
+  /\/(reviews|cloud)\.mjs$/.test(args[0]) ? new Promise(() => {}) : run(command, args);
 
 async function sidebar(exec, { width = 362, ...state } = {}) {
   const asked = [],

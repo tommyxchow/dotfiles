@@ -950,6 +950,7 @@ export default class SheetSide extends View {
       },
       () => toggleSidebar(),
       (tall) => split.countsRoom(tall, BETWEEN + (ends ? CELL : 0)),
+      sections.inCloud(),
     );
     if (this.persist && split.spacesMost() !== most) cx.timer.after(0, (cx) => this.told(cx));
     return v_flex()

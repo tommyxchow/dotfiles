@@ -120,6 +120,7 @@ export const ICONS = {
   "circle-x": "x-circle",
   clipboard: "clipboard",
   clock: "clock",
+  cloud: "cloud",
   code: "code-simple",
   command: "command",
   copy: "copy",
