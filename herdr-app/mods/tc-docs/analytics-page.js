@@ -1,0 +1,753 @@
+// The Analytics page: how the setup did this week or this month, as five questions, each with its answer in a line and its chart under it.
+//
+// bin/analytics.mjs works all of it out, in a program of its own (`token-spend analytics`), and leaves a finished file for the week and one for
+// the month. So the page opens with what's there already and reads nothing large itself. The program runs again once a minute while the page is in
+// sight, and one piece after the other while there's more of Claude Code's files to read. analytics-says.js has the words, and shared/charts.js
+// the charts. Each question is a view of its own, since the day under the pointer is lit in all of them, and one draw for it all would be long.
+
+import { div } from "gpui-kit";
+import { h_flex, v_flex } from "gpui-base";
+import { checking, exec, home, readTextFile, window } from "herdr";
+import {
+  NORMAL,
+  STEPS,
+  fasterOn,
+  fasterSays,
+  fullName,
+  hourNames,
+  longestSays,
+  middles,
+  mins,
+  mostWeeks,
+  namesUnder,
+  normalSays,
+  periodOf,
+  readSays,
+  slowSays,
+  stepsIn,
+  totalsOf,
+  usageOn,
+  usageParts,
+  usageSays,
+  usd,
+  waitsOn,
+  waitsSay,
+} from "./analytics-says.js";
+import { switchPx, switcher, textButton } from "./shared/buttons.js";
+import { onLog, slotsIn } from "./shared/chart-math.js";
+import {
+  Pointed,
+  SMALL,
+  barRows,
+  dayCells,
+  dayColumns,
+  dayDots,
+  dayNames,
+  emptyChart,
+  hue,
+  partNames,
+  tickNames,
+  usualLine,
+  waitingColumns,
+} from "./shared/charts.js";
+import { figures } from "./shared/figures.js";
+import { clock, thousands } from "./shared/format.js";
+import { textPx } from "./shared/lines.js";
+import { pressPage } from "./shared/docs-open.js";
+import { called } from "./shared/hq.js";
+import { TEXT } from "./shared/look.js";
+import { lightsWords } from "./shared/motion.js";
+import { RowViews } from "./shared/row-views.js";
+import { SLOW } from "./shared/skeleton.js";
+import { pretty } from "./shared/pretty.js";
+import { tipOn } from "./shared/tip.js";
+
+export const ANALYTICS = "analytics";
+
+const LEAD = 14, // A question, a step over the words under it.
+  LINE = 18, // One line of those.
+  NAMES = 84, // Beside a chart, for what its marks are.
+  COLUMN = 1040, // As wide as one column of questions gets.
+  ABREAST = 1960, // From here on there are two of them.
+  STACKED = 720; // Under this a list goes under its chart.
+const EVERY_MS = 60_000,
+  NEXT_MS = 1000, // Between two pieces, so the disk has room for others.
+  PIECE_MS = 4000,
+  LIMIT = 120_000, // Reading three months of the log the first time takes some seconds too.
+  STALE_MS = 10 * 60_000;
+// How long a thing took goes from 5 minutes to a day, each doubling as far as the last.
+const FROM = 5,
+  TO = 1440;
+const TICKS = [
+  [10, "10m"],
+  [30, "30m"],
+  [60, "1h"],
+  [180, "3h"],
+  [600, "10h"],
+].map(([minutes, says]) => ({ at: onLog(minutes, FROM, TO), says }));
+const LEAST_CELL = 30; // A cell is as strong as there is from this many minutes on, or the one short wait of a quiet week would shout.
+const SPANS = ["week", "month"];
+const VERSION = 1; // As the one in bin/analytics.mjs.
+
+const rowTall = (says) => (says ? 38 : 28); // One in a list, with a line under its name or not.
+// What a span's charts are drawn from, made once for each reading of it, since a chart keeps its drawing with the list it's of.
+const made = new WeakMap();
+const once = (span, key, make) => {
+  if (!made.has(span)) made.set(span, new Map());
+  const kept = made.get(span);
+  if (!kept.has(key)) kept.set(key, make());
+  return kept.get(key);
+};
+
+export class AnalyticsPage {
+  constructor() {
+    this.spans = new Map(); // "week" and "month", each what its file had, once it's read.
+    this.texts = new Map();
+    this.period = SPANS.find((id) => id === localStorage.getItem("analytics.period")) ?? "week";
+    this.split = localStorage.getItem("analytics.split") === "project" ? "project" : "who";
+    this.left = 0; // How much is still to be read, by the program's last word.
+    this.ranAt = 0;
+    this.failed = null; // Why it couldn't, in the program's own words.
+    this.isSlow = false; // Whether it's been long enough to show that it waits.
+    this.views = new RowViews();
+    this.pointed = new Pointed((cx) => {
+      for (const id of ["usage", "faster", "waits"]) {
+        const view = this.views.views.get(id);
+        if (view) cx.notify(view.entity);
+      }
+    });
+  }
+
+  // ---- what it shows
+
+  // Every second. `isUp` says whether the page is in sight. What's left to read goes on behind another page, or a first reading of many GB would only
+  // get anywhere while you watch it.
+  tick(cx, isUp, now = Date.now()) {
+    if (checking() || this.isRunning || window()?.visible === false || (!isUp && !this.left)) return;
+    if (this.isRead && now - this.ranAt < (this.left ? NEXT_MS : EVERY_MS)) return;
+    this.isRunning = true;
+    cx.spawn(async (cx) => {
+      try {
+        if (!this.isRead) await this.read(cx);
+        await this.run(cx);
+      } finally {
+        this.isRunning = false;
+      }
+    });
+    if (!this.spans.size && !this.isSlow)
+      cx.timer.after(SLOW, (cx) => {
+        this.isSlow = true;
+        if (!this.spans.size) cx.notify();
+      });
+  }
+  async read(cx) {
+    let isNew = false;
+    for (const id of SPANS) {
+      const text = await readTextFile(`${home().replace(/\\/g, "/")}/.local/state/analytics/${id}.json`).catch(
+        () => null,
+      );
+      // Each minute's is mostly the same but for its time, and then the page needn't be drawn again.
+      const said = text?.replace(/"at":\d+/, "");
+      if (!text || said === this.texts.get(id)) continue;
+      try {
+        const span = JSON.parse(text);
+        if (span.v !== VERSION) continue; // From before an update. The program writes it anew right after.
+        this.texts.set(id, said);
+        this.spans.set(id, span);
+        isNew = true;
+      } catch {
+        /* Half a file. The next one is whole. */
+      }
+    }
+    this.isRead = true;
+    if (!isNew) return;
+    this.pointed.at = this.pointed.over = null; // Another day can be there by now.
+    cx.notify();
+  }
+  async run(cx) {
+    let why = null;
+    try {
+      const { code, stdout, stderr } = await exec(
+        "node",
+        [`${home()}/.local/bin/token-spend`, "analytics", String(PIECE_MS)],
+        {
+          timeout: LIMIT,
+        },
+      );
+      if (code === 0) this.left = JSON.parse(stdout)?.left ?? this.left; // It says null while another window has it at work.
+      else why = String(stderr).trim().split("\n").at(-1) || `It ended with ${code}`;
+    } catch (e) {
+      why = String(e?.message ?? e);
+    }
+    this.ranAt = Date.now();
+    if (why && why !== this.failed) console.log(`tc-docs: analytics: ${why}`);
+    if (why) this.left = 0; // So it's tried again in a minute, and not each second.
+    const turned = Boolean(why) !== Boolean(this.failed);
+    this.failed = why;
+    await this.read(cx);
+    if (turned) cx.notify();
+  }
+  get span() {
+    return this.spans.get(this.period) ?? null;
+  }
+
+  // ---- the page
+
+  // `width` and `height` are the pane's, and `top` is where its title starts.
+  render(t, { width, top, tight }, cx) {
+    return this.views.drawing(cx, () => {
+      const { span } = this,
+        side = width < 560 ? 20 : 40,
+        abreast = width >= ABREAST,
+        room = Math.min(COLUMN, width - 2 * side),
+        all = abreast ? 2 * room + 80 : room;
+      const column = v_flex()
+        .mx_auto()
+        .w(all)
+        .pt(top)
+        .pb(60)
+        .gap(tight ? 20 : 28)
+        .child(this.title(t, all, tight, span));
+      if (span) return column.child(this.questions(t, span, { room, abreast }));
+      return this.failed ? column.child(this.cannot(t)) : column.children(this.isSlow ? [this.waiting(t, room)] : []);
+    });
+  }
+  title(t, room, tight, span) {
+    const px = switchPx(["Week", "Month"]);
+    const old = this.failed && span && Date.now() - span.at > STALE_MS;
+    const note = old
+      ? `From ${clock(span.at)}, since it can't be worked out now`
+      : span?.reading
+        ? readSays(span.reading)
+        : null;
+    return h_flex()
+      .w(room)
+      .gap(12)
+      .items_center()
+      .child(
+        div()
+          .flex_1()
+          .min_w(0)
+          .text_size(tight ? 24 : 30)
+          .line_height(1.15)
+          .font_semibold()
+          .text_color(t.foreground)
+          .child("Analytics"),
+      )
+      .children(
+        note && textPx(note, SMALL) + px + 180 < room
+          ? [
+              div()
+                .flex_none()
+                .text_size(SMALL)
+                .text_color(t.dim)
+                .child(note)
+                .map(tipOn(t, "analytics-note", old ? this.failed : null)),
+            ]
+          : [],
+      )
+      .child(
+        switcher(
+          "analytics-period",
+          [
+            { id: "week", label: "Week" },
+            { id: "month", label: "Month" },
+          ],
+          this.period,
+          t,
+          (id, cx) => {
+            this.period = id;
+            localStorage.setItem("analytics.period", id);
+            this.pointed.at = this.pointed.over = null;
+            cx.notify();
+          },
+        ),
+      );
+  }
+  questions(t, span, { room, abreast }) {
+    const stacked = room < STACKED,
+      wide = stacked ? room : Math.round(room * 0.62),
+      size = { room, wide, stacked, tall: abreast },
+      look = [span.v, span.at, this.period, room, wide, abreast].join(" ");
+    const one = (id, has, draw) =>
+      has
+        ? [
+            this.views.part(t, id, (t) => draw(t, span, size), v_flex().w(room).flex_none(), {
+              look: `${look} ${this.split}`,
+            }),
+          ]
+        : [];
+    const normal = one("normal", span.normal.length, (...on) => this.normal(...on)),
+      usage = one("usage", span.usage, (...on) => this.usage(...on)),
+      faster = one("faster", span.ships, (...on) => this.faster(...on)),
+      longest = one("longest", span.steps !== undefined, (...on) => this.longest(...on)),
+      waits = one("waits", span.waits, (...on) => this.waits(...on));
+    const column = (...parts) => v_flex().w(room).flex_none().gap(44).children(parts.flat());
+    if (![normal, usage, faster, longest, waits].some((part) => part.length))
+      return this.words(
+        t,
+        "Nothing to show yet",
+        "This fills with what your agents use, what they ship and when they wait for you.",
+      );
+    return abreast
+      ? h_flex()
+          .items_start()
+          .gap(80)
+          .child(column(normal, usage, longest))
+          .child(column(faster, waits))
+      : column(normal, usage, faster, longest, waits);
+  }
+  words(t, says, under) {
+    return v_flex()
+      .gap(4)
+      .child(div().text_size(LEAD).font_semibold().text_color(t.foreground).child(pretty(says)))
+      .child(div().text_size(TEXT).line_height(`${LINE}px`).text_color(t.muted).child(pretty(under)));
+  }
+  cannot(t) {
+    return v_flex()
+      .gap(14)
+      .items_start()
+      .child(this.words(t, "The numbers couldn't be worked out", this.failed))
+      .child(
+        textButton("analytics-again", "Try again", t, (cx) => {
+          this.failed = null;
+          this.ranAt = 0;
+          this.tick(cx, true);
+        }),
+      );
+  }
+  // The first time ever, there's no file to open with.
+  waiting(t, room) {
+    const slots = slotsIn(7, room, 14);
+    return v_flex()
+      .gap(28)
+      .child(this.words(t, "Working these out for the first time", "The week is here in a few seconds."))
+      .children([150, 170].map((tall) => waitingColumns(t, { room, tall, slots })));
+  }
+
+  // ---- a question
+
+  // The question, its answer under it, and while the pointer is on a day what that day had. The answer has the lines the longest of all those
+  // needs, so nothing under it moves.
+  ask(t, span, { room, question, answer, read = null, end = null }, body) {
+    // The switch is at the question's right, and its words end before it. Where that leaves the question no room, or the words more than two lines,
+    // it goes on a line of its own under them.
+    const beside = end ? room - end.px - 16 : room,
+      { wide, lines } = once(span, `lines ${question} ${answer} ${room}`, () => {
+        const all = [answer, ...(read ? span.days.map((day, i) => `${fullName(day, span)}  ${read(i)}`) : [])],
+          most = Math.max(...all.map((words) => textPx(words, TEXT))) * 1.04,
+          linesIn = (wide) => Math.ceil(most / wide),
+          wide = textPx(question, LEAD) * 1.06 <= beside && (!end || linesIn(beside) <= 2) ? beside : room;
+        return { wide, lines: Math.min(3, linesIn(wide)) };
+      }),
+      i = read ? this.pointed.at : null,
+      isBeside = wide === beside;
+    const words = div()
+      .h(lines * LINE)
+      .w(room)
+      .overflow_hidden()
+      .text_size(TEXT)
+      .line_height(`${LINE}px`)
+      .text_color(t.muted);
+    return v_flex()
+      .w(wide)
+      .flex_none()
+      .child(
+        h_flex()
+          .h(20)
+          .items_center()
+          .justify_between()
+          .child(div().text_size(LEAD).line_height("20px").font_semibold().text_color(t.foreground).child(question))
+          .children(end && isBeside ? [div().flex_none().my(-4).child(end.of)] : []),
+      )
+      .child(
+        i === null
+          ? words.child(pretty(answer))
+          : words.child(
+              h_flex()
+                .items_start()
+                .gap(8)
+                .child(div().flex_none().font_medium().text_color(t.foreground).child(fullName(span.days[i], span)))
+                .child(
+                  div()
+                    .flex_1()
+                    .min_w(0)
+                    .child(pretty(read(i))),
+                ),
+            ),
+      )
+      .children(end && !isBeside ? [h_flex().pt(8).child(end.of)] : [])
+      .child(div().pt(12).child(body));
+  }
+  label(t, words) {
+    return div().whitespace_nowrap().text_size(SMALL).line_height("16px").text_color(t.dim).child(words);
+  }
+  // A chart by the day, with what its marks are at its right and the days under it.
+  days(t, span, slots, chart, names) {
+    return v_flex()
+      .flex_none()
+      .child(h_flex().items_start().child(chart).child(div().w(10).flex_none()).child(names))
+      .child(dayNames(t, { slots, names: once(span, "names", () => namesUnder(span)), pointed: this.pointed }));
+  }
+  beside({ stacked }, chart, list) {
+    return stacked
+      ? v_flex()
+          .gap(20)
+          .child(chart)
+          .children(list ? [list] : [])
+      : h_flex()
+          .items_start()
+          .gap(48)
+          .child(chart)
+          .children(list ? [list] : []);
+  }
+  sizes(span, { room, wide, stacked }) {
+    const plot = wide - NAMES;
+    return {
+      plot,
+      slots: slotsIn(span.days.length, plot, span.days.length > 7 ? 3 : 14),
+      list: stacked ? room : room - wide - 48,
+    };
+  }
+
+  normal(t, span, { room }) {
+    const period = periodOf(span),
+      isNarrow = room < 560,
+      NAME = 108,
+      VALUE = 60,
+      SAYS = isNarrow ? 0 : 176,
+      line = room - NAME - VALUE - SAYS - (SAYS ? 40 : 20),
+      spacer = () => div().w(20).flex_none();
+    const row = (it) => {
+      const { name, says, tip } = NORMAL[it.id],
+        isOff = it.stands === "more" || it.stands === "less",
+        than = mostWeeks(it);
+      return h_flex()
+        .id(`normal-${it.id}`)
+        .h(26)
+        .items_center()
+        .text_size(TEXT)
+        .child(
+          div()
+            .w(NAME)
+            .flex_none()
+            .text_color(t.foreground)
+            .child(name)
+            .map(tipOn(t, `normal-${it.id}-name`, isNarrow ? { title: `Most weeks: ${than}`, under: tip } : tip)),
+        )
+        .child(
+          h_flex()
+            .w(VALUE)
+            .flex_none()
+            .justify_end()
+            .text_color(isOff ? t.foreground : t.muted)
+            .child(figures(it.value === null ? "" : says(it.value), TEXT)),
+        )
+        .child(spacer())
+        .child(usualLine(t, { room: line, value: it.value, usual: it.usual, stands: it.stands }))
+        .children(SAYS ? [spacer(), div().w(SAYS).flex_none().whitespace_nowrap().text_color(t.dim).child(than)] : []);
+    };
+    return this.ask(
+      t,
+      span,
+      { room, question: `Is this ${period} normal?`, answer: once(span, "normal", () => normalSays(span)) },
+      v_flex()
+        .child(
+          h_flex()
+            .justify_between()
+            .child(this.label(t, period === "month" ? "A week on average" : " "))
+            .children(SAYS ? [div().w(SAYS).child(this.label(t, "Most weeks"))] : []),
+        )
+        .children(span.normal.map(row)),
+    );
+  }
+
+  usage(t, span, size) {
+    const { room, stacked } = size,
+      { plot, slots, list: listRoom } = this.sizes(span, size),
+      tall = size.tall ? 210 : 150,
+      { usage } = span,
+      hasSplit = (usage.projects?.filter(({ name }) => name).length ?? 0) > 1,
+      split = hasSplit ? this.split : "who",
+      answer = once(span, `usage ${split}`, () => usageSays(span, split)),
+      question = "Where did the usage go?";
+    if (usage.waits)
+      return this.ask(
+        t,
+        span,
+        { room, question, answer },
+        this.days(t, span, slots, waitingColumns(t, { room: plot, tall, slots }), div()),
+      );
+    const { parts, most, tops } = once(span, `parts ${split} ${hue(t, "usage")}`, () => {
+      const parts = usageParts(usage, split).map((part, k) => ({ ...part, color: hue(t, "usage", k) })),
+        all = totalsOf(parts, span.days);
+      return { parts, most: Math.max(...all), tops: all.map((n) => (n ? usd(n) : "")) };
+    });
+    const chart = most
+      ? dayColumns(t, "usage-days", { room: plot, tall, slots, parts, tops, most, pointed: this.pointed })
+      : emptyChart(t, { room: plot, tall, words: "Nothing used" });
+    const names = most ? partNames(t, { room: NAMES - 10, tall, parts, most }) : div();
+    // As tall as the longer of its two lists, so the switch moves nothing under it.
+    const tallest = Math.max(
+      usage.sessions.length + (usage.others.many ? 1 : 0),
+      usage.projects.length > 1 ? usage.projects.length : 0,
+    );
+    const by = (says, rows) =>
+      v_flex()
+        .w(listRoom)
+        .min_h(22 + tallest * 26)
+        .gap(6)
+        .child(this.label(t, says))
+        .child(
+          barRows(t, "usage-by", {
+            room: listRoom,
+            label: stacked ? 140 : 112,
+            value: 52,
+            most: Math.max(...rows.filter(({ isQuiet }) => !isQuiet).map(({ parts }) => parts[0].value)),
+            tall: 26,
+            rows,
+          }),
+        );
+    const shipped = split === "project" && span.ships ? span.ships.shipped.reduce((all, n) => all + n, 0) : 0;
+    const list = shipped
+      ? () => {
+          const rows = usage.projects.filter(({ name }) => name),
+            rest = shipped - rows.reduce((all, one) => all + one.shipped, 0);
+          return by("Shipped there", [
+            ...rows.map((one) => ({
+              name: one.name,
+              says: thousands(one.shipped),
+              parts: [{ value: one.shipped, color: hue(t, "shipped", 1) }],
+            })),
+            ...(rest ? [{ name: "Other", says: thousands(rest), isQuiet: true, parts: [] }] : []),
+          ]);
+        }
+      : () =>
+          by(`Sessions that used the most this ${periodOf(span)}`, [
+            ...usage.sessions.map((one) => ({
+              name: called(one.name),
+              says: usd(one.dollars),
+              parts: [{ value: one.dollars, color: hue(t, "usage", 1) }],
+            })),
+            ...(usage.others.many
+              ? [
+                  {
+                    name: usage.others.many === 1 ? "1 other" : `${thousands(usage.others.many)} others`,
+                    says: usd(usage.others.dollars),
+                    isQuiet: true,
+                    parts: [],
+                  },
+                ]
+              : []),
+          ]);
+    const end = hasSplit
+      ? {
+          px: switchPx(["Who", "Project"]),
+          of: switcher(
+            "analytics-split",
+            [
+              { id: "who", label: "Who" },
+              { id: "project", label: "Project" },
+            ],
+            split,
+            t,
+            (id, cx) => {
+              this.split = id;
+              localStorage.setItem("analytics.split", id);
+              cx.notify();
+            },
+          ),
+        }
+      : null;
+    return this.ask(
+      t,
+      span,
+      { room, question, answer, end, read: (i) => usageOn(span, split, i) },
+      this.beside(size, this.days(t, span, slots, chart, names), usage.sessions.length ? list() : null),
+    );
+  }
+
+  faster(t, span, size) {
+    const { room } = size,
+      { plot, slots, list } = this.sizes(span, size),
+      tall = size.tall ? 240 : 170,
+      { ships } = span;
+    const days = once(span, "dots", () => {
+      const mids = middles(ships);
+      return ships.days.map((all, i) => ({
+        shares: all.map((minutes) => onLog(minutes, FROM, TO)),
+        middle: mids[i] === null ? null : onLog(mids[i], FROM, TO),
+      }));
+    });
+    const has = days.some(({ shares }) => shares.length),
+      chart = has
+        ? dayDots(t, "faster-days", {
+            room: plot,
+            tall,
+            slots,
+            days,
+            ticks: TICKS,
+            color: hue(t, "shipped", 1),
+            pointed: this.pointed,
+          })
+        : emptyChart(t, { room: plot, tall, words: "Nothing shipped with a known start" });
+    return this.ask(
+      t,
+      span,
+      {
+        room,
+        question: "Is it getting faster to ship?",
+        answer: once(span, "faster", () => fasterSays(span)),
+        read: (i) => fasterOn(span, i),
+      },
+      this.beside(
+        size,
+        this.days(t, span, slots, chart, has ? tickNames(t, { room: NAMES - 10, tall, ticks: TICKS }) : div()),
+        ships.slowest.length
+          ? this.list(
+              t,
+              "slowest",
+              list,
+              `The slowest this ${periodOf(span)}`,
+              ships.slowest.map(({ title, minutes, slow }) => ({ name: title, minutes, says: slowSays(slow) })),
+            )
+          : null,
+      ),
+    );
+  }
+  list(t, id, room, name, all) {
+    const row = (it, i) =>
+      h_flex()
+        .id(`${id}-${i}`)
+        .h(rowTall(it.says))
+        .gap(12)
+        .items_start()
+        .pt(4)
+        .text_size(TEXT)
+        .when(Boolean(it.press), (el) =>
+          el.map(lightsWords(t, `${id}-${i}`, { x: 8, y: 0 })).on_click((_e, cx) => it.press(cx)),
+        )
+        .child(
+          v_flex()
+            .flex_1()
+            .min_w(0)
+            .child(
+              div()
+                .truncate()
+                .line_height("17px")
+                .text_color(t.foreground)
+                .child(it.name)
+                .map(tipOn(t, `${id}-${i}-name`, it.name, { cut: TEXT })),
+            )
+            .children(
+              it.says
+                ? [
+                    h_flex()
+                      .gap(6)
+                      .text_size(SMALL)
+                      .text_color(it.isOpen ? t.muted : t.dim)
+                      .children(it.isOpen ? [div().size(6).flex_none().rounded_full().bg(t.needs_words)] : [])
+                      .child(div().flex_1().min_w(0).truncate().line_height("16px").child(it.says)),
+                  ]
+                : [],
+            ),
+        )
+        .child(
+          h_flex()
+            .flex_none()
+            .line_height("17px")
+            .text_color(t.muted)
+            .child(figures(mins(it.minutes), TEXT)),
+        );
+    return v_flex()
+      .w(room)
+      .flex_none()
+      .gap(4)
+      .child(this.label(t, name))
+      .child(v_flex().children(all.map(row)));
+  }
+
+  longest(t, span, { room }) {
+    const color = { work: hue(t, "shipped", 1), you: hue(t, "you", 1), wait: hue(t, "work", 2) },
+      rows = span.steps ? stepsIn(span) : [];
+    return this.ask(
+      t,
+      span,
+      { room, question: "What takes the longest?", answer: once(span, "longest", () => longestSays(span)) },
+      rows.length
+        ? barRows(t, "longest", {
+            room,
+            label: 132,
+            value: 52,
+            most: Math.max(...rows.flatMap(({ value, usual }) => [value, usual ?? 0])),
+            tall: 28,
+            thick: 12,
+            rows: rows.map(({ id, value, usual }) => ({
+              name: STEPS[id].name,
+              says: mins(value),
+              usual,
+              parts: [{ value, color: color[STEPS[id].kind] }],
+            })),
+          })
+        : emptyChart(t, { room, tall: 60, words: "It takes three with every time known" }),
+    );
+  }
+
+  waits(t, span, size) {
+    const { room } = size,
+      { plot, slots, list } = this.sizes(span, size),
+      { rows, longest } = span.waits,
+      cell = size.tall ? 26 : 18,
+      tall = rows.length * cell - 2;
+    const chart = dayCells(t, "waits-days", {
+      room: plot,
+      tall,
+      slots,
+      rows,
+      most: Math.max(LEAST_CELL, ...rows.flat()),
+      color: hue(t, "you", 0),
+      pointed: this.pointed,
+    });
+    const hours = v_flex()
+      .w(NAMES - 10)
+      .flex_none()
+      .children(
+        hourNames(rows.length).map((name, i) =>
+          div()
+            .h(cell)
+            .line_height(`${cell - 2}px`)
+            .text_size(SMALL)
+            .text_color(t.dim)
+            .child(i % 2 ? "" : name),
+        ),
+      );
+    return this.ask(
+      t,
+      span,
+      {
+        room,
+        question: "When do agents wait for you?",
+        answer: once(span, "waits", () => waitsSay(span)),
+        read: (i) => waitsOn(span, i),
+      },
+      this.beside(
+        size,
+        this.days(t, span, slots, chart, hours),
+        longest.length
+          ? this.list(
+              t,
+              "waited",
+              list,
+              `The longest waits this ${periodOf(span)}`,
+              longest.map((one) => ({
+                name: one.isSession ? called(one.name) : one.name,
+                minutes: one.minutes,
+                // The one thing on the page that still needs you, so it's marked as that is everywhere, and goes to where you answer.
+                ...(one.isOpen && { isOpen: true, says: "Still waiting", press: () => pressPage("home") }),
+              })),
+            )
+          : null,
+      ),
+    );
+  }
+}

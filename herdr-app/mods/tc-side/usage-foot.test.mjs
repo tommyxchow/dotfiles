@@ -202,11 +202,11 @@ test("folded they're all there, one under the other with their numbers", async (
 });
 
 test("folded in a short window there's one, for what's furthest over where something runs high", () =>
-  inWindow(660, async () => {
+  inWindow(657, async () => {
     const folded = (machine) => metersOf({ width: 48, machine });
     assert.deepEqual(await folded({ busy: 23, memory: 71 }), ["limit"]);
     assert.deepEqual(await folded({ busy: 83, memory: 97 }), ["memory high"]);
-    await inWindow(661, async () => assert.equal((await folded({ busy: 23, memory: 71 })).length, 3));
+    await inWindow(658, async () => assert.equal((await folded({ busy: 23, memory: 71 })).length, 3));
   }));
 
 // Another computer beside this one, so its button has a name to tell them apart by.

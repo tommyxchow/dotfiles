@@ -9,6 +9,8 @@ const { pageColumn, pageRow, sayNews, sayStuck, sayUnread } = await loadMod("../
   { dress, lookOf } = await loadMod("../shared/look.js"),
   { sidebarStart } = await loadMod("../shared/edges.js"),
   { namesRoom, rowStart: startsAt, insideOf: inPanel } = await loadMod("../shared/sidebar.js"),
+  { PageBar } = await loadMod("../shared/page-bar.js"),
+  { DEFAULT_SIDEBAR_WIDTH } = await loadMod("../shared/folded.js"),
   { PAGES, sayPage } = await loadMod("../shared/pages.js");
 
 test("the width a double click keeps for the pages' names is the least that shows them", () => {
@@ -25,6 +27,22 @@ test("the width a double click keeps for the pages' names is the least that show
       host.state.settings = { zoom };
       assert.ok(named(inPanel(sidebarStart(1000, 0))), `at zoom ${zoom}`);
     }
+  }
+});
+
+test("Analytics gives up its name before the other four do, and those only together", () => {
+  for (const pane_gaps of [false, true]) {
+    host.reset({ layoutOptions: { pane_gaps } });
+    const says = (width) => PAGES.map(({ id }) => text(find(pageRow(theme(), width), `page-${id}`))),
+      seen = new Set();
+    for (let width = 268; width < 600; width++) seen.add(says(width).join(" ").trim());
+    assert.deepEqual([...seen], ["", "Home Agents Docs Activity", "Home Agents Docs Activity Analytics"]);
+    const widest = inPanel(DEFAULT_SIDEBAR_WIDTH);
+    assert.equal(says(widest)[3], "Activity", "at the width it starts with");
+    const row = pageRow(theme(), widest),
+      icon = find(row, "page-analytics");
+    assert.ok(style(icon, "w") >= 24, "wide enough to press");
+    assert.equal(style(icon, "accessibility_label"), "Analytics");
   }
 });
 
@@ -45,7 +63,11 @@ test("a number on a page's button says what waits there, in its color, and no bu
   sayStuck(1);
   sayNews(true);
   const busy = pageRow(t, 480);
-  assert.deepEqual(says(busy), ["Home", "Agents1", "Docs12", "Activity"], "the Inbox under them has Home's");
+  assert.deepEqual(
+    says(busy),
+    ["Home", "Agents1", "Docs12", "Activity", "Analytics"],
+    "the Inbox under them has Home's",
+  );
   assert.deepEqual(widths(busy), widths(quiet));
   assert.deepEqual(dots(busy), ["activity"], "beside a number there's no dot");
   const inked = (id) =>
@@ -53,7 +75,7 @@ test("a number on a page's button says what waits there, in its color, and no bu
   assert.ok(inked("agents").length && inked("docs").length);
   assert.deepEqual(
     PAGES.map(({ id }) => style(button(busy, id), "accessibility_label")),
-    ["Home", "Agents, 1 needs you", "Docs, 12 unread docs", "Activity, new since you last looked"],
+    ["Home", "Agents, 1 needs you", "Docs, 12 unread docs", "Activity, new since you last looked", "Analytics"],
   );
   assert.deepEqual(dots({ children: pageColumn(t) }), ["agents", "docs", "activity"], "folded, a dot for each");
   nothing();
@@ -130,6 +152,6 @@ test("the row and the part under it agree on which of them has the pages, at eve
             tools = pane_gaps ? 5 + 8 + 5 + 2 * buttonPx(insideOf(px)) + 2 + 5 : 2 * buttonPx(insideOf(px)); // Both boxes' ends, and what's between them.
           const from = rowStart() + (pane_gaps ? 5 : 0);
           assert.ok(from + last + tools <= insideOf(px) + 0.01, `gaps ${pane_gaps}, ${px} wide`);
-        } else assert.ok(window || (pane_gaps && px < 200), "on Windows only the narrowest panel has no room");
+        } else assert.ok(window || px < (pane_gaps ? 208 : 183), "on Windows only the narrowest ones have no room");
       }
 });

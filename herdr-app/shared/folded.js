@@ -6,7 +6,7 @@
 import { CUSTOM } from "./custom.js";
 
 // How wide the sidebar starts, and what a double click on its edge gives: as wide as Herdr lets it be, since Tommy keeps it there
-// and in Herdr's own 268 the names of Home, Agents, Docs and Activity turn into icons (12/24).
+// and in Herdr's own 268 the pages' names turn into icons (12/24).
 export const DEFAULT_SIDEBAR_WIDTH = 480;
 export const CELL = 32,
   GLYPH = 16,
@@ -33,7 +33,10 @@ export const PAGES_TOP = 3,
 // The foot: a pixel, its row with the same space on every side, and folded what a cell has at its sides under the last one.
 const FOOT_OPEN = 1 + 8 + 28 + 8;
 export const FOOT_UNDER = 4;
-const PAGES = PAGES_TOP + stacked(5) + GROUP,
+// The five pages, with search over them. In a window with no room for all of it at that height their cells are the first to get shorter, so with
+// the fifth page the rings are still there in each window they were in with four.
+const SHORT_CELL = 26,
+  pagesTall = (cell) => PAGES_TOP + 6 * (cell + BETWEEN) - BETWEEN + GROUP,
   foot = (rings) => rings + BETWEEN + stacked(2) + FOOT_UNDER;
 // A ring with its number under it, which is taller than a cell.
 export const RING_CELL = 46;
@@ -44,13 +47,18 @@ const ROW_TOP = 45,
   CLOSE = 24,
   RINGS = 3 * RING_CELL + 2 * BETWEEN;
 export const LETTERS_LEAST = CELL + 2 * GROUP;
-export const ringsFit = (window) =>
-  window >= ROW_TOP + PAGES + CELL + BETWEEN + LETTERS_LEAST + 5 * CLOSE + foot(RINGS);
-const FOLDED = { pages: PAGES, "sidebar-footer": foot(RINGS), ...panels(() => 0) },
-  SHORT = { ...FOLDED, "sidebar-footer": foot(CELL) },
+const fits = (window, cell) =>
+  window >= ROW_TOP + pagesTall(cell) + CELL + BETWEEN + LETTERS_LEAST + 5 * CLOSE + foot(RINGS);
+export const pageCell = (window) => (fits(window, CELL) ? CELL : SHORT_CELL);
+export const ringsFit = (window) => fits(window, SHORT_CELL);
+const FOLDED = { pages: pagesTall(CELL), "sidebar-footer": foot(RINGS), ...panels(() => 0) },
+  CLOSER = { ...FOLDED, pages: pagesTall(SHORT_CELL) },
+  SHORT = { ...CLOSER, "sidebar-footer": foot(CELL) },
   OPEN = { pages: PAGES_OPEN, "sidebar-footer": FOOT_OPEN, ...panels(({ height }) => height) };
 const FLOATING = { ...OPEN, "sidebar-footer": FOOT_OPEN + FRAME };
-// `window` is how tall the window is, which only the foot minds.
+// `window` is how tall the window is, which the pages and the foot mind.
 // With gaps the open sidebar is a panel in the window's frame (frame.js), and what's left under it is the foot's.
-export const blocksTall = (folded, window = Infinity, gaps = false) =>
-  folded ? (ringsFit(window) ? FOLDED : SHORT) : gaps ? FLOATING : OPEN;
+export const blocksTall = (folded, window = Infinity, gaps = false) => {
+  if (!folded) return gaps ? FLOATING : OPEN;
+  return !ringsFit(window) ? SHORT : pageCell(window) < CELL ? CLOSER : FOLDED;
+};

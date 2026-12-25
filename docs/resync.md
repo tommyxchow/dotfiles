@@ -437,10 +437,10 @@ Go to file box, search in files through `git grep`, and small edits in place: wh
 `~/.config/herdr-app/unsaved-edits` on that machine, so look there before clearing that folder. `tc-tabs` is our copy of `sheet-tabs`, the row of tabs: a dragged tab shows where it lands, the middle
 button closes one, and each says what is open with the mark its agent's row has. `tc-menu` is our copy of `menu`
 and `new-menu`, the small menus for a right-click and the + beside the tabs. `tc-search` is our copy of the
-command list, `tc-pane` of `sheet-pane`, the strip over each terminal, and `tc-notice` of `toast`, which hands every notice on. `tc-ask` is our own box for a question or a name. `tc-search` also finds pages, agents, docs, spaces and tabs. Last, it copies `tc-docs`, our own page, which is Home, Agents, Docs or Activity. Docs has the plans and reports in
+command list, `tc-pane` of `sheet-pane`, the strip over each terminal, and `tc-notice` of `toast`, which hands every notice on. `tc-ask` is our own box for a question or a name. `tc-search` also finds pages, agents, docs, spaces and tabs. Last, it copies `tc-docs`, our own page, which is Home, Agents, Docs, Activity or Analytics. Docs has the plans and reports in
 `~/docs`, where each task has a folder, `~/.claude/plans` and this repo's
 `docs/`, with the ones that need me first. `tc-session` is our copy of `peek`, the row over
-a session's window. Four buttons at the sidebar's top open them in a tab, or on a side of the
+a session's window. Five buttons at the sidebar's top open them in a tab, or on a side of the
 session, wherever the button at a page's top right last put one. A right click on one opens it on any side of the pane you're in, so several can be up at once. The installer copies
 every file in a mod's folder except its Node tests and the `gpui-kit.d.ts` and
 `jsconfig.json` that `herdr-app check` writes, plus the `herdr-app/shared/`

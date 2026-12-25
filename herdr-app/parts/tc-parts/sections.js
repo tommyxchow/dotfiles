@@ -314,7 +314,7 @@ const ICON_SET = {
         ["Closed", h_flex().children(harnessIcon(t, `${app.name}-shut`, app, false))],
       ]),
     ),
-    part("The four pages", (t) => PAGES.map(({ name, icon }) => [name, picture({ icon, tint: true }, t.muted)])),
+    part("The five pages", (t) => PAGES.map(({ name, icon }) => [name, picture({ icon, tint: true }, t.muted)])),
     part("Kinds of entry", (t) => KINDS.map(({ id, says }) => [says, kindIcon(t, id)])),
   ],
 };
@@ -1712,6 +1712,15 @@ const WORKERS = {
       return [
         ["How much, in parts", columns("columns", rest)],
         ["A day pointed at", columns("columns-lit", lit)],
+        [
+          "Beside it, a part with a long name",
+          partNames(t, {
+            room: 80,
+            tall,
+            parts: parts.map((one, i) => (i ? one : { ...one, name: "a-project-with-a-very-long-name" })),
+            most: 640,
+          }),
+        ],
         [
           "A dot for each thing, and a day with none",
           under(
