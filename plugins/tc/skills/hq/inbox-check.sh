@@ -6,7 +6,8 @@
 # whose first option or whose pick isn't a, since a is the pick everywhere else,
 # and one with a picture its doc doesn't have over the choices, where the Inbox
 # takes it from, and one none of its docs has a heading for, with choices under
-# it, so there is nothing to pick. It says so when it couldn't compare. It only
+# it, so there is nothing to pick, and a line that marks a pick whose choices the
+# Inbox can't read. It says so when it couldn't compare. It only
 # reads: the board, what Docs shares in Herdr's shared.json, and the docs. hq-wait.sh
 # and pickup.sh run it, and HQ runs it on a status. Portable to Git Bash on Windows and bash 3.2
 # on macOS.
@@ -95,6 +96,27 @@ printf '%s\n' "$found" | tr -d '\r' | while IFS= read -r line; do
     count && tolower($0) ~ /recommended:|\(recommended\)/ { asks = 1 }
     END { told() }'
 done
+
+# Read with the Inbox's own reader. Where the doc has that question, the Inbox has the choices from there.
+asks_js="$(cd "$(dirname "$0")" && pwd -P)/../../../../herdr-app/mods/tc-side/asks.js"
+if [ -f "$asks_js" ] && section "Needs you" | grep -q pick; then
+  node --input-type=module -e '
+    import { readFileSync } from "node:fs";
+    import { pathToFileURL } from "node:url";
+    const { bareOn } = await import(pathToFileURL(process.argv[1]));
+    const docs = JSON.parse(readFileSync(process.argv[2], "utf8"))["tc.docs.questions"] ?? [];
+    const board = readFileSync(0, "utf8");
+    const lines = board.split("\n");
+    const inDoc = (number) =>
+      docs.some(
+        (doc) =>
+          doc.questions.some((one) => one.id === number && one.options.length) &&
+          lines.some((line) => line.match(/^- (?:\*\*)?(\d+)\b/)?.[1] === number && line.includes("~" + doc.path.slice(process.argv[3].length))),
+      );
+    for (const number of bareOn(board).filter((one) => !inDoc(one)))
+      console.log(`Question ${number} on the board marks a pick, but the Inbox can\u0027t read its choices, so there is nothing to pick. Write them as "a (pick) <choice>, <why> / b <choice>".`);
+  ' "$asks_js" "$shared" "$home" <"$board" 2>/dev/null || echo "The choices on the board couldn't be read."
+fi
 
 # Read with Docs' own reader, so this finds a question exactly where Docs offers one.
 shared_js="$(cd "$(dirname "$0")" && pwd -P)/../../../../herdr-app/shared"

@@ -86,7 +86,15 @@ import {
   usualIn,
 } from "./shared/projects.js";
 import { Heard, answersOf, asksOf, dayOf, uncarded } from "./shared/activity.js";
-import { OWN_ANSWER, isAnswered, ownAnswers, sameQuestion, useWords } from "./shared/answer-text.js";
+import {
+  NO_CHOICES,
+  OWN_ANSWER,
+  isAnswered,
+  ownAnswers,
+  sameQuestion,
+  useWords,
+  wordless,
+} from "./shared/answer-text.js";
 import { selectable } from "./shared/select.js";
 import { changedDot } from "./shared/changed.js";
 import { count, day, momentTip } from "./shared/format.js";
@@ -2226,13 +2234,16 @@ export class Inbox {
       ),
     };
   }
-  // Whether it's what's left once the button has taken every recommended choice it takes, or there was none for it.
-  isLeft(ask) {
-    return (
-      ask.alone &&
-      ask.options.some((o) => o.recommended) &&
-      !this.answers().groups.some((group) => this.answering.leftToRecommend(group).length)
-    );
+  // Why it's what's left once the button has taken every recommended choice it takes, or there was none for it. One with nothing to
+  // pick says so only beside picks that wait for their Send, since many never have choices. Null for any other.
+  leftWhy(ask) {
+    const own = ask.alone && ask.options.some((o) => o.recommended);
+    if (ask.live || (ask.options.length && !own)) return null; // First, since each row asks this in each draw.
+    const { groups, aside } = this.answers();
+    if (groups.some((group) => this.answering.leftToRecommend(group).some((one) => !aside.has(one)))) return null;
+    if (own) return OWN_ANSWER;
+    const waits = (one) => this.answering.answer(one)?.pick && !this.answering.answer(one).sent;
+    return groups.some((group) => group.asks.some(waits)) ? NO_CHOICES : null;
   }
   // What "g" is in chat: it picks the recommended choice wherever there's no answer yet, and each then has its Send.
   // Not for one that can't be undone, nor for one that waits out of sight until the pointer goes, which would be answered unread.
@@ -2247,10 +2258,15 @@ export class Inbox {
     if (!asks.length) return null;
     const fits = (label) => !twoLines(`${TITLE} ${open} ${label}`, TEXT, room).rest;
     const n = asks.length,
-      own = groups.flatMap((group) => this.answering.leftOut(group)),
+      { aside } = this.answers(),
+      asked = (some) => groups.flatMap(some).filter((ask) => !aside.has(ask)),
+      own = asked((group) => this.answering.leftOut(group)),
+      bare = asked((group) => this.answering.wordless(group)),
+      skips = own.length + bare.length > 0,
+      named = (some) => some.map(({ id, title }) => id ?? `“${title}”`),
       label = [
-        useWords(n, own.length > 0),
-        ...(own.length ? [`Use ${n}`] : n > 1 ? ["Use recommended", "Use all"] : ["Use pick"]),
+        useWords(n, skips),
+        ...(skips ? [`Use ${n}`] : n > 1 ? ["Use recommended", "Use all"] : ["Use pick"]),
       ].find((words, i, all) => fits(words) || (!beside && i === all.length - 1));
     if (!label) return null; // On a narrow sidebar what's picked goes first.
     const picks = asks
@@ -2266,7 +2282,8 @@ export class Inbox {
         tipOn(t, "recommend-all", {
           title: `Pick ${picks}`,
           under: [
-            own.length && ownAnswers(own.map(({ id, title }) => id ?? `“${title}”`)),
+            own.length && ownAnswers(named(own)),
+            bare.length && wordless(named(bare)),
             "Nothing goes out until you press Send",
           ]
             .filter(Boolean)
@@ -2568,9 +2585,7 @@ export class Inbox {
                 ? `${picked} ${named}${note ? `. ${note}` : ""}`
                 : note
                   ? `Your ${wrote}: ${note}`
-                  : this.isLeft(ask)
-                    ? OWN_ANSWER
-                    : "";
+                  : (this.leftWhy(ask) ?? "");
     const says = gone ? "No longer asked" : state || task || (open || !chosen ? "" : `${advised} ${named}`);
     const click = (cx) => {
       if (gone && can && !open) return;

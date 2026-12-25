@@ -102,14 +102,20 @@ const QUESTION = /^- (?:\*\*(\d+)\.\*\*|(\d+)\.) ([^:\s]+): (.+)$/;
 // "- 83 (for the summary): one hook before every command? a (pick) yes, it's quicker / b keep four. See …". The number
 // alone could count anything, as in "3 pull requests wait", so only a line that marks a pick is one. With no name it's HQ's own. Null for any other.
 const LOOSE = /^- (?:\*\*)?(\d+)\.?(?:\*\*)?\.? +(.+)$/;
-// Where its choices start: the last "a" that opens a sentence, or follows a colon, before " / b ".
-const CHOICES = /^(.*[?.:)]\s+)(a\s.*?\s\/\s+b\s.*)$/;
+// Where its choices start: the "a" with the pick, else the last one right after a question, else the last that opens a sentence or
+// follows a colon, all before " / b ". The word "a" inside a choice is none of these where one of the first two is there.
+const CHOICES = [
+  /^(.*[?.:)]\s+)(a\s+\(pick\)\s.*?\s\/\s+b\s.*)$/,
+  /^(.*\?\s+)(a\s.*?\s\/\s+b\s.*)$/,
+  /^(.*[?.:)]\s+)(a\s.*?\s\/\s+b\s.*)$/,
+];
+const choicesIn = (all) => CHOICES.map((where) => where.exec(all)).find(Boolean);
 // What only says when or why it was written, which isn't what it asks.
 const ASIDES = [/\s*\([^()]*\)(?=\s*(?::|, asked\b))/g, /^\s*\([^()]*\)/, /, asked \d{1,2}(?::\d\d)?\s?[ap]m\b[^:]*/];
 function looseOne(line) {
   const [, number, all] = LOOSE.exec(line) ?? [],
     bracketed = all && optionsIn(all),
-    [, before, after] = (!bracketed && all && CHOICES.exec(all)) || [];
+    [, before, after] = (!bracketed && all && choicesIn(all)) || [];
   const options = bracketed
     ? optionsOf(bracketed.words, pickOf(bracketed.words)?.[0])
     : after
@@ -200,6 +206,17 @@ export const unreadable = (board) => {
   );
 };
 
+// What marks a pick. ", pick" alone doesn't: "look at the four, pick one" is only words.
+const PICKED = /\(pick\)|\b[a-z], pick\b|\bpick [a-z](?=\s*[:)])/;
+// For HQ's inbox-check.sh: the numbers of the lines that mark a pick whose choices the Inbox can't read, so there's nothing to press.
+export const bareOn = (board) =>
+  needsYou(board).flatMap((line) => {
+    const [, number] = /^- (?:\*\*)?(\d+)\b/.exec(line) ?? [];
+    if (!number || !PICKED.test(line)) return [];
+    const [ask] = questionsOn(`## Needs you\n${line}\n`, "");
+    return ask?.options.some((one) => one.recommended) ? [] : [number];
+  });
+
 // For HQ's wait-guard.sh: which numbers in a message's Next block the Inbox doesn't show, and which it shows with no reason
 // under the recommended choice, or with none of the choices its line marks.
 export function notShown(message, board) {
@@ -219,7 +236,7 @@ export function notShown(message, board) {
         (ask) =>
           ask.number === number &&
           (ask.options.some((one) => one.recommended && !one.why) ||
-            (!ask.options.some((one) => one.recommended) && /\(pick\)|, pick\b|\bpick [a-z]\b/.test(ask.line))),
+            (!ask.options.some((one) => one.recommended) && PICKED.test(ask.line))),
       ),
     ),
   };

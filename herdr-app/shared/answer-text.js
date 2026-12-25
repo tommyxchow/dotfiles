@@ -16,6 +16,13 @@ export const ownAnswers = (ids) =>
     ? `${ids.join(", ")} can't be undone, so they need their own answers`
     : `${ids[0]} can't be undone, so it needs its own answer`;
 
+// And for a question with no choices, which that button can't take either.
+export const NO_CHOICES = "Nothing to pick here, so it needs your own words";
+export const wordless = (ids) =>
+  ids.length > 1
+    ? `${ids.join(", ")} have nothing to pick, so they need your own words`
+    : `${ids[0]} has nothing to pick, so it needs your own words`;
+
 // Whether two lists word a choice the same, but for case, marks and a full stop. Words in common aren't
 // enough, since "Do not publish" and "Publish now" share one.
 export const alike = (words) =>

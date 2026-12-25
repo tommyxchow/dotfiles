@@ -38,7 +38,10 @@ cat >"$board" <<'BOARD'
 - **16.** week (live now): which week (a, pick: calm / b: full). See ~/docs/week/plan.md
 - **17.** month (live now): which month (a, pick: calm / b: full). See ~/docs/month/plan.md
 - **18.** year (live now): which year (a, pick: calm / b: full). See ~/docs/week/plan.md
-Last question this session: 18
+- **19.** hq: which line: a (pick): dry / b: none
+- **20.** hq: which group? a (pick) a small one, since it fits / b none
+- **21.** words: which words? a (pick): dry / b: none. See ~/docs/words/plan.md
+Last question this session: 21
 
 ## Workers
 - old: its choice was settled, ~/docs/old/plan.md · worker
@@ -138,6 +141,7 @@ cat >"$shared" <<JSON
       { "title": "Which name?", "options": [{ "letter": "a", "recommended": false }, { "letter": "b", "recommended": false }] }
     ] },
     { "path": "$native/docs/words/plan.md", "title": "Words", "at": $now, "needs": true, "whole": true, "questions": [
+      { "id": "21", "title": "Which words?", "options": [{ "letter": "a", "recommended": true }, { "letter": "b", "recommended": false }] },
       { "id": "6", "title": "Three lines", "picture": { "file": "$native/docs/words/before-after.png", "index": 1 }, "options": [{ "letter": "a", "recommended": true }, { "letter": "b", "recommended": false }] }
     ] },
     { "path": "$native/docs/week/plan.md", "title": "Week", "at": $now, "needs": true, "whole": true, "questions": [
@@ -186,7 +190,10 @@ has 'Question 15 on the board' "a number with no dot after it is a question too"
 lacks 'Last week' "a doc saved before yesterday isn't in the Inbox, so it is not listed"
 lacks 'Edited since' "nor is one that asked before yesterday and was only saved again since"
 lacks 'Answered' "a doc that asks nothing now is not listed"
-[ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" = 16 ] || { echo "FAIL  each finding is one line, got: $out"; failed=1; }
+has 'Question 19 on the board marks a pick, but' "one whose choices the Inbox can't read is listed"
+lacks 'Question 20' "one whose choices it reads is not"
+lacks 'Question 21 on the board marks' "nor one whose doc has the choices"
+[ "$(printf '%s\n' "$out" | wc -l | tr -d ' ')" = 17 ] || { echo "FAIL  each finding is one line, got: $out"; failed=1; }
 
 # Docs takes a few seconds to share what was just written, so it looks once more before it complains.
 cp "$shared" "$tmp/later.json"

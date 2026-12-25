@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { notShown, heldOn, questionsOn, unreadable } from "./asks.js";
+import { bareOn, notShown, heldOn, questionsOn, unreadable } from "./asks.js";
 
 const HOME = "C:/Users/someone";
 
@@ -230,6 +230,31 @@ test("a question HQ writes as it says it in chat is read too, and a line that on
     "",
   );
   assert.deepEqual([ask.who, ask.options[0].label], ["`v1.2-bump`", 'say "read the plan, then go"']);
+  // The choices start where the pick is, or right after the question, and never at a word "a" inside one. HQ's board on 2026-12-24.
+  assert.deepEqual(
+    read(
+      "**322.** hq: show cloud sessions in Herdr too? a (pick) a small Cloud group under your agents, since seven or more are running tonight and a press would open each in the browser; drops a little room in the sidebar / b leave them in the browser, as today. Quick one, no doc",
+    ),
+    [
+      "322",
+      "hq",
+      "Show cloud sessions in Herdr too?",
+      "a* a small Cloud group under your agents | Since seven or more are running tonight and a press would open each in the browser; drops a little room in the sidebar",
+      "b leave them in the browser | As today",
+    ],
+  );
+  assert.deepEqual(
+    read("7. hq: which group? a (pick) one list, as now / b a small Cloud group, under it / c a page").slice(2),
+    ["Which group?", "a* one list | As now", "b a small Cloud group | Under it", "c a page"],
+  );
+  assert.deepEqual(
+    read("7. hq: which group? a one list (now) a bit long, as today / b (pick) a small group, since it fits").slice(2),
+    ["Which group?", "a one list (now) a bit long | As today", "b* a small group | Since it fits"],
+  );
+  assert.deepEqual(
+    read("7. hq: is it slow? a bit, on Mac. Which fix? a cache, fast / b (pick) none, simple").slice(2),
+    ["Is it slow? a bit, on Mac. Which fix?", "a cache | Fast", "b* none | Simple"],
+  );
   // The shapes HQ's board had on 2026-12-21, when the Inbox showed none of them and said nothing needs you.
   assert.deepEqual(
     read(
@@ -346,6 +371,31 @@ test("one marked (live now) right after who asks is live, and reads as it does w
     "Serif reading font, on hold",
   );
   assert.equal(unreadable("## Needs you\n- **4.** docs-looks (live now): serif reading font.\n"), false);
+});
+test("a line that marks a pick with none of its choices readable is named, for HQ's check", () => {
+  const on = (...lines) => bareOn(`## Needs you\n${lines.join("\n")}\n\n## Workers\n- 9. nobody: a (pick) no\n`);
+  assert.deepEqual(
+    on(
+      "- **138.** hq: which line: a (pick): dry lines / b: none",
+      "- 139. hq: which line: a, pick: dry / b: none",
+      "- **140** which one? a: dry (pick), b: none",
+    ),
+    ["138", "139", "140"],
+  );
+  assert.deepEqual(
+    on(
+      "- **1.** hq: which one? a (pick) dry lines, since they fit / b none",
+      "- 2. hq: which one (a, pick: dry / b: none)",
+      "- 3. nav: approve the plan (pick a: yes)",
+      "- 4. hq: pick a photo for Home",
+      "- **6.** hq: look at the four mocks in Docs, pick one for Home",
+      "- 7. hq: open Windows Hello, pick Set up PIN",
+      "- 5. hq: remove the two fonts",
+      "",
+    ),
+    [],
+  );
+  assert.deepEqual(bareOn(null), []);
 });
 test("a question written where the Inbox can't read it is noticed, on the board and from HQ's message", () => {
   const good =

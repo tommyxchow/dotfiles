@@ -254,7 +254,10 @@ test("one press leaves a question with nothing recommended to you, on the board 
     },
     shared: { "tc.docs.needs": [], "tc.docs.questions": [none] },
   });
-  assert.equal(row("recommend-all").tip, "Pick 9A, 10A\nNothing goes out until you press Send");
+  assert.equal(
+    row("recommend-all").tip,
+    "Pick 9A, 10A\n11 has nothing to pick, so it needs your own words. Nothing goes out until you press Send",
+  );
   click(row("recommend-all"), cx);
   assert.deepEqual([row("send-all").tip, sent], ["Sends 9A, 10A to HQ", []]);
   // Each can be taken back before it goes.
@@ -3737,6 +3740,44 @@ test("Use all recommended leaves out a question that can't be undone", async (t)
   assert.match(text(row("question-row-12")), /Can't be undone, so it needs its own answer/, "and then it says why");
   press("question-row-12", "choice-12-a");
   assert.doesNotMatch(text(row("question-row-12")), /its own answer/);
+});
+
+test("Use all recommended says which question it leaves for having nothing to pick", async (t) => {
+  const { row, press, write, over, later } = await pointed(t);
+  await write(NINE, TEN, "- 12. hq: remove the two fonts");
+  over(false);
+  later(50);
+  assert.match(row("recommend-all").tip, /^Pick 9A, 10A$/m);
+  assert.match(row("recommend-all").tip, /12 has nothing to pick, so it needs your own words/);
+  assert.equal(text(row("recommend-all")), "Use 2", "never all, with one it leaves");
+  assert.doesNotMatch(text(row("question-row-12")), /your own words/);
+  press("recommend-all");
+  assert.match(text(row("question-row-12")), /Nothing to pick here, so it needs your own words/);
+});
+
+test("Use all recommended names no question with nothing to pick that's live or set aside", async (t) => {
+  const { setAside } = await loadMod("../shared/at-rest.js"),
+    { row, press, write, over, later, side, cx } = await pointed(t);
+  await write(
+    NINE,
+    TEN,
+    "- 12. hq: remove the two fonts",
+    "- 13. hq: how should the page read",
+    "- **14.** fonts (live now): serif reading font",
+  );
+  over(false);
+  const asks = side.inbox.answers().groups.flatMap((group) => group.asks);
+  for (const number of ["10", "13"]) setAside(`question ${asks.find(({ id }) => id === number).boardKey}`, "hq");
+  for (let i = 0; i < 4; i++) {
+    later(1000);
+    row("inbox-list");
+    cx.frames?.();
+  }
+  assert.match(row("recommend-all").tip, /^Pick 9A$/m);
+  assert.match(row("recommend-all").tip, /12 has nothing to pick, so it needs your own words/);
+  press("recommend-all");
+  assert.match(text(row("question-row-12")), /Nothing to pick here/, "though a set-aside one still has a pick to take");
+  assert.doesNotMatch(text(row("question-row-14")) ?? "", /Nothing to pick here/);
 });
 
 test("a sent question holds its place while the pointer is on the Inbox, however long it rests, so a click lands where it was aimed", async (t) => {

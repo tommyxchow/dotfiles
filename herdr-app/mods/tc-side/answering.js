@@ -1205,6 +1205,12 @@ export class Answering {
   leftOut(group) {
     return group.asks.filter((ask) => ask.alone && !ask.live && !isAnswered(this.answer(ask)) && recommended(ask));
   }
+  // And those with nothing to pick, which only your own words answer.
+  wordless(group) {
+    return group.asks.filter(
+      (ask) => !ask.options.length && !ask.live && !this.holds(group, ask) && !isAnswered(this.answer(ask)),
+    );
+  }
   recommend(groups, cx) {
     this.press(
       groups.flatMap(([group, asks]) => asks.map((ask) => ({ group, ask, letter: recommended(ask).letter }))),
