@@ -1598,7 +1598,7 @@ const LIGHT = {
         // On the shortest day, when each of these hours is wholly its light.
         const HOURS = [7.3, 10, 12.5, 16, 17.3, 23],
           at = (hour) => new Date(2026, 11, 21, 0, hour * 60).getTime(),
-          light = (id, says, { needs = false, now = at(12.5) } = {}, over = []) =>
+          light = (id, says, { needs = false, now = at(12.5) } = {}) =>
             div()
               .relative()
               .w(270)
@@ -1607,8 +1607,9 @@ const LIGHT = {
               .rounded(lookOf(t).corner)
               .border_1()
               .border_color(lookOf(t).rule)
-              .child(lamp(t, id, { on: true, needs, x: 90, wide: 330, room: 268, ground: t.background }, now))
-              .children(over)
+              .child(
+                lamp(t, id, { on: true, needs, x: 90, wide: 330, room: 268, fades: 60, ground: t.background }, now),
+              ) // A page's own fades would cover so small a box.
               .child(
                 div()
                   .pl(36)
