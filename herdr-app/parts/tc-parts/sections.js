@@ -2209,7 +2209,7 @@ const home = (t, v, cx, sections, given) => {
   const it = v.made;
   const was = { ...ON_HOME },
     at = Date.now();
-  Object.assign(ON_HOME, { main: sections, more: [], side: [] });
+  Object.assign(ON_HOME, { main: sections, side: [] });
   setShared(NEEDS, {
     at,
     open: ITEMS.length,
