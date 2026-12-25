@@ -75,8 +75,9 @@ export function trying(work) {
 }
 
 // For what there's one of: `owner` gets what the one before it had in these fields, and hands it on in turn. The code may be newer than
-// what's in them, so they're for the first draws only, and each is read again as at any start. `sizes` are the fields that are sizes.
-export function takeOver(name, owner, fields, sizes = []) {
+// what's in them, so they're for the first draws only, and each is read again as at any start. `sizes` are the fields that are sizes, and
+// `also` gets the one before it, for what can only be asked of it now, like where a list is scrolled (stays-down.js).
+export function takeOver(name, owner, fields, sizes = [], also = null) {
   if (!isOn()) return false;
   const was = known(name)?.it;
   keep(name, null, owner);
@@ -85,6 +86,7 @@ export function takeOver(name, owner, fields, sizes = []) {
     Object.fromEntries(fields.flatMap((field) => (was[field] === undefined ? [] : [[field, was[field]]])));
   lendTo(owner, had(fields));
   sizeAs(owner, had(sizes));
+  also?.(was);
   return true;
 }
 
@@ -97,6 +99,15 @@ export function together(name, code, make) {
   const it = make();
   keep(name, code, it);
   return it;
+}
+
+// Plain things by a key, for as long as the engine runs. The newest sixty, since nobody says when a pane is gone.
+export function lasting(name) {
+  if (!isOn()) return new Map();
+  const its = all().get(name) ?? new Map();
+  all().set(name, its);
+  for (const key of [...its.keys()].slice(0, -60)) its.delete(key);
+  return its;
 }
 
 // For what there can be many of, like pages: those before `owner` that are still in memory, the newest last. Each has to say itself which

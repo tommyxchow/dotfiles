@@ -1321,6 +1321,17 @@ test("a short sidebar with no town has none in the first draw after an update ei
   assert.deepEqual([side.sections.fit, side.agentsHeight, side.listHeight], [rows, 440, was.side.listHeight]);
 });
 
+test("after an update the sidebar's lists are where you'd scrolled them from the first draw", async (t) => {
+  atOne(t);
+  t.after(() => ["TC_CARRIES_ON", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
+  globalThis.TC_CARRIES_ON = true;
+  const how = () => ({ ...busyDay(), terminals: [hq, worker("nav")] }),
+    was = await sidebar(how());
+  Object.assign(was.side.scroll, { y: 130, content: 2000 });
+  const { side, cx } = await sidebar(how());
+  assert.equal(style(find(side.render(cx), "stays-down"), "top"), 130);
+});
+
 test("a session that ends and one that starts change neither the town nor Activity's rows", async (t) => {
   atOne(t);
   const one = await sidebar({ ...busyDay(), terminals: [hq, worker("nav")] });

@@ -68,6 +68,7 @@ import { failureIn, needsWhy, takerOf, wantWhy, whoHas, whyOf } from "./shared/f
 import { failureFoot, failureStory } from "./shared/failure-view.js";
 import { RowViews, onView } from "./shared/row-views.js";
 import { scrollBar } from "./shared/scroll-bar.js";
+import { down } from "./shared/stays-down.js";
 import { kindsOn, manyIn } from "./shared/today.js";
 import {
   FIRST,
@@ -945,7 +946,8 @@ export class ActivityPage {
             this.pieces.movedAt = Date.now();
             if (this.pieces.near(scroll.offset().y)) cx.notify();
           })
-          .child(this.anchor ? scrollAnchor(this.anchor) : div().absolute().size(0)) // What the page scrolls to.
+          .children(this.log.ready || this.anchor ? down(scroll, this.anchor && scrollAnchor(this.anchor)) : []) // What the page scrolls to.
+          .children(this.anchor ? [] : [div().absolute().size(0)])
           .children(list),
       )
       .child(this.bars(t, layout))

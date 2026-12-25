@@ -101,10 +101,11 @@ export class RowViews {
   // Makes the views of the kept ones before the first draw, from where a view can be made, like `init`. Otherwise that draw has all of them
   // in it, and where Herdr cuts it off none is ever made, so every draw after it is as long and is cut off too (Home, 2026-12-24).
   // With a `name`, those the panel's last copy drew are made too: a list drawn whole after an update ran out of time halfway, and its
-  // lower rows blinked.
-  ahead(cx, name = null) {
+  // lower rows blinked. `was` is the last copy's, for a list there's more than one of.
+  ahead(cx, name = null, was = null) {
     if (checking()) return;
-    if (name && takeOver(`rows of ${name}`, this, ["ids"])) this.carried = Date.now();
+    if (was) this.ids = [...was.ids];
+    if (was || (name && takeOver(`rows of ${name}`, this, ["ids"]))) this.carried = Date.now();
     for (const id of [...this.keeps, ...this.ids]) if (!this.views.has(id)) this.make(cx, id, {});
   }
   make(cx, id, now) {

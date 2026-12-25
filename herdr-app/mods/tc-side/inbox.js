@@ -170,6 +170,7 @@ import { metal } from "./shared/metal.js";
 import { Swell } from "./swell.js";
 import { REVISIT, trade } from "./shared/row-end.js";
 import { scrollBar } from "./shared/scroll-bar.js";
+import { down, staysDown } from "./shared/stays-down.js";
 import { job } from "./shared/stalls.js";
 import { reads, takeOver } from "./shared/carry-on.js";
 
@@ -387,6 +388,7 @@ export class Inbox {
           "goals",
         ],
         ["sizes"],
+        (was) => staysDown(this.scroll, was.scroll),
       )
     ) {
       this.heights = this.sizes;
@@ -1405,7 +1407,11 @@ export class Inbox {
                   .pb(past || reads ? 0 : END_PX - 1)
                   .overflow_y_scroll()
                   .track_scroll(this.scroll)
-                  .children([...this.top, ...(motionOf(t)?.spread(ALL, !this.folded(), () => rows) ?? rows)]),
+                  .children([
+                    ...down(this.scroll),
+                    ...this.top,
+                    ...(motionOf(t)?.spread(ALL, !this.folded(), () => rows) ?? rows),
+                  ]),
               )
               .children(
                 scrollBar(t, "inbox-list", this.scroll, { fades: t.chrome, lit: () => this.split.lit(HEAD_PX, 0) }),

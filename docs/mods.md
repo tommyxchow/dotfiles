@@ -433,6 +433,9 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
     `takeOver`, as plain data. It may come from older code, so a first draw that fails on it gives it back and draws without. What's
     slow to work out goes in `together`, by the name `bundle-mods.mjs` gives the code that makes it (`SAME`): add a file there when
     it changes what comes out. Only one-file panels do this, so `win.mjs` and `try.sh` don't show it.
+  - **A scrolled page or list starts at its top in the next copy**, since Herdr gives a new scroll there and takes a place only a frame later.
+    So the copy calls `staysDown` with the old scroll as it starts, or `staysAt` with a place it noted, and its list has `down(scroll)` as
+    its first children (`shared/stays-down.js`). That draws the first frame shifted, and the page says it's where it was from the start.
   - **An install stops the window for about a second**, since each panel with a changed file loads all its code again. So while someone is
     at the computer `./install.sh` waits for 20 seconds without a key or the pointer, five minutes at most, and puts every panel in at
     once, along with what other sessions pulled meanwhile. `./install.sh --now` doesn't wait, for a fix to something that's broken.

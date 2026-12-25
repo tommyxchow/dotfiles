@@ -59,6 +59,7 @@ import { saysIn } from "./shared/link-says.js";
 import { pathTip } from "./shared/tip-face.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 import { scrollBar } from "./shared/scroll-bar.js";
+import { down, staysAt } from "./shared/stays-down.js";
 
 const copyImage = imageCopier("changes-images"); // Apart from the other mods' copies, since each starts by emptying its folder.
 
@@ -146,7 +147,8 @@ export class Reader {
       },
     });
     this.compose();
-    if (page.at > 0) this.holdAt(page.at, height / 3);
+    const width = this.panel.width;
+    if (page.at) staysAt(this.spare, { x: 0, y: page.at }, { width, height }, { width, height: this.tops().at(-1) });
   }
 
   // ---- reading the change
@@ -601,12 +603,8 @@ export class Reader {
     if (!page?.items.length) return;
     const y = page.scroll.offset().y,
       down = page.scroll.viewport_size().height / 3;
-    if (y > 0 && down) this.holdAt(y, down);
-  }
-  // Holds what's `down` from the top of the view while it's scrolled to `y`.
-  holdAt(y, down) {
-    const { page } = this,
-      tops = this.tops(),
+    if (y <= 0 || !down) return;
+    const tops = this.tops(),
       at = Math.min(
         page.items.length - 1,
         tops.findLastIndex((top) => top <= y + down),
@@ -622,7 +620,7 @@ export class Reader {
     if (!held) return null;
     if (held.moved) {
       const at = this.find(held),
-        tall = page.scroll.viewport_size().height || this.height; // A new handle knows no size before its first frame.
+        tall = page.scroll.viewport_size().height;
       if (at < 0) {
         this.held = null;
         return null;
@@ -778,10 +776,8 @@ export class Reader {
   // Whether the page was scrolled past what's drawn, or the floating bar is out of date.
   moved() {
     if (!this.page?.files.length) return false; // Nothing of it is drawn.
-    const at = this.page.scroll.offset().y;
-    // For the next copy, which can't ask the handle any more. One not drawn yet, or still on its way to its place, is at 0.
-    if (this.drawnAt !== undefined && !this.held) this.page.at = at;
-    return Math.abs(at - this.drawnAt) > this.ahead() / 2 || this.barState() !== this.drawnBar;
+    this.page.at = this.page.scroll.offset().y; // For the next copy, which can't ask the handle any more.
+    return Math.abs(this.page.at - this.drawnAt) > this.ahead() / 2 || this.barState() !== this.drawnBar;
   }
   barState() {
     const at = this.changeAt(),
@@ -1027,8 +1023,11 @@ export class Reader {
           .overflow_y_scroll()
           .track_scroll(page.scroll)
           .on_scroll_wheel((_e, cx) => this.scrolled(cx))
-          .when(Boolean(anchor), (e) =>
-            e.child(div().id("scroll-anchor").absolute().left(0).w(1).top(anchor.top).h(anchor.tall)),
+          .children(
+            down(
+              page.scroll,
+              anchor && div().id("scroll-anchor").absolute().left(0).w(1).top(anchor.top).h(anchor.tall),
+            ),
           )
           .children(all)
           .child(div().h(AFTER).flex_none()),

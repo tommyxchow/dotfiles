@@ -2837,6 +2837,264 @@ test("after an update a page stands where the last copy had it, so it doesn't fa
   assert.equal(next.lamp.view.own.pane(), "p2");
 });
 
+test("after an update each page and list you'd scrolled is where it was from its first draw, and a doc only while it says the same", async (t) => {
+  t.after(() => ["TC_CARRIES_ON", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
+  globalThis.TC_CARRIES_ON = true;
+  const lines = Array.from({ length: 40 }, (_, i) => `Line ${i}.`).join("\n\n"),
+    scrollsOf = (docs) => ({
+      list: docs.scrolls.get("list"),
+      activity: docs.scrolls.get("activity"),
+      home: docs.home.scrolls.get("home"),
+      agents: docs.home.scrolls.get("agents"),
+      doc: docs.scrolls.get(key("ask.md")),
+    });
+  for (const [page, says] of [
+    ["list", ""],
+    ["home", ""],
+    ["agents", ""],
+    ["activity", ""],
+    ["doc", ""],
+    ["doc", "\n\nMore."],
+  ]) {
+    delete globalThis.tcCarriesOn;
+    const files = { "ask.md": `# Ask\n\n${lines}\n` },
+      { docs, draw, cx } = await open(files, {
+        ...here,
+        focused: { tab: "tab1", pane: "p2" },
+        panes: [{ pane: "p2", mod: "tc-docs", tab: "tab1" }],
+      });
+    docs.show(key("ask.md"), cx);
+    if (page === "list") docs.show(null, cx);
+    else if (page !== "doc") docs.showPage(page, cx);
+    draw();
+    Object.assign(docs, { width: 900, height: 700, copy: null }); // Of the code before the update.
+    Object.assign(scrollsOf(docs)[page], { y: 480, viewport: 700, content: 4000 });
+    files["ask.md"] += says;
+    const { default: Docs } = await docsMod(),
+      next = new Docs();
+    next.init(null, cx);
+    const scroll = scrollsOf(next)[page];
+    scroll.viewport = 0;
+    await settle();
+    const goal = find(next.render(cx), "stays-down");
+    assert.equal(goal && style(goal, "top"), says ? null : 480, `${page}${says}`);
+  }
+});
+
+test("after an update a slow first draw of the list has each of its rows, and none only the room it takes about", async (t) => {
+  t.after(() => ["TC_CARRIES_ON", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
+  globalThis.TC_CARRIES_ON = true;
+  const files = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`doc-${i}.md`, `# Doc ${i}\n\nWords.\n`])),
+    { docs, draw, cx } = await open(files, {
+      ...here,
+      focused: { tab: "tab1", pane: "p2" },
+      panes: [{ pane: "p2", mod: "tc-docs", tab: "tab1" }],
+    });
+  docs.show(null, cx);
+  draw();
+  Object.assign(docs, { copy: null, width: 900, height: 700 });
+  Object.assign(docs.scrolls.get("list"), { y: 300, viewport: 700, content: 4000 });
+  const { default: Docs } = await docsMod(),
+    next = new Docs();
+  next.init(null, cx);
+  Object.defineProperty(next.motion, "spent", { get: () => 45 });
+  await settle();
+  assert.equal(findAll(next.render(cx), (n) => /^doc-.*\.md$/.test(n.elementId ?? "")).length, 12);
+});
+
+test("after an update the list keeps its place until the docs are read again, and older days of Activity have none", async (t) => {
+  t.after(() => ["TC_CARRIES_ON", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
+  globalThis.TC_CARRIES_ON = true;
+  const { docs, cx } = await open(DOCS, {
+    ...here,
+    focused: { tab: "tab1", pane: "p2" },
+    panes: [{ pane: "p2", mod: "tc-docs", tab: "tab1" }],
+  });
+  docs.show(null, cx);
+  for (const key of ["list", "activity"])
+    Object.assign(docs.scrolls.get(key), { y: 480, viewport: 700, content: 4000 });
+  Object.assign(docs, { copy: null });
+  docs.activity.before = Date.now();
+  const { default: Docs } = await docsMod(),
+    next = new Docs();
+  next.init(null, cx);
+  assert.equal(next.scrolls.get("activity").offset().y, 0);
+  const read = next.docs;
+  next.docs = null;
+  assert.equal(find(next.render(cx), "stays-down"), null, "nothing to stand on");
+  next.docs = read ?? docs.docs;
+  assert.ok(find(next.render(cx), "stays-down"));
+});
+
+test("a tab takes only its own pane's place, and none where nothing was updated", async (t) => {
+  t.after(() => ["TC_CARRIES_ON", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
+  globalThis.TC_CARRIES_ON = true;
+  const panes = ["p2", "p3"].map((pane, i) => ({ pane, mod: "tc-docs", tab: `tab${i + 1}` })),
+    { docs, cx } = await open(DOCS, { ...here, panes: [panes[0]] }),
+    { default: Docs } = await docsMod(),
+    next = (tab, pane) => {
+      Object.assign(host.state, { panes, focused: { tab, pane } });
+      const one = new Docs();
+      one.init(null, cx);
+      return one;
+    },
+    home = (one) => one.home.scrolls.get("home");
+  Object.assign(home(docs), { y: 480, viewport: 700, content: 4000 });
+  assert.equal(home(next("tab2", "p3")).offset().y, 0, "a new tab beside one that's scrolled");
+  const other = next("tab2", "p3");
+  other.isIn("p3");
+  Object.assign(home(other), { y: 1500, viewport: 700, content: 4000 });
+  for (const one of [docs, other]) one.copy = null;
+  const [first, second] = [next("tab1", "p2"), next("tab2", "p3")];
+  assert.deepEqual([home(first).offset().y, home(second).offset().y], [480, 1500]);
+  const unseen = next("tab1", "p2");
+  assert.equal(home(unseen).offset().y, 480, "it can only take itself for the one in sight");
+  host.state.focused = { tab: "tab2", pane: "p3" };
+  unseen.render(cx);
+  assert.equal(home(unseen).offset().y, 1500, "and looks again as its own tab comes up");
+  const wrong = next("tab1", "p2");
+  wrong.render(cx);
+  Object.assign(home(wrong), { y: 480 });
+  wrong.isIn("p3");
+  assert.equal(home(wrong).offset().y, 1500, "drawn in another's place already, it goes to its own");
+  const none = next("tab1", "p2");
+  none.render(cx);
+  Object.assign(home(none), { y: 480, viewport: 700, content: 4000 });
+  none.isIn("p9");
+  assert.equal(home(none).offset().y, 0, "or to its top, with none");
+  const read = next("tab1", "p2");
+  read.render(cx);
+  Object.assign(home(read), { y: 900, viewport: 700, content: 4000 });
+  read.isIn("p9");
+  assert.equal(home(read).offset().y, 900, "but not from where you've scrolled it since");
+});
+
+test("after an update two pages side by side stand where they did, and so does one in a tab nobody looked at for two updates", async (t) => {
+  t.after(() => ["TC_CARRIES_ON", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
+  globalThis.TC_CARRIES_ON = true;
+  const panes = [
+      { pane: "p2", mod: "tc-docs", tab: "tab1" },
+      { pane: "p3", mod: "tc-docs", tab: "tab1" },
+      { pane: "p4", mod: "tc-docs", tab: "tab2" },
+    ],
+    { docs, cx } = await open(DOCS, { ...here, panes: [panes[0]] }),
+    { default: Docs } = await docsMod(),
+    home = (one) => one.home.scrolls.get("home"),
+    update = (old, inTab = "tab1") => {
+      for (const one of old) Object.assign(one, { copy: null, notedBy: null });
+      Object.assign(host.state, { panes, focused: { tab: inTab, pane: "p2" } });
+      return old.map(() => {
+        const one = new Docs();
+        one.init(null, cx);
+        return one;
+      });
+    },
+    stand = (one, y) => Object.assign(home(one), { y, viewport: 700, content: 4000 });
+  docs.isIn("p2");
+  let pages = [docs, ...update([docs]), ...update([docs])];
+  pages.forEach((one, i) => one.isIn(panes[i].pane));
+  pages.forEach((one, i) => stand(one, [480, 900, 1500][i]));
+  pages = update(pages);
+  for (const one of pages.slice(0, 2)) one.render(cx);
+  pages[0].isIn("p2");
+  pages[1].isIn("p3");
+  assert.deepEqual(
+    pages.slice(0, 2).map((one) => home(one).offset().y),
+    [480, 900],
+  );
+  [480, 900].forEach((y, i) => stand(pages[i], y));
+  // Herdr lets go of the scrolls of a copy that's gone.
+  pages = update(pages, "tab2");
+  pages[2].render(cx);
+  pages[2].isIn("p4");
+  assert.equal(home(pages[2]).offset().y, 1500);
+});
+
+test("an update from code that never noted a place keeps it too, and all else it hands on", async (t) => {
+  t.after(() => ["TC_CARRIES_ON", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
+  globalThis.TC_CARRIES_ON = true;
+  const { docs, cx } = await open(DOCS, {
+      ...here,
+      focused: { tab: "tab1", pane: "p2" },
+      panes: [{ pane: "p2", mod: "tc-docs", tab: "tab1" }],
+    }),
+    { default: Docs } = await docsMod(),
+    home = (one) => one.home.scrolls.get("home");
+  Object.assign(docs, { copy: undefined, placeLeft: undefined, width: 900, height: 700 });
+  Object.assign(home(docs), { y: 480, viewport: 700, content: 4000 });
+  const next = new Docs();
+  next.init(null, cx);
+  assert.deepEqual([home(next).offset().y, next.width, next.wasIn], [480, 900, "p2"]);
+});
+
+test("a doc that took another tab's place goes to where you'd stopped reading once its page knows its pane", async (t) => {
+  t.after(() => ["TC_CARRIES_ON", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
+  globalThis.TC_CARRIES_ON = true;
+  const { docs, cx } = await open(DOCS, {
+      ...here,
+      focused: { tab: "tab1", pane: "p2" },
+      panes: [{ pane: "p2", mod: "tc-docs", tab: "tab1" }],
+    }),
+    { default: Docs } = await docsMod();
+  docs.show(key("report.md"), cx);
+  const scroll = docs.scrolls.get(key("report.md"));
+  Object.assign(scroll, { y: 300, viewport: 700, content: 4000 });
+  docs.copy = null;
+  const { keepPlace } = await loadMod("tc-docs/places.js");
+  keepPlace(docs.doc(), { hash: docs.doc().hash, piece: 1, share: 0 });
+  const next = new Docs();
+  next.init(null, cx);
+  await settle();
+  const its = next.scrolls.get(key("report.md"));
+  assert.equal(its.offset().y, 300);
+  next.isIn("p9");
+  assert.deepEqual([its.offset().y, next.held?.piece], [0, 1]);
+});
+
+test("with a dozen and more pages open each still stands where it did after an update", async (t) => {
+  t.after(() => ["TC_CARRIES_ON", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
+  globalThis.TC_CARRIES_ON = true;
+  const panes = Array.from({ length: 16 }, (_, i) => ({ pane: `q${i}`, mod: "tc-docs", tab: `tab${i}` })),
+    { docs, cx } = await open(DOCS, { ...here, panes: [] }),
+    { default: Docs } = await docsMod(),
+    home = (one) => one.home.scrolls.get("home"),
+    make = () => {
+      const one = new Docs();
+      one.init(null, cx);
+      return one;
+    };
+  assert.ok(docs);
+  const old = panes.map(make);
+  old.forEach((one, i) => {
+    one.isIn(panes[i].pane);
+    Object.assign(home(one), { y: 100 + i, viewport: 700, content: 4000 });
+  });
+  for (const one of old) one.copy = null;
+  const next = panes.map(make);
+  next.forEach((one, i) => one.isIn(panes[i].pane));
+  assert.deepEqual(
+    next.map((one) => home(one).offset().y),
+    panes.map((_, i) => 100 + i),
+  );
+});
+
+test("after an update the bar over a doc's foot is there from the first draw", async (t) => {
+  t.after(() => ["TC_CARRIES_ON", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
+  globalThis.TC_CARRIES_ON = true;
+  const { docs, draw, cx } = await open(DOCS, { ...here, panes: [{ pane: "p2", mod: "tc-docs", tab: "tab1" }] });
+  docs.show(key("report.md"), cx);
+  draw();
+  Object.assign(docs, { width: 900, height: 700 });
+  Object.assign(docs.floated, { tall: 38, at: { top: null } });
+  const { default: Docs } = await docsMod(),
+    next = new Docs();
+  next.init(null, cx);
+  next.scrolls.get(key("report.md")).viewport = 0;
+  await settle();
+  next.render(cx);
+  assert.deepEqual([next.floated.key, next.floated.tall, next.floated.at], [key("report.md"), 38, { top: null }]);
+});
+
 test("after an update a tab on Home starts on Home, though another tab was on a doc last", async () => {
   const { cx } = await open(
     { "ask.md": "# Ask me something\n\nVerdict: needs you: pick.\n" },

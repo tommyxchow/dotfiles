@@ -61,6 +61,7 @@ import { changeKey } from "./shared/changed.js";
 import { Clicks } from "./shared/work-rows.js";
 import { scrollAnchor } from "./shared/page.js";
 import { scrollBar } from "./shared/scroll-bar.js";
+import { down, goesFree } from "./shared/stays-down.js";
 
 export const HOME = "home",
   AGENTS = "agents";
@@ -333,6 +334,7 @@ export class HomePage {
   pick(id) {
     localStorage.setItem(VIEW, id);
     this.cards.reset();
+    goesFree(this.scrolls.get(AGENTS));
     this.scrolls.get(AGENTS).scroll_to_item(0);
   }
 
@@ -798,7 +800,7 @@ export class HomePage {
           .size_full()
           .overflow_y_scroll()
           .track_scroll(scroll)
-          .children(anchor ? [scrollAnchor(anchor)] : []) // For one that moved here, which goes on from where it was.
+          .children(down(scroll, anchor && scrollAnchor(anchor))) // For one that moved here, which goes on from where it was.
           .child(
             div()
               .relative()

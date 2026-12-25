@@ -271,6 +271,27 @@ async function spacesPart({
 const FIT = JSON.stringify(["spaces.fit", "tc"]),
   saved = () => host.state.shared[FIT];
 
+test("Spaces stays where you'd scrolled it through an update, though the space you're in is further up", async (t) => {
+  t.after(() => ["TC_CARRIES_ON", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
+  globalThis.TC_CARRIES_ON = true;
+  const was = await spacesPart({ spaces: 30 });
+  was.draw();
+  Object.assign(was.side.scroll, { y: 480, viewport: 300, content: 900 });
+  const { side, cx, draw } = await spacesPart({ spaces: 30 });
+  side.scroll.viewport = 0;
+  const list = find(draw(), "sheet-spaces");
+  assert.equal(style(find(list, "stays-down"), "top"), 480);
+  const asked = [...side.scroll.scrolledTo];
+  list.handlers.on_size_change({ width: 252, height: 300 }, cx);
+  assert.deepEqual(side.scroll.scrolledTo, asked, "its size, said first now, doesn't take it to the space you're in");
+  Object.assign(side.scroll, { y: 480, viewport: 300, content: 900 });
+  assert.equal(side.scroll.offset().y, 480); // It has landed, and then you go to the top.
+  side.scroll.y = 0;
+  const top = await spacesPart({ spaces: 30 });
+  top.draw();
+  assert.deepEqual(top.side.scroll.scrolledTo ?? [], [], "nor from its very top");
+});
+
 test("the line under Spaces drags it taller or shorter, saved once it's let go", async () => {
   const { draw, lay, most, cx, press, over } = await spacesPart({ spaces: 6, zoom: 2 }),
     grip = () => find(draw(), "spaces-grip");

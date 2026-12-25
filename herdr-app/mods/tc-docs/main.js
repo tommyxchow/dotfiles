@@ -440,8 +440,9 @@ import {
   raised,
 } from "./shared/look.js";
 import { scrollBar } from "./shared/scroll-bar.js";
+import { down, goesFree, isOnItsWay, standsAt, staysAt } from "./shared/stays-down.js";
 import { job } from "./shared/stalls.js";
-import { earlier, lendTo, sizeAs, trying } from "./shared/carry-on.js";
+import { earlier, lasting, lendTo, sizeAs, trying } from "./shared/carry-on.js";
 
 const TICK = 200,
   READ = 30000,
@@ -545,6 +546,7 @@ const h2s = new WeakMap(),
 // this in its id, or no piece on screen would have a height until it had been off it.
 const LOADED = Date.now();
 const STEP = 8; // Between two slices of a doc being read, in ms.
+const THIS_COPY = Symbol("copy"); // Which copy of this code a page is of: an update brings another.
 const ANCHOR = 0; // The scroll area's first child, which is what it scrolls to.
 const WIDENS = new Set(["image", "table"]); // The pieces that go past the text's edges.
 const NOTHING = []; // What changed with the highlights off: one list, so nothing takes it for another reading.
@@ -735,6 +737,7 @@ export default class Docs extends View {
       this.askedWho = 0; // How often it asked.
       const active = this.onlyPicture ? alone : localStorage.getItem("active");
       // What the tab in sight has. The one kept last can be another tab's, whose doc would be drawn here until the page knows its pane.
+      this.copy = THIS_COPY;
       const [here, other] = this.onlyPicture ? [] : pagesIn(focused()?.tab),
         first = (here && !other && this.showed(here)) ?? active;
       this.active = isPage(first) || this.open.includes(first) ? first : null;
@@ -787,7 +790,30 @@ export default class Docs extends View {
       this.wides = new WeakMap(); // How tall each piece is, the pictures read so far, and what's worked out from them.
       this.width = 0;
       this.height = 0;
-      trying(() => this.goOnFrom(earlier("page", this).findLast((page) => page.active === this.active)));
+      this.floated = { key: null, tall: 0, most: 0 };
+      this.copies = new SectionLinks((words) => words);
+      this.code = new CodeButtons(this.copies, () => this.holdPlace());
+      const before = earlier("page", this, 60);
+      const alike = before.filter((page) => page.active === this.active);
+      trying(() => this.goOnFrom(alike.findLast((page) => page.me === here) ?? alike.at(-1)));
+      // Where each page an update replaces was scrolled, by its pane, since another tab's Home has a place of its own.
+      this.put = new Map(); // Each scroll that got a place, and how far down that is.
+      trying(() => {
+        const old = before.filter((page) => page.me && page.copy !== THIS_COPY);
+        for (const page of old) {
+          // Once for all of this copy's pages, or a pane that has its place again would leave it for the next page there.
+          if (page.notedBy === THIS_COPY) continue;
+          page.notedBy = THIS_COPY;
+          const left = this.placeLeft.call(page); // By this code, since older code may have no such thing.
+          if (left) lasting("places").set(page.me, left);
+        }
+        if (!here || other) return;
+        this.takesPlace(here);
+        // Each row of the list in a view from the first draw on, since one it has no time for only has about the room it takes, and those
+        // over the ones in sight moved them by 17px.
+        const was = old.findLast((page) => page.me === here);
+        if (this.here() === null && was?.here() === null) this.rowViews.ahead(cx, null, was.rowViews);
+      });
       this.arrivesUntil = 0; // When the page that's coming in is there.
       this.groups = new Groups();
       this.clips = new Clips();
@@ -869,8 +895,7 @@ export default class Docs extends View {
         cx.notify();
       });
       this.links = new SectionLinks(({ doc, block }) => sectionLink(doc.title, block.text, doc.path));
-      this.copies = new SectionLinks((words) => words);
-      this.picked = this.quoted = null;
+      this.picked = this.quoted = null; // `picked` is the words selected in the doc, by piece.
       this.cards = new HoverCards();
       this.marked = new Set();
       this.resting = new Resting();
@@ -884,8 +909,6 @@ export default class Docs extends View {
       this.cleared = null;
       this.changed = new ChangesBar();
       this.askSteps = new Stepper();
-      this.floated = { key: null, tall: 0, most: 0 }; // `picked` is the words selected in the doc, by piece.
-      this.code = new CodeButtons(this.copies, () => this.holdPlace());
       this.handle = cx.focus_handle();
       this.said = new Said();
       this.opening = null;
@@ -2933,7 +2956,78 @@ export default class Docs extends View {
     // Herdr goes on from how strong it drew what had the same name, which is this page's box in the last copy. In any other the page would
     // come in from nothing: for 80 ms after each update there was only its bar (2026-12-25).
     lendTo(this.motion, { box: page.motion.box });
+    lendTo(this.code.colors, { before: page.code.colors.kept });
+    sizeAs(this.code, { letter: page.code.letter });
+    // Where the bar over its foot is, which waits for the whole doc to be measured.
+    if (page.floated.key === this.active)
+      lendTo(this, { floated: { ...page.floated, from: Date.now(), shows: undefined } });
     lendTo(this, { wasIn: page.me ?? page.wasIn }); // For its light, which went out until the page knew its pane again.
+  }
+
+  // Where it's scrolled, for the copy an update brings.
+  placeLeft() {
+    const doc = this.doc(),
+      at = doc && standsAt(this.scrolls.get(doc.key)),
+      // Activity starts on its latest days again, and how far down it was among older ones says nothing there.
+      pages = ["list", ...(this.activity.before === null ? [ACTIVITY] : [])];
+    // Null for a page from before the last copy, whose scrolls Herdr let go of.
+    if (!standsAt(this.scrolls.get("list"))) return null;
+    return {
+      pages: pages.map((key) => [key, standsAt(this.scrolls.get(key))]),
+      home: [...this.home.scrolls].map(([key, scroll]) => [key, standsAt(scroll)]),
+      doc: at && { key: doc.key, hash: doc.hash, at },
+    };
+  }
+  // Takes the place the page in `pane` had. Until it's sure of its pane it can only take itself for the one page in sight, and as soon as
+  // that's another, what it was given goes for that one's, or for the top where that has none.
+  takesPlace(pane) {
+    const place = lasting("places").get(pane);
+    if (!place && !this.standsAs) return;
+    this.standsAs = place ? pane : null;
+    const doc = this.doc();
+    for (const [scrolls, places] of [
+      [this.scrolls, new Map(place?.pages)],
+      [this.home.scrolls, new Map(place?.home)],
+    ])
+      for (const [key, scroll] of scrolls) if (key !== doc?.key) this.puts(scroll, places.get(key));
+    // The open doc's holds only while it says the same, which is known once it's read again (resume).
+    this.comesFrom = place?.doc ? { ...place.doc } : null;
+    if (!doc?.hash) return;
+    const scroll = this.scrolls.get(doc.key),
+      had = this.put.has(scroll);
+    this.goesOnAt(doc);
+    if (!had || this.comesFrom?.key === doc.key) return;
+    this.puts(scroll, null);
+    this.resume(doc, false, true);
+  }
+  // `at` as standsAt says it, or null for the top.
+  puts(scroll, at) {
+    const put = this.put.get(scroll);
+    if (!at && put === undefined) return;
+    const { y } = scroll.offset(); // Asked first, since that's when it finds that it's there.
+    if (!isOnItsWay(scroll) && Math.abs(y - (put ?? 0)) >= 1) return; // You've scrolled it since.
+    goesFree(scroll);
+    const [place, room, all] = at ?? [{ x: 0, y: 0 }, scroll.viewport_size(), scroll.content_size()];
+    staysAt(scroll, place, room, all);
+    this.put.set(scroll, place.y);
+  }
+  findsPlace() {
+    if (this.me || this.unsure()) return;
+    const [here, other] = pagesIn(focused()?.tab);
+    if (here && !other && here !== this.standsAs) this.takesPlace(here);
+  }
+  // Whether `doc` says what it did, and then it's where it was. Otherwise its place is found by its words.
+  goesOnAt(doc) {
+    const { comesFrom: was } = this;
+    if (was?.key !== doc.key) return;
+    const scroll = this.scrolls.get(doc.key);
+    if (was.hash !== doc.hash) {
+      goesFree(scroll);
+      this.comesFrom = null;
+    } else if (was.at) {
+      this.puts(scroll, was.at);
+      was.at = null;
+    }
   }
 
   // Whether every piece has been drawn once, which is when it's known where each one is.
@@ -3210,17 +3304,18 @@ export default class Docs extends View {
   }
   // Every page shares one place for each doc, so a page only takes it as it opens the doc: one it hasn't
   // drawn yet, or one it has at its top that was read further in another tab. `opening` is a click on it,
-  // not a reload, which would move the page under someone reading.
-  resume(doc, opening = false) {
-    const scroll = this.scrolls.get(doc.key),
-      drawn = scroll.viewport_size().height > 0;
+  // not a reload, which would move the page under someone reading. `again` is for one that was in another page's place.
+  resume(doc, opening = false, again = false) {
+    const scroll = this.scrolls.get(doc.key);
+    this.goesOnAt(doc);
+    const drawn = scroll.viewport_size().height > 0;
     const saved = this.savedAt.get(doc.key);
     if (opening) this.savedAt.delete(doc.key);
     if (opening && saved?.hash === doc.hash) {
       this.held = saved;
       return;
     }
-    if ((this.holding() && !this.held.resuming) || (drawn && !(opening && scroll.offset().y <= 0))) return;
+    if ((this.holding() && !this.held.resuming) || (drawn && !again && !(opening && scroll.offset().y <= 0))) return;
     const place = placeIn(doc);
     this.held = place && {
       ...place,
@@ -3317,8 +3412,12 @@ export default class Docs extends View {
   }
   isIn(pane) {
     if (pane !== this.me) drawLight();
+    const first = !this.me;
     this.me = pane;
     this.at = tabOf(pane);
+    if (!first) return;
+    if (this.standsAs !== pane) this.takesPlace(pane);
+    lasting("places").delete(pane); // It's this page's own from here on.
   }
   // What it showed last: a page, a doc's key, or "" for the list. Null when it never said.
   showed(pane = this.me) {
@@ -6244,6 +6343,7 @@ export default class Docs extends View {
           .track_scroll(this.scrolls.get("list"))
           .relative()
           .on_scroll_wheel(() => this.glide.stop())
+          .children(this.docs ? down(this.scrolls.get("list")) : []) // Before they're read there's nothing to stand on.
           // Text starts at the column's edge, like a doc's, after the mark.
           .child(
             part(
@@ -8032,7 +8132,8 @@ export default class Docs extends View {
                 this.pieces.movedAt = Date.now();
                 this.followScroll(cx);
               })
-              .child(anchor ? scrollAnchor(anchor) : div().absolute().size(0))
+              .children(down(this.scrolls.get(doc.key), anchor && scrollAnchor(anchor)))
+              .children(anchor ? [] : [div().absolute().size(0)])
               .children(pieces)
               .child(
                 div()
@@ -9006,6 +9107,7 @@ export default class Docs extends View {
     const t = dress(this.motion.on(theme(), cx));
     if (this.sender) return this.sender.render(t);
     if (this.row) return this.sidebarRow(t, cx);
+    this.findsPlace();
     this.lookUp(cx);
     // Whichever page is up, so neither shows its skeleton once it's no longer waiting.
     this.wait.look(Boolean(this.docs || this.error), cx);

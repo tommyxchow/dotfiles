@@ -218,7 +218,8 @@ test("after an update the page is up at once, where it was, and then what git sa
     reader = () => text(find(next.render(cx), "reader")),
     first = find(next.render(cx), "reader");
   assert.match(text(first), /Quick save/, "its first draw has it");
-  assert.equal(style(find(first, "scroll-anchor"), "top"), 250, "as far down as it was");
+  assert.equal(style(find(first, "stays-down"), "top"), 250, "as far down as it was");
+  next.reader.page.scroll.y = 250; // Where Herdr has scrolled it by the next frame.
   assert.ok(next.reader.page.opened.has("a fold"));
   assert.notEqual(next.reader.page, page);
   const lent = next.reader.page.sections.get("save.js");

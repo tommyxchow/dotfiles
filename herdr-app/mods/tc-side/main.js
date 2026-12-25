@@ -98,6 +98,7 @@ import { agents, inDraw, read, setShared, terminals, writes } from "./shared/one
 import { WORN, wornBy } from "./shared/worn.js";
 import { RowViews, onView } from "./shared/row-views.js";
 import { scrollBar } from "./shared/scroll-bar.js";
+import { down, isOnItsWay, standsAt, staysDown } from "./shared/stays-down.js";
 import { SESSION_FACTS, SESSION_SHOWN, SHOWN_LASTS } from "./shared/session-window.js";
 import { hear, tellKept, told } from "./shared/tell.js";
 import { PAGE_COUNTS, sayNews, sayStuck } from "./shared/page-buttons.js";
@@ -283,6 +284,11 @@ export default class SheetSide extends View {
     }
     if (this.part === "spaces" || this.part === "agents") {
       this.scroll = ScrollHandle.new();
+      if (persist)
+        takeOver(`${this.part}' scroll`, this, [], ["spacesRoom"], (was) => {
+          staysDown(this.scroll, was.scroll);
+          this.stood = standsAt(was.scroll)?.[1].height >= 1; // At its very top too, where it has nowhere to go.
+        });
       if (this.sections) this.sections.top = this.top = new TopHeading(cx, this.scroll, this.sections, onList);
       const home =
         this.agents &&
@@ -728,6 +734,7 @@ export default class SheetSide extends View {
   }
 
   revealSpace() {
+    if (isOnItsWay(this.scroll)) return; // You'd scrolled it, and an update doesn't take it from there.
     if (this.spaces.activeAt >= 0 && !this.drawnFolded && !this.motion.folds.size)
       this.scroll.scroll_to_item(this.spaces.activeAt);
   }
@@ -760,7 +767,8 @@ export default class SheetSide extends View {
     if (!folds) this.revealed = active;
     Object.assign(this, { revealedAt: this.spaces.activeAt, narrow, drawnFolded: folded, moved: own, under, shut });
     this.split.shut = folded;
-    if (reveals) this.revealSpace();
+    if (reveals && !this.stood) this.revealSpace();
+    this.stood = false;
     if (this.persist) this.measured(cx, true); // For what no row's size says: one that went, or a fold that ended.
     // Past its room the list scrolls, and its last row holds the space over the line, so a cut list runs right down to it. Folded
     // there's no line, only the gap to the next group, which stays.
@@ -824,6 +832,7 @@ export default class SheetSide extends View {
                 .px(narrow ? 0 : 8)
                 .overflow_y_scroll()
                 .track_scroll(this.scroll)
+                .children(down(this.scroll))
                 .on_size_change((size, cx) => {
                   if (size.height === this.spacesRoom) return;
                   this.spacesRoom = size.height;
@@ -1048,6 +1057,7 @@ export default class SheetSide extends View {
                       this.top.turns(cx);
                       afterScroll(cx, (cx) => this.sections.moved(cx));
                     })
+                    .children(down(this.scroll))
                     .child(this.top.marker)
                     // In one block, whose height says where the sections under it start.
                     .child(
