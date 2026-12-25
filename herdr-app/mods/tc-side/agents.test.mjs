@@ -574,7 +574,7 @@ async function folded(list, more) {
       at("row-agents-counts").handlers.on_hover(on, page.cx);
       page.side.rail.cards.warm = on;
     };
-  return { ...page, at, over, list: () => at("agents-card") };
+  return { ...page, at, over, list: () => at("agents-counts-beside") };
 }
 
 test("pointing at the folded counts opens the whole list, and a click there goes and takes the card with it", async () => {
@@ -599,6 +599,37 @@ test("pointing at the folded counts opens the whole list, and a click there goes
   assert.equal(list(), null);
   over(true);
   assert.ok(!pinShows(), "no pin is left on the row that was pressed");
+});
+
+test("folded, an agent's row in the list has the card it has with the sidebar open, and a press there takes both down", async () => {
+  const both = async (sidebarWidth) => {
+      const page = await folded([agent("t1", "working"), agent("t2", "idle")], { sidebarWidth }),
+        rows = () => (sidebarWidth === 48 ? page.list() : page.draw());
+      if (sidebarWidth === 48) page.over(true);
+      assert.equal(find(rows(), "agent-t1-inside"), null, "nothing is built until it's pointed at");
+      find(rows(), "row-agent-t1").handlers.on_hover(true, page.cx);
+      page.side.agents.cards.warm = true;
+      return { ...page, rows, card: text(find(rows(), "agent-t1-inside")) };
+    },
+    { side, cx, rows, card } = await both(48);
+  assert.equal(side.agents.cards.holder, side.rail.cards);
+  assert.ok(find(rows(), "agent-t1-inside"), "and it stays through the next draw");
+  find(rows(), "agent-t1").handlers.on_click({}, cx);
+  assert.deepEqual([side.agents.cards.on, side.rail.cards.on], [null, null]);
+  const open = await both(400);
+  assert.equal(card, open.card);
+  assert.equal(open.side.agents.cards.holder, null);
+});
+
+test("folded, the list has the heading it has open, with how many there are and the way to sort them", async () => {
+  const { cx, at, over, list } = await folded([agent("t1", "working"), agent("t2", "idle")], {
+    spaces: [...space(["tab-t1", "tab-t2"]), OTHER],
+  });
+  over(true);
+  assert.equal(text(find(list(), "section-agents")), "Agents2");
+  find(find(list(), "sheet-agent-sort"), "sheet-agent-sort-menu").handlers.on_open_change(true, cx);
+  find(at("agents-counts-beside"), "sort-grouped").handlers.on_click({}, cx);
+  assert.match(text(list()), /api/);
 });
 
 test("folded, the counts are as far apart as the page icons over them, and the card starts where they do", async () => {
@@ -736,7 +767,7 @@ test("on a Mac every count and the button under them fit in the shortest window 
     const cells = findAll(at("agents-counts"), (n) => /^count-/.test(n.elementId ?? "")),
       tall = cells.length * (style(cells[0], "h") + BETWEEN) - BETWEEN;
     assert.ok(at("sheet-agents-expand"));
-    // Reviews and a hold on HQ can each add a row.
+    // A hold on HQ and a section can each add a row. With more than that they scroll (rail.test.mjs).
     const most = 7 * (15 + BETWEEN) - BETWEEN;
     for (const px of [tall, most])
       assert.ok(CELL + BETWEEN + LETTERS_LEAST + px + CELL + BETWEEN <= total, `${px} in ${total}`);

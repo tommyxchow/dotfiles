@@ -1,0 +1,123 @@
+// The folded sidebar's cells for the sections under its agents (rail.js, `cells` in sections.js).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { find, findAll, focus_handle, host, loadMod, nested, style, text } from "../../test/fake-host.mjs";
+import "../../test/named-parts.mjs";
+
+const { SECTION_ICONS } = await loadMod("tc-side/section-icons.js"),
+  { cardWide } = await loadMod("tc-side/parts.js");
+
+const work = (key, state, id = `pr-${key}`) => ({
+  id,
+  name: `${key} work`,
+  state,
+  by: [],
+  also: [],
+  url: `https://x/${id}`,
+});
+
+// The part with these sections in it, each { id, name, rows }, as `groups` has them.
+async function strip(groups, { storage = {} } = {}) {
+  host.reset({
+    props: { part: "agents" },
+    sidebarWidth: 48,
+    agents: [],
+    terminals: [],
+    spaces: [{ id: "s1", name: "app", tabs: [{ id: "t1", name: "1" }] }],
+    localStorage: storage,
+  });
+  const cx = {
+      new: (View, props) => nested(View, props, cx),
+      focus_handle,
+      timer: { every() {}, after() {} },
+      spawn() {},
+      notify() {},
+      stop_propagation() {},
+    },
+    { default: SheetSide } = await loadMod("tc-side/main.js"),
+    side = new SheetSide();
+  side.init(host.state.props, cx);
+  side.sections.groups = () => groups;
+  const at = (id) => find(side.render(cx), id),
+    point = (id) => {
+      at(`row-rail-${id}`).handlers.on_hover(true, cx);
+      side.rail.cards.warm = true;
+      return at(`rail-${id}-beside`);
+    };
+  return { cx, side, at, point };
+}
+const icon = (node) => findAll(node, (n) => n.kind === "svg")[0],
+  prs = { id: "prs", name: "PRs", says: "Not merged yet", rows: [work("a", "running"), work("b", "rereview")] },
+  pushes = { id: "pushes", name: "Failed", rows: [work("c", "failed"), work("d", "failed")] },
+  folder = { id: "folder", name: "Unpushed", rows: [work("e", "push")] };
+
+test("each section has a cell with its heading's own icon, and a number only where it's worth a glance", async () => {
+  const { at } = await strip([prs, pushes, folder]),
+    cells = ["prs", "pushes", "folder"].map((id) => at(`count-${id}`));
+  assert.deepEqual(
+    cells.map((cell) => [icon(cell).arg, text(cell)]),
+    [
+      [SECTION_ICONS.prs, ""],
+      [SECTION_ICONS.pushes, "2"],
+      [SECTION_ICONS.folder, ""],
+    ],
+  );
+  const [plain, red] = cells.map((cell) => style(icon(cell), "text_color"));
+  assert.notEqual(plain, red);
+  assert.equal((await strip([])).at("rail-prs"), null);
+});
+
+test("a pull request that failed says so on the strip, in place of how many there are", async () => {
+  const { at } = await strip([{ ...prs, rows: [...prs.rows, work("f", "changes")] }]);
+  assert.equal(text(at("count-prs")), "1");
+});
+
+test("pointing at one opens its rows under its heading, each with its own card, and another takes its place", async () => {
+  const { side, cx, at, point } = await strip([prs, folder]);
+  assert.equal(at("rail-prs-beside"), null, "nothing is built until it's pointed at");
+  const card = point("prs");
+  assert.match(text(card), /^PRs2.*a work.*b work/);
+  assert.doesNotMatch(text(card), /Unpushed/);
+  find(card, "row-work-pr-a").handlers.on_hover(true, cx);
+  side.sections.cards.warm = true;
+  assert.match(text(at("work-pr-a-inside")), /a work/);
+  point("folder");
+  assert.equal(side.sections.cards.on, null, "the row's card goes with its list");
+  assert.match(text(at("rail-folder-beside")), /^Unpushed1/);
+});
+
+test("a press on one opens the sidebar at that section, open", async () => {
+  const { side, cx, at } = await strip([prs, folder], { storage: { "folder.folded": "true" } });
+  at("rail-folder").handlers.on_click({}, cx);
+  assert.equal(side.sections.reveal, "folder");
+  assert.equal(globalThis.localStorage.getItem("folder.folded"), "false");
+  assert.equal(side.rail.cards.on, null);
+});
+
+test("the list gives way in a window with no room for it and the widest card beside it, and stays wide enough to read", () => {
+  const was = globalThis.window,
+    wide = (width) => {
+      globalThis.window = { ...was, viewport_size: () => ({ width, height: 1000 }) };
+      return cardWide();
+    };
+  try {
+    const whole = wide(1920);
+    assert.equal(wide(960), whole);
+    const less = wide(800);
+    assert.ok(less < whole && 48 + 8 + less + 8 + 400 <= 800 - 8, `${less}`);
+    assert.ok(wide(500) >= 260);
+  } finally {
+    globalThis.window = was;
+  }
+});
+
+test("in a window too short for every cell they stand right under each other, and scroll past that", async () => {
+  const { side, at } = await strip([prs, pushes, folder]),
+    room = (px) => {
+      side.split.countsRoom = () => px;
+      return style(at("rail-cells"), "max_h");
+    };
+  assert.equal(room(500), undefined);
+  assert.equal(room(3 * 16 - 1), undefined, "they close up first");
+  assert.equal(room(30), 30);
+});

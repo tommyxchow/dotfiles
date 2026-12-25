@@ -334,9 +334,7 @@ export function requestRow(
         task: ask.more,
         when: `Since ${day(ask.went, { within: true })}`,
       });
-    return open || off || inbox.card.open
-      ? row
-      : inbox.cards.card(name, t, row, card, { beside: true, lights: `${name}-row` });
+    return open || off ? row : inbox.cards.card(name, t, row, card, { beside: true, lights: `${name}-row` });
   };
   const looks = [ask, inbox.copied, owner, says, ends, room, open, off, done, line, rest, check, isStarted(ask)];
   return v_flex()

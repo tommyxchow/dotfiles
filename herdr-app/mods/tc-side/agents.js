@@ -897,7 +897,7 @@ export class AgentList {
   // A row with the card that resting on it opens.
   // `id` is for one that isn't the agent's row, with `how` its card is placed.
   carded(t, k, row, { name, status, id = `agent-${k?.address}`, how = {} }) {
-    if (!k || !this.work || this.within) return row; // A card in a card would cover it.
+    if (!k || !this.work) return row;
     const facts = () =>
       this.work.facts(
         t,
@@ -1054,10 +1054,7 @@ export class AgentList {
       .child(says);
     return {
       px: wide(says),
-      el: (this.within
-        ? div().flex_none().child(el)
-        : this.shippedOver(t, SHIPPED, el, { inside: `agent-${lead}`, past: ROW_X - PRESS_X })
-      )
+      el: this.shippedOver(t, SHIPPED, el, { inside: `agent-${lead}`, past: ROW_X - PRESS_X })
         .mx(-PRESS_X)
         .my(-PRESS_Y),
     };
@@ -1135,7 +1132,7 @@ export class AgentList {
     const hasHq = this.current(terminals()).list.some(
       (a) => this.isHq(a) && !this.isFolded && this.roomIn(a).room >= SHIPPED_FROM_PX,
     );
-    return hasHq || this.within || !this.work?.shipped?.length ? el : this.shippedOver(t, id, el, how);
+    return (hasHq && !this.within) || !this.work?.shipped?.length ? el : this.shippedOver(t, id, el, how);
   }
   // The town under the list (town-strip.js) as this `form`, as { high, points } and what's drawn in it from the back to the front, or null with none.
   townAt(t, form, wide) {
