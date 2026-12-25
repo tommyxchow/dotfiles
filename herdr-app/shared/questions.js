@@ -5,6 +5,7 @@
 // calls, so Node tests it directly.
 // Docs draws them (tc-docs/questions.js), and bin/phone-doc.mjs puts them in a phone's PDF.
 
+import { together } from "./carry-on.js";
 import { hash, isFiller, plain } from "./markdown.js";
 
 // "a" has to be marked as a letter, with a stop after it or "(recommended)", or "a day later" would count.
@@ -198,7 +199,7 @@ function endOf(blocks, at, level) {
 // `at` is its block, as the question's own is the one that names it. `key` stays the same while the
 // question and what its choices say do, so a pick never moves to a choice that now says something else. For one with no words
 // that's what its picture shows and which file it is, since "Option A" stays when the files are swapped.
-const known = new WeakMap();
+const known = together("docs.questions", globalThis.TC_DOCS_CODE, () => new WeakMap());
 function read(doc) {
   if (known.has(doc)) return known.get(doc);
   const found = [],

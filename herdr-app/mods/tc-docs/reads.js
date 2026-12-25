@@ -1,6 +1,7 @@
 // Which docs are worth reading in a quiet moment, best first, for the Inbox's "Reads" and Home's list. It reads
 // what a doc already has, so nobody has to tag one. No host calls, so Node tests it directly.
 
+import { together } from "./shared/carry-on.js";
 import { aboutOf } from "./about.js";
 import { brief, isGuide, isReport, needsYou } from "./docs.js";
 import { capital } from "./shared/decision.js";
@@ -37,7 +38,7 @@ const DAY = 86_400_000,
 
 // { points, pictures, says } for a doc as it stands, or null for one that never belongs here. Kept for each version, since
 // the list is sorted on every draw.
-const known = new WeakMap();
+const known = together("docs.worth", globalThis.TC_DOCS_CODE, () => new WeakMap());
 function worthOf(doc) {
   if (!known.has(doc)) known.set(doc, weighed(doc));
   return known.get(doc);

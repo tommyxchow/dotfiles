@@ -60,6 +60,7 @@ import { DRAWN, tipOn } from "./shared/tip.js";
 import { BETWEEN, CELL } from "./shared/folded.js";
 import { countsOf } from "./pipeline.js";
 import { popupSpot } from "./popup-spot.js";
+import { takeOver } from "./shared/carry-on.js";
 
 // The space menu's height (tc-menu), so a flipped menu ends 4px above its row: its rows, the
 // line over Close (11px), and the padding and border on each side. Its
@@ -254,6 +255,7 @@ export class SpaceList {
     } catch {
       this.reconnecting = {};
     }
+    if (persist) takeOver("spaces", this, ["machines", "machinesLoaded", "ready", "at", "busy"]);
     this.heightOf = () => ROW; // How tall a child of the list is, by its key, from the part that measures them.
     this.keys = []; // Of the children `rows` gave last, in order: what each one is, however many come before it.
     try {

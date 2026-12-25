@@ -72,6 +72,76 @@ test("two pages have what the log says from one working out, until it says more"
   assert.deepEqual(other.entries.map(({ id }) => id).sort(), ["a", "b"]);
 });
 
+test("the copy of a panel after an update has the log from its first draw, and newer code starts on its own", async (t) => {
+  t.after(() => ["TC_CARRIES_ON", "TC_LOG_CODE", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
+  Object.assign(globalThis, { TC_CARRIES_ON: true, TC_LOG_CODE: "a" });
+  let made = 0;
+  const makes = async ({ entries }) => ({ many: entries.length, nth: ++made }),
+    cx = { notify() {}, spawn() {}, sleep: async () => {} },
+    was = await logs(["a"]),
+    [side, page, row] = [
+      new was.ActivityLog(7),
+      new was.ActivityLog(7, undefined, makes, "the page"),
+      new was.ActivityLog(7, undefined, async () => "a row", "the sidebar"),
+    ];
+  await Promise.all([side, page, row].map((log) => log.load(cx)));
+  assert.deepEqual([page.made.many, row.made], [1, "a row"], "each has what it made itself");
+
+  const same = await loadMod("../shared/activity-view.js"),
+    [sideNow, pageNow, rowNow] = [
+      new same.ActivityLog(7),
+      new same.ActivityLog(7, undefined, makes, "the page"),
+      new same.ActivityLog(7, undefined, async () => "a row", "the sidebar"),
+    ];
+  for (const log of [sideNow, pageNow]) assert.deepEqual([log.ready, log.entries], [true, side.entries]);
+  assert.deepEqual([pageNow.made, rowNow.made], [{ many: 1, nth: 1 }, "a row"]);
+  assert.equal(new same.ActivityLog(7, undefined, makes, "another").ready, false, "nor is one's ever another's");
+  await pageNow.load(cx);
+  assert.equal(pageNow.entries, side.entries, "the log isn't worked out twice");
+  was.add("b");
+  await pageNow.load(cx);
+  assert.deepEqual([pageNow.entries.length, pageNow.made.many], [2, 2]);
+
+  globalThis.TC_LOG_CODE = "b";
+  const newer = await loadMod("../shared/activity-view.js"),
+    log = new newer.ActivityLog(7);
+  assert.deepEqual([log.ready, log.entries], [false, []]);
+  await log.load(cx);
+  assert.notEqual(log.entries, pageNow.entries);
+  assert.deepEqual(log.entries, pageNow.entries);
+});
+
+test("once a panel has read the log itself nothing takes it back, also where that says the same as what it was handed", async (t) => {
+  t.after(() => ["TC_CARRIES_ON", "TC_LOG_CODE", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
+  Object.assign(globalThis, { TC_CARRIES_ON: true, TC_LOG_CODE: "a" });
+  const { giveBack } = await import("./carry-on.js"),
+    { ActivityLog } = await logs(["a"]),
+    cx = { notify() {}, spawn() {}, sleep: async () => {} };
+  await new ActivityLog(7).load(cx);
+  const next = new ActivityLog(7);
+  assert.equal(next.ready, true);
+  await next.load(cx);
+  giveBack();
+  assert.deepEqual([next.ready, next.entries.length], [true, 1]);
+});
+
+test("days only a closed page asked for are let go, so a search doesn't leave its 90 in memory", async () => {
+  const { ActivityLog, folder } = await logs(["today"]),
+    cx = { notify() {}, spawn() {}, sleep: async () => {} };
+  for (let i = 1; i < 10; i++) {
+    const at = new Date(Date.now() - i * 24 * 60 * 60_000);
+    writeFileSync(join(folder, dayFile(dayOf(at))), line(`day-${i}`, at));
+  }
+  const side = new ActivityLog(2),
+    page = new ActivityLog(90);
+  await page.load(cx);
+  await side.load(cx);
+  assert.equal(side.held.read.size, 10);
+  for (const ref of page.held.readers) if (ref.deref() === page) page.held.readers.delete(ref); // As once it's gone from memory.
+  await side.load(cx);
+  assert.equal(side.held.read.size, 3);
+});
+
 test("a page that asks for more days has each read once, and one that asks while it reads has them all", async () => {
   const { ActivityLog, folder } = await logs(["today"]),
     cx = { notify() {}, spawn() {}, sleep: async () => {} };

@@ -223,3 +223,19 @@ test("a press on it stays its own: the × runs nothing, and the bare row under i
   assert.equal(stopped, 2);
   assert.deepEqual(host.ran, []);
 });
+
+test("what's said when an update comes stands there through it, and stays only the time it had left", () => {
+  globalThis.TC_CARRIES_ON = true;
+  try {
+    const was = start(info);
+    was.pass(4000);
+    const next = new StripNotice(new Motion());
+    assert.equal(next.up, notices()[0].id, "and doesn't come in again");
+    next.motion.on(theme(), { notify() {}, spawn() {} });
+    for (let at = 0; at < 2000; at += LOOKS_MS) next.look({ notify() {} });
+    assert.ok(next.closing.has(notices()[0].id));
+  } finally {
+    delete globalThis.TC_CARRIES_ON;
+    delete globalThis.tcCarriesOn;
+  }
+});

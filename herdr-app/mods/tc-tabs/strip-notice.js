@@ -32,6 +32,7 @@ import {
   shorten,
   stays,
 } from "./shared/notices.js";
+import { takeOver } from "./shared/carry-on.js";
 import { programMark } from "./shared/program-mark.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 
@@ -72,6 +73,7 @@ export class StripNotice {
     this.at = null; // Where a card under it goes, once the row has said (`place`).
     this.takes = 0; // How wide the last one drawn is at most.
     this.isCut = false; // Whether the row had no room for what the last one drawn is about.
+    takeOver("notice", this, ["up", "left", "closing", "drawn", "narrowing"]); // Or what stands there would go and come in again.
   }
   get one() {
     return notices().at(-1) ?? null;

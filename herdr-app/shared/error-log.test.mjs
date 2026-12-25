@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { host, loadMod } from "../test/fake-host.mjs";
 
-const { CUT, errorFile, failed, panelIn, saveErrors, traceOf } = await loadMod("../shared/error-log.js");
+const { CUT, errorFile, failed, saveErrors, traceOf } = await loadMod("../shared/error-log.js"),
+  { panelIn } = await loadMod("../shared/panel-in.js");
 const { Motion } = await loadMod("../shared/motion.js");
 
 // The file, as Herdr would keep it: a write goes through only over what was read.

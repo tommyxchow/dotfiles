@@ -2809,6 +2809,52 @@ test("a page draws its light as it learns which pane it's in, since after a relo
   assert.equal(draws, 1);
 });
 
+test("after an update a page stands where the last copy had it, so it doesn't fade in, and its light stays on", async (t) => {
+  t.after(() => ["TC_CARRIES_ON", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
+  globalThis.TC_CARRIES_ON = true;
+  const { docs, draw, cx } = await open(
+      { "ask.md": "# Ask\n\nVerdict: needs you: pick.\n" },
+      { ...here, panes: [{ pane: "p2", mod: "tc-docs", tab: "tab1" }] },
+    ),
+    boxOf = (tree) =>
+      findAll(tree, (n) => /^arrives-/.test(n.elementId ?? "") && style(n, "opacity") === 1)[0].elementId;
+  docs.show(key("ask.md"), cx);
+  docs.show(null, cx);
+  docs.show(key("ask.md"), cx);
+  const was = boxOf(draw()),
+    { default: Docs } = await docsMod(),
+    next = new Docs();
+  next.init(null, cx);
+  assert.equal(next.active, key("ask.md"));
+  await settle();
+  assert.equal(boxOf(next.render(cx)), was);
+  assert.equal(next.me, null);
+  assert.equal(next.lamp.view.own.pane(), "p2");
+});
+
+test("after an update a tab on Home starts on Home, though another tab was on a doc last", async () => {
+  const { cx } = await open(
+    { "ask.md": "# Ask me something\n\nVerdict: needs you: pick.\n" },
+    {
+      ...here,
+      focused: { tab: "tab1", pane: "p2" },
+      panes: [
+        { pane: "p2", mod: "tc-docs", tab: "tab1" },
+        { pane: "p3", mod: "tc-docs", tab: "tab2" },
+      ],
+    },
+  );
+  host.state.shared["tc.docs.shows"] = { p2: "home", p3: "docs" };
+  localStorage.setItem("open", JSON.stringify([key("ask.md")]));
+  localStorage.setItem("active", key("ask.md")); // As the page in the other tab left it.
+  const { default: Docs } = await docsMod(),
+    next = new Docs();
+  next.init(null, cx);
+  assert.equal(next.me, null, "it doesn't know its pane yet");
+  assert.equal(next.active, "home");
+  assert.doesNotMatch(text(next.render(cx)), /Ask me something/);
+});
+
 test("the list has its lamp, red or the day's, and a doc, a scrolled page and one under an enlarged picture have none", async () => {
   const { docs, draw, cx } = await open(
       { "good.md": "# Good\n\nVerdict: good, nothing for you.\n", "ask.md": "# Ask\n\nVerdict: needs you: pick.\n" },

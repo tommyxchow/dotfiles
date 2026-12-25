@@ -46,6 +46,7 @@ import { STOPPED, TAB_AGENTS, TAB_ASKS } from "./shared/home-data.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { folderPath, liveTerminals, markPx, picture, tabFace, tabMark, whereIn, worst } from "./shared/tab.js";
 import { LOOK, closeHere, closeTab, look } from "./shared/close-tab.js";
+import { takeOver } from "./shared/carry-on.js";
 import { CloseTwice } from "./shared/close-twice.js";
 import { PASTE, pasteHere, rememberChat } from "./shared/paste.js";
 import { named } from "./shared/counted.js";
@@ -164,6 +165,7 @@ export default class Tabs extends View {
     });
     this.swipe = { acc: 0, steps: 0, at: 0, last: 0 };
     this.squeezed = false; // Whether tabs are too narrow for their usual insides.
+    takeOver("the row of tabs", this, [], ["rowWidth"]); // Or its first draw after an update lays tabs and a notice over each other.
     startCounting(cx);
     // The keys that close or rename something, which ask as the × and a second press do, a paste a page passes on, and the
     // switch for counting what you use.

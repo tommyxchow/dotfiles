@@ -4,6 +4,7 @@
 import { brief, gist, isGuide, isReport, signIn, withoutLead } from "./docs.js";
 import { pointsIn } from "./tldr.js";
 import { CUSTOM } from "./shared/custom.js";
+import { together } from "./shared/carry-on.js";
 import { plain } from "./shared/markdown.js";
 
 // In the order the grouped list has them: what's there to read, then what's there to look up. The
@@ -117,7 +118,7 @@ function standsOf({ blocks }) {
 
 // { kind, line, sign, about, points, stands } for a doc. Reading one takes longer than a draw allows for a whole list, so it's
 // kept for each version of a doc, and the page asks for all of them as they load.
-const known = new WeakMap();
+const known = together("docs.about", globalThis.TC_DOCS_CODE, () => new WeakMap());
 // The same to save and to take back later (saved-docs.js), with the kind by its name.
 export const aboutToSave = (doc) => ({ ...aboutOf(doc), kind: aboutOf(doc).kind.id });
 export const recallAbout = (doc, about) =>

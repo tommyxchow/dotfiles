@@ -5,12 +5,15 @@
 import { View, div } from "gpui-kit";
 import { v_flex } from "gpui-base";
 import { checking, theme } from "herdr";
+import { takeOver } from "./carry-on.js";
 import { dress } from "./look.js";
 import { Motion, NEXT } from "./motion.js";
 import { Tips } from "./tip.js";
 
 // How much of its 50ms a draw may take before what's left of it waits, as a page's pieces have it (page.js).
 const ENOUGH = 20;
+const MENDS_MS = 10_000,
+  MEND_MS = 200;
 
 export class Row extends View {
   init({ own }) {
@@ -89,13 +92,17 @@ export class RowViews {
     this.stays = new Set();
     this.apart = new Set();
     this.keeps = new Set(keeps);
+    this.ids = []; // What the last draw had.
   } // By a row's id: { entity, draw, list }, and what the last whole draw drew.
 
   // Makes the views of the kept ones before the first draw, from where a view can be made, like `init`. Otherwise that draw has all of them
   // in it, and where Herdr cuts it off none is ever made, so every draw after it is as long and is cut off too (Home, 2026-12-24).
-  ahead(cx) {
+  // With a `name`, those the panel's last copy drew are made too: a list drawn whole after an update ran out of time halfway, and its
+  // lower rows blinked.
+  ahead(cx, name = null) {
     if (checking()) return;
-    for (const id of this.keeps) if (!this.views.has(id)) this.make(cx, id, {});
+    if (name && takeOver(`rows of ${name}`, this, ["ids"])) this.carried = Date.now();
+    for (const id of [...this.keeps, ...this.ids]) if (!this.views.has(id)) this.make(cx, id, {});
   }
   make(cx, id, now) {
     const own = { ...now, id, told: now, kept: this.keeps.has(id) };
@@ -117,6 +124,7 @@ export class RowViews {
     this.colors = JSON.stringify(theme()); // Part of every row's look.
     const el = draw();
     this.draws = this.now;
+    this.ids = [...this.now.keys()];
     // A view can't be made or told of a change in a draw. A cut-off one never gets here, and the rows stay as the last whole one had them.
     if (this.draws.size || this.views.size) cx.timer.after(0, (cx) => this.settle(cx));
     return el;
@@ -207,7 +215,17 @@ export class RowViews {
     own.look = null;
   }
 
+  // One that failed on what an older copy handed on shows nothing, so the list is drawn again with what it has now.
+  mend(cx) {
+    const broke = [...this.views.values()].filter((own) => own.broke);
+    for (const own of broke) Object.assign(own, { broke: false, look: null, shown: null });
+    if (broke.length) cx.notify();
+  }
+
   settle(cx) {
+    this.mend(cx);
+    // A row can draw after this. Only the first draws can fail so, and `carried` is where rows were handed on.
+    if (this.carried && Date.now() - this.carried < MENDS_MS) cx.timer.after(MEND_MS, (cx) => this.mend(cx));
     let made = false;
     for (const [id, now] of this.draws) {
       const own = this.views.get(id);
@@ -232,7 +250,7 @@ export class RowViews {
         continue;
       }
       own.gone = true;
-      for (const cards of own.list.motion.tips?.cards ?? []) {
+      for (const cards of own.list?.motion.tips?.cards ?? []) {
         const left = cards.dropped(own);
         if (left === null) made = true;
         else if (left && !left.gone) cx.notify(left.entity);

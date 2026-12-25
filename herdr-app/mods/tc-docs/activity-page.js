@@ -199,6 +199,7 @@ export class ActivityPage {
       DAYS,
       (entries) => this.listing(entries),
       (said, cx) => this.tell(said, cx),
+      "the page",
     );
     this.wasOpen = new Set(); // The stories that have been open, by their row.
     this.visit = null; // Where the line over what you've seen stands while the page is up (new-since.js).

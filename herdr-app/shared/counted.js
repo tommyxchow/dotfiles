@@ -2,7 +2,7 @@
 // panel in one script engine, so they share what's below, and with nobody counting each of these does nothing.
 // Buttons say nothing here: a press is heard where Herdr's elements take their handlers. This has only what can't be heard there.
 
-import { panelIn } from "./error-log.js";
+import { panelIn } from "./panel-in.js";
 
 const PANEL = panelIn(new Error().stack);
 export const counting = () => (globalThis.tcCount ??= { panel: null, press: null, rest: null });

@@ -86,6 +86,7 @@ import {
   rowButton,
 } from "./shared/failure-view.js";
 import { inRepo, projectIn, usualIn } from "./shared/projects.js";
+import { takeOver } from "./shared/carry-on.js";
 
 // From an Activity row's title to how much more its session did: about a space, so it reads as the title's.
 const COUNT_GAP = 5;
@@ -165,7 +166,12 @@ const copyPicture = imageCopier("side-images");
 
 export class Sections {
   constructor(cx, persist) {
-    this.log = new ActivityLog(DAYS, undefined, (said, cx) => tellDay(said, projectIn, cx, !this.log.ready));
+    this.log = new ActivityLog(
+      DAYS,
+      undefined,
+      (said, cx) => tellDay(said, projectIn, cx, !this.log.ready),
+      "the sidebar",
+    );
     this.activityWaits = new Waits();
     this.copy = new ChatCopy();
     this.gists = new Gists({ read: (entry) => readTextFile(reportPath(entry)), find: finder(copyPicture, home()) });
@@ -191,6 +197,7 @@ export class Sections {
       () => this.motion?.has("reviews-more") || [this.cards, this.within].some((cards) => cards?.over.size > 0),
     );
     if (!persist) return;
+    takeOver("sections", this, ["kept", "form", "fit"], ["heights", "whole"]);
     this.looked = { at: 0, kept: 0 };
     if (!since()) keepSince(JSON.parse(localStorage.getItem(SINCE) ?? "null"));
     cx.spawn((cx) => this.log.watch(cx));

@@ -26,6 +26,7 @@ import { DRIFT, isStill, lights } from "./shared/motion.js";
 import { SLOW, Wait, bar as wordBar } from "./shared/skeleton.js";
 import { foldedTall } from "./shared/sidebar.js";
 import { BUDGET, NEARLY, SPENT, budgetLimit, limitsIn, paceOf, timeOf, until, whenSoon } from "./shared/usage.js";
+import { takeOver } from "./shared/carry-on.js";
 
 // How often this computer is read, and how often it's checked whether that's due, so a window that comes back asks soon.
 const EVERY_MS = 10_000,
@@ -109,6 +110,7 @@ export class Usage {
       this.kept = [];
     }
     if (persist && !checking()) {
+      takeOver("meters", this, ["machine", "read", "tried", "vitals"]);
       cx.timer.every(TICK_MS, (cx) => this.tick(cx));
       soon(cx, (cx) => this.tick(cx));
     }

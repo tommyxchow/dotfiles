@@ -4,13 +4,15 @@
 
 import { div, svg } from "gpui-kit";
 import { checking, exec, props, settings, window } from "herdr";
+import { giveBack, justGave } from "./carry-on.js";
 import { ICON, lookOf, raised } from "./look.js";
 import { inDraw } from "./one-read.js";
 import { follow } from "./lists.js";
 import { draws, drew } from "./stalls.js";
 import { followCodeFont } from "./code-font.js";
 import { drawnBy } from "./counted.js";
-import { CUT, failed, kindOf, panelIn } from "./error-log.js";
+import { CUT, failed, kindOf } from "./error-log.js";
+import { panelIn } from "./panel-in.js";
 import "./fresh-engine.js"; // Every panel has this file, so each load of one is counted there.
 
 // A light that comes and goes, like the scroll bar's. A highlight does it at once (`layer`).
@@ -348,7 +350,16 @@ export class Motion {
     draws((this.panel ??= panel()), this.own?.id);
     let el;
     try {
-      el = drawnBy(() => inDraw(draw, this.used));
+      const drawn = () => drawnBy(() => inDraw(draw, this.used));
+      try {
+        el = drawn();
+      } catch (e) {
+        // A row still holds what was given back, so it shows nothing until its list has drawn again (row-views.js).
+        if (!giveBack() && !(this.own && justGave())) throw e;
+        console.log(`${panel()} starts afresh, since what the last copy knew didn't fit: ${e?.message ?? e}`);
+        if (this.own) this.own.broke = true;
+        el = this.own ? div() : drawn();
+      }
     } catch (e) {
       this.told = true;
       if (!checking()) failed({ panel: panel(), drawing: this.last, says: e?.message ?? e, stack: e?.stack });

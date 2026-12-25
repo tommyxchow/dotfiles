@@ -34,8 +34,6 @@ export const traceOf = (stack) =>
       return at ? [`${at[1] || "?"} (${slashed(at[2])}${at[3]})`] : [];
     })
     .slice(0, 12);
-// What this copy of the shared files was loaded for, as "tc-side", since each panel has its own.
-export const panelIn = (stack) => /mods[\\/](tc-[a-z]+)/.exec(String(stack ?? ""))?.[1] ?? "?";
 // In quotes can be anything, like a doc's words in a line that wouldn't parse, but for a name in a message about one.
 const plain = (words) =>
   String(words)

@@ -7,6 +7,7 @@ import * as fs from "fs/promises";
 import { aboutToSave, recallAbout } from "./about.js";
 import { questionsToSave, recallQuestions } from "./questions.js";
 import { READERS } from "./own-code.js";
+import { together } from "./shared/carry-on.js";
 import { recallWorth, worthToSave } from "./reads.js";
 import { hash } from "./shared/markdown.js";
 import { slash } from "./shared/docs-open.js";
@@ -30,41 +31,47 @@ const read = async (name) => {
 // that's opened or searched.
 const CUT = "\0";
 
-let id = null, // This code's short name, which each file has. Null until it's known, and nothing is saved before that.
-  ours = null, // The name of the code this copy is, as it first found it.
-  since = 0, // When it was read.
-  code = null; // The code itself, until the folder has it under that name. It's long, so it isn't kept for longer.
-const signs = Array(PARTS).fill(null), // What each file holds, as signOf has it.
-  wrote = Array(PARTS).fill(-Infinity);
+const nothing = () => ({
+  id: null, // This code's short name, which each file has. Null until it's known, and nothing is saved before that.
+  since: 0, // When it was read.
+  code: null, // The code itself, until the folder has it under that name. It's long, so it isn't kept for longer.
+  signs: Array(PARTS).fill(null), // What each file holds, as signOf has it.
+  wrote: Array(PARTS).fill(-Infinity),
+  uncopied: [], // The long parts still to copy (copyLong).
+});
+let folder = together("docs.saved", globalThis.TC_DOCS_CODE, nothing), // With the docs themselves (store.js), or a next copy would never save.
+  ours = null; // The name of the code this copy is, as it first found it.
 
 // Every doc as it was saved, by path: { stamp, text, docAt }, where `stamp` is its stampOf and `docAt` makes the doc,
 // with what says where and when it is. `each` runs the reads, so many at a time (atMost).
 export async function savedDocs(each = (ask) => ask()) {
+  const code = globalThis.TC_DOCS_CODE; // In a panel that's one file it's known, and nothing has to be read for it.
   const [texts, made, ...parts] = await Promise.all([
-    Promise.all(
-      READERS.map((name) => each(() => readTextFile(`${slash(appHome())}/mods/tc-docs/${name}`)).catch(() => null)),
-    ),
+    code
+      ? [code]
+      : Promise.all(
+          READERS.map((name) => each(() => readTextFile(`${slash(appHome())}/mods/tc-docs/${name}`)).catch(() => null)),
+        ),
     each(() => read(MADE_BY)),
-    ...signs.map((_, i) => each(() => read(`${i}.txt`))),
+    ...folder.signs.map((_, i) => each(() => read(`${i}.txt`))),
   ]);
   const all = new Map();
-  signs.fill(null);
-  wrote.fill(-Infinity);
+  folder.signs.fill(null);
+  folder.wrote.fill(-Infinity);
   if (texts.some((text) => text == null)) return all;
   const own = [new Date().getFullYear(), ...texts].join("\n").replaceAll(CUT, ""); // A title leaves out this year.
   ours ??= hash(own);
   if (ours !== hash(own)) return all; // Newer code is there already, and what this copy works out isn't its.
-  since = Date.now();
+  folder.since = Date.now();
   const [name, by] = made.split(CUT);
   if (by !== own) {
-    code = own;
-    id = ours;
+    Object.assign(folder, { code: own, id: ours });
     return all;
   }
-  id = copied(name);
+  folder.id = copied(name);
   for (const [i, part] of parts.entries()) {
     const [name, sign, ...pieces] = part.split(CUT);
-    if (name !== id || pieces.pop() !== END) continue; // Of other code, or cut short as it was written.
+    if (name !== folder.id || pieces.pop() !== END) continue; // Of other code, or cut short as it was written.
     try {
       const its = [];
       for (let n = 0; n < pieces.length; n += 3) {
@@ -74,7 +81,7 @@ export async function savedDocs(each = (ask) => ask()) {
         its.push([path, { stamp, text, docAt: (where) => recall(wholeOnceAsked({ ...doc, ...where }, rest), extra) }]);
       }
       for (const one of its) all.set(...one);
-      signs[i] = copied(sign);
+      folder.signs[i] = copied(sign);
     } catch (e) {
       console.log(`tc-docs: can't use ${i}.txt of what it saved: ${e?.message ?? e}`); // It's written again.
     }
@@ -84,19 +91,18 @@ export async function savedDocs(each = (ask) => ask()) {
 // The engine cuts a text without copying it, so a piece that's kept would keep the whole file it was cut from: 8 MB in all for 298 docs.
 const copied = (piece) => piece.replace(/^./, (c) => c);
 // The long parts are copied a few ms at a time once the list is up, since all of them at once would hold it back.
-const uncopied = [];
 export function copyLong(ms = 5) {
+  const { uncopied } = folder;
   for (const until = Date.now() + ms; uncopied.length && Date.now() < until;) uncopied.pop()();
 }
 // What a copy of the code that's out still holds.
 export function forgetSaved() {
-  id = code = null;
-  uncopied.length = 0;
+  folder = nothing();
 }
 // The doc, with its long parts taken from `rest` the first time anything asks for one, and the same ones from then on.
 function wholeOnceAsked(doc, rest) {
   let whole = null;
-  uncopied.push(() => (rest &&= copied(rest)));
+  folder.uncopied.push(() => (rest &&= copied(rest)));
   const ask = (name) => () => {
     whole ??= JSON.parse(rest);
     rest = null;
@@ -143,25 +149,27 @@ function toSave({ doc, text }) {
 const LATER = 30_000,
   SETTLED = 5000;
 export function saveOne(docs, now = Date.now()) {
-  if (id === null) return false;
-  if (now - since < SETTLED) return true;
-  const parts = signs.map(() => []);
+  if (folder.id === null) return false;
+  if (now - folder.since < SETTLED) return true;
+  const parts = folder.signs.map(() => []);
   for (const one of docs) {
     one.part ??= one.text.includes(CUT) ? -1 : partOf(one.doc.path); // Kept, since that's most of the work.
     parts[one.part]?.push(one);
   }
-  const due = parts.flatMap((part, i) => (signOf(part) === signs[i] || (!part.length && !signs[i]) ? [] : [i])),
-    i = due.find((i) => now - wrote[i] >= LATER);
+  const due = parts.flatMap((part, i) =>
+      signOf(part) === folder.signs[i] || (!part.length && !folder.signs[i]) ? [] : [i],
+    ),
+    i = due.find((i) => now - folder.wrote[i] >= LATER);
   if (i === undefined) return due.length > 0;
   const sign = signOf(parts[i]);
-  signs[i] = sign;
-  wrote[i] = now;
-  const files = [[`${i}.txt`, [id, sign, ...parts[i].flatMap((one) => toSave(one)), END]]];
-  if (code) files.unshift([MADE_BY, [id, code]]);
+  folder.signs[i] = sign;
+  folder.wrote[i] = now;
+  const files = [[`${i}.txt`, [folder.id, sign, ...parts[i].flatMap((one) => toSave(one)), END]]];
+  if (folder.code) files.unshift([MADE_BY, [folder.id, folder.code]]);
   write(files).then(
-    () => (code = null),
+    () => (folder.code = null),
     (e) => {
-      signs[i] = null;
+      folder.signs[i] = null;
       console.log(`tc-docs: can't save what it read: ${e?.message ?? e}`);
     },
   );

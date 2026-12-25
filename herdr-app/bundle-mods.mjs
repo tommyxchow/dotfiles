@@ -7,22 +7,52 @@
 // A panel whose code came out the same isn't loaded again either: what of a shared file it doesn't use isn't in its own, nor are comments.
 //
 // It's Bun's own bundler, so this runs in Bun and not in Node. For each panel it writes <panel>/main.js, and <panel>.files and <panel>.shared,
-// the names of all that goes in: what Herdr reads by name, the scripts Node runs with all they import, and code a panel reads itself. With a
+// the names of all that goes in: what Herdr reads by name, and the scripts Node runs with all they import. With a
 // problem in any panel it says so and ends with 1, and the installer puts them all in as the files they are.
 
-import { Transpiler, build, write } from "bun";
+import { Transpiler, build, hash, write } from "bun";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 
 // What Herdr itself starts of a panel: the panel, and what opens a file pressed in a terminal, which some have.
 const STARTS = ["main.js", "link.js"];
+// What one copy of a panel may hand on to the next as it is (shared/carry-on.js): its code is the same as long as all these are.
+const SAME = {
+  TC_LOG_CODE: () => ["shared/activity.js", "shared/gist.js", "shared/stories.js"],
+  TC_DOCS_CODE: readersOf,
+  TC_STORE_CODE: readersOf,
+};
+// Files whose own words count for that too, without all they import: they say what the things handed on are made of.
+const SHAPES = { TC_LOG_CODE: ["shared/activity-view.js"], TC_STORE_CODE: ["store.js"] };
+async function readersOf(docs) {
+  const list = join(docs, "own-code.js");
+  return existsSync(list) ? (await import(list)).READERS : [];
+}
+// `docs` is where the Docs panel's own files are.
+export async function sameCode(docs, find) {
+  const fileOf = (name) => (name.startsWith("shared/") ? find(name.slice(7)) : join(docs, name));
+  const said = await Promise.all(
+    Object.entries(SAME).map(async ([name, files]) => {
+      const its = await Promise.all(
+        (await files(docs))
+          .map(fileOf)
+          .filter(existsSync)
+          .map((file) => bundled(file, find)),
+      );
+      for (const file of (SHAPES[name] ?? []).map(fileOf).filter(existsSync)) its.push(readFileSync(file, "utf8"));
+      return [`globalThis.${name}`, JSON.stringify(hash(its.join("")).toString(36))];
+    }),
+  );
+  return { "globalThis.TC_CARRIES_ON": "true", ...Object.fromEntries(said) };
+}
 // `find` gives where a shared file is by its name, since a panel finds them in a folder of its own that only an install makes.
-export async function bundled(entry, find) {
+export async function bundled(entry, find, define = {}) {
   const { logs, outputs, success } = await build({
     entrypoints: [entry],
     format: "esm",
     packages: "external", // Herdr's own: "herdr", "gpui-kit" and the rest.
     throw: false,
+    define,
     plugins: [
       {
         name: "shared",
@@ -44,7 +74,7 @@ export async function bundled(entry, find) {
 
 // What goes in beside each panel's one file, by the panel's name: { files, shared }, the names of its own files and of the shared ones.
 // mod.json leads and main.js comes last, as in install-mods.sh.
-export async function besides(mods, names, find) {
+export function besides(mods, names, find) {
   const code = new Transpiler({ loader: "js" }),
     all = new Map(names.map((mod) => [mod, { own: new Set(), shared: new Set() }]));
   const add = (mod, name, isShared) => {
@@ -63,14 +93,6 @@ export async function besides(mods, names, find) {
     for (const name of readdirSync(join(mods, mod)))
       if (/^[^.].*\.(?!js$)/.test(name) && !/\.test\.|^(?:gpui-kit\.d\.ts|jsconfig\.json|mod\.json)$/.test(name))
         add(mod, name, false);
-  // A panel that reads code of its own as it runs lists it.
-  for (const mod of names) {
-    const list = join(mods, mod, "own-code.js"),
-      { own, shared } = all.get(mod);
-    if (existsSync(list))
-      for (const name of (await import(list)).READERS)
-        name.startsWith("shared/") ? shared.add(name.slice(7)) : own.add(name);
-  }
   return new Map(
     [...all].map(([mod, { own, shared }]) => [
       mod,
@@ -86,20 +108,29 @@ export async function besides(mods, names, find) {
   );
 }
 
-if (import.meta.main) {
+// For stress.mjs: each of these files in place, with a panel's folder as it is once installed.
+if (import.meta.main && process.argv[2] === "--here") {
+  const files = process.argv.slice(3).map((file) => resolve(file)),
+    findFor = (file) => (name) => join(dirname(file), "shared", name),
+    docs = files.find((file) => basename(dirname(file)) === "tc-docs") ?? files[0],
+    define = await sameCode(dirname(docs), findFor(docs)),
+    said = await Promise.all(files.map((file) => bundled(file, findFor(file), define)));
+  await Promise.all(files.map((file, i) => write(file, said[i])));
+} else if (import.meta.main) {
   const [from, to, custom] = process.argv.slice(2).map((path) => path && resolve(path)),
     mods = join(from, "mods"),
     find = (name) => (custom && name === "custom.js" ? custom : join(from, "shared", name));
   const names = readdirSync(mods).filter((name) => existsSync(join(mods, name, "mod.json"))),
     lines = (list) => list.map((one) => `${one}\n`).join("");
+  const define = await sameCode(join(mods, "tc-docs"), find).catch(() => ({})); // What's wrong with a file is said below.
   const said = await Promise.allSettled(
     names.flatMap((name) =>
       STARTS.filter((file) => existsSync(join(mods, name, file))).map(async (file) =>
-        write(join(to, name, file), await bundled(join(mods, name, file), find)),
+        write(join(to, name, file), await bundled(join(mods, name, file), find, define)),
       ),
     ),
   );
-  for (const [name, { files, shared }] of await besides(mods, names, find)) {
+  for (const [name, { files, shared }] of besides(mods, names, find)) {
     await write(join(to, `${name}.files`), lines(files));
     await write(join(to, `${name}.shared`), lines(shared));
   }

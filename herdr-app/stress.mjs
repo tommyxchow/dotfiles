@@ -657,22 +657,19 @@ export async function measure({
         ])
           writeFileSync(join(at, file), text);
       }
-      // Each in one file, as that checkout's installer puts them in (bundle-mods.mjs), or a first press would take as long as it never does.
-      if (fresh.length && existsSync(join(code, "bundle-mods.mjs"))) {
+      // Each in one file, as the installer puts them in, or a first press would take as long as it never does. By this checkout's bundler,
+      // since an older one doesn't know `--here`.
+      if (fresh.length && existsSync(join(code, "bundle-mods.mjs")))
         execFileSync(
           bash,
           [
             slash(join(here, "../.github/bun.sh")),
-            "build",
-            ...fresh.map((name) => `./${name}/own.js`),
-            "--packages=external",
-            "--root=.",
-            "--outdir=one",
+            slash(join(here, "bundle-mods.mjs")),
+            "--here",
+            ...fresh.map((name) => `${name}/own.js`),
           ],
           { cwd: made, stdio: ["ignore", "ignore", "inherit"], windowsHide: true },
         );
-        for (const name of fresh) cpSync(join(made, "one", name, "own.js"), join(made, name, "own.js"));
-      }
       return made;
     };
     // What loads one again is its main.js, so that goes in last.

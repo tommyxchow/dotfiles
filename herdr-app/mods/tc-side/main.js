@@ -98,6 +98,7 @@ import { scrollBar } from "./shared/scroll-bar.js";
 import { SESSION_FACTS, SESSION_SHOWN, SHOWN_LASTS } from "./shared/session-window.js";
 import { hear, tellKept, told } from "./shared/tell.js";
 import { PAGE_COUNTS, sayNews, sayStuck } from "./shared/page-buttons.js";
+import { takeOver } from "./shared/carry-on.js";
 
 // Room under each list, the same as the Agents heading's top margin. The last row holds it, so it
 // scrolls with the rows and a cut list runs right to the edge, with no empty strip under it. As
@@ -160,6 +161,13 @@ export default class SheetSide extends View {
     if (this.part === "lists") {
       this.part = "agents";
       this.split = new Split();
+      if (!checking())
+        takeOver(
+          "the sidebar's split",
+          this.split,
+          ["counts", "other", "narrow", "shut", "light"],
+          ["total", "spaces", "inbox"],
+        );
       this.inside = []; // What's in the two views, which Herdr gives only a handle to.
       this.over = ["inbox", "spaces"].map((part) =>
         cx.new(SheetSide, { part, split: this.split, told: redraw, inside: this.inside }),
@@ -246,15 +254,18 @@ export default class SheetSide extends View {
       this.spaces = new SpaceList(cx, persist);
       this.rowHeights = new Map();
       this.rowKeys = [];
+      if (persist) takeOver("spaces' rows", this, ["rowKeys"], ["rowHeights"]);
     } else if (this.part === "agents") {
       this.agents = new AgentList(cx, persist);
       this.sections = new Sections(cx, persist);
+      if (persist) takeOver("the list's room", this, [], ["listHeight", "agentsHeight"]);
       this.agents.work = this.sections.work;
       this.sections.shippedOver = (...how) => this.agents.shippedAlone(...how);
       this.agents.still = this.split.still;
       this.split.asks = (k) => this.sections.work.asks(k);
       for (const { cards } of [this.agents, this.sections]) this.split.still.cards.add(cards);
       this.views = this.agents.views = this.sections.views = new RowViews();
+      this.views.ahead(cx, "agents");
       this.agents.strip.others = () => Boolean(this.inside?.[0]?.inbox?.swell.on); // So the town and the Inbox's light never start to move together.
       onList = onView(cx);
       hear(this, cx, [LEAVE], (cx) => cx.notify()); // On HQ's row.

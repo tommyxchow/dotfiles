@@ -45,6 +45,7 @@ import { inRepo, projectIn, withProject } from "./projects.js";
 import { tipOn } from "./tip.js";
 import { decisionsIn } from "./stories.js";
 import { ownTitle } from "./titles.js";
+import { lendTo, reads, together, trying } from "./carry-on.js";
 import { typeInto } from "./type-into.js";
 import { job } from "./stalls.js";
 
@@ -73,16 +74,19 @@ const BUSY_MS = 8,
 const CALM = { busy: 3, rest: 12 },
   FAST = { busy: BUSY_MS, rest: 1 },
   CALM_MOST = 2000; // A rest takes long on a full PC, so past this it hurries too.
+// Every panel with the same code to read it has the same one, and so has the next copy of each.
 let weak = null;
 const logHeld = () => {
-  const now = weak?.deref() ?? {
-    read: new Map(), // By a day file's path: { text, lines }.
-    worked: new Map(), // By how many days: { days, said }, the few asked for last.
-    under: new Map(), // By how many days: { days, at }, what's being worked out, and when it last got on.
-    most: 0, // The most days any of them has read.
-    tries: 0, // How many looks in a row were started again because they never ended, and when the last one was.
-    triedAt: 0,
-  };
+  const now =
+    weak?.deref() ??
+    together("log", globalThis.TC_LOG_CODE, () => ({
+      read: new Map(), // By a day file's path: { text, lines }.
+      worked: new Map(), // By how many days: { days, said }, the few asked for last.
+      under: new Map(), // By how many days: { days, at }, what's being worked out, and when it last got on.
+      readers: new Set(), // Whoever reads it, each by a WeakRef: a day none of them asks for is let go.
+      tries: 0, // How many looks in a row were started again because they never ended, and when the last one was.
+      triedAt: 0,
+    }));
   weak = new WeakRef(now);
   return now;
 };
@@ -106,6 +110,7 @@ export class LogReader {
   constructor(days) {
     this.days = days;
     this.held = logHeld();
+    this.held.readers.add(new WeakRef(this));
   }
 
   // With `cx` it rests between pieces, so the window can draw meanwhile.
@@ -118,8 +123,9 @@ export class LogReader {
   async byDay(cx) {
     this.isShort = false;
     const asked = this.days,
-      { read } = this.held,
-      most = (this.held.most = Math.max(this.held.most, asked));
+      { read, readers } = this.held;
+    for (const one of readers) if (!one.deref()) readers.delete(one);
+    const most = Math.max(...[...readers].map((one) => one.deref()?.days ?? 0), asked);
     const files = (await fs.readdir(dir()).catch(noneYet))
       .map((file) => (typeof file === "string" ? file : file.name))
       .filter((name) => name.endsWith(".jsonl") && dayIn(name))
@@ -297,11 +303,12 @@ const TRIES_MOST = 5; // Four minutes apart, from then on.
 export const SCREENFUL = 120; // Rows, on the tallest screen, with those drawn past its end.
 export class ActivityLog extends LogReader {
   // `shows` picks what of the log its view lists first. `makes`, where its view makes something of the log, does that as the log is
-  // read, since a draw has no time for it, and `made` is what came of it.
-  constructor(days, shows = (entries) => entries, makes = null) {
+  // read, since a draw has no time for it, and `made` is what came of it. `name` says whose that is, for its next copy.
+  constructor(days, shows = (entries) => entries, makes = null, name = "") {
     super(days);
     this.shows = shows;
     this.makes = makes;
+    this.name = name;
     this.made = null;
     this.entries = [];
     this.pushes = new Map();
@@ -313,6 +320,13 @@ export class ActivityLog extends LogReader {
     this.apps = appsIn([]);
     this.more = false;
     this.ready = false;
+    // What the copy before this one had of it is up from the first draw.
+    const had = globalThis.TC_CARRIES_ON && this.held.worked.get(days);
+    if (had && (!makes || had.made?.[name]))
+      trying(() => {
+        lendTo(this, { ...had.said, ready: true, made: had.made?.[name] ?? null, wanted: had.said.asks });
+        this.hear();
+      });
     this.failed = false; // Whether the last look couldn't read it. The next one comes by itself.
   }
 
@@ -323,7 +337,7 @@ export class ActivityLog extends LogReader {
       { entries } = said;
     if (turn >= (this.shown ?? 0)) this.shownDays = asked;
     if (
-      this.ready &&
+      this.shown &&
       this.more === said.more &&
       this.told === said.told &&
       (entries === this.entries ||
@@ -331,11 +345,14 @@ export class ActivityLog extends LogReader {
     )
       return;
     // The headlines a screen can show are there before its rows are, and the rest follow (gist.js).
-    const made = await this.makes?.(said, cx);
+    const made = await this.makes?.(said, cx),
+      its = this.held.worked.get(asked);
+    if (made && this.name && its?.said === said) its.made = { ...its.made, [this.name]: made };
     await ready(this.shows(entries).slice(0, SCREENFUL), cx);
     if (turn < this.shown) return; // A later load was done first.
     this.shown = turn;
     Object.assign(this, said, { ready: true, made, wanted: said.asks });
+    reads(this);
     this.hear();
     cx.notify();
     cx.spawn(async (cx) => {

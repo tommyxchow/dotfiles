@@ -418,6 +418,11 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
     Only a panel whose own code came out different is loaded again. A trace names a line of the installed `main.js`, and the nearest
     `// herdr-app/…` over that line is the file it's from. The installed folder has beside it only what's read by name: pictures,
     `link.js`, and the scripts Node runs with what they import. `win.mjs` and `try.sh` still put in every file, and `stress.mjs` one.
+  - **A panel's next copy starts with what the last one knew** (`shared/carry-on.js`), since an update used to empty the Inbox and Home for
+    about four seconds and push all under them up and back (12/25). What a view reads as it starts and shows on its first draw goes over with
+    `takeOver`, as plain data. It may come from older code, so a first draw that fails on it gives it back and draws without. What's
+    slow to work out goes in `together`, by the name `bundle-mods.mjs` gives the code that makes it (`SAME`): add a file there when
+    it changes what comes out. Only one-file panels do this, so `win.mjs` and `try.sh` don't show it.
   - **An install stops the window for about a second**, since each panel with a changed file loads all its code again. So while someone is
     at the computer `./install.sh` waits for 20 seconds without a key or the pointer, five minutes at most, and puts every panel in at
     once, along with what other sessions pulled meanwhile. `./install.sh --now` doesn't wait, for a fix to something that's broken.

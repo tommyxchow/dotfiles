@@ -1,6 +1,8 @@
 // Tests for gist.js, which picks what an entry's card says out of its report. Run: node --test herdr-app/shared/gist.test.mjs
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { loadMod } from "../test/fake-host.mjs";
 import { under } from "../test/under.mjs";
 
@@ -179,4 +181,22 @@ test("a message that only says how work went gives way to the news before it, an
     ["Nothing is saved when you press Back"],
   ])
     assert.equal(isStatus(...said), false, said[0]);
+});
+
+test("after an update the headlines are there before the log is read again", async (t) => {
+  t.after(() => ["TC_CARRIES_ON", "TC_LOG_CODE", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
+  Object.assign(globalThis, { TC_CARRIES_ON: true, TC_LOG_CODE: "a" });
+  const entry = {
+      title: "The nav no longer flickers on sign-in, and it waits for the session before it draws any of its links",
+      body: "",
+    },
+    was = await import("./gist.js?copy=1"),
+    its = was.atFirst(entry);
+  setFlagsFromString("--expose-gc");
+  const gc = runInNewContext("gc");
+  for (let i = 0; i < 5; i++) {
+    await new Promise((done) => setImmediate(done));
+    gc();
+  }
+  assert.equal((await import("./gist.js?copy=2")).glance(entry), its);
 });

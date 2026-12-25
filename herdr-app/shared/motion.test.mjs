@@ -163,3 +163,18 @@ test("what lights up under the pointer does it at once, since Herdr lays out the
     light.handlers.on_hover(!on, cx);
   }
 });
+
+test("a draw that fails on what the last copy of the panel knew is done over without it, and any other error shows", async () => {
+  const { lendTo } = await import("./carry-on.js"), // The copy motion.js has.
+    motion = new Motion(),
+    cx = { notify() {}, spawn() {}, timer: { after() {} } };
+  const own = { board: null },
+    draw = () => motion.drawing(cx, () => (own.board ? own.board.rows.length : "starts empty"));
+  own.board = {};
+  assert.throws(draw, /length/);
+  own.board = null;
+  lendTo(own, { board: { lines: "in another shape" } });
+  assert.equal(draw(), "starts empty");
+  own.board = {};
+  assert.throws(draw, /length/, "once");
+});

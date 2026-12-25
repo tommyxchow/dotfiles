@@ -1308,6 +1308,19 @@ test("a short sidebar has the small town while Activity can't keep its rows, and
   assert.equal(placeIn(one, 500, 440).town, 0);
 });
 
+test("a short sidebar with no town has none in the first draw after an update either", async (t) => {
+  atOne(t);
+  t.after(() => ["TC_CARRIES_ON", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
+  globalThis.TC_CARRIES_ON = true;
+  const how = () => ({ ...busyDay(), terminals: [hq, worker("nav")] }),
+    was = await sidebar(how());
+  const { town: high, rows } = placeIn(was, 500, 440);
+  assert.equal(high, 0);
+  const { side, cx } = await sidebar(how());
+  assert.equal(find(side.render(cx), "town-strip-all"), null);
+  assert.deepEqual([side.sections.fit, side.agentsHeight, side.listHeight], [rows, 440, was.side.listHeight]);
+});
+
 test("a session that ends and one that starts change neither the town nor Activity's rows", async (t) => {
   atOne(t);
   const one = await sidebar({ ...busyDay(), terminals: [hq, worker("nav")] });

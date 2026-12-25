@@ -3,6 +3,8 @@
 // whole of it is a click away, so what's left out here is never lost. Calls nothing of Herdr's, so Node can test it.
 
 import { capital, shownTitle } from "./decision.js";
+import { together } from "./carry-on.js";
+import { panelIn } from "./panel-in.js";
 import { plain } from "./markdown.js";
 import { fitting, lengthsOf } from "./short-title.js";
 
@@ -346,8 +348,12 @@ export function gistOf(entry, report = null) {
 // Kept by what the entry says, since each load of the log makes every entry anew.
 const SPARE = 500,
   SLICE = 8,
-  kept = new Map(),
-  lengths = new WeakMap(), // Of each headline kept, how short it can be said (short-title.js).
+  // Each panel's own, since `forget` goes by the entries that panel lists, and a page can be on days the sidebar has none of.
+  // Held whole, since the next copy finds it only while this one holds it.
+  headlines = together(`headlines of ${panelIn(new Error().stack)}`, globalThis.TC_LOG_CODE, () => ({
+    kept: new Map(),
+    lengths: new WeakMap(), // Of each headline kept, how short it can be said (short-title.js).
+  })),
   keys = new WeakMap();
 export const keyOf = (entry) => {
   if (!keys.has(entry)) keys.set(entry, JSON.stringify(entry));
@@ -355,35 +361,35 @@ export const keyOf = (entry) => {
 };
 export function atFirst(entry) {
   const key = keyOf(entry);
-  if (!kept.has(key)) {
+  if (!headlines.kept.has(key)) {
     const gist = gistOf(entry);
-    lengths.set(gist, lengthsOf(entry, gist.title));
-    kept.set(key, gist);
+    headlines.lengths.set(gist, lengthsOf(entry, gist.title));
+    headlines.kept.set(key, gist);
   }
-  return kept.get(key);
+  return headlines.kept.get(key);
 }
 // The same for a draw, which can ask for any number, since it never works one out: one that isn't ready yet has the log's own words.
 export const glance = (entry) =>
-  kept.get(keyOf(entry)) ?? { title: entry.title, points: [], more: 0, says: [], state: null };
+  headlines.kept.get(keyOf(entry)) ?? { title: entry.title, points: [], more: 0, says: [], state: null };
 export const titleOf = (entry) => glance(entry).title;
 // Its headline for a row with this much room for it.
 export function shortTitleOf(entry, room) {
   const gist = glance(entry),
-    said = lengths.get(gist);
+    said = headlines.lengths.get(gist);
   return said ? fitting(said, room) : gist.title;
 }
 // Lets go of those no entry in the log has any more, once there are enough of them.
 export function forget(entries) {
-  if (kept.size <= entries.length + SPARE) return;
+  if (headlines.kept.size <= entries.length + SPARE) return;
   const now = new Set(entries.map(keyOf));
-  for (const key of [...kept.keys()]) if (!now.has(key)) kept.delete(key);
+  for (const key of [...headlines.kept.keys()]) if (!now.has(key)) headlines.kept.delete(key);
 }
 // Works out those of `entries` that aren't yet, a few milliseconds at a time, and says whether there were any.
 export async function ready(entries, cx) {
   let since = Date.now(),
     any = false;
   for (const entry of entries) {
-    if (kept.has(keyOf(entry))) continue;
+    if (headlines.kept.has(keyOf(entry))) continue;
     atFirst(entry);
     any = true;
     if (Date.now() - since >= SLICE) {

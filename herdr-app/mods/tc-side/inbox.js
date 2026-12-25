@@ -171,6 +171,7 @@ import { Swell } from "./swell.js";
 import { REVISIT, trade } from "./shared/row-end.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { job } from "./shared/stalls.js";
+import { reads, takeOver } from "./shared/carry-on.js";
 
 const TITLE = "Inbox",
   TITLE_PX = textPx(TITLE, TEXT) - 4, // As it's drawn: this short, the guess is that much too wide.
@@ -325,6 +326,7 @@ export class Inbox {
       if (own) cx.notify(own);
     }, told);
     this.parts = new RowViews(); // Its rows too, so what the pointer does to one draws that one.
+    if (persist) this.parts.ahead(cx, "inbox");
     this.onList = onView(cx);
     this.inParts = false; // Whether this draw's rows can be views of their own.
     this.told = told; // Says that how they share it changed.
@@ -363,6 +365,33 @@ export class Inbox {
       return hq ? { address: hq.address, name: nameOf(hq) } : null;
     };
     this.copied = null; // The words just copied off a row whose question is gone, for the check on its button.
+    // All it knew before an update, so nothing under it moves while the board and the log are read again.
+    if (
+      persist &&
+      takeOver(
+        "inbox",
+        this,
+        [
+          "questions",
+          "board",
+          "held",
+          "fact",
+          "heard",
+          "news",
+          "lately",
+          "asks",
+          "given",
+          "answered",
+          "allDecided",
+          "apps",
+          "goals",
+        ],
+        ["sizes"],
+      )
+    ) {
+      this.heights = this.sizes;
+      this.said = null; // Or a log that says the same as an empty one would leave the last copy's there.
+    }
     this.answering.went = (group, ask) => this.confetti.sent(rowOf(group, ask));
     this.own = new OwnWords(this.answering, {
       groups: () => this.answers().groups,
@@ -457,6 +486,7 @@ export class Inbox {
         });
         if (!news) return;
         Object.assign(this, { ...news, lately, answered: all, allDecided: decisions });
+        reads(this, "apps", "asks", "given", "lately", "answered", "allDecided");
         cx.notify();
       }),
     );
@@ -494,7 +524,8 @@ export class Inbox {
     if (stale()) return;
     this.held = heldOn(board); // With its questions, since `forYou` goes by both.
     const read = { found: board != null, unreadable: unreadable(board) };
-    if (JSON.stringify([questions, read]) === JSON.stringify([this.questions, this.board])) return;
+    const isLent = reads(this, "questions", "board");
+    if (!isLent && JSON.stringify([questions, read]) === JSON.stringify([this.questions, this.board])) return;
     this.questions = questions;
     this.board = read;
     step("HQ's board coming in", () => {

@@ -33,12 +33,9 @@ printf '<svg/>\n' > "$from/mods/tc-one/icon.svg"
 printf 'export const day = "Monday";\n' > "$from/mods/tc-two/days.js"
 printf 'import { used } from "./shared/both.js";\nexport default class { a = used; }\n' > "$from/mods/tc-two/main.js"
 printf 'test\n' > "$from/mods/tc-two/main.test.mjs"
-# And tc-two reads two files of its own code as it runs, whatever they import.
-printf 'export const READERS = ["read.js", "shared/both.js"];\n' > "$from/mods/tc-two/own-code.js"
-printf 'import "./shared/told.js";\n' > "$from/mods/tc-two/read.js"
 
 installed() { (cd "$to" && find . -type f | sort | tr '\n' ' '); }
-all="./tc-one/icon.svg ./tc-one/link.js ./tc-one/main.js ./tc-one/mod.json ./tc-one/script.mjs ./tc-one/shared/asks.js ./tc-one/shared/told.js ./tc-two/days.js ./tc-two/main.js ./tc-two/mod.json ./tc-two/read.js ./tc-two/shared/both.js "
+all="./tc-one/icon.svg ./tc-one/link.js ./tc-one/main.js ./tc-one/mod.json ./tc-one/script.mjs ./tc-one/shared/asks.js ./tc-one/shared/told.js ./tc-two/days.js ./tc-two/main.js ./tc-two/mod.json "
 
 # A computer that had them as many files, with one of its own among them.
 without="$(bundle_herdr_mods() { :; }; run)"
@@ -74,6 +71,17 @@ for at in a "b c"; do
 done
 grep -q "a fork's" "$tmp/a/out/tc-two/main.js" || fail "a fork's settings reach a shared file; got: $(cat "$tmp/a/out/tc-two/main.js")"
 cmp -s "$tmp/a/out/tc-two/main.js" "$tmp/b c/out/tc-two/main.js" || fail "and the panel is the same from any folder"
+
+# What a panel hands on to its next copy goes by the code that made it, and a change to the file that keeps it counts.
+mkdir -p "$fork/mods/tc-docs" && printf '{}\n' > "$fork/mods/tc-docs/mod.json"
+printf 'export default [globalThis.TC_CARRIES_ON, globalThis.TC_STORE_CODE];\n' > "$fork/mods/tc-docs/main.js"
+for kept in one one two; do
+  printf 'export const keeps = "%s";\n' "$kept" > "$fork/mods/tc-docs/store.js"
+  "$DOTFILES/.github/bun.sh" "$from/bundle-mods.mjs" "$fork" "$tmp/kept" || fail "the Docs panel is bundled"
+  cat "$tmp/kept/tc-docs/main.js" >> "$tmp/codes"
+done
+[ "$(grep -c '\[true, "[a-z0-9]*"\]' "$tmp/codes") $(grep '\[true, ' "$tmp/codes" | sort -u | grep -c .)" = "3 2" ] ||
+  fail "two builds of the same code share a name, and one that keeps something else has its own; got: $(cat "$tmp/codes")"
 
 # One that Bun can't read leaves no panel half done.
 printf 'export const used = ;\n' > "$from/shared/both.js"

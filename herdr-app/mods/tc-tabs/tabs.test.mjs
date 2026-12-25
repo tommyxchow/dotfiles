@@ -92,6 +92,16 @@ async function open({ names = NAMES, active = "one", ...state } = {}) {
   };
 }
 
+test("after an update the row has its width from its first draw, so a notice isn't laid over a tab", async (t) => {
+  t.after(() => ["TC_CARRIES_ON", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
+  globalThis.TC_CARRIES_ON = true;
+  const { row, cx } = await open();
+  row.rowWidth = 640;
+  const next = new row.constructor();
+  next.init(null, cx);
+  assert.equal(next.rowWidth, 640);
+});
+
 test("a closed tab's name has the whole tab until its × is there, and the open one keeps its × in sight", async () => {
   const long = "Verify customer emails before the first checkout of the day",
     other = "Tell the customer how long an order has been waiting to ship",

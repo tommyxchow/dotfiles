@@ -410,3 +410,86 @@ test("rows that all changed while the list was away are drawn within its limits,
   void text(entity);
   assert.equal(views.views.get("r0").old, false);
 });
+
+test("after an update a list's first draw has every row in a view of its own, however long it takes, and none that went", () => {
+  host.reset({});
+  const drew = [],
+    waits = [],
+    cx = {
+      new: (View, props) => nested(View, props, cx),
+      notify() {},
+      spawn() {},
+      timer: { after: (_ms, fn) => waits.push(fn), every() {} },
+    };
+  // Each row that's drawn in the list takes more time than there is for all of them.
+  const draw = (views, ids) => {
+    const at = new Motion().on(theme(), cx);
+    let spent = 0;
+    Object.defineProperty(at.motion, "spent", { get: () => spent });
+    drew.length = 0;
+    const el = views.drawing(cx, () =>
+      div().children(
+        ids.map((id) =>
+          views.row(at, id, () => {
+            spent += 25;
+            drew.push(id);
+            return div().child(id);
+          }),
+        ),
+      ),
+    );
+    const inList = drew.length;
+    return { inList, words: text(el) };
+  };
+  globalThis.TC_CARRIES_ON = true;
+  try {
+    const [was, is] = [new RowViews(), new RowViews()];
+    was.ahead(cx, "agents");
+    assert.equal(draw(was, ["a", "b", "c"]).words, "a", "with nothing to go by it's a little at a time");
+    is.ahead(cx, "agents");
+    assert.deepEqual(draw(is, ["a", "b"]), { inList: 0, words: "ab" });
+    for (const run of waits.splice(0)) run(cx);
+    assert.deepEqual([...is.views.keys()], ["a", "b"]);
+  } finally {
+    delete globalThis.TC_CARRIES_ON;
+    delete globalThis.tcCarriesOn;
+  }
+});
+
+test("a row that fails on what an older copy handed on shows nothing for a moment, and then what its list has now", async (t) => {
+  t.after(() => ["TC_CARRIES_ON", "tcCarriesOn"].forEach((name) => delete globalThis[name]));
+  globalThis.TC_CARRIES_ON = true;
+  const { takeOver } = await import("./carry-on.js"),
+    waits = [],
+    told = [],
+    cx = {
+      new: (View, props) => nested(View, props, cx),
+      notify: (one) => told.push(one ?? "the list"),
+      spawn() {},
+      timer: { after: (_ms, run) => waits.push(run) },
+    },
+    was = { items: [{ title: "in an older shape" }] },
+    is = { items: [] },
+    [older, views] = [new RowViews(), new RowViews()],
+    motion = new Motion(),
+    draw = () =>
+      motion.drawing(cx, () => {
+        const at = motion.on(theme(), cx);
+        return views.drawing(cx, () =>
+          div().children(is.items.map((item) => views.row(at, "a", () => div().child(item.words.join(" "))))),
+        );
+      });
+  takeOver("items", was, ["items"]);
+  takeOver("items", is, ["items"]);
+  older.ahead(cx, "items");
+  older.ids = ["a"];
+  views.ahead(cx, "items");
+  assert.equal(text(draw()), "");
+  assert.deepEqual(is.items, []);
+  for (const run of waits.splice(0)) run(cx);
+  assert.ok(told.includes("the list"));
+  is.items = [{ words: ["read", "again"] }];
+  const el = draw();
+  for (const run of waits.splice(0)) run(cx);
+  assert.equal(text(el), "read again");
+});

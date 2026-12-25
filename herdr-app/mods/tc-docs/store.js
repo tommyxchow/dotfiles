@@ -33,6 +33,7 @@ import { ANSWERS, answersTo, askedAt, keepAnswers } from "./shared/doc-answers.j
 import { isFromBefore } from "./shared/sent-back.js";
 import { COMMENTS } from "./shared/doc-comments.js";
 import { atMost } from "./shared/at-most.js";
+import { together } from "./shared/carry-on.js";
 import { DOC_LIST, NEEDS_DOCS, READS, taskOf } from "./shared/docs-page.js";
 import { oneRead, read as readShared, write } from "./shared/one-read.js";
 import { tellOrWrite, toldKept, withoutTime } from "./shared/tell.js";
@@ -42,7 +43,11 @@ import { job } from "./shared/stalls.js";
 
 // Files parsed so far by path, shared by every copy of the page, so a refresh reads only
 // what was saved since. `turn` is the load that read it, and `whole` is whether its questions were read too.
-const parsed = new Map();
+// The next copy of the same code has all of it from the first draw. It counts its loads on from there, as `turn` does, or what it reads would
+// be older than what it was handed.
+const holds = () => ({ parsed: new Map(), latest: null, asked: 0, landed: 0 });
+let held = together("docs", globalThis.TC_STORE_CODE, holds),
+  { parsed } = held;
 // Those being read now. The sidebar row and each page load them all, so whichever wakes next reads on where the last left off.
 const reading = new Map();
 
@@ -61,11 +66,8 @@ export async function stillAsRead({ path }) {
 
 // The last list any copy loaded. Listing takes up to a second on Windows, so a page that
 // opens starts from the sidebar row's.
-let latest = null,
-  asked = 0,
-  landed = 0,
-  unsaved = false; // Whether what's saved for the next start may not have all of it.
-export const lastDocs = () => latest;
+let unsaved = Boolean(held.latest); // Whether what's saved for the next start may not have all of it.
+export const lastDocs = () => held.latest;
 
 // Herdr keeps the code of every load of a panel in memory until the engine all panels share is replaced, along with all that
 // code holds, and never tells it that it's out. Here that's every doc. The row and the pages can be on copies of the same code
@@ -84,10 +86,10 @@ const mine = {
   letGo() {
     life++;
     out = true;
-    parsed.clear();
+    held = holds();
+    ({ parsed } = held);
     reading.clear();
     worked.clear();
-    latest = null;
     forgetSaved();
   },
 };
@@ -136,9 +138,9 @@ async function readInSteps(path, text, rest) {
 
 // Saves a part of what was read for the next start, if any changed, and gives whether more is left. The sidebar row asks each second.
 export function saveRead(now) {
-  if (unsaved && latest)
+  if (unsaved && held.latest)
     unsaved = saveOne(
-      latest.flatMap(({ path }) => parsed.get(path) ?? []),
+      held.latest.flatMap(({ path }) => parsed.get(path) ?? []),
       now,
     );
   return unsaved;
@@ -190,13 +192,13 @@ let firstAt = null, // When the first read last got on, while there's one.
   firstFrom = 0,
   overtaken = 0; // How many stopped getting on before it.
 export async function loadDocs(wait = async () => {}, { opens = false, meanwhile = () => {} } = {}) {
-  const had = latest,
+  const had = held.latest,
     together = opens && firstAt !== null && Date.now() - firstFrom < TOGETHER;
   // Never on a promise the panel that reads keeps: what comes after one goes on with that panel's storage (`hear` in tell.js).
-  while (!latest && firstAt !== null && Date.now() - firstAt < STUCK * 2 ** overtaken) await wait();
-  if (latest && together) return latest;
-  if (latest) {
-    if (!had) meanwhile(latest);
+  while (!held.latest && firstAt !== null && Date.now() - firstAt < STUCK * 2 ** overtaken) await wait();
+  if (held.latest && together) return held.latest;
+  if (held.latest) {
+    if (!had) meanwhile(held.latest);
     return readDocs(wait);
   }
   if (firstAt !== null) overtaken++;
@@ -209,7 +211,7 @@ export async function loadDocs(wait = async () => {}, { opens = false, meanwhile
   } finally {
     firstAt = null;
     overtaken = 0;
-    if (latest) run("tc-docs.listed"); // As Herdr starts, no timer runs for most of a second after it's in, and a command does.
+    if (held.latest) run("tc-docs.listed"); // As Herdr starts, no timer runs for most of a second after it's in, and a command does.
   }
 }
 
@@ -279,9 +281,9 @@ function askEarly(each) {
   return texts;
 }
 async function readDocs(wait, busy) {
-  const turn = ++asked,
+  const turn = ++held.asked,
     from = Date.now(),
-    first = !latest,
+    first = !parsed.size,
     each = atMost();
   let rest = paced(wait, busy);
   const before = async () => {
@@ -369,20 +371,20 @@ async function readDocs(wait, busy) {
     }
   await rest();
   // Two saves close together list twice, and the older list can land last.
-  if (turn > landed) {
-    landed = turn;
-    latest = docs.filter(Boolean);
+  if (turn > held.landed) {
+    held.landed = turn;
+    held.latest = docs.filter(Boolean);
     unsaved = true;
     job("the list of docs", () => {
-      findRepeats(latest);
-      followMoves(latest);
-      noteAsks(latest);
+      findRepeats(held.latest);
+      followMoves(held.latest);
+      noteAsks(held.latest);
       publishNeeds();
       publishList();
       publishReads();
     });
   }
-  return latest;
+  return held.latest;
 }
 
 // Which docs were read and which verdicts were marked done, in Herdr's shared state so the
@@ -533,9 +535,9 @@ function noteAsks(docs) {
 const POINTS = 3;
 let leftOut = false;
 function publishNeeds() {
-  if (!latest) return; // A page can have its one doc before the list, and that alone would say nothing else needs you.
+  if (!held.latest) return; // A page can have its one doc before the list, and that alone would say nothing else needs you.
   const s = state(),
-    asking = latest.filter((d) => needsYou(d, s)),
+    asking = held.latest.filter((d) => needsYou(d, s)),
     left = oneRead(() => asking.filter((doc) => !isAllOnWay(doc) && !isAtRest(doc)));
   leftOut = left.length < asking.length;
   const needs = oneRead(() =>
@@ -570,7 +572,7 @@ function standsOf(verdict) {
 }
 // The search over the whole window finds docs by name without reading them all again, and a link to one says how it stands.
 function publishList() {
-  const list = [...latest]
+  const list = [...held.latest]
     .sort((a, b) => b.at - a.at)
     .map(({ path, title, at, verdict }) => ({ path, title, at, ...(verdict && { says: standsOf(verdict) }) }));
   // The newest first, so a save alone moves one, and nobody draws the order.
@@ -615,14 +617,14 @@ function keptWhile(make) {
   };
 }
 const readsNow = keptWhile((docs, s) => readsIn(docs, s, isRewritten));
-export const reads = (docs = latest ?? []) => readsNow(docs);
+export const reads = (docs = held.latest ?? []) => readsNow(docs);
 // Not those that need you, since which of them asked last changes with the answers.
 export const grouped = keptWhile((docs, s) => {
   const { updated, rest } = groupDocs(docs, s);
   return { updated, rest };
 });
 function publishReads() {
-  if (!latest) return; // A page can have a doc up before the list is read, and the Inbox would lose its row till then.
+  if (!held.latest) return; // A page can have a doc up before the list is read, and the Inbox would lose its row till then.
   const list = reads()
     .slice(0, MOST_READS)
     .map(({ doc, pictures, says }) => ({

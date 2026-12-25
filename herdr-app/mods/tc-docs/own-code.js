@@ -1,6 +1,6 @@
 // The code that says what's read from a doc, and how it's saved. What it worked out before one of these changed doesn't count.
-// saved-docs.test.mjs fails when one is missing. Docs reads these files as they're installed (saved-docs.js), so bundle-mods.mjs, which
-// puts the rest of the code in one file, leaves them beside it.
+// saved-docs.test.mjs fails when one is missing. bundle-mods.mjs works out one name for all of it, TC_DOCS_CODE, and a panel that's many
+// files reads them as they're installed.
 export const READERS = [
   "docs.js",
   "about.js",

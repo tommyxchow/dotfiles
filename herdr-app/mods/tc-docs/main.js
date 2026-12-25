@@ -428,6 +428,7 @@ import {
 } from "./shared/look.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { job } from "./shared/stalls.js";
+import { earlier, lendTo, sizeAs, trying } from "./shared/carry-on.js";
 
 const TICK = 200,
   READ = 30000,
@@ -718,7 +719,10 @@ export default class Docs extends View {
       this.at = null;
       this.askedWho = 0; // How often it asked.
       const active = this.onlyPicture ? alone : localStorage.getItem("active");
-      this.active = isPage(active) || this.open.includes(active) ? active : null;
+      // What the tab in sight has. The one kept last can be another tab's, whose doc would be drawn here until the page knows its pane.
+      const [here, other] = this.onlyPicture ? [] : pagesIn(focused()?.tab),
+        first = (here && !other && this.showed(here)) ?? active;
+      this.active = isPage(first) || this.open.includes(first) ? first : null;
       this.picks = new Pressed(); // On a question's own page.
       this.writing = new HomeWords({
         pressed: this.picks,
@@ -741,7 +745,7 @@ export default class Docs extends View {
         this.handle.focus(),
       );
       this.rowViews = new RowViews(); // The list's.
-      this.lamp = cx.new(Light, { own: { pane: () => this.me, down: 0 } });
+      this.lamp = cx.new(Light, { own: { pane: () => this.me ?? this.wasIn, down: 0 } });
       const page = this;
       this.edge = cx.new(PageEdge, {
         own: {
@@ -768,6 +772,7 @@ export default class Docs extends View {
       this.wides = new WeakMap(); // How tall each piece is, the pictures read so far, and what's worked out from them.
       this.width = 0;
       this.height = 0;
+      trying(() => this.goOnFrom(earlier("page", this).findLast((page) => page.active === this.active)));
       this.arrivesUntil = 0; // When the page that's coming in is there.
       this.zoomed = null;
       this.marking = { on: false, shape: "box" };
@@ -2862,6 +2867,24 @@ export default class Docs extends View {
     };
   }
 
+  // What the same page had measured before an update. Without it a long doc is drawn from start to end again, 20 ms at a time.
+  goOnFrom(page) {
+    if (!page?.width) return;
+    const { width, height } = page;
+    const sizes = [...page.sizes].map(([key, { as, varies, pieces }]) => [
+      key,
+      { as, varies, pieces: new Set(pieces), drawn: [] },
+    ]);
+    sizeAs(this, { width, height, heights: new Counted(page.heights) });
+    lendTo(this, { images: new Counted(page.images), sizes: new Map(sizes) });
+    sizeAs(this.activity, { heights: new Counted(page.activity.heights) });
+    lendTo(this.activity, { drawnAs: new Map(page.activity.drawnAs) });
+    // Herdr goes on from how strong it drew what had the same name, which is this page's box in the last copy. In any other the page would
+    // come in from nothing: for 80 ms after each update there was only its bar (2026-12-25).
+    lendTo(this.motion, { box: page.motion.box });
+    lendTo(this, { wasIn: page.me ?? page.wasIn }); // For its light, which went out until the page knew its pane again.
+  }
+
   // Whether every piece has been drawn once, which is when it's known where each one is.
   measured(doc) {
     return this.standing(doc).whole;
@@ -3227,10 +3250,10 @@ export default class Docs extends View {
     this.at = tabOf(pane);
   }
   // What it showed last: a page, a doc's key, or "" for the list. Null when it never said.
-  showed() {
-    const page = this.me && keptPage(this.me);
+  showed(pane = this.me) {
+    const page = pane && keptPage(pane);
     if (page !== "docs") return page || null;
-    const said = docShown(this.me);
+    const said = docShown(pane);
     return said ? (said.path ? keyOf(said.path) : "") : null;
   }
   // Nobody said what to show here: after a reload it's what this pane had, and in a tab the command palette made, the page
