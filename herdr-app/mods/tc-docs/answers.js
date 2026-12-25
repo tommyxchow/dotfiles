@@ -544,8 +544,13 @@ export function publishPlans(docs, sessions = sessionFinder()) {
     else if (!isFinished(doc)) delete found.get(address).settled;
   }
   const plans = [...found.values()];
-  // In no order: the newest come first, and whoever reads it looks for a session.
-  tellOrWrite(PLANS, plans, (all) => withoutTime([...all].sort((a, b) => (a.address < b.address ? -1 : 1))));
+  // In no order: the newest come first, and whoever reads it looks for a session. Without where each stands, which only its card says:
+  // a session changes that every few minutes, and each time every panel drew for it.
+  tellOrWrite(PLANS, plans, (all) =>
+    all
+      .map(({ address, path, title, settled }) => [address, path, title, settled])
+      .sort(([a], [b]) => (a < b ? -1 : 1)),
+  );
 }
 
 // The docs with a comment that hasn't gone, for the Inbox, which sends them too and has a row for each.

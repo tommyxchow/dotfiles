@@ -3699,6 +3699,10 @@ test("a session's one doc is the one it named, whatever the file, else its newes
       ["t7", 4],
     ],
   );
+  // Where one stands is only in its card, so a new line there is told to whoever asks, and draws nothing.
+  publishPlans([doc("nav/plan.md", 5, "Testing it."), doc("fonts/plan.md", 4)]);
+  assert.equal(host.state.shared["tc.docs.plans"], kept);
+  assert.equal(saidOf("tc.docs.plans").find(({ address }) => address === "t5").says, "Testing it.");
   const on = { "tc.plan": "~/docs/fonts/survey.md" };
   host.reset({
     terminals: [
