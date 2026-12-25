@@ -107,6 +107,9 @@ import { STORY_MAX, cut, plain, summaryIn, uncoded } from "../herdr-app/mods/tc-
 import { UNITS_PER_DOLLAR, report as spent } from "./token-spend.mjs";
 import { firstTyped, landingIn, titleIn, transcriptTail } from "./transcript.mjs";
 
+// Windows looks for a program in the folder it starts in before PATH, and that can be a cloned repo with a gh.exe of its own.
+process.env.NoDefaultCurrentDirectoryInExePath = "1";
+
 // A title is one plain sentence that a sidebar shows in two lines. The longest on 12/19, picked by
 // hand, had 66 characters, so twice that is already a story and belongs in --more.
 const TITLE_MAX = 140;

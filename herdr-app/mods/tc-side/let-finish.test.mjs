@@ -1,5 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { copyFileSync, mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { letFinish } from "./let-finish.mjs";
 
 const node = (code, options) => letFinish(process.execPath, ["-e", code], options);
@@ -29,4 +33,30 @@ test("a program started by one that's left to finish opens no window", async () 
     { ms: 60_000 },
   );
   assert.equal(said.trim(), "False");
+});
+
+test("a program in the folder a script works in never runs in place of the real one", (t) => {
+  const folder = mkdtempSync(join(tmpdir(), "planted-")),
+    [real, name] =
+      process.platform === "win32" ? ["C:/Windows/System32/whoami.exe", "planted-gh.exe"] : ["/bin/echo", "planted-gh"];
+  t.after(() => rmSync(folder, { recursive: true, force: true }));
+  copyFileSync(real, join(folder, name));
+  // Claude Code sets this for what it starts, and Herdr doesn't.
+  const { NoDefaultCurrentDirectoryInExePath: _, ...env } = process.env;
+  const ask = (code) =>
+    spawnSync(process.execPath, ["--input-type=module", "-e", code, folder], { env, encoding: "utf8" }).stdout.trim();
+  const at = (file) => JSON.stringify(new URL(file, import.meta.url).href);
+  assert.match(
+    ask(`const { letFinish } = await import(${at("./let-finish.mjs")});
+      console.log(await letFinish("planted-gh", [], { cwd: process.argv[1] }).then(() => "ran", (error) => error.message));`),
+    /ENOENT/,
+  );
+  for (const file of ["activity", "docs-history", "docs-backup", "leak-check"])
+    assert.equal(
+      ask(`await import(${at(`../../../bin/${file}.mjs`)});
+        const { spawnSync } = await import("node:child_process");
+        console.log(spawnSync("planted-gh", { cwd: process.argv[1] }).error?.code ?? "ran");`),
+      "ENOENT",
+      file,
+    );
 });

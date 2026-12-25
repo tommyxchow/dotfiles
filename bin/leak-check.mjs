@@ -28,6 +28,9 @@ import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
+// Windows looks for a program in the folder it starts in before PATH, and that can be a cloned repo with a gh.exe of its own.
+process.env.NoDefaultCurrentDirectoryInExePath = "1";
+
 // Hosts that are public and say nothing about an employer. A host matches an
 // entry or any subdomain of it. Add a host here, with its reason, only when
 // it is a public product's own site that a public setup would link to.

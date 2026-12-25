@@ -23,6 +23,9 @@ import { fileURLToPath } from "node:url";
 import { startDaily as backUpDaily } from "./docs-backup.mjs";
 import { titleIn, transcriptTail } from "./transcript.mjs";
 
+// Windows looks for a program in the folder it starts in before PATH, and that can be a cloned repo with a gh.exe of its own.
+process.env.NoDefaultCurrentDirectoryInExePath = "1";
+
 const DOCS = path.join(os.homedir(), "docs");
 const HISTORY = path.join(os.homedir(), ".local", "state", "docs-history");
 const POINTER = path.join(DOCS, ".git");

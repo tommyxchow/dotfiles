@@ -46,6 +46,9 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+// Windows looks for a program in the folder it starts in before PATH, and that can be a cloned repo with a gh.exe of its own.
+process.env.NoDefaultCurrentDirectoryInExePath = "1";
+
 const HERE = path.join(os.homedir(), ".local", "state", "docs-backup");
 const at = (name) => path.join(HERE, name);
 const ON = at("on.json"),

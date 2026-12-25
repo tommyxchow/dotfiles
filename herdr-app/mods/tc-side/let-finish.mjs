@@ -9,6 +9,9 @@ import { spawn } from "node:child_process";
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
+// Windows looks for a program in the folder it starts in before PATH, and that can be a cloned repo with a gh.exe of its own.
+process.env.NoDefaultCurrentDirectoryInExePath = "1";
+
 const SELF = fileURLToPath(import.meta.url);
 
 // Fails with what was printed in `out` and `stderr`.
