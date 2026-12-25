@@ -7760,6 +7760,9 @@ test("what's under the Inbox is drawn again once the Inbox is another height ove
     return told;
   };
   assert.deepEqual([after(0), after(187)], [0, 1]);
+  // Past where the light ends, nothing under it is in the light however tall it is, and a draw of them all takes about 30ms.
+  assert.equal(after(own.need()), 0);
+  assert.equal(after(own.need() + 1), 1);
 });
 
 test("Reads stays as you left it, opens a doc, and isn't there while something waits on you", async () => {

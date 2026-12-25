@@ -1188,11 +1188,11 @@ export class Inbox {
         was = this.fits;
       if (!this.folding()) this.split.inbox = this.need();
       this.fits = JSON.stringify(this.most());
-      // Folded, the letters under it have their gap by whether it's there. Over the light, the lists under it fade by where they are.
+      // Folded, the letters under it have their gap by whether it's there. Where the light reaches past it, the lists under it fade by where they are.
       if (
         this.split.spacesMost() !== spaces ||
         (this.narrow && Boolean(this.split.inbox) !== Boolean(inbox)) ||
-        (light && this.split.inbox !== inbox)
+        Math.max(0, light - inbox) !== Math.max(0, light - this.split.inbox)
       )
         this.told(cx);
       else if (this.fits !== was) cx.notify();
