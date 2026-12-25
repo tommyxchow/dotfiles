@@ -166,6 +166,38 @@ test("two questions that got the same number are two decisions, and one HQ wrote
   assert.deepEqual([again.why, again.entries.map(({ id }) => id)], ["It reads fast. And it fits.", ["1", "2"]]);
 });
 
+test("a pick changed in chat and written down by its title is the pick, from the day it changed", () => {
+  const ask = { id: "186", key: "c", title: "Which card?" },
+    docs = decided("1", at(21, 9), "hq", { ...ask, pick: "a", says: "one ring", why: "Less to read." }),
+    typed = (id, day, title, more = "") => ({ id, at: at(day, 9), kind: "decided", by: "hq", title, more });
+  const now = (...lines) =>
+    decisionsOf(logOf(...lines).entries).map((one) => [
+      ...[one.title, pickedOf(one).won, one.why],
+      ...[new Date(one.at).getDate(), one.entries.length],
+    ]);
+  assert.deepEqual(now(docs, typed("2", 22, "186b: Bars", "They show both.")), [
+    ["Which card?", "Bars", "They show both.", 22, 2],
+  ]);
+  assert.deepEqual(now(docs, typed("2", 22, "186A: One ring")), [["Which card?", "One ring", "Less to read.", 21, 2]]);
+  assert.deepEqual(
+    now(docs, typed("2", 22, "186b: Bars"), typed("3", 23, "186a: One ring after all")),
+    [["Which card?", "One ring after all", "", 23, 3]],
+    "and changed back",
+  );
+  assert.deepEqual(
+    now(typed("1", 21, "186a: One ring", "Less to read."), typed("2", 22, "186b: Bars")),
+    [["Bars", "", "", 22, 2]],
+    "with no question known, its words are the title",
+  );
+  assert.deepEqual(
+    now(typed("0", 21, "186b: Bars", "They show both."), { ...docs, at: at(22, 9) }),
+    [["Which card?", "One ring", "Less to read.", 22, 2]],
+    "or first by its title and then in Docs",
+  );
+  const back = decided("1", at(21, 9), "hq", { ...ask, note: "show me bigger", back: true });
+  assert.deepEqual(now(back, typed("2", 22, "186a: One ring")), [["Which card?", "One ring", "", 22, 2]]);
+});
+
 test("a story that stands open stays the same one once its session ships", () => {
   const pick = decided("d", at(23, 9), "nav", { ...card, pick: "a", says: "one ring" }),
     shop = shipped("a", at(23, 10), "Shop work", { by: "nav", repo: "shop" }),

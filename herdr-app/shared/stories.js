@@ -107,6 +107,9 @@ const RELAYED = 6 * 3_600_000,
     sameQuestion(one.asked, title) ||
     (at - one.last < RELAYED && one.entries.some((entry) => isHq(entry.by) || isHq(by)));
 
+// One known only by its entry's title, "186a: One ring", has no pick to show, and its letter only tells it from another answer.
+const letterOf = ({ pick, letter }) => pick || letter;
+
 // What was decided in some entries, given the newest first: each question once, however often its answer was written down, as
 // { id, title, pick, says, over, why, note, at, by, entries }. One answered in your own words has no pick, and one sent back is
 // `back` until it's answered. A question answered again is as it stands now, from when it came to.
@@ -118,15 +121,24 @@ function* decisionsBy(entries, names = new Set()) {
     yield;
     const told = toldIn(entry) ?? entry.answers ?? [];
     if (!told.length) {
-      const [, id = "", title] = /^(?:(\d+)[a-z]: )?(.*)$/is.exec(entry.title);
+      const [, id = "", letter = "", title] = /^(?:(\d+)([a-z]): )?(.*)$/is.exec(entry.title);
       const why = flat(entry.more),
-        was = id && all(id).findLast((one) => one.by === entry.by || (isShared(id) && isHq(entry.by)));
-      if (was) Object.assign(was, { why: was.why || why, entries: [...was.entries, entry] });
-      else
+        pick = letter.toLowerCase(),
+        was = id && all(id).findLast((one) => one.by === entry.by || (isShared(id) && isHq(entry.by))),
+        // Another letter, or one for what you had sent back, is a new answer.
+        anew = was && (was.back || (letterOf(was) && letterOf(was) !== pick)),
+        its = { why, at: entry.at, last: entry.at, back: false };
+      if (!was)
         all(id || entry.id).push({
-          ...{ id, key: entry.id, title, pick: "", says: "", over: [], note: "", at: entry.at, by: entry.by },
-          ...{ why, entries: [entry] },
+          ...{ id, key: entry.id, title, letter: pick, pick: "", says: "", over: [], note: "", at: entry.at },
+          ...{ by: entry.by, why, entries: [entry] },
         });
+      else {
+        // With the question known these words are the choice, and else they're all there is to call it by.
+        if (anew)
+          Object.assign(was, its, was.asked ? { pick, says: title, over: [], note: "" } : { title, letter: pick });
+        Object.assign(was, { why: was.why || why, entries: [...was.entries, entry] });
+      }
       continue;
     }
     for (const one of told) {
@@ -141,7 +153,7 @@ function* decisionsBy(entries, names = new Set()) {
       const anew =
           was &&
           (Boolean(was.back) !== Boolean(now.back) ||
-            (now.pick ? was.pick && was.pick !== now.pick : words && words !== was.note)),
+            (now.pick ? letterOf(was) && letterOf(was) !== now.pick : words && words !== was.note)),
         // The one with the choice in words says more than its letter.
         best = was && !anew && (was.pick || !now.pick) && (was.says || !now.says) ? was : now,
         kept = anew ? null : was;
