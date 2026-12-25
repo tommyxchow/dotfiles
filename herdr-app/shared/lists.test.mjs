@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync } from "node:fs";
+import { globSync, readFileSync } from "node:fs";
 import { host, loadMod } from "../test/fake-host.mjs";
 
 const tick = () => new Promise((done) => setImmediate(done));
@@ -154,6 +154,26 @@ test("what only a row in a list shows draws that row", async () => {
   row.draw(() => {});
   await tick();
   assert.deepEqual(list.drawn, [], "one that went is told nothing");
+});
+
+test("a row whose view went without a word doesn't keep the others from hearing", async () => {
+  reset(one("t1"));
+  const row = await panel(),
+    list = await panel(),
+    told = list.cx.notify;
+  row.lend();
+  list.cx.notify = (view) => {
+    if (view === "went") throw new Error("cx.notify(entity) expects a live Entity from the current application");
+    told(view);
+  };
+  for (const name of ["went", "still here"]) list.draw((all) => all[0].labels.ctx, name);
+  list.draw((all) => all.length);
+  for (const ctx of ["50% 200K/400K", "51% 204K/400K"]) {
+    host.state.terminals = [one("t1", { ctx })];
+    row.draw(() => {});
+    await tick();
+    assert.deepEqual(list.drawn.splice(0), ["still here"], ctx);
+  }
 });
 
 test("what wasn't there yet draws who asked for it once it comes", async () => {
@@ -313,11 +333,7 @@ test("what a starting panel reads waits for the row, and for nothing once that's
 
 test("only this file takes the terminals from Herdr, and only one-read.js writes to shared state", () => {
   const root = new URL("../", import.meta.url),
-    files = ["shared", ...readdirSync(new URL("mods", root)).map((mod) => `mods/${mod}`)].flatMap((folder) =>
-      readdirSync(new URL(folder, root))
-        .filter((name) => name.endsWith(".js"))
-        .map((name) => `${folder}/${name}`),
-    );
+    files = globSync("{mods/*,shared}/*.js", { cwd: root }).map((file) => file.replaceAll("\\", "/"));
   const takes = (what) =>
     files.filter((file) => {
       const [, names = ""] = /import \{([^}]*)\} from "herdr";/.exec(readFileSync(new URL(file, root), "utf8")) ?? [];

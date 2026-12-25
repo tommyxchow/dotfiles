@@ -219,7 +219,13 @@ function hearing(motion, cx) {
       }
       for (const [row, used] of [...(motion.within ?? [])]) {
         if (row.gone) motion.within.delete(row);
-        else if (meets(whole ? [...used].filter((one) => one !== LIST) : used, news)) cx.notify(row.entity); // The list draws those that look different.
+        else if (meets(whole ? [...used].filter((one) => one !== LIST) : used, news))
+          // The list draws those that look different.
+          try {
+            cx.notify(row.entity);
+          } catch {
+            motion.within.delete(row); // Its view went with what it was in. Thrown on, no row would hear anything again.
+          }
       }
     }
   }
