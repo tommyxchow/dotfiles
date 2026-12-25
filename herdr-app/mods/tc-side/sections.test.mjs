@@ -8984,3 +8984,20 @@ test("with nothing that needs you and nothing to fold, the check stands where th
   inbox.answers = answers;
   t.mock.timers.reset();
 });
+
+test("the line under the top row is there with no gaps, and with gaps only its room is, so nothing under it moves", async () => {
+  const { Inbox } = await loadMod("tc-side/inbox.js"),
+    was = host.state.layoutOptions;
+  const rule = (pane_gaps) => {
+    host.state.layoutOptions = { pane_gaps };
+    const el = Inbox.prototype.rule.call({}, theme());
+    return [style(el, "h"), findAll(el, (n) => style(n, "absolute")).length];
+  };
+  assert.deepEqual(["off", "4", "8", "12"].map(rule), [
+    [1, 1],
+    [1, 0],
+    [1, 0],
+    [1, 0],
+  ]);
+  host.state.layoutOptions = was;
+});

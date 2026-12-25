@@ -344,25 +344,33 @@ test("the open tab is the same with every Pane gaps, clear of the pane, and with
   }
 });
 
-// What joined the open tab to its pane took room at both ends of the tabs, and nothing moved as that went.
-test("the first tab is 9px in from its row's start and each is 4px from the next, or 2px in where the row is narrow", async () => {
-  for (const [rowWidth, inside] of [
-    [1400, 9],
-    [130, 2],
-  ]) {
-    const r = await open();
-    r.row.rowWidth = rowWidth;
-    const over = (id) => findAll(r.draw(), (n) => find(n, id) && n.elementId !== id && style(n, "px") !== undefined),
-      clip = findAll(r.draw(), (n) => find(n, "tab-strip") && style(n, "overflow_hidden")).at(-1),
-      slot = over("tab-one").at(-1);
-    assert.equal((style(clip, "px") ?? 0) + style(slot, "px"), inside, `a row of ${rowWidth}`);
-    assert.equal(style(clip, "mx"), undefined, "inside what cuts them, or a dragged tab's shadow is cut there");
-    assert.equal(2 * style(slot, "px"), 4);
-  }
+test("the first tab stands on the edge of a card, or 4px from the line beside the sidebar, with its picture over a pane heading's", async () => {
+  const at = (r) => {
+    const row = r.draw(),
+      over = (id) => findAll(row, (n) => find(n, id) && n.elementId !== id && style(n, "px") !== undefined),
+      clip = findAll(row, (n) => find(n, "tab-strip") && style(n, "overflow_hidden")).at(-1);
+    return (
+      style(find(row, "sheet-tab-row"), "pl") +
+      (style(clip, "ml") ?? 0) +
+      style(clip, "px") +
+      style(over("tab-one").at(-1), "px")
+    );
+  };
+  for (const rowWidth of [1400, 130])
+    for (const [pane_gaps, from] of [
+      ["off", 4],
+      ["4", 0],
+      ["12", 0],
+    ]) {
+      const r = await open();
+      r.row.rowWidth = rowWidth;
+      host.state.layoutOptions = { pane_gaps };
+      assert.equal(at(r), from, `gaps ${pane_gaps} in a row of ${rowWidth}`);
+      if (rowWidth === 1400) assert.equal(at(r) + style(r.tab("one"), "pl"), 15);
+    }
   const r = await open();
-  host.state.spaces = [];
-  const clip = findAll(r.draw(), (n) => find(n, "tab-strip") && style(n, "overflow_hidden")).at(-1);
-  assert.equal(style(clip, "px"), 0, "with no tabs yet, + is where the first one starts");
+  host.state.layout = { id: "root", children: [{ id: "sidebar", hidden: true, size: { px: 268 } }] };
+  assert.ok(at(r) >= 9, "after the button that brings the sidebar back it keeps its room");
 });
 
 test("in dark the open tab has the fill it has in Docs, and one being dragged hides what it passes over", async () => {

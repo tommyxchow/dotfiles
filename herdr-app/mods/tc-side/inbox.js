@@ -97,7 +97,7 @@ import {
 import { selectable } from "./shared/select.js";
 import { changedDot } from "./shared/changed.js";
 import { count, day, momentTip } from "./shared/format.js";
-import { sideLine, sidebarLine } from "./shared/gaps.js";
+import { apart, sideLine, sidebarLine } from "./shared/gaps.js";
 import { HOME_ANSWERS, PRESS_LASTS, STOPPED } from "./shared/home-data.js";
 import { isAway, isByItself, sayAway } from "./shared/tell-outside.js";
 import { tell, told, toldKept } from "./shared/tell.js";
@@ -1883,9 +1883,11 @@ export class Inbox {
     }
   }
 
-  // The line over it, so it stands apart from the parts under it.
+  // The line over it. With gaps it would stop short of the card beside it, right on the line of the card's top edge, and read as that one cut
+  // off. So there's none, and only its pixel stays, or everything under it would move.
   rule(t) {
-    return div().id("rule-answer").flex_none().h(1).relative().child(sidebarLine(t));
+    const line = div().id("rule-answer").flex_none().h(1).relative();
+    return apart() ? line : line.child(sidebarLine(t));
   }
   // Nothing asks for you, and the last that did has left the list.
   allGone(answers) {

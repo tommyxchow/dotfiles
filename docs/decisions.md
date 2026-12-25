@@ -635,6 +635,11 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   line, "it just looks weird because the border just disappears and it reappears". Herdr's own Off is half of each, with round corners and a
   margin. The layout has the joined one and each gap takes it back
   (`make-layout.mjs`), and `shared/gaps.js` has the lines.
+  Later the same day the line under the sidebar's top row went with gaps on: it
+  was level with the card's top edge and stopped 16 pixels before its corner,
+  so the two read as one line cut off ("it would cut off, clip"). The first tab
+  has 4 pixels beside it with none, as under it, and with gaps stands right on
+  its card's edge. Its icon is in one column with the pane's own in both.
 - **A session alone in its tab has one row over it, not two (2026-12-24).** The
   strip under the tabs had the same icon, name, mark and × as the open tab. Now
   only the panes of a split have it (`lone` in `make-layout.mjs`), and the

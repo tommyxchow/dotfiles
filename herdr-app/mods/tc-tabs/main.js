@@ -92,13 +92,20 @@ const SIDE = 2,
   ENDS = 7;
 // What a tab has before its picture and after its slot, and the gap on either side of its name. After the slot it's less, so
 // the ×'s box is as far from the tab's end as from its top.
-const START = 11,
-  END = 8,
+const END = 8,
   GAP = 7;
+// Where the first tab stands, from the pane's left edge. A card has it on its own edge. With no gaps there's a line beside the sidebar,
+// which it's as far from as from the one under it. Either way its picture is right over the one in a pane's heading (tc-pane).
+const PICTURE_AT = 15;
+const firstAt = () => (apart() ? 0 : 4),
+  startPx = () => PICTURE_AT - firstAt();
 const UNZOOM = 12;
-// What it has beside its name. One with nothing at its end, neither a mark nor its ×, has `START` there too.
+// What it has beside its name. One with nothing at its end, neither a mark nor its ×, has as much there as at its start.
 const around = (face, { zoomed }, ends) =>
-  START + (face.icon ? ICON + GAP : 0) + (zoomed ? GAP + UNZOOM : 0) + (ends ? GAP + markPx(face) + END : START);
+  startPx() +
+  (face.icon ? ICON + GAP : 0) +
+  (zoomed ? GAP + UNZOOM : 0) +
+  (ends ? GAP + markPx(face) + END : startPx());
 // The most of where a session works that's said, what's kept clear of it, and the button after it.
 const WHERE_MOST = 340,
   DOT = " · ",
@@ -507,8 +514,8 @@ export default class Tabs extends View {
         .text_color(ink)
         .font_medium()
         .h(open ? ROW : tall)
-        .pl(squeeze ? 4 : START)
-        .pr(squeeze ? 4 : ends ? END : START)
+        .pl(squeeze ? 4 : startPx())
+        .pr(squeeze ? 4 : ends ? END : startPx())
         .when(full, (el) => el.rounded_t(corner))
         .when(!full, (el) => el.rounded(corner))
         .accessibility_label(face.name)
@@ -594,7 +601,9 @@ export default class Tabs extends View {
     const captions = w?.buttons ? 3 * (windows ? 28 : 22) + 2 * 8 + 16 : 0;
     const restore = sidebar?.hidden ? 28 : 0;
     const compact = rowWidth - Math.max(11, lightsPadding) - 12 - captions - restore - 28 < 90;
-    const left = Math.max(compact ? 4 : 11, lightsPadding);
+    // With the sidebar there, nothing is before the first tab, and it stands where the pane does.
+    const first = Boolean(shown.length) && !restore && !lightsPadding;
+    const left = first ? 0 : Math.max(compact ? 4 : 11, lightsPadding);
     const right = compact ? 4 : 12;
     const captionWidth = w?.buttons && compact ? 3 * 20 + 2 * 4 : captions;
     const allRoom = rowWidth - left - right - restore - captionWidth - 28;
@@ -603,12 +612,15 @@ export default class Tabs extends View {
       sidesPx = (named) => mySides.reduce((sum, side) => sum + sidePx(side, named) + PANEL_GAP, 0);
     const panelWidths = sidesPx(true),
       iconWidths = sidesPx(false);
-    const ends = compact || !shown.length ? 0 : ENDS;
+    const ends = compact || !shown.length ? 0 : ENDS,
+      // What there is before the first tab's own room. Less than none on a card, whose edge that room would be 2px inside of.
+      lead = first ? firstAt() - SIDE : ends,
+      outside = lead + ends;
     // The button that lists every tab, which goes only once the open one would have less than its least.
     const button = LIST + textPx(`${shown.length} of ${shown.length}`, TEXT),
       listRoom = shown.length > 1 ? button : 0;
     // What the tabs need before anything else takes room: the open one at its narrowest, and with it the button or a second tab.
-    const least = NARROW + 2 * ends,
+    const least = NARROW + outside,
       both = least + (listRoom && Math.max(listRoom, NARROW));
     // Between + and the panels, which lose their words before it gets any narrower.
     // A notice's mark fits in it, however narrow the row is.
@@ -629,7 +641,7 @@ export default class Tabs extends View {
     const faces = new Map(shown.map((tab) => [tab.id, tabFace(tab, allPanes, live)]));
     const gap = 2 * SIDE,
       listed = tabWidth - button >= least;
-    const { fits, whole, each } = this.strip.share(Math.max(1, shown.length), tabWidth - 2 * ends - gap, {
+    const { fits, whole, each } = this.strip.share(Math.max(1, shown.length), tabWidth - outside - gap, {
         least: NARROW - gap,
         most: TAB_MOST,
         gap,
@@ -793,7 +805,7 @@ export default class Tabs extends View {
       body = findNode(root, "panel-body");
     this.syncPanel(space, panel, body, enabled, cx);
     // What's left between + and the panels, past the stretch that moves the window.
-    const tabsWide = whole * pitch + 2 * ends + (fits || !listed ? 0 : button),
+    const tabsWide = whole * pitch + outside + (fits || !listed ? 0 : button),
       rest = tabWidth - tabsWide,
       labelled = panelLabels && !(this.notice.one && rest + grab < NOTICE_PX),
       strapped = Boolean(alone?.terminal) && panelLabels,
@@ -904,6 +916,7 @@ export default class Tabs extends View {
             .min_w(0)
             .h_full()
             .px(ends)
+            .ml(lead - ends) // What cuts the tabs begins as far before them as it always did, or a dragged one's shadow is cut there.
             .overflow_hidden()
             .when(!fits, (el) => el.w(whole * pitch + 2 * ends).flex_none())
             .child(
