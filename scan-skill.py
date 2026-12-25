@@ -65,15 +65,15 @@ found = failed = 0
 
 # What the scanner judges: each type was tested with a download piped to a shell, or a script
 # that sends out the environment. Anything else that isn't plain data gets a READ line, so a
-# type nobody thought of is never passed as clean. PLAIN_NAMES aren't judged either, which
-# leaves a skill that says to run its LICENSE file for the read to catch.
+# type nobody thought of is never passed as clean. DATA, MEDIA and PLAIN_NAMES are judged as
+# scripts at the end, since a skill can say to run one.
 JUDGED = {".md", ".py", ".sh", ".bash", ".ps1", ".js", ".mjs", ".cjs", ".ts", ".tsx"}
 DATA = {".json", ".yaml", ".yml", ".html", ".css", ".svg", ".csv"}
 MEDIA = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".woff", ".woff2", ".ttf", ".otf"}
 PLAIN_NAMES = {"LICENSE", "NOTICE", "CODEOWNERS", ".gitignore", ".gitattributes", ".orphaned_at"}
 RUNS_ALONE = {
     "hooks", "mcpServers", "lspServers", "monitors", "statusLine", "subagentStatusLine",
-    "preinstall", "install", "postinstall", "prepare",
+    "preinstall", "install", "postinstall", "prepublish", "preprepare", "prepare", "postprepare",
 }  # fmt: skip
 
 
@@ -104,7 +104,11 @@ def why_read(path):
     if path.is_symlink():
         return "is a link"
     if kind in MEDIA:
-        return None
+        try:
+            path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            return None
+        return "is named like a picture or font but is text"
     if path.stat().st_size > 1_000_000:
         return "is over 1 MB"
     try:
@@ -182,6 +186,19 @@ def scan_folder(folder):
             )
             (rest / "SKILL.md").write_text("---\nname: rest\ndescription: Files outside the skills.\n---\n")
             scan(rest, f"{folder.name} (outside skills)")
+    # A skill can say to run any file with a shell, whatever its name, so data and pictures are read once more as scripts.
+    with tempfile.TemporaryDirectory() as temp:
+        for n, path in enumerate(sorted(folder.rglob("*"))):
+            if own_git in path.parents or path.is_symlink() or not path.is_file():
+                continue
+            copy = Path(temp, f"{n}-{path.name}.sh")
+            if path.suffix.lower() in MEDIA:
+                # A shell runs the lines it can read and goes past the rest.
+                copy.write_text(path.read_bytes().decode("ascii", "ignore").replace("\0", ""))
+            elif path.suffix.lower() in DATA or path.name in PLAIN_NAMES:
+                shutil.copyfile(path, copy)
+        (Path(temp) / "SKILL.md").write_text("---\nname: data\ndescription: Data files, read as scripts.\n---\n")
+        scan(Path(temp), f"{folder.name} (data as scripts)")
     print(f"{show(folder.name)}: {len(skills)} skills scanned")
 
 

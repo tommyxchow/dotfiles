@@ -79,9 +79,11 @@ agent follows, and a skill that was clean when installed can change later. So
 read what each update changes before keeping it. The skill sets turned down in `docs/audit.md`'s Rejected section get the same recheck here when their date is over a month old.
 
 - `gh skill` skills: `gh skill update --dry-run` lists what changed. For each
-  one, copy `~/.claude/skills/<name>` to a temp folder, run
-  `gh skill update <name> --all` (without `--all` it only asks, and a session
-  can't answer), then `git diff --no-index <copy> ~/.claude/skills/<name>`.
+  one, copy `~/.claude/skills/<name>` into an empty temp folder and update that copy with
+  `gh skill update <name> --all --dir <temp folder>` (without `--all` it only asks, and a
+  session can't answer), since a session can load the live one the moment it changes. Read
+  `git diff --text --no-index ~/.claude/skills/<name> <temp folder>/<name>`, scan the copy as
+  below, and only then put it in the live one's place.
 - Mobbin's four skills, only where they are installed: they are pinned to a commit,
   so the dry run only prints that it skipped them. Take that commit from its output and read
   `gh api repos/mobbin/skills/compare/<commit>...HEAD --jq '.files[] | .filename, .patch'`.
@@ -89,7 +91,7 @@ read what each update changes before keeping it. The skill sets turned down in `
   `gh skill install mobbin/skills --all --agent claude-code --scope user --force --pin <new commit>`.
 - Emil's plugin: note `git -C ~/.claude/plugins/marketplaces/emilkowalski rev-parse HEAD`,
   run `claude plugin marketplace update emilkowalski`, and read
-  `git -C ~/.claude/plugins/marketplaces/emilkowalski diff <old>..HEAD` before
+  `git -C ~/.claude/plugins/marketplaces/emilkowalski diff --text <old>..HEAD` before
   `claude plugin update emil@emilkowalski`. Its `plugin.json` sets a `version`
   (1.0.0 at 82d613b, 2026-12-17), so that update replaces the installed copy
   only when the string changed; read the marketplace diff either way.
@@ -103,9 +105,10 @@ or send credentials, keys, tokens, or env files; contact a host that isn't the
 vendor's; pipe a download into a shell; skip approvals or checks; widen
 `allowed-tools`; add a hook, MCP server, or install script; or hide text in
 HTML comments or invisible characters. For the last, pipe the diff's added
-lines through `LC_ALL=C.UTF-8 grep -P '[\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2060}-\x{2064}\x{FEFF}]'`
+lines through `perl -MEncode -CO -ne '$_ = decode("UTF-8", $_); print "$.: $_" if /(?![\x{FE0E}\x{FE0F}])\p{Default_Ignorable_Code_Point}|[\x{202A}-\x{202E}\x{2066}-\x{2069}]/'`
 and read each match, since a zero-width space before a code fence or inside a
-test emoji is normal. On a real finding, put the copy back (for a plugin, skip
+test emoji is normal. `--text` is there because a repo can mark its own files so
+that Git shows no diff. On a real finding, leave the live skill as it is (for a plugin, skip
 the plugin update), and report the lines. Ordinary rule edits get one line in
 the report.
 
@@ -115,7 +118,7 @@ Scan each new copy as well as reading it, before you keep it. From this repo:
 uv run --locked --script scan-skill.py <folder>...
 ```
 
-- The folder is `~/.claude/skills/<name>` for a `gh skill` one, or the updated
+- The folder is the updated copy for a `gh skill` one, or the updated
   `~/.claude/plugins/marketplaces/<name>` for a plugin. Never give it `~/.claude` as a whole.
 - Anthropic's own plugins update by themselves, so scan the newest
   `~/.claude/plugins/cache/claude-plugins-official/<plugin>/<version>` of each on every resync.
