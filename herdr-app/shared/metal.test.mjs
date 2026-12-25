@@ -53,6 +53,11 @@ const lit = (it) => style(find(it.draw(), "go-light"), "opacity"),
 test("the light comes to the pointer and follows it without drawing the page again", () => {
   const it = page();
   assert.equal(lit(it), 0);
+  it.key("on_hover", true);
+  it.key("on_mouse_move", { local_position: { x: 20, y: 4 }, bounds: { width: 90, height: 28 } });
+  assert.equal(lit(it), 1);
+  it.wait();
+  assert.deepEqual([it.draws, it.told.length], [1, 0], "with one draw, the first time too");
   it.over(20);
   assert.equal(lit(it), 1);
   const { draws } = it;
@@ -61,6 +66,7 @@ test("the light comes to the pointer and follows it without drawing the page aga
   assert.deepEqual([it.draws, it.told.length], [draws, 1]);
   it.key("on_hover", false);
   assert.equal(lit(it), 0);
+  assert.ok(!style(find(it.draw(), "go-light"), "transition"), "at once, since each step of a fade lays out the panel");
 });
 
 test("one that's left before its light is up stays dark", () => {

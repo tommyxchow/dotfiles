@@ -1,9 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { loadMod, find, kids, style, text } from "../test/fake-host.mjs";
+import { loadMod, find, findAll, kids, style, text } from "../test/fake-host.mjs";
 import { div } from "../test/fake-modules/gpui-kit.mjs";
 
-const { Motion, setStill } = await loadMod("../shared/motion.js");
+const { Motion, lit, setStill, shy } = await loadMod("../shared/motion.js");
 const theme = { hover: "#111", selected: "#222" };
 
 // A view's motion, with a clock that runs what is due when told to.
@@ -148,4 +148,18 @@ test("a draw Herdr cut off is drawn again a moment later, and one that finished 
     look();
   }
   assert.deepEqual(apart, [80, 160, 320, 640, 1280, 2560, 5120, 10_000, 10_000, 10_000]);
+});
+
+test("what lights up under the pointer does it at once, since Herdr lays out the whole panel at every step of a fade", () => {
+  const { cx, on: draw } = moving(),
+    moves = (el) => findAll(el, (one) => style(one, "transition") || style(one, "spring")).map((one) => one.elementId);
+  for (const on of [false, true, false]) {
+    const t = draw(),
+      row = lit(t, "row", div()),
+      link = shy(t, "row", div().id("link"));
+    assert.deepEqual([...moves(row), ...moves(link)], []);
+    const light = find(row, "row-lit");
+    assert.deepEqual([style(light, "opacity"), style(link, "opacity")], on ? [1, 1] : [0, 0]);
+    light.handlers.on_hover(!on, cx);
+  }
 });

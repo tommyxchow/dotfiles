@@ -128,6 +128,7 @@ export class HoverCards {
     this.warm = false;
     this.turn = this.due = 0;
     this.up = false;
+    this.coming = null;
     this.tips = null;
     this.part = null;
     this.aim = new Aim();
@@ -536,6 +537,7 @@ export class HoverCards {
     this.over.clear();
     this.warm = false;
     this.up = false;
+    this.coming = null; // The row whose card is on its way up.
     this.next = this.box = null;
     this.pressed = this.ending = false;
     this.place.clear();
@@ -780,6 +782,7 @@ export class HoverCards {
   }
   comes(id, cx) {
     this.warm = true;
+    this.coming = id;
     rested(this.rows.get(id)?.lights ?? id);
     this.place.clear();
     const at = globalThis.window?.mouse_position?.();
@@ -787,12 +790,16 @@ export class HoverCards {
     if (at) this.aim.to(at, Date.now()); // Where its way to the card starts.
     // Up a moment later, since what opens already in place has nothing to rise from, and once its height says where it goes.
     const rise = (cx, left) => {
-      if (!this.warm || this.on !== id || this.up) return;
+      if (!this.warm || this.on !== id || this.up) {
+        if (this.coming === id) this.coming = null;
+        return;
+      }
       if (left > 0 && this.place.now?.sure === false) {
         cx.timer.after(NEXT, (cx) => rise(cx, left - NEXT));
         return;
       }
       this.up = true;
+      this.coming = null;
       this.place.settle();
       this.tell(cx);
     };

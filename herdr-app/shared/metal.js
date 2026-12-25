@@ -11,7 +11,7 @@
 import { View, div } from "gpui-kit";
 import { settings } from "herdr";
 import { isDark, mix } from "./look.js";
-import { LIT, Motion, NEXT, UNLIT, isStill } from "./motion.js";
+import { Motion, NEXT, isStill } from "./motion.js";
 import { at, box, down, lit, stretched } from "./shapes.js";
 
 // How far the face goes down in px, how fast, and how far the light reaches to each side: down at once, and back a little slower,
@@ -53,7 +53,7 @@ const layer = (id, on, policy, children) =>
     .absolute()
     .inset_0()
     .opacity(on ? 1 : 0)
-    .transition("opacity", policy)
+    .when(Boolean(policy), (e) => e.transition("opacity", policy))
     .children(children);
 // The metal itself, filling its button. `it` is what one keeps between draws.
 function drawn(id, it, { look, tall, radius, low }) {
@@ -93,7 +93,7 @@ function drawn(id, it, { look, tall, radius, low }) {
       .children(stretched(tall, radius, down(...look.rim)))
       .child(face(look.face))
       .child(layer(`${id}-sunk`, low, low ? FEEL.press : FEEL.back, [face(look.sunk)]))
-      .child(layer(`${id}-light`, it.lit, it.lit ? LIT : UNLIT, light))
+      .child(layer(`${id}-light`, it.lit, null, light)) // At once, as any highlight is (`layer` in motion.js).
   );
 }
 class Metal extends View {
@@ -169,18 +169,10 @@ function follows(id, it) {
           w = e.bounds.width / zoom;
         if (it.lit && it.x === x && it.w === w) return;
         Object.assign(it, { x, w, over: true });
-        // Its own view from now on, dark for its first draw so the light fades in.
-        if (!it.view) {
-          it.view = cx.new(Metal, { it });
-          cx.notify();
-          cx.timer.after(NEXT, (cx) => {
-            it.lit = it.over;
-            again(cx);
-          });
-          return;
-        } // It can have left by then.
         it.lit = true;
-        again(cx);
+        if (it.view) return again(cx);
+        it.view = cx.new(Metal, { it }); // Its own view from now on.
+        cx.notify();
       })
       .on_mouse_down("left", (_e, cx) => presses(cx, true))
       // The release comes here before it reaches the button, so it waits a moment to come up, or no click would arrive.

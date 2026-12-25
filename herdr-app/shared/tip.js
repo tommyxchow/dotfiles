@@ -84,9 +84,12 @@ export class Tips {
   lives(id, row) {
     return this.on === id || this.over.has(id) || this.hand.last?.id === id || this.shows(row);
   }
-  // Whether a hover card is up whose row has the highlight with this name.
+  // Whether a hover card is up whose row has the highlight with this name, or on its way up, or a pointer that leaves just then would
+  // have the row dark for a moment.
   shows(id) {
-    return [...this.cards].some((cards) => cards.up && cards.rows.get(cards.on)?.lights === id);
+    return [...this.cards].some(
+      (cards) => (cards.up || (cards.warm && cards.coming === cards.on)) && cards.rows.get(cards.on)?.lights === id,
+    );
   }
   reset() {
     this.want = this.on = this.spot = null;

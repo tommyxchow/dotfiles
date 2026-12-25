@@ -632,8 +632,7 @@ export default class SheetSide extends View {
           .bottom(0)
           .h(1)
           .bg(t.picked)
-          .opacity(held || this.motion.has(id) ? 1 : 0)
-          .transition("opacity", 90),
+          .opacity(held || this.motion.has(id) ? 1 : 0),
       );
   }
   dragSpaces(e, cx) {

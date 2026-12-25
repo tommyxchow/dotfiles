@@ -1,6 +1,6 @@
 // How our mods move: one place for what fades, rises and folds, and for how long, so every panel
 // moves the same way. Herdr can animate opacity, width, height, left and top, and nothing else, so
-// a highlight is a layer that fades in behind a row rather than a color that changes.
+// what fades is a layer over or behind a thing, never a color that changes.
 
 import { div, svg } from "gpui-kit";
 import { checking, exec, props, settings, window } from "herdr";
@@ -13,8 +13,7 @@ import { drawnBy } from "./counted.js";
 import { CUT, failed, panelIn } from "./error-log.js";
 import "./fresh-engine.js"; // Every panel has this file, so each load of one is counted there.
 
-// A highlight comes at once and lets go a little slower, so a pointer moving down a list leaves a
-// soft trail and never a gap where nothing is lit.
+// A light that comes and goes, like the scroll bar's. A highlight does it at once (`layer`).
 export const LIT = { duration: 90, easing: "ease-out" },
   UNLIT = { duration: 160, easing: "ease-out" };
 // What floats: in, then out. Leaving is quicker, since the reader is done with it.
@@ -481,8 +480,7 @@ export class Motion {
       .inset_0()
       .rounded(radius)
       .bg(color)
-      .opacity(over ? 1 : 0)
-      .transition("opacity", over ? LIT : UNLIT)
+      .opacity(over ? 1 : 0) // At once: Herdr lays out the whole panel at every step of a fade, so a pointer moving down a list kept it busy.
       .on_hover(this.hovering(id))
       .when(Boolean(press), (e) => e.active((s) => s.bg(press)));
   }
@@ -953,8 +951,7 @@ export const putOut = (t, cx) => {
 // With `gives`, what goes as the link comes, where the two have only one spot.
 export const shy = (t, by, el, { gives = false } = {}) => {
   if (!(t.motion instanceof Motion)) return el;
-  const over = t.motion.has(by);
-  return el.opacity(over !== gives ? 1 : 0).when(!still, (e) => e.transition("opacity", over ? LIT : UNLIT));
+  return el.opacity(t.motion.has(by) !== gives ? 1 : 0); // At once, as its row's highlight is.
 };
 
 // A card that rises a little toward the pointer. The part that follows the pointer stays put, or the

@@ -6,7 +6,7 @@ import { loadMod, findAll, screen, style, text } from "../test/fake-host.mjs";
 const { div } = await import("gpui-kit"),
   { ScrollHandle } = await import("gpui-base");
 const { CARD_ENDS, CardParts, HoverCards } = await loadMod("../shared/hover-card.js"),
-  { tipOn } = await loadMod("../shared/tip.js"),
+  { Tips, tipOn } = await loadMod("../shared/tip.js"),
   { moreAt } = await loadMod("../shared/scroll-bar.js");
 const t = { border: "#333333", popover: "#111111", foreground: "#ffffff", muted: "#888888", dim: "#777777" };
 
@@ -100,6 +100,25 @@ function silent(tt) {
     },
   };
 }
+
+test("its row stays lit from the moment its card is on its way, also when the pointer leaves just then", () => {
+  const r = rows(),
+    tips = new Tips();
+  tips.cards.add(r.cards);
+  r.to("a");
+  r.cards.rows.set("a", { lights: "a" });
+  const lit = () => tips.shows("a");
+  r.pass(599);
+  assert.equal(lit(), false, "the pointer lights it itself");
+  r.pass(6);
+  r.off("a");
+  for (let ms = 605; ms < 750; ms += 5) {
+    assert.equal(lit(), true, `${ms} ms`);
+    r.pass(5);
+  }
+  r.pass(300);
+  assert.equal(lit(), false);
+});
 
 test("a card goes once the pointer is off it and its row, though Herdr never said it left, and comes again when it's back", (tt) => {
   const r = silent(tt);
