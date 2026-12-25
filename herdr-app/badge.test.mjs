@@ -1,9 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFile, execFileSync } from "node:child_process";
+import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { summaryIn } from "./mods/tc-side/summary.mjs";
 import { folderState, formatBadge, pushesFrom, runsBadge, standingChecks } from "./badge.mjs";
 import { nodeAs } from "./test/node-as.mjs";
@@ -22,18 +23,22 @@ const commit = (cwd, file) => {
   return git(cwd, "rev-parse", "HEAD");
 };
 
-// A bare remote and two clones of it, `mine` and `theirs`.
+// A bare remote and two clones of it, `mine` and `theirs`. They're made once and
+// copied for each test, since Git takes a dozen programs for it.
 function repos(name) {
-  const at = (part) => join(root, `${name}-${part}`);
-  git(root, "init", "--bare", "-b", "main", at("remote"));
-  git(root, "clone", at("remote"), at("mine"));
-  const mine = at("mine"),
-    theirs = at("theirs");
-  git(mine, "checkout", "-B", "main");
-  commit(mine, "first");
-  git(mine, "push", "-u", "origin", "main");
-  git(root, "clone", at("remote"), theirs);
-  return { mine, theirs };
+  const at = (part, whose = name) => join(root, `${whose}-${part}`);
+  if (!existsSync(at("theirs", "made-once"))) {
+    const [remote, mine, theirs] = ["remote", "mine", "theirs"].map((part) => at(part, "made-once"));
+    git(root, "init", "--bare", "-b", "main", remote);
+    git(root, "clone", remote, mine);
+    git(mine, "checkout", "-B", "main");
+    commit(mine, "first");
+    git(mine, "push", "-u", "origin", "main");
+    git(root, "clone", remote, theirs);
+  }
+  for (const part of ["remote", "mine", "theirs"]) cpSync(at(part, "made-once"), at(part), { recursive: true });
+  for (const part of ["mine", "theirs"]) git(at(part), "remote", "set-url", "origin", at("remote"));
+  return { mine: at("mine"), theirs: at("theirs") };
 }
 const madeIn = (folder) => folderState(folder).made.map(([sha]) => sha);
 
@@ -387,11 +392,29 @@ test("a description is told by its first real paragraph, wherever its headings, 
   assert.ok(long.length <= 601 && long.endsWith("word…"));
 });
 
+// What badge.mjs prints. Four of them run at once, and a fifth waits for one to end, since with too many at a time a gh could be too
+// late with its answer.
+const running = [];
+async function printed(args, env) {
+  while (running.length === 4) await Promise.race(running);
+  const one = promisify(execFile)(process.execPath, [fileURLToPath(new URL("./badge.mjs", import.meta.url)), ...args], {
+    encoding: "utf8",
+    env,
+    timeout: 120_000,
+  }).finally(() => running.splice(running.indexOf(ended), 1));
+  const ended = one.catch(() => {});
+  running.push(ended);
+  return JSON.parse((await one).stdout);
+}
+// The same check for an answer that's on its way.
+const sayThat = async (told, is, why) => assert.deepEqual(await told, is, why);
+
 // A `gh` that is node under another name, so it starts on Windows too, where only a real program
-// does. It notes what it was asked and gives the answer kept for it, after `slow` milliseconds.
-function withGh(name, answers, slow = 0) {
+// does. It notes what it was asked and gives the answer kept for it, and one that `waits` only once `letGo` was called.
+function withGh(name, answers, waits = false) {
   const bin = join(root, `${name}-bin`),
     log = join(bin, "log"),
+    go = join(bin, "go"),
     fake = join(bin, "fake.cjs");
   mkdirSync(bin);
   nodeAs(join(bin, "gh"));
@@ -401,7 +424,12 @@ function withGh(name, answers, slow = 0) {
     `if (/(^|[\\\\/])gh(\\.exe)?$/.test(process.argv0)) {
     const args = process.execArgv.concat(process.argv.slice(1)).map((a, i) => (i ? a : require("path").basename(a)));
     require("fs").appendFileSync(${JSON.stringify(log)}, args.join(" ") + "\\n");
-    if (${slow}) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ${slow}); require("fs").appendFileSync(${JSON.stringify(log)}, "finished\\n"); }
+    if (${waits}) {
+      // Its log goes with the whole folder, and then nobody is left to let it go. A test that was stopped leaves both.
+      while (!require("fs").existsSync(${JSON.stringify(go)}) && require("fs").existsSync(${JSON.stringify(log)}) && performance.now() < 300_000)
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+      require("fs").appendFileSync(${JSON.stringify(log)}, "finished\\n");
+    }
     process.stdout.write(${JSON.stringify(answers)}[args.includes("schedule") ? "nights" : args.slice(0, 2).join(" ")] ?? (args.includes("schedule") ? "[]" : ""));
     process.exit(0);
   }`,
@@ -412,17 +440,16 @@ function withGh(name, answers, slow = 0) {
     NODE_OPTIONS: `--require=${JSON.stringify(fake.replaceAll("\\", "/"))}`,
   };
   delete env.Path;
-  const script = fileURLToPath(new URL("./badge.mjs", import.meta.url));
-  const print = (...args) => JSON.parse(execFileSync(process.execPath, [script, ...args], { encoding: "utf8", env }));
   return {
-    env,
-    look: (...folders) => print("--pipeline", ...folders),
-    badge: (folder) => print(folder).pr,
+    look: (...folders) => printed(["--pipeline", ...folders], env),
+    says: (folder) => printed([folder], env),
+    badge: async (folder) => (await printed([folder], env)).pr,
+    letGo: () => writeFileSync(go, ""),
     asked: () => readFileSync(log, "utf8").trim().split("\n"),
   };
 }
 
-test("GitHub is asked for my pushes and my open and merged pull requests only, once for a repo in two folders", () => {
+test("GitHub is asked for my pushes and my open and merged pull requests only, once for a repo in two folders", async () => {
   const { mine, theirs } = repos("asks"),
     sha = git(mine, "rev-parse", "HEAD");
   const { look, asked } = withGh("asks", {
@@ -454,7 +481,7 @@ test("GitHub is asked for my pushes and my open and merged pull requests only, o
       },
     ]),
   });
-  const out = look(mine, theirs),
+  const out = await look(mine, theirs),
     [repo, ...others] = Object.values(out.repos);
 
   assert.equal(others.length, 0);
@@ -490,22 +517,30 @@ test("GitHub is asked for my pushes and my open and merged pull requests only, o
   assert.match(runs[0], /--user someone --event push/);
 });
 
-test("a gh that takes too long is left to finish, since it may be renewing the sign-in, and nothing waits on it", async () => {
+// Started before the other tests, since it takes the ten seconds badge.mjs gives a gh, and awaited in its own.
+const slow = (() => {
   const { mine } = repos("slow"),
-    began = Date.now();
+    gh = withGh("slow", { "pr list": "[]" }, true);
   git(mine, "checkout", "-b", "topic");
-  const script = fileURLToPath(new URL("./badge.mjs", import.meta.url)),
-    gh = withGh("slow", { "pr list": "[]" }, 14_000);
-  const said = JSON.parse(execFileSync(process.execPath, [script, mine], { encoding: "utf8", env: gh.env }));
-  assert.match(said.error, /^gh pr list failed: no answer in 10 seconds/);
-  assert.equal(said.branch, "topic", "what git knows is still told");
-  assert.ok(!gh.asked().includes("finished"), `the answer came before gh was done, after ${Date.now() - began}ms`);
-  for (const end = Date.now() + 30_000; !gh.asked().includes("finished") && Date.now() < end;)
-    await new Promise((done) => setTimeout(done, 200));
+  return { gh, said: gh.says(mine) };
+})();
+slow.said.catch(() => {}); // Its test says so.
+test("a gh that takes too long is left to finish, since it may be renewing the sign-in, and nothing waits on it", async () => {
+  const { gh } = slow;
+  try {
+    const said = await slow.said;
+    assert.match(said.error, /^gh pr list failed: no answer in 10 seconds/);
+    assert.equal(said.branch, "topic", "what git knows is still told");
+    assert.ok(!gh.asked().includes("finished"), "the answer came before gh was done");
+  } finally {
+    gh.letGo();
+  }
+  for (const end = Date.now() + 60_000; !gh.asked().includes("finished") && Date.now() < end;)
+    await new Promise((done) => setTimeout(done, 20));
   assert.ok(gh.asked().includes("finished"));
 });
 
-test("a push GitHub lists for a fork's checkout as well is only its own repo's, while that one is asked about too", () => {
+test("a push GitHub lists for a fork's checkout as well is only its own repo's, while that one is asked about too", async () => {
   const source = repos("source").mine,
     fork = repos("forked").mine,
     [ours, theirs] = ["source", "forked"].map((name) => `https://example.com/me/${name}`);
@@ -516,20 +551,27 @@ test("a push GitHub lists for a fork's checkout as well is only its own repo's, 
     "pr list": "[]",
     "run list": JSON.stringify([run("a", "completed", "success", 0, { url: `${ours}/actions/runs/1` })]),
   });
-  const shas = (...folders) =>
+  const shas = async (...folders) =>
     Object.fromEntries(
-      Object.entries(look(...folders).repos).map(([repo, { pushes }]) => [repo, pushes.map((push) => push.sha)]),
+      Object.entries((await look(...folders)).repos).map(([repo, { pushes }]) => [
+        repo,
+        pushes.map((push) => push.sha),
+      ]),
     );
-  assert.deepEqual(shas(source, fork), { "example.com/me/source": ["a"], "example.com/me/forked": [] });
-  assert.deepEqual(shas(fork), { "example.com/me/forked": ["a"] }, "with nobody else to list it, it's still shown");
-  assert.equal(Object.values(look(fork).repos)[0].pushes[0].from, "example.com/me/source", "and says whose it is");
+  await Promise.all([
+    sayThat(shas(source, fork), { "example.com/me/source": ["a"], "example.com/me/forked": [] }),
+    sayThat(shas(fork), { "example.com/me/forked": ["a"] }, "with nobody else to list it, it's still shown"),
+    look(fork).then(({ repos }) =>
+      assert.equal(Object.values(repos)[0].pushes[0].from, "example.com/me/source", "and says whose it is"),
+    ),
+  ]);
   // An SSH alias hides the server's name, and its own pushes are still its own.
   git(source, "remote", "set-url", "origin", "git@work:me/source.git");
   git(fork, "remote", "set-url", "origin", "git@work:me/forked.git");
-  assert.deepEqual(shas(source, fork), { "work/me/source": ["a"], "work/me/forked": [] });
+  assert.deepEqual(await shas(source, fork), { "work/me/source": ["a"], "work/me/forked": [] });
 });
 
-test("a push whose only trouble is a job GitHub found no machine for isn't failed, and one that failed says on what", () => {
+test("a push whose only trouble is a job GitHub found no machine for isn't failed, and one that failed says on what", async () => {
   const { mine } = repos("machine"),
     sha = git(mine, "rev-parse", "HEAD");
   const lost = { name: "test (macos-latest)", conclusion: "CANCELLED", steps: { totalCount: 0 } };
@@ -543,77 +585,80 @@ test("a push whose only trouble is a job GitHub found no machine for isn't faile
         jobs.map((nodes, i) => [`r${i}`, nodes && { checkSuite: { checkRuns: { totalCount: nodes.length, nodes } } }]),
       ),
     });
-  const said = (name, runs, graphql) => {
+  const said = async (name, runs, graphql) => {
     const gh = withGh(`machine-${name}`, {
       "config get": "someone",
       "run list": JSON.stringify(runs),
       "pr list": "[]",
       "api graphql": graphql,
     });
+    const { repos } = await gh.look(mine),
+      badge = await gh.badge(mine);
     return [
-      Object.values(gh.look(mine).repos)[0].pushes.map((push) =>
-        push.where ? `${push.state} ${push.where}` : push.state,
-      ),
-      gh.badge(mine),
+      Object.values(repos)[0].pushes.map((push) => (push.where ? `${push.state} ${push.where}` : push.state)),
+      badge,
       gh.asked().filter((line) => line.startsWith("api graphql")),
     ];
   };
-  const [states, badge, asked] = said("lost", [one], answer([lost]));
-  assert.deepEqual([states, badge], [["unrun Mac"], "CI –"]);
-  assert.match(asked[0], /--hostname example\.com .*actions\/runs\/1/);
-  assert.deepEqual(
-    said("each", [other, one], answer([plain("FAILURE")], [lost]))[0],
-    ["failed", "unrun Mac"],
-    "each run has its own answer",
-  );
-  assert.deepEqual(said("both", [one], answer([lost, plain("FAILURE")])).slice(0, 2), [["failed"], "CI ✗"]);
-  assert.deepEqual(
-    said("named", [one], answer([lost, plain("FAILURE", "test (windows-latest)")]))[0],
-    ["failed Windows"],
-    "and not the one with no machine",
-  );
-  assert.deepEqual(
-    said(
-      "fail-fast",
-      [one],
-      answer([plain("CANCELLED", "test (macos-latest)"), plain("FAILURE", "test (windows-latest)")]),
-    )[0],
-    ["failed Windows"],
-    "one cancelled because another failed didn't",
-  );
-  assert.deepEqual(
-    said("called-off", [{ ...one, conclusion: "cancelled" }], answer([lost, plain("CANCELLED", "no-mac")])).slice(0, 2),
-    [["unrun Mac"], "CI –"],
-    "one that called itself off before GitHub gave up",
-  );
-  assert.deepEqual(
-    said("time-limit", [one], answer([lost, plain("CANCELLED", "test (windows-latest)")]))[0],
-    ["failed"],
-    "a job stopped at its time limit isn't excused by one with no machine",
-  );
-  assert.deepEqual(said("by-hand", [one], answer([plain("CANCELLED")]))[0], ["failed"]);
-  assert.deepEqual(said("quoted", [one], answer([{ ...lost, conclusion: "FAILURE" }]))[0], ["failed Mac"]);
-  assert.deepEqual(
-    said("no-jobs", [one], answer([]))[0],
-    ["failed"],
-    "a workflow that couldn't start has no job to excuse it",
-  );
-  assert.deepEqual(
-    said("many", [one], answer([lost]).replace('"totalCount":1', '"totalCount":21'))[0],
-    ["failed"],
-    "one with more bad jobs than it read may hide a real failure",
-  );
-  assert.deepEqual(said("unknown", [one], answer(null))[0], ["failed"]);
-  assert.deepEqual(said("silent", [one], "")[0], ["failed"], "with no answer the run's own word stands");
-  assert.deepEqual(
-    said("folder", [failed("/kept/in/a/folder/actions/runs/1")], "")[0],
-    ["failed"],
-    "nor does an address with no server stop the look",
-  );
-  assert.deepEqual(said("fine", [{ ...one, conclusion: "success" }], "")[2], [], "asked only about a failed run");
+  // Of each answer: what its pushes came to, that and the badge, or what GitHub was asked about them.
+  const states = async (...given) => (await said(...given))[0],
+    both = async (...given) => (await said(...given)).slice(0, 2),
+    asked = async (...given) => (await said(...given))[2];
+  await Promise.all([
+    said("lost", [one], answer([lost])).then(([states, badge, asked]) => {
+      assert.deepEqual([states, badge], [["unrun Mac"], "CI –"]);
+      assert.match(asked[0], /--hostname example\.com .*actions\/runs\/1/);
+    }),
+    sayThat(
+      states("each", [other, one], answer([plain("FAILURE")], [lost])),
+      ["failed", "unrun Mac"],
+      "each run has its own answer",
+    ),
+    sayThat(both("both", [one], answer([lost, plain("FAILURE")])), [["failed"], "CI ✗"]),
+    sayThat(
+      states("named", [one], answer([lost, plain("FAILURE", "test (windows-latest)")])),
+      ["failed Windows"],
+      "and not the one with no machine",
+    ),
+    sayThat(
+      states(
+        "fail-fast",
+        [one],
+        answer([plain("CANCELLED", "test (macos-latest)"), plain("FAILURE", "test (windows-latest)")]),
+      ),
+      ["failed Windows"],
+      "one cancelled because another failed didn't",
+    ),
+    sayThat(
+      both("called-off", [{ ...one, conclusion: "cancelled" }], answer([lost, plain("CANCELLED", "no-mac")])),
+      [["unrun Mac"], "CI –"],
+      "one that called itself off before GitHub gave up",
+    ),
+    sayThat(
+      states("time-limit", [one], answer([lost, plain("CANCELLED", "test (windows-latest)")])),
+      ["failed"],
+      "a job stopped at its time limit isn't excused by one with no machine",
+    ),
+    sayThat(states("by-hand", [one], answer([plain("CANCELLED")])), ["failed"]),
+    sayThat(states("quoted", [one], answer([{ ...lost, conclusion: "FAILURE" }])), ["failed Mac"]),
+    sayThat(states("no-jobs", [one], answer([])), ["failed"], "a workflow that couldn't start has no job to excuse it"),
+    sayThat(
+      states("many", [one], answer([lost]).replace('"totalCount":1', '"totalCount":21')),
+      ["failed"],
+      "one with more bad jobs than it read may hide a real failure",
+    ),
+    sayThat(states("unknown", [one], answer(null)), ["failed"]),
+    sayThat(states("silent", [one], ""), ["failed"], "with no answer the run's own word stands"),
+    sayThat(
+      states("folder", [failed("/kept/in/a/folder/actions/runs/1")], ""),
+      ["failed"],
+      "nor does an address with no server stop the look",
+    ),
+    sayThat(asked("fine", [{ ...one, conclusion: "success" }], ""), [], "asked only about a failed run"),
+  ]);
 });
 
-test("a nightly run that failed counts against the push it tested, and one that passed or found no machine says nothing", () => {
+test("a nightly run that failed counts against the push it tested, and one that passed or found no machine says nothing", async () => {
   const { mine } = repos("nights"),
     sha = git(mine, "rev-parse", "HEAD"),
     passed = run(sha, "completed", "success"),
@@ -627,43 +672,47 @@ test("a nightly run that failed counts against the push it tested, and one that 
           },
         },
       });
-  const said = (name, conclusion, graphql, ...since) =>
+  const said = async (name, conclusion, graphql, ...since) =>
     Object.values(
-      withGh(`nights-${name}`, {
-        "config get": "someone",
-        "run list": JSON.stringify([passed, ...since]),
-        "pr list": "[]",
-        "api graphql": graphql,
-        nights: JSON.stringify([
-          run(sha, "completed", conclusion, 5, {
-            displayTitle: "mac",
-            workflowName: "mac",
-            url: "https://example.com/me/app/actions/runs/9",
-          }),
-        ]),
-      }).look(mine).repos,
+      (
+        await withGh(`nights-${name}`, {
+          "config get": "someone",
+          "run list": JSON.stringify([passed, ...since]),
+          "pr list": "[]",
+          "api graphql": graphql,
+          nights: JSON.stringify([
+            run(sha, "completed", conclusion, 5, {
+              displayTitle: "mac",
+              workflowName: "mac",
+              url: "https://example.com/me/app/actions/runs/9",
+            }),
+          ]),
+        }).look(mine)
+      ).repos,
     )[0].pushes.map(({ state, title, where = [], nightly }) =>
       [state, title, ...where, ...(nightly ? ["nightly"] : [])].join(" "),
     );
-  assert.deepEqual(said("failed", "failure", jobs("FAILURE", 4)), [`failed feat: ${sha} Mac nightly`]);
-  assert.deepEqual(
-    said("other", "failure", jobs("FAILURE", 4), run("b", "completed", "success", 7, { workflowName: "check" })).at(-1),
-    `failed feat: ${sha} Mac nightly`,
-    "another workflow that passed since says nothing of it",
-  );
-  assert.deepEqual(
-    said("fixed", "failure", jobs("FAILURE", 4), run("b", "completed", "success", 7, { workflowName: "mac" })).at(-1),
-    `passed feat: ${sha}`,
-  );
-  for (const [name, conclusion] of [
-    ["none", "failure"],
-    ["called-off", "cancelled"],
-    ["passed", "success"],
-  ])
-    assert.deepEqual(said(name, conclusion, jobs("CANCELLED", 0)), [`passed feat: ${sha}`], name);
+  const last = async (...given) => (await said(...given)).at(-1);
+  await Promise.all([
+    sayThat(said("failed", "failure", jobs("FAILURE", 4)), [`failed feat: ${sha} Mac nightly`]),
+    sayThat(
+      last("other", "failure", jobs("FAILURE", 4), run("b", "completed", "success", 7, { workflowName: "check" })),
+      `failed feat: ${sha} Mac nightly`,
+      "another workflow that passed since says nothing of it",
+    ),
+    sayThat(
+      last("fixed", "failure", jobs("FAILURE", 4), run("b", "completed", "success", 7, { workflowName: "mac" })),
+      `passed feat: ${sha}`,
+    ),
+    ...[
+      ["none", "failure"],
+      ["called-off", "cancelled"],
+      ["passed", "success"],
+    ].map(([name, conclusion]) => sayThat(said(name, conclusion, jobs("CANCELLED", 0)), [`passed feat: ${sha}`], name)),
+  ]);
 });
 
-test("a failed push stays while its branch or tag is there, asked of the repo its run was in", () => {
+test("a failed push stays while its branch or tag is there, asked of the repo its run was in", async () => {
   const { mine } = repos("tags"),
     up = join(root, "tags-upstream");
   git(mine, "tag", "v1");
@@ -671,30 +720,33 @@ test("a failed push stays while its branch or tag is there, asked of the repo it
   git(root, "init", "--bare", "-b", "main", up);
   const failed = (sha, headBranch, at) =>
     run(sha, "completed", "failure", 0, { headBranch, url: `${at}/actions/runs/1` });
-  const left = (name, ...runs) =>
+  const left = async (name, ...runs) =>
     Object.values(
-      withGh(name, { "config get": "someone", "run list": JSON.stringify(runs), "pr list": "[]" }).look(mine).repos,
+      (await withGh(name, { "config get": "someone", "run list": JSON.stringify(runs), "pr list": "[]" }).look(mine))
+        .repos,
     )[0].pushes.map((push) => push.branch);
   assert.deepEqual(
-    left("tag", failed("a", "v1", "https://example.com/app"), failed("b", "v2", "https://example.com/app")),
+    await left("tag", failed("a", "v1", "https://example.com/app"), failed("b", "v2", "https://example.com/app")),
     ["v1"],
     "the one remote is the one to ask",
   );
 
   git(mine, "push", up, "main:theirs-only");
   git(mine, "remote", "add", "upstream", up);
-  assert.deepEqual(left("fork", failed("a", "theirs-only", up), failed("b", "v1", up)), ["theirs-only"]);
-  assert.deepEqual(
-    left("elsewhere", failed("a", "gone", "https://example.com/app")),
-    ["gone"],
-    "a repo that is neither can't say",
-  );
+  await Promise.all([
+    sayThat(left("fork", failed("a", "theirs-only", up), failed("b", "v1", up)), ["theirs-only"]),
+    sayThat(
+      left("elsewhere", failed("a", "gone", "https://example.com/app")),
+      ["gone"],
+      "a repo that is neither can't say",
+    ),
+  ]);
 
   // A repo can be called actions, like the part of a run's address after it.
   const named = `${root}/tags/actions`.replaceAll("\\", "/");
   git(root, "clone", "--bare", up, named);
   git(mine, "remote", "add", "named", named);
-  assert.deepEqual(left("named", failed("a", "theirs-only", named), failed("b", "v1", named)), ["theirs-only"]);
+  assert.deepEqual(await left("named", failed("a", "theirs-only", named), failed("b", "v1", named)), ["theirs-only"]);
   for (const name of ["upstream", "named"]) git(mine, "remote", "remove", name);
 
   // Git also lists a remote that is only a setting, with no address: here, or in the global config.
@@ -702,7 +754,7 @@ test("a failed push stays while its branch or tag is there, asked of the repo it
     rule = ["remote.nowhere.fetch", "+refs/pull/*/head:refs/pull/*"];
   git(mine, "config", ...rule);
   assert.match(git(mine, "remote"), /nowhere/);
-  assert.deepEqual(left("nowhere", ...one), ["v1"]);
+  assert.deepEqual(await left("nowhere", ...one), ["v1"]);
   git(mine, "config", "--unset", rule[0]);
   const before = process.env.GIT_CONFIG_GLOBAL,
     config = join(root, "tags-gitconfig");
@@ -710,14 +762,14 @@ test("a failed push stays while its branch or tag is there, asked of the repo it
   process.env.GIT_CONFIG_GLOBAL = config;
   try {
     assert.match(git(mine, "remote"), /nowhere/);
-    assert.deepEqual(left("global", ...one), ["v1"]);
+    assert.deepEqual(await left("global", ...one), ["v1"]);
   } finally {
     if (before === undefined) delete process.env.GIT_CONFIG_GLOBAL;
     else process.env.GIT_CONFIG_GLOBAL = before;
   }
 });
 
-test("a pull request whose only trouble is a check GitHub found no machine for isn't cancelled, on its row or its badge", () => {
+test("a pull request whose only trouble is a check GitHub found no machine for isn't cancelled, on its row or its badge", async () => {
   const { mine } = repos("pr-machine");
   git(mine, "checkout", "-b", "topic");
   const check = (name, conclusion, id) => ({
@@ -728,7 +780,7 @@ test("a pull request whose only trouble is a check GitHub found no machine for i
     startedAt: "2026-12-19T10:00:00Z",
     detailsUrl: `https://example.com/me/app/actions/runs/${id}/job/5`,
   });
-  const said = (id, steps, ...more) => {
+  const said = async (id, steps, ...more) => {
     const list = JSON.stringify([
       {
         number: 7,
@@ -750,20 +802,22 @@ test("a pull request whose only trouble is a check GitHub found no machine for i
       "pr list": list,
       "api graphql": JSON.stringify({ data: { r0: { checkSuite: { checkRuns: { totalCount: 1, nodes } } } } }),
     });
-    const [pr] = Object.values(gh.look(mine).repos)[0].prs;
+    const [pr] = Object.values((await gh.look(mine)).repos)[0].prs;
     assert.equal(pr.sha, "a1b2", "which a failure is told apart by");
     return [
       pr.ci,
       pr.where ?? null,
-      gh.badge(mine),
+      await gh.badge(mine),
       gh.asked().filter((line) => line.startsWith("api graphql")).length,
     ];
   };
-  assert.deepEqual(said("lost", 0), ["unrun", ["Mac"], "#7 approved –", 2]);
-  assert.deepEqual(said("by-hand", 4), ["stopped", null, "#7 approved ⊘", 2]);
-  assert.deepEqual(
-    said("failed", 0, check("lint", "FAILURE", 2)),
-    ["failed", null, "#7 approved ✗", 0],
-    "a real failure is said, and nothing is asked",
-  );
+  await Promise.all([
+    sayThat(said("lost", 0), ["unrun", ["Mac"], "#7 approved –", 2]),
+    sayThat(said("by-hand", 4), ["stopped", null, "#7 approved ⊘", 2]),
+    sayThat(
+      said("failed", 0, check("lint", "FAILURE", 2)),
+      ["failed", null, "#7 approved ✗", 0],
+      "a real failure is said, and nothing is asked",
+    ),
+  ]);
 });
