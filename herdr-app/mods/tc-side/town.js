@@ -328,6 +328,7 @@ const FALLS = {
   spring: ["#f3b4c8", "#f8d3de", "#eb9bb6"],
   fall: ["#d8702f", "#e2a03a", "#b5432c"],
 };
+export const fallColors = (now) => FALLS[seasonOf(now)] ?? null;
 // The nearer, the faster and the further: how far each comes down and to the side in px, and in how many ms.
 const LAYERS = [
   { down: 24, aside: 6, ms: 7000, count: 34, shows: 0.6 },
@@ -338,7 +339,7 @@ const CORNER = 14; // A little more than the card's.
 // Each layer with its `flakes` where they come to rest, in px, never on the way over the words or past the card's round corner. The long photo
 // of the best day has none.
 export function fallsOf({ now, high, ground, most }) {
-  const colors = !most && FALLS[seasonOf(now)];
+  const colors = !most && fallColors(now);
   if (!colors) return [];
   return LAYERS.map((layer, n) => ({
     ...layer,
