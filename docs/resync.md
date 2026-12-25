@@ -290,9 +290,9 @@ install line.
 
 ## Machine tools
 
-gh, Node, and pnpm don't come from this repo, but its skills call them.
+gh, Node, npm, and pnpm don't come from this repo, but its skills call them.
 Compare each with its latest release: `gh --version` against
-`gh api repos/cli/cli/releases/latest -q .tag_name`, `node --version` against
+`gh api repos/cli/cli/releases/latest -q .tag_name`, `npm --version` against the newest of its major, `node --version` against
 the newest release on the same major in `https://nodejs.org/dist/index.json`,
 and `pnpm --version` against `npm view pnpm version`. Update a minor or patch
 release with whatever installed that copy, such as winget or Homebrew for gh

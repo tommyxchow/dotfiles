@@ -83,6 +83,25 @@ out="$(install "$tmp/plain.gitconfig")" || fail "an install through a linked fol
   fail "the repo's own file is left as it is" "$(ls -la "$repo/opencode")"
 rm -f "$config" && install "$tmp/plain.gitconfig" >/dev/null
 
+# npm's own settings file can hold a sign-in, so the wait is added to it, once, and only by an npm that knows it.
+mkdir "$tmp/npm"
+npm_says() { printf '#!/bin/sh\necho %s\n' "$1" > "$tmp/npm/npm" && chmod +x "$tmp/npm/npm"; }
+printf '//registry.example.test/:_authToken=FAKE-not-a-token' > "$home/.npmrc"
+npm_says undefined
+out="$(PATH="$tmp/npm:$PATH" install "$tmp/plain.gitconfig")" || fail "an install with an old npm succeeds" "$out"
+[ "$(cat "$home/.npmrc")" = '//registry.example.test/:_authToken=FAKE-not-a-token' ] || fail "an old npm's settings are left alone" "$(cat "$home/.npmrc")"
+npm_says null
+for _ in 1 2; do out="$(PATH="$tmp/npm:$PATH" install "$tmp/plain.gitconfig")" || fail "an install that sets npm's wait succeeds" "$out"; done
+[ "$(cat "$home/.npmrc")" = "$(printf '//registry.example.test/:_authToken=FAKE-not-a-token\nmin-release-age=1')" ] ||
+  fail "npm's wait is added once, on a line of its own, beside the sign-in" "$(cat "$home/.npmrc")"
+rm "$home/.npmrc"
+# One that can't be written, here since it's a folder, doesn't end the install.
+mkdir "$home/.npmrc"
+out="$(PATH="$tmp/npm:$PATH" install "$tmp/plain.gitconfig")" && finished "$out" || fail "a .npmrc that can't be written doesn't stop the install" "$out"
+rmdir "$home/.npmrc"
+npm_says 7
+out="$(PATH="$tmp/npm:$PATH" install "$tmp/plain.gitconfig")" && [ ! -e "$home/.npmrc" ] || fail "a wait set somewhere else stays" "$out"
+
 # On Windows, PowerShell opens a "Pick an app" box for a command with no extension, so each one has a
 # .ps1 or .cmd beside it. The box must never open here, so these run by their full .ps1 name.
 if command -v cygpath > /dev/null; then

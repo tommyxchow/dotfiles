@@ -238,6 +238,31 @@ for hook in "$DOTFILES"/.claude/hooks/*.sh "$DOTFILES"/.claude/hooks/*.jq; do
   link ".claude/hooks/$name" "$HOME/.claude/hooks/$name"
 done
 
+# npm waits a day before it takes a new release, as Bun and pnpm do. This is a line in the file and not a link, since npm
+# keeps its sign-ins there. A wait set anywhere else, like a work machine's, stays, and an npm before 11.10 can't wait.
+wait_with_npm() {
+  local rc="$HOME/.npmrc" now
+  command -v npm > /dev/null 2>&1 || return 0
+  if ! grep -q '^ *min-release-age *=' "$rc" 2>/dev/null; then
+    now="$(cd "$HOME" && npm config get min-release-age 2>/dev/null)" || return 0
+    case "$now" in
+      undefined)
+        printf "  NOTE  npm here is too old to wait a day before it takes a new release: npm install -g npm@11 updates it\n"
+        return ;;
+      null)
+        # A work machine's can be one you may not write.
+        { { [ ! -s "$rc" ] || [ -z "$(tail -c 1 "$rc")" ] || echo >> "$rc"; } && (umask 077 && echo "min-release-age=1" >> "$rc"); } 2>/dev/null || {
+          printf "  NOTE  %s can't be written, so npm won't wait a day before it takes a new release\n" "$rc"
+          return 0
+        }
+        printf "  SET   %s (npm waits a day)\n" "$rc"
+        return ;;
+    esac
+  fi
+  printf "  OK    npm waits before it takes a new release\n"
+}
+wait_with_npm
+
 # This repo's own git hooks: pre-commit notes a commit that grows the global
 # file past its budget, and pre-push stops a push to the public repo that
 # leak-check flags. They go in whatever hooks folder git uses for this

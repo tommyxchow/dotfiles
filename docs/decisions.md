@@ -207,6 +207,12 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   refuses a repo that holds another one's copy, and a home folder copied to
   another computer sends nothing and shows nothing in Herdr.
 
+- **A new release waits a day in Bun, pnpm and npm, and uv and Homebrew have no
+  wait on purpose.** Most hijacked releases are pulled within hours. A wait in
+  uv's own settings makes `uv lock --check` fail in every project whose lockfile
+  was made without one, and Homebrew has turned the setting down. The skill
+  scanner, the one thing here that uses uv, has its own fixed date.
+
 - **The Claude Code sandbox stays off.** It doesn't run on native Windows, where
   I use this setup. On macOS or Linux it would be real OS-level containment
   that auto mode's classifier doesn't replace, so turn it back on if one of
