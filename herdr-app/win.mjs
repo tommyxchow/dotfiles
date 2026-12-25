@@ -10,16 +10,16 @@
 //
 //   open [mod...]          only to name a panel to load beside the ones your branch changes, which it has by itself
 //   do <command> [args]    a window command, as `herdr-app do` has it. After a `=` the rest is one value, spaces and all
-//   click x,y              also `right`, `move`, `down` and `up`, in the window's pixels, never with your own pointer (Windows only)
-//   ctrl-move x,y          the pointer comes there with Ctrl held, and `ctrl-click` presses there with it (Windows only)
-//   double x,y             two presses as close together as a hand's (Windows only)
-//   drag x,y x,y           from one spot to the other with the button down (Windows only)
-//   wheel x,y <notches>    scrolls there, down with a minus (Windows only)
-//   type <words>           into the box that has the keyboard there, like one a click went in (Windows only)
+//   click x,y              also `right`, `move`, `down` and `up`, in the window's pixels, never with your own pointer (not on a Mac)
+//   ctrl-move x,y          the pointer comes there with Ctrl held, and `ctrl-click` presses there with it (not on a Mac)
+//   double x,y             two presses as close together as a hand's (not on a Mac)
+//   drag x,y x,y           from one spot to the other with the button down (not on a Mac)
+//   wheel x,y <notches>    scrolls there, down with a minus (not on a Mac)
+//   type <words>           into the box that has the keyboard there, like one a click went in (not on a Mac)
 //   key enter              or escape, backspace, tab, up, down, end, ctrl-s, ctrl-shift-z and the like, but never ctrl-c, x or v, which
-//                          have what you last copied (Windows only)
+//                          have what you last copied (not on a Mac)
 //   theme dark|light
-//   size 1920x2160         (Windows only; elsewhere TRY_SIZE on the first call)
+//   size 1920x2160         (not on a Mac; there TRY_SIZE on the first call)
 //   still [seconds]        until nothing has moved for that long, 2 unless it says, for what loads late
 //   shot <file> [x,y,w,h]  saves the window, or that part of it. With `after <seconds>` at its end it's taken that long after the last
 //                          press, however much still moves, and the press waits for nothing: "click 300,900" "shot a.png after 1"
@@ -29,6 +29,7 @@
 //
 // `--demo` before the steps has it on the made-up docs, repos and sessions photos.sh uses, until it's given back.
 // It takes TRY_FOLDER, TRY_SIZE and TRY_GITHUB as try.sh does, and always opens out of sight on Windows. On a Mac the window shows.
+// On a Linux computer with no screen, like a cloud session's, put `herdr-app/cloud.sh` before it.
 import { execFile, execFileSync, spawn } from "node:child_process";
 import {
   copyFileSync,
@@ -46,12 +47,12 @@ import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { changedFiles, changedPanels, drawnWith, panels } from "./changed-panels.mjs";
+import { pointerFor } from "./pointer.mjs";
 import { decodePng, encodePng, settle } from "./settle.mjs";
 import { sessionsIn } from "./try-safe/idle.mjs";
 import { folder, lending, me, take } from "./windows.mjs";
 
-const here = dirname(fileURLToPath(import.meta.url)),
-  windows = process.platform === "win32";
+const here = dirname(fileURLToPath(import.meta.url));
 const slash = (path) => path.replaceAll("\\", "/");
 // A page never paused longer than 0.3 seconds between two draws of one press, or 0.8 in a new tab, on a busy PC (2026-12-24).
 const bash = process.platform === "win32" ? "C:/Program Files/Git/bin/bash.exe" : "bash";
@@ -288,15 +289,11 @@ async function drive({ steps, texts, at, home, made, demo, loadedFile }) {
 
   let mover = null;
   const point = async (line) => {
-    if (!windows)
-      throw new Error("a Mac asks the person before a program may move the pointer, so this step is for Windows only");
     if (!mover) {
-      const pid = readFileSync(`${at}/app.pid`, "utf8").match(/\d+/)[0];
-      mover = spawn(
-        "powershell.exe",
-        ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(here, "pointer.ps1"), "-ProcessId", pid],
-        { stdio: ["pipe", "pipe", "inherit"], windowsHide: true },
-      );
+      const program = pointerFor(readFileSync(`${at}/app.pid`, "utf8").match(/\d+/)[0]);
+      if (!program)
+        throw new Error("a Mac asks the person before a program may move the pointer, so this step isn't for a Mac");
+      mover = spawn(...program, { stdio: ["pipe", "pipe", "inherit"], windowsHide: true });
       mover.ended = new Promise((_, fail) => {
         for (const from of [mover, mover.stdin]) from.once("error", fail);
         mover.once("exit", () => fail(new Error("the pointer's script ended")));

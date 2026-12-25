@@ -5,6 +5,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
 - **A small look change, one spot's size, spacing, color, icon or words, is looked at in my own window, live.** Run the tests and `herdr-app check`, push, install, then `herdr-app status` for errors and one `herdr-app shot <file>` of my window as it stands. Never click, type, scroll or move the focus there: a spot that isn't on screen just then goes in the close as not seen.
 - **Everything else is tried in a private window first**: whatever sends, saves, deletes or takes typing, and any new page or layout. `herdr-app/win.mjs` drives it, so write no helper of your own and no sleep:
   `node herdr-app/win.mjs "do tc-docs.page=home" "shot home.png" "theme light" "shot home-light.png" close`. Each step waits until the page has drawn what it did, and the steps are listed at the top of that file: window commands, clicks, the pointer, the wheel, both themes, any size, a photo or a part of one. With `--demo` first it's on the made-up docs, repos and sessions of `photos.sh`.
+  In a cloud session, `herdr-app/cloud.sh` goes before that line, and before any other here that opens a window ("In a cloud session", below).
   **The whole PC has two of these windows, lent out in turn**, and `node herdr-app/windows.mjs` says who has them. Yours starts with nothing of the last session's in it and has your branch's panels, and each later call loads what you edited since. Take all your scenes in one call and end it with `close`. One left alone for two minutes goes to whoever is next, and your next call gets a new one.
 - **Under it is `herdr-app/try.sh`**, for what `win.mjs` has no step for, with a folder in your scratchpad. It waits in the same line, and `TRY_WHY="<reason>"` may take a third window for a check that needs its own. `up <dir> <mod folder>` copies my Herdr home there once, puts the mod over its installed copy, and opens the window, minimized unless `TRY_SHOW=away` puts it past the edge of my screens; `TRY_SHOW=1` opens it over them, so don't. `wait <dir>` returns once it answers and fails on a mod error, `shot <dir> <file>` saves a frame once it holds still, and `down <dir>` closes it. A link pressed there is written to `<dir>/home/try-safe/opened.log` and never opens, and what a mod copies goes to `copied.txt` beside it, never to my clipboard, so a check reads those. Herdr's own Copy still reaches my clipboard: Ctrl+C on selected text in a panel, and `terminal.copy`, like Copy in a terminal's menu. A paste still reads mine, and so does a doc's "Type into <session>" button, which pastes: it would type whatever I last copied. Press none of those in a check. The window opens on one private space, in a `herdr-core` of its own, so it never shows or resizes my terminals, and `down` ends that space and everything in it. It has no GitHub sign-in, so its panels show no pull requests, reviews or CI: `TRY_GITHUB=1` on `up` gives it mine. Start its terminal in a demo folder or repo with `TRY_FOLDER=<demo folder>` on `up`, and add more terminals with the `try.sh hc <dir> run` line `up` prints: a plain `hc run` starts one in my window instead, and the test window can't show it. Only when a check needs my real spaces or agents on screen, like the sidebar's lists with real data, run `down` and then `up` with `TRY_REAL_SPACES=1`: that window resizes my terminals as it opens, so take the frame and run `down` right away.
 - **For the before and after of a screen, run `herdr-app/photos.sh before <screen>` and `after <screen>`** instead of driving that window by hand. It takes the screen in my three window setups, at both sizes and in both themes, on made-up docs, sessions and changes, in about 30 seconds for one screen and 70 for all. Two sets of the same code differ only in the spinning rings. The sessions in it are the kinds a week of mine holds, from `herdr-app/stand-ins.mjs`: an HQ and its workers, a question, a small fix, one waiting on a permission, one I stopped, one at its limit, OpenCode and one just opened. A kind you meet that isn't there is a line in its `KINDS`, and every screen is seen with it from then on. A new screen is a line in its `SCENES` and a case in `arrange`.
@@ -535,6 +536,32 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   header's list of what tc changed current, since it is the license's notice
   and what resync diffs against. A badge change goes in
   `herdr-app/badge.mjs`, which `tc-side`'s spaces list and its agents' work run.
+
+## In a cloud session
+
+A cloud session has no screen and no graphics card, and Herdr draws there all the same (0.1.21, tried 2026-12-25). `herdr-app/cloud.sh` gets it ready:
+
+- **`herdr-app/cloud.sh pictures <folder>`** saves Home, Docs, Changes and Activity on the made-up data, dark and light. From an empty session that took 42 seconds on
+  2026-12-25: 4 for the packages, 3 for Herdr, 5 for the panels, and the rest for the pictures. The first was there after 19. Later calls take
+  about half a minute.
+- **Anything else goes after it**, like `herdr-app/cloud.sh node herdr-app/win.mjs --demo "do tc-docs.page=home" "click 440,34" "shot a.png" close`,
+  or `herdr-app/cloud.sh herdr-app/photos.sh after home`. Every step of `win.mjs` works there, the pointer's too. The windows share one pointer, so
+  drive one at a time. Files and git load slower than on a PC, so put a `still` before a shot of something that says it's loading.
+- **What it does, once each**: installs Mesa's Vulkan driver that draws on the processor, Xvfb and xdotool, and Herdr from its own installer; starts a virtual
+  screen; and builds a Herdr home from this checkout's panels in `~/.local/state/herdr-cloud`, a new one after each edit to them. It never touches `~/.config/herdr-app`, a core of yours, or a
+  screen it didn't start.
+- **It needs the network** to `releases.herdr.dev`, for Herdr and its core, and to Ubuntu's `archive.ubuntu.com` and `security.ubuntu.com`. Nothing comes from GitHub.
+- **To have it ready before a session starts**, the environment's setup script can run `herdr-app/cloud.sh` in its clone of this repo, about 12 seconds. Nobody
+  has tried that yet. The screen wouldn't outlive it, and the next call starts one in under a second.
+- **Trust there**: layout, colors, fonts, icons, words, light and dark, clicks, hovering, scrolling, typing, sizes, and nearly every test.
+- **Three kinds of test fail there on code that's fine**, each for something of the session's own. `push-watch*.test.sh` pass with
+  `env -u GIT_CONFIG_COUNT` before them, since the session's git settings send their made-up remote to GitHub. `install-mods.test.sh` needs Node 24, which
+  is in `/opt/node24/bin`. And one case of `docs-backup-later.test.mjs` fails for root, who can read any file.
+- **Don't trust there**: how smooth or fast it feels, since the processor draws what a graphics card does on a PC. `stress.mjs` runs there and its
+  comparison with main holds, since both are timed in the same window. Its limits don't: `--pointer` called three screens over on code no
+  panel of which had changed, and main's came out the same.
+- **What isn't there**: the town in the sidebar, since the hidden Chrome that draws it doesn't start for root, which a cloud session is. The time is UTC. And how
+  Windows or a Mac does something, like the title bar, the clipboard or a notification, is still looked at on one.
 
 ## Customizing
 

@@ -10,7 +10,7 @@
 // With nothing asked for it's for the end of a change to a panel, once. It works out from the changed files which screens they draw, says
 // so when there's none, and sweeps the pointer over those, scrolls, and types: Home, Agents, the list of docs, a page of links, a heavy
 // doc, a picture with the marker down, the Inbox with confetti lying there, the agents, the tabs, Changes, Files and the search. It
-// fails (exit 1) when most draws take over 16ms, which is a frame, or a single one over 50. Windows only, since a Mac asks the person
+// fails (exit 1) when most draws take over 16ms, which is a frame, or a single one over 50. Not on a Mac, which asks the person
 // before a program may move the pointer. A screen over a limit is done again right away with the code the change started from in the
 // same window, so both have the same busy computer, and only what's worse than that fails. When nothing is over, there's no need for
 // main's times or a quieter moment: a busy computer only makes a draw longer. A change to what a panel reads of the sessions has `--talk`
@@ -61,6 +61,7 @@ import { fileURLToPath } from "node:url";
 import { deflateSync } from "node:zlib";
 import { ACTIVITY_DIR, dayFile, dayOf } from "./shared/activity.js";
 import { changedFiles, changedPages, changedPanels } from "./changed-panels.mjs";
+import { pointerFor } from "./pointer.mjs";
 import { KINDS, coreOf, start, written } from "./stand-ins.mjs";
 import { lending, take } from "./windows.mjs";
 
@@ -1058,11 +1059,7 @@ const LIES = `localStorage.setItem("confetti", '${JSON.stringify({ day: dayOf(Da
 async function sweeping({ steps, command, app }, use) {
   const pid = readFileSync(join(app, "../app.pid"), "utf8").match(/\d+/)[0],
     { zoom = 1 } = JSON.parse(readFileSync(join(app, "settings.json"), "utf8")),
-    mover = spawn(
-      "powershell.exe",
-      ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", join(here, "pointer.ps1"), "-ProcessId", pid],
-      { stdio: ["pipe", "pipe", "inherit"] },
-    );
+    mover = spawn(...pointerFor(pid), { stdio: ["pipe", "pipe", "inherit"] });
   // One that ends has to be heard too, or this would wait for good and the window would stay open.
   const ended = new Promise((_, fail) => {
     for (const from of [mover, mover.stdin]) from.once("error", fail);
@@ -1686,8 +1683,8 @@ if (process.argv[1] && basename(process.argv[1]) === "stress.mjs") {
       );
       process.exit(0);
     }
-    if (process.platform !== "win32") {
-      console.error("This runs on Windows only: a Mac asks the person before a program may move the pointer.");
+    if (!pointerFor(0)) {
+      console.error("This doesn't run on a Mac, which asks the person before a program may move the pointer.");
       process.exit(2);
     }
     const talks = picks && !only && talksIn(changed),

@@ -278,4 +278,20 @@ else
   fail "wait with no window: $out"
 fi
 
+touch "$tmp/asking-starts"
+dir6="$tmp/try-asks"
+if out="$(try up "$dir6" 2>&1)" && try wait "$dir6" 30 >/dev/null 2>&1 && session="$(cat "$dir6/core")" && [ -d "$tmp/cores/$session" ] &&
+  out="$(try down "$dir6" 2>&1)" && [ ! -d "$tmp/cores/$session" ] && [ -d "$tmp/cores/person" ]; then
+  pass "up opens where asking whether a core is there starts it, as on Linux, and down ends that one"
+else
+  fail "up where asking starts a core: $out"
+fi
+touch "$tmp/socket-in-config"
+if out="$(try up "$dir6" 2>&1)" || [ -e "$tmp/open" ] || ! printf '%s' "$out" | grep -q 'already answers to a new private name'; then
+  fail "up where asking starts a core and a socket is set: $out"
+else
+  pass "and it still opens nothing on the person's core"
+fi
+rm -f "$tmp/asking-starts" "$tmp/socket-in-config"
+
 exit "$failed"
