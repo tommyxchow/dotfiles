@@ -3,7 +3,7 @@
 # For hq's hooks, wait-guard.sh and session-start.sh: prints one line for
 # each thing HQ might have missed, or nothing. The first names the workers
 # that are working, blocked, or starting while no background wait runs for
-# HQ; the second names close files left unread in the closes folder, which is
+# HQ, or with none of those, the sessions in the cloud; the second names close files left unread in the closes folder, which is
 # how a worker that finished with no wait running, like one the user typed
 # into, still reaches HQ, skipping a close from a session still working. A close counts only for one of HQ's children or a
 # session the board tracks, since save-close.sh saves one for every named
@@ -24,6 +24,12 @@ if [ -n "$busy" ] && [ -n "$root" ]; then
   if [ "$waits" = 0 ]; then
     count=$(printf '%s\n' "$busy" | wc -l | tr -d ' ')
     echo "No background hc wait --children is running for HQ, so $count worker(s) working or blocked ($(printf '%s\n' "$busy" | join)) could finish unnoticed. Start one now with the Bash tool's run_in_background: bash $here/hq-wait.sh"
+  fi
+elif [ -n "$root" ] && [ -n "$(ls "$HOME/.local/state/cloud-sessions/noted" 2>/dev/null)" ]; then
+  cloud=$(cloud-sessions list 2>/dev/null </dev/null | jq -r '.sessions[].name' 2>/dev/null | tr -d '\r')
+  if [ -n "$cloud" ]; then
+    [ -n "$waits" ] || waits=$(bash "$here/hq-waits.sh" "$root" 2>/dev/null)
+    [ "$waits" != 0 ] || echo "No background wait is running for HQ, so nothing says when a session in the cloud ($(printf '%s\n' "$cloud" | join)) needs the user. Start one now with the Bash tool's run_in_background: bash $here/hq-wait.sh"
   fi
 fi
 

@@ -111,6 +111,16 @@ echo look >>"$STUB/looks"
 [ -f "$STUB/untouched" ] && echo "    | | |   \"HIDIdleTime\" = $(cat "$STUB/untouched")000000000"
 EOF
 printf '#!/bin/bash\necho look >>"$STUB/slow-looks"\ncat "$STUB/slow" 2>/dev/null\n' >"$stub/bin/slow-steps"
+# The cloud's sessions: what $STUB/cloud says, once, and else that one runs while $STUB/cloud-runs is there.
+cat >"$stub/bin/cloud-sessions" <<'EOF'
+#!/bin/bash
+echo "$*" >>"$STUB/cloud-asked"
+if [ -s "$STUB/cloud" ]; then cat "$STUB/cloud"; rm -f "$STUB/cloud"; exit 0; fi
+[ -f "$STUB/cloud-fails" ] && exit 2
+[ -f "$STUB/cloud-runs" ] && exit 3
+exit 1
+EOF
+chmod +x "$stub/bin/cloud-sessions"
 # When the computer sleeps by itself: after $STUB/sleep, 0 for never. It has a
 # battery while $STUB/battery is there.
 cat >"$stub/bin/powercfg.exe" <<'EOF'
@@ -138,7 +148,7 @@ autopilot="$HOME/.local/state/hq/autopilot"
 mkdir -p "${handoff%/*}" "$log" "$HOME/.config/herdr-app"
 
 reset() {
-  rm -f "$stub"/news "$stub"/code "$stub"/hc.pid "$stub"/hc.args "$stub"/starts "$stub"/fg "$stub"/ls "$stub"/ls-fails "$stub"/on-ls "$stub"/next "$stub"/count "$stub"/idle "$stub"/news-once "$stub"/untouched "$stub"/looks "$stub"/checks "$stub"/pauses "$stub"/on-pause "$stub"/slow-step "$stub"/step-was-slow "$stub"/side "$stub"/side-asked "$HOME/.local/state/hq/side" "$autopilot" "$HOME/.local/state/hq/session-id" "$handoff" "$HOME/.local/state/hq/ended" "$HOME/.local/state/hq/answers-told" "$log"/*.jsonl "$HOME/.config/herdr-app/shared.json"
+  rm -f "$stub"/news "$stub"/code "$stub"/hc.pid "$stub"/hc.args "$stub"/starts "$stub"/fg "$stub"/ls "$stub"/ls-fails "$stub"/on-ls "$stub"/next "$stub"/count "$stub"/idle "$stub"/news-once "$stub"/untouched "$stub"/looks "$stub"/checks "$stub"/pauses "$stub"/on-pause "$stub"/slow-step "$stub"/step-was-slow "$stub"/side "$stub"/side-asked "$stub"/cloud "$stub"/cloud-runs "$stub"/cloud-fails "$stub"/cloud-asked "$HOME/.local/state/hq"/cloud* "$HOME/.local/state/hq/side" "$autopilot" "$HOME/.local/state/hq/session-id" "$handoff" "$HOME/.local/state/hq/ended" "$HOME/.local/state/hq/answers-told" "$log"/*.jsonl "$HOME/.config/herdr-app/shared.json"
   unset HQ_WAIT_INNER HQ_WAIT_TOTAL HQ_AWAY_AFTER CLAUDE_CODE_SESSION_ID
   export HQ_IDLE_GRACE=1 HQ_IDLE_CONFIRM=1
 }
@@ -374,6 +384,30 @@ check "a step that got slower ends the wait" 0 "^The installer: 2 min now$" "$co
 grep -qx "reason: slow" <<<"$out" || { echo "FAIL  and says that's why, got: $out"; failed=1; }
 quiet_for "a slow step was told twice"
 [ "$(wc -l <"$stub/slow-looks" | tr -d ' ')" = 1 ] || { echo "FAIL  it should look once an hour"; failed=1; }
+
+# A session in the cloud that waits on me, which no child's news says.
+reset
+echo "lists: waits on the person" >"$stub/cloud"
+export CLAUDE_CODE_SESSION_ID=nobody
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "a cloud session that waits on me ends the wait" 0 "^lists: waits on the person$" "$code" "$out"
+grep -qx "reason: cloud" <<<"$out" || { echo "FAIL  and says that's why, got: $out"; failed=1; }
+grep -qx "wait --looks" "$stub/cloud-asked" || { echo "FAIL  Claude Code can look, so it's asked for looks"; failed=1; }
+quiet_for "a cloud session was told twice"
+# With no child at work, one in the cloud still keeps the wait, and the last one's end lets it go.
+reset
+children t7g busy 1 done >"$stub/ls"
+touch "$stub/idle" "$stub/cloud-runs"
+quiet_for "a wait with only the cloud at work ended"
+grep -qx "wait" "$stub/cloud-asked" || { echo "FAIL  only Claude Code has the tool that looks"; failed=1; }
+grep -qE '^3 [0-9]+$' "$HOME/.local/state/hq/cloud-looked" || { echo "FAIL  what it heard and when is kept"; failed=1; }
+# One look that failed says nothing, so what was known stays.
+touch "$stub/cloud-fails"
+echo "3 1" >"$HOME/.local/state/hq/cloud-looked"
+quiet_for "a wait whose look at the cloud failed ended"
+rm -f "$stub/cloud-fails" "$stub/cloud-runs" "$HOME/.local/state/hq/cloud-looked"
+out=$(bash "$hq/hq-wait.sh"); code=$?
+check "with none there it's idle" 0 "^reason: idle$" "$code" "$out"
 
 # A panel of ours that couldn't draw. The same one is told once a day, and another at once.
 panel_error() { # <what it says> <day>

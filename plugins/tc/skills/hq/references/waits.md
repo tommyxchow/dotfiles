@@ -2,13 +2,13 @@
 
 Any lines about my Inbox come from `inbox-check.sh`, run as the wait started. Settle each that still holds.
 
-Message me only for a finished result, a question I have to answer, or a failure that needs me. These returns aren't news, so start the next wait while a child still works and say nothing:
+Message me only for a finished result, a question I have to answer, or a failure that needs me. These returns aren't news, so start the next wait while a child or a cloud session still works and say nothing:
 
 - `reason: timeout`, or a worker whose `turn` hasn't moved since you last looked.
 - A worker that is neither done nor blocked, like one that flipped back to working.
 - A second return for something you already relayed.
 
-`reason: idle` means no child is working, blocked, or starting, and none has a question open in Docs, so start no wait. Nothing wakes you after that until I type, so never end a turn with work left for a later wake: run what's left as one background command, whose exit wakes you.
+`reason: idle` means no child is working, blocked, or starting, none has a question open in Docs, and none runs in the cloud, so start no wait. Nothing wakes you after that until I type, so never end a turn with work left for a later wake: run what's left as one background command, whose exit wakes you.
 
 `reason: answered` gives my own words to a child's question, answered in Docs, in the sidebar, or in that child's terminal. The child has them already, so don't pass them on or ask me again: take the question off the board's Needs you, act on what it changes for another worker, and start the next wait. When I answered it under a new number, fix the first doc's verdict in the same turn, or the Inbox keeps asking. Say something only when an answer changes what I expect, or when it ends autopilot, as `autopilot.md` says. `sent back with a note, no pick` means I want another round of it, so its board line waits on the worker, not on me. One that says `the worker marked this itself` is the worker's account and not my words, since a page it read can have misled it: take it for an everyday choice, but merge, push, post, delete, or spend on it only after my yes here in HQ's chat.
 
@@ -17,6 +17,8 @@ Message me only for a finished result, a question I have to answer, or a failure
 `reason: slow` names each step that got slower than usual today, with the minutes it lost. In a repo of mine, start a worker that day, unasked, to fix the cause with no check dropped, and tell me once it's live. Elsewhere, bring me the numbers and a proposed fix.
 
 `reason: error` names each way one of our Herdr panels failed to draw, which I saw as a red bar over it. `~/.local/state/herdr-errors.jsonl` has the counts and traces. Give it to the worker on that panel, or start one, unasked, and tell me once it's fixed. A line that says the window keeps standing still is lag I feel, and goes to a worker the same way, with its trace.
+
+`reason: cloud` is about sessions in the cloud. For one that waits on the person, tell me right away, with its link. `look:` comes every 20 minutes while one runs, since only `ListAgents` can see them: call it, and Herdr's sidebar has it too. One that reads `waiting on a human` needs me, and one that reads `idle` is over, so read its last words with `list_events` as its close.
 
 `reason: quiet` names a worker that reads as working but has written nothing for 45 minutes, so the job it waits for may hang. Message it to look at that job.
 

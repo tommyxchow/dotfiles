@@ -10,9 +10,11 @@
 # work that got slower than usual today, looked at once an hour, "reason: error"
 # with each way one of our Herdr panels failed to draw, once a day, "reason: quiet"
 # with a child that reads as working but has written nothing for 45 minutes,
-# once per silence, since its background job can hang, "reason: idle"
-# when no child is working, blocked, or starting and none has a question open
-# in Docs, or the wait's own `"reason":"timeout"` after two hours. As it starts it
+# once per silence, since its background job can hang, "reason: cloud" with a
+# cloud session that waits on me, or when nobody has looked at one for a while,
+# since only HQ's own ListAgents can (bin/cloud-sessions.mjs), "reason: idle"
+# when no child is working, blocked, or starting, no cloud session may still
+# run, and none has a question open in Docs, or the wait's own `"reason":"timeout"` after two hours. As it starts it
 # also prints what inbox-check.sh finds, which ends no wait. Herdr lists a session
 # that only holds a background shell under Waiting, so a wait held with
 # nothing to hear would show HQ waiting all day; that is why it returns
@@ -82,6 +84,27 @@ cleanup() { rm -f "$silent" "$silent.one" "$errors_looked" "$gone" "$answers" "$
 handoff="$HOME/.local/state/hq/wait-children"
 # What slow-steps found and HQ hasn't heard. It's a file, so one found as a wait ends is told by the next.
 slow="$HOME/.local/state/hq/slow"
+# The same for what's to say of the cloud sessions.
+cloud="$HOME/.local/state/hq/cloud"
+# in_cloud: whether one may still run, asked at most once a minute. The checker and the loop both ask.
+in_cloud() {
+  local new code now at="" last=""
+  [ -d "${cloud%/*}" ] && command -v cloud-sessions >/dev/null || return 1
+  [ ! -f "$cloud-looked" ] || read -r last at <"$cloud-looked"
+  now=$(date +%s)
+  if [ $((now - ${at:-0})) -ge 60 ]; then
+    new=$(mktemp) || return 1
+    # Only Claude Code has the tool that looks.
+    cloud-sessions wait ${CLAUDE_CODE_SESSION_ID:+--looks} >"$new" 2>/dev/null </dev/null
+    code=$?
+    [ "$code" != 0 ] || cat "$new" >>"$cloud"
+    rm -f "$new"
+    # Only 1 says there's none. One that failed says nothing, so the last answer stays.
+    case "$code" in 0 | 1 | 3) last=$code ;; esac
+    echo "${last:-1} $now" >"$cloud-looked"
+  fi
+  case "${last:-1}" in 0 | 3) return 0 ;; *) return 1 ;; esac
+}
 # Where Herdr's panels log a draw that failed (herdr-app/shared/error-log.js), and which HQ was told of, by the day.
 errors="$HOME/.local/state/herdr-errors.jsonl"
 errors_told="$HOME/.local/state/hq/errors-told"
@@ -308,8 +331,8 @@ show_side() {
   grep -q '"address"' "$side" 2>/dev/null || awk '$4 == "blocked" { found = 1 } END { exit !found }' "$1" 2>/dev/null || return 0
   node "$(dirname "$0")/side.mjs" sync ${2:+"$2"}
 }
-# busy also counts one with a question I haven't answered.
-busy() { works "$1" || asking "$1"; }
+# busy also counts one with a question I haven't answered, and a session in the cloud.
+busy() { works "$1" || asking "$1" || in_cloud; }
 # only_asking: whether my answer is all that is left to hear. Waking HQ every
 # two hours for that would cost a turn and tell it nothing.
 only_asking() { children >"$moved.main" && ! works "$moved.main" && asking "$moved.main"; }
@@ -546,7 +569,8 @@ fi
     else touch "$errors_looked"; found=$(new_errors)
     fi
     gone_quiet "$moved.now" >"$silent"
-    if [ -s "$slow" ] || [ -n "$found" ] || [ -s "$silent" ]; then
+    in_cloud
+    if [ -s "$slow" ] || [ -s "$cloud" ] || [ -n "$found" ] || [ -s "$silent" ]; then
       end_loop
       exit 0
     fi
@@ -665,6 +689,12 @@ if [ -s "$slow" ] && mv "$slow" "$slow-told"; then
   echo "reason: slow"
   cat "$slow-told"
   rm -f "$slow-told"
+  code=0
+fi
+if [ -s "$cloud" ] && mv "$cloud" "$cloud-told"; then
+  echo "reason: cloud"
+  cat "$cloud-told"
+  rm -f "$cloud-told"
   code=0
 fi
 failed=$(new_errors)

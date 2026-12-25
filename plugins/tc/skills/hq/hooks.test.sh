@@ -123,6 +123,19 @@ guard false "a restart on its way asks for no wait" quiet
 touch -t 202601010000 "$HOME/.local/state/hq/restarting"
 guard false "one that was cut off long ago doesn't count" 'No background hc wait'
 rm -f "$HOME/.local/state/hq/restarting"
+# With no child at work, a session in the cloud asks for a wait too.
+printf '#!/bin/bash\ncat "$STUB/cloud.json"\n' >"$stub/bin/cloud-sessions"
+chmod +x "$stub/bin/cloud-sessions"
+cp "$stub/ls.json" "$stub/ls.was"
+children idle
+mkdir -p "$HOME/.local/state/cloud-sessions/noted"
+: >"$HOME/.local/state/cloud-sessions/noted/session_a.json"
+echo '{"sessions": [{"name": "lists"}]}' >"$stub/cloud.json"
+guard false "a cloud session with no wait running" 'a session in the cloud \(lists\) needs the user'
+echo '{"sessions": []}' >"$stub/cloud.json"
+guard false "none in the cloud asks for no wait" quiet
+rm -rf "$HOME/.local/state/cloud-sessions"
+mv "$stub/ls.was" "$stub/ls.json"
 # A question in HQ's Next block that the Inbox can't show. The real script runs
 # here, since it reads the Inbox's own reader beside it.
 asked() {
