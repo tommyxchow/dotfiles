@@ -65,15 +65,32 @@ test("once it's down nothing glides, whatever size the Inbox gets, and once it's
   const one = fresh(),
     t = theme(),
     box = { width: 300, high: 90, x: 60, y: 20 };
-  const glides = (at) =>
-    findAll(one.draw(t, box, at)[0], (el) => /^confetti-(fall-)?\d+$/.test(el.elementId)).filter(
-      (el) => style(el, "transition")[1].duration > 1,
+  // Those that would move to where they're drawn now: a box Herdr has already seen elsewhere, with a move that takes any time.
+  let seen = new Map();
+  const glides = (at, more = {}) => {
+    const was = seen;
+    seen = new Map();
+    const drawn = findAll(one.draw(t, { ...box, ...more }, at)[0], ({ elementId: id }) =>
+      /^confetti-(fall-|lies-|sinks-|aside-)?.*\d$/.test(id ?? ""),
+    );
+    for (const el of drawn) seen.set(el.elementId, `${style(el, "left")} ${style(el, "top")}`);
+    return drawn.filter(
+      (el) =>
+        was.has(el.elementId) &&
+        was.get(el.elementId) !== seen.get(el.elementId) &&
+        (style(el, "spring") || style(el, "transition")?.[1].duration > 1),
     ).length;
+  };
   one.look(asks, NOON);
   one.look(clear, NOON);
+  glides(NOON); // Held in the check.
   one.air = "thrown";
   assert.ok(glides(NOON + 100) > 0);
   assert.equal(glides(NOON + 2000), 0);
+  assert.ok(one.lying);
+  assert.equal(glides(NOON + 2100, { high: 128 }), 0, "a doc worth a read came");
+  assert.equal(glides(NOON + 2200), 0, "and went");
+  assert.equal(glides(NOON + 2300, { width: 340 }), 0);
   one.look(asks, NOON + 5000);
   assert.equal(one.draw(t, box, NOON + 5001).length, 1, "it fades first");
   assert.equal(one.draw(t, box, NOON + 9000).length, 0);
@@ -154,7 +171,11 @@ test("the pointer pushes only the pieces near it, a fast one further, each comes
   for (const i of fast.pushed.keys()) {
     const top = (id) =>
       style(findAll(drawn, (el) => el.elementId?.startsWith(id) && el.elementId.endsWith(`-${i}`))[0], "top");
-    assert.equal(top("confetti-aside") + top("confetti-sinks"), 0, "what goes up comes down");
+    assert.equal(
+      top("confetti-lies") + top("confetti-sinks"),
+      box.high - 1 - all[i].high - all[i].lies,
+      "what goes up comes down",
+    );
   }
   fast.draw(theme(), { width: 220, high: 83, x: 60, y: 20 }, at + 500);
   assert.equal(fast.pushed.size, 0, "a narrower sidebar lays them out anew, with none pushed past its edge");
@@ -209,4 +230,57 @@ test("it's drawn in the check before it flies, and what's drawn with the Inbox s
   one.look(asks, NOON + 70_000);
   assert.notEqual(one.looks(box, NOON + 70_001), thrown, "swept up");
   assert.equal(one.looks(box, NOON + 80_000), none);
+});
+
+test("once all of it lies still each piece is far less to draw, in the same place, and never while one still moves", () => {
+  const one = fresh(),
+    t = theme(),
+    box = { width: 460, high: 83, x: 60, y: 20 },
+    inner = { left: 56, top: 17, width: 460, high: 83 },
+    all = pieces("2026-12-22", 460, 60),
+    later = [],
+    cx = { timer: { after: (ms, then) => later.push({ ms, then }) }, notify() {} };
+  one.look(asks, NOON);
+  one.look(clear, NOON);
+  one.air = "thrown";
+  // Where each piece is, by all of its boxes' own places, and how many boxes it all takes.
+  const sum = (els, side) =>
+      els.reduce((all, el) => all + (typeof style(el, side) === "number" ? style(el, side) : 0), 0),
+    places = (el) =>
+      all.map((_, i) => {
+        const its = findAll(el, ({ elementId: id }) => id?.startsWith("confetti-") && id.endsWith(`-${i}`));
+        assert.ok(its.length);
+        return `${sum(its, "left")} ${sum(its, "top")}`;
+      }),
+    drawn = (at) => {
+      const [el] = one.draw(t, box, at, cx);
+      return { at: places(el), boxes: findAll(el, () => true).length };
+    };
+  const down = drawn(NOON + 1400);
+  assert.equal(one.lying, "2026-12-22-460");
+  one.lying = null;
+  one.pushed.set(0, { x: 0, hop: 0, at: NOON + 1300 });
+  const moves = drawn(NOON + 1400);
+  assert.equal(one.lying, null, "one was pushed just now");
+  assert.deepEqual(down.at, moves.at);
+  assert.ok(down.boxes < moves.boxes / 2, `${down.boxes} of ${moves.boxes}`);
+  assert.equal(later.length, 1, "it's drawn once more by itself");
+  later[0].then({ notify() {} });
+  drawn(NOON + 3000);
+  assert.equal(one.lying, "2026-12-22-460");
+  assert.equal(later.length, 1, "and then never again");
+  one.push({ x: 200, y: 76 }, all, inner, NOON + 4000);
+  assert.ok(one.push({ x: 260, y: 76 }, all, inner, NOON + 4040));
+  assert.ok(drawn(NOON + 4040).boxes < moves.boxes / 2, "a push leaves it so");
+  // The sidebar folded in the meantime, and what its view had started went with it.
+  one.lying = null;
+  one.pushed.set(0, { x: 0, hop: 0, at: NOON + 9900 });
+  drawn(NOON + 10_000);
+  assert.equal(later.length, 2);
+  one.pushed.set(0, { x: 0, hop: 0, at: NOON + 10_900 });
+  drawn(NOON + 11_000);
+  assert.equal(later.length, 2, "one at a time");
+  one.pushed.set(0, { x: 0, hop: 0, at: NOON + 19_900 });
+  drawn(NOON + 20_000);
+  assert.equal(later.length, 3, "another takes the place of one that never came");
 });

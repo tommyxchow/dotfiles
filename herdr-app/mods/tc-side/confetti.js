@@ -36,7 +36,9 @@ const ASIDE = { response: 420, damping: 0.8, epsilon: 0.4 },
   RISES = { response: 220, damping: 1, epsilon: 0.4 },
   SINKS = { response: 620, damping: 1, epsilon: 0.4 };
 // Until every piece is down. From then on none of them glides, or a wider sidebar would set them off again.
-const LANDS = 1300;
+const LANDS = 1300,
+  // And until one that was pushed lies still again.
+  SETTLES = 1500;
 const KEY = "confetti",
   DEALT = "confetti-dealt",
   kept = (key) => {
@@ -99,6 +101,8 @@ export class Confetti {
     this.pushed = new Map(); // How far each piece was pushed, as its number -> { x, hop, at }. `hop` is all its hops added up.
     this.under = new Set(); // The ones pushed since the pointer last came to them, which it now passes, or a slow one would herd them into a corner.
     this.pointer = this.laid = null;
+    this.settlesFrom = -Infinity;
+    this.lying = null; // The `laid` of which every piece has come to rest since it was thrown.
     this.here = new Map();
     this.gone = new Map(); // What asks for you, and what stopped without it being known yet whether you dealt with it, by key.
     this.went = new Set(); // Whose answer is known to have gone, since its question can be off the board by then with nothing left to ask.
@@ -174,6 +178,7 @@ export class Confetti {
     this.keep({ day, swept: false });
     this.thrownAt = now;
     this.pushed.clear();
+    this.lying = null;
     this.air = seen ? "held" : null;
     this.throwing = false;
   }
@@ -263,6 +268,18 @@ export class Confetti {
       this.under.clear();
       this.laid = laid;
     }
+    // From then on a piece has only what a push needs, a third of the boxes. Not while one still moves, or it would jump to where it goes.
+    if (landed && !still && ![...this.pushed.values()].some(({ at }) => now - at < SETTLES)) this.lying = laid;
+    const lying = this.lying === laid;
+    // Nothing draws it again by itself once it's down, so this does, once, a moment after the last of it moved.
+    // The sidebar can fold meanwhile, and the timer goes with its view, so one that's long past counts as gone.
+    if (cx && !lying && !held && !gone && !still && now - this.settlesFrom > 2 * SETTLES) {
+      this.settlesFrom = now;
+      cx.timer.after(SETTLES, (cx) => {
+        this.settlesFrom = -Infinity;
+        cx.notify();
+      });
+    }
     const moved = (el, side, from, to, policy) =>
       el[side](held && !still ? from : to).transition(side, still || landed ? HELD : policy);
     return [
@@ -296,6 +313,26 @@ export class Confetti {
                   pushed = this.pushed.get(i) ?? { x: 0, hop: 0 },
                   color = t[one.color],
                   paper = one.shape === "flat" || one.shape === "dot";
+                if (lying) {
+                  const own = `${laid}-${high}-${i}`; // Another height is another floor, and they'd all glide to it.
+                  const sinks = (
+                    paper
+                      ? div()
+                          .w(one.wide)
+                          .h(one.high)
+                          .bg(color)
+                          .map((e) => (one.shape === "dot" ? e.rounded_full() : e.rounded(1)))
+                      : div().child(svg(`mods/tc-side/confetti-${one.shape}.svg`).size(one.wide).text_color(color))
+                  ).id(`confetti-sinks-${own}`);
+                  return div()
+                    .id(`confetti-lies-${own}`)
+                    .absolute()
+                    .left(one.to + pushed.x)
+                    .top(floor - pushed.hop)
+                    .spring("left", ASIDE)
+                    .spring("top", RISES)
+                    .child(sinks.relative().top(pushed.hop).spring("top", SINKS));
+                }
                 const body = paper
                   ? div()
                       .id(`confetti-turn-${i}`)
