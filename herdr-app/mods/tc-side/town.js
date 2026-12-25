@@ -54,6 +54,17 @@ const NAPS = 2.5 * HOUR;
 export const seasonOf = (at) =>
   ["winter", "spring", "summer", "fall"][Math.floor(((new Date(at).getMonth() + 1) % 12) / 3)];
 
+// What stands beside the houses for a part of the year (STANDS in town-stands.mjs), the most wanted first: its room and how tall it is, in
+// blocks. The tree is there from the first of December until the twelfth day of Christmas is over.
+const TREE = { name: "christmas", wide: 26, tall: 40 };
+export function standsOn(at) {
+  const d = new Date(at),
+    isTree = d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 6);
+  return isTree ? [TREE] : [];
+}
+// The months with a fire in the houses.
+export const isCold = (at) => [10, 11, 0, 1].includes(new Date(at).getMonth());
+
 // What happens in it, from today's count and the days' before it, the newest first. `known` is how many of those the log has whole.
 const WEEK = 6;
 export function happens(count, before) {
@@ -82,6 +93,7 @@ export const ROCKET_BASE = 62; // Over the ground.
 const CROWNED = 6;
 export const STEP = { first: 5, tall: 3, least: 3, mast: 7 };
 const crownTall = (wide) => STEP.first + STEP.tall * (Math.floor((wide - STEP.least) / 2) - 1) + STEP.mast + 3;
+const APART_FROM = 3; // Between the houses and what stands beside them.
 const PARK = 15; // The most room each hour with nothing in it gets, three at most in a row.
 
 // The same town small, for the sidebar's bottom (town-strip.js): no sky, no water and no bridge, and a deep quay for the sessions that run now.
@@ -107,7 +119,13 @@ export function townOf({ rows, now, beats = false, most = false, isStrip = false
     size = isStrip ? (count <= 6 ? "M" : "S") : count <= 4 && tallest <= 3 ? "L" : count <= 13 ? "M" : "S",
     { base } = SIZES[size],
     // With something in nearly every hour the houses need some of the room beside them.
-    side = isStrip ? Math.min(STRIP.side, Math.floor((WIDE - count * (LEAST_WIDE + 1)) / 2)) : SIZES[size].side;
+    spare = WIDE - count * (LEAST_WIDE + 1),
+    side = isStrip ? Math.min(STRIP.side, Math.floor(spare / 2)) : SIZES[size].side,
+    // The one goes to the right of the houses, clear of the words over the town. A day that needs its room for houses goes without.
+    beside = standsOn(now)
+      .slice(0, 1)
+      .filter(({ wide }) => spare - (beats ? 26 : 0) - (isStrip ? 0 : side) >= wide + APART_FROM),
+    right = Math.max(side, ...beside.map(({ wide }) => wide + APART_FROM));
   // All of them get lower floors before one would make the card too tall.
   const floor = Math.max(
     3,
@@ -126,7 +144,7 @@ export function townOf({ rows, now, beats = false, most = false, isStrip = false
     street = placed(pad);
     if (pad === null || street.pad - CLEARS >= WORDS.wide) break;
   }
-  const { buildings, parks, pad } = street;
+  const { buildings, parks, stands, pad } = street;
   // The quay is deeper with the crew on it, so nobody stands before a window, and there's still water before it.
   const water = isStrip ? 0 : most ? 38 : 46,
     front = water + (isStrip ? STRIP.quay : most ? 30 : 7),
@@ -139,12 +157,13 @@ export function townOf({ rows, now, beats = false, most = false, isStrip = false
           .filter((one) => one.x >= WORDS.wide && one.items.length >= CROWNED)
           .reduce((a, b) => (a && a.items.length >= b.items.length ? a : b), null);
   // Tall enough for the words to stand over the roofs near them, and no taller, since the list is under it.
-  const over = (one) => (one === crowned ? crownTall(one.wide) : { L: 27, M: 15, S: 12 }[size]),
+  const over = (one) => (one === crowned ? crownTall(one.wide) : size === "L" ? 27 : 15),
     roof = (one) => ground + one.base + one.items.length * floor + over(one),
     high = Math.ceil(
       Math.max(
         ground + (isStrip ? STRIP.trees : TREES + WORDS.high - 8),
         beats ? LAUNCHED + 14 : 0,
+        ...beside.map(({ wide, tall }) => ground + (SLOPE[1] * wide) / 2 + tall + 4),
         ...buildings.map((one) => roof(one) + (isStrip ? 2 : one.x < WORDS.wide ? WORDS.high : 9)),
       ),
     );
@@ -154,6 +173,8 @@ export function townOf({ rows, now, beats = false, most = false, isStrip = false
     buildings,
     crowned,
     parks,
+    stands,
+    isCold: isCold(now),
     pad,
     water,
     front,
@@ -171,7 +192,7 @@ export function townOf({ rows, now, beats = false, most = false, isStrip = false
     const padLeast = size === "S" ? 20 : 26,
       alley = size === "L" ? 0 : 1,
       alleys = alley * empty.filter((gap, i) => i && !gap && i !== pad).length,
-      room = WIDE - 2 * side - alleys - (pad === null ? 0 : padLeast);
+      room = WIDE - side - right - alleys - (pad === null ? 0 : padLeast);
     const usual = Math.max(
       LEAST_WIDE,
       Math.min(size === "M" && count > 9 ? 10 : SIZES[size].wide, Math.floor(room / count)),
@@ -222,11 +243,19 @@ export function townOf({ rows, now, beats = false, most = false, isStrip = false
       x += wide[i];
       return one;
     });
-    if (pad === count) padAt = x + (WIDE - x) / 2;
-    else if (WIDE - x > 4) parks.push({ x, wide: WIDE - x });
+    // The rocket goes up between the houses and what stands beside them, which is else right next to the last one.
+    const stands = beside.map((one) => {
+      const from = pad === count ? WIDE - one.wide : x + APART_FROM;
+      return { ...one, x: from };
+    });
+    if (pad === count) padAt = x + ((stands[0]?.x ?? WIDE) - x) / 2;
+    else {
+      const from = stands.length ? stands[0].x + stands[0].wide : x;
+      if (WIDE - from > 4) parks.push({ x: from, wide: WIDE - from });
+    }
     if (start > 6) parks.push({ x: 0, wide: start });
 
-    return { buildings, parks, pad: padAt };
+    return { buildings, parks, stands, pad: padAt };
   }
 }
 // How far the ground stands over the water, in the picture.
@@ -330,7 +359,7 @@ export function hoursOf({ buildings }) {
 }
 
 // What makes a picture another one, the day's holiday with its date. Raise DRAWING when the drawing itself changes, or the old one stays.
-export const DRAWING = 8;
+export const DRAWING = 9;
 export const keyOf = ({ rows, now, theme, beats, most }) => {
   const words = [
     DRAWING,

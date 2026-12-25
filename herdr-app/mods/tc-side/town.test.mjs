@@ -17,6 +17,7 @@ import {
   seasonOf,
   skyAt,
   streakTo,
+  standsOn,
   stripsOf,
   townOf,
 } from "./town.js";
@@ -202,6 +203,62 @@ test("the sky goes from night to dawn, day, dusk and back, later in winter than 
   const lit = (month) =>
     Array.from({ length: 24 }, (_, hour) => sky(month, hour)).filter((one) => one === "day").length;
   assert.ok(lit(5) > lit(11) + 3);
+});
+
+test("a lit tree stands beside the houses from the first of December until the sixth of January, and never on one or on the pad", () => {
+  const on = (month, day) => standsOn(new Date(2026, month, day, 12)).map(({ name }) => name);
+  assert.deepEqual(
+    [on(10, 30), on(11, 1), on(11, 31), on(0, 6), on(0, 7)].map((all) => all.includes("christmas")),
+    [false, true, true, true, false],
+  );
+  for (const [name, rows] of Object.entries({ none: [], ...DAYS }))
+    for (const isStrip of rows.length ? [false, true] : [true])
+      for (const beats of isStrip ? [false] : [false, true]) {
+        const { stands, buildings, pad } = townOf({ rows, now: at(23, 50), beats, isStrip }),
+          why = `${name}${isStrip ? ", small" : ""}${beats ? ", beaten" : ""}`;
+        if (name !== "every hour") assert.equal(stands[0]?.name, "christmas", why);
+        for (const { x, wide } of stands) {
+          assert.ok(x >= 0 && x + wide <= WIDE, `${why}: ${x}`);
+          for (const one of buildings) assert.ok(one.x + one.wide <= x || x + wide <= one.x, `${why}: on a house`);
+          if (pad !== null) assert.ok(pad + 8 <= x || x + wide <= pad - 8, `${why}: on the pad`);
+        }
+      }
+});
+
+test("at Christmas there are lights on the tree and along the roofs, and they shine by day too", () => {
+  const lit = (month, day, isDay) => {
+    const now = new Date(2026, month, day, 23).getTime(),
+      { blocks } = build(townOf({ rows: DAYS["a slow one"], now }), { season: "winter", isDay }),
+      colors = new Set();
+    for (let i = 0; i < blocks.length; i += 4)
+      if (blocks[i + 3] === KIND.lamp) colors.add([...blocks.subarray(i, i + 3)].join());
+    return colors.size;
+  };
+  assert.ok(lit(11, 24, true) >= lit(1, 24, true) + 5);
+  assert.ok(lit(11, 24, false) >= 5);
+});
+
+test("smoke goes up from the chimneys from November to February, over the roofs and no higher than the picture", () => {
+  for (const isStrip of [false, true])
+    for (const [month, isCold] of [
+      [9, false],
+      [10, true],
+      [1, true],
+      [2, false],
+    ]) {
+      const now = new Date(2026, month, 22, 23, 50).getTime(),
+        scene = townOf({ rows: DAYS["a busy one"], now, isStrip }),
+        { blocks } = build(scene, { season: seasonOf(now) });
+      let parts = 0;
+      for (let z = 0; z < scene.front + 18; z++)
+        for (let y = 0; y < BOX.tall; y++)
+          for (let x = 0; x < BOX.wide; x++) {
+            if (blocks[((z * BOX.tall + y) * BOX.wide + x) * 4 + 3] !== KIND.smoke) continue;
+            parts++;
+            assert.ok(GROUND + y - BOX.under + SLOPE[1] * z < scene.high, `${x} ${y} ${z} is cut off`);
+          }
+      assert.equal(parts > 200, isCold, `${month}, ${isStrip}: ${parts}`);
+    }
 });
 
 const SEASONS = ["winter", "spring", "summer", "fall"];

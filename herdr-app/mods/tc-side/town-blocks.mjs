@@ -4,6 +4,7 @@
 import { BOX, Blocks, KIND, shade, times, warm } from "./town-box.mjs";
 import { character } from "./town-crew.mjs";
 import { SEASONS, litter, parasol, sillOf, snow } from "./town-seasons.mjs";
+import { CHIMNEY, STANDS, chimney, plume, strung } from "./town-stands.mjs";
 import { GROUND, PETS, ROCKET_BASE, SLOPE, STEP, chance } from "./town.js";
 
 const PLASTER = ["#a8604a", "#c7a478", "#6f8798", "#7f9a7d", "#d6c6a4", "#8a6f7d"],
@@ -102,7 +103,7 @@ function fog(b, front) {
 }
 
 // A house or a tower for one hour, with a row of lit windows for each thing. `isTallest` gets a crown in steps.
-function building(b, one, { size, floor }, front, { fresh, isTallest, its: year }) {
+function building(b, one, { size, floor, isCold }, front, { fresh, isTallest, its: year, fires }) {
   const { x, wide, hour, base, items, isLow } = one,
     luck = (n) => chance(hour, n),
     isHouse = size === "L",
@@ -115,6 +116,7 @@ function building(b, one, { size, floor }, front, { fresh, isTallest, its: year 
     shade(wall, 0.93 + chance(i * 3 + k, j) * 0.12),
   );
 
+  one.eaves = tall;
   let top = tall;
   if (isLow) {
     const rows = isHouse ? 7 : 4;
@@ -129,13 +131,18 @@ function building(b, one, { size, floor }, front, { fresh, isTallest, its: year 
     if (isHouse) {
       b.box([x + wide - 7, tall + 1, front + 5], [3, 10, 3], "#8a5a4a");
       b.box([x + wide - 8, tall + 11, front + 4], [5, 1, 5], "#b8b2a4");
+      fires.push([x + wide - 6, tall + 12, front + 6]);
     }
   } else {
     b.box([x - 1, tall, front - 1], [wide + 2, 1, deep + 2], shade(wall, 1.24));
     b.box([x, tall, front], [wide, 1, deep], "#6a6c6c");
     top += 1;
     if (isTallest) crown(b, x, top, front + 5, wide, wall);
-    else if (luck(14) > 0.45) waterTower(b, luck(15) > 0.5 ? x + wide - 3 : x + 2, top, front + deep - 4, size);
+    else if (isCold && luck(16) > 0.35) {
+      const left = luck(15) > 0.5 ? x + wide - 4 : x + 1;
+      chimney(b, left, top, front + deep - 5);
+      fires.push([left + 1, top + 4, front + deep - 4]);
+    } else if (luck(14) > 0.45) waterTower(b, luck(15) > 0.5 ? x + wide - 3 : x + 2, top, front + deep - 4, size);
   }
 
   const panes = isHouse
@@ -371,7 +378,8 @@ export function build(
     b = new Blocks(front + BOX.behind, isDay, front);
   const its = SEASONS[season],
     isSnowy = season === "winter",
-    { near } = its;
+    { near } = its,
+    fires = [];
   land(b, scene, its);
   b.settle();
   if (!scene.isStrip) bridge(b, front);
@@ -384,7 +392,8 @@ export function build(
       // Lower ones where the bridge and a low sun stand behind them.
       (luck(i, 80) > 0.45 ? 4 : 6) + Math.floor(luck(i, 82) * 5),
     );
-  for (const one of buildings) one.top = building(b, one, scene, front, { fresh, isTallest: one === crowned, its });
+  for (const one of buildings)
+    one.top = building(b, one, scene, front, { fresh, isTallest: one === crowned, its, fires });
 
   parks.forEach(({ x, wide }, i) => {
     const middle = Math.round(x + wide / 2),
@@ -406,6 +415,11 @@ export function build(
     snow(b, scene);
     for (const one of buildings) one.top += 1;
   }
+  // Over the snow, which would lie on every branch and bulb.
+  for (const one of scene.stands)
+    STANDS[one.name](b, Math.round(one.x + one.wide / 2) - 2, front + Math.round(one.wide / 2), isSnowy ? 1 : 0, one);
+  if (scene.stands.some(({ name }) => name === "christmas")) for (const one of buildings) strung(b, one, front);
+  fires.forEach(([x, y, z], i) => scene.isCold && plume(b, x, y + (isSnowy ? 1 : 0), z, CHIMNEY - 4, i + scene.seed));
   for (const { x, wide, top, items, isLast, naps, hasWho } of buildings)
     if (hasWho)
       character(b, {

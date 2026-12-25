@@ -162,7 +162,7 @@ export function setting(scene, built, sky, theme, scale) {
     long = Math.hypot(...look.sun),
     horizon = ground + HORIZON,
     isLow = sky === "dusk" || sky === "dawn",
-    rocket = pad === null ? [] : [{ x: pad - 8, wide: 16 }],
+    rocket = [...(pad === null ? [] : [{ x: pad - 8, wide: 16 }]), ...(scene.stands ?? [])],
     orb = isLow
       ? [between([...scene.buildings, ...rocket], ...(sky === "dusk" ? [126, 176] : [120, 166])), horizon + 5, 8.5]
       : [

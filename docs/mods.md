@@ -63,7 +63,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   today, and the parade, so no two can disagree. It counts a change once however many sessions closed on it, where Activity lists each close.
 - **The town on that card** is a picture, since a panel can't run a shader. `tc-side/town.js` says where everything stands, for the picture
   and for what you point at over it. `tc-side/town-picture.js` runs `draw-town.mjs` with Node some seconds after something ships, which
-  draws it in a hidden Chrome, from blocks (`town-blocks.mjs`, with the characters in `town-crew.mjs` and the seasons in `town-seasons.mjs`)
+  draws it in a hidden Chrome, from blocks (`town-blocks.mjs`, with the characters in `town-crew.mjs` and the seasons in `town-seasons.mjs`,
+  and what stands there for a part of the year only in `town-stands.mjs`)
   lit by a shader (`town-light.mjs`), and leaves it in `shipped-town/` in Herdr's folder with `town.json`. It waits on battery or while
   memory is short, and the card then has today's last one, or only its list. For a launch you haven't seen it also draws the town before it
   and the rocket alone, and the card moves that one (`launched` in `shipped-card.js`), once a day for passing yesterday and once for the
