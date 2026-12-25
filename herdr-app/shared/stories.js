@@ -241,8 +241,8 @@ export function resultOf(words) {
 export const storiesOf = (given) => done(storiesBy(given)).stories;
 // The same a few milliseconds at a time, with each decision by itself too, as { stories, decided }: Herdr stops what takes its engine long.
 // Each pause is 50ms and more on a busy PC, so with `first`, for a page with nothing on it yet, there are fewer of them.
-export async function storiesSoon(given, cx, first = false) {
-  const steps = storiesBy(given);
+export const storiesSoon = (given, cx, first = false) => inSlices(storiesBy(given), cx, first);
+export async function inSlices(steps, cx, first = false) {
   for (let since = Date.now(), step = steps.next(); ; step = steps.next()) {
     if (step.done) return step.value;
     if (Date.now() - since < (first ? FIRST_SLICE : SLICE)) continue;
@@ -258,7 +258,13 @@ function done(steps) {
     if (step.done) return step.value;
   }
 }
-function* storiesBy({ entries, asks = [], decisions: known = null, since = null, projectOf = ({ repo }) => repo }) {
+export function* storiesBy({
+  entries,
+  asks = [],
+  decisions: known = null,
+  since = null,
+  projectOf = ({ repo }) => repo,
+}) {
   const stories = new Map();
   // The one it goes in: of its project where that's known, else the one its session was in nearest to then.
   const storyOf = (key, at, by, project = null) => {

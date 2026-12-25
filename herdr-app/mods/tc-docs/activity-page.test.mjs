@@ -576,6 +576,56 @@ test("with a project picked, what has none is behind one line, which opens and h
   assert.ok(!page.at("activity-unplaced"));
 });
 
+test("a draw looks a doc's project up without going through the log's links, also once an entry was added", async () => {
+  const sharing = { shared: { "tc.projects": { active: ["shop", "billing"], of: {}, names: {}, spaces: {} } } },
+    entry = { id: "a", by: "export", repo: "billing", links: ["~/docs/export/plan.md#start"] },
+    page = await open([entry], sharing),
+    { log } = page.docs.activity,
+    doc = (name) => ({ path: `${page.home}/docs/${name}/plan.md`, key: name, title: name, at: 1 });
+  let reads = 0;
+  for (const one of log.entries) {
+    const { links } = one;
+    Object.defineProperty(one, "links", { get: () => (reads++, links) });
+  }
+  assert.equal(page.docs.projectOf(doc("export")), "billing");
+  assert.equal(reads, 0);
+  // Before the page has gone through a newer log it still finds what's in that.
+  log.entries = [...log.entries, { ...log.entries[0], id: "b", repo: "shop", links: ["~/docs/nav/plan.md"] }];
+  assert.equal(page.docs.projectOf(doc("nav")), "shop");
+});
+
+test("the log's stories and which project its docs are in share one short slice before the window has its turn", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  const { docs } = await open([{ id: "a", by: "export", repo: "billing", links: ["~/docs/export/plan.md"] }]),
+    { activity } = docs,
+    [first] = activity.log.entries;
+  // How long it goes on without a rest, and how often it rests, when every so many looks at an entry take a millisecond.
+  const slices = async (looks) => {
+    let n = 0,
+      since = Date.now();
+    const all = [],
+      rest = () => {
+        all.push(Date.now() - since);
+        since = Date.now();
+      },
+      get = (one, key) => {
+        if (++n % looks === 0) t.mock.timers.tick(1);
+        return one[key];
+      },
+      entries = Array.from({ length: 600 }, (_, i) => new Proxy({ ...first, id: `e${i}` }, { get }));
+    activity.log.ready = true;
+    const { logged } = await activity.tell({ ...activity.log, entries }, { sleep: async () => rest() });
+    rest();
+    assert.equal(logged.of.size, 1);
+    return all;
+  };
+  assert.deepEqual(await slices(Infinity), [0], "it doesn't rest when nothing takes long");
+  // Its stories sort all there is in one go, which so many looks make the longest. What's after that is where the two meet.
+  const all = await slices(260),
+    after = all.slice(all.indexOf(Math.max(...all)) + 1);
+  assert.ok(after.length && Math.max(...after) <= 8, all.join());
+});
+
 test("a doc is in the project the log had it under once its session has closed, also after the log has let that day go", async () => {
   const sharing = { shared: { "tc.projects": { active: ["shop", "billing"], of: {}, names: {}, spaces: {} } } };
   const page = await open([{ id: "a", by: "export", repo: "billing", links: ["~/docs/export/plan.md"] }], sharing);

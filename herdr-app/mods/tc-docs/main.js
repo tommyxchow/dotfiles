@@ -206,6 +206,7 @@ import {
 import { findPlaces, isDue as isPlacingDue } from "./placing.js";
 import { SERIFS } from "./shared/serifs.js";
 import { ACTIVITY, ActivityPage } from "./activity-page.js";
+import { docPath, loggedIn } from "./logged-in.js";
 import { RowViews, onView } from "./shared/row-views.js";
 import { AGENTS, HOME, HomePage } from "./home-page.js";
 import { TALL } from "./home-style.js";
@@ -471,13 +472,7 @@ const BETWEEN = 10; // The space after whose doc it is, as on Home's cards.
 const SHAPE = "docs.shape";
 const PLACED = "docs.projects",
   LOOKED_UP = "docs.projects.looked-up", // What the background look found last.
-  PLACED_MOST = 1000,
-  docPath = (path) =>
-    path
-      .replace(/^~(?=[\\/])/, home())
-      .replaceAll("\\", "/")
-      .replace(/#.*$/, "")
-      .toLowerCase();
+  PLACED_MOST = 1000;
 const ICON = "mods/tc-docs",
   NAME = 180; // The most room a session's name takes in a row.
 const foundLast = () => {
@@ -5088,18 +5083,11 @@ export default class Docs extends View {
   // Its session's, else the one the log had it under, which this keeps, since the page reads only the log's last days. For the
   // rest placeDocs looks further, and one it finds nothing certain for has none.
   findProject(doc) {
-    const { entries } = this.activity.log;
-    if (this.logged?.entries !== entries)
-      this.logged = {
-        entries,
-        of: new Map(
-          entries.flatMap(({ repo, links = [] }) => (repo ? links.map((link) => [docPath(link), repo]) : [])),
-        ),
-      };
+    const { entries, made } = this.activity.log;
     const asKnown = (repo) => projectIn({ repo }); // The log can have it in another letter case.
     const own = this.sessionOf(doc),
       path = docPath(doc.path),
-      found = (own && projectOf(own)) ?? asKnown(this.logged.of.get(path));
+      found = (own && projectOf(own)) ?? asKnown(loggedIn(entries, made?.logged).get(path));
     this.origins ??= this.places();
     this.lookedUp ??= foundLast(); // From the first draw on, or its docs would move as the first second is up.
     if (found && this.origins.get(path) !== found) {

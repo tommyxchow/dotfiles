@@ -5,6 +5,7 @@
 
 import { div, svg } from "gpui-kit";
 import { InputState, h_flex, v_flex } from "gpui-base";
+import { loggedBy } from "./logged-in.js";
 import { home, readTextFile, settings, window } from "herdr";
 import { KEEP_DAYS, KINDS, dayOf, kindOf } from "./shared/activity.js";
 import { textPx } from "./shared/lines.js";
@@ -78,7 +79,8 @@ import {
   restSays,
   shippedAs,
   stillSays,
-  storiesSoon,
+  storiesBy,
+  inSlices,
   under as underPlace,
 } from "./shared/stories.js";
 import { EVENT_IN, UNDER, dayHeadline, placeHead, quietLine, storyEvents, storyKey, storyUnder } from "./story-rows.js";
@@ -252,19 +254,21 @@ export class ActivityPage {
 
   // The log as stories, and as single things for a list or a search: each entry, but a decision once however often it was written down, and
   // what was done with no entry of its own.
-  async tell({ entries, asks, decisions, since }, cx) {
+  // All of it in the same slices, or the end of one job and the start of the next hold the window as one.
+  tell(log, cx) {
+    return inSlices(this.tellSteps(log), cx, !this.log.ready);
+  }
+  *tellSteps({ entries, asks, decisions, since }) {
     const names = isMany() && namesKey(),
-      { stories, decided } = await storiesSoon(
-        { entries, asks, decisions, since, projectOf: projectIn },
-        cx,
-        !this.log.ready,
-      );
+      { stories, decided } = yield* storiesBy({ entries, asks, decisions, since, projectOf: projectIn });
     const single = [
       ...entries.filter(({ kind }) => kind !== "decided"),
       ...decided,
       ...stories.filter((one) => one.asks.length && !one.entries.length && !one.decisions.length),
     ].sort((a, b) => b.at - a.at);
-    return { names, stories, single };
+    yield;
+    const logged = yield* loggedBy(entries);
+    return { names, stories, single, logged };
   }
   // HQ's few words on a day, or null with none, or once the day has moved on from them.
   saysOf(day, today) {
