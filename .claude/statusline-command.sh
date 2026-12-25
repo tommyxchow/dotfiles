@@ -51,8 +51,9 @@ if [[ ! "$input" =~ [^[:space:]] ]]; then echo "--"; exit 0; fi
 # The 50K margin keeps one large final turn, which can carry a session a
 # little past its limit just before compaction, reading red.
 us=$'\037'
+# Only ever run in a $(...), which jq takes the place of, so that's one program and not two.
 fields() {
-  jq -j --arg us "$us" --arg cap "${CLAUDE_CODE_AUTO_COMPACT_WINDOW:-}" --argjson clock "${STATUSLINE_NOW:-null}" "$@" '
+  exec jq -j --arg us "$us" --arg cap "${CLAUDE_CODE_AUTO_COMPACT_WINDOW:-}" --argjson clock "${STATUSLINE_NOW:-null}" "$@" '
 # used_percentage is documented 0–100. Clamp display at 100; flag only values
 # over 100 as spent (`out`), so 100% still means full.
 def used: if . == null then "" else (floor | if . > 100 then 100 else . end | tostring) end;

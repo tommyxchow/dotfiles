@@ -159,6 +159,15 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   `"plugins": ["./tc-context"]`, which is ours: OpenCode 2 runs none of these
   hooks, and that plugin does their desktop-app and `hq` jobs there.
 
+- **What runs all day on Windows starts as few programs as it can (2026-12-25).**
+  The antivirus looks at every program that starts, and in Git Bash each
+  `$(...)`, pipe, and `( )` is one more. So a script on a timer, in a hook, or
+  in every session reads a file with `read` or `$(<file)`, matches text with
+  `case` or `[[ ]]`, hands a function's answer back in a variable, and asks
+  `git`, `jq`, or `gh` one question for several answers. One that runs now and
+  then stays the way it reads best. The antivirus itself stays as it is: no
+  exclusion, no Dev Drive, no changed setting (my pick of 2026-12-21).
+
 - **`~/docs` keeps its older versions in a local git history (2026-12-20, my
   pick, with no screen for it yet).** `bin/docs-history.mjs` saves at the end
   of a turn. A commit from where reports are filed lost, since most docs are
