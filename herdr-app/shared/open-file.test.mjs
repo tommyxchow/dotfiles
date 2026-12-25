@@ -25,13 +25,15 @@ async function start(platform = "windows") {
     writeFileSync(`${root}/${file}`, "x");
   }
   const ran = [],
-    said = [];
+    said = [],
+    leads = {}; // Where a file is only a link to another, by its path.
   host.reset({
     home: root,
     window: { platform },
     shared: {},
     notify: ({ title }) => said.push(title),
     exec: async (cmd, args) => {
+      if (cmd === "readlink") return { code: 0, stdout: `${leads[args.at(-1)] ?? args.at(-1)}\n`, stderr: "" };
       ran.push([cmd, ...args]);
       return {
         code: args.at(-1).includes("clip.mp4") ? 1 : args.at(-1).includes("away.mp4") ? 3 : 0,
@@ -53,7 +55,7 @@ async function start(platform = "windows") {
       )?.[1];
     return { files, docs, ran: [...ran], said: [...said] };
   };
-  return { root, press };
+  return { root, press, leads };
 }
 
 test("a file pressed in a terminal opens where Herdr can show it: Markdown in Docs, text in Files at its line, a picture large", async () => {
@@ -82,6 +84,16 @@ test("a press never runs a script or a program, on either system", async () => {
     [["open", "-R", `${root}/app`]],
     "a link to an app needs no ending",
   );
+});
+
+test("a Mac opens what a file's name leads to, and only points out one that leads to a script", async () => {
+  const { root, press, leads } = await start("macos"),
+    pdf = `${root}/it’s $(here).pdf`;
+  assert.deepEqual((await press(pdf)).ran, [["open", pdf]]);
+  leads[pdf] = "/files/guide.pdf";
+  assert.deepEqual((await press(pdf)).ran, [["open", "/files/guide.pdf"]]);
+  leads[pdf] = `${root}/setup.command`;
+  assert.deepEqual((await press(pdf)).ran, [["open", "-R", pdf]]);
 });
 
 test("a folder opens by a name that ends in one backslash, or Windows would run a script beside it called the same", async () => {

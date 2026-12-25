@@ -97,6 +97,13 @@ const quoted = (path) => `'${path.replaceAll("/", "\\").replace(/['\u2018\u2019\
 // With the system's usual program, or its folder window. Windows takes a folder's name for that of a script beside it, `setup` for
 // `setup.cmd`, unless it ends in a backslash. An app on a Mac is a folder, which `open` would start, so any folder is only pointed out there.
 const GONE = 3;
+// On a Mac `open` goes by what a link leads to, so `guide.pdf` in a cloned repo can be a script. The file it leads to is what opens, and
+// where that's of another kind, or can't be told, it's only pointed out.
+async function howOnMac(path) {
+  const { code, stdout } = await exec("readlink", ["-f", path], { timeout: 20000 }).catch(() => ({ code: 1 })),
+    real = code === 0 ? stdout.replace(/\n$/, "") : "";
+  return usesProgram(real) || pictureKind(real) ? [real] : ["-R", path];
+}
 export async function openOutside(path, isDir = false, platform = window()?.platform) {
   const file = quoted(isDir ? `${path.replace(/\/+$/, "")}/` : path);
   const [cmd, args] =
@@ -109,7 +116,7 @@ export async function openOutside(path, isDir = false, platform = window()?.plat
             `$ErrorActionPreference = 'Stop'; if (!(Test-Path -LiteralPath ${file})) { exit ${GONE} }; Invoke-Item -LiteralPath ${file}`,
           ],
         ]
-      : ["open", isDir ? ["-R", path] : [path]];
+      : ["open", isDir ? ["-R", path] : await howOnMac(path)];
   const { code, stderr } = await exec(cmd, args, { timeout: 20000 }).catch(() => ({ code: 1 }));
   if (code === 0) return null;
   return code === GONE || /does not exist/.test(stderr)
