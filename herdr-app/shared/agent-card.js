@@ -24,7 +24,7 @@ import { openDoc } from "./docs-open.js";
 import { day } from "./format.js";
 import { lights, lightsWords } from "./motion.js";
 import { openChange } from "./open-changes.js";
-import { openOut, outArrow } from "./outward.js";
+import { isOut, openOut, outArrow } from "./outward.js";
 import { projectOf } from "./projects.js";
 import { copyMark, selectable } from "./select.js";
 import { spentLine } from "./spent.js";
@@ -411,7 +411,7 @@ export function agentCard(t, facts) {
                     .when(Boolean(one.counts), (el) => el.text_color(t.muted))
                     .child(withCode(one)),
                 )
-                .children(one.url ? [onLine(outArrow(t))] : []),
+                .children(isOut(one.url) ? [onLine(outArrow(t))] : []),
             ),
           ),
       saying &&

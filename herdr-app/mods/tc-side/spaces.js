@@ -51,6 +51,9 @@ import { BETWEEN, CELL } from "./shared/folded.js";
 import { countsOf } from "./pipeline.js";
 import { headRoom } from "./parts.js";
 import { nameWeight } from "./shared/names.js";
+import { CHECKOUTS } from "./shared/open-pull.js";
+import { checkoutsIn, placesOf } from "./shared/pull-address.js";
+import { tellKept } from "./shared/tell.js";
 import { popupSpot } from "./popup-spot.js";
 import { takeOver } from "./shared/carry-on.js";
 
@@ -65,6 +68,7 @@ const GAP = 8;
 
 // Bursts (an agent settling as a commit lands) make one badge run, since each asks GitHub.
 const BADGE_THROTTLE_MS = 10000;
+const PLACES_LAST = 10 * 60_000; // How long the remotes of a repo are taken to be as they were.
 // Below these sidebar widths a space row drops its extras, least useful first, so the
 // name keeps room; the badge always stays.
 const LINES_MIN_PX = 230;
@@ -253,7 +257,8 @@ const recent = (answers) => Object.fromEntries(Object.entries(answers).slice(-10
 export class SpaceList {
   constructor(cx, persist) {
     this.persist = persist;
-    this.git = remembered("git"); // location key -> { name, branch, ahead, behind, repo, linked }, null: not a repo
+    this.git = remembered("git"); // location key -> { name, places, branch, ahead, behind, repo, linked }, null: not a repo
+    this.places = new Map(); // repo -> { at, places }: where it was fetched from at the last look
     this.checked = {}; // location key -> when it was last looked at
     this.unsure = new Set(); // locations git couldn't answer for (a machine away)
     this.pending = new Set(); // locations to look at next
@@ -478,6 +483,7 @@ export class SpaceList {
       this.refreshing = false;
       if (JSON.stringify(this.git) === was) return;
       this.save("git", recent(this.git));
+      this.tellCheckouts();
       cx.notify();
     });
   }
@@ -518,10 +524,12 @@ export class SpaceList {
         counts.code === 0 ? [Math.min(mine, Number(unpushed.stdout.trim()) || 0), theirs] : [0, 0];
       const info = {
         name,
+        places: await this.placesOf(repo, on, cwd),
         branch: branch.code === 0 ? branch.stdout.trim().replace(/^refs\/heads\//, "") : "(detached)",
         ahead,
         behind,
         repo: JSON.stringify([on, repo]),
+        top,
         linked: repo !== `${top}/.git`,
         own,
       };
@@ -533,6 +541,21 @@ export class SpaceList {
       this.git[key] ??= null;
       this.unsure.add(key);
     }
+  }
+
+  // Which repos have a folder here, for a press on a pull request (shared/open-pull.js).
+  tellCheckouts() {
+    if (this.persist) tellKept(CHECKOUTS, checkoutsIn(Object.values(this.git).filter(Boolean)));
+  }
+  // Where a repo is fetched from, by which a pull request that's pressed is known to be of it. It seldom changes, so it's asked now and then.
+  async placesOf(repo, on, cwd) {
+    const key = JSON.stringify([on, repo]),
+      had = this.places.get(key);
+    if (had && Date.now() - had.at < PLACES_LAST) return had.places;
+    const said = await exec("git", ["remote", "-v"], { cwd, on });
+    const places = said.code === 0 ? placesOf(said.stdout ?? "") : (had?.places ?? []);
+    this.places.set(key, { at: Date.now(), places });
+    return places;
   }
 
   // The badge runs whenever git was looked at here (a turn ended, a commit, the

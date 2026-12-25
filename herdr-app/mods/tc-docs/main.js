@@ -44,6 +44,8 @@
 //   for a click elsewhere or when you ask a session to see it, and `read=<path>#<question or section>` at that place.
 //   `link=<address>` does what a press on that link in a terminal does, for a program that takes its own clicks, as Claude Code
 //   does (plugins/doc-links). Any file on this computer opens, or a line at the top says why not.
+//   `pull=<address> from <terminal>` opens a pull request in Changes for a session that's done with it, as long as that session is in front:
+//   over anything else it would take what you're reading away. It leaves one that's open as it is, and never goes to the browser.
 //   `activity` opens Activity there, `activity=<id>` with that entry open, `activity=<kind>` with only those, like decided,
 //   `activity=week` and `activity=month` those views of it,
 //   `activity=<kind>/<id>` with one of those open, and `report=<id>` with its whole report.
@@ -250,6 +252,8 @@ import { oneRead, read, setShared, terminals, TIMER, writes } from "./shared/one
 import { lend, steady } from "./shared/lists.js";
 import { isMissing, partsOf, openFile, isPassed, openLink, openPassed, openOutside } from "./shared/open-file.js";
 import { isWeb, openOut } from "./shared/outward.js";
+import { isInFront, isPullShown, openPull } from "./shared/open-pull.js";
+import { pullOf } from "./shared/pull-address.js";
 import { saysIn } from "./shared/link-says.js";
 import { linkTips } from "./shared/link-spots.js";
 import { SLIDES, hush, hushed } from "./shared/quiet.js";
@@ -1266,8 +1270,16 @@ export default class Docs extends View {
       openDoc(path, question);
       return;
     }
-    if (command.startsWith("link=")) return openLink(command.slice(5));
+    if (command.startsWith("link=")) {
+      const link = command.slice(5);
+      return pullOf(link) ? openOut(link, cx) : openLink(link);
+    }
     if (isPassed(command)) return openPassed(command);
+    const [, pull, asker] = /^pull=(\S+)(?: from (\S+))?$/.exec(command) ?? [];
+    if (pull) {
+      if (!isPullShown(pull) && (!asker || isInFront(asker))) openPull(pull, { target: asker ?? null });
+      return;
+    }
     if (command === "bring-back") return openTabsBack();
     const [, view, entry] = /^(activity|report)(?:=(.+))?$/.exec(command) ?? [];
     if (view) {
