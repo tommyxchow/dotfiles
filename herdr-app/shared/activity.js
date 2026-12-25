@@ -95,15 +95,21 @@ export function firstDay(now) {
 
 // Any program can add a line, so what it says is only ever text: one that isn't is left out, and so
 // are control characters, which could move a terminal's cursor or hide part of a title.
-const text = (value) =>
-  typeof value === "string"
-    ? value
-        .replace(/\r\n?/g, "\n")
-        .replace(/\t/g, " ")
-        .replace(/[^\P{C}\n\u200d]/gu, "")
-        .trim()
-    : "";
-export const oneLine = (value) => text(value).replace(/\s+/g, " ");
+// Most of it has nothing to clean, and looking for that took most of the time a week of the log takes to read.
+const PLAIN = /^[ -~]*$/;
+const text = (value) => {
+  if (typeof value !== "string") return "";
+  if (PLAIN.test(value)) return value.trim();
+  return value
+    .replace(/\r\n?/g, "\n")
+    .replace(/\t/g, " ")
+    .replace(/[^\P{C}\n\u200d]/gu, "")
+    .trim();
+};
+export const oneLine = (value) => {
+  const said = text(value);
+  return PLAIN.test(said) && !said.includes("  ") ? said : said.replace(/\s+/g, " ");
+};
 
 // A note keeps its lines, since it is read as it was written.
 function answer(said) {
@@ -194,22 +200,25 @@ const FIELDS = {
   answers: (v) => (Array.isArray(v) ? v.map(answer).filter(Boolean) : null),
 };
 
+const CLEANS = Object.entries(FIELDS);
 // A line as its id, its time, and the fields it names, or null for one that can't be read, like one
 // a full disk cut off.
-function read(line) {
+function read(words) {
   let said;
   try {
-    said = JSON.parse(line);
+    said = JSON.parse(words);
   } catch {
     return null;
   }
   const at = typeof said?.at === "string" ? Date.parse(said.at) : NaN,
     id = oneLine(said?.id);
   if (!id || !Number.isFinite(at)) return null;
-  const fields = Object.entries(FIELDS)
-    .filter(([name]) => name in said)
-    .map(([name, clean]) => [name, clean(said[name])]);
-  return { id, at, ...Object.fromEntries(fields.filter(([, value]) => value)) };
+  const line = { id, at };
+  for (const [name, clean] of CLEANS) {
+    const value = name in said && clean(said[name]);
+    if (value) line[name] = value;
+  }
+  return line;
 }
 
 // Every line of some day files that can be read, in the order it was written.
