@@ -56,17 +56,17 @@ EOF
 
 **Once at a busy day's end, get a second look at the whole day**, since each review sees only its own change. For a repo of mine with about 25 or more commits on `main` today, fill in the repo, date and count in `second-look.txt` from this skill's folder, and start one cloud session with it as `dispatch.md` says. It only reports, so give what it finds to one worker, which reproduces each before it fixes it.
 
-**After every seven retros, start a look back yourself.** Once a retro is relayed, this counts the ones no look back has covered, and seven or more means it's due:
+**After every seven retros, start a look back yourself.** Once a retro is relayed, this counts the ones no finished look back has covered, and seven or more means it's due, unless one is running:
 
 ```sh
-ls ~/docs/retro | awk 'BEGIN { last = "2026-12-22.md" } /^Look back / && $3 > last { last = $3 } /^Retro / { day[$2] } END { for (one in day) n += (one > last); print n + 0 }'
+(cd ~/docs/retro && ls | grep '^Retro '; grep -L '^Verdict: .*just started' "Look back "*.md) 2>/dev/null | awk 'BEGIN { last = "2026-12-22.md" } /^Look back / && $3 > last { last = $3 } /^Retro / { day[$2] } END { for (one in day) n += (one > last); print n + 0 }'
 ```
 
 It is a worker like the retro's, with `--doc "retro/Look back <date>.md"` and the brief "run the `retro` skill with `look back`". Relay its picks and the lesson it names, and keep its Activity entry the same way, titled "Look back to 12/29: agents learned 3 things", with its own doc in the command and `look-back-<date>` as the id when that prints nothing.
 
 ## Leftovers and deletions
 
-An `orphan` line names a process a worker started outside `hc` and left running where no live terminal works. Tell me each one with its folder and age, and stop it only on my yes, with `orphans.sh --stop <pid>`, which ends that one and what runs under it if the listing would still name it. Never use `taskkill //T`: it goes by the number of each program's parent, which Windows gives out again, and on 12/24 that would have closed my own window along with an old test core. A test window's leftover core ends by itself.
+An `orphan` line names a process a worker started outside `hc` and left running where no live terminal works. Tell me each one with its folder and age, and stop it only on my yes, with `orphans.sh --stop <pid>`, which ends that one and what runs under it if the listing would still name it. Never use `taskkill //T`: it goes by each parent's number, which Windows gives out again, so it can close my own window. A test window's leftover core ends by itself.
 
 **Idle leftovers go without asking (2026-12-13).** Once you have checked it is idle, remove an empty Herdr space a worker left, with no terminal running in it, and a dev server outside `hc` that has run over a day and that no live worker's close or board line names. Say once, in one line, what you removed.
 

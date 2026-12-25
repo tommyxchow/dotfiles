@@ -162,7 +162,7 @@ End with a short close for HQ: the doc's path, the day in one sentence, then the
 
 ## Look back
 
-`look back` asks what one day can't show: whether the setup is getting better. It covers every `Retro <date>.md` later than the date in the newest `Look back <date>.md`, or than 2026-12-22 when there is none, since `~/docs/flow-review/plan.md` covers the ones up to then. Read those docs, the last look back, `~/.local/state/retro/trend.md`, and the commits that shipped their picks. Don't go back to the transcripts, except to settle one claim.
+`look back` asks what one day can't show: whether the setup is getting better. It covers every `Retro <date>.md` later than the date in the newest `Look back <date>.md`, or than 2026-12-22 when there is none, since `~/docs/flow-review/plan.md` covers the ones up to then. A look back whose verdict still says `just started` was cut off and covers none, so change that line of yours last. Read those docs, the last look back, `~/.local/state/retro/trend.md`, and the commits that shipped their picks. Don't go back to the transcripts, except to settle one claim.
 
 Say six things, each resting on dates and commits:
 
