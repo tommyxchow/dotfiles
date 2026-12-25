@@ -168,8 +168,7 @@ test("on this computer it finds the programs, the memory and the disk", async ()
   const file = join(tempFolder("vitals-real-"), "vitals.json");
   // PowerShell's first start on a busy CI machine can take longer than a reading may, and then the card reads again too.
   for (let left = 3; left-- && (await vitals(file)).count === null;);
-  await new Promise((resolve) => setTimeout(resolve, 1100));
-  const it = await vitals(file);
+  const it = await vitals(file); // Which waits by itself until the two are far enough apart to be compared.
   assert.ok(it.cpu >= 0 && it.cpu <= 100, `CPU ${it.cpu}`);
   if (["win32", "darwin"].includes(process.platform))
     assert.ok(it.network && it.programs, "how fast, from the second on");
