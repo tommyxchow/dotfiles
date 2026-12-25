@@ -9,7 +9,7 @@ import { View, div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { appHome, checking, readTextFile, theme, writeTextFile } from "herdr";
 import { base, between, drawnWhole, enter, isCut, openWorld, within, worldOf } from "./sink-world.js";
-import { SPARE, ink } from "./ink.js";
+import { SPARE, cutOff, ink } from "./ink.js";
 // Over what ink.js does, since it goes by what an id is called, and a name of our own would hide its end: nothing would look pointed at.
 import "./shared/probe.js";
 import { SECTIONS } from "./sections.js";
@@ -329,6 +329,7 @@ export default class Board extends View {
       return {
         dark: isDark(dress(theme())),
         leaves: photo === 0 ? this.told() : undefined,
+        cut: photo === undefined ? [] : this.cut(),
         errors: this.shown()
           .filter((part) => part.error || isCut(part))
           .map(({ id, error }) => ({ id, error: error || "this computer was too full for Herdr to draw all of it" })),
@@ -477,6 +478,14 @@ export default class Board extends View {
     );
   }
 
+  // The parts whose photos don't go together, as told() names them.
+  cut() {
+    const pages = cutOff();
+    return this.shown().flatMap(({ id, pages: own = [] }) =>
+      own.filter(({ made }) => pages.includes(made)).map(({ says }) => `${id}, ${says}`),
+    );
+  }
+
   // What each piece of text and each icon is, for ../ink.mjs. `within` is everything it's in, from the inside out.
   told() {
     const facts = ({ el, kind, says, prose = false }) => {
@@ -487,7 +496,7 @@ export default class Board extends View {
       return {
         kind,
         prose,
-        floats: up.find((one) => one.loose && one.filled)?.key ?? null,
+        floats: up.find((one) => one.raised || (one.loose && one.filled))?.key ?? null,
         says: says.slice(0, 200),
         size: from("set_text_size") ?? TEXT,
         read: up.some((one) => one.opens),

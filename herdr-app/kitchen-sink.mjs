@@ -352,13 +352,22 @@ async function main(asked, { keep = false, forPage = false } = {}) {
         if (theme === "dark") errors.push(...bad);
         photos[`${theme}-${i}`] = shot(`${theme}-${i}`);
         if (theme !== "dark" || forPage) continue;
-        const lit = { leaves: null, files: [] };
-        for (let photo = 0; photo < PHOTOS; photo++) {
-          const said = await ask({ does: "turn", turn, photo });
-          lit.leaves ??= said.leaves;
-          lit.files.push(shot(`ink-${i}-${photo}`));
+        // A page that was cut off in one of the photos has other numbers from there on, so they're all taken once more.
+        for (const isLast of [false, true]) {
+          const lit = { leaves: null, files: [] },
+            cut = new Set();
+          for (let photo = 0; photo < PHOTOS && (isLast || !cut.size); photo++) {
+            const said = await ask({ does: "turn", turn, photo });
+            lit.leaves ??= said.leaves;
+            for (const part of said.cut) cut.add(part);
+            lit.files.push(shot(`ink-${i}-${photo}`));
+          }
+          if (cut.size && !isLast) continue;
+          lit.leaves = lit.leaves.filter(({ part }) => !cut.has(part));
+          errors.push(...[...cut].map((id) => ({ id, error: "it was cut off, so nothing in it was measured" })));
+          inks.push(lit);
+          break;
         }
-        inks.push(lit);
       }
       say(`${theme} photographed`);
     }
