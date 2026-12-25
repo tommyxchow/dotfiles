@@ -1428,10 +1428,7 @@ export class Inbox {
   apart(t, id, draw, looks) {
     if (!this.inParts) return draw(t);
     const { cards } = this,
-      look =
-        cards.on === id || cards.hand.last?.id === id
-          ? null
-          : JSON.stringify([this.lead, this.usual, isMany(), only(), looks]);
+      look = cards.holds(id) ? null : JSON.stringify([this.lead, this.usual, isMany(), only(), looks]);
     const row = (t) => {
       if (this.isDrawing()) return draw(t);
       if (!(Date.now() - this.rowsOf?.at < DRAW_MS)) this.rowsOf = { at: Date.now(), answers: this.answers() };

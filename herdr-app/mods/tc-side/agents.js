@@ -1227,7 +1227,7 @@ export class AgentList {
     const id = `agent-${a.address}`,
       { cards } = this;
     if (this.isHq(a) || this.hovered === a.address || this.finishes.at(a.address)) return null;
-    if (cards.on === id || cards.hand.last?.id === id) return null;
+    if (cards.holds(id)) return null;
     const k = this.byAddr.get(a.address),
       { steps, wrong } = this.work?.of(k) ?? {},
       state = this.marked(k, a.status),

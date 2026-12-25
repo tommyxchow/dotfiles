@@ -410,8 +410,7 @@ export class Sections {
   // What the row called `id` is drawn from, as one string, or null while its card is up, which is drawn with it. The list draws two or
   // three times a second while sessions work, and without this each row did too: 3 seconds of every minute (2026-12-24).
   lookOfRow(id, from) {
-    const { on, hand } = this.cards;
-    return on === id || hand.last?.id === id ? null : JSON.stringify(from);
+    return this.cards.holds(id) ? null : JSON.stringify(from);
   }
 
   // One line, as Activity's rows are and an agent's isn't: its mark, what it is, and how it stands. A click goes out to the browser

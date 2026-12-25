@@ -565,6 +565,11 @@ export class HoverCards {
   live(id) {
     return this.on === id && (this.warm || this.over.size > 0);
   }
+  // Whether `id`'s row is drawn with a card: its own, or one that shows until the next row's is there. For a row whose look is null then
+  // (row-views.js). `on` alone won't do, since it stays on the last row the pointer was on, which then drew with every draw of its list.
+  holds(id) {
+    return this.live(id) || this.hand.last?.id === id;
+  }
 
   // For a row that goes away or loses its card under the pointer, which Herdr then never says has left it.
   reset() {

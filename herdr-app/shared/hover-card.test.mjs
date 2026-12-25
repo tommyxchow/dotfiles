@@ -156,6 +156,26 @@ test("a row the pointer only crosses is drawn for nothing where that's asked for
   assert.ok(drawsOf(false) >= 3, "where the row lights up by it, as the rail's counts do");
 });
 
+test("a row is drawn with its card from when the pointer comes until it's gone, and like any other after that", () => {
+  const r = rows(),
+    holds = () => ["a", "b"].filter((id) => r.cards.holds(id)).join();
+  r.to("a");
+  assert.equal(holds(), "a", "on its way");
+  r.off("a");
+  assert.equal(holds(), "", "only crossed");
+  r.to("a");
+  r.pass(600);
+  r.off("a");
+  r.pass(200);
+  assert.equal(holds(), "a", "still on its way out");
+  r.pass(300);
+  assert.equal(holds(), "", "gone, though it's the last row the pointer was on");
+  r.to("b");
+  r.pass(600);
+  r.up();
+  assert.equal(holds(), "b");
+});
+
 test("its row stays lit from the moment its card is on its way, also when the pointer leaves just then", () => {
   const r = rows(),
     tips = new Tips();

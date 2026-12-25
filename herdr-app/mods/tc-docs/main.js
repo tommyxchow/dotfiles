@@ -5895,7 +5895,7 @@ export default class Docs extends View {
   // All that a row's looks come from but its colors, so one that didn't change isn't drawn again with the list. None for one with
   // its card up, whose words can change meanwhile. `docs` starts with the one it's named for.
   lookOfRow(id, docs, at, day, ...more) {
-    if (this.cards.on === id) return null;
+    if (this.cards.holds(id)) return null;
     return JSON.stringify([
       docs.map(numberOf),
       this.whose(docs[0]),
