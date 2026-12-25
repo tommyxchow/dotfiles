@@ -1,5 +1,5 @@
-// Activity by the week and by the month, beside its days (activity-page.js). A week says what each day was about in a few plain words, under a strip
-// of how busy its hours were. A press on a day unfolds who worked when, side by side, with dots for what shipped, went wrong and was decided.
+// Activity by the week and by the month, beside its days (activity-page.js). A week says what each day was about in a few plain words, with a strip
+// of how busy its hours were at the right, or over them where there's no room. A press on a day unfolds who worked when, side by side, with dots for what shipped, went wrong and was decided.
 // activity-week.js and month-days.js work them out. A day's bars are one drawing with nothing to press in it, and what follows the pointer is a small view over it.
 
 import { div } from "gpui-kit";
@@ -16,9 +16,11 @@ import { ICON, ROW, TEXT, lookOf, mix } from "./shared/look.js";
 import { foldArrow, lit, lights, shy } from "./shared/motion.js";
 import { only } from "./shared/projects.js";
 import { scrollBar } from "./shared/scroll-bar.js";
+import { bar, fainter } from "./shared/skeleton.js";
 import { boxes } from "./shared/shapes.js";
 import { fitting, lengthsOf } from "./shared/short-title.js";
 import { tipOn } from "./shared/tip.js";
+import { Waits } from "./shared/waits.js";
 import { shownStatus } from "./shared/waiting.js";
 import { capital } from "./shared/decision.js";
 import { MONTH_MOST, Month } from "./activity-month.js";
@@ -32,6 +34,7 @@ import {
   later,
   midnight,
   nameOf,
+  ranIn,
   stripOf,
   under,
   weekOf,
@@ -62,6 +65,13 @@ const LEAD = 15, // What a day was about, and how tall a line of it is. Then the
   COUNT_LINE = 18,
   LEAD_MOST = 2, // Lines.
   THINGS = 2;
+// A day's hours at the right of its words: how wide each is, with the space after it, and how tall. A panel this wide has room for both.
+const HOUR = 6,
+  HOUR_GAP = 1,
+  HOUR_TALL = 10,
+  HOURS_WIDE = 24 * HOUR - HOUR_GAP,
+  BESIDE = 24,
+  BOTH_FROM = 620;
 const STRIP = 5,
   OVER = 18, // From the strip to the words.
   UNDER = 26, // And from those to the next day's strip.
@@ -81,6 +91,11 @@ const apart = (dots) => {
     .sort((a, b) => a.left - b.left)
     .filter(({ left, top }) => left - (last.get(top) ?? -Infinity) >= DOT && last.set(top, left));
 };
+// Drawn over the highlight too, where a color mixed for the page would be lost.
+const seeThrough = (color, share) =>
+  `${color}${Math.round(share * 255)
+    .toString(16)
+    .padStart(2, "0")}`;
 const hourWords = (hour) => clock(new Date(2026, 0, 1, hour).getTime()).replace(":00", "");
 export class Calendar {
   // `page` is the ActivityPage it's part of, which has the log, the views and what a press goes through.
@@ -90,6 +105,9 @@ export class Calendar {
     this.end = null; // Midnight the last day of the week starts at, or null for today.
     this.month = new Month(this);
     this.scroll = ScrollHandle.new();
+    this.waits = new Waits();
+    this.keyed = null; // The day the arrow keys are on.
+    this.places = new Map(); // Where each day drawn is among what scrolls.
     this.cards = new HoverCards();
     this.cards.redraw = () => page.onPage(() => {});
     this.opened = null; // The day whose sessions show.
@@ -111,7 +129,7 @@ export class Calendar {
     this.view = id;
     this.cards.reset();
     this.near.clear();
-    this.opened = null;
+    this.opened = this.keyed = null;
     this.scroll.scroll_to_item(0);
     if (this.page.log.ready) this.work();
   }
@@ -220,24 +238,27 @@ export class Calendar {
   }
   // A day's words as lines, and how tall they make it.
   widthOf = ({ room, narrow }) => room - (narrow ? 0 : LABEL);
-  isDone = (was, day, at) => was?.of === day && was.wide === this.widthOf(at);
+  wordsOf = (at) => this.widthOf(at) - (at.beside ? HOURS_WIDE + BESIDE : 0);
+  isDone = (was, day, at) => was?.of === day && was.room === at.room;
   say(day, at) {
     const was = this.said.get(day.day),
-      wide = this.widthOf(at);
+      wide = this.wordsOf(at),
+      first = at.beside ? 12 : OVER;
     if (this.isDone(was, day, at)) return was;
     const any = day.bars.length > 0 || day.loose.length > 0 || Boolean(day.says),
       lead = wordLines(
         day.says || (any ? "Nothing shipped" : day.isLogged ? "Nothing ran" : "Nothing was logged yet"),
         LEAD,
         wide - ICON - 12,
-        at.narrow ? LEAD_MOST + 1 : LEAD_MOST,
+        at.narrow || at.beside ? LEAD_MOST + 1 : LEAD_MOST,
       ),
       whole = day.things.slice(0, THINGS),
-      things = whole.map((title) => fitting(lengthsOf({ kind: "shipped" }, title), wide)),
+      // Ends where a phrase does, and anywhere when that's still too long, or a link would run on under the hours.
+      things = whole.map((title) => wordLines(fitting(lengthsOf({ kind: "shipped" }, title), wide), TEXT, wide, 1)[0]),
       counts = countsOf(day),
       one = {
         of: day,
-        wide,
+        room: at.room,
         lead,
         things,
         counts,
@@ -248,7 +269,7 @@ export class Calendar {
           [lead.at(-1).endsWith("…"), day.says],
           ...things.map((words, i) => [words !== whole[i], whole[i]]),
         ].flatMap(([isCut, words]) => (isCut ? [words] : [])),
-        over: OVER + (at.narrow ? LEAD_LINE : 0),
+        over: first + (at.narrow ? LEAD_LINE : 0),
       };
     one.tall =
       one.over +
@@ -256,7 +277,7 @@ export class Calendar {
       (things.length ? 3 + things.length * THING_LINE : 0) +
       (counts ? 3 + COUNT_LINE : 0) +
       UNDER;
-    if (!at.narrow) one.tall = Math.max(one.tall, OVER + LEAD_LINE + COUNT_LINE + UNDER);
+    if (!at.narrow) one.tall = Math.max(one.tall, first + LEAD_LINE + COUNT_LINE + UNDER);
     this.said.set(day.day, one);
     return one;
   }
@@ -283,7 +304,7 @@ export class Calendar {
         ]),
         all.dots.map(({ kind, left }) => `${kind}${left}`),
       ]),
-      one = { ...all, of: day, wide, is, stamp: was?.is === is ? was.stamp : ++this.stamp };
+      one = { ...all, of: day, room: at.room, is, stamp: was?.is === is ? was.stamp : ++this.stamp };
     this.laid.set(day.day, one);
     return one;
   }
@@ -330,7 +351,7 @@ export class Calendar {
         this.end = end >= midnight(Date.now()) ? null : end;
         this.cards.reset();
         this.near.clear();
-        this.opened = null;
+        this.opened = this.keyed = null;
         this.work();
       } finally {
         if (this.turning === began) this.turning = null;
@@ -370,7 +391,7 @@ export class Calendar {
   // The page's own draw says it each time, so the week is laid out at the press that asks for it. A week stands in the page's own column, under its name.
   size(layout) {
     const { left, column } = layout;
-    this.at = { ...layout, narrow: column < NARROW, room: column, side: left };
+    this.at = { ...layout, narrow: column < NARROW, beside: column >= BOTH_FROM, room: column, side: left };
   }
   draw(t, layout, { shows, away }, cx) {
     const { left, column, tight, top } = layout,
@@ -379,7 +400,8 @@ export class Calendar {
       { room } = at;
     if (month) this.month.fill(cx);
     else this.tick(cx, () => shows() && !away);
-    const { over, rows } = month ? this.month.draw(t, at, cx) : this.drawWeek(t, at, cx);
+    const { over, rows, waits = false } = month ? this.month.draw(t, at, cx) : this.drawWeek(t, at, cx);
+    this.waits.look(waits, cx);
     return v_flex()
       .size_full()
       .child(
@@ -413,22 +435,26 @@ export class Calendar {
           .children(over),
       )
       .child(
-        div()
-          .relative()
-          .flex_1()
-          .min_h(0)
-          .child(
-            v_flex()
-              .id("activity-calendar")
-              .size_full()
-              .overflow_y_scroll()
-              .track_scroll(this.scroll)
-              .on_scroll_wheel((_e, cx) => this.cards.hide(cx))
-              .pl(at.side)
-              .children(rows)
-              .child(div().h(48).flex_none()), // Padding on what scrolls would count twice.
-          )
-          .children(scrollBar(t, "activity-calendar", this.scroll)),
+        this.waits.over(
+          "activity-calendar-wait",
+          div()
+            .relative()
+            .flex_1()
+            .min_h(0)
+            .child(
+              v_flex()
+                .id("activity-calendar")
+                .size_full()
+                .overflow_y_scroll()
+                .track_scroll(this.scroll)
+                .on_scroll_wheel((_e, cx) => this.cards.hide(cx))
+                .pl(at.side)
+                .children(rows)
+                .child(div().h(48).flex_none()), // Padding on what scrolls would count twice.
+            )
+            .children(scrollBar(t, "activity-calendar", this.scroll)),
+          () => weekBars(t, at),
+        ),
       );
   }
 
@@ -489,7 +515,8 @@ export class Calendar {
             (day.day !== this.opened || this.isDone(this.laid.get(day.day), day, at)),
         ),
     );
-    if (!made?.days.every(({ day }) => this.said.has(day))) return { over: [], rows: [] };
+    this.places.clear();
+    if (!made?.days.every(({ day }) => this.said.has(day))) return { over: [], rows: [], waits: true };
     const { days, now } = made,
       side = at.narrow ? 0 : LABEL,
       wide = this.widthOf(at);
@@ -503,14 +530,24 @@ export class Calendar {
             .child(`Nothing ran ${only() ? `in ${only()} ` : ""}in these seven days.`),
         ],
       };
-    const today = midnight(Date.now()),
+    this.theme = t; // For a key, which comes with none.
+    const { beside } = at,
+      hoursAt = at.room - HOURS_WIDE,
+      today = midnight(Date.now()),
+      under = new Map(),
       rows = days.flatMap((day) => {
         const said = this.said.get(day.day),
           id = `activity-ran-${day.day}`,
           open = this.opened === day.day,
-          press = (cx) => this.unfold(t, day.day, cx), // The page moves what unfolds, and not the row.
+          keyed = this.keyed === day.day,
+          press = (cx) => {
+            this.keyed = null; // Your pointer is on it now.
+            this.unfold(t, day.day, cx);
+          }, // The page moves what unfolds, and not the row.
           strip = stripOf(day, now),
           name = nameOf(day.start, today);
+        const ran = t.motion.folded(id, open && this.laid.has(day.day), () => this.ran(t, day, { side, wide, now }));
+        under.set(day.day, ran.length);
         return [
           div()
             .relative()
@@ -521,9 +558,10 @@ export class Calendar {
               this.page.views.row(
                 t,
                 `week-${day.day}`,
-                (t) => this.day(t, day, said, strip, { ...at, side, wide, open, press, name }),
+                (t) => this.day(t, day, said, strip, { ...at, side, wide, hoursAt, open, keyed, press, name }),
                 {
                   look: JSON.stringify([
+                    said.over, // A page made narrower draws once with the old one, and the words can come out the same.
                     said.lead,
                     said.things,
                     said.counts,
@@ -532,16 +570,86 @@ export class Calendar {
                     strip,
                     at.room,
                     open,
+                    keyed,
                     name,
                   ]),
                   tall: said.tall,
                 },
               ),
+            )
+            .when(beside && said.opens, (el) =>
+              el.child(
+                this.page.views.part(
+                  t,
+                  `week-${day.day}-hour`,
+                  (t) => this.hourTips(t, day, now),
+                  div().absolute().left(hoursAt).top(said.over).w(HOURS_WIDE).h(LEAD_LINE),
+                  { look: strip.map(({ to, level }) => `${to}/${level}`).join() },
+                ),
+              ),
             ),
-          ...t.motion.folded(id, open && this.laid.has(day.day), () => this.ran(t, day, { side, wide, now })),
+          ...ran,
         ];
       });
-    return { over: this.hours(t, { side, wide, every: 6 }), rows };
+    // What's open stands between the days.
+    let place = 0;
+    for (const { day } of days) {
+      this.places.set(day, place);
+      place += 1 + under.get(day);
+    }
+    return {
+      over: beside
+        ? this.hours(t, { side: hoursAt, wide: 24 * HOUR, every: 12 })
+        : this.hours(t, { side, wide, every: 6 }),
+      rows,
+    };
+  }
+  // Resting on an hour says how many sessions ran in it. They're all there from the start: one made as the pointer came would miss a pointer
+  // that stops on it, since Herdr says nothing of one that holds still.
+  hourTips(t, day, now) {
+    return div()
+      .id(`hours-${day.day}`)
+      .relative()
+      .size_full()
+      .children(
+        Array.from({ length: 24 }, (_, hour) => {
+          const id = `hour-${day.day}-${hour}`,
+            ran = ranIn(day, hour),
+            ahead = new Date(day.start).setHours(hour) > now;
+          return div()
+            .id(id)
+            .absolute()
+            .left(hour * HOUR)
+            .top(0)
+            .w(HOUR)
+            .h(LEAD_LINE)
+            .map(
+              tipOn(t, id, {
+                title: `${hourWords(hour)} to ${hourWords((hour + 1) % 24)}`,
+                under: ahead ? "Still to come" : ran ? `${count(ran, "session")} ran` : "Nothing ran",
+              }),
+            );
+        }),
+      );
+  }
+  // The arrows go from day to day and Enter opens the one they're on, while the page has the keyboard. Says whether it was one of those.
+  key({ key: plain, keystroke = plain, is_held: isHeld }, cx) {
+    const key = keystroke; // With what's held down beside it, so Ctrl and an arrow is another's.
+    if (this.view !== "week" || !this.made) return false;
+    const { days } = this.made,
+      on = days.findIndex(({ day }) => day === this.keyed);
+    if (key === "enter" || key === "space") {
+      if (on < 0 || !this.said.get(this.keyed)?.opens) return false;
+      if (!isHeld) this.unfold(this.theme, this.keyed, cx);
+      return true;
+    }
+    if (key !== "up" && key !== "down") return false;
+    const next = on < 0 ? (key === "down" ? 0 : days.length - 1) : on + (key === "down" ? 1 : -1);
+    if (!days[next]) return on >= 0;
+    if (!this.places.has(days[next].day)) return false; // Nothing is drawn yet, or nothing ran.
+    this.keyed = days[next].day;
+    this.scroll.scroll_to_item(this.places.get(this.keyed));
+    return true;
   }
   // The names of the hours, and over the line at now a pill with the time.
   hours(t, { side, wide, every, line = null, now }) {
@@ -584,10 +692,18 @@ export class Calendar {
     ];
   }
   // A day at rest: its strip, its name, and what it was about.
-  day(t, { day, start }, said, strip, { side, wide, room, narrow, open, press, name }) {
+  day(t, { day, start }, said, strip, { side, wide, room, narrow, beside, hoursAt, open, keyed, press, name }) {
     const { lead, things, counts, quiet, opens, cut, over, tall } = said,
       id = `activity-day-${day}`,
       px = (hour) => Math.round((hour * wide) / 24),
+      // Beside the words each hour is a mark of its own, and over them they run on in one line.
+      marks = ({ from, to }) =>
+        beside
+          ? Array.from({ length: to - from }, (_, i) => ({
+              ...{ x: hoursAt + (from + i) * HOUR, y: over + (LEAD_LINE - HOUR_TALL) / 2 },
+              ...{ w: HOUR - HOUR_GAP, h: HOUR_TALL, r: 1 },
+            }))
+          : [{ x: side + px(from), y: 0, w: px(to) - px(from), h: STRIP }],
       line = (words, size, tall, color) =>
         div().text_size(size).line_height(`${tall}px`).text_color(color).whitespace_nowrap().child(words);
     const words = v_flex()
@@ -596,25 +712,15 @@ export class Calendar {
       .top(over - 6)
       .w(wide + 2 * REACH)
       .px(REACH)
+      .when(beside, (el) => el.pr(REACH + HOURS_WIDE + BESIDE))
+      .when(keyed, (el) => el.bg(t.hover))
+      .rounded(6)
       .py(6);
     return div()
       .relative()
       .w(room)
       .h(tall)
-      .children(
-        [null, ...STRENGTH.keys()].flatMap((level) => {
-          const some = strip.filter((piece) => piece.level === level);
-          return some.length
-            ? [
-                boxes(
-                  some.map(({ from, to }) => ({ x: side + px(from), y: 0, w: px(to) - px(from), h: STRIP })),
-                  mix(t.background, t.foreground, level === null ? AHEAD : STRENGTH[level]),
-                ),
-              ]
-            : [];
-        }),
-      )
-      .child(this.name(t, { day, start, name }, narrow))
+      .child(this.name(t, { day, start, name }, narrow, over))
       .child(
         (opens
           ? lit(t, id, words, { radius: 6 })
@@ -622,43 +728,63 @@ export class Calendar {
               .on_click(() => this.page.onPage((cx) => press(cx)))
           : words
         )
-          .children(
-            lead.map((words, i) =>
-              h_flex()
-                .h(LEAD_LINE)
-                .justify_between()
-                .items_center()
-                .child(
-                  line(words, LEAD, LEAD_LINE, quiet ? t.dim : t.foreground).when(!quiet, (el) => el.font_medium()),
-                )
-                .when(opens && i === 0, (el) =>
-                  el.child(open ? foldArrow(t, id, open) : shy(t, id, foldArrow(t, id, open))),
+          // The strip beside them has a tooltip of its own.
+          .child(
+            v_flex()
+              .relative()
+              .w_full()
+              .children(
+                lead.map((words, i) =>
+                  h_flex()
+                    .h(LEAD_LINE)
+                    .justify_between()
+                    .items_center()
+                    .child(
+                      line(words, LEAD, LEAD_LINE, quiet ? t.dim : t.foreground).when(!quiet, (el) => el.font_medium()),
+                    )
+                    .when(opens && i === 0, (el) => el.child(foldArrow(t, id, open).text_color(lookOf(t).faint))),
                 ),
-            ),
-          )
-          .when(things.length > 0, (el) =>
-            el.child(
-              v_flex()
-                .pt(3)
-                .children(things.map((words) => line(words, TEXT, THING_LINE, t.muted))),
-            ),
-          )
-          .when(Boolean(counts), (el) =>
-            el.child(
-              div()
-                .pt(3)
-                .child(line(counts, SMALL, COUNT_LINE, t.dim)),
-            ),
-          )
-          .map(tipOn(t, id, cut.join("\n"))),
+              )
+              .when(things.length > 0, (el) =>
+                el.child(
+                  v_flex()
+                    .pt(3)
+                    .children(things.map((words) => line(words, TEXT, THING_LINE, t.muted))),
+                ),
+              )
+              .when(Boolean(counts), (el) =>
+                el.child(
+                  div()
+                    .pt(3)
+                    .child(line(counts, SMALL, COUNT_LINE, t.dim)),
+                ),
+              )
+              .map(
+                tipOn(
+                  t,
+                  id,
+                  opens
+                    ? { title: open ? "Hide who worked when" : "Show who worked when", under: cut }
+                    : cut.join("\n"),
+                ),
+              ),
+          ),
+      )
+      .children(
+        [null, ...STRENGTH.keys()].flatMap((level) => {
+          const some = strip.filter((piece) => piece.level === level);
+          return some.length
+            ? [boxes(some.flatMap(marks), seeThrough(t.foreground, level === null ? AHEAD : STRENGTH[level]))]
+            : [];
+        }),
       );
   }
-  name(t, { day, start, name }, narrow) {
+  name(t, { day, start, name }, narrow, over) {
     const [month, number] = longDay(start).split(", ")[1].split(" ");
     return lit(t, `activity-on-${day}`, narrow ? h_flex().gap(8).items_baseline() : v_flex(), { radius: 6 })
       .absolute()
       .left(-8)
-      .top(OVER - (narrow ? 7 : 6))
+      .top(narrow ? over - LEAD_LINE - 7 : over - 6)
       .px(8)
       .py(narrow ? 1 : 6)
       .cursor_pointer()
@@ -848,6 +974,41 @@ export class Calendar {
       .child(this.cards.card(id, t, el, () => (dot ? dotCard(t, it) : barCard(t, it)), { below: true }));
   }
 }
+
+// The week before it's worked out: each day's name, its sentence, and what's under that, where they'll be.
+const LEADS = [330, 280, 350, 260, 310, 290, 240];
+const weekBars = (t, { side, narrow, beside, room }) =>
+  v_flex()
+    .pl(side)
+    .children(
+      LEADS.map((lead, i) =>
+        fainter(h_flex(), i)
+          .w(room)
+          .pt(beside ? 12 : OVER)
+          .pb(UNDER)
+          .items_start()
+          .children(
+            narrow
+              ? []
+              : [
+                  div()
+                    .w(LABEL)
+                    .flex_none()
+                    .child(bar(t, 64, 14, LEAD_LINE)),
+                ],
+          )
+          .child(
+            v_flex()
+              .flex_1()
+              .min_w(0)
+              .child(bar(t, lead, LEAD, LEAD_LINE))
+              .child(bar(t, lead - 70, TEXT, THING_LINE))
+              .child(bar(t, lead - 40, TEXT, THING_LINE))
+              .child(bar(t, 180, SMALL, COUNT_LINE)),
+          )
+          .children(beside ? [bar(t, HOURS_WIDE, SMALL, LEAD_LINE).flex_none()] : []),
+      ),
+    );
 
 const isToday = ({ start }) => start === midnight(Date.now());
 const legend = (t, el) =>

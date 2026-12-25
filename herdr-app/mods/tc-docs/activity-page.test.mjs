@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { hush } from "../../shared/quiet.js";
 import { keepRows } from "../../test/kept-rows.mjs";
 import { host, loadMod, find, findAll, kids, nested, seen, text, style, theme } from "../../test/fake-host.mjs";
+import { textPx } from "../../shared/lines.js";
 import { dress } from "../../shared/look.js";
 import { tempFolder } from "../../test/temp-folder.mjs";
 
@@ -1342,6 +1343,134 @@ test("one day of the week is open at a time, and it's drawn again only when some
   assert.equal(calendar.opened, dayName(2));
   await page.click(`activity-day-${dayName(2)}`);
   assert.equal(calendar.opened, null);
+});
+
+test("a day of the week has its hours at its right, or over it where there's no room, and the keys go from day to day", async () => {
+  const page = await open([worked("glow", 1, -60, 0), worked("nav", 1, -30, 30)]);
+  page.docs.showPage("activity", page.cx);
+  await page.click("activity-view-week");
+  page.draw();
+  const { calendar } = page.docs.activity,
+    press = (key) => page.docs.key({ key, keystroke: key }, { ...page.cx, stop_propagation() {} });
+  page.docs.handle.is_focused = () => true;
+  assert.ok(calendar.at.beside);
+  assert.ok(page.at(`hours-${dayName(1)}`), "resting on an hour says who ran");
+  press("down");
+  assert.equal(calendar.keyed, dayName(0));
+  press("down");
+  press("enter");
+  page.draw();
+  assert.deepEqual([calendar.keyed, calendar.opened], [dayName(1), dayName(1)]);
+  press("enter");
+  assert.equal(calendar.opened, null);
+  await page.click(`activity-day-${dayName(1)}`);
+  assert.deepEqual([calendar.keyed, calendar.opened], [null, dayName(1)], "a press by hand takes the mark off");
+});
+
+test("the week's keys are only the week's, and only while the page has the keyboard", async () => {
+  const page = await open([worked("glow", 1, -60, 0)]);
+  page.docs.showPage("activity", page.cx);
+  const { calendar } = page.docs.activity,
+    press = (key, more) => page.docs.key({ key, keystroke: key, ...more }, { ...page.cx, stop_propagation() {} });
+  let hasKeys = true;
+  page.docs.handle.is_focused = () => hasKeys;
+  press("down");
+  assert.equal(calendar.keyed, null, "the day's list has no such keys");
+  await page.click("activity-view-week");
+  page.draw();
+  press("down", { keystroke: "ctrl-down" });
+  hasKeys = false;
+  press("down");
+  assert.equal(calendar.keyed, null, "nor does Ctrl and an arrow, or one typed elsewhere");
+  hasKeys = true;
+  press("down");
+  press("down");
+  press("enter");
+  for (let i = 0; i < 3; i++) press("enter", { is_held: true });
+  assert.equal(calendar.opened, dayName(1), "a held key opens it once");
+  await page.click("activity-view-month");
+  await page.click("activity-view-week");
+  assert.deepEqual([calendar.keyed, calendar.opened], [null, null], "and it comes back with no day lit");
+});
+
+test("a week that nothing ran in takes no arrow keys", async () => {
+  const page = await open([worked("glow", 20, -60, 0)]);
+  page.docs.showPage("activity", page.cx);
+  await page.click("activity-view-week");
+  page.docs.handle.is_focused = () => true;
+  const press = () => page.docs.key({ key: "down", keystroke: "down" }, { ...page.cx, stop_propagation() {} });
+  press();
+  page.draw();
+  press();
+  assert.equal(page.docs.activity.calendar.keyed, null);
+});
+
+test("an hour of the week says who ran, that nothing did, or that it's still to come", async () => {
+  const page = await open([worked("glow", 1, -60, 0), worked("nav", 1, -30, 30)]);
+  page.docs.showPage("activity", page.cx);
+  await page.click("activity-view-week");
+  page.draw();
+  const { calendar } = page.docs.activity,
+    day = calendar.made.days[1],
+    said = (now) => {
+      const strip = calendar.hourTips(calendar.theme, day, now);
+      return findAll(strip, (n) => n.tip || style(n, "accessibility_label"))
+        .map((n) => n.tip ?? style(n, "accessibility_label"))
+        .join("\n");
+    },
+    after = said(day.start + 48 * 3600000),
+    before = said(day.start - 1);
+  assert.match(after, /2 sessions ran/);
+  assert.match(after, /Nothing ran/);
+  assert.doesNotMatch(after, /Still to come/);
+  assert.match(before, /Still to come/);
+  assert.doesNotMatch(before, /ran/);
+});
+
+test("the week has bars where its days will be until it's worked out", async () => {
+  const page = await open([worked("glow", 1, -60, 0)]);
+  page.docs.showPage("activity", page.cx);
+  await page.click("activity-view-week");
+  page.draw();
+  const { calendar } = page.docs.activity;
+  assert.equal(calendar.waits.waiting, false);
+  const { work } = calendar;
+  calendar.work = () => {};
+  calendar.said.clear();
+  page.draw();
+  assert.equal(calendar.waits.waiting, true);
+  calendar.work = work;
+  calendar.work();
+  page.draw();
+  assert.equal(calendar.waits.waiting, false);
+});
+
+test("a day of the week keeps room for its name on a page made narrow, however its words come out", async () => {
+  const page = await open([worked("glow", 1, -60, 0)]);
+  page.docs.showPage("activity", page.cx);
+  await page.click("activity-view-week");
+  page.draw();
+  const { calendar, views } = page.docs.activity,
+    day = calendar.made.days[1],
+    looks = [],
+    { row } = views;
+  views.row = function (t, id, draw, how) {
+    if (id === `week-${day.day}`) looks.push(how.look);
+    return row.call(this, t, id, draw, how);
+  };
+  page.draw();
+  const { over } = calendar.said.get(day.day);
+  calendar.said.get(day.day).over = over + 22;
+  page.draw();
+  assert.notEqual(looks.at(-1), looks[0], "it's drawn again where only its place changed");
+  const link = "https://github.com/northwind/a-very-long-repository-name/pull/12840#discussion_r1987654321",
+    at = { room: 640, narrow: false, beside: true },
+    [cut] = calendar.say({ ...day, things: [link] }, at).things;
+  assert.ok(textPx(cut, 13) <= calendar.wordsOf(at), "a line with nowhere to break ends before the hours");
+  // As wide for its words either way: a day's name stands beside them on one page and over them on the other.
+  const beside = calendar.say(day, { room: 620, narrow: false, beside: true }).over,
+    narrow = calendar.say(day, { room: 620 - 112, narrow: true, beside: false }).over;
+  assert.ok(narrow > beside);
 });
 
 test("a day of the week says the same as the month does, with the next things under it and one quiet count", async () => {

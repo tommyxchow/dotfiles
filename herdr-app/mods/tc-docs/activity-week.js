@@ -114,6 +114,12 @@ export function stripOf({ start, busy }, now) {
   }
   return pieces;
 }
+// How many sessions ran at some time in an hour of a day, however short.
+export const ranIn = ({ start, bars }, hour) =>
+  bars.filter(({ since, until }) => {
+    const from = Math.min(hourOf(since, start), HOURS - LEAST_LONG);
+    return from < hour + 1 && Math.max(hourOf(until, start), from + LEAST_LONG) > hour;
+  }).length;
 // What a day came to, in a few quiet words.
 export const countsOf = ({ shipped, wrong, decided }) =>
   [shipped && `${shipped} shipped`, wrong && `${wrong} went wrong`, decided && `you decided ${decided}`]

@@ -2,7 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { loadMod } from "../../test/fake-host.mjs";
 
-const { DAYS, countsOf, dayIn, later, stripOf, under, weekOf, weekWords } = await loadMod("tc-docs/activity-week.js");
+const { DAYS, countsOf, dayIn, later, ranIn, stripOf, under, weekOf, weekWords } =
+  await loadMod("tc-docs/activity-week.js");
 const at = (d, h = 0, m = 0) => new Date(2026, 11, d, h, m).getTime();
 const NOW = at(24, 15);
 const close = (by, when, began) => ({ closed: true, by, session: `s-${by}`, at: when, began });
@@ -180,6 +181,12 @@ test("a day's strip is stronger where more were at work, and an hour still ahead
     { from: 16, to: 24, level: null },
   ]);
   assert.equal(stripOf(days[1], NOW)[1].level, 1, "one the log has a single word of still shows");
+  assert.deepEqual(
+    [9, 10, 11, 12, 13].map((hour) => ranIn(days[0], hour)),
+    [0, 5, 1, 1, 0],
+    "and an hour says how many ran in it",
+  );
+  assert.equal(ranIn(days[1], 9), 1);
 });
 
 test("a day counts what shipped, what went wrong and what was decided, and says nothing of what there was none of", () => {

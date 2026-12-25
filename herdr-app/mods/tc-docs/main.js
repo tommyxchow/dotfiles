@@ -3862,6 +3862,14 @@ export default class Docs extends View {
       this.activity.finder.isOpen(this.activity.finding, this.activity.query)
     )
       this.activity.clear(cx);
+    else if (
+      !this.zoomed &&
+      this.here() === ACTIVITY &&
+      this.handle.is_focused() &&
+      this.activity.calendar.key(e, cx)
+    ) {
+      /* it went to another day, or opened one */
+    }
     // Zoomed in, they move the picture instead.
     else if (this.zoomed?.set && !this.zoomed.pans() && ["left", "right"].includes(e.keystroke ?? e.key))
       this.stepImage(e.key === "left" ? -1 : 1, cx);
