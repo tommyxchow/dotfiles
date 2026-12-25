@@ -37,16 +37,32 @@ export async function githubTests(
   const began = Date.now(),
     git = (...args) => run("git", args, { cwd, env: QUIET, timeout: limits.all });
   let branch, runId, over, key;
+  // An account gets 5,000 answers an hour, which every session shares. One that's still the same doesn't count.
+  const known = new Map();
 
   const ask = async (at, { method = "GET", body, as = "json" } = {}) => {
+    const before = method === "GET" && known.get(at);
     const answer = await fetch(`${api}/repos/${REPO}/${at}`, {
       method,
       body: body && JSON.stringify(body),
-      headers: { authorization: `Bearer ${key}`, accept: "application/vnd.github+json" },
+      headers: {
+        authorization: `Bearer ${key}`,
+        accept: "application/vnd.github+json",
+        ...(before && { "if-none-match": before.tag }),
+      },
       signal: AbortSignal.timeout(limits.answer / 2),
     });
+    if (before && answer.status === 304) return before.said;
+    if (!answer.ok && answer.headers.get("x-ratelimit-remaining") === "0")
+      throw new RunHere(
+        `GitHub takes no more requests from this account until ${clock(answer.headers.get("x-ratelimit-reset"))}`,
+      );
     if (!answer.ok) throw Object.assign(new Error(`GitHub said ${answer.status}`), { status: answer.status });
-    return answer.status === 204 ? null : answer[as]();
+    if (answer.status === 204) return null;
+    const said = await answer[as](),
+      tag = answer.headers.get("etag");
+    if (method === "GET" && as === "json" && tag) known.set(at, { tag, said });
+    return said;
   };
   // Nothing here waits for what these answer: a branch that stays behind is deleted by a later run.
   const leave = () =>
@@ -63,34 +79,40 @@ export async function githubTests(
       short = sha.slice(0, 7);
     // At the same time, since starting a program takes half a second on a full PC. Nothing is sent before all of them are through.
     const [edits, base, signedIn, leaks] = await Promise.all([
-      git("status", "--porcelain"),
-      git("merge-base", "origin/main", sha),
+      twice(() => git("status", "--porcelain")),
+      twice(() => git("merge-base", "origin/main", sha)),
       token().then(
         async (its) => {
           key = its;
-          return { full: await inLine(ask, limits).catch(() => false) };
+          // Told of after what the leak check found, which counts for more.
+          return { refused: await inLine(ask, limits).catch((error) => (error instanceof RunHere ? error : null)) };
         },
         () => null,
       ),
       // The pre-push hook does this again where it's installed. A clone without it isn't a way round.
-      run(process.execPath, [path.join(top, "bin", "leak-check.mjs"), "commits", sha, "--not", "--remotes=origin"], {
-        cwd,
-      }).then(
-        () => null,
-        (error) => error,
+      twice(() =>
+        run(process.execPath, [path.join(top, "bin", "leak-check.mjs"), "commits", sha, "--not", "--remotes=origin"], {
+          cwd,
+        }).then(
+          () => null,
+          (error) => {
+            if (error.code === 1 && error.stdout) return error;
+            throw new RunHere(
+              `the leak check couldn't run (${lastLine(error.stderr) || error.message}), so nothing was sent`,
+            );
+          },
+        ),
       ),
-      untracked(git),
     ]);
     if (edits.trim()) throw new RunHere("there are edits that aren't committed, and those never leave this computer");
-    if (leaks && (leaks.code !== 1 || !leaks.stdout))
-      throw new RunHere("the leak check couldn't run, so nothing was sent");
     if (leaks) {
       say(leaks.stdout.trimEnd());
       say(`github-tests: nothing was sent and no test ran. Reword or drop what the leak check found in ${short}.`);
       return 1;
     }
     if (!signedIn) throw new RunHere("gh isn't signed in");
-    if (signedIn.full) throw new RunHere("other runs are waiting for GitHub's computers already");
+    if (signedIn.refused) throw signedIn.refused;
+    await untracked(git); // On its own, since it can write the settings that every check above reads.
 
     branch = `${UNDER}${Math.floor(began / SECOND)}-${randomBytes(4).toString("hex")}-${short}`;
     const pushed = await git("push", "-q", "--no-follow-tags", "origin", `${sha}:refs/heads/${branch}`).catch(
@@ -114,8 +136,14 @@ export async function githubTests(
     if (!failed.length && broken.length)
       throw new RunHere(`GitHub didn't finish ${broken.map((job) => job.name).join(" and ")}`);
 
-    const [said] = await Promise.all([Promise.all(jobs.map((job) => logOf(ask, job, limits))), leave()]);
+    const [said] = await Promise.all([
+      Promise.all(jobs.map((job) => logOf(ask, job, limits).catch((error) => error))),
+      leave(),
+    ]);
     branch = null;
+    // Refused, a pass still stands, but nobody would see what failed.
+    const refused = failed.length && said.find((one) => one instanceof RunHere);
+    if (refused) throw refused;
     for (const [i, job] of jobs.entries())
       if (failed.includes(job)) say(said[i] ?? `github-tests: what ${job.name} said couldn't be read: ${job.html_url}`);
     const took = `in ${Math.round((Date.now() - began) / SECOND)}s`,
@@ -153,11 +181,12 @@ async function untracked(git) {
     await git("update-ref", "-d", ref).catch(() => {});
 }
 
-// Whether a run that wants the same 20 computers has waited as long as this one would. GitHub calls a run queued for a while after
+// Gives up when a run that wants the same 20 computers has waited as long as this one would. GitHub calls a run queued for a while after
 // its parts have started, and a Mac's waits for a Mac.
 async function inLine(ask, limits) {
   const { workflow_runs: runs } = await ask("actions/runs?status=queued&per_page=30");
-  return runs.some((run) => run.name !== "mac" && Date.now() - Date.parse(run.created_at) > limits.computer);
+  if (runs.some((run) => run.name !== "mac" && Date.now() - Date.parse(run.created_at) > limits.computer))
+    throw new RunHere("other runs are waiting for GitHub's computers already");
 }
 
 // The branch can take GitHub a moment to know everywhere.
@@ -169,6 +198,7 @@ async function start(ask, ref, inputs, limits) {
         body: { ref, inputs, return_run_details: true },
       });
     } catch (error) {
+      if (error instanceof RunHere) throw error;
       // With no word back it may have started, so it isn't asked again.
       if (tries === 4 || !(error.status === 422 || error.status >= 500))
         throw new RunHere(`GitHub didn't start the tests (${error.message})`);
@@ -187,7 +217,8 @@ async function finished(ask, id, limits, began) {
     try {
       ({ jobs } = await ask(`actions/runs/${id}/jobs?per_page=100`));
       heard = now;
-    } catch {
+    } catch (error) {
+      if (error instanceof RunHere) throw error;
       if (now - heard > limits.answer) throw new RunHere("GitHub stopped answering");
       continue;
     }
@@ -214,7 +245,8 @@ async function logOf(ask, job, limits) {
         from = lines.indexOf("::endgroup::", step) + 1,
         to = lines.findIndex((line, i) => i > from && /^(Post job cleanup\.|::group::Run :)$/.test(line));
       if (step >= 0 && to > 0) return lines.slice(from, to).join("\n");
-    } catch {
+    } catch (error) {
+      if (error instanceof RunHere) throw error;
       await sleep(limits.poll); // It can come a moment after the job is over.
     }
   return null;
@@ -242,6 +274,13 @@ const run = (command, args, options) =>
       error ? fail(Object.assign(error, { stdout, stderr })) : done(stdout),
     ),
   );
+const clock = (seconds) =>
+  new Date(seconds * SECOND)
+    .toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" })
+    .replace(/\s/, "")
+    .toLowerCase();
+// On Windows Git can't read a clone's settings in the moment another session writes them.
+const twice = (check) => check().catch(check);
 const lastLine = (text = "") => text.trim().split("\n").at(-1);
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 // Never stopped halfway: gh can be renewing the sign-in, and that would sign Tommy out.

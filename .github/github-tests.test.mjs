@@ -1,7 +1,7 @@
 // Tests for github-tests.mjs, with real Git and a stand-in for GitHub. Run: node --test .github/github-tests.test.mjs
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { test } from "node:test";
@@ -61,7 +61,7 @@ async function setUp(
   const home = join(root, String(++made)),
     bare = `${home}/${at}`,
     mine = join(home, "mine"),
-    seen = { runs: [], cancelled: 0, down: false, queued: [] };
+    seen = { runs: [], cancelled: 0, down: false, queued: [], paid: 0, free: 0, spent: null };
   mkdirSync(bare, { recursive: true });
   git(bare, "init", "-q", "--bare", "-b", "main");
   git(home, "clone", "-q", bare, mine);
@@ -79,6 +79,10 @@ async function setUp(
     let text = "";
     for await (const some of request) text += some;
     if (seen.down) return request.socket.destroy();
+    if (seen.spent) {
+      response.setHeader("x-ratelimit-remaining", "0").setHeader("x-ratelimit-reset", String(seen.spent / 1000));
+      return reply(403, { message: "API rate limit exceeded" });
+    }
     if (at.endsWith("/dispatches")) {
       const { ref, inputs } = JSON.parse(text);
       seen.runs.push({ ref, ...inputs, sha: git(bare, "rev-parse", ref) });
@@ -87,7 +91,11 @@ async function setUp(
     }
     if (at.startsWith("actions/runs?status=queued")) return reply(200, { workflow_runs: seen.queued });
     if (at.endsWith("/cancel")) return reply(202, { cancelled: ++seen.cancelled });
-    if (at.includes("/jobs?"))
+    if (at.includes("/jobs?")) {
+      const tag = `W/"${parts.map((part) => part.status)}"`;
+      response.setHeader("etag", tag);
+      if (request.headers["if-none-match"] === tag) return reply(304, void seen.free++);
+      seen.paid++;
       return reply(200, {
         jobs: parts.map((part, i) => ({
           id: i,
@@ -97,6 +105,11 @@ async function setUp(
           steps: [{ name: "every test passed", conclusion: part.red || part.conclusion ? "skipped" : "success" }],
         })),
       });
+    }
+    if (at.endsWith("/logs") && seen.spentAtLogs) {
+      response.setHeader("x-ratelimit-remaining", "0").setHeader("x-ratelimit-reset", "1798180920");
+      return reply(403);
+    }
     if (at.endsWith("/logs")) return reply(200, log(parts[Number(at.split("/")[2])].said));
     if (at.startsWith("git/matching-refs/"))
       return reply(
@@ -239,6 +252,63 @@ test("with other runs in line for a computer nothing is sent, but one just made 
   const { code, out } = await go();
   assert.equal(code, 75);
   assert.match(out, /other runs are waiting for GitHub's computers already/);
+  assert.equal(seen.runs.length, 1);
+});
+
+test("GitHub is asked again and again, but only a new answer counts toward the hour's limit", async (t) => {
+  const slow = { ...passed, status: "in_progress" },
+    { go, seen } = await setUp(t, {
+      parts: [passed, slow],
+      during: () => void setTimeout(() => (slow.status = "completed"), 1000),
+    });
+  assert.equal((await go()).code, 0);
+  assert.equal(seen.paid, 2);
+  assert.ok(seen.free > 2, String(seen.free));
+});
+
+test("with the hour's limit used up nothing is sent, and it says until when", async (t) => {
+  const { go, seen, left } = await setUp(t);
+  seen.spent = new Date(2026, 11, 24, 22, 42).getTime();
+  const { code, out } = await go();
+  assert.equal(code, 75);
+  assert.match(out, /GitHub takes no more requests from this account until 10:42pm, so the tests run on this computer/);
+  assert.equal(left(), "main", "no branch was made, which couldn't have been deleted");
+});
+
+test("with the limit used up a private word is still told of", async (t) => {
+  const { mine, go, seen } = await setUp(t);
+  commit(mine, "notes", "for Quuxcorp");
+  seen.spent = Date.now();
+  const { code, out } = await go();
+  assert.equal(code, 1);
+  assert.match(out, /denylisted name: Quuxcorp/);
+});
+
+test("when the limit runs out before the logs, a failing test runs here to be seen, and a pass stands", async (t) => {
+  const { go, seen } = await setUp(t, { parts: [passed, red] });
+  seen.spentAtLogs = true;
+  const { code, out } = await go();
+  assert.equal(code, 75, out);
+  assert.match(out, /takes no more requests/);
+  const fine = await setUp(t);
+  fine.seen.spentAtLogs = true;
+  assert.equal((await fine.go()).code, 0);
+});
+
+test("a leak check that couldn't run is tried again, and never while the clone's settings are written", async (t) => {
+  const { mine, go, seen } = await setUp(t);
+  commit(
+    mine,
+    "bin/leak-check.mjs",
+    `import { appendFileSync, readFileSync } from "node:fs";
+await new Promise((done) => setTimeout(done, 500));
+appendFileSync(".git/tries", readFileSync(".git/config", "utf8").includes("before-push") ? "written" : "x");
+process.exitCode = readFileSync(".git/tries", "utf8") === "x" ? 2 : 0;
+`,
+  );
+  const { code, out } = await go();
+  assert.equal(readFileSync(join(mine, ".git/tries"), "utf8"), "xx");
+  assert.equal(code, 0, out);
   assert.equal(seen.runs.length, 1);
 });
 
