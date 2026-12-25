@@ -28,7 +28,8 @@ const text = (el) => drawn(el).replaceAll("\u00a0", " "),
 const { NEXT } = await loadMod("../shared/motion.js"),
   { textPx } = await loadMod("../shared/lines.js"),
   { TEXT } = await loadMod("../shared/look.js"),
-  { SEARCH } = await loadMod("../shared/search.js");
+  { SEARCH } = await loadMod("../shared/search.js"),
+  { REACH } = await loadMod("../shared/lamp.js");
 const HOME = "/fake/home",
   BOARD = `${HOME}/.local/state/hq/board.md`,
   PICKS = `${HOME}/.claude/plans/picks.md`;
@@ -7448,9 +7449,9 @@ test("the light behind the Inbox is one wash: no list fades into the plain backg
   assert.equal(split.light, 0, "embers throw no light");
   Object.assign(own.embers, { stage: 4, goal: 4 });
   row("inbox-list");
-  assert.ok(split.light > 100, `it reaches ${split.light}px down`);
+  assert.equal(split.light, REACH, "as far down as the sky does");
   assert.equal(has("inbox-list", own.scroll, long), 1);
-  assert.equal(has("inbox-list", own.scroll, { ...long, viewport: 60 }), 0);
+  assert.equal(has("inbox-list", own.scroll, { ...long, viewport: 30 }), 0);
 });
 
 test("each list under the Inbox knows how far down the light is behind it, also once what's over it folds", async () => {
@@ -7465,7 +7466,7 @@ test("each list under the Inbox knows how far down the light is behind it, also 
   Object.assign(past.side.inbox.embers, { stage: 0, goal: 0 });
   assert.equal(fades(past, "decided-list", past.side.inbox.past.scroll), 2);
   Object.assign(past.side.inbox.embers, { stage: 4, goal: 4 });
-  assert.equal(fades(past, "decided-list", past.side.inbox.past.scroll), 1, "Decided");
+  assert.equal(fades(past, "decided-list", past.side.inbox.past.scroll), 2, "the sky ends over Decided");
 
   const spaces = await sidebar(400, {}, "spaces"),
     { split } = spaces.side;

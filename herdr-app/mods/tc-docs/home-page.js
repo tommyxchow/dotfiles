@@ -21,7 +21,6 @@ import { QuestionPictures } from "./question-pictures.js";
 import { HIGH, Parade, parade } from "./parade.js";
 import { LEAVING, agentsLine, needs, headlineOf } from "./home-needs.js";
 import { HIDDEN, WORDS } from "./home-parts.js";
-import { LAMP_X } from "./shared/lamp.js";
 import { repos } from "./home-repos.js";
 import { reviews } from "./home-reviews.js";
 import { HomeSkeleton, isLate } from "./home-skeleton.js";
@@ -735,7 +734,6 @@ export class HomePage {
         ? {
             on: true,
             needs: said.needs,
-            x: at.left + LAMP_X,
           }
         : null;
     // Folding cards only makes sense where they were seen, and for ones known to be dealt with.

@@ -39,7 +39,7 @@ const PATCH = 5; // About how wide one is, in blocks.
 const warm = (x) => Math.max(...WARM.map(([at, half, most]) => most * Math.max(0, 1 - ((x - at) / half) ** 2)));
 // At the right they cool and break up, since the sidebar ends there beside a round corner, and a hot one cut in half looked chopped off. At the
 // left that's the window's edge.
-const ENDS = 10; // Over this many blocks.
+export const ENDS = 10; // Over this many blocks.
 const heatOf = (x, y) => {
   const end = Math.max(0, 1 - (LONG - 1 - x) / ENDS),
     heat = 0.75 * smooth(x / PATCH, 9) + 0.34 * warm(x) + 0.2 * (chance(x, 50 + y) - 0.5) - 0.6 * end;

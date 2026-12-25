@@ -585,7 +585,7 @@ export class PageBar {
                       .flex()
                       .items_center()
                       .justify_center()
-                      .text_color(t.dim)
+                      .text_color(t.muted)
                       .when(!over && !boxed, (e) => e.opacity(0))
                       .hover((s) => s.text_color(t.foreground))
                       .accessibility_label("Close")

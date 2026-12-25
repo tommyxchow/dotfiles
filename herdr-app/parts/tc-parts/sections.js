@@ -1643,7 +1643,7 @@ const LIGHT = {
   name: "Light, and a page to read",
   parts: [
     part(
-      "The lamp: red while something needs you, else the light of the time of day",
+      "The light: embers while something needs you, else a sky at the time of day",
       (t) => {
         // On the shortest day, when each of these hours is wholly its light.
         const HOURS = [7.3, 10, 12.5, 16, 17.3, 23],
@@ -1657,9 +1657,7 @@ const LIGHT = {
               .rounded(lookOf(t).corner)
               .border_1()
               .border_color(lookOf(t).rule)
-              .child(
-                lamp(t, id, { on: true, needs, x: 90, wide: 330, room: 268, fades: 60, ground: t.background }, now),
-              ) // A page's own fades would cover so small a box.
+              .child(lamp(t, id, { on: true, needs, wide: 268 }, now))
               .child(
                 div()
                   .pl(36)
