@@ -17,9 +17,10 @@
 //                                 marks a question answered that the person answered in chat in words no
 //                                 program can match to it. With a note and no letter it's sent back.
 //
-//   activity ask "<what they asked for>" [<where it stands> ["<why, or what came of it>"]] [--link <url or file>]... [--by <name>]
+//   activity ask "<what they asked for>" [<where it stands> ["<why, or what came of it>"]] [--said "<their words>"] [--link <url or file>]... [--by <name>]
 //   activity ask <its number> [the same] [--words "<better words>"]
-//                                 keeps the list of what the person asked for, which Home shows. It stands at next,
+//                                 keeps the list of what the person asked for, which Home shows. `--said` is what they said, word for
+//                                 word, which an unfolded row has. `--said -` reads it from stdin, as `--more -` does. It stands at next,
 //                                 working, needs-you, live, done, answered or not-doing, and dropped takes it off.
 //                                 needs-you, answered and not-doing say why or what. It prints the ask's number, and
 //                                 later calls change it by that: only what's named changes, and `--link`, as many as
@@ -211,7 +212,7 @@ const USAGE = `usage: activity [--json] [YYYY-MM-DD]
        activity times [YYYY-MM-DD]
        activity add <${KINDS.map((kind) => kind.id).join("|")}> "<title>" [--more "<text>"] [--link <url or file>]... [--by <name>] [--id <id>]
        activity answer <20c | 170>... [--note "<their words>"] [--doc <path>]
-       activity ask ["<what they asked for>" | <number>] [${ASK_STANDS.join("|")}] ["<why, or what came of it>"] [--link <url or file>]... [--by <name>] [--words "<better words>"] [--replaces <number>] [--on <part>] [--copy "<words to paste>"] [--step "<what to do>"]... [--question <its number>]...
+       activity ask ["<what they asked for>" | <number>] [${ASK_STANDS.join("|")}] ["<why, or what came of it>"] [--link <url or file>]... [--by <name>] [--said <"their words" | ->] [--words "<better words>"] [--replaces <number>] [--on <part>] [--copy "<words to paste>"] [--step "<what to do>"]... [--question <its number>]...
        activity ask <number> back
        activity summary "<what's different now>" [--next "<what's coming>"] [--you "<what needs them>"] [--day YYYY-MM-DD]`;
 
@@ -286,6 +287,7 @@ function add(args) {
 
 // What the person asked for. The same words asked twice are one ask. A change writes only what it names (asksOf).
 const COPY_MAX = 4000,
+  SAID_MAX = 4000,
   STEPS_MOST = 8,
   STEP_MAX = 160;
 const SAYS_WHY = ["needs-you", "answered", "not-doing"];
@@ -297,6 +299,7 @@ function ask(args, now = Date.now()) {
       link: { type: "string", multiple: true },
       by: { type: "string" },
       words: { type: "string" },
+      said: { type: "string" },
       replaces: { type: "string" },
       on: { type: "string" },
       copy: { type: "string" },
@@ -385,6 +388,12 @@ function ask(args, now = Date.now()) {
     throw new Misuse(
       `--copy has ${values.copy.length} characters and ${COPY_MAX} is the most: put it in a doc and --link that`,
     );
+  const heard = (values.said === "-" ? fs.readFileSync(0, "utf8") : typed(values.said, "--said"))?.trim();
+  if (heard === "") throw new Misuse("--said is empty");
+  if (heard?.length > SAID_MAX)
+    throw new Misuse(
+      `--said has ${heard.length} characters and ${SAID_MAX} is the most: give only what they said about this one`,
+    );
   const steps = values.step?.map((one) => oneLine(typed(one, "a step"))),
     long = steps?.find((one) => one.length > STEP_MAX);
   if (steps?.length > STEPS_MOST)
@@ -413,6 +422,7 @@ function ask(args, now = Date.now()) {
       'needs-you takes something they can press on Home: --link <the doc, picture or page>, --copy "<words to paste>", --step "<what to do>", --question <the number of the one that waits for them>, or --by <the session to go to>',
     );
   const said = {
+      ...(heard && { said: heard }),
       ...(says && { more: says }),
       ...(by && { by }),
       ...(links && { links }),

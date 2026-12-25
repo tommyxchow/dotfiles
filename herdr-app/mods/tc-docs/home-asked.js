@@ -1,7 +1,7 @@
 // Your requests: what you asked for, with where each stands and what came of it, so nothing you asked is lost track of. HQ or the session
 // you asked keeps it, with one command for each change (`activity ask`, bin/activity.mjs). With none kept the section isn't there.
 // What waits for you leads it, but for what a card at the top of Home asks already (`requests` in home-page.js). Then comes what changed since you last looked, what's still open, and what was finished today. Every row does the
-// same when it's pressed: it unfolds, with all that came of it, when you asked, and a button for each place it can take you.
+// same when it's pressed: it unfolds, with what you said and when, all that came of it, and a button for each place it can take you.
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
@@ -274,6 +274,8 @@ const MARK = 14,
   READS = 520, // About 75 letters, the longest line that's easy to read.
   READS_LEAST = 260, // Narrower than this beside a picture, the words go over it.
   BESIDE = 24,
+  SAID_MOST = 8, // Of your own words. A dictated ask is three to six.
+  NARROW_LETTER = 4, // Narrower than a letter is on average in any text.
   LINES_MOST = 4, // What came of one shows whole up to here, which the longest so far (12/24) needs beside a picture in a narrow pane.
   MEDIUM = 1.06; // How much wider a new one's title is than the weight the lines are measured in.
 
@@ -288,6 +290,28 @@ function cameOf(more, room, whole, most = LINES_MOST) {
     shown.push(lines);
   }
   return { paragraphs: shown.length ? shown : [wordLines(sentences(more)[0], LEAD, room, most)], all: false };
+}
+
+// What you said with your own breaks kept, and whether that's all of it: the first lines as they're cut, or each paragraph whole, which Herdr
+// wraps by itself. Finding where each line of a long one ends takes most of what a draw may, so only what can show is measured.
+function saidOf(said, room, whole) {
+  const all = said
+    .split("\n")
+    .map((one) => one.trim())
+    .filter(Boolean);
+  if (whole) return { lines: all, all: true };
+  const most = Math.ceil(((SAID_MOST + 1) * room) / NARROW_LETTER),
+    lines = [];
+  let isCut = false;
+  for (const one of all) {
+    if (lines.length > SAID_MOST) break;
+    lines.push(...wordLines(one.slice(0, most), LEAD, room, SAID_MOST + 1 - lines.length));
+    if (one.length > most) isCut = true;
+  }
+  if (!isCut && lines.length <= SAID_MOST) return { lines, all: true };
+  const shown = lines.slice(0, SAID_MOST),
+    last = shown.pop().replace(/[\s,.;:…]+$/, "");
+  return { lines: [...shown, ...wordLines(`${last}…`, LEAD, room, 1)], all: false };
 }
 
 // `whole` is the list's own theme and motion. What a press on "20 more" adds has a view for each row, which `t` is then for: with 80 of
@@ -642,14 +666,32 @@ function drawn(whole, view, rows = null) {
       );
     // The lines of it past the first `from`, which a row that needs you shows closed too.
     const more = missedSays(ask);
-    const came = (room, from = 0) => {
+    const showAll = (name) =>
+      h_flex().child(hung(textButton(`${id}-${name}`, "Show all", t, () => list.all(ask.number), null, true)));
+    // `cut` is whether what's over it, your own words, isn't all there either, since one press shows all of both.
+    const came = (room, { from = 0, cut = false } = {}) => {
       const it = cameOf(more, room, list.whole.has(ask.number));
-      return [
-        ...cameLines(it, true).slice(from),
-        ...(it.all
-          ? []
-          : [h_flex().child(hung(textButton(`${id}-all`, "Show all", t, () => list.all(ask.number), null, true)))]),
-      ];
+      return [...cameLines(it, true).slice(from), ...(it.all && !cut ? [] : [showAll("all")])];
+    };
+    const yourWords = ({ lines }, room) =>
+      v_flex()
+        .id(`${id}-said`)
+        .w(room)
+        .line_height(`${LINE}px`)
+        .child(
+          div()
+            .text_color(t.dim)
+            .child(`You said ${dayAt(ask.asked)}`),
+        )
+        .children(lines.map((line) => div().text_size(LEAD).text_color(t.foreground).child(line)));
+    // On one that needs you they come after its buttons, or opening it would push down the one you're about to press.
+    const yoursUnder = () => {
+      const your = saidOf(ask.said, todoRoom, list.whole.has(ask.number));
+      return v_flex()
+        .pt(4)
+        .pb(8)
+        .child(yourWords(your, todoRoom))
+        .children(your.all ? [] : [showAll("said-all")]);
     };
     // What you have to do never waits for a press.
     const todoRoom = Math.min(READS, words),
@@ -662,12 +704,16 @@ function drawn(whole, view, rows = null) {
         beside = Boolean(shown) && words - PEEK - BESIDE >= READS_LEAST,
         room = Math.min(READS, beside ? words - PEEK - BESIDE : words),
         all = buttons(shown),
-        dates = [...datesOf(ask), ...(has && !isWhole ? [waits || `with ${has}`] : [])],
-        said = dates.length || ask.more || all.length || shown ? dates : [`Asked ${dayAt(ask.asked)}`], // So a press always shows something.
+        your = ask.said && !isYours ? saidOf(ask.said, room, list.whole.has(ask.number)) : null,
+        cut = Boolean(your) && !your.all,
+        hasCome = Boolean(ask.more) && !isYours,
+        // Over your words is when you said them.
+        dates = [...datesOf(ask).slice(ask.said ? 1 : 0), ...(has && !isWhole ? [waits || `with ${has}`] : [])],
+        said = dates.length || ask.said || ask.more || all.length || shown ? dates : [`Asked ${dayAt(ask.asked)}`], // So a press always shows something.
         line = capital(said.join(", ")),
         see = shown && peek(t, `${id}-picture`, shown, found);
       return [
-        ...(todos.length ? came(todoRoom, todos.length) : []),
+        ...(todos.length ? came(todoRoom, { from: todos.length }) : []),
         ...(isYours && ask.steps ? [stepList(t, id, ask.steps, { tall: LINE, size: LEAD }).max_w(READS)] : []),
         ...(isYours && ask.copy ? [pasted(t, id, ask.copy, { tall: LINE }).max_w(READS)] : []),
         h_flex()
@@ -679,11 +725,21 @@ function drawn(whole, view, rows = null) {
             v_flex()
               .flex_1()
               .min_w(0)
-              .children(ask.more && !isYours ? came(room) : [])
+              .children(your ? [yourWords(your, room)] : [])
+              .children(cut && !hasCome ? [showAll("said-all")] : [])
+              .children(
+                hasCome
+                  ? [
+                      v_flex()
+                        .when(Boolean(your), (e) => e.pt(8))
+                        .children(came(room, { cut })),
+                    ]
+                  : [],
+              )
               .when(said.length > 0, (e) =>
                 e.child(
                   v_flex()
-                    .when(Boolean(ask.more) && !isYours, (e) => e.pt(8))
+                    .when(hasCome || Boolean(your), (e) => e.pt(8))
                     .line_height(`${LINE}px`)
                     .text_color(t.dim)
                     .children(
@@ -798,7 +854,9 @@ function drawn(whole, view, rows = null) {
           .children(cameLines(open && todos.length ? cameOf(more, todoRoom, true) : todo, open).slice(0, todos.length))
           .children(t.motion.folded(id, open, inside))
           .children(isYours && does.length ? t.motion.folded(`${id}-main`, !gone, () => [main()]) : [])
-          .children(isYours ? t.motion.folded(`${id}-low`, open, () => [rest()]) : []),
+          .children(
+            isYours ? t.motion.folded(`${id}-low`, open, () => [rest(), ...(ask.said ? [yoursUnder()] : [])]) : [],
+          ),
       );
     return gone ? t.motion.folded(`${id}-gone`, !ask.leaves, () => [el]) : [el];
   };

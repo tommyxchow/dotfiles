@@ -144,14 +144,18 @@ function requested(home, when) {
     ask(
       2,
       "working",
-      "Stop the menu from jumping when I sign in",
+      "Can the menu stop jumping when I sign in? It's the first thing people see",
       "It waits for the session now; the gray bars are left",
       {
+        said: "When I sign in the menu shows up twice, like it jumps from the logged out links to the real ones. Can we stop that? It's the first thing people see, so it makes the whole shop feel broken.",
         by: "nav-flicker",
         links: [`${docs}/nav-flicker/plan.md`],
       },
     ),
-    ask(3, "working", "Find out why some invoices don't export", "", { by: "invoice-export" }),
+    ask(3, "working", "Why do some invoices not export?", "", {
+      said: "how come some invoices never make it into the export? i only noticed because a customer asked",
+      by: "invoice-export",
+    }),
     ask(
       40,
       "needs-you",

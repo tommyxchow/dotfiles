@@ -60,8 +60,8 @@ export const SAME_WORK_MS = 30 * 60_000;
 // more }, with no more than the first paragraph of its message in `more`, and `session` on one it landed for another session. What the session said last is then in `last`.
 //
 // Something the person asked for is lines with an id like ask-12 and `asked`, when it was. The first says `ask`, where it
-// stands (ASK_STANDS), and `title`, the ask in plain words, and later ones only what changed: those two, `more`, what came
-// of it, `by`, who is on it, `links`, what to open, `copy`, words to paste somewhere, `questions`, the numbers of those it waits on, or `on`, the part of Herdr it changes (changed-parts.js). `kept`
+// stands (ASK_STANDS), and `title`, the ask in one line as they'd say it, and later ones only what changed: those two, `said`, their
+// own words for it, `more`, what came of it, `by`, who is on it, `links`, what to open, `copy`, words to paste somewhere, `questions`, the numbers of those it waits on, or `on`, the part of Herdr it changes (changed-parts.js). `kept`
 // marks the whole of one, written again into a new day. `own` marks a change the person made on Home, like letting one go, which a line with
 // `back` takes back. None of them is an entry of the day.
 //
@@ -182,6 +182,7 @@ const FIELDS = {
   carries: (v) => (Array.isArray(v) ? v.map(oneLine).filter(Boolean) : null),
   kept: (v) => v === true,
   ask: (v) => (ASK_STANDS.includes(v) ? v : ""),
+  said: text,
   on: oneLine,
   copy: text,
   steps: (v) => (Array.isArray(v) && v.length ? v.map(oneLine).filter(Boolean) : null),
@@ -266,6 +267,8 @@ export function summariesOf(lines, now = Date.now()) {
 // `did` is when the person said they had done their part, which its session checks next. Its words to paste and its steps stay for that, and
 // `missed` says it came back from there with something still to do.
 export const askNumber = (id) => Number(/^ask-(\d+)$/.exec(id)?.[1] ?? 0);
+// What a line that only words an ask better has. It isn't a change of the ask, so `at`, when it last changed, stays.
+const WORDING = new Set(["id", "at", "asked", "title", "said"]);
 // `all` keeps those that were dropped. `before` is one as it stood until the person changed it themselves.
 export const asksOf = (lines, all = false) => toEnd(asksInSteps(lines, all));
 // In steps, since a week of them takes 15 to 20ms.
@@ -284,6 +287,11 @@ export function* asksInSteps(lines, all = false) {
     const stands = line.ask ?? was.stands,
       stays = stands === was?.stands,
       on = line.on ?? was?.on,
+      said = line.said ?? was?.said,
+      at =
+        was && Object.keys(line).every((name) => WORDING.has(name) || (name === "by" && line.by === was.by))
+          ? was.at
+          : line.at,
       did = line.did === true ? line.at : line.did || (stays && was.did),
       isBack = Boolean(was?.did) && stands === "needs-you",
       keeps = stays || line.did || isBack,
@@ -305,8 +313,9 @@ export function* asksInSteps(lines, all = false) {
       by: line.by ?? was?.by ?? "",
       links: line.links ?? was?.links ?? [],
       asked: line.asked,
-      at: line.at,
+      at,
       went: stays && line.ask !== "needs-you" ? was.went : line.at, // Put back to them, it asks anew.
+      ...(said && { said }),
       ...(on && { on }),
       ...(copy && { copy }),
       ...(steps && { steps }),
@@ -535,6 +544,7 @@ export const askLine = ({
   id,
   stands,
   title,
+  said,
   more,
   by,
   links,
@@ -553,6 +563,7 @@ export const askLine = ({
   ask: stands,
   asked: new Date(asked).toISOString(),
   title,
+  ...(said && { said }),
   ...(more && { more }),
   ...(by && { by }),
   ...(links.length && { links }),

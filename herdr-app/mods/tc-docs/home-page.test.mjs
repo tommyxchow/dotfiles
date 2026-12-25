@@ -2553,6 +2553,52 @@ test("a request unfolds where it is, with all that came of it, when, and a butto
   assert.ok(!page.it.list.open.has(1), "a second press folds it");
 });
 
+test("an unfolded request has your own words and when you said them, before what came of it", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: new Date(2026, 11, 24, 15, 0) });
+  const asked = Date.now() - 24 * HOUR,
+    went = Date.now() - HOUR,
+    said = "can the menu stop jumping?\n\nit moves right as i press it",
+    page = await mod({
+      now: Date.now(),
+      ...shared(CLEAR, work()),
+      asked: [
+        want(1, "live", HOUR, { asked, went, said, more: "It stays where it is." }),
+        want(2, "live", 23 * HOUR, { asked, went: asked + HOUR, said: "just this" }),
+        want(3, "needs-you", HOUR, { asked, went, said, more: "Pick a date.", links: ["https://a.test/b"] }),
+        want(4, "live", HOUR, { asked, went, said: `${"a word or two more ".repeat(120)}end`, more: "Done." }),
+        want(5, "live", HOUR, { asked, went, more: "It stays where it is." }),
+        want(6, "live", HOUR, {
+          asked,
+          went,
+          said: Array.from({ length: 10 }, (_, i) => `- thing ${i + 1}`).join("\n"),
+        }),
+      ],
+      height: 2400,
+      localStorage: opened("today", "earlier"),
+    }),
+    row = (n) => text(page.at(`asked-${n}`));
+  const shut = row(1);
+  assert.doesNotMatch(shut, /You said|jumping/, "at rest it's the one line");
+  for (const n of [1, 2, 3, 4, 5, 6]) page.click(`asked-${n}`);
+  assert.equal(
+    row(1),
+    "Ask 12:00pmYou said yesterday at 3:00pmcan the menu stop jumping?it moves right as i press itIt stays where it is.",
+    "each time is there once",
+  );
+  assert.match(row(2), /You said yesterday at 3:00pmjust thisLive since 4:00pm$/);
+  assert.match(
+    row(3),
+    /Pick a date\..*Open a\.test.*I've done it.*You said yesterday at 3:00pmcan the menu/,
+    "no button moves",
+  );
+  assert.match(row(4), /…Done\.Show all$/, "one press shows all of both");
+  assert.doesNotMatch(row(4), /end/);
+  page.click("asked-4-all");
+  assert.match(row(4), /endDone\.$/);
+  assert.match(row(5), /It stays where it is\.Asked yesterday at 3:00pm$/, "and one without them is as it was");
+  assert.match(row(6), /- thing 7- thing 8…Show all/, "a line that's cut is never joined to the next");
+});
+
 // What the log's command was asked for, each answered with `code`.
 const saving = (answer = () => 0) => {
   const calls = [];

@@ -2624,6 +2624,63 @@ test("what was asked for is kept with where it stands, and a change names only w
   );
 });
 
+test("an ask keeps their own words beside its line, as they said them, from its first day to the next", () => {
+  const home = temp(),
+    dir = join(home, ".local/state/activity"),
+    texts = () =>
+      readdirSync(dir)
+        .filter((name) => name.endsWith(".jsonl"))
+        .sort()
+        .map((name) => readFileSync(join(dir, name), "utf8")),
+    asks = () => asksOf(linesIn(texts())),
+    long = `${"It's the " + '"blue" one, not $HOME or `that`. '.repeat(40)}`.trim();
+  assert.equal(
+    cli(["ask", "Make the button blue?", "--said", "could it be blue, i keep missing it"], { home }).stdout,
+    "1\n",
+  );
+  assert.equal(asks()[0].said, "could it be blue, i keep missing it");
+  const { at } = asks()[0];
+  cli(["ask", "1", "working", "It's being painted", "--by", "paint"], { home });
+  const begun = asks()[0];
+  assert.ok(begun.at >= at);
+  assert.equal(cli(["ask", "1", "--said", "-"], { home, input: `${long}\r\nAnd a second line.\n` }).status, 0);
+  assert.equal(asks()[0].said, `${long}\nAnd a second line.`, "from stdin nothing of it is lost");
+  cli(["ask", "1", "--words", "Can the button be blue? I keep missing it"], { home });
+  const now = asks()[0];
+  assert.deepEqual(
+    [now.title, now.more, now.stands, now.at, now.went],
+    ["Can the button be blue? I keep missing it", "It's being painted", "working", begun.at, begun.went],
+    "better words for it aren't news",
+  );
+  assert.equal(asksOf(linesIn([JSON.stringify(askLine(now))]))[0].said, now.said, "and a new day has them");
+  assert.ok(
+    !(
+      "said" in
+      asksOf(
+        linesIn([
+          JSON.stringify({
+            id: "ask-2",
+            at: "2026-12-20T10:00:00Z",
+            asked: "2026-12-20T10:00:00Z",
+            ask: "next",
+            title: "An older one",
+          }),
+        ]),
+      )[0]
+    ),
+  );
+  const before = texts().join("");
+  for (const [args, why] of [
+    [["ask", "1", "--said", " "], /--said is empty/],
+    [["ask", "1", "--said", "x".repeat(4001)], /4000 is the most/],
+  ]) {
+    const r = cli(args, { home });
+    assert.equal(r.status, 64);
+    assert.match(r.stderr, why);
+  }
+  assert.equal(texts().join(""), before, "and nothing is written");
+});
+
 test("closing a session marks only its own asks that still said working, and not one changed since its close", () => {
   const home = temp(),
     ask = (...args) => cli(["ask", ...args], { home }),
