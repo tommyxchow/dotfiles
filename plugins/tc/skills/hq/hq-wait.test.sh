@@ -16,8 +16,10 @@ failed=0
 export INBOX_CHECK_AGAIN=1 # No second look, which only waits for Docs to share what is new.
 parts="answers away one-run between"
 if [ $# = 0 ]; then
+  # Stopped as hung (run-tests.sh), it still says what each part had, and which check it passed last.
+  trap 'for part in $parts; do cat "$tmp/$part"; echo "$part: the last check was \"$(cat "$tmp/$part.last" 2>/dev/null)\""; done; exit 1' TERM
   for part in $parts; do
-    bash "$0" "$part" >"$tmp/$part" 2>&1 || echo "$part" >>"$tmp/failed" &
+    LAST="$tmp/$part.last" bash "$0" "$part" >"$tmp/$part" 2>&1 || echo "$part" >>"$tmp/failed" &
   done
   wait
   for part in $parts; do cat "$tmp/$part"; done
@@ -135,6 +137,7 @@ started() { [ -f "$stub/hc.pid" ]; }
 starts() { cat "$stub/starts" 2>/dev/null | wc -l | tr -d ' '; }
 started_at_least() { [ "$(starts)" -ge "$1" ]; }
 check() { # <what the case shows> <expected exit> <expected output pattern> <exit> <output>
+  [ -z "$LAST" ] || printf '%s' "$1" >"$LAST"
   [ "$4" = "$2" ] || { echo "FAIL  $1: exited $4, wanted $2"; failed=1; }
   printf '%s\n' "$5" | grep -qE "$3" || { echo "FAIL  $1: wanted output matching $3, got: $5"; failed=1; }
 }

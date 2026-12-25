@@ -62,6 +62,18 @@ printf 'echo "FAIL  it broke"\necho after\nexit 1\n' >six.test.sh
 out=$(bash "$run" shell) && fail "a red suite fails the run"
 grep -qx '::error::six.test.sh failed: FAIL  it broke' <<<"$out" || fail "and says its first failure"
 [ "$(ran | sort)" = "$every" ] || fail "and the rest still run"
+printf 'trap "echo kept back; exit 1" TERM\necho so far\n(sleep 3; touch outlived) &\nwhile :; do sleep 0.2; done\n' >six.test.sh
+out=$(SUITE_LIMIT=1 bash "$run" shell) && fail "a suite that hangs fails the run"
+grep -qx '::error::six.test.sh hung: stopped after 1s' <<<"$out" || fail "and is named"
+grep -qx 'so far' <<<"$out" && grep -qx 'kept back' <<<"$out" || fail "with what it printed until then"
+[ "$(ran | sort)" = "$every" ] || fail "and the rest still run beside one that hangs"
+sleep 3; [ ! -e outlived ] || fail "what it started ends with it"
+printf 'touch began; sleep 6; touch outlived\n' >six.test.sh; rm -f began
+# As a closed terminal does, to all it ran.
+set -m; SUITE_LIMIT=60 bash "$run" shell >/dev/null 2>&1 & closed=$!; set +m
+until [ -e began ]; do sleep 0.2; done; kill -HUP -- "-$closed"; wait "$closed" 2>/dev/null
+sleep 7; [ ! -e outlived ] || fail "a closed terminal ends the suites too"
+printf 'echo "FAIL  it broke"\necho after\nexit 1\n' >six.test.sh
 printf 'import test from "node:test";\ntest("adds up", () => {});\ntest("holds", () => { throw new Error("no"); });\n' >a/sum.test.mjs; git add a
 out=$(bash "$run" node 1/1) && fail "a red Node test fails the run"
 [ "$(grep '^::error::' <<<"$out")" = "::error::a Node test failed: holds" ] || fail "and is named, with no other"

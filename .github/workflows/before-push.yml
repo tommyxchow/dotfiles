@@ -56,6 +56,7 @@ jobs:
           WHAT: ${{ inputs.what }}
           BEFORE: ${{ inputs.base }}
           PART: ${{ matrix.part }}
+          SUITE_LIMIT: 150 # So a suite that hangs is named within those four minutes. The slowest takes under 100 here.
           AT_ONCE: 4
 
       - name: every test passed

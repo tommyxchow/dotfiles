@@ -83,19 +83,51 @@ if [ "$1" = node ]; then
   [ "$code" = 0 ] || sed -n 's/^ *not ok [0-9]* - /::error::a Node test failed: /p' "$out/tap" | head -n 8
   exit "$code"
 fi
+# The seconds a suite may take. The slowest needs under 170 on GitHub, and one that hangs would take the whole job with it.
+export SUITE_LIMIT=${SUITE_LIMIT:-420}
+# Runs the suite $1, and says 124 for one that hung. In a group of its own (set -m), so everything it started ends with it.
+limited() {
+  local suite timer code end=$((SECONDS + SUITE_LIMIT))
+  set -m
+  bash "$1" </dev/null &
+  suite=$!
+  # A Mac has no `timeout`. The suite is asked first, so it can print what it kept back.
+  (
+    # In short ones, since Git Bash can miss one that only just started as the rest is stopped.
+    until [ "$SECONDS" -ge "$end" ]; do sleep 2; done
+    : >"$2"
+    echo "Still running after ${SUITE_LIMIT}s. What it was doing, on a Mac or Linux:"
+    ps -A -o pgid=,etime=,command= 2>/dev/null | awk -v its="$suite" '$1 == its'
+    kill -TERM "$suite"
+    sleep 5
+    kill -KILL -- "-$suite"
+  ) 2>/dev/null &
+  timer=$!
+  set +m # Or bash 3.2 says in the log that each is done, as the suite's last words.
+  # Neither Ctrl+C nor a closed terminal reaches a group of its own.
+  trap 'kill -TERM -- "-$suite" "-$timer" 2>/dev/null; exit 130' INT TERM HUP
+  wait "$suite"
+  code=$?
+  [ ! -e "$2" ] || { kill -KILL -- "-$suite" 2>/dev/null; code=124; }
+  kill -KILL -- "-$timer" 2>/dev/null
+  wait "$timer" 2>/dev/null
+  trap - INT TERM HUP
+  return "$code"
+}
 # Each suite's output is kept until it ends, so two never mix.
 one() {
   # Never a name that starts with a dot, like .claude's, which ls and * skip.
   local name=suite-${1//\//_} start=$SECONDS end=passed
-  bash "$1" >"$out/$name.log" 2>&1 </dev/null || { end=failed; : >"$out/$name.failed"; }
+  limited "$1" "$out/$name.hung" >"$out/$name.log" 2>&1 || { end=failed; : >"$out/$name.failed"; }
   : >"$out/$name.ran"
   {
     echo "::group::$1 $end in $((SECONDS - start))s"; cat "$out/$name.log"; echo "::endgroup::"
-    [ "$end" = passed ] || echo "::error::$1 failed: $(grep -m 1 '^FAIL' "$out/$name.log" || tail -n 1 "$out/$name.log")"
+    if [ -e "$out/$name.hung" ]; then echo "::error::$1 hung: stopped after ${SUITE_LIMIT}s"
+    else [ "$end" = passed ] || echo "::error::$1 failed: $(grep -m 1 '^FAIL' "$out/$name.log" || tail -n 1 "$out/$name.log")"; fi
   } >"$out/$name.said"
   cat "$out/$name.said"
 }
-export -f one
+export -f one limited
 
 changed=
 if [ "$1" = changed ]; then
