@@ -5,6 +5,23 @@ tools=/opt/linux-tests
 # A run holds this shared and an update alone, so no program changes under a test.
 exec 8>/run/linux-tests
 
+# One of two turns, held until the run ends, however it does. A run takes up to 4.5 of the 8 GB. Two at once fit, and four put each
+# other's memory on disk until that Linux answered nobody (2026-12-24). They go in as they came, since whoever is next holds the door.
+turn() {
+  local said= slot
+  exec 7>/run/linux-tests-door
+  flock 7
+  while :; do
+    for slot in 1 2; do
+      exec 6>"/run/linux-tests-turn-$slot"
+      ! flock -n 6 || { exec 7>&-; return; }
+    done
+    [ -n "$said" ] || echo "linux-tests: other runs fill that Linux, so this one starts when one of them ends" >&2
+    said=1
+    sleep 0.5
+  done
+}
+
 fetch() { curl -fsSL --connect-timeout 10 --retry 2 "$@"; }
 # tool <name-version> <its folder's address> <file> <the list of checksums there>: unpacked under $tools, once its checksum fits.
 tool() (
@@ -76,6 +93,7 @@ CONF
     ;;
   run)
     branch=$2 bun=$tools/bun-$3
+    turn # Before the lock below, so an update waits for the runs that go on and not for the ones in line.
     flock -s -n 8 || { echo "linux-tests: waiting for this week's update of that Linux" >&2; flock -s 8; }
     # The one this checkout's .bun-version names. Two runs that fetch it at once are both fine.
     tool "bun-$3" "https://github.com/oven-sh/bun/releases/download/bun-v$3" bun-linux-x64.zip SHASUMS256.txt || [ -d "$bun" ] ||
