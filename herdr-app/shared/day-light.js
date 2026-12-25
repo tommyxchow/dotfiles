@@ -1,17 +1,12 @@
-// The colors of the light over Home, Docs and the Inbox (lamp.js), all of them here: a pixel sky for each time of day, in the blocks of the town at
-// the sidebar's bottom, and embers for when something waits on you. A sky is five tones from the edge it hangs from down to the last wisps, once for a
-// dark window and once for a light one. The second is the one behind the words, so it's a quiet one, and the horizon's colors are under them. `hue` is the one color it's
-// known by, which the headline under it catches a little of.
+// The colors of the light over Home, Docs and the Inbox (lamp.js), all of them here: one for each time of day, and the red for when something
+// waits on you. Each has three, for the lamp itself and what it throws to its left and right, once for a dark window and once for a light
+// one, where the same color has to be paler, or thinned out on cream it's a stain and not a light. `dims` is how much of it a dark window
+// takes, where that isn't all: a bright color like midday's lights the page more, and the words over it have to stand out as well as over the rest.
 //
 // To change one: change it here, then run `node herdr-app/draw-light.mjs`, which draws the pictures the window shows. None is near the red,
 // which is the only one that means something.
 
 import { hourOf, sunTimes } from "./sun.js";
-
-// How long a picture is and how far down it reaches, in blocks. It goes on seamlessly where it ends, so a page has as many side by side as it takes.
-export const LONG = 960,
-  HIGH = 24,
-  BLOCK = 2; // In px, as in the town (tc-side/town.js), which a test holds.
 
 // `from` and `to` are when it's wholly that light, in hours from sunrise, noon or sunset. In between, one turns into the next.
 export const DAY = [
@@ -20,61 +15,60 @@ export const DAY = [
     says: "First light",
     from: { rise: -0.5 },
     to: { rise: 0.6 },
-    hue: { dark: "#ffb277", light: "#ffcf98" },
-    dark: ["#34558f", "#2c3a63", "#74506a", "#8a5f3c", "#3d2d20"],
-    light: ["#a3c0ee", "#cbd6f2", "#f0c6cd", "#ffcfa4", "#ffe8cf"],
+    dims: 0.68,
+    dark: ["#ffb277", "#ffcf80", "#4f86ff"],
+    light: ["#ffcf98", "#ffe39f", "#a9cbff"],
   },
   {
     id: "morning",
     says: "Morning",
     from: { rise: 1.8 },
     to: { noon: -1.2 },
-    hue: { dark: "#6cc3ee", light: "#7fd0ff" },
-    dark: ["#1f5f86", "#1a4761", "#1d5672", "#19455a", "#142c37"],
-    light: ["#8accf2", "#b9e0f6", "#a2d7f4", "#c1e5f6", "#dff0f5"],
+    dims: 0.75,
+    dark: ["#6cc3ee", "#8fe0d8", "#4a93e6"],
+    light: ["#7fd0ff", "#a5f0e6", "#86b9ff"],
   },
   {
     id: "midday",
     says: "Midday",
     from: { noon: -0.4 },
     to: { noon: 1.4 },
-    hue: { dark: "#a9d8ee", light: "#a5d8f2" },
-    dark: ["#2d5f7a", "#22434f", "#28505f", "#213d48", "#18272d"],
-    light: ["#b0daf4", "#d2e9f6", "#c0e1f4", "#d9edf5", "#ebf4f4"],
+    dims: 0.6,
+    dark: ["#ffeaa6", "#ffdd80", "#3f9dff"],
+    light: ["#fff08a", "#fff6b0", "#c4e8ff"],
   },
   {
     id: "golden",
     says: "The hour before sunset",
     from: { set: -1.3 },
     to: { set: -0.2 },
-    hue: { dark: "#ffab2e", light: "#ffc257" },
-    dark: ["#6b4a26", "#46321c", "#8a5a1c", "#6b4516", "#352411"],
-    light: ["#f3cf98", "#fbe0ae", "#ffd27a", "#ffdf9c", "#ffefcd"],
+    dims: 0.72,
+    dark: ["#ffab2e", "#ffd34d", "#f0902e"],
+    light: ["#ffc257", "#ffe07c", "#ffb86b"],
   },
   {
     id: "dusk",
     says: "Dusk",
     from: { set: 0.3 },
     to: { set: 0.9 },
-    hue: { dark: "#a976ea", light: "#c493ff" },
-    dark: ["#33306b", "#45305f", "#823f63", "#7f4a2a", "#3a2618"],
-    light: ["#b3abea", "#ddd4f3", "#ecb0c6", "#ffbf9a", "#ffe0ca"],
+    dims: 0.95,
+    dark: ["#a976ea", "#c78be6", "#4c5be0"],
+    light: ["#c493ff", "#dcaeff", "#8f9dff"],
   },
   {
     id: "night",
     says: "Night",
     from: { set: 1.9 },
     to: { rise: -1.4 },
-    hue: { dark: "#4d6fd6", light: "#8199f2" },
-    dark: ["#2c418c", "#213169", "#263a7a", "#1d2c5c", "#141d3a"],
-    light: ["#8fa3e6", "#cad5f6", "#a9b9ee", "#c2cdf3", "#dee4f7"],
-    stars: { dark: ["#dfe8ff", "#8c9fd8"], light: ["#ffffff", "#f1f4ff"] },
+    dark: ["#4d6fd6", "#3b57ad", "#3345a8"],
+    light: ["#8199f2", "#8da6e8", "#7c86e6"],
   },
 ];
 export const RED = {
   id: "needs",
   says: "Something needs you",
-  hue: { dark: "#e2574c", light: "#f5716a" },
+  dark: ["#e2574c", "#da5450", "#c94a72"],
+  light: ["#f5716a", "#fa8778", "#f0819b"],
 };
 
 // One light turns into the next in this many steps, each too small to see. The shortest takes about 30 minutes and the longest over three

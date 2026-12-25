@@ -90,7 +90,7 @@ import { OWN_ANSWER, isAnswered, ownAnswers, sameQuestion, useWords } from "./sh
 import { selectable } from "./shared/select.js";
 import { changedDot } from "./shared/changed.js";
 import { count, day, momentTip } from "./shared/format.js";
-import { sideLine, sidebarLine } from "./shared/gaps.js";
+import { lineInset, sideLine, sidebarLine } from "./shared/gaps.js";
 import { HOME_ANSWERS, PRESS_LASTS, STOPPED } from "./shared/home-data.js";
 import { isAway, isByItself, sayAway } from "./shared/tell-outside.js";
 import { tell, told } from "./shared/tell.js";
@@ -155,7 +155,7 @@ import {
 } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { YOURS } from "./shared/work-states.js";
-import { REACH, dayKey, lamp, needsHue, turnDay, underLamp } from "./shared/lamp.js";
+import { dayKey, lamp, needsHue, reach, turnDay, underLamp } from "./shared/lamp.js";
 import { metal } from "./shared/metal.js";
 import { REVISIT, trade } from "./shared/row-end.js";
 import { scrollBar } from "./shared/scroll-bar.js";
@@ -186,6 +186,10 @@ const HEAD_PX = 1 + HEADING_TOP + ROW + HEADING_BOTTOM,
   END_PX = 8 + 1;
 // How tall an Inbox with nothing in it is.
 const LEAST_PX = HEAD_PX + END_PX;
+// Where its lamp is, over the word Inbox and what it says, and how wide its light is, as a part of the sidebar's width.
+const LAMP_X = 135,
+  LAMP_WIDE = 1.4,
+  LAMP_FADES = 120;
 // Decided closed: the same heading and room, which ends on the part's own line. It has no line over it, so what waits ends right on it.
 const PAST_PX = HEAD_PX + END_PX - 2;
 // Bolder than the icons around it, since it's the one that says you're done.
@@ -1252,9 +1256,9 @@ export class Inbox {
       over = own + (this.past.rows ? Math.min(most.past, this.pastLeast() + this.tall(this.past.laid)) : 0);
     return part
       .min_h(LEAST_PX)
+      .map(sideLine(t, "bottom"))
       .child(this.rule(t, cx))
       .children(this.thrown(t, width))
-      .map(sideLine(t, "bottom")) // Over the sky, whose blocks nothing shows through.
       .child(this.heading(t, width))
       .child(
         v_flex()
@@ -1945,18 +1949,22 @@ export class Inbox {
       y: 1 + HEADING_TOP + ROW / 2,
     };
     const lights = this.known && this.embers.out; // Or it says all is clear while the agents are still being read.
-    this.split.light = lights ? REACH : 0;
+    this.split.light = lights ? reach(width * LAMP_WIDE) : 0;
     const wide = () => div().absolute().left(0).right(0),
       part = (id, at, look, draw) =>
         this.parts.part(t, id, (t, cx) => div().relative().size_full().children(draw(t, cx)), at, { look });
     return [
-      // The sky hangs from the Inbox's own line (lamp.js). It's as tall as the heading, so it ends at the line under it and no other part's words stand in it.
-      part("light", wide().top(0).h(HEAD_PX), `${lights} ${width} ${dayKey()}`, (t) => [
+      // The lamp hangs from the Inbox's own line (lamp.js). Not cut at the Inbox's end: its light goes on behind the parts under it.
+      part("light", wide().top(1).h(HEAD_PX), `${lights} ${width} ${lineInset()} ${dayKey()}`, (t) => [
         lamp(t, "inbox", {
           on: lights,
           needs: false,
-          wide: width,
-          from: 700,
+          x: LAMP_X,
+          wide: width * LAMP_WIDE,
+          room: width,
+          ends: lineInset(),
+          fades: LAMP_FADES,
+          ground: t.chrome,
           comes: AT_ONCE, // At once: it comes and goes with the embers, and a fade would draw the whole sidebar at each step.
         }),
       ]),
@@ -1990,7 +1998,7 @@ export class Inbox {
     // A step darker than the others, since its tint takes the quiet gray under 4.5:1 in light. The tint and the one dot say
     // that something needs you, so the rows under it are in ordinary colors.
     const el = heading(t, "answer", TITLE, {
-      label: quiet ? underLamp(t) : t.muted, // With nothing that needs you it stands in the sky.
+      label: t.muted,
       count: quiet ? 0 : open + requests.length,
       color: t.foreground,
       dot,
