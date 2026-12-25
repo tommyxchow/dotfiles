@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { empty, first, heavy, numbers } from "../../parts/tc-parts/made-up-numbers.js";
+import { empty, first, heavy, numbers, things } from "../../parts/tc-parts/made-up-numbers.js";
 import { find, findAll, host, loadMod, nested, style, text, theme } from "../../test/fake-host.mjs";
 
 const { plainly } = await import("../../shared/pretty.js");
@@ -20,8 +20,10 @@ function open({ make = numbers, run = () => ({ left: 0, all: 0 }), width = 1300,
     for (const [name, many] of [
       ["week", 7],
       ["month", 28],
-    ])
+    ]) {
       files.set(`${HOME}/.local/state/analytics/${name}.json`, JSON.stringify(make(now, many)));
+      files.set(`${HOME}/.local/state/analytics/${name}-things.json`, JSON.stringify(things(make(now, many))));
+    }
   };
   if (make) put(make);
   host.reset({
@@ -253,6 +255,75 @@ test("nothing is wider than the page, however narrow, and the switch goes under 
     });
   assert.equal(await row(320), "Where did the usage go?");
   assert.equal(await row(900), "Where did the usage go?WhoProject");
+  // Its words end before the switch, or a line that's full would run on right under it.
+  const it = open({ width: 900, make: heavy });
+  await it.tick();
+  const words = findAll(it.draw(), (el) => /^\$[\d,]+ at API prices/.test(text(el))).at(-1);
+  assert.ok(style(words, "w") < 740, `${style(words, "w")} wide`);
+});
+
+// A press at a spot of a day's strip of dots, as Herdr says it, with the window at a zoom of 1.5.
+const pressAt = (it, day, x, y, how = "on_mouse_down") => {
+  const strip = find(it.draw(), `faster-days-day-${day}`),
+    [w, h] = ["w", "h"].map((name) => style(strip, name) * 1.5);
+  strip.handlers[how](
+    { bounds: { x: 300, y: 700, width: w, height: h }, local_position: { x: x * 1.5, y: y * 1.5 } },
+    it.cx,
+  );
+  return turned();
+};
+const turned = async () => {
+  for (let i = 0; i < 8; i++) await turn();
+};
+
+test("a press on a dot shows where that one's time went, in place of the slowest, and nothing under it moves", async () => {
+  const it = open();
+  await it.tick();
+  assert.ok(it.says().includes("The slowest this week"));
+  // The top of the middle of a day has its slowest dot.
+  const { days } = it.page.span.ships,
+    most = Math.max(...days[4]),
+    strip = find(it.draw(), "faster-days-day-4"),
+    tall = style(strip, "h");
+  let y = 0;
+  while (!it.page.picked && y < tall) await pressAt(it, 4, style(strip, "w") / 2, (y += 4));
+  assert.equal(it.page.picked.it.minutes, most);
+  const says = it.says();
+  assert.ok(says.includes("Where its time went"));
+  assert.ok(says.includes(it.page.picked.it.title));
+  assert.ok(!says.includes("The slowest this week"));
+  it.press("thing-close");
+  assert.ok(it.says().includes("The slowest this week"));
+});
+
+test("a press on one of the slowest opens it, and it stays open through a minute's new numbers, but not another month", async () => {
+  const it = open();
+  await it.tick();
+  it.press("slowest-0");
+  await turned();
+  assert.equal(it.page.picked.it.minutes, it.page.span.ships.slowest[0].minutes);
+  it.put((now, many) => ({ ...numbers(now, many), usage: null }), NOW + 60_000);
+  await it.tick(it.page.ranAt + 60_000);
+  assert.ok(it.says().includes("Where its time went"));
+  it.press("analytics-period-month");
+  assert.ok(!it.says().includes("Where its time went"));
+});
+
+test("a press on the empty part of a day closes what's open, and one with no file, or an older one, opens nothing", async () => {
+  const it = open();
+  await it.tick();
+  it.press("slowest-0");
+  await turned();
+  await pressAt(it, 2, 1, 1);
+  assert.equal(it.page.picked, null);
+  const path = `${HOME}/.local/state/analytics/week-things.json`;
+  for (const text of [null, '{"v":1,"da', JSON.stringify({ v: 1, days: [] })]) {
+    if (text === null) it.files.delete(path);
+    else it.files.set(path, text);
+    it.press("slowest-0");
+    await turned();
+    assert.equal(it.page.picked, null);
+  }
 });
 
 test("a session is named in plain words here too, as everywhere it's seen", async () => {
@@ -263,6 +334,18 @@ test("a session is named in plain words here too, as everywhere it's seen", asyn
   assert.ok(!says.includes("invoice-export"));
 });
 
+test("the dot a press would open is lit first, and opens as lit", async () => {
+  const it = open();
+  await it.tick();
+  const strip = find(it.draw(), "faster-days-day-3");
+  strip.handlers.on_hover(true, it.cx);
+  await pressAt(it, 3, style(strip, "w") / 2, style(strip, "h") / 2, "on_mouse_move");
+  const { near } = it.page;
+  assert.equal(near.day, 3);
+  await pressAt(it, 3, style(strip, "w") / 2, style(strip, "h") / 2);
+  assert.deepEqual([it.page.picked.day, it.page.picked.nth], [near.day, near.nth]);
+});
+
 test("a wait that isn't over is pressed to go to Home, and one that is has no press", async () => {
   const it = open();
   await it.tick();
@@ -270,4 +353,50 @@ test("a wait that isn't over is pressed to go to Home, and one that is has no pr
     at = longest.findIndex((one) => one.isOpen);
   assert.ok(find(it.draw(), `waited-${at}`).handlers.on_click);
   assert.equal(find(it.draw(), "waited-0").handlers.on_click, undefined);
+});
+
+test("one that's open stays the one it is when its place in the day is another, and closes when it's gone", async () => {
+  const it = open(),
+    // A day with another before all of its own, or without its first.
+    changed = (how) => (now, many) => {
+      const all = numbers(now, many),
+        each = (list, first) => list.map((some, i) => (i ? some : how(some, first(all.days[0]))));
+      return {
+        ...all,
+        ships: { ...all.ships, days: each(all.ships.days, () => 5), at: each(all.ships.at, (day) => day + 1) },
+      };
+    };
+  await it.tick();
+  await it.page.pick({ day: 0, nth: 0 }, it.cx);
+  const { at } = it.page.picked.it;
+  it.put(
+    changed((some, more) => [more, ...some]),
+    NOW + 60_000,
+  );
+  await it.tick(it.page.ranAt + 60_000);
+  assert.deepEqual([it.page.picked?.nth, it.page.picked?.it.at], [1, at]);
+  it.put(
+    changed(([, ...some]) => some),
+    NOW + 120_000,
+  );
+  await it.tick(it.page.ranAt + 60_000);
+  assert.equal(it.page.picked, null);
+});
+
+test("of two presses the later one stands, though the first one's file comes last", async () => {
+  const it = open(),
+    { readTextFile } = host.state,
+    held = [];
+  await it.tick();
+  host.state.readTextFile = (path) =>
+    path.endsWith("-things.json")
+      ? new Promise((resolve) => held.push(() => resolve(readTextFile(path))))
+      : readTextFile(path);
+  it.press("slowest-0");
+  it.press("slowest-1");
+  held[1]();
+  await turned();
+  held[0]();
+  await turned();
+  assert.equal(it.page.picked.it.title, it.page.span.ships.slowest[1].title);
 });

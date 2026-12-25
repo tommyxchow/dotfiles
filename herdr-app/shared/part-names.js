@@ -264,6 +264,8 @@ export const PARTS = {
     "analytics-period-*": "Analytics: the week or the month",
     "analytics-split-*": "Analytics: usage by who or by project",
     "waited-*": "Analytics: a question still waiting, to answer it on Home",
+    "slowest-*": "Analytics: a slow one, to see where its time went",
+    "thing-close": "Analytics: back to the slowest",
     "analytics-again": "Analytics: try again",
     "activity-latest": "Activity: back to the latest",
     "activity-earlier": "Activity: earlier",

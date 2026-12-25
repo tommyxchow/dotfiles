@@ -173,7 +173,7 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   A day in Activity's week has it there too, since its words share their left edge with the lines under them.
 - **Analytics is five questions about the week or the month**, each with its answer in a line and its chart under it. `token-spend analytics` (`bin/analytics.mjs`) works all of it out
   in a program of its own, below normal priority, and leaves `week.json` and `month.json` in `~/.local/state/analytics`, so `analytics-page.js` only reads those two and opens at once. It runs again once a minute while the
-  page is in sight. Claude Code's files are read the newest first in pieces of four seconds (`bin/usage-days.mjs`), each piece kept, also behind another page while there's more to read.
+  page is in sight. A press on a dot or on one of the slowest reads `week-things.json` or `month-things.json` beside them, with each thing's times, and draws that one from asked to live in place of the list of the slowest. Claude Code's files are read the newest first in pieces of four seconds (`bin/usage-days.mjs`), each piece kept, also behind another page while there's more to read.
   `analytics-says.js` has every word, worked out from the numbers, and `shared/charts.js` the charts. A source this computer doesn't have leaves its question out, and one with too little to go by yet says from which day it will.
   What's usual is the middle half of the up to eight weeks before, each cut off at the same time of its last day, and a month's numbers are held against it as a week on average.
   Hours from 2am to 8am aren't in the chart of when agents wait.
