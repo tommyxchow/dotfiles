@@ -84,6 +84,44 @@ function notCommitted(t, b) {
   };
 }
 
+// The repo and branch of a space, each only where its name doesn't say it already.
+function placeOf(g, tree, name) {
+  const raw = g.branch ?? "detached";
+  const fullName = name.toLowerCase();
+  const emoji = EMOJI.exec(name)?.[0];
+  const label = emoji ? name.slice(emoji.length).trim().toLowerCase() : fullName;
+  const same = (a) => {
+    const text = a.toLowerCase();
+    return text === fullName || text === label;
+  };
+  return {
+    branch: same(raw) || raw === "master" || raw === "main" ? "" : raw,
+    repo: tree || same(g.name) ? "" : g.name,
+  };
+}
+
+// What a space's row shows after its name, as facts: the folded sidebar has them in its letter's tooltip.
+function factsOf({ w, g, b, tree }, t) {
+  if (!g) return {};
+  const { repo, branch } = placeOf(g, tree, w.name),
+    said = b?.pr ? badgeTip(t, b.pr) : null,
+    { title = "", rows = [] } = typeof said === "string" ? { title: said } : (said ?? {}),
+    review = rows.find(({ label }) => label === "Review"),
+    pull = /#\d+.*$/.exec(title)?.[0],
+    lines = [b?.added, b?.removed].filter(Boolean).join(" ");
+  return {
+    code: branch,
+    under: repo,
+    rows: [
+      g.ahead > 0 && { label: "To push", value: count(g.ahead, "commit") },
+      g.behind > 0 && { label: "To pull", value: count(g.behind, "commit") },
+      lines && { label: "Not committed", value: lines },
+      pull && { ...review, label: "Pull request", value: [pull, review?.value].filter(Boolean).join(" ") },
+      ...rows.filter((row) => row !== review),
+    ].filter(Boolean),
+  };
+}
+
 // Where a space is now: its first terminal's live folder, else where it was made.
 // `ps`: panes(), read once by the caller (each read copies every pane).
 export function place(s, ps) {
@@ -1011,16 +1049,7 @@ export class SpaceList {
           openChange({ id: `${part}-${id}`, folder: at.cwd, on: at.on, compare });
           cx.notify();
         });
-    const raw = g.branch ?? "detached";
-    const fullName = name.toLowerCase();
-    const emoji = EMOJI.exec(name)?.[0];
-    const label = emoji ? name.slice(emoji.length).trim().toLowerCase() : fullName;
-    const same = (a) => {
-      const text = a.toLowerCase();
-      return text === fullName || text === label;
-    };
-    const branch = same(raw) || raw === "master" || raw === "main" ? "" : raw;
-    const repo = tree || same(g.name) ? "" : g.name;
+    const { repo, branch } = placeOf(g, tree, name);
     const place = [repo, branch].filter(Boolean).join(" \u00b7 "),
       before = repo && branch ? `${repo} \u00b7\u00a0` : repo,
       placePx = (before ? textPx(before, TEXT) : 0) + (branch ? codeWordsPx(branch) : 0);
@@ -1233,8 +1262,9 @@ export class SpaceList {
   }
 
   // The folded sidebar's: its letter on its color, or its emoji, since the colors alone come round again after a few. How its
-  // agents are is in the counts under it.
-  compact({ w, g, known }, t, fill) {
+  // agents are is in the counts under it, and its tooltip has what its row says after the name.
+  compact(space, t, fill) {
+    const { w, g, known } = space;
     const emoji = EMOJI.exec(w.name)?.[0],
       nth = spaces().findIndex((one) => one.id === w.id) + 1,
       { corner } = lookOf(t);
@@ -1255,7 +1285,7 @@ export class SpaceList {
           putOut(t, cx);
           this.menu(w, e, known ? g : undefined);
         })
-        .map(tipOn(t, `space-${w.id}`, { title: w.name, keys: keysFor("space.select", nth) }))
+        .map(tipOn(t, `space-${w.id}`, { title: w.name, keys: keysFor("space.select", nth), ...factsOf(space, t) }))
         .child(emoji ? div().text_size(14).child(emoji) : letterMark(w.name, fill)),
     );
   }
