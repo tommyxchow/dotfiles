@@ -8,6 +8,7 @@
 //   token-spend 7        the last 7 days, today included
 //   token-spend 7 --json only the total, as {"days":7,"dollars":12.34}, for the Home page's budget
 //   token-spend live …   what the sessions open in Herdr used, for their cards (live-spend.mjs)
+//   token-spend analytics  works out what the Analytics page shows, for that page (analytics.mjs)
 //
 // Each API response is counted once by its message id, even when a resumed
 // session's transcript repeats it. Dollars are API list prices; on a
@@ -320,5 +321,6 @@ if (process.argv[1] && fs.realpathSync(process.argv[1]) === fs.realpathSync(file
   const [what, ...rest] = process.argv.slice(2);
   // Not awaited here: that file imports this one, which would then wait for itself.
   if (what === "live") import("./live-spend.mjs").then((it) => it.main(rest));
+  else if (what === "analytics") import("./analytics.mjs").then((it) => it.main(rest));
   else process.exitCode = main(process.argv.slice(2));
 }

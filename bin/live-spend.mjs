@@ -309,7 +309,7 @@ async function sessionOf(words) {
 }
 
 // Only one counts at a time. Another window that asks meanwhile gets what's known, and null for all of it before the first count is done.
-function locked(file, now, work) {
+export function locked(file, now, work) {
   const lock = `${file}.lock`;
   try {
     if (now - fs.statSync(lock).mtimeMs > LOCK_MS) fs.rmSync(lock, { force: true });
