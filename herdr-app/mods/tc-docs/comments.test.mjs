@@ -2026,6 +2026,52 @@ test("pictures on touching lines are one group: an arrow or a small one goes to 
   assert.equal(find(page.draw(), `stage-${KEY}|${page.part("Words under") + 1}`), null); // One alone is no group.
 });
 
+test("a picture keeps round corners where the room cuts it as it slides, at its own height and in the color around it", async () => {
+  const cuts = async (body, press) => {
+    const page = await gallery(body),
+      waits = [],
+      { after } = page.cx.timer,
+      all = () =>
+        findAll(page.draw(), (e) => /^(?:cut|round)-/.test(e.elementId ?? "")).map((e) => [
+          e.elementId.replace(page.key, "").replace(/-+/g, " "),
+          style(kids(e)[0], "h"),
+          style(findAll(e, (one) => style(one, "border_color"))[0], "border_color"),
+        ]);
+    page.cx.timer.after = (ms, run) => void waits.push(run);
+    assert.deepEqual(all(), [], "at rest each picture has its own");
+    await press(page);
+    const during = all();
+    waits.splice(0).forEach((run) => run(page.cx));
+    assert.deepEqual(all(), [], "and once it's there");
+    page.cx.timer.after = after;
+    return { during, high: style(page.at(`stage-${page.key}`), "h"), first: page.first };
+  };
+  const alike = GROUP.replace("tall.png", "wide.png").replace("small.png", "wide.png");
+  let { during, high, first } = await cuts(alike, (page) => page.click(page.next));
+  assert.deepEqual(during, [
+    [`cut ${first} left`, high, "#background"],
+    [`cut ${first + 1} right`, high, "#background"],
+  ]);
+  ({ during } = await cuts(alike, (page) => {
+    page.docs.isBlue = () => true;
+    return page.click(page.next);
+  }));
+  assert.ok(
+    during.length === 2 && during.every(([, , color]) => color && color !== "#background"),
+    "new ones stand on blue",
+  );
+  ({ during, high, first } = await cuts(GROUP, async (page) => {
+    await page.click(page.next);
+    await page.click(page.next);
+    await page.click(page.prev);
+  }));
+  const [names, highs] = [0, 1].map((k) => during.map((one) => one[k]));
+  assert.ok(names.includes(`cut ${first + 2} right`) && names.includes(`cut ${first + 1} left`), names.join());
+  assert.equal(names.at(-1), "round ", "the room has a color of its own there, and so its own corners");
+  assert.ok(highs[names.indexOf(`cut ${first + 2} right`)] < high, "the small one is cut at its own height");
+  assert.notEqual(during[0][2], during.at(-1)[2]);
+});
+
 test("a doc saved while you look stays at the picture you were on, also with one more before it, and at the first once it's gone", async () => {
   const page = await gallery();
   await page.click(page.next);

@@ -12,7 +12,7 @@ import { h_flex } from "gpui-base";
 import { iconButton } from "./shared/buttons.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
-import { TEXT, lookOf, raised } from "./shared/look.js";
+import { TEXT, lookOf, mix, raised } from "./shared/look.js";
 import { HELD, isStill } from "./shared/motion.js";
 import { AROUND_IMAGE, captionOf, imageBox, within } from "./shared/page.js";
 import { tipOn } from "./shared/tip.js";
@@ -21,6 +21,8 @@ import { questionsIn, startOf } from "./questions.js";
 const GOES = { duration: 240, easing: "ease-out" },
   GONE_MS = GOES.duration + 80; // When the one that left isn't drawn any more, with room for a late frame.
 const APART = 12, // Between two pictures on the track.
+  ROUND = 8, // The room's corner, and that of a picture's edge.
+  RIM = 4, // Enough to reach the tip of such a corner.
   ARROW = 40,
   INSET = 12;
 const SMALL = 36, // How tall a small picture is, and how wide at least and at most.
@@ -86,6 +88,49 @@ const smallSize = (size) => {
   return { wide, high: Math.min(SMALL, Math.max(8, Math.round((wide * size.height) / size.width))) };
 };
 
+// Herdr cuts what slides out of the room off along straight lines, so a picture's corners were sharp for as long as a slide took. So the edge
+// it's cut at has round ones of its own meanwhile, as pieces of a ring in the color that's around it: just the corners, since the pictures
+// can be of different heights and the rest of a ring would cross the other one.
+const RING_AROUND = 2 * (ROUND + RIM);
+const corner = (color, right, bottom) => {
+  const from = (far) => (far ? ROUND + RIM - RING_AROUND : -RIM);
+  return div()
+    .absolute()
+    .map((e) => (right ? e.right(0) : e.left(0)))
+    .map((e) => (bottom ? e.bottom(0) : e.top(0)))
+    .size(ROUND)
+    .overflow_hidden()
+    .child(
+      div()
+        .absolute()
+        .left(from(right))
+        .top(from(bottom))
+        .size(RING_AROUND)
+        .rounded(ROUND + RIM)
+        .border(RIM)
+        .border_color(color),
+    );
+};
+// Those of what's `high` in the middle of the room, at its one side or at both.
+const corners = (id, room, high, color, sides) =>
+  h_flex()
+    .id(id)
+    .absolute()
+    .top(0)
+    .left(0)
+    .w(room.wide)
+    .h(room.high)
+    .items_center()
+    .child(
+      div()
+        .relative()
+        .w(room.wide)
+        .h(high)
+        .children(sides.flatMap((right) => [corner(color, right, false), corner(color, right, true)])),
+    );
+// A see-through color as it looks over the page.
+const over = (page, color) => mix(page, color, color.length === 9 ? parseInt(color.slice(7), 16) / 255 : 1);
+
 export class Groups {
   constructor() {
     this.seen = new Map(); // Each picture someone went to, by its doc, file and which one of them it is in the doc's groups -> when, as a count.
@@ -125,7 +170,7 @@ export class Groups {
   slide(key, index) {
     const now = this.slides.get(key);
     if (now?.at === index) return now;
-    const fresh = { id: ++this.count, at: index, pos: 0, left: [], run: null };
+    const fresh = { id: ++this.count, at: index, pos: 0, left: [], by: 0, run: null };
     this.slides.set(key, fresh);
     return fresh;
   }
@@ -137,9 +182,11 @@ export class Groups {
     const slide = this.slide(key, from);
     this.show(doc, to);
     if (!isStill()) {
-      const pos = slide.pos + Math.sign(to - from),
+      const by = Math.sign(to - from),
+        pos = slide.pos + by,
         run = {};
       Object.assign(slide, {
+        by,
         left: [...slide.left, { pos: slide.pos, index: from }].filter((one) => one.pos !== pos).slice(-2),
         pos,
         at: to,
@@ -244,10 +291,15 @@ export class Groups {
           : { wide: room.wide - 2, high: room.high - 2 };
       return div()
         .flex_none()
-        .rounded(8)
+        .rounded(ROUND)
         .border_1()
         .border_color(t.border)
-        .child(image(path).w(wide).h(high).rounded(7));
+        .child(
+          image(path)
+            .w(wide)
+            .h(high)
+            .rounded(ROUND - 1),
+        );
     };
     const cell = (pos, name) =>
       h_flex()
@@ -259,10 +311,11 @@ export class Groups {
         .h(room.high)
         .items_center()
         .justify_center();
-    const stage = (el) => {
+    const stage = (el, ground = t.background) => {
       const beside = this.near === key || slide.left.length ? [-1, 1] : [],
+        leaving = slide.left.filter((one) => all.includes(one.index)), // A save can have taken it out.
         others = [
-          ...slide.left.filter((one) => all.includes(one.index)), // A save can have taken it out.
+          ...leaving,
           ...beside
             .map((by) => ({ pos: slide.pos + by, index: all[nth + by] }))
             .filter((one) => one.index !== undefined && !slide.left.some(({ pos }) => pos === one.pos)),
@@ -270,6 +323,20 @@ export class Groups {
       const { path, size, loading } = picture(index),
         gone = !path && !loading, // Its words say so in the middle of the room.
         soft = slide.left.length && size ? this.smallOf(path, size, cx) : null; // Under one that Herdr is still opening.
+      const tinted = uneven || gone,
+        around = tinted ? over(ground, lookOf(t).over) : ground;
+      const cut = (i, right) => {
+        const { path, size } = picture(i),
+          high = path && size ? within(size, room.wide - 2, room.high - 2).high + 2 : room.high;
+        return corners(`cut-${key}-${i}-${right ? "right" : "left"}`, room, high, around, [right]);
+      };
+      const track = (which) =>
+        div()
+          .id(`track-${key}-${slide.id}-${which}`)
+          .absolute()
+          .top(0)
+          .left(-slide.pos * far)
+          .transition("left", slide.left.length ? GOES : HELD);
       return (
         div()
           .id(`stage-${key}`)
@@ -277,9 +344,9 @@ export class Groups {
           .flex_none()
           .w(room.wide)
           .h(room.high)
-          .rounded(8)
+          .rounded(ROUND)
           .overflow_hidden()
-          .when(uneven || gone, (e) => e.bg(lookOf(t).over))
+          .when(tinted, (e) => e.bg(lookOf(t).over))
           .on_hover((on, cx) => {
             if (on) this.near = key;
             else if (this.near === key) this.near = null;
@@ -294,20 +361,22 @@ export class Groups {
             }),
           )
           .child(
-            div()
-              .id(`track-${key}-${slide.id}`)
-              .absolute()
-              .top(0)
-              .left(-slide.pos * far)
-              .transition("left", slide.left.length ? GOES : HELD)
-              .children(
-                others.flatMap(({ pos, index }) => {
-                  const { path } = picture(index);
-                  return path ? [cell(pos, pos).child(plainly(index, path))] : [];
-                }),
-              )
+            track("under").children(
+              others.flatMap(({ pos, index }) => {
+                const { path } = picture(index);
+                return path ? [cell(pos, pos).child(plainly(index, path))] : [];
+              }),
+            ),
+          )
+          .children(leaving.map(({ index }) => cut(index, slide.by < 0))) // They go out at one side, and the other comes in at the other.
+          .child(
+            track("over")
               .children(soft ? [cell(slide.pos, "soft").child(plainly(index, soft))] : [])
               .child(cell(slide.pos, slide.pos).child(el)),
+          )
+          .children(slide.left.length ? [cut(index, slide.by > 0)] : [])
+          .children(
+            slide.left.length && tinted ? [corners(`round-${key}`, room, room.high, ground, [false, true])] : [],
           )
           .children([
             this.arrow(t, `group-prev-${key}`, -1, nth > 0, room, turn(-1)),

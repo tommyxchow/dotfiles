@@ -650,6 +650,7 @@ export class ImageView {
                     ? image(path)
                         .max_w(room.width - 48)
                         .max_h(this.room.height - 48)
+                        .rounded(7)
                     : this.loading
                       ? waitingIn(t, this.waits && fitted(this.waits, this.room))
                       : div()

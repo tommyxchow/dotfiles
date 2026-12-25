@@ -729,7 +729,7 @@ const newDot = (t, id, says, top, big) =>
 // - `onLink(url, cx)`, and `picture(block)` with an image's { path, light, size, loading, slow } (pictureIn in doc-images.js), which a click opens with `openPicture`. It fades in as its `came` turns true
 //   (its `id` says which), after `pressPicture` hears where on screen it is. `away` hides one that is flying,
 //   and `framed(el, { id, path, src, wide, high, opens })` adds to the box it's in, like a button. `high` is null where the file's size can't be read
-// - `group`, for a picture that shares its room with others (tc-docs/groups.js): { id, wide, out, high } of that room, `stage(picture)`, which puts it there, and
+// - `group`, for a picture that shares its room with others (tc-docs/groups.js): { id, wide, out, high } of that room, `stage(picture, ground)`, which puts it there, on the page's color, and
 //   `foot(caption)` for what's under it
 // - `fresh` puts the blue of what's new behind the whole piece, as freshFill has it. `freshNames` are the names in a header block whose values are new. `marks` and `found` are [from, to, color] in the piece's text
 // - `copy`, { on, done, over, click } draws a heading's copy button, and `says`, as { el, wide }, goes right after its words.
@@ -913,7 +913,7 @@ export function drawPiece(
           cx.notify();
         }),
       )
-      .child(group ? group.stage(shows) : shows)
+      .child(group ? group.stage(shows, page) : shows)
       .when(Boolean(group), (e) => e.child(asWords(group.foot(under))))
       .when(Boolean(under && !group), (e) =>
         e.child(asWords(div().mt(8).w(width).text_size(13).line_height(1.45).child(under))),
