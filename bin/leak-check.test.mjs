@@ -211,6 +211,55 @@ test("commits mode skips this test file's planted lines and nothing else", () =>
   assert.doesNotMatch(result.stdout, /bin\/leak-check\.test\.mjs/);
 });
 
+test("commits mode reads every added line, whatever it starts with, and one that only a merge adds", () => {
+  const { dir, git } = repo();
+  const at = (n) => `https://github.quillfeather-corp.com/${n}`;
+  // Git's own marks around a file's diff, as a doc of a diff has them in its text.
+  const lines = [
+    `++ ${at(1)}`,
+    "++ /dev/null",
+    at(3),
+    "++ b/bin/leak-check.test.mjs",
+    at(5),
+    "@@ -1 +90 @@",
+    `-- ${at(7)}`,
+  ];
+  writeFileSync(join(dir, "README.md"), `base\n${lines.join("\n")}`);
+  git("commit", "-q", "-am", "docs: tidy");
+  const found = (result) =>
+    [...result.stdout.matchAll(/README\.md:(\d+) {2}git host/g)].map(([, line]) => Number(line));
+  assert.deepEqual(found(scanLast(dir)), [2, 4, 6, 8]);
+
+  // Git takes a text with a zero byte in it, as all of UTF-16 has, for a binary file.
+  writeFileSync(join(dir, "README.md"), `one\0\n${at(2)}\n`);
+  git("commit", "-q", "-am", "docs: odd");
+  assert.deepEqual(found(scanLast(dir)), [2]);
+  writeFileSync(join(dir, "README.md"), Buffer.from(`\ufeffone\n${at(2)}\n`, "utf16le"));
+  git("commit", "-q", "-am", "docs: odd too");
+  assert.deepEqual(found(scanLast(dir)), [2]);
+  writeFileSync(join(dir, "Serif.ttf"), `\0\x01\n${at(1)}\n`);
+  git("add", ".");
+  git("commit", "-q", "-m", "feat: a font");
+  assert.equal(scanLast(dir).status, 0, "a font's bytes aren't text");
+  writeFileSync(join(dir, "my shot.png"), `\0\x01\n${at(1)}\n`);
+  git("add", ".");
+  git("commit", "-q", "-m", "docs: a picture");
+  assert.equal(scanLast(dir).status, 0, "nor a picture's with a space in its name");
+  writeFileSync(join(dir, "Serif.ttf"), `\0\x01\nghp_${"aB3dE6gH9k".repeat(4)}\n`);
+  git("commit", "-q", "-am", "feat: a font with a key in it");
+  assert.equal(scanLast(dir).status, 1);
+  git("reset", "-q", "--hard", "HEAD~5");
+
+  git("checkout", "-q", "-b", "side", "HEAD~1");
+  writeFileSync(join(dir, "side.md"), "side\n");
+  git("add", ".");
+  git("commit", "-q", "-m", "docs: side");
+  git("merge", "-q", "--no-commit", "-");
+  writeFileSync(join(dir, "README.md"), `merged\n++ ${at(2)}\n`);
+  git("commit", "-q", "-am", "docs: merge");
+  assert.deepEqual(found(scanLast(dir)), [2, 2, 4, 6, 8]);
+});
+
 test("commits mode with a bad range is an error", () => {
   const { dir } = repo();
   const result = spawnSync(process.execPath, [script, "commits", "no-such-ref..HEAD"], { cwd: dir, encoding: "utf8" });

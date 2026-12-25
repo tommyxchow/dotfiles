@@ -465,6 +465,34 @@ function scanPerson(name, email, source, matchers) {
   return hits.map((hit) => ({ source, line: 0, ...hit, text }));
 }
 
+// The lines a diff adds. How many lines a hunk has is in its header, and only that tells an added "++ x" from the "+++ x" that
+// names the next file. A merge's diff has a mark for each parent, and an added line has a + in one of them and a - in none.
+function* addedLines(diff) {
+  let file = "",
+    line = 0,
+    left = 0,
+    parents = 1;
+  for (const text of diff.split("\n")) {
+    if (left > 0) {
+      const marks = text.slice(0, parents);
+      if (marks.includes("-") || marks[0] === "\\") continue; // "\ No newline at end of file" is no line of it.
+      if (marks.includes("+")) yield { file, line, text: text.slice(parents) };
+      line += 1;
+      left -= 1;
+      continue;
+    }
+    if (text.startsWith("+++ ")) file = text.replace(/^\+\+\+ (?:b\/)?/, "").replace(/\t$/, ""); // It ends in a tab where the name has a space.
+    const hunk = /^(@@+) .*?\+(\d+)(?:,(\d+))? @/.exec(text);
+    if (hunk) {
+      parents = hunk[1].length - 1;
+      line = Number(hunk[2]);
+      left = Number(hunk[3] ?? 1);
+    }
+  }
+}
+
+// Their bytes read as text look like a ticket's number now and then, which would stop a push, so of these only a secret counts.
+const NO_TEXT = /\.(?:ttf|otf|ttc|woff2?|png|jpe?g|gif|webp|avif|ico|icns|mp4|webm|mov|pdf|zip|gz)"?$/i;
 // Scans who made each listed commit, its message, the path of each file it adds
 // or changes, and the lines its diff adds.
 export function scanCommits(revArgs, matchers = [], cwd = process.cwd()) {
@@ -502,24 +530,26 @@ export function scanCommits(revArgs, matchers = [], cwd = process.cwd()) {
       for (const hit of scanLine(file, matchers)) hits.push({ source: `${short} path`, line: 0, ...hit, text: file });
     }
 
-    const diff = git(["show", "--format=", "--unified=0", "--no-color", "--no-ext-diff", "--no-renames", sha], cwd);
-    let file = null;
-    let lineNo = 0;
-    for (const lineText of diff.split("\n")) {
-      if (lineText.startsWith("+++ ")) {
-        file = lineText === "+++ /dev/null" ? null : lineText.replace(/^\+\+\+ b\//, "");
-        continue;
-      }
-      const hunk = lineText.match(/^@@ -\S+ \+(\d+)/);
-      if (hunk) {
-        lineNo = Number(hunk[1]);
-        continue;
-      }
-      if (!file || !lineText.startsWith("+") || SELF_TEST_PATHS.has(file)) continue;
-      for (const hit of scanLine(lineText.slice(1), matchers)) {
-        hits.push({ source: `${short} ${file}`, line: lineNo, ...hit, text: lineText.slice(1) });
-      }
-      lineNo += 1;
+    // As text whatever Git takes it for: one zero byte makes a file binary to it, and UTF-16 has one beside each letter.
+    const diff = git(
+      [
+        "show",
+        "--format=",
+        "--unified=0",
+        "--text",
+        "--no-color",
+        "--no-ext-diff",
+        "--no-textconv",
+        "--no-renames",
+        sha,
+      ],
+      cwd,
+    ).replaceAll("\0", "");
+    for (const { file, line, text } of addedLines(diff)) {
+      if (SELF_TEST_PATHS.has(file)) continue;
+      for (const hit of scanLine(text, matchers))
+        if (SECRET_KINDS.has(hit.kind) || !NO_TEXT.test(file))
+          hits.push({ source: `${short} ${file}`, line, ...hit, text });
     }
   }
   return { hits, commits: shas.length };
