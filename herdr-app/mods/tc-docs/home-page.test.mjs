@@ -1295,56 +1295,6 @@ test("the docs to read are the unread ones and then the newest, without the ones
   assert.equal(page.docs.active, null, "and the heading goes to all of them");
 });
 
-test("what you decided says the question and then the pick, and a note alone stands for one", async () => {
-  const answers = [
-    { id: "4", key: "k4", title: "Which font?", pick: "a", says: "keep the serif", doc: "~/docs/f.md" },
-    { id: "5", key: "k5", title: "Which color?", pick: "", note: "something\nwarmer", doc: "~/docs/f.md" },
-  ];
-  const page = await mod({
-    ...shared(CLEAR, work()),
-    entries: [
-      { id: "d", at: Date.now(), kind: "decided", title: "4a and 5", more: "", by: "hq", repo: "", links: [], answers },
-    ],
-  });
-  assert.equal(
-    text(page.at("section-decided")),
-    "You decided2 todaySee all4AWhich font?Keep the serif5Which color?Something warmer",
-  );
-  page.click("decided-~/docs/f.md#4");
-  assert.equal(saidNow["tc.docs.open"].activity.id, "decided/d");
-});
-
-test("how many you decided today is beside its heading", async () => {
-  const { decidedLog } = await import("../../test/decided-log.mjs");
-  const noon = new Date(2026, 11, 24, 12).getTime(),
-    { entries, count } = decidedLog(noon);
-  const page = await mod({ ...shared(CLEAR, work()), now: noon, entries });
-  assert.match(text(page.at("section-decided")), new RegExp(`^You decided${count} today`));
-  const old = await mod({ ...shared(CLEAR, work()), now: noon + 86_400_000, entries });
-  assert.match(text(old.at("section-decided")), /^You decidedSee all/, "none yet says nothing");
-});
-
-test("a question answered twice shows the last answer, and one sent back since isn't decided", async () => {
-  const day = (id, ago, one) => ({
-    id,
-    at: Date.now() - ago,
-    kind: "decided",
-    title: "4",
-    more: "",
-    by: "hq",
-    repo: "",
-    links: [],
-    answers: [{ id: "4", key: "k4", title: "Which font?", doc: "~/docs/f.md", ...one }],
-  });
-  const first = day("d1", 9000, { pick: "a", says: "keep the serif" }),
-    later = async (one) => mod({ ...shared(CLEAR, work()), entries: [day("d2", 1000, one), first] });
-  assert.match(
-    text((await later({ pick: "b", says: "use the sans" })).at("section-decided")),
-    /4BWhich font\?Use the sans$/,
-  );
-  assert.equal((await later({ pick: "", note: "show me more", back: true })).at("section-decided"), null);
-});
-
 test("until it knows what needs you, Home says none of it, and only once it gives up that it can't tell", async () => {
   const size = { width: 1490, height: 1000 };
   // As Herdr starts, what needed you last time can be settled by now, so its room waits for the sidebar to say it again.
@@ -3822,7 +3772,6 @@ const PARTS = [
   "agents",
   "docs",
   "reviews",
-  "decided",
   "loose",
   "wrong",
   "repos",
