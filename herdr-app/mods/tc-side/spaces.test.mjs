@@ -40,7 +40,7 @@ function checkout({ badge = { pr: "#12 approved ✓", added: "+12", removed: "�
   };
 }
 
-async function spaceRow({ width = 268, badge, name = "api" } = {}) {
+async function spaceRow({ width = 268, badge, name = "api", folded = false } = {}) {
   host.reset({
     spaces: [{ id: "s1", name, folder: FOLDER, active: true, tabs: [] }, OTHER],
     exec: checkout({ badge }),
@@ -51,7 +51,8 @@ async function spaceRow({ width = 268, badge, name = "api" } = {}) {
   list.refreshGit([JSON.stringify([null, FOLDER])], cx);
   await settle();
   list.width = width;
-  return list.rows(theme(), false, host.state.spaces).find((row) => row.elementId === "space-s1");
+  const rows = list.rows(theme(), folded, host.state.spaces);
+  return rows.map((row) => find(row, "space-s1")).find(Boolean);
 }
 
 test("a space row shows its branch, ahead and behind, PR badge and uncommitted lines, each explained on hover", async () => {
@@ -92,6 +93,22 @@ test("a space row shows its branch, ahead and behind, PR badge and uncommitted l
   }
   const many = await spaceRow({ width: 400, badge: { added: "+12K", removed: "−2", lines: [12345, 2] } });
   assert.equal(find(many, "lines-s1").tip, "Not committed yet +12,345 −2", "and in full where the row has them short");
+});
+
+test("folded, a space's letter says in its tooltip what its row does unfolded", async () => {
+  const [name, ...lines] = (await spaceRow({ folded: true, name: "Shop" })).tip.split("\n");
+  assert.match(name, /^Shop/);
+  assert.deepEqual(lines, [
+    "search-endpoint",
+    "api",
+    "To push 2 commits",
+    "To pull 1 commit",
+    "Not committed +12 −2",
+    "Pull request #12 approved",
+    "CI passed",
+  ]);
+  const plain = (await spaceRow({ folded: true, name: "search-endpoint", badge: {} })).tip.split("\n");
+  assert.deepEqual(plain.slice(1), ["api", "To push 2 commits", "To pull 1 commit"], "and not its name again");
 });
 
 test("a space not named for its repo says the repo before the branch, and the branch has the room alone where both don't fit", async () => {
