@@ -1,13 +1,15 @@
 // Run: node --test herdr-app/shared/tip-face.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { host, loadMod, text } from "../test/fake-host.mjs";
+import { readFileSync } from "node:fs";
+import { findAll, host, loadMod, style, text } from "../test/fake-host.mjs";
 
 const { faceOf, pathTip, saysOf } = await loadMod("../shared/tip-face.js");
 const { keysFor, searchTip } = await import("./shortcut.js");
 const { markTip } = await import("./usage.js");
 const { badgeTip } = await loadMod("tc-side/tc.js");
-const { dress } = await import("./look.js");
+const { dress, inkOn, tipFill } = await import("./look.js");
+const { contrast } = await import("../bearded.mjs");
 const { div } = await import("gpui-kit");
 const { theme } = await import("herdr");
 
@@ -92,4 +94,97 @@ test("keys are the ones that are set, and asking for them on every draw reads He
   assert.deepEqual(keysFor("sheet.toggle"), [], "nor one of two strokes");
   assert.equal(searchTip().title, "Search or run");
   assert.equal(reads, 1);
+});
+
+// ---- over a card, and numbers
+
+const parts = (color) => [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16)),
+  sum = (color) => parts(color).reduce((all, part) => all + part, 0);
+const boxOf = (theme, tip) => div().map(faceOf(theme, tip).boxed(true));
+const themeOf = (name, more = {}) => {
+  const { background, ansi, colors } = JSON.parse(
+    readFileSync(new URL(`../themes/${name}.json`, import.meta.url), "utf8"),
+  );
+  return dress({ ...Object.fromEntries(ansi.map((color, i) => [`ansi${i}`, color])), ...colors, background, ...more });
+};
+
+test("in dark a tooltip is a clear step lighter than the card under it, and in light it's as white", () => {
+  const dark = themeOf("tidy-dark"),
+    light = themeOf("tidy-light");
+  assert.ok(sum(tipFill(dark)) - sum(dark.popover) >= 36);
+  assert.equal(tipFill(light), light.popover);
+  for (const theme of [dark, light]) assert.equal(style(boxOf(theme, "Split right"), "bg"), tipFill(theme));
+});
+
+test("words in a color can be read on it, and one that can be already is left alone", () => {
+  for (const name of ["tidy-dark", "tidy-light"]) {
+    const theme = themeOf(name);
+    for (const role of [
+      "foreground",
+      "muted",
+      "removed",
+      "added_words",
+      "needs_words",
+      "error_words",
+      "finished_words",
+    ])
+      assert.ok(contrast(inkOn(theme, theme[role], tipFill(theme)), tipFill(theme)) >= 4.5, `${name}: ${role}`);
+    assert.equal(inkOn(theme, theme.foreground, tipFill(theme)), theme.foreground);
+  }
+});
+
+test("numbers end on one right edge, and words and signs start on one left edge", () => {
+  const ends = (rows) => findAll(boxOf(t, { title: "Used", rows }), (el) => style(el, "justify_end")).length;
+  assert.equal(
+    ends([
+      { label: "Used", value: "$1.20" },
+      { label: "Busiest column", value: "$114.05" },
+    ]),
+    2,
+  );
+  assert.equal(
+    ends([
+      { label: "Used", value: "Nothing" },
+      { label: "Busiest column", value: "$114.05" },
+    ]),
+    2,
+  );
+  assert.equal(ends([{ label: "To", value: "HQ" }]), 0);
+  assert.equal(ends([{ label: "CI", value: "failed 2 of 9", icon: "x.svg" }]), 0);
+  assert.equal(
+    ends([{ label: "Why", value: "It waited 20 minutes for a computer and then ran twice over the same files" }]),
+    0,
+  );
+});
+
+test("every line it draws can be read on its own fill, in a theme with a dimmer gray too", () => {
+  const dim = themeOf("tidy-dark", { popover: "#25272b", muted: "#8c8e91", foreground: "#eeeeef" }),
+    box = boxOf(dim, {
+      title: "Used",
+      under: "On this computer",
+      code: "git log",
+      ends: [{ text: "−40", color: "#c75f54" }],
+      rows: [{ label: "Today", value: "$1.20" }],
+    }),
+    fill = style(box, "bg"),
+    inks = findAll(box, (el) => style(el, "text_color")).map((el) => style(el, "text_color"));
+  assert.ok(inks.length >= 6);
+  for (const ink of inks) assert.ok(contrast(ink, fill) >= 4.5, `${ink} on ${fill} is ${contrast(ink, fill)}`);
+});
+
+test("a color made brighter to be read stays that color, and a sign has the one of its word", () => {
+  const dark = themeOf("tidy-dark"),
+    [r, g, b] = parts(inkOn(dark, "#c75f54", tipFill(dark)));
+  assert.ok(Math.abs(g / r - 0x5f / 0xc7) < 0.02 && Math.abs(b / r - 0x54 / 0xc7) < 0.02, "as red as it was");
+  const box = boxOf(dark, {
+      title: "Can't show it",
+      icon: "sign.svg",
+      color: "#c75f54",
+      rows: [{ label: "CI", value: "failed", color: "#c75f54", icon: "x.svg" }],
+    }),
+    colors = findAll(box, (el) => el.kind === "svg" || text(el) === "failed")
+      .map((el) => style(el, "text_color"))
+      .filter(Boolean);
+  assert.ok(colors.length >= 3);
+  assert.deepEqual([...new Set(colors)], [inkOn(dark, "#c75f54", tipFill(dark))]);
 });

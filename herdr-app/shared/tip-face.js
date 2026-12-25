@@ -7,20 +7,22 @@
 //   ends           short values after the title, each { text, color }, like the lines added and removed
 //   code           what's typed or copied letter for letter, like a command or the folder of a file, one or a list
 //   under          one line or a list of them, muted: the reason, or what a press does
-//   rows           facts to look up, each { label, value }, with a `mark`, an element as large as an icon, before the label, a `color`, or an
+//   rows           facts to look up, each { label, value }, numbers with their ends on one line, with a `mark`, an element as large as an icon, before the label, a `color`, or an
 //                  `icon` in that color before the value
 //   looks          what asks for a title that isn't known yet, `(cx, still)`, once the pointer has rested on it (tip.js)
 //   picture        { wide, tall, draw(t, up) }, over the words, for what moving explains better than they do
 //
 // It ends where a hover card begins (hover-card.js). A tooltip is about one control, has nothing to press in it and goes with the
-// pointer. What has more than about four facts, or a link, is a card. Both have the same type, fill, edge and
-// room around the words, and a tooltip keeps the smaller corner and shadow, being the smaller thing.
+// pointer. What has more than about four facts, or a link, is a card. Both have the same type, edge and
+// room around the words, and a tooltip keeps the smaller corner and shadow, being the smaller thing. It opens over a card too, so in dark
+// its fill is a step lighter (`tipFill`).
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { CODE_TEXT, codeWords, codeWordsPx } from "./code-font.js";
+import { figures, figuresPx } from "./figures.js";
 import { evenLines, textPx } from "./lines.js";
-import { ICON, ROW, TEXT, UI_FONT, lookOf, nested, raised } from "./look.js";
+import { ICON, ROW, TEXT, UI_FONT, inkOn, lookOf, nested, raised, tipFill } from "./look.js";
 
 // The room beside and over the words: tight round a few of them, and nearly a card's round more.
 const PILL_X = 9,
@@ -94,7 +96,7 @@ const cap = (t, key, radius) =>
     .rounded(radius)
     .bg(lookOf(t).key)
     .text_size(TEXT - 1)
-    .text_color(t.muted)
+    .text_color(inkOn(t, t.muted, lookOf(t).key, tipFill(t)))
     .child(key);
 
 // A tooltip measured and ready to draw: how wide and tall it comes out, and `boxed`, which draws it on an element. `draws` gives what
@@ -132,6 +134,11 @@ export function faceOf(t, tip, { draws = null, adds = 0, least = 0, aside = fals
     unders = listOf(under).flatMap((words) => broken(words, most - lead));
   const name = Math.max(0, ...rows.map(({ label, mark }) => (mark ? ICON + MARK_GAP : 0) + textPx(label, TEXT))),
     facts = rows.map((row, i) => ({ ...row, lines: evenLines(values[i], TEXT, most - lead - name - COLUMN - marked) }));
+  // Numbers are compared by their ends, so they share the right edge, in digits of one width. Facts in words, or with a sign before
+  // them, are read from their start and share that.
+  const counted =
+    !marked && facts.some(({ lines }) => /\d/.test(lines[0] ?? "")) && facts.every(({ lines }) => lines.length <= 1);
+  const factPx = counted ? (line) => figuresPx(line, TEXT) : (line) => textPx(line, TEXT);
   // A few words, or a name with its keys, are a pill as tall as a button. The rest have room around them.
   const pill = heads.length === 1 && !unders.length && !codes.length && !rows.length && !picture;
   const px = (lines) => Math.max(0, ...lines.map((line) => textPx(line, TEXT) + more(line)));
@@ -140,13 +147,7 @@ export function faceOf(t, tip, { draws = null, adds = 0, least = 0, aside = fals
     lead + px(heads) + tail,
     lead + px(unders),
     lead + Math.max(0, ...codes.map(codeWordsPx)),
-    rows.length
-      ? lead +
-          name +
-          COLUMN +
-          marked +
-          Math.max(...facts.flatMap(({ lines }) => lines.map((line) => textPx(line, TEXT))))
-      : 0,
+    rows.length ? lead + name + COLUMN + marked + Math.max(...facts.flatMap(({ lines }) => lines.map(factPx))) : 0,
     picture?.wide ?? 0,
   );
   const plain = heads.length + unders.length + codes.length,
@@ -162,6 +163,8 @@ export function faceOf(t, tip, { draws = null, adds = 0, least = 0, aside = fals
 
   // With only a title there's nothing for it to stand out from.
   const strong = !pill && unders.length + codes.length + rows.length > 0;
+  const fill = tipFill(t),
+    ink = (color) => inkOn(t, color, fill);
   const line = (words) => (draws ? h_flex().children(draws(words)) : div().child(words));
   const words = (lines, look) => v_flex().children(lines.map((one) => look(line(one))));
   const head = () =>
@@ -177,7 +180,7 @@ export function faceOf(t, tip, { draws = null, adds = 0, least = 0, aside = fals
             .child(
               svg(icon)
                 .size(ICON)
-                .text_color(color ?? t.muted),
+                .text_color(ink(color ?? t.muted)),
             ),
         ),
       )
@@ -187,7 +190,7 @@ export function faceOf(t, tip, { draws = null, adds = 0, least = 0, aside = fals
           div()
             .ml(MARK_GAP)
             .flex_none()
-            .text_color(its ?? t.muted)
+            .text_color(ink(its ?? t.muted))
             .child(text),
         ),
       )
@@ -208,7 +211,7 @@ export function faceOf(t, tip, { draws = null, adds = 0, least = 0, aside = fals
           .w(name + COLUMN)
           .flex_none()
           .items_center()
-          .text_color(t.muted)
+          .text_color(ink(t.muted))
           .when(Boolean(mark), (el) => el.child(div().mr(MARK_GAP).flex_none().child(mark)))
           .child(label),
       )
@@ -224,20 +227,22 @@ export function faceOf(t, tip, { draws = null, adds = 0, least = 0, aside = fals
                 ? [
                     svg(sign)
                       .size(ICON)
-                      .text_color(its ?? t.muted),
+                      .text_color(ink(its ?? t.muted)),
                   ]
                 : [],
             ),
         ),
       )
       .child(
-        v_flex().children(
-          lines.map((one) =>
-            div()
-              .text_color(its ?? t.foreground)
-              .child(one),
+        v_flex()
+          .when(counted, (el) => el.flex_1())
+          .children(
+            lines.map((one) =>
+              (counted ? h_flex().justify_end().child(figures(one, TEXT)) : div().child(one)).text_color(
+                ink(its ?? t.foreground),
+              ),
+            ),
           ),
-        ),
       );
   const inside = (up = true) =>
     v_flex()
@@ -258,12 +263,12 @@ export function faceOf(t, tip, { draws = null, adds = 0, least = 0, aside = fals
             .when(codes.length > 0, (e) =>
               e.child(
                 v_flex()
-                  .text_color(heads.length ? t.muted : t.foreground)
+                  .text_color(ink(heads.length ? t.muted : t.foreground))
                   .map(codeWords())
                   .children(codes.map((one) => div().child(one))),
               ),
             )
-            .child(words(unders, (one) => one.text_color(t.muted))),
+            .child(words(unders, (one) => one.text_color(ink(t.muted)))),
         ),
       )
       .children(
@@ -285,7 +290,7 @@ export function faceOf(t, tip, { draws = null, adds = 0, least = 0, aside = fals
       .rounded(corner)
       .border_1()
       .border_color(rim)
-      .bg(t.popover)
+      .bg(fill)
       .map(raised.tip)
       .font_family(UI_FONT)
       .text_size(TEXT)

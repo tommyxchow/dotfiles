@@ -251,7 +251,10 @@ const LOOK = approved;
 // that doesn't, like Herdr's own ones: a color it does have. Code keeps the
 // terminal's colors, and so do the kinds of things told apart by hue alone: a space, a doc's kind and a file's icon.
 const lightness = (color) =>
-  parts(color).reduce((sum, part, i) => sum + [0.2126, 0.7152, 0.0722][i] * (part / 255) ** 2.2, 0);
+  parts(color).reduce((sum, part, i) => {
+    const v = part / 255;
+    return sum + [0.2126, 0.7152, 0.0722][i] * (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+  }, 0);
 // Words need more than a mark does to be read, so some roles have a second color for them. For green it's the deeper of
 // the theme's two: in light the plain one is 3.9:1 on the sidebar, and in dark the bright one reads as glare.
 const deeper = (a, b) => (lightness(b) < lightness(a) ? b : a);
@@ -320,6 +323,39 @@ export const codeColors = (t, tinted = false) => ({
   constant: t.code_constant ?? t.ansi6,
   plain: t.foreground,
 });
+// What a tooltip is filled with. It opens over cards and menus as much as over the page, and in dark a shadow hardly shows, so there it's
+// the step lighter than them that a lifted tab is. In light the shadow and the edge do it, and it's as white as they are.
+export const tipFill = liftedTab;
+// A color of words on another fill than the ones it was picked for: itself where it can be read there, or else just as much brighter as that
+// takes in dark, which keeps its hue, and past its brightest moved toward the plain ink. `fill` can be see-through, over `under`.
+const READS = 4.5;
+export function inkOn(t, color, fill, under = fill) {
+  const ground = fill.length > 7 ? mix(under, fill, parseInt(fill.slice(7, 9), 16) / 255) : fill;
+  const reads = (one) => {
+    const [low, high] = [lightness(one), lightness(ground)].sort((a, b) => a - b);
+    return (high + 0.05) / (low + 0.05) >= READS;
+  };
+  if (reads(color)) return color;
+  const most = Math.max(1, ...parts(color)),
+    brightest = isDark(t)
+      ? `#${parts(color)
+          .map((part) =>
+            Math.round((part * 255) / most)
+              .toString(16)
+              .padStart(2, "0"),
+          )
+          .join("")}`
+      : color;
+  for (const [from, to] of [
+    [color, brightest],
+    [brightest, t.foreground],
+  ])
+    for (let tenths = 1; tenths <= 10; tenths++) {
+      const one = mix(from, to, tenths / 10);
+      if (reads(one)) return one;
+    }
+  return t.foreground;
+}
 // The theme with every role in it, for a view that isn't dressed.
 export const named = (t) =>
   Object.assign(

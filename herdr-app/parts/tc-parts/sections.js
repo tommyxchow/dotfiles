@@ -719,6 +719,34 @@ const FLOATS = {
       ["A command", face(t, { code: "git log --oneline --decorate -- herdr-app/shared/tip.js" })],
       ["A moment", face(t, { title: "8 minutes ago", under: moment(NOW) })],
       [
+        "Numbers, over a card",
+        surface(
+          t,
+          h_flex().child(
+            face(t, {
+              title: "Today, 1pm to 2pm",
+              rows: [
+                { label: "Used", value: "$1.71" },
+                { label: "Of that, by its helpers", value: "$0.94" },
+                { label: "Busiest column", value: "$114.08" },
+              ],
+            }),
+          ),
+          300,
+        ),
+      ],
+      [
+        "Numbers of two kinds",
+        face(t, {
+          title: "Not a bill",
+          under: "What this session would cost at API prices",
+          rows: [
+            { label: "Today", value: "$1.20 of $4.50" },
+            { label: "Time at work", value: "3h 20m" },
+          ],
+        }),
+      ],
+      [
         "Facts",
         face(t, {
           title: "Pull request #12",
