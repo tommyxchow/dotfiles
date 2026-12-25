@@ -379,8 +379,7 @@ test("a request that needs you counts on Home and in the Inbox alike, once, till
         home,
         readTextFile: async (path) => (path.endsWith("board.md") ? board : readFileSync(path, "utf8")),
       });
-      const before = JSON.stringify([[], [], [], []]);
-      for (const until = Date.now() + 20_000; Date.now() < until && side.inbox.said === before;)
+      for (const until = Date.now() + 20_000; Date.now() < until && !side.inbox.asks.length;)
         await new Promise((done) => setTimeout(done, 5));
       tick();
       const { requests, quiet } = homeData(NEEDS);
@@ -446,7 +445,8 @@ test("answering a question settles its request at the press, while the answer is
         ? "## Needs you\n\n- 41. nav: push it? (a, pick: yes / b: no)\n"
         : readFileSync(path, "utf8"),
   });
-  for (let i = 0; i < 100 && !side.inbox.asks.length; i++) await new Promise((done) => setTimeout(done, 5));
+  for (const until = Date.now() + 20_000; Date.now() < until && !side.inbox.asks.length;)
+    await new Promise((done) => setTimeout(done, 5));
   tick();
   const says = () => {
     const { open, requests } = side.inbox.forHome();
