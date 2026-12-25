@@ -64,7 +64,8 @@ export async function noHandle(
   throw new Error(`Herdr saved its tabs ${TRIES} times meanwhile`);
 }
 
-function connect() {
+// Also what mods/tc-tabs/move-pane.mjs asks hc through.
+export function connect() {
   const hc = spawn("hc", ["connect"], { stdio: ["pipe", "pipe", "ignore"], windowsHide: true }),
     waiting = new Map();
   let left = "",
