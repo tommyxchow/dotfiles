@@ -2182,6 +2182,301 @@ test("an answer from before these were kept is left as it was", async () => {
   assert.ok(!page.asks());
 });
 
+// What tonight's doc looked like: two picked earlier have lost their numbers, and it asks for another one.
+const WAYS =
+    "- **a. Next in the bar.** Recommended: nothing new on screen.\n- **b. One page of questions.** One list.\n- **c. A pick goes on by itself.** One press.\n",
+  LOOKS =
+    "- **a. The marks Herdr already has.** Recommended: nothing to learn.\n- **b. A red card around it.** Loud.\n",
+  LATER =
+    "## 295. One button?\n\n- **a. One.** Recommended: one press.\n- **b. Two.** As now.\n\n## Which way through the docs\n\nYou picked a, Next in the bar.\n\n" +
+    `${WAYS}\n## How a question looks like one\n\nYou picked b.\n\n${LOOKS}`,
+  EARLIER = `# Picks\n\nVerdict: needs you: 245 and 246\n\n## 245. Which way through the docs?\n\n${WAYS}\n## 246. How does a question look like one?\n\n${LOOKS}`;
+async function pickedThen(body, { first = EARLIER, change = (said) => said, picks = ["a", "b"] } = {}) {
+  const { parseDoc } = await loadMod("tc-docs/docs.js"),
+    { questionsIn } = await loadMod("tc-docs/questions.js"),
+    page = await open({ body: first }),
+    { follow } = await loadMod("tc-docs/answers.js"),
+    { say, answersTo } = await loadMod("../shared/doc-answers.js"),
+    { went } = await loadMod("../shared/sent-back.js"),
+    was = page.docs.doc();
+  questionsIn(was).forEach((q, i) => {
+    const asked = {
+      id: q.id,
+      title: q.title,
+      options: q.options.map((o) => ({ letter: o.letter, label: o.label.text })),
+    };
+    say(was, q, went(asked, { pick: picks[i], note: "" }, { at: 1000 + i, to: "t14" }));
+  });
+  const { keepAnswers } = await loadMod("../shared/doc-answers.js");
+  keepAnswers(was, { said: change(answersTo(was).said, questionsIn(was)) });
+  const doc = { ...parseDoc("picks.md", body, 2026), key: was.key, path: was.path, at: Date.now() };
+  follow([doc]);
+  const { said } = answersTo(doc),
+    of = (title) => said[questionsIn(doc).find((q) => q.title.startsWith(title))?.key];
+  return { ...page, doc, said, of, questionsIn };
+}
+const asksNow = (verdict, rest) => `# Picks\n\nVerdict: ${verdict}\n\n${rest}`;
+
+test("a choice you've picked keeps its pick once its number is gone, so only the new one is counted, taken and sent", async () => {
+  const { doc, of, docs, questionsIn } = await pickedThen(asksNow("needs you: one button or two, 295", LATER)),
+    { answers } = docs;
+  assert.equal(questionsIn(doc).length, 3); // Each still stands there.
+  assert.deepEqual([of("Which way")?.pick, of("How a")?.pick, of("One button")], ["a", "b", undefined]);
+  assert.deepEqual([of("Which way").sent, of("How a").sent], [1000, 1001]);
+  assert.deepEqual(
+    answers.leftToRecommend(doc).map((q) => q.id),
+    ["295"],
+  );
+  assert.deepEqual(answers.waiting(doc), []);
+  // One click opens it to change, and what's picked then is still to send.
+  const q = questionsIn(doc)[1];
+  answers.change(doc, q);
+  answers.pick(doc, q, "b");
+  assert.deepEqual(
+    answers.waiting(doc).map(({ title }) => title),
+    ["Which way through the docs"],
+  );
+});
+
+test("a choice that lost its number is asked wherever the answer kept for it doesn't clearly match", async () => {
+  const asks = (rest) => asksNow("needs you: 295", rest),
+    open = async (body, options, title = "Which way") => {
+      const { of, doc, questionsIn } = await pickedThen(body, options);
+      assert.ok(
+        questionsIn(doc).some((q) => q.title.startsWith(title)),
+        title,
+      );
+      assert.equal(of(title), undefined, body.slice(0, 500));
+    };
+  // Other choices, another order or other words, one more, one less.
+  await open(asks(LATER.replace("One page of questions", "One page with a Send")));
+  await open(asks(LATER.replace("- **c. A pick goes on by itself.** One press.\n", "")));
+  await open(asks(LATER.replace("One press.\n", "One press.\n- **d. A long page.** New.\n")));
+  await open(
+    asks(LATER.replace("a. Next in the bar", "a. One page of questions").replace("b. One page of", "b. Next in the")),
+  );
+  // Another question over the same choices.
+  await open(asks(LATER.replace("## Which way through the docs", "## Which way through the files")), {}, "Which way");
+  await open(
+    asks(LATER.replace("## How a question looks like one", "## How a question never looks like one")),
+    {},
+    "How a",
+  );
+  // Asked again under another number.
+  const again = await pickedThen(asks(LATER.replace("## Which way", "## 313. Which way")));
+  assert.equal(again.of("Which way"), undefined);
+  // Sent back with a note, answered in words, taken back, or changed and not sent yet.
+  const first = (how) => ({
+    change: (said, [q]) => ({ ...said, [q.key]: { ...said[q.key], ...how } }),
+  });
+  await open(asks(LATER), first({ pick: null, note: "Show me more", back: true }));
+  await open(asks(LATER), first({ note: "Show me more", back: true }));
+  await open(asks(LATER), first({ pick: null, words: "Both" }));
+  await open(asks(LATER), first({ returned: true }));
+  await open(asks(LATER), first({ pick: null, sent: null, told: { text: "More", at: 1000 } }));
+  // A later round under another number was sent back, or is still open.
+  for (const later of [
+    { pick: null, note: "Not yet", back: true, sent: 5000 },
+    { pick: null, sent: null, told: { text: "No", at: 5000 } },
+  ])
+    await open(asks(LATER), {
+      change: (said, [q]) => ({
+        ...said,
+        later: {
+          ...said[q.key],
+          ...later,
+          asked: { ...said[q.key].asked, id: "250", of: said[q.key].asked.of.replace(/^245/, "250") },
+        },
+      }),
+    });
+  // The last round had another choice, or none anyone kept, so the pick before it doesn't settle this one.
+  for (const [pick, of] of [
+    [null, "250|a next in the bar|b one page of questions"],
+    ["b", "250"],
+  ])
+    await open(asks(LATER), {
+      change: (said, [q]) => ({
+        ...said,
+        later: {
+          ...said[q.key],
+          pick,
+          note: "Later",
+          back: !pick,
+          sent: 5000,
+          asked: { ...said[q.key].asked, id: "250", of },
+        },
+      }),
+    });
+  // Taken back with Change, where an older copy still has the pick.
+  await open(asks(LATER), {
+    change: (said, [q]) => ({
+      ...said,
+      copy: { ...said[q.key] },
+      [q.key]: { pick: null, note: "", asked: said[q.key].asked, corrects: { sent: 1000 } },
+    }),
+  });
+  // One pick can't settle two that ask the same.
+  await open(asks(`${LATER}\n## Which way through the docs?\n\n${WAYS}`));
+  // The same question stands there under a number too, so it's asked again.
+  await open(asks(`${LATER}\n## 313. Which way through the docs?\n\n${WAYS}`));
+});
+
+test("a pick from before isn't in the bar's count, nor in what the top says you picked", async () => {
+  const page = await pickedThen(asksNow("needs you: 295", LATER), {}),
+    { docs, cx, doc, questionsIn } = page;
+  page.files["picks.md"] = asksNow("needs you: 295", LATER);
+  await docs.load(cx);
+  docs.answers.tick(docs.doc());
+  assert.equal(questionsIn(docs.doc()).length, 3);
+  const [one] = questionsIn(docs.doc());
+  await page.click(`choice-${one.key}-a`);
+  assert.match(bar(page), /^1 of 1 answered/);
+  const { said } = (await loadMod("../shared/doc-answers.js")).answersTo(doc);
+  assert.equal(said[one.key].pick, "a");
+  await page.click("answers-send");
+  assert.equal(docs.answers.pickedIn(docs.doc()).label, "You picked 295A");
+});
+
+test("Undo opens only what was just answered, and the picks from before stay as they were", async () => {
+  const body = asksNow("needs you: 295", LATER),
+    page = await pickedThen(body, {
+      // Sent together, as two answers of one message are.
+      change: (said) => Object.fromEntries(Object.entries(said).map(([key, one]) => [key, { ...one, sent: 1000 }])),
+    }),
+    { answersTo } = await loadMod("../shared/doc-answers.js"),
+    { follow } = await loadMod("tc-docs/answers.js");
+  page.files["picks.md"] = body;
+  await page.docs.load(page.cx);
+  const doc = page.docs.doc(),
+    [one, way, look] = page.questionsIn(doc);
+  page.docs.answers.tick(doc);
+  await page.click(`choice-${one.key}-a`);
+  await page.click("answers-send");
+  await page.click("undo-done");
+  follow([doc]);
+  assert.match(bar(page), /^1 of 1 answered/);
+  await page.click(`choice-${one.key}-b`);
+  assert.deepEqual(
+    page.docs.answers.waiting(doc).map(({ id }) => id),
+    ["295"],
+  );
+  assert.deepEqual(
+    [way, look].map(({ key }) => [answersTo(doc).said[key]?.pick, answersTo(doc).said[key]?.sent]),
+    [
+      ["a", 1000],
+      ["b", 1000],
+    ],
+  );
+});
+
+test("words you never sent still show once every question left in the doc has its pick", async () => {
+  const rest = asksNow("needs you: 295", LATER.slice(LATER.indexOf("## Which way"))),
+    page = await pickedThen(rest, {
+      change: (said, [q]) => ({
+        ...said,
+        gone: {
+          pick: null,
+          note: "Words I typed",
+          sent: null,
+          asked: { id: "295", of: "295|a one|b two", title: "One button?" },
+        },
+      }),
+    });
+  page.files["picks.md"] = rest;
+  await page.docs.load(page.cx);
+  page.docs.answers.tick(page.docs.doc());
+  const all = text(page.draw());
+  assert.match(all, /Not sent, from question 295, “One button\?”/);
+  assert.equal(all.split("Words I typed").length, 2);
+  await page.click("drop-gone");
+  assert.doesNotMatch(text(page.draw()), /Words I typed/);
+});
+
+test("a pick from before gives way to what you said to a later round of the same question", async () => {
+  const body = asksNow("needs you: 295", LATER),
+    { doc, questionsIn, of } = await pickedThen(body),
+    { follow } = await loadMod("tc-docs/answers.js"),
+    { keepAnswers, answersTo } = await loadMod("../shared/doc-answers.js"),
+    { key } = questionsIn(doc)[1],
+    { said } = answersTo(doc),
+    round = (more) => ({
+      ...said[key],
+      before: undefined,
+      sent: 5000,
+      asked: { ...said[key].asked, id: "313", of: said[key].asked.of.replace(/^245/, "313") },
+      ...more,
+    }),
+    then = (later) => {
+      keepAnswers(doc, { said: { ...said, later } });
+      follow([doc]);
+      return answersTo(doc).said[key]?.pick;
+    };
+  assert.equal(of("Which way").pick, "a");
+  assert.equal(then(round({ pick: "b" })), "b");
+  assert.equal(then(round({ pick: null, note: "Not yet", back: true })), undefined);
+  assert.equal(then(round({ pick: null, note: "Hm", sent: null })), undefined);
+  // The round it was picked in was itself changed since, sent or not.
+  const first = Object.keys(said).find((one) => one !== key && said[one].asked.id === "245"),
+    changed = (how) => {
+      keepAnswers(doc, { said: { ...said, [first]: { ...said[first], ...how } } });
+      follow([doc]);
+      return answersTo(doc).said[key]?.pick;
+    };
+  assert.equal(changed({ pick: null, note: "Not this", back: true, sent: 7000 }), undefined);
+  assert.equal(changed({ sent: null, corrects: { sent: 1000 } }), undefined);
+  // The sidebar writes a newer answer over what's kept, field by field.
+  keepAnswers(doc, { said: { ...said, [key]: { ...said[key], pick: "b", sent: 8000 } } });
+  follow([doc]);
+  assert.deepEqual([answersTo(doc).said[key].pick, answersTo(doc).said[key].sent], ["b", 8000]);
+  // An answer from the Inbox to a question with no number of its own in the doc isn't one from before.
+  const inbox = {
+    ...said[key],
+    before: undefined,
+    sent: 6000,
+    asked: { ...said[key].asked, of: "245|a next|b a page" },
+  };
+  keepAnswers(doc, { said: { [key]: inbox } });
+  follow([doc]);
+  assert.equal(answersTo(doc).said[key].sent, 6000);
+});
+
+test("under an answered question only what was for one that's gone shows, whatever else is left of its own", async () => {
+  const rest = asksNow("needs you: run the installer", LATER.slice(LATER.indexOf("## Which way"))),
+    page = await pickedThen(rest, {
+      change: (said) => ({
+        ...said,
+        gone: {
+          pick: null,
+          note: "Words I typed",
+          sent: null,
+          asked: { id: "290", of: "290|a one|b two", title: "Gone?" },
+        },
+      }),
+    });
+  page.files["picks.md"] = rest;
+  await page.docs.load(page.cx);
+  const doc = page.docs.doc(),
+    { answersTo, keepAnswers } = await loadMod("../shared/doc-answers.js"),
+    [, last] = page.questionsIn(doc);
+  page.docs.answers.tick(doc);
+  // One of its own from before its choices changed.
+  keepAnswers(doc, {
+    said: {
+      ...answersTo(doc).said,
+      own: { pick: "a", note: "Mine", sent: null, asked: { id: null, of: null, title: last.title } },
+    },
+  });
+  const all = text(page.draw());
+  assert.match(all, /Words I typed/);
+  assert.doesNotMatch(all, /Mine/);
+  // Marked done by hand, it was no pick of yours that finished it.
+  keepAnswers(doc, {
+    said: Object.fromEntries(Object.entries(answersTo(doc).said).filter(([, one]) => one.sent)),
+    settled: null,
+  });
+  assert.equal(page.docs.answers.pickedIn(doc), null);
+});
+
 test("another question with an answered one's number and choices is asked", async () => {
   const page = await answered(picked);
   await page.edit("Which direction?", "Delete the old docs for good?");

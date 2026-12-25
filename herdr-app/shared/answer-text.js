@@ -60,6 +60,19 @@ export const sameQuestion = (one, other) =>
   wordsIn(one)
     ? wordsIn(one) === wordsIn(other) || allOf(one) === allOf(other)
     : Boolean(one) && alike(one) === alike(other ?? "");
+// Whether `told` is what `asked` asks, or asks it as a heading does once it's settled: "How does a question look?" is then
+// "How a question looks". Every other word is the same and in the same place.
+export function sameOnceTold(asked, told) {
+  if (sameQuestion(asked, told)) return true;
+  const words = allOf(asked).split(" "),
+    at = words.findIndex((word) => word === "do" || word === "does"),
+    now = allOf(told).split(" ");
+  if (at < 0) return false;
+  const [helper] = words.splice(at, 1),
+    others = words.flatMap((word, i) => (word === now[i] ? [] : [[word, now[i]]]));
+  if (words.length !== now.length || others.length !== (helper === "does" ? 1 : 0)) return false;
+  return others.every(([word, one]) => one === `${word}s` || one === `${word}es`);
+}
 // An answer picked from the board's choices, as the doc keeps it: by its letter where that says the same
 // there. Elsewhere one that went stays as its words, and one that didn't is asked again.
 export function inDoc(answer, from, to) {

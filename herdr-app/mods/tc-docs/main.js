@@ -7006,6 +7006,9 @@ export default class Docs extends View {
             )
             .child(last ? div().h(bottom) : part.gap(bottom, 1)),
         ),
+      )
+      .when(last && Boolean(answer.sent) && !note, (e) =>
+        e.children(answers.leftUnder(t, doc, q).map((el) => div().pb(bottom).child(el))),
       );
   }
 

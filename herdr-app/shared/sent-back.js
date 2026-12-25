@@ -4,9 +4,9 @@
 
 import { shared } from "herdr";
 import { terminals } from "./one-read.js";
-import { alike, sameQuestion } from "./answer-text.js";
+import { alike, sameOnceTold, sameQuestion } from "./answer-text.js";
 import { isSentBack } from "./decision.js";
-import { ANSWERS } from "./doc-answers.js";
+import { ANSWERS, correctsAt } from "./doc-answers.js";
 import { isAgent, sessionName } from "./sessions.js";
 import { shownStatus } from "./waiting.js";
 
@@ -72,6 +72,24 @@ export const sameAs = ({ id, options }) =>
 // answer kept on another question would hide it, or say yes to the opposite.
 export const isReworded = ({ of, title } = {}, question) =>
   Boolean(of) && of === sameAs(question) && sameQuestion(title, question.title);
+
+// A settled question loses its number in its doc, so another one there would ask it again. The answer that went to it, of all in
+// `said`, or null: the question and each choice's words have to be the same, and a pick has to be the last thing said to it.
+export function pickedBefore(said, question) {
+  if (question.id || question.options.some((o) => !o.label)) return null;
+  const choices = (of) => of.slice(of.indexOf("|")),
+    same = choices(sameAs({ ...question, id: "0" })),
+    fits = ({ asked }) => Boolean(asked?.id && asked.of) && choices(asked.of) === same,
+    saidAt = (answer) => (isUnsent(answer) || correctsAt(answer) ? Infinity : (answer.sent ?? answer.told?.at ?? 0));
+  const all = Object.values(said);
+  if (!all.some(fits)) return null; // Most have none, and this runs each second.
+  const last = all
+    .filter(({ asked }) => asked?.title && sameOnceTold(asked.title, question.title))
+    .reduce((one, other) => (one && saidAt(one) >= saidAt(other) ? one : other), null);
+  return last && fits(last) && last.sent && last.pick && !last.back && !last.returned ? last : null;
+}
+// Whether that's where an answer is from: `before` is when it was sent, so one sent since is an answer of its own.
+export const isFromBefore = (answer) => Boolean(answer?.sent && answer.before === answer.sent);
 
 // What to know an answer's question by once it's written another way. One on HQ's board is also a worker's, in a doc or in none.
 export const knownBy = (question) => ({

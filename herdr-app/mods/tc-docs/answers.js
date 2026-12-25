@@ -47,7 +47,7 @@ import {
   unchanged,
   SEND_LIMIT,
 } from "./shared/doc-answers.js";
-import { OWN_ANSWER, inDoc, ownAnswers, sameQuestion, useWords } from "./shared/answer-text.js";
+import { OWN_ANSWER, inDoc, ownAnswers, sameOnceTold, sameQuestion, useWords } from "./shared/answer-text.js";
 import { aboutOf } from "./about.js";
 import { DOC_QUESTIONS, PLANS } from "./shared/docs-page.js";
 import { logDecision } from "./shared/decided.js";
@@ -60,7 +60,9 @@ import {
   hasStopped,
   isOnIt,
   isOut,
+  isFromBefore,
   isReworded,
+  pickedBefore,
   isUnsent,
   knownBy,
   lastSaidOf,
@@ -563,6 +565,7 @@ const asSidebar = (q) => ({ id: q.id, title: plain(q.title), options: choices(q)
 
 // Keeps each doc's answers in step with its session, which edits the doc as it works on them:
 // - A question that asks the same, written another way, keeps its answer (isReworded), sent or not.
+// - One that only lost its number, as a settled one does, keeps its pick (pickedBefore).
 // - Once every answer has gone it stops asking, also when nothing told this page that they went.
 // - A new verdict over questions that are all answered waits until that session stops, so its edits on
 //   the way don't ask you again. One that only names those questions asks nothing new.
@@ -633,6 +636,12 @@ function asksMore(doc, { named }, sent) {
   const here = new Set(questionsIn(doc).map((q) => String(q.id)));
   return !named || !asksFor(doc).every((id) => here.has(id) || named.got[id]);
 }
+// Its questions without those that keep a pick from before, which ask nothing now, unless it has no others.
+const askedIn = (doc, said) => {
+  const questions = questionsIn(doc),
+    now = questions.filter((q) => !isFromBefore(said[q.key]));
+  return now.length ? now : questions;
+};
 const lastOf = (questions, said) => questions.map((q) => said[q.key]).reduce((a, b) => (b.sent > a.sent ? b : a));
 // Marks the questions sent back that the doc asks another way now, or doesn't ask while it's settled, as
 // `off`, and those passed on whose session has begun. They stay sent back, since the session can undo either.
@@ -667,7 +676,7 @@ function reword(doc) {
     unsent = all.filter(([, answer]) => isUnsent(answer) || correctsAt(answer));
   // First, since a correction still to send comes before the answer it corrects, and a question that has one is settled by it.
   if (unsent.length) keepUnsent(doc, questions, unsent);
-  if (!left.length) return;
+  if (!left.length && !Object.values(said).some(isFromBefore)) return;
   const { said: now } = answersTo(doc);
   // The newest that went stands, which can be newer than the one a question already has.
   left.sort(([, one], [, other]) => other.sent - one.sent);
@@ -676,18 +685,32 @@ function reword(doc) {
     // The old one stays too, since the sidebar may still know the question by it.
     if (answer) keepAnswers(doc, { said: { ...answersTo(doc).said, [q.key]: answer } });
   }
+  // Looked at anew each time, since a later round can have another answer.
+  for (const q of questions.filter((q) => !q.id && (!now[q.key] || isFromBefore(now[q.key])))) {
+    const { [q.key]: had, ...said } = answersTo(doc).said;
+    if (had && !isFromBefore(had)) continue;
+    const alike = (one) =>
+        sameOnceTold(plain(one.title), plain(q.title)) || sameOnceTold(plain(q.title), plain(one.title)),
+      answer = pickedBefore(said, asSidebar(q));
+    // One pick can't settle two that ask the same.
+    if (answer && !questions.some((one) => one !== q && alike(one))) {
+      if (answer.sent !== had?.sent)
+        keepAnswers(doc, { said: { ...said, [q.key]: { ...answer, before: answer.sent } } });
+    } // Only while the one it's a copy of is kept, so your answer never goes.
+    else if (had && Object.values(said).some(({ asked }) => asked?.id === had.asked.id)) keepAnswers(doc, { said });
+  }
   const { settled } = answersTo(doc),
     moved = questions.filter((q) => !now[q.key] && answersTo(doc).said[q.key]?.sent).map((q) => q.key);
   if (settled && moved.length) keepAnswers(doc, { settled: { ...settled, keys: [...settled.keys, ...moved] } });
 }
 // What was picked or written for the doc's questions as they no longer are, and never sent: { key, says, answer }, each to
-// show under question `q`. One whose number has gone from the doc is under the last question still open.
+// show under question `q`. One whose number has gone from the doc is under the last question still open, or the last of all.
 // `of` is the ones to place, when they aren't what's kept.
 function leftFor(doc, q, of = answersTo(doc).said) {
   const { said } = answersTo(doc),
     questions = questionsIn(doc),
     here = new Set(questions.map((one) => one.key)),
-    last = questions.findLast((one) => !said[one.key]?.sent);
+    last = questions.findLast((one) => !said[one.key]?.sent) ?? questions.at(-1);
   return Object.entries(of)
     .filter(([key, answer]) => !here.has(key) && isUnsent(answer) && answer.asked?.title)
     .map(([key, answer]) => {
@@ -949,7 +972,7 @@ export class Answers {
   // Null for one marked done with something still open.
   pickedIn(doc) {
     const { said, early } = answersTo(doc),
-      questions = questionsIn(doc),
+      questions = askedIn(doc, said),
       here = new Set(questions.map((q) => String(q.id))),
       ones = [
         ...questions.map((q) => ({
@@ -970,6 +993,8 @@ export class Answers {
           })),
       ];
     if (!ones.length || ones.some(({ at }) => !at)) return null;
+    // Then it was marked done by hand, whatever you picked before.
+    if (!answersTo(doc).settled && ones.every(({ answer }) => isFromBefore(answer))) return null;
     const outs = ones.filter(({ out, answer }) => out && !answer.copied);
     if (outs.length === ones.length) {
       const [{ answer, at }] = outs.toSorted((a, b) => b.at - a.at);
@@ -2156,6 +2181,64 @@ export class Answers {
     return (on ? div() : part.fades(div())).id(`${spot}-comes`).w_full().child(card);
   }
 
+  // What you wrote or picked for a question the doc no longer asks that way, still to send, and what you just dismissed of it.
+  leftover(t, doc, q, shows = () => true) {
+    const left = leftFor(doc, q).filter(shows),
+      dropped = leftFor(doc, q, Object.fromEntries(this.dropped.map((one) => [one.key, one.answer]))).filter(shows);
+    return [
+      left.length > 0 &&
+        v_flex()
+          .id(`left-${q.key}`)
+          .px(13)
+          .pt(4)
+          .gap(10)
+          .line_height(1.5)
+          .children(
+            left.map((one) =>
+              v_flex()
+                .gap(2)
+                .child(div().text_size(13).font_medium().text_color(t.muted).child(`Not sent, ${one.from}`))
+                .children(
+                  [one.pick, one.answer.note?.trim()]
+                    .filter(Boolean)
+                    .map((words) => div().text_color(t.foreground).child(words)),
+                )
+                .child(
+                  h_flex()
+                    .pt(4)
+                    .gap(8)
+                    .when(one.own && Boolean(one.answer.note?.trim()), (e) =>
+                      e.child(
+                        textButton(`use-${one.key}`, "Use", t, () => this.use(doc, q, one)).map(
+                          tipOn(t, `use-${one.key}`, "Put it in the note below"),
+                        ),
+                      ),
+                    )
+                    .child(textButton(`drop-${one.key}`, "Dismiss", t, () => this.drop(doc, one))),
+                ),
+            ),
+          ),
+      ...dropped.map((one) =>
+        h_flex()
+          .id(`dropped-${one.key}`)
+          .px(13)
+          .pt(4)
+          .gap(6)
+          .items_center()
+          .line_height(WORDS_TALL)
+          .text_size(13)
+          .font_medium()
+          .text_color(t.muted)
+          .child("Answer dismissed")
+          .child(textButton(`restore-${one.key}`, "Undo", t, () => this.restore(doc, one))),
+      ),
+    ].filter(Boolean);
+  }
+  // Under an answered question only what was for one that's gone, since then no open one is left for it to stand under.
+  leftUnder(t, doc, q) {
+    return this.asking(doc) ? this.leftover(t, doc, q, (one) => !one.own) : [];
+  }
+
   note(t, doc, q) {
     const note = this.notes.get(this.noteKey(doc, q)),
       drawn = this.asDrawn(doc)[q.key];
@@ -2173,7 +2256,6 @@ export class Answers {
       .when(!drawn?.going, (e) => e.cursor_text())
       .when(!note?.focused && !drawn?.going, (e) => e.hover((s) => s.border_color(fieldLineOver)));
     const last = drawn?.out ? drawn.told : lastSaidOf(answersTo(doc).said, q.key, q.id);
-    const left = leftFor(doc, q);
     // To say why the button that takes the others' recommended choices leaves this one.
     const leaves = leavesOut(questionsIn(doc)).includes(q) && !drawn?.going && !drawn?.sent;
     // What you said last time, as a sent answer reads, so an empty box doesn't look like a note that got lost.
@@ -2217,57 +2299,7 @@ export class Answers {
             .child(div().text_color(t.foreground).child(last.text)),
         ),
       )
-      .when(left.length > 0, (e) =>
-        e.child(
-          v_flex()
-            .id(`left-${q.key}`)
-            .px(13)
-            .pt(4)
-            .gap(10)
-            .line_height(1.5)
-            .children(
-              left.map((one) =>
-                v_flex()
-                  .gap(2)
-                  .child(div().text_size(13).font_medium().text_color(t.muted).child(`Not sent, ${one.from}`))
-                  .children(
-                    [one.pick, one.answer.note?.trim()]
-                      .filter(Boolean)
-                      .map((words) => div().text_color(t.foreground).child(words)),
-                  )
-                  .child(
-                    h_flex()
-                      .pt(4)
-                      .gap(8)
-                      .when(one.own && Boolean(one.answer.note?.trim()), (e) =>
-                        e.child(
-                          textButton(`use-${one.key}`, "Use", t, () => this.use(doc, q, one)).map(
-                            tipOn(t, `use-${one.key}`, "Put it in the note below"),
-                          ),
-                        ),
-                      )
-                      .child(textButton(`drop-${one.key}`, "Dismiss", t, () => this.drop(doc, one))),
-                  ),
-              ),
-            ),
-        ),
-      )
-      .children(
-        leftFor(doc, q, Object.fromEntries(this.dropped.map((one) => [one.key, one.answer]))).map((one) =>
-          h_flex()
-            .id(`dropped-${one.key}`)
-            .px(13)
-            .pt(4)
-            .gap(6)
-            .items_center()
-            .line_height(WORDS_TALL)
-            .text_size(13)
-            .font_medium()
-            .text_color(t.muted)
-            .child("Answer dismissed")
-            .child(textButton(`restore-${one.key}`, "Undo", t, () => this.restore(doc, one))),
-        ),
-      )
+      .children(this.leftover(t, doc, q))
       .child(
         // Its words are over it from the press, so until they have gone it's empty and takes none.
         drawn?.going
@@ -2488,30 +2520,31 @@ export class Answers {
       };
     }
     const said = this.seen(doc),
-      answered = questions.filter((q) => isAnswered(said[q.key])).length,
-      sent = questions.filter((q) => said[q.key]?.sent).length,
+      asked = askedIn(doc, said),
+      answered = asked.filter((q) => isAnswered(said[q.key])).length,
+      sent = asked.filter((q) => said[q.key]?.sent).length,
       sending = this.blocked(doc),
       picked = asks && this.waiting(doc).some(({ key }) => !tour || key === tour.ask?.key),
       ready = !sending && (picked || comments > 0);
-    const asked = asker(doc),
+    const by = asker(doc),
       to = sendsTo(doc),
       who = called(to.name, to.address),
       app = programAt(to.address),
       failed = this.failedOn(doc);
     // The button names who gets these, so only its tooltip says why it isn't the one that wrote the doc.
     const gone =
-      !asked.address && asked.name
-        ? `${called(asked.name)} has closed${to.instead ? `, so ${who} gets these` : ready ? ", so copy these instead" : ""}`
+      !by.address && by.name
+        ? `${called(by.name)} has closed${to.instead ? `, so ${who} gets these` : ready ? ", so copy these instead" : ""}`
         : !to.address && ready
           ? "No session to send these to, so copy them"
           : null;
     // Not once it has closed: whoever gets these next isn't the one that stopped.
-    const back = asked.address ? questions.filter((q) => said[q.key]?.returned) : [];
+    const back = by.address ? questions.filter((q) => said[q.key]?.returned) : [];
     const stopped = back.length
       ? `${who} still asks ${back.every((q) => q.id) ? listOf(back.map((q) => q.id)) : "the same"} after your answer.`
       : null;
     // What went wrong or to look out for is on a line above, or on the button in a pane too short for one.
-    const rest = (asks && sent === questions.length && leftIn(doc).any ? "Answer the rest in chat." : null) ?? stopped,
+    const rest = (asks && sent === asked.length && leftIn(doc).any ? "Answer the rest in chat." : null) ?? stopped,
       held = late
         ? (bothFailed(told.to.address, told.at, called(told.to.name, told.to.address)) ??
           waitsIn(called(told.to.name, told.to.address)))
@@ -2522,7 +2555,7 @@ export class Answers {
       gets = held && !failed ? told.to : to; // Who that names.
     const counted = (does) =>
         [
-          asks && (tour ? saysPlace(tour) : `${answered} of ${questions.length} ${does}`),
+          asks && (tour ? saysPlace(tour) : `${answered} of ${asked.length} ${does}`),
           comments && `${comments} unsent comment${comments === 1 ? "" : "s"}`,
         ]
           .filter(Boolean)
@@ -2545,9 +2578,9 @@ export class Answers {
       !tour &&
       !sending &&
       this.leftToRecommend(doc).length > 0 &&
-      useWords(skips ? this.leftToRecommend(doc).length : questions.length, skips);
+      useWords(skips ? this.leftToRecommend(doc).length : asked.length, skips);
     const takes = questions.filter((q) => !q.alone && q.options.some((o) => o.recommended)).length,
-      took = takes ? textPx(useWords(skips ? takes : questions.length, skips), TEXT) + 22 : 0,
+      took = takes ? textPx(useWords(skips ? takes : asked.length, skips), TEXT) + 22 : 0,
       // On the walk through them all it's the ways to leave this one for now.
       waysPx = tour && asks ? textPx("Skip", TEXT) + textPx("Set aside", TEXT) + 2 * 22 + FLOAT_GAP : 0,
       beforePx = recommends ? took : waysPx;
@@ -2620,7 +2653,7 @@ export class Answers {
             t,
             [
               { name: who, app },
-              { name: called(asked.name), app: closed },
+              { name: called(by.name), app: closed },
             ].filter(({ name }) => name),
           ),
         ),

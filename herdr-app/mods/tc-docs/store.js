@@ -30,6 +30,7 @@ import { copyLong, forgetSaved, savedDocs, saveOne, stampOf } from "./saved-docs
 import { isAllOnWay, isAtRest } from "./answers.js";
 import { restsNow } from "./shared/at-rest.js";
 import { ANSWERS, answersTo, askedAt, keepAnswers } from "./shared/doc-answers.js";
+import { isFromBefore } from "./shared/sent-back.js";
 import { COMMENTS } from "./shared/doc-comments.js";
 import { atMost } from "./shared/at-most.js";
 import { DOC_LIST, NEEDS_DOCS, READS, taskOf } from "./shared/docs-page.js";
@@ -646,13 +647,16 @@ export function setWaved(doc, away) {
 // went, so its note isn't asked for again.
 function reopen(doc) {
   const { said } = answersTo(doc),
-    here = new Set(questionsIn(doc).map((q) => q.key));
+    here = new Set(questionsIn(doc).map((q) => q.key)),
+    // A pick from an earlier round isn't what's undone, unless there's nothing else.
+    stays = (answer) => isFromBefore(answer) && ![...here].every((key) => isFromBefore(said[key]));
   if (Object.values(said).some((answer) => answer.sent))
     keepAnswers(doc, {
       said: Object.fromEntries(
         Object.entries(said)
           .filter(([key, answer]) => here.has(key) || !answer.sent)
           .map(([key, answer]) => {
+            if (stays(answer)) return [key, answer];
             const { pick, note, asked, read } = answer,
               went = answer.sent ? answer : (answer.was ?? answer.corrects);
             return [
