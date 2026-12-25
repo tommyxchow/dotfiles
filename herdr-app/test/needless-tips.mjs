@@ -6,6 +6,7 @@
 
 import assert from "node:assert/strict";
 import { after } from "node:test";
+import { onceDrawn } from "./once-drawn.mjs";
 
 const RAW = Symbol.for("fake-host.raw");
 // These measure their own words and have a tooltip only where they're cut, and a page's button has its name for a moment
@@ -25,17 +26,10 @@ export const repeats = (node) =>
   bare(said(node)).includes(bare(node.tip));
 
 const found = new Map();
-let drawn = null;
 // A control gets its tooltip before its words, so it's read once the draw is over.
-export function tipped(node) {
-  drawn ??=
-    (queueMicrotask(() => {
-      for (const one of drawn) if (repeats(one)) found.set(one.elementId, one.tip);
-      drawn = null;
-    }),
-    []);
-  drawn.push(node);
-}
+export const tipped = onceDrawn((one) => {
+  if (repeats(one)) found.set(one.elementId, one.tip);
+});
 
 // The other way round: a button that shows only an icon says nowhere what a press does, so it needs a tooltip. One that
 // holds a button of its own, like the frame around a picture, is that button's to name, and a box to type in has its hint.
@@ -48,21 +42,12 @@ const drawsIcon = (node, top = true) => {
 const NAMED_ELSEWHERE = new Set(["usage"]);
 const nameless = new Set(),
   named = new Set();
-let pressed = null;
-export function presses(node) {
-  pressed ??=
-    (queueMicrotask(() => {
-      for (const one of pressed) {
-        const id = one.elementId;
-        if (one.tip) named.add(id);
-        else if (!bare(said(one)) && !NAMED_ELSEWHERE.has(id) && !one.calls.some(([call]) => call === "cursor_text"))
-          if (drawsIcon(one)) nameless.add(id);
-      }
-      pressed = null;
-    }),
-    []);
-  pressed.push(node);
-}
+export const presses = onceDrawn((one) => {
+  const id = one.elementId;
+  if (one.tip) named.add(id);
+  else if (!bare(said(one)) && !NAMED_ELSEWHERE.has(id) && !one.calls.some(([call]) => call === "cursor_text"))
+    if (drawsIcon(one)) nameless.add(id);
+});
 // One without it for a moment, like a tab's × while the tab is dragged, has it in another draw.
 after(() =>
   assert.deepEqual(

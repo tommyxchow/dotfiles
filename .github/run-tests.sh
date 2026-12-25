@@ -24,6 +24,9 @@ seconds=${TEST_SECONDS:-$here/test-seconds}
 [ -f "$seconds" ] || seconds=/dev/null
 
 at_once=${AT_ONCE:-$([ -n "$CI" ] && echo 2 || echo 4)}
+# The memory a test file may take, which Node otherwise fills with leftovers for as long as some is free: one took 1.7 GB on 2026-12-24,
+# and none needs more than 0.6. One that runs out holds on to something.
+heap=--max-old-space-size=768
 
 # Reads `<0 when it covers a change, else 1> <seconds> <file>` a line, the slowest first, and prints this part's: each file goes
 # to the part with the least to do so far. The first part takes as many covering ones as run at once, so it ends as soon as it can.
@@ -71,7 +74,7 @@ if [ "$1" = node ]; then
     { print 1, ($1 in takes ? takes[$1] : 2), $1 }' |
     sort -k2,2nr -k3 | share node)
   [ -n "$mine" ] || { echo "::error::no Node test is in part $part"; exit 1; }
-  node --test --test-reporter=spec --test-reporter-destination=stdout \
+  node "$heap" --test --test-reporter=spec --test-reporter-destination=stdout \
     --test-reporter=tap --test-reporter-destination="$out/tap" $mine
   code=$?
   # Named as errors, since those are what push-watch can read while the other jobs still run.
@@ -109,7 +112,7 @@ if [ "$1" = changed ]; then
   changed=$(git diff --name-only "$base"; git ls-files -o --exclude-standard)
   # Beside the suites, and told after them. Eight at a time leaves the machine room for other sessions.
   tests=$(node "$here/covering.mjs" <<<"$changed") || exit 1
-  [ -z "$tests" ] || tr '\n' '\0' <<<"$tests" | xargs -0 node --test --test-concurrency=8 --test-reporter=dot >"$out/node.log" 2>&1 &
+  [ -z "$tests" ] || tr '\n' '\0' <<<"$tests" | xargs -0 node "$heap" --test --test-concurrency=8 --test-reporter=dot >"$out/node.log" 2>&1 &
   node_run=$!
 elif [ -n "$BEFORE" ] && git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
   changed=$(git diff --name-only "$BEFORE" HEAD)
