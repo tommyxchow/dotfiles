@@ -8,7 +8,7 @@
 import { View, div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { appHome, checking, readTextFile, theme, writeTextFile } from "herdr";
-import { base, between, drawnWhole, enter, isCut, within, worldOf } from "./sink-world.js";
+import { base, between, drawnWhole, enter, isCut, openWorld, within, worldOf } from "./sink-world.js";
 import { ink } from "./ink.js";
 // Over what ink.js does, since it goes by what an id is called, and a name of our own would hide its end: nothing would look pointed at.
 import "./shared/probe.js";
@@ -327,7 +327,7 @@ export default class Board extends View {
   async inWorld(page, does) {
     const world = (page.made ??= worldOf(within(worldOf(), page.world))); // Its facts are from the moment its clock starts.
     world.failed = (error) => (page.error ??= error);
-    Object.assign(world, { loads: true, sleeps: 0 });
+    const close = openWorld(world);
     enter(world);
     try {
       await does(world);
@@ -335,7 +335,7 @@ export default class Board extends View {
       page.error = error;
     } finally {
       ink.at = "";
-      world.loads = false;
+      close();
       this.opening = null;
       enter(base);
     }

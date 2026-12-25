@@ -42,6 +42,18 @@ const storeOf = (entries = {}) => {
     removeItem: (key) => void store.delete(key),
   };
 };
+// Opens a world, whose page can wait for things until what this gives back closes it.
+export function openWorld(one) {
+  Object.assign(one, { loads: true, sleeps: 0 });
+  let end;
+  one.closed = new Promise((done) => {
+    end = done;
+  });
+  return () => {
+    one.loads = false;
+    end();
+  };
+}
 export const worldOf = (given = {}) => ({
   ...EMPTY,
   ...given,
@@ -139,22 +151,30 @@ export function quiet(cx, one = world.now) {
   };
   const wait = { cancel() {} };
   // Only while its scene is loaded, one page after another (main.js), since what comes after a wait has no world of its own.
-  // Once a world is closed nothing in it goes on, or what woke up late would write in the next one's.
-  its.spawn = (does) =>
-    one.loads
-      ? (one.due++,
-        cx.spawn(async (cx) => {
-          one.due--;
-          if (!one.loads) return;
-          one.work++;
-          one.steps++;
-          try {
-            await within(one, () => does(quiet(cx, one)));
-          } catch (error) {
-            one.failed?.(error);
-          }
-        }))
-      : { cancel() {}, is_done: () => false };
+  // Once a world is closed nothing in it goes on, or what woke up late would write in the next one's. Its tasks end then, whatever they still
+  // wait for, since Herdr counts each one that hasn't and refuses the 1025th of all pages together.
+  its.spawn = (does) => {
+    if (!one.loads) return { cancel() {}, is_done: () => false };
+    let isDone = false;
+    one.due++;
+    const task = cx.spawn(async (cx) => {
+      one.due--;
+      if (!one.loads) return;
+      one.work++;
+      one.steps++;
+      const work = async () => {
+        try {
+          await within(one, () => does(quiet(cx, one)));
+        } catch (error) {
+          if (one.loads) one.failed?.(error);
+        }
+        isDone = true;
+      };
+      await Promise.race([work(), one.closed]);
+    });
+    // As its page knows it: one that ended with its world never got done.
+    return { cancel: () => task?.cancel?.(), is_done: () => isDone };
+  };
   its.sleep = async (ms) => {
     one.steps++;
     if (ms > 200 || !one.loads || one.sleeps++ >= 1000) return never(); // Some only wait for another, again and again.

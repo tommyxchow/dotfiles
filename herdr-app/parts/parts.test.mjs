@@ -242,8 +242,8 @@ test("each page in the kitchen sink draws from its made-up facts", async () => {
     for (const { id, parts } of SECTIONS)
       for (const { name, pages } of parts)
         for (const page of pages) {
-          const world = made.worldOf(page.world());
-          world.loads = true;
+          const world = made.worldOf(page.world()),
+            close = made.openWorld(world);
           world.failed = (error) => (page.error ??= error);
           made.enter(world);
           try {
@@ -257,7 +257,7 @@ test("each page in the kitchen sink draws from its made-up facts", async () => {
           } catch (error) {
             page.error = error;
           }
-          world.loads = false;
+          close();
           made.enter(made.base);
           if (page.error) failed.push(`${id}: ${name}: ${page.says}: ${page.error.stack.slice(0, 400)}`);
         }
@@ -283,8 +283,8 @@ test("a made-up page's time goes by its rounds, and what one page read is gone i
       },
       one,
     );
+  const close = made.openWorld(one);
   try {
-    one.loads = true;
     made.enter(one);
     const from = Date.now();
     await pause(30);
@@ -306,10 +306,43 @@ test("a made-up page's time goes by its rounds, and what one page read is gone i
     made.within(other, () => {});
     assert.equal(forgot, 2, "into another, and back");
   } finally {
-    one.loads = false;
+    close();
     made.between.forget = null;
     made.enter(made.base);
   }
+});
+
+// Herdr refuses the 1025th of them, and every page is there at once (2026-12-24, from 8 or 9 parts on it left out).
+test("what a made-up page still waits for as it's done counts no more, and goes nowhere", async () => {
+  const made = await import("./tc-parts/sink-world.js"),
+    one = made.worldOf(),
+    turn = () => new Promise((done) => setImmediate(done)),
+    out = new Set(),
+    ran = [],
+    host = {
+      sleep: () => null,
+      spawn: (does) => {
+        const task = does(host).finally(() => out.delete(task));
+        out.add(task);
+        return { cancel() {}, is_done: () => !out.has(task) };
+      },
+    },
+    cx = made.quiet(host, one),
+    close = made.openWorld(one);
+  one.failed = (error) => ran.push(error.message);
+  const waits = cx.spawn(async (cx) => {
+      await cx.sleep(5000);
+      ran.push("woke");
+    }),
+    whole = cx.spawn(async () => ran.push("done"));
+  let breaks;
+  cx.spawn(() => new Promise((_done, fail) => (breaks = fail)));
+  await turn();
+  assert.deepEqual([out.size, ran, whole.is_done(), waits.is_done()], [2, ["done"], true, false]);
+  close();
+  breaks(new Error("late"));
+  await turn();
+  assert.deepEqual([out.size, ran, waits.is_done()], [0, ["done"], false]);
 });
 
 // Five photos in which each leaf is lit in its number, as ink.js lights them.
