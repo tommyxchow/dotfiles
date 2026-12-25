@@ -3,7 +3,19 @@ import { paste } from "../../test/paste.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync } from "node:fs";
-import { host, loadMod, nested, find, saidOf, icons, text, style, saidNow } from "../../test/fake-host.mjs";
+import {
+  host,
+  loadMod,
+  nested,
+  find,
+  findAll,
+  kids,
+  saidOf,
+  icons,
+  text,
+  style,
+  saidNow,
+} from "../../test/fake-host.mjs";
 import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
 
@@ -379,6 +391,37 @@ async function measured({ tall = 500, body, ...more } = {}) {
   const on = (id) => style(page.at(id), "cursor_pointer") !== undefined; // Dimmed, it has no hand.
   return { ...page, scroll, down, step, on };
 }
+
+test("the bar has as many rows once all is answered as before, at any width, and a narrow one has shorter words for its picks", async () => {
+  const page = await open(),
+    { docs, cx } = page,
+    rows = () => kids(page.at(`float-${KEY}-in`)).length,
+    widths = [1400, 760, 640, 560, 480, 420, 360, 290, 265],
+    at = (width) => {
+      docs.width = width;
+      return rows();
+    };
+  // As wide as its buttons were before, so the bar is too.
+  const sends = (width) => {
+    docs.width = width;
+    const row = page.at("answer-bar"),
+      has = findAll(row, (el) => style(el, "min_w") && find(el, "answers-send") && el.elementId !== "answers-send");
+    return Math.max(0, ...has.map((el) => style(el, "min_w")));
+  };
+  const room = widths.map(sends);
+  assert.ok(room.every((px) => px > 100));
+  const before = widths.map(at),
+    says = (width) => {
+      docs.width = width;
+      return text(page.at("recommend"));
+    };
+  assert.deepEqual([1400, 290, 265].map(says), ["Use all recommended", "Use recommended", "Use all"]);
+  assert.match(page.at("recommend").tip, /^Use all recommended/, "its tooltip has them all");
+  await page.click("recommend");
+  assert.equal(page.at("recommend"), null);
+  assert.deepEqual(widths.map(at), before);
+  assert.deepEqual(widths.map(sends), room, "and Send has the same place at its end");
+});
 
 test("sending the answers doesn't move the bar's ends back, and a pane of another width starts it over", async () => {
   const page = await open(),
@@ -3862,7 +3905,7 @@ test("a doc's question that's settled while you're on another page or in another
   docs.show(KEY, cx);
   const tree = page.draw();
   assert.equal(find(tree, first), null);
-  assert.equal(text(find(tree, `float-${docs.doc().key}-in`)), "Comment", "nor does its bar offer an answer");
+  assert.equal(text(find(tree, `float-${docs.doc().key}-in`)), "CommentClose", "nor does its bar offer an answer");
 
   const again = await open({ focused: its, panes: [{ ...its, mod: "tc-docs" }] });
   again.docs.isIn("p1");

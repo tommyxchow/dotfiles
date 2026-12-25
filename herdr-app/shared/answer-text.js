@@ -6,9 +6,14 @@
 export const isAnswered = (answer) => Boolean(answer?.pick || answer?.words || answer?.note?.trim());
 
 // What the button that takes `n` recommended choices at once says, `skips` being whether it leaves one that needs an answer of its own.
-// Then it never says "all", since a question it left read as one it had missed.
-export const useWords = (n, skips) =>
-  skips ? `Use ${n} recommended` : n > 1 ? "Use all recommended" : "Use recommended";
+// Then it never says "all", since a question it left read as one it had missed. Shorter ones follow, for less room.
+export const useWays = (n, skips) =>
+  skips
+    ? [`Use ${n} recommended`, `Use ${n}`]
+    : n > 1
+      ? ["Use all recommended", "Use recommended", "Use all"]
+      : ["Use recommended", "Use pick"];
+export const useWords = (n, skips) => useWays(n, skips)[0];
 export const OWN_ANSWER = "Can't be undone, so it needs its own answer"; // Why it's left.
 // The same in that button's tooltip, for the questions with these numbers.
 export const ownAnswers = (ids) =>

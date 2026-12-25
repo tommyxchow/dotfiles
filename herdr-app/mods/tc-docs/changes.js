@@ -196,16 +196,20 @@ export class ChangesBar extends Stepper {
     const { stops, at } = now,
       stop = stops[at],
       n = stops.length;
-    const when = ` since ${since(read)}`;
-    const says = (i, when) =>
-        (i === null ? counted(n) : `${thousands(i)} of ${when ? thousands(n) : counted(n)}`) + when,
-      px = (when) => Math.max(figuresPx(says(null, when), TEXT), figuresPx(says(n, when), TEXT)) + 2;
-    // Both end with when, so they're about as long and leave no hole. With no room for it, neither has it.
-    const ends = px(when) + STEPS_ALONE > room ? "" : when,
-      slot = px(ends);
+    // Both end with when, so they're about as long and leave no hole. With no room for it, neither has it, and then the count alone names them.
+    const when = ` since ${since(read)}`,
+      of = (i) => `${thousands(i)} of `,
+      ways = [
+        (i) => (i === null ? counted(n) : of(i) + thousands(n)) + when,
+        (i) => (i === null ? counted(n) : of(i) + counted(n)),
+        (i) => (i === null ? counted(n) : of(i) + thousands(n)),
+      ],
+      px = (says) => Math.max(figuresPx(says(null), TEXT), figuresPx(says(n), TEXT)) + 2,
+      says = ways.find((one) => px(one) + STEPS_ALONE <= room) ?? ways.at(-1),
+      slot = px(says);
     const words = h_flex()
       .id("changes-words")
-      .child(figures(says(stop ? at + 1 : null, ends), TEXT))
+      .child(figures(says(stop ? at + 1 : null), TEXT))
       .map(tipOn(t, "changes-words", stop?.name ?? null));
     return {
       wide: slot + STEPS_ALONE,

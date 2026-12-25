@@ -164,7 +164,7 @@ test("every comment goes in one message to the doc's session, and then says when
     ],
   ]);
   assert.match(under(page, page.part("First")), /First part\.Why first\?Sent \d+:\d\d[ap]m/);
-  assert.match(text(page.at("answer-bar")), /^Sent to HQ at \d+:\d\d[ap]m$/);
+  assert.match(text(page.at("answer-bar")), /^Sent to HQ at \d+:\d\d[ap]mClose$/);
   await page.click("answers-send").catch(() => {});
   assert.equal(page.sent.length, 1, "and not again");
 });
@@ -640,7 +640,7 @@ test("the bar takes a comment on all of a doc, which stands at its end, goes wit
     last = page.docs.doc().blocks.length,
     end = () => page.at(`end-${KEY}`),
     bar = () => page.at(`float-${KEY}`);
-  assert.match(text(bar()), /^Comment$/, "there with nothing else to say");
+  assert.match(text(bar()), /^CommentClose$/, "there with nothing else to say");
   await page.write("First", "Why first?");
   await page.click("comment-whole");
   assert.ok(find(bar(), "comment-box"));
