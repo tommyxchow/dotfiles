@@ -954,6 +954,14 @@ export class Motion {
     };
   }
 
+  // What a heading says only while its rows are folded away (folded-says.js): null once they're out, or what to put on it. It fades as they
+  // come and is back once they've gone, in the draws the fold asks for anyway.
+  closing(id, open) {
+    const fold = this.folds.get(id);
+    if (open && !fold) return null;
+    return (el) => (fold ? el.opacity(fold.up ? 0 : 1).transition("opacity", fold.open ? EMPTY : FILL) : el);
+  }
+
   // The same for the rows of a list that scrolls to one of them. Herdr scrolls only to a list's own children, so they're in
   // it by themselves, and in a box that folds only while they move.
   spread(id, open, rows) {

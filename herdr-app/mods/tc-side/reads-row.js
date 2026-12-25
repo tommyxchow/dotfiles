@@ -7,7 +7,8 @@ import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { run, shared } from "herdr";
 import { toldKept } from "./shared/tell.js";
 import { SECTION_ICONS } from "./section-icons.js";
-import { GAP, HEADING_BOTTOM, HEADING_TOP, LINE_PX, SECTION_END, heading, line } from "./parts.js";
+import { GAP, HEADING_BOTTOM, HEADING_TOP, LINE_PX, SECTION_END, headRoom, heading, line } from "./parts.js";
+import { foldedSays } from "./shared/folded-says.js";
 import { READS } from "./shared/docs-page.js";
 import { textButton } from "./shared/buttons.js";
 import { docCard } from "./shared/inbox-cards.js";
@@ -85,7 +86,7 @@ export class ReadsRow {
   }
 
   // `lit` is how far down the Inbox's light is behind its rows.
-  draw(t, most, lit) {
+  draw(t, width, most, lit) {
     const { inbox, open, rows } = this;
     if (!this.docs.length) return [];
     const flip = (cx) => {
@@ -108,6 +109,11 @@ export class ReadsRow {
             closed: !open,
             onClick: flip,
             icon: SECTION_ICONS.reads,
+            says: foldedSays(t, "reads", () => this.docs.map(({ title, at }) => ({ says: title, at })), {
+              open,
+              fold: READS_FOLD,
+              room: headRoom(width, TITLE),
+            }),
           })
             .mx(8)
             .mt(HEADING_TOP)

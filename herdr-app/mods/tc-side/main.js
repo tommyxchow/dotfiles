@@ -73,7 +73,10 @@ import {
   loading,
   nameOf,
   sized,
+  headRoom,
+  DOT_PX,
 } from "./parts.js";
+import { foldedSays } from "./shared/folded-says.js";
 import { AGENTS, Rail } from "./rail.js";
 import { EVERY_MS } from "./step-times.js";
 import { SECTION_ICONS } from "./section-icons.js";
@@ -98,7 +101,7 @@ import {
   toggleSidebar,
 } from "./sidebar.js";
 import { listsAt } from "./shared/sidebar.js";
-import { figures } from "./shared/figures.js";
+import { figures, figuresPx } from "./shared/figures.js";
 import { BETWEEN, CELL, FOOT_UNDER, GLYPH, GROUP } from "./shared/folded.js";
 import { count } from "./shared/format.js";
 import { lineInset, sectionLine } from "./shared/gaps.js";
@@ -516,7 +519,8 @@ export default class SheetSide extends View {
     cx.notify();
   }
   // `press` is null for its look alone, where nothing can be pressed.
-  heading(t, title, button, press = (cx) => this.fold(cx)) {
+  // `says` is what it says at its end while it's folded, with how wide its title is.
+  heading(t, title, button, press = (cx) => this.fold(cx), says = null) {
     const closed = this.folded();
     return (
       h_flex()
@@ -556,6 +560,18 @@ export default class SheetSide extends View {
               .mr((ICON - ROW) / 2)
               .child(button),
           ),
+        )
+        .children(
+          [
+            says &&
+              foldedSays(t, `${this.part}${press ? "" : "-look"}`, says.rows, {
+                open: !closed,
+                fold: this.part,
+                room: headRoom(says.width, "", 0, says.titled + (says.after ?? 0)),
+                right: 8 + (says.after ?? 0),
+                dot: says.dot ?? true,
+              }),
+          ].filter(Boolean),
         )
     );
   }
@@ -800,7 +816,16 @@ export default class SheetSide extends View {
   spaceList(t, narrow, width, cx) {
     const allSpaces = spaces(),
       keyed = (key) => (narrow ? `rail-${key}` : key);
-    Object.assign(this.spaces, { width, heightOf: (key) => this.rowHeights.get(keyed(key)) ?? ROW });
+    Object.assign(this.spaces, {
+      width,
+      heightOf: (key) => this.rowHeights.get(keyed(key)) ?? ROW,
+      asking: () =>
+        new Set(
+          listedAgents(terminals())
+            .filter(({ status }) => status === "blocked")
+            .map(({ space }) => space),
+        ),
+    });
     const spaceRows = this.spaces.rows(t, narrow, allSpaces);
     // GPUI reports an element's size when it first lays out and when its size changes, by id. So each row is measured
     // through a wrapper with an id of its own, and its height is kept by that, whatever comes or goes around it.
@@ -866,6 +891,13 @@ export default class SheetSide extends View {
                 () => run("space.new"),
                 keysFor("space.new"),
               ),
+              undefined,
+              {
+                width,
+                rows: () => this.spaces.worth(allSpaces),
+                titled: textPx("Spaces", TEXT) * 1.04 + 6 + figuresPx(allSpaces.length, TEXT),
+                after: ICON + 6, // What the button leaves.
+              },
             )
               .mt(HEADING_TOP)
               .mx(8),
@@ -1167,6 +1199,14 @@ export default class SheetSide extends View {
                   .when(empty, (el) => el.opacity(0.4))
                   .child(this.sortGlyph()),
           live ? (cx) => this.top.press("agents", cx) : null,
+          {
+            width,
+            rows: () => this.agents.worth(at),
+            titled:
+              textPx(`Agents ${says.total}`, TEXT) * 1.04 +
+              (says.needs ? DOT_PX + textPx(count(says.needs, "needs you", "need you"), TEXT) + 12 : 0),
+            dot: !says.needs,
+          },
         ),
     });
     const inList = sectionRows.map((row, i) =>

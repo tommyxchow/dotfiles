@@ -256,3 +256,28 @@ test("a draw that fails on what the last copy of the panel knew is done over wit
   own.board = {};
   assert.throws(draw, /length/, "once");
 });
+
+test("what a heading says only while it's folded fades as its rows come, and is back once they've gone", () => {
+  const motion = new Motion(),
+    later = [],
+    cx = { notify() {}, timer: { after: (_ms, then) => later.push(then) } },
+    next = () => later.shift()(cx),
+    seen = (open) => {
+      const fades = motion.closing("rows", open);
+      return fades && style(fades(div()), "opacity");
+    };
+  assert.equal(seen(true), null, "with its rows out it isn't there");
+  assert.equal(seen(false), undefined, "at rest it's plain");
+  motion.fold("rows", true, cx);
+  assert.equal(seen(true), 1, "still there in the draw that opens it, or it would have nothing to fade from");
+  next();
+  assert.equal(seen(true), 0);
+  next();
+  assert.equal(seen(true), null);
+  motion.fold("rows", false, cx);
+  assert.equal(seen(false), 0);
+  next();
+  assert.equal(seen(false), 1);
+  next();
+  assert.equal(seen(false), undefined);
+});
