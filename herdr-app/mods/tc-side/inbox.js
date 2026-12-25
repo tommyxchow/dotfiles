@@ -601,7 +601,9 @@ export class Inbox {
       requests = uncarded(this.requested.in(this.asks, this.given, shared(NEEDS_DOCS)), [
         ...stopped.map(({ name }) => ({ kind: "agent", from: name })),
         // One you've answered too, till whoever asked it has taken it off, or its request would need you again from the press on.
-        ...groups.flatMap((group) => group.asks.map((ask) => ({ number: ask.id, path: ask.path }))),
+        ...groups.flatMap((group) =>
+          group.asks.map((ask) => ({ number: ask.id, path: ask.path, from: ask.who, onBoard: Boolean(ask.boardKey) })),
+        ),
         ...docs,
       ]),
       only = open === 1 && !missed.length && !requests.length ? stopped[0] : undefined;

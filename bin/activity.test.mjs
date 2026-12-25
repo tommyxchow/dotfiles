@@ -2236,6 +2236,21 @@ test("a request is answered once all it asks of them is, and a question's card s
   const [nav, cards] = ["C:/docs/nav/plan.md", "C:/docs/cards/plan.md"];
   assert.ok(!isHeard(on(ask("Pick a menu", nav), "2"), [gave("2", cards)]), "each doc counts its own from 1");
   assert.ok(isHeard(on(ask("Pick a menu", nav), "2"), [gave("2", nav)]));
+  // One that links no doc says whose it is only by who asked, which the log has with each answer.
+  const logged = (by) =>
+      answersIn([JSON.stringify({ id: "d", at: new Date(20).toISOString(), by, answers: [{ id: "4", pick: "a", doc: cards }] })]),
+    four = on({ ...ask("Pick a mood"), by: "nav" }, "4");
+  assert.ok(!isHeard(four, logged("cards")), "question 4 of another session's doc");
+  assert.ok(isHeard(four, logged("nav")));
+  assert.ok(!isHeard(on(ask("Pick a mood"), "4"), logged("cards")), "nor HQ's own 4");
+  // A line on HQ's board has HQ's own number, whoever asked for it and whatever doc it names.
+  const onBoard = (who) =>
+    answersIn([
+      JSON.stringify({ id: "d", at: new Date(20).toISOString(), answers: [{ id: "41", pick: "a", doc: cards, who }] }),
+    ]);
+  for (const by of ["", "nav"])
+    assert.ok(isHeard({ ...on(ask("Push it"), "41"), by }, onBoard("cards")), `HQ's 41, for "${by}"`);
+  assert.ok(!isHeard(on(ask("Pick a menu", nav), "41"), onBoard("cards")), "but not where it links another doc");
   const read = ask("Pick what you like in the nav plan", `${nav}#2`);
   assert.ok(!isHeard(read, [gave("1", nav)], [{ path: nav }]), "it asks more");
   assert.ok(!isHeard(read, [gave("1", nav)]), "or may, before that's known");
@@ -2263,6 +2278,8 @@ test("a request is answered once all it asks of them is, and a question's card s
   assert.equal(counts(ask("Audit the setup, 140 picks", nav), { kind: "doc", path: nav }), 0);
   assert.equal(counts(ask("Answer question 2", nav), card("2", cards)), 1);
   assert.equal(counts(ask("Answer question 2", nav), card("2", nav)), 0);
+  assert.equal(counts(four, { ...card("4", cards), from: "cards" }), 1, "another session's card doesn't stand for it");
+  assert.equal(counts(four, { ...card("4", cards), from: "nav" }), 0);
 });
 
 test("what was asked for is kept with where it stands, and a change names only what's new", () => {

@@ -219,9 +219,17 @@ export const linesIn = (files) =>
     .map(read)
     .filter(Boolean);
 
-// Every answer in some lines, or in the text of some day files, the oldest first, each with when it was given.
+// Every answer in some lines, or in the text of some day files, the oldest first, each with when it was given, `by`, whose question it was,
+// and `onBoard`, whether it was one on HQ's board, which only those say `who` of.
 export const answersOf = (lines) =>
-  lines.flatMap((line) => (line.answers ?? []).map((one) => ({ ...one, at: line.at })));
+  lines.flatMap((line) =>
+    (line.answers ?? []).map((one) => ({
+      ...one,
+      by: one.who || line.by || "",
+      onBoard: Boolean(one.who),
+      at: line.at,
+    })),
+  );
 export const answersIn = (files) => answersOf(linesIn(files));
 
 // The days' summaries by their day, each { now, next, you, at }, for every page that says what happened. What needs the person is
@@ -282,20 +290,21 @@ export function asksOf(lines, all = false) {
 const slashed = (path) => path.replaceAll("\\", "/").replace(/#.*$/, ""),
   docsOf = ({ links }) => links.filter((link) => /\.md(?:#|$)/i.test(link)).map(slashed),
   NUMBER = /(?<![\w.:/$-])[a-z]{0,2}\d+(?=[a-z]?(?![\w%/]|[.:]\d))/gi,
-  COUNTED_ON = 100;
-// Whether an ask is about a question, { id, doc }, or a doc's card, which has no number. Docs each count theirs from 1, so a small number is one of
-// the doc the ask links to.
-function isAbout(ask, { id, doc }) {
+  COUNTED_ON = 100,
+  isSame = (one, other) => Boolean(one && other) && one.toLowerCase() === other.toLowerCase();
+// Whether an ask is about a question, { id, doc, by }, or a doc's card, which has no number. Docs each count theirs from 1, so a small number is one of
+// the doc the ask links to, or with none linked, of a doc whose session is on the ask. One on HQ's board has HQ's own number, whatever doc it names.
+function isAbout(ask, { id, doc, by, onBoard }) {
   const docs = docsOf(ask),
-    isIts = Boolean(doc) && docs.includes(slashed(doc)),
+    isIts = Boolean(doc) && (docs.length ? docs.includes(slashed(doc)) : isSame(ask.by, by)),
     number = String(id ?? "").toLowerCase();
-  if (!number) return isIts;
+  if (!number) return docs.length > 0 && isIts;
   // Its words can only say which card it stands beside. To be answered by one takes `questions`, since a number in words can be a count.
-  if (!ask.questions && isIts) return true;
+  if (!ask.questions && docs.length && isIts) return true;
   const numbers = ask.questions ?? `${ask.title} ${ask.more}`.match(NUMBER) ?? [];
   return (
     numbers.some((one) => one.toLowerCase() === number) &&
-    (isIts || !doc || !docs.length || parseInt(number, 10) >= COUNTED_ON)
+    (isIts || !doc || (onBoard && !docs.length) || parseInt(number, 10) >= COUNTED_ON)
   );
 }
 // Those that need the person and that no card of `items` (NEEDS in home-data.js) already stands for: the question, the doc, or the session it's about.
@@ -304,8 +313,8 @@ export const uncarded = (asks, items) =>
     (ask) =>
       ask.stands === "needs-you" &&
       !items.some(
-        ({ kind, from, number, path }) =>
-          (kind === "agent" && from === ask.by) || isAbout(ask, { id: number, doc: path }),
+        ({ kind, from, number, path, onBoard }) =>
+          (kind === "agent" && from === ask.by) || isAbout(ask, { id: number, doc: path, by: from, onBoard }),
       ),
   );
 // The same asks, with one whose questions you have all answered since being worked on, since whoever asked has it now. `needing` is the docs that

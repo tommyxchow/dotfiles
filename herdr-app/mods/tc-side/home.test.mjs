@@ -285,6 +285,8 @@ test("a request that needs you counts on Home and in the Inbox alike, once, till
         dir = `${home}/${ACTIVITY_DIR}`;
       mkdirSync(dir, { recursive: true });
       writeFileSync(`${dir}/${dayOf(at)}.jsonl`, lines);
+      mkdirSync(`${home}/docs/nav`, { recursive: true });
+      writeFileSync(`${home}/docs/nav/plan.md`, "# The nav\n");
       const { side, tick, cx } = await part("inbox", {
         home,
         readTextFile: async (path) => (path.endsWith("board.md") ? board : readFileSync(path, "utf8")),
@@ -313,6 +315,13 @@ test("a request that needs you counts on Home and in the Inbox alike, once, till
   assert.equal(carded.requests, 1, "its card already counts");
   assert.match(text(find(both.render(cx), "section-answer")), /^Inbox2/, "and one beside an open question counts too");
   assert.equal(text(find(both.render(cx), "inbox-requests")), "1 request needs you");
+  for (const by of ["nav", "hq"]) {
+    const { requests } = await looked(
+      "## Needs you\n\n- 41. nav: push it? (a, pick: yes / b: no). In ~/docs/nav/plan.md.\n",
+      log(ask(2, "Push the nav", { by, questions: ["41"] })),
+    );
+    assert.equal(requests, 0, `one that names a doc too, for ${by}`);
+  }
   const {
     side: _other,
     cx: _its,
