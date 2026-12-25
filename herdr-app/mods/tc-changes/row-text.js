@@ -102,3 +102,7 @@ export function rowText(
 // The green or red behind a changed line.
 /** @type {(kind: string, t: Theme) => Color | null} */
 export const rowTint = (kind, t) => lookOf(t).marks.lines[kind]?.fill ?? null;
+// The same under the pointer, where a line can be pressed. A hover style and not a highlight that moves (motion.js), since a page can have
+// hundreds of lines.
+/** @type {(kind: string, t: Theme) => Color | null} */
+export const rowLit = (kind, t) => lookOf(t).marks.lines[kind]?.over ?? t.hover;

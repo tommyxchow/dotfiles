@@ -130,6 +130,7 @@ declare module "herdr" {
     edit?: { id: string; text: string };
     label?: string;
     marks?: string[];
+    pull?: string;
     went?: string;
     goes?: { text: string; at: number; to?: { label: string; address: string } };
   }

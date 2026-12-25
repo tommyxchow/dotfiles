@@ -8,7 +8,7 @@ import { TEXT } from "./shared/look.js";
 import { isChangeShown, openChange } from "./shared/open-changes.js";
 import { row as listRow } from "./shared/row.js";
 import { basename } from "./shared/sessions.js";
-import { HISTORY_MOST, historyArgs, parseHistory, titleOf } from "./blame.js";
+import { HISTORY_MOST, historyArgs, parseHistory, titleOf } from "./shared/blame.js";
 
 export const TALL = 46; // Two lines of words.
 
