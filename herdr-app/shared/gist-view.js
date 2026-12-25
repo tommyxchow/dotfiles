@@ -43,7 +43,10 @@ export function gistLines(t, id, gist, { size = TEXT, high = Math.round(TEXT * 1
   // Words with no report have nowhere else to be read, so only a line that is the title itself goes.
   const flat = (words) => words.toLowerCase().replace(/\.$/, ""),
     over = past.toLowerCase(),
-    stands = (words) => (gist.own ? flat(words) === flat(past) : over.includes(words.toLowerCase().slice(0, 40))),
+    stands = (words) =>
+      gist.own
+        ? past.split("\n").some((one) => flat(words) === flat(one))
+        : over.includes(words.toLowerCase().slice(0, 40)),
     says = gist.says.filter((words) => !stands(words));
   const wide = column > 0 || Boolean(gist.state), // An icon stands among the dots.
     inner = column || (wide ? ICON + 6 : DOT + BESIDE),

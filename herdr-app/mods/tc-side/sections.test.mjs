@@ -6760,7 +6760,7 @@ test("a card's links are over what's earlier, and at its foot once it scrolls, o
     side.sections.cards.scroll.content = content;
     const inside = rest("activity-a"),
       links = (el) => findAll(el, (n) => /-session$/.test(n.elementId ?? "")).length;
-    assert.match(text(inside), /Earlier today/);
+    assert.match(text(inside), /1 more/);
     assert.deepEqual([links(inside), links(find(inside, "activity-a-says"))], [1, scrolled]);
   }
 });
@@ -8991,15 +8991,53 @@ test("a title too long for its row is a short one that ends whole, and its card 
   assert.match(text(rest("activity-a")), /rest of that day/);
 });
 
-test("how much more a session did stands on its title's line", async () => {
+test("how much more there is to a piece of work stands on its title's line, in words", async () => {
   const { row } = await activity([
     { id: "a", title: "The menu opens", by: "nav", minutes: 1 },
     { id: "b", title: "The menu closes", by: "nav", minutes: 2 },
   ]);
   const more = row("activity-a-more");
-  assert.equal(text(more), "+1");
+  assert.equal(text(more), "1 more");
   // Centered in the row, two lines of different heights round to baselines a pixel apart.
   assert.deepEqual([style(more, "h"), style(more, "line_height")], [18, "18px"]);
+});
+
+test("Activity's rows are pieces of work, each titled with what came of it, and all you decided is one row", async () => {
+  const pick = (n, minutes, more) => ({
+      ...{ id: `d${n}`, kind: "decided", title: `${n}a: Yes. Question ${n}?`, by: "hq", minutes },
+      answers: [{ id: String(n), key: `k${n}`, title: `Question ${n}?`, pick: "a", says: "yes" }],
+      ...more,
+    }),
+    asked = new Date(NOW - 50 * 60_000).toISOString(),
+    { row, rest, ids, cx } = await activity([
+      { id: "ask-1", kind: undefined, title: "Put edges back", by: "nav", ask: "live", asked, more: "Edges go back" },
+      { id: "s1", title: "The button is the same as the rest", by: "nav", minutes: 2 },
+      { id: "s2", title: "The menu closes", by: "nav", minutes: 3 },
+      { id: "h1", title: "The PC sleeps at night", by: "hq", minutes: 4 },
+      { id: "h2", title: "The fan is quiet", by: "hq", minutes: 5 },
+      pick(1, 6),
+      pick(2, 7, { by: "nav" }),
+      pick(2, 8),
+      pick(3, 9),
+    ]);
+  assert.deepEqual(
+    ids()
+      .filter((id) => /^activity-row/.test(id))
+      .map((id) => text(row(id))),
+    [
+      "Edges go back1 more11:58am",
+      "The PC sleeps at night11:56am",
+      "The fan is quiet11:55am",
+      "You decided 3 things11:54am",
+    ],
+  );
+  assert.match(text(row("section-activity")), /7 today/);
+  const card = text(rest("activity-s1"));
+  for (const words of ["Edges go back", "The button is the same as the rest", "The menu closes"])
+    assert.ok(card.includes(words), `${words} in ${card}`);
+  assert.match(text(rest("activity-decided")), /Question 1\?Yes.*Question 2\?Yes.*Question 3\?Yes/);
+  click(row("activity-decided"), cx);
+  assert.equal(host.ran.at(-1)[0], "tc-docs.activity=decided");
 });
 
 test("a row under Unpushed says in words what it is, as many as fit whole, and its card has the lines and why", async () => {
