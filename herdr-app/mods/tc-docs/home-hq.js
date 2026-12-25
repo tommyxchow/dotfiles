@@ -123,8 +123,8 @@ function one(t, view, agent, i, wide, { top, tall }) {
           goTo(address);
           cx.notify();
         })
+        // It goes on to the page, which puts the menu where it hears the press was.
         .on_mouse_down("right", (e, cx) => {
-          cx.stop_propagation();
           view.cards.hide(cx);
           view.menu(menuOf(agent), e, cx);
         })

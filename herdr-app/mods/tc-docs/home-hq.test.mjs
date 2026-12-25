@@ -91,10 +91,18 @@ test("a right click on one in HQ's line offers its session and its doc, with the
   const doc = { path: "/fake/home/docs/one/plan.md", title: "One", at: 1, says: "Drawing it." },
     page = await home([agent("one", "working", { doc }), agent("none")]);
   page.docs.rowMenu.handle = focus_handle();
+  // As Herdr has it, the page hears a press after what was pressed, unless that keeps it, and with it where the page is in the window.
+  Object.assign(page.docs, { pane: null, height: 900 });
   const labels = (name) => {
-    find(page.draw(), `crew-${name}`).handlers["on_mouse_down right"]({ position: { x: 500, y: 300 } }, page.cx);
+    const e = { position: { x: 500, y: 300 }, bounds: { x: 0, y: 0, width: 1400, height: 900 } },
+      root = page.draw(),
+      right = "on_mouse_down right";
+    let stopped = false;
+    const cx = { ...page.cx, stop_propagation: () => (stopped = true) };
+    find(root, `crew-${name}`).handlers[right](e, cx);
     page.draw();
-    Object.assign(page.docs, { pane: { x: 0, y: 0, width: 1400, height: 900 }, height: 900 });
+    if (!stopped)
+      findAll(page.draw(), (n) => n.handlers?.[right] && n.handlers.on_size_change)[0].handlers[right](e, cx);
     return ["agent-session", "agent-doc"]
       .map((id) => find(page.draw(), id))
       .filter(Boolean)
