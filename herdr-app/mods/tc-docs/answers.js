@@ -41,6 +41,7 @@ import {
   landed,
   say,
   sendUnderWay,
+  sendsStill,
   merged,
   sentAs,
   takeEarly,
@@ -584,7 +585,7 @@ export function follow(docs, now = Date.now()) {
   const all = read(ANSWERS) ?? {}; // The copy the rest of this goes by, since one more of it took 3ms each second.
   // One doc that can't be followed never keeps the rest from asking.
   for (const doc of docs)
-    if (all[doc.key]?.said && !sendUnderWay(doc))
+    if (all[doc.key]?.said && !sendsStill(all[doc.key]))
       try {
         followOne(doc, now);
       } catch (e) {
@@ -593,14 +594,18 @@ export function follow(docs, now = Date.now()) {
 }
 function followOne(doc, now) {
   reword(doc);
-  for (const q of questionsIn(doc)) {
-    const here = goneBack(answersTo(doc).said[q.key]);
-    if (here) say(doc, q, here);
-  }
+  // It's gone through each second for every doc you ever answered, so what's kept is only looked up again once something in it changed.
+  let { said: kept } = answersTo(doc);
   const questions = questionsIn(doc),
     asks = doc.verdict?.kind === "needs",
     text = doc.verdict?.text;
-  noteOut(doc, questions);
+  for (const q of questions) {
+    const here = goneBack(kept[q.key]);
+    if (!here) continue;
+    say(doc, q, here);
+    ({ said: kept } = answersTo(doc));
+  }
+  noteOut(doc, questions, kept);
   if (!asks || !questions.length) return;
   const { said, held, ready, settled } = answersTo(doc),
     keys = questions.map((q) => q.key),
@@ -654,13 +659,13 @@ const askedIn = (doc, said) => {
 const lastOf = (questions, said) => questions.map((q) => said[q.key]).reduce((a, b) => (b.sent > a.sent ? b : a));
 // Marks the questions sent back that the doc asks another way now, or doesn't ask while it's settled, as
 // `off`, and those passed on whose session has begun. They stay sent back, since the session can undo either.
-function noteOut(doc, questions) {
-  const { said } = answersTo(doc),
-    here = new Set(questions.map((q) => q.key)),
+function noteOut(doc, questions, said) {
+  const out = Object.entries(said).filter(([, answer]) => isOut(answer));
+  if (!out.length) return;
+  const here = new Set(questions.map((q) => q.key)),
     numbers = new Set(questions.map((q) => q.id)),
     settled = doc.verdict?.kind === "good";
-  const next = Object.entries(said)
-    .filter(([, answer]) => isOut(answer))
+  const next = out
     .map(([key, answer]) => ({
       key,
       answer,

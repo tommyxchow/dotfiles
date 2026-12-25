@@ -3918,3 +3918,31 @@ test("a doc's question that's settled while you're on another page or in another
   assert.equal(again.at(again.choice(0, "a")), null);
   tick();
 });
+
+// Once a second each answered doc is looked through with one copy of what's kept, which has to be read again after each change to it.
+test("two of a doc's questions that change in one look are both kept", async () => {
+  const page = await answered(back),
+    { answersTo, keepAnswers } = await loadMod("../shared/doc-answers.js"),
+    doc = page.docs.doc(),
+    [one, two] = page.q,
+    { said } = answersTo(doc),
+    told = { text: "Show me two more.", at: 1000 };
+  keepAnswers(doc, {
+    said: {
+      [one]: { ...said[one], sent: null, back: false, note: "", returned: true, told },
+      [two]: { ...said[two], pick: null, note: "And this", back: true, off: true },
+    },
+  });
+  page.look();
+  assert.deepEqual([kept()[one].back, kept()[one].note, kept()[two].off], [true, "Show me two more.", false]);
+});
+test("an answer moved to its question's new words stays, with another marked in the same look", async () => {
+  const page = await answered(back),
+    { answersTo, keepAnswers } = await loadMod("../shared/doc-answers.js"),
+    doc = page.docs.doc(),
+    [one, two] = page.q,
+    { said } = answersTo(doc);
+  keepAnswers(doc, { said: { [one]: { ...said[one], off: true }, before: said[two] } });
+  page.look();
+  assert.deepEqual([kept()[two]?.pick, kept()[one].off], ["a", false]);
+});

@@ -182,7 +182,9 @@ export const unsettled = (doc) => {
   return underWay(kept.sending, isPages(kept));
 };
 // Docs itself goes on once the limit is over, since it says of a cut-off one that it may have arrived before it sends its own.
-export const sendUnderWay = (doc) => underWay(answersTo(doc).sending);
+export const sendUnderWay = (doc) => sendsStill(answersTo(doc));
+// The same of what's kept of one, for whoever has that already.
+export const sendsStill = ({ sending }) => underWay(sending);
 // An answer looks sent from the press, while what's kept says so only once it has arrived. So each place that shows one asks
 // `goingSince` too, which is when its Send was pressed, or 0.
 export const goingSince = (doc, key) => {
