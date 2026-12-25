@@ -452,7 +452,23 @@ const sentences = (line) =>
     m.index,
     m.index + m[0].trimEnd().length,
   ]);
-const said = (text) => `~${hash(text)}`; // Apart from the lines' keys, so a line cut from a longer one still counts as changed.
+// A piece of a doc by a short key. It goes over each letter, which for a doc of 45,000 took 10ms at every save, though a save changes a line or
+// two, so those of long ones are remembered.
+const keyed = new Map(),
+  SHORT = 24,
+  LONG = 5000, // Hardly any, and each would hold on to that much text.
+  KEPT_KEYS = 4000;
+export const forgetPieces = () => keyed.clear();
+export function pieceHash(text) {
+  if (text.length < SHORT || text.length > LONG) return hash(text);
+  let key = keyed.get(text);
+  if (key === undefined) {
+    if (keyed.size >= KEPT_KEYS) keyed.clear();
+    keyed.set(text, (key = hash(text)));
+  }
+  return key;
+}
+const said = (text) => `~${pieceHash(text)}`; // Apart from the lines' keys, so a line cut from a longer one still counts as changed.
 
 // A line with a picture in it is a few pieces on the page: the words before it, the picture and the words after.
 function cutAtPictures(line) {
@@ -482,7 +498,7 @@ export const lineKeys = (body) =>
         .flatMap((l) => {
           const { words, pictures } = cutAtPictures(l);
           return [
-            hash(l),
+            pieceHash(l),
             ...words.flatMap((w) => sentences(w).map(([from, to]) => said(w.slice(from, to)))),
             ...(pictures.length ? [...words, ...pictures].map(pieceKey) : []),
           ];
@@ -568,7 +584,7 @@ export function changedLines(body, before) {
     changed = 0;
   for (const line of body.split("\n").map((l) => l.trim())) {
     if (!line) continue;
-    const fresh = !known.has(hash(line));
+    const fresh = !known.has(pieceHash(line));
     all += line.length;
     if (fresh) {
       lines.add(line);

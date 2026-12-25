@@ -49,6 +49,11 @@ export function tellOrWrite(key, value, shows) {
   kept.facts.delete(key);
   write(key, value);
 }
+// The same for whoever knows already that nothing a panel shows differs from `toldKept`, which spares writing a long list out twice to compare.
+export function tellSame(key, value) {
+  keepLater(key, value);
+  wake(key);
+}
 // When each was saved, which a panel says at its next draw for something else.
 // A question's picture has it too, for the Inbox to look at the file again, which it hears of by `toldKept`.
 export const withoutTime = (all) => JSON.stringify(all, (key, value) => (key === "at" ? undefined : value));

@@ -7,7 +7,7 @@ import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { host, loadMod } from "../test/fake-host.mjs";
 
-const { hear, saveKept, tellKept, tellOrWrite, toldKept, withoutTime } = await loadMod("../shared/tell.js");
+const { hear, saveKept, tellKept, tellOrWrite, tellSame, toldKept, withoutTime } = await loadMod("../shared/tell.js");
 const settle = () => new Promise((resolve) => setImmediate(resolve));
 
 test("a kept fact is there at once, reaches the panels that draw it alone, and shared state only later", async (t) => {
@@ -57,6 +57,18 @@ test("a list goes in shared state at once when what's shown of it changed, and w
   t.mock.timers.tick(60_000);
   saveKept();
   assert.deepEqual(now(), ["Plan B 4", "Plan B 4"]);
+});
+
+test("a list told as the same is there at once, without a write until facts are saved", () => {
+  host.reset({ window: { active: true, visible: true }, shared: {} });
+  const first = [{ path: "a", at: 1 }],
+    next = [{ path: "a", at: 2 }];
+  tellOrWrite("rows", first, withoutTime);
+  tellSame("rows", next);
+  assert.equal(toldKept("rows"), next);
+  assert.deepEqual(host.state.shared.rows, first);
+  saveKept(true);
+  assert.deepEqual(host.state.shared.rows, next);
 });
 
 test("when a doc was saved is left out wherever a list has it, like on a question's picture", () => {

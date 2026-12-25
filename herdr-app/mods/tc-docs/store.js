@@ -21,6 +21,7 @@ import {
   findRepeats,
   lastAsked,
   verdictIn,
+  forgetPieces,
 } from "./docs.js";
 import { listing, trustNoMore } from "./listing.js";
 import { readForCard } from "./next.js";
@@ -36,7 +37,7 @@ import { atMost } from "./shared/at-most.js";
 import { together } from "./shared/carry-on.js";
 import { DOC_LIST, NEEDS_DOCS, READS, taskOf } from "./shared/docs-page.js";
 import { oneRead, read as readShared, write } from "./shared/one-read.js";
-import { tellOrWrite, toldKept, withoutTime } from "./shared/tell.js";
+import { tellOrWrite, tellSame, toldKept, withoutTime } from "./shared/tell.js";
 import { firstFrame } from "./clip.js";
 import { imageCopier } from "./shared/doc-images.js";
 import { folders, keyOf, slash } from "./shared/docs-open.js";
@@ -91,6 +92,7 @@ const mine = {
     ({ parsed } = held);
     reading.clear();
     worked.clear();
+    forgetPieces();
     forgetSaved();
   },
 };
@@ -572,10 +574,32 @@ function standsOf(verdict) {
   return verdict.kind === "needs" && label === verdict.label ? "Done" : label;
 }
 // The search over the whole window finds docs by name without reading them all again, and a link to one says how it stands.
+const rowOf = new WeakMap(); // By the doc.
+function listRow(doc) {
+  const { path, title, at, verdict } = doc,
+    was = rowOf.get(doc);
+  if (was && was.verdict === verdict && was.row.at === at && was.row.title === title) return was.row;
+  const row = { path, title, at, ...(verdict && { says: standsOf(verdict) }) };
+  rowOf.set(doc, { verdict, row });
+  return row;
+}
+// Whether it's the same docs with the same words, so only the times and the order can differ.
+function isSameList(was, now) {
+  if (was.length !== now.length) return false;
+  const rows = new Map(was.map((row) => [row.path, row]));
+  return now.every(({ path, title, says }) => {
+    const old = rows.get(path);
+    return old && old.title === title && old.says === says;
+  });
+}
 function publishList() {
-  const list = [...held.latest]
-    .sort((a, b) => b.at - a.at)
-    .map(({ path, title, at, verdict }) => ({ path, title, at, ...(verdict && { says: standsOf(verdict) }) }));
+  const list = [...held.latest].sort((a, b) => b.at - a.at).map(listRow),
+    was = toldKept(DOC_LIST);
+  // Written out to compare, twice over, 350 docs took 6ms at each save of one.
+  if (was && isSameList(was, list)) {
+    if (list.some(({ path, at }, i) => path !== was[i].path || at !== was[i].at)) tellSame(DOC_LIST, list);
+    return;
+  }
   // The newest first, so a save alone moves one, and nobody draws the order.
   tellOrWrite(DOC_LIST, list, (all) => all.map(({ path, title, says }) => [path, title, says]).sort());
 }

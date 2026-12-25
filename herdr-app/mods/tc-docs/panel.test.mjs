@@ -5590,6 +5590,71 @@ test("a doc saved again with nothing new to show has no panel draw, and one with
   await docs.load(cx);
   assert.ok(writes() > before);
   assert.equal(titleOf(host.state.shared["tc.docs.list"]), "Another name");
+
+  // So does one with another verdict, or one that's gone, also right after saves that showed nothing new.
+  for (const change of [
+    () => (files[last] = `${/^# .*/m.exec(files[last])[0]}\n\nVerdict: paused\n`),
+    () => saved.splice(1, 1),
+  ]) {
+    for (let i = 0; i < 2; i++) {
+      files[name] += "\nOne more line.\n";
+      saved[0][1] += 5000;
+      await docs.load(cx);
+    }
+    const quiet = writes();
+    change();
+    for (const one of saved.slice(1)) one[1] += 5000;
+    await docs.load(cx);
+    assert.ok(writes() > quiet, String(change));
+    const row = host.state.shared["tc.docs.list"].find(({ path }) => path.endsWith(`/${last}`));
+    assert.equal(row?.says, saved.some(([it]) => it === last) ? "Paused" : undefined);
+    assert.deepEqual(
+      host.state.shared["tc.docs.list"].map(({ path }) => path).sort(),
+      saved.map(([it]) => `${PLANS}/${it}`).sort(),
+    );
+  }
+});
+
+test("the next look at the docs puts the list right after an older copy of the page wrote its own, or a write that was cut off", async () => {
+  const LIST = "tc.docs.list",
+    files = { ...DOCS },
+    saved = Object.keys(files).map((name, i) => [name, NOW - i * 1000]);
+  const exec = async () => ({
+      code: 0,
+      stdout: saved.map(([name, at]) => `${at} ${files[name].length} ${PLANS}/${name}`).join("\n"),
+      stderr: "",
+    }),
+    { docs, cx } = await open(files, { exec });
+  const [name] = Object.keys(DOCS),
+    titles = () =>
+      [host.state.shared[LIST], saidOf(LIST)].map((all) => all.find(({ path }) => path.endsWith(`/${name}`)).title),
+    rename = (title) => {
+      files[name] = files[name].replace(/^# .*/m, `# ${title}`);
+      saved[0][1] += 20_000;
+    },
+    older = structuredClone(host.state.shared[LIST]);
+  rename("Another name");
+  await docs.load(cx);
+  assert.deepEqual(titles(), ["Another name", "Another name"]);
+  globalThis.tcKept.facts.delete(LIST); // The way every version writes one.
+  host.state.shared[LIST] = older;
+  await docs.load(cx);
+  assert.deepEqual(titles(), ["Another name", "Another name"]);
+
+  const real = host.state.shared;
+  let cut = 0;
+  host.state.shared = new Proxy(real, {
+    set(all, key, value) {
+      if (key === LIST && !cut++) throw new Error("interrupted");
+      all[key] = value;
+      return true;
+    },
+  });
+  rename("A third name");
+  await docs.load(cx).catch(() => {});
+  assert.equal(cut, 1);
+  await docs.load(cx);
+  assert.deepEqual(titles(), ["A third name", "A third name"]);
 });
 
 test("the sidebar hears which docs need you, newest first, and one marked done leaves at once", async () => {
