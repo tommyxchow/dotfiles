@@ -438,7 +438,7 @@ const peekAt = (line, word, where, count) =>
 // What a check would have said of these lines, each as [line, the letters it's about, in plain words, whether it only warns].
 const wrongAt = (all, then = () => {}) =>
   inCode((it, cx) => {
-    const found = all.map(([line, word, says, isWarning = false]) => {
+    const found = all.map(([line, word, says, isWarning = false, own = `${says}.`]) => {
       const words = it.code.code.raw(line),
         at = Math.max(0, words.indexOf(word));
       return {
@@ -446,7 +446,7 @@ const wrongAt = (all, then = () => {}) =>
         at,
         to: at + word.length,
         says,
-        own: `${says}.`,
+        own,
         rule: "TS2554",
         by: "Type check",
         isWarning,
@@ -563,10 +563,13 @@ const FILES_PAGE = {
         "Pressed, in the check's own words",
         [336, 420],
         shop(CHANGED),
-        wrongAt([[5, "sum", "This needs 2 values, and gets 1"]], (it, cx) => {
-          const { found: all } = it.problems.said;
-          it.problems.card.open({ line: 5, draw: (t) => it.problems.draw(t, all) }, cx);
-        }),
+        wrongAt(
+          [[5, "sum", "This needs 2 values, and gets 1", false, "Expected 2 arguments, but got 1."]],
+          (it, cx) => {
+            const { found: all } = it.problems.said;
+            it.problems.card.open({ line: 5, draw: (t) => it.problems.draw(t, all) }, cx);
+          },
+        ),
       ),
     ]),
     part("Finding in the open file", [

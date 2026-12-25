@@ -15,6 +15,7 @@ import { SLOW, bar } from "./shared/skeleton.js";
 import { TEXT } from "./shared/look.js";
 import { READ, blameArgs, byLine, isNew, parseBlame, titleOf, whyOf } from "./blame.js";
 import { CodeCard } from "./code-card.js";
+import { repoOf } from "./history.js";
 
 // A second press this soon is a double click, which starts an edit.
 const SECOND_MS = 260,
@@ -32,6 +33,7 @@ export class WhoWrote {
     this.card = new CodeCard();
     this.turn = 0;
     this.line = null; // Whose card is up, or on its way.
+    this.isSaid = false; // Whether it has its words.
     this.pressed = null;
   }
 
@@ -56,11 +58,20 @@ export class WhoWrote {
     this.card.close(cx);
   }
 
+  // The file changed: the card goes along with its line, and goes away where that isn't what it was. `lineOf` says where a line is now, from 1.
+  follow(was, now, lineOf, cx) {
+    if (this.line === null) return;
+    const line = lineOf(this.line + 1) - 1;
+    if (!this.card.isUp || !this.isSaid || was.raw(this.line) !== now.raw(line)) this.close(cx);
+    else this.line = this.card.now.line = line;
+  }
+
   open(line, cx) {
     const { file, code } = this.panel,
       turn = ++this.turn,
       still = () => this.turn === turn && this.panel.file === file && this.panel.code === code;
     this.line = line;
+    this.isSaid = false;
     const show = (draw, cx) => this.card.open({ line, lit: true, draw }, cx);
     cx.spawn(async (cx) => {
       let said;
@@ -74,6 +85,7 @@ export class WhoWrote {
         await asked;
         if (!still()) return;
       }
+      this.isSaid = Boolean(said);
       if (said) show((t) => this.draw(t, file, said), cx);
       else this.close(cx);
       cx.notify();
@@ -114,7 +126,7 @@ export class WhoWrote {
     const changes = commit ? null : this.panel.changesOf(file);
     const does = commit
       ? [
-          go("commit", "Open the commit", () => this.openCommit(commit)),
+          go("commit", "Open the commit", () => this.openCommit(file, commit)),
           ...(doc ? [go("doc", "Its doc", () => openOrSay(doc))] : []),
           go("history", "File history", (cx) => this.panel.history.open(file, cx)),
         ]
@@ -149,9 +161,8 @@ export class WhoWrote {
       .children(does.length ? [h_flex().flex_wrap().gap(8).mb(-4).children(does)] : []);
   }
 
-  openCommit({ sha, path, line }) {
-    const { cwd, on, target } = this.panel.location();
-    openChange({ id: `who-${sha}`, folder: cwd, on, target, compare: "commit", commit: sha, path, line });
+  openCommit(file, { sha, path, line }) {
+    openChange({ id: `who-${sha}`, ...repoOf(this.panel, file, path), compare: "commit", commit: sha, path, line });
   }
 }
 

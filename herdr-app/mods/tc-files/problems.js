@@ -132,14 +132,15 @@ export class Problems {
     view.setUnder(
       [...lines].map(([line, all]) => {
         const deep = view.code.deepIn(line),
+          more = all.length - EACH,
           room = Math.max(LEAST, width - codeLeft - deep * letter - 10),
           left = Math.min(deep * letter, Math.max(0, width - codeLeft - room - 10)),
-          notes = all.slice(0, EACH).map((one, i) => {
-            const more = i === EACH - 1 ? all.length - EACH : 0,
-              says = more ? `${one.says}, and ${more} more` : one.says;
-            return { one, says: wordLines(says, SIZE, Math.min(room, LONG * SIZE * 0.55), LINES) };
-          }),
-          rows = notes.reduce((sum, { says }) => sum + says.length, 0);
+          notes = all.slice(0, EACH).map(({ says, isWarning }) => ({
+            isQuiet: isWarning,
+            says: wordLines(says, SIZE, Math.min(room, LONG * SIZE * 0.55), LINES),
+          }));
+        if (more > 0) notes.push({ isQuiet: true, says: [`${more} more`] });
+        const rows = notes.reduce((sum, { says }) => sum + says.length, 0);
         return { line, height: rows * pitch, all, draw: (look, view) => drawNotes(look, view, notes, left) };
       }),
     );
@@ -243,15 +244,15 @@ const drawNotes = ({ t, pitch }, view, notes, left) =>
     .child(
       v_flex()
         .absolute()
-        .top(0)
+        .top(1) // The wavy line over it takes some of its room.
         .left(left - view.left)
         .children(
-          notes.flatMap(({ one, says }) =>
+          notes.flatMap(({ isQuiet, says }) =>
             says.map((words) =>
               div()
                 .h(pitch)
                 .whitespace_nowrap()
-                .text_color(one.isWarning ? t.muted : t.error_words)
+                .text_color(isQuiet ? t.muted : t.error_words)
                 .child(words),
             ),
           ),

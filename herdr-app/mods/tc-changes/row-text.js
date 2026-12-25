@@ -48,10 +48,10 @@ export function rowText(
   const same = (a, b) => Boolean(b) && a.match === b.match && (Boolean(a.match) || a.changed === b.changed);
   const ends = (e, piece, before, after) =>
     e.when(!same(piece, before), (e) => e.rounded_l(2)).when(!same(piece, after), (e) => e.rounded_r(2));
-  // On a word's own mark no syntax color reads, 2 to 3:1 in both themes, so it takes the plain text color.
+  // On a word's own mark or a match no syntax color reads, 2 to 3:1 in both themes, so it takes the plain text color.
   const words = (piece, i, all) => {
     const { match, changed, text } = piece,
-      color = match === "current" ? t.ansi0 : changed && !match ? t.foreground : colors[piece.kind],
+      color = match === "current" ? t.ansi0 : changed || match ? t.foreground : colors[piece.kind],
       e = div().flex_none().text_color(color);
     if (!changed && !match) return e.child(text);
     return ends(e.bg(match ? found[match] : strong), piece, all[i - 1], all[i + 1]).child(text);

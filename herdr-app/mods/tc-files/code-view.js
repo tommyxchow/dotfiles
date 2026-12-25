@@ -8,7 +8,7 @@ import { VirtualListScrollHandle, h_flex, v_flex, v_virtual_list } from "gpui-ba
 import { checking, settings } from "herdr";
 import { codeFont } from "./shared/code-font.js";
 import { SQUARE, SQUARE_IN, colorSquare } from "./shared/color-square.js";
-import { codeColors } from "./shared/look.js";
+import { codeColors, mix } from "./shared/look.js";
 import { NEXT } from "./shared/motion.js";
 import { scrollBar } from "./shared/scroll-bar.js";
 import { indentOf } from "./edit.js";
@@ -24,13 +24,13 @@ const WRAP_MS = 8;
 // While you drag past an edge, a step this often.
 const PULL_MS = 40;
 
-// The first of them on this line or after it.
-const firstFrom = (hits, line) => {
+// The first of them that ends past this letter or on a later line.
+const firstFrom = (hits, line, at) => {
   let from = 0,
     to = hits.length;
   while (from < to) {
     const mid = (from + to) >> 1;
-    if (hits[mid].line < line) from = mid + 1;
+    if (hits[mid].line < line || (hits[mid].line === line && hits[mid].to <= at)) from = mid + 1;
     else to = mid;
   }
   return from;
@@ -120,15 +120,20 @@ export class CodeView {
     const top = this.layout.topOfLine(line);
     return top >= this.y && top + this.layout.pitch <= this.y + this.height - less;
   }
+  // The line you picked, from 1, in view or not.
+  get pickedLine() {
+    const { line, at } = inOrder(this.anchor, this.caret)[0];
+    return line > 0 || at > 0 ? line + 1 : null;
+  }
   // The line you're on, from 1: the one you picked while it's in view, else the first one that is. Null at the top of a file with none picked.
   get line() {
-    const { line, at } = inOrder(this.anchor, this.caret)[0],
-      isPicked = line > 0 || at > 0;
-    if (!this.layout || this.goal || (isPicked && this.sees(line))) return isPicked ? line + 1 : null;
+    const picked = this.pickedLine;
+    if (!this.layout || this.goal || (picked && this.sees(picked - 1))) return picked;
     return this.y > TOP ? this.firstSeen() + 1 : null;
   }
-  firstSeen() {
-    const { row } = this.layout.at(this.y + this.layout.pitch - 1),
+  // Which that is, with `covered` px of the top out of sight.
+  firstSeen(covered = 0) {
+    const { row } = this.layout.at(this.y + covered + this.layout.pitch - 1),
       line = this.code.lineAt(row);
     return this.code.rowOf(line) < row && line < this.code.count - 1 ? line + 1 : line;
   }
@@ -501,34 +506,55 @@ export class CodeView {
       ];
     });
   }
-  // What's picked, and what was found, behind the words.
+  // What's picked, behind the words.
   picked({ t, pitch }, from, to, top) {
-    const [a, b] = inOrder(this.anchor, this.caret),
+    const [a, b] = inOrder(this.anchor, this.caret);
+    return a.line === b.line && a.at === b.at ? [] : this.band(a, b, t.selection, { from, to, top, pitch });
+  }
+  // What was found, over the words, since a comment's gray doesn't read on it. The one a search is at stands out, in the theme's darkest, as in
+  // Changes.
+  foundNow({ t, pitch }, from, to, top) {
+    if (!this.marks) return [];
+    const { code } = this,
       rows = { from, to, top, pitch },
-      out = a.line === b.line && a.at === b.at ? [] : this.band(a, b, t.selection, rows);
-    const { hits, at } = this.marks ?? { hits: [] },
-      [first, last] = [this.code.lineAt(from), this.code.lineAt(to - 1)];
-    for (let i = firstFrom(hits, first); i < hits.length && hits[i].line <= last; i++) {
+      out = [],
+      fill = mix(t.background, t.match, 1 / 3);
+    const put = ({ line, from: start, to: end }, color, ink) => {
+      const [first, past] = [start, end].map((at) => code.drawnAt(line, at));
+      out.push(
+        ...this.band({ line, at: start }, { line, at: end }, color, rows, (row, el) => {
+          const part = code.part(line, row - code.rowOf(line));
+          return el
+            .rounded(2)
+            .whitespace_nowrap()
+            .text_color(ink)
+            .child(code.line(line).slice(Math.max(first, part.from), Math.min(past, part.to)));
+        }),
+      );
+    };
+    const { hits, at } = this.marks,
+      first = this.startOf(from),
+      last = this.startOf(to),
+      // Where lines don't wrap, one can have far more of them past the sides.
+      seen = this.wraps ? null : [this.left / this.letter - 1, (this.left + this.width) / this.letter + 1];
+    for (let i = firstFrom(hits, first.line, first.at); i < hits.length; i++) {
       const { line, from: start, to: end } = hits[i];
-      if (i !== at) out.push(...this.band({ line, at: start }, { line, at: end }, `${t.match}55`, rows));
+      if (line > last.line || (line === last.line && start >= last.at)) break;
+      if (seen) {
+        const { across } = this.code.placeOf(line, this.code.drawnAt(line, start));
+        if (across > seen[1] || across + 2 * (end - start) < seen[0]) continue;
+      }
+      put(hits[i], i === at ? t.match : fill, i === at ? t.ansi0 : t.foreground);
     }
     return out;
   }
-  // The one a search is at, over the words: none of their colors reads on it, so it has its own in the theme's darkest, as in Changes.
-  foundNow({ t, pitch }, from, to, top) {
-    const hit = this.marks?.hits[this.marks.at];
-    if (!hit || hit.line >= this.code.count) return [];
-    const { code } = this,
-      { line } = hit,
-      [start, end] = [hit.from, hit.to].map((at) => code.drawnAt(line, at));
-    return this.band({ line, at: hit.from }, { line, at: hit.to }, t.match, { from, to, top, pitch }, (row, el) => {
-      const part = code.part(line, row - code.rowOf(line));
-      return el
-        .rounded(2)
-        .whitespace_nowrap()
-        .text_color(t.ansi0)
-        .child(code.line(line).slice(Math.max(start, part.from), Math.min(end, part.to)));
-    });
+  // The letter a row starts with, or the file's end.
+  startOf(row) {
+    const { code } = this;
+    if (row >= code.rows) return { line: code.count, at: 0 };
+    const line = code.lineAt(row),
+      nth = row - code.rowOf(line);
+    return { line, at: nth ? code.rawAt(line, code.part(line, nth).from) : 0 };
   }
   // From one letter to another, over the rows between `from` and `to`.
   band(a, b, color, { from, to, top, pitch }, dress = (_row, el) => el) {

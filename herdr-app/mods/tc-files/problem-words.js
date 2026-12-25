@@ -101,7 +101,7 @@ const INNER = [
 ];
 const LINTS = [
   [/no-const-assign$/, /(?:variable |^')([\w$]+)/, (n) => `This changes ${n}, which is a const`],
-  [/no-debugger$/, /^/, () => "This stops the code here, for a debugger"],
+  [/no-debugger$/, /^/, () => "This stops the code here while a debugger is open"],
   [/no-unreachable$/, /^/, () => "This never runs"],
   [/no-undef$/, /^'([^']+)' is not defined/, (n) => `Nothing here is called ${n}`],
   [

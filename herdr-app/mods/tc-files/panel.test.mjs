@@ -1417,10 +1417,33 @@ test("Ctrl+F finds in the code you read, goes round, and leaves the one it was a
   await key("escape");
   assert.equal(find(draw(), "find-count"), null);
   assert.equal(panel.code.words(), "Total(");
+  assert.match(text(find(draw(), "file-path")), /a\.js:\d*6\b/, "the header says the line you're on");
 
   // What's picked in a line is what it looks for, and while you type there's none.
   await key("ctrl-f");
   assert.equal(finder.words, "Total(");
+  assert.deepEqual(finder.input.selected_range(), { start: 0, end: 6 }, "and the first key takes its place");
+  await key("escape");
+  panel.code.set_selected_range({ start: 0, end: 0 });
+  await key("ctrl-f");
+  assert.equal(finder.words, "", "with nothing picked it starts empty");
+  await key("escape");
+  // The bar takes the first rows' place, so what's under it isn't where a search starts.
+  const starts = async (row) => {
+    const y = row && panel.code.layout.topOf(row);
+    panel.code.scroll.offset = () => ({ x: 0, y });
+    panel.code.goal = null;
+    await run((cx) => finder.start(cx, "total"));
+    const { goal } = panel.code,
+      { line } = finder.hits()[finder.at];
+    await key("escape");
+    panel.code.set_selected_range({ start: 0, end: 0 });
+    return { line, goal, moved: goal.y - y };
+  };
+  assert.equal((await starts(5)).line, 45, "not line 5, which the bar covers");
+  const onlyLast = await starts(100);
+  assert.deepEqual([onlyLast.line, onlyLast.goal.line], [5, 5], "round to the first, brought into view");
+  assert.ok((await starts(0)).moved < 0, "at the top the first row stays whole");
   await run((cx) => panel.edit.start(cx));
   draw();
   assert.equal(finder.view, null);
@@ -1461,8 +1484,71 @@ test("the lines a session is pointed at are the ones you picked, and with none o
   assert.equal(where(5, 5), "a.js:2 ");
   assert.equal(where(4, 13), "a.js:2-3 ");
   assert.equal(where(4, 14), "a.js:2-3 ", "down to the start of the next leaves that one out");
+  panel.code.set_selected_range({ start: 0, end: 0 });
+  panel.selectedLine = () => 3;
+  assert.equal(panel.linesPicked(), "a.js:3 ", "with none picked, the first in view");
+  delete panel.selectedLine;
   host.state.terminals = [];
   panel.pinned = null;
   assert.match(panel.pointRow().tip ?? "", /No session/);
   host.state.terminals = terminals;
+});
+
+test("who wrote a line stays with it as the file changes, and goes once the line isn't the same", async () => {
+  const sha = "a".repeat(40),
+    files = { "C:/repos/api/a.js": "one\ntwo\nthree\n" },
+    { panel, run, draw } = await docPanel(files),
+    { exec } = host.state,
+    blamed = `${sha} 2 2 1\nauthor Sam Lee\nauthor-time 1766600000\nsummary fix: two\nfilename a.js\n\ttwo`;
+  host.state.exec = async (cmd, args, options) =>
+    args.includes("blame")
+      ? { code: 0, stdout: blamed, stderr: "" }
+      : args.includes("--format=%B")
+        ? { code: 0, stdout: "fix: two", stderr: "" }
+        : cmd === "node"
+          ? { code: 0, stdout: "{}" }
+          : exec(cmd, args, options);
+  await run((cx) => panel.show({ path: "a.js" }, cx));
+  draw();
+  await run((cx) => panel.who.open(1, cx));
+  const changes = async (words) => {
+    files["C:/repos/api/a.js"] = words;
+    await run((cx) => cx.spawn((cx) => panel.checkCode(cx)));
+    draw();
+  };
+  await changes("new\nnew 2\none\ntwo\nthree\n");
+  assert.deepEqual([panel.who.card.isUp, panel.who.line, panel.who.card.now.line], [true, 3, 3]);
+  await changes("new\nnew 2\none\nsecond\nthree\n");
+  assert.equal(panel.who.card.isUp, false);
+});
+
+test("a commit of a file in another repo opens in that one's changes", async () => {
+  const { panel, run } = await docPanel({ "C:/repos/web/src/x.js": "one\n", "C:/repos/api/a.js": "one\n" }),
+    opened = () => host.state.shared["tc-changes.tabFrom"],
+    commit = { sha: "b".repeat(40), line: 1 };
+  panel.location = () => ({ cwd: "C:/repos/api", on: "studio", target: null });
+  panel.on = "studio";
+  await run((cx) => panel.show({ abs: "C:/repos/web/src/x.js", path: "C:/repos/web/src/x.js", here: true }, cx));
+  panel.who.openCommit(panel.file, { ...commit, path: "src/x.js" });
+  assert.deepEqual([opened().cwd, opened().on ?? null], ["C:/repos/web/src", null]);
+  await run((cx) => panel.show({ path: "a.js" }, cx));
+  panel.who.openCommit(panel.file, { ...commit, sha: "c".repeat(40), path: "a.js" });
+  assert.deepEqual([opened().cwd, opened().on], ["C:/repos/api", "studio"]);
+});
+
+test("uses that couldn't be read are read again when asked, and a turn of the wheel with no card up draws nothing", async () => {
+  const { panel, run, draw } = await docPanel({ "C:/repos/api/a.js": "one\ntwo\n" });
+  await run((cx) => panel.show({ path: "a.js" }, cx));
+  draw();
+  const asked = Promise.reject(new Error("Couldn't read them"));
+  asked.catch(() => {});
+  panel.names.usesOf = async () => ({ rows: [], count: 0 });
+  const list = panel.names.listUses({ name: { word: "one" }, asked }, { ...cx, spawn() {} }, false);
+  await assert.rejects(list.load(cx));
+  assert.deepEqual((await list.load(cx)).rows, []);
+
+  let asks = 0;
+  const wheel = find(draw(), "code").handlers.on_scroll_wheel;
+  for (let i = 0; i < 10; i++) wheel({ delta: { x: 0, y: -40 } }, { ...cx, notify: () => asks++ });
+  assert.equal(asks, 0);
 });

@@ -66,7 +66,14 @@ export class Editing {
     this.keeps = keeps;
     this.now = null; // The edit under way: { file, code, base, theirs, lost, dirty, both, saving, thrown, wroteAt }.
     this.writes = 0; // Goes up as a save starts and ends, so words read meanwhile aren't taken for someone else's.
-    this.me = { build: BUILD, copy: copyOf(), at: 0, file: null, key: null, flush: () => this.late && this.keep() };
+    this.me = {
+      build: BUILD,
+      copy: copyOf(),
+      at: 0,
+      file: null,
+      key: null,
+      flush: () => (this.takeKeys() || this.late) && this.keep(),
+    };
   }
 
   // ---- beginning and ending
@@ -87,6 +94,7 @@ export class Editing {
     if (page || draftOf(file.abs)) panel.showToEdit(cx);
     else {
       file.grab = true;
+      if (panel.find.open) panel.find.close(cx, picked);
       this.begin({ disk: panel.codeText, at: picked ? code.selected_range() : null }, cx);
       cx.spawn((cx) => panel.checkCode(cx)); // It may have changed since it was read.
     }
@@ -165,6 +173,7 @@ export class Editing {
   // Back to reading, once there's nothing to save.
   stop(cx) {
     const { now, panel } = this;
+    if (this.takeKeys(true)) this.typed(now.code, cx);
     if (!now || now.dirty) return;
     const { theirs } = now;
     this.leave(cx);
@@ -179,10 +188,18 @@ export class Editing {
     cx.notify();
   }
 
+  // What you typed before the box was there goes into it. Says whether there was any.
+  takeKeys(goes = false) {
+    const { place, code } = this.panel;
+    if (!this.now || this.now.code !== code || !place?.arriving || !place.keys) return false;
+    place.hand(code, goes);
+    return true;
+  }
   // The file closes, or another opens. What's typed stays kept.
   leave(cx) {
     const { now } = this;
     if (!now) return;
+    this.takeKeys();
     this.keep();
     this.keeps.off(now.code);
     letGo(now.file.abs, this.me);

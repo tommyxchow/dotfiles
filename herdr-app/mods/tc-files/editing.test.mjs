@@ -942,3 +942,58 @@ test("Discard waits for a save under way", async () => {
   await settled();
   assert.equal(disk[path], "one\nX\n");
 });
+
+test("keys typed before the box is there are kept, whatever comes next: another file, Done, or another tab", async () => {
+  // `next` comes before the box is there, which here takes no time at all.
+  const start = async (next) => {
+    disk[`${ROOT}/a.js`] = "one\ntwo\n";
+    disk[`${ROOT}/b.js`] = "b\n";
+    const files = await filesPanel();
+    await files.open("a.js");
+    files.draw();
+    files.panel.edit.start(files.cx);
+    for (const letter of "xyz") files.key(letter);
+    assert.equal(files.panel.place.keys, "xyz");
+    next(files);
+    return files;
+  };
+  const { settled } = await start(({ panel, cx }) => panel.show({ path: "b.js" }, cx));
+  await settled();
+  assert.deepEqual(
+    kept().map(({ text }) => text),
+    ["xyzone\ntwo\n"],
+  );
+
+  Object.assign(globalThis[STORE], { drafts: new Map(), disk: new Map(), open: new Map() });
+  notReloaded();
+  const done = await start(({ panel, cx }) => {
+    panel.edit.stop(cx);
+    assert.equal(panel.edit.now?.dirty, true, "it isn't left with words unsaved");
+    assert.equal(panel.code.value(), "xyzone\ntwo\n");
+  });
+  await done.settled();
+  assert.equal(done.panel.code.value(), "xyzone\ntwo\n", "and they're there once");
+});
+
+test("Back's place is for the way back only: opened again from there, the file is at the line it's on by then", async () => {
+  disk[`${ROOT}/a.js`] = Array.from({ length: 300 }, (_, i) => `let a${i};`).join("\n");
+  disk[`${ROOT}/b.js`] = "b\n";
+  const { panel, cx, settled, draw, open } = await filesPanel();
+  await open("a.js");
+  draw();
+  const { file } = panel;
+  panel.show({ path: "b.js", prev: file }, cx);
+  await settled();
+  draw();
+  panel.goBack(cx);
+  await settled();
+  draw();
+  const at = panel.code.code.offsetOf({ line: 199, at: 0 });
+  panel.code.set_selected_range({ start: at, end: at });
+  panel.code.scroll.y = panel.code.layout.topOfLine(195);
+  assert.equal(panel.selectedLine(), 200);
+  panel.showToEdit(cx);
+  await settled();
+  draw();
+  assert.equal(panel.code.value().slice(0, panel.code.selected_range().end).split("\n").length, 200);
+});

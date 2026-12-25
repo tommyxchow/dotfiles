@@ -6,8 +6,9 @@ import "../../test/fake-host.mjs";
 
 const { CodeLines, Layout, wrapsOf } = await import("./code-lines.js"),
   { CodePlace, follow } = await import("./code-place.js"),
-  { TOP, codePitch } = await import("./code-view.js");
+  { CodeView, TOP, codePitch } = await import("./code-view.js");
 
+const START = { line: 0, at: 0 };
 const read = (text, { path = "a.js", columns = 0, tab = 2 } = {}) => {
   const code = new CodeLines(text, path, tab);
   while (!code.reads());
@@ -165,4 +166,68 @@ test("a mouse's wheel counts in the code box's own lines, and a trackpad's in pi
   place.wheel({ delta: { y: -63 }, delta_lines: { y: -3 } });
   place.wheel({ delta: { y: -10 } });
   assert.deepEqual(place.ops, [{ at: 0, by: 3 * codePitch() + 10 }]);
+});
+
+test("a minified stylesheet's line is gone through once, not once for each of its colors, and each letter keeps its place", () => {
+  let css = "\ta{b:c}";
+  for (let i = 0; css.length < 20_000; i++) css += `.c${i}{color:#${(i * 7919).toString(16).padStart(6, "0")};top:0}`;
+  const code = read(css, { path: "a.css", columns: 100 }),
+    { untab } = code;
+  let gone = 0;
+  code.untab = function (raw, out) {
+    gone += raw.length;
+    return untab.call(this, raw, out);
+  };
+  code.made.clear();
+  const all = code.squares(0, code.rows);
+  assert.ok(all.length > 100);
+  assert.ok(gone < 3 * css.length, `${gone} letters gone through`);
+  for (let row = 0; row < code.rows - 1; row++) {
+    const { from, to } = code.part(0, row);
+    assert.ok(to - from <= 100, `row ${row} is ${to - from} letters, which is past the edge`);
+  }
+  for (const { row, across, color } of all.slice(0, 20)) {
+    const { line, at } = code.letterAt(row, across + 2);
+    assert.equal(code.raw(line).slice(code.rawAt(line, at)).slice(0, 7), color.slice(0, 7));
+  }
+  for (const at of [0, 1, 5, 40, 3000, 19_000]) assert.equal(code.rawAt(0, code.drawnAt(0, at)), at);
+});
+
+test("only what a search found in the rows to draw is drawn, however long their line is", () => {
+  const code = read("e = f(e); ".repeat(2000), { columns: 100 }),
+    view = Object.create(CodeView.prototype);
+  Object.assign(view, { code, letter: 8, left: 0, width: 800, wraps: true, anchor: START, caret: START });
+  const hits = [...code.raw(0).matchAll(/e/g)].map(({ index }) => ({ line: 0, from: index, to: index + 1 }));
+  view.marks = { hits, at: -1 };
+  let looked = 0;
+  const { band } = view;
+  view.band = function (...args) {
+    looked++;
+    return band.apply(this, args);
+  };
+  const drawn = view.foundNow(
+    { t: { background: "#000000", foreground: "#ffffff", match: "#fff000" }, pitch: 18 },
+    32,
+    48,
+    0,
+  );
+  assert.equal(drawn.length, 16 * 20);
+  assert.equal(looked, drawn.length);
+});
+
+test("a very long line is looked along for tabs once, as it's read, and not for each spot on it", () => {
+  const code = read("e = f(e); ".repeat(5000), { columns: 100 }),
+    { includes, indexOf } = String.prototype;
+  let looks = 0;
+  for (const [name, own] of Object.entries({ includes, indexOf }))
+    String.prototype[name] = function (...args) {
+      if (args[0] === "\t") looks++;
+      return own.apply(this, args);
+    };
+  try {
+    for (let at = 0; at < 500; at++) code.placeOf(0, code.drawnAt(0, at));
+  } finally {
+    Object.assign(String.prototype, { includes, indexOf });
+  }
+  assert.equal(looks, 0);
 });

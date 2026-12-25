@@ -48,12 +48,19 @@ export class FindInCode {
     if (!view) return;
     const [from, to] = inOrder(view.anchor, view.caret),
       picked = from.line === to.line ? view.words() : "";
-    const opens = !this.open;
+    const opens = !this.open,
+      isStill = opens && view.layout && !view.goal,
+      covers = isStill && view.y >= 1; // Over the first rows, or else the code moves down as it opens.
     this.open = true;
     this.input.set_value((words ??= picked || (opens ? "" : this.words)));
-    this.look(words, cx);
+    this.look(words, cx, picked === words ? from : null, covers ? BAR : 0);
     this.closeCards(cx);
-    if (opens && !view.goal && view.y >= 1) view.goTo(view.y + HALF - 0.5); // Or it rounds a pixel too far.
+    if (isStill && !view.goal) {
+      const hit = this.hits()[this.at],
+        { top, foot } = hit ? view.boxOf(hit.line, hit.from) : { top: BAR, foot: 0 };
+      if (covers ? top < BAR : foot > view.height - BAR) view.goal = { line: hit.line };
+      else view.goal = { y: covers ? view.y + HALF - 0.5 : -HALF }; // A whole half rounds a pixel too far.
+    }
     this.input.focus();
     this.input.set_selected_range({ start: 0, end: words.length }); // The first key takes its place.
     cx.notify();
@@ -97,16 +104,16 @@ export class FindInCode {
     this.at = Math.min(Math.max(0, this.at), hits.length - 1);
     return hits;
   }
-  // The first from the top of the view on, and only one out of sight moves it.
-  look(words, cx) {
+  // The first from `from` or the top of the view on, less what's `covered` there, and only one out of sight moves it.
+  look(words, cx, from = null, covered = 0) {
     this.words = words;
     const hits = this.hits(),
       { view } = this,
-      top = view?.layout && !view.goal ? view.firstSeen() : (view?.anchor.line ?? 0);
+      top = from?.line ?? (view?.layout && !view.goal ? view.firstSeen(covered) : (view?.anchor.line ?? 0));
     if (!hits.length) return;
     this.at = Math.max(
       0,
-      hits.findIndex(({ line }) => line >= top),
+      hits.findIndex((hit) => hit.line > top || (hit.line === top && hit.from >= (from?.at ?? 0))),
     );
     this.show(cx);
   }

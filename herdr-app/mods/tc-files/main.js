@@ -1445,6 +1445,7 @@ export default class Files extends View {
           code.pick(file.view.range);
           code.stayAt(file.view.top);
         }
+        file.view = file.word = null; // Opened again from here, it's at the line it's on by then.
         if (file.editing) {
           const lost = !error
             ? null
@@ -1721,6 +1722,9 @@ export default class Files extends View {
     }
     view.follow(code, (line) => lineNow(before, text, line));
     if (file.line) file.line = lineNow(before, text, file.line);
+    this.who.follow(code.code, view.code, (line) => lineNow(before, text, line), cx);
+    this.names.close(cx);
+    this.problems.close(cx);
     this.code = view;
     this.codeText = text;
     this.pageFrom(file, text); // Whether it's too long for a page may have changed too.
@@ -2474,7 +2478,9 @@ export default class Files extends View {
     // Beside the list, Back only returns to what led here: a page's link or Changes.
     const goesBack = !this.columned() || Boolean(file.prev || file.back),
       pages = isMarkdown(file.path),
-      line = file.line > 1 && !this.page ? `:${file.line}` : "",
+      // The one you're on, which the box you type in shows by itself.
+      at = this.page || this.place ? null : (this.code?.pickedLine ?? file.line),
+      line = at > 1 ? `:${at}` : "",
       changes = this.changesOf(file),
       edits = this.edit.now,
       problems = this.problems.count(),
@@ -2539,7 +2545,7 @@ export default class Files extends View {
             .px(goesBack ? 6 : 8)
             .overflow_hidden()
             .map(codeBeside())
-            .map(tipOn(t, "file-path", !whole && pathTip(file.line > 1 ? `${file.path}:${file.line}` : file.path)))
+            .map(tipOn(t, "file-path", !whole && pathTip(`${file.path}${line}`)))
             .map(offersCopy("Copy path", file.path))
             // Beside its folder the name fits whole, and takes no part in the squeeze, as in Changes' rows.
             .child(
@@ -2810,9 +2816,10 @@ export default class Files extends View {
     const { start, end } = this.code.selected_range(),
       text = this.code.value(),
       lineOf = (at) => text.slice(0, at).split("\n").length,
-      first = lineOf(start),
+      // With none picked it's the line you're on, or the first one in view.
+      first = (end > start ? null : this.selectedLine()) ?? lineOf(start),
       // One picked down to the start of a line leaves that line out.
-      last = lineOf(end > start && text[end - 1] === "\n" ? end - 1 : end);
+      last = end > start ? lineOf(text[end - 1] === "\n" ? end - 1 : end) : first;
     return `${this.file.path}:${first}${last > first ? `-${last}` : ""} `;
   }
   pointRow() {

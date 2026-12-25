@@ -12,6 +12,15 @@ import { HISTORY_MOST, historyArgs, parseHistory, titleOf } from "./blame.js";
 
 export const TALL = 46; // Two lines of words.
 
+// Whose changes a file's commits are among, for Changes to open: the folder shown, or the file's own where that's in another repo. `path` is
+// what its repo calls it.
+export function repoOf(panel, file, path) {
+  const { cwd, on, target } = panel.location();
+  return path === file.path && file.abs === panel.absOf(path)
+    ? { folder: cwd, on, target }
+    : { folder: file.abs.replace(/[\\/][^\\/]*$/, "") || "/", on: panel.onOf(file) ?? null, target };
+}
+
 export class History {
   constructor(panel) {
     this.panel = panel;
@@ -22,9 +31,12 @@ export class History {
   list(file) {
     const { panel } = this,
       on = panel.onOf(file),
-      { cwd: folder, target } = panel.location(),
       dir = file.abs.replace(/[\\/][^\\/]*$/, "") || "/",
-      change = ({ sha, path }) => ({ id: `history-${sha}`, folder, on, compare: "commit", commit: sha, path, target });
+      change = ({ sha, path }) => ({
+        id: `history-${sha}`,
+        ...repoOf(panel, file, path),
+        ...{ compare: "commit", commit: sha, path },
+      });
     return {
       kind: "history",
       title: basename(file.path),

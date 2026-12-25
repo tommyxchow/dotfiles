@@ -42,7 +42,7 @@ export function lastUpTo(sorted, at, count = sorted.length) {
 }
 
 // Where a line breaks in `columns`: the letter each of its later rows starts at. Those are in as far as the line's own spaces.
-export function wrapsOf(text, columns, indent = indentIn(text)) {
+export function wrapsOf(text, columns, indent = indentIn(text), keep = (end) => end) {
   const out = [];
   if (widthOf(text) <= columns) return out;
   const plain = PLAIN.test(text),
@@ -66,7 +66,7 @@ export function wrapsOf(text, columns, indent = indentIn(text)) {
     }
     if (fits >= text.length) return out;
     const last = places[lastUpTo(places, fits)] ?? 0,
-      end = last > start && (start || last > indent) ? last : fits;
+      end = keep(last > start && (start || last > indent) ? last : fits, start);
     out.push(end);
     start = end;
   }
@@ -242,7 +242,7 @@ export class CodeLines {
       next.starts[i] = next.row++;
       if (!columns || this.wide[i] <= columns) continue;
       const line = this.line(i),
-        breaks = this.keepSpots(i, wrapsOf(line, columns, this.raw(i).startsWith("\t") ? 0 : undefined));
+        breaks = wrapsOf(line, columns, this.raw(i).startsWith("\t") ? 0 : undefined, this.keepSpots(i));
       if (breaks.length) next.breaks.set(i, breaks);
       next.row += breaks.length;
       if (Date.now() > until) return false;
@@ -254,14 +254,14 @@ export class CodeLines {
     this.placed.clear();
     return true;
   }
-  // A square stays on its color's row.
-  keepSpots(i, breaks) {
-    for (const { at } of this.spots.get(i) ?? []) {
-      const end = this.drawnAt(i, at),
-        k = lastUpTo(breaks, end);
-      if (k >= 0 && breaks[k] > end - SPOT && end - SPOT > (breaks[k - 1] ?? 0)) breaks[k] = end - SPOT;
-    }
-    return breaks;
+  // A square stays on its color's row, so a break between the two moves to before it.
+  keepSpots(i) {
+    const colors = this.spots.get(i)?.map(({ at }) => this.drawnAt(i, at));
+    if (!colors) return undefined;
+    return (end, start) => {
+      const color = colors[lastUpTo(colors, end - 1) + 1];
+      return color - SPOT < end && color - SPOT > start ? color - SPOT : end;
+    };
   }
   // The squares on the rows `from` up to `to`, as { row, across, color }.
   squares(from, to) {

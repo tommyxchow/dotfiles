@@ -12,13 +12,14 @@ import { codeFont } from "./shared/code-font.js";
 import { count, thousands } from "./shared/format.js";
 import { ROW, TEXT, WORDS_TALL, codeColors } from "./shared/look.js";
 import { basename } from "./shared/sessions.js";
-import { CodeCard, wordsIn } from "./code-card.js";
+import { CodeCard, EDGES, wordsIn } from "./code-card.js";
 import { CodeLines } from "./code-lines.js";
 import { indentOf } from "./edit.js";
 import { LIMITS, grepPlan, parseGrep } from "./files.js";
 import * as names from "./names.js";
 
-const WIDTH = 500,
+const WIDTH = 500, // Or as far as its code goes, up to WIDEST.
+  WIDEST = 760,
   LINES = 8, // Of the definition.
   SAID = 3, // Rows of what's written over it.
   SETTLE_MS = 40, // The pointer has to rest on a name this long, so one it only crosses isn't looked for.
@@ -135,19 +136,16 @@ export class NamePeek {
       this.link(view);
       if (this.goes) return this.go(found, cx);
       this.panel.who.close(cx);
-      this.open(name, view, (t) => this.draw(t, found), cx);
+      this.open(name, view, (t) => this.draw(t, found), cx, this.widthOf(found, view));
       cx.notify();
       if (!found.isFile) this.countUses(found, cx, () => this.found === found);
     });
   }
-  open({ line, from }, view, draw, cx) {
+  open({ line, from }, view, draw, cx, width = WIDTH) {
     // Where the code starts, unless the name is past the card's end there.
     const { left, right } = view.wordBox(line, from, from + 1),
-      past = Math.max(0, right - view.codeLeft - WIDTH + 24);
-    this.card.open(
-      { line, at: from, across: Math.min(past, left - view.codeLeft) / view.letter, width: WIDTH, draw },
-      cx,
-    );
+      past = Math.max(0, right - view.codeLeft - width + 24);
+    this.card.open({ line, at: from, across: Math.min(past, left - view.codeLeft) / view.letter, width, draw }, cx);
   }
   // Only for a click, since a card for each name without one would be in the way.
   say(name, view, cx) {
@@ -169,9 +167,10 @@ export class NamePeek {
     return true;
   }
   close(cx) {
+    const had = this.name;
     this.forget();
     this.card.close(cx);
-    cx.notify();
+    if (had) cx.notify(); // Each turn of the wheel comes by here.
   }
   // With the file, at once.
   gone() {
@@ -406,8 +405,9 @@ export class NamePeek {
       isCode: true,
       front,
       load: async (cx) => {
-        const uses = (await found.asked) ?? (await this.usesOf(found, cx, () => true));
-        found.asked = null; // Asked again, it's read again.
+        const { asked } = found;
+        found.asked = null; // Asked again, it's read again, also where this one fails.
+        const uses = (await asked) ?? (await this.usesOf(found, cx, () => true));
         return {
           uses,
           rows: uses.rows.map((row) => ({ ...row, key: row.group ? row.group.path : `${row.path}:${row.hit.line}` })),
@@ -494,12 +494,21 @@ export class NamePeek {
         );
     return found.isFile || found.isHere ? foot : v_flex().gap(7).child(this.lines(t, found)).child(foot);
   }
+  // Its code decides, not the comment over it.
+  widthOf(found, view) {
+    if (found.isFile || found.isHere) return WIDTH;
+    const { said, lines } = names.linesOf(found.code, found, LINES),
+      tab = " ".repeat(found.code.tab),
+      long = Math.max(...lines.slice(said).map((text) => text.replaceAll("\t", tab).length)),
+      px = ((long + 1) * view.letter * TEXT) / settings().font_size;
+    return (found.width = Math.max(WIDTH, Math.min(WIDEST, Math.ceil(px) + EDGES)));
+  }
   // The definition's first lines, as the code has them.
   lines(t, found) {
     const { view } = this,
       size = TEXT,
       letter = (view.letter * size) / settings().font_size,
-      columns = Math.max(20, Math.floor(wordsIn(view, WIDTH) / letter)),
+      columns = Math.max(20, Math.floor(wordsIn(view, found.width ?? WIDTH) / letter)),
       pitch = Math.round(size * 1.45),
       colors = codeColors(t);
     if (found.shown?.columns !== columns) {

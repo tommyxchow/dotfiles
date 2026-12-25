@@ -15,11 +15,12 @@ const WIDTH = 360,
   LEAST = 240; // With less than this past the numbers, it lies over them.
 
 // How wide one is, and how much of that its words have.
+export const EDGES = 2 * (PAD + 1);
 const widthIn = (view, wanted) => {
   const room = view.width - CLEAR;
   return Math.min(wanted, room - (room - view.codeLeft < LEAST ? CLEAR : view.codeLeft));
 };
-export const wordsIn = (view, wanted) => widthIn(view, wanted) - 2 * (PAD + 1);
+export const wordsIn = (view, wanted) => widthIn(view, wanted) - EDGES;
 
 export class CodeCard {
   now = null;

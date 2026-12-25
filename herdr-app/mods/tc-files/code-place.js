@@ -34,7 +34,7 @@ export class CodePlace {
   async arrive(view, at, cx, done) {
     const { code } = this,
       pitch = codePitch();
-    Object.assign(this, { view, done, at: at ?? view.selected_range() });
+    Object.assign(this, { view, done, at: at ?? caretIn(view) });
     await null; // Who asked for it is still at that.
     if (!this.view) return;
     if (!view.layout && !(await this.draws(cx))) return; // It has just opened.
@@ -57,10 +57,11 @@ export class CodePlace {
     this.hand(code);
     cx.notify();
   }
-  hand(code) {
+  // `goes` is false for one that's about to go, which only has to have what you typed.
+  hand(code, goes = true) {
     this.leave();
     code.set_selected_range(this.at);
-    this.done();
+    if (goes) this.done();
     if (this.keys) code.replace(this.keys);
   }
   get arriving() {
