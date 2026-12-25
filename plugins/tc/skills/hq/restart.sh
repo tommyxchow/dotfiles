@@ -82,7 +82,8 @@ if [ "$1" = --now ]; then
     fi
     said="it didn't close, so words may wait in its input"
     if [ "$app" = claude ]; then
-      bash "$here/quit.sh" --to-shell "$address" 20 >/dev/null || sleep 5
+      how=$(bash "$here/quit.sh" --to-shell "$address" 20) || sleep 5
+      [ "$how" != asked ] || fail "Claude Code asked about background work that still runs, and Escape closed that question. Delete your scheduled checks (CronList, CronDelete) and stop your background tasks"
     else
       # Ctrl+D closes OpenCode only while its input is empty. Once, since beside words it can delete one, and a
       # second could reach the shell and close that.
@@ -119,7 +120,12 @@ if [ "$pid" = "$(field "$me" .pid)" ]; then
   where="in a new tab, and this session becomes hq-old,"
 fi
 [ -n "$(find "$state/board.md" -mmin -15 2>/dev/null)" ] && grep -q '^## Handoff' "$state/board.md" || stop "the board has no handoff note, or hasn't changed in 15 minutes. Write the note first"
-waits=$(bash "$here/hq-waits.sh" "$pid" 2>/dev/null)
+# A wait that was just stopped leaves programs that end by themselves within seconds.
+for _ in 1 2 3 4 5 6 7; do
+  waits=$(bash "$here/hq-waits.sh" "$pid" 2>/dev/null)
+  [ "${waits:-0}" != 0 ] || break
+  sleep 2
+done
 [ "${waits:-0}" = 0 ] || stop "your background wait still runs. Stop it first, since closing would ask about it"
 
 session=""

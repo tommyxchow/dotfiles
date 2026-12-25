@@ -19,6 +19,7 @@ echo 0 >"$tmp/waits"
 fake "$tmp/hq/hq-waits.sh" <<'EOF'
 #!/bin/bash
 cat "$FAKE/waits"
+[ ! -f "$FAKE/leftover" ] || { rm "$FAKE/leftover"; echo 0 >"$FAKE/waits"; }
 EOF
 # The terminal is a shell, pid 10, with HQ, pid 20, until enter follows /exit,
 # or Ctrl+D for OpenCode. $FAKE/stuck keeps HQ there. A line typed starts pid 30.
@@ -46,11 +47,14 @@ case "$1" in
     case "$*" in *enter | *ctrl+d) [ -f "$FAKE/stuck" ] || echo 10 >"$FAKE/pid" ;; esac ;;
   send) echo 30 >"$FAKE/pid" ;;
   attach) echo painted ;;
+  read) cat "$FAKE/screen" ;;
 esac
 EOF
 # The words in its input: none, then the /exit that was typed.
 fake "$tmp/bin/node" <<'EOF'
 #!/bin/bash
+# No input shows while Claude Code asks something.
+if [ -f "$FAKE/asks" ] && grep -q '^keys t1 enter' "$FAKE/log"; then grep -q '^keys t1 escape' "$FAKE/log"; exit; fi
 [ ! -f "$FAKE/typed" ] || { cat "$FAKE/typed"; exit 0; }
 grep -q '^keys t[12] / e x i t' "$FAKE/log" && printf /exit
 # A /rename shows until enter sends it.
@@ -87,6 +91,7 @@ fresh() {
   echo '["claude.exe", "--name", "hqv", "--model", "fable", "--resume", "x"]' >"$tmp/argv"
   printf '# HQ board\n\n## Handoff, 9:00pm\nx\n' >"$state/board.md"
   echo hq >"$tmp/name"; echo medium >"$tmp/effort"; echo 40 >"$tmp/new"
+  : >"$tmp/screen"; rm -f "$tmp/asks" "$tmp/leftover"
   echo 0 >"$tmp/waits"; echo 3 >"$tmp/turn"; rm -f "$tmp/nosend" "$tmp/typed" "$tmp/stuck" "$tmp/late" "$tmp/blink" "$tmp/clock" "$state/restarting" "$state/restart.log"; : >"$tmp/log"
 }
 ask() { said=$(bash "$tmp/hq/restart.sh" 2>&1); code=$?; }
@@ -102,6 +107,8 @@ fresh; echo 20 >"$tmp/shell"; OPENCODE_SESSION_ID=ses_old refused "no shell runs
 fresh; echo '# HQ board' >"$state/board.md"; refused "no handoff note" "the handoff is written first"
 fresh; touch -t 202601010000 "$state/board.md"; refused "no handoff note" "an old handoff doesn't count"
 fresh; echo 1 >"$tmp/waits"; refused "background wait" "a wait still running stops it"
+fresh; echo 1 >"$tmp/waits"; : >"$tmp/leftover"; ask
+[ "$code" = 0 ] || fail "what a stopped wait leaves behind ends by itself, and is waited for: $code $said"
 
 fresh; ask
 [ "$code" = 0 ] && grep -q -- '--no-parent .*--name hq-restart .*restart.sh --now t1 20 3 claude claude --name hq --model fable --effort high /hq$' "$tmp/log" ||
@@ -132,6 +139,12 @@ grep -q '^kill' "$tmp/log" && fail "nothing is killed"
 
 fresh; echo 10 >"$tmp/pid"; now claude "claude --name hq /hq"
 [ "$code" = 0 ] && grep -q '^send t1 claude' "$tmp/log" && ! grep -q '^keys' "$tmp/log" || fail "an HQ that has closed by itself is started: $(cat "$tmp/log")"
+
+# A scheduled check still set has Claude Code ask before it closes.
+fresh; : >"$tmp/stuck"; : >"$tmp/asks"; echo "Background work is running" >"$tmp/screen"; now claude "claude --name hq /hq"
+[ "$code" = 1 ] && grep -qx 'keys t1 escape' "$tmp/log" && grep -q '^send t1 restart.sh stopped.*CronDelete' "$tmp/log" && ! grep -q '^send t1 claude' "$tmp/log" || fail "its question is closed and HQ hears why: $code $(tail -4 "$tmp/log")"
+fresh; echo "Background work is running" >"$tmp/screen"; now claude "claude --name hq /hq"
+[ "$code" = 0 ] && ! grep -q escape "$tmp/log" || fail "the same words in the chat are no question: $code $(tail -4 "$tmp/log")"
 
 # With no shell under it, the old HQ gives up its name before the new one takes it.
 fresh; echo 20 >"$tmp/shell"; ask

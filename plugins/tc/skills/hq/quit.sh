@@ -27,7 +27,8 @@
 #
 # --to-shell is for restart.sh: the session quits and the shell it was started
 # from stays, so nothing is ever killed. It prints "exited" once the session is
-# gone, or "stayed" and exits 3.
+# gone, or "stayed" and exits 3. When Claude Code asks about background work in
+# place of quitting, Escape closes that and this prints "asked" and exits 3.
 #
 # --rename types /rename the same careful way, and never ends anything. It prints
 # "renamed" once Claude Code lists the new name, else "typed" or "stayed" with 3.
@@ -240,12 +241,20 @@ if [ "$command" != /exit ]; then
   exit 3
 fi
 
+# The same words can stand in the chat, and then its input shows too. While it closes there's none either, so it's looked at twice.
+asks() { [ "$(pid_now)" = "$pid" ] && hc read "$address" 2>/dev/null </dev/null | grep -q "Background work is running" && ! read_words; }
+
 # The terminal's state leaves live once its process exits, about a second
 # after /exit when tried on 2026-12-13.
 tries=$((deadline * 2))
 while [ "$tries" -gt 0 ]; do
   if [ -n "$pid" ]; then
     [ "$(pid_now)" != "$shell" ] || { echo exited; exit 0; }
+    if asks && sleep 1.5 && asks; then
+      hc keys "$address" escape >/dev/null 2>&1
+      echo asked
+      exit 3
+    fi
   fi
   live=$(hc get "$address" --json 2>/dev/null | jq -r '.state // empty')
   live=${live%$cr}
