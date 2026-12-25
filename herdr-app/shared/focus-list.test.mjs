@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { listIn } from "./focus-list.js";
+import { listIn, withoutList } from "./focus-list.js";
 
 const changed = (...paths) => paths.map((path) => ({ path, status: "M", add: 1, del: 1 }));
 const moved = (oldPath, path) => ({ path, oldPath, status: "R", add: 1, del: 1 });
@@ -22,6 +22,31 @@ const picked = (description, files = FILES) =>
   listIn(description, files)?.items.map(({ file, part, why }) => [file.path, part, why]) ?? null;
 const paths = (lines, files = FILES) => picked(TITLED + lines, files).map(([path]) => path);
 const why = (rest) => picked(`${TITLED}- \`src/a.js\`${rest}`)[0][2];
+
+test("the pr skill's own form is read whole, up to the heading after it", () => {
+  const files = changed("src/lib/invoices/access.ts", "src/lib/invoices/access.test.ts");
+  const description = `- **Viewers see no Edit button**, but "You can view this invoice, but not edit it."
+
+### Read these first
+**Permission check**
+- \`src/lib/invoices/access.ts\`: the one rule both routes ask, so a mistake here opens every invoice
+
+Can be skipped: the generated types and the lockfile.
+
+## How it was checked
+- [x] "Viewers can't edit" (covered by \`src/lib/invoices/access.test.ts\`, viewer is refused)
+`;
+  assert.deepEqual(picked(description, files), [
+    [
+      "src/lib/invoices/access.ts",
+      "Permission check",
+      "the one rule both routes ask, so a mistake here opens every invoice",
+    ],
+  ]);
+  // What can be skipped, and why, is words of the author's that no row says.
+  assert.doesNotMatch(withoutList(description, files), /Read these first|Permission check|the one rule/);
+  assert.match(withoutList(description, files), /Can be skipped: the generated types[^]*How it was checked/);
+});
 
 test("a list gives its files in its own order, each with its part and why", () => {
   const text = [
@@ -494,4 +519,23 @@ test("the title may say more, fold the list away or share a line with it, and th
     ["src/b.js", "", ""],
   ]);
   assert.equal(pathsOf(`## Why you should read these first${list}`), undefined);
+});
+
+test("a file listed again under another part belongs to both, and one repeated under the same part doesn't", () => {
+  const text =
+    "## Read these first\n### Chats\n- `src/a.js` merges\n- `src/a.js` again\n### Sign-in\n- `src/a.js` asks who";
+  const files = [{ path: "src/a.js" }];
+  assert.deepEqual(listIn(text, files).items, [
+    { file: files[0], part: "Chats", why: "merges", also: [{ part: "Sign-in", why: "asks who" }] },
+  ]);
+});
+
+test("the description without its list keeps every other line, a comment over it and what comes after", () => {
+  const files = [{ path: "a.js" }],
+    list = "## Read these first\n- `a.js` why\n\n",
+    over = "What it does.\n\n<!--\nnot\nseen\n-->\n";
+  assert.equal(withoutList(`${over}${list}## Testing\nBy hand.`, files), `${over}## Testing\nBy hand.`);
+  assert.equal(withoutList(`${over}${list}You can skip the rest.`, files), `${over}You can skip the rest.`);
+  assert.equal(withoutList(`${over}${list}`.replaceAll("\n", "\r\n"), files), over.trimEnd());
+  assert.equal(withoutList(over, files), over);
 });
