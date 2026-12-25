@@ -61,9 +61,10 @@ const LEFT_OUT = at("left-out"),
   LEFT_OUT_IDS = at("left-out-ids.json"),
   HELD = at("held.json");
 
-// What goes of ~/.local/state: the activity log, what a new HQ needs, and the retro's trend. Old copies, locks and logs don't.
+// What goes of ~/.local/state: the activity log, what a new HQ needs, and the retro's trend. Old copies, locks and logs don't,
+// and `status` lists them. A close is never an old copy, whatever it's called.
 const STATE = ["activity", "hq/board.md", "hq/notes", "hq/closes", "hq/closes-archive", "retro/trend.md"];
-const NOT_STATE = /^memory-backup-|-before-|\.bak\b|\.(?:log|lock|pid|tmp)$/;
+const NOT_STATE = /(?:^|\/)memory-backup-[^/]*$|^(?!hq\/closes).*(?:-before-|\.bak\b)[^/]*$|\.(?:log|lock|pid|tmp)$/;
 const REPORTS = "activity/reports/";
 const LOG = /^activity\/[^/]+\.jsonl$/;
 
@@ -325,8 +326,16 @@ function filesOf(part) {
     }
     for (const one of inside) {
       const file = folder ? `${folder}/${one.name}` : one.name;
-      if (one.name === "node_modules" || one.name === ".git" || (part.branch === "state" && NOT_STATE.test(one.name)))
+      if (file === ".git") continue; // The docs' own history, which docs-history keeps.
+      const never = one.name === "node_modules" || one.name === ".git";
+      if (never || (part.branch === "state" && NOT_STATE.test(file))) {
+        kept.push({
+          file,
+          why: never ? "a git folder or installed packages" : "a log, a lock or an old copy",
+          quiet: true,
+        });
         continue;
+      }
       if (one.isSymbolicLink()) kept.push({ file, why: "a link" });
       else if (one.isDirectory()) walk(file);
       else {

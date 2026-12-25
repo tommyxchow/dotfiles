@@ -338,6 +338,22 @@ test("a file left out goes from GitHub with every copy of it, whatever it was ca
   assert.match(lastOf(c, `activity/${NEXT_DAY}.jsonl`), /later line[^]+calm words/);
 });
 
+test("what it passes over by name is in the status, and a close never is", (t) => {
+  const c = computer(t);
+  history(c);
+  c.put("hq/closes/seen/nav-before-launch.md", "a whole close\n");
+  sent(c);
+  assert.ok(c.files("state").includes("hq/closes/seen/nav-before-launch.md"));
+  const status = c.run("status").out;
+  for (const file of ["hq/notes/board-before-trim.md", "hq/notes/memory-backup-1", "hq/closes/x.lock"])
+    assert.ok(status.includes(`  state/${file} (a log, a lock or an old copy)`), `${file} in ${status}`);
+  assert.equal(
+    c.log().some(({ by }) => by === "docs-backup"),
+    false,
+    "and nobody is told",
+  );
+});
+
 test("what the backup itself says in the log stays here", (t) => {
   const c = computer(t);
   history(c);
