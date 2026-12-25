@@ -1310,6 +1310,29 @@ const WORKERS = {
         };
         return [
           ["Everything known", surface(t, agentCard(t, facts))],
+          // Two at once only here, to see how close they come, and that only what leaves Herdr has the arrow.
+          [
+            "Its lines pointed at",
+            surface(
+              t,
+              agentCard(t, {
+                id: "lines",
+                name: "nav-flicker",
+                icon: picture(CLAUDE),
+                work: [
+                  { ...AGENT.work[0], change: {} },
+                  { ...AGENT.work[1], id: "lines@over", change: {} },
+                  {
+                    id: "ci@over",
+                    icon: "mods/tc-docs/circle-check.svg",
+                    color: t.finished,
+                    says: "CI passed",
+                    url: "https://example.com",
+                  },
+                ],
+              }),
+            ),
+          ],
           ["Only a name", surface(t, agentCard(t, { id: "bare", name: "nav-flicker" }))],
           ...[
             [

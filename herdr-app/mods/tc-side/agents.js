@@ -90,7 +90,7 @@ import { menuTall, openMenu } from "./shared/open-menu.js";
 import { PIN, UNPIN, trade } from "./shared/row-end.js";
 import { openSession } from "./shared/session-window.js";
 import { Slides } from "./shared/slides.js";
-import { NO_FILL, foldArrow, isStill, lights, picked } from "./shared/motion.js";
+import { NO_FILL, foldArrow, isStill, lights, lightsWords, picked } from "./shared/motion.js";
 import { agentsNow, cutOff, isLimited, shownStatus, waitingOn, waitingOnly } from "./shared/waiting.js";
 import { failureFoot } from "./shared/failure-view.js";
 import { COLUMN, agentCard } from "./shared/agent-card.js";
@@ -744,8 +744,7 @@ export class AgentList {
           .id(`lines-${id}`)
           .flex_none()
           .gap(4)
-          .cursor_pointer()
-          .hover((s) => s.underline())
+          .map(lightsWords(t, `lines-${id}`, { x: 2, inside: true })) // As on a space's row, so it stays clear of what's beside it.
           .on_click((_e, cx) => {
             cx.stop_propagation(); // The rest of the row goes to the session.
             this.cards.hide(cx);
@@ -820,13 +819,10 @@ export class AgentList {
                       .truncate()
                       .when(Boolean(yours && !yours.alone), (el) => el.text_color(t.foreground))
                       .when(Boolean(yours?.question || yours?.path), (el) =>
-                        el
-                          .cursor_pointer()
-                          .hover((s) => s.underline())
-                          .on_click((_e, cx) => {
-                            cx.stop_propagation();
-                            this.answer(cx, yours);
-                          }),
+                        el.map(lightsWords(t, `says-${id}`, { inside: true })).on_click((_e, cx) => {
+                          cx.stop_propagation();
+                          this.answer(cx, yours);
+                        }),
                       )
                       .child(words),
                   ]

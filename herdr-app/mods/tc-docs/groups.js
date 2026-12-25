@@ -14,7 +14,7 @@ import { iconButton } from "./shared/buttons.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { textPx } from "./shared/lines.js";
 import { TEXT, lookOf, seenOver } from "./shared/look.js";
-import { HELD, isStill } from "./shared/motion.js";
+import { HELD, isStill, lightsWords } from "./shared/motion.js";
 import { AROUND_IMAGE, captionOf, imageBox, within } from "./shared/page.js";
 import { tipOn } from "./shared/tip.js";
 import { questionsIn, startOf } from "./questions.js";
@@ -588,10 +588,10 @@ export class Groups {
           ? div().text_size(TEXT).text_color(t.dim).child(words)
           : div()
               .id(`group-comment-${box ? "box" : c.id}`)
+              .map(lightsWords(t, `group-comment-${box ? "box" : c.id}`))
               .text_size(TEXT)
+              .font_medium()
               .text_color(t.muted)
-              .underline()
-              .cursor_pointer()
               .hover((s) => s.text_color(t.foreground))
               .on_click((_e, cx) => {
                 cx.stop_propagation();

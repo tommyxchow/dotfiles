@@ -18,7 +18,7 @@ import { ICON, TEXT, dress, lookOf, mix } from "./shared/look.js";
 import { headlineColor } from "./shared/lamp.js";
 import { LEAVE, LEAVE_GAP, leaveOf, leavePx, leaveWords } from "./shared/leave.js";
 import { textPx, twoLines } from "./shared/lines.js";
-import { DRIFT, NO_FILL, PICK, checkOver, lifted, lit } from "./shared/motion.js";
+import { DRIFT, NO_FILL, PICK, checkOver, lifted, lightsWords, lit } from "./shared/motion.js";
 import { askIn, cardsUnder } from "./shared/red-card.js";
 import { tipOn } from "./shared/tip.js";
 import { count, day } from "./shared/format.js";
@@ -410,19 +410,20 @@ function card(
     // What's only on this computer shows its code with a press, beside the question of what to do with it.
     has = () =>
       some.map((words, i) => {
-        const el = div().min_w(0).truncate().child(words);
+        const el = div().min_w(0).truncate();
         return !shows[i]
-          ? el
+          ? el.child(words)
           : el
               .id(`${name}-shows-${i}`)
-              .cursor_pointer()
+              .map(lightsWords(t, `${name}-shows-${i}`, { x: 4, inside: true }))
               .text_color(t.muted)
-              .hover((s) => s.text_color(t.foreground).underline())
+              .hover((s) => s.text_color(t.foreground))
               .on_click((_e, cx) => {
                 cx.stop_propagation();
                 openChange(shows[i]);
                 cx.notify();
-              });
+              })
+              .child(words); // Last, over its light.
       });
   const from = () =>
     h_flex()

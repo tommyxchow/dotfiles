@@ -51,7 +51,7 @@ import { textPx } from "./shared/lines.js";
 import { TEXT, ROW, ICON, RAIL_W, lookOf } from "./shared/look.js";
 import { openChange } from "./shared/open-changes.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
-import { foldArrow, lights, picked, putOut } from "./shared/motion.js";
+import { foldArrow, lights, lightsWords, picked, putOut } from "./shared/motion.js";
 import { keysFor } from "./shared/shortcut.js";
 import { DEFAULT_COLOR, PALETTE, markFill } from "./shared/space-colors.js";
 import { watchedPath } from "./shared/watched-path.js";
@@ -1021,8 +1021,7 @@ export class SpaceList {
     // A press on a count shows what it counts, and one on the rest of the row goes to the space.
     const opens = (part, compare) => (el) =>
       el
-        .cursor_pointer()
-        .hover((s) => s.underline())
+        .map(lightsWords(t, `${part}-${id}`, { x: 2, inside: true })) // Half of what's between two counts, so no two lights meet.
         .on_click((_e, cx) => {
           cx.stop_propagation();
           openChange({ id: `${part}-${id}`, folder: at.cwd, on: at.on, compare });

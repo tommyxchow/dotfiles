@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { globSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { find, loadMod, style } from "../test/fake-host.mjs";
+import { find, loadMod, style, theme } from "../test/fake-host.mjs";
 
 // Where the links are words in a sentence, which have no arrow of their own.
 const PROSE = ["mods/tc-docs/main.js"];
@@ -16,6 +16,40 @@ test("what opens an address does it through outward.js, and draws its arrow", ()
     if (/\bopenOut\(/.test(code) && !PROSE.includes(file) && file !== "shared/work-rows.js")
       assert.match(code, /outArrow\(t|out: /, `${file} leaves the app with no arrow: use outArrow from outward.js`);
   }
+});
+
+// A link in a sentence, and the wavy line under a mistake in code.
+const UNDERLINED = ["shared/session-line.js", "mods/tc-files/code-view.js"];
+test("words that are pressed light up as a row does, and only a link in a sentence is underlined", async () => {
+  const cwd = fileURLToPath(new URL("..", import.meta.url));
+  for (const file of globSync(["mods/*/*.js", "shared/*.js"], { cwd }).map((path) => path.replace(/\\/g, "/")))
+    if (!UNDERLINED.includes(file))
+      assert.doesNotMatch(
+        readFileSync(`${cwd}/${file}`, "utf8"),
+        /\.underline\(/,
+        `${file} underlines what's pressed: use lightsWords from motion.js`,
+      );
+  const { Motion, lightsWords, more } = await import("./motion.js"),
+    { dress } = await import("./look.js"),
+    { div } = await import("gpui-kit");
+  const t = dress(new Motion().on(theme(), { spawn() {}, notify: () => assert.fail("Herdr lights it by itself") }));
+  const light = (id, look) => {
+    const el = div()
+      .id(id)
+      .map(lightsWords(t, id, look));
+    assert.deepEqual(
+      ["mx", "my"].map((side) => style(el, side)),
+      [-style(el, "px"), -style(el, "py")],
+      "nothing moves",
+    );
+    const lit = find(el, `${id}-lit`);
+    lit.handlers.on_hover(true, t.motion.cx);
+    lit.handlers.on_mouse_move();
+    lit.handlers.on_hover(false, t.motion.cx);
+    return style(lit.hoverStyle, "bg");
+  };
+  assert.equal(light("line"), t.hover);
+  assert.equal(light("count", { inside: true }), more(t).color, "it adds to its row's light");
 });
 
 test("the web, a folder and a file only its program shows are out, and a path that's only copied isn't", async () => {

@@ -1046,6 +1046,22 @@ export const lights =
   (el) =>
     t.motion instanceof Motion ? el.relative().child(t.motion.layer(id, { radius, color, press, on })) : el;
 
+// Words pressed by themselves, like the lines a change has: `lights`, reaching `x` and `y` past them on every side, so they stand where they
+// did and nothing around them moves. `inside` is for one in a row with a press of its own: its light adds to the row's, so it's plain which
+// of the two a press is for. A link in a sentence is underlined instead (session-line.js), and outward.test.mjs fails for any other.
+export const lightsWords =
+  (t, id, { x = 6, y = 1, inside = false } = {}) =>
+  (el) =>
+    el
+      .mx(-x)
+      .px(x)
+      .my(-y)
+      .py(y)
+      .rounded(WORDS_CORNER)
+      .cursor_pointer()
+      .map(lights(t, id, { radius: WORDS_CORNER, ...(inside ? more(t) : {}) }));
+const WORDS_CORNER = 6;
+
 // For a right click that opens a menu, which takes the pointer without Herdr saying it left: puts out the row, or it stays lit
 // with its buttons there until the pointer is back on it.
 export const putOut = (t, cx) => {

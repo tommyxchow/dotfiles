@@ -9,7 +9,7 @@ import { figures } from "./shared/figures.js";
 import { day, duration } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
 import { ICON, TEXT, lookOf } from "./shared/look.js";
-import { NO_FILL, lit } from "./shared/motion.js";
+import { lightsWords, lit } from "./shared/motion.js";
 import { inProject, projectOf } from "./shared/projects.js";
 import { sinceOf, whereIn } from "./shared/steps-view.js";
 import { tipOn } from "./shared/tip.js";
@@ -242,11 +242,12 @@ const CELLS = {
       : div(),
   doc: (t, row, column) =>
     row.doc
-      ? lit(t, `table-doc-${row.id}`, div(), { color: NO_FILL })
+      ? div()
+          .id(`table-doc-${row.id}`)
+          .map(lightsWords(t, `table-doc-${row.id}`, { inside: true }))
           .min_w(0)
-          .cursor_pointer()
           .text_color(t.muted)
-          .hover((s) => s.text_color(t.foreground).underline())
+          .hover((s) => s.text_color(t.foreground))
           .on_click((_e, cx) => {
             cx.stop_propagation(); // The row goes to the session.
             openDoc(row.doc.path);

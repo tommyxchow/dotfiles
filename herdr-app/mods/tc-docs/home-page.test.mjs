@@ -3651,9 +3651,9 @@ test("the count on a card that asks to push opens that code beside it, and doesn
   };
   host.ran.length = 0;
   let stopped = false;
-  page
-    .at("needs-agent nav-shows-0")
-    .handlers.on_click({}, { ...page.cx, stop_propagation: () => (stopped = true), notify() {} });
+  const shows = page.at("needs-agent nav-shows-0");
+  assert.equal(kids(shows)[0].elementId, "needs-agent nav-shows-0-lit", "its light is behind its words");
+  shows.handlers.on_click({}, { ...page.cx, stop_propagation: () => (stopped = true), notify() {} });
   assert.deepEqual(host.ran.at(-1), ["layout.show", { id: "panel" }]);
   assert.deepEqual([changeShown().folder, changeShown().compare, stopped], ["/code/nav", "unpushed", true]);
 });

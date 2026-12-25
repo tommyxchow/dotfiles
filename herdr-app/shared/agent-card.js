@@ -22,7 +22,7 @@ import { called } from "./hq.js";
 import { wholeSentences } from "./last-words.js";
 import { openDoc } from "./docs-open.js";
 import { day } from "./format.js";
-import { lights } from "./motion.js";
+import { lights, lightsWords } from "./motion.js";
 import { openChange } from "./open-changes.js";
 import { openOut, outArrow } from "./outward.js";
 import { projectOf, withProject } from "./projects.js";
@@ -359,18 +359,15 @@ export function agentCard(t, facts) {
           .children(
             work.map((one, i) =>
               h_flex()
-                .id(`fact-${id}-${i}`)
+                .id(`fact-${id}-${one.id ?? i}`)
                 .gap(GAP)
                 .items_start() // By the first line of one that takes two.
                 .when(Boolean(one.url || one.change), (el) =>
-                  el
-                    .cursor_pointer()
-                    .hover((s) => s.underline())
-                    .on_click((_e, cx) => {
-                      if (one.url) return openOut(one.url, cx);
-                      leaving(cx);
-                      openChange(one.change);
-                    }),
+                  el.map(lightsWords(t, `fact-${id}-${one.id ?? i}`, { x: DOC_X })).on_click((_e, cx) => {
+                    if (one.url) return openOut(one.url, cx);
+                    leaving(cx);
+                    openChange(one.change);
+                  }),
                 )
                 .child(onLine(svg(one.icon).size(ICON).text_color(one.color)))
                 .when(Boolean(one.counts), (el) => el.child(lineCounts(t, one.counts, TEXT)))
