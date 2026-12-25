@@ -127,11 +127,13 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   so it's this computer's Claude Code at list prices, and its pace counts Monday to Friday. `shared/usage.js` works out how each
   bar stands and what it says, and `home-side.js` only draws it.
 - **A day in Activity is its stories**, and `shared/stories.js` alone says what one is: a session's work in a day with what I asked of it and what
-  I picked, under my own words for it. `PLACES` there lists the parts of the app a busy day is sorted by, by commit scope and then by word, so a
-  new part gets a line there. It's worked out as the log is read and in slices (`storiesSoon`), since all of it at once is over Herdr's limit and the
+  I picked, titled with what came of the first thing I asked, or my own words where nothing says. The sidebar's rows are the same stories (`day-rows.js`). `PLACES` there lists the parts of the app a busy day is sorted by, by commit scope and then by word, so a
+  new part gets a line there. A part opens with its biggest story, by how much I asked for in it, and only that one says more than a line. Every count
+  over a day comes from `shared/today.js`, so Activity, Home, the sidebar and HQ's row can't disagree. It's worked out as the log is read and in slices (`storiesSoon`), since all of it at once is over Herdr's limit and the
   page would stay empty. One kind, or a search, is a plain list, with each question in it once. The retro's `day.mjs` reads the same stories.
 - **The day in a few words** on top is what HQ wrote with `activity summary`, and `summariesOf` in `shared/activity.js` reads it for any page
-  that says what happened while I was away. With none written, or on a day with under five stories, nothing stands there. No page writes one itself.
+  that says what happened while I was away. Its first sentence is the day's headline. With none written, on a day with under five stories, or once two
+  big ones went live after it (`stillSays` in `shared/stories.js`), nothing stands there, and `activity ended` tells HQ. No page writes one itself.
 - **What shows while a page is first read is `shared/skeleton.js`**: the bars and blocks, the pulse, the fade down the rows, and `Wait`, which says when it
   comes and goes. The list of docs (`docs-skeleton.js`) and Home's parts out of the activity log (`home-skeleton.js`) use it, sized from what they showed last,
   which each keeps as sizes only, Home's for each of the last few sizes of its pane. The card at the sidebar's foot has them for each number of its own (`Wait.around`).
