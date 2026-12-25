@@ -23,7 +23,8 @@ case "$1" in
     else echo '{"terminals": [{"address": "t1", "name": "taken"}]}'; fi ;;
   get) echo '{"pid": 4242}' ;;
   run)
-    for word in "$@"; do printf '%s\n' "$word" | tr '\n' '|' | sed 's/|$//'; echo; done >"$FAKE/run"
+    nl=$'\n'
+    for word in "$@"; do printf '%s\n' "${word//$nl/|}"; done >"$FAKE/run"
     [ ! -f "$FAKE/run.fails" ] || { echo "no core"; exit 1; }
     echo "a note" >&2
     [ ! -f "$FAKE/run.odd" ] || { echo "not json"; exit 0; }

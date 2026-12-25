@@ -22,6 +22,7 @@ cat "$FAKE/waits"
 EOF
 # The terminal is a shell, pid 10, with HQ, pid 20, until enter follows /exit,
 # or Ctrl+D for OpenCode. $FAKE/stuck keeps HQ there. A line typed starts pid 30.
+# It uses bash alone for what it's asked most, since starting a program is slow on Windows.
 fake "$tmp/bin/hc" <<'EOF'
 #!/bin/bash
 echo "$*" >>"$FAKE/log"
@@ -30,16 +31,17 @@ case "$1" in
 esac
 case "$1 $2" in
   # The new tab's shell, until a line is typed there.
-  "get t2") jq -n --argjson pid "$(cat "$FAKE/new")" '{pid: 40, cwd: "/w", argv: ["pwsh.exe"], state: (if $pid == 0 then "finished" else "live" end), foreground: {pid: $pid}, status: {state: "idle", app: "claude-code"}}'; exit 0 ;;
+  "get t2") state=live; [ "$(<"$FAKE/new")" != 0 ] || state=finished
+    printf '{"pid": 40, "cwd": "/w", "argv": ["pwsh.exe"], "state": "%s", "foreground": {"pid": %s}, "status": {"state": "idle", "app": "claude-code"}}\n' "$state" "$(<"$FAKE/new")"
+    exit 0 ;;
   "keys t2") case "$*" in *enter) echo 0 >"$FAKE/new" ;; esac; exit 0 ;;
   "send t2") [ ! -f "$FAKE/nosend" ] || exit 1; echo 50 >"$FAKE/new"; exit 0 ;;
 esac
 case "$1" in
   get)
     [ ! -f "$FAKE/blink" ] || { rm "$FAKE/blink"; exit 1; }
-    pid=$(cat "$FAKE/pid")
-    jq -n --argjson pid "$pid" --argjson shell "$(cat "$FAKE/shell")" --arg label "$(cat "$FAKE/label")" --arg effort "$(cat "$FAKE/effort")" --arg app "$(cat "$FAKE/app")" --argjson argv "$(cat "$FAKE/argv")" --argjson turn "$(cat "$FAKE/turn")" \
-      '{pid: $shell, argv: ["pwsh.exe"], state: "live", turn: $turn, labels: {"tc.agent": $label, effort: $effort}, foreground: {pid: $pid, argv: $argv}, status: {state: "idle", app: $app}}' ;;
+    printf '{"pid": %s, "argv": ["pwsh.exe"], "state": "live", "turn": %s, "labels": {"tc.agent": "%s", "effort": "%s"}, "foreground": {"pid": %s, "argv": %s}, "status": {"state": "idle", "app": "%s"}}\n' \
+      "$(<"$FAKE/shell")" "$(<"$FAKE/turn")" "$(<"$FAKE/label")" "$(<"$FAKE/effort")" "$(<"$FAKE/pid")" "$(<"$FAKE/argv")" "$(<"$FAKE/app")" ;;
   keys)
     [ ! -f "$FAKE/late" ] || : >"$FAKE/blink"
     case "$*" in *enter) ! grep -q '^keys t1 / r' "$FAKE/log" || { [ -f "$FAKE/stuck" ] || grep '^keys t1 / r' "$FAKE/log" | tail -1 | sed 's/.*space //; s/ //g' >"$FAKE/name"; exit 0; } ;; esac
