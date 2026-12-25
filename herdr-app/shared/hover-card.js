@@ -798,11 +798,11 @@ export class HoverCards {
       this.lost.add(id);
     }
     // Nor does it say that of the card itself after a right click in it, nor that the pointer came back then.
-    const off = bounds && !within(position, bounds);
-    if (off && !this.pressed && this.over.has("card")) {
+    const away = bounds && !within(position, bounds);
+    if (away && !this.pressed && this.over.has("card")) {
       this.leave(id, "card", cx);
       this.deaf = true;
-    } else if (!off && this.deaf) this.enter(id, "card", cx);
+    } else if (!away && this.deaf) this.enter(id, "card", cx);
     if (!this.aim.to(position, Date.now()) || (this.over.size && !this.pressed)) return;
     // Selecting words in it, the pointer can run past its edge, and it stays until the button is let go.
     if (this.pressed && pressed_button === "left") {
