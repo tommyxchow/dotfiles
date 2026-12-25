@@ -1,12 +1,12 @@
 ---
 name: uat
-description: 'Checks a finished change in a real browser or on a device, the way a user would meet it, and fixes what it finds. Use when the user says uat on its own, uat with a task or worker name, or a sentence whose point is to run that check, or when a change needs checking on a device. A session''s own browser drive that runs the UI reference''s checks and its critic is the browser check without this skill. A mention of uat while discussing the step does not start a visible device, and "UAT feedback" is notes pasted after the user''s own testing, which go to pr. Not a code review (review) or a PR readiness check (pr).'
+description: 'Checks a finished change in a real browser or on a device, the way a user would meet it, and fixes what it finds. Use when the user says uat or qa on its own, either with a task or worker name, or a sentence whose point is to run that check, or when a change needs checking on a device. A session''s own browser drive that runs the UI reference''s checks and its critic is the browser check without this skill. A mention of either while discussing the step, a QA team or a ticket''s QA steps does not start it, and "UAT feedback" and pasted QA notes are from the user''s own testing, so they go to pr. Not a code review (review) or a PR readiness check (pr).'
 argument-hint: "[<what to check>]"
 ---
 
 # UAT
 
-This is the full browser and device check. A session's own drive that runs the UI reference's "Before a screen is done" checks and its critic also counts as the browser check, as the global UI rules say, so this skill runs when I say `uat` and when a change needs a device. A visible simulator or emulator, or a plugged-in phone, starts only when I ask for one, since it takes over my screen. The global rules for a browser still apply: my tabs left alone, and nothing printed from a signed-in page beyond the one thing you need.
+This is the full browser and device check. A session's own drive that runs the UI reference's "Before a screen is done" checks and its critic also counts as the browser check, as the global UI rules say, so this skill runs when I say `uat` or `qa`, which mean the same, and when a change needs a device. A visible simulator or emulator, or a plugged-in phone, starts only when I ask for one, since it takes over my screen. The global rules for a browser still apply: my tabs left alone, and nothing printed from a signed-in page beyond the one thing you need.
 
 **A repo or a setup adds its own UAT here without editing this file.** Before the first step, read what the repo's instructions say about UAT, and `references/local.md` beside this skill when there is one. It isn't shipped here, so a setup built from this one can keep its own there and a sync never touches it. The steps, report sections, and evidence they name join the ones below, and where they conflict with these, they win.
 
