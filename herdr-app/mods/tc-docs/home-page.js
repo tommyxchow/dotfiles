@@ -77,6 +77,7 @@ const kept = (parts) => parts.filter((part) => !CUSTOM.hide.home.includes(part.n
 export const SECTIONS = {
   main: kept([
     needs,
+    wrong, // Here with something broken only, so it isn't missed under the rest.
     // Then what's going on, and what's left over.
     asked,
     agents,
@@ -87,7 +88,6 @@ export const SECTIONS = {
   more: kept([shipped]),
   side: kept([
     // Activity has the day by the hour.
-    wrong,
     // The Inbox and the Docs page have what there is to read.
     // The Inbox and Activity have what you decided.
     // No other place has these.
