@@ -45,10 +45,10 @@ function save(
 }
 // Waits on the disk for as long as it takes, and gives up well before a test would hang.
 async function until(check) {
-  for (let i = 0; i < 400; i++) {
+  for (const from = performance.now(); performance.now() - from < 30_000;) {
     const it = check();
     if (it) return it;
-    await new Promise((done) => setTimeout(done, 5));
+    await new Promise((done) => setImmediate(done));
   }
   assert.fail("it never came");
 }

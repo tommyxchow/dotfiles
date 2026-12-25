@@ -1,3 +1,5 @@
+// The tests here skip the clock ahead by most of an hour in all, and late at night that made today's docs yesterday's.
+import "../../test/midday.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { writeFileSync, rmSync, mkdirSync, realpathSync } from "node:fs";
@@ -32,6 +34,11 @@ import { blocksTall } from "../../shared/folded.js";
 
 // Runs what the page starts in the background until it waits on something the test doesn't give.
 const settle = () => new Promise((resolve) => setImmediate(resolve));
+// Waits for what the disk or a program does, however long that takes on a busy computer, and gives up well before a test would hang.
+async function until(check) {
+  const from = performance.now(); // The clock here is moved about.
+  while (!check() && performance.now() - from < 30_000) await settle();
+}
 sidebarTells();
 function context() {
   const cx = {
@@ -67,10 +74,6 @@ function context() {
 }
 
 const PLANS = "/fake/home/.claude/plans";
-// The clock starts at noon, since the tests skip it ahead by most of an hour in all, and late at night that made today's docs yesterday's.
-const fromNoon = new Date().setHours(12, 0, 0, 0) - Date.now(),
-  clockNow = Date.now;
-Date.now = () => clockNow() + fromNoon;
 const NOW = Date.now();
 const DOCS = {
   "asks.md":
@@ -359,7 +362,7 @@ test("a doc pressed anywhere after the docs couldn't be read reads them again, o
   }
   assert.equal(asked, 1);
   host.state.exec = exec;
-  await new Promise((done) => setTimeout(done, 2)); // Another press is at another moment.
+  skipped += 2; // Another press is at another moment.
   press();
   docs.takeHandoff(cx);
   for (let i = 0; i < 4; i++) await settle();
@@ -505,11 +508,17 @@ test("a listing that fails says so and can be tried again", async () => {
   assert.ok(find(draw(), "retry"));
 });
 
-// Time passing on the page, in seconds, with the pointer moving over it or not.
+// Time passing on the page, in seconds, with the pointer moving over it or not. It's drawn each second and whenever it asks for that.
 function pass(seconds, { docs, draw, cx }, moving = true) {
+  let drawn = null;
+  const its = { ...cx, notify: () => (drawn = null) };
   for (let i = 0; i < seconds * 5; i++) {
-    if (moving) find(draw(), "docs").handlers.on_mouse_move({}, cx);
-    docs.reading(cx);
+    if (moving) {
+      if (i % 5 === 0) drawn = null;
+      drawn ??= find(draw(), "docs");
+      drawn.handlers.on_mouse_move({}, its);
+    }
+    docs.reading(its);
   }
 }
 const statusOf = (page, name) => {
@@ -980,7 +989,11 @@ test("open docs and the one showing come back after a restart", async () => {
   assert.ok(find(again.draw(), `scroll-${key("report.md")}`));
 });
 
-const later = () => new Promise((done) => setTimeout(done, 3)); // The clock has moved on, for what goes by which came first.
+// The clock has moved on, for what goes by which came first.
+const later = () => {
+  skipped += 3;
+  return settle();
+};
 // How many docs the sidebar is told are unread, which it is right after a draw.
 const unreadIn = ({ draw, cx }) => {
   draw();
@@ -1755,10 +1768,11 @@ test("a Markdown file from outside the docs folders opens to be read, and never 
 
   openDoc(path);
   await passOn();
-  for (let i = 0; i < 100 && docs.active !== "~/code/CLAUDE.md"; i++) {
+  await until(() => {
     for (const tick of cx.ticks) tick(cx);
-    await new Promise((done) => setTimeout(done, 2));
-  }
+    return docs.active === "~/code/CLAUDE.md";
+  });
+  await settle(); // And for what the last ticks began.
   assert.equal(docs.active, "~/code/CLAUDE.md");
   Object.assign(docs, { width: 1000, height: 800 });
   const page = draw();
@@ -2303,7 +2317,7 @@ test("a first read of the docs that Herdr dropped is asked for again, by a page 
   }
 });
 
-test("a dropped read of what was read before holds up no later one", async () => {
+test("a dropped read of what was read before holds up no later one", async (t) => {
   let asked = 0;
   await open(DOCS, {
     readTextFile: async (path) =>
@@ -2313,10 +2327,12 @@ test("a dropped read of what was read before holds up no later one", async () =>
           : new Promise(() => {})
         : (DOCS[path.slice(PLANS.length + 1)] ?? null),
   });
-  const { loadDocs } = await loadMod("tc-docs/store.js");
+  const { load, finish } = await loads(t); // On its own clock, or the second would wait out the first for five real seconds.
   asked = 0;
-  loadDocs();
-  assert.equal((await loadDocs()).length, 2);
+  load(undefined, false);
+  const second = load(undefined, false);
+  await finish(second);
+  assert.equal((await second.done).length, 2);
 });
 
 // A task with three finished docs, one of each kind but the plan, which is two.
@@ -6160,7 +6176,8 @@ async function linked(files = DOCS) {
   docs.show(key(Object.keys(files)[0]), cx);
   Object.assign(docs, { width: 1000, height: 800 });
   // A click's own cx is spent once the click is over, as Herdr has it; what it starts gets another.
-  let spent = false;
+  let spent = false,
+    goesOn = false;
   Object.assign(cx, { write_to_clipboard: (words) => copied.push(words), timer: { every() {}, after() {} } });
   const clicked = {
     ...cx,
@@ -6169,6 +6186,7 @@ async function linked(files = DOCS) {
       copied.push(words);
     },
     spawn: (run) => {
+      goesOn = true;
       run(cx);
     },
   };
@@ -6177,10 +6195,10 @@ async function linked(files = DOCS) {
     docs.closeImage();
     docs.said.leave();
     copied.length = 0;
-    spent = false;
+    spent = goesOn = false;
     docs.openLink(url, doc)(clicked);
     spent = true;
-    for (let i = 0; i < 200 && !docs.zoomed && !docs.said.now; i++) await new Promise((done) => setTimeout(done, 5));
+    if (goesOn) await until(() => docs.zoomed || docs.said.now); // One with nowhere to go is over at once.
   };
   return {
     ...opened,
@@ -6237,8 +6255,7 @@ test("a link to any other file opens it in Files, and one to nothing says that",
     },
     opens = async (url) => {
       const pressed = press(url);
-      for (let i = 0; i < 200 && !host.state.shared["tc-files.open"]; i++)
-        await new Promise((done) => setTimeout(done, 5));
+      await until(() => host.state.shared["tc-files.open"]);
       docs.said.now = { words: null }; // It says nothing, so the press would wait for words.
       await pressed;
       docs.said.now = null;
@@ -6820,7 +6837,7 @@ test("a picture an agent saved opens big by itself, in no doc, as the smaller on
     const at = host.ran.findLastIndex(([ran]) => ran === "openOverlay");
     host.state.props = { ...host.ran[at][1].props, overlay: `overlay-${at + 1}` };
     docs.height = 900;
-    for (let i = 0; !docs.zoomed && i < 400; i++) await new Promise((done) => setTimeout(done, 5)); // The disk's own time.
+    await until(() => docs.zoomed); // The disk's own time.
     docs.aloneTick(cx);
     const page = docs.render(cx);
     assert.deepEqual([docs.zoomed.size.width, Boolean(find(page, "zoomed")), find(page, "docs")], [shows, true, null]);

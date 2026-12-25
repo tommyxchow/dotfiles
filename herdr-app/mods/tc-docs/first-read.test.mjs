@@ -18,7 +18,7 @@ const cx = {
   timer: { every() {}, after() {} },
 };
 
-test("a page that opens while the docs are first read goes to your place as they land", async () => {
+test("a page that opens while the docs are first read goes to your place as they land", async (t) => {
   const docs = { "report.md": "# The report\n\nWords.\n", "asks.md": "# Pick a font\n\nWords.\n" },
     come = [],
     went = [];
@@ -39,7 +39,9 @@ test("a page that opens while the docs are first read goes to your place as they
   const { default: Docs } = await loadMod("tc-docs/main.js"),
     [first, second] = [new Docs(), new Docs()];
   first.init(null, cx);
-  await new Promise((done) => setTimeout(done, 600)); // Past the moment in which pages share one read.
+  const { now } = Date;
+  t.after(() => (Date.now = now));
+  Date.now = () => now() + 600; // Past the moment in which pages share one read.
   second.resume = (doc) => went.push([doc.title, come.length]);
   second.init(null, cx);
   second.active = "~/.claude/plans/report.md";
