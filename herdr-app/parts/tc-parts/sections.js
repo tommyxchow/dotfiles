@@ -32,6 +32,7 @@ import {
   WRONG,
   ago,
   limitsAt,
+  pastAt,
 } from "./made-up.js";
 import { JOBS } from "./colors.js";
 import { SECTIONS as PAGE_SECTIONS } from "./pages.js";
@@ -1318,19 +1319,50 @@ const WORKERS = {
       "Card about usage",
       (t, v) => {
         const now = Date.now();
-        const { full, first } = v.made;
-        Object.assign(full, { vitals: { ...VITALS, at: now }, tried: true });
-        full.heavy.held = { at: now, swap: { used: 2.9 * 2 ** 30, total: 22 * 2 ** 30 }, by: [] };
-        full.leftovers.found = { at: now, all: [] };
+        const { full, high, first } = v.made,
+          limits = limitsAt(now);
+        Object.assign(full, { vitals: { ...VITALS, at: now }, tried: true, past: pastAt(now) });
+        Object.assign(high, {
+          vitals: {
+            ...VITALS,
+            at: now,
+            cpu: 88,
+            network: { down: 118_000_000, up: 910_000 },
+            ram: { used: 29.4 * 2 ** 30, total: 32 * 2 ** 30 },
+            disk: { free: 88 * 2 ** 30, total: 1862 * 2 ** 30 },
+            programs: [LONG, "node", "chrome", "Code"].map((name, i) => ({ name, cpu: [62, 12, 9, 5][i] })),
+          },
+          tried: true,
+          past: pastAt(now, true),
+        });
+        for (const one of [full, high]) {
+          one.heavy.held = { at: now, swap: { used: 2.9 * 2 ** 30, total: 22 * 2 ** 30 }, by: [] };
+          one.leftovers.found = { at: now, all: [] };
+        }
+        // Three are left where its last opening had room for two.
+        high.leftovers.found.all = ["vite", LONG, "jq"].map((what, i) => ({
+          pid: i + 1,
+          at: now - (i + 1) * 3_600_000,
+          what,
+          folder: "shop",
+          bytes: 0.4 * 2 ** 30,
+        }));
+        high.leftovers.cards = { asOpened: (_id, what, value) => (what === "leftover-room" ? 2 : value) };
         // As it opens the first time, with its bars up.
         Object.assign(first, { machine: { busy: 23, memory: 71 }, tried: true, last: null });
-        for (const wait of [first.rates, first.first, first.heavy.wait, first.leftovers.wait]) wait.bars = 1;
+        for (const wait of [first.rates, first.first, first.heavy.wait, first.leftovers.wait])
+          Object.assign(wait, {
+            bars: 1,
+            // Under names of its own, or Herdr hides what they stand for in the cards beside it too.
+            around: (id, ...more) => Object.getPrototypeOf(wait).around.call(wait, `first-${id}`, ...more),
+          });
         return [
-          ["Both limits", surface(t, full.card(t, limitsAt(now), now))],
-          ["Nothing measured yet", surface(t, first.card(t, limitsAt(now), now))],
+          ["Both limits", surface(t, full.card(t, limits, now))],
+          ["Nearly full, with programs left", surface(t, high.card(t, [], now))],
+          ["Nothing measured yet", surface(t, first.card(t, limits, now))],
         ];
       },
-      { make: (cx) => ({ full: new Usage(cx, false), first: new Usage(cx, false) }) },
+      { make: (cx) => ({ full: new Usage(cx, false), high: new Usage(cx, false), first: new Usage(cx, false) }) },
     ),
     part("A push that failed", (t) => {
       const at = Date.now(),

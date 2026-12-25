@@ -1,5 +1,5 @@
 // The three meters at the sidebar's foot: a ring each, that fills with how much of it is used, around an icon that says what
-// it is. All of one kind, so how full they are compares at a glance, and quiet until one runs high. The icons are drawn for
+// it is. All of one kind, so how full they are compares at a glance, each in its own color until it runs high. The icons are drawn for
 // the 12px they get, a pixel to a line, since a 24px one shrunk to that is a smudge.
 
 import { div, svg, PathBuilder } from "gpui-kit";
@@ -34,14 +34,14 @@ export const partOf = (used) =>
   used <= 0 ? 0 : used >= 100 ? 1 : Math.min(0.96, Math.max(0.04, Math.round(used * 2) / 200));
 
 // One that isn't known is an empty ring with its icon faded.
-export function meter(t, { id, icon, high }, used, shown = used) {
+export function meter(t, { id, icon, high, color: own = t.muted }, used, shown = used) {
   const drawn = (part, color) =>
       globalThis.window
         .paint_path(arc(RING, THICK, part), color)
         .absolute()
         .inset_0(),
     part = shown === null ? 0 : partOf(shown),
-    color = used === null ? t.dim : used >= high ? t.nearly_full : t.muted;
+    color = used === null ? t.dim : used >= high ? t.nearly_full : own;
   return div()
     .id(`meter-${id}`)
     .relative()

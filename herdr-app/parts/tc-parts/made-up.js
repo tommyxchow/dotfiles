@@ -21,6 +21,19 @@ export const VITALS = {
   network: { down: 1_240_000, up: 40_000 },
   gpu: { used: 9, memory: { used: 6.4 * GB, total: 32 * GB }, heat: 39.4, watts: 56.2 },
 };
+// A minute of readings before it, with a build and a download in it. `high` has both take all there is by now.
+export const pastAt = (now, high = false) =>
+  Array.from({ length: 24 }, (_, i) => {
+    const at = now - (23 - i) * 2500,
+      hill = (middle, wide) => Math.exp(-(((i - middle) / wide) ** 2));
+    return {
+      from: at - 2500,
+      at,
+      cpu: Math.round(26 + 6 * Math.sin(i * 1.7) + 62 * hill(high ? 23 : 8, 3)),
+      down: Math.round(14_000 + (high ? 118_000_000 : 8_400_000) * hill(high ? 23 : 14, 4)),
+      up: Math.round(12_000 + 40_000 * (i % 3) + 900_000 * hill(high ? 23 : 6, 2)),
+    };
+  });
 export const limitsAt = (now) => [
   { id: "5h", name: "5 hours", used: 41, resets: now + 2 * 3_600_000 },
   { id: "7d", name: "7 days", used: 78, resets: now + 80 * 3_600_000 },

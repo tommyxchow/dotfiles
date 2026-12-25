@@ -8,7 +8,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { terminals } from "./shared/one-read.js";
 import { ENDS, SIZE_PX, barRows, sized } from "./heavy-sessions.js";
 import { LINE_PX, line } from "./parts.js";
-import { iconButton, textButton } from "./shared/buttons.js";
+import { hung, iconButton, textButton } from "./shared/buttons.js";
 import { Twice } from "./shared/close-twice.js";
 import { figures } from "./shared/figures.js";
 import { duration } from "./shared/format.js";
@@ -176,16 +176,21 @@ export class LeftoverRows {
                     ? [
                         h_flex()
                           .h(ROW)
+                          .px(8)
                           .items_center()
                           .child(
-                            textButton(
-                              "leftovers-more",
-                              shows.length ? `Show ${all.length - shows.length} more` : `Show ${all.length}`,
-                              t,
-                              (cx) => {
-                                this.whole = true;
-                                cx.notify();
-                              },
+                            hung(
+                              textButton(
+                                "leftovers-more",
+                                shows.length ? `Show ${all.length - shows.length} more` : `Show ${all.length}`,
+                                t,
+                                (cx) => {
+                                  this.whole = true;
+                                  cx.notify();
+                                },
+                                null,
+                                true,
+                              ),
                             ),
                           ),
                       ]

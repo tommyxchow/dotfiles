@@ -3,6 +3,9 @@
 // more room its name too (`fit`). The card has each limit and when it resets, what else this computer is doing (vitals.mjs), the
 // sessions that hold the most memory (heavy-sessions.js), and the programs that ended ones left running (leftover-rows.js).
 //
+// What goes up and down by the second, CPU and the network, is a graph of the last minute on the card, and what fills up is a bar. Each
+// number that changes has a place of its own, up against an edge or as wide as it gets, so only digits change (usage-past.js).
+//
 // The limits are read off the sessions' own labels, so they cost nothing. The rings' other two are machine.mjs's, every EVERY_MS
 // while the window can be seen and not at all while it can't. Every window shares one reading. All the rest is read only while the
 // card is up: the vitals again and again, and the two lists as it opens.
@@ -16,17 +19,20 @@ import { HeavySessions, OLD_MS, gigabytes } from "./heavy-sessions.js";
 import { LeftoverRows } from "./leftover-rows.js";
 import { Easing, RING, meter } from "./meters.js";
 import { warn } from "./tc.js";
-import { figures, figuresPx } from "./shared/figures.js";
+import { figureWidth, figures, figuresPx } from "./shared/figures.js";
 import { BETWEEN, CELL, RING_CELL, ringsFit } from "./shared/folded.js";
 import { CARD_ROOM, HoverCards } from "./shared/hover-card.js";
-import { RAIL_W, ROW, TEXT, lookOf } from "./shared/look.js";
+import { RAIL_W, ROW, TEXT, lookOf, mix } from "./shared/look.js";
 import { count, duration } from "./shared/format.js";
 import { drawnPx, textPx } from "./shared/lines.js";
 import { DRIFT, isStill, lights } from "./shared/motion.js";
+import { at as faint, boxes } from "./shared/shapes.js";
 import { SLOW, Wait, bar as wordBar } from "./shared/skeleton.js";
 import { foldedTall } from "./shared/sidebar.js";
 import { BUDGET, NEARLY, SPENT, budgetLimit, limitsIn, paceOf, timeOf, until, whenSoon } from "./shared/usage.js";
 import { takeOver } from "./shared/carry-on.js";
+import { tipOn } from "./shared/tip.js";
+import { HALF_OF_IT, WHOLE, columns, remember, seated, speedOf } from "./usage-past.js";
 
 // How often this computer is read, and how often it's checked whether that's due, so a window that comes back asks soon.
 const EVERY_MS = 10_000,
@@ -37,15 +43,34 @@ const HIGH = { cpu: 80, memory: 85, limit: NEARLY };
 export const FILE = () => `${home().replace(/\\/g, "/")}/.local/state/herdr-machine.json`;
 const KEPT = "limits",
   ID = "usage";
-// In the order they stand in. The limit's is there only for a plan that has one.
+// Each part of the computer has a color, the same in its ring, its icon, its bar and its graph, near the ones Windows' Task Manager has for
+// them. They're the terminal's, or two of those mixed, as a doc's kinds are: none is the amber of what's nearly full, the red of what needs
+// you, or the blue of a link and of what's new.
+// In the order they stand in. The limit's is there only for a plan that has one, and is no part of the computer.
 const METERS = [
   { id: "limit", icon: "mods/tc-docs/claude-12.svg", name: "Claude", high: HIGH.limit },
-  { id: "cpu", icon: "mods/tc-side/chip.svg", name: "CPU", high: HIGH.cpu },
-  { id: "memory", icon: "mods/tc-side/memory.svg", name: "RAM", high: HIGH.memory },
+  { id: "cpu", icon: "mods/tc-side/chip.svg", name: "CPU", high: HIGH.cpu, color: ["ansi4", "ansi6", 0.4] },
+  { id: "memory", icon: "mods/tc-side/memory.svg", name: "RAM", high: HIGH.memory, color: ["ansi4", "ansi5", 0.5] },
 ];
-// Two more that only the card has. A graphics card at full use is only doing its job, so it never turns amber.
-const GPU = { id: "gpu", icon: "mods/tc-side/gpu.svg", name: "GPU", high: Infinity },
-  DISK = { id: "disk", icon: "mods/tc-side/disk.svg", name: "Disk", high: 90 };
+// The rest only the card has. A graphics card or a network at full use is only doing its job, so neither turns amber.
+const GPU = { id: "gpu", icon: "mods/tc-side/gpu.svg", name: "GPU", high: Infinity, color: ["ansi6"] },
+  DISK = { id: "disk", icon: "mods/tc-side/disk.svg", name: "Disk", high: 90, color: ["ansi2", "ansi6", 0.4] },
+  DOWN = {
+    id: "down",
+    icon: "mods/tc-docs/arrow-down.svg",
+    name: "Down",
+    high: Infinity,
+    color: ["ansi5"],
+  },
+  UP = { ...DOWN, id: "up", icon: "mods/tc-side/arrow-up.svg", name: "Up" };
+const colorOf = (t, { color }) =>
+  !color ? t.muted : color.length > 1 ? mix(t[color[0]], t[color[1]], color[2]) : t[color[0]];
+// Two rows of two, on the same edges as the bars. How tall a graph is across the card and across half of it, and the least its top
+// stands for on the network, in bytes a second: what's always going on there stays at its foot.
+const PROGRAMS = 4,
+  TALL_GRAPH = 40,
+  LOW_GRAPH = 28,
+  QUIET = 100_000;
 // How long the vitals rest between two readings, which take over a second each, and how old one can be to still be shown.
 const REST_MS = 1500,
   STALE_MS = 15_000,
@@ -56,15 +81,16 @@ const LAST = "vitals",
   MINUTE = 60_000,
   LAST_MS = 5 * MINUTE,
   DISK_MS = 24 * 3_600_000;
+const RINGED = new Set(["count", "ram"]); // What says more about a ring.
 // As tall as the card gets: all of it, with three limits and a few leftover programs.
-const TALL = 900;
+const TALL = 1000;
 const [LIMIT, CPU, MEMORY] = METERS;
 // Between two of them, and around them all, as far from the highlight's ends as from its top.
 const GAP = 6,
   PAD = (ROW - RING) / 2;
 // With numbers: from a ring to what's beside it, from a name to its number, from one meter to the next, and from the last number to
 // the highlight's end. A number has the room two digits take and starts right after its name, so a third, at 100%, runs into the
-// space after it and nothing moves.
+// space after it and nothing moves. One digit stands where the second of two does, so the % holds still.
 const BESIDE = 5,
   SPACE = 4,
   APART_BY = 16,
@@ -98,6 +124,9 @@ export class Usage {
     this.waited = new Map();
     this.lacked = [];
     this.once = new Set();
+    this.past = []; // The last minute's readings.
+    this.units = {}; // What each speed was last said in.
+    this.seats = { of: null, all: [] }; // Which program has which place, and by which reading.
     try {
       this.last = JSON.parse(localStorage.getItem(LAST));
     } catch {
@@ -110,7 +139,7 @@ export class Usage {
       this.kept = [];
     }
     if (persist && !checking()) {
-      takeOver("meters", this, ["machine", "read", "tried", "vitals"]);
+      takeOver("meters", this, ["machine", "read", "tried", "vitals", "past"]);
       cx.timer.every(TICK_MS, (cx) => this.tick(cx));
       soon(cx, (cx) => this.tick(cx));
     }
@@ -157,6 +186,8 @@ export class Usage {
     this.tried = true;
     // One that failed says nothing new, so what's there stays for a while.
     if (!it && this.machine && Date.now() - this.read < OLD_MS) return;
+    if (it && it.busy != null && it.at !== this.read)
+      this.past = remember(this.past, { from: it.at - EVERY_MS, at: it.at, cpu: it.busy, rough: true }, Date.now());
     if (it) this.read = it.at;
     this.machine = it && { busy: it.busy, memory: it.memory };
     this.tell(cx);
@@ -170,7 +201,7 @@ export class Usage {
     const put = (it, cx, mute = this.mute) => {
       this.failed = !it;
       this.mute = mute;
-      if (it) this.vitals = it;
+      if (it) this.saw(it);
       if (JSON.stringify(this.shown(Date.now())) !== this.drew) cx.notify();
     };
     // What needs no list of the programs is there long before the rest, so it doesn't wait for that.
@@ -192,6 +223,14 @@ export class Usage {
         this.watching = false;
       }
     });
+  }
+
+  saw(it) {
+    this.vitals = it;
+    if (it.cpu == null && !it.network) return;
+    const { at, from = at - REST_MS, cpu, network } = it;
+    this.past = remember(this.past, { from: from ?? at - REST_MS, at, cpu, ...network }, Date.now());
+    for (const way of network ? ["down", "up"] : []) this.units[way] = speedOf(network[way], this.units[way]).unit;
   }
 
   // What one reading lacks was there a moment ago, so its line is gone from the next opening only once two in a row lack it.
@@ -245,6 +284,8 @@ export class Usage {
   waits(cx, now) {
     this.mute = this.late = false;
     this.once = new Set(); // The parts that could be read since it opened, or the last time.
+    this.seats = { of: null, all: [] }; // It opens with the busiest first.
+    this.units = {};
     this.rates = new Wait();
     this.first = new Wait();
     this.waited = new Map(); // By part, the wait it was drawn under, so what comes fades in.
@@ -302,7 +343,12 @@ export class Usage {
     const shows = narrow ? RINGS : this.shows;
     const ring = (one) =>
       // With the card up a ring is simply at its reading, as the bars are: each frame of a glide would draw the whole card anew.
-      meter(t, one, one.used, this.cards.live(ID) ? one.used : this.easing.at(one.id, one.used, t.motion?.cx));
+      meter(
+        t,
+        { ...one, color: colorOf(t, one) },
+        one.used,
+        this.cards.live(ID) ? one.used : this.easing.at(one.id, one.used, t.motion?.cx),
+      );
     const fits = ringsFit(foldedTall());
     // No tooltip: the card is there first, and it names each.
     const cell = (one) =>
@@ -347,7 +393,11 @@ export class Usage {
           .flex_none()
           .gap(SPACE)
           .children(shows === NAMES ? [div().flex_none().text_color(t.dim).child(name)] : [])
-          .child(this.number(t, one, TEXT).w(NUMBER)),
+          .child(
+            this.number(t, one, TEXT)
+              .w(NUMBER)
+              .when(one.used !== null && one.used < 10, (el) => el.pl(Math.round(figureWidth(TEXT)))),
+          ),
       );
   }
   number(t, { used, high }, px) {
@@ -375,17 +425,14 @@ export class Usage {
             .child(title(t, limits[0].says ? "Claude budget" : "Claude limits"))
             .children(
               limits.map((one) =>
-                bar(t, { ...one, high: NEARLY }, one.used, resets(one, now), {
-                  warning: warns(one, now),
-                  unit: "used",
-                }),
+                bar(t, { ...one, high: NEARLY }, one.used, { unit: "used", lines: limitLine(t, one, now) }),
               ),
             ),
         ),
       )
       .child(
         v_flex()
-          .gap(10)
+          .gap(12)
           .child(
             h_flex()
               .justify_between()
@@ -420,7 +467,8 @@ export class Usage {
         now_ = fresh && of(fresh),
         it = now_ || (old && of(old));
       if (could || it) this.once.add(name);
-      if (!this.cards.asOpened(ID, `line-${name}`, !this.last || could)) return null;
+      // The rings always have CPU and RAM, whatever the last reading lacked.
+      if (!RINGED.has(name) && !this.cards.asOpened(ID, `line-${name}`, !this.last || could)) return null;
       if (it) return { used: used(it), says: words(it), old: !now_, failed: Boolean(fresh && !now_) };
       if (fresh) return { used: null, says: NONE, failed: this.once.has(name) }; // Never could: then only this once.
       return this.failed || this.mute ? { used: null, says: NONE, failed: true } : { used: null, says: null, on };
@@ -435,134 +483,256 @@ export class Usage {
       total = this.last?.ram?.total,
       ram = it ?? (total && memory !== null ? { ram: { used: (total * memory) / 100, total } } : null);
     const counted = it?.count ? it : null;
-    const tiles = [
-      [
-        CPU,
-        ringed(
-          busy,
-          part(
-            "count",
-            "rates",
-            counted,
-            last,
-            (r) => r.count,
-            (n) => count(n, "process", "processes"),
-          ),
-        ),
-      ],
-      [
-        MEMORY,
-        ringed(
-          memory,
-          part("ram", "first", ram, null, (r) => r.ram, ofAll),
-        ),
-      ],
-      [
-        GPU,
+    const parts = {
+      cpu: ringed(
+        busy,
         part(
-          "gpu",
-          "first",
-          it,
-          last,
-          (r) => r.gpu,
-          (g) => (g.memory ? `${ofAll(g.memory)} memory` : BLANK),
-          (g) => g.used,
-        ),
-      ],
-      [
-        DISK,
-        part(
-          "disk",
-          "first",
-          it,
-          this.older(now, DISK_MS),
-          (r) => r.disk,
-          (d) => `${gigabytes(d.free)} GB free`,
-          filled,
-        ),
-      ],
-    ].filter(([, one]) => one);
-    // The room each has for what it says, past its name.
-    const room = (name) => CARD_ROOM - figuresPx(name, TEXT) - 12;
-    const facts = [
-      [
-        "Most CPU",
-        part(
-          "programs",
+          "count",
           "rates",
-          whole,
+          counted,
           last,
-          (r) => r.programs,
-          (all) => topOf(all, room("Most CPU")),
+          (r) => r.count,
+          (n) => count(n, "process", "processes"),
         ),
-      ],
-      ["GPU heat and power", part("heat", "first", it, last, heatOf, (says) => says)],
-      [
-        "Network",
-        part(
-          "network",
-          "rates",
-          whole,
-          last,
-          (r) => r.network,
-          (n) => `↓ ${speed(n.down)}  ↑ ${speed(n.up)}`,
-        ),
-      ],
-      [
-        "Swap",
-        held ? { says: swapOf(held), old: this.heavy.isOld, failed: held.failed } : { says: null, on: "sessions" },
-      ],
-    ].filter(([, one]) => one);
-    const all = [...tiles, ...facts].map(([, one]) => one),
+      ),
+      programs: part(
+        "programs",
+        "rates",
+        whole,
+        last,
+        (r) => r.programs,
+        (all) => this.places(all),
+      ),
+      network: part(
+        "network",
+        "rates",
+        whole,
+        last,
+        (r) => r.network,
+        ({ down, up }) => ({ down: speedOf(down, this.units.down), up: speedOf(up, this.units.up) }),
+      ),
+      ram: ringed(
+        memory,
+        part("ram", "first", ram, null, (r) => r.ram, ofAll),
+      ),
+      swap: held ? { says: swapOf(held), old: this.heavy.isOld, failed: held.failed } : { says: null, on: "sessions" },
+      gpu: part(
+        "gpu",
+        "first",
+        it,
+        last,
+        (r) => r.gpu,
+        (g) => (g.memory ? ofAll(g.memory) : ""),
+        (g) => g.used,
+      ),
+      heat: part("heat", "first", it, last, heatOf, (says) => says),
+      disk: part(
+        "disk",
+        "first",
+        it,
+        this.older(now, DISK_MS),
+        (r) => r.disk,
+        (d) => `${gigabytes(d.free)} GB`,
+        filled,
+      ),
+    };
+    const all = Object.values(parts).filter(Boolean),
       waits = (on) => all.some((one) => one.on === on);
     return {
-      tiles,
-      facts,
+      ...parts,
+      graphs: this.graphs(now),
       waits: { first: waits("first"), rates: waits("rates") },
       // With numbers of a moment ago it's too soon to say so.
       failed: all.some((one) => one.failed) || (this.mute && !whole) || (!it && this.failed),
       from: whole || !last || now - last.at < MINUTE ? null : last.at, // Sooner than that they're as good as new.
     };
   }
-  // The bars two by two, and the rest under them.
-  computer(t, { tiles, facts, waits }) {
+  // The last minute up to the newest reading, so nothing moves in between two. Each way of the network goes up to its own most, which is
+  // said under it: on one scale a download hid all that an upload did.
+  graphs(now) {
+    const newest = (all) => Math.max(0, ...all.map(({ at }) => at)),
+      own = newest(this.past.filter(({ rough }) => !rough)),
+      last = now - own < STALE_MS ? own : newest(this.past), // The rings' reading in between would leave a hole in the other two.
+      until = now - last < STALE_MS ? last : now,
+      of = (what, n) => columns(this.past, what, n, until),
+      [down, up] = [of("down", HALF_OF_IT), of("up", HALF_OF_IT)],
+      tops = { down: Math.max(...down), up: Math.max(...up) },
+      peak = (way, all) => (all.some((one) => one !== null) ? speedOf(tops[way], this.units[way]) : null);
+    return { cpu: of("cpu", WHOLE), down, up, tops, peaks: { down: peak("down", down), up: peak("up", up) } };
+  }
+  // Worked out once for each reading, since each draw asks.
+  places(programs) {
+    if (this.seats.of !== programs) this.seats = { of: programs, all: seated(this.seats.all, programs, PROGRAMS) };
+    return this.seats.all;
+  }
+  // CPU with its graph and who uses it, then the network's two, then what fills up, two by two.
+  computer(t, { cpu, programs, network, ram, swap, gpu, heat, disk, graphs, waits }) {
     const cx = t.motion?.cx,
       on = { first: this.first, rates: this.rates, sessions: this.heavy.wait };
     if (cx) for (const name of ["first", "rates"]) on[name].look(!waits[name], cx);
-    // What waited long enough for a bar fades in, and everything else is simply there.
-    const over = (id, part, el, wide, end) => {
+    // What waited long enough for a bar fades in, and everything else is simply there. `bars` draws those of more than one word.
+    const over = (id, part, el, wide, end, bars = null) => {
       if (part.on) this.waited.set(id, on[part.on]);
       else if (this.waited.get(id)?.bars === null) this.waited.delete(id);
       const wait = this.waited.get(id);
       return wait
         ? wait.around(`usage-wait-${id}`, el, (come) =>
-            h_flex()
-              .size_full()
-              .when(end, (e) => e.justify_end())
-              .child(wordBar(t, come && part.says ? drawnPx(part.says, TEXT) : wide, TEXT, WORDS)),
+            bars
+              ? bars(come)
+              : h_flex()
+                  .size_full()
+                  .when(end, (e) => e.justify_end())
+                  .child(
+                    wordBar(
+                      t,
+                      come && part.says && part.says !== NONE ? drawnPx(plain(part.says), TEXT) : wide,
+                      TEXT,
+                      WORDS,
+                    ),
+                  ),
           )
         : el;
     };
+    const number = (id, part) => (el) =>
+      over(`${id}-number`, part.used === null ? part : { says: `${Math.round(part.used)}%` }, el, 28, true);
+    const words = (id, part, wide, end, said = (says) => says) =>
+      over(
+        id,
+        part,
+        div()
+          .min_w(part.says === null ? wide : 0)
+          .child(figures(part.says === null || (!end && part.says === NONE) ? BLANK : said(part.says), TEXT)),
+        wide,
+        end,
+      );
+    // What fills up, each with its lines: a word at one edge and what changes at the other.
+    const fills = [
+      [MEMORY, ram, "In use", [pair("Swap", words("swap", swap, 76, true))]],
+      [GPU, gpu, "Memory", heat ? [this.heat(heat, over)] : []],
+      [DISK, disk, "Free", []],
+    ].filter(([, part]) => part);
     return [
+      v_flex()
+        .gap(5)
+        .child(
+          named(t, CPU, {
+            beside: words("cpu-says", cpu, 92, false),
+            number: percentOf(t, CPU, cpu, number("cpu", cpu)),
+          }),
+        )
+        .child(graph(t, CPU, graphs.cpu, { width: CARD_ROOM, tall: TALL_GRAPH, top: 100 }))
+        .children(programs ? [this.programs(t, programs, over)] : []),
+      ...(network
+        ? [
+            h_flex()
+              .gap(APART)
+              .children([DOWN, UP].map((one) => this.speed(t, one, network, graphs, over))),
+          ]
+        : []),
       h_flex()
         .flex_wrap()
+        .items_start()
         .gap_x(APART)
         .gap_y(12)
         .children(
-          tiles.map(([one, { used, old, ...part }], i) =>
-            bar(t, one, used, part.says ?? BLANK, {
-              old,
-              width: i === tiles.length - 1 && i % 2 === 0 ? CARD_ROOM : HALF,
-              number: (el) =>
-                over(`${one.id}-number`, used === null ? part : { says: `${Math.round(used)}%` }, el, 28, true),
-              under: (el) => over(`${one.id}-says`, part, el, 92),
-            }),
-          ),
+          fills.map(([one, part, label, more], i) => {
+            // One with a row to itself says it beside its name.
+            const whole = i === fills.length - 1 && i % 2 === 0,
+              id = `${one.id}-says`;
+            return bar(t, one, part.used, {
+              old: part.old,
+              missing: part.says === NONE,
+              width: whole ? CARD_ROOM : HALF,
+              number: number(one.id, part),
+              ...(whole
+                ? { beside: words(id, part, 92, false, (says) => `${says} ${label.toLowerCase()}`), lines: more }
+                : { lines: [...(part.says === "" ? [] : [pair(label, words(id, part, 76, true))]), ...more] }),
+            });
+          }),
         ),
-      v_flex().children(
-        facts.map(([name, part]) => fact(t, name, part, (el) => over(name, part, el, BARS[name], true))),
-      ),
     ];
+  }
+  // The busiest programs, each with a place it keeps.
+  programs(t, part, over) {
+    const { says, old } = part,
+      seats = Array.isArray(says) ? says : [],
+      none = Array.isArray(says) && !seats.some(Boolean);
+    const cell = (one, i) =>
+      h_flex()
+        .id(`usage-program-${i}`)
+        .w(HALF)
+        .h(WORDS)
+        .gap(8)
+        .justify_between()
+        .children(
+          one
+            ? [
+                div()
+                  .min_w(0)
+                  .truncate()
+                  .child(one.name)
+                  .map(tipOn(t, `usage-program-${i}`, one.name, { cut: TEXT })),
+                figures(`${one.cpu}%`, TEXT),
+              ]
+            : [i === 0 && none ? "Nothing over 1%" : says === NONE && i === 0 ? NONE : BLANK],
+        );
+    const all = Array.from({ length: PROGRAMS }, (_, i) => cell(seats[i], i)),
+      grid = (cells) => h_flex().w(CARD_ROOM).flex_wrap().gap_x(APART).children(cells);
+    return over("programs", part, grid(all).text_color(old ? t.dim : t.muted), 0, false, (come) =>
+      grid(
+        PROGRAM_BARS.map((wide, i) =>
+          h_flex()
+            .w(HALF)
+            .justify_between()
+            .child(wordBar(t, come && seats[i] ? drawnPx(seats[i].name, TEXT) : wide, TEXT, WORDS))
+            .child(wordBar(t, 22, TEXT, WORDS)),
+        ),
+      ),
+    );
+  }
+  // One way of the network: how fast it goes, the last minute, and the most in it.
+  speed(t, one, part, graphs, over) {
+    const { id } = one,
+      its = { ...part, says: part.says === NONE ? NONE : (part.says?.[id] ?? null) },
+      peak = graphs.peaks[id],
+      top = Math.max(QUIET, graphs.tops[id]);
+    return v_flex()
+      .id(`usage-${id}`)
+      .w(HALF)
+      .gap(5)
+      .child(
+        named(t, one, {
+          number: div()
+            .id(`usage-${id}-number`)
+            .font_medium()
+            .text_color(part.old ? t.dim : t.foreground)
+            .child(over(`${id}-number`, its, speedAt(t, its.says), 52, true)),
+        }),
+      )
+      .child(graph(t, one, graphs[id], { width: HALF, tall: LOW_GRAPH, top }))
+      .child(
+        pair(
+          "Peak in 1m",
+          over(`${id}-peak`, peak === null && part.on ? part : { says: peak }, speedAt(t, peak), 52, true),
+        ).text_color(t.dim),
+      );
+  }
+  // Its heat goes on from its word and its power is at the other edge, so neither moves the other.
+  heat(part, over) {
+    const { says } = part;
+    if (says === NONE) return pair("Heat", NONE);
+    const [heat, watts] = says ?? [];
+    return over(
+      "heat",
+      part,
+      pair(
+        h_flex()
+          .gap(4)
+          .children(heat ? ["Heat", figures(heat, TEXT)] : [BLANK]),
+        watts ? figures(watts, TEXT) : null,
+      ),
+      72,
+    );
   }
 }
 
@@ -578,63 +748,77 @@ const APART = 20,
 const NONE = "–", // What couldn't be measured. The heading says so, once for all of them.
   BLANK = "\u00a0", // Holds the line of what isn't known yet.
   WORDS = 20; // How tall a line of words is here.
-// How long each usually is, for the bar that stands for it.
-const BARS = { "Most CPU": 168, "GPU heat and power": 72, Network: 132, Swap: 76 };
+// How long a program's name usually is, for the bar that stands for it.
+const PROGRAM_BARS = [64, 48, 56, 72];
 const percent = ({ used, total }) => (100 * used) / total;
 const filled = ({ free, total }) => Math.floor(percent({ used: total - free, total }));
-const heatOf = ({ gpu }) =>
-  [
-    (gpu?.heat ?? null) !== null && `${Math.round(gpu.heat)}°C`,
-    (gpu?.watts ?? null) !== null && `${Math.round(gpu.watts)} W`,
-  ]
-    .filter(Boolean)
-    .join("  ");
-const swapOf = ({ swap, failed }) =>
-  swap ? `${gigabytes(swap.used)} of ${gigabytes(swap.total)} GB` : failed ? NONE : "None in use";
-const ofAll = ({ used, total }) => `${gigabytes(used)}${total ? ` of ${gigabytes(total)}` : ""} GB`;
-const speed = (bytes) => (bytes >= 1e6 ? `${(bytes / 1e6).toFixed(1)} MB/s` : `${Math.round(bytes / 1000)} KB/s`);
-// As many of the busiest as fit on the line, whole, and the first of them cut short before its number is.
-function topOf(programs, room) {
-  if (!programs.length) return "Nothing over 1%";
-  let says = "",
-    [{ name: first, cpu: most }] = programs;
-  while (first.length > 1 && figuresPx(`${first} ${most}%`, TEXT) > room)
-    first = `${first.replace(/…$/, "").slice(0, -1).trimEnd()}…`;
-  for (const { name, cpu } of [{ name: first, cpu: most }, ...programs.slice(1)]) {
-    const more = `${says}${says && "  "}${name} ${cpu}%`;
-    if (says && figuresPx(more, TEXT) > room) break;
-    says = more;
-  }
-  return says;
-}
-const fact = (t, name, { says, old }, over) =>
+const heatOf = ({ gpu }) => {
+  const heat = (gpu?.heat ?? null) === null ? null : `${Math.round(gpu.heat)}°C`,
+    watts = (gpu?.watts ?? null) === null ? null : `${Math.round(gpu.watts)} W`;
+  return heat || watts ? [heat, watts] : null;
+};
+const swapOf = ({ swap, failed }) => (swap ? ofAll(swap) : failed ? NONE : "None in use");
+const ofAll = ({ used, total }) => `${gigabytes(used)} ${total ? `of ${gigabytes(total)} ` : ""}GB`;
+// All that a part says as one string, to know how wide it is.
+const plain = (says) =>
+  typeof says === "string" ? says : Array.isArray(says) ? says.filter(Boolean).join(" ") : `${says.n} ${says.unit}`;
+// What changes is up against the right edge, so as it gets longer it only takes empty room.
+const pair = (left, right) =>
   h_flex()
     .h(WORDS)
-    .gap(12)
     .justify_between()
-    .child(div().flex_none().text_color(t.dim).child(name))
-    .child(
-      div()
-        .min_w(0)
-        .truncate()
-        .when(Boolean(old), (el) => el.text_color(t.dim))
-        .child(
-          over(
-            figures(says ?? BLANK, TEXT)
-              .justify_end()
-              .min_w(says === null ? BARS[name] : 0),
-          ),
-        ),
+    .child(left)
+    .children(right === null ? [] : [right]);
+// A speed, with its unit quiet and up against the edge.
+const speedAt = (t, says) =>
+  h_flex()
+    .flex_none()
+    .gap(4)
+    .children(
+      says === NONE || !says
+        ? [says ?? BLANK]
+        : [figures(says.n, TEXT), div().font_normal().text_color(t.dim).child(says.unit)],
     );
 
-// The same icon as in the row, so the card says what each ring is.
-const named = (words, icon) =>
+// A column for each moment, up to `top`. Those from where it ran high are amber, as a full bar is, and only the newest is in its full color, or
+// what's over by now would look like it's still so.
+const BETWEEN_COLUMNS = 2,
+  PAST = 0.72;
+function graph(t, one, all, { width, tall, top }) {
+  const color = colorOf(t, one),
+    pitch = (width + BETWEEN_COLUMNS) / all.length,
+    drawn = all.flatMap((value, i) => {
+      const h = value === null ? 0 : Math.max(1, Math.round((tall * Math.min(value, top)) / top));
+      return h ? [{ x: i * pitch, y: tall - h, w: pitch - BETWEEN_COLUMNS, h, r: Math.min(1.5, h / 2), value, i }] : [];
+    }),
+    colorAt = ({ value, i }) => {
+      const its = value >= one.high ? t.nearly_full : color;
+      return i === all.length - 1 ? its : faint(its, PAST);
+    };
+  return div()
+    .id(`usage-graph-${one.id}`)
+    .relative()
+    .w(width)
+    .h(tall + 1)
+    .border_b_1()
+    .border_color(lookOf(t).rule)
+    .children([...Map.groupBy(drawn, colorAt)].map(([fill, its]) => boxes(its, fill)));
+}
+
+// A part's name with its icon, in its color, as in the row, so the card says what each ring is. Then what's quietly beside it, and its number.
+const named = (t, one, { beside = null, number }) =>
   h_flex()
-    .gap(6)
-    .items_center()
-    .children(icon ? [svg(icon).size(12).flex_none()] : [])
-    .child(words);
-const title = (t, words, icon) => div().text_color(t.dim).child(named(words, icon));
+    .justify_between()
+    .child(
+      h_flex()
+        .gap(6)
+        .items_center()
+        .children(one.icon ? [svg(one.icon).size(12).flex_none().text_color(colorOf(t, one))] : [])
+        .child(one.name)
+        .children(beside ? [div().ml(2).text_color(t.dim).child(beside)] : []),
+    )
+    .child(number);
+const title = (t, words) => div().text_color(t.dim).child(words);
 const resets = ({ resets, says = "" }, now) => (resets ? `Resets in ${until(resets, now)}` : says);
 // Only a pace that won't last is worth a line: "On pace to run out 3:40pm".
 function warns(one, now) {
@@ -642,41 +826,53 @@ function warns(one, now) {
     out = time && paceOf({ used: one.used, ...time }, now)?.out;
   return out ? `On pace to run out ${whenSoon(out)}` : "";
 }
+// When it resets, and at the end of that line what's wrong.
+function limitLine(t, one, now) {
+  const says = resets(one, now),
+    warning = warns(one, now);
+  return says || warning
+    ? [
+        h_flex()
+          .justify_between()
+          .gap(8)
+          .child(div().child(says))
+          .children(warning ? [div().text_color(t.nearly_full_words).child(warning)] : []),
+      ]
+    : [];
+}
 const asItIs = (el) => el;
-// A name and its number, the bar, and a quiet line under it, with what's wrong at its end. `used` is null while it isn't known, and
-// `old` when it's from the reading before. `number` and `under` go around its number and the line under it.
+// How much of it is used. `around` goes around the number.
+function percentOf(t, { id, high }, { used, old = false, says }, around = asItIs, unit = "") {
+  return div()
+    .id(`usage-bar-${id}-number`)
+    .font_medium()
+    .text_color(!old && used >= high ? t.nearly_full_words : old ? t.dim : t.foreground)
+    .child(
+      around(
+        h_flex()
+          .gap(4)
+          .justify_end()
+          .min_w(used === null ? 28 : 0)
+          .child(figures(used !== null ? `${used}%` : says === NONE ? NONE : BLANK, TEXT))
+          .children(unit ? [unit] : []),
+      ),
+    );
+}
+// A name and its number, the bar, and quiet `lines` under it. `used` is null while it isn't known, `missing` when it can't be, and
+// `old` when it's from the reading before. `number` goes around its number, and `beside` is next to its name.
 function bar(
   t,
-  { id, name, icon, high },
+  one,
   used,
-  says = "",
-  { warning = "", unit = "", width = CARD_ROOM, old = false, number = asItIs, under = asItIs } = {},
+  { beside = null, lines = [], unit = "", width = CARD_ROOM, old = false, missing = false, number = asItIs } = {},
 ) {
-  const over = !old && used >= high;
+  const over = !old && used >= one.high;
   return v_flex()
-    .id(`usage-bar-${id}`)
+    .id(`usage-bar-${one.id}`)
     .w(width)
     .gap(5)
     .child(
-      h_flex()
-        .justify_between()
-        .child(named(name, icon))
-        .child(
-          div()
-            .id(`usage-bar-${id}-number`)
-            .font_medium()
-            .text_color(over ? t.nearly_full_words : old ? t.dim : t.foreground)
-            .child(
-              number(
-                h_flex()
-                  .gap(4)
-                  .justify_end()
-                  .min_w(used === null ? 28 : 0)
-                  .child(figures(used !== null ? `${used}%` : says === NONE ? NONE : BLANK, TEXT))
-                  .children(unit ? [unit] : []),
-              ),
-            ),
-        ),
+      named(t, one, { beside, number: percentOf(t, one, { used, old, says: missing ? NONE : null }, number, unit) }),
     )
     .child(
       div()
@@ -688,26 +884,11 @@ function bar(
           div()
             .h(4)
             .w(used > 0 ? Math.max(4, Math.round((width * Math.min(used, 100)) / 100)) : 0)
-            .id(`usage-fill-${id}`)
+            .id(`usage-fill-${one.id}`)
             .rounded(2)
-            .bg(over ? t.nearly_full : old ? t.dim : t.muted)
+            .bg(over ? t.nearly_full : old ? t.dim : colorOf(t, one))
             .when(!isStill(), (el) => el.transition("width", DRIFT)),
         ),
     )
-    .when(Boolean(says || warning), (el) =>
-      el.child(
-        h_flex()
-          .justify_between()
-          .gap(8)
-          .text_color(t.dim)
-          .child(
-            under(
-              div()
-                .min_w(says === BLANK ? 92 : 0)
-                .child(says === NONE && used === null ? BLANK : says),
-            ),
-          )
-          .when(Boolean(warning), (e) => e.child(div().text_color(t.nearly_full_words).child(warning))),
-      ),
-    );
+    .when(lines.length > 0, (el) => el.child(v_flex().text_color(t.dim).children(lines)));
 }

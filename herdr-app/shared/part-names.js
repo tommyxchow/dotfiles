@@ -142,6 +142,7 @@ export const PARTS = {
     "town-says-in": "The town at the bottom: what one says",
     usage: "Usage rings",
     "usage-*-close": "Usage: close a session",
+    "usage-program-*": "Usage: a program's whole name",
     "usage-*": "Usage: go to a session",
     "heavy-close-all": "Usage: close all that finished",
     "leftovers-more": "Show the leftover programs that don't fit",

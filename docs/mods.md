@@ -178,8 +178,12 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   and the names show at the widths the sidebar is kept at. With another added it has a name and an arrow again, and then, with all three
   rings, the numbers show from 421px and the names not at all, since they would need 536 and the sidebar stops at 480. Without a Claude limit there are two rings, and the names show from 415px.
   The card has every number, and it alone has the rest: GPU, disk, network and the programs using most CPU. Those come from `vitals.mjs`, asked again about every three seconds and only while
-  the card is up in a window that can be seen, and a reading that changes no word draws nothing. As it opens, `vitals.mjs quick` asks beside the first one for what needs no
+  the card is up in a window that can be seen, and a reading that changes nothing draws nothing. As it opens, `vitals.mjs quick` asks beside the first one for what needs no
   second look: RAM, disk and GPU. The card has its full height at once, with the last numbers if they're under five minutes old, dimmed until the new ones are in, or else bars.
+  **Each reading draws it once, and only digits change** (`usage-past.js`): a number that changes is up against an edge, its unit or its own word, a speed keeps its unit until it's under a tenth of it,
+  and a program keeps its place until one at least twice as busy needs it. What goes up and down by the second, CPU and the network, is a graph of the last minute, and what fills up is a bar.
+  The graphs are only of readings taken anyway, kept in memory: CPU's has the rings' ones from before the card opened, and the network's starts with it. Each goes up to its own most, which is said under it.
+  Each part has one color in its ring, icon, bar and graph (`color` in `usage-foot.js`), mixed from the theme's terminal colors so any theme has them, and none is the amber of nearly full.
   Neither list in it grows while it's up: it has the room it opened with. What a computer can't say has no line. On a Mac the GPU's heat and watts need `macmon`
   (`brew install macmon`), and Windows gives CPU heat only through a driver, so it isn't there.
   The list of machines and Settings beside them are Herdr's, copied in `footer` (`main.js`), so take its changes there.

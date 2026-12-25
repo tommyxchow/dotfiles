@@ -1,7 +1,7 @@
 // What this computer is doing right now, for the card at the sidebar's foot (usage-foot.js), which runs it with Node every
 // couple of seconds while the card is up and never while it isn't:
 //
-//   node vitals.mjs   { at, cpu, count, programs: [{ name, cpu }], ram: { used, total }, disk: { free, total },
+//   node vitals.mjs   { from, at, cpu, count, programs: [{ name, cpu }], ram: { used, total }, disk: { free, total },
 //                       network: { down, up }, gpu: { used, memory: { used, total }, heat, watts } }
 //   node vitals.mjs quick   the same with only what's there at once: ram, disk and gpu. The rest takes a list of every program.
 //
@@ -24,7 +24,8 @@ const FILE = join(homedir(), ".local", "state", "herdr-vitals.json");
 // Two readings nearer than this say little, so another window's is used as it is. Two further apart say nothing of now.
 const LEAST = 1000,
   MOST = 30_000;
-const TOP = 3;
+// Twice what the card shows, since a program keeps its place there while it's among these.
+const TOP = 8;
 const MB = 2 ** 20;
 
 const run = async (command, args, timeout = 8000) =>
@@ -208,6 +209,7 @@ export async function vitals(
     was = ms >= LEAST / 2 && ms <= MOST ? last : null,
     speed = (way) => Math.max(0, Math.round(((here.network[way] - was.network[way]) * 1000) / ms));
   const said = {
+    from: was && was.at, // What a share or a speed is counted from.
     at: clock(),
     cpu: was && busyFrom(was.counts, counts),
     count: here && here.programs.length,
