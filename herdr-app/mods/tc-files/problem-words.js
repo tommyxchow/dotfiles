@@ -47,6 +47,7 @@ const missing = (names) => {
 
 // Each by TypeScript's number, with the parts of its sentence that are kept. A name never comes first, since a capital would change it.
 const twoOf = (a, b) => (b ? `${a} or ${b}` : a);
+/** @type {[RegExp, RegExp, (...parts: string[]) => string][]} */
 const TYPES = [
   [
     /^2554$/,
@@ -99,6 +100,7 @@ const INNER = [
   [/^Property '([^']+)' is missing/, missing],
   [/'([^']+)' does not exist in type '/, (n) => `This has no ${n}`],
 ];
+/** @type {[RegExp, RegExp, (...parts: string[]) => string][]} */
 const LINTS = [
   [/no-const-assign$/, /(?:variable |^')([\w$]+)/, (n) => `This changes ${n}, which is a const`],
   [/no-debugger$/, /^/, () => "This stops the code here while a debugger is open"],

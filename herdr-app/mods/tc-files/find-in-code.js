@@ -28,11 +28,8 @@ export class FindInCode {
       this.step(e?.shift ? -1 : 1, cx);
       cx.notify();
     });
-    for (const [says, on] of [
-      ["focus", true],
-      ["blur", false],
-    ])
-      this.input.on(says, (_e, cx) => {
+    for (const on of [true, false])
+      this.input.on(on ? "focus" : "blur", (_e, cx) => {
         this.focused = on;
         cx.notify();
       });

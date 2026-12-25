@@ -252,7 +252,7 @@ export class NamePeek {
     if (own) return made(here, { ...own, isPart: true });
     if (name.of && lang.js) {
       const whole = names.bindingOf(here.code, { word: name.of, line: name.line, from: name.from }, lang);
-      if (whole?.how === "import" && !whole.from.name)
+      if (whole && "from" in whole && !whole.from.name)
         return this.follow({ how: "import", from: { ...whole.from, name: name.word } }, here, ask, made);
     }
     if (!inFolder) return null;

@@ -181,6 +181,7 @@ const waiting = (t) =>
         .child(bar(t, 180, TEXT, LINE)),
     );
 
+/** @param {{ sha?: string, at?: number, subject?: string }} commit */
 async function whoAsked({ sha, at, subject }) {
   try {
     const { code, stdout } = await exec(

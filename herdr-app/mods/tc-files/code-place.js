@@ -27,7 +27,9 @@ export function keysWith(keys, e) {
 
 export class CodePlace {
   constructor(code, { height = 0 } = {}) {
-    Object.assign(this, { code, height });
+    this.code = code;
+    this.height = height;
+    this.view = this.done = this.at = undefined; // Who asked for it, and where its caret goes, once it has (`arrive`).
     this.y = 0;
     this.fresh = true; // It starts at its top, and brings its caret into view by the least it has to.
     this.ops = [];

@@ -538,7 +538,7 @@ export class Editing {
         "node",
         ["-p", "require('fs').statSync(process.argv[1]).mtimeMs", now.file.abs],
         { timeout: 5000 },
-      ).catch(() => ({ code: 1 }));
+      ).catch(() => ({ code: 1, stdout: "" }));
       const at = Number(stdout);
       if (code !== 0 || !at || this.now !== now || isOwnSave(now.file.abs, at)) return;
       now.wroteAt = Math.max(now.wroteAt ?? 0, at);
