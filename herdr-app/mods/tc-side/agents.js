@@ -151,8 +151,9 @@ export function listedAgents(all = terminals()) {
   // By space it stays there, having no space to sort by.
   const out = (k) => !groupedBySpace() && isHq(live.get(k.parent));
   const under = (k) => {
-    const up = live.get(k.parent);
-    return Boolean(up) && (listed.has(up.address) || Boolean(up.program?.agent && up.parent) || under(up));
+    for (let up = live.get(k.parent); up; up = live.get(up.parent))
+      if (listed.has(up.address) || (up.program?.agent && up.parent)) return true;
+    return false;
   };
   return [
     ...list,
@@ -204,12 +205,17 @@ export function helperTrees(list, all, shownAs = (_k, status) => status, order =
     families.get(k.parent).push(k);
   }
   // Needs you first, then working, waiting and idle, so a helper that needs you is on top. In the list they hold still as its rows do (`order`).
-  const tree = (parent, depth = 0) =>
-    [...(families.get(parent) ?? [])]
-      .sort((x, y) => (order ? order(x, y) : urgency(statusOf(y)) - urgency(statusOf(x))))
-      .flatMap((k) => [{ terminal: k, status: statusOf(k), depth }, ...tree(k.address, depth + 1)]);
-  return new Map(list.map((a) => [a.address, tree(a.address)]));
+  const by = order ?? ((x, y) => urgency(statusOf(y)) - urgency(statusOf(x)));
+  return new Map(list.map((a) => [a.address, treeUnder(a.address, families, statusOf, by)]));
 }
+// On its own, since a function made in each draw that calls itself keeps all it reads in memory until the engine clears.
+const treeUnder = (parent, families, statusOf, by, depth = 0) =>
+  [...(families.get(parent) ?? [])]
+    .sort(by)
+    .flatMap((k) => [
+      { terminal: k, status: statusOf(k), depth },
+      ...treeUnder(k.address, families, statusOf, by, depth + 1),
+    ]);
 
 const STATUS_LINE_PX = 18;
 // The name starts this far in, after the icon and its gap, and the status lines up with it.
@@ -1789,31 +1795,36 @@ export class AgentList {
         working = state === "working",
         only = idle && groups.length === 1;
       const fills = { page: t.chrome, lit: lookOf(t).over, corner: lookOf(t).corner };
-      const placed = (one, what) =>
-        slides ? [slides.place(one, what, fills, (gone) => rowsOf(byAddress.get(gone), true))] : what;
-      const rowsOf = ({ agent: a }, gone = false) => {
+      // `again` is `rowsOf`, handed on: two that name each other stay in memory, with the whole list, until the engine clears.
+      const placed = (one, what, again) =>
+        slides ? [slides.place(one, what, fills, (gone) => again(byAddress.get(gone), null))] : what;
+      const rowsOf = ({ agent: a }, again) => {
         const kids = helpers.get(a.address);
         const { forced, folded } = foldedOf(a);
         // One with helpers folds them, which is the list's to draw, and so is a card's.
         const list = t,
           draw = (t) => this.row(t, a, titles.get(a.address), kids, now, byPriority, folded, forced, t === list);
         // One on its way into a folded group is drawn again there, so it's no view.
-        if (gone) return [draw(t)];
-        return placed(a.address, [
-          kids.length || this.within || !this.views
-            ? draw(t)
-            : this.views.row(t, `agent-${a.address}`, draw, {
-                // What turns shows through whatever covers it, so it holds still for as long as rows pass each other.
-                over: slides?.moves ? [this.ringOver(t, a, true)] : [this.ringOver(t, a), this.lightOver(t, a)],
-                look: unheard(() => this.lookOfRow(a, titles.get(a.address), byPriority)),
-                tall: slides?.tall.get(a.address) ?? TWO_LINES,
-              }),
-          ...t.motion.folded(`helpers-${a.address}`, !folded, () =>
-            kids.map((k) => this.subRow(t, a.address, k, shown, listed)),
-          ),
-        ]);
+        if (!again) return [draw(t)];
+        return placed(
+          a.address,
+          [
+            kids.length || this.within || !this.views
+              ? draw(t)
+              : this.views.row(t, `agent-${a.address}`, draw, {
+                  // What turns shows through whatever covers it, so it holds still for as long as rows pass each other.
+                  over: slides?.moves ? [this.ringOver(t, a, true)] : [this.ringOver(t, a), this.lightOver(t, a)],
+                  look: unheard(() => this.lookOfRow(a, titles.get(a.address), byPriority)),
+                  tall: slides?.tall.get(a.address) ?? TWO_LINES,
+                }),
+            ...t.motion.folded(`helpers-${a.address}`, !folded, () =>
+              kids.map((k) => this.subRow(t, a.address, k, shown, listed)),
+            ),
+          ],
+          again,
+        );
       };
-      if (id === "leads") return members.flatMap((item) => rowsOf(item));
+      if (id === "leads") return members.flatMap((item) => rowsOf(item, rowsOf));
       const all = Boolean(this.within),
         open = isOpen(group);
       const toggle = (_e, cx) => {
@@ -1920,19 +1931,23 @@ export class AgentList {
         // A space's name doesn't say how its agents are, as a state's does.
         .when(!open && !byPriority && top && top !== "idle", (el) => el.child(mark(t, top)));
       return [
-        ...placed(id, [
-          (everyone.length
-            ? this.cards.card(
-                `agent-section-${id}`,
-                t,
-                header,
-                idle && this.finished.over ? null : () => this.groupCard(t, label, everyone),
-                { beside: true },
-              )
-            : header
-          ).mt(GROUP_TOP),
-        ]),
-        ...t.motion.folded(`rows-${id}`, open, () => members.flatMap((item) => rowsOf(item))),
+        ...placed(
+          id,
+          [
+            (everyone.length
+              ? this.cards.card(
+                  `agent-section-${id}`,
+                  t,
+                  header,
+                  idle && this.finished.over ? null : () => this.groupCard(t, label, everyone),
+                  { beside: true },
+                )
+              : header
+            ).mt(GROUP_TOP),
+          ],
+          rowsOf,
+        ),
+        ...t.motion.folded(`rows-${id}`, open, () => members.flatMap((item) => rowsOf(item, rowsOf))),
       ];
     });
   }

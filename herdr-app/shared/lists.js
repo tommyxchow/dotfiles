@@ -72,8 +72,10 @@ export function unheard(read) {
     isUnheard = was;
   }
 }
-// Has reading what changes often in `one` noted in `used`.
+// Has reading what changes often in `one` noted in `used`. What's put in it must not hold `one` itself, or the whole session stays in memory
+// until the engine clears, and each draw makes the list anew (docs/mods.md, "What a drawing costs").
 function noting(one, used) {
+  const { address } = one;
   for (const part of new Set(OFTEN.filter((path) => path[1]).map(([first]) => first)))
     if (isPlain(one[part])) one[part] = { ...one[part] };
   for (const path of OFTEN) {
@@ -86,7 +88,7 @@ function noting(one, used) {
       configurable: true,
       enumerable: there, // One that isn't there yet is asked for as well, and may come.
       get() {
-        if (!isUnheard) used.add(nameOf(path, one.address));
+        if (!isUnheard) used.add(nameOf(path, address));
         return value;
       },
     });

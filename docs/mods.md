@@ -442,6 +442,11 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
     it is, so `tc-side/clearing.js` has it clear from a timer, between draws, and an install makes it start over with that. `stress.mjs` says how many came in the middle of one. Less
     made in each draw and each quick timer still means fewer of them: what comes from the whole log is kept until the log changes, as
     `ofToday` in `tc-side/work.js` does.
+  - **Only things that hold each other wait for that clearing; the rest is freed at once.** Most come from a function made in a draw, a timer
+    or a press that calls itself, or two that name each other: it stays in memory with all it can reach. So put one that calls itself at the
+    top of its file and hand it what it needs, or write a loop, as `treeUnder` in `tc-side/agents.js` does. A getter or a handler put on an
+    object must not hold that object either: one in `shared/lists.js` kept every session at each draw, 14 MB a minute in all, and now it's
+    1.3 (12/25). `node herdr-app/stress.mjs --talk` fails when one change of a session leaves over 40 KB.
   - **Each panel goes in as one file**, which `herdr-app/bundle-mods.mjs` makes of it at an install with the Bun that `.bun-version` pins, and
     without one it goes in as the files it is. Herdr reads, hashes and looks up a file again at every line that imports it, while the
     window waits, and a panel has 400 to 1,500 of those: the first press on Changes took 1.1 to 1.8 seconds and now takes 0.09 (12/25).

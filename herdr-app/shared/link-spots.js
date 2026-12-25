@@ -41,44 +41,46 @@ export function itemsOf(source) {
   return items;
 }
 
+// The two that read a paragraph for `runsOf`. On their own, since a function made at each call that calls itself stays in memory until the
+// engine clears.
+const add = (runs, text, open, close, url) => {
+  const last = runs.at(-1);
+  if (last && last.open === open && last.close === close && last.url === url && !open.endsWith("`")) last.text += text;
+  else if (text) runs.push({ text, open, close, url });
+};
+const read = (runs, words, open, close, url) => {
+  for (let at = 0; at < words.length;) {
+    const is = (pattern) => {
+      pattern.lastIndex = at;
+      return pattern.exec(words);
+    };
+    let found;
+    if (words[at] === "\\" && at + 1 < words.length) {
+      add(runs, words.slice(at, at + 2), open, close, url);
+      at += 2;
+      continue;
+    }
+    if ((found = is(CODE))) add(runs, found[2], open + found[1], found[1] + close, url);
+    else if (!url && (found = is(LINK)))
+      read(runs, found[1], `${open}[`, `](${found[2]}${found[3] ?? ""})${close}`, found[2].replace(/^<|>$/g, ""));
+    else if (!url && (found = is(BARE))) add(runs, found[0], open, close, found[0]);
+    else if (!(/[_\w]/.test(words[at - 1] ?? "") && words[at] === "_") && (found = is(STRONG)))
+      read(runs, found[2], open + found[1], found[1] + close, url);
+    else {
+      add(runs, words[at++], open, close, url);
+      continue;
+    }
+    at += found[0].length;
+  }
+};
+
 // A paragraph as `{ lead, runs, text }`: its bullet or number, and its words in runs that are written alike, each { text, open, close, url }.
 export function runsOf(source) {
   const lead = NEXT_ITEM.exec(source)?.[0] ?? "",
     said = source.slice(lead.length);
   if (NOT.test(said) || NOT_ONE.test(said)) return null;
   const runs = [];
-  const add = (text, open, close, url) => {
-    const last = runs.at(-1);
-    if (last && last.open === open && last.close === close && last.url === url && !open.endsWith("`"))
-      last.text += text;
-    else if (text) runs.push({ text, open, close, url });
-  };
-  const read = (words, open, close, url) => {
-    for (let at = 0; at < words.length;) {
-      const is = (pattern) => {
-        pattern.lastIndex = at;
-        return pattern.exec(words);
-      };
-      let found;
-      if (words[at] === "\\" && at + 1 < words.length) {
-        add(words.slice(at, at + 2), open, close, url);
-        at += 2;
-        continue;
-      }
-      if ((found = is(CODE))) add(found[2], open + found[1], found[1] + close, url);
-      else if (!url && (found = is(LINK)))
-        read(found[1], `${open}[`, `](${found[2]}${found[3] ?? ""})${close}`, found[2].replace(/^<|>$/g, ""));
-      else if (!url && (found = is(BARE))) add(found[0], open, close, found[0]);
-      else if (!(/[_\w]/.test(words[at - 1] ?? "") && words[at] === "_") && (found = is(STRONG)))
-        read(found[2], open + found[1], found[1] + close, url);
-      else {
-        add(words[at++], open, close, url);
-        continue;
-      }
-      at += found[0].length;
-    }
-  };
-  read(said, "", "", null);
+  read(runs, said, "", "", null);
   return { lead, runs, text: runs.map((run) => run.text).join("") };
 }
 
