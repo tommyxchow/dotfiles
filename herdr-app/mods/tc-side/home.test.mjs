@@ -19,6 +19,7 @@ import {
 } from "../../test/fake-host.mjs";
 import { looseIn } from "../../test/loose-ends.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
+import { dear, turning } from "../../test/turning.mjs";
 
 const { HOME_ANSWERS, NEEDS, TO_SEND, WORK, homeData } = await loadMod("../shared/home-data.js");
 const { saveKept, tell, tellKept, told } = await loadMod("../shared/tell.js");
@@ -491,7 +492,7 @@ test("a request that needs you counts on Home and in the Inbox alike, once, till
 // The Inbox with these requests, each on top of one that waits since a minute ago, and what its rows did.
 async function requested(
   asks,
-  { workers = [], board = "## Needs you\n\n## Workers\n", saves = () => 0, ...state } = {},
+  { workers = [], board = "## Needs you\n\n## Workers\n", saves = () => 0, name = "inbox", ...state } = {},
 ) {
   const at = Date.now() - 60_000,
     asked = new Date(at).toISOString(),
@@ -513,7 +514,7 @@ async function requested(
   state.shared = { ...state.shared };
   mkdirSync(dir, { recursive: true });
   writeFileSync(`${dir}/${dayOf(at)}.jsonl`, lines.map((line) => `${JSON.stringify(line)}\n`).join(""));
-  const its = await part("inbox", {
+  const its = await part(name, {
     home,
     workers,
     exec: async (command, args) => {
@@ -528,17 +529,19 @@ async function requested(
     ...state,
   });
   const { side, cx, tick } = its,
+    inbox = side.inbox ?? side.inside[0].inbox,
     after = [];
   cx.timer.after = (ms, fn) => after.push([ms, fn]);
   cx.write_to_clipboard = (words) => copied.push(words);
   cx.open_url = (url) => opened.push(url);
-  await until(() => side.inbox.heard && (side.inbox.every.length || side.inbox.today.length || !asks.length));
+  await until(() => inbox.heard && (inbox.every.length || inbox.today.length || !asks.length));
   tick();
   const at_ = (id) => find(side.render(cx), id);
   const says = (n) => text(at_(`request-${n}`))?.replaceAll("\u00a0", " "),
     later = () => after.splice(0).forEach(([, fn]) => fn(cx)); // What was to happen after a while does.
   return {
     ...its,
+    inbox,
     home,
     calls,
     copied,
@@ -2071,6 +2074,115 @@ test("several being worked on are one line, which opens, and one that's done has
   click("picks-on");
   assert.ok(at("pick-#41"));
   assert.doesNotMatch(text(at("pick-#41")), /Working on it/, "the line over it says so");
+});
+
+// The whole sidebar with these in its log, once each row of the Inbox has said how tall it is: `look()` gives the picks whose ring turns.
+async function sidebarOf(asks, more = {}) {
+  const it = await requested(asks, { shared: SINCE, name: "lists", ...more }),
+    { cx, side, later, inbox } = it;
+  side.split.total = 1200; // As Herdr says it after the first draw.
+  const look = () => {
+    for (let i = 0; i < 4; i++) {
+      text(side.render(cx)); // Its words, since a view within it only draws once it is looked at.
+      for (const { id } of inbox.laid) inbox.heights.set(id, id.startsWith("picks-") ? 36 : 56); // With the 6px over the first.
+      inbox.spinsSoon(cx);
+      later();
+    }
+    return inbox.spins.map(({ key }) => key);
+  };
+  return { ...it, look };
+}
+
+test("a pick's ring turns only while a session works on it, here or in the cloud, and where a turn is cheap", async () => {
+  const asked = (ask) => [decided(), { id: "ask-2", ask, title: "Close them", by: "nav", questions: ["41"] }],
+    looks = async (...of) => (await sidebarOf(...of)).look().length;
+  const { side, cx, inbox, look } = await sidebarOf(asked("working"), { workers: [NAV()] });
+  assert.equal(look().length, 1);
+  assert.equal(turning(side.render(cx)).turns.length, 1 + 2, "beside the agents' own");
+  assert.deepEqual(dear(side.render(cx)), []);
+  const nav = host.state.terminals.find(({ address }) => address === "nav");
+  for (const status of ["blocked", "done", "idle"]) {
+    nav.status = status;
+    inbox.lookAtPicks(cx);
+    assert.deepEqual([look(), inbox.picks.shown[0].state], [[], "working"], status);
+  }
+  assert.equal(await looks(asked("working")), 0, "its session has ended");
+  const cloud = (more) => ({
+    localStorage: { cloud: JSON.stringify([{ name: "Nav", state: "running", seen: Date.now(), ...more }]) },
+  });
+  assert.equal(await looks(asked("working"), cloud()), 1, "one in the cloud");
+  assert.equal(await looks(asked("working"), cloud({ state: "needs" })), 0);
+  assert.equal(await looks(asked("working"), cloud({ seen: Date.now() - 3600_000 })), 0, "nobody has looked since");
+  assert.equal(await looks(asked("live"), { workers: [NAV()] }), 0, "done, though its session works on something else");
+});
+
+test("several being worked on have one ring, and it holds still in its row while the list moves or has it out of sight", async () => {
+  const two = [decided({ id: "41" }), decided({ id: "42", key: "board-42", title: "Which color?" })],
+    { cx, side, inbox, later, look } = await sidebarOf(two, { workers: [NAV()] });
+  assert.deepEqual(look(), ["picks-on"]);
+  assert.equal(inbox.spins[0].y, 39 + 6 + 6, "under the heading, the 6px over the first pick, and the row's own 6");
+  const [{ y }] = inbox.spins,
+    at = (from) => {
+      inbox.scroll.y = from;
+      return [inbox.turning(), inbox.turning()].map((all) => all.map((one) => one.y - y));
+    };
+  assert.deepEqual(at(0), [[0], [0]]);
+  assert.deepEqual(at(400), [[], []]);
+  assert.deepEqual(at(0), [[], [0]], "once it has stopped");
+  // It moves with no draw, by the wheel and by its bar.
+  const { on_scroll_wheel } = find(side.render(cx), "inbox-list").handlers;
+  for (const moved of [() => on_scroll_wheel({}, cx), () => inbox.tick(cx)]) {
+    assert.deepEqual(look(), ["picks-on"]);
+    later();
+    inbox.scroll.y = 400;
+    moved();
+    later();
+    assert.deepEqual(inbox.spins, []);
+    inbox.scroll.y = 0;
+  }
+  inbox.picks.open.add("picks-on");
+  assert.ok(!look().includes("picks-on"), "open, the rows under it have their own");
+});
+
+test("picks held under their line as they finish have the check there, and an empty circle only before one has begun", async () => {
+  const { asGrouped, pickItems } = await loadMod("../shared/pick-rows.js"),
+    of = (...states) => {
+      const before = states.map((_, row) => ({ row, state: "working" }));
+      const picks = states.map((state, row) => ({ row, state, turns: false, says: "" }));
+      return pickItems(asGrouped(picks, asGrouped(before, [], false), true), new Set())[0].many.state;
+    };
+  assert.deepEqual([of("done", "done"), of("done", "working"), of("sent", "sent")], ["done", "working", "sent"]);
+});
+
+test("three picks being worked on and seven settled start as two closed lines in the Inbox", async () => {
+  const asks = [..."dwddwdwddd"].flatMap((one, i) => [
+      decided({ id: String(50 + i), key: `board-${50 + i}`, title: `Question ${i}` }),
+      {
+        id: `ask-${i + 1}`,
+        ask: one === "w" ? "working" : "live",
+        title: `Job ${i}`,
+        by: "nav",
+        questions: [String(50 + i)],
+      },
+    ]),
+    { cx, side } = await sidebarOf(asks, { workers: [NAV()] }),
+    list = text(find(side.render(cx), "inbox-list"));
+  assert.match(list, /3 picks being worked on\s*7 picks settled/);
+  assert.doesNotMatch(list, /Question \d/);
+});
+
+test("a closed line of picks never has a loose row under it, and each says how many are in it", async () => {
+  const { pickItems } = await loadMod("../shared/pick-rows.js"),
+    of = (states, ...open) =>
+      pickItems(
+        [...states].map((one, row) => ({ row, state: { w: "working", d: "done", n: "none" }[one], says: "" })),
+        new Set(open),
+      ).map(({ key, many }) => (many ? `${key} ${many.count} ${many.state}` : key));
+  assert.deepEqual(of("dwddwdwddd"), ["picks-on 3 working", "picks-settled 7 done"], "as in Tommy's window on 12/25");
+  assert.deepEqual(of("wdwn"), ["picks-on 2 working", "picks-settled 2 none"]);
+  assert.deepEqual(of("wdwd", "picks-on"), ["picks-on 2 working", "pick 0", "pick 2", "picks-settled 2 done"]);
+  assert.deepEqual(of("wwd"), ["pick 2", "picks-on 2 working"]);
+  assert.deepEqual(of("wdd"), ["pick 0", "picks-settled 2 done"]);
 });
 
 test("a pick's line hears that its request is done, though the request no longer names the question and no row changed", async () => {

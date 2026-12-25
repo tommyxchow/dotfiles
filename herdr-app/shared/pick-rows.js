@@ -1,4 +1,4 @@
-// What you picked, while its work runs: a quiet row in the Inbox and on Home with its check, the question, your pick and where the work
+// What you picked, while its work runs: a quiet row in the Inbox and on Home with the mark of its work, the question, your pick and where that
 // stands, one press that opens its doc at that question, and one that changes it. picked.js says which of them still show.
 
 import { div, svg } from "gpui-kit";
@@ -8,22 +8,24 @@ import { capital, shownLetter } from "./decision.js";
 import { count } from "./format.js";
 import { textPx } from "./lines.js";
 import { ICON, TEXT, lookOf } from "./look.js";
-import { foldArrow } from "./motion.js";
+import { foldArrow, swap } from "./motion.js";
 import { WORKING, changeSays, isFinal, workSays } from "./picked.js";
 import { tipOn } from "./tip.js";
+import { stateMark } from "./work-states.js";
 
 const CHECK = "mods/tc-docs/check.svg",
   DOC = "mods/tc-docs/file-text.svg";
 // A press on Home that the Inbox carries out, as { row, at }: it has the choices and the box for your own words.
 export const CHANGE = "tc.picks.change";
 export const pickKey = ({ row }) => `pick ${row}`;
-// The line that stands for those being worked on, where there's more than one.
-export const MANY = "picks-on";
-export const manySays = (n) => `${count(n, "pick")} being worked on`;
+// The lines that stand for several: those being worked on, and those whose work is done or that needed none, which can still be changed.
+export const MANY = "picks-on",
+  SETTLED = "picks-settled";
+const manySays = ({ key, count: n }) => `${count(n, "pick")} ${key === MANY ? "being worked on" : "settled"}`;
 
 // Plain, so Home can have it from the Inbox: `from` is one of picksNow's, `who` whose work it is as it's called, or null, and `can` whether
 // anybody is there to hear a change.
-export function shownPick({ one, state, says }, who, can) {
+export function shownPick({ one, state, says, turns = false }, who, can) {
   return {
     row: one.row,
     id: one.id,
@@ -34,6 +36,7 @@ export function shownPick({ one, state, says }, who, can) {
         ? `Picked ${shownLetter(one.pick)}`
         : `\u201c${one.note.trim()}\u201d`,
     state,
+    turns,
     says: workSays({ state, says }, who),
     path: one.doc ? one.doc.replaceAll("\\", "/") : null,
     question: String(one.id ?? one.key),
@@ -48,26 +51,57 @@ export function asGrouped(picks, before, isHeld) {
   const was = new Map(before.map((pick) => [pick.row, pick.on]));
   return picks.map((pick) => ({ ...pick, on: isHeld && was.has(pick.row) ? was.get(pick.row) : isOn(pick) }));
 }
-// In the order they're shown: one line for several being worked on, those under it while it's open, then the rest. That line says for all of
-// them that they're being worked on, so there only what the work says of itself follows a pick.
+// The mark of several at once: their work turns while any of it does.
+const marksOf = (picks) => ({
+  state: ["working", "sent", "none"].find((one) => picks.some(({ state }) => state === one)) ?? "done",
+  turns: picks.some(({ turns }) => turns),
+});
+// In the order they're shown, `open` having the key of each line that's open. One of a kind has its own row, and several are one line with those
+// under it while it's open. The rows come before the lines, since one right under a closed line reads as what's in it. The line of those being
+// worked on says so for all of them, so there only what the work says of itself follows a pick.
 export function pickItems(picks, open) {
   const on = picks.filter((pick) => pick.on ?? isOn(pick)),
-    folds = on.length > 1;
+    groups = [
+      { key: MANY, picks: on },
+      { key: SETTLED, picks: picks.filter((pick) => !on.includes(pick)) },
+    ],
+    lines = groups.filter(({ picks }) => picks.length > 1);
+  const itemOf = (pick) => ({ key: pickKey(pick), pick });
   return [
-    ...(folds ? [{ key: MANY, many: on.length }] : []),
-    ...(folds && !open ? [] : on).map((pick) => ({
-      key: pickKey(pick),
-      pick: folds && pick.says === WORKING ? { ...pick, says: "" } : pick,
-    })),
-    ...picks.filter((pick) => !on.includes(pick)).map((pick) => ({ key: pickKey(pick), pick })),
+    ...groups.filter((one) => !lines.includes(one)).flatMap(({ picks }) => picks.map(itemOf)),
+    ...lines.flatMap(({ key, picks }) => [
+      { key, many: { key, count: picks.length, ...marksOf(picks) } },
+      ...(open.has(key) ? picks : []).map((pick) =>
+        itemOf(key === MANY && pick.says === WORKING ? { ...pick, says: "" } : pick),
+      ),
+    ]),
   ];
 }
+// A press on one of the lines.
+export const opensLine = (open, key) => (open.delete(key) ? false : Boolean(open.add(key)));
 
-// `at` is how the list around it is laid out: `lead` how wide the place of its check is, `gap` what's after that, `room` what its words
-// have, `size` and `high` their lines, and `px` what's beside it. `presses` are { doc(cx), change(cx) }.
-export function pickRow(t, pick, { lead, gap = 6, room, size = TEXT, high, px = 8, end = 20 }, presses) {
+// How its work stands, as an agent's row says it: the ring, an empty circle for one nobody has begun, and a check, which the ring turns into,
+// once nothing is left to do. The ring holds still here, since both lists are in a view of their own, where one that turns has all around it laid
+// out at each step (docs/mods.md, "What a drawing costs"). One of those in `over` has its ring drawn over the list, where it can turn.
+function workMark(t, id, { state }, isOver) {
+  const isDone = state === "done" || state === "none",
+    before = state === "working" && isOver ? [] : [stateMark(t, state === "sent" ? "next" : "working", true)];
+  return swap(
+    t,
+    `${id}-mark`,
+    isDone,
+    h_flex().size(ICON).flex_none().justify_center().children(before),
+    svg(CHECK)
+      .size(ICON)
+      .flex_none()
+      .text_color(state === "done" ? t.finished : lookOf(t).faint),
+  );
+}
+
+// `at` is how the list around it is laid out: `lead` how wide the place of its mark is, `gap` what's after that, `room` what its words
+// have, `size` and `high` their lines, `px` what's beside it, and `over` the keys of those whose ring the list draws. `presses` are { doc(cx), change(cx) }.
+export function pickRow(t, pick, { lead, gap = 6, room, size = TEXT, high, px = 8, end = 20, over = [] }, presses) {
   const name = `pick-${pick.row}`,
-    { faint } = lookOf(t),
     endPx = pick.change ? textPx(pick.change, TEXT) + 22 : 0,
     saysPx = pick.says ? textPx(`\u00a0· ${pick.says}`, size) : 0,
     left = room - (endPx ? endPx + 8 : 0),
@@ -88,11 +122,7 @@ export function pickRow(t, pick, { lead, gap = 6, room, size = TEXT, high, px = 
         .h(high)
         .flex_none()
         .items_center()
-        .child(
-          svg(CHECK)
-            .size(ICON)
-            .text_color(pick.state === "done" ? t.finished : faint),
-        ),
+        .child(workMark(t, name, pick, over.includes(pickKey(pick)))),
     )
     .child(
       v_flex()
@@ -161,9 +191,9 @@ export function pickRow(t, pick, { lead, gap = 6, room, size = TEXT, high, px = 
     );
 }
 
-export const manyRow = (t, many, open, { lead, gap = 6, size = TEXT, high, px = 8 }, press) =>
+export const manyRow = (t, many, open, { lead, gap = 6, size = TEXT, high, px = 8, over = [] }, press) =>
   h_flex()
-    .id(MANY)
+    .id(many.key)
     .h(high + 12)
     .px(px)
     .gap(gap)
@@ -175,6 +205,11 @@ export const manyRow = (t, many, open, { lead, gap = 6, size = TEXT, high, px = 
     .text_color(t.muted)
     .hover((s) => s.bg(t.hover))
     .on_click((_e, cx) => press(cx))
-    .when(lead > 0, (e) => e.child(div().w(lead).flex_none()))
+    .child(
+      h_flex()
+        .w(lead)
+        .flex_none()
+        .children(open ? [] : [workMark(t, many.key, many, over.includes(many.key))]), // Open, each row under it has its own.
+    )
     .child(manySays(many))
-    .child(foldArrow(t, `${MANY}-arrow`, open));
+    .child(foldArrow(t, `${many.key}-arrow`, open));

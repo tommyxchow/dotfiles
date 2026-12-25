@@ -70,7 +70,7 @@ import { Picks } from "./picks.js";
 import { Checks } from "./did.js";
 import { openOut } from "./shared/outward.js";
 import { TURNS, bringBack, isPutAway, start } from "./shared/request-do.js";
-import { CHANGE, MANY, manyRow, pickItems, pickRow } from "./shared/pick-rows.js";
+import { CHANGE, manyRow, opensLine, pickItems, pickRow } from "./shared/pick-rows.js";
 import { Split, grownRoom, toggleSidebar } from "./sidebar.js";
 import { BETWEEN, CELL, GLYPH } from "./shared/folded.js";
 import { openList, openTour, slash } from "./shared/docs-open.js";
@@ -245,6 +245,10 @@ const MEDIUM = 0.96; // Medium weight runs a little wider than the regular one a
 const LETTER_PX = ICON;
 // How far a choice's fill reaches past the words of the card it's on.
 const CARD_REACH = 8;
+// How tall a pick's row is from the line its ring is in, and the line of several (pick-rows.js).
+const PICK_PX = 2 * LINE_PX + 2 + 6,
+  MANY_PX = LINE_PX + 6,
+  SCROLLED_MS = 200; // A list that hasn't moved for this long has stopped.
 // Over the first doc under the questions, and over what you answered at another time than the one above. A row's measured height leaves it out.
 const APART = 6,
   HEAD_APART = 10, // More between the heading's two buttons, or the light under one touches the other's words.
@@ -372,6 +376,9 @@ export class Inbox {
     this.inSight = new Set(); // And every row it had, by key.
     this.asOf = null; // What `answers` gives while this draws, as { at, answers }.
     this.laid = []; // What the last draw put in the list, in order: { id, margin }.
+    this.spins = []; // Where the rings of picks turn, which the view this is in draws over it: { key, y }.
+    this.pickItems = []; // The picks the last draw had, and the lines of several.
+    this.spinsAt = 0; // How far the list was scrolled when that was worked out.
     this.heights = this.sizes = new Map(); // A row's id -> how tall it was laid out.
     this.scroll = ScrollHandle.new();
     this.turned = () => {}; // Told once what needs you has changed, which main.js sets.
@@ -1303,6 +1310,7 @@ export class Inbox {
     this.fitting = true;
     cx.timer.after(0, (cx) => {
       this.fitting = false;
+      this.spinsSoon(cx);
       const spaces = this.split.spacesMost(),
         { inbox, light } = this.split,
         was = this.fits;
@@ -1316,6 +1324,43 @@ export class Inbox {
       )
         this.told(cx);
       else if (this.fits !== was) cx.notify();
+    });
+  }
+  // The ring of a pick being worked on turns only over this view, in the one it's in, or Herdr would lay out the whole sidebar at each step
+  // (docs/mods.md, "What a drawing costs"). So its row leaves the place empty, and this says where that is. While rows fold or the list
+  // scrolls there's none, and the row has a ring of its own that holds still.
+  turning() {
+    const from = this.scroll.offset().y,
+      moves = from !== this.spinsAt;
+    this.spinsAt = from;
+    if (moves || this.narrow || this.motion?.folds.size || !this.laid.length) return [];
+    const room = this.most().own - 1,
+      picks = new Map(this.pickItems.map((item) => [item.key, item])),
+      rings = [];
+    let y = HEAD_PX - from;
+    for (const { id, margin } of this.laid) {
+      const high = this.heights.get(id),
+        { many, pick } = picks.get(id) ?? {},
+        at = y + margin + high - (many ? MANY_PX : PICK_PX); // From its end, since what's over the first one is in its height.
+      if (high === undefined) return [];
+      if ((many ?? pick)?.turns && !this.picks.open.has(id) && at >= HEAD_PX && at + LINE_PX <= room)
+        rings.push({ key: id, y: at });
+      y += margin + high;
+    }
+    return rings;
+  }
+  spinsSoon(cx, after = 0) {
+    if (!this.persist || this.spinning) return;
+    this.spinning = true;
+    cx.timer.after(after, (cx) => {
+      this.spinning = false;
+      const from = this.spinsAt,
+        rings = this.turning();
+      if (from !== this.spinsAt) this.spinsSoon(cx, SCROLLED_MS);
+      if (JSON.stringify(rings) === JSON.stringify(this.spins)) return;
+      this.spins = rings;
+      this.told(cx);
+      cx.notify();
     });
   }
   // Each row is drawn through here, which notes what it is and how tall it comes out. Herdr says a size
@@ -1507,6 +1552,7 @@ export class Inbox {
     this.celebrate(cx);
     const most = this.most(); // How the two divide it.
     this.needs(cx);
+    this.spinsSoon(cx);
     this.fits = JSON.stringify(most);
     const own = Math.min(most.own, HEAD_PX + this.tall()), // How tall what's over Decided is, and what's over Reads.
       over = own + (this.past.rows ? Math.min(most.past, this.pastLeast() + this.tall(this.past.laid)) : 0);
@@ -1536,6 +1582,7 @@ export class Inbox {
                   .pb(past || reads ? 0 : END_PX - 1)
                   .overflow_y_scroll()
                   .track_scroll(this.scroll)
+                  .on_scroll_wheel((_e, cx) => this.spinsSoon(cx, NEXT))
                   .children([
                     ...down(this.scroll),
                     ...this.top,
@@ -1623,6 +1670,7 @@ export class Inbox {
   }
   // Between draws only words that are due to be kept need it. Everything else that moves the box comes with a draw.
   tick(cx) {
+    if (this.scroll.offset().y !== this.spinsAt) this.spinsSoon(cx); // Its bar moves it too, and says nothing.
     turnDay();
     const day = dayKey(),
       light = this.parts.views.get("light")?.entity;
@@ -1889,6 +1937,7 @@ export class Inbox {
         }),
       ),
       are = (what) => asks.filter(({ rests = null }) => rests === what);
+    this.pickItems = pickItems(this.pickRows(shown), this.picks.open);
     const items = this.asHeld(
       here(
         [
@@ -1901,7 +1950,7 @@ export class Inbox {
           ...docs.map((doc) => ({ key: `doc ${doc.path}`, doc })),
           // What you picked, while its work runs, in the place of which one opens to be changed.
           ...are(null).filter(({ group }) => group.again),
-          ...pickItems(this.pickRows(shown), this.picks.open).map((item) => ({ ...item, rests: "pick" })),
+          ...this.pickItems.map((item) => ({ ...item, rests: "pick" })),
           // What waits on nobody, under a line of its own.
           ...are("live"),
           ...are("aside"),
@@ -4095,11 +4144,14 @@ export class Inbox {
   }
   // Over the looks that are live already, which are last, since nothing waits on them.
   pickedRow(t, { pick, many }, room) {
-    const at = { lead: this.lead, high: LINE_PX };
+    const at = { lead: this.lead, high: LINE_PX, over: this.spins.map(({ key }) => key) };
     if (many)
-      return manyRow(t, many, this.picks.open, at, (cx) => {
-        this.picks.open = !this.picks.open;
-        if (this.picks.open) this.reveal = { first: MANY, last: pickItems(this.picks.shown, true)[many].key };
+      return manyRow(t, many, this.picks.open.has(many.key), at, (cx) => {
+        if (opensLine(this.picks.open, many.key)) {
+          const items = pickItems(this.picks.shown, this.picks.open),
+            first = items.findIndex(({ key }) => key === many.key);
+          this.reveal = { first: many.key, last: items[first + many.count].key };
+        }
         cx.notify();
       });
     return pickRow(

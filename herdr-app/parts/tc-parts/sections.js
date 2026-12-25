@@ -94,7 +94,7 @@ import { PageBar } from "./shared/page-bar.js";
 import { wordsBox } from "./shared/own-words.js";
 import { pageColumn, pageLine, pageRow } from "./shared/page-buttons.js";
 import { PAGES } from "./shared/pages.js";
-import { manyRow, pickRow } from "./shared/pick-rows.js";
+import { MANY, SETTLED, manyRow, pickRow } from "./shared/pick-rows.js";
 import { pasted, stepList } from "./shared/request-parts.js";
 import { askIn } from "./shared/red-card.js";
 import { DONE, WHY } from "./shared/failures.js";
@@ -1109,7 +1109,8 @@ const ROWS = {
             pick("p3", { state: "sent", says: "Sent", path: null, change: "Comment" }),
           ],
           ["Long", pick("p4", { title: SENTENCE, words: SENTENCE, state: "working", says: SENTENCE })],
-          ["Several", manyRow(t, 3, false, at, none)],
+          ["Several", manyRow(t, { key: MANY, count: 3, state: "working" }, false, at, none)],
+          ["Several settled", manyRow(t, { key: SETTLED, count: 7, state: "done" }, false, at, none)],
         ];
       },
       { not: { over: "its doc and Change light up as every icon and link does, and the folded line as a row" } },

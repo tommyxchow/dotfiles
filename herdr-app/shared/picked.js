@@ -50,13 +50,14 @@ export function standsAt(one, { asks = [], run = null, kept: { worked = false } 
 }
 
 // The picks whose line still shows, the newest first. `kept` is { from, its: { [row]: { at, worked, done, seen, place, gone } } }, which outlives Herdr:
+// `runOf({ by })` gives the session of that name as `standsAt` has it, and `runs({ by })` whether it works at this moment, here or in the cloud.
 // `from` is when this was first looked at, since what you answered before that is in Decided already. Gives { picks, kept }, with `kept` the same
 // object while nothing in it changed. `place` is where in the window you are, `inSight(row)` whether its line is on screen in the window you use,
 // `pointed` whether the pointer is on the list, which then stays as it is, and `read` the docs open now.
 export function picksNow(
   answers,
   before,
-  { asks, runOf, place, inSight, pointed = false, read = [], now = Date.now() },
+  { asks, runOf, runs = (_at) => false, place, inSight, pointed = false, read = [], now = Date.now() },
 ) {
   const from = before?.from ?? now,
     was = before?.its ?? {},
@@ -93,7 +94,9 @@ export function picksNow(
     }
     const isSame = JSON.stringify(old) === JSON.stringify(next) && was[one.row] === old;
     its[one.row] = isSame ? old : next;
-    if (!next.gone) picks.push({ one, ...at });
+    // A request can say it's being worked on long after its session ended or came to wait on something.
+    const turns = at.state === "working" && Boolean(runs(at));
+    if (!next.gone) picks.push({ one, ...at, turns });
   }
   const isSame =
     before &&

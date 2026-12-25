@@ -60,7 +60,19 @@ import { TESTING, wantWhy } from "./shared/failures.js";
 import { testedAgain } from "./pipeline.js";
 import { Inbox } from "./inbox.js";
 import { SORT_GLYPHS, icon } from "./menus.js";
-import { CARD_AS, HEADING_TOP, HOLDING, LIST_END, headMark, heading, isHq, loading, nameOf, sized } from "./parts.js";
+import {
+  CARD_AS,
+  HEADING_TOP,
+  HOLDING,
+  LINE_PX,
+  LIST_END,
+  headMark,
+  heading,
+  isHq,
+  loading,
+  nameOf,
+  sized,
+} from "./parts.js";
 import { Rail } from "./rail.js";
 import { EVERY_MS } from "./step-times.js";
 import { SECTION_ICONS } from "./section-icons.js";
@@ -97,7 +109,7 @@ import { Menu } from "./shared/menu.js";
 import { Motion, afterScroll, lights, swap } from "./shared/motion.js";
 import { keysFor } from "./shared/shortcut.js";
 import { tipOn } from "./shared/tip.js";
-import { YOURS, rowMark } from "./shared/work-states.js";
+import { YOURS, rowMark, stateMark } from "./shared/work-states.js";
 import { agents, inDraw, read, setShared, terminals, writes } from "./shared/one-read.js";
 import { RowViews, onView } from "./shared/row-views.js";
 import { scrollBar } from "./shared/scroll-bar.js";
@@ -135,6 +147,10 @@ const LISTS = ["inbox", "spaces", "agents"];
 
 // What changes as you go to another tab, of all that wakes the parts over the agents.
 const PLACES = new Set(["the focus", "panes", "spaces"]);
+
+// The ring of a pick being worked on, in the column of its row's mark: past the list's 8px and the row's, and centered in the mark's 14.
+const pickRing = (t, y) =>
+  div().absolute().left(17).top(y).h(LINE_PX).flex().items_center().child(stateMark(t, "working"));
 
 export default class SheetSide extends View {
   init(options, cx) {
@@ -639,7 +655,14 @@ export default class SheetSide extends View {
         this.split.total = tall;
         cx.notify();
       }) // Not for its width, which each step of a drag changes.
-      .child(div().w_full().flex_none().child(inbox))
+      .child(
+        div()
+          .relative()
+          .w_full()
+          .flex_none()
+          .child(inbox)
+          .children((narrow ? [] : (this.inside[0]?.inbox?.spins ?? [])).map(({ y }) => pickRing(t, y))),
+      )
       .child(div().w_full().flex_none().child(spaces))
       .child(v_flex().w_full().flex_1().min_h(0).child(agents));
   }

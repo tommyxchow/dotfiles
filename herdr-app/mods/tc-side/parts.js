@@ -9,7 +9,7 @@ import { CELL } from "./shared/folded.js";
 import { railWidth } from "./sidebar.js";
 import { TEXT, ROW, ICON, RAIL_W, FLOAT_CLEAR, FLOAT_ENDS, lookOf, nested, raised } from "./shared/look.js";
 import { textPx } from "./shared/lines.js";
-import { foldArrow, lights, shy } from "./shared/motion.js";
+import { NO_FILL, foldArrow, lights, shy } from "./shared/motion.js";
 import { tipOn, tipRoom } from "./shared/tip.js";
 import { spoken } from "./shared/titles.js";
 import { SHELLS_ONLY } from "./shared/waiting.js";
@@ -99,10 +99,11 @@ export const headArrow = (t, id, open) =>
     .child(foldArrow(t, id, open));
 // The same column in a heading that has an icon: the icon at rest, and the fold arrow in its place while the pointer is on the heading, or
 // the keyboard on its stop here, and all the while it's folded. Each is a layer over the whole heading, which Herdr shows and hides by
-// itself, so a pointer passing by draws nothing of ours. `press` is null for its look alone, with nothing to press. `says` is its name, and `words`
+// itself, so a pointer passing by draws nothing of ours. It's their color that goes, since a hover that changes opacity makes a ring that turns
+// anywhere in the panel dear (docs/mods.md, "What a drawing costs"). `press` is null for its look alone, with nothing to press. `says` is its name, and `words`
 // what color that has, which both take, or `color` for the icon. One that's closed only since its rows are out of sight isn't `folded`.
 export function headMark(t, id, open, { icon, color = null, words = t.muted, folded = !open, press, says }) {
-  const layer = (name, shown) =>
+  const layer = (name, shown, color) =>
       div()
         .id(`${id}-${name}`)
         .absolute()
@@ -110,7 +111,7 @@ export function headMark(t, id, open, { icon, color = null, words = t.muted, fol
         .pl(8)
         .flex()
         .items_center()
-        .opacity(shown ? 1 : 0),
+        .text_color(shown ? color : NO_FILL),
     glyph = (path) => svg(path).size(ICON).flex_none();
   // As in row-end.js: it has no size until the keyboard is on it, since a press on it would take the keyboard from your terminal.
   const stop = () =>
@@ -142,13 +143,11 @@ export function headMark(t, id, open, { icon, color = null, words = t.muted, fol
       })
       .child(glyph(open ? CHEVRONS.open : CHEVRONS.closed).text_color(t.foreground));
   return [
-    layer("icon", !folded)
-      .text_color(color ?? words)
-      .when(!folded && Boolean(press), (el) => el.hover((s) => s.opacity(0)))
+    layer("icon", !folded, color ?? words)
+      .when(!folded && Boolean(press), (el) => el.hover((s) => s.text_color(NO_FILL)))
       .child(glyph(icon)),
-    layer("arrow", folded)
-      .text_color(words)
-      .when(!folded && Boolean(press), (el) => el.hover((s) => s.opacity(1)))
+    layer("arrow", folded, words)
+      .when(!folded && Boolean(press), (el) => el.hover((s) => s.text_color(words)))
       .child(foldArrow(t, id, open)),
     div()
       .relative()

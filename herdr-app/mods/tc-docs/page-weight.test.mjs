@@ -5,9 +5,9 @@
 // wrong before. For real times: herdr-app/stress.mjs.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { loadMod } from "../../test/fake-host.mjs";
+import { loadMod, text as words } from "../../test/fake-host.mjs";
 import { RAW } from "../../test/fake-modules/gpui-kit.mjs";
-import { dear } from "../../test/turning.mjs";
+import { dear, turning } from "../../test/turning.mjs";
 import { REAL, askOf, said } from "../../stress.mjs";
 
 const { NEEDS, WORK } = await loadMod("../shared/home-data.js");
@@ -17,7 +17,7 @@ const AFTERNOON = new Date(2026, 11, 23, 16).getTime();
 Date.now = () => AFTERNOON;
 const { homePage } = await import("../../test/home-pages.mjs");
 
-async function full(page, times) {
+async function full(page, times, needs = {}) {
   const now = Date.now(),
     sessions = Array.from({ length: REAL.spaces * REAL.agents }, (_, i) => ({
       address: `t${i}`,
@@ -49,7 +49,7 @@ async function full(page, times) {
     page: page ?? "",
     terminals: sessions,
     shared: {
-      [NEEDS]: { at: now, open: items.length, older: 0, quiet: null, items },
+      [NEEDS]: { at: now, open: items.length, older: 0, quiet: null, items, ...needs },
       [WORK]: { at: now, agents, loose: [], reviews: [], listed: [] },
       "tc.projects": {
         active: PROJECTS,
@@ -166,3 +166,36 @@ for (const [name, page] of [
     draw();
     assert.deepEqual(dear(draw()), []);
   });
+
+test("three picks being worked on and seven settled start as two closed lines on Home", async () => {
+  const picks = [..."dwddwdwddd"].map((one, i) => ({
+      row: `p${i}`,
+      title: `Question ${i}`,
+      words: "Yes",
+      state: one === "w" ? "working" : "done",
+      says: "",
+      change: "Change",
+      on: one === "w",
+    })),
+    { draw } = await full("home", 1, { picks });
+  draw();
+  const said = words(draw());
+  assert.match(said, /3 picks being worked on\s*7 picks settled/);
+  assert.doesNotMatch(said, /Question \d/);
+});
+
+test("the ring of what you picked stands still on Home, as every ring there does, since one that turns in a section is dear", async () => {
+  const picks = ["p1", "p2"].map((row) => ({
+      row,
+      title: row,
+      words: "Yes",
+      state: "working",
+      turns: true,
+      says: "",
+      on: true,
+    })),
+    { draw } = await full("home", 1, { picks });
+  draw();
+  assert.match(words(draw()), /2 picks being worked on/);
+  assert.deepEqual(turning(draw()).turns, []);
+});

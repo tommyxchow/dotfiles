@@ -251,7 +251,11 @@ export const seen = (node) =>
 // The icons that can be seen in it, by file name, which leaves out the ones an icon turns through, and what has no size until the keyboard
 // is on it.
 export const icons = (node) =>
-  node == null || typeof node !== "object" || style(node, "opacity") === 0 || style(node, "size") === 0
+  node == null ||
+  typeof node !== "object" ||
+  style(node, "opacity") === 0 ||
+  style(node, "text_color") === "#00000000" ||
+  style(node, "size") === 0
     ? []
     : raw(node).kind === "svg"
       ? [raw(node).arg.split("/").at(-1)]

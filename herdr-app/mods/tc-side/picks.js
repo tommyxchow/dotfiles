@@ -2,6 +2,7 @@
 // now, and changing one, also after its question has left the board and its doc.
 
 import { terminals } from "./shared/lists.js";
+import { runsInCloud } from "./cloud.js";
 import { called, isHq } from "./shared/hq.js";
 import { asGrouped, shownPick } from "./shared/pick-rows.js";
 import { changeSays, picksNow } from "./shared/picked.js";
@@ -27,7 +28,7 @@ export class Picks {
   constructor() {
     this.list = []; // What picksNow gave last.
     this.shown = []; // The same as rows, plain.
-    this.open = false; // Whether those being worked on are listed under their line.
+    this.open = new Set(); // The lines of several that are open (pick-rows.js).
   }
   // `at` is { place, isSeen, pointed, read }. Gives whether anything shows another way than it did.
   look(answers, asks, at, now = Date.now()) {
@@ -35,11 +36,14 @@ export class Picks {
       byName = sessionsByName();
     const runOf = ({ by }) => {
       const k = byName.get((by || "hq").toLowerCase());
-      return k ? { address: k.address, atWork: AT_WORK.has(shownStatus(k)) } : null;
+      if (!k) return null;
+      const status = shownStatus(k);
+      return { address: k.address, atWork: AT_WORK.has(status), turns: status === "working" };
     };
     const { picks, kept } = picksNow(answers, before, {
       asks,
       runOf,
+      runs: ({ by }) => runOf({ by })?.turns || runsInCloud(by || "hq", now),
       place: at.place,
       inSight: () => at.isSeen,
       pointed: at.pointed,

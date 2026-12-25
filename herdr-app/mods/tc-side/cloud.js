@@ -20,7 +20,8 @@ const EVERY_MS = 60_000,
   LOOK_MS = 5 * 60_000,
   // A change waits while the pointer is on the rows, as in reviews.js.
   HOLD_MS = 30_000,
-  KEPT = "cloud";
+  KEPT = "cloud",
+  FRESH_MS = 15 * 60_000;
 
 export const isCloud = (row) => Boolean(row.cloud);
 export const waitsOnYou = (row) => row.state === "needs";
@@ -87,18 +88,28 @@ export function cloudCard(t, row, now = Date.now()) {
   });
 }
 
+const keptRows = () => {
+  try {
+    const rows = JSON.parse(localStorage.getItem(KEPT));
+    return Array.isArray(rows) ? rows : [];
+  } catch {
+    return [];
+  }
+};
+// Whether the one of that name ran a moment ago, for the Inbox, which is a panel of its own. That's only known as of when a session last
+// looked, so one nobody has looked at for a while counts as not running.
+export const runsInCloud = (name, now = Date.now()) =>
+  keptRows().some(
+    (row) => row.state === "running" && now - row.seen < FRESH_MS && row.name?.toLowerCase() === name.toLowerCase(),
+  );
+
 export class Cloud {
   // `isHeld` is whether the pointer is on the rows.
   constructor(cx, persist, isHeld = () => false) {
     this.isHeld = isHeld;
     this.at = 0;
     this.opened = new Map(); // When you last opened each from here.
-    try {
-      this.found = JSON.parse(localStorage.getItem(KEPT)) ?? [];
-    } catch {
-      this.found = [];
-    }
-    if (!Array.isArray(this.found)) this.found = [];
+    this.found = keptRows();
     if (!persist) return;
     cx.timer.every(TICK_MS, (cx) => this.tick(cx));
     this.tick(cx);

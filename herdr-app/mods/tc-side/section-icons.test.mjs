@@ -5,7 +5,7 @@ import { find, icons, loadMod, style, theme } from "../../test/fake-host.mjs";
 
 const { heading, headArrow } = await loadMod("tc-side/parts.js"),
   { SECTION_ICONS } = await loadMod("tc-side/section-icons.js"),
-  { Motion } = await import("../../shared/motion.js"),
+  { Motion, NO_FILL } = await import("../../shared/motion.js"),
   { dress } = await import("../../shared/look.js");
 
 const PRS = SECTION_ICONS.prs;
@@ -19,12 +19,12 @@ function drawn(look = {}) {
 }
 
 test("a section's icon stands where its fold arrow is, and the arrow is there under the pointer and while it's folded", () => {
-  const { el, part } = drawn();
+  const { el, t, part } = drawn();
   assert.deepEqual(icons(el), ["paper-plane.svg"]);
   // Herdr swaps them itself, so a pointer passing by draws nothing of ours.
   assert.deepEqual(
-    ["icon", "arrow"].map((name) => style(part(name).hoverStyle, "opacity")),
-    [0, 1],
+    ["icon", "arrow"].map((name) => style(part(name).hoverStyle, "text_color")),
+    [NO_FILL, t.dim],
   );
   const folded = drawn({ closed: true });
   assert.deepEqual(icons(folded.el), ["chevron-right.svg"]);
@@ -63,7 +63,10 @@ test("a heading inside a section has only its arrow", () => {
 
 test("the icon and its arrow are the gray of the words beside them", () => {
   const { t, part } = drawn({ label: "words" });
-  assert.deepEqual([style(part("icon"), "text_color"), style(part("arrow"), "text_color")], ["words", "words"]);
+  assert.deepEqual(
+    [style(part("icon"), "text_color"), style(part("arrow").hoverStyle, "text_color")],
+    ["words", "words"],
+  );
   assert.equal(style(drawn({ iconColor: t.wrong }).part("icon"), "text_color"), t.wrong);
 });
 

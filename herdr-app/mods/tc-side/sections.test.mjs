@@ -27,7 +27,7 @@ import { tempFolder } from "../../test/temp-folder.mjs";
 const text = (el) => drawn(el).replaceAll("\u00a0", " "),
   seen = (el) => visible(el).replaceAll("\u00a0", " ");
 
-const { NEXT } = await loadMod("../shared/motion.js"),
+const { NEXT, NO_FILL } = await loadMod("../shared/motion.js"),
   { textPx } = await loadMod("../shared/lines.js"),
   { ROW, TEXT } = await loadMod("../shared/look.js"),
   { SEARCH } = await loadMod("../shared/search.js");
@@ -5687,9 +5687,9 @@ test("a heading kept at the bottom has its icon while its section is open, and t
     });
     const at = find(find(lay(), "sections-below"), "section-activity"),
       arrow = find(at, "arrow-activity-kept-arrow");
-    return [icons(at), arrow.hoverStyle && style(arrow.hoverStyle, "opacity")];
+    return [icons(at), arrow.hoverStyle && style(arrow.hoverStyle, "text_color") !== NO_FILL];
   };
-  assert.deepEqual(await seen(false), [["history.svg"], 1]);
+  assert.deepEqual(await seen(false), [["history.svg"], true]);
   assert.deepEqual(await seen(true), [["chevron-right.svg"], null]);
 });
 
@@ -7551,7 +7551,7 @@ test("Decided opens what you last answered, with every choice on its own line an
   assert.deepEqual([rows(), arrows()], [[], ["chevron-right.svg"]], "closed until you ask");
   click(row("section-decided"), cx);
   assert.deepEqual(arrows(), [], "open, its icon is back in the arrow's place");
-  assert.equal(style(find(row("section-decided"), "arrow-decided-arrow").hoverStyle, "opacity"), 1);
+  assert.notEqual(style(find(row("section-decided"), "arrow-decided-arrow").hoverStyle, "text_color"), NO_FILL);
   assert.deepEqual(rows(), [`${doc}#10`, `${doc}#11`, "#7"]);
   const ten = row(`decided-${doc}#10`);
   assert.match(text(ten), /^10Question 10\d+:\d\d[ap]mAThreeBOne listCNone$/, "in the order they were asked");
