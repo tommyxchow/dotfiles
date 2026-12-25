@@ -28,6 +28,7 @@ import {
   GAP,
   HEADING_BOTTOM,
   HEADING_TOP,
+  SECTION_END,
   HELD,
   HOLDING,
   INDENT_PX,
@@ -107,6 +108,7 @@ import {
 import { selectable } from "./shared/select.js";
 import { changedDot } from "./shared/changed.js";
 import { count, day, momentTip } from "./shared/format.js";
+import { apart, sectionLine } from "./shared/gaps.js";
 import { HOME_ANSWERS, LOOSE, PRESS_LASTS, STOPPED } from "./shared/home-data.js";
 import { MARKS } from "./shared/work-states.js";
 import { isAway, isByItself, sayAway } from "./shared/tell-outside.js";
@@ -209,7 +211,7 @@ const NOTICED = 400; // How soon a picture is read, and one that is up goes once
 const CLEAR = "Nothing needs you";
 // The heading and the room under the last row, or under the heading alone, each with the pixel at the part's end.
 const HEAD_PX = 1 + HEADING_TOP + ROW + HEADING_BOTTOM,
-  END_PX = 8 + 1;
+  END_PX = SECTION_END + 1;
 // How tall an Inbox with nothing in it is.
 const LEAST_PX = HEAD_PX + END_PX;
 // Decided closed: the same heading and room, without the pixels at the part's ends.
@@ -1556,10 +1558,13 @@ export class Inbox {
     this.fits = JSON.stringify(most);
     const own = Math.min(most.own, HEAD_PX + this.tall()), // How tall what's over Decided is, and what's over Reads.
       over = own + (this.past.rows ? Math.min(most.past, this.pastLeast() + this.tall(this.past.laid)) : 0);
+    // With no gaps the line over it goes on from the top edge of the pane beside it.
     return part
       .min_h(LEAST_PX)
       .relative()
       .py(1)
+      .when(!apart(), (el) => el.child(sectionLine(t).top(0)))
+      .child(sectionLine(t).bottom(0))
       .children(this.thrown(t, width))
       .child(this.heading(t, width))
       .child(
@@ -2371,10 +2376,9 @@ export class Inbox {
           cx.notify();
         }
       : null;
-    // A step darker than the others, since its tint takes the quiet gray under 4.5:1 in light. The tint and the one dot say
-    // that something needs you, so the rows under it are in ordinary colors.
+    // The tint and the one dot say that something needs you, so the rows under it are in ordinary colors.
     const el = heading(t, "answer", TITLE, {
-      label: t.muted,
+      label: t.foreground,
       count: quiet ? 0 : open + requests.length,
       color: t.foreground,
       dot,

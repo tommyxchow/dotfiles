@@ -7,6 +7,7 @@ import { View, div } from "gpui-kit";
 import { v_virtual_list } from "gpui-base";
 import { settings } from "herdr";
 import { HEADING_BOTTOM, HEADING_TOP } from "./parts.js";
+import { sectionLine } from "./shared/gaps.js";
 import { ROW } from "./shared/look.js";
 import { afterScroll } from "./shared/motion.js";
 
@@ -20,18 +21,20 @@ const REST = 140;
 
 // `spots` are the sections in order as { id, at }: how far down the list its rows start. Which one the top edge is in at
 // `y`, and the `next` one once it's coming in, with how far its rows still have to go. `end` is where
-// the strip ends: further down as rows go under it, and never into the next section.
+// the strip ends: further down as rows go under it, and never into the next section, whose `line` is the strip's last pixel once it's there.
 export function headingAt(spots, y) {
   const i = Math.max(
       0,
       spots.findLastIndex(({ at }) => at <= y + 0.5),
     ),
     next = spots[i + 1],
-    to = next ? next.at - y : TOP;
+    to = next ? next.at - y : TOP,
+    end = Math.min(TOP + Math.min(UNDER, Math.max(0, y - spots[i].at)), next ? to : Infinity);
   return {
     id: spots[i].id,
     next: to < TOP ? { id: next.id, to } : null,
-    end: Math.min(TOP + Math.min(UNDER, Math.max(0, y - spots[i].at)), next ? to : Infinity),
+    end,
+    line: Boolean(next) && end === to,
   };
 }
 const shape = ({ id, next }) => (next ? `${id}|${next.id}|${Math.round(next.to)}` : id);
@@ -149,7 +152,8 @@ export class TopHeading {
                             .bg(t.chrome)
                             .children(both(at, false)),
                         ),
-                      ),
+                      )
+                      .when(at.line, (el) => el.child(sectionLine(t).top(at.end - 1))),
                   ];
                 },
               ).size_full(),

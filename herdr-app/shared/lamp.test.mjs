@@ -6,7 +6,7 @@ import { along, colorAt, deep, pictures, strength } from "../draw-light.mjs";
 import { BRIGHTEST, DAY, RED, STEPS, dayAt } from "./day-light.js";
 
 const { theme } = await import("herdr"),
-  { dress } = await import("./look.js"),
+  { dress, lookOf } = await import("./look.js"),
   { HEAD, Light, PageEdge, headlineColor, lamp, lightIn, reach, sayLight, turnDay, underLamp } =
     await import("./lamp.js"),
   { news: toldAll } = await import("./tell.js");
@@ -141,6 +141,14 @@ test("the headline catches some of the light over it, and every word that can st
         ["the line beside or under it", t.muted, PAGES, 90, t.background, 4.5],
         ["the row over a page", underLamp(t), PAGES, 10, t.background, 4.5],
         ["the Inbox's heading", underLamp(t), SIDES, 16, t.chrome, 4.5],
+        [
+          "Decided and Reads right under it, folded",
+          lookOf(dress({ ...theme(), ...t })).faint,
+          SIDES,
+          56,
+          t.chrome,
+          4.5,
+        ],
         ["the gray words of its first row", t.muted, SIDES, 66, t.chrome, 4.5],
       ]) {
         const ratio = least(light, words, wides, y, ground);

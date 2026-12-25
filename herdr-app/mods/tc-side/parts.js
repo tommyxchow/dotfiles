@@ -29,6 +29,8 @@ export const LINE_PX = 18;
 export const HEADING_TOP = 8,
   HEADING_BOTTOM = 2,
   LIST_END = HEADING_TOP; // Under the last thing in the sidebar.
+// Over the line that parts two sections, so there's about twice as much between them as between the groups in one.
+export const SECTION_END = 16;
 // A heading inside a list, like Needs you: lower than a section's and nearer its own rows than the ones above.
 export const GROUP_TOP = 10,
   GROUP_H = 24;
@@ -165,6 +167,7 @@ export const needsDot = (t) => div().size(DOT).flex_none().rounded_full().bg(t.n
 export const DOT_PX = DOT + 6;
 
 // A heading like the Agents one. `title` takes `label`, `count` takes `color` and has a red `dot` before it while something needs you, when it counts only that, `extra` follows it, and `end` sits at its end.
+// `label` is brighter for one of the sidebar's sections than for a group inside one.
 // `icon` is the section's own, in the arrow's column (`headMark`), and `iconColor` what it takes in place of the title's color.
 // With nothing to fold, `column` keeps the arrow's room, so its words stay where they are when it has, and `lead` is an icon to stand there.
 // `copy` tells one drawn over or under the list from the one in it: each has a highlight of its own, or both would light
@@ -248,7 +251,19 @@ export function dayHeading(
   t,
   id,
   title,
-  { today, width, closed, folded = closed, onClick, copy = "", icon = null, all, note = [], over = (el, _past) => el },
+  {
+    today,
+    width,
+    label = lookOf(t).faint,
+    closed,
+    folded = closed,
+    onClick,
+    copy = "",
+    icon = null,
+    all,
+    note = [],
+    over = (el, _past) => el,
+  },
 ) {
   const fits = (count) => textPx(`${title} ${count} ${SEE_ALL}`, TEXT) + 2 * GAP + BESIDE + ICON <= width - SIDES_PX;
   const said = note.find(fits) ?? note.at(-1),
@@ -284,7 +299,7 @@ export function dayHeading(
         .child(SEE_ALL),
     );
   return heading(t, id, title, {
-    label: t.muted,
+    label,
     count: whole || shares ? 0 : today,
     closed,
     folded,

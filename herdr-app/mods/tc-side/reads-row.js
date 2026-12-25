@@ -7,7 +7,7 @@ import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { run, shared } from "herdr";
 import { toldKept } from "./shared/tell.js";
 import { SECTION_ICONS } from "./section-icons.js";
-import { GAP, HEADING_BOTTOM, HEADING_TOP, LINE_PX, heading, line } from "./parts.js";
+import { GAP, HEADING_BOTTOM, HEADING_TOP, LINE_PX, SECTION_END, heading, line } from "./parts.js";
 import { READS } from "./shared/docs-page.js";
 import { textButton } from "./shared/buttons.js";
 import { docCard } from "./shared/inbox-cards.js";
@@ -23,7 +23,7 @@ const TITLE = "Reads",
   SAYS = "Docs worth a read when nothing waits on you",
   OPEN = "reads.open",
   SHOWN = 2,
-  UNDER = 8; // Under its last row, or its heading alone, as under the Inbox's other parts.
+  UNDER = SECTION_END; // Under its last row, or its heading alone, as under the Inbox's other parts.
 export const READS_FOLD = "reads";
 export const READS_PX = HEADING_TOP + ROW + HEADING_BOTTOM + UNDER;
 
@@ -104,7 +104,7 @@ export class ReadsRow {
         .overflow_hidden()
         .child(
           heading(t, "reads", TITLE, {
-            label: t.muted,
+            label: lookOf(t).faint,
             closed: !open,
             onClick: flip,
             icon: SECTION_ICONS.reads,

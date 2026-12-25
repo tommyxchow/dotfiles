@@ -301,18 +301,29 @@ test("the line under Spaces drags it taller or shorter, saved once it's let go",
     find(draw(), "sheet-spaces-part").handlers.on_window_mouse_move({ position: { x: 0, y }, pressed_button }, cx);
   grip().handlers.on_mouse_down({ position: { x: 0, y: 500 } }, cx);
   move(400);
-  assert.equal(most(), 227 - 50, "where the pointer is, in the layout's px");
+  assert.equal(most(), 235 - 50, "where the pointer is, in the layout's px");
   assert.equal(saved(), undefined, "saving draws every panel, so not on each step");
   move(-900);
   assert.equal(most(), 63, "never up to its heading, which would look folded");
   move(440);
   find(draw(), "sheet-spaces-part").handlers.on_window_mouse_up({}, cx);
-  assert.deepEqual(saved(), { cap: 197 });
+  assert.deepEqual(saved(), { cap: 205 });
   move(100);
-  assert.equal(most(), 197, "let go");
+  assert.equal(most(), 205, "let go");
   press();
   over();
   assert.equal(grip(), null, "folded there is nothing to give room to");
+});
+
+test("open, Spaces has a line under it where the dragged one lies, and folded away it has none", async () => {
+  const lines = async (more) => {
+    const { draw } = await spacesPart({ spaces: 3, ...more });
+    return findAll(draw(), (el) => style(el, "h") === 1 && style(el, "bg") === theme().border).map((el) =>
+      style(el, "bottom"),
+    );
+  };
+  assert.deepEqual(await lines({}), [0]);
+  assert.deepEqual(await lines({ width: 48 }), []);
 });
 
 test("a double click on the line under Spaces gives it its rows' height again, and one held on to is still a drag", async () => {

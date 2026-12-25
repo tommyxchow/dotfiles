@@ -294,7 +294,7 @@ Most are from Herdr, my desktop app for agent sessions: Docs is its doc reader, 
 - **Won:** 363, a mix of all three. From A, what you press floats and what you read lies flat. From C, one light that says how things stand. From B, a sidebar that rests until something needs me.
 - **Lost:** any one of them alone, and glass everywhere, which makes words harder to read.
 - **Why:** "a hybrid mashup best of all worlds solution", and "i like the quiet style still for the minimalism too".
-- **Built so far** (12/25): no lines between the sidebar's sections, names there a step dimmer unless they need me, and one lighter material with a clearer edge and a deeper shadow for all that floats. The light, the sidebar as a panel and the tabs in one capsule aren't built.
+- **Built so far** (12/25): a thin line only between the sidebar's sections, names there all of one brightness, and one lighter material with a clearer edge and a deeper shadow for all that floats. The light, the sidebar as a panel and the tabs in one capsule aren't built.
 - **Source:** 12/25, `new-look`. Being built.
 
 ## Character and motion

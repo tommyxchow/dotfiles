@@ -11,6 +11,7 @@ import {
   GAP,
   HEADING_BOTTOM,
   HEADING_TOP,
+  SECTION_END,
   INDENT_PX,
   SIDES_PX,
   dayHeading,
@@ -38,6 +39,7 @@ import { pickedOf, shippedAs } from "./shared/stories.js";
 import { CUSTOM } from "./shared/custom.js";
 import { capital, toldIn } from "./shared/decision.js";
 import { day } from "./shared/format.js";
+import { sectionLine } from "./shared/gaps.js";
 import {
   ActivityLog,
   ChatCopy,
@@ -96,8 +98,8 @@ import { takeOver } from "./shared/carry-on.js";
 
 // From an Activity row's title to how much more its session did: about a space, so it reads as the title's.
 const COUNT_GAP = 5;
-// The space over a section's heading, which its measured height leaves out: enough to tell where one ends with no line between them.
-const SECTION_TOP = 11 + HEADING_TOP;
+// As tall as the line is, among the rows, whose list starts 8px in.
+const lineOver = (id, line) => div().id(`rule-${id}`).relative().flex_none().h(1).mx(-8).mt(SECTION_END).child(line);
 const ACTIVITY = "Activity";
 const isFolded = (id) => localStorage.getItem(`${id}.folded`) === "true";
 const hides = (id) => CUSTOM.hide.sidebar.includes(id);
@@ -361,8 +363,9 @@ export class Sections {
         first = alone && !i,
         fits = roomFor(rows, width);
       return [
-        heading(t, id, name, { label: t.muted, count: rows.length, icon: SECTION_ICONS[id] })
-          .mt(first ? 0 : SECTION_TOP)
+        ...(first ? [] : [lineOver(id, sectionLine(t).left(16).right(16))]),
+        heading(t, id, name, { label: t.foreground, count: rows.length, icon: SECTION_ICONS[id] })
+          .mt(first ? 0 : HEADING_TOP)
           .mb(HEADING_BOTTOM),
         ...shown.map((row) => this.loosely(t, row, fits, width)),
         ...(more ? [this.moreRow(t, id, more)] : []),
@@ -911,8 +914,9 @@ export class Sections {
         this.heading(t, id, count, folded, live ? (cx) => this.top.press(id, cx) : null, "-top", live, says),
     });
     return [
-      this.lay(id, `heading ${id}`, this.heading(t, id, count, folded, press).mt(SECTION_TOP).mb(HEADING_BOTTOM), {
-        margin: SECTION_TOP + HEADING_BOTTOM,
+      this.lay(id, `rule ${id}`, lineOver(id, sectionLine(t)), { margin: SECTION_END, tall: 1 }),
+      this.lay(id, `heading ${id}`, this.heading(t, id, count, folded, press).mt(HEADING_TOP).mb(HEADING_BOTTOM), {
+        margin: HEADING_TOP + HEADING_BOTTOM,
         heading: true,
         tall: ROW,
       }),
@@ -950,7 +954,7 @@ export class Sections {
           closed || copy ? (this.saying(id).rows ?? []).filter((row) => isCloud(row) && waitsOnYou(row)).length : 0,
         counts = needs ? { count: needs, color: t.foreground, dot: true } : { count };
       return heading(t, id, name, {
-        label: t.muted,
+        label: t.foreground,
         ...counts,
         closed,
         folded,
@@ -964,6 +968,7 @@ export class Sections {
     return dayHeading(t, id, ACTIVITY, {
       today: count,
       width: this.width,
+      label: t.foreground,
       closed,
       folded,
       onClick,
@@ -1050,8 +1055,10 @@ export class Sections {
       .id("sections-below")
       .flex_none()
       .px(8)
+      .relative()
       .pt(HEADING_TOP + 1)
       .pb(HEADING_TOP)
+      .child(sectionLine(t).top(0))
       .children(
         headings.map((id) =>
           this.heading(

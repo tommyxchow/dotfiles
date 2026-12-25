@@ -5601,6 +5601,33 @@ const strip = (root) => {
   };
 };
 
+test("a line parts each section from the one over it, and never the groups inside one", async () => {
+  const drawn = (draw) => findAll(draw(), (el) => style(el, "h") === 1 && style(el, "bg") === theme().border).length;
+  const { draw } = await sidebar(480, UNDER),
+    sections = kids(find(draw(), "sheet-agents")).filter((el) => /^section-/.test(el.elementId ?? ""));
+  assert.equal(sections.length, 2);
+  assert.equal(drawn(draw), 2);
+  // With no gaps the Inbox has one over it too, which goes on from the pane beside it.
+  for (const gaps of [true, false]) {
+    const page = await sidebar(480, UNDER, "inbox");
+    host.state.layoutOptions = { pane_gaps: gaps };
+    assert.equal(drawn(page.draw), gaps ? 1 : 2, gaps ? "gaps" : "no gaps");
+  }
+});
+
+test("the held heading keeps the line of the section that's coming in, right to where the strip ends", async () => {
+  const { headingAt, TOP } = await loadMod("tc-side/top-heading.js"),
+    spots = [
+      { id: "agents", at: 0 },
+      { id: "cloud", at: 300 },
+    ],
+    line = (y) => headingAt(spots, y).line;
+  assert.deepEqual(
+    [line(0), line(200), line(300 - TOP), line(290), line(300), line(400)],
+    [false, false, true, true, false, false],
+  );
+});
+
 test("a press on what the held heading covers opens no row", async () => {
   const { lay } = await short(300),
     press = (y, at) => {

@@ -64,6 +64,7 @@ const NOT_ALONE = {
   "Light, PageEdge": "the light and the edge on the board, each as a page's own view",
   PageRow: "the row over a page, drawn as the page's own",
   enlarges: "over a picture, only while a pointer is on it",
+  sectionLine: "between two of the sidebar's sections, which goes by the window's layout",
   scrollBar: "there only while a pointer is on what scrolls, and in a card taller than one gets",
   flare: "there only as something that failed comes in",
 };

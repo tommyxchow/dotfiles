@@ -66,6 +66,7 @@ import {
   HOLDING,
   LINE_PX,
   LIST_END,
+  SECTION_END,
   headMark,
   heading,
   isHq,
@@ -99,7 +100,7 @@ import {
 import { figures } from "./shared/figures.js";
 import { BETWEEN, CELL, FOOT_UNDER, GLYPH, GROUP } from "./shared/folded.js";
 import { count } from "./shared/format.js";
-import { lineInset } from "./shared/gaps.js";
+import { lineInset, sectionLine } from "./shared/gaps.js";
 import { LOOSE, NEEDS, STOPPED, TAB_AGENTS, TAB_ASKS, TO_SEND, WORK, onHome } from "./shared/home-data.js";
 import { SETTLED } from "./shared/asked-settled.js";
 import { STARTED, TURNS } from "./shared/request-do.js";
@@ -125,6 +126,8 @@ import { pretty } from "./shared/pretty.js";
 // padding on the list, scrolling to the last row would stop short of it.
 // Spaces folded to its heading has no rows, so its part holds it.
 const UNREAD_MS = 5000; // How long the log may take to be read before what goes by it is told without.
+// The same under Spaces, over the line that parts it from Agents.
+const SPACES_END = SECTION_END;
 /** @type {Transition} */
 const SKY_GOES = { duration: 480, easing: "ease-out" }; // How the sky over the hills takes the room a shorter list leaves, or gives it back.
 // Folded, each space has what's between two under it, the last one too, and so has the Inbox's cell over them.
@@ -481,7 +484,7 @@ export default class SheetSide extends View {
     return h_flex()
       .gap(6)
       .items_center()
-      .child(div().text_color(t.muted).child("Agents"))
+      .child(div().text_color(t.foreground).child("Agents"))
       .when(total > 0, (el) => el.child(div().text_color(t.dim).opacity(0.8).child(figures(total, TEXT))))
       .when(needs > 0, (el) =>
         el.child(rowMark(t, "blocked")).child(
@@ -529,6 +532,7 @@ export default class SheetSide extends View {
         .children(
           headMark(t, `arrow-${this.part}`, !closed, {
             icon: SECTION_ICONS[this.part],
+            words: t.foreground,
             press,
             says: this.part === "spaces" ? "Spaces" : "Agents",
           }),
@@ -695,12 +699,12 @@ export default class SheetSide extends View {
       ? this.rowKeys.length
         ? this.overSpaces() + this.rowsTall() + UNDER
         : 0
-      : HEADING + this.rowsTall() + LIST_END + 1;
-  } // The 1 is where the grip shows its line.
+      : HEADING + this.rowsTall() + SPACES_END + 1;
+  } // The 1 is the line under it.
   // How tall Spaces is on the screen, for the list under it. `split.spaces` is how tall it is open, folded or not.
   spacesShown() {
     const { spaces, shut } = this.split;
-    return !spaces ? 0 : shut ? HEADING + LIST_END + 1 : Math.min(spaces, this.split.spacesMost());
+    return !spaces ? 0 : shut ? HEADING + SPACES_END + 1 : Math.min(spaces, this.split.spacesMost());
   }
   measured(cx, soon = false) {
     const tall = this.spacesTall();
@@ -728,7 +732,7 @@ export default class SheetSide extends View {
       .absolute()
       .left(0)
       .right(0)
-      .bottom(1)
+      .bottom(0)
       .h(GRIP)
       .cursor_row_resize()
       .on_hover(this.motion.hovering(id))
@@ -811,7 +815,7 @@ export default class SheetSide extends View {
     // Past its room the list scrolls, and its last row holds the space over the line, so a cut list runs right down to it. Folded
     // there's no line, only the gap to the next group, which stays.
     if (this.spaces.alone || (narrow && !this.rowKeys.length)) return div();
-    const end = narrow ? UNDER : LIST_END,
+    const end = narrow ? UNDER : SPACES_END,
       keys = this.rowKeys,
       most = this.split.spacesMost(),
       cut = !folded && !folds && this.spacesTall() > most + 1;
@@ -825,6 +829,7 @@ export default class SheetSide extends View {
         .max_h(most)
         .pb((narrow || !cut ? end : 0) + (narrow ? 0 : 1))
         .when(narrow, (el) => el.pt(this.overSpaces()))
+        .when(!narrow, (el) => el.child(sectionLine(t).bottom(0)))
         .text_size(TEXT)
         // The part's box, for a space's menu to stay inside; the pointer crosses it to reach a row.
         .on_mouse_move((e) => {
@@ -841,7 +846,7 @@ export default class SheetSide extends View {
               t,
               h_flex()
                 .gap(6)
-                .child(div().text_color(t.muted).child("Spaces"))
+                .child(div().text_color(t.foreground).child("Spaces"))
                 .when(folded, (el) => el.child(figures(allSpaces.length, TEXT))),
               this.headingButton(
                 t,
@@ -885,9 +890,12 @@ export default class SheetSide extends View {
                         .id(`space-fit-${keys[i]}`)
                         .w_full()
                         .flex_none()
-                        .when(last(i), (el) => el.pb(LIST_END))
+                        .when(last(i), (el) => el.pb(SPACES_END))
                         .on_size_change((size, cx) => {
-                          this.rowHeights.set(keys[i], size.height / (settings().zoom ?? 1) - (last(i) ? LIST_END : 0));
+                          this.rowHeights.set(
+                            keys[i],
+                            size.height / (settings().zoom ?? 1) - (last(i) ? SPACES_END : 0),
+                          );
                           this.measured(cx);
                         })
                         .child(row),
@@ -1044,7 +1052,7 @@ export default class SheetSide extends View {
         .right(8)
         .child(
           heading(t, "hills", "Hills", {
-            label: t.muted,
+            label: t.foreground,
             closed: true,
             icon: SECTION_ICONS.hills,
             onClick: (cx) => this.sections.foldTown(cx),

@@ -681,7 +681,15 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   On 12/25 the sidebar's lines went in both (363, "a hybrid mashup best of all
   worlds solution"): space already says where a section ends, and every
   distance is what it was. A list that goes on under a heading or past its end
-  fades there. To have them back, revert the commit that took them out.
+  fades there.
+  Two hours later the lines between the sections came back, "It blends a bit too
+  much, it doesn't feel separate sections": Cloud read as one more group of
+  Agents. So space parts what's inside a section, and a line parts the sections:
+  Inbox, Agents, Cloud, Spaces, Unpushed and Activity, and the headings held at
+  the bottom. There's about twice as much room between two of them as between
+  Working and Finished, and a section's name is brighter than a group's, which
+  Decided and Reads in the Inbox are too. The foot still has no line, since the
+  hills end there. Don't take these out again for being lines.
 - **A session alone in its tab has one row over it, not two (2026-12-24).** The
   strip under the tabs had the same icon, name, mark and × as the open tab. Now
   only the panes of a split have it (`lone` in `make-layout.mjs`), and the
