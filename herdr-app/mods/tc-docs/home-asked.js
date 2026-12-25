@@ -1,70 +1,41 @@
 // Your requests: what you asked for, with where each stands and what came of it, so nothing you asked is lost track of. HQ or the session
 // you asked keeps it, with one command for each change (`activity ask`, bin/activity.mjs). With none kept the section isn't there.
 // What waits for you leads it, but for what a card at the top of Home asks already (`requests` in home-page.js). Then comes what changed since you last looked, what's still open, and what was finished today. Every row does the
-// same when it's pressed: it unfolds, with what you said and when, all that came of it, and a button for each place it can take you.
+// same when it's pressed: it unfolds, with what you said and when, all that came of it, and a button for each place it can take you (asked-one.js).
 
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { window } from "herdr";
-import { ASK_LINKS_MOST } from "./shared/activity.js";
 import { figures } from "./shared/figures.js";
-import { fileOf, linkName, running } from "./shared/activity-view.js";
+import { running } from "./shared/activity-view.js";
 import { hung, textButton } from "./shared/buttons.js";
-import { clock, day, dayAt, daysAgo } from "./shared/format.js";
-import { called, isHq } from "./shared/hq.js";
-import { LETTER } from "./shared/choice-letter.js";
+import { day, daysAgo } from "./shared/format.js";
 import { drawnPx, textPx, wordLines } from "./shared/lines.js";
-import { capital } from "./shared/decision.js";
-import { linkTip } from "./shared/link-says.js";
-import { PICTURE, linkLabels } from "./shared/request-links.js";
-import { isOut, outArrow, outAtEnd } from "./shared/outward.js";
-import { sentences } from "./shared/gist.js";
-import { named, namedLines, namedPx } from "./shared/session-line.js";
+import { named, namedPx } from "./shared/session-line.js";
 import { ROW, TEXT } from "./shared/look.js";
 import { foldArrow, shy } from "./shared/motion.js";
 import { headColor, stateMark } from "./shared/work-states.js";
-import { inProject, placeOf, projectOf } from "./shared/projects.js";
+import { placeOf } from "./shared/projects.js";
 import { rowsIn } from "./shared/row-views.js";
 import { tipOn } from "./shared/tip.js";
 import { isWorkedOn } from "./shared/at-work.js";
 import { askGroup } from "./shared/today.js";
-import {
-  DID,
-  NOT_NEEDED,
-  NOT_NOW,
-  TURNS,
-  checkSays,
-  isChecked,
-  isPutAway,
-  isStarted,
-  mayOpen,
-  missedSays,
-  start,
-  startOf,
-} from "./shared/request-do.js";
-import { pasted, stepList } from "./shared/request-parts.js";
-import { draftOf, notesOut } from "./shared/request-notes.js";
+import { isPutAway } from "./shared/request-do.js";
 import { staysShut } from "./shared/stays-shut.js";
-import { PEEK, forget, peek, pictureOf } from "./asked-pictures.js";
-import { docLink } from "./docs.js";
-import { NEW, goTo, heading, pressable, reaching, section, unreadDot } from "./home-parts.js";
+import {
+  BUTTONS_GAP,
+  LINE,
+  MEDIUM,
+  STANDS,
+  WHOLE,
+  isWritten,
+  knownIn,
+  oneOf,
+  sinceOf,
+  standsNow,
+} from "./asked-one.js";
+import { NEW, heading, pressable, reaching, section, unreadDot } from "./home-parts.js";
 import { LEAD, REACH } from "./home-style.js";
-import { dressedAs, wornIn } from "./shared/who.js";
-
-// Where an ask can stand, the ones still open first and in the order they matter: its mark, as every session's
-// (work-states.js), what the row says, and `came`, how it says when it came to stand there.
-const STANDS = new Map(
-  Object.entries({
-    "needs-you": { mark: "blocked", says: "Needs you", came: "waiting for you since" },
-    working: { mark: "working", says: "Being worked on", came: "being worked on since" },
-    next: { mark: "next", says: "Not started", came: "not started since" },
-    live: { mark: "shipped", says: "Live", came: "live since" },
-    done: { mark: "done", says: "Done", came: "done at" },
-    answered: { mark: "done", says: "Answered", came: "answered at" },
-    "not-doing": { says: "Not doing", came: "turned down at" },
-  }),
-);
-const ORDER = [...STANDS.keys()];
 
 // A look lasts while Home is on screen in the window you're using, and going to a session and back within this is still
 // the same one. So what's new stays marked until you've been away.
@@ -260,83 +231,14 @@ function tidy(list, groups) {
   for (const number of [...list.open]) if (!seen.has(number)) list.turn(number, false);
 }
 
-// Since when a row stands where it does, or for one that isn't started when you asked, which is what its edge says.
-const sinceOf = ({ stands, asked, went }) => (stands === "next" ? asked : went);
-// "Asked yesterday at 9:12pm, live since 1:52am", in two halves, since the second goes under the first where both don't fit. What the row's
-// edge says already isn't said again, so a time of today is only there, and an older one, whose edge has just the day, has its clock here.
-function datesOf(ask) {
-  const { stands, asked: from, went } = ask,
-    says = `Asked ${dayAt(from)}`,
-    { came } = STANDS.get(stands),
-    isToday = daysAgo(sinceOf(ask), Date.now()) <= 0;
-  if (stands === "next" || !(went - from > 60_000)) return isToday ? [] : [says];
-  if (isToday) return [says];
-  const sameDay = daysAgo(went, from) === 0;
-  return [says, `${sameDay ? came : came.replace(/ at$/, "")} ${sameDay ? clock(went) : dayAt(went)}`];
-}
-
-// What you typed for one, once it's sent, and what's left of it where it can't be any more.
-const WROTE = "You wrote",
-  TYPED_MOST = 4,
-  WAITS = "You wrote, and it hasn't gone yet",
-  UNSENT = "You wrote this and didn't send it";
-const NAME = "Your requests",
-  SAYS = "What you asked for in chat, where it stands, and what came of it";
 const MARK = 14,
   GAP = 10,
-  LINE = 20,
   PAD = 4, // Over and under a row, which makes it as tall as every other list's.
   APART = 8, // Between two groups.
-  COPIED_MS = 2000,
-  WHOLE = Infinity, // As many lines as it takes.
-  BUTTON_MOST = 220,
-  BUTTONS_GAP = 8,
   // As wide as the longest time, so the names beside them end in one line too.
   WHEN = textPx("12:00pm", TEXT),
   WHOM_MOST = 220, // Of who has it, or what it waits on. What's cut there is said whole once the row is open.
-  WHOM_AT = 440, // With less room than this for a row's words, that waits for a press too.
-  READS = 520, // About 75 letters, the longest line that's easy to read.
-  READS_LEAST = 260, // Narrower than this beside a picture, the words go over it.
-  BESIDE = 24,
-  SAID_MOST = 8, // Of your own words. A dictated ask is three to six.
-  NARROW_LETTER = 4, // Narrower than a letter is on average in any text.
-  LINES_MOST = 4, // What came of one shows whole up to here, which the longest so far (12/24) needs beside a picture in a narrow pane.
-  MEDIUM = 1.06; // How much wider a new one's title is than the weight the lines are measured in.
-
-// What came of it, each sentence from a line of its own, in the lines it takes, and whether that's all of it. Every line is as far from the
-// next, or one that starts a sentence reads as further away than one that wraps.
-function cameOf(more, room, whole, most = LINES_MOST) {
-  const all = sentences(more).map((one) => wordLines(one, LEAD, room, WHOLE));
-  if (whole || all.flat().length <= most) return { paragraphs: all, all: true };
-  const shown = [];
-  for (const lines of all) {
-    if (shown.flat().length + lines.length > most) break;
-    shown.push(lines);
-  }
-  return { paragraphs: shown.length ? shown : [wordLines(sentences(more)[0], LEAD, room, most)], all: false };
-}
-
-// What you said with your own breaks kept, and whether that's all of it: the first lines as they're cut, or each paragraph whole, which Herdr
-// wraps by itself. Finding where each line of a long one ends takes most of what a draw may, so only what can show is measured.
-function saidOf(said, room, whole) {
-  const all = said
-    .split("\n")
-    .map((one) => one.trim())
-    .filter(Boolean);
-  if (whole) return { lines: all, all: true };
-  const most = Math.ceil(((SAID_MOST + 1) * room) / NARROW_LETTER),
-    lines = [];
-  let isCut = false;
-  for (const one of all) {
-    if (lines.length > SAID_MOST) break;
-    lines.push(...wordLines(one.slice(0, most), LEAD, room, SAID_MOST + 1 - lines.length));
-    if (one.length > most) isCut = true;
-  }
-  if (!isCut && lines.length <= SAID_MOST) return { lines, all: true };
-  const shown = lines.slice(0, SAID_MOST),
-    last = shown.pop().replace(/[\s,.;:…]+$/, "");
-  return { lines: [...shown, ...wordLines(`${last}…`, LEAD, room, 1)], all: false };
-}
+  WHOM_AT = 440; // With less room than this for a row's words, that waits for a press too.
 
 // `whole` is the list's own theme and motion. What a press on "20 more" adds has a view for each row, which `t` is then for: with 80 of
 // them every move of the pointer drew them all, for 19 ms.
@@ -371,36 +273,16 @@ function drawn(whole, view, cx, rows = null) {
     groups = askedIn(asks, by, at.rows.asked, list.hand);
   tidy(list, groups);
   list.sends = new Map();
-  const isWritten = (ask) =>
-    ask.stands === "needs-you" && !ask.settled && list.open.has(ask.number) && !isPutAway(ask) && !list.hand.shuts.size;
   view.notes.look(
-    groups.flatMap(({ shown }) => shown.filter(isWritten)),
+    list.hand.shuts.size ? [] : groups.flatMap(({ shown }) => shown.filter((ask) => isWritten(ask, list))),
     cx,
   );
-  // What a link is called, by the page's own rule for docs. Only the docs whose paths are as long are compared, since each unfolded row asks again in every draw.
-  const known = (link) => {
-    if (/^https?:/i.test(link)) return { name: linkName(link) };
-    const file = fileOf(link),
-      near = view.docs?.filter(({ path }) => path.length === file.length) ?? [],
-      path = docLink(
-        file,
-        file,
-        near.map((doc) => doc.path),
-      ),
-      doc = path && near.find((one) => one.path === path);
-    return { name: doc?.title ?? linkName(file) };
-  };
-  const sizes = [];
+  const known = knownIn(view.docs),
+    sizes = [];
   // What a row says while it's shut, and how much room that leaves its words.
   const factsOf = (ask) => {
-    const gone = ask.settled,
-      isAway = !gone && isPutAway(ask),
-      isYours = ask.stands === "needs-you" && !isAway,
-      check = !gone && isChecked(ask) ? (view.needs?.checks?.[ask.number] ?? {}) : null, // You did your part.
-      isNew = looked.isNew(ask),
-      its = sessions.get(ask.by),
-      project = projectOf({ name: ask.by }),
-      whom = ask.stands === "working" && ask.by && !check ? called(ask.by, its?.address) : null, // The only ones that say who.
+    const now = standsNow(ask, view, sessions),
+      { isYours, isAway, isNews, project, who, has } = now,
       // What its heading doesn't say.
       tail = [
         isYours && !project && placeOf(null),
@@ -410,496 +292,30 @@ function drawn(whole, view, cx, rows = null) {
           STANDS.get(ask.stands).says,
         isAway && "Put away",
       ].filter(Boolean),
-      waits =
-        ask.stands === "next" &&
-        ask.questions?.length > 0 &&
-        `after question${ask.questions.length > 1 ? "s" : ""} ${ask.questions.join(" and ")}`,
-      where = inProject(project),
-      who = whom
-        ? [
-            {
-              name: whom,
-              app:
-                dressedAs(its?.program, its?.address) ?? wornIn(view.log.apps?.names.get(ask.by.toLowerCase()), ask.by),
-            },
-          ]
-        : [],
-      has = check ? checkSays(check) : whom ? [whom, where].filter(Boolean).join(" ") : waits && capital(waits),
       // At the edge too, right before since when.
       fits = has && words >= WHOM_AT,
       hasPx = fits ? Math.min(WHOM_MOST, namedPx(has, who)) : 0,
       isWhole = fits && namedPx(has, who) <= WHOM_MOST,
-      when = day(sinceOf(ask)); // At the edge, as when a thing shipped is, till the arrow takes its place.
-    const isNews = looked.isNews(ask),
+      when = day(sinceOf(ask)), // At the edge, as when a thing shipped is, till the arrow takes its place.
       last = Math.max(WHEN, textPx(when, TEXT)),
       ends = tail.reduce((sum, one) => sum + textPx(one, TEXT) + 8, last + 10 + (hasPx ? hasPx + 8 : 0)),
       own = isNews ? (words - ends - NEW - 8) / MEDIUM : words - ends;
-    return {
-      isYours,
-      isAway,
-      check,
-      isNew,
-      isNews,
-      its,
-      project,
-      whom,
-      tail,
-      waits,
-      who,
-      has,
-      hasPx,
-      isWhole,
-      when,
-      last,
-      own,
-    };
+    return { ...now, tail, hasPx, isWhole, when, last, own };
   };
   const row = (ask, t = whole) => {
-    const {
-        isYours,
-        isAway,
-        check,
-        isNew,
-        isNews,
-        its,
-        project,
-        whom,
-        tail,
-        waits,
-        who,
-        has,
-        hasPx,
-        isWhole,
-        when,
-        last,
-        own,
-      } = factsOf(ask),
-      id = `asked-${ask.number}`,
-      gone = ask.settled,
-      open = list.open.has(ask.number),
-      draft = isYours && !gone ? view.notes.wordsOf(ask).replace(/\s+/g, " ") : "",
-      links = ask.links.slice(0, ASK_LINKS_MOST);
-    const press = (cx) => {
-      if (!open) {
-        looked.open(ask);
-        links.forEach(forget);
-      }
-      turn(!open, cx);
-    };
-    // What it says and what you can do with it are over and under its main button, so they fold together.
-    const turn = (on, cx) => {
-      list.turn(ask.number, on);
-      if (on) view.notes.opens(ask);
-      for (const part of [id, `${id}-low`]) t.motion.fold(part, on, cx);
-    };
-    // Nobody is on these two yet, so you can take one off the list yourself.
-    // With `box`, what its note box shows goes along: for a button beside that, and not for one in the menu of a right-click.
-    const settling = (as, box) => (cx) => {
-      // It's drawn in the list from here on, which hasn't seen how tall it is.
-      if (open && isYours) {
-        whole.motion.sizes.set(`${id}-low`, t.motion.sizes.get(`${id}-low`));
-        whole.motion.fold(`${id}-low`, false, cx);
-      }
-      list.settled.settle(ask, as, cx, folds(ask), box);
-      cx.notify();
-    };
-    const undo = (cx) => {
-      if (list.settled.undo(ask, cx) && open && isYours) t.motion.fold(`${id}-low`, true, cx);
-    };
-    // On the page, since the row's own view and its timers go once it's settled or the group folds.
-    const onList = (press) => (t === whole ? press : () => view.onPage(press));
-    const settle = (as) => ({ action: onList(settling(as, view.notes)), inMenu: onList(settling(as, null)) });
-    if (open && isYours) list.sends.set(ask.number, settling("did", view.notes));
-    const drop = { id: `${id}-drop`, label: NOT_NEEDED, ...settle("dropped") },
-      done = { id: `${id}-done`, label: "Mark as done", ...settle("done") },
-      did = { id: `${id}-did`, label: DID, ...settle("did") };
-    const settles = isAway
-      ? [
-          {
-            id: `${id}-back`,
-            label: "Bring back",
-            action: onList((cx) => (list.settled.bringBack(ask), cx.notify())),
-          },
-          drop,
-        ]
-      : isYours
-        ? [did, { id: `${id}-later`, label: NOT_NOW, ...settle("later"), tip: "Back tomorrow" }, drop]
-        : check && check.who === null
-          ? [done] // With nobody there to check it, you can say yourself that it's right.
-          : ask.stands === "next"
-            ? [drop, done]
-            : [];
-    const inMenu = settles.map(({ action, inMenu = action, ...one }) => ({ ...one, action: inMenu }));
-    // `what` is its own words, or a link that isn't opened.
-    const copiesOf = (what) =>
-      onList((cx) => {
-        cx.write_to_clipboard(what);
-        list.copied = `${ask.number} ${what}`;
-        cx.notify();
-        cx.timer.after(COPIED_MS, (cx) => {
-          if (list.copied === `${ask.number} ${what}`) list.copied = null;
-          cx.notify();
-        });
+    const facts = factsOf(ask),
+      { isYours, isNew, isNews, tail, who, has, hasPx, when, last, own } = facts,
+      { id, gone, open, press, settles, inMenu, does, main, behind, under, todos, todoLines, inside } = oneOf(ask, {
+        cx,
+        t,
+        whole,
+        view,
+        words,
+        facts,
+        sessions,
+        known,
+        folds,
       });
-    const isCopied = (what) => list.copied === `${ask.number} ${what}`,
-      copies = copiesOf(ask.copy);
-    // What you do about one that needs you, the likeliest first, as in the Inbox (tc-side/request-rows.js): one press starts it, and then it's
-    // the one that says you did it.
-    const first = isYours && !gone ? startOf(ask) : null,
-      isOn = Boolean(first) && isStarted(ask);
-    const begin = onList((cx) => {
-      start(ask);
-      looked.open(ask);
-      if (!open) turn(true, cx);
-      if (ask.copy) copies(cx);
-      if (first.page) view.follow(first.page, cx);
-      cx.notify();
-      cx.timer.after(TURNS, (cx) => cx.notify());
-    });
-    const wasCopied = isCopied(ask.copy);
-    const steps = () => {
-      const labels = linkLabels(
-          links,
-          links.map((link) => known(link).name),
-        ),
-        own = its && !isHq(its) ? its : null,
-        // With nothing else to press, only HQ knows what it's about.
-        session = own ?? (links.length || ask.copy ? null : [...sessions.values()].find((one) => isHq(one)));
-      return [
-        ...(isOn ? [did] : []),
-        ...(first && !isOn
-          ? [
-              {
-                id: `${id}-start`,
-                label: wasCopied ? "Copied" : first.label,
-                usual: first.label,
-                tip: first.tip,
-                out: Boolean(first.page),
-                action: begin,
-              },
-            ]
-          : []),
-        ...(ask.copy && isOn
-          ? [{ id: `${id}-copy`, label: wasCopied ? "Copied" : "Copy again", usual: "Copy again", action: copies }]
-          : []),
-        ...links.flatMap((link, i) =>
-          link === first?.page && !isOn
-            ? []
-            : [
-                {
-                  id: `${id}-link-${i}`,
-                  label: !mayOpen(link)
-                    ? isCopied(link)
-                      ? "Copied"
-                      : "Copy its address"
-                    : link === first?.page
-                      ? `Open ${linkName(link)}`
-                      : labels[i],
-                  tip: linkTip(t, link),
-                  out: isOut(link) && mayOpen(link),
-                  action: (cx) => (mayOpen(link) ? view.follow(link, cx) : copiesOf(link)(cx)),
-                },
-              ],
-        ),
-        ...(session
-          ? [
-              {
-                id: `${id}-session`,
-                label: own ? "Go to session" : "Go to HQ",
-                tip: own ? `Go to ${whom ?? called(ask.by, own.address)}` : null,
-                action: () => goTo(session.address),
-              },
-            ]
-          : []),
-      ];
-    };
-    const asButton = ({ id, label, usual = null, tip = null, out = false, action }, quiet) =>
-      textButton(id, div().min_w(0).truncate().text_ellipsis_middle().child(label), t, action, null, quiet)
-        .max_w(Math.min(words, BUTTON_MOST + (usual ? 40 : 0)))
-        // As wide while it says "Copied", so what's beside it stays put.
-        .when(Boolean(usual), (e) => e.min_w(textPx(usual, TEXT) + (out ? 40 : 24)).justify_center())
-        .children(out ? [outArrow(t)] : [])
-        .map(tipOn(t, id, tip === label ? null : tip));
-    const all = isYours && !gone ? steps() : [],
-      // Where there's more to press, the session is in the quiet line under it, or it would wrap there by itself.
-      session = all.slice(1).find((one) => one.id === `${id}-session`),
-      does = all.filter((one) => one !== session);
-    // In the place of the buttons, so it's in sight where you pressed one, however short the pane is: what's over it stays as it is till it goes.
-    const taken = () =>
-      h_flex()
-        .id(`${id}-taken`)
-        .w_full()
-        .h(ROW)
-        .gap(BUTTONS_GAP)
-        .items_center()
-        .child(div().min_w(0).truncate().text_color(t.muted).child(ask.says))
-        .children(
-          ask.leaves
-            ? []
-            : [textButton(`${id}-undo`, "Undo", t, undo).on_hover((over) => list.settled.rests(ask, over))],
-        );
-    // Your words, to read over while you can still take them back.
-    const typedLines = gone && ask.typed ? ask.typed.split("\n") : [],
-      typed = typedLines.slice(0, TYPED_MOST).map((line, i) =>
-        div()
-          .id(`${id}-typed-${i}`)
-          .max_w(READS)
-          .line_height(`${LINE}px`)
-          .text_size(LEAD)
-          .text_color(t.muted)
-          .child(`${line || "\u00a0"}${i === TYPED_MOST - 1 && typedLines.length > TYPED_MOST ? " …" : ""}`),
-      );
-    // The likeliest is there with the row shut too.
-    const main = () =>
-      h_flex()
-        .w_full()
-        .flex_wrap()
-        .gap(BUTTONS_GAP)
-        .pt(BUTTONS_GAP)
-        .pb(4)
-        .children((open ? does : does.slice(0, 1)).map((one, i) => asButton(one, i > 0)))
-        .children(
-          // It goes only from its box, which a press on the row opens.
-          draft && !open
-            ? [
-                h_flex()
-                  .id(`${id}-draft`)
-                  .relative()
-                  .top(1) // The button beside it has its words this much lower.
-                  .h(ROW)
-                  .flex_1()
-                  .min_w(0)
-                  .items_center()
-                  .child(div().min_w(0).truncate().text_color(t.muted).child(`Unsent note: ${draft}`)),
-              ]
-            : [],
-        );
-    const rest = () =>
-      h_flex()
-        .flex_wrap()
-        .gap(BUTTONS_GAP)
-        .pb(4)
-        .children(
-          [...settles, session]
-            .filter((one) => one && !(isOn && one === did))
-            .map((one, i) => (i ? asButton(one, true) : hung(asButton(one, true)))),
-        );
-    // As tall as a question's, and as wide as what's over it.
-    const noteBox = () =>
-      view.notes
-        .box(t, id, ask, onList, {
-          padX: 8,
-          padY: (ROW - 2 - LINE) / 2,
-          gap: 10,
-          line: LINE,
-          mark: LETTER.box,
-        })
-        .max_w(READS)
-        .mt(4)
-        .mb(4);
-    const written = () => {
-      const { note } = ask,
-        said = [
-          ...notesOut()
-            .filter(({ number }) => number === ask.number)
-            .map(({ words }) => [WAITS, words]),
-          ...(note ? [[WROTE, note.words]] : []),
-          ...(!isYours && draftOf(ask.number) ? [[UNSENT, draftOf(ask.number)]] : []),
-        ];
-      return said.map(([says, words], i) =>
-        v_flex()
-          .id(`${id}-wrote-${i}`)
-          .pt(8)
-          .max_w(READS)
-          .line_height(`${LINE}px`)
-          .child(div().text_color(t.dim).child(says))
-          .children(
-            words.split("\n").map((line) =>
-              div()
-                .text_size(LEAD)
-                .text_color(t.muted)
-                .child(line || "\u00a0"),
-            ),
-          ),
-      );
-    };
-    const buttons = (shown) => {
-      if (isYours) return []; // They're under it, in sight with the row shut too.
-      const found = links.map(known),
-        labels = linkLabels(
-          links,
-          found.map(({ name }) => name),
-        );
-      const own = its && !isHq(its) ? its : null; // HQ keeps this list, and has nothing more to say about it.
-      const to = links.flatMap((link, i) => {
-        if (link === shown) return []; // It's in sight.
-        const name = `${id}-link-${i}`,
-          says = linkTip(t, link),
-          opens = !ask.did || mayOpen(link), // The same as while it needed you.
-          out = isOut(link) && opens;
-        const button = textButton(
-          name,
-          div()
-            .min_w(0)
-            .truncate()
-            .text_ellipsis_middle()
-            .child(opens ? labels[i] : "Copy its address"),
-          t,
-          (cx) => (opens ? view.follow(link, cx) : cx.write_to_clipboard(link)),
-          null,
-          true,
-        )
-          .max_w(Math.min(words, BUTTON_MOST))
-          .children(out ? [outArrow(t)] : [])
-          .map(tipOn(t, name, says));
-        return [{ button, out }];
-      });
-      const here = to.filter(({ out }) => !out),
-        away = to.filter(({ out }) => out),
-        leaves = away.map(({ button }) => button);
-      const stays = [
-        ...(ask.copy
-          ? [
-              // As wide as "Copied", so what's beside it stays put.
-              textButton(`${id}-copy`, isCopied(ask.copy) ? "Copied" : "Copy", t, copies)
-                .min_w(textPx("Copied", TEXT) * MEDIUM + 22)
-                .justify_center(),
-            ]
-          : []),
-        ...here.map(({ button }) => button),
-        ...(own
-          ? [
-              textButton(`${id}-session`, "Go to session", t, () => goTo(own.address), null, true).map(
-                tipOn(t, `${id}-session`, `Go to ${whom ?? called(ask.by, own.address)}`),
-              ),
-            ]
-          : []),
-      ];
-      // First on the row with no fill, its words start where the row's do.
-      const near = [
-          ...stays,
-          ...settles.filter((one) => isAway || one !== settles[1]).map((one) => asButton(one, true)),
-        ],
-        lead = near.length ? near : leaves;
-      if (lead.length && !ask.copy) lead[0] = hung(lead[0]);
-      return outAtEnd(near, leaves, BUTTONS_GAP, BUTTONS_GAP);
-    };
-    // What came of it is what you opened the row for, so that's the bright part and your own words step back.
-    // What came of one starts with the line that matters. What you have to do is all of it.
-    const cameLines = ({ paragraphs }, bright) =>
-      paragraphs.flatMap((lines, i) =>
-        lines.map((line) =>
-          div()
-            .h(LINE)
-            .line_height(`${LINE}px`)
-            .whitespace_nowrap()
-            .text_size(LEAD)
-            .text_color(gone ? t.dim : bright && (!i || isYours) ? t.foreground : t.muted)
-            .child(line),
-        ),
-      );
-    // The lines of it past the first `from`, which a row that needs you shows closed too.
-    const more = missedSays(ask);
-    const showAll = (name) =>
-      h_flex().child(hung(textButton(`${id}-${name}`, "Show all", t, () => list.all(ask.number), null, true)));
-    // `cut` is whether what's over it, your own words, isn't all there either, since one press shows all of both.
-    const came = (room, { from = 0, cut = false } = {}) => {
-      const it = cameOf(more, room, list.whole.has(ask.number));
-      return [...cameLines(it, true).slice(from), ...(it.all && !cut ? [] : [showAll("all")])];
-    };
-    const yourWords = ({ lines }, room) =>
-      v_flex()
-        .id(`${id}-said`)
-        .w(room)
-        .line_height(`${LINE}px`)
-        .child(
-          div()
-            .text_color(t.dim)
-            .child(`You said ${dayAt(ask.asked)}`),
-        )
-        .children(lines.map((line) => div().text_size(LEAD).text_color(t.foreground).child(line)));
-    // On one that needs you they come after its buttons, or opening it would push down the one you're about to press.
-    const yoursUnder = () => {
-      const your = saidOf(ask.said, todoRoom, list.whole.has(ask.number));
-      return v_flex()
-        .pt(4)
-        .pb(8)
-        .child(yourWords(your, todoRoom))
-        .children(your.all ? [] : [showAll("said-all")]);
-    };
-    // What you have to do never waits for a press.
-    const todoRoom = Math.min(READS, words),
-      todo = isYours && more ? cameOf(more, todoRoom, false, 2) : { paragraphs: [] },
-      todos = todo.paragraphs.flat();
-    const inside = () => {
-      const picture = links.find((link) => PICTURE.test(link)),
-        found = picture && pictureOf(picture, cx),
-        shown = found === null ? undefined : picture, // One that can't be drawn keeps its button.
-        beside = Boolean(shown) && words - PEEK - BESIDE >= READS_LEAST,
-        room = Math.min(READS, beside ? words - PEEK - BESIDE : words),
-        all = gone ? [] : buttons(shown),
-        your = ask.said && !isYours ? saidOf(ask.said, room, list.whole.has(ask.number)) : null,
-        cut = Boolean(your) && !your.all,
-        hasCome = Boolean(ask.more) && !isYours,
-        // Over your words is when you said them.
-        dates = [...datesOf(ask).slice(ask.said ? 1 : 0), ...(has && !isWhole ? [waits || `with ${has}`] : [])],
-        said = dates.length || ask.said || ask.more || all.length || shown ? dates : [`Asked ${dayAt(ask.asked)}`], // So a press always shows something.
-        line = capital(said.join(", ")),
-        see = shown && peek(t, `${id}-picture`, shown, found);
-      return [
-        ...(todos.length ? came(todoRoom, { from: todos.length }) : []),
-        // Once you've settled it these are behind you, and quieter than what its line says.
-        ...[
-          isYours && ask.steps && stepList(t, id, ask.steps, { tall: LINE, size: LEAD }),
-          isYours && ask.copy && pasted(t, id, ask.copy, { tall: LINE }),
-        ].flatMap((el) => (el ? [el.max_w(READS).when(Boolean(gone), (e) => e.opacity(0.5))] : [])),
-        h_flex()
-          .items_start()
-          .gap(BESIDE)
-          .pt(isYours ? 6 : 4)
-          .pb(4)
-          .child(
-            v_flex()
-              .flex_1()
-              .min_w(0)
-              .children(your ? [yourWords(your, room)] : [])
-              .children(cut && !hasCome ? [showAll("said-all")] : [])
-              .children(
-                hasCome
-                  ? [
-                      v_flex()
-                        .when(Boolean(your), (e) => e.pt(8))
-                        .children(came(room, { cut })),
-                    ]
-                  : [],
-              )
-              .when(said.length > 0, (e) =>
-                e.child(
-                  v_flex()
-                    .when(hasCome || Boolean(your), (e) => e.pt(8))
-                    .line_height(`${LINE}px`)
-                    .text_color(t.dim)
-                    .children(
-                      (namedPx(line, who) <= room ? [line] : said.map(capital)).map((one) => namedLines(t, one, who)),
-                    ),
-                ),
-              )
-              .children(written())
-              .when(Boolean(see) && !beside, (e) => e.child(h_flex().pt(12).child(see)))
-              .when(all.length > 0, (e) =>
-                e.child(
-                  h_flex()
-                    .w_full()
-                    .flex_wrap()
-                    .gap(BUTTONS_GAP)
-                    .pt(isYours || ask.copy ? 12 : 4) // Words with no fill have a button's height around them already.
-                    .children(all),
-                ),
-              ),
-          )
-          .when(beside, (e) => e.child(see)),
-      ];
-    };
     // One you open still has a new one's room, so its lines stay as they are.
     const titled = wordLines(ask.title, LEAD, own, WHOLE),
       lines = [
@@ -993,24 +409,10 @@ function drawn(whole, view, cx, rows = null) {
                   ),
               ),
           )
-          .children(cameLines(open && todos.length ? cameOf(more, todoRoom, true) : todo, open).slice(0, todos.length))
+          .children(todoLines())
           .children(t.motion.folded(id, open, inside))
-          .children(
-            gone
-              ? [v_flex().pt(BUTTONS_GAP).pb(4).child(taken()).children(typed)]
-              : isYours && does.length
-                ? [main()]
-                : [],
-          )
-          .children(
-            isYours
-              ? t.motion.folded(`${id}-low`, open && !gone, () => [
-                  rest(),
-                  noteBox(),
-                  ...(ask.said ? [yoursUnder()] : []),
-                ])
-              : [],
-          ),
+          .children(gone ? [behind()] : isYours && does.length ? [main()] : [])
+          .children(isYours ? t.motion.folded(`${id}-low`, open && !gone, under) : []),
       );
     return gone ? t.motion.folded(`${id}-gone`, !ask.leaves, () => [el], 0, ask.leaves ? hang : null) : [el];
   };
@@ -1133,10 +535,8 @@ function drawn(whole, view, cx, rows = null) {
     "asked",
     div()
       .id("asked-heading")
-      .self_start()
-      .max_w_full()
-      .map(tipOn(t, "asked-heading", SAYS))
-      .child(heading(t, "asked", NAME, openIn(groups))),
+      .map(tipOn(t, "asked-heading", "What you asked for in chat, where it stands, and what came of it"))
+      .child(heading(t, "asked", "Your requests", openIn(groups))),
     v_flex().mt(-PAD).mb(-APART).children(all),
   )
     .on_mouse_move(() => view.held.hold(kept))
