@@ -1,4 +1,4 @@
-// The agent cards, through the whole Home page.
+// The agent cards, through the whole Agents page.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -43,6 +43,7 @@ const RUN = "https://github.com/o/r/actions/runs/7",
 async function home(agents, { found = {}, words = {}, open = true, ...state } = {}) {
   const asked = [],
     page = await homePage({
+      page: "agents",
       panes: [PAGE],
       agents: agents.map(({ address }) => ({ address, pane: `pane-${address}` })),
       terminals: agents.map(({ address }) => ({ address, state: "live", labels: {}, turn: 1 })),
@@ -132,7 +133,7 @@ test("the card that opens has the whole sentences of what the agent said last, a
 test("a card that's open says what's true now, of which the page is told without being drawn", async () => {
   const { tell } = await loadMod("../shared/tell.js"),
     was = agent("reads", "working", { did: ["The old one"] }),
-    page = await home([was]),
+    page = await home([was], { page: "home" }),
     says = (did) => tell(WORK, { at: Date.now() + 1000, agents: [{ ...was, did }], loose: [] }, { quiet: true }),
     part = () => page.it.views.views.get("agents").entity,
     asked = [],
@@ -145,20 +146,21 @@ test("a card that's open says what's true now, of which the page is told without
     page.draw();
     says([]);
     assert.equal(tick(), "", "with none open it can wait");
-    page.opened("reads");
+    Object.assign(page.it.cards, { on: "crew-reads", warm: true });
+    page.draw();
     says([{ id: "x", title: "The new one", at: Date.now(), kind: "shipped" }]);
     assert.equal(tick(), "the agents");
-    assert.match(text(find(part(), "home-reads-inside")), /The new one/, "drawn by itself, without the page");
+    assert.match(text(find(part(), "crew-reads-inside")), /The new one/, "drawn by itself, without the page");
     assert.equal(tick(), "");
   } finally {
     globalThis.tcTold.by.delete(WORK);
   }
 });
 
-test("what an agent at work says next is on its card without the page being drawn", async () => {
+test("what an agent at work says next is under its name on Home without the page being drawn", async () => {
   const { tell } = await loadMod("../shared/tell.js"),
     [menu, asks] = [agent("menu", "working", { says: "Reading" }), agent("asks", "blocked", { says: "Which one?" })],
-    page = await home([menu, asks]),
+    page = await home([menu, asks], { page: "home" }),
     told = (...agents) => tell(WORK, { at: Date.now() + 1000, agents, loose: [] }, { quiet: true }),
     part = () => page.it.views.views.get("agents").entity,
     asked = [],
@@ -181,10 +183,10 @@ test("what an agent at work says next is on its card without the page being draw
     told({ ...menu, says: "Building it", context: { percent: 40 } }, asks);
     assert.equal(tick(), "", "nor for what only an opened card has");
     told({ ...menu, says: "While Agents is open" }, asks);
-    page.it.followCard({ notify: () => assert.fail("its cards aren't on screen") }, "agents");
+    page.it.followCard({ notify: () => assert.fail("its line isn't on screen") }, "agents");
     page.it.had.set("agents", { any: false });
     told({ ...menu, says: "In a project that isn't shown" }, asks);
-    assert.equal(tick(), "", "nor with no cards there");
+    assert.equal(tick(), "", "nor with nobody there");
   } finally {
     globalThis.tcTold.by.delete(WORK);
   }
@@ -215,7 +217,7 @@ test("a card opened after a turn has that turn's last words, which the page wasn
     tell(WORK, { at: Date.now() + 1000, agents: [{ ...was, said: "Of this turn." }], loose: [] }, { quiet: true });
     cards.on = "home-ended";
     cards.warm = true;
-    assert.match(text(find(page.it.views.views.get("agents").entity, "home-ended-inside")), /Of this turn\./);
+    assert.match(text(find(page.it.views.views.get("cards").entity, "home-ended-inside")), /Of this turn\./);
   } finally {
     globalThis.tcTold.by.delete(WORK);
   }
@@ -364,15 +366,19 @@ test("while one look is under way no other starts, and one that never came back 
 });
 
 test("a card is as tall as what it says and as the one beside it, and the agent holds what its step takes, but not asleep", async () => {
-  const page = await home([
-      agent("short", "working", { says: "Moving the menu" }),
-      agent("beside", "working", {
-        task: "A calmer menu that keeps its place while you sign in, on every page and at every size",
-        says: "Go on",
-      }),
-      agent("bare", "blocked", { steps: null, says: "Which one?" }),
-      agent("naps", "idle", { steps: stepsOf({ now: "review", done: ["build"] }) }),
-    ]),
+  const page = await home(
+      [
+        agent("short", "working", { says: "Moving the menu" }),
+        agent("beside", "working", {
+          task: "A calmer menu that keeps its place while you sign in, on every page and at every size",
+          says: "Go on",
+        }),
+        agent("naps", "idle", { steps: stepsOf({ now: "review", done: ["build"] }) }),
+        agent("other"),
+        agent("bare", "blocked", { steps: null, says: "Which one?" }),
+      ],
+      { width: 1000 }, // Two of them to a row.
+    ),
     tall = (name) => find(page.draw(), `face-${name}`).calls.find(([call]) => call === "h")[1][0],
     holds = (name) => [
       ...new Set(findAll(walker(page, name), (n) => /tool-/.test(n.arg ?? "")).map((n) => /tool-(\w+)/.exec(n.arg)[1])),

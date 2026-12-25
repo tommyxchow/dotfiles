@@ -768,10 +768,10 @@ export class HomePage {
         at: kept ? this.holdFrom : now, // When they were like that.
         busy: ours(crew.busy),
         line: ours(crew.line),
-        cards: ours(crew.cards),
+        asked: crew.asked,
       },
       team: crew.all,
-      usual: usualIn(this, id, ours(id === HOME ? crew.busy : crew.all).map(projectOf)),
+      usual: usualIn(this, id, ours(crew.all).map(projectOf)),
       scope: `${only() ?? ""} ${loose}`, // What's held under the pointer is held only for the same projects.
       isShown,
       ours,
