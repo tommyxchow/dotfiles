@@ -13,9 +13,10 @@
 // nothing.
 
 import { checking, terminals as own } from "herdr";
+import { hasHelp, onlyWaits } from "./jobs.js";
 import { counts } from "./stalls.js";
 
-// `lender` is { list, at, by } of the row that keeps it now, or of whoever does in its place, and `ears` who to wake, held weakly, since Herdr never says that a panel is
+// `lender` is { list, at, by, facts } of the row that keeps it now, or of whoever does in its place, and `ears` who to wake, held weakly, since Herdr never says that a panel is
 // gone.
 const all = (globalThis.tcLists ??= { lender: null, ears: new Set() });
 const BEAT_MS = 500,
@@ -58,6 +59,16 @@ const atWork = (records) =>
   JSON.stringify(
     Object.entries(records ?? {}).flatMap(([id, one]) => (one?.state === "working" ? [[id, one.app, one.title]] : [])),
   );
+// What many views ask of every session and is worked out from those: each is a yes or no that seldom changes, so whoever asks is woken as it
+// does. Read from the jobs and the words themselves, each command an agent ran had all the sidebar's lists drawn (2026-12-25).
+const FACTS = { waits: onlyWaits, helped: hasHelp };
+const HEARD = Symbol("who hears of what's asked");
+export function factOf(k, name) {
+  const hears = k?.[HEARD];
+  if (!hears) return FACTS[name](k); // A copy, or not one of a draw's.
+  hears(name);
+  return unheard(() => FACTS[name](k));
+}
 const nameOf = (path, address) => `${path.join(".")} ${address}`;
 const isPlain = (it) => it !== null && typeof it === "object";
 
@@ -77,6 +88,8 @@ export function unheard(read) {
 // until the engine clears, and each draw makes the list anew (docs/mods.md, "What a drawing costs").
 function noting(one, used) {
   const { address } = one;
+  // Unseen by whoever compares or copies it, so a copy has what it's worked out from noted in its place.
+  Object.defineProperty(one, HEARD, { value: (fact) => void (isUnheard || used.add(nameOf([fact], address))) });
   for (const part of new Set(OFTEN.filter((path) => path[1]).map(([first]) => first)))
     if (isPlain(one[part])) one[part] = { ...one[part] };
   for (const path of OFTEN) {
@@ -115,7 +128,7 @@ export function same(a, b) {
 }
 // A terminal without what changes often, and that by its name.
 function split(one) {
-  const often = new Map(),
+  const often = new Map(Object.entries(FACTS).map(([name, is]) => [nameOf([name], one.address), is(one)])),
     rest = { ...one };
   for (const path of OFTEN) {
     const [first, second] = path;
@@ -184,9 +197,12 @@ function look(used = null) {
   const was = kept(),
     list = own(),
     news = was ? changes(was, list) : new Set([LIST]);
+  // One kept by an older version of this file, which told nobody of what it didn't know, as for a moment in each update.
+  for (const fact of Object.keys(FACTS))
+    if (was && !all.lender.facts?.includes(fact)) for (const { address } of list) news.add(nameOf([fact], address));
   if (news.size) tellAll(news, used);
   if (was && news.has(LIST)) counts(`the sessions' ${namesOfNews(was, list).join(", ")}`);
-  all.lender = { list, at: Date.now(), by: me };
+  all.lender = { list, at: Date.now(), by: me, facts: Object.keys(FACTS) };
   return list;
 }
 function tellAll(news, used) {

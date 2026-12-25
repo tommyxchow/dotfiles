@@ -1,32 +1,16 @@
-// Claude Code keeps a session's 7501 status at working after its turn ends while a
-// background command it started still runs, so Herdr spins a row that is only waiting,
-// like HQ holding its wait or a worker watching CI. Two shapes, both seen 2026-12-09
-// on Claude Code 2.1.341: its own report ended the turn (done) while a background
-// record still works, or its own report stays working with only Claude Code's count,
-// like "1 shell still running". Either counts as waiting when every background record
-// still working is a shell command. A background subagent is model work, so it keeps
-// the spinner, and so does anything these checks don't recognize, like a new wording.
+// What a session waits on, and how that shows. What counts as only waiting is in jobs.js.
 
+import { SHELLS_ONLY, ownReport, running } from "./jobs.js";
+import { factOf } from "./lists.js";
 import { agents, terminals } from "./one-read.js";
 
-// Claude Code's task ids lead with their kind: b for a shell command, a for a subagent.
-const isShell = ([id, record]) => id.startsWith("b") && record?.app === "claude-code";
-export const SHELLS_ONLY = /^\d+ shells? still running$/;
-
-const ownReport = (k) => (k?.report && typeof k.report === "object" ? k.report : null);
-const running = (k) => Object.entries(k?.records ?? {}).filter(([, record]) => record?.state === "working");
+export { SHELLS_ONLY };
 
 // True for a terminal from terminals() whose model is out of its turn and only waits.
-export function waitingOnly(k) {
-  const own = ownReport(k);
-  if (k?.status !== "working" || own?.app !== "claude-code") return false;
-  const background = running(k);
-  if (!background.length || !background.every(isShell)) return false;
-  return own.state === "done" || (own.state === "working" && SHELLS_ONLY.test(own.msg ?? ""));
-}
+export const waitingOnly = (k) => factOf(k, "waits");
 
 // Whether a helper of its own, a subagent, is at work inside it. Its record says only that, and nothing of how it goes.
-export const isHelped = (k) => running(k).some((one) => !isShell(one));
+export const isHelped = (k) => factOf(k, "helped");
 
 // One you stopped partway says it's idle, where one that finished says done, and Herdr calls both done until you've looked. So a
 // turn you cut off yourself would get the check of finished work. OpenCode says idle after every turn, so there it can't be told.

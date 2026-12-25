@@ -6,7 +6,7 @@ import { host, loadMod } from "../test/fake-host.mjs";
 const tick = () => new Promise((done) => setImmediate(done));
 // Each panel has its own copy of the file, and they share what's global. `asked` is who asked Herdr itself.
 async function panel() {
-  const { terminals, terminalsFor, lend, follow, soon } = await loadMod("../shared/lists.js"),
+  const { terminals, terminalsFor, lend, follow, soon, factOf } = await loadMod("../shared/lists.js"),
     timers = [],
     drawn = [];
   const cx = {
@@ -18,6 +18,7 @@ async function panel() {
   return {
     terminals,
     soon,
+    factOf,
     cx,
     view,
     drawn,
@@ -369,4 +370,84 @@ test("only this file takes the terminals from Herdr, and only one-read.js writes
     });
   assert.deepEqual(takes("terminals"), ["shared/lists.js"]);
   assert.deepEqual(takes("setShared"), ["shared/one-read.js"]);
+});
+
+test("whether a session only waits draws who asks as that changes, and not at each command it runs or word it says", async () => {
+  const job = { app: "claude-code", state: "working" },
+    has = (records, { msg = "Reading", state = "working" } = {}) => ({
+      ...one("t1"),
+      records,
+      report: { app: "claude-code", state, msg },
+    });
+  reset(has({}));
+  const row = await panel(),
+    lists = await panel(),
+    helped = await panel();
+  row.lend();
+  const looks = [];
+  const draws = () => {
+    lists.draw((list) => looks.push(lists.factOf(list[0], "waits")));
+    helped.draw((list) => helped.factOf(list[0], "helped"));
+  };
+  draws();
+  const news = async (...now) => {
+    host.state.terminals = [has(...now)];
+    row.draw(() => {});
+    await tick();
+    const drew = [lists, helped].map(({ drawn }) => drawn.splice(0).length);
+    draws();
+    return drew;
+  };
+  assert.deepEqual(await news({ b1: job }), [0, 0], "a command of its own");
+  assert.deepEqual(await news({ b1: job }, { msg: "Editing" }), [0, 0], "and what it says meanwhile");
+  assert.deepEqual(
+    await news({ b1: job }, { state: "done", msg: "Pushed" }),
+    [1, 1],
+    "its turn is over, which everyone hears",
+  );
+  assert.equal(looks.at(-1), true);
+  assert.deepEqual(await news({ b1: job, b2: job }, { state: "done", msg: "Pushed" }), [0, 0], "another command");
+  assert.deepEqual(await news({ b1: job, a1: job }, { state: "done", msg: "Pushed" }), [1, 1], "a helper is at work");
+  assert.equal(looks.at(-1), false);
+  assert.deepEqual(await news({}, { msg: "Reading" }), [1, 1]);
+  assert.deepEqual(await news({ b1: job }, { msg: "Reading" }), [0, 0]);
+  assert.deepEqual(await news({ b1: job }, { msg: "1 shell still running" }), [1, 0], "by its words alone");
+  assert.equal(looks.at(-1), true);
+});
+
+test("a copy of a session has whoever asks whether it waits drawn by what that's worked out from", async () => {
+  const says = (msg) => ({
+    ...one("t1"),
+    records: { b1: { app: "claude-code", state: "working" } },
+    report: { app: "claude-code", state: "working", msg },
+  });
+  reset(says("Reading"));
+  const row = await panel(),
+    lists = await panel();
+  row.lend();
+  lists.draw(([k]) => lists.factOf({ ...k, report: k.report }, "waits"));
+  host.state.terminals = [says("1 shell still running")];
+  row.draw(() => {});
+  await tick();
+  assert.equal(lists.drawn.length, 1);
+});
+
+test("a fact that the row's older copy didn't know is told as the new one takes over, and once", async () => {
+  const job = { app: "claude-code", state: "working" },
+    has = (records) => ({ ...one("t1"), records, report: { app: "claude-code", state: "done", msg: "Pushed" } });
+  reset(has({ b1: job }));
+  const lists = await panel();
+  // It keeps the list as an update loads the panels, one after another, and the job ends then.
+  globalThis.tcLists.lender = { list: [has({ b1: job })], at: Date.now(), by: {} };
+  lists.draw(([k]) => lists.factOf(k, "waits"));
+  host.state.terminals = [has({})];
+  globalThis.tcLists.lender = { list: [has({})], at: Date.now(), by: {} };
+  const takesOver = async () => {
+    const row = await panel();
+    row.lend();
+    await tick();
+    return lists.drawn.splice(0).length;
+  };
+  assert.equal(await takesOver(), 1);
+  assert.equal(await takesOver(), 0, "the next one knows it was told");
 });
