@@ -66,11 +66,11 @@ function plain(text, most = Infinity) {
 const whyOf = (text) =>
   plain(text.replace(BEFORE_WHY, "").trimEnd().replace(/\|$/, "").trim().replace(IN_BRACKETS, "$1"), WHY_MOST);
 
-// The lines a reader of the page sees: not what's in a comment or a code block, closed or not.
+// The lines a reader of the page sees: not what's in a comment or a code block, closed or not. As many as the text has.
 const seenLines = (text) =>
   text
     .replace(/\r\n?/g, "\n")
-    .replace(HIDDEN, (all, fence, ticks) => (ticks ? all : ""))
+    .replace(HIDDEN, (all, fence, ticks) => (ticks ? all : all.replace(/[^\n]+/g, "")))
     .split("\n")
     .map((line) => line.replace(/^\s*>\s?/, ""));
 
@@ -203,12 +203,25 @@ function boldIn(line) {
 
 const isTitle = (words, isAlone) => TITLE.test(words) && (isAlone || words.endsWith(":"));
 
-// { items: [{ file, part, why }], unmatched }, or null for a description without such a list. It has to have its paths in backticks.
+// { items: [{ file, part, why }], unmatched }, or null for a description without such a list. It has to have its paths in backticks. A file
+// that's listed again under another part keeps its first place, and has the others in `also`, as { part, why }.
 export function listIn(description, files) {
+  const list = scan(description, files);
+  return list && { items: list.items, unmatched: list.unmatched };
+}
+// The description without that list, for a page that shows it as files to press.
+export function withoutList(description, files) {
+  const list = scan(description, files);
+  if (!list?.items.length) return description;
+  const lines = description.replace(/\r\n?/g, "\n").split("\n");
+  return [...lines.slice(0, list.from), ...lines.slice(list.to)].join("\n");
+}
+const ALSO_MOST = 7;
+function scan(description, files) {
   if (typeof description !== "string") return null;
   const find = finder(files ?? []),
     items = [],
-    taken = new Set(),
+    taken = new Map(),
     handled = new Set();
   let ends = 0, // The heading level that ends the list, 0 outside one.
     isLoose = false,
@@ -216,8 +229,10 @@ export function listIn(description, files) {
     isBlank = false,
     unmatched = 0,
     part = "",
-    entry = null;
-  for (const line of seenLines(description.slice(0, TEXT_MOST))) {
+    entry = null,
+    from = 0,
+    to = Infinity;
+  for (const [at, line] of seenLines(description.slice(0, TEXT_MOST)).entries()) {
     const body = line.trim(),
       wasBlank = isBlank;
     isBlank = !body;
@@ -229,16 +244,20 @@ export function listIn(description, files) {
       level = /^#{1,6}(?!\S)/.exec(body)?.[0].length ?? 0,
       heading = level ? body.slice(level).replace(/\s#+$/, "").trim() : boldIn(said);
     if (titled || isTitle(plain(heading ?? said), heading !== null || /<summary\b/i.test(body))) {
-      if (items.length) break; // The first list that names a changed file is the one.
+      if (items.length) {
+        to = at; // The first list that names a changed file is the one.
+        break;
+      }
       // Under a title that's no real heading, any heading ends it, and so do words of their own after its files.
-      [ends, isLoose, wasSeen, unmatched, part, entry] = [level || 6, !level, true, 0, "", null];
+      [ends, isLoose, wasSeen, unmatched, part, entry, from] = [level || 6, !level, true, 0, "", null, at];
       if (!titled) continue;
     }
     const isSkip = (heading !== null || (!bullet && (wasBlank || !entry))) && SKIP.test(plain(heading ?? said));
     if ((level && level <= ends) || isSkip) ends = 0;
     if (!ends) {
-      if (items.length) break;
-      continue;
+      if (!items.length) continue;
+      to = at;
+      break;
     }
     const isDeeper = entry && indent > entry.indent,
       isWhy = isDeeper && !bullet && heading === null,
@@ -255,10 +274,18 @@ export function listIn(description, files) {
       entry = { indent, text: names.rest };
       if (!names.found.length) unmatched++;
       for (const found of names.found) {
-        if (handled.has(found)) continue;
+        if (handled.has(found)) {
+          const had = found.length === 1 ? taken.get(found[0]) : null;
+          if (had && part && [had, ...had.also].every((one) => one.part !== part) && had.also.length < ALSO_MOST)
+            had.also.push({ part, entry });
+          continue;
+        }
         handled.add(found);
-        for (const file of found) if (!taken.has(file)) items.push({ file, part, entry });
-        for (const file of found) taken.add(file);
+        for (const file of found)
+          if (!taken.has(file)) {
+            taken.set(file, { file, part, entry, also: [] });
+            items.push(taken.get(file));
+          }
       }
     } else if (heading !== null) {
       part = plain(heading.replace(/:$/, ""), PART_MOST);
@@ -267,12 +294,20 @@ export function listIn(description, files) {
       entry.text += ` ${said}`;
     else {
       entry = null;
-      if (isLoose && !bullet && items.length && plain(said)) break;
+      if (isLoose && !bullet && items.length && plain(said)) {
+        to = at;
+        break;
+      }
     }
   }
   if (!wasSeen) return null;
+  const said = ({ part, entry }) => ({ part, why: (entry.why ??= whyOf(entry.text)) });
   return {
-    items: items.map(({ file, part, entry }) => ({ file, part, why: (entry.why ??= whyOf(entry.text)) })),
+    items: items.map((item) => ({
+      ...{ file: item.file, ...said(item) },
+      ...(item.also.length && { also: item.also.map(said) }),
+    })),
     unmatched,
+    ...{ from, to },
   };
 }

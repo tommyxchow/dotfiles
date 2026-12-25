@@ -20,13 +20,13 @@ const REASONS = {
   words: "translations",
   picture: "pictures and other binaries",
   gone: "deleted",
-  packages: "only package versions",
+  packages: "package versions",
   lockfile: "lockfiles",
   generated: "generated",
   snapshot: "snapshots",
   built: "built output",
   vendored: "vendored code",
-  moved: "only moved",
+  moved: "moves",
 };
 const UNCOUNTED = new Set(["packages", "lockfile", "generated", "snapshot", "built", "vendored", "moved"]);
 // With no list, what's read first is what runs. A pull request without any is about the next of these it has.
@@ -44,7 +44,8 @@ const sum = (files) => ({
   add: files.reduce((all, { add }) => all + (add || 0), 0),
   del: files.reduce((all, { del }) => all + (del || 0), 0),
 });
-const isSmall = ({ status, add = 0, del = 0 }) => !["A", "C", "D"].includes(status) && add + del <= SMALL;
+const sizeOf = ({ add = 0, del = 0 }) => add + del;
+const isSmall = (file) => !["A", "C", "D"].includes(file.status) && sizeOf(file) <= SMALL;
 
 // Why it's never read, or null. A mark or a first line that says "generated" is only a claim, so it hides neither a sensitive file nor a
 // package manifest, as some of those say so too. One that moved into the workflows starts to run, and out of them stops, which is news.
@@ -56,12 +57,15 @@ function neverOf(file, sensitive, found) {
   return sensitive ? null : (reason ?? null);
 }
 
-// What the rules can say of a file, which isn't much more than its change says.
+// What the rules can say of a file, which isn't much more than its change says. "Changed" would say nothing, so that's left out.
 function whyOf({ status }, isMost) {
   if (status === "A" || status === "C") return "new";
   if (status === "R") return "moved and changed";
-  return isMost ? "changed the most here" : "changed";
+  return isMost ? "changed the most here" : "";
 }
+
+// By a line or two it's a tie.
+const isMuchMore = (one, next) => sizeOf(one) > 2 * sizeOf(next);
 
 // Takes the changed files as { path, oldPath, status, add, del, binary } (as the Changes panel has them), each with what's known of
 // `same` (a rename git calls 100%, which a picture's counts don't say), `generated` and `vendored` (.gitattributes of the branch it goes into: true, false or nothing), `head` (its first 40 lines or so, since
@@ -105,6 +109,7 @@ export function focusFiles({ files: given, description }) {
     // A manifest told by its packages is still one to read when somebody says why.
     listed = list?.items.filter(({ file }) => open.has(file) || versions.has(file)) ?? [],
     hasList = listed.length > 0,
+    /** @type {{ file: any, part: string, why: string, from: string, also?: { part: string, why: string }[] }[]} */
     read = listed.map((item) => ({ ...item, from: "list" }));
   for (const { file } of listed) if (!open.delete(file)) versions.delete(file);
   groups.set("packages", [...versions]);
@@ -133,7 +138,12 @@ export function focusFiles({ files: given, description }) {
         others = its.filter((file) => !sensitive.has(file));
       for (const file of guards) read.push({ file, part, why: sensitive.get(file), from: "always" });
       for (const file of others)
-        read.push({ file, part, why: whyOf(file, file === others[0] && others.length > 1), from: "rules" });
+        read.push({
+          file,
+          part,
+          why: whyOf(file, file === others[0] && others.length > 1 && isMuchMore(file, others[1])),
+          from: "rules",
+        });
     }
     for (const file of open)
       if (!chosen.has(file)) groups.get(kinds.get(file) === first ? "small" : kinds.get(file)).push(file);
