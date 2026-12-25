@@ -1,13 +1,14 @@
 // token-spend live <address[:pid]>...: what each of these Herdr terminals' Claude Code sessions has used, helpers counted in, for the card
 // over an agent (herdr-app/mods/tc-side/spent.js), which asks about once a minute.
 //
-//   { at, total, by: { <address>: { pid, all, today, helpers, worked } | null }, others: [today, …] }
+//   { at, total, by: { <address>: { pid, all, today, helpers, worked, when } | null }, others: [today, …] }
 //   { at, unpriced } once a session has used a model today with no price in token-spend.mjs, since every share would be off
 //
 // The numbers are dollars at list price, which only compare one session with another: a plan's own limits count everywhere it's used, and
 // nothing here knows that. `today` is since local midnight, `total` is all of this computer's, `others` what each session that wasn't asked
 // about used of it, `helpers` is the part of `all` that subagents used, and `worked` how long its turns took, in ms. One with no session file, like OpenCode's, is null,
-// and so is one that used a model with no price before today.
+// and so is one that used a model with no price before today. `when` is `all` over the time from its first answer to its last, for a chart, or
+// null with none yet: { from, until, start, step, cost: [all, …], helpers: [part, …] }, where a column is `step` ms long and the first starts at `start`.
 //
 // Session files are hundreds of MB, so each is read once and then only what was added to it. How far that got, and the sums, are in FILE,
 // with the ends of the message ids already counted. Nothing else of a session is kept or printed.
@@ -20,7 +21,7 @@ import { promisify } from "node:util";
 import { listTranscripts } from "../plugins/tc/skills/hq/watch.mjs";
 import { PRICED, TYPES, UNITS_PER_DOLLAR, costUnits, tokensOf, windowStart } from "./token-spend.mjs";
 
-const VERSION = 1;
+const VERSION = 2;
 const STATE = path.join(process.env.XDG_STATE_HOME ?? path.join(os.homedir(), ".local", "state"));
 export const FILE = path.join(STATE, "live-spend.json");
 const CHUNK = 8 << 20;
@@ -30,6 +31,19 @@ const FORGET_MS = 2 * 86_400_000;
 const LOCK_MS = 5 * 60_000;
 // Enough of a message id to tell it from every other one in its session.
 const ID_END = 12;
+// When something was used is kept to ten seconds, and only where something was, so a session has at most as many of these as answers.
+const CELL_MS = 10_000;
+// The most columns a chart has, each 4px and the gap after it across an agent's card, and how long one can stand for: the shortest that takes
+// no more of them. So any session fills it, and a column is a length of time people say.
+export const COLUMNS = 48;
+const MIN = 60_000,
+  HOUR = 60 * MIN,
+  DAY = 24 * HOUR,
+  STEPS = [
+    ...[CELL_MS, 2 * CELL_MS, 3 * CELL_MS],
+    ...[1, 2, 3, 5, 10, 15, 20, 30].map((n) => n * MIN),
+    ...[1, 2, 3, 4, 6, 12].map((n) => n * HOUR),
+  ];
 
 const fresh = (now) => ({ v: VERSION, priced: PRICED, day: windowStart(1, now), sessions: {} });
 const newSession = () => ({
@@ -38,6 +52,7 @@ const newSession = () => ({
   all: 0,
   today: 0,
   helpers: 0,
+  cells: {}, // By the cell's number since 1970: what was used in it, and the helpers' part.
   turns: 0,
   clock: 0,
   open: null,
@@ -165,6 +180,13 @@ export function count(session, { file, id, main }, { day, own, seen }) {
     session.all += units;
     if (at >= day && !isRepeated) session.today += units;
     if (!main) session.helpers += units;
+    if (units) {
+      const cell = (session.cells[Math.floor(at / CELL_MS)] ??= [0, 0]);
+      cell[0] += units;
+      if (!main) cell[1] += units;
+      session.from = Math.min(session.from ?? at, at);
+      session.until = Math.max(session.until ?? at, at);
+    }
   });
 }
 
@@ -200,6 +222,35 @@ export function catchUp(state, { projectsDir, open, now }) {
 }
 
 const dollars = (units) => Number((units / UNITS_PER_DOLLAR).toFixed(4));
+// Steps start where a clock's do, by the time zone the session began in, so one of 15 minutes starts at 3:15pm and one of a day at midnight.
+export function chartOf({ cells, from, until }) {
+  if (from === undefined) return null;
+  const zone = new Date(from).getTimezoneOffset() * MIN,
+    startOf = (step) => Math.floor((from - zone) / step) * step + zone,
+    fits = (step) => Math.floor((until - startOf(step)) / step) < COLUMNS,
+    step = STEPS.find(fits) ?? DAY * daysFor(fits),
+    start = startOf(step),
+    columns = Array.from({ length: Math.floor((until - start) / step) + 1 }, () => [0, 0]);
+  for (const [cell, [all, helpers]] of Object.entries(cells)) {
+    const column = columns[Math.max(0, Math.floor((cell * CELL_MS - start) / step))];
+    column[0] += all;
+    column[1] += helpers;
+  }
+  return {
+    from,
+    until,
+    start,
+    step,
+    cost: columns.map(([all]) => dollars(all)),
+    helpers: columns.map(([, helpers]) => dollars(helpers)),
+  };
+}
+function daysFor(fits) {
+  let days = 1;
+  while (!fits(days * DAY)) days++;
+  return days;
+}
+
 // `asked` is [{ address, pid, id }], with no id for one that has no session here.
 export function answer(state, asked, now) {
   const ids = new Set(asked.map(({ id }) => id)),
@@ -220,6 +271,7 @@ export function answer(state, asked, now) {
                 today: dollars(one.today),
                 helpers: dollars(one.helpers),
                 worked: one.turns + (one.open !== null ? (one.last ?? one.open) - one.open : 0),
+                when: chartOf(one),
               }
             : null,
         ];

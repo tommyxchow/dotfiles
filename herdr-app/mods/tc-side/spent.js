@@ -36,7 +36,10 @@ export class Spent {
     } catch {
       this.found = null;
     }
-    if (!this.found?.by || !isToday(this.found, now)) this.found = null; // Yesterday's says nothing of today.
+    // Yesterday's says nothing of today, and one kept before there was a chart has none.
+    const kept = Object.values(this.found?.by ?? {});
+    if (!this.found?.by || !isToday(this.found, now) || kept.some((one) => one && one.when === undefined))
+      this.found = null;
     if (!persist || checking()) return;
     cx.timer.every(TICK_MS, (cx) => this.tick(cx));
     soon(cx, (cx) => this.tick(cx));

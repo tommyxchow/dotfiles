@@ -166,7 +166,20 @@ export const image = (path) => element("image", path);
 // gradient records its angle and stops, so a test can read a wash's colors.
 const chain = () =>
   new Proxy(function () {}, { get: (_t, prop) => (prop === "then" ? undefined : () => chain()), apply: () => chain() });
-export const PathBuilder = chain();
+// Keeps what was drawn on it in `calls`, for a test that reads the shape.
+const drawnOn = (calls) =>
+  new Proxy(
+    {},
+    {
+      get: (_t, prop) =>
+        prop === "then"
+          ? undefined
+          : prop === "calls"
+            ? calls
+            : (...args) => (calls.push([prop, args]), drawnOn(calls)),
+    },
+  );
+export const PathBuilder = new Proxy({}, { get: () => () => drawnOn([]) });
 export const Background = {
   stop: (color, position) => ({ color, position }),
   linear_gradient: (angle, ...stops) => ({ angle, stops }),

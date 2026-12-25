@@ -17,7 +17,7 @@ const k = (address, more) => ({
 });
 const cx = { spawn: (run) => (cx.last = run(cx)), notify() {} };
 const NOON = new Date().setHours(12, 0, 0, 0);
-const USED = { pid: 7, all: 5, today: 2, helpers: 0, worked: 0 };
+const USED = { pid: 7, all: 5, today: 2, helpers: 0, worked: 0, when: null };
 const spent = (terminals, answer, more) => {
   const asked = [];
   host.reset({
@@ -97,6 +97,14 @@ test("after a restart the cards have what was kept before the first count ends",
   tell("tc.side.spent", undefined);
   it.tick(cx, NOON + 5000);
   assert.equal(told("tc.side.spent")?.by.t1.today, 2);
+});
+
+test("what was kept before there was a chart is counted anew", async () => {
+  const { when, ...before } = USED,
+    localStorage = { spent: JSON.stringify({ at: NOON, total: 4, by: { t1: before }, others: [] }) },
+    { it } = spent([k("t1")], () => new Promise(() => {}), { localStorage });
+  it.tick(cx, NOON + 5000);
+  assert.deepEqual([told("tc.side.spent").by, told("tc.side.spent").due, when], [{}, ["t1"], null]);
 });
 
 test("a card waits while another window has the first count, and stops waiting once counting fails", async () => {

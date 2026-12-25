@@ -57,7 +57,8 @@ import { ACTIONS, ACTION_WIDTH, actionButton } from "./shared/actions.js";
 import { linkTip } from "./shared/link-says.js";
 import { credit, joint, kindIcon, linkRow, linkTo, sinceLine, story } from "./shared/activity-view.js";
 import { KINDS } from "./shared/activity.js";
-import { agentCard, cardMeter, fullBar } from "./shared/agent-card.js";
+import { agentCard, cardMeter } from "./shared/agent-card.js";
+import { fullBar } from "./shared/full-bar.js";
 import { spentLine } from "./shared/spent.js";
 import { harnessIcon } from "./shared/app-icon.js";
 import { hung, iconButton, sendWords, solidButton, switcher, textButton, toggleButton } from "./shared/buttons.js";
@@ -1284,30 +1285,68 @@ const WORKERS = {
       },
       { real: [1 / 3, "one at a time"], not: { over: "only its links answer, as the ones above do" } },
     ),
-    part("What an agent used", (t) => {
-      const room = 288,
-        sessions = [51.6, 37.4, 35.9, 34.8, 32.3, 31.9, 30.6, 24.9, 19.3, 8.6, 7.5, 3.5, 3.2, 1.4, 1.3, 0.9].map(
-          (today, i) => ({ address: `s${i}`, name: ["smooth-next", "nav-flicker", LONG, "hq"][i], today }),
-        ),
-        total = sessions.reduce((sum, { today }) => sum + today, 0),
-        used = (i, more) => ({
-          ...sessions[i],
-          all: sessions[i].today,
-          helpers: 4.6,
-          worked: 12_600_000,
-          total,
-          sessions,
-          ...more,
-        });
-      return [
-        ["The most of 16", spentLine(t, "s0", room, used(0))],
-        ["In the middle, days old", spentLine(t, "s3", room, used(3, { all: 1284 }))],
-        ["Next to nothing", spentLine(t, "s15", room, used(15))],
-        ["Nothing today", spentLine(t, "old", room, used(0, { address: "old", today: 0, all: 58 }))],
-        ["The only one", spentLine(t, "s0", room, used(0, { sessions: sessions.slice(0, 1), total: 51.6 }))],
-        ["Still loading", spentLine(t, "new", room, "waits")],
-      ].map(([says, el]) => [says, wide(room, el)]);
-    }),
+    part(
+      "What an agent used",
+      (t) => {
+        const room = 288,
+          sessions = [51.6, 37.4, 35.9, 34.8, 32.3, 31.9, 30.6, 24.9, 19.3, 8.6, 7.5, 3.5, 3.2, 1.4, 1.3, 0.9].map(
+            (today, i) => ({ address: `s${i}`, name: ["smooth-next", "nav-flicker", LONG, "hq"][i], today }),
+          ),
+          total = sessions.reduce((sum, { today }) => sum + today, 0),
+          now = Date.now(),
+          MINUTE = 60_000,
+          // What two real sessions used, by quarter hours and by half minutes.
+          long = [
+            4.58, 4.54, 4.71, 7.17, 5.79, 10.71, 6.48, 9.45, 5.28, 1.66, 8.05, 7.86, 7.09, 6.58, 5.84, 7.57, 7.15, 3.32,
+            2.83, 1.92, 6.73, 7.27, 2.72, 1.05, 0.22, 2.19, 3.15, 4.53, 0.2, 0, 0, 0, 0, 0, 0, 0, 2.72, 2.82, 3.81,
+            6.59, 7.28, 2.55,
+          ],
+          quick = [
+            0.32, 0.6, 0.34, 0.22, 0, 0.08, 0.32, 0.25, 0.11, 0, 0.16, 0.51, 0.21, 0.3, 0.15, 0.11, 0.2, 0.09, 0.32,
+            0.09, 0, 0.08, 0.26, 0.19, 0.35, 0.21, 0.05, 0.26, 0.26, 0.44, 0.55, 0.11, 0.9, 0.04, 0.32, 0.55, 0, 0.45,
+            0.12, 0, 0.06,
+          ],
+          life = (step, cost, ago = 0) => {
+            const until = now - ago * MINUTE,
+              start = Math.floor(until / step - cost.length + 1) * step;
+            return { from: start, until, start, step, cost, helpers: cost.map((one) => one / 5) };
+          },
+          used = (i, more) => ({
+            ...sessions[i],
+            all: sessions[i].today,
+            helpers: 4.6,
+            worked: 12_600_000,
+            total,
+            sessions,
+            when: life(15 * MINUTE, long),
+            ...more,
+          }),
+          draw = (id, own) => spentLine(t, id, room, own, now);
+        return [
+          ["The most of 16, ten hours old", draw("s0", used(0))],
+          ["Twenty minutes old", draw("s9", used(9, { when: life(MINUTE / 2, quick) }))],
+          [
+            "In the middle, days old",
+            draw("s3", used(3, { all: 1284, when: life(120 * MINUTE, [...long, ...long.slice(0, 5)]) })),
+          ],
+          ["Next to nothing, just begun", draw("s15", used(15, { when: life(MINUTE / 6, [0.2, 0, 0.7]) }))],
+          [
+            "Nothing today",
+            draw("old", used(0, { address: "old", today: 0, all: 58, when: life(5 * MINUTE, quick, 2900) })),
+          ],
+          [
+            "The only one",
+            draw(
+              "s0",
+              used(0, { sessions: sessions.slice(0, 1), total: 51.6, when: life(60 * MINUTE, long.slice(0, 27), 60) }),
+            ),
+          ],
+          ["Nothing used yet", draw("s1", used(1, { when: null }))],
+          ["Still loading", draw("new", "waits")],
+        ].map(([says, el]) => [says, wide(room, el)]);
+      },
+      { not: { over: "a column pointed at only lights up faintly, and what it says is a tooltip" } },
+    ),
     part("How full", (t) => [
       ["Some", fullBar(t, { percent: 12 })],
       ["Nearly", fullBar(t, { percent: 91, high: true })],

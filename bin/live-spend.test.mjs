@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { live } from "./live-spend.mjs";
+import { COLUMNS, live } from "./live-spend.mjs";
 import { UNITS_PER_DOLLAR, report } from "./token-spend.mjs";
 import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
 
@@ -76,6 +76,85 @@ test("a file that was written anew is counted from its start", async () => {
   await d.ask({ t1: "one" });
   writeFileSync(d.path("one.jsonl"), reply("a3", NOON));
   assert.equal((await d.ask({ t1: "one" })).by.t1.all, 1);
+});
+
+test("when it was used fills a session's own life, however long that was, and adds up to all of it", async () => {
+  const MIN = MINUTE;
+  for (const [long, step] of [
+    [3 * MIN, 10_000],
+    [10 * MIN, 20_000],
+    [2 * HOUR, 3 * MIN],
+    [9 * HOUR, 15 * MIN],
+    [4 * 24 * HOUR, 3 * HOUR],
+    [90 * 24 * HOUR, 48 * HOUR],
+  ]) {
+    const d = desk(),
+      from = NOON - long;
+    d.add("one.jsonl", reply("a1", from) + reply("a2", from + long / 2) + reply("a4", NOON));
+    d.add("one/subagents/agent-x.jsonl", reply("a3", from + long / 2));
+    const { all, when } = (await d.ask({ t1: "one" })).by.t1,
+      at = (moment) => Math.floor((moment - when.start) / when.step);
+    assert.deepEqual([when.step, when.from, when.until], [step, from, NOON], `${long / MIN} minutes`);
+    assert.ok(when.cost.length <= COLUMNS && (long < 5 * MIN || when.cost.length > COLUMNS / 3), when.cost.length);
+    assert.ok(when.start <= from && at(from) === 0 && at(NOON) === when.cost.length - 1, "it's as long as its life");
+    assert.equal(
+      when.cost.reduce((sum, one) => sum + one, 0),
+      all,
+    );
+    assert.deepEqual([when.cost[0], when.cost[at(from + long / 2)], when.cost.at(-1)], [1, 2, 1]);
+    assert.equal(when.helpers[at(from + long / 2)], 1);
+  }
+});
+
+test("a step starts where the clock does, and what's read later joins its own", async () => {
+  const d = desk(),
+    from = NOON - 5 * HOUR + 7 * MINUTE;
+  d.add("one.jsonl", reply("a1", from) + reply("a2", NOON));
+  assert.equal((await d.ask({ t1: "one" })).by.t1.when.start, NOON - 5 * HOUR);
+  // A helper's file can be read after what its session did later, and one can have been at it before the rest.
+  d.add("one/subagents/agent-x.jsonl", reply("a3", from + MINUTE) + reply("a4", from - HOUR));
+  const { when } = (await d.ask({ t1: "one" })).by.t1;
+  assert.deepEqual([when.start, when.from], [NOON - 6 * HOUR, from - HOUR]);
+  assert.deepEqual([when.cost[0], when.cost[60 / (when.step / MINUTE)]], [1, 2]);
+});
+
+test("a step of hours starts at one of the clock's own, wherever that is", async () => {
+  const zone = process.env.TZ;
+  try {
+    for (const name of ["America/Los_Angeles", "Asia/Kolkata", "UTC"]) {
+      process.env.TZ = name;
+      const d = desk(),
+        noon = new Date(2026, 11, 6, 12, 0).getTime();
+      d.add("one.jsonl", reply("a1", noon - 4 * 24 * HOUR + 50 * MINUTE) + reply("a2", noon));
+      const { step, start } = (await d.ask({ t1: "one" }, noon)).by.t1.when,
+        at = new Date(start);
+      assert.deepEqual([step, at.getHours() % 3, at.getMinutes()], [3 * HOUR, 0, 0], name);
+    }
+  } finally {
+    if (zone === undefined) delete process.env.TZ;
+    else process.env.TZ = zone;
+  }
+});
+
+test("what was counted before there was a chart is counted anew, times and all", async () => {
+  const d = desk();
+  d.add("one.jsonl", reply("a1", NOON - HOUR));
+  await d.ask({ t1: "one" });
+  const state = JSON.parse(readFileSync(d.state, "utf8"));
+  state.v = 1;
+  for (const key of ["cells", "from", "until"]) delete state.sessions.one[key];
+  writeFileSync(d.state, JSON.stringify(state));
+  d.add("one.jsonl", reply("a2", NOON));
+  const { all, when } = (await d.ask({ t1: "one" })).by.t1;
+  assert.deepEqual([all, when.from, when.until, when.cost[0], when.cost.at(-1)], [2, NOON - HOUR, NOON, 1, 1]);
+});
+
+test("one that has used nothing yet has no chart", async () => {
+  const d = desk();
+  d.add("one.jsonl", asks(NOON));
+  d.add("two.jsonl", reply("b1", NOON));
+  const { by } = await d.ask({ t1: "one", t2: "two" });
+  assert.deepEqual([by.t1.all, by.t1.when, by.t2.when.cost], [0, null, [1]]);
 });
 
 test("a new day starts at none, and what a session used in all stays", async () => {

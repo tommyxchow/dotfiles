@@ -16,6 +16,7 @@ import { CODE_TEXT, codeWords } from "./code-font.js";
 import { CARD_ROOM, CardParts, tooLong } from "./hover-card.js";
 import { ICON, TEXT } from "./look.js";
 import { forChat } from "./for-chat.js";
+import { fullBar } from "./full-bar.js";
 import { called } from "./hq.js";
 import { wholeSentences } from "./last-words.js";
 import { openDoc } from "./docs-open.js";
@@ -33,7 +34,6 @@ import { tipOn } from "./tip.js";
 // `LEAD` is the size of what an agent is for, a step over the words around it, and `LINE` how tall a line of a card's words is.
 export const LINE = 19;
 const GAP = 8,
-  METER_PX = 48,
   FOOT_GAP = 4, // Its lines of facts read as one group.
   LEAD = 14;
 // Icons stand in a column of their own, on every card, and all its words start past it. One with no icon at its top has none.
@@ -166,22 +166,6 @@ export function cardHead(t, { id, name, icon, state, says, when, task, note, who
       ),
     );
 }
-
-// How full an agent is, as a bar.
-export const fullBar = (t, { percent, high, width = METER_PX }) =>
-  div()
-    .w(width)
-    .h(4)
-    .flex_none()
-    .rounded(2)
-    .bg(t.input)
-    .child(
-      div()
-        .w(Math.round((width * Math.min(percent, 100)) / 100))
-        .h_full()
-        .rounded(2)
-        .bg(high ? t.nearly_full : t.muted),
-    );
 
 export const cardMeter = (t, { id, context, model }) =>
   h_flex()
