@@ -8,7 +8,12 @@ const FENCED = String.raw`(?:^|\n)[ \t>]*(?:(?:[-*+]|\d+[.)])[ \t]+)*(?<fence>\x
   WORDS = String.raw`(?<!\\)!?\[(?<words>(?:\\[^\n]|[^\[\]\n\\]|\n(?!\s*\n)|\[(?:[^\[\]\n]|\[[^\[\]\n]*\])*\])*)\]`,
   WHOLE = String.raw`(?:file:\/\/\/|[A-Za-z]:[\\/]|~[\\/]|\/(?!\/))`,
   TO = String.raw`(?:<(?<spaced>${WHOLE}[^<>\n]*)>|(?<plain>${WHOLE}(?:[^\s()<>]|\([^\s()<>]*\))*))`,
-  LINK = new RegExp(String.raw`${FENCED}|${TICKED}|${WORDS}\(\s*${TO}(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)`, "g");
+  // A pull request's own page, as Herdr's shared/pull-address.js has it.
+  PULL = String.raw`https?:\/\/[\w.:-]+\/[\w-]+\/[\w.-]+\/pull\/\d+`,
+  LINK = new RegExp(
+    String.raw`${FENCED}|${TICKED}|${WORDS}\(\s*(?:${TO}|(?<pull>${PULL}))(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)`,
+    "g",
+  );
 
 // What's already escaped stays so, and `#` starts the heading. `isAgain` gives another spelling of the same address.
 export function addressOf(path, home, isAgain = false) {
@@ -24,13 +29,14 @@ export function addressOf(path, home, isAgain = false) {
     .replace(/[()]/g, (one) => (one === "(" ? "%28" : "%29"))}`;
 }
 
-// The reply with each link to a file by its whole address, and those addresses. A title on a link goes, since Claude Code writes it and
+// The reply with each link to a file by its whole address, and those addresses with the pull requests it links to. A title on a link goes, since Claude Code writes it and
 // the path out after the words.
 export function withAddresses(text, home, isAgain) {
   const links = new Set();
   const drawn = text.replace(LINK, (all, ...rest) => {
-    const { words, spaced, plain } = rest.at(-1),
+    const { words, spaced, plain, pull } = rest.at(-1),
       path = spaced ?? plain;
+    if (pull && !all.startsWith("!")) links.add(pull);
     if (!path || all.startsWith("!")) return all;
     const link = addressOf(path, home, isAgain);
     links.add(link);
