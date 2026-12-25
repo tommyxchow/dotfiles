@@ -48,14 +48,14 @@ export const drawn = (t, { work = [], did = [], ...rest }) => ({
 // The same for one agent as the sidebar shares it (home-data.js). `said` is its last words, where the view has them.
 export const cardFacts = (
   t,
-  { address, name, app, state, wrong, says, task, steps, time, model, work, context, did, since, finished, doc },
+  { address, name, app, state, wrong, says, task, steps, time, model, work, context, did, since, finished, doc, quiet },
   said,
 ) => ({
   id: address,
   name,
   icon: app && appIcon(app, ICON, t),
   state,
-  says: stateSaid(state, { since, finished }),
+  says: (state === "working" && quiet) || stateSaid(state, { since, finished }),
   task,
   steps,
   time,

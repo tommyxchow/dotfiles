@@ -246,7 +246,11 @@ export default class SheetSide extends View {
             new MarkShare(() => (loading() ? null : this.projects()), PROJECTS),
           ]
         : [];
-      if (persist && this.agents) cx.timer.every(EVERY_MS, () => this.sections.work.time());
+      if (persist && this.agents)
+        cx.timer.every(EVERY_MS, (cx) => {
+          this.sections.work.time();
+          if (inDraw(() => this.agents.progress.look(terminals()))) cx.notify();
+        });
       if (persist)
         cx.timer.every(250, (cx) => {
           if (!window()?.visible) return;

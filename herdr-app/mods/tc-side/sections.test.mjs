@@ -8175,3 +8175,37 @@ test("a title too long for its row is a short one that ends whole, and its card 
   assert.match(text(rest("activity-a")), /rest of that day/);
 });
 
+test("an agent that gets nowhere says so on its row, in place of its time", async () => {
+  const k = {
+    address: "t1",
+    state: "live",
+    status: "working",
+    program: claude,
+    cwd: "C:/repos/shop",
+    turn: 1,
+    report: { app: "claude-code", state: "working", msg: "Running the tests" },
+    labels: { ctx: "40% 161K/400K" },
+  };
+  const { side, draw } = await sidebar(455, {
+    terminals: [k],
+    agents: [
+      {
+        address: "t1",
+        status: "working",
+        pane: "p1",
+        tab: "a",
+        space: "s1",
+        space_name: "shop",
+        tab_name: "1",
+        title: "Totals",
+        program: claude,
+        seq: 1,
+      },
+    ],
+  });
+  assert.doesNotMatch(text(draw()), /Quiet/);
+  side.agents.progress.known.set("t1", { done: "", at: Date.now() - 22 * 60_000 });
+  const [says] = findAll(draw(), (el) => text(el) === "Quiet 22m" && style(el, "text_color"));
+  assert.equal(style(says, "text_color"), theme().foreground, "brighter than the times and counts of the others");
+  side.agents.progress.known.clear();
+});

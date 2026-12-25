@@ -1081,13 +1081,14 @@ const WORKERS = {
         ["Waiting", "waiting", null],
         ["Finished", "done", null],
         ["Shipped", "shipped", STEPS[7][1]],
-      ].flatMap(([says, state, steps], i) =>
+        ["Gets nowhere", "working", STEPS[1][1], "Quiet 22m"],
+      ].flatMap(([says, state, steps, quiet], i) =>
         [
           [says, STATUS_PX],
           [`${says}, less room`, statusPx(0)],
         ].map(([says, width]) => [
           says,
-          statusWords(t, `sw${i}-${width}`, { state, steps, since: Date.now() - 6_480_000 }, { width }),
+          statusWords(t, `sw${i}-${width}`, { state, steps, since: Date.now() - 6_480_000, quiet }, { width }),
         ]),
       ),
     ),

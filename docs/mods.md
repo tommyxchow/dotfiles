@@ -120,6 +120,8 @@ Verdict: nothing for you; a session reads this before it changes a mod under `he
   In the sidebar it's the longest short form of it that fits the row (`shared/short-title.js`): the first clause, a decision's answer before what was
   asked, or else a cut at a word with its dots. A clause goes without dots only when it just adds something, so a short title never claims more
   than the whole one. It's worked out from the entry, so nothing has to log a second title.
+- **"Quiet 22m" on an agent at work** is `tc-side/progress.js`. Its message, step, turn and context count as progress, never its screen, and
+  `QUIET_MS` says how it was picked. An agent that doesn't say how full its context is never gets it.
 - **Icons have a gutter**: a list or a card with some has them in one narrow column at the left, a heading's fold arrow too (`headArrow` in
   `tc-side/parts.js`, `COLUMN` in `shared/agent-card.js`), and all words start beside it. A row with a mark of its own there has its arrow at its end.
 - **What an Activity entry says at a glance is picked by `shared/gist.js` and drawn by `shared/gist-view.js`**, for the sidebar's card and

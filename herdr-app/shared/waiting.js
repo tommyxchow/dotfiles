@@ -25,6 +25,9 @@ export function waitingOnly(k) {
   return own.state === "done" || (own.state === "working" && SHELLS_ONLY.test(own.msg ?? ""));
 }
 
+// Whether a helper of its own, a subagent, is at work inside it. Its record says only that, and nothing of how it goes.
+export const isHelped = (k) => running(k).some((one) => !isShell(one));
+
 // One you stopped partway says it's idle, where one that finished says done, and Herdr calls both done until you've looked. So a
 // turn you cut off yourself would get the check of finished work. OpenCode says idle after every turn, so there it can't be told.
 const cutOff = (k) => k?.report?.app === "claude-code" && k.report.state === "idle";

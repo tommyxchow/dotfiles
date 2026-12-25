@@ -87,14 +87,16 @@ const MARK = 14,
 export function statusWords(
   t,
   id,
-  { state, steps, since = null },
+  { state, steps, since = null, quiet = "" },
   { width = STATUS_PX, now = Date.now(), ring = true } = {},
 ) {
   const byStep = whereIn(steps, state),
     { name, count } = byStep ?? { name: stateName(state) ?? "", count: "" },
     loud = !byStep && (state === "blocked" || state === "wrong");
   const when = !count && since ? whenOf(since, now) : "",
-    end = count || (when && MARK + 2 * APART + textPx(name, TEXT) + textPx(when, TEXT) <= width ? when : "");
+    fits = (says) => says && MARK + 2 * APART + textPx(name, TEXT) + textPx(says, TEXT) <= width,
+    // One that gets nowhere says that instead, since its steps have the count under it.
+    end = fits(quiet) ? quiet : count || (fits(when) ? when : "");
   return (
     h_flex()
       .id(`status-words-${id}`)
@@ -119,7 +121,10 @@ export function statusWords(
           .text_color(loud ? stateWords(t, state) : state === "idle" || state === "shipped" ? lookOf(t).faint : t.muted)
           .child(name),
       )
-      .when(Boolean(end), (el) => el.child(figures(end, TEXT).text_color(lookOf(t).faint)))
+      // One that gets nowhere stands out from the times and counts of the others.
+      .when(Boolean(end), (el) =>
+        el.child(figures(end, TEXT).text_color(end === quiet ? t.foreground : lookOf(t).faint)),
+      )
   );
 }
 

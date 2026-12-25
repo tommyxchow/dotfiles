@@ -402,7 +402,7 @@ export class Work {
   }
 
   // What its card says (shared/agent-card.js).
-  facts(t, k, { name, status, since, model, icon, opened, asks = null }, cx) {
+  facts(t, k, { name, status, since, quiet = "", model, icon, opened, asks = null }, cx) {
     const work = this.of(k),
       { steps, wrong } = work,
       live = status === "idle" && steps && isShipped(steps),
@@ -412,7 +412,7 @@ export class Work {
       name,
       icon,
       state: live ? "shipped" : status,
-      says: stateSaid(live ? "shipped" : status, { since, finished: more.finished }),
+      says: quiet || stateSaid(live ? "shipped" : status, { since, finished: more.finished }),
       model,
       steps,
       time: this.timeOn(k, steps),

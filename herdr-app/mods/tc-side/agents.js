@@ -364,6 +364,7 @@ function statusesOf(list, all) {
 export class AgentList {
   constructor(cx, persist) {
     this.persist = persist;
+    this.progress = new Progress();
     this.workingOpen = localStorage.getItem("working.open") !== "false";
     this.idleOpen = localStorage.getItem("idle.open") === "true";
     // With nothing but idle ones Idle starts open, since closed it would be all there is, like for one plain session between turns.
@@ -558,10 +559,14 @@ export class AgentList {
       ? statusWords(
           t,
           id,
-          { state, steps, since: this.since(k, state, steps) },
+          { state, steps, since: this.since(k, state, steps), quiet: this.quiet(k, state) },
           { width: statusPx(room - beside), ring },
         )
       : mark(t, state, ring);
+  }
+  // "Quiet 22m" for one at work that gets nowhere (progress.js).
+  quiet(k, state) {
+    return k && state === "working" ? this.progress.says(k.address) : "";
   }
   // When it began what it's doing, as its status says it.
   since(k, state, steps) {
@@ -752,6 +757,7 @@ export class AgentList {
           model: modelLine(k),
           asks: this.waitsOnYou(k, status)?.says,
           since: since == null ? null : Date.now() - since,
+          quiet: status === "working" ? this.progress.says(k.address) : "",
           icon: appIcon(k.program, ICON, t),
           opened: this.cards.openingOf(id),
         },
@@ -1319,6 +1325,7 @@ export class AgentList {
           app: icon ? { icon, tint: Boolean(tint) } : null,
           state: state === "done" && work.steps && isShipped(work.steps) ? "shipped" : state,
           since: this.changed[address]?.at ?? null,
+          quiet: this.progress.says(address),
           shippedAt: (k && this.work?.shippedAt(k)) ?? null,
           says: this.says(k, status)?.replace(/\s+/g, " ") ?? null,
           task: this.work?.task(work) ?? null,
