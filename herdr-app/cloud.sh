@@ -112,10 +112,12 @@ make_home() {
   # A socket in the person's surroundings or in their herdr-core config wins over that name, and it would be their own core's.
   unset HC_SOCKET HC_TERMINAL_SOCKET HC_TERMINAL_ID HC_SCOPE
   export XDG_CONFIG_HOME="$state/no-config"
-  # The window and its core go again however it ends, stopped halfway too, and so does a home that isn't whole.
-  trap clean_up EXIT
-  trap 'exit 1' INT TERM HUP
+  # The window and its core go again however it ends, stopped halfway too, and so does a home that isn't whole. Not with an EXIT trap, which
+  # a Mac's bash 3.2 never runs in the background.
+  trap 'clean_up; exit 1' INT TERM HUP
   ! fill_home || made=0
+  trap '' INT TERM HUP
+  clean_up
   exit "$made"
 }
 clean_up() {

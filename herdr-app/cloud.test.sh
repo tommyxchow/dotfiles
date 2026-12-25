@@ -58,8 +58,8 @@ esac
 EOF
 chmod +x "$bin/herdr-app"
 stub curl <<< 'exit 6'
-# So a window that never answers is given up on at once, and a screen once it has said its number.
-stub sleep <<< '[ "$1" != 60 ] || exec "$SLEEP" 60; [ ! -f "'"$tmp"'/no-screen" ] || [ -s "'"$tmp"'/xvfb" ] || exec "$SLEEP" 0.1'
+# Each wait is short, so what never answers is soon given up on, and long enough for a program that's slow to start, as each is the first time on a Mac.
+stub sleep <<< '[ "$1" = 60 ] || set -- 0.03; exec "$SLEEP" "$1"'
 SLEEP="$(command -v sleep)"
 export SLEEP
 
