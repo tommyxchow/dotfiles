@@ -261,8 +261,10 @@ async function sweep(ask) {
 }
 
 // With nobody at the keyboard, fail rather than wait on a sign-in, and give up on a connection that has gone quiet.
+// And never hold the index's lock for a look at it, which would fail a commit another session makes here meanwhile.
 const QUIET = {
   ...process.env,
+  GIT_OPTIONAL_LOCKS: "0",
   GIT_TERMINAL_PROMPT: "0",
   GCM_INTERACTIVE: "never",
   GIT_HTTP_LOW_SPEED_LIMIT: "1",

@@ -1,10 +1,11 @@
 // Tests for github-tests.mjs, with real Git and a stand-in for GitHub. Run: node --test .github/github-tests.test.mjs
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, mkdirSync, readFileSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { join } from "node:path";
 import { test } from "node:test";
+import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { tempFolder } from "../herdr-app/test/temp-folder.mjs";
 import { githubTests } from "./github-tests.mjs";
@@ -52,26 +53,41 @@ const passed = { said: ["1 shell suites and 20 Node test files cover what change
     ],
   };
 
-let made = 0;
-// A clone of the public repo with one commit to test, and the GitHub it's from. `parts` is how each part of a run ends.
-async function setUp(
-  t,
-  { parts = [passed, passed], during = () => {}, at = "github.com/tommyxchow/dotfiles.git", answer = 40_000 } = {},
-) {
-  const home = join(root, String(++made)),
-    bare = `${home}/${at}`,
-    mine = join(home, "mine"),
-    seen = { runs: [], cancelled: 0, down: false, queued: [], paid: 0, free: 0, spent: null };
-  mkdirSync(bare, { recursive: true });
-  git(bare, "init", "-q", "--bare", "-b", "main");
-  git(home, "clone", "-q", bare, mine);
+// A public repo with one commit and a clone of it with one more, made once and copied for each test, since it takes ten gits.
+const first = join(root, "first").replaceAll("\\", "/");
+{
+  const mine = join(first, "mine");
+  mkdirSync(join(first, "bare"), { recursive: true });
+  git(join(first, "bare"), "init", "-q", "--bare", "-b", "main");
+  git(first, "clone", "-q", `${first}/bare`, mine);
   git(mine, "checkout", "-qb", "main");
   mkdirSync(join(mine, "bin"));
   copyFileSync(fileURLToPath(new URL("../bin/leak-check.mjs", import.meta.url)), join(mine, "bin/leak-check.mjs"));
   git(mine, "add", ".");
   git(mine, "commit", "-qm", "base");
   git(mine, "push", "-q", "origin", "main");
-  const sha = commit(mine, "change");
+}
+const sha = commit(join(first, "mine"), "change");
+
+let made = 0;
+// A clone of the public repo with one commit to test, and the GitHub it's from. `parts` is how each part of a run ends.
+async function setUp(
+  t,
+  {
+    parts = [passed, passed],
+    during = () => {},
+    at = "github.com/tommyxchow/dotfiles.git",
+    answer = 40_000,
+    computer = 400,
+  } = {},
+) {
+  const home = `${root}/${++made}`,
+    bare = `${home}/${at}`,
+    mine = join(home, "mine"),
+    seen = { runs: [], cancelled: 0, down: false, queued: [], paid: 0, free: 0, spent: null };
+  cpSync(join(first, "bare"), bare, { recursive: true });
+  cpSync(join(first, "mine"), mine, { recursive: true });
+  git(mine, "remote", "set-url", "origin", bare);
   const server = createServer(async (request, response) => {
     const at = decodeURIComponent(request.url).replace("/repos/tommyxchow/dotfiles/", ""),
       reply = (status, body = "") =>
@@ -134,7 +150,7 @@ async function setUp(
       api: `http://127.0.0.1:${server.address().port}`,
       token: async () => "fake",
       say: (line) => lines.push(line),
-      limits: { poll: 20, computer: 400, answer, all: 60_000 },
+      limits: { poll: 20, computer, answer, all: 60_000 },
     });
     return { code, out: lines.join("\n") };
   };
@@ -149,6 +165,8 @@ test("the commit is tested on a branch of its own, which is gone after and never
       known = git(mine, "for-each-ref", "--format=%(refname)", "refs/remotes/origin/before-push");
     },
   });
+  utimesSync(join(mine, "change"), 1, 1); // Git then notes the new time in its index, unless it's told not to.
+  const index = readFileSync(join(mine, ".git/index"));
   const { code, out } = await go();
   assert.equal(code, 0, out);
   assert.match(out, new RegExp(`2 shell suites and 40 Node test files cover .* all passed on ${sha.slice(0, 7)}`));
@@ -162,6 +180,7 @@ test("the commit is tested on a branch of its own, which is gone after and never
   assert.equal((await go("node")).code, 0);
   assert.equal(seen.runs[1].what, "node");
   assert.equal(git(mine, "config", "--get-all", "remote.origin.fetch").split("\n").length, 2, "set once");
+  assert.deepEqual(readFileSync(join(mine, ".git/index")), index, "another session's commit never meets its lock");
 });
 
 test("started through a linked folder it still says it has no answer", async (t) => {
@@ -219,13 +238,17 @@ test("a private word in any commit stops it, also one a later commit takes out",
 });
 
 for (const [what, options, says] of [
-  ["no computer is free", { parts: [{ status: "queued", conclusion: null }] }, /no computer free in 0\.4s/],
+  [
+    "no computer is free",
+    { parts: [{ status: "queued", conclusion: null }], computer: 40 },
+    /no computer free in 0\.04s/,
+  ],
   [
     "one part gets no computer",
-    { parts: [passed, { status: "queued", conclusion: null }] },
-    /no computer free in 0\.8s/,
+    { parts: [passed, { status: "queued", conclusion: null }], computer: 40 },
+    /no computer free in 0\.08s/,
   ],
-  ["a part isn't listed", { parts: [{ ...passed, of: 2 }] }, /no computer free/],
+  ["a part isn't listed", { parts: [{ ...passed, of: 2 }], computer: 40 }, /no computer free/],
   ["GitHub doesn't finish a part", { parts: [passed, { conclusion: "cancelled" }] }, /didn't finish part 2\/2/],
   [
     "the connection goes",
@@ -256,14 +279,16 @@ test("with other runs in line for a computer nothing is sent, but one just made 
 });
 
 test("GitHub is asked again and again, but only a new answer counts toward the hour's limit", async (t) => {
-  const slow = { ...passed, status: "in_progress" },
-    { go, seen } = await setUp(t, {
-      parts: [passed, slow],
-      during: () => void setTimeout(() => (slow.status = "completed"), 1000),
-    });
+  const slow = {
+      ...passed,
+      get status() {
+        return seen.free > 2 ? "completed" : "in_progress"; // It ends once it was asked about often enough.
+      },
+    },
+    { go, seen } = await setUp(t, { parts: [passed, slow] });
   assert.equal((await go()).code, 0);
   assert.equal(seen.paid, 2);
-  assert.ok(seen.free > 2, String(seen.free));
+  assert.equal(seen.free, 3);
 });
 
 test("with the hour's limit used up nothing is sent, and it says until when", async (t) => {
@@ -347,5 +372,7 @@ test("what a killed run left goes with a later one", async (t) => {
   const recent = `before-push/${Math.floor(Date.now() / 1000) - 60}-1-aaaaaaa`;
   git(mine, "push", "-q", "origin", "HEAD:refs/heads/before-push/1700000000-1-aaaaaaa", `HEAD:refs/heads/${recent}`);
   await go();
+  // The run doesn't wait for that, so it can end a moment later.
+  for (const end = Date.now() + 20_000; left().includes("1700000000") && Date.now() < end;) await sleep(20);
   assert.deepEqual(left().split("\n"), [recent, "main"]);
 });
