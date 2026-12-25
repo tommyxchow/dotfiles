@@ -481,6 +481,7 @@ export class HomePage {
       clicks: {
         says: (id) => clicks.says(id),
         press: (row, _cx, goTo) => onPage((cx) => clicks.press(row, cx, goTo)),
+        go: (row, _cx, goTo) => onPage((cx) => clicks.go(row, cx, goTo)),
       },
     };
   }

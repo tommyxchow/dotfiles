@@ -84,6 +84,7 @@ import { Finishes, bead } from "./shared/finish.js";
 import { TEXT, ICON, lookOf, nested } from "./shared/look.js";
 import { inProject, isMany, projectOf, showOnly, usualIn } from "./shared/projects.js";
 import { NAME_GAP } from "./shared/session-line.js";
+import { openChange } from "./shared/open-changes.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
 import { PIN, UNPIN, trade } from "./shared/row-end.js";
 import { openSession } from "./shared/session-window.js";
@@ -707,7 +708,20 @@ export class AgentList {
     // A branch cuts at the start: they share a long prefix like tommyxchow/ and differ at the end.
     const git = [
       g.branch && div().min_w(0).truncate().text_ellipsis_start().map(codeWords()).child(g.branch),
-      counts.length && h_flex().id(`lines-${id}`).flex_none().gap(4).children(counts),
+      counts.length &&
+        h_flex()
+          .id(`lines-${id}`)
+          .flex_none()
+          .gap(4)
+          .cursor_pointer()
+          .hover((s) => s.underline())
+          .on_click((_e, cx) => {
+            cx.stop_propagation(); // The rest of the row goes to the session.
+            this.cards.hide(cx);
+            openChange({ id: `lines-${id}`, folder: k.cwd, target: k.address, compare: "uncommitted" });
+            cx.notify();
+          })
+          .children(counts),
     ].filter(Boolean);
     const place = [
       ...git,

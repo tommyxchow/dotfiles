@@ -60,6 +60,7 @@ import { TEXT, ROW, ICON, dress, isDark, liftedTab, lookOf, mix, raised } from "
 import { Motion, NO_FILL, PICK, lights, lit } from "./shared/motion.js";
 import { BESIDE, BREAK, GAP as NAV_GAP, TALL, navButton, navFace, navStop } from "./shared/nav-button.js";
 import { NOTICES } from "./shared/notices.js";
+import { leaveChange } from "./shared/open-changes.js";
 import { keysFor } from "./shared/shortcut.js";
 import { hear, tell, told } from "./shared/tell.js";
 import { tipOn } from "./shared/tip.js";
@@ -222,6 +223,7 @@ export default class Tabs extends View {
   }
 
   choosePanel(space, value, cx) {
+    leaveChange(); // By hand, so Changes is on the session you're in again.
     if (space) this.savePanel(space.id, value);
     this.showPanel(value, cx);
   }

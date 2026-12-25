@@ -218,7 +218,7 @@ export class Reader {
           "-c",
           "core.quotePath=false",
           "diff",
-          ...(base ? [base.sha] : []),
+          ...(base ? [base.sha, ...(base.to ? [base.to] : [])] : []),
           ...flags,
           ...DIFF_FORMAT,
           "--",
@@ -258,7 +258,7 @@ export class Reader {
         some.map((file) => {
           return diffs.has(file.path) && before.get(file.path)?.sig === signed(file)
             ? undefined
-            : readTextFile(under(root, file.path), { on }).catch(() => null);
+            : this.panel.textOf(file.path);
         }),
       );
       if (!still()) return null;
@@ -299,17 +299,23 @@ export class Reader {
     const { panel } = this,
       { root, on, base, branch, hasHead, options } = panel,
       { compare } = options;
-    const ahead = compare === "branch" && base?.ahead > 0;
+    const unpushed = compare === "unpushed",
+      ahead = (unpushed || compare === "branch") && base?.ahead > 0;
     const log = hasHead
       ? await exec(
           "git",
-          ["--no-optional-locks", "log", `--format=${COMMIT_FORMAT}`, ...(ahead ? [`${base.sha}..HEAD`] : ["-1"])],
+          [
+            "--no-optional-locks",
+            "log",
+            `--format=${COMMIT_FORMAT}`,
+            ...(!ahead ? ["-1"] : unpushed ? ["HEAD", "--not", "--remotes"] : [`${base.sha}..HEAD`]),
+          ],
           { cwd: root, on },
         ).catch(() => null)
       : null;
     const all = log?.code === 0 ? parseCommits(log.stdout) : [],
       commits = ahead || compare === "last" ? all : [];
-    const pull = ahead && !on ? await this.readPull(root, branch, first, cx) : null;
+    const pull = ahead && !unpushed && !on ? await this.readPull(root, branch, first, cx) : null;
     const { target } = panel.location(),
       said = commits.length ? null : await this.readSaid(target, all[0]?.at ?? 0);
     return {
@@ -322,6 +328,7 @@ export class Reader {
         session: said?.session,
         loose: panel.loose ?? 0,
       }),
+      compare,
       of: commits.length || pull ? undefined : target,
     };
   }
@@ -610,6 +617,7 @@ export class Reader {
   goToWanted() {
     const { path, line } = this.want,
       { sections, files } = this.page;
+    if (files !== this.panel.files) return; // Still the page of what was compared before, which may not have it.
     if (line !== null && !sections.has(path) && shownHere(files).some((file) => file.path === path)) return;
     this.want = null;
     this.jump(this.nearest(path, line));
@@ -731,7 +739,7 @@ export class Reader {
   barState() {
     const at = this.changeAt(),
       path = this.place()?.path;
-    return path ? `${Math.max(0, at)}|${path}` : "";
+    return path ? `${Math.max(0, at)}|${path}|${this.landed?.path ?? ""}` : ""; // With the file whose own bar is lit.
   }
 
   // ---- drawing
@@ -1051,7 +1059,8 @@ export class Reader {
   }
 
   title(t, column) {
-    const { title, from, number, url, commits, at, session, note } = this.page.summary;
+    const { title, from, number, url, commits, at, session, note, compare } = this.page.summary,
+      unpushed = compare === "unpushed" && Boolean(from);
     const source =
       {
         pull: `From pull request #${number}`,
@@ -1083,7 +1092,11 @@ export class Reader {
                   .hover((s) => s.text_color(t.foreground))
                   .on_click((_e, cx) => openOut(url, cx)),
               )
-              .child(`${source}${at ? `, ${day(at, { spelled: true })}` : ""}${note}`)
+              .child(
+                unpushed
+                  ? `${at ? `Committed ${day(at, { spelled: true })}, not` : "Not"} on GitHub yet${note}`
+                  : `${source}${at ? `, ${day(at, { spelled: true })}` : ""}${note}`,
+              )
               .children(url ? [outArrow(t)] : []),
           ),
       );
@@ -1338,7 +1351,8 @@ export class Reader {
           .gap(8)
           .items_center()
           .rounded(lookOf(t).box)
-          .bg(lookOf(t).card)
+          // The file you came to, until you scroll: near the page's end it can't get to the top.
+          .bg(this.landed?.path === path ? t.selected : lookOf(t).card)
           .text_size(TEXT)
           .child(this.letter(file, t))
           .child(

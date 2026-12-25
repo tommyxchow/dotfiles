@@ -14,6 +14,7 @@ import { called } from "./shared/hq.js";
 import { PAGES, pageAt, pageOf } from "./shared/pages.js";
 import { openOut, outArrow } from "./shared/outward.js";
 import { PANELS, openPanelTab } from "./shared/panel-tab.js";
+import { TO_SESSION } from "./shared/work-rows.js";
 import { programMark } from "./shared/program-mark.js";
 import { rename } from "./shared/rename.js";
 import { PIN, REVISIT, UNPIN, WAVED, WAVE_OFF } from "./shared/row-end.js";
@@ -106,6 +107,18 @@ export const agentRows = ({ address, doc, pinned = null }) => [
           go: () => run("terminal.pin", { terminal: address, pinned: !pinned }),
         },
       ]),
+];
+
+// Work that's only on this computer, whose press shows its code (shared/work-rows.js).
+export const changeRows = ({ address, folder }) => [
+  {
+    id: "change-session",
+    label: TO_SESSION.label,
+    icon: "terminal",
+    go: () => goToSession(address),
+    ...(!address && { off: true, hint: "none open" }),
+  },
+  copies("Copy folder path", folder),
 ];
 
 // A push that CI failed, in the sidebar and on Home, and `stays` once it's dismissed, when its row has Undo. `go` is given the menu's own `cx`.

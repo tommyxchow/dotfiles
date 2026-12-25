@@ -66,7 +66,8 @@ import { TEXT, ROW, ICON, lookOf } from "./shared/look.js";
 import { NEXT, lights, putOut } from "./shared/motion.js";
 import { tipOn } from "./shared/tip.js";
 import { called } from "./shared/hq.js";
-import { Clicks, byline, grouped } from "./shared/work-rows.js";
+import { TO_SESSION, Clicks, byline, changeMenu, grouped, isShown, showsCode } from "./shared/work-rows.js";
+import { trade } from "./shared/row-end.js";
 import { whoAre } from "./shared/session-line.js";
 import { TOP } from "./top-heading.js";
 import { failureIn, whoHas } from "./shared/failures.js";
@@ -203,6 +204,7 @@ export class Sections {
         counts: row.state === "lines" ? countsOf(row) : null,
         url: row.url ?? null,
         address: row.address ?? null,
+        ...(showsCode(row) && { folder: row.folder, whose: row.whose, code: row.state, opens: row.opens ?? null }),
         by,
         ...(isOnlyHere(row) && onHome(row)),
         ...(row.failure && { failure: row.failure }),
@@ -287,6 +289,7 @@ export class Sections {
                     plainly(row, width) ?? standsOf(row),
                     this.clicks.says(row.id),
                     fits,
+                    isShown(row),
                   ]),
             }),
           ),
@@ -359,14 +362,16 @@ export class Sections {
     return on === id || hand.last?.id === id ? null : JSON.stringify(from);
   }
 
-  // One line, as Activity's rows are and an agent's isn't: its mark, what it is, how it stands, and an arrow for where a
-  // click goes: out to the browser for a run or a pull request, or on to the session while it's only here. The rest is in
-  // its card.
+  // One line, as Activity's rows are and an agent's isn't: its mark, what it is, and how it stands. A click goes out to the browser
+  // for a run or a pull request, which its arrow says, and shows the code beside you while it's only here, with the way to the
+  // session at the row's end. The rest is in its card.
   loosely(t, row, fits, width) {
     if (row.failure) return this.failed(t, row);
     const { icon, loud } = isReview(row) ? { icon: REVIEW_ICON } : stateOf(row.state),
       clicked = this.clicks.says(row.id),
-      plain = plainly(row, width);
+      plain = plainly(row, width),
+      code = showsCode(row),
+      leaving = (cx) => this.cards.hide(cx);
     const el = h_flex()
       .id(`work-${row.id}`)
       .h(ROW)
@@ -376,6 +381,8 @@ export class Sections {
       .rounded(lookOf(t).corner)
       .cursor_pointer()
       .map(lights(t, `work-${row.id}`))
+      .when(isShown(row), (e) => e.bg(t.selected))
+      .when(code, (e) => e.map(changeMenu(row, leaving)))
       .on_click((_e, cx) => {
         this.cards.hide(cx);
         this.clicks.press(row, cx, goTo);
@@ -406,7 +413,26 @@ export class Sections {
           .w(ICON)
           .flex_none()
           .justify_center()
-          .child(row.url ? outArrow(t) : svg("mods/tc-docs/arrow-right.svg").size(OUT_PX).text_color(t.dim)),
+          .children(
+            !code
+              ? [row.url ? outArrow(t) : svg("mods/tc-docs/arrow-right.svg").size(OUT_PX).text_color(t.dim)]
+              : row.address
+                ? [
+                    trade(t, `work-${row.id}`, null, {
+                      id: `work-${row.id}-session`,
+                      icon: TO_SESSION.icon,
+                      tip: row.opens ? `Go to ${called(row.opens)}` : TO_SESSION.label,
+                      line: ICON,
+                      keeps: isShown(row),
+                      does: (cx) => {
+                        leaving(cx);
+                        this.clicks.go(row, cx, goTo);
+                        if (!this.clicks.says(row.id)) this.within?.hide(cx);
+                      },
+                    }),
+                  ]
+                : [],
+          ),
       );
     return div()
       .id(`work-row-${row.id}`)
@@ -526,9 +552,12 @@ export class Sections {
     return agentCard(t, {
       id: row.id,
       name: row.name,
+      leaving: (cx) => this.cards.hide(cx),
       icon: svg(stateOf(row.state).icon).size(ICON).flex_none().text_color(hueOf(t, row)),
       who: whoAre(row.by),
-      note: [byline(row.by), !row.url && row.opens && `opens ${row.opens}`].filter(Boolean).join(", ") || null,
+      note:
+        [byline(row.by), !row.url && !showsCode(row) && row.opens && `opens ${row.opens}`].filter(Boolean).join(", ") ||
+        null,
       steps,
       now: nowOf(row),
       work: linesOf(t, row, steps),

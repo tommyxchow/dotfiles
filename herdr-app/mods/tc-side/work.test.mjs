@@ -401,7 +401,8 @@ test("a click on work no one agent has always says something, and only one that 
   const shared = `work-lines-/code/nav`,
     lines = { folders: { nav: { added: "+3" } } },
     front = await open({ terminal: "nav" }, lines);
-  front.press(shared);
+  const toSession = (page) => find(page.row(shared), `${shared}-session`).handlers.on_click({}, page.cx);
+  toSession(front);
   assert.match(text(front.row(shared)), /Already open/);
   assert.deepEqual(host.ran, [], "it's in front already");
   front.fire();
@@ -409,11 +410,11 @@ test("a click on work no one agent has always says something, and only one that 
 
   // One with no pane of its own shows over the tab that has the focus.
   const over = await open({ terminal: "menu", shown: "nav" }, lines);
-  over.press(shared);
+  toSession(over);
   assert.match(text(over.row(shared)), /Already open/);
 
   const behind = await open({ terminal: "menu" }, lines);
-  behind.press(shared);
+  toSession(behind);
   assert.deepEqual(host.ran, [["pane.focus", { pane: "p-nav" }]]);
   assert.doesNotMatch(text(behind.row(shared)), /Already open/);
 

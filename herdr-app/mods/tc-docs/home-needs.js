@@ -6,6 +6,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { run, shared } from "herdr";
 import { glow } from "./glow.js";
 import { answerRows } from "./answer-rows.js";
+import { openChange } from "./shared/open-changes.js";
 import { actionButton, labelWidth } from "./shared/actions.js";
 import { hung, textButton } from "./shared/buttons.js";
 import { BLANK } from "./shared/cheer.js";
@@ -244,6 +245,11 @@ function asksTable(t, name, item, { list, most }, room, counts) {
 const ACTS_GAP = 12;
 // The gap between the headline and what stands beside it.
 const HEAD_GAP = 18;
+// What a session has in hand, in words, and what a press on each shows (shared/open-changes.js), which are the same rows of its work.
+const heldBy = (agent) => ({
+  holds: agent?.holds ?? [],
+  shows: (agent?.work ?? []).flatMap(({ change }) => change ?? []),
+});
 // A question that goes on after its mark, "Delete it? It holds seven settings", asks in its first part, and the rest goes with what it's from.
 const asked = (title) => {
   const [, asks, more] = /^(.{8,}?\?) (\S.*)$/s.exec(title) ?? [];
@@ -292,7 +298,7 @@ function card(
   tight,
   done,
   open,
-  { action: actionOn, still, holds, keeps, answers, typing, off, toOpen, pictures, high },
+  { action: actionOn, still, holds, shows = [], keeps, answers, typing, off, toOpen, pictures, high },
 ) {
   const { go: act, action } = actOf(item, actionOn),
     name = `needs-${item.id}`,
@@ -400,7 +406,23 @@ function card(
     holding = keeps(Boolean(holds.length) && !(narrow && tight)),
     after = holding && !more && holdsPx(holds) + fromPx <= words,
     some = holdsPx(holds) <= words ? holds : holds.slice(0, 1),
-    has = () => some.map((words) => div().min_w(0).truncate().child(words));
+    // What's only on this computer shows its code with a press, beside the question of what to do with it.
+    has = () =>
+      some.map((words, i) => {
+        const el = div().min_w(0).truncate().child(words);
+        return !shows[i]
+          ? el
+          : el
+              .id(`${name}-shows-${i}`)
+              .cursor_pointer()
+              .text_color(t.muted)
+              .hover((s) => s.text_color(t.foreground).underline())
+              .on_click((_e, cx) => {
+                cx.stop_propagation();
+                openChange(shows[i]);
+                cx.notify();
+              });
+      });
   const from = () =>
     h_flex()
       .id(`${name}-from`)
@@ -722,7 +744,7 @@ export function needs(t, view, cx) {
   view.typing.look(items, own.open, cx, needs?.heard);
   // It can come a while after its card, once Git was asked, and that's no time for the ones under it to move. The words are always as they are now.
   const holdsIn = (item) => ({
-    holds: item.kind === "agent" ? (work?.agents.find(({ address }) => address === item.address)?.holds ?? []) : [],
+    ...heldBy(item.kind === "agent" && work?.agents.find(({ address }) => address === item.address)),
     keeps: (has) => rest.keep(`holds ${item.id} ${item.title}`, has, room),
   });
   // The words change at once, but what's over the cards keeps its height under a pointer.

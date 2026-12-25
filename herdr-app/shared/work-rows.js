@@ -5,6 +5,8 @@ import { focused } from "herdr";
 import { whoHas } from "./failures.js";
 import { called } from "./hq.js";
 import { computer } from "./leave.js";
+import { isChangeShown, openChange } from "./open-changes.js";
+import { menuTall, openMenu } from "./open-menu.js";
 import { openOut } from "./outward.js";
 
 // In order. They never go by "agent", since under that they read as sessions that had closed. Each name is one word, and `says` is
@@ -26,6 +28,33 @@ export const grouped = (rows) =>
     says: typeof says === "function" ? says() : says,
     rows: rows.filter(has),
   })).filter((group) => group.rows.length);
+
+// Whether a press on `row` shows its code: work that's only on this computer, with no page of its own to go to. Home's rows have its state
+// as `code`, since theirs is how it stands.
+const codeIn = ({ code, state }) => code ?? state;
+export const showsCode = (row) => Boolean(row.folder) && !row.url && ["lines", "push"].includes(codeIn(row));
+// The change a row stands for, as `openChange` takes it.
+export const changeOf = (row) => ({
+  id: row.id,
+  folder: row.folder,
+  // Sessions that share a folder share its changes too, so none of them is named as the one they're from.
+  target: (row.whose?.length ?? 1) > 1 ? null : (row.address ?? null),
+  compare: codeIn(row) === "push" ? "unpushed" : "uncommitted",
+});
+export const isShown = (row) => showsCode(row) && isChangeShown(changeOf(row));
+
+// Its way to the session, at the row's end (row-end.js) and in its right-click menu.
+export const TO_SESSION = { icon: "mods/tc-docs/terminal.svg", label: "Go to session" };
+export const changeMenu = (row, leaving) => (el) =>
+  el.on_mouse_down("right", (e, cx) => {
+    cx.stop_propagation();
+    leaving?.(cx);
+    openMenu(
+      e.position,
+      { width: 190, height: menuTall(2) },
+      { tab: "change", target: { address: row.address, folder: row.folder } },
+    );
+  });
 
 // "shared by nav and menu": the sessions in one folder it could be from, since Git can't say which did it, or "by nav".
 // Null for one that's no session's here.
@@ -60,7 +89,15 @@ export class Clicks {
   }
 
   // One that CI failed goes to whoever has it by now.
-  press({ id, url: page, address: at0, failure }, cx, goTo) {
+  press(row, cx, goTo) {
+    if (showsCode(row)) {
+      openChange(changeOf(row));
+      cx.notify();
+    } else this.go(row, cx, goTo);
+  }
+  // To its page or its session, which for one that shows its code is the button at its end.
+  go(row, cx, goTo) {
+    const { id, url: page, address: at0, failure } = row;
     const has = failure && whoHas(failure),
       url = has?.on && has.to?.address ? null : page,
       address = url || !has ? at0 : has.to.address;

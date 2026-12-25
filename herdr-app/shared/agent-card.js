@@ -1,10 +1,10 @@
 // What a card about one agent says, in the order it's asked: what it's for, what it's doing now, how far it got, then
 // what it said last, what it did lately and how full it is. The sidebar's rows open it on hover, and the Home
 // page's cards are made of the same parts. `facts` is plain data, so any view can fill it in:
-// { id, name, icon, state, says, task, note, steps, time, now, work: [{ icon, color, says, code, counts, url }], doing, said, model, context: { percent, says, high },
+// { id, name, icon, state, says, task, note, steps, time, now, work: [{ icon, color, says, code, counts, url, change }], doing, said, model, context: { percent, says, high },
 //   did: [{ id, icon, title, at }] }, and every one but `id` and `name` can be missing.
 // `doc` is the one doc its work is written up in, { path, title, says, at }: `says` is where it stands there and `at` when it was saved. A press opens it, after `leaving(cx)`, which takes the card down.
-// `code` is the end of what `says` says that's typed as it is, like a branch. `counts` are the lines a change has, drawn before what `says` of them. `task` is what it's for, `time` how long it's been at its step, `note` a quiet line under the name, like whose work it is, with the sessions it names in `who` (session-line.js), and `shows` an element of the view's own.
+// `code` is the end of what `says` says that's typed as it is, like a branch. `counts` are the lines a change has, drawn before what `says` of them, and `change` what a press on the line shows (open-changes.js), after `leaving(cx)`. `task` is what it's for, `time` how long it's been at its step, `note` a quiet line under the name, like whose work it is, with the sessions it names in `who` (session-line.js), and `shows` an element of the view's own.
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
@@ -21,6 +21,7 @@ import { wholeSentences } from "./last-words.js";
 import { openDoc } from "./docs-open.js";
 import { day } from "./format.js";
 import { lights } from "./motion.js";
+import { openChange } from "./open-changes.js";
 import { openOut, outArrow } from "./outward.js";
 import { projectOf, withProject } from "./projects.js";
 import { copyMark, selectable } from "./select.js";
@@ -324,6 +325,7 @@ export function agentCard(t, facts) {
     context,
     did = [],
     shows,
+    leaving = () => {},
     room = CARD_ROOM,
   } = facts;
   const column = facts.icon ? COLUMN : 0,
@@ -355,11 +357,15 @@ export function agentCard(t, facts) {
                 .id(`fact-${id}-${i}`)
                 .gap(GAP)
                 .items_center()
-                .when(Boolean(one.url), (el) =>
+                .when(Boolean(one.url || one.change), (el) =>
                   el
                     .cursor_pointer()
                     .hover((s) => s.underline())
-                    .on_click((_e, cx) => openOut(one.url, cx)),
+                    .on_click((_e, cx) => {
+                      if (one.url) return openOut(one.url, cx);
+                      leaving(cx);
+                      openChange(one.change);
+                    }),
                 )
                 .child(svg(one.icon).size(ICON).flex_none().text_color(one.color))
                 .when(Boolean(one.counts), (el) => el.child(lineCounts(t, one.counts, TEXT)))

@@ -3,7 +3,19 @@ import "../../test/midday.mjs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
-import { host, find, findAll, icons, kids, loadMod, style, text, theme, windowOf } from "../../test/fake-host.mjs";
+import {
+  host,
+  changeShown,
+  find,
+  findAll,
+  icons,
+  kids,
+  loadMod,
+  style,
+  text,
+  theme,
+  windowOf,
+} from "../../test/fake-host.mjs";
 import { homePage, later } from "../../test/home-pages.mjs";
 import { keepRows } from "../../test/kept-rows.mjs";
 import { tempFolder } from "../../test/temp-folder.mjs";
@@ -3672,4 +3684,31 @@ test("in the agents' table a name and its project stand on one line, where a nam
   // Where the letters stand from the top of the line, by the font's own ascent and descent.
   const stands = (el, size) => (style(el, "mt") ?? 0) + 10 + ((1984 - 494) / 2048 / 2) * size;
   assert.ok(Math.abs(stands(name, 14) - stands(place, 13)) < 0.05);
+});
+
+test("the count on a card that asks to push opens that code beside it, and doesn't answer or go to the session", async () => {
+  const item = { id: "agent nav", kind: "agent", title: "Push it to main?", from: "nav", address: "nav" },
+    change = { id: "to-push-/code/nav", folder: "/code/nav", target: "nav", compare: "unpushed" },
+    page = await mod(
+      shared(
+        asks([item]),
+        work([
+          agent("nav", "blocked", {
+            holds: ["+20 −11 in 1 commit to push"],
+            work: [{ icon: "a.svg", hue: "dim", says: "1 commit to push", change }],
+          }),
+        ]),
+      ),
+    );
+  host.state.layout = {
+    id: "root",
+    children: [{ id: "panel", hidden: true, children: [{ id: "panel-body", active: "files" }] }],
+  };
+  host.ran.length = 0;
+  let stopped = false;
+  page
+    .at("needs-agent nav-shows-0")
+    .handlers.on_click({}, { ...page.cx, stop_propagation: () => (stopped = true), notify() {} });
+  assert.deepEqual(host.ran.at(-1), ["layout.show", { id: "panel" }]);
+  assert.deepEqual([changeShown().folder, changeShown().compare, stopped], ["/code/nav", "unpushed", true]);
 });

@@ -49,6 +49,7 @@ import { figures, figuresPx } from "./shared/figures.js";
 import { count, thousands } from "./shared/format.js";
 import { textPx } from "./shared/lines.js";
 import { TEXT, ROW, ICON, RAIL_W, lookOf } from "./shared/look.js";
+import { openChange } from "./shared/open-changes.js";
 import { menuTall, openMenu } from "./shared/open-menu.js";
 import { foldArrow, lights, picked, putOut } from "./shared/motion.js";
 import { keysFor } from "./shared/shortcut.js";
@@ -166,8 +167,8 @@ const AT_ONCE = 6;
 const BADGES_AT_ONCE = 3;
 
 // Both runs, finished: a place isn't done while one of its runs still holds a slot.
-async function both(a, b) {
-  const done = await Promise.allSettled([a, b]);
+async function both(...asked) {
+  const done = await Promise.allSettled(asked);
   const failed = done.find((d) => d.status === "rejected");
   if (failed) throw failed.reason;
   return done.map((d) => d.value);
@@ -463,12 +464,17 @@ export class SpaceList {
       // The repo's own .git folder names it; a worktree's top differs from it.
       const top = r.stdout.replace(/\n$/, ""),
         { repo, own } = gitDirs(common.stdout.replace(/\n$/, ""));
-      const [branch, counts] = await both(
+      const [branch, counts, unpushed] = await both(
         exec("git", ["symbolic-ref", "-q", "HEAD"], { cwd, on }),
         exec("git", ["rev-list", "--left-right", "--count", "HEAD...@{upstream}"], { cwd, on }),
+        exec("git", ["rev-list", "--count", "HEAD", "--not", "--remotes"], { cwd, on }),
       );
       const name = repoName(repo);
-      const [ahead, behind] = counts.code === 0 ? counts.stdout.trim().split(/\s+/).map(Number) : [0, 0];
+      // To push is what no remote has, as Changes shows it: a merge brings in commits this branch's own remote lacks and another has.
+      // With no remote at all that's every commit, so it's never more than what the branch it follows lacks.
+      const [mine, theirs] = counts.stdout.trim().split(/\s+/).map(Number);
+      const [ahead, behind] =
+        counts.code === 0 ? [Math.min(mine, Number(unpushed.stdout.trim()) || 0), theirs] : [0, 0];
       const info = {
         name,
         branch: branch.code === 0 ? branch.stdout.trim().replace(/^refs\/heads\//, "") : "(detached)",
@@ -614,7 +620,15 @@ export class SpaceList {
       const key = locations[i].key;
       if (!this.shown.has(w.id) && (key in this.git || now - (this.born[w.id] ??= now) > 1500)) this.shown.add(w.id);
       // `known`: git has answered for this place, so a null `g` means it isn't a repo.
-      return { w, i, g: this.git[key] ?? null, known: key in this.git, b: this.badge[key] ?? null };
+      return {
+        w,
+        i,
+        g: this.git[key] ?? null,
+        known: key in this.git,
+        b: this.badge[key] ?? null,
+        cwd: locations[i].cwd,
+        on: locations[i].machine,
+      };
     });
     const mains = new Set(list.filter((r) => r.g && !r.g.linked).map((r) => r.g.repo));
     const nested = (r) => r.g?.linked && mains.has(r.g.repo);
@@ -979,7 +993,17 @@ export class SpaceList {
   // branch goes when the name already says it (a worktree is named after its branch),
   // and master/main go: nearly every space is on one.
   // `lead`: what sits before the name, its icon and the gap after it; `shown`: the name as drawn.
-  gitTail(id, g, tree, name, t, b, lead, shown) {
+  gitTail(id, g, tree, name, t, b, lead, shown, at) {
+    // A press on a count shows what it counts, and one on the rest of the row goes to the space.
+    const opens = (part, compare) => (el) =>
+      el
+        .cursor_pointer()
+        .hover((s) => s.underline())
+        .on_click((_e, cx) => {
+          cx.stop_propagation();
+          openChange({ id: `${part}-${id}`, folder: at.cwd, on: at.on, compare });
+          cx.notify();
+        });
     const raw = g.branch ?? "detached";
     const fullName = name.toLowerCase();
     const emoji = EMOJI.exec(name)?.[0];
@@ -1070,6 +1094,7 @@ export class SpaceList {
           div()
             .id(`ahead-${id}`)
             .flex_none()
+            .map(opens("ahead", "unpushed"))
             .map(tipOn(t, `ahead-${id}`, `${count(g.ahead, "commit")} to push`))
             .child(figures(`\u2191${thousands(g.ahead)}`, TEXT)),
         ),
@@ -1099,6 +1124,7 @@ export class SpaceList {
             .id(`lines-${id}`)
             .flex_none()
             .gap(5)
+            .map(opens("lines", "uncommitted"))
             .map(tipOn(t, `lines-${id}`, notCommitted(t, b)))
             .when(Boolean(b.added), (el) => el.child(div().text_color(t.added_words).child(figures(b.added, TEXT))))
             .when(Boolean(b.removed), (el) => el.child(div().text_color(t.removed).child(figures(b.removed, TEXT)))),
@@ -1107,14 +1133,14 @@ export class SpaceList {
     return [where && whereText, hasMarks && marks].filter(Boolean);
   }
 
-  row({ w, i, g, known, b, tree }, t, fill, fromIndex, sp) {
+  row({ w, i, g, known, b, tree, cwd, on: machine }, t, fill, fromIndex, sp) {
     const on = w.active;
     const emoji = EMOJI.exec(w.name)?.[0];
     const shown = emoji && !tree ? w.name.slice(emoji.length).trimStart() : w.name;
     // The icon before the name and the row's gap after it: a worktree's indent and branch
     // glyph, or the dot or emoji in an icon's slot.
     const lead = (tree ? ICON + GAP + ICON : ICON) + GAP;
-    const tail = g ? this.gitTail(w.id, g, tree, w.name, t, b, lead, shown) : [];
+    const tail = g ? this.gitTail(w.id, g, tree, w.name, t, b, lead, shown, { cwd, on: machine }) : [];
     return v_flex()
       .relative()
       .id(`space-${w.id}`)

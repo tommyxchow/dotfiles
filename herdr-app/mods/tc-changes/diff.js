@@ -1179,7 +1179,7 @@ export const quoteRows = (rows) => rows.map((r) => `${r.kind === " " ? " " : r.k
 
 // The view options: what the diff compares against, whether whitespace-only
 // changes are hidden, and whether a diff shows the whole file around its changes.
-export const COMPARE = ["branch", "uncommitted", "last"];
+export const COMPARE = ["branch", "unpushed", "uncommitted", "last"];
 
 // Saved options, read back; anything missing or unknown falls back to the default.
 // Stored with the options; readOptions says what changed at each version.
