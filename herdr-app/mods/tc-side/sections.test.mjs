@@ -5561,6 +5561,60 @@ test("folded, pointing at the count opens the same list without the keyboard, an
   assert.equal(at("answer-card-inside"), null);
 });
 
+// The Inbox pressed open with the pointer on the card of one of its rows, or only pointed at.
+async function boxed(pressed, state = {}) {
+  const page = await sidebar(48, state, "inbox"),
+    { inbox } = page.side,
+    at = (id) => find(page.draw(), id),
+    had = { focused: false, times: 0 };
+  Object.assign(inbox.card.handle, {
+    focus: () => {
+      had.focused = true;
+      had.times++;
+    },
+    is_focused: () => had.focused,
+  });
+  at("row-answer-peek").handlers.on_hover(true, page.cx);
+  inbox.peeks.warm = inbox.peeks.up = true;
+  page.draw();
+  if (pressed) at("answer-count").handlers.on_click({}, page.cx);
+  return { ...page, inbox, at, had };
+}
+
+test("the open Inbox gets the keyboard back once after a press in a row's card, and closes once something else has it", async () => {
+  const { cx, tick, inbox, at, had } = await boxed(true),
+    id = `needs-${needs[1].path}`;
+  had.focused = true;
+  tick();
+  at(`row-${id}`).handlers.on_hover(true, cx);
+  inbox.cards.warm = true;
+  at(`${id}-inside`).handlers.on_hover(true, cx);
+  inbox.cards.took = true; // As a press there does.
+  had.focused = false;
+  had.times = 0;
+  tick();
+  assert.equal(had.times, 1);
+  had.focused = false; // Another tab has it now, with the pointer where it was.
+  for (let i = 0; i < 3; i++) tick();
+  assert.equal(had.times, 1);
+  assert.equal(at("answer-card-inside"), null);
+});
+
+test("unfolding with the Inbox pointed at leaves nothing of that behind", async () => {
+  const { draw, inbox } = await boxed(false);
+  assert.equal(inbox.cards.holder, inbox.peeks);
+  host.state.sidebarWidth = 362;
+  draw();
+  assert.deepEqual([inbox.peeks.on, inbox.peeks.warm, inbox.cards.holder], [null, false, null]);
+});
+
+test("a press in the Inbox that's only pointed at leaves the keyboard where it was", async () => {
+  const { at, inbox } = await boxed(false);
+  assert.equal(style(at("answer-card-inside"), "track_focus"), undefined);
+  inbox.showCard(true, { notify() {}, timer: { after() {} } });
+  assert.equal(style(at("answer-card-inside"), "track_focus"), inbox.card.handle);
+});
+
 // A home whose activity log has these entries, each some minutes old, and the state that reads it.
 function logged(entries, home = tempFolder("side-test-")) {
   const dir = join(home, ".local/state/activity"),
@@ -7627,6 +7681,49 @@ const inbox = ({ entries, none, gone, opened, board: said, ...state } = {}) =>
     return { ...page, doc, files, row, rows, rest };
   });
 const OPENED = { opened: true };
+
+// The same folded, with nothing waiting and the pointer on the Inbox's check.
+const checked = async (state) => {
+  const page = await inbox(state),
+    { side, cx, row } = page;
+  host.state.sidebarWidth = 48;
+  row("row-answer-peek").handlers.on_hover(true, cx);
+  side.inbox.peeks.warm = side.inbox.peeks.up = true;
+  return page;
+};
+
+test("Decided folds and opens again in the Inbox's card with nothing waiting on you", async () => {
+  const { side, cx, row } = await checked(),
+    { card } = side.inbox;
+  assert.ok(row("answer-clear") && row("answer-card-inside"));
+  for (const look of [true, false, true]) {
+    assert.ok(row("answer-card-inside"));
+    assert.equal(card.look, look);
+    click(row("section-decided"), cx);
+  }
+  // Pointing at it another time starts over.
+  side.inbox.peeks.reset();
+  row("answer-clear");
+  assert.equal(card.open, false);
+});
+
+test("the Inbox's check says what it is, also with something decided lately", async () => {
+  const { row } = await checked();
+  assert.equal(style(row("answer-clear"), "accessibility_label"), "Inbox: nothing needs you");
+});
+
+test("in the Inbox's card a long answer has no tooltip that would keep its own card back", async () => {
+  const long = "word ".repeat(60).trim(),
+    [entry] = [{ id: "e", kind: "decided", minutes: 5, ...answered("7", "a", "blue", "b, red", null) }];
+  entry.answers[0].title = long;
+  const { row } = await checked({ entries: () => [entry] }),
+    its = row("decided-#7");
+  assert.ok(its);
+  assert.deepEqual(
+    findAll(its, (el) => /^decided-#7-(?!lit)/.test(el.elementId ?? "")).map((el) => el.elementId),
+    [],
+  );
+});
 
 test("Decided opens what you last answered, with every choice on its own line and what you picked checked", async () => {
   const { doc, row, rows, cx } = await inbox(),

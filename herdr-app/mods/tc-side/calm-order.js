@@ -34,7 +34,8 @@ export class CalmOrder {
 
   // `list` has each as { address, status, at, stays, settles }: `at` is since when it stands so, `stays` is
   // set for one that isn't through with where it is, and `settles` is how long it has to have stopped. Gives whether any place changed.
-  look(list, now = Date.now()) {
+  // As the list `opens` nobody has a place in it in mind yet, so each goes where it stands.
+  look(list, now = Date.now(), { opens = false } = {}) {
     const { places } = this,
       off = [];
     let moved = false;
@@ -63,7 +64,8 @@ export class CalmOrder {
       }
     }
     // What needs you or went wrong is never late, and one you've answered or opened has nothing more to say there.
-    const atOnce = ({ its, to }) => NOW.has(to) || its.in === "blocked" || (RESTS.has(its.in) && RESTS.has(to)),
+    const atOnce = ({ its, to }) =>
+        opens || NOW.has(to) || its.in === "blocked" || (RESTS.has(its.in) && RESTS.has(to)),
       waits = (one) => (atOnce(one) ? now : Math.max(one.by, this.movedAt + TOGETHER_MS)),
       next = Math.min(...off.map(waits));
     this.due = off.length ? next : null;

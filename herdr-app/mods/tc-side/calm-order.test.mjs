@@ -24,6 +24,16 @@ function list(kept) {
   return { order, look: (...args) => String(look(...args)), now: () => now };
 }
 
+test("a list that opens has each where it stands now, and moves none of them quickly after that", () => {
+  const { order, look, now } = list();
+  look({ a: "working", b: "working" });
+  assert.equal(look({ a: "done", b: "working" }, 1000), "ab");
+  order.look([{ address: "a", status: "done" }], now(), { opens: true });
+  assert.equal(order.in("a"), "done");
+  assert.equal(look({ a: "done", b: "done" }, 1000), "ba");
+  assert.equal(order.in("b"), "working");
+});
+
 test("sessions at work stand in the order they were started, and a new one joins at the end", () => {
   const { look } = list();
   assert.equal(look({ c: "working", a: "working", b: "working" }), "abc");

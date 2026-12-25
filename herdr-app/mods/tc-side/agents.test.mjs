@@ -601,6 +601,24 @@ test("pointing at the folded counts opens the whole list, and a click there goes
   assert.ok(!pinShows(), "no pin is left on the row that was pressed");
 });
 
+test("folded, the list stays up while its own sort menu is open, and goes with it once the pointer is elsewhere", async () => {
+  const { side, over } = await folded([agent("t1", "working")], { spaces: [...space(["tab-t1"]), OTHER] }),
+    { cards } = side.rail;
+  over(true);
+  assert.equal(cards.keeps(), false);
+  side.sortMenu.open = true;
+  assert.equal(cards.keeps(), true);
+});
+
+test("folded, the list opens with each agent in the group the counts have it in", async () => {
+  const { at, over, list } = await folded([agent("t1", "working"), agent("t2", "working")]);
+  assert.equal(text(at("count-working")), "2");
+  host.state.agents.find(({ address }) => address === "t2").status = "done";
+  over(true);
+  assert.match(text(find(list(), "agent-section-status-working")), /Working1/);
+  assert.match(text(find(list(), "agent-section-status-done")), /Finished1/);
+});
+
 test("folded, an agent's row in the list has the card it has with the sidebar open, and a press there takes both down", async () => {
   const both = async (sidebarWidth) => {
       const page = await folded([agent("t1", "working"), agent("t2", "idle")], { sidebarWidth }),
@@ -632,15 +650,24 @@ test("folded, the list has the heading it has open, with how many there are and 
   assert.match(text(list()), /api/);
 });
 
+// The list hangs from the top of its cell and says no more about where, so Herdr moves it up by just what it's past the window's end.
+const starts = (row) => {
+  const card = findAll(row, (n) => n.elementId === "agents-counts-card")[0];
+  assert.deepEqual(
+    [style(card, "top"), style(card, "h"), style(find(row, "agents-counts-beside"), "mt")],
+    [0, 0, undefined],
+  );
+};
+
 test("folded, the counts are as far apart as the page icons over them, and the card starts where they do", async () => {
-  const { BETWEEN, CELL, stacked } = await import("../../shared/folded.js"),
+  const { BETWEEN, CELL } = await import("../../shared/folded.js"),
     { at, over, list } = await folded([agent("t1", "working"), agent("t2", "wrong"), agent("t3", "idle")]),
     counts = findAll(at("agents-counts"), (n) => /^count-/.test(n.elementId ?? ""));
   assert.ok(counts.length > 1);
   assert.deepEqual(new Set(counts.map((n) => style(n, "h"))), new Set([CELL]));
   assert.equal(style(at("agents-counts"), "gap"), BETWEEN);
   over(true);
-  assert.equal(style(list(), "mt"), -stacked(counts.length));
+  starts(at("row-agents-counts"));
 });
 
 test("folded, the counts stand closer where the window is short, and the card still starts where they do", async () => {
@@ -663,7 +690,7 @@ test("folded, the counts stand closer where the window is short, and the card st
   room(many * (24 + BETWEEN) - BETWEEN);
   assert.deepEqual(tall(), [many, 24]);
   over(true);
-  assert.equal(style(list(), "mt"), -(many * (24 + BETWEEN) - BETWEEN));
+  starts(at("row-agents-counts"));
 });
 
 test("the draw that folds has the counts as far apart as they stay, however long the Inbox was open", async () => {

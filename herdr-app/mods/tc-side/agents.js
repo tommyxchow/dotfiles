@@ -1684,7 +1684,7 @@ export class AgentList {
     );
   }
   // Settles where each one stands (calm-order.js), helpers too. Gives whether any moved.
-  settle(cx, top, helpers, now) {
+  settle(cx, top, helpers, now, opens) {
     const at = (address, status, k) => ({
       address,
       status,
@@ -1707,6 +1707,7 @@ export class AgentList {
           .map(({ terminal: k, status }) => at(k.address, status ?? "idle", k)),
       ],
       now,
+      { opens },
     );
     if (moved && this.persist)
       localStorage.setItem(
@@ -1730,7 +1731,8 @@ export class AgentList {
   }
   // Who's where in the list, what needs you first, with what keeps it told: pins, ages and the order the keys go in. Once a
   // draw, whether or not the rows are drawn after it.
-  arrange(cx = null) {
+  // `opens` is for the draw that brings the folded sidebar's list up, which stands right beside its counts.
+  arrange(cx = null, opens = false) {
     const all = terminals();
     this.cx = cx;
     const { list, helpers } = this.current(all),
@@ -1745,7 +1747,7 @@ export class AgentList {
       top = byPriority ? stands : states(worst);
     const rests = new Set(top.filter(({ state }) => (state ?? "idle") === "idle").map(({ agent }) => agent.address));
     // By space too, where none of it shows, so nothing is left to settle once the list is by priority again.
-    const moved = this.settle(byPriority ? cx : null, stands, helpers, now);
+    const moved = this.settle(byPriority ? cx : null, stands, helpers, now, opens);
     if (byPriority) {
       if (moved) for (const [address, kids] of this.trees(list, all)) helpers.set(address, kids);
       for (const item of top) {

@@ -4,7 +4,7 @@
 // failed there is handed to the activity log, which is how a pull request merged on GitHub gets in it.
 //
 // To tune it, as a work fork would, change what is above the line below: the states, their
-// order and words, which of them the folded sidebar counts, and how long a push stays.
+// order and words, and how long a push stays.
 
 import { exec, readTextFile, window } from "herdr";
 import { terminals } from "./shared/one-read.js";
@@ -20,8 +20,7 @@ import { helper } from "./shared/where.js";
 import { projectNamed } from "./projects.js";
 
 const OWN = "mods/tc-side";
-// Worst first. `color` is a theme color's name, for the icon; `loud` gives it to the words too, and
-// `folded` counts it on the folded sidebar, where only what you'd act on or wait for is.
+// Worst first. `color` is a theme color's name, for the icon, and `loud` gives it to the words too.
 // `step` is the one of the five (shared/steps.js) that the state is at.
 export const STATES = [
   {
@@ -31,7 +30,6 @@ export const STATES = [
     icon: `${OWN}/circle-x.svg`,
     color: "error_words",
     loud: true,
-    folded: true,
   },
   {
     id: "stopped",
@@ -40,7 +38,6 @@ export const STATES = [
     icon: `${OWN}/circle-x.svg`,
     color: "error_words",
     loud: true,
-    folded: true,
   },
   {
     id: "changes",
@@ -49,7 +46,6 @@ export const STATES = [
     icon: `${OWN}/git-pull-request.svg`,
     color: "error_words",
     loud: true,
-    folded: true,
   },
   {
     id: "approved",
@@ -57,7 +53,6 @@ export const STATES = [
     step: "review",
     icon: `${DOCS_ICONS}/circle-check.svg`,
     color: "finished",
-    folded: true,
   },
   {
     id: "running",
@@ -65,7 +60,6 @@ export const STATES = [
     step: "shipped",
     icon: `${OWN}/circle-dashed.svg`,
     color: "working",
-    folded: true,
   },
   // The changes someone asked for are in, and they've been asked to look again.
   { id: "rereview", says: "waiting on re-review", step: "review", icon: `${OWN}/git-pull-request.svg`, color: "muted" },

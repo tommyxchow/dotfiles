@@ -343,11 +343,10 @@ const CARD_W = 372,
 const DETAIL = 400;
 export const cardWide = () =>
   Math.round(Math.max(CARD_LEAST, Math.min(CARD_W, windowRoom().right - railWidth() - GAP - DETAIL - GAP)));
-export const besideCard = (t, el, high) =>
+export const besideCard = (t, el) =>
   floats(
     t,
     el
-      .mt(-high)
       .ml((railWidth() + RAIL_W + GAP) / 2)
       .border_1()
       .rounded(lookOf(t).box),

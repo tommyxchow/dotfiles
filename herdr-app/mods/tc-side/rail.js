@@ -5,13 +5,13 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { besideCard, CardRows, CARD_PAD, cardAs } from "./parts.js";
+import { besideCard, CardRows, CARD_PAD, HEADING_BOTTOM, cardAs } from "./parts.js";
 import { SECTION_ICONS } from "./section-icons.js";
-import { grownRoom } from "./sidebar.js";
+import { listRoom } from "./sidebar.js";
 import { HoverCards } from "./shared/hover-card.js";
 import { figures, figuresPx } from "./shared/figures.js";
 import { BETWEEN, CELL, GLYPH, GROUP, stacked } from "./shared/folded.js";
-import { ICON, RAIL_W, TEXT, lookOf } from "./shared/look.js";
+import { ICON, RAIL_W, ROW, TEXT, lookOf } from "./shared/look.js";
 import { lights, pop } from "./shared/motion.js";
 import { stateColor, stateMark } from "./shared/work-states.js";
 
@@ -35,7 +35,7 @@ export class Rail {
   }
 
   // `counts` are the agents by state, `face` is the first one's picture, and `holding` whether HQ starts nothing new. `cells` are the
-  // sections, as { id, icon, tone, count } (sections.js). `list(id, width)` draws the rows of one's card, the agents' by `AGENTS`, and
+  // sections, as { id, icon, tone, count } (sections.js). `list(id, width)` draws one's card, the agents' by `AGENTS`, as its heading and its rows ({ top, rows }), and
   // `unfold(id)` opens the sidebar there. Null with nothing at all.
   // `roomFor` takes how tall they'd be together, as they are and standing closer, and says how tall they may be, or null where that isn't known.
   render(t, { counts, face = null, holding = false, cells = [], list, unfold, roomFor = (_tall, _close) => null }) {
@@ -82,7 +82,7 @@ export class Rail {
             .flex_none()
             .children(count ? [count] : []),
         );
-    // With no number it's in the middle, under the page icons and as big.
+    // With no number in its group it's in the middle, under the page icons and as big.
     const alone = (id, mark) => h_flex().id(`count-${id}`).h(cell).w_full().items_center().justify_center().child(mark);
     const number = (count, color) => div().font_medium().text_color(color).child(figures(count, TEXT));
     const crewCell =
@@ -90,7 +90,7 @@ export class Rail {
       v_flex()
         .children(
           rows.map(([state, count]) =>
-            row(state, stateMark(t, state), number(count, state === "wrong" ? stateColor(t, "wrong") : t.foreground)),
+            row(state, stateMark(t, state), number(count, state === "wrong" ? stateColor(t, "wrong") : t.muted)),
           ),
         )
         // With nothing going on, how many rest, or the one there is, like HQ on its own, so there's still a way to it.
@@ -108,13 +108,16 @@ export class Rail {
         .when(holding, (el) =>
           el.child(row("holding", svg("mods/tc-side/circle-pause.svg").size(ICON).text_color(t.muted))),
         );
+    // One beside others that have one keeps to their column.
+    const counted = cells.some(({ count }) => count > 0),
+      mid = (id, icon, color) => alone(id, svg(icon).size(Math.min(GLYPH, cell)).flex_none().text_color(color));
+    // What needs you or failed has a color, so what's only so many is quieter than that.
     const tones = {
       wrong: [t.wrong, stateColor(t, "wrong")],
       needs: [t.needs, t.needs_words],
     };
-    const hangs = (id, el, high, name) =>
+    const hangs = (id, el, name) =>
       this.hangs(t, name, id, el.id(id).gap(BETWEEN), {
-        high,
         draw: () => list(name, cardAs()),
         press: () => unfold(name),
       });
@@ -126,7 +129,7 @@ export class Rail {
         // In the shortest windows a day with every section can be too much even with no room between them.
         .when(room !== null && tall > room, (el) => el.max_h(room).overflow_y_scroll())
         .children([
-          ...(crewCell ? [hangs(AGENTS, crewCell, crew * (cell + BETWEEN) - BETWEEN, AGENTS)] : []),
+          ...(crewCell ? [hangs(AGENTS, crewCell, AGENTS)] : []),
           // It's the first to go where there's no room for it.
           ...(apart && (room === null || tall + apart <= room)
             ? [
@@ -136,17 +139,16 @@ export class Rail {
               ]
             : []),
           ...cells.map(({ id, name, icon, tone, count }) => {
-            const [mark, words] = tones[tone] ?? [t.muted, t.foreground];
+            const [mark, words] = tones[tone] ?? [t.muted, t.muted];
             return hangs(
               `rail-${id}`,
               v_flex()
                 .accessibility_label(name)
                 .child(
-                  count
-                    ? row(id, svg(icon).size(ICON).flex_none().text_color(mark), number(count, words))
-                    : alone(id, svg(icon).size(Math.min(GLYPH, cell)).flex_none().text_color(mark)),
+                  counted
+                    ? row(id, svg(icon).size(ICON).flex_none().text_color(mark), count > 0 && number(count, words))
+                    : mid(id, icon, mark),
                 ),
-              cell,
               id,
             );
           }),
@@ -154,8 +156,8 @@ export class Rail {
     );
   }
 
-  // `name`'s cell, `high` px tall, with its card.
-  hangs(t, name, id, el, { high, draw, press }) {
+  // `name`'s cell, with its card.
+  hangs(t, name, id, el, { draw, press }) {
     const { cards, split } = this;
     // Lit by its card, which sees the pointer leave where Herdr doesn't say so (`offRow` in hover-card.js).
     const cell = el
@@ -168,23 +170,30 @@ export class Rail {
         cards.reset();
         press();
       });
-    return cards.list(id, cell, "top_left", (over, up) =>
-      besideCard(
-        t,
-        pop(v_flex(), up, { left: -6 })
-          .id(`${id}-beside`)
-          .on_mouse_move(() => split.still.moves("agents"))
-          .on_hover((on, cx) => {
-            over(on, cx);
-            if (on) split.still.moves("agents");
-            else split.still.leaves("agents", cx);
-          }),
-        high,
-      )
-        // In one block: Herdr leaves the room over a list's first row out of how far it scrolls, which cut its last row.
-        .child(
-          this.rows[name].draw(t, `${id}-list`, grownRoom() - 2 * CARD_PAD, [v_flex().flex_none().children(draw())]),
-        ),
-    );
+    const card = (over, up) => {
+      const { top, rows } = draw();
+      return (
+        besideCard(
+          t,
+          pop(v_flex(), up, { left: -6 })
+            .id(`${id}-beside`)
+            .on_mouse_move(() => split.still.moves("agents"))
+            .on_hover((on, cx) => {
+              over(on, cx);
+              if (on) split.still.moves("agents");
+              else split.still.leaves("agents", cx);
+            }),
+        )
+          // The heading holds still over the rows, which are one block: Herdr leaves the room over a list's first row out of how far it
+          // scrolls, which cut its last row.
+          .child(top)
+          .child(
+            this.rows[name].draw(t, `${id}-list`, listRoom() - 2 * CARD_PAD - ROW - HEADING_BOTTOM, [
+              v_flex().flex_none().children(rows),
+            ]),
+          )
+      );
+    };
+    return cards.list(id, cell, "top_left", card, { level: true });
   }
 }

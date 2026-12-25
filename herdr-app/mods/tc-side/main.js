@@ -314,6 +314,7 @@ export default class SheetSide extends View {
       this.rail = new Rail(this.split);
       this.rail.cards.redraw = redraw;
       this.sortMenu = new Menu("sheet-agent-sort-menu", cx);
+      this.rail.cards.keeps = () => this.sortMenu.open; // The menu can reach past the list it's opened from.
     }
     if (this.part === "spaces" || this.part === "agents") {
       this.scroll = ScrollHandle.new();
@@ -413,6 +414,7 @@ export default class SheetSide extends View {
             wantWhy(this.sections.failures(), cx);
           }
           this.sortMenu?.closeIfLeft(cx);
+          if (this.rail?.cards.unused) this.rail.cards.hide(cx); // Kept for the menu, which has closed.
           this.sections?.moved(cx);
           if (this.top?.stale()) asksFor("the headings over the lists", cx); // The bar was dragged, say.
         });
@@ -980,7 +982,9 @@ export default class SheetSide extends View {
     Object.assign(this.agents, { git: this.sections.pipeline.folders, width: cardAs() });
     this.sections.look = this.top.drawn = null; // Nothing is kept at either end, so nothing there can change.
     const { agents, sections } = this,
-      at = agents.arrange(cx);
+      wasUp = this.agentsUp;
+    this.agentsUp = this.rail.cards.shows(AGENTS);
+    const at = agents.arrange(cx, this.agentsUp && !wasUp);
     agents.folds(at);
     this.stand(this.rail.cards);
     // macOS keeps the window's own buttons where the fold button is, so there's one down here.
@@ -1019,7 +1023,10 @@ export default class SheetSide extends View {
   // All the agents, under the open sidebar's heading with its sort button.
   agentsCard(t, at) {
     const rows = this.agents.rows(t, at);
-    return [this.heading(t, this.agentsTitle(t), canGroup() ? this.sort(t, !at.ordered.length) : null, null), ...rows];
+    return {
+      top: this.heading(t, this.agentsTitle(t), canGroup() ? this.sort(t, !at.ordered.length) : null, null),
+      rows,
+    };
   }
   // Folded, the lists' rows are in the cards of the strip's cells, which `holder` has, and it's null where they stand in the sidebar.
   stand(holder) {
