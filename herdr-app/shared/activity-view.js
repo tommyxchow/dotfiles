@@ -36,7 +36,7 @@ import { NEEDS_DOCS } from "./docs-page.js";
 import { appsIn } from "./harness.js";
 import { ICON, TEXT, lookOf } from "./look.js";
 import { offersCopy } from "./open-menu.js";
-import { isOtherAddress, openOrSay, partsOf } from "./open-file.js";
+import { isOtherAddress, isWhole, openOrSay, partsOf, pathIn } from "./open-file.js";
 import { OUT_GAP, isOut, isWeb, openOut, outArrow } from "./outward.js";
 import { copyButton, withButton } from "./page.js";
 import { NAME_GAP } from "./session-line.js";
@@ -392,23 +392,8 @@ export function linkName(link) {
     name = (file ?? folder).replace(/\.md$/i, "");
   return /\.md$/i.test(link) && folder && file && !/[\s_-]/.test(name) ? `${folder}/${name}` : name;
 }
-const plainly = (link) => {
-  try {
-    return /^file:/i.test(link) ? decodeURIComponent(link) : link;
-  } catch {
-    return link; // A lone % in a name.
-  }
-};
-const pathIn = (link) =>
-  plainly(link)
-    .replace(/^file:\/\/\/?(?=[A-Z]:|\/)/i, "")
-    .replace(/^~(?=[\\/])/, home())
-    .replaceAll("\\", "/");
 // The file a link is to, without the heading it's to in a doc.
 export const fileOf = (link) => pathIn(link).replace(/(\.md)#.*$/i, "$1");
-// Whether a link names a file whole. One that starts from a folder nobody says can only be copied.
-// So can one on another computer, whose host isn't asked.
-const isWhole = (link) => /^(?:[A-Z]:)?\/(?!\/)/i.test(pathIn(link));
 // `other` is for a page that has a way of its own to open a file.
 export function follow(link, cx, other = null) {
   const { path, line, section } = partsOf(pathIn(link));

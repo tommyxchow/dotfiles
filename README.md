@@ -60,6 +60,7 @@ first, then stops without changing anything (`install-turn.pl`; test:
 | `.claude/references/` | `~/.claude/references` (situational rules the global file tells agents to read) |
 | `CLAUDE.md` | `AGENTS.md` in this repo (OpenCode 2 project instructions; installer-only) |
 | `plugins/tc/skills/*` | `~/.claude/skills/<name>` (OpenCode 2 reads this path too) |
+| `plugins/doc-links` | `~/.claude/skills/doc-links` (a Claude Code mod: a link to a file opens in Herdr on a click) |
 | `.claude/hooks/*.sh`, `*.jq` | `~/.claude/hooks/<name>` (Claude Code hook scripts and the jq programs they read; the hooks table below says what each one does) |
 | `git/hooks/pre-commit` | this repo's git hooks folder (stops a commit that grows `.claude/CLAUDE.md` past the installer's `GLOBAL_FILE_BUDGET`; `git/hooks/hook-target.sh` picks the folder, and skips one outside this repo; test: `bash git/hooks/pre-commit.test.sh`) |
 | `git/hooks/pre-push` | the same hooks folder (on a push to this public repo, runs `leak-check` over the pushed commits' authors, messages, file paths, and added lines and stops the push on a hit; other remotes pass; test: `bash git/hooks/pre-push.test.sh`) |

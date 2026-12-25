@@ -138,6 +138,41 @@ test("a file that's gone, or on another computer, says so in a line and opens no
   });
 });
 
+test("a doc's heading in a link opens the doc there, though Herdr finds no file by that name", async () => {
+  const { root, press } = await start(),
+    raw = `${root}/docs/nav/plan.md`,
+    at = async (link, path = null) => {
+      const { docs, said } = await press(link, { path, raw: link });
+      assert.deepEqual(said, []);
+      return [docs.path, docs.question ?? null, docs.line ?? null];
+    };
+  assert.deepEqual(await at(`${raw}#cost`), [raw, "cost", null]);
+  assert.deepEqual(await at(`file:///${raw.replace(/^\//, "")}#cost`, raw), [raw, "cost", null]);
+  assert.deepEqual(await at(`file:///${raw.replace(/^\//, "")}#caf%C3%A9`, raw), [raw, "café", null]);
+  if (/^C:/.test(raw)) {
+    const small = raw.replace("C:", "c:");
+    assert.deepEqual(
+      await at(`file:///${small}#cost`, small),
+      [raw, "cost", null],
+      "one doc, whichever case its drive has",
+    );
+  }
+  assert.deepEqual((await press(`${raw}x#cost`, { path: null })).said, ["Couldn't find plan.mdx"]);
+});
+
+test("a link's address opens as a press on it does, and one that can't says so", async () => {
+  const { root } = await start(),
+    said = [],
+    { openLink } = await loadMod("../shared/open-file.js");
+  host.state.notify = ({ title }) => said.push(title);
+  await openLink(`file:///${root.replace(/^\//, "")}/docs/nav/plan.md#cost`);
+  const { path, question } = Object.values(host.state.shared).find((value) => value?.path);
+  assert.deepEqual([path, question], [`${root}/docs/nav/plan.md`, "cost"]);
+  await openLink(`${root}/gone/plan.md`);
+  await openLink("nav/plan.md");
+  assert.deepEqual(said, ["Couldn't find gone/plan.md", "Couldn't find nav/plan.md"]);
+});
+
 test("the line a link ends in is told from the path, and a drive's colon isn't one", async () => {
   await start();
   const { lineIn } = await loadMod("../shared/open-file.js");

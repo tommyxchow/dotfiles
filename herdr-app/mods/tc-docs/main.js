@@ -42,6 +42,8 @@
 //   It opens nothing: one that needs you joins those that do, and any other is unread in the list.
 //   `read=<path>` opens a doc right away where pages open,
 //   for a click elsewhere or when you ask a session to see it, and `read=<path>#<question or section>` at that place.
+//   `link=<address>` does what a press on that link in a terminal does, for a program that takes its own clicks, as Claude Code
+//   does (plugins/doc-links). Any file on this computer opens, or a line at the top says why not.
 //   `activity` opens Activity there, `activity=<id>` with that entry open, `activity=<kind>` with only those, like decided,
 //   `activity=week` and `activity=month` those views of it,
 //   `activity=<kind>/<id>` with one of those open, and `report=<id>` with its whole report.
@@ -234,7 +236,7 @@ import { isUnsent } from "./shared/sent-back.js";
 import { Widths } from "./shared/widths.js";
 import { oneRead, read, setShared, terminals, TIMER } from "./shared/one-read.js";
 import { lend } from "./shared/lists.js";
-import { isMissing, partsOf, openFile, openOutside } from "./shared/open-file.js";
+import { isMissing, partsOf, openFile, openLink, openOutside } from "./shared/open-file.js";
 import { isWeb, openOut } from "./shared/outward.js";
 import { saysIn } from "./shared/link-says.js";
 import { linkTips } from "./shared/link-spots.js";
@@ -1124,6 +1126,7 @@ export default class Docs extends View {
       openDoc(path, question);
       return;
     }
+    if (command.startsWith("link=")) return openLink(command.slice(5));
     if (command === "bring-back") return openTabsBack();
     const [, view, entry] = /^(activity|report)(?:=(.+))?$/.exec(command) ?? [];
     if (view) {

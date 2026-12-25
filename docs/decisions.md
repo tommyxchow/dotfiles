@@ -391,6 +391,19 @@ Read this before changing `.claude/settings.json`, a plugin, a model setting, or
   plugin there, and don't add a local override. Each terminal session would
   otherwise load a second, stale copy of the skills.
 
+- **`plugins/doc-links` is a Claude Code mod, linked into `~/.claude/skills`
+  (2026-12-24).** Claude Code takes clicks itself in full screen, and it drops
+  one on a link to `C:/…` without a word (2.1.358), so doc links in a chat did
+  nothing. The mod draws such a link as `file:///C:/…` and hands a plain click
+  to Herdr. A Ctrl+click is Herdr's own while it knows the link. It isn't in
+  the marketplace catalog, since outside Herdr it only writes the whole
+  address and leaves the click to Claude Code. The other ways don't do: no form
+  of link alone gets a click from Claude Code to Herdr, and a program set for
+  `.md` in Windows isn't asked, since Claude Code shows a file in its folder. To try it without the live links:
+  `claude --plugin-dir plugins/doc-links`, with `CLAUDE_CODE_NO_FLICKER=1` for
+  a session a script will kill, as two killed within ten seconds turn full
+  screen off for the whole computer until `/tui fullscreen`.
+
 - **The `chow` marketplace resolves from GitHub's default branch, not this working
   tree.** That matters for machines that install `tc@chow`
   instead of running the installer. After changing `.claude-plugin/marketplace.json`

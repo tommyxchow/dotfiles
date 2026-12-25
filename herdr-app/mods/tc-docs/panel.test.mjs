@@ -3372,6 +3372,15 @@ test("one command Herdr refuses leaves the row hearing the ones after it", async
   assert.equal(unreadIn(w), 1);
 });
 
+test("a link Claude Code passes on is followed with no page up, and one to a doc that's gone says so", async () => {
+  await row(DOCS);
+  const said = [];
+  host.state.notify = ({ title }) => said.push(title);
+  host.command("tc-docs.link=file:///C:/fake/gone/plan.md#two");
+  for (let i = 0; i < 100 && !said.length; i++) await settle(); // It looks on the real disk.
+  assert.deepEqual(said, ["Couldn't find gone/plan.md"]);
+});
+
 test("a doc that asks opens no tab, and is one of those that need you", async () => {
   const w = await row({ "asks.md": DOCS["asks.md"] });
   await w.wait("asks.md");

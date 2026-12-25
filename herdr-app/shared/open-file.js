@@ -4,7 +4,7 @@
 // Only the kinds in FOR_PROGRAMS (outward.js) are handed to the system, which would run a script or an app. Any other file is shown by Files,
 // which says so when it has no words in it.
 
-import { exec, notify, run, window } from "herdr";
+import { exec, home, notify, run, window } from "herdr";
 import { setShared } from "./one-read.js";
 import * as fs from "fs/promises";
 import { pictureKind } from "./doc-images.js";
@@ -39,6 +39,23 @@ export function partsOf(link) {
     [, file = path, section = null] = /^(.*\.[a-z0-9]+)#([^/\\]*)$/i.exec(path) ?? [];
   return { path: file, line, section: section || null };
 }
+
+// The path in a link, whichever way it's written, as `file:///C:/a%20b.md`, `C:\a b.md` or `~/a b.md`.
+const plainly = (link) => {
+  try {
+    return /^file:/i.test(link) ? decodeURIComponent(link) : link;
+  } catch {
+    return link; // A lone % in a name.
+  }
+};
+export const pathIn = (link) =>
+  plainly(link)
+    .replace(/^file:\/\/\/?(?=[A-Z]:|\/)/i, "")
+    .replace(/^~(?=[\\/])/, home())
+    .replaceAll("\\", "/");
+// Whether a link names a file whole. One that starts from a folder nobody says can only be copied.
+// So can one on another computer, whose host isn't asked.
+export const isWhole = (link) => /^(?:[A-Z]:)?\/(?!\/)/i.test(pathIn(link));
 
 // Another kind of address than a file's or a web page's, like `mailto:`. The name of a file beside the page looks like one with a line
 // after it, `a.js:12`, and is known by the ending before that line.
@@ -109,7 +126,7 @@ export function openInFiles(path, line = null) {
 
 // Opens it, and gives the line to say when it couldn't, or null. `path` is whole, and `section` is a heading's part of a link to a doc.
 export async function openFile(path, { line = null, section = null } = {}) {
-  const file = slash(path);
+  const file = slash(path).replace(/^[a-z](?=:)/, (drive) => drive.toUpperCase()); // Else one doc is two, with its own marks each.
   if (file.startsWith("//")) return "Herdr only opens files on this computer"; // Looking for `//host/share` would sign in to that host.
   if (await isMissing(file)) return `Couldn't find ${toldName(file)}`;
   if (await isFolder(file)) return openOutside(file, true);
@@ -124,4 +141,10 @@ export async function openFile(path, { line = null, section = null } = {}) {
 export async function openOrSay(path, how) {
   const says = await openFile(path, how);
   if (says) notify({ title: says, level: "info" });
+}
+// A link by its address alone. Herdr finds no file for one that ends in a doc's heading, so that's read here.
+export async function openLink(link) {
+  const { path, line, section } = partsOf(pathIn(link));
+  if (isWhole(link)) await openOrSay(path, { line, section });
+  else notify({ title: `Couldn't find ${link}`, level: "info" });
 }

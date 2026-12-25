@@ -1,0 +1,5 @@
+{
+  "name": "doc-links",
+  "description": "Links to files in Claude's replies open in Herdr on a click",
+  "author": { "name": "Tommy Chow" }
+}

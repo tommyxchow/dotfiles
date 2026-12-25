@@ -215,6 +215,10 @@ for skill_dir in "$DOTFILES"/plugins/tc/skills/*/; do
   link "plugins/tc/skills/$name" "$HOME/.claude/skills/$name"
 done
 
+# The Claude Code mod that opens a file's link in Herdr. Claude Code loads any
+# plugin in the skills folder by itself, so nothing has to be installed.
+link "plugins/doc-links" "$HOME/.claude/skills/doc-links"
+
 # Claude Code agent definitions. Linked one file at a time, so agents made on
 # this machine can sit in the same folder.
 for agent in "$DOTFILES"/.claude/agents/*.md; do
